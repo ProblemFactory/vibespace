@@ -739,6 +739,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     stepsLater: ref.stepsLater === true,   // a status whose asker shows no steps: a long look through the whole file for them is not waited for (主开发 r19447)
     agentOld: ref.agentOld === true,   // …and that agent, asked a moment ago, is too old for what was asked (`listFor`)
     once: ref.once === true,   // on a machine's agent: the asking hub reads a record once (tryDevice)
+    names: ref.names === true,   // 主开发 r19488: the asking page says with each ask by position the name of the list its window was drawn from
+    inList: SEAM.nameIn(ref.inList),   // …this one (src/history-seam.js listName)
     floorWord: ref.floorWord === true,   // E8 cut (ii) unit 11: the asking page reads that a list may begin at a floor (its window: webuiId)
     since: ref.host && ref.byAgent !== true && /^\d{1,16}$/.test(String(ref.rs || '')) ? Number(ref.rs) : null,   // B-1309 step A3: when the asking window's read of a paired machine's copy began; none of a window its agent drew, whatever mark it says: it is drawn from no copy
     end: ref.end === true,   // …and an ask at that window's END: what is newer than all it has
@@ -753,6 +755,10 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   const liveIdOf = (session) => { if (!session) return undefined; for (const [id, s] of activeSessions) if (s === session) return id; return undefined; };
   // the request's reader of this conversation (its memo's, else a fresh one), KEYED BY ROAD: the reader of a window its machine's agent drew is a stopped
   // conversation's, with no live id; the same request's status of a conversation that runs builds its own, with its id (its streaming flag, its task state)
+  /** may the list made for this ask begin at the newest part of its file (主开发 r19488; src/server/short-load.js, the hub's alone)? The page that asks names its list from then on. `shortly`: this request's does */
+  const shortLoad = () => require('./hub-pool').hubOnly('server/short-load.js');
+  const mayShort = (r) => { const S = r.host || r.byAgent || r.once ? null : shortLoad(), s = S && liveSession(r); return !!S && !(s && s._fileCheckpoints === true) && S.viewWants({ sessionId: r.webuiId || (r.inList && r.inList.at) }); };
+  const shortly = (r) => !!(r.memo && r.memo.short === true);
   const readerFor = (r, session) => {
     const k = r.byAgent && !session ? 'smAgent' : 'sm';   // …which `view` asks by no live list (B-1309 step A)
     if (r.memo && r.memo[k]) return r.memo[k];
@@ -847,7 +853,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  whole sessions store with a synchronous listing to find a rollout and may start a codex app-server for a thread this
    *  machine does not hold, at every Properties refetch. A harness with none warms nothing. Never throws. */
   async function taskWarmOf(r) {
-    try { const warm = harnessOf(r.backend || 'claude').store?.warmTaskState; if (warm) await warm(r.sessionId, r.cwd, { remote: !!r.host, bulk: bulkOf(r), standing: loadedNow(r), ...(r.stepsLater ? { steps: 'behind' } : {}) }); } catch { }
+    try { const warm = harnessOf(r.backend || 'claude').store?.warmTaskState; if (warm) await warm(r.sessionId, r.cwd, { remote: !!r.host, bulk: bulkOf(r), standing: loadedNow(r), ...(r.stepsLater ? { steps: 'behind' } : {}), ...(shortly(r) ? { short: true } : {}) }); } catch { }
   }
   /** B-54e3 unit 7 (主开发 r15241): a live conversation whose history is loaded — its status and its steps are read from the facts kept in
    *  place of its transcript's tail (src/session-store.js `_facts`), at every Properties refetch */
@@ -868,7 +874,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const r = norm(ref);
     const live = liveSession(r);
     BULK.personAct(live);
-    try { const warm = harnessOf(r.backend || 'claude').store?.warmTranscript; if (warm) Promise.resolve(warm(r.sessionId, r.cwd, { remote: !!r.host, ...(live ? { session: live } : {}) })).catch(() => { }); } catch { }
+    try { const warm = harnessOf(r.backend || 'claude').store?.warmTranscript; if (warm) Promise.resolve(warm(r.sessionId, r.cwd, { remote: !!r.host, ...(live ? { session: live } : {}), ...(r.names && mayShort(r) ? { short: true } : {}) })).catch(() => { }); } catch { }
     return { ok: true, live: !!live };
   }
   /** its agent is too old for what was asked of it, AND IS THERE: its words are its link's own memory, no answer to that ask, and a look that got none says the
@@ -900,19 +906,19 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     let liveId = null;
     if (session) for (const [id, s] of activeSessions) if (s === session) { liveId = id; break; }
     const fk = liveId || `view:${r.host || ''}:${r.backend || 'claude'}:${r.sessionId}${r.once ? ':once' : ''}`;   // an agent two hubs ask by two rules has two reads
-    const flying = flights.get(fk);
+    const short = shortly(r), key = short ? `${fk}:short` : fk, flying = flights.get(key);   // …and a list of the newest part alone is no whole one's
     if (flying && !(flying.at && STANDS.movedSince(r.host, r.backend, r.sessionId, flying.at))) { const v = await flying; if (r.memo) r.memo.view = v; return asLooked(r, v); }   // STAGE B: one flight a conversation — this request joins it
     const at = r.host ? STANDS.tick() : null;   // B-1309 step A3: …unless a file landed since it began: what it reads may be the one before
     const run = (async () => {
       const ticket = loadLine && typeof loadLine.enter === 'function' ? await loadLine.enter(fk, { bulk: !!bulkOf(r), loaded: () => !!(session && session._historyLoaded) }) : null;   // STAGE B: its turn in the hub's line
       try {
         if (session && session._historyLoaded && session._normalizer && session._normalizer.total > 0) return { mm: session._normalizer, session };   // r7927: the joined attach loaded it — read nothing
-        try { const warm = harnessOf(r.backend || 'claude').store?.warmTranscript; if (warm) await warm(r.sessionId, r.cwd, { remote: !!r.host, ...(live ? { session: live } : {}), bulk: bulkOf(r) }); } catch { }   // r1035: in its slot now (the warm IS the whole-tail read)
-        return await readView(r, session, { copyFailed });
+        try { const warm = harnessOf(r.backend || 'claude').store?.warmTranscript; if (warm) await warm(r.sessionId, r.cwd, { remote: !!r.host, ...(live ? { session: live } : {}), bulk: bulkOf(r), ...(short ? { short: true } : {}) }); } catch { }   // r1035: in its slot now (the warm IS the whole-tail read)
+        return await readView(r, session, { copyFailed, short });
       } finally { if (ticket && typeof ticket.leave === 'function') ticket.leave(); }   // STAGE B: the slot leaves when the conversion ends (or at a throw)
     })();
-    run.at = at; flights.set(fk, run);
-    try { const v = await run; if (r.memo) r.memo.view = v; return asLooked(r, v); } finally { if (flights.get(fk) === run) flights.delete(fk); }
+    run.at = at; flights.set(key, run);
+    try { const v = await run; if (r.memo) r.memo.view = v; return asLooked(r, v); } finally { if (flights.get(key) === run) flights.delete(key); }
   }
   /** B-574d (主开发 r15562 line 7): NOTHING IS SHOWN of a paired machine's conversation, its copy did not come (`failed`: why): does that
    *  machine say its record is compressed and cannot be shown? Asked only when the copy failed for its size, or known already. No final
@@ -945,20 +951,28 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     return true;
   }
   /** The read and the conversion of a view not loaded — inside its flight (STAGE B), the line's slot held around it */
-  async function readView(r, session, { copyFailed = null } = {}) {
+  async function readView(r, session, { copyFailed = null, short = false } = {}) {
     const sm = readerFor(r, session);
-    if (typeof sm.rawAsync === 'function') await sm.rawAsync({ bulk: bulkOf(r) }); // lane resume-all-paced (L2): a store that reads its records off the loop does so first (codex) — r1035: in the bulk line while the conversation is a bulk resume's
+    if (typeof sm.rawAsync === 'function') await sm.rawAsync({ bulk: bulkOf(r), ...(short ? { short: true } : {}) }); // lane resume-all-paced (L2): a store that reads its records off the loop does so first (codex) — r1035: in the bulk line while the conversation is a bulk resume's
     if (typeof sm.prepare === 'function') await sm.prepare(); // S9: a serve-backed reader (opencode stopped conversation) loads here — LOUD on failure, a user opened it
     if (copyFailed) await sayThere(sm, r, copyFailed);   // B-574d
-    const mm = createMessageManager(r.backend, 'api', { threadId: r.sessionId }); // the rendered conversation's id (codex ledger key)
-    if (sm.fromStart === false) mm.recordsFromStart = false;   // as rebuildHistory says it: what a rewind took back may lie above these records
-    if (require('./hub-pool').hubOnly('view-list.js')) mm.cardsLate = 'ask';   // row B-512b: a helper's card that is still being read is no part of this answer; the window that shows its row asks the hub for it (`cards-ask`). A machine's agent reads them in place, and nobody could ask it
-    await gateRun(r, () => mm.convertHistoryAsync(sm.raw()));   // a paired machine's transcript read here: the device road's gate
+    const draw = async () => {
+      const mm = createMessageManager(r.backend, 'api', { threadId: r.sessionId }); // the rendered conversation's id (codex ledger key)
+      if (sm.fromStart === false) mm.recordsFromStart = false;   // as rebuildHistory says it: what a rewind took back may lie above these records
+      if (require('./hub-pool').hubOnly('view-list.js')) mm.cardsLate = 'ask';   // row B-512b: a helper's card that is still being read is no part of this answer; the window that shows its row asks the hub for it (`cards-ask`). A machine's agent reads them in place, and nobody could ask it
+      await gateRun(r, () => mm.convertHistoryAsync(sm.raw()));   // a paired machine's transcript read here: the device road's gate
+      return mm;
+    };
+    const why = (more) => (short && !r.inList && !sm.notLoaded ? shortLoad().viewWhy(sm._residentStart, { list: true, read: typeof sm.readOwn === 'function' && sm.total > 0, ...more }) : null), again = async () => { r.memo.short = false; await sm.rawAsync({ bulk: bulkOf(r), anew: true }); };
+    if (why()) await again();   // known before it is drawn
+    let mm = await draw();
+    // …OF ITS NEWEST PART ALONE: the page a window begins with asks, as a View History's attach does (src/ws-handler.js), whether that part holds the newest screen. A later page of it names its list, and is of that one or refused
+    if (why({ above: () => require('./text-window.js').textWindow(mm.messages).start })) { await again(); mm = await draw(); }
     // row B-422c: a history the transcript reader refused (its kept copy, or the live buffer alone) is SAID in every answer built on
     // it — `notLoaded`, the page's «not loaded yet» — never a short history passed off as the whole one
     const notLoaded = sm.notLoaded || null;
     const notLoadedInfo = notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, ...(sm.notLoadedDetail ? { readerDetail: sm.notLoadedDetail } : {}), notKnownYet: sm.notLoadedNotKnown || false } : null;   // r1243: which door, when again; B-a60e (r2439): «not known yet» one more cause
-    return { mm, session, notLoaded, notLoadedInfo, read: true, stood: STANDS.lineIn(sm.raw()) };   // read: by this road, no loaded list (B-1309 step A: `page` says a copy that stands still of it)
+    return { mm, session, notLoaded, notLoadedInfo, start: sm._residentStart || null, read: true, stood: STANDS.lineIn(sm.raw()) };   // read: by this road, no loaded list (B-1309 step A: `page` says a copy that stands still of it)
   }
 
   // ── A VIEW HISTORY COUNTS ITS OWN READ, FROM ITS OWN FIRST BYTE (E8 unit 11; 主开发 r16307) ⇒ kb-file-structure «A VIEW COUNTS ITS OWN READ» ──
@@ -1036,6 +1050,12 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const list = VL.viewList({ id: sid, conv: r.sessionId, cwd: r.cwd, start: { ino: head.ino, dev: head.dev, byte: at.byte, skipped: 0, runCut: null, held: false }, size: head.size, head, hide: hideEmptyHooksNow() });
     return ST.viewMarkOf(list) === rs ? list : null;
   }
+  /** …and where it begins alone, for an ask that is made by no position (its map of the file, its older part): `null`, and nobody says that nothing stands above it → { conv, stamp } | null. Never throws */
+  async function listStart(ref, { rs, sid } = {}) {
+    const r = norm(ref), VL = require('./hub-pool').hubOnly('view-list.js'), at = VL && !r.host && typeof sid === 'string' && sid ? VL.placeIn(rs) : null;
+    const list = at && at.byte > 0 ? await listAgain(r, rs, sid).catch(() => null) : null;
+    return list ? { conv: r.sessionId, stamp: list.start } : null;
+  }
   /** the list an ask counts by, where the machine's agent gave none: its window's own, or the conversation's as `view` has it, told what was learned of that agent */
   function listFor(ref, r, { rs, sid }) {
     if (r.host) rs = null;   // a paired machine's mark is the time its copy was read and names no list (B-1309 step A3): `copyMoved` alone judges it. Taken for a list's, each page and the map would be refused
@@ -1052,6 +1072,12 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   async function firstOfAnother(r, answer, first) {
     return !!first && !!r.webuiId && Array.isArray(answer.messages) && answer.messages.length > 0 && await copyOfAnother(r, { drew: true });   // not known: the agent drew it
   }
+  // ── AN ASK BY POSITION NAMES ITS LIST (主开发 r19488; src/history-seam.js listName) ──
+  // A window that a Resume opened, and one whose program ended, ask of a conversation whose list the hub does not hold, or holds as another page's attach loaded it. Read whole in one place and from its newest part in the
+  // other, the same position is a card thousands of cards away, and it was laid above the window's own without a word. Judged in the step that slices the list, on the list that answers
+  const startOf = (v) => (v.session && v.session._normalizer === v.mm ? v.session._residentStart : v.start) || null;
+  const otherList = (r, v) => { const name = r.inList ? SEAM.nameIn(SEAM.listName(startOf(v))) : null; return !!name && name.at !== r.inList.at; };
+  const named = (r, v) => { const name = r.names && !r.host ? SEAM.listName(startOf(v)) : null; return name ? { inList: name } : {}; };
   // ── AN ASK BY POSITION, WHERE THE LIST BEGINS AT A FLOOR (E8 cut (ii), unit 11; 主开发 r16307) ⇒ kb-file-structure «A FLOOR» ──
   // Judged on the list `view()` handed on, in the step that slices it: a floor may rise in any wait before. ONE WINDOW, ONE NUMBERING: what the list holds
   // is answered from it, whoever asks. What lies below: the window that says the word (`floorWord`, beside the name of its own session) is told so and
@@ -1073,15 +1099,17 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       if (await copyMoved(ref)) return { messages: [], total: 0, refused: COPY_MOVED };
       return (await firstOfAnother(r0, viaDev, offset === undefined && limit === undefined)) ? { ...viaDev, byAgent: true } : viaDev;
     }
+    if (r0.memo && !rs && !untilUuid && mayShort(r0) && (r0.inList ? r0.inList.short : r0.names && offset === undefined && limit === undefined)) r0.memo.short = true;   // the page a window begins with, or one of a list that began so
     const v = held ? { mm: held, session: liveSession(r0) } : await listFor(ref, r0, { rs, sid }), { mm } = v;   // (a held list is sliced below as any other is: from where it begins)
     if (v.moved || (r0.host && !held && await copyMoved(ref))) return { messages: [], total: 0, refused: 'resident-moved' };   // by name, never a page of another list (主开发 r12487 (b))
+    if (otherList(r0, v)) return { messages: [], total: 0, refused: 'resident-moved' };
     if (untilUuid) {
       // E8 cut (i) (主开发 r14499): THE MISS IS ANSWERED ABSENT, BY NAME — a uuid this read does not hold (older than the part read, or no
       // card's) answers no card and says so; the release answered the NEWEST fifty as if they were the fork's place (a fork preview that
       // shows the wrong place). Found: the fifty cards up to it, `total` its position + 1 (the trimmed count with it)
       const idx = mm.messages.findIndex((m) => m.uuid === untilUuid);
       if (idx < 0) return { messages: [], total: mm.total, absent: 'until-uuid', ...saidOf(v) };
-      return { messages: mm.messages.slice(Math.max(0, idx + 1 - 50), idx + 1), total: (typeof mm.posOf === 'function' ? mm.posOf(idx) : idx) + 1, ...saidOf(v) };
+      return { messages: mm.messages.slice(Math.max(0, idx + 1 - 50), idx + 1), total: (typeof mm.posOf === 'function' ? mm.posOf(idx) : idx) + 1, ...named(r0, v), ...saidOf(v) };
     }
     if (offset !== undefined || limit !== undefined) {
       const from = parseInt(offset) || 0, count = parseInt(limit) || 50, floor = floorOf(v);
@@ -1098,7 +1126,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // B-1309 step A: whether these cards bear the line of a copy that stands still — a window drawn from this answer has no «attached» to say it
     const stood = !!r0.host && (v.read ? v.stood : !!v.session && v.session._copyStood === true);
     const newest = mm.tailWindow();
-    return { messages: newest, total: mm.total, ...(stood ? { copyStands: true } : {}), ...floorSaid(r0, v, mm.total - newest.length), ...saidOf(v) };
+    return { messages: newest, total: mm.total, ...(stood ? { copyStands: true } : {}), ...floorSaid(r0, v, mm.total - newest.length), ...named(r0, v), ...saidOf(v) };
   }
 
   /** Was this list read and drawn for the ask (a window's own list, a conversation nobody has loaded)? Then nobody writes into it, and it may hold a whole file: its map and its search go in slices.
@@ -1112,7 +1140,9 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (r.host && await copyMoved(ref)) return { turns: [], total: 0, refused: COPY_MOVED };
     const viaDev = await tryDevice(r, 'turnmap', {});
     if (viaDev) return (await copyMoved(ref)) ? { turns: [], total: 0, refused: COPY_MOVED } : viaDev;
+    if (r.memo && !rs && mayShort(r) && r.inList && r.inList.short) r.memo.short = true;
     const v = await listFor(ref, r, { rs, sid }), { mm } = v;
+    if (otherList(r, v)) return { turns: [], total: 0, refused: 'resident-moved' };
     if (v.moved || (r.host && await copyMoved(ref))) return { turns: [], total: 0, refused: 'resident-moved' };   // …its minimap as its pages (主开发 r12646): never markers placed in another list
     return { turns: await (readHere(v) ? mm.turnMapSliced() : mm.turnMap()), total: mm.total, ...floorSaid(r, v), ...saidOf(v) };
   }
@@ -2071,6 +2101,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     pictureHere: 'the picture read on this machine (the same)',
     folds: 'the turns before a range and its cut rows — the range\'s own door replies the history and consumes the mark (E3, inert: E4 reads it)',
     foldsHere: 'the folds read on this machine (the same)',
+    listStart: 'where a window\'s own list begins, by its mark — it reads the file\'s head, never the history',
     personAsk: 'a person\'s own act (bulk-read personAct) — it reads nothing',
     bulkOf: 'the verdict\'s reader',
     sayThere: 'why a paired machine shows nothing of a compressed record — a cause said on the reader, never the history',
@@ -2084,7 +2115,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const out = fn(ref, ...rest);
     return out && typeof out.then === 'function' ? out.then(reply) : reply(out);
   };
-  const api = { copyMoved, copyMovedNow: (ref) => copyMovedNow(norm(ref)), holdsUnder: (ref) => { const r = norm(ref); return !!heldUnder(r) && STANDS.conversation(r.host, r.backend, r.sessionId); }, view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, gapSlabHere, lineOfRecord, searchFull, searchPage, fullTurnmap, refreshRemote, rescue, rescues: () => rescuesView(), picture, pictureHere, folds, foldsHere, personAsk, bulkOf, sayThere };
+  const api = { copyMoved, copyMovedNow: (ref) => copyMovedNow(norm(ref)), holdsUnder: (ref) => { const r = norm(ref); return !!heldUnder(r) && STANDS.conversation(r.host, r.backend, r.sessionId); }, view, listStart, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, gapSlabHere, lineOfRecord, searchFull, searchPage, fullTurnmap, refreshRemote, rescue, rescues: () => rescuesView(), picture, pictureHere, folds, foldsHere, personAsk, bulkOf, sayThere };
   for (const k of Object.keys(api)) if (!Object.prototype.hasOwnProperty.call(NOT_DOORS, k)) api[k] = door(api[k]);
   return api;
 }

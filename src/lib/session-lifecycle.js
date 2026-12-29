@@ -817,11 +817,12 @@ export function installSessionLifecycle(App, ctx = {}) {
           // only because attach/view paths had already cached their transcript.
           if (resumeId) {
             chatView.noteHistoryInFlight(true); // until this page lands nothing is known about what lies above (inc-mvl02dkn-gop0)
-            fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId || resumeId)}&cwd=${encodeURIComponent(cwd||'')}&webuiId=${encodeURIComponent(msg.sessionId || '')}&withStatus=1&steps=later${hostId ? `&host=${encodeURIComponent(hostId)}${byAgent ? '&by=agent' : ''}` : ''}${forkAtUuid ? `&untilUuid=${encodeURIComponent(forkAtUuid)}` : ''}${hostId ? '' : `&historyFloor=${HISTORY_FLOOR}`}`, askInit({ byItself: asksByItself(winInfo, this) }))
+            fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId || resumeId)}&cwd=${encodeURIComponent(cwd||'')}&webuiId=${encodeURIComponent(msg.sessionId || '')}&withStatus=1&steps=later${hostId ? `&host=${encodeURIComponent(hostId)}${byAgent ? '&by=agent' : ''}` : ''}${forkAtUuid ? `&untilUuid=${encodeURIComponent(forkAtUuid)}` : ''}${hostId ? '' : `&historyFloor=${HISTORY_FLOOR}&names=1`}`, askInit({ byItself: asksByItself(winInfo, this) }))
               .then(r => r.json())
               .then(data => {
                 if (data && data.code === 'storage_drive_away') Object.assign(data, { notLoaded: data.code, storageHung: true });   // row B-e5ba: the drive's word in the place of its history: said where it stands, and asked again, never a blank window
                 if (chatView._firstPageLate?.(data)) return;   // B-1309 step A: the socket attached again meanwhile, and what it drew stands
+                chatView._inList = typeof data.inList === 'string' ? data.inList : null;   // 主开发 r19488: the name of the list these cards are of, before the draw (which asks for its map)
                 chatView._ofAgent = !!hostId && data.byAgent === true;   // B-1309 step A: whose page it is drawn from, told before the draw (which asks for its map)
                 if (data.messages?.length) { chatView.loadHistory(data.messages, data.total, undefined, data.historyFloor ? { historyFloor: data.historyFloor } : undefined); if (!data.notLoaded) tellFirstCard(chatView, openAt, 'chat-first-card-resumed-ms'); }   // E8 cut (ii): where the hub's list begins
                 else if (data.absent === 'until-uuid' && !data.notLoaded) chatView._renderers?.appendSystem?.(t('The message this fork starts from is not in the part of the conversation read here, so the messages before it are not shown.'));   // E8 cut (i) (主开发 r14499): the fork's place absent, said by name — never another place
@@ -840,7 +841,7 @@ export function installSessionLifecycle(App, ctx = {}) {
             // window, or the app going to it (ChatView.focus) — tells the hub ONCE (`person=1`): the warm moves into the person's line
             if (bulk) {
               let told = false;
-              const tell = () => { if (told || !chatView._historyInFlight) return; told = true; fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId || resumeId)}&cwd=${encodeURIComponent(cwd || '')}&webuiId=${encodeURIComponent(msg.sessionId || '')}&person=1${hostId ? `&host=${encodeURIComponent(hostId)}` : ''}`).catch(() => { }); };
+              const tell = () => { if (told || !chatView._historyInFlight) return; told = true; fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId || resumeId)}&cwd=${encodeURIComponent(cwd || '')}&webuiId=${encodeURIComponent(msg.sessionId || '')}&person=1${hostId ? `&host=${encodeURIComponent(hostId)}` : '&names=1'}`).catch(() => { }); };
               chatView._personAct = tell;
               winInfo.content?.addEventListener?.('pointerdown', tell, { once: true });
             }

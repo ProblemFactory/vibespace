@@ -23,7 +23,7 @@ import { El } from './lib/chat-window-stand.mjs';
 import { J, CWD, HUB, LIVE, routes, pool, mod, read, when, typed, said, agent, call, result, chat, loaded, born, sigs, KINDS, NAMES } from './lib/floor-hub.mjs';
 import { MU, hub, toasts, spent, copyOf, viewWithout, seekWithout, floorWithout, needsWithout, Page, VIEW_JS, SEARCH_JS, MAP_JS, recs, WHOLE, idle, world, attached, opened, shown, drawn, lineNow, asksOf, below, up, toTop, faults } from './lib/floor-page.mjs';   // the page, the hub, the conversation of 200 lines
 
-const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), { listName } = mod('src/history-seam.js');
 const { ok, report } = checker();
 const leg = async (name, fn) => { const t = performance.now(); try { await fn(); } catch (e) { ok(false, `${name}: the leg threw`, String((e && e.stack) || e).split('\n').slice(0, 5).join(' | ')); } finally { console.log(`    (${name}: ${Math.round(performance.now() - t)} ms)`); } };   // a leg's own throw is that leg's red; every later leg still runs
 
@@ -59,7 +59,7 @@ try {
     ok(Object.values(lost).every((x) => x === false), 'RED, each way\'s own line taken out: the page does not know it', lost);
     // the two that need a socket, or the maker of a window, by their text: where the same list is attached again and its missed messages are asked for; and a resumed conversation's first page
     const view = read(VIEW_JS), life = read('src/lib/session-lifecycle.js');
-    ok(view.includes('      this._floorSet(msg.historyFloor);\n      this._reattachCatchUp({ total: msg.totalCount });\n') && /\$\{hostId \? '' : `&historyFloor=\$\{HISTORY_FLOOR\}`\}`, askInit\(/.test(life) && life.includes('chatView.loadHistory(data.messages, data.total, undefined, data.historyFloor ? { historyFloor: data.historyFloor } : undefined);'), 'by their text: a link that came back over the same list, and the first page of a conversation that is resumed', null);
+    ok(view.includes('      this._floorSet(msg.historyFloor);\n      this._reattachCatchUp({ total: msg.totalCount });\n') && /\$\{hostId \? '' : `&historyFloor=\$\{HISTORY_FLOOR\}&names=1`\}`, askInit\(/.test(life) && life.includes('chatView.loadHistory(data.messages, data.total, undefined, data.historyFloor ? { historyFloor: data.historyFloor } : undefined);'), 'by their text: a link that came back over the same list, and the first page of a conversation that is resumed', null);
   });
   await leg('§1 what moves it', async () => {
     const w = await world(60), p = await opened(Page, w, { map: null }), F = { ...p.v._historyFloor }, v = p.v, now = () => v._historyFloor.at;
@@ -450,6 +450,19 @@ try {
     const got = await other(Page), red = await other(await viewWithout('any-answer', [['if (floor0 && !otherList && !data?.historyFloor && floor0 === this._historyFloor) throw this._listChanged(floor0);', '']]));
     ok(J(got[0]) === '[1,[],50]' && J(got[1]) === '[1,1,50]', 'an answer that knows of no floor, to a window that went out under one: it is laid nowhere, the window is read anew, once; the second time it is said', got);
     ok(red[0][0] === 0 && red[0][2] > 50, 'RED: its cards are laid by places that count another list', red);
+    // 主开发 r19488: AN ASK BY POSITION NAMES ITS LIST. This one begins at line 20 of its file, as one that was loaded from the newest part does. Its program ends, and the next ask is answered from the file read afresh, from its
+    // first line: the same place is a card twenty lines earlier. Or the window was drawn of the whole file, and another page's attach has loaded the hub's list from line 20 since
+    const lists = async (Of, { ended = false, of = null, name = true } = {}) => {
+      const w = await world(), p = await opened(Of, w), n = shown(p).length, own = listName(w.session._residentStart); p.v._inList = !name ? null : of === null ? own : own.replace(/\.\d+/, `.${of}`);
+      if (ended) LIVE.delete(w.sid);
+      try { await up(p); } finally { LIVE.set(w.sid, w.session); }
+      const now = shown(p).map((m) => m.srcLine).filter(Number.isInteger); return [p.anew, now.length > n - 5 && shown(p).length - n, now.every((l, i) => !i || l >= now[i - 1]) && now[0] < now.at(-1) - 60, asksOf(p, 'list').at(-1)?.said || null];
+    };
+    const kept = await lists(Page), over = await lists(Page, { ended: true }), loadedAnew = await lists(Page, { of: 0 });
+    ok(kept[0] === 0 && kept[1] > 40 && kept[2] && kept[3] === null, 'while the hub holds the list the window was drawn from, a page up is that list\'s', kept);
+    ok(J([over, loadedAnew].map((x) => [x[0], x[1], x[3]])) === J([[1, 0, 'resident-moved'], [1, 0, 'resident-moved']]), 'another list would answer, for its program ended or a second page loaded it otherwise: nothing is laid, and the window is drawn anew at its place', { over, loadedAnew });
+    const mute = await viewWithout('names-none', [["    if (inList) query.set('in', inList);\n", '']]), wrong = await lists(mute, { ended: true }), other2 = await lists(mute, { of: 0 });
+    ok(wrong[0] === 0 && wrong[1] > 0 && other2[0] === 0 && other2[1] > 0, 'RED (the ask names none): the cards of the other list are laid above its own, without a word', { wrong, other2 });
     // an ask that names another window's conversation is told nothing of the floor, and one that says no word neither: refused by name, never an empty page
     const w = await world(140), p = await opened(Page, w, { sid: 'f1000000-0000-4000-9000-00000000dead' }); p.v._historyFloor = null; p.v._windowStart = 94; await up(p);
     ok(p.seen.said.length === 1 && /earlier messages/.test(p.seen.said[0]) && shown(p).length === 48 && hub.asks.at(-1).said === 'history-floor' && hub.asks.at(-1).status === 409, 'an ask the hub refuses by the bare word: said with a Retry, never «No earlier messages»', [p.seen.said, shown(p).length, hub.asks.at(-1)]);

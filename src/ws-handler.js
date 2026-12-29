@@ -6,6 +6,7 @@ const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it) 
 
 const { MessageManager } = require('./message-manager');
 const { refusedByName } = require('./device-acts.js');   // row B-0577: a machine's «no» to a look nobody pressed, by its name
+const { listName: LIST_OF } = require('./history-seam.js');   // 主开发 r19488: a list's name, for the asks by position
 const SHORT = require('./server/short-load.js');   // 主开发 r18345: a long conversation is loaded from its newest part alone, where that part may be its list (history.openNewest, on)
 const STANDS = require('./copy-stands.js');   // B-1309 step A: the copies of paired machines' files that stand still
 const LC = require('./server/loop-counts.js');   // loop-day-report M5: the hour's counts — bound ONCE (a bump on a hot path is an add)
@@ -2966,6 +2967,7 @@ function registerWsHandler(wss, ctx) {
                 fileCheckpoints: session._fileCheckpoints === true,   // B-437e U3: the conversation's own files fact (U1 sets it) — the page asks the files confirm only then
                 waitingSends: sendUserInput?.waitingOf?.(session) || [], wentSends: sendUserInput?.wentOf?.(session, data.standing) || [], startsNow: require('./server/input-road.js').isStarting(session),   // 主开发 r19146: what a person sent and no program has yet
                 ...takenAnswerOf(session, data.awaiting),   // 主开发 r11504: the page's doubtful sends, answered — which of them this hub took, and how far back it knows
+                ...(!session.host && session._historyLoaded && LIST_OF(session._residentStart) ? { inList: LIST_OF(session._residentStart) } : {}),   // 主开发 r19488: the name of the list its cards are of; the page says it with each ask by position
                 ...(session._historyFloor ? { historyFloor: session._historyFloor } : {}),   // E8 cut (ii) unit 11: where the hub's list begins, on the slab and on the replay alike; absent while none was set
                 shownWord: true,   // C2: this hub reads the page's `view-shown` frames (an older hub never says so: the page sends none)
               };
@@ -3098,8 +3100,9 @@ function registerWsHandler(wss, ctx) {
             if (typeof sm.prepare === 'function') { try { await sm.prepare(); } catch (e) { console.warn(`[view] ${data.backend || 'claude'} reader prepare failed for ${backendSessionId}: ${e.message}`); const i18n = e.i18n || require('./opencode-serve.js').otherVersionIn(e.message); refused = { message: String(e.message || ''), ...(i18n ? { i18n } : {}) }; } }
             if (copyFailed) await compressedSaid(sm, data, copyFailed);   // B-574d (主开发 r15562 line 7): a paired machine's compressed record that neither machine shows is SAID, never an empty view
             if (look.held) require('./transcript-service').markNotLooked(sm);   // row B-0577: nor a history nobody looked at drawn as the whole of it
-            /** the window's list, drawn of what this reader read → null: its socket closed meanwhile */
-            const draws = async () => {
+            const placed = () => typeof sm.readOwn === 'function' && !sm.notLoaded && sm.total > 0;   // records of a file, whose place a stamp says
+            // the window's list, drawn of what this reader read → null: its socket closed meanwhile · `again`: read short (`part`), and known before it is drawn to be no list of its own
+            const draws = async (part = false) => {
               const mm = createMessageManager(data.backend || 'claude', data.sessionId || 'view', { threadId: backendSessionId }); // the rendered conversation's id (codex ledger key)
               if (sm.fromStart === false) mm.recordsFromStart = false;   // as rebuildHistory says it for a live window: what a rewind took back may lie above these records
               const viewStamp = sm._residentStart || null;
@@ -3110,15 +3113,17 @@ function registerWsHandler(wss, ctx) {
               // conversation did since. Only where its place in a file of this machine is known: a paired machine's window, and one whose reader makes no stamp, are handed no mark
               const own = data.host || sm.notLoaded || !data.sessionId ? null : await require('./transcript-service').ownListOf({ id: data.sessionId, conv: backendSessionId, cwd: data.cwd || '', stamp: viewStamp, recs: typeof sm.handedRecs === 'function' ? sm.handedRecs() : [], end: typeof sm.listEnd === 'function' ? sm.listEnd() : null, owed: !!cardsOwed });
               if (own && ws.readyState !== WS_OPEN) return null;
+              if (part && !sm.notLoaded && SHORT.viewWhy(viewStamp, { list: own, read: placed() })) return { again: true };
               const drawn = own ? require('./view-list.js').draft(own) : null;
               await require('./transcript-service.js').gatedRead({ host: data.host || null, conv: backendSessionId }, () => convertWithCards(mm, sm.raw(), browserCardsFor({ conversationId: backendSessionId }), { artifacts: artifactDeriveOpts({ backend: data.backend || 'claude', cwd: data.cwd || '' }), ...(drawn ? { view: drawn } : {}) })); // lane artifacts-model: its deliverable cards, derived at the read // view-only replay of a dead session — same loop-friendly slicing (boot replay opens N of these at once); its browser-session cards by time (2026-09-27)
               try { if (typeof mm.endLateAllows === 'function') mm.endLateAllows(false); } catch { }   // B-9ff2's remainder (r1296 (2)): a STOPPED conversation's waiting late Allows — the agent never said
               if (own) require('./view-list.js').commit(own, { ...drawn, total: mm.total });
               return { mm, own, drawn, viewStamp, cardsOwed };
             };
-            let list = await draws();
+            let list = await draws(short);
             // …AND WHERE THAT PART DOES NOT HOLD THE NEWEST SCREEN, or cannot be counted by, the whole tail is read as ever and drawn once more (src/server/short-load.js viewWhy): nothing was answered yet, and no page was handed the first list's mark
-            if (list && !sm.notLoaded && SHORT.viewWhy(list.viewStamp, { list: list.own, above: () => require('./text-window.js').textWindow(list.mm.messages, attachWindowOpts(data.slab)).start })) {
+            // (cards of the hub's own from before its first record stand in front of it, and are none of that screen)
+            if (list && short && !sm.notLoaded && (list.again || SHORT.viewWhy(list.viewStamp, { list: list.own, above: () => require('./text-window.js').textWindow(list.mm.messages, attachWindowOpts(data.slab)).start - (list.drawn ? list.drawn.out.laid.filter((x) => x.j === 0).length : 0) }))) {
               await readOffLoop(sm, { label: `view ${backendSessionId}`, wanted: () => ws.readyState === WS_OPEN, anew: true });
               list = ws.readyState === WS_OPEN ? await draws() : null;
             }
@@ -3129,7 +3134,7 @@ function registerWsHandler(wss, ctx) {
             if (sm.notLoaded) _viewWaiters.note(SSH.getHistorySessionId({ backendSessionId, claudeSessionId: data.claudeSessionId || backendSessionId }), ws, data.sessionId);   // r1461 (2): this view waits on it — told at its readable
             const copyMark = data.host && (!sm.notLoaded || notLooked({ readerCause: sm.notLoadedReaderCause })) ? String(copyAt) : null;   // B-1309 step A3: a paired machine's window is handed the time its read of the copy began, in the same field; it names no list of this hub's (row B-0577: also where nobody looked, its cards are the kept copy's)
             ws.send(JSON.stringify({ type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), ...(Number.isSafeInteger(data.askId) ? { askId: data.askId } : {}), name: data.name || '', cwd: data.cwd || '', mode: 'chat',
-              messages: mm.tailWindow(attachWindowOpts(data.slab)), totalCount: mm.total, chatStatus: sm.chatStatus(), isStreaming: false, viewOnly: true, ...(sm.notFound ? { historyNotFound: true } : {}), historyNotLoaded: sm.notLoaded || null, historyNotLoadedInfo: sm.notLoaded ? withRetryIn({ storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, ...(sm.notLoadedDetail ? { readerDetail: sm.notLoadedDetail } : {}), notKnownYet: sm.notLoadedNotKnown || false }) : null, ...(viewMark || copyMark ? { residentMark: viewMark || copyMark } : {}), ...(STANDS.lineIn(sm.raw()) ? { copyStands: true } : {}), ...(refused ? { historyRefused: refused } : {}) }));   // row B-422c // the slab asked for, as the live attach (perf r1)
+              messages: mm.tailWindow(attachWindowOpts(data.slab)), totalCount: mm.total, chatStatus: sm.chatStatus(), isStreaming: false, viewOnly: true, ...(sm.notFound ? { historyNotFound: true } : {}), historyNotLoaded: sm.notLoaded || null, historyNotLoadedInfo: sm.notLoaded ? withRetryIn({ storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, ...(sm.notLoadedDetail ? { readerDetail: sm.notLoadedDetail } : {}), notKnownYet: sm.notLoadedNotKnown || false }) : null, ...(viewMark || copyMark ? { residentMark: viewMark || copyMark } : !data.host && LIST_OF(viewStamp) ? { inList: LIST_OF(viewStamp) } : {}), ...(STANDS.lineIn(sm.raw()) ? { copyStands: true } : {}), ...(refused ? { historyRefused: refused } : {}) }));   // row B-422c // the slab asked for, as the live attach (perf r1)
             if (ws.readyState === WS_OPEN && !sm.notLoaded) for (const [, s] of activeSessions) if (addressableId(s) === backendSessionId && (s.host || null) === (data.host || null)) BULK.replied(s);   // B-cd4b r1093, THE DOOR: View History replied the history of the live conversation it names (its own address: a pending fork carrying the id is not it)
             if (ws.readyState === WS_OPEN && !sm.notLoaded) require('./transcript-service').attachWalk({ backend: data.backend || 'claude', conv: backendSessionId, cwd: data.cwd || '', host: data.host || null, prefix: require('./history-seam').VIEW_PREFIX, seen: data.seen, stamp: viewStamp }).catch(() => { });   // its older part is read behind the answer, as a live attach's
             lateCardsTo(ws, data.sessionId, mm, backendSessionId, cardsOwed, viewMark ? intoList(backendSessionId, viewMark, drawn.out.n) : null, viewMark);   // …in the list its mark names too

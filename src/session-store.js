@@ -1319,6 +1319,8 @@ function letTailGo(claudeSessionId) {
       if (warming.length) { await Promise.all(warming.map((w) => w.catch(() => false))); continue; }
       const whole = wholeOf(id);
       if (!whole || !Array.isArray(whole.messages) || !Array.isArray(whole.starts) || viewedNow(id) || refusedNow(id)) return false;
+      const had = whole.short ? _facts.get(id) : null;   // a View History read the newest part of a conversation whose list goes farther up: the facts of that one stay (they follow the file by themselves), and this part goes
+      if (had && had.entry.ino === whole.ino && had.entry.dev === whole.dev && had.entry.spanStart < whole.spanStart) { if (_jsonlCache.delete(id)) _jsonlResident = Math.max(0, _jsonlResident - _jsonlBytes(whole)); _warmHandoff.delete(id); return true; }
       const twin = TAIL_FACTS.thinner(whole.messages, { partial: whole.partial === 1 });
       for (let t = performance.now(); !twin.step(16);) if (performance.now() - t >= THIN_SLICE_MS) { await turn(); t = performance.now(); }
       if (wholeOf(id) !== whole || warmsOf(id).length || viewedNow(id)) continue;   // it moved on, or somebody came for it meanwhile: asked again
@@ -2287,7 +2289,7 @@ class SessionMessages {
     // is loaded — its cards are its normalizer's — this reader reads the conversation's kept facts, never its tail again
     const standing = (today || statusOnly) && !this._ringOnly && !!this._session && this._session._historyLoaded === true;
     if (this._all && !anew && (!this._thin || standing)) return this._handed || this._all;
-    this._letFactsGo(anew); if (anew) this._askedWhole = true;
+    this._letFactsGo(anew); this._askedWhole = anew || !(short || today || statusOnly);   // who asked for no short tail is handed none as if it were the whole one, where the reader refuses now and a View History holds the newest part
     if (steps === true) this._stepsAsked = true;
     if (typeof wanted === 'function' && !wanted()) return null;
     const id = this._ringOnly ? null : getHistorySessionId(this._session);   // STAGE B: a ring-only reader warms no transcript

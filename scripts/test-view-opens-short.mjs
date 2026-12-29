@@ -4,12 +4,15 @@
 //   §1 a file past twelve MiB: one read, of its newest part; every page, the map and the total are the window's own list, and no ask behind it reads the whole tail either
 //   §2 the file grows under the open window: by a little, and by more than is folded in (the whole tail is read once then, and never again a part at every ask)
 //   §3 one no and it is whole: fewer cards than a window begins with, a message no record is known to have, no list of its own; the switch off; a paired machine's
+//      cards of the hub's own from before that part are none of the screen; a part nobody can place; a second read that is refused
+//   §3b beside a window that holds the newest part: who asks for the whole tail, what a status is read from, a restart of the hub
 //   §4 a window that waited for its history asks for the same part; one that was closed while the whole was read is drawn nothing
+//   §5 the first page of a conversation that is resumed: from the newest part too, its status and its map with it; each later ask by position names that list, and one of another list is refused by name (主开发 r19488)
 // Its world, the hub's own roads over made-up transcripts, and how a red is made: scripts/lib/view-own-read-world.mjs.
 import { anchored } from './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
 import path from 'node:path';
-import { ok, report, read, mod, J, HANDED, SS, BUF, CWD, X, T0, uid, said, typed, talk, sizeOf, world, grow, lineAt, faces, same, listOf, of, LIVE, MUT, red, HUB, sources, REAL } from './lib/view-own-read-world.mjs';
+import { ok, report, read, mod, J, bare, HANDED, SS, BUF, CWD, X, T0, uid, said, typed, talk, sizeOf, world, grow, lineAt, faces, same, listOf, of, LIVE, MUT, red, HUB, sources, card } from './lib/view-own-read-world.mjs';
 
 const MB = 1048576, KEEP = 8 * MB, OVER = 12 * MB;
 const LOAD = mod('src/server/short-load.js'), TRIM = mod('src/server/history-trim.js');
@@ -21,9 +24,12 @@ ok(LONG.reduce((n, r) => n + sizeOf(r), 0) > OVER + MB && LONG.reduce((n, r) => 
 /** the reads of the file's end since `X.asked` was emptied, in their order: 'short' or 'whole'; and those of a part of it for one window's list */
 const reads = () => X.asked.filter((x) => x.payload && x.payload.entry && !x.payload.token).map((x) => (x.payload.short ? 'short' : 'whole'));
 const parts = () => X.asked.filter((x) => x.payload && x.payload.part && !x.payload.token).length;
-const begin = (H, w) => (H.M.SS.viewStampOf(w.vid) || { stamp: {} }).stamp.byte;
+const begin = (H, w) => ((H.M.SS.viewStampOf(w.vid) || {}).stamp || {}).byte;
 /** its windows closed, and its file with them: each is many MiB */
 const end = (w, ...open) => { for (const F of open) F.shut(); fs.rmSync(w.fp, { force: true }); };
+const refuses = () => Promise.reject(Object.assign(new Error('the reader is away (a stand-in)'), { status: 503, code: 'stand-in' }));   // the reader takes this file no more (a worker that is not there at all has its work done in slices on the hub's own thread: that is no refusal)
+/** a read of the file's end, by either of its roads: in pages, or in one piece where the paged one gave up */
+const endAsk = (op, q) => !!q && !q.token && (q.entry === true || op === 'jsonlTail'), wholeAsk = (op, q) => endAsk(op, q) && !q.short;
 const clean = (H) => { sources(H.M.N); X.told = []; X.owedNow = null; X.small = false; X.standIn = null; X.asked = []; };
 
 console.log('§1 its newest part, and nothing else');
@@ -44,7 +50,7 @@ const opens = async (H) => {
   ok(!g.behind.includes('whole') && g.parts === 0, 'and none of its asks read the whole tail after all', g);
   const old = await red('opens-whole', { 'src/ws-handler.js': [['const short = SHORT.viewWants(data);', 'const short = false;']] }, opens);
   ok(!old.threw && J(old.first) === '["whole"]' && old.k === 0, 'RED (as it was): the whole tail is read before the window is answered', old);
-  const later = await red('pages-read-whole', { 'src/session-store.js': [['list.start.short === true ? { short: true } : null', 'null']] }, opens);
+  const later = await red('pages-read-whole', { 'src/session-store.js': [['...(list.start.short === true ? { short: true } : {}), ', '']] }, opens);
   ok(!later.threw && later.all && later.behind.includes('whole'), 'RED (its pages ask for the whole tail): the first of them reads it all the same', later);
 }
 
@@ -76,17 +82,17 @@ const opened = async (recs, { frames = null, standIn = null, x = {}, rule = null
   try {
     const F = await H.attach(w, x), first = reads(), rs = F.residentMark; X.standIn = null;
     const at = Math.max(0, F.totalCount - 5), page = await H.page(w, rs || null, at, 5), got = { reads: first, total: F.totalCount, mark: typeof rs, k: lineAt(w, begin(H, w)), page: same(faces(page.messages).map((c) => c.replace(/^\S* /, '')), faces(F.messages.slice(-5)).map((c) => c.replace(/^\S* /, ''))), lost: F.messages.concat((await H.page(w, rs || null, 0, 100000)).messages).some((m) => J(m).includes('never delivered')) };
-    end(w, F);
+    got.want = (await listOf(w, got.k)).messages.length; end(w, F);
     return got;
   } finally { LOAD.viewWhy = was; X.standIn = null; if (frames) { fs.rmSync(file, { force: true }); await HANDED.warm([w.conv], { dir: BUF }); } }
 };
 const ruleOf = (tag, from, to) => MUT.load('src/server/short-load.js', anchored(read('src/server/short-load.js'), from, to, tag), tag, { esm: false }).viewWhy;
 {
   const HUGE = [...Array.from({ length: 6 }, (_, i) => [typed(`one long paste ${i}. ${PAD.repeat(62)}`, 10 * i), said(`msg_h_${i}`, `answer ${i}`, 10 * i + 1)]).flat(), used(100)];
-  ok(HUGE.reduce((n, r) => n + sizeOf(r), 0) > OVER, 'premise: thirteen cards, past twelve MiB');
-  const g = await opened(HUGE), bare = await opened(HUGE, { rule: ruleOf('few-is-enough', "above() > 0 ? null : 'few'", 'null') });
-  ok(J(g.reads) === '["short","whole"]' && g.total === 13 && g.k === 0 && g.page && g.mark === 'string', 'fewer cards than a window begins with: the whole tail, read once more, and all thirteen are there', g);
-  ok(J(bare.reads) === '["short"]' && bare.total < 13, 'RED (that part taken all the same): the window begins with the few that stand in it', bare);
+  ok(HUGE.reduce((n, r) => n + sizeOf(r), 0) > OVER, 'premise: a dozen cards, past twelve MiB');
+  const g = await opened(HUGE), bare = await opened(HUGE, { rule: ruleOf('few-is-enough', "above && !(above() > 0) ? 'few' : null", 'null') });
+  ok(J(g.reads) === '["short","whole"]' && g.total === g.want && g.total >= 12 && g.k === 0 && g.page && g.mark === 'string', 'fewer cards than a window begins with: the whole tail, read once more, and all of them are there', g);
+  ok(J(bare.reads) === '["short"]' && bare.total < g.total, 'RED (that part taken all the same): the window begins with the few that stand in it', bare);
 }
 {
   const frame = { msgId: 'lost-1', state: 'undelivered', at: T0 + 20500, copy: J({ type: 'user', message: { role: 'user', content: 'never delivered: the third question' }, msgId: 'lost-1', cliUuid: uid(), _fromWebui: true, webui_copy: true, timestamp: new Date(T0 + 20500).toISOString() }) };
@@ -105,6 +111,53 @@ const ruleOf = (tag, from, to) => MUT.load('src/server/short-load.js', anchored(
   set(false); const off = await opened(LONG), word = LOAD.viewWants({ sessionId: 'view-1' }); set(undefined);
   ok(J(off.reads) === '["whole"]' && off.k === 0 && word === false, 'the switch off: the whole tail at once, and one read', off);
   ok(LOAD.viewWants({ sessionId: 'view-1' }) === true && LOAD.viewWants({ sessionId: 'view-1', host: 'box' }) === false && LOAD.viewWants({}) === false, 'a paired machine\'s conversation, or a window with no name: their pages count in the whole tail\'s list, so it is read');
+}
+
+{
+  // fifteen cards of browser sessions from before that part stand in front of its forty-odd, and the window's fifty would begin among them. (Each paste is answered: a list that begins inside its file begins at a turn, so one long run of pastes would stand above it whole)
+  const PASTES = [...Array.from({ length: 22 }, (_, i) => [typed(`one paste ${i}. ${PAD.repeat(15)}`, 2 * i), said(`msg_read_${i}`, `read ${i}`, 2 * i + 1)]).flat(), ...talk(10, 'then', 100), used(200)];
+  const heap = async (H, taken = false) => { clean(H); const w = world(PASTES), cards = Array.from({ length: 15 }, (_, i) => card((i + 1).toString(16), i % 8)), was = LOAD.viewWhy, why = []; X.told = cards; X.asked = []; LOAD.viewWhy = (s, o) => { const y = taken ? null : was(s, o); why.push([y, o.above ? o.above() : null, o.list ? [o.list.laid.length, o.list.total ?? null] : null]); return y; }; try { const F = await H.attach(w), k = lineAt(w, begin(H, w)), r = { reads: reads(), total: F.totalCount, k, first: (F.messages[0] || {}).noticeKind || (F.messages[0] || {}).role, shown: F.messages.length, why, want: (await listOf(w, k, { cards })).messages.length }; end(w, F); return r; } finally { LOAD.viewWhy = was; X.told = []; } };
+  const part = await heap(HUB, true); ok(part.reads.join() === 'short' && part.k > 0 && part.first === 'browser-session' && part.shown === 50 && part.total > 52 && part.total - 15 < 50, 'premise: that part taken all the same has fewer cards of its own than a window begins with, and more with the fifteen in front', part);
+  const g = await heap(HUB), counted = await red('heap-counts', { 'src/ws-handler.js': [[' - (list.drawn ? list.drawn.out.laid.filter((x) => x.j === 0).length : 0)', '']] }, heap);
+  ok(J(g.reads) === '["short","whole"]' && g.total === g.want && g.k === 0 && g.why.at(-1)[1] <= 0, 'the hub\'s own cards from before that part are no part of the newest screen: the whole tail', g);
+  ok(!counted.threw && J(counted.reads) === '["short"]' && counted.total === counted.want && counted.total < g.total && counted.why.at(-1)[1] > 0, 'RED (counted with it): the window begins with a heap of old cards, and the messages that stand there are not in it', counted);
+}
+{
+  // the part\'s place is not known, for its entry is not kept: a stand-in for a cache that did not admit it
+  const placeless = async (H) => opened(LONG, { H }), M = [['    if (!lead) return;\n    const { entry, cut } = lead,', '    if (!lead || lead.entry.short) return;\n    const { entry, cut } = lead,']];
+  const g = await red('no-place', { 'src/session-store.js': M }, placeless), was = LOAD.viewWhy; LOAD.viewWhy = ruleOf('place-unasked', "if (!stamp) return read ? 'no-place' : null;", 'if (!stamp) return null;');
+  const old = await red('no-place-unasked', { 'src/session-store.js': M }, placeless); LOAD.viewWhy = was;
+  ok(!g.threw && J(g.reads) === '["short","whole"]' && g.k === 0 && g.mark === 'string' && g.page, 'where nobody can say where the part begins: the whole tail', g);
+  ok(J(old.reads) === '["short"]' && old.mark === 'undefined', 'RED (not asked): it is drawn of that part, with no mark, and its pages count elsewhere', old);
+  // the second read is refused: the few cards stand, under the word that not all is loaded
+  clean(HUB); const w = world([...Array.from({ length: 6 }, (_, i) => typed(`one long paste ${i}. ${PAD.repeat(62)}`, 10 * i)), used(100)]); X.standIn = (op, q) => (wholeAsk(op, q) ? refuses() : undefined); X.asked = [];
+  const F = await HUB.attach(w); X.standIn = null; const said = [F.type, F.historyNotLoaded || null, F.residentMark === undefined]; end(w, F);
+  ok(J(said) === '["attached","transcript_reader_restarting",true]', 'the whole tail cannot be read now: said, never the few as the conversation', said);
+}
+
+console.log('§3b beside a window that holds the newest part');
+const beside = async (H) => {
+  clean(H);
+  const w = world(LONG), F = await H.attach(w), r = {};
+  X.standIn = (op, q) => (endAsk(op, q) ? refuses() : undefined); const p = await H.page(w, null, 0, 10); X.standIn = null;
+  r.page = [p.notLoaded || null, (p.messages || []).length, p.total === F.totalCount]; end(w, F);
+  return r;
+};
+{
+  const g = await beside(HUB), old = await red('short-for-whole', { 'src/session-store.js': [['this._askedWhole = anew || !(short || today || statusOnly);', 'this._askedWhole = anew;']] }, beside);
+  ok(g.page[0] === 'transcript_reader_restarting', 'the reader refuses, and somebody asks for the whole tail: «not loaded yet», for what is kept is the newest part alone', g);
+  ok(!old.threw && old.page[0] === null && old.page[2] === true, 'RED (whatever is kept): that part, passed off as the conversation', old);
+  // the facts of a list that goes farther up stay when the view\'s part goes
+  const facts = async (S) => { S.jsonlCacheClear(); const w = world(LONG), of = () => (S._tailFacts.of(w.conv) || {}).spanStart; await S.warmSessionJsonlAsync(w.conv, CWD); await S.letTailGo(w.conv); const a = of(); await S.warmSessionJsonlAsync(w.conv, CWD, { short: true }); const held = S.jsonlHas(w.conv); await S.letTailGo(w.conv); const b = of(); fs.rmSync(w.fp, { force: true }); return [a, held, b === a ? 'stay' : 'cut', S.jsonlHas(w.conv)]; };
+  const kept = await facts(SS), cut = await facts(MUT.load('src/session-store.js', anchored(read('src/session-store.js'), 'const had = whole.short ? _facts.get(id) : null;', 'const had = null;', 'facts-cut'), 'facts-cut'));
+  ok(J(kept) === '[0,true,"stay",false]' && J(cut) === '[0,true,"cut",false]', 'what a loaded conversation\'s status is read from goes on from its first line, and the view\'s part is let go; RED: it is cut to eight MiB', { kept, cut });
+}
+/** the hub was started again under the window, and its map of the file is asked for */
+const restarted = async (H) => { clean(H); const w = world(LONG), F = await H.attach(w), rs = F.residentMark, k = lineAt(w, begin(H, w)); for (let i = 0; i < 600; i++) H.M.SS.noteViewStamp(`view-later-${i}`, `later-${i}`, { ino: 1, dev: 1, byte: 0 }); const m = await H.get('g', w, { fullturnmap: 1, sid: w.vid, rs }); end(w, F); return { k, from: m.tailStartLine ?? null, turns: (m.fullTurns || []).length, gap: 'gap' in m ? m.gap : 'none' }; };
+{
+  const g = await restarted(HUB), old = await red('start-lost', { 'src/routes/sessions.js': [['found = await transcripts.listStart(ref, { rs, sid: req.query.sid });', ';']] }, restarted);
+  ok(g.k > 0 && g.from === g.k && g.turns > 300, 'after a restart of the hub its mark still says where it begins: what stands above it is told', g);
+  ok(!old.threw && old.gap === null, 'RED (not looked for): «nothing stands above it»', old);
 }
 
 console.log('§4 a window that waited, and one that is gone');
@@ -132,8 +185,45 @@ const gone = async (H) => {
   return r;
 };
 {
-  const g = await gone(HUB), on = await red('drawn-for-nobody', { 'src/ws-handler.js': [['list = ws.readyState === WS_OPEN ? await draws() : null;', 'list = await draws();'], ['if (own && ws.readyState !== WS_OPEN) return null;', '']] }, gone);
+  const g = await gone(HUB), on = await red('drawn-for-nobody', { 'src/ws-handler.js': [['list = ws.readyState === WS_OPEN ? await draws() : null;', 'list = await draws();'], ['if (own && ws.readyState !== WS_OPEN) return null;', '']] }, gone);   // stale-pins: kept — the red copy's own text
   ok(g.closed && !g.drawn, 'closed while the whole tail was read: nothing is drawn, and nothing sent', g);
   ok(!on.threw && on.closed && on.drawn, 'RED (never asked whether it still stands): it is drawn for nobody', on);
+}
+console.log('§5 a conversation that is resumed');
+/** the page that pressed Resume: it never attaches, and its first page is an ask of its own while the hub has not loaded the conversation */
+const resumed = async (H, { names = 1 } = {}) => {
+  clean(H);
+  const w = world(LONG), sid = 'live-short', st = fs.statSync(w.fp), s = { mode: 'chat', backend: 'claude', claudeSessionId: w.conv, backendSessionId: w.conv, cwd: CWD, clients: new Map(), buffer: '', _normalizer: H.M.N.createMessageManager('claude', sid), _historyLoaded: false }, q = { webuiId: sid, historyFloor: 'history-floor' }, r = {};
+  LIVE.set(sid, s);
+  try {
+    const F = await H.get('m', w, { ...q, withStatus: 1, names }), byte = Number(String(F.inList || '').split('.')[1]), mm = await listOf(w, byte > 0 ? lineAt(w, byte) : 0), T = bare(of(mm));
+    Object.assign(r, { reads: reads(), name: F.inList || null, kept: byte > 0 ? st.size - byte : null, total: F.total === T.length, tail: same(bare(faces(F.messages)), T.slice(-F.messages.length)), map: same(F.turnMap, JSON.parse(J(mm.turnMap()))), status: !!F.chatStatus && F.chatStatus.model === 'claude-x' });
+    const above = async (x) => { const g = (await H.get('g', w, { info: 1, sid, ...x })).gap; return g ? g.tailStartLine : null; };   // where the older part ends, for this window
+    r.above = [await above({ in: F.inList }), await above({}), lineAt(w, byte)];
+    X.asked = [];
+    const at = F.total - 90, ask = (x = {}) => H.get('m', w, { ...q, offset: at, limit: 40, in: F.inList, ...x }), page = await ask();
+    Object.assign(r, { page: same(bare(faces(page.messages)), T.slice(at, at + 40)), pageReads: reads() });
+    // …a second page's attach loads the hub's list from the file's first line
+    Object.assign(s, { _normalizer: await listOf(w, 0), _historyLoaded: true, _residentStart: { ino: st.ino, dev: st.dev, byte: 0 } });
+    const other = await ask(), map = await H.get('m', w, { ...q, turnmap: 1, in: F.inList }), own = await ask({ in: `${st.ino}.0` });
+    r.beside = await above({ in: F.inList });
+    Object.assign(r, { other: [other.refused || null, (other.messages || []).length], map2: map.refused || null, own: own.refused || (own.messages || []).length });
+    // …its program ended: that very list can be read again
+    LIVE.delete(sid); H.M.SS.jsonlCacheClear(); X.asked = []; const after = await ask(); r.over = await above({ in: F.inList }); r.after = [after.refused || same(bare(faces(after.messages)), T.slice(at, at + 40)), reads()];
+  } finally { LIVE.delete(sid); end(w); }
+  return r;
+};
+{
+  const g = await resumed(HUB);
+  ok(J(g.reads) === '["short"]' && /^\d+\.\d+\.s$/.test(g.name) && g.kept <= KEEP && g.total && g.tail && g.map && g.status, 'its first page, its status and its map: one read, of the newest part, and the answer names the list', g);
+  ok(g.page && !g.pageReads.includes('whole') && g.after[0] === true && !g.after[1].includes('whole'), 'a page by position that says that name is a page of that list, also when the program has ended', g);
+  ok(g.above[0] > 0 && g.above[0] === g.above[2] && g.beside === g.above[0] && g.over === g.above[0] && g.above[1] === null, 'what stands above its list is told by that name: while the hub holds none, when it holds another one, and when the program has ended; RED (no name said): «nothing stands above it»', { above: g.above, beside: g.beside, over: g.over });
+  ok(J(g.other) === '["resident-moved",0]' && g.map2 === 'resident-moved' && g.own === 40, 'the hub holds another list of it by now: refused by name, the map too, and nothing of it sent; who names that one is answered', g);
+  const old = await resumed(HUB, { names: null });
+  ok(J(old.reads) === '["whole"]' && old.name === null && old.other[1] === 40, 'a page of before, which names no list: the whole tail, as ever', old);
+  const TS = 'src/transcript-service.js', blind = await red('any-list-answers', { [TS]: [['return !!name && name.at !== r.inList.at; };', 'return false; };']] }, resumed);
+  ok(!blind.threw && blind.other[0] === null && blind.other[1] === 40, 'RED (never asked whose list answers): forty cards of another place, without a word', blind);
+  const steps = await red('status-reads-whole', { [TS]: [['...(shortly(r) ? { short: true } : {}) });', '});']] }, resumed);
+  ok(!steps.threw && steps.reads.includes('whole'), 'RED (its status asks for the whole tail): it is read before the page is answered', steps);
 }
 report();

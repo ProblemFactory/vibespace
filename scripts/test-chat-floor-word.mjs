@@ -15,7 +15,7 @@ import { J, pool, read } from './lib/floor-hub.mjs';
 import { hub, viewWithout, copyOf, Page, WHOLE, idle, world, opened, shown, drawn, below, up, toTop } from './lib/floor-page.mjs';
 import { ATTACH_CAPS, wireText } from '../src/lib/ws.js';
 
-const require = createRequire(import.meta.url), { HISTORY_FLOOR, FLOOR_REWIND } = require('../src/history-at.js'), { markWordless, wordlessSince } = require('../src/server/history-floor.js');
+const require = createRequire(import.meta.url), { HISTORY_FLOOR, FLOOR_REWIND, LIST_NAME } = require('../src/history-at.js'), { markWordless, wordlessSince } = require('../src/server/history-floor.js');
 const { ok, report } = checker();
 const leg = async (name, fn) => { const t = performance.now(); try { await fn(); } catch (e) { ok(false, `${name}: the leg threw`, String((e && e.stack) || e).split('\n').slice(0, 5).join(' | ')); } finally { console.log(`    (${name}: ${Math.round(performance.now() - t)} ms)`); } };   // a leg's own throw is that leg's red; every later leg still runs
 const sent = (wire, o) => JSON.parse(wire(o)).caps;
@@ -25,13 +25,15 @@ try {
   /** what the hub makes of a page that said these words: is the conversation marked, and since when does such a page hold it */
   const held = (caps) => { const s = { _normEpoch: 3, clients: new Map([[{}, { caps }]]) }; return [markWordless(s, caps, null, 7000), wordlessSince(s, 8000)]; };
   await leg('§1', async () => {
-    const said = ['attach', 'create'].map((type) => sent(wireText, { type, sessionId: 's' })), of = (caps) => [HISTORY_FLOOR, FLOOR_REWIND].map((word) => caps.filter((c) => c === word).length).join();
-    ok(said.every((caps) => J(caps) === J(ATTACH_CAPS) && of(caps) === '1,1') && sent(wireText, { type: 'kill', sessionId: 's' }) === undefined, 'every attach and every create says the two words, each once, as the hub spells them; no other frame carries one', said);
+    const said = ['attach', 'create'].map((type) => sent(wireText, { type, sessionId: 's' })), of = (caps) => [HISTORY_FLOOR, FLOOR_REWIND, LIST_NAME].map((word) => caps.filter((c) => c === word).length).join();
+    ok(said.every((caps) => J(caps) === J(ATTACH_CAPS) && of(caps) === '1,1,1') && sent(wireText, { type: 'kill', sessionId: 's' }) === undefined, 'every attach and every create says the three words, each once, as the hub spells them; no other frame carries one', said);
     ok(J(held(said[0])) === '[false,null]', 'a conversation this page holds is not marked: the hub may let its oldest cards go', held(said[0]));
-    const before = await copyOf('src/lib/ws.js', 'before', [[", 'history-floor', 'history-floor-rewind'];", '];']]), old = sent(before.wireText, { type: 'attach', sessionId: 's' });
-    ok(old.length === ATTACH_CAPS.length - 2 && J(held(old)) === '[true,7000]', 'RED (both taken out, a page of before 2.369.461): that page marks it, from the moment it came', [old, held(old)]);
-    const first = await copyOf('src/lib/ws.js', 'first', [[", 'history-floor-rewind'];", '];']]), alone = sent(first.wireText, { type: 'attach', sessionId: 's' });
-    ok(alone.length === ATTACH_CAPS.length - 1 && of(alone) === '1,0' && J(held(alone)) === '[true,7000]', 'RED (the second taken out, a page of 2.369.461): it marks it as well, for it leaves unmarked what a rewind takes back above the list\'s begin', [alone, held(alone)]);
+    const before = await copyOf('src/lib/ws.js', 'before', [[", 'history-floor', 'history-floor-rewind', 'history-list-name'];", '];']]), old = sent(before.wireText, { type: 'attach', sessionId: 's' });
+    ok(old.length === ATTACH_CAPS.length - 3 && J(held(old)) === '[true,7000]', 'RED (all three taken out, a page of before 2.369.461): that page marks it, from the moment it came', [old, held(old)]);
+    const first = await copyOf('src/lib/ws.js', 'first', [[", 'history-floor-rewind', 'history-list-name'];", '];']]), alone = sent(first.wireText, { type: 'attach', sessionId: 's' });
+    ok(alone.length === ATTACH_CAPS.length - 2 && of(alone) === '1,0,0' && J(held(alone)) === '[true,7000]', 'RED (the second taken out, a page of 2.369.461): it marks it as well, for it leaves unmarked what a rewind takes back above the list\'s begin', [alone, held(alone)]);
+    const unnamed = await copyOf('src/lib/ws.js', 'unnamed', [[", 'history-list-name'];", '];']]), third = sent(unnamed.wireText, { type: 'attach', sessionId: 's' });
+    ok(of(third) === '1,1,0' && J(held(third)) === '[true,7000]', 'RED (the third taken out, a page of before .467): it marks it, for it names no list with its asks by position', [third, held(third)]);
   });
 
   console.log('§2 WHERE THE WORD IS SAID, THE ROADS STAND');
@@ -51,9 +53,10 @@ try {
       ['«Rewind to here» of a message the list let go of', VIEW, ' || msg.inRows === true; }'],
       ['the page of one jump at a time', SEEK, '_teleOut'],
       ['a card of before the floor that comes back at the list\'s end is not passed over for its name', VIEW, 'this._cameBack(msg, place);'],
+      ['an ask by position says the list it counts in (the third word)', VIEW, "if (inList) query.set('in', inList);"],
       ['a rewind that went above the floor: what it took back is marked on the older messages drawn (the second word)', SEEK, 'if (fields.struckAbove) return this._strikeAbove(fields.struckAbove);'],
     ];
-    const absent = (text) => OWED.filter(([, file, line]) => { const t = text(file); return !t || !t.includes(line); }).map(([what]) => what), says = [HISTORY_FLOOR, FLOOR_REWIND].every((word) => ATTACH_CAPS.includes(word));
+    const absent = (text) => OWED.filter(([, file, line]) => { const t = text(file); return !t || !t.includes(line); }).map(([what]) => what), says = [HISTORY_FLOOR, FLOOR_REWIND, LIST_NAME].every((word) => ATTACH_CAPS.includes(word));
     ok(says && absent(read).length === 0, 'the caps say it, and each road that meets a floor is there', absent(read));
     const parts = OWED.reduce((o, [, f]) => ({ ...o, [f]: (o[f] || 0) + 1 }), {}), picked = Object.entries(parts).map(([gone, n]) => absent((f) => (f === gone ? '' : read(f))).length === n), one = OWED.filter(([what, file, line]) => J(absent((f) => (f === file ? read(f).split(line).join('') : read(f)))) !== J([what])).map(([what]) => what);
     ok(picked.length === 3 && picked.every(Boolean) && one.length === 0, 'RED: a tree that has the word without one of them, or without a whole file of them, is told by its name', { parts, picked, one });
@@ -61,8 +64,8 @@ try {
     const ASKS = [
       [VIEW, 'the turn map', "${!host && !this._readOnly ? `&historyFloor=${HISTORY_FLOOR}` : ''}"],
       [VIEW, 'a page by place', "query.set('historyFloor', HISTORY_FLOOR); }"],
-      [LIFE, 'the first page of a conversation that is resumed', "${hostId ? '' : `&historyFloor=${HISTORY_FLOOR}`}"],
-      [LIFE, 'a person\'s look at a slow load: it asks for no card, and its answer is not read', '&person=1${hostId ? `&host=${encodeURIComponent(hostId)}` : \'\'}`).catch(() => { }); };'],
+      [LIFE, 'the first page of a conversation that is resumed', "${hostId ? '' : `&historyFloor=${HISTORY_FLOOR}&names=1`}"],
+      [LIFE, 'a person\'s look at a slow load: it asks for no card, and its answer is not read', '&person=1${hostId ? `&host=${encodeURIComponent(hostId)}` : \'&names=1\'}`).catch(() => { }); };'],
     ];
     const asks = (f) => read(f).split('\n').filter((l) => !/^\s*(\/\/|\*)/.test(l)).join('\n').split('/api/session-messages?').length - 1, n = { [VIEW]: asks(VIEW), [LIFE]: asks(LIFE) };
     ok(n[VIEW] === 2 && n[LIFE] === 2 && ASKS.every(([f, , line]) => read(f).split(line).length === 2), 'four asks for cards of a list: three say the word beside their window\'s name (not of a paired machine\'s, nor of a saved history\'s, which have no floor), the fourth reads no answer', { n, not: ASKS.filter(([f, , line]) => read(f).split(line).length !== 2).map(([, what]) => what) });

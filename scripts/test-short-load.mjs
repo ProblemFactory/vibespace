@@ -19,7 +19,7 @@ import { HistoryRows, WALK, plain } from './lib/rows-above.mjs';
 
 const require = createRequire(import.meta.url);
 const { ok, report } = checker(), SHORT = 'src/server/short-load.js', STORE = 'src/session-store.js', CODEX = 'src/adapters/codex.js', SOCKET = 'src/ws-handler.js';
-const LOAD = mod(SHORT), TRIM = mod('src/server/history-trim.js'), ENF = mod('src/server/memory-enforce.js'), SEAMS = mod('src/history-seam.js'), WORD = [HAT.HISTORY_AT, HAT.HISTORY_FLOOR, HAT.FLOOR_REWIND];
+const LOAD = mod(SHORT), TRIM = mod('src/server/history-trim.js'), ENF = mod('src/server/memory-enforce.js'), SEAMS = mod('src/history-seam.js'), WORD = [HAT.HISTORY_AT, HAT.HISTORY_FLOOR, HAT.FLOOR_REWIND, HAT.LIST_NAME];
 const section = async (title, f) => { console.log(title); try { await f(); } catch (e) { ok(false, `${title}: threw`, String((e && e.stack) || e).slice(0, 600)); } };
 
 // ── THE SMALL BOUNDS: a worker of the product's own code over an adapter with these numbers reads the tails; whatever else is asked goes to the hub's own ──
@@ -105,8 +105,8 @@ await section('§2 ITS READ', async () => {
   ok(J(law) === '[false,true,true,true]' && LATE[0] === true, 'a short one keeps no whole one out, though it was looked at later; a whole one, or a short one over a short one, does, and any over a read cut short; RED (by the look alone): the whole one is thrown away', { law, LATE });
   // the two asked for at once
   const both = async (of) => { const c = file(talk(560)), one = reader(c, of), two = reader(c, of); seen.length = 0; await Promise.all([one.rawAsync(S), two.rawAsync({})]); return [reads(), begins(c, two, of)]; };
-  const once = await both(SS), JOINS = [['joins-the-file\'s', [['    if (w && w.short && !short) w = null;', '   ']]], ['joins-the-conversation\'s', [["own = opts && opts.short === true ? k + '\\u0000short' : k;", 'own = k;']]]], joined = [];
-  for (const [tag, edits] of JOINS) joined.push(await both(RED(STORE, tag, edits)));
+  const once = await both(SS), JOINS = [['joins-the-file\'s', [['    if (w && w.short && !short) w = null;', '   ']]], ['joins-the-conversation\'s', [["own = opts && opts.short === true ? k + '\\u0000short' : k;", 'own = k;']]]], joined = [], BELT = ['this._askedWhole = anew || !(short || today || statusOnly);', 'this._askedWhole = anew;'];   // (whoever asks for the whole one is handed no short one as if it were it: taken out beside each cure here, or it reads the whole all the same)
+  for (const [tag, edits] of JOINS) joined.push(await both(RED(STORE, tag, [...edits, BELT])));
   ok(J(once) === J(['short whole', 'whole from 0']), 'both asked for at one time: two reads, and the whole one is whole', once);
   ok(joined.every((x) => x[0] === 'short' && x[1].startsWith('short')), 'RED (one waits for the other\'s read): it gets the newest part, by either of the two places a read is joined', joined);
   // what a status asks is not said in it
@@ -181,6 +181,7 @@ await section('§4 THE ATTACH', async () => {
   const recs = talk(560), a = await opened(recs), all = sigs(a.w, await wholeOf(a.w)), mine = sigs(a.w, a.list), k = startOf(recs);
   ok(a.loaded && a.reads === 'short' && a.short && a.from === k, 'one read, of its last 72 KiB, and that is the conversation\'s list: it begins at that part\'s first message', { reads: a.reads, from: a.from, k, f: a.f.type });
   ok(mine.length > 200 && mine.length < all.length && J(mine) === J(all.slice(-mine.length)), 'the very cards the list of the whole file ends with', { cards: mine.length, of: all.length });
+  const st = a.w.session._residentStart; ok(a.f.inList === `${st.ino}.${st.byte}.s`, 'its answer says the name of that list, which the page brings back with each ask by position (主开发 r19488)', { said: a.f.inList, byte: st.byte });
   const pages = await upward(a.w, a.from, 90), above = pages.flatMap((p) => sigs(a.w, p.messages));
   ok(J([...above, ...mine]) === J(all), 'the older pages bring the others, by their lines, down to the first of the list: none twice, none missing', { pages: pages.length, above: above.length, first: [...above, ...mine].findIndex((x, i) => x !== all[i]) });
   const b = await opened(recs, { on: false });
@@ -277,11 +278,14 @@ await section('§5 WHAT STANDS ABOVE THE LIST THAT HAS TO BE IN IT', async () =>
   // …and while it cannot be read, that part, looked at and refused, is nobody's history: not for the page's own small question, and the next window does not draw it again
   const COUNTS = ['function may(session, mm) {\n', 'function may(session, mm) {\n  session.__drawn = (session.__drawn || 0) + 1;\n'], GOOD = RAN('counts', [COUNTS]);
   const away = (attach) => refusing(async () => { const x = await opened(turn(), { attach }), { page } = x.w; page.frames.length = 0; page.say({ type: 'history-ask', sessionId: x.w.sid }); const word = await until(() => page.frames.find((f) => /^history-/.test(f.type))), f = await attach(x.w); return [word.type, f.type, !!f.historyNotLoaded, x.w.session.__drawn]; });
-  const kept2 = await away(GOOD), taken = await away(RAN('counts-asked', [COUNTS], [[', anew: !!live && SHORT.owed(live), short:', ', short:']])), drawn = await away(RAN('counts-drawn', [COUNTS], [['short: asShort && !anew, anew, wanted', 'short: asShort, wanted']]));
+  // (a reader hands nobody a short part as if it were the whole one, whatever its asker forgot: that belt is off for these reds, each of which is an asker that forgets)
+  // — but one that was told to read anew still knows it: that word is what the reds take from an asker
+  const beltless = async (f) => { const P = SS.SessionMessages.prototype, raw = P.rawAsync; P.rawAsync = function (o = {}) { this.__anew = o.anew === true; return raw.call(this, o); }; Object.defineProperty(P, '_askedWhole', { configurable: true, get() { return this.__anew === true; }, set() { } }); try { return await f(); } finally { P.rawAsync = raw; delete P._askedWhole; } };
+  const kept2 = await away(GOOD), taken = await beltless(() => away(RAN('counts-asked', [COUNTS], [[', anew: !!live && SHORT.owed(live), short:', ', short:']]))), drawn = await beltless(() => away(RAN('counts-drawn', [COUNTS], [['short: asShort && !anew, anew, wanted', 'short: asShort, wanted']])));
   ok(J(kept2) === '["history-not-loaded","attached",true,1]' && taken[0] === 'history-ready' && drawn[3] === 2, 'while it cannot be read, the part that was refused is no history: the page\'s small question is told so, and the next window does not draw it again; RED, each alone: «ready»; drawn once more', { kept2, taken, drawn });
   // a page that may have no such list, over a short copy that is kept, while the reader takes nothing: that copy is no answer either
   const wordless = (attach) => refusing(async () => { const x = await opened(turn(), { caps: [], attach: async (w, caps) => { await SS.warmSessionJsonlAsync(w.conv, CWD, { short: true }); return attach(w, caps); } }); return [x.reads.split(' ')[0], x.f.type, !!x.f.historyNotLoaded, x.w.session._historyLoaded === true]; });
-  const said3 = await wordless(HUB), mute = await wordless(RAN('its-own-word-alone', [], [['if (draws && !anew && !session._historyLoaded', 'if (draws && asShort && !session._historyLoaded']]));
+  const said3 = await wordless(HUB), mute = await beltless(() => wordless(RAN('its-own-word-alone', [], [['if (draws && !anew && !session._historyLoaded', 'if (draws && asShort && !session._historyLoaded']])));
   ok(J(said3) === '["short","attached",true,false]' && J(mute) === '["short","attached",false,false]', 'a short copy is kept, the whole one cannot be read, and the page asked for the whole one: «not loaded» is said; RED (only where this attach asked for the short one): the part that was refused, and no word', { said3, mute });
   // the load line lets one window of a conversation read, and the others wait for its list; with the line off (its rollback, VIBESPACE_LOAD_LINE) all three read at one time
   const LINE = mod('src/server/load-line.js'), three = async (attach, line) => { LINE.setLoadLineBound(line); try { const x = await opened(turn(), { attach: async (w, caps) => (await Promise.all([attach(w, caps), attach(w, caps), attach(w, caps)])).at(-1) }); return [x.loaded, x.from, x.w.session.__drawn]; } finally { LINE.setLoadLineBound(null); } };

@@ -19,7 +19,7 @@
  * A REHEARSAL (`trial`, the trim's while its switch is off; 主开发 r18227): the same step, every verdict and all of the making, and NO WRITE: what would be written goes into the trial's own rows and pile, and the
  * conversation's stand as they were. `trial.past` = how many of the list's first cards it has let go in thought: the next step begins behind them.
  */
-const { HISTORY_FLOOR, FLOOR_REWIND, anchorable } = require('../history-at.js');
+const { HISTORY_FLOOR, FLOOR_REWIND, LIST_NAME, anchorable } = require('../history-at.js');
 const HOMES = require('../card-homes.js');
 const { owedOf } = require('../history-census.js');
 const { HistoryRows } = require('../history-rows.js');
@@ -250,7 +250,8 @@ function keeper(mm) {
 // own: { epoch, at (when this epoch's first one came) }. It ends when the epoch moves. No journal line: it is told with the let-go's figures.
 const epochOf = (session) => Number(session && session._normEpoch) || 0;
 // Since the release after 2.369.462 a page has to say `history-floor-rewind` as well: one of 2.369.461 that was not loaded anew would leave unmarked what a rewind took back above the floor.
-const says = (caps) => Array.isArray(caps) && caps.includes(HISTORY_FLOOR) && caps.includes(FLOOR_REWIND);
+// …and `history-list-name` since .467: a page of before names no list with its asks by position, and would draw another one's messages into its own once its program ended.
+const says = (caps) => Array.isArray(caps) && caps.includes(HISTORY_FLOOR) && caps.includes(FLOOR_REWIND) && caps.includes(LIST_NAME);
 /** is there a page here without the word (`but`: the one that is asking does not count)? A headless creator and a page that only looks on are none */
 const heldBy = (session, but = null) => { const cl = session && session.clients; return !!cl && typeof cl.entries === 'function' && [...cl.entries()].some(([ws, c]) => ws !== but && !(ws && ws._headless === true) && !(c && c.viewerOnly === true) && !says(c && c.caps)); };
 /** at the attach's answer and at the create (`ws`: a headless creator's sink is no page) → true when marked. Where another page without the word stayed over the epoch's end, the

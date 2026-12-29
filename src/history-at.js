@@ -26,6 +26,8 @@ const HISTORY_FLOOR = 'history-floor';
 /** THE THIRD, for the first such hole (主开发 r18227): the page marks what a rewind took back ABOVE a floor, on the older messages it has drawn. A page of 2.369.461 says the second word and knows nothing of that. The hub
  *  lets a floor stand under a page's list only where it says both (src/server/history-floor.js says); what it is told of one at an ask by position (`historyFloor=` of /api/session-messages, a live window's) goes by the second word alone */
 const FLOOR_REWIND = 'history-floor-rewind';
+/** THE FOURTH (主开发 r19488): with each ask by position this page says the name of the list its window was drawn from (src/history-seam.js listName). One that does not would lay the messages of another list where its own end */
+const LIST_NAME = 'history-list-name';
 const UUID_SHAPE = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;   // transcript-folds.js's own shape
 const isPlaceholder = (u) => /-0{11,}1?$/.test(String(u || ''));   // the stdout placeholder (message-manager.js keyOf excludes it too)
 
@@ -68,4 +70,4 @@ async function placeAmong(names, of) {
   return missing ? { line, missing } : { line };
 }
 
-module.exports = { HISTORY_AT, HISTORY_FLOOR, FLOOR_REWIND, NAMES, anchorable, placeOf, placeAmong };
+module.exports = { HISTORY_AT, HISTORY_FLOOR, FLOOR_REWIND, LIST_NAME, NAMES, anchorable, placeOf, placeAmong };

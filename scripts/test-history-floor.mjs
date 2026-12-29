@@ -489,13 +489,14 @@ try {
 
   console.log('§8 THE PAGES THAT CANNOT READ ABOUT A FLOOR');
   const marks = (F) => {
-    const W0 = [HAT.HISTORY_AT, HAT.HISTORY_FLOOR, HAT.FLOOR_REWIND], ws = {}, head = { _headless: true }, o = {}, T = 5000;
+    const W0 = [HAT.HISTORY_AT, HAT.HISTORY_FLOOR, HAT.FLOOR_REWIND, HAT.LIST_NAME], ws = {}, head = { _headless: true }, o = {}, T = 5000;
     const s = (more = {}) => ({ clients: new Map(), _normEpoch: 7, ...more });
     const a = s(); o.first = [F.markWordless(a, [HAT.HISTORY_AT], ws, T), F.markWordless(a, null, ws, T + 9), a._floorWordless, F.wordlessSince(a, T + 50)];
     a._normEpoch = 8; o.epoch = F.wordlessSince(a, T + 60); a.clients.set(ws, { caps: null }); o.stayed = F.wordlessSince(a, T + 65); a.clients.clear(); F.markWordless(a, [], ws, T + 70); o.anew = F.wordlessSince(a, T + 80);
     const f = s(); F.markWordless(f, [], ws, T); f.clients.set(ws, { caps: null }); f._normEpoch = 8; F.markWordless(f, [], {}, T + 70); o.another = F.wordlessSince(f, T + 80);
     const b = s(); o.word = [F.markWordless(b, W0, ws, T), b._floorWordless === undefined, F.wordlessSince(b, T)];
     const g = s(); o.firstAlone = [F.markWordless(g, W0.slice(0, 2), ws, T), F.wordlessSince(g, T)];
+    const h = s(); o.noName = [F.markWordless(h, W0.slice(0, 3), ws, T), F.wordlessSince(h, T)];
     const c = s(); o.headless = [F.markWordless(c, [], head, T), F.wordlessSince(c, T)]; c.clients.set(head, { caps: null }); o.headless.push(F.wordlessSince(c, T));
     const d = s(); d.clients.set(ws, { caps: ['op-seq'], pending: true }); o.pending = F.wordlessSince(d, T + 1);
     const e = s(); e.clients.set(ws, { caps: W0 }); e.clients.set({}, { viewerOnly: true, caps: null }); o.reads = F.wordlessSince(e, T);
@@ -508,6 +509,7 @@ try {
     ok(o.epoch === null && o.anew === 5070 && o.stayed === 5000 && o.another === 5000, 'the mark ends with the epoch, and the next epoch\'s first one counts from its own moment; a page that stayed over the change holds the conversation since it came, when another comes too', [o.epoch, o.anew, o.stayed, o.another]);
     ok(J(o.word) === J([false, true, null]) && o.reads === null, 'a page that says both words marks nothing, nor does one that only looks on', [o.word, o.reads]);
     ok(J(o.firstAlone) === J([true, 5000]), 'one that says the first of them alone (2.369.461: it leaves unmarked what a rewind took back above the floor) marks it as a page without a word does', o.firstAlone);
+    ok(J(o.noName) === J([true, 5000]), 'one that says both and not the third (before .467: it names no list with its asks by position) marks it too', o.noName);
     ok(J(o.headless) === J([false, null, null]), 'a conversation no page opened (a headless creator) is not held by its own creator', o.headless);
     ok(o.pending === 5001, 'a page whose attach has not been answered yet holds the conversation already', o.pending);
     ok(J(o.none) === J([null, null, false]), 'nobody there: nothing', o.none);

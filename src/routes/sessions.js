@@ -81,7 +81,7 @@ function setup(ctx) {
     const { backend, backendSessionId, claudeSessionId, cwd, offset, limit, search } = req.query;
     const resolvedSessionId = backendSessionId || claudeSessionId;
     if (!resolvedSessionId) return res.status(400).json({ error: 'backendSessionId or claudeSessionId required' });
-    const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, webuiId: req.query.webuiId, floorWord: req.query.historyFloor === HISTORY_FLOOR, gone: () => !!(req.socket && req.socket.destroyed), byAgent: req.query.by === 'agent', rs: req.query.rs, end: req.query.end === '1', stepsLater: req.query.steps === 'later', host: req.query.host, by: pressOfReq(req), memo: {} };   // one read a request (L3)
+    const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, webuiId: req.query.webuiId, floorWord: req.query.historyFloor === HISTORY_FLOOR, names: req.query.names === '1', inList: req.query.in, gone: () => !!(req.socket && req.socket.destroyed), byAgent: req.query.by === 'agent', rs: req.query.rs, end: req.query.end === '1', stepsLater: req.query.steps === 'later', host: req.query.host, by: pressOfReq(req), memo: {} };   // one read a request (L3)
     try {   // B-cd4b: `webuiId` = the window's own conversation (a fork sharing its parent's thread id; the service keeps a non-empty string only); `gone` = a hung-up asker keeps the mark
       if (req.query.person === '1') return res.json(transcripts.personAsk(ref));   // B-cd4b r1035: a person's own act on a conversation whose history still waits (never a read)
       // E8 unit 11 (主开发 r16307): `rs` = the mark of a View History's own list, `sid` = its window's id: its map, its search and its pages are
@@ -156,11 +156,15 @@ function setup(ctx) {
     // anything else is never an error: the release's ids and ceiling are answered (no conversation's cards for another's sid; the
     // route's own sign-in check is unchanged). Its stamp (the load's resident start) is the ceiling of every older read.
     const rs = typeof req.query.rs === 'string' && req.query.rs ? req.query.rs : null;   // E8 unit 11: a View History's mark: its own stamp, of the several its conversation may have
-    const viewOf = () => { const sid = typeof req.query.sid === 'string' ? req.query.sid : ''; return sid ? require('../session-store').viewStampOf(sid, resolvedSessionId, rs && rs.startsWith('follow:') ? null : rs) : null; };   // (a live terminal's cards: their list's stamp is kept by its id alone, src/server/terminal-cards.js)
+    let found = null;   // …or its start alone, found again by the mark: no list is kept over a restart of the hub, and one that begins inside its file is never «nothing stands above»
+    const viewOf = () => { const sid = typeof req.query.sid === 'string' ? req.query.sid : ''; return sid ? require('../session-store').viewStampOf(sid, resolvedSessionId, rs && rs.startsWith('follow:') ? null : rs) || found : null; };   // (a live terminal's cards: their list's stamp is kept by its id alone, src/server/terminal-cards.js)
+    const SEAM = require('../history-seam'), named = req.query.host ? null : SEAM.stampIn(req.query.in);   // 主开发 r19488: the name of the list the asking window was drawn from (`in`), which the hub may hold no more, or not yet, or hold another one of
     const seamOf = () => { const sid = typeof req.query.sid === 'string' ? req.query.sid : '';   // r8097: the decision is src/history-seam.js seamOfAsk (a fast leg drives every arm)
       const active = sid && activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(sid) || null : null;
       const view = sid && !active ? viewOf() : null;
-      return require('../history-seam').seamOfAsk({ sid, host: req.query.host || '', conv: resolvedSessionId, active, view }); };
+      const s = require('../history-seam').seamOfAsk({ sid, host: req.query.host || '', conv: resolvedSessionId, active, view });
+      return named && s.by !== 'view' && !SEAM.sameList(req.query.in, s.stamp) ? { ...s, stamp: named } : s; };   // what stands above THAT list, by its own begin
+    if (rs && !req.query.host && !viewOf()) found = await transcripts.listStart(ref, { rs, sid: req.query.sid });
     const seam = seamOf();
     const HELD = require('../server/card-lines.js');
     // A LIST HELD FROM ITS FILE's FIRST LINE IS ANSWERED BY MEMORY (主开发 r17700 / r17789): nothing stands above it, so its map, its start, its walk and its older pages are answered here, «no gap»,
@@ -179,7 +183,7 @@ function setup(ctx) {
     // refused can go on by a record: a harness whose cards name theirs, in a file of this machine. (Codex's are read through copies and over several files, whose marks change where no line did)
     const fileQ = typeof req.query.file === 'string' && req.query.file ? req.query.file : '';
     const ONCE = require('../read-once.js'), FILE = require('../server/read-once-file.js');
-    // `always`: the facts of a file the hub would hold whole, too. Of a list that begins past its file's first line that is never its own file (that one was too long to be held whole): the
+    // `always`: the facts of a file the hub would hold whole, too. Of a list that begins past its file's first line that is never «no gap» (its file was too long to be held whole, or its newest part alone was read), and it may be another file: the
     // program went on in a shorter one. Nor of one that is loaded, was not begun here and says no start: its program went on with a saved conversation by a flag of its own (`--continue`), and
     // what was said before that is in the file alone. «No gap» would say that nothing stands above the list
     const { gap, fp, hostFetchError, hostFetchCause, refused, unreadable } = await transcripts.gapInfo(ref, { ceil: seam.stamp ? { ino: seam.stamp.ino, byte: seam.stamp.byte, load: require('../history-seam').loadOf(seam.stamp, seam.by === 'view' ? require('../view-list.js').heldBy((viewOf() || {}).list, req.query.held) : null) } : null, told: FILE.toldOf, press: req.query.press === '1', always: !ref.host && (pageAsk || req.query.whole === '1' || !!fileQ || typeof req.query.before === 'string' || req.query.endLine !== undefined || (seam.stamp ? seam.stamp.byte > 0 : seam.by === 'live' && activeSessions.get(req.query.sid)._historyLoaded === true && namesRecords(ref.backend))), mark: (req.query.mark === '1' && !ref.host && namesRecords(ref.backend)) || !!fileQ || pageAsk });   // r8097 (1): a person's press asks the machine

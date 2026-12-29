@@ -139,7 +139,7 @@ async function counted(run, atTurn = null) {
 
   // a page of the history, asked while the read of the same conversation stands at a turn
   const TSRC = fs.readFileSync(path.join(REPO, 'src/transcript-service.js'), 'utf8');
-  const noFlight = MC.load('src/transcript-service.js', anchored(TSRC, '    const flying = flights.get(fk);', '    const flying = null;   // RED: no flight', 'whole-no-flight'), 'whole-no-flight');
+  const noFlight = MC.load('src/transcript-service.js', anchored(TSRC, 'flying = flights.get(key);', 'flying = null;   // RED: no flight', 'whole-no-flight'), 'whole-no-flight');
   const pages = async (T) => {
     let reads = 0, second = null; const at = [];
     const svc = T.createTranscriptService({ activeSessions: new Map(), hosts: null, createSessionMessages: () => new ACPM.AcpSessionMessages(chatOf(), 'whole-page', { wholeRead: async () => { reads++; return taken(); } }) });

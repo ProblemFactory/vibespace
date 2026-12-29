@@ -1914,9 +1914,9 @@ class ChatView {
       // the PARENT conversation's turn markers into the agent's minimap.
       const { backend, backendSessionId, cwd, host } = this._getSessionIds();
       if (backendSessionId) {
-        const askedWith = this._residentMark || null, copies = this._copyRedraws || 0;   // E8 (b) (主开发 r12646 / r12649): the mark this ask goes out with — its answer is acted on only while the view still holds it (B-1309 step A: nor of a copy that moved since)
-        fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId)}&cwd=${encodeURIComponent(cwd)}${host || !this._readOnly ? `&webuiId=${encodeURIComponent(this.sessionId || '')}` : ''}&turnmap=1${host ? `&host=${encodeURIComponent(host)}` : ''}${!host && !this._readOnly ? `&historyFloor=${HISTORY_FLOOR}` : ''}${this._ofAgent ? '&by=agent' : ''}${askedWith ? this._gapSidQ() : ''}`, askInit({ byItself: asksByItself(this.winInfo, this.app) }))   // a view's one turn-map ask carries its list's mark, and its window's id
-          .then(r => r.json()).then(d => { if (askedWith !== (this._residentMark || null) || copies !== (this._copyRedraws || 0)) return; if (d && d.refused === 'resident-moved') { this._residentMoved(askedWith); return; } if (askedWith && d && Array.isArray(d.turns) && !d.notLoaded) this._residentAnswered(); if (d.turns?.length && !d.notLoaded) this._chatMinimap.render(d.turns); }).catch(() => {});   // …no minimap drawn from another read: the view is drawn again from the read that stands   // row B-422c: never a minimap of a history the reader refused
+        const askedWith = this._residentMark || null, inList = host || askedWith ? null : this._inList || null, copies = this._copyRedraws || 0;   // E8 (b) (主开发 r12646 / r12649): the mark this ask goes out with — its answer is acted on only while the view still holds it (B-1309 step A: nor of a copy that moved since)
+        fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId)}&cwd=${encodeURIComponent(cwd)}${host || !this._readOnly ? `&webuiId=${encodeURIComponent(this.sessionId || '')}` : ''}&turnmap=1${host ? `&host=${encodeURIComponent(host)}` : ''}${!host && !this._readOnly ? `&historyFloor=${HISTORY_FLOOR}` : ''}${this._ofAgent ? '&by=agent' : ''}${askedWith ? this._gapSidQ() : inList ? `&in=${encodeURIComponent(inList)}` : ''}`, askInit({ byItself: asksByItself(this.winInfo, this.app) }))   // a view's one turn-map ask carries its list's mark, and its window's id
+          .then(r => r.json()).then(d => { if (askedWith !== (this._residentMark || null) || copies !== (this._copyRedraws || 0)) return; if (d && d.refused === 'resident-moved' && inList) { if (inList === this._inList) this._listChanged({ epoch: 'in', at: inList }); return; } if (d && d.refused === 'resident-moved') { this._residentMoved(askedWith); return; } if (askedWith && d && Array.isArray(d.turns) && !d.notLoaded) this._residentAnswered(); if (d.turns?.length && !d.notLoaded) this._chatMinimap.render(d.turns); }).catch(() => {});   // …no minimap drawn from another read: the view is drawn again from the read that stands   // row B-422c: never a minimap of a history the reader refused
       }
     }
     // Huge (elided) session? Switch the minimap to whole-conversation view up
@@ -3793,7 +3793,7 @@ class ChatView {
     const mark = msg && typeof msg.residentMark === 'string' && msg.residentMark ? msg.residentMark : null;
     if (mark !== (this._residentMark || null) && this._messages?.length && this._getSessionIds?.()?.host) this._listOther = true;
     if (mark && msg.historyNotLoaded && this._getSessionIds?.()?.host) { this._copyStands = msg.copyStands === true; if (this._readOnly || msg.viewOnly) this._ofCopyAlone = true; }   // «not loaded» beside a mark: nobody looked at that machine, and the cards are its kept copy's (row B-0577). How that copy stands is noted with them, for no «loaded» answer says it: null would keep every older line back
-    this._residentMark = mark;
+    this._residentMark = mark; this._inList = msg && typeof msg.inList === 'string' && msg.inList ? msg.inList : null;   // …and with no mark, the name of the list that answer's cards are of (主开发 r19488; src/history-seam.js listName)
     this._residentSid = this._residentMark && typeof msg.sessionId === 'string' ? msg.sessionId : null;
   }
   /** a page of the list this view drew came, or its minimap: a later move draws the view again (a hub started twice is two moves) */
@@ -3866,6 +3866,8 @@ class ChatView {
     const gen = this._windowGen, askedWith = this._residentMark || null;   // E8 (b) (主开发 r12649): the mark this page goes out with — a refusal acts only while the view still holds it
     if (end) query.set('end', '1');   // B-1309 step A3: what is newer than all this window has — the machine's agent answers it, whatever copy the window was drawn from
     if (askedWith) { query.set('rs', askedWith); query.set('sid', String(this._residentSid || this.sessionId || '')); }   // E8 (b) (主开发 r12487 (b)): a view's pages are read from the list it drew — only a view the hub handed a mark sends one
+    const inList = host || askedWith ? null : otherList ? (typeof otherList === 'string' ? otherList : null) : this._inList || null;   // 主开发 r19488: the list this place is counted in; the hub may hold another one by now, and says so
+    if (inList) query.set('in', inList);
     const res = await fetch(`/api/session-messages?${query.toString()}`, askInit({ byItself, ...(signal ? { signal } : {}) }));
     // An HTTP failure (500 on an unreadable transcript, a remote fetch that
     // blew up, a proxy error page) used to fall straight into res.json(): when
@@ -3887,6 +3889,7 @@ class ChatView {
     }
     // E8 (b) (主开发 r12487 (b)): the hub cannot have the list this view drew any more (it was restarted, the file is another one, or grew past
     // the bound): no page of another list is drawn here, the view is drawn again (the re-anchor), said once
+    if (data && data.refused === 'resident-moved' && inList && !otherList) throw (inList === this._inList ? this._listChanged({ epoch: 'in', at: inList }) : Object.assign(new Error(t('Couldn\'t load that part of the conversation')), { code: 'resident-moved' }));   // another list answers for this conversation now (its program ended, another page loaded it): drawn anew at its place
     if (data && data.refused === 'resident-moved') { this._residentMoved(askedWith); throw Object.assign(new Error(t('This window lost its place in the history, so it is drawn again from the newest messages.')), { code: 'resident-moved' }); }
     const known = !otherList && !!data?.historyFloor && this._floorRaise(data.historyFloor, redraws0);
     if (data && data.refused === HISTORY_FLOOR) throw floorRefusal(data, known);   // by its name, never an empty page: that is «No earlier messages»
@@ -4906,7 +4909,7 @@ class ChatView {
     this._walkAsked = true;
     this._gapFetch(`/api/session-history-gap?${base}&walk=1${this._gapSidQ()}`).catch(() => { });
   }
-  _gapSidQ() { const sid = (this._residentMark && this._residentSid) || this.sessionId; return sid ? `&sid=${encodeURIComponent(sid)}${this._residentMark ? `&rs=${encodeURIComponent(this._residentMark)}&held=${this._total || 0}` : ''}` : ''; }   // `held`: how many cards of that list this window counts (row B-54e3: src/view-list.js heldBy)
+  _gapSidQ() { const sid = (this._residentMark && this._residentSid) || this.sessionId; return sid ? `&sid=${encodeURIComponent(sid)}${this._residentMark ? `&rs=${encodeURIComponent(this._residentMark)}&held=${this._total || 0}` : this._inList && !this._getSessionIds?.()?.host ? `&in=${encodeURIComponent(this._inList)}` : ''}` : ''; }   // `held`: how many cards of that list this window counts (row B-54e3: src/view-list.js heldBy)
   // Gap fetch with an explicit ok/fail verdict. `.then(r=>r.json()).catch(()=>null)`
   // collapsed "server said there is no more history" and "the request failed"
   // into the same null — and the seek path read that null as completion and

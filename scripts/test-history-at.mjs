@@ -63,7 +63,7 @@ console.log('§1 PURE (src/history-at.js)');
   const SAYS = MC.load('src/history-at.js', anchored(read('src/history-at.js'), '...(top ? { gone: true } : {})', 'gone: true', 'always-gone'), 'always-gone'), goneOf = [], goneRed = [];
   for (const w of ['gone', 'gone gone', 'long gone', 'gone long', 'unread', 'gone unread']) { goneOf.push(await whole(HAT, w)); goneRed.push((await whole(SAYS, w)).includes('gone')); }
   ok(J(goneOf) === J(['{"unplaced":"none","gone":true}', '{"unplaced":"none","gone":true}', '{"unplaced":"unjudged"}', '{"unplaced":"none"}', '{"unplaced":"unread"}', '{"unplaced":"none"}']) && goneRed.every(Boolean), 'that none of a window\'s cards is in the file is said where each was looked for, and not where one could not be judged or read; RED (always said)', { goneOf, goneRed });
-  ok(Object.keys(HAT).sort().join() === 'FLOOR_REWIND,HISTORY_AT,HISTORY_FLOOR,NAMES,anchorable,placeAmong,placeOf', `nothing of the road by record id is left in the file (主开发 r17789): ${Object.keys(HAT).join(', ')}`);
+  ok(Object.keys(HAT).sort().join() === 'FLOOR_REWIND,HISTORY_AT,HISTORY_FLOOR,LIST_NAME,NAMES,anchorable,placeAmong,placeOf', `nothing of the road by record id is left in the file (主开发 r17789): ${Object.keys(HAT).join(', ')}`);
 }
 
 // ── a made-up claude transcript: user prompts, assistant records of ONE line drawing TWO cards (text + tool_use), tool results ──
@@ -279,7 +279,7 @@ console.log('§5 THE WIRING');
   ok([old, oldLine, oldInfo].every((r) => r.refused === 'history-at-off' && r.why === 'one-road' && r.status === 200 && r.reads.length === 0),
     `a page of 2.369.459 and before that asks by the road that is gone (\`at=1\`): each ask refused by the name it knows («${old.refused}», ${old.why}), before any read (${[old, oldLine, oldInfo].map((r) => r.reads.length).join(' / ')}); it goes on by the hub's list`, J([old, oldLine, oldInfo]));
   const AT = /[?&]at=1|historyAt\b|_historyAtOn|_atGoBack|rangeCardsOn|history\.rangeCards/;
-  ok(!AT.test(CV + SK + CS) && !AT.test(WS) && !AT.test(RT) && WJ.includes("const ATTACH_CAPS = ['op-seq', 'letters', 'history-on-show', 'history-let-go', 'history-at', 'history-floor', 'history-floor-rewind'];")
+  ok(!AT.test(CV + SK + CS) && !AT.test(WS) && !AT.test(RT) && WJ.includes("const ATTACH_CAPS = ['op-seq', 'letters', 'history-on-show', 'history-let-go', 'history-at', 'history-floor', 'history-floor-rewind', 'history-list-name'];")
     && SK.includes('        before = this._olderByRecord();\n        if (!before) markerEl._gapCursor = tailStartLine;\n') && /`&before=\$\{encodeURIComponent\(before\)\}`/.test(SK),
     'no attach answer names a road, no ask of the page carries `at=1` and no one reads a setting; the page still says both words of its caps, and names a record only where no line of the file that stands is known to be the one its list begins at');
 }
@@ -392,7 +392,7 @@ console.log('§6 E8 CUT (i) (主开发 r14499): THE TRIMMED COUNT IN EVERY POSIT
   const found = await svcOf(TS8, cutMM).page(ref8, { untilUuid: target.uuid }), foundWhole = await svcOf(TS8, full).page(ref8, { untilUuid: target.uuid });
   const miss = await svcOf(TS8, cutMM).page(ref8, { untilUuid: uid() });
   const TSs8 = read('src/transcript-service.js');
-  const OLDF = MC.load('src/transcript-service.js', anchored(TSs8, "      if (idx < 0) return { messages: [], total: mm.total, absent: 'until-uuid', ...saidOf(v) };\n      return { messages: mm.messages.slice(Math.max(0, idx + 1 - 50), idx + 1), total: (typeof mm.posOf === 'function' ? mm.posOf(idx) : idx) + 1, ...saidOf(v) };\n",
+  const OLDF = MC.load('src/transcript-service.js', anchored(TSs8, "      if (idx < 0) return { messages: [], total: mm.total, absent: 'until-uuid', ...saidOf(v) };\n      return { messages: mm.messages.slice(Math.max(0, idx + 1 - 50), idx + 1), total: (typeof mm.posOf === 'function' ? mm.posOf(idx) : idx) + 1, ...named(r0, v), ...saidOf(v) };\n",
     "      const upto = idx >= 0 ? idx + 1 : mm.total;\n      const start = Math.max(0, upto - 50);\n      return { messages: mm.messages.slice(start, upto), total: upto, ...saidOf(v) };\n", 'e8-fork-miss'));
   const missRed = await svcOf(OLDF, full).page(ref8, { untilUuid: uid() });
   const F = { foundLast: found.messages.length > 0 && found.messages[found.messages.length - 1].uuid === target.uuid, total: found.total === foundWhole.total && found.total === cutMM.posOf(cutMM.messages.indexOf(target)) + 1,

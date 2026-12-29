@@ -232,7 +232,7 @@ try {
       } finally { st.warmTranscript = w0; }
     };
     const g9 = await road(require(path.join(REPO, 'src/transcript-service.js')));
-    const gap = anchored(tsSrc, '...(live ? { session: live } : {}), bulk: bulkOf(r) }); } catch { }', '...(live ? { session: live } : {}) }); } catch { }', 'ts-no-mark');   // stale-pins: kept (the red plants the road without the mark)
+    const gap = anchored(tsSrc, '...(live ? { session: live } : {}), bulk: bulkOf(r), ...(short ? { short: true } : {}) }); } catch { }', '...(live ? { session: live } : {}), ...(short ? { short: true } : {}) }); } catch { }', 'ts-no-mark');   // stale-pins: kept (the red plants the road without the mark)
     const r9 = await road(require(M.write('src/transcript-service.js', gap, 'ts-no-mark')));
     ok(g9.calls.length === 2 && g9.calls[0].bulk === true && g9.raws[0] === true && g9.calls[1].bulk === false && g9.cleared && g9.asked && g9.asked.ok,
       `the history road of a bulk resume's conversation warms in the BULK line (the conversation's own mark) and its raw read with it; a person's own act clears the mark and asks the warm as a person's (${JSON.stringify(g9.calls)})`, g9);
@@ -393,12 +393,12 @@ try {
       return { kept, spent };
     })).out;
     const rsF = fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8'), slF = fs.readFileSync(path.join(REPO, 'src/lib/session-lifecycle.js'), 'utf8');
-    ok(fk.kept && fk.spent && /sessionId: resolvedSessionId, cwd, webuiId: req\.query\.webuiId, floorWord: [^,]+, gone:/.test(rsF) && /webuiId: typeof ref\.webuiId === 'string' && ref\.webuiId \? ref\.webuiId : null/.test(tsSrc10)
+    ok(fk.kept && fk.spent && /sessionId: resolvedSessionId, cwd, webuiId: req\.query\.webuiId, floorWord: [^,]+, names: [^,]+, inList: [^,]+, gone:/.test(rsF) && /webuiId: typeof ref\.webuiId === 'string' && ref\.webuiId \? ref\.webuiId : null/.test(tsSrc10)
       && (slF.match(/&webuiId=\$\{encodeURIComponent\(msg\.sessionId \|\| ''\)\}&(?:withStatus|person)=1/g) || []).length === 2,
       `a fork sharing its parent's thread id: a read naming the parent's own window leaves the fork's mark (${fk.kept}); RED a read naming none spends it (${fk.spent}); the route takes the window's id and the page sends it on its history read and its person's act (pinned by text)`, fk);
     // THE ENTRIES: every export by name — a door, or not one (its reason in NOT_DOORS); the ones that are not consume nothing
     const ENTRIES = { view: 'door', page: 'door', turnmap: 'door', searchIndexed: 'door', status: 'door', taskState: 'door', gapInfo: 'door', gapSlab: 'door', gapSlabAt: 'door', gapSlabHere: 'door', lineOfRecord: 'door', searchFull: 'door', searchPage: 'door', fullTurnmap: 'door',
-      filePath: 'not', refreshRemote: 'not', rescue: 'not', rescues: 'not', picture: 'not', pictureHere: 'not', folds: 'not', foldsHere: 'not', personAsk: 'not', bulkOf: 'not', sayThere: 'not', copyMoved: 'not', copyMovedNow: 'not', holdsUnder: 'not' };   // E3 (主开发 r7106): a range's seed — the range's own door consumes the mark
+      filePath: 'not', refreshRemote: 'not', rescue: 'not', rescues: 'not', picture: 'not', pictureHere: 'not', folds: 'not', foldsHere: 'not', personAsk: 'not', bulkOf: 'not', sayThere: 'not', copyMoved: 'not', copyMovedNow: 'not', holdsUnder: 'not', listStart: 'not' };   // E3 (主开发 r7106): a range's seed — the range's own door consumes the mark
     const entriesCensus = (keys) => ({ unlisted: keys.filter((k) => !Object.prototype.hasOwnProperty.call(ENTRIES, k)), dead: Object.keys(ENTRIES).filter((k) => !keys.includes(k)) });
     const keys = Object.keys(TS10.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => ({}), hosts: null }));
     const ec = entriesCensus(keys), ecPlanted = entriesCensus([...keys, 'plantedEntry']);

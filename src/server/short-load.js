@@ -103,11 +103,13 @@ const owed = (session) => whole.has(session);
  *  that its file holds twice, as that of every file past the tail bound always could; its older pages go by their lines. NOT ONE OF ANOTHER MACHINE's CONVERSATION, nor one that names no window: their pages count in the list this hub makes of the
  *  whole tail (src/transcript-service.js listFor) */
 const viewWants = ({ host, sessionId }) => !host && !!sessionId && TRIM.opensNewest();
-/** …AND ASKED ONCE IT IS DRAWN. `list` = its own list (src/view-list.js), by which its pages are counted: where it has none they count in the whole tail's. `above()` = how many cards of it stand above those the window begins with: with none,
- *  the newest screen may go on above this part. And a message of which that part cannot say whether the transcript has it is drawn by the whole load alone (`unsaid`, as above) → its word | null */
-function viewWhy(stamp, { list, above }) {
-  if (!stamp || stamp.short !== true || !(stamp.byte > 0)) return null;
-  return !list ? 'no-list' : stamp.unsaid ? 'lost' : above() > 0 ? null : 'few';
+/** …AND ASKED ONCE IT IS DRAWN. `list` = its own list (src/view-list.js), by which its pages are counted: where it has none they count in the whole tail's. A message of which that part cannot say whether the transcript has it
+ *  is drawn by the whole load alone (`unsaid`, as above). `read` = its reader has records, of a kind that says where they begin: without a stamp nobody knows whether they are that part's. These three are known before it is drawn, and asked then.
+ *  `above()`, once it is: how many cards of its records stand above those the window begins with; with none, the newest screen may go on above this part → its word | null */
+function viewWhy(stamp, { list, read = false, above = null }) {
+  if (!stamp) return read ? 'no-place' : null;
+  if (stamp.short !== true || !(stamp.byte > 0)) return null;
+  return !list ? 'no-list' : stamp.unsaid ? 'lost' : above && !(above() > 0) ? 'few' : null;
 }
 
 /** the lists whose rows are on their way, or came: a list → that, by its word ('way', 'home', or why not), and the ask itself */

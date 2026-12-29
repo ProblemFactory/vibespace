@@ -167,7 +167,7 @@ await leg('§2 a list that begins at a floor', async () => {
   const whose = (Of, drawn) => Of.prototype._pictureFloor.call({ _historyFloor: { at: 7 } }, { drawn, answer: floorAt(9) }); ok(whose(ChatView, false) === 9 && whose(ChatView, true) === 7, 'the floor of the answer that waits; once that is drawn, the window\'s own, which may have risen since', [whose(ChatView, false), whose(ChatView, true)]);
   // the window knew a floor, and the hub began again with the whole list: a page that says nothing of a floor is a page of the list that comes
   const began2 = async (Of) => { let anew = 0; const w = windowAt(Of, talk(200), { over: { _reloadHistory() { anew++; } } }); w.v._historyFloor = { at: 20, line: 20, file: null, epoch: 1 }; await attach(w, answerOf(talk(205), 2)); pageOf(hub.asks[0], talk(205)); await pass(w, 200); return [hub.asks.length, w.at(80), anew]; };
-  const whole = await began2(ChatView), other = await began2(await without('ownlist', [['quietRefusal: true, otherList: true, signal }', 'quietRefusal: true, signal }']]));
+  const whole = await began2(ChatView), other = await began2(await without('ownlist', [['quietRefusal: true, otherList: this._picture.answer?.inList || true, signal }', 'quietRefusal: true, signal }']]));
   ok(J(whole) === '[1,-25,0]' && other[2] === 1, 'a page of the list that comes, which begins at no floor, is no answer of another list; RED: the window is read anew once more', { whole, other });
   // room for what is missing above a short page is made only where a page up can come
   const more = (start, at) => ChatView.prototype._moreOn.call({ _teleported: false, _windowStart: start, _historyFloor: at ? { at } : null, _floorAt: ChatView.prototype._floorAt }, true);
