@@ -30,6 +30,9 @@
 //      and «(archived)», in en, zh and ja; pictures may-use-archived-{en,zh,ja}.png, browser-who-archived-{en,zh,ja}.png; the account's
 //      row, which has no tick, is MEASURED: nothing in it lies on another part,
 //      at 900 px and at 480 px (may-use-archived-480-{en,zh,ja}.png)
+//   ㉖ row B-fa62 (主开发 r19225, lane bl-fleet): THE HUB OPENED OVER PLAIN HTTP BY A NAME (no secure context): the Vault window has its rows and «What it
+//      may use» is drawn, by the reads that go by POST; the GETs of that very page are refused there, and the Vault window handed such an answer is
+//      empty; pictures vault-plain-http.png, may-use-plain-http.png
 // Heavy (a hub + a browser). Written and READ by the lane; run by the integrator at lining (the train's heavy pre-check).
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -37,7 +40,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, ONBOARDED_SOURCE, vncEnv, withoutVendorKeys, CHROME_QUIET, anchored } from './scratch.mjs';
+import { freePorts, ONBOARDED_SOURCE, vncEnv, withoutVendorKeys, CHROME_QUIET, chromeNames, anchored } from './scratch.mjs';
 import { grainBase } from './grain-base.mjs';
 import { buildClientBundle } from './client-bundle.mjs';   // 主开发 r13965: ㉔'s RED — the release's paint, built as the product builds its own bundle
 import { mintRoot, startHub } from './hub-boot.mjs';
@@ -53,7 +56,7 @@ const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
 const VNC_ENV = await vncEnv();
 const [PORT, CDP_PORT] = await freePorts(2);
-const BASE = `http://127.0.0.1:${PORT}`;
+const BASE = `http://127.0.0.1:${PORT}`, PLAIN_NAME = 'hub.example.test';   // ㉖: the same hub by a name, which this suite's Chrome alone maps to the loopback
 const root = mintRoot('may-use-chrome');
 const wt = path.join(root, 't'), fakeHome = path.join(root, 'home'), stubDir = path.join(root, 'stub'), CWD = path.join(root, 'cwd'), chromeDir = path.join(root, 'chrome');
 const SHOTS = process.env.MU_SHOTS ? path.resolve(process.env.MU_SHOTS) : process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-may-use-chrome') : '';   // B-5b8a: the kit's --shots (VS_UI_SHOTS_DIR) too
@@ -85,7 +88,7 @@ check(`the hub answered within the boot budget (${booted ? 'yes' : 'NO'})`, boot
 if (!booted) { console.log(hub.log().slice(-2000)); console.log('FAILED'); process.exit(1); }
 // the suite's own Chrome: no keyring (--password-store=basic), no session bus (a locked keyring hangs a headless navigation)
 const { DBUS_SESSION_BUS_ADDRESS: _bus, ...chromeEnv } = process.env;
-const chrome = spawn(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--password-store=basic', '--disable-background-timer-throttling', '--window-size=1600,1000', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(chromeEnv, { runnerNames: false, tmp: SCRUB_TMP }) });
+const chrome = spawn(CHROME, [...CHROME_QUIET, chromeNames({ map: { [PLAIN_NAME]: '127.0.0.1' } }), '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--password-store=basic', '--disable-background-timer-throttling', '--window-size=1600,1000', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(chromeEnv, { runnerNames: false, tmp: SCRUB_TMP }) });
 process.on('exit', () => { try { chrome.kill('SIGKILL'); } catch { } });   // the helper leaves a suite's own Chrome alone (it is not rooted by HOME)
 
 // ── raw CDP ──
@@ -510,6 +513,43 @@ console.log('— ㉕ B-96a4: a Task Group that is archived still leaves its conv
     await shot(`browser-who-archived-${lang}.png`);
   }
   await evalJs(`(() => { localStorage.removeItem('vibespace.lang'); return true; })()`);
+}
+
+// ── ㉖ row B-fa62: THE SAME HUB, OPENED OVER PLAIN HTTP BY A NAME (no secure context): there a page's own GET names no page, and the reads that are a
+// person's go by POST ──
+console.log('— ㉖ B-fa62: the hub opened over plain http by a name: the Vault window has its rows, «What it may use» is drawn');
+{
+  const THERE = `http://${PLAIN_NAME}:${PORT}`, KEYNAME = 'Ledger dispatch';   // (the key of ⑧: a stored value the vault lists)
+  await cdp('Page.navigate', { url: `${THERE}/` });
+  const back = !!(await until(`!!(window.app && window.app.ready)`, 30000)) && (await evalJs('app.ready.then(() => true)')) && !!(await until(`!document.getElementById('loading-screen')`, 30000));
+  const where = await evalJs(`({ secure: window.isSecureContext, at: location.origin })`);
+  check('㉖ the page stands, over plain http, at a name that is not this machine\'s own: no secure context', back && where.secure === false && where.at === THERE, where);
+  const byGet = (p) => evalJs(`fetch(${JSON.stringify(p)}).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }))`);
+  const g1 = await byGet('/api/vault/contents'), g2 = await byGet(`/api/may-use?key=${encodeURIComponent(KEY)}`), g3 = await byGet('/api/automation/keys');
+  check('㉖ CONTROL: what its windows asked until row B-fa62, a GET of this very page, is refused as another site\'s: the list, «What it may use», the keys', [g1, g2, g3].every((g) => g.status === 403 && g.body && g.body.code === 'cross_site'), [g1, g2, g3]);
+  const clear = () => evalJs(`(() => { document.querySelectorAll('#global-toasts .global-toast').forEach((x) => x.remove()); return true; })()`);
+  /** the Vault window opened anew, once `want` holds of it (else as it stands at the end of the wait) */
+  const vault = async (want) => {
+    await evalJs(`(() => { for (const w of [...app.wm.windows.values()]) if (w.type === 'vault') app.wm.closeWindow(w.id); app.replayOpenSpec({ action: 'openVault' }); return true; })()`);
+    const look = `(() => { const l = document.querySelector('.vw-list'), n = document.querySelector('.vw-note-text'); if (!l || !n) return null; const rows = [...l.querySelectorAll('.vw-row')]; return { rows: rows.length, waits: !!l.querySelector('.vault-wait'), key: rows.some((r) => r.textContent.includes(${JSON.stringify(KEYNAME)})), doors: !!l.querySelector('.vw-row[data-store="automation"] .vw-ak-audit'), note: n.textContent }; })()`;
+    return (await until(`(() => { const v = ${look}; return v && !v.waits && (${want}) ? v : null; })()`, 20000)) || evalJs(look);
+  };
+  const v = await vault('v.key && v.doors');
+  await clear(); await sleep(300); await shot('vault-plain-http.png');
+  check(`㉖ the Vault window lists what is stored: «${KEYNAME}» stands there with its doors (its grants are a second read)`, !!v && !v.waits && v.rows > 0 && v.key && v.doors, v);
+  // the same window over the answer that the GET has there
+  const refuse = async (d) => { let m = null; try { m = JSON.parse(d); } catch { return; } if (!m || m.method !== 'Fetch.requestPaused') return; try { await cdp('Fetch.fulfillRequest', { requestId: m.params.requestId, responseCode: g1.status, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(g1.body)).toString('base64') }); } catch { } };
+  sock.on('message', refuse);
+  await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/api/vault/contents/read', requestStage: 'Request' }] });
+  const red = await vault('!!v.note');
+  await cdp('Fetch.disable'); sock.off('message', refuse);
+  check('㉖ RED CONTROL: the same window handed the GET\'s own answer is empty, and says why in the page\'s own words, not in the hub\'s', !!red && !red.waits && red.rows === 0 && red.note.includes('VibeSpace answers this only to you, on its own page; this request was refused') && !red.note.includes('own page only'), red);
+  await evalJs(`(() => { for (const w of [...app.wm.windows.values()]) if (w.type === 'vault') app.wm.closeWindow(w.id); return true; })()`);
+  const opened = !!(await until(`(() => { const s = (app.sidebar?._allSessions || []).find((x) => x.webuiId === ${JSON.stringify(wid)}); if (!s) return null; app.openSessionProps(s, { section: 'may-use' }); return true; })()`, 20000));
+  if (opened) await sizeTo(900);
+  const mu = await until(`(() => { const s = document.querySelector(${JSON.stringify(SEC)}); if (!s || !s.querySelector('[data-acc-row="${A1.id}"]') || !s.querySelector('[data-key-row]')) return null; return { kinds: s.querySelectorAll('.ns-card[data-card="vibespace"] > [data-row]').length, key: [...s.querySelectorAll('[data-key-row]')].some((r) => r.textContent.includes(${JSON.stringify(KEYNAME)})), unread: s.textContent.includes('Could not read what it may use') }; })()`, 20000);
+  await clear(); await sleep(300); await shot('may-use-plain-http.png');
+  check('㉖ «What it may use» is drawn whole: its kinds, the account the Task Group gives, the keys by their names', opened && !!mu && mu.kinds >= 5 && mu.key && !mu.unread, { opened, mu, says: mu ? null : await evalJs(`(document.querySelector(${JSON.stringify(SEC)}) || {}).textContent || 'no section'`) });
 }
 
 try { ws.close(); } catch { }

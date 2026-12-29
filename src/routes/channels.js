@@ -29,6 +29,7 @@ const { fileReader } = require('../server/file-reply.js');   // r11123: THE trai
 const { answerTo } = require('../server/team-facts.js');   // row B-5418: whom an answer gives the right to, where the one who asked is of a team
 const { personVerdict } = require('./vault.js');   // lane wake-approve-card: THE person verdict (a request is decided by a click)
 const { pressOfReq } = require('./vault.js');   // row B-1bcc: whose act a page's request is on another machine
+const { lookVerdict } = require('./vault.js');   // its second form, for a read that cannot be a POST (a picture) or was shipped so (the request card)
 const { deliveryModeOf, grainStamp } = require('../channel-filter.js');   // lane wake-approve-card r2: THE one reader of a watcher row's delivery
 const router = express.Router();
 
@@ -288,16 +289,11 @@ const PICTURE_EXT = Object.freeze({ 'image/png': 'png', 'image/jpeg': 'jpg', 'im
 // r5931 (b): a READ with no effect, answered as an image that cannot run — judged as the tree's other raw-bytes reads judge one: no bearer
 // of any kind (an agent's, a job's, an automation's sign-in: human_only), never another site's page (a Sec-Fetch-Site or an Origin that
 // is not this hub's: cross_site); a request with NEITHER header is this hub's own page reached over plain HTTP (no secure context, so the
-// browser sends none) and is served — the cookie gate before it is the owner's
-const pictureVerdict = (req) => {
-  const who = personVerdict(req);
-  if (who.ok || who.code === 'human_only') return who;
-  return require('../write-origin.js').noPageHeaders(req.headers || {}) ? { ok: true } : who;   // THE origin rule's own test (test-auth: no second one); r5982 (c): an unreadable Origin is foreign
-};
+// browser sends none) and is served: lookVerdict, the one form of it (src/routes/vault.js; row B-fa62)
 router.get('/api/channels/api/proposals/:id/parts/:n', async (req, res) => {
   try {
     if (refuseAgentBearer(req, res, API_IS_OWNERS)) return;
-    const who = pictureVerdict(req); if (!who.ok) return bad(res, 403, DECIDE_REFUSED[who.code] || DECIDE_REFUSED.cross_site, { code: who.code });
+    const who = lookVerdict(req); if (!who.ok) return bad(res, 403, DECIDE_REFUSED[who.code] || DECIDE_REFUSED.cross_site, { code: who.code });
     const a = rawApi(), r = typeof a.pictureOf === 'function' ? await a.pictureOf(String(req.params.id), Number(req.params.n)) : { ok: false, code: 'not-found' };
     if (!r.ok) return bad(res, r.status || 404, r.code === 'api_body_unread' ? PICTURE_UNREAD : 'no such picture', { code: r.code });
     const name = String(r.file || '').split(/[\\/]/).pop() || `picture-${Number(req.params.n) || 0}.${PICTURE_EXT[r.kind] || 'img'}`;   // a save keeps the part's own name — its last segment only (never a path)
@@ -1090,7 +1086,7 @@ router.get('/api/channels/outbox/:id', (req, res) => {
 /** B-3dc8 U2 (r6400 item 18): THE ONE READ of one reach (`rq-`) or wake (`wr-`) request — by its id, or by the For-you item it filed
  *  (a reach request's item names no request id) — for the one-card page; mounted HERE, before /api/channels/:adapterId/:convId (which
  *  would take reach-requests/<id> as a conversation). r6714 / r6782: the host check first (the decide route's order), then the PICTURE
- *  read's verdict (pictureVerdict) BEFORE anything is read — every bearer, a body or query token human_only (personVerdict's
+ *  read's verdict (lookVerdict) BEFORE anything is read — every bearer, a body or query token human_only (personVerdict's
  *  isAnyBearer: every form the picture read's refuseAgentBearer refuses, and the body and query tokens beside); another site's page,
  *  a sibling site (same-site) or a foreign Origin cross_site; NEITHER header SERVED, as the picture read is — this hub's own page over
  *  plain HTTP, and on an instance with no sign-in a local caller with neither header (a read, no write). 404 for none. The decide
@@ -1098,9 +1094,9 @@ router.get('/api/channels/outbox/:id', (req, res) => {
 router.get('/api/channels/reach-requests/:id', (req, res) => {
   try {
     forHost(req);   // r6714 T4: the decide route's own order — the host check, then the verdict
-    // r6714 THE MUST: an owner's READ behind the cookie gate, judged as the picture read is (pictureVerdict): any bearer refused (human_only),
+    // r6714 THE MUST: an owner's READ behind the cookie gate, judged as the picture read is (lookVerdict): any bearer refused (human_only),
     // another site's page refused (cross_site), this hub's own page reached over plain HTTP (neither header: no secure context) SERVED
-    const reader = pictureVerdict(req);
+    const reader = lookVerdict(req);
     if (!reader.ok) return bad(res, 403, DECIDE_REFUSED[reader.code] || DECIDE_REFUSED.cross_site, { code: reader.code });
     const v = engine().requestView(String(req.params.id));
     if (!v) return bad(res, 404, 'No such request', { code: 'not-found' });

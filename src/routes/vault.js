@@ -18,7 +18,7 @@
 // every answer of the link-token door, is a USE noted through the engine's ONE writer (`vault.noteUse`: its `vault-use`
 // line, its count — the 20th failure in a day files the owner's card naming the actor and the entry).
 const { cardUrlOf } = require('../card-address.js');   // B-3dc8 U3: the paste card's own address in the request's answer
-const { ownOriginOf, pageVerdict } = require('../write-origin.js');   // THE origin rule (its strict form: a person on this page)
+const { ownOriginOf, pageVerdict, noPageHeaders } = require('../write-origin.js');   // THE origin rule (its strict form: a person on this page)
 const VU = require('../vault-use.js');   // PURE: the use's shape and the entry words (lane vault-use-law)
 const { sameToken } = require('../pairing-token.js');
 const { agentTokenOf, windowScope } = require('../window-standing.js');   // the one reader of the token a window's agent hands · the name the vault keeps a window's approvals by
@@ -202,9 +202,15 @@ function personVerdict(req) {
   const v = pageVerdict(req.headers || {}, ownOriginOf(req.headers || {}, { encrypted: !!(req.socket && req.socket.encrypted) }));
   return v.ok ? { ok: true } : { ok: false, code: 'cross_site' };
 }
+/** THE SECOND FORM, for a read that CANNOT be a POST (a picture: an <img> asks by GET) or was shipped so (the request card, the looks of a team's page), and for nothing else: as above, and what carries NEITHER header is let by, for that is what
+ *  this hub's own page sends over plain http. Every bearer stays refused, and another site's page, and an Origin that names nobody; the cookie gate before it is the owner's. A new read is a POST (below). → as above */
+function lookVerdict(req) {
+  const who = personVerdict(req);
+  return who.ok || who.code === 'human_only' || !noPageHeaders(req.headers || {}) ? who : { ok: true };
+}
 /** row B-fa62: A READ THAT IS A PERSON'S IS ASKED BY POST, AT `<its path>/read`. Over plain http a page's own GET carries neither Origin nor Sec-Fetch-Site (no secure context), so the verdict above refuses it as
  *  nobody's page; a POST carries an Origin wherever the page is served. The GET beside each one is kept for a page loaded before this build, which asks by it until it is loaded again; both are one handler, and what it
- *  was asked is the body's where the page posts, the query's on the old road. */
+ *  was asked is the body's where the page posts, the query's on the old road. The law and its list: scripts/test-person-reads.mjs. */
 const askedOf = (req) => { const a = req.method === 'POST' ? req.body : req.query; return a && typeof a === 'object' && !Array.isArray(a) ? a : {}; };
 
 /** lane vault-slow-load (inc-mvk5jyv3 «保险库操作好像加载时间有点长» — the server console had no vault line at all): a vault door
@@ -856,4 +862,4 @@ function vaultGate({ vault, contents, who = () => null }) {
 /** A machine's link-token entry name (src/server/host-tokens.js `entryOf`) — read at the call (the routes load first). */
 const linkEntryOf = (hostKey) => require('../server/host-tokens.js').entryOf(hostKey);
 
-module.exports = { registerVaultRoutes, personVerdict, askedOf, isAnyBearer, pressOfReq, vaultGate, STATUS, WORDS, VAULT_SLOW_MS, slowLineOf };
+module.exports = { registerVaultRoutes, personVerdict, lookVerdict, askedOf, isAnyBearer, pressOfReq, vaultGate, STATUS, WORDS, VAULT_SLOW_MS, slowLineOf };

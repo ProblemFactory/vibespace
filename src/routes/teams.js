@@ -23,8 +23,7 @@
  * Every refusal carries its code, and `error` in words.
  */
 const { personVerdict } = require('./vault.js');
-const { noPageHeaders } = require('../write-origin.js');
-const looks = (req) => { const who = personVerdict(req); return who.ok || who.code === 'human_only' || !noPageHeaders(req.headers || {}) ? who : { ok: true }; };
+const { lookVerdict } = require('./vault.js');   // …and its second form, for the six looks (the head of this file)
 
 const STATUS = Object.freeze({ bad_args: 400, title_missing: 400, bad_parents: 400, bad_answer: 400, bad_model: 400, no_team: 404, no_member: 404, no_such_thing: 404, nothing_to_take: 404, what_missing: 400, over_missing: 400, over_itself: 400, no_such_right: 400, unknown_parent: 404, ask_unknown: 404, not_ready: 503, TASK_GROUPS_UNREAD: 503, failed: 500 });
 
@@ -42,7 +41,7 @@ function registerTeamRoutes(app, { teams, asks }) {
     const v = personVerdict(req); if (!v.ok) return res.status(403).json({ ok: false, code: v.code, error: ONLY });
     return does(act, req, res);
   };
-  const look = (act) => async (req, res) => { res.set('Cache-Control', 'no-store'); const v = looks(req); return v.ok ? does(act, req, res) : res.status(403).json({ ok: false, code: v.code, error: ONLY }); };
+  const look = (act) => async (req, res) => { res.set('Cache-Control', 'no-store'); const v = lookVerdict(req); return v.ok ? does(act, req, res) : res.status(403).json({ ok: false, code: v.code, error: ONLY }); };
   app.post('/api/teams', person((_, b) => teams.make(b)));
   app.get('/api/teams/leaders', look((_, __, req) => teams.leaders(typeof req.query.team === 'string' && req.query.team ? req.query.team : null)));   // (before «:id»)
   app.get('/api/teams/places', look((_, __, req) => teams.places({ door: req.query.door, resource: req.query.resource })));   // (before «:id», too)
