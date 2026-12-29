@@ -2663,7 +2663,7 @@ class DeviceManager {
     // host defaults to loopback on the device; an explicit host reaches the
     // device's LAN (a user-driven forward to another internal machine)
     try { await this._request({ op: 'tcp-connect', ...(picture !== null ? { picture } : { port }), chan, ...(host && host !== '127.0.0.1' ? { host } : {}), by }); } // lane device-act-audit: another LAN host = an act (`by`); the loopback = a read
-    catch (e) { if (e && (e.code === 'hub_act_denied' || e.code === 'ask_expired' || e.code === 'ask_unfiled')) conn.sessions.delete(chan); throw e; } // lane hub-act-ask: refused ⇒ no channel kept
+    catch (e) { if (picture !== null || (e && (e.code === 'hub_act_denied' || e.code === 'ask_expired' || e.code === 'ask_unfiled'))) conn.sessions.delete(chan); if (picture !== null) { try { conn.mux.closeChan(chan); conn.mux.forget(chan); } catch { /* the link is gone */ } } throw e; } // lane hub-act-ask: refused ⇒ no channel kept; a picture's: the agent is told too — it may still be looking for the app
     handle.write = (b) => gone || conn.mux.data(chan, Buffer.isBuffer(b) ? b : Buffer.from(b));   // the far side has ended: a write would make the channel's send state anew, a queue nobody grants
     handle.drained = () => { const n = owed; owed = 0; give(n); if (far) lastOf(); };
     handle.close = () => { gone = true; far = false; conn.sessions.delete(chan); conn.mux.closeChan(chan); };

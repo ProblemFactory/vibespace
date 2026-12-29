@@ -211,8 +211,8 @@ else {
     ok(gateOf(fwd) && verdictOf(PA.isFileAt(fwd.at)) && fs.statSync(fwd.at).isSocket() && acc.forwards().length === 1 && acc.forwards()[0].localPort === null, `forwardPicture listens at a socket file of the hub's → dev-a, ${app.id}; no port at this end either`, acc.forwards());
     // the agent looks the app up; what the hub sends is a name and never a place
     const refused = async (what) => dm.tcpForward({ picture: what }).then((h) => { h.close(); return 'connected'; }, (e) => e.message);
-    const no = [await refused(onDisk.sock), await refused('/etc/hostname'), await refused('da-nobody-1'), await refused(`../${app.id}`)];
-    ok(no.every((m) => m === 'no picture of that app is open on this machine'), 'asked for a path (the right one, another file, a way around) or an app it does not hold, the agent connects to nothing', no);
+    const held = dm._conn.sessions.size, no = [await refused(onDisk.sock), await refused('/etc/hostname'), await refused('da-nobody-1'), await refused(`../${app.id}`)];
+    ok(no.every((m) => m === 'no picture of that app is open on this machine') && dm._conn.sessions.size === held, 'asked for a path (the right one, another file, a way around) or an app it does not hold, the agent connects to nothing, and no channel of the question is kept', { no, held, now: dm._conn.sessions.size });
     const tHello = Date.now();
     const ws = new WebSocket(PA.wsUrlOf(fwd.at), ['binary']);
     const back = []; ws.on('message', (m) => back.push(Buffer.from(m)));

@@ -489,7 +489,7 @@ function create({ dataDir, env, broadcast, serverSetting = () => undefined, getT
     catch (e) { return { ok: false, why: `${labelOf(ro.hostId)}: ${e && e.message}`, code: e && e.code, windows: [] }; }
   }
   /** The bridge's target: THIS machine's socket file (or the port of a picture from before it), or a paired machine's app or port (with `hostId`, which the bridge turns into a
-   *  hub-side loopback port through desktop-access.forwardPort — streamEndpointFor). null while it is not ready or
+   *  socket file at this end through desktop-access.forwardPicture — streamEndpointFor). null while it is not ready or
    *  its machine does not answer. */
   function streamTarget(id) {
     if (store.apps[id]) return machine.streamTarget(id);

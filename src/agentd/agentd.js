@@ -2168,19 +2168,22 @@ function tunnelSocket(mux, chans, chan, t) {
 
 /** «Connect me to the picture of this app»: the hub names the APP, and where its picture listens is read from this machine's own record
  *  (src/desktop-serve.js pictureAt) — a path that came over the link would let a hub ask for any socket of this user's. The ends are
- *  tcp-connect's own: one `tcp-open`, with the reason where it failed, and the channel ends with the socket. */
+ *  tcp-connect's own: one `tcp-open`, with the reason where it failed; the channel ends with the socket. While the app is looked for (the
+ *  keeper may still be taking its apps over) a mark holds the channel: a hub that gave up meanwhile, or a link that went, gets no socket. */
 async function connectPicture(mux, msg, chans) {
+  let left = false; const mark = { _vsTunnel: { take() { }, writable() { }, left() { left = true; } } }, chan = msg.chan;
+  chans.set(chan, mark);
   const answer = (error) => { try { mux.control({ op: 'tcp-open', id: msg.id, chan: msg.chan, ...(error ? { error } : {}) }); } catch { /* the link is gone */ } };
   try {
     const at = (await desktopServe()).pictureAt(msg.picture);
-    if (!at) { answer('no picture of that app is open on this machine'); return; }
-    if (mux._dead) return;   // the link went while the keeper took its apps over: nobody would ever end this socket
+    if (left || mux._dead) return;   // nobody would ever end this socket
+    if (!at) { chans.delete(chan); answer('no picture of that app is open on this machine'); return; }
     const t = net.connect(require('./../sock-path.js').netOf(at));
     t.setNoDelay(true);
     t.on('connect', () => answer(null));
-    tunnelSocket(mux, chans, msg.chan, t);
+    tunnelSocket(mux, chans, chan, t);
     t.on('error', (e) => answer(e.message));   // its 'close' follows, and ends the channel
-  } catch (e) { answer(String((e && e.message) || e)); }
+  } catch (e) { if (chans.get(chan) === mark) chans.delete(chan); answer(String((e && e.message) || e)); }
 }
 
 // Reap listeners that were DISOWNED (link dropped) and never re-owned within a

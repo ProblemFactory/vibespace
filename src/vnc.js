@@ -66,16 +66,20 @@ const VNC_GEOMETRY = process.env.VIBESPACE_VNC_GEOMETRY || '1920x1080';
 // refresh: a box with no Xvnc paid two synchronous forks of the hub a minute)
 const lookup = (cmd, o) => require('./plugins/which-kept.js').whichFreshAnswer(cmd, o);   // {path, known} — known false: no reply
 
-/** Does anybody listen at `at` (a socket file, or a port of 127.0.0.1)? */
-function portListening(at, timeoutMs = 700) {
+/** Does anybody listen at `at` (a socket file, or a port of 127.0.0.1)? → true | false (nobody: refused, or no such file) | null: not known
+ *  (it may be somebody who takes no caller now — a server that hangs, its queue full). */
+function dial(at, timeoutMs = 700) {
   return new Promise((resolve) => {
     const s = net.connect(PA.netOf(at));
     const done = (v) => { try { s.destroy(); } catch {} resolve(v); };
     s.once('connect', () => done(true));
-    s.once('error', () => done(false));
-    s.setTimeout(timeoutMs, () => done(false));
+    s.once('error', (e) => done(e.code === 'ECONNREFUSED' || e.code === 'ENOENT' ? false : null));
+    s.setTimeout(timeoutMs, () => done(null));
   });
 }
+const portListening = async (at, timeoutMs) => (await dial(at, timeoutMs)) === true;
+/** beside a Desktop's file: which display it has, and its server's identity — for a next life that finds it by its name alone */
+const noteOf = (sock) => sock.replace(/\.sock$/, '.display');
 
 const XL = require('./x-display-leftovers.js');   // r7311 (lane bl-windows): the stopped Xvnc's own socket + lock
 const VNC_STOP_WAIT_MS = 3000;   // r7311: how long stop()'s tail waits for its Xvnc to be gone (asynchronous; stop() answers at once)
@@ -138,11 +142,31 @@ class VncManager {
   /** Where the bridge finds the Desktop: where it answered at the last look; before any look, the file its record names, else the port. */
   at() { return this._at || this._sock || this.port; }
   /** Where it answers NOW: this hub's own file — the recorded one, then its name in each folder it may lie in (a record that never landed,
-   *  or one an older release wrote over) —, else the port; null = nowhere. A folder without the file answers at once. */
+   *  or one an older release wrote over) —, else the port; null = nowhere. A folder that is not this user's alone is asked nothing: who
+   *  listens in it may be anybody. `_unsure`: a file whose server took no caller. */
   async _look() {
-    const files = [this._sock, ...PA.pictureRungs({ id: this._fileId, tmpBase: this._tmpBase, tmpdir: process.env.TMPDIR, xdgRuntimeDir: process.env.XDG_RUNTIME_DIR, dataDir: this._dataDir, uid: typeof process.getuid === 'function' ? process.getuid() : null, platform: process.platform }).rungs.map((r) => r.path)];
-    for (const f of new Set(files.filter(Boolean))) if (await portListening(f)) { this._sock = f; return (this._at = f); }
+    const uid = typeof process.getuid === 'function' ? process.getuid() : null;
+    const files = [this._sock, ...PA.pictureRungs({ id: this._fileId, tmpBase: this._tmpBase, tmpdir: process.env.TMPDIR, xdgRuntimeDir: process.env.XDG_RUNTIME_DIR, dataDir: this._dataDir, uid, platform: process.platform }).rungs.map((r) => r.path)];
+    this._unsure = null;
+    for (const f of new Set(files.filter(Boolean))) {
+      let st = null; try { st = await fs.promises.lstat(path.dirname(f)); } catch { continue; }
+      if (!PA.socketDirVerdict(st, uid).ok) continue;
+      const a = await dial(f);
+      if (a === null) { this._unsure = f; continue; }
+      if (!a) continue;
+      if (f !== this._sock) await this._foundByName(f);
+      return (this._at = f);
+    }
     return (this._at = (await portListening(this.port)) ? this.port : null);
+  }
+  /** A Desktop that no record names (it never landed, or an older release wrote another Desktop over it): its display is what the note
+   *  beside its file says — the record's display belongs to another one — and both are recorded together again. No note ⇒ as ever. */
+  async _foundByName(f) {
+    this._sock = f;
+    let n = null; try { n = JSON.parse(await fs.promises.readFile(noteOf(f), 'utf8')); } catch { return; }
+    if (!n || !/^:\d+$/.test(String(n.display))) return;
+    this.display = n.display;
+    this._record(Number.isInteger(n.pid) && n.start && procStart(n.pid) === n.start ? n.pid : null);
   }
 
   /** → {path, known}: known false = the lookup got no reply (r1381: never said as «not installed»); `fresh` = a person's Start
@@ -178,6 +202,7 @@ class VncManager {
       if (this._noReplyMark() && this._ourX()) return this._sessionOn(await this._startSession());
       return this.status();
     }
+    if (this._unsure) throw new Error('the Desktop that is running does not answer — try again in a moment');   // never a second one in its place
     const found = await this._findXvnc({ fresh: true });
     if (!found.path) throw new Error(found.known ? 'no VNC server installed (Xtigervnc/Xvnc not on PATH)' : 'could not check whether a VNC server is installed — the lookup got no answer in time; try again');
     const xvnc = found.path;
@@ -196,6 +221,7 @@ class VncManager {
     this.display = r.display;
     if (x.pid) this._own = { pid: x.pid, start: procStart(x.pid), display: r.display };   // r7311: the number it took, recorded with its identity
     try { fs.writeFileSync(this._pidFile, String(x.pid)); } catch {}
+    try { await fs.promises.writeFile(noteOf(this._sock), JSON.stringify({ display: r.display, pid: x.pid || null, start: x.pid ? procStart(x.pid) : null }), { mode: 0o600 }); } catch (e) { console.warn(`[vnc] no note beside the Desktop's file (${(e && e.code) || 'error'}) — found by its name alone, it is taken for the display in the record`); }
     this._record(x.pid);   // B-574d (r4935): handed to the writer at once (urgent) — the start waits on no landing, whoever called it
     // Wait for the picture at its file, then start the desktop session on that display.
     for (let i = 0; i < 50; i++) {
@@ -349,7 +375,7 @@ class VncManager {
     // Asynchronous: stop() answers at once, as before (only the hub's own shutdown calls it)
     const disp = own.display || this.display, sock = this._sock;
     this.afterStop = XL.waitServerGone({ pid: own.pid, start: own.start, waitMs: VNC_STOP_WAIT_MS })
-      .then(async (st) => { if (st === 'gone' && PA.isPictureFile(sock, this._fileId)) { try { await fs.promises.unlink(sock); } catch { /* it took its file along */ } } return st; })
+      .then(async (st) => { if (st === 'gone' && PA.isPictureFile(sock, this._fileId)) for (const f of [sock, noteOf(sock)]) { try { await fs.promises.unlink(f); } catch { /* it took its file along */ } } return st; })
       .then((st) => (st === 'gone' ? XL.removeEndedDisplayFiles({ display: disp, serverPid: own.pid, serverStart: own.start, root: this._xFilesRoot })
         : { display: disp, removed: [], kept: true, said: st === 'alive' ? `display ${disp}: its Xvnc outlived ${VNC_STOP_WAIT_MS} ms — its files are its own` : `display ${disp}: kept — not read (its process table: ${String(st).slice(7)})` }))
       // r7369 (3): ONE journal line for every outcome (removed, absent, every «kept», the wait outlived)
