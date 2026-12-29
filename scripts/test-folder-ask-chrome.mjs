@@ -149,10 +149,12 @@ try {
   check('the chat says that it runs without them, and has the way back', !!said && said.text.startsWith('This chat runs without the programs and settings that its folder brings for Claude') && said.door, said);
   await sleep(600); await en.shot('without.png');
   // the words that were typed before the question: sent once, behind the answer, and drawn as those of any chat that is opened with some
-  const lines = (f) => { try { return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } }, WHERE = "[...document.querySelectorAll('.chat-msg-user')].filter((x) => x.offsetParent).map((x) => x.outerHTML.slice(0, 400))";
+  const lines = (f) => { try { return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } }, WHERE = "[...document.querySelectorAll('.chat-msg-user')].filter((x) => x.offsetParent).map((x) => ({ chat: String(x.dataset.msgId).split(':')[0], html: x.outerHTML.slice(0, 400) }))";
   const drawn = await en.ev(WHERE), other = await newPage('en'); await open(other, MINE, { initialMessage: 'the words I typed' }); await until(async () => lines(SAID).some((x) => x.cwd === MINE), 60000); await sleep(1500); const plain = await other.ev(WHERE), heard = lines(SAID); await other.close();
   check('the words typed before the question are sent once behind the answer', heard.filter((x) => x.cwd === STRANGE).length === 1 && heard.filter((x) => x.cwd === MINE).length === 1, heard);
-  check('…and stand in the chat once', drawn.length === 1 && plain.length === 1, { drawn, plain, said: heard });
+  // (counted chat by chat: a page that is opened later has the windows of the ones before it as well)
+  const times = (l) => Object.values(l.reduce((n, x) => ({ ...n, [x.chat]: (n[x.chat] || 0) + 1 }), {})), itsOwn = plain.filter((x) => !drawn.some((y) => y.chat === x.chat));
+  check('…and stand in the chat once', J(times(drawn)) === '[1]' && itsOwn.length === 1 && times(plain).every((n) => n === 1), { drawn, plain, said: heard });
   const kept = JSON.parse(fs.readFileSync(path.join(wt, 'data/known-folders.json'), 'utf8')).folders.find((f) => f.dir === STRANGE); check('the answer is kept for the folder', !!kept && kept.claude === 'without' && !kept.ran, kept);
   const two = await newPage('en'); await open(two, STRANGE); const a2 = await answer(two), c2 = await until(async () => ran().filter((r) => r.cwd === STRANGE)[1] || null, 30000); check('the next chat there is not asked about, and starts without them too', !!a2 && a2.type === 'created' && a2.folderWithout && flag(c2, '--setting-sources') === 'user' && !(await two.ev(DIALOG)), { a2, c2 }); await two.close();
   console.log('③ with them after all');
