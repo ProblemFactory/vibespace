@@ -218,7 +218,7 @@ function takeCarried() {
   return c && Number.isInteger(c.n) && c.n > 0 && Number.isFinite(c.at) && Date.now() - c.at < LOCK_CARRY_MS ? c : null;
 }
 /** the pinned count as the hub reads it now — a read that failed: 0, the plain words (never a guessed count) */
-async function pinnedNow() { const f = await fetchJson('/api/frontends'); return f && typeof f.error !== 'string' && Number.isInteger(f.pinned) ? f.pinned : 0; }
+async function pinnedNow() { const f = await fetchJson('/api/frontends/read', { method: 'POST' }); return f && typeof f.error !== 'string' && Number.isInteger(f.pinned) ? f.pinned : 0; }
 function sayKeepWorking(n, openFrontends) {
   showToast(t('Vault locked. Paired frontends that keep working: {n} — they read For you only.', { n }), typeof openFrontends === 'function' ? { action: { label: t('Paired frontends…'), run: openFrontends } } : {});
 }

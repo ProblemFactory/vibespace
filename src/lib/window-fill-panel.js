@@ -193,7 +193,7 @@ export function mountFillPanel(host, id, live = null) {
     if (loading) return loading;
     const seq = ++loadSeq;
     loading = (async () => {
-      const r = await fetchJson('/api/vault/contents');
+      const r = await fetchJson('/api/vault/contents/read', { method: 'POST' });
       if (seq !== loadSeq) return;   // stale: a newer read is on its way
       const rows = r && !r.error && Array.isArray(r.rows) ? r.rows.filter((x) => x && ENTRY_RE.test(String(x.entry || ''))) : null;
       entries = rows ? [...new Map(rows.map((x) => [x.entry, x])).values()] : (entries || null);

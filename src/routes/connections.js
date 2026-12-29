@@ -60,10 +60,26 @@ function registerConnectionRoutes(app, { store, engine = null, serverSetting = (
   const grantsRead = () => { try { const g = getGrants(); const h = g && typeof g.health === 'function' ? g.health() : null; return !!(h && h.readable); } catch { return false; } };   // r10989 MUST 3: the page says «not read», never «nobody»
   const heldOf = () => { try { return store.list().unread || null; } catch (e) { return (e && e.message) || 'the declared connections cannot be read right now'; } };   // r10989 S3
 
-  app.get('/api/connections', (req, res) => {
+  /** the two reads, each with its two roads (row B-fa62, src/routes/vault.js askedOf): the page asks by POST at «…/read», for over plain http its GET names no page */
+  const listed = (req, res) => { if (owner(req, res)) res.json({ on: on(), grantsRead: grantsRead(), ...store.list() }); };
+  const recorded = async (req, res) => {
     if (!owner(req, res)) return;
-    res.json({ on: on(), grantsRead: grantsRead(), ...store.list() });
-  });
+    const record = getRecord();
+    if (!record || typeof record.summary !== 'function') return res.status(503).json({ ok: false, code: 'unavailable', error: 'no record of use is kept by this VibeSpace' });
+    const q = require('./vault.js').askedOf(req);
+    try {
+      const ids = (store.list().connections || []).map((c) => c.id);
+      const s = await record.summary({ ids, per: Number(q.per) || undefined });   // r10989 MUST 2: ONE whole pass, every declared connection
+      const names = namesNow();
+      const shape = (l) => (l ? { at: l.at, connection: l.connection, conversation: l.conversation, job: l.job, verdict: l.verdict, who: whoOf(l, names) } : null);
+      const out = {};
+      for (const [cid, b] of Object.entries(s.byId)) out[cid] = { lastUsed: shape(b.lastUsed), lines: b.lines.map(shape) };
+      res.json({ ok: true, connections: out });
+    } catch (e) { res.status(503).json({ ok: false, code: 'unavailable', error: 'the record could not be read right now' }); }
+  };
+
+  app.get('/api/connections', (req, res) => listed(req, res));
+  app.post('/api/connections/read', (req, res) => listed(req, res));
   app.post('/api/connections', act((req) => store.declare(body(req))));
   app.put('/api/connections/:id', act(async (req) => { const was = store.get(req.params.id); const r = await store.edit(req.params.id, body(req)); if (engine) engine.afterEdit(req.params.id, was); return r; }));   // r7006: the running sign-in judged on the row as the store left it
   app.delete('/api/connections/:id', act((req) => { const p = store.remove(req.params.id); if (engine) engine.afterRemoved(req.params.id); return p; }));   // r7075: the store deletes the row before its first wait — the engine acts only once it is really gone
@@ -101,21 +117,8 @@ function registerConnectionRoutes(app, { store, engine = null, serverSetting = (
     return r && r.code === 'store_unreadable' ? { ...r, code: 'grants_unreadable' } : r;   // r10989 MUST 1: the GRANTS store's hold under its own name
   }));
   // ── U4 (r10857 (8)): THE RECORD — ids and codes on disk; the names read LIVE (above: no handler's text runs over them) ──
-  app.get('/api/connections/record', async (req, res) => {
-    if (!owner(req, res)) return;
-    const record = getRecord();
-    if (!record || typeof record.summary !== 'function') return res.status(503).json({ ok: false, code: 'unavailable', error: 'no record of use is kept by this VibeSpace' });
-    const q = req.query || {};
-    try {
-      const ids = (store.list().connections || []).map((c) => c.id);
-      const s = await record.summary({ ids, per: Number(q.per) || undefined });   // r10989 MUST 2: ONE whole pass, every declared connection
-      const names = namesNow();
-      const shape = (l) => (l ? { at: l.at, connection: l.connection, conversation: l.conversation, job: l.job, verdict: l.verdict, who: whoOf(l, names) } : null);
-      const out = {};
-      for (const [cid, b] of Object.entries(s.byId)) out[cid] = { lastUsed: shape(b.lastUsed), lines: b.lines.map(shape) };
-      res.json({ ok: true, connections: out });
-    } catch (e) { res.status(503).json({ ok: false, code: 'unavailable', error: 'the record could not be read right now' }); }
-  });
+  app.get('/api/connections/record', (req, res) => recorded(req, res));
+  app.post('/api/connections/record/read', (req, res) => recorded(req, res));
 }
 
 module.exports = { registerConnectionRoutes, STATUS };

@@ -256,7 +256,7 @@ const pinRefusedWhy = (code, t) => (code === 'pin_not_saved' ? t(i18nKey('its re
 const pinEndedWords = (r, t) => (Number(r && r.ended) > 0 ? [t(i18nKey('{n} ended or left the pool meanwhile — nothing was changed for them.'), { n: Number(r.ended) })] : []);
 const pinBusy = (r, t) => (r && r.code === 'press_running' ? t(i18nKey('A press on this pool is still running — its answer comes when every conversation is done.')) : null);
 const pinWaitTotal = (r) => Object.values((r && r.waits) || {}).reduce((x, y) => x + (Number(y) || 0), 0);
-/** The confirm the press shows FIRST, from the hub's plan (GET …/pin-all): {ask:true, title, message, confirmText} — or {ask:false,
+/** The confirm the press shows FIRST, from the hub's plan (POST …/pin-all/read): {ask:true, title, message, confirmText} — or {ask:false,
  *  text} when no conversation would be pinned (nothing to confirm; the sentence says why) */
 export function pinAllConfirmWords(plan, t, { poolName = '', memberName = '' } = {}) {
   const p = plan || {};

@@ -244,7 +244,8 @@ console.log('§1d THE ONE HIDDEN-CHARACTER DOOR — one set, asked by every surf
 // its words, in the named suite). A row with a missing pin, a dead row, or a gate that does not exist is red.
 // the .197 integration adds the other lanes' approve-then-act verbs: BROWSE YOURSELF's Close / Quit, browser-stuck's
 // Restart, pool-pin's gather (a pin was already a verb)
-const VERB = /(\/quit\b|\/close\b|\/restart\b|\/gather\b|\/asks\/|\/answer\b|\/approve\b|\/reject\b|reset-credit|handback|takeover|dial-pair|\/install(-xpra|-plan)?\b|\/uninstall\b|open-with|\/pin\b|\/allow\b|\/withdraw\b|\/send\b|\/confirm\b|\/:act\b|\/:verdict\b|\/open\b|resolve-many)/;
+// (…/asks/read answers nothing: a person's read asked by POST, row B-fa62)
+const VERB = /(\/quit\b|\/close\b|\/restart\b|\/gather\b|\/asks\/(?!read$)|\/answer\b|\/approve\b|\/reject\b|reset-credit|handback|takeover|dial-pair|\/install(-xpra|-plan)?\b|\/uninstall\b|open-with|\/pin\b|\/allow\b|\/withdraw\b|\/send\b|\/confirm\b|\/:act\b|\/:verdict\b|\/open\b|resolve-many)/;
 const CLIENT_CALL = /\b(fetchJson|fetch|api|post)\(\s*(?:[\w.]+\s*\?\s*)?[`'"](\/api\/[^`'"]*)/g;
 const SERVER_ROUTE = /\b(app|router|r)\.(post|put|patch|delete)\(\s*\[?\s*[`'"](\/api\/[^`'"]*)/g;
 const WS_FRAME = /type:\s*'permission-response'/;
@@ -662,8 +663,8 @@ const ROWS = [
     gate: [['scripts/test-pool-auto.mjs', 'route: a non-member is refused (400 not_member)']] },
   // B-2083 unit B (lane lg-recovery, 主开发 r5166 / r5177): the member row's ONE PRESS «Move every conversation of this pool here now» and its «Back to automatic»
   { id: 'pool-pin-all', surface: 'B-2083 unit B — a pool member row\'s ⋯ «Move every conversation of this pool here now» (the confirm says the hub\'s plan: now / at the next restart / waiting and why / pinned elsewhere / here / stays) and «Back to automatic (n pinned here)»',
-    doors: [['S', 'src/server/account-usage-routes.js', /^\/api\/accounts\/:poolId\/pin-all$/]],
-    a: [pin('src/lib/manage-agents.js', /const plan = await fetchJson\(at \+ '\?memberId=' \+ encodeURIComponent\(memberId\)\);/, 'the confirm shows the hub\'s own plan for the member of the row it was opened on'), pin('src/lib/manage-agents.js', /const r = await fetchJson\(at, \{ method: 'POST', headers: \{ 'Content-Type': 'application\/json' \}, body: JSON\.stringify\(\{ memberId, press \}\) \}\);/, 'the press sends that same member id (and its own mark, the notice\'s key: r5539)')],
+    doors: [['S', 'src/server/account-usage-routes.js', /^\/api\/accounts\/:poolId\/pin-all(?:\/read)?$/] /* …/read: the plan the confirm says, nothing written (row B-fa62) */],
+    a: [pin('src/lib/manage-agents.js', /const plan = readAnswer\(await fetchJson\(at \+ '\/read', \{ method: 'POST', headers: \{ 'Content-Type': 'application\/json' \}, body: JSON\.stringify\(\{ memberId \}\) \}\)\);/, 'the confirm shows the hub\'s own plan for the member of the row it was opened on'), pin('src/lib/manage-agents.js', /const r = await fetchJson\(at, \{ method: 'POST', headers: \{ 'Content-Type': 'application\/json' \}, body: JSON\.stringify\(\{ memberId, press \}\) \}\);/, 'the press sends that same member id (and its own mark, the notice\'s key: r5539)')],
     b: [pin('src/server/usage-pool-engine.js', /const road = pinAllRoadOf\(poolId, a, sid, s, memberId, now\);/, 'the press judges every conversation again at execution (the plan is never replayed); a member no longer in the pool ⇒ not_member, nothing pinned')],
     c: [pin('src/server/usage-pool-engine.js', /const r = setConversationPin\(sid, memberId, \{ by, now, quiet: true \}\);/, 'each pin goes through the ONE writer of a conversation\'s pin'), pin('src/server/account-usage-routes.js', /if \(!pinAllPerson\(req, res\)\) return;/, 'the plan and the press are a person\'s: an agent\'s, a job\'s or an automation key\'s sign-in is refused by name')],
     d: [decl('no agent wrote words here: the confirm is PURE pinAllConfirmWords — counts, plain whys and the member\'s own row name')],

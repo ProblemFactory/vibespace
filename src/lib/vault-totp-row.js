@@ -1,6 +1,6 @@
 // TWO-STEP CODES IN THE VAULT WINDOW (design q-047 L1, lane vault-totp — the hub's half: src/server/vault-totp.js over PURE
 // src/totp.js). A two-step entry's row (kind 'totp') gets:
-//   · 「看码」 → its CURRENT code, the ring of the seconds left and the seconds (GET /api/vault/totp/:name — a person's door with
+//   · 「看码」 → its CURRENT code, the ring of the seconds left and the seconds (POST /api/vault/totp/:name/read — a person's door with
 //     no 「验证是你」: a code dies in seconds, the seed is the secret; every view is a line in the vault's audit). The code is
 //     asked again only at its step's boundary, only while this page is visible, at most 10 times (≈ 5 minutes) — then it
 //     hides; 「复制」 copies the code (cleared from the clipboard after 30 s when the page can);
@@ -15,7 +15,7 @@
 import { notSignIn } from './person-input.js'; // B-b589 (c): the chrome's own boxes that are no sign-in wear the «not a sign-in» marks
 import { t } from './i18n.js';
 import { subjectsNamed } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
-import { fetchJson, showToast, copyText, createModalShell } from './utils.js';
+import { fetchJson, showToast, copyText, createModalShell, readAnswer } from './utils.js';
 import { CLIPBOARD_CLEAR_MS } from '../vault-inventory.js';
 import { addPlanOf, ADD_DEFAULTS, ADD_CHOICES, grantsNotesOf } from '../totp.js';   // PURE: the add dialog's model (scripts/test-totp.mjs ⑩)
 import { showUnlock } from './vault-unlock.js';
@@ -28,7 +28,7 @@ const grouped = (c) => { const s = String(c || ''); return s.length === 6 ? `${s
 
 /** The window's two-step facts: every entry's grants + the picker's subjects (never a value). */
 export async function loadTotp() {
-  const r = await fetchJson('/api/vault/totp');
+  const r = await fetchJson('/api/vault/totp/read', { method: 'POST' });
   return r && r.ok ? r : null;
 }
 function subjectName(subject, data) {
@@ -73,7 +73,7 @@ export function totpExtras(row, data, { refresh, signal, show } = {}) {
   async function ask() {
     if (st.busy) return;
     st.busy = true;
-    const r = await fetchJson(`/api/vault/totp/${encodeURIComponent(name)}`).catch(() => null);
+    const r = readAnswer(await fetchJson(`/api/vault/totp/${encodeURIComponent(name)}/read`, { method: 'POST' }).catch(() => null));
     st.busy = false;
     if (!st.on || (signal && signal.aborted)) return;
     if (!r || r.ok === false || typeof r.code !== 'string') {

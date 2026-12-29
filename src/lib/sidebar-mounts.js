@@ -1298,7 +1298,7 @@ export function installSidebarMounts(Sidebar) {
       return { text: words, title: raw, refused, target };
     },
     /** lane ui-needs-a-button (machines-1): THE NEED LINE and its Details fold drawn from the face's failure line — the reason and its
-     *  doors ON THE LINE: the public key to add (a READ: GET /api/hosts/:id/public-key, never a new key) and a retry; the system's own
+     *  doors ON THE LINE: the public key to add (a READ: POST /api/hosts/:id/public-key/read, never a new key) and a retry; the system's own
      *  text in a fold. The builder's and the in-place patch's one door (patchHostFace's errOf) → { nodes: [line, fold], place } */
     _hostErrLine(h, e, row) {
       const raw = String(e.title || ''), target = e.target, refused = !!e.refused;
@@ -2481,14 +2481,14 @@ export function installSidebarMounts(Sidebar) {
     },
 
 
-    /** lane ui-needs-a-button (machines-1; reader follow-up #0 / #8): «Copy the public key to add» — the key READ from the hub (GET
-     *  /api/hosts/:id/public-key) and copied; a clipboard that refused shows the key itself in a read-only field to select (the words
+    /** lane ui-needs-a-button (machines-1; reader follow-up #0 / #8): «Copy the public key to add» — the key READ from the hub (POST
+     *  /api/hosts/:id/public-key/read) and copied; a clipboard that refused shows the key itself in a read-only field to select (the words
      *  point at THAT field); a key the hub cannot read says its cause by code, and «no key» offers the key door (Add machine's
      *  «create a key for VibeSpace» / «paste my own key»). `place(node)` puts the answer on the machine's row. verifier #2: the answer
      *  stays the machine's until its «Dismiss»; verifier #3: «Add it again with a key…» opens THIS machine's form (its fields filled,
      *  the new record replacing it). */
     async _publicKeyDoor(h, target, place) {
-      const r = await fetchJson(`/api/hosts/${encodeURIComponent(h.id)}/public-key`);
+      const r = await fetchJson(`/api/hosts/${encodeURIComponent(h.id)}/public-key/read`, { method: 'POST' });
       const k = r && r.ok && Array.isArray(r.keys) && r.keys[0] && r.keys[0].publicKey;
       let shown = null;
       const dismiss = { label: tr('Dismiss'), kind: 'secondary', door: 'dismiss', run: () => { if (shown) shown.remove(); if (this._keyAnswers?.get(h.id) === shown) this._keyAnswers.delete(h.id); } };

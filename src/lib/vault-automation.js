@@ -33,7 +33,7 @@ import { t } from './i18n.js';
 import GM from '../grant-model.js'; // PURE — row B-96a4: livingOf
 import { stampAt as when } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { valueWord, modelLabelWords } from './value-words.js'; // lane ui-language: an owner's act (key.mint …) in words (the walk's vault-grants-1)
-import { fetchJson, showToast, showConfirmDialog, createModalShell, createPopover } from './utils.js';
+import { fetchJson, showToast, showConfirmDialog, createModalShell, createPopover, readAnswer } from './utils.js';
 import { SCOPES, ALL_PATHS, normPath, limitSetView, verbFamilies, grantOrder, byItself, EVERYONE_SUBJECT } from '../automation-keys.js'; // PURE: the closed table of verbs (their words); `/` = 「所有路径」; lane vault-key-row-compact: a limit's set in words, the verbs' families, the grants' order
 import { NOT_SAVED, nowLine, oneSave, onePress, changedLine, savesOver } from './save-over.js'; // rows B-acf4, B-708a: the words of a form whose list was changed elsewhere, and its one Save at a time
 import { sameField, LIST_CHANGED } from '../list-stamp.js'; // PURE (row B-acf4): a form read again after a Save that was refused because its list was changed elsewhere
@@ -370,7 +370,7 @@ export async function showAuditDialog(key, data) {
   body.parentNode.append(f);
   const wait = vaultWaitLine(t('Reading the audit…'));
   list.append(wait);
-  const r = await fetchJson(`/api/automation/keys/${encodeURIComponent(key.id)}/audit?limit=50`);
+  const r = readAnswer(await post(`/api/automation/keys/${encodeURIComponent(key.id)}/audit/read`, { limit: 50 }));
   wait.remove();
   if (!r || !r.ok) { list.append(el('div', 'vw-empty', failWords(r))); return; }
   const lost = Math.floor(Number((r.lost || {}).total) || 0), at = lost ? when(Number(r.lost.lastAt) || 0, { seconds: true, words: true }) : '';   // row B-574d: what the disk did not take in time and memory could not hold
@@ -393,9 +393,9 @@ export async function showAuditDialog(key, data) {
   }
 }
 
-/** The keys, their grants, the picker's subjects (GET /api/automation/keys) — null when the door refuses (locked, …). */
+/** The keys, their grants, the picker's subjects (POST /api/automation/keys/read) — null when the door refuses (locked, …). */
 export async function loadAutomation() {
-  const r = await fetchJson('/api/automation/keys');
+  const r = await fetchJson('/api/automation/keys/read', { method: 'POST' });
   return r && r.ok ? r : null;
 }
 /** What stands of a key, or of a grant of it, in the list as it was read → it · null: that was not read, or the hub cannot read it itself · { gone }: it is not there any more, in the hub's own code (goneWords) */

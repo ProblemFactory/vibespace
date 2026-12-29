@@ -30,7 +30,7 @@
 // The right column writes nothing itself: what a person ticked goes with the create (`ticked`, row B-604a), and the hub gives it to the
 // conversation that start begins, by the stores' own verdicts (src/server/start-ticks.js): an account ONE access row {principal: this
 // conversation, authority: draft}, a key ONE grant. The profile list is the server's mayAttach (GET /api/browser/admits).
-import { escHtml, fetchJson, showToast, getStateSync } from './utils.js';
+import { escHtml, fetchJson, showToast, getStateSync, readAnswer } from './utils.js';
 import { metaChanged } from '../task-delta.js'; // B-a858: a Task Group delta that moves only an Activity line re-reads nothing
 import { t, tc, resolveLang } from './i18n.js';
 import { sessionDisplayName } from '../session-name.js';
@@ -608,11 +608,11 @@ export function installNewSessionForm(App) {
     this._ns.adapters = adapters; this._ns.grains = grains; this._ns.excepts = excepts; this._ns.cardsUnread = cardsUnread; this._ns.listUnread = !listRead;
     this._nsPaintRight();
   };
-  /** r5746 unit two — 「自动化密钥」 READ: the store's own list (GET /api/automation/keys — the records and their grants, never a
+  /** r5746 unit two — 「自动化密钥」 READ: the store's own list (POST /api/automation/keys/read — the records and their grants, never a
    *  value; the vault's state rides it). A list HELD unread (its `held`) or refused is said by name — never an empty list. */
   App.prototype._nsLoadKeys = async function () {
     const seq = (this._nsKeySeq = (this._nsKeySeq || 0) + 1);
-    const r = await fetchJson('/api/automation/keys');
+    const r = readAnswer(await fetchJson('/api/automation/keys/read', { method: 'POST' }));
     if (seq !== this._nsKeySeq || !this._ns) return;
     this._ns.keys = r && r.ok && !r.held ? { ok: true, state: String(r.state || ''), list: Array.isArray(r.keys) ? r.keys : [] }
       : { ok: false, why: (r && r.held && r.held.why) || (r && (r.error || r.code)) || t('server unreachable') };

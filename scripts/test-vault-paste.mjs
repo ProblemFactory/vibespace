@@ -2285,10 +2285,10 @@ console.log('⑬b LAW B(3) — ONE submittable card: the surface a card left red
     globalThis.__b3 = {
       shell: () => { const d = D.el('div'), b = D.el('div'); d.append(b); D.body.append(d); return { dialog: d, body: b, close: () => d.remove(), raised: false }; },
       totp: () => {},
-      fetch: async (u) => {
-        const q = String(u); r.asked.push(q);
-        if (q.startsWith('/api/vault/web-logins/site-words')) return { ok: true, user: 'b3-there', there: 'b3-there', widens: { login: [{ kind: 'group', id: 'g-b3', name: 'B3 crew' }] } };
-        if (q === '/api/vault/web-logins') return list;
+      fetch: async (u, o) => {
+        const q = String(u); r.asked.push(o && o.body && q.endsWith('/read') ? `${q} ${o.body}` : q);   // a read's question is in its body (row B-fa62)
+        if (q === '/api/vault/web-logins/site-words/read') return { ok: true, user: 'b3-there', there: 'b3-there', widens: { login: [{ kind: 'group', id: 'g-b3', name: 'B3 crew' }] } };
+        if (q === '/api/vault/web-logins/read') return list;
         if (q.startsWith('/api/vault/secret-requests/')) return r.refuse ? { ok: false, code: 'login_site_exists', site: 'https://b3.example.test', there: 'b3-there', first: true, error: 'that site is on this login already' }   // the hub's own English word in `error`
           : { ok: true, outcome: 'stored', joined: true, allowed: false, already: false };   // the tick's grant NOT written
         return { ok: false, code: 'b3_stub' };
@@ -2314,12 +2314,12 @@ console.log('⑬b LAW B(3) — ONE submittable card: the surface a card left red
         r.use = box.dataset.use || null; r.userNow = user.value; r.words = says.textContent;
         r.passHidden = !!field(pass) && field(pass).hidden === true;
         r.otpHidden = !!box.querySelector('.ut-login-otp') && box.querySelector('.ut-login-otp').hidden === true;
-        r.wordsAsked = r.asked.find((u) => u.startsWith('/api/vault/web-logins/site-words')) || '';
+        r.wordsAsked = r.asked.find((u) => u.startsWith('/api/vault/web-logins/site-words/read ')) || '';
         if (typing) {   // (主开发 13:02Z (4)) the words are drawn again as the name is TYPED — not only when the field is left
           user.value = 'b3-typed';
           for (const fn of user.listeners.input || []) fn({ type: 'input', target: user });
           await new Promise((res) => setTimeout(res, 320)); await settle();
-          r.typedAsked = r.asked.some((u) => u.startsWith('/api/vault/web-logins/site-words') && u.includes('&user=b3-typed'));
+          r.typedAsked = r.asked.some((u) => u.startsWith('/api/vault/web-logins/site-words/read ') && u.includes('"user":"b3-typed"'));
           user.value = 'b3-there';   // the preset again, for the press below
         }
         await M.submitSecretBox({ runAction: async (it, ans, o) => { r.sent = o && o.login; return true; } }, item, box, 'store');
@@ -2339,7 +2339,7 @@ console.log('⑬b LAW B(3) — ONE submittable card: the surface a card left red
   const useChecks = (a, lk, bad) => [
     ['⑬c the use road\'s scene runs over the real box module (a list, a locked vault, a failed read)', !a.threw && !lk.threw && !bad.threw],
     [U_HIDES, a.use === U_NAME && a.passHidden && a.otpHidden && a.userNow === 'b3-there' && !!a.sent && a.sent.useLogin === U_NAME && !('loginPassword' in a.sent) && a.sent.username === 'b3-there'],
-    ['the words before the press are asked for the name on the card (&user=b3-there) and say the site held already, its name there, and the Task Group BY NAME', /&user=b3-there/.test(a.wordsAsked || '') && /signs in there as b3-there/.test(a.words || '') && /B3 crew/.test(a.words || '')],
+    ['the words before the press are asked for the name on the card (its user: b3-there) and say the site held already, its name there, and the Task Group BY NAME', /"user":"b3-there"/.test(a.wordsAsked || '') && /signs in there as b3-there/.test(a.words || '') && /B3 crew/.test(a.words || '')],
     ['«Type a new login instead» puts the card back as it was: the typed name back, the password field shown, no login picked', a.backUse === null && a.backUser === 'typed-name' && a.backPass === false],
     [U_ERROR, (a.toasts || []).some((x) => x.type === 'error' && /permission could not be written/.test(x.m))],
     [U_TOAST, (a.toasts || []).some((x) => x.type === 'error' && /own first site and signs in there as b3-there/.test(x.m)) && !(a.toasts || []).some((x) => /that site is on this login already/.test(x.m))],

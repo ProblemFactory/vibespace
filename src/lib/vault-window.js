@@ -24,7 +24,7 @@
 // 「需要你」 item's door in For you (focus = its row).
 import { t } from './i18n.js';
 import { stampAt as when } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
-import { fetchJson, showToast, showConfirmDialog, copyText, createModalShell, showContextMenu, heldWordsOf, familyHeldWords, halfStands } from './utils.js';
+import { fetchJson, showToast, showConfirmDialog, copyText, createModalShell, showContextMenu, heldWordsOf, familyHeldWords, halfStands, readAnswer } from './utils.js';
 import { UI_ICONS } from './icons.js';
 import { registerWindowType, svgIcon16 } from './window-types.js';
 import { registerMenuItem } from './contributions.js';
@@ -882,7 +882,7 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
     // not two; q-046's order below is kept: no row is published before them)
     if (!st.data) reconcile(list, [vaultWaitLine(t('Reading the vault…'))]);
     const autoEarly = vaultFacts()?.state === 'unlocked' ? loadAutomation() : null;
-    const r = await fetchJson('/api/vault/contents', { headers: revealHeaders() });
+    const r = readAnswer(await fetchJson('/api/vault/contents/read', { method: 'POST', headers: revealHeaders() }));
     if (st.closed) return;
     if (!r || r.ok === false) { st.data = null; drawHead(); reconcile(list, []); noteText.textContent = revealWords(r || {}); drawRail(null, { locked: !!r && r.code === 'vault_locked' }); return; }
     // design q-046: the keys' grants + the picker's subjects (never a value) — read BEFORE the new rows are published: a pick in

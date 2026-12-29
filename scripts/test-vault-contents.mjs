@@ -123,7 +123,7 @@ const plantsIn = (s) => [...Object.values(PLANT), PLANT_MOUNT].filter((v) => Str
 async function judge(t) {
   const red = [];
   // ① people only
-  for (const [m, p] of [['GET', '/api/vault/contents'], ['POST', '/api/vault/reveal-session'], ['POST', '/api/vault/reveal'], ['POST', '/api/vault/reveal-end'], ['GET', '/api/vault/files/0a0b0c0d0e/holders']]) {   // + B-0830 U3a (b), r6120: who may use a file, read for the decrypt dialog — the owner's page only
+  for (const [m, p] of [['GET', '/api/vault/contents'], ['POST', '/api/vault/reveal-session'], ['POST', '/api/vault/reveal'], ['POST', '/api/vault/reveal-end'], ['GET', '/api/vault/files/0a0b0c0d0e/holders'], ['POST', '/api/vault/contents/read'], ['POST', '/api/vault/files/0a0b0c0d0e/holders/read'] /* row B-fa62: the page's roads */]) {   // + B-0830 U3a (b), r6120: who may use a file, read for the decrypt dialog — the owner's page only
     for (const headers of [{ ...t.page(), authorization: 'Bearer ' + t.SESSION_TOKEN }, { ...t.page(), authorization: 'Bearer jbt_live' }]) {
       const r = await t.hit(p, { method: m, headers, body: { password: PW, id: ID('a') } });
       if (!(r.status === 403 && r.json.code === 'human_only')) red.push(`human_only ${m} ${p} ${r.status}`);
@@ -139,6 +139,9 @@ async function judge(t) {
   const list = await t.hit('/api/vault/contents', { method: 'GET' });
   if (!(list.status === 200 && list.json.rows && list.json.rows.length === 3)) red.push('the list ' + list.status);
   if (plantsIn(list.raw)) red.push('THE LIST CARRIES A VALUE');
+  // row B-fa62: over plain http a page's GET carries neither header and is refused; its POST carries an Origin, and answers the same list
+  { const own = t.page().origin, bare = await t.hit('/api/vault/contents', { method: 'GET', headers: { cookie: t.cookieA } }), posted = await t.hit('/api/vault/contents/read', { headers: { cookie: t.cookieA, origin: own } });
+    if (!(bare.status === 403 && bare.json.code === 'cross_site' && posted.status === 200 && JSON.stringify(posted.json.rows) === JSON.stringify(list.json.rows)) || plantsIn(posted.raw)) red.push(`the list over plain http: GET ${bare.status}, POST ${posted.status}`); }
   if (list.json.reveal && list.json.reveal.open) red.push('a window open before any password');
   const r0 = await t.hit('/api/vault/reveal', { body: { id: ID('a') } });
   if (!(r0.status === 403 && r0.json.code === 'reveal_needs_password') || plantsIn(r0.raw)) red.push('a reveal without the window answered ' + r0.status);
@@ -511,7 +514,7 @@ console.log('㉒ THE FILE ROW\'s SMALLS (主开发 r5043): the download is an oc
       const answers = [CH, { ok: true, leftMs: 1000 }];
       globalThis.__vfr = { toast: (m) => toasts.push(m), leftMs: () => 1000, askPw: async () => true, headers: () => ({}),
         shell: () => { els.body = mkEl('div'); els.dialog = mkEl('div'); const sh = { dialog: els.dialog, body: els.body, close() { els.closed = true; }, raised: false }; return { ...sh, ready: Promise.resolve(sh) }; },
-        fetch: async (u, o) => { calls.push({ u, body: o && o.body ? JSON.parse(o.body) : null }); return /\/holders$/.test(u) ? H1 : answers.shift(); } };
+        fetch: async (u, o) => { calls.push({ u, body: o && o.body ? JSON.parse(o.body) : null }); return /\/holders\/read$/.test(u) ? H1 : answers.shift(); } };
       M.showDecryptDialog({ entry: 'keyfile:0a0b0c0d0e', label: 'Deploy key' });
       const whoEl = () => (els.body ? els.body.children.find((c) => /vault-file-decrypt-who/.test(c.className)) : null);
       const lines = () => (whoEl() ? whoEl().children.map((c) => c.textContent) : []);   // (the small DOM keeps old children: the last lines are the drawn list)
@@ -525,7 +528,7 @@ console.log('㉒ THE FILE ROW\'s SMALLS (主开发 r5043): the download is an oc
       return { holdersRead: (calls[0] || {}).u || null, drawn1, drawn2, err2, sigs: calls.slice(1).map((c) => (c.body ? c.body.sig : null)), closed: !!els.closed, emptied: pass.value === '' };
     };
     const D = await dialogRun(REAL);
-    ok(D.holdersRead === '/api/vault/files/0a0b0c0d0e/holders' && gateOf(/^1 may use it/.test(D.drawn1[0])) && D.drawn1[1] === ENDS && D.sigs[0] === 'conversation:c1'
+    ok(D.holdersRead === '/api/vault/files/0a0b0c0d0e/holders/read' && gateOf(/^1 may use it/.test(D.drawn1[0])) && D.drawn1[1] === ENDS && D.sigs[0] === 'conversation:c1'
       && gateOf(/^2 may use it/.test(D.drawn2[0])) && gateOf(D.drawn2[0].includes('Ops crew')) && gateOf(/changed while this dialog was open/.test(D.err2)) && D.sigs[1] === 'conversation:c1|group:g1' && gateOf(D.closed) && verdictOf(D.emptied),
       'r6120: the dialog reads the standing list at its open; the press carries the list it showed; «changed in between» ⇒ nothing stored, the new list drawn once and said so — the next press carries THAT list (stored, closed)', D);
     const DR1 = await dialogRun(await rowOf(cut(SRC, 'JSON.stringify({ id, passphrase: p, sig })', 'JSON.stringify({ id, passphrase: p })', 'the press without the list it showed')));

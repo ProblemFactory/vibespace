@@ -242,8 +242,8 @@ console.log('— ⑦ THE ROUTE: an agent\'s bearer refused human_only (THE perso
 {
   const { personVerdict } = require(path.join(REPO, 'src/routes/vault.js'));
   const R = rig({ sessions: [{ id: 'sess-1', backend: 'codex', backendSessionId: 'c1', cwd: '/x' }] });
-  let handler = null;
-  R.mu.mount({ get: (p, h) => { if (p === '/api/may-use') handler = h; }, post() { } }, { personVerdict });
+  let handler = null, byPost = null;
+  R.mu.mount({ get: (p, h) => { if (p === '/api/may-use') handler = h; }, post: (p, h) => { if (p === '/api/may-use/read') byPost = h; } }, { personVerdict });
   const call = async (headers, query) => { let out = null; const res = { status(c) { this.c = c; return this; }, json(b) { out = { code: this.c || 200, body: b }; return this; } }; await handler({ headers, query, socket: {} }, res); return out; };
   const agent = await call({ authorization: 'Bearer vsst_' + 'x'.repeat(20), host: 'h:1' }, { key: 'codex:c1' });
   const job = await call({ authorization: 'Bearer jbt_' + 'y'.repeat(20), host: 'h:1' }, { key: 'codex:c1' });
@@ -252,6 +252,12 @@ console.log('— ⑦ THE ROUTE: an agent\'s bearer refused human_only (THE perso
   ok(page.code === 200 && page.body.ok && Array.isArray(page.body.view.kinds), '⑦ the page\'s own request: the view', page && { code: page.code, keys: Object.keys(page.body || {}) });
   const nf = await call({ host: 'h:1', 'sec-fetch-site': 'same-origin' }, { key: 'codex:none' });
   ok(nf.code === 404 && nf.body.code === 'not_found', '⑦ an unknown conversation: 404 not_found');
+  // row B-fa62: over plain http the page's GET carries neither header and is nobody's page; its POST carries an Origin, and what it asks for is in the body
+  const bare = await call({ host: 'h:1' }, { key: 'codex:c1' });
+  const post = async (headers, body, query = {}) => { let out = null; const res = { status(c) { this.c = c; return this; }, json(b) { out = { code: this.c || 200, body: b }; return this; } }; await byPost({ method: 'POST', headers, query, body, socket: {} }, res); return out; };
+  const plain = await post({ host: 'h:1', origin: 'http://h:1' }, { key: 'codex:c1' }), inQuery = await post({ host: 'h:1', origin: 'http://h:1' }, {}, { key: 'codex:c1' }), agentPost = await post({ host: 'h:1', origin: 'http://h:1', authorization: 'Bearer vsst_' + 'x'.repeat(20) }, { key: 'codex:c1' }), elsewhere = await post({ host: 'h:1', origin: 'http://elsewhere.example' }, { key: 'codex:c1' });
+  ok(bare.code === 403 && bare.body.code === 'cross_site' && plain.code === 200 && Array.isArray(plain.body.view.kinds) && JSON.stringify(plain.body.view) === JSON.stringify(page.body.view) && inQuery.code !== 200 && agentPost.code === 403 && agentPost.body.code === 'human_only' && elsewhere.code === 403 && elsewhere.body.code === 'cross_site',
+    '⑦ the page over plain http: its GET is refused cross_site, its POST at /api/may-use/read answers the same view, asked for in the body and not in the address; an agent and another site are refused there too', { bare, plain: plain.code, inQuery: inQuery.code, agentPost, elsewhere });
 }
 
 console.log('— ⑧ THE FORM\'S ROWS, BYTE FOR BYTE: the shared renderers draw exactly what the released form\'s closures drew');
@@ -595,7 +601,7 @@ console.log('— ⑰ B-460d + B-70f9: Session Properties holds the CPU priority 
   const declared = ['lark', 'slack', 'gmail'].filter((a) => /\n  browserSignIn: true,/.test(fs.readFileSync(path.join(REPO, `src/channels/${a}.js`), 'utf8')));
   const notLark = ['src/lib/channel-account-dialogs.js', 'src/may-use-model.js'].filter((f) => /['"]lark['"]/.test(fs.readFileSync(path.join(REPO, f), 'utf8')));
   ok(/else if \(v\.code === 'not_owner'\) out\.push\(\{ \.\.\.base, ok: false, code: 'not_open' \}\);/.test(keeper) && /c\.browserSignIn !== undefined && typeof c\.browserSignIn !== 'boolean'/.test(contract)
-    && declared.join() === 'lark,slack,gmail' && /browserSignIn: !!m\.caps\.browserSignIn/.test(eng) && /if \(k\.browserSignIn && conversation && conversation\.sessionKey\) fields\.push\(\{ key: `bsi\$\{sfx\}`, type: 'node', node: browserSignInNode\(app, k, conversation, mayUseFacts\), when: is\(k\.kind\) \}\);/.test(dlg) && (dlg.match(/fetchJson\(`\/api\/may-use/g) || []).length === 1
+    && declared.join() === 'lark,slack,gmail' && /browserSignIn: !!m\.caps\.browserSignIn/.test(eng) && /if \(k\.browserSignIn && conversation && conversation\.sessionKey\) fields\.push\(\{ key: `bsi\$\{sfx\}`, type: 'node', node: browserSignInNode\(app, k, conversation, mayUseFacts\), when: is\(k\.kind\) \}\);/.test(dlg) && (dlg.match(/fetchJson\('\/api\/may-use\/read'/g) || []).length === 1
     && /const fold = r && r\.ok \? browserSignInFold\(true, r\.view\) : null;/.test(dlg) && /app\.openSessionProps\(s, \{ section: 'may-use' \}\)/.test(dlg) && !/browser-trace-view/.test(dlg) && /else if \(v\.code === 'not_owner' && \(v\.unknown \|\| !B\.grantRowOf\(p\)\)\) out\.push\(\{ \.\.\.base, ok: false, code: 'unknown_shape' \}\);/.test(keeper) && !notLark.length,
     'B-e630 wiring: the keeper lists a not-open profile (an unreadable row stays unknown); the adapter contract validates browserSignIn and lark / slack / gmail declare it; the kinds carry it; the Connect dialog reads the facts ONCE, draws the fold from them, its door the conversation\'s own What it may use; no generic file names an adapter', { declared, notLark });
   const BP = require(path.join(REPO, 'src/browser-profiles.js'));

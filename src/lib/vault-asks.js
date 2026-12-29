@@ -18,7 +18,7 @@ const seen = new Map();   // key id → { stamp, at, got: the last answer, wait 
 const queue = []; let asking = false;
 async function ask() {
   if (asking) return; asking = true;
-  while (queue.length) { const s = queue.shift(), r = await fetchJson(`/api/automation/keys/${encodeURIComponent(s.id)}/asks`); s.got = r && r.ok && Array.isArray(r.rows) ? r.rows : { failed: true }; s.at = Date.now(); s.done(s.got); }
+  while (queue.length) { const s = queue.shift(), r = await fetchJson(`/api/automation/keys/${encodeURIComponent(s.id)}/asks/read`, { method: 'POST' }); s.got = r && r.ok && Array.isArray(r.rows) ? r.rows : { failed: true }; s.at = Date.now(); s.done(s.got); }
   asking = false;
 }
 function look(key, first) {

@@ -808,8 +808,13 @@ const T32 = (c) => String(c).repeat(32);
   const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
   const port = srv.address().port;
   const get = (p, headers = {}) => new Promise((res) => { http.get({ host: '127.0.0.1', port, path: p, headers }, (r) => { let body = ''; r.on('data', (d) => { body += d; }); r.on('end', () => { let j = null; try { j = JSON.parse(body); } catch { /* not json */ } res({ status: r.statusCode, code: j && j.code, key: !!(j && j.keys) }); }); }).on('error', (e) => res({ err: e.message })); });
-  const SAME = { 'sec-fetch-site': 'same-origin' };
+  const SAME = { 'sec-fetch-site': 'same-origin' }, OWN = { origin: `http://127.0.0.1:${port}` };
+  const read = (p, headers = {}) => new Promise((res) => { const rq = http.request({ host: '127.0.0.1', port, path: p + '/read', method: 'POST', headers }, (r) => { let body = ''; r.on('data', (d) => { body += d; }); r.on('end', () => { let j = null; try { j = JSON.parse(body); } catch { /* not json */ } res({ status: r.statusCode, code: j && j.code, key: !!(j && j.keys) }); }); }); rq.on('error', (e) => res({ err: e.message })); rq.end(); });   // row B-fa62: the page's road
   const rows = {
+    overHttp: await read('/api/hosts/h1/public-key', OWN),   // over plain http the page's POST carries an Origin and nothing else
+    sessionPost: await read('/api/hosts/h1/public-key', { ...OWN, authorization: 'Bearer vsst_' + 'x'.repeat(20) }),
+    crossSitePost: await read('/api/hosts/h1/public-key', { origin: 'https://evil.example' }),
+    noBrowserPost: await read('/api/hosts/h1/public-key'),
     page: await get('/api/hosts/h1/public-key', SAME),
     session: await get('/api/hosts/h1/public-key', { ...SAME, authorization: 'Bearer vsst_' + 'x'.repeat(20) }),
     job: await get('/api/hosts/h1/public-key', { ...SAME, authorization: 'Bearer jbt_' + 'y'.repeat(20) }),
@@ -846,11 +851,12 @@ const T32 = (c) => String(c).repeat(32);
       'machines-1 (verifier #3): POST /api/hosts `replaces`, DRIVEN — the same name without it is still refused; a refused add leaves the old machine as it was; a saved one REPLACES it (one «gpu-02», the new address; the old record removed only after the new one is saved)', { made2, taken, refused, done, after1, after2, after3 });
   }
   const ERS = fs.readFileSync(path.join(REPO, 'src/server/exit-routes.js'), 'utf8');
-  const route = (/app\.get\('\/api\/hosts\/:id\/public-key'[\s\S]*?\n\}\);/.exec(ERS) || [''])[0];
+  const route = (/const publicKeyRead = [\s\S]*?\n\};\napp\.get\('\/api\/hosts\/:id\/public-key', publicKeyRead\);\napp\.post\('\/api\/hosts\/:id\/public-key\/read', publicKeyRead\);/.exec(ERS) || [''])[0];
   ok(!made && rows.page.status === 200 && rows.page.key && ['session', 'job', 'automation', 'lowercase'].every((k) => rows[k].status === 403 && rows[k].code === 'human_only' && !rows[k].key)
     && rows.crossSite.status === 403 && rows.crossSite.code === 'cross_site' && rows.noBrowser.status === 403 && rows.noBrowser.code === 'cross_site'
-    && rows.noKey.status === 404 && rows.noKey.code === 'no_key' && JSON.stringify(calls) === '["h1","h2"]' && !/generateKey/.test(route) && !/BEARER_KIND/.test(ERS),
-    'machines-1 (reader #4 / #7): GET /api/hosts/:id/public-key, DRIVEN — THE person verdict: this page reads the key; any bearer ⇒ 403 human_only, another site or a browser-less caller ⇒ 403 cross_site (never read); no key ⇒ 404 no_key; no local verdict copy, no key made', { made, rows, calls });
+    && rows.overHttp.status === 200 && rows.overHttp.key && rows.sessionPost.status === 403 && rows.sessionPost.code === 'human_only' && ['crossSitePost', 'noBrowserPost'].every((k) => rows[k].status === 403 && rows[k].code === 'cross_site')
+    && rows.noKey.status === 404 && rows.noKey.code === 'no_key' && JSON.stringify(calls) === '["h1","h1","h2"]' && !!route && !/generateKey/.test(route) && !/BEARER_KIND/.test(ERS),
+    'machines-1 (reader #4 / #7): GET /api/hosts/:id/public-key, DRIVEN — THE person verdict: this page reads the key; any bearer ⇒ 403 human_only, another site or a browser-less caller ⇒ 403 cross_site (never read); by POST at …/read the page is known over plain http too, and the same others are refused; no key ⇒ 404 no_key; no local verdict copy, no key made', { made, rows, calls });
   // plugins-integrations-19 (主开发 Q3, words only): the relay address ending /slack/ on a Lark / Google card is ONE page for every provider
   const OSU = fs.readFileSync(path.join(REPO, 'src/oauth-setup.js'), 'utf8');
   ok(/'row\.public': i18nKey\('[^']*one page for Lark, Slack and Google/.test(OSU) && /'row\.own\.tpl': i18nKey\('[^']*one page serves every provider/.test(OSU),
@@ -1241,7 +1247,7 @@ if (CL) {
     sb._showAddHostDialog = (hd, from) => opened.push([hd, from]);
     const nav = globalThis.navigator;
     const press = async (answer, clip = { writeText: async (x) => { clip.got = x; } }, exec = false) => {
-      FETCH = async (url, o) => { if (!/\/public-key$/.test(String(url))) return stray('machines-1 (reader #4)')(url, o); if (answer instanceof Error) throw answer; return { ok: answer.status === 200, status: answer.status, json: async () => answer.body }; };
+      FETCH = async (url, o) => { if (!/\/public-key\/read$/.test(String(url)) || !o || o.method !== 'POST') return stray('machines-1 (reader #4)')(url, o); if (answer instanceof Error) throw answer; return { ok: answer.status === 200, status: answer.status, json: async () => answer.body }; };
       nav.clipboard = clip; EXEC_COPY = exec;
       const row = DOC.createElement('div'); DOC.body.appendChild(row);
       const more = DOC.createElement('details'); row.appendChild(more);
@@ -1326,7 +1332,7 @@ if (CL) {
     const KEY2 = 'ssh-ed25519 AAAAC3fake needs-doors-2';
     FETCH = async (url) => {
       const u = String(url);
-      const body = u === '/api/mounts' ? { mounts: [], shares: [], rcloneAvailable: true } : u === '/api/hosts' ? { hosts: hostsNow, key: { exists: true } } : u === '/api/mount-tokens' ? { tokens: [] } : u === '/api/machine-mounts' ? { mounts: [] } : /\/public-key$/.test(u) ? { ok: true, keys: [{ publicKey: KEY2, source: 'file' }] } : null;
+      const body = u === '/api/mounts' ? { mounts: [], shares: [], rcloneAvailable: true } : u === '/api/hosts' ? { hosts: hostsNow, key: { exists: true } } : u === '/api/mount-tokens' ? { tokens: [] } : u === '/api/machine-mounts' ? { mounts: [] } : /\/public-key\/read$/.test(u) ? { ok: true, keys: [{ publicKey: KEY2, source: 'file' }] } : null;
       if (!body) return stray('machines-1 (verifier #2)')(url);
       return { ok: true, status: 200, json: async () => body };
     };

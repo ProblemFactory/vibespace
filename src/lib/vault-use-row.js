@@ -585,7 +585,7 @@ export function showUseGrantDialog(row, { app = null, refresh = () => {} } = {})
     reading = true; owed = false;
     const at = landings;
     let r = null;
-    try { r = await fetchJson('/api/vault/contents', { headers: revealHeaders() }); } catch { r = null; }
+    try { r = await fetchJson('/api/vault/contents/read', { method: 'POST', headers: revealHeaders() }); } catch { r = null; }
     reading = false;
     if (gone) return;
     if (flying || at !== landings) owed = true;

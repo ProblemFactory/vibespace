@@ -246,7 +246,7 @@ async function totpHub(tag, { routesSrc = null, totpSrc = null } = {}) {
 const TOTP_CHECKS = [
   ['the person doors refuse an agent token (human_only) and a missing sign-in (401) — list, add, view, delete, grant', async (H) => {
     const bearer = { ...H.page, authorization: 'Bearer ' + H.sessions.get('s1').agentToken };
-    const rs = await Promise.all([H.go('/api/vault/totp', { headers: bearer }), H.go('/api/vault/totp', { method: 'POST', headers: bearer, body: { uri: URI } }), H.go('/api/vault/totp/github-owner', { headers: bearer }), H.go('/api/vault/totp/github-owner', { method: 'DELETE', headers: bearer }), H.go('/api/vault/totp/github-owner/grants', { method: 'POST', headers: bearer, body: { subjects: ['session:conv-1'] } })]);
+    const rs = await Promise.all([H.go('/api/vault/totp', { headers: bearer }), H.go('/api/vault/totp', { method: 'POST', headers: bearer, body: { uri: URI } }), H.go('/api/vault/totp/github-owner', { headers: bearer }), H.go('/api/vault/totp/read', { method: 'POST', headers: bearer }), H.go('/api/vault/totp/github-owner/read', { method: 'POST', headers: bearer }) /* row B-fa62: the page's roads */, H.go('/api/vault/totp/github-owner', { method: 'DELETE', headers: bearer }), H.go('/api/vault/totp/github-owner/grants', { method: 'POST', headers: bearer, body: { subjects: ['session:conv-1'] } })]);
     const anon = await H.go('/api/vault/totp/github-owner', { headers: { 'sec-fetch-site': 'same-origin' } });
     return rs.every((r) => r.status === 403 && r.json.code === 'human_only') && anon.status === 401;
   }],
@@ -382,6 +382,11 @@ const TOTP_CHECKS = [
     const row = ((l.json && l.json.rows) || []).find((x) => x.entry === 'totp:agent-okta');
     return !!row && row.provenance && row.provenance.prov === 'agent-typed' && row.provenance.owner === 'conv-1' && row.origin === 'put' && row.kind === 'totp' && !l.raw.includes(SEED_OWN);
   }],
+  ['a program refused at the vault\'s list is one refused use, whichever of its two roads it knocks at (row B-fa62)', async (H) => {
+    const bearer = { ...H.page, authorization: 'Bearer ' + H.sessions.get('s1').agentToken }, uses = () => H.audit().filter((l) => l.event === 'vault-use' && l.door === 'contents' && l.outcome === 'human_only').length, had = uses();
+    const a = await H.go('/api/vault/contents', { headers: bearer }), one = uses(), b = await H.go('/api/vault/contents/read', { method: 'POST', headers: bearer });
+    return [a, b].every((r) => r.status === 403 && r.json.code === 'human_only') && one === had + 1 && uses() === had + 2;
+  }],
   ['THE SEED in no answer but the reveal\'s, no audit line, no log; data/vault-grants.json 0600 holds no seed, no code', async (H) => {
     const leak = H.answers.filter((x) => !x.p.startsWith('/api/vault/reveal') && (x.d.includes(SEED) || x.d.includes(SEED_NEW) || x.d.includes(SEED_OWN)));
     const f = path.join(H.dir, VT0.GRANTS_FILE);
@@ -433,7 +438,9 @@ console.log('⑩ MUTANTS — each RED');
     ['an agent\'s OWN seed still needs a grant (lane vault-agent-own)', { totpSrc: TS.replace('vaultState: vaultState(), owner: ownerOf(entry), whose });   // owner: lane vault-agent-own', 'vaultState: vaultState(), owner: null, whose: \'\' });   // owner: lane vault-agent-own') }],
     ['an agent\'s add answers the seed back (lane vault-agent-own)', { routesSrc: RS.replace('return r.ok ? res.json({ ok: true, name: r.name, entry: r.entry }) :', 'return r.ok ? res.json({ ok: true, name: r.name, entry: r.entry, seed: String(seed || uri || \'\') }) :') }],
     ['the view pace forgotten', { totpSrc: TS.replace('const p = VI.paceVerdict(mine, t, T.VIEW_PACE_MAX);', 'const p = { ok: true };').replace('const c = p.ok ? VI.paceVerdict(viewAll, t, T.VIEW_PACE_CEILING) : p;', 'const c = p;') }],
-    ['看码 lets an agent token through', { routesSrc: RS.replace("app.get('/api/vault/totp/:name', noStore(person((req) => totp.view(whoT(req), req.params.name, { ip: ipOf(req) }))));", "app.get('/api/vault/totp/:name', noStore((req, res) => answer(res, totp.view(whoT(req), req.params.name, { ip: ipOf(req) }))));") }],
+    ['看码 lets an agent token through', { routesSrc: RS.replace("app.get('/api/vault/totp/:name', noStore(person(codeNow)));", "app.get('/api/vault/totp/:name', noStore((req, res) => answer(res, codeNow(req))));") }],
+    ['a program refused at the page\'s road to the list is not counted', { routesSrc: RS.replace(".replace(/\\/read$/, '') /* a read's two roads are one door */", '') }],
+    ['看码 by the page\'s own road lets an agent token through', { routesSrc: RS.replace("app.post('/api/vault/totp/:name/read', noStore(person(codeNow)));", "app.post('/api/vault/totp/:name/read', noStore((req, res) => answer(res, codeNow(req))));") }],
     ['a deleted entry\'s grants outlive it (a new seed under the old name is covered)', { totpSrc: TS.replace('    if (!dropGrantsOf(entry)) return named(\'failed\', `${GRANTS_FILE} could not be read or written — nothing was deleted`);\n', '').replace('    if (!dropGrantsOf(entry)) return named(\'failed\', `${GRANTS_FILE} could not be read or written — nothing is stored`);   // a stale grant never covers a new seed\n', '') }],
   ];
   for (const [name, m] of mutants) {

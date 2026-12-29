@@ -955,7 +955,7 @@ const I_RECV = {
   'src/server/browser-logins.js|h': ['vault entry', 'the login that already holds a (site, user) pair — its clear name (web-login:<origin>#<user>, the vault\'s names) named in login_exists at the doors that make a login, so the person changes it at that row — never a record\'s words'],
   'src/browser-login.js|third.e': ['vault entry', 'a third web-login entry\'s clear name named in the merge\'s login_exists — never a record\'s words'],
   'src/routes/vault.js|req.params': ['caller', 'the name in the address of the person\'s own delete of a web login, handed to the web-login store; what goes on is that store\'s answer'],
-  'src/routes/vault.js|req.query': ['caller', 'the person\'s own ?name= / ?site= / ?user= — the login and the site an add is asked about, handed to the web-login store'],
+  'src/routes/vault.js|a': ['caller', 'what the person\'s page asks before a site is added (its name, site and user: the body of its POST, or the query of an older page\'s GET, row B-fa62) — the login and the site, handed to the web-login store'],
   'src/routes/vault.js|b': ['caller', 'the request body — the person\'s own login name, site and the name it signs in under there, or the two logins to merge, handed to the web-login store'],
   // ALSO CURED (the train's own red at 7c30f13eb, met by this unit's heavy read — B-225b's page half): the held store's row in its
   // «Start {what} empty?» dialog — `what` = storeWhatOf(file), the store's OWN fixed name (src/lib/store-held.js), never a record's words

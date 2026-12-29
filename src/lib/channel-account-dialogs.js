@@ -625,7 +625,7 @@ export async function showConnectAccountDialog(app, kinds, { kind = null, flowId
     { key: 'name', label: tr('Name'), placeholder: tr('blank = the name the sign-in reports') },
   ];
   // B-e630: the conversation's may-use facts, read ONCE for the whole dialog (every browser-sign-in type shares it)
-  let factsP = null; const mayUseFacts = () => factsP || (factsP = fetchJson(`/api/may-use?${new URLSearchParams({ key: String(conversation.sessionKey), ...(conversation.webuiId ? { webuiId: String(conversation.webuiId) } : {}) })}`));
+  let factsP = null; const mayUseFacts = () => factsP || (factsP = fetchJson('/api/may-use/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: String(conversation.sessionKey), ...(conversation.webuiId ? { webuiId: String(conversation.webuiId) } : {}) }) }));
   for (const k of list) {
     const sfx = `.${k.kind}`;
     if (k.browserSignIn && conversation && conversation.sessionKey) fields.push({ key: `bsi${sfx}`, type: 'node', node: browserSignInNode(app, k, conversation, mayUseFacts), when: is(k.kind) });   // B-e630: before the sign-in it can stand for

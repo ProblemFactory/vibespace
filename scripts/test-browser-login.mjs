@@ -902,6 +902,8 @@ console.log(JSON.stringify({ success: true, data: { ok: true } }));
 
       // Human owner confirms via Vault window payload (`GET /api/vault/web-logins` -> `{ name, rev: entry.rev }`)
       const winList1 = await reqJson('GET', '/api/vault/web-logins', undefined, ownerHdr);
+      const winRead1 = await reqJson('POST', '/api/vault/web-logins/read', undefined, ownerHdr), agRead1 = await reqJson('POST', '/api/vault/web-logins/read', undefined, { ...ownerHdr, ...agentHdr });
+      ok(winRead1.status === 200 && JSON.stringify(winRead1.json?.entries) === JSON.stringify(winList1.json?.entries) && agRead1.status === 403, 'row B-fa62: the page\'s own road, POST …/read, has the same list; an agent bearer is refused there', { read: winRead1.status, agent: agRead1.status });
       const bobWin1 = (winList1.json?.entries || []).find((e) => e.name === bobName);
       const ownConfirm1 = await reqJson('POST', '/api/vault/web-logins/confirm', { name: bobName, ...(bobWin1?.rev != null ? { rev: bobWin1.rev } : {}) }, ownerHdr);
       const bobRec2 = BL.recordOf(eng.secretGet(bobName).value.toString('utf8'));

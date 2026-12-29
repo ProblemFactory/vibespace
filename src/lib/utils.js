@@ -2356,6 +2356,9 @@ export function grantHalfWords(half, kept = null) {
 export function halfStands(r) { return !!r && r.code === 'not_written' && (r.grantHalf === 'taken' || r.grantHalf === 'both'); }
 /** row B-e5ba: the hub's word in the place of an answer that waits for the drive with the data (src/server/data-drive.js) */
 export function driveAwayWords() { return t("The drive that holds VibeSpace's data does not answer. Try again when it does."); }
+/** row B-fa62: A PERSON'S READ REFUSED (src/routes/vault.js personVerdict, src/write-origin.js ownerPageWhy), in the page's words and never in the hub's own for programs. Put round the answer of a READ, where it is asked, and of nothing else: the
+ *  same codes refuse a press too, and of a press this sentence is not true → that answer with `error` in the page's words (the hub's kept as `said`) · any other as it came */
+export function readAnswer(r) { return r && (r.code === 'cross_site' || r.code === 'human_only' || r.code === 'owner_only') ? { ...r, said: r.error, error: t('VibeSpace answers this only to you, on its own page; this request was refused') } : r; }
 function refusalWords(body) {
   const gw = body && typeof body === 'object' && (body.code === 'not_written' || body.grantKept) ? grantHalfWords(body.grantHalf, body.grantKept) : null;
   if (gw) return { ...body, said: body.error, error: gw };

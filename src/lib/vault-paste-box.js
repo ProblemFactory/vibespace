@@ -308,7 +308,7 @@ function useSavedLoginEl({ box, site, who, origin, user, typed, allowText, sayAl
   // ONE LATEST RENDER (utils.js latestRender): two presses close together never draw the list twice
   let built = { list: [], state: null, failed: false };
   const drawPick = latestRender(pick, async (out) => {
-    const r = await fetchJson('/api/vault/web-logins');
+    const r = await fetchJson('/api/vault/web-logins/read', { method: 'POST' });
     built = { list: r && r.ok && Array.isArray(r.entries) ? r.entries : [], state: r && r.ok ? r.state || null : null, failed: !(r && r.ok) };
     if (!built.list.length) return;
     const none = mk('option', null, t('Pick the saved login')); none.value = ''; out.append(none);
@@ -330,7 +330,7 @@ function useSavedLoginEl({ box, site, who, origin, user, typed, allowText, sayAl
   let wordsSeq = 0;
   const sayWords = async (e) => {
     const mine = ++wordsSeq;
-    const w = await fetchJson(`/api/vault/web-logins/site-words?name=${encodeURIComponent(e.name)}&site=${encodeURIComponent(origin)}&user=${encodeURIComponent(String(user.value || '').trim())}`);
+    const w = await fetchJson('/api/vault/web-logins/site-words/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: e.name, site: origin, user: String(user.value || '').trim() }) });
     if (mine !== wordsSeq || box.dataset.use !== e.name) return;   // another pick, or another name, since
     says.textContent = useLoginWords(w, { site, login: `${e.origin} · ${e.user}`, t }).join(' ');
   };
@@ -406,7 +406,7 @@ function decryptBoxEl(item) {
   const draw = (h) => { who.textContent = ''; for (const l of whoMayUseWords(h)) who.append(mk('div', '', l)); sig = h && typeof h.sig === 'string' ? h.sig : null; };
   who.append(mk('div', '', t('Reading who may use it…')));
   const entry = String(item.action.entry || '');
-  if (entry) fetchJson(`/api/vault/files/${encodeURIComponent(entry)}/holders`).then((h) => draw(h && h.ok ? h : { unknown: true }), () => draw({ unknown: true }));
+  if (entry) fetchJson(`/api/vault/files/${encodeURIComponent(entry)}/holders/read`, { method: 'POST' }).then((h) => draw(h && h.ok ? h : { unknown: true }), () => draw({ unknown: true }));
   else draw({ unknown: true });
   const pass = secretInput(t('Its passphrase')); pass.classList.add('ut-decrypt-pass', 'ut-secret-input');   // r6252 (1): ut-secret-input — the tray's and the dialog's Enter, the dialog's first focus and its discard read it; a Refuse press empties it (the generic deny road)
   const row = mk('div', 'ut-secret-row');

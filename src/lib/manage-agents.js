@@ -26,7 +26,7 @@ import { dateOf, stampAt as when, durationMark } from './page-time.js';
 import { needLine, pairDoor, needDoorButton, settingsDoor, sayOnLine } from './need-line.js'; // lane ui-needs-a-button (agents-accounts-6): a need + its doors
 import { techFold, techFoldHtml } from './plain-words.js'; // lane ui-plain-words: where a CLI was found folds when nothing is wrong
 import { SETTINGS_SCHEMA } from './settings-schema.js';
-import { markLandedOnSave, carryUnsaved, agoText, api, copyText, createModalShell, escHtml, estDisplayPair, fetchJson, showConfirmDialog, showContextMenu, showInputDialog, showToast, uiScale, usageDoorWords } from './utils.js';
+import { markLandedOnSave, carryUnsaved, agoText, api, copyText, createModalShell, escHtml, estDisplayPair, fetchJson, showConfirmDialog, showContextMenu, showInputDialog, showToast, readAnswer, uiScale, usageDoorWords } from './utils.js';
 import { accountsWithTails, withHostKeyTail, tailOf } from './account-tails.js'; // B-ba7d (B-ee0a: a paired machine's CLI-key tail too): the roster's own read of the accounts, the person's tails laid on
 import { cliWhereWords, remoteCliWhereWords } from './cli-missing-dialog.js'; // lane cli-shell-truth: the census line (where the login shell found each CLI)
 import { track } from './telemetry-client.js';
@@ -1032,20 +1032,24 @@ const nextFromEl = (lbl, now) => { const ms = Number(lbl.dataset.nextMs); return
 const nextLabelHtml = (next) => next
   ? `<span class="acct-usage-next" data-next-ms="${next.ms}" data-bucket="${escHtml(String(next.label || '?'))}"${next.blocked ? ' data-blocked="1"' : ''} title="${escHtml(nextTipFor(next))}">${UI_ICONS.hourglass}<span>${escHtml(next.text)}</span></span>`
   : '<span class="acct-usage-next"></span>';
+/** Does an account's sign-in let nothing start until a person signs in there again: it ended or was cleared (`loginState`), or the pool and a start refuse it (`leaving`; `signInRefused`, row B-8764's)? All three
+ *  speak of this machine's folder; a list of another machine holds only what is usable there, so nothing of it is out. PURE */
+export const signInOut = (a, { local = true } = {}) => !!a && local && (['expired', 'logged-out'].includes((a.loginState || {}).state) || !!(a.leaving || a.signInRefused));
 /** Mark the SOON_ROWS rows of `list` whose countdown is smallest (fewer rows
  *  carrying one ⇒ mark what exists; none ⇒ nothing marked). Re-titles each
  *  label so the highlighted ones say why. A POOL row is never a candidate
  *  (2026-09-18, owner: "你会把池账号也算作即将刷新的账号然后 highlight"): its
  *  countdown is its current TARGET's, so counting it spends one of the two
  *  slots on a member that is already listed — the pool keeps its label, the
- *  member row is the one that lights up. Exported for the smoke. */
+ *  member row is the one that lights up. Nor is a row whose sign-in lets nothing start (row B-fa62, `signInOut`, on the row as data-out): what comes
+ *  back at its reset is of no use until a person signs in there again, so it takes no slot from a row that can serve. Exported for the smoke. */
 export function markSoonRows(list, now = Date.now()) {
   if (!list) return;
   const rows = [...list.querySelectorAll('.acct-key-row')].map((row) => {
     const lbl = row.querySelector('.acct-usage-next[data-next-ms]');
-    return { row, lbl, next: lbl ? nextFromEl(lbl, now) : null, pooled: row.dataset?.pooled === '1' };
+    return { row, lbl, next: lbl ? nextFromEl(lbl, now) : null, pooled: row.dataset?.pooled === '1', out: row.dataset?.out === '1' };
   });
-  const soon = new Set(rows.filter((r) => r.next?.text && !r.pooled).sort((a, b) => a.next.ms - b.next.ms).slice(0, SOON_ROWS).map((r) => r.row));
+  const soon = new Set(rows.filter((r) => r.next?.text && !r.pooled && !r.out).sort((a, b) => a.next.ms - b.next.ms).slice(0, SOON_ROWS).map((r) => r.row));
   for (const { row, lbl, next } of rows) {
     const isSoon = soon.has(row);
     row.classList.toggle('usage-acct-soon', isSoon);
@@ -2058,12 +2062,12 @@ export function installManageAgents(App, ctx = {}) {
     for (const sess of (r.affected || [])) this._poolColdRestart(sess, poolId);
   },
   // B-2083 unit B (lane lg-recovery, 主开发 r5166 / r5177): THE MEMBER ROW's ONE PRESS «Move every conversation of this pool here now».
-  // It SAYS first — the hub's plan (GET …/pin-all, nothing written) in plain words: how many move now, at their next restart, wait and
+  // It SAYS first — the hub's plan (POST …/pin-all/read, nothing written) in plain words: how many move now, at their next restart, wait and
   // why, were pinned to another member, stay — in the one confirm; then the press pins each conversation through the hub's one writer
   // (POST …/pin-all), and its answer is said in the same counts. A person's press (the hub refuses any other sign-in by name).
   async _poolPinAll(poolId, memberId, memberName, poolName) {
     const at = '/api/accounts/' + encodeURIComponent(poolId) + '/pin-all';
-    const plan = await fetchJson(at + '?memberId=' + encodeURIComponent(memberId));
+    const plan = readAnswer(await fetchJson(at + '/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ memberId }) }));
     if (!plan || plan.error || plan.ok === false) { showToast((plan && plan.error) || t('Nothing was pinned — try again.'), { type: 'error' }); return; }
     const words = pinAllConfirmWords(plan, t, { poolName, memberName });
     if (!words.ask) { showToast(words.text, { duration: 8000 }); return; }
@@ -2938,7 +2942,7 @@ export function installManageAgents(App, ctx = {}) {
         ? (a.current && this._codexAccountUsage?.[a.current] ? this._acctUsageHtml(this._codexAccountUsage[a.current], this._usageEstimates?.[a.current], null, 'codex') : '')
         : (a.loggedIn || signinUnread(a)) ? usageHtml(this._codexAccountUsage?.[a.id]) : '';
       // Redesign (2.178.0): star + ⋯ menu, same as the Anthropic roster
-      return `<div class="acct-key-row${isDef ? ' is-default' : ''}${blocked ? ' acct-row-blocked' : ''}" data-id="${escHtml(a.id)}"${blocked ? ' data-blocked="1"' : ''}${isPool ? ' data-pooled="1"' : ''}>
+      return `<div class="acct-key-row${isDef ? ' is-default' : ''}${blocked ? ' acct-row-blocked' : ''}" data-id="${escHtml(a.id)}"${blocked ? ' data-blocked="1"' : ''} data-out="${signInOut(a, { local: !selectedHost }) ? 1 : 0}"${isPool ? ' data-pooled="1"' : ''}>
         <span class="acct-type-icon" title="${iconTitle}">${isPool ? POOL : CROWN}</span>
         <span class="acct-key-main"><span class="acct-key-line"><span class="acct-key-name" title="${escHtml(a.name)}">${escHtml(a.name)}</span><span class="acct-key-tail">${ident}${hint}</span>${(isPool ? a.current : a.loggedIn) ? creditsSlotHtml(this._codexAccountUsage?.[isPool ? a.current : a.id]) : ''}${!isPool && a.loggedIn ? resetSlot(a.id) : ''}</span>${acctExtrasHtml({ login: isPool ? '' : loginExpiryChipHtml(a, { local: !selectedHost }) })}</span>
         <span class="acct-usage-cell"${isPool ? (a.current ? ` data-usage-src="codex" data-usage-key="${escHtml(a.current)}"` : '') : ((a.loggedIn || signinUnread(a)) ? ` data-usage-src="codex" data-usage-key="${escHtml(a.id)}"` : '')}>${usageCell}</span>
@@ -4498,7 +4502,7 @@ export function installManageAgents(App, ctx = {}) {
       // Redesign (2.178.0): rows carry ONLY the star + a ⋯ menu — Test/Rename/
       // email/Remove live in the menu (four inline buttons crushed every row,
       // modal AND panel; real screenshot report). Star stays direct: most-used.
-      return `<div class="acct-key-row${isDef ? ' is-default' : ''}${blocked ? ' acct-row-blocked' : ''}" data-id="${escHtml(a.id)}" data-sub="${isSub ? '1' : ''}"${blocked ? ' data-blocked="1"' : ''}${hostSub ? ' data-hostsub="1"' : ''}${linked ? ' data-linked="1"' : ''}${isPool ? ' data-pooled="1"' : ''}>
+      return `<div class="acct-key-row${isDef ? ' is-default' : ''}${blocked ? ' acct-row-blocked' : ''}" data-id="${escHtml(a.id)}" data-sub="${isSub ? '1' : ''}"${blocked ? ' data-blocked="1"' : ''}${hostSub ? ' data-hostsub="1"' : ''}${linked ? ' data-linked="1"' : ''} data-out="${signInOut(a, { local: !selectedHost }) ? 1 : 0}"${isPool ? ' data-pooled="1"' : ''}>
         <span class="acct-type-icon" title="${iconTitle}">${isPool ? POOL : isSub ? CROWN : KEY}</span>
         <span class="acct-key-main"><span class="acct-key-line"><span class="acct-key-name" title="${escHtml(a.name)}">${escHtml(a.name)}</span><span class="acct-key-tail">${ident}${hint}</span>${creditsTag}${isPool ? fallbackRowHtml(a, t, escHtml) : ''}${resetTag ? `<span class="acct-reset-slot">${resetTag}</span>` : ''}</span>${heldLine}${extrasTag}${rowSnap && rowSnap.u && rowSnap.u.windowUnknown ? windowUnknownHtml(rowSnap.u.windowUnknown) : ''}${rowSnap && rowSnap.u ? heldFiveHourHtml(rowSnap.u, (k) => (rosterAccts.find((x) => x && x.id === k) || {}).name) : ''}${rowSnap && rowSnap.u ? markTryHtml(rowSnap.u, a.name, a.id) : ''}</span>
         <span class="acct-usage-cell"${usageStampAttrs}>${rowSnap ? usageHtml(rowSnap.u, rowSnap.est, probeNote) : isSub && !isPool && usageStamp && usageStamp.src === 'accounts' ? unreadUsageHtml() : ''}</span>

@@ -23,7 +23,7 @@
 //     two GET doors (keys, audit: a conversation's) it is refused by name `maintainer_key_scope`.
 // Every answer carries a CODE (src/automation-keys.js CODES); the vault locked ⇒ 423 `vault_locked`, every door.
 const A = require('../automation-keys.js');
-const { personVerdict } = require('./vault.js');
+const { personVerdict, askedOf } = require('./vault.js');
 const { answerTo } = require('../server/team-facts.js');   // row B-5418: whom an answer gives a key to, where the one who asked is of a team
 const VB = require('../vault-blocked.js');   // PURE: THE words toward an agent on a LOCKED refusal (lane vault-locked-refusal-notice)
 const GM = require('../grant-model.js');   // lane held-except-doors: the ONE writer's «除了 leaves by name» sentence
@@ -120,7 +120,7 @@ function registerAutomationRoutes(app, { engine, callerOf, subjects = () => ({ s
   const nowOf = async (cwd) => { if (typeof permissionNow !== 'function') return null; try { const r = await permissionNow(cwd || null); return r && r.ok ? { mode: String(r.mode || 'default'), layer: r.layer ? { short: r.layer.short, file: r.layer.file } : null, disabledBy: r.disabledBy ? { short: r.disabledBy.short, file: r.disabledBy.file } : null, cwd: r.cwd || cwd || null } : null; } catch { return null; } };
   // lane vault-key-row-compact: the running conversations' subjects — a `session:` grant outside them is ENDED (PURE grantEnded)
   const liveOf = (subj) => new Set([...((subj || {}).sessions || []), ...((subj || {}).pages || [])].map((x) => x && x.subject).filter(Boolean));   // (`pages`, row B-f7b2: a copy that goes by its page's name)
-  app.get('/api/automation/keys', person(async () => {
+  const keysNow = async () => {
     const l = engine.list();
     for (const k of l.keys) if (k.scopes.includes('conversations.open')) k.permissionNow = await nowOf(k.limits && Array.isArray(k.limits.cwdRoots) ? k.limits.cwdRoots[0] : null); else k.permissionNow = null;   // (a key that opens nothing has no folder to say a mode of)
     const subj = subjects(), live = liveOf(subj);
@@ -128,12 +128,18 @@ function registerAutomationRoutes(app, { engine, callerOf, subjects = () => ({ s
     let names = null;
     for (const k of l.keys) for (const g of k.grants) if (A.grantEnded(g, live)) { g.ended = true; if (!names) { try { names = conversationNames() || {}; } catch { names = {}; } } const n = names[String(g.subject).slice(8)]; if (n) g.name = String(n).slice(0, 120); }
     return { ...l, verbs: A.SCOPES.map((s) => ({ verb: s.verb, label: s.label, billed: s.billed })), subjects: subj, limitChoices: { ...limitChoices(), permissionNow: await nowOf(null), itself: itself() } };
-  }));
+  };
+  app.get('/api/automation/keys', person(keysNow));
+  app.post('/api/automation/keys/read', person(keysNow));   // the page's road (src/routes/vault.js askedOf)
   app.post('/api/automation/keys', person((req) => engine.mint({ name: body(req).name, scopes: body(req).scopes, limits: body(req).limits, by: byOf(req) })));
   app.post('/api/automation/keys/:id/edit', person((req) => engine.save(String(req.params.id), { scopes: body(req).scopes, limits: body(req).limits }, { by: byOf(req), base: body(req).base })));
   app.post('/api/automation/keys/:id/limits', person((req) => engine.save(String(req.params.id), { limits: body(req).limits === undefined ? null : body(req).limits }, { by: byOf(req), base: body(req).base })));
-  app.get('/api/automation/keys/:id/audit', person((req) => engine.auditOfKey(String(req.params.id), { limit: req.query && req.query.limit })));
-  app.get('/api/automation/keys/:id/asks', person((req) => engine.asksOfKey(String(req.params.id))));   // row B-36ef: what the files of its folders answer in the person's place; asked by the page behind the list, for a share may take its time
+  const auditNow = (req) => engine.auditOfKey(String(req.params.id), { limit: askedOf(req).limit });
+  app.get('/api/automation/keys/:id/audit', person(auditNow));
+  app.post('/api/automation/keys/:id/audit/read', person(auditNow));
+  const asksNow = (req) => engine.asksOfKey(String(req.params.id));   // row B-36ef: what the files of its folders answer in the person's place; asked by the page behind the list, for a share may take its time
+  app.get('/api/automation/keys/:id/asks', person(asksNow));
+  app.post('/api/automation/keys/:id/asks/read', person(asksNow));
   app.post('/api/automation/keys/:id/revoke', person((req) => engine.revoke(String(req.params.id), { by: byOf(req) })));
   // (row B-604a: a page from before that change writes its form's ticks here by itself, whichever conversation its window shows: asked first)
   const formOf = async (req) => require('../server/conversation-ops.js').oldPageGives('key', req.params.id, (Array.isArray(body(req).subjects) ? body(req).subjects : []).map((x) => String(x).replace(/^session:/, '')));

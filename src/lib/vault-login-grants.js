@@ -114,7 +114,7 @@ function grantDialog({ id, scope, resource, name, title, head = null, consequenc
   /** The catalog read again after a Save of this form's own that did not go through → what stands, or null (`unread` says why). A locked vault lists no login: that is not «nobody may», and neither is a login that is
    *  gone, nor a row the hub could not read */
   const readNow = async () => {
-    const d = await fetchJson('/api/vault/web-logins'), here = !!d && !d.error && Array.isArray(d.entries), e = here ? d.entries.find((x) => x.name === name) : null, dark = here && d.entries.some((x) => (x.grants || []).some((g) => g.resource === resource && g.unknown));
+    const d = await fetchJson('/api/vault/web-logins/read', { method: 'POST' }), here = !!d && !d.error && Array.isArray(d.entries), e = here ? d.entries.find((x) => x.name === name) : null, dark = here && d.entries.some((x) => (x.grants || []).some((g) => g.resource === resource && g.unknown));
     if (!here || d.state === 'locked' || (!e && !(scope !== 'this-account' && d.entries.some((x) => (x.grants || []).some((g) => g.resource === resource)))) || dark) { unread = !here ? d || {} : { code: d.state === 'locked' ? 'vault_locked' : dark ? 'unknown_shape' : 'not_found' }; return null; }
     unread = null; return { ...readOf(d).pick, d, e };
   };

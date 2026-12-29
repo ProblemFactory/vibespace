@@ -869,16 +869,18 @@ app.post('/api/accounts/pool-bound/asks/:askId', async (req, res) => {
 // agent, a job, an automation key, and another site refused). GET = its plan (nothing written: what the confirm says); POST = the press,
 // judged again ({key, expectTo}: the item conversation and the target the confirm SHOWED); its answer carries the ONE restart the
 // pressing page runs itself. The door mints its press after the verdict: the restart is attended (B-ca30, the owner's A)
-app.get('/api/accounts/pool-terminal/plan', (req, res) => {
+const terminalPlan = (req, res) => {
   try {
     const who = require('../routes/vault.js').personVerdict(req);
     if (!who.ok) return res.status(who.status || 403).json({ ok: false, code: who.code || 'human_only', error: who.error || 'a person press only' });
     if (typeof engine.terminalMovePlan !== 'function') return res.status(503).json({ ok: false, error: 'pool engine unavailable', code: 'no_engine' });
-    const key = typeof req.query?.key === 'string' && /^[\w.:-]{1,200}$/.test(req.query.key) ? req.query.key : null;
+    const asked = require('../routes/vault.js').askedOf(req), key = typeof asked.key === 'string' && /^[\w.:-]{1,200}$/.test(asked.key) ? asked.key : null;
     if (!key) return res.status(400).json({ ok: false, code: 'bad_args', error: 'name the conversation by its item key' });
     res.json(engine.terminalMovePlan(key));   // a refusal is a plan too (its code): the confirm says it
   } catch (e) { res.status(500).json({ ok: false, code: 'failed', error: e.message }); }
-});
+};
+app.get('/api/accounts/pool-terminal/plan', terminalPlan);
+app.post('/api/accounts/pool-terminal/plan/read', terminalPlan);   // the page's road (src/routes/vault.js askedOf)
 app.post('/api/accounts/pool-terminal/move', (req, res) => {
   try {
     const who = require('../routes/vault.js').personVerdict(req);
@@ -929,15 +931,17 @@ const pinAllPerson = (req, res) => {
   res.status(who.status || 403).json({ ok: false, code: who.code || 'human_only', error: who.error || 'a person\'s press only' });
   return false;
 };
-app.get('/api/accounts/:poolId/pin-all', (req, res) => {
+const pinAllPlan = (req, res) => {
   try {
     if (!pinAllPerson(req, res)) return;
     if (typeof engine.pinAllPlan !== 'function') return res.status(503).json({ ok: false, code: 'no_engine', error: 'pool engine unavailable' });
-    const r = engine.pinAllPlan(String(req.params.poolId || ''), String(req.query.memberId || ''));
+    const r = engine.pinAllPlan(String(req.params.poolId || ''), String(require('../routes/vault.js').askedOf(req).memberId || ''));
     if (!r || !r.ok) return res.status((r && r.status) || 400).json({ ok: false, code: (r && r.code) || 'refused', error: (r && r.error) || 'refused' });
     res.json(r);
   } catch (e) { res.status(500).json({ ok: false, code: 'failed', error: e.message }); }
-});
+};
+app.get('/api/accounts/:poolId/pin-all', pinAllPlan);
+app.post('/api/accounts/:poolId/pin-all/read', pinAllPlan);   // the page's road (src/routes/vault.js askedOf)
 app.post('/api/accounts/:poolId/pin-all', async (req, res) => {
   try {
     if (!pinAllPerson(req, res)) return;

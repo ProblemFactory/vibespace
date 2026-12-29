@@ -15,7 +15,7 @@
 //   POST /api/frontends/:id/revoke   → { ok, row } — stopped at once; «not yet saved» said when the write has not landed
 //   POST /api/frontends/:id/forget   → { ok, forgotten } — a revoked row only
 //   THE CARD PAGE's three (U2b; public/card.html #frontend/<request id> — the app's bundle calls none of them, a census line):
-//   GET  /api/frontends/requests/:id → { ok, request } — what the person compares: its name, origin, KEY WORDS, when it ends
+//   GET  /api/frontends/requests/:id (the page: POST …/read) → { ok, request } — what the person compares: its name, origin, KEY WORDS, when it ends
 //   POST /api/frontends/requests/:id/pin    { perMinute } → { ok, row } — «Pin this key»
 //   POST /api/frontends/requests/:id/refuse → { ok, refused } — «Refuse»
 const WO = require('../write-origin.js');
@@ -46,14 +46,19 @@ function register(app, { store, serverSetting = () => undefined, publicUrl = () 
   };
   const handleOf = (req) => { try { return Auth.signInHandle(req); } catch { return null; } };
 
-  app.get('/api/frontends', (req, res) => { if (!owner(req, res)) return; res.json({ on: on(), ...store.list() }); });
-  app.post('/api/frontends/word', act((req, pressed) => (on() ? { ...store.mintWord({ pressed }), address: address() } : { ok: false, code: 'frontends_off', error: 'Paired frontends are off — turn on «Paired frontends» in Settings first' })));
-  app.get('/api/frontends/requests/:id', (req, res) => {
+  // the two reads, each with its two roads (row B-fa62, src/routes/vault.js askedOf): the page asks by POST at «…/read», for over plain http its GET names no page
+  const listed = (req, res) => { if (owner(req, res)) res.json({ on: on(), ...store.list() }); };
+  const requested = (req, res) => {
     if (!owner(req, res)) return;
     const q = store.requestView(req.params.id);
     if (!q) return res.status(404).json({ ok: false, code: 'request_ended', error: 'this request ended: add the frontend again' });
     res.json({ ok: true, request: q, on: on() });
-  });
+  };
+  app.get('/api/frontends', listed);
+  app.post('/api/frontends/read', listed);
+  app.post('/api/frontends/word', act((req, pressed) => (on() ? { ...store.mintWord({ pressed }), address: address() } : { ok: false, code: 'frontends_off', error: 'Paired frontends are off — turn on «Paired frontends» in Settings first' })));
+  app.get('/api/frontends/requests/:id', requested);
+  app.post('/api/frontends/requests/:id/read', requested);
   app.post('/api/frontends/requests/:id/pin', act((req, pressed) => store.pin(req.params.id, { perMinute: body(req).perMinute, by: handleOf(req), pressed })));
   app.post('/api/frontends/requests/:id/refuse', act((req, pressed) => store.refuse(req.params.id, { pressed })));
   app.post('/api/frontends/:id/rename', act((req, pressed) => store.setName(req.params.id, body(req).name, { pressed })));

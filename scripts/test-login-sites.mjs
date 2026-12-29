@@ -495,7 +495,7 @@ console.log('④ THE STORE over a REAL vault engine — the add, the fill on the
       (() => { const was = GRANTS, from = 'const g = ownRowOf({ origin: ownLogin.origin, user: ownLogin.user, grants: loginRows }, sc);'; if (!was.includes(from)) throw new Error('mutant anchor missing: the dialog\'s own-row read');
         GRANTS = was.replace(from, 'const g = loginRows.find((x) => x && !x.unknown && x.scope === sc);'); try { return pins(ROW, RT)[0]; } finally { GRANTS = was; } })(),   // stale-pins: kept — the release's first-scope read, rebuilt on purpose
       pins(ROW.replace(/chipSiteOf\(entry, g\)/g, 'null'), RT)[1],
-      pins(ROW, RT.replace("{ user: String(req.query.user || ''), subjects: subjects() })", "{ user: String(req.query.user || '') })"))[2],   // stale-pins: kept — a red control that rebuilds the pre-cure route (no roster) on purpose
+      pins(ROW, RT.replace("{ user: String(a.user || ''), subjects: subjects() })", "{ user: String(a.user || '') })"))[2],   // stale-pins: kept — a red control that rebuilds the pre-cure route (no roster) on purpose
     ];
     const pageId = (w) => /sessions\.push\(\{ subject: `session:\$\{cid\}`[^\n]*webuiId: String\(s\._webuiId \|\| id\)/.test(w);
     real.push(pageId(WIRE)); red.push(pageId(WIRE.replace("webuiId: String(s._webuiId || id) /* lane login-request-card: a grant written under its page id names it too */, ", '')));

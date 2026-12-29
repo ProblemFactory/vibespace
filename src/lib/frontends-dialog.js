@@ -1,6 +1,6 @@
 // «Paired frontends» (row B-3dc8 P2 U2a — lane bl-tests-chrome, 主开发 r8757 / r8764; the second ten lines, line 1). ONE mount
 // function, opened from Settings (the `frontends.pairing` row's door): a dialog drawn in the modal shell, the list of the paired
-// frontends from the server-owned mirror `frontends` (and GET /api/frontends), and «Add a frontend» (the one-time word, shown once).
+// frontends from the server-owned mirror `frontends` (and POST /api/frontends/read), and «Add a frontend» (the one-time word, shown once).
 //   · Each row: the name it calls itself, in quotes, as TEXT («a frontend with no name» when it gave none); the origin its browser
 //     stated, or «not a web page: no origin»; its KEY WORDS large; when it was pinned, or revoked; when it was last seen; its requests
 //     this minute against its limit, or «at its limit until …»; «Rename», «Limit», «Revoke» (a pinned one) or «Forget» (a revoked one).
@@ -18,7 +18,7 @@
 //   · Each frontend — and each pairing request — is a BOUNDED row of its own (public/style.css), so a person sees where one ends (r8901 (4)).
 // Every string a frontend supplied (its name, its origin) is drawn as TEXT (textContent), never markup.
 import { t } from './i18n.js';
-import { fetchJson, showToast, createModalShell, getStateSync } from './utils.js';
+import { fetchJson, showToast, createModalShell, getStateSync, readAnswer } from './utils.js';
 import { btn, el } from './channel-chrome.js';
 import { stampAt, clockOf } from './page-time.js';   // the ONE formatter of a time a person reads
 import { follow, layRows, settle } from './person-input.js';
@@ -129,7 +129,7 @@ export function openFrontendsDialog() {
   const addBtn = btn(t('Add a frontend'), async () => drawWord(wordHost, await post('/api/frontends/word')), 'frontends-add');
   shell.body.append(intro, list, addBtn, wordHost);
   async function refresh() {
-    const mine = ++asked, r = await fetchJson('/api/frontends');
+    const mine = ++asked, r = readAnswer(await fetchJson('/api/frontends/read', { method: 'POST' }));
     if (!live || mine < drawn) return;   // a newer answer is drawn already
     drawn = mine;
     const why = r && (r.unread || r.error);   // the store held, or the read itself failed: said as NOT READ, never as an empty list

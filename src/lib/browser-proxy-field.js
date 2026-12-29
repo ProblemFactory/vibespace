@@ -48,7 +48,7 @@ export function mountProxyField(container, { proxy = '', credential = '', fetchJ
     newRows.style.display = a.ok && a.value && sel.value === NEW ? '' : 'none';
   };
   draw();
-  Promise.resolve(typeof fetchJson === 'function' ? fetchJson('/api/vault/proxy-logins') : null).then((r) => { if (r && Array.isArray(r.logins)) { logins = r.logins; loaded = true; } else loaded = false; draw(); }, () => { loaded = false; draw(); });
+  Promise.resolve(typeof fetchJson === 'function' ? fetchJson('/api/vault/proxy-logins/read', { method: 'POST' }) : null).then((r) => { if (r && Array.isArray(r.logins)) { logins = r.logins; loaded = true; } else loaded = false; draw(); }, () => { loaded = false; draw(); });
   addr.addEventListener('input', draw);
   sel.addEventListener('change', () => { want = sel.value === NEW ? want : sel.value; draw(); if (sel.value === NEW) setTimeout(() => { try { user.focus(); } catch { /* none */ } }, 0); });
   async function read() {

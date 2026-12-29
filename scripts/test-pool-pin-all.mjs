@@ -345,10 +345,10 @@ console.log('§5 THE PERSON\'s PRESS — the tree\'s one verdict, asked first by
   const isAgentBearer = (r) => /^Bearer\s+(vsst_|jbt_)/i.test(String((r.headers && r.headers.authorization) || ''));   // the single pin route's own check, as it stands
   ok(isAgentBearer(req(tok('vsak_'))) === false, 'RED: the single pin route\'s own check lets an automation key through — the press asks the tree\'s one verdict instead');
   const routes = fs.readFileSync(path.join(REPO, 'src/server/account-usage-routes.js'), 'utf8');
-  const get = routes.slice(routes.indexOf("app.get('/api/accounts/:poolId/pin-all'"), routes.indexOf("app.post('/api/accounts/:poolId/pin-all'"));
+  const get = routes.slice(routes.indexOf('const pinAllPlan = (req, res) => {'), routes.indexOf("app.post('/api/accounts/:poolId/pin-all'"));
   const post = routes.slice(routes.indexOf("app.post('/api/accounts/:poolId/pin-all'"), routes.indexOf('// ── Long-lived token (oat01'));
-  ok(get.length > 0 && post.length > 0 && /^[^]*?if \(!pinAllPerson\(req, res\)\) return;[^]*?engine\.pinAllPlan\(/.test(get) && /^[^]*?if \(!pinAllPerson\(req, res\)\) return;[^]*?engine\.(pinAll|clearPinsTo)\(/.test(post),
-    'both routes (the plan\'s read and the press) ask the person first, before the engine');
+  ok(get.length > 0 && post.length > 0 && get.includes("app.get('/api/accounts/:poolId/pin-all', pinAllPlan);") && get.includes("app.post('/api/accounts/:poolId/pin-all/read', pinAllPlan);") && /^[^]*?if \(!pinAllPerson\(req, res\)\) return;[^]*?engine\.pinAllPlan\(/.test(get) && /^[^]*?if \(!pinAllPerson\(req, res\)\) return;[^]*?engine\.(pinAll|clearPinsTo)\(/.test(post),
+    'both routes (the plan\'s read, by its two roads, and the press) ask the person first, before the engine');
 }
 
 console.log('§6 NOTHING ASKS THE VENDOR — the press\'s own block');

@@ -1,6 +1,6 @@
 // «WHAT IT MAY USE» IN SESSION PROPERTIES (unit what-it-may-use — the owner, 2026-11-17: «话说现在似乎没办法根据对话看到它到底
 // 有什么channel之类的权限？»). Everything ONE existing conversation may use NOW, door by door, BY WHAT (itself, a Task Group it
-// is in, every agent) and where a 「除了」 takes it out — READ from GET /api/may-use (the hub judges with each door's own
+// is in, every agent) and where a 「除了」 takes it out — READ from POST /api/may-use/read (the hub judges with each door's own
 // verdict; src/server/may-use.js), DRAWN with the New Session form's own rows (src/lib/may-use-rows.js) in the owner's order
 // (sessions, channels, browser, vault, keys, exits, windows, the built-ins last).
 //   · ANSWERABLE WHERE IT APPEARS: every row has its door — the resource's own dialog (a profile's «Who can use it», a
@@ -11,7 +11,7 @@
 //   · UNKNOWN IS SAID: not running ⇒ judged by what is stored for it (one line); its Task Groups unreadable ⇒ «unknown».
 //   · LIVE: the grants store's mirror (StateSync 'grants' — every landed write) and the Task Groups' updates re-ask, coalesced.
 //   · ITS OWN CONTAINER decides the shape: the form's accordion below MAY_USE_NARROW_PX, its cards above (280–1440 px).
-import { escHtml, fetchJson, showToast, getStateSync } from './utils.js';
+import { escHtml, fetchJson, showToast, getStateSync, readAnswer } from './utils.js';
 import { t, resolveLang } from './i18n.js';
 import { UI_ICONS } from './icons.js';
 import { sessionDisplayName } from '../session-name.js';
@@ -49,9 +49,9 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
   async function refresh() {
     const ref = getRef(); if (!ref || !ref.sessionKey) return;
     const seq = ++st.seq;
-    const q = new URLSearchParams({ key: ref.sessionKey, ...(ref.webuiId ? { webuiId: ref.webuiId } : {}) });
+    const q = { key: ref.sessionKey, ...(ref.webuiId ? { webuiId: ref.webuiId } : {}) };
     // r5746 unit two: the store's own list beside the hub's verdict — the keys row draws EVERY key as the form's tick
-    const [r, kl] = await Promise.all([fetchJson(`/api/may-use?${q}`), fetchJson('/api/automation/keys')]);
+    const [r, kl] = (await Promise.all([fetchJson('/api/may-use/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(q) }), fetchJson('/api/automation/keys/read', { method: 'POST' })])).map((x) => readAnswer(x));
     if (!st.alive || seq !== st.seq || press.wait(refresh)) return;
     st.ticked = (r && r.ok && r.ticked) || null;
     if (r && r.ok && r.view) { st.data = r.view; st.error = null; } else st.error = r && r.code === 'window_nobody' ? (r.chat ? t('This chat went on with a new conversation, and nothing is granted to it yet. The chat itself says why.') : t('This terminal runs another conversation than its own: nothing is granted to it now. The terminal itself says how to go on.')) : (r && (r.error || r.code)) || t('server unreachable');   // row B-0848

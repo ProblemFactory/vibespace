@@ -24,7 +24,7 @@ const keyOfEntry = (e) => (e && e.kind === 'everyone' ? 'everyone' : e && e.kind
 
 /** The window's web-login facts: every login's grants + the picker's subjects (never a password). */
 export async function loadLogins() {
-  const r = await fetchJson('/api/vault/web-logins');
+  const r = await fetchJson('/api/vault/web-logins/read', { method: 'POST' });
   return r && r.ok ? r : null;
 }
 function principalName(e, data) {

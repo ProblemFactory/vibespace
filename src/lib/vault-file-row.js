@@ -243,7 +243,7 @@ function showDecryptDialog(row) {
   let sig = null;
   const drawWho = (h) => { who.textContent = ''; for (const l of whoMayUseWords(h)) who.append(mk('div', '', l)); sig = h && typeof h.sig === 'string' ? h.sig : null; };
   who.append(mk('div', '', t('Reading who may use it…')));
-  ready.then((shell) => { if (shell) fetchJson(`/api/vault/files/${encodeURIComponent(id)}/holders`).then((h) => drawWho(h && h.ok ? h : { unknown: true }), () => drawWho({ unknown: true })); });   // read FRESH when the form OPENS (r6120; §103 r4: a keyed form may wait behind the open one)
+  ready.then((shell) => { if (shell) fetchJson(`/api/vault/files/${encodeURIComponent(id)}/holders/read`, { method: 'POST' }).then((h) => drawWho(h && h.ok ? h : { unknown: true }), () => drawWho({ unknown: true })); });   // read FRESH when the form OPENS (r6120; §103 r4: a keyed form may wait behind the open one)
   const pass = document.createElement('input'); pass.type = 'password'; pass.className = 'vault-pw vault-file-decrypt-pass'; pass.autocomplete = 'off'; pass.spellcheck = false; pass.setAttribute('aria-label', t('Its passphrase'));
   const label = mk('label', 'vault-secret-field'); label.append(mk('span', 'vault-secret-label', t('Its passphrase')), pass);
   const err = mk('div', 'vault-secret-error'); err.setAttribute('role', 'status');

@@ -1,7 +1,7 @@
 // PURE — the Connections dialog's reads and refusals (row B-2565 «Connections», U4's follow, lane bl-windows, 主开发 r10989). The page
 // (src/lib/connections-dialog.js) draws from these answers; scripts/test-connections-record.mjs ④ judges them with their reds.
 //   · EACH READ HAS THREE STATES (MUST 3): read and none, read and some, NOT READ — and «none» only of what was read WHOLE (MUST 2).
-//     The record: the route's ONE pass over the whole ring for every declared connection (GET /api/connections/record), or not read
+//     The record: the route's ONE pass over the whole ring for every declared connection (POST /api/connections/record/read), or not read
 //     (its 503 by name, a fetch that failed). Who may use it: the grants mirror in, or still loading, or not read (its start failed,
 //     or the hub says its grants store is held).
 //   · A GRANT SAVE's REFUSAL IS SAID IN THE GRANTS STORE's OWN WORDS (MUST 1): its own kinds, never the connections store's table;

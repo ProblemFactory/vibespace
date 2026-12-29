@@ -192,6 +192,7 @@ export default {
   "Drawing the diagram…": "図を描画中…",
   "This diagram shows a picture from {where} — VibeSpace draws nothing from outside": "この図は {where} の画像を参照しています — VibeSpace は外部から何も読み込みません",
   "This action came from another site and was refused": "この操作は別のサイトから来たため拒否しました",
+  "VibeSpace answers this only to you, on its own page; this request was refused": "VibeSpace はこれを自分のページで、あなたにだけ答えます。この要求は拒否されました", // row B-fa62
   "This read {vendor} directly, not through VibeSpace channels — no channel card, read marker or budget record; vibespace-channels read would have them.": "今回は {vendor} を直接読みました（VibeSpace のチャンネル経由ではありません）— チャンネルカード・既読マーク・予算記録はありません。vibespace-channels read なら残ります。",
   "this conversation": "この会話",
   "{what} is running — click for the live view": "{what} が実行中 —— クリックでライブビュー",

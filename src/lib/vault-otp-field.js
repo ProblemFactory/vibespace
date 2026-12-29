@@ -96,7 +96,7 @@ export function otpField(input, { addCode = null } = {}) {
     if (loading && !fresh) return loading;
     const my = ++gen;
     facts.reading = true;
-    loading = fetchJson('/api/vault/totp').then((r) => {
+    loading = fetchJson('/api/vault/totp/read', { method: 'POST' }).then((r) => {
       if (my !== gen) return;
       const locked = !!(r && !r.ok && /vault_locked/.test(String(r.code || '')));
       Object.assign(facts, { loaded: true, failed: !(r && r.ok) && !locked, locked, state: r && r.ok ? r.state || null : locked ? 'locked' : null, names: r && r.ok ? entriesOf(r) : [] });

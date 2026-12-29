@@ -759,20 +759,20 @@ console.log('⑩ SAY THE WAIT (lane vault-slow-load — inc-mvk5jyv3; zh): from 
   await closeVaultWindow();
   await sleep(300);
   // the window's OPEN: the list held 700 ms
-  await hold('*/api/vault/contents');
+  await hold('*/api/vault/contents/read');
   const t0 = await evalJs(`(() => { const t = performance.now(); app.replayOpenSpec({ action: 'openVault' }); return t; })()`);   // its reads start inside the call
-  const heldList = await heldOf('/api/vault/contents');
+  const heldList = await heldOf('/api/vault/contents/read');
   await sleep(700);
   const wL = await waitOf('.vw-list');
   const early = await evalJs(`performance.getEntriesByType('resource').filter((e) => e.startTime >= ${t0}).map((e) => new URL(e.name).pathname)`);
   check('⑩ the open, the list held: it SAYS 「正在读取保险库…」 with a spinner (the owner\'s blank list on a busy hub)', !!heldList && !!wL && gateOf(wL.shown) && gateOf(wL.spin) && wL.text === '正在读取保险库…', wL);
-  check('⑩ … the keys\' grants were asked WHILE the list is out (one round trip, not two)', verdictOf(early.includes('/api/automation/keys')), early);
+  check('⑩ … the keys\' grants were asked WHILE the list is out (one round trip, not two)', verdictOf(early.includes('/api/automation/keys/read')), early);
   await release(heldList);
   check('⑩ the answer ⇒ the rows, and the wait line is gone', !!(await until(`!!document.querySelector(${JSON.stringify(ROW_INT)}) && !document.querySelector('.vw-list .vault-wait')`, { timeout: 15000 })));
   await unhold();
   await sleep(600);
   const opened = await evalJs(`performance.getEntriesByType('resource').filter((e) => e.startTime >= ${t0}).map((e) => new URL(e.name).pathname + new URL(e.name).search)`);
-  check('⑩ the window loads what it shows: the open never asks the chat accounts (/api/channels)', gateOf(opened.includes('/api/vault/contents')) && !opened.some((u) => u.startsWith('/api/channels')), opened);
+  check('⑩ the window loads what it shows: the open never asks the chat accounts (/api/channels)', gateOf(opened.includes('/api/vault/contents/read')) && !opened.some((u) => u.startsWith('/api/channels')), opened);
   const ring = await evalJs(`typeof window.__vsFetchTimings === 'function' ? window.__vsFetchTimings() : null`);
   const listT = Array.isArray(ring) ? ring.filter((r) => r.route === '/api/vault/contents').pop() : null;
   check('⑩ the page\'s request ring (what an incident snapshot carries) has the held list\'s real wait — route + ms, no query', !!listT && listT.ms >= 600 && Object.keys(listT).join() === 'at,route,ms' && ring.length <= 20 && verdictOf(ring.every((r) => !/[?#]/.test(r.route))), { listT, n: ring && ring.length });
@@ -798,7 +798,7 @@ console.log('⑩ SAY THE WAIT (lane vault-slow-load — inc-mvk5jyv3; zh): from 
   // 审计… of the automation key
   await hold('*/api/automation/keys/*/audit*');
   await evalJs(`(() => { const b = document.querySelector('.vw-row[data-store="automation"] .vw-ak-audit'); if (b) b.click(); return !!b; })()`);
-  const heldAu = await heldOf(/^\/api\/automation\/keys\/[^/]+\/audit$/);
+  const heldAu = await heldOf(/^\/api\/automation\/keys\/[^/]+\/audit\/read$/);
   await sleep(300);
   const wA = await waitOf('#vault-ak-audit');
   check('⑩ 审计… held: the dialog says 「正在读取审计记录…」 with a spinner', !!heldAu && !!wA && gateOf(wA.spin) && wA.text === '正在读取审计记录…', { held: !!heldAu, wA });

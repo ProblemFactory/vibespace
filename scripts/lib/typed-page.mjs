@@ -77,7 +77,8 @@ export async function typedPage(name, { copies, probe, synced = false }) {
     ts.ears = []; ts.deaf = () => { ts.ears.push(...app.ws.globalHandlers.splice(0)); }; ts.hears = () => { app.ws.globalHandlers.unshift(...ts.ears.splice(0)); };   // (no word of the hub's reaches the page between the two)
     ts.go = () => { ts.hold = null; for (const f of ts.held.splice(0)) f(); };
     window.fetch = (u, o) => {
-      const p = new URL(String((u && u.url) || u), location.origin).pathname, m = (o && o.method) || 'GET', at = m + ' ' + p, on = ts.on[at];
+      const way = new URL(String((u && u.url) || u), location.origin).pathname, read = !!o && o.method === 'POST' && /^\\/api\\/(?:vault|automation|may-use|accounts|hosts|connections|frontends)\\/(?:.+\\/)?read$/.test(way);   // a person's read is a POST at «<its path>/read» (row B-fa62): a scene names it as the GET it was
+      const p = read ? way.slice(0, -5) : way, m = read ? 'GET' : (o && o.method) || 'GET', at = m + ' ' + p, on = ts.on[at];
       ts.asked[at] = (ts.asked[at] || 0) + 1;
       if (m !== 'GET') { let body = null; try { body = JSON.parse(o.body); } catch { } ts.sent.push({ to: p, body }); }
       const a = typeof on === 'function' ? on() : on;   // (what the hub knew as it was asked, this ask with it, however late it answers)

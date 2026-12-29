@@ -220,15 +220,18 @@ function create({
     return { ok: true, view, ...tickedOf(fr.facts), ms: { total, facts: fr.ms == null ? null : Math.round(fr.ms * 10) / 10, swept: fr.swept, parts: Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, Math.round(v.ms * 10) / 10])) } };
   }
   function mount(app, { personVerdict }) {
-    app.get('/api/may-use', async (req, res) => {
+    /** a person's read: who asks, then `of(what was asked)`, then how it is answered */
+    const read = (of) => async (req, res) => {
       const pv = personVerdict(req);
       if (!pv.ok) return res.status(403).json({ ok: false, code: pv.code, error: pv.code === 'human_only' ? 'only a person reads what a conversation may use — an agent lists what it may use with its own tools' : 'this answers this instance\'s own page only' });
       try {
-        const r = await viewFor(str(req.query && req.query.key), { webuiId: str(req.query && req.query.webuiId) });
+        const r = await of(require('../routes/vault.js').askedOf(req));
         if (!r.ok) return res.status(r.code === 'not_found' ? 404 : r.code === 'list_paused' || r.code === 'window_nobody' ? 409 : 400).json(r);
         res.json(r);
       } catch (e) { log(`[may-use] failed: ${e && e.message}`); res.status(500).json({ ok: false, code: 'failed', error: 'what it may use could not be read — try again' }); }
-    });
+    };
+    app.get('/api/may-use', read((a) => viewFor(str(a.key), { webuiId: str(a.webuiId) })));
+    app.post('/api/may-use/read', read((a) => viewFor(str(a.key), { webuiId: str(a.webuiId) })));   // the page's road (src/routes/vault.js askedOf)
     app.post('/api/may-use/ticked', async (req, res) => {
       const pv = personVerdict(req);
       if (!pv.ok) return res.status(403).json({ ok: false, code: pv.code, error: pv.code === 'human_only' ? 'only a person gives a conversation what was ticked for it, or lets it go' : 'this answers this instance\'s own page only' });

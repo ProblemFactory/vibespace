@@ -102,8 +102,8 @@ const web = express();
 web.use(express.json());
 web.get('/style.css', (req, res) => res.type('css').send(CSS));
 web.get('/ui.js', (req, res) => res.type('js').send(fs.readFileSync(path.join(dir, 'ui.js'))));
-web.get('/api/vault/totp', (req, res) => res.json({ ok: true, state: 'unlocked', entries: [{ name: 'mail-2fa', grants: [] }, { name: 'shop-2fa', grants: [] }] }));   // names only
-web.get('/api/vault/web-logins', (req, res) => res.json(over ? dataOver(over) : DATA));
+web.post('/api/vault/totp/read', (req, res) => res.json({ ok: true, state: 'unlocked', entries: [{ name: 'mail-2fa', grants: [] }, { name: 'shop-2fa', grants: [] }] }));   // names only
+web.post('/api/vault/web-logins/read', (req, res) => res.json(over ? dataOver(over) : DATA));
 web.post('/api/vault/web-logins/grants', (req, res) => {
   posted.push({ url: req.url, body: req.body });
   if (!over) return res.json({ ok: true, resource: 'x' });

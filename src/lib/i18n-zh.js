@@ -192,6 +192,7 @@ export default {
   "Drawing the diagram…": "正在绘制图…",
   "This diagram shows a picture from {where} — VibeSpace draws nothing from outside": "这张图引用了 {where} 的图片 —— VibeSpace 不从外部加载任何内容",
   "This action came from another site and was refused": "这次操作来自别的站点，已拒绝",
+  "VibeSpace answers this only to you, on its own page; this request was refused": "VibeSpace 只在它自己的页面上回答你这件事；这次请求被拒绝了", // row B-fa62: a person's read refused, alone or as the reason inside a sentence
   "This read {vendor} directly, not through VibeSpace channels — no channel card, read marker or budget record; vibespace-channels read would have them.": "这次直接读了 {vendor}，没经过 VibeSpace 频道 — 没有频道卡片、已读标记和预算记录；用 vibespace-channels read 会有。",
   "this conversation": "本对话",
   "{what} is running — click for the live view": "{what} 正在运行 —— 点击打开实时视图",

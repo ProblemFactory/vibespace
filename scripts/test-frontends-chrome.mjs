@@ -189,7 +189,7 @@ try {
   };
   // the list's answer, PLANTED in the page (the count is U3's; the held answer is the store's own words) — the real answer otherwise
   const plantFetch = (mode) => `(() => { const real = window.__realFetch || (window.__realFetch = window.fetch.bind(window)); window.fetch = async (u, o) => {
-    const r = await real(u, o); if (String(u) !== '/api/frontends' || (o && o.method && o.method !== 'GET')) return r;
+    const r = await real(u, o); if (String(u) !== '/api/frontends/read') return r;   // (the page's own read of the list, a POST since row B-fa62)
     const b = await r.clone().json();
     if (${J(mode)} === 'drop') throw new TypeError('Failed to fetch');   // the read dropped on its way (planted)
     if (${J(mode)} === 'empty') return new Response(JSON.stringify({ on: true, frontends: [], pinned: 0, max: 32 }), { status: 200, headers: { 'Content-Type': 'application/json' } });

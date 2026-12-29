@@ -133,7 +133,7 @@ try {
     const app = { get: (p, f) => { h['GET ' + p] = f; }, post: (p, f) => { h['POST ' + p] = f; }, put: (p, f) => { h['PUT ' + p] = f; }, delete: (p, f) => { h['DELETE ' + p] = f; } };
     mod.registerConnectionRoutes(app, { store: st, serverSetting: (k) => (k === 'connections.cliLogins' ? on : undefined), getGrants: () => gr, getRecord: () => rec,
       activeSessions: SESS, getJobs: () => ({ ready: jobsReady, jobs: new Map([['j-a', { id: 'j-a', name: 'standin-job' }]]), labelOf: (j) => 'job ' + j.name }) });
-    return async (key, headers, body = {}, params = {}, query = {}) => { const res = { statusCode: 200, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } }; await h[key]({ headers, body, params, query }, res); return res; };
+    return async (key, headers, body = {}, params = {}, query = {}) => { const res = { statusCode: 200, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } }; await h[key]({ method: key.split(' ')[0], headers, body, params, query }, res); return res; };
   };
   const call = harness(RT), callOff = harness(RT, { on: false });
   const put = await call('PUT /api/connections/:id/grant', PAGE, { to: [{ kind: 'conversation', key: CA }], except: [], base: '' }, { id: cid });
@@ -165,6 +165,9 @@ try {
   const gc = g.body && g.body.connections && g.body.connections[cid];
   ok(g.statusCode === 200 && !!gc && J(gc.lines.map((l) => l.who)) === J(['standin-wa', null, 'job standin-job']) && !!gc.lastUsed && gc.lastUsed.who === 'standin-wa' && !J(g.body).includes(PLANT) && gB.statusCode === 403 && gB.body.code === 'owner_only',
     '③ THE RECORD (r10989 MUST 2): ONE answer for every declared connection — its newest «used» line and newest lines, each with the name THIS hub holds now (a running conversation\'s, a listed job\'s label; none for one not running) — the person\'s page only', g.body);
+  { const pers = [], REC = { summary: async (o) => { pers.push(o.per); return SUM; } }, HTTP = { host: PAGE.host, origin: `http://${PAGE.host}` }, one = harness(RT, { rec: REC });   // row B-fa62: the page's road; how many lines is asked in the body
+    const gP = await one('POST /api/connections/record/read', HTTP, { per: 5 }), gG = await one('GET /api/connections/record', PAGE, {}, {}, { per: '7' }), gN = await one('GET /api/connections/record', { host: PAGE.host });
+    ok(gP.statusCode === 200 && J(gP.body) === J(g.body) && gG.statusCode === 200 && gN.statusCode === 403 && J(pers) === J([5, 7]), '③ over plain http the page has the same record by POST (its GET names no page: 403); each road takes how many lines from where it is asked', [gP.statusCode, gN.statusCode, pers]); }
   const gHeld = await harness(RT, { jobsReady: false })('GET /api/connections/record', PAGE);
   ok(gHeld.statusCode === 200 && J(gHeld.body.connections[cid].lines.map((l) => l.who)) === J(['standin-wa', null, null]), '③ while the jobs engine holds (not ready), a job line is drawn with no name — never a guess from a record the engine cannot vouch for', gHeld.body);
   const gBad = await harness(RT, { rec: { summary: async () => { throw Object.assign(new Error('planted'), { code: 'EISDIR' }); } } })('GET /api/connections/record', PAGE);
@@ -265,7 +268,7 @@ try {
     'src/lib/new-session-form.js grants': { kind: 'trigger', n: 1, why: 'the form re-reads its own GETs (reread); no pick is built from the mirror' },
     'src/lib/team-places.js grants': { kind: 'trigger', n: 1, why: 'who has a thing through a team is GET /api/teams/places, what could not be read said there; the mirror only asks for it again' },
     'src/lib/team-uses.js grants': { kind: 'trigger', n: 1, why: 'the list is GET /api/teams/:id/uses (the hub judges each door), what could not be read said there; the mirror only asks for it again' },
-    'src/lib/frontends-dialog.js frontends': { kind: 'trigger', n: 1, why: 'the list is GET /api/frontends; the mirror only asks a refresh' },
+    'src/lib/frontends-dialog.js frontends': { kind: 'trigger', n: 1, why: 'the list is POST /api/frontends/read; the mirror only asks a refresh' },
     'src/lib/browser-peer-links.js peer-link-copies': { kind: 'trigger', n: 1, why: 'the list is GET /api/browser/peer-links (its unread said); the mirror only asks a refresh' },
     'src/lib/doc-window-ui.js drafts': { kind: 'reads', n: 1, pin: "if (!sync || !(await sync.init('drafts')) || signal.aborted) return;", why: 'the Doc window leaves the browser\'s old copy alone on false' },
     'src/lib/feedback-sheet.js STORE': { kind: 'reads', n: 1, pin: 'if (ok === false) loading = null;', why: 'a failed first load is asked again at the next open; «No reports yet» is unread while held' },

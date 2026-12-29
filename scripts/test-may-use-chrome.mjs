@@ -254,6 +254,8 @@ console.log('— ⑧ r5746 unit two: the keys are the New Session form\'s ticks 
 console.log('— ⑦ the route refuses an agent\'s own token');
 const agent = await j('GET', `/api/may-use?key=${encodeURIComponent(KEY)}`, null, { Authorization: `Bearer ${token}` });
 check('GET /api/may-use with the conversation\'s own vsst_: 403 human_only, the token never echoed', agent.status === 403 && agent.json && agent.json.code === 'human_only' && !JSON.stringify(agent.json).includes(token), agent);
+const agentPost = await j('POST', '/api/may-use/read', { key: KEY }, { Authorization: `Bearer ${token}` });
+check('…and by the page\'s own road, POST /api/may-use/read: refused the same', agentPost.status === 403 && agentPost.json && agentPost.json.code === 'human_only' && !JSON.stringify(agentPost.json).includes(token), agentPost);
 const page = await evalJs(`fetch('/api/may-use?key=' + encodeURIComponent(${JSON.stringify(KEY)})).then((r) => r.status)`);
 check('the same read from the page itself (the cookie): 200', page === 200, page);
 
@@ -405,7 +407,7 @@ console.log('— ㉓ B-1bdf unit 2a: a paired machine\'s conversation — «Sign
     let m = null; try { m = JSON.parse(d); } catch { return; }
     if (!m || m.method !== 'Fetch.requestPaused') return;
     const { requestId, request } = m.params; let body = null;
-    try { const u = new URL(request.url); if (serve && u.pathname === '/api/may-use' && u.searchParams.get('key') === KEY) body = serve.mayUse; else if (serve && u.pathname === '/api/user-todos' && request.method === 'GET') body = TODOS; } catch { body = null; }
+    try { const u = new URL(request.url); if (serve && u.pathname === '/api/may-use/read' && JSON.parse(request.postData || '{}').key === KEY) body = serve.mayUse; else if (serve && u.pathname === '/api/user-todos' && request.method === 'GET') body = TODOS; } catch { body = null; }
     try { if (body) await cdp('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(body)).toString('base64') }); else await cdp('Fetch.continueRequest', { requestId }); } catch { }
   };
   sock.on('message', onPaused);

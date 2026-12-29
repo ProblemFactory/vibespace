@@ -238,6 +238,9 @@ const routes = async () => {
   const u = await H.call('PUT /api/connections/:id', PAGE, { label: 'Renamed' }, { id }), uB = await H.call('PUT /api/connections/:id', BEARER, { label: 'x' }, { id });
   const dB = await H.call('DELETE /api/connections/:id', BEARER, {}, { id }), d = await H.call('DELETE /api/connections/:id', PAGE, {}, { id });
   ok(g.statusCode === 200 && g.body.on === true && Array.isArray(g.body.connections), '④ the person\'s page reads the list', g.body);
+  // row B-fa62: over plain http the page's GET carries neither header (gN) and its POST an Origin
+  const HTTP = { host: 'hub.example.test', origin: 'http://hub.example.test' }, gP = await H.call('POST /api/connections/read', HTTP), gPB = await H.call('POST /api/connections/read', { ...HTTP, authorization: BEARER.authorization }), gPN = await H.call('POST /api/connections/read', {});
+  ok(gP.statusCode === 200 && JSON.stringify(gP.body) === JSON.stringify(g.body) && [gPB, gPN].every((r) => r.statusCode === 403 && r.body.code === 'owner_only'), '④ the page over plain http reads the same list by POST; a token caller and a request with no mark of the page are refused there too', [gP.statusCode, gPB.statusCode, gPN.statusCode]);
   ok([gB, pB, uB, dB].every((r) => r.statusCode === 403 && r.body.code === 'owner_only') && gN.statusCode === 403 && gN.body.code === 'owner_only', 'r6784 (2) / ④: a token caller is refused BY NAME on the list read and on every write (owner_only); a request with no mark of the owner\'s page too', [gB, pB, uB, dB, gN].map((r) => [r.statusCode, r.body.code]));
   ok(p.statusCode === 200 && p.body.ok && u.statusCode === 200 && u.body.row.label === 'Renamed' && d.statusCode === 200 && d.body.removed === id, 'the person\'s page declares, edits and removes', [p.statusCode, u.statusCode, d.statusCode]);
   const Hoff = harness(CR, { on: false, store: st });

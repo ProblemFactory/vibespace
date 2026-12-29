@@ -162,7 +162,7 @@ window.ready = true;`;
     if (ctl) { if (ctl[1] === 'vault') vaultSt = ctl[2]; else if (ctl[2] === 'end') fillOn = false; else { fillOn = true; fillId = `wf-9e8d7c${(0x6b + newN++).toString(16)}`; rows = ROWS0(); } return json(r, { ok: true, id: fillId }); }   // each new fill its own id (B, C, D …)
     if (u.pathname === '/api/desktop/apps/da-one/fill' && q.method === 'GET' && failReads > 0) { failReads--; readsFailed++; readsAll++; r.writeHead(502, { 'content-type': 'text/plain' }); r.end('bad gateway (test)'); return; }
     if (u.pathname === '/api/desktop/apps/da-one/fill' && q.method === 'GET') { readsAll++; return json(r, { ok: true, fill: fillOn ? viewOf() : null }); }
-    if (u.pathname === '/api/vault/contents') { await sleep(150); served++; return json(r, vaultSt === 'unlocked' ? { ok: true, state: 'unlocked', rows: CONTENTS } : { ok: true, state: vaultSt, stores: [], rows: [] }); }   // the entries arrive AFTER the fold opened (the redraw the taken panel lost it to)
+    if (u.pathname === '/api/vault/contents/read') { await sleep(150); served++; return json(r, vaultSt === 'unlocked' ? { ok: true, state: 'unlocked', rows: CONTENTS } : { ok: true, state: vaultSt, stores: [], rows: [] }); }   // the entries arrive AFTER the fold opened (the redraw the taken panel lost it to)
     if (u.pathname === '/api/desktop/apps/da-one/fill/rows' && q.method === 'POST') {
       const op = await body(q);
       if (changed(op)) return refuseChanged();

@@ -1,6 +1,6 @@
 // «Connections» (row B-2565 «Connections», unit U4 «the grant a person sets, and the record» — lane bl-windows, 主开发 r10857). ONE mount
 // function, opened from Settings (the Connections switch row's door): THE DECLARATION's OWN SURFACE, drawn in the modal shell.
-//   · THE LIST — one bounded row a declared connection, from the server-owned mirror `connections` (and GET /api/connections): its label,
+//   · THE LIST — one bounded row a declared connection, from the server-owned mirror `connections` (and POST /api/connections/read): its label,
 //     its command, a state CHIP (signed in / signed out / unknown; the expiry as the tool stated it; as of when — a chip, never a door),
 //     «last used» (the record's newest `used` line, the conversation or job by the hub's own name), and THE NAMES A HAND-OUT HELD BACK
 //     (which name, why, since when — never the value) with what the person does about it.
@@ -18,7 +18,7 @@
 //     own words in place of the rows, no press. A press that fails — said on its row (kept across redraws) and as a toast: never silent.
 // Every string a person or a tool wrote (a label, a command, a name, a field) is drawn as TEXT (textContent), never markup.
 import { t } from './i18n.js';
-import { fetchJson, showToast, createModalShell, getStateSync, showConfirmDialog } from './utils.js';
+import { fetchJson, showToast, createModalShell, getStateSync, showConfirmDialog, readAnswer } from './utils.js';
 import { btn, el, icon } from './channel-chrome.js';
 import { stampAt } from './page-time.js';   // the ONE formatter of a time a person reads
 import { principalPicker, rosterFromApp } from './principal-picker.js';
@@ -373,7 +373,7 @@ export function openConnectionsDialog(app) {
   async function refresh() {
     const my = ++gen; lastAt = Date.now();
     if (mirror !== 'in') await askGrants();   // r11052: a failed start is never stuck — asked again here, at every refresh
-    const [r, rec] = await Promise.all([fetchJson('/api/connections'), fetchJson('/api/connections/record?per=5')]);
+    const [r, rec] = (await Promise.all([fetchJson('/api/connections/read', { method: 'POST' }), fetchJson('/api/connections/record/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ per: 5 }) })])).map((x) => readAnswer(x));
     if (!live || my !== gen) return;   // r10989 S1: the newest draw wins — an older answer never draws over a newer one
     list.replaceChildren();
     const why = r && (r.unread || r.error);   // the store held, or the read itself failed: said as NOT READ, never as an empty list
@@ -386,7 +386,7 @@ export function openConnectionsDialog(app) {
     for (const c of r.connections) list.append(drawRow(app, c, ctx));
     if (!r.connections.length) list.append(el('div', 'bnew-hint', t('No connection is declared.')));
   }
-  try { ss?.init?.('connections').then(() => { if (live) ss?.on?.('connections', '*', onAny); }).catch(() => {}); } catch { /* the list reads by itself (GET /api/connections decides; the mirror only asks a refresh) */ }
+  try { ss?.init?.('connections').then(() => { if (live) ss?.on?.('connections', '*', onAny); }).catch(() => {}); } catch { /* the list reads by itself (POST /api/connections/read decides; the mirror only asks a refresh) */ }
   try { app?.ws?.onGlobal?.(onMsg); } catch { /* the record re-reads on the next redraw */ }
   try { app?.settings?.on?.('connections.cliLogins', onSwitch); } catch { /* the switch is read at every redraw */ }
   try { offRead = ss?.onRead?.(onRead) || null; } catch { /* a refresh reads the grants again by itself */ }

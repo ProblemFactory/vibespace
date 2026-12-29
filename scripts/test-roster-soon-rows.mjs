@@ -21,11 +21,11 @@ const { markSoonRows } = await import(path.join(REPO, 'src/lib/manage-agents.js'
 const NOW = Date.parse('2026-09-18T03:00:00Z');
 const M = 60 * 1000, H = 60 * M;
 // a fake roster row: the label element carries the instant it counts to (data-next-ms), the row carries data-pooled for a pool
-const mkRow = (id, { nextMs = null, pooled = false, blocked = false } = {}) => {
+const mkRow = (id, { nextMs = null, pooled = false, blocked = false, out = false } = {}) => {
   const classes = new Set();
   const lbl = nextMs == null ? null : { dataset: { nextMs: String(nextMs), bucket: '5h', blocked: blocked ? '1' : '' }, title: '' };
   return {
-    id, dataset: pooled ? { id, pooled: '1' } : { id },
+    id, dataset: { id, ...(pooled ? { pooled: '1' } : {}), ...(out ? { out: '1' } : {}) },
     classList: { toggle: (c, on) => { if (on) classes.add(c); else classes.delete(c); }, contains: (c) => classes.has(c) },
     querySelector: (sel) => (sel === '.acct-usage-next[data-next-ms]' ? lbl : null), lbl,
   };
@@ -68,11 +68,24 @@ console.log('— edges');
   markSoonRows(mkList(rows3), NOW + 15 * M); // a's reset has PASSED (label blank) — re-marking drops it
   ok('re-marking after a reset passed moves the highlight on (b, c)', JSON.stringify(soon(rows3)) === '["b","c"]', JSON.stringify(soon(rows3)));
 }
+console.log('— row B-fa62: a row whose sign-in lets nothing start takes no slot');
+{
+  const rows = (out) => [mkRow('out', { nextMs: NOW + 10 * M, out }), mkRow('a', { nextMs: NOW + 20 * M }), mkRow('b', { nextMs: NOW + 30 * M }), mkRow('c', { nextMs: NOW + 40 * M })];
+  const out = rows(true), fine = rows(false);
+  markSoonRows(mkList(out), NOW); markSoonRows(mkList(fine), NOW);
+  ok('its reset is the nearest and it is not marked: the two next that can serve are, and its countdown stays without the reason', JSON.stringify(soon(out)) === '["a","b"]' && out[0].lbl.title.length > 0 && !/closest to a reset/.test(out[0].lbl.title), JSON.stringify([soon(out), out[0].lbl.title]));
+  ok('NEGATIVE CONTROL: the same row with its sign-in accepted is the first of the two', JSON.stringify(soon(fine)) === '["out","a"]', JSON.stringify(soon(fine)));
+  const { signInOut } = await import(path.join(REPO, 'src/lib/manage-agents.js')), of = (rows, o) => rows.map((a) => signInOut(a, o)).join();
+  const OUT = [{ loginState: { state: 'expired' } }, { loginState: { state: 'logged-out' } }, { leaving: 'unproven' }, { leaving: 'elsewhere' }, { signInRefused: { at: 1 } }], IN = [{ loginState: { state: 'expiring' } }, { loginState: { state: 'oat-only' } }, { loginState: { state: 'ok' } }, {}, null];
+  ok('such a sign-in: ended, cleared, or one that the pool and a start refuse; not one that ends soon, nor one that runs on its long-lived token', of(OUT) === 'true,true,true,true,true' && of(IN) === 'false,false,false,false,false', [of(OUT), of(IN)].join(' | '));
+  ok('in the list of another machine none is taken out: all of it speaks of a folder of this one, and that list holds only what is usable there', of(OUT, { local: false }) === 'false,false,false,false,false', of(OUT, { local: false }));
+  ok('both row templates carry it', (fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8').match(/ data-out="\$\{signInOut\(a, \{ local: !selectedHost \}\) \? 1 : 0\}"\$\{isPool/g) || []).length === 2);
+}
 console.log('— wiring pins');
 {
   const ma = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8');
   ok('BOTH roster row templates (claude, codex) stamp data-pooled on a pool row', (ma.match(/\$\{isPool \? ' data-pooled="1"' : ''\}>/g) || []).length === 2);
-  ok('markSoonRows reads the flag off the row and excludes it from the ranking', gateOf(/pooled: row\.dataset\?\.pooled === '1'/.test(ma)) && verdictOf(/r\.next\?\.text && !r\.pooled\)/.test(ma)));
+  ok('markSoonRows reads the flag off the row and excludes it from the ranking', gateOf(/pooled: row\.dataset\?\.pooled === '1'/.test(ma)) && verdictOf(/r\.next\?\.text && !r\.pooled && !r\.out\)/.test(ma)));
   ok('ci.mjs runs this suite', verdictOf(/'test-roster-soon-rows'/.test(fs.readFileSync(path.join(REPO, 'scripts/ci.mjs'), 'utf8'))));
 }
 console.log(`\n${pass} passed, ${fail} failed`);

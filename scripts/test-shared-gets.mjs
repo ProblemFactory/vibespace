@@ -31,8 +31,8 @@ const BASE = 'http://127.0.0.1:1/';
 // a stand-in fetch: counts its calls, answers after a turn (in flight while the test asks again), by the url
 function stand({ fail = null, status = 200 } = {}) {
   const calls = [];
-  const fetch = (input, init) => { calls.push({ input: String(input), method: (init && init.method) || 'GET' });
-    return new Promise((resolve, reject) => setTimeout(() => (fail ? reject(fail) : resolve(new Response(JSON.stringify({ url: String(input), n: calls.length }), { status, headers: { 'Content-Type': 'application/json' } }))), 15)); };
+  const fetch = (input, init) => { const no = calls.push({ input: String(input), method: (init && init.method) || 'GET' });
+    return new Promise((resolve, reject) => setTimeout(() => (fail ? reject(fail) : resolve(new Response(JSON.stringify({ url: String(input), n: calls.length, no }), { status, headers: { 'Content-Type': 'application/json' } }))), 15)); };
   return { fetch, calls };
 }
 const GREEN_MS = 3000, HUNG_MS = 400;
@@ -97,6 +97,16 @@ try {
     const g5 = await run5(M), r5 = await run5(anyMethod);
     ok(g5.length === 5, `two POSTs, a PUT, a DELETE and a lower-case post at once: ${g5.length} requests (none shared)`, g5);
     ok(r5.length === 4, `RED: the method check cut ⇒ the DELETE and the bodiless post share one request (${r5.length} for 5)`, r5); }
+
+  console.log('⑤b a person\'s read by POST, «<its path>/read», is a read (row B-fa62)');
+  { const J = JSON.stringify, KEYS = '/api/automation/keys/read', MU = '/api/may-use/read', ask = (key) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: J({ key }) });
+    const run5b = async (mod) => { const s = stand(), f = mod.sharedGets(s.fetch, { base: BASE });
+      const all = await Promise.all([f(KEYS, { method: 'POST' }), f(KEYS, { method: 'POST' }), f(MU, ask('a')), f(MU, ask('a')), f(MU, ask('b')), f('/api/automation/keys'), f('/api/tasks'), f('/api/tasks')]); const said = await Promise.all(all.map((r) => r.json()));
+      const marked = []; for (const MARK of ['/api/channels/gm/c1/read', '/api/channel-groups/g1/read']) { const m = stand(), g = mod.sharedGets(m.fetch, { base: BASE }); await Promise.all((await Promise.all([g('/api/tasks'), g(MARK, { method: 'POST' }), g(MARK, { method: 'POST' }), g('/api/tasks')])).map((r) => r.text())); marked.push(m.calls.length); }
+      return { asked: s.calls.length, same: said[0].no === said[1].no && said[2].no === said[3].no && said[2].no !== said[4].no && said[0].no !== said[5].no, marked: marked.join() }; };
+    const g5b = await run5b(M), r5b = await run5b(await load(anchored(src, 'const READ_BY_POST = /^', 'const READ_BY_POST = /^(?!)', 'shared-gets-no-read-by-post'), 'no-read-by-post')), m5b = await run5b(await load(anchored(src, '(?:vault|automation|may-use|accounts|hosts|connections|frontends)\\/(?:.+\\/)?read$/', '(?!channels\\/).+\\/read$/', 'shared-gets-a-mark-is-a-read'), 'mark-is-read'));
+    ok(g5b.asked === 5 && g5b.same && g5b.marked === '4,4', `two asks at once of the same read by POST are one request, another question another, a GET of the same list its own, and none of them holds a plain read apart: ${g5b.asked} for 8; a channel and a group marked as read are writes, each its own, and no read joins over them: ${g5b.marked} requests for 4 and 4`, g5b);
+    ok(r5b.asked === 8 && m5b.marked === '4,2', `RED: without the rule each is a write (${r5b.asked} for 8, the plain read of the tasks twice); with every address but a channel's taken for a read, a group's two marks are one request (${m5b.marked} for 4 and 4)`, [r5b, m5b]); }
 
   console.log('⑦ a read that HANGS is joined only while it is young (主开发 r3683)');
   {

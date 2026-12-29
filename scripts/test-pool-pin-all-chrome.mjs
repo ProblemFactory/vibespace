@@ -202,7 +202,7 @@ const itemT = () => todosT.openItems().find((i) => i.sessionKey === KEYT && i.ac
     '§P the terminal world: its wait (no page shows it; the hub\'s road restarts no terminal) files ONE For-you notice carrying its press (pool-terminal-move: its pool, D, kind pass) — the real engine into the real store', { waits: waitT.waits, item: it0 && { text: it0.text, action: it0.action }, submitted: roadT.submitted, wrote: wroteT }); }
 // the press's two routes AS WRITTEN (their text, compiled: the GET route's head through the POST route's end), the engine behind a counter;
 // a page's own fetch passes their personVerdict as it passes the pin-all routes' (§6: same origin, no bearer)
-const TP0 = "app.get('/api/accounts/pool-terminal/plan', (req, res) => {", TP1 = "app.post('/api/accounts/pool-terminal/move', (req, res) => {";
+const TP0 = 'const terminalPlan = (req, res) => {', TP1 = "app.post('/api/accounts/pool-terminal/move', (req, res) => {";
 const T0 = RSRC.indexOf(TP0), T1 = RSRC.indexOf(TP1) < 0 ? -1 : RSRC.indexOf('\n});\n', RSRC.indexOf(TP1)) + 4;
 ok(T0 > 0 && once(TP0) && once(TP1) && RSRC.indexOf(TP1) > T0 && T1 > RSRC.indexOf(TP1), '§P the terminal press\'s two routes\' text is found once in account-usage-routes.js', { T0, T1 });
 const thits = { plan: 0, press: 0, last: null };
@@ -453,8 +453,8 @@ try {
 
   console.log('§6 a bearer\'s read is refused by name; the page\'s own read answers');
   const h6 = { ...hits };
-  const asks = await ev(`(async () => { const at = '/api/accounts/' + ${J(P)} + '/pin-all?memberId=' + ${J(B)};
-    const one = async (h) => { const r = await fetch(at, { headers: h }); let b = null; try { b = await r.json(); } catch { } return { status: r.status, code: b && b.code, ok: b && b.ok }; };
+  const asks = await ev(`(async () => { const at = '/api/accounts/' + ${J(P)} + '/pin-all/read', body = JSON.stringify({ memberId: ${J(B)} });
+    const one = async (h) => { const r = await fetch(at, { method: 'POST', headers: { 'Content-Type': 'application/json', ...h }, body }); let b = null; try { b = await r.json(); } catch { } return { status: r.status, code: b && b.code, ok: b && b.ok }; };
     return { agent: await one({ Authorization: 'Bearer ' + ['vs', 'st_'].join('') + 'z'.repeat(24) }), job: await one({ Authorization: 'Bearer ' + ['jb', 't_'].join('') + 'z'.repeat(24) }), page: await one({}) }; })()`);
   ok(asks.agent.status === 403 && asks.agent.code === 'human_only' && asks.job.status === 403 && asks.job.code === 'human_only' && asks.page.status === 200 && asks.page.ok === true && hits.plan === h6.plan + 1,
     '§6 an agent\'s and a job\'s sign-in are refused by name and never reach the engine; the page\'s own read reaches it once', { asks, hits });
@@ -753,7 +753,7 @@ try {
     const one = async (at, init) => { const r = await fetch(at, init); let b = null; try { b = await r.json(); } catch { } return { status: r.status, code: (b && b.code) || null }; };
     const post = (h, extra) => one(move, { method: 'POST', headers: { 'Content-Type': 'application/json', ...h }, body: JSON.stringify({ ...body, ...(extra || {}) }) });
     const out = {};
-    for (const k of Object.keys(S)) { out['get-' + k] = await one(plan, { headers: { Authorization: 'Bearer ' + S[k] } }); out['post-' + k] = await post({ Authorization: 'Bearer ' + S[k] }); }
+    for (const k of Object.keys(S)) { out['get-' + k] = await one(plan, { headers: { Authorization: 'Bearer ' + S[k] } }); out['read-' + k] = await one(${J('/api/accounts/pool-terminal/plan/read')}, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + S[k] }, body: JSON.stringify({ key: body.key }) }); out['post-' + k] = await post({ Authorization: 'Bearer ' + S[k] }); }
     out['get-query-token'] = await one(plan + '&token=' + S.agent, {}); out['post-body-token'] = await post({}, { token: S.agent });
     return out; })()`);
   const fromElsewhere = (method, at, body) => race(new Promise((res) => {   // ANOTHER SITE: a browser that says the request comes from elsewhere (its Origin and Sec-Fetch-Site), no sign-in carried
@@ -762,7 +762,7 @@ try {
   const elsewhere = { get: await fromElsewhere('GET', PLAN_AT), post: await fromElsewhere('POST', MOVE_AT, { key: KEYT, expectTo: Q }) };
   const h6R = { ...thits };
   const refusedAs = (a, code) => !!a && a.status === 403 && a.code === code;
-  ok(Object.keys(SIGNINS).every((k) => refusedAs(doorAsks['get-' + k], 'human_only') && refusedAs(doorAsks['post-' + k], 'human_only')) && refusedAs(doorAsks['get-query-token'], 'human_only') && refusedAs(doorAsks['post-body-token'], 'human_only')
+  ok(Object.keys(SIGNINS).every((k) => refusedAs(doorAsks['get-' + k], 'human_only') && refusedAs(doorAsks['read-' + k], 'human_only') && refusedAs(doorAsks['post-' + k], 'human_only')) && refusedAs(doorAsks['get-query-token'], 'human_only') && refusedAs(doorAsks['post-body-token'], 'human_only')
     && refusedAs(elsewhere.get, 'cross_site') && refusedAs(elsewhere.post, 'cross_site') && h6R.plan === h6T.plan && h6R.press === h6T.press,
     '§P6 the plan\'s GET and the press\'s POST, asked with an agent\'s, a job\'s and an automation key\'s sign-in (a Bearer; a token in the query or the body too), are each refused human_only; asked from another site, cross_site — none reached the engine (no plan read, no press)', { doorAsks, elsewhere, hits: thits });
   const ownAsks = await ev(`(async () => { const one = async (at, init) => { const r = await fetch(at, init); let b = null; try { b = await r.json(); } catch { } return { status: r.status, code: (b && b.code) || null }; };

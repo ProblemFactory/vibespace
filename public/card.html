@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-3LuZAtKC0eZXWx04nNyW07QeVhfZzItcjQgmYBCVG5E='; style-src 'sha256-Gnyk/+oRxVTPcW6QIkXNK4cEr72whbDx//TRiLTasaY='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-5tFIFZ1sA8qNsjMb+PLsBYUA9Epq6JD50PpW2MSH8JY='; style-src 'sha256-Gnyk/+oRxVTPcW6QIkXNK4cEr72whbDx//TRiLTasaY='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:,"><title>VibeSpace</title>
 <style>:root{--err:#f87171;color-scheme:dark;--bg:#0f1115;--card:#161a21;--ink:#e2e5ea;--muted:#8a93a3;--line:#262c37;--plain:#3b4252;--accent:#2dd4bf;--on-accent:#042f2a;font:16px/1.45 -apple-system,'Segoe UI',Roboto,system-ui,sans-serif}
@@ -893,9 +893,9 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
   }
   // P2 U2b: the frontend's pairing card, the ONE place its key is pinned
   let curF = null;
-  const fbase = () => '/api/frontends/requests/' + encodeURIComponent(id);
+  const fbase = (x) => '/api/frontends/requests/' + encodeURIComponent(id) + x;
   async function loadF(note) {
-    const r = await api(fbase()), n = note ? [el('p', 'note', note)] : [];
+    const r = await api(fbase('/read'), {}), n = note ? [el('p', 'note', note)] : [];
     if (r.status === 401) return draw(...n, el('p', 'note', w('signedOutBare')), signInLink());
     if (r.status === 404) return draw(...n, el('p', 'note end', w('request_ended')), door());
     if (!r.ok) return draw(...n, el('p', 'note', r.net ? w('readOffline') : named(r)), btn(w('retry'), () => loadF(note)), door());
@@ -918,11 +918,11 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
   async function pressF(act, ev, body) {
     if (busy || !curF) return;
     if (!armed(ev)) return say(w('arming'), 'note armnote');
-    busy = true; const r = await api(fbase() + '/' + act, body); busy = false;
+    busy = true; const r = await api(fbase('/' + act), body); busy = false;
     if (r.ok) return loadF();
     if (r.status === 401) return draw(el('p', 'note', w('signedOutBare')), signInLink());
     if (stood(r) && r.status < 500) return loadF(named(r));
-    const r2 = await api(fbase());   // an unknown fate: read, then hold
+    const r2 = await api(fbase('/read'), {});   // unknown: read
     if (r2.ok) { curF = r2.d.request || {}; if (curF.state !== 'pending') return renderF(); }
     renderF(r.net ? w('offlineStatus') : w('serverStatus', { why: W[r.d.code] ? w(r.d.code) : r.d.error || r.d.code || r.status }), true);
   }

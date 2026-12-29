@@ -370,12 +370,14 @@ app.post('/api/hosts', async (req, res) => {
 // lane ui-needs-a-button (主开发 Q2, machines-1): THE PUBLIC KEY a person adds to an ssh machine that refused it — a READ (no key is made),
 // the public half only, and the PERSON's door: THE person verdict (src/routes/vault.js personVerdict — any bearer ⇒ human_only, not
 // this instance's own page ⇒ cross_site; reader follow-up #7: one verdict, never a local copy); the page words the code
-app.get('/api/hosts/:id/public-key', async (req, res) => {
+const publicKeyRead = async (req, res) => {
   const who = personVerdict(req);
   if (!who.ok) return res.status(403).json({ error: who.code === 'human_only' ? 'a machine\'s public key is shown to the person — an agent\'s token may not read it' : 'a machine\'s public key is shown only on this instance\'s own page', code: who.code });
   try { const r = await hosts.publicKeyOf(req.params.id); res.status(r.ok ? 200 : 404).json(r.ok ? { ok: true, keys: r.keys } : { ok: false, code: r.code }); }
   catch (e) { res.status(e && e.status === 503 ? 503 : 400).json({ error: e.message, ...(e && e.code === 'hosts-unread' ? { code: e.code } : {}) }); }   // the B-f276 remainder meets the public-key door: a held list keeps its 503 and name
-});
+};
+app.get('/api/hosts/:id/public-key', publicKeyRead);
+app.post('/api/hosts/:id/public-key/read', publicKeyRead);   // the page's road (src/routes/vault.js askedOf)
 app.post('/api/hosts/key', async (req, res) => {
   try { res.json({ success: true, key: await hosts.generateKey() }); }
   catch (e) { res.status(400).json({ error: e.message, code: e.code }); }

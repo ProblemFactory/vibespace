@@ -1,5 +1,5 @@
 // B-ca30 unit 2 (主开发 r9427 fork (a), r9429, r9382 (3) (4)): THE CONFIRM of «Move now…» on a terminal notice that keeps billing paid
-// overage. It reads the hub's plan (a GET, nothing written) and says it first (src/pool-terminal-move.js: the words, PURE). A plan the hub
+// overage. It reads the hub's plan (nothing written) and says it first (src/pool-terminal-move.js: the words, PURE). A plan the hub
 // refuses opens to its sentence with NO move offered (no greyed control): Close only. «Move now» POSTs the target it SHOWED (another one
 // now is refused by name, nothing ended); the answer carries the ONE restart this page runs itself: the page road (manage-agents
 // _poolColdRestart) restarts it in its own terminal window, the same window id and place, nothing sent into it. A refusal is a toast.
@@ -14,7 +14,7 @@ const fmtTime = (ms) => when(new Date(Number(ms)), { full: true });
 /** openTerminalMoveDialog(app, rec) — rec = the For-you item (its sessionKey names the conversation). -> 'moved' | 'refused' | 'closed' | 'failed' */
 export async function openTerminalMoveDialog(app, rec) {
   const key = rec && typeof rec.sessionKey === 'string' ? rec.sessionKey : '';
-  const p = key ? await fetchJson(`/api/accounts/pool-terminal/plan?key=${encodeURIComponent(key)}`) : null;
+  const p = key ? await fetchJson('/api/accounts/pool-terminal/plan/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) }) : null;
   if (!p || typeof p !== 'object' || (p.ok !== true && typeof p.code !== 'string')) {
     showToast(t('Could not read where it would move: {reason}', { reason: (p && p.error) || t('server unreachable') }), { type: 'error' });
     return 'failed';

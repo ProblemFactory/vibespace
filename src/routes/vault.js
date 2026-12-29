@@ -202,6 +202,10 @@ function personVerdict(req) {
   const v = pageVerdict(req.headers || {}, ownOriginOf(req.headers || {}, { encrypted: !!(req.socket && req.socket.encrypted) }));
   return v.ok ? { ok: true } : { ok: false, code: 'cross_site' };
 }
+/** row B-fa62: A READ THAT IS A PERSON'S IS ASKED BY POST, AT `<its path>/read`. Over plain http a page's own GET carries neither Origin nor Sec-Fetch-Site (no secure context), so the verdict above refuses it as
+ *  nobody's page; a POST carries an Origin wherever the page is served. The GET beside each one is kept for a page loaded before this build, which asks by it until it is loaded again; both are one handler, and what it
+ *  was asked is the body's where the page posts, the query's on the old road. */
+const askedOf = (req) => { const a = req.method === 'POST' ? req.body : req.query; return a && typeof a === 'object' && !Array.isArray(a) ? a : {}; };
 
 /** lane vault-slow-load (inc-mvk5jyv3 «保险库操作好像加载时间有点长» — the server console had no vault line at all): a vault door
  *  that took longer than this names itself in the log, ONE line — the method, the ROUTE'S PATTERN (`/api/vault/totp/:name`,
@@ -252,7 +256,7 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
     'reveal-session': [VU.VAULT_ENTRY, 'open the window that shows stored values'], contents: [VU.CONTENTS_ENTRY, 'list the stored values'], reveal: [VU.CONTENTS_ENTRY, 'show a stored value'],
   });
   const refusedBearer = (req, code) => {
-    const door = String(req.path || '').replace(/^\/api\/vault\//, ''), use = code === 'human_only' ? PERSON_USES[door] : null;
+    const door = String(req.path || '').replace(/^\/api\/vault\//, '').replace(/\/read$/, '') /* a read's two roads are one door */, use = code === 'human_only' ? PERSON_USES[door] : null;
     const b = use ? bearerOf(req) : null;
     if (!b || typeof vault.noteUse !== 'function') return;
     try { vault.noteUse(use[0], { by: b.by, door, conv: b.conv }, { outcome: code, purpose: use[1], actor: VB.actorName(b.name, b.by === 'job' ? 'a job' : 'a conversation'), ip: ipOf(req) }); } catch { /* the refusal still answers */ }
@@ -297,7 +301,9 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
       if (!g || !g.ok || !Buffer.isBuffer(g.value)) return r;
       try { return { ...r, shown: g.value.toString('utf8') }; } finally { g.value.fill(0); }
     }) } : l);
-    app.get('/api/vault/contents', person((req) => ({ ...shownNames(contents.list()), reveal: contents.windowFacts(whoOf(req), pageHeader(req)) })));
+    const listed = (req) => ({ ...shownNames(contents.list()), reveal: contents.windowFacts(whoOf(req), pageHeader(req)) });
+    app.get('/api/vault/contents', person(listed));
+    app.post('/api/vault/contents/read', person(listed));
     app.post('/api/vault/reveal-session', person((req) => { const [pw] = take(req, 'password'); return contents.startReveal(whoOf(req), pw, { ip: ipOf(req) }); }));
     app.post('/api/vault/reveal', person((req) => { const [page] = take(req, 'page'); return contents.reveal(whoOf(req), page, req.body && req.body.id, { ip: ipOf(req) }); }));
     app.post('/api/vault/reveal-end', person((req) => { const [page] = take(req, 'page'); return contents.endReveal(whoOf(req), page); }));
@@ -305,7 +311,9 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
     // this page's window (验证是你), a person only; never automatic, never an agent (human_only like every contents door)
     app.post('/api/vault/files/kept/remove', person((req) => contents.removeKept(whoOf(req), pageHeader(req), { ip: ipOf(req) })));
     app.post('/api/vault/files/decrypt', person(async (req) => { const [passphrase] = take(req, 'passphrase'); const b = req.body || {}; return contents.decryptFile(whoOf(req), pageHeader(req), { id: typeof b.id === 'string' ? b.id : '', passphrase: typeof passphrase === 'string' ? passphrase : null, sig: typeof b.sig === 'string' ? b.sig : null, ip: ipOf(req) }); }));   // B-0830 U3a (b): the owner's decrypt-then-store — the passphrase taken off the body (never logged, never echoed), inside the page's 验证是你 window   // the page's window rides X-Vault-Page (revealHeaders)
-    app.get('/api/vault/files/:id/holders', person((req) => contents.holdersOf(String(req.params.id || ''))));   // B-0830 U3a (b), r6120: the STANDING holders read fresh for the decrypt dialog (the owner's page only)
+    const holders = (req) => contents.holdersOf(String(req.params.id || ''));
+    app.get('/api/vault/files/:id/holders', person(holders));
+    app.post('/api/vault/files/:id/holders/read', person(holders));   // B-0830 U3a (b), r6120: the STANDING holders read fresh for the decrypt dialog (the owner's page only)
   }
   // ── TWO-STEP CODES (design q-047 L1, lane vault-totp — src/server/vault-totp.js over PURE src/totp.js). PEOPLE: the list
   //    (names + grants), 添加 (an otpauth:// link or the seed — taken off the body; `preview` = the code it makes, nothing
@@ -315,13 +323,16 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
     const whoT = (req) => { try { return who(req) || 'sign-in-off'; } catch { return 'sign-in-off'; } };
     const noStore = (fn) => (req, res) => { res.set('Cache-Control', 'no-store'); return fn(req, res); };
     const body = (req) => (req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {});
-    app.get('/api/vault/totp', noStore(person(() => ({ ...totp.list({ live: grantLive }), subjects: subjects() }))));
+    const codes = () => ({ ...totp.list({ live: grantLive }), subjects: subjects() }), codeNow = (req) => totp.view(whoT(req), req.params.name, { ip: ipOf(req) });
+    app.get('/api/vault/totp', noStore(person(codes)));
+    app.post('/api/vault/totp/read', noStore(person(codes)));
     app.post('/api/vault/totp', noStore(person((req) => {
       const [uri, seed] = take(req, 'uri', 'seed');
       const b = body(req);
       return totp.addEntry({ uri, seed, name: b.name, issuer: b.issuer, account: b.account, digits: b.digits, period: b.period, algorithm: b.algorithm }, { who: whoT(req), ip: ipOf(req), preview: b.preview === true });
     })));
-    app.get('/api/vault/totp/:name', noStore(person((req) => totp.view(whoT(req), req.params.name, { ip: ipOf(req) }))));
+    app.get('/api/vault/totp/:name', noStore(person(codeNow)));
+    app.post('/api/vault/totp/:name/read', noStore(person(codeNow)));
     app.delete('/api/vault/totp/:name', noStore(person((req) => totp.drop(req.params.name, { who: whoT(req), ip: ipOf(req) }))));
     app.post('/api/vault/totp/:name/grants', noStore(person((req) => totp.grant(req.params.name, body(req).subjects, { who: whoT(req), ip: ipOf(req), by: `user:${whoT(req).slice(0, 24)}`, runOf }))));
     app.delete('/api/vault/totp/grants/:id', noStore(person((req) => totp.ungrant(req.params.id, { who: whoT(req), ip: ipOf(req) }))));
@@ -364,7 +375,9 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
   if (proxyLogins) {
     const noStoreP = (fn) => (req, res) => { res.set('Cache-Control', 'no-store'); return fn(req, res); };
     const bodyP = (req) => (req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {});
-    app.get('/api/vault/proxy-logins', noStoreP(person(() => ({ ok: true, logins: proxyLogins.names() }))));
+    const proxyNames = () => ({ ok: true, logins: proxyLogins.names() });
+    app.get('/api/vault/proxy-logins', noStoreP(person(proxyNames)));
+    app.post('/api/vault/proxy-logins/read', noStoreP(person(proxyNames)));
     app.post('/api/vault/proxy-logins', noStoreP(person((req) => {
       const [pw] = take(req, 'proxyPassword');
       const b = bodyP(req);
@@ -377,7 +390,9 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
     const whoL = (req) => { try { return who(req) || 'sign-in-off'; } catch { return 'sign-in-off'; } };
     const noStoreL = (fn) => (req, res) => { res.set('Cache-Control', 'no-store'); return fn(req, res); };
     const bodyL = (req) => (req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {});
-    app.get('/api/vault/web-logins', noStoreL(person(() => { const sub = subjects(); return { ...logins.list({ subjects: sub }), subjects: sub }; })));   // + «by what» per login (the fill's own rule)
+    const loginsNow = () => { const sub = subjects(); return { ...logins.list({ subjects: sub }), subjects: sub }; };   // + «by what» per login (the fill's own rule)
+    app.get('/api/vault/web-logins', noStoreL(person(loginsNow)));
+    app.post('/api/vault/web-logins/read', noStoreL(person(loginsNow)));
     app.post('/api/vault/web-logins', noStoreL(person((req) => {
       const [pw] = take(req, 'loginPassword');
       const b = bodyL(req);
@@ -395,7 +410,9 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
     // ONE act (the secret never shown). The words before an add say the exact address, its ASCII form, a look-alike, and BY NAME
     // who may then have it filled there. A refusal keeps its own sentence in `why` (which login, which site).
     const whyL = (r) => (r && r.ok === false && r.error && !r.why ? { ...r, why: r.error } : r);
-    app.get('/api/vault/web-logins/site-words', noStoreL(person((req) => whyL(logins.siteWordsFor(String(req.query.name || ''), String(req.query.site || ''), { user: String(req.query.user || ''), subjects: subjects() })))));   // subjects: every principal NAMED as the Vault window's chips name it (主开发 12:17Z)
+    const siteWords = (req) => { const a = askedOf(req); return whyL(logins.siteWordsFor(String(a.name || ''), String(a.site || ''), { user: String(a.user || ''), subjects: subjects() })); };
+    app.get('/api/vault/web-logins/site-words', noStoreL(person(siteWords)));
+    app.post('/api/vault/web-logins/site-words/read', noStoreL(person(siteWords)));   // subjects: every principal NAMED as the Vault window's chips name it (主开发 12:17Z)
     app.post('/api/vault/web-logins/sites', noStoreL(person((req) => { const b = bodyL(req); return whyL(logins.addSite(String(b.name || ''), { site: String(b.site || ''), user: String(b.user || '') }, { who: whoL(req) })); })));
     app.post('/api/vault/web-logins/sites/remove', noStoreL(person(async (req) => { const b = bodyL(req); return whyL(await logins.removeSite(String(b.name || ''), String(b.site || ''), { who: whoL(req) })); })));
     // the merge's words BEFORE the press (主开发 23:01Z, must 2): the sites that join, the two-step code dropped, the owner that loses its fill, who may then have it filled
@@ -839,4 +856,4 @@ function vaultGate({ vault, contents, who = () => null }) {
 /** A machine's link-token entry name (src/server/host-tokens.js `entryOf`) — read at the call (the routes load first). */
 const linkEntryOf = (hostKey) => require('../server/host-tokens.js').entryOf(hostKey);
 
-module.exports = { registerVaultRoutes, personVerdict, isAnyBearer, pressOfReq, vaultGate, STATUS, WORDS, VAULT_SLOW_MS, slowLineOf };
+module.exports = { registerVaultRoutes, personVerdict, askedOf, isAnyBearer, pressOfReq, vaultGate, STATUS, WORDS, VAULT_SLOW_MS, slowLineOf };
