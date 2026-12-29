@@ -3,6 +3,15 @@
 // Generated after each i18n sweep; hand-edited for quality. Missing entries
 // fall back to English automatically.
 export default {
+  "The relay has not confirmed yet that this VibeSpace’s public address is down, so its password stays for now. Ports says why; VibeSpace asks the relay again by itself.": "この VibeSpace の公開アドレスが取り下げられたことを、リレーがまだ確認していないため、パスワードは今のところそのままです。理由は「ポート」に表示されます。VibeSpace は自動でリレーにもう一度確認します。",
+  "This port is VibeSpace itself, and no sign-in is on: while its public address is up, whoever knows it gets in. Set a password (⚙ → System → “Set password…”), or unpublish it here.": "このポートは VibeSpace 自身で、サインインが有効になっていません。公開アドレスが有効な間は、アドレスを知る人は誰でも入れます。パスワードを設定するか（⚙ → システム →「パスワードを設定…」）、ここで公開を解除してください。",
+  "This VibeSpace keeps a public address, but no sign-in is on.": "この VibeSpace は公開アドレスを保持していますが、サインインが有効になっていません。",   // 主开发 r19339: no public address without a sign-in
+  "While the address is up, whoever knows it gets in. VibeSpace does not publish it again before a sign-in is on; an address that is up stays up, for a paired machine may reach VibeSpace by it. Set a password (⚙ → System → “Set password…”), or unmap or unpublish the address under Ports.": "このアドレスが有効な間は、アドレスを知る人は誰でも入れます。サインインが有効になるまで、VibeSpace はこのアドレスを再公開しません。すでに有効なアドレスはそのまま残ります。ペアリング済みのマシンがこのアドレスで接続しているかもしれないためです。パスワードを設定するか（⚙ → システム →「パスワードを設定…」）、「ポート」でこのアドレスのマッピングまたは公開を解除してください。",
+  "No sign-in is on: while this address is up, whoever knows it gets in. VibeSpace does not publish it again. Set a password (⚙ → System → “Set password…”), or unmap it here.": "サインインが有効になっていません。このアドレスが有効な間は、アドレスを知る人は誰でも入れます。VibeSpace は再公開しません。パスワードを設定するか（⚙ → システム →「パスワードを設定…」）、ここでマッピングを解除してください。",
+  "No sign-in is on, so VibeSpace did not publish itself through the relay: whoever knew the address would get in. Set a password first (⚙ → System → “Set password…”), or choose another address above.": "サインインが有効になっていないため、VibeSpace は自分をリレー経由で公開しませんでした。アドレスを知る人なら誰でも入れてしまうからです。先にパスワードを設定するか（⚙ → システム →「パスワードを設定…」）、上で別のアドレスを選んでください。",
+  "This VibeSpace has a public address, so its password stays. Unmap or unpublish that address first, under Ports; then remove the password.": "この VibeSpace には公開アドレスがあるため、パスワードはそのままです。先に「ポート」でそのアドレスのマッピングまたは公開を解除してから、パスワードを削除してください。",
+  "VibeSpace cannot tell right now whether it has a public address, so its password stays. Look under Ports, or try again in a few minutes.": "公開アドレスがあるかどうかを VibeSpace が今は確認できないため、パスワードはそのままです。「ポート」を確認するか、数分後にもう一度お試しください。",
+  "VibeSpace was started with a sign-in required, so its password stays. Whoever starts it can take that setting out; then remove the password.": "VibeSpace はサインイン必須の設定で起動されたため、パスワードはそのままです。起動した人がその設定を外してから、パスワードを削除してください。",
   "A command that turn started may still be running in the background.": "そのターンが開始したコマンドは、バックグラウンドで実行され続けている可能性があります。",   // row B-60a0 U4 words (主开发 r14302 / r14303, the owner's «A 先写明一句», lane card-door-in-chat): a Codex turn stopped with a command running
   "Rename machine": "マシン名を変更",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
   "Rename this device": "このデバイスの名前を変更",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)

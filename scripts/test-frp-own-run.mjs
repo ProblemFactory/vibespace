@@ -326,7 +326,7 @@ try {
   const page = PUI.includes("await api('takeover', { body: JSON.stringify({ pid: p.held.pid, start: p.held.start }) });") && PUI.includes(": p.held.since ? t('This ends the relay client {pid} — running since {since} — that another VibeSpace in this home started. If that VibeSpace is still running, its public addresses stop until it starts its own again.', { pid: p.held.pid, since: when(p.held.since, { words: true }) })")
     && PUI.includes("c === 'relay_takeover_not_relay' ? t(") && PUI.includes("c === 'relay_revoked' ? t(") && PUI.includes("c === 'relay_owner_unknown' ? t(")
     && PUI.includes('            if (canRun && p.held.start != null) f.append(take);') && PUI.includes("else if (canRun) f.append(document.createTextNode(t('This process’s start time could not be read, so it cannot be told from a later process with the same number — end process {pid} yourself")   // its read: no start read, no take-over offered (the press could never pass)
-    && (RAIL.split('showToast(relayRefusalWords(r)').length - 1) === 2 && SMX.includes('throw new Error(relayRefusalWords(r2))')
+    && (RAIL.split('showToast(relayRefusalWords(r)').length - 1) === 3 && SMX.includes('throw new Error(relayRefusalWords(r2))')
     && (SJS.split('portForwards.publish(String(req.params.id)').length - 1) === 1 && SJS.includes("res.status(e.status || 400).json({ error: e.message, ...(e && e.code ? { code: e.code } : {}) }); }   // B-1217: the relay's code (the page words it)")
     && (IURL.split('...(e && e.code ? { code: e.code } : {})').length - 1) === 2;
   ok(np.code === 'relay_takeover_refused' && np.alive && !npR.alive && page && WIRE.includes('plugins.takeOver(req.params.id, { pid: b.pid, start: b.start, press: true })') && (WIRE.split('plugins.takeOver(').length - 1) === 1 && WIRE.includes("const why = require('../write-origin.js').ownerPageWhy(req);") && WO.ownerPageWhy({ headers: {}, socket: {} }) !== null && WO.ownerPageWhy({ headers: { authorization: 'Bearer vsst_x' }, socket: {} }) === 'bearer',
@@ -504,7 +504,7 @@ try {
     // the host awaits a plugin's own `attend` before a person's act; frp's attends start, stop and take-over; its status says it reads
     const PLG = fs.readFileSync(path.join(REPO, 'src/plugins.js'), 'utf8');
     const hostAttends = (src) => { const a = src.indexOf('  _act(id, verb, ...args) {'), b = src.indexOf('\n  }\n', a); const body = a > 0 && b > a ? src.slice(a, b) : ''; return body.includes('const att = this._attendOf(id, verb);') && body.includes('att.then(go)'); };
-    ok(hostAttends(PLG) && SRC.includes("attend(verb) { return verb === 'start' || verb === 'stop' || verb === 'takeOver' ? attendRead() : null; },")
+    ok(hostAttends(PLG) && SRC.includes("attend(verb) { return verb === 'start' ? attendRead().then(leaveOut) : verb === 'stop' || verb === 'takeOver' ? attendRead() : null; },")
       && SRC.includes('held = hn.any && !hn.own && !reading ?') && SRC.includes("...(reading ? { checking: true, runReading: true } : {}),"),
       '⑨ r8124: the plugin host awaits a plugin\'s own attend before a person\'s start / stop / take-over (frp attends with ONE read of its own run); a status with no reading yet says «Checking…», never «another instance\'s»');
     ok(!hostAttends(PLG.replace('    const att = this._attendOf(id, verb);\n', '    const att = null;\n')), 'RED: the host as it stood (no attend) fails the read');

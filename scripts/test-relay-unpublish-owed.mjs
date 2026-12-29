@@ -8,6 +8,8 @@
 //      F2 unpublish of a missing file is CONFIRMED; F3 a removal the folder refuses (a directory in its place) THROWS by name, the file
 //      stays; F4 another instance's relay client holding the folder: REFUSED by name, nothing touched, proxyFiles answers held; F5 this
 //      instance's own client that does not take the reload: THROWS by name after the file is gone
+//      F6 (主开发 r19339) a client started where none ran, while no sign-in is on: the files that lead to VibeSpace's own port are left out, whoever
+//         wrote them; with a sign-in on, or a client started again, every file is served — RED the start that asks nothing
 //   P  the REAL PortForwardManager over a stand-in relay:
 //      P1 a person's removal of a published forward the relay refuses: the ROW is KEPT (forwardGone, owed, its reason), on disk; a new
 //         manager over the same folder lists it, never starts it, and its owed pass (the relay now answering) removes it
@@ -72,12 +74,12 @@ const FRP = require(path.join(REPO, 'src/plugins/frp.js'));
 const fakeClient = (dir) => { const k = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)', 'frpc'], { stdio: 'ignore' }); KIDS.push(k); fs.writeFileSync(path.join(dir, 'frpc.pid'), String(k.pid)); return k; };
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const execd = async (pid) => { for (let i = 0; i < 300; i++) { try { if (fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes('frpc')) return true; } catch { } await tick(10); } return false; };   // the stand-in client exec'd
-const relayOf = ({ peek = {} } = {}) => {
+const relayOf = ({ peek = {}, opts = {}, set = {}, plugin = FRP } = {}) => {
   const dir = dirOf('frp'), dataDir = dirOf('data'); fs.mkdirSync(path.join(dir, 'proxies'), { recursive: true });
   const rec = { ...peek };
-  const h = { id: 'frp', dir, dataDir, opts: {}, rec: () => rec, peek: () => rec, save: () => { }, notify: () => { }, probeProto: async () => 'http',
-    settings: () => ({}), setting: () => undefined, settingsHeld: () => false, writeSettings: () => { }, vault: () => null, sealedDir: () => null };
-  return { dir, dataDir, proxies: path.join(dir, 'proxies'), verbs: FRP.create(h) };
+  const h = { id: 'frp', dir, dataDir, opts, rec: () => rec, peek: () => rec, save: () => { }, notify: () => { }, probeProto: async () => 'http',
+    settings: () => set, setting: () => undefined, settingsHeld: () => false, writeSettings: () => { }, vault: () => null, sealedDir: () => null };
+  return { dir, dataDir, rec, proxies: path.join(dir, 'proxies'), verbs: plugin.create(h) };
 };
 const HUB = 'vh-0123456789abcdef', OTHER = 'vh-fedcba9876543210';
 const mark = (id) => `# vibespace-owner = "${id}"\n`;
@@ -112,6 +114,29 @@ console.log('F the relay plugin\'s own verbs (src/plugins/frp.js)');
   let h4; try { h4 = await r4.verbs.unpublish('pf-own').then((x) => ({ x }), (e) => ({ code: e && e.code, msg: e && e.message })); } finally { globalThis.fetch = realFetch; }
   judged(e4 && alive(k4.pid) && fetched.some((u) => u.includes('/api/reload')), h4.code === 'relay_unpublish_unreloaded' && !fs.existsSync(path.join(r4.proxies, 'pf-own.toml')), 'F5 this instance\'s own client that does not take the reload: THROWS by name (relay_unpublish_unreloaded) after the file is gone — never «ok» while it may still serve', h4);
   for (const k of [k3, k4]) { try { k.kill('SIGKILL'); } catch { } }
+  // F6 (主开发 r19339): A CLIENT THAT STARTS WHERE NONE RAN serves every file of the folder: while no sign-in is on, the ones that lead to VibeSpace itself are left out. The stand-in client writes down what it finds
+  const served = async (off, how, plugin = FRP) => {
+    const r = relayOf({ peek: { enabled: true, config: { token: 'made-up' } }, opts: { ownAddressOff: () => off }, set: { serverAddr: '127.0.0.1', serverPort: 9 }, plugin }), at = path.join(r.dir, 'served.txt');
+    fs.mkdirSync(path.join(r.dataDir, 'agentd'), { recursive: true }); fs.writeFileSync(path.join(r.dataDir, 'agentd', 'hub-id'), HUB + '\n');
+    for (const [n, who, port] of [['vibespace-instance', HUB, 3456], ['pf-older-hub', OTHER, 3456], ['pf-lan', HUB, 40001], ['pf-theirs', OTHER, 40002], ['pf-app', HUB, 8080]]) fs.writeFileSync(path.join(r.proxies, n + '.toml'), mark(who) + `[[proxies]]\nname = "${n}"\ntype = "http"\nlocalIP = "127.0.0.1"\nlocalPort = ${port}\n`);
+    fs.mkdirSync(path.join(r.dir, 'bin')); fs.writeFileSync(path.join(r.dir, 'bin', 'frpc'), `#!/bin/sh\nls "${r.proxies}" > "${at}.part" && mv "${at}.part" "${at}"\n`, { mode: 0o755 });
+    if (how === 'boot') r.verbs.bootReplay(); else { if (how === 'press') await r.verbs.attend('start'); r.verbs.start(); }
+    for (let i = 0; i < 500 && !fs.existsSync(at); i++) await tick(10);
+    try { r.verbs.stop(); } catch { } try { return fs.readFileSync(at, 'utf8').split('\n').filter(Boolean).map((n) => n.replace('.toml', '')).join(' '); } catch { return 'no client was started'; }
+  };
+  const PIDS = require(path.join(REPO, 'src/proc-identity.js')), OFF = { port: 3456, names: ['vibespace-instance', 'pf-lan', 'pf-theirs'] }, ALL = 'pf-app pf-lan pf-older-hub pf-theirs vibespace-instance';
+  const boot6 = await served(OFF, 'boot'), press6 = await served(OFF, 'press'), on6 = await served(null, 'boot'), again6 = await served(OFF, 'again'), red6 = await served(OFF, 'boot', copyOf('src/plugins/frp.js', [["console.log('[plugins] boot replay: starting frp'); await leaveOut(); verbs.start();", "console.log('[plugins] boot replay: starting frp'); verbs.start();"]], 'a start asks nothing'));
+  ok(boot6 === 'pf-app pf-theirs' && press6 === boot6, 'F6 no sign-in is on: a client started by the hub or by a person where none ran serves none of the files that lead to VibeSpace\'s own port, whoever wrote them; another hub\'s file and another port stay', [boot6, press6]);
+  ok(on6 === ALL && again6 === ALL, 'F6 a sign-in is on, or a client that ran is started again: every file is served, as before', [on6, again6]);
+  ok(red6 === ALL, 'F6 RED (the start asks nothing, as it was): VibeSpace itself is at its public address again, though nobody published it', red6);
+  // F7 (主开发 r19339): a FIRST publish whose reload the client did not take leaves no file; one that stood keeps its own. A start asked in the moment of a restart finds no client: what stood is not left out
+  const pubFail = async (stood, plugin = FRP) => { const r = relayOf({ peek: { enabled: true, desiredUp: true, config: { token: 'made-up' } }, set: { serverAddr: '127.0.0.1', serverPort: 9, subDomainHost: 'relay.example.test' }, plugin }), k = fakeClient(r.dir), up = await execd(k.pid), f = path.join(r.proxies, 'vibespace-instance.toml'); r.rec.frpcRun = { pid: k.pid, at: Date.now(), start: PIDS.startTokenOf(k.pid).token, bootId: PIDS.bootToken() }; if (stood) fs.writeFileSync(f, 'as it was'); const said = await r.verbs.publish('vibespace-instance', 3456, { preferSub: 'box', proto: 'http' }).then(() => 'published', (e) => e.message.slice(0, 18)); const is = fs.existsSync(f); k.kill('SIGKILL'); return [up, said, is].join(); };
+  const f7 = [await pubFail(false), await pubFail(true), await pubFail(false, copyOf('src/plugins/frp.js', [["if (!stood) { try { await fs.promises.unlink(file); await frpReload(); } catch { } }", '']], 'a failed publish leaves its file'))];
+  ok(f7[0] === 'true,frpc reload failed,false' && f7[1] === 'true,frpc reload failed,true', 'F7 a first publish that the client did not take leaves no file behind, one that stood keeps its file', f7);
+  ok(f7[2] === 'true,frpc reload failed,true', 'F7 RED (the file is left): the next reload, for any other port, would put VibeSpace up with nobody knowing', f7[2]);
+  const swap = async (plugin = FRP) => { const r = relayOf({ peek: { enabled: true, desiredUp: true, config: { token: 'made-up' } }, opts: { ownAddressOff: () => OFF }, set: { serverAddr: '127.0.0.1', serverPort: 9 }, plugin }), k = fakeClient(r.dir), up = await execd(k.pid), f = path.join(r.proxies, 'vibespace-instance.toml'); r.rec.frpcRun = { pid: k.pid, at: Date.now(), start: PIDS.startTokenOf(k.pid).token, bootId: PIDS.bootToken() }; fs.writeFileSync(f, `[[proxies]]\nname = "vibespace-instance"\nlocalPort = 3456\n`); r.verbs.applySettings(); for (let i = 0; i < 300 && alive(k.pid) && k.exitCode === null && k.signalCode === null; i++) await tick(10); await r.verbs.attend('start'); const is = fs.existsSync(f); return [up, k.signalCode, is].join(); };
+  const f8 = [await swap(), await swap(copyOf('src/plugins/frp.js', [['if (!off || frpDaemonPid() || restarting || swapping) return;', 'if (!off || frpDaemonPid()) return;']], 'a restart is taken for no client'))];
+  ok(f8[0] === 'true,SIGTERM,true' && f8[1] === 'true,SIGTERM,false', 'F7 a start asked in the moment of a restart leaves nothing out — RED (the moment is taken for «none ran»): a standing address is dropped', f8);
 }
 
 // ── P: the REAL PortForwardManager over a stand-in relay ─────────────────────────────────────────────────────────────────────

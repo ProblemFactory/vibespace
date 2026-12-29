@@ -74,6 +74,7 @@ const PRODUCERS = {
   'src/server/unexpected-exit.js': { origin: 'agent', scope: 'conversation', types: [] },
   'src/exit-proxy.js': { origin: 'machines', scope: 'conversation', types: ['exit-run-ask'] },
   'src/server/memory-pressure-watch.js': { origin: 'server', scope: 'group', types: [] },
+  'src/server/instance-url.js': { origin: 'server', scope: 'group', types: [] },   // 主开发 r19339: a public address and no sign-in — no door of its own, its words name both places
   'src/server/hub-memory.js': { origin: 'server', scope: 'group', types: [] },   // 主开发 r12252: the hub's own memory — before the cliff, and an end said at the next start
   'src/server/readings-mark.js': { origin: 'server', scope: 'group', types: ['readings-unproven'] },   // B-574d U2b (主开发 r18262 / r18702): an account whose automatic turns go one at a time after a sudden end — ONE item an account, its «Let them go on now» door; two notices beside it (a record, or readings, the disk does not take)
   'src/watch-door.js': { origin: 'server', scope: 'group', types: [], why: 'hotfix 2.369.411 (lane bl-loop-b): the machine\'s limit of file watches — ONE notice per limit episode, at most one an hour, under the `watch-limit` key (filed through memory-pressure-watch configure()); its words name the command that raises the limit, it files no action type' },

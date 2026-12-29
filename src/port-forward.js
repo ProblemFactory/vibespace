@@ -27,6 +27,7 @@ const { probeProto } = require('./plugins');
 const PI = require('./proc-identity.js'), PE = require('./server/page-end.js');   // B-55ac: an end pressed on a page names the process, not its number alone
 const SLOW = require('./slow-reader.js');   // row B-54e3: a forward takes no more from the far side while its near side is full
 
+const os = require('os');
 const LOCAL_ID = '__local__'; // machine #0 — this instance itself
 const BY_FORWARD = 'system:port-forward';   // whose act a forward's connection is where nobody is known to have made it
 /** S-ports follow (主开发 r12169 F1 (b) / r12173 S3): THE ONE REFUSAL of a forward removed meanwhile — its start overtaken, or its row gone
@@ -85,7 +86,7 @@ const LEFT_LOOK_MS = 30 * 1000;
 
 class PortForwardManager {
   /** @param deps { hosts, dataDir, broadcast, log, plugins, serverSetting } */
-  constructor({ hosts, dataDir, broadcast, log, plugins, serverSetting, getJobs, relayBoundMs = RELAY_BOUND_MS, leftMs = LEFT_LOOK_MS, stillMs = SLOW.READS_NOTHING_MS, storeWriter = null }) {
+  constructor({ hosts, dataDir, broadcast, log, plugins, serverSetting, authEnabled = () => true, hubPort = Number(process.env.PORT) || 3456, getJobs, relayBoundMs = RELAY_BOUND_MS, leftMs = LEFT_LOOK_MS, stillMs = SLOW.READS_NOTHING_MS, storeWriter = null }) {
     this._leftMs = leftMs; this._stillMs = stillMs;
     this._storeWriter = storeWriter;   // B-574d «mounts-and-forwards» (主开发 r4751 / r4758 / r4796, lane nl-mounts): the store writer port-forwards.json is written by (a suite's; else the process's)
     this.relayBoundMs = relayBoundMs;   // r3287: a relay call of the replay waits at most this long
@@ -93,6 +94,7 @@ class PortForwardManager {
     this._relayUnanswered = new Set();  // r3287: rows whose replay the relay did not answer within the bound (left as they are)
     this._pubGen = new Map();           // r3287: a publish's generation per row — an unpublish that waited never clears a newer publish
     this.getJobs = getJobs || null; // Background Work registry (2.343.0): service⇄ports sync
+    this._authEnabled = authEnabled; this._hubPort = hubPort;   // 主开发 r19339: this VibeSpace's own port has no public address without a sign-in (_hubOpen)
     this.hosts = hosts;
     this.plugins = plugins || null; // PluginManager — for frp public exposure
     this.serverSetting = serverSetting || (() => undefined);
@@ -387,6 +389,7 @@ class PortForwardManager {
       // B-73c4: a public address whose removal the relay has not CONFIRMED (the row stays until it is), and the rows that are nothing
       // else: a forward already removed (forwardGone; its machine removed: machineGone) or a relay file of this hub no forward names (orphan)
       unpublishOwed: r.unpublishOwed ? { code: r.unpublishOwed.code || null, reason: r.unpublishOwed.reason || '', since: r.unpublishOwed.since || null, ownerJob: r.unpublishOwed.ownerJob || null, ownerSet: !!r.unpublishOwed.ownerSet } : null,
+      hubOpen: !!r.publicUrl && !r.forwardGone && !r.orphan && this._hubOpen(r),   // r19339: VibeSpace's own port at a public address, and no sign-in is on (the row says it)
       forwardGone: !!r.forwardGone, machineGone: !!r.machineGone, orphan: !!r.orphan,
     }));
   }
@@ -398,6 +401,7 @@ class PortForwardManager {
     const rec = this._state.forwards.find((r) => r.id === id);
     if (!rec) throw new Error('no such forward');
     if (proto !== null && !['http', 'https', 'tcp'].includes(proto)) throw new Error('proto must be http, https, tcp or null (auto)');
+    if (rec.publicUrl && this.plugins && this._hubOpen(rec)) throw this._noSignIn();   // r19339: the change takes the address down and publishes it anew: neither, while the second is refused
     if (proto) rec.protoOverride = proto; else delete rec.protoOverride;
     this._persist({ now });
     if (rec.publicUrl && this.plugins) {
@@ -805,15 +809,39 @@ class PortForwardManager {
     this._emit();
   }
 
+  /** is this forward VibeSpace's own port on this machine, by an address of it, its loopback or its own name (another name that merely leads here is not known): its public address is then the whole VibeSpace's (src/server/instance-url.js) */
+  _isHub(rec) {
+    if (rec && rec.orphan) return rec.publicName === `pf-${LOCAL_ID}-${this._hubPort}`;   // a relay file whose row is gone: by its name
+    if (!rec || rec.hostId !== LOCAL_ID || Number(rec.remotePort) !== this._hubPort) return false;
+    const at = String(rec.targetHost || '').toLowerCase().replace(/^\[|\]$|\.$/g, ''), first = (n) => n.toLowerCase().split('.')[0]; if (!at || /^127\.|^(?:0|0\.0\.0\.0|::1?)$|^(?:.+\.)?localhost$/.test(at) || (!net.isIP(at) && first(at) === first(os.hostname()))) return true;
+    return Object.values(os.networkInterfaces()).some((l) => (l || []).some((x) => x.address === at));
+  }
+  _hubOpen(rec) { return this._isHub(rec) && !this._authEnabled(); }
+  /** is VibeSpace's own port at a public address by a row here: true (a publish still out counts) · 'owed', only a removal the relay has not confirmed · false · null, the list is held or was damaged, and nobody can say */
+  publishesHub() { const own = this._state.forwards.filter((r) => (r.publicUrl || r.unpublishOwed) && this._isHub(r)); return this._hubOut || own.some((r) => !r.unpublishOwed) ? true : own.length ? 'owed' : this._hold.held() || this._tornCopy ? null : false; }
+  /** the relay file names of those rows (src/server/instance-url.js leaveOut) */
+  hubNames() { return this._state.forwards.filter((r) => this._isHub(r)).map((r) => relayFileName(r.publicName || r.id)); }
+  _noSignIn() { return Object.assign(new Error('this port is VibeSpace itself, and no sign-in is on: its public address would let anyone in — turn on a password or SSO first'), { code: 'publish_no_sign_in', status: 409 }); }
+  /** the sign-in came or went (src/auth.js onSignInMoved): a row of VibeSpace's own port that waited for one is published now, not at a later sweep */
+  signInMoved() {
+    const wait = this._replayed ? this._state.forwards.filter((r) => r.publicUrl && !r.unpublishOwed && !this._published.has(r.id) && this._isHub(r) && !this._hubOpen(r)) : [];
+    for (const r of wait) this._healRetryAt.delete(r.id);
+    return wait.length ? this._healSweep().catch(() => { }) : Promise.resolve();
+  }
   /** Publish an ACTIVE forward to the public internet via the frp relay.
    *  opts.sub = a user-CHOSEN fixed subdomain (2.358.0 — frps routes any
    *  name under subDomainHost; persisted, so it survives restarts like the
    *  broker-assigned ones; a taken name fails loudly at the relay). */
-  async publish(id, { sub, now = false, by } = {}) {   // `by` (row B-1bcc): the person who pressed Publish; a republish by itself: nobody
+  async publish(id, opts = {}) {   // VibeSpace's own port: counted from its question on (publishesHub), so the sign-in does not go while it is on its way
+    const hub = this._isHub(this._state.forwards.find((r) => r.id === id)); if (hub) this._hubOut = (this._hubOut || 0) + 1;
+    try { return await this._publishRow(id, opts); } finally { if (hub) this._hubOut--; }
+  }
+  async _publishRow(id, { sub, now = false, by } = {}) {   // `by` (row B-1bcc): the person who pressed Publish; a republish by itself: nobody
     this._hold.refuse('publishing a forward');   // r3009: held — refused by name, nothing written
     if (!this.plugins) throw new Error('public URLs are not available on this instance');
     const rec = this._state.forwards.find((r) => r.id === id);
     if (!rec) throw new Error('no such forward');
+    if (this._hubOpen(rec)) throw this._noSignIn();
     if (rec.unpublishOwed || rec.forwardGone || rec.orphan) throw Object.assign(new Error('its earlier public address is still being taken down (Ports shows it) — publish again once it is down'), { code: 'unpublish_owed', status: 409 });   // B-73c4: never a new file over an owed removal
     if (sub !== undefined && sub !== null && String(sub).length) {
       if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(String(sub))) throw new Error('subdomain must be lowercase letters/digits/hyphens');
@@ -990,6 +1018,7 @@ class PortForwardManager {
   async _republish(rec) {
     if (!rec.publicUrl || !this.plugins) return true;
     if (rec.unpublishOwed) return true;   // B-73c4: its address is owed a REMOVAL — never published again over it
+    if (this._hubOpen(rec)) { rec.error = 'public URL: not published again — this port is VibeSpace itself, and no sign-in is on; turn one on, or unpublish it here'; return false; }   // r19339: what stands at the relay stays until a person takes it down
     const localPort = this._live.get(rec.id)?.rec?.localPort;
     if (!localPort) return false; // not active — nothing to bind the proxy to
     try {

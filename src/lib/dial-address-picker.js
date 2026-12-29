@@ -170,6 +170,8 @@ export function dialAddressPicker({ candidates = [], relayPublishable = false, d
   return { el: root, value: pick, focus: () => { const r = radios.find((x) => x.checked); r?.focus(); } };
 }
 
+/** r19339: the relay's row was pressed and no sign-in is on (the hub's code publish_no_sign_in) */
+export const relayNoSignInText = () => t('No sign-in is on, so VibeSpace did not publish itself through the relay: whoever knew the address would get in. Set a password first (⚙ → System → “Set password…”), or choose another address above.');
 /** THE words of a dial failure class / a server refusal code (the closed reasons of §11.2). */
 export function dialReasonText(reason) {
   switch (reason) {

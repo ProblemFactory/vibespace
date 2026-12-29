@@ -685,6 +685,27 @@ module.exports = {
       if (sub && p.frpcIdentity === 'instance') { const r = relayRead().rec; if (r && r.token && !r.subdomains.includes(sub)) { try { relayWrite(RT.withSub(r, sub)); } catch (e) { console.warn('[plugins] frp: the relay record kept no subdomain:', e.message); } } }
       retireLegacy();
     };
+    /** 主开发 r19339: NO SIGN-IN, NO PUBLIC ADDRESS. A client that starts where none ran serves every file of this folder again, VibeSpace's own too, though nobody published it. So the files that put VibeSpace itself up
+     *  go first while no sign-in is on (`opts.ownAddressOff`, the hub's: its port and the names that stand for it; null: a sign-in is on). Told by the port a file leads to, whoever wrote it; by its name only where it is
+     *  not another hub's. A publish writes them anew. One that cannot be removed: the client is not started. A RESTART of a client that ran does not ask: what stands is taken down only by a person */
+    const leaveOut = async () => {
+      const off = h.opts && typeof h.opts.ownAddressOff === 'function' ? h.opts.ownAddressOff() : null;
+      if (!off || frpDaemonPid() || restarting || swapping) return;   // (between the end and the start of a restart none runs, and what stood still stands)
+      try { await leftOut(off); } catch (e) { throw Object.assign(new Error(`VibeSpace's own public address could not be left out of the relay client's start (${(e && e.code) || 'an error'}), and no sign-in is on: the client was not started`), { code: 'relay_own_address' }); }
+    };
+    const leftOut = async (off) => {
+      const dir = frpProxiesDir(), hub = await hubIdNow(); let left = 0;
+      let names = []; try { names = (await fs.promises.readdir(dir)).filter((n) => n.endsWith('.toml')); } catch (e) { if (!e || e.code !== 'ENOENT') throw e; }
+      for (const n of names) {
+        let text = ''; try { text = await fs.promises.readFile(path.join(dir, n), 'utf8'); } catch (e) { if (e && e.code === 'ENOENT') continue; throw e; }
+        const m = OWNER_RE.exec(text), at = /^localPort = (\d+)$/m.exec(text);
+        if (!(at && Number(at[1]) === off.port) && !(off.names.includes(n.slice(0, -5)) && (!m || (hub && m[1] === hub)))) continue;
+        if (!h.opts.ownAddressOff()) break;   // a sign-in came on meanwhile: a file may be its publish's
+        await fs.promises.unlink(path.join(dir, n)); left++;
+      }
+      if (left) console.log(`[plugins] frp: VibeSpace's own public address is left out of this start (${left} file(s)): no sign-in is on`);
+    };
+    let swapping = false;   // a settings change has ended the client and starts it again in a moment
     const restartIfRunning = (why) => { if (frpDaemonPid()) restartSoon({}, why); };
     /** the boot replay / an unlock: an instance configured the shared way mints its own identity, and a frpc an OLDER build
      *  started (it survives a hub upgrade, detached) — or one started before the identity — is restarted onto it, once */
@@ -826,7 +847,7 @@ module.exports = {
       },
       /** a relay row changed (the settings store's write hook): a running relay restarts into it */
       applySettings() {
-        if (ownRunPid()) { try { verbs.stop(); } catch { } setTimeout(() => { try { verbs.start(); } catch { } }, 800); }   // B-1217: its own run only
+        if (ownRunPid()) { swapping = true; try { verbs.stop(); } catch { } setTimeout(() => { swapping = false; try { verbs.start(); } catch { } }, 800); }   // B-1217: its own run only
         else heldRestart({}, 'a settings change');   // r2638: its folder still being read — held, applied when the answer makes it its own
       },
 
@@ -848,7 +869,7 @@ module.exports = {
         (async () => {
           try {
             if (!(await frpBinNow())) { console.log('[plugins] boot: installing frpc (relay default-on)'); await verbs.install(); }
-            if (!frpDaemonPid()) { console.log('[plugins] boot replay: starting frp'); verbs.start(); }
+            if (!frpDaemonPid()) { console.log('[plugins] boot replay: starting frp'); await leaveOut(); verbs.start(); }
           } catch (e) { if (!refusalOf(e)) console.warn('[plugins] boot replay frp failed:', e.message); }   // a refused download has said its one line (program-land.js `installer`)
         })();
       },
@@ -928,7 +949,7 @@ module.exports = {
         for (let i = 0; i < 60 && !gone(); i++) await new Promise((r) => setTimeout(r, 50));
         if (!gone()) throw Object.assign(new Error('The other relay client was not seen to end — nothing was started'), { code: 'relay_takeover_stuck' });
         console.log(`[plugins] frp: the person took the relay over — the client pid ${pid} this instance did not start was ended; its own starts`);
-        try { return { tookOver: true, ...verbs.start() }; }
+        try { await leaveOut(); return { tookOver: true, ...verbs.start() }; }
         catch (e) { return { tookOver: true, startError: { error: String((e && e.message) || e), ...(e && e.code ? { code: e.code } : {}) } }; }   // ended, and its own did not start: both said
       },
       /** its read (S2): what start() would refuse before it spawns — the vault locked, a revoked identity, no relay configured, no
@@ -944,7 +965,7 @@ module.exports = {
 
       /** the fresh answer: the PATH's frpc asked again (async, bounded), then the same rows (lane hub-sync-holds, rank 13) */
       /** r8124 (3): the plugin host awaits this before a person's start, stop or take-over (plugins.js _act): ONE read of its own run */
-      attend(verb) { return verb === 'start' || verb === 'stop' || verb === 'takeOver' ? attendRead() : null; },
+      attend(verb) { return verb === 'start' ? attendRead().then(leaveOut) : verb === 'stop' || verb === 'takeOver' ? attendRead() : null; },
       async statusAsync({ signal } = {}) { await frpBinNow(); if (signal && signal.aborted) throw (signal.reason || new Error('aborted')); return verbs.status(); },
       status() {
         const rec = h.peek();
@@ -996,7 +1017,7 @@ module.exports = {
         if (!frpConfigured()) throw new Error('public URLs are not available — the frp relay is not configured on this instance');
         if (heldElsewhere()) { const refusal = heldRefusal(); if (refusal.code === 'relay_run_unproven') noteUnprovenAsk(); throw refusal; }   // B-1217: never another instance's client (its proxies folder, its reload); r13964: an unproven one is SAID (one notice)
         if (h.peek().relayUnprovenSaid) judgeAttended();   // r13964: a publish that passes ends a standing notice at once (r14027 V3: attended)
-        if (!frpDaemonPid()) { verbs.start(); await new Promise((r) => setTimeout(r, 1500)); }
+        if (!frpDaemonPid()) { await leaveOut(); verbs.start(); await new Promise((r) => setTimeout(r, 1500)); }
         try { observe(); } catch { }   // r2: no refusal before a try — publish() always tries ONE NewProxy (a proxy that runs ends the episode)
         const cfg = frpCfg();
         const safe = String(name).replace(/[^\w-]/g, '_').slice(0, 60);
@@ -1027,8 +1048,12 @@ module.exports = {
           let refused = '';
           const tried = Date.now();
           const toml = ownerLine(await hubIdNow()) + `[[proxies]]\nname = "${safe}"\ntype = "http"\nsubdomain = "${sub}"\nlocalIP = "127.0.0.1"\nlocalPort = ${localPort}\nhostHeaderRewrite = "127.0.0.1"\n`;
+          const stood = await fs.promises.access(file).then(() => true, () => false);
           await putWhole(file, toml);   // B-574d: frpc reads every proxies/*.toml at ANY port's reload — never one half written
-          try { await frpReload(); } catch (e) { throw new Error('frpc reload failed: ' + e.message); }
+          try { await frpReload(); } catch (e) {
+            if (!stood) { try { await fs.promises.unlink(file); await frpReload(); } catch { } }   // r19339: a first publish that failed leaves no file: the next reload, for any other port, would have put it up with nobody knowing
+            throw new Error('frpc reload failed: ' + e.message);
+          }
           for (let t = 0; t < 12; t++) {
             await new Promise((r) => setTimeout(r, 400));
             let st = []; try { st = await frpProxyStatus('http'); } catch { }

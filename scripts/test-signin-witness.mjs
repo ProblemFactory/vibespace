@@ -241,7 +241,7 @@ console.log('⑧ the declaration (opt-in): VIBESPACE_SIGNIN=required');
   d2.registerRoutes(fakeApp);
   const rr = res0(); quiet(() => H['POST /api/auth/set-password']({ body: { remove: true, current: 'env-pw-0004' }, socket: { remoteAddress: '127.0.0.1' }, headers: {} }, rr));
   ok(rr.code === 409 && rr.body && rr.body.error === 'signin-required' && d2.passwordEnabled, `the page's «turn sign-in off» through the route's own handler: 409 signin-required (${rr.code})`, rr.body);
-  let cutRemove = null; const d2R = start(it2, { env }, authCut('    const off = this._declared().turnOff; if (off) throw', '    const off = null; if (off) throw', 'no-remove-guard'), 'env-pw-0004').v;
+  let cutRemove = null; const d2R = start(it2, { env }, authCut('    const off = this._turnOffNo(); if (off) throw', '    const off = null; if (off) throw', 'no-remove-guard'), 'env-pw-0004').v;
   try { quiet(() => d2R.removePassword()); } catch (e) { cutRemove = e.code; }
   ok(cutRemove === null && !d2R.passwordEnabled, 'RED CONTROL: the remove guard cut — the sign-in IS turned off while the declaration is set');
   const it3 = install('declared-none');
@@ -576,8 +576,9 @@ console.log('⑯ H1 (主开发 r2780 (2), r2869, r2901, r3030): a network home k
   ok(!r2.held && !r2.passwordEnabled, 'RED CONTROL: the replay cut — the fresh install opens with NO sign-in though VIBESPACE_PASSWORD was set');
   // (6) THE ROAD PRODUCTION TAKES: the pool handed AFTER the start (server.js) — a look started late; the owed start-new removal; the start-time write
   const L1 = await netIt('h1-late-look'), l1 = start(L1.it, { mountinfo: L1.mi, ...quick }).v, pl1 = standIn(NONE);
-  const before = l1.held && l1.held.kind; l1.attachWitnessPool(pl1); await until(() => !l1.held);
+  const before = l1.held && l1.held.kind, known = [l1.signInUnread]; l1.onSignInMoved = () => known.push(l1.signInUnread); l1.attachWitnessPool(pl1); await until(() => !l1.held && known.length > 1);
   ok(before === 'checking' && !l1.held && pl1.calls[0].op === 'netRead', 'the pool handed AFTER the start: the look starts then, and its answer decides');
+  ok(known[0] === true && known.at(-1) === false, '主开发 r19339: whether a sign-in is on is not known until then, and the hub hears it when it is (src/server/instance-url.js publishes nothing before)', known);
   const L2 = await netIt('h1-late-start-new'), m2 = path.join(L2.it.data, SW.START_NEW); fs.writeFileSync(m2, '');
   const l2 = start(L2.it, { mountinfo: L2.mi, ...quick }).v, pl2 = homeCopy(L2); l2.attachWitnessPool(pl2); await l2._netWrites;
   const ops2 = pl2.calls.map((c) => c.op).join(',');

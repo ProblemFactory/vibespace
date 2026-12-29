@@ -97,6 +97,7 @@ class Auth {
     this._attempts = new Map(); // ip -> { fails, lockUntil }
     this.sockets = loginSockets.create();   // B-2c22 U1 (L1): the raw upgrade sockets of the page roads, by login digest — every revoke below ends its own
     this._clerk = clerk; // optional ClerkAuth (src/clerk-auth.js)
+    this.published = null; this.onSignInMoved = null;   // 主开发 r19339 (server.js hands both): () => has this VibeSpace a public address (true · 'owed': its removal is not confirmed · false · null: nobody can say) · heard when the sign-in goes on or off here
     // B-9d93 U2 (主开发 r11746): the sign-in table cuts the single-sign-on provider's own cookie names from what the hub forwards for a
     // page WHILE this hub signs in through it — its live state, asked at each cut (a person may turn it on or off while the hub runs).
     // r11905 F1: ONE QUESTION, THE HUB's OWN — `ssoEnabled`, the word this hub's auth answers by in BOTH forms (the piped form's
@@ -124,7 +125,7 @@ class Auth {
       file, valid: SW.instanceValid, aside: (mark) => SW.idAsideOf(file, mark), code: 'signin-id-held',
       words: () => String((loginWords('en') || {})['signin-held-id-unread'] || '').replace('{dir}', this._dataDir).replace('{idfile}', file),   // the sign-in's own words (src/login-words.js)
       log: (line) => { try { console.warn(`[auth] ${line}`); } catch { } },
-      onLift: (value, facts) => this._idLift(value, facts),
+      onLift: (value, facts) => { try { return this._idLift(value, facts); } finally { this._signInMoved(); } },
     });
     f.idUnread = { file, code: a.state === 'corrupt' ? 'torn bytes' : (a.code || 'unreadable') };
     this._idHold.start(a);
@@ -379,7 +380,7 @@ class Auth {
     const bound = this._netBound();
     n.pending = true; n.looks++;
     let over = false;
-    const timer = setTimeout(() => { over = true; this._netAnswer({ answered: false, why: `no answer in ${bound} ms` }); }, bound);
+    const timer = setTimeout(() => { over = true; this._netAnswer({ answered: false, why: `no answer in ${bound} ms` }); this._signInMoved(); }, bound);
     if (timer.unref) timer.unref();
     // the look starts AT ONCE, through the witness worker (src/signin-witness-worker.js netRead: this machine's copy)
     this._netAsk('netRead', { path: f.netHome, root: SW.digestOf(f.root), maxBytes: NET_MAX_BYTES })
@@ -388,7 +389,7 @@ class Auth {
         clearTimeout(timer); n.pending = false;
         const a = SW.netAnswerOf(res, { root: f.root, dataDir: f.dataDir });
         if (!a.answered && over) return;   // said at the bound already; the re-ask asks again
-        this._netAnswer(a);
+        this._netAnswer(a); this._signInMoved();
       });
   }
   _netAnswer(a) {
@@ -465,6 +466,16 @@ class Auth {
   /** the declaration's cell (SW.declaredCell — the ONE implementation both forms call, 主开发 r3629 must 5) over this table now */
   _declared(extra = {}) { return SW.declaredCell({ declared: this._declaredNow(), set: !!(this._state && this._state.passwordHash), sso: !!this._clerk?.enabled, ...extra }); }
 
+
+  /** MAY THE PASSWORD GO → null, or why not { code, why }: the declaration's cell; and, where it is the only sign-in, never while this VibeSpace has a public address (主开发 r19339): whoever knows it would get in.
+   *  The person unmaps it first: nothing is taken down behind a person's back, for a paired machine may dial in by it */
+  _turnOffNo() {
+    const off = this._declared().turnOff; if (off) return off;
+    if (this._clerk?.enabled || typeof this.published !== 'function') return null;
+    let up = null; try { up = this.published(); } catch { }
+    return up === false ? null : up === 'owed' ? { code: 'signin-published-owed', why: 'the relay has not confirmed yet that this VibeSpace\'s public address is down (Ports says why): its password stays until it does' } : up ? { code: 'signin-published', why: 'this VibeSpace has a public address: unmap it first (Ports), then remove the password' } : { code: 'signin-published-unknown', why: 'it cannot be told right now whether this VibeSpace has a public address: try again in a few minutes' };
+  }
+  _signInMoved() { try { if (this.onSignInMoved) this.onSignInMoved(); } catch { } }
 
   _load() {
     this._held = null;
@@ -565,6 +576,8 @@ class Auth {
   get passwordEnabled() { return !!this._held || !!(this._state && this._state.passwordHash); }   // held: «on» — a held file never reads as «off»
 
   get enabled() { return this.passwordEnabled || !!this._clerk?.enabled; }
+  /** is it not known yet whether a sign-in is on (a start that still asks; closed until then, and «on» to everybody else) */
+  get signInUnread() { return this.shut; }
 
   /** SSO (Clerk) specifically — login is handled by the IdP; a local password
    *  is redundant and is skipped in onboarding / ignored on config import. */
@@ -588,12 +601,13 @@ class Auth {
     this._save();
     this._syncWitness();   // B-dc3f (1): the witness, after the sign-in file is on disk
     this._netWitness();   // H1: the network home's copy, off the loop
+    this._signInMoved();
   }
 
   /** Disable auth entirely (user choice — env won't re-enable on next boot). */
   removePassword() {
     if (this._held) throw heldError(this._held);
-    const off = this._declared().turnOff; if (off) throw Object.assign(new Error(off.why), { code: off.code });   // the declaration's cell
+    const off = this._turnOffNo(); if (off) throw Object.assign(new Error(off.why), { code: off.code });
     this._state = { userSet: true, tokens: {} };
     this._save();
     // B-2c22 U1 (L2 / L4): under single sign-on the sign-in stays ON and every login was just wiped — their sockets end; sign-in turned
@@ -601,6 +615,7 @@ class Auth {
     if (this.enabled) this.sockets.revokeAll(); else this.sockets.forgetAll();
     this._syncWitness();   // B-dc3f (1): the sign-in turned off — the witness removed
     this._netWitness();   // H1: the network home's copy, off the loop
+    this._signInMoved();
   }
 
   /** Revoke every login token except (optionally) one — in-app password change kicks all other devices; a vault LOCK
@@ -633,6 +648,7 @@ class Auth {
     this.sockets.revokeAll();   // B-2c22 U1 (L2): an imported sign-in ends every login — and every login's live sockets
     this._syncWitness();   // B-dc3f (1): an imported record is THIS folder's sign-in now (its own id — the export never carries one)
     this._netWitness();   // H1: the network home's copy, off the loop
+    this._signInMoved();
   }
 
   /**
@@ -897,7 +913,7 @@ class Auth {
       }
       if (remove) {
         if (!this.passwordEnabled) return res.json({ success: true, enabled: this.enabled });
-        const off = this._declared().turnOff; if (off) return res.status(409).json({ error: off.code, why: off.why });   // B-dc3f (1): the declaration's cell
+        const off = this._turnOffNo(); if (off) return res.status(409).json({ error: off.code, why: off.why });   // B-dc3f (1): the declaration's cell; r19339: a public address
         this.removePassword();
         res.setHeader('Set-Cookie', CLEAR_COOKIE);
         return res.json({ success: true, enabled: this.enabled }); // Clerk may keep auth on

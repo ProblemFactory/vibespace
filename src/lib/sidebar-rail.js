@@ -1099,6 +1099,7 @@ export function installSidebarRail(Sidebar) {
         note.textContent = tr('No public address configured — links fall back to the address each browser is using');
       }
       sec.appendChild(note);
+      if (st.open) sec.appendChild(Object.assign(document.createElement('div'), { className: 'ports-instance-note ports-instance-err', textContent: tr('No sign-in is on: while this address is up, whoever knows it gets in. VibeSpace does not publish it again. Set a password (⚙ → System → “Set password…”), or unmap it here.') }));   // r19339
       if (st.error) {
         const err = document.createElement('div');
         err.className = 'ports-instance-note ports-instance-err';
@@ -1161,6 +1162,7 @@ export function installSidebarRail(Sidebar) {
           row.innerHTML = `<span class="ports-row-label" title="${label}">${label}${svcM ? ` <span class="ports-svc">${escHtml(svcWords)}</span>` : ''} ${protoChip(f.proto, { over: !!f.protoOverride })}${f.publicUrl ? ` <span class="ports-pub" title="${escHtml(f.publicUrl)}">${PORT_ICONS.globe}</span>` : ''}</span>`;
           if (f.ownerGone) row.insertAdjacentHTML('beforeend', `<div class="empty-hint empty-hint-inline">${escHtml(tr('Its background job is gone: this forward and its public address stay until you remove it here.'))}</div>`);   // r3327: a job row whose job is gone, said on it
           if (f.unpublishOwed) { row.classList.add('ports-row-owed'); row.insertAdjacentHTML('beforeend', this._owedDetailHtml(f, nameOf)); }   // B-73c4 (r5561): its unpublish not confirmed — why and THE ADDRESS, on their own line
+          if (f.hubOpen) row.insertAdjacentHTML('beforeend', `<div class="ports-instance-note ports-instance-err">${escHtml(tr('This port is VibeSpace itself, and no sign-in is on: while its public address is up, whoever knows it gets in. Set a password (⚙ → System → “Set password…”), or unpublish it here.'))}</div>`);   // r19339
           // the proto chip is the override handle
           const chip = row.querySelector('.ports-proto');
           if (chip) chip.onclick = (ev) => this._portProtoMenu(ev, f, render);
@@ -1389,7 +1391,7 @@ export function installSidebarRail(Sidebar) {
           const cached = this._portScanCache.get(msg.hostId);
           for (const p of msg.ports) if (!cached.some((q) => q.port === p.port)) cached.push(p);
         }
-        if (msg.type === 'port-forwards-updated' || msg.type === 'machine-ports-new' || (msg.type === 'jobs-updated' && Array.isArray(msg.cleared))) render();   // verify r8: a cleared service re-words its scan rows
+        if (msg.type === 'port-forwards-updated' || msg.type === 'instance-url' || msg.type === 'machine-ports-new' || (msg.type === 'jobs-updated' && Array.isArray(msg.cleared))) render();   // verify r8: a cleared service re-words its scan rows
       });
     },
 
@@ -1454,7 +1456,7 @@ export function installSidebarRail(Sidebar) {
         const r = await fetchJson(`/api/port-forward/${encodeURIComponent(f.id)}/proto`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ proto }),
         });
-        if (r?.error) showToast(r.error, { type: 'error' });
+        if (r?.error) showToast(relayRefusalWords(r), { type: 'error' });
         refresh?.();
       };
       showContextMenu(ev.clientX, ev.clientY, [

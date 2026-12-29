@@ -21,7 +21,9 @@ import { openConnectionsDialog } from './connections-dialog.js'; // row B-2565 U
 import { capsOf } from '../backend-caps.js'; // PURE (lane signin-card-real-screen): the harness whose subscriptions the card signs in — its declared oauthUsage row, never an id
 /** a set-password refusal in a person's words: a HELD sign-in file (B-dc3f) says why and the way out (the server's own words, in
  *  the asked language) — never its bare code; any other refusal is the server's error, as before */
-const refusalText = (d) => (d && d.error === 'signin-held' && d.why ? [d.why, d.fix].filter(Boolean).join(' ') : (d && d.error) || t('Failed'));
+const refusalText = (d) => (d && d.error === 'signin-held' && d.why ? [d.why, d.fix].filter(Boolean).join(' ') : (d && KEEPS_ON[d.error] && KEEPS_ON[d.error]()) || (d && d.error) || t('Failed'));
+/** why the password may not go, by the hub's code (src/auth.js _turnOffNo) */
+const KEEPS_ON = { 'signin-published': () => t('This VibeSpace has a public address, so its password stays. Unmap or unpublish that address first, under Ports; then remove the password.'), 'signin-published-owed': () => t('The relay has not confirmed yet that this VibeSpace’s public address is down, so its password stays for now. Ports says why; VibeSpace asks the relay again by itself.'), 'signin-published-unknown': () => t('VibeSpace cannot tell right now whether it has a public address, so its password stays. Look under Ports, or try again in a few minutes.'), 'signin-required': () => t('VibeSpace was started with a sign-in required, so its password stays. Whoever starts it can take that setting out; then remove the password.') };
 
 /**
  * App setup/config flows mixin — the onboarding wizard, Backup & migrate

@@ -852,6 +852,7 @@ const plugins = new PluginManager({
   dataDir: path.join(rootDir, 'data'), integrations: () => integrations,
   // lane plugin-settings-p0: THE settings store — every plugin configuration row is read / written here (one truth)
   settings: { read: () => (persistenceRouter && persistenceRouter.readSettings ? persistenceRouter.readSettings() : {}), next: () => persistenceRouter.nextSettings(), patch: (p) => persistenceRouter.patchSettings(p), patchNow: (p) => persistenceRouter.patchSettingsNow(p) /* a start's one-time moves */ },
+  ownAddressOff: () => (instanceUrl && instanceUrl.leaveOut ? instanceUrl.leaveOut() : null),   // 主开发 r19339: what a relay client's start leaves out while no sign-in is on (src/plugins/frp.js leaveOut)
   forYou: () => userTodos,   // lane relay-token-per-instance: frp files ONE For-you item per public name the relay refused (it declares 'reminders')
   voiceBind: (v) => { voicePlugin = v; }, droplineConnected: () => !!(dropline && dropline.connected()), droplineLocked: () => !!(dropline && dropline.locked && dropline.locked()), droplineSignin: () => { try { const a = dropline && dropline.account ? dropline.account() : null; return a && (a.state === 'unread' || a.state === 'damaged') ? a.state : null; } catch { return null; } }, decisionEngine,
   broadcast: (msg) => {
@@ -1170,6 +1171,7 @@ app.post(['/api/device/dial-pair', '/api/agentd/dial-pair'], async (req, res) =>
         base = relayUrl;
       } catch (e) {
         if (e && e.code === 'instance_url_unread') return res.status(503).json({ error: e.message, code: e.code });   // r3174: the publish setting is held — refused by name, nothing minted
+        if (e && e.code === 'publish_no_sign_in') return res.status(409).json({ error: e.message, code: e.code });   // r19339: no sign-in is on — refused by name, nothing minted
         return res.status(400).json({ error: 'could not publish this instance to the relay: ' + e.message + ' — is the frp plugin installed + started (⚙ → Plugins → Public URLs)?', code: 'relay_unpublished' }); }
     } else {
       const v = DF.dialBaseVerdict(req.body?.base ?? req.body?.serverUrl);

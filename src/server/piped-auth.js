@@ -61,7 +61,7 @@ class PipedAuth extends Auth {
     this.#endedMax = Number.isSafeInteger(opts.endedMax) && opts.endedMax > 0 ? opts.endedMax : ENDED_HELD_MAX;
     this.#now = typeof opts.now === 'function' ? opts.now : Date.now;
     (typeof opts.subscribe === 'function' ? opts.subscribe : onSigninState)((m) => {   // the interface's state line (a suite hands its own hook)
-      if (m && m.op === 'signin-state') this.#told = m;
+      if (m && m.op === 'signin-state') { this.#told = m; try { if (this.onSignInMoved) this.onSignInMoved(); } catch { } }   // 主开发 r19339: as the plain form's own two doors
       else if (m && m.op === 'signin-ended') this.#endedLine(m);
       else if (m && m.op === 'link-abilities') this.#abilities(m);
       else if (m && m.op === 'signin-revoke-all-ack') {   // only answers to orders hub-port holds reach here (r2210 (1))
@@ -85,6 +85,7 @@ class PipedAuth extends Auth {
   get signinInInterface() { return true; }
   get held() { return null; }
   get shut() { return false; }
+  get signInUnread() { return !this.#told || !!this.#told.held; }   // …until the interface has said it, and while it holds its table unread (src/auth.js)
   upgradeHeld() { return false; }   // the interface refuses every upgrade itself while held
   get passwordEnabled() { return this.#told ? !!this.#told.password : true; }   // FAIL CLOSED: «on» until told
   get enabled() {

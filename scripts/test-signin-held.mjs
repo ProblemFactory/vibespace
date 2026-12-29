@@ -221,9 +221,10 @@ async function ssoHeld(Auth = AUTH.Auth) {
   ok(held.held && held.passwordEnabled === true, `RED CONTROL — the tip's boot line (\`if (auth.passwordEnabled) …ENABLED\`) would print «Password auth: ENABLED» for a held file (passwordEnabled ${held.passwordEnabled})`);
   const F = read('src/lib/setup-flows.js');
   const helper = (F.match(/\nconst refusalText = (\(d\) => [^\n]*);\n/) || [])[1];
-  const refusalText = helper ? new Function('t', `return ${helper};`)((x) => x) : null;
+  const keeps = (F.match(/\nconst KEEPS_ON = (\{[^\n]*\});\n/) || [])[1];   // 主开发 r19339: why the password may not go, by the hub's code
+  const refusalText = helper && keeps ? new Function('t', `const KEEPS_ON = ${keeps}; return ${helper};`)((x) => x) : null;
   const heldBody = { error: 'signin-held', why: LW.LOGIN_WORDS['signin-held-sso'].ja, fix: LW.LOGIN_WORDS['signin-held-sso-fix'].ja };
-  ok(refusalText && refusalText(heldBody) === `${heldBody.why} ${heldBody.fix}` && refusalText({ error: 'Current password is wrong' }) === 'Current password is wrong' && refusalText({}) === 'Failed' && F.split('refusalText(d)').length === 4 && !F.includes("d.error || t('Failed')"), 'the settings\' password dialog shows the held words (in the asked language), never the bare code; its other refusals as before; all three of its set-password refusals go through it');   // stale-pins: kept — an absence check: the tip's dialog line is gone
+  ok(refusalText && refusalText(heldBody) === `${heldBody.why} ${heldBody.fix}` && refusalText({ error: 'Current password is wrong' }) === 'Current password is wrong' && refusalText({}) === 'Failed' && ['signin-published', 'signin-published-owed', 'signin-published-unknown', 'signin-required'].every((c) => / password stays/.test(refusalText({ error: c, why: 'x' }))) && F.split('refusalText(d)').length === 4 && !F.includes("d.error || t('Failed')"), 'the settings\' password dialog shows the held words (in the asked language), never the bare code; its other refusals as before; all three of its set-password refusals go through it');   // stale-pins: kept — an absence check: the tip's dialog line is gone
   ok(((d) => d.error || 'Failed')(heldBody) === 'signin-held', 'RED CONTROL — the tip\'s dialog line (`d.error || t(\'Failed\')`): a person reads «signin-held»');
 }
 

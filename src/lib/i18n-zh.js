@@ -3,6 +3,15 @@
 // Generated after each i18n sweep; hand-edited for quality. Missing entries
 // fall back to English automatically.
 export default {
+  "The relay has not confirmed yet that this VibeSpace’s public address is down, so its password stays for now. Ports says why; VibeSpace asks the relay again by itself.": "中继还没有确认本 VibeSpace 的公开地址已撤下，所以密码暂时保留。“端口”里写着原因；VibeSpace 会自己再次询问中继。",
+  "This port is VibeSpace itself, and no sign-in is on: while its public address is up, whoever knows it gets in. Set a password (⚙ → System → “Set password…”), or unpublish it here.": "这个端口就是 VibeSpace 自己，而没有开启登录：它的公开地址在线时，知道地址的任何人都能进来。请设置密码（⚙ → 系统 → “设置密码…”），或在这里取消发布。",
+  "This VibeSpace keeps a public address, but no sign-in is on.": "本 VibeSpace 保留着一个公开地址，却没有开启登录。",   // 主开发 r19339: no public address without a sign-in
+  "While the address is up, whoever knows it gets in. VibeSpace does not publish it again before a sign-in is on; an address that is up stays up, for a paired machine may reach VibeSpace by it. Set a password (⚙ → System → “Set password…”), or unmap or unpublish the address under Ports.": "这个地址在线时，知道它的任何人都能进来。开启登录之前，VibeSpace 不会再次发布它；已经在线的地址会保留，因为可能有已配对的机器通过它连接。请设置密码（⚙ → 系统 → “设置密码…”），或在“端口”里取消这个地址的映射或发布。",
+  "No sign-in is on: while this address is up, whoever knows it gets in. VibeSpace does not publish it again. Set a password (⚙ → System → “Set password…”), or unmap it here.": "没有开启登录：这个地址在线时，知道它的任何人都能进来。VibeSpace 不会再次发布它。请设置密码（⚙ → 系统 → “设置密码…”），或在这里取消映射。",
+  "No sign-in is on, so VibeSpace did not publish itself through the relay: whoever knew the address would get in. Set a password first (⚙ → System → “Set password…”), or choose another address above.": "没有开启登录，所以 VibeSpace 没有通过中继发布自己：知道地址的任何人都能进来。请先设置密码（⚙ → 系统 → “设置密码…”），或在上面选择别的地址。",
+  "This VibeSpace has a public address, so its password stays. Unmap or unpublish that address first, under Ports; then remove the password.": "本 VibeSpace 有公开地址，所以密码保留不动。请先在“端口”里取消那个地址的映射或发布，再移除密码。",
+  "VibeSpace cannot tell right now whether it has a public address, so its password stays. Look under Ports, or try again in a few minutes.": "VibeSpace 现在无法确定自己有没有公开地址，所以密码保留不动。请到“端口”里看看，或过几分钟再试。",
+  "VibeSpace was started with a sign-in required, so its password stays. Whoever starts it can take that setting out; then remove the password.": "VibeSpace 启动时被设为必须登录，所以密码保留不动。请由启动它的人去掉这个设置，再移除密码。",
   "A command that turn started may still be running in the background.": "该回合启动的命令可能仍在后台运行。",   // row B-60a0 U4 words (主开发 r14302 / r14303, the owner's «A 先写明一句», lane card-door-in-chat): a Codex turn stopped with a command running
   "Rename machine": "重命名机器",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
   "Rename this device": "重命名此设备",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)

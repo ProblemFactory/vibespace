@@ -45,7 +45,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -140,6 +140,20 @@ ok(AT.routes >= 0 && AT.gate >= 0 && ORDER[0] === 'gate', `server.js mounts the 
   const right = await hit(I, '/api/auth/set-password', { headers: I.cookie, body: { current: I.pw, newPassword: 'other-pw-1' } });
   ok(right.status === 200 && verdictOf(I.auth.verifyPassword('other-pw-1')), 'a password configured: signed in + the current password changes it', right.status);
   await I.close();
+}
+{
+  // 主开发 r19339: THE PASSWORD STAYS WHILE THIS VIBESPACE HAS A PUBLIC ADDRESS (src/server/instance-url.js `standing`): whoever knows it would get in. The person unmaps it first; nothing is taken down behind a person's back
+  const off = async (mode, published, authMod) => { const I = await instance(mode, authMod ? { authMod } : {}); I.auth.published = published; const heard = []; I.auth.onSignInMoved = () => heard.push(I.auth.enabled); if (mode === 'clerk') I.auth.setPassword(I.pw); const n = heard.length, r = await hit(I, '/api/auth/set-password', { headers: { ...I.cookie, ...SAME(I) }, body: { current: I.pw, remove: true } }); const o = { status: r.status, code: r.json && r.json.error, why: !!(r.json && r.json.why), kept: I.auth.passwordEnabled, heard: heard.slice(n) }; await I.close(); return o; };
+  const up = await off('password', () => true), unknown = await off('password', () => null), broken = await off('password', () => { throw new Error('x'); }), down = await off('password', () => false), sso = await off('clerk', () => true), bare = await off('password', null);
+  ok(up.status === 409 && up.code === 'signin-published' && up.why && up.kept === true && up.heard.length === 0, 'published ⇒ the password is not removed: 409 signin-published, and it still guards', up);
+  ok([unknown, broken].every((x) => x.status === 409 && x.code === 'signin-published-unknown' && x.kept === true), 'nobody can say whether it is published ⇒ not removed either, by a name of its own', [unknown, broken]);
+  const owed = await off('password', () => 'owed'); ok(owed.status === 409 && owed.code === 'signin-published-owed' && owed.kept === true, 'its removal is not confirmed by the relay ⇒ not removed yet, and it says so', owed);
+  ok(down.status === 200 && down.kept === false && JSON.stringify(down.heard) === '[false]' && sso.status === 200 && sso.kept === false && bare.status === 200, 'not published ⇒ removed, and the hub hears that the sign-in went; under single sign-on it goes as before, for the sign-in stays on', [down, sso, bare]);
+  let tell = null, times = 0; const pdir = path.join(DIR, 'piped-told'); fs.mkdirSync(pdir, { recursive: true }); const { PipedAuth } = require(path.join(REPO, 'src/server/piped-auth.js')), piped = new PipedAuth(pdir, { clerk: null, log: { log() { }, warn() { }, error() { } }, subscribe: (fn) => { tell = fn; }, revoke: () => { }, revokePending: () => false, revokeFloor: () => 0 }); piped.onSignInMoved = () => times++;
+  const untold = piped.signInUnread; tell({ op: 'signin-state', sso: false, enabled: false, password: false });
+  ok(untold === true && piped.signInUnread === false && piped.enabled === false && times === 1 && (tell({ op: 'signin-state', sso: false, enabled: true, password: true, held: 'unread' }), piped.signInUnread) === true, 'the separated form: not known until the interface has said it, nor while it holds its table unread, and the hub hears each word', [untold, piped.signInUnread, piped.enabled, times]);
+  const red = await off('password', () => true, MUT.load(AUTH, anchored(readRepo(AUTH), "if (this._clerk?.enabled || typeof this.published !== 'function') return null;", 'return null;', 'nobody asks for a public address'), 'removed-while-published'));
+  ok(red.status === 200 && red.kept === false, 'RED (nobody asks, as it was): the password goes, and the public address stays open to whoever knows it', red);
 }
 {
   const I = await instance('open');

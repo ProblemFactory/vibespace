@@ -16,7 +16,7 @@ import { dialRowState, pairNameVerdict, pairNameShown, deviceIdOf, commandOsOf, 
 /** lane lg-remote-hardening (主开发 00:36Z smalls 4–5): the machine's dial link is IN but refused (its token, its greeting, a key) —
  *  the one row state read where a surface would otherwise call it live. */
 const dialLinkRefused = (h) => { const r = dialRowState(h); return !!(r && /^(?:auth-fail|greeting-refused|key-refused)$/.test(r.state)); };
-import { dialAddressPicker, dialStateText, dialHistoryText, dialStateShort, generateConsequenceText } from './dial-address-picker.js'; // lane-pairing ①③: the address choice + the state's words
+import { dialAddressPicker, dialStateText, dialHistoryText, dialStateShort, generateConsequenceText, relayNoSignInText } from './dial-address-picker.js'; // lane-pairing ①③: the address choice + the state's words
 import { openExitAccessDialog, exitSummaryText, exitGranted, lastRunText, agentUpgradeText, agentUpdateNow, unitCureSteps, hubHeldText } from './exit-access-dialog.js'; // lane-pairing ⑥: "Who can use it" 
 import { openExitRunsDialog } from './exit-runs-dialog.js'; // lane exit-see-whole: the machine's command list, ONE click from its row (the icon + the last-run line)
 import { UI_ICONS } from './icons.js';
@@ -2938,6 +2938,7 @@ export function installSidebarMounts(Sidebar) {
           syncName('route'); // the route's answer is SHOWN to the user (the message below) — it counts as seen
           const msg = e && e.code === 'hosts-unread' ? tr('VibeSpace cannot read its paired machines right now — nothing was paired or changed. Try again in a few minutes (it reads them again by itself).')
             : e && e.code === 'bad_base' ? tr('That is not an address VibeSpace can dial')
+            : e && e.code === 'publish_no_sign_in' ? relayNoSignInText()
             : e && e.code === 'already_paired' ? tr('"{name}" was paired a moment ago — in another window, or by another user. Nothing was created. To replace that pairing, press "Replace its pairing".', { name })
             : e && e.code === 'name_case_taken' ? tr('"{name}" differs from the paired device "{twin}" only in upper / lower case — VibeSpace treats them as one name. Pick another name, or give "{twin}" a new command from the pairing icon on its row.', { name, twin: (e.body && e.body.twin) || '' })
             // verify-r6 P1: the link the owner asked to keep is gone / is another one — nothing was minted
@@ -3027,7 +3028,7 @@ export function installSidebarMounts(Sidebar) {
           const r = await api(`/api/hosts/${h.id}/graduate-dial`, { method: 'POST', body: JSON.stringify({ base: v.base, viaRelay }) });
           if (r?.error) throw new Error(r.error);
           showToast(r.dialedIn ? tr('"{name}" upgraded — dial link is live', { name: h.name }) : tr('"{name}" installed — waiting for it to dial in', { name: h.name })); close(); this._refresh?.();
-        } catch (e) { go.disabled = false; go.textContent = tr('Upgrade to dial-out'); if (!err.isConnected) showToast(e.message, { type: 'error' }); else err.textContent = e.message; }
+        } catch (e) { go.disabled = false; go.textContent = tr('Upgrade to dial-out'); const why = e && e.code === 'publish_no_sign_in' ? relayNoSignInText() : e.message; if (!err.isConnected) showToast(why, { type: 'error' }); else err.textContent = why; }
       };
       body.appendChild(go);
     },
