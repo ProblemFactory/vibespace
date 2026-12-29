@@ -178,7 +178,7 @@ const wrong = (got) => Object.keys(WANT).filter((k) => got[k].ok !== WANT[k]);
   ok(JSON.stringify(wrong(old)) === JSON.stringify(own), 'RED (the way to a checkout taken for a settings folder, the release\'s rule, in a copy): no conversation of one can download into its own folder, and nothing else changes', wrong(old));
   ok(JSON.stringify(wrong(wide)) === JSON.stringify(['a checkout inside a checkout']), 'RED (that not bounded by the checkout\'s own name, in a copy): another checkout inside it is open too', wrong(wide));
   ok(['the settings folder inside a checkout', 'a checkout inside a checkout', 'a checkout\'s .git'].every((k) => all[k].ok === true), 'RED (no store read under the own folder, in a copy): its settings and its .git are open', wrong(all));
-  const spelled = await readsOf(judgeOf(placeCopy(', sessionSpelled: folder });', ' });', 'one-spelling')));
+  const spelled = await readsOf(judgeOf(placeCopy(', sessionSpelled: folder, sessionCheckout', ', sessionCheckout', 'one-spelling')));
   ok(JSON.stringify(wrong(spelled)) === JSON.stringify(['such a checkout, its file named by that way']), 'RED (the folder known by its real path alone, in a copy): a conversation started through a link cannot write into its own checkout by the name it knows it by', wrong(spelled));
   const homeR = await ruleOf(' && !(mine && under(checkout, `${h}/.claude/worktrees`))', '', 'home-closed');
   ok(JSON.stringify(wrong(homeR)) === JSON.stringify(['a checkout of the home itself']), 'RED (a home\'s own checkout not told from its settings, in a copy): that one stays closed', wrong(homeR));

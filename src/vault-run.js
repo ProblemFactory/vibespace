@@ -141,7 +141,7 @@ const WORDS = Object.freeze({
   // ── THE DOOR's codes (lane vault-run-door, P0-f — src/server/vault-run-door.js) ──
   job_no_use: 'a Background Work job never calls the vault itself — its values are declared when the job is created (vibespace-job run … --vault NAME=vault://…) and handed to it at every start on fd $NAME_FD',   // lane vault-job-road
   device_road_later: 'a run on a paired machine (a remote conversation, --on) is not here yet — a run starts on this instance only',
-  cwd_refused: 'a run starts in the conversation\'s project folder, the temp folder or ~/Downloads — cd there first',
+  cwd_refused: 'a run starts in the conversation\'s project folder (never in a .git, .claude, .ssh, .codex or .vibespace folder in it; your own git checkout under .claude/worktrees is the project too), the temp folder or ~/Downloads — cd there first',
   tool_not_found: 'no such program on this instance\'s PATH (a bare name is never looked up in the current folder)',
   template_refused: 'a template is a regular file in the project folder, the temp folder or ~/Downloads',
   ask_pending: 'the same command shape already waits for the user\'s answer — wait for it, then run again',

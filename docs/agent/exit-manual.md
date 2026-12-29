@@ -110,7 +110,8 @@ does it).
   `~/…` when its agent expands it). A folder: archive it first with `run` (`tar -czf`, `Compress-Archive`).
 - A pull lands at `<local-path>` (default `./<the remote file's name>`; an existing folder takes the
   file inside it) — only under this conversation's project directory, the hub's temp folder (a refusal names it) or ~/Downloads, never in
-  ~/.ssh, ~/.claude, a `.git` or VibeSpace's data (`local_path_refused`). An existing file is replaced
+  ~/.ssh, a `.claude`, a `.git` or VibeSpace's data (`local_path_refused`); a git worktree under the project's
+  `.claude/worktrees/` that git itself keeps is the project. An existing file is replaced
   only with `--overwrite` (`exists` otherwise), on either side.
 - Every 8 MiB window is checked against the machine's sha256 (an agent older than this checks the
   size: "size verified"); the CLI prints where it landed, the size and the whole sha256. A push needs

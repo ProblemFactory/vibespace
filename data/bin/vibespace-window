@@ -202,7 +202,8 @@ const usageOf = (line) => { console.error('usage: ' + line); process.exit(2); };
  *      component that is a link is refused, and the file is opened O_NOFOLLOW)
  *      by `shotOutVerdict`, the credential-store rule of the browser CLI's write
  *      containment (lane L, src/browser-verbs.js `writePathVerdict`) — COPIED,
- *      not imported: this file ships alone (AGENT_TOOLS).
+ *      not imported: this file ships alone (AGENT_TOOLS). Its one question of git's own files (is a folder under .claude/worktrees a
+ *      true checkout, row B-e134) is asked of the browser CLI's rule beside this file; where that is missing, none is one.
  *  Everything is decided BEFORE the request: a refused `--out` captures nothing. */
 const SHOT_SECRET_COMPONENTS = Object.freeze(['.ssh', '.claude', '.codex', '.vibespace', '.git']);
 /** PURE. `paths` = every spelling of the target (lexical, physical — the LAST is
@@ -211,22 +212,22 @@ const SHOT_SECRET_COMPONENTS = Object.freeze(['.ssh', '.claude', '.codex', '.vib
  *  session's, the temp one): a root that itself sits inside a home dot-entry
  *  wins for its own subtree (a project in ~/.config/nvim writes there), a NAMED
  *  store never does. → null (write it) | {code:'write_path_refused', error, remedy}. */
-function shotOutVerdict(file, paths, { homes = [], dataDirs = [], roots = [] } = {}) {
+function shotOutVerdict(file, paths, { homes = [], dataDirs = [], roots = [], checkouts = [] } = {}) {
   const norm = (d) => { let s = String(d || '').replace(/\/{2,}/g, '/'); while (s.length > 1 && s.endsWith('/')) s = s.slice(0, -1); return s; };
   const under = (p, d) => p === d || p.startsWith(d === '/' ? '/' : d + '/');
   const abs = (list) => (Array.isArray(list) ? list : []).map(norm).filter((d) => d[0] === '/' && d !== '/');
-  const H = abs(homes), DD = abs(dataDirs), RT = abs(roots);
+  const H = abs(homes), DD = abs(dataDirs), RT = abs(roots), CO = abs(checkouts), leads = (w, i) => w[i] === '.claude' && CO.includes(w.slice(0, i + 3).join('/'));   // the way to a true checkout is no settings folder
   const storeOf = (p) => {
     if (DD.some((d) => under(p, d))) return '<VibeSpace data>';
     for (const h of H) {
       if (p === h || !under(p, h)) continue;
       const seg = p.slice(h.length + 1).split('/')[0];
-      if (!seg || seg[0] !== '.') continue;
+      if (!seg || seg[0] !== '.' || leads(p.split('/'), h.split('/').length)) continue;
       if (SHOT_SECRET_COMPONENTS.includes(seg)) return `~/${seg}`;
       if (RT.some((r) => under(r, `${h}/${seg}`) && under(p, r))) continue;
       return `~/${seg}`;
     }
-    const named = p.split('/').find((c) => SHOT_SECRET_COMPONENTS.includes(c));
+    const named = p.split('/').find((c, i, w) => SHOT_SECRET_COMPONENTS.includes(c) && !leads(w, i));
     return named ? `a ${named} directory` : null;
   };
   for (const p of abs(paths).reverse()) {
@@ -234,6 +235,14 @@ function shotOutVerdict(file, paths, { homes = [], dataDirs = [], roots = [] } =
     if (s) return { code: 'write_path_refused', error: `\`${String(file).slice(0, 120)}\` is under ${s} — a screenshot never lands in your logins, keys, credentials, config or VibeSpace's own data; nothing was captured or written`, remedy: 'leave --out off (the image goes to the temp directory and its path is printed), or name a file under the project or /tmp' };
   }
   return null;
+}
+/** which folders under .claude/worktrees on the way of these paths are checkouts by git's own files (src/browser-verbs.js, shipped beside this file as the browser CLI's table) */
+function checkoutsAmong(paths) {
+  const root = path.join(__dirname, '..', '..'), own = path.join(root, 'src', 'browser-verbs.js');
+  for (const f of [...(fs.existsSync(path.join(root, 'server.js')) ? [own] : []), path.join(__dirname, 'vibespace-browser-verbs.js')]) {
+    try { const V = require(f); return V.askNow(V.trueCheckouts(paths), { lstat: (p) => fs.lstatSync(p), readlink: (p) => fs.readlinkSync(p), readText: (p) => fs.readFileSync(p, 'utf8') }); } catch { /* the next one, or none */ }
+  }
+  return [];
 }
 const spellingsOf = (d) => { let r = null; try { r = fs.realpathSync.native(d); } catch { r = null; } return r && r !== d ? [d, r] : [d]; };
 const SHOT_HOMES = [...new Set([process.env.HOME, (() => { try { return os.userInfo().homedir; } catch { return null; } })(), os.homedir()]
@@ -280,7 +289,7 @@ function shotTarget(h) {
   try { parent = fs.realpathSync.native(parentRaw); } catch (e) { return bad(`is in a directory that does not exist (${e.code || e.message})`); }
   const physical = parent === '/' ? '/' + name : `${parent}/${name}`;
   const roots = [...(sessionDir() ? spellingsOf(sessionDir()) : []), ...spellingsOf(shotDirPath())];
-  const v = shotOutVerdict(want, [path.resolve(raw), physical], { homes: SHOT_HOMES, dataDirs: SHOT_DATA_DIRS, roots });
+  const v = shotOutVerdict(want, [path.resolve(raw), physical], { homes: SHOT_HOMES, dataDirs: SHOT_DATA_DIRS, roots, checkouts: checkoutsAmong([path.resolve(raw), physical]) });
   if (v) return v;
   let st = null; try { st = fs.lstatSync(physical); } catch { st = null; }
   if (st && st.isSymbolicLink()) return bad('is a symbolic link — a screenshot never writes through one');

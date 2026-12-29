@@ -683,15 +683,66 @@ function uploadPathVerdict(candidates, roots) {
  *  (the physical path — the one handed to the binary). */
 const SECRET_COMPONENTS = Object.freeze(['.ssh', '.claude', '.codex', '.vibespace', '.git']);
 /** A CHECKOUT OF ITS OWN (主开发 r17035, lane bl-storage): an agent program's worktree option makes one at «<project>/.claude/worktrees/<name>» and works
- *  there. For a conversation whose folder that is (or lies in it) the checkout is the project: the `.claude` on the way TO it is no settings folder. All
- *  else under `.claude` stays one: another checkout beside it, and a `.claude` INSIDE it.
+ *  there. For a conversation whose folder that is (or lies in it) the checkout is the project: the `.claude` on the way TO it is no settings folder. For
+ *  one of the project it is a folder of the project like any other, where git itself keeps it as a checkout (r19355: `trueCheckouts`). All else under
+ *  `.claude` stays shut: its settings, a folder that is only called so, a `.claude` and a `.git` INSIDE a checkout.
  *  → the checkout an absolute path lies in (of one inside another the inner), or null */
-function checkoutOf(p) {
-  const w = typeof p === 'string' && p[0] === '/' ? normDir(p).split('/') : [];
-  for (let i = w.length - 1; i > 2; i--) if (w[i - 2] === '.claude' && w[i - 1] === 'worktrees' && w[i]) return w.slice(0, i + 1).join('/');
+function checkoutOf(p) { return checkoutsOn(p).pop() || null; }
+/** …every such name on the way of an absolute path, the outer first: one may stand inside another */
+function checkoutsOn(p) {
+  const w = typeof p === 'string' && p[0] === '/' ? normDir(p).split('/') : [], out = [];
+  for (let i = 3; i < w.length; i++) if (w[i - 2] === '.claude' && w[i - 1] === 'worktrees' && w[i]) out.push(w.slice(0, i + 1).join('/'));
+  return out;
+}
+/** the checkout that the hub's record names for a conversation: where its program said that it works (`_worktreePath`, its first record), or null: none, or a terminal, whose program says nothing */
+const recordedCheckout = (s) => (s && s._worktree ? checkoutOf(s._worktreePath) : null);
+
+/** TRULY A CHECKOUT, OR ONLY CALLED SO (主开发 r19355, row B-e134). A conversation that our own New Session option puts into a checkout is started in the project; the program makes the checkout and works there, and only a
+ *  chat's program ever tells the hub. So the rule asks the folder itself, and git answers by its own files: a linked checkout's `.git` is a FILE that names its folder «worktrees/<id>» in the repository, and that folder's
+ *  `gitdir` names this very `.git` back. A plain folder, one whose `.git` was copied from another, one that git has pruned, a link in the place of either: a name alone, and it stays a part of `.claude`.
+ *  Three questions, each a generator, so that a caller that may wait (the hub's file pool) and one that may not ask the same: they yield
+ *    ['real', path, base]  → its physical path, or null          ['text', path]   → the text of a small regular file, never through a link, or null
+ *    ['folder', path]      → is it a real folder?                 (`askNow` answers them at once; this file imports nothing) */
+function* gitFolderOf(real) { const m = /^gitdir:[ \t]*(.+?)[ \t]*$/m.exec((yield ['text', `${real}/.git`]) || ''); return m ? yield ['real', m[1], real] : null; }   // where the `.git` FILE of a folder points, or null
+function* keptAt(real) {   // `real`: a physical path → its folder in the repository, or null
+  const dir = yield* gitFolderOf(real);
+  const back = dir && /\/worktrees\/[^/]+$/.test(dir) ? yield ['text', `${dir}/gitdir`] : null;
+  return back && back.trim() && (yield ['real', back.trim(), dir]) === `${real}/.git` ? dir : null;
+}
+const repositoryOf = (kept) => kept.replace(/\/worktrees\/[^/]+$/, '');
+/** the repository whose top a physical path is: of a plain clone, of a linked checkout, of a submodule (its `.git` file points into the one above) → its folder, or null: no top of one */
+function* repositoryAt(real) {
+  if (yield ['folder', `${real}/.git`]) return yield ['real', `${real}/.git`, '/'];
+  const kept = yield* keptAt(real); return kept ? repositoryOf(kept) : yield* gitFolderOf(real);
+}
+/** which names on the way of these paths are true checkouts → each in the spelling it was asked in, and its physical path */
+function* trueCheckouts(paths) {
+  const out = new Set(), asked = new Set((Array.isArray(paths) ? paths : []).flatMap(checkoutsOn));
+  for (const dir of asked) { const real = yield ['real', dir, '/']; if (real && checkoutOf(real) === real && (yield* keptAt(real))) { out.add(dir); out.add(real); } }
+  return [...out];
+}
+/** A conversation started in a SUBFOLDER of its repository works in a checkout that lies beside that folder, not under it. `at` = where it stands now. That word alone opens nothing (lane L r5 F3: `cd /etc && …`): it must be a
+ *  true checkout, of the very repository that the conversation's folder `root` lies in, and a conversation whose own folder is a checkout has its own already → that checkout, or null */
+function* checkoutBeside(root, at) {
+  const real = at ? yield ['real', at, '/'] : null, own = real && checkoutOf(real);
+  if (!own || !root || checkoutOf(root) || own.startsWith(`${normDir(root)}/`)) return null;
+  const kept = yield* keptAt(own); if (!kept) return null;
+  for (let d = normDir(root); d && d !== '/'; d = d.slice(0, d.lastIndexOf('/')) || '/') { const of = yield* repositoryAt(d); if (of) return of === repositoryOf(kept) ? own : null; }
   return null;
 }
-function writePathVerdict(candidates, { allow = [], homes = [], dataDir = null, sessionRoot = null, sessionSpelled = null, job = false, tempDir = null } = {}) {
+const GIT_FILE_MAX = 4096;   // git writes one short line in each
+/** the answers at once, over the caller's own reads (as `physicalPath`): `lstat`, `readlink`, `readText` */
+function askNow(questions, { lstat, readlink, readText }) {
+  const st = (p) => { try { return lstat(p); } catch { return null; } };
+  const answer = ([what, p, base]) => {
+    if (what === 'real') { const r = physicalPath(p, { base: base || '/', lstat, readlink }); return r.ok ? r.path : null; }
+    const f = st(p); if (what === 'folder') return !!f && f.isDirectory();
+    if (!f || !f.isFile() || f.size > GIT_FILE_MAX) return null;
+    try { return String(readText(p)); } catch { return null; }
+  };
+  let r = questions.next(); while (!r.done) r = questions.next(answer(r.value)); return r.value;
+}
+function writePathVerdict(candidates, { allow = [], homes = [], dataDir = null, sessionRoot = null, sessionSpelled = null, sessionCheckout = null, checkouts = null, job = false, tempDir = null, downloads = null } = {}) {
   // THE WORDS NAME THE TEMP FOLDER THE CALLER ALLOWS (主开发 r2886): `tempDir` = the OS temp folder as the CALLER's process sees it
   // (its real path), the one in `allow` — a machine whose temp folder is not /tmp (a Mac, a shell that sets TMPDIR) was told to save
   // under «/tmp», which is then refused; a caller that hands none is told «the temp folder», never a folder that may be wrong
@@ -700,40 +751,50 @@ function writePathVerdict(candidates, { allow = [], homes = [], dataDir = null, 
   const place = job ? 'the job\'s working directory' : 'the project';
   const under = (p, d) => p === d || p.startsWith(d === '/' ? '/' : d + '/');
   const root = typeof sessionRoot === 'string' && sessionRoot[0] === '/' && normDir(sessionRoot) !== '/' ? normDir(sessionRoot) : null;
-  const allowRoots = [...(Array.isArray(allow) ? allow : []), ...(root ? [root] : [])].map(normDir).filter((d) => d && d[0] === '/');
+  // `sessionCheckout`: the checkout this conversation works in, by the hub's record or `checkoutBeside`; it may lie beside its folder. `checkouts`: the true ones on the way of these paths (`trueCheckouts`; null: not asked)
+  const works = checkoutOf(sessionCheckout), beside = works !== root ? works : null, seen = new Set((Array.isArray(checkouts) ? checkouts : []).map(normDir));
+  const allowRoots = [...(Array.isArray(allow) ? allow : []), ...(root ? [root] : []), ...(beside ? [beside] : [])].map(normDir).filter((d) => d && d[0] === '/');
   const homeRoots = (Array.isArray(homes) ? homes : []).map(normDir).filter((d) => d && d[0] === '/' && d !== '/');
   // `dataDir`: one directory or several spellings of it (as installed, and its realpath)
   const dataRoots = (Array.isArray(dataDir) ? dataDir : [dataDir]).filter((d) => typeof d === 'string' && d[0] === '/' && normDir(d) !== '/')
     .flatMap((d) => [...SECRET_DATA_DIRS.map((n) => ({ dir: normDir(`${d}/${n}`), shown: `<VibeSpace data>/${n}` })), { dir: normDir(d), shown: '<VibeSpace data>' }]);
   // the session's folder in each spelling that was handed over: its real path, and the one on record where a link stands on the way (`sessionSpelled`, 主开发 r17094: a path is judged in both
   // spellings, so its folder is known in both; what may be written is asked of the real path alone, below). `way`: where the checkout's own name stands
-  const ownAs = root ? [root, ...(typeof sessionSpelled === 'string' && sessionSpelled[0] === '/' && normDir(sessionSpelled) !== '/' ? [normDir(sessionSpelled)] : [])].map((dir) => { const checkout = checkoutOf(dir); return { dir, checkout, way: checkout ? checkout.split('/').length - 1 : 0 }; }) : [];
+  const ownAs = [...(beside ? [beside] : []), ...(root ? [root, ...(typeof sessionSpelled === 'string' && sessionSpelled[0] === '/' && normDir(sessionSpelled) !== '/' ? [normDir(sessionSpelled)] : [])] : [])].map((dir) => { const checkout = checkoutOf(dir); return { dir, checkout, way: checkout ? checkout.split('/').length - 1 : 0 }; });
+  const leads = (w, i) => w[i] === '.claude' && w[i + 1] === 'worktrees' && !!w[i + 2] && seen.has(w.slice(0, i + 3).join('/'));   // this `.claude` is the way to a true checkout
   const storeHit = (p) => {
     for (const r of dataRoots) if (under(p, r.dir)) return r.shown;
     const { dir: own = null, checkout = null, way = 0 } = ownAs.find((o) => under(p, o.dir)) || {}, mine = !!checkout;
     for (const h of homeRoots) {
       if (p === h || !under(p, h)) continue;
       const seg = p.slice(h.length + 1).split('/')[0];
-      if (!seg || seg[0] !== '.') continue;
+      if (!seg || seg[0] !== '.' || leads(p.split('/'), h.split('/').length)) continue;
       if (SECRET_COMPONENTS.includes(seg) && !(mine && under(checkout, `${h}/.claude/worktrees`))) return `~/${seg}`;
       // F6: the session root wins for its own subtree when the root itself sits inside this dot-entry
       if (own && under(own, `${h}/${seg}`)) continue;
       return `~/${seg}`;
     }
-    const named = p.split('/').find((c, i, w) => SECRET_COMPONENTS.includes(c) && !(mine && i < way && c === '.claude' && w[i + 1] === 'worktrees'));
+    const named = p.split('/').find((c, i, w) => SECRET_COMPONENTS.includes(c) && !(mine && i < way && c === '.claude' && w[i + 1] === 'worktrees') && !leads(w, i));
     return named ? `a ${named} directory` : null;
   };
+  // THE WORDS NEVER OFFER WHAT THIS RULE REFUSES (r19355): each place is asked of it before it is named. A conversation's own folder may lie in a store, a temp folder or ~/Downloads (`downloads`: its real path) under a dot-entry
+  const open = (dir) => !storeHit(normDir(`${dir}/a`)), or = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} or ${list[list.length - 1]}` : list[0] || '');
+  const shutRoot = root && !open(root) ? `; ${job ? 'its' : 'this conversation\'s'} own folder (${clip(root, 200)}) lies under ${storeHit(`${root}/a`)} itself, so nothing is saved there` : '';
+  const others = [...(beside ? [`this conversation's checkout (${clip(beside, 200)})`] : []), ...(TMP[0] !== '/' || open(TMP) ? [TMP] : []), ...(typeof downloads !== 'string' || open(downloads) ? ['~/Downloads'] : [])];
+  const saveUnder = (first) => { const list = [...(first && root && !shutRoot ? [first] : []), ...others]; return list.length ? `save under ${or(list)}` : 'tell the user: no folder is open to this command here'; };
+  // …and a name that is no checkout is said to be none: «the project» is offered beside it, and it looks like a folder of the project
+  const onlyCalled = (p) => { const d = Array.isArray(checkouts) ? checkoutsOn(p).find((x) => !seen.has(x) && !ownAs.some((o) => o.checkout && under(o.checkout, x))) : null; return d ? ` (${clip(d, 200)} is no linked checkout by git's own files, so it counts as a part of .claude)` : ''; };
   for (const c of Array.isArray(candidates) ? candidates : []) {
     const paths = (c.paths || []).map(normDir).filter(Boolean);
     // the physical spelling (the last) first — the refusal names where the write would really land
-    for (const p of paths.slice().reverse()) { const s = storeHit(p); if (s) return R('write_path_refused', `\`${clip(c.file)}\` is under ${s} — a browser command never writes into your logins, keys, credentials, config or VibeSpace's own data; nothing ran`, `save under ${place}, ${TMP} or ~/Downloads`); }
+    for (const p of paths.slice().reverse()) { const s = storeHit(p); if (s) return R('write_path_refused', `\`${clip(c.file)}\` is under ${s}${onlyCalled(p)} — a browser command never writes into your logins, keys, credentials, config or VibeSpace's own data; nothing ran${shutRoot}`, saveUnder(place)); }
     const resolved = paths.length ? paths[paths.length - 1] : null;
     if (resolved != null && !allowRoots.some((d) => under(resolved, d))) {
       return R('write_path_refused', root
-        ? `\`${clip(c.file)}\` is outside the places a browser command may write — ${job ? place : 'the project directory'} (${clip(root, 80)}), ${TMP} or ~/Downloads; nothing ran`
-        : job ? `\`${clip(c.file)}\` is outside the places a browser command may write — this Background Work job's working directory is not known here (VIBESPACE_JOB_CWD is not set: a run started before this VibeSpace version, or a job created without a directory), so only ${TMP} or ~/Downloads; nothing ran`
-        : `\`${clip(c.file)}\` is outside the places a browser command may write — no session directory is known here (VIBESPACE_SESSION_CWD is not set: a shell outside a VibeSpace session, or a session started before this VibeSpace version), so only ${TMP} or ~/Downloads; nothing ran`,
-      root ? `save under ${place}, ${TMP} or ~/Downloads` : job ? `save under ${TMP} or ~/Downloads; a job run started by this VibeSpace version writes into its working directory too` : `save under ${TMP} or ~/Downloads; a session started before this version writes into its project again once it is restarted`);
+        ? `\`${clip(c.file)}\` is outside the places a browser command may write — ${or([...(shutRoot ? [] : [`${job ? place : 'the project directory'} (${clip(root, 80)})`]), ...others]) || 'none is open to it here'}; nothing ran${shutRoot}`
+        : job ? `\`${clip(c.file)}\` is outside the places a browser command may write — this Background Work job's working directory is not known here (VIBESPACE_JOB_CWD is not set: a run started before this VibeSpace version, or a job created without a directory), so only ${or(others) || 'nothing is open to it'}; nothing ran`
+        : `\`${clip(c.file)}\` is outside the places a browser command may write — no session directory is known here (VIBESPACE_SESSION_CWD is not set: a shell outside a VibeSpace session, or a session started before this VibeSpace version), so only ${or(others) || 'nothing is open to it'}; nothing ran`,
+      root ? saveUnder(place) : job ? `${saveUnder(null)}; a job run started by this VibeSpace version writes into its working directory too` : `${saveUnder(null)}; a session started before this version writes into its project again once it is restarted`);
     }
   }
   return null;
@@ -1743,7 +1804,7 @@ module.exports = {
   // lane L r2
   SECRET_HOME_DIRS, SECRET_DATA_DIRS, secretUploadRoots, uploadPathVerdict,
   // lane L r4
-  WRITE_VERBS, WRITE_FLAGS, READ_FLAGS, PATH_OPTION_ALLOW, writeTargetsAt, writePathVerdict, checkoutOf,
+  WRITE_VERBS, WRITE_FLAGS, READ_FLAGS, PATH_OPTION_ALLOW, writeTargetsAt, writePathVerdict, checkoutOf, checkoutsOn, recordedCheckout, trueCheckouts, checkoutBeside, askNow, GIT_FILE_MAX,
   // lane L r5: the frame rule (exact path slots, the physical path, the daemon's directory)
   SECRET_COMPONENTS, IMAGE_PATH_RE, pathSlots, rewriteSlots, physicalPath, DAEMON_CWD_PREFIX, daemonCwdVerdict, ensureDaemonCwd, verbAt,
   // lane vault-login r22

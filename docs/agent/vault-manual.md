@@ -298,7 +298,7 @@ for the entry. The answer then says `by: grant` / `by: policy`. Another host, or
   own CLIs; env names that change what the tool loads or obeys (`LD_PRELOAD`, `NODE_OPTIONS`, `GIT_SSH_COMMAND`, `PATH`, a
   proxy, an interpreter's own startup-code variable — `LUA_INIT`, `PHPRC`, `DOTNET_STARTUP_HOOKS`, `R_PROFILE_USER`,
   `JULIA_DEPOT_PATH`, `PYTHONWARNINGS` …: `env_refused`); a value under 8 bytes (`entry_too_short_to_mask`).
-- **It runs on this instance**, in your folder (the project, the temp folder or ~/Downloads), 120 s by default
+- **It runs on this instance**, in your folder (the project, a git worktree under its `.claude/worktrees/` too; the temp folder or ~/Downloads), 120 s by default
   (`--timeout`, ≤ 600 s), output ≤ 2 MiB; the exit code is the command's. When it ends, anything it left running ends
   too. A remote conversation and `--on` are not here yet (`device_road_later`).
 - **The output scrubber replaces the VALUES you injected, never a field by its name, and never cuts the output** (round 21): it blanks each injected value and its common encodings (raw, base64, hex, URL, JSON-escaped, UTF-16, …) to `[vault:<store>/<row>/<field>]` wherever they appear — a JSON field the tool returns that happens to be named `key` / `auth` / `token` is the tool's own data and is left alone (it is not a secret unless its VALUE is one you injected), and the whole output arrives (a value cut off by the 2 MiB bound, a timeout or a lock shows a `[vault:…]` placeholder only over the trailing bytes that could be a half value — clean output at a cut arrives clean, never a dropped byte; round 23).

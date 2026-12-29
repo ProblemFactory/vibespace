@@ -1065,7 +1065,7 @@ class ExitProxyManager {
    *  → `{ok: true, path}` (the physical path: the one written) | `{ok: false, code: 'local_path_refused', error}`. */
   _localTarget(session, local) {
     const BV = require('./browser-verbs.js');
-    const ops = { lstat: (x) => fs.lstatSync(x), readlink: (x) => fs.readlinkSync(x) };
+    const ops = { lstat: (x) => fs.lstatSync(x), readlink: (x) => fs.readlinkSync(x) }, readText = (x) => fs.readFileSync(x, 'utf8');
     const home = os.homedir();
     const words = (t) => String(t || '').replace(/a browser command/g, 'a pull').replace(/nothing ran/g, 'nothing was copied');
     const r = BV.physicalPath(local, { base: '/', home, ...ops });
@@ -1073,9 +1073,10 @@ class ExitProxyManager {
     const spell = (d) => { let x = null; try { x = fs.realpathSync(d); } catch { x = null; } return x && x !== d ? [d, x] : [d]; };
     const cwd = session && typeof session.cwd === 'string' && session.cwd[0] === '/' ? BV.physicalPath(session.cwd, { base: '/', home, ...ops }) : null;
     const lexical = path.resolve(local);
-    const v = BV.writePathVerdict([{ file: String(local), paths: lexical === r.path ? [r.path] : [lexical, r.path] }], {
+    const paths = lexical === r.path ? [r.path] : [lexical, r.path], checkouts = BV.askNow(BV.trueCheckouts(paths), { ...ops, readText });   // row B-e134: a checkout that git keeps is a folder of the project
+    const v = BV.writePathVerdict([{ file: String(local), paths }], {
       allow: [os.tmpdir(), path.join(home, 'Downloads')].flatMap(spell), homes: spell(home), tempDir: spell(os.tmpdir()).pop(),   // the words name the hub's own temp folder (r2886)
-      dataDir: this.dataDir ? spell(this.dataDir) : null, sessionRoot: cwd && cwd.ok ? cwd.path : null });
+      dataDir: this.dataDir ? spell(this.dataDir) : null, sessionRoot: cwd && cwd.ok ? cwd.path : null, sessionCheckout: BV.recordedCheckout(session), checkouts, downloads: spell(path.join(home, 'Downloads')).pop() });
     if (v) return { ok: false, code: 'local_path_refused', error: words(v.error) };
     return { ok: true, path: r.path };
   }

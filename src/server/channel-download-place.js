@@ -10,7 +10,9 @@
  *    that HOLDS a whole home folder or VibeSpace's data is a change too (what the storage holds could replace the settings in it).
  *  - THE CONVERSATION'S OWN FOLDER is the hub's record of it (`ownFolderOf`), never the folder the call names: a call can name any. Where that
  *    folder lies in a settings, key or .git folder, no place in it is a read, and the words say so. A checkout of its own under
- *    .claude/worktrees is no such folder (the one write rule, `checkoutOf`).
+ *    .claude/worktrees is no such folder (the one write rule, `checkoutOf`). A terminal's program tells the hub of none: there, and for every
+ *    checkout of the project, git's own files are asked whether a folder of that name is one (row B-e134, `trueCheckouts`; for a conversation
+ *    started in a subfolder also `checkoutBeside`, by the folder the call names: that word opens a checkout of the folder's own repository only).
  *  - THE PATH is the one rclone writes: it cleans the words of a local path by their text (READ at v1.76.1, backend/local cleanRootPath) and
  *    the system follows the links after that, from the run's real folder. So: resolved from that folder, then judged by the real path of the
  *    nearest part that exists. A copyto to a name that IS a link puts the file in the link's own place (a partial beside it, renamed over
@@ -45,7 +47,7 @@ const coded = (code) => Object.assign(new Error(`the place was not looked at (${
 /** The conversation's own folder, by the hub's record: the one it was started in; and where its program works in a checkout made for it (New Session's
  *  worktree option), that checkout, from the program's own start record (`_worktreePath`). */
 function ownFolderOf(s) {
-  return (s && s._worktree && BV.checkoutOf(s._worktreePath)) || (s && typeof s.cwd === 'string' ? s.cwd : null);
+  return BV.recordedCheckout(s) || (s && typeof s.cwd === 'string' ? s.cwd : null);
 }
 
 /** `safeFs()` = the hub's file pool or null · `dataDir` = VibeSpace's own data · the rest are seams (a suite's folders, a storage that hangs). */
@@ -79,13 +81,27 @@ function create({ safeFs = () => null, dataDir = null, homedir = () => os.homedi
     }
     return null;
   }
+  /** the one write rule's questions of git's own files (src/browser-verbs.js `trueCheckouts`, `checkoutBeside`), each answered by the file pool; what cannot be looked at (`st.blind`) is no answer, and no answer is no checkout */
+  async function asked(questions, st) {
+    const answer = async ([what, p, base]) => {
+      if (what === 'real') { const real = await realOf(path.resolve(base || '/', p), st); if (!real) st.blind = true; return real; }
+      if (blocked(p)) { st.blind = true; return null; }
+      try {
+        const k = await look('lstatKinds', { paths: [p] }, st), at = k && Array.isArray(k.links) && k.links[0] === false ? await look('stat', { path: p }, st) : null;
+        if (!at || what === 'folder') return !!at && at.isDirectory === true;
+        if (at.isFile !== true || at.size > BV.GIT_FILE_MAX) return null;
+        const t = await look('textHead', { path: p, cap: BV.GIT_FILE_MAX }, st); return t && typeof t.text === 'string' && !t.big && !t.binary && !t.reading ? t.text : null;
+      } catch (e) { if (!e || !['ENOENT', 'ENOTDIR'].includes(e.code)) st.blind = true; return null; }
+    };
+    let r = questions.next(); while (!r.done) r = questions.next(await answer(r.value)); return r.value;
+  }
   /** `target` = the download's destination as the command says it · `cwd` = the run's folder · `folder` = the conversation's own, by the
    *  hub's record · `file` = the destination names a file (copyto) · `backups` = the values of its --backup-dir. → `{ ok: true, path }`
    *  (a read) | `{ ok: false, path (null = not known), lands, why, said, inside, busy }` (a change; `lands` = every place, for the card; `why` = words an agent and its
    *  user read; `said` = of the places alone, `inside` = the places that are none; `busy` = nothing speaks against the places but that no file worker was free: asked again in a moment it can be a read).
    *  `places` (r17035): the same look at whatever a command changes here, [{ path, file }], for a conversation whose mode keeps to its folder (src/mode-reach.js) */
   async function judge({ target, cwd, folder = null, file = false, backups = [], places = null } = {}) {
-    const home = homedir(), st = { until: performance.now() + judgeMs, busy: false }, from = await realOf(cwd, st);
+    const home = homedir(), st = { until: performance.now() + judgeMs, busy: false, blind: false }, from = await realOf(cwd, st);
     const placeOf = async (word, asFile) => {
       const asked = String(word == null ? '' : word), lexical = from ? path.resolve(from, asked) : null, real = await realOf(lexical, st);
       const above = asFile && real && lexical !== '/' ? await realOf(path.dirname(lexical), st) : null;
@@ -98,8 +114,10 @@ function create({ safeFs = () => null, dataDir = null, homedir = () => os.homedi
     const unseen = [...(!folder || rFolder ? [] : ['this conversation\'s own folder']), ...(rHome ? [] : ['the home folder']), ...(!dataDir || rData ? [] : ['VibeSpace\'s own data folder'])];   // what the place could not be held against
     const found = (p) => !!(p.real && (!p.asFile || p.beside)), known = (p) => found(p) && !!rHome && (!dataDir || !!rData);
     const holds = (p) => [home, rHome, dataDir, rData].some((d) => d && under(d, p.real));
-    const ruled = (candidates, allow) => BV.writePathVerdict(candidates, { allow, homes: [home, rHome].filter(Boolean), dataDir: [dataDir, rData].filter(Boolean), sessionRoot: rFolder, sessionSpelled: folder });
-    const reads = (p, allow) => known(p) && !holds(p) && !ruled([{ file: p.asked, paths: [p.lexical, p.real] }, ...(p.beside && p.beside !== p.real ? [{ file: p.asked, paths: [p.beside] }] : [])], allow);
+    const ways = all.flatMap((p) => [p.lexical, p.real, p.beside]).filter(Boolean), checkouts = await asked(BV.trueCheckouts(ways), st), sessionCheckout = rFolder && BV.checkoutOf(from) ? await asked(BV.checkoutBeside(rFolder, from), st) : null;
+    if (st.blind) unseen.push('whether a folder under .claude/worktrees is a git checkout');
+    const ruled = (candidates, allow, seen = checkouts) => BV.writePathVerdict(candidates, { allow, homes: [home, rHome].filter(Boolean), dataDir: [dataDir, rData].filter(Boolean), sessionRoot: rFolder, sessionSpelled: folder, sessionCheckout, checkouts: seen });
+    const reads = (p, allow, seen) => known(p) && !holds(p) && !ruled([{ file: p.asked, paths: [p.lexical, p.real] }, ...(p.beside && p.beside !== p.real ? [{ file: p.asked, paths: [p.beside] }] : [])], allow, seen);
     let bad = all.filter((p) => !reads(p, []));
     if (bad.some((p) => known(p) && !holds(p))) {
       const others = [];
@@ -114,14 +132,15 @@ function create({ safeFs = () => null, dataDir = null, homedir = () => os.homedi
       : `a download is a read only under ${inside}; anywhere else it is a change on this machine`;
     const where = (p) => (p.beside && p.beside !== p.real ? `${p.real} or ${p.beside}` : p.real || 'a place that could not be told when it was asked');
     // the place is told, but not what it was to be held against, and nothing seen so far settles it: that is not «it lies elsewhere»
-    const open = (p) => found(p) && !holds(p) && unseen.length > 0 && (!known(p) || reads(p, [p.lexical, p.real, p.beside].filter(Boolean)));
+    const open = (p) => found(p) && !holds(p) && unseen.length > 0 && (!known(p) || reads(p, [p.lexical, p.real, p.beside].filter(Boolean), st.blind ? ways.flatMap(BV.checkoutsOn) : checkouts));
+    const called = (p) => { const d = st.blind ? null : BV.checkoutsOn(p.real).find((x) => !checkouts.includes(x) && !under(rFolder || '/', x)); return d ? ` (${shown(d)} is no linked checkout by git's own files, so it counts as a settings folder)` : ''; };
     const waits = (p) => (found(p) ? open(p) && st.busy : p.busy);
     const said = (p) => {
       const word = places || p === first ? `«${shown(p.asked)}»` : `the --backup-dir «${shown(p.asked)}» (the files it replaces go there)`, is = places ? 'is' : 'would land';
       if (waits(p)) return `where ${word} ${is} was not looked at in full: VibeSpace's file workers were all busy, or not up yet. That is no word about the place: try again in a moment`;
       if (!found(p)) return `where ${word} ${is} could not be told now (a folder on the way does not answer, cannot be read or is a file, or a link leads nowhere)`;
       if (holds(p)) return `${word} is ${shown(p.real)}, which holds a whole home folder or VibeSpace's own data${places ? ': name a folder inside it' : `, and a folder of the storage could replace the settings in it: name ${p === first ? 'the file (copyto … ./report.pdf) or ' : ''}a folder of its own`}`;
-      return `${word} ${is} at ${shown(p.real)}${p.beside && p.beside !== p.real ? ` or ${shown(p.beside)}` : ''}${open(p) ? `, and ${unseen.join(' and ')} could not be looked at now, so it is not known whether ${places ? 'that is inside' : 'a read may write there'}` : ''}`;
+      return `${word} ${is} at ${shown(p.real)}${p.beside && p.beside !== p.real ? ` or ${shown(p.beside)}` : ''}${called(p)}${open(p) ? `, and ${unseen.join(' and ')} could not be looked at now, so it is not known whether ${places ? 'that is inside' : 'a read may write there'}` : ''}`;
     };
     const saidAll = bad.map(said).join('; ');
     return { ok: false, path: first.real, lands: [where(first), ...seconds.map((p) => `the files it replaces go to ${where(p)}`)].join('; '), why: `${saidAll}; ${rule}`, said: saidAll, inside, busy: bad.every(waits) };

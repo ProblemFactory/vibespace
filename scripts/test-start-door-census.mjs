@@ -166,7 +166,7 @@ ok(dropped.some((p) => p.f === 'src/server/jobs-wiring.js' && p.n === 0), '② R
 // 主开发 r8170 (9): the vault run asks its OWN FENCE first (an agent never makes the hub probe a folder outside it), then the storage's probe
 // of the fenced folder
 const VRS = fs.readFileSync(path.join(ROOT, 'src/server/vault-run-door.js'), 'utf8');
-const iFence = VRS.indexOf("const place = fenced(String(cwd || ''), caller.cwd);"), iAsk = VRS.indexOf('w = await CW.ask(place, {');
+const iFence = VRS.indexOf("const place = fenced(String(cwd || ''), caller.cwd, caller.checkout);"), iAsk = VRS.indexOf('w = await CW.ask(place, {');
 ok(iFence > 0 && iAsk > iFence, '② r8170 (9): the vault run\'s own fence FIRST, then the storage\'s probe of the fenced folder', { iFence, iAsk });
 // 主开发 r8170 (10): THE PAGE's ONE SENTENCE for a start refused for its storage (src/lib/mount-page-verdicts.js storageRefusalText): a storage
 // being connected says so, never «not connected»; the jobs panel, the app launcher and the app's relaunch read it, the route carries the storage

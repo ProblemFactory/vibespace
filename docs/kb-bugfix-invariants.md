@@ -6,6 +6,7 @@
 - (2026-12-29) THE VAULT WINDOW WAS EMPTY OVER PLAIN HTTP (row B-fa62): there a page's own GET names no page, so the door that wants a person's page refused it, at 17 reads. 不变量 = a read that is a person's is asked by POST, at «<its path>/read» ⇒ «NAMES NO PAGE»
 - (2026-12-28) AN ANSWER THAT WAS BEING WRITTEN WHILE THE HUB STARTED AGAIN STOOD TWICE (row B-f955): Codex; an ACP answer was cut in two. 不变量 = a rebuild closes an open card and does not forget it: who writes it may be writing still ⇒ «THE REBUILD FORGOT THE CARD»
 - (2026-12-29) A VIBESPACE WITHOUT A SIGN-IN COULD STAND AT A PUBLIC ADDRESS (主开发 r19339): pairing by the relay never asked, and a password taken away left the address up. 不变量 = no sign-in, no public address, asked where the roads meet ⇒ «PUBLISHED, AND NO SIGN-IN»
+- (2026-12-29) A CONVERSATION COULD NOT SAVE INTO ITS OWN CHECKOUT, and the refusal offered that very folder (row B-e134). 不变量 = a place is asked of the rule before it is offered; a folder is what git's own files say, not what its name says ⇒ «COULD NOT SAVE INTO ITS OWN CHECKOUT»
 - (2026-12-28) A LONG FIRST MESSAGE DID NOT REACH A NEW CHAT, and a short one stood there twice (row B-fea9): written before the terminals in front of the program were raw. 不变量 = nothing is written before the reader has said that it reads ⇒ «BEFORE IT READ»
 - (2026-12-28) A CODEX ACCOUNT COULD NOT BE SIGNED IN AGAIN, only removed and added anew (row B-8764). 不变量 = a new sign-in is made beside the old one, judged by the one identity law, put in place by one rename, and leaves nothing behind at any end ⇒ «SIGN IN AGAIN»
 - (2026-12-29) AN OLDER COPY FROM ANOTHER MACHINE WAS LAID OVER A NEWER FILE of a Task Group's folder (主开发 r19209). 不变量 = a list's lack is not «not there»; a copy's time is no word of its age; a cut write is nobody's words; the place is asked first ⇒ kb-file-structure «THE OLDER OF TWO»
@@ -15617,3 +15618,18 @@ GATE: scripts/test-person-reads.mjs (the law on the source: each such GET beside
 - VibeSpace's own port as a row of Ports (src/port-forward.js `_isHub`: this machine by an address of it, its loopback or its own name; another name that leads here is not known) is asked the same; its row says it (`hubOpen`), and the notice and the password's door count it.
 
 GATE: scripts/test-instance-url.mjs 4b (each road with its red) and its pairing legs, scripts/test-auth.mjs ① (the password's door), scripts/test-relay-unpublish-owed.mjs F6 to F9 (the relay client's start, a restart onto another relay, the real plugin over a stand-in client).
+
+## A CONVERSATION COULD NOT SAVE INTO ITS OWN CHECKOUT (row B-e134, 主开发 r19355, lane bl-storage, 2026-12-29; found by reading, lane bl-storage)
+
+**What a person met.** New Session, «Run in a git worktree», then «download that report here». The agent works in `<project>/.claude/worktrees/<name>`; the browser download into it was refused («is under a .claude directory»), with the advice to save under the project, which is where it was. So was a pull from another machine, a storage's download in a terminal, a run with a value of the vault, and a window's picture.
+
+**Why.** The one write rule keeps every `.claude` shut, for its settings decide what an agent may do. r17035 opened the way to a checkout for a conversation STARTED in one. Our own option starts the program in the project and the program makes the checkout after that, so every asker but one (a chat's storage download) still knew the project alone. And the words named the three places by rote, whatever the rule said of them.
+
+**What holds now.**
+- A folder under `.claude/worktrees/` is a folder of the project like any other where git itself keeps it as a linked checkout: its `.git` file names a folder of the repository, and that folder names this `.git` back. A name alone opens nothing. The checkout's own `.claude` and `.git` stay shut, and all else under `.claude`.
+- Started in a subfolder of a repository, the conversation's checkout lies beside its folder. It is open by the hub's record, or as the one the command stands in, if it is a checkout of the same repository.
+- A place is asked of the rule before the words offer it, in the browser program, the pull and the storage's door.
+
+**Bounds.** Named in the essay: kb-file-structure «A GIT CHECKOUT UNDER .claude/worktrees IS A FOLDER OF THE PROJECT».
+
+GATE: scripts/test-own-checkout.mjs (fast; every road, a red copy of each rule), scripts/test-browser-verbs.mjs «B-e134» (heavy: git itself makes the checkout, the real program is asked).

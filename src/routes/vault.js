@@ -733,7 +733,7 @@ function registerRunRoutes(app, { run, activeSessions, getJobs, contents, who, p
     for (const [k, s] of activeSessions) {
       if (!s || !sameToken(token, s.agentToken)) continue;
       const cid = s.backendSessionId || s.claudeSessionId || null;
-      return { conversationId: cid, sessionKey: cid ? `${s.backend || 'claude'}:${cid}` : null, name: s.name || s.webuiName || null, cwd: typeof s.cwd === 'string' ? s.cwd : null,
+      return { conversationId: cid, sessionKey: cid ? `${s.backend || 'claude'}:${cid}` : null, name: s.name || s.webuiName || null, cwd: typeof s.cwd === 'string' ? s.cwd : null, checkout: require('../browser-verbs.js').recordedCheckout(s),   // row B-e134: the checkout its program works in
         remote: require('../session-schema.js').onAnotherMachine(s), live: !s.isTmuxView,   // r14130: the tree's one reading of «another machine»
         scope: windowScope(s, String(s._webuiId || k)),   // lane vault-manual-and-lock: THIS conversation as the use law and a mint spell it (its vault-use `conv`, an agent entry's scope)
         conv: require('../claude-lock-capture.js').addressableId(s) };   // lane vault-agent-own: its DURABLE id, fork-safe (a pending fork's is null) — what a new agent entry is named by

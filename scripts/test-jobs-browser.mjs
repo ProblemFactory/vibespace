@@ -758,7 +758,7 @@ console.log('— ⑥ a job\'s own working directory is a write root of its brows
     'r2886: the refusal and its remedy name the temp folder the job\'s CLI sees (its TMPDIR, by its real path) — never «/tmp»', (outside.log + noCwd.log).slice(-500));
   const inTmp = await runJob('shot-in-tmp', [process.execPath, CLI, 'screenshot', path.join(TMP, 'shot.png')], WD);
   ok(!/write_path_refused/.test(inTmp.log) && verdictOf(/127\.0\.0\.1:9|ECONNREFUSED|fetch failed|unreachable|not answer/i.test(inTmp.log)), 'r2886: …and a screenshot in THAT folder passes the fence (it reaches the server call)', inTmp.log.slice(-300));
-  const vsrc = fs.readFileSync(path.join(REPO, 'src/browser-verbs.js'), 'utf8'), today = anchored(vsrc, '${TMP} or ~/Downloads', '/tmp or ~/Downloads', 'the release words (r2886)', { count: 7 });   // stale-pins: kept — the release's words restored for the RED control (r2886)
+  const vsrc = fs.readFileSync(path.join(REPO, 'src/browser-verbs.js'), 'utf8'), today = anchored(vsrc, "normDir(tempDir) !== '/' ? normDir(tempDir) : 'the temp folder';", "'/tmp';", 'the release words (r2886)');   // stale-pins: kept — the release's words restored for the RED control (r2886)
   const DT = path.join(D, 'ctl-words', 'bin'); fs.mkdirSync(DT, { recursive: true });
   fs.copyFileSync(CLI, path.join(DT, 'vibespace-browser')); fs.writeFileSync(path.join(DT, 'vibespace-browser-verbs.js'), today); fs.copyFileSync(path.join(REPO, 'src/cli-call.js'), path.join(DT, 'cli-call.js'));
   const outToday = await runJob('shot-outside-today', [process.execPath, path.join(DT, 'vibespace-browser'), 'screenshot', path.join(D, 'elsewhere.png')], WD);

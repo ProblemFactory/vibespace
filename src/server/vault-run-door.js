@@ -2605,7 +2605,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     if (command != null && String(command).trim()) {
       const words = String(command).length > 600 ? null : splitCommand(String(command).trim());
       if (!words || !words.length || words.length > 24 || words.some((w) => !w)) return named('command_unreadable');
-      const place = fenced(String(cwd || caller.cwd || ''), caller.cwd);
+      const place = fenced(String(cwd || caller.cwd || ''), caller.cwd, caller.checkout);
       if (!place) return named('cwd_refused');
       const resolved = resolveTool(words[0], place, agentEnv());
       if (!resolved) return VR.refusedTool(words[0]) || named('tool_not_found', { tool: VR.toolNameOf(words[0]) });
@@ -2835,18 +2835,19 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
 
   // ── THE PLACE: the cwd fence, argv[0] on the base PATH, a template's text ──
   const BV = () => require('../browser-verbs.js');
-  const physOps = { lstat: (x) => fs.lstatSync(x), readlink: (x) => fs.readlinkSync(x) };
+  const physOps = { lstat: (x) => fs.lstatSync(x), readlink: (x) => fs.readlinkSync(x) }, readText = (x) => fs.readFileSync(x, 'utf8');
   const spell = (d) => { let x = null; try { x = fs.realpathSync(d); } catch { x = null; } return x && x !== d ? [d, x] : [d]; };
   /** `p` (absolute, physical) inside the conversation's project folder / the temp folder / ~/Downloads, outside what the
    *  browser CLI's write rule refuses (.ssh, .git, VibeSpace's data, a home's dot-entries) — → the physical path | null. */
-  function fenced(p, sessionCwd) {
+  function fenced(p, sessionCwd, checkout = null) {
     if (typeof p !== 'string' || p[0] !== '/' || DOOR.blocked(p)) return null;
     const b = BV();
     const r = b.physicalPath(p, { base: '/', home, ...physOps });
     if (!r.ok) return null;
     const root = typeof sessionCwd === 'string' && sessionCwd[0] === '/' ? b.physicalPath(sessionCwd, { base: '/', home, ...physOps }) : null;
-    const v = b.writePathVerdict([{ file: p, paths: path.resolve(p) === r.path ? [r.path] : [path.resolve(p), r.path] }], {
-      allow: [tmpDir, path.join(home, 'Downloads')].flatMap(spell), homes: spell(home), dataDir: spell(dataDir), sessionRoot: root && root.ok ? root.path : null, tempDir: spell(tmpDir).pop() });
+    const paths = path.resolve(p) === r.path ? [r.path] : [path.resolve(p), r.path], checkouts = b.askNow(b.trueCheckouts(paths), { ...physOps, readText });   // row B-e134: a checkout that git keeps is a folder of the project
+    const v = b.writePathVerdict([{ file: p, paths }], {
+      allow: [tmpDir, path.join(home, 'Downloads')].flatMap(spell), homes: spell(home), dataDir: spell(dataDir), sessionRoot: root && root.ok ? root.path : null, sessionCheckout: checkout, checkouts, tempDir: spell(tmpDir).pop() });
     return v ? null : r.path;
   }
   /** argv[0] → its real path: a name with a slash from the cwd, a bare name on the base env's PATH (absolute entries only). */
@@ -2860,14 +2861,14 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     try { return fs.realpathSync(hit); } catch { return null; }
   }
   /** The templates a `--file NAME=@path` names: read inside the fence, a regular file, ≤ TEMPLATE_MAX. → { ok, templates } | refusal. */
-  function readTemplates(req, cwd, sessionCwd) {
+  function readTemplates(req, cwd, sessionCwd, checkout = null) {
     const out = {};
     for (const [, v] of req.file || []) {
       if (!String(v).startsWith('@')) continue;
       const p = String(v).slice(1);
       if (!p || Object.prototype.hasOwnProperty.call(out, p)) continue;
       if (DOOR.blocked(path.resolve(cwd, p))) return named('storage_blocked', { template: p, words: storageWords(path.resolve(cwd, p)) });
-      const abs = fenced(path.resolve(cwd, p), sessionCwd);
+      const abs = fenced(path.resolve(cwd, p), sessionCwd, checkout);
       if (!abs) return named('template_refused', { template: p });
       try { out[p] = readBounded(abs, VR.TEMPLATE_MAX).toString('utf8'); }   // one fd: never through a link swapped in, never a FIFO's wait
       catch (e) { return named(e && e.code === 'EFBIG' ? 'template_too_long' : e && (e.code === 'ENOTREG' || e.code === 'ELOOP' || e.code === 'ENOENT') ? 'template_refused' : 'template_unread', { template: p }); }
@@ -3104,7 +3105,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     const all = [...req.argv, ...(req.env || []).flat(), ...(req.file || []).flat(), req.stdin || '', String(cwd || '')];   // the cwd too: the card prints it
     if (all.some((x) => HC.hiddenCharsOf(String(x), { max: 1 }).length)) return named('hidden_chars');
     if (cwd && DOOR.blocked(String(cwd))) { note('storage_blocked'); return named('storage_blocked', { words: storageWords(String(cwd)) }); }
-    const place = fenced(String(cwd || ''), caller.cwd);
+    const place = fenced(String(cwd || ''), caller.cwd, caller.checkout);
     if (!place) { note('cwd_refused', { cwd: String(cwd || '').slice(0, 300) }); return named('cwd_refused'); }
     // 主开发 r8170 (9): AFTER its own fence (an agent never makes the hub probe a folder outside it). 主开发 r7317: THE START DOOR — the run's folder asks the ONE verdict too (src/server/cwd-wait.js ask): a storage merely not mounted,
     // one being connected, one behind the locked vault, a held mounts list — beside the sweep's own block above (a path the liveness
@@ -3116,7 +3117,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       const early = VR.refusedTool(req.argv[0]);   // a refused name is refused by name even when it is not installed here
       return early || named('tool_not_found', { tool: VR.toolNameOf(req.argv[0]) });
     }
-    const tp = readTemplates(req, place, caller.cwd);
+    const tp = readTemplates(req, place, caller.cwd, caller.checkout);
     if (!tp.ok) return tp;
     if (Object.values(tp.templates).some((t) => HC.hiddenCharsOf(t, { allowCR: true, max: 1 }).length)) return named('hidden_chars');
     // round 12/13/14 (BLOCKER-class): a tool whose binary OR its dir is NOT root-owned (uid-owned: ~/.local/bin, a brew prefix,

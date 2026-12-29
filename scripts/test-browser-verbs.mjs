@@ -61,7 +61,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
-import { execFile, spawn } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, deadPort, anchored } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -559,7 +559,7 @@ console.log('① the PURE router');
     ok(wv(`${H}/proj/.gitignore`, `${H}/proj`) === null && wv(`${H}/proj/x.git/y`, `${H}/proj`) === null && wv('/srv/vs/database/x', '/srv/vs') === null && wv(`${H}/proj/.btn`, `${H}/proj`) === null, 'lane L r5 CONTROL: a name that only SHARES a prefix (.gitignore, x.git, database) or another dot name (.btn — a class selector a screenshot names) is not a store');
     // a checkout of its own (主开发 r17035 / r17094): the browser tool asks this same rule with the conversation's folder, so its rows stand here
     const WT = `${H}/proj/.claude/worktrees/w1`, open = [`${WT}/a.pdf`, `${WT}/sub/a.pdf`, `${H}/Downloads/a.pdf`], shut = [`${WT}/.claude/settings.json`, `${WT}/.git`, `${WT}/.claude/worktrees/w9/a.pdf`, `${H}/proj/.claude/worktrees/w2/a.pdf`, `${H}/proj/.claude/settings.json`, `${H}/proj/a.pdf`, `${H}/.claude/settings.json`];
-    ok(open.every((q) => wv(q, WT) === null) && wv(`${WT}/sub/a.pdf`, `${WT}/sub`) === null && wv(`${H}/.claude/worktrees/h1/a.pdf`, `${H}/.claude/worktrees/h1`) === null && shut.every((q) => wv(q, WT)?.code === 'write_path_refused') && [open[0], open[1]].every((q) => wv(q, `${H}/proj`)?.code === 'write_path_refused'), 'r17035 PURE: a conversation whose folder is a checkout under .claude/worktrees saves into it; its settings, its .git, another checkout, its project and the home\'s settings stay refused, and so does the checkout for a conversation of the project', { open: open.filter((q) => wv(q, WT) !== null), shut: shut.filter((q) => wv(q, WT) === null) });   // stale-pins: kept — a path made here
+    ok(open.every((q) => wv(q, WT) === null) && wv(`${WT}/sub/a.pdf`, `${WT}/sub`) === null && wv(`${H}/.claude/worktrees/h1/a.pdf`, `${H}/.claude/worktrees/h1`) === null && shut.every((q) => wv(q, WT)?.code === 'write_path_refused') && [open[0], open[1]].every((q) => wv(q, `${H}/proj`)?.code === 'write_path_refused'), 'r17035 PURE: a conversation whose folder is a checkout under .claude/worktrees saves into it; its settings, its .git, another checkout, its project and the home\'s settings stay refused, and so does the checkout for a conversation of the project while nobody has asked git whether it is one (row B-e134: test-own-checkout)', { open: open.filter((q) => wv(q, WT) !== null), shut: shut.filter((q) => wv(q, WT) === null) });   // stale-pins: kept — a path made here
     ok(V.writePathVerdict([{ file: 'x', paths: [`${H}/.config/nvim/x`] }], { allow: ['/tmp', `${H}/.config/nvim`], homes: [H] })?.code === 'write_path_refused', 'lane L r5 F6 CONTROL: the same write with the root only on the allow list (the r4 shape — no `sessionRoot`) is refused by the dot rule: the exemption is what admits it');
     // daemonCwdVerdict: a daemon never runs in the checkout
     const dv = (d) => V.daemonCwdVerdict(d, { checkout: '/srv/vs', serverCwd: '/srv/run' });
@@ -1234,12 +1234,27 @@ try {
       }
       const rs = await nodeCli(CLI, ['pdf', path.join(ALT, 'alt.pdf')], { env: aenv, cwd: WD });
       ok(rs.status === 0 && JSON.stringify(realCalls().pop().argv) === JSON.stringify(['pdf', path.join(ALT_REAL, 'alt.pdf')]), '…and a save in THAT folder passes the fence (the fake binary ran it, handed its real path)', rs.stderr);
-      const vsrc = fs.readFileSync(path.join(REPO, 'src/browser-verbs.js'), 'utf8'), today = anchored(vsrc, '${TMP} or ~/Downloads', '/tmp or ~/Downloads', 'the release words (r2886)', { count: 7 });   // stale-pins: kept — the release's words restored for the RED control (r2886)
+      const vsrc = fs.readFileSync(path.join(REPO, 'src/browser-verbs.js'), 'utf8'), today = anchored(vsrc, "normDir(tempDir) !== '/' ? normDir(tempDir) : 'the temp folder';", "normDir(tempDir) !== '/' ? '/tmp' : 'the temp folder';", 'the release words (r2886)');   // stale-pins: kept — the release's words restored for the RED control (r2886)
       const DT = path.join(ROOT, 'ctl', 'r2886-words', 'bin'); fs.mkdirSync(DT, { recursive: true });
       fs.copyFileSync(CLI, path.join(DT, 'vibespace-browser')); fs.writeFileSync(path.join(DT, 'vibespace-browser-verbs.js'), today); fs.copyFileSync(path.join(REPO, 'src/cli-call.js'), path.join(DT, 'cli-call.js'));
       const rt = await nodeCli(path.join(DT, 'vibespace-browser'), ['pdf', '/etc/x.pdf'], { env: aenv, cwd: WD });
       ok(today !== vsrc && rt.status === 1 && gateOf(/\[write_path_refused\]/.test(rt.stderr)) && gateOf(/\/tmp or ~\/Downloads/.test(rt.stderr)) && !named(rt),   // stale-pins: kept — a deliberate absence check of the release's «/tmp» words (r2886)
         'RED CONTROL: the release\'s words (a verb table whose sentences say «/tmp», beside a copy of the CLI) tell an agent with TMPDIR elsewhere to save under «/tmp» — a folder its fence then refuses', rt.stderr.slice(-300));
+    }
+    // row B-e134 (主开发 r19355): THE FOLDER THE AGENT WORKS IN, a checkout that GIT ITSELF makes. Our New Session option starts the program in the project (VIBESPACE_SESSION_CWD), and the program makes the checkout and goes there: the
+    // shell stands in it, the variable names the project. The quick half, over git's files laid by hand: test-own-checkout
+    {
+      const PR = path.join(ROOT, 'wt-proj'), git = (...a) => spawnSync('git', ['-C', PR, '-c', 'user.name=made-up', '-c', 'user.email=made-up@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...a], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME, GIT_CONFIG_NOSYSTEM: '1' } });
+      fs.mkdirSync(path.join(PR, 'sub'), { recursive: true }); fs.writeFileSync(path.join(PR, 'sub', 'a.txt'), 'a'); const made = [git('init', '-q'), git('add', '-A'), git('commit', '-q', '-m', 'one')];
+      const wt = (...p) => path.join(fs.realpathSync(PR), '.claude', 'worktrees', ...p); for (const n of ['w1', 'gone']) made.push(git('worktree', 'add', '-q', '-b', `worktree-${n}`, wt(n)));
+      fs.mkdirSync(wt('called'), { recursive: true }); fs.mkdirSync(wt('w1', '.claude'), { recursive: true }); const kept = fs.readFileSync(wt('gone', '.git')); fs.rmSync(wt('gone'), { recursive: true }); made.push(git('worktree', 'prune')); fs.mkdirSync(wt('gone')); fs.writeFileSync(wt('gone', '.git'), kept); fs.copyFileSync(wt('w1', '.git'), wt('called', '.git'));
+      const penv = { ...baseEnv, VIBESPACE_SESSION_CWD: PR }, senv = { ...baseEnv, VIBESPACE_SESSION_CWD: path.join(PR, 'sub') }, run1 = async (argv, cwd, env = penv, bin = CLI) => { const n = realCalls().length, r = await nodeCli(bin, argv, { env, cwd }); const c = realCalls(); return c.length > n ? `ran ${JSON.stringify(c.pop().argv)}` : (/\[(\w+)\]/.exec(r.stderr) || [])[1] + (/no linked checkout by git's own files/.test(r.stderr) ? ', no checkout' : ''); };
+      const got = { own: await run1(['pdf', './a.pdf'], wt('w1')), sub: await run1(['pdf', './a.pdf'], wt('w1', 'sub'), senv), fromProject: await run1(['pdf', wt('w1', 'a.pdf')], PR), settings: await run1(['pdf', '.claude/a.pdf'], wt('w1')), git: await run1(['pdf', '.git'], wt('w1')), called: await run1(['pdf', './a.pdf'], wt('called')), pruned: await run1(['pdf', './a.pdf'], wt('gone')) };
+      const ran = (...p) => `ran ${JSON.stringify(['pdf', wt(...p)])}`;
+      ok(made.every((r) => r.status === 0) && JSON.stringify(got) === JSON.stringify({ own: ran('w1', 'a.pdf'), sub: ran('w1', 'sub', 'a.pdf'), fromProject: ran('w1', 'a.pdf'), settings: 'write_path_refused', git: 'write_path_refused', called: 'write_path_refused, no checkout', pruned: 'write_path_refused, no checkout' }),
+        'B-e134: over checkouts that git makes, the browser program saves into the one the agent works in, started in the project or in a subfolder of it; not into its settings or its `.git`, nor into a folder that carries another\'s `.git`, nor one that git has pruned', { got, git: made.map((r) => r.stderr).filter(Boolean) });
+      const D8 = path.join(ROOT, 'ctl', 'e134-not-asked', 'bin'); fs.mkdirSync(D8, { recursive: true }); fs.writeFileSync(path.join(D8, 'vibespace-browser'), editAnchor(fs.readFileSync(CLI, 'utf8'), 'checkouts = V.askNow(V.trueCheckouts(cands.flatMap((c) => c.paths)), FSOPS);', 'checkouts = null;', 'data/bin/vibespace-browser')); fs.copyFileSync(path.join(REPO, 'src/browser-verbs.js'), path.join(D8, 'vibespace-browser-verbs.js')); fs.copyFileSync(path.join(REPO, 'src/cli-call.js'), path.join(D8, 'cli-call.js'));
+      ok(await run1(['pdf', './a.pdf'], wt('w1'), penv, path.join(D8, 'vibespace-browser')) === 'write_path_refused', 'B-e134 RED CONTROL (git is not asked, as released): the agent cannot save into the folder it works in');
     }
     // NEGATIVE CONTROL: the pre-r4 CLI (no write check) in a patched copy hands the store path to the binary
     const src = fs.readFileSync(CLI, 'utf8');
