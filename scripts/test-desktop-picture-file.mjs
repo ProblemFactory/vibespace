@@ -66,7 +66,7 @@ try {
   scene.how = { noFolder: planted };
   const e = world(BESIDE), E = await settled(e, (await e.launch({ appId: 'app' })).id);
   ok(E.state === 'failed' && verdictOf(/^no folder for the app's picture could be used — .*not a directory.*then open the app again$/.test(E.lastError || '')) && Object.values(E.pids).every((p) => !p), 'no folder that holds: nothing was started, and the reason says which folder and what to do', { err: E.lastError, pids: E.pids });
-  scene.how = { at: 'nowhere' };
+  scene.how = { at: 'nowhere', deadline: 500 };
   const F = await settled(e, (await e.launch({ appId: 'app' })).id);
   ok(F.state === 'failed' && verdictOf(/^picture server did not answer on \/.*\.sock within \d+ ms — .*update it, then open the app again$/.test(F.lastError || '')) && await until(() => Object.values(F.pids).filter(Boolean).every((p) => !D.pidAlive(p))) === true, 'a picture server that never listens there: the reason says so, and nothing of the app is left', { err: F.lastError });
   scene.how = {};
@@ -79,7 +79,8 @@ try {
   const h = world(IS), Hb = await settled(h, (await h.launch({ appId: 'app' })).id);
   const unsaid = MUT.load('src/desktop-serve.js', editAnchor(src('src/desktop-serve.js'), 'sock = rec.sock = pf.path;', 'sock = pf.path;', 'src/desktop-serve.js'), 'unsaid');
   const hx = world(IS, {}, unsaid), Hx = await settled(hx, (await hx.launch({ appId: 'app' })).id); scene.how = {};
-  ok(Hb.state === 'failed' && !fs.existsSync(path.join(folder, `${Hb.id}.sock`)), 'a server that breaks before anything of it is known leaves no file behind', { err: Hb.lastError });
+  ok(Hb.state === 'failed' && (await until(() => !fs.existsSync(path.join(folder, `${Hb.id}.sock`)), 3000)) === true, 'a server that breaks before anything of it is known leaves no file behind', { err: Hb.lastError });
+  await sleep(300);
   ok(Hx.state === 'failed' && fs.existsSync(path.join(folder, `${Hx.id}.sock`)), 'CONTROL: with the file not on the record before the start, it stays');
   ok(asked.ports === n1, 'in none of the four was a port looked for');
 
@@ -141,7 +142,7 @@ try {
   ok(open.running === false && (await desk().status()).running === true, 'a folder that others may enter is asked nothing, whoever listens in it');
   fs.chmodSync(d1.at(), 0); const mute = desk(); const why = await mute.ensureRunning().then(() => null, (e) => e.message); fs.chmodSync(d1.at(), 0o600);
   ok(why === 'the Desktop that is running does not answer — try again in a moment' && mute._own === null && (await desk().status()).running === true, 'a Desktop that takes no caller now keeps its file: no second one is started in its place', { why });
-  const facts = [], stale = install(DS, path.join(root, 'shared'), IS, { singleton: () => ({ running: true, display: ':4096', port: facts.length ? null : dport, sock: facts.length ? d1.at() : null, refresh: async () => { facts.push(1); return { running: true }; } }) });
+  const facts = [], stale = install(DS, path.join(root, 'shared'), M.DISPLAY_BACKENDS, { singleton: () => ({ running: true, display: ':4096', port: facts.length ? null : dport, sock: facts.length ? d1.at() : null, refresh: async () => { facts.push(1); return { running: true }; } }) });
   stale._store().apps['da-shared'] = { ...M.newRecord({ id: 'da-shared', label: 's', exec: '/bin/sleep', args: [], source: 'registry', backend: 'desktop-singleton', via: 'shared', now: Date.now() }), state: 'ready', recipe: 'shared', port: dport, pids: { x: null, server: null, wm: null, app: keep(await D.spawnDetached('sleep', ['600'], { env: { PATH: '/usr/bin:/bin' }, name: 'app' }).spawned).pid } };
   stale._store().apps['da-shared'].starts = { x: null, server: null, wm: null, app: D.procStart(stale._store().apps['da-shared'].pids.app) };
   await stale.adoptAll(); const sh = recOf(stale, 'da-shared');

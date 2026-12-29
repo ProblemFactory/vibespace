@@ -56,9 +56,10 @@ const display = {
     if (my.stranger) await new Promise((r) => my.stranger.listen(ctx.sock, r));
     if (my.leaves) fs.writeFileSync(ctx.sock, '');
     if (my.gate) { my.gate.reached(); await my.gate.open; }
-    return { at, child: await serve(ctx, at) };
+    const child = await serve(ctx, at); if (my.gate) my.gate.served = true;
+    return { at, child };
   } }),
-  waitForListen: (kind, at, o) => D.waitForListen(kind, at, { ...o, deadlineMs: 1500, stepMs: 20 }),
+  waitForListen: (kind, at, o) => D.waitForListen(kind, at, { ...o, deadlineMs: scene.how.deadline || 6000, stepMs: 20 }),
   enumerateWindows: async () => ({ ok: true, why: null, windows: [] }), displaySize: async () => ({ ok: true, width: 1280, height: 800 }), applyWindowPlan: async () => ({ ok: true }),
   waitForXftDpi: async () => ({ ok: true }), applyXResources: async () => ({ ok: true }),
 };

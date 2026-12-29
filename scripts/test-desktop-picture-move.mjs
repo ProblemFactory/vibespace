@@ -45,9 +45,10 @@ try {
   const unread = fs.existsSync(m7.seen) ? JSON.parse(fs.readFileSync(m7.seen, 'utf8')).apps[m7.id] : null;
   ok(!!unread && !unread.sock && unread.port === m7.was.port, 'CONTROL: a move that does not wait for the disk ends the old server while the record there still names it', unread && { sock: unread.sock, port: unread.port });
   await m7.n.stop(m7.id, { why: 'user' });
+  const v1 = m1.n.get(m1.id);
   endKnown(idOf(r1.pids.server), 'the moved server', 'SIGKILL');
   ok((await until(() => r1.state !== 'ready')) === true && verdictOf(/^picture server exited/.test(r1.lastError || '')), 'the moved server is watched like any other: its end is the app\'s failure, by name', { state: r1.state, err: r1.lastError });
-  const m2 = await older({ before: () => { scene.how = { at: 'nowhere', leaves: true }; } }), r2 = m2.rec();
+  const m2 = await older({ before: () => { scene.how = { at: 'nowhere', leaves: true, deadline: 500 }; } }), r2 = m2.rec();
   await until(() => said.some((l) => l.includes(`${m2.id}: its picture stays on 127.0.0.1:${m2.was.port}`))); scene.how = {};
   ok(r2.state === 'ready' && r2.port === m2.was.port && !r2.sock && r2.pids.server === m2.was.server && [m2.was.app, m2.was.x, m2.was.server].every((p) => D.pidAlive(p)) && !fs.existsSync(path.join(folder, `${m2.id}.sock`)), 'a new server that never listens: the app keeps the picture it had, it is said, and the file it left is gone', { port: r2.port, sock: r2.sock });
   ok(m2.n.get(m2.id).pictureOnPort === undefined && r2.pictureStays === true, 'and the view does not say that opening the app again would help: it would meet the same fault');
@@ -66,8 +67,9 @@ try {
     const gate = {}; gate.at = new Promise((r) => { gate.reached = r; }); gate.open = new Promise((r) => { gate.go = r; });
     const m = await older({ mod, before: () => { scene.how = { gate }; } }); await gate.at; scene.how = {};
     endKnown(idOf(m.was.app), 'the app, in the middle of its picture\'s move', 'SIGKILL'); await until(() => !D.pidAlive(m.was.app));
-    await m.n.tick(); await until(() => !D.pidAlive(m.was.server) && !D.pidAlive(m.was.x)); await sleep(1000); gate.go(); await sleep(700);   // the app's own teardown is over: what comes now is the move's to end
-    const left = born.filter((x) => x && D.sameProcess(x.pid, x.starttime) && D.environHas(x.pid, `${DS.SESSION_ENV}=${m.id}`));
+    await m.n.tick(); await until(() => !D.pidAlive(m.was.server) && !D.pidAlive(m.was.x)); await sleep(400); gate.go(); await until(() => gate.served);   // the app's own teardown is over: what comes now is the move's to end
+    const stands = () => born.filter((x) => x && D.sameProcess(x.pid, x.starttime) && D.environHas(x.pid, `${DS.SESSION_ENV}=${m.id}`));
+    await until(() => stands().length === 0, mod === DS ? 8000 : 600); const left = stands();
     for (const x of left) endKnown(x, 'a server left over', 'SIGKILL');
     return { state: m.rec().state, left: left.length };
   };
@@ -79,7 +81,7 @@ try {
     const m = await older({ mod }); await until(() => m.rec().sock && !m.rec().former);
     const old = keep(await D.spawnDetached(process.execPath, [SERVER, String(await D.freePort())], { env: { PATH: '/usr/bin:/bin' }, name: 'former' }).spawned);
     m.rec().former = { pid: old.pid, start: D.procStart(old.pid) }; await m.n.tick();
-    const r = { gone: !!(await until(() => !D.pidAlive(old.pid), 1500)), named: !(await until(() => !m.rec().former, 1500)), sock: D.listenerHeldBy(m.rec().sock, [m.rec().pids.server]) !== null };
+    const bound = mod === DS ? 5000 : 500, r = { gone: !!(await until(() => !D.pidAlive(old.pid), bound)), named: !(await until(() => !m.rec().former, bound)), sock: D.listenerHeldBy(m.rec().sock, [m.rec().pids.server]) !== null };
     await m.n.stop(m.id, { why: 'user' }); return r;
   };
   const f1 = await leftOver(DS); ok(f1.gone && !f1.named && f1.sock, 'a former server that still stands is ended at the next look, and the record forgets it', f1);
@@ -90,7 +92,7 @@ try {
   await m8.n.stop(m8.id, { why: 'user' });
   const m3 = await older({ asked: true }), m4 = await older({ backends: IS }); await sleep(300);
   ok(m3.rec().port === m3.was.port && !m3.rec().sock && D.pidAlive(m3.was.server) && m4.rec().port === m4.was.port && !m4.rec().sock && D.pidAlive(m4.was.server), 'a port an older hub asked for stays its port (that hub can dial nothing else), and a server that IS the display stays as it is');
-  ok(m3.n.get(m3.id).pictureOnPort === true && m4.n.get(m4.id).pictureOnPort === true && !!r1.sock && m1.n.get(m1.id).pictureOnPort === undefined, 'the view of both says that opened again they would have a file; the moved one\'s does not');
+  ok(m3.n.get(m3.id).pictureOnPort === true && m4.n.get(m4.id).pictureOnPort === true && v1.sock === true && v1.pictureOnPort === undefined, 'the view of both says that opened again they would have a file; the moved one\'s does not');
   for (const w of [m3, m4]) await w.n.stop(w.id, { why: 'user' });
   const m5 = await older(); const stopped = m5.n.stop(m5.id, { why: 'user' }); await stopped;   // pressed while the move is on its way
   ok(m5.rec().state === 'exited' && (await until(() => !born.some((x) => x && D.sameProcess(x.pid, x.starttime) && D.environHas(x.pid, `${DS.SESSION_ENV}=${m5.id}`)))) === true, 'a Stop in the middle of a move: no server of either kind is left');

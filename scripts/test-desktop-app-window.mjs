@@ -736,8 +736,15 @@ try {
     const more = await p1.evalJs(`(() => { const w = ${winSel}; app.wm.focusWindow(w.id); const b = w.content.querySelector('.desktop-app-more'); if (!b || getComputedStyle(b).display === 'none') return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
     check('the ⋯ button shows on the vnc-display rung too (lane E: sharing is offered on EVERY rung)', !!more);
     if (more) {
-      for (const t of ['mouseMoved', 'mousePressed', 'mouseReleased']) await p1.cdp('Input.dispatchMouseEvent', { type: t, x: more.x, y: more.y, button: 'left', clickCount: 1 });
-      await sleep(250);
+      const openMore = async () => { for (const t of ['mouseMoved', 'mousePressed', 'mouseReleased']) await p1.cdp('Input.dispatchMouseEvent', { type: t, x: more.x, y: more.y, button: 'left', clickCount: 1 }); await sleep(250); };
+      // an app from before the update, on a rung whose picture server cannot be changed under it: its machine says `pictureOnPort`, and the menu
+      // says it in one quiet line. The record comes as the hub broadcasts it, with that word added; the next one takes it back
+      const told = (word) => p1.evalJs(`fetch('/api/desktop/apps?records=1').then((r) => r.json()).then((l) => { const apps = (l.apps || []).map((a) => (a.id === '${appId}' ? { ...a, sock: ${!word}, ...(${word} ? { pictureOnPort: true } : {}) } : a)); for (const h of [...app.ws.globalHandlers]) h({ type: 'desktop-apps-updated', apps }); return apps.length; })`);
+      const olderLine = () => p1.evalJs(`(() => { const e = [...document.querySelectorAll('.context-menu > .context-menu-caption')].find((x) => /^Opened before VibeSpace was updated\\./.test(x.textContent.trim())); if (!e) return null; const r = e.getBoundingClientRect(), m = e.closest('.context-menu').getBoundingClientRect(); return { text: e.textContent.trim(), whole: e.scrollWidth <= e.clientWidth + 1, inside: m.left >= 0 && m.right <= innerWidth && m.bottom <= innerHeight, lines: Math.round(r.height / parseFloat(getComputedStyle(e).lineHeight) || 0) }; })()`);
+      await told(true); await openMore(); const line1 = await olderLine(); await shot(p1, 'older-picture-line-1400x900.png');
+      check('an app from before the update says so in one quiet line of its ⋯ menu, whole and inside the page', gateOf(line1) && line1.text === 'Opened before VibeSpace was updated. Close it and open it again to finish the update for this app.' && line1.whole && line1.inside, line1);
+      await p1.evalJs(`document.querySelector('.context-menu')?.remove(); true`); await told(false); await openMore();
+      check('…and an app opened since says nothing', (await olderLine()) === null);
       const rows = await p1.evalJs(`[...document.querySelectorAll('.context-menu > .context-menu-item, .context-menu > .context-menu-caption')].map((e) => e.childNodes[0] ? e.childNodes[0].textContent.trim() : e.textContent.trim())`);   // lane ui-controls-and-bugs: the About line is a caption row
       check(`the ⋯ menu carries "Share with agent…" and "Ask an agent to take control…" — and no Scale ▸ / Show window frame ▸ on a whole-display rung (${JSON.stringify(rows)})`, gateOf(rows.includes('Share with agent…')) && gateOf(rows.includes('Ask an agent to take control…')) && !rows.some((r) => /^Scale|^Show window frame/.test(r)), rows);
       // design 009 §B2: the ⋯ opens with the "About this window" fact line + a separator — address the row by its place
