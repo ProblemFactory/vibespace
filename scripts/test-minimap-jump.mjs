@@ -320,6 +320,50 @@ function holdKit() {
   check('3c: the view\'s own hold is back after the red (the blinded copy removed)', restored === true, String(restored));
 }
 
+// ── 3d. THE STRIP ITSELF, AS A HAND MEETS IT (主开发 r19473): the label and the lit mark under the pointer, the window's own place, a drag by time, a touch screen, a theme that changes. Trusted input, and the colour is read off a picture:
+// what stands in the page's tree says nothing of what is painted
+{
+  const mouse = (type, x, y, more = {}) => cdp('Input.dispatchMouseEvent', { type, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, button: type === 'mouseMoved' ? 'none' : 'left', ...more });
+  const STRIP = `const mm = window.__view._chatMinimap, strip = mm._minimap, box = strip.getBoundingClientRect(), own = mm._turnMap.filter((t) => t.role === 'user');`;
+  const at = (k) => evaljs(`(() => { ${STRIP} const t = own[${k}]; return { n: own.length, x: box.right - 3, y: box.top + (t.startIdx / mm._total) * box.height + 1, top: box.top, bottom: box.bottom, height: box.height }; })()`);
+  const seen = () => evaljs(`(() => { ${STRIP} const l = mm._label, shown = !l.classList.contains('hidden') && getComputedStyle(l).display !== 'none', r = l.getBoundingClientRect(), lit = [...strip.querySelectorAll('.chat-minimap-marker-hover')].filter((e) => getComputedStyle(e).display !== 'none').map((e) => { const b = e.getBoundingClientRect(); return { y: b.top + b.height / 2, h: b.height }; }); return { shown, text: shown ? l.textContent : '', y: r.top + r.height / 2, right: r.right, stripLeft: box.left, lit }; })()`);
+  await evaljs('document.querySelectorAll(".chat-minimap-toc").forEach((p) => p.remove()), 1');
+  const rows = []; for (const k of [20, 60, 100]) { const p = await at(k); await mouse('mouseMoved', p.x, p.y); await sleep(80); rows.push({ k, p, s: await seen() }); }
+  check('3d: the label beside the pointer names the message under it, its time above its words', rows.every(({ k, p, s }) => s.shown && new RegExp(`MARKER_Q${k}$`).test(s.text) && /\d/.test(s.text.split('question')[0]) && Math.abs(s.y - p.y) <= 4 && s.right <= s.stripLeft + 2), JSON.stringify(rows));
+  check('3d: …and one mark is lit, that message\'s', rows.every(({ p, s }) => s.lit.length === 1 && Math.abs(s.lit[0].y - p.y) <= 4 && s.lit[0].h >= 3), JSON.stringify(rows.map((r) => r.s.lit)));
+  await mouse('mouseMoved', rows[0].p.x - 300, rows[0].p.y); await sleep(80); const gone = await seen(); check('3d: gone once the pointer has left', !gone.shown && gone.lit.length === 0, JSON.stringify(gone));
+
+  // the window's own place on the strip follows the list
+  const thumbAt = async (frac) => { await evaljs(`window.__view.jumpToIndex(Math.floor(window.__view._total * ${frac})).then(() => 1)`); await sleep(1300); return evaljs(`(() => { ${STRIP} const r = mm._thumb.getBoundingClientRect(), v = window.__view; return { top: (r.top - box.top) / box.height, bottom: (r.bottom - box.top) / box.height, from: v._windowStart / v._total, to: v._windowEnd / v._total, pointer: getComputedStyle(mm._thumb).pointerEvents }; })()`); };
+  const t1 = await thumbAt(0.3), t2 = await thumbAt(0.7), near = (t) => Math.abs(t.top - t.from) < 0.02 && t.bottom >= Math.min(1, t.to) - 0.02 && t.bottom <= 1.01 && t.bottom - t.top >= 0.049;
+  check('3d: the place of what is loaded stands on the strip, and moves with the list', near(t1) && near(t2) && t2.top - t1.top > 0.2 && t1.pointer === 'none', JSON.stringify([t1, t2]));
+
+  // by time: the whole file's map, a press and a drag along it; each gives the row itself, at most one in 150 ms, and the release ends it wherever it falls
+  const T0 = Date.UTC(2026, 0, 5, 9), MIN = 60e3, WHENS = [0, 10, 20, 60, 100];
+  await evaljs(`(() => { const v = window.__view, mm = v._chatMinimap; window.__kept = { jump: mm._jumpToTime, map: mm._turnMap }; window.__went = []; window.__rows = ${JSON.stringify(WHENS)}.map((m, i) => ({ ts: ${T0} + m * ${MIN}, line: 10 * i, preview: 'by time ' + i })); mm._jumpToTime = (ts, line, turn) => window.__went.push([window.__rows.indexOf(turn), ts, line, Math.round(performance.now())]); mm.renderFullExtent({ fullTurns: window.__rows, firstTs: window.__rows[0].ts, lastTs: window.__rows[4].ts }); return 1; })()`);
+  const box = await at(0), yOf = (part) => box.top + part * box.height, went = () => evaljs('window.__went');
+  await mouse('mouseMoved', box.x, yOf(0.15)); await mouse('mousePressed', box.x, yOf(0.15), { buttons: 1, clickCount: 1 }); await sleep(60); const pressed = await went(), under = await seen();
+  for (let i = 0; i <= 24; i++) { await mouse('mouseMoved', box.x, yOf(0.25 + 0.5 * i / 24), { buttons: 1 }); await sleep(25); } await sleep(220); const dragged = await went();
+  await mouse('mouseMoved', box.x - 400, yOf(0.65), { buttons: 1 }); await mouse('mouseReleased', box.x - 400, yOf(0.65), { clickCount: 1 }); await sleep(60); const after = await seen(), n = (await went()).length; await mouse('mouseMoved', box.x, yOf(0.95)); await sleep(260); const still = (await went()).length, hovered = await seen();
+  check('3d: by time, a press goes to the row of that place, the very object', JSON.stringify(pressed.map((g) => g.slice(0, 3))) === JSON.stringify([[1, T0 + 10 * MIN, 10]]) && /by time 1$/.test(under.text), JSON.stringify({ pressed, under }));
+  check('3d: …a drag goes along with the hand and ends at its last row, never twice within 150 ms', dragged.at(-1)[0] === 3 && dragged.slice(1).every((g, i) => i === 0 || g[3] - dragged[i][3] >= 140) && dragged.length >= 3 && dragged.length <= 8, JSON.stringify(dragged));
+  check('3d: …and the release ends it beside the strip too: no label, and a move after it goes nowhere', !after.shown && still === n && /by time 3$/.test(hovered.text), JSON.stringify({ after, n, still, hovered }));
+
+  // the colour: read off a picture of the strip, at a mark and between two of them
+  const shot = async (clip) => { const r = await cdp('Page.captureScreenshot', { format: 'png', clip: { ...clip, scale: 1 } }), b = Buffer.from(r.result.data, 'base64'), z = require('node:zlib'); let i = 8, w = 0, h = 0, bpp = 4; const d = []; while (i < b.length) { const n = b.readUInt32BE(i), k = b.toString('latin1', i + 4, i + 8); if (k === 'IHDR') { w = b.readUInt32BE(i + 8); h = b.readUInt32BE(i + 12); bpp = b[i + 17] === 2 ? 3 : 4; } if (k === 'IDAT') d.push(b.subarray(i + 8, i + 8 + n)); i += 12 + n; }
+    const raw = z.inflateSync(Buffer.concat(d)), row = w * bpp, px = Buffer.alloc(row * h); for (let y = 0; y < h; y++) for (let x = 0, f = raw[y * (row + 1)]; x < row; x++) { const L = x >= bpp ? px[y * row + x - bpp] : 0, U = y ? px[(y - 1) * row + x] : 0, C = x >= bpp && y ? px[(y - 1) * row + x - bpp] : 0, p = L + U - C, pl = Math.abs(p - L), pu = Math.abs(p - U), pc = Math.abs(p - C); px[y * row + x] = raw[y * (row + 1) + 1 + x] + [0, L, U, (L + U) >> 1, pl <= pu && pl <= pc ? L : pu <= pc ? U : C][f]; } return (x, y) => [...px.subarray(y * row + x * bpp, y * row + x * bpp + 3)]; };
+  await mouse('mouseMoved', box.x - 400, yOf(0.5)); await sleep(400); const colours = async (accent) => { await evaljs(`document.documentElement.style.setProperty('--accent', ${JSON.stringify(accent)}), 1`); await sleep(250); const read = await shot({ x: Math.floor(box.x - 3), y: Math.floor(box.top), width: 5, height: Math.floor(box.height) }), row = (part) => { let best = null; for (let d = -1; d <= 3; d++) { const c = read(2, Math.round(part * box.height) + d); if (!best || Math.max(...c) > Math.max(...best)) best = c; } return best; }; return { mark: row(0.6), bare: read(2, Math.round(0.8 * box.height)) }; };
+  const red = await colours('#ff0000'), green = await colours('#00ff00'); await evaljs(`document.documentElement.style.removeProperty('--accent'), 1`); const more = (c, i) => c.mark[i] - c.bare[i];
+  check('3d: a mark is painted in the theme\'s colour, and another one at once as that changes', more(red, 0) >= 20 && more(red, 1) < 10 && more(green, 1) >= 20 && more(green, 0) < 10, JSON.stringify({ red, green }));
+
+  // a touch screen: the strip is seen, takes no finger, and its button stands there
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1400, height: 1000, deviceScaleFactor: 1, mobile: true }); await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); await sleep(300);
+  const touch = await evaljs(`(() => { ${STRIP} const c = getComputedStyle(strip), b = getComputedStyle(mm._tocBtn), e = document.elementFromPoint(box.left + box.width / 2, box.top + box.height * 0.6); return { none: matchMedia('(hover: none)').matches, seen: c.display !== 'none' && c.visibility === 'visible' && box.width > 4, takes: c.pointerEvents, under: !!e && strip.contains(e), button: b.display !== 'none' && Number(b.opacity) >= 0.5 }; })()`);
+  await cdp('Emulation.setTouchEmulationEnabled', { enabled: false }); await cdp('Emulation.clearDeviceMetricsOverride'); await sleep(300); const back = await evaljs(`(() => { ${STRIP} const e = document.elementFromPoint(box.left + box.width / 2, box.top + box.height * 0.6); return !!e && strip.contains(e); })()`);
+  check('3d: on a touch screen the strip is seen, takes no finger, and the outline\'s button stands there; with a mouse it takes the pointer', touch.none && touch.seen && touch.takes === 'none' && !touch.under && touch.button && back === true, JSON.stringify({ touch, back }));
+  await evaljs(`(() => { const mm = window.__view._chatMinimap; mm._jumpToTime = window.__kept.jump; mm.forgetExtent(); mm.render(window.__kept.map); return 1; })()`);
+}
+
 // ── 3b. THE PERSON'S ROWS: the outline lists what the person said; the rest waits behind ONE chip ──
 {
   const KEY = 'vibespace.minimap.showOther';
