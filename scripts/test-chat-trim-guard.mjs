@@ -1641,12 +1641,18 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
       const RELEASE = { _overNotch(dir, px, room) { return this._landingFrame && room >= px ? px : Math.max(0, px - room); } };
       const seenGo = (from, steps, { dir = 'up', over = {} } = {}) => {
         const up = dir === 'up', at = up ? from : 4300 - from, v = road(NOW, { list: { scrollTop: at }, ...over }), list = v._messageList; let grown = 0, asked = 0;
-        const geom = () => { v._geomSeen = { st: Math.round(list.scrollTop), sh: list.scrollHeight, ch: list.clientHeight, t: Date.now() }; }; geom();
+        const geom = () => { v._geomSeen = { st: Math.round(list.scrollTop), sh: list.scrollHeight, ch: list.clientHeight, t: Date.now() }; }; v._notchMoved(); geom(); v._traceExpect = ChatView.prototype._traceExpect;
+        // each writer of the page stamps, then writes; `end` = its task is over (the product reads its own way there, in a microtask)
+        const end = () => v._ownWritten(), put = (by, px) => { v._traceExpect(by); list.scrollTop += px; }; let gave = 0;
         const by = (px) => { list.scrollTop = Math.min(Math.max(0, list.scrollTop - (up ? px : -px)), list.scrollHeight - list.clientHeight); };
-        const act = { moves: by, notch: (px) => { asked += px; handler.call(v, { deltaY: up ? -px : px, deltaMode: 0 }); }, told: () => { v._notchMoved(); geom(); },
-          lands: () => { list.scrollHeight += 6000; if (up) { list.scrollTop += 6000; grown += 6000; } v._traceExpect = () => { }; v._applyWheelCarry(dir, up ? 'gapUp:carry' : 'gapDown:carry'); }, later: () => { if (v._notchRest) v._notchRest.at -= 9999; v._geomSeen.t -= 9999; } };
-        for (const [what, px] of steps) act[what](px);
-        return { asked, went: up ? at - (list.scrollTop - grown) : list.scrollTop - at }; };
+        const act = { moves: by, notch: (px) => { asked += px; handler.call(v, { deltaY: up ? -px : px, deltaMode: 0 }); end(); }, told: () => { v._notchMoved(); geom(); },
+          // a page of `page` px, and `cut` px of rows gone at the list's other end: going down they stood above, and the page puts the list's place back by them
+          lands: (cut = 0, page = 6000) => { list.scrollHeight += page - cut; if (up) { put('gapUp:reader', page); grown += page; } else if (cut) { put('trimTop:delta', -cut); grown -= cut; } gave = v._wheelCarry || 0; v._applyWheelCarry(dir, up ? 'gapUp:carry' : 'gapDown:carry'); end(); },
+          // a row above the reader takes its height (going down: loses it), and the page answers; `grows` = one below, nothing to answer, a stamp all the same
+          settles: (px) => { const d = up ? px : -px; list.scrollHeight += d; put('gapUp:settle', d); grown += d; end(); }, grows: (px) => { list.scrollHeight += px; put('runsRestore', 0); end(); },
+          waits: (ms) => { const r = v._notchRest; if (r) { r.at -= ms; if (r.cutAt) r.cutAt -= ms; } v._geomSeen.t -= ms; }, later: () => act.waits(9999), frame: () => { v._landingFrame = false; }, pinned: (on) => { v._pinned = on; } };
+        for (const [what, ...a] of steps) act[what](...a);
+        const went = up ? at - (list.scrollTop - grown) : list.scrollTop - grown - at; return { asked, went: Math.round(went * 100) / 100, gave, rest: v._notchRest || null }; };
       const ONCE = {
         'nothing moved yet at two notches': [100, [['notch', 300], ['notch', 300], ['moves', 100], ['told'], ['lands']], 600, 500],
         'the whole notch moved': [316, [['moves', 300], ['notch', 300], ['told'], ['lands']], 300, 584],
@@ -1662,6 +1668,64 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
       const once = Object.entries(ONCE).map(([name, [from, steps, want, was]]) => { const up = seenGo(from, steps), down = seenGo(from, steps, { dir: 'down' }), red = seenGo(from, steps, { over: RELEASE }); return { name, want, went: up.went, down: down.went, release: red.went, was }; });
       ok(`unit (r17651): one notch, once, up and down, whatever the browser had moved when the page was told of it: ${once.map((o) => `${o.name} ${o.went} of ${o.want}`).join('; ')}`, once.length === 10 && once.every((o) => o.went === o.want && o.down === o.want), J(once));
       ok(`CONTROL (the release's two readings of the room): each of them goes wrong (${J(once.map((o) => o.release))})`, once.every((o) => o.release === o.was && o.was !== o.want), J(once));
+      // 主开发 r19073: THE PAGE'S OWN WRITES ARE NO WAY OF THE BROWSER'S. The browser scrolled the 61 px it was left in a landing's frame, but the landing had set the list 6000 px the other
+      // way: they were never taken off, each next notch within 250 ms kept them, and the next page's edge gave them again. TODAY = the two readings of 2.369.464, word for word (REST its constant, which stands)
+      const REST = Number((cv.match(/const NOTCH_REST_MS = (\d+);/) || [])[1]), TODAY = {
+        _overNotch(dir, px, room) {
+          if (!(px > 0)) return 0;
+          const st = this._messageList.scrollTop, g = this._geomSeen, now = Date.now(), before = g ? Math.max(0, dir === 'up' ? g.st - st : st - g.st) : 0;
+          let rest = this._notchRest;
+          if (!rest || rest.dir !== dir || now - Math.max(rest.at, g ? g.t : 0) > REST) rest = this._notchRest = { dir, px: 0, at: now };
+          const had = this._landingFrame && room >= px ? (!g ? 0 : dir === 'up' ? g.st : g.sh - g.st - g.ch) : room + before;
+          const takes = Math.min(px, Math.max(0, had - rest.px));
+          rest.px += takes; rest.at = now;
+          return px - takes;
+        },
+        _notchMoved() {
+          const g = this._geomSeen, rest = this._notchRest, st = this._messageList.scrollTop;
+          if (g && rest) rest.px = Math.max(0, rest.px - Math.max(0, rest.dir === 'up' ? g.st - st : st - g.st));
+        } };
+      const turned = (n, px, ms) => Array.from({ length: n }, () => [['waits', ms], ['moves', px], ['notch', px], ['told']]).flat(), PAGE = ['lands', 3000], IN_FRAME = [PAGE, ['notch', 300], ['moves', 61]], AFTER = [['frame'], ['told']];
+      const TWICE = {   // [how far from the edge, up and down; the steps; what is asked; what 2.369.464 gave]
+        'a notch in a landing\'s frame, then on without a pause to the next page\'s edge': [[61, 61], [...IN_FRAME, ...AFTER, ...turned(20, 300, 100), PAGE], 6300, 6361],
+        'the same with the wheel flung': [[61, 61], [...IN_FRAME, ...AFTER, ...turned(20, 300, 5), PAGE], 6300, 6361],
+        'a row over the reader settles as a notch is scrolled, then on to the edge': [[2000, 2150], [['moves', 300], ['notch', 300], ['settles', 150], ['told'], ...turned(7, 300, 100), PAGE], 2400, 2550],
+        'the same with the edge two notches on': [[500, 650], [['moves', 300], ['notch', 300], ['settles', 150], ['told'], ...turned(2, 300, 100), PAGE], 900, 1050],
+        'it settles before the notch, at the edge': [[200, 350], [['settles', 150], ['moves', 300], ['notch', 300], ['told'], PAGE], 300, 400],
+      };
+      const goes = ([from, steps], over) => [seenGo(from[0], steps, { over }).went, seenGo(from[1], steps, { dir: 'down', over }).went];
+      const own = Object.entries(TWICE).map(([name, s]) => ({ name, want: s[2], was: s[3], went: goes(s), today: goes(s, TODAY) }));
+      ok(`unit (r19073): the browser's scroll is told from the page's own writes, up and down, and nothing is given a second time: ${own.map((o) => `${o.name} ${o.went[0]} of ${o.want}`).join('; ')}`, own.length === 5 && own.every((o) => o.went.every((x) => x === o.want)), J(own));
+      ok(`CONTROL (2.369.464): each of them goes further than the wheel (${J(own.map((o) => o.today))})`, own.every((o) => o.today.every((x) => x === o.was) && o.was > o.want), J(own));
+      // A TRACKPAD: 130 steps of 2 px on a list that stands at a part of a px; noted in whole px each step left 0.4 behind
+      const PAD = [[240.4, 240.4], [...turned(130, 2, 8), PAGE]], pad = [goes(PAD), goes(PAD, TODAY)];
+      ok(`unit (r19073): a trackpad's small steps leave nothing behind (${J(pad[0])} of 260); CONTROL (2.369.464, the place in whole px): ${J(pad[1])}`, J(pad) === '[[260,260],[270.4,270.4]]', J(pad));
+      // A BROWSER THAT SCROLLS A NOTCH OVER SOME FRAMES. No write of the page's, or one that moves nothing (a stamp, a row that grows below): what it still has to do is known for as long as it takes. Over a write that moves
+      // the list it goes on, which is seen where no notch comes between, or it stops there. Each scene [how far from the edge, the steps], what it comes to, and the red copy that says otherwise
+      const NOTE = ChatView.prototype._notchMoved, noting = (then) => ({ _notchMoved() { then.call(this, () => NOTE.call(this)); } });
+      const SOFT = [[790, 790], [['notch', 300], ['moves', 120], ['told'], ['waits', 60], ['moves', 100], ['notch', 300], ['told'], ['waits', 60], ['moves', 180], ['told'], ['waits', 60], ['moves', 100], ['notch', 300], ['told'], ['waits', 60], ['moves', 200], ['told'], ['waits', 60], ['moves', 100], ['told'], PAGE]];
+      const LINE = [['notch', 300], ['moves', 120], ['grows', 40], ['told'], ...turned(6, 300, 60), ['moves', 80], PAGE], FROM40 = [2000, 2040], STOPS = [['notch', 300], ['moves', 120], ['told'], PAGE, ...AFTER];
+      const TIME = {
+        'a line that comes in below doubts nothing': [[2000], LINE, 2100, noting(function (go) { go(); const n = this._notchRest; if (n && n.px > 0) { if (!n.cut) n.cutAt = Date.now(); n.cut = n.px; } }), 2000],
+        'a row settles, and it is seen to go on': [FROM40, [['notch', 300], ['moves', 120], ['settles', 40], ['told'], ['waits', 16], ['moves', 60], ['told'], ...turned(6, 300, 60), ['moves', 120], PAGE], 2100, noting(function (go) { if (this._notchRest) this._notchRest.turned = true; go(); }), 2040],
+        'a row settles, and a notch comes in each frame: what was left is given up, no more': [[1560, 1600], [['notch', 300], ['moves', 120], ['settles', 40], ['told'], ['waits', 60], ['moves', 380], ['notch', 300], ['told'], ...turned(3, 300, 60), ...turned(1, 300, 80), PAGE], 1700, noting(function (go) { const n = this._notchRest, c = n ? n.cut : 0; go(); if (n && n.cut < c) n.cut = c; }), 1620],
+        'a short page lands meanwhile and it goes on': [[100, 100], [['notch', 300], ['lands', 0, 250], ...AFTER, ['waits', 16], ['moves', 60], ['notch', 300], ['told'], ['moves', 90], ['told'], ['lands', 0, 250]], 600, null, null],
+        'the page scrolls a part of the notch itself in the landing\'s frame': [[100, 100], [['lands', 0, 350], ['notch', 300], ...AFTER, ['waits', 16], ['moves', 60], ['notch', 300], ['told'], ['moves', 190], ['told'], ['lands', 0, 250]], 600, { _ownWrite() { if (/_traceExpect/.test(String(new Error().stack).split('\n')[2])) ChatView.prototype._ownWrite.call(this); } }, 500],
+        'it stops at a landing: the 180 px it dropped are not given at the next edge': [[800, 800], [...STOPS, ...turned(23, 300, 100), PAGE], 7020, noting(function (go) { go(); if (this._notchRest) this._notchRest.cut = 0; }), 7200],
+        '…nor where a row settles at every notch behind it': [[800], [...STOPS, ...Array.from({ length: 23 }, () => [['waits', 100], ['moves', 300], ['notch', 300], ['settles', 10], ['told']]).flat(), PAGE], 7020, noting(function (go) { go(); if (this._notchRest) this._notchRest.cutAt = Date.now(); }), 7200],
+        'turned up from a pinned view as its end is written': [FROM40, [['pinned', true], ['settles', 40], ['moves', 300], ['notch', 300], ['told'], ['pinned', false], ...turned(6, 300, 60), PAGE], 2100, noting(function (go) { const was = this._pinned; this._pinned = false; go(); this._pinned = was; }), 2140],
+      };
+      const both = (from, steps, over) => from.map((n, i) => seenGo(n, steps, { dir: i ? 'down' : 'up', over }).went), soft = both(...SOFT);
+      const time = Object.entries(TIME).map(([name, [from, steps, want, red, was]]) => ({ name, want, went: both(from, steps), red: red ? both(from, steps, red) : null, was }));
+      ok(`unit (r19073): a scroll that takes its time, three notches one into the other: ${J(soft)} of 900; and with the page writing meanwhile: ${time.map((o) => `${o.name} ${o.went[0]}`).join('; ')}`, J(soft) === '[900,900]' && time.length === 8 && time.every((o) => o.went.every((x) => x === o.want)), J([soft, time]));
+      const shortWas = both(...TIME['a short page lands meanwhile and it goes on'].slice(0, 2), TODAY)[1];
+      ok(`RED (each rule taken out by itself): ${time.filter((o) => o.red).map((o) => `${o.red[0]} for ${o.want}`).join('; ')}; the short page going down, by 2.369.464: ${shortWas} for 600`, time.filter((o) => o.red).length === 7 && time.every((o) => !o.red || (o.red.every((x) => x === o.was) && o.was !== o.want)) && shortWas === 500, J([time, shortWas]));
+      // A FINGER HAS NO NOTCHES: the list goes as far as it goes and nothing is noted. A TAB HIDDEN before the landing's frame draws none: the page's own way is read in a microtask, which needs no frame, and is there when the tab is shown
+      const finger = seenGo(1000, [['moves', 300], ['told'], ['lands'], ['moves', 200], ['frame'], ['told']]), away = seenGo(61, [...IN_FRAME, ['waits', 5000], ...AFTER, ...turned(20, 300, 100), PAGE]);
+      const task = await (async () => { const v = road(NOW, { list: { scrollTop: 61 } }); v._traceExpect = ChatView.prototype._traceExpect; v._traceExpect('gapUp:reader'); v._messageList.scrollTop += 6000; v._traceExpect('gapUp:carry'); v._messageList.scrollTop -= 239; const at = v._ownMove || 0; await null; await null;
+        v._messageList.scrollTop -= 61; const then = v._ownMove; v._pinned = true; v._traceExpect('fsb'); v._messageList.scrollTop += 500; await null; await null; return [at, then, v._ownMove]; })();
+      ok(`unit (r19073): a finger's 500 px are 500 and leave no note (${J([finger.went, finger.rest])}); a landing's two writes are one way of the page's own, read as its task ends, the browser's 61 behind it are not in it, and a pinned view's are not read (${J(task)}); a tab hidden for five seconds before the landing's frame: ${away.went} of ${away.asked}`,
+        finger.asked === 0 && finger.went === 500 && finger.rest === null && J(task) === '[0,5761,5761]' && away.went === 6300, J([finger, task, away]));
       const top0 = seenGo(0, [['lands'], ['notch', 300]]), waits0 = (over) => { let px = null; const v = road(NOW, { list: { scrollTop: 16 }, _geomSeen: { st: 316, sh: 5000, ch: 700, t: Date.now() }, _hasEarlier: () => false, _startUnknown: () => true, _awaitStart(n) { px = n; }, ...over }); handler.call(v, { deltaY: -300, deltaMode: 0 }); return px; };
       ok(`unit (r17651): a notch at the very top in the landing's frame is the page's whole (${top0.went}); one that waits for the conversation's start waits with what the browser could not scroll (${waits0({})}; CONTROL ${waits0(RELEASE)})`, top0.went === 300 && waits0({}) === 0 && waits0(RELEASE) === 284, J([top0, waits0({}), waits0(RELEASE)]));
       ok('the scroll listener tells it before it notes the new place, so the way the list went is read off both', gateOf(/this\._notchMoved\?\.\(\);\n\s*const \{ scrollTop, scrollHeight, clientHeight \} = this\._messageList;\n\s*this\._geomSeen = \{/.test(cv)));
