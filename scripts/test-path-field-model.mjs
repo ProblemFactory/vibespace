@@ -40,6 +40,8 @@
 //      fetchJson( of the file, a late ask dropped if its text moved, one id a folder of the picker tree — + REDs
 //   ⑦ THE PICKER'S CLIMB ENDS: from the folder it opens at up to home or the root, run from the page's own line under a bound (the root is
 //      its own parent) + RED (the climb without its end: a count past the bound, never a suite that hangs); no other loop climbs by the parent
+//   ⑧ THE STROKE ALONE IS THE ROOT, never home: what a field takes for it, what the Files window then opens, and the first letters of a name in
+//      the root (one stroke) + REDs (the lines as they were); home by its own names as before
 // Run: node scripts/test-path-field-model.mjs   (PFM_SEED_ONLY=<seed> replays one seed of the law with its whole sequence)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -712,6 +714,37 @@ console.log('\n── ⑥ the page\'s one gate · each ask\'s cause · the facts
   const dotNow = inDotOf(WIRE), dotRed = inDotOf(anchored(WIRE, " && !(W.self.roots || []).map(stripSlash).some((r) => r.length > 1 && liesUnder(fromTilde(L().home, k), r));", ';', 'the checkout in a dot-folder'));
   ok('⑦ in a dot-folder that is on show, a folder is drawn by its own name; a dot-folder in it, one at home, and the checkout are not', DOTS.every(([k, p, want]) => dotNow(k, p) === want), DOTS.map(([k, p]) => [k, dotNow(k, p)]));
   ok('⑦ RED CONTROL: without its last words the rule draws the checkout, which nobody named', dotRed('~/.local/share/vibespace', '~/.local/share') === true && dotRed('~/.config/.cache', '~/.config') === false, dotRed('~/.local/share/vibespace', '~/.local/share'));
+}
+
+/* ═══ ⑧ THE STROKE ALONE IS THE ROOT ═══ */
+// The slash at a typed path's end is cut before the path is looked up; of the stroke alone nothing was left, and nothing stood for home: a
+// person who asked for the root was taken home, in a field and in the Files window
+{
+  const PCF = path.join(REPO, 'src', 'path-candidates.js'), PCS = fs.readFileSync(PCF, 'utf8'), FXS = fs.readFileSync(path.join(REPO, 'src', 'lib', 'file-explorer.js'), 'utf8');
+  const loadPC = (src) => { const mod = { exports: {} }; new Function('module', 'exports', 'require', src)(mod, mod.exports, createRequire(PCF)); return mod.exports; };
+  const L = { home: '/home/me', machine: null, dirs: { '~': { kids: ['work'] }, '~/work': { kids: [] }, '/': { kids: ['data', 'etc', 'srv'], files: [{ name: 'readme.txt', size: 1 }] }, '/data': { kids: [] }, '/etc': { stub: true }, '/srv': { stub: true } }, links: {}, localized: {}, mounts: [], nondirs: {} };
+  const BASES = [{ path: '~/work', label: 'this folder' }, { path: '~', label: 'home' }];   // (the Files window at ~/work: a relative path counts from there first)
+  const takes = (PC, text, o) => { const r = PC.resolveRelative(text, BASES, L, o).resolved; return r.length === 1 ? r[0].path : r.map((x) => x.path); };
+  // the Files window's own road: its field's onCommit, run from the window's text, over what the field hands on for that text
+  const goes = (PC, text) => {
+    const head = 'onCommit: (info) => { this._pathCommitted = true;', i = FXS.indexOf(head), j = FXS.indexOf('\n', i); if (i < 0) throw new Error('⑧ the Files window\'s onCommit is not where this leg reads it');
+    let to = null; const win = { currentPath: '/home/me/work', navigate: (p, how) => { to = [p, !!how.attended]; } };
+    new Function('info', FXS.slice(i, j).replace('onCommit: (info) => {', '').replace(/\},\s*$/, '')).call(win, { path: PC.fromTilde(L.home, takes(PC, text)), how: 'enter' });
+    return to;
+  };
+  const NOW = loadPC(PCS);
+  const ROWS8 = [['/', '/'], ['//', '/'], ['/da', '/data'], ['/data/', '/data'], ['~', '~'], ['~/', '~'], ['/home/me', '~'], ['/home/me/', '~'], ['.', ['~/work', '~']], ['~/wo', '~/work']];
+  const got8 = ROWS8.map(([text]) => takes(NOW, text));
+  ok('⑧ a field takes the stroke alone for the root, the first letters behind it for that folder in the root, and home by its own names for home', JSON.stringify(got8) === JSON.stringify(ROWS8.map((r) => r[1])), got8);
+  ok('⑧ a file in the root by its first letters: one stroke too', takes(NOW, '/read', { files: true }) === '/readme.txt', takes(NOW, '/read', { files: true }));
+  const near8 = NOW.rankCandidates('readme', { listing: L, bases: BASES, groups: [], recent: [], files: true }).rows.map((r) => r.path);
+  ok('⑧ …and found by its name alone: one stroke', near8.includes('/readme.txt') && !near8.some((p) => p.startsWith('//')), near8);
+  ok('⑧ the machine is asked for the root as it is typed', NOW.sliceAsk('/', BASES).typed.join() === '/' && NOW.textCandidates('/', BASES).join() === '/', [NOW.sliceAsk('/', BASES), NOW.textCandidates('/', BASES)]);
+  ok('⑧ the Files window: the stroke and Enter open the root, as a person\'s press', JSON.stringify(goes(NOW, '/')) === '["/",true]', goes(NOW, '/'));
+  const OLD8 = loadPC(anchored(PCS, "|| (lit.startsWith('/') ? '/' : '~');", "|| '~';", 'the stroke alone, taken for home'));   // stale-pins: kept (the old line, planted by its RED)
+  ok('⑧ RED CONTROL: as it was, the stroke alone is home, and the Files window goes there', takes(OLD8, '/') === '~' && JSON.stringify(goes(OLD8, '/')) === '["/home/me",true]', [takes(OLD8, '/'), goes(OLD8, '/')]);
+  const TWO8 = loadPC(anchored(PCS, 'path: joinPath(par, hits[0] || fh[0].name)', "path: (par === '~' ? '~/' : par + '/') + (hits[0] || fh[0].name)", 'a name completed in the root'));   // stale-pins: kept (the old line, planted by its RED)
+  ok('⑧ RED CONTROL: as it was, a name completed in the root has two strokes', takes(TWO8, '/da') === '//data', takes(TWO8, '/da'));
 }
 
 console.log(`\n${n - bad}/${n} ok${bad ? ` — ${bad} BAD` : ''}`);

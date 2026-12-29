@@ -102,7 +102,7 @@ function resolveRelative(input, bases, listing, { files = false } = {}) {
   const q = String(input == null ? '' : input).trim();
   const exists = (p) => !!dirs[p];
   const resolveIn = (lit, label, relative) => {
-    const p = lit.replace(/\/+$/, '') || '~';
+    const p = lit.replace(/\/+$/, '') || (lit.startsWith('/') ? '/' : '~');   // the stroke alone is the root (it was taken for home)
     if (exists(p)) return { path: p, base: label, kind: 'exact', relative };
     if (files && fileOf(L, p)) return { path: p, base: label, kind: 'file', file: true, relative };
     const t = L.links && L.links[p]; if (t && exists(t)) return { path: t, base: label, kind: 'link', via: p, relative };
@@ -111,7 +111,7 @@ function resolveRelative(input, bases, listing, { files = false } = {}) {
       const last = baseName(p).toLowerCase();
       const hits = (dirs[par].kids || []).filter((k) => k.toLowerCase().startsWith(last));
       const fh = files ? (dirs[par].files || []).filter((f) => f.name.toLowerCase().startsWith(last)) : [];
-      if (hits.length + fh.length === 1) return { path: (par === '~' ? '~/' : par + '/') + (hits[0] || fh[0].name), base: label, kind: 'complete', file: !hits.length, relative };
+      if (hits.length + fh.length === 1) return { path: joinPath(par, hits[0] || fh[0].name), base: label, kind: 'complete', file: !hits.length, relative };
     }
     return null;
   };
@@ -362,7 +362,7 @@ function rankCandidates(query, o) {
     /* fuzzy over the WHOLE path of every folder the machine has shown */
     const all = Object.keys(dirs).filter((p) => p !== '~' && (!excluded(p) || mine(p)));
     for (const n of nameRows) if (!exists(n.path)) all.push(n.path);
-    if (o.files) for (const d of Object.keys(dirs)) if (!excluded(d) || mine(d)) for (const f of dirs[d].files || []) if (!f.name.startsWith('.')) all.push((d === '~' ? '~/' : d + '/') + f.name);
+    if (o.files) for (const d of Object.keys(dirs)) if (!excluded(d) || mine(d)) for (const f of dirs[d].files || []) if (!f.name.startsWith('.')) all.push(joinPath(d, f.name));
     for (const p of all) {
       const m = fuzzyMatch(p, tokens, isFile(p) ? [] : aliasesOf(p));
       if (!m) continue;
