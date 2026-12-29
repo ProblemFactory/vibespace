@@ -95,7 +95,7 @@ try {
   /** what a person sees in the one chat that is open: their bubbles that begin with the words, the bubble's mark, the chat's own lines, the box */
   const SEEN = (mark) => `(() => { const all = [...app.wm.windows.values()].filter((x) => x.element.querySelector('.chat-msg-user, .chat-input-area, textarea')), words = 'the first words ${mark} '; if (!all.length) return null;
     const own = (x) => [...x.element.querySelectorAll('.chat-msg-user')].filter((b) => b.textContent.includes(words)), e = (all.find((x) => own(x).length) || all[all.length - 1]).element, mine = own({ element: e });   // (a page opens the windows of the ones before it as well)
-    return { bubbles: mine.length, chip: mine.map((b) => b.querySelector('.chat-queue-chip')?.textContent.trim() || '').join('|'), lines: [...e.querySelectorAll('.chat-msg-system')].map((x) => x.textContent.trim()).filter(Boolean), box: [...e.querySelectorAll('textarea')].map((t) => t.value).join('') }; })()`;
+    return { bubbles: mine.length, chip: mine.map((b) => b.querySelector('.chat-queue-chip')?.textContent.trim() || '').join('|'), struck: mine.some((b) => { const x = b.querySelector('.chat-queue-chip'); return !!x && getComputedStyle(x).textDecorationLine.includes('line-through'); }), lines: [...e.querySelectorAll('.chat-msg-system')].map((x) => x.textContent.trim()).filter(Boolean), box: [...e.querySelectorAll('textarea')].map((t) => t.value).join('') }; })()`;
   const text = (chars, mark) => { const end = ` and the last word ${mark}`; let s = `the first words ${mark}`; for (let i = 0; s.length < chars; i++) s += ` w${i}`; return s.slice(0, chars - end.length) + end; };
   const heard = (cwd) => { try { return fs.readFileSync(SAID, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((r) => r.cwd === cwd).map((r) => r.text); } catch { return []; } };
   const start = async (pg, name, words, hold) => { const cwd = path.join(WORK, name); fs.mkdirSync(cwd, { recursive: true }); fs.writeFileSync(HOLD, hold ? String(hold) : ''); await pg.ev(`(() => { app.createSession({ cwd: ${J(cwd)}, backend: 'claude', mode: 'chat', initialMessage: ${J(words)} }); return 1; })()`); return cwd; };
@@ -123,11 +123,11 @@ try {
   { const pg = await newPage('zh'), t = text(6000, 'D'), cwd = await start(pg, 'd', t, 24000);
     const u = await until(async () => { const x = await pg.ev(SEEN('D')); return x && x.lines.some((l) => l.includes('agent 还没有报告自己已就绪')) ? x : null; }, 40000), s = await until(async () => { const x = await pg.ev(SEEN('D')); return x && x.box.includes(t) && x.chip ? x : null; }, 30000); await sleep(500); await pg.shot('torn.png');
     check('at the bound the chat says that the message was passed on without its word', !!u, u && u.lines);
-    check('it arrived torn: nobody heard it, its one bubble says «not delivered», and the words are back in the box', heard(cwd).length === 0 && !!s && s.bubbles === 1 && s.chip === '未送达', s ? { ...s, box: s.box.length } : await pg.ev(SEEN('D'))); await pg.close(); }
+    check('it arrived torn: nobody heard it, its one bubble says «not delivered», and the words are back in the box', heard(cwd).length === 0 && !!s && s.bubbles === 1 && s.chip === '未送达' && s.struck === false, s ? { ...s, box: s.box.length } : await pg.ev(SEEN('D'))); await pg.close(); }
 
   console.log('⑤ a program that ends before it reads');
   { fs.writeFileSync(ENDS, '1'); const pg = await newPage('zh'), t = text(300, 'E'), cwd = await start(pg, 'e', t, 0); const s = await until(async () => { const x = await pg.ev(SEEN('E')); return x && x.chip ? x : null; }, 30000); await sleep(1500); await pg.shot('unread.png'); const now = await pg.ev(SEEN('E')); fs.unlinkSync(ENDS);
-    check('nobody heard it, and its one bubble says «not delivered»', heard(cwd).length === 0 && !!s && !!now && now.bubbles === 1 && now.chip === '未送达', { s, now }); await pg.close(); }
+    check('nobody heard it, and its one bubble says «not delivered»', heard(cwd).length === 0 && !!s && !!now && now.bubbles === 1 && now.chip === '未送达' && now.struck === false, { s, now }); await pg.close(); }
 } catch (e) {
   check('the suite ran to its end', false, e && e.stack);
 } finally {

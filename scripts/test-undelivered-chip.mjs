@@ -68,6 +68,7 @@ const CR_SRC = read('src/lib/chat-renderers.js');
 const FIELD = "    this._undeliveredActsOf = undeliveredActsOf || null;";
 const Real = await bundle('real', CR_SRC);
 const RedDoubt = await bundle('red-doubt', anchored(CR_SRC, "state === 'unconfirmed' && msg.doubt === 'link' ?", 'false ?', 'the renderer RED: the cause not read'));
+const RedLost = await bundle('red-lost', anchored(CR_SRC, "const lost = state === 'removed' && (", 'const lost = false && (', 'the renderer RED: one that was never read is drawn as one taken out'));
 const Red = await bundle('red', anchored(CR_SRC, FIELD, '    /* MUTANT: the field dropped */', 'the renderer RED no-field'));
 const { undeliveredActsFor } = await import(pathToFileURL(path.join(REPO, 'src/lib/undelivered-acts.js')).href);
 // RED of the rule (r4746): a copy of the PURE rule whose canGo says yes to anything — a picture that is no longer kept would offer Send again
@@ -83,7 +84,7 @@ const draw = (CR, facts, msg) => {
   const r = new CR({ ws: null, sessionId: 's', app: {}, backend: 'claude', compact: false, messageList: mkEl(), undeliveredActsOf: (m) => undeliveredActsFor(m, facts) });
   const el = r.renderUserMsg(msg);
   const chip = el && el.querySelector(':scope > .chat-queue-chip'), buttons = el ? el.querySelectorAll('.chat-undelivered-act') : [];
-  return { text: textOf(el), title: chip ? chip.title : null, enabled: !!chip && !chip.disabled && typeof chip.onclick === 'function', acts: buttons.map((b) => b.dataset.act), press: (k) => { const b = buttons.find((x) => x.dataset.act === k); if (b) b.onclick({ stopPropagation() {} }); } };
+  return { cls: chip ? chip.className : null, text: textOf(el), title: chip ? chip.title : null, enabled: !!chip && !chip.disabled && typeof chip.onclick === 'function', acts: buttons.map((b) => b.dataset.act), press: (k) => { const b = buttons.find((x) => x.dataset.act === k); if (b) b.onclick({ stopPropagation() {} }); } };
 };
 const T = {
   live: 'The conversation ended before the agent read this message — send it again or dismiss it',
@@ -130,6 +131,13 @@ const s = draw(Real, STOPPED, msgOf('undelivered'));
 ok(s.acts.length === 0 && s.title === T.stopped && s.enabled, `no act; the chip TEACHES the road («${s.title}») and shows it on a press (a phone)`, s);
 const r = draw(Red, LIVE, msgOf('undelivered')), rs = draw(Red, STOPPED, msgOf('undelivered'));
 ok(r.acts.length === 0 && r.title === T.old && rs.title === T.old, 'RED: a renderer whose constructor drops the field draws no act and the old words — in a live view and a stopped one alike', { r, rs });
+
+console.log('③b given back because its program never read it (row B-fea9)');
+const back = (CR, doubt) => draw(CR, LIVE, { ...msgOf('removed'), ...(doubt ? { doubt } : {}) }), marks = (d) => [/ chat-queue-chip-undelivered\b/.test(d.cls), / chat-queue-chip-removed\b/.test(d.cls), d.text.includes('<span>Not delivered</span>'), d.enabled].join();
+const torn = back(Real, 'torn'), exit = back(Real, 'exit'), out = back(Real, null), rl = back(RedLost, 'exit');
+ok(marks(torn) === 'true,false,true,true' && marks(exit) === 'true,false,true,true' && torn.title !== exit.title && torn.acts.length === 0 && exit.acts.length === 0, 'it wears the mark of an undelivered message, its cause in words on a press too, and no act (its words are back)', { torn, exit });
+ok(marks(out) === 'false,true,false,false' && /\.chat-queue-chip-removed \{ text-decoration: line-through; \}/.test(read('public/chat.css')), 'one that a person took out keeps the struck «Removed»', out);
+ok(/ chat-queue-chip-removed\b/.test(rl.cls), 'RED: drawn as one that was taken out, struck through: nobody learns that it was not delivered', rl);
 
 console.log('④ the view\'s wiring and the words in both tables');
 const CV = read('src/lib/chat-view.js');

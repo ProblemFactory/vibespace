@@ -1348,7 +1348,8 @@ class ChatRenderers {
     const frame = msg?.originKind === 'peer-message';
     if (frame) { onSteer = null; acts = null; }
     const chip = document.createElement('button');
-    chip.className = `chat-queue-chip chat-queue-chip-${state}${frame ? ' chat-queue-chip-frame' : ''}`;
+    const lost = state === 'removed' && (msg.doubt === 'torn' || msg.doubt === 'exit');   // row B-fea9: its program never read it. It wears the mark of an undelivered one, not the struck «Removed» of a row that was taken out
+    chip.className = `chat-queue-chip chat-queue-chip-${lost ? 'undelivered' : state}${frame ? ' chat-queue-chip-frame' : ''}`;
     chip.type = 'button';
     chip.dataset.queueState = state;
     const icon = state === 'queued' ? UI_ICONS.clock : state === 'steered' || state === 'handed' ? UI_ICONS.bolt : state === 'stopped' || state === 'kept' || state === 'read' || state === 'resent' ? UI_ICONS.reply : UI_ICONS.close;
@@ -1365,7 +1366,7 @@ class ChatRenderers {
     const waitPress = wait && steerStops && typeof onSteer === 'function' ? 'stop' : '';
     const label = settling ? (settling.running ? t('Held — the previous turn’s follow-up is running') : t('Held — the turn is settling')) : state === 'queued' ? t('Queued') : state === 'steered' ? t('Steered') : state === 'stopped' ? t('Started, then stopped') : state === 'undelivered' ? t('Not delivered') : state === 'unconfirmed' ? t('Not confirmed')
       : state === 'resent' ? t('Sent again') : state === 'dismissed' ? t('Removed, not delivered')
-      : state === 'handed' ? t('Handed to the turn') : state === 'kept' ? t('Unread when stopped — goes with your next message') : state === 'read' ? t('Read after the Stop — it went with a later message') : state === 'removed' && (msg.doubt === 'torn' || msg.doubt === 'exit') ? t('Not delivered') : frame ? t('Not delivered — handed back to VibeSpace') : t('Removed');
+      : state === 'handed' ? t('Handed to the turn') : state === 'kept' ? t('Unread when stopped — goes with your next message') : state === 'read' ? t('Read after the Stop — it went with a later message') : lost ? t('Not delivered') : frame ? t('Not delivered — handed back to VibeSpace') : t('Removed');
     // a countdown only while a timer exists, on THIS browser's clock (r6, the hub-clock law: ChatView turned the hub's `until`
     // into `localUntil` with the hub's `now` when the edit arrived; a restored page has no such pair and shows no seconds)
     const until = settling && !settling.running && Number(settling.localUntil) > 0 ? Number(settling.localUntil) : 0;
@@ -1403,7 +1404,7 @@ class ChatRenderers {
     if (wait) { chip.dataset.waitSince = String(Number(wait.since)); chip.dataset.waitSubs = String(Math.max(0, Number(wait.subs) || 0)); chip.dataset.waitSays = 'chip'; chip.dataset.waitPress = waitPress; if (wait.working !== null && wait.working !== undefined && Number.isFinite(Number(wait.working))) chip.dataset.waitWorking = String(Math.max(0, Number(wait.working))); else delete chip.dataset.waitWorking; }   // B-f3d9 W4: the wrapper's «working», when its record gave it   // U2b: the view's one ticker keeps the title's age current (wait-words sayWait)
     if (state === 'queued' && typeof onSteer === 'function') {
       chip.onclick = (e) => { e.stopPropagation(); onSteer(msg); };
-    } else if (state === 'undelivered' || state === 'unconfirmed' || state === 'resent' || state === 'dismissed') {
+    } else if (lost || state === 'undelivered' || state === 'unconfirmed' || state === 'resent' || state === 'dismissed') {
       chip.onclick = (e) => { e.stopPropagation(); showToast(chip.title, { duration: 6000 }); };   // unit 3: a phone has no hover — a press shows the words
     } else {
       chip.disabled = true;
