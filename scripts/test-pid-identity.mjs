@@ -51,6 +51,7 @@ fs.mkdirSync(path.join(root, 'sys/kernel/random'), { recursive: true });
 fs.writeFileSync(path.join(root, 'sys/kernel/random/boot_id'), 'boot-A\n');
 stat(4242, 'sl) eep', 'S', 1000); // a comm holding ") " — field 22 is counted from the LAST ')'
 stat(4343, 'zomb', 'Z', 2000);
+stat(4545, 'going', 'X', 3000); stat(4848, 'going', 'x', 3000);   // 主开发 r19368: ended and collected, its entry on the way out
 // B-0bd4 U1 cure (主开发 r6991, the skeptic's should): a stat the kernel REFUSES to give (here a folder in its place: EISDIR, as a
 // full file table answers EMFILE) and a stat line not understood — the judge says unknown, never gone
 fs.mkdirSync(path.join(root, '4646', 'stat'), { recursive: true });
@@ -69,6 +70,7 @@ function table(PI, label) {
     ['gone', v({ pid: 9999, starttime: 1000, bootId: 'boot-A' }), 'gone'],
     ['rebooted (another bootId)', v({ pid: 4242, starttime: 1000, bootId: 'boot-B' }), 'gone'],
     ['zombie', v({ pid: 4343, starttime: 2000 }), 'zombie'],
+    ['ended and collected, its entry on the way out (X, and x of an older kernel): no process that runs', [v({ pid: 4545, starttime: 3000 }), v({ pid: 4848, starttime: 3000 }), PI.aliveIdentity({ pid: 4545, starttime: 3000 }, o)].join(), 'zombie,zombie,false'],
     ['a refused read of its stat (B-0bd4 U1 cure: unknown, never gone)', v({ pid: 4646, starttime: 1000, bootId: 'boot-A' }), 'unknown'],
     ['a stat line not understood (unknown, never gone)', v({ pid: 4747, starttime: 1000, bootId: 'boot-A' }), 'unknown'],
     ['no starttime (an older build)', v({ pid: 4242 }), 'unknown-identity'],
@@ -89,6 +91,7 @@ function table(PI, label) {
   sig({ pid: 4242, starttime: 999 });
   rows.push(['signal no-starttime record', JSON.stringify(sig({ pid: 4242 })), JSON.stringify({ ok: false, why: 'unknown-identity' })]);
   rows.push(['signal zombie', JSON.stringify(sig({ pid: 4343, starttime: 2000 })), JSON.stringify({ ok: false, why: 'gone' })]);
+  rows.push(['signal one on its way out', JSON.stringify(sig({ pid: 4545, starttime: 3000 })), JSON.stringify({ ok: false, why: 'gone' })]);
   rows.push(['signals sent', sent.join(), '-4242:SIGTERM']);
   rows.push(['refusals said ONCE each (recycled ×2 → 1 line)', said.length, 2]);
   rows.push(['the unknown-identity line', /cannot prove is ours — restart it to re-record — not signalled$/.test(said[1] || ''), true]);
@@ -122,6 +125,33 @@ const relJudge = editAnchor(src, `    const r = statOf(rec.pid, opts);
 fs.writeFileSync(path.join(tmp, 'proc-identity-release-judge.js'), relJudge);
 const rj = table(require(path.join(tmp, 'proc-identity-release-judge.js')), 'release-judge');
 ok(verdictOf(rj.bad.some(([n, got]) => n.startsWith('a refused read of its stat') && got === 'gone')), `CONTROL: the release's judge reads a refused stat as «gone» — RED (${rj.bad.map(([n, g]) => n + ' → ' + g).join('; ')})`);
+
+// 主开发 r19368: A PROCESS THAT HAS ENDED IS READ AS ENDED, by every reader of a stat line. The kernel shows two states of one: Z, and X for as long as its entry is on the way out (a quarter of a
+// second at a load of 50). Order at will: the same fixture table, no clock and no process. Each reader of the product is run from its own text; the census of them all is test-architecture §85 STATES
+{
+  const o = { procRoot: root }, at = (f) => String(f).replace('/proc', root), far = { ...fs, readFileSync: (f, ...a) => fs.readFileSync(at(f), ...a), existsSync: (f) => fs.existsSync(at(f)) }, textOf = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
+  fs.mkdirSync(path.join(root, '4242/task/4242'), { recursive: true }); fs.writeFileSync(path.join(root, '4242/task/4242/children'), '4343 4545 4848 4949 '); stat(4949, 'lives', 'S', 4000);
+  const DEAD = [4343, 4545, 4848], io = { read: far.readFileSync, procfs: true }, starts = { 4343: 2000, 4545: 3000, 4848: 3000, 4949: 4000 };
+  const reads = (P) => ({ state: DEAD.map((p) => P.stateOf(p, o)).join(''), pair: DEAD.map((p) => P.statOf(p, o)[0]).join(''), group: DEAD.map((p) => P.membersOf({ pgid: p }, o).length).join(''), lives: P.membersOf({ pgid: 4949 }, o).length,
+    tree: P.childTreeOf(4242, { ...o, exclude: [], maxMs: 5000 }).rows.map((r) => r[0]).join(), listed: P.clearPoll([...DEAD, 4949], { known: new Map(), readStat: (p) => P.statRest(p, o) }).ids.map((i) => i.pid).join(), birth: [...DEAD, 4949].map((p) => P.tokenVerdict(p, 'l' + starts[p], '', io)).join() });
+  const WANT = { state: 'ZZZ', pair: 'ZZZ', group: '000', lives: 1, tree: '4949', listed: '4949', birth: 'zombie,zombie,zombie,same' }, now = reads(PI);
+  ok(JSON.stringify(now) === JSON.stringify(WANT), `r19368: one that has ended, whichever of the two states the kernel shows: no member of its group, no child of a tree, nobody to be ended, its birth «zombie»; the one beside it that lives is each of these (${JSON.stringify(now)})`);
+  const old = path.join(tmp, 'proc-identity-z-alone.js');
+  fs.writeFileSync(old, editAnchor(editAnchor(editAnchor(src, "(state === 'X' || state === 'x' ? 'Z' : state)", '(state)', 'src/proc-identity.js'), "if (/[ZXx]/.test(r[0]) || ", "if (r[0] === 'Z' || ", 'src/proc-identity.js'), "if (/[ZXx]/.test(st[st.lastIndexOf(')') + 2])) return 'zombie'", "if (st[st.lastIndexOf(')') + 2] === 'Z') return 'zombie'", 'src/proc-identity.js'));   // stale-pins: kept — the release's own compares, put back by the control
+  const was = reads(require(old)), wasTable = table(require(old), 'z-alone');
+  ok(was.state === 'ZXx' && was.group === '011' && was.tree === '4545,4848,4949' && was.birth === 'zombie,same,same,same' && wasTable.bad.some(([n]) => n === 'signal one on its way out'), `RED CONTROL (Z alone, as it was): X runs — it is counted in its group and its tree, its birth is «same», and it is signalled (${JSON.stringify(was)})`);
+  // the shell's own test, and the job wrapper's two readers, from their texts
+  const sh = (text, pid) => { const r = spawnSync('sh', ['-c', text.split('/proc/$1/stat').join(`${root}/$1/stat`) + '\nvs_same_proc "$1" "$2" ""; echo "$? $VS_SAME_WHY"', 'x', String(pid), 'l' + starts[pid]], { encoding: 'utf8' }); return String(r.stdout || '').trim(); };
+  const SH = PI.procIdentityShellFns(), shWas = editAnchor(SH, 'in Z|X|x) VS', 'in Z) VS', 'src/proc-identity.js'), shNow = [...DEAD, 4949].map((p) => sh(SH, p)).join('|');
+  ok(shNow === '1 zombie|1 zombie|1 zombie|0 same' && sh(shWas, 4545) === '0 same', `…the shell's test the same, and its RED (Z alone): «same» (${shNow})`);
+  const JW = textOf('data/bin/job-wrapper.js'), line = (head) => { const i = JW.indexOf(head), j = JW.indexOf('\n', i); if (i < 0) throw new Error(`the job wrapper's «${head}» is not where this leg reads it`); return JW.slice(i, j); }, SENDER = JW.slice(JW.indexOf('function senderStartOf(pid) {'), JW.indexOf('\n}\n', JW.indexOf('function senderStartOf(pid) {')) + 2);
+  const W = new Function('fs', `${line('function endedIsZ(state)')}\n${line('const statOf = (pid) =>')}\n${line('function statRow(pid) {')}\n${SENDER}\nreturn { statOf, statRow, senderStartOf };`)(far);
+  const wrap = { of: [...DEAD, 4949].map((p) => W.statOf(p)[0]).join(''), row: [...DEAD, 4949].map((p) => W.statRow(p)[0]).join(''), sender: [...DEAD, 4949].map((p) => W.senderStartOf(p)).join() };
+  ok(wrap.of === 'ZZZS' && wrap.row === 'ZZZS' && wrap.sender === '-1,-1,-1,4000', `…the job wrapper's two readers, and whether the one that asked for a stop still stands (${JSON.stringify(wrap)})`);
+  const BF = textOf('src/browser-facts.js'), alive = (text) => new Function('fs', 'process', `${text.slice(text.indexOf('function pidAlive(pid) {'), text.indexOf('\n}\n', text.indexOf('function pidAlive(pid) {')) + 2)}\nreturn pidAlive;`)(far, { kill: () => true });
+  const bf = [...DEAD, 4949].map((p) => alive(BF)(p)).join();
+  ok(bf === 'false,false,false,true' && alive(editAnchor(BF, "!/^[ZXx]/.test(stat.slice(stat.lastIndexOf(')') + 2))", "stat.slice(stat.lastIndexOf(')') + 2).split(' ')[0] !== 'Z'", 'src/browser-facts.js'))(4545) === true, `…and a browser's: one on its way out did not «survive SIGKILL»; RED (Z alone): it did (${bf})`);   // stale-pins: kept (the release's compare, put back by its RED)
+}
 
 // REAL: a live scratch sleep, its record stored with a WRONG starttime ⇒ no signal, one line; the right one ⇒ signalled
 const child = spawn('sleep', ['30'], { stdio: 'ignore' });

@@ -569,7 +569,7 @@ const COMM_BYTES = 15, UNREAD_WAIT_MS = 250, UNREAD_EVERY_MS = 25, LOOK_AT_ONCE 
 const kernelNameOf = (program) => Buffer.from(shBase(program), 'utf8').subarray(0, COMM_BYTES).toString('latin1');
 /** a live process's short name, or null (gone) */
 const shortNameOf = (pid, procRoot = PROC_ROOT) => { try { return fs.readFileSync(`${procRoot}/${pid}/comm`, 'latin1').replace(/\n$/, ''); } catch { return null; } };
-/** …and its state's letter (Z ended, D in uninterruptible sleep) with its start, [] when it is gone */
+/** …and its state's letter (Z ended, X ended and on its way out, D in uninterruptible sleep) with its start, [] when it is gone */
 const stateOf = (pid, procRoot = PROC_ROOT) => { try { const s = fs.readFileSync(`${procRoot}/${pid}/stat`, 'latin1'), f = s.slice(s.lastIndexOf(')') + 2).split(' '); return [f[0], Number(f[19])]; } catch { return []; } };
 function lookAtNamed(names, procRoot, rows) {
   const want = new Set(names);
@@ -577,7 +577,7 @@ function lookAtNamed(names, procRoot, rows) {
   return (name) => {
     if (!want.has(shortNameOf(name, procRoot))) return true;
     const [st, starttime] = stateOf(name, procRoot);
-    if (!st || st === 'Z') return true;
+    if (!st || /[ZXx]/.test(st)) return true;
     if (st === 'D') return false;
     let fd = -1;
     try {

@@ -39,6 +39,7 @@ const STATUS_BACKOFF_MS = 60000;  // r3462: after a read the helper did not fini
 const STATUS_LATE_SEE_MS = 1000;   // r4014: a late status child's /proc entry answers within this, or its end is not seen at that look
 const STATUS_LATE_LET_GO_MS = 10 * 60000;   // r4014: a late child whose end CANNOT be seen (no pid, no /proc, no answer) is let go past this, said once
 const STATUS_LATE_LET_GO_MAX_MS = 24 * 3600000;   // r4030: each further let-go of ONE spell waits twice as long as the last (10, 20, 40 min …), never past a day
+const { endedIsZ } = require('../proc-identity.js');   // a process that has ended has one state (r19368)
 const SFW = require('../settings-file-words.js'); // B-8dcf item two (PURE): loaded with the module, never on a push's pass (batch 21's cure)
 
 /** Descriptor facts → plan specs for buildConfigPlan (ONE spelling: the
@@ -267,7 +268,7 @@ function create({ serverSetting, harnesses, adapterRegistry, activeSessions, too
     let raw = procReads.get(pid);
     if (!raw) {
       const fsp = require('fs').promises;
-      raw = Promise.all([fsp.readFile(`${procRoot}/${pid}/stat`, 'utf8').then((x) => { const f = x.slice(x.lastIndexOf(')') + 2).split(' '); return { state: f[0], start: f[19] || null }; }, (e) => ({ err: (e && e.code) || 'error' })), fsp.stat(`${procRoot}/self`).then(() => true, () => false)])
+      raw = Promise.all([fsp.readFile(`${procRoot}/${pid}/stat`, 'utf8').then((x) => { const f = x.slice(x.lastIndexOf(')') + 2).split(' '); return { state: endedIsZ(f[0]), start: f[19] || null }; }, (e) => ({ err: (e && e.code) || 'error' })), fsp.stat(`${procRoot}/self`).then(() => true, () => false)])
         .then(([st, hasProc]) => (!hasProc ? { unseen: 'this host has no /proc' } : st.err === 'ENOENT' || st.err === 'ESRCH' ? { gone: true } : st.err ? { unseen: `its /proc entry could not be read (${st.err})` } : st), () => ({ unseen: 'its /proc entry could not be read' }));
       procReads.set(pid, raw);
       raw.then(() => { if (procReads.get(pid) === raw) procReads.delete(pid); });

@@ -259,7 +259,7 @@ const cliIdentity = require('./cli-identity.js');
 const PI = require('./proc-identity.js'); // B-1cc6: the ONE identity reader
 
 /** kill -0: "something runs under that number" — an existence probe only.
- *  A ZOMBIE answers kill -0 but runs nothing: for a keeper deciding "did the
+ *  A ZOMBIE, and one whose entry is on its way out (X), answers kill -0 but runs nothing: for a keeper deciding "did the
  *  daemon exit" it is gone (procfs only — with no /proc the signal's answer
  *  stands, the kernel's own semantics). */
 function pidAlive(pid) {
@@ -267,7 +267,7 @@ function pidAlive(pid) {
   try { process.kill(pid, 0); } catch (e) { return !!(e && e.code === 'EPERM'); }
   try {
     const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
-    return stat.slice(stat.lastIndexOf(')') + 2).split(' ')[0] !== 'Z';
+    return !/^[ZXx]/.test(stat.slice(stat.lastIndexOf(')') + 2));
   } catch { return true; }
 }
 /** Is ANYTHING of that process left? One that was ended goes thread by thread: its first thread reads as a zombie (`pidAlive`: nobody is there to be asked) while the others still hold

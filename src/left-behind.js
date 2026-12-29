@@ -35,12 +35,12 @@ const ROW_KEYS = Object.freeze(['pid', 'comm', 'start', 'startedAt']);
 const MARK_RE = /^CLAUDE_WEBUI_SESSION_ID=[A-Za-z0-9_.:-]{1,128}$/;
 const JOB_KEY = 'VIBESPACE_JOB_ID=';
 const BATCH = 64, CHAIN = 64, THREADS = 64, RECORD_MAX = 1 << 20, ENV_SLOTS = 2;
-/** /proc/<pid>/stat → {comm, state, ppid, start} (the command name sits in the LAST parentheses: a name may hold «) ») */
+/** /proc/<pid>/stat → {comm, state, ppid, start} (the command name sits in the LAST parentheses: a name may hold «) »; the state 'Z' for whatever has ended) */
 function statOf(txt) {
   const a = String(txt || ''), i = a.lastIndexOf(')');
   if (i < 0) return null;
   const r = a.slice(i + 2).split(' ');
-  return { comm: a.slice(a.indexOf('(') + 1, i), state: r[0], ppid: Number(r[1]), start: Number(r[19]) };
+  return { comm: a.slice(a.indexOf('(') + 1, i), state: require('./proc-identity.js').endedIsZ(r[0]), ppid: Number(r[1]), start: Number(r[19]) };
 }
 /** THE NAME A PERSON READS FOR A PROCESS IS THE PROGRAM'S, NEVER A THREAD'S (主开发 10:15Z, the cut of .413): the stat's name in
  *  its parentheses is the MAIN THREAD's, and a program may rename it (Node 24 names it «MainThread»). → the base name of the

@@ -141,7 +141,7 @@ function tokenVerdict(pid, token, bootId, io) {
   }
   if (cur[0] !== String(token)[0]) return 'unknown';
   if (cur !== String(token)) return 'pid-recycled';
-  try { const st = fs.readFileSync('/proc/' + pid + '/stat', 'utf-8'); if (st[st.lastIndexOf(')') + 2] === 'Z') return 'zombie'; } catch { }
+  try { const st = ((io && io.read) || ((f) => fs.readFileSync(f, 'utf-8')))('/proc/' + pid + '/stat'); if (/[ZXx]/.test(st[st.lastIndexOf(')') + 2])) return 'zombie'; } catch { }   // X: ended and collected, its entry on the way out (r19368)
   return 'same';
 }
 // ── SHIPPED TWIN END ──

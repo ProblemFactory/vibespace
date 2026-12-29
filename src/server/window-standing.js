@@ -36,6 +36,7 @@ const W = require('../window-standing.js');
 const SIDES = require('../session-sides.js');
 const { asBegan, stoodBack, waitsOn, pressedOf } = require('../stated-picks.js'), { savedPicksOf } = require('../resume-continuity.js');
 const { sameToken } = require('../pairing-token.js');
+const { endedIsZ } = require('../proc-identity.js');
 const { headIn: readHead, HEAD_BYTES } = require('../claude-lock-rule.js'), CANNOT = require('./claude-there.js').ENDS;   // (row B-8656: what a paired machine's agent reads for its terminals, and the ends of asking it)
 const { wentOnIn } = require('../window-conversation.js');   // row B-8c35: a chat runs another conversation than it holds after its own /clear
 const { helperWaits } = require('../conversation-facts.js'), { waitingOf } = require('../notice-ring.js');   // row B-939e: a helper told as ended that only waits
@@ -72,7 +73,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   // ── the reads: each one small, off the loop, and null where there is no answer ──
   /** …null: no such process · undefined: the kernel's table could not be read now (no more files may be opened): that is no end of anybody */
   async function statOf(pid) {
-    try { const t = await fsp.readFile(`${procDir}/${pid}/stat`, 'utf8'), r = t.slice(t.lastIndexOf(')') + 2).split(' '); return { state: r[0], ppid: Number(r[1]), start: String(r[19] || '') }; } catch (e) { return e && FULL.has(e.code) ? undefined : null; }
+    try { const t = await fsp.readFile(`${procDir}/${pid}/stat`, 'utf8'), r = t.slice(t.lastIndexOf(')') + 2).split(' '); return { state: endedIsZ(r[0]), ppid: Number(r[1]), start: String(r[19] || '') }; } catch (e) { return e && FULL.has(e.code) ? undefined : null; }
   }
   /** the lock file of that number → what it says · { pid, unreadable: true }: one is there and cannot be read whole (torn while its program writes it, refused) · null: none is there */
   async function lockOf(pid) {

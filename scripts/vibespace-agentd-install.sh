@@ -490,7 +490,7 @@ vs_same_proc() {
     VS_SAME_WHY=unknown; return 1;; esac;; esac
   case "$vs_sp_cur" in l*) case "$2" in l*) ;; *) VS_SAME_WHY=unknown; return 1;; esac;; *) case "$2" in u*) ;; *) VS_SAME_WHY=unknown; return 1;; esac;; esac
   [ "$vs_sp_cur" = "$2" ] || { VS_SAME_WHY=pid-recycled; return 1; }
-  [ "$vs_sp_state" = Z ] && { VS_SAME_WHY=zombie; return 1; }
+  case "$vs_sp_state" in Z|X|x) VS_SAME_WHY=zombie; return 1;; esac
   VS_SAME_WHY=same; return 0
 }
 seen_start() { # $1 = a pid → SEEN_START = its start token now ('' when gone or not read) · SEEN_WHY = the twin's word for it

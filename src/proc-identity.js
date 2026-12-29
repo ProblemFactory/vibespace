@@ -41,12 +41,17 @@ const rootOf = (opts) => (opts && opts.procRoot) || _procRootSeam || PROC_ROOT;
 function setProcRoot(dir) { _procRootSeam = dir || null; }
 const pidOk = (pid) => Number.isInteger(Number(pid)) && Number(pid) > 1;
 
+/** A PROCESS THAT HAS ENDED HAS ONE STATE HERE (主开发 r19368): 'Z'. The kernel shows two under its number: Z (its parent has not collected it yet) and X (collected, its entry on the way out: seen for a
+ *  quarter of a second at a load of 50; `x` on an older kernel), and signal 0 is answered for both. Whoever asked «does it live» compared with Z alone, and took the second for a program that runs: «still
+ *  running», «survived SIGKILL», a schedule's run left out. The kernel's table alone: in macOS' own `ps` an X beside the state is a process that is traced, and one that is traced lives */
+const endedIsZ = (state) => (state === 'X' || state === 'x' ? 'Z' : state);
 /** The fields after comm (rest[0] = state, field 3; rest[19] = starttime, field 22), or null. */
 function statRest(pid, opts) {
   if (!pidOk(pid)) return null;
   try {
     const s = fs.readFileSync(`${rootOf(opts)}/${Number(pid)}/stat`, 'utf8');
-    return s.slice(s.lastIndexOf(')') + 2).split(' ');
+    const r = s.slice(s.lastIndexOf(')') + 2).split(' '); r[0] = endedIsZ(r[0]);
+    return r;
   } catch { return null; }
 }
 /** Does this machine read process identities from a procfs at all? */
@@ -81,7 +86,7 @@ function ppidOf(pid, opts) { const r = statRest(pid, opts); return r && Number(r
  *  null when it is gone (ENOENT / ESRCH), undefined when /proc cannot be read (never «gone» on an unreadable /proc). */
 function statOf(pid, opts) {
   if (!pidOk(pid)) return null;
-  try { const s = fs.readFileSync(`${rootOf(opts)}/${Number(pid)}/stat`, 'utf8'); const f = s.slice(s.lastIndexOf(')') + 2).split(' '); return [f[0], f[19]]; }
+  try { const s = fs.readFileSync(`${rootOf(opts)}/${Number(pid)}/stat`, 'utf8'); const f = s.slice(s.lastIndexOf(')') + 2).split(' '); return [endedIsZ(f[0]), f[19]]; }
   catch (e) { return e && (e.code === 'ENOENT' || e.code === 'ESRCH') ? null : undefined; }
 }
 /** The no-/proc rung: `ps -o stat= -o lstart= -p <pid>` → { ran, state, lstart } (lstart null = no such pid). */
@@ -431,7 +436,7 @@ function childTreeOf(root, { since = 0, maxRows = 512, maxMs = 50, procRoot = '/
       if (o < 0 || e < o) continue;
       const r = st.slice(e + 2).split(' ');
       if (keep.has(c) && (!keep.get(c) || keep.get(c) === Number(r[19]))) { pruned++; continue; }   // not the stop's: never added, never walked into
-      if (r[0] === 'Z' || !(Number(r[19]) >= since)) continue;
+      if (/[ZXx]/.test(r[0]) || !(Number(r[19]) >= since)) continue;
       rows.push([c, Number(r[19]), Number(r[2]), st.slice(o + 1, e).slice(0, 32)]);
       queue.push(c);
     }
@@ -719,7 +724,7 @@ function tokenVerdict(pid, token, bootId, io) {
   }
   if (cur[0] !== String(token)[0]) return 'unknown';
   if (cur !== String(token)) return 'pid-recycled';
-  try { const st = fs.readFileSync('/proc/' + pid + '/stat', 'utf-8'); if (st[st.lastIndexOf(')') + 2] === 'Z') return 'zombie'; } catch { }
+  try { const st = ((io && io.read) || ((f) => fs.readFileSync(f, 'utf-8')))('/proc/' + pid + '/stat'); if (/[ZXx]/.test(st[st.lastIndexOf(')') + 2])) return 'zombie'; } catch { }   // X: ended and collected, its entry on the way out (r19368)
   return 'same';
 }
 // ── SHIPPED TWIN END ──
@@ -835,7 +840,7 @@ function procIdentityShellFns() {
     VS_SAME_WHY=unknown; return 1;; esac;; esac
   case "$vs_sp_cur" in l*) case "$2" in l*) ;; *) VS_SAME_WHY=unknown; return 1;; esac;; *) case "$2" in u*) ;; *) VS_SAME_WHY=unknown; return 1;; esac;; esac
   [ "$vs_sp_cur" = "$2" ] || { VS_SAME_WHY=pid-recycled; return 1; }
-  [ "$vs_sp_state" = Z ] && { VS_SAME_WHY=zombie; return 1; }
+  case "$vs_sp_state" in Z|X|x) VS_SAME_WHY=zombie; return 1;; esac
   VS_SAME_WHY=same; return 0
 }`;
 }
@@ -949,7 +954,7 @@ function hubShapedIn(pid, checkout, popts) {
   if (!args.some((a) => a === 'server.js' || a === './server.js')) return no;
   try { const at = fs.readlinkSync(`${root}/${p}/cwd`) === co; return tri ? (at ? 1 : 0) : at; } catch { return unread; }
 }
-module.exports = { hubShapedIn,
+module.exports = { hubShapedIn, endedIsZ,
   childTreeOf, keptByChain, hubChain, hubChainListed, actListing, treeOf, endTree, treeLine, treeNotice, TREE_NOTICE, keepOut, keptOut,
   PROC_ROOT, UNPROVABLE, WITHHELD_KEY, LEGACY_LINE,
   hasProc, startReadableNow, startReadable, START_PROBE_MS, setProcRoot, LSTART_FORM, fromListing, readOnce, bootIdOf, starttimeOf, stateOf, commOf, pgidOf, ppidOf, statOf, statRest, envOf, identityOf, judge, sameProcess, aliveIdentity, signalIdentity, membersOf, walkWords, sparedOf, clearPoll, reportOnce, startToken,

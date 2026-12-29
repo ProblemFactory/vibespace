@@ -222,7 +222,7 @@ async function liveWrapperOf(m, { procDir, fsp }) {
   try {
     const st = await fsp.readFile(path.join(procDir, String(pid), 'stat'), 'utf-8');
     const rest = st.slice(st.lastIndexOf(')') + 2).split(' ');
-    if (rest[0] === 'Z' || 'l' + rest[19] !== start) return null;
+    if (/[ZXx]/.test(rest[0]) || 'l' + rest[19] !== start) return null;
     if (m.pidBoot) { const boot = String(await fsp.readFile(path.join(procDir, 'sys', 'kernel', 'random', 'boot_id'), 'utf-8')).trim(); if (boot && boot !== String(m.pidBoot)) return null; }
     return /-wrapper\.js/.test(await fsp.readFile(path.join(procDir, String(pid), 'cmdline'), 'utf-8')) ? { pid, start } : null;
   } catch { return null; }

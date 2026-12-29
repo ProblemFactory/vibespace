@@ -49,6 +49,7 @@ export const TABLE = Object.freeze({
   'scripts/test-browser-mediation.mjs': ['no-run-dir', 'all four commands are refused raw_cdp_refused before the run directory'],
   // reads-only
   'scripts/fixtures/r29-login-nails.mjs': ['reads-only', 'a fixture of login words; it names the CLI in text'],
+  'scripts/pid-identity-census.mjs': ['reads-only', 'the pid census names the CLI\'s file among the readers of a state (主开发 r19368); it runs nothing of it'],
   'scripts/test-start-door-census.mjs': ['reads-only', 'the start doors\' census names the CLI\'s file in its rows (主开发 r7317); it runs nothing of it'],
   'scripts/test-agent-tool-rules.mjs': ['reads-only', 'matches the CLI\'s name in tool rules'],
   'scripts/test-browser-builds-keeper.mjs': ['reads-only', 'names the CLI in text; runs the keeper and the fake driver, never the CLI'],

@@ -232,6 +232,49 @@ export function censusFiles(repo) {
   out.push('server.js', 'scripts/ci.mjs', 'deploy/docker/entrypoint.sh', 'scripts/vibespace-agentd-install.sh', 'run.sh', 'scripts/update.sh', 'scripts/hub-stop.mjs');   // B-55ac: the update and what stops the server for it (it signals through signalIdentity: no row)
   return out.filter((p) => fs.existsSync(path.join(repo, p))).sort().map((p) => [p, fs.readFileSync(path.join(repo, p), 'utf8')]);
 }
+/* A PROCESS THAT HAS ENDED IS READ AS ENDED (主开发 r19368). The kernel shows two states under the number of one that has: Z (nobody has collected it yet) and X (collected, its entry on the way
+   out: a quarter of a second at a load of 50). Whoever compared with Z alone took the second for a program that runs, and said so to a person. EVERY FILE OF THE PRODUCT THAT READS A STAT LINE BY ITSELF,
+   or asks for the state Z, is a row with its answer for X:
+     one      it gives one state for both (endedIsZ of src/proc-identity.js, or a compare with all of them)
+     knows    each compare names X beside Z
+     through  the state comes from src/proc-identity.js, or from a file of this list
+     none     it reads other fields alone (a start, a parent, times), or asks for a state that no ended process has
+     shows    the letter itself is shown to the person
+   An unlisted file is RED; so is one that compares with Z alone and has neither `one` nor `through`; a row whose words are gone from the file is DEAD */
+export const STATE_READERS = [
+  ['src/proc-identity.js', ['one'], 'statRest, statOf, the walk of a tree, the verdict of a birth, the shell text: the product\'s own answer'],
+  ['data/bin/vibespace-remote-keeper', ['one'], 'its copy of the verdict of a birth'], ['data/bin/vibespace-opencode-op', ['one'], 'its copy of the verdict of a birth'],
+  ['scripts/vibespace-agentd-install.sh', ['one'], 'its copy of the shell text'],
+  ['data/bin/job-wrapper.js', ['one'], 'its own two readers, and its copy of the walk'], ['src/browser-facts.js', ['one'], 'is anything there to be asked'],
+  ['src/left-behind.js', ['one'], 'what a stopped turn left (macOS\' ps knows no such X)'], ['src/server/window-standing.js', ['one'], 'which program stands in a terminal'],
+  ['src/server/harness-config-sync.js', ['one'], 'a helper that outlived its bound'], ['src/cli-identity.js', ['one'], 'a listed program, looked at again'], ['src/server/wrapper-files.js', ['one'], 'is it that wrapper'],
+  ['src/claude-lock-rule.js', ['knows'], 'does the program that wrote a lock live'], ['src/local-index.js', ['knows'], 'the same, of the list'], ['src/conversation-facts.js', ['knows'], 'may a running conversation be taken over'],
+  ['src/discovery-facts.js', ['knows', 'none'], 'whose program holds a conversation; a start'], ['src/mounts.js', ['knows', 'through'], 'does a mount\'s program work; a held child'],
+  ['src/jobs.js', ['through'], 'what a stop left'], ['src/job-logs-sweep.js', ['through'], 'a killed child'], ['src/device-mount.js', ['through', 'none'], 'a stuck child; asleep in the kernel (D)'], ['src/machine-mounts.js', ['through'], 'a stuck child'],
+  ['src/plugins/frp.js', ['through'], 'did the one taken over end'], ['src/plugins/tailscale.js', ['through'], 'a listed program that has ended'], ['src/server/cli-models-door.js', ['through'], 'its own child'],
+  ['src/server/provider-test.js', ['through'], 'its own child'], ['src/server/marked-walk.js', ['through'], 'is a parent a hub'],
+  ['data/bin/vibespace-browser', ['none'], 'a start'], ['data/bin/vibespace-hook.mjs', ['none'], 'a parent and a start'], ['src/server/agent-tool-generators.js', ['none'], 'a parent and a start, in a written tool'],
+  ['src/desktop-display.js', ['none'], 'a session\'s number'], ['src/loop-hold.js', ['none'], 'a thread\'s times; running, asleep or stopped'], ['src/server/bridge-watch.js', ['none'], 'a parent and a terminal'],
+  ['src/server/browser-keeper.js', ['none'], 'the first process\' start'], ['src/server/disk-pressure-watch.js', ['none'], 'the first process\' start'], ['src/server/hub-memory.js', ['none'], 'its own start'],
+  ['src/server/loop-day-report.js', ['none'], 'a start'], ['src/server/mount-health-watch.js', ['none'], 'a name and a parent'], ['src/server/pod-update-quiet-facts.js', ['none'], 'times'], ['src/sysinfo.js', ['none'], 'times and a start'],
+  ['src/lib/sidebar-rail.js', ['shows'], 'the process list: ps\' own letter, «zombie»'], ['src/vnc.js', ['none'], 'a start'], ['src/x-display-leftovers.js', ['none'], 'a start: one that nobody collected is kept, the safe side'],
+];
+const OWN_STAT = /lastIndexOf\('\) ?'\)/, ASKS_Z = /[!=]==? *['"]Z['"]|= Z \]/, NAMES_X = /['"]X['"]/, ONE_STATE = /\bendedIsZ\(|\[ZXx\]|\bZ\|X\|x\)/;
+/** files: [[repoRelPath, text]] → { red: [], dead: [], rows: how many files, kinds: { kind: n } } */
+export function judgeStates(files, rows = STATE_READERS) {
+  const red = [], dead = [], kinds = {}, by = new Map(rows.map((r) => [r[0], r]));
+  for (const [f, text] of files) {
+    if (f === 'scripts/ci.mjs') continue;   // (the gate's own processes; no person is told by it)
+    const lines = text.split('\n').map((l, i) => [i + 1, l]).filter(([, l]) => !COMMENT.test(l)).map(([i, l]) => [i, strip(l)]), own = lines.filter(([, l]) => OWN_STAT.test(l)), alone = lines.filter(([, l]) => ASKS_Z.test(l) && !NAMES_X.test(l)), row = by.get(f);
+    if (!row) { if (own.length || alone.length) red.push(`${f}:${(own[0] || alone[0])[0]} UNLISTED: ${(own[0] || alone[0])[1].trim().slice(0, 110)}`); continue; }
+    for (const k of row[1]) kinds[k] = (kinds[k] || 0) + 1;
+    if (row[1].includes('one') && !lines.some(([, l]) => ONE_STATE.test(l))) red.push(`${f} NO LONGER GIVES ONE STATE for an ended process (${row[2]})`);
+    if (row[1].includes('through') && !/proc-identity/.test(text)) red.push(`${f} NO LONGER READS THROUGH src/proc-identity.js (${row[2]})`);
+    if (!['one', 'through', 'shows'].some((k) => row[1].includes(k))) for (const [i, l] of alone) red.push(`${f}:${i} ASKS FOR Z ALONE: ${l.trim().slice(0, 110)}`);
+    if (!own.length && !lines.some(([, l]) => ASKS_Z.test(l) || ONE_STATE.test(l))) dead.push(`${f} (${row[2]})`);
+  }
+  return { red, dead, rows: rows.length, kinds };
+}
 export function recordsJudge(repo) {
   return RECORDS.map(([what, f, needle, proof]) => ({ what, f, proof, ok: fs.existsSync(path.join(repo, f)) && fs.readFileSync(path.join(repo, f), 'utf8').includes(needle) }));
 }

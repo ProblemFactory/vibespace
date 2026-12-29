@@ -138,10 +138,10 @@ function intentStands(s, startOf) {
   if (!want || !got) return { stands: false, why: 'sender unread' };
   return got === want ? { stands: true, why: '' } : { stands: false, why: 'sender gone' };   // another process took its number
 }
-/** the sender's start from its own line in the kernel's table: -1 when there is no such process (ENOENT / ESRCH), 0 when the line
+/** the sender's start from its own line in the kernel's table: -1 when there is no such process (ENOENT / ESRCH) or it has ended (Z, X), 0 when the line
  *  could not be read (any other failure, or a machine with no process table) */
 function senderStartOf(pid) {
-  try { const t = fs.readFileSync(`/proc/${Number(pid)}/stat`, 'utf-8'); return Number(t.slice(t.lastIndexOf(')') + 2).split(' ')[19]) || 0; }
+  try { const t = fs.readFileSync(`/proc/${Number(pid)}/stat`, 'utf-8'), r = t.slice(t.lastIndexOf(')') + 2).split(' '); return /[ZXx]/.test(r[0]) ? -1 : Number(r[19]) || 0; }
   catch (e) { return e && (e.code === 'ENOENT' || e.code === 'ESRCH') && fs.existsSync('/proc/self/stat') ? -1 : 0; }
 }
 if (!process.argv[2] && require.main !== module) { module.exports = { allocationRefused, systemdMajor, scopeResultEnd, scopeEventsEnd, capOf, sharedAncestors, leftWords, cpuWeightArgs, siblingsSubtreeOf, recordKeepOf, sparedOf, closeSpared, doubtOf, intentVerdict, intentStands }; return; }
@@ -891,7 +891,7 @@ function childTreeOf(root, { since = 0, maxRows = 512, maxMs = 50, procRoot = '/
       if (o < 0 || e < o) continue;
       const r = st.slice(e + 2).split(' ');
       if (keep.has(c) && (!keep.get(c) || keep.get(c) === Number(r[19]))) { pruned++; continue; }   // not the stop's: never added, never walked into
-      if (r[0] === 'Z' || !(Number(r[19]) >= since)) continue;
+      if (/[ZXx]/.test(r[0]) || !(Number(r[19]) >= since)) continue;
       rows.push([c, Number(r[19]), Number(r[2]), st.slice(o + 1, e).slice(0, 32)]);
       queue.push(c);
     }
@@ -1414,10 +1414,12 @@ async function drainScope() {
 // came with the stop, the grace runs from the stop. A process that LEFT the group (setsid) is beyond a rung without a scope:
 // THE RECORD SAYS WHAT IT COULD NOT SEE — a fresh scan for the job's mark in /proc/*/environ (VIBESPACE_JOB_ID, inherited)
 // finds it: a task's said, not stopped; a service keeps it with the rest. /proc only, no exec.
-const statOf = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return s.slice(s.lastIndexOf(')') + 2).split(' '); } catch { return null; } };
+/** a process that has ended has one state here, 'Z' (src/proc-identity.js endedIsZ, 主开发 r19368): X is one that was collected, its entry on the way out */
+function endedIsZ(state) { return state === 'X' || state === 'x' ? 'Z' : state; }
+const statOf = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'), r = s.slice(s.lastIndexOf(')') + 2).split(' '); r[0] = endedIsZ(r[0]); return r; } catch { return null; } };
 /** B-25a2 round (主开发 r9010 (b)): a stat read that keeps the row's LISTED COMMAND (its comm, `.comm`) — a listing carries what each
  *  row was when it was listed, so a judge after it can tell an ancestor that could never be a hub (a shell, a pty's `script`) */
-function statRow(pid) { try { const t = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'), o = t.indexOf('('), e = t.lastIndexOf(')'); if (o < 0 || e < o) return null; const r = t.slice(e + 2).split(' '); r.comm = t.slice(o + 1, e).slice(0, 32); return r; } catch { return null; } }
+function statRow(pid) { try { const t = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'), o = t.indexOf('('), e = t.lastIndexOf(')'); if (o < 0 || e < o) return null; const r = t.slice(e + 2).split(' '); r[0] = endedIsZ(r[0]); r.comm = t.slice(o + 1, e).slice(0, 32); return r; } catch { return null; } }
 /** r9010 (c): the numbers of what a stop left, said — «pid 4242, 4243 and 3 more» (the job's log; the journal's words are job-model reachWords) */
 function pidsSaid(pids, n) { const l = (pids || []).slice(0, 8); return `pid ${l.join(', ')}${n > l.length ? ` and ${n - l.length} more` : ''}`; }
 function startOf(pid) { const r = statRow(pid); return r ? Number(r[19]) || 0 : 0; }

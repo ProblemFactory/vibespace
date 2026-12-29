@@ -6283,6 +6283,12 @@ await section(async () => {
     ['the remote keeper\'s stop with its proof taken away', (() => { const [kf, kt] = files85.find(([f]) => f === 'data/bin/vibespace-remote-keeper'); const t = kt.replace(/proven\(m, role\)/g, 'true').replace(/proven\(m, 'child'\)/g, 'true'); return t !== kt && red85(kf, t); })(), true],
   ];
   ok(verdictOf(r85.every(([, got, want]) => got === want)), `§85 CONTROLS: ${r85.map(([n, got, want]) => `${n} (${got === want ? (want ? 'RED' : 'quiet') : 'WRONG'})`).join(', ')}`);
+  // 主开发 r19368: A PROCESS THAT HAS ENDED IS READ AS ENDED — every file that reads a stat line by itself, or asks for the state Z, with its answer for X
+  const s85x = C.judgeStates(files85);
+  ok(s85x.red.length === 0 && s85x.dead.length === 0, `§85 STATES: ${s85x.rows} files read whether a process has ended, each with its answer for the kernel's second state of one that has (X) ${JSON.stringify(s85x.kinds)}${s85x.red.length ? ' — RED: ' + s85x.red.join(' | ') : ''}${s85x.dead.length ? ' — DEAD: ' + s85x.dead.join(' | ') : ''}`);
+  const st85 = (f, from, to) => { const [, t0] = files85.find(([x]) => x === f) || [], t1 = t0 ? t0.split(from).join(to) : ''; return !!t0 && t1 !== t0 && C.judgeStates([[f, t1]]).red.length > 0; };
+  ok(st85('src/server/window-standing.js', 'endedIsZ(r[0])', 'r[0]') && st85('src/browser-facts.js', '[ZXx]', 'Z') && st85('src/claude-lock-rule.js', " && r[0] !== 'X'", '') && C.judgeStates([['src/x.js', "const f = s.slice(s.lastIndexOf(')') + 2).split(' ');\n"]]).red.length === 1 && C.judgeStates([['src/x.js', "if (PI.stateOf(pid) === 'Z') return;\n"]]).red.length === 1 && C.judgeStates([['src/x.js', "// f[0] === 'Z'\n"]]).red.length === 0,
+    '§85 STATES, CONTROLS: a reader that gives X as it stands, a compare that lost its X, a new reader and a new compare are each RED; a comment is quiet');
   // int238 HOTFIX (the owner's Update exit 1 at 2.369.237): the scope is the TRACKED data/bin, never a readdir — a scratch
   // repo whose data/bin holds an IGNORED file with a kill line (the downloaded rclone ELF's shape) and a TRACKED one
   const s85 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-arch85-'));
