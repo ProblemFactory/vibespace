@@ -12,6 +12,7 @@
 // 主开发 r8863 / r8865 (the form onto 2.369.433): the release's road is the law — a wall's and a start's try is SENT at its delivery, every
 // road's end is written on the store's ONE row; the train's start road (reserved at the choice, spent at its first turn, its lapses on the
 // row), its pin exit through markTryPick, a person's Continue as the WALL's proof, its cards and its joins ride it (the form's block below).
+// 主开发 r18795 (lane bl-ci): the row's sentences, THE TABLE and every block behind it run in the fast part twin test-pool-mark-proof-table.
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this script runs on a temp home of its own before any of its code
@@ -53,6 +54,10 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
   // 主开发 r11343 (lane hub-loop-stalls): THE PART KNOB, set only by the FAST part twin test-pool-mark-proof-roads — this file then runs its
   // restart cell's roads block alone (roadsBlock, below the world), then its copies' census; the main run and the heavy twin pass it
   const POOL_MARK_PROOF_ROADS = process.env.POOL_MARK_PROOF_PART === 'roads';
+  // 主开发 r18795 (lane bl-ci): THE SECOND PART, set only by the FAST part twin test-pool-mark-proof-table — the four outcomes' sentences, THE
+  // TABLE and every block behind it, then its copies' census; the main run stops before them, the heavy twin runs both parts
+  const POOL_MARK_PROOF_TABLE = process.env.POOL_MARK_PROOF_PART === 'table';
+  const runsLaws = !POOL_MARK_PROOF_TABLE, runsTable = POOL_MARK_PROOF_TABLE || POOL_MARK_PROOF_AXIS;
   const START_ASK = "    if (!memberPoolsOf(key).some((a) => startTakesTry(a.id, key))) return false;\n";   // 主开发 r8033 L3: the press's promise asks the start's own decision
   const GATES_FN = 'function markProofGates(member, poolId, model, session = null, now = Date.now(), { lanes = null, payUnknownOk = false } = {}) {\n', GATES_PASS = '  return null;   // PATCHED: every gate passes (one other clause alone stands)\n';
   const scr = scratch('mark-proof'); fs.rmSync(scr, { recursive: true, force: true }); fs.mkdirSync(scr, { recursive: true });
@@ -228,6 +233,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     console.log(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);
     process.exit(fail ? 1 : 0);
   }
+  if (runsLaws) {   // ══ THE FIRST PART: the laws, the form ══
   const w = world();
   if (!w) ck('the reset mark\'s proof SKIP — pools unsupported on this platform', true);
   else {
@@ -1398,6 +1404,8 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       ck('mark proof (r7397 (3)) the page says the start proof: the created frame binds it (ws-create), the created branch toasts it, Billing › This run draws it from the pooled identity (server.js proofStart)',
         /\.\.\.\(\(\) => \{ try \{ const pf = markProofStartBind\?\.\(session, \{ startProofId: data\._startProofId \|\| null, sent: !!data\.initialPrompt \}\); return pf \? \{ proof: pf \} : \{\}; \} catch \{ return \{\}; \} \}\)\(\),/.test(WC) && SL.includes('if (msg.billing && msg.billing.proof) { try { showToast(' + START) && SP.includes('if (a && a.proofStart && a.proofStart.name) row(bilSec, \'\', escHtml(' + START) && /proofStart: s\._markProofStart \|\| null \}\); \};/.test(SVS)); }
   }
+  }
+  if (runsTable) {   // ══ THE SECOND PART: the row's sentences, THE TABLE, the camera's finds, the refresh words, the pictures' setup ══
   // ══ THE OWNER's RULING OF 2026-12-03 (主开发 r8794 / r8801 / r8808 (6)): THE ROW SAYS WHAT THE MARK's TRY DID, AT ONCE — FOUR OUTCOMES,
   // FOUR SENTENCES, in en, zh and ja. «The last use failed» only for a request REALLY refused on a marked part (its press: the undo while a
   // part stands, else Dismiss); a part the mark did not name, a try that did not go, and one that proves nothing each say their own, with ONE
@@ -2217,7 +2225,9 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     if (!SC || !SC.skip) ck(`mark proof (r8033, the pictures' setup — test-pool-mark-proof-chrome's fast twin): the second press after a start held the mark promises nothing (${J(SC && SC.second && SC.second.reply)}) and the next start goes to ${J(SC && SC.second && SC.second.next)}; the riders' press (${J(SC && SC.riders && SC.riders.reply)}) moved ${J(SC && SC.riders && SC.riders.went)}${SC && SC.error ? ` — the setup threw: ${SC.error}` : ''}`,
       !!SC && !SC.error && !!SC.second && SC.second.first === 'Home' && SC.second.bound && !!SC.second.reply && SC.second.reply.code === 'nobody' && SC.second.next !== 'Home'
       && !!SC.riders && !!SC.riders.reply && SC.riders.reply.code === 'moved' && Array.isArray(SC.riders.went) && SC.riders.went.length === 1 && SC.riders.stayed === 19); }
-  for (const r of copiesCensus(MPM.files, MPM.dir, path.resolve('.'), { minCopies: POOL_MARK_PROOF_AXIS ? 109 : 66, label: 'mark proof: ' })) ck(r.name, r.pass);
+  }
+  if (!runsTable) console.log('  · the row\'s sentences, THE TABLE and every block behind it run in the fast part twin test-pool-mark-proof-table');
+  for (const r of copiesCensus(MPM.files, MPM.dir, path.resolve('.'), { minCopies: POOL_MARK_PROOF_AXIS ? 109 : POOL_MARK_PROOF_TABLE ? 22 : 42, label: 'mark proof: ' })) ck(r.name, r.pass);
 }
 
 print(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);

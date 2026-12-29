@@ -29,12 +29,12 @@
 //      road; a refusal booked as a failure makes ②'s booking leg red; the recorder without the door's codes books the account's
 //      failed-probe note (r4932 M1); the door reading the held view's value starts the program while held (M2).
 //   ⑥ ⑥b ⑦ THE AUTOMATIC READ's LADDER (r5806 laws A–C and its follows) and THE CONTINUE WHERE AN ACCOUNT CANNOT BILL (r5879): EACH
-//      LAW's OWN LEG, with its red, runs in this fast row. THE WORLD-LEVEL PROOFS (the counts a law makes over time and scale: L1's
+//      LAW's OWN LEG, with its red, runs in the fast part twin test-usage-reads-off-laws (this file, USAGE_READS_OFF_PART=laws). THE WORLD-LEVEL PROOFS (the counts a law makes over time and scale: L1's
 //      hour, L1d's day (a) and (b), L2's fifty conversations, each with its red) and ⑦ (m) and (n) (a stored record read by its
 //      kind, r6104 — the fast test-rate-limit-capture judges it) run in the heavy row test-usage-reads-off-ladder:
 //      this file with USAGE_READS_OFF_LADDER=1, sections ⑥, ⑥b and ⑦ whole. Moved VERBATIM by the tier rule (B-7e49, 主开发 r8156,
 //      lane bl-ci): their lines are unchanged, only guarded by LADDER.
-// Run: node scripts/test-usage-reads-off.mjs   (the heavy twin: node scripts/test-usage-reads-off-ladder.mjs)
+// Run: node scripts/test-usage-reads-off.mjs   (the fast part twin: node scripts/test-usage-reads-off-laws.mjs; the heavy twin: node scripts/test-usage-reads-off-ladder.mjs)
 import './scratch.mjs';   // FIRST (§113 THE ROW): the worlds below write homes and data dirs — the re-home comes before any of this suite's code
 import fs from 'node:fs';
 import os from 'node:os';
@@ -63,6 +63,9 @@ const ROOT = scratchDir('usage-reads-off');
 // B-7e49 (主开发 r8156): set by the heavy row test-usage-reads-off-ladder — ⑥, ⑥b and ⑦ whole, with the world-level proofs; the fast row
 // runs ①–⑤ and each law's own leg of ⑥–⑦
 const LADDER = process.env.USAGE_READS_OFF_LADDER === '1';
+// 主开发 r18795 (lane bl-ci): ⑥, ⑥b and ⑦ run in the FAST part twin scripts/test-usage-reads-off-laws.mjs (USAGE_READS_OFF_PART=laws); the main run
+// stops before them, said in place; the heavy twin runs them whole. Guarded in place, never re-indented
+const LAWS = process.env.USAGE_READS_OFF_PART === 'laws', MAIN = !LADDER && !LAWS;
 // THE WAIT IS ON THE FACT (law 1 of r4340), bounded; its expiry is a NAMED line, never a quiet false
 const until = async (fact, what, ms = 8000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fact()) return true; await new Promise((r) => setTimeout(r, 10)); } console.log(`    (the wait for ${what} ran out after ${ms} ms)`); return false; };
 const quiet = () => { const o = console.log, w = console.warn; console.log = () => { }; console.warn = () => { }; return { done() { console.log = o; console.warn = w; } }; };
@@ -158,7 +161,7 @@ const stopTimers = (w) => { for (const s of w.sessions.values()) { try { clearTi
 const PLANT = (n) => `globalThis.__vsPlant${n} = (globalThis.__vsPlant${n} || 0) + 1;`;
 const plantRead = (n) => globalThis['__vsPlant' + n] || 0;
 const plantReset = (n) => { globalThis['__vsPlant' + n] = 0; };
-if (!LADDER) {   // B-7e49: ①–⑤ are the fast row's alone (its heavy twin runs ⑥, ⑥b and ⑦)
+if (MAIN) {   // B-7e49: ①–⑤ are the fast row's alone (its heavy twin runs ⑥, ⑥b and ⑦)
 console.log('— ① THE DOOR (spawnPanelProbe): off refuses by name, before the program starts');
 {
   const dir = path.join(ROOT, 'door'); fs.mkdirSync(dir, { recursive: true });
@@ -478,8 +481,10 @@ async function roadsUnder(usage, n, worldOf, what0) {
   if (!L6 || !plantRead('R6')) skip('RED CONTROL (the lift without its Off word): its plant was never read — not judged');
   else ok(L6.held === 'refresh-held' && L6.now === null, 'RED: the lift without its Off word (witness: the planted line was passed) leaves a conversation whose settings now say Off with NO word — ③c / ③d\'s Off-word legs go red', L6);
 }
-} else console.log('— ①–⑤ run in the fast row test-usage-reads-off (this is its heavy twin, test-usage-reads-off-ladder: ⑥, ⑥b and ⑦ whole)');
+} else console.log(`— ①–⑤ run in the fast row test-usage-reads-off (this is its ${LAWS ? 'fast part twin, test-usage-reads-off-laws: each law of ⑥, ⑥b and ⑦' : 'heavy twin, test-usage-reads-off-ladder: ⑥, ⑥b and ⑦ whole'})`);
 
+if (MAIN) console.log('— ⑥, ⑥b and ⑦ run in the fast part twin test-usage-reads-off-laws');
+else {
 // ── ⑥ r5806 THE RELEASE's OWN READS, BOUNDED (the hotfix): each leg counts the stand-in program's STARTS; each RED is an anchored copy
 // of this engine that puts the release's shape back (witnessed by its plant) ──────────────────────────────────────────────────────────
 console.log('— ⑥ r5806: a read nobody pressed — one ladder an account, a hold with a time, one floor on disk');
@@ -1013,6 +1018,7 @@ if (!LADDER) console.log('  · B-7e49 (主开发 r8156): (m) and (n) — a store
   plantReset('T6'); const Gr = await tryScene(mG, { wallOverage: DISABLED, afterWall: { overageStatus: 'allowed', isUsingOverage: false } });
   if (!Gr || !plantRead('T6')) skip('RED CONTROL (g) (f05ad846b: a stored reason outlives an allowing status): its plant was never read — not judged');
   else { ok(Gr.atGate === 0, `RED (g): at f05ad846b the old «disabled» looks young after the allowing event — the continue goes blind onto an account that bills (${Gr.atGate} reads)`, Gr.atGate); stopTimers(Gr.w); }
+}
 }
 console.log(fail ? `${fail} FAILED (${pass} passed${skipped ? `, ${skipped} SKIPPED` : ''})` : skipped ? `${pass} passed, ${skipped} SKIPPED (named above) — not ALL PASS` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

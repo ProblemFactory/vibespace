@@ -25,6 +25,10 @@ const MUT = mutantCopies('global-search', REPO);
 // (guarded, never re-indented); every law keeps its GREEN leg here. §6b's five reds (E7 step four unit A's follow, 主开发 r11151 T8,
 // lane bl-chat-a) ride the same twin: each a whole scene over its own index worker
 const REDS = process.env.GLOBAL_SEARCH_REDS === '1';
+// 主开发 r18795 (lane bl-ci): THE SECOND PART — §10 (a cleared group message) and §11 (who wrote a hit) — runs in the FAST part twin
+// scripts/test-global-search-cleared.mjs (GLOBAL_SEARCH_PART=cleared): §3's world, then these two; the main run stops before them (said in
+// place), the heavy twin runs the file whole. Guarded in place, never re-indented
+const CLEARED = process.env.GLOBAL_SEARCH_PART === 'cleared';
 let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof n !== 'string') throw new Error('ok(cond, name, extra?)'); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (e !== undefined ? ' — ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 600) : '')); } };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
@@ -41,6 +45,7 @@ const M = require(path.join(REPO, 'src/search-model.js'));
 const SI = require(path.join(REPO, 'src/server/search-index.js'));
 const quiet = { log() { }, warn() { }, error() { } };
 
+if (!CLEARED) {
 // ── §1 THE PURE RULES ──
 console.log('§1 the PURE rules (search-model.js)');
 const SEG = [
@@ -92,6 +97,7 @@ console.log('§2 queryFor fuzz: 500 random strings never throw and never match e
   ok(db.prepare('SELECT COUNT(*) AS n FROM f WHERE f MATCH ?').get(M.queryFor('限额')).n === 1 && db.prepare('SELECT COUNT(*) AS n FROM f WHERE f MATCH ?').get(M.queryFor('qu')).n === 1, 'the 2-character Chinese query and a trailing Latin prefix each find their row');
 }
 
+}
 // ── a scratch HOME with the fixture transcripts where each harness's locate looks ──
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-home-'));
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-data-'));
@@ -122,6 +128,7 @@ const none = await Promise.all(['zebrathought', 'toolargword', 'toolresultword']
 ok(none.every((x) => x.total === 0), 'thinking, tool inputs and tool results of both harnesses are NOT indexed', none.map((x) => x.total));
 ok((await q('NEAR(" *')).total === 0 && (await q('"" ()')).empty === 'no-words', 'a query of operators only answers empty (never everything, never an error)');
 
+if (!CLEARED) {
 console.log('§4 the size bound + the backfill rate (measured, printed)');
 {
   const big = path.join(home, '.claude/projects/-w-big'); fs.mkdirSync(big, { recursive: true });
@@ -1000,6 +1007,9 @@ console.log('§9 the controls: trigram, the index under data/, a raw-shape branc
   const STORES = /\b(tasks|userTodos|sessionStatus|getJobs|getGroups|groupsEngine|recordClear|stashFor)\b/;
   ok(FILES.every((f) => !STORES.test(read(f).replace(/\/\/.*$/gm, ''))), 'the index reads none of the five "Clear content…" stores — a copy of transcripts + files (test-record-clear-census declares it)');
 }
+}
+if (!CLEARED && !REDS) console.log('§10 and §11 run in the fast part twin test-global-search-cleared');
+else {
 console.log('§10 a cleared group message is not found (B-b291): judged at every write, swept at the clear, handed to every worker');
 {
   const { createChannelStore } = require(path.join(REPO, 'src/channel-store.js'));
@@ -1736,6 +1746,7 @@ console.log('§11 who wrote a hit (B-19bd): a user row the person never typed ca
   }
   const SWT = read('src/lib/search-window.js');
   ok(/const hitWho = \(h\) => \(h\.role === 'user' \? \(h\.other \? otherWord\(h\.other\) : t\('You'\)\) : t\('Agent'\)\);/.test(SWT) && SWT.includes('${fmtTime(h.ts)} · ${hitWho(h)}'), 'the search window labels a hit by it: You only for the person\'s own words');
+}
 }
 await ix.close({ final: true });
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

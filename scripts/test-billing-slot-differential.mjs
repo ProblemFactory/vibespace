@@ -167,6 +167,26 @@ async function measure(E = engX, AMC = AccountManager) {
 }
 const partsOf = (out) => { const s = new Set(); for (const { r, k, per } of Object.values(out.rows)) if (k === 'RUN' || k === 'DERIVED' || k === 'DEFAULT') for (const [sc, x] of Object.entries(per)) if (x.v === 'PARTS') s.add(`${k === 'DEFAULT' ? 'DEFAULT:' : ''}${r.resolver}|${sc}`); return s; };
 
+// 主开发 r18795 (lane bl-ci): THE TWO PARTS. The main run holds the spend stage with (A), (B) and the cost stage; the FAST part twin
+// scripts/test-billing-slot-stages.mjs (BILLING_SLOT_PART=stages) runs the readings, the pool and the routes stage with their cures and the
+// two follows behind them. Guarded in place, never re-indented; what both read stands here, above both
+const STAGES = process.env.BILLING_SLOT_PART === 'stages';
+const UA = require(path.join(REPO, 'src/server/usage-attribution.js'));
+const MACHINE = 'the machine\'s own login';
+// 主开发 r6511 (i): THE SCENE THE CENSUS LACKED — a PROVIDER member (the release's r1516, row B-d578): a spawn that landed on a provider
+// holds it whatever the harness (its key rides the process's environment); ws-create stamps it; the record carries no provider hold
+// (unit (B)'s one writer refuses a provider member by design). THE ONE ANSWER is the one reply's own order: THE PROCESS's HOLD FIRST,
+// then the record — for H1…H8 the same as the record (no hold, or the record carries it), for H9 the provider
+// (H9 and its provider stand in billing-slot-world.mjs, with the other scenes)
+const holdOfS = (w, s) => { const h = typeof s._heldPoolMember === 'string' ? s._heldPoolMember : null; if (!h) return null; const prov = !w.am.get(h) && w.am.memberProviderOf(h); if (prov && prov.known !== false) return h; return w.backend === 'codex' && w.am.get(h) ? h : null; };
+const lineOf = (w, s, found, { UAm = UA, key = true } = {}) => {   // the line recordUsageAttribution writes (a stand-in history captures it; the writer is the product's)
+  const got = [], act = new Map(), cs = `cs-${s._webuiId}-${found ? 'found' : 'lost'}`;
+  if (found) { s.claudeSessionId = cs; act.set(s._webuiId, s); }
+  const sockName = key && /^sess-/.test(s._webuiId) ? 'cw-' + s._webuiId.slice('sess-'.length) : null;   // the session-meta writer's own key (ws-create: 'cw-' + id after «sess-»)
+  UAm.create({ activeSessions: act, accounts: w.am, usageHistory: { recordAttribution: (e) => got.push(e) } }).recordUsageAttribution({ claudeSessionId: cs, accountId: w.P, heldPoolMember: s._heldPoolMember || null }, { sockName });   // the session's own record, as session-stdout hands it (its held field among it)
+  return got.length ? (got[0].acct == null ? MACHINE : got[0].acct) : 'no line';
+};
+if (!STAGES) {
 const OUT = await measure();
 console.log('THE ONE ANSWER (slotAt over the transition record) at each scene\'s instant, and the pool\'s default:');
 for (const sc of SCENES) console.log(`  ${sc.key}  ${sc.what}\n        one answer → ${OUT.one[sc.key].name} (${OUT.one[sc.key].scope || 'no row'}) · default → ${OUT.dflt[sc.key].name}`);
@@ -555,21 +575,6 @@ console.log('THE COST STAGE (r6461): the five cost rows against the one answer, 
 const COST_ROWS = [];
 for (const m of parityText.matchAll(/^ {2}\['([^']+)', '([^']+)', '([^']+)', '([a-z]+)', (\d+)\]/gm)) if (m[4] === 'cost') COST_ROWS.push({ resolver: m[1], file: m[2], fn: m[3] });
 ck(`the cost stage's rows are read from test-billing-slot-parity's ROWS (${COST_ROWS.length}: liveCostKeyFor's three (resolveUsageKey's until r12929 (a)), and the attribution writer's one: its default-member answer where the pool's default has no row, r6570 2., judged by the line it writes)`, COST_ROWS.length === 4 && COST_ROWS.filter((r) => /usage-attribution\.js$/.test(r.file)).length === 1 && COST_ROWS.filter((r) => r.resolver === 'liveCostKeyFor').length === 3, COST_ROWS);
-const UA = require(path.join(REPO, 'src/server/usage-attribution.js'));
-const MACHINE = 'the machine\'s own login';
-// 主开发 r6511 (i): THE SCENE THE CENSUS LACKED — a PROVIDER member (the release's r1516, row B-d578): a spawn that landed on a provider
-// holds it whatever the harness (its key rides the process's environment); ws-create stamps it; the record carries no provider hold
-// (unit (B)'s one writer refuses a provider member by design). THE ONE ANSWER is the one reply's own order: THE PROCESS's HOLD FIRST,
-// then the record — for H1…H8 the same as the record (no hold, or the record carries it), for H9 the provider
-// (H9 and its provider stand in billing-slot-world.mjs, with the other scenes)
-const holdOfS = (w, s) => { const h = typeof s._heldPoolMember === 'string' ? s._heldPoolMember : null; if (!h) return null; const prov = !w.am.get(h) && w.am.memberProviderOf(h); if (prov && prov.known !== false) return h; return w.backend === 'codex' && w.am.get(h) ? h : null; };
-const lineOf = (w, s, found, { UAm = UA, key = true } = {}) => {   // the line recordUsageAttribution writes (a stand-in history captures it; the writer is the product's)
-  const got = [], act = new Map(), cs = `cs-${s._webuiId}-${found ? 'found' : 'lost'}`;
-  if (found) { s.claudeSessionId = cs; act.set(s._webuiId, s); }
-  const sockName = key && /^sess-/.test(s._webuiId) ? 'cw-' + s._webuiId.slice('sess-'.length) : null;   // the session-meta writer's own key (ws-create: 'cw-' + id after «sess-»)
-  UAm.create({ activeSessions: act, accounts: w.am, usageHistory: { recordAttribution: (e) => got.push(e) } }).recordUsageAttribution({ claudeSessionId: cs, accountId: w.P, heldPoolMember: s._heldPoolMember || null }, { sockName });   // the session's own record, as session-stdout hands it (its held field among it)
-  return got.length ? (got[0].acct == null ? MACHINE : got[0].acct) : 'no line';
-};
 const billsOf = (key, w, s) => {   // read from the start's own lines: the sign-in folder the start hands the process
   if (key === 'H9') return { id: s._heldPoolMember, how: 'its start\'s own stamp: a pooled spawn that landed on a provider (ws-create stamps it); the provider\'s key rides the process\'s environment, its link is never read' };
   if (w.backend === 'codex') return { id: s._heldPoolMember || ((w.am.slotTransitions.slotAt(null, Number(s.createdAt), { poolId: w.P }) || {}).id) || null, how: 'CODEX_HOME = the pool\'s own folder, made canonical at its start: the member the default named then, held for its life' };
@@ -827,6 +832,9 @@ ck('COST (the cure): the line, found or not found, names what the process really
   const inGrace = h._acctAt('s1', T - 5 * 60 * 1000, attrib, 'pool-abcdef'), older = h._acctAt('s1', T - 60 * 60 * 1000, attrib, 'pool-abcdef'), noLine = h._acctAt('s2', T, attrib, 'pool-abcdef');
   ck(`COST (item 4's fact): on the release a request before a conversation's FIRST line is counted under that line's account within 10 minutes of it (${inGrace}), else under the machine's own login (${older === null ? 'null' : older}); a conversation with no line at all is counted under the machine's own login (${noLine === null ? 'null' : noLine}) — so «no line» for a process not found moves its requests there unless a later line comes within 10 minutes`, inGrace === 'm-1' && older === null && noLine === null, { inGrace, older, noLine }); }
 
+}
+if (!STAGES) console.log('THE READINGS, THE POOL and THE ROUTES STAGE run in the fast part twin test-billing-slot-stages');
+else {
 // ── THE READINGS STAGE (主开发 r6623): THE READING — tests only; no cure here ──
 // The 47 rows of the readings stage, read from the parity table: where a usage reading, a wall or a request is FILED, and the account a
 // live quota probe or a wall's verdict reads. Each row is asked for the live conversation in the nine scenes and set against the one
@@ -879,6 +887,7 @@ const RD = {};
 const linksOf = (w, s, shown) => { const o = shown ? { shown: true } : {}; return [(w.am.poolMemberOfSession(w.P, s, s._webuiId || null, o) || {}).id ?? null, w.eng.hasOwnPoolLink(w.P, s._webuiId, o), w.am.poolCurrent(w.P, o) ?? null]; };
 for (const sc of COST_SCENES) {
   const { w, s } = await sc.make(() => sc.W(AccountManager)(engX));
+  await tick();   // the scene's last move is over before a request leaves: requestSlotFor below asks about one that left a millisecond ago
   // …the list FIRST: whatever decides reads the links and corrects what is kept of them, so a list asked after it proves that the two rules agree, not that the kept link was right
   const first = await quiet(() => [linksOf(w, s, true), linksOf(w, s, false)]);
   const ans = {};
@@ -1598,7 +1607,8 @@ console.log('\nB-574d (r15162 (c)): a device\'s report is acknowledged once its 
   const r = await scene(AT_ONCE);
   ck(`RED CONTROL (the word in the report's turn): acknowledged with nothing on disk (${r.held.acks} / ${r.held.disk}), the device's log is empty (${r.left}) and after the kill the move is in no record (${r.again.recorded})`, r.held.acks === 1 && r.held.disk === 0 && r.left === 0 && r.again.recorded === 0 && r.again.disk === 0, r);
 }
+}
 
-for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 21, label: 'billing-slot-differential: ' })) ck(r.name, r.pass);
+for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: STAGES ? 9 : 45, label: 'billing-slot-differential: ' })) ck(r.name, r.pass);
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? `, ${fail} failed` : ''})`);
 process.exit(fail ? 1 : 0);

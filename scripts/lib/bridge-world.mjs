@@ -1,5 +1,5 @@
 // scripts/lib/bridge-world.mjs — ONE CONVERSATION OF THE REAL PRODUCT BEHIND BRIDGES A SUITE DRIVES (rows B-54e3 and its follow, 主开发 r15349 /
-// r15374): test-answer-road, test-press-road, test-press-mode (-behind, -late), test-stop-held (-askers), test-wish-road and test-continue-road stand on it. The product's half is its own files: the bridge wiring, the healer and the ladder of
+// r15374): test-answer-road, test-press-road (-ends), test-press-mode (-behind, -late), test-stop-held (-askers), test-wish-road and test-continue-road stand on it. The product's half is its own files: the bridge wiring, the healer and the ladder of
 // src/server/session-stdout.js, the stream readers, the normalizer, the asks' door, the presses' road, the typed message's sender. The suite's half:
 // node-pty's spawn (a bridge it connects, silences and ends) and the program behind it, which reads what a bridge forwards.
 // ON IMPORT, for the whole process: node-pty's spawn is the suite's; a wait of 500 ms or more runs FIFTY TIMES faster (`HEAL_MS` = more than one look

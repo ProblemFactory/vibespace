@@ -67,7 +67,12 @@ const mk = ({ dflt = false, dir } = {}) => {
 };
 const sess = (over = {}) => ({ mode: 'chat', backend: 'claude', pty: {}, _isStreaming: false, ...over });
 const T0 = Date.now();   // the module refuses waits >26h out, so the clock must be REAL
+// 主开发 r18795 (lane bl-ci): THE SECOND PART — from 16. (why a session stopped, the bulk flip, the workflow runs, the store-read law) to 16.'s late
+// restart — runs in the FAST part twin scripts/test-auto-resume-stops.mjs (AUTO_RESUME_PART=stops); the main run stops before it (said in
+// place). The lines are guarded in place, never moved and never re-indented; what both use (the patched copies' maker) stands between
+const STOPS = process.env.AUTO_RESUME_PART === 'stops';
 
+if (!STOPS) {
 // ── 1. the tri-state gate ──
 {
   const a = mk({ dflt: false });
@@ -714,6 +719,7 @@ const T0 = Date.now();   // the module refuses waits >26h out, so the clock must
 // path, so its relative requires resolve as a sibling's) — §15 measures that
 // while they exist. They used to be siblings in src/server/ (vs-aredge-mut-*),
 // which every src/-scanning suite running beside this one read as source.
+}
 const AR_PATH = path.join(REPO, 'src/server/auto-resume.js');
 const AR_SRC0 = read('src/server/auto-resume.js');
 const { FIRE_MAX_IMMEDIATE, EDGE_HOLD_MS } = require(AR_PATH);
@@ -859,6 +865,7 @@ function mkEdgeWorld({ arModule = null, rotateWall = false, streaming = false, r
     cleanup() { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { } },
   };
 }
+if (!STOPS) {
 
 // ── 12. GENERIC AUTO-RESUME: THE CODEX 32-HOUR STALL (2026-09-08) ───────────
 // The incident, from this instance's own stores (read-only): codex thread
@@ -1491,6 +1498,9 @@ console.log('\n14b. the continue says what the CLI\'s reset time was and was not
   ok('14b. WIRING: the ONE fire choke point delivers continuePromptFor(note, label2) — what unblocked us, and the label it lands on', verdictOf(/deliverContinue\(session, verb, continuePromptFor\(note, label2, freshRun\(id, a2\)\), \(s2, text\) => sentNoted\(s2, text, sendToSession\(id, s2, text, \{ \.\.\.carried, byPress: !!pressPaid \|\| !!a2\.ofPress \}\)\)\)/.test(read('src/server/auto-resume.js'))));
 }
 
+}
+if (!STOPS) console.log('\n16. to 19b. run in the fast part twin test-auto-resume-stops');
+else {
 // ── 16. WHY A SESSION STOPPED — the fact, through the REAL engine (lane auto-resume-bulk, .349) ──────────────────────
 // The world of the incident: auto-resume OFF (this engine has NO auto-resume module at all — getAutoResume() is null),
 // a walled turn, an overloaded turn. The fact must be written anyway, persisted through the meta store, broadcast once,
@@ -2893,6 +2903,8 @@ console.log('\n16. B-9a24 (主开发 r3434 (8)): a restart whose conversation co
   redIf(kxW > 0, `the copy's release tick dropped a not-live arm ${kxW} time(s)`, '16b. RED CONTROL (the release\'s tick: not live = gone): the first tick deletes the arm before the conversation is back — it is never continued — red', !kx.keptBefore && kx.sent.length === 0, JSON.stringify(kx));
   const ks = (() => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ar-')); const m = new Map([['w9', sess()]]); const a = AR_MOD.create({ dataDir: d, activeSessions: m, serverSetting: AR_ON, sendToSession: () => true, log: () => { } }); a.armIfEnabled('w9', m.get('w9'), Date.now() + 60000, '5h'); m.delete('w9'); a.tick(Date.now() + 60000 + GRACE_MS + 1000); const r = a._armed.has('w9'); a.stop(); return r; })();
   ok('16c. …and with no restore pending (the default: every boot that settled, a suite\'s own world) a conversation that is gone still drops its arm, as the release', ks === false);
+}
+
 }
 
 console.log('\n15. the patched copies never touch the tree');

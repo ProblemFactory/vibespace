@@ -1,8 +1,8 @@
 // THE RESET MARK ON 2.369.433 — ITS SCENES MADE BY THE REAL PRODUCT, for the page to draw (主开发 r8033, r8865 (8); lane bl-accounts).
 // The facts a conversation's page is handed, made by the REAL usage-pool engine over a stand-in pool and a stand-in auto-resume: Work
 // (the pool's default), Home (marked reset by a person, unconfirmed), Spare — each at its weekly limit by its reading. ONE module, two
-// readers: scripts/test-pool-mark-proof-chrome.mjs draws them (the pictures) and scripts/test-pool-mark-proof.mjs runs them (its fast
-// twin: the same setup judged without a browser, so a setup that stops forming is red in the fast tier first). No hub, no network, no
+// readers: scripts/test-pool-mark-proof-chrome.mjs draws them (the pictures) and scripts/test-pool-mark-proof.mjs runs them (its second
+// part, the fast twin -table: the same setup judged without a browser, so a setup that stops forming is red in the fast tier first). No hub, no network, no
 // vendor program; every file in the caller's own scratch folder.
 //   cards  — A WALL's PROOF: "Parser refactor" walled on Work and placed on Home by the engine's own wall road; the «tries» card the
 //            engine writes into it (markProofLine → feedPeerCard: the stand-in normalizer's injectPeerCard; its notice: the stand-in's

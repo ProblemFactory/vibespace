@@ -140,12 +140,6 @@ ok(twinOf(PIsrc) && twinOf(PIsrc) === twinOf(WRAP), 'data/bin/job-wrapper.js car
 
 console.log('§4 THE JOB DOOR — the wrapper\'s one table: a stopped job leaves nothing of its tree, each heard ONCE, its queue marker free');
 const { jobScene, timed, escScene, takesLock, lockFree, expired } = stopScenes({ D, mine, ROOT });   // B-d8f4 (r1045): the scene builders live in scripts/lib/stop-scenes.mjs (one file for both stop suites)
-const real = await jobScene(WRAP, 'job');
-ok(real.tree.length >= 4 && real.held && real.state === 'interrupted', 'the scene: the job\'s tree holds the setsid env -i flock + its waiter and the timeout + its sleep, the queue\'s lock HELD', { tree: names(real.tree), held: real.held, state: real.state });
-ok(!real.left.length && real.free, 'B-c134: the job\'s STOP leaves NOTHING of its tree running — and its queue marker is free', { left: names(real.left), free: real.free });
-ok(real.intent && Array.isArray(real.intent.tree) && real.intent.tree.some((r) => r[3] === 'flock'), 'B-c134: the ENGINE read the tree before its signal and handed it to the wrapper in its intent (stop.json) — the group\'s signal reaches the main and the wrapper at once, so a tree read in the wrapper may already have lost the main\'s children', real.intent && real.intent.tree);
-ok(real.terms === 1, 'B-c134: ONE signal a process — the setsid waiter heard SIGTERM exactly once (it cleans up on the first; a second would cut its cleanup)', real.terms);
-ok(/\[job-wrapper\] stop: \d+ process(es)? it started outside its group \([^)]*flock[^)]*\) hears? it from the wrapper/.test(real.log), 'B-c134: the job\'s log SAYS what it started outside its group and that the wrapper ended it', real.log.split('\n').filter((l) => /job-wrapper\] stop/.test(l)));
 // CONTROL (a patched copy of the release's wrapper, in the control's own data folder): its stop table without the tree
 const MJ = mutantCopies('stop-tree-c134', ROOT);
 const anchorOr = (t, a, what) => { if (!t.includes(a)) throw new Error(`the anchor of the control «${what}» is not in the source: ${a.slice(0, 80)}`); return t; };
@@ -166,11 +160,45 @@ const relWrap = (() => {
   anchorOr(t, TREE, 'the release reads no tree'); t = t.replace(TREE, '  const ko = [], tree = { rows: [], cut: false };   // MUTANT: the release — no tree');
   return t.replace(/  const fromIntent = [^\n]*\n/, '  const fromIntent = { rows: [], cut: false };   // MUTANT: the release reads no tree from the intent\n');
 })();
+const hubArgv = (dd) => ['sh', '-c', `setsid node -e "require('child_process').spawn('sleep', ['313'], { stdio: 'ignore' }); setInterval(() => { }, 1e9)" & echo $! > ${JSON.stringify(path.join(dd, 'server.pid'))}; timeout 314 sleep 314 & wait`];
+const hubReady = (tree) => tree.some((m) => m.comm === 'timeout') && tree.filter((m) => m.comm === 'sleep').length >= 2;
+const hubBefore = (expectEnded) => ({ dd }) => {
+  let hubPid = 0; try { hubPid = Number(fs.readFileSync(path.join(dd, 'server.pid'), 'utf8').trim()); } catch { }
+  const hub = hubPid > 1 ? [{ ...PI.identityOf(hubPid), comm: 'node' }, ...PI.treeOf([hubPid])] : [];
+  mine.push(...hub);
+  const alive = () => hub.filter((m) => PI.aliveIdentity(m) === true).length;
+  return { keep: expectEnded ? new Set() : new Set(hub.map((m) => m.pid)), after: async () => { if (expectEnded) await until(() => alive() === 0, 3000); return { hub: hub.length, alive: alive() }; } };
+};
+// TWO OF §4's SCENES AND §6's THREE RUN TOGETHER (lane bl-ci, 主开发 r18795): each has its folder, its manager and its processes of its own, as §6's three had it before; the
+// suite's time is the slowest scene's, not their sum. §4's first runs alone, before them: it asks whose wrappers a stop's walk keeps out, and a process has ONE such list of the
+// jobs (PI.keepOut), the newest manager's. The legs stand where they stood, and read what came of each scene
+const ddOf = (tag) => path.join(D, tag);
+const HP = path.join(ddOf('job-held'), 'held.pid');
+const KO = 'exclude: ko, under: treeUnder });', NOKO = 'function keptOutHere() {\n';   // B-25a2 (r8908): the stop's tree keeps its listing's parents
+const real = await jobScene(WRAP, 'job');
+const [ctl, fz, hs, hh, hc] = await Promise.all([
+  jobScene(relWrap, 'job-mut'),
+  jobScene(WRAP, 'job-force', { force: true }),
+  jobScene(WRAP, 'job-hub', { argv: hubArgv(ddOf('job-hub')), signalAlone: true, before: hubBefore(false), ready: hubReady, refusal: /stop: SIGTERM refused — this job is the running VibeSpace/ }),
+  jobScene(WRAP, 'job-held', { argv: ['sh', '-c', `setsid sleep 315 & echo $! > ${JSON.stringify(HP)}; timeout 316 sleep 316 & wait`], signalAlone: true,   // its own group: only the walk meets it
+  ready: (tree) => tree.some((m) => m.comm === 'timeout') && fs.existsSync(HP),
+  before: ({ jm }) => {
+    const id = PI.identityOf(Number(fs.readFileSync(HP, 'utf8').trim())); mine.push(id);
+    const job = [...jm.jobs.values()][0], run = job.runs[job.runs.length - 1];
+    const wst = jm._readStamp(job), self = PI.identityOf(process.pid) || {};   // r11256: the engine's intent names its wrapper and its sender (the leg, standing in the engine)
+    fs.writeFileSync(path.join(jm._ctlDir(job, run.startedAt), 'stop.json'), JSON.stringify({ sig: 'SIGTERM', at: Date.now(), id: 'leg-tree', run: String(run.startedAt), wrapper: [Number(wst && wst.pid) || 0, Number(wst && wst.starttime) || 0], sender: [process.pid, Number(self.starttime) || 0], alone: true, keepOut: [[id.pid, id.starttime]] }));   // the engine's intent, as it writes it (r11118: naming its run)
+    return { keep: new Set([id.pid]), after: async () => ({ held: PI.aliveIdentity(id) === true }) };
+  } }),
+  WRAP.includes(KO) ? jobScene(anchored(WRAP.replace(KO, 'exclude: [], under: treeUnder });   // MUTANT: keeps nothing out'), NOKO, 'function keptOutHere() { return [];   // MUTANT: keeps nothing out\n', 'b7ca1-keeps-nothing'), 'job-hub-mut', { argv: hubArgv(ddOf('job-hub-mut')), signalAlone: true, before: hubBefore(true), ready: hubReady }) : null,
+]);
+ok(real.tree.length >= 4 && real.held && real.state === 'interrupted', 'the scene: the job\'s tree holds the setsid env -i flock + its waiter and the timeout + its sleep, the queue\'s lock HELD', { tree: names(real.tree), held: real.held, state: real.state });
+ok(!real.left.length && real.free, 'B-c134: the job\'s STOP leaves NOTHING of its tree running — and its queue marker is free', { left: names(real.left), free: real.free });
+ok(real.intent && Array.isArray(real.intent.tree) && real.intent.tree.some((r) => r[3] === 'flock'), 'B-c134: the ENGINE read the tree before its signal and handed it to the wrapper in its intent (stop.json) — the group\'s signal reaches the main and the wrapper at once, so a tree read in the wrapper may already have lost the main\'s children', real.intent && real.intent.tree);
+ok(real.terms === 1, 'B-c134: ONE signal a process — the setsid waiter heard SIGTERM exactly once (it cleans up on the first; a second would cut its cleanup)', real.terms);
+ok(/\[job-wrapper\] stop: \d+ process(es)? it started outside its group \([^)]*flock[^)]*\) hears? it from the wrapper/.test(real.log), 'B-c134: the job\'s log SAYS what it started outside its group and that the wrapper ended it', real.log.split('\n').filter((l) => /job-wrapper\] stop/.test(l)));
 ok(!/childTreeOf\(process\.pid/.test(relWrap) && /MUTANT: the release reads no tree from the intent/.test(relWrap), 'control setup: the release\'s stop table (no tree, none read from the intent) in a copy');
-const ctl = await jobScene(relWrap, 'job-mut');
 ok(ctl.held && ctl.left.some((m) => m.comm === 'flock' || m.comm === 'sh') && !ctl.free, 'CONTROL (the release\'s wrapper): the setsid env -i waiter is LEFT RUNNING with the queue\'s lock held', { left: names(ctl.left), free: ctl.free });
 // THE FORCE STOP: the wrapper is SIGKILLed — its stop step never runs; the ENGINE ends the tree (read first) — nothing left
-const fz = await jobScene(WRAP, 'job-force', { force: true });
 ok(fz.held && !fz.left.length && fz.free && /its forced end killed \d+ process(es)? it started outside its group/.test(fz.said), 'B-c134: a FORCE stop (the wrapper SIGKILLed) — the engine reads the tree first and kills it, said in the log; nothing left', { heldBefore: fz.held, left: names(fz.left), freeAfter: fz.free, freeReads: fz.freeReads, said: fz.said });   // stale-pins: kept — the engine's line still opens «its forced end killed N» whenever it killed any (B-d8f4 r902 builds it in two parts)
 ok(/\[jobs\] stop: its forced end killed \d+ process(es)? it started outside its group \([^)]*\)/.test(fz.log), 'B-c134 cure (MUST B): the FORCE stop\'s line is in the job\'s OWN log — where the person reads it (the wrapper is dead; the engine writes it)', fz.log.split('\n').filter((l) => /\[jobs\]/.test(l)));
 // 主开发 r15107: «FREE» WAITS FOR THE LOCK's OWN FACT. The red run's state, placed: nothing of the tree is left and the lock is still held,
@@ -291,37 +319,11 @@ const popts = { procRoot: FP };
 // sleep), its pid in the scratch data folder's server.pid; the stop is a signal to the WRAPPER ALONE (no engine intent: only the
 // wrapper's own walk can reach it). B-7ca1: the stand-in is NODE, as a hub is — a task's stop now ends what left its group carrying
 // its run's mark, and the wrapper keeps out a server.pid root only while it is not PROVEN no hub (B-2c5c r2: a root that is not node
-// at all is a recycled pid); an `sh` stand-in was spared only because a task's escapees were never stopped
-const hubArgv = (dd) => ['sh', '-c', `setsid node -e "require('child_process').spawn('sleep', ['313'], { stdio: 'ignore' }); setInterval(() => { }, 1e9)" & echo $! > ${JSON.stringify(path.join(dd, 'server.pid'))}; timeout 314 sleep 314 & wait`];
-const hubReady = (tree) => tree.some((m) => m.comm === 'timeout') && tree.filter((m) => m.comm === 'sleep').length >= 2;
-const hubBefore = (expectEnded) => ({ dd }) => {
-  let hubPid = 0; try { hubPid = Number(fs.readFileSync(path.join(dd, 'server.pid'), 'utf8').trim()); } catch { }
-  const hub = hubPid > 1 ? [{ ...PI.identityOf(hubPid), comm: 'node' }, ...PI.treeOf([hubPid])] : [];
-  mine.push(...hub);
-  const alive = () => hub.filter((m) => PI.aliveIdentity(m) === true).length;
-  return { keep: expectEnded ? new Set() : new Set(hub.map((m) => m.pid)), after: async () => { if (expectEnded) await until(() => alive() === 0, 3000); return { hub: hub.length, alive: alive() }; } };
-};
+// at all is a recycled pid); an `sh` stand-in was spared only because a task's escapees were never stopped. (Its start stands with §4's: hubArgv, hubBefore)
 {
-  const ddOf = (tag) => path.join(D, tag);
   // r1263 (b), THE ONE RECOGNISER: this job's main STARTED the hub of data/server.pid as its child (beside its own work) — it LEADS TO
   // the hub (the hub's own parent chain reaches the job through it), so the stop it heard alone is REFUSED by the main door, by name,
   // as the engine's main door answers the same shape; its walk never runs and nothing is signalled
-  const HP = path.join(ddOf('job-held'), 'held.pid');
-  const KO = 'exclude: ko, under: treeUnder });', NOKO = 'function keptOutHere() {\n';   // B-25a2 (r8908): the stop's tree keeps its listing's parents
-  // the three scenes are INDEPENDENT (their own folders, managers and processes): they run together — the suite's time is the slowest's
-  const [hs, hh, hc] = await Promise.all([
-    jobScene(WRAP, 'job-hub', { argv: hubArgv(ddOf('job-hub')), signalAlone: true, before: hubBefore(false), ready: hubReady, refusal: /stop: SIGTERM refused — this job is the running VibeSpace/ }),
-    jobScene(WRAP, 'job-held', { argv: ['sh', '-c', `setsid sleep 315 & echo $! > ${JSON.stringify(HP)}; timeout 316 sleep 316 & wait`], signalAlone: true,   // its own group: only the walk meets it
-    ready: (tree) => tree.some((m) => m.comm === 'timeout') && fs.existsSync(HP),
-    before: ({ jm }) => {
-      const id = PI.identityOf(Number(fs.readFileSync(HP, 'utf8').trim())); mine.push(id);
-      const job = [...jm.jobs.values()][0], run = job.runs[job.runs.length - 1];
-      const wst = jm._readStamp(job), self = PI.identityOf(process.pid) || {};   // r11256: the engine's intent names its wrapper and its sender (the leg, standing in the engine)
-      fs.writeFileSync(path.join(jm._ctlDir(job, run.startedAt), 'stop.json'), JSON.stringify({ sig: 'SIGTERM', at: Date.now(), id: 'leg-tree', run: String(run.startedAt), wrapper: [Number(wst && wst.pid) || 0, Number(wst && wst.starttime) || 0], sender: [process.pid, Number(self.starttime) || 0], alone: true, keepOut: [[id.pid, id.starttime]] }));   // the engine's intent, as it writes it (r11118: naming its run)
-      return { keep: new Set([id.pid]), after: async () => ({ held: PI.aliveIdentity(id) === true }) };
-    } }),
-    WRAP.includes(KO) ? jobScene(anchored(WRAP.replace(KO, 'exclude: [], under: treeUnder });   // MUTANT: keeps nothing out'), NOKO, 'function keptOutHere() { return [];   // MUTANT: keeps nothing out\n', 'b7ca1-keeps-nothing'), 'job-hub-mut', { argv: hubArgv(ddOf('job-hub-mut')), signalAlone: true, before: hubBefore(true), ready: hubReady }) : null,
-  ]);
   ok(/\[job-wrapper\] stop: SIGTERM refused — this job is the running VibeSpace: it is not stopped here \(its main process is the VibeSpace hub, or what started it, as this job\)/.test(hs.log) && !/left alone/.test(hs.log),
     'r1263 (b): a main that started the hub of data/server.pid as its child LEADS TO the hub — the stop it heard alone is refused by name (the main door, as the engine\'s), its walk never runs', hs.log.split('\n').filter((l) => /job-wrapper\] stop/.test(l)));
   ok(hs.after && hs.after.hub === 2 && hs.after.alive === 2 && hs.left.some((m) => m.comm === 'timeout'), '…nothing is signalled: the stand-in hub, its child and the job\'s own work live on (a stop of VibeSpace itself ends them)', { after: hs.after, left: names(hs.left) });

@@ -4,78 +4,16 @@
 // ended its card, its record or the agent's receipt in the turn of the press said a thing the disk could still take away: «always allowed» over a permission that nobody has. Now:
 //   ① a run's «Always» and «Allow for 1 hour»: the run goes at the press; the card stands without buttons while the permission is being saved, and ends as pressed once it is, or as allowed this time ·
 //   ② a standing request's Allow has no run behind it: not saved, the card can be answered again, and the switch it turned on is off again · ③ a website login typed with the tick, and one already in the vault: the
-//   login is stored either way, and the receipt says what the conversation may do · ④ what happens in between: ended by another road, the vault locked, a second press, taken back · ⑤ a hub that ends in between ·
+//   login is stored either way, and the receipt says what the conversation may do · ④ what happens in between: ended by another road, the vault locked, a second press, taken back · (⑤ a hub that ends in between: test-card-ends-restart)
 //   ⑥ a value stored under a name whose deletion waits · ⑦ the disk refuses the switches' own file, with the permission's or alone (both go by the store writer: 主开发 r18248); what is remembered of a run, the host a value may go to, and an entry that made room, each behind the landing ·
 //   ⑧ the census: who writes a right and ends a card
 // The card of an automation key: scripts/test-automation-key-writes.mjs ②. A write is held till it is lifted, or refused, by the file's name, never by a clock. Beside each rule the product without it, red.
 // Run: node scripts/test-card-ends-landing.mjs
-import { scratch, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
+import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
-import { createRequire } from 'node:module';
-import { checker } from './lib/check.mjs';
-import { mutantCopies } from './mutant-copy.mjs';
-import { heldGrants, asked, until } from './lib/held-grants.mjs';
-import { itemView } from '../src/lib/inbox-window-layout.js';
-
-const REPO = path.resolve(new URL('..', import.meta.url).pathname), require = createRequire(import.meta.url), R = (f) => require(path.join(REPO, f));
-const DF = 'src/server/vault-run-door.js', PF = 'src/server/vault-paste-door.js', EF = 'src/server/automation-engine.js', JF = 'src/server/vault-job-door.js', SF = 'src/server/sign-in-notice.js', VE = R('src/server/vault-engine.js'), DOOR = R(DF), PASTE = R(PF), UG = R('src/server/vault-use-grants.js'), BLS = R('src/server/browser-logins.js'), VC = R('src/server/vault-contents.js'), SW = R('src/store-writer.js'), FA = R('src/foryou-actions.js'), VI = R('src/vault-inventory.js'), { UserTodoManager } = R('src/user-todos.js');
-const { ok, report } = checker(), HOLD = setInterval(() => { }, 1 << 30);   // (what the doors wait on holds no process open; the suite ends by its report)
-const ROOT = scratch('card-ends'); fs.rmSync(ROOT, { recursive: true, force: true });
-const BIN = path.join(ROOT, 'bin'); fs.mkdirSync(BIN, { recursive: true });
-for (const t of ['curl', 'sh']) fs.writeFileSync(path.join(BIN, t), `#!/bin/sh\nprintf '%s ran\\n' '${t}'\n`, { mode: 0o555 });
-fs.chmodSync(BIN, 0o555);   // (a program the agent cannot write: «Always» is offered for it)
-process.prependListener('exit', () => { try { fs.chmodSync(BIN, 0o755); } catch { } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });
-const M = mutantCopies('card-ends', REPO), srcOf = (f) => fs.readFileSync(path.join(REPO, f), 'utf8'), copy = (f, tag, ...edits) => M.load(f, edits.reduce((t, [a, b]) => anchored(t, a, b, tag), srcOf(f)), tag);
-const H = heldGrants(ROOT), quiet = { log() { }, warn() { }, error() { } }, turn = () => new Promise((n) => setImmediate(n));
-const RUNS = 'vault-run.json', PW = 'the second password of this suite', VALUE = ['v', crypto.randomBytes(9).toString('hex')].join('-'), CID = 'cid-asker-1', OTHER = 'cid-other-2', SITE = 'https://shop.example.test', API = 'https://api.tts.example/v1/x', SID = 'secret:0123456789';
-
-/** One hub: `dir` = the folder of one before it (a start after an end), `D` / `P` / `V`: a changed copy of the run door, the paste door, the engine; `more`: what the run door is made with beside */
-async function world({ D = DOOR, P = PASTE, V = VE, dir, ...more } = {}) {
-  const g = H.world(dir ? { dir } : {}), work = path.join(g.dir, 'work'), runRoot = path.join(g.dir, 'run'), logs = [], told = [], log = (m) => logs.push(String(m));
-  for (const d of [work, runRoot]) fs.mkdirSync(d, { recursive: true });
-  const vault = V.create({ dataDir: g.data, kdf: { N: 1024, r: 8, p: 1 }, log: quiet, idleTimer: false, register: false, bcast: () => { } });
-  if (!dir) await vault.setup(PW);
-  const userTodos = new UserTodoManager({ dataDir: g.data, expirySweepMs: 0 }), useGrants = UG.create({ grants: () => g.g, vault, dataDir: g.data, log });
-  const f = path.join(g.data, RUNS), rows = g.lands; g.lands = () => { g.S.failOn(RUNS, false); g.S.unhold(RUNS); rows(); if (g.W.pending(f)) g.W.flushSync([f], { waitedBy: 'a suite of the cards' }); };
-  const door = D.create({ dataDir: g.data, writer: g.W, vault, userTodos, sources: { secrets: () => VC.secretSource({ vault }) }, instanceKind: () => 'cluster', runRoot: () => runRoot, home: g.dir, agentEnv: () => ({ ...process.env, PATH: `${BIN}:${process.env.PATH}` }), killGraceMs: 400, pipeGraceMs: 300, liveOf: () => true, log, useGrants, useFacts: (c) => ({ conversationKeys: [c.conversationId], groupIds: [] }), isRootOwned: (p) => p === BIN || String(p).startsWith(BIN + '/'), ...more });
-  const logins = BLS.create({ vault, grants: () => g.g, log }), paste = P.create({ vault, userTodos, deliver: { stashFor: (cid, e) => { told.push({ cid, ...e }); return { stored: true }; } }, vaultRun: door, logins, useGrants, log });
-  if (!dir) { const p = vault.secretPut(SID, VALUE, { prov: 'owner', label: 'TTS API key', kind: 'api-key', hosts: [] }); if (!p.ok) throw new Error(`the harness: ${p.code}`); }
-  const id = `secrets:${SID}#secret`, ref = `vault://secrets/${SID}/secret`, caller = (cid = CID) => ({ conversationId: cid, sessionKey: `claude:${cid}`, name: cid, cwd: work, scope: cid });
-  const open = (type, cid = CID) => (userTodos.snapshot().open || []).find((i) => i.action && i.action.type === type && i.sessionKey === `claude:${cid}`) || null, item = (i) => userTodos.get(i.id);
-  const cards = new Set();   // (one conversation may have several up)
-  /** a run asked for: `r` once it ended, its card once it is up; `env`: which entries it uses, by the variable of each */
-  const run = async (argv, cid = CID, env = { T: ref }) => { const b = { r: null }, up = () => (userTodos.snapshot().open || []).find((i) => i.action && i.action.type === 'vault-run-ask' && i.sessionKey === `claude:${cid}` && !cards.has(i.id)) || null; b.p = door.run({ caller: caller(cid), args: [...Object.entries(env).flatMap(([k, v]) => ['--env', `${k}=${v}`]), '--', ...argv], cwd: work }).then((r) => { b.r = r; return r; }); await until(() => b.r || up(), 'the run\'s card, or its end'); b.card = b.r ? null : { ...up() }; if (b.card) cards.add(b.card.id); return b; };
-  /** what the disk's own file holds of the entry, and whether its switch is on */
-  const rowOnDisk = () => (g.row('vault-use', id) || { to: [] }).to.map((m) => m.key).join('+') || '-', isOn = () => (door.rowFacts({ id }).open ? 'on' : 'off');
-  return { g, vault, userTodos, useGrants, door, logins, paste, logs, told, id, ref, caller, open, item, run, rowOnDisk, isOn, members: () => (g.g.rowsFor('vault-use', id)[0] || { to: [] }).to.map((m) => m.key).join('+') || '-' };
-}
-const LV = { t: (s) => s }, ANSWER = /^(hub-|shape-|grant-|secret-)/;
-/** a card as it is drawn, in For you and in the Vault window's band: how many answers it offers, and whether it says that it is being saved */
-const drawn = (i) => { const n = itemView(i, LV).actions.filter((a) => ANSWER.test(a)).length + (i.action.saving ? VI.bandDoorsOf(i).length : 0); return `${n ? 'answers' : 'no answers'}${FA.savingWords(i, (s) => s) ? ', being saved' : ''}`; };
-/** how a card ended, or that it is open; what its record says behind its own words */
-const endOf = (w, i) => { const x = w.item(i), tail = FA.recordTail(x, (s) => s); return x.status === 'open' ? `open (${drawn(x)})` : `${x.resolvedBy}${tail ? ` «${tail}»` : ''}`; };
-/** the notes of presses whose permission is on its way, in the switches' own file as the disk has it */
-const notes = (w) => { const f = path.join(w.g.data, RUNS); w.g.W.flushSync([f]); try { return (JSON.parse(fs.readFileSync(f, 'utf8')).pressing || []).length; } catch { return 0; } };
-const said = ({ status, body }) => (body.ok ? `${body.outcome}${body.notKept ? ` without ${body.notKept}` : ''}${body.allowed === undefined ? '' : body.allowed ? ' and allowed' : ' and not allowed'}` : `${status === 200 ? '' : `${status} `}${body.code}`);
-
-/** THE SCENE, one for every door: the disk has the write in its hands as the person presses. `press(w, x)` answers → [what was so while it waited, what came of it] */
-const pressed = (form, press, { lands = true, meanwhile = null } = {}) => H.leg(async (mods = {}) => {
-  const w = await world(mods), x = await form(w); w.g.lands();
-  w.g.hang();
-  let a = null; const p = asked(() => press(w, x)).then((r) => { a = r; });
-  await w.g.hangs(); if (x.b) await until(() => x.b.r, 'the run to end while the disk is waited for'); await turn();
-  const then = `${a ? 'answered' : 'waiting'}, ${endOf(w, x.card)}`, other = meanwhile ? await meanwhile(w, x) : null;
-  if (!lands) w.g.S.failOn('grants.json', true);
-  const early = !!a, noted = notes(w); w.g.lift(); await Promise.race([p, until(() => a, 'the door to answer once the disk has')]); if (!lands && early) { await w.g.failed(); await turn(); }   // (one that answered before the disk did: what the disk said afterwards is what counts)
-  const r = { then, says: said(a), end: endOf(w, x.card), mem: w.members(), on: w.isOn(), ...(other == null ? {} : { other }) };
-  w.g.S.failOn('grants.json', false); w.g.lands();
-  return { ...r, disk: w.rowOnDisk(), notes: `${noted}, then ${notes(w)}`, w, x };
-});
-const show = ({ w: _w, x: _x, ...r }) => r, J = (o) => JSON.stringify(show(o));
-const cardRun = (argv) => async (w) => { w.door.setRunnable({ id: w.id, on: true, reauthed: true }); const b = await w.run(argv); return { b, card: b.card }; }, answerRun = (answer) => (w, x) => w.door.answer(x.card.action.askId, { answer, reauthed: true, person: true });
-const CURL = ['curl', API], SHELL = ['sh', '-c', 'true'];
+import { asked, until } from './lib/held-grants.mjs';
+import { REPO, DF, PF, EF, JF, SF, ok, report, HOLD, srcOf, copy, H, turn, RUNS, PW, VALUE, CID, OTHER, SITE, world, endOf, notes, said, pressed, show, cardRun, answerRun, CURL, SHELL, STAND, standingFor, standing, holds, answerStanding } from './lib/card-ends-world.mjs';
 
 console.log('① a run\'s card: the run goes at the press, and the card ends by what came of its standing half');
 {
@@ -96,10 +34,6 @@ console.log('① a run\'s card: the run goes at the press, and the card ends by 
 }
 
 console.log('② a standing request: no run behind it, so the card can be answered again');
-const STAND = "if (!so.landed) return end();", standingFor = (cid, host = 'api.tts.example') => async (w) => { const q = await w.door.request({ caller: w.caller(cid), entry: w.ref, purpose: `to call ${host}`, standing: true, hosts: [host], cwd: w.caller().cwd }); if (!q.ok) throw new Error(`the harness: ${q.code}`); return { card: { ...w.open('vault-grant-ask', cid) } }; }, standing = standingFor(CID);
-/** the conversation has a permission for one address already, with no end, given by hand while the entry is off */
-const holds = (w) => { const r = w.useGrants.addMember(w.id, { kind: 'conversation', key: CID, name: CID }, { hosts: ['api.tts.example'], until: null, source: 'request' }, { by: 'user' }); if (!r.ok) throw new Error(`the harness: ${r.code}`); w.g.lands(); };
-const answerStanding = (w, x) => w.door.answerRequest(x.card.action.askId, { answer: 'standing', reauthed: true, person: true });
 {
   const RED = copy(DF, 'standing-ends-at-once', [STAND, 'return end();']), SWITCH = copy(DF, 'the-switch-stays', ['        pressBack(press);\n      };', '      };']);
   const [a, b, c, d] = await Promise.all([pressed(standing, answerStanding)(), ...[{}, { D: RED }, { D: SWITCH }].map((m) => pressed(standing, answerStanding, { lands: false })(m))]);
@@ -189,78 +123,6 @@ console.log('④ what happens while it is being saved');
   // «Always» taken back in the Vault window before its card has ended: the record says so at once
   const back = await pressed(cardRun(CURL), answerRun('always'), { meanwhile: (w) => { const r = w.useGrants.revoke(w.id, w.useGrants.publicFor(w.id).to[0].principal, { by: 'user' }); return r.ok ? 'taken back' : r.code; } })(), f = back.w.item(back.x.card).resolvedFact || {};
   ok(back.other === 'taken back' && back.mem === '-' && back.disk === '-' && back.w.item(back.x.card).status !== 'open' && (f.endedBy === 'revoked' || f.notKept === 'always'), '«Always» is taken back in the Vault window while it is being saved: the card\'s record says that it no longer stands', { ...show(back), f });
-}
-
-console.log('⑤ the hub ends while a permission is being saved: the next start ends the card by what the disk holds');
-{
-  const flushed = (w) => { const W = SW.storeWriter(), f = path.join(w.g.data, 'user-todos.json'); W.flushSync([f]); return fs.existsSync(f); };
-  const boots = (n) => { n.door.reconcile(); n.paste.reconcile(); };   // (the hub's own order at a start: src/server/mounts-plugins-wiring.js)
-  /** it ends now: the next one in a folder of its own, with what the disk had (`grants`: from what it had of that file, what the next one finds) */
-  const ended = async (w, mods, lands, { boot = boots, grants: other } = {}) => {
-    if (!flushed(w)) throw new Error('the harness: the list of the cards is not on the disk');
-    notes(w); const disk = () => { try { return fs.readFileSync(w.g.F); } catch { return null; } }, kept = fs.readFileSync(path.join(w.g.data, 'user-todos.json')); let grants = disk();
-    if (lands) { w.g.lift(); await until(() => !w.g.W.pending(w.g.F), 'the permission to land'); w.g.lands(); grants = disk(); } if (other) grants = other(grants);
-    const dir = H.folder('next-'); fs.mkdirSync(path.join(dir, 'data'), { recursive: true }); for (const f of fs.readdirSync(w.g.data)) if (fs.statSync(path.join(w.g.data, f)).isFile()) fs.copyFileSync(path.join(w.g.data, f), path.join(dir, 'data', f));
-    fs.writeFileSync(path.join(dir, 'data', 'user-todos.json'), kept); if (grants) fs.writeFileSync(path.join(dir, 'data', 'grants.json'), grants); else fs.rmSync(path.join(dir, 'data', 'grants.json'), { force: true });   // (as the disk was when the hub ended)
-    const n = await world({ ...mods, dir }); boot(n); return n;
-  };
-  const start = (form, press, lands, { then = null, ...how } = {}) => H.leg(async (mods) => {
-    const w = await world(mods), x = await form(w); w.g.lands(); w.g.hang(); asked(() => press(w, x)); await w.g.hangs(); if (x.b) await x.b.p; await turn();
-    const n = await ended(w, mods, lands, how); return then ? then(n, x) : ends(n, x);
-  });
-  const ends = (n, x) => `${endOf(n, x.card)}${x.id ? ` ${n.told.map((e) => (/allowed THIS conversation to sign in/.test(e.text) ? 'may sign in' : /the permission could not be written/.test(e.text) ? 'may not sign in' : e.text)).join(' and ') || 'not told'}` : ''}`;
-  const login = async (w) => { const q = w.paste.request({ caller: w.caller(), words: 'the shop login', purpose: 'to read the orders', kind: 'login', hosts: SITE }); return { card: { ...w.open('secret-request') }, id: q.requestId }; }, typed = (w, x) => w.paste.answer(x.id, { answer: 'store', person: true, login: { username: 'owner', password: VALUE, allow: true } });
-  const got = {}; for (const [k, form, press] of [['always', cardRun(CURL), answerRun('always')], ['hour', cardRun(SHELL), answerRun('window')], ['standing', standing, answerStanding], ['login', login, typed]]) got[k] = await Promise.all([start(form, press, true)({}), start(form, press, false)({})]);
-  ok(got.always.join(' | ') === 'always | allowed «the standing permission could not be saved, so you will be asked again next time»' && got.hour.join(' | ') === 'always | allowed «the 1-hour permission could not be saved, so you will be asked again next time»', 'a run\'s card: as it was pressed where the permission is on the disk, as allowed this time where it is not', got);
-  ok(got.standing[0] === 'granted' && got.standing[1] === 'vault_locked' && got.login.join() === 'stored may sign in,stored may not sign in', 'a standing request: granted, or withdrawn as every open request is at a start; a login: stored, and the agent gets its one receipt, which says what the disk holds', got);
-  const stuck = await start(standing, answerStanding, false, { boot: (n) => { n.userTodos.setStatus = () => { throw Object.assign(new Error('held'), { code: 'todos-unread' }); }; boots(n); delete n.userTodos.setStatus; }, then: (n, x) => `${endOf(n, x.card)}, said ${n.logs.filter((l) => /could not end as vault_locked \(todos-unread\)/.test(l)).length}` })({});
-  ok(stuck === 'open (no answers, being saved), said 1', '…where For you does not let that card end at the start, the journal names it', stuck);
-  const lazy = await start(login, typed, true, { boot: (n) => n.door.reconcile() })({}), WIRED = /vaultPaste\.reconcile\(\)/.test(srcOf('src/server/mounts-plugins-wiring.js'));
-  ok(lazy === 'open (no answers, being saved) not told' && WIRED, 'the hub asks the door for it at its start. RED (nobody asks): the card stands as being saved, and the agent is told nothing until somebody asks for another value', { lazy, WIRED });
-  // an earlier login of the same site names the conversation already: its row is not this press's
-  const beside = async (w) => { const one = await login(w); await asked(() => typed(w, one)); w.g.lands(); return login(w); }, second = (w, x) => w.paste.answer(x.id, { answer: 'store', person: true, login: { username: 'second', password: VALUE, allow: true } });
-  const sides = await Promise.all([start(beside, second, true)({}), start(beside, second, false)({}), start(beside, second, false)({ P: copy(PF, 'any-row-of-the-site', ['const allowed = n > 0 && n >= s.rows;', 'const allowed = n > 0;']) })]);
-  ok(sides.join() === 'stored may sign in,stored may not sign in,stored may sign in', '…and with an older login of that site given to it before: what counts is this press\'s own row (RED, any row of the site: told that it may, and it may not)', sides);
-  const BLIND = copy(DF, 'a-start-that-does-not-look', ['if (before(it)) {', 'if (false) {']), blind = await start(cardRun(CURL), answerRun('always'), true)({ D: BLIND });
-  ok(blind === 'ask-expired', 'RED (a start that does not look): «timed out» over a permission that stands', blind);
-  // the conversation has a permission of before, for one address, and the owner has turned the entry's switch off; now a standing one for another address is given, and the hub ends in it
-  const paused = async (w) => { holds(w); return standingFor(CID, 'other.example')(w); };
-  const wakes = async (n) => { const u = await n.vault.unlock(PW); if (!u.ok) throw new Error(`the harness: ${u.code}`); const on = n.isOn(), b = await n.run(CURL); return `${on}, ${b.card ? 'asks' : b.r.ok ? 'ran' : b.r.code}, ${notes(n)} notes`; };
-  const old = await Promise.all([start(paused, answerStanding, true, { then: wakes })({}), start(paused, answerStanding, false, { then: wakes })({}), start(paused, answerStanding, false, { then: wakes })({ D: copy(DF, 'nobody-judges-the-note', ['if (useGrants && db && !db.refused && db.pressing.length) notesOwed = pressesOfBefore();', '']) })]);
-  ok(/^on, .*, 0 notes$/.test(old[0]) && /^off, (?!ran)[^,]*, 0 notes$/.test(old[1]), 'the hub ended while a standing permission was being saved that had turned the entry\'s switch on: there, it stays on; not there, it is off again, and an older permission that the owner had paused lets nothing run', old);
-  ok(/^on, ran, 1 notes$/.test(old[2]), 'RED (the start does not judge the press\'s note): the switch stays on for a permission that nobody has, and the older one runs', old[2]);
-  // the conversation's permission of before has no end and the owner paused it; another one's press switched the entry on; «Always» for the same address, with an end, and the hub ends in it
-  const givenTo = async (w, cid) => { const y = await standingFor(cid)(w), r = said(await asked(() => answerStanding(w, y))); if (r !== 'granted') throw new Error(`the harness: ${r}`); w.g.lands(); }, older = async (w) => { holds(w); await givenTo(w, OTHER); const b = await w.run(CURL); if (!b.card) throw new Error('the harness: the older permission ran'); return { b, card: b.card }; };
-  const LATER = 'kept = landedAs(fact, given.filter((s) => s !== it.action.saving && Number(s.at) >= Number(at)).map((s) => s.fact)); if (kept === null) continue;', both = async (n, x) => `${endOf(n, x.card)} | ${await wakes(n)}`, ROWS = copy(DF, 'an-older-one-passes-for-it', [LATER, "kept = saysNow(fact) === 'held';"], ['[pressFrom(r), landedAs(r.claim, claims.slice(i + 1)),', "[pressFrom(r), saysNow(r.claim) === 'held',"]);
-  const al = await Promise.all([start(older, answerRun('always'), true, { then: both })({}), start(older, answerRun('always'), false, { then: both })({}), start(older, answerRun('always'), false, { then: both })({ D: ROWS })]);
-  ok(al[0] === 'always | on, ran, 0 notes' && al[1] === 'allowed «the standing permission could not be saved, so you will be asked again next time» | on, asks, 0 notes', '«Always» with an end over an older permission with none, which the owner had paused: not on the disk, the card says so and the next run asks', al);
-  ok(al[2] === 'always | on, ran, 0 notes', 'RED (judged by what the rows admit): the older one passes for the press, the card says «always», and it runs', al[2]);
-  // two presses on one entry: the first one's end reached the disk, and the hub ended while the second one's permission was being saved
-  const behind = H.leg(async (mods) => {
-    const w = await world(mods), x = await standing(w), y = await standingFor(OTHER)(w); w.g.lands(); w.g.hang(); asked(() => answerStanding(w, x)); await w.g.hangs(); w.userTodos.setStatus(x.card.id, 'done', 'ask-over'); asked(() => answerStanding(w, y)); await turn(); w.g.next(); await w.g.hangs(); await turn();
-    const n = await ended(w, mods, false); return `${endOf(n, y.card)} | ${await wakes(n)}`;
-  }), bh = await Promise.all([behind({}), behind({ D: copy(DF, 'the-second-press-knows-no-switch', [': f && f.stamp === stamp ? f.was : null }; });', ': null }; });']) })]);
-  ok(/^vault_locked \| off, (?!ran)[^,]*, 0 notes$/.test(bh[0]) && /^vault_locked \| on, /.test(bh[1]), '…of two conversations, the first one\'s card closed: the entry goes back to off, as it was before the two (RED: the second press does not know what the first one changed, and it stays on for nobody)', bh);
-  const pair = H.leg(async (mods) => {
-    const w = await world(mods); await givenTo(w, OTHER); const b = await w.run(CURL), y = await standingFor(CID, 'other.example')(w); w.g.lands(); w.g.hang(); const one = asked(() => answerRun('always')(w, b)); await w.g.hangs(); await b.p; asked(() => answerStanding(w, y)); await turn(); w.g.next(); const r = said(await one); await w.g.hangs();
-    const n = await ended(w, mods, false); return `${r} | ${endOf(n, y.card)} | ${await wakes(n)}`;
-  }), pr = await Promise.all([pair({}), pair({ D: copy(DF, 'the-kept-press-says-nothing', ['for (const x of notesNow()) for (const e of x.entries) if (mine.has(e.gid)) e.had = true;', '']) })]);
-  ok(pr[0] === 'always | vault_locked | on, ran, 0 notes' && pr[1] === 'always | vault_locked | on, asks, 0 notes', '…of one conversation, the first one kept: that permission goes on working (RED: the second one\'s way back pauses it)', pr);
-  // …for one address: the first one's end is on the disk, and the hub ended before it heard of it. What the row says there is the first press's end, and not the second one's
-  const twoEnds = H.leg(async (mods) => {
-    const w = await world(mods); w.door.setRunnable({ id: w.id, on: true, reauthed: true }); const b = await w.run(CURL), y = await standing(w); w.g.lands(); w.g.hang(); asked(() => answerRun('always')(w, b)); await w.g.hangs(); await b.p; const drawn2 = said(await asked(() => answerStanding(w, y))); asked(() => answerStanding(w, y)); await turn(); w.g.next();
-    const n = await ended(w, mods, false); return `${drawn2} | ${endOf(n, b.card)} | ${endOf(n, y.card)}`;
-  }), te = await Promise.all([twoEnds({}), twoEnds({ D: copy(DF, 'any-press-of-the-start', ["given.filter((s) => s !== it.action.saving && Number(s.at) >= Number(at))", 'given']) })]);
-  ok(te[0].endsWith(' | always | vault_locked') && te[1].endsWith(' | always | granted'), '…for one address, with another end: the row has the first one\'s, so the first card ends as kept and the second one is withdrawn (RED: any press of that start counts, and the second one reads «granted»)', te);
-  // a request may name a host and a command: both have to be there
-  const job = async (w) => { fs.writeFileSync(path.join(w.caller().cwd, 'job.sh'), 'true\n'); const askFor = async (hosts) => { const q = await w.door.request({ caller: w.caller(), entry: w.ref, purpose: 'the nightly job', standing: true, command: 'sh ./job.sh', ...(hosts ? { hosts } : {}), cwd: w.caller().cwd }); if (!q.ok) throw new Error(`the harness: ${q.code}`); return { card: { ...w.open('vault-grant-ask') } }; }; const r = said(await asked(async () => answerStanding(w, await askFor()))); if (r !== 'granted') throw new Error(`the harness: ${r}`); w.g.lands(); return askFor(['other.example']); };
-  const jb = await Promise.all([start(job, answerStanding, true)({}), start(job, answerStanding, false)({}), start(job, answerStanding, false)({ D: copy(DF, 'the-command-alone', ['...(!g.commands || (g.hosts || []).length ? { scopeHosts:', '...(!g.commands ? { scopeHosts:']) })]);
-  ok(jb.join() === 'granted,vault_locked,granted', 'a standing permission for a host and a command, where the command was allowed before: not on the disk, it is withdrawn (RED, judged by the command alone: «granted», and the host is in no row)', jb);
-  // the grants cannot be read at the start: the card says neither, and the next start ends it by the rows
-  const blur = (form, press, mods = {}) => { let good = null; return start(form, press, true, { grants: (had) => { good = had; return '{'; }, then: async (n, x) => `${ends(n, x)} | ${ends(await ended(n, mods, false, { grants: () => good }), x)}` })(mods); };
-  const bl = await Promise.all([blur(cardRun(CURL), answerRun('always')), blur(standing, answerStanding), blur(login, typed)]), blRed = await Promise.all([blur(cardRun(CURL), answerRun('always'), { D: copy(DF, 'unread-is-a-no', ['if (kept === null) continue;', '']) }), blur(login, typed, { P: copy(PF, 'unread-is-a-no-there', ['if (n === null) { q.saving = true; return; }', '']) })]);
-  ok(bl[0] === 'open (no answers, being saved) | always' && bl[1] === 'open (no answers, being saved) | granted' && bl[2] === 'open (no answers, being saved) not told | stored may sign in', 'the grants cannot be read at a start: no card says yes or no and no agent is told, and the next start that reads them ends each by its row', bl);
-  ok(/^allowed «the standing permission could not be saved/.test(blRed[0]) && blRed[1].startsWith('stored may not sign in'), 'RED (what cannot be read counts as a no): «not saved» and «may not sign in», and both are on the disk', blRed);
 }
 
 console.log('⑥ a value stored under a name whose deletion waits is not deleted with the old one');
