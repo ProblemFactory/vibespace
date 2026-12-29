@@ -2217,7 +2217,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
         if (own && !rec.sock && typeof display.pictureFile === 'function') {
           delete rec.pictureStays;
           const moves = !rec.picturePort && typeof display.PICTURE_BESIDE?.[rec.recipe] === 'function';
-          const p = (moves ? movePicture(rec, f) : display.pictureFile({ id: rec.id, env: env(), dataDir }).then((pf) => pf.ok || pictureStays(rec, pf.why))).catch((e) => pictureStays(rec, `the try failed (${(e && e.code) || (e && e.name) || 'error'})`));
+          const p = (moves ? movePicture(rec, f) : display.pictureFile({ id: rec.id, env: env(), dataDir }).then((pf) => pf.ok || pictureStays(rec, pf.why))).catch((e) => pictureStays(rec, `the try failed (${(e && e.code) || 'error'})`));
           inflight.set(rec.id, p);   // a Stop waits for it, as for a bring-up
           p.finally(() => { if (inflight.get(rec.id) === p) inflight.delete(rec.id); }).catch(() => { });
         }
@@ -2281,7 +2281,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
         // x5 LOW-2: while a BLOCKED pane exists on the xpra rung, the record keeps the app's own title fresh (rate-limited)
         H.readyTick?.(rec, t);
         drainNotes(rec); // lane app-display-notify-sink: the watch's fallback
-        if (rec.former && !inflight.has(rec.id)) endFormer(rec).catch((e) => log.warn?.(`[desktop] ${rec.id}: its former picture server could not be ended (${(e && e.code) || (e && e.name) || 'error'})`));
+        if (rec.former && !inflight.has(rec.id)) endFormer(rec).catch((e) => log.warn?.(`[desktop] ${rec.id}: its former picture server could not be ended (${(e && e.code) || 'error'})`));
       }
       if (due.includes(rec.id)) {
         // rule 5: the whole session set, never one pid — rule 10: plus what left it

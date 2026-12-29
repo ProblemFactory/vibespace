@@ -111,7 +111,7 @@ function recordKey(o) {
 class VncManager {
   /** `display` / `port` / `xvncBin` default to the env / PATH (server.js passes none; the suites pass stand-ins). */
   constructor({ dataDir, stopOnShutdown = false, display = VNC_DISPLAY, port = VNC_PORT, xvncBin = null, storeWriter = null, xFilesRoot = XL.X_ROOT, tmpBase = undefined }) {
-    this._dataDir = dataDir; this._tmpBase = tmpBase;   // in place of /tmp, for the file it listens at (sock-path.js pictureRungs; a suite's)
+    this._dataDir = dataDir; this._tmpBase = tmpBase;   // the first folder its file may lie under, where one is named (sock-path.js pictureRungs; a suite's)
     this._fileId = `desktop-${PA.rootHash(`${path.resolve(dataDir)}:${port}`)}`;   // one Desktop a data folder and configured port (the record's own key): this hub's next life finds the file by its name, another hub's never
     this._xFilesRoot = xFilesRoot;   // r7311 (lane bl-windows): where the X server's socket + lock live (X's own folder; a suite's scratch folder)
     this.afterStop = null;           // r7311: the judgement of the stopped Xvnc's own files (a promise; a suite awaits it)
@@ -321,7 +321,7 @@ class VncManager {
     const key = recordKey(rec);
     if (key === this._recKey) return;
     this._recKey = key;
-    try { this._writer().dirty(this._stateFile, { name: 'vnc.write', urgent: true, produce: () => JSON.stringify({ display: rec.display, port: rec.port, ...(rec.sock ? { sock: rec.sock } : {}), pid: rec.pid, start: rec.start, at: Date.now(), ...(rec.sessionNoReply ? { sessionNoReply: rec.sessionNoReply } : {}) }) + '\n' }); }
+    try { this._writer().dirty(this._stateFile, { name: 'vnc.write', urgent: true, produce: () => JSON.stringify({ display: rec.display, port: rec.port, pid: rec.pid, start: rec.start, ...(rec.sock ? { sock: rec.sock } : {}), at: Date.now(), ...(rec.sessionNoReply ? { sessionNoReply: rec.sessionNoReply } : {}) }) + '\n' }); }
     catch (e) { console.warn(`[vnc] could not record the Desktop's display (${e.message}) — a restart adopts ${this._preferred}`); }
   }
   _writer() { return this._storeWriter || require('./store-writer.js').storeWriter(); }

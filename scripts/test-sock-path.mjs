@@ -180,6 +180,8 @@ const TABLE = {
   'data/bin/vibespace-app': 'the operator\'s `refresh` — a READER: connects to the door\'s own path (~/.vibespace/apps/operator/ops.sock)',
   'src/discovery-facts.js': 'a held terminal of a paired machine (row B-fb3d) — a READER: does /tmp/vs-<its id> stand, a socket of this user? src/spawn/dial-hold.js makes it; it builds no path of its own shape',
   'src/desktop-display.js': 'the picture of a desktop app — pictureRungs\' folders (107 bytes, never under the data folder), the folder verified by src/socket-dir.js and proven by a socket of the hub\'s own',
+  'src/vnc.js': 'the shared Desktop\'s picture — pictureRungs\' folders again, looked at for a Desktop that runs: the folder judged (socketDirVerdict) before anything in it is dialled; made and proven by desktop-display.js pictureFile',
+  'src/server/desktop-access.js': 'the hub\'s own end of a paired machine\'s picture — made and proven by desktop-display.js pictureFile, a name of its own (far-<hash>)',
   'src/x-env.js': 'the X display probe (主开发 r7303) — a READER: connects to the X servers\' own sockets in /tmp/.X11-unix (a connect test before any child), builds no socket path of its own',
 };
 const PRODUCER_RE = /\.sock['"`]|\bsockDir\b|\bsocketDir\b|agentd\.sock|ControlPath|\bdaemonSocketPath\b|\bwitnessOrRule\b|\bpictureRungs\b|socketPathFits|data', 'sockets'|SOCKETS_DIR, 'cw-/;
