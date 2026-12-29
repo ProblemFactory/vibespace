@@ -319,10 +319,10 @@ function stands(session) {
 function foldHelpers(session, record, state) {
   const named = helperFilesOf(session, record, state);
   if (Array.isArray(named) && !named.length) return;   // it ends none: said in the call, no turn taken
-  const h = harnessHooks(session), at = Date.now();
+  const h = harnessHooks(session), at = Date.now(), left = session._letGoAt || null, goes = () => stands(session) && (session._letGoAt || null) === left;   // …and holds that very conversation: a chat cleared while its helper's transcript waits to be read goes on with another one (row B-8656)
   state.chain = Promise.resolve(state.chain).then(async () => {
     for (const { file, via } of await named) {
-      if (!stands(session)) return;
+      if (!goes()) return;
       const list = await helperFileOps(h.artifactsOf, file);
       if (!list || !list.length) continue;
       // B-360d: the rows start on an iteration of their own (the hook's last slice may have run in this one — two fresh 20 ms budgets
@@ -330,11 +330,11 @@ function foldHelpers(session, record, state) {
       // HELPER_OPS_MAX, were tagged in one unpaced stretch)
       const pace = pacer();
       await pace.turn();
-      if (!stands(session)) return;
+      if (!goes()) return;
       for (let i = 0; i < list.length; i += HELPER_NOTE_CHUNK) {
         const ops = helperTagged(session, list.slice(i, i + HELPER_NOTE_CHUNK), via, state, at);
         for (const op of ops) {   // the budget is asked before EACH op (one past the rows' cap costs ~1.1 ms: a 16-op chunk overran it)
-          if (pace.due()) { await pace.turn(); if (!stands(session)) return; }
+          if (pace.due()) { await pace.turn(); if (!goes()) return; }
           noteOps(session, [op]);
         }
       }
@@ -355,11 +355,12 @@ const helperSettled = (session) => Promise.resolve(session && session._helperArt
  *  past), whatever number of helpers the history names. */
 const NO_FILES = Object.freeze([]);
 /** `runs` (E8 unit 11): the helpers started before these records, in a list whose first part was walked already. `above`: asked for what stands above an open list (learnAbove), which no window waits for; 'whole': …and nobody asks again, so every transcript is read before it answers.
- *  `behind` in the answer (row B-512b: a harness's word `helperFilesBehind`): NOTHING was waited for, what is kept of the last reads was folded, and whoever draws a list that goes on learns the rest behind it (learnHelpers) */
-async function helperPrefetch(session, records, { runs = new Map(), above = false } = {}) {
+ *  `behind` in the answer (row B-512b: a harness's word `helperFilesBehind`; 'list': of the list the hub `keeps` alone): NOTHING was waited for, what is kept of the last reads was folded, and whoever draws a list that goes on learns the rest behind
+ *  it (learnHelpers), of these records: the ones that end a helper, and those that start a run whose end names its call alone */
+async function helperPrefetch(session, records, { runs = new Map(), above = false, keeps = false } = {}) {
   const h = session && harnessHooks(session);
   if (!h || !Array.isArray(records) || (session.host && session.host !== 'local')) return null;
-  const state = { runs, looked: new Map(), chain: null }, files = new WeakMap(), names = new Set(), looks = [], dates = new Map();
+  const state = { runs, looked: new Map(), chain: null }, files = new WeakMap(), names = new Set(), looks = [], dates = new Map(), asks = [];
   // a list's dates are asked TOGETHER, as it lands and before the next look begins (the turn keeps them one at a time on the disk): asked
   // one after another, the second waited behind a later look's call, and a folder that stands there kept a landed helper's rows out
   const dated = (list) => { for (const { file } of list) if (!dates.has(file)) dates.set(file, helperDate(file)); return list; };
@@ -370,7 +371,8 @@ async function helperPrefetch(session, records, { runs = new Map(), above = fals
     await pace.turn();
     for (let i = 0; i < records.length; i++) {
       if (pace.due()) await pace.turn();
-      const rec = records[i], named = helperFilesOf(session, rec, state);
+      const rec = records[i], known = runs.size, named = helperFilesOf(session, rec, state);
+      if (!Array.isArray(named) || named.length || runs.size > known) asks.push(rec);
       if (!Array.isArray(named)) looks.push({ rec, named: state.chain = named.then(dated), home: false });   // the looks go one after another
       else for (const { file } of dated(named)) names.add(file);
       if (rec && typeof rec === 'object') files.set(rec, Array.isArray(named) && named.length ? named : NO_FILES);   // a look's answer is set when it lands
@@ -380,7 +382,7 @@ async function helperPrefetch(session, records, { runs = new Map(), above = fals
   if (!names.size && !looks.length) return { files, ops: got, left: 0, done: Promise.resolve() };
   // r1384 (1): the reads a history open awaits take the person's share too (never a crawl behind two live folds); once the open's
   // bound is over nobody waits on them: the rest is read in the background's share
-  const fg = { on: above !== 'whole' }, behind = !above && h.helperFilesBehind === true;
+  const fg = { on: above !== 'whole' }, behind = !above && (h.helperFilesBehind === true || (keeps && h.helperFilesBehind === 'list'));
   let timer = null, over = false;   // over: the bound is, and what the history is told by then stands
   const read = async (file) => { if (!got.has(file)) got.set(file, await helperFileOps(h.artifactsOf, file, fg, dates.get(file))); };
   for (const l of looks) l.named.then((list) => { l.home = true; if (over || !list.length) return; files.set(l.rec, list); for (const { file } of list) names.add(file); });
@@ -401,7 +403,7 @@ async function helperPrefetch(session, records, { runs = new Map(), above = fals
     const before = [unlooked && `${unlooked} of ${looks.length} ended helpers or workflows were looked up`, unread && `${unread} of ${names.size} helper transcripts were read`].filter(Boolean).join(' and ');
     deps.log.log?.(`[artifacts] ${session.claudeSessionId || session.backendSessionId || '?'}: ${above ? `what stands above its list was told before ${before}` : `the history opened before ${before}`} (${HELPER_PREFETCH_MS} ms) — the rows the conversation kept stand; the looks and the reads go on, the next open folds what they brought`);
   }
-  return { files, ops: now, left, done, behind };
+  return { files, ops: now, left, done, behind: behind ? asks : null };
 }
 /** THE REBUILD'S FOLD (sync): the ops a record that ENDS a helper brings — from `read` (helperPrefetch's), never from the disk. */
 function helperOps(session, record, state = { runs: new Map(), seen: new Set() }, read = null) {
@@ -426,8 +428,8 @@ async function learnAbove(session, made, same) {
   return true;
 }
 
-/** WHAT HELPERS WROTE THAT ENDED BEFORE A LIST WAS DRAWN, LEARNED BEHIND IT (row B-512b): `asks` = the records that ended them. By the same fold and the same merge: a file of that day is in the list of files with its counts, no
- *  card is laid at the chat's end, nothing opens by itself, and a file that was kept is not counted twice. Never rejects */
+/** WHAT HELPERS WROTE THAT ENDED BEFORE A LIST WAS DRAWN, LEARNED BEHIND IT (row B-512b): `asks` = the records that ended them. By the same fold and the same merge: a file of that day is in the list of files with its counts, its
+ *  card at its own moment among the cards (normalizers.js settleLearned), nothing opens by itself, and a file that was kept is not counted twice. Never rejects */
 async function learnHelpers(session, asks, same) {
   try { return asks.length ? await learnAbove(session, { rows: {}, asks, whole: true }, same) : false; }
   catch (e) { deps.log.warn?.(`[artifacts] what earlier helpers wrote was not learned: ${(e && e.code) || 'an error'}`); return false; }

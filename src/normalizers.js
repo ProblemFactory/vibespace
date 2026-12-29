@@ -462,8 +462,9 @@ const isArtifactBlock = (c) => !!(c && c.type === 'artifact' && typeof c.key ===
 function artifactKeyHash(s) { let h = 5381; for (const ch of String(s)) h = (Math.imul(h, 33) ^ ch.codePointAt(0)) >>> 0; return h.toString(36) + '-' + String(s).length.toString(36); }
 const artifactCardId = (mm, key) => `${mm.sessionId || 'view'}:af:${artifactKeyHash(key)}`;
 /** `rebuilt` = a REBUILD places it (settle, a queued card): by its time against the slab `rebuildHistory` stamped on the
- *  normalizer (`artifactSlab`); a mid-list card is placed silently (a live `create` op is appended at the client's tail). */
-function placeArtifactCard(mm, block, { emit = false, rebuilt = false, marks = undefined } = {}) {
+ *  normalizer (`artifactSlab`); a mid-list card is placed silently (a live `create` op is appended at the client's tail).
+ *  `late` (settleLearned): one the list should have had, learned while it stands: at its own moment among the cards as they are now, and told with its place, as a browser session's card that came late (placeBrowserCard) */
+function placeArtifactCard(mm, block, { emit = false, rebuilt = false, marks = undefined, late = false } = {}) {
   if (!mm || !Array.isArray(mm.messages) || !mm.messageIndex || !isArtifactBlock(block)) return null;
   const id = artifactCardId(mm, block.key);
   if (mm.messageIndex.has(id)) return null;
@@ -472,11 +473,14 @@ function placeArtifactCard(mm, block, { emit = false, rebuilt = false, marks = u
   leavePages(mm, id, emit);   // written again now: its card is a birth at the tail (today's rule), and no older page's any more
   const msg = { id, role: 'system', status: 'complete', content: [{ ...block }], ts: Number(block.firstAt) || Date.now(), srcLine: null, uuid: null, turnIndex: mm.turnIndex || 0,
     toolCallId: null, toolName: null, toolStatus: null, permission: null, usage: null, taskInfo: null, meta: null, noticeKind: 'artifact' };
-  const slot = where === 'at' ? Math.min(AF.timeSlot(mm.messages, msg.ts), mm.messages.length - floatCount(mm)) : mm.messages.length;
+  const slot = where === 'at' || late ? Math.min(AF.timeSlot(mm.messages, msg.ts), mm.messages.length - floatCount(mm)) : mm.messages.length;
+  const next = late ? mm.messages[slot] : null;
+  if (next) { const prev = mm.messages[slot - 1]; msg.turnIndex = prev ? prev.turnIndex : Math.max(0, (next.turnIndex || 0) - (next.role === 'user' ? 1 : 0)); }   // its turn is the one it stands in
   if (rebuilt && typeof mm.tookBack === 'function' && mm.tookBack(msg.ts, slot, marks)) msg.rewound = 'rollback';   // r15689: laid after the conversion, so no cut met it
   if (slot < mm.messages.length - floatCount(mm)) mm.messages.splice(slot, 0, msg);
   else placeIn(mm, msg);
   mm.messageIndex.set(id, msg);
+  if (next) { if (emit && typeof mm._emit === 'function') mm._emit({ op: 'create', message: msg, before: next.id, at: mm.posOf(slot), late: true }); return msg; }
   // emitted when it took the LAST PLACED place (the base's «appended at the tail» — r2 m10: with a person's unread message
   // afloat below, that place is above the block, and the create op carries {before, at})
   const at = typeof mm._indexNearEnd === 'function' ? mm._indexNearEnd(msg) : mm.messages.indexOf(msg);
@@ -514,7 +518,7 @@ function feedArtifactCard(session, block) {
 // (message-window convertHistoryAsync), so the rows and the cards are the unpaced fold's, in the same order and the same places.
 const DERIVE_PACED = 64, DERIVE_TURN_MS = 20;
 /** `from` (E8 unit 11): what an earlier derivation of this very list knew where it ended ({ rows, runs, seen }); it goes on from there. `laid(block)` = who places a card made here */
-function artifactDeriver(mm, { artifactsOf, cwd = '', host = '', helper = null, quoted = undefined, above = false }, { from = null, laid = (b) => placeArtifactCard(mm, b) } = {}) {
+function artifactDeriver(mm, { artifactsOf, cwd = '', host = '', helper = null, quoted = undefined, above = false, keeps = false }, { from = null, laid = (b) => placeArtifactCard(mm, b) } = {}) {
   let rows = from ? from.rows : {};
   let prev = null;
   const hstate = from ? { runs: from.runs, seen: from.seen } : { runs: new Map(), seen: new Set() }; // lane artifacts-handover: the helper door's state for THIS derivation
@@ -540,10 +544,10 @@ function artifactDeriver(mm, { artifactsOf, cwd = '', host = '', helper = null, 
   const prefetch = async (records) => {
     if (!who || !artifactHelperPrefetch) return;
     const runs = new Map(hstate.runs);   // the helpers started before these records; the walk adds the ones they start, and the next answer goes on from both
-    try { read = await artifactHelperPrefetch(who, records, { runs, ...(above ? { above } : {}) }); if (read) hstate.runs = runs; } catch { read = null; }
+    try { read = await artifactHelperPrefetch(who, records, { runs, ...(above ? { above } : {}), ...(keeps ? { keeps } : {}) }); if (read) hstate.runs = runs; } catch { read = null; }
   };
   // `before` answers the previous record's fold — a promise when it is paced (the conversion awaits it); `end` is awaited
-  return { prefetch, behind: () => !!(read && read.behind === true), before: (raw) => { const p = prev ? fold(prev) : null; prev = raw; return p; }, end: async () => { if (prev) await fold(prev); prev = null; return rows; }, state: () => ({ rows, runs: hstate.runs, seen: hstate.seen }) };
+  return { prefetch, behind: () => (read && read.behind) || null, before: (raw) => { const p = prev ? fold(prev) : null; prev = raw; return p; }, end: async () => { if (prev) await fold(prev); prev = null; return rows; }, state: () => ({ rows, runs: hstate.runs, seen: hstate.seen }) };
 }
 /** THE ROWS OF A WHOLE FILE, as the reader's walk folded them (主开发 r18345 c; src/walk-made.js), finished here → the rows | null. What a tray answer quotes and what a helper wrote is folded as a rebuild folds it, by itself, for it stands among the
  *  walk's own by its time and not behind them: the two parts are joined (AF.join: who made a file first, who changed it last, the counts added) */
@@ -595,13 +599,13 @@ function settleArtifactCards(mm, rows) {
     if (!patchArtifactCard(mm, b, { emit: false })) placeArtifactCard(mm, b, { rebuilt: true, marks: marks || (marks = typeof mm.pressMarks === 'function' ? mm.pressMarks() : []) });
   }
 }
-/** …and of the rows that moved because the records above the list were read (artifactsAbove), a list that stands: a drawn card says its row's new counts where it is; one from before the list goes to its older page. NONE IS LAID INTO THE LIST:
- *  the pages know its places. Such a one (a helper's file that was not read in time for the load) is in the Artifacts list, and drawn by the next load */
+/** …and of the rows that moved because the records above the list were read (artifactsAbove), a list that stands: a drawn card says its row's new counts where it is; one from before the list goes to its older page. ONE WHOSE MOMENT
+ *  IS IN THE LIST (a helper's file, read behind the load) is laid there and told as a card of the past: each page draws it at its place, or counts it. Laid without a word it would move every place the pages know */
 function settleLearned(mm, rows) {
   for (const row of rows) {
     if (!AF.cardWorthy(row)) continue;
     const b = AF.cardBlock(row);
-    if (!patchArtifactCard(mm, b) && AF.cardPlacement(b, mm.artifactSlab || {}) === 'none') placeArtifactCard(mm, b, { rebuilt: true });
+    if (!patchArtifactCard(mm, b)) placeArtifactCard(mm, b, { rebuilt: true, late: true, emit: true });
   }
 }
 /** THE ONE writer of a browser-session card into a normalizer (any harness: every normalizer keeps `messages`,
@@ -1039,7 +1043,7 @@ function artifactDeriveOpts({ backend, cwd, host, sessionId = null } = {}) {
   try { of = harnessReg.harnessOf(backend || 'claude').artifactsOf; } catch { of = null; }
   return typeof of === 'function' ? { artifactsOf: of, cwd: cwd || '', host: host || '', helper: { backend: backend || 'claude', sessionId } } : null;
 }
-const artifactsOptsOf = (session, sessionId) => { const o = artifactDeriveOpts({ backend: session.backend, cwd: session.cwd, host: session.host, sessionId: session.claudeSessionId || session.backendSessionId || null }); return o && artifactQuoteSource ? { ...o, quoted: artifactQuoteSource(session, sessionId || session.sockName) } : o; }; // r10: + whose item a tray answer quotes
+const artifactsOptsOf = (session, sessionId, more = {}) => { const o = artifactDeriveOpts({ backend: session.backend, cwd: session.cwd, host: session.host, sessionId: session.claudeSessionId || session.backendSessionId || null }); return o && { ...o, ...more, ...(artifactQuoteSource ? { quoted: artifactQuoteSource(session, sessionId || session.sockName) } : {}) }; }; // r10: + whose item a tray answer quotes · `keeps` (row B-512b): of the list that goes on
 function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, replay = null, helperResults = null, fromStart = false, notLoaded = null, notLoadedInfo = null, of = null, may = null } = {}) {
   if (session._rebuildPromise) return session._rebuildPromise;
   const opHandlers = [...(session._normalizer?.listeners || [])], conv = of || session.claudeSessionId || session.backendSessionId || (session._nobody && session._nobody.named) || null;   // whose records these are (`of`: the reader's own word, whose file it read): cleared before they are drawn, the line of the next one is not first here, it comes behind them (the queue)
@@ -1077,7 +1081,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
       // 2026-09-27: the browser-session cards, read from the trace markers NOW and placed by time between the records
       // lane group-report-card: + the group messages this conversation was handed with a turn (the ring's report cards)
       mm._handOvers = GC.ringHandOvers(session._groupCards);   // row B-74e3: the presses whose group messages the ring lays here, read as the ring is: their frame in the file is no card of its own then
-      await convertWithCards(mm, records, [...browserCardsFor({ session }), ...GC.ringCards(session._groupCards), ...noticeDues(session)], { artifacts: artifactsOptsOf(session, sessionId), of: conv, ...(budgetMs ? { budgetMs } : {}), onSlice: (done) => { session._rebuildProgress = { done, total: records?.length || 0 }; try { onProgress?.(session._rebuildProgress); } catch { } } });
+      await convertWithCards(mm, records, [...browserCardsFor({ session }), ...GC.ringCards(session._groupCards), ...noticeDues(session)], { artifacts: artifactsOptsOf(session, sessionId, { keeps: true }), of: conv, ...(budgetMs ? { budgetMs } : {}), onSlice: (done) => { session._rebuildProgress = { done, total: records?.length || 0 }; try { onProgress?.(session._rebuildProgress); } catch { } } });
       if (may && !notLoaded && may(session, mm)) { holdQueued(session); return; }   // 主开发 r18345: read from its newest part alone, and that part may not be its list (src/server/short-load.js): NOT loaded, and nothing below is spent on it. Its attach reads the conversation whole
       // lane artifacts-model: the re-derived deliverable rows ∪ the persisted ones (the user's saves) — every card says the merge
       // lane artifacts-registries: ∪ the pages / designs rows from their own stores (a page published twice = one row)
@@ -1118,7 +1122,8 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
       if (typeof mm.sealPendingAsks === 'function') { try { mm.sealPendingAsks(); } catch { } }
       if (session._normalizer === mm) { seedHelperViews(session); notifyAsks(session); }
       browserCardsLate(() => (session._normalizer === mm ? mm : null), { session }, cardsOwed);
-      { const drawn = session._normEpoch, stands = () => session._normEpoch === drawn; helperCardsLate(session, () => (stands() ? session._normalizer : null)); if (mm.helperFilesOwed && artifactHelperLearn) artifactHelperLearn(session, records.filter((r) => r && r.kind === 'subagent'), stands); }
+      { const drawn = session._normEpoch, left = session._letGoAt || null, stands = () => session._normEpoch === drawn && (session._letGoAt || null) === left;   // …of this very conversation: a chat that is cleared goes on with its list, and what was written before it is the one's before (row B-8656)
+        helperCardsLate(session, () => (stands() ? session._normalizer : null)); const files = mm.helperFilesOwed; mm.helperFilesOwed = null; if (files && artifactHelperLearn) artifactHelperLearn(session, files, stands); }
     } finally {
       if (mm._load) mm._load.at = null;   // converted: the table of the records goes, the cards' stays till their lines are known (src/server/card-lines.js loadLines)
       // Even a FAILED rebuild must not lose the records held meanwhile

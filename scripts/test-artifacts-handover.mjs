@@ -10,7 +10,8 @@
 // helper's shape, the chat window's «tail-only display» line never said for a helper, no pool ⇒ no rows, said once; ⑥ B-54e3: WHERE a
 // helper's transcript is, is looked up off the loop too — a listing of the subagents folder and its side files, each read once; a history
 // open lists it once for all the helpers it names, inside its bound; a disk that stands holds neither the loop nor the open; what a look
-// learned stays for the next open (one late at two opens in a row, joined while it is under way) and at the bound; one call at a time in the hub.
+// learned stays for the next open (one late at two opens in a row, joined while it is under way) and at the bound; one call at a time in the hub; ⑦ row B-512b: THE LIST THE HUB KEEPS WAITS FOR NONE OF IT, and learns the files behind its
+// answer (so ① to ⑥ judge the road that waits, a View History's, with the harness's word taken away).
 // Fixtures are invented (a scratch HOME). Run: node scripts/test-artifacts-handover.mjs
 import path from 'node:path';
 import fs from 'node:fs';
@@ -31,7 +32,8 @@ const C = require(path.join(REPO, 'src/adapters/codex.js'));
 // a page of ONE file's paged read can be held on its way to the reader (`pageHeld`): laid before the pool is made, for the pool's door keeps the call it finds
 const POOL = require(path.join(REPO, 'src/safe-fs.js')).SafeFs.prototype, poolCall = POOL.call; let pageHeld = null;
 POOL.call = function (op, p, ...a) { const h = pageHeld; if (!h || op !== 'boundedParsedPage' || !p || p.fp !== h.fp || !(p.start >= h.from)) return poolCall.call(this, op, p, ...a); h.came(); return h.free.then(() => poolCall.call(this, op, p, ...a)); };
-const M = mutantCopies('artifacts-handover', REPO);
+const M = mutantCopies('artifacts-handover', REPO), CLAUDE = require(path.join(REPO, 'src/harnesses')).harnessOf('claude'), WORD = CLAUDE.helperFilesBehind;
+CLAUDE.helperFilesBehind = null;   // ⑦ gives it back
 let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e !== undefined ? ' — ' + JSON.stringify(e) : '')); } return !!c; };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
@@ -529,7 +531,7 @@ console.log('⑤ B-299b: a helper\'s transcript is read OFF the hub\'s loop (the
       return { max: Math.max(0, ...byTurn.values()), ops: [...byTurn.values()].reduce((x, y) => x + y, 0), rows: Object.keys(rows(s)).filter((k) => k.includes('/budget/')).length };
     };
     const pk = await perIteration(REG, 'BK');
-    const PER_OP = "        for (const op of ops) {   // the budget is asked before EACH op (one past the rows' cap costs ~1.1 ms: a 16-op chunk overran it)\n          if (pace.due()) { await pace.turn(); if (!stands(session)) return; }\n          noteOps(session, [op]);\n        }\n";
+    const PER_OP = "        for (const op of ops) {   // the budget is asked before EACH op (one past the rows' cap costs ~1.1 ms: a 16-op chunk overran it)\n          if (pace.due()) { await pace.turn(); if (!goes()) return; }\n          noteOps(session, [op]);\n        }\n";
     const MC = M.load('src/server/artifact-registry.js', anchored(RSRC, PER_OP, "        if (pace.due()) { await pace.turn(); if (!stands(session)) return; }\n        if (ops.length) noteOps(session, ops);\n", 'B-360d the budget per chunk'), 'b360d-perchunk');
     const pc = MC ? await perIteration(MC, 'BKc') : null;
     REG.configure({ activeSessions: () => new Map(), log: quiet });
@@ -664,7 +666,7 @@ console.log('⑤ B-299b: a helper\'s transcript is read OFF the hub\'s loop (the
       return { rows: Object.keys(rows(s)).length, saveDue: timer, writes: writes.length };
     };
     const gn = await goneOf(REG, 'a22');
-    const MG = M.load('src/server/artifact-registry.js', anchored(RSRC, '      await pace.turn();\n      if (!stands(session)) return;\n', '      await pace.turn();\n', 'B-360d no stands after the rows\' first turn'), 'b360d-nostands');
+    const MG = M.load('src/server/artifact-registry.js', anchored(RSRC, '      await pace.turn();\n      if (!goes()) return;\n', '      await pace.turn();\n', 'B-360d no stands after the rows\' first turn'), 'b360d-nostands');
     const gc = MG ? await goneOf(MG, 'a23') : null;
     REG.configure({ activeSessions: () => new Map(), log: quiet });
     ok(gn.rows === 0 && !gn.saveDue && gn.writes === 0, 'B-360d: a conversation removed between the new hops (its helper\'s read ended, the rows not begun) gets NO row and NO save due', gn);
@@ -1007,6 +1009,60 @@ console.log('⑥ B-54e3: WHERE a helper\'s transcript is, is looked up OFF the h
   ok(t2.live === 1 && t2.kept === '1,1,0' && t2.sides === '2', 'RED (the last to end is kept): the third helper is gone from what is kept', t2);
   REG._setHelperPrefetchMsForTest(2000);
   REG.configure({ activeSessions: () => new Map(), log: quiet });
+}
+console.log('⑦ row B-512b: a history that the hub keeps waits for no file of a helper\'s, and learns them behind its answer');
+{
+  const until = async (f) => { for (let i = 0; i < 2000 && !f(); i++) await new Promise((r) => setTimeout(r, 5)); return f(); };
+  REG._setHelperPrefetchMsForTest(60000);   // who waits is seen to wait
+  let nth = 0;
+  /** a helper nobody read yet that wrote one document, its transcript's read held → `how` opens over its records → { first: did it come while the read was held, then, file, cards, ops } */
+  const held = async (word, how) => {
+    CLAUDE.helperFilesBehind = word;
+    const k = ++nth, id = `b7${k}`, doc = `${CWD}/behind-${k}.md`, fp = path.join(SUB, `agent-${id}.jsonl`); let go, there; const came = new Promise((r) => { there = r; });
+    agent(SUB, id, { agentType: 'general-purpose', description: `Late notes ${k}`, toolUseId: `toolu_B7${k}` }, [side(id, `toolu_L7${k}`, 'Write', { file_path: doc, content: '# late\n' }, 71)]);
+    pageHeld = { fp, from: 0, came: () => there(), free: new Promise((r) => { go = r; }) };
+    try {
+      const recs = [use(`toolu_B7${k}`, 'Agent', { description: `Late notes ${k}`, prompt: 'write it', subagent_type: 'general-purpose' }, 70), res(`toolu_B7${k}`, 72, 'written', { toolUseResult: { status: 'completed', agentId: id } }), use(`toolu_C7${k}`, 'Bash', { command: 'ls' }, 73)];
+      let out = 'waits'; const w = how(recs, `B7-${k}`), done = w.open().then(() => { out = 'open'; }); await Promise.race([done, came.then(() => new Promise((r) => setTimeout(r, 400)))]); const first = out;   // (once its read has begun and is held)
+      go(); await done; const file = () => Object.values(w.rows() || {}).filter((r) => r.path === doc).map((r) => `w${r.writes} ${r.via && r.via.name}`).join(); if (first === 'open') await until(file);
+      return { first, file: file(), cards: w.list().filter((m) => m.noticeKind === 'artifact' && m.content[0].path === doc).length, ops: w.ops.map((o) => o.op).join(), told: w.ops[0] || {}, after: (w.list()[w.list().findIndex((m) => m.noticeKind === 'artifact') + 1] || {}).id, recs, w };
+    } finally { go(); pageHeld = null; CLAUDE.helperFilesBehind = null; }
+  };
+  const live = (recs, name) => { const s = mk(name, { _artifacts: null }), ops = []; s._normalizer.onOp((o) => ops.push(o)); return { s, ops, open: () => N.rebuildHistory(s, name, recs), rows: () => s._artifacts, list: () => s._normalizer.messages }; };
+  const read = (recs, name) => { const mm = N.createMessageManager('claude', name); return { ops: [], open: () => N.convertWithCards(mm, recs, [], { artifacts: N.artifactDeriveOpts({ backend: 'claude', cwd: CWD, sessionId: SID }) }), rows: () => mm.derivedArtifacts, list: () => mm.messages }; };
+  const now = await held(WORD, live), was = await held(null, live), view = await held(WORD, read), rash = await held(true, read);
+  ok(WORD === 'list' && now.first === 'open' && now.file === 'w1 Late notes 1' && now.cards === 1 && now.ops === 'create' && now.told.late === true && now.told.before === now.after, 'the list is drawn while the helper\'s transcript is still being read; its file joins the conversation\'s files behind it, once, and its card is told as one of the past, before the call that came after the helper\'s end', { word: WORD, ...now, recs: undefined, w: undefined, told: { ...now.told, message: undefined } });
+  ok(was.first === 'waits' && was.cards === 1, 'RED (without the harness\'s word): the history waits for that read', { first: was.first, cards: was.cards });
+  ok(view.first === 'waits' && view.cards === 1 && rash.first === 'open' && rash.cards === 0, 'a View History, whose list the hub does not keep, waits as ever and has the card at its place; RED (the word for every list): it is drawn without, and nobody tells it later', { view: [view.first, view.cards], rash: [rash.first, rash.cards] });
+  const next = live(now.recs, 'B7-next'); CLAUDE.helperFilesBehind = WORD; await next.open();
+  ok(next.list().some((m) => m.noticeKind === 'artifact' && m.content[0].path === `${CWD}/behind-1.md`) && Object.values(next.rows()).length === 1, 'the next load has read it: the card stands at its place', next.list().map((m) => m.noticeKind || m.role));
+  // …and a chat that is cleared while the transcript is read goes on with another conversation (row B-8656): what the helpers of the one before wrote is not its own, by either door
+  const clears = async (door) => {
+    const k = ++nth, id = `b7${k}`, fp = path.join(SUB, `agent-${id}.jsonl`); let go, there, end = null; const came = new Promise((r) => { there = r; });
+    agent(SUB, id, { agentType: 'general-purpose', description: `Before the clear ${k}`, toolUseId: `toolu_B7${k}` }, [side(id, `toolu_L7${k}`, 'Write', { file_path: `${CWD}/before-${k}.md`, content: 'x' }, 71)]);
+    pageHeld = { fp, from: 0, came: () => there(), free: new Promise((r) => { go = r; }) };
+    const recs = [use(`toolu_B7${k}`, 'Agent', { description: `Before the clear ${k}`, prompt: 'write it', subagent_type: 'general-purpose' }, 70), res(`toolu_B7${k}`, 72, 'written', { toolUseResult: { status: 'completed', agentId: id } })];
+    try { const s = mk(`B7-${k}`, { _artifacts: null }), wait = await door(s, recs, (p) => { end = p; }); await came; Object.assign(s, { _letGoAt: 5000 + k, _artifacts: null }); go(); await (end || wait()); return Object.keys(s._artifacts || {}).length; } finally { go(); pageHeld = null; }
+  };
+  const load = (judged) => async (s, recs, tell) => { N.setArtifactHelperSource(REG.helperOps, REG.helperPrefetch, (x, asks, same) => { const p = REG.learnHelpers(x, asks, judged ? same : () => true); tell(p); return p; }); await N.rebuildHistory(s, s.name, recs); return null; };
+  const ends = (reg) => async (s, recs) => { reg.configure({ activeSessions: () => new Map(), log: quiet }); for (const r of recs) reg.observe(s, r); return () => reg.helperSettled(s); };
+  const REGS = 'src/server/artifact-registry.js', deafReg = M.load(REGS, anchored(fs.readFileSync(path.join(REPO, REGS), 'utf8'), 'goes = () => stands(session) && (session._letGoAt || null) === left;', 'goes = () => stands(session);', 'the clear unheard'), 'clear-unheard');
+  CLAUDE.helperFilesBehind = WORD; const cleared = [await clears(load(true)), await clears(ends(REG))], unheard = [await clears(load(false)), await clears(ends(deafReg))];
+  ok(cleared.join() === '0,0' && unheard.join() === '1,1', 'the chat is cleared while a helper\'s transcript is read, behind a load or at the helper\'s end: the conversation that begins there has none of its files; RED (the clear unheard): it has', { cleared, unheard });
+  N.setArtifactHelperSource(REG.helperOps, REG.helperPrefetch, REG.learnHelpers); REG.configure({ activeSessions: () => new Map(), log: quiet });
+  // a run: its end names the call alone, and which run that was is said by the record that started it
+  const run = async (reg) => {
+    const k = ++nth, wf = `wf_late${k}`, dir = path.join(SUB, 'workflows', wf); fs.mkdirSync(dir, { recursive: true });
+    agent(dir, `r7${k}`, { agentType: 'workflow-agent', description: 'late tables' }, [side(`r7${k}`, `toolu_R7${k}`, 'Write', { file_path: `${CWD}/tables-${k}.md`, content: 't' }, 81)]);
+    N.setArtifactHelperSource(reg.helperOps, reg.helperPrefetch, reg.learnHelpers); reg.configure({ activeSessions: () => new Map(), log: quiet });
+    const w = live([use('toolu_X', 'Bash', { command: 'ls' }, 79), res(`toolu_WF${k}`, 80, `Workflow launched. Run ID: ${wf}`), note(`toolu_WF${k}`, 82)], `B7-${k}`); let told = null; const learn = reg.learnHelpers;
+    N.setArtifactHelperSource(reg.helperOps, reg.helperPrefetch, (...a) => { told = a[1].length; const p = learn(...a); w.end = p; return p; }); await w.open(); await w.end;
+    return [told, Object.keys(w.rows() || {}).length];
+  };
+  const whole = await run(REG), half = await run(M.load('src/server/artifact-registry.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/artifact-registry.js'), 'utf8'), ' || runs.size > known) asks.push(rec);', ') asks.push(rec);', 'the start left out'), 'no-start'));
+  N.setArtifactHelperSource(REG.helperOps, REG.helperPrefetch, REG.learnHelpers); REG.configure({ activeSessions: () => new Map(), log: quiet }); CLAUDE.helperFilesBehind = WORD;
+  ok(whole.join() === '2,1' && half.join() === '1,0', 'a workflow\'s run: the record that started it goes along with its end, and of the third record nothing is asked; RED (the end alone): whose run it was is not known, and its files are never learned', { whole, half });
+  REG._setHelperPrefetchMsForTest(2000);
 }
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} — ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

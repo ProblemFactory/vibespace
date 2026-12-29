@@ -99,7 +99,8 @@ console.log('— ① a live conversation: its history first');
     'the card comes behind it, drawn once, in that very row, its answer in it', { edits: mine.length, row: row.taskInfo });
   const wrote = () => Object.values(s._artifacts || {}).filter((r) => /report\.md$/.test(r.path || ''));
   await until(() => wrote().length === 1); await sleep(20);
-  ok(S_(ids(mm)) === S_(before) && !ops.some((o) => o.op === 'create' || o.op === 'move'), 'nothing is added and nothing moves', { before: before.length, now: mm.messages.length, ops: ops.map((o) => o.op) });
+  const laid = ops.filter((o) => o.op === 'create');   // the card of the file that the helper wrote, at its own moment (row B-512b)
+  ok(laid.length === 1 && laid[0].late === true && laid[0].message.noticeKind === 'artifact' && S_(ids(mm).filter((x) => x !== laid[0].message.id)) === S_(before) && !ops.some((o) => o.op === 'move'), 'beside the card of the file that the helper wrote nothing is added, and nothing moves', { before: before.length, now: mm.messages.length, ops: ops.map((o) => o.op) });
   ok(!frames.some((f) => f.type === 'subagent-message') && s.subagentBuffers.get(S).length === 13, 'that helper\'s thirteen steps wait where its card opens them, and none is told as news of a helper that works');
   ok(wrote().length === 1 && wrote()[0].via && wrote()[0].via.kind === 'subagent' && wrote()[0].writes === 1 && wrote()[0].firstAt === Date.parse('2026-10-21T14:32:31.950Z'), 'what it wrote stands among the conversation\'s files, of the time of its start, counted once', wrote());
   const again = await BF.afterTurn(s, {});
@@ -386,7 +387,7 @@ console.log('— ⑨ the files of helpers that ended before');
     } finally { CX.readJsonlBoundedParsedPagedAsync = real; REG._setHelperPrefetchMsForTest(2000); H.helperFilesBehind = true; }
   };
   const now = await scene(true), red = await scene(false);
-  ok(H.helperFilesBehind === true && now.first === 'out' && now.row && now.files === '1' && now.ops === '', 'the history goes out with that helper\'s card while its transcript is still being read; what it wrote joins the conversation\'s files behind it, once, and no card is laid', now);
+  ok(H.helperFilesBehind === true && now.first === 'out' && now.row && now.files === '1' && now.ops === 'create', 'the history goes out with that helper\'s card while its transcript is still being read; what it wrote joins the conversation\'s files behind it, once, and its card its place among the others', now);
   ok(red.first === 'waiting', 'RED (without the harness\'s word): the history waits for that read', red);
 }
 

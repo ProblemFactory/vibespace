@@ -618,6 +618,7 @@ module.exports = {
   compactionSaid: Object.freeze({ words: ['"rewound":true'], of: (r) => { const a = (r && r.type === 'control_response' && r.response) || {}; return a.response && a.response.rewound === true && String(a.request_id).startsWith('vsr-') ? { id: a.request_id } : null; } }),
   artifactsOf: require('./artifacts-of.js').claude, // lane artifacts-model: Write / Edit / MultiEdit / NotebookEdit → the deliverable rows (src/artifacts.js)
   helperTranscriptsOf: require('./helper-transcripts.js').claude, // lane artifacts-handover: a Task / workflow agent's own transcript at its end → the parent's rows (via: subagent)
+  helperFilesBehind: 'list',   // row B-512b: the list the hub keeps does not wait for those transcripts, it learns their files behind the answer; a View History does (nobody could tell it later: its cards of them stand from the first)
   // CONTEXT INJECTION strategy (S6): the CLI's own hooks carry task context
   // (SessionStart), per-prompt notices (UserPromptSubmit) and the stop-time
   // bookkeeping nudge (Stop); SessionStart output is honoured, so the
