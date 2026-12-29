@@ -597,12 +597,16 @@ function opsOver(getDeps) {
   }
   /** A RESTART WAITS FOR WHAT ITS OWN PAGE HAS JUST SAVED (row B-d14f), and then goes by this hub's list. A save comes by a request, a start by the socket, so what a page names otherwise than the list has it is a press on its way, or its list is an older one: another page saved since, or this hub itself. The page says
    *  which (`savedPicks.own`: the number of its last such save that is on its way, '' = none). Once that one has been judged the list holds all that this page knows of, and it is the word for the effort and the account; one that was refused is in no list, and nothing starts on it. A stricter mode goes over a wider one
-   *  as ever (`heard`), and a wider one that the page does not show is not taken. Not come within SAVES_WAIT_MS, a list that is held, a page from before this: the word of the sender, as before */
+   *  as ever (`heard`), and a wider one that the page does not show is not taken; one that this page had on its way, and that is not in the list, gives way to the list's only where it is the wider (`waited`, restartNote). Not come within SAVES_WAIT_MS, a list that is held, a page from before this: the word of the sender, as before.
+   *  The new run knew what was saved until that wait was over: its note says so (`at`), or its own pick would read as one made since it began */
   const SAVES_WAIT_MS = 3000;
   async function savesHeard(data) {
-    const { own } = data.savedPicks || {}, a = data._savedAsked, d = D(); if (typeof own !== 'string' || !a || a.hub || a.wall || typeof d.savesJudged !== 'function') return;
-    if (own && !(await d.savesJudged(own, SAVES_WAIT_MS))) { console.log(`[session] ${String(data.resumeId).slice(0, 8)}: the restart goes by what its page says is saved: that page's own save has not come in ${SAVES_WAIT_MS / 1000} s`); return; }
-    a.at.effort = a.at.account = a.t; if (own) data.savedPicks = { ...data.savedPicks, heard: true };
+    const { own } = data.savedPicks || {}, a = data._savedAsked, d = D(), named = (data.restartOf || {}).states, states = Array.isArray(named) ? named : []; if (typeof own !== 'string' || !a || a.hub || a.wall || typeof d.savesJudged !== 'function') return;
+    const came = own ? await d.savesJudged(own, SAVES_WAIT_MS) : true, t = own ? d.savedClock() : a.t;
+    if (!came) console.log(`[session] ${String(data.resumeId).slice(0, 8)}: the restart goes by what its page says is saved: ${came === null ? 'it names its own save by no number' : `that page's own save has not come in ${SAVES_WAIT_MS / 1000} s`}`);
+    if (!came || t === null) return;   // (null: the list is held by now)
+    for (const k of ['effort', 'account']) if (!states.includes(k)) a.at[k] = t;
+    a.waited = !!own;
   }
   const FIELD = { permission: 'permissionMode', effort: 'effort', account: 'accountId' };
   /** THE RUN A RESTART NAMES, with its note as it stands at this moment, and what the restart names of the list as that reads NOW (src/ws-create.js): a wait later, or where the pages had not heard of it yet. What the press itself states stays.
@@ -630,6 +634,7 @@ function opsOver(getDeps) {
       if (free && !('permission' in a.at) && inOrder(program, said.permission, s.is.permission) > 0) over(); }
       for (const k of Object.keys(FIELD)) if ((a.hub || k in a.at) && !states.includes(k) && said[k] !== s.is[k]) lay(k); }
     if (heard && free && said.permission !== s.is.permission && [said.permission, run ? run.permission : ''].some((mode) => inOrder(program, mode || '', s.is.permission) > 0)) lay('permission');   // (that page has no word of its own on the way: what it names is an older list, and the pick it has not heard of is stricter than that mode, or than the one the run goes on in: where nothing was saved, that is the instance's own)
+    else if (a && a.waited && !heard && said && free && said.permission !== s.is.permission && inOrder(program, said.permission || (run ? run.permission : ''), s.is.permission) > 0) lay('permission');   // (row B-d14f: that page's own word was waited for and is not in the list: superseded, or refused. A wider one gives way; a stricter one that the page shows stands, whatever the run was in)
     const is = run && run.saved ? noteFollows(run.saved, onItsWay(run, s, own), own, paidIn(run)) : null, left = since !== null && !s.plan && (endedHere || (!s.file.permission && s.at.permission > since));
     const by = judged(is, run && run.backend, run && run.permission), first = by && said ? firstOf(by, s) : null, saved = by && (left || first) ? { ...by, ...(left ? { permission: null } : {}) } : by;   // (`left`, row B-4e07: somebody named a mode since the plan of that run began, the very one beneath it too, or «Default»: that plan is over in the list, and so it is for this start. A settings file that says each one once more is none)
     if (said && free) { if (saved && saved.permission === null && (!endedHere || s.at.permission > since) && inOrder(program, said.permission, s.is.permission) > 0) over(); if (said.permission) data.permissionMode = said.permission; }   // (…and the mode a sender names is the one it says is saved, where one is)

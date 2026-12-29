@@ -1616,11 +1616,11 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
       return led.has(id) || (short || !Number.isInteger(_savedAt.followed) ? null : false);
     } };
   };
-  /** HOW FAR THE SAVES OF EACH PAGE HAVE BEEN JUDGED IN THIS LIFE (row B-d14f), taken, held or refused: a page sends them in their order, by number. `savesJudged(number, ms)` → true once that one has been, false where it has not come by then: a start waits for what its own page has just saved */
+  /** HOW FAR THE SAVES OF EACH PAGE HAVE BEEN JUDGED IN THIS LIFE (row B-d14f), taken, held or refused: a page sends them in their order, by number. `savesJudged(number, ms)` → true once that one has been, false where it has not come by then, null: that is no number. A start waits for what its own page has just saved */
   const judgedTo = new Map(), judgeWaits = new Set();
   const noteJudged = (page, n) => { const had = judgedTo.get(page) || 0; judgedTo.delete(page); judgedTo.set(page, Math.max(had, n)); if (judgedTo.size > 500) judgedTo.delete(judgedTo.keys().next().value); for (const w of [...judgeWaits]) w(); };
   router.savesJudged = (batch, ms) => new Promise((resolve) => {
-    const id = UO.parseBatch(batch), done = () => !!id && (judgedTo.get(id.page) || 0) >= id.seq; if (!id || done()) return resolve(done());
+    const id = UO.parseBatch(batch), done = () => !!id && (judgedTo.get(id.page) || 0) >= id.seq; if (!id || done()) return resolve(id ? true : null);
     const end = (v) => { clearTimeout(t); judgeWaits.delete(look); resolve(v); }, look = () => { if (done()) end(true); }, t = setTimeout(() => end(false), ms); judgeWaits.add(look);
   });
   /** …which writing of the list that is; null: held unread · the list's own clock, for that note: now, or a moment told by the machine's (`at`) → null: the list is held unread, and its clock is in the file */
