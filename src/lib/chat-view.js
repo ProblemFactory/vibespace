@@ -1135,6 +1135,10 @@ class ChatView {
         else if (this._windowEnd < this._total) this._extendBottom();
       } else if (e.deltaY && this._wheelCarryDir && (e.deltaY < 0) !== (this._wheelCarryDir === 'up')) {
         this._clearWheelCarry('reversal'); // a reversal cancels a carried notch
+      } else if (over > 0 && this._notchGoes() && (e.deltaY < 0 ? this._hasEarlier() : this._teleported || this._windowEnd < this._total)) {
+        // THE ROOM READ IS LONG ENOUGH AND YET SPOKEN FOR (主开发 r19125): the notch before still has some of it to go, and is seen to move the
+        // list. What is left over is kept, and no more: the page is asked as ever, where the scroll that runs comes near the edge
+        this._addWheelCarry(e.deltaY < 0 ? 'up' : 'down', over);
       }
     }, { passive: true });
 
@@ -4607,12 +4611,13 @@ class ChatView {
    *  THE PAGE WRITES THE LIST'S PLACE TOO, and that is no way of the browser's (主开发 r19073: a landing went 6000 px the other way while the browser
    *  scrolled 61; they were never taken off, and the next page's edge gave them a second time). So the page's own way is known apart (`_ownMove`).
    *  Whether the browser goes on with a scroll over such a write nobody says: what it still had to do then (`cut`) lives by its own time, never renewed
-   *  by the next notch, unless the list goes on before another notch is turned: then nothing was cut */
+   *  by the next notch, unless the list goes on before another notch is turned: then nothing was cut.
+   *  (`goesAt`: _notchGoes) */
   _overNotch(dir, px, room) {
     if (!(px > 0)) return 0;
     const st = this._messageList.scrollTop, g = this._geomSeen, told = this._toldAt(), was = told + (this._ownMove || 0), now = Date.now(), before = g ? Math.max(0, dir === 'up' ? was - st : st - was) : 0;
     let rest = this._notchRest;
-    if (!rest || rest.dir !== dir || now - Math.max(rest.at, g ? g.t : 0) > NOTCH_REST_MS) rest = this._notchRest = { dir, px: 0, at: now, cut: 0, cutAt: 0, turned: true };
+    if (!rest || rest.dir !== dir || now - Math.max(rest.at, g ? g.t : 0) > NOTCH_REST_MS) rest = this._notchRest = { dir, px: 0, at: now, cut: 0, cutAt: 0, turned: true, goesAt: 0 };
     if (rest.cut && now - rest.cutAt > NOTCH_REST_MS) { rest.px -= rest.cut; rest.cut = 0; }
     const had = this._landingFrame && room >= px ? (!g ? 0 : dir === 'up' ? told : g.sh - told - g.ch) : room + before;
     const takes = Math.min(px, Math.max(0, had - rest.px));
@@ -4624,11 +4629,14 @@ class ChatView {
     const rest = this._notchRest, st = this._messageList.scrollTop, own = this._ownMove || 0, was = this._toldAt() + own;
     if (this._geomSeen && rest) {
       const went = Math.max(0, rest.dir === 'up' ? was - st : st - was);
-      rest.px = Math.max(0, rest.px - went); rest.cut = went > 0 && !rest.turned ? 0 : Math.min(rest.cut, rest.px);
+      rest.px = Math.max(0, rest.px - went); if (went > 0) rest.goesAt = rest.px >= 1 ? Date.now() : 0; rest.cut = went > 0 && !rest.turned ? 0 : Math.min(rest.cut, rest.px);
       if (rest.px > 0 && (Math.abs(own) >= 1 || this._pinned)) { if (!rest.cut) rest.cutAt = Date.now(); rest.cut = rest.px; rest.turned = false; }   // (a pinned view does not read its own way: _ownWrite)
     }
     this._toldY = st; this._ownMove = 0;
   }
+  /** Is the list seen to move by the notches told before, with some of it still to go, and nothing that may have cut it? Asked by time, for notches come here
+   *  too that never move it: those turned on over a card's own block in the gesture that brought it to its end */
+  _notchGoes() { const rest = this._notchRest; return !!rest && rest.goesAt > 0 && !rest.cut && Date.now() - rest.goesAt <= NOTCH_REST_MS; }
   /** Where the last scroll was told, to the part of a px (`_geomSeen` holds whole ones: every small step of a trackpad would leave its part behind) */
   _toldAt() { const g = this._geomSeen, y = this._toldY; return !g ? 0 : Math.round(y) === g.st ? y : g.st; }
   /** The page is about to write the list's place itself (its writers stamp first, `_traceExpect`; the wheel's listener asks by itself): how far that went is read

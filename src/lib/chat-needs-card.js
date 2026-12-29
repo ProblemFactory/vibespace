@@ -920,6 +920,7 @@ export class NeedsCards {
     // misses ABOVE (scrollTop clamped at 0) stays missed — and is measured just below
     const tail = list.lastElementChild, pad = parseFloat(getComputedStyle(list).paddingBottom) || 0;
     const end = tail ? view._toListPx(tail.getBoundingClientRect().bottom - lr.top) - list.clientTop + list.scrollTop + pad : list.scrollHeight;   // the rect's part in layout px, as the rest
+    view._ownWrite?.();   // the write below is the page's own way, not the wheel's (chat-view.js _overNotch)
     const room = Math.min(list.scrollHeight, end) - list.clientHeight - list.scrollTop;
     if (move > room + 1) this._lend(list, Math.ceil(move - room), el);
     if (Math.abs(move) > 1) list.scrollTop += move;
