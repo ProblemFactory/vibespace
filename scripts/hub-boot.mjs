@@ -625,9 +625,9 @@ export function startHub({ root, tree, port, env = process.env, nodeArgs = [], a
     async ready({ ms = 120000, path: p = '/api/home' } = {}) {
       const until = Date.now() + ms, own = ownLine(port);
       for (;;) {
-        const refusedLine = own.test(childLog()) ? socketBaseRefusedLine(childLog()) : null;   // 主开发 r10069: the hub refused its socket folder
+        const text = childLog(), up = own.test(text), refusedLine = up ? socketBaseRefusedLine(text) : null;   // 主开发 r10069: the hub refused its socket folder. ONE reading of its log answers both questions: with one for each, a hub that says both lines between the two was ready
         if (refusedLine) { if (!hub.notReady) hub.notReady = `HARNESS (主开发 r10069): the hub REFUSED the socket folder it was handed — its own line: «${refusedLine.trim()}» — a red of the start (its browsers would fall back to the machine's shared short folder)`; return false; }
-        if (own.test(childLog())) { try { await fetch(hub.url(p)); return true; } catch { /* its line said, its answer not yet */ } }
+        if (up) { try { await fetch(hub.url(p)); return true; } catch { /* its line said, its answer not yet */ } }
         if (child.exitCode !== null || child.signalCode) {
           if (await rebootTaken()) continue;
           if (!hub.notReady) hub.notReady = `the hub ended before it was ready (code ${child.exitCode}, signal ${child.signalCode}${own.test(childLog()) ? '; after its listening line' : '; before its listening line'}) — its last words: ${childLog().trim().split('\n').slice(-3).join(' ⏎ ').slice(0, 300)}`;
