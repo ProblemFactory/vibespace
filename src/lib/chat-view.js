@@ -7099,19 +7099,13 @@ class ChatView {
 
     // lane exit-calls-in-history: the live Machines card upgraded THIS pending Bash call (message-manager `exitCard`) — the
     // call is re-drawn as its machine card (renderToolMsg → exitCallCardOf), never a second card
-    if ('exitCard' in fields && !fields.status) {
-      const el = this._elements.get(id);
-      if (el && msg.role === 'tool') { const newEl = this._renderers.renderToolMsg(msg); if (newEl) this._swapMessageEl(el, newEl, id); }
-      return;
-    }
-
-    // row B-512b: the row of a start whose helper's card was still being read: here is the card, or the word that there is none. The rows of the last
-    // screen may all change within seconds of an opening, so the reader who went up is held in place. (A helper that still works has no end for a
-    // status: the redraw below never looks at one)
-    if ('cardReading' in fields) {
+    // …and row B-512b: the row of a start whose helper's card was still being read: here is the card, or the word that there is none. The rows of the last
+    // screen may all change within seconds of an opening, so the reader who went up is held in place, and not by a row that the window's top edge cuts: it
+    // is the one that goes. (A helper that still works has no end for a status: the redraw below never looks at one)
+    if (('exitCard' in fields && !fields.status) || 'cardReading' in fields) {
       const el = this._elements.get(id), newEl = el && msg.role === 'tool' ? this._renderers.renderToolMsg(msg) : null, put = () => this._swapMessageEl(el, newEl, id);
-      if (newEl && this._pinned) { put(); this._scrollToBottom(); }
-      else if (newEl) { this._withViewportAnchor(put, el.offsetTop < this._messageList.scrollTop ? [el] : null); this._scheduleScrollBtnSync(); }   // (a row that the window's top edge cuts holds nobody's place: it is the one that goes)
+      if (newEl && (!('cardReading' in fields) || this._pinned)) put(); else if (newEl) { this._withViewportAnchor(put, el.offsetTop < this._messageList.scrollTop ? [el] : null); this._scheduleScrollBtnSync(); }
+      if (newEl && 'cardReading' in fields && this._pinned) this._scrollToBottom();
       return;
     }
 

@@ -3097,8 +3097,8 @@ function registerWsHandler(wss, ctx) {
             if (look.held) require('./transcript-service').markNotLooked(sm);   // row B-0577: nor a history nobody looked at drawn as the whole of it
             const mm = createMessageManager(data.backend || 'claude', data.sessionId || 'view', { threadId: backendSessionId }); // the rendered conversation's id (codex ledger key)
             if (sm.fromStart === false) mm.recordsFromStart = false;   // as rebuildHistory says it for a live window: what a rewind took back may lie above these records
-            mm.cardsLate = 'ask';   // …and a helper's card that is still being read: its row says so, and the window asks for it (`cards-ask`)
             const viewStamp = sm._residentStart || null;
+            mm.cardsLate = 'ask';   // row B-512b: a helper's card that is still being read: its row says so, and the window asks for it (`cards-ask`)
             { const home = require('./normalizers').browserCardsReady(); if (home) { await home; if (ws.readyState !== WS_OPEN) break; } }   // 主开发 r15273 (4): the browser record's first read — its cards are placed by time, so the view waits for them (bounded)
             const cardsOwed = browserCardsOwed();
             // E8 unit 11 (主开发 r16307): THE WINDOW's OWN LIST, kept with its stamp as this answer lays it (src/view-list.js): its later pages, its minimap and its search count in it, whatever the

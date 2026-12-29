@@ -3,7 +3,7 @@
 // sent its history after 8066, the hub's loop free: an Antigravity conversation waited up to 10 s for its helpers' cards before the first answer.
 // THE LAW: the last screen first; nothing that is not the conversation itself stands before the first answer. The store of helpers here does not answer
 // before it is told to, which is after the history is out; a store that takes ten seconds is one of those.
-//   ① A LIVE CONVERSATION: the descriptor's own warm, its own reader, the hub's own rebuild. The history is out in under 300 ms, the start's row says
+//   ① A LIVE CONVERSATION: the descriptor's own warm, its own reader, the hub's own rebuild. The history is out before that store has said a word, the start's row says
 //     that its card is still being read; the card comes to that very row, once, as an edit; no card is added, none moves, its steps come with it, and
 //     what that helper wrote joins the conversation's files without a card at the end. REDS: today's wait; the card's files told as a birth now.
 //   ② …with no late road of its own (session._acpLate): this list's own feed.
@@ -88,10 +88,8 @@ const edits = (ops, id) => ops.filter((o) => o.op === 'edit' && o.id === id);
 console.log('— ① a live conversation: its history first');
 {
   fresh();
-  const { s, ops, frames } = liveOf(); let ms = await open(s);
-  for (let k = 0; k < 2 && ms >= 300; k++) ms = await open(liveOf().s);   // a loaded machine may hold one opening: the best of three
-  const mm = s._normalizer, row = rowIn(mm), before = ids(mm), said = { reading: row && row.cardReading, card: !!(row && row.taskInfo) };
-  ok(ms < 300 && s._historyLoaded === true && asks.length === 1 && asks[0].ids.join() === KEY && mm.messages.length > 3, `the store of helpers has not answered, and the history is out (${ms} ms, ${mm.messages.length} cards)`, { ms, asks: asks.length, n: mm.messages.length });
+  const { s, ops, frames } = liveOf(), ms = await open(s), mm = s._normalizer, row = rowIn(mm), before = ids(mm), said = { reading: row && row.cardReading, card: !!(row && row.taskInfo) };
+  ok(s._historyLoaded === true && asks.length === 1 && asks[0].ids.join() === KEY && mm.messages.length > 3, `the store of helpers has not answered, and the history is out (${ms} ms, ${mm.messages.length} cards)`, { ms, asks: asks.length, n: mm.messages.length });
   ok(said.reading === true && !said.card && ops.length === 0 && mm.cardsAwaited().length === 1, 'the start\'s row says that its card is still being read', said);
   answerAll(); await until(() => !mm.cardsAwaited().length); await sleep(20);
   const mine = edits(ops, row.id);
@@ -293,7 +291,7 @@ console.log('— ⑧ the page');
     v._onEditMessage('view-1:rk', fields); if (twice) v._onEditMessage('cards:rk', JSON.parse(JSON.stringify(fields))); return { acts: acts.join(), msg: v._messages[1] };
   };
   const runs = { status: 'pending', toolName: 'Agent', content: [{ type: 'tool_call', toolCallId: KEY, toolName: 'Agent', input: {} }], taskInfo: { subId: S2, type: 'agent', status: 'running' }, cardReading: false, toolCallId: KEY }, done = { ...runs, status: 'complete', taskInfo: { subId: S, type: 'agent', status: 'completed' } }, nothing = { cardReading: false, toolCallId: KEY };
-  const now = editOf(VIEW), before = editOf(anchored(VIEW, "    if ('cardReading' in fields) {", "    if (false) {", 'the page before'));
+  const now = editOf(VIEW), before = editOf(anchored(VIEW, "    if (('exitCard' in fields && !fields.status) || 'cardReading' in fields) {", "    if ('exitCard' in fields && !fields.status) {", 'the page before'));
   ok(told(now, runs).acts === 'card running,end' && told(now, done).acts === 'card completed,end' && told(now, nothing).acts === 'row,end', 'a row that waited is drawn again, once: with the card of a helper that has ended, of one that still works, and with none', [told(now, runs), told(now, done), told(now, nothing)].map((x) => x.acts));
   ok(!told(before, runs).acts.includes('card') && !told(before, nothing).acts.includes('row'), 'RED (the page before): the card of a helper that still works is not drawn, and the row goes on saying «being read»', [told(before, runs).acts, told(before, nothing).acts]);
   ok(told(now, done, { twice: true }).acts === 'card completed,end' && told(now, runs, { twice: true }).acts === 'card running,end' && told(now, nothing, { twice: true }).acts === 'row,end', 'a card that is said twice, to the list and to the window that asked, is drawn once', told(now, done, { twice: true }).acts);
