@@ -24,6 +24,9 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   --title-height: 32px; --toolbar-height: 40px; --taskbar-height: 44px;
   --shadow-window: 0 8px 32px rgba(0,0,0,0.4); --shadow-active: 0 12px 40px rgba(0,0,0,0.5);
   --transition: 0.15s ease;
+  /* WHAT A FADE MOVES, by name (主开发 r19463): never «all». With «all» every property that changes starts a fade of its own, and a switch of
+     desktops changes `visibility` in every window: hundreds of fades nobody sees. What moves something else names it beside its own time */
+  --moves: color var(--transition), background-color var(--transition), border-color var(--transition), opacity var(--transition), transform var(--transition), box-shadow var(--transition), filter var(--transition);
   --terminal-bg: #12122a; --terminal-fg: #e4e4e8; --terminal-cursor: #2dd4bf;
   /* a document page is PAPER in every theme (the Word viewer; no theme overrides it) */
   --paper: #ffffff;
@@ -131,7 +134,7 @@ html, body {
 .session-items { padding: 0 6px; }
 .session-item-card {
   padding: 5px 8px; margin: 2px 0; border-radius: var(--radius-sm);
-  border: 1px solid var(--border); cursor: pointer; transition: all var(--transition);
+  border: 1px solid var(--border); cursor: pointer; transition: var(--moves);
   position: relative;
 }
 .session-item-card:hover { background: var(--bg-hover); border-color: var(--border-active); }
@@ -452,7 +455,7 @@ html, body {
   margin-left: auto; width: 20px; height: 20px; padding: 0; flex: none;
   display: inline-flex; align-items: center; justify-content: center;
   background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius-sm);
-  color: var(--text-secondary); font-size: 12px; cursor: pointer; transition: var(--transition);
+  color: var(--text-secondary); font-size: 12px; cursor: pointer; transition: var(--moves);
 }
 .usage-refresh-btn:hover { border-color: var(--accent); color: var(--accent); }
 .usage-refresh-btn.usage-refresh-spin { pointer-events: none; }
@@ -713,7 +716,7 @@ html, body {
 .session-detail-mid-truncate { display: flex !important; min-width: 0; gap: 0 !important; }
 .mid-truncate-head { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .mid-truncate-tail { flex-shrink: 0; white-space: nowrap; }
-.session-detail-copyable { cursor: pointer; border-radius: 2px; padding: 0 2px; transition: all 0.15s; }
+.session-detail-copyable { cursor: pointer; border-radius: 2px; padding: 0 2px; transition: var(--moves); }
 .session-detail-copyable:hover { background: var(--bg-hover); color: var(--text); }
 .session-detail-tooltip {
   position: absolute; bottom: calc(100% + 2px); right: 0;
@@ -733,7 +736,7 @@ html, body {
 .session-detail-btn {
   background: var(--bg-input); border: 1px solid var(--border); color: var(--text-secondary);
   font-size: 10px; padding: 2px 8px; border-radius: var(--radius-sm); cursor: pointer;
-  transition: all var(--transition);
+  transition: var(--moves);
 }
 .session-detail-btn:hover { background: var(--bg-hover); color: var(--text); border-color: var(--border-active); }
 .session-detail-btn-primary {
@@ -750,7 +753,7 @@ html, body {
   padding: 2px 5px; font-size: 10px; cursor: pointer; border: 1px solid var(--accent);
   border-top-right-radius: var(--radius-sm); border-bottom-right-radius: var(--radius-sm);
   border-top-left-radius: 0; border-bottom-left-radius: 0;
-  background: var(--accent-dim); color: var(--accent-hover); transition: all var(--transition);
+  background: var(--accent-dim); color: var(--accent-hover); transition: var(--moves);
 }
 .session-resume-drop:hover { background: var(--accent); color: var(--accent-fg); }
 .session-resume-drop.session-find-drop { background: transparent; color: var(--text-dim); border-color: var(--border); }
@@ -844,7 +847,7 @@ html, body {
 }
 .folder-add-btn {
   background: transparent; border: none; color: var(--text-dim); cursor: pointer;
-  font-size: 14px; padding: 0 4px; border-radius: 3px; opacity: 0; transition: all var(--transition); margin-left: auto;
+  font-size: 14px; padding: 0 4px; border-radius: 3px; opacity: 0; transition: var(--moves); margin-left: auto;
 }
 .folder-header:hover .folder-add-btn { opacity: 1; }
 .folder-add-btn:hover { color: var(--accent-hover); background: var(--bg-hover); }
@@ -856,7 +859,7 @@ html, body {
 .status-quick-tab {
   flex: 1; padding: 2px 0; border: none; border-radius: var(--radius-sm);
   background: transparent; color: var(--text-dim); font-size: 9px; font-weight: 600;
-  cursor: pointer; transition: all var(--transition); text-align: center; letter-spacing: 0.3px;
+  cursor: pointer; transition: var(--moves); text-align: center; letter-spacing: 0.3px;
 }
 .status-quick-tab:hover { background: var(--bg-hover); color: var(--text); }
 .status-quick-tab.active { background: var(--bg-hover); color: var(--tab-color, var(--text)); }
@@ -875,7 +878,7 @@ html, body {
 .icon-btn {
   background: transparent; border: none; color: var(--text-secondary); cursor: pointer;
   width: 28px; height: 28px; min-width: 24px; border-radius: var(--radius-sm); display: flex; align-items: center; /* a squeezed row keeps 24 (lane desktop-small P2-6: Sort was 23×28) */
-  justify-content: center; font-size: 14px; transition: all var(--transition);
+  justify-content: center; font-size: 14px; transition: var(--moves);
 }
 .icon-btn:hover { background: var(--bg-hover); color: var(--text); }
 
@@ -1075,13 +1078,13 @@ body.customize-mode #toolbar > .toolbar-center { flex-wrap: wrap; row-gap: 4px; 
 .layout-btn {
   background: transparent; border: 1px solid transparent; color: var(--text-secondary);
   width: 28px; height: 26px; border-radius: var(--radius-sm); cursor: pointer;
-  display: flex; align-items: center; justify-content: center; transition: all var(--transition);
+  display: flex; align-items: center; justify-content: center; transition: var(--moves);
 }
 .layout-btn:hover { background: var(--bg-hover); color: var(--text); border-color: var(--border); }
 .toolbar-action {
   background: color-mix(in srgb, var(--accent) 10%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
   color: var(--accent-hover); padding: 0 10px; border-radius: var(--radius-sm);
-  cursor: pointer; font-size: 11px; font-weight: 500; white-space: nowrap; transition: all var(--transition);
+  cursor: pointer; font-size: 11px; font-weight: 500; white-space: nowrap; transition: var(--moves);
   /* uniform height + true vertical centering: inline SVGs are baseline-aligned
      by default, so icon+text buttons rendered taller than text-only ones and
      the icons sat low relative to their labels */
@@ -1107,7 +1110,7 @@ body.customize-mode #toolbar > .toolbar-center { flex-wrap: wrap; row-gap: 4px; 
 #snap-indicator {
   display: none; position: absolute; background: var(--accent-dim);
   border: 2px solid var(--accent); border-radius: var(--radius); z-index: 9990;
-  pointer-events: none; transition: all 0.12s ease;
+  pointer-events: none; transition: left 0.12s ease, top 0.12s ease, width 0.12s ease, height 0.12s ease;
 }
 
 /* Shake-to-bypass-snap: cursor-following badge + a dashed window outline while
@@ -1207,7 +1210,7 @@ body.wm-dragging .window iframe, body.wm-dragging .window canvas, body.wm-draggi
 .win-btn {
   width: 24px; height: 24px; border: none; background: transparent; color: var(--text-dim);
   border-radius: 3px; cursor: pointer; display: flex; align-items: center;
-  justify-content: center; font-size: 10px; transition: all var(--transition); line-height: 1;
+  justify-content: center; font-size: 10px; transition: var(--moves); line-height: 1;
 }
 .win-btn:hover { background: var(--hover-overlay); color: var(--text); }
 .win-close:hover { background: var(--red); color: #fff; }
@@ -1293,7 +1296,7 @@ body.wm-dragging .window iframe, body.wm-dragging .window canvas, body.wm-draggi
   background: none; border: none; color: var(--text-dim); cursor: pointer;
   font-size: 9px; width: 16px; height: 16px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
-  flex-shrink: 0; opacity: 0; transition: all 0.1s;
+  flex-shrink: 0; opacity: 0; transition: color 0.1s, background-color 0.1s, opacity 0.1s;
 }
 .tab-item:hover .tab-close { opacity: 0.5; }
 .tab-close:hover { opacity: 1 !important; background: var(--hover-overlay); color: var(--red); }
@@ -1478,7 +1481,7 @@ html[data-vc="compact"] .ixb-face { display: flex; width: 44px; height: 44px; ma
   width: var(--desktop-preview-w, 48px); height: var(--desktop-preview-h, 32px);
   border-radius: 3px; position: relative; cursor: pointer;
   background: var(--bg-input); border: 1.5px solid var(--border);
-  transition: all var(--transition); overflow: hidden; flex-shrink: 0;
+  transition: var(--moves); overflow: hidden; flex-shrink: 0;
 }
 .desktop-preview:hover { border-color: var(--text-dim); }
 .desktop-preview.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-dim); }
@@ -1523,7 +1526,7 @@ html[data-vc="compact"] .ixb-face { display: flex; width: 44px; height: 44px; ma
   border: 1.5px dashed var(--border); background: transparent; color: var(--text-dim);
   cursor: pointer; font-size: 14px;
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-  transition: all var(--transition);
+  transition: var(--moves);
   margin-bottom: calc(var(--desktop-label-size, 7px) + 1px); /* align with preview, not label */
 }
 .desktop-preview-add:hover { border-color: var(--text-dim); color: var(--text); background: var(--bg-hover); }
@@ -2004,7 +2007,7 @@ html:not(.voice-absent) .voice-field-grip > textarea { padding-right: 44px; }
   font-size: 10px; padding: 2px 8px; border-radius: 999px; cursor: pointer;
   background: var(--bg-input); border: 1px solid var(--border); color: var(--text-secondary);
   max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  transition: all var(--transition);
+  transition: var(--moves);
 }
 .usage-acct-chip:hover { border-color: var(--border-active); color: var(--text); }
 .usage-acct-chip.active {
@@ -2021,7 +2024,7 @@ html:not(.voice-absent) .voice-field-grip > textarea { padding-right: 44px; }
   padding: var(--taskbar-item-pad, 3px) 8px; background: rgba(255,255,255,0.04);
   border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-secondary);
   cursor: pointer; max-width: 200px; min-width: 90px; overflow: hidden; /* 90 = taskbar-fit.js TILE_MIN_PX: an icon + a readable word (lane desktop-small P2-2 — 60 px left one or two characters) */
-  flex: 1 1 0; transition: all var(--transition); /* B-eece (主开发 r10085): ONE width for every tile — an equal share of the strip, at most the cap, never under the floor */
+  flex: 1 1 0; transition: var(--moves); /* B-eece (主开发 r10085): ONE width for every tile — an equal share of the strip, at most the cap, never under the floor */
   display: flex; align-items: center; gap: 6px;
 }
 .taskbar-item:hover { background: var(--bg-hover); color: var(--text); }
@@ -2080,7 +2083,7 @@ html:not(.voice-absent) .voice-field-grip > textarea { padding-right: 44px; }
   display: flex; align-items: center; gap: 4px; flex-shrink: 0;
   padding: 3px 7px; border: 1px solid var(--border); border-radius: 999px;
   font-size: 11px; line-height: 1; color: var(--text-secondary); cursor: pointer;
-  transition: all var(--transition);
+  transition: var(--moves);
 }
 #taskbar-status:hover { border-color: var(--accent); color: var(--text); background: var(--hover-overlay); }
 #taskbar-status svg { display: block; opacity: 0.75; }
@@ -2128,7 +2131,7 @@ html.vs-kb-open .dialog-overlay:not(#dialog-overlay) > .dialog { max-height: cal
 .dialog-header h3 { font-size: 14px; font-weight: 600; }
 .dialog-close {
   background: transparent; border: none; color: var(--text-dim); cursor: pointer;
-  font-size: 13px; padding: 2px 5px; border-radius: var(--radius-sm); transition: all var(--transition);
+  font-size: 13px; padding: 2px 5px; border-radius: var(--radius-sm); transition: var(--moves);
   min-width: 24px; min-height: 24px; margin: -2.5px 0; /* the 24 px mouse target (lane desktop-small P2-6 — it was 21×19); the margin gives the header its 19 px line back, so no dialog grows */
 }
 .dialog-close:hover { background: var(--hover-overlay); color: var(--text); }
@@ -2255,7 +2258,7 @@ html.vs-kb-open .dialog-overlay:not(#dialog-overlay) > .dialog { max-height: cal
 }
 .settings-nav-item {
   padding: 5px 14px; font-size: 11px; color: var(--text-secondary); cursor: pointer;
-  transition: all var(--transition);
+  transition: var(--moves);
 }
 .settings-nav-item:hover { background: var(--bg-hover); color: var(--text); }
 .settings-nav-item.active { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font-weight: 600; }
@@ -2395,11 +2398,11 @@ html.vs-kb-open .dialog-overlay:not(#dialog-overlay) > .dialog { max-height: cal
 .settings-toggle input { opacity: 0; width: 0; height: 0; }
 .settings-toggle-slider {
   position: absolute; inset: 0; background: var(--bg-input); border: 1px solid var(--border);
-  border-radius: 10px; transition: all 0.2s;
+  border-radius: 10px; transition: background-color 0.2s, border-color 0.2s;
 }
 .settings-toggle-slider::before {
   content: ''; position: absolute; width: 14px; height: 14px; left: 2px; top: 2px;
-  background: var(--text-dim); border-radius: 50%; transition: all 0.2s;
+  background: var(--text-dim); border-radius: 50%; transition: left 0.2s, background-color 0.2s;
 }
 .settings-toggle input:checked + .settings-toggle-slider { background: var(--accent); border-color: var(--accent); }
 .settings-toggle input:checked + .settings-toggle-slider::before { left: 18px; background: #fff; }
@@ -2660,7 +2663,7 @@ html.vs-kb-open .dialog-overlay:not(#dialog-overlay) > .dialog { max-height: cal
 .layout-save-row input:focus { outline: none; border-color: var(--accent); }
 .layout-card {
   display: flex; align-items: center; justify-content: space-between; padding: 8px 10px;
-  margin: 3px 0; border-radius: var(--radius-sm); border: 1px solid var(--border); transition: all var(--transition);
+  margin: 3px 0; border-radius: var(--radius-sm); border: 1px solid var(--border); transition: var(--moves);
 }
 .layout-card:hover { background: var(--bg-hover); border-color: var(--border-active); }
 .layout-card-info { flex: 1; cursor: pointer; }
@@ -2669,7 +2672,7 @@ html.vs-kb-open .dialog-overlay:not(#dialog-overlay) > .dialog { max-height: cal
 .layout-card-actions { display: flex; gap: 3px; }
 .layout-card-btn {
   background: transparent; border: none; color: var(--text-dim); cursor: pointer;
-  font-size: 12px; padding: 2px 5px; border-radius: 3px; transition: all var(--transition);
+  font-size: 12px; padding: 2px 5px; border-radius: 3px; transition: var(--moves);
 }
 .layout-card-btn:hover { background: var(--bg-hover); color: var(--text); }
 .layout-card-btn.delete:hover { color: var(--red); }
@@ -2816,7 +2819,7 @@ html { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 18
 .taskbar-item.wait-still, .overlap-switcher-item.wait-still, .mobile-win-row.wait-still, .mobile-desk-tab.wait-still { position: relative; }
 .taskbar-item.wait-still:not(.find-flash)::after, .overlap-switcher-item.wait-still::after { content: ''; position: absolute; left: 6px; top: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--yellow, #e5c07b); pointer-events: none; }
 .desktop-preview .desktop-preview-win.desktop-preview-win-still:not(.desktop-preview-find-flash) { background: var(--yellow, #e5c07b); opacity: 1; }
-.mnav-wait-dot.still, .task-attn-badge.still { animation: none; }
+.mnav-wait-dot.still, .task-attn-badge.still, .window[data-wait] .bell-icon { animation: none; }
 /* THE WAITING DOORS (lane phone-take-photo, the owner 2026-11-10: «在手机上那个闪烁功能不能 reflect 到 desktop 跟对话的那个下拉选单里»):
    the phone's lists blink like the desk's chooser rows — the title switcher's conversation row and desktop tab, the Desktops
    sheet's desktop row — and none is state-coloured (a row's warmth tier is its band, never its fill), so each blinks yellow by
@@ -2849,7 +2852,7 @@ html { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 18
 .sidebar-tab {
   flex: 1; padding: 6px 8px; background: none; border: none; border-bottom: 2px solid transparent;
   color: var(--text-dim); font-size: 11px; font-weight: 600; cursor: pointer;
-  transition: all var(--transition); text-align: center;
+  transition: var(--moves); text-align: center;
 }
 .sidebar-tab:hover { color: var(--text); background: var(--bg-hover); }
 .sidebar-tab.active { color: var(--accent-hover); border-bottom-color: var(--accent-hover); }
@@ -4006,7 +4009,7 @@ body.taskbar-top #taskbar-hotzone { bottom: auto; top: 0; }
   position: fixed; right: 18px; bottom: calc(var(--taskbar-height, 40px) + 16px); z-index: 9500;
   padding: 7px 14px; font-size: 12px; font-weight: 600; cursor: pointer;
   background: var(--accent); color: var(--accent-fg); border: 1px solid var(--accent);
-  border-radius: 999px; box-shadow: 0 6px 20px rgba(0,0,0,0.35); transition: var(--transition);
+  border-radius: 999px; box-shadow: 0 6px 20px rgba(0,0,0,0.35); transition: var(--moves);
 }
 #ob-return-pill:hover { background: var(--accent-hover); }
 
@@ -4518,7 +4521,7 @@ body.taskbar-top #taskbar-hotzone { bottom: auto; top: 0; }
 .ob-langs { display: flex; justify-content: center; gap: 6px; margin: -8px 0 16px; }
 .ob-lang { padding: 3px 10px; font-size: 11px; cursor: pointer;
   background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius-sm);
-  color: var(--text-secondary); transition: var(--transition); }
+  color: var(--text-secondary); transition: var(--moves); }
 .ob-lang:hover { border-color: var(--accent); color: var(--accent); }
 .ob-lang.active { border-color: var(--accent); color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, transparent); }
@@ -5832,7 +5835,7 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
 .sidebar-subtab {
   flex: 1; padding: 5px 8px; background: none; border: none; border-bottom: 2px solid transparent;
   color: var(--text-dim); font-size: 10px; font-weight: 600; cursor: pointer; text-align: center;
-  transition: all var(--transition);
+  transition: var(--moves);
 }
 .sidebar-subtab:hover { color: var(--text); background: var(--bg-hover); }
 .sidebar-subtab.active { color: var(--accent-hover); border-bottom-color: var(--accent-hover); }
@@ -6043,7 +6046,7 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
 }
 .udash-panel-head { display: flex; align-items: baseline; gap: 6px; margin-bottom: 6px; }
 .udash-panel-title { flex: 1; min-width: 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.udash-panel-tools { display: flex; gap: 2px; opacity: 0; transition: var(--transition); }
+.udash-panel-tools { display: flex; gap: 2px; opacity: 0; transition: var(--moves); }
 .udash-panel:hover .udash-panel-tools { opacity: 1; }
 .udash-tool { background: none; border: none; color: var(--text-dim); cursor: pointer; font-size: 11px; padding: 0 3px; }
 .udash-tool:hover { color: var(--accent); }
@@ -6056,7 +6059,7 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
 .udash-table th:first-child, .udash-table td.udash-td-key { text-align: left; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .udash-table td { padding: 2px 6px; border-top: 1px solid color-mix(in srgb, var(--border) 40%, transparent); }
 .udash-table td.udash-td-num { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
-.udash-add { grid-column: 1 / -1; background: none; border: 1px dashed var(--border); border-radius: var(--radius); color: var(--text-dim); cursor: pointer; padding: 10px; font-size: 12px; transition: var(--transition); }
+.udash-add { grid-column: 1 / -1; background: none; border: 1px dashed var(--border); border-radius: var(--radius); color: var(--text-dim); cursor: pointer; padding: 10px; font-size: 12px; transition: var(--moves); }
 .udash-add:hover { border-color: var(--accent); color: var(--accent); }
 .udash-editor { display: flex; flex-direction: column; gap: 6px; padding: 10px; min-width: 220px; background: var(--bg-dialog); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0,0,0,0.35); }
 .udash-editor-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 11px; color: var(--text-secondary); }
@@ -6709,7 +6712,7 @@ button.plugin-chip.plugin-chip-primary { border: 1px solid color-mix(in srgb, va
 #sidebar.rail-on { display: flex; flex-direction: row; }
 #sidebar-rail { width: 44px; flex: 0 0 44px; display: flex; flex-direction: column; align-items: center; padding: 6px 0; gap: 2px; border-right: 1px solid var(--border); background: var(--bg-secondary); }
 .sidebar-main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
-.rail-item { position: relative; width: 40px; height: 38px; display: flex; align-items: center; justify-content: center; background: none; border: none; color: var(--text-dim); cursor: pointer; border-radius: var(--radius-sm); transition: var(--transition); }
+.rail-item { position: relative; width: 40px; height: 38px; display: flex; align-items: center; justify-content: center; background: none; border: none; color: var(--text-dim); cursor: pointer; border-radius: var(--radius-sm); transition: var(--moves); }
 .rail-item:hover { color: var(--text); background: var(--hover-overlay); }
 .rail-item.active { color: var(--text); }
 .rail-item.active::before { content: ''; position: absolute; left: -2px; top: 7px; bottom: 7px; width: 2.5px; border-radius: 2px; background: var(--accent); }
@@ -7747,7 +7750,7 @@ button.session-placeholder .session-placeholder-say { color: var(--accent); }
 .chan-sec-details .chan-sec-note { padding-left: 2px; }
 .chan-sec-empty { padding: 2px 8px 4px !important; text-align: left; }
 .chan-rows { padding-left: 6px; }
-.chan-row { padding: 5px 8px; margin: 2px 0; border-radius: var(--radius-sm); border: 1px solid var(--border); cursor: pointer; transition: all var(--transition); position: relative; overflow: hidden; }
+.chan-row { padding: 5px 8px; margin: 2px 0; border-radius: var(--radius-sm); border: 1px solid var(--border); cursor: pointer; transition: var(--moves); position: relative; overflow: hidden; }
 .chan-row:hover { background: var(--bg-hover); border-color: var(--border-active); }
 .chan-row-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .chan-row-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text); }
@@ -11387,3 +11390,18 @@ html[data-standalone] #main-wrapper { position: fixed; top: 0; right: 0; bottom:
 /* (muted, and it waits for an answer: the edge stays where a tab of a pair or the shown row of a group's list draws an edge of its own) */
 .tab-item.tab-pane.wait-still { box-shadow: inset 3px 0 0 var(--yellow, #e5c07b), -1px 0 0 var(--border), 1px 0 0 var(--border); }
 .taskbar-group-chooser .overlap-switcher-item.active.wait-still { box-shadow: inset 3px 0 0 var(--yellow, #e5c07b); }
+
+/* THE LOOK UNDER THE POINTER COMES AT ONCE, and fades when it leaves (主开发 r19463, the owner's word). A row that lights up a seventh of a second
+   behind the pointer is always one row late. THE ONE PLACE: first whatever is lit itself, then what stands inside something that is; a new look
+   with a fade takes its name in here (test-hover-at-once asks every sheet). An arrow that only turns is none: under a resting pointer it would jump */
+:is(.session-item-card:not(.locate-flash), .session-inline-btn, .usage-refresh-btn, .session-expand-btn, .session-detail-copyable, .session-detail-btn, .session-resume-drop, .folder-header, .folder-add-btn, .status-quick-tab, .status-filter-item,
+.icon-btn, .layout-btn, .toolbar-action, .win-btn, .tab-item, .tab-close, .desktop-preview, .desktop-preview-add, .usage-acct-chip, .taskbar-item, #taskbar-status, .dialog-close, .settings-nav-item, .settings-reset-btn,
+.layout-card, .layout-card-btn, .resizer-h, .resizer-v, .term-scroll-btn, .sidebar-tab, #ob-return-pill, .ob-lang, .sidebar-subtab, .task-view-colorbar, .udash-add, .rail-item,
+.agents-tab, .jobs-card, .chan-sec-head, .chan-row, .chan-grow, .chan-orow, .tab-split-btn, .bprof-pk-seg, .file-tool-btn, .file-item, .file-icon-cell, .file-view-menu-item, .file-group-header, .upload-history-item,
+.file-bookmark-item, .pptx-sidebar-handle, .pptx-thumb, .context-menu-item, .chat-ask-option, .chat-perm-btn, .chat-resume-btn, .chat-send-btn, .chat-interrupt-btn, .chat-ctx-compact-btn, .chat-refused-btn, .chat-resume-cancel,
+.chat-open-editor-btn, .chat-minimap, .chat-minimap-toc-btn, .chat-expand-btn, .msg-meta-copy, .chat-run-bar-btn):hover,
+.session-item-card:hover .session-inline-btn, .folder-header:hover .folder-add-btn, .tab-item:hover .tab-close, .task-log-act:hover .task-log-more,
+.session-history-item:hover .session-history-more, .udash-panel:hover .udash-panel-tools, .task-log-row:hover .task-log-blacts, .chanmsg-cont:hover > .chanmsg-at-hover,
+.chanmsg-pic[data-caption]:hover::after, .chanmsg:hover > .chanmsg-bar, .desktop-display-pane:hover .desktop-display-fold,
+.chat-attach-item:hover .chat-attach-remove, .chat-pre-wrap:hover .chat-code-toolbar,
+.chat-thinking:hover > summary .chat-thinking-copy, .chat-msg:hover > .chat-open-editor-btn, .chat-view:hover .chat-minimap-toc-btn { transition-duration: 0s; }

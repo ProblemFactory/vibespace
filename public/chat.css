@@ -462,7 +462,7 @@
 .chat-peer-preview { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .chat-peer-fold[open] > .chat-peer-fold-summary { display: none; }
 .chat-peer-fold-head { cursor: pointer; }
-.chat-peer-fold-arrow { flex: none; padding: 0; margin: 0; border: 0; background: none; font: inherit; font-size: 9px; line-height: 1; color: var(--text-dim); cursor: pointer; transition: var(--transition); }
+.chat-peer-fold-arrow { flex: none; padding: 0; margin: 0; border: 0; background: none; font: inherit; font-size: 9px; line-height: 1; color: var(--text-dim); cursor: pointer; transition: transform var(--transition); }
 .chat-peer-fold-head:hover > .chat-peer-fold-arrow, .chat-peer-fold-arrow:focus-visible { color: var(--text); }
 /* a peer's "# Report" is bold text in a card, never a page-level heading (peer-card-model demoteHeadings) */
 .chat-msg .chat-peer-h { font-weight: 700; font-size: inherit; line-height: inherit; margin: 8px 0 2px; }
@@ -518,7 +518,7 @@
 .chat-vs-notice.chat-machine-compact { padding-top: 0; padding-bottom: 0; }
 .chat-mline { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 30px; cursor: pointer; font-size: 12px; color: var(--text-secondary); }
 .chat-mline:hover .chat-mline-what, .chat-mline:focus-visible .chat-mline-what { color: var(--text); }
-.chat-mline-arrow { flex: none; font-size: 9px; color: var(--text-dim); transition: var(--transition); }
+.chat-mline-arrow { flex: none; font-size: 9px; color: var(--text-dim); transition: transform var(--transition); }
 .chat-mline-open > .chat-mline .chat-mline-arrow { transform: rotate(90deg); }
 .chat-mline-what { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: monospace; font-size: 11px; unicode-bidi: isolate; }
 .chat-mline-out { flex: 0 0 auto; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--text-dim); unicode-bidi: isolate; }
@@ -928,7 +928,7 @@
 .chat-permission-question .chat-status-dim { margin-left: 0; }
 .chat-perm-btn {
   padding: 3px 12px; border-radius: var(--radius-sm); font-size: 11px; font-weight: 600;
-  cursor: pointer; border: 1px solid var(--border); transition: all var(--transition);
+  cursor: pointer; border: 1px solid var(--border); transition: var(--moves);
   background: var(--bg-input); color: var(--text); min-height: 28px;
 }
 .chat-perm-btn:hover { background: var(--bg-hover); border-color: var(--border-active); }
@@ -1400,7 +1400,7 @@ button.resumed-sheet-item:hover { background: var(--hover-overlay); }
   width: 40px; height: 40px; border-radius: 50%; border: none;
   background: var(--accent); color: var(--accent-fg); font-size: 14px; cursor: pointer;
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-  transition: all var(--transition);
+  transition: var(--moves);
 }
 .chat-send-btn:hover { background: var(--accent-hover); transform: scale(1.05); }
 .chat-agent-view-btn, .chat-workflow-view-btn {
@@ -1421,7 +1421,7 @@ button.resumed-sheet-item:hover { background: var(--hover-overlay); }
 .chat-interrupt-btn {
   margin-left: auto; padding: 1px 8px; font-size: 10px; font-weight: 600;
   border: 1px solid var(--red); border-radius: var(--radius-sm); cursor: pointer;
-  background: transparent; color: var(--red); transition: all var(--transition);
+  background: transparent; color: var(--red); transition: var(--moves);
 }
 .chat-interrupt-btn:hover { background: var(--red); color: var(--accent-fg); }
 .chat-interrupt-btn.chat-interrupt-armed { background: var(--red); color: var(--accent-fg); }
@@ -1439,7 +1439,7 @@ button.resumed-sheet-item:hover { background: var(--hover-overlay); }
 .chat-ctx-compact-btn {
   padding: 3px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
   border: 1px solid var(--accent); border-radius: var(--radius-sm);
-  background: var(--accent); color: var(--accent-fg); transition: all var(--transition);
+  background: var(--accent); color: var(--accent-fg); transition: var(--moves);
 }
 .chat-ctx-compact-btn:hover { filter: brightness(1.1); }
 .chat-ctx-compact-btn:disabled { opacity: .5; cursor: default; }
@@ -1448,7 +1448,7 @@ button.resumed-sheet-item:hover { background: var(--hover-overlay); }
 .chat-refused-btn {
   padding: 3px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
   border: 1px solid var(--accent); border-radius: var(--radius-sm);
-  background: var(--accent); color: var(--accent-fg); transition: all var(--transition);
+  background: var(--accent); color: var(--accent-fg); transition: var(--moves);
 }
 .chat-refused-btn:hover { filter: brightness(1.1); }
 
@@ -1457,7 +1457,7 @@ button.resumed-sheet-item:hover { background: var(--hover-overlay); }
 .chat-resume-cancel {
   padding: 2px 10px; font-size: 11px; cursor: pointer;
   border: 1px solid var(--border); border-radius: var(--radius-sm);
-  background: var(--bg-hover); color: var(--text); transition: all var(--transition);
+  background: var(--bg-hover); color: var(--text); transition: var(--moves);
 }
 .chat-resume-cancel:hover { border-color: var(--accent); }
 .chat-resume-cancel:disabled { opacity: .5; cursor: default; }
@@ -1990,7 +1990,7 @@ pre.chat-pre-wrapped { white-space: pre-wrap; word-break: break-all; }
   width: 24px; height: 24px; border-radius: var(--radius-sm); border: none; /* 24 = the mouse target floor (lane desktop-small P2-6) */
   background: transparent; color: var(--text-dim); font-size: 13px; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
-  opacity: 0.5; transition: all var(--transition);
+  opacity: 0.5; transition: var(--moves);
 }
 .chat-expand-btn:hover { opacity: 1; color: var(--text); }
 .chat-input-expanded {
@@ -2067,7 +2067,7 @@ pre.chat-pre-wrapped { white-space: pre-wrap; word-break: break-all; }
 .msg-meta-copy {
   margin-top: 6px; width: 100%; padding: 3px 8px; font-size: 11px;
   background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius-sm);
-  color: var(--text-secondary); cursor: pointer; transition: var(--transition);
+  color: var(--text-secondary); cursor: pointer; transition: var(--moves);
 }
 .msg-meta-copy:hover { border-color: var(--accent); color: var(--accent); }
 
@@ -2098,7 +2098,7 @@ body.hide-empty-thinking .chat-compact .chat-msg.chat-empty-thinking { display: 
 .chat-run-header.chat-run-alert { color: var(--red); border-color: var(--red); border-style: solid; }
 /* lane machine-card-compact: a machine run's time span never shrinks — at 390 px the counts are cut first */
 .chat-run-header .chat-run-time { flex: none; white-space: nowrap; }
-.chat-run-header .chat-run-arrow { display: inline-block; transition: var(--transition); font-size: 9px; }
+.chat-run-header .chat-run-arrow { display: inline-block; transition: transform var(--transition); /* its colour is its header's: a fade of its own would run behind it */ font-size: 9px; }
 .chat-run-header.open .chat-run-arrow { transform: rotate(90deg); }
 .chat-msg.chat-run-collapsed,
 .chat-compact .chat-msg.chat-run-collapsed { display: none; }
@@ -2195,7 +2195,7 @@ body.hide-empty-thinking .chat-compact .chat-msg.chat-empty-thinking { display: 
   flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
   min-width: 26px; height: 22px; padding: 0 5px; border-radius: var(--radius-sm);
   border: 1px solid var(--border); background: var(--bg-input); color: var(--text-secondary);
-  cursor: pointer; font-size: 11px; transition: var(--transition);
+  cursor: pointer; font-size: 11px; transition: var(--moves);
 }
 .chat-run-bar-btn:hover { border-color: var(--accent); color: var(--accent); }
 .chat-run-bar-btn svg { width: 12px; height: 12px; }

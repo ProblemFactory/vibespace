@@ -13,7 +13,7 @@
 .file-tool-btn {
   background: transparent; border: 1px solid transparent; color: var(--text-secondary);
   width: 24px; height: 24px; border-radius: var(--radius-sm); cursor: pointer;
-  display: flex; align-items: center; justify-content: center; font-size: 13px; transition: all var(--transition);
+  display: flex; align-items: center; justify-content: center; font-size: 13px; transition: var(--moves);
 }
 .file-tool-btn:hover { background: var(--bg-hover); color: var(--text); }
 .file-tool-btn.active { background: var(--accent-dim); color: var(--accent); border-color: var(--accent); }
@@ -389,7 +389,7 @@
 .pptx-thumb {
   margin-bottom: 6px; cursor: pointer; border: 2px solid var(--border);
   border-radius: var(--radius-sm); overflow: hidden; opacity: 0.7;
-  transition: all var(--transition); position: relative;
+  transition: var(--moves); position: relative;
 }
 .pptx-thumb:not(.active):hover { opacity: 0.9; }
 .pptx-thumb.active { border-color: var(--accent); opacity: 1; }

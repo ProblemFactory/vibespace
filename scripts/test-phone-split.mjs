@@ -122,7 +122,7 @@ console.log('⑥ wiring pins');
   ok(/import \{ turnOf, listOnTurn \} from '\.\.\/phone-split\.js';/.test(vs) && /const keep = listOnTurn\(\{ turn, prevPhone: isPhoneClass\(prevVc\), nextPhone: isPhoneClass\(app\._vc\), wasShown \}\);/.test(vs) && /if \(keep !== null\) setListShown\(app, keep\);\n    else if \(portrait !== null && p !== portrait\) app\.sidebar\?\.restoreListHidden\?\.\(\);/.test(vs),
     'viewport-switch: the list read BEFORE the switch, carried on a rotation; a fold keeps the orientation\'s own start (SPEC-v3 §4 / §7)');
   ok(/active: !!\(top\.element\?\.classList\?\.contains\('window-active'\) \|\| top\.element\?\.classList\?\.contains\('phone-pane'\)\)/.test(w) && /e\.target\.closest\('\.phone-pane-close'\)\)\);/.test(w), 'window.js: a split\'s other pane is drawn (no hidden-tab suspension of its view); its ✕ is no drag handle (the title bar would capture the press)');
-  const blk = css.slice(css.indexOf('SIDE BY SIDE ON A PHONE'));
+  const from = css.indexOf('SIDE BY SIDE ON A PHONE'), blk = css.slice(from, css.indexOf('\n/* ── ', from));   // its own section, up to the next one
   ok(css.includes('SIDE BY SIDE ON A PHONE') && /@media \(max-width: 768px\), \(pointer: coarse\) and \(max-width: 1023px\) \{\n  html\.vs-split \.window\.phone-pane\[data-pane\] \{ display: flex !important; position: absolute !important;/.test(blk) && /left: calc\(50% \+ 4px\) !important;/.test(blk) && /width: 44px; height: 44px;/.test(blk) && !/resize|cursor: col-resize|pointermove/.test(blk),
     'style.css: the split is a phone block (the phone media), two absolute panes at 50 % with the 8 px divider between, a 44 px ✕ — no drag, no resize handle');
   const D = require(path.join(REPO, 'src/phone-doors.js'));

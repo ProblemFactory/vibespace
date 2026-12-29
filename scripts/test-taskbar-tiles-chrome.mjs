@@ -56,7 +56,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // ── the RELEASE's rules (the control): the painter's one line out of taskbar.js, the tile's flex as the release had it ──
 const TB_REL = 'src/lib/taskbar.js', PAINT = '  pathSpans(subtitle, app._localHome);';
 const tbSrc = fs.readFileSync(path.join(repo, TB_REL), 'utf8'), cssSrc = fs.readFileSync(path.join(repo, 'public/style.css'), 'utf8');
-const FLEX_NOW = '  flex: 1 1 0; transition: all var(--transition);', FLEX_REL = '  flex-shrink: 1; transition: all var(--transition);';
+const FLEX_NOW = '  flex: 1 1 0; transition: var(--moves);', FLEX_REL = '  flex-shrink: 1; transition: var(--moves);';
 check('control: the painter\'s line is in taskbar.js once, the tile\'s one-width rule in style.css once (the control takes each out)', tbSrc.split(PAINT).length === 2 && cssSrc.split(FLEX_NOW).length === 2);
 const MUT = mutantCopies('taskbar-tiles', repo);
 const relBundle = await buildPatchedBundle(MUT, TB_REL, tbSrc.split('\n').filter((l) => !l.startsWith(PAINT)).join('\n'), 'release');
