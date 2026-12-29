@@ -2,6 +2,31 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.465 — 2026-12-29
+
+### Changed
+- If an agent is slow to start, the chat now says that your message is waiting; one the agent never read is marked “Not delivered” or given back to you.
+
+### Fixed
+- A long first message in a new, resumed or forked chat no longer gets lost on its way to the agent, and a short one no longer shows twice.
+- VibeSpace folders mounted on another machine: a save that fails there no longer deletes the file's earlier version, or a whole folder of the same name.
+- With VibeSpace open on two devices, a window you just opened no longer disappears because something changed on the other one at the same moment.
+- On a phone, a window opened on another device no longer takes over the screen when it loads slowly, nor pulls you back from a window you just went to.
+- In more dialogs, text you type no longer vanishes as the page updates: a port to forward, a webhook caller's “Delivery…”, a plugin's token in Settings.
+- Task Groups: “Export” no longer swaps the path you typed for the suggested one, and a note re-sent unchanged after a lost connection is not listed twice.
+- The agent's current step above the chat box and the line on notices for the chat before /clear can now be closed, on all devices; an old step goes by itself.
+- Turning the wheel on through older messages no longer makes the text jump a little further than you scrolled when the next page of them comes in.
+- The sign-in card that typing /login opens in a Claude chat on VibeSpace's own machine can now be closed.
+- Claude chats: group messages you hand to a running turn still show as the group's after VibeSpace restarts and in View History, no longer as your own.
+- On VibeSpace's own machine, an older agent browser no longer starts on a profile a newer one used last, which could damage sign-ins; its row says what to do.
+- A conversation's browser that comes back on Chrome, or that you move there, now shows the language of the country its traffic goes out in, not only its time.
+- A conversation's browser you keep as a profile stays on its engine instead of moving to Chrome, and an engine being updated is no longer reported as missing.
+- If the drive with VibeSpace's data is away, regular storage checks no longer freeze every page; a storage due to start says so and starts once it is back.
+- Forgetting a browser profile no longer freezes VibeSpace while the drive with its data does not answer: it shows as being removed and finishes by itself.
+- If VibeSpace's data lies on a network drive that stops answering, connected storages keep working: their logs now go to this machine's own disk.
+- Storage: an edit or removal while it is still connecting now takes effect; before, the storage could still come up with its old settings.
+- If you stop or restart VibeSpace while the drive with its data hangs on one file, changes in its other files are now saved first; before, they could be lost.
+
 ## 2.369.464 — 2026-12-28
 
 ### Added
