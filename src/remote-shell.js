@@ -153,7 +153,7 @@ function headThere({ since, head = [], args = [], env = [] }, cmd) {
   const is = cmd ? notOlderThere(cmd, since) : '', n = Math.max(head.length, args.length); if (!is) return { pre: '', cmd: [cmd, ...head.map(shqSh)].join(' ') };
   const names = Array.from({ length: n }, (_, i) => `vs_h${i}`), set = (list) => names.map((v, i) => `${v}=${i < list.length ? shqSh(list[i]) : ''}; `).join('');
   const lay = env.map(({ name, value }) => `if [ -z "\${${name}:-}" ]; then ${name}=${shqSh(value)}; export ${name}; else echo 'vibespace: ${name} stands on this machine: what was picked is not handed to the program by it' >&2; fi; `).join('');
-  return { pre: `if ${is}; then ${set(args)}${lay}else ${set(head)}:; fi; `, cmd: cmd + names.map((v) => ` \${${v}:+"$${v}"}`).join('') };
+  return { pre: `if ${is}; then ${set(args)}${lay}:; else ${set(head)}:; fi; `, cmd: cmd + names.map((v) => ` \${${v}:+"$${v}"}`).join('') };
 }
 
 /** THE WORD OF THE SERVER A PROGRAM OPENS FOR ITSELF, for a chat that runs on another machine: made THERE, by its shell, new at each start and in that shell's environment alone; never carried from here, in no argument and

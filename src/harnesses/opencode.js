@@ -84,7 +84,8 @@ Object.assign(harness.store, {
   // `opencode.defaultModel` with nothing taking its place and nothing saying
   // so). v1 list only, shared cache, bounded, never throws: '' when the serve
   // is off (it is opt-in, default OFF) or the session is gone, and the ladder
-  // then takes the instance default and LOGS that it did.
+  // then takes the instance default and LOGS that it did (a chat's; a terminal
+  // is handed none then: `terminal.resumeModel`).
   // The generic acpHarness ships no reader — an ACP agent that can name its
   // conversation's model adds one here, exactly like this.
   lastTurnModel: (id) => serve.facts().sessionModel(id),

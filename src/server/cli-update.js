@@ -56,13 +56,16 @@ async function shellNpmOf() {
 
 /** the copy's own `--version` answer, its FIRST LINE, read as the rows read it (src/machine-probes.js cliFacts: the hub's starter,
  *  5 s — never machineProbes.cliVersion, whose first-line-that-starts-with-a-number reads «codex-cli 0.63.0» as «unparsed»);
- *  under VS_NO_REAL_CLI only the stand-in the env names runs (B-ec25). `PATH`: the one it is asked under, else the hub's → the line | null */
-function versionLineOf(id, p, { env = process.env, via = null, PATH = '' } = {}) {
+ *  under VS_NO_REAL_CLI only the stand-in the env names runs (B-ec25). `PATH`: the one it is asked under, else the hub's; `cwd`: the folder it is asked in; `numbered`: the first line with a version in it, where a wrapper says something
+ *  before the program does → the line | null */
+function versionLineOf(id, p, { env = process.env, via = null, PATH = '', cwd = '', numbered = false } = {}) {
   if (!p) return Promise.resolve(null);
   const MP = require('../machine-probes.js');
   if (MP.realCliRefusal(id, { env, cmd: p })) return Promise.resolve(null);
   const run = via || (() => { const CS = require('./child-starter.js'); return CS.execFileVia(CS.childStarter()); })();
-  return Promise.resolve().then(() => run(p, ['--version'], { timeout: 5000, maxBuffer: 64 * 1024, ...(PATH ? { envAdd: { PATH } } : {}) })).then((r) => (r && !r.err ? String(r.stdout || '').trim().split('\n')[0] || null : null), () => null);
+  return Promise.resolve().then(() => run(p, ['--version'], { timeout: 5000, maxBuffer: 64 * 1024, ...(PATH ? { envAdd: { PATH } } : {}), ...(cwd ? { cwd } : {}) })).then((r) => {
+    const lines = r && !r.err ? String(r.stdout || '').trim().split('\n') : []; return (numbered && lines.find((l) => /\d+\.\d+\.\d+/.test(l))) || lines[0] || null;
+  }, () => null);
 }
 
 /** @param {object} o

@@ -2280,7 +2280,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           }
           // 主开发 r19497: a program whose terminal is started in other words from one version on (OpenCode 2): asked of the very file that starts now
           if (sessionSpec.from && !session.host) {
-            const t = await require('./server/program-version.js').shared().terminalWords({ id: backend, cmd: spawnCmd, from: sessionSpec.from, args: spawnArgs, own: agentEnv(), PATH: cliShellPath || '' });
+            const t = await require('./server/program-version.js').shared().terminalWords({ id: backend, cmd: spawnCmd, from: sessionSpec.from, args: spawnArgs, own: agentEnv(), PATH: cliShellPath || '', cwd: spawnCwd });
             spawnArgs = t.args; spawnEnvPairs.push(...t.pairs);
           }
           // 2.368.0: what this session was spawned with / prefers. undefined on

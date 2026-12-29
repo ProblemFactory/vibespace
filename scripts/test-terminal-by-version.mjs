@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // A TERMINAL IS STARTED IN THE WORDS OF THE VERSION THAT STANDS THERE (主开发 r19497, r19504): OpenCode 2 has no `--model` for its window and shares one background server between all windows of an account, so each terminal of ours gets a server of its own and
 // takes a picked model from its environment. The version is asked of the very program that is about to start: on this machine by the hub (src/server/program-version.js), on another one by its own shell (src/remote-shell.js headThere).
-//   ① its number, wherever it stands in its line, PURE · ② the two lines of the adapter · ③ asked once for as long as its file is the same one · ④ a whole start, through the real create · ⑤ on another machine, by a real `sh` · ⑥ a Resume is handed the model saved with it, or none
+//   ① its number, wherever it stands in its line, PURE · ② the two lines of the adapter · ③ the one look: kept for a page, anew for a start · ④ a whole start, through the real create · ⑤ on another machine, by a real `sh`, and through the real create over ssh and to a paired machine
+//   ⑥ a Resume is handed the model saved with it, or none
 // Stand-in programs of this suite's own (four lines of sh each); no real agent, no network. A red copy for each rule.
 // Run: node scripts/test-terminal-by-version.mjs
 import { anchored, scratch, scratchHome } from './scratch.mjs';
@@ -12,6 +13,8 @@ import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { runWorld } from './live-run-world.mjs';
+import { firstRecordWorld } from './lib/first-record-world.mjs';
+import { noProcessPid } from './lib/no-process.mjs';
 
 const log = console.log.bind(console), { ok, report } = checker({ log, err: console.error.bind(console) });
 const REPO = path.resolve(new URL('..', import.meta.url).pathname), require = createRequire(import.meta.url), M = mutantCopies('terminal-by-version', REPO);
@@ -42,23 +45,30 @@ const spec = (o, id = 'opencode') => regOf('/opt/bin/opencode').get(id).buildSes
   ok(!('from' in spec({ model: 'm' }, 'antigravity')) && !('from' in regOf('/x').get('opencode').buildSessionArgs({ mode: 'chat', cwd: dir })), 'no other program\'s terminal has a second line, nor has a chat');
 }
 
-log('— ③ ASKED ONCE FOR AS LONG AS ITS FILE IS THE SAME ONE');
+log('— ③ KEPT FOR A PAGE, ASKED ANEW FOR A START');
 const PV_REL = 'src/server/program-version.js', PV = require('../' + PV_REL), CU = require('../src/server/cli-update.js');
-const via = (cmd, args, { envAdd = {} } = {}) => new Promise((done) => { execFile(cmd, args, { env: { PATH: '/usr/bin:/bin', ...envAdd }, timeout: 20000 }, (err, stdout) => done({ err, stdout })); });
+const via = (cmd, args, { envAdd = {}, cwd = '' } = {}) => new Promise((done) => { execFile(cmd, args, { env: { PATH: '/usr/bin:/bin', ...envAdd }, timeout: 20000, ...(cwd ? { cwd } : {}) }, (err, stdout) => done({ err, stdout })); });
 const lookOf = (mod = PV, o = {}) => mod.create({ ask: (id, p, x) => CU.versionLineOf(id, p, { ...x, env: {}, via }), hubPath: () => '/usr/bin:/bin', ...o });
 {
   const f = program(path.join(dir, 'a', 'opencode'), OLD), L = lookOf(), two = await Promise.all([L.lineOf('opencode', f), L.lineOf('opencode', f)]), third = await L.lineOf('opencode', f), n = asked(f);
   program(f, NEW + ' '); const after = await L.lineOf('opencode', f), link = path.join(dir, 'a', 'link'); fs.symlinkSync(f, link); const byLink = await L.lineOf('opencode', link);
   ok(same(two, [OLD, OLD]) && third === OLD && n === 1 && after === NEW && asked(f) === 3 && byLink === NEW, 'two askers at once share one ask, and the next one is answered from it; another file at that path is asked anew', { two, third, n, after, all: asked(f) });
   const g = program(path.join(dir, 'b', 'opencode'), null), first = await L.lineOf('opencode', g), again = await L.lineOf('opencode', g); ok(first === null && again === null && asked(g) === 2, 'an answer that did not come is not kept', { first, again, n: asked(g) });
-  const beside = path.join(dir, 'c'), h = program(path.join(beside, 'opencode'), OLD, '#!/usr/bin/env byver-beside'); fs.symlinkSync('/bin/sh', path.join(beside, 'byver-beside'));
-  const RED = M.load(PV_REL, anchored(read(PV_REL), "...(p.includes('/') ? [path.dirname(p)] : []), ", '', 'its own folder is not searched'), 'own-folder');
+  const beside = path.join(dir, 'c'), h = program(path.join(beside, 'opencode'), OLD, '#!/usr/bin/env byver-beside'); fs.writeFileSync(path.join(beside, 'byver-beside'), '#!/bin/sh\nexec /bin/sh "$@"\n', { mode: 0o755 });
+  let clock = 1e6; const K = lookOf(PV, { now: () => clock }), i = program(path.join(dir, 'k', 'opencode'), OLD); await K.lineOf('opencode', i); clock += 9 * 60e3; await K.lineOf('opencode', i); const young = asked(i); clock += 2 * 60e3; await K.lineOf('opencode', i); ok(young === 1 && asked(i) === 2, 'what is kept is kept for ten minutes at the most', { young, all: asked(i) });
+  // a shim: one file that leads to another program, by the folder it is called in; a wrapper that says something first
+  const old = path.join(dir, 'p-old'), fresh = path.join(dir, 'p-new'), shim = path.join(dir, 's', 'opencode'); for (const d of [old, fresh, path.dirname(shim)]) fs.mkdirSync(d); fs.writeFileSync(path.join(old, 'at'), OLD); fs.writeFileSync(path.join(fresh, 'at'), NEW);
+  fs.writeFileSync(shim, '#!/bin/sh\necho "a wrapper of somebody"\ncat ./at\n', { mode: 0o755 }); const F = spec({ model: 'p/one' }), words = async (cwd) => (await L.terminalWords({ id: 'opencode', cmd: shim, from: F.from, args: F.args, cwd })).args.join(' ');
+  const KEPT = M.load(PV_REL, anchored(read(PV_REL), 'const line = from ? await Promise.resolve().then(() => ask(id, cmd, { PATH: pathOf(cmd, PATH), cwd, numbered: true })).catch(() => null) : null;', 'const line = from ? await lineOf(id, cmd, { PATH }) : null;', 'the kept answer is taken'), 'kept-at-a-start'), Lred = lookOf(KEPT, { ask: (id, p, x) => CU.versionLineOf(id, p, { ...x, cwd: old, numbered: true, env: {}, via }) }), redOf = async (cwd) => (await Lred.terminalWords({ id: 'opencode', cmd: shim, from: F.from, args: F.args, cwd })).args.join(' ');
+  const there = [await words(old), await words(fresh)]; fs.writeFileSync(path.join(old, 'at'), NEW); there.push(await words(old)); fs.writeFileSync(path.join(old, 'at'), OLD); const stale = [await redOf(old)]; fs.writeFileSync(path.join(old, 'at'), NEW); stale.push(await redOf(old));
+  ok(same(there, ['--model p/one', '--standalone', '--standalone']) && same(stale, ['--model p/one', '--model p/one']), 'a start asks anew, in the folder it starts in, and past what a wrapper says first: a shim that leads elsewhere there, or since a minute ago, is met (RED, the kept answer taken: the old words on the new program)', { there, stale });
+  const RED = M.load(PV_REL, anchored(read(PV_REL), "[...(p.includes('/') ? [path.dirname(p)] : []), PATH || hubPath()]", '[PATH || hubPath()]', 'its own folder is not searched'), 'own-folder');
   const own = await L.lineOf('opencode', h), red = await lookOf(RED).lineOf('opencode', h); ok(own === OLD && red === null, 'a program that is a script for the interpreter beside it answers, though the hub\'s own path has none (RED, its folder not searched: not known)', { own, red });
 }
 
 log('— ④ A WHOLE START ON THIS MACHINE, THROUGH THE REAL CREATE');
 const W = runWorld('byver'), WC_REL = 'src/ws-create.js', here = path.join(dir, 'here', 'opencode'), CS = require('../src/server/child-starter.js');
-CS.setChildStarter({ run: (cmd, args, { envAdd } = {}) => via(cmd, args, { envAdd }).then((r) => ({ code: r.err ? 1 : 0, stdout: r.stdout })) }); process.env.OPENCODE_CMD = here;   // (the suites' belt: the one stand-in that may run)
+CS.setChildStarter({ run: (cmd, args, { envAdd, session } = {}) => via(cmd, args, { envAdd, cwd: (session && session.cwd) || '' }).then((r) => ({ code: r.err ? 1 : 0, stdout: r.stdout })) }); process.env.OPENCODE_CMD = here;   // (the suites' belt: the one stand-in that may run)
 const DEF = { harnessDeclares: (b, k) => k === 'defaultModel', harnessSetting: (b, k) => (k === 'defaultModel' ? 'p/ours' : undefined) };
 const start = async (line, o = {}, mod) => { program(here, line); const r = await W.creator(new Map(), mod, { ...DEF, adapterRegistry: regOf(here), ...(o.over || {}) }).create({ type: 'create', backend: 'opencode', mode: 'terminal', cwd: W.CWD, reqId: 'r1', sessionName: 'one', accountId: 'subscription', ...o.frame });
   const a = (r.sp && r.sp.args) || [], i = a.lastIndexOf(here); return { args: i < 0 ? null : a.slice(i + 1), content: ((r.sp && r.sp.env) || {})[VAR] || null, model: ((r.sp && r.sp.env) || {}).ACP_WEBUI_MODEL ?? null, errs: r.errs }; };
@@ -71,6 +81,7 @@ const start = async (line, o = {}, mod) => { program(here, line); const r = awai
 }
 
 log('— ⑤ ON ANOTHER MACHINE, BY ITS OWN SHELL');
+let FR = null;
 {
   const RS_REL = 'src/remote-shell.js', RS = require('../' + RS_REL), shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`, there = path.join(dir, 'there');
   const ANY = require(M.write(RS_REL, anchored(read(RS_REL), 'END { exit old ? 1 : 0 }', 'END { exit 0 }', 'any-version'), 'any-version'));
@@ -84,9 +95,18 @@ log('— ⑤ ON ANOTHER MACHINE, BY ITS OWN SHELL');
   ok(none.words === v2.words && dev.words === v2.words, 'one that names no version, or 0.0.0, is taken for a new one', [none.words, dev.words]);
   ok(theirs.words === v2.words && theirs.content === '{"model":"p/theirs"}' && /stands on this machine/.test(theirs.err), 'a piece of config that stands on that machine stays, and the terminal says that the pick was not handed over', theirs);
   ok(bare.words === '<--standalone>' && bareOld.words === '' && bare.content === '' && v2.mark.split(',').includes(VAR), 'with nothing picked there is nothing more than that; what was laid is in the list of the names VibeSpace wrote', { bare: bare.words, bareOld: bareOld.words, mark: v2.mark });
+  const typed = await Promise.all([OLD, NEW].map(async (says) => (await run(says, { extraArgs: ['--server', 'http://127.0.0.1:1'] })))); ok(typed.every((x) => x.words === '<--server><http://127.0.0.1:1>' && x.err === ''), 'where the person typed which server it joins and picked no model, both are started with those words alone', typed);
   ok(!line(o).includes('!'), 'the line has no character that another shell reads in quotes');
-  const wc = read(WC_REL), at = wc.indexOf('if (sessionSpec.from && !data.heldSid) {'), to = wc.indexOf('const sp = await spawnFor(h).terminal(ladderCtx({ h, shq,'), part = wc.slice(at, to);
-  ok(at > 0 && to > at && to - at < 600 && part.includes('spawnBrowserPre += t.pre; rcmdT = t.cmd; spawnArgs = spawnArgs.slice(sessionSpec.from.head.length);'), 'a terminal\'s start on another machine carries both pieces, right before its ladder; the way back into a program that stands there does not', { at, to });
+  // …and the real create down to that machine: its line is run by a real sh, with a stand-in for what holds the terminal there
+  FR = firstRecordWorld('byver-far'); const bin = path.join(dir, 'far-bin'), home = path.join(dir, 'far-home'), prog = path.join(home, '.local/bin/opencode'); fs.mkdirSync(bin); fs.mkdirSync(path.dirname(prog), { recursive: true }); fs.writeFileSync(path.join(bin, 'dtach'), '#!/bin/sh\nwhile [ $# -gt 0 ] && [ "$1" != -r ]; do shift; done\nshift 2\nexec "$@"\n', { mode: 0o755 });
+  const farEnv = { HOME: home, PATH: `${bin}:/usr/bin:/bin` }, sh = (cmd, args) => new Promise((done) => execFile(cmd, args, { env: farEnv, timeout: 20000 }, (e, out, err) => done({ out: String(out), err: String(err) + (e ? ` ${e.code}` : '') })));
+  const onto = async (machine, says, frame, ws) => { program(prog, says); const h = FR.hubOf(), editor = h.at('code'); fs.writeFileSync(editor, ''); let got = null;
+    const x = await FR.create(h, { backend: 'opencode', mode: 'terminal', hostId: machine.id, ...frame }, { ...(ws ? { ws } : {}), far: { editor, run: async () => '' }, spawn: (cmd, args) => { const files = FR.attached(h); got = { args, cfg: files.length ? JSON.parse(FR.plain.readFileSync(path.join(h.at('agentd'), files[0]), 'utf8')) : null }; return { pid: noProcessPid(4747), onData() { }, onExit() { }, write() { }, resize() { }, kill() { } }; } });
+    if (!got) return { none: x.error || x.threw }; const pty = got.cfg && got.cfg.pty, last = (pty || got).args.slice(-1).map(String), r = await sh('/bin/sh', [pty ? '-lc' : '-c', ...last]),   // (a paired machine's holder is handed the line as its last word)
+       m = /((?:<[^>]*>)*)\|([^|]*)\|[^|]*$/.exec(r.out); return m ? { words: m[1], content: m[2] } : r; };
+  const AS_EVER = M.load(WC_REL, anchored(read(WC_REL), 'if (sessionSpec.from && !data.heldSid) {', 'if (false) {', 'that machine is not asked'), 'unasked-there'), f1 = { model: 'p/one', extraArgs: '--agent plan' }, all = {};
+  for (const [name, m] of [['ssh', FR.SSH], ['paired', FR.DIAL]]) all[name] = [await onto(m, NEW, f1), await onto(m, OLD, f1), await onto(m, NEW, f1, AS_EVER)];
+  ok(Object.values(all).every(([two, one, was]) => same(two, { words: '<--standalone><--agent><plan>', content: '{"model":"p/one"}' }) && same(one, { words: '<--model><p/one><--agent><plan>', content: '' }) && same(was, one)), 'a terminal over ssh, and one on a paired machine, is started in the words of the version that stands there (RED, that machine not asked: the old words)', all);
 }
 
 log('— ⑥ A RESUME IN A TERMINAL IS HANDED THE MODEL SAVED WITH THE CONVERSATION, OR NONE');
@@ -97,5 +117,5 @@ log('— ⑥ A RESUME IN A TERMINAL IS HANDED THE MODEL SAVED WITH THE CONVERSAT
   ok(saved.content === '{"model":"p/saved"}' && same(v1.args, ['--session', 'ses_0123456789']), 'one is saved: that one goes along; and version 1 is asked the same way', { saved, v1 });
 }
 
-CS.setChildStarter(null); fs.rmSync(dir, { recursive: true, force: true });
+CS.setChildStarter(null); if (FR) { FR.W.stop(); clearInterval(FR.KEEP); } fs.rmSync(dir, { recursive: true, force: true });
 report();

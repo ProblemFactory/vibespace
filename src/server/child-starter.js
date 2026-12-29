@@ -266,12 +266,12 @@ const PLAN_MARKS = new Set(['VIBESPACE_CLI_CONFIG']);
 let shared = null;
 /** THE hub's starter (one per process) */
 function childStarter() { if (!shared) shared = createChildStarter(); return shared; }
-/** B-360d (lane bl-keys-misc, r1020) — a program run through the starter, answered in execFile's shape: → (bin, args, {timeout, maxBuffer, envAdd})
+/** B-360d (lane bl-keys-misc, r1020) — a program run through the starter, answered in execFile's shape: → (bin, args, {timeout, maxBuffer, envAdd, cwd})
  *  → Promise<{ err, stdout }>; `err` = a failure, a timeout, an output past the buffer, or the starter's «no answer» — said as what it
  *  is, never «the program failed» as a guess. The hub hands it to a SHARED module that keeps execFile on the device agent
  *  (src/sysinfo.js useStarter), so the device's bundle carries none of these words. */
 function execFileVia(starter) {
-  return (bin, args, { timeout = 8000, maxBuffer = 1024 * 1024, envAdd = {} } = {}) => Promise.resolve().then(() => starter.run(bin, args, { timeoutMs: timeout, maxBuffer, capture: true, envAdd })).then((r) => {
+  return (bin, args, { timeout = 8000, maxBuffer = 1024 * 1024, envAdd = {}, cwd = '' } = {}) => Promise.resolve().then(() => starter.run(bin, args, { timeoutMs: timeout, maxBuffer, capture: true, envAdd, ...(cwd ? { session: { cwd } } : {}) })).then((r) => {
     const ok = !!r && r.code === 0 && !r.timedOut && !r.overflow && !r.unknown;
     const why = !r ? 'no answer' : r.unknown ? 'the starter gave no answer' : r.timedOut ? 'timed out' : r.overflow ? `its output passed ${maxBuffer} bytes` : (r.error || `exit ${r.code}`);
     return { err: ok ? null : Object.assign(new Error(`${bin}: ${why}`), { code: r ? r.code : null, killed: !!(r && r.timedOut) }), stdout: String((r && r.stdout) || ''), stderr: String((r && r.stderr) || '') };   // stderr: the sandbox check's words (lane lg-providers)
