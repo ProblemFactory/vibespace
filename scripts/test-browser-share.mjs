@@ -44,6 +44,7 @@ import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip
 import { endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { createHeld, holdBrowserRecords, askDriverDaemon, driverSocketRoot, holdSocketDaemons, endHeld, verdict, sameProcess, withoutSession, boundedStop, ownProcesses, armSignalEnd, verdictJudged, driverEnv, nameRoad, heldTable , socketPlaces } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { handedBrowser, handOn, whoAnswered } from './lib/browser-handed.mjs';   // 主开发 r19255: a browser named from outside, and which one answered
 const require = createRequire(import.meta.url);
 const landedU5b = () => { try { require('../src/store-writer.js').storeWriter().flushSync(); } catch { } };   // lane lg-store-writes U5b: browser-profiles.json is the store writer's — a read or a fixture write of the FILE lands what the writer owes first (the release's order)
 const REPO = new URL('..', import.meta.url).pathname;
@@ -56,6 +57,7 @@ const BE = require('../src/server/browser-env.js');
 const express = require('express');
 const { WebSocket } = require('ws');
 
+const HANDED = handedBrowser(), WHO = whoAnswered(HANDED);   // null, and to the letter as before, where none is named
 let pass = 0, fail = 0, skipped = 0;
 const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (extra !== undefined ? '\n    ' + (typeof extra === 'string' ? extra : JSON.stringify(extra)).slice(0, 1200) : '')); } return !!c; };
 const skip = (n) => { skipped++; console.log('  ⊘ SKIP ' + n); };
@@ -71,6 +73,7 @@ for (const d of [path.join(KH, '.agent-browser'), DATA, CWD, KXD]) fs.mkdirSync(
 const ROOT_TMP = path.join(ROOT, 'tmp'); fs.mkdirSync(ROOT_TMP, { recursive: true, mode: 0o700 });   // B-1279 (主开发 r8537 F4) with B-2241: the temp folder every program of the run is handed is the run's own, never the session's — the scrub on the next line sets it as TMPDIR (driverEnv's tmp), the shipped CLI's run directory included
 const BASE_ENV = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))), { roots: [ROOT], tmp: ROOT_TMP });   // B-1279 (主开发 r8537 F4): never the session's bus, displays, runtime or temp folders   // 主开发 r9710: ONE folder — the root cleared first, then the scrub handed the temp folder that stays
 fs.writeFileSync(path.join(KH, '.agent-browser', 'config.json'), JSON.stringify({ args: driverArgs() }), { mode: 0o600 });   // B-8695: the driver's own Chrome resolves no name off the box (scratch.mjs DRIVER_NAMES; the product carries a person's config `args`)
+handOn(KH, HANDED);
 const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
 const quiet = { log() { }, warn() { }, error() { } };
 // B-1279 (主开发 r8217 / r8222): EVERY KIND this suite starts, by a fact the run holds — never a listing of the machine's processes.
@@ -108,6 +111,7 @@ const holdNow = (force = false) => {
       } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
     }
   }
+  WHO.look(held);
 };
 // B-1279 (主开发 r8988): each conversation's own session daemon held by its socket under the run after every CLI command (the end's
 // road, each ask bounded; only a socket whose daemon is not already held is asked) — so the end's line names nothing fresh, and a
@@ -140,7 +144,7 @@ console.log('— owner ruling A on the real binary: one Chrome per profile, a se
 const facts = F.createBrowserFacts({ env: kenv });
 let ver = null; try { ver = await facts.probeVersion(); } catch { ver = null; }
 const version = typeof ver === 'string' ? ver : (ver && ver.version) || facts.lastVersion() || null;
-const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
+const CHROME = HANDED ? HANDED.program : ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
 if (!version) { skip(`${DRIVER.skip} the real agent-browser is not on PATH (only the VibeSpace shim, or nothing) — every leg needs it (probe: ${JSON.stringify(ver)})`); }
 else if (!CHROME) { skip('no chrome on this box'); }
 else await (async () => {
@@ -634,6 +638,7 @@ else await (async () => {
   } catch (e) { ok(false, 'the legs threw', e && (e.stack || e.message)); }
   finally {
     holdNow(true);   // B-1279: what the keeper's browsers and leases run, held while they live, before the stops
+    WHO.say(ok);
     // B-1279 (主开发 r8537 F3): each product stop with the suite's own bound (30 s), said when it runs out or fails; the identity end follows
     ROAD.ran();
     try { for (const p of k.list().profiles) await boundedStop(k.stop(p.id), `the keeper's stop of ${p.id}`); } catch { /* none */ }

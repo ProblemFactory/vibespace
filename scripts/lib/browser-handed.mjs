@@ -35,14 +35,21 @@ export function handOn(home, handed) {
   return home;
 }
 
+/** …and for a road that takes the google-chrome of a PATH (the attach road: src/server/browser-attach-launch.js chromeExecutable) a folder of the suite's own with that name in it → what goes in front of that PATH, '' where none is named */
+export function asChrome(dir, handed) {
+  if (!handed) return '';
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); fs.symlinkSync(handed.program, path.join(dir, 'google-chrome'));
+  return dir + path.delimiter;
+}
+
 const BROWSER_FILES = ['chrome', 'chromium', 'chromium-browser', 'headless_shell', 'chrome-headless-shell'];
-/** → { look(held), say(ok) }: `look` reads what the run holds NOW (keeper-record-ends.mjs createHeld), so it is called while its browsers live; `say` is the one leg */
+/** → { look(held), say(ok) }: `look` reads what the run holds NOW (keeper-record-ends.mjs createHeld), so it is called while its browsers live (`but`: the kinds that are no agent's browser, a viewer the suite opens VibeSpace's page in); `say` is the one leg */
 export function whoAnswered(handed, { exeOf = (pid) => fs.readlinkSync(`/proc/${pid}/exe`) } = {}) {
   const seen = new Map(), files = new Set([...BROWSER_FILES, ...(handed ? [path.basename(handed.runs)] : [])]);
   return {
-    look(held) {
+    look(held, { but = null } = {}) {
       if (!handed) return;
-      for (const id of held.standing()) { let f = ''; try { f = exeOf(id.pid).replace(/ \(deleted\)$/, ''); } catch { continue; } if (files.has(path.basename(f))) seen.set(`${id.pid} ${id.starttime}`, f); }
+      for (const id of held.standing()) { if (but && but.test(id.kind)) continue; let f = ''; try { f = exeOf(id.pid).replace(/ \(deleted\)$/, ''); } catch { continue; } if (files.has(path.basename(f))) seen.set(`${id.pid} ${id.starttime}`, f); }
     },
     say(ok) {
       if (!handed) return;

@@ -40,6 +40,7 @@ import { anchored } from './scratch.mjs';   // leg i's red: a keeper copy on an 
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv, createHeld, heldTable, holdBrowserRecords, holdSocketDaemons, endHeld, verdict, verdictJudged, boundedStop, sameProcess , socketPlaces } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9433): the end holds what the run's keepers start
+import { handedBrowser, handOn, whoAnswered } from './lib/browser-handed.mjs';   // 主开发 r19255: a browser named from outside, and which one answered
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const express = require('express');
@@ -67,6 +68,7 @@ const freezeTerms = (last, idle, at) => {
 const judged = (x) => !!x.first && x.first.act === 'freeze' && x.origin >= x.last && x.since >= x.idle && x.work >= 0 && x.prevSince != null && x.prevSince < x.idle && (x.next == null || x.at <= x.next);
 const termsText = (x) => x.first ? `the window ${sec(x.idle)} s + ${sec(x.toFirst)} s to the first sweep past it (sweeps ${sec(x.gap)} s apart in this run, TICK_MS ${x.tickMs}; the one before at ${sec(x.prevSince)} s) + ${x.work} ms of freeze work` : `no sweep past the ${sec(x.idle)} s window among the ${x.sweeps} seen since the last verb`;
 
+const HANDED = handedBrowser(), WHO = whoAnswered(HANDED);   // null, and to the letter as before, where none is named
 let pass = 0, fail = 0, skipped = 0;
 const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (extra !== undefined ? '\n    ' + String(typeof extra === 'string' ? extra : JSON.stringify(extra)).slice(0, 1200) : '')); } return !!c; };
 const skip = (n) => { skipped++; console.log('  ⊘ SKIP ' + n); };
@@ -137,6 +139,7 @@ async function stopJudged(k, profileId, dataDir, what, linesOf) {
     if (!landed || !landed.landed) console.log(`    (${what}: the keeper's registry did not land within 5 s before the hold${landed && landed.error ? ' (' + String(landed.error).slice(0, 120) + ')' : ''} — the hold reads the file as it stands)`);
     const nl = held.left.length;
     try { holdBrowserRecords(held, ROOT, [dataDir]); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
+    WHO.look(held);
     out.left = held.left.slice(nl).map((x) => `${x.pid ? x.pid + ': ' : ''}${String(x.why).slice(0, 160)}`);
     const mine = () => [...held.ids.values()].filter((id) => id.from === `browser-profiles.json ${profileId}` && sameProcess(id));
     const before = mine(); out.live = before.length;
@@ -219,6 +222,7 @@ async function gpuPct(c, secs) { const r = await c.send('SystemInfo.getProcessIn
 const KH = path.join(ROOT, 'h'), KXD = path.join(ROOT, 'x'), CWD = path.join(ROOT, 'cwd');
 for (const d of [path.join(KH, '.agent-browser'), KXD, CWD]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
 fs.writeFileSync(path.join(KH, '.agent-browser', 'config.json'), JSON.stringify({ args: driverArgs() }), { mode: 0o600 });   // B-8695: the driver's own Chrome resolves no name off the box (scratch.mjs DRIVER_NAMES; the product carries a person's config `args`)
+handOn(KH, HANDED);
 const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
 const SET = { 'browser.headed': 'yes', 'browser.idlePaintFreeze': true }; // a window asked for, no desktop ⇒ the hidden-window rung
 const journal = []; const jl = (m) => journal.push({ at: Date.now(), m: String(m) });
@@ -744,6 +748,7 @@ try {
   // THE MAIN KEEPER's OWN STOP of each of its browsers (Dash, Solo), judged as leg i's are — kk.shutdown() alone ends its timers only
   for (const p of ((kk.list() || {}).profiles || [])) if (p && p.id) judgeStops({ stops: [await stopJudged(kk, p.id, path.join(ROOT, 'data'), `the end: «${p.label}»`, () => journal.map((x) => x.m))] });
   // THE END's OWN VERDICT (B-1279): what the run held, ended by identity — standing after its end: 0, judged
+  WHO.say(ok);
   const E = theEnd(holdWorlds);
   console.log(`the end: ${E.ended.signalled.length} process(es) the run held ended by pid + start time (${E.ended.hard.length} by the hard signal) — ${E.v.line}`);
   const vj = verdictJudged(E.v, { ranDriver: !!REAL_AB && !!ver });

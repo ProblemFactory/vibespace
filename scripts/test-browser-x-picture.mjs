@@ -50,6 +50,7 @@ import { idOf } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a process
 import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDesktopRecords, endHeld, holdSocketDaemons, verdict as endVerdict, driverEnv, nameRoad } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { envWriteLine, ownEnvLook, lookWords, OWN_NAMES } from './lib/stand-in-env.mjs';   // 主开发 r13186: the stand-in's environment, written whole and taken by its conversation's own names
+import { handedBrowser, handOn, asChrome, whoAnswered } from './lib/browser-handed.mjs';   // 主开发 r19255: a browser named from outside, and which one answered
 const require = createRequire(import.meta.url);
 // the suite's own copy of its WHOLE output (VIBESPACE_XPIC_LOG=<file>): ci.mjs keeps a GREEN suite's output nowhere, and the hotfix's
 // step seven is READ by its lines at the cut — every console line is also appended there
@@ -85,6 +86,7 @@ const procs = new Set();
 // every CLI command of the legs and every session made, and at the end: read BEFORE the hub is ended (by its handle:
 // nothing it runs can start another after), read once more, ended by identity, then the shared narrowed end over ROOT; the
 // suite's own verdict line counts what still stands (r8222 (3)).
+const HANDED = handedBrowser(), WHO = whoAnswered(HANDED);   // null, and to the letter as before, where none is named
 let hubSrv = null, endDone = null, holdTick = null;
 const saidOnce = new Set();
 const held = createHeld({ say: (m) => { if (!saidOnce.has(m)) { saidOnce.add(m); console.error(`  ${m}`); } } });
@@ -98,6 +100,7 @@ const holdHub = () => {
   try { holdDesktopRecords(held, ROOT, data); } catch (e) { say(e); }
   try { holdVncRecord(held, ROOT, data, { display: VNC.VIBESPACE_VNC_DISPLAY, port: VNC.VIBESPACE_VNC_PORT }); } catch (e) { say(e); }
   try { holdSessionMetas(held, ROOT, data); } catch (e) { say(e); }
+  WHO.look(held, { but: /^the suite's own child/ });   // …the viewers: this machine's Chrome, always
 };
 function endAll() {
   if (holdTick) clearInterval(holdTick);
@@ -287,7 +290,7 @@ const ORIGIN = `http://127.0.0.1:${CP}`;
 
 const D = path.join(ROOT, 'w'); const INST = path.join(D, 'i'), HOME = path.join(D, 'h'), XDG = path.join(D, 'x'), BIN = path.join(D, 'b'), ENVS = path.join(D, 'e'), CWD = path.join(D, 'c');
 for (const d of [INST, HOME, BIN, ENVS, CWD]) fs.mkdirSync(d, { recursive: true });
-driverHome(HOME);   // B-8695 follow (r4974 (1)): the driver's line in this home from its first launch (the scratch hub's keeper builds its launch config from it)
+handOn(driverHome(HOME), HANDED);   // B-8695 follow (r4974 (1)): the driver's line in this home from its first launch (the scratch hub's keeper builds its launch config from it)
 fs.mkdirSync(XDG, { recursive: true, mode: 0o700 });
 for (const f of ['src', 'public', 'server.js', 'package.json', 'data/bin']) fs.cpSync(path.join(REPO, f), path.join(INST, f), { recursive: true });
 fs.symlinkSync(path.join(REPO, 'node_modules'), path.join(INST, 'node_modules'));
@@ -303,7 +306,7 @@ fs.symlinkSync(process.execPath, path.join(BIN, 'node'));
 // B-8b15 ⑪ (主开发 r8024 (1)): row 2319's frame of idp.localhost held the browser's own error page — this names rule answers every
 // name but the loopback's «not found» (MAP * ^NOTFOUND; EXCLUDE localhost covers that one name only), so ⑪'s other site is MAPPED to
 // the loopback, ahead of the catch-all (the first matching MAP wins); nothing else of the rule changes
-const NP = chromeNamesProgram(path.join(ROOT, 'chrome-bin'), { PATH: `${BIN}:${path.dirname(REAL_AB)}:/usr/bin:/bin` }, { map: { 'idp.localhost': '127.0.0.1' } });
+const NP = chromeNamesProgram(path.join(ROOT, 'chrome-bin'), { PATH: `${asChrome(path.join(ROOT, 'handed-bin'), HANDED)}${BIN}:${path.dirname(REAL_AB)}:/usr/bin:/bin` }, { map: { 'idp.localhost': '127.0.0.1' } });
 Object.assign(env, { PATH: NP ? NP.env.PATH : `${BIN}:${path.dirname(REAL_AB)}:/usr/bin:/bin`, CLAUDE_CMD: path.join(BIN, 'claude'), HOME, XDG_RUNTIME_DIR: XDG, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AT_BRIDGE: '1', MESA_SHADER_CACHE_DISABLE: 'true', DBUS_SESSION_BUS_ADDRESS: 'disabled:' });
 let journal = '';
 const srv = spawn(process.execPath, ['server.js'], { cwd: INST, env: { ...env, ...VNC, PORT: String(PORT), HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -1114,4 +1117,5 @@ console.log('— ⑩ B-8b15: the measured scenes on the real driver — covered 
   }
 }
 
+WHO.say(ok);
 await done();

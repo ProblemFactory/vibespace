@@ -37,6 +37,7 @@ const ownTmp = (r) => { const d = path.join(String(r), 'run-tmp'); fs.mkdirSync(
 // rung it was measured on, so it pins headless — the hidden-window rung's own legs are test-browser-display-chrome's (and
 // the watch on it is HELD: see the 2.369.200 engineering log, integration)
 const HEADLESS_SETTING = (k) => (k === 'browser.noDisplayMode' ? 'headless' : undefined);
+import { handedBrowser, handOn, whoAnswered } from './lib/browser-handed.mjs';   // 主开发 r19255: a browser named from outside, and which one answered
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const express = require('express');
@@ -46,6 +47,7 @@ const SLm = require('../src/server/signal-ledger.js');   // B-346d ⑧: the hub'
 const launchSeen = new Map();   // B-346d ⑧ (主开发 r9402): a world's tag → its keeper's last launch answer, the driver's own words (exit, the JSON on stdout, stderr) and the lengths of its paths
 const ST = require('../src/browser-stuck.js');
 
+const HANDED = handedBrowser(), WHO = whoAnswered(HANDED);   // null, and to the letter as before, where none is named
 let pass = 0, fail = 0, skipped = 0;
 const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (extra !== undefined ? '\n    ' + String(typeof extra === 'string' ? extra : JSON.stringify(extra)).slice(0, 900) : '')); } return !!c; };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
@@ -98,6 +100,7 @@ const holdNow = (force = false) => {
       } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
     }
   }
+  WHO.look(held);
 };
 let endDone = null;
 /** the end: hold what lives now, end what is held by identity, then the shared narrowed end → the verdict */
@@ -135,7 +138,7 @@ async function world(tag, { Kmod = Kk, ephemeral = false, second = false } = {})
   const W = path.join(ROOT, tag); worldsMade++;
   const KH = path.join(W, 'h'), KXD = path.join(W, 'x');
   for (const d of [path.join(KH, '.agent-browser'), KXD]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
-  driverHome(KH);   // B-8695 follow (r4974 (1)): the driver's line in this home from its first launch
+  handOn(driverHome(KH), HANDED);   // B-8695 follow (r4974 (1)): the driver's line in this home from its first launch
   const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
   const KEY = tag === 'ctl' ? 'bk-0000c7a1' : tag === 'eph' ? 'bk-0000e7a1' : 'bk-0000d7a1';
   const live = new Set([KEY]);
@@ -499,6 +502,7 @@ try {
 } finally {
   pages.close();
   // B-1279 (主开发 r8222 (3)): the suite's own end and its verdict — what the run named, and what of it still stands
+  WHO.say(ok);
   endDone = endAll();
   console.log(`the end: ${endDone.ended.signalled.length} process(es) the run held ended by pid + start time (${endDone.ended.hard.length} by the hard signal) — ${endDone.v.line}`);
   // B-737b: a run that started no process names none — its verdict is then said, never counted (a skipped run vouches for nothing);
