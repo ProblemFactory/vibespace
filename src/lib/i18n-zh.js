@@ -21226,6 +21226,8 @@ export default {
   "Together these are too long to come back. They wait on.": "这些消息加起来太长，取不回来。它们会继续等待。",
   "This is too long for a card. Read it and answer it in the terminal.": "内容太长，卡片放不下。请到终端里阅读并回答。",
   "Is this a command of Claude Code, or are these your words? Nothing is sent until you say which.": "这是 Claude Code 的命令，还是你要说的话？在你选择之前，什么都不会发送。",
+  "Words stand on Claude Code’s own line now. Look there before you send anything.": "Claude Code 自己的输入行里现在有文字。发送之前，请先去看一下。",
+  "Nobody could look whether words stand on Claude Code’s own line. Look there before you send anything.": "没能查看 Claude Code 自己的输入行里有没有文字。发送之前，请先去看一下。",
   "Send it as a command": "作为命令发送",
   "You see only a part of it. A yes goes out once all of it stands here.": "你只看到了一部分。等全部内容显示出来，才能同意。",
   "This conversation ended before it began, so nobody can go on with these words. Copy them from here.": "这个对话还没开始就结束了，这些文字没有地方可以继续使用。请从这里复制。",

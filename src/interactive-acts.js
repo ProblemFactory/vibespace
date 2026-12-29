@@ -87,8 +87,10 @@ function standing(texts, rows, since = '') {
   for (const all of since && !texts.includes(since) ? [texts, [...texts, since]] : [texts]) for (let k = 0; k < all.length; k++) if (bare(all.slice(k).join('')) === there) return all.slice(k);
   return null;
 }
-/** WHICH ONE OF THEM STANDS THERE ALONE, behind a Stop: the program gives back the message of the turn that had said nothing yet, whichever it was → that text · '' = no words stand on its line · null = others do */
-function oneOf(texts, rows) { if (rows.at(-1) === '$' || !rows.some((r) => r.startsWith(HEAD))) return ''; return texts.find((t) => (standing([t], rows) || []).length === 1) ?? null; }
+/** does a page of the program's own stand there: a list, or a yes and no */
+const ownPage = (rows) => rows.slice(-8).some((r) => /^(?:Select with numbers|Enter y\/n:)/.test(r));
+/** WHICH ONE OF THEM STANDS THERE ALONE, behind a Stop: the program gives back the message of the turn that had said nothing yet, whichever it was → that text · '' = no words stand there: its line was seen empty, or a page of its own stands in its place · null = others do. (`rows` = its last ones: of a text that takes more than those its first row does not come along, and it is no empty line for that) */
+function oneOf(texts, rows) { if (rows.at(-1) === '$' || ownPage(rows)) return ''; return texts.find((t) => (standing([t], rows) || []).length === 1) ?? null; }
 /** a look at its line, and no key */
 const LOOK = Object.freeze([{ stands: [], write: [], then: [...EMPTY], ms: 300 }]);
 /** …and a message the program gives back by itself, at a Stop before its first word: it stands in the box already */
@@ -132,4 +134,4 @@ function answer(ask, given) {
   const its = say === 'folder' || say === 'edits' ? offersOf(ask.offers)[say] : null; return its ? { reply: { allow: true, updates: [its] } } : { refuse: 'no-such-answer' };
 }
 
-module.exports = { HEAD, STOP, EMPTY, LETTERS_MAX, lettersOf, kindOf, message, takeBack, standing, oneOf, LOOK, givenBack, askKind, offersOf, PLAN_MODES, answer };
+module.exports = { HEAD, STOP, EMPTY, LETTERS_MAX, lettersOf, kindOf, message, takeBack, standing, ownPage, oneOf, LOOK, givenBack, askKind, offersOf, PLAN_MODES, answer };

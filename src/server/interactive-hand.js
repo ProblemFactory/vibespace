@@ -44,13 +44,13 @@ function shutTo(I) { const v = F.view(I.facts, performance.now()); return v.stag
 /** the last messages that went in, the newest first */
 const remember = (I, text, waits) => { I.sents = [{ text, waits }, ...(I.sents || []).filter((x) => x.text !== text)].slice(0, SENTS); }, forget = (I, texts) => { I.sents = (I.sents || []).filter((x) => !texts.includes(x.text)); };
 /** BEHIND A STOP. Stopped before its first word the program puts the message of that turn back into its own box: the last one that was sent, or one that had waited and went by itself a moment ago. WHAT STANDS THERE SAYS WHICH: one of the last ones, alone, is erased and laid in
- *  front of the draft; no words, and nothing came back; any others are said to stand there (somebody's own, or of a hub before this one) */
+ *  front of the draft; no words, and nothing came back; any others are said to stand there (somebody's own, or of a hub before this one), and so is it that nobody could look (`left: 'unseen'`) */
 async function gaveBack(session, I, back) {
   const all = (I.sents || []).map((x) => x.text), wait = () => new Promise((r) => { setTimeout(r, LOOK_MS); });
   const erase = async (text) => { const mine = ROAD.onWay(session, { act: 'take-back', texts: [text], key: '', plan: newPlan() }); try { return await inTurn(I, () => session.interactive.play(A.givenBack(text).steps, mine.plan)); } finally { ROAD.arrived(session, mine); } };
   const came = (p) => p.type === 'play' && (p.state === 'done' || p.wrote > 0), took = (text, p) => { forget(I, [text]); return { ok: true, ...laid(back, [text]), ...(p.state === 'done' ? {} : { left: true }) }; };   // (half erased: whole in the draft, and it is said that something stands there too)
   const first = all.length ? await erase(all[0]) : await inTurn(I, async () => { await wait(); return session.interactive.play(A.LOOK); }); if (all.length && came(first)) return took(all[0], first);
-  if (first.type !== 'play' || first.state === 'done') return { ok: true }; if (!first.stood) return { ok: true, left: true };   // (it prints on and nobody could look: not called empty)
+  if (first.type === 'play' && first.state === 'done') return { ok: true }; if (first.type !== 'play' || !first.stood) return { ok: true, left: 'unseen' };   // (its wrapper says nothing, five others wait, it is over, or it prints on: nobody could look, and that is no empty line)
   const which = A.oneOf(all, first.stood.rows); if (which === '') return { ok: true };
   const next = which ? await erase(which) : null; return next && came(next) ? took(which, next) : { ok: true, left: true };
 }

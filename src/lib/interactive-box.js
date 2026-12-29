@@ -13,7 +13,7 @@
 //   · WHERE NOBODY CAN GO ON WITH A CONVERSATION (it ended before it was one) its box stays, to be read and copied.
 import { t, tc } from './i18n.js';
 import { UI_ICONS } from './icons.js';
-import { kindOf, HEAD } from '../interactive-acts.js';
+import { kindOf, HEAD, ownPage } from '../interactive-acts.js';
 import { landDraft, standsAt } from '../queue-putback.js';
 import { hidden, WHY as KEYS_WHY } from './interactive-screen.js';
 import { EnterGuard, imeOwnsKey } from './chat-enter-keys.js';
@@ -25,14 +25,15 @@ import { attachDictation, voiceField } from './voice-input.js';   // the microph
 
 /** WHAT STANDS WHERE THE BOX WAS EXPECTED, by the rows the wrapper sent along → { words } of somebody on the program's own line · { page: true } · null. PURE */
 export function whatStands(stood) {
-  const rows = stood && Array.isArray(stood.rows) ? stood.rows : [], at = rows.findLastIndex((r) => r.startsWith(HEAD)); if (rows.slice(-8).some((r) => /^(?:Select with numbers|Enter y\/n:)/.test(r))) return { page: true };
+  const rows = stood && Array.isArray(stood.rows) ? stood.rows : [], at = rows.findLastIndex((r) => r.startsWith(HEAD)); if (ownPage(rows)) return { page: true };
+  if (at < 0 && rows.length >= 40) return { words: `…${rows.slice(-2).join(' ').trim()}` };   // (as many rows as are sent along, and none begins its line: a text that begins above them)
   return at < 0 ? null : { words: rows.slice(at).join(' ').slice(HEAD.length).trim() };
 }
 const short = (s, n = 120) => { const x = hidden(s.replace(/\s+/g, ' ').trim()); return x.length > n ? `${x.slice(0, n - 1)}…` : x; };
 /** why an act was not done, by the hub's word for it; '' = nothing to say. PURE but for the language */
 export const WHY = {
   'box-taken': (r) => { const s = whatStands(r.stood); return s && s.words ? t('Unsent words stand on Claude Code’s own line: “{words}”. Yours were not sent.', { words: short(s.words) }) : t('Claude Code shows a page of its own. Yours were not sent.'); },
-  'left-there': () => t('Only a part of it went in, and it was not sent: it stands on Claude Code’s own line.'), 'on-its-line': () => t('It stands on Claude Code’s own line now, and was not sent. Finish it in the terminal.'), 'not-pressed': () => t('Claude Code did not take it. Nothing was sent.'), prints: () => t('Claude Code prints without a pause, so nothing could be typed. Try again in a moment.'),
+  'left-there': () => t('Only a part of it went in, and it was not sent: it stands on Claude Code’s own line.'), 'on-its-line': () => t('It stands on Claude Code’s own line now, and was not sent. Finish it in the terminal.'), 'left-behind': () => t('Words stand on Claude Code’s own line now. Look there before you send anything.'), 'not-looked': () => t('Nobody could look whether words stand on Claude Code’s own line. Look there before you send anything.'), 'not-pressed': () => t('Claude Code did not take it. Nothing was sent.'), prints: () => t('Claude Code prints without a pause, so nothing could be typed. Try again in a moment.'),
   'not-known': () => t('Nobody can say whether this arrived. Look at the conversation before you send it again.'), asks: () => t('Claude Code waits for an answer first.'), page: () => t('Claude Code asks something before it starts. Answer that first.'), starting: () => t('Claude Code has not started yet. Try again in a moment.'),
   'no-form': () => t('This Claude Code did not start in the form that VibeSpace can type into. Write in the terminal.'), 'command-in-turn': () => t('A command goes in when no turn is running.'), 'command-lines': () => t('A command stands on one line.'),
   'too-long': () => t('This is too long for Claude Code’s line. Put it into a file and name the file.'), ends: () => t('This would end Claude Code, so it was not typed.'), 'sign-in': () => t('Signing in and out goes by Manage Agents, so it was not typed.'), nothing: () => '',
@@ -40,7 +41,7 @@ export const WHY = {
   'line-taken': () => t('Something else stands where Claude Code takes words, so these wait on. Finish that in the terminal first.'), 'at-rest': () => t('Nothing is running.'), stopping: () => '', 'did-not-stop': () => t('It has not stopped yet.'),
   gone: () => t('This was answered already.'), 'not-held': () => t('Claude Code waits for this on its own screen now.'), 'not-answered': () => t('Pick an answer first'), 'not-whole': () => t('VibeSpace could not read the whole question.'), 'no-such-answer': () => t('Claude Code does not offer this answer.'),
 };
-const TERMINAL = new Set(['box-taken', 'line-taken', 'helper-there', 'too-much', 'left-there', 'on-its-line', 'not-pressed', 'prints', 'not-known', 'page', 'starting', 'no-form', 'did-not-stop', 'not-held', 'not-whole', 'no-such-answer', 'no-answer']);   // …where the terminal has more to say
+const TERMINAL = new Set(['box-taken', 'line-taken', 'helper-there', 'too-much', 'left-there', 'on-its-line', 'left-behind', 'not-looked', 'not-pressed', 'prints', 'not-known', 'page', 'starting', 'no-form', 'did-not-stop', 'not-held', 'not-whole', 'no-such-answer', 'no-answer']);   // …where the terminal has more to say
 export const whyNot = (r) => { const own = WHY[r && r.code] || KEYS_WHY[r && r.code]; return own ? `${r.prints ? `${t('Claude Code prints without a pause.')} ` : ''}${own(r)}` : t('It was not done.'); };
 
 const ANSWER_MS = 90 * 1000;   // the longest text has gone in long before
@@ -107,7 +108,7 @@ export class InteractiveBox {
   }
   async stop() {
     if (this.stopping) return; this.stopping = true; this._sayNot(); this._paint(); const r = await this.hand.act('stop', { ends: this.ends }); this.stopping = false; this.put(r.text); if (this.over) return;
-    if (!r.ok) this._say(whyNot(r), r.code); else if (r.left) this._say(WHY['on-its-line'](), 'on-its-line'); this._paint();
+    if (!r.ok) this._say(whyNot(r), r.code); else if (r.left) { const code = r.left === 'unseen' ? 'not-looked' : 'left-behind'; this._say(WHY[code](), code); } this._paint();
   }
   async takeBack() {
     if (this.taking || !this.waits.length) return; const since = startNow(); this.taking = true; this._sayNot(); this._paint(); const r = await this.hand.act('take-back', { texts: [...this.waits] }); this.taking = false; this.put(r.text); if (this.over) return;

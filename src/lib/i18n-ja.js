@@ -21225,6 +21225,8 @@ export default {
   "Together these are too long to come back. They wait on.": "合わせると長すぎるため取り戻せません。このまま待ち続けます。",
   "This is too long for a card. Read it and answer it in the terminal.": "カードに表示するには長すぎます。ターミナルで読んで答えてください。",
   "Is this a command of Claude Code, or are these your words? Nothing is sent until you say which.": "これは Claude Code のコマンドですか、それともあなたの文章ですか。どちらかを選ぶまで何も送信されません。",
+  "Words stand on Claude Code’s own line now. Look there before you send anything.": "Claude Code 自身の入力行に文字があります。送信する前に、そちらを確認してください。",
+  "Nobody could look whether words stand on Claude Code’s own line. Look there before you send anything.": "Claude Code 自身の入力行に文字があるか確認できませんでした。送信する前に、そちらを確認してください。",
   "Send it as a command": "コマンドとして送信",
   "You see only a part of it. A yes goes out once all of it stands here.": "表示されているのは一部だけです。すべて表示されてから「はい」を送れます。",
   "This conversation ended before it began, so nobody can go on with these words. Copy them from here.": "この会話は始まる前に終わったため、この文章を引き継ぐ先がありません。ここからコピーしてください。",
