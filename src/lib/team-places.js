@@ -28,11 +28,11 @@ export function placeWords(p) {
 /**
  * `things`: [{ door, resource, part? }], or what says them now (`part`: what of it that is, where the page shows more than one). `live()`: does that page still stand. `on()`: it was read
  * (a line of that page that says «nobody» is told by it).
- * → { node, again(), any(): is anybody there — null while nobody can say }
+ * → { node, again(), any(): is anybody there — null while nobody can say, end(): the page is closed: whoever opened it calls this where it closes, and what listens and what waits goes with it at once }
  */
 export function teamPlaces(things, { live = () => true, hint = 'save', on = null } = {}) {
   const node = el('section', 'team-places'), list = el('ul', 'team-w-things'), says = el('div', 'team-w-says'), word = el('span', ''), retry = el('button', 'agent-btn', t('Try again')), drawn = new Map();
-  let rows = null, of = '', turn = 0, timer = null;
+  let rows = null, of = '', turn = 0, timer = null, over = false; const stands = () => !over && live();
   node.hidden = true; says.hidden = true; says.setAttribute('role', 'status'); retry.type = 'button'; retry.onclick = () => read(); says.append(word, retry);
   node.append(el('div', 'team-places-head', t('Who has it through a team')), list, says, el('p', 'team-w-hint', HINT[hint]()));
 
@@ -47,8 +47,9 @@ export function teamPlaces(things, { live = () => true, hint = 'save', on = null
     say(word, no ? `${rows ? t('It could not be read again just now: this is how it stood before.') : t('Who has it through a team cannot be told right now.')} ` : ''); says.hidden = !no; node.hidden = !no && !(rows && rows.length);
   }
   async function read() {
+    if (over) return;
     const asked = (typeof things === 'function' ? things() : things).filter((x) => x && x.resource), subject = JSON.stringify(asked), mine = ++turn; if (subject !== of) { of = subject; rows = null; draw(false); }
-    const got = await Promise.all(asked.map((x) => fetchJson(`${URL}?door=${encodeURIComponent(x.door)}&resource=${encodeURIComponent(x.resource)}`))); if (mine !== turn || !live()) return;
+    const got = await Promise.all(asked.map((x) => fetchJson(`${URL}?door=${encodeURIComponent(x.door)}&resource=${encodeURIComponent(x.resource)}`))); if (mine !== turn || !stands()) return;
     const read1 = got.every((r) => r && r.ok && Array.isArray(r.places)); if (read1) rows = got.flatMap((r, i) => r.places.map((p) => ({ ...p, ...asked[i], key: JSON.stringify([asked[i].door, asked[i].resource, p.place]) }))); draw(!read1); if (on) on();
   }
   const busy = new Set();
@@ -57,10 +58,10 @@ export function teamPlaces(things, { live = () => true, hint = 'save', on = null
     try { const r = await fetchJson(URL, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ door, resource, place }) }); if (!r || !r.ok) showToast(teamNo(r), { type: 'error' }); else { const says = lostWords(r.lost, !!r.unsure, r.stays); if (says) showToast(says, { type: 'info', duration: 9000 }); } } finally { busy.delete(key); }
     await read();
   }
-  const sync = getStateSync(), ws = (sync && sync.ws) || null, ends = () => { try { sync.off('grants', '*', heard); } catch { /* none */ } if (ws) ws.offGlobal(ofTeams); }, heard = () => { if (!live()) { ends(); return; } if (!timer) timer = setTimeout(() => { timer = null; if (live()) read(); }, LATER_MS); };
+  const sync = stands() ? getStateSync() : null, ws = (sync && sync.ws) || null, ends = () => { try { sync.off('grants', '*', heard); } catch { /* none */ } if (ws) ws.offGlobal(ofTeams); }, heard = () => { if (!stands()) { ends(); return; } if (!timer) timer = setTimeout(() => { timer = null; if (stands()) read(); }, LATER_MS); };
   if (sync) { try { sync.init('grants'); sync.on('grants', '*', heard); } catch { /* no mirror: a press and the next opening read it */ } }
-  const ofTeams = (msg) => { if (msg.type !== 'tasks-updated') return; if (!live()) ends(); else if ((rows || []).some((r) => touches(msg, r.team))) heard(); };
+  const ofTeams = (msg) => { if (msg.type !== 'tasks-updated') return; if (!stands()) ends(); else if ((rows || []).some((r) => touches(msg, r.team))) heard(); };
   if (ws) ws.onGlobal(ofTeams);
-  read();
-  return { node, again: read, any: () => (rows ? rows.length > 0 : null) };
+  if (stands()) read();   // (a page that was closed while it was being made hears nothing)
+  return { node, again: read, any: () => (rows ? rows.length > 0 : null), end: () => { over = true; clearTimeout(timer); timer = null; ends(); } };
 }

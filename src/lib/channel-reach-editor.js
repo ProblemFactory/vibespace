@@ -171,7 +171,7 @@ export async function showAccountReachDialog(app, adapter, { over = null, stands
   // lane dialog-unsaved-guard: section ② (the access rows) changed and not saved ⇒ ✕ / Esc / the backdrop asks; the policy
   // (section ①) saves at its pick
   // not the subject: stands — the same account as the form before this one read it: with it nothing is awaited between that form's close and this one
-  const { body, close, leave, raised, live } = createModalShell({ id: 'chan-account-reach-dialog', key: adapter.id, title: t('Reach & policy — {title}', { title: st.name }), dialogClass: 'chan-dialog chan-assign chan-access chan-reach', escapeToClose: true, onClose: () => { if (part) part.picker.close(); },
+  const { body, close, leave, raised, live } = createModalShell({ id: 'chan-account-reach-dialog', key: adapter.id, title: t('Reach & policy — {title}', { title: st.name }), dialogClass: 'chan-dialog chan-assign chan-access chan-reach', escapeToClose: true, onClose: () => { if (part) { part.picker.close(); part.teams.end(); } },
     unsaved: { isDirty: () => !!part && part.isDirty(), save: () => part && part.save() }, kind: 'form' });
   if (raised) return;   // raised: the same subject's form, as it was
   let pol = st.adapter.policy || null;
@@ -207,16 +207,16 @@ export async function showReachDialog(app, conv0) {
   if (!full || full.error) { showToast(routeErrorText(full), { type: 'error' }); return; }
   const conv = full.conversation;
   // the picker's roster listener (and its open popover) end WITH the dialog (verify round 2)
-  let who = null;
+  let who = null, teams = null;
   let off = () => {};   // this open's broadcast handler — released WITH its form (lane dialog-yield r3: keyed on the shell, never on a document id)
-  const { body, close, raised, live } = createModalShell({ id: 'chan-reach-dialog', key: `${conv0.adapterId}/${conv0.id}`, title: t('Reach & policy — {title}', { title: conv.title || conv.id }), dialogClass: 'chan-dialog chan-reach', bodyClass: 'chan-flow-body', escapeToClose: true, onClose: () => { if (who) who.close(); off(); }, kind: 'form' });
+  const { body, close, raised, live } = createModalShell({ id: 'chan-reach-dialog', key: `${conv0.adapterId}/${conv0.id}`, title: t('Reach & policy — {title}', { title: conv.title || conv.id }), dialogClass: 'chan-dialog chan-reach', bodyClass: 'chan-flow-body', escapeToClose: true, onClose: () => { if (who) who.close(); teams?.end(); off(); }, kind: 'form' });
   if (raised) return;   // raised: the same subject's form, as it was
   let current = conv;
   // "Grant reach to…": ONE picker for the dialog's life (never re-created, never moved: a popover the person
   // has open survives a broadcast); its rows are the live roster, re-read on its broadcasts
   who = principalPicker({ items: () => rosterFromApp(app), app, compact: true, placeholder: t('Grant reach to…'), label: t('Grant reach to…'), everyone: { key: 'everyone:*' } });
   who.el.classList.add('chan-reach-who-pick');
-  const teams = teamPlaces([{ door: 'channel-reach', resource: `conversation:${conv0.adapterId}/${conv0.id}` }, { door: 'channel-reach', resource: `account:${conv0.adapterId}`, part: t('the whole account') }], { live, hint: 'each', on: () => sayNone() });
+  teams = teamPlaces([{ door: 'channel-reach', resource: `conversation:${conv0.adapterId}/${conv0.id}` }, { door: 'channel-reach', resource: `account:${conv0.adapterId}`, part: t('the whole account') }], { live, hint: 'each', on: () => sayNone() });
   // (the line of an empty list says «nobody» only where nobody has it through a team either)
   let none = null; const sayNone = () => { if (none) none.textContent = teams.any() ? t('Nobody is on this list.') : t('Nobody yet — every agent is hidden from it by default.'); };
 

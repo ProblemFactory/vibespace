@@ -62,12 +62,12 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
   const names = nameHelpers(app);
   const title = String((view.profile && view.profile.label) || label || id);
   const sb = (app && app.sidebar) || {};
-  let closed = false;
+  let closed = false, teams = null;
   // lane dialog-unsaved-guard: a pick changed and not saved ⇒ ✕ / Esc / the backdrop asks (the picker is drawn right below)
   // not the subject: over — the form before this one, of the same profile, a Save of which a half stands: it is closed by then, and what was changed in it is laid over what stands
   // not the subject: stands — the same profile as the form before this one read it: with it nothing is awaited between that form's close and this one
   const shell = createModalShell({ id: DIALOG_ID, key: profileId, title: t('Who can use {label}?', { label: title }), dialogClass: 'bwho-dialog', bodyClass: 'bwho-body', escapeToClose: true,
-    onClose: () => { closed = true; try { picker.close(); } catch { /* none */ } },
+    onClose: () => { closed = true; teams?.end(); try { picker.close(); } catch { /* none */ } },
     // lane lg-group-parents (the U5b read, 4): a «仅本组» press is a change too (unsaved: isDirty below)
     unsaved: { isDirty: () => peerDigest(peerChoicesNow()) !== peerDigest(peersRead()) || picker.selected().slice().sort().join('\n') !== initial.slice().sort().join('\n') || picker.except({ held: initialExcept }).slice().sort().join('\n') !== initialExcept.slice().sort().join('\n') || ((typeof picker.onlyKeys === 'function' ? picker.onlyKeys() : null) || []).slice().sort().join('\n') !== onlyAtOpen.filter((k) => picker.selected().includes(k)).slice().sort().join('\n') || !!anew.owed()?.half, save: () => doSave() }, kind: 'form' });
   if (shell.raised) return null;   // raised: the same subject's form, as it was
@@ -121,7 +121,7 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
   const remoteLine = el('div', 'bwho-remote chat-status-dim', t('Conversations on other machines are not listed — the Agent browser runs on this machine only.'));
   pickWrap.appendChild(remoteLine);
   body.appendChild(pickWrap);
-  body.appendChild(teamPlaces([{ door: 'browser-profile', resource: id }], { live: () => !closed }).node);
+  body.appendChild((teams = teamPlaces([{ door: 'browser-profile', resource: id }], { live: () => !closed })).node);
   // row B-98ea unit 1, lane A (主开发 r6995; lane hub-loop-stalls): A LINKED VIBESPACE — its own section under the picker: each link
   // ONE row «All conversations of ‹B›» (its name is its own words, drawn as text only), the hand-over sentence while one is ticked
   // (the download said, never capped), and «Link another VibeSpace…» (the mint: a code to give once, 10 minutes)

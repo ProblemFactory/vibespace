@@ -691,10 +691,10 @@ export function showReachDialog(key, g, data, { refresh } = {}) {
  *  counts). */
 export function showGrantPicker(key, data, { refresh } = {}) {
   // lane dialog-unsaved-guard: a pick or the new grants' reach changed and not saved ⇒ ✕ / Esc / the backdrop asks
-  let picker = null;
+  let picker = null, teams = null;
   // not the subject: data — the vault's catalog (the subjects and choices it offers), the same for every key
   const { body, close, raised, live: stands } = createModalShell({ id: 'vault-ak-grant', key: key.id, title: t('Grant "{name}" to', { name: key.name }), dialogClass: 'vault-dialog-box vw-ak-dialog', escapeToClose: true,
-    unsaved: { isDirty: () => drawn() !== base, save: () => doSave() }, onClose: () => { if (picker) picker.close(); }, kind: 'form' });
+    unsaved: { isDirty: () => drawn() !== base, save: () => doSave() }, onClose: () => { if (picker) picker.close(); teams?.end(); }, kind: 'form' });
   if (raised) return null;   // raised: the same subject's form, as it was
   const subjects = (data && data.subjects) || { sessions: [], groups: [] };
   const always = key.grants.filter((g) => g.mode === 'always');
@@ -733,7 +733,7 @@ export function showGrantPicker(key, data, { refresh } = {}) {
   // lane held-except-doors r4 (主开发's acceptance of r3, MINOR 3): an exception is its GRANT's — the «除了» row draws them
   // together, so one that only some of the picked group grants carry is SAID per grant («Cee is left out of Team only»)
   const exceptOf = el('div', 'vw-ak-hint vw-ak-except-of');
-  body.append(exceptOf, teamPlaces([{ door: 'automation-key-use', resource: key.id }], { live: stands, hint: 'each' }).node);
+  body.append(exceptOf, (teams = teamPlaces([{ door: 'automation-key-use', resource: key.id }], { live: stands, hint: 'each' })).node);
   const groupish = (g) => String(g.subject).startsWith('group:') || g.subject === EVERYONE_SUBJECT;
   const xKeyOf = (x) => (x && x.kind === 'group' ? `group:${x.id}` : x && x.kind === 'conversation' ? `conversation:${x.key}` : null);
   // lane held-except-doors r5 (主开发's acceptance of r4, MAJOR) — WHAT THE PERSON SEES IS WHAT IS SAVED: ONE plan of every picked

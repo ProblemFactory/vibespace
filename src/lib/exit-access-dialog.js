@@ -196,8 +196,8 @@ async function fetchView(hostId) {
  */
 export async function openExitAccessDialog(app, { hostId, name = '' } = {}) {
   // lane dialog-unsaved-guard: who / commands / the hub's answer changed and not saved ⇒ ✕ / Esc / the backdrop asks
-  let dirtyNow = () => false; let saveNow = async () => true; let stateNow = () => '';
-  const { body, close, dialog, raised, ready, live } = createModalShell({ id: 'exit-access-dialog', key: hostId, title: t('Who can use {machine}?', { machine: name || hostId }), dialogClass: 'exit-access-dialog', bodyClass: 'exit-access-body', escapeToClose: true,
+  let dirtyNow = () => false; let saveNow = async () => true; let stateNow = () => ''; let teams = {};
+  const { body, close, dialog, raised, ready, live } = createModalShell({ id: 'exit-access-dialog', key: hostId, title: t('Who can use {machine}?', { machine: name || hostId }), dialogClass: 'exit-access-dialog', bodyClass: 'exit-access-body', escapeToClose: true, onClose: () => { for (const g of Object.values(teams)) g.end(); },
     unsaved: { isDirty: () => dirtyNow(), save: () => saveNow() }, kind: 'form' });
   if (raised) return null;   // raised: the same subject's form, as it was
   body.textContent = t('Loading…');
@@ -207,7 +207,7 @@ export async function openExitAccessDialog(app, { hostId, name = '' } = {}) {
   if (!(await ready)) return null;   // r4: queued behind another machine's open form (its ask) — drawn when it opens; null: the person kept that one
   const machine = (data.machine && data.machine.name) || name || hostId;
   const hdr = dialog.querySelector('.dialog-header h3'); if (hdr) hdr.textContent = t('Who can use {machine}?', { machine });
-  const teams = Object.fromEntries(['use', 'run'].map((g) => [g, teamPlaces([{ door: 'exit', resource: `${hostId}:${g}` }], { live, hint: 'nobody' })]));
+  teams = Object.fromEntries(['use', 'run'].map((g) => [g, teamPlaces([{ door: 'exit', resource: `${hostId}:${g}` }], { live, hint: 'nobody' })]));
   draw(data);
 
   /** `over` (B-574d): this form before a Save of which a half stands, what was changed in it kept over `d`, which stands now: { use, run: a section as it was read, as that Save sent it and as it stood, hub: its pick or null, base: `d` drawn alone } */

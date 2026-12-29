@@ -1600,7 +1600,7 @@ console.log('⑫b the picker at 500 sessions and 50 Task Groups: build, keystrok
   const clock = (cond, words, detail) => (hosted ? console.log(`  ⊘ SKIP: ${words} — NOT JUDGED on the hosted runner (GITHUB_ACTIONS=true): this clock is judged where its bar was measured (主开发 r4850, r18058); its reading is printed`) : ok(cond, words, detail));
   ok(!B0.fail && B0.full === 550, `the Grant access dialog stands with all 550 rows drawn (${B0.full})`, J(B0));
   clock(!B0.fail && B0.openMs < 800 && B0.typeMs < 100 && B0.clearMs < 100, `550 rows: the dialog is up in ${Math.round(B0.openMs)} ms (< 800), a keystroke redraws in ${Math.round(B0.typeMs)} ms (< 100), clearing the query in ${Math.round(B0.clearMs)} ms (< 100)`, J(B0));
-  ok(!B0.fail && B0.narrowed === 500 && B0.handlers === 1, `"lan" keeps the 500 sessions (the 50 groups leave); the open dialog holds ONE roster listener (${B0.handlers})`, J(B0));
+  ok(!B0.fail && B0.narrowed === 500 && B0.handlers === 2, `"lan" keeps the 500 sessions (the 50 groups leave); the open dialog holds TWO listeners, its picker's own for the roster and that of the teams (${B0.handlers})`, J(B0));
   ok(!B0.fail && B0.moved === 0, `five roster broadcasts that changed NOTHING moved no node (childList records: ${B0.moved}) — round 4: a detached row drops the click in flight on it`, J(B0));
   // B-6b19 (.392 mirror heavy 4/6, red then green: 111 / 28 / 39 / 29 / 30 ms — ONE runner hiccup over a single-sample bar): every
   // broadcast must be answered, the bar judges the MEDIAN of the five (a hiccup is one sample; a slow patch is all of them), and
@@ -1620,7 +1620,7 @@ console.log('⑫b the picker at 500 sessions and 50 Task Groups: build, keystrok
     await sleep(100);
     return { closed: !document.getElementById('chan-access-dialog'), atClose, after: window.__hnew().length };
   })()`);
-  ok(gateOf(B1.closed) && B1.atClose === 0 && B1.after === 0, `closing the dialog removes its roster listener AT the close (${B1.atClose} left), not at the next broadcast`, J(B1));
+  ok(gateOf(B1.closed) && B1.atClose === 0 && B1.after === 0, `closing the dialog removes both listeners AT the close (${B1.atClose} left), not at the next broadcast`, J(B1));
   await p1.evaljs(`(() => { const sb = window.app.sidebar; delete sb._webuiSessions; delete sb._tasks; sb._webuiSessions = window.__rosterSaved.s; sb._tasks = window.__rosterSaved.t; return 1; })()`);
 }
 

@@ -104,13 +104,13 @@ function whoSentence(stored, app) {
  *  Row B-708a: the form is of the row AS IT WAS READ (`at`); a Save says which one (its stamp), and where that was changed elsewhere
  *  nothing is written: the form draws what stands, with the person's own picks over it, and stays open. */
 function whoDialog(app, row, stored, done) {
-  let at = stored, drawn = null, picker = null, start = null, open = true;   // open: r11052 T3 — a refusal is said in this dialog's own line while it stands
+  let at = stored, drawn = null, picker = null, start = null, teams = null, open = true;   // open: r11052 T3 — a refusal is said in this dialog's own line while it stands
   const picks = () => ({ selected: picker.selected(), except: picker.except({ held: drawn.except }), only: drawn.only.filter((k) => picker.selected().includes(k)) });
   const stateOf = () => { if (!picker) return ''; const p = picks(); return JSON.stringify([p.selected.slice().sort(), p.except.slice().sort()]); };
   // not the subject: stored — the grant row the mirror holds at the open (ONE «who may use it» form a connection: asked again it is raised, what was chosen kept)
   const shell = createModalShell({ id: 'connection-who-dialog', kind: 'form', key: row.id, opener: 'person', title: t('Who may use «{label}»', { label: row.label }),
     dialogClass: 'bwho-dialog connection-who-dialog', escapeToClose: true, unsaved: { isDirty: () => start !== null && stateOf() !== start, save: () => doSave() },
-    onClose: () => { open = false; } });
+    onClose: () => { open = false; teams?.end(); } });
   if (shell.raised) return shell;
   const changed = changedLine(shell.body, shell.live), who = el('div', 'connection-who-pick');
   /** the row `at`, and over it `mine` (what the person changed in the form that read `read`, its picker `before`) */
@@ -129,7 +129,7 @@ function whoDialog(app, row, stored, done) {
   draw();
   const note = el('div', 'bnew-hint connection-who-note', t('A plain command also works here; this choice does not decide it.'));
   const refusal = el('div', 'bwho-refusal connection-who-refusal', ''); refusal.hidden = true;
-  shell.body.append(changed.node, who, teamPlaces([{ door: 'connection', resource: row.id }], { live: shell.live }).node, note, refusal);
+  shell.body.append(changed.node, who, (teams = teamPlaces([{ door: 'connection', resource: row.id }], { live: shell.live })).node, note, refusal);
   const foot = el('div', 'dialog-footer');
   const cancel = el('button', 'btn-cancel', t('Cancel')), save = el('button', 'btn-create connection-who-save', t('Save'));
   cancel.type = save.type = 'button';

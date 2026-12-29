@@ -47,7 +47,7 @@ function refusalOf(r) {
 function grantDialog({ id, scope, resource, name, title, head = null, consequence, data, byWhat, openWider, refresh }) {
   // row B-708a: the form is of the row AS IT WAS READ (`stored`, in the catalog `data`); a Save says which one (`base`, its stamp), and where that was changed elsewhere nothing is written:
   // the catalog is read again, what stands is drawn with the person's own picks over it, and the form stays open
-  let stored = null, landed = null, base = '', drawn = null, picker = null, start = null, nameNow = (k) => k, could = [], unread = null;   // landed: the row as it was last read, where the form stays as it was drawn (`stored`) · could: the lists that stand by a Save's writes alone (the one before the write that failed, and that one written); unread: why what stands could not be read
+  let stored = null, landed = null, base = '', drawn = null, picker = null, teams = null, start = null, nameNow = (k) => k, could = [], unread = null;   // landed: the row as it was last read, where the form stays as it was drawn (`stored`) · could: the lists that stand by a Save's writes alone (the one before the write that failed, and that one written); unread: why what stands could not be read
   const picks = () => ({ selected: picker.selected(), except: picker.except({ held: drawn.except }), only: drawn.only.filter((k) => picker.selected().includes(k)) });
   const stateOf = () => { if (!picker) return ''; const p = picks(); return JSON.stringify([p.selected.slice().sort(), p.except.slice().sort()]); };
   const wordsOf = (d) => ({ everyoneKey: EVERYONE_KEY, notRunning: t('not running now'), ...goneGroupWords(d && d.subjects) });
@@ -61,12 +61,12 @@ function grantDialog({ id, scope, resource, name, title, head = null, consequenc
   // not the subject: data.subjects — the conversations and groups the picker offers
   // not the subject: byWhat — the hub's verdict for the resource's logins: what is drawn locked, never what the key chooses
   const { body, close, raised, live } = createModalShell({ id, kind: 'form', key: resource, title, dialogClass: 'vault-dialog-box vw-ak-dialog vw-login-grant-dialog', escapeToClose: true,
-    unsaved: { isDirty: () => start !== null && stateOf() !== start, save: () => doSave() } });
+    unsaved: { isDirty: () => start !== null && stateOf() !== start, save: () => doSave() }, onClose: () => teams?.end() });
   if (raised) return null;
   const changed = changedLine(body, live), who = el('div', 'vw-login-who');
   body.append(changed.node);
   if (head) body.append(head);
-  body.append(el('div', 'vw-ak-hint vw-login-consequence', consequence), who, teamPlaces([{ door: 'browser-login', resource }], { live }).node);
+  body.append(el('div', 'vw-ak-hint vw-login-consequence', consequence), who, (teams = teamPlaces([{ door: 'browser-login', resource }], { live })).node);
   /** the row of `data`, and over it `mine` (what the person changed in the form that read `read`, its picker `before`) */
   const draw = (read = null, mine = null, before = null) => {
     const now = readOf(data), roster = now.roster, words = wordsOf(data);

@@ -374,7 +374,8 @@ function failText(r, fallback) {
 /** "Share with agent…" (D2 after launch, D7 the mode). */
 export async function openShareDialog(app, id, { label = '' } = {}) {
   const base = `/api/desktop/apps/${encodeURIComponent(id)}/reach`;
-  const { body, close, dialog, raised, live } = createModalShell({ id: 'window-share-dialog', key: id, title: t('Share {app} with agents', { app: label || t('Desktop app') }), dialogClass: 'wshare-dialog', escapeToClose: true, kind: 'form' });
+  let teams = null;
+  const { body, close, dialog, raised, live } = createModalShell({ id: 'window-share-dialog', key: id, title: t('Share {app} with agents', { app: label || t('Desktop app') }), dialogClass: 'wshare-dialog', escapeToClose: true, onClose: () => teams?.end(), kind: 'form' });
   if (raised) return null;   // raised: the same subject's form, as it was
   // the house footer (utils' _modalShell shape): a secondary action left of the primary one
   const footer = el('div', 'dialog-footer');
@@ -392,7 +393,7 @@ export async function openShareDialog(app, id, { label = '' } = {}) {
   const leaseEl = el('p', 'wshare-lease', '');
   const host = el('div', '');
   const noteEl = el('div', 'wshare-note', '');
-  body.append(leaseEl, host, teamPlaces([{ door: 'window', resource: id }], { live, hint: 'each' }).node, noteEl);
+  body.append(leaseEl, host, (teams = teamPlaces([{ door: 'window', resource: id }], { live, hint: 'each' })).node, noteEl);
   const draw = () => {
     leaseEl.textContent = view.lease && view.lease.sessionId ? t('Held right now by {name}', { name: view.lease.sessionName || view.lease.sessionId }) : '';
     leaseEl.style.display = leaseEl.textContent ? '' : 'none';

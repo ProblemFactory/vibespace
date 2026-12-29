@@ -292,7 +292,7 @@ export function showUseGrantDialog(row, { app = null, refresh = () => {} } = {})
   // the Save alike
   let endPin = null, saveAt = null, landedInputs = null;
   const endsFrom = () => (saveAt != null ? saveAt : endPin != null ? endPin : Date.now());
-  let picker = null;
+  let picker = null, teams = null;
   // the unsaved guard (test-dialog-unsaved-census): the dialog's FIELDS (who, 除了, the hosts box and words, the end, the policy)
   // against `clean`: what the dialog opened on, then what LANDED. B-f212 (src/lib/landing-merge.js): a landing keeps what the
   // person changed since its base, and that change stays unsaved
@@ -312,7 +312,7 @@ export function showUseGrantDialog(row, { app = null, refresh = () => {} } = {})
   ];
   const fieldsNow = () => Object.fromEntries(FIELDS.map((f) => [f.name, f.read()]));
   const unsavedNow = () => clean !== null && fieldsDiffer(fieldsNow(), clean).length > 0;
-  const { body, close, dismiss, raised, ready, live: stands } = createModalShell({ id: 'vault-use-grant', kind: 'form', key: row.id, title: t('Who may use «{name}»', { name: row.label }), dialogClass: 'vault-dialog-box vw-ak-dialog vw-use-dialog', escapeToClose: true, onClose: () => { gone = true; try { offContents && offContents(); } catch { } try { picker && picker.close(); } catch { } },
+  const { body, close, dismiss, raised, ready, live: stands } = createModalShell({ id: 'vault-use-grant', kind: 'form', key: row.id, title: t('Who may use «{name}»', { name: row.label }), dialogClass: 'vault-dialog-box vw-ak-dialog vw-use-dialog', escapeToClose: true, onClose: () => { gone = true; teams?.end(); try { offContents && offContents(); } catch { } try { picker && picker.close(); } catch { } },
     unsaved: { isDirty: unsavedNow, save: () => saveNow() } });
   if (raised) return null;   // raised: the same entry's «Who may use» form, as it was (int361, dialog-yield §103 r3: key = the entry)
   let ownBox = null, hostsIn = null, endSel = null, polIn = null, previewNow = () => {};
@@ -324,7 +324,7 @@ export function showUseGrantDialog(row, { app = null, refresh = () => {} } = {})
   // (docs/kb-features.md, row B-9bf6's limit (c)); every other door moves a grant with its conversation and draws no such sentence
   const leaveNote = el('div', 'vw-ak-hint vw-use-leave-out-note', t('Except holds for a conversation as it is now: if its agent resumes it as a copy, the copy gets a new id and is no longer left out. To keep one out for good, allow the others by name.'));
   leaveNote.hidden = true;
-  body.append(leaveNote, teamPlaces([{ door: 'vault-use', resource: row.id }], { live: stands }).node);
+  body.append(leaveNote, (teams = teamPlaces([{ door: 'vault-use', resource: row.id }], { live: stands })).node);
   // THE HOSTS: one list for the members this save writes; the entry's own («the hosts it was stored for») when it has them
   // the hosts box and words as a ROW draws them — the open, and a landing from another client (B-f212): the one list every member
   // shares; the entry's own («the hosts it was stored for») when that list is it, or when no member holds it yet

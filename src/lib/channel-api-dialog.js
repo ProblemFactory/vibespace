@@ -63,9 +63,9 @@ export async function showApiAccessDialog(app, cred) {
   let cur = cred ? creds.find((c) => c.id === cred) : creds[0];
   if (!cur) { showToast(cred ? t('This credential is not available here any more — there is nothing to grant') : t('Agents cannot call this API until you grant it')); return; }
   // lane dialog-unsaved-guard: a grant's tier / cap / tick changed and not saved ⇒ ✕ or the backdrop asks
-  let grantsNow = () => ''; let grantsBase = ''; let saveGrants = async () => true;
+  let grantsNow = () => ''; let grantsBase = ''; let saveGrants = async () => true; let teams = null;
   const { body, dialog, close, raised, live } = createModalShell({ id: 'chan-api-dialog', key: cur.id, title: t('API access'), dialogClass: 'chan-api-dialog', minWidth: 'min(560px, 96vw)',
-    unsaved: { isDirty: () => grantsNow() !== grantsBase, save: () => saveGrants() }, escapeToClose: true, kind: 'form' });
+    unsaved: { isDirty: () => grantsNow() !== grantsBase, save: () => saveGrants() }, onClose: () => teams?.end(), escapeToClose: true, kind: 'form' });
   if (raised) return null;   // raised: the same subject's form, as it was
   // THE API LOG (lane channel-api-log-blank, the owner: 「这个 API 日志为啥一直是空的」) — ONE box for the dialog's life,
   // kept across re-draws, its rows keyed and patched in place. It says «Loading…» at once, then the lines (newest first),
@@ -152,7 +152,7 @@ export async function showApiAccessDialog(app, cred) {
     const exPick = rowToPick({ to: [], except: c.except || [] }, rosterFromApp(app), { everyoneKey: 'everyone:*', notRunning: t('not running now'), ...goneGroupWords(app) });
     return { rows: stands, selected: stands.map((r) => r.key), except: exPick.except, only: stands.filter((r) => r.onlyWas).map((r) => r.key), exPick };
   };
-  const teams = teamPlaces(() => [{ door: 'channel-api', resource: cur.id }], { live });
+  teams = teamPlaces(() => [{ door: 'channel-api', resource: cur.id }], { live });
   const draw = (over = null) => {
     body.textContent = form.textContent = '';
     changed = changedLine(body, live); body.append(changed.node, form);

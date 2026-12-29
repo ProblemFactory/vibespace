@@ -335,7 +335,7 @@ export async function showGrantAccessDialog(app, target, { over = null, stands =
   // lane dialog-unsaved-guard: ✕ / Esc / the backdrop with a row changed asks (grantAccessBody says what changed)
   // not the subject: over — the form before this one, of the same grain, a Save of which a half stands: it is closed by then, and what was changed in it is laid over what stands
   // not the subject: stands — the same grain as the form before this one read it: with it nothing is awaited between that form's close and this one
-  const { body, close, leave, raised, live } = createModalShell({ id: 'chan-access-dialog', key: grainKeyOf(target), title: t('Who may read and act here?'), dialogClass: 'chan-dialog chan-assign chan-access', escapeToClose: true, onClose: () => { if (part) part.picker.close(); },
+  const { body, close, leave, raised, live } = createModalShell({ id: 'chan-access-dialog', key: grainKeyOf(target), title: t('Who may read and act here?'), dialogClass: 'chan-dialog chan-assign chan-access', escapeToClose: true, onClose: () => { if (part) { part.picker.close(); part.teams.end(); } },
     unsaved: { isDirty: () => !!part && part.isDirty(), save: () => part && part.save() }, kind: 'form' });
   if (raised) return;   // raised: the same subject's form, as it was
   part = grantAccessBody(app, st, body, { close, leave, live, target, over });
@@ -558,7 +558,7 @@ export function grantAccessBody(app, st, body, { close, leave, live, target, not
     draw();
     if (clean) base = drawn();
   };
-  return { picker, setCaps, isDirty: () => drawn() !== base || !!anew.owed()?.half, save: doSave };
+  return { picker, teams, setCaps, isDirty: () => drawn() !== base || !!anew.owed()?.half, save: doSave };
 }
 
 /** One WATCHER row of the Notify dialog — the pre-R4 form's fields for ONE
