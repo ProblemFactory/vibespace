@@ -2980,22 +2980,22 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
         // taken: the view's own judgement (src/lib/chat-view.js _judgeLostSends, lifted into the page: this page carries the composer alone)
         // over the page's REAL composer, its real box and its real draft store. The box: the sends in the order sent, the typing last.
         // Each stands where the time in its own id puts it (row B-fea9), whichever comes back first: so the two sends have two times here, given to their ids. (One press sends one message; two in one millisecond, as a page's own loop makes them, are no
-        // person's.) NEGATIVE CONTROL (oldest first, and that place is not looked for: each in front, the release's order): the box reads them backwards
+        // person's.) Both lie in the past, as a send's time does by the time it is judged: one that lay ahead was not judged at all and came back by another road, so each scene says whom the judgement gave back, and in which order. NEGATIVE CONTROL (oldest first, and that place is not looked for: each in front, the release's order): the box reads them backwards
         const JUDGE_SRC = (() => { const cv = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8'); const a = cv.indexOf('  _judgeLostSends(msg) {'); return cv.slice(a, cv.indexOf('\n  }\n', a) + 4); })();
         const orderScene = (judgeSrc, inFront = false) => `(() => {
           window.__ci._sentAwaiting.clear(); window.__ci._inDoubt = null;   // the page made clean first (no earlier scene's send lands here)
           const ta = document.querySelector('textarea');
-          const clock = Date.now, t0 = clock(); try {
-          Date.now = () => t0; ta.value = 'the first message'; window.__ci._send();
-          Date.now = () => t0 + 1; ta.value = 'the second message'; window.__ci._send(); } finally { Date.now = clock; }
+          const clock = Date.now, t0 = clock(), given = []; try {
+          Date.now = () => t0 - 1000; ta.value = 'the first message'; window.__ci._send();
+          Date.now = () => t0 - 999; ta.value = 'the second message'; window.__ci._send(); } finally { Date.now = clock; }
           if (${inFront}) window.__ci._amongThoseBack = () => null;   // (the composer's own from here on; the scene's end takes it off again)
           window.__ci.setDisconnected(true);                // the socket dies: the second waits, both stand in doubt
           ta.value = 'what I typed since';
           const V = new Function('return class { ' + ${JSON.stringify('@@JUDGE@@')} + ' }')();
           const v = Object.assign(new V(), { _chatInput: window.__ci, ws: { reopenedIds: () => new Set() }, _awaitingNamed: { attachId: 7, ids: new Set(window.__ci.doubtIds()) },
-            _giveRefusedBack(m) { window.__ci.refusedSend(m.msgId); } });
+            _giveRefusedBack(m) { given.push(window.__ci._sentAwaiting.get(m.msgId)?.text); window.__ci.refusedSend(m.msgId); } });
           v._judgeLostSends({ attachId: 7, queue: [], taken: [], takenReachMs: 600000 });
-          const out = { box: ta.value, draft: VS.loadDraft('chat', 'sess-verbs') }; delete window.__ci._amongThoseBack;
+          const out = { box: ta.value, draft: VS.loadDraft('chat', 'sess-verbs'), given: given.join(', ') }; delete window.__ci._amongThoseBack;
           window.__ci.setDisconnected(false); window.__ci.hideTyping(); window.__ci._pendingSend = null;
           clearTimeout(window.__ci._draftTimer); window.__ci._draftTimer = null;
           return out;
@@ -3003,15 +3003,15 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
         await evaljs(setup(''));
         const orderLaw = await evaljs(orderScene(JUDGE_SRC));
         ok(`r11782 (4) THE ORDER LAW in the real page — two sends given back at one judgement stand in the box in the order they were sent, the typing last (${JSON.stringify(orderLaw)})`,
-          orderLaw.box === 'the first message\n\nthe second message\n\nwhat I typed since' && verdictOf(orderLaw.draft === orderLaw.box));
+          orderLaw.given === 'the second message, the first message' && orderLaw.box === 'the first message\n\nthe second message\n\nwhat I typed since' && verdictOf(orderLaw.draft === orderLaw.box));
         const OLDEST_FIRST = editAnchor(JUDGE_SRC, '.reverse())', ')', 'src/lib/chat-view.js');
         await evaljs(setup(''));
         const orderAnyway = await evaljs(orderScene(OLDEST_FIRST));
-        ok(`…and whichever of them comes back first (here the oldest, as a Stop gives them back) (${JSON.stringify(orderAnyway)})`, orderAnyway.box === orderLaw.box && verdictOf(orderAnyway.draft === orderAnyway.box));
+        ok(`…and whichever of them comes back first (here the oldest, as a Stop gives them back) (${JSON.stringify(orderAnyway)})`, orderAnyway.given === 'the first message, the second message' && orderAnyway.box === orderLaw.box && verdictOf(orderAnyway.draft === orderAnyway.box));
         await evaljs(setup(''));
         const orderNeutered = await evaljs(orderScene(OLDEST_FIRST, true));
         ok(`negative control: the release's order (oldest first, each in front: its place among those that stand is not looked for) — the box reads them backwards (${JSON.stringify(orderNeutered)})`,
-          orderNeutered.box === 'the second message\n\nthe first message\n\nwhat I typed since');
+          orderNeutered.given === orderAnyway.given && orderNeutered.box === 'the second message\n\nthe first message\n\nwhat I typed since');
 
         // …and when the box is NOT free the notice has to change with it: a
         // sentence that says "the text was restored to the input" over an
