@@ -2957,7 +2957,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           // Zero messages (empty/aborted transcript, or a brand-new session
           // whose JSONL hasn't flushed yet) — say so instead of a silent blank
           // pane (blank windows read as bugs; real user report).
-          chatView._renderers.appendSystem(t("No messages in this session's transcript yet."));
+          chatView._sayEmpty(msg);   // …or why it could not be opened
         }
         if (msg.historyNotLoaded) chatView._sayHistoryNotLoaded?.(msg.historyNotLoaded, { info: msg.historyNotLoadedInfo || null });   // row B-422c: never «no messages» for a history the reader refused
         else chatView._noteCopyStands?.(msg);   // B-1309 step A: drawn from a copy that stands still

@@ -357,7 +357,7 @@ export function installPluginsUI(App) {
             x.onclick = () => act(() => api('config', { body: JSON.stringify({ dismiss: 'record-notice' }) }));
             fact.append(words, x);
           }
-          else if (running && p.open) fact = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: p.openBefore ? (p.openAgain ? t('This service was started by an older VibeSpace, without a password of its own. It is started again with one as soon as nobody uses it.') : t('This service was started by an older VibeSpace, without a password of its own. VibeSpace does not start it again by itself. Stop it, or turn the switch off and on.')) : t('This OpenCode does not ask for the password that VibeSpace gave its service. Update OpenCode.') });
+          else if (running && p.open) fact = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: p.openStays ? t('This service was started by an older VibeSpace, without a password of its own. It stays as it is: OpenCode {version} is installed now, and VibeSpace cannot start its service yet.', { version: p.openStays }) : p.openBefore ? (p.openAgain ? t('This service was started by an older VibeSpace, without a password of its own. It is started again with one as soon as nobody uses it.') : t('This service was started by an older VibeSpace, without a password of its own. VibeSpace does not start it again by itself. Stop it, or turn the switch off and on.')) : t('This OpenCode does not ask for the password that VibeSpace gave its service. Update OpenCode.') });
           else if (p.otherVersion) fact = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: otherVersionWords(p) });
           swDisabled = (p.envForced !== null && p.envForced !== undefined) || !p.installed || (!!p.otherVersion && !p.enabled);   // nothing to turn on there; what is on can be turned off
           // ONE switch: the server keeps enabled and desiredUp together (on = start now AND on every boot)
@@ -831,8 +831,8 @@ export function installPluginsUI(App) {
     // Nothing to offer: the harness CLI itself is missing, or ops forced the
     // service off with VIBESPACE_OPENCODE_SERVE=0 — both are honest dead ends,
     // and a failed user action must still hear WHY (no silent failure).
-    if (!st.installed || st.envForced === false || st.enabled || st.prompted || st.otherVersion) {
-      if (needsService && st.otherVersion) { showToast(otherVersionWords(st), { type: 'error' }); return false; }
+    if (st.otherVersion) return false;   // …nor is one offered that could not run: the act that needs it is refused by the hub in that sentence, where the person looks (the history's window, the fork), and it is said once
+    if (!st.installed || st.envForced === false || st.enabled || st.prompted) {
       if (needsService && !st.enabled) showToast(st.reason || t('The background service for {name} is off.', { name: meta.label || backend }), { type: 'error', action: pluginsDoor(this, { label: t('Turn on…') }) || undefined });
       return !!st.enabled;
     }
@@ -854,6 +854,7 @@ export function installPluginsUI(App) {
   async enableHarnessService(backend, { retry = null } = {}) {
     const meta = BACKEND_META[backend];
     if (!meta?.servicePlugin) return false;
+    { const st = await this._harnessServiceState(backend); if (st?.otherVersion) { showToast(otherVersionWords(st), { type: 'error' }); return false; } }   // the list's own «Enable…» stands there before anybody asked the program: nothing is turned on for nothing
     const post = (tail, body) => fetchJson(`/api/plugins/${encodeURIComponent(meta.servicePlugin)}/${tail}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) })
       .then((x) => { if (!x) throw new Error(t('Server unreachable — nothing was changed')); if (x.error) throw new Error(heldWordsOf(x) || x.error); return x; });
     try {

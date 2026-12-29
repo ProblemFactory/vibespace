@@ -920,9 +920,9 @@ function createServeLocator({
     } catch { return true; }
   }
   /** A SERVICE OF A RELEASE BEFORE THE WORD is replaced by one that has a word, while nobody uses it → why, or null: it is adopted as it is, and `lookAgain` asks once more. One whose record names no start is never
-   *  signalled, so it stays (the card says so) */
+   *  signalled, so it stays (the card says so). So does one whose program is of another generation by now: nothing could be started in its place, and it still answers for every ended conversation */
   async function openReuseReason(probe, rec) {
-    if (rec.asks || !commandOf() || !autostartOn() || PI.tokenVerdict(rec.pid, rec.start, rec.bootId) !== 'same' || (await answersAnyone(rec.port)) !== true) return null;
+    if (rec.asks || !commandOf() || !autostartOn() || PI.tokenVerdict(rec.pid, rec.start, rec.bootId) !== 'same' || (await answersAnyone(rec.port)) !== true || await lookVersion()) return null;
     return (await inUse(probe)) ? null : 'it is of a release before the service had a word of its own, and nobody uses it';
   }
   /** WILL THE ONE WE TALK TO BE REPLACED: of a release before, the very process that its record names, and we may start one. Else nothing starts it anew, and there is nothing to look for (主开发 r19483) */
@@ -934,7 +934,7 @@ function createServeLocator({
     openTimer = setTimeout(async () => {
       const c = state.client; openTimer = null;
       if (!c || state.stopping) return;
-      if (!replaceable() || await inUse(c)) { if (state.client === c) { lookAgain(); if (!state.again) notify(); } return; }
+      if (!replaceable() || await lookVersion() || await inUse(c)) { if (state.client === c) { lookAgain(); if (!state.again) notify(); } return; }
       if (state.client !== c || state.stopping || state.child) return;
       state.client = null; state.port = null; state.pid = null; state.source = null;   // …and the ladder, which reads the record, decides anew
       notify(); ensure().catch(() => { });
@@ -1146,7 +1146,7 @@ function createServeLocator({
     const [open] = await Promise.all([answersAnyone(port), probeCaps(state.client)]);
     if (state.client === mine && open !== null) {
       state.open = open; lookAgain();
-      if (open) log?.warn?.(`[opencode-serve] pid ${pid || '?'} on 127.0.0.1:${port} answers without a word: ${state.again ? 'it is of a release before, and is started anew once nobody uses it' : before ? 'it is of a release before, and nothing starts it anew by itself: end it, or turn the service off and on' : 'this OpenCode does not keep to the one it was given, update it'}`);
+      if (open) log?.warn?.(`[opencode-serve] pid ${pid || '?'} on 127.0.0.1:${port} answers without a word: ${before && state.otherVersion ? `it is of a release before, and stays: the program is version ${state.otherVersion} by now` : state.again ? 'it is of a release before, and is started anew once nobody uses it' : before ? 'it is of a release before, and nothing starts it anew by itself: end it, or turn the service off and on' : 'this OpenCode does not keep to the one it was given, update it'}`);
     }
     notify();
     return state.client;
@@ -1691,7 +1691,7 @@ function createServeLocator({
     notify();
   }
   function snapshot() {
-    return { port: state.port, pid: state.pid, cpuNice: state.pid ? (state.cpuNice || null) : null, startedAt: state.startedAt, source: state.source, crashes: state.crashes, parked: state.parked, parkedKind: state.parkedKind, runawayUntil: state.runawayUntil, lastError: state.lastError, caps: state.caps ? { ...state.caps } : null, version: state.version, otherVersion: state.otherVersion, capsProbed: state.capsProbed, installed: !!commandOf(), autostart: autostartOn(), envForced: serveEnvOverride(), stopped: !!state.stopping, cwd: state.cwd, cwdIsolated: state.cwdIsolated, cpuPct: state.cpuPct, memBytes: state.memBytes, memMetric: state.memMetric, rssBytes: state.rssBytes /* deprecated — a fact, never judged */, sampledAt: state.sampledAt, recordPath, ready: !!state.client, open: !!state.client && state.open === true, openBefore: !!state.client && state.open === true && !!state.before, openAgain: !!state.client && !!state.again, recordNotice: torn && torn.notice ? { copy: torn.copy || null, at: torn.at, ...(torn.undecidable ? { undecidable: true } : {}) } : null };
+    return { port: state.port, pid: state.pid, cpuNice: state.pid ? (state.cpuNice || null) : null, startedAt: state.startedAt, source: state.source, crashes: state.crashes, parked: state.parked, parkedKind: state.parkedKind, runawayUntil: state.runawayUntil, lastError: state.lastError, caps: state.caps ? { ...state.caps } : null, version: state.version, otherVersion: state.otherVersion, otherStands: !!state.otherVersion && !state.client && !(state.parked && state.parkedKind !== 'crash') /* …and it is why nothing runs: not a service we talk to, nor one that was stopped or could not be told, which has its own reason */, capsProbed: state.capsProbed, installed: !!commandOf(), autostart: autostartOn(), envForced: serveEnvOverride(), stopped: !!state.stopping, cwd: state.cwd, cwdIsolated: state.cwdIsolated, cpuPct: state.cpuPct, memBytes: state.memBytes, memMetric: state.memMetric, rssBytes: state.rssBytes /* deprecated — a fact, never judged */, sampledAt: state.sampledAt, recordPath, ready: !!state.client, open: !!state.client && state.open === true, openBefore: !!state.client && state.open === true && !!state.before, openAgain: !!state.client && !!state.again && !state.otherVersion, recordNotice: torn && torn.notice ? { copy: torn.copy || null, at: torn.at, ...(torn.undecidable ? { undecidable: true } : {}) } : null };
   }
   if (stopOnExit) process.once('exit', () => { try { stop(); } catch { } });
   /** r3334: a person's Start / Disable while the record is HELD (a read that failed) → the refusal BY NAME (503 serve_record_unread),
@@ -1756,7 +1756,7 @@ function createFacts(locator, { now = Date.now, nameBatch = NAME_BATCH, listCach
   function reasonUnavailable() {
     const st = locator.state();
     if (!st.installed) return 'OpenCode is not installed on this machine (no `opencode` on PATH — install it or set OPENCODE_CMD)';
-    if (st.otherVersion) return otherVersionSays(st.otherVersion).text;   // …before all the rest: neither the switch nor another try would help
+    if (st.otherStands) return otherVersionSays(st.otherVersion).text;   // …before the switch and the crashes: neither the one nor another try would help
     // the runaway must SPEAK: the owner's instance burned for two hours with
     // nothing in the product saying so (2.369.42)
     if (st.parked && st.parkedKind === 'runaway') return `OpenCode serve was stopped by VibeSpace as a RUNAWAY — ${st.lastError || 'resource guard'}. It will not restart for up to an hour; disable the "OpenCode background service" plugin (⚙ → Plugins) if it keeps happening.`;
@@ -2479,7 +2479,7 @@ function install(opts) {
   // the lane comes up without a restart; disabling stops the process and the
   // lane with it — SSE socket, backoff timer and store watch.
   const wantsAutostart = () => { try { const a = opts.autostart; return a === undefined ? true : !!(typeof a === 'function' ? a() : a); } catch { return false; } };
-  const laneWanted = (st) => { try { return !!(st && st.ready) || wantsAutostart(); } catch { return false; } };
+  const laneWanted = (st) => { try { return !!(st && st.ready) || (wantsAutostart() && !(st && st.otherVersion)); } catch { return false; } };   // …nor while the program is of another generation: a lane that waits for a service would ask it its version for ever
   if (opts.live !== false) {
     const makeLane = opts.makeLane || ((deps) => require('./opencode-events').createLiveLane({ ...deps, storeDirs: opts.storeDirs }));
     laneRef.sync = (st) => {

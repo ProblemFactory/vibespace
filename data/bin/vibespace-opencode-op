@@ -397,6 +397,7 @@ async function endedOpen(rec) {
     await req(rec.port, 'GET', '/global/health', { timeoutMs: 2500, auth: null });   // it answers without a word
     const [turns, terminals] = await Promise.all([req(rec.port, 'GET', '/session/status'), req(rec.port, 'GET', '/pty').catch((e) => { if (e.status === 404) return []; throw e; })]);
     if (Object.values(turns || {}).some((s) => s && s.type && s.type !== 'idle') || !Array.isArray(terminals) || terminals.some((p) => p && p.status !== 'exited')) return false;
+    if (otherVersion(await versionLineThere())) return false;   // (the hub's twin: openReuseReason) nothing could be started in its place
     return await settleRecordedServe(rec, true) === 'clear';
   } catch { return false; }
 }

@@ -5172,6 +5172,12 @@ class ChatView {
     if (btn) btn.disabled = false;
   }
 
+  /** A history window that was handed nothing says why: what refused to open the conversation (`historyRefused`), in the page's language where it names its sentence; else that there is nothing yet. */
+  _sayEmpty(msg) {
+    const no = msg.historyRefused, words = no && (no.i18n && no.i18n.key ? t(no.i18n.key, i18nParams(no.i18n)) : no.message);
+    this._renderers.appendSystem(words || t("No messages in this session's transcript yet."));
+  }
+
   _sayHistoryNotLoaded(code, { info = null, of = null } = {}) {   // (a caller's `again` — a reset that removed the line — needs nothing now: the line's place decides)
     if (!code) return;
     if (code === COPY_STANDS) { this._copyAskLater(); return; }   // B-1309 step A: nothing waits here, so nothing is said — asked again later, whatever an older refusal said of when
@@ -10310,7 +10316,7 @@ class ChatView {
       this.sessionId = viewId;
       this._noteResidentMark(msg);   // r12651 M2: THE RESCUE's answer is a view's — its mark noted before its draw (every window after a hub restart)
       if (msg.messages?.length) this.loadHistory(msg.messages, msg.totalCount, false, { chatStatus: msg.chatStatus });
-      else if (!msg.historyNotLoaded) this._renderers.appendSystem(t("No messages in this session's transcript yet."));
+      else if (!msg.historyNotLoaded) this._sayEmpty(msg);
       if (msg.historyNotLoaded) this._sayHistoryNotLoaded(msg.historyNotLoaded, { info: msg.historyNotLoadedInfo || null });   // row B-422c: never «no messages» for a history the reader refused
       else this._noteCopyStands(msg);
       this._renderers.appendSystem(t('The session is no longer running — showing saved history.')); this._rescueNoteSaid = true;   // row B-422c: said again when a re-ask replaces the slab
