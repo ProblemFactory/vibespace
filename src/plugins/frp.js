@@ -856,7 +856,7 @@ module.exports = {
       },
       /** a relay row changed (the settings store's write hook): a running relay restarts into it */
       applySettings() {
-        if (ownRunPid()) { swapping = true; try { verbs.stop(); } catch { } setTimeout(async () => { try { await leaveOut(); verbs.start(); } catch (e) { if (e && e.code === 'relay_own_address') console.warn(`[plugins] frp: ${e.message}`); } finally { swapping = false; } }, 800); }   // B-1217: its own run only
+        if (ownRunPid()) { swapping = true; try { verbs.stop(); } catch { } setTimeout(async () => { try { await leaveOut(); verbs.start(); } catch (e) { if (e && e.code === 'relay_own_address') console.warn('[plugins] frp: the relay client was not started again after a settings change: no sign-in is on, and VibeSpace\'s own public address could not be left out (relay_own_address)'); } finally { swapping = false; } }, 800); }   // B-1217: its own run only
         else heldRestart({}, 'a settings change');   // r2638: its folder still being read — held, applied when the answer makes it its own
       },
 
