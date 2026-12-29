@@ -152,11 +152,12 @@ console.log('② THE STDIN ROAD — the value on xdotool\'s stdin, never its arg
   // (a sh script: it reads the keysyms the release hands it on stdin — {"keysyms":[…],"buttons":[]} — and answers their count; asked as
   // the keyboard helper it ends at once: a machine that cannot prepare keys, the same for both values)
   fs.writeFileSync(PY, `#!/bin/sh\ncase "$1" in *window-typist-helper.py) exit 0 ;; esac\nn=$(tr -d '\\n' | sed -n 's/.*"keysyms":\\[\\([^]]*\\)\\].*/\\1/p' | tr ',' '\\n' | grep -c '"')\nprintf '{"ok":true,"keycodes":%s,"buttons":[]}\\n' "$n"\n`, { mode: 0o755 });
-  const killedAnswer = async (WTX, text) => {
-    clear(); fs.writeFileSync(path.join(XD, 'hold'), '');
+  // `late` = a line of a release that a typing before this one had asked for, come only now (PLACED); `any` = the leg as it stood: whatever line comes first is taken for the typer's
+  const killedAnswer = async (WTX, text, { late = false, any = false } = {}) => {
+    clear(); fs.writeFileSync(path.join(XD, 'hold'), ''); if (late) fs.writeFileSync(path.join(XD, 'argv.late'), 'keyup\nShift_L\n');
     const ac = new AbortController();
     const run = WTX.injectTypeStdin({ bins: { xdotool: SCRIPT }, xenv, text, python: PY, signal: ac.signal });
-    const started = await until(() => read('argv').length >= 1);   // the typer is RUNNING (its argument list written)
+    const started = await until(() => read('argv').some((x) => any || /^type$/m.test(x)));   // the TYPER is running (its own argument list written, no release's)
     ac.abort('the person ended the fill');
     const out = await run;
     fs.rmSync(path.join(XD, 'hold'), { force: true });
@@ -165,7 +166,13 @@ console.log('② THE STDIN ROAD — the value on xdotool\'s stdin, never its arg
   const LONG = 'Lk' + 'Zq3Wv8Rt'.repeat(30);   // 242 characters, more distinct keys than the short one
   const kS = await killedAnswer(WT, 'ab'), kL = await killedAnswer(WT, LONG);
   ok(kS.started && kL.started && !kS.out.ok && kS.out.partial === true && kS.out.cancelled === true && JSON.stringify(kS.out) === JSON.stringify(kL.out) && !('released' in kS.out),
-    'r6256 (3): a KILLED typing answers the SAME words whatever the value — no bound, no release count, nothing derived from its length (2 and 242 characters: one answer)', kS.out);
+    'r6256 (3): a KILLED typing answers the SAME words whatever the value — no bound, no release count, nothing derived from its length (2 and 242 characters: one answer)', { short: kS, long: kL });
+  // 主开发 r19278 (the release's hosted run, node 24): THE TWO ANSWERS DIFFERED BY A WORD ABOUT THE MACHINE. A cancel that comes before the machine's helper has answered cannot know that the machine
+  // prepares no keys (`unprepared`); the leg cancelled the short one that early, for it took the first line in the folder for the typer's, and a release of the typing before it can write there late
+  const lateIs = await killedAnswer(WT, 'ab', { late: true }), lateWas = await killedAnswer(WT, 'ab', { late: true, any: true });
+  ok(lateIs.started && JSON.stringify(lateIs.out) === JSON.stringify(kL.out), 'r19278: a release\'s line that comes late is not taken for the typer\'s: the answer is the same one', { lateIs, long: kL });
+  const { unprepared: word, ...rest } = kL.out;
+  ok(word === true && !('unprepared' in lateWas.out) && JSON.stringify(lateWas.out) === JSON.stringify(rest), 'RED FORMED AT WILL (the leg as it stood, that line placed): cancelled before the helper answered, the short one\'s answer lacks the machine\'s word, and that word alone', { lateWas, long: kL });
   const takenKill = anchored(anchored(SRC('src/window-targets.js'),
     "    await afterKill(r, { what: 'typing a value',", "    const k = await afterKill(r, { what: 'typing a value',", 'test-window-fill ② the taken killed answer (1)'),
     "    return { ...refuse('inject_failed', r.cancelled ? 'the typing was cancelled part-way — whatever it had pressed was released' : 'the typing was stopped part-way — whatever it had pressed was released'), partial: true, ...(r.cancelled ? { cancelled: true } : {}) };",
