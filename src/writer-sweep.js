@@ -352,14 +352,14 @@ const wayOf = (look, hostId, ends = '') => ({ said: (text, q) => (look ? `${LOOK
 /** HEARD TO ITS END, on either road (row B-de11): the end mark stands behind it. Without one it was cut at its bound, or its shell did not start, and that is never «nobody writes there»: it throws, with whom it had ended by then (`swept`),
  *  unless what came names a program that refuses the start by itself. `cut`: it ran, and was stopped at its bound or by a signal; else its shell did not start */
 const wholeOf = (heard, out, via, cut = false) => {
-  const r = heard(out, via);
+  const r = heard(out, via), f = /^FILE:(none|there|unread)$/m.exec(String(out || '')); if (f) r.file = f[1];   // (row B-853f, `empty`: has this conversation a file there)
   if (new RegExp(`^${SWEEP_END}$`, 'm').test(String(out || '')) || sweepBlock(r) || r.held.length || r.refused.some((x) => x.why === 'in-terminal')) return r;
   throw Object.assign(new Error('the writer sweep did not run to its end on that machine (its end mark is missing)'), { cut, swept: r.swept });
 };
 /** `look` = nobody is ended: a start whose sender did not ask for a Resume in so many words (a flag typed among the extra arguments), or that nobody pressed at all (an automation's, row B-de11). What the sweep would have ended comes back as `unproven`, by which sweepBlock refuses that start and names it; `stands` = those of them it is sure of · `ends` (a look alone) = the ended run whose own program goes all the same (`lookBut`) */
-async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connectMs = 15000, execFileAsync, sweep, protectSids = [], protectPids = [], onOther = null, rc = null, press = false, by = '', look = false, ends = '' } = {}) {
+async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connectMs = 15000, execFileAsync, sweep, protectSids = [], protectPids = [], onOther = null, rc = null, press = false, by = '', look = false, ends = '', empty = false } = {}) {
   if (typeof sweep !== 'function') throw new Error('sweepWriters: no store.writerSweep hook for this harness');
-  const lists = { protectSids, protectPids, otherSids: typeof onOther === 'function' ? onOther(rid) : [] };
+  const lists = { protectSids, protectPids, otherSids: typeof onOther === 'function' ? onOther(rid) : [], ...(empty === true ? { empty: look ? 'look' : true } : {}) };
   const { said, heard } = wayOf(look, hostId, /^[\w.:-]{1,128}$/.test(ends) ? ends : ''), script = said(sweep(rid, shq, lists), shq);
   try {
     const dm = await hosts.deviceBounded(hostId, connectMs);
@@ -428,7 +428,7 @@ const SWEEP_BLOCK_KEY = i18nKey("Not resumed: pid {pid} on {machine} may still b
 // …and of a LOOK (row B-eccc: a flag typed among the extra arguments): that person stands in New Session, where no Resume is to be pressed
 const LOOK_BLOCK_KEY = i18nKey("Not started: pid {pid} on {machine} may still be writing this conversation — on {machine}, «ps -p {pid} -o args» shows what it is, and if it is this conversation's agent CLI, «kill {pid}» ends it. Then press Create Session again. If it is another program, leave it: the start is admitted once that pid is gone.");
 function sweepBlock(r, machine) {
-  const pid = (r && (r.unproven || [])[0]) || ((r && r.refused) || []).find((x) => x.why === 'unknown' || x.why === 'terminals-unread')?.pid;
+  const pid = (r && (r.unproven || [])[0]) || ((r && r.refused) || []).find((x) => ['unknown', 'terminals-unread', 'still-there'].includes(x.why))?.pid;
   if (!pid) return null;
   const params = { pid: String(pid), machine: String(machine || 'this machine') };
   const key = r && r.look === true ? LOOK_BLOCK_KEY : SWEEP_BLOCK_KEY;
@@ -442,6 +442,7 @@ function sayRefused(stdout, hostId) {
     _refusedSaid.add(`${where}:${x.pid}`);
     if (x.why === 'in-terminal') { console.warn(`[writer-sweep] ${where}: pid ${x.pid} — the program of an open terminal runs this conversation: not signalled, the resume refused`); _refusedSaid.delete(`${where}:${x.pid}`); continue; }
     if (x.why === 'terminals-unread') { console.warn(`[writer-sweep] ${where}: pid ${x.pid} — runs this conversation, and which programs the open terminals run could not be read: not signalled, the resume refused`); _refusedSaid.delete(`${where}:${x.pid}`); continue; }
+    if (x.why === 'still-there') { console.warn(`[writer-sweep] ${where}: pid ${x.pid} — was asked to end and still runs this conversation, in which nothing was said yet: a second start under its id is refused`); _refusedSaid.delete(`${where}:${x.pid}`); continue; }
     console.warn(`[writer-sweep] ${where}: pid ${x.pid} — the daemon meta's recorded birth no longer names it (${x.why}), not signalled`);
   }
   for (const pid of r.unproven) console.warn(`[writer-sweep] ${where}: pid ${pid} — a daemon meta with no recorded birth names this conversation and the pid answers: not signalled, the resume refused`);

@@ -266,4 +266,14 @@ const endWaitOf = (data, ws, machine) => ({
 /** …did this create wait for one? What it had asked its machine before is then as old as that wait (src/spawn/dial.js chat()) */
 const endWaited = (data) => endsBy.has(data);
 
-module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad, heldLoginCard, pairedLoginCard, defaultThereCard, loginThereCard, HELD_RUNS, runStandsCard, endAskedOf, wayBackOf, asksRun, goesInto, onThatLogin, paysThere, runVerdict, endUnheard, lookUnheard, sweptByThen, sweepUnrun, TOOLS_NOT_THERE, toolsNotLet, toolsUnlaid, warnStart, startWarning, pressedBy, startedBy, pressed, terminalStands, lookBroke, endWaitOf, endWaited };
+/** row B-853f, one for every road: `line` is the resume of a conversation in which nobody ever said a word, as far as this hub knows, and `r` what the look before it answered (`empty`: nobody runs it on that machine any more, and `file`: has it one there). None: it becomes its start
+ *  under the same id, in that very list, for every road of a ladder reads that one. There is one: somebody spoke whom this hub did not hear. Not known: the resume as ever → was it turned */
+function startsAnew({ id, data, SP, session }, line, r) {
+  if (!session || !r || !r.file) return false;
+  if (r.file === 'there') { session._unsaid = false; return false; }
+  const cid = String(data.resumeId), words = r.file === 'none' && typeof SP.sameIdArgs === 'function' ? SP.sameIdArgs(line, cid) : null; if (!words) return false;
+  line.splice(0, line.length, ...words); require('../server/conversation-ops.js').beginsAgain(session, cid);
+  console.log(`[session] ${id}: nothing was said yet in ${cid.slice(0, 8)}, so it is started under the same id`); return true;
+}
+
+module.exports = { startsAnew, sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad, heldLoginCard, pairedLoginCard, defaultThereCard, loginThereCard, HELD_RUNS, runStandsCard, endAskedOf, wayBackOf, asksRun, goesInto, onThatLogin, paysThere, runVerdict, endUnheard, lookUnheard, sweptByThen, sweepUnrun, TOOLS_NOT_THERE, toolsNotLet, toolsUnlaid, warnStart, startWarning, pressedBy, startedBy, pressed, terminalStands, lookBroke, endWaitOf, endWaited };

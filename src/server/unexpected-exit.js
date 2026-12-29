@@ -224,6 +224,7 @@ function endedByHand(session, id) { const cid = deps && session && !liveForkPend
  *  judge the exit and, when it is unexpected, respawn once or notify. */
 function onExit(session, id, facts, { midTurn = false } = {}) {
   if (!deps || !session) return null;
+  if (facts && facts.refusedAnew === true) { resumeNow(session, id); return { unexpected: false, action: null, why: 'refused-anew' }; }
   const t = deps.now();
   // row B-8656: a chat that was cleared a moment ago, and ended before what the one before it was left out of was saved for the new one, holds no id yet: it is the new one that is started again, and never the one that was cleared
   const waits = !session.claudeSessionId && !session.backendSessionId && saysFor(session) ? nobodyOf(session) : null, next = (waits && waits.named) || null;
@@ -248,7 +249,16 @@ function onExit(session, id, facts, { midTurn = false } = {}) {
   return v;
 }
 
+/** row B-853f: A START UNDER A CONVERSATION'S OWN ID THAT ENDED AT ONCE (src/server/conversation-ops.js refusedAnew) is done once more as the resume that it stood for: one page is asked, nobody presses, and there is nothing to tell. No page is there: its row stands as one that ended, and
+ *  a Resume brings it back → was one asked */
+function resumeNow(session, id) {
+  const cid = deps && session ? session.claudeSessionId || session.backendSessionId : null; if (!cid) return false;
+  const ws = pickClient({ preferred: session.clients && typeof session.clients.keys === 'function' ? [...session.clients.keys()] : [] }); if (!ws) return false;
+  ws.send(JSON.stringify({ type: 'unexpected-exit-respawn', session: { serverId: id, backend: session.backend || 'claude', backendSessionId: cid, cwd: session.cwd || null, name: session.name || null, host: session.host || null, mode: session.mode } }));
+  deps.log?.log?.(`[session] ${id}: ${String(cid).slice(0, 8)} was started under its own id and ended at once, so a client was asked to resume it`); return true;
+}
+
 /** a page was asked to bring this conversation back, and has not yet: a start that nobody pressed, so it ends no program (row B-de11: src/ws-create.js) */
 const asked = (cid) => { const e = pending.get(String(cid || '')); return !!(e && e.askedAt); };
 
-module.exports = { asked, install, onExit, endedByHand, tick, markAskedByPid, healResumed, TEXTS, HEALS };
+module.exports = { asked, install, onExit, resumeNow, endedByHand, tick, markAskedByPid, healResumed, TEXTS, HEALS };

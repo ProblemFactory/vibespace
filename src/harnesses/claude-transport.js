@@ -91,6 +91,15 @@ function placeAskRules(out, asks) {
   out[si + 1] = JSON.stringify(obj);
   return out;
 }
+/** row B-853f: THE RESUME OF A CONVERSATION THAT HAS NO FILE YET, turned into its start under THAT SAME id, and nothing else about it changed. The program has an id seconds after its start and writes the file with the first message: a resume before
+ *  that finds nothing and ends (measured on 2.1.358, 主开发 r19410; a start under an id that has a file is refused by name, «Session ID … is already in use.», and changes nothing). `line`: the start's words, the wrapper's own before the program's.
+ *  → the list, or null: it is no plain resume of that id */
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+function claudeSameIdArgs(line, convId) {
+  if (!Array.isArray(line) || !UUID.test(String(convId || ''))) return null;
+  const at = line.findIndex((a, i) => a === CLAUDE_RESUME_FLAG && line[i + 1] === convId); if (at < 0 || line.includes(CLAUDE_FORK_FLAG) || line.some((a) => String(a).split('=')[0] === CLAUDE_SESSION_ID_FLAG)) return null;
+  const out = line.slice(); out[at] = CLAUDE_SESSION_ID_FLAG; return out;
+}
 const asksOk = (a) => !!a && typeof a === 'object' && ['rules', 'modes', 'allow'].every((k) => Array.isArray(a[k]) && a[k].length <= 512 && a[k].every((x) => typeof x === 'string' && x.length <= 200 && !/[\r\n]/.test(x)));
 /** (row B-4b24: what stood behind the start's flags goes on behind the restart's, as it was typed) */
 function claudeRestartArgs(startArgs, convId, now = {}, asks = null) { const { flags, text } = flagWords(startArgs), list = Array.isArray(startArgs) ? restartFlags(flags, convId, now, asks) : null; return list && [...list, ...text]; }
@@ -149,4 +158,4 @@ function claudeRestartCwd({ startArgs: line = [], announced = null, launch = nul
   if (Array.isArray(startArgs) && startArgs.some((x) => String(x).split('=')[0] === CLAUDE_WORKTREE_FLAG)) return typeof announced === 'string' && announced ? announced : null;
   return typeof launch === 'string' && launch ? launch : null;
 }
-module.exports = { CHAT_TRANSPORT_ARGS, LETTERS_FLAG, VALUE_FLAGS, flagsEnd, flagWords, CLAUDE_RESUME_FLAG, CLAUDE_FORK_FLAG, CLAUDE_FORK_AT_FLAG, CLAUDE_SESSION_ID_FLAG, CLAUDE_WORKTREE_FLAG, CLAUDE_SKIP_PERMISSIONS_FLAG, claudeSpawnMode, claudeRestartArgs, claudeRestartCwd, claudeModeLost };
+module.exports = { CHAT_TRANSPORT_ARGS, LETTERS_FLAG, VALUE_FLAGS, flagsEnd, flagWords, CLAUDE_RESUME_FLAG, CLAUDE_FORK_FLAG, CLAUDE_FORK_AT_FLAG, CLAUDE_SESSION_ID_FLAG, claudeSameIdArgs, CLAUDE_WORKTREE_FLAG, CLAUDE_SKIP_PERMISSIONS_FLAG, claudeSpawnMode, claudeRestartArgs, claudeRestartCwd, claudeModeLost };

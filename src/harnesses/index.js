@@ -119,6 +119,7 @@ const SPAWN_ROWS = Object.freeze({
   conversationIdField: 'string',     // the session field carrying this harness's conversation id BESIDE backendSessionId (claude: claudeSessionId)
   isLocalConversation: 'function',   // (id, {cwd}) → (a promise of) is the transcript on THIS machine? (absent: no remote-cache host inference)
   authAtSpawn: 'function',           // ({hostId, accounts}) → the global-login guess for a spawn with no account
+  sameIdArgs: 'function',            // (the words of a resume, its conversation's id) → the words of its start under that same id, or null: for one in which nothing was ever said, whose program writes no file before the first message (row B-853f). Absent: a resume is a resume
   statusline: 'function',            // (args, command) → args carrying the usage statusline (terminal sessions)
   threadBaseline: 'function',        // ({activeSessions}) → Set of the conversation ids before the spawn; present ⇒ the CLI mints its id AFTER the spawn and the create captures it
   deviceChatRefusal: 'function',     // (hostName) → the refusal text: CHAT on a paired device is not wired for this harness

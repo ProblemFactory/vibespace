@@ -20,7 +20,7 @@ const { refusedByName } = require('../device-acts.js');   // PURE
 const { strangerRefusal } = require('../resume-line.js');   // PURE (row B-de11): an automation's own start ends nobody
 const { locksOf, hasWriterSweep, heldRefusal } = require('../resume-store'); // B-fb3d: where a harness's own locks name a conversation (a held terminal's look), and whether it declares a sweep
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder (its ssh half): the ONE start verdict, fed by the machine's own answer
-const { priorityArgv, withPriority, splitExtraArgs, sshChatRoad, heldLoginCard, asksRun, paysThere, runVerdict, terminalStands, endAskedOf, endUnheard, lookUnheard, sweptByThen, sweepUnrun, toolsUnlaid, warnStart, startedBy, pressed, lookBroke, endWaitOf } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants; the chat's ONE road verdict (r12036 (S1))
+const { startsAnew, priorityArgv, withPriority, splitExtraArgs, sshChatRoad, heldLoginCard, asksRun, paysThere, runVerdict, terminalStands, endAskedOf, endUnheard, lookUnheard, sweptByThen, sweepUnrun, toolsUnlaid, warnStart, startedBy, pressed, lookBroke, endWaitOf } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants; the chat's ONE road verdict (r12036 (S1))
 
 // B-3972 unit (ii-c) (主开发 r11806 (B), r11876): THE THREE STARTS RIDE THE ONE BUILDER (src/remote-command.js). The terminal's line and
 // the chat keeper road's line are each a FIXED script run by sh, holding only the hub's own session id and its own priority prefix (from
@@ -434,13 +434,14 @@ function sshLadder(c) {
     let sweepRefused = null;
     try {
       const [roads, bySsh] = sweepRoads();
-      const r = await sweepWriters(roads, h.id, data.resumeId, { shq, execFileAsync: bySsh, rc: RC, ...sweepOpts(h.id), press, by: startedBy(ws, data) });   // B-3972 slice 3: the builder handed (the ssh road's sh -s)
+      const r = await sweepWriters(roads, h.id, data.resumeId, { shq, execFileAsync: bySsh, rc: RC, ...sweepOpts(h.id), empty: c.empty, press, by: startedBy(ws, data) });   // B-3972 slice 3: the builder handed (the ssh road's sh -s)
       if (r.swept.length) session._resumeSwept = { host: h.name, pids: r.swept };
       sweepRefused = sweepBlock(r, h.name);
       sweepRefused = strangerRefusal(ws, sweepRefused, r);
       sweepRefused = heldRefusal(r, sweepOpts(h.id).windowOf, data, h.name, ws) || sweepRefused;   // row B-449d: a living window's program there holds it open
       // 主开发 r7941 (4): ADMITTED (the sweep refused nothing: a may-run pid read gone) — a kept may-run record of this conversation goes now
       if (!sweepRefused) require('../server/boot-restore.js').dropMayRunNow((session && session.backend) || 'claude', data.resumeId, data._typedHere).catch(() => { });
+      if (!sweepRefused) startsAnew(c, c.rargs, r);   // row B-853f
       hosts.invalidateDiscovery(h.id);
     } catch (e) {
       // The sweep exists to guarantee no other writer holds this

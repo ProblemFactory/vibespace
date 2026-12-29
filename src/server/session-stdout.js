@@ -699,7 +699,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // …and not by a run that a TYPED flag began (row B-eccc, conversation-ops `typedRun`): it states its folder itself. Where nothing says that its program had that conversation, its end is kept as nobody's last run either (`neverHad`, below), or the next Resume would go by that folder and that account
     const { typedRun } = require('./conversation-ops.js'), saysNone = exitReason === 'no_conversation' || /No conversation found with session ID/.test(lastOut);
     const lost = saysNone && typedRun.lost(session), neverHad = lost || typedRun.unproven(session);   // (`lost`: its program knows no such conversation; what its start had to note goes)
-    if (saysNone && !lost && !typedRun.is(session)) {
+    if (saysNone && !lost && !typedRun.is(session) && !session._unsaid) {   // (row B-853f: one without a word has no file yet, and its next start asks for one)
       const cid = session.claudeSessionId || session.backendSessionId;
       if (cid) {
         noConvoRef.map.set(cid, Date.now());
@@ -727,6 +727,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     try { deliverRef?.noteLoadGone?.(session); } catch { }   // r13238 (2): the frames that load held are given back now, once
     const left = giveBackLeft(wrapperMeta && typeof wrapperMeta === 'object' ? leftWaitingOf(wrapperMeta) : settle.torn ? { unread: 'it did not read whole' } : null);   // B-b79a: as above, before the note and what lets a conversation go: the words go back to the one this window is of now
     INTERACTIVE.ended(session);
+    facts.refusedAnew = require('./conversation-ops.js').refusedAnew(session, facts);   // row B-853f: a start under a conversation's own id that ended at once (before the note: its next start goes by it)
     noteRun(activeSessions, id, session);   // 主开发 r15027: what this run had, for the respawn (or the restart) that names it
     try { require('./window-standing.js').current().ended(id, session, { mayReturn: !!mayRunMark }); } catch { }   // row B-0848: a conversation this window was not proven to have left is let go (behind the note, as above)
     broadcastToSession(session, id, { type: 'exited', sessionId: id, reason: exitReason, detail: death?.detail, ...(facts.signal ? { signal: facts.signal } : {}), ...left, ...(byItself ? { ended: byItself } : {}), ...(over ? { over } : {}), ...(mayRunMark ? { mayRun: { pid: Number.isSafeInteger(mayRunMark.pid) && mayRunMark.pid > 0 ? mayRunMark.pid : null, why: mayRunMark.why === 'unread' ? 'unread' : 'no-birth', machine: session.hostName || session.host || null } } : {}) });
@@ -1210,7 +1211,7 @@ function liveExtrasOf(sockName) {
   if (!s) return {};
   const pick = { host: s.host, hostName: s.hostName, keeperSid: s.keeperSid, dialDeviceId: s._dialDeviceId, bridgePort: s._bridgePort, dialReversePort: s._dialReversePort,
     modelLocked: s._modelLocked || undefined, lockedModel: s._lockedModel, lockedContext: s._lockedContext, spawnContext: s._spawnContext, agentToken: s.agentToken,
-    taskId: s._initialGroupId, taskIds: s._initialGroupIds && s._initialGroupIds.length ? s._initialGroupIds : undefined, letGoThreads: s._letGoThreads, letGoAt: s._letGoAt, letGoOlder: s._letGoOlder || undefined, startOwes: s._birthBind, begunNot: s._begunNot, begunId: s._begunId, openedThere: s._openedThere, copyOwn: s._copyOwn || undefined, ticked: s._ticked, ticksHere: s._ticksHere, nobody: s._nobody, nextWaits: s._nextWaits || undefined, outOwed: require('../window-standing.js').outOwedKept(s._outOwed) || undefined, outDone: s._outDone || undefined, browserWent: s._browserWent || undefined, startGave: s._startGave, startAs: s._startAs, accountId: s._accountId,
+    taskId: s._initialGroupId, taskIds: s._initialGroupIds && s._initialGroupIds.length ? s._initialGroupIds : undefined, letGoThreads: s._letGoThreads, letGoAt: s._letGoAt, letGoOlder: s._letGoOlder || undefined, startOwes: s._birthBind, begunNot: s._begunNot, begunId: s._begunId, openedThere: s._openedThere, copyOwn: s._copyOwn || undefined, unsaid: s._unsaid || undefined, ticked: s._ticked, ticksHere: s._ticksHere, nobody: s._nobody, nextWaits: s._nextWaits || undefined, outOwed: require('../window-standing.js').outOwedKept(s._outOwed) || undefined, outDone: s._outDone || undefined, browserWent: s._browserWent || undefined, startGave: s._startGave, startAs: s._startAs, accountId: s._accountId,
     billingHow: s._billingHow, oatRoad: s._oatRoad, oatGen: s._oatGen, heldPoolMember: s._heldPoolMember, poolPin: s._poolPin, worktree: s._worktree, worktreePath: s._worktreePath,
     valuesNotKnown: s._valuesNotKnown || undefined, wentOn: s._wentOn || undefined, argsLeftOut: s._argsLeftOut, modelLeft: s._modelLeft, startedByKey: s._startedByKey, savedAtStart: s._savedAtStart, beforePlan: s._beforePlan || undefined };   // r16359 / B-4492 / r15096 / B-a69b / B-4e07: what a restart of it reads
   return Object.fromEntries(Object.entries(pick).filter(([, v]) => v !== undefined && v !== null && v !== ''));

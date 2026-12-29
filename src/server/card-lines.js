@@ -428,6 +428,7 @@ const SESSION_NO_CARD = [
   ["_nobody", "which conversation the terminal ran last and which one its program runs now, and the settings saved with the last one"],
   ["_startGave", "the stated name of the start"],
   ["_nextWaits", "a yes or no"],
+  ["_unsaid", "a yes or no"],
   ["_startAs", "how the terminal was started"],
   ["_outOwed", "conversation ids, a cause word and the settings saved with the one before each"],
   ["_outDone", "conversation ids"],

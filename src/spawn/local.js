@@ -16,9 +16,9 @@ const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1:
 const { inTerminalRefusal } = require('../window-standing.js');   // row B-0848
 const { capsOf } = require('../backend-caps.js');
 const { hasWriterSweep, heldRefusal } = require('../resume-store'), { refusedByName } = require('../device-acts.js');
-const { strangerRefusal } = require('../resume-line.js'), { lookUnheard, sweptByThen } = require('./line.js');   // PURE (row B-de11): an automation's own start ends nobody
+const { strangerRefusal } = require('../resume-line.js'), { startsAnew, lookUnheard, sweptByThen } = require('./line.js');   // PURE (row B-de11): an automation's own start ends nobody
 /** …and WHO LOOKS on this machine where its own device daemon did not come up at the boot (a start goes on by its pty then), or came up and answers no more: a plain shell. An answer that was cut at its bound is one: nobody is asked behind it, nor behind a refusal by name.
- *  A person's sweep is left out there, as ever */
+ *  A person's sweep is left out there, as ever, but where its answer decides what is started (`empty`, row B-853f) */
 const lookBy = (hosts, look, run) => {
   if (!look || typeof run !== 'function') return hosts;
   const byShell = async (cmd, args, { timeoutMs }) => { try { return { stdout: await run(cmd, args, { timeout: timeoutMs, encoding: 'utf-8', env: require('../agent-env.js').serviceEnv(process.env) }) }; } catch (e) { if (e && e.signal) return { stdout: e.stdout, signal: e.signal }; throw e; } }, shell = { runCmd: byShell };   // (cut at its bound: with whom it had named by then)
@@ -103,7 +103,7 @@ async function prepare(c) {
               // shq is not defined"). Inline the same quoting.
               const shqL = (v) => `'${String(v).replace(/'/g, `'\''`)}'`;
               const known = !capsOf(backend).terminalRecord || await require('../server/window-standing.js').current().askPrograms();   // row B-0848: which programs the open terminals run; where that could not be read the sweep ends none, and one that runs this conversation refuses the start (sweepBlock)
-              const r = await sweepWriters(lookBy(hosts, sweepOpts(null).look, c.execFileAsync), null, data.resumeId, { shq: shqL, connectMs: 8000, ...sweepOpts(null), ...(known ? {} : { protectPids: null }) });
+              const r = await sweepWriters(lookBy(hosts, sweepOpts(null).look || c.empty, c.execFileAsync), null, data.resumeId, { shq: shqL, connectMs: 8000, ...sweepOpts(null), empty: c.empty, ...(known ? {} : { protectPids: null }) });
               if (r.swept.length) session._resumeSwept = { host: 'this machine', pids: r.swept };
               // row B-0848: an open terminal's program runs it: left running, and the start is refused by the words of that terminal
               const inside = (r.refused || []).find((x) => x.why === 'in-terminal'), w = inside && (sweepOpts(null).protectPids || []).find((p) => String(p.pid) === inside.pid), own = w && activeSessions && activeSessions.get(w.id);
@@ -114,6 +114,7 @@ async function prepare(c) {
               sweepRefused = heldRefusal(r, sweepOpts(null).windowOf, data, 'this machine', c.ws) || sweepRefused;   // row B-449d: …by the file it holds
               // 主开发 r7941 (4): ADMITTED — a kept may-run record of this conversation goes now (never past an admitted Resume)
               if (!sweepRefused) require('../server/boot-restore.js').dropMayRunNow((session && session.backend) || 'claude', data.resumeId, data._typedHere).catch(() => { });
+              if (!sweepRefused) startsAnew(c, spawnArgs, r);   // row B-853f
             } catch (e) {
               // Local device daemon down ⇒ legacy behaviour (no sweep), which
               // is what every release before this one did — warn, never block.

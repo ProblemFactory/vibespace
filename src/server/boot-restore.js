@@ -488,6 +488,7 @@ function sessionFromMeta(meta, transportFacts) {
     _cacheFact: meta.cacheFact && typeof meta.cacheFact === 'object' && !Array.isArray(meta.cacheFact) ? meta.cacheFact : null,
     _compactedAt: Number(meta.compactedAt) > 0 ? Number(meta.compactedAt) : null,
     _browserWent: Array.isArray(meta.browserWent) && meta.browserWent.length ? meta.browserWent : null, _browserKey: meta.browserKey || null, _browserKeyOwed: (!meta.browserKey && meta.browserKeyOwed) || null, _browserVariant: meta.browserVariant || null, _browserProfileId: meta.browserProfileId || null, _browserPinOrigin: meta.browserPinOrigin || null, _browserPinOwed: meta.browserPinOwed && typeof meta.browserPinOwed === 'object' && !Array.isArray(meta.browserPinOwed) ? meta.browserPinOwed : null, _browserEnv: Array.isArray(meta.browserEnv) ? meta.browserEnv : null, _browserProfileActive: typeof meta.browserProfileActive === 'string' ? meta.browserProfileActive : null, _browserCap: Number.isInteger(meta.browserCap) ? meta.browserCap : null, _channelTouches: Array.isArray(meta.channelTouches) ? meta.channelTouches : null, _groupCards: Array.isArray(meta.groupCards) ? meta.groupCards : null,
+    _unsaid: meta.unsaid === true,   // row B-853f: nobody has said a word in the conversation that it began
     ...restoreMarks(meta.seenMarks, BUILD_VERSION), // B-86d3: the seen marks (groups' instants + folder digests + lite diff snapshots, the preamble hash, the intros' build) — a restart re-sends only what changed
     ...transportFacts,
   };
@@ -2343,6 +2344,7 @@ function applyWrapperRead(session, id, meta, { sessionMode, savedBuffer, wrapper
     // (a trimmed head lost the earlier processes; the kept fact did not) — src/cost-segments.js
     if (typeof session._normalizer.seedCost === 'function') { try { session._normalizer.seedCost(costSeedOf(meta.costKept, savedBuffer)); } catch { } }
     session._normalizer.onOp((op) => {
+      require('./conversation-ops.js').heard(id, session, op);   // row B-853f
       broadcastToSession(session, id, { type: 'msg', sessionId: id, ...op });
     });
   }
@@ -3219,6 +3221,7 @@ async function readoptOrphanKeeperSessions() {
     session._convFacts = require('../conversation-facts.js').factsAdopted(); // lane conversation-facts: adopted with no sidecar read — unknown, never guessed
     try { session._normalizer.seedCost(costSeedOf(meta.costKept, '')); } catch { } // 2.369.402: the kept cost fold (no buffer here)
     session._normalizer.onOp((op) => broadcastToSession(session, id, { type: 'msg', sessionId: id, ...op }));
+    session._normalizer.onOp((op) => require('./conversation-ops.js').heard(id, session, op));   // row B-853f
     activeSessions.set(id, session); oweRestoredPin(session);
     require('./sent-record.js').restoredFor(session);   // B-9a2e part 2: its id was reported before the restart (unless it may still change)
     try { onReadopted?.(orphanIdOf(f, meta), id); } catch (e) { console.warn(`[tasks] what was done to ${id} in its Task Groups before the restart did not follow it (${String((e && (e.code || e.name)) || 'error').slice(0, 40)})`); }   // row B-34bd: a list may hold it by its session's old name

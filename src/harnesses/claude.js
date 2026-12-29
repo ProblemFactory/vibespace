@@ -7,7 +7,7 @@ const { MessageManager } = require('../message-manager');
 const store = require('../session-store');
 const idOf = (v) => (typeof v === 'string' && v ? v : null);
 const { sweepSharedFns, sweepSharedRun, fdScanShellFns, cliIdentityShellFns } = require('../writer-sweep');
-const { CLAUDE_RESUME_FLAG, CLAUDE_FORK_FLAG } = require('./claude-transport');
+const { CLAUDE_RESUME_FLAG, CLAUDE_FORK_FLAG, CLAUDE_SESSION_ID_FLAG, claudeSameIdArgs } = require('./claude-transport');
 // WRITER SWEEP holder legs (store.writerSweep; the generic runner is
 // writer-sweep.js sweepWriters): an fd on `<rid>.jsonl` (/proc scan, lsof on
 // macOS/BSD ssh hosts) + the CLI's own ~/.claude/sessions lock files. Those two
@@ -24,7 +24,37 @@ const { CLAUDE_RESUME_FLAG, CLAUDE_FORK_FLAG } = require('./claude-transport');
 // of them: its program lives and nobody asked for its end, so it is never signalled. It is said (REFUSED:<pid>:in-terminal), and the start is refused by name. Asked before
 // the fork's arguments: a terminal that waits as a fork of it was met before the sweep (`resume-fork-waits`), so one found here has come back to it. A copy is passed over first.
 // null = which programs those are could not be read: none found by the file or the lock is signalled, each that runs this conversation is said (REFUSED:<pid>:terminals-unread), and the start is refused.
-function claudeWriterSweep(rid, shq, { otherSids = [], protectPids = [] } = {}) {
+// `empty` (row B-853f): by the hub's note nobody ever said a word in it, so it may be started under its own id (src/spawn/line.js startsAnew), which nothing forbids beside a first run that still lives. So whoever was signalled here is waited for,
+// whichever leg found it, and one that stays is said, and the start is refused by its number ('look' = nobody is ended but what an ended run left: `ENDED`, src/writer-sweep.js). A program that began it a moment ago has no lock yet: it is found by its
+// own words. And whether there is a file is asked where it would lie: none, there, or unread, for what could not be looked at is no «none», nor is another configuration folder than the home's own.
+const EMPTY_HEAD = `vs_all() {
+for pid in $(pgrep -f -- "${CLAUDE_SESSION_ID_FLAG}[ =]$RID" 2>/dev/null); do [ -e "$HOME/.claude/sessions/$pid.json" ] || vs_claude_kill "$pid"; done
+`;
+const emptyTail = (look) => `
+}
+vs_file() {
+  vs_c=\${CLAUDE_CONFIG_DIR:-$HOME/.claude}; vs_p=$HOME/.claude/projects; vs_a=none
+  [ "\${vs_c%/}" = "$HOME/.claude" ] && [ -r "$HOME/.claude" ] && [ -x "$HOME/.claude" ] || { echo unread; return; }
+  [ -e "$vs_p" ] || [ -L "$vs_p" ] || { echo none; return; }
+  [ -d "$vs_p" ] && [ -r "$vs_p" ] && [ -x "$vs_p" ] || { echo unread; return; }
+  for vs_d in "$vs_p"/[!.]*; do
+    if [ -e "$vs_d/$RID.jsonl" ] || [ -L "$vs_d/$RID.jsonl" ]; then echo there; return; fi
+    if [ ! -e "$vs_d" ]; then [ "$vs_d" = "$vs_p/[!.]*" ] || vs_a=unread; elif [ -d "$vs_d" ] && [ ! -x "$vs_d" ]; then vs_a=unread; fi
+  done
+  echo "$vs_a"
+}
+vs_all "$@" | {
+  vs_left=; vs_n=0
+  while IFS= read -r vs_l; do printf '%s\\n' "$vs_l"; case "$vs_l" in ${look ? 'ENDED' : 'SWEPT'}:*) vs_left="$vs_left \${vs_l#*:}";; esac; done
+  while :; do
+    vs_w=; for pid in $vs_left; do if vs_is_cli "$pid" claude; then vs_w="$vs_w $pid"; fi; done; vs_left=$vs_w
+    [ -n "$vs_left" ] && [ "$vs_n" -lt 10 ] || break
+    vs_n=$((vs_n + 1)); sleep 0.5 2>/dev/null || sleep 1
+  done
+  for pid in $vs_left; do echo "REFUSED:$pid:still-there"; done
+  echo "FILE:$(vs_file)"
+}`;
+function claudeWriterSweep(rid, shq, { otherSids = [], protectPids = [], empty = false } = {}) {
   const others = otherSids.map((s) => String(s)).filter((s) => /^[\w-]+$/.test(s)).join(' ');
   const held = (protectPids || []).filter((p) => p && Number.isSafeInteger(p.pid) && p.pid > 1 && /^\d{1,20}$/.test(String(p.start))).map((p) => `${p.pid}:${p.start}`).join(' ');
   const COPY = '  case $(vs_args_say "$1") in resume) vs_marked_other "$1" && return 0;; esac\n';
@@ -73,7 +103,7 @@ vs_claude_kill() {
 ${guard}  case $(vs_args_say "$1") in fork) return 0;; resume) vs_marked_other "$1" && return 0;; esac
   kill -TERM "$1" 2>/dev/null && echo "SWEPT:$1"
 }
-if [ -d /proc/1 ] || [ -d /proc/self ]; then
+${empty ? EMPTY_HEAD : ''}if [ -d /proc/1 ] || [ -d /proc/self ]; then
   for pid in $(vs_fd_pids "/$RID.jsonl"); do vs_claude_kill "$pid"; done
 elif command -v lsof >/dev/null 2>&1; then
   J=$(find "$HOME/.claude/projects" -maxdepth 2 -name "$RID.jsonl" 2>/dev/null | head -1)
@@ -89,7 +119,7 @@ find "$HOME/.claude/sessions" -maxdepth 1 -name '*.json' 2>/dev/null | while rea
   kill -0 "$pid" 2>/dev/null || continue
   vs_claude_kill "$pid"
 done
-${sweepSharedRun()}`;
+${sweepSharedRun()}${empty ? emptyTail(empty === 'look') : ''}`;
 }
 const { loginState, oatFileOf, OAT_FILE_MARK } = require('../login-expiry'); // PURE: refreshTokenExpiresAt -> ok/expiring/expired/logged-out/unknown; oatFileOf = OUR materialized long-lived-token file
 const { HARNESS_SETTINGS } = require('../harness-settings'); // PURE: THE declared settings table (design-harness-settings §2)
@@ -542,6 +572,7 @@ module.exports = {
     hostHeldLogin: true,          // a remote sub- account the host alone holds is rescued through evaluateOnHost (B-f531)
     authAtSpawn: claudeAuthAtSpawn,
     resumeMayFork: true,          // resuming a locked conversation mints a new id the parser adopts (2.219.0)
+    sameIdArgs: claudeSameIdArgs, // a conversation without a word has no file to go on in (row B-853f)
     statusline: withStatusline,   // only the claude CLI understands --settings (a shell/codex spawn exits on it)
     localPipe: true,              // R6: agentd.localPipeSessions may route a local chat spawn through the device-#0 pipe
     otelExport: true,             // local spawns export api_request telemetry to the loopback OTLP receiver (B-345b)

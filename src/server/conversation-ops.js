@@ -50,7 +50,7 @@ const SPEC = require('../conversation-spec.js');
 const { birthBindVerdict, birthBindOwed, birthBindWithout, sameConversation, startAskedAt } = require('../task-membership.js'); // PURE (lane open-task-binds): a birth group is a membership
 const { spawnGroupIds } = require('../new-session-spec.js'); // PURE: the Task Groups a start names
 const { claudeRun, liveForkPending, addressableId, begunSince, begunIdOf, begunNotOf, begunWord, startWord, transcriptBegan } = require('../claude-lock-capture.js');   // a fork that still carries its source's id has none of its own
-const { runValuesOf, keptRunValues, leftPicksOf, paidBy, savedByHub, savedMoved, savedWaits, savedPicksOf } = require('../resume-continuity.js'); // PURE (主开发 r15027): what a run had, for the restart that carries it
+const { runValuesOf, unsaidOf, keptRunValues, leftPicksOf, paidBy, savedByHub, savedMoved, savedWaits, savedPicksOf } = require('../resume-continuity.js'); // PURE (主开发 r15027): what a run had, for the restart that carries it
 const { wentOnIn } = require('../window-conversation.js'); // row B-8c35: the conversation a window's program runs, where it is another than the window holds
 const PICKS = require('../stated-picks.js'); // PURE (主开发 r15027 / r15029): the stated picks live with the conversation
 const TICKS = require('../start-ticks.js'); // PURE (row B-604a): what a person ticked for the conversation of a start; its payer is `D().ticks` (src/server/start-ticks.js, provided where the two stores stand)
@@ -1900,7 +1900,7 @@ const lineWindow = (id) => String(id).split('|')[0];   // (`window|conversation`
 const notesGo = new WeakMap();   // session → the id this hub carries its note of what was saved to (savedGoesOn), while that note is the earlier one's still
 const keepsConversations = (backend) => { try { return !!require('../harnesses').harnessOf(backend || 'claude').store; } catch { return false; } };
 /** what it had, as a restart is handed it. A fork that still waits for its first message shows its SOURCE's id: a restart that names both would be the source's, and what the fork's start owes its Task Groups is no debt of that one */
-const valuesOf = (session) => { const v = runValuesOf(session), to = notesGo.get(session); if (v && to && v.ids.includes(to)) v.goesTo = to; return v && v.owes && liveForkPending(session) ? { ...v, owes: null } : v; };
+const valuesOf = (session) => { const v = runValuesOf(session), to = notesGo.get(session); if (v && v.unsaid && spokenIn(session._normalizer)) delete v.unsaid; if (v && to && v.ids.includes(to)) v.goesTo = to; return v && v.owes && liveForkPending(session) ? { ...v, owes: null } : v; };
 // A CONVERSATION's LAST END that this hub saw (主开发 r17255: one list for all who ask), by its program and its OWN id (a fork that waits shows its source's, and is nobody's), of the run the hub still lists
 // as it ends: WHERE IT WORKED, on whatever machine (row B-11fa: a run that ends by itself on a paired machine keeps no record, and one from before it would be taken for the last word); and beside it, machine
 // by machine, WHICH CHAT ITS UNSENT WORDS STAND UNDER (row B-cf46, 主开发 r17167: a copy on another machine has a box of its own; a terminal has none, and leaves the chat's as it is; one of the third mode, Chat (interactive), has one: row B-1c52). The same list a
@@ -2031,6 +2031,32 @@ function runOf(activeSessions, id) {
   const live = activeSessions.get(id);
   return (live && valuesOf(live)) || endedRuns.get(activeSessions)?.get(id) || null;
 }
+// A CONVERSATION IN WHICH NOTHING WAS EVER SAID (row B-853f, 主开发 r19376 / r19410). Claude Code has its id seconds after its start and writes its file with the first message, so whatever ended such a chat and resumed it (Restart, another account, another mode, a bulk resume)
+// lost it: «No conversation found». Its resume is a start under THAT SAME id, so all that hangs on the id stands. Three things have to be so: its harness has such a start (spawn.sameIdArgs); no run of it that this hub knows heard a word (`_unsaid`, kept in its record as
+// `unsaid`): no proof, it says when to ask; and the look before a start, ON THE VERY MACHINE, waited for whoever it ended and found nobody there any more, and no file (src/harnesses/claude.js EMPTY_LEG): without a file nothing refuses a second program under one id. Turned by
+// src/spawn/line.js startsAnew. Else the resume as it ever was, and the mark goes along with it: a look that did not answer once takes nothing away
+// (what its AGENT said or did, for that comes behind the file. A message is no sign: its card is the hub's own, drawn as it goes out, and its program writes it down only behind its hooks. A chat that was restarted in between was lost, message and all)
+const ANSWER = new Set(['assistant', 'tool']);
+const spokenIn = (mm) => !!mm && Array.isArray(mm.messages) && mm.messages.some((m) => m && ANSWER.has(m.role));
+/** the first answer in a chat that began here: from here on it has a file, and its record says so */
+function heard(id, session, op) {
+  if (session._unsaid !== true || op.op !== 'create' || !op.message || !ANSWER.has(op.message.role)) return;
+  session._unsaid = false; if (session.sockName && typeof shared.keepStart === 'function') { try { shared.keepStart(session, { unsaid: null }, id); } catch (e) { const cause = errWord(e); console.warn(`[session] ${id}: that something was said in it is not in its record: ${cause}`); } }
+}
+/** …was nothing said in the last run of it that this hub knows, by its note, else by its kept record? → true · 'resume': nothing, and its last start under its own id was refused, so this one is the resume · false: something was, or nobody knows */
+async function unsaidIn(activeSessions, backend, cid) {
+  const run = [...(endedRuns.get(activeSessions)?.values() || [])].filter((v) => v.backend === backend && v.ids.includes(cid)).pop(); if (run) return unsaidOf(run.unsaid);
+  try { return unsaidOf(((await require('./boot-restore.js').keptRecordOf(`${backend}:${cid}`))?.meta || {}).unsaid); } catch { return false; }
+}
+/** …A START UNDER ITS OWN ID THAT ENDED AT ONCE, by itself and with a failure → true. Its program has a file of it after all, where the look could not see one: it refuses the id by name on its error output, which no hub reads, changes nothing and ends with 1 (measured); or it cannot
+ *  start at all. What comes next is the resume, once; the one after that asks again */
+const AT_ONCE_MS = 120000;
+function refusedAnew(session, facts, now = Date.now()) {
+  if (!session || session._unsaid !== true || !session._resumeSpawn || !session._bornHere || !facts || facts.signal || facts.askedBy || !(facts.code > 0 && facts.code < 128) || !(now - (Number(session.createdAt) || 0) < AT_ONCE_MS) || spokenIn(session._normalizer)) return false;
+  session._unsaid = 'resume'; return true;
+}
+/** …and the window of that start: it begins the conversation, so this hub sees it from its first record on (THE ONE WRITER of `_begunId` stays this file) */
+function beginsAgain(session, cid) { Object.assign(session, { _unsaid: true, _bornHere: true, _begunId: cid, _begunNot: null }); if (session._normalizer) { session._historyLoaded = true; session._normalizer.recordsFromStart = true; } }
 /** WHOSE SETTINGS A CONVERSATION WAS TO TAKE that nobody had spoken to when its last run ended (rows B-ea64, B-0848; window-standing `gives`): by the newest run of it this hub noted, else by its kept
  *  record → {from: that conversation's id, stood: its settings as this one began (row B-69d0) or null: not known, paid: the account that run was on, 'subscription' = this machine's own login, '' = not known}, or null: none, or it was spoken to since */
 async function takesOf(activeSessions, backend, cid) {
@@ -2091,6 +2117,6 @@ function keyOpened(id, conversationId) {
 }
 
 module.exports = {
-  OPEN_REASON, OPEN_TIMEOUT_MS, catalogRows, typedRun, noteRun, noteOwed, noteTicks, ticksLeft, ticksMoved, ticksKept, oldForm, oldPageGives, stillOwed, ticksAsked, leadsAsked, leadBegins, teamTold, teamResumes, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, takesOf, startAsOf, marksUnread, outAlong, nameEnds, keyOpened,
+  OPEN_REASON, OPEN_TIMEOUT_MS, catalogRows, typedRun, noteRun, noteOwed, noteTicks, ticksLeft, ticksMoved, ticksKept, oldForm, oldPageGives, stillOwed, ticksAsked, leadsAsked, leadBegins, heard, unsaidIn, refusedAnew, beginsAgain, teamTold, teamResumes, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, takesOf, startAsOf, marksUnread, outAlong, nameEnds, keyOpened,
   OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, openDefaults, limitChoices, catalogLevels, ...sharedOps,
 };

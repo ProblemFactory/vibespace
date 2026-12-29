@@ -614,6 +614,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // rows B-ea64 / B-0848: A CONVERSATION NOBODY HAD SPOKEN TO YET, begun in a terminal after another one, has nothing saved with it: how the one before it was saved to run is saved with it from its first word on. Started
           // again before one (a Restart, a Resume by any door, after this hub or its computer was started again too) it starts so, and has it saved then (below). Where that list cannot be read nothing is started: it might start wider
           const due = data.resume && data.resumeId && !data.fork && !data.keeperSid ? (carry && carry.takes ? { from: carry.takes, stood: STATED.stoodBack(carry.stood), paid: '' } : await OPS.takesOf(activeSessions, backend, String(data.resumeId))) : null, takes = due && due.from;
+          const unsaid = data.resume && data.resumeId && !data.fork && !typedHere && typeof SP.sameIdArgs === 'function' ? await OPS.unsaidIn(activeSessions, backend, String(data.resumeId)) : false;   // row B-853f: has nobody ever said a word in it, as far as this hub knows
           let from = null, laidHere = false;
           if (takes) {
             let own = null;
@@ -1795,6 +1796,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // «no request yet» is true only for it; a resume, a fork or an adopted keeper session carries history, and so does one that a flag of the
             // program's own among the person's arguments brings back (`--continue`): its file holds messages this hub never saw, 主开发 r17789)
             _bornHere: !(data.resume && data.resumeId) && !data.fork && !data.keeperSid && !(typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs)),
+            _unsaid: !!unsaid || (sessionMode === 'chat' && typeof SP.sameIdArgs === 'function' && !(data.resume && data.resumeId) && !data.fork && !data.keeperSid && !data.worktree && !extraArgs.some((a) => ['-w', capsOf(backend).worktree?.flag].includes(String(a).split('=')[0])) && !(typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs))),   // row B-853f: nobody has said a word in it yet (not one in a git worktree of its own: its resume names none, and a start would go to the person's own checkout)
             // 主开发 r15027 / r15029 (src/stated-picks.js): what this create STATED, owed to the conversation's own settings until it has its own id
             // (conversation-ops settlePicks) — an instance default, a form's untouched prefill, is none of it
             _picks: STATED.birthPicks({ continues: !!(data.resume && data.resumeId && !data.fork) || !!data.keeperSid, broughtBack: !data.fork && typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs), dropped: (kinds) => { held.letGo = kinds; }, mode: sessionMode, model: data._pickedAs, effort: data.effort, permission: data._modeAsked, account: data.purpose === DAY_ONE.SIGN_IN || harness?.store?.accountBound === true ? '' : data.accountId, branch: data._branch, byHand: data._byHand === true, askFirst: SP.strictestPermission || '', name: data.sessionName, nameGiven: data.purpose !== 'sign-in',
@@ -1831,6 +1833,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // attach still loads it.
             if (!(data.resume && data.resumeId) && !data.fork && !data.keeperSid) { session._historyLoaded = true; session._normalizer.recordsFromStart = true; }   // B-437e: born here — every record seen
             session._normalizer.onOp((op) => {
+              OPS.heard(id, session, op);   // row B-853f
               broadcastToSession(session, id, { type: 'msg', sessionId: id, ...op });
             });
           }
@@ -2152,7 +2155,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // row B-de11: a restart after an unexpected end, which nobody pressed: it ends no program that somebody started since (the pool's own restart ends the run it moves). Its frame says so itself, for it may come long after the hub asked for it, or to the next run of the hub;
           // the hub's own memory of having asked stands for a page of the release before. That word can only narrow what a start may do. What the ended run itself left behind is nobody's: `ends` (src/writer-sweep.js)
           const afterExit = data.byItself === true && !!(data.resume && data.resumeId) && (data.afterExit === true || require('./server/unexpected-exit.js').asked(data.resumeId)), itsRun = afterExit && !typedHere ? String((data.restartOf || {}).run || '') : '';
-          const ladderCtx = (extra) => ({ ctx, execFileAsync, ws, data, id, backend, SP, sessionMode, session, cwd,
+          const ladderCtx = (extra) => ({ ctx, execFileAsync, ws, data, id, backend, SP, sessionMode, session, cwd, empty: unsaid === true && sessionMode === 'chat',   // row B-853f: the look before this start says besides whether the conversation has a file
             spawnAccount, integrationOn, spawnBrowserPre, needsClaudeLoginHelper, sweepOpts: typedHere || require('./resume-line.js').endsNone(ws) || afterExit ? (h) => ({ ...sweepOpts(h), look: typedHere || 'resume', ...(itsRun && !activeSessions.has(itsRun) ? { ends: itsRun } : {}) }) : sweepOpts, runPays, laid: (back) => { held.takeBack = back; },   // what a ladder has laid by now goes with every refusal (r16862 (4), r16988)
             spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd, ...extra });
           // 主开发 r11073 law 1: a CLI starts only over a WHOLE tool set — this machine's own (the local ladder), or the set a remote ladder
@@ -2790,7 +2793,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             agentToken: session.agentToken || null,
             taskId: session._initialGroupId || null, // group spawned into (meta key kept for back-compat)
             taskIds: session._initialGroupIds && session._initialGroupIds.length ? session._initialGroupIds : undefined, // lane new-session-form: every group, in selection order
-            startOwes: session._birthBind || null, begunNot: session._begunNot || undefined, begunId: session._begunId || undefined, openedThere: session._openedThere || undefined,   // row B-16eb: what the start still owes its groups, and what is known of whose conversation it shows (boot-restore reads them back; conversation-ops keepStart writes them after)
+            startOwes: session._birthBind || null, begunNot: session._begunNot || undefined, begunId: session._begunId || undefined, unsaid: session._unsaid || undefined, openedThere: session._openedThere || undefined,   // row B-16eb: what the start still owes its groups, and what is known of whose conversation it shows (boot-restore reads them back; conversation-ops keepStart writes them after)
             ticked: session._ticked || undefined, ticksHere: session._ticksHere || undefined,   // row B-604a: …and what a person ticked for its conversation and is not given yet, and for each its window begins (src/server/start-ticks.js keeps both after)
             toolPick: session._toolPick || undefined, // lane new-session-form: the 「可用工具」 pick survives a restart (Session Properties / a resume re-passes it)
             accountId: session._accountId || null, // billing identity (badge restore across server restarts)

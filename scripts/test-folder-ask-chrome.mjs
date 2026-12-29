@@ -6,6 +6,7 @@
 //   ③ «Restart with them»: what the folder brings is told once more, and with the yes the same conversation is started as every other
 //   ④ a folder where conversations ran before is not asked about and starts as it always did   ⑤ Session Properties say what was answered, and take it back
 //   ①b a file behind a line opens in the editor beside the question; the window that waits leads back to it; a question nobody waits for goes; on a phone it makes room for the file
+//   ⑦ (row B-853f) the plain Restart of a chat in which nothing was said: the same id, nothing resumed; behind its first message a resume as ever
 // PNGs: $VIBESPACE_FOLDER_ASK_PNG_DIR/{ask-en,ask-zh,ask-ja,not-opened,file,phone,phone-file,without,again,with,props,props-asked}.png, or $VS_UI_SHOTS_DIR/test-folder-ask-chrome
 import { spawn, execSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -41,11 +42,13 @@ for (const d of [BIN, STRANGE, MINE]) fs.mkdirSync(d, { recursive: true });
 fs.writeFileSync(path.join(BIN, 'claude'), `#!${process.execPath}
 const fs = require('fs'), a = process.argv.slice(2); if (a[0] === '--version') { console.log('2.1.358 (Claude Code)'); process.exit(0); }
 if (!a.includes('stream-json')) process.exit(0);
-const at = a.indexOf('--resume'), id = at >= 0 ? a[at + 1] : '5f1d0000-0000-4000-8000-' + String(process.pid).padStart(12, '0');
-if (at >= 0 && !(fs.existsSync(${JSON.stringify(SAID)}) ? fs.readFileSync(${JSON.stringify(SAID)}, 'utf8') : '').includes(id)) { console.error('No conversation found with session ID: ' + id); process.exit(1); }   // (as the real one: the file of a conversation comes with its first message)
+const at = a.indexOf('--resume'), own = a.indexOf('--session-id'), id = at >= 0 ? a[at + 1] : own >= 0 ? a[own + 1] : '5f1d0000-0000-4000-8000-' + String(process.pid).padStart(12, '0'), said = (fs.existsSync(${JSON.stringify(SAID)}) ? fs.readFileSync(${JSON.stringify(SAID)}, 'utf8') : '').includes(id);
+if (at >= 0 && !said) { console.error('No conversation found with session ID: ' + id); process.exit(1); }   // (as the real one: the file of a conversation comes with its first message)
+if (own >= 0 && said) { console.error('Error: Session ID ' + id + ' is already in use.'); process.exit(1); }
 fs.appendFileSync(${JSON.stringify(MARK)}, JSON.stringify({ a, cwd: process.cwd(), dirs: process.env.CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD || null, id }) + '\\n');
 process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_id: id, cwd: process.cwd(), model: 'claude-opus-5-6', tools: [], mcp_servers: [], permissionMode: 'default', slash_commands: [], apiKeySource: 'none', uuid: id }) + '\\n');
-let heard = ''; process.stdin.on('data', (d) => { heard += d; const l = heard.split('\\n'); heard = l.pop(); for (const x of l) { try { const m = JSON.parse(x); if (m.type === 'user') fs.appendFileSync(${JSON.stringify(SAID)}, JSON.stringify({ id, cwd: process.cwd(), uuid: m.uuid || null, text: JSON.stringify(m.message.content) }) + '\\n'); } catch { } } }); process.stdin.on('end', () => process.exit(0)); process.on('SIGTERM', () => process.exit(0));
+const file = process.env.HOME + '/.claude/projects/' + process.cwd().replace(/[/._]/g, '-') + '/' + id + '.jsonl', writes = (m) => { fs.mkdirSync(file.slice(0, file.lastIndexOf('/')), { recursive: true }); fs.appendFileSync(file, JSON.stringify({ type: 'user', uuid: m.uuid || null, sessionId: id, cwd: process.cwd(), timestamp: new Date().toISOString(), message: m.message }) + '\\n'); };   // (…with its first message, and no sooner)
+let heard = ''; process.stdin.on('data', (d) => { heard += d; const l = heard.split('\\n'); heard = l.pop(); for (const x of l) { try { const m = JSON.parse(x); if (m.type === 'user') writes(m); if (m.type === 'user') fs.appendFileSync(${JSON.stringify(SAID)}, JSON.stringify({ id, cwd: process.cwd(), uuid: m.uuid || null, text: JSON.stringify(m.message.content) }) + '\\n'); } catch { } } }); process.stdin.on('end', () => process.exit(0)); process.on('SIGTERM', () => process.exit(0));
 `, { mode: 0o755 });
 const plant = (d) => { fs.mkdirSync(path.join(d, '.git'), { recursive: true }); fs.writeFileSync(path.join(d, '.git/HEAD'), 'ref: x\n'); fs.mkdirSync(path.join(d, '.claude'), { recursive: true });
   fs.writeFileSync(path.join(d, '.claude/settings.json'), J({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'echo S3CRET' }] }] }, permissions: { deny: ['Bash(rm:*)'] } })); fs.writeFileSync(path.join(d, '.mcp.json'), J({ mcpServers: { 'db<b>x</b>': { command: 'x' } } })); };
@@ -185,6 +188,14 @@ try {
   await until(() => en.ev(DIALOG), 10000); await en.ev("document.querySelector('#folder-ask-dialog .folder-ask-with').click()"); const c6 = await until(async () => ran()[runs6] || null, 30000), a6 = await until(() => en.ev("(window.__answers || []).find((a) => a.type === 'created' || a.type === 'error') || null"), 30000);
   check('it has an id by then, and is started once more as it was, with what the folder brings: nothing is to go on in a conversation that has no file', !!e6 && e6.said === 0 && !!c6 && c6.cwd === STRANGE && !c6.a.includes('--resume') && !c6.a.includes('--setting-sources') && c6.id !== last6.id && !!a6 && a6.type === 'created' && a6.folderWithout === false, { e6, c6, a6 });
   const t6 = await until(() => en.ev(`[...app.sessions.values()].find((x) => x.sessionId === ${J((a6 && a6.id) || '')})?._chatInput?._textarea?.value || null`), 15000); check('what was typed there stands in its box', t6 === 'typed and not sent', t6); await sleep(600); await en.shot('empty-again.png');
+  console.log('⑦ the plain Restart of an empty chat (row B-853f)');
+  const viewOf = (id) => `[...app.sessions.values()].find((x) => x.sessionId === ${J(id || '')})`, restart = async (id, cid) => { const n = ran().length; await until(() => en.ev(`!!(app.sidebar?._allSessions || []).find((s) => s.webuiId === ${J(id)} && (s.sessionId || s.backendSessionId) === ${J(cid)})`), 20000); await en.ev(`window.__answers = []; app.restartConversationInPlace({ webuiId: ${J(id)} })`);
+    const run = await until(async () => ran()[n] || null, 40000), a = await until(() => en.ev("(window.__answers || []).find((x) => x.type === 'created' || x.type === 'error') || null"), 30000); return { run, a }; };
+  const id7 = c6 && c6.id, r7 = await restart(a6 && a6.id, id7); check('nothing was said yet: it is started again under its own id, and nothing is resumed', !!r7.run && flag(r7.run, '--session-id') === id7 && !r7.run.a.includes('--resume') && !!r7.a && r7.a.type === 'created', r7);
+  await sleep(1500); const s7 = await until(() => en.ev(`(() => { const v = ${viewOf(r7.a && r7.a.id)}; return v ? { id: v._getSessionIds().backendSessionId || '', said: v._messages.filter((m) => m.role === 'user').length, text: v._messageList.textContent } : null; })()`), 15000); await en.shot('empty-restarted.png');
+  check('its window stands there with an empty chat, and no word of a conversation that is missing', !!s7 && s7.said === 0 && !/No transcript|not found|could not/i.test(s7.text), s7);
+  await en.ev(`app._sendChatMessage(${J((r7.a && r7.a.id) || '')}, 'the first word', ${viewOf(r7.a && r7.a.id)})`); const w7 = await until(async () => lines(SAID).find((x) => x.id === id7 && x.text.includes('the first word')) || null, 30000); await sleep(800);
+  const r8 = await restart(r7.a && r7.a.id, id7); check('its first message goes into that conversation, and a Restart behind it resumes it as ever', !!w7 && !!r8.run && flag(r8.run, '--resume') === id7 && !r8.run.a.includes('--session-id') && !!r8.a && r8.a.type === 'created', { w7, r8 });
 } catch (e) {
   check('the suite ran to its end', false, e && e.stack);
 } finally {

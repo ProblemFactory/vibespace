@@ -58,7 +58,7 @@ const FIELDS = {
     _nameExplicit _msgReachability _autoResume _channelTouches _groupCards _artifacts _helperArtifacts _helperAskedAt _helperAskedAtKey _taskRecords _taskList
     _stoppedBy _stopContinuedAt _goOnKey _boundWall _wfRuns _wfToolIds _lastContext _convFacts _takenSends
     _jobsEventsSeenTs _preambleSeen _toolsIntroSeen _mgrIntroSeen _teamTold _groupSeenAt _ctxSig _groupSnap _sigStale _listCuts _compactionHeard _marksRestored _seenMarksKey
-    _lastRequestAt _lastRequestMember _cacheFact _compactedAt _stampOnRecord _compactedBy _lastRequestOutAt _bornHere _forkSourceId _forkRequested _forkAdopted _cliSaidId _lockSaidId _wentOn _transcriptModel
+    _lastRequestAt _lastRequestMember _cacheFact _compactedAt _stampOnRecord _compactedBy _lastRequestOutAt _bornHere _unsaid _forkSourceId _forkRequested _forkAdopted _cliSaidId _lockSaidId _wentOn _transcriptModel
     _goal _goalStatus _goalElapsed _goalTokensUsed _prevGoal _lastGoalStatusUuid _goalJsonlFetchAt _vcs _prLinks _cliTitle _todoSig _todos _resumedBy _moveHold _draftEditAt _lastStopNudge _bookkeptAt
     _savedAtStart _openedMode _poolPin _poolMark _browserKeyOwed
   `),
@@ -155,7 +155,7 @@ const RECORD = {
   browserWent: '_browserWent', browserKey: '_browserKey', browserKeyOwed: '_browserKeyOwed', browserVariant: '_browserVariant', browserProfileId: '_browserProfileId', browserPinOrigin: '_browserPinOrigin', browserEnv: '_browserEnv', browserCap: '_browserCap',
   browserProfileActive: '_browserProfileActive', worktree: '_worktree', worktreePath: '_worktreePath', modelLocked: '_modelLocked', lockedModel: '_lockedModel', lockedContext: '_lockedContext',
   spawnContext: '_spawnContext', settingsFileGoverns: '_settingsFileGoverns', agentToken: 'agentToken', taskId: '_initialGroupId', taskIds: '_initialGroupIds', startOwes: '_birthBind', ticked: '_ticked', ticksHere: '_ticksHere',
-  begunNot: '_begunNot', begunId: '_begunId', openedThere: '_openedThere', copyOwn: '_copyOwn', toolPick: '_toolPick', accountId: '_accountId', billingHow: '_billingHow', oatRoad: '_oatRoad', oatGen: '_oatGen',
+  begunNot: '_begunNot', begunId: '_begunId', unsaid: '_unsaid', openedThere: '_openedThere', copyOwn: '_copyOwn', toolPick: '_toolPick', accountId: '_accountId', billingHow: '_billingHow', oatRoad: '_oatRoad', oatGen: '_oatGen',
   poolMark: '_poolMark', heldPoolMember: '_heldPoolMember', heldPoolOrigin: '_heldPoolOrigin', poolFallback: '_poolFallback', poolFallbackDwell: '_poolFallbackDwell', poolPin: '_poolPin',
   authAtSpawn: '_authAtSpawn', createdAt: 'createdAt', webuiSessionId: '_webuiId', mode: 'mode', letGoThreads: '_letGoThreads', letGoAt: '_letGoAt', letGoOlder: '_letGoOlder', hintsSeen: '_hintsSeen',
   nobody: '_nobody', startGave: '_startGave', nextWaits: '_nextWaits', startAs: '_startAs', outOwed: '_outOwed', outDone: '_outDone', msgReachability: '_msgReachability', pendingEditor: '_pendingEditor', artifacts: '_artifacts', channelTouches: '_channelTouches', groupCards: '_groupCards', taskRecords: '_taskRecords',

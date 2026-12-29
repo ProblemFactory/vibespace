@@ -231,6 +231,8 @@ const nameGiven = (s) => { const v = s._nameExplicit === true ? s.name : (s._nob
 
 /** What a live session runs with, as the hub holds it now → the note, or null (no session; a record the hub could not read; a run whose values nobody has read, `_valuesNotKnown`: B-fb3d, B-a69b,
  *  of which neither who pays it, nor the mode it has named, nor that its start left arguments out is known: else the note says those alone). */
+/** row B-853f: what is known of a conversation in which nobody has said a word → true · 'resume': its last start under its own id was refused, so the next one is its resume · false: a word was said, or not known */
+const unsaidOf = (v) => (v === true || v === 'resume' ? v : false);
 function runValuesOf(s) {
   if (!s || typeof s !== 'object' || s._metaUnread) return null;
   const word = (v) => (typeof v === 'string' && v ? v : null);
@@ -238,7 +240,7 @@ function runValuesOf(s) {
   // account's id or, by the word «own-login», that machine's own login: that one is SAID, for a blank is «not known»
   // …and `saysMode`, the mode that program has named of itself since: heard for one question alone, whether the instance's arguments lay a wider one over it (row B-4492, restartCarry `argsLeft`)
   // …and `argsLeft`, this hub's own word of that program: it was started from here without those of them that name a mode (a held terminal: src/server/dial-holds.js find; a chat's run: src/server/conversation-ops.js runPays)
-  if (s._valuesNotKnown) { const on = word(s._accountId) || (s._valuesNotKnown === 'own-login' ? 'subscription' : null), says = word(s._permissionMode), left = s._argsLeftOut === true; return on || says || left ? { backend: word(s.backend) || 'claude', ids: [s.claudeSessionId, s.backendSessionId].filter((x) => word(x)), accountId: on, accountOnly: true, ...(says ? { saysMode: says } : {}), ...(left ? { argsLeft: true } : {}) } : null; }
+  if (s._valuesNotKnown) { const on = word(s._accountId) || (s._valuesNotKnown === 'own-login' ? 'subscription' : null), says = word(s._permissionMode), left = s._argsLeftOut === true, unsaid = unsaidOf(s._unsaid); return on || says || left || unsaid ? { backend: word(s.backend) || 'claude', ids: [s.claudeSessionId, s.backendSessionId].filter((x) => word(x)), accountId: on, accountOnly: true, ...(says ? { saysMode: says } : {}), ...(left ? { argsLeft: true } : {}), ...(unsaid ? { unsaid } : {}) } : null; }
   const ticksHere = endsHere(s, s.claudeSessionId || s.backendSessionId);
   return {
     backend: word(s.backend) || 'claude', ids: [s.claudeSessionId, s.backendSessionId].filter((x) => word(x)),
@@ -252,6 +254,7 @@ function runValuesOf(s) {
     ...(word(s.form) ? { form: s.form } : {}),   // row B-1c52: which form of its mode it ran in
     ...ranOnModel(s),   // row B-a2bc
     opened: s._openedMode && typeof s._openedMode === 'object' ? s._openedMode : null,   // what its conversation was OPENED with (src/resume-line.js openedAs); null = not known
+    ...(unsaidOf(s._unsaid) ? { unsaid: s._unsaid } : {}),   // row B-853f: nobody has said a word in its conversation
     owes: startCarried(s),   // row B-16eb: what its start still owes its Task Groups, or its conversation of what was ticked for it (row B-604a), with that start's own times; null = nothing
     ...(ticksHere ? { ticksHere } : {}),   // row B-604a: …and what was ticked for its window: a restart is that window, whichever number it has
   };
@@ -274,19 +277,20 @@ function keptRunValues(meta, { id = '', at = 0 } = {}) {
   if (meta.webuiSessionId !== id) return { run: null, why: 'the record kept is another run\'s' };
   const made = Number(meta.createdAt) || 0, minted = Number((/^sess-\d+-(\d+)$/.exec(id) || [])[1]) || 0;
   if (at ? made !== at : !minted || made < minted) return no('the record kept has another start');
-  if (meta.valuesNotKnown) { const run = runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _accountId: meta.accountId, _valuesNotKnown: meta.valuesNotKnown, _argsLeftOut: meta.argsLeftOut }); return run ? { run } : no('it had gone back into a program that ran already, and nobody read what that one ran with'); }   // B-fb3d
+  if (meta.valuesNotKnown) { const run = runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _accountId: meta.accountId, _valuesNotKnown: meta.valuesNotKnown, _argsLeftOut: meta.argsLeftOut, _unsaid: unsaidOf(meta.unsaid) }); return run ? { run } : no('it had gone back into a program that ran already, and nobody read what that one ran with'); }   // B-fb3d
   if (!('permissionMode' in meta)) return no('its record does not say what it ran with');   // (an older one, or of a run whose own record could not be read)
   const given = nameGiven({ name: meta.name, _nameExplicit: meta.nameExplicit === true, _nobody: meta.nobody });
   return { run: runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _permissionMode: meta.permissionMode, _effort: meta.effort, _effortOrigin: meta.effortOrigin,
     _accountId: meta.accountId, _billingHow: meta.billingHow, name: given || meta.name, _nameExplicit: meta.nameExplicit === true || !!given, _savedAtStart: meta.savedAtStart, _beforePlan: meta.beforePlan, _poolFallback: typeof meta.savedAtFallback === 'string' ? { savedModel: meta.savedAtFallback } : meta.poolFallback, _startedByKey: meta.startedByKey, _argsLeftOut: meta.argsLeftOut, _openedMode: meta.openedMode, _spawnModel: meta.spawnModel, _pickedModel: meta.pickedModel, _modelLeft: meta.modelLeft, _heldPoolMember: meta.heldPoolMember,
-    mode: meta.mode, form: meta.form, host: meta.host, createdAt: meta.createdAt, _birthBind: meta.startOwes, _ticked: meta.ticked, _ticksHere: meta.ticksHere, _nextWaits: meta.nextWaits === true, _begunNot: meta.begunNot, _begunId: meta.begunId, _openedThere: meta.openedThere, _letGoAt: meta.letGoAt, _initialGroupId: meta.taskId, _initialGroupIds: meta.taskIds }) };
+    mode: meta.mode, form: meta.form, host: meta.host, createdAt: meta.createdAt, _birthBind: meta.startOwes, _ticked: meta.ticked, _ticksHere: meta.ticksHere, _nextWaits: meta.nextWaits === true, _begunNot: meta.begunNot, _begunId: meta.begunId, _openedThere: meta.openedThere, _letGoAt: meta.letGoAt, _unsaid: unsaidOf(meta.unsaid), _initialGroupId: meta.taskId, _initialGroupIds: meta.taskIds }) };
 }
 /** …and what a kept record holds for it (boot-restore keptMetaOfSession): nothing where the hub could not read the run's own record; of a run that went back
  *  into a running program, that word alone (B-fb3d), and that program's own of its arguments where this hub has it: with none, a restart after this hub's own would find nothing paid and take this hub's default */
 function keptRunFacts(s) {
+  if (s && s._valuesNotKnown && !s._metaUnread && unsaidOf(s._unsaid)) return { ...keptRunFacts({ ...s, _unsaid: false }), unsaid: s._unsaid };   // (row B-853f)
   if (s && s._valuesNotKnown && !s._metaUnread) return { valuesNotKnown: s._valuesNotKnown, ...(s._argsLeftOut === true ? { argsLeftOut: true } : {}) };
   const v = runValuesOf(s); if (!v) return {};
-  return { permissionMode: v.permission, effort: v.effort, effortOrigin: v.effortOrigin, savedAtStart: v.saved, ...(v.form ? { form: v.form } : {}), ...(v.beforePlan ? { beforePlan: v.beforePlan } : {}), ...(v.savedAtFallback === null ? {} : { savedAtFallback: v.savedAtFallback }), ...(v.byKey === null ? {} : { startedByKey: v.byKey }), ...(v.argsLeft ? { argsLeftOut: true } : {}), ...(v.billingHow === null ? {} : { billingHow: v.billingHow }), ...(v.owes ? { startOwes: v.owes.mark, begunNot: v.owes.begunNot, begunId: v.owes.begunId, ...(v.owes.ticked ? { ticked: v.owes.ticked } : {}) } : {}), ...(v.ticksHere ? { ticksHere: v.ticksHere } : {}) };
+  return { permissionMode: v.permission, effort: v.effort, effortOrigin: v.effortOrigin, savedAtStart: v.saved, ...(v.form ? { form: v.form } : {}), ...(v.beforePlan ? { beforePlan: v.beforePlan } : {}), ...(v.savedAtFallback === null ? {} : { savedAtFallback: v.savedAtFallback }), ...(v.byKey === null ? {} : { startedByKey: v.byKey }), ...(v.argsLeft ? { argsLeftOut: true } : {}), ...(v.unsaid ? { unsaid: v.unsaid } : {}), ...(v.billingHow === null ? {} : { billingHow: v.billingHow }), ...(v.owes ? { startOwes: v.owes.mark, begunNot: v.owes.begunNot, begunId: v.owes.begunId, ...(v.owes.ticked ? { ticked: v.owes.ticked } : {}) } : {}), ...(v.ticksHere ? { ticksHere: v.ticksHere } : {}) };
 }
 
 /** Has nobody read which permission mode such a window's run is in? Neither that run's own word (its init, a pick it confirmed) stands on the record nor a start's: the page
@@ -409,4 +413,4 @@ const PUT_OFF_GONE = '{name}: the account picked for this conversation was remov
 const RAN_GONE_ON = '{name}: the account this conversation last ran on was removed — it started on “{account}”. To use another one, pick it in its Session Properties.';
 const RAN_GONE = '{name}: the account this conversation ran on was removed — it started on its machine’s own login. Pick another account for it.';
 
-module.exports = { nameGiven, savedWaits, resumeSpawnPick, applyOriginHint, continuityLogLine, SPAWN_ORIGINS, runValuesOf, ranOnModel, leftPicksOf, keptRunValues, keptRunFacts, modeNotRead, paidBy, restartCarry, takenStart, TAKEN_KEYS, restartLine, savedPicksOf, savedAtStart, savedByHub, savedMoved, PUT_OFF, PUT_OFF_GONE, RAN_GONE, RAN_GONE_ON };
+module.exports = { nameGiven, savedWaits, resumeSpawnPick, applyOriginHint, continuityLogLine, SPAWN_ORIGINS, runValuesOf, unsaidOf, ranOnModel, leftPicksOf, keptRunValues, keptRunFacts, modeNotRead, paidBy, restartCarry, takenStart, TAKEN_KEYS, restartLine, savedPicksOf, savedAtStart, savedByHub, savedMoved, PUT_OFF, PUT_OFF_GONE, RAN_GONE, RAN_GONE_ON };
