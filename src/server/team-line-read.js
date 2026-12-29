@@ -244,14 +244,15 @@ function create({ call, home = os.homedir, configDir = () => process.env.CLAUDE_
    * WHAT THE FOLDER RUNS OR ALLOWS BY ITSELF where a chat of this agent starts in it and nobody has been asked (src/folder-brings.js; rows B-f1e6 / B-d4c0) → { agent, folder, home, root, rows, unread, trusted, fences, dirs? }, never throws; null: that
    * agent's files are not read here. `folder` comes back REAL, `root`: its repository's main checkout (its own top where no repository answers for it), null outside of one. `trusted`: the program's own word about it, true · false (it was asked, and the
    * answer was no: Codex alone says that) · null, nobody has said or it is not known. `fences`: what the folder holds back (src/folder-brings.js claudeFences) · `dirs`: Codex alone, the names its word of trust is kept by: the folder, its project's, the main checkout
+   * `lost`: reading ended before it was known which repository the folder stands in, so no answer about it can be looked up by this ·
    * `wordIn`: the file that holds the program's word, as it is shown · `wordUnread`: Codex alone, a list of the person's or of an administrator's could not be read, so nobody knows its word
    */
   const tilde = (file) => { const h = home(); return h && file.startsWith(h + path.sep) ? '~' + file.slice(h.length) : file; };
   const NO_FENCES = Object.freeze({ deny: [], ask: [], permissions: {}, unread: [] });   // (where the folder itself did not answer, it is named there: nobody knows what it holds back, so no chat starts without its files)
-  async function bringsOf(agent, folder) {
+  async function bringsOf(agent, folder, { trusted = false } = {}) {   // (`trusted`: with what counts only behind a yes to the program's own question, for whoever is asked that one: the program has no yes there, so its list is not read)
     const source = sourceOf(agent); if (!['settings-files', 'config-read'].includes(source)) return null;
     const files = filesUntil(now() + boundMs), said = (more) => ({ agent, folder, home: mine, root: null, rows: [], unread: [], trusted: null, fences: NO_FENCES, ...more }); let real = null, mine = home();
-    try { real = await files.real(folder); } catch (e) { return said({ unread: [{ file: folder, why: `the folder could not be read (${e.code || 'error'})` }], fences: { ...NO_FENCES, unread: [folder] } }); }
+    try { real = await files.real(folder); } catch (e) { return said({ lost: true, unread: [{ file: folder, why: `the folder could not be read (${e.code || 'error'})` }], fences: { ...NO_FENCES, unread: [folder] } }); }
     try {
       mine = await files.real(mine).catch(() => mine); if (real === mine) return said({ folder: real });   // (the home folder brings nothing of a stranger's: what stands there is the person's own)
       const repo = await repoOf(real, files), top = repo ? repo.top : real, main = repo ? repo.main || repo.top : null, root = main === mine ? null : main;   // (a home that is a repository of its own stands for nothing below it)
@@ -264,9 +265,9 @@ function create({ call, home = os.homedir, configDir = () => process.env.CLAUDE_
         if (d !== mine) { await r.one(path.join(d, '.mcp.json'), { kind: 'servers' }, json); if (inside) await headsUnder(path.join(d, '.claude'), r); }
         if (repo && d === top) inside = false; up = path.dirname(d);
       }
-      const got = BR.claudeBrings({ layers, files: r.out, person, cwd: real });
-      return said({ folder: real, root, ...got, fences: BR.claudeFences({ layers, person, cwd: real }), trusted: BR.asks(got) && (await claudeTrusts(real, main)) ? true : null, wordIn: tilde(path.join(configDir() || home(), '.claude.json')) });
-    } catch (e) { return said({ folder: real, unread: [{ file: real, why: `the settings could not be read (${e.code || 'error'})` }], fences: { ...NO_FENCES, unread: [real] } }); }
+      const got = BR.claudeBrings({ layers, files: r.out, person, cwd: real, trusted });
+      return said({ folder: real, root, ...got, fences: BR.claudeFences({ layers, person, cwd: real }), trusted: !trusted && BR.asks(got) && (await claudeTrusts(real, main)) ? true : null, wordIn: tilde(path.join(configDir() || home(), '.claude.json')) });
+    } catch (e) { return said({ lost: true, folder: real, unread: [{ file: real, why: `the settings could not be read (${e.code || 'error'})` }], fences: { ...NO_FENCES, unread: [real] } }); }
   }
   /** …and where it stands alone → { folder, home, root } as above, null where that did not answer */
   async function placeOf(folder) {

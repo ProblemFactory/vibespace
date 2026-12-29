@@ -66,6 +66,8 @@ function create({ dataDir, writer = null, now = Date.now, log = (l) => console.w
     of(x) { const v = saysOf(x); return v && v.how !== 'ask' ? v.how : null; },
     /** …the person's answer that counts there, and which folder it was given for → { how: 'with' | 'without' | 'ask', dir, top } | null */
     answerAt(x) { const v = saysOf(x); return v && v.how !== 'known' ? { how: v.how, dir: v.row.dir, top: v.row.top === true } : null; },
+    /** the folders below it, in no repository of their own, for which the person said «without»: a yes that the program keeps for the upper one counts in them as well → [dir] */
+    refusedBelow: ({ host = '', place, agent, sep = '/' }) => [...rows.values()].filter((r) => (r.host || '') === (host || '') && r[agent] === 'without' && r.top !== true && r.dir !== place.folder && covers({ dir: place.root || place.folder }, { folder: r.dir }, place.home || '', sep)).map((r) => r.dir).sort(),
     /** conversations of that program ran in this very folder, and nobody has answered anything about it */
     runsIn: ({ host = '', dir, agent }) => { const r = rows.get(keyOf(host, dir)); return !!r && ranBy(r, agent) && !r[agent]; },
     /** the person's answer about it, for that program → { how: 'with' | 'without' | 'ask', top } | null */

@@ -56,8 +56,9 @@ function drawAsk({ folder = '', agent = '', lines = [], loses = null, hostId = '
   return { said, show, close, waiting: 0 };
 }
 /** a line and the files it stands in, behind it; where the words name the file themselves, the name there is the door */
+/** …`door({ file, name })` makes of a file what is shown of it: a button that opens it, or its name */
 const HERE = '\uE000';   // (the hub takes such a sign out of every name of a folder: src/folder-brings.js plain)
-function drawLine(l, door) {
+export function drawLine(l, door) {
   const li = el('li'), files = Array.isArray(l.files) ? l.files : [], inWords = files.length === 1 && l.params && l.params.file === files[0].name, words = el('span', 'folder-ask-words'); li.append(words);
   if (inWords) { const [a, b = ''] = lineWords({ ...l, params: { ...l.params, file: HERE } }).split(HERE); words.append(a, door(files[0]), b); return li; }
   words.textContent = lineWords(l); if (files.length) { const at = el('span', 'folder-ask-files'); files.forEach((f, i) => at.append(...(i ? [' '] : []), door(f))); if (l.more > 0) at.append(' ', t('and {n} more', { n: l.more })); li.append(' ', at); }

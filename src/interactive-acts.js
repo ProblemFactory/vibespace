@@ -71,6 +71,12 @@ function command(text, { rest = false } = {}) {
     { stands: [], write: [], then: [...EMPTY], ms: 2000 },
   ], sends: 2, text, command: true, page: 3 };
 }
+/** A PAGE BEFORE THE START, answered by its letter: `rows` = all of its rows (src/interactive-claude.js KNOWN_PAGES). Each must stand there letter for letter, with the question below them and the cursor behind it; the letter is read back, and then Enter, once. A page that is another one gets no key of ours */
+const YN = 'Enter y/n:', YN_HELP = 'enter to confirm · esc to cancel';
+function page(rows, say) {
+  const letter = say === 'yes' ? 'y' : 'n', all = [{ rows: { end: 2 }, are: [...rows] }, { row: { end: 0 }, is: YN_HELP }], at = (row, x) => [...all, { row: { end: 1 }, is: row }, { cursor: { end: 1 }, x }], read = at(`${YN} ${letter}`, YN.length + 2);
+  return { steps: [{ stands: at(YN, YN.length + 1), write: [letter], then: read, ms: 3000 }, { stands: read, write: [ENTER], then: [{ nowhere: rows[0], how: 'is' }], ms: 10000 }], sends: 2 };
+}
 /** words that stand in the program's box, letter for letter, leave it. As many ⌫ as it has letters: more than its signs, and one over an empty box does nothing */
 function erased(words) {
   const n = words.length, write = []; for (let k = 0; k < n; k += 30) write.push(BACK.repeat(Math.min(30, n - k)));
@@ -135,4 +141,4 @@ function answer(ask, given) {
   const its = say === 'folder' || say === 'edits' ? offersOf(ask.offers)[say] : null; return its ? { reply: { allow: true, updates: [its] } } : { refuse: 'no-such-answer' };
 }
 
-module.exports = { HEAD, STOP, EMPTY, LETTERS_MAX, lettersOf, kindOf, message, takeBack, standing, ownPage, oneOf, LOOK, givenBack, askKind, offersOf, PLAN_MODES, answer };
+module.exports = { HEAD, STOP, EMPTY, LETTERS_MAX, lettersOf, kindOf, message, page, takeBack, standing, ownPage, oneOf, LOOK, givenBack, askKind, offersOf, PLAN_MODES, answer };

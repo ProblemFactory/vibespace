@@ -7,6 +7,7 @@
 //   take-back  the messages that wait                   { texts }: the words the page shows; they must stand in the program's box letter for letter
 //   answer     one ask                                  { call, press }: which button it was, never what the program is told
 //   let-go     one ask goes to the program's own screen { call }
+//   page       a page of the program's own before its start { page: 'trust' | 'mode', say: 'yes' | 'no' }: which button it was, never which letter
 //   whole      the whole of one ask whose card shows a part { call }: who says yes has seen all of it. It is read, nothing is done and nothing kept
 // A PERSON'S PAGE ALONE (`_personPage`, proven at the socket's handshake): every other sender is refused by its name, and nothing of the hub calls
 // this by itself: a turn nobody typed is none of its acts.
@@ -72,6 +73,18 @@ async function modeBehind(session, I, { updates, agentId }) {
 }
 
 const ACTS = {
+  /** THE PAGES BEFORE THE START. A yes to a folder is not given where the person said No to what that folder brings: this form of the program cannot leave it out. Nor where the card said something else than what stands there by now */
+  page: (session, I, { page, say }) => inTurn(I, async () => {
+    const v = F.view(I.facts, performance.now()), its = ROAD.pageOf(v, I); if (!['yes', 'no'].includes(say)) return no('no-such-answer'); if (!its || its.is !== page) return no(v.stage === 'ended' ? 'ended' : 'page-gone'); if (!F.mayPress(I.facts)) return no('no-form');
+    if (!its.rows) return no('other-page');
+    if (page === 'trust' && say === 'yes') {   // (the folder is read once more, and the answer asked again: a chat may have been told No meanwhile, and what the card names may be less than what stands there now)
+      const was = JSON.stringify(its); await ROAD.readFolder(session, I); const is = ROAD.pageOf(F.view(I.facts, performance.now()), I), how = is && is.how; I.look();
+      if (!is || is.is !== page) return no(I.facts.ended ? 'ended' : 'page-gone'); if (how === 'without' || how === 'unknown') return no(how === 'without' ? 'folder-no' : 'folder-unknown'); if (JSON.stringify(is) !== was) return no('folder-moved');
+    }
+    const p = A.page(its.rows, say), r = await session.interactive.play(p.steps); if (r.type === 'play' && r.state === 'done') { F.passed(I.facts, page, performance.now()); I.look(); return { ok: true }; }
+    if (r.type === 'exit' || (r.type === 'play' && r.why === 'ended')) return say === 'no' && (r.type === 'exit' || r.wrote > 1) ? { ok: true } : no('ended');   // (recorded: at a No the page stands there to the end, so its end is what says that it was taken)
+    return r.type === 'play' && !r.wrote && r.why === 'stands' ? no('other-page') : r.type === 'play' && r.wrote ? no('page-half') : whereOf(r, p);
+  }),
   say: (session, I, { text, as }, back, way) => inTurn(I, async () => {
     if (shutTo(I) === 'starting') await ROAD.until(session, (x) => x.ranAt !== null, START_MS); const shut = shutTo(I); if (shut) return no(shut); const f = I.facts; if (f.said === 'blocked') return no('asks');
     const rest = F.atRest(f), p = A.message(text, { rest, as }); if (p.refuse) return no(p.refuse);

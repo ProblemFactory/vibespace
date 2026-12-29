@@ -831,6 +831,16 @@
    "suite": "test-permission-rules",
    "match": "version-literal",
    "sites": 2
+  },
+  {
+   "id": "interactive-form-since",
+   "file": "src/interactive-claude.js",
+   "keyedOn": "version",
+   "needsReleaseOnOrdinaryUpdate": false,
+   "road": "SINCE (row B-1c52), a floor: Chat (interactive) is not started with a build before it, whose key that sends lets no message wait in a running turn (recorded). Every later build is let through, and one that does not say its version too",
+   "suite": "test-interactive-start",
+   "match": "version-literal",
+   "sites": 1
   }
  ]
 }

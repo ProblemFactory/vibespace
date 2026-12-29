@@ -6,10 +6,24 @@
 // never as the nearest guess. The facts made of it: src/interactive-facts.js.
 const { mergeLayer } = require('./settings-merge.js');
 
+/** THE FIRST VERSION THIS FORM WORKS WITH. The key that sends (Ctrl+X Enter) lets a message wait in a running turn from here on; the builds before it that were walked (2.1.322, 2.1.321, 2.1.319) leave it on their own line,
+ *  so every message into a turn would stop there. Said of these alone: nobody has walked the ones between */
+const SINCE = '2.1.332', numbers = (v) => String(v).split('.').map((n) => parseInt(n, 10));
+/** is that version (`x.y.z`, whatever stands behind it) before it? One that cannot be read is not called old */
+const tooOld = (version) => { const a = numbers(version), b = numbers(SINCE); if (a.length < 3 || a.slice(0, 3).some((n) => !Number.isInteger(n))) return false; const i = b.findIndex((n, k) => n !== a[k]); return i >= 0 && a[i] < b[i]; };
 /** the first row it prints in its plain form, whatever switched that on. Without it a digit answers a dialog at once: no key of ours is pressed there */
 const FORM = Object.freeze({ name: 'form', begins: '[Screen Reader Mode: on via ' });
 /** the first rows of its own pages before a start that say no word to the terminal: seen, somebody is asked */
-const PAGE = 'page', PAGES = Object.freeze(['WARNING: Claude Code running in Bypass Permissions mode', 'Settings Error', 'Settings Warning'].map((begins) => Object.freeze({ name: PAGE, begins })));
+const PAGE = 'page', OF_MODE = 'WARNING: Claude Code running in Bypass Permissions mode', PAGES = Object.freeze([['page-mode', OF_MODE], ['page-server', 'New MCP server found in this project: '], [PAGE, 'Settings Error'], [PAGE, 'Settings Warning']].map(([name, begins]) => Object.freeze({ name, begins })));
+/** THE PAGES BEFORE A START THAT A CARD OF OURS ANSWERS, row by row as they were recorded, from the first one to the last above the question «Enter y/n:»: a folder nobody has trusted yet (the word it says to the terminal then is `TRUST`), and the mode that asks nothing (told
+ *  by its first row). `cwd` = the folder by its real path, as the program names it. A page that has one row more, or other words, is not this one: it is answered in the terminal */
+const TRUST = 'trust this folder', KNOWN_PAGES = Object.freeze({
+  trust: ({ cwd }) => ['Permission Required: Trust this folder?', `> ${cwd}`, 'Files here can run code without asking.', 'Learn more: https://code.claude.com/docs/en/permissions', 'y. Yes, I trust this folder', 'n. No, exit'],
+  mode: () => [OF_MODE, 'In Bypass Permissions mode, Claude Code will not ask for your approval before running potentially dangerous commands.', 'This mode should only be used in a sandboxed container/VM that has restricted internet access and can easily be restored if damaged.',
+    'By proceeding, you accept all responsibility for actions taken while running in Bypass Permissions mode.', 'https://code.claude.com/docs/en/security', 'y. Yes, I accept', 'n. No, exit'],
+});
+/** which one a mark tells of → 'mode' · 'server': the folder brings a server of its own, a list of three choices that stands behind the yes to the folder; its rows name the server, so no card answers it · '' = a page no card answers · null = the mark is no page's; and which one a word does */
+const pageOf = (mark) => (mark === 'page-mode' ? 'mode' : mark === 'page-server' ? 'server' : mark === PAGE ? '' : null), pageSaid = (words) => (words === TRUST ? 'trust' : '');
 /** the marks it prints around a turn (OSC 133): «A» at its beginning, «D» at its end, whatever ended it. In every recording one «D» stands for each end, also where our calls are switched off, at a Stop behind which a waiting
  *  message goes at once (no word «idle» then), and before a command that runs on in the background (its word goes on saying «working») */
 const TURN = 133, turnOf = (text) => ({ A: 'begins', D: 'ends' }[String(text || '').split(';')[0]] || '');
@@ -39,7 +53,7 @@ const CALLS = Object.freeze({
   SessionEnd: { keep: ['reason', 'session_id'], s: 5 },   // it waits with its end until we have answered
 });
 const VOCABULARY = Object.freeze({
-  FORM, PAGE, WORD, readWord, FIRST: 'SessionStart', ANEW: ['startup', 'resume', 'clear', 'fork'], ASKS: 'PermissionRequest', TOOL: 'tool_name', INPUT: 'tool_input', AGENT: 'agent_id', AGENT_KIND: 'agent_type', OFFERS: 'permission_suggestions', TURN, turnOf, AGAIN, MODE, modeOf, HELPER_ENDS: 'SubagentStop',
+  FORM, pageOf, pageSaid, KNOWN_PAGES, WORD, readWord, FIRST: 'SessionStart', LAST: 'SessionEnd', ANEW: ['startup', 'resume', 'clear', 'fork'], ASKS: 'PermissionRequest', TOOL: 'tool_name', INPUT: 'tool_input', AGENT: 'agent_id', AGENT_KIND: 'agent_type', OFFERS: 'permission_suggestions', TURN, turnOf, AGAIN, MODE, modeOf, HELPER_ENDS: 'SubagentStop',
   LISTED: (words) => /^[A-Z][A-Za-z]+ hook failed: HTTP hook blocked: .*\ballowedHttpHookUrls\b/.test(words.split(' · ')[0]),   // its own sentence where a list of the person's stops a call of ours by http: it stands before what it asks about, and a command that names the setting begins otherwise («approve Bash: …»)
 });
 
@@ -72,4 +86,4 @@ function startLine({ args, env }, { node, call }) {
   return { args: out, env: { ...Object.fromEntries(Object.entries(env || {}).filter(([k]) => !LEFT_OUT.includes(k))), ...ENV }, start: wrapperStart() };
 }
 
-module.exports = { ...VOCABULARY, CALLS, ENV, LEFT_OUT, DOOR, HELD_BY, settingsLayer, wrapperStart, startLine };
+module.exports = { ...VOCABULARY, SINCE, tooOld, CALLS, ENV, LEFT_OUT, DOOR, HELD_BY, settingsLayer, wrapperStart, startLine };

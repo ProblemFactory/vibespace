@@ -13,7 +13,7 @@
 import { t } from './i18n.js';
 import { TerminalSession, droppedPath } from './terminal.js';
 import { InteractiveScreen, hidden } from './interactive-screen.js';
-import { InteractiveBox, InteractiveHand } from './interactive-box.js';
+import { InteractiveBox, InteractiveHand, noFiles } from './interactive-box.js';
 import { InteractiveAsks } from './interactive-asks.js';
 import { byItselfSentence, heldOverText } from './stopped-why.js';
 import { isConversationGone } from './ws.js';
@@ -33,6 +33,8 @@ export const runs = (f) => !!f && f.stage === 'runs' && (f.turn === true || (f.t
 export function factWords(f, { cards = false } = {}) {
   if (!f || f.stage === 'ended') return '';
   const words = f.waits && f.waits.words ? hidden(f.waits.words) : '';
+  if (cards && f.stage === 'page' && f.page?.rows) return '';   // (its card says it)
+  if (cards && f.stage === 'page' && f.page?.is === 'server') return t('Claude Code asks whether it may use a server that this folder brings. Answer it in the terminal.');
   if (cards && f.stage === 'page' && !f.waits) return t('The program has not started yet. It may be asking something: look in the terminal.');
   if (cards && f.stage === 'page') return words ? t('The program asks something before it starts. Answer it in the terminal: “{words}”', { words }) : t('The program asks something before it starts. Answer it in the terminal.');
   const card = !!f.waits && (f.waits.kind === 'helper' || (f.open || []).some((a) => a.held && !a.agentId)); if (!cards && f.waits && f.waits.kind === 'helper') return t('A helper asks for your permission. This screen does not show that: the cards do.');
@@ -86,14 +88,14 @@ export class InteractiveWindow {
   fact() { return { fact: factWords(this.facts, { cards: true }), urgent: needs(this.facts) || this.facts?.stage === 'page', box: true }; }
   /** what stands under the cards (terminal-cards.js _build): made once, with the pane */
   foot() {
-    const show = () => this.cards?.show('terminal', { press: true }); this.asks ||= new InteractiveAsks({ hand: this.hand, show, words: (text) => this.box?.put(text), says: (r) => this.box?.say(r) }); this.box ||= new InteractiveBox({ app: this.app, sessionId: this.sessionId, hand: this.hand, show, win: this.winInfo });
+    const show = () => this.cards?.show('terminal', { press: true }); this.asks ||= new InteractiveAsks({ hand: this.hand, show, open: (file) => this.app.openEditor?.(file, file.split('/').pop(), { attended: true }), words: (text) => this.box?.put(text), says: (r) => this.box?.say(r) }); this.box ||= new InteractiveBox({ app: this.app, sessionId: this.sessionId, hand: this.hand, show, win: this.winInfo });
     this.asks.left = () => { if (this.cards?.face === 'cards' && !this.app.isTouch) lateFocus(this.box, { win: this.winInfo }); }; this._under();
     if (!this._slides) { this._slides = new ResizeObserver(() => this.asks.slid()); this._slides.observe(this.box.element); this._slides.observe(this.cards?.line || this.line); }   // the box grows with its words, the line with what it says: the cards above them move
     return { asks: this.asks.element, box: this.box.element };
   }
   _under() { this.asks?.told(this.facts); this.box?.told(runs(this.facts), this.facts?.ends, this.facts); }
   /** a file dropped on the window goes in by its path: as a terminal takes it on the screen, as it is into the box */
-  drop(e) { const at = droppedPath(e, this.winInfo); if (!at) return; if (this.cards?.face === 'cards' && this.box) this.box.add(at.replace(/\\(.)/g, '$1')); else this.screen.paste(at); }
+  drop(e) { const at = droppedPath(e, this.winInfo); if (!at) { if (e.dataTransfer?.files?.length) showToast(noFiles(), { type: 'error', duration: 9000 }); return; } if (this.cards?.face === 'cards' && this.box) this.box.add(at.replace(/\\(.)/g, '$1')); else this.screen.paste(at); }
   /** the person came for something that waits here, and nothing is known of it yet. `id` = the number of the ask, null: it has none */
   sentToAsk(id = null) { if (this.facts) this.showAsk(id); else this._sent = { id }; }
   /** what waited in the program as it ended, told behind the end: the words a chat's end has for it (chat-view.js _sayEndPutBack). `unread` = its file did not answer: said where this window showed that something waited */
@@ -112,10 +114,12 @@ export class InteractiveWindow {
   /** (somebody who was just sent to an ask finds the keys at its card, not in the box beside it: a jump shows the card and then its window. Where that ask is over by then, what else stands on the program's screen gets none of them) */
   focus() { const to = this._came, cards = this.cards?.face === 'cards'; this._came = null; if (!keyboardOwned() && !(to && (to.over ? !cards && needs(this.facts) : cards && this.asks?.go(to.id)))) (this.cards?.face !== 'cards' ? this.screen : this.app.isTouch || this.winInfo.exited || !this.box ? this.cards : this.box).focus(); this._setWaiting(false, { seen: true }); }
   /** to the ask of that number: to its card where one is held, else to the program's own screen (also where our answer to it was not taken), and to that screen for what has no number, whatever card is held beside it.
+   *  A PAGE BEFORE THE START has no number either, but a card of its own, where its rows are known: to that one.
    *  AN ASK THAT IS OVER by now turns nothing: what stands there in its place is another one */
   showAsk(id = null) {
+    const page = id === null && this.facts?.stage === 'page' && !!this.facts.page?.rows, to = page ? undefined : id;   // (undefined: the card that stands there)
     const ask = (this.facts?.open || []).find((a) => a.id === id); if (id !== null && !ask && !this.facts?.waits?.own) { this._came = { over: true }; return; }
-    if (!this.asks && this.cards && ask?.held) this.cards.show('cards'); const card = !!ask && !!this.asks?.has(id); this.cards?.show(card ? 'cards' : 'terminal'); this._came = card && this.asks.go(id) ? { id } : null;
+    if (!this.asks && this.cards && (page || ask?.held)) this.cards.show('cards'); const card = (page || !!ask) && !!this.asks?.has(to); this.cards?.show(card ? 'cards' : 'terminal'); this._came = card && this.asks.go(to) ? { id: to } : null;
   }
   fit() { /* its size is the program's own, whatever this window's is */ }
   _applyFontSize(px) { this.screen.element.style.setProperty('--ixs-size', `${px}px`); this.cards?.setFontSize(px); }

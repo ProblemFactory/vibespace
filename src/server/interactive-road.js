@@ -9,14 +9,16 @@
 const path = require('path');
 const F = require('../interactive-facts.js'), C = require('../interactive-claude.js'), { askKind } = require('../interactive-acts.js'), { create } = require('./interactive-session.js'), { isInteractive } = require('./interactive-door.js');
 
-const FORM = 'interactive', KIND = 'told', SAID_MS = 60000, AGAIN = 500, ENDS_MS = 1000;
+const FORM = 'interactive', KIND = 'told', SAID_MS = 60000, AGAIN = 500, ENDS_MS = 1000, FOLDER_MS = 7000, ASK_MS = [5000, 60000];   // (longer than one read of the folder waits itself: src/server/team-line-read.js · where the person's answer cannot be told it is asked for again, later each time)
 const journalOf = (dir, id) => path.join(dir, `${id}.${KIND}`);
 const REAL = new WeakMap();   // a terminal → its own write
 let deps = null;
-/** `dir` = where the wrappers keep their files · `toPages(session, id, frame)` · `patch(session, id, fields)` = into its record, off the loop · `moved()` = the list says something else · `asks(session, id)` = its person is asked something else than before, or nothing (two asks of one tool are one row of the list) · `left(session, id)` = the conversation is over: what waited in its program goes back into its box · `words(session, id)` = this hub is not the one that had a person's words in its hands: src/server/interactive-hand.js takeOver · `count(session, act, code)` = a sum of what is pressed · `make` = another maker of the half (a suite) */
+/** `dir` = where the wrappers keep their files · `toPages(session, id, frame)` · `patch(session, id, fields)` = into its record, off the loop · `moved()` = the list says something else · `asks(session, id)` = its person is asked something else than before, or nothing (two asks of one tool are one row of the list) · `left(session, id)` = the conversation is over: what waited in its program goes back into its box · `words(session, id)` = this hub is not the one that had a person's words in its hands: src/server/interactive-hand.js takeOver · `count(session, act, code)` = a sum of what is pressed · `folder({ agent, cwd })` = what this hub knows of a folder: { how: 'with' | 'without' | null, the person's answer about what it brings, lines: what that is, real: its real path (src/server/folder-door.js toldOf), unread } · `answerNow({ agent, place })` = that answer alone, out of memory · `first(session)` = has nobody ever sent a message in this form here · `make` = another maker of the half (a suite) */
 function wire(d) { deps = d; }
 /** one more act, or an ask that went to the program's own screen (`deps.count`: src/server/interactive-counts.js) */
 const count = (session, act, code) => { deps?.count?.(session, act, code); };
+/** the conversations whose pages say what is different, for nobody had sent a message in this form here · one went in, in whichever of them: it is said in none any more */
+const FIRSTS = new Set(), sent = () => { for (const I of [...FIRSTS]) { FIRSTS.delete(I); I.first = false; if (!I.facts.ended) I.look(); } };
 
 /** the place behind the one that called, for a log: a file and a line */
 const placeOf = () => { const l = String(new Error().stack || '').split('\n').slice(3).find((x) => !/server\/interactive-road|stampedWrite/.test(x)) || ''; return (/([\w.-]+\.[cm]?js:\d+)(?::\d+)?\)?$/.exec(l.trim()) || [])[1] || 'somewhere'; };
@@ -40,7 +42,20 @@ const caughtUp = (session) => { const s = session && session.interactive ? sessi
 function rowOf(session, { page = true } = {}) { const v = factsOf(session); return v ? { stage: v.stage, waits: v.waits ? { kind: v.waits.kind, ...(page ? { words: v.waits.words } : {}) } : null, calls: v.calls, ...(v.why ? { why: v.why } : {}) } : null; }
 /** which asks of it stand on its own screen alone from now on, and why (src/interactive-told.js): 'question', or 'permission', a plan's too */
 const offOf = (tool) => (askKind(tool) === 'question' ? 'question' : 'permission');
-const frameOf = (id, v, now, I) => ({ type: 'interactive-facts', sessionId: id, stage: v.stage, form: v.form, calls: v.calls, why: v.why || null, says: v.says, waits: v.waits ? { kind: v.waits.kind, words: v.waits.words, ...(v.waits.own ? { own: true } : {}), ms: Math.round(now - v.waits.since) } : null, turn: v.turn, ends: v.ends, sent: v.sent, again: v.again, mode: v.mode, ...(I.meant && I.meant.is ? { meant: I.meant.mode } : {}), ...(I.off.size ? { off: [...I.off].map(([kind, x]) => ({ kind, ...(x ? { why: x.kind, words: x.words } : {}) })) } : {}), open: v.open });
+/** A PAGE BEFORE THE START THAT A CARD ANSWERS: which one, the program's own rows, and of a folder it does not trust yet what the person has said about it here, and what it brings. Told once that is read; till then, and of any other page, the terminal alone has it */
+const pageOf = (v, I) => {
+  const rows = C.KNOWN_PAGES[v.page], f = I.folder; if (!v.page || (v.page === 'trust' && !(f && f.cwd))) return null; if (!rows) return { is: v.page };   // (one that is known by its name alone: it is answered in the terminal, and the page says what it asks)
+  return { is: v.page, rows: rows(f || {}), ...(v.page === 'trust' ? { how: f.how || null, lines: f.lines || [], root: f.root || null, ...(f.below ? { below: f.below, more: f.more || 0 } : {}), ...(f.home ? { home: true } : {}), ...(f.unread ? { unread: true } : {}) } : {}) };
+};
+/** …read as the page comes, and once more before a yes; never waited for without an end: a disk that does not answer is no answer, and then the person's own is not known either. It is asked for again as long as the page stands */
+async function readFolder(session, I) {
+  const inTime = (p) => { let t = null; return Promise.race([Promise.resolve(p).catch(() => null), new Promise((r) => { t = setTimeout(r, FOLDER_MS, null); t.unref?.(); })]).finally(() => clearTimeout(t)); };
+  const its = deps.folder ? await inTime(deps.folder({ agent: session.backend || 'claude', cwd: session.cwd })) : null, place = (its && its.place) || { folder: session.cwd, named: session.cwd, root: null, home: '', ...(its ? {} : { lost: true }) }, wait = (I.folder && I.folder.wait) || 0; I.folder = { ...(its || { how: 'unknown', unread: true }), place, cwd: (its && its.real) || session.cwd }; saidNow(session, I);   // (by its real path, as the program names it: where nobody could tell that, another one than the page's stands on no row of it, and no key goes in)
+  clearTimeout(I.asks); if (I.folder.how === 'unknown') { I.folder.wait = Math.min(ASK_MS[1], wait * 2 || ASK_MS[0]); I.asks = setTimeout(() => { if (F.view(I.facts, performance.now()).page === 'trust') void readFolder(session, I).then(I.look); }, I.folder.wait); I.asks.unref?.(); }
+}
+/** THE PERSON'S ANSWER ABOUT WHAT THAT FOLDER BRINGS, as it stands in this moment, out of memory: it may have been given since, in a chat → 'with' | 'without' | 'unknown' | null */
+function saidNow(session, I) { const how = deps.answerNow ? deps.answerNow({ agent: session.backend || 'claude', place: I.folder.place }) : I.folder.how || null; I.folder.how = how || null; return I.folder.how; }
+const frameOf = (id, v, now, I) => ({ type: 'interactive-facts', sessionId: id, stage: v.stage, ...(v.page ? { page: pageOf(v, I) } : {}), form: v.form, calls: v.calls, why: v.why || null, says: v.says, waits: v.waits ? { kind: v.waits.kind, words: v.waits.words, ...(v.waits.own ? { own: true } : {}), ms: Math.round(now - v.waits.since) } : null, turn: v.turn, ends: v.ends, sent: v.sent, again: v.again, mode: v.mode, ...(I.first ? { first: true } : {}), ...(I.meant && I.meant.is ? { meant: I.meant.mode } : {}), ...(I.off.size ? { off: [...I.off].map(([kind, x]) => ({ kind, ...(x ? { why: x.kind, words: x.words } : {}) })) } : {}), open: v.open });
 /** back once `test(facts)` holds → true, or when `ms` are over or the conversation is → false */
 function until(session, test, ms) {
   const I = session && session._interactive; if (!I) return Promise.resolve(false); if (test(I.facts)) return Promise.resolve(true);
@@ -57,12 +72,13 @@ function greet(session, id, send) { const v = factsOf(session); if (v) send(fram
 function own(session, id) {
   if (session._interactive) return session._interactive;
   const kept = session._interactiveKept || {}, I = session._interactive = { id, facts: F.back(kept.facts, performance.now()), timer: null, said: '', listed: '', asked: '', kept: '', freed: new Set(), there: 0, off: new Map((Array.isArray(kept.off) ? kept.off : []).filter((x) => x === 'question' || x === 'permission').map((x) => [x, null])), meant: null, waits: new Set(), at: Number(kept.heard) || 0, soon: false, words: (Array.isArray(kept.words) ? kept.words : []).filter((w) => w && Array.isArray(w.texts) && w.texts.every((t) => typeof t === 'string')), wordsKept: '' };
-  delete session._interactiveKept; I.over = () => { if (!I.facts.ended) F.tell(I.facts, { type: 'exit' }, C, performance.now()); for (const w of [...I.waits]) w(); moved(); };
+  delete session._interactiveKept; I.over = () => { FIRSTS.delete(I); if (!I.facts.ended) F.tell(I.facts, { type: 'exit' }, C, performance.now()); for (const w of [...I.waits]) w(); moved(); };
   /** a held call ended, and nobody pressed anything here: answered on the program's own screen, or its hour was over. A Stop of ours ends it too, and is counted as one */
   const wentThere = (who, call) => { I.there++; count(session, 'terminal', who === 'person' && I.much?.has(call) ? 'too-much' : who); };   // (one that is too much for a card is nobody's choice)
   const overThere = ({ id: call, by }) => { if (I.freed.delete(call) || I.stopping) return; if (by === 'time') wentThere('hub'); else if (by === 'program') setTimeout(() => { if (!I.facts.ended) { wentThere('person', call); moved(); } }, ENDS_MS).unref?.(); };   // (…or the program ends, which it says a moment later)
   /** a fact moved, or only time went by: to the pages, the list and the record, each only where it says something else than before */
   function moved() {
+    if (!I.folder && F.view(I.facts, performance.now()).page === 'trust') { I.folder = { }; void readFolder(session, I).then(moved); }
     clearTimeout(I.timer); I.timer = null; if (I.meant && I.meant.is && I.facts.mode && I.facts.mode !== I.meant.is) I.meant = null; const now = performance.now(), v = F.view(I.facts, now), frame = frameOf(id, v, now, I), said = JSON.stringify({ ...frame, waits: frame.waits && { ...frame.waits, ms: 0 } }), listed = JSON.stringify(rowOf(session));
     if (said !== I.said) { I.said = said; deps.toPages(session, id, frame); }
     if (listed !== I.listed) { I.listed = listed; deps.moved(); }
@@ -80,7 +96,7 @@ function own(session, id) {
     told: (o) => { if (o.type === 'call-end') overThere(o); if (o.type === 'play' && o.state !== 'begun') for (const w of I.words) if (w.plan === o.id) w.end = o; F.tell(I.facts, o, C, performance.now()); if (o.type === 'exit') I.last = { words: typeof o.last === 'string' ? o.last : '', ran: I.facts.ranAt !== null }; for (const w of [...I.waits]) w(); if (!I.soon) { I.soon = true; setImmediate(() => { I.soon = false; moved(); }); } },   // many lines at once (a new hub that catches up) are one look
     log: (l) => console.warn(`[interactive] ${id}: ${l}`),
   });
-  I.look = moved; if (I.words.length) deps.words?.(session, id); return I;
+  I.look = moved; if (deps.first) void Promise.resolve(deps.first(session)).then((yes) => { if (yes === true && !I.facts.ended) { I.first = true; FIRSTS.add(I); moved(); } }, () => { }); if (I.words.length) deps.words?.(session, id); return I;
 }
 /** THE WORDS OF A PERSON THAT ARE ON THEIR WAY stand in the conversation's record for as long as nobody can say where they are: a hub that starts meanwhile finds them there, and by the name of their plan (`w.plan`) in the wrapper's journal what became of them.
  *  `w` = { act, texts, key, plan } → it, till `arrived` */
@@ -97,4 +113,4 @@ const parted = (session) => { if (session.interactive) session.interactive.parte
 /** the conversation is over: what its wrapper said last is told, then it is over for every page. → when that is done */
 function ended(session) { const I = session._interactive; if (!I || !session.interactive) return Promise.resolve(); if (!I.left) { I.left = true; deps.left?.(session, I.id); } return session.interactive.gone().then(I.over, () => { }); }
 
-module.exports = { FORM, KIND, offOf, count, tell, wire, guard, attach, parted, ended, journalOf, factsOf, openCalls, askedOf, caughtUp, rowOf, greet, until, onWay, arrived, lastOf, isInteractive };
+module.exports = { FORM, KIND, FOLDER_MS, ASK_MS, pageOf, readFolder, saidNow, sent, offOf, count, tell, wire, guard, attach, parted, ended, journalOf, factsOf, openCalls, askedOf, caughtUp, rowOf, greet, until, onWay, arrived, lastOf, isInteractive };

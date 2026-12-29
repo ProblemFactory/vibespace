@@ -40,9 +40,11 @@ export const WHY = {
   'too-long': () => t('This is too long for Claude Code’s line. Put it into a file and name the file.'), ends: () => t('This would end Claude Code, so it was not typed.'), 'sign-in': () => t('Signing in and out goes by Manage Agents, so it was not typed.'), nothing: () => '',
   busy: () => t('Something else is going in right now. Try again in a moment.'), 'nothing-waits': () => t('Nothing waits any more.'), 'helper-there': () => t('A helper’s question stands in the terminal. Answer it there first, then stop.'), 'too-long-back': () => t('Together these are too long to come back. They wait on.'), 'too-much': () => t('This is too long for a card. Read it and answer it in the terminal.'), which: () => t('Is this a command of Claude Code, or are these your words? Nothing is sent until you say which.'),
   'line-taken': () => t('Something else stands where Claude Code takes words, so these wait on. Finish that in the terminal first.'), 'at-rest': () => t('Nothing is running.'), stopping: () => '', 'did-not-stop': () => t('It has not stopped yet.'),
-  gone: () => t('This was answered already.'), 'not-held': () => t('Claude Code waits for this on its own screen now.'), 'not-answered': () => t('Pick an answer first'), 'not-whole': () => t('VibeSpace could not read the whole question.'), 'no-such-answer': () => t('Claude Code does not offer this answer.'),
+  gone: () => t('This was answered already.'), 'page-gone': () => t('This was answered already.'), 'folder-no': () => t('You said no to what this folder brings, so no yes goes out from here.'), 'folder-unknown': () => t('VibeSpace cannot read right now what you said about this folder before, so no yes is offered. Try again in a moment, or answer in the terminal.'),
+  'folder-moved': () => t('What this folder brings has changed since the card came, so no yes went out. Read the card again.'),
+  'other-page': () => t('What stands in the terminal is not quite the page that VibeSpace knows: other words, or something is typed on its line already. Nothing was pressed. Answer it in the terminal.'), 'page-half': () => t('Nobody can say whether this was answered. Look in the terminal.'), 'not-held': () => t('Claude Code waits for this on its own screen now.'), 'not-answered': () => t('Pick an answer first'), 'not-whole': () => t('VibeSpace could not read the whole question.'), 'no-such-answer': () => t('Claude Code does not offer this answer.'),
 };
-const TERMINAL = new Set(['box-taken', 'line-taken', 'helper-there', 'too-much', 'left-there', 'on-its-line', 'left-behind', 'not-looked', 'not-pressed', 'prints', 'not-known', 'page', 'starting', 'no-form', 'did-not-stop', 'not-held', 'not-whole', 'no-such-answer', 'no-answer']);   // …where the terminal has more to say
+const TERMINAL = new Set(['box-taken', 'line-taken', 'helper-there', 'too-much', 'left-there', 'on-its-line', 'left-behind', 'not-looked', 'not-pressed', 'prints', 'not-known', 'page', 'starting', 'no-form', 'did-not-stop', 'not-held', 'not-whole', 'no-such-answer', 'no-answer', 'other-page', 'page-half', 'folder-unknown']);   // …where the terminal has more to say
 /** THE DIAGNOSTICS' ROWS OF THIS MODE (src/server/interactive-counts.js): how many presses had to be done in the terminal, by the version of Claude Code, the newest first, and under it which ones; counts only. '' where nobody uses it. An ask that somebody took there of their own accord is counted beside them. PURE but for the language */
 export function countsSection(table, esc) {
   const rows = (table && Array.isArray(table.versions) ? table.versions : []).map(({ version, acts }) => {
@@ -72,6 +74,10 @@ export class InteractiveHand {
 const UNASKED = new Set(['acceptEdits', 'auto', 'bypassPermissions']);
 export const modeWords = ({ mode, meant } = {}) => { const its = mode ? permissionModeWords('claude', mode, t) || mode : ''; return !mode ? '' : meant && meant !== mode ? t('Claude Code goes on in another mode than the one you chose: {mode}.', { mode: its }) : UNASKED.has(mode) ? its : ''; };
 
+/** a picture that is pasted here, or a file dragged in from the computer the page runs on: only words go in, and the way there is. (A path is letters to Claude: it opens the file by itself) */
+export const noFiles = () => t('Pictures and files cannot go in here yet. Upload the file in the file explorer and drag it in from there: Claude gets its path and can open it.');
+/** does a paste bring a file and no words */
+const onlyFiles = (d) => !!d && (d.files?.length || 0) > 0 && !d.getData('text/plain');
 const el = (tag, cls, more = {}) => Object.assign(document.createElement(tag), { className: cls }, more);
 const button = (cls, text, press) => { const b = el('button', cls, { type: 'button', textContent: text }); b.addEventListener('click', press); return b; };
 export class InteractiveBox {
@@ -85,7 +91,8 @@ export class InteractiveBox {
     const box = this.box = el('textarea', 'ixb-text', { rows: 1, placeholder: t('Write to Claude Code…') }); box.setAttribute('aria-label', t('Write to Claude Code…')); box.value = this._taken = loadDraft('chat', sessionId) || '';
     this._stop = button('ixb-stop', t('Stop'), () => this.stop()); this._send = button('ixb-send', t('Send'), () => this.send());
     const there = el('button', 'ixb-face', { type: 'button', innerHTML: UI_ICONS.terminal }); there.title = t('Show the terminal'); there.setAttribute('aria-label', there.title); there.addEventListener('click', () => this.show());   // a phone's window has no title bar with the two faces, and its top bar no room for one door more
-    const row = el('div', 'ixb-row'); row.append(there, voiceField(box, attachDictation(box)), this._stop, this._send); this._mode = el('div', 'ixb-mode', { hidden: true }); this._mode.setAttribute('role', 'status'); this.element.append(this._group, this._note, this._mode, row);
+    const row = el('div', 'ixb-row'); row.append(there, voiceField(box, attachDictation(box)), this._stop, this._send); this._mode = el('div', 'ixb-mode', { hidden: true }); this._mode.setAttribute('role', 'status'); this._first = el('div', 'ixb-first', { hidden: true }); this.element.append(this._first, this._group, this._note, this._mode, row);
+    box.addEventListener('paste', (e) => { if (onlyFiles(e.clipboardData)) { e.preventDefault(); this._say(noFiles()); } });
     box.addEventListener('compositionstart', () => this._guard.compositionstart()); box.addEventListener('compositionend', () => this._guard.compositionend());
     box.addEventListener('keydown', (e) => this._key(e)); box.addEventListener('input', () => { this._sayNot(); this._kept(); this._paint(); });
     box.addEventListener('blur', () => { if (this._held !== null) afterPointerUp(() => { if (this._held !== null && !this.over) this._land(this._held, null, true); }); });
@@ -135,8 +142,8 @@ export class InteractiveBox {
   add(text) { const v = this.box.value; this.box.value = v && !/\s$/.test(v) ? `${v} ${text}` : v + text; this._keep(); this._paint(); this.focus(); }
 
   // ── what the hub says ──
-  /** `busy` = a turn is open · `ends` = how many were over by then: a Stop says which one it saw run · `facts` = the rest of what is known: the mode it is in */
-  told(busy, ends, facts = null) { this.busy = busy; this.ends = ends; const mode = facts && facts.stage === 'runs' ? modeWords(facts) : ''; if (this._mode.textContent !== mode) { this._mode.textContent = mode; this._mode.hidden = !mode; } this._paint(); }
+  /** `facts.first` = nobody has sent a message in this form here yet: until then one sentence says what is different · `busy` = a turn is open · `ends` = how many were over by then: a Stop says which one it saw run · `facts` = the rest of what is known: the mode it is in */
+  told(busy, ends, facts = null) { this.busy = busy; this.ends = ends; const first = !!(facts && facts.first); if (first && !this._first.textContent) this._first.textContent = t('This is Claude Code’s own terminal with cards over it. Replies come whole, pictures cannot go in yet, and some menus open in the terminal.'); this._first.hidden = !first; const mode = facts && facts.stage === 'runs' ? modeWords(facts) : ''; if (this._mode.textContent !== mode) { this._mode.textContent = mode; this._mode.hidden = !mode; } this._paint(); }
   /** the messages that wait in the program, by its own file */
   waiting(list) { this.waits = list.filter((x) => typeof x === 'string' && x); this._paint(); }
   /** …the conversation is over. What stood here goes on with it into its next run, and so does what waited in the program: the hub lays that in front (src/server/terminal-cards.js leftWaiting). `goesOn` false: it ended before it had a record of its own, so there is no next run. Its words stay here,
@@ -166,7 +173,7 @@ export class InteractiveBox {
   }
   /** …what stands here behind such an end */
   _ended() {
-    const words = this.box.value.trim(); this.element.hidden = !words; this._group.hidden = this._go.hidden = this._words.hidden = this._command.hidden = this._stop.hidden = this._send.hidden = this._mode.hidden = true; this._note.hidden = !words;
+    const words = this.box.value.trim(); this.element.hidden = !words; this._group.hidden = this._go.hidden = this._words.hidden = this._command.hidden = this._stop.hidden = this._send.hidden = this._mode.hidden = this._first.hidden = true; this._note.hidden = !words;
     this._said.textContent = t('This conversation ended before it began, so nobody can go on with these words. Copy them from here.'); this._size();
   }
   dispose() { if (this._timer) this._keep(); this._off(); this.over = true; this.element.remove(); }

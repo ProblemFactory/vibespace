@@ -142,7 +142,19 @@ function create({ brings, placeOf = async () => null, far = () => null, known, c
   }
   /** a new chat that a key without leave opens there: does it run without what the folder brings (src/server/automation-engine.js, which judges the mode it starts in) → { mode: the narrower one that the folder hands over, '' = none } | null: it takes them along, or does not start */
   const leftFor = async (cwd, agent) => { const v = await judge({ agent, chat: true, hostId: '', cwd, person: false, answer: null, may: false, byKey: true, ofTeam: false, again: false, tree: false, kept: null, ran: false, goesOn: false, typed: false }); return v.how === 'without' ? { mode: (v.permissions || {}).defaultMode || '' } : null; };
-  return { judge, leftFor, refusal, stands, saidOf, answerOf, askAgain, answerWords, seed };
+  /** WHAT IS KNOWN HERE OF A FOLDER THAT A PROGRAM ASKS ABOUT BY ITSELF (row B-1c52: Chat (interactive) shows Claude Code's own question of trust as a card) → { place: where it stands (for `answerNow`; `lost`: nobody could tell), real: the folder by its real path, null: not known ·
+   *  how: `answerNow` · lines: what it brings, with what counts only behind that yes · root: the repository that the program keeps its yes for, null: it is kept for the folder and what lies below · below, more: folders in there for which the person said «without», three by name · home: it is the home folder, for which the
+   *  program keeps no yes · unread: nobody could tell what it brings, or not whole and nothing was found }. Nobody is asked by it, and nothing is learned of the folder. A yes to the program needs no answer here: the program keeps it, and `judge` reads its word first */
+  async function toldOf({ agent, cwd }) {
+    const b = await Promise.resolve(brings(agent, cwd, { trusted: true })).catch(() => null), p = b && !b.lost ? { folder: b.folder, root: b.root || null, home: b.home || '' } : await placeOf(cwd).catch(() => null), place = { ...(p || { folder: cwd, root: null, home: '', lost: true }), named: cwd };
+    const home = !!p && !!p.home && p.folder === p.home, below = p && !home && known.refusedBelow ? known.refusedBelow({ agent, place }) : [];
+    return { place, real: p ? p.folder : null, how: answerNow({ agent, place }), lines: b && BR.asks(b) ? BR.linesOf(b) : [], root: p && p.root ? BR.plain(p.root, 400) : null, ...(below.length ? { below: below.slice(0, 3).map((d) => BR.plain(d, 200)), more: Math.max(0, below.length - 3) } : {}), ...(home ? { home } : {}), ...(b && !b.lost && (b.rows.length || !b.unread.length) ? {} : { unread: true }) };
+  }
+  /** …and what the person said about what it brings, out of memory, as it stands in this moment → 'with' | 'without' · null: nothing · 'unknown': the list of the answers cannot be read just now, or nobody knows which repository the folder stands in, whose answer counts. A yes to the program goes out only where this is no «without» and no «unknown» */
+  function answerNow({ agent, place }) {
+    if (known.held && known.held()) return 'unknown'; const a = known.answerAt({ host: '', agent, place }), how = a && a.how !== 'ask' ? a.how : null; return place.lost && how !== 'without' ? 'unknown' : how;
+  }
+  return { judge, leftFor, refusal, stands, saidOf, answerOf, askAgain, answerWords, toldOf, answerNow, seed };
 }
 
 /** THE SEED: the folders that conversations of a machine ran in, as they are, by what this hub holds of them → (hostId) => [{ dir, agent }], null: the list did not answer. `sessions`: those that live, but not one that runs without what its folder

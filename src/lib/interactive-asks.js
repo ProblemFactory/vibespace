@@ -7,6 +7,8 @@
 //   · «ALLOWED» IS NOT SAID HERE: a card says that the answer is on its way, and goes when the program has moved on. What it did stands in its conversation.
 //   · WHAT SOMEBODY TYPED INTO A CARD IS NOT LOST WITH IT: where the ask is over before its words went out, they stand in the box below (`words`); and what
 //     became of an answer whose card is gone is said there (`says`).
+//   · A PAGE OF THE PROGRAM'S OWN BEFORE ITS START has a card too, where every row of it is known (src/interactive-claude.js KNOWN_PAGES): may it trust this folder, and the mode that asks nothing. Its own rows stand there as they are. What VibeSpace asks a person
+//     about a folder (src/server/folder-door.js) is not asked a second time: the card says what was answered, and what the program asks beyond it. Where that answer was No, no yes stands here.
 //   · Words of an agent are text, never markup; a sign nobody sees is shown by its number, and yes takes a second press then.
 import { t, tc } from './i18n.js';
 import { askKind, offersOf } from '../interactive-acts.js';
@@ -18,6 +20,7 @@ import { pressVerdict } from './press-arm.js';
 import { hidden } from './interactive-screen.js';
 import { attachDictation, voiceField } from './voice-input.js';   // the microphone, as on every message box
 import { whyNot } from './interactive-box.js';
+import { drawLine } from './folder-ask.js';
 
 const el = (tag, cls, more = {}, ...kids) => { const e = Object.assign(document.createElement(tag), { className: cls }, more); e.append(...kids.filter(Boolean)); return e; };
 const words = (v) => hidden(String(v ?? ''));
@@ -103,6 +106,31 @@ class Ask {
   letGo() { return this._do('let-go', {}); }
 }
 
+/** the card of a page before the start. `page` = { is: 'trust' | 'mode', rows, how, lines, root, below, more, home, unread } by the hub · `open(file)` = a file the folder brings, in the editor */
+class Page {
+  constructor(page, { hand, show, open = null }) {
+    Object.assign(this, { page, hand, show, since: performance.now(), out: false, buttons: [] }); const { is, rows, how, lines } = page, trust = is === 'trust', shut = trust && (how === 'without' || how === 'unknown'), note = (text) => el('div', 'ixa-note', { textContent: text });
+    this.element = el('section', 'ixa-card ixa-page', { tabIndex: -1 }); this.element.dataset.page = is; this.says = el('div', 'ixa-says'); this.says.setAttribute('role', 'status'); this.actions = el('div', 'chat-permission-actions');
+    this.element.append(el('div', 'chat-permission-label', { textContent: trust ? t('Claude Code asks before it starts: may it trust this folder?') : t('Claude Code asks before it starts: in this mode it asks nothing later') }), requestPre(rows.slice(trust ? 1 : 0, -2).join('\n'), 'chat-permission-cmd ixa-request'));
+    if (trust && lines.length) { const door = ({ file, name }) => { if (!open) return el('span', 'folder-ask-file', { textContent: name }); const b = el('button', 'folder-ask-file', { type: 'button', textContent: name, title: t('Open in editor') }); b.addEventListener('click', () => open(file)); return b; }; this.element.append(note(page.unread ? t('VibeSpace could not read everything that this folder brings:') : t('This folder brings programs or settings of its own:')), el('ul', 'dialog-list folder-ask-list', {}, ...lines.map((l) => drawLine(l, door)))); }
+    if (trust) this.element.append(note(how === 'without' ? t('You said no to what this folder brings, so chats open here without it. Claude Code cannot leave it out in this form, so no yes is offered. Open this folder as a chat; or take that answer back in the Session Properties of a chat in it (“Ask again next time”), and start again.')
+      : how === 'unknown' ? t('VibeSpace cannot read right now what you said about this folder before, so no yes is offered. Try again in a moment, or answer in the terminal.')
+      : `${how === 'with' ? t('You said yes to what this folder brings when a chat opened here. Claude Code asks for more than that.') : lines.length ? '' : page.unread ? t('VibeSpace could not read what this folder brings.') : page.home ? '' : t('VibeSpace found no programs or settings of its own in this folder.')} ${page.home ? t('This is your home folder: Claude Code keeps no yes for it and asks at every start.') : `${page.root ? t('Claude Code keeps a yes in a list of its own, for the whole repository {folder} and its worktrees. Chats and terminals there are not asked again.', { folder: words(page.root) }) : t('Claude Code keeps a yes in a list of its own, for this folder and for every folder inside it that is no repository of its own. Chats and terminals there are not asked again.')} ${t('Say yes only if you know where this folder comes from.')}`}`.trim()));
+    if (trust && !shut && page.below) this.element.append(note(t('You said no to what these folders bring, and this yes would count there as well: {folders}', { folders: words(page.below.join(' · ')) + (page.more ? ` +${page.more}` : '') })));
+    if (!trust) this.element.append(note(t('Claude Code remembers this yes: later starts in this mode do not ask again, possibly in other folders too.')));
+    if (!shut) this.actions.append(this._button('chat-perm-allow', trust ? t('Yes, trust this folder') : t('Yes, I accept'), 'yes')); this.actions.append(this._button('chat-perm-deny', t('No, do not start'), 'no'));
+    const there = el('button', 'chat-perm-btn secondary', { type: 'button', textContent: tc('interactive', 'Go to the terminal') }); there.addEventListener('click', () => this.show()); this.actions.append(there); this.element.append(this.actions, this.says);
+  }
+  _button(cls, text, say) { const b = el('button', `chat-perm-btn ${cls}`, { type: 'button', textContent: text }); b.addEventListener('click', () => { if (!this.out && pressVerdict({ since: this.since, now: performance.now() }).ok) void this.answer(say); }); this.buttons.push(b); return b; }
+  async answer(say) {
+    this.out = true; for (const b of this.buttons) b.disabled = true; this.says.textContent = t('Sending your answer…'); const r = await this.hand.act('page', { page: this.page.is, say }); if (r.ok) return;   // (it goes when the program has moved on)
+    let c = this; while (c.next) c = c.next; c.says.textContent = whyNot(r); if (r.code === 'page-gone' || r.code === 'ended') return; this.out = false; for (const b of this.buttons) b.disabled = false;
+  }
+  end() { this.element.remove(); }
+  /** the hub says something else about this page by now, and another card takes its place: what became of a press here is said on that one */
+  moved(next) { this.next = next; }
+}
+
 /** WHAT CLAUDE GOT WAS NOT WHAT WAS PRESSED (src/interactive-told.js): said here for as long as it holds, for such asks stand on the program's own screen from then on. Without words: a hub that started since knows only that */
 const offWords = ({ kind, why, words: got }) => {
   const then = kind === 'question' ? t('From now on this conversation asks its questions in the terminal.') : t('From now on this conversation asks for permission in the terminal.'), shown = words(got || '');
@@ -110,11 +138,12 @@ const offWords = ({ kind, why, words: got }) => {
 };
 /** all of them, the oldest first */
 export class InteractiveAsks {
-  constructor({ hand, show, words = () => { }, says = () => { } }) { Object.assign(this, { hand, show, cards: new Map(), over: (text, r) => { if (text) words(text); if (r) says(r); } }); this.element = el('div', 'ixa'); this.element.hidden = true; this.off = el('div', 'ixa-off'); this.off.setAttribute('role', 'status'); this.off.hidden = true; this.element.append(this.off); }
+  constructor({ hand, show, open = null, words = () => { }, says = () => { } }) { Object.assign(this, { hand, show, open, cards: new Map(), over: (text, r) => { if (text) words(text); if (r) says(r); } }); this.element = el('div', 'ixa'); this.element.hidden = true; this.off = el('div', 'ixa-off'); this.off.setAttribute('role', 'status'); this.off.hidden = true; this.element.append(this.off); }
+  /** …a page's card is made anew where anything that stands on it is another by now: a yes is for what the person has read */
   told(facts) {
-    const asks = facts && facts.stage === 'runs' ? (facts.open || []).filter((a) => a.held) : [], ids = new Set(asks.map((a) => a.id));
-    let moved = false; for (const [id, c] of this.cards) if (!ids.has(id)) { moved = true; const had = c.element.contains(document.activeElement); c.end(); this.cards.delete(id); if (had) this.left?.(); }
-    for (const a of asks) if (!this.cards.has(a.id)) { moved = true; const c = new Ask(a, { hand: this.hand, show: this.show, over: this.over, grew: () => this.slid() }); this.cards.set(a.id, c); this.element.append(c.element); }
+    const page = facts && facts.stage === 'page' && facts.page?.rows ? facts.page : null, asks = facts && facts.stage === 'runs' ? (facts.open || []).filter((a) => a.held) : page ? [{ id: `page ${JSON.stringify(page)}`, page }] : [], ids = new Set(asks.map((a) => a.id));
+    let moved = false; let left = null; for (const [id, c] of this.cards) if (!ids.has(id)) { moved = true; left = c; const had = c.element.contains(document.activeElement); c.end(); this.cards.delete(id); if (had) this.left?.(); }
+    for (const a of asks) if (!this.cards.has(a.id)) { moved = true; const c = a.page ? new Page(a.page, { hand: this.hand, show: this.show, open: this.open }) : new Ask(a, { hand: this.hand, show: this.show, over: this.over, grew: () => this.slid() }); this.cards.set(a.id, c); this.element.append(c.element); if (a.page && left instanceof Page && left.page.is === a.page.is) left.moved(c); }
     const off = facts && facts.stage === 'runs' ? (facts.off || []).map(offWords).join('\n') : ''; if (this.off.textContent !== off) { this.off.textContent = off; this.off.hidden = !off; moved = true; }
     if (moved) this.slid();   // one came or went
     this.element.hidden = !this.cards.size && !off;

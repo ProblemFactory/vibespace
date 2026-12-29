@@ -3,7 +3,7 @@
 // drops a field it does not know without a word: an answer may then arrive as another one, or a No as nothing at all. What Claude reads is the result row
 // of that very call in the conversation's own file, so that row is asked, once an answer went out, whatever the version of the program.
 //   a question   its row holds the pairs "question"="answer" (measured; the sentence round them differs, so nothing is concluded from it)
-//   a No         its row is an error, with our own words or the program's own sentence for one; behind a tool that ran it is none, or begins with its exit code
+//   a No         its row is an error, with our own words or the program's own sentence for one; behind a tool that ran it is none, or begins with its exit code (a person's own words may begin so too: a row that holds what was sent, and nothing else, is the No)
 // Nothing else is judged: behind a yes the tool runs, or the program's own dialog stands, which the facts say. WHERE NO ROW STANDS NOTHING IS CLAIMED: «not
 // there yet» is no mismatch, and that it is right is said nowhere either.
 const plain = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
@@ -26,7 +26,7 @@ const bare = (s) => String(s).replace(/\s+/g, ' ').trim();
  *  A No: only a tool that surely ran was not refused; an error in words nobody knows may be the refusal of another version. An answer: another one only where its row names the question with another answer, or holds the words of the answer nowhere */
 function otherThan(result, reply) {
   if (!result || !plain(reply)) return null; const { text, error, row } = result, all = bare(text), other = (kind) => ({ kind, words: all.slice(0, 400) });
-  if (reply.allow !== true) return error && !RAN.test(all) ? null : other('refusal');
+  if (reply.allow !== true) { const sent = bare(reply.message || ''); return error && (!RAN.test(all) || (sent && all === sent)) ? null : other('refusal'); }
   const said = plain(reply.input) && plain(reply.input.answers) ? reply.input.answers : null; if (!said) return null;
   const got = plain(row.toolUseResult) && plain(row.toolUseResult.answers) ? row.toolUseResult.answers : {};
   return Object.entries(said).every(([q, a]) => { const pair = `"${bare(q)}"="`; return all.includes(`${pair}${bare(a)}"`) || got[q] === a || (!all.includes(pair) && got[q] === undefined && all.includes(bare(a))); }) ? null : other('question');

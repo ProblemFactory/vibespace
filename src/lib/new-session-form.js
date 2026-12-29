@@ -156,7 +156,7 @@ export function installNewSessionForm(App) {
   App.prototype._nsOpen = function ({ taskIds = [] } = {}) {
     this._nsSetup();
     const known = new Set((this.sidebar?._tasks || []).map((g) => g.id));
-    this._ns = { ...this._ns, taskIds: (Array.isArray(taskIds) ? taskIds : []).filter((id) => known.has(id)), ticks: {}, keyTicks: {}, keys: null, tools: {}, fence: null, adapters: null, grains: {}, excepts: {}, open: {}, harness: null, isGit: false, gitFor: '', cwd: null, folder: null, team: null, teamKept: null, convIds: null, leads: null, there: null, teamBusy: null };
+    this._ns = { ...this._ns, taskIds: (Array.isArray(taskIds) ? taskIds : []).filter((id) => known.has(id)), ticks: {}, keyTicks: {}, keys: null, tools: {}, fence: null, adapters: null, grains: {}, excepts: {}, open: {}, harness: null, isGit: false, gitFor: '', cwd: null, folder: null, team: null, teamKept: null, convIds: null, leads: null, there: null, teamBusy: null, third: null };
     this._nsAdmits = null; this._nsAdmitsAsk = null; // the profiles' admission is asked again on every open (their lists may have changed since)
     this._nsLiveOwed = false; this._nsHold?.drop(); // B-a858: nothing owed or held from an earlier open
     const more = $('ns-more-toggle');
@@ -500,7 +500,7 @@ export function installNewSessionForm(App) {
   };
   /** A footer chip's press: its row, unfolded when it is folded, scrolled to, its control focused. */
   App.prototype._nsReveal = function (k) {
-    const ids = { backend: narrow() ? 'ns-be-phone' : 'ns-be-seg', model: 'input-model', effort: 'input-effort', permission: 'input-permission', tools: 'row-tools', kind: 'ns-kind-seg', host: 'input-host', account: 'input-account', args: 'input-extra-args', worktree: 'input-worktree', tui: 'input-tui', cwd: 'input-cwd', name: 'input-session-name', 'team-limits': 'ns-team-limits' };
+    const ids = { backend: narrow() ? 'ns-be-phone' : 'ns-be-seg', model: 'input-model', effort: 'input-effort', permission: 'input-permission', tools: 'row-tools', kind: 'ns-kind-seg', host: 'input-host', account: 'input-account', args: 'input-extra-args', worktree: 'input-worktree', tui: 'input-tui', third: 'input-third', cwd: 'input-cwd', name: 'input-session-name', 'team-limits': 'ns-team-limits' };
     const target = k === 'groups' ? document.querySelector('#row-task-groups [data-tg-add]') : (terminalOnly($('input-backend')?.value || 'claude') && k === 'backend' ? $('ns-kind-seg') : $(ids[k]));
     if (!target) return;
     if ((this._ns.folded || []).includes(k)) { $('ns-more-toggle')?.setAttribute('aria-expanded', 'true'); }

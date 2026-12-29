@@ -18,6 +18,8 @@ const HELPERS = Object.freeze(['apiKeyHelper', 'awsAuthRefresh', 'awsCredentialE
 /** …and its keys that run nothing and allow nothing where nobody trusted the folder, beside those of TL.NO_RIGHT. Any other one counts, one that nobody here knows too */
 const QUIET = Object.freeze(['permissions', 'hooks', 'env', 'enableAllProjectMcpServers', 'enabledMcpjsonServers', 'disabledMcpjsonServers', 'extraKnownMarketplaces', 'disableAllHooks', 'statusLine', 'subagentStatusLine', 'respectGitignore', 'plansDirectory',
   'claudeMdExcludes', 'includeGitInstructions', 'prefersReducedMotion', 'showTurnDuration', 'spinnerVerbs', 'terminalProgressBarEnabled', 'fallbackModel', 'fastMode', 'minimumVersion', 'defaultShell', 'autoMemoryEnabled', 'showThinkingSummaries']);
+/** …and those of them that count once the program trusts the folder: a command for its last line, sources of plugins, a word for every server of the folder */
+const BY_TRUST = Object.freeze(['statusLine', 'subagentStatusLine', 'extraKnownMarketplaces', 'enableAllProjectMcpServers']);
 /** the modes a folder's file may pick that ask less than the default */
 const WIDER_MODES = Object.freeze(['acceptEdits', 'bypassPermissions']);
 /** a file the program itself passes over is no news: it is no JSON, no plain file, or not ours to read. Whatever else was not read may say something */
@@ -36,8 +38,8 @@ function gather() {
   };
 }
 
-/** CLAUDE CODE. `layers`: src/server/permission-rules.js readClaudeLayers · `files`: [{ file, kind: 'servers', json } | { file, kind: 'head', text } | { file, error }] of the folder and above it up to its repository's · `person`: the home's own settings file · `cwd`: the folder; a server's file further up is named with it */
-function claudeBrings({ layers = [], files = [], person = null, cwd = null }) {
+/** CLAUDE CODE. `layers`: src/server/permission-rules.js readClaudeLayers · `files`: [{ file, kind: 'servers', json } | { file, kind: 'head', text } | { file, error }] of the folder and above it up to its repository's · `person`: the home's own settings file · `cwd`: the folder; a server's file further up is named with it · `trusted`: what a yes to the program's own question lets in as well (the allow rules and further folders of settings.json, BY_TRUST, hooks and servers of a helper), for whoever is asked just that */
+function claudeBrings({ layers = [], files = [], person = null, cwd = null, trusted = false }) {
   const g = gather();
   for (const l of list(layers)) {
     if (!['projectSettings', 'localSettings'].includes(l.layer) || l.file === person) continue;
@@ -46,9 +48,9 @@ function claudeBrings({ layers = [], files = [], person = null, cwd = null }) {
     if (isObj(s.hooks)) g.note('hook', f, Object.keys(s.hooks).filter((k) => list(s.hooks[k]).length));
     if (isObj(s.env)) g.note('env', f, Object.keys(s.env));
     g.note('helper', f, HELPERS.filter((k) => s[k]));
-    if (its) { g.note('rule', f, [], list(perm.allow).length); g.note('folder', f, [], list(perm.additionalDirectories).length); }
+    if (its || trusted) { g.note('rule', f, [], list(perm.allow).length); g.note('folder', f, [], list(perm.additionalDirectories).length); }
     if (WIDER_MODES.includes(perm.defaultMode)) g.note('mode', f, [perm.defaultMode]);
-    g.note('setting', f, Object.keys(s).filter((k) => !QUIET.includes(k) && !HELPERS.includes(k) && !TL.NO_RIGHT.includes(k)));
+    g.note('setting', f, Object.keys(s).filter((k) => (!QUIET.includes(k) || (trusted && BY_TRUST.includes(k) && s[k])) && !HELPERS.includes(k) && !TL.NO_RIGHT.includes(k)));
   }
   for (const x of list(files).filter((f) => f.error).sort((a, b) => byName(String(a.file), String(b.file)))) g.miss(x.file, x.error);
   for (const x of list(files)) {
@@ -56,7 +58,7 @@ function claudeBrings({ layers = [], files = [], person = null, cwd = null }) {
     if (x.kind === 'servers') { if (isObj(x.json) && isObj(x.json.mcpServers)) g.note(!cwd || /^[\\/]?\.mcp\.json$/.test(String(x.file).slice(String(cwd).length)) ? 'server' : `above ${x.file}`, x.file, Object.keys(x.json.mcpServers)); continue; }
     if (x.kind !== 'head') continue;
     const at = String(x.file).split(/[\\/]/), helper = at.lastIndexOf('agents') > Math.max(at.lastIndexOf('skills'), at.lastIndexOf('commands')), name = at[at.length - 1] === 'SKILL.md' ? at[at.length - 2] : at[at.length - 1].replace(/\.md$/, ''), keys = TL.headFacts(x.text).names;
-    if (keys.some((k) => (helper ? !['hooks', 'mcpServers'].includes(k) : true))) g.note(helper ? 'agent' : 'skill', x.file, [name]);
+    if (keys.some((k) => (helper && !trusted ? !['hooks', 'mcpServers'].includes(k) : true))) g.note(helper ? 'agent' : 'skill', x.file, [name]);
   }
   return g.done();
 }
