@@ -65,7 +65,7 @@ const path = require('path');
 const { wrapperCaps } = require('./wrapper-files.js');
 const { capsOf, sendDoors, doorCapsOf } = require('../backend-caps.js');
 const { requestInFlight, noteTurnFlight, noteRequestSent, localCommandText, activityCode } = require('../turn-state.js'); // PURE: a request's send instant — the prompt cache's in-flight fact (lane cache-warmth-tiles r4)
-const { watchStdin, nthAct } = require('./input-road.js');   // the broken-stdin detector, one function for a typed message and an answer
+const { watchStdin, nthAct, whenReads, leaves } = require('./input-road.js');   // the broken-stdin detector, one function for a typed message and an answer
 const { dropStop, narrows, undone, notReached, BY_A_CARD } = require('./press-road.js');
 const { droppedRecordFor } = require('../queue-putback.js');
 /** WHO TYPES THROUGH THIS DOOR, and what each does with a line that a Stop took back before any connection had it (row B-b4bf, `heldBack` below; pinned: scripts/test-stop-held-askers.mjs). `box`: a person's words, they go back into the
@@ -124,7 +124,9 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
    *  THE BOUND: a storage that does not answer within `landBoundMs` did not take it; the file it may still write is removed.
    *  A LINK ON ITS WAY (row B-f8f8, 主开发 r18220 (3) (7)): where the pool is moving this conversation to another account, a message stands in the same line until
    *  that has landed, whatever its size (`linkOut`: usage-pool-engine linkOutFor, which bounds it at 5 s; null = nothing to wait for). Handed over in front of
-   *  it, it would run on one account and could be booked on the other. */
+   *  it, it would run on one account and could be booked on the other.
+   *  A PROGRAM THAT WAS JUST STARTED (row B-fea9, `whenReads`): a message stands in the same line until its wrapper says that it reads, whatever its size. So its page
+   *  keeps the words as those of a big one, a Stop gives them back, what is picked behind it goes behind it, and a conversation that ends before that refuses it by name. */
   const LINES = new WeakMap();   // conversation → { q: [ticket…], at: the ticket whose send is due in this very step | null }
   let frameSeq = 0;
   const dropFrame = (file) => { fs.promises.unlink(file).catch(() => { /* never made, or its reader took it */ }); };
@@ -144,10 +146,18 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     if (!session || typeof text !== 'string') return null;
     let line = LINES.get(session);
     const made = weigh(sessionId, session, text, { msgId, steer, door });
+    const T = { msgId, text, made, file: null, failed: null, stopped: false, over: false, sent: false, ready: !made, moves: false, go: null, settle: null };
     let out = null; try { out = linkOut ? linkOut(session) : null; } catch { out = null; }
+    const opens = whenReads(session, T);
+    if (opens) out = Promise.all([opens, out]).then(([up]) => {
+      if (!up) { T.over = true; return; }
+      if (T.stopped) return;
+      const big = made ? null : weigh(sessionId, session, text, { msgId, steer, door });   // only now it says what it can take: a big one gets its file here
+      if (big) { T.made = big; T.ready = false; store(sessionId, session, line, T); }
+    });
     if (!made && !line && !out) return null;
     session._userInputAt = Date.now();   // a person's message has come (stamped again at its send): no dispatch compacts the conversation meanwhile
-    const T = { msgId, text, made, file: null, failed: null, stopped: false, sent: false, ready: !made, moves: !!out, go: null, settle: null };
+    T.moves = !!out;
     const due = new Promise((res) => { T.go = res; });
     if (!line) LINES.set(session, line = { q: [], at: null });
     line.q.push(T);
@@ -186,7 +196,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     if (!line) return 0;
     const out = line.q.filter((T) => T !== line.at);   // (what was picked behind them goes all the same, `behind`: it is not the turn's)
     for (const T of out) T.stopped = true;
-    for (const T of out) { T.moves = false; if (!T.ready) T.settle('stopped'); }
+    for (const T of out) { leaves(session, T); T.moves = false; if (!T.ready) T.settle('stopped'); }
     callNext(session, line);   // …told now: the link's landing is waited for no more
     return out.length;
   }
@@ -210,20 +220,36 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
    *  given them, so none of them runs any more: the Stop wins over what waits, wherever it waits. A person's go back into the box by the one record and the one writer; any other goes to its asker (`ASKERS`).
    *  Where no turn ran but for these lines, the conversation is idle again: they alone had set it running (`idleWithout`, told before an older Stop that waits behind them is judged). The pick stays on its way. → how many */
   let backSeq = 0;
+  /** …the one record of a person's rows that the hub gives back, and its one writer (`by`: what they met; none = a Stop) */
+  function intoBox(sessionId, session, rows, by = null) {
+    const record = adapterRegistry.get(session.backend).droppedRecord({ ...droppedRecordFor(rows.map(givenBack), { dropId: `hub-${Date.now().toString(36)}-${++backSeq}` }), ...(by ? { by } : {}) });
+    session.buffer = trimRing(session.buffer + JSON.stringify(record) + '\n', session, sessionId);
+    giveBack(session, sessionId, record);
+  }
   function heldBack(sessionId) {
-    const session = activeSessions.get(sessionId), off = session ? takeUngiven(session, (typed) => { if (!idleWithout(session, typed)) return; session._streamingLabel = ''; session._streamingKind = null; broadcastToSession(session, sessionId, { type: 'streaming-label', sessionId, label: '', kind: null }); }) : [];
+    const session = activeSessions.get(sessionId), off = session ? takeUngiven(session, (typed) => { if (idleWithout(session, typed)) labelOff(sessionId, session); }) : [];
     if (!off.length) return 0;
     for (const o of off) if (o.file) dropFrame(o.file);   // nobody will read it
     const own = off.filter((o) => ASKERS[o.kind] === 'box'), others = off.filter((o) => !own.includes(o));
     log(`[${sessionId}] a Stop took back ${off.length} line(s) that no connection was given yet: ${own.length} of the person's, back into the box${others.length ? `; ${others.map((o) => o.kind).join(', ')}: its asker is told` : ''}`);
-    if (own.length) {
-      const record = adapterRegistry.get(session.backend).droppedRecord(droppedRecordFor(own.map(givenBack), { dropId: `hub-${Date.now().toString(36)}-${++backSeq}` }));
-      session.buffer = trimRing(session.buffer + JSON.stringify(record) + '\n', session, sessionId);
-      giveBack(session, sessionId, record);
-    }
+    if (own.length) intoBox(sessionId, session, own);
     for (const o of off) { try { o.told?.back?.(); } catch (e) { log(`[${sessionId}] the asker of a line that was taken back (${o.kind}) threw: ${(e && e.code) || 'an error'}`); } }
     return off.length;
   }
+  /** WORDS THAT THE PROGRAM NEVER HEARD (row B-fea9): a line its wrapper refused as torn (`torn`; src/server/input-road.js `answered`), or one that its wrapper had not read as the conversation ended, held here or written (`exit`). The conversation runs nothing
+   *  of it; a person's words go back into the box, their bubble says so; one that no person typed goes to its asker, as at a Stop */
+  function unheard(sessionId, session, o, by) {
+    if (activeSessions.get(sessionId) !== session) return;
+    if (by === 'torn') {
+      log(`[${sessionId}] a line (${o.kind}) reached its wrapper torn: it did not run`);
+      if (idleWithout(session, [o])) labelOff(sessionId, session);
+    }
+    if (o.file) dropFrame(o.file);   // nobody will read it
+    if (ASKERS[o.kind] === 'box') intoBox(sessionId, session, [o], by);
+    else if (by === 'torn') { const { told } = o; try { told?.back?.(); } catch (e) { log(`[${sessionId}] the asker of a torn line (${o.kind}) threw: ${(e && e.code) || 'an error'}`); } }
+  }
+  /** …and nothing is said to run any more */
+  function labelOff(sessionId, session) { session._streamingLabel = ''; session._streamingKind = null; broadcastToSession(session, sessionId, { type: 'streaming-label', sessionId, label: '', kind: null }); }
   function idleWithout(session, off) {
     const alone = off.filter((o) => !o.ran).pop();   // the last one typed while nothing ran…
     if (alone && alone.opened === (Number(session._turnOpenedAt) || 0)) { session._isStreaming = false; noteTurnFlight(session, Date.now()); return true; }   // …and no turn has opened since
@@ -269,6 +295,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
       if (!enterSteers(sessionId, session)) return { ok: false, code: 'not_steerable', error: 'this conversation cannot take a message into its running turn — the group messages ride its next turn' };
     }
     const T = landedOf(session, givenMsgId, text);   // «big message»: what its landing left (above) — null for every send that had none
+    if (T && T.over) return { ok: false, code: 'no_session', error: 'this conversation ended before its program could take this message' };   // row B-fea9: its row may stand a moment longer
     // a Stop pressed while it stood in the line: a turn the person did not want would begin AFTER their Stop — not sent, the words go back
     if (T && T.stopped) return { ok: false, code: 'stopped_first', i18n: { key: 'You pressed Stop before this went out.', params: {} }, error: 'you pressed Stop before this went out — it was not sent' };
     const human = origin !== 'dispatch' && !handing;   // lane worker-dispatch: an agent's dispatch typing `/compact` is not the owner
@@ -340,7 +367,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
         // «big message»: the file stands already (its landing wrote it off the loop — nothing is written here), or the storage did not
         // take it: up to 1 MiB the direct road, as an old wrapper's send; past it that road breaks a frame (the 38 MB case), so it is
         // refused by name. A door that asked no landing (its own bound keeps it small) takes the direct road too
-        if (T && T.file) payloadLine = JSON.stringify({ type: '_frame_file', path: T.file });
+        if (T && T.file) payloadLine = JSON.stringify({ type: '_frame_file', path: T.file, webui_msg_id: msgId });   // (named: its wrapper's word that it read the line names it too, row B-fea9)
         else {
           const why = (T && T.failed) || 'no landing', kb = Math.round(stdinPayload.length / 1024);
           if (stdinPayload.length > 1024 * 1024) {
@@ -362,7 +389,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     }
     const wasInFlight = requestInFlight({ isStreaming: session._isStreaming, turnState: session._turnState }); // read BEFORE the flag write
     let held = false; let begins = null, gone = false;   // `told` (an asker with something of its own to do): `went` once a bridge was given the line that waits, `back` if a Stop took it back before that, `ended` if the conversation was over before that
-    try { held = writeSessionInput(session, payloadLine, { kind: origin, msgId, text, at: Date.now(), ran: wasInFlight || session._turnState === 'requires_action', opened: Number(session._turnOpenedAt) || 0, file: (T && T.file) || null, told, went: () => { gone = true; told?.went?.(); begins?.(); begins = null; }, ended() { if (held && !gone) idleWithout(session, [this]); told?.ended?.(); } }) === true; }   // session-stdout's ONE typed-input write: a bridge that never spoke holds it for the heal (B-c20d)
+    try { held = writeSessionInput(session, payloadLine, { kind: origin, msgId, text, at: Date.now(), ran: wasInFlight || session._turnState === 'requires_action', opened: Number(session._turnOpenedAt) || 0, file: (T && T.file) || null, told, torn: handing ? null : function (by) { if (by === 'exit') idleWithout(session, [this]); unheard(sessionId, session, this, by); }, went: () => { gone = true; told?.went?.(); begins?.(); begins = null; }, ended() { if (held && !gone) idleWithout(session, [this]); if (held && !gone) unheard(sessionId, session, this, 'exit'); told?.ended?.(); } }) === true; }   // session-stdout's ONE typed-input write: a bridge that never spoke holds it for the heal (B-c20d)
     catch (e) {
       log(`[${sessionId}] chat-input write failed (${origin}): ${e.message}`);
       return { ok: false, code: 'send_failed', error: 'writing to the session failed: ' + e.message };   // 主开发 r11325 G3: true through every door (a press too)

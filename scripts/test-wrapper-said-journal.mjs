@@ -582,12 +582,15 @@ setInterval(() => {}, 1e3);
     ], [CX]: [
       ['JSON.stringify(nack)', null, 1, 'a torn stdin line\'s receipt (transport)'],
       ['JSON.stringify(ack)', null, 1, 'the stdin ack (transport)'],
+      ["type: '_stdin_ack', timestamp: Date.now(), reads: true", null, 1, 'the word that it reads (transport; row B-fea9)'],
     ], [AW]: [
       ['JSON.stringify(nack)', null, 1, 'a torn stdin line\'s receipt (transport)'],
       ['JSON.stringify(ack)', null, 1, 'the stdin ack (transport)'],
+      ["type: '_stdin_ack', timestamp: Date.now(), reads: true", null, 1, 'the word that it reads (transport; row B-fea9)'],
     ], [AG]: [
       ['JSON.stringify(nack)', null, 1, 'a torn stdin line\'s receipt (transport)'],
       ['JSON.stringify(ack)', null, 1, 'the stdin ack (transport)'],
+      ["type: '_stdin_ack', timestamp: Date.now(), reads: true", null, 1, 'the word that it reads (transport; row B-fea9)'],
     ] };
     const SAID = { [CW]: 4, [CX]: 2, [AW]: 2, [AG]: 2 };
     const census = (rel, src) => {

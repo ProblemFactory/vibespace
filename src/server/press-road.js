@@ -22,7 +22,7 @@
  * (src/server/usage-pool-engine.js maybeStopOnFallback: a lost one is journalled here and said by the engine, in its own words). `install` is server.js's; without it (a suite's stand-in) a
  * line is written bare, as before.
  */
-const { sendPress, dropPress, onItsWay, typedBehind, takeBack, ending, unreachable, closedNow, watchStdin, nthAct, switchedSince } = require('./input-road.js');
+const { sendPress, dropPress, onItsWay, typedBehind, takeBack, ending, unreachable, closedNow, watchStdin, nthAct, switchedSince, isStarting } = require('./input-road.js');
 const { wrapperCaps } = require('./wrapper-files.js');
 const { byName, narrowerBy } = require('../waits-as-typed.js');
 
@@ -77,6 +77,7 @@ function pressStop(session, sessionId, adapter, { person = false, origin = null,
     lost?.('no turn runs', false);
     return;
   }
+  if (isStarting(session) && turnMark(session).live !== true) { lost?.('no turn runs', false); return; }   // row B-fea9: its program does not read yet, so nothing runs that a Stop could end; what waited for it went back already
   const mark = turnMark(session), whose = origin ? 'the product\'s own Stop' : 'a Stop', persons = person || onTheWay.get(session) === true;
   const heardHere = () => { const h = lastHeard.get(session); return h && h.opened === mark.opened ? h : null; };
   if (person) session._turnPersonStop = true;   // B-60a0 U4 follow (主开发 r14198 F5 / r14201): the turn it stops keeps its wall and arms no continue (onWalledTurn); cleared at the next turn's start — and below, when it stopped nothing

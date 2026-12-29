@@ -25,6 +25,10 @@ const { readExact } = require('../read-exact.js');   // the short-read law's one
 const SJ = require('../said-journal.js'); // B-cd4b: the fence's words and its gap (PURE fenceGap) — the restore's last gap
 const INTERACTIVE = require('./interactive-road.js');   // row B-1c52: a conversation of the third mode, whose terminal carries its wrapper's lines
 const inputRoad = require('./input-road.js'); // B-54e3: the answers no bridge has taken yet — told when one connects, when the ladder stops, when the process ends
+const START_SAYS = Object.freeze({   // row B-fea9 (the page has them in its language: src/lib/chat-view.js)
+  waits: 'The agent is still starting. What you sent waits here and goes to it as soon as it is ready.',
+  unsaid: 'The agent has not said that it is ready yet. What you sent has been passed on to it now. If no answer comes, send it again.',
+});
 const FENCE_WAIT_MS = 3000, FENCE_HELD_MAX = 4 * 1024 * 1024;   // B-cd4b: the fence's bounds (a wrapper answers within its next stdin read)
 const FENCE_WAIT_TURNS = 12;   // B-54e3: that wait in turns of this loop (setupSessionPty waitTurn): the hub's own hold is never taken for a wrapper's silence
 const FIRST_SYNC_WINDOW_MS = 5000;   // 主开发 r6682: the hub's own burst window for a conversation's first record (why 5 s: at writeSessionMeta)
@@ -199,6 +203,19 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     connectedPtys.add(ptyProcess);
     if (session.pty === ptyProcess) { if (session._reattachAttempts) session._reattachAttempts = 0; if (session._ladder) session._ladder = null; }
   }); }
+  // row B-fea9: A NEW WRAPPER IS GIVEN NOTHING BEFORE IT SAYS THAT IT READS (src/server/input-road.js starts): behind two terminals that still keep lines,
+  // the first message came back as a second one, and a long one was cut. The page hears of a wait of more than three seconds, and of one that ended without the word
+  if (newWrapper && session.mode === 'chat' && !interactive && session.socketPath && !ptyProcess._pipe) inputRoad.starts(session, (what, n) => {
+    if (activeSessions.get(id) !== session) return;
+    if (what === 'unsaid') console.warn(`[${id}] its wrapper has not said that it reads, ${inputRoad.STARTS_MS / 1000} s after its start (${n} waited for it)`);
+    if (n) broadcastToSession(session, id, { type: 'error', code: 'start-' + what, scope: 'action', sessionId: id, error: START_SAYS[what], message: START_SAYS[what] });
+  });
+  // …WHOEVER WRITES (主开发 r19069 3): a setting pushed to every running chat, a goal, a name. Held at the terminal itself, so no door can be forgotten; so too for a connection that replaces the first one meanwhile
+  if (inputRoad.isStarting(session) && !ptyProcess._pipe) {
+    const write = ptyProcess.write, on = ptyProcess.onData;
+    ptyProcess.write = (x) => { if (inputRoad.isStarting(session) && session.pty === ptyProcess) { holdLine(session, String(x).replace(/\r?\n$/, '')); return; } inputRoad.writtenBlind(session, String(x)); write.call(ptyProcess, x); };
+    if (typeof on === 'function') Object.defineProperty(ptyProcess, 'onData', { configurable: true, writable: true, value: (cb) => on.call(ptyProcess, inputRoad.unrepeated(session, cb)) });
+  }
   if (session._bridgeHeldInputs && session._bridgeHeldInputs.pty === null) replayHeldInputs(session, ptyProcess, session._bridgeHeldInputs.lines);   // the onExit ladder's carry (B-c20d verify r1)
 
   // B-cd4b (round wzvgb5033): a RESTORE's attach hands what the survivor wrote between the restore's read and this attach
@@ -1491,6 +1508,21 @@ function reattachLocalPty(id, session, why, { kind = 'reattach' } = {}) {
   return true;
 }
 
+/** A LINE THAT THIS BRIDGE IS NOT GIVEN YET, behind what waits for it already: a heal's replay has not run (order), or it was typed behind a press that this bridge was not given, a mode say (row B-b79a), or into a chat that does not read
+ *  yet (row B-fea9; there whoever writes comes here, `setupSessionPty`). → true: it is held */
+function holdLine(session, line, typed = null) {
+  const held = session._bridgeHeldInputs;
+  noteTyped(session, line, typed);
+  if (held && held.pty === session.pty && held.replaying) held.lines.push(line);
+  else {
+    const quiet = ptyQuietSince(session, Number(session._ptyOpenedAt) || 0), had = quiet && held && held.pty === session.pty ? held.lines : [];
+    if (!quiet) inputRoad.forwarded(session);
+    const go = holdInputs(session, session.pty, [...had, line], had.length);
+    session._bridgeHeldInputs.flush = go;
+  }
+  inputRoad.saysWaits(session);
+  return true;
+}
 /** B-c20d — THE INPUTS A BRIDGE THAT NEVER SPOKE WAS HANDED. A dtach client that never spoke never connected (its
  *  preamble is written right after connect()), so it forwarded nothing: every input written to it is held, in order,
  *  until it speaks (then the client forwards them — verify r1: re-sending doubled the message) or the ONE healer
@@ -1501,22 +1533,19 @@ function reattachLocalPty(id, session, why, { kind = 'reattach' } = {}) {
  *  behind a press that this bridge was not given yet is held too, until that press has gone (the input road's `release`).
  *  `typed` = what its sender knows of it (src/server/user-input.js), kept while it is held: a Stop gives it back by that (`takeUngiven`). → is it held, given to no bridge that stands? */
 function writeSessionInput(session, line, typed = null) {
-  const held = session._bridgeHeldInputs, note = () => { if (typed) { if (!typedOf.has(session)) typedOf.set(session, new Map()); typedOf.get(session).set(line, typed); } return true; };
-  if (held && held.pty === session.pty && held.replaying) { held.lines.push(line); return note(); }   // a heal's replay has not run yet: queue behind it (order)
+  const held = session._bridgeHeldInputs;
+  if (held && held.pty === session.pty && held.replaying) return holdLine(session, line, typed);   // a heal's replay has not run yet: queue behind it (order)
   if (inputRoad.pending(session)) {   // row B-b79a: a press that this bridge was not given yet, a mode say, and this was typed behind it: it goes behind it
-    const quiet = ptyQuietSince(session, Number(session._ptyOpenedAt) || 0), had = quiet && held && held.pty === session.pty ? held.lines : [];
-    if (!quiet) inputRoad.forwarded(session);
-    const go = holdInputs(session, session.pty, [...had, line], had.length);
-    session._bridgeHeldInputs.flush = go; return note();
+    return holdLine(session, line, typed);
   }
-  session.pty.write(line + '\n');
+  session.pty.write(line + '\n'); inputRoad.written(session, line, typed);
   if (!session.socketPath) return false;
   if (!ptyQuietSince(session, Number(session._ptyOpenedAt) || 0)) { if (held) nothingHeld(session); return false; }   // this bridge spoke: it forwards what it gets
   if (held && held.pty === session.pty) held.lines.push(line);
   else session._bridgeHeldInputs = { pty: session.pty, lines: [line], replaying: false };
-  note(); return false;
+  noteTyped(session, line, typed); return false;
 }
-const { typedOf } = inputRoad;
+const { typedOf } = inputRoad, noteTyped = (session, line, typed) => { if (!typed) return; if (!typedOf.has(session)) typedOf.set(session, new Map()); typedOf.get(session).set(line, typed); };
 const nothingHeld = (session) => { session._bridgeHeldInputs = null; typedOf.delete(session); };
 /** A STOP TAKES BACK WHAT WAS TYPED AND GIVEN TO NO BRIDGE (row B-b4bf; its asker: src/server/user-input.js heldBack) → what their senders know of them, the oldest first. A line written into a bridge
  *  that has said nothing yet is none of them: it may arrive, so it stays, and the Stop goes behind it. With none left the hold is over, and what was picked behind them goes at its time: `settle` is told of them
@@ -1554,7 +1583,7 @@ function holdInputs(session, pty, lines, from = 0) {
     for (let i = held.from; i < held.lines.length; i++) {   // (`held.from`: a run that broke off wrote those before it)
       inputRoad.between(session, pty, i);
       try { pty.write(held.lines[i] + '\n'); } catch { held.from = i; held.replaying = true; return; }   // it takes nothing: this one and the rest wait for the next heal
-      typedOf.get(session)?.get(held.lines[i])?.went?.();
+      const typed = typedOf.get(session)?.get(held.lines[i]); inputRoad.written(session, held.lines[i], typed); typed?.went?.();
     }
     if (!quiet()) { nothingHeld(session); inputRoad.heard(session, pty, true); }   // 主开发 r15374: a press that followed these lines goes behind them (one whose bridge has not spoken yet goes at its first bytes)
   };

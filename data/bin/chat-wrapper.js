@@ -702,11 +702,25 @@ async function settleGone(open, via, label) {
   if (lost.length) record('input_handover', { state: 'undelivered', msg_ids: lost, via });
   log(`${label}: ${open.length} frame(s) — ${steered.length} steered, ${own.length} ran as a turn of their own, ${lost.length} not delivered, ${left.length} left as they were${why.length ? ` (${why.join('; ')})` : ''}`);
 }
+/** WHAT WAS TO OPEN A TURN THAT NEVER BEGAN (row B-fea9): that child ended before it said a word of it, and the message stood in the chat as if it had gone. It is judged with those that were handed over, by the
+ *  transcript, and one that nobody can prove either way is «Not confirmed». A program that never named its conversation began no turn at all: it read none of them, and there is no transcript to ask. A command is
+ *  none of these: it may be what ended that program. → the ids whose record is new */
+function neverBegan() {
+  const rows = OFFSET_MODE || !awaitingStart ? [] : openers.map((x) => ({ line: x.line, o: lineOf(x.line) })).filter(({ o }) => isPersons(o) && !isCommandFrame(o) && !cliNamed.has(o.uuid));
+  if (!rows.length) return [];
+  if (!convId || !HANDED_DIR) { record('input_handover', { state: convId ? 'unconfirmed' : 'undelivered', msg_ids: rows.map(({ o }) => o.webui_msg_id), via: 'exit' }); return []; }
+  const kept = rows.filter(({ o }) => !HR.has(o.webui_msg_id));
+  for (const { line, o } of kept) { keepDoubt({ id: o.webui_msg_id, uuid: o.uuid, line, at: Date.now() }, 'exit'); HR.get(o.webui_msg_id).cli = cliNow(); }
+  return kept.map(({ o }) => o.webui_msg_id);
+}
 /** AT THE CLI's EXIT: settle what this wrapper handed to THAT child (pid AND birth). Never holds the exit past the bound. */
 async function settleOnExit() {
+  const kept = neverBegan();
   const childPid = Number(meta.childPid) || 0, childStart = String(meta.childStart || '');
   const open = [...HR.values()].filter((r) => (r.state === 'handed' || !knownState(r.state)) && !placeOf(r.msgId).leave && r.cli && childPid > 1 && Number(r.cli.pid) === childPid && String(r.cli.start || '') === childStart);
   await settleGone(open, 'exit', "handed at the CLI's exit");
+  const unsaid = kept.filter((id) => HR.has(id) && HR.get(id).state === 'handed');
+  if (unsaid.length) record('input_handover', { state: 'unconfirmed', msg_ids: unsaid, via: 'exit' });
 }
 /** AT THE START (unit 2): what a killed wrapper of this conversation left handed — each record judged by ITS OWN CLI, liveness FIRST. */
 async function settleLeftRecords() {
@@ -3264,7 +3278,7 @@ function nackTorn(line) {
 }
 let stdinLineBuf = '';
 try {
-  if (process.stdin.isTTY) process.stdin.setRawMode(true);
+  if (process.stdin.isTTY) { process.stdin.setRawMode(true); say(JSON.stringify({ type: '_stdin_ack', timestamp: Date.now(), reads: true })); }   // «it reads»: the hub writes nothing before this word (src/server/input-road.js starts)
   process.stdin.resume();
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', (data) => {

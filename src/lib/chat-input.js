@@ -1444,6 +1444,8 @@ export class ChatInput {
     if (msgId && this._pendingSend && this._pendingSend.msgId === msgId) this.confirmDelivery();
     this._wordWaitEnds('taken', msgId);   // r11634: a landed send's wait ends, nothing back
   }
+  /** The words of a send this box still keeps, '' = none */
+  sentWords(msgId) { const p = msgId && this._sentAwaiting ? this._sentAwaiting.get(msgId) : null; return p && !p.action && typeof p.text === 'string' ? p.text : ''; }
   /** Does this box keep that send (sent here, not yet drawn, refused or given back)? */
   keepsSend(msgId) { return !!(this._sentAwaiting && this._sentAwaiting.has(msgId)); }
   /** A send another hand of this page made for this window (the Fork dialog's first message, a resume's): kept like a typed one — refused, or held by a

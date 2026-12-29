@@ -1960,7 +1960,7 @@ function boot() {
     record('agent_version', { version: v, ...(err ? { error: String(err.message || err).slice(0, 200) } : {}) });
   });
   startChild();
-  if (process.stdin.isTTY) process.stdin.setRawMode(true);
+  if (process.stdin.isTTY) { process.stdin.setRawMode(true); try { process.stdout.write(JSON.stringify({ type: '_stdin_ack', timestamp: Date.now(), reads: true }) + '\n'); } catch { } }   // «it reads»: the hub writes nothing before this word (src/server/input-road.js starts)
   process.stdin.setEncoding('utf8');
   process.stdin.resume();
   let stdinBuf = '';

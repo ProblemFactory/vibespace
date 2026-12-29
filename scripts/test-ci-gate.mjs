@@ -2390,6 +2390,7 @@ console.log('\n§2q one suite-built client bundle: a suite builds src/client.js 
     "scripts/test-chat-paging.mjs",
     "scripts/test-chat-send-landing.mjs",
     "scripts/test-claude-steer-chrome.mjs",
+    "scripts/test-first-message-chrome.mjs",
     "scripts/test-claude-wrapper-queue.mjs",
     "scripts/test-cli-missing-chrome.mjs",
     "scripts/test-connection-notice-chrome.mjs",

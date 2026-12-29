@@ -1365,7 +1365,7 @@ class ChatRenderers {
     const waitPress = wait && steerStops && typeof onSteer === 'function' ? 'stop' : '';
     const label = settling ? (settling.running ? t('Held — the previous turn’s follow-up is running') : t('Held — the turn is settling')) : state === 'queued' ? t('Queued') : state === 'steered' ? t('Steered') : state === 'stopped' ? t('Started, then stopped') : state === 'undelivered' ? t('Not delivered') : state === 'unconfirmed' ? t('Not confirmed')
       : state === 'resent' ? t('Sent again') : state === 'dismissed' ? t('Removed, not delivered')
-      : state === 'handed' ? t('Handed to the turn') : state === 'kept' ? t('Unread when stopped — goes with your next message') : state === 'read' ? t('Read after the Stop — it went with a later message') : frame ? t('Not delivered — handed back to VibeSpace') : t('Removed');
+      : state === 'handed' ? t('Handed to the turn') : state === 'kept' ? t('Unread when stopped — goes with your next message') : state === 'read' ? t('Read after the Stop — it went with a later message') : state === 'removed' && (msg.doubt === 'torn' || msg.doubt === 'exit') ? t('Not delivered') : frame ? t('Not delivered — handed back to VibeSpace') : t('Removed');
     // a countdown only while a timer exists, on THIS browser's clock (r6, the hub-clock law: ChatView turned the hub's `until`
     // into `localUntil` with the hub's `now` when the edit arrived; a restored page has no such pair and shows no seconds)
     const until = settling && !settling.running && Number(settling.localUntil) > 0 ? Number(settling.localUntil) : 0;
@@ -1397,6 +1397,8 @@ class ChatRenderers {
           : state === 'handed' ? t('Handed to the running turn — the agent reads it at its next tool call')
             : state === 'kept' ? t('Stop came before the agent read it. It stays in the conversation, and the next request the agent sends carries it — so there is no need to send it again')
               : state === 'read' ? t('The agent read this message after the Stop, in a later request — sending it again would repeat it')
+              : state === 'removed' && msg.doubt === 'torn' ? t('It did not reach the agent whole, so it did not run. Its words are back in the input box')
+              : state === 'removed' && msg.doubt === 'exit' ? t('The conversation ended before this message was handed to the agent')
               : frame ? t('Not delivered — handed back to VibeSpace') : t('Removed from the queue — it will not run');
     if (wait) { chip.dataset.waitSince = String(Number(wait.since)); chip.dataset.waitSubs = String(Math.max(0, Number(wait.subs) || 0)); chip.dataset.waitSays = 'chip'; chip.dataset.waitPress = waitPress; if (wait.working !== null && wait.working !== undefined && Number.isFinite(Number(wait.working))) chip.dataset.waitWorking = String(Math.max(0, Number(wait.working))); else delete chip.dataset.waitWorking; }   // B-f3d9 W4: the wrapper's «working», when its record gave it   // U2b: the view's one ticker keeps the title's age current (wait-words sayWait)
     if (state === 'queued' && typeof onSteer === 'function') {

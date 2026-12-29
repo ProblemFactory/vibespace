@@ -1224,7 +1224,7 @@ async function boot() {
   const refused = commandRefusal(cmd);
   if (refused) { notice('error', refused, 'spawn-failed'); finalizeExit(1); return; }
   startChild();
-  if (process.stdin.isTTY) process.stdin.setRawMode(true);
+  if (process.stdin.isTTY) { process.stdin.setRawMode(true); try { process.stdout.write(JSON.stringify({ type: '_stdin_ack', timestamp: Date.now(), reads: true }) + '\n'); } catch { } }   // «it reads»: the hub writes nothing before this word (src/server/input-road.js starts)
   process.stdin.setEncoding('utf8');
   process.stdin.resume();
   let stdinBuf = '';

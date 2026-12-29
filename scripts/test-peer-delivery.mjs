@@ -87,14 +87,14 @@ const activeSessions = new Map([[WID, {
   pty: { write: (s) => frames.push(s) },
 }]]);
 let cards = 0;
-const deliver = require(path.join(REPO, 'src/server/conversation-deliver.js')).create({
+const deliverer = (D) => D.create({
   dataDir,
   peerMsg: { findPeer: () => null, postToPeer: async () => ({ ok: false, reason: 'unused' }), postChannelEvent: async () => ({ ok: false }) },
   getHosts: () => null, getConvIndex: () => null,
   serverSetting: () => false, activeSessions,
   emitPeerCard: () => { cards++; return true; },
   log: () => { },
-});
+}), deliver = deliverer(require(path.join(REPO, 'src/server/conversation-deliver.js')));
 const r = await deliver.deliverToConversation(CID, 'Message from session "A": hello codex', { fromName: 'A', cardText: 'hello codex' });
 ok("a live codex session delivers on lane 'rpc-queue'", r.ok === true && r.lane === 'rpc-queue' && r.peerName === 'CxPeer', JSON.stringify(r));
 const frame = frames.length === 1 ? JSON.parse(frames[0]) : null;
@@ -123,6 +123,20 @@ ok("a notification is TAGGED kind:'notification' on the frame AND in the result"
   delete live._moveHold;
   const ra = await deliver.deliverToConversation(CID, 'after the hold');
   ok('…and once the hold is off it delivers again (the hold, not the session, refused it)', ra.ok === true && frames.length === 1, JSON.stringify(ra));
+  frames.length = 0;
+}
+// row B-fea9 (主开发 r19069 3): A CONVERSATION WHOSE NEW WRAPPER DOES NOT READ YET takes no frame: behind terminals that still keep lines a long one was cut, and it counted as delivered
+{
+  const IR = require(path.join(REPO, 'src/server/input-road.js')), live = activeSessions.get(WID);
+  IR.starts(live);
+  const rs = await deliver.deliverToConversation(CID, 'a brief of many words', { fromName: 'A' });
+  ok('row B-fea9: a conversation whose new wrapper does not read yet takes no frame. It is answered for as one whose wrapper has written nothing yet: not reachable, so whoever waits for it asks again, and any other keeps its words', rs.ok === false && frames.length === 0 && rs.notRunning === true && deliver.peerReachable(CID) === false, JSON.stringify(rs));
+  const CD = 'src/server/conversation-deliver.js', early = deliverer(mutantCopies('peer-delivery-early', REPO).load(CD, editAnchor(fs.readFileSync(path.join(REPO, CD), 'utf8'), 'if (isStarting(s)) continue;', '', CD), 'early')), re = await early.deliverToConversation(CID, 'a brief of many words');
+  ok('…RED (a copy that does not ask): the frame is written into it, and it counts as delivered', re.ok === true && frames.length === 1, JSON.stringify(re));
+  frames.length = 0;
+  IR.acked(live, { type: '_stdin_ack', reads: true });
+  const rr = await deliver.deliverToConversation(CID, 'a brief of many words');
+  ok('…and at its word it does', deliver.peerReachable(CID) === true && rr.ok === true && frames.length === 1, JSON.stringify(rr));
   frames.length = 0;
 }
 frames.length = 0;

@@ -28,7 +28,7 @@ const { vibespaceNoticeText, withoutNoticeHead } = require('../notification-send
 // channel-socket rung 0 was the third) handed the parent's frame to the fork's wrapper and the parent's turn to the fork's credential slot
 const { addressableId } = require('../claude-lock-capture.js');
 const { jumpHead, jumpLostText } = require('../jump-kill.js');   // B-60a0 U3: the agent's line a chat wrapper writes before a jump's words — the sent record names both spellings
-const { linkDownWord } = require('./input-road.js');   // r18753: a jump to a machine whose link is down is refused by name
+const { linkDownWord, isStarting } = require('./input-road.js');   // r18753: a jump to a machine whose link is down is refused by name
 const { overOf, namesJob } = require('./stash-handover.js');   // B-6b6b: a clear on what is kept of a frame that waits
 const belt = require('../agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a stashed message a recipient / the disk sees never carries a credential in the clear
 const stashSummary = require('../stash-summary.js'); const { kindOf: stashKindOf } = stashSummary; // PURE: an entry's kind (a peer's by its sender's name, VibeSpace's own by its path)
@@ -3128,6 +3128,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         if (s.mode !== 'chat' || !s.pty || (s.host && !far)) continue;   // B-60a0 U3 fence 7: a TERMINAL conversation has no chat wrapper — no level
         if (s._moveHold) continue;   // r11718 U2 (L1): a conversation being MOVED takes no frame — held (liveStateOf: cause 'moving')
         if (capsOf(s.backend).peerDelivery !== lane) continue;
+        if (isStarting(s)) continue;   // row B-fea9: its wrapper stands and does not read yet: as one that has not written what it serves — whoever waits for it asks again, and nothing is written, so nothing cut counts as delivered
         const wc = wrapperCaps(path.join(dataDir, 'session-buffers'), wid, s.socketPath);
         if (!takes(wc)) continue;
         return { wid, s, wc };

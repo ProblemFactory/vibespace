@@ -3211,8 +3211,10 @@ class ChatView {
    *  box, in front of words typed since, or the open edit's draft) and are said: `rewind-out` with the seconds left, `input-rejected`
    *  beside the hub's own error line. Said only by the box that sent it; a refused action gives its button back */
   _giveRefusedBack(msg) {
+    const over = msg && msg.code === 'send-refused' && msg.reason === 'no_session' ? this._chatInput?.sentWords?.(msg.msgId) : '';   // row B-fea9: the conversation is over, and nobody sees its box any more
     const put = this._chatInput?.refusedSend?.(msg && msg.msgId);
     if (!put) return null;
+    if (over && this.app?._wordsUnsent) { this.app._wordsUnsent(null, over); return put; }   // …the words are said whole, to be read and copied (they wait in the box of a Resume too)
     if (msg.code === 'rewind-out') this._sayRefusedSend(put, msg.left);
     else if (msg.code === 'connection-lost') { if (put !== 'action') this._chatInput.sayMaybeUnsent(put); }   // B-574d «big message»: held by a hub that is gone — it MAY not have gone
     else if (put === 'restored' || put === 'prefixed' || put === 'stashed') showToast((msg.code === 'send-refused' ? sendRefusedWords(msg) + ' ' : '') + (put === 'restored' ? t('Your message was not sent; it is back in the box.') : put === 'prefixed' ? t('Your message was not sent; it is back in the box, in front of what you typed since.') : t('Your message was not sent; it is in your draft, not in the queued message you are editing.'))
@@ -7400,6 +7402,15 @@ class ChatView {
     if (op.subtype === 'left-behind') { this._sayLeftBehind(op.data || {}); return; }
     if (op.subtype === 'rewind-kept-line' || op.subtype === 'rewind-kept-lines') { this._onKeptMeta(op); return; }   // B-437e U3: a kept line told live to every client; an attach's whole record
     if (op.subtype === 'queue-putback' && op.by === 'exit') { this._endPutBack(op); return; }
+    if (op.subtype === 'queue-putback' && op.by === 'torn') {   // row B-fea9: its line reached the wrapper torn
+      const said = [op.n > 0 ? t('A message did not reach the agent whole. Its words are back in the input box: send them again.') : t('A message that held only attachments did not reach the agent')];
+      if (op.back > 0) said.push(t('{k} picture(s) put back into the input box', { k: op.back }));
+      if (op.cut > 0) said.push(t('{m} message(s) came back shortened', { m: op.cut }));
+      if (op.images > 0) said.push(t('{k} attached image(s) were not put back — attach them again', { k: op.images }));
+      if (op.others > 0) said.push(t('{k} other attachment(s) were not put back — attach them again', { k: op.others }));
+      showToast(said.join(' · '), { type: 'error', duration: 6000 });
+      return;
+    }
     // r14953 (item 5): a message the input that waits (a restart, a reconnect) could not hold — refused at its bound, put back, said
     // B-4f35: «unread» — the agent on another machine lives and did not take it in
     if (op.subtype === 'queue-putback' && (op.by === 'held' || op.by === 'full' || op.by === 'unread' || op.by === 'mode') && (op.n > 0 || op.acts > 0 || op.images > 0 || op.alone > 0 || op.others > 0)) {
@@ -10049,6 +10060,9 @@ class ChatView {
         try { track('event', 'chat-action-refused', this._telemDetail(msg.code)); } catch {}
         return;
       }
+      // row B-fea9: nor is a start that takes long (said once, from the third second on), or one that did not say that it reads: what waited for it was sent at the bound
+      if (msg.code === 'start-waits') { this._renderers.appendSystem(t('The agent is still starting. What you sent waits here and goes to it as soon as it is ready.')); return; }
+      if (msg.code === 'start-unsaid') { this._renderers.appendSystem(t('The agent has not said that it is ready yet. What you sent has been passed on to it now. If no answer comes, send it again.')); return; }
       // 主开发 r15374 (9): a pick that waits for the next connection is no refusal — the running line stays, the chip keeps the pick, one line says it
       if (msg.code === 'mode-waits') { this._renderers.appendSystem(t('The new permission mode has not reached the agent yet: it goes with the next connection, before what was typed after it.')); return; }   // row B-b79a
       if (msg.code === 'model-waits') { this._renderers.appendSystem(t('The new model has not reached the agent yet: it goes with the next connection.')); return; }

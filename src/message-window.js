@@ -476,6 +476,14 @@ class MessageWindow {
   /** what the hub brought back of the pictures of that put-back (src/server/queue-putback.js `bring`), ahead of its record: the toast counts by it */
   notePicturesBack(dropId, got) { this._picsBack = { ...got, dropId }; }
 
+  /** a message that its wrapper refused as torn, or never read before its end (row B-fea9), was removed by nobody: its bubble says that it was not delivered (`why`: torn | exit) */
+  _saysTorn(msgId, why, emit) {
+    const id = this.userMessageIds ? this.userMessageIds.get(String(msgId || '')) : null, m = id ? this.messageIndex.get(id) : null;
+    if (!m || m.queueState !== 'removed') return;
+    m.doubt = why;
+    if (emit) this._emit({ op: 'edit', id: m.id, fields: { queueState: 'removed', doubt: why } });
+  }
+
   /** STOP PUT THE DROPPED QUEUE BACK (lane stop-refills-composer — src/queue-putback.js): ONE implementation for every
    *  harness. The wrapper's `queue_dropped` record (any of its envelopes — the subclass hands the raw record, the ONE
    *  extractor validates it) marks each put-back row's bubble 'removed' (already so on codex/acp from the per-item
@@ -488,6 +496,7 @@ class MessageWindow {
     const d = queueDroppedOf(record);
     if (!d) return;
     for (const it of d.items) this._stampQueueChip(it.msgId, it.started ? 'stopped' : 'removed', emit);
+    if (d.by === 'torn' || d.by === 'exit') for (const it of d.items) this._saysTorn(it.msgId, d.by, emit);   // (one that a Stop took out was removed; one whose conversation ended was not delivered, whoever gives it back)
     // claude (lane claude-steer-inject r2): the handed frames' chips come from THIS record — read, or kept by the CLI
     for (const id of d.landedIds || []) this._stampQueueChip(id, 'steered', emit);
     for (const id of d.keptIds || []) this._stampQueueChip(id, 'kept', emit);
@@ -496,7 +505,7 @@ class MessageWindow {
     if (seen.includes(d.dropId)) return;
     seen.push(d.dropId); if (seen.length > 32) seen.shift();
     const facts = putbackNotice(d, this._picsBack && this._picsBack.dropId === d.dropId ? this._picsBack : null);
-    if (emit && (facts.n || facts.images || facts.alone || facts.others || facts.cut || facts.omitted || facts.kept || facts.landed || facts.acts)) this._emit({ op: 'meta', subtype: 'queue-putback', dropId: d.dropId, ...facts, ...(['exit', 'held', 'full', 'unread', 'mode'].includes(d.by) ? { by: d.by } : {}) }); // nothing to say ⇒ no toast (started ⊆ n); r14953 (item 5): «held» — the input that waits was at its bound; B-a134: «full» — the Codex wrapper's, whose link may stand; B-b79a: «mode» — the agent did not take the mode it was typed in; B-4f35: «unread» — its machine says the agent did not take it
+    if (emit && (facts.n || facts.images || facts.alone || facts.others || facts.cut || facts.omitted || facts.kept || facts.landed || facts.acts)) this._emit({ op: 'meta', subtype: 'queue-putback', dropId: d.dropId, ...facts, ...(['exit', 'held', 'full', 'unread', 'mode'].includes(d.by) ? { by: d.by } : {}), ...(d.by === 'torn' ? { by: 'torn' } : {}) }); // nothing to say ⇒ no toast (started ⊆ n); r14953 (item 5): «held» — the input that waits was at its bound; B-a134: «full» — the Codex wrapper's, whose link may stand; B-b79a: «mode» — the agent did not take the mode it was typed in; B-4f35: «unread» — its machine says the agent did not take it
   }
 
   // Session-state reads the attach payload asks every normalizer for; a

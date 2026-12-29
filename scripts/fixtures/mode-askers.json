@@ -71,7 +71,7 @@
   "src/server/resume-line.js": {"wm.mode === 'chat'": {"form": 1}},
   "src/server/rewind-files-door.js": {"(session.mode !== 'chat'": {"verb": 1}},
   "src/server/rewind-requests.js": {"(session.mode !== 'chat'": {"verb": 1}},
-  "src/server/session-stdout.js": {"session.mode === 'chat'": {"form": 1}, "(session.mode === 'chat'": {"form": 5}, "session.mode !== 'chat'": {"form": 1}},
+  "src/server/session-stdout.js": {"session.mode === 'chat'": {"form": 2}, "(session.mode === 'chat'": {"form": 5}, "session.mode !== 'chat'": {"form": 1}},
   "src/server/short-load.js": {"session.mode !== 'chat'": {"verb": 1}},
   "src/server/task-groups-wiring.js": {"s.mode === 'chat'": {"verb": 1}},
   "src/server/team-wiring.js": {"s.mode === 'chat'": {"form": 1}},

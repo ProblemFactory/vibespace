@@ -1563,7 +1563,8 @@ function registerWsHandler(wss, ctx) {
         }
         // row B-b79a: …and what the person PICKS behind it does too: in front of it, a message would run in what was picked after it was typed. A narrower mode waits for nothing
         const nth = data?.type === 'set-permission-mode' ? require('./server/input-road.js').nthAct() : undefined;   // …its place among the person's acts, once and here: a card answered while it waits is the later one
-        const pick = data && PICKS.has(data.type) && sendUserInput && typeof sendUserInput.behind === 'function' ? sendUserInput.behind(data.sessionId, data.type === 'set-permission-mode' ? { mode: data.mode, by: data.by, nth } : {}) : null;
+        // (…a goal and a review as well, row B-fea9: they open a turn of their own, and the message typed before them comes first)
+        const pick = data && (PICKS.has(data.type) || (data.type === 'set-goal' && data.action !== 'status') || data.type === 'review-start') && sendUserInput && typeof sendUserInput.behind === 'function' ? sendUserInput.behind(data.sessionId, data.type === 'set-permission-mode' ? { mode: data.mode, by: data.by, nth } : {}) : null;
         if (pick && (!(await pick) || refusedUnread(data) || refusedMoving(data) || refusedOver(data))) return;   // a narrower mode went ahead of it, a card switched the mode after it, or the conversation takes nothing any more
         try { await handleMessage(data, nth); }
         finally { if (held) sendHeldEnds(held, ws, data.sessionId, data.msgId, data.answered); }   // …and what became of it, wherever its page stands now — a send that threw waits no more either

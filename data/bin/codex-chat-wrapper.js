@@ -1683,6 +1683,7 @@ async function readAccountLimits(onDemand = false) {
 //   · NOTHING IS STARTED by it: the frames a person sent meanwhile wait at the ready gate as before.
 const THREAD_START_TIMEOUT_MS = Math.max(50, Number(process.env.VIBESPACE_CODEX_START_TIMEOUT_MS) || 120000);   // a suite shortens it
 let resumeLoad = null;   // { startedAt, bytes, done, reject } while a resume / fork loads
+const atGate = new Set();   // …the messages themselves (row B-fea9): an app-server that ends before it is ready took none of them
 let heldMessages = 0, readySettled = false;   // r12958 (5): chat messages waiting at the ready gate; the gate's own settling
 function resumeLoadRecord(state, extra = {}) {
   if (!resumeLoad) return;
@@ -2350,6 +2351,7 @@ function heldBack(exit = false) {
   if (exit) for (const c of heldPeers) emitTaskEvent('peer_message_result', { ok: false, reason: 'the agent ended while it waited for ' + c.wait, text: c.text, fromName: c.fromName, kind: c.peerKind, maybe: c.maybe, mode: c.card ? 'undelivered' : undefined });   // (`mode`: a notice on its way has had no answer yet, and this is it)
   if (exit) heldPeers.clear();
   if (exit) for (const m of inPlace) notDone(m, 'end');
+  if (exit) for (const m of atGate) { const n = normalizeChatInput(m.text || ''); heldRows.push(rowOf(m, { text: n.text || '', files: [...n.attachments, ...(m.attachments || [])], msgId: asString(m.msgId), from: asString(m.origin), under: currentPermission })); }   // row B-fea9: they stood in the chat as if they had gone
   // …and the words of what a Stop had taken out and not given back yet, and of a row whose turn it was to end, unless that turn is over
   if (exit) for (const d of drainedRows.splice(0).reverse()) if (d.row && !completedTurns.has(cidTurns.get(d.cid))) takenOut.splice(d.at, 0, { ...d.row, started: true });
   const out = exit ? takenOut.splice(0) : [];
@@ -4518,8 +4520,8 @@ async function handleInput(msg, own = false, under = currentPermission) {   // `
   if (msg.type === 'set-permission-mode') { await setPermissionMode(msg.mode); return; }   // taken as it comes, whatever waits: what came in before it carries its own (`standing`)
   // r12958 (5): a message held at the gate while a resume loads is COUNTED — if the load ends, its end says how many were not sent
   if (own) { const held = msg.type === 'chat-input' && !readySettled;   // …once: one a command makes (`/model x`) would let what is typed behind the command by
-    if (held) heldMessages++;
-    try { await readyPromise; } finally { if (held) heldMessages--; } }
+    if (held) { heldMessages++; atGate.add(msg); }
+    try { await readyPromise; } finally { if (held) { heldMessages--; atGate.delete(msg); } } }
   // r14581: THE KILL A HELD FRAME BELONGS TO is read where the frame MEETS the hold, before its wait — after it the hold is gone (r14408's
   // read in takeJumpFrame came after this wait and was always none) — and handed on to takeJumpFrame
   const metHold = jumpRestartHold ? jumpRestartHold.entry : null;
@@ -5542,7 +5544,7 @@ async function boot() {
 
   // Match the Claude wrapper: raw mode avoids PTY line buffering/truncation
   // when the server sends large JSON lines (for example base64 image turns).
-  if (process.stdin.isTTY) process.stdin.setRawMode(true);
+  if (process.stdin.isTTY) { process.stdin.setRawMode(true); try { process.stdout.write(JSON.stringify({ type: '_stdin_ack', timestamp: Date.now(), reads: true }) + '\n'); } catch { } }   // «it reads»: the hub writes nothing before this word (src/server/input-road.js starts)
   process.stdin.setEncoding('utf8');
   process.stdin.resume();
   process.stdin.on('data', (chunk) => {
@@ -5601,6 +5603,7 @@ async function boot() {
 
 boot().catch((err) => {
   if (err && typeof err === 'object') err.bootFailed = true;   // r12958 (5): the held frames' own catch says nothing of it
+  heldBack(true);   // row B-fea9: …and what waited at the gate goes back, before the gate lets it go (this road never comes to finalizeExit)
   markReadyFailed?.(err);
   log(`boot failed: ${err.message}\n${err.stack || ''}`);
   if (!err.resumeEnded) record('event_msg', { type: 'task_failed', error: err.message });   // a resume's end is said by its own record (r12881)
