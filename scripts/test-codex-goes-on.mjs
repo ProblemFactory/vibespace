@@ -3,14 +3,14 @@
 // here as rows of the walk (src/discovery-facts.js listOpenCodexRolloutHolders), and the real asker, its bells and the real rule stand over them (src/server/codex-here.js, frontAnswer). No program is started, no file of anybody is read, and the clock moves by hand:
 //   ① the table: what is in front, and how it came there · ② a new one at the command, before anybody has spoken · ③ each bell alone · ④ a branch, an older one brought back, and the way home · ⑤ a helper, a program inside, a version without locks · ⑥ a start of the hub ·
 //   ⑦ what a person left the one before out of · ⑧ a Restart of one nobody has spoken in · ⑨ who else asks: a start elsewhere, the readers of Claude's own record · ⑩ at rest nothing is asked
-// The front itself, read of a real process, and the first conversation of a terminal: scripts/test-codex-front.mjs. Beside a rule, a copy of the product without it, red for it.
+// The front itself, read of a real process, and the first conversation of a terminal: scripts/test-codex-front.mjs; the account pool's restart beside such a terminal: scripts/test-pool-restart-beside-a-fork.mjs ㉖. Beside a rule, a copy of the product without it, red for it.
 import { scratch, anchored } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
-import { quietly, idOf, told, hubAgain, worldsIn } from './lib/goes-on-world.mjs';
+import { quietly, idOf, told, hubAgain, worldsIn, NOT_CARRIED } from './lib/goes-on-world.mjs';
 
 const REPO = path.resolve(new URL('..', import.meta.url).pathname), require = createRequire(import.meta.url), ROOT = scratch('codex-goes-on'), { ok, report } = checker({ whole: true });
 const J = JSON.stringify, read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8'), same = (a, b) => J(a) === J(b);
@@ -75,6 +75,8 @@ console.log('— ② A NEW ONE, AT THE COMMAND');
   const run = async (tag, o) => { const t = await terminal(tag, o), first = t.w.listed(t.A), Y = t.c.begins(); await t.pass(2000); const at = [...t.stands(), t.s.claudeSessionId, idOf(t.s) === Y, CS.restsCodex(t.s), (t.s._letGoThreads || []).includes(t.A), t.w.listed(Y).length], rec = t.w.records.get(t.s.sockName); t.c.speaks(Y); const p = await t.prompt(Y); return { t, Y, first, at, kept: [rec.claudeSessionId, rec.backendSessionId === Y, rec.nextWaits], heard: p, has: t.w.listed(Y), left: t.w.listed(t.A), rests: CS.restsCodex(t.s), named: t.w.saved(Y)[1] }; };
   const r = await run('new'); ok(same(r.at, ['own', 'waits', null, true, true, true, 0]) && same(r.kept, [null, true, true]), 'a new conversation begun in it is the window\'s at the command, before anybody has spoken: the one before is let go, the id stands in Codex\'s own field alone, it is in no Task Group yet, and it is known that there is nothing to bring back', { at: r.at, kept: r.kept });
   ok(same(r.first, ['Harbour', 'Lighthouse']) && same(r.heard, ['Harbour', 'Lighthouse']) && same(r.has, ['Harbour', 'Lighthouse']) && same(r.left, ['Harbour', 'Lighthouse']) && r.rests === false && r.named === 'The pier', 'at its first message it has the groups its window was started in, is told of them anew, and has the name its start gave; the one before keeps its own', { heard: r.heard, has: r.has, left: r.left, named: r.named });
+  const h = await terminal('by-hand'); h.w.tg.bind(h.w.gid.Quay, `codex:${h.A}`); const Y3 = h.c.begins(); await h.pass(2000); h.c.speaks(Y3); const words = await quietly(async () => { const p = h.w.prompt('sess-1', Y3); await h.w.clk.pass(5); return p; }), listing = (k) => h.w.tg.listing(k);
+  ok(words.includes(NOT_CARRIED) && same(W.wentOn(h.s, listing), { was: h.A, hand: ['Quay'] }) && W.wentOn({ ...h.s, backend: 'claude' }, listing).hand.length === 0, 'a group that the one before was put in by hand is not the next one\'s: its agent is told so at its first message, and the window says it, by Codex\'s own key', { hand: W.wentOn(h.s, listing) });
   const old = await run('new-red', { HUBS: cutOf(STAND, "const W = require('../window-standing.js');", "const W = { ...require('../window-standing.js'), byLocks: () => false, standsFor: require('../window-standing.js').byRecord };", 'not-followed') });
   ok(same(old.at.slice(0, 2), ['A', null]) && !old.has.length && !old.heard.length, 'RED, as before this step: the window goes on as the conversation before, and the next one is in no group and hears of none', { at: old.at, has: old.has, heard: old.heard });
 }
@@ -134,7 +136,6 @@ console.log('— ⑧ A RESTART OF ONE NOBODY HAS SPOKEN IN');
   const t = await terminal('restart'), Y = t.c.begins(); await t.pass(2000); const as = W.startAsNow({ ...t.s, _startAs: { model: 'm' } }), red = cutOf(RULE, 'const own = n || s._nextWaits === true ? null : heldIdOf(s)', 'const own = n ? null : heldIdOf(s)', 'after-the-empty-one').startAsNow({ ...t.s, _birthBind: null, _startAs: { model: 'm' } });
   ok(CS.restsCodex(t.s) && as.after === `codex:${t.A}` && same(as.ran, [Y]) && W.startAsNow({ ...t.s, _birthBind: null, _startAs: { model: 'm' } }).after === `codex:${t.A}` && red.after === `codex:${Y}`, 'the new one comes after the last conversation that somebody spoke in, whose Task Groups it follows, and is left out with the empty one (RED: after the empty one, which was in no group)', { as, red });
   ok(!CS.restsCodex({ backend: 'claude', mode: 'terminal', _nextWaits: true }) && !CS.restsCodex({ backend: 'codex', mode: 'terminal', host: 'm1', _nextWaits: true }) && !CS.restsCodex({ ...t.s, _nextWaits: false }), 'that is said of a Codex terminal of this computer alone, and only till somebody has spoken');
-  const pe = read('src/server/usage-pool-engine.js'), sites = pe.split('nothingToResume(').length - 1; ok(sites === 4 && /const nothingToResume = \(s\) => require\('\.\.\/codex-session-store\.js'\)\.restsCodex\(s\);/.test(pe), 'the pool\'s own restart asks it at its four places: what it would bring back is not there', sites);
 }
 
 console.log('— ⑨ WHO ELSE ASKS');

@@ -5,6 +5,8 @@
 // test-pool-never-bill-engine-restarts, moved word for word (主开发 r16334: with them that suite read over nine seconds); the helpers are of the one world
 // scripts/pool-never-bill-world.mjs, the patched copies its own.
 import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
+import fs from 'node:fs';
+import path from 'node:path';
 import './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already
 import { copiesCensus } from './mutant-copy.mjs';
 import { require, REPO, fail, pass, ck, quietSync, LIVE, PAYING, ENG_REL, engMod, M, engText, holder, cold, conv, target, countOf, countOfKey, until, page, pageSaysYes } from './pool-never-bill-world.mjs';
@@ -73,7 +75,8 @@ console.log('㉔ the pool\'s restart beside a waiting fork');
 console.log('㉕ …and beside an open terminal that runs the conversation, or may (row B-0848)');
 {
   // `named` = what its program's own lock names; `left` = the conversation it held is proven left; until then it may still run that one
-  const TERM = (fact) => ({ _webuiId: 'sess-rs-t9', name: 'Pier window', backend: 'claude', mode: 'terminal', host: null, claudeSessionId: null, backendSessionId: null, clients: new Map(), _nobody: { was: null, named: null, left: false, why: 'older', since: 1, ...fact } });
+  const TERM = (fact) => ({ _webuiId: 'sess-rs-t9', name: 'Pier window', backend: 'claude', mode: 'terminal', host: null, claudeSessionId: null, backendSessionId: null, clients: new Map(), ...(fact.open ? { backend: 'codex', backendSessionId: 'c-in-front', _letGoThreads: [fact.open] } : { _nobody: { was: null, named: null, left: false, why: 'older', since: 1, ...fact } }) });   // (`open`: a Codex terminal that has another one in front and that one open still)
+  const RUNS_IT = (c) => ({ named: c, left: true }), OPENS_IT = (c) => ({ open: c });
   // a restart asked of a page and not made yet holds one slot of the ceiling, until that page makes it or it is given back
   const heldOfKey = (w, key) => { const v = w.eng.spendGuard.authorize({ reason: 'pool-restart', session: null, identity: { key, name: key }, hold: false }); return v && v.inFlight ? v.inFlight.identity : -1; };
   // asked first, before a page is handed the restart
@@ -86,8 +89,8 @@ console.log('㉕ …and beside an open terminal that runs the conversation, or m
     ck(`㉕ a terminal proven to have left it holds nothing: its page is asked as ever (${gone.sent}), and one restart is held for it (${gone.held})`, gone.sent === 1 && gone.waits === '' && gone.marked && gone.held === 1 && gone.said === 0, gone);
     ck(`㉕ RED: a hub that does not look asks the page (${red.sent}), and the conversation stands as being restarted for a restart the page cannot make (${red.marked})`, red.sent === 1 && red.marked, red); }
   // …and at the page's last question, the instant before it would end the conversation: it was brought back inside the terminal since the page was asked. A list a person's own choice in the pool's row hands to its page leaves such a one out: with no mark the page would ask no last question, and its own list may be a moment behind
-  const atYes = (E) => { const p = page(), w = cold(E, { extra: { wss: { clients: new Set([p]) } } }), sid = 'sess-rs-t5', s = conv(w, sid, { page: p }), c0 = countOfKey(w, w.id.Q); quietSync(() => w.eng.sendColdRestart(w.P, target(sid, { to: w.id.Q }))); const asked = !!s._heldRestartAskedAt, heldAsk = heldOfKey(w, w.id.Q);
-    w.sessions.set('sess-rs-t9', TERM({ named: 'c-' + sid, left: true })); const yes = quietSync(() => pageSaysYes(w, p));
+  const atYes = (E, by = RUNS_IT) => { const p = page(), w = cold(E, { extra: { wss: { clients: new Set([p]) } } }), sid = 'sess-rs-t5', s = conv(w, sid, { page: p }), c0 = countOfKey(w, w.id.Q); quietSync(() => w.eng.sendColdRestart(w.P, target(sid, { to: w.id.Q }))); const asked = !!s._heldRestartAskedAt, heldAsk = heldOfKey(w, w.id.Q);
+    w.sessions.set('sess-rs-t9', TERM(by('c-' + sid))); const yes = quietSync(() => pageSaysYes(w, p));
     const r = { asked, heldAsk, yes, marked: !!s._heldRestartAskedAt, counted: countOfKey(w, w.id.Q) - c0, held: heldOfKey(w, w.id.Q), said: w.notices.filter((n) => /-waitsOpenTerminal-\d+$/.test(n.key) && n.text.includes('“Pier window”')).length };
     const other = 'sess-rs-t6', o = conv(w, other); w.sessions.set('sess-rs-t8', { ...TERM({ named: 'c-' + other, left: true }), _webuiId: 'sess-rs-t8' }); const third = 'sess-rs-t7', n0 = w.notices.length; conv(w, third); const handed = quietSync(() => w.eng.claimColdRestarts([...target(other, { to: w.id.Q }), ...target(third)])).map((t) => `${t.serverId}${t.asked ? '' : ' unasked'}`);
     const bare = w.sessions.get('sess-rs-t8'), bareTo = quietSync(() => w.eng.claimColdRestarts([{ ...target('sess-rs-t8')[0], backendSessionId: null }])).map((t) => `${t.serverId}${t.asked ? ' asked' : ''}`);   // (a terminal that is nobody has no id)
@@ -98,20 +101,40 @@ console.log('㉕ …and beside an open terminal that runs the conversation, or m
       ck(`㉕ …and the terminal itself, which is nobody and has no id: no page can restart it, so it is not marked as being restarted (${now.bare.join()})`, now.bare.join() === 'sess-rs-t8,false', now.bare); ck(`㉕ RED: marked all the same, the pool leaves it alone for ten minutes, for a restart nobody makes (${noId.join()})`, noId.join() === 'sess-rs-t8,true', noId); }
     ck(`㉕ RED: without that look the page is told yes, ends it, and its new start would be refused (${red.yes}, counted ${red.counted}); and both are handed over (${red.handed.join()})`, red.yes === true && red.counted === 1 && red.handed.join() === 'sess-rs-t6,sess-rs-t7' && red.names === 0, red); }
   // …asked again at its place's own start: it was brought back inside the terminal while its place waited
-  const inPlace = async (E) => { const w = cold(E, { road: { maxStarts: 1, perAskerMax: 5 } }), a = 'sess-rs-t2', b = 'sess-rs-t3'; conv(w, a); conv(w, b); const cb0 = countOf(w, b);
+  const inPlace = async (E, by = RUNS_IT) => { const w = cold(E, { road: { maxStarts: 1, perAskerMax: 5 } }), a = 'sess-rs-t2', b = 'sess-rs-t3'; conv(w, a); conv(w, b); const cb0 = countOf(w, b);
     let release = null; holder.road.reopen = (item) => new Promise((res) => { holder.road.reopened.push({ key: item.sessionKey }); release = () => res({ ok: true }); });
     quietSync(() => w.eng.sendColdRestart(w.P, [...target(a), ...target(b)])); await until(() => holder.road.reopened.length === 1);
-    w.sessions.set('sess-rs-t9', TERM({ named: 'c-' + b, left: true })); release(); await until(() => holder.road.ended.length > 1, 300);
+    w.sessions.set('sess-rs-t9', TERM(by('c-' + b))); release(); await until(() => holder.road.ended.length > 1, 300);
     return { ended: holder.road.ended.slice(), lives: w.sessions.has(b), counted: countOf(w, b) - cb0, asked: Number((w.sessions.get(b) || {})._heldRestartAskedAt) || 0 }; };
   { const now = await inPlace(engMod), red = await inPlace(M.load(ENG_REL, anchored(engText, '  if (mayRun) { try {', '  if (false) { try {', 'asked again at its place'), 'restart-beside-an-open-terminal'));
     ck(`㉕ a conversation brought back in a terminal while its place waited is not ended by its place's start (ended: ${now.ended.join(',')}), nothing is counted for it (${now.counted}: the first's alone), and the next pass may ask again`, now.ended.join() === 'sess-rs-t2' && now.lives && now.counted === 1 && now.asked === 0, now);
     ck(`㉕ RED: a start that does not look ends the conversation (${red.ended.join(',')})`, red.ended.includes('sess-rs-t3'), red); }
   // …and the press on a terminal conversation that pays names the terminal in place of a move
-  const press = (E) => { const w = cold(E, { scene: { D: PAYING, Q: LIVE } }), sid = 'sess-rs-t4'; conv(w, sid, { mode: 'terminal' }); quietSync(() => w.eng.sendColdRestart(w.P, target(sid, { to: w.id.Q }))); w.sessions.set('sess-rs-t9', TERM({ named: 'c-' + sid, left: true }));
+  const press = (E, by = RUNS_IT) => { const w = cold(E, { scene: { D: PAYING, Q: LIVE } }), sid = 'sess-rs-t4'; conv(w, sid, { mode: 'terminal' }); quietSync(() => w.eng.sendColdRestart(w.P, target(sid, { to: w.id.Q }))); w.sessions.set('sess-rs-t9', TERM(by('c-' + sid)));
     const p = w.eng.terminalMovePlan('claude:c-' + sid); return [p.sid, p.code || 'offered', p.window || ''].join(); };
   { const now = press(engMod), red = press(M.load(ENG_REL, anchored(engText, "s.claudeSessionId || s.backendSessionId, { but: sid, on: s.host || null }); if (may) return", "s.claudeSessionId || s.backendSessionId, { but: sid, on: s.host || null }); if (false) return", 'the press unanswered'), 'offered-beside-an-open-terminal'));
     ck(`㉕ the press names the terminal that runs it (${now})`, now === 'sess-rs-t4,in-terminal,Pier window', now);
     ck(`㉕ RED: without the look the move is offered, and its new start would be refused (${red})`, red === 'sess-rs-t4,offered,', red); }
+
+  console.log('㉖ …and beside a Codex terminal that has it open behind another one (row B-9a0f, 主开发 r18969)');
+  // Codex lets go of no conversation it had open before it ends: ended for a new account, this one could not be begun anew beside it. The same question answers at the four places; its copy without that knowledge is the red of each
+  const RULE = 'src/window-standing.js', deaf = M.write(RULE, anchored(fs.readFileSync(path.join(REPO, RULE), 'utf8'), ' || by((s) => holdsOpen(s, id)) : null;', ' : null;', 'let go is gone'), 'let-go-is-gone'), ASK = "require('../window-standing.js').windowMayRun(", unknowing = M.load(ENG_REL, anchored(engText, ASK, `require(${JSON.stringify(deaf)}).windowMayRun(`, 'the four places', { count: 4 }), 'beside-an-open-codex-terminal');
+  { const fact = OPENS_IT('c-sess-rs-t1'), now = atPage(engMod, fact), red = atPage(unknowing, fact);
+    ck(`㉖ no page is asked to restart it (${now.waits}), nothing is counted or held for it, and its window says which terminal`, now.sent === 0 && now.waits === 'in-terminal Pier window' && !now.marked && now.counted === 0 && now.held === 0 && now.said === 1, now);
+    ck(`㉖ RED: the page is asked (${red.sent}), for a restart whose start would be refused`, red.sent === 1 && red.marked, red); }
+  { const now = atYes(engMod, OPENS_IT), red = atYes(unknowing, OPENS_IT);
+    ck(`㉖ a page that was asked before is told no at its last question (${now.yes}), and what was held is given back (${now.heldAsk} → ${now.held})`, now.asked && now.yes === false && !now.marked && now.counted === 0 && now.held === 0 && now.said === 1, now);
+    ck(`㉖ RED: it is told yes, and ends it (${red.yes}, counted ${red.counted})`, red.yes === true && red.counted === 1, red); }
+  { const now = await inPlace(engMod, OPENS_IT), red = await inPlace(unknowing, OPENS_IT);
+    ck(`㉖ gone on from while its place waited, it is not ended by its place's start (ended: ${now.ended.join(',')})`, now.ended.join() === 'sess-rs-t2' && now.lives && now.counted === 1 && now.asked === 0, now);
+    ck(`㉖ RED: it is ended (${red.ended.join(',')})`, red.ended.includes('sess-rs-t3'), red); }
+  { const now = press(engMod, OPENS_IT), red = press(unknowing, OPENS_IT);
+    ck(`㉖ the press names that terminal in place of a move (${now}) · RED: the move is offered (${red})`, now === 'sess-rs-t4,in-terminal,Pier window' && red === 'sess-rs-t4,offered,', { now, red }); }
+  // A CODEX TERMINAL THAT HAS JUST BEGUN ANOTHER CONVERSATION, and nobody has spoken in that one: it has an id and no file, so its resume would fail and the terminal be gone
+  const empty = (E, waits = true) => { const p = page(), w = cold(E, { scene: { D: PAYING, Q: LIVE }, extra: { wss: { clients: new Set([p]) } } }), sid = 'sess-rs-u1', s = conv(w, sid, { mode: 'terminal', page: p }); Object.assign(s, { backend: 'codex', claudeSessionId: null, backendSessionId: 'c-' + sid, _nextWaits: waits });
+    const r = quietSync(() => w.eng.sendColdRestart(w.P, target(sid, { to: w.id.Q }))), plan = w.eng.terminalMovePlan(`codex:c-${sid}`); return [r.waits.map((x) => x.why).join() || 'asked', plan.code || 'offered', !!s._heldRestartAskedAt].join(); };
+  { const now = empty(engMod), spoken = empty(engMod, false), red = empty(M.load(ENG_REL, anchored(engText, "const nothingToResume = (s) => require('../codex-session-store.js').restsCodex(s);", 'const nothingToResume = () => false;', 'its file is not asked'), 'restart-of-nothing'));
+    ck(`㉖ it is not restarted by the pool, nor is a move offered (${now}); once somebody has spoken it is as any (${spoken}) · RED: its page is asked, or a move offered (${red})`, now === 'no-id,no-id,false' && spoken !== now && red === spoken, { now, spoken, red }); }
 }
 
 for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 12, label: 'restart-beside-a-fork: ' })) ck(r.name, r.pass);

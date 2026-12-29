@@ -718,7 +718,7 @@ const firstOfNext = new WeakSet();   // the requests that are the first prompt o
 /** …and what that conversation hears once, beside what the start gave: a group the one before it was put in is not its own. `groups` = the ones it is in; '' = there is none */
 function notCarriedWords(s, groups) {
   const before = Array.isArray(s._letGoThreads) ? s._letGoThreads[s._letGoThreads.length - 1] : null, mine = new Set(groups.map((g) => g.id));
-  const left = before && typeof tasks.listing === 'function' ? tasks.listing(`claude:${before}`).filter((g) => !mine.has(g.id)) : []; if (!left.length) return '';
+  const left = before && typeof tasks.listing === 'function' ? tasks.listing(`${s.backend || 'claude'}:${before}`).filter((g) => !mine.has(g.id)) : []; if (!left.length) return '';
   const one = left.length === 1, said = left.slice(0, 5).map((g) => `"${g.title}"`).join(', ') + (left.length > 5 ? ` and ${left.length - 5} more` : '');
   return `<vibespace-window-notice>\nThis conversation began in a ${WS.saysFor(s) ? 'chat' : 'terminal'} that ran another one before it. That one was put in the Task Group${one ? '' : 's'} ${said}; this one is not in ${one ? 'it' : 'them'}. The user can add it there.\n</vibespace-window-notice>`;
 }

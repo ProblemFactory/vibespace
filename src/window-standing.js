@@ -356,7 +356,7 @@ function standingShown(s, now = Date.now()) {
  *  start gave is owed to the next one too, those are not */
 function wentOn(s, listing = () => []) {
   const was = goneOn(s) && Array.isArray(s._letGoThreads) ? s._letGoThreads[s._letGoThreads.length - 1] : null; if (!was) return null;
-  const given = new Set([s._initialGroupId, ...(s._initialGroupIds || [])]), hand = listing(`claude:${was}`).filter((g) => !given.has(g.id)).map((g) => g.title).slice(0, 5);
+  const given = new Set([s._initialGroupId, ...(s._initialGroupIds || [])]), hand = listing(`${s.backend || 'claude'}:${was}`).filter((g) => !given.has(g.id)).map((g) => g.title).slice(0, 5);
   return { was, hand };
 }
 
