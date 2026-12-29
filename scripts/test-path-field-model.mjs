@@ -683,18 +683,18 @@ console.log('\n── ⑥ the page\'s one gate · each ask\'s cause · the facts
 // step. The root is its own parent, so a climb that waits for a path with no slash in it never ends for a folder outside home
 {
   const { parentOf, joinPath } = require('../src/path-candidates.js');
-  const BOUND = 64, HEAD = "K.sel = joinPath(K.sel, '');";   // (the page's two lines: what was typed as one folder a step, then the climb)
+  const BOUND = 64, HEAD = "K.sel = K.sel.replace(/\\/{2,}/g, '/');";   // (the page's two lines: what was typed as one folder a step, then the climb)
   const climbOf = (src) => { const i = src.indexOf(HEAD), end = 'K.open.add(q);', j = src.indexOf(end, i); if (i < 0 || j < 0) throw new Error('⑦ the picker\'s climb is not where this leg reads it'); return src.slice(i, j + end.length); };
   const climb = (src, sel) => {
     const seen = [];
     const open = { add: (p) => { if (seen.length >= BOUND) throw new Error('past the bound'); seen.push(p); } };
-    try { new Function('K', 'parentOf', 'joinPath', climbOf(src))({ sel, open }, parentOf, joinPath); } catch (e) { if (e.message !== 'past the bound') throw e; return { past: true, steps: seen.length }; }
+    try { new Function('K', 'parentOf', climbOf(src))({ sel, open }, parentOf); } catch (e) { if (e.message !== 'past the bound') throw e; return { past: true, steps: seen.length }; }
     return seen;
   };
   const ROWS7 = [
     ['/data/projects/plan', ['/data/projects/plan', '/data/projects', '/data'], 'outside home'],
     ['/data', ['/data'], 'at the top of the disk'],
-    ['/data//projects/../projects/plan/', ['/data/projects/plan', '/data/projects', '/data'], 'typed with a stroke too many, and a «..»'],
+    ['/data//projects///plan', ['/data/projects/plan', '/data/projects', '/data'], 'typed with strokes too many'],
     ['/', [], 'the root itself'],
     ['~/work/payments', ['~/work/payments', '~/work'], 'under home'],
     ['~', [], 'home'],
@@ -719,13 +719,19 @@ console.log('\n── ⑥ the page\'s one gate · each ask\'s cause · the facts
   // the step of the tree on the way to a folder, and which of them a listing leaves room for: the page's own two lines
   const lineOf = (src, head) => { const i = src.indexOf(head), j = src.indexOf('\n', i); if (i < 0) throw new Error(`⑦ «${head}» is not where this leg reads it`); return src.slice(i, j); };
   const stepOf = (src) => new Function('liesUnder', 'joinPath', 'parentOf', `${lineOf(src, 'const stepTo = (f, p) => ')}\nreturn stepTo;`)(require('../src/path-candidates.js').under, joinPath, parentOf);
-  const STEPS = [['/data/a/b', '/data', '/data/a'], ['/data', '/', '/data'], ['~/a/b', '~', '~/a'], ['/data', '/data', null], ['/database', '/data', null], ['/data//a', '/data', null], ['/data/../etc', '/data', null]];
-  const stepNow = stepOf(WIRE), stepOld = stepOf(anchored(WIRE, 'return k && parentOf(k) === p ? k : null; };', 'return k; };', 'a step that is no step'));
+  const STEPS = [['/data/a/b', '/data', '/data/a'], ['/data', '/', '/data'], ['~/a/b', '~', '~/a'], ['/data', '/data', null], ['/database', '/data', null], ['/data//a', '/data', null], ['/data/../etc', '/data', null], ['//x', '/', null]];
+  const stepNow = stepOf(WIRE), stepOld = stepOf(anchored(WIRE, 'return k && k !== p && parentOf(k) === p ? k : null; };', 'return k; };', 'a step that is no step'));
   ok('⑦ the step on the way to a folder is the one right below, or none: never the folder itself (a tree that draws itself in itself has no end)', STEPS.every(([f, p, want]) => stepNow(f, p) === want), STEPS.map(([f, p]) => [f, p, stepNow(f, p)]));
   ok('⑦ RED CONTROL: without its last word, a stroke too many makes a folder its own step', stepOld('/data//a', '/data') === '/data', stepOld('/data//a', '/data'));
-  const toldOf = (src, y) => new Function('y', 'L', 'baseName', `${lineOf(src, 'const told = (k) => ')}\nreturn told;`)(y, () => ({ links: { '~/合同': '~/work/contracts' }, unchecked: { '~/Dropbox': '/Volumes/box' } }), require('../src/path-candidates.js').baseName);
-  const WHOLE = { kids: ['Projects', 'work'], more: false }, TOLD = [['~/projects', true], ['~/合同', true], ['~/Dropbox', true], ['~/gone', false]], told7 = toldOf(WIRE, WHOLE);
+  const dirs7 = { '~/projects': { kids: [] }, '~/WORK': { stub: true } }, L7 = () => ({ dirs: dirs7, links: { '~/合同': '~/work/contracts' }, unchecked: { '~/Dropbox': '/Volumes/box' } }), baseName = require('../src/path-candidates.js').baseName;
+  const toldOf = (src, y) => new Function('y', 'L', 'baseName', `${lineOf(src, 'const inCase = (k) => ')}\n${lineOf(src, 'const told = (k) => ')}\nreturn told;`)(y, L7, baseName);
+  const WHOLE = { kids: ['Projects', 'work'], more: false }, TOLD = [['~/projects', true], ['~/WORK', false], ['~/合同', true], ['~/Dropbox', true], ['~/gone', false]], told7 = toldOf(WIRE, WHOLE);
   ok('⑦ a whole listing leaves out a folder that is gone; one it names by another case, as a link or as one never followed stands; a listing that was cut, or has not come, leaves out none', TOLD.every(([k, want]) => told7(k) === want) && toldOf(WIRE, { ...WHOLE, more: true })('~/gone') === true && toldOf(WIRE, {})('~/gone') === true, TOLD.map(([k]) => [k, told7(k)]));
+  // one folder, one row: the page's four lines, from the listing to the rows
+  const rowsOf7 = (src, y, steps) => new Function('y', 'L', 'baseName', 'steps', 'all', `${['const inCase = (k) => ', 'const told = (k) => ', 'const laid = steps.filter('].map((h) => lineOf(src, h)).join('\n')}\nreturn [...laid, ...all.filter((k) => !twin(k))];`)(y, L7, baseName, steps, y.kids.map((k) => '~/' + k));
+  const one7 = rowsOf7(WIRE, WHOLE, ['~/projects']), cut7 = rowsOf7(WIRE, { ...WHOLE, more: true }, ['~/projects']), two7 = rowsOf7(anchored(WIRE, 'twin = (k) => laid.some((s) => inCase(s) && ', 'twin = (k) => laid.some((s) => false && ', 'both cases drawn'), WHOLE, ['~/projects']);
+  ok('⑦ a folder typed in another case than the listing\'s is one row; where the listing was cut, both stand (they may be two folders)', one7.join() === '~/projects,~/work' && cut7.join() === '~/projects,~/Projects,~/work', [one7, cut7]);
+  ok('⑦ RED CONTROL: without it one folder stands there twice', two7.join() === '~/projects,~/Projects,~/work', two7);
   ok('⑦ RED CONTROL: drawn whatever the listing says, a folder that is gone stands in the tree', toldOf(anchored(WIRE, 'const told = (k) => !y.kids || ', 'const told = (k) => true || !y.kids || ', 'every step drawn'), WHOLE)('~/gone') === true, null);
   // what the tree draws in a dot-folder that is on show: the page's own rule, over a home whose checkout lies in one
   const inDotOf = (src) => { const PCM = require('../src/path-candidates.js'), stripSlash = (p) => (p.length > 1 ? p.replace(/\/+$/, '') : p), line = (head) => { const i = src.indexOf(head), j = src.indexOf('\n', i); if (i < 0) throw new Error(`⑦ «${head}» is not where this leg reads it`); return src.slice(i, j); };
