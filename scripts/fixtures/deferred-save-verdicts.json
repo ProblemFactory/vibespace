@@ -799,7 +799,7 @@
   "key": "browser-keeper · src/server/browser-keeper.js · create > updateProfileNow · commit()",
   "verdict": "waits",
   "why": "the answer goes out once the act is on disk, waited for beside the loop (keptAnswer)",
-  "at": "src/routes/browser-trace.js:require('./browser.js').answerKept(k, res, r);",
+  "at": "src/routes/browser-trace.js:require('./browser.js').answerKept(k, res, person ? r : { ...r, profile: B.withoutExit(r.profile) });",
   "branch": "src/routes/browser.js:res.json(ok ? body : { ...body, ...FINISHES })",
   "stops": "the answer's «done»: it says it finishes on landing"
  },
