@@ -769,7 +769,7 @@ console.log('§5 the door census — every pointer drag in the client is on the 
     const controls = [
       ['window.js: the title door ending on the document\'s mouseup too', 'window.js', revert('window.js', "startFeed(titleBar, captureOn(titleBar, e));\n    });", "startFeed(titleBar, captureOn(titleBar, e));\n      document.addEventListener('mouseup', onEnd);\n    });")],
       ['resizer.js: the pre-census door (document mousemove / mouseup, no capture)', 'resizer.js', revert('resizer.js', "startPointerDrag(this.handle, e, { onMove, onEnd: onUp, shield: 'resizer:' + dir });", "document.addEventListener('mousemove', onMove); document.addEventListener('mouseup', onUp);")],
-      ['chat-minimap.js: the pre-census door', 'chat-minimap.js', revert('chat-minimap.js', "startPointerDrag(this._minimap, e, { onMove, onEnd: () => {", "document.addEventListener('mousemove', onMove); document.addEventListener('mouseup', () => {")],
+      ['chat-minimap.js: the pre-census door', 'chat-minimap.js', revert('chat-minimap.js', "startPointerDrag(this._minimap, e, { onMove, onEnd: (ev, why) => {", "document.addEventListener('mousemove', onMove); document.addEventListener('mouseup', (ev, why) => {")],
     ];
     const res = [];
     for (const [name, file, text] of controls) {

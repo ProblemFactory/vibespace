@@ -6376,8 +6376,8 @@ class ChatView {
     this._setPinned(true, 'jumpToBottom');
     this._releaseTailHold(hold);   // pinned at the tail now: the held echo renders below the slab
     this._atEndAgain?.();
-    this._placeShown();
     if (this._search?.hasHighlight) this._search.applyHighlightLayer();
+    this._placeShown();
     if (land && land()) return true;    // a landing landed at the tail (it scrolled and unpinned itself)
 
     // Temporarily disable content-visibility so the browser computes real heights
