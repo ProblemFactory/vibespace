@@ -96,7 +96,7 @@ function recorder({ owed = false } = {}) {
 }
 
 // THE REAL WRITER on a stand-in thread (scripts/fixtures/store-stand-writer.cjs: the real writeJob; `failOn` refuses a file's writes)
-const SW = require(path.join(REPO, 'src/store-writer.js'));
+const SW = require(path.join(REPO, 'src/store-writer.js')), PP = require(path.join(REPO, 'src/push-place.js'));
 const STAND = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs')).make(dirOf('stand'));
 const SAID = [];
 const sink = (...a) => SAID.push(a.map(String).join(' '));
@@ -713,7 +713,7 @@ try {
         } });
         let err = null; await P.w.m.mountPush('host-made', { folder: P.w.d, mode: 'ro' }).then(() => order.push('push answered'), (e) => { err = e; order.push('push refused'); });
         await rm;
-        return { err: err && { code: err.code, words: err.message, params: err.params }, order, unmountRan: P.runs.some((l) => l.includes('fusermount -u') && l.endsWith(' ' + P.mp)), revoked: P.revoked.slice(), doors: P.doors(), unfwd: P.unfwd.slice(), recs: P.w.m._state.mounts.length, mp: P.mp, said: P.w.lines.some((l) => /still runs after/.test(l)) };
+        return { err: err && { code: err.code, words: err.message, params: err.params }, order, unmountRan: P.runs.some((l) => [PP.LEAVE, PP.FREE].some((end) => /fusermount -u/.test(end) && `${l} `.startsWith(`sh -c ${end} sh ${P.mp} `))), revoked: P.revoked.slice(), doors: P.doors(), unfwd: P.unfwd.slice(), recs: P.w.m._state.mounts.length, mp: P.mp, said: P.w.lines.some((l) => /still runs after/.test(l)) };
       } finally { MX.MachineMounts.ACTS_WAIT_MS = was; try { W.stop(); } catch { } }
     };
     // M2 (i) + (ii): the removal begins while the push runs on the machine; the removal WAITS for it; the push, refused at its record, UNDOES
