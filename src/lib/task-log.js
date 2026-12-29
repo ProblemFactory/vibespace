@@ -34,6 +34,7 @@ const OWED = new Set();   // { task, id, no, words, next } = the notes no box sh
 const STANDS = new Set();   // { task, box, back, say } = the note boxes that stand; `back` = the notes at its head that came back into it, in their order; `say` = the line under it looks again
 let SENT = 0;
 const PARK = new Set();   // { task, add, hold, next } = what stood in «+ Park an item» as its viewer ended, where no box shows it; `next` = told of an answer that comes later
+const EDITS = new Set();   // { task, id, text, opened, ti, ta, ps, view } = the open editors of Backlog rows whose viewer ended (r19123): ONE object from its opening to its end, whichever viewer shows it (`view`; none here)
 const noteMark = () => { const a = new Uint8Array(3); crypto.getRandomValues(a); return `P-${Array.from(a, (x) => x.toString(16).padStart(2, '0')).join('')}`; };   // (the log's own form of an id)
 const joined = (...words) => words.filter(Boolean).join(' '), headOf = (h) => joined(...h.back.map((o) => o.words)), sinceIn = (h) => h.box.value.slice(headOf(h).length).replace(/^ /, '');
 /** the notes that came back stand at their box's head, in the order they were written, and what was typed since behind them */
@@ -147,7 +148,7 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     for (const form of forms) {
       const d = blEdits().get(form.dataset.blId);
       const ti = form.querySelector('input'), ta = form.querySelector('textarea'), ps = form.querySelector('select');
-      if (d) blEdits().set(d.id, { ...d, ti: ti.value, ta: ta.value, ps: ps.value });
+      if (d) Object.assign(d, { ti: ti.value, ta: ta.value, ps: ps.value });
       if (!hit && (act === ti || act === ta)) { hit = [act === ti ? 'ti' : 'ta', act]; fid = form.dataset.blId; }
     }
     state.blFocus = hit ? { where: hit[0], id: fid, sel: typeof act.selectionStart === 'number' ? [act.selectionStart, act.selectionEnd] : null } : null;
@@ -160,6 +161,13 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
   /** r10466 (2): a row that truly goes (done or dropped elsewhere, or removed) while its menu stands: the menu closes */
   const closeGoneMenu = (items2) => { const m = state.blMenu; if (!m || !m.el || !m.el.isConnected) return; const now = items2.find((x) => x.id === m.id); if (!now || (now.status || 'open') !== m.status) { m.el.remove(); state.blMenu = null; } };
   const blEdits = () => state.blEdits || (state.blEdits = new Map());   // row id → its open editor's draft (opened values + what is typed)
+  const blView = { capture: () => captureBacklogDraft(), gone: (d) => { if (blEdits().get(d.id) === d) blEdits().delete(d.id); (state.blHiddenOwnSaid || new Set()).delete(d.id); if (root.isConnected) render(); } };
+  /** the hub took what an editor sent (`sent`): it ends, in whichever viewer shows it by now, or where it waits for one. Typed on meanwhile, it stays, and goes from what was saved */
+  const editTaken = (d, sent) => {
+    d.view?.capture();
+    if (d.ti !== sent.ti || d.ta !== sent.ta || d.ps !== sent.ps) { d.opened = { ...d.opened, text: sent.ti, detail: sent.ta, priority: sent.ps }; return; }
+    EDITS.delete(d); d.view?.gone(d);
+  };
   const clip80 = (v) => { const x = String(v || ''); return x.length > 80 ? x.slice(0, 79) + '…' : x; };
   // the Activity tab's own note box (it was the detail window's; lane task-group-context: leaving it saves it, like Enter). MADE ONCE a viewer (row
   // B-b4ff): a conversation's first line in the group draws the tab whole, and the box went with it, half a sentence in it, which was SENT (r18867)
@@ -213,6 +221,7 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     captureBacklogDraft(); state.over = true; const x = state.blAdd;
     const a = x && { ...x, text: x.fill && x.text !== state.blLaid ? '' : x.text, detail: x.fillD ? '' : x.detail, fill: false, fillD: false };   // what a browser filled in goes with its box, as the note and the key file have it
     if (a && (a.text || a.detail)) PARK.add(state.parked = { task: taskId, add: a, hold: state.blHold, next: null });
+    for (const d of blEdits().values()) { d.view = null; EDITS.add(d); }   // an open editor waits with what is in it
   };
   /** the add boxes take what this viewer holds, or what waits for one */
   const fillAdd = (add, addDetail) => {
@@ -673,7 +682,7 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     // (null = the row deleted); never this page's copy of the whole list, which would write out an agent's claim, row or close
     // that landed after it (the store applies the row to its LIVE list: src/task-groups.js backlogWithRow)
     // r1886 (3): «Drop this edit» drops it NOW — an editor its row brought back on screen goes at that press, not at the next re-draw
-    const dropEdit = (id) => { blEdits().delete(id); (state.blHidden || new Set()).delete(id); (state.blHiddenOwnSaid || new Set()).delete(id); if (root.isConnected) render(); };
+    const dropEdit = (id) => { const d = blEdits().get(id); if (d && d.view !== blView) { EDITS.delete(d); d.view?.gone(d); } blEdits().delete(id); (state.blHidden || new Set()).delete(id); (state.blHiddenOwnSaid || new Set()).delete(id); if (root.isConnected) render(); };
     // r1886 (2): COPY IS AN ATTENDED PRESS — an action closes its notice at the press, so the words are shown again at once and stay until
     // the copy answered: copied ⇒ that notice goes and «Copied» is said; a clipboard that refused is SAID and the words stay to select
     const wordsNotice = (ed, words) => showToast(t('"{text}" was removed from this group\'s backlog meanwhile — what you typed: {words}', { text: clip80(ed.text), words: words.length > 400 ? words.slice(0, 399) + '…' : words }), { type: 'error', pinned: true, action: { label: t('Copy'), run: () => {
@@ -747,12 +756,14 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
       form.dataset.blId = it.id || '';
       const ti = document.createElement('input');
       ti.className = 'task-detail-input'; ti.value = it.text;
-      if (draft) ti.value = draft.ti;
+      const live = { text: ti.value, detail: '', priority: normalizePriority(it.priority) };
       const ta = document.createElement('textarea');
       ta.className = 'task-log-edit-detail'; ta.rows = 5;
       ta.placeholder = t('Detail — context, options discussed, why it was deferred (optional)');
       ta.value = it.detail || '';
-      if (draft) ta.value = draft.ta;
+      live.detail = ta.value;   // (as the boxes have it)
+      // drawn again: a box nobody typed in follows the item, which another device or an agent may have written meanwhile
+      if (draft) { for (const [k, f] of [['text', 'ti'], ['detail', 'ta'], ['priority', 'ps']]) if (draft[f] === draft.opened[k]) { draft.opened = { ...draft.opened, [k]: live[k] }; draft[f] = live[k]; } ti.value = draft.ti; ta.value = draft.ta; }
       const prioWrap = document.createElement('label');
       prioWrap.className = 'task-log-edit-prio';
       const prioLbl = document.createElement('span');
@@ -768,7 +779,8 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
       prioWrap.append(prioLbl, ps);
       const tiOver = boundLine(ti, 'backlogItem'), taOver = boundLine(ta, 'detail');
       const opened = draft && draft.opened ? draft.opened : { text: ti.value, detail: ta.value, priority: ps.value, status: it.status || 'open' };   // read back: the boxes' own form of the row (+ the status it opened on)
-      blEdits().set(it.id, { id: it.id, text: it.text, opened, ti: ti.value, ta: ta.value, ps: ps.value });
+      const mine = Object.assign(draft || {}, { task: taskId, id: it.id, text: it.text, opened, ti: ti.value, ta: ta.value, ps: ps.value, view: blView }); blEdits().set(it.id, mine);
+      const says = document.createElement('div'); says.className = 'ctx-warn'; says.setAttribute('role', 'status'); says.hidden = true;
       const btns = document.createElement('div');
       btns.className = 'task-log-edit-btns';
       const save = document.createElement('button');
@@ -776,16 +788,20 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
       save.onclick = async () => {
         const text = ti.value.trim();
         if (!text || [tiOver, taOver].map((x) => x.stops()).includes(true)) return;
-        const base = { ...it, text: opened.text.trim(), priority: opened.priority };
-        if (opened.detail.trim()) base.detail = opened.detail.trim(); else delete base.detail;
+        // what was typed would write over what another device or an agent wrote since the editor opened: said, and the next press does it
+        const at = ((sidebar._taskById(taskId) || task).backlog || []).find((b) => b && b.id === it.id) || it, flat = (v) => String(v || '').replace(/\r\n?/g, '\n').trim();
+        const under = [['text', ti.value], ['detail', ta.value]].filter(([k, v]) => flat(at[k]) !== flat(mine.opened[k]) && flat(v) !== flat(mine.opened[k]) && flat(v) !== flat(at[k])).map(([k]) => flat(at[k]) || '—'), over = JSON.stringify(under);
+        if (under.length && mine.told !== over) { mine.told = over; says.textContent = t('Changed elsewhere meanwhile, to: {words}. Press Save again to write yours over it', { words: under.map(clip80).join(' · ') }); says.hidden = false; return; }
+        const from = mine.opened, sent = { ti: ti.value, ta: ta.value, ps: ps.value }, base = { ...it, text: from.text.trim(), priority: from.priority };
+        if (from.detail.trim()) base.detail = from.detail.trim(); else delete base.detail;
         const took = await patchItem(it, (b) => { b.text = text; b.priority = ps.value; if (ta.value.trim()) b.detail = ta.value.trim(); else delete b.detail; return b; }, base);
-        if (took !== false) { blEdits().delete(it.id); (state.blHiddenOwnSaid || new Set()).delete(it.id); render(); }   // taken (or nothing changed): closed; refused: it stays with what was typed
+        if (took !== false) editTaken(mine, sent);   // taken (or nothing changed): closed; refused: it stays with what was typed
       };
       const cancel = document.createElement('button');
       cancel.className = 'task-detail-btn'; cancel.textContent = t('Cancel');
       cancel.onclick = () => dropEdit(it.id);
       btns.append(save, cancel);
-      form.append(ti, tiOver.el, prioWrap, ta, taOver.el, btns);
+      form.append(ti, tiOver.el, prioWrap, ta, taOver.el, says, btns);
       replaceEl.replaceWith(form);
       if (!draft) ti.focus();
     };
@@ -953,7 +969,8 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     body.appendChild(addWrap);
     // B-0248 step 3: what was typed comes back (captureBacklogDraft), or what waits for a box
     fillAdd(add, addDetail);
-    // every open editor comes back on its row (r1699 (4): NO TYPED WORD IS LOST WITHOUT A WORD)
+    // every open editor comes back on its row (r1699 (4): NO TYPED WORD IS LOST WITHOUT A WORD), one whose viewer ended as well (r19123; where two wait for one row, the other one comes as the first is closed)
+    for (const d of EDITS) if (d.task === taskId && !blEdits().has(d.id)) { EDITS.delete(d); d.view = blView; blEdits().set(d.id, d); }
     const hidden = state.blHidden || (state.blHidden = new Set());
     for (const ed of [...blEdits().values()]) {
       const it = items.find((x) => x.id === ed.id), rowEl = it ? [...body.querySelectorAll('.task-log-bl')].find((el) => el.dataset.blId === ed.id) : null;

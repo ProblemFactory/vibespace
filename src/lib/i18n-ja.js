@@ -21276,4 +21276,5 @@ export default {
   "A row names at most {max} key files: nothing was added": "1 行に書ける主要ファイルは {max} 個までです。何も追加していません",
   "Written for the row {path}, which is gone:": "もうない行 {path} に書いた内容:",
   "Let go of these words": "この文字を残さない",
+  "Changed elsewhere meanwhile, to: {words}. Press Save again to write yours over it": "その間にほかで次のように変更されました: {words}。もう一度「保存」を押すと、あなたの内容で上書きします",
 };

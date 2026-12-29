@@ -21277,4 +21277,5 @@ export default {
   "A row names at most {max} key files: nothing was added": "一行最多写 {max} 个关键文件，没有添加",
   "Written for the row {path}, which is gone:": "{path} 这一行已经不在了，这是为它写的：",
   "Let go of these words": "不再保留这些文字",
+  "Changed elsewhere meanwhile, to: {words}. Press Save again to write yours over it": "这期间别处已把它改成：{words}。再按一次“保存”，就用你写的覆盖它",
 };

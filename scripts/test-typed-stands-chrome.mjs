@@ -10,6 +10,7 @@
 //   (seen in a picture of it) A LINE the page hears behind the hub's answer is one row.
 //   …and the other boxes that save as they are left: a Context row's key file, the Backlog's «+ Park an item».
 //   AN ACT ON THE CONTEXT TABLE changes its own row alone (r19123); what was typed for a row that is gone stands under the table.
+//   THE OPEN EDITOR of a Backlog item stands over another tab, a draw and its window's end (r19123).
 //   TOO LONG (r19123): nothing is sent, the line under the box says by how much, and the words stand until they are shortened.
 // Run: node scripts/test-typed-stands-chrome.mjs [--shots <dir>]   (SKIPs without chrome)
 import { stillPresser } from './scratch.mjs';
@@ -26,7 +27,7 @@ const { ok, end, J, sleep, CDP_PORT, target, cdp, evalJs, until, run, shot, pres
 }, twice: {   // r18915: a note, and an item, know nothing of what the hub took behind a lost answer
   'task-log.js': [NO_ACTION, ['headOf(here) === progAdd.value.trim();', 'headOf(here) === null;'], ['if (here.back.some(isIn)) layBack(', 'if (null) layBack('], ['if (!sent || state.blAdding || !now) return;', 'return;']],
 }, under: {   // round 972: the box set anew under the caret and an open input method; an item laid under a caret, and a browser's fill, taken for the person's words
-  'task-log.js': [NO_ACTION, ['if (at) box.setSelectionRange(', 'if (null) box.setSelectionRange('], ['if (!h.composing) fn();', 'if (h) fn();'], ["if (o && state.blFocus && ['add', 'addDetail'].includes(state.blFocus.where)) {", 'if (null) {'], ["text: x.fill && x.text !== state.blLaid ? '' : x.text,", 'text: x.text,']],
+  'task-log.js': [NO_ACTION, ['if (at) box.setSelectionRange(', 'if (null) box.setSelectionRange('], ['if (!h.composing) fn();', 'if (h) fn();'], ['if (draft[f] === draft.opened[k])', 'if (null)'], ['if (under.length && mine.told !== over)', 'if (null)'], ["if (o && state.blFocus && ['add', 'addDetail'].includes(state.blFocus.where)) {", 'if (null) {'], ["text: x.fill && x.text !== state.blLaid ? '' : x.text,", 'text: x.text,']],
 } }, probe: `export { openTaskDetail as detailBefore } from './src/lib/task-detail-before.js'; export { openTaskLog as logBefore } from './src/lib/task-log-before.js'; export { openTaskLog as logLate } from './src/lib/task-log-late.js'; export { openTaskLog as logTwice } from './src/lib/task-log-twice.js'; export { openTaskLog as logUnder } from './src/lib/task-log-under.js';` });
 const toasts = () => evalJs(`[...document.querySelectorAll('#global-toasts .global-toast-body')].map((x) => x.textContent).join(' | ')`);
 /** what a box's words were sent as since the last look: a note, a Backlog row, a row's key files */
@@ -399,5 +400,41 @@ const whole = (x) => !!x && x.same && x.inUse && x.words === HALF && x.sent.leng
     await press('#ts-long'); await type('w'.repeat(503)); await press('.ctx-headrow'); await sleep(500); s.waits = (await table(id))[1].note; await change(id, { ctxRow: { path: '/nowhere/the-row', remove: true } }); await until(`document.querySelectorAll('${NOTE}').length === 1`, 5000); await sleep(300); s.left = ((await val(LEFT)) || '').length; s.said = (await toasts()).includes('The row /nowhere/the-row is gone');
   });
   ok(holds(() => W1.waits === '' && W1.left === 503 && W1.said && W2.left === 0), 'a note of 503 characters waits in its box, and another device takes its row away: it stands under the table, and that is said; RED: it is nowhere', [W1, W2]);
+}
+
+// ── THE OPEN EDITOR of a Backlog item (r19123) ── another tab of the window, and ✕, dropped it with what was typed in it
+{
+  const EDIT = '.task-log-edit[data-bl-id]', TI = `${EDIT} input`, TA = `${EDIT} textarea`, OPEN = '.task-log-bl .task-log-blbtn[title="Edit text and detail"]', item = async (id) => ((await rowOf(id)).backlog || []).map((b) => [b.text, b.detail || '', b.priority]);
+  const start = async (id, now) => { await change(id, { backlogAdd: { text: 'an item', detail: 'as it was', addedBy: 'user', status: 'open', addedAt: 1 } }); await openGroup(now, id, 'backlog'); await until(`!!document.querySelector('.task-log-bl')`); await press(OPEN); return until(`!!document.querySelector('${EDIT}')`, 3000); };
+  const tabs = async () => { await press(TAB('members')); await sleep(400); await press(TAB('backlog')); await until(`!!document.querySelector('.task-log-addwrap')`); await sleep(300); }, seenNow = async () => [await val(TI), await val(TA)];
+  const [N, O] = await scene('an item\'s open editor:', async (s, now) => {
+    const id = await group(now ? 'edit-now' : 'edit-before'), at = `PATCH /api/tasks/${id}`; s.open = await start(id, now); await over(TI, 'another line'); await over(TA, 'half a det'); await sent();
+    await tabs(); s.overATab = await seenNow(); s.nothing = (await sent()).filter((x) => x.to.endsWith(id)).length;
+    if (now) {
+      await line(id, 'said meanwhile', 'one'); s.overADraw = await seenNow(); await press('.window:has(.task-detail-tabs) .win-close'); await sleep(400); await openGroup(now, id, 'backlog'); await until(`!!document.querySelector('.task-log-addwrap')`); await sleep(300); s.overItsWindow = await seenNow(); await shot('editor-stands');
+      // saved behind the tab: the hub's late yes closes it where it stands by then; typed on meanwhile it stays, and goes from what was saved
+      await run(`__ts.hold = ${J(at)}`); await press(`${EDIT} .btn-create`); s.held = await until('__ts.held.length === 1', 4000); await tabs(); s.waits = await seenNow(); await run('__ts.go()'); s.closed = await until(`!document.querySelector('${EDIT}')`, 5000); s.item = await item(id);
+      await until(`!!document.querySelector(${J(OPEN)})`, 5000); await press(OPEN); await until(`!!document.querySelector('${EDIT}')`, 3000); await over(TA, 'sent'); await run(`__ts.hold = ${J(at)}`); await press(`${EDIT} .btn-create`); await until('__ts.held.length === 1', 4000); await press(TA); await run(`const b = document.querySelector('${TA}'); b.setSelectionRange(b.value.length, b.value.length)`); await type(' and more'); await run('__ts.go()'); await sleep(900);
+      s.onIt = await seenNow(); s.after = await item(id); await press(`${EDIT} .btn-create`); s.end = await until(`!document.querySelector('${EDIT}')`, 5000); s.last = await item(id);
+    }
+  });
+  ok(holds(() => N.open && O.open && J(N.overATab) === J(['another line', 'half a det']) && N.nothing === 0 && J(O.overATab) === J([null, null])), 'an item\'s open editor stands with what is in it over another tab of its window, and nothing is sent; RED: it is gone', [N, O]);
+  ok(holds(() => all([N.overADraw, N.overItsWindow], (v) => J(v) === J(['another line', 'half a det']))), '…over a line of the group\'s log and over the window\'s own end as well', N);
+  ok(holds(() => N.held && J(N.waits) === J(['another line', 'half a det']) && N.closed && J(N.item) === J([['another line', 'half a det', 'normal']])), '…saved behind the tab, it closes where it stands as the hub answers, and the item is as it was written', N);
+  ok(holds(() => J(N.onIt) === J(['another line', 'sent and more']) && J(N.after) === J([['another line', 'sent', 'normal']]) && N.end && J(N.last) === J([['another line', 'sent and more', 'normal']])), '…typed on while the hub takes it, it stays open with that, and Save sends the rest', N);
+
+  const [T] = await scene('an item\'s editor open in two windows of one group:', async (s, now) => {
+    const id = await group(now ? 'edit2-now' : 'edit2-before'), HERE = '.task-detail-body ', THERE = '.task-log:not(.task-log-embedded) '; await start(id, now); await over(`${HERE}${TI}`, 'from the group window'); await openLog(now, id, 'backlog'); await until(`!!document.querySelector(${J(THERE + '.task-log-bl')})`); await press(THERE + OPEN); await until(`!!document.querySelector(${J(THERE + EDIT)})`, 3000); await over(`${THERE}${TI}`, 'from the log window');
+    await run(`for (const w of [...app.wm.windows.values()]) app.wm.closeWindow(w.id)`); await until(`!document.querySelector('${EDIT}')`, 3000); await sleep(300); await openLog(now, id, 'backlog'); await until(`!!document.querySelector('.task-log-addwrap')`); await sleep(300); s.first = await val(TI); if (now) { await press(`${EDIT} .task-detail-btn`); await sleep(400); s.second = await val(TI); await press(`${EDIT} .task-detail-btn`); await sleep(400); s.none = await val(TI); }
+  });
+  ok(holds(() => J([T.first, T.second].sort()) === J(['from the group window', 'from the log window']) && T.none === null), 'the same item\'s editor open in two windows, both closed: one stands in the next window, the other one comes as it is let go, and none is lost', T);
+
+  const [A1, A2] = await scene('an item written elsewhere while its editor is open:', async (s, now) => {
+    const id = await group(now ? 'meanwhile-now' : 'meanwhile-under'), log = async () => { await openLog(now, id, 'backlog', 'logUnder'); await until(`!!document.querySelector('.task-log-addwrap')`); await sleep(300); }, elsewhere = async (detail) => { await change(id, { backlogRow: { id: ((await rowOf(id)).backlog || [])[0].id, set: { detail } } }); await until(`((app.sidebar._taskById(${J(id)}).backlog || [])[0] || {}).detail === ${J(detail)}`, 5000); await sleep(300); };
+    await change(id, { backlogAdd: { text: 'an item', detail: 'as it was', addedBy: 'user', status: 'open', addedAt: 1 } }); await log(); await press(OPEN); await until(`!!document.querySelector('${EDIT}')`, 3000); await run(`for (const w of [...app.wm.windows.values()]) app.wm.closeWindow(w.id)`); await sleep(300); await elsewhere('newer words'); await log(); s.follows = await val(TA);
+    await over(TA, 'mine'); await elsewhere('the newest words'); await press(`${EDIT} .btn-create`); await sleep(700); s.asked = (await item(id))[0][1]; s.words = await text(`${EDIT} .ctx-warn:not([hidden])`); if (now) { await shot('editor-asks'); await press(`${EDIT} .btn-create`); s.closed = await until(`!document.querySelector('${EDIT}')`, 5000); s.last = (await item(id))[0][1]; }
+  }, 'under');
+  ok(holds(() => A1.follows === 'newer words' && A2.follows === 'as it was'), 'an open editor nobody typed in comes back with the item as it is by then; RED: with the words of before', [A1, A2]);
+  ok(holds(() => A1.asked === 'the newest words' && A1.words.includes('the newest words') && A1.words.includes('Press Save again') && A1.closed && A1.last === 'mine' && A2.asked === 'mine'), '…what was typed would write over what another device wrote meanwhile: Save says so and asks for a second press; RED: it is written over without a word', [A1, A2]);
 }
 end();
