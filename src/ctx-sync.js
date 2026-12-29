@@ -92,7 +92,7 @@ async function keepStep(m, hostId, local, remoteDir) {
 const KEPT_MOST = 5;
 const hashOf = (b) => crypto.createHash('sha256').update(b).digest('hex'), EMPTY = hashOf('');
 const held = new Set(), nowS = () => Math.floor(Date.now() / 1000);   // the notes whose bytes are at hand, the oldest first
-const arrived = (m, rel) => { held.delete(m.sent.get(rel)); m.sent.delete(rel); };
+const arrived = (m, rel) => { held.delete(m.sent.get(rel)); m.sent.delete(rel); m.full.delete(rel); };
 function sending(m, rel, data) {
   arrived(m, rel); const s = { sha: hashOf(data), size: data.length, at: nowS(), end: nowS() + 44, data }; m.sent.set(rel, s); held.add(s);
   let n = 0; for (const x of [...held].reverse()) { n += x.data.length; if (n > FILE_CAP) { x.data = null; held.delete(x); } }
@@ -104,7 +104,7 @@ const beginOf = (sha, size, whole) => size <= whole.length && hashOf(whole.subar
 async function forget(hostId, local, remoteDir) {
   const m = await stepOf(hostId, local, remoteDir), n = m.files.size + m.sent.size; m.since = 0;
   for (const rel of [...m.sent.keys()]) arrived(m, rel);
-  m.files.clear(); if (n) await keepStep(m, hostId, local, remoteDir);
+  m.files.clear(); m.full.clear(); if (n) await keepStep(m, hostId, local, remoteDir);
   return m;
 }
 /** the disk's own word that nothing stands there (a paired machine's comes as its message alone) */
@@ -254,8 +254,12 @@ async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip 
     let n = 0; for (const [q, k] of keptHere) { if (!KB.isKept(q, rel)) continue; n++; if (k.sha === undefined) k.sha = await shaOf(k.p); if (k.sha === sha) return 'has'; }
     return n >= KEPT_MOST ? 'full' : 'yes';
   };
-  /** …laid only where nothing stands, with the mode of the file whose words they are */
-  const keepBeside = async (rel, data, from, mode) => { const p = await KB.beside(path.resolve(local, rel), async (to) => (await landHere(to, data, async () => (await here(to)) === null, mode & 0o777) ? to : null), { from }); keptHere.set(path.relative(local, p), { p, sha: hashOf(data) }); made++; };
+  /** …laid only where nothing stands, with the mode of the file whose words they are. A folder HERE that takes no new file is said on the row: then neither may give way */
+  const keepBeside = async (rel, data, from, mode) => {
+    let p; try { p = await KB.beside(path.resolve(local, rel), async (to) => (await landHere(to, data, async () => (await here(to)) === null, mode & 0o777) ? to : null), { from }); }
+    catch (e) { if ([DENIED, READ_ONLY].includes(kindOf(e))) leave(rel, 'shut-here'); throw e; }
+    keptHere.set(path.relative(local, p), { p, sha: hashOf(data) }); made++;
+  };
   /** a whole file of that machine's → its bytes · 'big' · null: not read, or not whole (the next pass reads it again) */
   const readThere = async (rel) => {
     const r = await dm.fsReadRange(`${remoteDir}/${rel}`, 0, FILE_CAP + 1);
@@ -308,6 +312,7 @@ async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip 
           if (hashOf(r.data) !== rm.sha) continue; await keepBeside(f.r, r.data, names.there, at.mode);
           const still = await there(f.r); if (!still || still.mt !== rm.raw) continue;
         }
+        base.set(f.r, rm.sha);   // its words are safe here, and that side has not moved since: where it refuses ours, a kept one that a person deleted is not laid again
       }
       const dir = path.posix.dirname(`${remoteDir}/${f.r}`);
       if (dir !== remoteDir && !mkdirs.has(dir)) { try { await dm.fsMkdir(dir, { by: BY, ...LET }); } catch { } mkdirs.add(dir); }
@@ -321,7 +326,7 @@ async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip 
       base.set(f.r, went.sha); arrived(step, f.r); pushed++;
     } catch (e) {
       const said = String((e && e.message) || ''), shut = !!went && [DENIED, READ_ONLY].includes(kindOf(e)), moved = /changed on that machine while this save was on its way/.test(said);
-      if (went) { went.end = nowS() + 14; if (shut || moved || /has no room for the new bytes/.test(said)) arrived(step, f.r); }   // (`end`: the agent's own bound, what it still cuts of a file it cuts within that; where it says that it wrote nothing there is nothing to know)
+      if (went) { went.end = nowS() + 14; if (shut || moved || /has no room for the new bytes|the part was removed/.test(said)) arrived(step, f.r); }   // (`end`: the agent's own bound, what it still cuts of a file it cuts within that; where it says that it wrote nothing, or took its part away again, there is nothing to know)
       if (moved) continue;   // (the next pass has its new form)
       if (rm && shut) leave(f.r, 'shut-there');
       lost('ctx_sync_push_failed', e, f.r);
@@ -362,11 +367,12 @@ async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip 
       const begins = may !== 'has' && beginOf(lf.sha, lf.size, r.data); if (may === 'full' && !begins) { step.full.set(rel, texts); leave(rel, 'kept-most'); continue; }
       await fsp.mkdir(path.dirname(lp), { recursive: true });
       if (may === 'yes' && !begins) { const mine = await fsp.readFile(lp), st = await here(lp); if (!st || hashOf(mine) !== lf.sha) continue; await keepBeside(rel, mine, names.here, st.mode); }
+      if (lf && both.has(rel) && !begins) base.set(rel, lf.sha);   // (and so here)
       if (!await landHere(lp, r.data, free)) continue;
-      base.set(rel, hashOf(r.data)); arrived(step, rel); step.full.delete(rel); pulled++;
+      base.set(rel, hashOf(r.data)); arrived(step, rel); pulled++;
     } catch (e) { if (e && e.begun) base.set(rel, e.begun); lost('ctx_sync_pull_failed', e, rel); }   // (…`begun`: this side has not moved either, and is no newer than what it is the begin of)
   }
-  for (const rel of [...base.keys(), ...step.sent.keys()]) if (!remote.has(rel) && !localByRel.has(rel)) { base.delete(rel); arrived(step, rel); }
+  for (const rel of [...base.keys(), ...step.sent.keys(), ...step.full.keys()]) if (!remote.has(rel) && !localByRel.has(rel)) { base.delete(rel); arrived(step, rel); }
   if (!away()) await keepStep(step, hostId, local, remoteDir);
   if (cut && !failed) failed = { files: 0, code: 'ctx_sync_list_cut', copyKind: cut };
   return { pushed, pulled, via: 'device', left, missed, cut: !!cut, kept: made, beside: [...keptHere.keys()].sort(), ...(failed ? { failed } : {}) };
@@ -447,9 +453,10 @@ async function syncGroupCtxOverRsync({ hosts, host, group, remoteDir, away = () 
   await rsync('ctx_sync_push_failed', [...opts, local, remote]); // push newer local files
   await rsync('ctx_sync_pull_failed', [...opts, remote, local]); // pull newer remote artifacts back
   step.since = at; if (at - step.out > 600 && !away()) await keepStep(step, host.id, folder, remoteDir);   // both ended clean: the two were the same then (written once in ten minutes, for a machine that has this road alone)
-  // nothing is left by name on this road. Of the versions that lie beside a file (`kept`, as the row names them) it says which still do, where it is asked
-  const lies = (n) => fsp.lstat(path.join(folder, n)).then(() => true, (x) => !isGone(x));
-  return { via: 'rsync', left: [], ...(kept ? { beside: (await Promise.all(kept.map(async (n) => ((await lies(n)) ? n : null)))).filter(Boolean) } : {}) };
+  // nothing is left by name on this road. Of the versions beside a file that the row names (`kept`) it hands back those that are gone, no more: a copy to another machine may have kept one meanwhile
+  let gone = []; for (const n of kept || []) { if (away()) break; await fsp.lstat(path.join(folder, n)).catch((x) => { if (isGone(x)) gone.push(n); }); }
+  if (away()) gone = [];   // (the storage of the folder went: its bare folder has none of them)
+  return { via: 'rsync', left: [], ...(gone.length ? { gone } : {}) };
 }
 
 /** The one entry point. Tries the device link first on EVERY transport;

@@ -535,6 +535,7 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
         tasks.noteLeft?.(g.id, h.id, r.left, !!r.cut, r.missed);
       }
       if (r && Array.isArray(r.beside)) tasks.noteKept?.(g.id, r.beside);   // 主开发 r19231: the earlier versions that lie beside their files
+      else if (r && r.gone) tasks.noteKept?.(g.id, tasks.keptOf(g.id).filter((n) => !r.gone.includes(n)));   // …and of those that the row names now, the ones the rsync road did not find any more
       if (r && r.kept) console.warn(`[ctx-sync] group ${g.id} on machine ${h.id}: ${r.kept} file${r.kept === 1 ? '' : 's'} may have been changed on both sides: the later one stands, the earlier one is kept beside it`);
       if (r && r.failed) failSaid(key, h, g, r.failed);   // the machine let the copy in, and files of it did not get through
       else _ctxFailSaid.delete(key);

@@ -116,6 +116,7 @@ const { markOut, markReading, markNot, splitGroups, holdsMark } = require('./gra
 const TR = require('./team-record.js'); // PURE (row B-5418): a team's record, the group's field `led`
 const TEAM_RIGHTS = require('./team-rights.js'); // PURE (row B-5418): who may do what to whom in a team
 const MATERIAL = require('./team-material.js'); // PURE (row B-5418): what a member is told of its team's material by itself
+const { isKept } = require('./kept-beside.js'); // the names of the versions kept beside a file: they lie on this computer alone
 const belt = require('./agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a progress note / detail a reader sees never carries a credential in the clear
 // lane cli-call-timeouts: one TASK.md mirror write's bound (each op through SafeFs / fs.promises) and the retry after a miss
 const MIRROR_BOUND_MS = 10000;
@@ -1468,6 +1469,10 @@ class TaskGroupManager {
     return ctxBase && notesAbs && (x.abs === notesAbs || x.abs.startsWith(notesAbs + '/')) ? ctxBase + x.abs.slice(notesAbs.length) : x.abs;
   }
 
+  /** the files of a listing as the one who is told them has them: a version kept beside a file lies on this computer alone (主开发 r19288, src/ctx-sync.js), so an agent that reads the
+   *  folder's copy on another machine (`shown` is not the row's own path) is not told of it */
+  _toldFiles(x, shown, w) { return shown && x && shown !== x.abs && w.files.some((f) => isKept(f.path)) ? { ...w, files: w.files.filter((f) => !isKept(f.path)) } : w; }
+
   /** ONE row's head line (verify r5 F2: a path, a note, a file name are a member's words — pieces through the belt). */
   _rowHead(r, x, { full = false, shown = null, from = null } = {}) {
     if (r.ref) return `- The Context table of another Task Group — "${agentLine(from ? from.title : r.ref)}" (${agentLine(r.ref)})${r.note ? ` — ${agentLine(r.note)}` : ''}`;
@@ -1519,7 +1524,7 @@ class TaskGroupManager {
       const ls = [`${head} — contents below (${kb(f.size)}):`, ...quote(f.text)];
       return { lines: ls, bytes: B(ls) };
     }
-    const w = this._walk(x.abs);
+    const w = this._toldFiles(x, shown, this._walk(x.abs));
     if (w.shut) head += ` — ${partNot(w.shut)}`;
     if (w.over) return { lines: [head], bytes: Infinity, over: true };
     const names = w.files.map((f) => `  - ${agentLine(f.path)} (${kb(f.size)})`);
@@ -1936,7 +1941,7 @@ class TaskGroupManager {
     for (const it of this._toldRows(t)) {
       const x = it.x;
       if (it.head || it.gone || !x || (!x.abs && !x.unread && x.kind !== 'blocked')) continue;
-      const shown = this._shown(x, ctxBase, notesAbs) || it.row.path, filesOf = (w) => w.files.map((f) => ({ path: shown + '/' + f.path, size: f.size }));
+      const shown = this._shown(x, ctxBase, notesAbs) || it.row.path, filesOf = (w) => this._toldFiles(x, shown, w).files.map((f) => ({ path: shown + '/' + f.path, size: f.size }));
       const partOf = (w) => [w.shut && partNot(w.shut), w.over && `only the first ${WALK_CAP} files are listed`];   // (a listing that is not whole says so)
       const row = (words, w = null, files = w && filesOf(w)) => { const why = [words, ...(w ? partOf(w) : [])].filter(Boolean).join('; '); if (files && x.abs) lists.set(x.abs, files); rows.push({ path: shown, note: [it.row.note, why && `(${why})`].filter(Boolean).join(' — '), files: files || [], ...(files ? {} : { unread: true }) }); };
       const notIn = () => { const h = x.abs && this._lastGood && this._lastGood.get(x.abs); if (h) row(`not read in time: the files are the LAST READ listing, ${readAgo(Date.now() - h.at)}; ${AGAIN}`, h.w); else row(`not read in time: ${AGAIN}`); };
@@ -2570,7 +2575,7 @@ class TaskGroupManager {
       // a path may sit under several rows (a folder row and a file row inside it) — each row hears it at its own depth
       const itemsOf = (p) => told.filter((it) => (it.x.kind === 'file' ? p === it.x.abs : p.startsWith(it.x.abs + '/')));
       const note = (p, kind) => {
-        const ap = abs(p);
+        const ap = abs(p); if (ctxBase && notesAbs && ap.startsWith(notesAbs + '/') && isKept(ap)) return;   // (_toldFiles)
         for (const it of itemsOf(ap)) {
           if (kind !== 'upd' && underTurned(ap, it.x.abs)) continue;   // (what lies under a part of this row that may not be read any more is not gone, and under one that may be again it is not new: the row that says so is told above. A row INSIDE that part hears of its own files as ever, 主开发 r18386)
           if (kind === 'add' && landed.some(({ path: p }) => (ap === p || ap.startsWith(p + '/')) && p.startsWith(it.x.abs + '/'))) continue;   // (a list that this text tells names its files itself: they are not new again under a row ABOVE it. A row inside it hears of them as ever, 主开发 r18348)
