@@ -595,6 +595,15 @@ function opsOver(getDeps) {
     if (said && data.resumeId && clock !== null) try { list = PICKS.ofKey(((hub ? d.userState() : d.userStateOut()) || {}).sessionConfigs, `${data.backend || 'claude'}:${data.resumeId}`) || {}; } catch (e) { if (!(e && e.code === 'store_unread')) throw e; }
     return { t, hub, ...(clock === null ? { wall: true } : {}), at: Object.fromEntries(Object.keys(said || {}).filter((k) => clock === null || (!!list && (said[k] === (typeof list[k] === 'string' ? list[k] : '') || (k === 'permission' && said[k] === savedMode(list))))).map((k) => [k, t])) };
   }
+  /** A RESTART WAITS FOR WHAT ITS OWN PAGE HAS JUST SAVED (row B-d14f), and then goes by this hub's list. A save comes by a request, a start by the socket, so what a page names otherwise than the list has it is a press on its way, or its list is an older one: another page saved since, or this hub itself. The page says
+   *  which (`savedPicks.own`: the number of its last such save that is on its way, '' = none). Once that one has been judged the list holds all that this page knows of, and it is the word for the effort and the account; one that was refused is in no list, and nothing starts on it. A stricter mode goes over a wider one
+   *  as ever (`heard`), and a wider one that the page does not show is not taken. Not come within SAVES_WAIT_MS, a list that is held, a page from before this: the word of the sender, as before */
+  const SAVES_WAIT_MS = 3000;
+  async function savesHeard(data) {
+    const { own } = data.savedPicks || {}, a = data._savedAsked, d = D(); if (typeof own !== 'string' || !a || a.hub || a.wall || typeof d.savesJudged !== 'function') return;
+    if (own && !(await d.savesJudged(own, SAVES_WAIT_MS))) { console.log(`[session] ${String(data.resumeId).slice(0, 8)}: the restart goes by what its page says is saved: that page's own save has not come in ${SAVES_WAIT_MS / 1000} s`); return; }
+    a.at.effort = a.at.account = a.t; if (own) data.savedPicks = { ...data.savedPicks, heard: true };
+  }
   const FIELD = { permission: 'permissionMode', effort: 'effort', account: 'accountId' };
   /** THE RUN A RESTART NAMES, with its note as it stands at this moment, and what the restart names of the list as that reads NOW (src/ws-create.js): a wait later, or where the pages had not heard of it yet. What the press itself states stays.
    *  A stricter mode that no run has gone by yet stands over a wider one that a sender names from an older list, and so does any stricter one over that of a page which has no word of its own on the way (`savedPicks.heard`); over one that it has just named over a plan, only where it was picked since that plan began.
@@ -1331,7 +1340,7 @@ function opsOver(getDeps) {
   }
   /** …and is it long enough on its way to be said on the row */
   const startLate = (s) => { const ask = s && BEGUN_ASKS.get(s); return !!ask && ask.tries >= BEGUN_SAID_TRIES; };
-  return { runsElsewhere, savedGoesOn, savedPays: paysNow, savedNoted, knobsNoted, savedWentOn, planBegan, planEnds, modeStands, modeRefused, planAtStart, modePressed, takesSaved, savePicksLeft, owedLeft, pressedLeft, owesNone, onDisk, onWayTo, beginsHere, ticksOf, firstPrompt, settleBegun, openedSince, askedThere, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, notesFollow, restartNote, resumeNote, savedAsked, handPick, savedWith, notedWith, accountWith, keepAccount, notedGone, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
+  return { runsElsewhere, savedGoesOn, savedPays: paysNow, savedNoted, knobsNoted, savedWentOn, planBegan, planEnds, modeStands, modeRefused, planAtStart, modePressed, takesSaved, savePicksLeft, owedLeft, pressedLeft, owesNone, onDisk, onWayTo, beginsHere, ticksOf, firstPrompt, settleBegun, openedSince, askedThere, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, notesFollow, restartNote, resumeNote, savedAsked, savesHeard, handPick, savedWith, notedWith, accountWith, keepAccount, notedGone, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
 }
 const sharedOps = opsOver(() => shared);
 /** ws-handler's own instance: its parts first, the provided ones (the task store, the spend guard…) behind them. */

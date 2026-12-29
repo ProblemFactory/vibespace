@@ -585,6 +585,9 @@ export function installSidebarState(SidebarClass) {
   /** has this page no word of its own on the way about the mode of that conversation (row B-4e07: a Resume says so, `savedPicks.heard`: what it names is then the mode of the list it has heard, which may be an older one)? */
   proto.modeHeard = function(sessionOrKey) { const item = this._getSessionStateKey(sessionOrKey); return !this._userSync().unconfirmed().some((o) => o.key === 'sessionConfigs' && o.item === item && ['permission', 'permissionByHand'].includes(o.field)); };
 
+  /** THE LAST SAVE OF THIS PAGE ABOUT WHAT THAT CONVERSATION STARTS WITH, its mode, its effort or its account, that this page has not seen in the list yet (row B-d14f): the number it was sent under; '' = none. A start says so (`savedPicks.own`): the hub waits for that one, and goes by its own list then */
+  proto.savesOnTheirWay = function(sessionOrKey) { const item = this._getSessionStateKey(sessionOrKey); return (this._userSync().unconfirmed().filter((o) => o.key === 'sessionConfigs' && o.item === item && ['permission', 'permissionByHand', 'effort', 'account'].includes(o.field)).pop() || {}).batch || ''; };
+
   /** since when the plan had stood that a mode a person named on this page took away last, 0 = none (row B-4e07): a Resume says so, for the hub may hear of that save after it */
   proto.planEnded = function(sessionOrKey) { return planOf(this.getSessionConfig(sessionOrKey)) ? 0 : (this._plansEnded && this._plansEnded.get(this._getSessionStateKey(sessionOrKey))) || 0; };
 

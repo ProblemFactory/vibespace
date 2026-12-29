@@ -3,6 +3,7 @@
 // What was saved with a conversation goes on with it under its new id (scripts/test-saved-follows.mjs), also at the next start of a hub that ended meanwhile, or as a held list lifts. No run may take that for a pick made
 // since it began: the older, wider mode went over the narrower one a person had put it in. And no pick a person did make may be lost. THE LAW: a wider mode never stands where a person chose a narrower one.
 // ① the run's note and the restart: what came, what was said before, what was picked since, by a page, in the chat, in a hold (a plan that is allowed, and a window whose program went on after a /clear: scripts/test-saved-follows-orders.mjs)
+// ② (row B-d14f) a restart pressed on a page whose list is an older one, and one whose own save is still on its way: it goes by the hub's list, once what that page has just saved has been judged
 // THE RIG: scripts/changed-ids-world.mjs, everything in this process, nothing spawned. A RED CONTROL stands beside each rule, by a changed copy of the line it lives on.
 // Run: node scripts/test-saved-follows-restart.mjs
 import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
@@ -189,6 +190,34 @@ const others = (o = {}) => { const ops = (o.ops || OPS).opsOver(() => ({ savedNo
 const NO_ORDER = M.write('src/server/hand-mode.js', anchored(read('src/server/hand-mode.js'), "|| (rank.has('default') ? 'default' : '')", "|| ''", 'a program without a strictest mode has no order'), 'no-order'), an2 = others(), an2r = others({ ops: opsWith("const { inOrder } = require('./hand-mode.js');", `const { inOrder } = require(${J(NO_ORDER)});`, 'the hub asks that rule', 'no-order-asked') });
 ok(an2 === 'accept-edits' && an2r === null, 'Antigravity: a wider mode said before the run began is no news to a run in its default (RED, nobody can say which is the stricter, and it reads as a pick)', { an2, an2r });
 
+
+say('— ② A RESTART AND THE SAVE BESIDE IT (row B-d14f): a save comes by a request, a start by the socket');
+// a run on B with the settings it began with; `heard` = what the page shows that restarts it, `own` = the number of its last save on its way (undefined: a page from before this), `before` = what has been saved by then, `mid` = what comes while the start waits → the effort, who pays, the mode
+const OLD = { effort: PICK.effort, account: '', permission: 'plan' }, SAVE = (field, value) => ({ key: 'sessionConfigs', item: key(B), field, value }), byPage = (n, id, ...ops) => n.door('patch', '/api/user-state/batches', { batches: [{ batch: id, age: 0, ops }] }, { host: 'h:1', 'sec-fetch-site': 'same-origin' });
+const behindIt = async ({ heard = {}, own, before = null, mid = null }, o = {}) => { const n = await life(onB({ permission: 'plan' }), o); stood(n, TIMED(BSAVED('plan'))); if (before) await before(n); n.words = { heard: !own, own };
+  const real = n.H.create, went = []; n.H.create = (frame) => { const p = real.call(n.H, frame); if (mid) went.push(tick(20).then(() => mid(n))); return p; }; try { await goesAgain(n, 'w1', { names: { ...OLD, ...heard } }); } finally { n.H.create = real; } await Promise.all(went);
+  const g = n.next; return g.none || `${g.effort} ${g.account || 'none'} ${g.permission}`; };
+const others2 = async (n) => { await byPage(n, 'pageother:1', SAVE('effort', 'low')); await byPage(n, 'pageother:2', SAVE('account', 'sub-a1')); }, UNASKED = () => asks("a.at.effort = a.at.account = a.t;", '', 'the word of its page stands');
+const p1 = await behindIt({ own: '', before: others2 }), p1r = await behindIt({ own: '', before: others2 }, UNASKED()), p1o = await behindIt({ before: others2 });
+ok(p1 === 'low sub-a1 plan' && p1r === `${PICK.effort} none plan` && p1o === p1r, 'another page has saved another effort and another account, and this one has not heard of it: the restart runs on what is saved (RED, the word of its page stands: on the values of before) · a page from before this does not say what it has on its way, and its word stands as it did', { p1, p1r, p1o });
+// its own save is on its way, and comes behind the start
+const own1 = (value) => (n) => byPage(n, 'pagethis:1', SAVE('effort', value)), NOWAIT = () => asks('if (own && !(await d.savesJudged(own, SAVES_WAIT_MS))) {', 'if (false) {', 'nobody waits for it');
+const p2 = await behindIt({ heard: { effort: 'low' }, own: 'pagethis:1', mid: own1('low') }), p2r = await behindIt({ heard: { effort: 'low' }, own: 'pagethis:1', mid: own1('low') }, NOWAIT());
+ok(p2 === 'low none plan' && p2r === `${PICK.effort} none plan`, 'the effort was changed on this very page, and the start comes first: the hub waits for that save, and the restart runs on it (RED, nobody waits: on the effort of before)', { p2, p2r });
+// …and is refused: it is in no list
+const no = (n) => byPage(n, 'pagethis:1', SAVE('effort', 'low'), { key: 'sessionConfigs', item: key(B), field: 'no-such-field', value: 1 }), SHOWS = { effort: 'low', permission: WIDE };
+const p3 = await behindIt({ heard: SHOWS, own: 'pagethis:1', mid: no }), p3r = await behindIt({ heard: SHOWS, own: 'pagethis:1', mid: no }, asks("if (own) data.savedPicks = { ...data.savedPicks, heard: true };", '', 'a mode that was refused stands')), p3n = await behindIt({ heard: SHOWS, own: 'pagethis:1', mid: no }, UNASKED());
+ok(p3 === `${PICK.effort} none plan` && p3r === `${PICK.effort} none ${WIDE}` && p3n.startsWith('low'), 'that save is refused: the restart runs on what is saved, which is what the page shows a moment later (RED twice, the wider mode or the effort that nobody saved)', { p3, p3r, p3n });
+// …and does not come at all
+const p4 = await behindIt({ heard: { effort: 'low' }, own: 'pagethis:9' }, asks('const SAVES_WAIT_MS = 3000;', 'const SAVES_WAIT_MS = 60;', 'a short wait'));
+ok(p4 === 'low none plan', 'it does not come in time: the word of the page stands, as before', p4);
+// a wider mode that another page has saved is not taken by a page that does not show it; a stricter one is
+const p5 = [await behindIt({ own: '', before: (n) => byPage(n, 'pageother:1', SAVE('permission', WIDE)) }), await behindIt({ own: '', heard: { permission: WIDE }, before: (n) => byPage(n, 'pageother:1', SAVE('permission', 'default')) })];
+ok(same(p5, [`${PICK.effort} none plan`, `${PICK.effort} none default`]), 'the mode, as ever: of the one that is shown and the one that is saved the stricter', p5);
+// how far each page's saves have been judged: refused ones too, and in this life alone
+const far = async (o = {}) => { const n = await life(onB({ permission: 'plan' }), o), ask = (id, ms = 20) => n.R.savesJudged(id, ms), waits = ask('pagethis:2', 300); await byPage(n, 'pagethis:1', SAVE('effort', 'low')); const early = await Promise.race([waits, tick(20).then(() => 'waits')]); await byPage(n, 'pagethis:2', { key: 'no-such-key', item: 'x', value: 1 }); return [early, await waits, await ask('pagethis:1'), await ask('pagethis:3'), await ask('pageother:1'), await ask('no number')].join(); };
+const fa = await far(), far1 = await far({ from: storeBy('if (last) noteJudged(last.page, last.counter);', '', 'nobody notes how far they are', 'not-noted') });
+ok(fa === 'waits,true,true,false,false,false' && far1.startsWith('waits,false,false'), 'a start is told when the save it waits for has been judged, taken or refused, and which has not come (RED, nobody notes it: each start waits for nothing)', { fa, far1 });
 
 CF.onIdChange(null);
 report();
