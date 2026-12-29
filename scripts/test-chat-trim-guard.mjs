@@ -15,6 +15,7 @@ import { judgeGesture, PAGE_UP_BAND_PX, DELIVERY_MIN_FRACTION, KEEP_ZONE_VIEWPOR
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { stripRows } from '../src/strip-rows.js';
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
 const ok = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? ' — ' + (typeof e === 'object' ? JSON.stringify(e) : e) : '')); } };
@@ -2006,11 +2007,11 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
   const doc0 = globalThis.document;
   globalThis.document = { createElement: () => ({ className: '', style: {} }) };
   try {
-    const mm = Object.assign(Object.create(ChatMinimap.prototype), { _fullExtent: { fullTurns: [{ ts: 5000 }], firstTs: 1000, lastTs: 5000 }, _markerByTurn: new Map(), _minimap: { appendChild() { } }, updateThumb() { } });
+    const mm = Object.assign(Object.create(ChatMinimap.prototype), { _fullExtent: { fullTurns: [{ ts: 5000 }], firstTs: 1000, lastTs: 5000 }, _minimap: { appendChild() { } }, updateThumb() { } });
     ChatMinimap.prototype.appendFullTurn.call(mm, { ts: 5000, preview: 'x' }, { once: true });
     ChatMinimap.prototype.appendFullTurn.call(mm, { ts: 6000, preview: 'y' }, { once: true });
     ChatMinimap.prototype.appendFullTurn.call(mm, { ts: 6000, preview: 'y' });
-    ok('…the minimap\'s once: a turn it holds by instant is skipped, a new one is drawn; a live append (no once) is as before', mm._fullExtent.fullTurns.length === 3 && mm._markerByTurn.size === 2);
+    ok('…the minimap\'s once: a turn it holds by instant is skipped, a new one is drawn; a live append (no once) is as before', mm._fullExtent.fullTurns.length === 3 && stripRows({ ...mm.stripState(), height: 600 }).rows.map((r) => r.n).join() === '1,2', mm._fullExtent);
   } finally { globalThis.document = doc0; }
 }
 

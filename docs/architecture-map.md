@@ -23,7 +23,7 @@
 | **storage** | `mounts.js`, `webdav.js`, `gmail-sync.js`, `safe-fs.js`, `routes/files.js` | Where bytes live, what may block the event loop |
 | **client-shell** | `lib/app.js`, `lib/window.js`, `lib/layout.js`, `lib/desktop-manager.js`, `lib/stage-manager.js`, `lib/tab-group.js`, `lib/taskbar.js`, `lib/customize-mode.js`, `lib/sidebar*.js` | Window identity, geometry, multi-client convergence |
 | **client-session-ux** | `lib/session-lifecycle.js`, `lib/session-card.js`, `lib/session-props.js`, `lib/manage-agents.js`, `lib/usage-*.js` | What the user is *told* about a session's identity/billing/state |
-| **client-chat** | `lib/chat-view.js`, `chat-view-seek.js`, `chat-renderers.js`, `chat-input.js`, `chat-status-bar.js`, `chat-search.js`, `chat-minimap.js`, `message-manager.js`, `codex-message-manager.js`, `session-store.js` | How a transcript is normalized, paged, rendered |
+| **client-chat** | `lib/chat-view.js`, `chat-view-seek.js`, `chat-renderers.js`, `chat-input.js`, `chat-status-bar.js`, `chat-search.js`, `chat-minimap.js` (over `src/strip-rows.js`), `message-manager.js`, `codex-message-manager.js`, `session-store.js` | How a transcript is normalized, paged, rendered |
 | **platform** | `auth.js`, `clerk-auth.js`, `telemetry.js`, `incident.js`, `sysinfo.js`, `opslog.js`, `plugins.js`, `vnc.js` | Access, observability, host capabilities |
 
 ---

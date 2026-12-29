@@ -18,6 +18,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { stripRows } from '../src/strip-rows.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -92,8 +93,8 @@ class Bit {
 }
 await leg('§1 the strip', async () => {
   const run = async (Of, Strip = ChatMinimap) => {
-    const strip = new Bit(), thumb = strip.appendChild(new Bit()), page = new Bit(), map = Object.assign(Object.create(Strip.prototype), { _tocPop: page.appendChild(new Bit()), _minimap: strip, _thumb: thumb, _tocBtn: new Bit(), _messageList: new Bit(), _markerByTurn: new Map(), _turnMap: [], _total: 0, _fullExtent: null, syncBounds() { } });
-    const { v, seen } = viewOf(Of, { _chatMinimap: map }), drawn = () => `${map._fullExtent ? 'the file\'s map' : 'the list\'s'}, ${strip.children.length - 1} marks`, where = () => `${thumb.style.height} high, ${page.children.length ? 'an outline open' : 'no outline'}`, turns = [0, 10, 20].map((i) => ({ role: 'user', startIdx: i, ts: 100 + i }));
+    const strip = new Bit(), thumb = strip.appendChild(new Bit()), page = new Bit(), map = Object.assign(Object.create(Strip.prototype), { _tocPop: page.appendChild(new Bit()), _minimap: strip, _thumb: thumb, _tocBtn: new Bit(), _messageList: new Bit(), _turnMap: [], _total: 0, _fullExtent: null, syncBounds() { } });
+    const { v, seen } = viewOf(Of, { _chatMinimap: map }), drawn = () => `${map._fullExtent ? 'the file\'s map' : 'the list\'s'}, ${stripRows({ ...map.stripState(), height: 600 }).rows.length} marks`, where = () => `${thumb.style.height} high, ${page.children.length ? 'an outline open' : 'no outline'}`, turns = [0, 10, 20].map((i) => ({ role: 'user', startIdx: i, ts: 100 + i }));
     globalThis.document = { createElement: () => new Bit() };
     try {
       draw(v, 1); seen.asks[0].answer(mapReply(200, 'file-1')); await tick(); const before = drawn(), was = where();

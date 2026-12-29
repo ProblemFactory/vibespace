@@ -242,7 +242,7 @@ const openFixtureWindow = async (label, { whole = false } = {}) => {
   const list = view._messageList;
   return { ok: true, rendered: list.querySelectorAll('.chat-msg').length, ws: view._windowStart, we: view._windowEnd, total: view._total,
     ch: list.clientHeight, sh: list.scrollHeight, cv: !view._container.classList.contains('chat-no-content-visibility'),
-    compact: view._container.classList.contains('chat-compact'), tail: !!view._gapMinimapActive, markers: document.querySelectorAll('.chat-minimap-marker').length };
+    compact: view._container.classList.contains('chat-compact'), tail: !!view._gapMinimapActive, turns: view._chatMinimap.stripState().turns.length };
 })()`).catch((e) => ({ ok: false, why: String(e.message || e).slice(0, 300) }));
   console.log(`  opened [${label}]: ${JSON.stringify(o)}`);
   if (!whole && o?.ok && !axLines().some((x) => x.ready)) return { ok: false, why: `the suite's preload never loaded in the scratch hub (${JSON.stringify(axLines().slice(0, 3))}): its older pages are not known to be the hub's own slab` };
@@ -322,7 +322,7 @@ const measure = async (label, { detail = false, band = false } = {}) => {
   const winAx = (scopeIds.window || []).map((id) => byBackend.get(id)).find(Boolean);
   out.roles = winAx ? histo(winAx, (n) => `${n.role?.value || '?'}${n.ignored ? '·ign' : ''}`) : [];
   out.reasons = winAx ? histo(winAx, (n) => (n.ignored ? ((n.ignoredReasons || []).map((r) => r.name).join('+') || 'ignored(no reason)') : null)) : [];
-  const page = await evaljs(`(() => { const v = window.__v, l = v._messageList; return { rendered: l.querySelectorAll('.chat-msg').length, folded: [...l.querySelectorAll('.chat-msg')].filter((e) => getComputedStyle(e).display === 'none').length, closedDetails: l.querySelectorAll('details:not([open])').length, ws: v._windowStart, we: v._windowEnd, total: v._total, sh: l.scrollHeight, st: Math.round(l.scrollTop), markers: document.querySelectorAll('.chat-minimap-marker').length }; })()`);
+  const page = await evaljs(`(() => { const v = window.__v, l = v._messageList; return { rendered: l.querySelectorAll('.chat-msg').length, folded: [...l.querySelectorAll('.chat-msg')].filter((e) => getComputedStyle(e).display === 'none').length, closedDetails: l.querySelectorAll('details:not([open])').length, ws: v._windowStart, we: v._windowEnd, total: v._total, sh: l.scrollHeight, st: Math.round(l.scrollTop), turns: v._chatMinimap.stripState().turns.length, strip: document.querySelector('.chat-minimap').querySelectorAll('*').length }; })()`);
   out.page = page;
   // WHICH DOM elements the ignored nodes are (a describeNode sample, ≤ 600): the answer
   // to "is a display:none / closed-details subtree serialised?" by element name
@@ -368,7 +368,7 @@ const measure = async (label, { detail = false, band = false } = {}) => {
     out.folded = { cards, nodes, drawn: out.scopes.window.total - nodes };
   }
   const sc = (n) => { const s = out.scopes[n]; return `${s.total} / ${s.live}${s.found !== s.of ? ` (${s.found} of ${s.of} in the tree)` : ''}`; };
-  console.log(`  [${label}] · total ${out.total} · non-ignored ${out.live} · list subtree ${sc('list')} · window ${sc('window')} · minimap ${sc('minimap')} (${page.markers} markers) · sidebar ${sc('sidebar')} · ${page.rendered} rendered cards (ws ${page.ws}..${page.we} of ${page.total}, sh ${page.sh}) · ${out.ms} ms`);
+  console.log(`  [${label}] · total ${out.total} · non-ignored ${out.live} · list subtree ${sc('list')} · window ${sc('window')} · minimap ${sc('minimap')} (${page.turns} turns) · sidebar ${sc('sidebar')} · ${page.rendered} rendered cards (ws ${page.ws}..${page.we} of ${page.total}, sh ${page.sh}) · ${out.ms} ms`);
   if (detail) console.log(`    window roles: ${out.roles.slice(0, 12).map(([k, v]) => k + ' ' + v).join(' · ')}\n    window ignored reasons: ${out.reasons.slice(0, 8).map(([k, v]) => k + ' ' + v).join(' · ') || '(none)'} — ${page.folded} folded (display:none) cards + ${page.closedDetails} closed <details> in the list\n    ignored nodes by element: ${(out.ignoredSample || []).slice(0, 12).map(([k, v]) => k + ' ' + v).join(' · ') || '(none)'}`);
   if (out.band) console.log(`    the band's own rows (in view and within 2 viewports; a card, a run's head or foot): ${out.band.formed ? `${out.band.cards} rows, ${out.band.live} non-ignored nodes; OUTSIDE them ${out.band.outside}` : `not read ${JSON.stringify(out.band)}`} · the ${out.folded.cards} cards a closed run does not draw: ${out.folded.nodes} of the window's ${out.scopes.window.total} serialised nodes (${(out.folded.nodes / Math.max(1, out.folded.cards)).toFixed(1)} a card), the rest ${out.folded.drawn}`);
   return out;
@@ -382,25 +382,22 @@ const base = await measure('baseline', { detail: true });
 check(`① positive control: the tree is non-empty (total ${base.total}) and the message list's subtree is > 200 (${base.scopes.list.total} / ${base.scopes.list.live} on ${base.page.rendered} rendered cards)`,
   base.total > 0 && base.scopes.list.total > 200, JSON.stringify(base.scopes));
 console.log(`  per-window: ${base.scopes.window.total} total / ${base.scopes.window.live} non-ignored; per rendered card ≈ ${(base.scopes.list.total / Math.max(1, base.page.rendered)).toFixed(1)} total / ${(base.scopes.list.live / Math.max(1, base.page.rendered)).toFixed(1)} non-ignored`);
-// ①b THE MINIMAP STRIP (design §3 row 3 in its §8 lean form, a2): one marker div per user turn of the
-// WHOLE conversation — the one subtree that grew with the conversation's length, not the rendered
-// window (a0 measured 201 nodes for 199 markers). aria-hidden on the strip; MEASURED (a2): the strip's
-// own node leaves the tree ("0 of 1 in the tree") and nothing under it is serialised — an empty div
-// under aria-hidden costs 0, unlike a card's ≈ 5 (a card carries text and closed details). The pin is
-// the design's ≤ 10, on BOTH numbers; the in-page control strips the attribute and the strip must
-// come back at least as large as its marker count, then the attribute is restored and re-measured.
+// ①b THE MINIMAP STRIP (design §3 row 3): ONE DRAWING, the same ten elements whatever the conversation's length (src/strip-rows.js; it was one
+// marker div a user turn of the WHOLE conversation: a0 measured 201 nodes for 199 of them). aria-hidden on the strip as before: its own node
+// leaves the tree and nothing under it is serialised. The pin is the design's ≤ 10, on BOTH numbers; the in-page control plants a hundred
+// elements, as the old strip had, and strips the attribute: they must come back, then both are undone and it is measured again.
 {
   const mm = base.scopes.minimap;
-  check(`①b the minimap strip is out of the tree: ${mm.total} TOTAL / ${mm.live} NON-IGNORED ≤ 10 for ${base.page.markers} markers (${mm.found} of ${mm.of} strip nodes serialised)`,
-    base.page.markers >= 100 && mm.total <= 10 && mm.live <= 10, JSON.stringify(mm));
-  await evaljs(`(() => { document.querySelector('.chat-minimap').removeAttribute('aria-hidden'); void document.body.offsetHeight; return true; })()`);
+  check(`①b the minimap strip is out of the tree: ${mm.total} TOTAL / ${mm.live} NON-IGNORED ≤ 10, and the page holds ${base.page.strip} elements of it for ${base.page.turns} turns (${mm.found} of ${mm.of} strip nodes serialised)`,
+    base.page.turns >= 100 && base.page.strip === 10 && mm.total <= 10 && mm.live <= 10, JSON.stringify({ mm, page: base.page }));
+  await evaljs(`(() => { const s = document.querySelector('.chat-minimap'); for (let i = 0; i < 100; i++) { const d = document.createElement('div'); d.className = 'planted'; s.appendChild(d); } s.removeAttribute('aria-hidden'); void document.body.offsetHeight; return true; })()`);
   await sleep(1200);
-  const exposed = await measure('minimap attribute removed');
-  await evaljs(`(() => { document.querySelector('.chat-minimap').setAttribute('aria-hidden', 'true'); void document.body.offsetHeight; return true; })()`);
+  const exposed = await measure('a hundred elements planted, minimap attribute removed');
+  await evaljs(`(() => { const s = document.querySelector('.chat-minimap'); s.querySelectorAll('.planted').forEach((d) => d.remove()); s.setAttribute('aria-hidden', 'true'); void document.body.offsetHeight; return true; })()`);
   await sleep(1200);
-  const back = await measure('minimap attribute restored');
-  check(`①b NEGATIVE CONTROL: without the attribute the strip serialises ≥ its ${base.page.markers} markers (${exposed.scopes.minimap.total} TOTAL / ${exposed.scopes.minimap.live} NON-IGNORED) and restoring it empties the scope again (${back.scopes.minimap.total} / ${back.scopes.minimap.live}); the page TOTAL ${base.total} → ${exposed.total} → ${back.total}`,
-    exposed.scopes.minimap.total >= base.page.markers && back.scopes.minimap.total <= 10 && back.scopes.minimap.live <= 10 && back.total === base.total, JSON.stringify({ exposed: exposed.scopes.minimap, back: back.scopes.minimap }));
+  const back = await measure('both undone');
+  check(`①b NEGATIVE CONTROL: with a hundred elements in it and without the attribute the strip serialises them (${exposed.scopes.minimap.total} TOTAL / ${exposed.scopes.minimap.live} NON-IGNORED) and undoing both empties the scope again (${back.scopes.minimap.total} / ${back.scopes.minimap.live}); the page TOTAL ${base.total} → ${exposed.total} → ${back.total}`,
+    exposed.scopes.minimap.total >= 100 && back.scopes.minimap.total <= 10 && back.scopes.minimap.live <= 10 && back.total === base.total, JSON.stringify({ exposed: exposed.scopes.minimap, back: back.scopes.minimap }));
 }
 
 // ② OQ1 — what aria-hidden does to the SERIALISED payload vs the platform tree
@@ -635,7 +632,7 @@ else {
   check(`④d the per-window pin on the ${T2.page.rendered}-card slab: ${windowSaid(T2)} and ${T2.scopes.window.live} NON-IGNORED ≤ 650 (measured 516 ×1.25 at a2; 916 at a1)`,
     windowOk(T2) && T2.scopes.window.live <= 650);
   // a2's minimap pin on the paged state too: the strip is one per window whatever the slab
-  check(`④e the minimap strip stays out of the tree on the slab: ${T2.scopes.minimap.total} / ${T2.scopes.minimap.live} for ${T2.page.markers} markers`,
+  check(`④e the minimap strip stays out of the tree on the slab: ${T2.scopes.minimap.total} / ${T2.scopes.minimap.live} for ${T2.page.turns} turns`,
     T2.scopes.minimap.total <= 10 && T2.scopes.minimap.live <= 10);
   console.log(`  band economics: teleport ${T0.total} → +1 slab ${T1.total} (${ratio(T1.total, T0.total)}) → +2 slabs ${T2.total} (${ratio(T2.total, T1.total)}); vs the 4-page-up window ${after.total}: ${ratio(T2.total, after.total)}; vs the 50-card baseline ${base.total}: ${ratio(T2.total, base.total)}; list subtree ${T2.scopes.list.total} / ${T2.scopes.list.live} on ${T2.page.rendered} rendered cards (${(T2.scopes.list.total / Math.max(1, T2.page.rendered)).toFixed(1)} per card — the band's share of them)`);
 

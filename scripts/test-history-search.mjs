@@ -893,7 +893,7 @@ SECT.push(['⑭', Date.now()]);
 console.log('§⑮ THE MAP\'s «NOT KNOWN»: the fold\'s unjudged lines drawn on today\'s time axis, never absent (主开发 r9267 (4))');
 SECT.push(['⑮', Date.now()]);
 {
-  const MM_REL = 'src/lib/chat-minimap.js', MM_SRC = read(MM_REL), CV_SRC = read('src/lib/chat-view.js');
+  const STRIP = require(path.join(REPO, 'src/strip-rows.js')), MM_REL = 'src/lib/chat-minimap.js', MM_SRC = read(MM_REL), CV_SRC = read('src/lib/chat-view.js');
   // the REAL ChatMinimap, bundled with its leaf imports stubbed (as ⑬ bundles ChatSearch): t() fills its params in English
   const MAP_STUBS = {
     './i18n.js': STUBS['./i18n.js'],
@@ -911,7 +911,7 @@ SECT.push(['⑮', Date.now()]);
   // THE DOM STAND-IN — the repo's fast suites' own form (a `document` whose createElement makes a small element: test-chat-trim-guard,
   // test-agy-models-door): children in order, classes, style, attributes, text
   class El {
-    constructor(tag) { this.tagName = String(tag).toUpperCase(); this.children = []; this.parentElement = null; this.style = {}; this.attrs = new Map(); this.cls = []; this.own = ''; this.title = ''; this.placeholder = ''; this.type = ''; this.value = ''; this.onclick = null; }
+    constructor(tag) { this.tagName = String(tag).toUpperCase(); this.children = []; this.parentElement = null; this.style = {}; this.dataset = {}; this.attrs = new Map(); this.cls = []; this.own = ''; this.title = ''; this.placeholder = ''; this.type = ''; this.value = ''; this.onclick = null; }
     get className() { return this.cls.join(' '); }
     set className(v) { this.cls = String(v).split(/\s+/).filter(Boolean); }
     get classList() { const e = this; return { add: (...c) => { for (const x of c) if (!e.cls.includes(x)) e.cls.push(x); }, remove: (...c) => { e.cls = e.cls.filter((x) => !c.includes(x)); }, contains: (c) => e.cls.includes(c),
@@ -935,7 +935,7 @@ SECT.push(['⑮', Date.now()]);
   const TURNLESS = { code: 'line-unjudged', lines: [3, 4] };
   const g0 = { document: globalThis.document, ResizeObserver: globalThis.ResizeObserver, requestAnimationFrame: globalThis.requestAnimationFrame };
   const body = new El('body');
-  globalThis.document = { createElement: (tag) => new El(tag), body };
+  globalThis.document = { createElement: (tag) => new El(tag), createElementNS: (ns, tag) => new El(tag), body };
   globalThis.ResizeObserver = class { observe() { } disconnect() { } };
   globalThis.requestAnimationFrame = () => 0;   // the outline's first scroll and focus wait for a frame no stand-in paints
   const words = (r) => { const x = r.all('chat-minimap-toc-text')[0]; return (r.classList.contains('unknown') ? 'U ' : '') + (x ? x.textContent : r.textContent); };
@@ -943,10 +943,8 @@ SECT.push(['⑮', Date.now()]);
     for (const c of [...body.children]) c.remove();
     const mm = new M.ChatMinimap(new El('div'), new El('div'), () => { }, () => { });
     mm.renderFullExtent(ext);
-    const top = (e) => Number.parseFloat(e.style.top);
-    const marks = mm._minimap.children.filter((e) => e !== mm._thumb);
-    const users = marks.filter((e) => e.classList.contains('chat-minimap-user-mark')).map(top);
-    const unknown = marks.filter((e) => e.classList.contains('chat-minimap-unknown')).map((e) => ({ top: top(e), title: e.title, person: e.classList.contains('chat-minimap-user-mark') }));
+    const st = mm.stripState(), { rows: drawn } = STRIP.stripRows({ ...st, height: 1000 }), place = (x) => STRIP.placeOf(x, { ...st, mode: 'time' }) * 100;   // the rows the strip paints (src/strip-rows.js; the picture: test-minimap-jump §3d)
+    const users = drawn.filter((r) => r.kind === 'own').flatMap((r) => r.of.map((i) => place(st.turns[i]))), unknown = drawn.filter((r) => r.kind === 'unknown').map((r) => ({ top: place(st.unknown[r.of[0]]), n: r.n }));
     mm._showToc();
     const pop = body.all('chat-minimap-toc')[0] || null, filter = pop ? pop.all('chat-minimap-toc-filter')[0] : null;
     return { shown: !mm._minimap.classList.contains('hidden'), users, unknown, toc: !!pop, rows: pop ? pop.all('chat-minimap-toc-row').map(words) : [], placeholder: filter ? filter.placeholder : null };
@@ -971,19 +969,19 @@ SECT.push(['⑮', Date.now()]);
     const ext = () => ({ fullTurns: TURNS(), firstTs: T9, lastTs: T9 + 1000e3, unjudged: UNJ }), bare = () => ({ fullTurns: [], firstTs: 0, lastTs: 0, unjudged: TURNLESS });
     const g = sceneOf(MAP, ext()), d = sceneOf(MAP, bare());
     let REL = anchored(MM_SRC, '    if (!ext?.fullTurns?.length && !unknownRunsOf(ext).length) return;', '    if (!ext?.fullTurns?.length) return;', "the release's guard");   // stale-pins: kept (the release's line: a red copy writes it)
-    REL = anchored(REL, '    this._drawUnknown(ext);', '', 'no mark drawn');
+    REL = anchored(REL, '    this._runs = unknownRunsOf(ext);', '    this._runs = [];', 'no mark drawn');
     REL = anchored(REL, '    const runs = this._fullExtent ? unknownRunsOf(this._fullExtent) : [];', '    const runs = [];', 'no outline row');
     const RELM = await bundleMap(REL);
     const r = sceneOf(RELM, ext()), rd = sceneOf(RELM, bare());
-    const TITLE = (n) => `${n} line(s) could not be read here, so it is not known whether they hold a message of yours`, ROW = (n) => `U Not known: ${n} line(s) could not be read here`;
-    ok(g.shown && g.unknown.length === 3 && g.unknown.every((u) => !u.person) && g.users.length === 4 && J(g.users) === J(r.users)
+    const ROW = (n) => `U Not known: ${n} line(s) could not be read here`;
+    ok(g.shown && g.unknown.length === 3 && g.users.length === 4 && J(g.users) === J(r.users)
        && g.unknown[0].top === g.users[0] && g.users[1] < g.unknown[1].top && g.unknown[1].top < g.users[2] && g.unknown[2].top === g.users[3] && r.unknown.length === 0,
       `(a) six unjudged lines in three runs: three «not known» marks (none a person's), at ${g.unknown.map((u) => u.top + '%').join(', ')} — the run before the first turn at its place, the run between the second and the third turns (${g.users[1]}% and ${g.users[2]}%) between them, the run after the last at the axis's end; the four turns where the release draws them; RED (the release's renderFullExtent, \`unjudged\` dropped): ${r.unknown.length} marks`,
       { g, r });
     const ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
     const KEYS = ['{n} line(s) could not be read here, so it is not known whether they hold a message of yours', 'Not known: {n} line(s) could not be read here', '{n} line(s) not known'];
-    ok(J(g.unknown.map((u) => u.title)) === J([2, 3, 1].map(TITLE)) && KEYS.every((k) => ZH.includes(J(k) + ':') && JA.includes(J(k) + ':') && MM_SRC.includes(`t('${k}'`)),
-      `(b) each mark's title says its lines could not be read and whether they hold a message of the person's is not known («${g.unknown[1] && g.unknown[1].title}»), never «no messages»; each sentence through t() with a zh and a ja row`);
+    ok(J(g.unknown.map((u) => u.n)) === J([2, 3, 1]) && KEYS.every((k) => ZH.includes(J(k) + ':') && JA.includes(J(k) + ':') && MM_SRC.includes(`t('${k}'`)),
+      `(b) each mark knows how many lines it stands for (${g.unknown.map((u) => u.n).join(', ')}): the strip's label says that they could not be read and that it is not known whether they hold a message of the person's (test-strip-rows §3), never «no messages»; each sentence through t() with a zh and a ja row`, g.unknown);
     ok(J(g.rows) === J([ROW(2), 'first', 'second', ROW(3), 'third', 'fourth', ROW(1)]) && g.placeholder === 'Filter 4 messages… · 6 line(s) not known'
        && J(r.rows) === J(['first', 'second', 'third', 'fourth']) && r.placeholder === 'Filter 4 messages…',
       `(c) the outline: a row each run where it lies among the turns (${g.rows.map((x) => (x.startsWith('U ') ? '«not known»' : x)).join(' · ')}), the count «${g.placeholder}» — the lines not known apart from the messages; RED (the release): ${r.rows.length} rows, «${r.placeholder}»`,

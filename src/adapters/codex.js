@@ -2297,7 +2297,7 @@ function jsonlGapInfo(fp, ceil = null, { always = false, pieces = null, runs = t
 // new `sent` signature re-judges only the lines that passed the record test before provenance (_claudeUserCand / _codexUserCand); in
 // pages under a fold lane's page; a line past the long bound judged once on the release's own road (foldLineJudged)
 /** `sent` = VibeSpace's own record of this ONE conversation (B-9a2e — handed as data: the worker never opens the store).
- *  `talk` (row B-5418): WHAT THE PERSON TYPED, ALSO WHERE IT BEGAN NO TURN: a line written into a turn that ran (`mid`; Claude Code keeps it as an attachment, never in a person's place) and a picture without a word (`picture`). The map never has either */
+ *  `talk` (row B-5418): WHAT THE PERSON TYPED, ALSO WHERE IT BEGAN NO TURN: a line written into a turn that ran (`mid`; Claude Code keeps it as an attachment, never in a person's place) and a picture without a word (`picture`). The page's map asks for both (src/routes/sessions.js); not asked, neither is there */
 function scanJsonlUserTurns(fp, backend, sent = null, { talk = false } = {}) {
   fp = plainJsonlPath(fp);
   const sig = SP.sigOf(sent), j = _turnScanOf(backend);

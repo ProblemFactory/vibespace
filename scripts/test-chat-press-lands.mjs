@@ -31,6 +31,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { stripRows } from '../src/strip-rows.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
@@ -123,7 +124,7 @@ const NO_ID = [['if (msg.id) { el.dataset.gapId = msg.id; el._gapMark = cardMark
 console.log('§1 the map\'s row of a live turn');
 const doc0 = globalThis.document;
 globalThis.document = { createElement: () => ({ style: {}, className: '' }) };   // the marker a row is drawn as
-const mapOf = () => Object.assign(Object.create(ChatMinimap.prototype), { _fullExtent: { fullTurns: [{ ts: T0, line: 10 }, { ts: T0 + 60000, line: 20 }], firstTs: T0, lastTs: T0 + 60000 }, _markerByTurn: new Map(), _minimap: { appendChild() { } }, updateThumb() { } });
+const mapOf = () => Object.assign(Object.create(ChatMinimap.prototype), { _fullExtent: { fullTurns: [{ ts: T0, line: 10 }, { ts: T0 + 60000, line: 20 }], firstTs: T0, lastTs: T0 + 60000 }, _minimap: { appendChild() { } }, updateThumb() { } });
 await leg('§1', async () => {
   const m = mapOf(), rows = m._fullExtent.fullTurns, at = T0 + 300000;
   m.appendFullTurn({ ts: at, turnIndex: 2, preview: 'hello', startIdx: 300 });
@@ -147,7 +148,7 @@ await leg('§1', async () => {
 /** a person's message that comes while the reader stands in history (`far`), or whose card the slab read after it already holds: the map's rows of its instant */
 const NEW_TURN = { id: 's:u:new', role: 'user', ts: T0 + 20 * 60000, turnIndex: 9, content: [{ type: 'text', text: 'sent from up there' }] };
 const arrives = (Of, { full, far }) => {
-  const map = full ? mapOf() : Object.assign(Object.create(ChatMinimap.prototype), { _fullExtent: null, _turnMap: [{ ts: T0, role: 'user', startIdx: 0 }], _total: 300, _markerByTurn: new Map(), _minimap: { classList: { contains: () => true } }, updateThumb() { } });
+  const map = full ? mapOf() : Object.assign(Object.create(ChatMinimap.prototype), { _fullExtent: null, _turnMap: [{ ts: T0, role: 'user', startIdx: 0 }], _total: 300, _minimap: { classList: { contains: () => true } }, updateThumb() { } });
   const held = Array.from({ length: 50 }, (_, i) => ({ id: `s:x:${i}` })).concat([NEW_TURN]);
   const { v, list } = viewOf(Of, { _chatMinimap: map, _gapMinimapActive: full, _applyInitHealth() { }, _turnSeqNote() { }, _newMsgCount: 0, ...(far ? { _teleported: true } : { _messages: held, _windowStart: 250, _total: 301, _windowEnd: 301, _renderedMsgIds: new Set([NEW_TURN.id]) }) });
   const before = list.ids;
@@ -175,7 +176,7 @@ await leg('§1 a card put in above it while the reader stands in history', async
 });
 await leg('§1 a reconnect\'s catch-up', async () => {
   const catchUp = async (Of) => {
-    const map = Object.assign(Object.create(ChatMinimap.prototype), { _fullExtent: null, _turnMap: [{ ts: NEW_TURN.ts, role: 'user', startIdx: 300 }], _total: 301, _markerByTurn: new Map(), _minimap: { classList: { contains: () => true } }, setViewport() { }, updateThumb() { } });
+    const map = Object.assign(Object.create(ChatMinimap.prototype), { _fullExtent: null, _turnMap: [{ ts: NEW_TURN.ts, role: 'user', startIdx: 300 }], _total: 301, _minimap: { classList: { contains: () => true } }, setViewport() { }, updateThumb() { } });
     const { v, seen } = viewOf(Of, { _chatMinimap: map, _gapMinimapActive: false, _total: 301, _pinned: false, _onCreateMessage() { }, async _fetchMessages(from) { return { messages: [{ id: 's:u:9', role: 'user', ts: live(9).ts }, NEW_TURN].slice(from - 299), at: from }; } });   // the hub's list from the place it is asked for: 299 is the last card that stands here
     const rnd = Math.random; Math.random = () => 0;   // the catch-up's stagger
     try { await v._reattachCatchUp(); } finally { Math.random = rnd; }
@@ -211,7 +212,7 @@ await leg('§2 its place', async () => {
   ok(!!r && r.dataset.msgId === TURN.id && JSON.stringify(seen.indexJumps) === '[[280,"s:u:42",false]]' && seen.asks.length === 0, 'not drawn: the page of its place in the hub\'s list is read, the card looked for by its id', { jumps: seen.indexJumps, asks: seen.asks });
 });
 /** the whole-conversation map a view stands on, its drawing left out: what it is given is kept, and how often */
-const fileMap = () => Object.assign(Object.create(ChatMinimap.prototype), { _fullExtent: { fullTurns: [], live: [] }, _minimap: { children: [] }, _markerByTurn: new Map(), render() { }, drawn: 0, renderFullExtent(x) { this._fullExtent = { ...x, live: [] }; this.drawn++; } });
+const fileMap = () => Object.assign(Object.create(ChatMinimap.prototype), { _fullExtent: { fullTurns: [], live: [] }, _minimap: { children: [] }, render() { }, drawn: 0, renderFullExtent(x) { this._fullExtent = { ...x, live: [] }; this.drawn++; } });
 /** the hub's map of the file as it is now: `line` = the pressed turn's, saved 1.2 s off the card's own time; null = it holds no such turn; undefined = the read failed */
 const mapReply = (line) => (line === undefined ? { ok: false, data: null, code: 'storage' } : { ok: true, data: { fullTurns: [{ ts: T0 - 9000000, line: 0 }, ...(line === null ? [] : [{ ts: TURN.ts + 1200, line }])], firstTs: T0 - 9000000, lastTs: TURN.ts + 1200, tailStartLine: 8000, totalLines: 9000, file: 'the-file-now' } });
 /** the row's place holds it no longer (jumpToIndex answers null); the map asked again — the view's REAL _initGapMinimap — is answered `line` */
@@ -1184,14 +1185,14 @@ await leg('§6', async () => {
   /** a map that stood with five turns, then another history of two in the same view, then one message */
   const again = (Map_) => {
     const cls = (on = []) => { const s = new Set(on); return { add: (c) => s.add(c), remove: (c) => s.delete(c), contains: (c) => s.has(c) }; };
-    const kids = [], turns = (k) => Array.from({ length: k }, (_, i) => ({ role: 'user', ts: T0 + i * 1000, startIdx: i }));
-    const m = Object.assign(Object.create(Map_.prototype), { _fullExtent: null, _turnMap: [], _total: 5, _markerByTurn: new Map(), _thumb: null, _minimap: { classList: cls(['hidden']), get children() { return kids; }, appendChild(e) { kids.push(e); e.remove = () => kids.splice(kids.indexOf(e), 1); } }, _tocBtn: { classList: cls(['hidden']) }, _messageList: { classList: cls() }, syncBounds() { } });
+    const turns = (k) => Array.from({ length: k }, (_, i) => ({ role: 'user', ts: T0 + i * 1000, startIdx: i }));
+    const m = Object.assign(Object.create(Map_.prototype), { _fullExtent: null, _turnMap: [], _total: 5, _thumb: null, _minimap: { classList: cls(['hidden']) }, _tocBtn: { classList: cls(['hidden']) }, _messageList: { classList: cls() }, syncBounds() { } });
     const now = () => [!m._minimap.classList.contains('hidden'), !m._tocBtn.classList.contains('hidden'), m._messageList.classList.contains('chat-minimap-active'), m._turnMap.length].join();
     globalThis.document = { createElement: () => { const c = cls(); return { style: {}, className: '', classList: c }; } };
-    try { m.render(turns(5)); const five = now(); m.render(turns(2)); const two = now(); m.addTurn({ role: 'user', ts: T0 + 9000, startIdx: 2 }, 3); return { five, two, three: now(), marks: kids.length }; } finally { globalThis.document = doc0; }
+    try { m.render(turns(5)); const five = now(); m.render(turns(2)); const two = now(); m.addTurn({ role: 'user', ts: T0 + 9000, startIdx: 2 }, 3); return { five, two, three: now(), marks: stripRows({ ...m.stripState(), height: 600 }).rows.map((r) => r.kind).join() }; } finally { globalThis.document = doc0; }
   };
   const g = again(ChatMinimap);
-  ok(g.five === 'true,true,true,5' && g.two === 'false,false,false,2' && g.three === 'true,true,true,3' && g.marks === 3, 'a history of two messages in a view that showed five: the map, its list\'s button and its rows go, the list\'s own scroll bar is back; the third message draws the map of three', g);
+  ok(g.five === 'true,true,true,5' && g.two === 'false,false,false,2' && g.three === 'true,true,true,3' && g.marks === 'own,own,own', 'a history of two messages in a view that showed five: the map, its list\'s button and its rows go, the list\'s own scroll bar is back; the third message draws the map of three', g);
   const M = (await import(pathToFileURL(MU.write(MAP_JS, anchored(anchored(read(MAP_JS), "      this._messageList?.classList.remove('chat-minimap-active');\n", '', 'the scroll bar'), '      this._turnMap = turnMap || [];\n', '', 'the rows'), 'few', { esm: true })).href)).ChatMinimap, r = again(M);
   ok(r.two === 'false,false,true,5' && r.three === 'true,true,true,6', 'RED (both taken out): no scroll bar at all, and the next message draws the five old rows again', r);
 });

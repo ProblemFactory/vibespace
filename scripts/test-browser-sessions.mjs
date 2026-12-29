@@ -436,7 +436,7 @@ console.log('— ④ the chat cards in the normalizers: by time on a rebuild, ga
         _renderers: { renderUserMsg: fakeEl, renderAssistantMsg: fakeEl, renderToolMsg: fakeEl, renderSystemMsg: (m) => ({ el: fakeEl(m) }), addWrapToggles() { }, addOpenInEditorBtn() { } },
         _applyInitHealth() { }, _syncReviewAvailability() { }, _applyElementMarks() { }, _reserveFreshHeights() { }, _scheduleScrollBtnSync() { }, _trimTop() { }, _trace() { }, _getSessionIds: () => ({}), _queueEnded() { },
         _scrollToBottom() { this.toTail++; }, _reattach() { this.rereads++; }, _withViewportAnchor(fn) { this.anchored++; fn(); return true; } });
-      const mini = Object.assign(Object.create(ChatMinimap.prototype), { _turnMap: mm.turnMap().map((x) => ({ ...x })), _total: mm.total, _fullExtent: null, _markerByTurn: new Map(), _minimap: { classList: { contains: () => true, add() { }, remove() { } } }, _messageList: list });
+      const mini = Object.assign(Object.create(ChatMinimap.prototype), { _turnMap: mm.turnMap().map((x) => ({ ...x })), _total: mm.total, _fullExtent: null, _minimap: { classList: { contains: () => true, add() { }, remove() { } } }, _messageList: list });
       mini.render = function (tm) { this._turnMap = tm; }; mini.setViewport = () => { }; v._chatMinimap = mini;
       for (const m of mm.messages.slice(start, end)) { v._messages.push(m); v._renderedMsgIds.add(m.id); const el = fakeEl(m); v._elements.set(m.id, el); list.appendChild(el); }
       v.was = new Map(v._elements);

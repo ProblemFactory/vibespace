@@ -250,7 +250,7 @@ function setup(ctx) {
 
     if (req.query.fullturnmap) {
       let turns;
-      try { turns = await transcripts.fullTurnmap(ref, fp, gap); }
+      try { turns = await transcripts.fullTurnmap(ref, fp, gap, { talk: true }); }   // with what the person typed into a running turn, and pictures without a word: their messages too, as a shorter chat's strip has them (r19473)
       catch (e) {   // a map that could not be read is a cause, never an empty map: the page takes that for «nothing lies above», and the conversation seems to begin here
         if (e && e.code === 'transcript_reader_restarting') return readerRefused(e);
         const code = causeOf(e) || 'transcript-unreadable'; if (!causeOf(e)) console.warn(`[transcript] the turn map could not be read: ${(e && e.code) || 'no code'}`);

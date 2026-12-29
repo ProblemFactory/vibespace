@@ -1,6 +1,7 @@
 /**
  * ChatMinimap — semantic scrollbar showing conversation structure.
- * User message markers (blue), compact markers (red), drag-to-jump with floating label.
+ * One drawing over a short list of rows (PURE src/strip-rows.js): the person's messages are bright lines, turns nobody typed a pale
+ * ground, a compaction red, lines nobody could read dashed; drag-to-jump with floating label.
  * TOC button (top of the track) opens a filterable outline of the person's own messages
  * (the rows nobody typed folded behind one chip — lane minimap-person-rows).
  */
@@ -9,12 +10,15 @@ import { startPointerDrag } from './drag-feed.js'; // THE feed for every drag do
 import { t } from './i18n.js';
 import { stampAt as when } from './page-time.js'; // lane ui-language: the ONE formatter of a time a person reads
 import { noteSentence } from './chat-run-summary.js';
+import { STRIP_PATHS, VIEW_X, kindOf, placeOf, stripRows, stripPaths, rowOf } from '../strip-rows.js'; // PURE: the turns as rows of the strip, the rows as paths
 import { movedIndex } from '../queue-chips.js'; // PURE (lane midturn-order r2 F3): where an index lands when one card moved
 
 // What a turn's drag label and outline row say (B-40f8): a VibeSpace note to the
 // assistant (the Stop nudge, an injection turn — src/assistant-note.js turnPreviewOf
 // marks it `note`) says its sentence in the device's language, never its raw text.
 const turnText = (turn) => (turn.note ? t(noteSentence(turn.note)) : turn.preview || '');
+// …and a message of the person's without a word is a picture alone (the whole file's map marks it `picture`; the other two builders give such a turn no preview at all)
+const turnWords = (turn) => turnText(turn) || (kindOf(turn) === 'own' ? t('(picture)') : '');
 
 // THE MAP's «NOT KNOWN» (E5 unit 1, commit 3; lane bl-chat-c, 主开发 r9267 (4): «a turn the fold could not judge is drawn as not known,
 // never as absent»). The turn fold's `unjudged` ({ code: 'line-unjudged', lines }: lines no road could judge — past the line bound, a
@@ -42,7 +46,7 @@ const unknownRunsOf = (ext) => {
 // 检索»). The message list shows what the PERSON said: a turn nobody typed carries `other` (src/assistant-note.js
 // personRow — every turn builder stamps it through turnPreviewOf: a VibeSpace note, another session's message, a
 // background-task wake, a compaction summary …) and is folded behind ONE chip at the top of the list, listed only while
-// the chip is on. Per device, default folded. The strip's markers and the drag label keep every turn (B-40f8).
+// the chip is on. Per device, default folded. The strip counts every turn in a row that tells whose it is, and the drag label names every one (B-40f8, r19473).
 const SHOW_OTHER_KEY = 'vibespace.minimap.showOther';
 const readShowOther = () => { try { return localStorage.getItem(SHOW_OTHER_KEY) === '1'; } catch { return false; } };
 const writeShowOther = (on) => { try { localStorage.setItem(SHOW_OTHER_KEY, on ? '1' : '0'); } catch {} };
@@ -70,23 +74,44 @@ export class ChatMinimap {
     // Create DOM elements
     this._minimap = document.createElement('div');
     this._minimap.className = 'chat-minimap hidden';
-    // The strip is paint-only (design-accessibility-tree §3 row 3, lean form): one marker div per
-    // user turn of the WHOLE conversation, uncapped — the one subtree that grew with the
-    // conversation's length, not the rendered window. aria-hidden on the strip; the TOC button
+    // The strip is paint-only (design-accessibility-tree §3 row 3): aria-hidden, and the TOC button
     // below is the accessible path to the same turns and is a SIBLING (never inside this subtree).
     this._minimap.setAttribute('aria-hidden', 'true');
     container.appendChild(this._minimap);
+
+    // THE DRAWING (主开发 r19473): the same ten elements for good, whatever the conversation's length — one svg, its seven paths, the
+    // window's place, the lit mark. It was one element a turn, each a layer of its own: a page paid for all of them at every key and every
+    // move of the pointer. The colours are the paths' own (chat.css), so a theme's change needs no code
+    const SVG = 'http://www.w3.org/2000/svg';
+    this._picture = document.createElementNS(SVG, 'svg');
+    this._picture.setAttribute('class', 'chat-minimap-picture');
+    this._picture.setAttribute('preserveAspectRatio', 'none');
+    this._paths = Object.fromEntries(STRIP_PATHS.map((k) => {
+      const path = document.createElementNS(SVG, 'path');
+      path.setAttribute('class', 'chat-minimap-' + k);
+      this._picture.appendChild(path);
+      return [k, path];
+    }));
+    this._minimap.appendChild(this._picture);
 
     this._thumb = document.createElement('div');
     this._thumb.className = 'chat-minimap-thumb';
     this._minimap.appendChild(this._thumb);
 
+    this._lit = document.createElement('div');   // the mark of the turn under the pointer
+    this._lit.className = 'chat-minimap-marker-hover hidden';
+    this._minimap.appendChild(this._lit);
+
     this._label = document.createElement('div');
     this._label.className = 'chat-minimap-label hidden';
     container.appendChild(this._label);
 
-    this._markerByTurn = new Map(); // turn object → marker el (hover highlight)
-    this._hoverMarker = null;
+    this._litTurn = null;   // the turn the lit mark stands for (its row object)
+    this._height = 0;       // the strip's height in layout px, as last read (syncBounds)
+    this._owed = false;     // a draw that was asked and not made
+    this._rows = [];        // what is drawn (strip-rows.js)
+    this._runs = [];        // the whole file's lines nobody could read, their places found once, when the map came
+    this._scrubbing = false;
 
     // TOC button: opens a filterable outline of the user's own messages —
     // the fastest way to find a spot you remember sending something at.
@@ -117,13 +142,62 @@ export class ChatMinimap {
     this._windowStart = windowStart;
     this._windowEnd = windowEnd;
     this._total = total;
-    // Markers are positioned as startIdx/total — when total grows (live
-    // messages), their true positions shift up; without this they stayed at
-    // their first-render percentages and drifted ever further off
-    if (totalChanged && !this._fullExtent && !this._minimap.classList.contains('hidden')) {
-      this._repositionMarkers();
-    }
+    // By index a turn stands at startIdx / total: when total grows (live messages) every mark's true place moves up
+    if (totalChanged && !this._fullExtent) this._owe();
     this.updateThumb();
+  }
+
+  /** what the strip shows, as src/strip-rows.js takes it (all but the height) */
+  stripState() {
+    const ext = this._fullExtent, turns = this._turnMap;
+    return ext ? { mode: 'time', turns: ext.fullTurns, first: ext.firstTs, last: ext.lastTs, unknown: this._runs || [] }
+      : { mode: 'index', turns, total: this._total || (turns.length ? turns[turns.length - 1].startIdx + 1 : 1) };
+  }
+
+  /** The strip stands beside the list, drawn at once: a map that came, or a list made anew */
+  _show() {
+    this._minimap.classList.remove('hidden');
+    this._messageList.classList.add('chat-minimap-active');
+    this._owed = true;
+    this.syncBounds();   // it draws where the height is another one, or the draw is owed
+  }
+
+  /** THE ONE DRAW: the turns → rows → path texts. A draw at no height (a window behind another tab, a hidden desktop) stays owed: the picture
+   *  before stands, and syncBounds draws once there is a height again, the same one or another. A suite's bare stand has no picture */
+  _draw() {
+    if (!this._paths || this._minimap.classList.contains('hidden')) return;
+    this._owed = !(this._height > 0);
+    if (this._owed) return;
+    this._rows = stripRows({ ...this.stripState(), height: this._height }).rows;
+    const d = stripPaths(this._rows);
+    this._picture.setAttribute('viewBox', `${VIEW_X.from} 0 ${VIEW_X.width} ${this._height}`);
+    for (const k of STRIP_PATHS) if (this._paths[k].getAttribute('d') !== d[k]) this._paths[k].setAttribute('d', d[k]);
+    this._light(this._litTurn);
+  }
+
+  /** …asked by what happens while the chat lives (a turn more, a card moved, a new total): one draw a frame, whatever came in it */
+  _owe() {
+    if (!this._paths) return;
+    this._owed = true;
+    this._frame ??= requestAnimationFrame(() => { this._frame = null; if (this._owed) this._draw(); });
+  }
+
+  /** the lit mark stands at `turn`'s place (null: nowhere). Every draw places it again: the turn's place moves with the others' */
+  _light(turn) {
+    if (!this._lit) return;
+    const p = turn ? placeOf(turn, this.stripState()) : null;
+    this._litTurn = p === null ? null : turn;
+    this._lit.classList.toggle('hidden', p === null);
+    if (p === null) return;
+    this._lit.dataset.kind = kindOf(turn);
+    this._lit.style.top = Math.max(0, Math.min(this._height - 4, p * this._height - 1)) + 'px';
+  }
+
+  /** the list or the map was made anew: a lit turn that is none of its turns is let go, and its label with it (a drag's own next step says it anew) */
+  _letGo(turns) {
+    if (!this._litTurn || turns.includes(this._litTurn)) return;
+    this._light(null);
+    if (!this._scrubbing) this._label.classList.add('hidden');
   }
 
   /**
@@ -135,21 +209,9 @@ export class ChatMinimap {
   renderFullExtent(ext) {
     if (!ext?.fullTurns?.length && !unknownRunsOf(ext).length) return;   // E5 commit 3: a fold that judged no turn but left lines unjudged draws them NOT KNOWN — never an absent map
     this._fullExtent = ext;
-    this._minimap.classList.remove('hidden');
-    this._messageList.classList.add('chat-minimap-active');
-    this.syncBounds();
-    for (const el of [...this._minimap.children]) { if (el !== this._thumb) el.remove(); }
-    this._markerByTurn.clear();
-    const span = Math.max(1, ext.lastTs - ext.firstTs);
-    for (const turn of ext.fullTurns) {
-      const top = Math.max(0, Math.min(100, ((turn.ts - ext.firstTs) / span) * 100));
-      const marker = document.createElement('div');
-      marker.className = 'chat-minimap-marker ' + (turn.isCompact ? 'chat-minimap-compact' : 'chat-minimap-user-mark');
-      marker.style.top = top + '%';
-      this._minimap.appendChild(marker);
-      this._markerByTurn.set(turn, marker);
-    }
-    this._drawUnknown(ext);   // E5 commit 3 (主开发 r9267 (4)): the fold's lines no road could judge, a «not known» mark each run
+    this._runs = unknownRunsOf(ext);   // E5 commit 3 (主开发 r9267 (4)): the fold's lines no road could judge, «not known» on TODAY's axis: placed once, never again from lines learned later
+    this._letGo(ext.fullTurns);
+    this._show();
     this._tocBtn.classList.remove('hidden');
     this.updateThumb();
   }
@@ -160,24 +222,7 @@ export class ChatMinimap {
     this._tocPop?.remove(); this._tocPop = null;   // its rows go by the old list's places, or by the old file's lines
     if (!this._fullExtent) return;
     this._fullExtent = null; this._thumbTsRange = null;
-    for (const el of [...this._minimap.children]) { if (el !== this._thumb) el.remove(); }
-    this._markerByTurn.clear();
     this.render([]);
-  }
-
-  /** E5 commit 3 (above, unknownRunsOf): each run of the fold's unjudged lines as ONE «not known» mark on TODAY's axis — never a person's
-   *  mark, no turn moved, no axis changed. Kept in _markerByTurn by its RUN (its own ts, never a turn): a live turn's re-span
-   *  (appendFullTurn, unchanged) moves it with the turns; the hover asks only a turn */
-  _drawUnknown(ext) {
-    const span = Math.max(1, ext.lastTs - ext.firstTs);
-    for (const run of unknownRunsOf(ext)) {
-      const marker = document.createElement('div');
-      marker.className = 'chat-minimap-marker chat-minimap-unknown';
-      marker.style.top = Math.max(0, Math.min(100, ((run.ts - ext.firstTs) / span) * 100)) + '%';
-      marker.title = t('{n} line(s) could not be read here, so it is not known whether they hold a message of yours', { n: run.n });
-      this._minimap.appendChild(marker);
-      this._markerByTurn.set(run, marker);
-    }
   }
 
   /** Report the visible viewport's time span (full-extent thumb positioning) */
@@ -191,7 +236,8 @@ export class ChatMinimap {
 
   /** Render turn map markers */
   render(turnMap) {
-    if (this._fullExtent) return; // full-extent markers take over once a gap exists
+    if (this._fullExtent) return; // the whole file's map takes over once a gap exists
+    this._letGo(turnMap || []);
     if (!turnMap?.length || turnMap.length < 3) {
       // too few turns for a map: a strip that stood (another history in the same view) goes whole — its rows, its list's button, and the list's own scroll bar is back
       this._minimap.classList.add('hidden');
@@ -201,76 +247,34 @@ export class ChatMinimap {
       return;
     }
     this._turnMap = turnMap;
-    this._minimap.classList.remove('hidden');
-    this._messageList.classList.add('chat-minimap-active');
-    this.syncBounds();
-
-    // Remove old markers (keep thumb)
-    for (const el of [...this._minimap.children]) {
-      if (el !== this._thumb) el.remove();
-    }
-
-    this._markerByTurn.clear();
-    const total = this._total || turnMap[turnMap.length - 1].startIdx + 1;
-    for (const turn of turnMap) {
-      if (turn.role !== 'user') continue;
-      const top = (turn.startIdx / total) * 100;
-      const marker = document.createElement('div');
-      marker.className = 'chat-minimap-marker';
-      marker.style.top = top + '%';
-      if (turn.isCompact) {
-        marker.classList.add('chat-minimap-compact');
-      } else {
-        marker.classList.add('chat-minimap-user-mark');
-      }
-      this._minimap.appendChild(marker);
-      this._markerByTurn.set(turn, marker);
-    }
+    this._show();
     this._tocBtn.classList.remove('hidden');
     this.updateThumb();   // the window's place on this strip: it was set while the strip was hidden, or on the map before
   }
 
   /** Add a single turn incrementally (for live messages) */
   addTurn(turn, total) {
-    if (this._fullExtent) return; // full-extent markers own the minimap once a gap exists
+    if (this._fullExtent) return; // the whole file's map owns the strip once a gap exists
     if (!turn || turn.role !== 'user') return;
     this._turnMap.push(turn);
     this._total = total || this._total;
-    // Show minimap if we now have enough turns
-    if (this._turnMap.length >= 3 && this._minimap.classList.contains('hidden')) {
-      this._minimap.classList.remove('hidden');
-      this._messageList.classList.add('chat-minimap-active');
-      this.syncBounds();
-      // Full re-render for first display
-      this.render(this._turnMap);
-      return;
-    }
-    if (this._minimap.classList.contains('hidden')) return;
-    const t = this._total || this._turnMap[this._turnMap.length - 1].startIdx + 1;
-    const top = (turn.startIdx / t) * 100;
-    const marker = document.createElement('div');
-    marker.className = 'chat-minimap-marker';
-    marker.style.top = top + '%';
-    if (turn.isCompact) marker.classList.add('chat-minimap-compact');
-    else marker.classList.add('chat-minimap-user-mark');
-    this._minimap.appendChild(marker);
-    this._markerByTurn.set(turn, marker);
-    // Reposition existing markers since total changed
-    this._repositionMarkers();
+    // the third turn brings the strip
+    if (this._turnMap.length >= 3 && this._minimap.classList.contains('hidden')) { this.render(this._turnMap); return; }
+    this._owe();
   }
 
   // ── THE DELIVERY ORDER (lane midturn-order r2 F3): a marker follows its card. The server places a card ABOVE a person's
   // unread message (a create's `at`) and moves a message where it was read (a `move` op): the turns' indices change with
-  // them, so live = the reload's turnMap. Full-extent markers sit by time, never by index — untouched. ──
+  // them, so live = the reload's turnMap. The whole file's map stands by time, never by index — untouched. ──
   /** A card was inserted at index `at`: every turn at or after it is one index later. */
   shiftFrom(at) {
     if (!Number.isInteger(at)) return;
     if (this._fullExtent) { for (const t of this._fullExtent.live || []) if (t.startIdx >= at) t.startIdx++; return; }   // the markers sit by time; a live turn's row keeps its card's place (knowTurn)
     let n = 0;
     for (const t of this._turnMap) if (t.startIdx >= at) { t.startIdx++; n++; }
-    if (n && !this._minimap.classList.contains('hidden')) this._repositionMarkers();
+    if (n) this._owe();
   }
-  /** A card moved from → to: its turn moves with it, the turns between shift by one — the list and the markers in order. */
+  /** A card moved from → to: its turn moves with it, the turns between shift by one — the list and the marks in order. */
   moveCard(from, to) {
     if (!Number.isInteger(from) || !Number.isInteger(to) || from === to) return;
     if (this._fullExtent) { for (const t of this._fullExtent.live || []) t.startIdx = movedIndex(t.startIdx, from, to); return; }   // as shiftFrom
@@ -278,7 +282,7 @@ export class ChatMinimap {
     for (const t of this._turnMap) { const s = movedIndex(t.startIdx, from, to); if (s !== t.startIdx) { t.startIdx = s; n++; } }
     if (!n) return;
     this._turnMap.sort((a, b) => a.startIdx - b.startIdx);
-    if (!this._minimap.classList.contains('hidden')) this.render(this._turnMap);
+    this._owe();
   }
   /** A live turn whose card was inserted ABOVE later turns (chat-view hands only the person's rows, as to addTurn): it takes
    *  its place in the list, never appended past them. */
@@ -288,28 +292,13 @@ export class ChatMinimap {
     if (i < 0) { this.addTurn(turn, total); return; }
     this._turnMap.splice(i, 0, turn);
     this._total = total || this._total;
-    if (this._turnMap.length >= 3) { this._minimap.classList.remove('hidden'); this._messageList.classList.add('chat-minimap-active'); this.render(this._turnMap); }
-  }
-
-  /** Reposition all markers after total count changes */
-  _repositionMarkers() {
-    const t = this._total || 1;
-    const userTurns = this._turnMap.filter(tt => tt.role === 'user');
-    let i = 0;
-    // Markers are appended in turn order — walk both lists once (the old
-    // indexOf-inside-loop version was O(n²) and ran per new user turn)
-    for (const el of this._minimap.children) {
-      if (el === this._thumb) continue;
-      if (i < userTurns.length) el.style.top = (userTurns[i].startIdx / t) * 100 + '%';
-      i++;
-    }
+    if (this._turnMap.length >= 3 && this._minimap.classList.contains('hidden')) this.render(this._turnMap); else this._owe();
   }
 
   /**
-   * Full-extent mode: register a NEW live turn and re-render. Without this the
-   * timeline froze at init time — new messages have ts beyond lastTs, so the
-   * thumb pinned to 100% and marker positions compressed ever more wrongly as
-   * the live session grew.
+   * Full-extent mode: register a NEW live turn. Without this the timeline froze
+   * at init time — new messages have ts beyond lastTs, so the thumb pinned to
+   * 100% and the marks' places went ever more wrong as the live session grew.
    */
   appendFullTurn(turn, { once = false } = {}) {
     if (!this._fullExtent || !turn?.ts) return;
@@ -318,19 +307,7 @@ export class ChatMinimap {
     const rec = { ts: turn.ts, preview: turn.preview, isCompact: turn.isCompact, note: turn.note, line: turn.line, other: turn.other };
     ext.fullTurns.push(rec);
     if (turn.ts > ext.lastTs) ext.lastTs = turn.ts;
-    // Incremental: ONE new marker + reposition existing ones (the span end
-    // moved). Rebuilding everything (renderFullExtent) removed + recreated one
-    // DOM node per user turn in the WHOLE file on every live user message
-    // (audit round-3).
-    const span = Math.max(1, ext.lastTs - ext.firstTs);
-    for (const [t, marker] of this._markerByTurn) {
-      marker.style.top = Math.max(0, Math.min(100, ((t.ts - ext.firstTs) / span) * 100)) + '%';
-    }
-    const marker = document.createElement('div');
-    marker.className = 'chat-minimap-marker ' + (rec.isCompact ? 'chat-minimap-compact' : 'chat-minimap-user-mark');
-    marker.style.top = Math.max(0, Math.min(100, ((rec.ts - ext.firstTs) / span) * 100)) + '%';
-    this._minimap.appendChild(marker);
-    this._markerByTurn.set(rec, marker);
+    this._owe();
     this.updateThumb();
   }
 
@@ -364,8 +341,9 @@ export class ChatMinimap {
     return best ? best.line : null;
   }
 
-  /** the file's turns, each with its line, in the file's order (chat-needs-card _anchorLine); none: this map is not the whole file's */
-  fileTurns() { return (this._fullExtent?.fullTurns || []).filter((row) => Number.isInteger(row.line)).sort((a, b) => a.line - b.line); }
+  /** the file's turns, each with its line, in the file's order (chat-needs-card _anchorLine); none: this map is not the whole file's. What was typed into a turn that
+   *  ran (`mid`) is no turn: its record carries the time it was sent and stands where the program read it, maybe hours below */
+  fileTurns() { return (this._fullExtent?.fullTurns || []).filter((row) => Number.isInteger(row.line) && !row.mid).sort((a, b) => a.line - b.line); }
 
   /** Sync minimap position/height to match message list within the container */
   syncBounds() {
@@ -378,6 +356,8 @@ export class ChatMinimap {
     this._minimap.style.top = toLayoutPx(this._minimap, listRect.top - containerRect.top, z) + 'px';
     this._minimap.style.height = toLayoutPx(this._minimap, listRect.height, z) + 'px';
     if (this._tocBtn) this._tocBtn.style.top = (toLayoutPx(this._tocBtn, listRect.top - containerRect.top) + 4) + 'px';
+    const high = Math.floor(toLayoutPx(this._minimap, listRect.height, z));   // 0 where the window is hidden: read as such, so the same height come back is a change
+    if (high !== this._height || this._owed) { this._height = high; this._draw(); }
   }
 
   updateThumb() {
@@ -441,27 +421,31 @@ export class ChatMinimap {
       return best;
     };
 
+    // the row of lines nobody could read under the pointer, or null (E5 commit 3: its sentence is said beside the turn that a press there goes to)
+    const unknownAtY = (e) => {
+      if (!this._fullExtent || !this._runs.length) return null;
+      const y = getFracAtY(e) * this._height;
+      return this._rows.find((r) => r.kind === 'unknown' && y >= r.y - 1 && y <= r.y + r.h + 1) || null;
+    };
+
     const updateLabel = (e, turn) => {
-      if (!turn || !this._label) return;
+      if (!this._label) return;
+      const unread = unknownAtY(e), said = [];
+      this._light(turn);   // the turn's mark lights up, so the eye can find it on the strip
+      if (turn) {
+        // Two-line card: dim time on top, message preview below (textContent — previews are raw user text)
+        const preview = turnWords(turn);
+        said.push(['time', when(new Date(turn.ts))]);   // the ONE formatter: today drops the date (lane ui-language)
+        if (preview) said.push(['preview', preview]);
+        const mark = turn.isCompact ? rowOf(this._rows, 'compact', this.stripState().turns.indexOf(turn)) : null;
+        if (mark && mark.n > 1) said.push(['note', t('{n} compactions here', { n: mark.n })]);
+      }
+      if (unread) said.push(['note', t('{n} line(s) could not be read here, so it is not known whether they hold a message of yours', { n: unread.n })]);
+      this._label.classList.toggle('hidden', !said.length);
+      if (!said.length) return;
+      this._label.replaceChildren(...said.map(([what, words]) => { const el = document.createElement('div'); el.className = 'chat-minimap-label-' + what; el.textContent = words; return el; }));
       const containerRect = this._container.getBoundingClientRect();
-      const d = new Date(turn.ts);
-      const now = new Date();
-      const isToday = d.toDateString() === now.toDateString();
-      const time = when(d);   // the ONE formatter: today drops the date (lane ui-language)
-      const preview = turnText(turn);
-      // Two-line card: dim time on top, message preview below (textContent —
-      // previews are raw user text)
-      this._label.innerHTML = '';
-      const tEl = document.createElement('div'); tEl.className = 'chat-minimap-label-time'; tEl.textContent = time;
-      this._label.appendChild(tEl);
-      if (preview) { const pEl = document.createElement('div'); pEl.className = 'chat-minimap-label-preview'; pEl.textContent = preview; this._label.appendChild(pEl); }
-      this._label.classList.remove('hidden');
       this._label.style.top = toLayoutPx(this._label, e.clientY - containerRect.top) + 'px'; // viewport→layout px, through the door (r5808)
-      // Emphasize the hovered turn's marker so the eye can track it
-      const marker = this._markerByTurn.get(turn) || null;
-      if (this._hoverMarker && this._hoverMarker !== marker) this._hoverMarker.classList.remove('chat-minimap-marker-hover');
-      if (marker) marker.classList.add('chat-minimap-marker-hover');
-      this._hoverMarker = marker;
     };
 
     const scheduleJump = (idx) => {
@@ -504,7 +488,7 @@ export class ChatMinimap {
     // release over another window's iframe used to never arrive — the next move kept jumping the chat)
     this._minimap.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || e.isPrimary === false || dragging) return;
-      dragging = true;
+      dragging = this._scrubbing = true;
       if (this._fullExtent) {
         const turn = getFullTurnAtY(e);
         if (turn && this._jumpToTime) this._jumpToTime(turn.ts, turn.line, turn);
@@ -515,7 +499,8 @@ export class ChatMinimap {
         updateLabel(e, getTurnAtIdx(idx));
       }
       startPointerDrag(this._minimap, e, { onMove, onEnd: () => {
-        dragging = false;
+        dragging = this._scrubbing = false;
+        this._light(null);
         this._label.classList.add('hidden');
         if (jumpTimer) { clearTimeout(jumpTimer); jumpTimer = null; }
         if (fullJumpTimer) { clearTimeout(fullJumpTimer); fullJumpTimer = null; }
@@ -529,8 +514,7 @@ export class ChatMinimap {
     });
 
     this._minimap.addEventListener('mouseleave', () => {
-      if (!dragging) this._label.classList.add('hidden');
-      if (this._hoverMarker) { this._hoverMarker.classList.remove('chat-minimap-marker-hover'); this._hoverMarker = null; }
+      if (!dragging) { this._light(null); this._label.classList.add('hidden'); }
     });
   }
 
@@ -586,7 +570,7 @@ export class ChatMinimap {
       };
       for (const turn of listed) {
         while (pending.length && pending[0].pos <= idxOf.get(turn)) unknownRow(pending.shift().r);
-        const preview = turnText(turn);
+        const preview = turnWords(turn);
         if (q && !preview.toLowerCase().includes(q)) continue;
         const row = document.createElement('div');
         row.className = 'chat-minimap-toc-row' + (turn.isCompact ? ' compact' : '') + (turn.other ? ' other' : '');
@@ -631,6 +615,7 @@ export class ChatMinimap {
 
   dispose() {
     if (this._ro) this._ro.disconnect();
+    if (this._frame) cancelAnimationFrame(this._frame);
     if (this._minimap) this._minimap.remove();
     if (this._label) this._label.remove();
     if (this._tocBtn) this._tocBtn.remove();

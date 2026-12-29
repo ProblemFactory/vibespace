@@ -162,7 +162,7 @@ const SCRUB_TMP = scratchDir('stmp-midturn-order-chrome'); fs.chmodSync(SCRUB_TM
         _applyInitHealth() { }, _syncReviewAvailability() { }, _applyElementMarks() { }, _reserveFreshHeights() { }, _scheduleScrollBtnSync() { }, _trimTop() { }, _trace() { }, _getSessionIds: () => ({}),
         _scrollToBottom() { this.scrolls++; }, _reattach() { this.rereads++; },
       });
-      const mini = Object.assign(Object.create(ChatMinimap.prototype), { _turnMap: [], _total: v._total, _fullExtent: null, _markerByTurn: new Map(),
+      const mini = Object.assign(Object.create(ChatMinimap.prototype), { _turnMap: [], _total: v._total, _fullExtent: null,
         _minimap: { classList: { contains: () => true, add() { }, remove() { } }, children: [], appendChild() { } }, _messageList: { classList: { add() { } } }, _tocBtn: { classList: { remove() { } } } });
       mini.render = function (tm) { this._turnMap = tm; }; mini.syncBounds = () => { }; mini.setViewport = () => { }; mini.appendFullTurn = () => { };
       mini._turnMap = mm.turnMap().map((t) => ({ ...t }));

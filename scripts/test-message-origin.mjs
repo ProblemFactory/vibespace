@@ -374,7 +374,9 @@ console.log('§2 THE READERS — the renderer and the list ask the verdict; ever
     gateOf(/t\('System & other sources ×\{n\} · Show', \{ n: folded \}\)/.test(toc)) && gateOf(/t\('System & other sources ×\{n\} · Hide', \{ n: folded \}\)/.test(toc)) && gateOf(/chip\.setAttribute\('aria-pressed', String\(showOther\)\);/.test(toc)) && verdictOf(/if \(folded\) pop\.appendChild\(chip\);/.test(toc)));
   ok('a list with nothing the person typed says so and points at the chip — never «No matches»', verdictOf(/empty\.textContent = !q && !showOther && folded \? t\('Nothing you typed here — the button above lists the rest'\) : t\('No matches'\);/.test(toc)));
   ok('the chip\'s state is per device (localStorage), default folded', gateOf(/const readShowOther = \(\) => \{ try \{ return localStorage\.getItem\(SHOW_OTHER_KEY\) === '1'; \} catch \{ return false; \} \};/.test(mmap)) && verdictOf(/writeShowOther\(showOther\);/.test(toc)));
-  ok('the strip and the drag label keep every turn (B-40f8): nothing outside the list reads the stamp', (mmap.match(/\.other\b/g) || []).length === (toc.match(/\.other\b/g) || []).length + 1 && verdictOf(/other: turn\.other \};/.test(mmap)));
+  // …THE STRIP TELLS WHOSE A TURN IS (r19473; before, it drew every turn alike): each is counted in a row of its own kind (PURE src/strip-rows.js; test-strip-rows §1), none left out; the class itself reads the stamp in the list alone
+  const srows = read('src/strip-rows.js');
+  ok('the strip and the drag label keep every turn (B-40f8), and the strip tells whose it is by the stamp, in one place (r19473)', (mmap.match(/\.other\b/g) || []).length === (toc.match(/\.other\b/g) || []).length + 1 && gateOf(/other: turn\.other \};/.test(mmap)) && (srows.match(/\.other\b/g) || []).length === 1 && verdictOf(/return turn\.isCompact \? 'compact' : turn\.other \? 'other' : 'own';/.test(srows)));
   for (const [f, re, what] of [
     ['src/message-window.js', /if \(m\.role === 'user'\) Object\.assign\(entry, turnPreviewOf\(m\)\);/, 'the attach slab\'s turnMap'],
     ['src/adapters/codex.js', /\.\.\.\(p\.other \? \{ other: p\.other \} : \{\}\)/, 'the huge-session scan'],
@@ -562,9 +564,8 @@ console.log('§4 THE CENSUS — every role === \'user\' site in src/lib/ reads t
 {
   // [file, a needle of the line, true = it reads the verdict (checked) | the reason it is not a «who wrote this» list]
   const ROWS = [
-    ['src/lib/chat-minimap.js', "if (turn.role !== 'user') continue;", 'the strip\'s markers (render): every user turn is a marker — the strip and the drag label keep every turn (B-40f8), only the list folds'],
+    ['src/strip-rows.js', "if (!turn || (turn.role && turn.role !== 'user')) return null;", true],
     ['src/lib/chat-minimap.js', "if (!turn || turn.role !== 'user') return;", 'addTurn: the ONE turn map the strip, the drag label and the list share — the list folds by `other` when it paints'],
-    ['src/lib/chat-minimap.js', "const userTurns = this._turnMap.filter(tt => tt.role === 'user');", 'marker positions on the strip (every turn)'],
     ['src/lib/chat-minimap.js', ": this._turnMap.filter(t => t.role === 'user');", true],
     ['src/lib/chat-picture.js', "(this._chatMinimap?._turnMap || []).filter((r) => r && r.role === 'user'", 'where a card stands, counted from the turns around it (r16897): any user record is a turn of the map, whoever wrote it; a place, no list of the person\'s words'],
     ['src/lib/chat-picture.js', "this._messages.flatMap((x, k) => (x.role === 'user'", 'the same count where no map is at hand: the turns among the cards themselves'],
@@ -585,7 +586,8 @@ console.log('§4 THE CENSUS — every role === \'user\' site in src/lib/ reads t
     ['src/lib/folder-ask.js', "const its = (view._messages || []).filter((m) => m && (m.role === 'assistant'", 'has the program\'s own file of this conversation anything in it (row B-d4c0): any user record puts something there, whoever wrote it; no list of the person\'s words'],
     ['src/lib/folder-ask.js', "m.role === 'user' && m.queueState === 'undelivered'", true],
   ];
-  const READS = { "src/lib/folder-ask.js|m.role === 'user' && m.queueState === 'undelivered'": (s) => /m\.queueState === 'undelivered' && personRow\(m\)\.person\)\.map\(wordsOfMessage\)/.test(s),
+  const READS = { "src/strip-rows.js|if (!turn || (turn.role && turn.role !== 'user')) return null;": (s) => /turn\.other \? 'other' : 'own'/.test(s),
+    "src/lib/folder-ask.js|m.role === 'user' && m.queueState === 'undelivered'": (s) => /m\.queueState === 'undelivered' && personRow\(m\)\.person\)\.map\(wordsOfMessage\)/.test(s),
     "src/lib/chat-minimap.js|: this._turnMap.filter(t => t.role === 'user');": (s) => /const listed = showOther \? turns : turns\.filter\(\(tt\) => !tt\.other\);/.test(s),
     "src/lib/chat-run-summary.js|if (m.role === 'user') return userNoteOf(m);": (s) => /import \{ NOTE_MARKER, noteKindOfText, userNoteOf \} from '\.\.\/assistant-note\.js';/.test(s),
     "src/lib/chat-view.js|if (msg.role === 'user' && !msg.imageAttachment) {": (s) => /role: 'user', \.\.\.turnPreviewOf\(msg\) \};/.test(s),
@@ -595,12 +597,11 @@ console.log('§4 THE CENSUS — every role === \'user\' site in src/lib/ reads t
   const ROLE_RE = /\brole\s*[!=]==?\s*['"]user['"]/;
   const libDir = path.join(REPO, 'src/lib');
   const hits = [];
-  for (const f of fs.readdirSync(libDir).filter((x) => x.endsWith('.js')).sort()) {
-    const rel = 'src/lib/' + f;
+  for (const rel of [...fs.readdirSync(libDir).filter((x) => x.endsWith('.js')).sort().map((f) => 'src/lib/' + f), 'src/strip-rows.js']) {   // …and the strip's rows, which the page draws
     read(rel).split('\n').forEach((line, i) => { if (ROLE_RE.test(line)) hits.push({ rel, n: i + 1, line }); });
   }
   const unnamed = hits.filter((h) => !ROWS.some(([f, needle]) => f === h.rel && h.line.includes(needle)));
-  ok(`every site is named (${hits.length} sites in src/lib/)`, unnamed.length === 0, unnamed.map((h) => `${h.rel}:${h.n} ${h.line.trim().slice(0, 120)} — read the verdict (src/assistant-note.js personRow / turnPreviewOf) or name it here with its reason`));
+  ok(`every site is named (${hits.length} sites in src/lib/ and src/strip-rows.js)`, unnamed.length === 0, unnamed.map((h) => `${h.rel}:${h.n} ${h.line.trim().slice(0, 120)} — read the verdict (src/assistant-note.js personRow / turnPreviewOf) or name it here with its reason`));
   const stale = ROWS.filter(([f, needle]) => !hits.some((h) => h.rel === f && h.line.includes(needle)));
   ok('no row names a site that is gone', stale.length === 0, stale.map((r) => r[0] + ' ' + r[1]));
   for (const [f, needle, why] of ROWS) {
