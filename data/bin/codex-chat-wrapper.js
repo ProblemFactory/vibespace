@@ -80,6 +80,7 @@ function rejectStdinLine(line) {
   record('event_msg', {
     type: 'task_failed', webui_torn: true,
     error: `Your message did not reach codex: the input line was corrupted in transit (${line.length} bytes, unparseable) — please send it again.`,
+    webui_says: { code: 'line-torn', to: 'codex', bytes: String(line.length) },
   });
 }
 
@@ -107,6 +108,7 @@ function loadFrameFile(msg) {
     record('event_msg', {
       type: 'task_failed',
       error: `Your message did not reach codex: its frame file could not be delivered (${err}) — please send it again.`,
+      webui_says: { code: 'frame-lost', to: 'codex', why: err },
     });
     return null;
   }

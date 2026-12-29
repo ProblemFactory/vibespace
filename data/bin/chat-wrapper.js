@@ -3485,7 +3485,7 @@ function nackTorn(line) {
   const nack = { type: '_stdin_nack', timestamp: Date.now(), reason: 'torn', bytes: line.length };
   writeReceipt(nack);                                                        // the sender's receipt — never a replayed record
   say(JSON.stringify(nack));       // the pipe is alive (the server's detector)
-  record('system', { subtype: 'informational', level: 'warning', webui_torn: true, content: `A message did not reach Claude: its line arrived corrupted (${line.length} bytes, unparseable — two senders at once, or a dropped byte). Please send it again.` });
+  record('system', { subtype: 'informational', level: 'warning', webui_torn: true, content: `Your message did not reach Claude: the input line was corrupted in transit (${line.length} bytes, unparseable) — please send it again.`, webui_says: { code: 'line-torn', to: 'Claude', bytes: String(line.length) } });
 }
 let stdinLineBuf = '';
 try {
@@ -3540,7 +3540,11 @@ try {
             const frame = JSON.parse(body); // must be ONE valid frame — never forward shreds
             // the WHOLE frame (its images) is what a mid-turn hold keeps; recorded into the buffer when it reaches the CLI
             submitUser(body, frame, { buffered: true });
-          } catch (e) { log('frame-file failed (' + e.message + ') — dropped, NOT wrapped as text'); }
+          } catch (e) {
+            log('frame-file failed (' + e.message + ') — dropped, NOT wrapped as text');
+            const why = String((e && e.code) || 'not one valid frame');   // (a parser's own message may quote the person's words)
+            record('system', { subtype: 'informational', level: 'warning', content: `Your message did not reach Claude: its frame file could not be delivered (${why}) — please send it again.`, webui_says: { code: 'frame-lost', to: 'Claude', why } });
+          }
           try { fs.unlinkSync(parsed.path); } catch {}
           continue;
         }

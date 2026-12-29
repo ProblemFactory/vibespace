@@ -1829,6 +1829,8 @@ GATE: scripts/test-draft-pictures.mjs (the scene, what does not come back, the b
 
 **«Allow once and retry» goes behind what waits**, so the line says that it begins once what runs or waits is done; it said «after the running turn».
 
+**A message that the wrapper itself lost** (主开发 r19242): its line came torn, or the file that held it could not be read. All four wrappers say both, as `line-torn` {to, bytes} and `frame-lost` {to, why}: `says` on a notice, `webui_says` on Claude's `system/informational` and on Codex's `task_failed` (a key by VibeSpace's own prefix, so that no card calls it a new field of the program's); one reader for all, `MessageWindow.lostSays`. Claude's wrapper had told its own log alone of a lost file. A wrapper that runs since before this sends no code: its English stands.
+
 **A new sentence**: its code and its facts at the call, a row in `SAID`, a case in `wrapperFactWords`, the two dictionaries. A new row of a turn's end: its code where the hub makes it, a case in `rowWords`, the two dictionaries. A new sentence over the input box: a row in `ACTIVITY`, a case in `activityWords`, the two dictionaries; the test reads the hub's writers and asks for each. Legs: scripts/test-wrapper-words.mjs (the real wrappers, three languages; ⑤ the rows, ⑥ the card, ⑦ the line over the box), scripts/test-codex-waits-chrome.mjs ⑦ (heavy: two real pages, the button, the card answered on one and settled on both) and ⑨ (the line, live, told anew over a connection that came back, and its Stop inside a phone's page).
 
 ## A CODEX MESSAGE THAT WAITS RUNS AS IT WAS TYPED (row B-b79a, 主开发 r16809 / r16817, lane card-door-in-chat, 2026-12-24)

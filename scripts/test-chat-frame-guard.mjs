@@ -126,11 +126,14 @@ const until = async (fn, ms = 5000) => { const end = Date.now() + ms; while (Dat
   const torn = '{"type":"user","message":{"role":"user","content":[{"type":"text","text":"half a fr{"type":"user","mess';
   const tail = 'ame"}]},"webui_msg_id":"web-7"}';
   w.stdin.write(torn + '\n' + tail + '\n');
-  await until(() => (rcptText().match(/"_stdin_nack"/g) || []).length >= 2 && (wout.match(/"subtype":"informational"/g) || []).length >= 2);
+  await until(() => (rcptText().match(/"_stdin_nack"/g) || []).length >= 2 && (wout.match(/"subtype":"informational"/g) || []).length >= 3);
   const nacks = rcptText().split('\n').filter((l) => /"_stdin_nack"/.test(l)).map((l) => JSON.parse(l));
   ok(capLines().length === n0 && nacks.length === 2 && gateOf(nacks.every((x) => x.reason === 'torn' && x.bytes > 0)) && (wout.match(/"_stdin_nack"/g) || []).length === 2,
     `a TORN line — the first half (starts with «{») AND the tail of the other frame (mid-JSON, ends with «}») — is refused with _stdin_nack (stdout + its receipts file), NEVER sent to Claude as a user message (${capLines().length - n0} new child line(s), ${nacks.length} nack(s))`);
-  const warns = wout.split('\n').filter((l) => /"subtype":"informational"/.test(l)).map((l) => JSON.parse(l.slice(l.indexOf('{'))));
+  const said = wout.split('\n').filter((l) => /"subtype":"informational"/.test(l)).map((l) => JSON.parse(l.slice(l.indexOf('{')))), warns = said.filter((x) => x.webui_torn === true), lost = said.filter((x) => x.webui_torn !== true);
+  const { wrapperWords } = await import(REPO + '/src/lib/notice-words.js'), EN = (k, v) => k.replace(/\{(\w+)\}/g, (x, name) => v?.[name] ?? x);   // (…in the reader's language: test-wrapper-words ⑧)
+  ok(lost.length === 1 && lost[0].level === 'warning' && lost[0].webui_says.code === 'frame-lost' && !/xxxx|"type"/.test(lost[0].content) && [...warns, ...lost].every((x) => wrapperWords(x.webui_says, EN) === x.content),
+    `the shredded file above is TOLD too (its message is lost, and the wrapper's log alone knew it), and quotes nothing of it: «${lost[0]?.content}»; each of the three goes as a code whose English is the record's own words`, lost);
   ok(warns.length === 2 && gateOf(warns.every((x) => x.type === 'system' && x.level === 'warning' && /did not reach Claude/.test(x.content) && /send it again/.test(x.content))) && !/half a fr/.test(warns.map((x) => x.content).join('')),
     'both senders are TOLD: each torn line leaves a warning the chat renders (a system/informational record — the normalizer\'s own notice road), never the payload');
   w.stdin.write('plain words typed into a raw dtach attach\n');
@@ -152,8 +155,8 @@ const until = async (fn, ms = 5000) => { const end = Date.now() + ms; while (Dat
   // the wrapper ends (SIGTERM: its handler flushes the pending buffer write) — what it leaves is what a restart replays
   const ended = new Promise((r) => w.once('exit', r));
   w.kill('SIGTERM'); await ended;
-  ok((bufText().match(/"subtype":"informational"/g) || []).length === 2 && !/"_stdin_ack"|"_stdin_nack"/.test(bufText()) && !fs.existsSync(rcptFile),
-    'A RECEIPT IS NEVER A REPLAYED RECORD (r3): the buffer the wrapper leaves holds the two torn-line warnings (the chat\'s own records) and no _stdin_ack / _stdin_nack; its receipts file is removed when it exits');
+  ok((bufText().match(/"subtype":"informational"/g) || []).length === 3 && !/"_stdin_ack"|"_stdin_nack"/.test(bufText()) && !fs.existsSync(rcptFile),
+    'A RECEIPT IS NEVER A REPLAYED RECORD (r3): the buffer the wrapper leaves holds the two torn-line warnings and that of the shredded file (the chat\'s own records) and no _stdin_ack / _stdin_nack; its receipts file is removed when it exits');
 }
 
 // ── 2b. CODEX wrapper frame-file bypass (real codex-chat-wrapper against a

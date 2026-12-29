@@ -258,9 +258,11 @@ const saysOfPick = (p) => (p && PICKED.has(p.what) ? { code: 'agy-pick', what: p
 const SAID = {
   'agy-stopped': {}, 'agy-steered': {}, 'agy-slash': { word: 40 }, 'agy-own-mode': { mode: 80 }, 'agy-rule': { rule: 300, tool: 120, later: true }, 'agy-once': { tool: 120, later: true },
   'agy-signed-out': { of: 20 }, 'agy-ended': { exit: 20 }, 'agy-refused-a-line': {}, 'agy-says': { words: 640 }, 'acp-pick': { what: 20, value: 120 }, 'acp-effort-kept': {},
+  'acp-no-pictures': {}, 'acp-no-load': { id: 120 },
   'agy-exited': { exit: 20 }, 'agy-not-signed-in': {}, 'agy-not-running': {}, 'acp-exited': { exit: 20 },   // why a turn ended (`error.says` of its `prompt_end`)
 };
 function saysOfFacts(x) {
+  const lost = MessageWindow.lostSays(x); if (lost) return lost;
   if (!x || typeof x !== 'object' || !Object.hasOwn(SAID, x.code)) return null;
   const out = { code: x.code };
   for (const [k, max] of Object.entries(SAID[x.code])) if (max === true ? x[k] === true : typeof x[k] === 'string' && x[k]) out[k] = max === true ? true : x[k].slice(0, max);

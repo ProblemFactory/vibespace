@@ -2525,6 +2525,7 @@ class ChatRenderers {
         : b.say === 'per-turn-effort-off' ? escHtml(t('The API stopped taking the effort per turn — from now on, changing the effort rewrites the prompt cache (its next request pays the full cache write)'))
         : b.say === 'record-not-read' ? escHtml(t('A record of {mib} MiB is not shown here: it is too large to read. The messages before and after it are shown.', { mib: p.mib == null ? '?' : String(p.mib) }))
         : b.say === 'copy-stands' ? escHtml(copyStandsWords(p, this._machineName(p.host)))
+        : b.say === 'lost-line' ? escHtml(wrapperWords(p, t) || b.text || '')   // 主开发 r19242: the wrapper lost it
         : b.say === 'cleared' ? clearedLineHtml(p, this.backend || 'claude')
         : b.say === 'earlier-not-here' ? escHtml(earlierNotHereWords(p)) : null;   // B-8dcf ① · 主开发 r9142 (2): a record past the line bound
       const auto = b.say === 'bypass-auto-allow' ? bypassLineWords(p) : b.say === 'attachments-missing' ? attachmentsMissingWords(p) : b.say === 'writes-lost' ? writesLostWords(p) : b.say === 'mode-table-missing' ? modeTableMissingWords(p) : null; // lane bypass-no-prompts · lane record-oracle-2-1-296 · lane cli-2-1-319-records

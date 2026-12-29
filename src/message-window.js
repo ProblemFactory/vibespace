@@ -488,6 +488,16 @@ class MessageWindow {
    *  reader's language: it is not drawn as well. Where the hub gave none back (a second writer's line), or the wrapper is an older one, it is */
   _tornTold(rec) { if (!rec || rec.webui_torn !== true || !(this._tornBack > 0)) return false; this._tornBack--; return true; }
 
+  /** A MESSAGE THAT THE WRAPPER ITSELF LOST (主开发 r19242): its line came torn, or the file that held it could not be read. Each of the four says it as a code with its facts (`webui_says`; `says` of a notice), beside its English; → what goes to the page, each fact
+   *  at its length, or null for a record without it (an older wrapper's: its text stands). The page's words: src/lib/notice-words.js wrapperFactWords */
+  static lostSays(x) {
+    const facts = x && x.code === 'line-torn' ? ['to', 'bytes'] : x && x.code === 'frame-lost' ? ['to', 'why'] : null;
+    if (!facts) return null;
+    const out = { code: x.code };
+    for (const k of facts) if (typeof x[k] === 'string' && x[k]) out[k] = x[k].slice(0, 200);
+    return out;
+  }
+
   /** STOP PUT THE DROPPED QUEUE BACK (lane stop-refills-composer — src/queue-putback.js): ONE implementation for every
    *  harness. The wrapper's `queue_dropped` record (any of its envelopes — the subclass hands the raw record, the ONE
    *  extractor validates it) marks each put-back row's bubble 'removed' (already so on codex/acp from the per-item

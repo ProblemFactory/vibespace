@@ -46,6 +46,8 @@ export const agyWorld = (name, ORDER) => {
       orNever: async (is, ms = 600) => { for (const by = Date.now() + ms; !is() && Date.now() < by;) await new Promise((r) => setTimeout(r, 10)); },
       /** the lines in ONE piece of input → once the wrapper has read each */
       piece: async (...frames) => { const acks = () => recs.filter((r) => r.type === '_stdin_ack').length, had = acks(); w.stdin.write(frames.map((f) => JSON.stringify(f) + '\n').join('')); await s.until(() => acks() === had + frames.length, 'an ack'); },
+      /** a line as it is, a frame or a piece of one */
+      line: (text) => { w.stdin.write(text + '\n'); },
       /** …and all of them are dealt with: the list is said again behind them */
       readOn: async () => { const n = s.of('queue_changed').length; await s.piece({ type: 'queue-resync' }); await s.until(() => s.of('queue_changed').length > n, 'the list'); },
       picks: () => s.of('notice').filter((n) => n.noticeKind === 'command_applied'),   // what it said of each pick

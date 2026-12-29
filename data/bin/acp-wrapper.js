@@ -817,7 +817,7 @@ function promptBlocksFor({ text, images }) {
   const imageOk = !!meta.acp.capabilities?.promptCapabilities?.image;
   for (const im of images) {
     if (imageOk) blocks.push({ type: 'image', mimeType: im.mediaType, data: im.data });
-    else notice('error', 'This agent does not accept images in prompts (promptCapabilities.image is off) — the attached image was dropped; the text was sent.', 'unsupported');
+    else notice('error', 'This agent does not accept images in prompts (promptCapabilities.image is off) — the attached image was dropped; the text was sent.', 'unsupported', { says: { code: 'acp-no-pictures' } });
   }
   if (text) blocks.push({ type: 'text', text });
   return blocks;
@@ -840,7 +840,7 @@ function loadFrameFile(msg) {
     if (!payload || typeof payload !== 'object') err = `not ONE valid JSON frame (${body.length} bytes)`;
     else if (payload.type === '_frame_file') err = 'nested _frame_file pointer refused';
   }
-  if (err) { notice('error', `Your message did not reach the agent: its frame file could not be delivered (${err}) — please send it again.`, 'lost-input'); return null; }
+  if (err) { notice('error', `Your message did not reach the agent: its frame file could not be delivered (${err}) — please send it again.`, 'lost-input', { says: { code: 'frame-lost', why: err } }); return null; }
   log(`frame-file ${path.basename(fp)} delivered (${body.length} bytes, type ${payload.type || '?'})`);
   return payload;
 }
@@ -850,7 +850,7 @@ function rejectStdinLine(line) {
   const nack = { type: '_stdin_nack', timestamp: Date.now(), reason: 'torn', bytes: line.length };   // the sender's receipt (lane human-cli r3): its own road, never the replay buffer
   writeReceipt(nack);
   try { process.stdout.write(JSON.stringify(nack) + '\n'); } catch {}
-  notice('error', `Your message did not reach the agent: the input line was corrupted in transit (${line.length} bytes, unparseable) — please send it again.`, 'lost-input', { webui_torn: true });
+  notice('error', `Your message did not reach the agent: the input line was corrupted in transit (${line.length} bytes, unparseable) — please send it again.`, 'lost-input', { webui_torn: true, says: { code: 'line-torn', bytes: String(line.length) } });
 }
 
 function resolvePermission(msg) {
@@ -1190,7 +1190,7 @@ async function setupSession() {
       res = await request('session/resume', { ...params, sessionId: resumeId }, 120000, opened);
       how = 'resume'; meta.sessionId = resumeId;
     } else {
-      notice('error', `This agent cannot load session ${resumeId} (no loadSession/resume capability) — a NEW session was started; the old conversation is not in this window.`, 'no-load');
+      notice('error', `This agent cannot load session ${resumeId} (no loadSession/resume capability) — a NEW session was started; the old conversation is not in this window.`, 'no-load', { says: { code: 'acp-no-load', id: String(resumeId) } });
     }
   }
   if (how === 'new') {

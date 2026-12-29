@@ -1862,8 +1862,9 @@ class MessageManager extends MessageWindow {
       const text = raw.content.slice(0, 4000);
       const stop = safetyStopOf(text);
       if (stop && stop.kind === 'notice') { this._safetyStopCard({ notice: text, model: stop.model, noticeRow: stop.row.id }, emit); return; }
-      const level = ['info', 'notice', 'suggestion', 'warning'].includes(raw.level) ? raw.level : 'notice';
+      const level = ['info', 'notice', 'suggestion', 'warning'].includes(raw.level) ? raw.level : 'notice', lost = MessageWindow.lostSays(raw.webui_says);
       const msg = this._create({ role: 'system', status: 'complete', noticeKind: 'harness-informational', content: [{ type: 'harness_informational', text, level }] });
+      if (lost) Object.assign(msg.content[0], { say: 'lost-line', params: lost });   // the wrapper's own, of a message it lost: the page words it
       if (emit) this._emit({ op: 'create', message: msg });
       return;
     }

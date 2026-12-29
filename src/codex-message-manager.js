@@ -2526,11 +2526,12 @@ class CodexMessageManager extends MessageWindow {
         // — no new attempt between them (a turn start, a compaction start, the person's own message: r13556), the same model named — is
         // not drawn again. Every other failure is drawn as before (not measured)
         const again = !!refusal && !!this._refusedTurn && this._refusedTurn.model === refusal.model;
+        const lost = MessageWindow.lostSays(event.webui_says);
         if (!again && !this._tornTold(event)) {
           const msg = this._create({
             role: 'system',
             status: 'error',
-            content: [{ type: 'system_info', text: event.error ? `Error: ${event.error}` : 'Error', row: { code: 'error' } }],   // `row`: which row it is, for the page's words (src/lib/notice-words.js rowWords)
+            content: [{ type: 'system_info', text: event.error ? `Error: ${event.error}` : 'Error', row: { code: 'error', ...(lost ? { says: lost } : {}) } }],   // `row`: which row it is, for the page's words (src/lib/notice-words.js rowWords)
           });
           // B-e243 (lane lg-providers, 主开发 r12733): the vendor REFUSED this conversation's model (its measured codes, a remote compact's
           // failure too) — the message marked for its card; its words stay its content (under «Details»); nothing is started

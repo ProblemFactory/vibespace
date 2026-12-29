@@ -181,6 +181,11 @@ function wrapperFactWords(s, t, tc, backend) {
   const x = (k) => String(s[k] || ''), later = s.later ? t('It begins once what runs or waits now is done.') : '';
   const tool = (say) => withTool(x('tool'), t, say);
   switch (s.code) {
+    // a message that the wrapper itself lost (each of the four programs'; `to` = its name, none: an agent over the protocol)
+    case 'line-torn': return s.to ? t('Your message did not reach {agent}: the input line was corrupted in transit ({bytes} bytes, unparseable) — please send it again.', { agent: x('to'), bytes: x('bytes') }) : t('Your message did not reach the agent: the input line was corrupted in transit ({bytes} bytes, unparseable) — please send it again.', { bytes: x('bytes') });
+    case 'frame-lost': return s.to ? t('Your message did not reach {agent}: its frame file could not be delivered ({why}) — please send it again.', { agent: x('to'), why: x('why') }) : t('Your message did not reach the agent: its frame file could not be delivered ({why}) — please send it again.', { why: x('why') });
+    case 'acp-no-pictures': return t('This agent does not accept images in prompts (promptCapabilities.image is off) — the attached image was dropped; the text was sent.');
+    case 'acp-no-load': return t('This agent cannot load session {id} (no loadSession/resume capability) — a NEW session was started; the old conversation is not in this window.', { id: x('id') });
     case 'agy-exited': return t('Antigravity exited ({exit})', { exit: x('exit') });   // these four: why a turn ended (rowWords)
     case 'agy-not-signed-in': return t('Antigravity is not signed in');
     case 'agy-not-running': return t('Antigravity is not running');
