@@ -407,7 +407,7 @@ const CACHE_READ_ROWS = {
   'src/window-stamp.js': [1, 'the established-window sidecar'],
   'src/agentd/agentd.js': [1, 'the DEVICE\'s own ~/.vibespace/usage-cache (the usage-scan op) — not the hub\'s'],
   'src/server/agent-tool-generators.js': [1, 'creates data/usage-cache for the shipped statusline'],
-  'src/mounts.js': [4, 'another cache named cacheDir (the mounts\' own)'],
+  'src/mounts.js': [5, 'another cache named cacheDir (the mounts\' own; the log beside it)'],
   'src/server/browser-keeper.js': [2, 'another cache named cacheDir (the browser\'s)'],
   'src/server/browser-display-config.js': [1, 'another cache named cacheDir (the browser\'s)'],
   'src/server/cli-env.js': [2, 'another cache named cacheDir (a CLI\'s) + the readings folder\'s models list (__models__.json): its path built ONCE (modelsFile) and read with store-read\'s answer, held through store-read-hold (B-f276 slice s1126, lane lg-providers — the cache module\'s reader line of lane lg-store-writes U6.4 gone: −1)'],

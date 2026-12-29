@@ -76,7 +76,7 @@ const cuts = [
   ['fd1', "          if (to && owners.has(to)) {", "          if (!globalThis.__mpCut.fd1 && to && owners.has(to)) {"],
   ['here', "return this.pathOf(x) === mp; } catch { return false; } }).map((x) => x.id));", "return this.pathOf(x) === mp; } catch { return false; } }).map((x) => x.id).slice(0, globalThis.__mpCut.here ? 1 : undefined));"],
   ['deleted', ".replace(/ \\(deleted\\)$/, '');", "; if (!globalThis.__mpCut.deleted) to = to.replace(/ \\(deleted\\)$/, '');"],
-  ['real', "[this._logDir, this._logDirReal]", "[this._logDir, globalThis.__mpCut.real ? null : this._logDirReal]"],
+  ['real', "[d, real.get(d)]", "[d, globalThis.__mpCut.real ? null : real.get(d)]"],
   ['owner', "              if (!o || myUid == null || o.uid !== myUid) continue;", "              if (globalThis.__mpCut.uidcheck || (!globalThis.__mpCut.eacces && (!o || myUid == null || o.uid !== myUid))) continue;"],
   ['comm', "        if (!/rclone/.test(st.comm) || st.state === 'Z' || st.state === 'X') continue;", "        if ((!globalThis.__mpCut.comm && !/rclone/.test(st.comm)) || st.state === 'Z' || st.state === 'X') continue;"],
   ['sleep', "        if (skip.has(key) || st.state === 'D' || await this._threadAsleep(root, pid, read)) { cant(pid); continue; }",
@@ -103,7 +103,7 @@ const cuts = [
   ['bumpEarly', "  async mount(id, { via = 'person' } = {}) {\n", "  async mount(id, { via = 'person' } = {}) {\n    if (globalThis.__mpCut.bumpEarly) this._bumpGen(id);\n"],   // B-edbe: mount() takes its `via`
   ['adoptStrict', "await this._daemonPids(mp, { strict: true })", "await this._daemonPids(mp, { strict: !globalThis.__mpCut.adoptStrict })"],
   ['realBound', "      await read(null, p);   // bounded like every read of the walk", "      await (globalThis.__mpCut.realBound ? p : read(null, p));"],
-  ['realOne', "const p = oneOut(this, 'log folder', ", "const p = (globalThis.__mpCut.realOne ? (mm, kind, ask) => ask() : oneOut)(this, 'log folder', "],
+  ['realOne', "const p = oneOut(this, `log folder ${d}`, ", "const p = (globalThis.__mpCut.realOne ? (mm, kind, ask) => ask() : oneOut)(this, `log folder ${d}`, "],
   ['waitKill', "          const r = ident ? PI.signalIdentity(ident, 'SIGKILL', popts) : { ok: false, why: 'unknown-identity' };", "          const r = globalThis.__mpCut.waitKill ? (popts.kill(pid, 'SIGKILL'), { ok: true }) : ident ? PI.signalIdentity(ident, 'SIGKILL', popts) : { ok: false, why: 'unknown-identity' };"],
   ['waitKilled', "          if (r.ok) { (this._killed || (this._killed = new Map())).set(", "          if (r.ok && !globalThis.__mpCut.waitKilled) { (this._killed || (this._killed = new Map())).set("],
   ['goneDied', "          else if (r.why === 'gone' || r.why === 'pid-recycled') return resolve('died');", "          else if ((r.why === 'gone' || r.why === 'pid-recycled') && !globalThis.__mpCut.goneDied) return resolve('died');"],

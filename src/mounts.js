@@ -235,7 +235,7 @@ const rowOf = (m) => PROVIDERS.rowOf(m && m.type);                 // lane clust
 const rowFor = (x, m) => rowOf((m && !m.type && m.parentId && x?._state?.mounts?.find((r) => r.id === m.parentId)) || m);
 const clusterPresets = require('./server/cluster-presets.js');              // the presets DIRECTORY's reader (the file rung, live)
 const { readExact } = require('./read-exact.js');   // the hub's one counted reader
-const { rcloneMountArgs, rcSocketPath, LOG_ROTATE_BYTES, cutMountSecret, httpLineOf, s3SignArgs, SIGN_BARE } = require('./mount-argv.js');   // lane mount-argv-dir-cache: THE mount argv (hub + device twin)
+const { rcloneMountArgs, rcSocketPath, LOG_ROTATE_BYTES, cutMountSecret, httpLineOf, s3SignArgs, SIGN_BARE, isUnder } = require('./mount-argv.js');   // lane mount-argv-dir-cache: THE mount argv (hub + device twin)
 /** r15278: does the program sign in to GOOGLE for this record — its row's backend, or a raw record's — and did Google refuse the CLIENT? Kept by the
  *  storage's id (`_clientNo`: which sentence a refusal gets, `_accessErrorMsg`), said once in the journal; another answer forgets it. A module
  *  function: suites call the checks on a bare `this` */
@@ -247,6 +247,11 @@ const clientRefused = (x, m, said) => {
   (x._clientNo ??= new Set()).add(m.id);
   return true;
 };
+/** 主开发 r19000: WHERE THE LOG OF A STORAGE'S LAST START LIES: the folder its record names (`logAt`, MountManager._logPlace), else the data folder's own. The place beside the caches is
+ *  one that several hubs of this machine share, and a process that holds a storage's log is taken for that storage's program (_logOwners): so each data folder has a folder of its own
+ *  there (`logMark`), and one that a copied record names for another data folder is not this hub's by its log. Module functions: suites read a log on a bare `this` */
+const logMark = (x) => (x._logMark ??= 'logs-' + crypto.createHash('sha256').update(path.resolve(x.dataDir)).digest('hex').slice(0, 12));
+const logHome = (x, m) => (m && m.logAt && path.basename(m.logAt) === logMark(x) ? m.logAt : x._logDir);
 /** r16266: does this storage's ROW offer Re-authorize — the page's own test (src/mount-error-words.js offersReauth) on what the row carries (a child's: its parent's) */
 const offersReauth = (x, m) => MW.offersReauth(rowFor(x, m).client?.driveReauth, m.parentId ? x._connOf(m) : m);
 /** B-b8a3's follow (主开发 r15060): HOW AN S3 STORAGE's REQUESTS ARE SIGNED — THE ONE PLACE every road that runs the program on such a
@@ -1747,6 +1752,7 @@ class MountManager {
     if (this._upOrComing(m)) await this.unmount(id);
     if (m.parked) this._unpark(m, 'removed');   // B-5ce7: its For-you item resolves with it
     fs.promises.rm(this._evidenceFile(id), { force: true }).catch(() => { });   // the cure (r7301 S6): its evidence leaves with the record
+    if (logHome(this, m) !== this._logDir) for (const end of ['.log', '.log.1']) fs.promises.rm(path.join(logHome(this, m), id + end), { force: true }).catch(() => { });   // 主开发 r19000: a log beside the caches lies where nobody looks for it any more
     this._killedSaid?.delete(id); try { this.onAnswered?.(m); } catch { }
     try { this.onRemoved?.(m); } catch { }   // its stranded-files notice too (the cap counts live records)
     this._unmountWhy?.delete(id);   // its follow: a press's reason leaves with the record
@@ -2207,7 +2213,8 @@ class MountManager {
       await new Promise((r) => setTimeout(r, 300));
     }
     // WHERE the cache lives is decided HERE, at a remount, after the outgoing daemon is gone (lane vfs-cache-local)
-    const cacheDir = await this._placeCache(m, rcQueue, was);
+    const cacheDir = await this._placeCache(m, rcQueue, was), logAt = await this._logPlaceTried(cacheDir);
+    if (logHome(this, m) !== logAt) { if (logAt === this._logDir) delete m.logAt; else m.logAt = logAt; this._save(); }   // 主开发 r19000: …and where this start's log lies
     const args = this._mountArgv(m, { remote, mp, cacheDir, rcSocket: this._rcSocketReady(m), bare });
     const httpLine = httpLineOf(rowFor(this, m), args);   // 主开发 r10191 (4) / r10257: the form, one line at the daemon's start (the record id, never its name) —
     if (httpLine) console.warn(`[mounts] ${m.id}: ${httpLine}`);   // only for a row that declares the cell (OneDrive, its child): no other kind has the setting
@@ -2223,7 +2230,7 @@ class MountManager {
     // none of it); its answer comes at its SPAWN (the pid, seeded and watched as before). No /proc (law 6): the watch reads its life by
     // signal 0 as before, the starter reaping it when it ends; adoption has no walk there — a start whose ANSWER WAS LOST holds the
     // next start on its mount point as «can't tell» does (bounded, CANT_TELL_MS), the rest as before (a connect starts one)
-    const logPath = this._mountLogFile(m.id), askAt = Date.now();   // its follow: with no /proc a daemon is proven ours by a start not before this ask
+    const logPath = this._mountLogFile(m.id, logAt), askAt = Date.now();   // its follow: with no /proc a daemon is proven ours by a start not before this ask
     const st = await runProg(this, args, { detach: { log: logPath, mark: `${MountManager.LOG_MARK} ${new Date(askAt).toISOString()}`, rotateAt: LOG_ROTATE_BYTES }, wholeEnv: true, env, timeoutMs: DAEMON_ASK_MS });
     // its follow (主开发 r1782 (1)): A PERSON's DISCONNECT DURING THE START — the starter's answer may take DAEMON_ASK_MS: the mount's own
     // generation is read again; moved (an Unmount, a removal) ⇒ nothing is set wanted again, and a daemon that started meanwhile is
@@ -2915,16 +2922,15 @@ class MountManager {
     return false;
   }
 
-  /** Every record's own log — its daemon's stdout — as readlink states it (the log dir and its real path, the rotation): → id. */
+  /** Every record's own log — its daemon's stdout — as readlink states it (the log dirs and their real paths, the rotation): → id. */
   async _logOwners(read = (k, p) => p) {
-    if (!this._logDirReal) {   // a dir not made yet: asked again; ONE realpath in flight — a stalled one is joined by every walk until it is given up (oneOut)
-      const p = oneOut(this, 'log folder', () => fs.promises.realpath(this._logDir).then((r) => { this._logDirReal = r; }, () => { }));
+    const real = (this._logReal ??= new Map());
+    for (const d of new Set([this._logDir, ...this._state.mounts.map((m) => logHome(this, m))])) if (!real.has(d)) {   // a dir not made yet: asked again; ONE realpath in flight — a stalled one is joined by every walk until it is given up (oneOut)
+      const p = oneOut(this, `log folder ${d}`, () => fs.promises.realpath(d).then((r) => { real.set(d, r); }, () => { }));
       await read(null, p);   // bounded like every read of the walk
     }
-    const out = new Map();
-    for (const m of this._state.mounts) {
-      for (const d of new Set([this._logDir, this._logDirReal].filter(Boolean))) { const f = path.join(d, `${m.id}.log`); out.set(f, m.id); out.set(f + '.1', m.id); }
-    }
+    const out = new Map(), claim = (d, id) => { for (const at of new Set([d, real.get(d)].filter(Boolean))) { const f = path.join(at, `${id}.log`); out.set(f, id); out.set(f + '.1', id); } };
+    for (const m of this._state.mounts) for (const d of new Set([this._logDir, logHome(this, m)])) claim(d, m.id);   // the data folder's too: a program started before its log moved still holds that one
     return out;
   }
 
@@ -3882,10 +3888,22 @@ class MountManager {
     return { stats: stats.v, queue: queue.error ? { error: queue.error } : queue.v };
   }
 
+  /** WHERE A START'S LOG GOES (主开发 r19000): the program writes each line straight into the file it was handed, and such a write stands for as long as the drive under it gives no answer.
+   *  Where the data folder lies on a network drive and this start's cache on the machine's own disk, the log lies beside that cache; else in the data folder, as ever. Asked right behind the
+   *  cache's own placing; what a folder lies on is asked once in a hub's life (`_cacheFs`), and the data folder's drive has answered right before (`_dataAnswers`). An older log stays where it lies */
+  _logPlace(cacheDir) {
+    return !isUnder(cacheDir, this.dataDir) && this._cacheFs(this.dataDir) === 'network' && this._cacheFs(cacheDir) === 'local' ? path.join(path.dirname(cacheDir), logMark(this)) : this._logDir;
+  }
+  /** …made there for its owner alone, and tried beside the loop: the caches' folder may be one that others of this machine use too. Not this user's, not to be written, no answer ⇒ the data folder's, as ever */
+  async _logPlaceTried(cacheDir) {
+    const at = this._logPlace(cacheDir); if (at === this._logDir) return at;
+    const tried = (async () => { await fs.promises.mkdir(at, { recursive: true, mode: 0o700 }); const st = await fs.promises.lstat(at); await fs.promises.access(at, fs.constants.W_OK); return st.isDirectory() && (!process.getuid || st.uid === process.getuid()); })().catch(() => false);
+    return (await waited(tried, false)) ? at : this._logDir;
+  }
   /** B-323e (主开发 r1299, law 4): THE LOG PATH IS THE HUB'S OWN — the record's own file under the mount logs folder, judged here before
    *  any child is asked to open it (an id that would leave the folder is refused, never opened) */
-  _mountLogFile(id) {
-    const dir = path.resolve(this._logDir), f = path.resolve(dir, `${id}.log`);
+  _mountLogFile(id, folder = this._logDir) {
+    const dir = path.resolve(folder), f = path.resolve(dir, `${id}.log`);
     if (String(id).includes('\0') || path.dirname(f) !== dir || path.basename(f) !== `${id}.log`) throw Object.assign(new Error('a mount log path outside its folder'), { code: 'log_path' });
     return f;
   }
@@ -3894,7 +3912,7 @@ class MountManager {
    *  newest daemon's lines only (after the last spawn marker); else the previous daemon's last words too, markers included. */
   async tailMountLog(id, n = 20, { current = false } = {}) {
     let text = await waited(oneOut(this, `tail ${id}`, async () => {
-      const h = await fs.promises.open(path.join(this._logDir, `${id}.log`), 'r');
+      const h = await fs.promises.open(path.join(logHome(this, this._state?.mounts?.find((m) => m.id === id)), `${id}.log`), 'r');
       try {
         const size = (await h.stat()).size, len = Math.min(size, 65536), b = Buffer.alloc(len);
         return b.subarray(0, await readExact(h, b, 0, len, size - len)).toString('utf8');

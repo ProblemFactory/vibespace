@@ -18,7 +18,7 @@ const CHANGE_NOTIFY_BACKENDS = Object.freeze(['drive', 'onedrive']);
 /** A row that declares nothing (an unknown type): today's listing bound, no poll. */
 const DIR_CACHE_DEFAULT = Object.freeze({ ttl: '30s' });
 const LOG_LEVEL = 'NOTICE';   // rclone's default: the INFO per-minute vfs-cache heartbeat grew logs for weeks
-const LOG_ROTATE_BYTES = 1024 * 1024;   // data/mount-logs/<id>.log → <id>.log.1 past this, before a spawn
+const LOG_ROTATE_BYTES = 1024 * 1024;   // a storage's <id>.log → <id>.log.1 past this, before a spawn (where it lies: src/mounts.js _logPlace)
 const RC_DIR = 'vibespace-mounts';
 /** The rung → rclone subcommand of a row that declares none (the hub + the device pull mount): a FUSE `mount`. */
 const MOUNT_SUBS = Object.freeze({ fuse: 'mount' });
@@ -207,4 +207,4 @@ function cutMountSecret(text, { word = '', value = '' } = {}) {
 }
 
 module.exports = { httpArgs, httpFormOf, httpLineOf, CHANGE_NOTIFY_BACKENDS, DIR_CACHE_DEFAULT, LOG_LEVEL, LOG_ROTATE_BYTES, RC_DIR, MOUNT_SUBS, SSH_HOST_WEBDAV_ROW,
-  durationMs, dirCacheOf, dirCacheArgs, rateOf, rateArgs, rcSocketPath, s3SignArgs, SIGN_BARE, shellWords, rcloneMountArgs, cutMountSecret };
+  durationMs, dirCacheOf, dirCacheArgs, isUnder, rateOf, rateArgs, rcSocketPath, s3SignArgs, SIGN_BARE, shellWords, rcloneMountArgs, cutMountSecret };
