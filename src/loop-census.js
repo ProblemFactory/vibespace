@@ -189,7 +189,7 @@ const OWNERS = Object.freeze([
       name('grant-held'),   // row B-5418: who may use a thing today, where its row names whoever leads a team or a share between two of its members (PURE)
       name('effort-verdict'),   // lane lg-providers (主开发 r5749): THE model / effort verdict — the start, set-model / set-effort, the automation road (PURE; the page bundles it too)
       name('nice-program'),   // B-460d's remainder: THE nice program's look — the hub's starts and the device agent's hello (SHARED)
-      name('program-version'),   // 主开发 r19497: which version the program at a path is, asked of itself once a file — for the starts that go by it, and a row that shows it
+      name('program-version'),   // 主开发 r19497: which version the program at a path is, asked of itself: anew at each start that goes by it, once a file for whoever only shows it
       name('lock-context'),   // B-6c55: the context a lock keeps (PURE; ws-create, ws-handler, the pool's repin)
       name('x-env'),   // 主开发 r7303 (lane hub-loop-stalls): the X display probe — the display and sign-in file every local agent CLI is started with, beside src/server/cli-env.js
       name('model-core'),   // batch 21's cure: a Claude model id's core — the catalog's name rule the lock's verdict shares (PURE)
