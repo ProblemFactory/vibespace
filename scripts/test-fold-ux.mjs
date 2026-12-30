@@ -1322,7 +1322,7 @@ const TC_KIT = `(() => {
       const all = [...box.querySelectorAll(':scope > .chat-channel-touch')], gapPx = parseFloat(getComputedStyle(box).columnGap) || 0;
       const nextHidden = all.find((x) => x.hidden);
       const usedCss = facts.reduce((s, f, i) => s + f.min + (i ? gapPx : 0), 0);
-      const underFilled = !!(nextHidden && more && usedCss + gapPx + (parseFloat(nextHidden.style.minWidth) || 0) + (all.indexOf(nextHidden) + 1 < all.length || (more._rows || []).length > all.indexOf(nextHidden) + 1 ? gapPx + more.offsetWidth : 0) <= box.clientWidth - 1);
+      const underFilled = !!(nextHidden && more && usedCss + gapPx + (parseFloat(nextHidden.style.minWidth) || 0) + (all.indexOf(nextHidden) + 1 < all.length || (more._rows || []).length > all.indexOf(nextHidden) + 1 ? gapPx + (parseFloat(getComputedStyle(more).marginLeft) || 0) + more.offsetWidth : 0) <= box.clientWidth - 1);
       return { n: facts.length, facts, total: this.total(el), readable: facts.filter((f) => f.readable).length, inside: facts.every((f) => f.inside), oneLine: new Set(facts.map((f) => Math.round(f.top / 4))).size <= 1,
         stacked: facts.every((f, i) => i === 0 || f.top > facts[i - 1].top + 6), fullWidth: facts.every((f) => f.w >= br.width * 0.9), times: facts.filter((f) => f.tw).length,
         more: mr ? more.textContent : '', moreInside: mr ? mr.right <= br.right + 1 && mr.left >= br.left - 1 : null, moreWhole: mr ? mr.right <= br.right + 1 && mr.left >= br.left - 1 && more.scrollWidth <= more.clientWidth + 1 : null,
@@ -1461,6 +1461,7 @@ for (const pct of [100, 125]) {
     const box = () => T.holder().querySelector('.chat-channel-touches'), during = async (f, ms = 350) => { await wait(200); await pics(); reads = 0; await f(); const now = reads; await wait(ms); await pics(); return { now, all: reads }; };
     const shape = () => { const n = reads, s = T.strip(T.holder()); reads = n; return s && { n: s.n, total: s.total, readable: s.readable, inside: s.inside, more: s.more }; };
     const messages = () => { const cards = [...T.list.querySelectorAll(':scope > .chat-msg')]; for (let i = 0; i < 20; i++) tv.observe(cards[i % cards.length]); }, one = (id, title) => ({ id: 'tc-n' + id, op: 'read', adapterId: 'lark', convId: 'fx-n' + id, title, account: 'Lark / 飞书', icon: 'chat', kind: 'group', count: 1, at: Number(T.card(0).dataset.ts) + 1690 + id });
+    await document.fonts.ready; await during(messages);                                  // a face that lands late has every name measured anew, and rightly, at the next message: all of the page's are here before anything is counted (主开发 r19601)
     const out = { ok: o.ok, before: shape() };
     out.again = await during(messages);                                                   // twenty messages that change no chip
     for (const b of T.list.querySelectorAll('.chat-channel-touches')) b._fit = null; out.red = await during(messages);   // RED CONTROL: nobody remembers a fit
@@ -1487,6 +1488,28 @@ for (const pct of [100, 125]) {
   check(`r19458${at}: …and dragged on until one chip hardly has room, the fold's control is whole (the box is ${F?.dragged?.boxW} px)`, F?.dragged?.n === 1 && gateOf(F.dragged.inside) && gateOf(F.dragged.moreWhole) && F.dragged.over <= 1, JSON.stringify(F?.dragged));
 }
 await evaljs(`localStorage.removeItem('vibespace.uiScale'); true`);
+{
+  // THE CONTROL STANDS IN A FULL LINE TO ITS LAST PIXEL, whatever the fonts of the machine are (主开发 r19597: at a scale of 125 % it stood 1.25 px out of the box in the fonts of one machine, and in ours by luck not). Where one chip gives
+  // way the line is full; at each step the window is two pixels and a fraction narrower and the control a fraction wider. `out`: how far its right edge stands out of the box at the worst step, in CSS px (the
+  // width of a line is told rounded, so half a pixel is nobody's fault); `pictures`: how many pictures a step took until the strip stood. RED CONTROL: the control's margin left out of the fit, as it was
+  await tcLoad(cdp, evaljs, D1280);
+  const walks = await evaljs(`(async () => {
+    await window.__tc.open(); const T = window.__tc, win = [...window.app.wm.windows.values()].find((x) => x.element && x.element.contains(T.list)); if (win.isMaximized) window.app.wm.toggleMaximize(win.id); win.element.style.minWidth = '0px';
+    await document.fonts.ready; await new Promise((r) => setTimeout(r, 500)); const picture = () => new Promise((r) => requestAnimationFrame(() => r())), box = () => T.holder().querySelector('.chat-channel-touches'), control = () => box().querySelector(':scope > .chat-channel-touches-more');
+    const walk = async (zoom) => { document.body.style.zoom = String(zoom); let out = 0, pictures = 0, chips = 0;
+      for (let i = 0; i < 32; i++) {
+        if (control()) control().style.letterSpacing = (i % 11) * 0.02 + 'px'; win.element.style.width = (300 - i * 2.13) + 'px'; let fit = box()._fit, still = 0, at = 0;
+        for (let k = 1; still < 3 && k < 40; k++) { await picture(); const f = box()._fit; if (!f || f !== fit) { fit = f; still = 0; at = k; } else still++; }
+        out = Math.max(out, (control().getBoundingClientRect().right - box().getBoundingClientRect().right) / zoom); pictures = Math.max(pictures, at); chips = Math.max(chips, T.strip(T.holder()).n);
+      }
+      return { zoom, out: Math.round(out * 100) / 100, pictures, chips }; };
+    const got = []; for (const z of [0.9, 1.1, 1.25, 1.5]) got.push(await walk(z));
+    const style = window.getComputedStyle; window.getComputedStyle = (e, ...a) => { const s = style.call(window, e, ...a); return e.classList && e.classList.contains('chat-channel-touches-more') ? new Proxy(s, { get: (t, k) => (k === 'marginLeft' ? '0px' : typeof t[k] === 'function' ? t[k].bind(t) : t[k]) }) : s; };
+    const red = await walk(1.25); window.getComputedStyle = style; document.body.style.zoom = ''; return { got, red };
+  })()`);
+  check(`r19597: one chip in a full line, 32 widths at each of four scales: the fold's control stands in it (at the worst ${walks?.got?.map((w) => `${Math.round(w.zoom * 100)} % ${w.out}`).join(', ')} px out), and the strip rests within ${Math.max(...(walks?.got || []).map((w) => w.pictures))} pictures`, walks?.got?.length === 4 && walks.got.every((w) => w.out <= 0.55 && w.pictures >= 1 && w.pictures <= 3 && w.chips === 1), JSON.stringify(walks));
+  check(`r19597 RED CONTROL: its margin left out of the fit: it stands ${walks?.red?.out} px out of the box`, walks?.red?.out > 0.7, JSON.stringify(walks?.red));
+}
 {
   // RED CONTROL: a view that watches its boxes and not the lines they stand in. A box that a fit gave a min-width does not shrink with its line, and nobody hears of it
   await tcLoad(cdp, evaljs, D1280); await evaljs(DRAG);

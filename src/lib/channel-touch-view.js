@@ -439,7 +439,7 @@ export function createChannelTouchView(view) {
     const mins = chips.map((c) => minOf(c, 'readable'));
     const tight0 = chips.length ? minOf(chips[0], 'tight') : 0;
     const gap = parseFloat(getComputedStyle(box).columnGap) || 0;
-    const moreW = more ? Math.ceil(more.getBoundingClientRect().width / z) : 0;
+    const sides = more ? getComputedStyle(more) : null, moreW = more ? Math.ceil(more.getBoundingClientRect().width / z + (parseFloat(sides.marginLeft) || 0) + (parseFloat(sides.marginRight) || 0)) : 0;   // with its margins: left out, the control stood out of a full line by them (主开发 r19597)
     const lineW = roomOf(box.parentElement);
     const tail = rows.length > 1 ? gap + moreW : 0;
     // ── written: each chip's room
