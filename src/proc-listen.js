@@ -3,14 +3,16 @@
 // the TCP sockets in LISTEN in this network namespace, a process tree, and the ports that tree listens on. ASYNC only
 // (fs.promises — the 2.241.2 lesson: the sync sweep was the largest main-thread consumer on a busy pod) and BOUNDED;
 // never an exec. The jobs engine reads a service's port facts through it on its own tick (src/jobs.js `_listenRead`).
+// WHAT COULD NOT BE READ IS NOT «NONE»: a caller for whom that matters hands `unread(what)` and is told of each table, process or rest that
+// was not read. A process that is gone and a kernel without IPv6 (it has no tcp6 table) are answers, not failures.
 const fs = require('fs');
 
 /** Every TCP socket in LISTEN: [{port, inode}] (st column '0A'; local_address HEXIP:HEXPORT; inode = column 10). */
-async function listenSockets() {
+async function listenSockets({ unread = null } = {}) {
   const out = [];
   for (const f of ['/proc/net/tcp', '/proc/net/tcp6']) {
     let txt = '';
-    try { txt = await fs.promises.readFile(f, 'utf-8'); } catch { continue; }
+    try { txt = await fs.promises.readFile(f, 'utf-8'); } catch (e) { if (unread && !(f.endsWith('6') && e.code === 'ENOENT')) unread(`${f} (${e.code || 'error'})`); continue; }
     for (const line of txt.split('\n').slice(1)) {
       const cols = line.trim().split(/\s+/);
       if (cols.length < 10 || cols[3] !== '0A') continue;
@@ -41,16 +43,16 @@ async function pidTree(root, { max = 64 } = {}) {
 }
 
 /** The ports a set of pids listens on: their fds' socket inodes ∩ the LISTEN table. `budget` bounds the readlinks. */
-async function listenPortsOf(pids, { budget = 2000 } = {}) {
-  const socks = await listenSockets();
+async function listenPortsOf(pids, { budget = 2000, unread = null } = {}) {
+  const socks = await listenSockets({ unread });
   if (!socks.length || !pids || !pids.length) return [];
   const byInode = new Map(socks.map((s) => [s.inode, s.port]));
   const ports = new Set();
   for (const pid of pids) {
     let fds = [];
-    try { fds = await fs.promises.readdir(`/proc/${pid}/fd`); } catch { continue; } // gone, or not ours
+    try { fds = await fs.promises.readdir(`/proc/${pid}/fd`); } catch (e) { if (unread && !/^(ENOENT|ESRCH)$/.test(e.code)) unread(`/proc/${pid}/fd (${e.code || 'error'})`); continue; } // gone, or not ours
     for (const fd of fds) {
-      if (--budget <= 0) return [...ports].sort((a, b) => a - b);
+      if (--budget <= 0) { if (unread) unread('more open files than are looked at'); return [...ports].sort((a, b) => a - b); }
       let ln = '';
       try { ln = await fs.promises.readlink(`/proc/${pid}/fd/${fd}`); } catch { continue; }
       const m = /^socket:\[(\d+)\]$/.exec(ln);

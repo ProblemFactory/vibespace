@@ -962,7 +962,7 @@ console.log('§8 r2 — the round-1 verifier\'s findings, each reproduced on the
   ok(gateOf(r2) && r2.state === 'ready' && D.listenerHeldBy(r2.port, D.sessionCensus([r2.pids.server])) === r2.pids.server, 'CONTROL: on a free port the record is ready and the 127.0.0.1 listener is held by the recorded x11vnc pid');
   // NEGATIVE CONTROL: the round-1 keeper (banner only) turns READY on the impostor's port
   const impostor2 = net.createServer((sock) => { sock.write('RFB 003.008\n'); }); await new Promise((r) => impostor2.listen(0, '127.0.0.1', r));
-  const { mod: K1 } = mutant('c', [["        const holder = display.listenerHeldBy(at, display.sessionCensus([serverPid], { fresh: true }));", "        const holder = serverPid; // pre-fix: the banner was the whole proof"]]);
+  const { mod: K1 } = mutant('c', [["        const holder = display.listenerHeldBy(at, pids);", "        const holder = serverPid; // pre-fix: the banner was the whole proof"]]);
   const dataDir = path.join(root, 'r2c-ctl'); fs.mkdirSync(dataDir, { recursive: true });
   const k3 = K1.create({ ...PINNED, dataDir, env: baseEnv, broadcast: () => {}, display: { ...D, freePort: async () => impostor2.address().port }, log: { log() {}, warn() {}, error() {} } }); keepers.push(k3);
   await k3.adoptAll(); k3.start();

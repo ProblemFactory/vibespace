@@ -162,6 +162,7 @@ import { escHtml, fetchJson, showConfirmDialog, showContextMenu, showToast, uiSc
 import { windowMinForPane } from './window-min-size.js';
 import { registerWindowType, svgIcon16 } from './window-types.js';
 import { streamUrl } from './vnc-view.js';
+import { closeWordsKey } from './picture-shell.js';
 import { viewOf, STATUS_KIND } from './stream-views.js'; // rv-desktop-apps F-B4: the view of each stream kind — one line per kind there
 import { windowLiveMode, windowModeBadge, windowStreamBadge, leaseTransition, newViewerId } from './window-live-mode.js';
 import { paneState, paneSeated, RESUME_WAIT_MS } from '../desktop-viewers.js';
@@ -249,10 +250,18 @@ export function aboutWindowText(rec) {
   else if (typeof rec.portal === 'string' && rec.portal.startsWith('unavailable')) parts.push(t('file dialogs on your main desktop — {why}', { why: rec.portal.replace(/^unavailable:\s*/, '') }));
   return parts.length ? t('About this window: {facts}', { facts: parts.join(' · ') }) : '';
 }
+/** The ⋯ of a desktop window's bar (an app's here, the shared Desktop's in desktop-window.js). */
+export function moreButton() {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'file-tool-btn desktop-app-more'; b.style.cssText = 'width:auto;padding:0 6px';
+  b.innerHTML = UI_ICONS.more; b.title = t('More'); b.setAttribute('aria-label', t('More'));
+  return b;
+}
 /** The ⋯ menu's quiet second line: an app whose picture was started by an earlier version and still listens where that one put it. The
  *  machine it runs on says so (`pictureOnPort`, src/desktop-serve.js machineView: that machine would give it a file now) — an older
- *  agent never does, and opening the app again there would change nothing. '' for every other record. */
+ *  agent never does, and opening the app again there would change nothing. A picture whose file was deleted under it (`pictureGone`) says
+ *  that instead, here and over the empty pane. '' for every other record. */
 export function olderPictureText(rec) {
+  if (rec && rec.state === 'ready' && rec.pictureGone === true) return t('The file this app’s picture comes through was deleted from the temporary folder. A window that still shows the app goes on showing it; a new one cannot. The app itself runs on: save your work where you still see it, then close the app and open it again.');   // nobody can make that file again (desktop-serve.js pictureLost)
   if (!rec || rec.state !== 'ready' || rec.pictureOnPort !== true) return '';
   return t('Opened before VibeSpace was updated. Close it and open it again to finish the update for this app.');
 }
@@ -528,7 +537,7 @@ export function openDesktopApp(app, id, { syncId, wid = 0, title = '', intoChain
     url: () => { viewerId = newViewerId(); winInfo._windowViewerId = viewerId; return streamUrl(`/api/desktop/${encodeURIComponent(id)}/stream`) + `?viewer=${encodeURIComponent(viewerId)}&pane=${encodeURIComponent(paneKey)}` + (prevPane ? `&prev=${encodeURIComponent(prevPane)}` : ''); }, // the ONE bridge path (test-vnc-view's census) + a fresh per-socket viewer id + the stable pane key (x5) + its predecessor (the grace)
     labels: { starting: t('Starting application…'), unavailable: t('Desktop app unavailable') },
     before: readyGate, autoReconnect: true,
-    onStatus: (s) => { viewConnected = s === 'connected'; if (s === 'connected') { applyViewOnly(); askBrowserSeat(); } else if (bseat.seat || bseat.failed) { Object.assign(bseat, { seat: null, why: null, failed: false, refused: 0, acts: 0 }); bseat.asked++; } applySeamless(); }, // lane desktop-x-seat-browser: each socket asks its own seat
+    onStatus: (s) => { viewConnected = s === 'connected'; drawLost(); if (s === 'disconnected') sayNoFolder(); if (s === 'connected') { applyViewOnly(); askBrowserSeat(); } else if (bseat.seat || bseat.failed) { Object.assign(bseat, { seat: null, why: null, failed: false, refused: 0, acts: 0 }); bseat.asked++; } applySeamless(); }, // lane desktop-x-seat-browser: each socket asks its own seat
     onSeat: (v) => applyBrowserSeat(v), // r2: the bridge's own word to THIS socket (its seat, why, a refused act) — never silent
     onRefused: (v) => sayClientRefusal(v), // r6: an act the client refused itself (his wheel where a raise would take his focus) — said too
     mayFocus: () => { const first = !connectedOnce; connectedOnce = true; return app.wm.activeWindowId === winInfo.id && (!first || mayTakeKeys({ win: winInfo, since: openAt })); }, // B-c87d: the FIRST connect (the open) asks the door; a reconnect is no open (r364) · lane agent-window-no-steal: a picture that connects behind the person's work never takes the caret
@@ -794,8 +803,7 @@ export function openDesktopApp(app, id, { syncId, wid = 0, title = '', intoChain
   const handBtn = document.createElement('button'); handBtn.className = 'file-tool-btn browser-live-handback'; handBtn.textContent = t('Hand back'); handBtn.title = t('Hand back to the agent');
   // round 3 A3: the ⋯ button — the window's own menu (Scale ▸ today); the same rows ride the title-bar / taskbar menu
   // lane I: the ⋯ is ALSO the strip's overflow — shown while anything is folded (bar-fold.js owns its `bar-folded` class)
-  const moreBtn = document.createElement('button'); moreBtn.type = 'button'; moreBtn.className = 'file-tool-btn desktop-app-more bar-folded'; moreBtn.style.cssText = 'width:auto;padding:0 6px';
-  moreBtn.innerHTML = UI_ICONS.more; moreBtn.title = t('More'); moreBtn.setAttribute('aria-label', t('More'));
+  const moreBtn = moreButton(); moreBtn.classList.add('bar-folded');
   // lane E: "Shared with N · <mode>" — a click opens the share dialog (a button: it does something)
   const shareChip = document.createElement('button'); shareChip.type = 'button'; shareChip.className = 'desktop-app-chip desktop-app-chip-share'; shareChip.style.display = 'none';
   // lane desktop-x-seat-browser: the seat HELD, said — he browses this browser himself, so this picture takes his input
@@ -897,7 +905,27 @@ export function openDesktopApp(app, id, { syncId, wid = 0, title = '', intoChain
       view?.setStatus(endedText(rec), { error: rec.state === 'failed', reconnect: false });
       if (rec.quickExit && !rec.stoppedBy) showQuickExit();
     }
+    drawLost();
     pokeSatellites(); // S2: their titles carry this window's name (and the agent / machine words)
+  };
+  /** A picture whose file is gone (`pictureGone`): over the empty pane the window says what happened and what to do; a pane that still shows
+   *  the app is told once, while the work in it can still be saved. The file made again (beside a display it is) ⇒ the picture comes back. */
+  let lostPanel = null, lostTold = false;
+  const drawLost = () => {
+    const gone1 = !!rec && rec.state === 'ready' && rec.pictureGone === true, lost = gone1 && !viewConnected;
+    if (gone1 && viewConnected && !lostTold) { lostTold = true; showToast(olderPictureText(rec), { type: 'warn' }); }
+    if (lost === !!lostPanel) return;
+    if (lost) {
+      lostPanel = document.createElement('div'); lostPanel.className = 'desktop-app-quick-exit desktop-app-picture-gone';
+      const p = document.createElement('p'); p.className = 'desktop-app-quick-exit-text'; p.textContent = olderPictureText(rec); lostPanel.appendChild(p);
+      view?.disconnect(); view?.setStatus(t('No picture'), { error: true, reconnect: false }); (view?.mount || winInfo.content).appendChild(lostPanel);
+    } else { lostPanel.remove(); lostPanel = null; if (rec && rec.state === 'ready' && !viewConnected) view?.connect(); }
+  };
+  /** a paired machine's picture that found no folder at THIS end: the machine is there, so its window does not leave it at «lost» */
+  const sayNoFolder = async () => {
+    if (!rec || !rec.hostId || rec.hostId === 'local') return;
+    const r = await fetchJson(`/api/desktop/machine-desktop/last-close?app=${encodeURIComponent(id)}`), c = r && !r.error ? r.close : null;
+    if (c && c.code === 'no-picture-folder' && !viewConnected && !closed) view?.setStatus(`${t('Connection lost')} — ${t(closeWordsKey(c.code))}`, { error: true, reconnect: true });
   };
   /** lane app-launch-singleton (fleet inc-mv7hxc2n-2cvr): a launch whose app ended as it started (the keeper's `quickExit`) —
    *  the window SAYS so over its empty pane (never a blank window that blinks shut) and, when the same app still runs,

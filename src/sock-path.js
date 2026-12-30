@@ -134,10 +134,11 @@ function witnessOrRule({ root, platform = process.platform, tmpdir = '', xdgRunt
 
 // ── THE PICTURE OF A DESKTOP APP: a socket file of its own ──────────────────────────────────────────────────────────
 /**
- * WHERE an app's picture server listens (src/desktop-display.js pictureFile): `<base>/vs-pic-<uid>/<app id>.sock`, the folder made
+ * WHERE an app's picture server listens (src/desktop-display.js pictureFile): `<base>/.vs-pic-<uid>/<app id>.sock`, the folder made
  * 0700 and verified by src/socket-dir.js before a server is given a path in it. PURE: the folders to try, in this order —
  *   1. tmp          the literal /tmp (`tmpBase`: a suite's own folder) — where every X display's own socket lives (/tmp/.X11-unix), so
- *                   the picture and the display it shows have ONE lifetime; that is why it stands before the two others
+ *                   the picture and the display it shows have ONE lifetime; that is why it stands before the two others. The name begins
+ *                   with a dot as X's own does: somebody who empties /tmp with a shell's `*` passes both by
  *   2. tmpdir       the hub's own TMPDIR, where one is named (it may be the folder of a shell that ends while an app runs on)
  *   3. runtime-dir  $XDG_RUNTIME_DIR (it goes away when its user's last sign-in ends)
  * A rung is left out, with its why, when its path is over the bound, when it lies under the data folder (a unix socket on a network
@@ -145,7 +146,7 @@ function witnessOrRule({ root, platform = process.platform, tmpdir = '', xdgRunt
  * something else (xpra splits `--bind` at a comma and expands `$` and `~`). The record keeps the path that was used, so a hub that
  * starts again under another environment still finds it.
  */
-const PICTURE_DIR = 'vs-pic-';
+const PICTURE_DIR = '.vs-pic-';
 const PLAIN_PATH_RE = /^\/[A-Za-z0-9._/@+-]+$/;
 const PICTURE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 function pictureRungs({ id, tmpdir = '', xdgRuntimeDir = '', dataDir = '', uid = null, platform = 'linux', tmpBase = TMP_BASE } = {}) {
@@ -167,7 +168,7 @@ function pictureRungs({ id, tmpdir = '', xdgRuntimeDir = '', dataDir = '', uid =
 }
 /** Is this the file `pictureRungs` names for `id`? A path read back from a record is only ever removed when it is. */
 function isPictureFile(p, id) {
-  const m = /^(\/.+)\/vs-pic-(?:\d+|u)\/([^/]+)\.sock$/.exec(String(p || ''));
+  const m = /^(\/.+)\/\.vs-pic-(?:\d+|u)\/([^/]+)\.sock$/.exec(String(p || ''));
   return !!m && PICTURE_ID_RE.test(m[2]) && m[2] === String(id || '');
 }
 /** THE ADDRESS OF A PICTURE (`at`): the absolute path of a socket file, or a port number of 127.0.0.1 (a record of an older start, a

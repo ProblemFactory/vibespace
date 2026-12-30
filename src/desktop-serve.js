@@ -1359,7 +1359,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
           if (facts.display) rec.display = facts.display;
           if (facts.port) rec.port = facts.port;
           if (facts.sock) rec.sock = facts.sock;
-          child.once('exit', (code, signal) => onPartExit(id, part, code, signal));
+          child.once('exit', (code, signal) => { if (part !== 'server' || rec.pids.server === child.pid && !rec.pictureGone) onPartExit(id, part, code, signal); });   // a picture server that another one follows is no end of the app
           commit();
           // rule 7: a part that arrives AFTER the record died is killed the
           // moment it is known — the recipe may wait seconds before its next
@@ -1466,10 +1466,11 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
         // record turns ready only when that somebody is our picture server's
         // session (an Xvnc shim's real listener is its child).
         const serverPid = rec.pids.server || rec.pids.x;
-        const holder = display.listenerHeldBy(at, display.sessionCensus([serverPid], { fresh: true }));
+        const pids = display.sessionCensus([serverPid], { fresh: true });   // one walk for both questions
+        const holder = display.listenerHeldBy(at, pids);
         if (!holder) { await failed(`${PA.addressOf(at)} answered ${rec.probe === 'http' ? 'HTTP' : 'an RFB banner'} but the socket is not held by the picture server (pid ${serverPid}) — ${up.sock ? 'its file' : 'the port'} was taken by another process; nothing was recorded as ready`); return; }
         // …and on nothing BESIDE that address, whichever road: a second port has nobody at its door. `failed` ends every part, then tells
-        const ports = (await display.openPorts(display.sessionCensus([serverPid], { fresh: true }))).filter((p) => p !== up.port);
+        const ports = (await display.openPorts(pids, notKnown(rec))).filter((p) => p !== up.port);
         if (gone()) return;
         if (ports.length) { await failed(display.openPortWords(ports)); return; }
       }
@@ -1512,6 +1513,8 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     rec.state = next; rec.lastError = why; rec.endedAt = now();
     log.warn?.(`[desktop] ${rec.id} ${next}: ${why}${tail ? ` — ${tail}` : ''}`);
   }
+  /** the kernel's tables could not all be read for a picture server just started: one line, and the start goes on */
+  const notKnown = (rec) => (why) => log.warn?.(`[desktop] ${rec.id}: ${why}`);
   function onPartExit(id, part, code, signal) {
     const rec = store.apps[id];
     if (!rec || !M.isLiveState(rec.state) || stopping.has(id)) return;
@@ -2136,34 +2139,45 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
    *  the display (display.PICTURE_BESIDE). The new one first: started, answering, proven ours, recorded, the record ON DISK; then the
    *  old one is ended. So the app has a picture at every instant, and a hub that dies in between adopts the one its record names (a
    *  second server it never recorded carries the app's marker and goes with it). The old one stands on the record (`former`) until it
-   *  is gone. What fails leaves the old one, said, and the view no longer says that opening the app again would help. → moved? */
+   *  is gone. What fails leaves the old one, said, and the view no longer says that opening the app again would help. → moved?
+   *  A FILE THAT IS GONE (`renew`) is made again under the name it had. A picture server takes the name it was given along as it ends,
+   *  whoever has it by then: there the old one, which nobody reaches any more, ends FIRST; the mark is on disk before (adoptAll reads it). */
   async function movePicture(rec, f) {
-    const id = rec.id, old = { pid: rec.pids.server, start: rec.starts.server, at: rec.port };
+    const id = rec.id, renew = !!rec.sock, old = { pid: rec.pids.server, start: rec.starts.server, at: rec.sock || rec.port };
     const lost = () => rec.state !== 'ready' || stopping.has(id);
+    const stays = renew ? pictureLost : pictureStays;
+    if (renew) {
+      rec.pictureGone = 'renewing'; commit();
+      if (!(await landedForReady(id)) || lost()) return false;
+      if (display.sameProcess(old.pid, old.start) && !(await signalVerified(rec, 'a picture server whose file is gone', [old.pid, ...display.sessionMembers(old.pid, { fresh: true }).filter((p) => p !== old.pid)], old.pid))) return stays(rec, 'the server that listened there could not be ended');
+      if (lost()) return false;
+    }
     const pf = await display.pictureFile({ id, env: env(), dataDir });
     if (lost()) return false;
-    if (!pf.ok) return pictureStays(rec, pf.why);
+    if (!pf.ok) return stays(rec, pf.why);
     const dir = path.join(logRoot, id), authFile = path.join(dir, 'Xauthority'), base = { ...env(), [SESSION_ENV]: id };
     const logTo = await fs.promises.open(path.join(dir, 'app.log'), 'a');
     let child;
     try { child = (await display.PICTURE_BESIDE[rec.recipe]({ bins: f.bins, sock: pf.path, authFile, x11Env: (d) => display.x11Env(base, { display: d, authFile }), logFd: logTo.fd }, rec.display)).child; }
     finally { await logTo.close(); }
     const w = await display.waitForListen(rec.probe || 'rfb', pf.path, { deadlineMs: RFB_DEADLINE_MS, child, now });
-    const ours = w.ok && !!display.listenerHeldBy(pf.path, display.sessionCensus([child.pid], { fresh: true }));
-    const ports = ours ? await display.openPorts(display.sessionCensus([child.pid], { fresh: true })) : [];
+    const pids = display.sessionCensus([child.pid], { fresh: true });
+    const ours = w.ok && !!display.listenerHeldBy(pf.path, pids);
+    const ports = ours ? await display.openPorts(pids, notKnown(rec)) : [];
     if (lost() || !ours || ports.length) {
       await signalVerified(rec, 'a second picture server', [child.pid], child.pid);
       try { await fs.promises.unlink(pf.path); } catch { /* it never listened, or took its file along */ }
-      return lost() ? false : pictureStays(rec, ports.length ? display.openPortWords(ports) : w.why || 'the file is not held by the server started for it');
+      return lost() ? false : stays(rec, ports.length ? display.openPortWords(ports) : w.why || 'the file is not held by the server started for it');
     }
     children.set(id, { x: null, wm: null, app: null, ...(children.get(id) || {}), server: child });
     rec.pids.server = child.pid; rec.starts.server = display.procStart(child.pid);
     rec.sock = pf.path; rec.port = null;
-    if (old.pid) rec.former = { pid: old.pid, start: old.start };
-    child.once('exit', (code, signal) => onPartExit(id, 'server', code, signal));
+    if (old.pid && !renew) rec.former = { pid: old.pid, start: old.start };
+    if (renew) { delete rec.pictureGone; if (String(rec.lastError || '').startsWith(LOST)) rec.lastError = null; missing.set(id, 0); }
+    child.once('exit', (code, signal) => { if (rec.pids.server === child.pid && !rec.pictureGone) onPartExit(id, 'server', code, signal); });
     commit();
     await endFormer(rec);
-    log.log?.(`[desktop] ${id}: its picture moved from ${PA.addressOf(old.at)} to ${PA.addressOf(rec.sock)}, the app went on`);
+    log.log?.(`[desktop] ${id}: ${renew ? `its picture's file was gone and is there again (${rec.sock})` : `its picture moved from ${PA.addressOf(old.at)} to ${PA.addressOf(rec.sock)}`}, the app went on`);
     return true;
   }
   /** Its picture stays where it is, and why: said in the journal, and `pictureStays` on the record — opened again, the app would meet the
@@ -2172,6 +2186,37 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     rec.pictureStays = true; commit();
     log.warn?.(`[desktop] ${rec.id}: its picture stays on ${PA.addressOf(rec.sock || rec.port)}: ${why}`);
     return false;
+  }
+  /** The file its picture listened at is gone and no other can be made for it: the app runs on, its record says why nobody sees it, and
+   *  the window says what to do (`pictureGone`, src/lib/desktop-app-window.js). */
+  const LOST = 'its picture cannot be shown: ';
+  function pictureLost(rec, why) {
+    rec.pictureGone = true; rec.lastError = `${LOST}${why}`; commit();
+    log.warn?.(`[desktop] ${rec.id}: ${rec.lastError} — the app runs on`);
+    return false;
+  }
+  const besideDisplay = (rec) => typeof display.PICTURE_BESIDE?.[rec.recipe] === 'function';
+  /** what is done for a running app's picture: a Stop waits for it, as for a bring-up */
+  function asBringUp(rec, p) {
+    inflight.set(rec.id, p);
+    p.finally(() => { if (inflight.get(rec.id) === p) inflight.delete(rec.id); }).catch(() => { });
+    return p;
+  }
+  /** AN APP IS NEVER ENDED BECAUSE THE FILE OF ITS PICTURE IS GONE (somebody emptied the folder; the server listens on, out of reach).
+   *  Beside a display a new server is started; where the server IS the display (xpra, Xvnc) no second file can be asked of it: said. */
+  const renewPicture = (rec, f) => (besideDisplay(rec) ? asBringUp(rec, movePicture(rec, f).catch((e) => pictureLost(rec, `the try failed (${(e && e.code) || 'error'})`)))
+    : pictureLost(rec, `the file it listened at is gone (${rec.sock})`));
+  const fileGone = (p) => fs.promises.lstat(p).then(() => false, (e) => e.code === 'ENOENT' || e.code === 'ENOTDIR');
+  const missing = new Map();   // app id → looks in a row that found no file (0: it was there); an app whose file no look ever saw is not judged
+  /** asked at every tick: gone at two looks in a row ⇒ renewPicture (a server that ends takes its file along: its own end is heard first);
+   *  a try that failed beside a display is made again about once a minute */
+  async function lookAtFile(rec) {
+    if (!(await fileGone(rec.sock))) { missing.set(rec.id, 0); return; }
+    if (rec.state !== 'ready' || stopping.has(rec.id) || inflight.has(rec.id) || !missing.has(rec.id) && !rec.pictureGone) return;
+    const n = (missing.get(rec.id) || 0) + 1; missing.set(rec.id, n);
+    if (n < 2 || rec.pictureGone && (!besideDisplay(rec) || n % 12)) return;
+    const f = await facts();
+    if (rec.state === 'ready' && !stopping.has(rec.id) && !inflight.has(rec.id)) await renewPicture(rec, f);
   }
   /** The server a move replaced is ended once the record ON DISK names the new one. A Stop that the app refused, or a hub that ended in
    *  between, leaves it standing with the app: the tick asks again until it is gone. */
@@ -2214,17 +2259,18 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
         const serverPid = rec.pids.server || rec.pids.x;
         if (!display.listenerHeldBy(at, display.sessionCensus([serverPid], { fresh: true }))) { portOk = false; rec.lastError = rec.lastError || `${PA.addressOf(at)} answers but is not held by the recorded picture server (pid ${serverPid})`; }
       }
-      const verdict = M.adoptVerdict(rec, alive, portOk);
+      // its display, its server and the app itself are proven alive and only the file is gone (or a renewal was cut off): never an end
+      const noFile = own && !!rec.sock && !portOk && alive.x && (alive.app || M.isDisplayForBrowser(rec)) && (rec.pictureGone || alive.server) && await fileGone(rec.sock);
+      const verdict = noFile ? { state: 'ready' } : M.adoptVerdict(rec, alive, portOk);
       if (!verdict) continue;
       if (verdict.state === 'ready') {
         rec.state = 'ready'; rec.adoptedAt = now();
         log.log?.(`[desktop] adopted ${rec.id} on ${rec.display} at ${PA.addressOf(at)} (pid ${rec.pids.app})`);
-        if (own && !rec.sock && typeof display.pictureFile === 'function') {
+        if (noFile) renewPicture(rec, f);
+        else if (own && !rec.sock && typeof display.pictureFile === 'function') {
           delete rec.pictureStays;
-          const moves = !rec.picturePort && typeof display.PICTURE_BESIDE?.[rec.recipe] === 'function';
-          const p = (moves ? movePicture(rec, f) : display.pictureFile({ id: rec.id, env: env(), dataDir }).then((pf) => pf.ok || pictureStays(rec, pf.why))).catch((e) => pictureStays(rec, `the try failed (${(e && e.code) || 'error'})`));
-          inflight.set(rec.id, p);   // a Stop waits for it, as for a bring-up
-          p.finally(() => { if (inflight.get(rec.id) === p) inflight.delete(rec.id); }).catch(() => { });
+          const moves = !rec.picturePort && besideDisplay(rec);
+          asBringUp(rec, (moves ? movePicture(rec, f) : display.pictureFile({ id: rec.id, env: env(), dataDir }).then((pf) => pf.ok || pictureStays(rec, pf.why))).catch((e) => pictureStays(rec, `the try failed (${(e && e.code) || 'error'})`)));
         }
         armFirstFit(rec.id); // P8-2 x4: its window exists — fitted now, not at the first tick
       } else {
@@ -2252,7 +2298,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
   function pruneHistory() {
     const t = now();
     const done = Object.values(store.apps).filter((r) => !M.isLiveState(r.state)).sort((a, b) => (b.endedAt || b.startedAt) - (a.endedAt || a.startedAt));
-    done.forEach((r, i) => { if ((i >= HISTORY_KEEP || t - (r.endedAt || r.startedAt) > HISTORY_MAX_AGE_MS) && !owesRemoval(r)) { delete store.apps[r.id]; xpraSaid.delete(r.id); doubts.delete(r.id); } });   // r7372 / r7620 (2): a mark goes WITH its record (a record the prune keeps keeps its mark)
+    done.forEach((r, i) => { if ((i >= HISTORY_KEEP || t - (r.endedAt || r.startedAt) > HISTORY_MAX_AGE_MS) && !owesRemoval(r)) { delete store.apps[r.id]; xpraSaid.delete(r.id); doubts.delete(r.id); missing.delete(r.id); } });   // r7372 / r7620 (2): a mark goes WITH its record (a record the prune keeps keeps its mark)
   }
 
   // ── the tick: liveness (adopted sessions have no child handles), the hub's idle verdict, the belt, the resource SAMPLE ──
@@ -2286,6 +2332,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
         // x5 LOW-2: while a BLOCKED pane exists on the xpra rung, the record keeps the app's own title fresh (rate-limited)
         H.readyTick?.(rec, t);
         drainNotes(rec); // lane app-display-notify-sink: the watch's fallback
+        if (own && rec.sock && !inflight.has(rec.id)) lookAtFile(rec).catch((e) => log.warn?.(`[desktop] ${rec.id}: its picture's file could not be looked at (${(e && e.code) || 'error'})`));
         if (rec.former && !inflight.has(rec.id)) endFormer(rec).catch((e) => log.warn?.(`[desktop] ${rec.id}: its former picture server could not be ended (${(e && e.code) || 'error'})`));
       }
       if (due.includes(rec.id)) {

@@ -186,6 +186,13 @@ function create({ hosts = null, local = null, env = () => process.env, tmpBase =
     const { at, close } = await openForward({ key: `${hostId}/${app === null ? rp : app}`, hostId, remotePort: rp, app, file: true });
     return { at, close };
   }
+  // THE FILES OF THIS HUB'S OWN ENDS carry its mark (its data folder's): a hub that was ended hard leaves them, and no later life asks for the
+  // same app again. Swept once at the start — its own alone, and only where nobody listens; the first forward waits for that
+  const myEnds = `far-${PA.rootHash(String(dataDir || ''))}-`;
+  async function sweepEnds() {
+    for (const p of await D.deadPictureFiles(myEnds, { env: env() || {}, dataDir, tmpBase })) { try { await fs.promises.unlink(p); } catch { /* gone meanwhile */ } }
+  }
+  const swept = dataDir ? new Promise((r) => setImmediate(r)).then(sweepEnds).catch((e) => log.warn?.(`[desktop] the socket files an earlier run of this hub left could not be looked for (${(e && e.code) || 'error'})`)) : Promise.resolve();
   /** ONE listener of this hub's for one place on a paired machine, at a free loopback port or (`file`) at a socket file. */
   async function openForward(f) {
     const { key, hostId, remotePort, app = null, file = false } = f;
@@ -213,7 +220,8 @@ function create({ hosts = null, local = null, env = () => process.env, tmpBase =
         sock.on('end', () => { try { h.close(); } catch { /* gone */ } try { sock.destroy(); } catch { /* gone */ } });
       });
       // the file's name is this hub's own (its data folder) and that place's: the hub's next life finds a file it left, another hub never
-      const pf = file ? await D.pictureFile({ id: `far-${crypto.createHash('sha1').update(`${dataDir || ''}\n${key}`).digest('hex').slice(0, 16)}`, env: env(), dataDir: dataDir || '', tmpBase }) : null;
+      if (file) await swept;
+      const pf = file ? await D.pictureFile({ id: `${myEnds}${crypto.createHash('sha1').update(key).digest('hex').slice(0, 16)}`, env: env(), dataDir: dataDir || '', tmpBase }) : null;
       if (pf && !pf.ok) throw named('no_picture_file', pf.why);
       await new Promise((resolve, reject) => {
         server.once('error', reject);

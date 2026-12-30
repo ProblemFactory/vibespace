@@ -147,7 +147,6 @@ const escRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const PRODUCT_TMP_NAMES = Object.freeze([
   { prefix: 'vs-ab-', name: /vs-ab-(?:\d+|u)/, file: 'src/browser-profiles.js', what: "the agent browser's socket folder (socketDirDecision's long-home remedy; AGENT_BROWSER_SOCKET_DIR)" },
   { prefix: 'vs-dev-', name: /vs-dev-(?:\d+|u)/, file: 'src/sock-path.js', what: "the device agent's socket folder (sock-path's tmp rung)" },
-  { prefix: 'vs-pic-', name: /vs-pic-(?:\d+|u)/, file: 'src/sock-path.js', what: "the socket files of the desktop apps' pictures (sock-path's pictureRungs)" },
   { prefix: 'vs-cm-', name: /vs-cm-(?:\d+|u)/, file: 'src/hosts.js', what: "ssh connection sharing's control folder (a ControlMaster's ControlPath)" },
   { prefix: 'vs-mounts-', name: /vs-mounts-(?:\d+|u)/, file: 'src/mount-argv.js', what: "the mounts' rc socket folder (rclone's --rc-addr; mount-argv's tmp rung)" },
   { prefix: 'vs-hotsw-', name: /vs-hotsw-\d+/, file: 'src/claude-oat-probe.js', what: "the hub's own check of a new Claude Code: its run's root" },

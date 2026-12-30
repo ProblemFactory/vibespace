@@ -140,7 +140,7 @@ const { livenessVerdict, SILENT_ROUNDS_TO_CUT } = KA;
 /** THE CLOSE, AS A CODE THE PAGE CAN WORD (lane desktop-keepalive K3): the bridge's named close line → a closed set.
  *  noVNC never exposes a close frame's reason, and a terminate() sends none, so the page reads the bridge's own record
  *  (GET /api/vnc/last-close) and words the code itself. */
-const CLOSE_CODES = Object.freeze(['unanswered', 'server-closed', 'browser-closed', 'session-ended', 'blocked', 'machine-offline', 'other']);
+const CLOSE_CODES = Object.freeze(['unanswered', 'server-closed', 'browser-closed', 'session-ended', 'blocked', 'machine-offline', 'no-picture-folder', 'other']);
 function closeCodeOf(why) {
   const w = String(why || '');
   if (/^no pong/.test(w)) return 'unanswered';
@@ -446,7 +446,14 @@ function create({ auth, resolveTarget, forwardPicture = null, onInput = () => { 
       log.log?.(`[desktop-stream] ${id}: upstream on ${target.hostId}:${target.sock ? target.app : target.port} through the hub's forward at ${e.at}`);
       socket.removeListener('error', parkedError); // ws attaches its own, synchronously, at the top of handleUpgrade
       upgrade(e.at, e.release);
-    }, (e) => { log.warn?.(`[desktop-stream] ${id}: ${target.hostId} unreachable — ${e && e.message}`); refuse(socket, 502, 'Machine unreachable'); });
+    }, (e) => {
+      if (e && e.code === 'no_picture_file') {   // the machine answers: it is this computer that has no folder for its own end of the road
+        const why = String(e.message); lastClose.set(id, { why, code: 'no-picture-folder', at: now(), afterS: 0 });
+        log.warn?.(`[desktop-stream] ${id}: this computer's own end of the picture's road to ${target.hostId} could not be made — ${why}`);
+        refuse(socket, 500, 'No folder on this computer for the picture'); return;
+      }
+      log.warn?.(`[desktop-stream] ${id}: ${target.hostId} unreachable — ${e && e.message}`); refuse(socket, 502, 'Machine unreachable');
+    });
   }
 
   return { lastCloseOf: (id) => { const c = lastClose.get(String(id)); return c ? { ...c } : null; }, handleUpgrade, streamEndpointFor, upgradeId, streamPath, stats: () => ({ ...stats }), wss, viewersOf, viewerAlive, connections, setNetem, netemOf, netemEnabled: !!netemEnabled, refresh, refreshAll };

@@ -496,11 +496,11 @@ console.log('§8 lane C2 — the bridge\'s ONE change: streamEndpointFor');
 {
   const S = require(path.join(REPO, 'src/server/desktop-stream.js'));
   const asked = [];
-  const bridge = S.create({ auth: { requestAuthed: () => true }, resolveTarget: () => null, forwardPicture: async (h, w) => { asked.push([h, w]); return { at: '/tmp/vs-pic-1/far-0a.sock', close: () => asked.push(['closed', h, w]) }; }, log: quiet });
+  const bridge = S.create({ auth: { requestAuthed: () => true }, resolveTarget: () => null, forwardPicture: async (h, w) => { asked.push([h, w]); return { at: '/tmp/.vs-pic-1/far-0a.sock', close: () => asked.push(['closed', h, w]) }; }, log: quiet });
   const loc = bridge.streamEndpointFor({ kind: 'xpra', port: 5000 });
   ok(gateOf(loc) && loc.local === true && loc.at === 5000 && typeof loc.then !== 'function' && asked.length === 0, 'this machine\'s target ⇒ 127.0.0.1:<its port>, synchronously, no forward (the pre-C2 path)');
   const rem = await bridge.streamEndpointFor({ kind: 'xpra', port: 5000, hostId: 'dev-a' });
-  ok(gateOf(rem) && rem.at === '/tmp/vs-pic-1/far-0a.sock' && !rem.local && JSON.stringify(asked[0]) === JSON.stringify(['dev-a', { port: 5000 }]), 'a paired machine\'s target on a port ⇒ this hub\'s end of a forward to that port (forwardPicture(hostId, {port}))');
+  ok(gateOf(rem) && rem.at === '/tmp/.vs-pic-1/far-0a.sock' && !rem.local && JSON.stringify(asked[0]) === JSON.stringify(['dev-a', { port: 5000 }]), 'a paired machine\'s target on a port ⇒ this hub\'s end of a forward to that port (forwardPicture(hostId, {port}))');
   const byName = await bridge.streamEndpointFor({ kind: 'xpra', sock: true, app: 'da-far-1', hostId: 'dev-a' }); byName.release();
   ok(JSON.stringify(asked[1]) === JSON.stringify(['dev-a', { app: 'da-far-1' }]), 'a paired machine\'s app at a file ⇒ asked by its NAME, no path and no port', asked[1]);
   asked.length = 0;

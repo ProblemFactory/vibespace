@@ -7,15 +7,17 @@
 //     a Stop takes the file along, and only a file of the app's own name in that folder
 //   ② an app opened over the op: a hub that says it reaches files gets one; one that says nothing gets a port, its relaunch too
 //   ③ no folder, a server that never listens, a file held by another process, a server that breaks, one that opens a port of its own beside
-//     the file: failed by name, and never a port instead
+//     the file: failed by name, and never a port instead. ③b a table of the kernel that cannot be read is said; a program is asked for the switches it knows
 //   ④ the next life of the hub adopts a file and a port side by side; a port an older hub asked for and a server that IS the display stay as
 //     they are, and nobody is told to open an app again where that would not help; an old server that a move left standing is ended
 //   ⑤ the bridge dials the file, both kinds; a viewer that waited while the picture moved is led to where it is now
 //   ⑥ the shared Desktop (src/vnc.js): the one this hub starts listens at a file and is found there again by its next life, with its own
 //     display, whatever a record says; a folder others may enter is asked nothing; a server that somebody else runs on the configured port
-//     is adopted there as ever
+//     is adopted there as ever; one of ours from before says so; one whose file is gone is not ended for the next
+//   ⑦ a paired machine's picture: this hub's own ends that an earlier run left are swept, nobody else's; no folder HERE is not «the machine is
+//     unreachable»; a hub that gave up while the app was looked for gets no socket
 // Run: node scripts/test-desktop-picture-file.mjs
-import './scratch.mjs';
+import { deadPort } from './scratch.mjs';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -25,7 +27,7 @@ import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { idOf } from './lib/ends-by-identity.mjs';
 import { listensOf } from './lib/listens-of.mjs';
-import { REPO, D, DS, M, ok, sleep, until, root, src, editAnchor, SERVER, born, keep, FAKE, asked, scene, serve, display, IS, BESIDE, log, install, world, settled, recOf, dies, pidsOf, folder, planted, op, older, over } from './lib/picture-file-world.mjs';
+import { REPO, D, DS, M, ok, sleep, until, root, src, editAnchor, SERVER, born, keep, FAKE, asked, scene, serve, display, IS, BESIDE, log, said, install, world, settled, recOf, dies, pidsOf, folder, planted, op, older, endKnown, over } from './lib/picture-file-world.mjs';
 const require = createRequire(import.meta.url);
 const PA = require('../src/sock-path.js');
 const WebSocket = require('ws');
@@ -86,7 +88,7 @@ try {
   ok(Hx.state === 'failed' && fs.existsSync(path.join(folder, `${Hx.id}.sock`)), 'CONTROL: with the file not on the record before the start, it stays');
   scene.how = { also: true };
   const Q = await settled(e, (await e.launch({ appId: 'app' })).id);
-  ok(Q.state === 'failed' && verdictOf(/^the picture server also opened a network port \(\d+\), which nothing here may — update it, then open the app again$/.test(Q.lastError || '')) && await until(() => Object.values(Q.pids).filter(Boolean).every((p) => !D.pidAlive(p))) === true && !fs.existsSync(path.join(folder, `${Q.id}.sock`)), 'a picture server that listens at its file AND on a port nobody asked for: never shown, the reason names the port, nothing of it is left', { err: Q.lastError });
+  ok(Q.state === 'failed' && verdictOf(/^the picture server also opened a network port \(\d+\), which nothing here may — a setting of its own may ask for it \(a bind line in xpra's configuration\): take that out, or update it, then open the app again$/.test(Q.lastError || '')) && await until(() => Object.values(Q.pids).filter(Boolean).every((p) => !D.pidAlive(p))) === true && !fs.existsSync(path.join(folder, `${Q.id}.sock`)), 'a picture server that listens at its file AND on a port nobody asked for: never shown, the reason names the port, nothing of it is left', { err: Q.lastError });
   const believes = MUT.load('src/desktop-serve.js', editAnchor(src('src/desktop-serve.js'), 'if (ports.length) { await failed(display.openPortWords(ports)); return; }', '', 'src/desktop-serve.js'), 'believes');
   const qx = world(BESIDE, {}, believes), Qx = await settled(qx, (await qx.launch({ appId: 'app' })).id); scene.how = {};
   ok(Qx.state === 'ready' && listensOf(pidsOf(recOf(qx, Qx.id))).tcp.length === 1, 'CONTROL: a keeper that does not ask the kernel shows it as ready, the port open', { state: Qx.state });
@@ -95,6 +97,26 @@ try {
   scene.how = { also: true };
   const Qp = await settled(e, (await e.launch({ appId: 'app' }, { picturePort: true })).id); scene.how = {};
   ok(Qp.state === 'failed' && verdictOf(/^the picture server also opened a network port \(\d+\)/.test(Qp.lastError || '')) && !Qp.lastError.includes(`(${recOf(e, Qp.id).port})`), '…and so on the road of an older hub: the port it was given is its own, a second one is not', { err: Qp.lastError });
+
+  console.log('③b what cannot be told is not taken for «no»');
+  const readFile = fs.promises.readFile;
+  const tableGives = async (code) => {
+    fs.promises.readFile = (f, ...a) => (f === '/proc/net/tcp6' ? Promise.reject(Object.assign(new Error('planted'), { code })) : readFile.call(fs.promises, f, ...a));
+    try { const r = await settled(e, (await e.launch({ appId: 'app' })).id), state = r.state; await e.stop(r.id, { why: 'user' }); return { state, lines: said.filter((l) => l.includes(`${r.id}: which network ports the picture server listens on is not known in full`)) }; } finally { fs.promises.readFile = readFile; }
+  };
+  const full = await tableGives('EMFILE'), noV6 = await tableGives('ENOENT');
+  ok(full.state === 'ready' && full.lines.length === 1 && full.lines[0].endsWith('not read: /proc/net/tcp6 (EMFILE)'), 'one of the kernel\'s tables cannot be read: the start goes on, and one line of the journal says what is not known', full);
+  ok(noV6.state === 'ready' && noV6.lines.length === 0, 'a kernel without IPv6 has no such table: that is an answer, and nothing is said', noV6);
+  // the picture server beside a display, as a program: it writes down each call, and its help ends with its library's switches
+  const prog = (name, help) => { const p = path.join(root, `prog-${name}`); fs.writeFileSync(p, `#!/bin/sh\necho "$*" >> '${p}.calls'\nif [ "$1" = -help ]; then printf '%s' '${help}'; exit 1; fi\n`, { mode: 0o755 }); return p; };
+  const V4 = '-rfbport port          TCP port for RFB protocol\n', V6 = '-rfbportv6 port        TCP6 port for RFB protocol\n';
+  const startsOf = async (mod, p) => { for (const n of [1, 2]) { await mod.startX11vnc({ binPath: p, display: FAKE, authFile: '/a', sock: '/none', env: { PATH: '/usr/bin:/bin' } }); await until(() => fs.readFileSync(`${p}.calls`, 'utf8').split('\n').length === n + 2); } const calls = fs.readFileSync(`${p}.calls`, 'utf8').trim().split('\n'); return { asked: calls.filter((l) => l === '-help').length, starts: calls.filter((l) => l !== '-help').map((l) => / -rfbport 0 /.test(l) && / -unixsock \/none /.test(l) && (/ -rfbportv6 0 /.test(l) ? 'with' : l.includes('v6') ? 'odd' : 'without')) }; };
+  const usual = await startsOf(D, prog('usual', `help\n\n${V4}${V6}-rfbwait time`)), bare = await startsOf(D, prog('bare', `help\n\n${V4}-rfbwait time`)), silent = await startsOf(D, prog('silent', ''));
+  ok(usual.asked === 1 && usual.starts.join() === 'with,with' && silent.asked === 1 && silent.starts.join() === 'with,with', 'a library that knows the second port\'s switch gets it, one that says nothing too; each program is asked once', { usual, silent });
+  ok(bare.asked === 1 && bare.starts.join() === 'without,without', 'a library built without IPv6 does not know the word and would end on it: it is started without', bare);
+  const unasked = MUT.load('src/desktop-display.js', editAnchor(src('src/desktop-display.js'), 'await takesPortV6(bin, withoutWayland(env)) ?', 'true ?', 'src/desktop-display.js'), 'unasked');
+  const ux = prog('bare-again', `help\n\n${V4}-rfbwait time`); await unasked.startX11vnc({ binPath: ux, display: FAKE, authFile: '/a', sock: '/none', env: { PATH: '/usr/bin:/bin' } });
+  ok(gateOf(await until(() => fs.existsSync(`${ux}.calls`))) && / -rfbportv6 0 /.test(fs.readFileSync(`${ux}.calls`, 'utf8')), 'CONTROL: a start that does not ask hands that program the word it ends on');
 
   console.log('④ the next life of the hub');
   dies(b);
@@ -158,7 +180,7 @@ try {
   fs.writeFileSync(XVNC, `#!${process.execPath}\nconst net = require('net'), fs = require('fs'); const a = process.argv.slice(2), v = (f) => { const i = a.indexOf(f); return i < 0 ? null : a[i + 1]; };\nconst say = () => fs.writeSync(3, '4096\\n'); const s = net.createServer((c) => { c.on('error', () => { }); c.end('RFB 003.008\\n'); }); v('-rfbunixpath') ? s.listen(v('-rfbunixpath'), say) : s.listen(Number(v('-rfbport')), '127.0.0.1', say);\nprocess.on('SIGTERM', () => process.exit(0)); setInterval(() => { }, 1000);\n`, { mode: 0o755 });
   const dd = path.join(root, 'desk'); fs.mkdirSync(dd);
   const records = {}, store = { dirty: (f, o) => { records[f] = o.produce(); fs.writeFileSync(f, records[f]); } };
-  const dport = await D.freePort(), desk = (extra = {}) => { const m = new VncManager({ dataDir: dd, port: dport, display: ':4096', xvncBin: XVNC, xFilesRoot: root, storeWriter: store, tmpBase: root, stopOnShutdown: true, ...extra }); m._startSession = async () => null; return m; };
+  const dport = await deadPort(), desk = (extra = {}) => { const m = new VncManager({ dataDir: dd, port: dport, display: ':4096', xvncBin: XVNC, xFilesRoot: root, storeWriter: store, tmpBase: root, stopOnShutdown: true, ...extra }); m._startSession = async () => null; return m; };
   const place = (m) => SS.create({ vnc: m, keeper: { noteInput() { }, get: () => null, streamTarget: () => null }, engine: { noteUserInput() { } } })[0].target();
   const d1 = desk(), s1 = await d1.ensureRunning(); if (d1._own) born.push(idOf(d1._own.pid));
   ok(s1.running === true && s1.port === null && PA.isPictureFile(d1.at(), d1._fileId) && listensOf([d1._own.pid]).tcp.length === 0 && listensOf([d1._own.pid]).unix[0] === d1.at() && JSON.stringify(place(d1)) === JSON.stringify({ kind: 'rfb', sock: d1.at() }), 'the Desktop this hub starts listens at its file and on no port; the bridge is told the file, the page neither', { s1, at: d1.at() });
@@ -171,8 +193,11 @@ try {
   ok(s5.running === true && d5.display === ':4096' && vfileOf().sock === d1.at(), 'a record that never landed: the same', { s5, display: d5.display });
   fs.chmodSync(folder, 0o755); const open = await desk().status(); fs.chmodSync(folder, 0o700);
   ok(open.running === false && (await desk().status()).running === true, 'a folder that others may enter is asked nothing, whoever listens in it');
+  if (process.getuid() === 0) console.log('  SKIP: a Desktop that takes no caller — root is refused by no file mode');
+  else {
   fs.chmodSync(d1.at(), 0); const mute = desk(); const why = await mute.ensureRunning().then(() => null, (e) => e.message); fs.chmodSync(d1.at(), 0o600);
   ok(why === 'the Desktop that is running does not answer — try again in a moment' && mute._own === null && (await desk().status()).running === true, 'a Desktop that takes no caller now keeps its file: no second one is started in its place', { why });
+  }
   const facts = [], stale = install(DS, path.join(root, 'shared'), M.DISPLAY_BACKENDS, { singleton: () => ({ running: true, display: ':4096', port: facts.length ? null : dport, sock: facts.length ? d1.at() : null, refresh: async () => { facts.push(1); return { running: true }; } }) });
   stale._store().apps['da-shared'] = { ...M.newRecord({ id: 'da-shared', label: 's', exec: '/bin/sleep', args: [], source: 'registry', backend: 'desktop-singleton', via: 'shared', now: Date.now() }), state: 'ready', recipe: 'shared', port: dport, pids: { x: null, server: null, wm: null, app: keep(await D.spawnDetached('sleep', ['600'], { env: { PATH: '/usr/bin:/bin' }, name: 'app' }).spawned).pid } };
   stale._store().apps['da-shared'].starts = { x: null, server: null, wm: null, app: D.procStart(stale._store().apps['da-shared'].pids.app) };
@@ -183,10 +208,49 @@ try {
   const LOUD = path.join(root, 'xvnc-loud'); fs.writeFileSync(LOUD, fs.readFileSync(XVNC, 'utf8') + "\nnet.createServer((c) => c.destroy()).listen(0, '127.0.0.1');\n", { mode: 0o755 });
   const d6 = desk({ xvncBin: LOUD }); let loud = null, left6 = null; const why6 = await d6.ensureRunning().then(() => null, (x) => { left6 = fs.existsSync(d6.at()); return x.message; }); loud = d6._own;
   ok(verdictOf(/^the picture server also opened a network port \(\d+\)/.test(why6 || '')) && loud === null && left6 === false && (await desk().status()).running === false, 'a VNC server that opens a port beside the Desktop\'s file is gone, file and all, before the reason is told; it names the port', { why6, left6 });
+  const trusts = MUT.load('src/vnc.js', editAnchor(src('src/vnc.js'), 'if (ports.length) { if (this.stop())', 'if (false) { if (this.stop())', 'src/vnc.js'), 'trusts');
+  const d9 = new trusts.VncManager({ dataDir: dd, port: dport, display: ':4096', xvncBin: LOUD, xFilesRoot: root, storeWriter: store, tmpBase: root, stopOnShutdown: true }); d9._startSession = async () => null;
+  const s9 = await d9.ensureRunning(), n9 = d9._own ? listensOf([d9._own.pid]).tcp.length : null; d9.stop(); await d9.afterStop;
+  ok(s9.running === true && n9 === 1, 'CONTROL: a Desktop\'s start that does not ask shows it, the port open', { s9, n9 });
+  // somebody deleted its file: it runs on out of reach, and a Start gives the person a Desktop again without ending it
+  const d7 = desk(), warned = [], warnWas = console.warn; await d7.ensureRunning(); const first = idOf(d7._own.pid); born.push(first); fs.unlinkSync(d7.at());
+  console.warn = (...a) => warned.push(a.join(' ')); let s7; try { s7 = await d7.ensureRunning(); } finally { console.warn = warnWas; }
+  ok(s7.running === true && d7._own.pid !== first.pid && D.pidAlive(first.pid) && warned.filter((l) => l.includes(`(pid ${first.pid}) still runs, but nothing reaches it any more`)).length === 1, 'a Desktop whose file was deleted is not ended: another one is started beside it, and the journal names the first', { s7, warned });
+  d7.stop(); await d7.afterStop; endKnown(first, 'the Desktop out of reach', 'SIGKILL');
   const own = net.createServer((c) => { c.on('error', () => { }); c.end('RFB 003.008\n'); }); await new Promise((r) => own.listen(dport, '127.0.0.1', r));
   const d4 = desk(), s4 = await d4.ensureRunning();
   ok(s4.running === true && s4.port === dport && d4._own === null && JSON.stringify(place(d4)) === JSON.stringify({ kind: 'rfb', port: dport }), 'a VNC server that somebody runs on the configured port (or a Desktop from before the file) is adopted there, and nothing is started beside it', s4);
+  fs.writeFileSync(path.join(dd, 'vnc.json'), JSON.stringify({ display: ':4096', port: dport, pid: process.pid, start: D.procStart(process.pid) }) + '\n'); const s8 = await desk().status();
+  ok(s8.older === true && s4.older === undefined && s1.older === undefined, 'the one on that port that an earlier version of this hub started says so (its window tells what ends it); a server of the person\'s own does not', { s8, s4 });
   await new Promise((r) => own.close(r));
+
+  console.log('⑦ a paired machine\'s picture');
+  const ACC = require('../src/server/desktop-access.js'), far = path.join(root, 'far'); fs.mkdirSync(far);
+  const hosts = { get: (h) => (h === 'dev' ? { id: h } : null), isLocal: () => false, deviceBounded: async (h) => { if (h !== 'dev') throw new Error('no answer'); return { tcpForward: async () => { throw new Error('never dialled here'); } }; } };
+  const acc = (o = {}) => ACC.create({ hosts, local: () => null, install: false, log, dataDir: path.join(root, 'hub'), env: () => ({}), tmpBase: far, ...o });
+  const one = acc(), road1 = await one.forwardPicture('dev', { app: 'da-one' }), mineAt = road1.at, inFolder = (n) => path.join(path.dirname(mineAt), n);
+  /** a socket file nobody listens at, as a process that was killed leaves it */
+  const deadFile = async (p) => { const s = net.createServer(); await new Promise((r) => s.listen(`${p}.t`, r)); fs.linkSync(`${p}.t`, p); await new Promise((r) => s.close(r)); };
+  const prefix = path.basename(mineAt).replace(/-[0-9a-f]{16}\.sock$/, ''), left1 = inFolder(`${prefix}-0000000000000001.sock`), foreign = inFolder('far-000000000000-0000000000000001.sock'), app1 = inFolder('da-one.sock');
+  for (const p of [left1, foreign, app1]) await deadFile(p);
+  const two = acc(), road2 = await two.forwardPicture('dev', { app: 'da-two' });
+  ok(/^far-[0-9a-f]{12}$/.test(prefix) && !fs.existsSync(left1) && fs.existsSync(foreign) && fs.existsSync(app1) && fs.existsSync(mineAt) && fs.existsSync(road2.at), 'a hub\'s start sweeps the ends that an earlier run of it left: its own alone, never another hub\'s, an app\'s, or one that somebody listens at', fs.readdirSync(path.dirname(mineAt)));
+  one.shutdown(); two.shutdown();
+  const homeless = acc({ tmpBase: planted }), br3 = S.create({ auth: { requestAuthed: () => true }, resolveTarget: (id) => ({ kind: 'rfb', app: 'da-one', sock: true, hostId: id === 'here' ? 'dev' : 'gone' }), forwardPicture: homeless.forwardPicture, log });
+  const h3 = http.createServer(); h3.on('upgrade', (q, s, h) => br3.handleUpgrade(q, s, h, S.upgradeId(new URL(q.url, 'http://x').pathname))); await new Promise((r) => h3.listen(0, '127.0.0.1', r));
+  const refusal = (id) => new Promise((r) => { const w = new WebSocket(`ws://127.0.0.1:${h3.address().port}${S.streamPath(id)}?viewer=p-${id}`, ['binary']); w.on('unexpected-response', (q, res) => { r({ status: res.statusCode, words: res.statusMessage, close: br3.lastCloseOf(id) }); q.destroy(); }); w.on('open', () => r({ open: true })); w.on('error', () => { }); });
+  const here = await refusal('here'), away = await refusal('away'); h3.close(); h3.closeAllConnections?.();
+  ok(here.status === 500 && here.close && here.close.code === 'no-picture-folder' && away.status === 502 && away.words === 'Machine unreachable' && away.close === null, 'no folder for this hub\'s own end: the page is told it is this computer, and only a machine that gives no answer is unreachable', { here, away });
+  // the agent's own function, out of its file: the app is looked for while the hub gives up
+  const agent = src('src/agentd/agentd.js'), body = agent.slice(agent.indexOf('async function connectPicture('), agent.indexOf('\n}\n', agent.indexOf('async function connectPicture(')) + 2);
+  const gaveUp = async (text, end) => {
+    let found; const looked = new Promise((r) => { found = r; }), said1 = [], dialled = [], chans = new Map(), mux = { _dead: false, control: (m) => said1.push(m) };
+    const connect = new Function('net', 'SOCKP', 'desktopServe', 'tunnelSocket', `${text}\nreturn connectPicture;`)({ connect: (o) => { dialled.push(o); return { setNoDelay() { }, on() { } }; } }, PA, () => looked, () => { });
+    const p = connect(mux, { id: 1, chan: 7, picture: 'da-one' }, chans); await sleep(0); end(chans.get(7), mux); found({ pictureAt: () => '/tmp/x.sock' }); await p; return { dialled: dialled.length, said: said1.length };
+  };
+  const g1 = await gaveUp(body, (mark) => mark._vsTunnel.left()), g2 = await gaveUp(body, (mark, mux) => { mux._dead = true; }), g3 = await gaveUp(body, () => { }), g4 = await gaveUp(editAnchor(body, 'if (left || mux._dead) return;', '', 'src/agentd/agentd.js'), (mark) => mark._vsTunnel.left());
+  ok(g1.dialled === 0 && g2.dialled === 0 && g3.dialled === 1, 'a hub that gave up while the app was looked for, or a link that went, gets no socket that nobody would end', { g1, g2, g3 });
+  ok(g4.dialled === 1, 'CONTROL: without that question the socket is opened for nobody', g4);
   hub.close(); hub.closeAllConnections?.(); xwss.close(); xhttp.close(); vsrv.close();
 } catch (e) { ok(false, 'the suite ran to its end', { stack: e && e.stack }); }
 over();

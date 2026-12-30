@@ -199,8 +199,7 @@ else {
       ok((await D.rfbBanner(await D.freePort(), 500)) === null, 'a port nobody listens on ⇒ null (no hang)');
       const onV = await D.openPorts(D.sessionCensus([v.pid], { fresh: true }));
       ok(same(onV, [port]), 'on the road of a port it listens at that number alone, over IPv4 and IPv6', { onV, port });
-      v.kill('SIGTERM'); await sleep(400);
-      ok(!D.pidAlive(v.pid), 'x11vnc dies on SIGTERM');
+      // (it stands on while the one at a file starts beside it: a move has two of them on one display)
       // the same server on a socket FILE — how an app's picture listens (RECIPES); the display stands, so this is also the keeper's move
       const pf = await D.pictureFile({ id: 'da-x11vnc-leg', tmpBase: dir });
       ok(pf.ok === true && pf.path.startsWith(`${dir}/`), 'a file for the picture, in the folder this run names', pf);
@@ -213,19 +212,24 @@ else {
       const lf = listensOf(D.sessionCensus([f.pid], { fresh: true }));
       ok(lf.tcp.length === 0 && lf.unix.includes(pf.path), `its processes listen on NO port, IPv4 or IPv6 (${JSON.stringify(lf)})`, lf);
       ok((await D.openPorts(D.sessionCensus([f.pid], { fresh: true }))).length === 0, '…and the question the keeper asks after each start answers the same');
+      v.kill('SIGTERM'); await sleep(400);
+      ok(!D.pidAlive(v.pid), 'x11vnc dies on SIGTERM');
+      ok(D.pidAlive(f.pid) && verdictOf(/^RFB /.test((await D.rfbBanner(pf.path, 3000)) || '')), 'the one at the file, started on the same display while the first one ran, answers on after the first one\'s end');
       f.kill('SIGTERM'); await sleep(400);
-      // CONTROL: the one switch left out, on the road of a port (that road has -localhost: this computer alone) — 5900 stands open beside it.
-      // Asked only where nobody holds 5900: a number that another program holds would read as «no second port»
+      // CONTROL: the one switch left out, on the road of a port (that road has -localhost: this computer alone): the question must find what the
+      // switch is for. Asked only where nobody holds that number: one that another program holds would read as «no second port»
       const on5900 = async () => (await PL.listenSockets()).some((s) => s.port === 5900);
-      if (await on5900()) skip('CONTROL (the switch left out): another program of this machine listens on 5900');
+      const noV6 = !fs.existsSync('/proc/net/tcp6') || (() => { try { return fs.readFileSync('/proc/sys/net/ipv6/conf/all/disable_ipv6', 'utf8').trim() === '1'; } catch { return false; } })();
+      if (noV6) skip('CONTROL (the switch left out): this machine has no IPv6, so there is no second port to find');
+      else if (await on5900()) skip('CONTROL (the switch left out): another program of this machine listens on 5900');
       else {
-        const bare = MUTDD.load('src/desktop-display.js', editAnchor(fs.readFileSync(path.join(repo, 'src/desktop-display.js'), 'utf8'), " '-rfbportv6', '0',", '', 'src/desktop-display.js'), 'second-port');
+        const bare = MUTDD.load('src/desktop-display.js', editAnchor(fs.readFileSync(path.join(repo, 'src/desktop-display.js'), 'utf8'), "? ['-rfbportv6', '0'] : []", '? [] : []', 'src/desktop-display.js'), 'second-port');
         const cport = await D.freePort(), c = await bare.startX11vnc({ binPath: facts.bins.x11vnc, display: a.display, authFile: auth, rfbPort: cport, env: D.x11Env(base, { display: a.display, authFile: auth }) });
         kids.push(c);
         const cw = await D.waitForRfb(cport, { child: c, deadlineMs: 8000 }), open = await D.openPorts(D.sessionCensus([c.pid], { fresh: true })), taken = !open.includes(5900) && await on5900();
         c.kill('SIGTERM'); await sleep(400);
         if (taken) skip('CONTROL (the switch left out): another program of this machine took 5900 meanwhile');
-        else ok(gateOf(cw.ok) && same(open, [5900, cport]), 'CONTROL: without that one switch x11vnc opens 5900 beside the port it was given, and the question finds it', { open, cport });
+        else ok(gateOf(cw.ok) && same(open, [5900, cport]), 'CONTROL: with that one switch left out the question finds a second port', { open, cport });
       }
     }
   } finally {
@@ -328,13 +332,13 @@ console.log('§4 r2 — spawns are awaited, a probe is not a guarantee, a socket
   const base1 = path.join(dir, 'pf1'), base2 = path.join(dir, 'pf2'); fs.mkdirSync(base1); fs.mkdirSync(base2);
   const uid = process.getuid();
   const p1 = await D.pictureFile({ id: 'da-one', env: { TMPDIR: base2 }, tmpBase: base1 });
-  ok(p1.ok === true && p1.path === path.join(base1, `vs-pic-${uid}`, 'da-one.sock') && (fs.statSync(path.dirname(p1.path)).mode & 0o777) === 0o700 && !fs.existsSync(p1.path), 'the first folder, made 0700; the proving socket went away with its file', p1);
-  fs.mkdirSync(path.join(dir, 'planted')); const base3 = path.join(dir, 'pf3'); fs.mkdirSync(base3); fs.symlinkSync(path.join(dir, 'planted'), path.join(base3, `vs-pic-${uid}`));
+  ok(p1.ok === true && p1.path === path.join(base1, `.vs-pic-${uid}`, 'da-one.sock') && (fs.statSync(path.dirname(p1.path)).mode & 0o777) === 0o700 && !fs.existsSync(p1.path), 'the first folder, made 0700; the proving socket went away with its file', p1);
+  fs.mkdirSync(path.join(dir, 'planted')); const base3 = path.join(dir, 'pf3'); fs.mkdirSync(base3); fs.symlinkSync(path.join(dir, 'planted'), path.join(base3, `.vs-pic-${uid}`));
   const p2 = await D.pictureFile({ id: 'da-two', env: { TMPDIR: base2 }, tmpBase: base3 });
   ok(p2.ok === true && p2.via === 'tmpdir' && p2.path.startsWith(`${base2}/`) && fs.readdirSync(path.join(dir, 'planted')).length === 0, 'a folder that is a planted link is passed over for the next one, and nothing was written through it', p2);
   const p3 = await D.pictureFile({ id: 'da-three', env: { TMPDIR: base3 }, tmpBase: base3 });
   ok(p3.ok === false && verdictOf(/^no folder for the app's picture could be used — .*SYMLINK.* — put one of them right, then open the app again$/.test(p3.why)), 'no folder that holds ⇒ refused by name: which one, why, and what to do', p3);
-  const left = path.join(base1, `vs-pic-${uid}`, 'da-four.sock'); await new Promise((r) => { const s = net.createServer(); s.listen(left, () => { const alias = `${left}.keep`; fs.linkSync(left, alias); s.close(() => { fs.renameSync(alias, left); r(); }); }); });
+  const left = path.join(base1, `.vs-pic-${uid}`, 'da-four.sock'); await new Promise((r) => { const s = net.createServer(); s.listen(left, () => { const alias = `${left}.keep`; fs.linkSync(left, alias); s.close(() => { fs.renameSync(alias, left); r(); }); }); });
   const p4 = await D.pictureFile({ id: 'da-four', env: { TMPDIR: base2 }, tmpBase: base1 });
   ok(p4.ok === true && p4.path === left && !fs.existsSync(left), 'the file an earlier life of the same app left behind is taken away, and the name serves again', p4);
   // (d) the session census + marker + sample
@@ -402,10 +406,10 @@ console.log('§4 r2 — spawns are awaited, a probe is not a guarantee, a socket
 console.log('§5 THE XPRA RUNG (P8-2, 2026-09-21): the argv table, the HTTP listen probe, the www-dir fact, the seamless-window filter, ONE REAL BRING-UP');
 {
   // (a) the argv table — every flag chosen against `xpra start --help` on 6.5.3 and pinned by name
-  const args = D.XPRA_ARGS({ sock: '/tmp/vs-pic-1/da-x.sock', dir: '/tmp/vs-app-x' });
+  const args = D.XPRA_ARGS({ sock: '/tmp/.vs-pic-1/da-x.sock', dir: '/tmp/vs-app-x' });
   const onPort = D.XPRA_ARGS({ port: 4321, dir: '/tmp/vs-app-x' });
   const has = (f) => args.includes(f);
-  ok(args[0] === 'start' && gateOf(has('--daemon=no')) && gateOf(has('--displayfd=3')) && gateOf(has('--use-display=no')) && gateOf(has('--html=on')) && gateOf(has(`--bind=/tmp/vs-pic-1/da-x.sock,${D.XPRA_BIND_REFUSALS}`)) && verdictOf(!args.some((a) => /^--bind-/.test(a)) && args.filter((a) => /^--bind=/.test(a)).length === 1), 'xpra start: not daemonised (the keeper owns the pid), the display on fd 3, its OWN Xvfb, the html5 client on ONE socket file, no port of any kind');
+  ok(args[0] === 'start' && gateOf(has('--daemon=no')) && gateOf(has('--displayfd=3')) && gateOf(has('--use-display=no')) && gateOf(has('--html=on')) && gateOf(has(`--bind=/tmp/.vs-pic-1/da-x.sock,${D.XPRA_BIND_REFUSALS}`)) && verdictOf(!args.some((a) => /^--bind-/.test(a)) && args.filter((a) => /^--bind=/.test(a)).length === 1), 'xpra start: not daemonised (the keeper owns the pid), the display on fd 3, its OWN Xvfb, the html5 client on ONE socket file, no port of any kind');
   ok(gateOf(onPort.includes(`--bind-tcp=127.0.0.1:4321,${D.XPRA_BIND_REFUSALS}`)) && onPort.includes('--bind=none') && same(onPort.filter((a) => !/^--bind/.test(a)), args.filter((a) => !/^--bind/.test(a))), 'without a file (an older hub asked for a port): one loopback port and no file, every other argument the same');
   ok(verdictOf(['stop', 'exit', 'detach', 'run', 'info', 'screenshot', 'print'].every((r) => D.XPRA_BIND_REFUSALS.split(',').includes(`${r}=no`))), `the socket refuses every hello request that acts on (or reads out) the session: ${D.XPRA_BIND_REFUSALS}`);
   ok(gateOf(has('--socket-dir=/tmp/vs-app-x/xpra')) && gateOf(has('--sessions-dir=/tmp/vs-app-x/xpra')) && verdictOf(has('--pidfile=/tmp/vs-app-x/xpra/server.pid')), 'socket/sessions/pid files live under the app dir (never ~/.xpra or $XDG_RUNTIME_DIR/xpra)');
@@ -678,9 +682,9 @@ console.log('§6 P8-2 x4 — the display\'s size, the fit act, depth in the tree
   const OLD_TREE_RE = /^(\s*)(0x[0-9a-fA-F]+)\s+(?:"((?:[^"\\]|\\.)*)"|\(has no name\))(?::\s*\((?:"((?:[^"\\]|\\.)*)"\s+"((?:[^"\\]|\\.)*)")?\))?\s+(\d+)x(\d+)\+(-?\d+)\+(-?\d+)\s+\+(-?\d+)\+(-?\d+)/;
   ok(!OLD_TREE_RE.test(odd[0]) && !OLD_TREE_RE.test(odd[1]), 'CONTROL: the pre-fix regex drops the quoted-UTF-8 and the COMPOUND_TEXT rows (the app window was invisible to the fit)');
   const argv = D.X_SERVER_ARGS.Xvnc({ authFile: '/a', geometry: '1280x800', depth: 24, rfbPort: 5 });
-  const argvFile = D.X_SERVER_ARGS.Xvnc({ authFile: '/a', geometry: '1280x800', depth: 24, sock: '/tmp/vs-pic-1/da-v.sock' });
+  const argvFile = D.X_SERVER_ARGS.Xvnc({ authFile: '/a', geometry: '1280x800', depth: 24, sock: '/tmp/.vs-pic-1/da-v.sock' });
   const at = (a, f) => a[a.indexOf(f) + 1];
-  ok(at(argvFile, '-rfbport') === '-1' && at(argvFile, '-rfbunixpath') === '/tmp/vs-pic-1/da-v.sock' && at(argvFile, '-rfbunixmode') === '0600' && argvFile.includes('-localhost') && at(argv, '-rfbport') === '5' && !argv.includes('-rfbunixpath'), 'Xvnc on a file: its path, mode 0600 and `-rfbport -1` (no port); with a port: that port and no file', argvFile);
+  ok(at(argvFile, '-rfbport') === '-1' && at(argvFile, '-rfbunixpath') === '/tmp/.vs-pic-1/da-v.sock' && at(argvFile, '-rfbunixmode') === '0600' && argvFile.includes('-localhost') && at(argv, '-rfbport') === '5' && !argv.includes('-rfbunixpath'), 'Xvnc on a file: its path, mode 0600 and `-rfbport -1` (no port); with a port: that port and no file', argvFile);
   ok(gateOf(argv.includes('-AcceptSetDesktopSize')) && argv.indexOf('-AcceptSetDesktopSize') < argv.indexOf('-rfbport') && !argv.some((a) => /AcceptSetDesktopSize=0/.test(a)), 'the Xvnc row SPELLS -AcceptSetDesktopSize (the measured lever; the default is on, the invariant lives in the argv)');
   ok(verdictOf(D.X_SERVER_ARGS.Xvfb({ authFile: '/a', geometry: '1280x800', depth: 24 }).every((a) => !/AcceptSetDesktopSize/.test(a))), 'CONTROL: Xvfb knows no such flag and its row does not carry it');
   // the keeper hands the probed `bins` in (a memoised YES is a probe answer; the refusal is judged on what the caller knows)

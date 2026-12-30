@@ -78,6 +78,7 @@ export function closeWordsKey(code) {
         : code === 'session-ended' ? 'the desktop session ended'
           : code === 'blocked' ? 'another window is driving it'
             : code === 'machine-offline' ? 'the machine went offline' // design 014 D1
+            : code === 'no-picture-folder' ? 'this computer has no folder it may use for the picture'
             : null;
 }
 

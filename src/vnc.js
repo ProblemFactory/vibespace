@@ -183,7 +183,8 @@ class VncManager {
     const at = await this._look(), running = at !== null;
     this._running = running;
     const x = running ? null : await this._findXvnc();
-    return { available: running || !!(x && x.path), running, port: PA.isFileAt(at) ? null : this.port, ...(x && !x.known ? { lookup: 'no-reply' } : {}) };
+    // `older`: ours, and still on the port an earlier version gave it — its window says so and what ends it; a server of the person's own is not ours
+    return { available: running || !!(x && x.path), running, port: PA.isFileAt(at) ? null : this.port, ...(running && !PA.isFileAt(at) && this._ourX() ? { older: true } : {}), ...(x && !x.known ? { lookup: 'no-reply' } : {}) };
   }
 
   /** Start (or adopt) the desktop stack. Resolves to status(). */
@@ -206,6 +207,9 @@ class VncManager {
     const found = await this._findXvnc({ fresh: true });
     if (!found.path) throw new Error(found.known ? 'no VNC server installed (Xtigervnc/Xvnc not on PATH)' : 'could not check whether a VNC server is installed — the lookup got no answer in time; try again');
     const xvnc = found.path;
+    // ours still runs and answers nowhere (its file was deleted): never ended for that — another one beside it, and the journal says so
+    const unseen = this._ourX();
+    if (unseen) console.warn(`[vnc] the Desktop that this hub started (pid ${unseen.pid}) still runs, but nothing reaches it any more (its file was deleted, or it takes no caller) — another one is started beside it; end that process once nothing in it is needed`);
     const pf = await require('./desktop-display.js').pictureFile({ id: this._fileId, dataDir: this._dataDir, tmpBase: this._tmpBase });
     if (!pf.ok) throw new Error(pf.why);
     this._sock = pf.path;
@@ -230,7 +234,7 @@ class VncManager {
     }
     if (await this._look() !== this._sock) throw new Error('VNC server failed to start');
     // a file and no port: asked, not believed — and the server that opened one is gone before anybody is told
-    const DD = require('./desktop-display.js'), ports = await DD.openPorts(DD.sessionCensus([x.pid], { fresh: true }));
+    const DD = require('./desktop-display.js'), ports = await DD.openPorts(DD.sessionCensus([x.pid], { fresh: true }), (why) => console.warn(`[vnc] ${why}`));
     if (ports.length) { if (this.stop()) await this.afterStop; throw new Error(DD.openPortWords(ports)); }
     return this._sessionOn(await this._startSession());   // r2030 (3c): a bare screen says why
   }
@@ -280,7 +284,7 @@ class VncManager {
    *  polls poisoned the blacklist and locked the desktop out with "Too many security failures" (real report). Auth
    *  is done by the bridge, so the blacklist protects nothing and only self-DoSes. */
   _spawnX(xvnc, display) {
-    const xArgs = [...(display ? [display] : []), '-displayfd', '3', '-localhost', '-SecurityTypes', 'None',
+    const xArgs = [...(display ? [display] : []), '-displayfd', '3', '-localhost', '-nolisten', 'tcp', '-SecurityTypes', 'None',
       '-UseBlacklist', '0',
       '-rfbport', '-1', '-rfbunixpath', this._sock, '-rfbunixmode', '0600', '-geometry', VNC_GEOMETRY, '-depth', '24'];
     return new Promise((resolve) => {

@@ -123,7 +123,7 @@ const OFFICE = require('./office-open'); // §7.9: the LibreOffice binaries + ea
 const MC = require('./mark-carriers.js'); // row B-6bb9: who carries a session's marker — read by a child of its own, ended at a bound, never here
 const SP = require('./storage-path.js'); // B-1425: the witness's mount roots (SHARED; none in a process nobody set — the daemon, a child)
 const PA = require('./sock-path.js'); // where a picture's socket file lives, and the one spelling of a picture's address (a file, or a port of 127.0.0.1)
-const { ownedSocketDirAsync } = require('./socket-dir.js'); // the folder of those files: made 0700, verified, never through a planted link
+const { lookSocketRoot } = require('./socket-dir.js'); // the folder of those files: made 0700, verified, never through a planted link; a folder that does not answer is a refusal by name
 const PL = require('./proc-listen.js'); // which ports a process listens on (async, bounded)
 
 const LOCAL_HOST_IDS = new Set([null, undefined, '', 'local']);
@@ -439,16 +439,28 @@ function writeXauthority(file, entries) {
  * → `{ ok:true, path, via }` | `{ ok:false, why }` (every folder that was tried, and what a person can do).
  */
 async function pictureFile({ id, env = process.env, dataDir = '', uid = (typeof process.getuid === 'function' ? process.getuid() : null), tmpBase } = {}) {
-  const { rungs, left } = PA.pictureRungs({ id, tmpdir: env.TMPDIR, xdgRuntimeDir: env.XDG_RUNTIME_DIR, dataDir, uid, platform: process.platform, ...(tmpBase ? { tmpBase } : {}) });
+  const { rungs, left } = rungsHere({ id, env, dataDir, uid, tmpBase });
   const why = left.map((l) => l.why);
   for (const r of rungs) {
-    const d = await ownedSocketDirAsync(r.dir, { uid });
-    if (!d.ok) { why.push(`${r.dir}: ${d.why}`); continue; }
+    const d = await lookSocketRoot({ needed: true, dir: r.dir }, { uid });
+    if (!d.use) { why.push(`${r.dir}: ${d.refused}`); continue; }
     const e = await listensAt(r.path);
     if (!e) return { ok: true, path: r.path, via: r.via };
     why.push(`${r.dir}: no socket can listen there (${e.code || e.message})`);
   }
   return { ok: false, why: `no folder for the app's picture could be used — ${why.join('; ') || 'none was named'} — put one of them right, then open the app again` };
+}
+/** the folders a picture's file may lie in on THIS machine, in their order (src/sock-path.js pictureRungs) */
+const rungsHere = ({ id, env, dataDir, uid, tmpBase }) => PA.pictureRungs({ id, tmpdir: env.TMPDIR, xdgRuntimeDir: env.XDG_RUNTIME_DIR, dataDir, uid, platform: process.platform, ...(tmpBase ? { tmpBase } : {}) });
+/** The files in those folders whose name begins with `mark` and at which nobody listens: what a process that was ended hard left of its own.
+ *  Read only in a folder that is this user's alone. → their paths */
+async function deadPictureFiles(mark, { env = process.env, dataDir = '', uid = (typeof process.getuid === 'function' ? process.getuid() : null), tmpBase } = {}) {
+  const dead = [], nobodyAt = (p) => new Promise((r) => { const s = net.connect({ path: p }); s.once('connect', () => { s.destroy(); r(false); }); s.once('error', (e) => r(e.code === 'ECONNREFUSED')); });
+  for (const { dir } of rungsHere({ id: 'any', env, dataDir, uid, tmpBase }).rungs) {
+    let names; try { if (!PA.socketDirVerdict(await fs.promises.lstat(dir), uid).ok) continue; names = await fs.promises.readdir(dir); } catch { continue; }   // no such folder: nothing was left in it
+    for (const n of names) if (n.startsWith(mark) && n.endsWith('.sock') && await nobodyAt(path.join(dir, n))) dead.push(path.join(dir, n));
+  }
+  return dead;
 }
 /** A socket of our own listens at `file` and is closed again (node removes the file as it closes) → null | the error. The name is one
  *  app's alone, in the user's own folder: a file that is there already is what an earlier life of the same app left — removed, once. */
@@ -463,7 +475,7 @@ async function listensAt(file) {
   try { await fs.promises.unlink(file); } catch (x) { return x; }
   return once();
 }
-const FILE_ADVICE = ' — it may be too old to listen on a file: update it, then open the app again';
+const FILE_ADVICE = ' — it may be too old to listen on a file, or a setting of its own stands in the way: look at that setting or update it, then open the app again';
 function freePort() {
   return new Promise((resolve, reject) => {
     const s = net.createServer();
@@ -492,7 +504,7 @@ async function waitForRfb(at, { deadlineMs = 10000, child = null, now = Date.now
   let exited = null;
   if (child) child.once('exit', (code, signal) => { exited = { code, signal }; });
   while (now() < until) {
-    if (exited) return { ok: false, banner: null, why: `picture server exited (${exited.signal || `code ${exited.code}`}) before listening` };
+    if (exited) return { ok: false, banner: null, why: `picture server exited (${exited.signal || `code ${exited.code}`}) before listening${PA.isFileAt(at) ? FILE_ADVICE : ''}` };
     const b = await rfbBanner(at, Math.max(200, Math.min(1500, until - now())));
     if (b && /^RFB /.test(b)) return { ok: true, banner: b.trim(), why: null };
     await new Promise((r) => setTimeout(r, stepMs));
@@ -521,7 +533,7 @@ async function waitForHttp(at, { deadlineMs = 10000, child = null, now = Date.no
   let exited = null;
   if (child) child.once('exit', (code, signal) => { exited = { code, signal }; });
   while (now() < until) {
-    if (exited) return { ok: false, banner: null, why: `picture server exited (${exited.signal || `code ${exited.code}`}) before listening` };
+    if (exited) return { ok: false, banner: null, why: `picture server exited (${exited.signal || `code ${exited.code}`}) before listening${PA.isFileAt(at) ? FILE_ADVICE : ''}` };
     const st = await httpProbe(at, { timeoutMs: Math.max(200, Math.min(1500, until - now())) });
     if (st) return { ok: true, banner: `HTTP ${st}`, why: null };
     await new Promise((r) => setTimeout(r, stepMs));
@@ -606,11 +618,15 @@ function listenerHeldBy(at, pids, opts = {}) {
 }
 
 /** THE PORTS any of `pids` listens on, both families, from the kernel's own tables (src/proc-listen.js); empty where none does. A picture at
- *  a file has no port: that is ASKED after each start (src/desktop-serve.js rule 3, src/vnc.js), never believed of a switch — x11vnc's
- *  documented «no port» shuts the IPv4 one alone (startX11vnc). Off the loop. */
-const openPorts = (pids) => PL.listenPortsOf(pids);
+ *  a file has no port: that is ASKED after each start (src/desktop-serve.js rule 3, src/vnc.js), never believed of a switch. Off the loop.
+ *  What could not be read is not «none»: `say` gets one sentence. */
+async function openPorts(pids, say = () => { }) {
+  const unread = [], ports = await PL.listenPortsOf(pids, { unread: (what) => unread.push(what) });
+  if (unread.length) say(`which network ports the picture server listens on is not known in full — not read: ${unread.slice(0, 3).join(', ')}`);
+  return ports;
+}
 /** …said for a person, where a picture server has one beside its file (never shown as ready) */
-const openPortWords = (ports) => `the picture server also opened a network port (${ports.join(', ')}), which nothing here may — update it, then open the app again`;
+const openPortWords = (ports) => `the picture server also opened a network port (${ports.join(', ')}), which nothing here may — a setting of its own may ask for it (a bind line in xpra's configuration): take that out, or update it, then open the app again`;
 
 // ── spawning: DETACHED, AWAITED, an `error` listener for life ───────────────
 /**
@@ -678,7 +694,7 @@ function startXServer({ bin, binPath, authFile, geometry = '1280x800', depth = 2
     const t = setTimeout(() => { if (!settled) { try { child?.kill('SIGTERM'); } catch { } done(reject, namedError('x-timeout', `${bin} did not report a display within ${deadlineMs} ms`)); } }, deadlineMs);
     spawned.catch((e) => done(reject, e));
     if (!child) return;
-    child.once('exit', (code, signal) => done(reject, namedError('x-exited', `${bin} exited (${signal || `code ${code}`}) before reporting a display`)));
+    child.once('exit', (code, signal) => done(reject, namedError('x-exited', `${bin} exited (${signal || `code ${code}`}) before reporting a display${sock ? FILE_ADVICE : ''}`)));
     if (!child.stdio || !child.stdio[3]) return;   // B-147f: a start that failed at once has no stdio — `spawned` rejects in its own words
     let buf = '';
     child.stdio[3].on('data', (b) => {
@@ -689,19 +705,33 @@ function startXServer({ bin, binPath, authFile, geometry = '1280x800', depth = 2
   });
 }
 
+/** Does this x11vnc's library take `-rfbportv6`? It knows the word since 0.9.9, and only where it was built with IPv6 (its cargs.c); a build
+ *  without it opens no such port, and x11vnc ends at once on the word («unrecognized option(s)»). Its own help ends with the library's
+ *  switches: asked once for each program, before its first start. Only a list that came whole and lacks the word says no; anything else
+ *  counts as the usual build, and the question after the start (openPorts) decides either way. */
+const _portV6 = new Map();
+async function takesPortV6(bin, env) {
+  if (!_portV6.has(bin)) {
+    const r = await run(bin, ['-help'], { env, timeout: 3000 });
+    _portV6.set(bin, !!(r.err && r.err.killed) || !/^-rfbport port /m.test(r.stdout) || /^-rfbportv6 port /m.test(r.stdout));
+  }
+  return _portV6.get(bin);
+}
 /** x11vnc on a private display: -forever (a client leaving does not end the
  *  server), -shared (N browsers on one display). `sock` = the file it listens
- *  at, with NO port: `-rfbport 0` shuts the IPv4 one, `-rfbportv6 0` the other
- *  — libvncserver keeps a port for each family, and the second's default is
- *  5900 on every address (its rfbInitSockets; 0.9.17 with 0.9.15, measured
- *  2026-12-30; x11vnc's own `-no6 -noipv6` leave it open). It goes with a port
- *  as well: 5900 stood open beside that one too. `-localhost` goes with a port
- *  ONLY: beside a file x11vnc calls its own caller «localhost» and turns it
- *  away (its log: «denying client: localhost does not match 127.0.0.1»).
+ *  at, with NO port: `-rfbport 0` and `-rfbportv6 0`, one switch for each
+ *  address family (libvncserver keeps the two apart; x11vnc's own `-no6
+ *  -noipv6` do not reach the second). The second goes with a port as well: the
+ *  one address on the record and nothing beside it. `-localhost` goes with a
+ *  port ONLY: beside a file x11vnc calls its own caller «localhost» and turns
+ *  it away (its log: «denying client: localhost does not match 127.0.0.1»).
+ *  `-norc`: a person's ~/.x11vncrc is written for a server of their own; a line
+ *  of it could turn the caller away or open another door.
  *  Resolves the child once SPAWNED; rejects a spawn failure by name. */
-function startX11vnc({ binPath, display, authFile, rfbPort, sock = null, env, logFd = 'ignore' }) {
-  const args = ['-display', display, '-auth', authFile, ...(sock ? ['-rfbport', '0', '-unixsock', sock] : ['-localhost', '-rfbport', String(rfbPort)]), '-rfbportv6', '0', '-forever', '-shared', '-nopw', '-quiet'];
-  return spawnDetached(binPath || 'x11vnc', args, { env: withoutWayland(env), logFd, name: 'x11vnc' }).spawned;
+async function startX11vnc({ binPath, display, authFile, rfbPort, sock = null, env, logFd = 'ignore' }) {
+  const bin = binPath || 'x11vnc', v6 = await takesPortV6(bin, withoutWayland(env)) ? ['-rfbportv6', '0'] : [];
+  const args = ['-norc', '-display', display, '-auth', authFile, ...(sock ? ['-rfbport', '0', '-unixsock', sock] : ['-localhost', '-rfbport', String(rfbPort)]), ...v6, '-forever', '-shared', '-nopw', '-quiet'];
+  return spawnDetached(bin, args, { env: withoutWayland(env), logFd, name: 'x11vnc' }).spawned;
 }
 
 /**
@@ -797,7 +827,7 @@ function startXpra({ binPath, port, sock = null, dir, env, logFd = 'ignore', dea
     const t = setTimeout(() => { if (!settled) { try { child?.kill('SIGTERM'); } catch { } done(reject, namedError('x-timeout', `xpra did not report a display within ${deadlineMs} ms`)); } }, deadlineMs);
     spawned.catch((e) => done(reject, e));
     if (!child) return;
-    child.once('exit', (code, signal) => done(reject, namedError('x-exited', `xpra exited (${signal || `code ${code}`}) before reporting a display — see xpra.log in the app dir`)));
+    child.once('exit', (code, signal) => done(reject, namedError('x-exited', `xpra exited (${signal || `code ${code}`}) before reporting a display — see xpra.log in the app dir${sock ? FILE_ADVICE : ''}`)));
     if (!child.stdio || !child.stdio[3]) return;   // B-147f: a start that failed at once has no stdio — `spawned` rejects in its own words
     let buf = '';
     child.stdio[3].on('data', (b) => {
@@ -1755,7 +1785,7 @@ async function unmountUnder(dir, { env = process.env, mountinfo = '/proc/self/mo
 module.exports = {
   appSecretsFacts: (o) => require('./app-secrets').appSecretsFacts(o), appSecretsOf: (o) => require('./app-secrets').appSecretsOf(o), forgetAppSecrets: (o) => require('./app-secrets').forgetAppSecrets(o), // lane app-display-secrets (src/app-secrets.js)
   assertLocal, binOnPath, landMounts, resetBinMemo, forgetBin, assertExecutable, PROBE_BINS, probeBinsOf, BROWSER_BINS, browserConfinement, profileLockFact /* lane app-launch-singleton */, hostFacts, officeFacts, x11Env, NO_WAYLAND_DISPLAY, withoutWayland,
-  newCookie, writeXauthority, xauthEntry, freePort, pictureFile, rfbBanner, waitForRfb, httpProbe, waitForHttp, waitForListen, portAnswers, LISTEN_PROBES,
+  newCookie, writeXauthority, xauthEntry, freePort, pictureFile, deadPictureFiles, rfbBanner, waitForRfb, httpProbe, waitForHttp, waitForListen, portAnswers, LISTEN_PROBES,
   useStarter,   // B-91aa: the hub hands its starter (src/server/desktop-app-keeper.js)
   listenerInode, fileListenerInodes, pidHoldsInode, listenerHeldBy, openPorts, openPortWords,
   spawnDetached, X_SERVER_ARGS, startXServer, startX11vnc, startWindowManager, startApp, applyXResources, waitForXftDpi, RECIPES, PICTURE_BESIDE, rdpBuildFacts, rdpTrustRun,

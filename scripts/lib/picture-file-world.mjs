@@ -32,17 +32,18 @@ function editAnchor(text, from, to, file) {
 // a picture server: listens at the file or port it is handed and says a VNC server's first words; asked to end, it first writes down
 // (`scene.how.also`: it opens a port of its own beside the file, unasked)
 // what the keeper's record names at that instant (test-desktop-picture-move reads the order from it) and leaves its file behind, as x11vnc does
+// at a plain SIGTERM (`scene.how.takes`: it takes the NAME it was given along, whoever has it by then — x11vnc's other ends do)
 const SERVER = path.join(root, 'picture.cjs');
 fs.writeFileSync(SERVER, `const net = require('net'), fs = require('fs'); const [, , at, record, seen] = process.argv;
 if (at !== 'nowhere') net.createServer((c) => { c.on('error', () => { }); c.end('RFB 003.008\\n'); }).listen(/^\\d+$/.test(at) ? { port: Number(at), host: '127.0.0.1' } : { path: at });
 if (process.env.ALSO_A_PORT) net.createServer((c) => c.destroy()).listen(0, '127.0.0.1');
-process.on('SIGTERM', () => { try { if (record) fs.writeFileSync(seen, fs.readFileSync(record)); } catch { } process.exit(0); }); setInterval(() => { }, 1000);\n`);
+process.on('SIGTERM', () => { try { if (record) fs.writeFileSync(seen, fs.readFileSync(record)); } catch { } try { if (process.env.TAKES_ITS_NAME) fs.unlinkSync(at); } catch { } process.exit(0); }); setInterval(() => { }, 1000);\n`);
 const born = [];   // every process of a scene, by its identity: ended at the end by it
 const keep = (c) => { born.push(idOf(c.pid)); return c; };
 const FAKE = ':4095';   // nothing listens there; no X call reaches it
 const asked = { ports: 0 };
 const scene = { how: {} };   // what the next bring-up's server does: { at } = where it really listens
-const serve = (ctx, at, more = []) => D.spawnDetached(process.execPath, [SERVER, String(scene.how.at || at.sock || at.port), ...more], { env: { ...(ctx.base || ctx.x11Env(FAKE)), ...(scene.how.also ? { ALSO_A_PORT: '1' } : {}) }, logFd: ctx.logFd, name: 'picture' }).spawned.then(keep);
+const serve = (ctx, at, more = []) => D.spawnDetached(process.execPath, [SERVER, String(scene.how.at || at.sock || at.port), ...more], { env: { ...(ctx.base || ctx.x11Env(FAKE)), ...(scene.how.also ? { ALSO_A_PORT: '1' } : {}), ...(scene.how.takes ? { TAKES_ITS_NAME: '1' } : {}) }, logFd: ctx.logFd, name: 'picture' }).spawned.then(keep);
 const placeOf = async (ctx) => (ctx.sock ? { sock: ctx.sock, port: null } : { sock: null, port: await ctx.freePort() });
 const display = {
   ...D, xFilesRoot: root,
@@ -80,7 +81,7 @@ const recOf = (ds, id) => ds._store().apps[id];
 /** this life of the hub is over: what its keeper still holds of a scene's children must not act on their ends any more */
 const dies = (ds) => { const apps = ds._store().apps; for (const id of Object.keys(apps)) delete apps[id]; };
 const pidsOf = (rec) => D.sessionCensus(Object.values(rec.pids).filter(Boolean), { fresh: true });
-const folder = path.join(root, `vs-pic-${process.getuid()}`);
+const folder = path.join(root, `.vs-pic-${process.getuid()}`);
 /** one app opened over the op, as a hub asks for it (`picture: 'file'`, or an older hub's nothing) → its stored record */
 const op = async (ds, params) => { const r = await DS.runDesktopServeOp(ds, 'launch', { body: { appId: 'app' }, ...params }); return recOf(ds, (await settled(ds, r.app.id)).id); };
 /** one app as an older release left it (a port, no word about it), then the next life of the hub */
@@ -96,7 +97,7 @@ const older = async ({ backends = BESIDE, mod = DS, asked: byHub = false, before
   return { n, id: r.id, was, seen, rec: () => recOf(n, r.id) };
 };
 /** a folder in which no picture's folder can be made: a file has its name */
-const planted = path.join(root, 'planted'); fs.mkdirSync(planted); fs.writeFileSync(path.join(planted, `vs-pic-${process.getuid()}`), 'a file where the folder should be');
+const planted = path.join(root, 'planted'); fs.mkdirSync(planted); fs.writeFileSync(path.join(planted, `.vs-pic-${process.getuid()}`), 'a file where the folder should be');
 /** the end of a suite: every process of its scenes by its identity, its folder, the count */
 function over() {
   for (const ds of lives) for (const r of Object.values(ds._store().apps)) for (const k of Object.keys(r.pids)) if (r.pids[k] && r.starts[k]) born.push({ pid: r.pids[k], starttime: r.starts[k] });

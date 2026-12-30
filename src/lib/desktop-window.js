@@ -1,7 +1,11 @@
 import { t } from './i18n.js';
-import { fetchJson, showToast } from './utils.js';
+import { fetchJson, showContextMenu, showToast } from './utils.js';
+import { moreButton } from './desktop-app-window.js';
 import { registerWindowType, svgIcon16 } from './window-types.js';
 import { createVncView, streamUrl } from './vnc-view.js';
+
+/** The Desktop an earlier version started (`older`, src/vnc.js status): the same quiet line an app of that time has in its ⋯, with what ends it. */
+export const olderDesktopText = () => t('Started before VibeSpace was updated. The update reaches this Desktop when the computer it runs on is restarted, or when its VNC server is ended; what is open in it closes then.');
 
 /**
  * In-container desktop window — renders the localhost-bound VNC server
@@ -45,6 +49,7 @@ export function openDesktop(app, { syncId } = {}) {
       let st = null;
       try { st = await fetchJson('/api/vnc/start', { method: 'POST' }); } catch {}
       if (!st || st.error || !st.running) return { ok: false, error: st?.error || null };
+      sayOlder(st.older === true);
       // B-323e follow (r2030 (3c)): the server started but its desktop session's lookups got no reply — said, never a silent bare screen
       if (st.session === 'no-reply') showToast(t('The desktop is up without its session: looking up {names} got no answer in time. Close the Desktop and open it again to retry.', { names: (st.sessionNoReply || []).join(', ') }), { type: 'warn' });
       else if (st.session === 'partial') showToast(t('The desktop started, but looking up {names} got no answer in time: it runs without them.', { names: (st.sessionNoReply || []).join(', ') }), { type: 'warn' });   // r2262: the bus helper alone
@@ -52,6 +57,14 @@ export function openDesktop(app, { syncId } = {}) {
     },
   });
 
+  let more = null;
+  const sayOlder = (older) => {
+    if (older === !!more) return;
+    if (!older) { more.remove(); more = null; return; }
+    more = moreButton();
+    more.onclick = (e) => { e.stopPropagation(); const r = more.getBoundingClientRect(); showContextMenu(r.left, r.bottom + 2, [{ caption: olderDesktopText(), style: 'min-width:18em;max-width:22em;white-space:normal' }]); };
+    view.addControl(more);
+  };
   winInfo.onClose = () => view.dispose();
   view.connect();
   return winInfo;

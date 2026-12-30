@@ -2178,7 +2178,7 @@ async function connectPicture(mux, msg, chans) {
     const at = (await desktopServe()).pictureAt(msg.picture);
     if (left || mux._dead) return;   // nobody would ever end this socket
     if (!at) { chans.delete(chan); answer('no picture of that app is open on this machine'); return; }
-    const t = net.connect(require('./../sock-path.js').netOf(at));
+    const t = net.connect(SOCKP.netOf(at));
     t.setNoDelay(true);
     t.on('connect', () => answer(null));
     tunnelSocket(mux, chans, chan, t);

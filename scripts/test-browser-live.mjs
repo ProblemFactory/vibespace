@@ -427,7 +427,7 @@ async function legAttach() {
     const startMs = Date.now() - t0;
     const rec = k._reg().browsers[p.id];
     const drec = rec.displaySession ? ds.get(rec.displaySession.id) : null;
-    ok(v.state === 'ready' && rec.launch === 'attach' && gateOf(drec) && drec.state === 'ready' && gateOf(DA9.isDisplayForBrowser(drec)) && drec.forBrowser === p.id && drec.backend === 'xpra', `⑨ start: the ATTACH road — a display-only xpra session (${drec && drec.display}, port ${drec && drec.port}) and the keeper's own Chrome on it (${startMs} ms)`, JSON.stringify({ state: v.state, launch: rec.launch, why: rec.launchWhy, err: rec.lastError, d: drec && { state: drec.state, err: drec.lastError } }));
+    ok(v.state === 'ready' && rec.launch === 'attach' && gateOf(drec) && drec.state === 'ready' && gateOf(DA9.isDisplayForBrowser(drec)) && drec.forBrowser === p.id && drec.backend === 'xpra', `⑨ start: the ATTACH road — a display-only xpra session (${drec && drec.display}, its picture ${drec && drec.sock ? 'at a file' : `on port ${drec && drec.port}`}) and the keeper's own Chrome on it (${startMs} ms)`, JSON.stringify({ state: v.state, launch: rec.launch, why: rec.launchWhy, err: rec.lastError, d: drec && { state: drec.state, err: drec.lastError } }));
     if (!(v.state === 'ready' && rec.launch === 'attach' && drec)) return;
     const argv = fs.readFileSync(`/proc/${rec.pid}/cmdline`, 'utf8').split('\0').filter(Boolean);
     ok(!!NP && rec.executable === NP.program && verdictOf(argv.includes(NP.rule)), `⑨ the attach Chrome came through the harness's Chrome program (B-8695): the keeper ran it (its recorded executable) and the names rule stands on the real Chrome's own command line, the product's argv beside it`, { exe: rec.executable, program: NP && NP.program, ruled: argv.includes(NP && NP.rule) });
@@ -487,7 +487,7 @@ async function legAttach() {
       execFileSync('xauth', ['-f', vauth, 'add', `:${VD}`, '.', crypto.randomBytes(16).toString('hex')], { env, stdio: 'ignore' });
       viewerX = spawn('Xvfb', [`:${VD}`, '-screen', '0', '1600x1000x24', '-nolisten', 'tcp', '-noreset', '-auth', vauth], { env, stdio: 'ignore', detached: true }); extra.push(viewerX);
       await until(() => fs.existsSync(`/tmp/.X11-unix/X${VD}`), 5000, 50);
-      viewer = spawn('xpra', ['attach', `tcp://127.0.0.1:${drec.port}/`, '--opengl=no', '--splash=no', '--tray=no', '--notifications=no', '--audio=no', '--speaker=disabled', '--microphone=disabled', '--webcam=no', '--mdns=no', '--dbus-control=no', '--clipboard=no'], { env: { ...env, DISPLAY: `:${VD}`, XAUTHORITY: vauth }, stdio: 'ignore', detached: true }); extra.push(viewer);
+      viewer = spawn('xpra', ['attach', `socket://${ds.streamTarget(drec.id).sock}`, '--opengl=no', '--splash=no', '--tray=no', '--notifications=no', '--audio=no', '--speaker=disabled', '--microphone=disabled', '--webcam=no', '--mdns=no', '--dbus-control=no', '--clipboard=no'], { env: { ...env, DISPLAY: `:${VD}`, XAUTHORITY: vauth }, stdio: 'ignore', detached: true }); extra.push(viewer);
       const found = await (async () => { for (let i = 0; i < 100; i++) { const w = x(['xdotool', 'search', '--onlyvisible', '--pid', String(rec.pid)], sx); if (w) return w.split('\n').filter(Boolean).pop(); await sleep(150); } return null; })();
       wid = found;
       if (wid) {

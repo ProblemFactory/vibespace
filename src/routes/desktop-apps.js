@@ -794,11 +794,12 @@ router.get('/api/desktop/machine-desktop/link', async (req, res) => {
   const t0 = Date.now();
   try { const r = await ctx.access.linkPing(host); res.json({ device: r.ms, took: Date.now() - t0 }); } catch (e) { fail(res, e); }
 });
-/** The bridge's own record of a machine desktop's last close (the window words it — "<machine> went offline"). */
+/** The bridge's own record of a machine desktop's last close (the window words it — "<machine> went offline"); `?app=` = of one app's picture. */
 router.get('/api/desktop/machine-desktop/last-close', (req, res) => {
   if (humanOnly(req, res)) return;
-  const host = hostParam(req, res); if (!host) return;
-  const id = machineDesktopId(host);
+  const app = /^[A-Za-z0-9_-]{1,64}$/.test(String(req.query.app || '')) ? String(req.query.app) : null;
+  const host = app ? null : hostParam(req, res); if (!app && !host) return;
+  const id = app || machineDesktopId(host);
   res.json({ close: id && ctx.stream && typeof ctx.stream.lastCloseOf === 'function' ? ctx.stream.lastCloseOf(id) : null });
 });
 /** After the TightVNC install: done only once the machine's 5900 answers as a VNC server (else still-absent by name). */

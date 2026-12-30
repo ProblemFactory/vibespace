@@ -75,8 +75,12 @@ console.log('the socket file of an app\'s picture');
 {
   const R = (o) => SP.pictureRungs({ id: 'da-mf3k2j1x-ab12', uid: 1000, ...o });
   const all = R({ tmpdir: '/scratch/run', xdgRuntimeDir: '/run/user/1000' });
-  eq(all.rungs.map((r) => [r.via, r.path]), [['tmp', '/tmp/vs-pic-1000/da-mf3k2j1x-ab12.sock'], ['tmpdir', '/scratch/run/vs-pic-1000/da-mf3k2j1x-ab12.sock'], ['runtime-dir', '/run/user/1000/vs-pic-1000/da-mf3k2j1x-ab12.sock']], 'the folders in their order: /tmp (where the X display\'s own socket lives), the named TMPDIR, the runtime folder');
-  eq(R({}).rungs.map((r) => r.dir), ['/tmp/vs-pic-1000'], 'nothing named ⇒ /tmp alone');
+  eq(all.rungs.map((r) => [r.via, r.path]), [['tmp', '/tmp/.vs-pic-1000/da-mf3k2j1x-ab12.sock'], ['tmpdir', '/scratch/run/.vs-pic-1000/da-mf3k2j1x-ab12.sock'], ['runtime-dir', '/run/user/1000/.vs-pic-1000/da-mf3k2j1x-ab12.sock']], 'the folders in their order: /tmp (where the X display\'s own socket lives), the named TMPDIR, the runtime folder');
+  eq(R({}).rungs.map((r) => r.dir), ['/tmp/.vs-pic-1000'], 'nothing named ⇒ /tmp alone');
+  // somebody frees the disk: a shell's `*` and `vs-*` over the temp folder, on a folder of this suite's
+  const full = path.join(scratch('sockwit'), 'full'), mine = path.basename(R({ tmpBase: full }).rungs[0].dir); for (const n of [mine, mine.slice(1)]) fs.mkdirSync(path.join(full, n), { recursive: true });
+  execFileSync('/bin/sh', ['-c', 'rm -rf -- "$1"/* "$1"/vs-*', 'sh', full]);
+  ok(fs.existsSync(path.join(full, mine)) && !fs.existsSync(path.join(full, mine.slice(1))), 'the folder\'s name begins with a dot, as X\'s own does: `rm -rf /tmp/*` passes it by (CONTROL: the same name without the dot is gone)', fs.readdirSync(full));
   eq(R({ tmpdir: '/tmp/', xdgRuntimeDir: 'relative' }).rungs.map((r) => r.via), ['tmp'], 'TMPDIR=/tmp is that same folder, once; a relative runtime folder is none');
   const over = R({ tmpdir: `/scratch/${'d'.repeat(90)}` });
   ok(over.rungs.map((r) => r.via).join() === 'tmp' && verdictOf(/over 107$/.test(over.left[0].why)), 'a path over the bound is left out, its bytes said', over);
@@ -84,8 +88,8 @@ console.log('the socket file of an app\'s picture');
   ok(data.rungs.map((r) => r.via).join() === 'tmp' && verdictOf(/lies under the data folder$/.test(data.left[0].why)) && R({ tmpdir: '/srv/database', dataDir: '/srv/data' }).rungs[1].via === 'tmpdir', 'a folder under the data folder is left out; one whose name only begins the same is not', data);
   ok(verdictOf([',', ' ', '$', '~', ':'].every((c) => R({ tmpdir: `/scratch/a${c}b` }).rungs.map((r) => r.via).join() === 'tmp')), 'a character a server\'s own argument would read as something else: left out');
   ok(verdictOf(['../x', 'a/b', '', null, '.hidden'].every((id) => SP.pictureRungs({ id, uid: 1 }).rungs.length === 0)), 'an id that is no file name has no folder at all');
-  const p = '/tmp/vs-pic-1000/da-one.sock';
-  ok(SP.isPictureFile(p, 'da-one') === true && verdictOf([['/tmp/vs-pic-1000/da-two.sock', 'da-one'], ['/home/u/da-one.sock', 'da-one'], ['/tmp/vs-pic-1000/../../etc/da-one.sock', 'da-one'], [p, ''], [null, 'da-one'], ['vs-pic-1000/da-one.sock', 'da-one']].every(([f, id]) => SP.isPictureFile(f, id) === false)), 'isPictureFile: this app\'s own name in the pictures\' folder, nothing else a record might say');
+  const p = '/tmp/.vs-pic-1000/da-one.sock';
+  ok(SP.isPictureFile(p, 'da-one') === true && verdictOf([['/tmp/.vs-pic-1000/da-two.sock', 'da-one'], ['/home/u/da-one.sock', 'da-one'], ['/tmp/.vs-pic-1000/../../etc/da-one.sock', 'da-one'], [p, ''], [null, 'da-one'], ['.vs-pic-1000/da-one.sock', 'da-one']].every(([f, id]) => SP.isPictureFile(f, id) === false)), 'isPictureFile: this app\'s own name in the pictures\' folder, nothing else a record might say');
   eq([SP.netOf(p), SP.wsUrlOf(p), SP.addressOf(p), SP.isFileAt(p)], [{ path: p }, `ws+unix://${p}:/`, p, true], 'the address of a file in its three spellings');
   const n = await deadPort();
   eq([SP.netOf(n), SP.wsUrlOf(n), SP.addressOf(n), SP.isFileAt(n)], [{ host: '127.0.0.1', port: n }, `ws://127.0.0.1:${n}/`, `127.0.0.1:${n}`, false], '…and of a port');

@@ -116,7 +116,7 @@ if (SHOTS && w) {
       try { execFileSync('import', ['-window', id, tmp], { env: xenv, timeout: 15000 }); const n = fs.statSync(tmp).size; if (n > best) { best = n; fs.copyFileSync(tmp, out); } } catch { /* not drawable */ }
     }
     if (best <= 1000) {
-      // no client ⇒ xpra keeps the seamless window unmapped: attach a REAL xpra client to the record's port from a SECOND
+      // no client ⇒ xpra keeps the seamless window unmapped: attach a REAL xpra client to the record's file from a SECOND
       // private Xvfb, and save that display — the window as a person's client draws it
       const xv = D.spawnDetached('Xvfb', ['-displayfd', '3', '-nolisten', 'tcp', '-screen', '0', '640x300x24'], { env: process.env, extraStdio: 'pipe' });
       const xc = await xv.spawned;
@@ -124,7 +124,7 @@ if (SHOTS && w) {
       const vdisp = await new Promise((r) => { let b = ''; xc.stdio[3].on('data', (d) => { b += d; if (b.includes('\n')) r(':' + b.trim()); }); setTimeout(() => r(null), 5000); });
       const cenv = { ...process.env, DISPLAY: vdisp, HOME: home, XDG_RUNTIME_DIR: run };
       delete cenv.WAYLAND_DISPLAY;
-      const cl = vdisp ? D.spawnDetached('xpra', ['attach', `tcp://127.0.0.1:${r1.port}/`, '--opengl=no', '--tray=no', '--notifications=no', '--speaker=off', '--microphone=off', '--webcam=no', '--splash=no', '--bell=no', '--clipboard=no'], { env: cenv }) : null;
+      const cl = vdisp ? D.spawnDetached('xpra', ['attach', `socket://${keeper.streamTarget(r1.id).sock}`, '--opengl=no', '--tray=no', '--notifications=no', '--speaker=off', '--microphone=off', '--webcam=no', '--splash=no', '--bell=no', '--clipboard=no'], { env: cenv }) : null;
       const cc = cl ? await cl.spawned.catch(() => null) : null;
       await sleep(5000);
       try { execFileSync('import', ['-window', 'root', '-crop', '440x200+0+0', out], { env: cenv, timeout: 15000 }); best = fs.statSync(out).size; } catch { /* below */ }

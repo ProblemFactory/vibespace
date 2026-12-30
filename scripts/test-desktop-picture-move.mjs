@@ -5,7 +5,7 @@
 //   the new server first, the record on disk, then the old one ended; the moved one is watched like any other
 //   a move that fails, a stranger at the file: nothing changes, and nobody is told to open the app again
 //   an app that ends in the middle, a Stop in the middle: nothing of the app is left
-// What never moves, and an old server that a move left standing: test-desktop-picture-file ④.
+// What never moves, and an old server that a move left standing: test-desktop-picture-file ④. A file that is gone: test-desktop-picture-gone.
 // Run: node scripts/test-desktop-picture-move.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -50,7 +50,7 @@ try {
     return r;
   };
   const t1 = await taken(DS); ok(!t1.sock && t1.port && t1.old, 'another process listens at the new file: not taken for this app\'s picture, the old server stays', t1);
-  const trusting = MUT.load('src/desktop-serve.js', editAnchor(src('src/desktop-serve.js'), 'const ours = w.ok && !!display.listenerHeldBy(pf.path, display.sessionCensus([child.pid], { fresh: true }));', 'const ours = w.ok;', 'src/desktop-serve.js'), 'trusting');
+  const trusting = MUT.load('src/desktop-serve.js', editAnchor(src('src/desktop-serve.js'), 'const ours = w.ok && !!display.listenerHeldBy(pf.path, pids);', 'const ours = w.ok;', 'src/desktop-serve.js'), 'trusting');
   const t2 = await taken(trusting); ok(t2.sock, 'CONTROL: a move that only asks whether somebody answers records the stranger', t2);
   const loud = await older({ before: () => { scene.how = { also: true }; } }); await until(() => loud.rec().pictureStays || loud.rec().sock); scene.how = {};
   ok(loud.rec().pictureStays === true && !loud.rec().sock && loud.rec().port === loud.was.port && D.pidAlive(loud.was.server) && !fs.existsSync(path.join(folder, `${loud.id}.sock`)) && verdictOf(said.some((l) => l.includes(`${loud.id}: its picture stays on 127.0.0.1:${loud.was.port}: the picture server also opened a network port`))), 'a new server that opens a port beside its file is no better than the old one: it goes, the app keeps the picture it had, and it is said', { rec: { sock: loud.rec().sock, port: loud.rec().port } });
@@ -66,7 +66,7 @@ try {
     return { state: m.rec().state, left: left.length };
   };
   const i1 = await endsInside(DS); ok(i1.state === 'exited' && i1.left === 0, 'an app that ends in the middle of its picture\'s move: the new server goes too', i1);
-  const blind = MUT.load('src/desktop-serve.js', editAnchor(src('src/desktop-serve.js'), "const lost = () => rec.state !== 'ready' || stopping.has(id);\n    const pf", 'const lost = () => false;\n    const pf', 'src/desktop-serve.js'), 'blind');
+  const blind = MUT.load('src/desktop-serve.js', editAnchor(src('src/desktop-serve.js'), "const lost = () => rec.state !== 'ready' || stopping.has(id);\n    const stays", 'const lost = () => false;\n    const stays', 'src/desktop-serve.js'), 'blind');
   const i2 = await endsInside(blind); ok(i2.left === 1, 'CONTROL: a move that does not look whether the app still runs leaves a picture server of nobody', i2);
   const m5 = await older(); const stopped = m5.n.stop(m5.id, { why: 'user' }); await stopped;   // pressed while the move is on its way
   ok(m5.rec().state === 'exited' && (await until(() => !born.some((x) => x && D.sameProcess(x.pid, x.starttime) && D.environHas(x.pid, `${DS.SESSION_ENV}=${m5.id}`)))) === true, 'a Stop in the middle of a move: no server of either kind is left');
