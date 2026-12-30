@@ -1990,8 +1990,9 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
   /**
    * The window streamed to its holder. What may be seen is exactly what `screenshot` shows (the same door, mode, plan, visibility
    * and re-checks), so a share asks nothing further; the pictures go from their own process to the agent's command and never
-   * through here. → the stream engine's `{ first, done, stop }`. Refused by name: the user's own desktop (one still at a time, by
-   * another road) and an agent on another machine (the file in memory is this one's).
+   * through here. → the stream engine's `{ first, done, stop }`. Refused by name: a display the app does not own, the user's own desktop
+   * and the shared Desktop alike, and
+   * an agent on another machine (the file in memory is this one's).
    */
   async function stream(handle0, facts, body = {}, { signal = null } = {}) {
     const a = require('../window-stream.js').askOf(body);
@@ -2000,7 +2001,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     const { sub, rec, lease } = door;
     const who = { sessionId: facts.sessionId, browserKey: facts.browserKey, handle: rec.id, ...(sub != null ? { subject: UN.subHandle(rec.id, sub) } : {}) };
     const no = (code, why) => { audit({ ...who, verb: 'stream', by: 'pixels', ok: false, code }); return namedError(code, why, { handle: rec.id }); };
-    if (rec.origin === 'desktop') throw no('stream_own_desktop', `${rec.id} is on the user's own desktop — nothing there is streamed`);
+    if (!ownsItsDisplay(rec)) throw no('stream_own_desktop', `${rec.id} ${rec.origin === 'desktop' ? 'is on the user\'s own desktop' : 'runs on the shared Desktop'} — nothing there is streamed`);
     const s = sessionsMap().get(facts.sessionId);
     if (s && s.host) throw no('stream_other_machine', 'this conversation runs on another machine than the window, and a stream\'s pictures stand in this machine\'s memory — take single pictures with `vibespace-window screenshot`');
     gateMode(rec, lease, 'stream', false, who); // always allowed, as screenshot — notes a mode change for the audit

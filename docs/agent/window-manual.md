@@ -543,7 +543,8 @@ def newest(last=0):                                             # waits for a pi
   sequence is 0). Exit 3: VibeSpace restarted. Never start it again in a loop.
 * **The user sees it**: while a stream runs, the window's badge says that you see it live. Nothing of it is written on a disk.
 * Not there: a window on another machine than your conversation, a machine's desktop (`md-…`): `stream_other_machine`, where
-  `screenshot` is the road. Nor on the user's own desktop (`dw-…`): `stream_own_desktop`, nothing there is streamed.
+  `screenshot` is the road. Nor on the user's own desktop (`dw-…`), nor an app on the shared Desktop: `stream_own_desktop`,
+  nothing there is streamed.
 
 ### `watch`
 
