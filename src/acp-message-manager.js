@@ -1189,8 +1189,9 @@ class AcpMessageManager extends MessageWindow {
     const options = asArray(rec.options).map((o) => ({ optionId: String(o?.optionId ?? ''), name: String(o?.name || o?.optionId || ''), kind: String(o?.kind || 'allow_once') })).filter((o) => o.optionId);
     // B-54e3 (主开发 r15182): ONE ASK IS ONE CARD — a wrapper's ask read a second time (a restart: from the file and from the live bytes) draws
     // no second card and never opens an ANSWERED one again. The same record alone: its instant and its whole content — an agent's request
-    // ids begin again with its process. A question out of a store's transcript (`via`) is re-stated on purpose: never held back
-    if (rec.ts && !(Array.isArray(rec.questions) && rec.via)) { const k = `${rec.ts} ${this._currentRk}`; if (this._asksDrawn.has(k)) return; this._asksDrawn.add(k); }
+    // ids begin again with its process. A question out of a store's transcript (`questions`) is re-stated on purpose: never held back
+    if (rec.ts && !Array.isArray(rec.questions)) { const k = `${rec.ts} ${this._currentRk}`; if (this._asksDrawn.has(k)) return; this._asksDrawn.add(k); }
+    else if (rec.ts && rec.askId) { const n = this._asksDrawn.size; if (this._asksDrawn.add(`${rec.ts} ${this._currentRk}`).size === n) return; }   // …but a form's of the wrapper's own is held back like any ask
     const isNew = !!tc.toolCallId && !this.toolCards.has(tc.toolCallId), whole = isNew && !!rec.skipped;   // the card of a tool that was skipped goes out with its ask on it: a page that draws it first and hears of the ask after it says «running…»
     if (isNew) this._toolCall({ ...tc, status: tc.status || 'pending' }, emit, whole);
     // a question that no call of the agent's stands behind, or whose call has another one open: a card of its own, found again by its `askId` when it is asked once more
@@ -1250,9 +1251,10 @@ class AcpMessageManager extends MessageWindow {
     p.permission.resolved = resolved;
     if (optionId) p.permission.selectedOptionId = optionId;
     if (answers) p.permission.selectedAnswers = answers;
-    const m = this.messageIndex.get(p.msgId), over = !!m && (!!p.permission.skipped || !!p.permission.ownCard) && m.status === 'pending';   // a tool that the program skipped never ran, and no word of an end comes for it: its card is over with the answer
-    if (over) m.status = 'complete';
-    if (m) { m.permission = p.permission; if (emit) this._emit({ op: 'edit', id: m.id, fields: { permission: m.permission, ...(over ? { status: m.status } : {}) } }); }
+    const m = this.messageIndex.get(p.msgId), over = !!m && !!p.permission.skipped && m.status === 'pending';   // a tool that the program skipped never ran, and no word of an end comes for it: its card is over with the answer
+    const done = over || (!!m && !!p.permission.ownCard && m.status === 'pending');   // …and so is a question's with a card of its own
+    if (done) m.status = 'complete';
+    if (m) { m.permission = p.permission; if (emit) this._emit({ op: 'edit', id: m.id, fields: { permission: m.permission, ...(done ? { status: m.status } : {}) } }); }
     this.pendingApprovals.delete(requestId);
   }
 }

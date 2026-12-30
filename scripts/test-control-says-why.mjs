@@ -145,7 +145,7 @@ ok(b1.ls.length === 1 && gateOf(b1.ls[0].capture) && gateOf(e1.prevented) && gat
 const CG = read('src/lib/channel-group-dialogs.js'), CR = read('src/lib/chat-renderers.js'), BP = read('src/lib/browser-new-profile.js'), BM = read('src/lib/browser-new-profile-model.js'), IW = read('src/lib/integrations-window.js'), PU = read('src/lib/plugins-ui.js');
 ok(gateOf(/pressSays\(go, whyNot, \{ line: status \}\);/.test(CG)) && gateOf(/body\.append\(status, actions\);/.test(CG)) && !/go\.disabled = n < need/.test(CG) && verdictOf(/if \(!r\) \{ go\.disabled = false; refresh\(\); return; \}/.test(CG)),
   'the group\'s «创建» stays live: what is missing is said ABOVE the buttons, and a press says it (the in-flight guard ends with the answer)');
-ok(gateOf(/const submitSays = pressSays\(submitBtn, \(\) => \{ const left = questions\.length - selections\.size;/.test(CR)) && !/submitBtn\.disabled = /.test(CR) && verdictOf(/submitSays\.refresh\(\);/.test(CR)),
+ok(gateOf(/const submitSays = pressSays\(submitBtn, \(\) => \{ const left = questions\.filter\(\(q\) => !q\.optional && !selections\.has\(q\.question\)\)\.length;/.test(CR)) && !/submitBtn\.disabled = /.test(CR) && verdictOf(/submitSays\.refresh\(\);/.test(CR)),
   'the ask card\'s «提交» stays live and says «先选一个答案» / how many are left when pressed early');
 { const at = BM.indexOf('export function providerRowsShown(');
   const fnSrc = at < 0 ? '' : BM.slice(at, BM.indexOf('\n}\n', at) + 3).replace('export function', 'function');
