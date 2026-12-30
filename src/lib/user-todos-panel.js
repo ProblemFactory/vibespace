@@ -1773,7 +1773,7 @@ export function installUserTodos(app) {
         // lane foryou-folds (design q-044 §2): only an arrival in band 1 or 2 (urgent, someone waiting) raises a toast and
         // blinks the button — every other one moves a number (39 toasts a day ⇒ about 3)
         if (!toastWorthy(attentionRow(i, now), attnPolicy())) continue; // (the panel's own `rowOf` is a DOM helper — the attention row is imported under its own name; a band switched off never toasts)
-        if (app.mutes?.arrives(i.sessionKey, i.about)) { annFlash(i); continue; }   // 主开发 r19459: from a muted conversation, group or desktop: its place here and its window's still point, no pop-up and no blink
+        if (i.action?.type !== 'urgent-unheard' && app.mutes?.arrives(i.sessionKey, i.about)) { annFlash(i); continue; }   // 主开发 r19459: from a muted conversation, group or desktop: its place here and its window's still point, no pop-up and no blink. Round 1034: an alarm that could not be heard comes all the same, its sender reads that the user sees it
         // lane S3: the toast says WHERE the tray is ("Added to For you (bottom
         // right)") — measured off this device's own button, once per item
         const where = trayWhere(trayRect(), window.innerWidth, window.innerHeight);
