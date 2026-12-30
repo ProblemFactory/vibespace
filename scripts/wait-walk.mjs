@@ -84,7 +84,7 @@ function boot() {
   for (const k of Object.keys(hooks)) hooks[k] = [];
   gen++;
   st = createChannelStore({ dir: path.join(dir, 'channels'), now });
-  eng = GE.create({ store: st, deliver: ladder(gen), now, roster: () => CIDS.map((c) => ({ cid: c, name: NAME[c], groups: ['tg1'], reachability: null })), groupSetting: () => 'none', log: quiet, broadcast: () => { } });
+  eng = GE.create({ store: st, deliver: ladder(gen), now, roster: () => CIDS.filter((c) => !endedOf(c)).map((c) => ({ cid: c, name: NAME[c], groups: ['tg1'], reachability: null })), groupSetting: () => 'none', log: quiet, broadcast: () => { } });
   return { reads: 0 };
 }
 

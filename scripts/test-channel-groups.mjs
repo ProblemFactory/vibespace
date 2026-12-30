@@ -2057,6 +2057,7 @@ console.log('§verify r1 — `later` names only who is handed it; the @ scan kee
   const s1 = await f.eng.sendToAgent({ from: A, to: B, text: 'first' });
   const s2 = await f.eng.sendToAgent({ from: A, to: B, text: 'second' });
   const gid = s1.group.id;
+  f.roster.splice(f.roster.findIndex((r) => r.cid === B), 1);   // it runs no more: who runs has not ended
   const end = await f.eng.onConversationEnded(B, { why: 'archived' });
   const vw = f.eng.get(gid);
   const recs = (await f.eng.readPage({ by: A, group: gid })).records;
@@ -2089,11 +2090,11 @@ console.log('§verify r1 — `later` names only who is handed it; the @ scan kee
   // lane pair-group-fate-r2 — `gone` needs EVIDENCE: the PURE table over the reader's FACTS (a remote / unknown-owner /
   // unreadable-store conversation is stopped, never undeliverable; the archive closes local and remote alike)
   const LF = G.livenessFrom;
-  const lt = [[{ live: true }, 'running'], [{ archived: true }, 'archived'], [{ archived: true, owner: 'remote' }, 'archived'], [{ transcript: true, owner: 'remote' }, 'stopped'],
+  const lt = [[{ live: true }, 'running'], [{ live: true, archived: true }, 'running'], [{ archived: true }, 'archived'], [{ archived: true, owner: 'remote' }, 'archived'], [{ transcript: true, owner: 'remote' }, 'stopped'],
     [{ owner: 'local', dirReadable: true }, 'gone'], [{ owner: 'remote', dirReadable: true }, 'stopped'], [{ owner: 'unknown', dirReadable: true }, 'stopped'], [{ owner: 'local', dirReadable: false }, 'stopped'], [{}, 'stopped']];
   const ltGot = lt.map(([facts]) => LF(facts).state);
   const ltRows = lt.map(([facts]) => G.deliveryOf(mkG, r1, { log: [r1], liveness: () => LF(facts) }).find((x) => x.member === B).state);
-  ok(ltGot.join() === lt.map(([, w]) => w).join() && ltRows.join() === 'waiting,undeliverable,undeliverable,waiting,undeliverable,waiting,waiting,waiting,waiting' && LF({ owner: 'remote', dirReadable: true }).why === 'remote' && LF({ owner: 'local' }).why === 'unreadable', 'EVIDENCE: gone ONLY for a known-LOCAL conversation whose READABLE transcript dir lacks it — remote / unknown owner / unreadable dir ⇒ stopped (the record waits); archived closes local AND remote', ltGot.join() + ' | ' + ltRows.join());
+  ok(ltGot.join() === lt.map(([, w]) => w).join() && ltRows.join() === 'waiting,waiting,undeliverable,undeliverable,waiting,undeliverable,waiting,waiting,waiting,waiting' && LF({ owner: 'remote', dirReadable: true }).why === 'remote' && LF({ owner: 'local' }).why === 'unreadable', 'EVIDENCE: gone ONLY for a known-LOCAL conversation whose READABLE transcript dir lacks it — remote / unknown owner / unreadable dir ⇒ stopped (the record waits); archived closes local AND remote, of one that does not run', ltGot.join() + ' | ' + ltRows.join());
   // the REAL engine + the wiring's REAL reader: B remote (a conversation-index claim by host-x, no transcript here),
   // C remote + archived in the sidebar, D local (this machine's session-meta, no host; readable dir, no transcript; its pair
   // is with eps — alpha cannot reach delta), X a conversation nobody places

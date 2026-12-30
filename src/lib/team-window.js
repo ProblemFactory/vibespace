@@ -105,13 +105,14 @@ export function openTeam(app, id, { syncId, tab } = {}) {
     [...el.querySelectorAll('[data-act]')].find((b) => b.dataset.act === act && (b.closest('[data-key]')?.dataset.key || null) === (key || null))?.focus();
   };
   const DOES = { waits: () => t('waits for you'), works: () => t('at work'), rests: () => t('has nothing to do'), runs: () => t('runs in a terminal'), on: () => t('Running') };
-  /** how one stands, in a word; of one that is stopped both: that it is, and that it asked something */
-  const inWord = (does, away, runs) => `<span class="team-w-does">${escHtml(away ? t('archived') : [runs ? null : t('stopped'), does ? DOES[does]() : null].filter(Boolean).join(' · ') || t('Running'))}</span>`;
+  /** how one stands, in a word; of one that is stopped both: that it is, and that it asked something. Of one that is archived and runs both, too: it runs on under that mark, which a resume does not take back either. (Its dot stays quiet) */
+  const wordsOf = (does, away, runs) => [away ? t('archived') : runs ? null : t('stopped'), does && (runs || !away) ? DOES[does]() : null].filter(Boolean).join(' · ') || t('Running');
+  const inWord = (does, away, runs) => `<span class="team-w-does">${escHtml(wordsOf(does, away, runs))}</span>`;
   /** one of this team by its key, as the page calls it */
   const called = (key) => nameOf(app, facts.members.find((m) => sameConversation(m.key, key)) || { key });
   const byName = (m) => `<button type="button" class="team-w-name" data-act="open">${escHtml(nameOf(app, m))}</button>`;
   /** the presses of one that does not lead: what its card does, and what is done to it here alone */
-  const doesTo = (m) => { const s = rowOf(sidebar, m.key), away = !!s && sidebar.isArchived(s); return `${s && !away ? (m.runs ? press('stop', t('Stop')) : press('resume', t('Resume'))) : ''}${s || !m.runs ? press('archive', away ? t('Unarchive') : t('Archive')) : ''}${m.runs && !away ? press('lead', facts.lead ? t('Let it lead…') : t('Let it lead')) : ''}${away ? '' : press('rights', t('Change its rights…')) + press('told', t('What it is told…'))}`; };
+  const doesTo = (m) => { const s = rowOf(sidebar, m.key), away = !!s && sidebar.isArchived(s); return `${s && m.runs ? press('stop', t('Stop')) : s && !away ? press('resume', t('Resume')) : ''}${s || !m.runs ? press('archive', away ? t('Unarchive') : t('Archive')) : ''}${m.runs && !away ? press('lead', facts.lead ? t('Let it lead…') : t('Let it lead')) : ''}${away ? '' : press('rights', t('Change its rights…')) + press('told', t('What it is told…'))}`; };
   /** what is to be said of one, under its line and beside its card */
   const saysOf = (m) => {
     const says = []; if (m.lead) return '';
@@ -140,7 +141,7 @@ export function openTeam(app, id, { syncId, tab } = {}) {
 
   /** the chart: made at its first showing. Beside a card stand its presses: the talk with it, where it is no terminal and has a room (a chat that was cleared has none, nor has a team that is put away); its own chat; and what the members' tab does */
   const picture = () => {
-    const stateOf = (m) => { const s = rowOf(sidebar, m.key), does = doing(m, live()), away = !!s && sidebar.isArchived(s); return { does: away ? null : does, words: away ? t('archived') : [m.runs ? null : t('stopped'), does ? DOES[does]() : null].filter(Boolean).join(' · ') || t('Running') }; };
+    const stateOf = (m) => { const s = rowOf(sidebar, m.key), does = doing(m, live()), away = !!s && sidebar.isArchived(s); return { does: away ? null : does, words: wordsOf(does, away, m.runs) }; };
     const whereOf = (key) => { const s = rowOf(sidebar, key); return s ? [uiName(s.backend || 'claude'), s.cwd].filter(Boolean) : []; }, talks = (m) => app.openTeamTalk && !m.key.startsWith('webui:') && stands(app, m.key).at !== 'terminal' && hasRoom(m.key), hasRoom = (key) => { const d = teamFeed(app).now(); return !d || !!roomBy(roomsOf(d, task()), key); }, isNow = (was, is) => was.startsWith('webui:') && (sidebar._webuiSessions || []).some((w) => w.id === was.slice(6) && (w.backendSessionId || w.claudeSessionId) === is.slice(is.indexOf(':') + 1));
     const actsOf = (m) => `${talks(m) ? press('talk', t('Private talk')) : ''}${press('open', t('Its own chat'))}${m.lead ? `${!m.runs && rowOf(sidebar, m.key) ? press('resume', t('Resume')) : ''}${press('swap', t('Change the lead…'))}` : doesTo(m)}`;
     const note = () => { const lead = facts.members.find((m) => m.lead); return !lead ? `<span>${escHtml(NOBODY_LEADS())}</span> ${press('swap', t('Choose a lead…'))}` : lead.runs && !lead.terminal ? '' : `<span>${escHtml(lead.runs ? leadTyped() : leadStops())}</span>`; };

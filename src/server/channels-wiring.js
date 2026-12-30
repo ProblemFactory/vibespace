@@ -39,8 +39,9 @@ async function writesElsewhere({ env = process.env, home = require('os').homedir
 // sidebar's archived list (user-state keys are `<backend>:<cid>`), a transcript on disk (Claude / codex), WHO OWNS the
 // conversation (a conversation-index claim ⇒ another machine's, or unknown when the claims are ambiguous; else a
 // session-meta of this machine: no `host` ⇒ local) and whether the transcript directory was readable. PURE
-// channel-groups `livenessFrom` judges: a remote / unknown-owner / unreadable-store conversation is never gone.
-function livenessReader({ liveSessions = () => [], readUserState = () => ({}), convIndex = () => null, metaDir = null, transcriptDirs = null, findTranscript = null, transcriptIndex = null, elsewhere = writesElsewhere, now = () => Date.now() } = {}) {
+// channel-groups `livenessFrom` judges: a remote / unknown-owner / unreadable-store conversation is never gone, and
+// one that runs has not ended, whether the person archived it or not.
+function livenessReader({ liveSessions = () => [], readUserState = () => ({}), convIndex = () => null, metaDir = null, transcriptDirs = null, findTranscript = null, transcriptIndex = null, elsewhere = writesElsewhere, mayRun = () => false, now = () => Date.now() } = {}) {
   const fs = require('fs'), path = require('path'), os = require('os'), G = require('../channel-groups.js');
   const dirs = transcriptDirs || (() => [path.join(os.homedir(), '.claude', 'projects')]);
   const found = findTranscript || ((cid) => { if (require('../session-store.js').findSessionJsonlPath(cid)) return true; const cx = require('../adapters/codex.js').codexRolloutLookup(cid); return !!cx.fp || !cx.known; });   // B-a60e remainder: a codex rollout «not known yet» is never «gone» (this reader's rule for a store it cannot read)
@@ -69,9 +70,11 @@ function livenessReader({ liveSessions = () => [], readUserState = () => ({}), c
     const m = metaOf(cid);
     return m ? (m.host ? 'remote' : 'local') : 'unknown';
   };
+  /** what is known before any file is asked: it runs, or it is archived · null = nobody can say, and nothing is done: it may run still on a machine that has not answered since the hub's start, or
+   *  behind files not read yet (boot-restore mayRunYet) · undefined: the files say */
+  const standing = (cid, arch) => { const live = (liveSessions() || []).some((s) => s && s.cid === cid), archived = arch.has(cid); return !live && mayRun(cid) ? null : live || archived ? G.livenessFrom({ live, archived }) : undefined; };
   const reader = (cid, arch = archivedCids()) => {
-    const live = (liveSessions() || []).some((s) => s && s.cid === cid);
-    if (live || arch.has(cid)) return G.livenessFrom({ live, archived: arch.has(cid) });
+    const known = standing(cid, arch); if (known !== undefined) return known;
     const transcript = transcriptOf(cid);
     return G.livenessFrom(transcript ? { transcript } : { transcript, owner: ownerOf(cid), dirReadable: dirReadable() });
   };
@@ -91,8 +94,7 @@ function livenessReader({ liveSessions = () => [], readUserState = () => ({}), c
     return { topReadable: c.topReadable, ok: c.ok && x.ok, has: (cid) => (c.has(cid) || x.has(cid) ? true : (c.ok && x.ok ? false : null)), trees: { projects: c, rollouts: x } };
   };
   const judgeWith = (idx) => (cid, arch = archivedCids()) => {
-    const live = (liveSessions() || []).some((s) => s && s.cid === cid);
-    if (live || arch.has(cid)) return G.livenessFrom({ live, archived: arch.has(cid) });
+    const known = standing(cid, arch); if (known !== undefined) return known;
     const t = idx.has(cid);
     if (t === true) return G.livenessFrom({ transcript: true });
     return G.livenessFrom({ transcript: false, owner: ownerOf(cid), dirReadable: t === null ? false : idx.topReadable === true });
@@ -124,10 +126,11 @@ function livenessReader({ liveSessions = () => [], readUserState = () => ({}), c
     return (program) => { const x = Object.hasOwn(read, program) ? read[program] : null; if (!x) return null; const w = why(program, x); return { has: (id) => x.has(id) || x.away.has(id), whole: !w, why: w }; };
   };
   reader.asks = () => asks;   // the drill's count of the gone candidates asked again
+  reader.archived = archivedCids;   // the person's archived list, by the bare ids
   return reader;
 }
 
-function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow = null, bcastAll = () => {}, now = () => Date.now(), env = process.env, integrations = null, userTodos = null, deliver = null, serverSetting = () => undefined, liveSessions = () => [], rosterFingerprint = null, rosterRead = null, teamOf = () => null, teamsNow = () => [], leadNow = () => null, memberKey = () => null, speaksFirst = () => null, startMember = null, sweepGapMs = 5000, transcriptIndex = null, readUserState = () => ({}), convIndex = () => null, groupSetting = () => 'none', authEnabled = () => false, publicUrl = () => null, getMounts = () => null, sessions = () => null, transcriptsOf = () => null, chatPlaceOf = async () => null, typedIn = () => null, reopenAsReply = null, sessionMeta = () => null, onGroupsPending = () => {}, decisionEngine = null, serverNotice = null, bootStep = null } = {}) {   // serverNotice: r5809 — a call under the hour is shown
+function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow = null, bcastAll = () => {}, now = () => Date.now(), env = process.env, integrations = null, userTodos = null, deliver = null, serverSetting = () => undefined, liveSessions = () => [], rosterFingerprint = null, rosterRead = null, teamOf = () => null, teamsNow = () => [], leadNow = () => null, memberKey = () => null, speaksFirst = () => null, startMember = null, sweepGapMs = 5000, transcriptIndex = null, readUserState = () => ({}), convIndex = () => null, groupSetting = () => 'none', mayRun = () => false, authEnabled = () => false, publicUrl = () => null, getMounts = () => null, sessions = () => null, transcriptsOf = () => null, chatPlaceOf = async () => null, typedIn = () => null, reopenAsReply = null, sessionMeta = () => null, onGroupsPending = () => {}, decisionEngine = null, serverNotice = null, bootStep = null } = {}) {   // serverNotice: r5809 — a call under the hour is shown
   if (!app) throw new Error('channels-wiring: app is required');
   if (!dataDir) throw new Error('channels-wiring: dataDir is required');
   // lane roster-per-pass: THE live roster, built ONCE per pass for every reader below — the channels engine (access,
@@ -195,7 +198,7 @@ function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow 
     const RCm = require('../record-clear.js');
     for (const s of live.values()) { try { N.redactGroupCards(s, keys, RCm.CLEARED_TEXT); } catch (e) { console.warn('[groups] a group card was not re-worded:', e && e.message); } }
   };
-  const liveness = livenessReader({ liveSessions, readUserState, convIndex, metaDir: require('path').join(dataDir, 'session-meta'), transcriptIndex });   // transcriptIndex: a drill's own trees (null = the hub's)
+  const liveness = livenessReader({ liveSessions, readUserState, convIndex, metaDir: require('path').join(dataDir, 'session-meta'), transcriptIndex, mayRun });   // transcriptIndex: a drill's own trees (null = the hub's)
   const savedName = (cid) => { const k = memberKey(cid); if (!k) return null; try { const l = (readUserState() || {}).customNames || {}; return l[k] || l[cid] || null; } catch { return null; } };   // row B-5418
   const groups = createGroups({ store: channels.store, dataDir, deliver, idChanges: require('./id-changes-store.js').installed(), broadcast: (msg) => bcastAll(msg), now, roster: liveSessions, groupSetting, teamOf, teamsNow, leadNow, memberKey, speaksFirst, savedName, startMember, sessionAt: (id) => { const m = typeof sessions === 'function' ? sessions() : null; return (m && m.get(id)) || null; }, onPending: onGroupsPending, onCleared: onGroupCardsCleared, liveness, userTodos });
   SEARCH.setClearedSource((gid, o) => groups.clearedCopies(gid, o), () => groups.clearedCopiesAsync());   // B-b291: what a starting index worker is handed (store-backed: the log + the cleared index; at a start, read off the loop)
@@ -217,6 +220,13 @@ function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow 
   // judges it at the next write or the next boot, as on master.
   const SWEEP_STALE_MS = 10 * 60 * 1000;
   const crypto = require('crypto');
+  // WHO RUNS HAS NOT ENDED: of those the person archived, or the ledger names, who runs now. A start and an end move that verdict
+  // with no write of the user state, so both start a sweep (runsMoved, at the session list's ONE notify point): the row of one that
+  // was resumed goes, and one that stops again with its mark still on has ended again — its senders are told, with that day.
+  const asideRuns = () => { const arch = liveness.archived(), led = (channels.store.groups.live() || {}).ended || {}; return (liveSessions() || []).filter((s) => s && s.cid && (arch.has(s.cid) || Object.hasOwn(led, s.cid))).map((s) => s.cid).sort().join('\n'); };
+  const runsNow = () => { try { readUserState(); return asideRuns(); } catch { return null; } };   // null: nobody can say (a list held unread names nobody as archived)
+  let ran = null;   // …as it was where the last sweep began: what moved since, that sweep may have judged before
+  const runsMoved = () => { const r = counts.sweeps ? runsNow() : null; if (r !== null && r !== ran) groups.noteUserState({ force: true }); };   // (no sweep yet: the hub's start asks first)
   const judgedSig = () => {
     try {
       const st = readUserState() || {}, arch = Array.isArray(st.archivedSessions) ? st.archivedSessions : [];
@@ -231,12 +241,13 @@ function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow 
   const counts = { sweeps: 0, skipped: 0 };
   const runSweep = () => {
     gapWait = null;
-    startSig = judgedSig(); counts.sweeps++;
+    startSig = judgedSig(); ran = runsNow(); counts.sweeps++;
     sweeping = groups.sweepEnded().catch((e) => console.warn('[groups] ended sweep failed:', e && e.message)).finally(() => { sweeping = null; lastEnd = now(); lastSig = judgedSig(); if (sweepAgain) { sweepAgain = false; groups.noteUserState({ force: true }); } });
     return sweeping;
   };
   groups.sweepCounts = () => ({ ...counts });   // the drill's count (sweeps run, writes that changed nothing it judges)
   groups.noteUserState = ({ force = false } = {}) => {
+    if (mayRun('')) return Promise.resolve(null);   // (asked of nobody: which of them run is not read yet at a start of the hub) an archived one that runs would be told as ended: the hub asks as its roads into the live set are known, and as each of them closes (server.js, the restore's line)
     const sig = force ? null : judgedSig();
     if (sweeping) { if (force || sig === null || sig !== startSig) sweepAgain = true; return sweeping; }
     if (!force && sig !== null && lastSig !== null && sig === lastSig && !gapWait && now() - lastEnd <= SWEEP_STALE_MS) { counts.skipped++; return Promise.resolve(null); }   // nothing it judges moved, the last sweep < 10 min ago
@@ -249,6 +260,7 @@ function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow 
     if (gapWait.t && gapWait.t.unref) gapWait.t.unref();
     return p;
   };
+  { const told = groups.noteRoster; groups.noteRoster = () => { const r = told(); runsMoved(); return r; }; }   // where a start and an end are told to the pages, in the same reading of the roster
   // THE GROUP CARDS' RING (lane group-report-card): the card door (src/normalizers.js feedGroupCard) keeps it on the live
   // session; its meta write is HERE, beside the meta store — ONE write per session per burst (a report's N cards are
   // emitted in one synchronous pass), on a MICROTASK: commitReports emits its cards before it asks the groups door for

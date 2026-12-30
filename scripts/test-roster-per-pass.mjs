@@ -641,7 +641,8 @@ async function equality() {
   await step('a rename BETWEEN passes (no broadcast)', async (x) => { await tick(); x.sessions.get('w-L3').name = 'gamma renamed'; await tick(); return readAll(x); });
   await step('a Task Group bind changed between passes', async (x) => { await tick(); x.tasks.bind('T-b', `claude:${C.L5}`); await tick(); return readAll(x); });
   await step('a folder rule changed between passes', async (x) => { await tick(); x.tasks.update('T-b', { ctx: [{ path: W_OTHER, tags: ['discover'] }] }); await tick(); return readAll(x); });
-  await step('an archive ⇒ a sweep: its result + the store', async (x) => { x.st.userState = { archivedSessions: [...x.st.userState.archivedSessions, `claude:${C.L7}`] }; return { out: await x.w.groups.noteUserState(), store: storeOf(x), read: readAll(x) }; });
+  // (of one that does not run: the base ended one that ran as well, and who runs has not ended — test-groups-sweep-on-change ⑨)
+  await step('an archive ⇒ a sweep: its result + the store', async (x) => { x.st.userState = { archivedSessions: [...x.st.userState.archivedSessions, `claude:${C.S1}`] }; return { out: await x.w.groups.noteUserState(), store: storeOf(x), read: readAll(x) }; });
   await step('a conversation ENDING MID-SWEEP (theta leaves the live roster at the sweep\'s first write)', async (x) => {
     const real = x.w.channels.store.groups.update; let fired = false;
     x.w.channels.store.groups.update = (fn) => { if (!fired) { fired = true; x.sessions.delete('w-L8'); } return real(fn); };
@@ -650,7 +651,7 @@ async function equality() {
     x.w.channels.store.groups.update = real;
     return { out, fired, store: storeOf(x), read: readAll(x) };
   });
-  await step('an unarchive ⇒ revived', async (x) => { x.st.userState = { archivedSessions: x.st.userState.archivedSessions.filter((k) => k !== `claude:${C.L7}`) }; return { out: await x.w.groups.noteUserState(), store: storeOf(x), read: readAll(x) }; });
+  await step('an unarchive ⇒ revived', async (x) => { x.st.userState = { archivedSessions: x.st.userState.archivedSessions.filter((k) => k !== `claude:${C.S1}`) }; return { out: await x.w.groups.noteUserState(), store: storeOf(x), read: readAll(x) }; });
   { const rb = await run('gone:true-when-it-acts', BASE_A), rh = await run('gone:true-when-it-acts', HEAD); ok(rb.closedB === 'gD' && rh.closedB === rb.closedB, `equal to ${BASE}: a conversation that writes its first transcript while the sweep awaits an earlier act — master closed [${rb.closedB}], this tree [${rh.closedB}]`); }
   await step('every forSweep verdict = the per-id verdict of master', async (x) => { const j = typeof x.liveness.forSweep === 'function' ? await x.liveness.forSweep() : x.liveness; return CORPUS_CIDS.map((c) => j(c)); });
   ok(marks.has('T-c#out') && [...marks].every((m) => m === 'T-c#out' || m === 'T-c#reading' || m === 'T-b#reading'), 'what the comparison leaves out is the one archived group of the corpus, as who it leaves out, and a group found by a folder while that folder is read — no other, and not nothing', [...marks]);

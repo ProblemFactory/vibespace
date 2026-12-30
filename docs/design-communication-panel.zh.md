@@ -3514,6 +3514,7 @@ owner 原话 (摘): "我不太需要一个 agent 订阅另一个 agent 的消息
 ### 22.6 as-built: 对方对话已结束 + D3 --await (lane pair-group-fate, B-7d1e + B-eba8, owner 2026-10-07)
 
 - 记录的状态是关于收件人的事实：`deliveryOf` 读成员的 liveness（running / stopped / archived / gone）。archived / gone ⇒ `undeliverable`（窗口："未送达——beta 的对话已于 … 归档"），stopped 仍然等待（"beta 已停止——恢复后送达"）。
+- **在运行的就没有结束（2026-12-30）**：恢复不会取消归档标记（页面上本人的「恢复」也不会），所以每道门都问 `endedOf` = 账本里有这一行、并且它现在没有在运行；它停下来而标记还在，就重新算结束，按新的日期告诉发送方。
 - 引擎的 `ended` 账本（groups.json，同一道门）由侧栏归档（user-state 唯一写入点）与启动扫描（restoreSessions 之后）填入；二人群的另一方结束 ⇒ 关闭（archivedAt + `closed`，一行 "…the group is closed"，发送方下一次报告只带一次）；多人群只标记行。`send` 给已结束的对话 ⇒ `ended` 拒绝。
 - D3: --await。发送方 `send --await` 标记记录；`awaitVerdict` = (await × 回复方 --wake) 2×2 表：任一方决定 ⇒ 唤醒一次，双方 ⇒ 仍一次；第二条 / 超时 2 h / 已交付 / 静音 / 离开 / 未运行 ⇒ 不唤醒（具名原因）。唤醒走同一个 `wake()`（spendReason peer-message），上限拒绝时该行写"回复在等——发送者的唤醒上限已到"。
 

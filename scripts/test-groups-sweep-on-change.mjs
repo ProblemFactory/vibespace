@@ -14,9 +14,14 @@
 //     the next write sweeps;
 //   ⑦ A «GONE» IS STILL SAID WITHIN MINUTES: a transcript removed ⇒ 50 quiet writes inside ten minutes start no sweep; at
 //     eleven minutes of virtual time ONE quiet write sweeps once and the waiting sender is told (the pair closes);
+//   ⑨ WHO RUNS HAS NOT ENDED (an agent's report, 2026-12-30: resumed, listed live, and every message to it refused «ended»):
+//     the archive's mark stays through a resume, so each door asks whether the conversation runs behind the ledger's row; a start
+//     and an end move that verdict with no write of the user state; one that is started while its end waits for its turn at the
+//     store has not ended; of one that may run still where nobody has answered since the hub's start nothing is said;
 //   ⑧ THE BENCH at the owner's shape (358 groups, 724 member rows, 561 ended ids): ms per user-state write, before / after.
 // ⑥ and ⑦ are green on master (every write swept there); their red controls are PATCHES THIS SUITE CARRIES on this tree's
 // channels-wiring.js — the members out of the signature, the ledger out of it, the ten-minute bound out — never a lane branch.
+// ⑨'s are patches as well, on the wiring, the groups engine or the model: one part of the cure out of each.
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -87,7 +92,7 @@ function realRoster(T, req, dataDir, live, tasksN = 7) {
   const inline = line.slice('  liveSessions: '.length, line.indexOf(', groupSetting: '));
   return { build: new Function('activeSessions', 'addressableId', 'tasks', 'sessionStatusKey', `return (${inline});`)(sessions, addressableId, tasks, statusKey), fingerprint: null };
 }
-async function world(T, { groups, ended = {}, live = [], transcripts = [], gone = [], archived = [], real = false }) {
+async function world(T, { groups, ended = {}, live = [], transcripts = [], gone = [], archived = [], real = false, tg = [], road = null }) {   // tg: the Task Groups of those that run · road: who may run still behind the hub's start ({ unread, of })
   const req = createRequire(path.join(T, 'package.json'));
   const W = req('./src/server/channels-wiring.js');
   const root = path.join(ROOT, 'w' + (++wn)), dataDir = path.join(root, 'data');
@@ -97,13 +102,15 @@ async function world(T, { groups, ended = {}, live = [], transcripts = [], gone 
   for (const c of gone) fs.writeFileSync(path.join(dataDir, 'session-meta', c.slice(0, 8) + '.json'), JSON.stringify({ claudeSessionId: c }));
   const st = { userState: { archivedSessions: archived.map((c) => 'claude:' + c), starred: [] } };
   const casts = [], clock = { skew: 0 };   // the wiring's virtual clock: real time + skew (the ten-minute bound)
-  const roster = live.map((c, i) => ({ cid: c, name: 'live ' + i, groups: [], webuiId: 'w-' + i }));
+  const rowOf = (c) => ({ cid: c, name: 'live ' + c.slice(-2), groups: tg, webuiId: 'w-' + c.slice(-2) }), roster = live.map(rowOf);
   const R = real ? realRoster(T, req, dataDir, live) : null;
   const w = W.create({
     app: req('express')(), dataDir, liveSessions: R ? R.build : () => roster, rosterFingerprint: R ? R.fingerprint : null, readUserState: () => st.userState, groupSetting: () => [], now: () => Date.now() + clock.skew, sweepGapMs: 0,
     transcriptIndex: { claude: { projectsRoot: proj, remoteRoot: remote }, codex: { sessionsDir: cx, remoteRoot: remote } },
     bcastAll: (m) => { if (m && m.type === 'channel-groups-updated') casts.push(m); },
+    ...(road ? { mayRun: (cid) => !!road.unread || road.of.has(cid) } : {}),
   });
+  if (road) road.closes = () => { w.groups.noteUserState({ force: true }); };   // server.js, the restore's line
   await sleep(10);
   try { w.channels.stop(); } catch { }
   await w.channels.store.groups.update((gr) => { gr.groups = Object.fromEntries(groups.map((g) => [g.id, g])); gr.ended = ended; gr.ownerRead = {}; });
@@ -114,7 +121,9 @@ async function world(T, { groups, ended = {}, live = [], transcripts = [], gone 
   const write = async (mut = (s) => s) => { st.userState = mut({ ...st.userState }); await w.groups.noteUserState(); await sleep(0); };   // persistence.js writeUserState → onUserStateWrite → noteUserState
   const settle = async () => { let quiet = 0; for (let i = 0; i < 500 && quiet < 5; i++) { await sleep(2); quiet = inflight ? 0 : quiet + 1; } };   // until no sweep has run for five ticks (a re-run after a sweep starts inside its finally)
   const reset = () => { sweeps = 0; writes = 0; casts.length = 0; };
-  return { w, st, casts, clock, root, proj, write, settle, reset, counts: () => ({ sweeps, writes, casts: casts.length }) };
+  const told = () => { w.rosterChanged(); w.groups.noteRoster(); };   // server.js broadcastActiveSessions, where a start and an end are told
+  const start = (c) => { roster.push(rowOf(c)); told(); }, stop = (c) => { roster.splice(roster.findIndex((s) => s.cid === c), 1); told(); };
+  return { w, st, casts, clock, root, proj, write, settle, reset, start, stop, told, row: (c) => (w.channels.store.groups.live().ended || {})[c] || null, counts: () => ({ sweeps, writes, casts: casts.length }) };
 }
 // THE OWNER'S SHAPE (the roster drill's): 358 groups (356 pairs + 2 of three), 724 member rows, 561 ended ids, 36 live
 function ownerShape() {
@@ -257,6 +266,60 @@ const LEGS = {
     const after = x.counts();
     return { ok: inside.sweeps === 0 && at11.sweeps === 1 && closed && after.sweeps === 0, detail: `a transcript removed: 50 quiet writes inside ten minutes ⇒ ${inside.sweeps} sweeps; at eleven minutes one quiet write ⇒ ${at11.sweeps} sweep, the waiting sender told the pair closed: ${closed}; the next quiet write ⇒ ${after.sweeps}` };
   },
+  // ⑨ archived while it runs, stopped, resumed (the mark stays, as at the person's own resume), stopped again: at each point every
+  //   door is asked, and only the first act writes the user state
+  async 'who-runs-is-told'(T) {
+    gidN = 0;
+    const L1 = U(91), X = U(92), M = U(93), G = createRequire(path.join(T, 'package.json'))('./src/channel-groups.js');
+    const pair = group([L1, X]), multi = group([L1, X, M]);
+    const x = await world(T, { groups: [pair, multi], live: [L1, X], transcripts: [L1, X, M], tg: ['T'] }), g = x.w.groups;
+    const doors = async () => {   // the ledger's row · its row in the group's view · a message of the group to it · what waits for it is read · the target of a send · a send
+      const p = await g.post({ group: multi.id, from: L1, text: 'to all' }), v = g.get(multi.id), m = v.members.find((y) => y.member === X), t = g.resolveTarget(X, L1), s = await g.sendToAgent({ from: L1, to: X, text: 'to you' });
+      return [x.row(X) ? 'row' : 'no row', m.live ? 'live' : 'not live', m.ended ? m.ended.why : 'no end', G.deliveryOf(v, p.message).find((d) => d.member === X).state, (await g.readWaiting(X)).groups.length ? 'read' : 'nothing', t.ok ? 'found' : t.code, s.ok ? 'sent' : s.code].join(' ');
+    };
+    const RUNS = 'no row live no end waiting read found sent', ENDED = 'row not live archived undeliverable nothing ended ended';
+    await x.write(); await x.settle();
+    await x.write((s) => ({ ...s, archivedSessions: ['claude:' + X] })); await x.settle();
+    const marked = await doors(), open = !g.get(pair.id).archivedAt;
+    x.reset(); x.stop(X); await x.settle(); const stopped = await doors(), sweeps = x.counts().sweeps, end1 = (x.row(X) || {}).at || 0, told = x.casts.flatMap((c) => c.messages || []).find((r) => r.raw && r.raw.kind === 'closed' && r.raw.member === X);
+    x.start(X); const sent = g.sendToAgent({ from: L1, to: X, text: 'at once' }), once = [x.row(X) ? 'row' : 'no row', g.endedOf(X) ? 'ended' : 'no end', g.resolveTarget(X, L1).ok ? 'found' : 'not found', (await sent).ok ? 'sent' : (await sent).code].join(' '); await x.settle(); const back = await doors();   // `once`: in the turn of the start, the row still there
+    x.reset(); for (let i = 0; i < 20; i++) { x.told(); await sleep(0); } await x.settle(); const quiet = x.counts().sweeps;   // the session list is told all day; nobody started or stopped
+    await sleep(3); x.stop(X); await x.settle(); const again = await doors(), end2 = (x.row(X) || {}).at || 0;
+    const all = { marked, open, stopped, sweeps, lost: told ? told.raw.lost : null, once, back, quiet, again, later: end2 > end1 };
+    return { ok: marked === RUNS && open && stopped === ENDED && sweeps === 1 && all.lost === 1 && once === 'row no end found sent' && back === RUNS && quiet === 0 && again === ENDED && all.later, detail: `archived while it runs, stopped, resumed with the mark still on, stopped again: ${JSON.stringify(all)}` };
+  },
+  // ⑨ …and one that was said to be gone (it had an id and no file yet) and runs: that row was never taken off, so it was refused for good
+  async 'gone-and-runs'(T) {
+    gidN = 0;
+    const L1 = U(99), X = U(101), M = U(102), multi = group([L1, X, M]);
+    const x = await world(T, { groups: [multi], live: [L1], transcripts: [L1, X, M], ended: { [X]: { why: 'gone', at: T0 - 60000 } }, tg: ['T'] }), g = x.w.groups;
+    await x.write(); await x.settle(); const before = (await g.sendToAgent({ from: L1, to: X, text: 'nobody there' })).code;
+    x.start(X); await x.settle(); const on = [(await g.sendToAgent({ from: L1, to: X, text: 'it runs' })).ok, !!x.row(X)].join(); x.stop(X); await x.settle();
+    return { ok: before === 'ended' && on === 'true,false' && !x.row(X), detail: `gone, then it runs: a send ${before} / (sent, a row) ${on}; stopped again, not archived, its file there: a row ${!!x.row(X)}` };
+  },
+  // ⑨ the start lands while the end waits for its turn at the store: nothing is said of it, and its direct group stays the one it was
+  async 'starts-meanwhile'(T) {
+    gidN = 0;
+    const L1 = U(94), X = U(95), pair = group([L1, X]);
+    const x = await world(T, { groups: [pair], live: [L1], transcripts: [L1, X], tg: ['T'] });
+    await x.write(); await x.settle();
+    const S = x.w.channels.store.groups, real = S.update; let fired = false;
+    S.update = (fn, ...more) => real((...a) => { if (!fired) { fired = true; x.start(X); } return fn(...a); }, ...more);
+    await x.write((s) => ({ ...s, archivedSessions: ['claude:' + X] })); await x.settle(); S.update = real;
+    const s = await x.w.groups.sendToAgent({ from: L1, to: X, text: 'in the seconds of the start' }), waits = s.ok && (await x.w.groups.readWaiting(X)).groups.some((q) => q.gid === pair.id);
+    return { ok: fired && !x.row(X) && !x.w.groups.get(pair.id).archivedAt && s.ok && !s.pairCreated && waits, detail: `started while its end was on its way to the file: a row ${!!x.row(X)}, its direct group closed ${!!x.w.groups.get(pair.id).archivedAt}; the message sent then: ${s.ok ? 'kept' : s.code}, waits for it there: ${waits}` };
+  },
+  // ⑨ a start of the hub: what runs is not read yet (nothing is judged) · one on a machine that has not answered (nothing is said of it) · it answers
+  async 'may-run-still'(T) {
+    gidN = 0;
+    const L1 = U(96), X = U(97), Y = U(98), pair = group([L1, X]), other = group([L1, Y]), road = { unread: true, of: new Set([X]) };
+    const x = await world(T, { groups: [pair, other], live: [L1], transcripts: [L1, X, Y], archived: [X, Y], tg: ['T'], road }), g = x.w.groups;
+    await x.write(); x.stop(L1); x.start(L1); await x.settle(); const early = x.counts().sweeps;
+    road.unread = false; road.closes(); await x.settle(); const known = [!!x.row(X), !!x.row(Y), !!g.get(pair.id).archivedAt, !!g.get(other.id).archivedAt].join();
+    const p = await g.post({ group: pair.id, from: L1, text: 'while its machine is away' });
+    road.of.delete(X); road.closes(); await x.settle(); const said = [!!x.row(X), !!g.get(pair.id).archivedAt].join();
+    return { ok: early === 0 && known === 'false,true,false,true' && p.ok && said === 'true,true', detail: `before the hub knows what runs: ${early} sweeps; then the one that may run still / the one that does not: ${known} (rows, closed); a message to the first: ${p.ok ? 'kept' : p.code}; its machine says that it ended: ${said}` };
+  },
 };
 
 async function bench(T) {
@@ -282,28 +345,42 @@ else for (const leg of ['quiet-writes', 'said-end-silent', 'ledger-only-silent',
 // symlinks with that one file rewritten. An anchor that is no longer in the file is a RED (the suite's patch went stale),
 // never a skip.
 const WIRING = fs.readFileSync(path.join(REPO, 'src/server/channels-wiring.js'), 'utf8');
-const PATCHES = {
+const ENGINE = 'src/server/groups-engine.js', MODEL = 'src/channel-groups.js';
+const PATCHES = {   // tag → [from, to, the file (the wiring where none is named)]
   // the bench's «before»: the gate taken out (every user-state write sweeps, as on the roster commit under it)
   gateless: ["    if (!force && sig !== null && lastSig !== null && sig === lastSig && !gapWait && now() - lastEnd <= SWEEP_STALE_MS) { counts.skipped++; return Promise.resolve(null); }   // nothing it judges moved, the last sweep < 10 min ago\n", ''],
   'no-members': ["      for (const g of Object.values(gr.groups || {})) if (g && !g.archivedAt) for (const m of g.members || []) mem.push(m.member);\n", ''],
   'no-members-hash': ["h.update(mem.sort().join('\\n')); ", ''],   // 主开发's mutant: the members out of the hash, `mem.length` kept in the prefix
   'no-ledger': ["h.update('\\u0000'); h.update(Object.keys(gr.ended || {}).sort().join('\\n'));", ''],
   'no-bound': [' && now() - lastEnd <= SWEEP_STALE_MS', ''],
+  'row-alone': ['return e && !sessionOf(cid) ? e : null; };', 'return e; };', ENGINE],   // the release before: every door asked the row alone
+  'mark-first': ["  if (live) return { state: 'running' };\n  if (archived) return { state: 'archived' };\n", "  if (archived) return { state: 'archived' };\n  if (live) return { state: 'running' };\n", MODEL],
+  'row-stays': ["(st === 'running' || (e.why === 'archived' && st === 'stopped'))", "(e.why === 'archived' && st === 'stopped')", ENGINE],
+  'gone-for-good': ["return !!e && (e.why === 'archived' || !!sessionOf(cid)); };", "return !!e && e.why === 'archived'; };", ENGINE],
+  'not-told': ['const r = told(); runsMoved(); return r;', 'return told();'],
+  'by-signature': ["r !== ran) groups.noteUserState({ force: true });", 'r !== ran) groups.noteUserState();'],
+  'every-telling': [' ran = runsNow();', ''],
+  'judged-once': ['started = () => !ran && !!sessionOf(cid)', 'started = () => false', ENGINE],
+  'may-run-unasked': ['return !live && mayRun(cid) ? null : live', 'return live'],
+  'too-early': ["    if (mayRun('')) return Promise.resolve(null);", ''],
 };
+const COPIED = ['src/server/channels-wiring.js', ENGINE, MODEL];   // files of their own in the scratch tree, so that the wiring there loads the engine there
 function patched(tag) {
-  const [from, to] = PATCHES[tag];
-  if (WIRING.split(from).length !== 2) return null;
+  const [from, to, file = COPIED[0]] = PATCHES[tag], text = file === COPIED[0] ? WIRING : fs.readFileSync(path.join(REPO, file), 'utf8');
+  if (text.split(from).length !== 2) return null;
   const M = path.join(ROOT, 'patch-' + tag);
-  const link = (rel) => { const src = path.join(REPO, rel), dst = path.join(M, rel); for (const e of fs.readdirSync(src, { withFileTypes: true })) { const r = path.join(rel, e.name); if (r === path.join('src', 'server')) { fs.mkdirSync(path.join(M, r), { recursive: true }); link(r); } else if (r === path.join('src', 'server', 'channels-wiring.js')) fs.writeFileSync(path.join(M, r), editAnchor(WIRING, from, to, "src/server/channels-wiring.js")); else fs.symlinkSync(path.join(src, e.name), path.join(dst, e.name)); } };
+  const link = (rel) => { const src = path.join(REPO, rel), dst = path.join(M, rel); for (const e of fs.readdirSync(src, { withFileTypes: true })) { const r = path.join(rel, e.name); if (r === path.join('src', 'server')) { fs.mkdirSync(path.join(M, r), { recursive: true }); link(r); } else if (COPIED.includes(r)) fs.writeFileSync(path.join(M, r), r === file ? editAnchor(text, from, to, file) : fs.readFileSync(src + '/' + e.name)); else fs.symlinkSync(path.join(src, e.name), path.join(dst, e.name)); } };
   fs.mkdirSync(path.join(M, 'src'), { recursive: true });
   for (const f of ['package.json', 'server.js', 'node_modules']) fs.symlinkSync(path.join(REPO, f), path.join(M, f));
   link('src');
   return M;
 }
 say('RED CONTROLS — patches this suite carries on this tree (each leg RED with its part out)');
-for (const [tag, leg, what] of [['no-members', 'member-joins-sweeps', 'the members of the unarchived groups out of the signature'], ['no-members-hash', 'member-swap-sweeps', 'the members out of the hash, their count kept'], ['no-ledger', 'ledger-row-sweeps', 'the ended ledger out of the signature'], ['no-bound', 'gone-within-minutes', 'the ten-minute bound out']]) {
+for (const [tag, leg, what] of [['no-members', 'member-joins-sweeps', 'the members of the unarchived groups out of the signature'], ['no-members-hash', 'member-swap-sweeps', 'the members out of the hash, their count kept'], ['no-ledger', 'ledger-row-sweeps', 'the ended ledger out of the signature'], ['no-bound', 'gone-within-minutes', 'the ten-minute bound out'],
+  ['row-alone', 'who-runs-is-told', 'the row alone asked, not whether it runs'], ['mark-first', 'who-runs-is-told', 'the archive\'s mark asked before the roster'], ['row-stays', 'who-runs-is-told', 'the row of one that runs left standing'], ['gone-for-good', 'gone-and-runs', 'only an archive\'s row lifted'], ['not-told', 'who-runs-is-told', 'a start and an end start no sweep'], ['by-signature', 'who-runs-is-told', 'who runs judged by the signature of a write'], ['every-telling', 'who-runs-is-told', 'what the last sweep began with not kept'],
+  ['judged-once', 'starts-meanwhile', 'no second look in the write'], ['may-run-unasked', 'may-run-still', 'one that may run still judged by the mark'], ['too-early', 'may-run-still', 'judged before the hub knows what runs']]) {
   const M = patched(tag);
-  if (!ok(!!M, `the patch «${tag}» applies to this tree's channels-wiring.js (its anchor is there once)`)) continue;
+  if (!ok(!!M, `the patch «${tag}» applies to this tree's ${PATCHES[tag][2] || 'src/server/channels-wiring.js'} (its anchor is there once)`)) continue;
   const r = await run(leg, M); ok(!r.ok, `${what} ⇒ RED at ${leg}: ${r.detail}`);
 }
 const GL = patched('gateless');

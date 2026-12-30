@@ -57,9 +57,11 @@
  * pair groups showed "waiting" for ever): a record's state is a fact about its
  * addressee. `deliveryOf` reads each member's LIVENESS (running / stopped /
  * archived / gone — `livenessOf`: the engine's reader, else the view's
- * `ended` + `live`): archived / gone ⇒ `undeliverable` (`why`, `at` = when it
+ * `live` + `ended`): archived / gone ⇒ `undeliverable` (`why`, `at` = when it
  * ended); stopped still WAITS (a resume delivers it — `stopped: true`). A
  * pair whose other member ended is CLOSED (`closePair`: archived + `closed`).
+ * WHO RUNS HAS NOT ENDED, whatever the archive's mark says: a resume leaves
+ * that mark where it is, and the conversation reads its messages all the same.
  *
  * BEING WOKEN BY A REPLY (B-eba8, the owner 2026-10-07 "让 agent 自己决定" +
  * the symmetric addendum): the asker marks a record `raw.await {by, at,
@@ -138,11 +140,12 @@ const ENDED_WHYS = Object.freeze(['archived', 'gone']);
 // this table judges. Gone ONLY when the conversation is known LOCAL (a session-meta of this machine names no host and
 // no conversation-index claim places it elsewhere) AND the transcript directory was READABLE AND the id is absent from
 // it. Another machine's / an unknown owner's / an unreadable (unmounted, slow) store's ⇒ stopped: it waits and a
-// resume delivers — a wrong undeliverable is worse than a late waiting. The sidebar archive is evidence for both.
+// resume delivers — a wrong undeliverable is worse than a late waiting. The sidebar archive is evidence for both —
+// of one that does not run: WHO RUNS HAS NOT ENDED, and the mark stays through a resume (the person's own, too).
 const OWNERS = Object.freeze(['local', 'remote', 'unknown']);
 function livenessFrom({ live = false, archived = false, transcript = false, owner = 'unknown', dirReadable = false } = {}) {
-  if (archived) return { state: 'archived' };
   if (live) return { state: 'running' };
+  if (archived) return { state: 'archived' };
   if (transcript) return { state: 'stopped' };
   if (owner === 'local' && dirReadable === true) return { state: 'gone' };
   return { state: 'stopped', why: owner === 'local' ? 'unreadable' : (OWNERS.includes(owner) ? owner : 'unknown') };
@@ -1099,6 +1102,7 @@ function livenessOf(group, cid, liveness = null) {
   else if (liveness && typeof liveness === 'object') v = liveness[cid] || null;
   if (v && LIVENESS_STATES.includes(v.state)) return { state: v.state, at: Number.isFinite(v.at) ? v.at : null };
   const m = memberOf(group, cid);
+  if (m && m.live === true) return { state: 'running', at: null };   // it runs: whatever else its row holds, it has not ended
   if (m && m.ended && ENDED_WHYS.includes(m.ended.why)) return { state: m.ended.why, at: Number.isFinite(m.ended.at) ? m.ended.at : null };
   if (m && m.live === false) return { state: 'stopped', at: null };
   return { state: 'running', at: null };   // no fact (a stored row, an old view) ⇒ the reading before liveness: waiting

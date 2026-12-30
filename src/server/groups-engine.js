@@ -61,6 +61,10 @@
  *                sidebar archive, or gone (no transcript) — is the store's `ended`
  *                ledger {cid: {why, at}} (groups.json, the same door); the view's
  *                member rows carry it, so `deliveryOf` reads undeliverable.
+ *                WHO RUNS HAS NOT ENDED: a resume leaves the archive's mark
+ *                where it is, so the ledger alone does not say it. `endedOf` is
+ *                the ONE question of every door, and it asks the live roster
+ *                behind the row; `endWritten` is the row, for the sweep.
  *                `onConversationEnded` CLOSES a pair (a `closed` record the sender's
  *                next report carries ONCE), a multi-member group only gets an
  *                `ended` line; `sweepEnded` re-judges every member at boot / on
@@ -225,7 +229,11 @@ function create({
   const rowAt = (g, id, at) => (g ? G.memberOf(g, G.memberNow(g, id, at)) : null);
   /** …and what this process keeps by an id is asked under every id the member had: what is out is given back under the name it was taken by */
   const idsOf = (g, member) => [member, ...G.wasOf(g && G.memberOf(g, member)).map(([id]) => id)];
-  const endedOf = (cid) => { const e = (store.groups.live().ended || {})[cid]; return e && G.ENDED_WHYS.includes(e.why) ? { why: e.why, at: Number(e.at) || null } : null; };
+  /** THE LEDGER'S ROW as it is written, of one that runs too: for the sweep, which keeps the ledger. Every other reader asks `endedOf` */
+  const endWritten = (cid) => { const e = (store.groups.live().ended || {})[cid]; return e && G.ENDED_WHYS.includes(e.why) ? { why: e.why, at: Number(e.at) || null } : null; };
+  /** HAS IT ENDED — THE ONE QUESTION OF EVERY DOOR: a row in the ledger, of one that does not run. A resume does not take the archive's mark back (the person's own on the page neither), and the row
+   *  stands until a sweep takes it off: whoever asked the row alone refused every message to a conversation that read them (B-7d1e's fate, turned on one that lives) */
+  const endedOf = (cid) => { const e = endWritten(cid); return e && !sessionOf(cid) ? e : null; };
   // the liveness the PURE rules read in the engine (the await table): live roster ⇒ running, the ledger ⇒ ended, else stopped
   const livenessNow = (cid) => { if (sessionOf(cid)) return { state: 'running' }; const e = endedOf(cid); return e ? { state: e.why, at: e.at } : { state: 'stopped' }; };
 
@@ -332,7 +340,6 @@ function create({
     if (G.isGroupId(r)) return g.ok ? { ok: true, kind: 'group', group: g.group } : g;
     if (!g.ok && g.code === 'ambiguous') return g;   // two of MY groups share the name — never fall through to a session lookup
     const m = resolveMember(r, by);
-    if (m.ok && endedOf(m.cid)) { const no = endedRefusal(m.cid, by); if (no) return no; }   // lane pair-group-fate: an archived conversation, still live, is not a target either
     if (m.ok && m.cid === r) return { ok: true, kind: 'agent', cid: m.cid, name: m.name };
     if (g.ok && (m.ok || m.code === 'ambiguous')) {
       const candidates = [{ name: g.group.name, groupId: g.group.id }, ...(m.ok ? [{ name: m.name || null, conversationId: m.cid }] : m.candidates)];
@@ -2019,10 +2026,12 @@ function create({
    * row, then every live group it is in — a PAIR is closed (the `closed` record, authored by the ended member so the
    * other one's next report carries it ONCE, with the count of its messages that were not delivered), a multi-member
    * group gets one `ended` record (its rows read undeliverable). Idempotent: a cid already in the ledger with the
-   * same `why` re-logs nothing. ONE broadcast.
+   * same `why` re-logs nothing. ONE broadcast. THAT IT HAS ENDED IS ITS CALLER'S VERDICT (sweepEnded: never of one that
+   * runs); one that is started since, while this waits for a log or for its turn at the store, has not: nothing more is said.
    */
   async function onConversationEnded(cid, { why = 'archived', at = null } = {}) {
     if (groupsPaused()) { sayGroupsPaused(); return groupsPausedAnswer(); }   // B-f276: its first act drops held frames — never over a list nobody read
+    const ran = !!sessionOf(cid), started = () => !ran && !!sessionOf(cid);
     try { deliver?.noteConversationEnded?.(cid, why); } catch { }   // lane queued-is-not-woke round 3: its held frames leave at the act, said (never reloaded at every boot)
     if (!G.isCid(cid) || !G.ENDED_WHYS.includes(why)) return { ok: false, closed: [], marked: [] };
     // AN END THAT CHANGES NOTHING WRITES NOTHING AND ANNOUNCES NOTHING (lane groups-sweep-on-change): the ledger already says
@@ -2043,6 +2052,7 @@ function create({
     const endLine = (g, line) => appendIn(g, line).catch((e) => { (log.warn || log.log || (() => {})).call(log, `[groups] ${g.id}: the line that a member ended was not written (${(e && (e.code || e.name)) || 'error'}) — the other groups are told`); return null; });
     const closed = [], marked = [], recs = [];
     await store.groups.update(async (gr) => {
+      if (started()) return store.groups.unchanged;
       gr.ended = gr.ended && typeof gr.ended === 'object' ? gr.ended : {};
       const prev = gr.ended[cid];
       const when = Number(at) || now();
@@ -2051,6 +2061,7 @@ function create({
       const entry = prev && prev.why === why ? prev : { why, at: when };
       const atE = Number(entry.at) || when;
       for (const g of Object.values(gr.groups)) {
+        if (started()) return undefined;
         const m = G.memberOf(g, cid);
         if (!m || g.archivedAt || g.alone) continue;
         if (!g.pair && prev && prev.why === why) continue;   // already said in this group
@@ -2069,7 +2080,8 @@ function create({
           marked.push(g.id);
         }
       }
-      gr.ended[cid] = entry;
+      if (!started()) gr.ended[cid] = entry;
+      return undefined;
     });
     const changed = closed.concat(marked);
     if (changed.length) announce(changed, recs);   // an announce names what changed — a ledger row alone changed no group: nothing is sent
@@ -2114,12 +2126,13 @@ function create({
   }
   let roomsOwed = false;   // …and what changed while a file of theirs was not read follows at the read
   const roomsAtLift = () => { if (roomsOwed || !store.whenRead) return; roomsOwed = true; store.whenRead(GROUP_FAMILIES, () => { roomsOwed = false; doors.settleRooms().catch((e) => (log.warn || log.log || (() => {})).call(log, `[groups] the teams' rooms were not settled at the read (${(e && (e.code || e.name)) || 'error'})`)); }); };
-  /** The archive was LIFTED (the owner un-archived it): the ledger row goes — its rows wait again (a closed pair stays
-   *  closed: a new `send` makes a new pair). */
+  /** The archive was LIFTED (the owner un-archived it), or IT RUNS, whatever its row says: the ledger row goes — its rows
+   *  wait again (a closed pair stays closed: a new `send` makes a new pair), and its next end is said anew, with its own day. */
   async function onConversationRevived(cid) {
     let moved = false;
-    { const cur = store.groups.live() || {}; if (!(cur.ended && cur.ended[cid] && cur.ended[cid].why === 'archived')) return false; }   // nothing to lift: nothing written
-    await store.groups.update((gr) => { if (gr.ended && gr.ended[cid] && gr.ended[cid].why === 'archived') { delete gr.ended[cid]; moved = true; } });
+    const lifts = (st) => { const e = st.ended && st.ended[cid]; return !!e && (e.why === 'archived' || !!sessionOf(cid)); };
+    if (!lifts(store.groups.live() || {})) return false;   // nothing to lift: nothing written
+    await store.groups.update((gr) => { if (!lifts(gr)) return store.groups.unchanged; delete gr.ended[cid]; moved = true; return undefined; });
     if (moved) { const touched = Object.values(all()).filter((g) => !g.archivedAt && G.memberOf(g, cid)).map((g) => g.id); if (touched.length) announce(touched, null, null, { pending: false }); }   // the groups it is in, never the full list for nothing
     return moved;
   }
@@ -2197,7 +2210,7 @@ function create({
     return hit ? hit.id : null;
   };
   /** THE STANDING RULE (boot, after restoreSessions, and every archive): every member of a live group is asked the
-   *  wiring's `liveness` — archived / gone ⇒ `onConversationEnded`; a ledger row whose archive was lifted ⇒ revived.
+   *  wiring's `liveness` — archived / gone ⇒ `onConversationEnded`; a ledger row whose archive was lifted, or of one that runs ⇒ revived.
    *  Idempotent (a closed group is never re-logged). Never on the caller's tick, in SWEEP_SLICE_MS slices (lane ci-351-reds). */
   async function sweepEnded() {
     await nextTurn();   // never on the caller's tick (the boot's listen callback)
@@ -2221,17 +2234,17 @@ function create({
       return has;
     };
     // the act a verdict asks for (the rule as before): archived / gone ⇒ end (unless already said and in no live group);
-    // a lifted archive ⇒ revive; else nothing. An end ALREADY SAID (the same why) changes something only in a live PAIR —
+    // a lifted archive, or one that runs ⇒ revive; else nothing. An end ALREADY SAID (the same why) changes something only in a live PAIR —
     // it closes it; in a live multi-member group onConversationEnded skips it as said — so it is no act there, and a «gone»
     // that changes nothing is never asked again (round 2's small: a gone member that stays in a live multi-member group
     // cost one fresh walk every steady sweep)
     const decide = (cid, lv, hasLiveGroup) => {
       const st = lv && lv.state;
-      const e = endedOf(cid);
+      const e = endWritten(cid);
       if (st === 'archived' || st === 'gone') {
         const hasLive = hasLiveGroup(cid);   // = Object.values(all()).some((g) => !g.archivedAt && G.memberOf(g, cid))
         if (!e || e.why !== st || (hasLive && hasLiveGroup.pair(cid))) return { cid, end: { why: st, at: lv.at || null } };
-      } else if (e && e.why === 'archived' && (st === 'running' || st === 'stopped')) return { cid, revive: true };
+      } else if (e && (st === 'running' || (e.why === 'archived' && st === 'stopped'))) return { cid, revive: true };
       return null;
     };
     const nextAct = () => {
@@ -3211,7 +3224,7 @@ function create({
     standsAs: ['allow', 'sync', 'under which of its ids a conversation is a member: while held it answers none, and the door that asks is itself refused by name'],
     sweepEnded: ['paused', 'async', 'the boot / user-state sweep: ends rows of conversations it finds ended — asked again at the lift (r1588 (4))'],
     settleRooms: ['paused', 'async', 'the rooms of the teams: opens, closes and rewrites them — never over a list nobody read; asked again at the lift'],
-    endedOf: ['refused', 'sync', 'refused while paused (no allow row): an ended conversation’s mark — while held it answers not ended, which ends nothing'],
+    endedOf: ['refused', 'sync', 'refused while paused (no allow row): whether a conversation has ended (its row, and that it does not run) — while held it answers not ended, which ends nothing'],
     endedRefusal: ['refused', 'sync', 'refused while paused (no allow row): the words of an ended member — read only'],
     fateAt: ['refused', 'sync', 'what became of the message of one instant for a member — refused, so an urgent one that waits is never called heard'],
     readWaiting: ['refused', 'async', 'what waits for a conversation — refused, so the wait-watch’s reading fails and it ends nothing (never an empty answer)'],

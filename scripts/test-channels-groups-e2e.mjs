@@ -892,43 +892,6 @@ ok(watcher === false, 'CONTROL: the Message watcher section (never folded) is op
   ok(!String((again.body && again.body.context) || '').includes(PARKED), '⑫ …exactly once: the next turn carries it no more');
 }
 
-// ── ⑬ lane pair-group-fate (+ r2): a message to a conversation that ENDED — alpha `send beta` makes their pair, the
-// sidebar archives beta (THE user-state write), the pair CLOSES; a zh page draws the line under alpha's message as not
-// delivered (archived, with when), never 等待, and lists the pair under the archived groups ──
-{
-  const ALPHA = AGENTS[0], BETA = AGENTS[1];
-  const tg = await api('POST', '/api/tasks', { title: 'pair fate', sessions: AGENTS.map((a) => 'claude:' + a.cid) });
-  const FATE = 'for beta: the pair-fate note';
-  const sent = await api('POST', '/api/agent/msg/send', { to: BETA.cid, text: FATE }, { Authorization: 'Bearer ' + ALPHA.token });
-  const pid = sent.body && sent.body.group && sent.body.group.id;
-  ok(tg.status === 200 && sent.status === 200 && !!pid, '⑬ FIXTURE: one Task Group; alpha `send beta` makes their pair group', JSON.stringify([tg.status, sent.status, sent.body]).slice(0, 400));
-  const us = (await api('GET', '/api/user-state')).body || {};
-  const ar = await api('PATCH', '/api/user-state', { archivedSessions: [...(us.archivedSessions || []), 'claude:' + BETA.cid] });
-  let closed = null;
-  for (let i = 0; i < 40 && !closed; i++) { const l = await api('GET', '/api/channel-groups'); closed = ((l.body && l.body.groups) || []).find((g) => g.id === pid && g.archivedAt) || null; if (!closed) await sleep(250); }
-  ok(ar.status === 200 && gateOf(closed) && gateOf(closed.closed) && closed.closed.why === 'archived', '⑬ the sidebar archive of beta (THE user-state write) CLOSES the pair (archived)', JSON.stringify(closed).slice(0, 400));
-  const again = await api('POST', '/api/agent/msg/send', { to: BETA.cid, text: 'still there?' }, { Authorization: 'Bearer ' + ALPHA.token });
-  ok(gateOf(again.body) && again.body.code === 'ended', '⑬ send beta is now refused `ended`, by name', JSON.stringify(again.body).slice(0, 300));
-  const p = await newPage();
-  await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', 'zh'); } catch {}` });
-  ok(verdictOf(await p.load()), '⑬ zh: a page in zh loaded');
-  await p.evaljs(`(() => { window.app.openChannel('groups', '${pid}'); return 1; })()`);
-  const DLVP = DLV(FATE).replace(`=== '${gid}'`, `=== '${pid}'`);
-  let dz = null;
-  for (const end = Date.now() + 20000; Date.now() < end && !dz;) { try { dz = await p.evaljs(`(() => { const d = ${DLVP}; return d && /未送达/.test(d.text || '') ? d : null; })()`); } catch {} if (!dz) await sleep(250); }
-  ok(gateOf(dz) && gateOf(/^未送达——beta 的对话已于 .+ 归档$/.test(dz.text)) && gateOf(dz.whole) && dz.tone !== 'waiting' && !/等待/.test(dz.title), '⑬ zh: the line under alpha\'s message reads "未送达——beta 的对话已于 … 归档", whole in its row — never 等待', JSON.stringify(dz));
-  await p.evaljs(OPEN_PANEL);
-  let li = null;
-  for (const end = Date.now() + 20000; Date.now() < end && !(li && li.row);) {
-    try { li = await p.evaljs(`(() => { const P = document.querySelector('.rail-panel-channels'); const tog = P && P.querySelector('.chan-archived-toggle'); if (!tog) return null;
-      if (!tog.classList.contains('chan-archived-open')) { tog.click(); return { label: tog.textContent }; }
-      const row = P.querySelector('.chan-grow.chan-grow-archived[data-group="${pid}"]'); const live = P.querySelector('.chan-grow:not(.chan-grow-archived)[data-group="${pid}"]');
-      return { label: P.querySelector('.chan-archived-toggle').textContent, row: row ? row.textContent : null, live: !!live }; })()`); } catch {}
-    if (!(li && li.row)) await sleep(250);
-  }
-  ok(gateOf(li) && gateOf(li.row) && !li.live && verdictOf(/归档/.test(li.label)), '⑬ zh: the closed pair is listed under the archived groups (not among the live rows)', JSON.stringify(li));
-}
-
 // ── ⑭ 主开发 r7390 (5) / r7491 / r7492 — B-5ab4 the small follow's cure: A GROUP WHOSE LOG COULD NOT BE READ. THE PLANT, said as a
 // plant: the scratch hub's own group log made unreadable (its mode 000), the mode it had put back after. Its window: the first page
 // says so with its Retry (the window's own pill, never a bare native button) and the bar and the box to write in stand AT OPEN (ONE
@@ -1069,6 +1032,47 @@ ok(watcher === false, 'CONTROL: the Message watcher section (never folded) is op
       execSync(BUILD, { cwd: wt, stdio: 'ignore' });
     }
   }
+}
+
+// ── ⑬ (last: beta is stopped for it) lane pair-group-fate (+ r2): a message to a conversation that ENDED — alpha `send beta` makes
+// their pair, the sidebar archives beta (THE user-state write) while it runs: who runs has not ended, a message to it goes (2026-12-30);
+// it is stopped, and the pair CLOSES; a zh page draws the line under alpha's message as not
+// delivered (archived, with when), never 等待, and lists the pair under the archived groups ──
+{
+  const ALPHA = AGENTS[0], BETA = AGENTS[1];
+  const tg = await api('POST', '/api/tasks', { title: 'pair fate', sessions: AGENTS.map((a) => 'claude:' + a.cid) });
+  const FATE = 'for beta: the pair-fate note';
+  const sent = await api('POST', '/api/agent/msg/send', { to: BETA.cid, text: FATE }, { Authorization: 'Bearer ' + ALPHA.token });
+  const pid = sent.body && sent.body.group && sent.body.group.id;
+  ok(tg.status === 200 && sent.status === 200 && !!pid, '⑬ FIXTURE: one Task Group; alpha `send beta` makes their pair group', JSON.stringify([tg.status, sent.status, sent.body]).slice(0, 400));
+  const us = (await api('GET', '/api/user-state')).body || {};
+  const ar = await api('PATCH', '/api/user-state', { archivedSessions: [...(us.archivedSessions || []), 'claude:' + BETA.cid] });
+  const runs = await api('POST', '/api/agent/msg/send', { to: BETA.cid, text: 'archived, and it runs' }, { Authorization: 'Bearer ' + ALPHA.token });
+  ok(ar.status === 200 && runs.status === 200 && gateOf(runs.body) && gateOf(runs.body.group) && runs.body.group.id === pid, '⑬ archived in the sidebar while it runs: a send to it goes, into their pair', JSON.stringify([ar.status, runs.status, runs.body]).slice(0, 300));
+  const p = await newPage();
+  await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', 'zh'); } catch {}` });
+  ok(verdictOf(await p.load()), '⑬ zh: a page in zh loaded');
+  await p.evaljs(`(() => { window.app.ws.send({ type: 'kill', sessionId: 'sess-grp-${BETA.key}' }); return 1; })()`);
+  let closed = null;
+  for (let i = 0; i < 80 && !closed; i++) { const l = await api('GET', '/api/channel-groups'); closed = ((l.body && l.body.groups) || []).find((g) => g.id === pid && g.archivedAt) || null; if (!closed) await sleep(250); }
+  ok(gateOf(closed) && gateOf(closed.closed) && closed.closed.why === 'archived', '⑬ …and once it is stopped the pair CLOSES (archived), with no further write of the sidebar\'s', JSON.stringify(closed).slice(0, 400));
+  const again = await api('POST', '/api/agent/msg/send', { to: BETA.cid, text: 'still there?' }, { Authorization: 'Bearer ' + ALPHA.token });
+  ok(gateOf(again.body) && again.body.code === 'ended', '⑬ send beta is now refused `ended`, by name', JSON.stringify(again.body).slice(0, 300));
+  await p.evaljs(`(() => { window.app.openChannel('groups', '${pid}'); return 1; })()`);
+  const DLVP = DLV(FATE).replace(`=== '${gid}'`, `=== '${pid}'`);
+  let dz = null;
+  for (const end = Date.now() + 20000; Date.now() < end && !dz;) { try { dz = await p.evaljs(`(() => { const d = ${DLVP}; return d && /未送达/.test(d.text || '') ? d : null; })()`); } catch {} if (!dz) await sleep(250); }
+  ok(gateOf(dz) && gateOf(/^未送达——beta 的对话已于 .+ 归档$/.test(dz.text)) && gateOf(dz.whole) && dz.tone !== 'waiting' && !/等待/.test(dz.title), '⑬ zh: the line under alpha\'s message reads "未送达——beta 的对话已于 … 归档", whole in its row — never 等待', JSON.stringify(dz));
+  await p.evaljs(OPEN_PANEL);
+  let li = null;
+  for (const end = Date.now() + 20000; Date.now() < end && !(li && li.row);) {
+    try { li = await p.evaljs(`(() => { const P = document.querySelector('.rail-panel-channels'); const tog = P && P.querySelector('.chan-archived-toggle'); if (!tog) return null;
+      if (!tog.classList.contains('chan-archived-open')) { tog.click(); return { label: tog.textContent }; }
+      const row = P.querySelector('.chan-grow.chan-grow-archived[data-group="${pid}"]'); const live = P.querySelector('.chan-grow:not(.chan-grow-archived)[data-group="${pid}"]');
+      return { label: P.querySelector('.chan-archived-toggle').textContent, row: row ? row.textContent : null, live: !!live }; })()`); } catch {}
+    if (!(li && li.row)) await sleep(250);
+  }
+  ok(gateOf(li) && gateOf(li.row) && !li.live && verdictOf(/归档/.test(li.label)), '⑬ zh: the closed pair is listed under the archived groups (not among the live rows)', JSON.stringify(li));
 }
 
 { // B-1279 / B-442c (主开发 r12768, slice K1): what the hub started, ended by identity while the hub lives, judged

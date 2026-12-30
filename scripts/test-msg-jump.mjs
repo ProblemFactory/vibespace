@@ -115,7 +115,7 @@ function world({ AR = AR0, DELIVER = D0, GE = GE0, routeDeliver = (d) => d, engi
   const moving = (cid, on = true) => { for (const s of sessions.values()) if (s.claudeSessionId === cid) s._moveHold = on; };   // r13239: a move in flight (the rung's own exclusion)
   let n = 0;
   const send = (to, jump, token) => call('/api/agent/msg/send', { to, text: `a jump ${++n}`, ...(jump === undefined ? {} : { jump }) }, token);
-  return { call, send, busy, stop, moving, posts, auths, parked, deliver, eng, store, frames, spends, releases, sessions };
+  return { call, send, busy, stop, moving, posts, auths, parked, deliver, eng, store, frames, spends, releases, sessions, roster };
 }
 /** a red copy of ONE product module, the named line taken out */
 const red = (file, from, to, tag) => M.load(file, editAnchor(SRC(file), from, to, file), tag);
@@ -362,7 +362,7 @@ const GONE_FROM = "    if (!g) return { ok: false, reason: 'group gone', ...(jum
   const w = world();
   const ledger = () => JSON.stringify(w.store.pace.live());
   await w.send('delta', undefined);   // the pair exists: an ended member of it is refused BY NAME before any slot
-  await w.eng.onConversationEnded(D, { why: 'archived' });
+  w.roster.splice(w.roster.findIndex((r) => r.cid === D), 1); await w.eng.onConversationEnded(D, { why: 'archived' });   // (it runs no more: who runs has not ended)
   const l0 = ledger();
   const ended = await w.send('delta', 'gap');
   ok(ended.status >= 400 && ledger() === l0, '(25a) THE SLOT: an ENDED target is refused by name; a slot the route reserved for it is handed back (attempted:false) — the pace ledger as before (r12327 (7))', { status: ended.status, code: ended.body.code });
