@@ -3012,6 +3012,9 @@ function replayAttachSession(app, spec, { syncId } = {}) {
   let serverId = spec.serverId;
   let name = spec.name;
   let cwd = spec.cwd;
+  const letGo = !!spec.backendSessionId && !bsid && spec.backendSessionId !== spec.serverId;   // (a thread that terminal let go names this window no more)
+  /** …under the name it had: the person's own, the hub's given one, the record's title; the recipe's last (layout.js nameRead) */
+  const called = () => (bsid && app.sidebar?.getCustomName(spec.sessionKey || bsid)) || (letGo ? '' : app.layoutManager?.nameReadFor?.(syncId, spec, serverId)) || name;
   if (bsid && !live.some(s => s.id === serverId)) {
     const alive = live.find(s => !s.early?.fork && (s.backend || 'claude') === backend   // row B-34bd: never its waiting fork
       && (s.backendSessionId || s.claudeSessionId) === bsid);
@@ -3027,7 +3030,7 @@ function replayAttachSession(app, spec, { syncId } = {}) {
       // push for a just-created session) — attach directly and let the
       // server be authoritative; a genuinely dead session's attach
       // errors into the read-only path anyway.
-      return app.viewSession(bsid, cwd, app.sidebar?.getCustomName(spec.sessionKey || bsid) || name, {
+      return app.viewSession(bsid, cwd, called(), {
         syncId, backend, backendSessionId: bsid, hostId: spec.hostId || spec.host || undefined,
         agentKind: spec.agentKind, agentRole: spec.agentRole,
         agentNickname: spec.agentNickname, sourceKind: spec.sourceKind,
@@ -3036,8 +3039,7 @@ function replayAttachSession(app, spec, { syncId } = {}) {
       });
     }
   }
-  if (bsid) name = app.sidebar?.getCustomName(spec.sessionKey || bsid) || name;
-  return app.attachSession(serverId, name, cwd, {
+  return app.attachSession(serverId, called(), cwd, {
     mode: spec.mode,
     syncId,
     backend,
@@ -3052,7 +3054,8 @@ function replayAttachSession(app, spec, { syncId } = {}) {
 }
 
 function replayViewSession(app, spec, { syncId } = {}) {
-  return app.viewSession(spec.sessionId, spec.cwd, spec.name, {
+  const name = app.sidebar?.getCustomName(spec.sessionKey || spec.backendSessionId || spec.sessionId) || app.layoutManager?.nameReadFor?.(syncId, spec) || spec.name;   // (as replayAttachSession's)
+  return app.viewSession(spec.sessionId, spec.cwd, name, {
     hostId: spec.hostId || spec.host || undefined,
     syncId,
     backend: spec.backend || 'claude',

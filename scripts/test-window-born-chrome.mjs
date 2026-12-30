@@ -11,6 +11,7 @@
 //   ④ A PERSON TAKES A FRAME IN HAND WHILE IT LOADS (the hub's answers about a file and the conversations are held back): one is moved, one is closed, one is
 //     brought to the front. When the answers come, what the person did stands, the closed one does not come back, nothing takes the front
 //   ③b A TERMINAL BEHIND ANOTHER TAB: its history is written at the width of the pane on show, and its program is told that size, on a visit and at the page's start, before anybody presses its tab. RED: it measures the box it has not
+//   ③c THE NAMES: one that the person gave and one given at its start stand over their windows in every picture of the visit, though the recipe they are laid by has the first message. RED: the recipe is believed
 //   ⑤ A PHONE: the window this tab showed on that desktop is on show in the first picture of its start, and it stays
 // Run: node scripts/test-window-born-chrome.mjs [--shots <dir>]
 import { freePort, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, CHROME_STORE, realClicker, scratchDir } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
@@ -36,6 +37,8 @@ const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr
 const LOOK = 5000;   // how long every picture is read
 /** …and a terminal that measures the box it has not, behind another tab (③b) */
 const HIDDEN = [['src/lib/window-frame.js', '  if (!pane) return fn();\n', '  return fn();\n']];
+/** …and a recipe whose name is believed (③c) */
+const NAMES = [['src/lib/layout.js', '    return nameRead(ws, hub);\n', "    return '';\n"], ['src/lib/session-lifecycle.js', 'const name = app.sidebar?.getCustomName(spec.sessionKey || spec.backendSessionId || spec.sessionId) || app', 'const name = app']];
 /** THE RELEASE's CLOCKS put back into a copy of the client (②): the maker is told no place, it goes in 500 ms later; a content that is on its way has no frame; the groups form a second behind */
 const CLOCKS = [['src/lib/layout.js', '() => places.set(id, p), () => places.delete(id));', '() => {}, () => {});'], ['src/lib/layout.js', '    if (win) return layIn(wm, win, p);\n', '    if (win) { setTimeout(() => layIn(wm, win, p), 500); return win; }\n'],
   ['src/lib/layout.js', '    win = this._layFrame(ws, p);\n', '    return null;\n'], ['src/lib/layout.js', '    this.queueRecordChains(desk, state);\n    if (front) this._frontOfLaid(desk);\n', '    setTimeout(() => this.queueRecordChains(desk, state), 1000);\n'], ['src/lib/desktop-manager.js', '    if (building.length) this.app.layoutManager?.queueRecordChains?.(desktopId, state, { naming: building });\n', '    if (building.length) setTimeout(() => lm.queueRecordChains(desktopId, state, { naming: building }), 1000);\n']];
@@ -56,7 +59,7 @@ await (async () => {
   const redClient = async (name, edits) => { const dir = path.join(ROOT, name); fs.mkdirSync(dir); execFileSync('cp', ['-r', path.join(wt, 'src'), path.join(dir, 'src')]); fs.symlinkSync(path.join(repo, 'node_modules'), path.join(dir, 'node_modules'));
     for (const [rel, from, to] of edits) { const f = path.join(dir, rel), text = fs.readFileSync(f, 'utf8'); if (text.split(from).length !== 2) throw new Error(`${name}: ${rel} has not once ${from.slice(0, 70)}`); fs.writeFileSync(f, text.replace(from, () => to)); }
     await buildClientBundleApi({ repo, entry: path.join(dir, 'src/client.js'), outFile: path.join(dir, 'bundle.js') }); return fs.readFileSync(path.join(dir, 'bundle.js')).toString('base64'); };
-  const RED = { clocks: await redClient('red-clocks', CLOCKS), hidden: await redClient('red-hidden', HIDDEN) };
+  const RED = { clocks: await redClient('red-clocks', CLOCKS), hidden: await redClient('red-hidden', HIDDEN), names: await redClient('red-names', NAMES) };
   // the stopped conversations: a transcript each under the HOME
   const talks = ['harbor', 'orchard', 'ferry', 'quarry'].map((name, i) => { const id = `c0ffee35-0000-4000-8000-00000000b8f${i}`, cwd = path.join(CONV, name), dir = path.join(home, '.claude/projects', cwd.replace(/[/._]/g, '-')); fs.mkdirSync(cwd, { recursive: true }); fs.mkdirSync(dir, { recursive: true });
     const rows = []; let up = null; for (let k = 0; k < 40; k++) for (const [type, message] of [['user', { role: 'user', content: `${name}, question ${k}` }], ['assistant', { id: `msg_${name}_${k}`, role: 'assistant', model: 'claude-fable-5', content: [{ type: 'text', text: `${name}, answer ${k}. `.repeat(12) }] }]]) { const uuid = `${type === 'user' ? 'a' : 'b'}${i}0000${String(k).padStart(2, '0')}-0000-4000-8000-00000000b8f0`; rows.push(J({ type, cwd, sessionId: id, uuid, parentUuid: up, timestamp: new Date(Date.UTC(2026, 10, 28, 10, k, type === 'user' ? 0 : 5)).toISOString(), message })); up = uuid; }
@@ -77,15 +80,17 @@ await (async () => {
   const WATCH = `(() => {
     const read = () => { const a = window.app, wm = a && a.wm; if (!wm || !wm.windows) return null; const d = a.desktopManager && a.desktopManager.activeDesktopId, wins = {}; const px = (v) => Math.round(v * 2) / 2;
       for (const w of wm.windows.values()) { if (w._desktopId !== d || w.type === 'form') continue; const ch = w._tabChain, host = ch ? wm.windows.get(ch.tabs[0]) : w, r = host && host.element.getBoundingClientRect(), pane = ch && ch.layout === 'split' ? w.content.getBoundingClientRect() : null;
-        wins[w.id] = { box: r ? [px(r.left), px(r.top), px(r.width), px(r.height)].join() : null, z: ch && host !== w ? null : Number(w.element.style.zIndex) || 0, min: !!w.isMinimized, max: !!w.isMaximized, group: ch ? ch.layout + ':' + ch.tabs.join('+') + '@' + ch.active : null, pane: pane ? [px(pane.left), px(pane.width)].join() : null, frame: !!w._frame, type: w.type, icon: !!(w.iconSpan && w.iconSpan.innerHTML), title: !!String(w.title || '').trim() }; }
+        wins[w.id] = { box: r ? [px(r.left), px(r.top), px(r.width), px(r.height)].join() : null, z: ch && host !== w ? null : Number(w.element.style.zIndex) || 0, min: !!w.isMinimized, max: !!w.isMaximized, group: ch ? ch.layout + ':' + ch.tabs.join('+') + '@' + ch.active : null, pane: pane ? [px(pane.left), px(pane.width)].join() : null, frame: !!w._frame, type: w.type, icon: !!(w.iconSpan && w.iconSpan.innerHTML), title: !!String(w.title || '').trim(), name: String(w.title || '') }; }
       const order = Object.entries(wins).filter(([, w]) => w.z !== null).sort((x, y) => x[1].z - y[1].z).map(([id]) => id); for (const w of Object.values(wins)) delete w.z;
       return { desk: d, order, wins, front: wm.activeWindowId, splash: !!document.getElementById('loading-screen') && !document.getElementById('loading-screen').classList.contains('gone') && !window.__up }; };
     window.__read = read; window.__pictures = null;
     window.__watch = (why, ms = ${LOOK}) => { const t0 = performance.now(), P = window.__pictures = { why, n: 0, seen: [], over: false }; let was = ''; const look = () => { const now = read(), text = JSON.stringify(now); P.n++; if (now && text !== was) { was = text; P.seen.push({ at: Math.round(performance.now() - t0), ...now }); } if (performance.now() - t0 < ms) requestAnimationFrame(look); else P.over = true; }; requestAnimationFrame(look); return true; };
     addEventListener('click', (e) => { if (window.__onPress && e.target.closest && e.target.closest('.desktop-preview-wrapper')) { window.__onPress = false; window.__watch('the press'); } }, true);
     // A TERMINAL'S FIRST LINE: how wide it was as its history was written, and which size its program was told by then
-    let page; const told = {}, wrote = window.__wrote = {}, sent = window.__sent = []; Object.defineProperty(window, 'app', { configurable: true, get: () => page, set: (a) => { page = a; const send = a.ws.send.bind(a.ws), S = a.sessions, set = S.set.bind(S); a.ws.send = (m) => { if (m && m.type === 'resize') told[m.sessionId] = m.cols + 'x' + m.rows; if (m && m.type === 'layout-sync') sent.push([m.desktopId, ((m.state && m.state.windows) || []).length]); return send(m); };
+    let page; const told = {}, wrote = window.__wrote = {}, sent = window.__sent = []; Object.defineProperty(window, 'app', { configurable: true, get: () => page, set: (a) => { page = a; window.__oldRecipes(a); const send = a.ws.send.bind(a.ws), S = a.sessions, set = S.set.bind(S); a.ws.send = (m) => { if (m && m.type === 'resize') told[m.sessionId] = m.cols + 'x' + m.rows; if (m && m.type === 'layout-sync') sent.push([m.desktopId, ((m.state && m.state.windows) || []).length]); return send(m); };
       S.set = (id, s) => { const term = s && s.terminal; if (term && term.write && !wrote[id]) { const write = term.write.bind(term), w = wrote[id] = { at: null, told: null }; term.write = (...x) => { if (w.at === null) { w.at = term.cols + 'x' + term.rows; w.told = told[s.sessionId] || null; } return write(...x); }; } return set(id, s); }; } });
+    // A RECIPE SAVED BEFORE (③c): the name in it is the conversation's first message
+    window.__oldRecipes = (a) => { const was = a.replayOpenSpec.bind(a); a.replayOpenSpec = (spec, id) => was(spec && /^(attach|view)Session$/.test(spec.action) ? { ...spec, name: 'the first message' } : spec, id); };
     try { localStorage.setItem('vibespace.lang', 'en'); } catch { }
   })()`;
   const client = async (url, { phone = false } = {}) => {
@@ -125,6 +130,7 @@ await (async () => {
     W('shell-2').gridBounds = { left: 0.02, top: 0.3, width: 0.8, height: 0.4 }; wm._applyGridBounds(W('shell-2')); wm.createTabChain(W('shell-2'), W('shell-3')); wm.switchTab(W('shell-2')._tabChain, 0);   // a terminal behind a terminal, wider than eighty columns
     wm.createTabChain(W('harbor'), W('folder')); wm.addToTabChain(W('harbor')._tabChain, W('text')); wm.bindSplit(W('run-1'), W('shell-1'), { side: 'right' }); wm.snapToHalf(by.doc, 'right'); Object.assign(W('doc'), { _isSnapped: true, _preSnapBounds: { left: '40px', top: '40px', width: '500px', height: '400px' } }); wm.toggleMaximize(by.usage); wm.minimize(by.work); wm.minimize(by.table);
     const o = W('orchard'); o._conversation = { backend: 'claude', backendSessionId: T[1].id, cwd: T[1].cwd }; o._openSpec = null;   // …saved by its conversation alone
+    app.sidebar.setCustomName('claude:' + T[2].id, 'The ferry'); by.names = await wait(() => { app.syncSessionIdentity(app.sidebar._allSessions || []); return /^The ferry/.test(W('ferry').title) && /^run-1/.test(W('run-1').title); }, 15000); delete by.names;
     for (const n of ['web', 'ferry', 'settings', 'harbor', 'pic', 'usage', 'run-1', 'search', 'quarry', 'bytes']) wm.focusWindow(by[n]); await new Promise((r) => setTimeout(r, 700)); const lm = app.layoutManager; lm._userDirty = true; lm._lastUserInputAt = Date.now(); lm.scheduleAutoSave(); return by; })()`);
   const ids = Object.values(made), whole = async () => { const r = await recordOf('desk-b'); return ids.every((id) => r.some((w) => w.winId === id)) && r.some((w) => w.winId === made.harbor && w.tabChain); };
   const saved = await until(whole, 20000, 200), left = await PC.ev('window.__read()');
@@ -138,9 +144,11 @@ await (async () => {
   const visit = async (X) => { await X.start(); await X.pictures(); await X.ev('(window.__onPress = true)'); await goes(X); const P = await X.pictures(); return { s: says(P), P }; };
   /** the two terminals of one tab group: how wide each was as its history was written, and what its program had been told by then */
   const widths = async () => { const w = await PC.ev(`(() => { const o = window.__wrote, b = app.wm.windows.get(${J(made['shell-3'])}); return { shown: o[${J(made['shell-2'])}], behind: o[${J(made['shell-3'])}], hidden: !!b && b.content.classList.contains('tab-hidden') && b.content.offsetWidth === 0 }; })()`); return { ...w, right: w.hidden === true && parseInt(w.shown?.at) > 90 && w.behind?.at === w.shown.at && w.behind.told !== null && w.behind.told === w.shown.told }; };
+  /** the names over the two windows in every picture that shows the desktop: the one the person gave, the one given at the start */
+  const namesIn = (P) => ['ferry', 'run-1'].map((n) => [...new Set(P.seen.filter((x) => x.desk === 'desk-b' && !x.splash && x.wins[made[n]]).map((x) => x.wins[made[n]].name))]), kept = ['ferry', 'run-1'].map((n) => [left.wins[made[n]].name]);
   const holds = (s) => s.first !== null && s.first.length === 0 && s.later.length === 0 && s.fronts.length === 1 && s.unfilled === 0, brief = (s) => ({ ...s, first: s.first?.slice(0, 12), firstN: s.first?.length, later: s.later?.slice(0, 16), laterN: s.later?.length });
 
-  console.log('① THE FIRST VISIT'); const one = (await visit(PC)).s, oneWide = await widths(); await PC.shot('1-visit');
+  console.log('① THE FIRST VISIT'); const v1 = await visit(PC), one = v1.s, oneNames = namesIn(v1.P), oneWide = await widths(); await PC.shot('1-visit');
   ok(holds(one), `the first picture that shows the desktop has all ${ids.length} windows where they were left, and for five seconds no box changes, none comes or goes, and the front stays`, brief(one));
   ok(one.frames > 0, 'some of them stood there before their content was to be had', { frames: one.frames }); ok(one.fronts[0] === 'bytes', 'the one in front is the one that was in front', one.fronts);
   console.log(`  · from the press to every window in its place: ${one.wholeAt} ms (the first picture of the desktop: ${one.firstAt} ms); ${one.n} pictures read; ${one.frames} frames stood in the first one`);
@@ -150,7 +158,7 @@ await (async () => {
   console.log(`  · the release's clocks: ${two.first?.length} differences in the first picture, ${two.later?.length} changes behind it, whole at ${two.wholeAt} ms`);
 
   console.log('③ THE PAGE\'S START ON THAT DESKTOP'); await PC.start(); await PC.pictures(); await PC.ev(`(app.desktopManager.reorderDesktop('desk-b', 'desk-a'), true)`);
-  const asked = await until(async () => { const l = await (await fetch(`${BASE}/api/layouts`)).json().catch(() => null); return l?.desktopMeta?.[0]?.id === 'desk-b'; }, 10000); await PC.start(); const three = says(await PC.pictures()), threeWide = await widths(); await PC.shot('3-start');
+  const asked = await until(async () => { const l = await (await fetch(`${BASE}/api/layouts`)).json().catch(() => null); return l?.desktopMeta?.[0]?.id === 'desk-b'; }, 10000); await PC.start(); const p3 = await PC.pictures(), three = says(p3), threeNames = namesIn(p3), threeWide = await widths(); await PC.shot('3-start');
   ok(asked && holds(three), 'as the splash goes every window stands where it was left; for five seconds behind it nothing moves, and the front stays', brief(three));
   PC.red = 'clocks'; await PC.start(); const threeRed = says(await PC.pictures()); PC.red = null; ok(threeRed.first !== null && (threeRed.first.length > 0 || threeRed.later.length > 0), 'RED: with the release\'s clocks windows change behind the splash', brief(threeRed));
 
@@ -158,7 +166,10 @@ await (async () => {
   ok(oneWide.right && threeWide.right, 'on the visit and at the page\'s start its history is written at the width of the pane on show, and its program has been told that size, before anybody presses its tab', { visit: oneWide, start: threeWide });
   ok(wideRed.hidden === true && parseInt(wideRed.shown?.at) > 90 && wideRed.behind?.at === '80x24' && wideRed.behind?.told === null, 'RED: it measures the box it has not: eighty columns, and its program hears nothing', wideRed);
 
+  console.log('③c THE NAMES'); ok(/^The ferry/.test(kept[0][0]) && /^run-1/.test(kept[1][0]) && J(oneNames) === J(kept) && J(threeNames) === J(kept), 'on the visit and at the page\'s start each stands under its own name in every picture, though the recipe has the first message', { kept, visit: oneNames, start: threeNames });
+
   console.log('④ A PERSON TAKES A FRAME IN HAND WHILE IT LOADS'); await PC.ev(`(app.desktopManager.reorderDesktop('desk-a', 'desk-b'), true)`); await until(async () => { const l = await (await fetch(`${BASE}/api/layouts`)).json().catch(() => null); return l?.desktopMeta?.[0]?.id === 'desk-a'; }, 10000); await PC.start(); await PC.pictures();
+  PC.red = 'names'; const namesRed = namesIn((await visit(PC)).P); PC.red = null; ok(namesRed.some((n) => n.some((x) => /the first message/.test(x))), 'RED of ③c: the recipe is believed, and a window stands under the first message', namesRed); await PC.start(); await PC.pictures();
   PC.hold(); await PC.ev('(window.__onPress = true)'); await goes(PC); await until(() => PC.ev(`app.desktopManager.activeDesktopId === 'desk-b' && !!app.wm.windows.get(${J(made.pic)})`), 10000);
   const at = (id, part = '.window-title') => PC.ev(`(() => { const r = app.wm.windows.get(${J(id)}).element.querySelector(${J(part)}).getBoundingClientRect(); return { x: r.left + Math.min(r.width / 2, 40), y: r.top + r.height / 2 }; })()`), frame = (id) => PC.ev(`(() => { const w = app.wm.windows.get(${J(id)}); return !!w && !!w._frame; })()`), stood = [await frame(made.pic), await frame(made.bytes), await frame(made.orchard)];
   await PC.ev(`(app.wm.focusWindow(${J(made.pic)}), true)`); const g = await at(made.pic); await PC.mouse('mouseMoved', g.x, g.y); await PC.mouse('mousePressed', g.x, g.y); for (let k = 1; k <= 12; k++) { await PC.mouse('mouseMoved', g.x + k * 12, g.y + k * 9); await sleep(16); } await PC.mouse('mouseReleased', g.x + 144, g.y + 108); await sleep(400);

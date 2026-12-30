@@ -18,9 +18,9 @@ function fileViewRestore(app, ws) {
 // is the release's own literal branch of captureState / restoreState, moved whole (src/lib/session-lifecycle.js spreads them):
 //   capture(win, { session, sessions, legacyIdFor }) — the window's own session (app.sessions), the sidebar's list of every session,
 //     the id door (agent-meta legacyIdFor)
-//   restore(app, ws, { activeSessions, allSessions, liveSessionOf, letItGo, hostOf, savedWindowName, collectStopped, placeholder }) —
+//   restore(app, ws, { activeSessions, allSessions, liveSessionOf, letItGo, hostOf, savedWindowName, nameRead, collectStopped, placeholder }) —
 //     the page's live and every-session lists, the one resolution (desktop-record liveSessionOf), whether that session let the entry's
-//     thread go and runs another one now (desktop-record letItGo), the entry's host, its saved name,
+//     thread go and runs another one now (desktop-record letItGo), the entry's host, its saved name, the name its window had (layout.js nameRead),
 //     the stopped windows a restore collects, and the placeholder an entry nothing here can build becomes. It always handles it.
 function conversationCapture(kind) {
   return (win, ctx = {}) => {
@@ -78,7 +78,7 @@ function conversationRestore(kind) {
     if (alive) {
       const customName = app.sidebar?.getCustomName(backendSessionId || alive.backendSessionId || alive.claudeSessionId);
       // the attach CARRIES the conversation id: the window's openSpec names it before the attach answers
-      const winInfo = app.attachSession(alive.id, customName || alive.name || ctx.savedWindowName(ws) || 'Session', alive.cwd, kind === 'chat'
+      const winInfo = app.attachSession(alive.id, customName || (backendSessionId === named && ctx.nameRead?.(ws, alive)) || alive.name || ctx.savedWindowName(ws) || 'Session', alive.cwd, kind === 'chat'
         ? { syncId: ws.winId, mode: 'chat', backend: alive.backend || backend, machine: true, backendSessionId: alive.backendSessionId || alive.claudeSessionId || backendSessionId || undefined, ...(ctx.shownOf ? { shown: ctx.shownOf(ws) } : {}) }   // STAGE B: the restore's word (layout.js restoreCtx.shownOf)
         : { syncId: ws.winId, backend: alive.backend || backend, mode: alive.mode || 'terminal', machine: true, backendSessionId: alive.backendSessionId || alive.claudeSessionId || backendSessionId || undefined });
       // a terminal's split-pane editor reopened if it was active (Ctrl+G) — in ITS window, named by its session, once that one is attached; the window
@@ -91,13 +91,13 @@ function conversationRestore(kind) {
       const stoppedMatch = (ctx.allSessions || []).find((s) => (s.backendSessionId || s.sessionId) === backendSessionId && (s.backend || 'claude') === backend);
       if (stoppedMatch) {
         const rOpts = { backend, backendSessionId, hostId: ctx.hostOf(ws) || undefined };
-        app.viewSession(stoppedMatch.sessionId, stoppedMatch.cwd, customName || stoppedMatch.name || ctx.savedWindowName(ws) || 'Session', { ...rOpts, syncId: ws.winId });
+        app.viewSession(stoppedMatch.sessionId, stoppedMatch.cwd, customName || ctx.nameRead?.(ws, stoppedMatch) || stoppedMatch.name || ctx.savedWindowName(ws) || 'Session', { ...rOpts, syncId: ws.winId });
         ctx.collectStopped(stoppedMatch.sessionId, stoppedMatch.cwd, customName || stoppedMatch.name || ctx.savedWindowName(ws) || 'Session', rOpts);
       } else if (ctx.hostOf(ws)) {
         // REMOTE session: /api/sessions is LOCAL discovery only, so a remote session can never stoppedMatch — restored view-only
         // from the openSpec identity (viewSession is host-capable and prefetches the transcript; audit 2.192.0)
         const rOpts = { backend, backendSessionId, hostId: ctx.hostOf(ws) }; // the recipe's host, else the entry's own (a born / carried name — r2)
-        app.viewSession(backendSessionId, cwd, customName || ctx.savedWindowName(ws) || 'Session', { ...rOpts, syncId: ws.winId });
+        app.viewSession(backendSessionId, cwd, customName || ctx.nameRead?.(ws) || ctx.savedWindowName(ws) || 'Session', { ...rOpts, syncId: ws.winId });
         ctx.collectStopped(backendSessionId, cwd, customName || ctx.savedWindowName(ws) || 'Session', rOpts);
       } else ctx.placeholder(ws); // UNBUILT IS NOT DROPPED (lane layout-stopped-window): no transcript here — a placeholder (a press resumes)
     } else ctx.placeholder(ws); // …nothing names its conversation (a nameless entry): a placeholder with its name

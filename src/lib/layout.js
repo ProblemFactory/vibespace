@@ -1,7 +1,7 @@
 import { track } from './telemetry-client.js';
 import { bootJson } from './boot-splash.js';
 import { handOff } from './layout-handoff.js'; // B-46fc part 2: a closed socket's queued saves at the leave (PURE + the driver)
-import { cssVarDefault, showToast, showConfirmDialog, storeHeldWords } from './utils.js';
+import { cssVarDefault, showToast, showConfirmDialog, storeHeldWords, stripCwdHostLabel } from './utils.js';
 import { heldBodyOf, noteStoreHeld, onStoreLift, setScratch } from './store-held.js'; // B-225b: the desktops HELD — the scratch surface, the stale base, the lift
 import { t } from './i18n.js';
 import { isTransientWindowType, windowTypeCapture, windowTypeRestore } from './window-types.js';
@@ -15,6 +15,7 @@ import { conversationOf, hostOf, sessionOf, liveSessionOf, isSession, doorSessio
 import { noteStoppedRows, stoppedWhyFor, stoppedReasonFor, stoppedByPoolFor } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a kept stopped session says why — the tile, the resume-all offer
 import { resumePaced, unknownRowOf } from './resume-pacer.js'; // lane resume-all-paced (L1): a bulk resume never floods the hub — one create in flight
 import { placeOfRow, placeOfWindow, layIn, sayInFrame, isFrame } from './window-frame.js'; // row B-b8f0: a window is born in its place; a row whose content is on its way stands as a frame
+import { sessionGivenName } from '../session-name.js'; // THE name ladder's given rungs, for a window laid again (nameRead)
 import { restoredHidden } from './view-visibility.js'; // STAGE B (r7043): a saved window held off-screen at its restore says `shown: false` on its first attach (PURE)
 import { applyForViewport, arrangementFor, letItGo } from './desktop-record.js'; // THE LAYER LAW's read half (design q-039 P0, §6b item 10): every read site of a record takes this page's subsets of it here (PURE)
 
@@ -80,12 +81,24 @@ export function savedWindowName(ws) {
  *  entry's. The record never learns the window was a placeholder here. */
 /** The name the person READ on a window: its title without the " — <cwd>" tail — a placeholder's words (savedWindowName prefers
  *  the openSpec's name, which is the conversation's FIRST message; a custom name lives in the title). */
-export function titleNameOf(ws) {
-  const cwd = String(ws?.cwd || ws?.openSpec?.cwd || '');
-  const tail = cwd ? ' — ' + cwd : '';
+export function titleNameOf(ws) { return titleAlone(ws) || savedWindowName(ws); }
+/** …the title's name alone. Its tail is the folder as the list shows it: a folder on another machine has that machine's name before it, in the title or in the entry */
+function titleAlone(ws) {
+  const cwd = String(stripCwdHostLabel(String(ws?.cwd || ws?.openSpec?.cwd || '')) || '');
   let n = String(ws?.title || '');
-  while (tail && n.length > tail.length && n.endsWith(tail)) n = n.slice(0, -tail.length);
-  return n.trim() || savedWindowName(ws);
+  while (cwd && n.length > cwd.length && n.endsWith(cwd)) {
+    const at = n.lastIndexOf(' — ', n.length - cwd.length), label = at < 1 ? null : n.slice(at + 3, n.length - cwd.length);
+    if (label === null || !(label === '' || /^[^—/]{1,80}: ?$/.test(label))) break;
+    n = n.slice(0, at);
+  }
+  return n.trim();
+}
+/** THE NAME A WINDOW OF A CONVERSATION HAS WHERE IT IS LAID AGAIN (the owner, 2026-12-29: at the first visit of a desktop its windows stood under other names for some seconds, their first messages). The one
+ *  the hub's own row of it was given (`hub`; the ladder: src/session-name.js), else the one its record's title has, which is what the person read. '' = neither: the caller goes on to the hub's list, and to the
+ *  recipe last, for one saved before this kept a first message. The person's own rename is the caller's, and comes before */
+export function nameRead(ws, hub = null) {
+  const given = sessionGivenName(hub ? { ...hub, webuiName: hub.webuiName || (hub.id != null ? hub.name : '') } : null, ''), title = given || (!(ws?.cwd || ws?.openSpec?.cwd) && / — (?:[^—/]{1,80}: ?)?[/~]/.test(String(ws?.title || ''))) ? '' : titleAlone(ws);   // (a title with a folder in it that nothing here names is no name)
+  return given || (title === t('History') || title === t('Session') ? '' : title);   // (the words of a window that had no name)
 }
 /** WHY a placeholder has no press (lane layout-stopped-window r3 — every refusal names why and a next step): 'host' = its machine
  *  is not paired with this hub (the hub's machine list is read and the entry's host is not in it; an unread list claims
@@ -1288,6 +1301,12 @@ class LayoutManager {
   /** Where the row being laid now stands: what the maker (window.js createWindow) asks for the id it is given. null = nobody laid one */
   placeOf(id) { return this._places?.get(String(id)) || null; }
 
+  /** nameRead for an opener that is handed a recipe alone (session-lifecycle.js, its two replays): the row laid under that id now, or the one its frame stands for, and the hub's row of the session or the conversation the recipe names */
+  nameReadFor(id, spec, serverId = null) {
+    const w = this.app.wm.windows.get(String(id)), ws = this._places?.get(String(id))?.row || (isFrame(w) ? w._placeholderOf : null), all = this.app.sidebar?._allSessions || [], cid = spec.backendSessionId || spec.sessionId, backend = spec.backend || 'claude';
+    const hub = (serverId && all.find((s) => s && s.webuiId === serverId)) || (cid && all.find((s) => s && !s.early?.fork && (s.backend || 'claude') === backend && (s.backendSessionId || s.sessionId) === cid)) || null;
+    return nameRead(ws, hub);
+  }
   /** THE ONE DOOR A ROW OF A RECORD COMES IN BY (the page's start, a desktop's first visit, a refused record's second try, a window that
    *  another device opened, one made again in place): `open()` runs its opener, and the window it makes is born where `a` (this page's
    *  arrangement of the row; or a ready `place`) has it — same turn, no clock. An opener that makes nothing in this turn (a file asks
@@ -1295,7 +1314,7 @@ class LayoutManager {
    *  whose window stands elsewhere on this page (a singleton's, a conversation's copy): that one was raised, and the row is settled as before.
    *  Takes no front. → the window or its frame, or null */
   layRow(ws, { a = null, place = null, desk = this.app.desktopManager?.activeDesktopId || null, open = null, last = true } = {}) {
-    const wm = this.app.wm, id = String(ws.winId || ws.id), p = { ...(place || placeOfRow(a, desk)), desk, rowBox: ws.gridBounds || null }, places = this._places ||= new Map(), before = new Set(wm.windows.keys()), front = wm.activeWindowId;
+    const wm = this.app.wm, id = String(ws.winId || ws.id), p = { ...(place || placeOfRow(a, desk)), desk, rowBox: ws.gridBounds || null, row: ws }, places = this._places ||= new Map(), before = new Set(wm.windows.keys()), front = wm.activeWindowId;
     const was = this._gone?.get(id), still = was?.out && was.spec === JSON.stringify(ws.openSpec) ? was.out : null; this._gone?.delete(id);   // its frame was closed and the row is laid again while that opener is still out: it is not run twice, what it makes comes in here
     const r = still ? { got: null, why: null, out: still } : this._opened(ws, id, open, () => places.set(id, p), () => places.delete(id));
     let win = wm.windows.get(id) || this._bornElsewise(id, before, null, front);
@@ -1374,7 +1393,7 @@ class LayoutManager {
   }
   /** what a conversation kind's restore row reads (window-layout-rows.js conversationRestore, B-cfe6 slice 2): the page's facts over two lists of sessions */
   _talkFacts(activeSessions, allSessions, { collectStopped = () => { }, shownOf = null } = {}) {
-    return { activeSessions, allSessions, liveSessionOf, letItGo, hostOf, savedWindowName, collectStopped, placeholder: (w) => this.placeholderFor(w), ...(shownOf ? { shownOf } : {}) };
+    return { activeSessions, allSessions, liveSessionOf, letItGo, hostOf, savedWindowName, nameRead, collectStopped, placeholder: (w) => this.placeholderFor(w), ...(shownOf ? { shownOf } : {}) };
   }
   /** what a row that is no conversation is opened by: the kind's own restore row (B-cfe6), else its recipe */
   _byKind(ws, ctx = {}) { return windowTypeRestore(ws.type)?.(this.app, ws, ctx) || (ws.openSpec?.action ? this.app.replayOpenSpec(ws.openSpec, ws.winId || undefined) : null); }

@@ -3311,6 +3311,9 @@ class App {
         const realBsid = match.backendSessionId
           || (match.sessionId && match.sessionId !== match.webuiId ? match.sessionId : null);
         const specWas = JSON.stringify(win._openSpec);
+        // THE RECIPE KEEPS THE NAME THE WINDOW SHOWS (the title below, by the same ladder): it is what the window is called where it is laid again. It kept the first
+        // message, and at the first visit of a desktop its windows stood under that for some seconds (the owner, 2026-12-29)
+        const shown = sessionGivenName(match, this.sidebar.getCustomName?.(match)) || match.name || match.webuiName || win._openSpec.name || '';
         Object.assign(win._openSpec, {
           backend: match.backend || win._openSpec.backend || 'claude',
           backendSessionId: realBsid || win._openSpec.backendSessionId || null,
@@ -3321,7 +3324,7 @@ class App {
           // fetch went host-less and opened blank (real fleet report: 5
           // pre-hostId-era windows on userL's layout, dead after an OOM).
           hostId: match.host ?? match.hostId ?? win._openSpec.hostId ?? null,
-          name: match.name || win._openSpec.name || '',
+          name: shown,
           agentKind: match.agentKind || 'primary',
           agentRole: match.agentRole || '',
           agentNickname: match.agentNickname || '',
