@@ -189,7 +189,7 @@ const MUTANT = {};
   sub('src/lib/window.js', '    this._bringBack?.(host); // a named window', '    // this._bringBack(host); // a named window');
   sub('src/lib/taskbar.js', 'app.wm.isReachable?.(id) !== false', 'true');
   // P2-2: no «+N», no wheel, no compact switcher
-  sub('src/lib/taskbar.js', '  fitTaskbarStrip(app);\n}', '}');
+  sub('src/lib/taskbar.js', 'fitSoon(app); }   // other tiles', '}   // other tiles');
   // line 302 (B-6cf9 follow 2) added a SECOND fit — the burst's later text paint refits the strip — and the base fitted nothing at
   // all: without it this mutant drew the «+N» chip on a title burst and wired the wheel (box row 178 at 355d1892c: «RED P2-2 … no
   // «+N» chip» read «+7» and a scroll 0 → 120). The mutant takes that fit out too, so it is the base's strip again

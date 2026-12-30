@@ -199,7 +199,7 @@ export function updateTaskbar(app) {
   const chip = document.getElementById('taskbar-status');
   chip.title = `${winCount} window${winCount === 1 ? '' : 's'} — click for window list`;
   chip.onclick = (e) => { e.stopPropagation(); showWindowList(app, chip); };
-  fitTaskbarStrip(app);
+  if (container._fitKey !== structKey + textKey) { container._fitKey = structKey + textKey; fitSoon(app); }   // other tiles, or another title: which window is in front changes no width
 }
 
 // ── THE STRIP AT A SMALL SCREEN (lane desktop-small — P2-2 of the small-viewport walk: past ~8 windows the tiles ran on
@@ -207,6 +207,8 @@ export function updateTaskbar(app) {
 //    min-width = PURE TILE_MIN_PX); the tiles the strip cuts are counted on ONE «+N» chip right after it, which lists them;
 //    a vertical wheel over the strip scrolls it sideways. Re-fitted at every taskbar update, scroll and strip resize. ──
 let _fitRaf = 0;
+/** THE FIT IS LOOKED AT IN THE NEXT PICTURE'S OWN FRAME, once, before it is drawn: read behind the writes of a press or a switch, the tiles' widths laid the whole page out in the middle of the click (lane bl-storage) */
+function fitSoon(app) { if (_fitRaf) return; if (typeof requestAnimationFrame !== 'function') { fitTaskbarStrip(app); return; } _fitRaf = requestAnimationFrame(() => { _fitRaf = 0; fitTaskbarStrip(app); }); }
 function _stripTiles(strip) {
   const sr = strip.getBoundingClientRect();
   return { sr, tiles: [...strip.children].filter((el) => el.classList.contains('taskbar-item')).map((el) => { const r = el.getBoundingClientRect(); return { id: el.dataset.winId, left: r.left - sr.left, width: r.width, el }; }) };
@@ -230,7 +232,7 @@ export function fitTaskbarStrip(app) {
       if (v.used) { strip.scrollLeft = v.left; e.preventDefault(); }
     }, { passive: false });
     strip.addEventListener('pointerdown', () => { strip._bringIn = null; }, { passive: true });   // …and so does a press / a drag on it
-    const again = () => { if (_fitRaf) return; _fitRaf = requestAnimationFrame(() => { _fitRaf = 0; fitTaskbarStrip(app); }); };
+    const again = () => fitSoon(app);
     strip.addEventListener('scroll', again, { passive: true });
     if (typeof ResizeObserver === 'function') new ResizeObserver(again).observe(strip);
   }

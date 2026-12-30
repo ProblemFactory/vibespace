@@ -1356,6 +1356,7 @@ export class DesktopManager {
     this._revealing = null; // a switch lands: a reveal's own switch is spent — once (r8); queued, it stays the reveal's until its drain lands
     this._switching = true;
     this._holdSaves();
+    const over = this.app.wm.oneGo?.() || (() => { });   // the sizes are read once, before the first write; «windows changed» is said once, behind the last
 
     try {
       // 1. Capture current desktop state and cache it. MERGE-PRESERVE: a window
@@ -1405,6 +1406,7 @@ export class DesktopManager {
         if (this._replayMissing(desktopId, targetState)) hasWindows = true;
       }
       this._refocusShown(); // the focus stands on the desktop shown (B-2dbe)
+      over();
 
       // 7. Update UI
       this._renderSwitcher();
@@ -1423,6 +1425,7 @@ export class DesktopManager {
       setTimeout(() => this.app.layoutManager.scheduleAutoSave(), 300);
 
     } finally {
+      over();
       this._holdSaves();   // …the second counts from the end of its work
       // a turn behind it: a press that came while it ran is heard first and is queued (latest wins); then that one's switch
       setTimeout(() => {
@@ -1654,7 +1657,7 @@ export class DesktopManager {
       [...this._savedStates].map(([k, st]) => [k, (st?.windows || []).map((w) => [w.winId || w.id, w.isMinimized ? 1 : 0, w.gridBounds ? [w.gridBounds.left, w.gridBounds.top, w.gridBounds.width, w.gridBounds.height] : 0])])]);
     // lane desktop-small (the owner: «userW有一大堆桌面，屏幕尺寸小了之后桌面就堆积在一起了»): the switcher's FORM is part of what
     // it draws — full (a preview per desktop) or compact (ONE «Desktop k/N ▾» button) — PURE switcherForm over the bar's room
-    const form = this._switcherFormFor(container);
+    const form = this._formNow(container);
     if (digest + form === this._switcherDigest) return;
     this._switcherDigest = digest + form;
     container.innerHTML = '';
@@ -1872,6 +1875,13 @@ export class DesktopManager {
     paintPreviews(this.app); // lane cache-warmth-band: the squares' tiers + each desktop's ring, from the tick's map (never in the digest)
   }
 
+  /** The form it is drawn in: the one of the last look. Whether it still fits is looked at in the next picture's own frame, once: read here, behind the writes of a press or a switch, its eight widths laid the whole
+   *  page out in the middle of the click, at every «windows changed» */
+  _formNow(container) {
+    if (this.app.isMobile || !this._form || typeof requestAnimationFrame !== 'function') return (this._form = this._switcherFormFor(container));
+    if (!this._formLook) this._formLook = requestAnimationFrame(() => { this._formLook = 0; const now = this._switcherFormFor(container); if (now !== this._form) { this._form = now; this._renderSwitcher(); } });
+    return this._form;
+  }
   /** THE SWITCHER'S FORM in the taskbar (lane desktop-small — P2-2 + the owner's many desktops): 'compact' when the previews
    *  (each desktop's, the Stage's, the «+») would take more than their share of the bar or leave the tile strip under its
    *  floor (PURE switcherForm); 'full' elsewhere (moved into the toolbar / a row, the phone). The bar's width is watched:
@@ -1880,7 +1890,7 @@ export class DesktopManager {
     const bar = typeof container.closest === 'function' ? container.closest('#taskbar') : null;
     if (!bar || this.app.isMobile) return 'full';
     if (!this._barRO && typeof ResizeObserver === 'function') {
-      this._barRO = new ResizeObserver(() => { if (this._switcherFormFor(container) !== (container.classList.contains('desktop-previews-compact') ? 'compact' : 'full')) this.refreshSwitcher(); });
+      this._barRO = new ResizeObserver(() => { this._form = this._switcherFormFor(container); if (this._form !== (container.classList.contains('desktop-previews-compact') ? 'compact' : 'full')) this.refreshSwitcher(); });
       this._barRO.observe(bar);
     }
     const tray = container.parentElement, gap = (el) => (el ? parseFloat(getComputedStyle(el).columnGap) || 0 : 0);

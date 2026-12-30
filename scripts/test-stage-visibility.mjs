@@ -100,7 +100,7 @@ async function sceneLegs({ StageMgr, DeskMgr = DesktopManager, WinMgr = WindowMa
   const leg = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`leg: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (!quiet) ok(verdictOf(c), n, extra); if (!c) failed.push(n); return !!c; };
   const STAGE_ID = '__stage__';
   const wm = Object.create(WinMgr.prototype);
-  Object.assign(wm, { windows: new Map(), zIndex: 100, activeWindowId: null, grid: null, _settings: { get: () => undefined }, _hideMq: { matches: false }, windowCounter: 0 });
+  Object.assign(wm, { workspace: { offsetWidth: 1600, offsetHeight: 1000 }, windows: new Map(), zIndex: 100, activeWindowId: null, grid: null, _settings: { get: () => undefined }, _hideMq: { matches: false }, windowCounter: 0 });
   if (WinMgr === WindowManager) installTabGroupMixin(wm);
   for (const k of ['_notify', '_mobileYieldSidebar', 'setGrid', '_reflowWindows', '_scheduleOverlapUpdate', '_renderTabBar', '_clearSplitDom', '_notifyChainChange', '_placeInboxBadge', 'setAuthBadge', '_normalizeChain', '_markStrip', '_labelSplitBtn', '_resizePanes', '_fitChipsSoon']) wm[k] = () => { };
   wm._applyGridBounds = (w) => { if (w && w.gridBounds) w.element.box = { ...w.gridBounds }; }; // the pixels a window is PLACED at (verify r2: a box set on the record but never placed is judged too)

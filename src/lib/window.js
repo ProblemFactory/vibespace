@@ -259,7 +259,7 @@ class WindowManager {
 
   _applyGridBounds(win) {
     if (!win.gridBounds) return;
-    const r = { width: this.workspace.offsetWidth, height: this.workspace.offsetHeight }; // layout px (F1)
+    const r = this._sizeNow(); // layout px (F1)
     const b = win.gridBounds;
     // through the ONE placement (inc-muhmqvzf-jodk): a restored / synced / reflowed box below the window's minimum
     // (a narrower workspace — the sidebar opened, another client's wider screen) slides inside, never hangs past it.
@@ -1236,9 +1236,18 @@ class WindowManager {
     return { w: nw, h: nh };
   }
 
+  /** The workspace in layout px (F1). Inside one act (oneGo) it is the size read before that act's first write */
+  _sizeNow() { return this._go?.size || { width: this.workspace.offsetWidth, height: this.workspace.offsetHeight }; }
+  /** ONE ACT, ONE LOOK AT THE SIZE, ONE WORD (lane bl-storage, «the page follows the hand»: a switch of desktops). A size read behind a write makes the browser lay the whole page out in the middle of the
+   *  click, once for every window that is placed; and each «windows changed» drew the task bar anew. From here till the answer is called the size is the one read now, and that word is said once, there */
+  oneGo() {
+    if (this._go) return () => { };
+    const go = this._go = { size: this._sizeNow(), told: false };
+    return () => { if (this._go !== go) return; this._go = null; if (go.told) this._notify(); };
+  }
   /** The workspace box (layout px) a window's own minimum is capped at; null while the workspace is not laid out. */
   _workspaceBox() {
-    const w = this.workspace.offsetWidth, h = this.workspace.offsetHeight;
+    const { width: w, height: h } = this._sizeNow();
     return w > 0 && h > 0 ? { w, h } : null;
   }
   /** A window's effective minimum: its own (or the floor), capped at the workspace (window-min-size.js minOf). */
@@ -2655,7 +2664,7 @@ class WindowManager {
   // O(windows) bookkeeping (taskbar rebuild + desktop-switcher digest +
   // overlap rects with forced layout) = O(N²) at boot. While _restoring is
   // set both are suppressed; layout.js fires ONE _notify at the end.
-  _notify() { if (this._restoring) return; if (this.onWindowsChanged) this.onWindowsChanged(); }
+  _notify() { if (this._restoring) return; if (this._go) { this._go.told = true; return; } if (this.onWindowsChanged) this.onWindowsChanged(); }
 }
 
 export { WindowManager };

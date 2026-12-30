@@ -10,6 +10,7 @@
 //   ③ the conversations: a frame each before the hub's lists are asked; then the running one is attached, the stopped one viewed, one that nobody can name a tile, all in their frames; a copy of one that is shown elsewhere leaves
 //     without a word to the record; a person who opens one meanwhile gets its frame
 //   ④ a content that cannot be had says so inside: an opener that throws, that gives nothing, whose promise fails; a kind that comes with a plugin is asked again behind the lists; a singleton that stands elsewhere gets no frame
+//   ⑫ a switch reads the workspace's size once, before its first write, and says «windows changed» once. RED
 //   ⑤ another device opens a window: in its place in the same turn, in front on a wide page and not on a phone; its slow content takes no front, unless the person's own yes made it; its row goes while the opener is out: nothing comes;
 //     one that joins the group a phone shows comes behind the tab on show; one closed there leaves a desktop that is not on show here, its content there or not. RED for both
 //   ⑥ made again in place (a tile that can be opened now): its box and its height, and the front only where it had it
@@ -291,5 +292,13 @@ console.log('⑮ THE STEP OF THE NEXT NEW WINDOW');
   const V = page({ recs: { [D]: REC(), [E]: [] } }); V.visits(); await V.reads(); const visit = [stand(V), step(V)];
   const O = page({ recs: { [D]: [row('x-1', 0)], [E]: [] } }); O.visits(); O.lm._applyRemoteState({ windows: [row('x-1', 0), file('new', 5), row('new-2', 6)], updatedAt: Date.now() }, { receivedAt: Date.now() + 1 }); await O.reads(); const other = [stand(O), step(O)];
   ok(visit[0] === REC().length && visit[1] === (REC().length + 1) % 8 && J(other) === J([3, 4]), 'a first visit and another device\'s record: one step a window that stands', { visit, rows: REC().length, other });
+}
+
+console.log('⑫ A SWITCH READS THE SIZES ONCE AND SAYS «WINDOWS CHANGED» ONCE');
+{
+  const rows = (d, n) => Array.from({ length: n }, (_, i) => row(`${d}-${i}`, i, { zIndex: 200 + i })), counts = async (W) => { const P = page({ recs: { [D]: rows('d', 6), [E]: rows('e', 6) }, ...(W ? { wm: W } : {}) }); let words = 0; P.wm.onWindowsChanged = () => { words++; }; P.visits(); const first = words; while (P.dm._restoring) await tick(20); await P.visits(E); while (P.dm._restoring) await tick(20);
+    let reads = 0, told = 0; Object.defineProperty(P.wm.workspace, 'wide', { configurable: true, get: () => { reads++; return 1600; } }); delete P.wm._reflowWindows; P.wm.onWindowsChanged = () => { told++; }; const at = P.look(); await P.visits(D); const there = [P.dm.activeDesktopId, Object.keys(P.look()).length]; const go = [reads, told]; P.wm.focusWindow('d-0'); return { first, go, there, then: told - go[1], held: P.wm._go || null, n: Object.keys(at).length }; };
+  const [now, red] = await Promise.all([counts(), counts(await copy('window.js', 'WindowManager', 'no-one-go', ['    if (this._go) return () => { };\n', '    return () => { };\n']))]);
+  ok(now.first === 1 && J(now.go) === '[1,1]' && J(now.there) === J([D, 6]) && now.then === 1 && now.held === null && red.go[0] > 6 && red.first > 1, 'a switch to a desktop of six windows reads the workspace\'s size once and says once that windows changed, its first visit too; the next press is said as ever. RED: read for every window, and a first visit says it again', { now, red });
 }
 report();
