@@ -897,7 +897,7 @@ class TerminalSession {
     }, 100);
   }
 
-  // Multi-client size UI. Three states:
+  // Multi-client size UI, its words through t(). Three states:
   // - CAPPED: a smaller client bounds the PTY below what this window fits →
   //   tmux-style hatched boundary + badge + "Use my size" takeover button.
   // - BLOCKED: a larger client took over (size-override) and the PTY exceeds
@@ -925,14 +925,14 @@ class TerminalSession {
         msg.className = 'term-blocked-msg';
         const btn = document.createElement('button');
         btn.className = 'term-blocked-btn';
-        btn.textContent = 'Resume here';
+        btn.textContent = t('Resume here');
         btn.onclick = () => this.ws.send({ type: 'size-override', sessionId: this.sessionId });
         ov.append(msg, btn);
         container.appendChild(ov);
         this._blockEl = ov;
       }
       this._blockEl.querySelector('.term-blocked-msg').textContent =
-        `Taken over by a larger client (${eff.cols}×${eff.rows} — this window fits ${d.cols}×${d.rows})`;
+        t('Taken over by a larger client ({cols}×{rows} — this window fits {w}×{h})', { cols: eff.cols, rows: eff.rows, w: d.cols, h: d.rows });
       return;
     }
     removeBlock();
@@ -969,17 +969,17 @@ class TerminalSession {
       const sRect = screen.getBoundingClientRect();
       set(right, sRect.right - cRect.left, sRect.top - cRect.top, cRect.right - sRect.right, sRect.height);
       set(bottom, sRect.left - cRect.left, sRect.bottom - cRect.top, cRect.width - (sRect.left - cRect.left), cRect.bottom - sRect.bottom);
-      label.textContent = `${eff.cols}×${eff.rows} — limited by a smaller client`;
-      badge.title = `Another attached client's window fits only ${eff.cols}×${eff.rows}; this window fits ${d.cols}×${d.rows}. "Use my size" resizes the terminal to this window (the smaller client's view gets blocked with a Resume button).`;
-      btn.textContent = 'Use my size';
+      label.textContent = t('{cols}×{rows} — limited by a smaller client', { cols: eff.cols, rows: eff.rows });
+      badge.title = t('Another attached client’s window fits only {cols}×{rows}; this window fits {w}×{h}. “Use my size” resizes the terminal to this window; the smaller client’s view is blocked, with “Resume here” on it.', { cols: eff.cols, rows: eff.rows, w: d.cols, h: d.rows });
+      btn.textContent = t('Use my size');
       btn.onclick = () => this.ws.send({ type: 'size-override', sessionId: this.sessionId });
     } else {
       // owner: no strips (nothing is cut off here), just the release affordance
       right.style.display = 'none';
       bottom.style.display = 'none';
-      label.textContent = `Size override active (${eff.cols}×${eff.rows})`;
-      badge.title = 'This window\'s size overrides the min-of-all-clients policy; smaller clients are blocked. Release to return to automatic sizing.';
-      btn.textContent = 'Release';
+      label.textContent = t('Size override active ({cols}×{rows})', { cols: eff.cols, rows: eff.rows });
+      badge.title = t('The terminal has this window’s size; the view of a smaller client is blocked. “Release” goes back to the size that every client can show.');
+      btn.textContent = t('Release');
       btn.onclick = () => this.ws.send({ type: 'size-override', sessionId: this.sessionId, release: true });
     }
   }

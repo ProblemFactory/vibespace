@@ -14,6 +14,7 @@
 //   ⑥ a CHAT window holds with the same words, keeps its composer, asks again and goes on; one that nobody knows ends as before
 //   ⑧ A NEW WINDOW'S HISTORY STANDS FIRST: it is written once the window has its size, and what the program says until then stands behind it, as the end of a conversation does; a history that comes anew
 //     (the socket dropped meanwhile) takes its place; a closed window writes nothing. RED: the window that writes at once what it hears
+//   ⑨ one terminal on windows of two sizes: the badge, its button and what hangs on it are in the reader's language, for each of its three states
 //   ⑦ RED: the hub without its look at the listings; a window that takes every error for the end; one that never asks again; one that asks while it is being
 //     answered; one that hands keys on; a chat window without its hold; a page whose list does not say which window a listing is
 import { anchored, scratchDir, endScratchAtExit } from './scratch.mjs';
@@ -24,6 +25,8 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import zh from '../src/lib/i18n-zh.js';
+import ja from '../src/lib/i18n-ja.js';
 const require = createRequire(import.meta.url), esbuild = require('esbuild'), REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const { ok, report } = checker(), ROOT = scratchDir('terminal-errors'); endScratchAtExit(ROOT);
 const src = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8'), J = JSON.stringify, tick = () => new Promise((r) => setTimeout(r, 0));
@@ -199,4 +202,14 @@ console.log('⑦ RED');
   const mute = laid(ROUTE.replace(/standsFor: [^\n]*\n/, '')); ok(mute.did.some(([road]) => road === 'history') && mute.stopped.join() === 'c-41' && mute.did.filter(([road]) => road === 'attach').length === 1, 'RED: a list that does not say which window a listing is: the page lays a history, and offers to resume what runs', mute);
   const loud = anchored(TERM, 'if (!this._unread) this.ws.send(', 'this.ws.send(', 'keys go on'), { TerminalSession: L } = await pageModule('src/lib/terminal.js', loud), hub2 = hubOf(); hub2.listed('cw-5', 'files', 'sess-5'); const l = opened(hub2, L, loud, 'sess-5'); await l.rest(); l.me._type('ls\r'); await l.rest(); ok(l.keys() === 1 && hub2.typed.length === 0, 'RED: a window that hands keys on sends them to nobody', [l.keys(), hub2.typed]); l.me.dispose();
   const c = await chatOver(anchored(CHAT, "if (msg.code === 'session-meta-unread' && !this._readOnly && /^sess-/.test(this.sessionId)) {", 'if (false) {', 'a chat window without its hold'), [UNREAD('files')]); ok(c.did.includes('read-only') && c.me._readOnly === true, 'RED: a chat window without its hold turns read-only over a conversation that runs', c.did); }
+console.log('⑨ one terminal on windows of two sizes says so in the reader\'s language');
+{ // the page's own method over a stand-in box; its words are asked of the two dictionaries by their English form
+  const said = (eff, fits, { clients = 2, over = false } = {}) => { const find = (e, q) => e.children.find((c) => (q[0] === '.' ? c.className === q.slice(1) : c.tagName === q.toUpperCase())) || null, el = (tag) => { const e = elementOf(tag); e.querySelector = (q) => find(e, q); return e; }, box = el('div'), doc = globalThis.__teDocument.createElement; box.getBoundingClientRect = () => ({ left: 0, top: 0, right: 900, bottom: 600, width: 900 });
+    globalThis.__teDocument.createElement = el; try { TS.prototype._updateCapIndicator.call({ terminal: { cols: eff[0], rows: eff[1], element: { parentElement: box, querySelector: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0, right: 600, bottom: 300, height: 300 }) }) } }, fitAddon: { proposeDimensions: () => ({ cols: fits[0], rows: fits[1] }) }, _effectiveSize: { cols: eff[0], rows: eff[1] }, _effectiveClients: clients, _effOverride: over, sessionId: 's', ws: { send() { } } }); } finally { globalThis.__teDocument.createElement = doc; }
+    const last = box.children[box.children.length - 1]; return last ? [...last.children.map((c) => c.textContent), last.title || ''] : []; };
+  const smaller = said([80, 20], [120, 40]), mine = said([120, 40], [120, 40], { over: true }), taken = said([160, 50], [120, 40], { over: true }), alone = said([120, 40], [120, 40], { clients: 1 });
+  ok(J(smaller.slice(0, 2)) === J(['80×20 — limited by a smaller client', 'Use my size']) && /80×20; this window fits 120×40/.test(smaller[2]) && J(mine.slice(0, 2)) === J(['Size override active (120×40)', 'Release']) && J(taken.slice(0, 2)) === J(['Taken over by a larger client (160×50 — this window fits 120×40)', 'Resume here']) && alone.length === 0, '⑨ smaller than this window, held at this window\'s size, larger than it: each says so with its button; one window alone says nothing', { smaller, mine, taken, alone });
+  const body = between(TERM, '  _updateCapIndicator() {'), keys = [...body.matchAll(/\bt\('((?:[^'\\]|\\.)+)'/g)].map((m) => m[1].replace(/\\'/g, "'")), bare = [...body.matchAll(/(?:textContent|title) =\s*(['`])/g)].length;
+  ok(keys.length === 8 && keys.every((k) => zh[k] && ja[k] && zh[k] !== k && ja[k] !== k) && bare === 0, '⑨ all eight of its words stand in both dictionaries, and none is written past them', { keys: keys.filter((k) => !(zh[k] && ja[k])), n: keys.length, bare }); }
+
 report();

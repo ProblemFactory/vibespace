@@ -21544,4 +21544,11 @@ export default {
   "{n} of them taken from the next 24 hours": "其中 {n} 轮是从接下来的 24 小时预支的",
   "An open terminal may be running that conversation, and nothing is sent into it: it waits until that terminal ends.": "可能有一个打开的终端正在运行那个对话，内容不会送进终端里：要等那个终端结束。",
   "That conversation takes no message right now: it hears this with its next turn.": "那个对话现在收不了消息：它会在下一轮听到。",
+  "Taken over by a larger client ({cols}×{rows} — this window fits {w}×{h})": "被另一个更大的窗口接管了（{cols}×{rows}，这个窗口能放 {w}×{h}）",
+  "{cols}×{rows} — limited by a smaller client": "{cols}×{rows}，受另一个更小的窗口限制",
+  "Another attached client’s window fits only {cols}×{rows}; this window fits {w}×{h}. “Use my size” resizes the terminal to this window; the smaller client’s view is blocked, with “Resume here” on it.": "另一个连着的窗口只能放 {cols}×{rows}，这个窗口能放 {w}×{h}。“用我的大小”把终端改成这个窗口的大小；更小的那个窗口会被挡住，上面有“在此继续”。",
+  "Use my size": "用我的大小",
+  "Size override active ({cols}×{rows})": "正按这个窗口的大小显示（{cols}×{rows}）",
+  "The terminal has this window’s size; the view of a smaller client is blocked. “Release” goes back to the size that every client can show.": "终端按这个窗口的大小显示，更小的窗口被挡住。“恢复自动”回到每个窗口都放得下的大小。",
+  "Release": "恢复自动",
 };

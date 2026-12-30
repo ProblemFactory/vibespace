@@ -21543,4 +21543,11 @@ export default {
   "{n} of them taken from the next 24 hours": "うち {n} は次の24時間からの前借り",
   "An open terminal may be running that conversation, and nothing is sent into it: it waits until that terminal ends.": "開いているターミナルがその会話を実行している可能性があり、そこには何も送りません。そのターミナルが終わるまで待ちます。",
   "That conversation takes no message right now: it hears this with its next turn.": "その会話は今はメッセージを受け取れません。次のターンで届きます。",
+  "Taken over by a larger client ({cols}×{rows} — this window fits {w}×{h})": "より大きいウィンドウが引き継ぎました（{cols}×{rows}。このウィンドウに収まるのは {w}×{h}）",
+  "{cols}×{rows} — limited by a smaller client": "{cols}×{rows}（より小さいウィンドウに合わせています）",
+  "Another attached client’s window fits only {cols}×{rows}; this window fits {w}×{h}. “Use my size” resizes the terminal to this window; the smaller client’s view is blocked, with “Resume here” on it.": "接続中の別のウィンドウに収まるのは {cols}×{rows} まで、このウィンドウには {w}×{h} が収まります。「自分のサイズにする」でターミナルをこのウィンドウのサイズにします。小さい方の表示は隠れ、そこに「ここで再開」が出ます。",
+  "Use my size": "自分のサイズにする",
+  "Size override active ({cols}×{rows})": "このウィンドウのサイズで表示中（{cols}×{rows}）",
+  "The terminal has this window’s size; the view of a smaller client is blocked. “Release” goes back to the size that every client can show.": "ターミナルはこのウィンドウのサイズです。より小さいウィンドウの表示は隠れています。「自動に戻す」で、すべてのウィンドウに収まるサイズに戻ります。",
+  "Release": "自動に戻す",
 };

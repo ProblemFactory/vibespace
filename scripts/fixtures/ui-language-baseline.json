@@ -452,17 +452,7 @@
    "Terminal settings",
    "Theme",
    "Font Size",
-   "Font",
-   "Resume here",
-   "Taken over by a larger client (",
-   "— this window fits",
-   "— limited by a smaller client",
-   "Another attached client's window fits only",
-   "; this window fits",
-   "Use my size",
-   "Size override active (",
-   "This window's size overrides the min-of-all-clients policy; smaller clients are blocked. Release to return to automatic sizing.",
-   "Release"
+   "Font"
   ],
   "src/lib/jobs-panel.js": [
    "Background Work",
