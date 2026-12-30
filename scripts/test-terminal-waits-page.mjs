@@ -28,6 +28,7 @@ import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';   // the suite
 import { launchChrome, waitPageTarget } from './cdp-page-target.mjs';   // the browser door (§47h)
 import { buildClientBundleApi } from './client-bundle.mjs';
 import { checker } from './lib/check.mjs';
+import { standInsOnly, pathWithout } from './lib/standin-reach.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // the one scrub of a suite's browser start
 
 const TMP = scratchDir('stmp-terminal-waits-page'); fs.chmodSync(TMP, 0o700);
@@ -77,13 +78,17 @@ function say(who, status, { waitingFor = null, ago = 0 } = {}) {
 }
 
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
+const home = path.join(ROOT, 'home'); for (const d of ['.claude/projects', '.claude/sessions', '.config', '.vibespace']) fs.mkdirSync(path.join(home, d), { recursive: true });
+const BIN = path.join(ROOT, 'bin'); fs.mkdirSync(BIN);
+const HUB_ENV = { ...strippedEnv(), ...VNC_ENV, PATH: [BIN, pathWithout(['claude', 'codex'])].join(':'), CLAUDE_CMD: path.join(BIN, 'claude'), CODEX_CMD: path.join(BIN, 'codex'), HOME: home, VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1', VIBESPACE_PASSWORD: '' };
+// no real program of a stand-in's name is in reach of the hub (r19540): asked before anything is started
+standInsOnly({ names: ['claude', 'codex'], searchPath: HUB_ENV.PATH, roots: [ROOT] });
 let dtachOk = false; try { execFileSync('/usr/bin/which', ['dtach'], { stdio: 'ignore' }); dtachOk = true; } catch { }
 if (!CHROME) skip('no chrome or chromium here: every leg needs one');
 else if (!dtachOk) ok(false, 'dtach is not installed: this suite cannot run its terminals here');
 else await (async () => {
   try {
-    const home = path.join(ROOT, 'home'); for (const d of ['.claude/projects', '.claude/sessions', '.config', '.vibespace']) fs.mkdirSync(path.join(home, d), { recursive: true });
-    const wt = path.join(ROOT, 'wt'), BIN = path.join(ROOT, 'bin'); fs.mkdirSync(BIN, { recursive: true }); fs.mkdirSync(SCENES, { recursive: true });
+    const wt = path.join(ROOT, 'wt'); fs.mkdirSync(SCENES, { recursive: true });
     fs.writeFileSync(path.join(BIN, 'claude'), STUB, { mode: 0o755 }); fs.writeFileSync(path.join(BIN, 'codex'), TELLS, { mode: 0o755 });
     execFileSync('git', ['-C', repo, 'worktree', 'add', '--detach', wt, 'HEAD'], { stdio: 'ignore', timeout: 120000 });
     for (const f of ['src', 'public', 'server.js', 'package.json']) { fs.rmSync(path.join(wt, f), { recursive: true, force: true }); fs.cpSync(path.join(repo, f), path.join(wt, f), { recursive: true }); }
@@ -94,7 +99,7 @@ else await (async () => {
     fs.cpSync(path.join(repo, 'data', 'bin'), path.join(wt, 'data', 'bin'), { recursive: true });   // the tracked wrappers
 
     const PORT = await freePort(), BASE = `http://127.0.0.1:${PORT}`;
-    const boot = (log) => startHub({ root: ROOT, tree: wt, port: PORT, log, env: { ...strippedEnv(), ...VNC_ENV, PATH: BIN + ':' + (process.env.PATH || ''), CLAUDE_CMD: path.join(BIN, 'claude'), CODEX_CMD: path.join(BIN, 'codex'), HOME: home, VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1', VIBESPACE_PASSWORD: '' } });
+    const boot = (log) => startHub({ root: ROOT, tree: wt, port: PORT, log, env: HUB_ENV });
     const ready = (h) => until(() => h.log().includes('Ready.'), 60000);
     hub = boot('hub');
     if (!ok(!!(await ready(hub)), 'the hub of this tree is up', hub.log().slice(-800))) return;

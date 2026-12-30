@@ -27,6 +27,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { standInsOnly, pathWithout } from './lib/standin-reach.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice B (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice B (主开发 r11409, lane bl-ci): the starts' own temp folder
 // B-1279 hub slice B (主开发 r11409, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
@@ -45,13 +46,18 @@ const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const FIX = path.join(repo, 'scripts/fixtures/global-search');
 const ROOT = scratch('global-search-ui');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
-const procs = new Set(); const worktrees = new Set(); let fakeHome = null;
+const PORT = await freePort(), CDP = await freePort(), BIN = path.join(ROOT, 'bin'), fakeHome = scratchHome('global-search-ui-home', fs); fs.mkdirSync(BIN);
+// B-1279 hub slice B (主开发 r11409, lane bl-ci): the hub starts through THE ONE SCRUB (the train's hub form), TMPDIR this suite's own folder
+const env = { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PATH: [BIN, pathWithout(['claude', 'codex'])].join(':'), CLAUDE_CMD: path.join(BIN, 'claude'), CODEX_CMD: path.join(BIN, 'codex'), PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' };
+// no real program of a stand-in's name is in reach of the hub (r19540): asked before anything is started
+standInsOnly({ names: ['claude', 'codex'], searchPath: env.PATH, roots: [ROOT] });
+const procs = new Set(); const worktrees = new Set();
 function cleanup() {
   for (const p of procs) { try { p.kill('SIGKILL'); } catch { } }
   try { endRootedProcesses(ROOT); } catch { }
   for (const wt of worktrees) { try { execFileSync('git', ['-C', repo, 'worktree', 'remove', '--force', wt], { stdio: 'ignore' }); } catch { } }
   try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
-  if (fakeHome) { try { fs.rmSync(fakeHome, { recursive: true, force: true }); } catch { } }
+  try { fs.rmSync(fakeHome, { recursive: true, force: true }); } catch { }
 }
 process.on('exit', cleanup);
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { cleanup(); process.exit(1); });
@@ -63,7 +69,6 @@ let dtachOk = false; try { execFileSync('/usr/bin/which', ['dtach'], { stdio: 'i
 if (!CHROME) skip('no chrome/chromium on this box — every leg needs one');
 else if (!dtachOk) skip('dtach is not installed — the live session (the artifact door) cannot be created here');
 else await (async () => {
-  fakeHome = scratchHome('global-search-ui-home', fs);
   // ── the fixtures (scratch HOME only): the builder's claude JSONL + 60 later turns (one carries a peer's markup) ──
   const rec = (role, uuid, ts, text) => JSON.stringify(role === 'user'
     ? { type: 'user', uuid, sessionId: SID, timestamp: ts, cwd: '/w/proj', message: { role: 'user', content: text } }
@@ -81,7 +86,7 @@ else await (async () => {
 
 
   // ── the fake claude (the live session): files note.md through a Write record on its stream, then idles ──
-  const wt = path.join(ROOT, 'wt'), BIN = path.join(ROOT, 'bin'), LIVE = path.join(ROOT, 'live');
+  const wt = path.join(ROOT, 'wt'), LIVE = path.join(ROOT, 'live');
   for (const d of [BIN, LIVE]) fs.mkdirSync(d, { recursive: true });
   const NOTE = path.join(LIVE, 'note.md'); fs.copyFileSync(path.join(FIX, 'note.md'), NOTE);
   const lines = [
@@ -92,17 +97,14 @@ else await (async () => {
   fs.writeFileSync(path.join(BIN, 'claude'), `#!/bin/sh\ncase " $* " in *" --output-format "*) ;; *) exec sleep 600;; esac\nsleep 1; cat '${path.join(ROOT, 'live.jsonl')}'\nexec sleep 600\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(BIN, 'codex'), `#!/bin/sh\ncase " $* " in *" --version "*) echo 'codex-cli 0.0.0-fake'; exit 0;; esac\nexec sleep 600\n`, { mode: 0o755 });
 
-  const PORT = await freePort(), CDP = await freePort();
   execFileSync('git', ['-C', repo, 'worktree', 'add', '--detach', wt, 'HEAD'], { stdio: 'ignore' }); worktrees.add(wt);
   // the WORKING tree is what is judged (a pre-commit run tests what is about to ship)
   for (const f of ['src', 'public', 'server.js', 'package.json']) { execFileSync('rm', ['-rf', path.join(wt, f)]); execFileSync('cp', ['-r', path.join(repo, f), path.join(wt, f)]); }
   fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
   const esbuild = require(path.join(repo, 'node_modules', 'esbuild'));
   await esbuild.build({ entryPoints: [path.join(wt, 'src/client.js')], bundle: true, outfile: path.join(wt, 'public/bundle.js'), format: 'iife', platform: 'browser', target: 'es2020', loader: { '.css': 'css' }, logLevel: 'silent' });
-  // B-1279 hub slice B (主开发 r11409, lane bl-ci): the hub starts through THE ONE SCRUB (the train's hub form), TMPDIR this suite's own folder
-  const env = { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PATH: BIN + ':' + (process.env.PATH || ''), CLAUDE_CMD: path.join(BIN, 'claude'), CODEX_CMD: path.join(BIN, 'codex'), PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' };
   let journal = '';
-  const srv = spawn('node', ['server.js'], { cwd: wt, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env, stdio: ['ignore', 'pipe', 'pipe'] });
   procs.add(srv); srv.stdout.on('data', (d) => { journal += d; }); srv.stderr.on('data', (d) => { journal += d; });
   if (!ok(verdictOf(await until(() => journal.includes('Ready.'), 40000)), 'the worktree server booted', journal.slice(-800))) return;
   const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`); const msgs = []; ws.on('message', (d) => { try { msgs.push(JSON.parse(d)); } catch { } });

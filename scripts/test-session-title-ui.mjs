@@ -29,6 +29,7 @@ import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProc
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { standInsOnly, pathWithout } from './lib/standin-reach.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice B (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice B (主开发 r11409, lane bl-ci): the starts' own temp folder
 // B-1279 hub slice B (主开发 r11409, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
@@ -55,13 +56,18 @@ const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const ROOT = scratch('session-title-ui');
 const MUT = mutantCopies('session-title-ui', repo);
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
-const procs = new Set(); const worktrees = new Set(); let fakeHome = null;
+const PORT = await freePort(), CDP = await freePort(), BIN = path.join(ROOT, 'bin'), fakeHome = scratchHome('session-title-ui-home', fs); fs.mkdirSync(BIN);
+// B-1279 hub slice B (主开发 r11409, lane bl-ci): the hub starts through THE ONE SCRUB (the train's hub form), TMPDIR this suite's own folder
+const env = { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PATH: [BIN, pathWithout(['claude', 'codex'])].join(':'), CLAUDE_CMD: path.join(BIN, 'claude'), CODEX_CMD: path.join(BIN, 'codex'), PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' };
+// no real program of a stand-in's name is in reach of the hub (r19540): asked before anything is started
+standInsOnly({ names: ['claude', 'codex'], searchPath: env.PATH, roots: [ROOT] });
+const procs = new Set(); const worktrees = new Set();
 function cleanup() {
   for (const p of procs) { try { p.kill('SIGKILL'); } catch { } }
   try { endRootedProcesses(ROOT); } catch { } // the dtach-held fakes (cwd under ROOT) outlive the server by design
   for (const wt of worktrees) { try { execFileSync('git', ['-C', repo, 'worktree', 'remove', '--force', wt], { stdio: 'ignore' }); } catch { } }
   try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
-  if (fakeHome) { try { fs.rmSync(fakeHome, { recursive: true, force: true }); } catch { } }
+  try { fs.rmSync(fakeHome, { recursive: true, force: true }); } catch { }
 }
 process.on('exit', cleanup);
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { cleanup(); process.exit(1); });
@@ -91,8 +97,7 @@ let dtachOk = false; try { execFileSync('/usr/bin/which', ['dtach'], { stdio: 'i
 if (!CHROME) skip('no chrome/chromium on this box — every leg needs one');
 else if (!dtachOk) skip('dtach is not installed — a local session cannot be created here');
 else await (async () => {
-  fakeHome = scratchHome('session-title-ui-home', fs);
-  const wt = path.join(ROOT, 'wt'); const BIN = path.join(ROOT, 'bin'), REG = path.join(ROOT, 'reg'), EMIT = path.join(ROOT, 'emit');
+  const wt = path.join(ROOT, 'wt'), REG = path.join(ROOT, 'reg'), EMIT = path.join(ROOT, 'emit');
   for (const d of [BIN, REG, EMIT, path.join(ROOT, 'aria'), path.join(ROOT, 'bravo'), path.join(ROOT, 'codex-room'), path.join(ROOT, 'control')]) fs.mkdirSync(d, { recursive: true });
   const hookLine = JSON.stringify({ type: 'system', subtype: 'hook_started', session_id: '%s', hook_name: 'SessionStart' });
   const initLine = JSON.stringify({ type: 'system', subtype: 'init', session_id: '%s', cwd: '%s', model: 'claude-fable-5', apiKeySource: 'none', tools: [], mcp_servers: [] });
@@ -116,7 +121,6 @@ while :; do for f in "${EMIT}/$SID".*.json; do [ -f "$f" ] || continue; cat "$f"
     fs.writeFileSync(tmp, JSON.stringify({ type: 'system', subtype: 'session_title_changed', title, uuid: `t0000000-0000-4000-8000-00000000000${n}`, session_id: cliSid }) + '\n');
     fs.renameSync(tmp, path.join(EMIT, `${cliSid}.${n}.json`));
   };
-  const PORT = await freePort(), CDP = await freePort();
   execFileSync('git', ['-C', repo, 'worktree', 'add', '--detach', wt, 'HEAD'], { stdio: 'ignore' }); worktrees.add(wt);
   // the WORKING tree is what is judged (a pre-commit run tests what is about to ship)
   for (const f of ['src', 'public', 'server.js', 'package.json']) { execFileSync('rm', ['-rf', path.join(wt, f)]); execFileSync('cp', ['-r', path.join(repo, f), path.join(wt, f)]); }
@@ -132,12 +136,10 @@ while :; do for f in "${EMIT}/$SID".*.json; do [ -f "$f" ] || continue; cat "$f"
     ],
   });
   await bundle(null);
-  // B-1279 hub slice B (主开发 r11409, lane bl-ci): the hub starts through THE ONE SCRUB (the train's hub form), TMPDIR this suite's own folder
-  const env = { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PATH: BIN + ':' + (process.env.PATH || ''), CLAUDE_CMD: path.join(BIN, 'claude'), CODEX_CMD: path.join(BIN, 'codex'), PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' };
   let journal = '', srv = null, ws = null; const msgs = [];
   const startServer = async (tag) => {
     journal = '';
-    srv = spawn('node', ['server.js'], { cwd: wt, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    srv = spawn(process.execPath, ['server.js'], { cwd: wt, env, stdio: ['ignore', 'pipe', 'pipe'] });
     procs.add(srv); srv.stdout.on('data', (d) => { journal += d; }); srv.stderr.on('data', (d) => { journal += d; });
     if (!ok(verdictOf(await until(() => journal.includes('Ready.'), 40000)), `the worktree server booted (${tag})`, journal.slice(-800))) return false;
     ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`); ws.on('message', (d) => { try { msgs.push(JSON.parse(d)); } catch { } });

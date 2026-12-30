@@ -14,6 +14,7 @@
 import { freePort, scratchDir, anchored, ONBOARDED_SOURCE, CHROME_QUIET, chromeNames } from './scratch.mjs';
 import { startChrome } from './cdp-page-target.mjs';
 import { checker } from './lib/check.mjs';
+import { standInsOnly } from './lib/standin-reach.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -29,6 +30,12 @@ if (!CHROME) { console.log('SKIP: no chrome binary on this machine (looked in /u
 const ROOT = scratchDir('codex-again-page'), TMP = scratchDir('stmp-codex-again-page'); fs.chmodSync(TMP, 0o700);
 const PNG = process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-signin-again-chrome') : ROOT; fs.mkdirSync(PNG, { recursive: true });
 process.env.CODEX_HOME = path.join(ROOT, 'shared-codex');   // never a real one
+// the program of the sign-in's line: a stand-in, first on the line's path
+const BIN = path.join(ROOT, 'bin'); fs.mkdirSync(BIN);
+fs.writeFileSync(path.join(BIN, 'codex'), '#!/bin/sh\ncat "$VS_SIGN_IN" > "$CODEX_HOME/auth.json"\n', { mode: 0o755 });
+const LINE_ENV = { PATH: `${BIN}:/usr/bin:/bin`, HOME: ROOT };
+// no real codex is in reach of the line (r19540): asked before anything is started
+standInsOnly({ names: ['codex'], searchPath: LINE_ENV.PATH, roots: [ROOT] });
 const { AccountManager } = require(path.join(REPO, 'src/accounts.js')), AGAIN = require(path.join(REPO, 'src/server/signin-again.js')), ROUTES = require(path.join(REPO, 'src/server/account-usage-routes.js'));
 const express = require(path.join(REPO, 'node_modules/express')), WS = require(path.join(REPO, 'node_modules/ws')), esbuild = require(path.join(REPO, 'node_modules/esbuild'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -90,9 +97,7 @@ app.use(express.static(WWW));
 const srv = http.createServer(app); await new Promise((r) => srv.listen(0, '127.0.0.1', r));
 
 // ── the terminal: the line, run by sh, the stand-in first on its path ──
-const BIN = path.join(ROOT, 'bin'); fs.mkdirSync(BIN);
-fs.writeFileSync(path.join(BIN, 'codex'), '#!/bin/sh\ncat "$VS_SIGN_IN" > "$CODEX_HOME/auth.json"\n', { mode: 0o755 });
-const runs = (line, text) => new Promise((r) => { const f = path.join(ROOT, 'sign-in.json'); fs.writeFileSync(f, text); spawn('sh', ['-c', line], { env: { PATH: `${BIN}:/usr/bin:/bin`, HOME: ROOT, VS_SIGN_IN: f }, stdio: 'ignore' }).on('exit', r); });
+const runs = (line, text) => new Promise((r) => { const f = path.join(ROOT, 'sign-in.json'); fs.writeFileSync(f, text); spawn('sh', ['-c', line], { env: { ...LINE_ENV, VS_SIGN_IN: f }, stdio: 'ignore' }).on('exit', r); });
 
 const HUB = 'hub.example.test'; let chrome = null, sock = null;
 try {

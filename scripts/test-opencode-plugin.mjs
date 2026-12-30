@@ -29,6 +29,7 @@ import { ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesse
 // no lineage to the run). The exit's road ends the roots first too (a crash's or a signal's road); every end it had stays.
 const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { standInsOnly, pathWithout } from './lib/standin-reach.mjs';
 import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): the starts' own temp folder
@@ -60,6 +61,9 @@ const stubDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ocp-bin-'));
 const STUB = path.join(stubDir, 'opencode');
 fs.writeFileSync(STUB, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(MOCK)} "$@"\n`);
 fs.chmodSync(STUB, 0o755);
+// no real opencode is in reach of a serve or a hub of this suite (r19540): asked before anything is started
+const SERVE_ENV = { ...process.env, PATH: [stubDir, pathWithout(['opencode'])].join(':') };
+standInsOnly({ names: ['opencode'], searchPath: SERVE_ENV.PATH, roots: [stubDir] });
 const strays = new Set();   // the stand-in serves this process spawned, each by its handle
 const tmpDirs = new Set([stubDir]);
 // a gate that litters /tmp on every run is a gate people stop running
@@ -155,7 +159,7 @@ console.log('— ③ a REAL keeper driven by the plugin record');
   // same function cli-env passes
   let pm = null;
   const facts = serve.install({
-    dataDir: dir, command: () => STUB, env: () => ({ ...process.env }), log: null,
+    dataDir: dir, command: () => STUB, env: () => ({ ...SERVE_ENV }), log: null,
     // live:false — this leg drives the CONTROL SURFACE (enable/disable/replay);
     // the live lane is gated in test-opencode-s9, and arming it here would
     // fs.watch the store of whoever is running the suite.
@@ -212,7 +216,7 @@ console.log('— ③ a REAL keeper driven by the plugin record');
   for (let i = 0; i < 20 && alive(pid2); i++) await sleep(100);
   ok('uninstall() (the process-exit path) stops OUR child', !alive(pid2));
   const facts2 = serve.install({
-    dataDir: dir, command: () => STUB, env: () => ({ ...process.env }), log: null,
+    dataDir: dir, command: () => STUB, env: () => ({ ...SERVE_ENV }), log: null,
     // live:false — this leg drives the CONTROL SURFACE (enable/disable/replay);
     // the live lane is gated in test-opencode-s9, and arming it here would
     // fs.watch the store of whoever is running the suite.
@@ -250,7 +254,7 @@ console.log('— ③b the ops kill switch is authoritative over ADOPTION, not ju
   // SIGKILLed server hands over (no keeper attached, so nothing respawns it)
   const startOrphan = async () => {
     const port = await freePort();
-    const child = spawn(STUB, ['serve', '--port', String(port), '--hostname', '127.0.0.1', '--log-level', 'WARN'], { cwd: dir, env: { ...process.env }, stdio: 'ignore', detached: true });
+    const child = spawn(STUB, ['serve', '--port', String(port), '--hostname', '127.0.0.1', '--log-level', 'WARN'], { cwd: dir, env: { ...SERVE_ENV }, stdio: 'ignore', detached: true });
     strays.add(child); child.unref();
     for (let i = 0; i < 60; i++) { try { const r = await fetch(`http://127.0.0.1:${port}/global/health`); if (r.ok) break; } catch { } await sleep(200); }
     // the record a hub writes at the spawn tick carries the serve's BIRTH (start + bootId, every record since 2.369.242): the keeper ends
@@ -262,14 +266,14 @@ console.log('— ③b the ops kill switch is authoritative over ADOPTION, not ju
   // NEGATIVE CONTROL first: without the switch this very fixture IS adopted,
   // so the assert below is about the kill switch, not a broken fixture.
   delete process.env.VIBESPACE_OPENCODE_SERVE;
-  const fA = serve.install({ dataDir: dir, command: () => STUB, env: () => ({ ...process.env }), log: null, live: false, spawnImpl: () => { throw new Error('must not spawn — this leg only adopts'); }, autostart: () => serve.decideAutostart({ pluginWantsUp: true }) });
+  const fA = serve.install({ dataDir: dir, command: () => STUB, env: () => ({ ...SERVE_ENV }), log: null, live: false, spawnImpl: () => { throw new Error('must not spawn — this leg only adopts'); }, autostart: () => serve.decideAutostart({ pluginWantsUp: true }) });
   await fA.discover({});
   ok('(negative control) with no ops switch the recorded serve is ADOPTED, so the fixture is genuinely adoptable', fA.state().ready === true && fA.state().source === 'reused' && fA.state().pid === orphan.pid, fA.state());
   serve.uninstall();                       // leaves an ADOPTED serve alone (the next boot reuses it)
   ok('(setup) uninstall leaves the adopted process and its record alone', gateOf(alive(orphan.pid)) && verdictOf(fs.existsSync(recPath)));
 
   process.env.VIBESPACE_OPENCODE_SERVE = '0';
-  const fB = serve.install({ dataDir: dir, command: () => STUB, env: () => ({ ...process.env }), log: null, live: false, spawnImpl: () => { throw new Error('must not spawn under the ops switch'); }, autostart: () => serve.decideAutostart({ pluginWantsUp: true }) });
+  const fB = serve.install({ dataDir: dir, command: () => STUB, env: () => ({ ...SERVE_ENV }), log: null, live: false, spawnImpl: () => { throw new Error('must not spawn under the ops switch'); }, autostart: () => serve.decideAutostart({ pluginWantsUp: true }) });
   for (let i = 0; i < 60 && alive(orphan.pid); i++) await sleep(200);   // install() runs the ladder once — no discovery needed
   ok('VIBESPACE_OPENCODE_SERVE=0 STOPS the serve it inherited instead of adopting it, and clears the record', !alive(orphan.pid) && !fs.existsSync(recPath) && fB.state().ready === false, fB.state());
   ok('…so nothing is left running that the (correctly) locked panel could not stop', fB.state().pid === null && fB.state().source === null);
@@ -302,7 +306,7 @@ console.log('— ④ a REAL server: fresh = nothing spawned; enable/replay/disab
   // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): the hub starts through THE ONE SCRUB (the train's hub form), TMPDIR this suite's own folder
   const boot = (extraEnv = {}) => spawn(process.execPath, ['server.js'], {
     cwd: wt, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, HOME: HUB_HOME, PORT: String(PORT), VIBESPACE_PASSWORD: '', OPENCODE_CMD: STUB, VIBESPACE_OPENCODE_SERVE: '', ...extraEnv },
+    env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PATH: SERVE_ENV.PATH, HOME: HUB_HOME, PORT: String(PORT), VIBESPACE_PASSWORD: '', OPENCODE_CMD: STUB, VIBESPACE_OPENCODE_SERVE: '', ...extraEnv },
   });
   const waitReady = (p) => new Promise((res, rej) => {
     let out = '';
@@ -409,7 +413,7 @@ console.log('— ⑤ the first-use dialog in a real browser');
     for (const f of ['src', 'public', 'server.js', 'package.json']) execSync(`rm -rf ${wt}/${f} && cp -r ${REPO}/${f} ${wt}/${f}`);
     fs.symlinkSync(path.join(REPO, 'node_modules'), path.join(wt, 'node_modules'));
     // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): the hub starts through THE ONE SCRUB (the train's hub form), TMPDIR this suite's own folder
-    const srv = spawn(process.execPath, ['server.js'], { cwd: wt, stdio: 'ignore', env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, HOME: HUB_HOME, PORT: String(PORT), VIBESPACE_PASSWORD: '', OPENCODE_CMD: STUB, VIBESPACE_OPENCODE_SERVE: '' } });
+    const srv = spawn(process.execPath, ['server.js'], { cwd: wt, stdio: 'ignore', env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PATH: SERVE_ENV.PATH, HOME: HUB_HOME, PORT: String(PORT), VIBESPACE_PASSWORD: '', OPENCODE_CMD: STUB, VIBESPACE_OPENCODE_SERVE: '' } });
     const udd = `/tmp/vs-ocp-chrome-udd-${process.pid}`;
     // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
     const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${udd}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) });
