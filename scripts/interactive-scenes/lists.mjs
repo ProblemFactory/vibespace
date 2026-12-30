@@ -1,7 +1,7 @@
 // THE SECOND LOT: lists answered by keys: a model, an old conversation, the folder nobody trusts, the other choices of /rewind.
 import fs from 'node:fs';
 import path from 'node:path';
-import { boxOf, clearBox, idle, maybe, pick, read, seen, send } from '../lib/interactive-wanted.mjs';
+import { begun, boxOf, clearBox, idle, maybe, pick, read, seen, send } from '../lib/interactive-wanted.mjs';
 const command = async (a, name) => { await a.type(name); await a.rest(); a.key('enter'); await maybe(a, a.dialog, 5000); await a.rest(); };
 const answers = { model: ({ u }) => [{ text: `answer to ${u.slice(-12)}` }] };
 
@@ -23,7 +23,7 @@ export const conversation = {
     await send(a, 'and now'); await idle(a); await seen(a, 'next'); a.verdict('the model reads the old words and not the new ones', read(a, 'the old words', true) && !read(a, 'the new words', true));
   },
 };
-export const noTrust = { trusted: false, async drive(a) { await maybe(a, () => a.has(/^Enter y\/n:/)); await a.rest(); a.snap('trust'); await a.type('n'); await a.rest(); a.snap('letter'); a.key('enter'); a.verdict('n leaves', await a.gone()); a.verdict('no call came', a.calls.length === 0); } };
+export const noTrust = { trusted: false, async drive(a) { await begun(a, () => a.has(/^Enter y\/n:/)); await a.rest(); a.snap('trust'); await a.type('n'); await a.rest(); a.snap('letter'); a.key('enter'); a.verdict('n leaves', await a.gone()); a.verdict('no call came', a.calls.length === 0); } };
 export const rewinds = {
   ...answers,
   async drive(a) {

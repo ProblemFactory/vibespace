@@ -1,5 +1,5 @@
 // THE SECOND LOT: the starts of a conversation: an old one opened again, a branch of it, every permission mode, a person's own settings that close our calls, their status line.
-import { asks, bash, boxOf, idle, maybe, pick, colour, read, seen, send } from '../lib/interactive-wanted.mjs';
+import { asks, bash, begun, boxOf, idle, maybe, pick, colour, read, seen, send } from '../lib/interactive-wanted.mjs';
 const ID = '10b1c520-0000-4000-8000-0000000000a1', NEXT = '10b1c520-0000-4000-8000-0000000000a2', make = bash('touch o.txt && echo ran-o');
 const evs = (a) => [...new Set(a.calls.map((c) => c.ev))].join(', ');
 
@@ -11,7 +11,7 @@ const before = {
 const again = (args, id) => ({
   before, args, model: () => [{ text: 'a new answer' }],
   async drive(a) {
-    await maybe(a, () => a.came('SessionStart').length); await maybe(a, () => boxOf(a) !== null); await a.pause(1000); await seen(a, 'opened'); const c = a.came('SessionStart')[0]; a.verdict('our first call comes', !!c); if (!c) return;
+    await begun(a, () => a.came('SessionStart').length); await begun(a, () => boxOf(a) !== null); await a.pause(1000); await seen(a, 'opened'); const c = a.came('SessionStart')[0]; a.verdict('our first call comes', !!c); if (!c) return;
     a.verdict('it says resume', c.body.source === 'resume'); a.verdict('the conversation has the id we named', c.body.session_id === id); a.verdict('its record names the same one', (a.record() || {}).sessionId === id);
     await send(a, 'new words'); await idle(a); await seen(a, 'next'); a.verdict('the model reads the old words', read(a, 'the first old words', true) && read(a, 'the second old words', true)); a.verdict('the calls name the same conversation', a.calls.every((x) => x.body.session_id === id));
   },
@@ -22,8 +22,8 @@ export const resume = again(['--permission-mode', 'default', '--resume', ID], ID
 const start = (mode, more = {}) => ({
   args: ['--permission-mode', mode], model: ({ u }) => (/go make$/.test(u) ? [make] : /go question$/.test(u) ? [colour] : [{ text: 'done with it' }]),
   async drive(a) {
-    a.onCall('PermissionRequest', () => a.HOLD); await maybe(a, () => a.has(/^\$/) || a.has(/^(?:Select with numbers|Enter y\/n:)/)); await a.pause(1200); await seen(a, 'start');
-    if (boxOf(a) === null) { a.verdict('a page stands before the start', true); await pick(a, /accept|yes|continue/i, 'page-number'); await maybe(a, () => boxOf(a) !== null); await a.pause(1200); await seen(a, 'behind-the-page'); }
+    a.onCall('PermissionRequest', () => a.HOLD); await begun(a, () => a.has(/^\$/) || a.has(/^(?:Select with numbers|Enter y\/n:)/)); await a.pause(1200); await seen(a, 'start');
+    if (boxOf(a) === null) { a.verdict('a page stands before the start', true); await pick(a, /accept|yes|continue/i, 'page-number'); await begun(a, () => boxOf(a) !== null); await a.pause(1200); await seen(a, 'behind-the-page'); }
     a.verdict('the call SessionStart came', a.came('SessionStart').length > 0);
     for (const x of ['make', 'question']) {
       const n = a.came('PermissionRequest').length, ends = a.came('Stop').length; if (!await send(a, `go ${x}`)) continue; await maybe(a, () => a.came('PermissionRequest').length > n || a.dialog() || a.came('Stop').length > ends, 5000); await a.pause(600); await seen(a, x);

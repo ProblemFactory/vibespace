@@ -24,6 +24,7 @@
 //     notes k · escNote k the row «again to exit», and the row «again to clear», stand k times as long
 //     tries k · lastTry n the waits behind a fault of the model take k times as long, their words unchanged; the n-th of them never ends
 //     effortGoes ms       the row about the effort goes then, not after ten seconds (what a slow machine sees)
+//     startLate ms        it begins so much later, by no clock of its own: what a loaded machine makes of a start
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -948,4 +949,4 @@ export function runFake({ argv = process.argv.slice(2), env = process.env, stdin
   startWords(); pages(); write((S.started ? '\x1b]0;✳ Claude Code\x07' : '') + QUESTIONS); touched();
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) runFake();
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) { const late = (JSON.parse(process.env.FAKE_INTERACTIVE || '{}').faults || {}).startLate; if (late) setTimeout(runFake, late); else runFake(); }

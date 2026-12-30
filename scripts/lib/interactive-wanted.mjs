@@ -20,6 +20,9 @@ export async function maybe(a, f, ms = 8000) {
   while (!f()) { if (a.exit() || a.now() > end) return !!f(); await a.sleep(a.real ? 25 : 4); }
   return true;
 }
+/** …for what a start brings: its first page or its box. A PROGRAM BEGINS ON THE MACHINE'S TIME, whatever clock the scene runs by: the stand-in's is ten times as fast, and of eight seconds a loaded machine had 0.8 left for a whole start
+ *  (red twice in a public run, 12-30: every row was there a moment later, only the word that it had come was not). So this wait is as long on the stand-in as on the program; it is over as soon as it is there, or the program has ended */
+export const begun = (a, f, ms = 8000) => maybe(a, f, ms / Math.max(a.pace, 0.1));
 /** … and the screen behind it, once nothing moves */
 export async function seen(a, name, f, ms) { const came = f ? await maybe(a, f, ms) : true; if (!a.exit()) await a.rest(); a.snap(name); return came; }
 const status = (a) => (a.record() || {}).status || '';
