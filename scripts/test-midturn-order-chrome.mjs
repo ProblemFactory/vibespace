@@ -860,6 +860,10 @@ if (!ok(!!created6, '⑪ a second Antigravity chat (its slow turn held by its ow
 else {
   OPEN = { sid: created6.sessionId, name: 'midturn agy stopped', cwd: cwd6, backend: 'antigravity' };
   ok(verdictOf((await open()).ok), '⑪ its window opened live');
+  // `open()` names no conversation (a press on a card does): the window learns it from the next list the page takes in, within one poll of
+  // 5 s. The end below comes within half a second; a window that ends before that list knows no conversation to resume, and then its words
+  // rightly name none (undelivered-acts.js `nameless`) — a first-try red of 2026-12-30. This scene is about one that does know
+  ok(verdictOf(await until(() => ev(`!!(window.__mto.winInfo._openSpec || {}).backendSessionId`), 15000)), '⑪ the window knows its conversation by its own id (the page\'s next list told it)');
   await typeSend('U2K slow a long turn');
   ok(verdictOf(await until(async () => u2At(await u2Rows(), 'U2K') >= 0 && (await streaming()), 15000)), '⑪ its turn runs (held)', u2Tags(await u2Rows()));
   await typeSend('U2Q a message left waiting');
