@@ -28,11 +28,12 @@ const path = require('path');
 const { installOf } = require('../day-one.js');
 const { npmOwnerOf } = require('../cli-update-plan.js');
 
-// NO INSTALL COMMAND STANDS HERE UNTIL IT WAS READ AT THE VENDOR'S PAGE AND RUN ONCE (主开发 r19485): a wrong package name installs a stranger's program. The name
-// is read (r19490: opencode.ai/docs and the npm registry, 2026-12-29); the one run is still to come. Until then the page opens the vendor's page in the button's place.
-// The button is this one line: install: 'npm install -g @opencode/cli@latest'
+// NO INSTALL COMMAND STANDS HERE UNTIL IT WAS READ AT THE VENDOR'S PAGE AND RUN ONCE (主开发 r19485): a wrong package name installs a stranger's program. Until then it is
+// null, and the page opens the vendor's page in the button's place. OPENCODE'S: read at opencode.ai/docs and at the npm registry on 2026-12-29 (r19490), with its install script
+// on 2026-12-30, and run once for real that day in a folder and a home made for it (r19723): it ended well after seven seconds, v2.7.0 stood behind the word `opencode`, and
+// nothing was left running. Beside a copy of the older package npm refuses it, for both want that word: a row that has such a copy draws no button of an install
 const ROWS = Object.freeze({
-  opencode: Object.freeze({ install: null, page: 'https://opencode.ai/docs/', pkg: '@opencode/cli', old: Object.freeze(['opencode-ai']),
+  opencode: Object.freeze({ install: 'npm install -g @opencode/cli@latest', page: 'https://opencode.ai/docs/', pkg: '@opencode/cli', old: Object.freeze(['opencode-ai']),
     ways: Object.freeze({ 0: Object.freeze({ signIn: 'opencode auth login', offers: null }), 2: Object.freeze({ signIn: 'opencode auth login --standalone', offers: Object.freeze(['OpenAI', 'Claude Agent']) }) }) }),
 });
 /** its sign-in, by the version that stands there → { signIn, offers }. From version 2 on OpenCode's plain one begins the background server that its programs share, and leaves it behind when the terminal is gone; with
@@ -59,7 +60,7 @@ function frontIsACommand(text) {
  *  @param {() => Map<string, object>} [o.sessions] the hub's live conversations and terminals
  *  @param {(id: string, path: string) => Promise<string|null>} [o.versionOf] what a program says of itself (src/server/cli-update.js versionLineOf)
  *  @param {() => Promise<void>} [o.pids] a fresh look at the numbers of the terminals' programs (server.js refreshWebuiPids): asked where one is not known
- *  @param {object} [o.table] the rows (a suite hands its own: no install stands in the product's)
+ *  @param {object} [o.table] the rows (a suite may hand its own)
  *  @param {number} [o.lookMs] how long a look may wait for a version */
 function create({ sessions = () => new Map(), versionOf = (id, p) => require('./cli-update.js').versionLineOf(id, p), table = ROWS, pids = async () => { }, now = Date.now, lookMs = READ_MS,
   realOf = (p) => fs.promises.realpath(p), readStat = (pid) => fs.promises.readFile(`/proc/${pid}/stat`, 'utf8'), fileOf = async (p) => { const real = await realOf(p), st = await fs.promises.stat(real); return `${real}|${st.ino}|${st.size}|${st.mtimeMs}`; } } = {}) {

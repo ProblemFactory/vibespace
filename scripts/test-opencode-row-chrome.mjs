@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // lane bl-design (row B-6631, 主开发 r19485 / r19490): OPENCODE'S ROW IN MANAGE AGENTS, AS A PERSON MEETS IT. A hub of a copy of this tree on scratch folders, whose login shell is a
-// scratch one, a desktop and a phone in headless Chrome. The «install» is the suite's own script, that waits for a word and then fails, or lays a stand-in under the program's name
-// into a scratch npm folder: nothing is fetched, no real program is started.
-//   ① not here: the row stands with its button; as it ships, with no command known, the vendor's page stands in the button's place. No accounts under it, no «not logged in»
+// scratch one, a desktop and a phone in headless Chrome. The install runs the very command that ships, and meets the suite's own `npm`: a
+// script that knows this one command, waits for a word and then fails, or lays a stand-in under the program's name into a scratch npm folder: nothing is fetched, no real program is started.
+//   ① not here: the row stands with its button, whose tip is that command; with no command known the vendor's page stands in the button's place. No accounts under it, no «not logged in»
 //   ② Install pressed: a terminal that a person sees; the row says that it is being installed, on this page, on the phone, and on the page that was loaded again
 //   ③ the ✕ of that terminal asks, and a no keeps it and its install   ④ it fails: the row says where to look, and offers it once more
 //   ⑤ once more: the terminal of the one that failed closes at once; a second screen closes the window of the one that runs, its install lives on, and its row shows the terminal again. It works: the row has its version, says
@@ -35,14 +35,15 @@ armWatchdog({ capMs: 300e3, exit: (c) => process.exit(c) });
 // ── the machine: a login shell of its own that finds what lies in the scratch npm folder; a stand-in program; a script in the place of the install ──
 const GO = path.join(ROOT, 'go'), word = (w) => { fs.writeFileSync(GO + '.part', w); fs.renameSync(GO + '.part', GO); }, RAN = path.join(ROOT, 'ran.log'), sh = (file, text) => fs.writeFileSync(file, `#!/bin/sh\n${text}`, { mode: 0o755 }), pkgBin = (pkg) => path.join(NPM, 'lib/node_modules', pkg, 'bin/opencode');
 for (const pkg of ['@opencode/cli', 'opencode-ai']) { fs.mkdirSync(path.dirname(pkgBin(pkg)), { recursive: true }); sh(pkgBin(pkg), `[ "$1" = --version ] && { echo 9.9.1; exit 0; }\necho "$*" >> '${RAN}'\necho 'Add a provider (the stand-in of the suite)'\nread -r answer\n`); }
-sh(path.join(BIN, 'get-opencode'), `echo 'fetching the program'\nwhile [ ! -f '${GO}' ]; do sleep 0.2; done\nword=$(cat '${GO}'); rm -f '${GO}'\n[ "$word" = fail ] && { echo 'error: the folder is not yours to write' >&2; exit 1; }\nln -sf '${pkgBin('@opencode/cli')}' '${path.join(BIN, 'opencode')}'\necho 'added 1 package'\n`);
+const CMD = 'npm install -g @opencode/cli@latest', ASKED = path.join(ROOT, 'asked.log'), npmAsked = () => (fs.existsSync(ASKED) ? fs.readFileSync(ASKED, 'utf8').trim().split('\n') : []).filter((x) => x.includes('install'));
+sh(path.join(BIN, 'npm'), `echo "npm $*" >> '${ASKED}'\n[ "npm $*" = '${CMD}' ] || { echo 'the npm of the suite knows one command' >&2; exit 64; }\necho 'fetching the program'\nwhile [ ! -f '${GO}' ]; do sleep 0.2; done\nword=$(cat '${GO}'); rm -f '${GO}'\n[ "$word" = fail ] && { echo 'error: the folder is not yours to write' >&2; exit 1; }\nln -sf '${pkgBin('@opencode/cli')}' '${path.join(BIN, 'opencode')}'\necho 'added 1 package'\n`);
 fs.mkdirSync(path.join(ROOT, 'shell')); const LOGIN = path.join(ROOT, 'shell/bash');
 sh(LOGIN, `PATH='${BIN}':/usr/bin:/bin; export PATH; PS1='$ '; export PS1\nwhile [ $# -gt 0 ]; do case "$1" in -c) shift; exec /bin/bash --norc --noprofile -c "$1";; *) shift;; esac; done\nexec /bin/bash --norc --noprofile -i\n`);
 for (const f of ['src', 'public', 'server.js', 'package.json', 'data/bin']) fs.cpSync(path.join(repo, f), path.join(wt, f), { recursive: true });
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 fs.writeFileSync(path.join(wt, 'src/lib/build-version.js'), `export const BUILD_VERSION = ${J(require(path.join(repo, 'package.json')).version)};\n`);
-// the copy's three words: the suite's install command, a shorter youth of a terminal, and the version by the stand-in's own word (the real reader starts no program under the suites' belt)
-{ const f = path.join(wt, 'src/server/harness-setup.js'); let s = fs.readFileSync(f, 'utf8'); s = s.replace(/opencode: Object\.freeze\(\{ install: [^,]+,/, "opencode: Object.freeze({ install: 'get-opencode',"); if (!s.includes("install: 'get-opencode',")) throw new Error('the row of the copy has no install command');
+// the copy's two words: a shorter youth of a terminal, and the version by the stand-in's own word (the real reader starts no program under the suites' belt)
+{ const f = path.join(wt, 'src/server/harness-setup.js'); let s = fs.readFileSync(f, 'utf8');
   s = anchored(s, 'const YOUNG_MS = 15 * 1000;', 'const YOUNG_MS = 4 * 1000;', 'a shorter youth'); s = anchored(s, "versionOf = (id, p) => require('./cli-update.js').versionLineOf(id, p),", "versionOf = async () => '9.9.1',", 'the stand-in\'s version'); fs.writeFileSync(f, s); }
 const env = { ...strippedEnv(), ...VNC_ENV, HOME: home, SHELL: LOGIN, PATH: [BIN, path.join(wt, 'data/bin'), path.dirname(process.execPath), '/usr/bin', '/bin'].join(':'), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' };
 for (const k of ['CLAUDE_CMD', 'CODEX_CMD', 'OPENCODE_CMD']) delete env[k];
@@ -80,14 +81,15 @@ const has = (s, ...words) => !!s && words.every((w) => s.text.includes(w) || s.a
 
 console.log('① not here');
 const A = await page(1280, 860); ok(!!await A.load(), 'a page of the hub stands');
-await A.ev(`(() => { const f = window.fetch; window.__ships = true; window.fetch = async (u, o) => { const r = await f(u, o); if (!window.__ships || !String(u).startsWith('/api/backend-status') || String(u).includes('only=')) return r; const d = await r.json(); if (d.opencode) d.opencode.setup = { ...d.opencode.setup, install: null }; return new Response(JSON.stringify(d), { status: r.status, headers: { 'Content-Type': 'application/json' } }); }; return 1; })()`);
-const ships = await A.agents(); ok(has(ships, 'OpenCode', '未安装', '如何安装') && !ships.acts.includes('安装'), '① with no command known the row stands, with the vendor\'s page in the button\'s place', ships); await A.shot('ships');
-await A.ev('(() => { window.__ships = false; return 1; })()'); const absent = await A.agents(`(s) => s.acts.includes('安装')`);
-ok(has(absent, 'OpenCode', '未安装', '安装', '（登录 shell）找不到') && !absent.below && !absent.text.includes('未登录') && absent.under.length === 0 && !absent.wide, '① with one it can be installed; nobody says «not logged in», and no accounts stand under it', absent); await A.shot('absent');
+await A.ev(`(() => { const f = window.fetch; window.__bare = true; window.fetch = async (u, o) => { const r = await f(u, o); if (!window.__bare || !String(u).startsWith('/api/backend-status') || String(u).includes('only=')) return r; const d = await r.json(); if (d.opencode) d.opencode.setup = { ...d.opencode.setup, install: null }; return new Response(JSON.stringify(d), { status: r.status, headers: { 'Content-Type': 'application/json' } }); }; return 1; })()`);
+const bare = await A.agents(); ok(has(bare, 'OpenCode', '未安装', '如何安装') && !bare.acts.includes('安装'), '① with no command known the row stands, with the vendor\'s page in the button\'s place', bare); await A.shot('no-command');
+await A.ev('(() => { window.__bare = false; return 1; })()'); const absent = await A.agents(`(s) => s.acts.includes('安装')`);
+ok(has(absent, 'OpenCode', '未安装', '安装', '（登录 shell）找不到') && !absent.below && !absent.text.includes('未登录') && absent.under.length === 0 && !absent.wide, '① as it ships it can be installed; nobody says «not logged in», and no accounts stand under it', absent); await A.shot('absent');
+const tip = await A.ev(`${BTN('install')}?.title`); ok(tip === CMD && npmAsked().length === 0, '① its tip is the command that it will run, and nothing ran yet', { tip, asked: npmAsked() });
 
 console.log('② being installed');
 ok(await A.press(BTN('install')) && !!await A.until(`${TERMS}.length === 1`, 200), '② its button opens a terminal that a person sees');
-const begun = await hubSays((v) => v && v.runs === true); ok(!!begun, '② the hub knows that an install stands', begun); await A.until(`${TERMS}[0].element.textContent.includes('fetching')`, 60); await A.shot('install-window');
+const begun = await hubSays((v) => v && v.runs === true); ok(!!begun, '② the hub knows that an install stands', begun); await A.until(`${TERMS}[0].element.textContent.includes('fetching')`, 60); for (let i = 0; i < 60 && !npmAsked().length; i++) await sleep(150); ok(J(npmAsked()) === J([CMD]), '② that terminal ran exactly this command, once', npmAsked()); await A.shot('install-window');
 const mine = await A.agents(); ok(has(mine, '正在终端窗口里安装', '装好了，重新检查') && !mine.acts.includes('安装') && !mine.text.includes('找不到'), '② the row says that it is being installed, and offers no second one; nothing beside it says that the shell does not find it', mine); await A.shot('installing');
 const P = await page(390, 844, { phone: true }); ok(!!await P.load(), '② a phone'); const there = await P.agents(); ok(has(there, '正在终端窗口里安装') && !there.wide, '② the phone, that pressed nothing, says the same, and its words stay on the page', there); await P.shot('installing-phone');
 await sleep(4500); const old = await installs(); ok(!!old && old.runs === true, '② past its youth it is known by who has the front of its terminal', old);
@@ -113,7 +115,7 @@ ok(J(shut) === J([true, true, false]) && !!lives && lives.runs === true && !!sti
 const away = await A.agents(); ok(has(away, '正在终端窗口里安装', '显示终端') && await A.press(BTN('show')) && !!await A.until(`${TERMS}.length === 1`, 200), '⑤ …and from its row the terminal is shown again', away);
 word('ok'); ok(!!await hubSays((v) => v && v.runs === false) && fs.existsSync(path.join(BIN, 'opencode')), '⑤ its command is over, and the program lies there');
 await A.agents(); await A.press(RECHECK); const here = await A.until(`(() => { const r = ${ROW}; const s = r && ${SEEN}; return s && s.text.includes('已安装') ? s : null; })()`, 200);
-ok(has(here, '9.9.1', '自己保管登录', '在终端里登录', '更新', '重新检查') && here.under.length === 0 && !here.acts.includes('安装'), '⑤ installed: its version, what cannot be seen, its own sign-in, «Update» and a look anew', here); await A.shot('here');
+ok(has(here, '9.9.1', '自己保管登录', '在终端里登录', '更新', '重新检查') && here.under.length === 0 && !here.acts.includes('安装'), '⑤ installed: its version, what cannot be seen, its own sign-in, «Update» and a look anew', here); ok(J(npmAsked()) === J([CMD, CMD]), '⑤ npm was asked twice in all, by the two presses, each time for this alone', npmAsked()); await A.shot('here');
 const pHere = await P.agents(`(s) => s.text.includes('已安装')`); ok(has(pHere, '自己保管登录') && !pHere.wide, '⑤ the phone the same', pHere); await P.shot('here-phone');
 await shutAgents();
 
@@ -123,7 +125,7 @@ await A.press(`${DIALOG}.querySelector('.btn-create')`); let ran = ''; for (let 
 
 console.log('⑦ an old copy');
 fs.rmSync(path.join(BIN, 'opencode')); fs.symlinkSync(pkgBin('opencode-ai'), path.join(BIN, 'opencode'));
-const aged = await A.agents(`(s) => s.text.includes('旧版')`); ok(has(aged, '装的是旧版', `npm uninstall -g --prefix ${NPM} opencode-ai`, '如何安装') && !aged.acts.includes('更新') && aged.acts.length > 2 && aged.below, '⑦ it says what to do first, and has no «Update»; its buttons stand under the words', aged); await A.shot('old-copy');
+const aged = await A.agents(`(s) => s.text.includes('旧版')`); ok(has(aged, '装的是旧版', `npm uninstall -g --prefix ${NPM} opencode-ai`, '如何安装') && !aged.acts.includes('更新') && !aged.acts.includes('安装') && aged.acts.length > 2 && aged.below, '⑦ it says what to do first, and has no «Update» and no «Install», which npm would refuse beside it; its buttons stand under the words', aged); await A.shot('old-copy');
 const pAged = await P.agents(`(s) => s.text.includes('旧版')`); ok(has(pAged, `npm uninstall -g --prefix ${NPM} opencode-ai`) && !pAged.wide, '⑦ the phone the same: the long command breaks, and stays on the page', pAged); await P.shot('old-copy-phone');
 ok(errors.length === 0, 'no page threw', errors.slice(0, 3));
 report();
