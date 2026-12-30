@@ -43,7 +43,7 @@ import { linkedHtml, segmentText, maskedLinkNote, maskedNoteOf } from './foryou-
 import { cardWords, progressWords } from './app-card-model.js'; // design 009: THE words of an app install's one card (PURE)
 import { attachDictation, voiceField } from './voice-input.js'; // lane voice-everywhere: the microphone on every message box
 import { buttonsOf, buttonsNoteOf, endWordsOf, plainWordsOf, receiptWords, recordTail, savingWords, settledWords } from '../foryou-actions.js';   // lane queued-is-not-woke: a row's declared buttons
-import { decidedStamp, PERSON_DECIDES, closersOf, doorOf, isParkedAsk, isHidden, expiryWords, isDecisionRow, grantWords, verbsOf, runCardOf, runStripOf, factsDroppedWords, deadlineOf, endOf, ruledOf } from '../foryou-actions.js'; // PURE (lane wake-approve-card): THE decided stamp «approved by you · 09:41» — one spelling with the chat card; r3: the closers a row draws, a pointer's hide, a wake ask's lifetime
+import { decidedStamp, PERSON_DECIDES, closersOf, doorOf, wayOf, hideSaysOf, wrapsWhole, isParkedAsk, isHidden, expiryWords, isDecisionRow, grantWords, verbsOf, runCardOf, runStripOf, factsDroppedWords, deadlineOf, endOf, ruledOf } from '../foryou-actions.js'; // PURE (lane wake-approve-card): THE decided stamp «approved by you · 09:41» — one spelling with the chat card; r3: the closers a row draws, a pointer's hide, a wake ask's lifetime
 import { fieldWhole } from '../inbox-origin.js'; // PURE: batch 47's cure — only the AGENT's own ask (isAsk: via 'ask', vibespace-ask) has whole words; B-76dc: fieldWhole = the ONE answer every surface asks
 import { isSecretAsk, takesSecret, secretBoxEl, loginBoxTeam } from './vault-paste-box.js'; // lane vault-paste-request: an agent's request for a secret — its masked paste box (kept across repaints, like the reply box)
 import { pressVerdict as settingPressVerdict, isProposable, isSettingChange, holdIsLive, PROPOSABLE } from '../ask-setting.js'; // PURE (CJS, lane setting-doors pick 2): an ask that PROPOSES one change of one setting — THE verdict the card draws (the hub judges it again)
@@ -204,7 +204,7 @@ const exitAskHtml = (i, t) => (i && i.action && i.action.type === 'exit-run-ask'
 /** A row that DECLARES its buttons (foryou-actions buttonsOf — lane queued-is-not-woke's messages-waiting: Open the conversation) — drawn
  *  from the registry's fields; the press runs through runAction's ONE generic door. */
 const rowButtonsHtml = (i, t) => { const bs = i && i.action ? buttonsOf(i.action.type) : null; if (!bs) return ''; const note = buttonsNoteOf(i.action.type);
-  return `<div class="ut-exit-answer ut-row-buttons${bs.some((b) => b.door === 'jump') ? ' ut-row-jump' : ''}">${bs.map((b) => `<button type="button" class="ut-act ut-action-exit" data-answer="${escHtml(b.answer)}" title="${escHtml(t(b.title))}">${escHtml(t(b.label))}</button>`).join('')}</div>`
+  return `<div class="ut-exit-answer ut-row-buttons${bs.some((b) => b.door === 'jump') ? ' ut-row-jump' : ''}">${bs.map((b) => `<button type="button" class="ut-act ut-action-exit${b.armed ? ' ut-armed' : ''}" data-answer="${escHtml(b.answer)}" title="${escHtml(t(b.title))}">${escHtml(t(b.label))}</button>`).join('')}</div>`
     + (note ? `<div class="ut-exit-note">${escHtml(t(note))}</div>` : ''); };
 /** lane mask-value-shape r6 (m7): the note of a masked run in a VERBATIM command — a block after it, never inside it ('' when none). */
 const planNoteHtml = (detail, t) => { const n = maskedNoteOf(String(detail || ''), t); return n ? `<div class="masked-link-note">${escHtml(n)}</div>` : ''; };
@@ -718,7 +718,7 @@ function partsOf(entry, ctx) {
   const dline = resolved ? null : deadlineOf(i, { t, now: hubNow(), clock: hubClock() }); // r7 addendum: its deadline — r8: at the HUB's time; it never withdraws an answer (the producer's settle does)
   // lane lark-refresh-stall r2 (acceptance r1's shots: desktop cut «…飞书的一…», phone 390 «…卡住了 8…» — the number itself): a row
   // whose words carry a CAUSE (`{cause}` — a words param: a dead sign-in's) WRAPS whole, folded or not
-  const wraps = !!(i && !i.clearedAt && i.i18n && i.i18n.text && i.i18n.text.params && i.i18n.text.params.cause && typeof i.i18n.text.params.cause === 'object');
+  const wraps = (!!i && !i.clearedAt && wrapsWhole(i)) || !!(i && !i.clearedAt && i.i18n && i.i18n.text && i.i18n.text.params && i.i18n.text.params.cause && typeof i.i18n.text.params.cause === 'object');
   const cls = 'ut-item' + (notice ? ' ut-item-notice' : '') + (resolved ? ' ut-item-resolved' : '') + (resolved && !tail ? ' ut-item-inplace' : '') + (i && i.clearedAt ? ' ut-item-cleared' : '') + (wraps ? ' ut-item-wraps' : '');
   const card = isAppCard(i) ? i.card : null; // design 009: an app install's ONE card (a cleared item has none left)
   const lang = typeof ctx.lang === 'function' ? ctx.lang() : (ctx.lang || 'en');
@@ -792,7 +792,7 @@ function partsOf(entry, ctx) {
   // row B-1c52: one door, one name: where the row declares the button that goes there (a terminal's), the trailing door says that button's word
   const jump = isParkedAsk(i) ? (buttonsOf(i.action.type) || []).find((b) => b.door === 'jump') : null;
   const parkedGo = jump ? t(jump.label) : isParkedAsk(i) ? t('Open the conversation and answer') : '';
-  const rowDoor = doorOf(i);
+  const rowDoor = wayOf(i);
   // ui-words: the door's verb is an i18nKey its registry row declares (foryou-actions.js open-outbox `door`), never a stored value
   const go = (notice || entry.band) && rowDoor ? `<button type="button" class="ut-go ut-go-door" title="${escHtml(t(rowDoor.title || rowDoor.verb))}" aria-label="${escHtml(t(rowDoor.verb))}" data-label="${escHtml(t(rowDoor.verb))}">${UI_ICONS.external}</button>`
     : notice || entry.band ? `<button type="button" class="ut-go${parkedGo ? ' ut-go-answer' : ''}" title="${escHtml(parkedGo || t('Go to this session'))}" aria-label="${escHtml(parkedGo || t('Go to this session'))}" data-label="${escHtml(parkedGo || tc('inbox', 'Chat'))}">${UI_ICONS.chat}</button>` : '';
@@ -814,7 +814,7 @@ function partsOf(entry, ctx) {
     : `<span class="ut-actions">${actionBtnHtml(i, t)}${reauthBtnHtml(i, t)}${takeoverBtnHtml(i, t)}${rs.show ? `<button type="button" class="ut-act ut-reply-btn" aria-label="${escHtml(t('Reply'))}" data-label="${escHtml(t('Reply'))}">${UI_ICONS.reply}</button>` : ''}${view}`
       + (closers.includes('done') ? `<button class="ut-act ut-done" title="${escHtml(i.open && i.open.done ? t(i.open.done) : t('Handled — mark done'))}" data-label="${escHtml(t('Mark done'))}">✓</button>` : '') // lane foryou-plugin-notices: a door's `done` = what this ✓ does (the plugin applies it)
       + (closers.includes('dismiss') ? `<button class="ut-act ut-dismiss" title="${escHtml(t('Dismiss (not going to act on this)'))}" data-label="${escHtml(tc('inbox', 'Dismiss'))}">✕</button>` : '')
-      + (closers.includes('hide') ? `<button class="ut-act ut-dismiss ut-hide" title="${escHtml(t('Hide — decides nothing; what it points at stays open in the conversation'))}" data-label="${escHtml(isParkedAsk(i) ? t('Stop reminding (the conversation stays paused)') : t('Hide'))}">✕</button>` : '') + '</span>';
+      + (closers.includes('hide') ? `<button class="ut-act ut-dismiss ut-hide" title="${escHtml(t(hideSaysOf(i)))}" data-label="${escHtml(isParkedAsk(i) ? t('Stop reminding (the conversation stays paused)') : t('Hide'))}">✕</button>` : '') + '</span>';
   // the deadline line's words, accent and state move every second (the ticker's) — the signature reads its facts only
   const sigBody = (deadline ? body.replace(deadline, deadline.replace(/>[^<]*<\/div>$/, '></div>').replace(/ ut-deadline-warn| data-state="[^"]*"/g, '')) : body)
     .replace(/ name="(ut-ak-reach-[^"]*)-\d+" value="(\w+)"(?: checked)?/g, ' name="$1" value="$2"') // r11: a copy's own group and the pick are no change of the row (a pick never repaints the radio under the person)

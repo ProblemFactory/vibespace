@@ -382,7 +382,7 @@ export function installUserTodos(app) {
   };
   const armExitButtons = (root = document) => {
     const now = performance.now();
-    for (const b of root.querySelectorAll('.ut-action-endprop, .ut-action-exit.ut-exit-allow, .ut-action-proposal.ut-proposal-approve, .ut-team-alone, .ut-action-app.ut-app-install, .ut-action-grant, .ut-action-setting, .ut-secret-save')) {   // lane login-request-card (piece 3b): + the proposal card's two // lane browser-propose: an Approve is armed the same way; design 009: so is a card's one-click Install; lane setting-doors pick 2: so is a proposed change's one button
+    for (const b of root.querySelectorAll('.ut-action-endprop, .ut-action-exit.ut-exit-allow, .ut-armed, .ut-action-proposal.ut-proposal-approve, .ut-team-alone, .ut-action-app.ut-app-install, .ut-action-grant, .ut-action-setting, .ut-secret-save')) {   // lane login-request-card (piece 3b): + the proposal card's two // lane browser-propose: an Approve is armed the same way; design 009: so is a card's one-click Install; lane setting-doors pick 2: so is a proposed change's one button
       stampArm(b, now);
       armed.add(b);
     }
@@ -1229,6 +1229,10 @@ export function installUserTodos(app) {
       armExitButtons();
       const pv = pressVerdict({ since: exitBtn._armSince ?? null, now: performance.now() });
       if (!pv.ok) { showToast(t('That Allow moved under the pointer just now — read it, then press it again'), { type: 'warn' }); return; }
+    }
+    if (exitBtn && exitBtn.classList.contains('ut-armed')) {   // .468: a declared button that decides (foryou-actions `armed`): the row above it may have shrunk under the second half of a double click
+      armExitButtons();
+      if (!pressVerdict({ since: exitBtn._armSince ?? null, now: performance.now() }).ok) { showToast(t('That button moved under the pointer just now — read it, then press it again'), { type: 'warn' }); return; }
     }
     if (exitBtn) {
       // lane-pairing ⑥: an exit's "ask me" answered where it appears (Allow / Deny)

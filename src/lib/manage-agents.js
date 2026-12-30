@@ -29,6 +29,7 @@ import { SETTINGS_SCHEMA } from './settings-schema.js';
 import { markLandedOnSave, carryUnsaved, agoText, api, copyText, createModalShell, escHtml, estDisplayPair, fetchJson, showConfirmDialog, showContextMenu, showInputDialog, showToast, readAnswer, uiScale, usageDoorWords } from './utils.js';
 import { reloginAskHtml, reloginDoneHtml, reloginMenuItems, reloginPress } from './relogin-ask.js';   // a held sign-in's question and its two answers, on lines of their own under the row
 export { reloginAskHtml, reloginDoneHtml };
+import { placeKeeper } from './keep-place.js';   // the form drawn anew stays where it is read (.468)
 import { accountsWithTails, withHostKeyTail, tailOf } from './account-tails.js'; // B-ba7d (B-ee0a: a paired machine's CLI-key tail too): the roster's own read of the accounts, the person's tails laid on
 import { cliWhereWords, remoteCliWhereWords } from './cli-missing-dialog.js'; // lane cli-shell-truth: the census line (where the login shell found each CLI)
 import { ownProgramView, signInWords, installAgainWords } from './own-program-row.js'; // row B-6631: a program that keeps its own sign-ins (OpenCode)
@@ -898,7 +899,7 @@ export function sayHostFoldUnjudged(hostId, r) {
 }
 const markTryAnswering = new Set();   // the owner's ruling of 2026-12-03: the rows whose mark-try press is out (one press at a time)
 export function subIdentHtml(a, { email = '', hostSub = false, hostTag = '', local = true } = {}) {
-  if (a && a.reloginAsk && local) return escHtml((a.reloginAsk.was && a.reloginAsk.was.address) || email) + (hostTag ? ` ${hostTag}` : '');   // whose row it is, as known; the question and its presses stand under the row (relogin-ask.js), never in this cut line
+  if (a && a.reloginAsk && local) return escHtml(a.reloginAsk.typed || (a.reloginAsk.was && a.reloginAsk.was.address) || email) + (hostTag ? ` ${hostTag}` : '');   // whose row it is, as known; the question and its presses stand under the row (relogin-ask.js), never in this cut line
   if (signinUnread(a)) return factsWordsHtml(a) + (hostTag ? ` ${hostTag}` : '');   // B-360d: no claim until read
   // A ROW WHOSE FILE IS ITS LONG-LIVED TOKEN never signed in (acceptance r1 item 5): never «logged in» — its address and the
   // plan its stated shape names (a sign-in's or the person's), by the table's names
@@ -3236,6 +3237,8 @@ export function installManageAgents(App, ctx = {}) {
     if (shown) { try { this._agentsRefreshHook?.(); } catch { } }
     return r;
   },
+  /** (.468) Manage agents AT one account's row: where an item of For you about that account goes (src/foryou-actions.js, the door `account`) */
+  openAccountRow(id) { this._agentsFocusAccount = id ? String(id) : null; return this._showAgentsFor(); },
   /** `byItself` (row B-0577): nobody pressed for this drawing — the watch opened it, or the page's start laid the rail's last panel again */
   _showAgentsDialog({ container, forceModal, onClose, opener = 'person', byItself = opener === 'system' } = {}) {
     // rail mode: render into the sidebar panel instead of a modal (one source).
@@ -3311,6 +3314,7 @@ export function installManageAgents(App, ctx = {}) {
     let refreshGen = 0;
     let renderCtl = null;
     surface.signal.addEventListener('abort', () => renderCtl?.abort(), { once: true });
+    const place = placeKeeper(body, '.acct-key-row[data-id], .agents-mach-acc[data-host]');
     // Render ONE machine's full block into its own section container. The
     // container param is deliberately named `body` so the extensive existing
     // append logic below (backend rows, rosters, integration) runs unchanged
@@ -3889,7 +3893,9 @@ export function installManageAgents(App, ctx = {}) {
       // (the agent-injection fields, no longer dangling at the bottom). ──
       const tab = ['accounts', 'machines', 'instructions'].includes(localStorage.getItem('vibespace.agentsTab')) ? localStorage.getItem('vibespace.agentsTab') : 'accounts';
       const stays = adv.form && adv.form.parentNode === body ? adv.form : null;   // the instructions once drawn stay on the page, hidden under another tab: what is typed in them holds a stale page's reload there too
+      place.hold(tab);
       for (const n of [...body.childNodes]) if (n !== stays) n.remove();
+      place.room();
       if (stays) stays.style.display = tab === 'instructions' ? '' : 'none';
       const tabs = document.createElement('div');
       tabs.className = 'agents-tabs btn-bar'; // THE BUTTON-BAR RULE: in the 200 px rail every tab keeps its whole word and the strip wraps
@@ -4080,6 +4086,11 @@ export function installManageAgents(App, ctx = {}) {
       // Refresh-all awaits this so a click right after open still sees every
       // rendered machine's verdicts before building its target list.
       this._agentsFill = Promise.allSettled(fills);
+      Promise.race([this._agentsFill, new Promise((r) => setTimeout(r, 8000))]).then(() => {   // (a machine that does not answer is not waited for)
+        if (stale() || surface.signal.aborted) return;
+        place.end();
+        const at = tab === 'accounts' ? this._agentsFocusAccount : null; if (at) { this._agentsFocusAccount = null; body.querySelector(`.acct-key-row[data-id="${CSS.escape(at)}"]`)?.scrollIntoView({ block: 'center' }); }   // the account a door named (openAccountRow)
+      });
       // ── Agent instructions — its OWN tab since 2.262.0 (it used to dangle
       // collapsed at the bottom of the machine stack). Layout: one labelled
       // field per injection surface; each nudge condition is a full sentence

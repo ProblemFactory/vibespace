@@ -766,7 +766,7 @@ console.log('⑩ THE VERIFIER\'S LIST FOR PICKS 3–6 (stored words — the cens
 
 { // pick 6, the 390 px picture: a touch row folds to its sentence + ONE trailing door — a pointer's declared door is that door
   const UTR = fs.readFileSync(path.join(REPO, 'src/lib/user-todos-row.js'), 'utf8');
-  ok(/const rowDoor = doorOf\(i\);/.test(UTR) && /\(notice \|\| entry\.band\) && rowDoor \? `<button type="button" class="ut-go ut-go-door"[^`]*data-label="\$\{escHtml\(t\(rowDoor\.verb\)\)\}"/.test(UTR),
+  ok(/const rowDoor = wayOf\(i\);/.test(UTR) && /\(notice \|\| entry\.band\) && rowDoor \? `<button type="button" class="ut-go ut-go-door"[^`]*data-label="\$\{escHtml\(t\(rowDoor\.verb\)\)\}"/.test(UTR),
     'pick 6: on a touch row the trailing door of a pointer with a declared door says ITS verb («Open the Outbox»), not «Chat»');
 }
 

@@ -37,7 +37,7 @@ import { reconcileKeyed, agoText, expiresText, statusWords, resolvedByText, endC
 import { apiTechInItem } from './channel-api-card-view.js'; // row B-46db: a raw-API item's fold draws the call's own card when it is opened
 import { TABS, nextSelection, holdSelection, paneMode, scopeRows, rowPreview, itemView, readOnSight, NOTICE_READ_MS } from './inbox-window-layout.js'; // PURE: the window's rules (test-inbox-window-model)
 import { wordsOf as teamWordsOf } from '../team-answer.js'; // PURE (CJS, row B-5418): one of a team asks — whom its lasting answer gives the right to
-import { closersOf, doorOf, isDecisionRow, runCardOf, deadlineOf, factsDroppedWords, CHECK_AGAIN_TYPES, ROW_OF as FY_ROW, isParkedAsk, verbsOf, savingWords } from '../foryou-actions.js';
+import { closersOf, doorOf, hideSaysOf, isDecisionRow, runCardOf, deadlineOf, factsDroppedWords, CHECK_AGAIN_TYPES, ROW_OF as FY_ROW, isParkedAsk, verbsOf, savingWords } from '../foryou-actions.js';
 import { needLine } from './need-line.js'; // lane ui-needs-a-button: a sentence that says something is needed carries its door on its line // PURE (lane wake-approve-card r2): a decision row's two verbs, no generic closer; r3: a pointer's one closer, Hide
 import { fyLinkMenu } from './internal-link-door.js'; // lane login-request-card piece 1: a link of the scheme in an item's words — «Go» · «Copy link»
 import { attachDictation, voiceField } from './voice-input.js'; // lane voice-everywhere: the microphone on every message box
@@ -379,7 +379,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     reply: () => actBtn('reply', UI_ICONS.send, t('Reply'), t('Send reply (Enter) · newline (Shift+Enter)'), 'iw-act-primary'),
     done: () => actBtn('done', UI_ICONS.check, t('Mark done'), t('Handled — mark done'), 'iw-act-done'),
     dismiss: () => actBtn('dismiss', UI_ICONS.close, tc('inbox', 'Dismiss'), t('Dismiss (not going to act on this)'), 'iw-act-dismiss'),
-    hide: (it) => actBtn('hide', UI_ICONS.close, isParkedAsk(it) ? t('Stop reminding (the conversation stays paused)') : t('Hide'), t('Hide — decides nothing; what it points at stays open in the conversation'), 'iw-act-dismiss'), // lane wake-approve-card r3: a pointer's one closer
+    hide: (it) => actBtn('hide', UI_ICONS.close, isParkedAsk(it) ? t('Stop reminding (the conversation stays paused)') : t('Hide'), t(hideSaysOf(it)), 'iw-act-dismiss'), // lane wake-approve-card r3: a pointer's one closer
     reopen: () => actBtn('reopen', UI_ICONS.refresh, t('Reopen'), t('Reopen')),
     copy: () => actBtn('copy', UI_ICONS.copy, t('Copy'), t('Copy the whole item')),
     producer: () => actBtn('producer', UI_ICONS.refresh, t('Use a reset credit…'), t('Use a reset credit…'), 'iw-act-producer'),
@@ -908,6 +908,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
       if (await model.runAction(it, 'setting', { shown: b ? b.dataset.shown : undefined, itemShown: shown })) advance(id);   // r10866: the item judged before the value
       return;
     }
+    if (a.startsWith('btn:') && (btnOf(it, a) || {}).armed && !pressVerdict({ since: st.armId === id ? st.armAt : null, now: performance.now() }).ok) { showToast(t('That button moved under the pointer just now — read it, then press it again')); return; }   // .468: the next account's question stands where this one's was answered
     if (a.startsWith('btn:')) { const b = btnOf(it, a); if (b && await model.runAction(it, b.answer) && b.door !== 'jump' && b.door !== 'connect') advance(id); return; }   // B-8edd: a door that opens a dialog keeps the item selected   // a row's declared button (lane queued-is-not-woke)
     if (a === 'browser-restart') { if (await model.runAction(it)) advance(id); return; } // lane browser-unresponsive: THE model's verb (the server resolves the item)
     if (CHECK_AGAIN_TYPES.includes(a)) { if (await model.runAction(it)) advance(id); return; } // B-0b8c + lane cli-self-measure: one check now — an answer withdraws the item server-side

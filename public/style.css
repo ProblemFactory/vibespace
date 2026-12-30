@@ -613,8 +613,15 @@ html, body {
 .acct-row-meanwhile, .acct-row-said { color: var(--text-secondary); }
 .acct-row-presses { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 4px; }
 .acct-oat-door.acct-row-press { flex: none; padding: 0 6px; font-size: 10px; line-height: 14px; }   /* beside the check's words, on their wrapped line */
-.acct-row-ask .acct-row-press { min-width: 0; max-width: 100%; min-height: 24px; padding: 3px 9px; font-size: 11px; line-height: 1.35; text-align: left; white-space: normal; overflow-wrap: anywhere; }
-@media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .acct-row-ask, .acct-row-ask .acct-row-press { font-size: 13px; } .acct-row-ask .acct-row-press { min-height: 40px; } }
+.acct-row-ask .agent-btn.acct-row-press { min-width: 0; max-width: 100%; min-height: 24px; padding: 3px 9px; font-size: 11px; line-height: 1.35; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+/* (`.agent-btn` with it: the Agents window's own `.agents-dialog .agent-btn { white-space: nowrap }` stands later and ran the words out of the button) */
+/* a finger's target, for every press of a row that stands beside words too: the long-lived token's question and a reset credit's «Use…» were 16 px high */
+@media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) {
+  .acct-row-ask, .acct-row-ask .agent-btn.acct-row-press, .agent-btn.acct-oat-door.acct-row-press, .acct-reset-slot > .agent-btn.acct-reset-use { font-size: 13px; }
+  .acct-row-ask .agent-btn.acct-row-press, .agent-btn.acct-oat-door.acct-row-press, .acct-reset-slot > .agent-btn.acct-reset-use { min-height: 40px; }
+  .agent-btn.acct-oat-door.acct-row-press, .acct-reset-slot > .agent-btn.acct-reset-use { padding: 0 10px; }
+  .acct-key-row .acct-key-line > .acct-reset-slot { flex-wrap: wrap; row-gap: 2px; }   /* the count stands above the larger button where both have no room, never cut beside it */
+}
 /* Login-session expiry chip (2026-09-07). It IS the re-login button, so it
    reads as clickable. The SVG carries an EXPLICIT size: an unsized inline SVG
    in a flex row scales to its viewBox and swallows the line (the 2.369.13
@@ -6308,6 +6315,10 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
   :is(#user-todos-popup, #phone-home) .ut-item > .ut-body > .ut-go.ut-go-answer { max-width: 96px; }
   :is(#user-todos-popup, #phone-home) .ut-item > .ut-body > .ut-go.ut-go-answer::after { white-space: normal; text-align: center; overflow-wrap: anywhere; }
   :is(#user-todos-popup, #phone-home) .ut-item > .ut-body:has(> .ut-go-answer) > :is(.ut-text, .ut-meta) { margin-right: 104px; }
+  /* …and so do the words of a door whose row stands whole (.468: «Open the account») */
+  :is(#user-todos-popup, #phone-home) .ut-item-wraps > .ut-body > .ut-go.ut-go-door { max-width: 96px; }
+  :is(#user-todos-popup, #phone-home) .ut-item-wraps > .ut-body > .ut-go.ut-go-door::after { white-space: normal; text-align: center; overflow-wrap: anywhere; }
+  :is(#user-todos-popup, #phone-home) .ut-item-wraps:not(.ut-open) > .ut-body:has(> .ut-go-door) > :is(.ut-text, .ut-meta) { margin-right: 104px; }
   :is(#user-todos-popup, #phone-home) .ut-item:not(.ut-open) > .ut-body:has(> .ut-go) > .ut-deadline { margin-right: 60px; } /* r8 (the acceptance's 390 shots): a folded row's deadline line keeps clear of the Chat door too — «它下次运行» lost «次运行» under it */
   /* THE OPEN ROW (acceptance round 2): the door keeps the QUESTION LINE as its row — the question | the door, centred on the
      question's first line — and everything else runs full width BELOW the door's bottom edge (the detail box never under it) */
@@ -6934,6 +6945,7 @@ body.sidebar-right .sidebar.rail-collapsed { transform: translateX(0); }
   .acct-list > .acct-key-row > .acct-key-main > .acct-key-extra { grid-area: extra; }
   .acct-list > .acct-key-row > .acct-key-main > .acct-key-foreign { grid-column: 1 / -1; }   /* B-6a92: the unknown-window line spans the row (never auto-placed into the name's cell) */
   .acct-list > .acct-key-row > .acct-key-main > .acct-key-extra > .acct-blocked-hint { overflow-wrap: normal; word-break: normal; }
+  .acct-list > .acct-key-row > .acct-key-main > .acct-key-extra > .acct-blocked-hint:is(.acct-oat-ask, .acct-oat-foreign) { overflow-wrap: anywhere; }   /* they name another row, often by its address: kept in one piece it ran the list sideways */
   .acct-list > .acct-key-row > .acct-row-ask { padding-left: 0; }   /* the row's question has the whole width there */
 }
 /* THE NAME'S OWN LINE (lane ui-phone-and-fit M2 — the sidebar's 200 px floor leaves the roster ~128 px: line 1 of the rung
@@ -10021,6 +10033,9 @@ button.mounts-exit-door.mounts-exit-door-open { border-color: var(--accent); }
 /* naive-user N-ask: the answer is its own line under the command, at full strength (never inside the hover-dimmed .ut-actions) */
 .ut-exit-answer { display: flex; gap: 6px; margin-top: 4px; clear: none; }
 .ut-exit-answer .ut-action-exit { height: 24px; min-width: 64px; }
+/* a row's own declared buttons say a whole sentence (.468): they wrap below each other, and their words inside them, never out of a button one line high */
+.ut-row-buttons { flex-wrap: wrap; }
+.ut-row-buttons .ut-action-exit { height: auto; min-height: 24px; max-width: 100%; padding: 3px 8px; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; text-align: start; }
 .ut-exit-allow { color: var(--accent-fg); background: var(--accent); }
 .ut-exit-deny { color: var(--text); border: 1px solid var(--border); }
 .ut-exit-cmd { font-family: 'SF Mono', 'Fira Code', monospace; font-size: 11px; color: var(--text); background: var(--bg-input); border-radius: var(--radius-sm); padding: 3px 6px; margin: 3px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; } /* verify-r4 F4: the WHOLE command, lines kept, all of it above Allow — no inner scroll box (a macOS overlay scrollbar is invisible until scrolled: a clipped box read as the whole command); a command is ≤ 4 096 bytes, the popup itself scrolls */

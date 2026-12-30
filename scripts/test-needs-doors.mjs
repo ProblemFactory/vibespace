@@ -1396,7 +1396,7 @@ if (CL) {
       'for-you-2 (reader #4): the For-you pane\'s note on a parked ask carries «Open the conversation and answer» — PRESSED, it jumps to the conversation; another note draws no door', { jumps, text: el.textContent });
     const ctx = { t: (x, p) => (p ? x.replace(/\{(\w+)\}/g, (m, k) => (p[k] !== undefined ? String(p[k]) : m)) : x), wordsOf: (i) => i.text, detailOf: () => '', nameFor: () => 'Session 1', replyState: () => ({ show: false }) };
     const FA = require(path.join(REPO, 'src/foryou-actions.js'));
-    const pointer = (FA.POINTER_ROWS || []).find((x) => !(FA.PARKED_ASK_TYPES || []).includes(x));
+    const pointer = (FA.POINTER_ROWS || []).find((x) => !(FA.PARKED_ASK_TYPES || []).includes(x) && !(FA.wayOf && FA.wayOf(x)));   // (one that names no place of its own: .468's names its account's row)
     const html = (item) => UTR.renderRow({ item, band: 2 }, ctx).innerHTML;
     const hp = html(it), hm = html({ ...it, id: 'm1', action: { type: 'main-ask', requestId: 'r2' } }), ho = pointer ? html({ ...it, id: 'p1', text: 'A pointer', action: { type: pointer, requestId: 'r3' } }) : '';
     const attr = (h, cls, a) => { const m = new RegExp(`<button[^>]*class="${cls}[^"]*"[^>]*\\b${a}="([^"]*)"`).exec(h); return m ? m[1] : null; };
