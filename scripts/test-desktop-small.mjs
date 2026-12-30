@@ -568,7 +568,7 @@ console.log('§6 the wiring — every door asks its rule');
   const WARN_ON_PURPOSE = [
     ['src/lib/browser-live-window.js', "String(m.error || m.code || 'refused')", 'the live view\'s REFUSAL codes (its `refused` answer): a refusal of a press is warn, like every other refusal there (B-7a51 round 3)'],
     ['src/lib/chat-renderers.js', "t('Could not search for {name}: {why}'", 'the chat\'s «search by name» for a file link: ONE toast says the search\'s outcome — «No file named …» (a finding, no failure) or, rarely, «Could not search» — a hint beside the chat, warn on purpose'],
-    ['src/lib/channel-api-card-view.js', "r.error, { type: 'warn', duration: 12000 }", 'a decision that STANDS and is not on the disk yet (decidedNotSaved, row B-574d (c)): no failure of the act; the one sentence of a silent drive is a warn at every door'],
+    ['src/lib/channel-api-card-view.js', 'r.error', 'a decision that STANDS and is not on the disk yet (decidedNotSaved, row B-574d (c)): no failure of the act; the one sentence of a silent drive is a warn at every door', 'whole'],   // («whole»: the call whose words are that alone; the file says a refusal's error too, among others)
   ];
   const PAGE = new Map((function walk(d) { const out = []; for (const e of fs.readdirSync(path.join(repo, d), { withFileTypes: true })) { const r = `${d}/${e.name}`; if (e.isDirectory()) out.push(...walk(r)); else if (e.name.endsWith('.js') && !/^i18n-/.test(e.name)) out.push(r); } return out; })('src').map((f) => [f, read(f)]));
   const READS = (() => { const m = /export function showToast\(message, \{([^}]*)\} = \{\}\)/.exec(PAGE.get('src/lib/utils.js') || ''); return m ? new Set(m[1].split(',').map((x) => x.trim().split(/\s*=/)[0]).filter(Boolean)) : null; })();
@@ -627,7 +627,7 @@ console.log('§6 the wiring — every door asks its rule');
         for (const k of ks || []) if (k !== '...' && !READS.has(k)) r.unread.push(`${f}:${line} «${k}»`);
         if (/[\w$\])]\??\.error\b/.test(a[0] || '')) {
           r.answers++;
-          const tv = ((/\btype\s*:\s*([^,}]+)/.exec(a[1] || '') || [])[1] || '').trim(), named = warns.find((w) => w[0] === f && (a[0] || '').includes(w[1]));
+          const tv = ((/\btype\s*:\s*([^,}]+)/.exec(a[1] || '') || [])[1] || '').trim(), named = warns.find((w) => w[0] === f && (w[3] === 'whole' ? (a[0] || '').trim() === w[1] : (a[0] || '').includes(w[1])));
           if (named) { namedSeen.add(named[1]); if (tv !== "'warn'") r.plain.push(`${f}:${line} (named warn, typed ${tv || 'nothing'})`); }
           else if (!(tv === "'error'" || (/'error'/.test(tv) && /\?/.test(tv)))) r.plain.push(`${f}:${line} ${tv ? `typed ${tv}` : 'untyped'}`);
         }
