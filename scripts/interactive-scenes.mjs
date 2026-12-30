@@ -47,9 +47,12 @@ export const RECORDED = Object.freeze({
   'trust-yes': { file: 'folders', pick: 'trust' }, 'trust-again': { file: 'folders', pick: 'trustAgain' }, 'trust-brings': { file: 'folders', pick: 'brings' }, 'trust-and-mode': { file: 'folders', pick: 'both' }, 'trust-and-mode-again': { file: 'folders', pick: 'bothAgain' }, 'mode-no': { file: 'folders', pick: 'modeNo' },
 });
 /** ASKED FOR AND NOT RECORDED YET, in the order they are to be played: the stand-in plays them to their end and refuses by name what nobody has shown it; how the program answers is what the recording will say. Then its row moves up into RECORDED */
-export const WANTED = Object.freeze({});
+export const WANTED = Object.freeze({
+  letters: { file: 'letters', pick: 'paragraphs' }, 'letters-none': { file: 'letters', pick: 'paragraphsNone' }, 'letters-wrapper': { file: 'letters', pick: 'paragraphsWrapper' }, 'letters-long': { file: 'letters', pick: 'reply' }, 'letters-long-none': { file: 'letters', pick: 'replyNone' }, 'letters-long-wrapper': { file: 'letters', pick: 'replyWrapper' },
+  'letters-marks': { file: 'letters', pick: 'marks' }, 'letters-tool': { file: 'letters', pick: 'tool' }, 'letters-stop': { file: 'letters', pick: 'stopped' }, 'letters-broken': { file: 'letters', pick: 'broken' }, 'letters-late': { file: 'letters', pick: 'late' },
+});
 /** the second lot, asked for by name: played by two suites of its own (test-interactive-more, -more-wrapped) */
-export const MORE = Object.freeze(Object.keys(RECORDED).filter((n) => ['opened', 'pieces', 'leaving', 'lists', 'stop', 'waiting', 'errors', 'answers', 'commands', 'again', 'folders'].includes(RECORDED[n].file)));
+export const MORE = Object.freeze(Object.keys(RECORDED).filter((n) => ['opened', 'pieces', 'leaving', 'lists', 'stop', 'waiting', 'errors', 'answers', 'commands', 'again', 'folders', 'letters'].includes(RECORDED[n].file)));
 export async function sceneOf(name) { const r = RECORDED[name] || WANTED[name]; if (!r) return null; const m = await import(new URL(`./interactive-scenes/${r.file || name}.mjs`, import.meta.url)); return { ...r, scene: m[r.pick || 'default'] }; }
 
 export const REAL_SWITCH = '--start-the-real-program-in-a-made-up-world';
@@ -65,7 +68,7 @@ export function readArgs(argv, env = process.env, has = fs.existsSync) {
 }
 
 const OUTWARD = new Set(['ssh', 'git', 'curl', 'wget', 'gh', 'scp', 'sftp', 'rsync', 'nc', 'ncat', 'socat', 'telnet', 'ping', 'dig', 'nslookup', 'host', 'getent', 'systemd-run', 'dbus-send', 'gdbus', 'busctl', 'docker', 'podman', 'tmux', 'at', 'xdg-open']);
-/** PURE: one line of the trace → { outside } = the run ends, { note } = said in the log, or null. A connect to port 0 is no step: the
+/** PURE: one line of the trace (`port` = our door's, or a list of them) → { outside } = the run ends, { note } = said in the log, or null. A connect to port 0 is no step: the
  *  resolver asks the kernel for a road that way and sends nothing; anything SENT is one. A socket of this machine (`world` = the folder of the
  *  run) is a step too when it was reached: a name asked there, a program started there leaves this machine by another process's hand. */
 export function judgeLine(line, port, world = null, outboundOf = require('../src/claude-oat-probe.js').outboundOf) {
@@ -75,7 +78,7 @@ export function judgeLine(line, port, world = null, outboundOf = require('../src
   const bare = line.replace(/"(?:[^"\\]|\\.)*"/g, '""'), named = bare.match(/sa_family=[A-Z0-9_a-z]+/g) || [];
   if (named.some((f) => !/=AF_(?:INET6?|UNIX|NETLINK|UNSPEC)$/.test(f))) return { outside: 'a step to an address of a kind nobody knows' };
   if (named.length > 1) return { outside: 'one call to several addresses' };
-  const o = outboundOf(line, { port }); if (!o || o.netlink || (String(o.port) === '0' && /\bconnect\(/.test(line))) return null;
+  const [o] = [port].flat().map((p) => outboundOf(line, { port: p })).sort((x, y) => Number(!!x && !x.netlink) - Number(!!y && !y.netlink)); if (!o || o.netlink || (String(o.port) === '0' && /\bconnect\(/.test(line))) return null;
   if (!o.addr.startsWith('unix:')) return { outside: `a step to ${o.addr} port ${o.port}` };
   const sock = o.addr.slice(5).replace(/^"(.*)"$/, '$1');   // the trace writes a path in quotes, a name of the kernel's own as @"…"
   return failed || (world && path.posix.normalize(sock).startsWith(`${world}/`)) ? { note: `unix:${sock}` } : { outside: `a step to the socket ${sock} of this machine` };
@@ -152,10 +155,10 @@ async function main() {
   let code = 0; const leans = [];
   for (const name of o.names) {
     const root = scratchDir(`scene-${name}`); endScratchAtExit(root); const T0 = Date.now();
-    const say = (kind, x) => { if (!o.quiet) console.log(`${String(Date.now() - T0).padStart(6)} ${kind.padEnd(6)} ${typeof x === 'string' ? x : JSON.stringify(x)}`.slice(0, 420)); };
+    const times = [], say = (kind, x) => { if (kind === 'TIME' || kind === 'SHOW') times.push(`${kind} ${x}`); if (!o.quiet) console.log(`${String(Date.now() - T0).padStart(6)} ${kind.padEnd(6)} ${typeof x === 'string' ? x : JSON.stringify(x)}`.slice(0, 420)); };
     const p = await playScene(name, { ...o, root, say });
     const wanted = !!WANTED[name] && !p.recorded; if (wanted) p.differs.length = 0;
-    if (o.write && !p.outside && !p.first && (wanted || !p.faults.length)) { fs.mkdirSync(o.write, { recursive: true }); fs.writeFileSync(path.join(o.write, `${name}.txt`), p.text); fs.writeFileSync(path.join(o.write, `${name}.pty`), cleaner(path.join(root, 'world')).bytes(p.bytes)); if (p.faults.length) fs.writeFileSync(path.join(o.write, `${name}.faults`), `${cleaner(path.join(root, 'world'))(p.faults.join('\n'))}\n`); } else if (o.write) console.log(`  not written: ${name} did not play to its end`);
+    if (o.write && !p.outside && !p.first && (wanted || !p.faults.length)) { fs.mkdirSync(o.write, { recursive: true }); fs.writeFileSync(path.join(o.write, `${name}.txt`), p.text); fs.writeFileSync(path.join(o.write, `${name}.pty`), cleaner(path.join(root, 'world')).bytes(p.bytes)); if (times.length) fs.writeFileSync(path.join(o.write, `${name}.times`), `${cleaner(path.join(root, 'world'))(times.join('\n'))}\n`); if (p.faults.length) fs.writeFileSync(path.join(o.write, `${name}.faults`), `${cleaner(path.join(root, 'world'))(p.faults.join('\n'))}\n`); } else if (o.write) console.log(`  not written: ${name} did not play to its end`);
     for (const l of [...p.faults, ...p.differs]) console.log(`  ✗ ${l}`); if (p.recorded && !p.outside) leans.push(...leansOn(p.recorded, p.played).map((x) => ({ scene: name, ...x })));
     if (!o.program) for (const [l, reason] of Object.entries((RECORDED[name] || {}).excused || {})) console.log(`  · not played: ${l}: ${reason}`);
     for (const l of p.assumed) console.log(`  ? played without a recording: ${l}`);

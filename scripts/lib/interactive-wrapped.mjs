@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process';
 import { endRootedProcesses } from '../scratch.mjs';
 const require = createRequire(import.meta.url), W = require('../../src/interactive-words.js'), HERE = path.dirname(fileURLToPath(import.meta.url));
 /** a screen, or a change of one, as the wrapper says it: its number and the length of the rest in its head */
@@ -13,6 +14,18 @@ export const WRAPPER = path.join(HERE, '..', '..', 'data', 'bin', 'interactive-w
 
 const same = (a, b) => a.rev === b.rev && a.paste === b.paste && a.cursor.x === b.cursor.x && a.cursor.y === b.cursor.y && a.rows.length === b.rows.length && a.rows.every((r, i) => r === b.rows[i]);
 const whole = (f) => ({ rev: f.rev, rows: f.rows, cursor: f.cursor, paste: !!f.paste });
+
+/** THE WRAPPER ALONE, WITH NO HUB AT ALL: it starts a program that only waits, nobody reads what it says, and its door answers these calls for whoever has its address and token. A scene hands it to the bench (`apart`) to learn how long
+ *  a call takes where nothing of the bench stands in the way. `calls` = the start's data for them → { door, port, token, heard(a) = the calls in its journal: { t: on the bench's clock, …what was kept of each }, end } */
+export async function apartDoor({ ROOT, BIN }, calls) {
+  const dir = path.join(ROOT, 'apart'), journal = path.join(dir, 'wrapper.journal'), where = path.join(dir, 'door'); fs.mkdirSync(dir, { mode: 0o700 });
+  const child = spawn(process.execPath, [WRAPPER, journal, path.join(dir, 'wrapper.json'), path.join(BIN, 'sh'), '-c', 'umask 077; printf "%s %s" "$1" "$VIBESPACE_INTERACTIVE_TOKEN" > "$2.new"; mv "$2.new" "$2"; exec sleep 900', 'sh', '__VIBESPACE_DOOR__', where], { cwd: dir, stdio: ['pipe', 'ignore', 'ignore'], env: { PATH: BIN + ':/usr/bin:/bin', HOME: dir, LANG: 'C.UTF-8', VIBESPACE_INTERACTIVE_START: JSON.stringify({ calls }) } });
+  const over = new Promise((r) => { child.on('exit', r); child.on('error', r); }); let gone = false; over.then(() => { gone = true; });
+  const kill = () => { if (!gone) child.kill('SIGKILL'); }; process.once('exit', kill); over.then(() => process.off('exit', kill));   // however this process ends, it does not stay behind
+  for (const end = Date.now() + 15000; !fs.existsSync(where);) { if (gone || Date.now() > end) { kill(); throw new Error('the wrapper that stands alone has no door'); } await new Promise((r) => setTimeout(r, 10)); }
+  const [door, token] = fs.readFileSync(where, 'utf8').split(' '), lines = () => fs.readFileSync(journal, 'utf8').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }); fs.unlinkSync(where);
+  return { door, port: Number(new URL(door).port), token, heard: (a) => lines().filter((o) => o.type === 'call').map((o) => ({ t: o.at - (Date.now() - a.now()), ...o.body })), end: async () => { if (!gone) child.kill('SIGTERM'); await Promise.race([over, new Promise((r) => { setTimeout(r, 3000).unref(); })]); kill(); } };
+}
 
 /** → a `terminal` for openBench. `hold` = which calls wait for an answer, and how long; `calls` = the start's data for them, whole, in its place; `program` = a small script of the test in place of the stand-in, given the address of the door. `hub` = the maker of the hub's half (a red one breaks a rule of it), `wrapper` = another wrapper file,
  *  `more` = other data of the start (marks, apart)

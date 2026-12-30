@@ -31,6 +31,7 @@ const out = path.join(ROOT, 'written'), late = await run(['late', '--quiet', '--
 ok(late.code === 0 && /^AS RECORDED late · 4 screens$/m.test(late.out), 'a scene is held to its recording', late.out);
 const written = ['late.txt', 'late.pty'].map((f) => (fs.existsSync(path.join(out, f)) ? fs.readFileSync(path.join(out, f), 'utf8') : ''));
 ok(written.every((t) => t.includes(MADE_ROOT) && !t.includes(ROOT) && !t.includes('vs-scene-')), 'what it writes names the made-up folder alone', written.map((t) => t.length).join());
+{ const marks = await run(['letters-marks', '--quiet', '--pace=0.1', `--write=${out}`]), f = path.join(out, 'letters-marks.times'), times = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : ''; ok(marks.code === 0 && !/SHOW/.test(marks.out) && /^SHOW 0: \d+ letters of /.test(times) && /, the last: /.test(times) && !times.includes(ROOT) && !fs.existsSync(path.join(out, 'late.times')), 'what a scene measured is written beside it, also where the log is kept quiet; of one that measures nothing there is no such file', [marks.code, marks.out, times]); }
 
 const bare = path.join(ROOT, 'no-recordings'); fs.mkdirSync(bare);
 const none = await run(['late', '--quiet', '--pace=0.1'], { runner: copy('no-recordings', ["path.join(HERE, 'fixtures', 'interactive-screens')", JSON.stringify(bare)]) });

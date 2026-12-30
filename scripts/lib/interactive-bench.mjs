@@ -31,7 +31,7 @@ export const deny = (message) => ({ hookSpecificOutput: { hookEventName: 'Permis
 /** the words of the newest message of the person in one request, its parts joined by « ¦ » */
 export const lastWords = (body) => { const m = [...((body && body.messages) || [])].reverse().find((x) => x.role === 'user'); if (!m) return ''; return typeof m.content === 'string' ? m.content : m.content.map((c) => (c.type === 'text' ? c.text : c.type === 'tool_result' ? `[result ${JSON.stringify(c.content).slice(0, 400)}${c.is_error ? ' ERROR' : ''}]` : `[${c.type}]`)).join(' ¦ '); };
 
-/** `root` = an empty folder of the caller's own. `knobs` = the stand-in's (build, pace, faults). `launch(args, W, port)` → { file, args }
+/** `root` = an empty folder of the caller's own. `knobs` = the stand-in's (build, pace, faults). `launch(args, W, port)` → { file, args } (`port`: of our door, or a list of them)
  *  starts another program. → the scene's hands; `await end()` ends the program and the door */
 /** `terminal` = who holds the program's terminal and its calls in place of the bench (interactive-wrapped.mjs: the wrapper of the product) */
 export async function openBench({ root, scene, knobs = {}, launch = null, sure = false, terminal = null, say = () => { } }) {
@@ -51,7 +51,7 @@ export async function openBench({ root, scene, knobs = {}, launch = null, sure =
   // what went wrong, by name; the caller's verdict. And everything that happened, in its order, for the timeline
   const faults = [], fault = (what) => { faults.push(what); say('!!', what); }, seen = [], put = (kind, x) => { const e = { kind, t: now(), ...x }; seen.push(e); return e; };
 
-  // ── the stand-in for the model ──
+  // ── the stand-in for the model ── (a piece of a text: letters · { hold: name } till the scene lets it go · { wait: ms } · { tell: f } called as it is its turn · { cut } the reply breaks off there)
   const reqs = [], replies = new Map(), gates = new Map(), state = {}; let messages = 0, writing = 0;
   const gate = (name) => { if (!gates.has(name)) { let open; const p = new Promise((r) => { open = r; }); gates.set(name, { p, open }); } return gates.get(name); };
   async function reply(res, body, blocks) {
@@ -68,7 +68,7 @@ export async function openBench({ root, scene, knobs = {}, launch = null, sure =
         if (b.hold) { await held(b.hold); continue; }
         if (b.wait) { await sleep(b.wait * pace); continue; }
         if (b.think) { event({ type: 'content_block_start', index, content_block: { type: 'thinking', thinking: '', signature: '' } }); for (const p of [].concat(b.think)) { event({ type: 'content_block_delta', index, delta: { type: 'thinking_delta', thinking: p } }); if (b.gap) await sleep(b.gap); } event({ type: 'content_block_delta', index, delta: { type: 'signature_delta', signature: 'c2ln' } }); }
-        else if (b.text !== undefined) { event({ type: 'content_block_start', index, content_block: { type: 'text', text: '' } }); for (const p of [].concat(b.text)) { if (p.hold) { await held(p.hold); continue; } event({ type: 'content_block_delta', index, delta: { type: 'text_delta', text: p } }); if (b.gap) await sleep(b.gap * pace); } }
+        else if (b.text !== undefined) { event({ type: 'content_block_start', index, content_block: { type: 'text', text: '' } }); for (const p of [].concat(b.text)) { if (p.hold) { await held(p.hold); continue; } if (p.wait) { await sleep(p.wait * pace); continue; } if (p.tell) { p.tell(); continue; } if (p.cut) { gone = true; res.destroy(); return; } event({ type: 'content_block_delta', index, delta: { type: 'text_delta', text: p } }); if (b.gap) await sleep(b.gap * pace); } }
         else if (b.tool) { tool = true; event({ type: 'content_block_start', index, content_block: { type: 'tool_use', id: `toolu_made${messages}_${index}`, name: b.tool, input: {} } }); event({ type: 'content_block_delta', index, delta: { type: 'input_json_delta', partial_json: JSON.stringify(b.input) } }); }
         event({ type: 'content_block_stop', index }); index++;
       }
@@ -76,13 +76,24 @@ export async function openBench({ root, scene, knobs = {}, launch = null, sure =
       event({ type: 'message_stop' }); if (!gone) res.end();
     } finally { writing--; }
   }
+  /** …for a request that wants no stream: the same blocks as one message, once whatever holds them has let go. (A program whose stream broke off may ask once more like that, and an answer of the wrong kind would be the bench's own fault) */
+  async function inOne(res, body, blocks) {
+    const content = []; let tool = false; res.on('error', () => { });
+    const waits = async (p) => { if (p.hold) await Promise.race([gate(p.hold).p, new Promise((f) => res.on('close', f))]); else if (p.wait) await sleep(p.wait * pace); else if (p.tell) p.tell(); };
+    for (const b of blocks) {
+      if (b.text !== undefined) { let text = ''; for (const p of [].concat(b.text)) { if (typeof p === 'string') text += p; else if (p.cut) { res.destroy(); return; } else await waits(p); } content.push({ type: 'text', text }); }
+      else if (b.tool) { tool = true; content.push({ type: 'tool_use', id: `toolu_made${messages + 1}_${content.length}`, name: b.tool, input: b.input }); } else await waits(b);
+    }
+    if (res.destroyed) return; res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ id: `msg_made${++messages}`, type: 'message', role: 'assistant', model: body && body.model, content, stop_reason: tool ? 'tool_use' : 'end_turn', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } }));
+  }
   function model(req, res, body) {
     const main = !!(body && body.tools && body.tools.length > 2), u = lastWords(body); reqs.push({ t: now(), main, u, body }); if (main) lookAtRecord();   // now, while it waits for the reply: a short turn is over before the scene looks again
-    say('REQ', `${main ? 'main' : 'side'} last=${JSON.stringify(u.slice(-300))}`);
-    if (!main) { if (body && body.stream) { reply(res, body, [{ text: '{"title":"A made title"}' }]); return; } res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ id: `msg_side${++messages}`, type: 'message', role: 'assistant', model: body && body.model, content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } })); return; }
+    say('REQ', `${main ? 'main' : 'side'}${body && body.stream ? '' : ', wants no stream,'} last=${JSON.stringify(u.slice(-300))}`);
+    const inKind = body && body.stream ? reply : inOne; if (!main) { inKind(res, body, [{ text: inKind === reply ? '{"title":"A made title"}' : 'ok' }]).catch((e) => fault('a reply: ' + e.message)); return; }
     let plan = null; try { plan = scene.model && scene.model({ n: reqs.filter((r) => r.main).length, u, body, state, W }); } catch (e) { fault('the scene’s model: ' + e.stack); }
     if (plan && plan.status) { res.writeHead(plan.status, { 'content-type': 'application/json', ...(plan.headers || {}) }); res.end(JSON.stringify(plan.body)); return; }
-    reply(res, body, plan || [{ text: 'fine' }]).catch((e) => fault('a reply: ' + e.message));
+    inKind(res, body, plan || [{ text: 'fine' }]).catch((e) => fault('a reply: ' + e.message));
   }
 
   // ── the door for the program's calls ──
@@ -125,12 +136,12 @@ export async function openBench({ root, scene, knobs = {}, launch = null, sure =
   await new Promise((r) => server.listen(0, '127.0.0.1', r)); const port = server.address().port;
 
   // ── the settings and the environment of a start ──
-  const here = `http://127.0.0.1:${port}`;
+  const here = `http://127.0.0.1:${port}`, apart = scene.apart ? { ...await scene.apart.open(W), events: scene.apart.events } : null;   // `apart`: these calls are answered by a door of its own beside this bench (interactive-wrapped.mjs apartDoor), which hears nothing of them
   const command = (ev) => ({ type: 'command', command: `${process.execPath} ${CALLER} ${ev}`, timeout: 3600 });
-  const byHttp = (ev) => ({ type: 'http', url: `${terminal ? '__VIBESPACE_DOOR__' : here}/call/${ev}`, timeout: 3600, headers: { authorization: 'Bearer $VIBESPACE_INTERACTIVE_TOKEN' }, allowedEnvVars: ['VIBESPACE_INTERACTIVE_TOKEN'] });
+  const byHttp = (ev) => { const own = !!apart && apart.events.includes(ev), token = own ? 'VIBESPACE_APART_TOKEN' : 'VIBESPACE_INTERACTIVE_TOKEN'; return { type: 'http', url: `${own ? apart.door : terminal ? '__VIBESPACE_DOOR__' : here}/call/${ev}`, timeout: 3600, headers: { authorization: `Bearer $${token}` }, allowedEnvVars: [token] }; };
   const settings = { hooks: Object.fromEntries((scene.events || EVENTS).map((ev) => [ev, [{ hooks: [ev === 'SessionStart' || scene.byCommand ? command(ev) : byHttp(ev)] }]])),
     ...(scene.plain ? {} : { prefersReducedMotion: false, syntaxHighlightingDisabled: true, spinnerTipsEnabled: false, promptSuggestionEnabled: false, spinnerVerbs: { mode: 'replace', verbs: ['Working'] } }), editorMode: 'normal', feedbackSurveyRate: 0, ...(scene.settings || {}) };
-  const env = { PATH: W.BIN, HOME: W.HOME, TMPDIR: W.TMP, USER: 'u', LANG: 'C.UTF-8', TERM: 'xterm-256color', COLORTERM: 'truecolor', SHELL: '/bin/bash', CLAUDE_CONFIG_DIR: W.CFG, ANTHROPIC_BASE_URL: here, ANTHROPIC_AUTH_TOKEN: ['made', 'value', 'no', 'key'].join('-'), VIBESPACE_INTERACTIVE_DOOR: here, VIBESPACE_INTERACTIVE_TOKEN: TOKEN,
+  const env = { PATH: W.BIN, HOME: W.HOME, TMPDIR: W.TMP, USER: 'u', LANG: 'C.UTF-8', TERM: 'xterm-256color', COLORTERM: 'truecolor', SHELL: '/bin/bash', CLAUDE_CONFIG_DIR: W.CFG, ANTHROPIC_BASE_URL: here, ANTHROPIC_AUTH_TOKEN: ['made', 'value', 'no', 'key'].join('-'), VIBESPACE_INTERACTIVE_DOOR: here, VIBESPACE_INTERACTIVE_TOKEN: TOKEN, ...(apart ? { VIBESPACE_APART_TOKEN: apart.token } : {}),
     HTTPS_PROXY: here, HTTP_PROXY: here, https_proxy: here, http_proxy: here, NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL: '1', CLAUDE_CODE_DISABLE_AGENT_VIEW: '1',
     GIT_SSH_COMMAND: '/bin/false', GIT_ALLOW_PROTOCOL: 'file', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', CLAUDE_AX_SCREEN_READER: '1', CLAUDE_AX_STARTUP_QUIET_MS: '0', CLAUDE_AX_ANNOUNCEMENT_HOLD_MS: '0', ...(real ? {} : { FAKE_INTERACTIVE: JSON.stringify({ ...knobs, side: SIDE }) }), ...(scene.env || {}) };
 
@@ -145,7 +156,7 @@ export async function openBench({ root, scene, knobs = {}, launch = null, sure =
     const write = (s) => { if (!proc) return; const b = Buffer.from(s, 'utf8'); sent += b.length; lastData = Date.now(); proc.write(b); };
     term.onData(write);   // what the emulator answers to the program's questions
     for (const n of [133, 7501]) term.parser.registerOscHandler(n, (x) => { if (n === 7501 && x.trim() === '?') write('\x1b]7501;?\x1b\\'); else word(n, x); return true; });
-    const how = real ? launch(args, W, port) : { file: process.execPath, args: [FAKE, ...args] };
+    const how = real ? launch(args, W, apart ? [port, apart.port] : port) : { file: process.execPath, args: [FAKE, ...args] };
     proc = pty.spawn(how.file, how.args, { cols: COLS, rows: ROWS, cwd: W.PROJ, env, name: 'xterm-256color', encoding: null });
     proc.onData((d) => { const b = Buffer.isBuffer(d) ? d : Buffer.from(d); for (const x of b) if (x !== 13) got++; raw.push(b); lastData = Date.now(); unread++; term.write(b, () => { unread--; }); });
     proc.onExit((e) => { proc = null; ended(e); });
@@ -219,7 +230,7 @@ export async function openBench({ root, scene, knobs = {}, launch = null, sure =
     gone: async (ms = 8000) => { const end = Date.now() + ms; while ((T.alive() || T.unread()) && Date.now() < end) await sleep(5); return !T.alive(); },
     /** a signal to the program itself: the child of our terminal is the stand-in, but the tracer of the real one */
     signalProgram: (s) => { if (real) fault(`${s} goes to the stand-in alone: the child of this terminal is the tracer`); else if (T.alive()) T.kill(s); },
-    allow, deny, terminal: T,
+    allow, deny, terminal: T, apart,
     /** a fact the recording proved, asked again of whatever plays now */
     holds: (what, ok) => { if (ok) say('OK', what); else fault(`not so: ${what}; the last rows are ${JSON.stringify(screen().slice(-5))}`); return !!ok; },
     timeline: (name) => { look(); return writeTimeline(`${name} · Claude Code ${(/Claude Code v([0-9.]+)/.exec(Buffer.concat(raw).toString('utf8')) || [])[1] || '?'}, its plain form · ${COLS} x ${ROWS} · ${real ? `recorded ${new Date().toISOString().slice(0, 10)}` : 'the stand-in'}; made-up names and folders`, seen, cleaner(root)); },
@@ -227,6 +238,6 @@ export async function openBench({ root, scene, knobs = {}, launch = null, sure =
     end: () => (ending ||= over()),
   };
   let ending = null;
-  const over = async () => { if (T.alive()) { T.kill(terminal ? 'SIGTERM' : 'SIGKILL'); await a.gone(3000); } for (const g of gates.values()) g.open(); server.closeAllConnections(); await new Promise((r) => server.close(r)); T.close(); };
+  const over = async () => { if (T.alive()) { T.kill(terminal ? 'SIGTERM' : 'SIGKILL'); await a.gone(3000); } for (const g of gates.values()) g.open(); server.closeAllConnections(); await new Promise((r) => server.close(r)); if (apart) await apart.end(); T.close(); };
   return a;
 }
