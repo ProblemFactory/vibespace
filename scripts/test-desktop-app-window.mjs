@@ -76,6 +76,7 @@ const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return en
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9478): THE ONE SCRUB of every hub and Chrome this suite starts
 import zhDict from '../src/lib/i18n-zh.js';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { desktopFilesOf, dropFiles } from './lib/listens-of.mjs';
 import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): the answer of an end is read
 import { idOf, endId, endIdsGraced } from './lib/ends-by-identity.mjs';   // 主开发 r5980: a process is signalled only by its pid AND its start time
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
@@ -230,6 +231,7 @@ const cleanup = () => {
   for (const id of recordedIds()) endKnown(id, 'a recorded app\'s part'); // a failed leg leaves no X server behind
   if (HAVE_DTACH) { try { endStub(); } catch {} } // r9438: §E's stub agent + its dtach master by THEIR OWN record (each start read again at the signal), never a pattern
   for (const id of [...ourXvnc().map((p) => idOf(p)).filter(Boolean), ...kin]) endId(id, 'SIGTERM'); // …nor the singleton it caused (a SIGKILLed server runs no shutdown; SIGTERM lets Xvnc remove its own lock + socket after we are gone — the reaper is the net)
+  dropFiles(desktopFilesOf(path.join(wt, 'data')));   // …nor the two files of its picture
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {}
   try { fs.rmSync(scratch('deskapp-chrome'), { recursive: true, force: true }); } catch {}
   try { fs.rmSync(home, { recursive: true, force: true }); } catch {}
@@ -924,8 +926,11 @@ try {
     await sleep(1500);
     const survivors = ourXvnc();
     check(`CONTROL: without the hook a SIGTERMed server LEAVES its Xvnc running (started ${started.join(',') || 'none'}, alive after exit: ${survivors.join(',') || 'none'}) — the leak the hook closes`, !!st?.running && started.length === 1 && survivors.length === 1 && survivors[0] === started[0], { ctlUp, st, started, survivors, log: ctlLog.join('').slice(-1500) });
+    const itsFiles = desktopFilesOf(path.join(wt, 'data'));
     for (const id of [...survivors.map((p) => idOf(p)).filter(Boolean), ...standing(ctlSession)]) endId(id, 'SIGTERM');   // by identity (B-1279)
     check('…and the suite ends it by evidence (the server\'s own record of its Xvnc on our display + port, the control server\'s own tree), leaving nothing behind', !!(await until(() => (ourXvnc().length === 0 && standing(ctlSession).length === 0 ? true : null), 8000, 100)), { xvnc: ourXvnc(), onDisplay: standing(ctlSession).map((id) => id.pid) });
+    const stay = dropFiles(itsFiles);
+    check('…nor the file its picture listened at and the note beside it (the hook would have taken them)', itsFiles.length === 2 && stay.length === 0, { itsFiles, stay });
   }
   // r9438 (lane bl-windows): §E's END BY ITS OWN RECORD, judged — a DECOY of this run (a child the suite holds) carries the stub's path in
   // its own argv; the end signals the two recorded identities only, the decoy stands. RED by today's rule (never run: a pattern kill is

@@ -18,6 +18,7 @@ import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // 主开发 r9160 (1): THE ONE SCRUB of every hub and Chrome this suite starts
 import { verdictOf } from './lib/check.mjs';
 import { PI } from './lib/ends-by-identity.mjs';
+import { desktopFilesOf, dropFiles } from './lib/listens-of.mjs';
 import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -72,6 +73,7 @@ const HUB_ROOTS = [wt, home, scratch('dkp-chrome')];   // the hub's worktree, it
 const cleanup = () => {
   endsOf(HUB_ROOTS);   // first, while the hub lives: the hub, its Xvnc and the suite's Chrome by identity (a crash or a signal's road; the judged end below has run on the plain one)
   try { srv.kill('SIGTERM'); } catch { } try { chrome.kill('SIGKILL'); } catch { }
+  dropFiles(desktopFilesOf(path.join(wt, 'data')));   // the X server was ended here, not by the hub: its picture's two files go too
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch { }
   try { fs.rmSync(wt, { recursive: true, force: true }); fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(scratch('dkp-chrome'), { recursive: true, force: true }); } catch { }
 };
