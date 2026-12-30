@@ -530,14 +530,16 @@ for (const [what, tag, from, to, want] of ONCE_COPIES) {
 console.log('§4 a tick waits for the slot it moved off the loop');
 const SW = require('../src/store-writer.js'), WRITERS = [];
 /** three schedules due (on the disk as well: a slot read there as moved was written), the tick begun and the first one's record held on the writer's thread, or, `refused`, turned away by the storage.
- *  `boundMs`: how long a tick waits for a landing; `specs`: other schedules, one of them with `missed` was skipped while the last hub ran, one with `ago` is due since then; `more`: what the engine is made with beside */
-async function slotWorld(JM, name, boundMs, { specs = ['first', 'second', 'third'].map((n) => ({ name: n, action: TASK })), refused = false, more = {} } = {}) {
+ *  `boundMs`: how long a tick waits for a landing; `specs`: other schedules, one of them with `missed` was skipped while the last hub ran, one with `ago` is due since then; `more`: what the engine is made with beside;
+ *  `tickMs`: a short bound for the ticks alone, from behind the engine's own first landings: its lock is written inside the bound too, and a loaded machine is slower than a short one */
+async function slotWorld(JM, name, boundMs, { specs = ['first', 'second', 'third'].map((n) => ({ name: n, action: TASK })), refused = false, more = {}, tickMs = 0 } = {}) {
   const STAND = require('./fixtures/store-stand-writer.cjs').make(path.join(TMP, `stand-${++runN}`)), W = SW.create({ log: { log() { }, warn() { }, error() { } }, workerPath: STAND.path, durableMs: 20000, graceMs: boundMs * 3 }); WRITERS.push(W);
   { const warm = path.join(TMP, `warm-${++runN}.json`); W.dirty(warm, { name: 'warm', produce: () => '{}' }); await W.whenDurable([warm]); }   // (its thread runs: the engine's own first write, the lock, is inside `boundMs` then)
   const E = engine(`${name}-${++runN}`, JM, null, { writer: W, ...more }), crons = specs.map(({ missed, ago, ...c }) => mkCron(E.jm, c));
   for (const [i, c] of crons.entries()) if (specs[i].missed) { c.missedSlot = { at: Date.now() - 3600e3, cause: 'alive' }; (E.jm._catchUpOwed || (E.jm._catchUpOwed = new Set())).add(c.id); } else if (specs[i].ago) c.nextFireAt = Date.now() - specs[i].ago; else due(c);
   const slots = crons.map((c, i) => (specs[i].missed ? c.missedSlot.at : c.nextFireAt));   // (a tick moves them as it begins)
   E.jm._save(); await W.whenDurable([E.jm.file, E.jm.notifsFile]); const past = crons.every((c, i) => specs[i].missed || diskRow(E.dir, c.id).nextFireAt === c.nextFireAt);
+  if (tickMs) E.jm._writerBound = () => tickMs;
   let flushed = 0, turns = 0, over = false; const flush = W.flushSync; W.flushSync = (...a) => { flushed++; return flush.apply(W, a); };
   STAND.clearApplied('jobs.json'); if (refused) STAND.failOn('jobs.json', true); else STAND.holdUntil('jobs.json');
   const clock = setInterval(() => { turns++; }, 5), ticks = [E.jm._cronTick()]; ticks[0].then(() => { over = true; });
@@ -565,7 +567,7 @@ const SLOTS = {
   },
   // the storage holds it past the bound: every next fire is held and said to wait, and fires once the record lands
   async bound(JM) {
-    const w = await slotWorld(JM, 'bound', 150), { jm } = w.E, r = {};
+    const w = await slotWorld(JM, 'bound', 20000, { tickMs: 150 }), { jm } = w.E, r = {};
     try {
       await Promise.all(w.ticks); r.first = w.seen(); r.why = jm._cronHeld;
       const m = mark(w.E); await jm._cronTick(); r.waits = since(w.E, m, w.crons[1].id).events.map((e) => e.what); r.second = w.seen();
