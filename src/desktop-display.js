@@ -1404,6 +1404,11 @@ async function setDisplaySize({ hostId = null, display, authFile, env = process.
  * back); wmctrl on the FRAME id is ignored (it is no client). Without wmctrl
  * the client is moved/resized so the frame lands at 0,0 with the framebuffer
  * size (`windowmove <client> 0 0` puts the frame's corner there — measured).
+ * A plan that names its own ACTS (`plan.acts`, src/desktop-fit.js `xpraPinPlan` — a fixed picture size on an xpra display) is
+ * one chain of exactly those, WITHOUT `--sync`: `--sync` waits until the window has LEFT the place it had, 30 ms a look, 500
+ * looks. MEASURED (2026-12-30): asked where the window already is it answers in 4 ms, but a window put back before the first
+ * look (12 ms behind the act) seems never to have moved, and the act stood until its 5 s limit; so did the same chain on a
+ * window xpra was just taking into its frame. The keeper's next look at the tree says whether an act took.
  * `{ ok, why, ms, acts, via }`; never throws.
  */
 async function applyWindowPlan({ hostId = null, display, authFile, env = process.env, bins = null, plan } = {}) {
@@ -1411,11 +1416,16 @@ async function applyWindowPlan({ hostId = null, display, authFile, env = process
   const b = bins || { xdotool: binOnPath('xdotool', { env }), wmctrl: binOnPath('wmctrl', { env }) };
   if (!b.xdotool) return { ok: false, why: 'xdotool not on PATH', ms: 0, acts: 0, via: null };
   if (!plan || !plan.main) return { ok: false, why: (plan && plan.why) || 'no plan', ms: 0, acts: 0, via: null };
+  if (Array.isArray(plan.acts)) {
+    if (!plan.acts.length) return { ok: true, why: null, ms: 0, acts: 0, via: null };
+    const t1 = Date.now();
+    const r = await run(b.xdotool, plan.acts.flat().map(String), { env: x11Env(env, { display, authFile }), timeout: 5000, belt: true });
+    return { ok: !r.err, why: r.err ? `xdotool failed: ${r.err.message}` : null, ms: Date.now() - t1, acts: r.err ? 0 : plan.acts.length, via: 'xdotool' };
+  }
   const viaWm = !!(plan.resize && plan.resize.framed && b.wmctrl);
   const args = [];
   if (plan.resize && !viaWm) args.push('windowmove', '--sync', String(plan.resize.id), '0', '0', 'windowsize', '--sync', String(plan.resize.id), String(plan.resize.w), String(plan.resize.h));
   for (const m of plan.moves || []) args.push('windowmove', '--sync', String(m.id), String(m.x), String(m.y));
-  for (const c of plan.clamps || []) args.push('windowsize', '--sync', String(c.id), String(c.w), String(c.h)); // lane e2b r3: a pinned window's oversized other top-levels, clamped into the pin
   if (!args.length && !viaWm) return { ok: true, why: null, ms: 0, acts: 0, via: null };
   const xenv = x11Env(env, { display, authFile });
   const t0 = Date.now();
@@ -1428,7 +1438,7 @@ async function applyWindowPlan({ hostId = null, display, authFile, env = process
   if (args.length) {
     const r = await run(b.xdotool, args, { env: xenv, timeout: 5000, belt: true });
     if (r.err) return { ok: false, why: `xdotool failed: ${r.err.message}`, ms: Date.now() - t0, acts, via: viaWm ? 'wm' : 'xdotool' };
-    acts += (plan.resize && !viaWm ? 1 : 0) + (plan.moves || []).length + (plan.clamps || []).length;
+    acts += (plan.resize && !viaWm ? 1 : 0) + (plan.moves || []).length;
   }
   return { ok: true, why: null, ms: Date.now() - t0, acts, via: viaWm ? 'wm' : 'xdotool' };
 }

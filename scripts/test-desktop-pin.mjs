@@ -13,6 +13,8 @@
 //   ⑥ r2 — the relay's PIN FENCE (every viewer's display/geometry dropped while pinned) + the keeper's fit seams
 //   ⑦ lane e2-canvas — THE HELLO GATE: a fake xpra with 6.5.4's rule (a packet read before its hello answer closes the
 //      connection) behind the REAL bridge: a pinned window's viewer says hello ⇒ nothing else reaches xpra before it answers
+//   ⑥b lane pinned-place — the plan asks XPRA (its record, X and every viewer agree) over a pretended xpra with 6.5.4's measured
+//      rules; the act never waits (`--sync`), a refused one is asked again soon; controls: the frame moved alone / one step / no frame
 //   CONTROLS (patched copies): a downscale-only fit ⇒ RED; a non-opener allowed ⇒ RED; --size still not_yet ⇒ RED;
 //      the relay's pin fence removed ⇒ RED; the relay's hello gate removed ⇒ RED (the viewer dropped, 1005)
 //   ⑧ lane launch-picture-size — THE ONE SIZE TABLE (SIZE_CHOICES: follow the pane / 1280×720 / 1920×1080 / 2560×1440 /
@@ -349,14 +351,100 @@ function fenceChecks(XR) {
   ok(verdictOf(same([...XR.rencodePlus([1600, 900, 43, 44, -5, 'ab', {}]).subarray(8)], [199, 63, 0x06, 0x40, 63, 0x03, 0x84, 43, 62, 44, 62, 0xfb, 130, 97, 98, 102])), 'r3: ints fixed 0..43 / INT1 / INT2, a short string, an empty dict — python-rencode\'s codes');
   const rx = read(RELAY_REL);
   ok(gateOf(/relayUp\(pinDesktopPacket\(p\)\)/.test(rx)) && gateOf(/=== 'desktop_size'\) \{ assertPin\('xpra answered'\)/.test(rx)) && gateOf(/assertPin\('after the held hello'\)/.test(rx)) && verdictOf(/onDesktopSize\?\.\(id, p\.w, p\.h, viewerId\)/.test(rx)), 'r3: the bridge asks after the hello (and the held hello), when the pin changes, and when xpra answers another desktop_size — then the keeper re-fits');
-  ok(gateOf(/const plan = clamps\.length \? \{ \.\.\.plan0, clamps, settled: false \} : plan0;/.test(ds)) && verdictOf(/for \(const c of plan\.clamps \|\| \[\]\) args\.push\('windowsize', '--sync', String\(c\.id\), String\(c\.w\), String\(c\.h\)\)/.test(dsp)), 'r3: a pinned window\'s other top-levels larger than the pin are clamped into it (the screenshot\'s box = the pin)');
-  ok(gateOf(/\/\^Xpra-CorralWindow-\(0x\[0-9a-f\]\+\)\$\/i\.exec/.test(ds)) && verdictOf(/clamps\.push\(\{ id: client\.id, w: target\.w, h: target\.h \}\)/.test(ds)), 'r3: xpra\'s corral — the client window inside it is sized to the pin too (measured: the corral alone left Chrome at its first size)');
   const RR = require(path.join(REPO, 'src/window-reach.js'));
   const wins = [{ id: 1, x: 0, y: 0, w: 1600, h: 900, cls: 'chrome', mapped: true }, { id: 2, x: 0, y: 0, w: 2033, h: 2284, cls: 'chrome', mapped: true }];
   const pp = RR.pixelPlan(wins, { pin: { w: 1600, h: 900 } }), pu = RR.pixelPlan(wins);
   ok(gateOf(pp.ok) && pp.w === 1600 && pp.h === 900 && pu.w === 2033 && pu.h === 2284, 'r3: a PINNED window\'s pixel plan (the screenshot\'s box) is the pin — another top-level at 2033×2284 never widens it; unpinned unchanged', { pp: [pp.w, pp.h], pu: [pu.w, pu.h] });
   ok(verdictOf(/R\.pixelPlan\(r\.windows, \{ pin: PIN\.pinOf\(rec\.pin\) \}\)/.test(read(ENGINE_REL))), 'r3: the engine hands the record\'s pin to the pixel plan');
-  ok(verdictOf(/mapped: xpraRoot \? null : visible \? visible\.has\(r\.id\) : null/.test(ds)), 'r3: a pinned window on the xpra rung is fitted mapped or not (no viewer ⇒ xpra leaves it unmapped)');
+}
+
+// ⑥b LANE pinned-place (2026-12-30: a person who watched a pinned window saw it far right and far down at EVERY visit): xpra keeps
+// its OWN record of a window's place — what the PROGRAM asked for — and shows every new viewer that; a move of xpra's frame alone
+// changes X and not the record. The plan (src/desktop-fit.js xpraPinPlan) asks xpra, so the record, X and every viewer agree.
+// A PRETENDED XPRA with 6.5.4's own rules, each measured on the real one (test-desktop-app-keeper §21 holds the real one to it).
+console.log('⑥b lane pinned-place — a pinned window stands where the picture says in xpra\'s own record too: at rest, at every visit, beside a second window');
+const FIT_REL = 'src/desktop-fit.js', PINNED = { w: 1920, h: 1080 };
+/** One window of a program on a pretended xpra 6.5.4: `rec` = xpra's record, `frame` = X's place of its frame, `off` = the window inside it. */
+function pretendedXpra() {
+  const wins = [], told = [];
+  const settle = (w) => { if (!w.shown) return; if (w.off.x || w.off.y) { w.frame = { ...w.frame, x: w.off.x, y: w.off.y }; w.rec.x = w.off.x; w.rec.y = w.off.y; w.off = { x: 0, y: 0 }; told.push([w.id, w.rec.x, w.rec.y]); } w.frame.w = w.size.w; w.frame.h = w.size.h; };
+  const X = {
+    wins, told,
+    opens(name, w, h) { const n = wins.length; const o = { id: 0x40000c + n * 16, fid: 0x200006 + n * 2, name, rec: { x: 0, y: 0, w, h }, frame: { x: 0, y: 0, w, h }, off: { x: 0, y: 0 }, size: { w, h }, shown: false }; wins.push(o); return o; },
+    /** the PROGRAM, or anybody, asks xpra to move the program's OWN window (do_x11_child_configure_request_event): only the axes that differ from the record reach X */
+    asks(o, x, y) { const cx = x !== o.rec.x, cy = y !== o.rec.y; o.rec.x = x; o.rec.y = y; if (cx) o.off.x = x; if (cy) o.off.y = y; if (cx || cy) { told.push([o.id, x, y]); settle(o); } },
+    act([verb, id, a, b]) {
+      const o = wins.find((w) => w.id === id), f = wins.find((w) => w.fid === id);
+      if (verb === 'windowmove') { if (o) X.asks(o, a, b); else if (f) { f.frame.x = a; f.frame.y = b; } } // the frame alone: X, never the record
+      else if (o) { o.rec.w = a; o.rec.h = b; o.size = { w: a, h: b }; settle(o); } else if (f) { f.frame.w = a; f.frame.h = b; }
+    },
+    /** a viewer connects: xpra announces its RECORD (send_initial_windows) and puts the frame where he maps it — there, or at the place he fits it to (`at`: a driver) */
+    visit(at = null) { return wins.map((o) => { const said = [o.name, o.rec.x, o.rec.y, o.rec.w, o.rec.h], g = { ...o.rec, ...(at || {}) }; o.shown = true; o.rec = { ...g }; if (!same(o.frame, g)) { o.frame = { ...g }; o.off = { x: 0, y: 0 }; o.size = { w: g.w, h: g.h }; } return said; }); }, // a frame that is there already: nothing is set to its corner
+    /** the display's tree as desktop-display parseWininfoTree reads it */
+    rows() { return wins.flatMap((o) => [{ id: o.fid, name: `Xpra-CorralWindow-0x${o.id.toString(16)}`, cls: null, instance: null, x: o.frame.x, y: o.frame.y, w: o.frame.w, h: o.frame.h, depth: 1 }, { id: o.id, name: o.name, cls: 'P', instance: 'p', x: o.frame.x + o.off.x, y: o.frame.y + o.off.y, w: o.size.w, h: o.size.h, depth: 2, frame: o.fid }]).concat([{ id: 0x200004, name: 'Xpra', cls: null, instance: null, x: -1, y: -1, w: 1, h: 1, depth: 1 }]); },
+  };
+  return X;
+}
+function placeChecks(F) {
+  const fit = (X, applied = null) => { let p = null, n = 0; for (; n < 4; n++) { p = F.xpraPinPlan(X.rows(), PINNED, { applied }); if (p.hangs) p = F.xpraPinPlan(X.rows(), PINNED, { applied, shown: new Set(X.wins.filter((o) => o.shown).map((o) => o.id)) }); if (!p.main || p.settled) break; for (const a of p.acts) X.act(a); } return { ...p, looks: n }; };
+  const whole = (r) => same(r.slice(1), [0, 0, 1920, 1080]), inX = (o) => same([o.frame.x, o.frame.y, o.off.x, o.off.y], [0, 0, 0, 0]);
+  const out = {};
+  { const X = pretendedXpra(), m = X.opens('big', 1000, 700); X.asks(m, 1448, 752); // asked before anybody looked: the window hangs off its frame's corner
+    const p = fit(X); out.rest = p.settled && p.looks === 1 && inX(m); out.visit1 = whole(X.visit()[0]) && inX(m); out.name = p.main.name === 'big';
+    out.visit2 = F.xpraPinPlan(X.rows(), PINNED).settled && whole(X.visit()[0]) && inX(m);
+    X.asks(m, 700, 300); X.told.length = 0; const q = fit(X, { wid: m.fid }); out.again = q.settled && inX(m) && same(X.told.slice(-1)[0], [m.id, 0, 0]) && whole(X.visit()[0]); // watched: the viewer is TOLD of the put-back
+    X.asks(m, 0, 300); out.oneAxisMain = fit(X, { wid: m.fid }).settled && inX(m) && whole(X.visit()[0]); }
+  { const X = pretendedXpra(), m = X.opens('big', 1000, 700); fit(X); X.asks(m, 1448, 752); X.visit({ x: 0, y: 0 }); // asked while nobody watched; the first visitor DRIVES and maps it at 0,0, where its frame already is
+    const hung = !inX(m) && m.off.x === 1448, p = fit(X, { wid: m.fid }); out.hung = hung && p.settled && p.looks === 2 && inX(m) && whole(X.visit()[0]); }
+  { const X = pretendedXpra(), m = X.opens('big', 1000, 700), s = X.opens('second', 600, 400); fit(X); X.visit(); X.asks(s, 1700, 900); fit(X, { wid: m.fid });
+    out.second = same(X.visit()[1], ['second', 1320, 680, 600, 400]) && whole(X.visit()[0]);
+    X.asks(s, 400, 900); fit(X, { wid: m.fid }); out.oneAxis = same(X.visit()[1], ['second', 400, 680, 600, 400]); // along one axis alone: xpra would take 0 for the other
+    const l = X.opens('large', 2033, 2284); const p = fit(X, { wid: m.fid }); out.larger = p.settled && same(X.visit()[2], ['large', 0, 0, 1920, 1080]) && p.main.id === m.fid; void l;
+    const u = X.opens('unseen', 500, 300); X.asks(u, 1800, 950); out.unseen = fit(X, { wid: m.fid }).settled && same(X.visit()[3], ['unseen', 1420, 780, 500, 300]); }
+  { const raw = [{ id: 0x40000c, name: 'steps', cls: 'XTerm', instance: 'xterm', x: 1448, y: 752, w: 484, h: 316, depth: 1 }], p = F.xpraPinPlan(raw, PINNED); // xpra has not taken it yet
+    out.raw = !p.settled && p.main.name === null && p.main.cls === null && same(p.acts, [['windowmove', 0x40000c, 0, 0], ['windowsize', 0x40000c, 1920, 1080]]);
+    out.none = F.xpraPinPlan([], PINNED).main === null && F.xpraPinPlan(raw, null).main === null && same(F.xpraPinPlan([{ id: 2, name: 'Xpra', x: -1, y: -1, w: 1, h: 1, depth: 1 }], PINNED).acts, []); }
+  return out;
+}
+{
+  const F = require(path.join(REPO, FIT_REL)), r = placeChecks(F);
+  ok(gateOf(r.rest) && gateOf(r.visit1) && verdictOf(r.visit2), 'a program that asked for +1448+752: fitted in ONE look before anybody watches, and every visit is announced it at 0,0, whole', r);
+  ok(gateOf(r.again) && verdictOf(r.oneAxisMain), 'it asks for a place again while watched: put back, the viewer TOLD of it, the next visit whole too', r);
+  ok(verdictOf(r.hung), 'the first visitor drives while the window hangs off its frame\'s corner (his map leaves it there, and no press reaches the program): two looks set it in place', r);
+  ok(gateOf(r.second) && gateOf(r.oneAxis) && gateOf(r.larger) && verdictOf(r.unseen), 'a second window: moved inside the pin and announced there (both axes, one axis alone, larger than the pin, opened with nobody watching)', r);
+  ok(gateOf(r.raw) && gateOf(r.none) && verdictOf(r.name), 'a window xpra has not taken yet is asked for all the same and said nameless (the quick asks go on); an empty display and a missing size plan nothing; the title is the program\'s, never xpra\'s frame\'s', r);
+  const fsrc = read(FIT_REL);
+  const mut = (from, to, tag) => { ok(fsrc.split(from).length === 2, `control (${tag}) has its one line`); return placeChecks(MUT.load(FIT_REL, fsrc.replace(from, to), tag)); };
+  const frameOnly = mut('const own = ownOf(w), it = own || w, isMain = w === main;', 'const own = null, it = w, isMain = w === main;', 'frame-only');
+  ok(!frameOnly.visit1 && !frameOnly.visit2 && !frameOnly.again && !frameOnly.second, 'CONTROL (the release: xpra\'s frame moved behind its back) ⇒ every visit is announced at +1448+752 again', frameOnly);
+  ok(!mut("if (own && ((tx === at.x && tx) || (ty === at.y && ty)))", 'if (false)', 'one-step').oneAxis, 'CONTROL: a move along one axis asked in one step ⇒ the other axis is lost');
+  ok(!mut('if (hung && shown && (shown.has(it.id) || shown.has(w.id))) {', 'if (false) {', 'no-lift').hung, 'CONTROL: a hanging window asked for the place xpra\'s record already has ⇒ it hangs for good');
+  ok(!mut("if (own && !tx && !ty && (w.x || w.y))", 'if (false)', 'no-frame').again, 'CONTROL: 0,0 asked of xpra alone ⇒ X keeps the frame where it was');
+}
+{ // the act: ONE chain, never waited for (`--sync` stood until its 5 s limit when a viewer's connection put the window back); a refused one asked again soon, not in a storm
+  const DSP = require(path.join(REPO, 'src/desktop-display.js')), SERVE = require(path.join(REPO, 'src/desktop-serve.js')), F = require(path.join(REPO, FIT_REL)), runs = [];
+  DSP.useStarter({ run: async (bin, args) => { runs.push([path.basename(bin), ...args]); return { code: 0, stdout: '' }; } });
+  const raw = { id: 6, name: 'Xpra-CorralWindow-0xc', x: 1448, y: 752, w: 1920, h: 1080, depth: 1 }, own = { id: 12, name: 'p', cls: 'P', instance: 'p', x: 1448, y: 752, w: 1920, h: 1080, depth: 2 };
+  const plan = F.xpraPinPlan([raw, own], PINNED), act = await DSP.applyWindowPlan({ display: ':1', authFile: '/x', env: { PATH: '/usr/bin' }, bins: { xdotool: '/usr/bin/xdotool' }, plan });
+  const none = await DSP.applyWindowPlan({ display: ':1', authFile: '/x', env: { PATH: '/usr/bin' }, bins: { xdotool: '/usr/bin/xdotool' }, plan: F.xpraPinPlan([{ ...raw, x: 0, y: 0 }, { ...own, x: 0, y: 0 }], PINNED) });
+  ok(gateOf(act.ok) && act.acts === 2 && same(runs, [['xdotool', 'windowmove', '12', '0', '0', 'windowmove', '6', '0', '0']]) && gateOf(none.ok) && none.acts === 0, 'the act = ONE xdotool of exactly the plan\'s steps, no --sync; a settled plan starts nothing', { act, runs });
+  const ladder = [1, 2, 3, 4, 5, 6, 7, 40].map((n) => SERVE.fitRetryMs(n, true));
+  ok(same(ladder, [2000, 4000, 8000, 16000, 32000, 60000, 60000, 60000]) && SERVE.fitRetryMs(1, false) === SERVE.FIT_REFUSED_RETRY_MS && SERVE.FIT_REFUSED_RETRY_MS === 60000, 'a refused put-back of a pinned window is asked again after 2, 4, 8, 16, 32 s, then once a minute; a window with no pin once a minute, as ever', ladder);
+  // the keeper over a pretended display whose act runs into its limit twice: nothing is asked before its time, the retry has its own timer, a success starts the ladder anew
+  let clock = 1000000, fails = 2, looks = 0, acts = 0, at = { x: 1448, y: 752 };
+  const said = [], waits = [], dir = scratch('desktop-pin-place');
+  const tree = () => [{ ...raw, ...at }, { ...own, ...at }];
+  const pretended = { ...DSP, hostFacts: async () => ({ bins: { xdotool: '/x', xwininfo: '/x', xdpyinfo: '/x' } }), displaySize: async () => ({ ok: true, w: 1920, h: 1080, why: null }), windowTree: async () => { looks++; return { ok: true, why: null, rows: tree(), text: JSON.stringify(at) }; }, viewableWindows: async () => new Set(),
+    applyWindowPlan: async () => { acts++; if (fails-- > 0) return { ok: false, why: 'xdotool failed: timed out', ms: 5000, acts: 0, via: 'xdotool' }; at = { x: 0, y: 0 }; return { ok: true, why: null, ms: 3, acts: 2, via: 'xdotool' }; } };
+  const ds = SERVE.install({ dataDir: dir, env: () => ({ PATH: '/usr/bin' }), display: pretended, log: { log: (l) => said.push(l), warn: (l) => said.push(l), error() {} }, now: () => clock });
+  ds.reshapeStore((st) => { st.apps['da-pp'] = { id: 'da-pp', state: 'ready', backend: 'xpra', via: 'xpra', display: ':99', port: 1, pids: {}, starts: {}, pin: { ...PINNED }, label: 'p' }; });
+  const st0 = globalThis.setTimeout; globalThis.setTimeout = (fn, ms, ...a) => { if (ms >= 2000 && ms <= 60100) { waits.push(ms); return { unref() {} }; } return st0(fn, ms, ...a); };
+  let r1, r2, r3, r4, r5;
+  try { r1 = await ds.fitApp('da-pp', 'tick'); clock += 1900; r2 = await ds.fitApp('da-pp', 'tick'); clock += 150; r3 = await ds.fitApp('da-pp', 'again'); clock += 4050; r4 = await ds.fitApp('da-pp', 'again'); clock += 5000; r5 = await ds.fitApp('da-pp', 'tick'); }
+  finally { globalThis.setTimeout = st0; }
+  ok(!r1.ok && !r2.ok && looks === 4 && acts === 3 && !r3.ok && gateOf(r4.ok) && gateOf(r5.ok) && r5.settled === true && same(waits, [2020, 4020]), 'the keeper: a put-back at its limit is asked again 2 s later (not a minute), nothing is started before that, a second miss waits 4 s, the third lands and the next look is settled', { r1, r2, r3, r4, r5, looks, acts, waits });
+  ok(said.filter((l) => /cannot fit its window/.test(l)).length === 1 && verdictOf(/timed out\).*asked again in 2 s/.test(said.join('\n'))), 'said ONCE, with when it is asked again', said);
+  DSP.useStarter(null);
 }
 
 // ⑦ LANE e2-canvas (int243 2026-10-09, THE SECOND E2 CHROME PATH — a desktop-app window shown on every client with no canvas):

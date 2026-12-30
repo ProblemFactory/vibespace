@@ -136,6 +136,72 @@ function appFitPlan(windows, fb, { applied = null } = {}) {
   return { main: { id: main.id, x: main.x, y: main.y, w: main.w, h: main.h, name: main.name || null, cls: main.cls || null, frame: main.frame ? { ...main.frame } : null }, resize, moves, settled: !resize && !moves.length, why: null };
 }
 
+/** xpra's own frame around ONE window of the app: its name says the window's X id (`Xpra-CorralWindow-0x40000c`). */
+const XPRA_FRAME_RE = /^Xpra-CorralWindow-(0x[0-9a-f]+)$/i;
+/**
+ * THE FIT PLAN OF A FIXED PICTURE SIZE ON AN XPRA DISPLAY (PURE) — which windows stand where the picture says, and the acts that
+ * get them there: the main window at 0,0 at the pin's size, every other one inside the pin (moved in, cut to its size when larger).
+ *
+ * EVERY ACT ON A WINDOW IS ASKED OF XPRA, NEVER DONE BEHIND IT (MEASURED on xpra 6.5.4, 2026-12-30: a person who watched a pinned
+ * window saw it far right and far down, white beside it, at every visit). xpra keeps its OWN record of a window's place
+ * (x11/models/window.py `geometry`): what the PROGRAM asked for. A move of xpra's frame alone changes X and not that record (its
+ * do_x11_configure_event: «ignored configure event on the corral window»), so no viewer is told of it, and the next viewer's connection
+ * announces the record (server/subsystem/window.py send_initial_windows) and puts the frame back there. A move asked of the
+ * program's OWN window reaches xpra as the program's own word (do_x11_child_configure_request_event): its record, X and every
+ * viewer agree, now and at every later visit. Three facts of that road, each measured:
+ *   · asked to stand at 0,0 xpra moves nothing in X (the window already is at 0,0 of its frame, X reports no change): the frame
+ *     is moved beside it, for 0,0 only (at any other place a frame nobody shows would keep the window off its own corner)
+ *   · asked to move along ONE axis xpra takes 0 for the other (it reads the window's place in its frame): asked in two steps
+ *   · a frame no viewer ever showed does not follow: X has the frame at its old place and the window AWAY from its corner, by
+ *     what xpra's record says — that is where it will stand, so that is what is judged. A viewer who then maps it exactly where the
+ *     frame already is (a driver: at 0,0) leaves it hanging there, record and frame in place: no press reaches the program, and an
+ *     ask for the place the record has does nothing. So a window that hangs in a frame that is SHOWN is asked for a pixel beside
+ *     its place first (`lifts`): xpra takes the frame along and sets the window to its corner, and the next look has it in place.
+ *     (both asks in one act, 150 ms between them, ended a pixel off: measured)
+ * `rows` = the display's tree (desktop-display parseWininfoTree), mapped or not: with nobody watching xpra leaves windows
+ * unmapped, and the pin holds before anybody looks; `shown` = the ids X shows (desktop-display viewableWindows), needed only when
+ * the plan says `hangs`. `applied.wid` = the frame the last plan fitted, kept while it stands.
+ * `main.name` / `main.cls` are the program's own window's; both null while xpra has not taken that window yet (an act on it can be
+ * lost in that moment, measured on an xterm): the keeper's quick asks go on until it has.
+ * → { main, acts: [['windowmove', id, x, y] | ['windowsize', id, w, h]], moves: [the other windows acted on], settled, why,
+ *     hangs: a window is off its frame's corner (ask again with `shown`), lifts: such a window is set to its corner (look again soon) }
+ */
+function xpraPinPlan(rows, pin, { applied = null, shown = null } = {}) {
+  const pw = Number(pin && pin.w) || 0, ph = Number(pin && pin.h) || 0;
+  const none = (why) => ({ main: null, acts: [], moves: [], hangs: false, lifts: false, settled: false, why });
+  if (!(pw > 0 && ph > 0)) return none('no picture size');
+  const list = (rows || []).filter(Boolean);
+  const tops = list.filter((w) => (w.depth == null || w.depth <= 1) && windowSized(w));
+  if (!tops.length) return none('no top-level window yet');
+  const ownOf = (w) => { const m = XPRA_FRAME_RE.exec(String(w.name || '')); return (m && list.find((r) => r.id === parseInt(m[1], 16))) || null; };
+  const framed = tops.filter(ownOf);
+  const main = (applied && applied.wid && tops.find((w) => w.id === applied.wid)) || largestNamed(framed.length ? framed : tops);
+  const acts = [], moves = [];
+  let hangs = false, lifts = false;
+  const beside = (at, ...taken) => { let v = at + 1; while (taken.includes(v)) v++; return v; };
+  const inside = (at, size, room) => (size >= room ? 0 : Math.max(0, Math.min(at, room - size)));
+  for (const w of [main, ...tops.filter((t) => t !== main)]) {
+    const own = ownOf(w), it = own || w, isMain = w === main;
+    const off = own ? { x: own.x - w.x, y: own.y - w.y } : { x: 0, y: 0 };
+    const hung = !!(off.x || off.y), at = hung ? off : { x: w.x, y: w.y };
+    if (hung) hangs = true;
+    const tw = isMain ? pw : Math.min(it.w, pw), th = isMain ? ph : Math.min(it.h, ph);
+    const tx = isMain ? 0 : inside(at.x, it.w, pw), ty = isMain ? 0 : inside(at.y, it.h, ph);
+    const before = acts.length;
+    if (hung && shown && (shown.has(it.id) || shown.has(w.id))) { lifts = true; acts.push(['windowmove', it.id, beside(tx, off.x, w.x), beside(ty, off.y, w.y)]); }
+    else if (tx !== at.x || ty !== at.y) {
+      if (own && ((tx === at.x && tx) || (ty === at.y && ty))) acts.push(['windowmove', it.id, tx + 1, ty + 1]); // one axis alone: two steps
+      acts.push(['windowmove', it.id, tx, ty]);
+    }
+    if (it.w !== tw || it.h !== th) acts.push(['windowsize', it.id, tw, th]);
+    if (own && !tx && !ty && (w.x || w.y)) acts.push(['windowmove', w.id, 0, 0]);
+    if (own && isMain && (w.w !== tw || w.h !== th)) acts.push(['windowsize', w.id, tw, th]);
+    if (!isMain && acts.length > before) moves.push({ id: w.id, x: tx, y: ty, w: tw, h: th });
+  }
+  const own = ownOf(main);
+  return { main: { id: main.id, x: main.x, y: main.y, w: main.w, h: main.h, name: (own && own.name) || null, cls: (own && own.cls) || null, frame: null }, acts, moves, hangs, lifts, settled: !acts.length, why: null };
+}
+
 /** The largest NAMED (classed / instanced / titled) window of a list, else the
  *  largest of all; ties by the lower id — the ONE "which window is the app"
  *  rule (appFitPlan's main, appMainWindow's). */
@@ -542,5 +608,5 @@ function userStoppedHeld(rec) {
 module.exports = {
   RUNNING_STATES, sameAppRecord, launchVerdict, // lane app-launch-singleton
   userStoppedHeld, // lane browser-display-holders
-  fitPolicyOf, keeperFits, topLevelWindows, appWindows, appFitPlan, appMainWindow, APP_TITLE_MAX, windowTitleOf, APP_SCALES, EXPLICIT_SCALES, SCALE_CHOICES, SCALE_ORIGINS, parseScaleChoice, SCALE_MAX, UI_SCALE_RANGE, normalizeDpr, normalizeUiScale, effectiveScale, appScaleFor, scalePick, normalizeScale, SCALE_RULES, round4, scaleKnobs, scaleRuleOf, renderOf, relaunchPaneCss, validateRelaunchRequest, relaunchLeaseVerdict, askCloseVerdict, relaunchVerdict, relaunchBodyOf, scaleMenuModel, OUTER_CLOSE_AGAIN_MS, windowsLeftCount, exitCloseVerdict, outerCloseVerdict,
+  fitPolicyOf, keeperFits, topLevelWindows, appWindows, appFitPlan, xpraPinPlan, appMainWindow, APP_TITLE_MAX, windowTitleOf, APP_SCALES, EXPLICIT_SCALES, SCALE_CHOICES, SCALE_ORIGINS, parseScaleChoice, SCALE_MAX, UI_SCALE_RANGE, normalizeDpr, normalizeUiScale, effectiveScale, appScaleFor, scalePick, normalizeScale, SCALE_RULES, round4, scaleKnobs, scaleRuleOf, renderOf, relaunchPaneCss, validateRelaunchRequest, relaunchLeaseVerdict, askCloseVerdict, relaunchVerdict, relaunchBodyOf, scaleMenuModel, OUTER_CLOSE_AGAIN_MS, windowsLeftCount, exitCloseVerdict, outerCloseVerdict,
 };

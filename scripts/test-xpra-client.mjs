@@ -2066,6 +2066,41 @@ console.log('§late — a worker message delivered after close() is ignored (the
   client.close();
 }
 
+// lane pinned-place (2026-12-30): a person who only WATCHES a pinned window sees the whole picture from the first frame on — each window
+// stands inside the pin, whatever place the program asked for and before the keeper has put it back; a menu and an unpinned Watch as ever
+{
+  const run = async (Cmod, pin) => {
+    FakeWorker.instances.length = 0;
+    const c = Cmod.createXpraClient({ url: 'ws://x/pin-watch', workerUrl: '/w', screen: { width: 900, height: 600 }, pin, Worker: FakeWorker, decode: async () => ({ close() {} }), log: null });
+    c.watch = true; c.viewOnly = true; c.connect();
+    const wk = await until(() => FakeWorker.instances[0]); await until(() => wk.sent('hello').length);
+    wk.feed(['hello', { 'packet-types': ['keyboard-config', 'display-configure'] }]);
+    const at = (wid) => { const w = c.windows.get(wid); return w && [w.x, w.y, w.w, w.h]; };
+    wk.feed(['new-window', 1, 1448, 752, 1920, 1080, { title: 'big', 'window-type': ['NORMAL'] }]);
+    wk.feed(['new-window', 2, 1700, 900, 600, 400, { title: 'second', 'window-type': ['NORMAL'] }]);
+    wk.feed(['new-override-redirect', 3, 1880, 1040, 200, 300, { 'window-type': ['MENU'], 'override-redirect': true }]);
+    const out = { first: at(1), second: at(2), menu: at(3), maps: wk.sent('map-window').map((p) => p.slice(1, 6)) };
+    const n0 = wk.all.length;
+    wk.feed(['window-move-resize', 1, 700, 300, 1920, 1080, 0]); wk.feed(['window-move-resize', 2, 100, 1000, 600, 400, 0]);
+    Object.assign(out, { moved: at(1), secondMoved: at(2), sent: wk.all.slice(n0).map((p) => p[0]) });
+    c.setPin({ w: 1920, h: 1080 }); out.pinnedLate = at(1);
+    const n1 = wk.sent('map-window').length; c.watch = false; out.wheel = wk.sent('map-window').slice(n1).map((p) => p.slice(1, 6));
+    c.close();
+    return out;
+  };
+  const A = await run(C, { w: 1920, h: 1080 });
+  ok(gateOf(same(A.first, [0, 0, 1920, 1080])) && verdictOf(same(A.second, [1320, 680, 600, 400])), 'pinned + Watch: a window announced at +1448+752 is drawn at 0,0 from the first frame, a second one inside the pin', A);
+  ok(gateOf(same(A.maps, [[1, 1448, 752, 1920, 1080], [2, 1700, 900, 600, 400]])) && verdictOf(same(A.wheel, [[1, 0, 0, 1920, 1080], [2, 100, 680, 600, 400]])), 'pinned + Watch: it is MAPPED where the server has it (a watching page moves nothing in X); at his takeover each window drawn elsewhere is mapped where he sees it (xpra corrects his pointer by that place)', A);
+  ok(gateOf(same(A.moved, [0, 0, 1920, 1080])) && gateOf(same(A.secondMoved, [100, 680, 600, 400])) && A.sent.length === 0, 'pinned + Watch: the program moves itself while watched — the picture stays whole, nothing is sent', A);
+  ok(verdictOf(same(A.menu, [1880, 1040, 200, 300])), 'pinned + Watch: a menu stands where the server says');
+  const U = await run(C, null);
+  ok(gateOf(same(U.first, [1448, 752, 1920, 1080])) && gateOf(same(U.moved, [700, 300, 1920, 1080])) && gateOf(same(U.maps[1], [2, 1700, 900, 600, 400])) && verdictOf(same(U.pinnedLate, [0, 0, 1920, 1080])), 'no pin + Watch: drawn where the server has it, as ever; pinned meanwhile ⇒ whole at once', U);
+  const srcP = read('src/lib/xpra-client.js'), g1 = "    if (watch) g = watched(g, kind); // x5 Watch", g2 = "    if (watch) Object.assign(win, watched(win, win.kind));\n";
+  const pre = editAnchor(editAnchor(srcP, g1, "    if (watch) { } // x5 Watch", 'src/lib/xpra-client.js'), g2, '', 'src/lib/xpra-client.js');
+  const R = await run(await import(pathToFileURL(MUTXC.write('src/lib/xpra-client.js', pre, 'pin-watch')).href), { w: 1920, h: 1080 });
+  ok(gateOf(same(R.first, [1448, 752, 1920, 1080])) && verdictOf(same(R.moved, [700, 300, 1920, 1080])), 'RED CONTROL (the release): the watching pane draws it at +1448+752, and wherever the program moves it', R);
+}
+
 // ── §T lane xpra-title-election: a window's title is a fact of its RECORD — it reaches the pane whichever packet
 // came first (the title or the window), and a title that races AHEAD of new-window (a reused wid re-announced under
 // load, its new-window still in flight) is kept, never dropped at window-metadata's `if (!win)`. B-a566's chromium

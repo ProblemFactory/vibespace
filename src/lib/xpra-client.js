@@ -67,7 +67,7 @@
 //   viewer of a window is ACTIVE. `watch` (an agent drives the window) sends
 //   NO geometry at all — no fit, no belt, `resize()` only remembers the pane,
 //   windows are drawn where the SERVER says (the view scales the picture to
-//   fit) — and leaving watch re-fits to this pane (display size + the main's
+//   fit; a PINNED window's inside its pin, `watched`) — and leaving watch re-fits to this pane (display size + the main's
 //   fit). `dormant` (another client is active: the bridge holds this
 //   socket's hello and relays nothing) suspends the hello timeout — the
 //   server's hello arrives the moment this pane becomes active.
@@ -389,6 +389,12 @@ export function createXpraClient({ url, workerUrl, screen, dpi = 96, ratio = 1, 
     if (grew) refreshSoon(win);
     emit('window', 'geometry', win);
   };
+  /** A FIXED PICTURE SIZE, WATCHED (lane pinned-place): the picture is the pin and every window is DRAWN inside it — the main fills it,
+   *  so it is drawn at 0,0 — wherever the program asked to stand and before the keeper has put it back (src/desktop-fit.js xpraPinPlan,
+   *  the same place). DRAWN only: a page that watches moves nothing in X, it maps a window where the server has it (x5). MEASURED: mapped
+   *  at 0,0 while the window hung off its frame's corner, xpra found the frame there already and left it hanging — no press reached
+   *  the program. A menu stands where the server says; without a pin nothing changes. */
+  const watched = (g, kind) => { if (!pinNow || kind === 'popup') return { x: g.x, y: g.y, w: g.w, h: g.h }; const at = P.placeInside(g, fitTarget()); return { x: at.x, y: at.y, w: g.w, h: g.h }; };
   const newWindow = (p, overrideRedirect) => {
     const wid = p[1];
     if (windows.has(wid)) { log?.warn?.(`[xpra] window ${wid} announced twice`); return; }
@@ -414,7 +420,8 @@ export function createXpraClient({ url, workerUrl, screen, dpi = 96, ratio = 1, 
     // connect: a 65 CSS px band of background twice). The constraints follow the main (the window's minimum is
     // measured around the folded chrome). refit / belt skip a `premap` window — its own map is the fit.
     if (isMain) setMain(win); // lane xpra-title-election: the ONE announce door (was mainWid + title + main + constraints inline)
-    if (watch) { /* x5 Watch: drawn where the server has it — the geometry is the active viewer's */ }
+    const told = g;
+    if (watch) g = watched(g, kind); // x5 Watch: drawn where the server has it — the geometry is the active viewer's; a PINNED window's is the keeper's
     else if (isMain) g = P.fitGeometry(fitTarget(), P.sizeHintsOf(meta));
     else if (win === loneFixed()) g = { x: 0, y: 0, w: g.w, h: g.h }; // the app's FIXED lone dialog (Inkscape's welcome) IS the picture: at 0,0, never where X centred it
     else if (slotRects.has(wid)) { const s = slotRects.get(wid); g = { x: s.x, y: s.y, w: g.w, h: g.h }; } // S2: mapped at its slot's origin, its own size
@@ -422,6 +429,8 @@ export function createXpraClient({ url, workerUrl, screen, dpi = 96, ratio = 1, 
     else if (kind !== 'popup' && ownerOf(win)) { const placed = P.placeInRect(g, slotRects.get(ownerOf(win))); g = { x: placed.x, y: placed.y, w: placed.w, h: placed.h }; } // S2: a satellite's dialog, inside ITS slot
     else if (kind !== 'popup') { const placed = P.placeInside(g, fitTarget()); g = { x: placed.x, y: placed.y, w: placed.w, h: placed.h }; } // a dialog: inside, never lost off the pane
     Object.assign(win, g);
+    if (watch) g = told; // mapped where the server has it, wherever it is drawn
+    win.mapAt = overrideRedirect ? null : g;
     win.premap = false;
     if (isMain || win === loneFixed() || slotRects.has(wid)) syncDisplay(); // the display contains the fit (or the fixed dialog, or S2 the slot) before the map
     if (kind !== 'popup') { announceFixed(); announceConstraints(); } // S1a: a second window's minimum grows the pane
@@ -454,6 +463,7 @@ export function createXpraClient({ url, workerUrl, screen, dpi = 96, ratio = 1, 
     const moved = x != null && (win.x !== x || win.y !== y);
     if (x != null) { win.x = x; win.y = y; }
     win.w = Math.max(1, w); win.h = Math.max(1, h);
+    if (watch) Object.assign(win, watched(win, win.kind));
     emit('window', 'geometry', win);
     if (moved && watch && !viewOnly && seatWids && seatWids.has(wid) && win.mapped) send(P.mapWindow(wid, { x: win.x, y: win.y, w: win.w, h: win.h })); // r3: his input seat — xpra re-reads where this client draws his moved window (its own geometry: nothing sized), so his pointer lands where he points
     if (slotRects.has(wid) && !slotPanes.has(wid)) { syncDisplay(); beltOthers('slot resized'); } // S2: a slot follows its own window until a satellite holds it
@@ -652,6 +662,7 @@ export function createXpraClient({ url, workerUrl, screen, dpi = 96, ratio = 1, 
   function setWatch(v) {
     const was = watch; watch = !!v;
     if (!was || watch || state !== 'connected') return;
+    if (pinNow) for (const win of windows.values()) if (win.mapAt && (win.mapAt.x !== win.x || win.mapAt.y !== win.y)) { win.mapAt = { x: win.x, y: win.y, w: win.w, h: win.h }; send(P.mapWindow(win.wid, win.mapAt)); } // drawn elsewhere than it was mapped: xpra corrects his pointer by the place it was told
     if (slotsOn()) for (const win of windows.values()) if (win.kind === 'main' && win.wid !== mainWid && !slotOrder.includes(win.wid) && !noSlot.has(win.wid)) slotOrder.push(win.wid); // S2: what mapped during Watch gets its slot now
     syncDisplay(true); // the watched viewer set the display — this pane's is asked for again, whatever it last sent
     for (const win of windows.values()) resetBelt(win);
@@ -663,7 +674,8 @@ export function createXpraClient({ url, workerUrl, screen, dpi = 96, ratio = 1, 
     const next = pinFrom(p);
     if ((next && pinNow && next.w === pinNow.w && next.h === pinNow.h) || (!next && !pinNow)) return;
     pinNow = next;
-    if (state !== 'connected' || watch) return; // Watch: the active viewer's geometry stands (the view scales)
+    if (state !== 'connected') return;
+    if (watch) { if (pinNow) for (const win of windows.values()) { const g = watched(win, win.kind); if (g.x !== win.x || g.y !== win.y) { Object.assign(win, g); emit('window', 'geometry', win); } } return; } // Watch: the active viewer's geometry stands (the view scales) — inside the pin
     syncDisplay();
     for (const win of windows.values()) resetBelt(win);
     refit(windows.get(mainWid));

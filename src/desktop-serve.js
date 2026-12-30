@@ -187,7 +187,8 @@
  * view carries `fitMode` so the window chip names the limit); xpra fits from
  * the client (x2) and the shared desktop is never touched. `fb` (the
  * framebuffer as xdpyinfo states it) and `fit` (the last act: wid, size, why,
- * ms — or a refusal by name, e.g. xdotool missing, retried once a minute) are
+ * ms — or a refusal by name, e.g. xdotool missing, retried once a minute, a
+ * pinned window's sooner: fitRetryMs) are
  * FACTS on the record, committed only when they change. Every act is one
  * bounded child process (xdpyinfo, xwininfo/xdotool search, xdotool) — never
  * a sync spawn, never per window.
@@ -258,6 +259,12 @@ const FIT_DEBOUNCE_MS = 250;
 const FIT_FIRST_STEP_MS = 500;
 const FIT_FIRST_WINDOW_MS = 15000;
 const FIT_REFUSED_RETRY_MS = FACTS_TTL_MS;
+/** …but a FIXED picture size (a pin) is somebody's picture until the put-back lands: a refused one is tried again after 2 s, 4, 8,
+ *  16, 32, then once a minute as ever (five tries in the first minute, one child process at a time: no storm on a display that does
+ *  not answer); one that took starts the ladder anew. READ in a journal, 2026-12-30: one put-back at its 5 s limit, the next
+ *  try a minute later. */
+const FIT_PIN_RETRY_MS = 2000;
+const fitRetryMs = (refusals, pinned) => (pinned ? Math.min(FIT_REFUSED_RETRY_MS, FIT_PIN_RETRY_MS * 2 ** Math.max(0, refusals - 1)) : FIT_REFUSED_RETRY_MS);
 /** THE BELT'S CADENCE (2026-09-22, the spawn-count finding: the tick re-read
  *  xdpyinfo + xwininfo + xdotool for every settled session every 5 s — 3
  *  forks per session per tick, ≈72 ms of blocked loop each at a 1.5 GB RSS).
@@ -1837,7 +1844,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
   }
 
   // ── P8-2 x4: THE APP-FIT STEP (the picture is the app and nothing else) ──
-  function fitState(id) { let f = fits.get(id); if (!f) { f = { timer: null, inflight: null, firstUntil: 0, refusedAt: 0, sizeAsked: true, tree: null, settledRuns: 0, beltAt: 0, activeUntil: 0 }; fits.set(id, f); } return f; }
+  function fitState(id) { let f = fits.get(id); if (!f) { f = { timer: null, inflight: null, firstUntil: 0, refusedAt: 0, refusals: 0, lifted: false, sizeAsked: true, tree: null, settledRuns: 0, beltAt: 0, activeUntil: 0 }; fits.set(id, f); } return f; }
   /** "Is somebody watching record `id` right now" — the bridge's open-socket
    *  count, handed in by the desktop scene's wiring (window-live-wiring);
    *  absent ⇒ nobody is known to watch. A WATCHED session is checked every
@@ -1890,7 +1897,8 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     if (f.inflight) return f.inflight;
     f.inflight = (async () => {
       const t = now();
-      if (f.refusedAt && t - f.refusedAt < FIT_REFUSED_RETRY_MS) return { ok: false, why: rec.fit && rec.fit.why };
+      const left = f.refusedAt ? f.refusedAt + fitRetryMs(f.refusals, !!pinOf(rec.pin)) - t : 0;
+      if (left > 0) { if (pinOf(rec.pin) && !f.timer) scheduleFit(id, 'again', left + 20); return { ok: false, why: rec.fit && rec.fit.why }; } // another ask took the retry's timer: it is set again
       const hf = await facts();
       const xenv = x11EnvFor(id);
       if (!xenv) return { ok: false, why: 'no display' };
@@ -1921,22 +1929,22 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       if (!tree.ok) return refuse(rec, f, tree.why, changed);
       // an UNCHANGED tree over an unchanged framebuffer after a settled read: nothing moved — no visibility read, no plan
       if (belt && !changed && f.tree === tree.text && f.settledRuns > 0) { f.settledRuns++; return { ok: true, settled: true, wid: rec.fit && rec.fit.wid, unchanged: true }; }
-      const visible = await display.viewableWindows({ hostId, display: rec.display, authFile: xenv.XAUTHORITY, env: xenv, bins: hf.bins });
-      // r3: with NO viewer xpra leaves an app's windows UNMAPPED (measured, the LibreOffice in-process repro) — a pinned window
-      // on the xpra rung is fitted mapped or not, so the pin holds for a boot / a restore before anybody looks
-      const windows = tree.rows.map((r) => ({ ...r, mapped: xpraRoot ? null : visible ? visible.has(r.id) : null }));
+      // a PINNED window on the xpra rung has a plan of its own (r3 + lane pinned-place): with NO viewer xpra leaves an app's windows
+      // UNMAPPED (measured, the LibreOffice in-process repro) — fitted mapped or not, so the pin holds for a boot / a restore before
+      // anybody looks; xpra REPARENTS an app's window into its own `Xpra-CorralWindow-<client>` frame, and every place and size is
+      // asked of the window INSIDE it, so xpra's own record and every viewer hear of it (see xpraPinPlan)
       const target = xpraRoot ? { w: pin.w, h: pin.h } : rec.fb; // r3: a pinned window's plan maximises its main window to the PIN
-      const plan0 = M.appFitPlan(windows, target, { applied: rec.fit && rec.fit.ok ? rec.fit : null });
-      // r3 (measured: the agent's Chrome keeps a SECOND named top-level at its first size, 2033×2284, which the plan only moved
-      // to 0,0 — the screenshot's bounding box stayed that size): a pinned window's other top-levels larger than the pin are
-      // clamped INTO it, so every pixel the agent is shown is the pin's
-      const clamps = xpraRoot && plan0.main ? windows.filter((w) => w.id !== plan0.main.id && (w.depth == null || w.depth === 1) && w.w > 1 && w.h > 1 && (w.w > target.w || w.h > target.h)).map((w) => ({ id: w.id, w: Math.min(w.w, target.w), h: Math.min(w.h, target.h) })) : [];
-      // MEASURED (r3, xwininfo -tree): xpra REPARENTS an app's window into its own `Xpra-CorralWindow-<client>` top-level — the plan's
-      // main is that corral, and resizing it left the Chrome client inside at its first size; the client is sized to the pin too
-      const corral = xpraRoot && plan0.main ? /^Xpra-CorralWindow-(0x[0-9a-f]+)$/i.exec(String(plan0.main.name || '')) : null;
-      const client = corral ? tree.rows.find((r) => r.id === parseInt(corral[1], 16)) : null;
-      if (client && (client.w !== target.w || client.h !== target.h)) clamps.push({ id: client.id, w: target.w, h: target.h });
-      const plan = clamps.length ? { ...plan0, clamps, settled: false } : plan0;
+      const applied = rec.fit && rec.fit.ok ? rec.fit : null;
+      let plan;
+      if (xpraRoot) {
+        plan = M.xpraPinPlan(tree.rows, pin, { applied });
+        if (plan.hangs) plan = M.xpraPinPlan(tree.rows, pin, { applied, shown: await display.viewableWindows({ hostId, display: rec.display, authFile: xenv.XAUTHORITY, env: xenv, bins: hf.bins }) });
+      } else {
+        const visible = await display.viewableWindows({ hostId, display: rec.display, authFile: xenv.XAUTHORITY, env: xenv, bins: hf.bins });
+        const windows = tree.rows.map((r) => ({ ...r, mapped: visible ? visible.has(r.id) : null }));
+        const plan0 = M.appFitPlan(windows, target, { applied });
+        plan = plan0;
+      }
       if (!plan.main) {
         f.tree = null; f.settledRuns = 0;
         // no window yet: keep asking while the first-window budget lasts, then the tick's belt
@@ -1952,11 +1960,12 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       // the main window's OWN title (a fact read by the same enumeration — no extra spawn): the window shows it instead of the label
       const title = M.windowTitleOf(plan.main.name);
       if ((rec.appTitle || null) !== title) { rec.appTitle = title; changed = true; }
-      if (plan.settled) { f.tree = tree.text; f.settledRuns++; if (changed) commit(); return { ok: true, settled: true, wid: plan.main.id }; }
+      if (plan.settled) { f.refusedAt = 0; f.refusals = 0; f.lifted = false; f.tree = tree.text; f.settledRuns++; if (changed) commit(); return { ok: true, settled: true, wid: plan.main.id }; }
       f.tree = null; f.settledRuns = 0;
       const act = await display.applyWindowPlan({ hostId, display: rec.display, authFile: xenv.XAUTHORITY, env: xenv, bins: hf.bins, plan });
       if (!act.ok) return refuse(rec, f, act.why, changed);
-      f.refusedAt = 0;
+      f.refusedAt = 0; f.refusals = 0;
+      f.lifted = !!plan.lifts && !f.lifted; if (f.lifted) scheduleFit(id, 'again', FIT_FIRST_STEP_MS); // a window that hung off its frame's corner is a pixel off now: the next look puts it in place (twice in a row: the tick's)
       rec.fit = { ok: true, wid: plan.main.id, w: target.w, h: target.h, moved: plan.moves.length, at: t, why, ms: act.ms, via: act.via || null };
       log.log?.(`[desktop] ${id}: fitted its window 0x${plan.main.id.toString(16)} ${plan.main.w}x${plan.main.h}+${plan.main.x}+${plan.main.y} → ${target.w}x${target.h}+0+0 (${why}, ${act.ms} ms${act.via === 'wm' ? ', maximised by the window manager' : ''}${plan.moves.length ? `, ${plan.moves.length} other window(s) nudged inside` : ''})`);
       commit();
@@ -1965,12 +1974,15 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     return f.inflight;
   }
   /** A fit the machine refused (a binary missing, a display that will not
-   *  answer): recorded by name, said ONCE, re-asked in a minute. */
+   *  answer): recorded by name, said ONCE, re-asked in a minute — a PINNED
+   *  window's sooner (fitRetryMs), by its own timer, watched or not. */
   function refuse(rec, f, why, changed = false) {
     const t = now();
-    f.refusedAt = t;
+    f.refusedAt = t; f.refusals++;
+    const pinned = !!pinOf(rec.pin), wait = fitRetryMs(f.refusals, pinned);
+    if (pinned) scheduleFit(rec.id, 'again', wait + 20);
     const fresh = !rec.fit || rec.fit.ok || rec.fit.why !== why;
-    if (fresh) { rec.fit = { ok: false, why, at: t }; log.warn?.(`[desktop] ${rec.id}: cannot fit its window to the display (${why}) — the app is shown where X put it; asked again in ${Math.round(FIT_REFUSED_RETRY_MS / 1000)} s`); }
+    if (fresh) { rec.fit = { ok: false, why, at: t }; log.warn?.(`[desktop] ${rec.id}: cannot fit its window to the display (${why}) — the app is shown where X put it; asked again in ${Math.round(wait / 1000)} s`); }
     if (fresh || changed) commit();
     return { ok: false, why };
   }
@@ -2364,4 +2376,4 @@ async function runDesktopServeOp(ds, action, params = {}) {
   }
 }
 
-module.exports = { install, runDesktopServeOp, boundServeReply, SERVE_REPLY_MAX, DESKTOP_SERVE_OPS, SETTING_KEYS, settingsReader, STORE_FILE, LOG_DIR, TICK_MS, STOP_GRACE_MS, ASK_CLOSE_MS, RFB_DEADLINE_MS, SETTLE_BRINGUP_MS, SESSION_ENV, FIT_DEBOUNCE_MS, FIT_FIRST_STEP_MS, FIT_FIRST_WINDOW_MS, FIT_REFUSED_RETRY_MS, FIT_SETTLE_RUNS, FIT_ACTIVE_MS, FIT_SLOW_BELT_MS, EXIT_CENSUS_MS, HISTORY_KEEP, PARTS };
+module.exports = { install, runDesktopServeOp, boundServeReply, SERVE_REPLY_MAX, DESKTOP_SERVE_OPS, SETTING_KEYS, settingsReader, STORE_FILE, LOG_DIR, TICK_MS, STOP_GRACE_MS, ASK_CLOSE_MS, RFB_DEADLINE_MS, SETTLE_BRINGUP_MS, SESSION_ENV, FIT_DEBOUNCE_MS, FIT_PIN_RETRY_MS, fitRetryMs, FIT_FIRST_STEP_MS, FIT_FIRST_WINDOW_MS, FIT_REFUSED_RETRY_MS, FIT_SETTLE_RUNS, FIT_ACTIVE_MS, FIT_SLOW_BELT_MS, EXIT_CENSUS_MS, HISTORY_KEEP, PARTS };
