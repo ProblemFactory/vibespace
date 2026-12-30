@@ -82,7 +82,6 @@ const RANGES = [
   { key: 'all', label: () => t('All time'), ms: null },
   { key: 'custom', label: () => t('Custom…') },
 ];
-const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 const QUARTER_MS = 15 * 60 * 1000;   // B-360d unit 1: the ledger's cell slot — a preset's range starts on one
 
 const fmtNum = (n) => {
@@ -131,7 +130,7 @@ export function openUsageWindow(app, opts = {}) {
     loadError: null,   // a FAILED load must never render as "no usage recorded"
     harvestErrors: [], // per-machine ledger-harvest failures — stale remote data must SAY it's stale
     harvestUnread: [], // …and what a machine's last walk could not read (B-41bc unit 3): its other usage is in
-    customFrom: isoDay(Date.now() - 7 * DAY), customTo: isoDay(Date.now()),
+    custom: null,      // the days a person picked for «Custom…» ({from, to}); none yet: the last seven, which the hub names (row B-6631 unit 4)
     acctOptions: null, // account rows from the last UNFILTERED load — the chip set must not shrink while filtered
     device: '',        // DEVICE filter: '' all · 'local' · a host id (2.128.0)
     deviceOptions: null, // host rows union (like acctOptions)
@@ -147,7 +146,7 @@ export function openUsageWindow(app, opts = {}) {
   };
   const bounds = { say: WAIT_SAY_MS, early: EARLY_BOUND_MS, fill: FILL_BOUND_MS, walk: WALK_AGAIN_MS, walkMost: WALK_MOST_MS, ...(opts.bounds || {}) };
   const own = ownAsks({ ask: () => askOwn(), first: bounds.walk, most: bounds.walkMost, hidden: () => document.hidden });   // B-54e3: the asks by itself while a walk stands
-  const viewKey = () => JSON.stringify([state.range, state.range === 'custom' ? [state.customFrom, state.customTo] : null, state.backend || '', state.account || '', state.device || '']);
+  const viewKey = () => JSON.stringify([state.range, state.range === 'custom' ? state.custom : null, state.backend || '', state.account || '', state.device || '']);
   const waitWords = () => { const n = Math.floor((Date.now() - state.waitStart) / 1000); return Date.now() - state.waitStart >= bounds.say ? t('Loading… {n} s', { n }) : t('Loading…'); };
   /** the waited time, said once a second on the line that shows it (a bare loading line, the fill's line) — never a repaint */
   const tick = () => {
@@ -172,9 +171,8 @@ export function openUsageWindow(app, opts = {}) {
   const filterQuery = () => {
     const qs = new URLSearchParams();
     if (state.range === 'custom') {
-      const f = Date.parse(state.customFrom), to = Date.parse(state.customTo);
-      if (Number.isFinite(f)) qs.set('from', String(f));
-      if (Number.isFinite(to)) qs.set('to', String(to + DAY - 1)); // inclusive end of day
+      if (!state.custom) qs.set('span', 'week');   // row B-6631 unit 4: DAYS, all whole: the hub knows which they are and where they begin and end
+      else { if (state.custom.from) qs.set('fromDay', state.custom.from); if (state.custom.to) qs.set('toDay', state.custom.to); }
     } else {
       const r = RANGES.find(x => x.key === state.range);
       // B-360d unit 1 (law 4): a rolling preset asks from a QUARTER-HOUR boundary — the ledger's cells answer it with no row
@@ -301,6 +299,7 @@ export function openUsageWindow(app, opts = {}) {
     if (!alive()) return;
     if (gen !== state.gen) return; // a load went out meanwhile — it carries every held pivot
     if (of !== state.data) { render(); return; }   // B-54e3: the window's own ask brought newer totals meanwhile — this split is of the older ones: its panel asks again
+    if (got?.zone && state.data.clock && got.zone !== state.data.clock.zone) { load(); return; }   // the zone was set anew since: a split of its days stands beside no figures of the old ones
     if (!got || got.error || !got.pivots) state.pivotErr = got?.error || t('the server did not answer');
     else state.data = { ...state.data, pivots: { ...(state.data.pivots || {}), ...Object.fromEntries(missing.map((k) => [k, got.pivots[k] || []])) } };
     render();
@@ -494,6 +493,8 @@ export function openUsageWindow(app, opts = {}) {
   return winInfo;
 }
 
+/** the two days «Custom…» shows: a person's own, else those of the answer it stands on (the hub's last seven, today among them) */
+const customDays = (state) => state.custom || (state.data?.clock?.days?.from ? state.data.clock.days : { from: '', to: '' });
 function renderControls(app, state, load, rerender) {
   const bar = document.createElement('div'); bar.className = 'usage-controls';
   if (state.view === 'pricing') {
@@ -523,11 +524,12 @@ function renderControls(app, state, load, rerender) {
     const mk = (val, on) => {
       const i = document.createElement('input'); i.type = 'date'; i.className = 'usage-date';
       i.value = val;
-      i.onchange = () => { if (i.value) { on(i.value); load(); } };
+      i.onchange = () => { if (i.value >= '1970') { on(i.value); load(); } };   // (a year being typed is 0002, 0020, 0202 first: no day anybody means)
       return i;
     };
     const arrow = document.createElement('span'); arrow.className = 'usage-ctl-label'; arrow.textContent = '→';
-    dates.append(mk(state.customFrom, v => { state.customFrom = v; }), arrow, mk(state.customTo, v => { state.customTo = v; }));
+    const two = customDays(state), pick = (part) => { state.custom = { ...two, ...part }; };
+    dates.append(mk(two.from, v => pick({ from: v })), arrow, mk(two.to, v => pick({ to: v })));
     bar.appendChild(dates);
   }
   bar.appendChild(labelled(t('Backend'), seg([
@@ -1103,9 +1105,8 @@ function renderWeekdays(d) {
 
 function renderFooter(d) {
   const f = document.createElement('div'); f.className = 'usage-footer';
-  const from = d.range?.from ? new Date(d.range.from).toISOString().slice(0, 10) : '—';
-  const to = d.range?.to ? new Date(d.range.to).toISOString().slice(0, 10) : '—';
-  f.innerHTML = `<span>${t('Data range: {from} → {to}', { from, to })}</span>
+  const from = d.clock?.first || '—', to = d.clock?.last || '—';   // row B-6631 unit 4: the hub's days, as the bars above
+  f.innerHTML = `<span>${escHtml(t('Data range: {from} → {to}', { from, to }) + (d.clock?.words ? ' · ' + t('Days and hours as in {zone}', { zone: d.clock.words }) : ''))}</span>
     <span>${escHtml(t('Cost is an estimate at API prices — a subscription’s use is covered by its plan. Change the prices with «Pricing…».'))}</span>`
     + (costOfRow(d.totals || {}).note ? `<span class="usage-unpriced-note">${escHtml(costOfRow(d.totals || {}).note)}</span>` : '');   // B-d578 P1-b
   return f;

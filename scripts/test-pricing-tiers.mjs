@@ -363,7 +363,7 @@ try {
     ok(gateOf(cell) && cell.unpricedRequests === 2, 'a pivot cell (day × account) carries the unknown part too', cell);
     ok(!('unpricedRequests' in memPv.totals) && !(memPv.groups.model || []).some((r) => 'unpricedRequests' in r), 'an answer with no provider\'s unknown part carries no new field (the answer of a hub with no provider is unchanged)', Object.keys(memPv.totals));
     // THE INDEX'S SECOND SPELLING
-    const grouped = ROWS.map((r) => { const d = new Date(r.ts); return { sid: r.sid, model: r.model, acct: r.acct, be: r.be, atype: r.atype, cwd: r.cwd, mode: r.mode, host: r.host, pool: null, origin: r.origin, day: d.toISOString().slice(0, 10), hour: d.getHours(), weekday: d.getDay(), n: 1, i: r.i, cw5: r.cw5, cw1: r.cw1, cr: r.cr, o: r.o, lo: r.ts, hi: r.ts, ep: 0, lg: 0, pmax: r.i + r.cr + r.cw5 + r.cw1 }; });
+    const grouped = ROWS.map((r) => { const d = new Date(r.ts); return { sid: r.sid, model: r.model, acct: r.acct, be: r.be, atype: r.atype, cwd: r.cwd, mode: r.mode, host: r.host, pool: null, origin: r.origin, day: d.toISOString().slice(0, 10), hour: d.getUTCHours(), weekday: d.getUTCDay(), n: 1, i: r.i, cw5: r.cw5, cw1: r.cw1, cr: r.cr, o: r.o, lo: r.ts, hi: r.ts, ep: 0, lg: 0, pmax: r.i + r.cr + r.cw5 + r.cw1 }; });
     const folded = IM.foldAggregate(grouped, [['day', 'account'], ['session', 'origin']]);
     const costOf = (c) => uh6._cost(c, c.prompt), unknownOf = (c) => uh6.priceUnknown(c.model, c.acct);
     const same = IM.compareAggregates(mem, IM.finalizeAggregate(folded, costOf, unknownOf));

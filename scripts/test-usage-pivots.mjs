@@ -50,8 +50,10 @@ const ask = async (query) => {
 console.log('① the fixture is in the shape of this instance\'s ledger');
 const all = await ask({});
 const dist = (dim) => (all.body.groups?.[dim] || []).length;
+/** the days its rows lie on by one zone's clock (none: UTC, the fixture's own) — the answer's days are this instance's (row B-6631 unit 4) */
+const daysIn = (zone) => { const Z = require(path.join(REPO, 'src/zone-days.js')).daysOf(zone), hist = path.join(dataDir, 'usage-history'), out = new Set(); for (const f of fs.readdirSync(hist)) if (/^events-.*\.ndjson$/.test(f)) for (const l of fs.readFileSync(path.join(hist, f), 'utf8').split('\n')) if (l) out.add(Z.at(JSON.parse(l).ts).day); return out.size; };
 const both = await ask({ pivot: 'session:origin,project:origin' });
-ok(all.code === 200 && all.body.totals.requests === rows && dist('session') === SHAPE.sessions && dist('project') === SHAPE.projects && dist('day') === SHAPE.days
+ok(all.code === 200 && all.body.totals.requests === rows && dist('session') === SHAPE.sessions && dist('project') === SHAPE.projects && dist('day') === daysIn(all.body.clock.zone) && daysIn(null) === SHAPE.days
   && dist('model') === SHAPE.models && dist('account') === SHAPE.accounts && dist('host') === SHAPE.hosts && dist('mode') === SHAPE.modes && dist('pool') === SHAPE.pools,
   `the distinct keys are the real ones (sessions ${dist('session')}, projects ${dist('project')}, days ${dist('day')}, models ${dist('model')}, accounts ${dist('account')}, hosts ${dist('host')})`,
   { requests: all.body.totals.requests, rows, session: dist('session'), project: dist('project'), day: dist('day'), model: dist('model'), account: dist('account'), host: dist('host'), mode: dist('mode'), pool: dist('pool') });
@@ -66,7 +68,7 @@ ok(gateOf(all.body) && !('pivots' in all.body) && verdictOf(Array.isArray(all.bo
 console.log('③ only=pivots answers the asked cross alone');
 const sOnly = await ask({ pivot: 'session:origin', only: 'pivots' });
 const keys = Object.keys(sOnly.body || {}).sort();
-ok(sOnly.code === 200 && gateOf(keys.every((k) => ['asOf', 'partial', 'pivots'].includes(k))) && gateOf(keys.includes('pivots')) && Object.keys(sOnly.body.pivots).join() === 'session:origin',
+ok(sOnly.code === 200 && gateOf(keys.every((k) => ['asOf', 'partial', 'pivots', 'zone'].includes(k))) && gateOf(keys.includes('pivots')) && Object.keys(sOnly.body.pivots).join() === 'session:origin',
   `only=pivots&pivot=session:origin ⇒ keys ${keys.join(', ')} — the one cross, no totals / groups / series / pricing`, keys);
 ok(JSON.stringify(sOnly.body.pivots['session:origin']) === JSON.stringify(so), 'the cross is the SAME as the full answer\'s (same fold, same order)');
 const pOnly = await ask({ pivot: 'project:origin', only: 'pivots', from: String(NOW - 30 * DAY) });

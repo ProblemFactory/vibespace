@@ -77,7 +77,8 @@ async function zoneLegs(zone) {
     'the deleted account only': { accounts: new Set(['sub-gone']) },
     'the remote device': { hostFilter: 'host-ws' },
   };
-  for (const [name, q] of Object.entries(QUERIES)) {
+  for (const [name, q0] of Object.entries(QUERIES)) {
+    const q = { ...q0, zone: zone || Intl.DateTimeFormat().resolvedOptions().timeZone };   // row B-6631 unit 4: the zone is asked for by name (what each day holds by the calendar: test-usage-days)
     const rowsAns = uh.aggregate(q);
     const cellsAns = await uh.aggregateCells(q);
     const cmp = M.compareAggregates(rowsAns, cellsAns);
@@ -89,7 +90,7 @@ async function zoneLegs(zone) {
 // the gate's own zone, a 45-minute zone, a DST day
 const gate = await zoneLegs(null);
 await zoneLegs('Asia/Kathmandu');
-{ process.env.TZ = 'America/Los_Angeles'; const dst = await zoneLegs('America/Los_Angeles'); const q = { from: T(2026, 3, 8, 8), to: T(2026, 3, 9, 8) - 1, pivots: [['hour', 'account']] }; const a = dst.uh.aggregate(q), b = await dst.uh.aggregateCells(q); ok(M.compareAggregates(a, b).same, '[America/Los_Angeles] the DST day (2026-03-08): the local hours equal the row fold'); }
+{ process.env.TZ = 'America/Los_Angeles'; const dst = await zoneLegs('America/Los_Angeles'); const q = { from: T(2026, 3, 8, 8), to: T(2026, 3, 9, 8) - 1, pivots: [['hour', 'account']], zone: 'America/Los_Angeles' }; const a = dst.uh.aggregate(q), b = await dst.uh.aggregateCells(q); ok(M.compareAggregates(a, b).same, '[America/Los_Angeles] the DST day (2026-03-08): the local hours equal the row fold'); }
 // ── LAW 3: a changed rate reads NO shard byte; a new threshold inside one cell reads only that slot
 {
   const { uh, dir } = gate;

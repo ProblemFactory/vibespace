@@ -655,7 +655,7 @@ const SETTINGS_SCHEMA = {
   'instance.timezone': {
     type: 'string', default: '',
     label: t('Your time zone (the times agents see and say to you)'),
-    description: t('An IANA zone such as America/Los_Angeles or Asia/Shanghai. Every time an agent reads — the Task Group board, the Activity log, TASK.md, the context a session starts with, the backlog and the tools\' answers — is printed in this zone and named (16:16 PT), so the time an agent tells you is your clock. Empty = this server\'s own zone: its TZ setting, else the system\'s.'),
+    description: t('An IANA zone such as America/Los_Angeles or Asia/Shanghai. Every time an agent reads — the Task Group board, the Activity log, TASK.md, the context a session starts with, the backlog and the tools\' answers — is printed in this zone and named (16:16 PT), so the time an agent tells you is your clock. The Usage window counts its days and hours by it too. Empty = this server\'s own zone: its TZ setting, else the system\'s.'),
     category: t('Integration'), liveApply: true,
   },
   // ── AGENT BROWSER (P0, docs/design-agent-browser-v2 §3.2) ──────────────

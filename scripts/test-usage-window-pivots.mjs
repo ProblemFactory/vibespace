@@ -75,6 +75,10 @@ await bundle('noscroll.js', CONTROL_SCROLL).catch((e) => { scrollBuilt = false; 
 let closeBuilt = true;
 await bundle('noclose.js', { from: 'const alive = () => !closed;', to: 'const alive = () => true;' }).catch((e) => { closeBuilt = false; if (tree === repo) ok(false, 'CONTROL (window life) bundle', e.message); else console.log('  (no window-life CONTROL bundle on this tree: ' + e.message + ')'); });
 
+// §6b's CONTROL (row B-6631 unit 4): «Custom…» opens with the page's own days, not with the hub's
+let daysBuilt = true;
+await bundle('owndays.js', { from: "if (!state.custom) qs.set('span', 'week');", to: "if (!state.custom) { const d = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10); qs.set('fromDay', d(6)); qs.set('toDay', d(0)); }" }).catch((e) => { daysBuilt = false; if (tree === repo) ok(false, 'CONTROL (the page\'s own days) bundle', e.message); });
+
 // ── the server: the REAL route over the shaped ledger; every /api/usage-stats ask logged with its bytes
 const NOW = Date.now(), DAY = 86400e3;
 const { rows } = writeUsageShapeLedger(dataDir, { now: NOW });
@@ -118,13 +122,13 @@ const srv = http.createServer(async (req, res) => {
   if (u.pathname === '/style.css') { res.writeHead(200, { 'Content-Type': 'text/css' }); res.end(fs.readFileSync(path.join(tree, 'public/style.css'))); return; }
   if (u.pathname === '/api/usage-stats') {
     const q = Object.fromEntries(u.searchParams);
-    const row = { pivot: q.pivot || null, only: q.only || null, range: q.from ? Math.round((NOW - Number(q.from)) / DAY) + 'd' : 'all', bytes: 0, code: 0 };
+    const row = { pivot: q.pivot || null, only: q.only || null, range: q.from ? Math.round((NOW - Number(q.from)) / DAY) + 'd' : 'all', bytes: 0, code: 0, days: q.fromDay || q.toDay ? [q.fromDay || null, q.toDay || null] : null, span: q.span || null };
     LOG.push(row);
     if (q.only === 'pivots' && hold) await hold.p;
     if (loadingMode && holdLoad) await holdLoad.p;
     let code = 200;
     await (loadingMode ? handlersL : handlers)['GET /api/usage-stats']({ query: q, on() { } }, { writableEnded: false, status(c) { code = c; return this; },
-      json(b) { const s = JSON.stringify(b); row.bytes = Buffer.byteLength(s); row.code = code; if (loadingMode && NOTE) { const n = NOTE.ledgerLoadingOf(b, Date.now()); row.reaskMs = n ? n.reaskInMs : null; } res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(s); } });
+      json(b) { const s = JSON.stringify(b); row.bytes = Buffer.byteLength(s); row.code = code; row.clock = b.clock || null; if (loadingMode && NOTE) { const n = NOTE.ledgerLoadingOf(b, Date.now()); row.reaskMs = n ? n.reaskInMs : null; } res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(s); } });
     return;
   }
   if (u.pathname === '/api/usage-stats/harvest-hosts') return json({ hosts: {} });
@@ -285,6 +289,32 @@ if (scrollBuilt) {
   ok(gateOf(V.canvas) && !V.onScreen && V.scrollTop === 0, 'CONTROL: without the kept scroll the pivot\'s repaint throws the window back to the top (the panel off screen again) — leg ② would be red', JSON.stringify(V));
   S.close();
 }
+console.log('§6b «Custom…» asks for DAYS, and the hub knows where they begin (row B-6631 unit 4)');
+{
+  // a zone in which it is another day now than in UTC (one of the two always is): what the page would come to by itself is wrong there
+  const OF = require(path.join(tree, 'src/server/owner-facts.js')), utc = new Date().toISOString().slice(0, 10), zone = ['Pacific/Kiritimati', 'Pacific/Pago_Pago'].find((z) => new Intl.DateTimeFormat('en-CA', { timeZone: z }).format(new Date()) !== utc);
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date()), week = new Date(Date.parse(today) - 6 * DAY).toISOString().slice(0, 10), DATES = `[...document.querySelectorAll('.usage-date')].map((i) => i.value)`;
+  OF.configure({ setting: (k) => (k === 'instance.timezone' ? zone : undefined) });
+  const customOn = async (b) => {
+    LOG.length = 0; const D = await page(b); await D.logUntil(1); await D.until(`document.querySelectorAll('.usage-tiles').length > 0`);
+    const pressed = await D.ev(clickText('.usage-seg-btn', 'Custom…')); await D.logUntil(2); await D.until(`document.querySelectorAll('.usage-date').length === 2 && document.querySelectorAll('.usage-tiles').length > 0`);
+    return { D, pressed, days: LOG[1] && LOG[1].days, span: LOG[1] && LOG[1].span, clock: LOG[1] && LOG[1].clock, dates: await D.ev(DATES), foot: await D.ev(`document.querySelector('.usage-footer')?.textContent || ''`) };
+  };
+  const c = await customOn('after.js');
+  ok(gateOf(c.pressed) && c.span === 'week' && c.days === null && JSON.stringify(c.dates) === JSON.stringify([week, today]), `§6b it opens with the last seven days as they are at the hub (${zone}: ${today}, ${utc} in UTC) asked for as such: the hub says which they are`, JSON.stringify({ span: c.span, days: c.days, dates: c.dates }));
+  ok(!!c.clock && c.clock.zone === zone && c.clock.today.day === today && c.foot.includes(`${c.clock.first} → ${c.clock.last}`) && c.foot.includes('Days and hours as in ' + zone), '§6b the window\'s last line gives the days by the hub\'s zone, and names it', JSON.stringify({ foot: c.foot.slice(0, 200), clock: c.clock }));
+  await c.D.shot(`${PREFIX}-custom-days.png`);
+  const day3 = new Date(Date.parse(today) - 3 * DAY).toISOString().slice(0, 10);
+  await c.D.ev(`(() => { const i = document.querySelector('.usage-date'); i.value = ${JSON.stringify(day3)}; i.dispatchEvent(new Event('change')); return true; })()`); await c.D.logUntil(3);
+  await c.D.ev(`(() => { const i = document.querySelector('.usage-date'); i.value = '0002-12-22'; i.dispatchEvent(new Event('change')); return true; })()`); await sleep(400); const typing = LOG.length === 3;
+  await c.D.ev(clickText('.usage-seg-btn', '7 days')); await c.D.logUntil(4); await c.D.ev(clickText('.usage-seg-btn', 'Custom…')); await c.D.logUntil(5);
+  ok(JSON.stringify(LOG[2] && LOG[2].days) === JSON.stringify([day3, today]) && !(LOG[3] || {}).days && JSON.stringify(LOG[4] && LOG[4].days) === JSON.stringify([day3, today]), '§6b a day a person picks is asked for by its name, and is still there after another range', JSON.stringify(LOG.map((r) => r.days)));
+  ok(typing, '§6b a year half typed (0002) asks nothing', JSON.stringify(LOG.map((r) => r.days)));
+  await c.D.closeTab();
+  if (daysBuilt) { const x = await customOn('owndays.js'); ok(gateOf(x.pressed) && Array.isArray(x.days) && x.days[1] === utc && x.days[1] !== today, '§6b CONTROL (the page asked for its own days): another day than the hub has', JSON.stringify(x.days)); await x.D.closeTab(); }
+  OF.configure({ setting: () => undefined });
+}
+
 console.log('§7 the ledger still LOADING (ledger-boot-load follow-up): a closed window asks nothing; one loop per open window');
 // THE LISTENER LIFECYCLE: a LOADING answer that lands after the close must not arm the re-ask (the release has no such loop);
 // a reopened window runs ONE loop — the closed one's never beside it.

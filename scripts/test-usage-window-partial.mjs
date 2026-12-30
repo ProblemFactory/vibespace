@@ -458,7 +458,7 @@ const EIO = () => Object.assign(new Error('made up: the storage refuses'), { cod
       const no = w.uh._walkNo, got = await w.ask({ pivot: 'day:account', only: 'pivots' }), out = w.uh._scanning; w.stops.clear(); go(); await w.uh.scanSettled(); return { short: !!short.walk, waited, begun: w.uh._walkNo - no, out, cells: (got.pivots['day:account'] || []).length, keys: Object.keys(got).join() };
     };
     const sp = await split(null, 'split'), spr = await split(R_SPLIT, 'split-red');
-    ok(sp.short && sp.out && sp.waited === 0 && sp.begun === 0 && sp.cells === 1 && sp.keys === 'pivots', '⑧ a split that comes on screen beside a standing walk is answered at once, of what the ledger holds', sp); ok(spr.waited === 1, '⑧ RED: it waits for the walk', spr);
+    ok(sp.short && sp.out && sp.waited === 0 && sp.begun === 0 && sp.cells === 1 && sp.keys === 'pivots,zone', '⑧ a split that comes on screen beside a standing walk is answered at once, of what the ledger holds', sp); ok(spr.waited === 1, '⑧ RED: it waits for the walk', spr);
 
     // …and with none out, and the last one minutes ago, it begins none: the totals it belongs to are drawn
     const alone = async (routes, tag) => { const w = world(UsageHistory, tag, routes); w.say(); await w.ask(); const no = w.uh._walkNo; await w.ask({ pivot: 'day:account', only: 'pivots' }); return w.uh._walkNo - no; };

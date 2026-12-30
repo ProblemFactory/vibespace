@@ -2218,6 +2218,7 @@ export default {
   "Could not load usage": "使用状況を読み込めませんでした",
   "Daily trend": "日次推移",
   "Data range: {from} → {to}": "データ範囲:{from} → {to}",
+  "Days and hours as in {zone}": "日付と時刻は {zone} の時間",
   "Est. API-equivalent cost": "API 換算コスト(概算)",
   "Export CSV": "CSV をエクスポート",
   "Fresh input": "新規入力",
@@ -14124,7 +14125,7 @@ export default {
   "Unlock… at the top of the page; For you names what is waiting on it": "ページ上部の「ロック解除…」。待っているものは「あなた宛て」に載っています", // lane vault-manual-and-lock: the two facts beside the owner's own words
   "Power throttling": "電力調整", // lane stream-sdr-ecoqos: the stream details' row (Windows' EcoQoS on the machine's stream processes)
   "Your time zone (the times agents see and say to you)": "あなたのタイムゾーン（エージェントが見て伝える時刻）", // lane agent-context-owner-facts
-  "An IANA zone such as America/Los_Angeles or Asia/Shanghai. Every time an agent reads — the Task Group board, the Activity log, TASK.md, the context a session starts with, the backlog and the tools' answers — is printed in this zone and named (16:16 PT), so the time an agent tells you is your clock. Empty = this server's own zone: its TZ setting, else the system's.": "IANA のゾーン名（America/Los_Angeles、Asia/Shanghai など）。エージェントが読むすべての時刻——タスクグループのボード、アクティビティログ、TASK.md、セッション開始時のコンテキスト、バックログ、ツールの回答——はこのゾーンで表示され、ゾーン名が付きます（16:16 PT）。エージェントが伝える時刻があなたの時計になります。空欄 = このサーバー自身のゾーン：TZ 設定、なければシステムのゾーン。", // lane agent-context-owner-facts
+  "An IANA zone such as America/Los_Angeles or Asia/Shanghai. Every time an agent reads — the Task Group board, the Activity log, TASK.md, the context a session starts with, the backlog and the tools' answers — is printed in this zone and named (16:16 PT), so the time an agent tells you is your clock. The Usage window counts its days and hours by it too. Empty = this server's own zone: its TZ setting, else the system's.": "IANA のゾーン名（America/Los_Angeles、Asia/Shanghai など）。エージェントが読むすべての時刻——タスクグループのボード、アクティビティログ、TASK.md、セッション開始時のコンテキスト、バックログ、ツールの回答——はこのゾーンで表示され、ゾーン名が付きます（16:16 PT）。エージェントが伝える時刻があなたの時計になります。使用量ウィンドウの日付と時刻もこのゾーンで数えます。空欄 = このサーバー自身のゾーン：TZ 設定、なければシステムのゾーン。", // lane agent-context-owner-facts
   "{n} conversations are asking to use stored secrets": "{n} 件の会話が保管庫のシークレットの使用を求めています", // B-4934: the vault's «N conversations are asking» notice
   "Each conversation asks on its own card in For you. This line goes when 8 or fewer are asking.": "会話ごとの依頼は「あなた宛て」のそれぞれのカードにあります。依頼中の会話が 8 件以下になると、この行は消えます。", // B-4934: the vault's «N conversations are asking» notice
   "Reach": "対象範囲", // lane key-instance-scope: a grant's reach

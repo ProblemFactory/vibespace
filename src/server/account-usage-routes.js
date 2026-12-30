@@ -21,7 +21,22 @@ const { pressOfReq } = require('../routes/vault.js');   // row B-1bcc: whose act
 const AT = require('../routes/account-tails.js');   // B-ee0a: the no-vault credential door's person check; a paired machine's CLI-key tail kept
 
 // The only=pivots answer (B-f95d ②): the asked crosses + the words that qualify them (as of / partial).
-const pivotsOnly = (a) => ({ pivots: a.pivots || {}, ...(a.asOf ? { asOf: a.asOf } : {}), ...(a.partial ? { partial: a.partial } : {}) });
+/** WHICH TIME A USAGE ASK IS ABOUT (row B-6631 unit 4, 主开发 r19523), by the instance's own clock and no other: a page names a span (today, yesterday, week, week-before: src/zone-days.js spanOf) or days
+ *  (fromDay, toDay: both whole), and computes neither a midnight nor «yesterday until now»; `from` and `to` are instants, as ever. A name or a day that is none is refused, never answered as «all time» */
+function askedRange(q, now = Date.now()) {
+  const zone = OF.zone().zone, Z = ZD.daysOf(zone), base = { zone, now, from: q.from ? parseInt(q.from, 10) : null, to: q.to ? parseInt(q.to, 10) : null };
+  if (q.span !== undefined) { const s = ZD.spanOf(String(q.span), zone, now); return s ? { ...base, ...s } : { error: `no span is called «${String(q.span).slice(0, 40)}»: today, yesterday, week or week-before` }; }
+  for (const k of ['fromDay', 'toDay']) if (q[k] !== undefined && Z.startOf(q[k]) == null) return { error: `${k} «${String(q[k]).slice(0, 40)}» is not a day from 1970 on (YYYY-MM-DD)` };
+  if (q.fromDay) base.from = Z.startOf(q.fromDay);
+  if (q.toDay) base.to = Z.startOf(Z.dayPlus(q.toDay, 1)) - 1;
+  return base;
+}
+/** …said on the answer: the zone the days are cut in (and its words), the day it is there now with its first instant, the asked range and its days, and the first and the last day that hold usage */
+function clockOf({ zone, now, from, to }, held) {
+  const Z = ZD.daysOf(zone), day = (ms) => (ms ? Z.at(ms).day : null), today = day(now);
+  return { zone, words: zoneLabel(zone, now), now, today: { day: today, from: Z.startOf(today), until: Z.startOf(Z.dayPlus(today, 1)) }, from, to, days: { from: day(from), to: to == null ? null : day(to) }, first: day(held && held.from), last: day(held && held.to) };
+}
+const pivotsOnly = (a, zone) => ({ pivots: a.pivots || {}, zone, ...(a.asOf ? { asOf: a.asOf } : {}), ...(a.partial ? { partial: a.partial } : {}) });
 
 // B-574d unit 1 (主开发 r3455 hold 1): accounts.json is written by the store writer, so A PERSON's ACCOUNT ACT (a key, a sign-in, a
 // long-lived token, a pool, a name) answers only once its save is ON DISK, as the release's synchronous write was before its reply.
@@ -280,8 +295,8 @@ app.get('/api/usage-stats', async (req, res) => {
     if (has || onlyPivots) { /* nothing to wait for */ } else if (early) { let tm = null; walking = await Promise.race([usageHistory.scanSettled().then(() => false), new Promise((r) => { tm = setTimeout(() => r(true), usageHistory.earlyWalkMs || 1500); })]); clearTimeout(tm); }
     else walking = !!(await usageHistory.figuresSettled())?.walking;
     const told = onlyPivots ? {} : usageHistory.walkTold(walking, again);   // asked BEFORE the fold: a walk that ends beside it is not in its figures (B-9a2a: the fold writes on it what of the hub's own rows it had to go without)
-    const from = req.query.from ? parseInt(req.query.from, 10) : null;
-    const to = req.query.to ? parseInt(req.query.to, 10) : null;
+    const range = askedRange(req.query); if (range.error) return res.status(400).json({ error: range.error });
+    const { from, to, zone } = range;
     const backend = req.query.backend || null;
     // account = comma list of ledger bucket keys (account ids / '__global__')
     const accounts = req.query.account ? new Set(String(req.query.account).split(',').filter(Boolean)) : null;
@@ -300,7 +315,7 @@ app.get('/api/usage-stats', async (req, res) => {
     req.on?.('close', () => { if (!res.writableEnded) ac.abort(); });
     let answer;
     const rows = req.query.road === 'rows';   // B-360d unit 1: ?road=rows folds the ROWS (the release's road — the same answer, read from the ledger: a check, and the suites that drive the cold worker)
-    try { answer = await usageHistory.aggregateAsync({ from, to, backend, accounts, hostFilter, pivots, ...(rows ? { rows: true } : {}), ...(early ? { early: true } : {}) }, { signal: ac.signal, note: onlyPivots ? null : told }); } catch (e) {
+    try { answer = await usageHistory.aggregateAsync({ from, to, zone, backend, accounts, hostFilter, pivots, ...(rows ? { rows: true } : {}), ...(early ? { early: true } : {}) }, { signal: ac.signal, note: onlyPivots ? null : told }); } catch (e) {
       // ledger-boot-load follow-up: LOADING is a STATE — its words and the time to ask again (the window does, by itself)
       if (e && e.code === 'LOADING') return res.status(503).json({ error: String(e.message || e), code: 'LOADING', nextTryAt: Number.isFinite(e.nextTryAt) ? e.nextTryAt : null, running: !!e.running });
       return res.status(e && e.code === 'BUSY' ? 429 : 503).json({ error: 'usage summary failed — ' + ((e && e.message) || e) + (e && /ABORTED|FOLD_TOO_BIG|STUCK/.test(e.code || '') ? '' : '; retry'), code: (e && e.code) || null });
@@ -319,7 +334,7 @@ app.get('/api/usage-stats', async (req, res) => {
     // r3145 unit 2: the prices' state rides the answer — held: every cost reads «prices not known» on the page (they were priced at the
     // defaults for the estimate, never shown as the person's); torn / lifted: said once in place
     { const pf = usageHistory.pricesFacts ? usageHistory.pricesFacts() : null; if (pf) answer = { ...answer, prices: pf }; }
-    res.json(onlyPivots ? pivotsOnly(answer) : answer);
+    res.json(onlyPivots ? pivotsOnly(answer, range.zone) : { ...answer, clock: clockOf(range, answer.range) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 // SEVERAL SPANS IN ONE ASK (row B-6631, 主开发 r19538): what each account used today and in seven days, each beside a span of the same length (Manage agents). As four asks of the route above it was

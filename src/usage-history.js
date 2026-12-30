@@ -52,6 +52,7 @@ const ATTRIB_AGAIN_MS = 5000;    // the attribution log after a read that failed
 const SLOT_ROWS_BATCH = 20000;   // B-cdad: the cold rows of straddling slots read in one pass (one open a shard), at most   // B-d578 P1-b in the cells: a cell whose model has NO price (priceUnknown) — counted apart, never $0
 const { UsageCells, SLOT_MS: CELL_SLOT_MS, KEYS: CELL_KEYS, VALS: CELL_VALS } = require('./usage-cells.js'); // PURE (B-360d unit 1): the Usage window's facts as packed counts, built where a row is taken
 const { timesOf, isFast } = require('./fast-mode.js'); // PURE: fast mode is part of the model's name in a row, and has its own price
+const { daysOf } = require('./zone-days.js'); // PURE (row B-6631 unit 4): the days, hours and weekdays of ONE zone
 const CP = require('./catalog-pricing.js'); // PURE: the price table's three sources — shipped, the installed Claude Code's catalog, the person (lane cli-update-needs-nothing)
 const EH = require('./server/exit-hook.js'); // THE exit hook: a fold worker asleep in a read is never joined (lane usage-fold-worker-exit-hook)
 
@@ -2930,7 +2931,7 @@ class UsageHistory {
     // On the row road a range reaching past the hot window answers the hot window's days NOW (memory, on the loop in slices) and says
     // the older days are still being read (early.olderBefore = the cutoff); the whole fold is the window's next ask.
     if (opts.early && !hotOnly) { const cut = c.cutoff; return this._hotFold({ ...opts, from: cut }).then((a) => Object.assign(a, { early: { olderBefore: cut } })); }
-    const key = JSON.stringify([opts.from || null, opts.to || null, opts.backend || null, opts.accounts ? [...opts.accounts].sort() : null, opts.hostFilter || null, opts.pivots || null]);
+    const key = JSON.stringify([opts.zone || null, opts.from || null, opts.to || null, opts.backend || null, opts.accounts ? [...opts.accounts].sort() : null, opts.hostFilter || null, opts.pivots || null]);
     if (!this._aggFlights) { this._aggFlights = new Map(); this._queued = 0; }
     const hit = this._aggFlights.get(key);
     if (hit) { hit.job.waiters++; this._onAbort(signal, hit.job); return hit.p; }
@@ -3001,7 +3002,8 @@ class UsageHistory {
     }
     return answer;
   }
-  _aggBegin({ from = null, to = null, backend = null, accounts = null, hostFilter = null, pivots = null } = {}) {
+  /** `zone` (row B-6631 unit 4): whose midnight cuts the days, and whose clock says the hour and the weekday — the instance's own, handed by the route; none: UTC (a migration, a test) */
+  _aggBegin({ from = null, to = null, backend = null, accounts = null, hostFilter = null, pivots = null, zone = null } = {}) {
     // `origin` (2026-09-10) = which KIND of transcript the request came from:
     // 'main' (the conversation itself), 'subagent', 'workflow', or 'unknown'
     // for a row nobody can name any more (the backfill migration's honest
@@ -3017,7 +3019,7 @@ class UsageHistory {
     const pivotPairs = (pivots || []).filter((p) => Array.isArray(p) && p.length === 2 && p[0] !== p[1] && p[0] in dims && p[1] in dims);
     const pivotAcc = pivotPairs.map(() => ({}));
     const totals = this._emptyBucket();
-    return { backend, accounts, hostFilter, dims, dimMeta, pivotPairs, pivotAcc, totals, firstTs: null, lastTs: null };
+    return { backend, accounts, hostFilter, dims, dimMeta, pivotPairs, pivotAcc, totals, firstTs: null, lastTs: null, days: daysOf(zone) };
   }
   _aggRow(st, ev) {
     const { backend, accounts, hostFilter, dims, dimMeta, pivotPairs, pivotAcc, totals } = st;
@@ -3039,9 +3041,9 @@ class UsageHistory {
       this._add(totals, ev, priced);
       if (st.firstTs == null || ev.ts < st.firstTs) st.firstTs = ev.ts;
       if (st.lastTs == null || ev.ts > st.lastTs) st.lastTs = ev.ts;
-      const d = new Date(ev.ts);
+      const d = st.days.at(ev.ts);
       const keyOf = {
-        day: d.toISOString().slice(0, 10),
+        day: d.day,
         model: ev.model || 'unknown',
         account: acctKey,
         // billing = the coarse category, so subscription $ and API $ never merge
@@ -3049,8 +3051,8 @@ class UsageHistory {
         project: ev.cwd || 'unknown',
         mode: ev.mode || 'unknown',
         host: ev.host || 'local',
-        hour: String(d.getHours()),
-        weekday: String(d.getDay()),
+        hour: d.hour,
+        weekday: d.weekday,
         session: ev.sid,
         pool: ev.pool || null, // only events billed THROUGH a pool have this
         origin: ev.origin || 'unknown', // absent = a row written before 2026-09-10 that the backfill could not name
@@ -3164,7 +3166,7 @@ class UsageHistory {
    *  signal) stops at its next slice — ABORTED. A place gone stale hands each asker to the ROW road once: its walk rebuilds the
    *  cache and re-runs (never the cells road again on the same stale place). */
   _cellsAsk(opts, signal, c, { retried = false } = {}) {
-    const key = JSON.stringify(['cells', opts.early ? 'early' : null, opts.from || null, opts.to || null, opts.backend || null, opts.accounts ? [...opts.accounts].sort() : null, opts.hostFilter || null, opts.pivots || null]);
+    const key = JSON.stringify(['cells', opts.early ? 'early' : null, opts.zone || null, opts.from || null, opts.to || null, opts.backend || null, opts.accounts ? [...opts.accounts].sort() : null, opts.hostFilter || null, opts.pivots || null]);
     if (!this._cellFlights) this._cellFlights = new Map();
     let f = this._cellFlights.get(key);
     if (f && f.c === c && f.pricing === this._pricing) { f.job.waiters++; this._onAbort(signal, f.job); }   // the same cache AND the same price table (an ask after a price change never takes the old table's fold)
@@ -3393,11 +3395,11 @@ class UsageHistory {
     addTo(totals);
     if (st.firstTs == null || cv.first < st.firstTs) st.firstTs = cv.first;
     if (st.lastTs == null || cv.last > st.lastTs) st.lastTs = cv.last;
-    const d = new Date(cv.slot * CELL_SLOT_MS);
+    const d = st.days.at(cv.slot * CELL_SLOT_MS);   // (each zone's distance from UTC is a multiple of the slot: its rows stand on one side of each midnight)
     const keyOf = {
-      day: d.toISOString().slice(0, 10), model: cv.model || 'unknown', account: acctKey,
+      day: d.day, model: cv.model || 'unknown', account: acctKey,
       billing: billingKeyOf(cv),
-      project: cv.cwd || 'unknown', mode: cv.mode || 'unknown', host: cv.host || 'local', hour: String(d.getHours()), weekday: String(d.getDay()),
+      project: cv.cwd || 'unknown', mode: cv.mode || 'unknown', host: cv.host || 'local', hour: d.hour, weekday: d.weekday,
       session: cv.sid, pool: cv.pool || null, origin: cv.origin || 'unknown',
     };
     for (const dim of Object.keys(dims)) {

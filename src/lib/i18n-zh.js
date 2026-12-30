@@ -2219,6 +2219,7 @@ export default {
   "Could not load usage": "无法加载用量",
   "Daily trend": "每日趋势",
   "Data range: {from} → {to}": "数据范围:{from} → {to}",
+  "Days and hours as in {zone}": "日期和钟点按 {zone} 的时间",
   "Est. API-equivalent cost": "预估 API 等价费用",
   "Export CSV": "导出 CSV",
   "Fresh input": "新输入",
@@ -14125,7 +14126,7 @@ export default {
   "Unlock… at the top of the page; For you names what is waiting on it": "页面顶部的「解锁…」；「待你处理」里写明了在等它的事", // lane vault-manual-and-lock: the two facts beside the owner's own words
   "Power throttling": "电源限制", // lane stream-sdr-ecoqos: the stream details' row (Windows' EcoQoS on the machine's stream processes)
   "Your time zone (the times agents see and say to you)": "你的时区（agent 看到并告诉你的时间）", // lane agent-context-owner-facts
-  "An IANA zone such as America/Los_Angeles or Asia/Shanghai. Every time an agent reads — the Task Group board, the Activity log, TASK.md, the context a session starts with, the backlog and the tools' answers — is printed in this zone and named (16:16 PT), so the time an agent tells you is your clock. Empty = this server's own zone: its TZ setting, else the system's.": "IANA 时区名，例如 America/Los_Angeles 或 Asia/Shanghai。agent 读到的每个时间——任务组看板、活动记录、TASK.md、会话开始时的上下文、待办和工具的回答——都按这个时区打印并标出时区（16:16 PT），所以 agent 告诉你的时间就是你的时钟。留空 = 这台服务器自己的时区：它的 TZ 设置，否则系统时区。", // lane agent-context-owner-facts
+  "An IANA zone such as America/Los_Angeles or Asia/Shanghai. Every time an agent reads — the Task Group board, the Activity log, TASK.md, the context a session starts with, the backlog and the tools' answers — is printed in this zone and named (16:16 PT), so the time an agent tells you is your clock. The Usage window counts its days and hours by it too. Empty = this server's own zone: its TZ setting, else the system's.": "IANA 时区名，例如 America/Los_Angeles 或 Asia/Shanghai。agent 读到的每个时间——任务组看板、活动记录、TASK.md、会话开始时的上下文、待办和工具的回答——都按这个时区打印并标出时区（16:16 PT），所以 agent 告诉你的时间就是你的时钟。用量窗口的日期和钟点也按它计算。留空 = 这台服务器自己的时区：它的 TZ 设置，否则系统时区。", // lane agent-context-owner-facts
   "{n} conversations are asking to use stored secrets": "{n} 个会话正在请求使用保险库里的密钥", // B-4934: the vault's «N conversations are asking» notice
   "Each conversation asks on its own card in For you. This line goes when 8 or fewer are asking.": "每个会话的请求都是「待你处理」里单独的一张卡片。请求中的会话不超过 8 个时，这一行会消失。", // B-4934: the vault's «N conversations are asking» notice
   "Reach": "作用范围", // lane key-instance-scope: a grant's reach
