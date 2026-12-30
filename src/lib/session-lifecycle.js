@@ -1431,15 +1431,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           // Terminal mode (existing)
           const term = msg.form === 'interactive' ? new InteractiveWindow(winInfo, this.ws, serverId, this) : new TerminalSession(winInfo, this.ws, serverId, this.themeManager, (fp, sp) => this._openExternalEditor(fp, sp), {}, this.settings);
           this.sessions.set(winInfo.id, term);
-          if (msg.buffer) {
-            const buf = msg.buffer;
-            term._suppressWaiting = true;
-            // _replaying: suppress xterm's auto-answers to query sequences
-            // stored in the buffer (they were answered live long ago — the
-            // re-answers echo as ^[]11;rgb:… junk; see terminal.js onData).
-            term._replaying = true;
-            setTimeout(() => { term.terminal.write(buf, () => { term._suppressWaiting = false; term._replaying = false; term.terminal.scrollToBottom(); term.fit(); }); }, 300);
-          }
+          if (msg.buffer) term.replayHistory?.(msg.buffer);
           this._wireTerminalWindow(winInfo, term, serverId, { backend });
           if (!quiet || this.wm.activeWindowId === winInfo.id) lateFocus(term, { win: winInfo, since: winInfo._lateFocusSince ?? openAt }); // a QUIET attach never takes the keys; B-c87d: nor one the person left
         }

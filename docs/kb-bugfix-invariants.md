@@ -2,6 +2,7 @@
 
 ## INDEX (one line per incident; essays below)
 - (2026-12-29) AN ALARM OF 06:09 WAS HEARD AT 08:01 (row B-8c64): others had used the day's turns, and a full limit had no lift. 不变量 = what a limit holds is kept and goes by itself in one turn, quiet conversations first; what cannot wait says so ⇒ kb-file-structure «### src/spend-packets.js»
+- (2026-12-30) A TERMINAL'S NEWEST LINES STOOD ABOVE ITS OLDEST in a window opened while its program wrote: the history was written 0.3 s late, what came meanwhile at once. 不变量 = a history is written first, what is new waits behind it ⇒ «NEWEST LINES ABOVE ITS OLDEST»
 - (2026-12-29) A FULL DISK ENDED A PAIRED MACHINE'S WHOLE AGENT as any one conversation ended, and started the ended program again (row B-a89e). 不变量 = a handler's write never throws out of it; a record cut to nothing is «not known», never «none» ⇒ «A DISK THAT TOOK NO BYTE»
 - (2026-12-29) A ROW GREW BETWEEN THE AIM AND THE PRESS, a plugin's switch missed (r19279): a line came with the hub's push. 不变量 = a list drawn again moves nothing under a pointer that is on the move, and replaces no control that is held down ⇒ «GREW BETWEEN THE AIM AND THE PRESS»
 - (2026-12-29) THE VAULT WINDOW WAS EMPTY OVER PLAIN HTTP (row B-fa62): there a page's own GET names no page, so the door that wants a person's page refused it, at 17 reads. 不变量 = a read that is a person's is asked by POST, at «<its path>/read» ⇒ «NAMES NO PAGE»
@@ -15652,3 +15653,11 @@ GATE: scripts/test-own-checkout.mjs (fast; every road, a red copy of each rule),
 **Bounds.** Named in the essay: kb-file-structure «WHAT IS GONE FROM THE FILE IS FOUND NO MORE».
 
 GATE: scripts/test-search-gone.mjs (the real index worker, a red copy of each rule).
+
+### (2026-12-30) A TERMINAL'S NEWEST LINES ABOVE ITS OLDEST (seen in a picture of test-opencode-row-chrome, lane bl-design)
+
+A window that joins a running terminal is handed its history (`attached`, field `buffer`). The page wrote it 300 ms later, once the window had its size, but wrote every live `output` frame as it came. A program that printed within that time stood above everything it had said before, for as long as the window was open; a reload with the program at rest showed the right order, so nobody could show it.
+
+- `TerminalSession.replayHistory(buf)` holds what comes meanwhile and writes it behind the history (`_writeHistory`), and so does the window's own word that the conversation is over.
+- A history that comes anew before that (the socket dropped, a re-attach) takes the place of the one that was still to be written: it holds those lines already.
+- GATE: scripts/test-terminal-errors.mjs ⑧, RED: the window that writes at once what it hears.

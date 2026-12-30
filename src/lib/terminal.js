@@ -351,6 +351,7 @@ class TerminalSession {
     }, { passive: true });
 
     this.ws.on(sessionId, (msg) => {
+      if (msg.type === 'output' && typeof this._behind === 'string') { this._behind += msg.data; return; }   // its history is still to be written (replayHistory)
       if (msg.type === 'output') {
         // Alternate screen: the freeze/queue machinery exists to stop main-screen
         // TUI redraws yanking the scrolled-up viewport — an alt-screen TUI owns
@@ -387,6 +388,7 @@ class TerminalSession {
         // buffer like the initial attach does — reset first, since the buffer
         // is the whole (rotated) history, not a delta.
         if (typeof msg.buffer === 'string' && msg.buffer) {
+          clearTimeout(this._historyTimer); this._behind = null;   // the one that a new window still had to write is in this one
           this.terminal.reset();
           this._pendingOutput = ''; // anything queued pre-outage is inside the buffer
           this._pinned = true;
@@ -1043,7 +1045,7 @@ class TerminalSession {
    *  window stays. Drawn as the end, each offered «Resume this session», a second program beside the one that runs */
   _onSessionError(msg) {
     if (isConversationGone(msg)) {
-      this._notRead(null);
+      this._notRead(null); this._writeHistory?.();
       this.terminal.write('\r\n\x1b[90m[Session ended while disconnected — resume it from the sidebar]\x1b[0m\r\n');
       this.winInfo.exited = true; if (this.winInfo._notifyChanged) this.winInfo._notifyChanged();
       this._showExitedOverlay(); return;
@@ -1072,6 +1074,7 @@ class TerminalSession {
    *  classifier's CLI line in red, the re-attach ladder's end, how a process that ended by itself ended (the screen's line and the overlay),
    *  «[Process exited]», the window marked exited, the overlay. */
   _onExited(msg) {
+    this._writeHistory?.();
     if (msg.detail) this.terminal.write('\r\n\x1b[31m' + String(msg.detail).replace(/[\x00-\x1f\x7f]+/g, ' ') + '\x1b[0m');
     // r6587 (4): the re-attach ladder's end — the terminal is told the same words as the chat window, in the person's language
     if (msg.reason === 'process_gone') this.terminal.write('\r\n\x1b[33m' + t('Session ended — its process ended outside VibeSpace; it answered none of five reconnects.') + '\x1b[0m');
@@ -1146,8 +1149,26 @@ class TerminalSession {
   setHidden(reason, on) { this.cards?.setHidden(reason, on); }
   /** a chat setting that changes how cards are folded (src/lib/app.js asks every session) */
   _updateRuns() { this.cards?.view?._updateRuns?.(); }
+  /** THE HISTORY A NEW WINDOW WAS HANDED is written once the window has its size (`after`). What the program says until then comes from behind its end: it waits, and is written behind
+   *  it. (It was written at once, and the newest lines stood above the oldest.) */
+  replayHistory(buf, after = 300) {
+    this._suppressWaiting = true;
+    // _replaying: suppress xterm's auto-answers to query sequences stored in the buffer (they were answered live long ago — the re-answers
+    // echo as ^[]11;rgb:… junk; see onData)
+    this._replaying = true; this._history = buf; this._behind = '';
+    this._historyTimer = setTimeout(() => this._writeHistory(), after);
+  }
+
+  /** …now: also before the window itself says that the conversation is over */
+  _writeHistory() {
+    if (typeof this._behind !== 'string') return;
+    clearTimeout(this._historyTimer); const buf = this._history, behind = this._behind; this._history = this._behind = null;
+    this.terminal.write(buf, () => { this._suppressWaiting = false; this._replaying = false; this.terminal.scrollToBottom(); this.fit(); });
+    if (behind) this.terminal.write(behind, () => this.terminal.scrollToBottom());
+  }
+
   dispose() {
-    this.cards?.dispose();
+    this.cards?.dispose(); clearTimeout(this._historyTimer);
     this._notRead(null);
     if (this._fitTimer) { clearTimeout(this._fitTimer); this._fitTimer = null; }
     if (this._fontPollTimer) { clearInterval(this._fontPollTimer); this._fontPollTimer = null; }
