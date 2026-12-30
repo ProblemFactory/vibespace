@@ -75,7 +75,7 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
   const urgent = require('./urgent-watch.js').install({ getDeliver: () => deliver, getGuard: getSpendGuard, getJobs: () => jm, getGroups, getUserTodos: () => userTodos, activeSessions, serverSetting, dataDir, app, log, sessionKeyOf: (s, id) => (typeof sessionStatusKey === 'function' ? sessionStatusKey(s, id) : null) });
   const jm = new JobManager({
     dataDir,
-    urgentAsk: (by) => { const v = urgent.may(by); if (v.ok !== false) urgent.said(by); return v; },
+    urgentAsk: (by) => { const v = urgent.may(by); if (v.ok !== false) urgent.said(by); return v; }, urgentMay: (by) => urgent.may(by), urgentShown: (id) => urgent.isShown(id),
     readsLater: true,   // …and until that read it writes neither file (src/jobs.js, the constructor)
     onInit: () => parkReads(),
     onService: (job) => require('./artifact-registry.js').noteService(job), // lane artifacts-services: a job that listens ⇒ its conversation's `service` row + card

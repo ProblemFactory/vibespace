@@ -139,7 +139,7 @@ function capUnclaimedNotifs(q) {
   let over = q.filter((e) => !(e && e.ho)).length - NOTIF_STASH_CAP;
   const dropped = [];
   if (over <= 0) return dropped;
-  for (const pass of [(e) => !!(e.held && e.held.maybeDelivered), () => true]) {
+  for (const pass of [(e) => !!(e.held && e.held.maybeDelivered) && !e.urgent, (e) => !e.urgent, () => true]) {   // row B-8c64: nothing urgent falls off while an ordinary one can
     for (let i = 0; i < q.length && over > 0;) {
       if (!q[i] || q[i].ho || !pass(q[i])) { i++; continue; }
       dropped.push(...q.splice(i, 1)); over--;
@@ -2713,12 +2713,12 @@ class JobManager {
    *  back as the park's `wake` event (_onRetryEvent → the journal's `wake` line). */
   _oweWake(cid, job, ev, { subscriber = false } = {}) {
     if (typeof this.d.parkEndedWake !== 'function') return null;
-    const v = DW.owesWake({ producer: 'jobs', kind: subscriber ? 'subscriber' : (ev && ev.wake) || null });
+    const urgent = !subscriber && ev && ev.urgent ? ev.urgent : null, v = DW.owesWake({ producer: 'jobs', kind: subscriber ? 'subscriber' : (ev && ev.wake) || null, urgent: !!urgent });   // row B-8c64 (主开发 r19590): whatever is urgent resumes the job's own conversation, as an urgent turn
     if (!v.owe) return null;
     let r = null;
     const label = this.labelOf(job);   // the ONE accessor (test-architecture §93), named once
     const before = clearMarkOf(job) > 0 && !(Number(ev && ev.at) > clearMarkOf(job));   // B-0ec4 unit 2: what it said before its latest clear is no reason to write down (_stashNotif's own rule)
-    try { r = this.d.parkEndedWake(cid, { producer: 'jobs', spendReason: v.reason, kind: 'notification', fromName: `Background Work · ${label}`, reason: before ? '' : (ev && ev.what) || job.state, meta: { jobId: job.id, jobName: label, wake: ev.wake, ev: { at: Number(ev.at) || null } } }); }
+    try { r = this.d.parkEndedWake(cid, { producer: 'jobs', spendReason: v.reason, kind: 'notification', fromName: `Background Work · ${label}`, reason: before ? '' : (ev && ev.what) || job.state, ...(urgent ? { urgent } : {}), meta: { jobId: job.id, jobName: label, wake: ev.wake || 'urgent', ev: { at: Number(ev.at) || null } } }); }
     catch (e) { this.d.log(`[jobs] ${cid}: the owed wake could not be parked — ${e.message} (the words wait in the stash)`); return null; }
     if (r && r.parked) this._notifyLogPush(job, { lane: 'wake', ok: null, owed: true, to: cid, reason: r.merged ? 'its owner is ended — this rides the wake it is already owed' : 'its owner is ended — owed a wake: it goes to the resume line' });
     return r;
@@ -2938,6 +2938,7 @@ class JobManager {
     if (park) (this._unlanded || (this._unlanded = new Map())).set(item, { go: null, held: this._notifsWait(), cid });   // B-54b7: taken from the ladder — its park copy leaves at its landing (_rideTaken)
     const dropped = capUnclaimedNotifs(q); // per-conversation cap; a may-have-landed copy first, then the oldest UNCLAIMED (a claimed one is being handed over — verify r4)
     for (const d of dropped) this._letParkGo(d);   // B-54b7 (r519 (2)): an evicted copy's park entry leaves at the eviction (said by name below) — the park holds at most the cap a conversation, through a hold of any length
+    for (const d of dropped) if (d && d.urgent && d.rt) this._urgentEnds('dropped', d.rt);
     const n = dropped.length, sent = dropped.filter((e) => e.held && e.held.maybeDelivered).length;   // those may have been read: only the others were never delivered
     if (n) this.d.log(`[jobs] ${cid}: ${n} oldest waiting notification(s) fell off the ${NOTIF_STASH_CAP}-entry cap (${dropped.map((e) => `${e.jobId} ${new Date(Number(e.ts) || 0).toISOString()}${e.held && e.held.maybeDelivered ? ' — a may-have-landed copy, gave way first' : ''}`).join('; ')}) — ${!sent ? 'never delivered' : sent < n ? 'the others never delivered' : 'not sent again'} (channel-jump verify r6: an eviction is said)`);
     if (n) this._sayDropped(cid, n, dropped);
@@ -3032,6 +3033,7 @@ class JobManager {
     this._touch(job, { what: `announced${urgent ? ' (urgent)' : ''}: ${t}`, verb: 'poll' });
     const n0 = this._stashes || 0, ask = urgent ? this._urgentBy(job) : null, tells = [];
     this._notifyOwner(job, { what: `announced: ${t}`, ...(ask && ask.by ? { urgent: ask.by } : {}), tells });
+    if (ask && ask.by && typeof this.d.urgentShown === 'function') for (let i = 0; i < tells.length; i++) tells[i] = Promise.resolve(tells[i]).then((r) => (r && !r.ok ? { ...r, seen: this.d.urgentShown(r.id || r.urgentId || null) } : r));   // what its sender reads of it is what a person sees
     // lane lg-store-writes U4: a job's own frequent verb (a watch job announces in a loop) — paced, never urgent… UNLESS the owner's
     // copy was only STASHED (the rate floor): then the stash is the announce's one copy, an act — urgent, and the job's reply waits
     // for it (`landing`: the route answers through persisted(), not at once — the moved2 cure 2's hunt (1))
@@ -3039,12 +3041,16 @@ class JobManager {
     this._save(stashed ? {} : { paced: true });
     return Object.defineProperty({ ok: true, ...(ask && !ask.by ? { urgentOff: ask.off } : {}), ...(stashed ? { landing: true } : {}) }, 'told', { value: tells });   // `told` (row B-8c64): what the ladder answered for the job's own conversation, for the route's words
   }
+  /** ROW B-8c64: what became of an urgent notice that waited in this store, by the id the ladder gave it: 'waits' here still | 'told' (its conversation was given it) | 'dropped' (it fell off the full list, unread) | 'gone': neither. «It was heard» is said for
+   *  'told' alone (src/server/urgent-watch.js) */
+  _urgentEnds(what, id) { const m = this._urgentEnd || (this._urgentEnd = new Map()); m.delete(String(id)); m.set(String(id), what); if (m.size > 500) m.delete(m.keys().next().value); }
+  urgentFate(id) { for (const q of this.pendingNotifs.values()) if (q.some((n) => n && n.rt === id)) return 'waits'; return (this._urgentEnd && this._urgentEnd.get(String(id))) || 'gone'; }
   /** row B-8c64: a job or a schedule that was made with --urgent: what it tells its conversation when it ends, or is due */
   _setUrgent(job) { const rec = (job.cronParent && this.jobs.get(job.cronParent)) || job, a = rec.urgent === true ? this._urgentBy(job) : null; return a && a.by ? { urgent: a.by } : {}; }
   /** ROW B-8c64: who calls it urgent — the conversation that owns the job, and the job it came from (a schedule's runs count for the schedule). `off`: a person took the word away, from all or from this conversation: it goes as an ordinary one, and its sender is told */
-  _urgentBy(job) {
+  _urgentBy(job, { said = true } = {}) {   // `said` false: nothing is called urgent yet, it is only asked whether it may be (a create)
     const rec = (job.cronParent && this.jobs.get(job.cronParent)) || job, cid = job.owner && job.owner.conversation && job.owner.conversation.id;
-    const by = { cid: cid || null, from: `job:${rec.id}`, name: this.labelOf(rec) }, v = typeof this.d.urgentAsk === 'function' ? this.d.urgentAsk(by) : { ok: true };
+    const by = { cid: cid || null, from: `job:${rec.id}`, name: this.labelOf(rec) }, ask = said ? this.d.urgentAsk : this.d.urgentMay, v = typeof ask === 'function' ? ask(by) : { ok: true };
     return v && v.ok === false ? { off: v.why } : { by };
   }
   /** append the FULL drained notification history to a per-conversation file
@@ -3383,7 +3389,7 @@ class JobManager {
     const q = this.pendingNotifs.get(cid) || [];
     const had = new Set(q.map((n) => n && `${n.jobId}\u0000${n.ts}`));
     const putBack = this._putBack || (this._putBack = new WeakSet());   // (a copy PUT BACK — the only kind a held file can hold: the boot mark, exact — no clock)
-    for (const n of mine) { delete n.ho; this._wentOn?.delete(n); this._gaveBack(n); putBack.add(n); if (!q.includes(n) && !had.has(`${n.jobId}\u0000${n.ts}`)) q.push(n); }
+    for (const n of mine) { delete n.ho; if (n.urgent && n.rt && this._urgentEnd) this._urgentEnd.delete(String(n.rt)); this._wentOn?.delete(n); this._gaveBack(n); putBack.add(n); if (!q.includes(n) && !had.has(`${n.jobId}\u0000${n.ts}`)) q.push(n); }
     q.sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0));
     // no cap on a restore (verify r4): the restored are the oldest — trimming here would evict exactly what came back
     this.pendingNotifs.set(cid, q);
@@ -3435,6 +3441,7 @@ class JobManager {
     // job's CURRENT terminal instant describes an earlier run and acks nothing.
     for (const n of q) {
       const job = n && this.jobs.get(n.jobId);
+      if (n && n.urgent && n.rt) this._urgentEnds('told', n.rt);
       if (job && Number(n.ts) >= M.terminalAt(job)) this.markAck(job, 'notified', now(), { quiet: true });
     }
     this._notifsChanged(cid, { drained: cid });   // the ONE entry point: the drain's own frame + the stash fact
@@ -8804,7 +8811,8 @@ class JobManager {
       }
     } else { job.nextFireAt = M.nextFire(job.schedule, now(), undefined, null); this._touch(job); } // a fresh schedule: no fire to remember (lane int361)
     this._save();
-    return { job: this.snapshot(job, { author: true }), renamed, ...this._startReply(job) };   // 主开发 r10129 (MUST A): the start's answer made by the ONE function (a wait for the disk, its values or its storage; a schedule's fires' wait) — the creator IS the author (r4: the record's own name — r7: belted at create)
+    const word = job.urgent === true ? this._urgentBy(job, { said: false }) : null;   // row B-8c64
+    return { job: this.snapshot(job, { author: true }), renamed, ...(word && word.off ? { urgentOff: word.off } : {}), ...this._startReply(job) };   // 主开发 r10129 (MUST A): the start's answer made by the ONE function (a wait for the disk, its values or its storage; a schedule's fires' wait) — the creator IS the author (r4: the record's own name — r7: belted at create)
   }
   /** B-cac2: STOP, WAIT, START — ONE answer. A live run is stopped and the start is remembered (_finalizeRun does it when the stop
    *  ends); nothing running, or nothing the stop could reach, starts now */
@@ -9399,7 +9407,7 @@ class JobManager {
       // B-644d: a cron PARENT's fires run its embedded spawn-task, whose notifyOk the child inherits — the parent's own
       // field is never read (`vibespace-job run --at … --notify-ok` showed notifyOk=false for fires that notify);
       // notifyUser is the one reader's answer (lane job-notify-user: `show` printed nothing about the For-you copy)
-      untilOutput: job.untilOutput || M.spawnTaskOf(job).untilOutput || null, notifyUser: M.notifyUserOf(job), notifyOk: !!job.notifyOk || !!(job.action && job.action.type === 'spawn-task' && job.action.task && job.action.task.notifyOk),
+      untilOutput: job.untilOutput || M.spawnTaskOf(job).untilOutput || null, notifyUser: M.notifyUserOf(job), ...(job.urgent === true ? { urgent: true } : {}), notifyOk: !!job.notifyOk || !!(job.action && job.action.type === 'spawn-task' && job.action.task && job.action.task.notifyOk),
       catchUp: job.catchUp || null, singleInstance: job.singleInstance !== false,
       // lane jobs-memory-bound: THE LADDER's answer now (a cron's: its task's), the rung its latest run measured, the park's
       // reason and the out-of-memory ends counted toward it

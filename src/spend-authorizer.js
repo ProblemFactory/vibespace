@@ -229,6 +229,8 @@ const MAX_STAMPS = stampCap(null);
 const LOAD_RETENTION = Object.freeze({
   perIdentityDay: CAP_MAX.perIdentityDay, perInstanceDay: CAP_MAX.perInstanceDay,
 });
+/** …how many stamps one list keeps by it: a count never shows more, so nothing is lent past it (row B-8c64, src/spend-packets.js mayOwe) */
+const MOST_STAMPS = stampCap(LOAD_RETENTION);
 
 /** PURE. Normalise the four numbers, whatever the settings store holds.
  *  0 is an EXPLICIT choice ("no unattended turns on this axis at all"), which
@@ -1199,14 +1201,19 @@ const promisedTail = (promised) => (promised > 0 ? `, ${promised} of them waitin
  *  what already waits (or set to 0, or left empty): per identity, the excess of its hour and its day over their caps; for the
  *  instance, the excess of its day over the instance cap beyond those already named — each time the NEWEST waiting
  *  reservations, at most as many as wait. queued-wakes takes these out of their wrapper's queue (held, said, never dropped):
- *  the ones left then run inside every cap. [] when every window holds what waits. */
-function waitingOverCap(state, limits, now = Date.now()) {
+ *  the ones left then run inside every cap. [] when every window holds what waits.
+ *  ROW B-8c64: a packet on a place that was lent stands above its limit on purpose, so by a limit that nobody moved it is no reason to take a frame back, and is none itself. `loweredAt`: when a
+ *  person last lowered one. What was lent before that is counted like any other (taken back while it waits; one paid long ago hides no turn). At 0 or with no number set every waiting frame is named,
+ *  a lent one too, and one its sender called urgent, which has no stamp: its row of the tally carries the frame's id */
+function waitingOverCap(state, limits, now = Date.now(), { loweredAt = 0 } = {}) {
   const s = state && typeof state === 'object' ? state : emptyBudget();
   const L = { ...BUDGET_DEFAULTS, ...(limits || {}) };
   const fresh = (t) => waitingStamp(t) && stampAt(t) > now - RESERVATION_WAIT_MAX_MS;
-  // a packet on a place that was lent (row B-8c64) is above its limit on purpose: it is no reason to take a waiting frame back, and is none itself
-  const lent = (list, ms) => (Array.isArray(list) ? list : []).filter((t) => t && t.loan && countAt(t, now) > now - ms).length;
-  const newest = (list) => (Array.isArray(list) ? list : []).filter((t) => fresh(t) && !t.loan).reverse().sort((a, b) => stampAt(b) - stampAt(a));   // the list is in write order: a tie is newest last
+  const above = (t) => !!(t && t.loan) && stampAt(t) > loweredAt, shut = (f) => !(Number(L[f]) > 0), none = shut('perInstanceDay'), allOf = none || shut('perIdentityHour') || shut('perIdentityDay');   // (an account's two limits are every account's)
+  const lent = (list, ms) => (Array.isArray(list) ? list : []).filter((t) => above(t) && countAt(t, now) > now - ms).length;
+  const byAge = (list) => list.reverse().sort((a, b) => stampAt(b) - stampAt(a));   // newest first; the list is in write order: a tie is newest last
+  if (allOf) return [...new Set([...Object.values(s.identities || {}).flatMap((l) => byAge((Array.isArray(l) ? l : []).filter(fresh))), ...urgentOf(s).filter((t) => t.rid && t.at > now - RESERVATION_WAIT_MAX_MS)].map((t) => t.rid))];
+  const newest = (list) => byAge((Array.isArray(list) ? list : []).filter((t) => fresh(t) && !above(t)));
   const out = [];
   const taken = new Set();
   for (const k of Object.keys(s.identities || {})) {
@@ -1498,7 +1505,7 @@ module.exports = {
   SPEND_ROW_KEYS, DOOR_LINK_WORDS, spendRowOf, spendRowLink, warnRowOf,
   authorizeUnattendedBatch, // lane auto-resume-bulk: ONE authorization for N turns (the resume of every wall-stopped session)
   SPEND_REASONS, BUDGET_DEFAULTS, HOUR_MS, DAY_MS, MAX_STAMPS, CAP_MAX, stampCap, OVERAGE_STALE_MS,
-  LOAD_RETENTION, RESERVE_TTL_MS, RESERVE_CAP, RESERVATION_WAIT_MAX_MS, LEDGER_SLOTS, LEFT_OPEN, openSlotsOf, countLeftOpen, holdStamped,
+  LOAD_RETENTION, MOST_STAMPS, RESERVE_TTL_MS, RESERVE_CAP, RESERVATION_WAIT_MAX_MS, LEDGER_SLOTS, LEFT_OPEN, openSlotsOf, countLeftOpen, holdStamped,
   budgetLimits, capUnset, CAP_SETTING_KEYS, stricterCap, UNHELD_WORDS, unheldI18n, waitingOverCap, emptyBudget, pruneBudget, mergeBudget, countedOf, countLost, spendCounts, stampAt, countAt, waitingStamp, waitingRids, waitingBehind, stampReason, producerCounts, producersText, notePressRow, notePressEnd, pressesOf,
   pendingCounts, reservePending, releasePending, renewPending, expirePending,
   overageState, overageAllowed, overageText, spendControlState,

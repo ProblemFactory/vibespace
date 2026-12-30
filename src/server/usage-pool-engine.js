@@ -5431,7 +5431,7 @@ function sendColdRestart(poolId, affected, now = Date.now(), { pressed = null, t
     if (h) _restartsForLedger.delete(t.serverId);   // B-54e3 c3a: its link names another account now, or a person pressed: that wait was for the one before, this one is judged anew
     if (page) {   // the page that has it open keeps its own restart — counted when that page makes it (a press's: attended)
       let av = null;
-      try { av = spendGuard.authorize({ reason: paid.spendReason, session: s, sessionId: t.serverId, sessionName: s.name || null, identity, ...owed }); } catch { av = { ok: false, why: 'guard-threw' }; }
+      try { av = spendGuard.authorize({ reason: paid.spendReason, session: s, sessionId: t.serverId, sessionName: s.name || null, identity, ...owed, ...(isPress(pressed) ? {} : { cid: t.backendSessionId, packs: true }) }); } catch { av = { ok: false, why: 'guard-threw' }; }
       if ((!av || !av.ok) && asAsked.has(t) && refusesAccount(av)) { console.log(`[pool] restart ${poolId}/${t.serverId}: a person pinned it to ${t.to}, which takes no restart now (${(av && av.why) || 'refused'}) — it lands where the pool put it`); fresh.push(asAsked.get(t)); continue; }   // B-3fc9: judged once more, for that place
       if (!av || !av.ok) { const code = (av && av.why) || 'refused'; out.waits.push({ serverId: t.serverId, why: code, ...(av && av.limits ? { retryAfter: Number(av.retryAfter) || 0, limits: av.limits } : {}) }); restartWait(poolId, t, s, RESTART_WAIT_OF[code] || 'waitsOther', code, null, av && av.places, identity.key); continue; }
       // (主开发 r6083 (c)) THE PAGE ROAD's GO COMES FIRST: a cross move is made before its page is asked and before its count; a go that is not
@@ -5509,7 +5509,7 @@ async function hubStart(poolId, t, road, identity, place = null, pinless = false
   identity = payer.missing ? payer : { key: payer.key, name: payer.name, again: payer.again };   // r6721: the handed member is where it lands NOW
   const tl = landsNow ? { ...t, to: landsNow } : t;   // its lines name the member it is judged and charged on
   let av = null;
-  try { av = spendGuard.authorize({ reason: 'pool-restart', session: s, sessionId: t.serverId, sessionName: s.name || null, identity, ...(byHand ? { owed: 'press', byHand: true } : {}) }); } catch { av = { ok: false, why: 'guard-threw' }; }
+  try { av = spendGuard.authorize({ reason: 'pool-restart', session: s, sessionId: t.serverId, sessionName: s.name || null, identity, ...(byHand ? { owed: 'press', byHand: true } : { cid: t.backendSessionId || null, packs: true }) }); } catch { av = { ok: false, why: 'guard-threw' }; }   // `packs` (row B-8c64): held by a full limit it stands in the one line of what waits, and the pool's next pass takes the turn that comes due
   if ((!av || !av.ok) && pin && refusesAccount(av) && besidePin(poolId, { ...t, to: null }, s, pin)) { console.log(`[pool] restart ${poolId}/${t.serverId}: a person pinned it to ${pin}, which takes no restart now (${(av && av.why) || 'refused'}) — it lands where the pool put it`); return hubStart(poolId, t, road, identity, place, true); }
   if (!av || !av.ok) { const code = (av && av.why) || 'refused'; try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, tl, s, RESTART_WAIT_OF[code] || 'waitsOther', code, null, av && av.places, identity.key); waited(code); return { ok: false, why: code }; }
   const key = `${t.backend || 'claude'}:${t.backendSessionId}`;

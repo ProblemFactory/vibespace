@@ -27,11 +27,14 @@ const WHY_WORDS = Object.freeze({
   settings: i18nKey('The settings could not be read, so the spending limits are not known.'),
   zero: i18nKey('The limit for turns nobody typed is set to 0, and nothing goes past that.'),
   slow: i18nKey('Its program has not taken it yet; VibeSpace goes on trying.'),
+  'behind-turn': i18nKey('Its program could only put it behind the turn that runs there: it is read when that turn ends.'),
+  'machine-away': i18nKey('The machine it runs on cannot be reached right now: it goes in when that machine is back.'),
+  dropped: i18nKey('Too much was waiting for that conversation, and this fell off the list unread. Nothing sends it again.'),
 });
 const whyKey = (why) => (['hour-cap', 'day-cap', 'instance-cap'].includes(why) ? 'zero' : ['payer-unknown', 'picture-old', 'identity-unknown'].includes(why) ? 'payer' : why === 'not-reachable' ? 'no-inbox' : why === 'reading-unread' ? 'reading' : why === 'settings-unread' ? 'settings'
   : Object.hasOwn(WHY_WORDS, why || '') ? why : 'slow');
 /** …known at once, that it cannot go in: a person sees it now. Any other wait has its minute (the turn before it on its account, a reading of who pays) */
-const AT_ONCE = Object.freeze(['not-running', 'in-terminal', 'no-inbox', 'not-reachable', 'identity-cannot-serve', 'spend-control-reached', 'overage-in-use', 'pool-waits', 'no-member', 'payer-unknown', 'identity-unknown', 'reading-unread', 'settings-unread', 'hour-cap', 'day-cap', 'instance-cap']);
+const AT_ONCE = Object.freeze(['not-running', 'in-terminal', 'machine-away', 'dropped', 'no-inbox', 'not-reachable', 'identity-cannot-serve', 'spend-control-reached', 'overage-in-use', 'pool-waits', 'no-member', 'payer-unknown', 'identity-unknown', 'reading-unread', 'settings-unread', 'hour-cap', 'day-cap', 'instance-cap']);
 const atOnce = (why) => AT_ONCE.includes(String(why || ''));
 
 /** one line in English, as an item keeps it beside its key (a page draws the key in its own language and in its reader's zone) */
@@ -42,7 +45,7 @@ function unheardWords(it) {
   const p = { name: it.name || '?', conversation: it.to || '?' };
   return { text: { key: it.job ? i18nKey('Not heard yet: the job «{name}» has something urgent for «{conversation}»') : i18nKey('Not heard yet: «{name}» sent something urgent to «{conversation}»'), params: p },
     detail: [...(it.words ? [{ key: i18nKey('It says: {words}'), params: { words: it.words } }] : []), { key: WHY_WORDS[whyKey(it.why)] },
-      { key: it.n > 1 ? i18nKey('{n} of them wait since {time}.') : i18nKey('It waits since {time}.'), params: { ...(it.n > 1 ? { n: it.n } : {}), time: { at: it.since } } }, { key: i18nKey('This closes by itself once it was heard.') }] };
+      { key: it.n > 1 ? i18nKey('{n} of them wait since {time}.') : i18nKey('It waits since {time}.'), params: { ...(it.n > 1 ? { n: it.n } : {}), time: { at: it.since } } }, ...(whyKey(it.why) === 'dropped' ? [] : [{ key: i18nKey('This closes by itself once it was heard.') }])] };
 }
 /** THE ITEM past thirty in an hour. `it` = { conversation, n, most: what it came from most | null, job } */
 function manyWords(it) {
@@ -56,10 +59,11 @@ function announceSaid(r, { urgent = false, off = null } = {}, now = Date.now()) 
   const first = off ? `announced, but not as urgent: the user took that word away ${off === 'all' ? 'from every notice (vibespace://settings/spend.urgentPasses)' : 'from this conversation and its jobs'} — ` : 'announced — ';
   if (r && r.off) return 'announced — nobody was told: the notices of this job are switched off (vibespace-job notify <id> on)';
   const plain = off ? `${first}it goes as an ordinary one` : null;   // whoever said the word hears that it was taken away, whatever became of the notice
-  if (!r) return plain;
+  if (!r) return urgent && !off ? 'announced — whether it was heard is not known yet. If it is not heard within a minute, the user sees it' : plain;   // (no answer in time)
+  if (r.ok && r.queued && urgent && !off) return `${first}NOT heard yet: its program could only put it behind the turn that runs there, and it is read when that turn ends. If that takes more than a minute, the user sees it`;
   if (r.ok) return `${first}${urgent && !off ? 'it went in at once' : 'its conversation has it'}`;
   // (the one sentence about who sees it holds only where it is shown at once: atOnce; any other wait has its minute)
-  if (urgent && !off) return `${first}NOT heard yet: ${r.why && ['hour-cap', 'day-cap', 'instance-cap'].includes(r.why) ? G.capReason(r.why, null, now) : r.reason || 'it could not go in'}. ${atOnce(r.unheard || (r.notRunning ? 'not-running' : r.why)) ? 'The user sees it now, on every open page and in For you' : `${r.fell ? 'It waits for that conversation\'s next turn' : 'It is tried again by itself'}; if it is not heard within a minute, the user sees it`}`;
+  if (urgent && !off) return `${first}NOT heard yet: ${r.why && ['hour-cap', 'day-cap', 'instance-cap'].includes(r.why) ? G.capReason(r.why, null, now) : r.reason || 'it could not go in'}. ${r.seen === true ? 'The user sees it now, on every open page and in For you' : r.seen === false && atOnce(r.unheard || (r.notRunning ? 'not-running' : r.why)) ? 'It could not be shown to the user yet; that is tried again' : `${r.fell ? 'It waits for that conversation\'s next turn' : 'It is tried again by itself'}; if it is not heard within a minute, the user sees it`}`;
   if (r.why && ['hour-cap', 'day-cap', 'instance-cap'].includes(r.why)) return `${first}not heard yet: ${G.capReason(r.why, r.packet || null, now)}`;
   return plain;
 }

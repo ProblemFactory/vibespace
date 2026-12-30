@@ -204,7 +204,7 @@ function printJob(j, tailLines) {
 
 const USAGE = `vibespace-job — background work that OUTLIVES this conversation (services · long tasks · cron)
 create:  vibespace-job run "CMD" --name NAME [--context "brief (echoed at poll, survives your compaction)"]
-           [--cwd DIR] [--until "MARKER"] [--timeout 6h] [--stdin-open] [--notify-user] [--notify on|off]
+           [--cwd DIR] [--until "MARKER"] [--timeout 6h] [--stdin-open] [--notify-user] [--notify on|off] [--urgent]
            [--vault NAME=vault://…]… ← a vault value, read ONCE by the job from fd $NAME_FD (never env/argv/disk; ≤ 8 — docs vault)
            [--propose-wake "why"]   ← ONE card for the person: may this job resume YOUR conversation after it is ended on purpose (docs background-work)
            [--may-read JOB,JOB | --may-read siblings]   ← the jobs of THIS conversation the new job may poll, list and read the logs of —
@@ -218,7 +218,7 @@ create:  vibespace-job run "CMD" --name NAME [--context "brief (echoed at poll, 
               "notify <id> on|off", which says whether YOUR conversation is told. Without it the user still gets a job's asks — and
               a service's park, unless --restart never (it never parks) — in For you; a missed fire is caught up when the server
               is back, never a notice; a copy For you refused is not retried — poll / show say it)
-         vibespace-job notify-cron --name X (--every 12h|--cron "..."|--at "...") --text "..." [--urgency low|normal|high|urgent] [--notify-user]
+         vibespace-job notify-cron --name X (--every 12h|--cron "..."|--at "...") --text "..." [--urgency low|normal|high|urgent] [--notify-user] [--urgent]
              (fires wake YOUR conversation with the whole text; --notify-user ALSO copies it to the user's For you tray — default
               off, the text is usually your own reminder; that copy and a subscriber's pass the secret mask; --urgency is the
               tray's own set, read only with --notify-user)
@@ -363,6 +363,7 @@ must OUTLIVE the conversation → THIS · harness cron → never (expires) · da
         if (r.notify.enabled) console.log(`auto-notify: ON (${r.notify.source}) — ${r.notify.mode === 'live-message' ? 'this conversation will be messaged on completion/failure/ask' : 'no live inbox now; you will be told at your next resume'}. Polling still works anytime.`);
         else console.log(`auto-notify: OFF (${r.notify.reason}) — you will NOT be told when it finishes; poll it yourself: vibespace-job poll ${j.id}`);
       }
+      if (j.urgent) console.log(r.urgentOff ? `urgent: NOT for now — the user took that word away ${r.urgentOff === 'all' ? 'from every notice (vibespace://settings/spend.urgentPasses)' : 'from this conversation and its jobs'}; what it tells goes as an ordinary notice` : 'urgent: what it tells you starts your turn at once, also where the limits for turns nobody typed are used up');   // row B-8c64
       // lane job-notify-user r2: the USER's copy, beside the line about YOUR conversation — two settings, told apart
       if (j.notifyUser) console.log(`for you: the user gets a copy in the For you tray ${isNotify ? 'at every fire' : j.kind === 'cron' ? "when each fire's run ends" : 'when it ends'} (--notify-user: set at creation — rm and recreate to change it)`);
       // PER-FIRE semantics honesty for scheduled tasks: "auto-notify: ON"
@@ -413,7 +414,7 @@ must OUTLIVE the conversation → THIS · harness cron → never (expires) · da
       if (j.schedule) console.log(`schedule: ${JSON.stringify(j.schedule)} catchUp=${j.catchUp}${j.nextFireAt ? ' next=' + atWords(j, 'nextFireAt') : ''}`);
       // lane job-notify-user r3: a notify cron's reminder (the snapshot kept none)
       if (j.actionText) console.log('text: ' + j.actionText);
-      console.log(`params: restart=${j.restart} timeout=${j.timeoutMs || '—'} until=${j.untilOutput || '—'} singleInstance=${j.singleInstance} notifyOk=${j.notifyOk} notifyUser=${j.kind === 'service' ? 'n/a (a service never tells at its end)' : j.notifyUser}`);
+      console.log(`params: restart=${j.restart} timeout=${j.timeoutMs || '—'} until=${j.untilOutput || '—'} singleInstance=${j.singleInstance} notifyOk=${j.notifyOk} notifyUser=${j.kind === 'service' ? 'n/a (a service never tells at its end)' : j.notifyUser}${j.urgent ? ' urgent=true' : ''}`);
       if (forYouLine(j)) console.log(forYouLine(j));
       if (memLine(j)) console.log(memLine(j));
       if (vaultLine(j)) console.log(vaultLine(j));

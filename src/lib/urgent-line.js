@@ -4,7 +4,7 @@ import { fetchJson, showToast } from './utils.js';
 import { t } from './i18n.js';
 
 /** `u` = { cid, n: called urgent in 24 hours, turns: what they started, off: a person took the word away } → the words of the line */
-export const urgentWords = (u) => (u.off ? t('Urgent: taken away from this conversation and its jobs; what they send is an ordinary notice') : t('Urgent in 24 hours: {n} from this conversation and its jobs, {turns} turns started', { n: u.n, turns: u.turns }));
+export const urgentWords = (u) => (u.off ? t('Urgent: taken away from this conversation and its jobs; what they send is an ordinary notice') : u.turns === 1 ? t('Urgent in 24 hours: {n} from this conversation and its jobs, 1 turn started', { n: u.n }) : t('Urgent in 24 hours: {n} from this conversation and its jobs, {turns} turns started', { n: u.n, turns: u.turns }));
 
 /** the words and the button into `host` · `btnClass`: the surface's own button */
 export function fillUrgentLine(host, u, { btnClass = 'jobs-btn' } = {}) {

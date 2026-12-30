@@ -34,6 +34,8 @@ const { hasLift, liftCovers } = require('../spend-authorizer.js');
 const { STILL_RUNS, diskWaits } = require('../resume-line.js');
 const { itemsOf } = require('./delivery-wake-line.js');
 const SG = require('./spend-guard.js');   // the ledger's landing (B-574d)
+/** who calls it urgent (row B-8c64): of an entry that is owed one, while no person has taken that word away → { cid, from, name } | null */
+const callsUrgent = (entry) => (entry && entry.urgentWake && require('./urgent-watch.js').may(entry.urgentWake).ok !== false ? entry.urgentWake : null);
 const BY = 'system:deliveries';   // the resume's actor in the activity log: «VibeSpace, by itself» (device-acts-dialog whoText) — never a person
 
 /** THE RESUMED SESSION'S INBOX, waited for before the hand-over (place-8, 主开发 2026-11-20 03:35Z): the reopen answers at
@@ -176,7 +178,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     // B-b189 (主开发 r16615 / r16625 (b)): WHO WOULD PAY CANNOT BE TOLD — the same place and order. Judged by the guard itself (its one word, its
     // notice, its lift armed), never «the account … cannot be named»; the wake stays OWED (`spendWhy`: the park keeps it) and is asked again
     // once, when the pool's link answers. A fact that throws is «not known»: the guard asks it again and closes
-    const askGuard = (identity) => spendGuard.authorize({ reason: entry.spendReason, session: bills, cid, identity, hold: false, owed: true, packs: true });   // the one probe: it holds nothing and starts nothing (`owed`: the park keeps this wake for the lift)
+    const urgentBy = callsUrgent(entry), askGuard = (identity) => spendGuard.authorize({ reason: urgentBy ? 'urgent' : entry.spendReason, session: bills, cid, identity, hold: false, owed: true, packs: true, heldSince: entry.capAt || null });   // the one probe: it holds nothing and starts nothing (`owed`: the park keeps this wake for the lift)
     if ((pu || unsaid) && (verdict || { ok: true }).ok && (ended || D.endedRule(null)).ok) {
       let v = null; try { v = askGuard(unsaid); } catch { v = null; }
       if (!(v && v.ok === true)) {
@@ -330,7 +332,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
       saysLine(D.resumedRefusedLine(namesOf(entry), now(), { code: 'stamp-not-landed', why: notPostedWhy(r.sessionId) }));
       return { ok: false, outcome: 'not-posted', code: 'stamp-not-landed', why: 'the posting mark did not land on disk', sessionId: r.sessionId, rule: rule || null, grantBy, jobs };
     }
-    const hand = (c) => sh.handOverWake(c.cid || cid, c, { reason: entry.spendReason, tail: D.FRAME_TAIL, lead: peer ? D.peerLead(entry.fromName) : '', from: entry.fromName || null, card: entry.cardText || null, sessionId: r.sessionId, ...(inbox.remote ? { inboxWaitMs: INBOX_WAIT_MS } : {}), heldMeans: 'lift' });   // B-b189: held there, it is asked at the lift — by the park, or here (a late start)
+    const hand = (c) => sh.handOverWake(c.cid || cid, c, { reason: entry.spendReason, urgentBy: callsUrgent(entry), tail: D.FRAME_TAIL, lead: peer ? D.peerLead(entry.fromName) : '', from: entry.fromName || null, card: entry.cardText || null, sessionId: r.sessionId, ...(inbox.remote ? { inboxWaitMs: INBOX_WAIT_MS } : {}), heldMeans: 'lift' });   // B-b189: held there, it is asked at the lift — by the park, or here (a late start)
     let ho = await hand(claim);
     // B-574d (主开发 r15568 (1)): REFUSED ONLY BECAUSE THE SPEND GATE COULD NOT JUDGE (the ledger's own write, its lock, the settings) — nothing
     // was posted and the wake stays owed: the park takes its posting mark off, keeps THIS session on it, asks once at that hold's lift

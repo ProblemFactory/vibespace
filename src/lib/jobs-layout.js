@@ -212,6 +212,7 @@ export function deliveryReasonWords(line, { t } = {}) {
   if (!line) return '';
   if (line.heldWhy === 'payer-unknown' && line.parked) return tr('Not woken yet — VibeSpace cannot tell now which account this conversation would be billed to; it asks again by itself once it can');   // B-b189
   if ((line.heldWhy === 'picture-next' || line.heldWhy === 'overage-unproven') && line.parked) return tr('Not woken yet — turns nobody typed go one at a time on one account; this one goes by itself once the one before it has answered');   // B-54e3 c3a
+  if (['hour-cap', 'day-cap', 'instance-cap'].includes(line.heldWhy) && line.parked) return tr('Not woken yet — the limit for turns nobody typed is used up; it goes by itself, together with whatever else waits for that conversation');   // row B-8c64
   if (line.heldWhy && line.parked) return tr('Not woken yet — VibeSpace could not judge its spending limits just now; it asks again once that clears');
   if (line.fell) return tr('Not woken — the retry park was full; its words wait in the stash for its next turn');
   return line.reason ? String(line.reason) : '';

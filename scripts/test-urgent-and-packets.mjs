@@ -22,12 +22,12 @@ await part('§3 the incident: four announces from 06:09 on, two of them the same
   ok(early === 0 && H.times(1)[0] === '08:01', 'the busy conversation waits for a place that has come free, behind the two that were lent', { busy: H.times(1) });
   H.dies();
   // RED: the release's gate — a refusal by a limit is nobody's wait
-  const old = copy('src/server/spend-guard.js', 'const inPacket = packs && !!cid && !!key && (P.goesInPackets(reason) || A.isUrgent(reason));', 'const inPacket = false;', 'no-packets');
+  const old = copy('src/server/spend-guard.js', 'const inPacket = packs && !!cid && !!key && (P.standsInLine(reason) || A.isUrgent(reason));', 'const inPacket = false;', 'no-packets');
   const same = asItIs('src/server/spend-guard.js'), seen = (m) => inPlace(m, async () => { const { H: X } = await incident(), t = X.times(); X.dies(); return t; }), kept = await seen(same), wall = await seen(old);
   ok(kept.join() === '06:14' && wall.length === 0, 'RED (a full limit is a wall again): by 06:30 nothing was heard; an unchanged copy in the same place is heard at 06:14', { kept, wall });
   { // a kind that goes in no packet: refused by the full limit as ever, with no lift that nobody would say
     from0609(); const O = await hub('no-packet', { state: busyDay(), convs: 1 }), ask = (g, reason) => { const v = g.authorize({ reason, cid: O.cids[0], session: O.sessions.get('w0'), packs: true }); return [v.why, A.hasLift(v), !!v.packet]; }, plain = ask(O.guard, 'channel-message'), pack = ask(O.guard, 'job-notification'); O.dies();
-    const any = copy('src/server/spend-guard.js', '&& (P.goesInPackets(reason) || A.isUrgent(reason));   // row B-8c64: whoever asks', ';   // row B-8c64: whoever asks', 'any-kind'), red = await inPlace(any, async () => { from0609(); const Q = await hub('any-kind', { state: busyDay(), convs: 1 }), r = ask(Q.guard, 'channel-message'); Q.dies(); return r; });
+    const any = copy('src/server/spend-guard.js', '&& (P.standsInLine(reason) || A.isUrgent(reason));   // row B-8c64: whoever asks', ';   // row B-8c64: whoever asks', 'any-kind'), red = await inPlace(any, async () => { from0609(); const Q = await hub('any-kind', { state: busyDay(), convs: 1 }), r = ask(Q.guard, 'channel-message'); Q.dies(); return r; });
     ok(plain.join() === 'day-cap,false,false' && pack.join() === 'day-cap,true,true' && red[1] === true, 'a channel\'s message at a full limit is refused as ever and waits for no lift; a job\'s notice waits for its packet; RED (any kind is told of one): it waits for a lift', { plain, pack, red });
   }
   const two = async (mods = {}) => { from0609(); const X = await hub('two', { state: busyDay(), convs: 2, mods }); await X.say('first of two'); C.t += 5000; const s = await X.say('second of two'); await X.to(clock(6, 15)); X.dies(); return { told: /in 5 min/.test(s || ''), n: X.posts.length, both: /first of two[^]*second of two/.test(X.posts.map((p) => p.text).join()) }; };

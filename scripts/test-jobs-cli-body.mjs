@@ -211,14 +211,14 @@ const readFlags = (src) => new Set([...branchOf(src).matchAll(/flags\.([a-z][a-z
 const INV = {
   svc: ['run', 'sleep 60', '--name', 'census-svc', '--note', 'a note', '--context', 'ctx words', '--cwd', CWD, '--until', 'READY', '--timeout', '6h', '--stdin-open', '--notify', 'on',
     '--view', 'all', '--control', 'group', '--keep-up', '--restart', 'always', '--port', '8123', '--publish', '--memory', '8G'],
-  task: ['run', 'true', '--name', 'census-task', '--notify-user', '--vault', 'TOK=vault://agent:conv-census/tok', '--propose-wake', 'census why', '--may-read', 'siblings'],
+  task: ['run', 'true', '--name', 'census-task', '--notify-user', '--vault', 'TOK=vault://agent:conv-census/tok', '--propose-wake', 'census why', '--may-read', 'siblings', '--urgent'],
   every: ['run', 'echo hi', '--name', 'census-every', '--every', '30m', '--jitter', '5', '--notify-ok', '--notify-user'],
   cron: ['run', 'true', '--name', 'census-cron', '--cron', '41 9 * * *'],
   // …and what (2b) reads beside them: a folder by its relative name, two references, the forms of a time
   rel: ['run', 'grep "a b" *.txt | wc -l', '--name', 'census-rel', '--cwd', 'sub', '--vault', 'TOK=vault://agent:conv-census/tok', '--vault', 'KEY=vault://agent:conv-census/key'], in2h: ['run', 'true', '--at', '+1h30m', '--name', 'census-in2h', '--view', 'all'],
   iso: ['run', 'true', '--name', 'census-iso', '--at', new Date(T0 + 7200_000).toISOString()], ms: ['run', 'true', '--name', 'census-ms', '--at', String(T0 + 7200_000), '--timeout', '90s', '--call-timeout=30'],
   odd: ['run', 'true', '--name', 'census-odd', '--until', 'A', '--call-timeout', '30', '--until', 'B', '--timeout', '2', '--memory', '--every', '1d', '--cron', '0 9 * * *'],
-  nc: ['notify-cron', '--name', 'census-nc', '--at', '+5m', '--text', 'census reminder', '--urgency', 'high', '--notify-user'],
+  nc: ['notify-cron', '--name', 'census-nc', '--at', '+5m', '--text', 'census reminder', '--urgency', 'high', '--notify-user', '--urgent'],
 };
 const atOk = (v) => typeof v === 'number' && Math.abs(v - (T0 + 300_000)) < 120_000;
 // flag → [invocation, field (the same path in the POST body and in the route's engine spec), the value it must carry]
@@ -240,6 +240,7 @@ const PINS = {
   // piece 7: the ROUTE consumes it (it files the proposal once the job exists — agent-routes proposeWake); it never enters the
   // engine's spec, so its pin is the POST body's alone (`'body'`)
   '--propose-wake': [['task', 'proposeWake', 'census why', 'body']],
+  '--urgent': [['task', 'urgent', true], ['nc', 'urgent', true]],   // row B-8c64: what a run tells at its end, and a schedule when it is due
 };
 const censusFindings = (src) => {
   const named = new Set([...printedFlags(src), ...readFlags(src)]);

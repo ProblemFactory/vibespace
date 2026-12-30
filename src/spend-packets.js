@@ -16,7 +16,8 @@
 //     most half of the places that come free.
 //   - WHAT MAY BE OWED AT ONCE IS THE LIMIT ITSELF (主开发 r19508): a packet takes its place from the next window, and more than that one holds cannot be taken
 //     from it. So a window holds at most twice its limit, once, and the hours behind it pay it back. Held here by that name (`mayOwe`) and not by the sum of
-//     the shares, for conversations come and go. Where a person lowers the limit, nothing more is lent until the count is below twice the new one.
+//     the shares, for conversations come and go. Where a person lowers the limit, nothing more is lent until the count is below twice the new one. And no more is lent
+//     than the ledger's kept stamps can count (A.MOST_STAMPS): at an instance's limit of 10000 twice of it could not be seen, and a debt that falls out is forgiven, not paid.
 // A limit of 0 is a door that a person shut: it lends nothing. What an urgent notice starts is neither counted nor owed (its row in SPEND_REASONS).
 const crypto = require('crypto');
 const A = require('./spend-authorizer.js');
@@ -28,6 +29,10 @@ const LONGEST_MS = 60 * 60 * 1000;
 /** the turns that go in packets: what a job says to its conversation, what an agent writes to another, and what waited of both */
 const PACKET_REASONS = Object.freeze(['job-notification', 'peer-message', 'stash-retry', 'stash-reachable']);
 const goesInPackets = (reason) => PACKET_REASONS.includes(String(reason || ''));
+/** …and what stands in the same line for a turn of its own, for it was promised to a conversation: a continue after a limit, the pool's restart. They keep no words; whoever asks for them
+ *  asks again by a clock of its own, so a place that is said is taken at its next ask */
+const CLOCK_REASONS = Object.freeze(['auto-resume', 'pool-restart']);
+const asksByClock = (reason) => CLOCK_REASONS.includes(String(reason || '')), standsInLine = (reason) => goesInPackets(reason) || asksByClock(reason);
 /** a conversation in a stamp: six letters of a digest, never its id. Two that share them share their count for a day */
 const printOf = (cid) => (cid ? crypto.createHash('sha256').update(String(cid)).digest('hex').slice(0, 6) : null);
 
@@ -56,14 +61,14 @@ const owedOf = (win) => Math.max(0, Math.min(win.loans, win.used - win.cap));
  *  that wait for a place that comes free). In the order in which they are asked: whoever used least of the day's turns first */
 function planOf({ state, waiting = [], limits, pending = [], now = Date.now() }) {
   const wins = new Map(), at = (w, key) => { const k = w.scope === 'instance' ? w.scope : `${w.scope}|${key}`; if (!wins.has(k)) wins.set(k, { ...windowOf(w, { state, key, limits, pending, now }), sharers: new Set(), n: 0, queue: [] }); return wins.get(k); };
-  const rows = waiting.map((x) => ({ ...x, wins: WINDOWS.map((w) => at(w, x.key)) }));
+  const rows = waiting.map((x) => ({ ...x, since: Math.min(Number(x.since) || now, now), wins: WINDOWS.map((w) => at(w, x.key)) }));   // (a clock that was put back: nobody waits longer for it)
   for (const x of rows) for (const win of x.wins) { win.sharers.add(x.conv); win.n++; }
   for (const win of wins.values()) for (const c of win.by.keys()) win.sharers.add(c);
   const usedOf = (win, conv) => win.by.get(conv) || 0, dayOf = (x) => usedOf(x.wins[2], x.conv);
   rows.sort((a, b) => dayOf(a) - dayOf(b) || a.since - b.since);
   const borrows = (x, win) => win.cap > 0 && usedOf(win, x.conv) + 1 <= win.cap / win.sharers.size;   // the shares together are the limit, never more
   const patience = (x, win) => (win.cap > 0 ? (borrows(x, win) ? PACKET_MS : Math.max(LONGEST_MS, 2 * paceOf({ cap: win.cap, waiting: win.n, ms: win.ms }))) : Infinity);
-  const mayOwe = (win) => win.free > -win.cap, lends = (x, win) => mayOwe(win) && now >= x.since + patience(x, win);   // (`free` goes down with each that goes)
+  const most = (win) => Math.min(2 * win.cap, A.MOST_STAMPS), over = (win) => win.cap - win.free - most(win), mayOwe = (win) => over(win) < 0, lends = (x, win) => mayOwe(win) && now >= x.since + patience(x, win);   // (`free` goes down with each that goes)
   const out = rows.map((x) => {
     const full = x.wins.filter((win) => win.free <= 0), stay = full.filter((win) => !lends(x, win));
     if (!stay.length) { for (const win of x.wins) { win.free--; win.by.set(x.conv, usedOf(win, x.conv) + 1); } return { x, go: true, loan: full.length > 0 }; }
@@ -74,7 +79,7 @@ function planOf({ state, waiting = [], limits, pending = [], now = Date.now() })
     let when = 0, why = null, lent = true, place = 0;
     for (const win of r.stay) {
       const mine = borrows(r.x, win), n = mine ? 0 : win.queue.push(r.x), frees = (win.sorted = win.sorted || win.frees());
-      const real = frees[Math.max(0, n || 1) - 1 - Math.min(0, win.free)], opens = mayOwe(win) ? 0 : frees[-win.free - win.cap], lent1 = Math.max(r.x.since + patience(r.x, win), opens === undefined ? Infinity : opens), t = Math.min(lent1, real === undefined ? Infinity : real);
+      const real = frees[Math.max(0, n || 1) - 1 - Math.min(0, win.free)], opens = mayOwe(win) ? 0 : frees[over(win)], lent1 = Math.max(r.x.since + patience(r.x, win), opens === undefined ? Infinity : opens), t = Math.min(lent1, real === undefined ? Infinity : real);
       if (!why || t > when) { when = t; why = win.why; }
       if (!mine) { lent = false; place = Math.max(place, n); }
     }
@@ -96,4 +101,4 @@ function waitedTail(since, now = Date.now()) {
   return `\n\n(This waited ${h ? `${h} h ` : ''}${h && !m ? '' : `${m} min`}: the limit for turns nobody typed was used up. What cannot wait: --urgent)`.replace(' :', ':');
 }
 
-module.exports = { waitedTail, PACKET_MS, LONGEST_MS, PACKET_REASONS, goesInPackets, printOf, WINDOWS, windowOf, owedOf, planOf, paceOf };
+module.exports = { waitedTail, PACKET_MS, LONGEST_MS, PACKET_REASONS, goesInPackets, CLOCK_REASONS, asksByClock, standsInLine, printOf, WINDOWS, windowOf, owedOf, planOf, paceOf };

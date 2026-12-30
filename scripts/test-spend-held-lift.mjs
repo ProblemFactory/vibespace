@@ -420,7 +420,7 @@ const CAP = 30;   // conversation-deliver RETRY_CAP (= STASH_CAP)
   ok(!!(H.answers.every((a) => a.parked && a.there)), 'every answer «parked» is TRUE when it is given: its entry is on disk at that moment (r4410 (e): never «parked» for an entry that fell at once)', JSON.stringify(H.answers.filter((a) => !(a.parked && a.there)).slice(0, 3)));
   ok(!!(T.kept.length === CAP && T.fell.length === 10 && H.writes <= T.writes), `the writes COUNTED: forty held first tries ask ${H.writes} park-file writes (at the store writer's door), the release's forty parked misses ${T.writes} — the mark rides the write that parks it`, JSON.stringify({ held: H.writes, release: T.writes })); }
 { const RED = copyOfAll('src/server/conversation-deliver.js', [
-    ["waiting().find((x) => !x.waitsHeld));) {   // B-ef83 unit 1's cure (r4410 MUST 2)", "waiting().find((x) => !aside(x)));) {   // B-ef83 unit 1's cure (r4410 MUST 2)"],
+    ["oldestToGo(waiting()));) {   // B-ef83 unit 1's cure (r4410 MUST 2)", "waiting().find((x) => !aside(x)));) {   // B-ef83 unit 1's cure (r4410 MUST 2)"],
     ["              saidLift([e], v.why);   // the mark rode parkRetry's one write: said, nothing written again", '              waitLift([e], v.why);']], "83fc0f481's road: the lift set unbounded, the mark a second write");
   ok(!!(!RED.err), 'RED CONTROL built: 83fc0f481\'s road (a wake waiting on the lift never the cap\'s victim; its mark a second write)', RED.err);
   if (!RED.err) { const H = await fortyTries(RED, HELD), T = await fortyTries(CD, null);

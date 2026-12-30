@@ -576,7 +576,7 @@ W.serve(parentPort, workerData && workerData.sab ? new Int32Array(workerData.sab
     };
     const c1 = createScene({ JobManager }, 'cure');
     ok(!c1.error && c1.code === 'waiting-disk' && c1.pending && /^waiting for the disk(: | — )/.test(c1.words), 'r10007 MUST TWO: A CREATE AT THE DISK\'s BOUND answers created and NOT started — «waiting for the disk», the code every door reads', c1);
-    const c2 = createScene(u2copy('    return { job: this.snapshot(job, { author: true }), renamed, ...this._startReply(job) };', '    return { job: this.snapshot(job, { author: true }), renamed };', 'the create\'s answer', 'release-create'), 'red');
+    const c2 = createScene(u2copy('renamed, ...(word && word.off ? { urgentOff: word.off } : {}), ...this._startReply(job) };', 'renamed };', 'the create\'s answer', 'release-create'), 'red');
     ok(!c2.error && !c2.code && !c2.pending, 'RED (the tip\'s code): the create is answered as started while no child exists (the law above bites)', c2);
     // THE DOORS THAT CAN START A JOB, each a READER of the wait's code — a search of the tree, with its control: the agent's create (its
     // act spreads the engine's answer whole), the panel's create route, the command's run, restart and start, the panel's create and buttons

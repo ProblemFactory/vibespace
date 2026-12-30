@@ -863,7 +863,15 @@ class SettingsUI {
     line.dataset.spendNow = path;
     line.textContent = t('checking…');
     info.appendChild(line);
-    fetchJson('/api/spend/limits-now').then((r) => { line.textContent = spendNowWords(r && r.now && r.now[field], t, field); }).catch(() => { line.textContent = ''; });
+    this._askSpendNow(line, field);
+    if (!this._spendNowSub && typeof this.settings.onSaveState === 'function') this._spendNowSub = this.settings.onSaveState((p, st) => {   // a limit was changed and saved: each of the three rows says how it stands under the new one
+      if (st === 'saved' && SPEND_LIMIT_FIELDS[p]) for (const l of document.querySelectorAll('[data-spend-now]')) this._askSpendNow(l, SPEND_LIMIT_FIELDS[l.dataset.spendNow], true);
+    });
+  }
+  /** the three rows are drawn, and drawn anew, in one moment: they read one answer */
+  _askSpendNow(line, field, anew = false) {
+    const had = this._spendNowAsk; if (!had || Date.now() - had.at > (anew ? 200 : 2000)) this._spendNowAsk = { at: Date.now(), p: fetchJson('/api/spend/limits-now').catch(() => null) };
+    this._spendNowAsk.p.then((r) => { line.textContent = spendNowWords(r && r.now && r.now[field], t, field); });
   }
 
   /** lane setting-doors f1 (主开发 2026-11-15): the open Settings window redraws in place when a fact its rows read changed (the

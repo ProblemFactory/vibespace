@@ -869,7 +869,7 @@ await leg(29, async () => {
     R.close();
   }
   { // the bound drops instead of waking
-    const CDm = Ms.load(cdPath, swap(cdSrc, 'force = late || all.some((e) => e.packet || e.urgent);', 'force = all.some((e) => e.packet || e.urgent);'), 'no-bound-wake');
+    const CDm = Ms.load(cdPath, swap(cdSrc, 'force = late || all.some((e) => e.packet || calls(e));', 'force = all.some((e) => e.packet || calls(e));'), 'no-bound-wake');
     const R = rig('c8', { DELIVER: CDm });
     const g = await R.group('lane', A, [B]);
     await R.at(100); await R.say(g, A, '@beta one');

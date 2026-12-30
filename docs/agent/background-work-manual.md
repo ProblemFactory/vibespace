@@ -224,8 +224,9 @@ A line said by itself tells you what became of it: heard, or waiting, and when i
 filling, a payment that fails: `vibespace-job announce --urgent "raid on the north base"`. Never for a word
 of progress, a result, or something that is merely good to know. It starts a turn at once, into a running
 turn or a new one, also where the limits for turns nobody typed are used up, and is not counted in them.
-Where it cannot go in (the conversation is not running, its account cannot answer), the user sees it on
-every open page and in For you until it was heard. `vibespace-job run --urgent …` and `notify-cron --urgent …`
+A conversation that has ended is resumed for it.
+Where it cannot go in (its account cannot answer, its program can only put it behind a long turn), the user
+sees it on every open page and in For you until it was heard. `vibespace-job run --urgent …` and `notify-cron --urgent …`
 say it for what the job tells at its end, or the schedule when it is due.
 
 **An ordinary one while a limit is used up** is not lost: everything that waits for your conversation comes

@@ -35,7 +35,7 @@ const WAKE_REASONS = Object.freeze(['job-notification', 'peer-message']);
 
 /** The kinds of a job event that RESUME its owner (the brief's list): a result (done / failed / out of memory), a missed one-time
  *  schedule, a task a machine restart interrupted (until this piece that told nobody), and a schedule's reminder (with its one
- *  catch-up fire after a restart). */
+ *  catch-up fire after a restart). …And whatever its sender calls urgent (row B-8c64, 主开发 r19590), to the job's own owner: under the reason of a job's notice, asked of the gate as an urgent one. */
 const JOB_KINDS = Object.freeze(['result', 'missed', 'interrupted', 'reminder']);
 
 /**
@@ -49,7 +49,7 @@ function owesWake(d = {}) {
   if (x.archived === true) return { owe: false, code: 'archived' };
   if (x.producer === 'jobs') {
     if (x.kind === 'subscriber') return { owe: false, code: 'subscriber_copy' };
-    return JOB_KINDS.includes(x.kind) ? { owe: true, reason: 'job-notification' } : { owe: false, code: 'not_a_result' };
+    return JOB_KINDS.includes(x.kind) || x.urgent === true ? { owe: true, reason: 'job-notification' } : { owe: false, code: 'not_a_result' };
   }
   if (x.producer === 'groups') {
     if (x.wake !== true) return { owe: false, code: 'no_wake' };

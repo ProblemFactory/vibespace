@@ -96,12 +96,16 @@ console.log('§3 what may be owed at once is the limit itself');
     }
     return { over, peak, lowPeak, n };
   }
-  const x = comeAndGo(P), y = comeAndGo(copy('const mayOwe = (win) => win.free > -win.cap', 'const mayOwe = () => true', 'the debt has no end'));
+  const x = comeAndGo(P), y = comeAndGo(copy('mayOwe = (win) => over(win) < 0,', 'mayOwe = () => true,', 'the debt has no end'));
   console.log(`    ${x.n} conversations come and go at a limit of 100: owed at once, the most ${x.peak}; at a lowered limit of 60 it began with ${x.lowPeak}`);
   ok(x.over.length === 0 && x.peak === 100, 'what is owed comes to the limit and never passes it, whoever comes and goes; at a lowered limit nothing is lent before the count is below twice the new one', { over: x.over.slice(0, 5), peak: x.peak });
   ok(y.over.length > 0 && y.peak > 100, 'RED (nothing holds the debt): it passes the limit', { peak: y.peak, n: y.over.length });
   const twice = used([['a', 60], ['b', 60]], { first: clock(8, 0) }), [w] = P.planOf({ state: twice, waiting: [{ cid: 'q', conv: 'q', key: KEY, since: T - HOUR }], limits: { ...LIMITS, perIdentityDay: 60 }, now: T });
   ok(w.go === false && w.at === clock(8, 0), 'at twice the limit even a quiet one waits, and is told when the count goes below it', w);
+  // the ledger keeps so many stamps and no more: at an instance's limit of 10000 twice of it could never be seen, and a debt that falls out would be forgiven, not paid
+  const many = (n) => ({ v: 1, identities: { [KEY]: [] }, instance: Array.from({ length: n }, (_, i) => ({ at: T - DAY + HOUR + i * 1000, reason: 'peer-message', c: 'busy' + (i % 9) })), notices: {}, attended: [] }), inst = (Pk, n) => Pk.planOf({ state: many(n), waiting: [{ cid: 'q', conv: 'q', key: KEY, since: T - 10 * MIN }], limits: LIMITS, now: T })[0];
+  const below = inst(P, A.MOST_STAMPS - 1), at1 = inst(P, A.MOST_STAMPS), endless = inst(copy('Math.min(2 * win.cap, A.MOST_STAMPS)', '2 * win.cap', 'a debt that nobody can count'), A.MOST_STAMPS);
+  ok(A.MOST_STAMPS > LIMITS.perInstanceDay && below.go === true && below.loan === true && at1.go === false && at1.at > T && endless.go === true, 'the last place is lent where the ledger can still count it, and none behind it; RED (up to twice the limit, whatever is kept): it lends on for ever', { most: A.MOST_STAMPS, below, at1, endless });
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

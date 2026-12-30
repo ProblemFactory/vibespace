@@ -665,7 +665,7 @@ await leg('⑦ a delivery parked at a bad moment is asked again, and nobody walk
     const W = world('since-' + tag, STOPPED); W.sessions.delete('w-xray'); const jm = judgedBy(W, jobs), job = jm.jobs.get(JOB); jm.d.parkEndedWake = (cid, o) => W.deliver.parkEndedWake(cid, o); Object.assign(job, { name: 'weekly', clearedAt: T0 + 5 });
     jm._oweWake(X, job, { what: 'ended well', at: T0 + 9, wake: 'result' }); const e = W.deliver.endedEntries(X)[0]; W.close(); return e ? `${e.fromName.replace(LABEL, '').replace(WORD, '-')}/${e.held.reason}` : 'NOT FORMED';
   };
-  const si = await since('head'), siX = await since('no-time', red(JOBS, 'wake: ev.wake, ev: { at: Number(ev.at) || null } } }); }', 'wake: ev.wake } }); }', 'the wake says no time')), siL = await since('label', red(JOBS, 'its.some(before), text =', 'its.some(markOf), text =', 'the label by any clear'));
+  const si = await since('head'), siX = await since('no-time', red(JOBS, "wake: ev.wake || 'urgent', ev: { at: Number(ev.at) || null } } }); }", 'wake: ev.wake } }); }', 'the wake says no time')), siL = await since('label', red(JOBS, 'its.some(before), text =', 'its.some(markOf), text =', 'the label by any clear'));
   ok(si === 'weekly/ended well' && siX === '-/' && siL === '-/', 'what a job said after its clear is owed under its new name and with its reason — RED CONTROLS (no time on the wake; the label by any clear there was): a new result reads as cleared', { si, siX, siL });
   // …and the cleared set of a group is taken as it is at hand: this start has read none, and it is read beside the loop
   const cold = async (tag, ge = null) => {

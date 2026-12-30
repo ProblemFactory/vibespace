@@ -171,9 +171,10 @@ is always said — a bare `--jump` is refused, nothing sent:
 **Urgent is what loses something if it is heard an hour later.** Never a word of progress, and nothing that is
 merely good to know. `vibespace-msg send <agent|group> --urgent "text"` wakes everyone it goes to at once, also a
 member whose mode is `next-turn` or `mention`; one that muted the group stays muted. It goes into a running turn or
-starts one, also where the limits for turns nobody typed are used up, and is not counted in them. Where it cannot go
-in (an account that cannot answer, a conversation that is not running), the user sees it on every open page and in
-For you until it was heard. The user may take the word away from a conversation; your message then goes as a plain
+starts one, also where the limits for turns nobody typed are used up, and is not counted in them. A conversation
+that has ended is resumed for it; in a group, only the one you name with `--at`. Where it cannot go in (an account
+that cannot answer, a program that can only put it behind a long turn), the answer says so, and the user sees it on
+every open page and in For you until it was heard. The user may take the word away from a conversation; your message then goes as a plain
 wake, and the answer says so.
 
 **An ordinary wake while a limit is used up** is not lost: what waits for that conversation goes to it together in one

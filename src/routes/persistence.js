@@ -2385,9 +2385,9 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   const refuseSpendRows = (req, res, next) => {
     const hit = spendRowsTouched(req, next); if (!hit.length) return false;
     // f2: the door is a REAL row — the first refused key that is one, else the key is said to be no setting and the limits' first row named
-    const rows = [...Object.values(require('../spend-authorizer.js').SPEND_ROW_KEYS), ...SPEND_OWNER_ROWS], row = hit.find((k) => rows.includes(k));
+    const rows = [...Object.values(require('../spend-authorizer.js').SPEND_ROW_KEYS), 'spend.urgentPasses', ...SPEND_OWNER_ROWS], row = hit.find((k) => rows.includes(k)), what = hit.every((k) => k === 'spend.urgentPasses') ? 'whether urgent notices go past the limits on turns nobody typed changes' : 'the limits on turns nobody typed and the judge\'s daily dollar cap change';   // (row B-8c64: that switch is a setting of its own)
     const why = spendWriteWhy(req), door = `vibespace://settings/${row || rows[0]}`, noRow = row ? '' : ` («${hit[0]}» is no setting)`;
-    res.status(403).json({ error: `${hit.slice(0, 3).join(', ')}: the limits on turns nobody typed and the judge's daily dollar cap change only by the owner's press on the owner's own page (Settings › Spending — ${door})${noRow}; ${SPEND_REFUSED_BY[why] || `a request whose page is not this instance's (${why})`} cannot set, change or drop them, sign-in on or off; nothing was written. Ask the owner with vibespace-ask and give that link`, code: 'spend_row_owner_only', why, rows: hit, door });
+    res.status(403).json({ error: `${hit.slice(0, 3).join(', ')}: ${what} only by the owner's press on the owner's own page (Settings › Spending — ${door})${noRow}; ${SPEND_REFUSED_BY[why] || `a request whose page is not this instance's (${why})`} cannot set, change or drop them, sign-in on or off; nothing was written. Ask the owner with vibespace-ask and give that link`, code: 'spend_row_owner_only', why, rows: hit, door });
     return true;
   };
 

@@ -749,7 +749,8 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     });
   };
   // B-0a33 (2) × B-3b0f: while the ledger cannot be read no wait can be judged — '*' = every waiting frame is held
-  const overCapNow = (now) => (heldBy ? [] : unreadable || settingsHeld() ? ['*'] : A.waitingOverCap(state, limits(), now));   // (B-225b: the settings HELD — no cap is known either: every waiting frame is held, none judged on the defaults)   // B-ef83: a process that does not keep the ledger judges no waiting frame (the keeper counted them) — none pulled
+  let loweredAt = 0;   // row B-8c64: when a person last lowered a limit: what was lent before it is above it no longer on purpose
+  const overCapNow = (now) => (heldBy ? [] : unreadable || settingsHeld() ? ['*'] : A.waitingOverCap(state, limits(), now, { loweredAt }));   // (B-225b: the settings HELD — no cap is known either: every waiting frame is held, none judged on the defaults)   // B-ef83: a process that does not keep the ledger judges no waiting frame (the keeper counted them) — none pulled
   const overagePolicy = () => (serverSetting('spend.allowOverageTurns') === true ? 'allow' : 'refuse');
   const ledgerFact = () => { if (heldBy) return heldBy.lockUnwritable ? { lockUnwritable: true, error: heldBy.lockUnwritable } : heldBy.lockUnreadable ? { lockUnreadable: true, error: heldBy.lockUnreadable } : { held: true, pid: heldBy.pid, host: heldBy.host, hostKind: hostKindOf(heldBy.host) }; if (unreadable) return { unreadable: true, error: unreadable.error }; const sh = settingsHeld(); return sh ? { settingsUnread: true, kind: sh.kind || null, code: sh.code || null } : { free: freeSlots(), code: writeCode }; };   // B-3b0f / B-ef83, handed to every layer (the batch too) · B-574d: nothing else holds — the slots the landed ledger still gives
 
@@ -1294,7 +1295,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
   /** r5584 P2: the fact is ASKED only where the verdict can read it — a declared turn nobody typed; never at a person's press (answered
    *  before it), never for a reason the verdict refuses unread */
   const waitsAsked = (reason) => !!(reason && Object.prototype.hasOwnProperty.call(A.SPEND_REASONS, reason) && A.SPEND_REASONS[reason].attended !== true);
-  function authorize({ reason, session = null, sessionId = null, sessionName = null, cid = null, identity: identityHint = null, hold: takeHold = true, owed = false, byHand = false, inLine: later = false, packs = false, now = Date.now() } = {}) {   // `packs` (row B-8c64): whoever asks keeps the words and asks again at the lift of a full limit; `inLine` (N9): one of a press of many that is asked for later on, under the press's own reason: no ceiling and no named hold, its account's line alone
+  function authorize({ reason, session = null, sessionId = null, sessionName = null, cid = null, identity: identityHint = null, hold: takeHold = true, owed = false, byHand = false, inLine: later = false, packs = false, heldSince = null, now = Date.now() } = {}) {   // `packs` (row B-8c64): whoever asks keeps the words and asks again at the lift of a full limit (or by its own clock: P.asksByClock); `heldSince`: since when such a limit holds the words it asks for; `inLine` (N9): one of a press of many that is asked for later on, under the press's own reason: no ceiling and no named hold, its account's line alone
     const inLine = later === true && pressed(reason, false);   // …for a reason that a person's press selects, and no other
     if (resetNotice && now - lastNoticeTry > 60 * 1000) fileResetNotice(now);   // B-23c3: a reset's notice the store could not take at boot (tried once a minute at most)
     sweepHolds(now);
@@ -1305,12 +1306,12 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     const { f, lacks } = (((inLine && typeof onPicture === 'function') || looksFor(reason, byHand)) && (lookAt(facts) || (unsaid && { f: null, lacks: unsaid.missing }))) || { f: facts(), lacks: null }, pu = lacks ? null : f.pu;
     const identity = lacks && lacks.some((m) => m.what === 'link') ? null : f && f.identity;   // B-54e3 c3a: under a link that is not known the account named is a guess
     const key = identity && identity.key;
-    const inPacket = packs && !!cid && !!key && (P.goesInPackets(reason) || A.isUrgent(reason));   // row B-8c64: whoever asks keeps the words, and this kind waits for a full limit (an urgent one for a limit of 0 alone). Any other is refused by it as ever: a lift that no row stands for would be said at once, again and again
+    const inPacket = packs && !!cid && !!key && (P.standsInLine(reason) || A.isUrgent(reason));   // row B-8c64: whoever asks keeps the words, and this kind waits for a full limit (an urgent one for a limit of 0 alone). Any other is refused by it as ever: a lift that no row stands for would be said at once, again and again
     const v = A.authorizeUnattendedSpend({
       ...(lacks ? { pictureOld: { lacks, waits: A.payerWaits(waitsAs, owed) } } : { payerUnknown: pu, overage: f.overage, credential: f.credential, spendControl: f.spendControl, noMember: f.noMember, poolWaits: f.poolWaits, pictureNext: f.next ? { waits: A.payerWaits(waitsAs, owed), unproven: f.next.unproven === true, cause: f.next.why || null } : null }),
       reason, identity, state, limits: limits(), overagePolicy: overagePolicy(),
       pending, ledger: ledgerFact(), inLine, now,
-      packet: inPacket ? () => packetOf(String(cid), key, now) : null,   // row B-8c64
+      packet: inPacket ? () => packetOf(String(cid), key, now, heldSince) : null,   // row B-8c64
       journalWord: journalWordOf,   // B-ae8c unit 2b (r12056): the detail's journal twin says the account by its row's word
     });
     // r3060 / r3088: THE ACCOUNTS LIST UNREAD — the engine names NO identity (never a pool's own id as a fresh name whose counts
@@ -1335,18 +1336,18 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
       return hold ? { ...v, hold } : v;
     }
     if (v.ok && key && takeHold) {
-      if (cid && !v.urgent) leavesLine(String(cid));   // row B-8c64: its packet goes
+      if (cid && !v.urgent && (P.goesInPackets(reason) || !keptForCap(String(cid)))) leavesLine(String(cid));   // row B-8c64: its packet goes (a continue carries no words: what waits there keeps its place)
       const hold = letGo(identity, now, { c: P.printOf(convOf(session, cid)), loan: v.loan === true, free: v.urgent === true }); if (looksFor(reason, byHand) && goesInLine(reason)) saidYes({ key, hold, reason, names: namesOf(session, cid, sessionId) });
       waitedOut(whose); hasAsked(whose);
       return { ...v, hold };
     }
-    if (v.ok) return v;
+    if (v.ok) { if (inPacket) heardOf(String(cid), now); return v; }   // (asked whether it would go: its place stands till it does)
     hasAsked(whose);
     if (A.isHeldWhy(v.why) && v.why !== 'payer-unknown' && !A.isPictureWhy(v.why)) wanted = true;   // held by the lock or the read: the write that lifts it books for it
     if (v.why === 'ledger-unwritten') heldUnwritten({ v, sessionName: nameSaid(session, sessionName), n: 1, now });   // B-574d: asked again by the next landing, never by a timer
     if (v.why === 'payer-unknown') payerOn(v, pu);
     if (v.why === 'overage-unproven') { const k = heldAs(key); if (k && !unprovenWaits.has(k)) { unprovenWaits.add(k); tellProven(); } }
-    if (inPacket && A.isCapWhy(v.why)) waitsForCap(String(cid), key, v, now); else if (cid) heardOf(String(cid), now);
+    if (inPacket && A.isCapWhy(v.why)) waitsForCap(String(cid), key, v, now, { since: heldSince, clock: P.asksByClock(reason) }); else if (cid) heardOf(String(cid), now);
     if (A.isPictureWhy(v.why)) { const w = { lacks: lacks || f.next.lacks, old: !!lacks, unproven: !lacks && f.next.unproven === true }; payerOn(v, { place: whose, lacks: w.lacks }); watchPicture(whose, { facts: asker ? () => facts(asker.again()) : () => facts(), session, ...w, v, sessionName: nameSaid(session, sessionName), since: now }); }
     return sayRefusal({ reason, session, sessionId, sessionName, cid, identity, key, v, now });
   }
@@ -1381,12 +1382,14 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
   }
   function setLine(rows) { const { line, ...rest } = state; state = rows.length ? { ...rest, line: rows } : rest; if (line || rows.length) persist(); }
   const planLine = (rows, now) => P.planOf({ state, waiting: rows.map((r) => ({ ...r, conv: P.printOf(r.cid) })), limits: limits(), pending, now });
-  function packetOf(cid, key, now) { const rows = lineRows(), mine = rows.find((r) => r.cid === cid); return planLine([...rows.filter((r) => r !== mine), { ...(mine || { since: now }), cid, key }], now).find((r) => r.cid === cid); }
-  function waitsForCap(cid, key, v, now) {
+  /** its row, or the one it would have: whoever keeps the words says since when a full limit holds them (a yes that came to nothing had ended the row) */
+  const rowOf = (mine, now, since) => mine || { since: Math.min(Number(since) || now, now) };
+  function packetOf(cid, key, now, since = null) { const rows = lineRows(), mine = rows.find((r) => r.cid === cid); return planLine([...rows.filter((r) => r !== mine), { ...rowOf(mine, now, since), cid, key }], now).find((r) => r.cid === cid); }
+  function waitsForCap(cid, key, v, now, { since = null, clock = false } = {}) {
     Object.defineProperty(v, 'places', { value: [capPlace(cid)], configurable: true });
     if (!v.packet) return;   // a limit of 0: no clock, a person changes it
     const rows = lineRows(), mine = rows.find((r) => r.cid === cid); lineSaid.delete(cid);
-    if (!mine || mine.key !== key) setLine([...rows.filter((r) => r !== mine), { ...(mine || { since: now }), cid, key }]);
+    if (!mine || mine.key !== key || (clock && !mine.clock)) setLine([...rows.filter((r) => r !== mine), { ...rowOf(mine, now, since), cid, key, ...(clock ? { clock: true } : {}) }]);
     armLine();
   }
   function leavesLine(cid) { lineSaid.delete(cid); const rows = lineRows(); if (rows.some((r) => r.cid === cid)) { setLine(rows.filter((r) => r.cid !== cid)); armLine(); } }
@@ -1398,7 +1401,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     for (const c of over) if (gone.includes(c)) lineSaid.delete(c); else lineSaid.set(c, now + LINE_GONE_MS);   // (a turn runs there, and what waits asks at its end)
     if (gone.length) setLine(lineRows().filter((r) => !gone.includes(r.cid)));
     const go = planLine(lineRows(), now).filter((r) => r.go && !lineSaid.has(r.cid));
-    for (const r of go) lineSaid.set(r.cid, now + LINE_GONE_MS);
+    for (const r of go) lineSaid.set(r.cid, now + (r.clock ? LINE_HELD_MS : LINE_GONE_MS));   // (one that asks by its own clock has that long: a tick of half a minute, a pass of the pool)
     if (go.length) noteGateFree(A.CAP_WHYS, now, go.flatMap((r) => [r.cid, ...(r.was || [])].map(capPlace)));
     armLine();
   }
@@ -1422,8 +1425,9 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     const L = limits(), rows = planLine(lineRows(), now), keys = [...new Set([...Object.keys(state.identities || {}), ...rows.map((r) => r.key)])], out = {};
     for (const w of P.WINDOWS) {
       const all = w.scope === 'instance', top = (all ? [null] : keys).map((key) => ({ key, win: P.windowOf(w, { state, key, limits: L, pending, now }) })).sort((a, b) => b.win.used - a.win.used)[0];
-      const used = top ? top.win.used : 0, cap = Number(L[w.field]) || 0, wait = top && cap > 0 && used >= cap ? rows.filter((r) => all || r.key === top.key) : [], ats = wait.map((r) => (r.go ? now : r.at)).filter(Boolean);
-      out[w.field] = { used, cap, owed: top ? P.owedOf(top.win) : 0, waiting: wait.length, every: P.paceOf({ cap, waiting: wait.length, ms: w.ms }), next: ats.length ? Math.min(...ats) : null };
+      const used = top ? top.win.used : 0, cap = Number(L[w.field]) || 0, full = new Map();   // (what waits, waits on its own account: not always the one that used most)
+      const isFull = (key) => { if (!full.has(key)) full.set(key, all ? used >= cap : P.windowOf(w, { state, key, limits: L, pending, now }).free <= 0); return full.get(key); }, wait = top && cap > 0 ? rows.filter((r) => isFull(r.key)) : [], ats = wait.map((r) => (r.go ? now : r.at)).filter(Boolean), most = all ? wait.length : Math.max(0, ...[...new Set(wait.map((r) => r.key))].map((k) => wait.filter((r) => r.key === k).length));
+      out[w.field] = { used, cap, owed: top ? P.owedOf(top.win) : 0, waiting: wait.length, every: P.paceOf({ cap, waiting: most, ms: w.ms }), next: ats.length ? Math.min(...ats) : null };
     }
     return out;
   }
@@ -1989,6 +1993,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     },
     waitedOut: (places) => { for (const p of [].concat(places || [])) { const e = pictureHeld.get(p); if (e && e.waits > 0) e.waits--; } },
     packetAt, capOver: capWaitOver,
+    limitsLowered: (prev, next) => { if (prev && next && P.WINDOWS.some((w) => Number(next[w.field]) < Number(prev[w.field]))) loweredAt = Date.now(); },   // row B-8c64
     limitsMoved: () => { if (freeSlots() > booking()) persist(); noteGateFree(A.CAP_WHYS); armLine(); },   // row B-8c64: what waits for a full limit is judged by the new one   // a cap lowered below what stands booked: the next write books no more than it
     stuck: () => closing || ending || !!writeCode,
     long: () => !!writeCode || unwrittenLong,
@@ -2116,6 +2121,7 @@ function noteLimitsWritten(prev, next) {
   // (r2, the follow-up's read S1) only a write that MOVED the limits re-judges the waiting frames: every settings write (an
   // autosave of any row) used to ask every waiting frame back out again — each ask a sidecar read on the main thread
   try { if (prev && next && JSON.stringify(prev) === JSON.stringify(next)) return; } catch { }
+  if (lastGuard) lastGuard.limitsLowered(prev, next);
   for (const fn of [...limitsListeners]) { try { fn(prev || null, next || null); } catch { } }
   if (lastGuard) lastGuard.limitsMoved();
 }

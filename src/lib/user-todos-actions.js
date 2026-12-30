@@ -224,6 +224,8 @@ export function inboxModel(app) {
   // read, never a type-literal branch (§78); a door with no opener here is no door (no button, no jump)
   const ROW_DOORS = { outbox: () => app.openChannelOutbox?.(), apiAccess: (item) => (item && item.action && item.action.cred ? showApiAccessDialog(app, String(item.action.cred)) : null) /* r5809: a card of many */, storage: (item) => app.openMountReauth?.(item && item.action ? item.action.mountId : null) /* B-e40d: a replaced preset client's Re-authorize */, oat: (item) => app.openOatDialog?.(item && item.action ? item.action.accountId : null), window: (item) => app.openDesktopApp?.(item && item.action ? String(item.action.handle || '') : '') /* B-47aa U1: the window fill's live view, where its panel stands */, connection: (item) => app.openConnectionSignIn?.(item && item.action ? String(item.action.connection || '') : '') /* row B-2565 U2: THAT connection's sign-in dialog */, vault: () => { try { window.dispatchEvent(new CustomEvent('vs-vault-door')); } catch { } } /* B-627b follow 4: the locked item's «Unlock…» — the strip's own door */, frontendCard: (item) => { const id = item && item.action ? String(item.action.requestId || '') : ''; if (/^fr-[0-9a-f]{12}$/.test(id)) window.open(`/card.html#frontend/${id}`, '_blank', 'noopener'); } /* row B-3dc8 P2 U2b: the pairing request's card page — the press lives there alone */ };   // B-8703 (r4450): the identity check's items open THAT account's long-lived token dialog
   const rowDoorOf = (item) => { const d = doorOf(item); return d && typeof ROW_DOORS[d.opens] === 'function' ? d : null; };
+  /** row B-8c64: an item that a job filed ABOUT a conversation: its row's own button opens that conversation, so it is no question of the job's form */
+  const namesConversation = (item) => (buttonsOf(item?.action?.type) || []).some((b) => b.door === 'jump');
   /** Go to where an item is answered. `close` = the calling surface's own
    *  "I am leaving" (the popup hides itself; the window stays). */
   const jump = (key, item, { close = () => {} } = {}) => {
@@ -231,7 +233,7 @@ export function inboxModel(app) {
     // group it sits in (2.357.0: items are attributed to the OWNER session
     // now, so the key is usually a real session — the actionable thing is
     // still the job's form, which focusJobsPanel lands on in the sidebar)
-    if (item?.jobId) { close(); app.openJobInteract?.(item.jobId); return; }
+    if (item?.jobId && !namesConversation(item)) { close(); app.openJobInteract?.(item.jobId); return; }
     // lane foryou-plugin-notices: an item that DECLARES its door (`open` — src/user-todos.js normalizeOpen) opens THERE: a
     // plugin's reminder lands on the plugin's own sheet with what it suggests already chosen (its key is no session — the
     // click used to end in "Session not found")

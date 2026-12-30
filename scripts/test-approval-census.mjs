@@ -281,7 +281,7 @@ const ROWS = [
     doors: [['A', 'src/server/urgent-watch.js', /^urgent-unheard$/]],
     a: [pin('src/server/urgent-watch.js', /file\(cid, U\.unheardWords\(\{ name: last\.name, job: !!job, to: nameOf\(cid\), words: last\.words, since:/, 'the item says who, for whom, the words as the job said them (through the belt), why it did not go in and since when')],
     b: [decl('its only door opens the conversation: no click executes anything — the item closes by its producer the moment the words were heard')],
-    c: [pin('src/foryou-actions.js', /\{ type: 'urgent-unheard', identity: 'cid', producer: 'src\/server\/urgent-watch\.js',/, 'THE registry row: one producer, one door (a jump)'), pin('src/server/urgent-watch.js', /key = `\$\{UNHEARD\}:\$\{from\}\|\$\{cid\}`/, 'ONE item a sender and a conversation (its itemKey)')],
+    c: [pin('src/foryou-actions.js', /\{ type: 'urgent-unheard', identity: 'cid', producer: 'src\/server\/urgent-watch\.js',/, 'THE registry row: one producer, one door (a jump)'), pin('src/server/urgent-watch.js', /stands \? key : `\$\{UNHEARD\}:\$\{who\}\|\$\{now\(\)\.toString\(36\)\}`/, 'ONE item a sender and a conversation while it stands open (its itemKey names the episode: the next one after it was heard is news again)')],
     d: [decl('nothing is approved by it: a job\'s words stand there as a quotation, marked by «It says»')],
     gate: [['scripts/test-urgent-notices.mjs', 'its conversation does not run: the item stands at once'], ['scripts/test-urgent-notices.mjs', 'once its words were heard the item closes by itself']] },
   // row B-8c64: one conversation and its jobs said «urgent» more than thirty times in an hour — ONE item, its one press takes the word away there

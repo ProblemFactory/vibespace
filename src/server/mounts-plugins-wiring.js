@@ -606,6 +606,7 @@ function endedKeyOf(target, record = null, { asks = true } = {}) {   // `asks` f
 /** BEFORE «two machines» OR «not read yet» IS SAID of a stopped conversation (row B-96a4, 主开发 r16888; row B-11fa): its kept record is read, and where that names another machine than the list's row does, the
  *  row may be older than its end, and the list is asked anew, once. `now` = its name of today: not followed again, and asked under every harness (one that no name, setting, group, row of the list or record in memory knows is «claude:<id>» by a guess, and its record is not).
  *  → true: the list is as new as that record, and no read ends the doubt · false: not yet, asking again may · 'paused': the hub's discovery is, so nothing reads the list */
+require('./urgent-watch.js').namesOfEnded((cid) => endedKeyOf(cid, null, { asks: false }));   // row B-8c64: what a person reads of a conversation that does not run is its name
 async function ownerListed({ now }) {
   if (!remoteSettled) return false;   // after a start one that runs on a paired machine is not back among the live ones yet
   let kept = null; for (const k of ownerKeysOf(now)) { const f = await resumeFactsOf(k); if (f && f.kept) { kept = f; break; } }
