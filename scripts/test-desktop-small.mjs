@@ -533,7 +533,7 @@ console.log('§6 the wiring — every door asks its rule');
     && /const others = \[\.\.\.stack\.children\]\.filter\(\(c\) => c !== el && !c\.classList\.contains\('global-toast-pinned'\)\);\s*const at = toastCapPick\(others\.map\(\(c\) => \(\{ yields: _toastYields\(c\), drawn: !!c\._toastDrawn \}\)\)\);\s*if \(at < 0\) break;\s*const drop = others\[at\];\s*if \(!drop\._toastDrawn && drop\._toastKey\) _markToastSeen\(drop\._toastKey, false\);\s*drop\.remove\(\);/.test(u)
     && (panelSrc.match(/press it again'\), \{ type: 'warn' \}\); return; \}/g) || []).length === 7   /* r6699 (c): + the paste box's Save */
     && !/stack\.style\.visibility = 'hidden'/.test(u)   // stale-pins: kept (an absence check: the base's whole-stack yield is gone)
-    && /const held = stack \? \[\.\.\.stack\.children\]\.filter\(\(t\) => t\.classList\.contains\('global-toast-held'\)\) : \[\];\s*for \(const t of held\) t\.classList\.remove\('global-toast-held'\);\s*_placedBy = null; _placedOn = \[\];\s*try \{ lookOnce\(_placeToastStackNow\); \} catch \{\s*\}\s*for \(const t of held\) if \(t\.isConnected && !t\.classList\.contains\('global-toast-held'\)\) _toastShow\(t\);/.test(u)
+    && /const held = stack \? \[\.\.\.stack\.children\]\.filter\(\(t\) => t\.classList\.contains\('global-toast-held'\)\) : \[\];\s*for \(const t of held\) t\.classList\.remove\('global-toast-held'\);\s*_placedBy = null; _placedOn = \[\];\s*try \{ lookOnce\(_placeToastStackNow\); \} catch \(e\) \{ _placeFault\(e\);\s*\}\s*for \(const t of held\) if \(t\.isConnected && !t\.classList\.contains\('global-toast-held'\)\) _toastShow\(t\);/.test(u)
     && /function _toastHold\(el\) \{\s*clearTimeout\(el\._toastTimer\); el\._toastTimer = null;\s*el\.classList\.add\('global-toast-held'\);\s*if \(!el\._toastBorn && el\._toastKey\) \{ el\._toastJudge = true; _markToastSeen\(el\._toastKey, false\); \}/.test(u)
     && /function _toastShow\(el\) \{\s*el\.classList\.remove\('global-toast-held'\);\s*_toastRun\(el\);\s*_markDrawn\(el\);\s*if \(el\._toastJudge\) \{ el\._toastJudge = false; if \(_seenAtShow\(el\._toastRef\)\) _markToastSeen\(el\._toastKey, true\); \}/.test(u)
     && /el\._toastKind = \{ type, action: acts\.length > 0, pinned, timed: !!timed \};/.test(u)
@@ -769,6 +769,8 @@ console.log('§8 THE TOAST\'S STATES, DRIVEN — the real showToast / hold / sho
   const px = (v) => (typeof v === 'string' && /^-?[\d.]+px$/.test(v) ? parseFloat(v) : null);
   const GROWN = R(545, 16, 400, 527), SHORT = R(545, 380, 400, 163);   // the panel grown from its content / with little in it
   let DOC = null;
+  /** what a browser gives for a search: a list that is walked and counted, and has no filter, map or some of an array. The stand-in gave an array until 2026-12-30: a placement that asked such a list to filter threw in the real page, and every leg here was green (主开发 r19525's desktop row) */
+  const nodeList = (a) => { const l = Object.create({ item(i) { return this[i] ?? null; }, forEach: (f, me) => a.forEach(f, me), entries: () => a.entries(), keys: () => a.keys(), values: () => a.values(), [Symbol.iterator]: () => a[Symbol.iterator]() }); a.forEach((x, i) => { l[i] = x; }); Object.defineProperty(l, 'length', { value: a.length }); return l; };
   const drawnOf = (st) => st.children.filter((c) => !c._cls.has('global-toast-held'));
   const wOf = (t) => Math.min(560, 60 + 7 * t.textContent.length);
   class El {
@@ -790,7 +792,7 @@ console.log('§8 THE TOAST\'S STATES, DRIVEN — the real showToast / hold / sho
     contains(t) { for (let n = t; n; n = n.parentNode) if (n === this) return true; return false; }
     matches(sel) { return String(sel).split(',').map((x) => x.trim()).some((x) => (/^\.[\w-]+ \.[\w-]+$/.test(x) ? this.matches(x.split(' ')[1]) && !!this.parentNode && !!this.parentNode.closest(x.split(' ')[0]) : x === '[data-popover]' ? this.dataset.popover !== undefined : x === 'button' ? this.tagName === 'BUTTON' : /^\.[\w-]+(\.[\w-]+)*$/.test(x) ? x.slice(1).split('.').every((c) => this._cls.has(c)) : /^#[\w-]+$/.test(x) ? this.id === x.slice(1) : false)); }
     closest(sel) { for (let n = this; n; n = n.parentNode) if (n.matches(sel)) return n; return null; }
-    querySelectorAll(sel) { const scope = /^\s*:scope > /.test(sel), q = String(sel).replace(/:scope > /g, ''), out = []; const walk = (n) => { for (const c of n.children) { if (c.matches(q)) out.push(c); if (!scope) walk(c); } }; walk(this); return out; }
+    querySelectorAll(sel) { const scope = /^\s*:scope > /.test(sel), q = String(sel).replace(/:scope > /g, ''), out = []; const walk = (n) => { for (const c of n.children) { if (c.matches(q)) out.push(c); if (!scope) walk(c); } }; walk(this); return nodeList(out); }
     querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
     addEventListener() {}
     removeEventListener() {}
@@ -992,7 +994,7 @@ console.log('§8 THE TOAST\'S STATES, DRIVEN — the real showToast / hold / sho
       return out;
     } finally { clock.restore(); }
   };
-  const MODS = { once: await fresh('s8-once'), onceTwice: await patched('src/lib/utils.js', [['if (anew || !_toastStands()) _placeToastStack(); });', '_placeToastStack(); });']], 's8-once-each-frame'), onceBlind: await patched('src/lib/utils.js', [[', ..._placedOn.map(_boxKey)]', ']']], 's8-once-no-boxes'), onceNoMenu: await patched('src/lib/utils.js', [[", ...(_look?.get('floats') || []).filter((e) => !e.closest?.('#global-toasts'))]", ']']], 's8-once-no-menus'), onceEach: await patched('src/lib/utils.js', [['try { lookOnce(_placeToastStackNow); }', 'try { _placeToastStackNow(); }']], 's8-once-each-question'), cap: await fresh('s8-cap'), capRed: await patched('src/lib/utils.js', [[`  for (let k = stack.children.length; k > 4; k--) {
+  const MODS = { once: await fresh('s8-once'), onceTwice: await patched('src/lib/utils.js', [['if (anew || !_toastStands()) _placeToastStack(); });', '_placeToastStack(); });']], 's8-once-each-frame'), onceBlind: await patched('src/lib/utils.js', [[', ..._placedOn.map(_boxKey)]', ']']], 's8-once-no-boxes'), onceNoMenu: await patched('src/lib/utils.js', [[", ...(_look?.get('floats') || []).filter((e) => !e.closest?.('#global-toasts'))]", ']']], 's8-once-no-menus'), onceEach: await patched('src/lib/utils.js', [['try { lookOnce(_placeToastStackNow); }', 'try { _placeToastStackNow(); }']], 's8-once-each-question'), onceArray: await patched('src/lib/utils.js', [["...[...(_look?.get('chrome') || [])].filter(", "...(_look?.get('chrome') || []).filter("]], 's8-once-a-list-as-an-array'), cap: await fresh('s8-cap'), capRed: await patched('src/lib/utils.js', [[`  for (let k = stack.children.length; k > 4; k--) {
     const others = [...stack.children].filter((c) => c !== el && !c.classList.contains('global-toast-pinned'));
     const at = toastCapPick(others.map((c) => ({ yields: _toastYields(c), drawn: !!c._toastDrawn })));
     if (at < 0) break;
@@ -1033,6 +1035,8 @@ console.log('§8 THE TOAST\'S STATES, DRIVEN — the real showToast / hold / sho
     const o1 = onceScene(MODS.once), o2 = onceScene(MODS.onceTwice), o3 = onceScene(MODS.onceEach), o4 = onceScene(MODS.onceBlind), o5 = onceScene(MODS.onceNoMenu);
     ok(JSON.stringify(o1) === JSON.stringify({ born: 2, at: '452 492', second: 2, own: 0, moved: 4, menu: 2, asked: 2, grown: 4, foot: 392, menuGrows: 4, menuFoot: 327, menuGoes: 4, menuGone: 392 }), 'A NOTICE LOOKS THE PAGE OVER ONCE (主开发 r19458): two searches of the document for its place among six windows, clear of their composers; the look a frame later finds nothing new and searches nothing, unless the act that showed it moved a window, or made a message box or a menu that stays open grow (it stands above the grown one then), or closed that menu (it comes down); a menu, and whoever asks, have it placed anew', o1);
     ok(o2.born === 4 && o2.own === 2 && o2.at === o1.at, 'RED (placed anew a frame later, whatever moved): twice as many', o2); ok(o3.born > 6 && o3.at === o1.at, 'RED (each question searches the page for itself): it stands at the same place', o3);
+    const say = console.error, faults = []; console.error = (...a) => faults.push(a.map(String).join(' ')); let o6; try { o6 = onceScene(MODS.onceArray); } finally { console.error = say; }
+    ok(o6.at === '501 541' && faults.length === 1 && /could not be placed: TypeError/.test(faults[0]), 'RED (a list of the page taken for an array, as it was at 3a092c64a): the placement throws, the notice stays on the composers, and the page is told so once', { at: o6.at, faults });
     ok(o4.grown === 2 && o4.foot === 492 && o4.moved === 4, 'RED (the boxes it keeps clear of are not looked at again): it stands on the words that came back', o4);
     ok(o5.grown === 4 && o5.foot === 392 && o5.menuGrows === 2 && o5.menuFoot === 352, 'RED (the open menus are left out of them, 主开发 r19525): it stands on the new first row of the menu', o5);
     const c = capScene(MODS.cap);

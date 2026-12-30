@@ -869,7 +869,7 @@ function _placeDeskToasts(stack) {
   const tb = document.getElementById('toolbar'), tr = tb ? tb.getBoundingClientRect() : null;
   const rect = stack.getBoundingClientRect();
   const desk = toastDeskSpot({ rect, avoid: _toastAvoid(rect), topY: tr && tr.height ? tr.bottom : 0, vh: window.innerHeight, scale: uiScale() });
-  _placedOn = [_toastCfg.getAnchor?.(), ...(_look?.get('chrome') || []).filter((e) => !e.closest?.('.chat-message-list, .window-controls')), ...(_look?.get('floats') || []).filter((e) => !e.closest?.('#global-toasts'))].filter(Boolean); _placedBy = _placeKey(rect);
+  _placedOn = [_toastCfg.getAnchor?.(), ...[...(_look?.get('chrome') || [])].filter((e) => !e.closest?.('.chat-message-list, .window-controls')), ...(_look?.get('floats') || []).filter((e) => !e.closest?.('#global-toasts'))].filter(Boolean); _placedBy = _placeKey(rect);
   if (desk) { stack.style.top = 'auto'; stack.style.bottom = desk.bottom + 'px'; }
   // B-7a51 — THE OPEN FOR-YOU PANEL IS NO PLACE FOR A TOAST (K41: an Undo over «… more — expand», the press outside the panel closed
   // it). A stack that still meets the open panel: ABOVE it, clear of everything else too, when there is room; else BESIDE it — its
@@ -962,6 +962,9 @@ const _queueToastPlace = (news) => {
   const frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (f) => setTimeout(f, 16);
   frame(() => { _toastPlaceQueued = false; const anew = _toastNews; _toastNews = false; if (anew || !_toastStands()) _placeToastStack(); });
 };
+/** a placement that threw is told once a page: caught without a word, a fault in it left every notice where it first stood, on whatever lay there, and only a test of the real page could see it */
+let _placeSaid = false;
+const _placeFault = (e) => { if (_placeSaid) return; _placeSaid = true; console.error('[toasts] a notice could not be placed:', e); };
 /** Put the stack where toastSpot says; re-run (one frame later) whenever a toast comes or goes, a modal opens or closes
  *  (a shell overlay added to / removed from <body>, the static #dialog-overlay's classes) or the viewport resizes.
  *  A placement that cannot run (a page without the DOM it reads) leaves the stack where the stylesheet put it. */
@@ -972,7 +975,7 @@ function _placeToastStack() {
   const held = stack ? [...stack.children].filter((t) => t.classList.contains('global-toast-held')) : [];
   for (const t of held) t.classList.remove('global-toast-held');
   _placedBy = null; _placedOn = [];
-  try { lookOnce(_placeToastStackNow); } catch { /* the toast still shows — in the stylesheet's place */ }
+  try { lookOnce(_placeToastStackNow); } catch (e) { _placeFault(e); /* the toast still shows — in the stylesheet's place */ }
   for (const t of held) if (t.isConnected && !t.classList.contains('global-toast-held')) _toastShow(t);
 }
 function _placeToastStackNow() {
