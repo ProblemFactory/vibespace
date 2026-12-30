@@ -134,10 +134,19 @@ let seq = 0; const pend = new Map();
 sock.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } });
 const cdp = (method, params = {}) => new Promise((res, rej) => { const id = ++seq; pend.set(id, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))); sock.send(JSON.stringify({ id, method, params })); });
 const evalJs = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error('page threw: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text)); return r.result.value; };
-const until = async (expr, ms = 15000) => { const t0 = Date.now(); let v = null; while (Date.now() - t0 < ms) { try { v = await evalJs(expr); } catch { v = null; } if (v) return v; await sleep(150); } return v; };
+// what a wait for a fact gives up after: a guard against a hang, never a measure of anything (a shorter word at a call is no bound: a page on a
+// busy machine has stood still for longer than the 3 to 10 s some legs named, and every leg judges the fact it waited for)
+const HANG_MS = 30000;
+const until = async (expr, ms = HANG_MS) => { const t0 = Date.now(), end = Math.max(ms, HANG_MS); let v = null; while (Date.now() - t0 < end) { try { v = await evalJs(expr); } catch { v = null; } if (v) return v; await sleep(150); } return v; };
 const visible = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; })()`;
 const click = (sel) => evalJs(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b) return false; b.click(); return true; })()`);
 const clickWait = (sel, ms = 10000) => until(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b) return false; b.click(); return true; })()`, ms); // poll until the target exists, then click (the dialog renders late under load)
+// A FORM IS OVER WHEN IT HAS LEFT THE PAGE. The hub's record holds a Save before the page has heard its answer, and the form stands until
+// then; a press for the same key in between raises that form instead of opening a new one. A hosted run read the record and pressed 编辑… at once:
+// the old form came to the front and asked for no listing, it closed when its answer came, and the path box was written to with no form there.
+// So a leg goes on from a Save only when the form is gone
+const formGone = (sel) => until(`!document.querySelector(${JSON.stringify(sel)})`);
+const saveEdit = async () => { await clickWait('.vw-ak-edit-save'); return formGone('#vault-ak-edit'); };
 const typeInto = (sel, text) => evalJs(`(() => { const i = document.querySelector(${JSON.stringify(sel)}); if (!i) return false; i.focus(); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
 const textOf = (sel) => evalJs(`(document.querySelector(${JSON.stringify(sel)}) || {}).textContent || ''`);
 const api = (method, p, body) => evalJs(`fetch(${JSON.stringify(p)}, { method: ${JSON.stringify(method)}, headers: { 'Content-Type': 'application/json' }${body ? `, body: ${JSON.stringify(JSON.stringify(body))}` : ''} }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) }))`);
@@ -167,12 +176,14 @@ const closeWindows = async () => { await evalJs(`(() => { for (const [id, w] of 
 // the typed folder's chip is judged by name, with what the field held at the press.
 const listed = async (dlg) => {
   const v = await until(`(document.querySelector(${JSON.stringify(`${dlg} .vw-ak-path`)}) || {}).value || null`, 8000);
-  if (!v) console.log(`    (${dlg}: the folder browser's first listing did not come in 8 s — the path is typed anyway; its last read ${JSON.stringify(v)})`);
+  if (!v) console.log(`    (${dlg}: the folder browser's first listing did not come in ${HANG_MS / 1000} s — the path is typed anyway; its last read ${JSON.stringify(v)})`);
   return v;
 };
+/** A path typed into the picker once its box is on the page and in sight (`enter`: and asked for) → was it */
+const typePath = (dlg, p, { enter = false } = {}) => until(`(() => { const i = document.querySelector(${JSON.stringify(`${dlg} .vw-ak-path`)}); if (!i || !i.getClientRects().length) return false; i.value = ${JSON.stringify(p)}; ${enter ? "i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); " : ''}return true; })()`);
 const addFolder = async (dlg, p, what) => {
   await listed(dlg);
-  await evalJs(`(() => { const i = document.querySelector(${JSON.stringify(`${dlg} .vw-ak-path`)}); i.value = ${JSON.stringify(p)}; return true; })()`);
+  await typePath(dlg, p);
   await clickWait(`${dlg} .vw-ak-add-root`);
   const chip = !!(await until(`!!document.querySelector(${JSON.stringify(`${dlg} .vw-ak-root[data-root="${p}"]`)})`, 8000));
   check(`${what}: 加入 with a folder typed ⇒ that folder's chip (typed once the browser has listed)`, verdictOf(chip), chip ? undefined : { typed: p, field: await evalJs(`(document.querySelector(${JSON.stringify(`${dlg} .vw-ak-path`)}) || {}).value`), chips: await evalJs(`[...document.querySelectorAll(${JSON.stringify(`${dlg} .vw-ak-root`)})].map((c) => c.dataset.root)`) });
@@ -214,7 +225,7 @@ try {
   check('铸造… opens its dialog: a name and the closed table of verbs (开一个对话 says it bills)', !!(await until(visible('#vault-ak-mint'), 5000)) && gateOf(/（会开始一个计费回合）/.test(await textOf('#vault-ak-mint'))) && (await evalJs(`document.querySelectorAll('#vault-ak-mint .vw-ak-verbs .vw-ak-pick input[type=checkbox]').length`)) === TABLE_N && TABLE_N === 15 && !(await evalJs(visible('#vault-ak-mint .vw-ak-limwrap')))); // B-2083 unit A: + conversations.pin (15, read off the table); lane browsers-stop: + browsers.stop (14); lane login-request-card piece 3b: 13 = the closed table (+ conversations.propose; the pin read 11 on piece 7's base, where the table already held 12); lane automation-verbs: + conversations.status (a read); lane feedback-handled-verb: + feedback.handled, feedback.list; lane conversations-archive-verb: + conversations.archive (re-pinned by lane key-instance-scope); lane conversation-facts: + conversations.list; the manager design's piece 4: + conversations.resume
   await typeInto('#vault-ak-mint .vw-ak-name', 'Lane dispatch');
   await evalJs(`(() => { const c = document.querySelector('#vault-ak-mint input[value="conversations.rename"]'); c.checked = true; return true; })()`);
-  await click('.vw-ak-mint-go');
+  await click('.vw-ak-mint-go'); await formGone('#vault-ak-mint');
   const row = await until(`(() => { const r = document.querySelector(${JSON.stringify(ROW)}); return r ? { label: r.querySelector('.vw-label').textContent, why: (r.querySelector('.vw-show') || {}).title, line: r.querySelectorAll('.vw-ak-why').length, none: (r.querySelector('.vw-ak-none') || {}).textContent, scopes: (r.querySelector('.vw-ak-verbs-chip') || {}).textContent } : null; })()`, 15000);
   check('the row: the key\'s name, its verbs COUNTED in the head (「1 个动作」 — lane vault-key-row-compact), the reason as 「显示」\'s HELP (lane vault-window-v2 — the owner read the old line beside it as the key\'s state), no grant yet', gateOf(row) && row.label === 'Lane dispatch' && row.why === '显示密钥值——只在要交给外部系统时；内部 agent 按授权使用，不需要看到值' && row.line === 0 && row.scopes === '1 个动作' && row.none === '还没有授权给任何会话或任务组', row);
   check('no value anywhere in the page (markup + every input)', !/vsak_/.test(await pageText()));
@@ -265,7 +276,7 @@ try {
   check('the chip opens the reach dialog: 只有它开的会话 checked · 整个 VibeSpace red (no Task Group row — there is no Task Group here)', dlgRows === '只有它开的会话:true:false|整个 VibeSpace:false:true', dlgRows);
   await evalJs(`document.querySelector('#vault-ak-reach input[value="instance"]').click()`);
   await shot('ak-3b-reach-dialog.png');
-  await click('.vw-ak-reach-save');
+  await click('.vw-ak-reach-save'); await formGone('#vault-ak-reach');
   const chip1 = await until(`(() => { const c = document.querySelector(${JSON.stringify(ROW + ' .vw-ak-g .vw-ak-reach-instance')}); return c ? { text: c.textContent, title: c.title, reach: c.dataset.reach } : null; })()`, 10000);
   const grantNow = (((await api('GET', '/api/automation/keys')).json || {}).keys || []).find((k) => k.name === 'Lane dispatch');
   check('整个 VibeSpace + 保存 ⇒ the chip is RED and its title says what it means; the hub\'s grant row holds reach: instance', gateOf(chip1) && chip1.text === '整个 VibeSpace' && chip1.reach === 'instance' && chip1.title === '这把 key 可以对这里的每一个会话动手，包括你自己的' && gateOf(grantNow) && gateOf(grantNow.grants[0]) && grantNow.grants[0].reach === 'instance', { chip1, grants: grantNow && grantNow.grants });
@@ -283,7 +294,7 @@ try {
   check('the picker shows the live conversation picked (its chip)', !!(await until(`!!document.querySelector(${JSON.stringify(chipSel)})`, 8000)));
   await shot('ak-3-picker.png');
   await click(chipSel + ' .pp-chip-x');
-  await click('.vw-ak-save');
+  await click('.vw-ak-save'); await formGone('#vault-ak-grant');
   check('its chip removed + 保存 ⇒ the grant goes (no chip)', !!(await until(`!document.querySelector(${JSON.stringify(ROW + ' .vw-ak-g')}) && !!document.querySelector(${JSON.stringify(ROW + ' .vw-ak-none')})`, 10000)));
   await click(ROW + ' .vw-ak-grant');
   const rowSel = `#vault-ak-grant .pp-row[data-key="session:${LIVE_SID}"]`;
@@ -292,7 +303,7 @@ try {
   await until(visible(rowSel), 8000);
   await click(rowSel);
   await until(`!!document.querySelector(${JSON.stringify(chipSel)})`, 8000);
-  await click('.vw-ak-save');
+  await click('.vw-ak-save'); await formGone('#vault-ak-grant');
   check('picked again + 保存 ⇒ it is back', !!(await until(`!!document.querySelector(${JSON.stringify(ROW + ' .vw-ak-g')})`, 10000)));
   check('…a grant the picker adds reads 只有它开的会话 (the picker\'s default reach — lane key-instance-scope)', !!(await until(`(() => { const c = document.querySelector(${JSON.stringify(ROW + ' .vw-ak-g .vw-ak-reach')}); return c && c.dataset.reach === 'opened' && c.textContent === '只有它开的会话'; })()`, 10000)));
 
@@ -303,7 +314,7 @@ try {
     gateOf(editBoxes) && editBoxes.n === TABLE_N && editBoxes.on === 'conversations.rename' && gateOf(/授权是按「key × 会话」给的/.test(editBoxes.hint || '')) && editBoxes.title === '编辑「Lane dispatch」' && !editBoxes.lim, editBoxes);
   await evalJs(`(() => { for (const v of ['feedback.handled', 'feedback.list']) document.querySelector('#vault-ak-edit input[value="' + v + '"]').click(); return true; })()`);
   await shot('ak-3b-edit-verbs.png');
-  await clickWait('.vw-ak-edit-save');
+  await saveEdit();
   // lane vault-key-row-compact: the head counts them (「3 个动作」); the chip's popover lists them by family
   const scopesNow = await until(`(() => { const r = document.querySelector(${JSON.stringify(ROW)}); const x = r && r.querySelector('.vw-ak-verbs-chip'); if (!x || x.textContent !== '3 个动作') return null; if (!document.querySelector('.vw-ak-verbs-pop')) x.click(); const p = document.querySelector('.vw-ak-verbs-pop'); return p ? [...p.querySelectorAll('.vw-ak-vrow')].map((v) => v.textContent).join(' · ') : null; })()`, 10000);
   check('保存 ⇒ the row says the new verbs (「3 个动作」; its popover lists them)', scopesNow === '给对话改名 · 把 agent 的反馈标为已处理 · 读 agent 未处理的反馈', scopesNow);
@@ -316,7 +327,7 @@ try {
   await clickWait(ROW + ' .vw-ak-edit');
   check('编辑… again: the added verbs are ticked now', (await until(`(() => { const d = document.querySelector('#vault-ak-edit'); return d ? [...d.querySelectorAll('.vw-ak-verbs input')].filter((c) => c.checked).map((c) => c.value).join() : null; })()`, 8000)) === 'conversations.rename,feedback.handled,feedback.list');
   await evalJs(`(() => { document.querySelector('#vault-ak-edit input[value="feedback.list"]').click(); return true; })()`);
-  await clickWait('.vw-ak-edit-save');
+  await saveEdit();
   await until(`(() => { const r = document.querySelector(${JSON.stringify(ROW)}); const x = r && r.querySelector('.vw-ak-verbs-chip'); return !!x && x.textContent === '2 个动作'; })()`, 10000);
   const fl2 = await cli(['call', 'feedback.list'], { token });
   check('a verb taken away ⇒ the NEXT call is refused by name: exit 1, verb_not_in_scope, the key named', fl2.code === 1 && gateOf(/\(verb_not_in_scope\)/.test(fl2.err)) && verdictOf(/\(Lane dispatch\) does not hold feedback\.list/.test(fl2.err)), fl2);
@@ -365,7 +376,7 @@ try {
   fs.writeFileSync(path.join(SUB, '.claude/settings.local.json'), JSON.stringify({ permissions: { allow: ['Bash(*)', 'WebFetch(*)', 'mcp__<img/src=x/onerror=window.asksMark=1>', 'Bash(npm test:*)'] } }));
   fs.writeFileSync(path.join(SUB, '.claude/settings.json'), JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'true' }] }] } }));
   await closeWindows(); await openWindow();
-  await click('.vw-ak-mint');
+  await clickWait('.vw-ak-mint');
   await until(visible('#vault-ak-mint'), 5000);
   await typeInto('#vault-ak-mint .vw-ak-name', 'Opener');
   // 恢复一个对话 alone (主开发 r16199 M1): its resumes are judged by the permission modes, so those are shown and nothing else of the limits
@@ -386,7 +397,7 @@ try {
     gateOf(seg) && seg.all === '所有路径' && !seg.allOn && seg.title === '这台 VibeSpace 上的任何文件夹，包括你的主目录' && gateOf(seg.red) && seg.some === '只有这些文件夹（含子文件夹）' && gateOf(seg.someOn) && seg.add === '加入这个文件夹及其子文件夹', seg);
   // the folder picker over the hub's file tree: type a path ⇒ its subfolders; open one; ↑ back; 加入这个文件夹及其子文件夹
   await listed('#vault-ak-mint');   // B-1217 (5): typed once the first listing has come (a late first answer drew its own folder over the typed one)
-  await evalJs(`(() => { const i = document.querySelector('#vault-ak-mint .vw-ak-path'); i.value = ${JSON.stringify(CWD)}; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true; })()`);
+  await typePath('#vault-ak-mint', CWD, { enter: true });
   const subBtn = `#vault-ak-mint .vw-ak-dir[data-path="${SUB}"]`;
   check('a typed path lists its subfolders (the hub\'s file tree)', !!(await until(visible(subBtn), 8000)));
   await click(subBtn);
@@ -404,7 +415,7 @@ try {
   await shot('ak-6-mint-limits.png');
   await evalJs(`(() => { const b = document.querySelector('#vault-ak-mint .dialog-body'); if (b) b.scrollTop = b.scrollHeight; return true; })()`);
   await shot('ak-6b-mint-limits-lower.png');
-  await click('.vw-ak-mint-go');
+  await click('.vw-ak-mint-go'); await formGone('#vault-ak-mint');
   const OPENER = `${ROW}:has(.vw-ak-limits-line)`;   // the one live key that opens (Lane dispatch was revoked in ⑨)
   const line = await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => x.querySelector('.vw-label').textContent === 'Opener'); return r && r.querySelector('.vw-ak-limits-line') ? [...r.querySelectorAll('.vw-ak-limits-line .vw-ak-lim')].map((e) => e.textContent).join(' · ') : null; })()`, 10000);
   check('the row says what its conversations may use (one line per field): the folder, the CLI\'s own login, CLI 自己的设置 + 跳过确认, any model, chat', line === `文件夹: ${CWD} 及子文件夹 · 账号: CLI 自己的登录 · 权限模式: CLI 自己的设置, 跳过确认 · 模型: 任何 · 模式: 聊天`, line);
@@ -425,7 +436,7 @@ try {
   await clickWait(`#vault-ak-edit .vw-ak-root[data-root="${CWD}"] .vw-ak-x`); await until(`!document.querySelector('#vault-ak-edit .vw-ak-root[data-root="${CWD}"]')`);
   await addFolder('#vault-ak-edit', SUB, '编辑… another folder');
   await clickWait('#vault-ak-edit .vw-ak-modes input[value="terminal"]');
-  await clickWait('.vw-ak-edit-save');
+  await saveEdit();
   const edited = await (async () => { for (let i = 0; i < 40; i++) { const k = (await keysNow()).find((x) => x.name === 'Opener'); if (k && k.limits && k.limits.cwdRoots[0] === SUB) return k.limits; await sleep(250); } return null; })();
   check('保存 ⇒ the hub holds the edit (the other folder, chat + terminal)', gateOf(edited) && edited.cwdRoots.join() === SUB && edited.modes.join() === 'chat,terminal', edited);
   check('…and keeps the agent and the number that it has no field for, which the row said', gateOf(bounds) && gateOf(edited) && (edited.agents || []).join() === 'claude' && edited.running === 2 && boundsLine === 'Agents: Claude · 同时最多 2 个在运行', { bounds, edited, boundsLine });
@@ -472,14 +483,14 @@ try {
     // THE TICK BESIDE THOSE LINES (row B-36ef U3): off; on, the same files are asked about all the same, on the page and in the answer of a start
     const pageLines = async () => until(`(() => { const b = document.querySelector('#vault-ak-edit .vw-ak-permpart .vw-ak-asks-page'), i = document.querySelector('#vault-ak-edit .vw-ak-asks-each input'); return b && b.children.length > 1 && i ? { l: [...b.children].map((e) => e.textContent), behind: b.nextElementSibling === i.closest('.vw-ak-asks-each'), on: i.checked } : null; })()`, 10000);
     const saved = async (want) => { for (let i = 0; i < 40; i++) { const k = (await keysNow()).find((x) => x.name === 'Opener'); if (k && JSON.stringify(k.limits.asks || null) === JSON.stringify(want)) return true; await sleep(250); } return false; }, editKey = async () => { await until(inOpener(`(r) => { r.querySelector('.vw-ak-edit').click(); return true; }`)); return pageLines(); }, tickEach = async () => { await evalJs(`document.querySelector('#vault-ak-edit .vw-ak-asks-each input').click()`); };
-    const off = await editKey(); await tickEach(); await evalJs(`(() => { document.querySelector('#vault-ak-edit .vw-ak-asks-each').scrollIntoView({ block: 'center' }); return true; })()`); await inBoth('ak-9e-tick'); await clickWait('.vw-ak-edit-save'); const kept = await saved(['each']);
+    const off = await editKey(); await tickEach(); await evalJs(`(() => { document.querySelector('#vault-ak-edit .vw-ak-asks-each').scrollIntoView({ block: 'center' }); return true; })()`); await inBoth('ak-9e-tick'); await saveEdit(); const kept = await saved(['each']);
     await closeWindows(); await openWindow(); const on = await editKey(), rowNow = await evalJs(inOpener(`(r) => [...r.querySelectorAll('.vw-ak-asks-allows')].length`)); await evalJs(`(() => { document.querySelector('#vault-ak-edit .vw-ak-asks-page').scrollIntoView({ block: 'center' }); return true; })()`); await inBoth('ak-9f-asked-in-chats');
     // (a rule over a server whose name no server can have is none that a start could name to ask: it stays told as the file has it. This key opens terminals too, and nothing of the tick goes into one: its row warns as before)
     check('right behind the files\' lines stands the tick «也问我», off; saved, the page says that the chats ask about these files all the same and the terminals do not, and the row goes on warning', gateOf(off) && off.behind && !off.on && kept && gateOf(on) && on.on && JSON.stringify(on.l.slice(0, 5)) === JSON.stringify(['这把 key 已保存的文件夹里的文件对此有什么影响', TAG, '下面这些文件允许的，在它的对话里仍会问你，在它的终端里不会问：', RULE, WEB]) && rowNow === 2, { off, kept, on, rowNow });
     const each = await cli(['conversations', 'open', '--key', 'Opener', '--cwd', SUB, '--name', 'each probe', '--permission', 'default'], { token }); let said = null; try { said = JSON.parse(each.out); } catch { /* said below */ }
     check('…and the answer of a start names them as asked about, not as allowed', each.code === 0 && gateOf(said) && gateOf(said.asks) && said.asks.asksEach === true && said.asks.allows.length === 1 && /onerror/.test(said.asks.allows[0]) && (said.asks.askedAnyway || []).length === 2, { code: each.code, said, err: String(each.err).slice(0, 300) });
     if (said && said.sessionId) await evalJs(`(app.ws.send({ type: 'kill', sessionId: ${JSON.stringify(said.sessionId)} }), true)`);
-    await tickEach(); await clickWait('.vw-ak-edit-save'); check('the tick taken away: as before', await saved(null));
+    await tickEach(); await saveEdit(); check('the tick taken away: as before', await saved(null));
     // …and one that opens chats alone warns of nothing that they ask about
     const bw = await api('POST', '/api/automation/keys', { name: 'Chats alone', scopes: ['conversations.open'], limits: { cwdRoots: [SUB], accounts: 'any', permissionModes: ['default'], models: 'any', modes: ['chat'], asks: ['each'] } }), bwid = ((bw.json || {}).key || {}).id, inAlone = (body) => `(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => (x.querySelector('.vw-label') || {}).textContent === 'Chats alone'); return r ? (${body})(r) : false; })()`;
     await closeWindows(); await openWindow(); const warned = await until(inAlone(`(r) => { const l = [...r.querySelectorAll('.vw-ak-asks-allows')].map((e) => e.textContent); return l.length ? l : false; }`), 10000); await until(inAlone(`(r) => { r.querySelector('.vw-ak-edit').click(); return true; }`), 5000); const alone = await pageLines(); await evalJs(`(() => { document.querySelector('#vault-ak-edit .vw-ak-asks-page').scrollIntoView({ block: 'center' }); return true; })()`); await inBoth('ak-9g-chats-alone');
@@ -487,7 +498,7 @@ try {
     await evalJs(`(() => { document.querySelector('#vault-ak-edit .btn-cancel').click(); return true; })()`); await until(`!document.querySelector('#vault-ak-edit')`, 5000); await api('POST', `/api/automation/keys/${bwid}/revoke`, {});
     // a key that resumes and does not open has the tick on its page, beside the modes: a Save sends it
     const rs = await api('POST', '/api/automation/keys', { name: 'Resumer', scopes: ['conversations.resume'], limits: { cwdRoots: [SUB], accounts: 'any', permissionModes: ['default'], models: 'any', modes: ['chat'] } }), rid = ((rs.json || {}).key || {}).id; await closeWindows(); await openWindow();
-    const inRow = await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => (x.querySelector('.vw-label') || {}).textContent === 'Resumer'); if (!r) return false; r.querySelector('.vw-ak-edit').click(); return true; })()`, 10000); await until(visible('#vault-ak-edit .vw-ak-asks-each'), 5000); await tickEach(); await clickWait('.vw-ak-edit-save');
+    const inRow = await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => (x.querySelector('.vw-label') || {}).textContent === 'Resumer'); if (!r) return false; r.querySelector('.vw-ak-edit').click(); return true; })()`, 10000); await until(visible('#vault-ak-edit .vw-ak-asks-each'), 5000); await tickEach(); await saveEdit();
     let itsOwn = null; for (let i = 0; i < 40 && !itsOwn; i++) { const k = (await keysNow()).find((x) => x.id === rid); itsOwn = (k && k.limits.asks) || null; if (!itsOwn) await sleep(250); } check('a key that only resumes: the tick is there, and saved', !!inRow && JSON.stringify(itsOwn) === JSON.stringify(['each']), { inRow, itsOwn }); await api('POST', `/api/automation/keys/${rid}/revoke`, {});
     // THE PAGE ASKS FOR ONE KEY AT A TIME (主开发 r18817): each such request is held here until the leg lets it go, so no clock has a say
     const queued = []; for (const n of [1, 2, 3, 4]) { const m = await api('POST', '/api/automation/keys', { name: `Queue ${n}`, scopes: ['conversations.open'], limits: { cwdRoots: [SUB], accounts: 'any', permissionModes: ['default'], models: 'any', modes: ['chat'] } }); queued.push(((m.json || {}).key || {}).id); }
@@ -516,7 +527,7 @@ try {
   await evalJs(`document.querySelector('#vault-ak-mint .vw-ak-acct-any input').click()`);
   await evalJs(`document.querySelector('#vault-ak-mint .vw-ak-perms input[value="acceptEdits"]').click()`);   // the folder's own setting (acceptEdits) — so the card is asked, not refused
   await shot('ak-10-mint-allpaths.png');
-  await click('.vw-ak-mint-go');
+  await click('.vw-ak-mint-go'); await formGone('#vault-ak-mint');
   const anyRow = await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => (x.querySelector('.vw-label') || {}).textContent === 'Anywhere'); const f = r && r.querySelector('.vw-ak-limits-line .vw-ak-lim'); return f ? { text: f.textContent, red: f.classList.contains('vw-ak-allpaths'), title: f.title } : null; })()`, 10000);
   const anyKey = (await keysNow()).find((k) => k.name === 'Anywhere');
   check('所有路径 ⇒ the hub\'s record holds exactly ["/"]', gateOf(anyKey) && JSON.stringify(anyKey.limits.cwdRoots) === '["/"]', anyKey && anyKey.limits);
@@ -541,14 +552,14 @@ try {
   check('编辑… opens on 所有路径 (picked, no browser)', gateOf(e1) && gateOf(e1.all) && !e1.browser, e1);
   await evalJs(`document.querySelector('#vault-ak-edit .vw-ak-somepaths input').click()`);
   await addFolder('#vault-ak-edit', SUB, '所有路径 ⇒ 只有这些文件夹');
-  await clickWait('.vw-ak-edit-save');
+  await saveEdit();
   const toSome = await (async () => { for (let i = 0; i < 40; i++) { const k = (await keysNow()).find((x) => x.name === 'Anywhere'); if (k && k.limits.cwdRoots[0] === SUB) return k.limits.cwdRoots; await sleep(250); } return null; })();
   const someLine = await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => (x.querySelector('.vw-label') || {}).textContent === 'Anywhere'); const f = r && r.querySelector('.vw-ak-limits-line .vw-ak-lim'); return f && f.textContent !== '文件夹: 所有路径' ? { text: f.textContent, red: f.classList.contains('vw-ak-allpaths') } : null; })()`, 10000);
   check('只有这些文件夹 + one folder ⇒ the record holds exactly it; the row says 「… 及子文件夹」 (not red)', JSON.stringify(toSome) === JSON.stringify([SUB]) && gateOf(someLine) && someLine.text === `文件夹: ${SUB} 及子文件夹` && !someLine.red, { toSome, someLine });
   await anyEdit();
   check('编辑… again: 只有这些文件夹 picked, its folder chip there', !!(await until(`(() => { const d = document.querySelector('#vault-ak-edit'); return !!d && d.querySelector('.vw-ak-somepaths input').checked && !!d.querySelector('.vw-ak-root[data-root="${SUB}"]'); })()`, 8000)));
   await evalJs(`document.querySelector('#vault-ak-edit .vw-ak-allpaths input').click()`);
-  await clickWait('.vw-ak-edit-save');
+  await saveEdit();
   const backAll = await (async () => { for (let i = 0; i < 40; i++) { const k = (await keysNow()).find((x) => x.name === 'Anywhere'); if (k && k.limits.cwdRoots[0] === '/') return k.limits.cwdRoots; await sleep(250); } return null; })();
   check('…所有路径 again ⇒ exactly ["/"] (the round trip)', JSON.stringify(backAll) === '["/"]', backAll);
   // B-1217 (5) ALSO: THE FIRST LISTING HELD — the picker's own answer comes late on purpose: a folder typed while it is on its way
@@ -562,11 +573,11 @@ try {
     let n = 0, landed = false, field = null;
     try {
       await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => (x.querySelector('.vw-label') || {}).textContent === 'Anywhere'); const b = r && r.querySelector('.vw-ak-edit'); if (!b) return false; b.click(); return true; })()`, 10000);
-      for (let i = 0; i < 60 && !heldIds.length; i++) await sleep(150);
+      for (const t0 = Date.now(); !heldIds.length && Date.now() - t0 < HANG_MS;) await sleep(50);
       await clickWait('#vault-ak-edit .vw-ak-somepaths input');
-      await evalJs(`(() => { const i = document.querySelector('#vault-ak-edit .vw-ak-path'); i.value = ${JSON.stringify(SUB)}; return true; })()`);
+      await typePath('#vault-ak-edit', SUB);
       n = heldIds.length;
-      if (!n) console.log('    (the first listing was never seen held in 9 s — the leg below judges what came)');
+      if (!n) console.log(`    (the first listing was never seen held in ${HANG_MS / 1000} s — the leg below judges what came)`);
       for (const id of heldIds.splice(0)) await cdp('Fetch.fulfillRequest', { requestId: id, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify({ path: HELD, items: [{ name: 'came-late', isDirectory: true }] })).toString('base64') });
     } finally { await cdp('Fetch.disable').catch(() => {}); sock.off('message', onPaused); }
     landed = !!(await until(`!!document.querySelector('#vault-ak-edit .vw-ak-dir[data-path="${HELD}/came-late"]')`, 8000));
@@ -695,6 +706,7 @@ try {
     check('UNSAVED: Esc on the dialog with the change ⇒ the same question', gateOf(u5.open) && verdictOf(u5.sheet), u5);
     await uact(UB('保存'));
     let dropped = false; for (let i = 0; i < 40 && !(dropped = !(await fleetHas('feedback.list'))); i++) await sleep(150);
+    await formGone(UK);
     const u6 = await evalJs(ust);
     check('UNSAVED: 保存 on the sheet runs the dialog\'s own Save — the hub\'s key no longer holds the verb, the dialog closed', gateOf(dropped) && !u6.open, { u6, dropped });
     await uopen();
@@ -931,7 +943,7 @@ try {
     check('its 编辑… says these will be its FIRST limits (nothing changes until 保存)', !!(await until(visible('#vault-ak-edit .vw-ak-first'), 5000)) && gateOf(legacyLim) && legacyLim.cwdRoots.length === 0);
     await addFolder('#vault-ak-edit', CWD, 'a key minted before limits, its first 编辑…');
     await clickWait('#vault-ak-edit .vw-ak-acct-any input');
-    await clickWait('.vw-ak-edit-save');
+    await saveEdit();
     const firstSet = await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => x.querySelector('.vw-label').textContent === 'Legacy'); return r && !r.querySelector('.vw-ak-unbounded') && r.querySelector('.vw-ak-limits-line') ? [...r.querySelectorAll('.vw-ak-limits-line .vw-ak-lim')].map((e) => e.textContent).join(' · ') : null; })()`, 10000);
     check('…its first 保存 sets them: the chip gives way to the limits line', firstSet === `文件夹: ${CWD} 及子文件夹 · 账号: 任何 · 权限模式: CLI 自己的设置 · 模型: 任何 · 模式: 聊天`, firstSet);
   }
