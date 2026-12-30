@@ -3523,7 +3523,7 @@ html[data-vc="regular"] #all-sessions-list { overflow: visible !important; flex:
   html[data-vc="regular"] .window.window-active > .window-titlebar .window-title::after { content: attr(data-state); margin-left: 10px; font-size: 13px; font-weight: 500; color: var(--state-color, var(--text-dim)); }
   /* every part of a title bar BY NAME, never «> :not(.window-title)» alone (lane bl-storage): a rule on the front window's mark that ends in no class, id or
      tag makes the browser restyle all there is in a window at each press on it — on every landscape screen, a computer's too. Gate: test-window-press */
-  html[data-vc="regular"] .window.window-active > .window-titlebar > :is(.window-icon-stack, .window-controls, .tab-bar-tabs, .tab-split-btn, .phone-pane-close, .win-owner-badge, .win-says, .win-inbox-badge, .win-auth-badge) { display: none !important; }
+  html[data-vc="regular"] .window.window-active > .window-titlebar > :is(.window-icon-stack, .window-controls, .tab-bar-tabs, .tab-split-btn, .phone-pane-close, .mute-mark, .win-owner-badge, .win-says, .win-inbox-badge, .win-auth-badge) { display: none !important; }
 }
 .mnav-state { display: none; }
 @media (orientation: portrait) {
@@ -11266,7 +11266,7 @@ html[data-vc="compact"][data-sidecol] .window.window-active > .window-titlebar {
   display: flex !important; flex-shrink: 0; align-items: center; height: calc(44px + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) 16px 0;
   cursor: pointer; touch-action: auto; background: var(--bg-titlebar-active); border-bottom: 1px solid var(--border);
 }
-html[data-vc="compact"][data-sidecol] .window.window-active > .window-titlebar > :is(.window-icon-stack, .window-controls, .tab-split-btn, .phone-pane-close, .win-owner-badge, .win-says, .win-inbox-badge, .win-auth-badge):not(.tab-bar-tabs) { display: none !important; } /* by name, as the landscape head's rule: it stands under no screen condition */
+html[data-vc="compact"][data-sidecol] .window.window-active > .window-titlebar > :is(.window-icon-stack, .window-controls, .tab-split-btn, .phone-pane-close, .mute-mark, .win-owner-badge, .win-says, .win-inbox-badge, .win-auth-badge):not(.tab-bar-tabs) { display: none !important; } /* by name, as the landscape head's rule: it stands under no screen condition */
 html[data-vc="compact"][data-sidecol] .window.window-active > .window-titlebar .window-title { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; font-size: 0 !important; overflow: hidden; }
 html[data-vc="compact"][data-sidecol] .window.window-active > .window-titlebar .window-title::before { content: attr(data-name); flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 15px; font-weight: 600; color: var(--text); }
 html[data-vc="compact"][data-sidecol] .window.window-active > .window-titlebar .window-title::after { content: attr(data-state); flex: none; margin-left: 10px; font-size: 13px; font-weight: 500; color: var(--state-color, var(--text-dim)); }
@@ -11399,9 +11399,9 @@ html[data-standalone] #main-wrapper { position: fixed; top: 0; right: 0; bottom:
 .layout-card, .layout-card-btn, .resizer-h, .resizer-v, .term-scroll-btn, .sidebar-tab, #ob-return-pill, .ob-lang, .sidebar-subtab, .task-view-colorbar, .udash-add, .rail-item,
 .agents-tab, .jobs-card, .chan-sec-head, .chan-row, .chan-grow, .chan-orow, .tab-split-btn, .bprof-pk-seg, .file-tool-btn, .file-item, .file-icon-cell, .file-view-menu-item, .file-group-header, .upload-history-item,
 .file-bookmark-item, .pptx-sidebar-handle, .pptx-thumb, .context-menu-item, .chat-ask-option, .chat-perm-btn, .chat-resume-btn, .chat-send-btn, .chat-interrupt-btn, .chat-ctx-compact-btn, .chat-refused-btn, .chat-resume-cancel,
-.chat-open-editor-btn, .chat-minimap, .chat-minimap-toc-btn, .chat-expand-btn, .msg-meta-copy, .chat-run-bar-btn):hover,
+.chat-open-editor-btn, .chat-minimap-toc-btn, .chat-expand-btn, .msg-meta-copy, .chat-run-bar-btn):hover,
 .session-item-card:hover .session-inline-btn, .folder-header:hover .folder-add-btn, .tab-item:hover .tab-close, .task-log-act:hover .task-log-more,
 .session-history-item:hover .session-history-more, .udash-panel:hover .udash-panel-tools, .task-log-row:hover .task-log-blacts, .chanmsg-cont:hover > .chanmsg-at-hover,
 .chanmsg-pic[data-caption]:hover::after, .chanmsg:hover > .chanmsg-bar, .desktop-display-pane:hover .desktop-display-fold,
 .chat-attach-item:hover .chat-attach-remove, .chat-pre-wrap:hover .chat-code-toolbar,
-.chat-thinking:hover > summary .chat-thinking-copy, .chat-msg:hover > .chat-open-editor-btn, .chat-view:hover .chat-minimap-toc-btn { transition-duration: 0s; }
+.chat-thinking:hover > summary .chat-thinking-copy, .chat-msg:hover > .chat-open-editor-btn, .chat-view:hover .chat-minimap-toc-btn, .chat-minimap:hover .chat-minimap-compact { transition-duration: 0s; }

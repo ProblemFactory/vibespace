@@ -25,7 +25,7 @@ const fadesOf = (body) => { const short = saidIn(body, 'transition').filter((v) 
 const LONG = { background: ['background-color'], border: ['border-color'], 'border-left-color': ['border-color'], 'border-top-color': ['border-color'], 'border-bottom-color': ['border-color'], outline: ['outline-color'] };
 const props = (list) => new Set(list.flatMap((p) => LONG[p] || [p]));
 const itemsOf = (v) => { const out = []; let d = 0, cur = ''; for (const ch of v) { if (ch === '(') d++; else if (ch === ')') d--; if (ch === ',' && !d) { out.push(cur.trim()); cur = ''; } else cur += ch; } if (cur.trim()) out.push(cur.trim()); return out; };
-const NAMED = /^(?:color|background|background-color|border|border-color|border-left-color|outline-color|opacity|transform|box-shadow|filter|width|height|min-width|max-height|left|right|top|bottom|margin|margin-left|padding|flex-basis|grid-template-rows|stroke|stroke-dashoffset|fill|clip-path|inset|gap|rotate|scale|translate|visibility)\s/;
+const NAMED = /^(?:color|background|background-color|border|border-color|border-left-color|outline-color|opacity|transform|box-shadow|filter|width|height|min-width|max-height|left|right|top|bottom|margin|margin-left|padding|flex-basis|grid-template-rows|stroke|stroke-dashoffset|fill|fill-opacity|clip-path|inset|gap|rotate|scale|translate|visibility)\s/;
 function census(sheets) {
   const rules = sheets.flatMap(([f, text]) => cssRules(text, f)), moving = [], looks = [];
   const shared = itemsOf((/--moves:\s*([^;]+);/.exec((sheets.find(([f]) => f === 'style.css') || [])[1] || '') || [])[1] || '').map((x) => x.split(/\s/)[0]);

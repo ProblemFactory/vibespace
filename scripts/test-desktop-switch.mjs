@@ -597,8 +597,9 @@ console.log('⑪ THE WAITING DOORS (lane phone-take-photo, the owner 2026-11-10 
   ok(M.waitingElsewhere({ windows: wins, shownId: 'x' }) === 1 && M.waitingElsewhere({ windows: wins, shownId: 'q' }) === 2 && M.waitingElsewhere({}) === 0,
     'THE CLOSED DOORS count what waits anywhere but ON SHOW — the conversation on show says it itself, never shouted twice');
   // ONE SEAM (主开发 r19459: what a wait SHOWS is one decision, muted or not): every surface that lists windows asks windowSign — none reads the class itself, nor the bare fact
-  const READERS = { 'src/lib/taskbar.js': 4, 'src/lib/desktop-switch-sheet.js': 4, 'src/lib/mobile-nav.js': 4, 'src/lib/desktop-manager.js': 5, 'src/lib/tab-group.js': 2, 'src/lib/window.js': 1 };
-  const seam = (srcOf) => Object.entries(READERS).map(([f, min]) => { const x = srcOf(f).replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''); return { f, via: (x.match(/windowSign(?:\(|\)(?!:))/g) || []).length, min, raw: (x.match(/contains\(['"]window-waiting['"]\)|windowWaits\(/g) || []).length }; });
+  const READERS = { 'src/lib/taskbar.js': 4, 'src/lib/desktop-switch-sheet.js': 4, 'src/lib/mobile-nav.js': 3, 'src/lib/desktop-manager.js': 5, 'src/lib/tab-group.js': 2, 'src/lib/window.js': 1 };
+  const SEEN = 'else if (seeing && windowWaits(want)) this._seen(wantId);';   // no drawing: whoever lands on a conversation that waits has seen it, and that is the bare fact, muted or not (r19595)
+  const seam = (srcOf) => Object.entries(READERS).map(([f, min]) => { const x = srcOf(f).replace(SEEN, '').replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''); return { f, via: (x.match(/windowSign(?:\(|\)(?!:))/g) || []).length, min, raw: (x.match(/contains\(['"]window-waiting['"]\)|windowWaits\(/g) || []).length }; });
   const seamOk = (c) => c.every((r) => r.via >= r.min && r.raw === 0);
   ok(verdictOf(seamOk(seam(read))), 'ONE SEAM shared with the taskbar: the taskbar\'s tiles and lists, the Desktops sheet and the nav the strip, the tabs and the chooser draw a wait only by windowSign — no second derivation', seam(read));
   const mn = read('src/lib/mobile-nav.js'), sh = read('src/lib/desktop-switch-sheet.js'), dmSrc = read('src/lib/desktop-manager.js');
@@ -718,7 +719,7 @@ console.log('⑪ THE WAITING DOORS (lane phone-take-photo, the owner 2026-11-10 
   {
     const mn = read('src/lib/mobile-nav.js');
     ok(gateOf(/tab\.onclick = desk\.gone \? [^\n]*this\.switchDesktop\(desk\.id, \{ seeing: true \}\)\.then\(afterSwitch\);/.test(mn)) && gateOf(/switchDesktop\(id, \{ show = null, seeing = false \} = \{\}\)/.test(mn))
-      && gateOf(/land = \(\) => press\(\(\) => this\._showOnDesk\(id, show, seeing\)\);[^\n]*\n\s+return Promise\.resolve\(go\)\.then\(land, land\);/.test(mn)) && verdictOf(/if \(show\) this\._seen\(wantId\); else if \(seeing && windowSign\(want\) !== 'none'\) this\._seen\(wantId\);/.test(mn)),
+      && gateOf(/land = \(\) => press\(\(\) => this\._showOnDesk\(id, show, seeing\)\);[^\n]*\n\s+return Promise\.resolve\(go\)\.then\(land, land\);/.test(mn)) && verdictOf(/if \(show\) this\._seen\(wantId\); else if \(seeing && windowWaits\(want\)\) this\._seen\(wantId\);/.test(mn)),
       'THE SWITCHER\'S DESKTOP TAB (it wore the dot): its landing on the desktop\'s remembered window IS seeing it when that is the waiting conversation (r3 ②; the Chrome leg in test-mobile-gaps #W)');
   }
   // ⑤ PIN THE EXCLUSION — each half on its own: the sheet's rows (sheetRows) and the closed door's count (doorWaiting) never count the one on show
