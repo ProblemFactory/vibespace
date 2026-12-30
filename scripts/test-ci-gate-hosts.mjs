@@ -109,7 +109,7 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the hosted shards 
     ok(bare.host === 'desktop' && fact.host === 'hosted' && !fact.problems.length && fact.standIn.join() === XP && !fact.programs.includes(XP),
       `A STAND-IN's FACT (r10695): a program named ONLY as a facts key, a read of that key and the path literal its value is dropped by its row's declaration — hosted (${fact.host}); with no declaration the same code is ${bare.host}, as today`);
     const inStart = H(FACT + `spawn('${XP}', ['start']);\n`, SI), inProbe = H(FACT + `execSync('${P_.cv} ${XP}');\n`, SI), asValue = H(FACT + `launch({ bin: '${XP}' });\n`, SI);
-    const none = H('const a = 1;\n', SI), noWhy = H(FACT, { standIn: [XP] }), notDesk = H(FACT, { standIn: [P_.cx], standInWhy: 'x' });
+    const none = H('const a = 1;\n', SI), noWhy = H(FACT, { standIn: [XP] }), notDesk = H(FACT, { standIn: ['no-such-program'], standInWhy: 'x' });
     ok([inStart, inProbe, asValue].every((v) => v.host === 'desktop' && !v.standIn.length && v.problems.some((x) => /names it otherwise/.test(x)))
       && /names it nowhere/.test(none.problems.join()) && /without a standInWhy/.test(noWhy.problems.join()) && noWhy.host === 'desktop' && /no desktop program/.test(notDesk.problems.join()),
       'CONTROL: the same word in a start, in a probe, as a call\'s value keeps the verdict desktop AND makes the declaration a problem; a declaration the code names nowhere, one with no standInWhy (which drops nothing), one naming no desktop program — each a problem'); }

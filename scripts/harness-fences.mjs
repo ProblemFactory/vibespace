@@ -214,6 +214,7 @@ export const FENCE_EXEMPT = Object.freeze([
   { file: 'scripts/test-home-verdict.mjs', needle: "STANDINS", ids: ['shell'], why: "the V1 pin's stand-in PROGRAMS planted in a stand-in node directory; the shell harness has no program to plant" },
   { file: 'scripts/ci.mjs', needle: 'REAL_PROGRAMS', ids: ['shell'], why: "a terminal session runs the person's own shell — no program a suite spawns by harness name" },
   { file: 'scripts/ci.mjs', needle: 'REAP_NAMES', ids: ['shell'], why: 'the reaper names agent PROGRAMS left behind; the shell harness has none' },
+  { file: 'scripts/ci.mjs', needle: "['claude', 'codex', 'gemini', 'agy', 'opencode']", ids: ['shell'], why: "the agent PROGRAMS a suite may lay a stand-in of (r19540); the shell harness runs the person's own shell, a stand-in of it is none of an agent" },
   { file: 'scripts/test-architecture.mjs', needle: 'KEY_LITERAL', ids: ['shell'], why: 'shell declares no settings table — no `shell.` key can exist' },
   { file: 'scripts/test-architecture.mjs', needle: 'ARG_LITERAL', ids: ['shell'], why: 'shell declares no settings table — no harnessSetting(\'shell\') can exist' },
   { file: 'scripts/test-architecture.mjs', needle: 'schema.matchAll', ids: ['shell'], why: 'shell declares no settings table — no `shell.` schema row can exist' },
