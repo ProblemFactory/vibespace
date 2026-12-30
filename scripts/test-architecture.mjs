@@ -9727,7 +9727,8 @@ await section(async () => {
   const looksUp113 = (src) => !!RC113 && src.split('\n').filter((l) => !/^\s*(?:\/\/|\*)/.test(l)).some((l) => RC113.test(l) || WALK113.some((r) => r.test(l)));
   const lookers113 = fs.readdirSync(path.join(REPO, 'scripts')).filter((f) => /^test-.*\.mjs$/.test(f) && f !== 'test-architecture.mjs').filter((f) => looksUp113(read('scripts/' + f))).sort();
   const noRow113 = lookers113.filter((f) => !allow.includes(f) && !SELF_LOOKUP[f]), staleSelf113 = Object.keys(SELF_LOOKUP).filter((f) => !lookers113.includes(f)), rowLooks113 = allow.filter((f) => lookers113.includes(f));
-  ok(PROGS113.length >= 2 && lookers113.length >= 10 && !noRow113.length && !staleSelf113.length && !rowLooks113.length && verdictOf(allow.includes('test-claude-wrapper-queue.mjs')),
+  // (the floor holds the READER alive, not the number: nine since test-toolbar-fold-ui.mjs declares its stand-ins and looks nothing up)
+  ok(PROGS113.length >= 2 && lookers113.length >= 9 && !noRow113.length && !staleSelf113.length && !rowLooks113.length && verdictOf(allow.includes('test-claude-wrapper-queue.mjs')),
     `§113 (c5) a suite reaches a real program after the re-home only through an allow row: ${lookers113.length} suites look one up by themselves, each a named self-lookup (${Object.keys(SELF_LOOKUP).length}); every allow row goes through the accessor${noRow113.length ? ' — RED, no row: ' + noRow113.join(', ') : ''}${staleSelf113.length ? ' — a self-lookup row that no longer looks one up: ' + staleSelf113.join(', ') : ''}${rowLooks113.length ? ' — an allow row that looks it up by itself: ' + rowLooks113.join(', ') : ''}`);
   ok(gateOf(looksUp113("const b = spawnSync('claude', ['--version']);")) && gateOf(looksUp113("const c = String(process.env.PATH).split(':').map((d) => path.join(d, 'codex'));")) && !looksUp113("const c = handedCliCandidates('claude');"),
     '§113 (c5) CONTROL: a bare start and a PATH walk are a lookup, the accessor is not');
