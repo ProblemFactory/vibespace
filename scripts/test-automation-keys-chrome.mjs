@@ -138,6 +138,8 @@ const evalJs = async (expr) => { const r = await cdp('Runtime.evaluate', { expre
 // busy machine has stood still for longer than the 3 to 10 s some legs named, and every leg judges the fact it waited for)
 const HANG_MS = 30000;
 const until = async (expr, ms = HANG_MS) => { const t0 = Date.now(), end = Math.max(ms, HANG_MS); let v = null; while (Date.now() - t0 < end) { try { v = await evalJs(expr); } catch { v = null; } if (v) return v; await sleep(150); } return v; };
+/** …and one whose test is asked on this side: of the hub, of a file it writes, of what it said */
+const untilHere = async (fn, ms = HANG_MS) => { for (const t0 = Date.now(); ; await sleep(150)) { const v = await fn(); if (v || Date.now() - t0 > ms) return v || null; } };
 const visible = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; })()`;
 const click = (sel) => evalJs(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b) return false; b.click(); return true; })()`);
 const clickWait = (sel, ms = 10000) => until(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b) return false; b.click(); return true; })()`, ms); // poll until the target exists, then click (the dialog renders late under load)
@@ -212,11 +214,9 @@ try {
   const frames = [];
   ws.on('message', (d) => { try { frames.push(JSON.parse(String(d))); } catch {} });
   ws.send(JSON.stringify({ type: 'create', backend: 'claude', mode: 'chat', cwd: CWD, reqId: 'ak1' }));
-  let wid = null;
-  for (let i = 0; i < 80 && !wid; i++) { const f = frames.find((m) => m && m.type === 'created'); if (f) wid = f.sessionId; else await sleep(250); }
-  let token = null;
-  for (let i = 0; i < 80 && !token; i++) { for (const f of fs.readdirSync(stubDir).filter((x) => x.startsWith('env-'))) { try { const e = JSON.parse(fs.readFileSync(path.join(stubDir, f), 'utf8')); if (e.VIBESPACE_SESSION_TOKEN) token = e.VIBESPACE_SESSION_TOKEN; } catch {} } if (!token) await sleep(250); }
-  const live = async () => { for (let i = 0; i < 80; i++) { const s = [...frames].reverse().find((m) => m && m.type === 'active-sessions'); const me = s && (s.sessions || []).find((x) => x && (x.backendSessionId === LIVE_SID || x.claudeSessionId === LIVE_SID)); if (me) return me; await sleep(250); } return null; };
+  const wid = await untilHere(() => (frames.find((m) => m && m.type === 'created') || {}).sessionId);
+  const token = await untilHere(() => { let v = null; for (const f of fs.readdirSync(stubDir).filter((x) => x.startsWith('env-'))) { try { const e = JSON.parse(fs.readFileSync(path.join(stubDir, f), 'utf8')); if (e.VIBESPACE_SESSION_TOKEN) v = e.VIBESPACE_SESSION_TOKEN; } catch {} } return v; });
+  const live = () => untilHere(() => { const s = [...frames].reverse().find((m) => m && m.type === 'active-sessions'); return s && (s.sessions || []).find((x) => x && (x.backendSessionId === LIVE_SID || x.claudeSessionId === LIVE_SID)); });
   check('a live claude chat session (stub CLI behind the real wrapper), its own vsst_ in its env, its conversation id known', !!wid && !!token && gateOf(token.startsWith('vsst_')) && !!(await live()), { wid, token: !!token });
 
   console.log('③ the Vault window: 铸造… an automation key');
@@ -251,12 +251,12 @@ try {
   await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at.x, y: at.y, button: 'left', clickCount: 1 });
   const res = await Promise.race([call, sleep(30000).then(() => ({ code: 'timeout' }))]);
   check('the waiting call ran: the CLI prints ok (exit 0)', res.code === 0 && verdictOf(/ok — conversations\.rename with key "Lane dispatch": now "自动改名"/.test(res.out)), res);
-  const me = await until(`true`, 100) && (await (async () => { for (let i = 0; i < 40; i++) { const s = [...frames].reverse().find((m) => m && m.type === 'active-sessions'); const x = s && (s.sessions || []).find((y) => y && (y.backendSessionId === LIVE_SID || y.claudeSessionId === LIVE_SID)); if (x && x.name === '自动改名') return x; await sleep(250); } return null; })());
+  const me = await untilHere(() => { const s = [...frames].reverse().find((m) => m && m.type === 'active-sessions'); const x = s && (s.sessions || []).find((y) => y && (y.backendSessionId === LIVE_SID || y.claudeSessionId === LIVE_SID)); return x && x.name === '自动改名' ? x : null; });
   check('the conversation IS renamed — the session list\'s broadcast says 自动改名', !!me && me.name === '自动改名', me && me.name);
 
   console.log('⑤ THE AUDIT');
-  // the store writer's thread appends the file (row B-574d) and nobody who asks for the audit waits for that: read again till `n` of the lines `pick` names are there (10 s at most; the check behind it judges them) → those lines
-  const auditLines = async (pick, n = 1) => { for (const t0 = Date.now(); ; await sleep(50)) { const got = fs.readFileSync(path.join(wt, 'data', 'automation-audit.jsonl'), 'utf8').split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((l) => l && pick(l)); if (got.length >= n || Date.now() - t0 > 10000) return got; } };
+  // the store writer's thread appends the file (row B-574d) and nobody who asks for the audit waits for that: read again till `n` of the lines `pick` names are there (the check behind it judges them) → those lines
+  const auditLines = async (pick, n = 1) => { for (const t0 = Date.now(); ; await sleep(50)) { const got = fs.readFileSync(path.join(wt, 'data', 'automation-audit.jsonl'), 'utf8').split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((l) => l && pick(l)); if (got.length >= n || Date.now() - t0 > HANG_MS) return got; } };
   const lines = await auditLines((l) => l.subject === `session:${LIVE_SID}`, 2);
   check('exactly two lines for that conversation: the grant (by the person) and the rename (ok, asked: always) — names only', lines.length === 2 && lines[0].verb === 'key.grant' && lines[1].verb === 'conversations.rename' && gateOf(lines[1].ok) && lines[1].ask === 'always' && lines[1].args.name === '自动改名' && !JSON.stringify(lines).includes('vsak_'), lines);
   const au = await cli(['audit'], { token });
@@ -339,7 +339,7 @@ try {
   const plain = await until(`document.querySelector(${JSON.stringify(ROW + ' .vw-plain')})?.value`, 10000);
   check('the value appears in ITS row (vsak_ + 43); no sentence beside it reads as a state (lane vault-window-v2)', gateOf(/^vsak_[A-Za-z0-9_-]{43}$/.test(plain || '')) && (await evalJs(`document.querySelectorAll(${JSON.stringify(ROW + ' .vw-ak-why')}).length`)) === 0, plain && plain.slice(0, 5));
   await shot('ak-4-revealed.png');
-  let va = ''; for (const t0 = Date.now(); ; await sleep(50)) { va = fs.readFileSync(path.join(wt, 'data', 'vault-audit.jsonl'), 'utf8'); if (/"event":"vault-reveal".*"store":"automation"/.test(va) || Date.now() - t0 > 10000) break; }   // B-574d: the hub answers first, and its line is on the disk a moment later
+  let va = ''; for (const t0 = Date.now(); ; await sleep(50)) { va = fs.readFileSync(path.join(wt, 'data', 'vault-audit.jsonl'), 'utf8'); if (/"event":"vault-reveal".*"store":"automation"/.test(va) || Date.now() - t0 > HANG_MS) break; }   // B-574d: the hub answers first, and its line is on the disk a moment later
   check('the vault\'s audit has the reveal (store automation) — never the value', gateOf(/"event":"vault-reveal".*"store":"automation"/.test(va)) && !va.includes(plain), null);
   await click(ROW + ' .vw-show');
 
@@ -437,7 +437,7 @@ try {
   await addFolder('#vault-ak-edit', SUB, '编辑… another folder');
   await clickWait('#vault-ak-edit .vw-ak-modes input[value="terminal"]');
   await saveEdit();
-  const edited = await (async () => { for (let i = 0; i < 40; i++) { const k = (await keysNow()).find((x) => x.name === 'Opener'); if (k && k.limits && k.limits.cwdRoots[0] === SUB) return k.limits; await sleep(250); } return null; })();
+  const edited = await untilHere(async () => { const k = (await keysNow()).find((x) => x.name === 'Opener'); return k && k.limits && k.limits.cwdRoots[0] === SUB ? k.limits : null; });
   check('保存 ⇒ the hub holds the edit (the other folder, chat + terminal)', gateOf(edited) && edited.cwdRoots.join() === SUB && edited.modes.join() === 'chat,terminal', edited);
   check('…and keeps the agent and the number that it has no field for, which the row said', gateOf(bounds) && gateOf(edited) && (edited.agents || []).join() === 'claude' && edited.running === 2 && boundsLine === 'Agents: Claude · 同时最多 2 个在运行', { bounds, edited, boundsLine });
   // the CLI's open outside the limits ⇒ refused naming them; 审计… lists it with its code
@@ -482,7 +482,7 @@ try {
     if (sid) { await evalJs(`(app.ws.send({ type: 'kill', sessionId: ${JSON.stringify(sid)} }), true)`); await until(`(() => { for (const [id, w] of app.wm.windows) if (w && w.type !== 'vault' && /asks probe/.test(w.title || '')) app.wm.closeWindow(id); return true; })()`, 3000); }
     // THE TICK BESIDE THOSE LINES (row B-36ef U3): off; on, the same files are asked about all the same, on the page and in the answer of a start
     const pageLines = async () => until(`(() => { const b = document.querySelector('#vault-ak-edit .vw-ak-permpart .vw-ak-asks-page'), i = document.querySelector('#vault-ak-edit .vw-ak-asks-each input'); return b && b.children.length > 1 && i ? { l: [...b.children].map((e) => e.textContent), behind: b.nextElementSibling === i.closest('.vw-ak-asks-each'), on: i.checked } : null; })()`, 10000);
-    const saved = async (want) => { for (let i = 0; i < 40; i++) { const k = (await keysNow()).find((x) => x.name === 'Opener'); if (k && JSON.stringify(k.limits.asks || null) === JSON.stringify(want)) return true; await sleep(250); } return false; }, editKey = async () => { await until(inOpener(`(r) => { r.querySelector('.vw-ak-edit').click(); return true; }`)); return pageLines(); }, tickEach = async () => { await evalJs(`document.querySelector('#vault-ak-edit .vw-ak-asks-each input').click()`); };
+    const saved = async (want) => !!(await untilHere(async () => { const k = (await keysNow()).find((x) => x.name === 'Opener'); return !!k && JSON.stringify(k.limits.asks || null) === JSON.stringify(want); })), editKey = async () => { await until(inOpener(`(r) => { r.querySelector('.vw-ak-edit').click(); return true; }`)); return pageLines(); }, tickEach = async () => { await evalJs(`document.querySelector('#vault-ak-edit .vw-ak-asks-each input').click()`); };
     const off = await editKey(); await tickEach(); await evalJs(`(() => { document.querySelector('#vault-ak-edit .vw-ak-asks-each').scrollIntoView({ block: 'center' }); return true; })()`); await inBoth('ak-9e-tick'); await saveEdit(); const kept = await saved(['each']);
     await closeWindows(); await openWindow(); const on = await editKey(), rowNow = await evalJs(inOpener(`(r) => [...r.querySelectorAll('.vw-ak-asks-allows')].length`)); await evalJs(`(() => { document.querySelector('#vault-ak-edit .vw-ak-asks-page').scrollIntoView({ block: 'center' }); return true; })()`); await inBoth('ak-9f-asked-in-chats');
     // (a rule over a server whose name no server can have is none that a start could name to ask: it stays told as the file has it. This key opens terminals too, and nothing of the tick goes into one: its row warns as before)
@@ -499,7 +499,7 @@ try {
     // a key that resumes and does not open has the tick on its page, beside the modes: a Save sends it
     const rs = await api('POST', '/api/automation/keys', { name: 'Resumer', scopes: ['conversations.resume'], limits: { cwdRoots: [SUB], accounts: 'any', permissionModes: ['default'], models: 'any', modes: ['chat'] } }), rid = ((rs.json || {}).key || {}).id; await closeWindows(); await openWindow();
     const inRow = await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => (x.querySelector('.vw-label') || {}).textContent === 'Resumer'); if (!r) return false; r.querySelector('.vw-ak-edit').click(); return true; })()`, 10000); await until(visible('#vault-ak-edit .vw-ak-asks-each'), 5000); await tickEach(); await saveEdit();
-    let itsOwn = null; for (let i = 0; i < 40 && !itsOwn; i++) { const k = (await keysNow()).find((x) => x.id === rid); itsOwn = (k && k.limits.asks) || null; if (!itsOwn) await sleep(250); } check('a key that only resumes: the tick is there, and saved', !!inRow && JSON.stringify(itsOwn) === JSON.stringify(['each']), { inRow, itsOwn }); await api('POST', `/api/automation/keys/${rid}/revoke`, {});
+    const itsOwn = await untilHere(async () => { const k = (await keysNow()).find((x) => x.id === rid); return k && k.limits.asks; }); check('a key that only resumes: the tick is there, and saved', !!inRow && JSON.stringify(itsOwn) === JSON.stringify(['each']), { inRow, itsOwn }); await api('POST', `/api/automation/keys/${rid}/revoke`, {});
     // THE PAGE ASKS FOR ONE KEY AT A TIME (主开发 r18817): each such request is held here until the leg lets it go, so no clock has a say
     const queued = []; for (const n of [1, 2, 3, 4]) { const m = await api('POST', '/api/automation/keys', { name: `Queue ${n}`, scopes: ['conversations.open'], limits: { cwdRoots: [SUB], accounts: 'any', permissionModes: ['default'], models: 'any', modes: ['chat'] } }); queued.push(((m.json || {}).key || {}).id); }
     await closeWindows();
@@ -553,14 +553,14 @@ try {
   await evalJs(`document.querySelector('#vault-ak-edit .vw-ak-somepaths input').click()`);
   await addFolder('#vault-ak-edit', SUB, '所有路径 ⇒ 只有这些文件夹');
   await saveEdit();
-  const toSome = await (async () => { for (let i = 0; i < 40; i++) { const k = (await keysNow()).find((x) => x.name === 'Anywhere'); if (k && k.limits.cwdRoots[0] === SUB) return k.limits.cwdRoots; await sleep(250); } return null; })();
+  const toSome = await untilHere(async () => { const k = (await keysNow()).find((x) => x.name === 'Anywhere'); return k && k.limits.cwdRoots[0] === SUB ? k.limits.cwdRoots : null; });
   const someLine = await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => (x.querySelector('.vw-label') || {}).textContent === 'Anywhere'); const f = r && r.querySelector('.vw-ak-limits-line .vw-ak-lim'); return f && f.textContent !== '文件夹: 所有路径' ? { text: f.textContent, red: f.classList.contains('vw-ak-allpaths') } : null; })()`, 10000);
   check('只有这些文件夹 + one folder ⇒ the record holds exactly it; the row says 「… 及子文件夹」 (not red)', JSON.stringify(toSome) === JSON.stringify([SUB]) && gateOf(someLine) && someLine.text === `文件夹: ${SUB} 及子文件夹` && !someLine.red, { toSome, someLine });
   await anyEdit();
   check('编辑… again: 只有这些文件夹 picked, its folder chip there', !!(await until(`(() => { const d = document.querySelector('#vault-ak-edit'); return !!d && d.querySelector('.vw-ak-somepaths input').checked && !!d.querySelector('.vw-ak-root[data-root="${SUB}"]'); })()`, 8000)));
   await evalJs(`document.querySelector('#vault-ak-edit .vw-ak-allpaths input').click()`);
   await saveEdit();
-  const backAll = await (async () => { for (let i = 0; i < 40; i++) { const k = (await keysNow()).find((x) => x.name === 'Anywhere'); if (k && k.limits.cwdRoots[0] === '/') return k.limits.cwdRoots; await sleep(250); } return null; })();
+  const backAll = await untilHere(async () => { const k = (await keysNow()).find((x) => x.name === 'Anywhere'); return k && k.limits.cwdRoots[0] === '/' ? k.limits.cwdRoots : null; });
   check('…所有路径 again ⇒ exactly ["/"] (the round trip)', JSON.stringify(backAll) === '["/"]', backAll);
   // B-1217 (5) ALSO: THE FIRST LISTING HELD — the picker's own answer comes late on purpose: a folder typed while it is on its way
   // keeps the typed words when it comes (the late answer wrote its own folder over them, and 加入 added that one to the key's limits)
@@ -666,7 +666,7 @@ try {
     const fa = await filt('岗位 03'), fb = await filt('zzz'), fc = await filt('已结束'), fd = await filt('');
     check('the filter narrows the list by name (岗位 03 ⇒ one Task Group), says when nothing matches, finds the ended ones by 已结束; cleared ⇒ all 12', fa.shown.join() === GROUP_NAMES[2] && fb.shown.length === 0 && fb.none === '没有匹配「zzz」的授权' && fc.shown.length === 3 && fd.shown.length === 12 && fd.none === null, { fa, fb, fc, fd });
     await evalJs(`${FROW}.querySelector('.vw-ak-prune').click()`);
-    const after = await (async () => { for (let i = 0; i < 40; i++) { const k = (await keysNow()).find((x) => x.id === FLEET); if (k && k.grants.length === 9) return k; await sleep(250); } return null; })();
+    const after = await untilHere(async () => { const k = (await keysNow()).find((x) => x.id === FLEET); return k && k.grants.length === 9 ? k : null; });
     const pruned = await auditLines((l) => l.verb === 'key.prune' && l.key === FLEET);
     check('清理已结束的授权 takes back EXACTLY the 3 ended grants — the 8 Task Groups and the live conversation stay; ONE audit line names what went', !!after && gateOf(after.grants.every((g) => !ENDED.some((c) => g.subject === `session:${c}`))) && gateOf(after.grants.some((g) => g.subject === `session:${LIVE_SID}`)) && after.grants.filter((g) => g.subject.startsWith('group:')).length === 8
       && pruned.length === 1 && gateOf(ENDED.every((c) => pruned[0].note.includes(c))) && verdictOf(/^took back 3 grants to ended conversations: /.test(pruned[0].note)), { after: after && after.grants.map((g) => g.subject), pruned });
@@ -687,7 +687,7 @@ try {
     const uact = async (js) => { await evalJs(`(() => { ${js}; return true; })()`); await sleep(250); return evalJs(ust); };
     const fleetHas = async (v) => ((await keysNow()).find((x) => x.id === FLEET) || { scopes: [] }).scopes.includes(v);
     // (row B-acf4: opened from the row as the hub's key is now, else its Save is one over a former key)
-    const uopen = async () => { for (let i = 0; i < 20; i++) { await evalJs(`(() => { const r = ${FROW}; if (r) r.querySelector('.vw-ak-edit').click(); return true; })()`); const s = await until(`(() => { const s = ${ust}; return s.open && s.on !== null ? s : null; })()`, 8000); if (!s || s.on === (await fleetHas('feedback.list'))) return s; await evalJs(`document.querySelector('${UK} .dialog-close').click()`); await sleep(150); } return null; };
+    const uopen = async () => { for (const t0 = Date.now(); Date.now() - t0 < HANG_MS;) { await evalJs(`(() => { const r = ${FROW}; if (r) r.querySelector('.vw-ak-edit').click(); return true; })()`); const s = await until(`(() => { const s = ${ust}; return s.open && s.on !== null ? s : null; })()`, 8000); if (!s || s.on === (await fleetHas('feedback.list'))) return s; await evalJs(`document.querySelector('${UK} .dialog-close').click()`); await sleep(150); } return null; };
     const UX = `document.querySelector('${UK} .dialog-close').click()`;
     const UB = (w) => `[...document.querySelectorAll('${UK} .dialog-unsaved button')].find((b) => b.textContent.trim() === ${JSON.stringify(w)}).click()`;
     const UESC = (sel) => `document.querySelector(${JSON.stringify(sel)}).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`;
@@ -705,13 +705,13 @@ try {
     const u5 = await uact(`document.querySelector('${UK} input[value="feedback.list"]').click(); ${UESC(`${UK} input[value="feedback.list"]`)}`);
     check('UNSAVED: Esc on the dialog with the change ⇒ the same question', gateOf(u5.open) && verdictOf(u5.sheet), u5);
     await uact(UB('保存'));
-    let dropped = false; for (let i = 0; i < 40 && !(dropped = !(await fleetHas('feedback.list'))); i++) await sleep(150);
-    await formGone(UK);
+    await formGone(UK);   // …and only then the hub's record is read: the form goes when the Save is answered
+    const dropped = !(await fleetHas('feedback.list'));
     const u6 = await evalJs(ust);
     check('UNSAVED: 保存 on the sheet runs the dialog\'s own Save — the hub\'s key no longer holds the verb, the dialog closed', gateOf(dropped) && !u6.open, { u6, dropped });
     await uopen();
     await evalJs(`(() => { document.querySelector('${UK} input[value="feedback.list"]').click(); document.querySelector('${UK} .vw-ak-edit-save').click(); return true; })()`);
-    let back = false; for (let i = 0; i < 40 && !(back = await fleetHas('feedback.list')); i++) await sleep(150);
+    await formGone(UK); const back = await fleetHas('feedback.list');
     check('UNSAVED teardown: the verb back through the dialog\'s own 保存', gateOf(back) && !!(await until(`!document.querySelector('${UK}')`, 5000)));
     await evalJs(`(() => { const r = ${FROW}; if (r) r.querySelector('.vw-ak-verbs-chip').click(); return true; })()`);
     await until(`!!document.querySelector('.vw-ak-verbs-pop .vw-ak-vedit')`, 5000);
@@ -833,10 +833,9 @@ try {
   const envBefore = new Set(fs.readdirSync(stubDir).filter((x) => x.startsWith('env-')));
   fs.writeFileSync(path.join(stubDir, 'next-sid'), STRANGER_SID);
   ws.send(JSON.stringify({ type: 'create', backend: 'claude', mode: 'chat', cwd: CWD, reqId: 'ak-everyone' }));
-  let stoken = null;
-  for (let i = 0; i < 80 && !stoken; i++) { for (const f of fs.readdirSync(stubDir).filter((x) => x.startsWith('env-') && !envBefore.has(x))) { try { const e = JSON.parse(fs.readFileSync(path.join(stubDir, f), 'utf8')); if (e.VIBESPACE_SESSION_TOKEN && e.VIBESPACE_SESSION_TOKEN !== token) stoken = e.VIBESPACE_SESSION_TOKEN; } catch {} } if (!stoken) await sleep(250); }
+  const stoken = await untilHere(() => { let v = null; for (const f of fs.readdirSync(stubDir).filter((x) => x.startsWith('env-') && !envBefore.has(x))) { try { const e = JSON.parse(fs.readFileSync(path.join(stubDir, f), 'utf8')); if (e.VIBESPACE_SESSION_TOKEN && e.VIBESPACE_SESSION_TOKEN !== token) v = e.VIBESPACE_SESSION_TOKEN; } catch {} } return v; });
   fs.rmSync(path.join(stubDir, 'next-sid'), { force: true });
-  const strangerLive = async () => { for (let i = 0; i < 80; i++) { const s = [...frames].reverse().find((m) => m && m.type === 'active-sessions'); const me = s && (s.sessions || []).find((x) => x && (x.backendSessionId === STRANGER_SID || x.claudeSessionId === STRANGER_SID)); if (me) return me; await sleep(250); } return null; };
+  const strangerLive = () => untilHere(() => { const s = [...frames].reverse().find((m) => m && m.type === 'active-sessions'); return s && (s.sessions || []).find((x) => x && (x.backendSessionId === STRANGER_SID || x.claudeSessionId === STRANGER_SID)); });
   check('a SECOND conversation starts after the grant (the real spawn; its own vsst_, its own conversation id)', !!stoken && gateOf(stoken.startsWith('vsst_')) && !!(await strangerLive()), { stoken: !!stoken });
   const sCall = await cli(['call', 'conversations.rename', '--name', '陌生人', '--key', 'Everyone key'], { token: stoken });
   check('…it uses the key AT ONCE — no card (it was not in the roster when 所有 agent was saved): the CLI prints ok', sCall.code === 0 && verdictOf(/ok — conversations\.rename with key "Everyone key": now "陌生人"/.test(sCall.out)), sCall);
@@ -922,7 +921,7 @@ try {
     // r5716 (1): the store is read at the hub's START (the record in memory is the store) — the form 2.369.323 wrote is planted the way
     // production meets it: the hub stopped, its store holding that form, the hub started again over it
     hub.stop({ hubOnly: true });   // the hub alone (Chrome's profile sits under the same root); its stub children end with their stdin
-    for (let n = 0; n < 200; n++) { try { process.kill(hub.pid, 0); } catch { break; } await sleep(25); }   // its port free before the next start
+    for (const t0 = Date.now(); Date.now() - t0 < HANG_MS; await sleep(25)) { try { process.kill(hub.pid, 0); } catch { break; } }   // its port free before the next start
     const store = path.join(wt, 'data', 'automation-keys.json');
     const st = JSON.parse(fs.readFileSync(store, 'utf8'));
     delete st.keys.find((k) => k.id === legacy.json.key.id).limits;   // the shape 2.369.323 wrote
@@ -978,7 +977,7 @@ try {
     // one Save pressed twice, a Save whose answer was lost, the Save of «You have unsaved changes»; then the reach's form
     // …opened from a row that is as the hub's key is now: one pressed before the page had read the last change again shows the former key, and is opened anew
     const openForm = async () => {
-      for (let i = 0; i < 20; i++) {
+      for (const t0 = Date.now(); Date.now() - t0 < HANG_MS;) {
         if (!(await inRow('(r) => { const b = r.querySelector(".vw-ak-edit"); if (!b || document.querySelector("#vault-ak-edit")) return false; b.click(); return true; }')) || !(await until(visible('#vault-ak-edit input[value="conversations.status"]'), 5000))) return false;
         const has = await form('(d) => [...d.querySelectorAll(".vw-ak-verbs input:checked")].map((b) => b.value).sort().join()'), k = await now(); if (k && has === k.scopes.slice().sort().join()) return true;
         await click('#vault-ak-edit .dialog-close'); await until(`!document.querySelector('#vault-ak-edit')`, 5000); await sleep(150);
