@@ -102,7 +102,7 @@ const fs = require('fs'), path = require('path'), cp = require('child_process');
 const ROOT = ${S(ROOT)};
 const args = process.argv.slice(2);
 if (args.includes('--version') || args[0] === '-v') { process.stdout.write('2.1.281 (Claude Code)\\n'); process.exit(0); }
-const ri = args.indexOf('--resume');
+const ri = ['--resume', '--session-id'].map((f) => args.indexOf(f)).find((i) => i >= 0);   // a chat keeps its id: brought back, or started again under it where nothing was said in it yet (A③b, row B-853f)
 const resumeId = ri >= 0 ? args[ri + 1] : null;
 fs.appendFileSync(ROOT + '/stub-env.ndjson', JSON.stringify({ pid: process.pid, cwd: process.cwd(), args, api: !!process.env.VIBESPACE_API, token: !!process.env.VIBESPACE_SESSION_TOKEN, resumeId }) + '\\n');
 if (!args.includes('--output-format')) { setInterval(() => {}, 1e6); return; }
