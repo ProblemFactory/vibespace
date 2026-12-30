@@ -431,7 +431,7 @@ console.log('L the drive with the data says nothing (row B-574d (c), 主开发 r
     return { no, disk: w.disk()[THEME], runs: w.runs() };
   });
   const [s, red] = await Promise.all([scene(), scene(copy(PF, 'no-press', ['settingsHold.after(() => settingsRefused(act), { press });', 'settingsHold.after(() => settingsRefused(act));']))]);
-  ok(J(s.no) === J({ answer: '503 settings_not_written', soon: true, runs: 'light', told: 0, hooks: 0, unsaved: 1 }), 'a setting pressed while the drive is silent: the person hears within seconds that it is not saved, it was never in force, and the file counts as not saved', s.no);
+  ok(J(s.no) === J({ answer: '503 settings_not_written', soon: true, runs: 'light', told: 0, hooks: 0, unsaved: 0 }), 'a setting pressed while the drive is silent: the person hears within seconds that it is not saved, it was never in force, and nothing counts as kept and owed, for it was taken back', s.no);
   ok(s.disk === 'light' && s.runs === 'light', 'the write that was on its way lands late: what is in force is written over it, so nothing comes back that was said to be not saved', s);
   ok(red.no.soon === false, 'RED (the door asks as it did): the person waits for the writer\'s whole bound', red.no);
   // a change of the hub's own waits already, for its own bound: the page's press that was laid on it ends, and takes nothing of it along
