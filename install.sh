@@ -61,7 +61,7 @@ echo ""
 if ! command -v node &>/dev/null; then
   echo "  [!] Node.js not found. Please install Node.js 18+:"
   echo "      macOS:         brew install node"
-  echo "      Ubuntu/Debian: curl -fsSL https://deb.nodesource.com/setup_20.x | sudo bash - && sudo apt install -y nodejs"
+  echo "      Ubuntu/Debian: curl -fsSL https://deb.nodesource.com/setup_24.x | sudo bash - && sudo apt install -y nodejs"
   echo "      Fedora/RHEL:   sudo dnf install nodejs"
   echo "      Or visit:      https://nodejs.org/"
   exit 1

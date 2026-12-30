@@ -117,7 +117,7 @@ The installer will:
 
 | Dependency | macOS | Ubuntu/Debian | Fedora/RHEL |
 |-----------|-------|---------------|-------------|
-| **Node.js 18+** | `brew install node` | `curl -fsSL https://deb.nodesource.com/setup_20.x \| sudo bash - && sudo apt install -y nodejs` | `sudo dnf install nodejs` |
+| **Node.js 18+** | `brew install node` | `curl -fsSL https://deb.nodesource.com/setup_24.x \| sudo bash - && sudo apt install -y nodejs` | `sudo dnf install nodejs` |
 | **dtach** | `brew install dtach` | `sudo apt install dtach` | `sudo dnf install dtach` |
 | **An agent CLI** (≥1) | — | — | — |
 | &nbsp;&nbsp;• Claude Code | `npm install -g @anthropic-ai/claude-code` | same | same |
