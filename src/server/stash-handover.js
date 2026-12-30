@@ -1260,7 +1260,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
         sends();
         const urgent = [...prep.shownParked.map((v) => v._retry || v), ...(prep.jobs || [])].find((x) => callsUrgent(x) && require('./urgent-watch.js').may(x.urgent).ok !== false) || null;   // row B-8c64: one its sender called urgent, and that waited, in the jobs' store or in the ladder's park: it starts the turn, and the others ride in it
         r = urgent && auto
-          ? await d.deliverToConversation(cid, frame, { kind: 'notification', spendReason: 'urgent', urgentBy: urgent.urgent, fromName: FROM_NAME, cardText, atLanding: false })
+          ? await d.deliverToConversation(cid, frame, { kind: 'notification', letIn: letInOf(prep), spendReason: 'urgent', urgentBy: urgent.urgent, fromName: FROM_NAME, cardText, atLanding: false })
           : auto === 'reachable' || auto === LIFTED   // B-6721: the wake of a conversation that can take its notices now — its own declared reason
           ? await d.deliverToConversation(cid, frame, { kind: 'notification', letIn: letInOf(prep), spendReason: 'stash-reachable', fromName: FROM_NAME, cardText, atLanding: false })
           : !isPress(pressed)
