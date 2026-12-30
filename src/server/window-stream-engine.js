@@ -6,14 +6,16 @@
  * verb takes — and `look`, the windows that make the picture (the screenshot's own plan).
  *
  * A STREAM FLOWS WITH NO VERB OF ITS HOLDER, so nothing asks again by itself, as the next verb does for everything else a lease
- * gives. Three roads end one, each AT ONCE and none by a clock alone:
+ * gives. Four roads end one, each AT ONCE and none by a clock alone:
  *   · `cut(handle)`   the window engine's cancelActs calls it: a takeover, the vault's fill, every lease that is dropped (a revoke,
- *                     «除了», a team's end, a detach, the session's end). The helper is told in the same turn, empties the file and
+ *                     «除了», a team's end, a detach). The helper is told in the same turn, empties the file and
  *                     goes; one that does not is killed after END_MS, and what it left is emptied by another. The refusal the
  *                     command prints is the judge's, asked once the pictures are gone.
+ *   · `overWith(id)`  its conversation ended (the window engine's sessionOver ← src/server/window-standing.js `ended`): the program that
+ *                     reads a stream may outlive the conversation that started it, and its lease stands for a grace; the pictures do not.
  *   · `rejudge()`     every stream asked again, from memory: at each change of a share or of a Task Group (the engine's one
- *                     listener) and at its tick. A share that cannot be READ ends a stream as it refuses a verb (reach_unreadable):
- *                     pictures never go on on a guess.
+ *                     listener), when a window lets its conversation go (window-standing's `cut`), and at its tick. A share that cannot be
+ *                     READ ends a stream as it refuses a verb (reach_unreadable): pictures never go on on a guess.
  *   · its own end     `--for`, the command gone (the connection it holds open), the program gone, the helper gone, the hub's end
  *                     (the helper's stdin closes, whatever ends the hub).
  * ONE a held window (one holder a window ⇒ one a lease), LIMITS.MACHINE on the machine. The audit has a line at the start and one
@@ -31,6 +33,7 @@ const named = (code, msg, extra = {}) => Object.assign(new Error(msg), { code },
 const CUT_WORDS = {
   window_paused: (h, no) => (no.fill ? `the user is typing into ${h} from the vault, and nothing sees the window meanwhile — you get one sentence when they are done; start the stream again then` : `the user took ${h} over — wait for the handback, then start the stream again`),
   not_attached: (h) => `this session's lease on ${h} ended`,
+  not_live: () => 'the conversation it was started in ended',
   'not-found': (h) => `the program of ${h} ended — nothing is left to stream`,
 };
 
@@ -154,6 +157,8 @@ function create({ dataDir = '', env = () => ({}), audit = () => { }, publish = (
 
   /** The window's holder may see it no more (a takeover, a dropped lease): the pictures stop in this turn. */
   function cut(handle, why = '') { const st = live.get(String(handle || '')); if (st) end(st, { cut: String(why).slice(0, 200) }); return !!st; }
+  /** A conversation is over: every stream it has ends in this turn → how many. */
+  function overWith(sessionId) { let n = 0; for (const st of [...live.values()]) if (!st.over && st.who.sessionId === sessionId) { end(st, { error: named('not_live', 'the conversation ended') }); n++; } return n; }
   /** Every stream judged again from memory → how many it ended. */
   function rejudge() {
     let n = 0;
@@ -168,6 +173,6 @@ function create({ dataDir = '', env = () => ({}), audit = () => { }, publish = (
   const since = (handle) => { const st = live.get(String(handle || '')); return st && !st.over ? st.startedAt : 0; };
   /** The hub ends: each helper hears it by its stdin, and empties its own file. */
   function shutdown() { for (const st of live.values()) end(st, { error: named('vibespace_gone', 'VibeSpace stops or restarts') }); }
-  return { open, cut, rejudge, settled, since, clean, shutdown, size: () => live.size, handles: () => [...live.keys()] };
+  return { open, cut, overWith, rejudge, settled, since, clean, shutdown, size: () => live.size, handles: () => [...live.keys()] };
 }
 module.exports = { create, LOOK_AGAIN_MS, LOOK_TRIES };

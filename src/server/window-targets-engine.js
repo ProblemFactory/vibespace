@@ -941,6 +941,8 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
   function stillHeld(rec, facts, verb, { paused = true } = {}) {
     if (rec.origin === 'desktop') requireConsent();
     if (!liveAny(rec.id)) throw namedError('not-found', `${rec.label || rec.id} (${rec.id}) ended while this verb ran — nothing was done`);
+    // lane window-frames: the lease of a conversation that is over stands on for a grace (reconcile), for its restart; nothing is done or seen by it
+    if (!sessionLive(facts.sessionId)) { audit({ sessionId: facts.sessionId, browserKey: facts.browserKey, handle: rec.id, origin: rec.origin || ORIGIN, verb, by: 'lease', ok: false, code: 'not_live', why: 'the conversation ended while the verb ran' }); throw namedError('not_live', 'this conversation ended while this verb ran — nothing was done'); }
     if (rec.origin !== 'desktop') requireReach(rec, facts, verb);
     const l = leases.get(rec.id);
     if (!l || l.sessionId !== facts.sessionId) {
@@ -1406,6 +1408,10 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
   // B-f276 slice window-targets: the leases HELD — nothing to drop by (a lease read at the lift whose holder is gone is the tick's)
   function dropSession(sessionId) { if (leasesHeld()) return 0; let n = 0; for (const [h, l] of [...leases]) if (l.sessionId === sessionId) { dropLease(h, `session ${sessionId} ended`); n++; } endAgentBrowsers({ endedId: sessionId }); // r4 (verify r2 #4): the kill path ends its desktop browsers too (busy ⇒ the same bounded wait, finished by the tick)
     if (n) commit(); return n; }
+
+  /** A conversation is OVER (window-standing's `ended`, which every road of an end calls, right before it leaves the live set): what flows to a program it
+   *  left behind ends in that turn (lane window-frames). Its lease keeps its grace: the conversation may be restarted. → how many streams */
+  const sessionOver = (sessionId) => streams.overWith(sessionId);
 
   /**
    * Leases against the world: a window that is gone loses its lease at once;
@@ -2316,7 +2322,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
   }
   /** …and one by its name, '' where there is none by that id */
   const nameOf = (id) => { const rec = (keeper.listApps() || []).find((r) => r && String(r.id) === String(id)); return rec ? String(rec.label || '') : ''; };
-  return { nameOf, fillInfoOf, fillReach, fillSpanStart, fillSpanEnd, fillOpen, typeForPerson, factsForToken, mayUseFor, list, open, openAgentBrowser, agentBrowserFor, stopOwn, setSize, setLaunchMode, setViewerCount, attach, attachWithMode, isHumanBrowser, detach, dropSession, reconcile, boot, tick, shutdown, snapshot, act: actKept, screenshot, stream, watch,
+  return { sessionOver, rejudgeStreams: () => streams.rejudge(), nameOf, fillInfoOf, fillReach, fillSpanStart, fillSpanEnd, fillOpen, typeForPerson, factsForToken, mayUseFor, list, open, openAgentBrowser, agentBrowserFor, stopOwn, setSize, setLaunchMode, setViewerCount, attach, attachWithMode, isHumanBrowser, detach, dropSession, reconcile, boot, tick, shutdown, snapshot, act: actKept, screenshot, stream, watch,
     // lane E: reach + the share mode (the user's side)
     reachOf, reachViews, groupDeleted, grantReach, grantReachLanded, revokeReach, setReachOnly, setReachExcept, setShareMode, shareAtLaunch, endHold, addressable, modeInfo, reachFile, resolvePrincipal, shareAct, [Symbol.for('vibespace:window targets:handed')]: (which) => HANDED.get(which === 'lease' ? leaseFile : reachFile), storesLanded: () => storesLandedNow([leaseFile, reachFile]),   // 5/8 (+ follow 1, suites only — a Symbol key: a file's record, the writer's states staged on it)
     takeover, handback, noteUserInput, inputPolicy, leaseInput, viewerLeft, sweepIdleTakeovers, onInput, setViewerProbe, inputStateFor, inputSummaryFor, takeoverIdleMs, leaseOf,
