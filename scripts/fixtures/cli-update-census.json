@@ -157,10 +157,10 @@
    "file": "src/ws-create.js",
    "keyedOn": "model",
    "needsReleaseOnOrdinaryUpdate": false,
-   "road": "a THIRD-PARTY provider conversation only (lane lg-providers remainders): an INSTANCE / harness default «<alias>[1m]» the provider does not serve is retried once without the [1m] mark against the provider's own aliases (a pick the person made stays refused by name) — spelling only, no model id named; a later CLI that spells long context otherwise falls to the provider's own default, never a claude-* account billed",
+   "road": "a THIRD-PARTY provider conversation only (lane lg-providers remainders): an INSTANCE / harness default «<alias>[1m]» the provider does not serve is retried once without the [1m] mark against the provider's own aliases (a pick the person made stays refused by name) — spelling only, no model id named; a later CLI that spells long context otherwise falls to the provider's own default, never a claude-* account billed. The second site is the same rule for an empty chat that is started again (row B-853f): the word its window ran on is asked of that provider with the mark and without it, and one it has neither way is not named",
    "suite": "test-harness-spawn",
    "match": "one-m-suffix",
-   "sites": 1
+   "sites": 2
   },
   {
    "id": "listed-rows-1m",

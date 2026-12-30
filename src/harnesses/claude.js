@@ -27,16 +27,17 @@ const { CLAUDE_RESUME_FLAG, CLAUDE_FORK_FLAG, CLAUDE_SESSION_ID_FLAG, claudeSame
 // `empty` (row B-853f): by the hub's note nobody ever said a word in it, so it may be started under its own id (src/spawn/line.js startsAnew), which nothing forbids beside a first run that still lives. So whoever was signalled here is waited for,
 // whichever leg found it, and one that stays is said, and the start is refused by its number ('look' = nobody is ended but what an ended run left: `ENDED`, src/writer-sweep.js). A program that began it a moment ago has no lock yet: it is found by its
 // own words. And whether there is a file is asked where it would lie: none, there, or unread, for what could not be looked at is no «none».
-// (that search and a clock write into one pipe, and who is first is heard: nothing waits for the other)
+// (that search and a clock write into one pipe, and who is first is heard: nothing waits for the other. Each has its errors put away ITSELF: a group that puts them away for both keeps the look's own error line open in each, and whoever
+// started the look waits until that is closed, for the clock at every start, and for a search that hangs until it ends)
 // THE PLACE IS THE PROGRAM'S OWN (`vs_c`): the folder that CLAUDE_CONFIG_DIR names where this shell sees that word, with the locks that lie there, and the home's beside it. And the search over every program's words has a bound of its own, some three
 // seconds: to read them one has to wait for each program, and one that hangs on a disk that is away never answers. Past it nobody knows whether such a young one runs, so the file is «unread»
 const EMPTY_HEAD = `vs_c=\${CLAUDE_CONFIG_DIR:-$HOME/.claude}; vs_c=\${vs_c%/}; vs_k=; [ "$vs_c" = "$HOME/.claude" ] || vs_k=$vs_c/sessions
 vs_young() {
-  { { pgrep -f -- "${CLAUDE_SESSION_ID_FLAG}[ =]$RID"; echo end; } & { sleep 3; echo late; } & } 2>/dev/null | while IFS= read -r pid; do [ "$pid" = end ] && break; echo "$pid"; [ "$pid" = late ] && break; done
+  { { pgrep -f -- "${CLAUDE_SESSION_ID_FLAG}[ =]$RID"; echo end; } 2>/dev/null & { sleep 3; echo late; } 2>/dev/null & } | while IFS= read -r pid; do [ "$pid" = end ] && break; echo "$pid"; [ "$pid" = late ] && break; done
 }
 vs_all() {
 for pid in $(vs_young); do [ "$pid" = late ] && { echo LATE; continue; }; [ -e "$HOME/.claude/sessions/$pid.json" ] || { [ -n "$vs_k" ] && [ -e "$vs_k/$pid.json" ]; } || vs_claude_kill "$pid"; done
-[ -z "$vs_k" ] || for f in "$vs_k"/*.json; do
+[ -z "$vs_k" ] || for f in "$vs_k"/[!.]*.json; do
   grep -q "\\"sessionId\\":\\"$RID\\"" "$f" 2>/dev/null || continue; pid=$(basename "$f" .json); vs_claude_kill "$pid"
 done
 `;
@@ -55,7 +56,7 @@ vs_in() {
   echo "$vs_a"
 }
 vs_file() {
-  case "$vs_c" in /*) vs_1=$(vs_in "$vs_c" unread);; *) vs_1=unread;; esac; vs_2=none; [ -z "$vs_k" ] || vs_2=$(vs_in "$HOME/.claude" none)
+  case "$vs_c" in [/]*) vs_1=$(vs_in "$vs_c" unread);; *) vs_1=unread;; esac; vs_2=none; [ -z "$vs_k" ] || vs_2=$(vs_in "$HOME/.claude" none)
   case "$vs_1 $vs_2 $vs_late" in *there*) echo there;; *unread*|*late*) echo unread;; *) echo none;; esac
 }
 vs_all "$@" | {
