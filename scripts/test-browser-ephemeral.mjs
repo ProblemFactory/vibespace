@@ -75,6 +75,7 @@ const B = require('../src/browser-profiles.js');
 const F = require('../src/browser-facts.js');
 const K = require('../src/server/browser-keeper.js');
 const S = require('../src/browser-stream.js');
+const SL = require('../src/server/signal-ledger.js');   // the keeper's own record of whom it signalled
 const TR = require('../src/browser-trace.js');
 const LIMITS = require('../src/keeper-limits.js');
 
@@ -1178,7 +1179,11 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
   // B-1279 (主开发 r8052) and B-a2fc (r16016): every process this section starts is ended by the birth its own stand-in wrote when it
   // started it (the daemon by the program, the wrapper and each chrome by whoever started that one), never by a listing of the machine's
   // processes that opens their environments, and never by a log a leg empties (clear6): each leg ends all it left before the next begins
-  const waitGone = over;   // (a leg that names a bound reads the opposite by it too: a process still running at its end was left running)
+  /** …and what the KEEPER did with a process: gone, or left running. `leftMs` is the time a process it did NOT signal is watched before it is
+   *  «left running». One it did signal (its own ledger says so: the number and the start) is on its way out, however long that takes: it is
+   *  waited for behind the guard, so a machine slow to take a process down is never read as a browser left running */
+  const signalled = (pid) => SL.signalsTo(pid).some((x) => F.sameProcess(pid, x.start));
+  const waitGone = async (pid, leftMs = HANG_MS) => { for (const t0 = Date.now(); alive(pid) && Date.now() - t0 < HANG_MS && (Date.now() - t0 < leftMs || signalled(pid));) await sleep(25); return !alive(pid); };
   const logs6 = [];
   const mk6 = (Kmod, tag, live6, home = HOME6, extra = {}, opts = {}) => { const e = { ...env6, HOME: home, ...extra }; return Kmod.create({ ...socketPlaces(), dataDir: path.join(R6, 'data-' + tag), homeDir: home, env: () => e, serverSetting: (x) => settings[x], liveKeys: () => live6, runtime: F.createBrowserRuntime({ env: e }), facts: F.createBrowserFacts({ env: e }), log: { log: (m) => logs6.push(String(m)), warn: (m) => logs6.push(String(m)), error() { } }, install: false, hubSwitchOf: () => null /* row B-456e U3: section ⑥ runs a hub BEFORE the update (no switch written or believed); a U3 leg passes { hubSwitchOf: undefined } */, ...opts }); };
   const readLock = (d) => { try { const t = fs.readlinkSync(path.join(d, 'SingletonLock')); return Number((/-(\d+)$/.exec(t) || [])[1]) || null; } catch { return null; } };
