@@ -730,7 +730,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     if (hold.held()) { refusedWhy = 'held'; then(null, { atOnce: true, why: 'held' }); return; }
     const arm = armed.has(id) ? armed.get(id) : undefined;
     const fire = fires.has(id) ? JSON.parse(JSON.stringify(fires.get(id))) : undefined;
-    const token = {};
+    const token = { arm, ended: null };   // row B-e6fc: the wait it took off; `ended`: what would have ended that wait, had it stood (noteRecovered, the switch)
     // r11891 F1: GONE IS WHAT THE PRODUCT's OWN KILL MAKES IT — the kill takes the conversation off the hub's list (ws-handler) and calls
     // no forget: a conversation that is no longer the one listed under this id when its record went out (gone, or another session there)
     // is GONE for the put-back and for both not-landed branches — nothing comes back and nothing is written for it (forget() is the
@@ -741,7 +741,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     const gone = () => flying.get(id) !== token || offList();
     // the arm comes back only where nothing armed this conversation again while its record was out (a new wall's arm stands)
     const unnote = () => { if (fire !== undefined) fires.set(id, fire); else fires.delete(id); };   // this call's fire noted, taken back (F1: in memory only, for a conversation gone)
-    const back = () => { if (!armed.has(id)) { if (arm !== undefined) armed.set(id, arm); } unnote(); };
+    const back = () => { if (!armed.has(id) && !token.ended) { if (arm !== undefined) armed.set(id, arm); } unnote(); };
     armed.delete(id);
     noteFired(id, key, kind, Date.now(), origin);
     flying.set(id, token);
@@ -763,6 +763,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
         const sent = landRecordThen(`the wait of ${id} put back`, { tick }, (ok, r2) => { if (!ok) said(r2); finish(); });
         if (!sent) { said(reasonNow()); finish(); }
       };
+      putBack.ended = () => !!token.ended;
       putBack.gone = gone;   // forget() took this conversation's record while it was out, or the kill took it off the list (F1)
       putBack.delivered = () => { if (flying.get(id) === token) flying.delete(id); };
       then(putBack);
@@ -877,6 +878,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     if (!on && hold.held()) goneHeld.add(id);   // r3004: an unread promise of this conversation goes with the switch too
     if (!on) offAt.set(id, Date.now()); else offAt.delete(id);
     if (!on && armed.has(id)) { armed.delete(id); save(); }
+    if (!on && flying.get(id)) flying.get(id).ended = 'switched off';
     // TURNED ON AFTER THE WALL (lane auto-resume-bulk, U1 cure): a session a usage wall already STOPPED is armed on that
     // wall's own stated reset — the card's switch promises «continues by itself when its limit resets», and before this
     // only a wall seen WITH auto-continue on armed anything. A reset that has passed (or none stated) arms nothing: no
@@ -1162,6 +1164,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
         // which calls fireNow for an ARMED session — and that continue plus this one would be two turns for one stop.
         let gate = true, gateP = null;
         session._arFiring = true;
+        own.delete(session);   // row B-e6fc: this continue is a person's
         try {
           if (beforeFire) {
             let timer = null;
@@ -1471,6 +1474,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     // early return below) would never see the proof that the fire worked.
     if (worked) noteFireOutcome(id, true, why);
     const a = armed.get(id);
+    if (!a && worked) endsInFlight(id, why);
     if (hold.held()) goneHeld.add(id);   // r3004: its promise may be one the unread file holds — gone at the lift too (never a stale continue)
     if (!a || a.fired) return;
     // A REMOVED-MEMBER HOLD (the owner's 全B, 2026-09-28) is armed AT the turn end it follows — the turn that
@@ -1484,7 +1488,13 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     emit(id);
   }
 
-  function forget(id) { flying.delete(id); ledgerWaits.delete(id); offAt.delete(id); const had = fires.delete(id); if (armed.delete(id) || had) { save(); } }   // r11646: a record in flight is the conversation's no more
+  /** (row B-e6fc) …the same for a wait that is off while its continue's record is out: what would end it, had it stood, ends it (a turn, a person's message: a reading has nothing to say to it), and `back()` puts none back */
+  function endsInFlight(id, why) {
+    const out = flying.get(id), a = out && !out.ended ? out.arm : null, own = a && a.cause && (a.cause.kind === 'removed-member' || a.cause.kind === 'pool-waits');
+    if (!a || a.fired || (own && why === 'turn completed normally')) return;
+    out.ended = why; log(`[auto-resume] ${id}: its wait ended while its continue was on its way (${why})`); emit(id);
+  }
+  function forget(id) { flying.delete(id); ledgerWaits.delete(id); owedNow.delete(id); offAt.delete(id); const had = fires.delete(id); if (armed.delete(id) || had) { save(); } }   // r11646: a record in flight is the conversation's no more
 
   // ── THE LOOP BREAKER ──────────────────────────────────────────────────────
   /** The identity a fire would land on: the credential SLOT the session's CLI
@@ -1823,6 +1833,30 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     const mine = { a, ...asFired, anew: true, lift: 'picture-old', places: null };
     ledgerWaits.set(id, mine); setImmediate(() => { if (ledgerWaits.get(id) === mine) askHeld([[id, mine]]); });
   }
+  /** (row B-e6fc, 主开发 r19515) AN IMMEDIATE CONTINUE WHOSE RECORD DID NOT REACH THE DISK in its bound (or that came while this file was not read) has no later ask of its own: its moment
+   *  was a pool's move, a reading, and its wait may be hours long. The first tick after the storage answered asks it again, once, as it was asked, while the wait and the stop it is for
+   *  stand; where that wait's own time has come, that alone asks. In memory: a restart finds the wait on the disk */
+  const own = new WeakSet();   // the conversations whose newest continue on its way is the hub's own (asksItself)
+  const owedNow = new Map();   // id → { a: the arm, stopAt: the stop it was asked for, …the ask }
+  const stopAtOf = (id) => { const s = activeSessions.get(id); return (s && s._stoppedBy && s._stoppedBy.at) || null; };
+  /** another stop stands than the one an ask was for (none standing is `outlived`'s to judge: a pool that waits no more clears its own) */
+  const otherStop = (id, at) => { const now = stopAtOf(id); return now != null && now !== at; };
+  const oweNow = (id, a, fire) => { if (fire.kind === 'now' && a && armed.get(id) === a && !otherStop(id, fire.stopAt)) owedNow.set(id, { a, ...fire }); };
+  const owes = (id) => { const f = owedNow.get(id); return !!(f && f.a === armed.get(id)) || !!owedToLanding(id); };
+  function askOwedNow(due) {
+    if (!owedNow.size || hold.held()) return;
+    let unwritten = null; try { const W = writer(); unwritten = typeof W.whyNotDurable === 'function' ? W.whyNotDurable(file) : null; } catch { unwritten = null; }
+    for (const [id, f] of [...owedNow]) {
+      const session = activeSessions.get(id);
+      const over = !session ? 'the conversation ended' : armed.get(id) !== f.a || f.a.fired ? 'its wait is over, or another one' : otherStop(id, f.stopAt) ? 'it stopped anew since' : !mayGoOn(id, session) ? 'it is switched off' : due.has(id) ? 'the time of its wait has come' : null;
+      if (over) { owedNow.delete(id); log(`[auto-resume] ${id}: the continue that is owed since its record did not land is not asked again (${over})`); continue; }
+      if (unwritten || session._isStreaming || session._arFiring || session._moveHold || owedToLanding(id)) continue;
+      owedNow.delete(id);
+      try { askAgain(id, session, f); } catch (e) { log(`[auto-resume] ${id}: the continue asked again threw (${(e && e.code) || 'failed'})`); }
+    }
+  }
+  /** a continue kept as it was asked (`f`: its arm `a`, …the ask) is asked again: by the engine's queue where that asked it, else here */
+  function askAgain(id, session, f) { if (f.requeue) f.requeue(); else attemptFire(id, session, f.a, f.kind, f.why, f.cause, f.origin, { ...(f.whyJournal ? { whyJournal: f.whyJournal } : {}), ...(f.anew ? { anew: true } : {}) }); }
   const endsUnsent = (id, f) => log(`[auto-resume] ${id}: the conversation ended while its continue was held (${f.lift}): the continue ends with it, nothing was sent`);
   const owedToLanding = (id) => { const w = ledgerWaits.get(id); return !!w && w.a === armed.get(id) && { why: w.lift, places: w.places }; };   // → false, or the hold it waits for
   function ledgerLanded({ whys = [], places = null } = {}) {
@@ -1834,8 +1868,9 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       const session = activeSessions.get(id), a = armed.get(id);
       if (!session && a && a === f.a) endsUnsent(id, f);
       if (!session || !a || a !== f.a || a.fired || !mayGoOn(id, session) || session._isStreaming) continue;
+      if (otherStop(id, f.stopAt)) { log(`[auto-resume] ${id}: the continue that was held (${f.lift}) is not asked (it stopped anew since)`); continue; }
       if (session._arFiring && !f.behind) { const next = { ...f, behind: true }; ledgerWaits.set(id, next); setImmediate(() => { if (ledgerWaits.get(id) === next) askHeld([[id, next]]); }); continue; }   // the ask that was refused is still being put away in this turn of the loop: behind it, once
-      try { if (f.requeue) f.requeue(); else attemptFire(id, session, a, f.kind, f.why, f.cause, f.origin, { ...(f.whyJournal ? { whyJournal: f.whyJournal } : {}), ...(f.anew ? { anew: true } : {}) }); } catch (e) { log(`[auto-resume] ${id}: the continue asked at the lift of its hold threw: ${(e && (e.code || e.name)) || 'error'}`); }
+      try { askAgain(id, session, f); } catch (e) { log(`[auto-resume] ${id}: the continue asked at the lift of its hold threw: ${(e && (e.code || e.name)) || 'error'}`); }
     }
   }
   let offGateFree = require('./spend-guard.js').onGateFree(ledgerLanded);   // its off handle, taken at stop()
@@ -1916,14 +1951,14 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     return true;
   }
   function attemptFire(id, session, a, kind, why, cause = null, origin = null, { claim = false, pressed = null, on = null, out = null, tick = null, refused = null, whyJournal = null, requeue = null, anew = false } = {}) {
-    const now = Date.now();
+    const now = Date.now(), stopAt = stopAtOf(id);   // row B-e6fc: the stop this ask is for
     // B-9a24 U1: the press's test notes ONE press row (its ask, its charge, its end) — never the single road's counted stamp
     const pressId = pressed ? `rc-${pressed.reqId || 0}-${now.toString(36)}` : null;
     const pressPaid = pressed && isPress(pressed) ? reasonOf(pressed) : null;   // the attended reason, selected on the press that asked (its ask, its re-ask, its charge, its press row)
     let pressNoted = false, pressEnded = false;
     const pressEnd = (n) => { if (pressNoted && !pressEnded && notePressEnd) { pressEnded = true; try { notePressEnd(pressId, n); } catch (e) { log('[auto-resume] recording the press end failed: ' + e.message); } } };
     // r3004: the loop-breaker's memory unread = «assume it was broken» — no automatic continue on a guess: it waits (the arm stays)
-    if (hold.held()) { if (!heldSaid.has('fire:' + id)) { heldSaid.add('fire:' + id); log(`[auto-resume] ${id}: not continued — ${hold.words()}`); } return false; }
+    if (hold.held()) { if (!heldSaid.has('fire:' + id)) { heldSaid.add('fire:' + id); log(`[auto-resume] ${id}: not continued — ${hold.words()}`); } if (!pressed) oweNow(id, a, { kind, why, cause, origin, whyJournal, requeue, anew, stopAt }); return false; }
     if (outlived(session, a)) { noteRecovered(id, 'its stop is over: a turn ran after the promise', { worked: false }); return false; }   // r3196 (1): never a continue into a conversation that went on
     if (session._arFiring) return false;   // a gate is already running for this session (also breaks fireNow ⇄ beforeFire re-entry)
     // THE FOLDER'S STORAGE DOES NOT ANSWER (U3 cure 3 — 主开发's law): every read the cap allows is out and none returned, and THIS
@@ -1948,7 +1983,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     // work, and the identity the continue actually LANDS on must be checked
     // again once the gate has had its say.
     if (pressed && !pressSpend(id, session, ident, pressPaid, out)) return false;   // B-9a24 U1: the press's test asks the attended door
-    const asFired = { kind, why, cause, origin, whyJournal, requeue, anew };   // what the ledger's landing asks again (waitForLedger)
+    const asFired = { kind, why, cause, origin, whyJournal, requeue, anew, stopAt };   // what the ledger's landing asks again (waitForLedger)
     const probe = {};
     if (!pressed) { if (!spendOk(id, session, ident, kind, probe, { hold: false, arm: a })) { waitForLedger(id, probe, asFired); pressRefused(id, session, a, probe); return false; } }
     if (pressPaid && notePress) { try { notePress(pressId, 1, pressPaid.spendReason); pressNoted = true; } catch (e) { log('[auto-resume] recording the press failed: ' + e.message); } }
@@ -1957,8 +1992,9 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     const declined = () => { if (noteDelivered) { try { noteDelivered(id, false); } catch { } } return false; };
     const deliver = () => {
       const a2 = armed.get(id);
-      if (!a2 || a2.fired || a2.resetsAt !== a.resetsAt) return declined();   // re-armed/disarmed while gating
-      if (session._isStreaming) return declined();                            // it started working while we gated
+      // re-armed/disarmed while gating, or it started working while we gated: said (row B-e6fc: a conversation that was moved stood there for a minute, and the journal held no word of it)
+      const other = !a2 || a2.fired ? 'its wait is over' : a2.resetsAt !== a.resetsAt ? `it waits anew, for ${new Date(a2.resetsAt).toISOString()}` : session._isStreaming ? 'it runs a turn of its own' : otherStop(id, stopAt) ? 'it stopped anew since it was asked' : null;
+      if (other) { log(`[auto-resume] ${id}: its continue was not sent (${other})`); return declined(); }
       // THE IDENTITY IS RE-RESOLVED HERE, after the gate (round 2). The gate
       // is `beforeAutoResumeFire`, which runs maybePoolAutoSwitch and can
       // RE-POINT this session's credential link — so the identity resolved
@@ -2040,7 +2076,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
         recordBeforeDelivery(id, key2, kind, origin, tick, (putBack, refusal) => {   // (its session handed last: F1; `refusal` never shadows the fire's own `why`)
          putBackOf = putBack;
          try {
-          if (!putBack) { tickLeft(id, tick, 'record'); if (!(refusal && refusal.atOnce)) log(`[auto-resume] ${id}: the record of this continue could not be written to auto-resume.json — nothing was sent (tried again later)`); giveBack(); close(false); return; }
+          if (!putBack) { tickLeft(id, tick, 'record'); if (!(refusal && refusal.atOnce)) log(`[auto-resume] ${id}: the record of this continue could not be written to auto-resume.json — nothing was sent (tried again later)`); giveBack(); if (!pressed) oweNow(id, a2, asFired); close(false); return; }
           // r11646: EVERY CHECK deliver() made before the record is made again right before the delivery — the hub's stop (the exit never
           // delivers: its flush writes the put-back), the conversation gone (forget took its record: nothing put back), a new arm for it,
           // a turn of its own (the person's send), the person's switch, and the account the spend was authorized on
@@ -2049,6 +2085,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
             if (putBack.gone() || activeSessions.get(id) !== session) return 'gone';
             if (armed.has(id)) return 're-armed';
             if (session._isStreaming || outlived(session, a2)) return 'its-own-turn';
+            if (putBack.ended() || otherStop(id, stopAt)) return 'its-own-turn';   // row B-e6fc: a turn ran while its record was out, and stopped at the limit too
             if (session._moveHold) return 'being-moved';   // round 425: its doors are held while it moves to another account (src/server/conversation-move.js)
             if (inMemoryOnly(a2) && session._turnPersonStop === true) return 'person-stop';   // round 425: a person's Stop while a landed move's own continue was on its way
             if (!mayGoOn(id, session, a2)) return 'switched-off';
@@ -2118,6 +2155,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     // still stands, it is the gate that is unavailable, and the next tick
     // (30 s) asks again.
     session._arFiring = true;
+    if (pressed) own.delete(session); else own.add(session);
     let gate = true;
     try { gate = on ? (beforeClaim ? beforeClaim(id, session, { claimOn: on }) : false) : beforeFire ? beforeFire(id, session, tick ? { tick } : undefined) : true; }   // r6130: the tick's context rides to the gate's stamp · B-9a24 U1: the press's test is judged by ITS OWN gate (none wired ⇒ not sent)
     catch (e) { gateFailedClosed(id, 'threw', e); gate = false; }
@@ -2286,6 +2324,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       if (owedToLanding(id)) continue; ledgerWaits.delete(id);   // B-574d: owed to the spend ledger's landing, never asked by the clock
       if (attemptFire(id, session, a, 'timed', null, null, null, { tick: tickCtx })) fired++;
     }
+    askOwedNow(new Set(dueNow.map(([id]) => id)));   // (not counted: each is an immediate one)
     return fired;
   }
 
@@ -2347,6 +2386,10 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
   function armedIds() { return [...armed.keys()]; }
   // B-9a24 U2b (主开发 r6397 (b)): the WAIT a queued continue was asked for — its arm's own instant; a person's press spends it, a person's
   // message ends it, a new arm is another — so a queued entry starts no second continue
+  /** (row B-e6fc) does this conversation go on already: a turn ran since its stop, or its continue was delivered */
+  const goesOn = (id) => outlived(activeSessions.get(id), armed.get(id) || (flying.get(id) || {}).arm);   // (its wait, also while a record has it off)
+  /** …is a continue on its way that the hub asks by itself: none of a person's (one press, or many at once), after which nothing may go on that the person stopped or that was passed over */
+  const asksItself = (id) => { const s = activeSessions.get(id); return !!(s && s._arFiring && own.has(s)); };
   function armStamp(id) { const a = armed.get(id); return a && !a.fired ? (Number(a.at) || 0) : null; }
   // …and the breaker's own word on an immediate continue NOW (canFire, as fireNowOnClaim asks it before a press): the release's wake fire
   // was refused at once there, so a queue never holds a continue the breaker refuses
@@ -2373,13 +2416,13 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     timer = setInterval(() => { try { tick(); } catch (e) { log('[auto-resume] tick failed: ' + e.message); } }, TICK_MS); tickBase = Date.now();
     if (timer.unref) timer.unref();
   }
-  const stop = () => { if (timer) { clearInterval(timer); timer = null; } if (offGateFree) { offGateFree(); offGateFree = null; } ledgerWaits.clear(); hold.stop(); };
+  const stop = () => { if (timer) { clearInterval(timer); timer = null; } if (offGateFree) { offGateFree(); offGateFree = null; } ledgerWaits.clear(); owedNow.clear(); hold.stop(); };
   /** 主开发 r7418 (4): THE TICK THAT FIRES AN ARM DUE AT `after` — a timed continue goes at the first tick on or after its time (TICK_MS
    *  grain), so a near arm stated at that tick says the minute it really goes → ms | null (no tick running) */
   const tickAt = (after) => (timer && tickBase ? tickBase + Math.max(0, Math.ceil((Number(after) - tickBase) / TICK_MS)) * TICK_MS : null);
 
   return {
-    armIfEnabled, noteRecovered, forget, setEnabled, statusFor, enabledFor, firesOutOn, firePendingMs: FIRE_PENDING_MS, fireNow, fireNowOnClaim, armedIds, armStamp, owedToLanding, tickAt, breakerSays, sayRefusal, tick, start, stop, CONTINUE_PROMPT, continuePromptFor,
+    armIfEnabled, noteRecovered, forget, setEnabled, statusFor, enabledFor, firesOutOn, firePendingMs: FIRE_PENDING_MS, fireNow, fireNowOnClaim, armedIds, armStamp, goesOn, owes, asksItself, owedToLanding, tickAt, breakerSays, sayRefusal, tick, start, stop, CONTINUE_PROMPT, continuePromptFor,
     refreshStatus: (id) => emit(id), // lane cli-self-measure: a check that ended re-says every armed conversation's status (its chip drops «checking»)
     bulkCounts, setEnabledAll, stoppedPlan, resumeBatch, batchStatus, stopBatch, canTry, // canTry: 主开发 r8829 (8), the reset mark's pick // lane auto-resume-bulk: the two bulk acts + the plan the dialog shows first
     noteQuotaReading, // the fresh-window edge: a reading that says the wall is gone continues the session NOW

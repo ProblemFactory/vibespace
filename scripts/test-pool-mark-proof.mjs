@@ -1336,7 +1336,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
           return { armed, fired, row: rowOf(v), memTried: !!(m && Number(m.triedAt) > 0), notDelivered: v.said('notDelivered') };
         } finally { st.persisted = realP; letGo(false); try { ar1.stop(); } catch { } }
       };
-      const exitUntold = copyOf('src/server/auto-resume.js', AR_SRC0, 'typed-exit-untold', [['      if (session._isStreaming) return declined();', '      if (session._isStreaming) return false;   /* RED: the exit as it stood */']]);
+      const exitUntold = copyOf('src/server/auto-resume.js', AR_SRC0, 'typed-exit-untold', [['its continue was not sent (${other})`); return declined(); }', 'its continue was not sent (${other})`); return false;   /* RED: the exit as it stood */ }']]);
       const tf = await typedFirst(AR), tfR = exitUntold ? await typedFirst(exitUntold) : null;
       ck(`mark proof (r9062 (6)) auto-resume's single fire, its gate let go, then the person typed before the delivery: the try ends AT ONCE «not tried», its fact given back, said once (${J(tf)})`,
         !!tf && tf.armed && tf.fired === true && !!tf.row && tf.row.kind === 'not-run' && tf.row.why === 'not-delivered' && !tf.memTried && tf.notDelivered === 1);

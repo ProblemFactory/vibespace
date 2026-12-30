@@ -209,9 +209,9 @@ function mkWorld({ auto = true, hot = true, host = null, withFireNow = true, new
   // NEW has NO cache file at all — "no usage data", exactly the arm reason
 
   const sessions = new Map();
-  const notices = [], notes = [], fired = [], wsSent = [], heldGates = new Map();
+  const notices = [], notes = [], fired = [], wsSent = [], heldGates = new Map(), arLines = [];   // arLines: auto-resume's own journal, printed where a leg finds no continue (row B-e6fc: the one time (e) was red, nothing said why)
   const ar = createAR({
-    dataDir, activeSessions: sessions, serverSetting: () => true, log: () => { },
+    dataDir, activeSessions: sessions, serverSetting: () => true, log: (l) => { arLines.push(String(l)); },
     notify: (id, s2, text) => notes.push({ id, text }),
     sendToSession: (id, s2, text, carried) => { fired.push({ id, text, note: carried && carried.note || null }); return true; },   // 2.369.97: the cause rides the prompt (one card per continue)
     // B-2e0b's placement: a held id's PRE-FIRE GATE answers only once released — the real window between the edge's decision and the send
@@ -264,7 +264,7 @@ function mkWorld({ auto = true, hot = true, host = null, withFireNow = true, new
 
   const w = {
     root, dataDir, am, eng, ar, sessions, A, B, P, FISH, PANDY, NEW, R5, R7,
-    notices, notes, fired, wsSent, cacheDir, readCache, writeCache, spent, probes, login,
+    notices, notes, fired, wsSent, arLines, cacheDir, readCache, writeCache, spent, probes, login,
     coldRestarts: () => wsSent.filter((p2) => /"type":"pool-auto-switched"/.test(String(p2))).length,
     setProbeAnswer: (f) => { probeAnswer = f; },
     // B-2e0b's placement: this conversation's pre-fire gate answers only once released — the async gate resolving late, placed
@@ -1275,6 +1275,8 @@ console.log('\n§8 half ② fires only the conversations nothing could move (r2)
     let halfK = 0;
     for (; halfK < 400 && !(w.linkOf(w.A._webuiId) === w.NEW && w.fired.length >= 1); halfK++) await tick(20);
     console.log(`  · half ①'s own continue: link ${w.linkOf(w.A._webuiId) === w.NEW ? 'moved' : 'NOT moved'}, ${w.fired.length} delivered after ${Date.now() - halfT0} ms${halfK >= 400 ? ' — at the bound (400 looks of 20 ms)' : ''}`);
+    await quiet(w.eng, [w.A, w.B], w.ar, 'half one\'s own continue');   // the timing unit: a second continue would be in flight or queued there
+    if (w.fired.length !== 1) for (const l of w.arLines) console.log('  · ' + l.slice(0, 240));
     ok('half ① moved the link and fired it ITSELF, so half ② stands down and names why',
       w.linkOf(w.A._webuiId) === w.NEW && r.fired.length === 0 && r.skipped[0]?.why === 'the wake moved it', JSON.stringify(r));
     ok('…and EXACTLY ONE continue was delivered, worded as the pool switch it was',

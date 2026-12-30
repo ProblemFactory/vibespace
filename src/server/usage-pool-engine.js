@@ -982,14 +982,22 @@ function offerWalk(member) {
 function paceContinue(id, member, kind, why, cause, whyJournal = null, answered = null) {
   const ar = getAutoResume();
   let stamp = null; try { stamp = ar && typeof ar.armStamp === 'function' ? ar.armStamp(id) : null; } catch { stamp = null; }
-  if (stamp == null) return false;
+  // row B-e6fc: A MOVE WHILE A CONTINUE OF IT IS ON ITS WAY (its gate, its record: that takes the wait off): that one may not be sent (its record landed for the account it leaves), and
+  // then this move's own is asked behind it, once, for the same stop. Of several moves the last one
+  const behind = () => {
+    if (kind !== 'move' || cause) return;
+    const s0 = activeSessions.get(id), had = _movesBehind.has(id); if (!s0 || getAutoResume()?.asksItself?.(id) !== true) return;   // (never behind a person's: what they stopped, or what was passed over, stays so)
+    _movesBehind.set(id, { s0, at: had ? _movesBehind.get(id).at : stopAtOf(s0), ask: [member, kind, why, cause, whyJournal] });
+    if (!had) behindItsContinue(id, s0, () => { const m = _movesBehind.get(id); _movesBehind.delete(id); if (m && activeSessions.get(id) === m.s0 && !otherStop(m.s0, m.at) && paceContinue(id, ...m.ask)) offerNext(); });
+  };
+  if (stamp == null) { behind(); return false; }
   // 主开发 r8421 (d): A STOP BOOKED ON NO ACCOUNT HAS ONE TRY — the POOL's OWN MOVE, once, at its first refusal (in the place of the timed
   // try: its continue spends that wait), through the guard and the breaker; else the time its refusal stated, else a person's Continue.
   // Any other ask of this queue (a wake, a second move) is held while its row is open (_unknownWalls: a turn that completes or a wall
   // placed on an account ends it); a second refusal in a row stops it for a person. A person's own press or message never asks here
   const uwRow = _unknownWalls.get(id), oneTry = !!(uwRow && kind === 'move' && uwRow.n === 1 && !uwRow.moved);
   if (uwRow && !oneTry) { if (!uwRow.said) { uwRow.said = true; console.log(`[auto-resume] ${id}: no continue queued on the pool's ${kind} — its stop was a refusal booked on no account (${uwRow.n >= 2 ? 'two in a row: stopped for a person' : uwRow.moved ? 'its one try was the pool\'s own move' : 'its one try is the pool\'s own move or the time it stated'})`); } return false; }
-  { const s0 = activeSessions.get(id); if (s0 && s0._arFiring) return false; }   // its continue is in flight now: nothing to queue (attemptFire's own interlock)
+  { const s0 = activeSessions.get(id); if (s0 && s0._arFiring) { behind(); return false; } }   // its continue is in flight now: nothing to queue (attemptFire's own interlock)
   // the breaker refuses it now: the release's fire was refused at once — and SAID (r6432 (1)) through the fire road's own naming (the
   // journal line; once a window the conversation's own line), by THIS one judgement (r6465): sayRefusal hands the road this verdict, so
   // it can only say it — never fireNow, which would ask the breaker again and could start a continue around the queue
@@ -1013,6 +1021,18 @@ function askQueued(q, s, requeue) {
   const drop = stamp == null || stamp !== q.stamp ? 'its wait is not the one it was queued for' : s._moveHold ? 'it is being moved to another account' : q.cause === 'bound-move' && s._turnPersonStop === true ? 'a person pressed Stop' : s._isStreaming ? 'it is running a turn' : s._arFiring ? 'a continue of it is already in flight — if that one is refused, its wait and its timed continue stand' : known && on !== q.member ? 'it lands on another account now' : cold ? 'its pool is cold now — its wait and its timed continue stand' : null;   // r6484 (4): a pool turned cold AFTER the move gets no cold restart — its own timed continue stays its road
   if (drop) { console.log(`[auto-resume] ${q.id}: its queued continue was dropped at its turn (${drop})`); return null; }
   return { fired: !!ar.fireNow(q.id, q.why, { cause: q.cause, requeue, ...(q.whyJournal ? { whyJournal: q.whyJournal } : {}) }) };
+}
+const _movesBehind = new Map();   // conversation → its last move while a continue of it is on its way
+const stopAtOf = (s) => (s && s._stoppedBy && s._stoppedBy.at) || null, otherStop = (s, at) => { const now = stopAtOf(s); return now != null && now !== at; };   // (none standing: auto-resume's `goesOn` judges that)
+/** (row B-e6fc, 主开发 r19515) `then` once the continue of this conversation that is on its way (its place in the queue, its gate, its record, or owed since that did not land) has ended →
+ *  false: none is, nothing waits. A wait set anew meanwhile is another one than the continue set out with: it would not be sent */
+function behindItsContinue(id, session, then) {
+  if (!session || activeSessions.get(id) !== session) return false;
+  const soon = session._arFiring || _offerQueue.some((q) => q.id === id);
+  if (!soon && !getAutoResume()?.owes?.(id)) return false;
+  const t = setTimeout(() => { if (!behindItsContinue(id, session, then)) then(); }, soon ? OFFER_POLL_MS : OFFER_POLL_MS * 8); if (t.unref) t.unref();   // (what is owed waits for a storage: minutes, or more)
+  if (session._arFiring && !getAutoResume()?.asksItself?.(id)) _movesBehind.delete(id);   // (a person's own is on its way now: a move asks nothing behind that)
+  return true;
 }
 function offerNext() {
   if (_offerBusy) return;
@@ -5906,6 +5926,35 @@ function ladderGiveUp(L, n) {
   const asked = Number.isFinite(L.reads) ? L.reads : n;   // the follow (page V6): the reads ASKED, not the rungs counted
   for (const [id] of L.ids) console.log(asked > 0 ? `[wall] ${id}: no reset time after ${asked} probes — giving up (manual resume needed)` : `[wall] ${id}: no reset time known and no probe could be made — giving up (manual resume needed)`);   // r6226 (e): said true when no read was made
 }
+/** ONE CONVERSATION OF A LADDER, JUDGED on what its account's read says now → true: its wait is set by it, and it leaves the ladder; false: nothing is known yet, the ladder keeps it */
+function ladderJudges(id, { session, scope, model }) {
+  const ar = getAutoResume(), v = quotaVerdictFor(scope, { model, session });
+  // the fire's last check, asked here too (acceptance r4): a pool usable only through a member the link did not move
+  // to is no «usable again» — that near-arm re-ran the gate into the same hold. The link's member decides
+  const lv = v.usable === true ? linkHold(session, scope, model, v, Date.now()) : null;
+  if (lv) { if (lv.blockedUntil > Date.now()) { ar?.armIfEnabled?.(id, session, lv.blockedUntil, lv.reason, { cause: withChecking(armCauseFor(lv, null, null, 0), session) }); return true; } return false; }
+  if (v.usable === true) { ar?.armIfEnabled?.(id, session, Date.now() + 45000, 'account usable again'); return true; }
+  if (v.blockedUntil > Date.now()) { ar?.armIfEnabled?.(id, session, v.blockedUntil, v.reason, { cause: withChecking(armCauseFor(v, null, null, 0), session) }); return true; }
+  return false;
+}
+/** (row B-e6fc) A LADDER's READ SETS NO WAIT BESIDE A CONTINUE → 'gone': this conversation goes on already (its continue was delivered, a person wrote), the ladder has nothing for it;
+ *  'behind': its continue is on its way (or owed): the ladder keeps it, on the disk too, and it is judged on that read when the continue has ended; null: neither, it is judged now */
+function goesOnAlready(id, x, key) {
+  const s = x.session, ar = getAutoResume(); if (!s || activeSessions.get(id) !== s || !ar || typeof ar.goesOn !== 'function') return null;
+  if (ar.goesOn(id) === true) return 'gone';
+  if (x.behind) return 'behind';
+  const at = stopAtOf(s);
+  x.behind = behindItsContinue(id, s, () => {
+    x.behind = false;
+    const L = _ladders.get(String(key)); if (!L || L.ids.get(id) !== x) return;   // (it stopped anew, or a read has judged it since)
+    const over = activeSessions.get(id) !== s || ar.goesOn(id) === true || otherStop(s, at) || s._isStreaming || s._turnPersonStop === true;   // sent, gone, stopped anew, or a turn runs: its end says what comes next
+    try { if (!over && !ladderJudges(id, x)) { if (!L.timer && !L.gaveUp && !L.reading) scheduleWallProbe(s, x.scope, x.model, 1, { once: true }); return; } } catch (e) { console.warn(`[wall] ${id}: its account could not be judged behind its continue (${(e && e.code) || 'failed'})`); return; }
+    L.ids.delete(id);
+    if (!L.ids.size && !L.reading) { if (L.timer) clearTimeout(L.timer); _ladders.delete(String(key)); }   // (a rung whose read is out ends it itself)
+    ladderSaved(String(key));
+  });
+  return x.behind ? 'behind' : null;
+}
 async function ladderRung(target) {
   const L = _ladders.get(target);
   if (!L || L.gaveUp || L.reading) return;   // r5863: a given-up ladder (or a rung already reading) returns at once
@@ -5938,19 +5987,10 @@ async function ladderRung(target) {
   // B-5279: the door refused by the row — this ladder asks NO MORE (a known reset still arms the continue below, as ever);
   // with none, the conversation waits for a person and is TOLD, once, in its own view (readsOffStop)
   const readsOff = !!(pr && pr.refused);
-  const ar = getAutoResume();
   for (const [id, x] of [...L.ids]) {
-    const { session: s1, scope, model } = x;
     try {
-      const session = s1;
-      const v = quotaVerdictFor(scope, { model, session });
-      // the fire's last check, asked here too (acceptance r4): a pool usable only through a member the link did not move
-      // to is no «usable again» — that near-arm re-ran the gate into the same hold. The link's member decides
-      const lv = v.usable === true ? linkHold(session, scope, model, v, Date.now()) : null;
-      if (lv) { if (lv.blockedUntil > Date.now()) { ar?.armIfEnabled?.(id, session, lv.blockedUntil, lv.reason, { cause: withChecking(armCauseFor(lv, null, null, 0), session) }); L.ids.delete(id); continue; } if (readsOff) { readsOffStop(session, scope, pr.refused); L.ids.delete(id); } continue; }
-      if (v.usable === true) { ar?.armIfEnabled?.(id, session, Date.now() + 45000, 'account usable again'); L.ids.delete(id); continue; }
-      if (v.blockedUntil > Date.now()) { ar?.armIfEnabled?.(id, session, v.blockedUntil, v.reason, { cause: withChecking(armCauseFor(v, null, null, 0), session) }); L.ids.delete(id); continue; }
-      if (readsOff) { readsOffStop(session, scope, pr.refused); L.ids.delete(id); continue; }
+      const on = goesOnAlready(id, x, target); if (on) { if (on === 'gone') L.ids.delete(id); continue; }
+      if (ladderJudges(id, x)) L.ids.delete(id); else if (readsOff) { readsOffStop(x.session, x.scope, pr.refused); L.ids.delete(id); }
     } catch (e) { console.warn('[wall] probe failed:', e.message); }
   }
   if (!L.ids.size) { _ladders.delete(target); ladderSaved(target); return; }
@@ -5978,12 +6018,16 @@ function ladderHearsFiled({ key } = {}) {
       // re-checks on the filed reading and joins that account's ladder)
       if (!x.session) x.session = activeSessions.get(id) || null;   // a resumed ladder's conversation, back since the restart
       if (!activeSessions.has(id) || (ar && typeof ar.enabledFor === 'function' && !ar.enabledFor(x.session)) || ladderTargetOf(x.session, x.scope) !== String(key)) { L.ids.delete(id); continue; }
+      const on = goesOnAlready(id, x, key); if (on === 'gone') { L.ids.delete(id); continue; }
       const v = quotaVerdictFor(x.scope, { model: x.model, session: x.session });
+      if (on) { if (v.usable === true ? !linkHold(x.session, x.scope, x.model, v, Date.now()) : v.blockedUntil > Date.now()) changed = true; continue; }   // (its own check judges it)
       if (v.usable === true && !linkHold(x.session, x.scope, x.model, v, Date.now())) { ar?.armIfEnabled?.(id, x.session, Date.now() + 45000, 'account usable again'); L.ids.delete(id); changed = true; }
       else if (v.blockedUntil > Date.now()) { ar?.armIfEnabled?.(id, x.session, v.blockedUntil, v.reason, { cause: withChecking(armCauseFor(v, null, null, 0), x.session) }); L.ids.delete(id); changed = true; }
     } catch { }
   }
-  if (changed || !L.ids.size) { _ladders.delete(String(key)); ladderSaved(String(key)); if (changed) console.log(`[wall] ${journalWordOf(String(key))}: a filed reading changed the verdict after the probes gave up — the account's waits are judged again`); }
+  if (changed) for (const [id, x] of [...L.ids]) if (!x.behind) L.ids.delete(id);   // (one whose continue is on its way is judged behind that: the ladder stays for it…)
+  if (changed && L.ids.size) { _ladders.set(String(key), { rung: 1, timer: null, ids: L.ids, nextAt: Date.now() + WALL_PROBE_BACKOFF[1], gaveUp: false }); ladderSaved(String(key)); }   // (…as a new one: its give-up is over, and who joins it is read for)
+  if (changed || !L.ids.size) { if (!L.ids.size) { _ladders.delete(String(key)); ladderSaved(String(key)); } if (changed) console.log(`[wall] ${journalWordOf(String(key))}: a filed reading changed the verdict after the probes gave up — the account's waits are judged again`); }
 }
 usageWrite.onLanesRead(ladderHearsFiled);   // a SET of listeners (onReading holds ONE: the proof's)
 /** r5806 (law A): A HOLD IS A DECISION WITH A TIME — a gate that refuses a due arm and knows no reset joins the account's ladder (never
