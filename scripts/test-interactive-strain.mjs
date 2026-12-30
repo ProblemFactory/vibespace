@@ -45,6 +45,8 @@ await inGroups([
     ok(rows.some((x) => /^x+$/.test(x)) && k.type === 'pressed' && a.has(/^stopped$/), 'who begins to look in the middle of it gets a whole screen; one who is gone again in the same moment holds nothing up: the program goes on, and reads its key', [rows.length, k]);
   }, caught('opens', ...SLOWLY, LESS)),
   () => world('red-opens', async (a) => { a.t.leaves(); a.write('f'); await full(a); a.t.looks(); const n = await fact(a, 'the program is let go on'); ok(n > 0, `RED: nothing is owed to who begins to look: the program is let go on while a screen is wanted and ${n} pieces lie unread (the wrapper waits until none does)`, n); }, caught('red-opens', ...SLOWLY, HALF, ['wantsSnapshot = true; owed ||= now();', 'wantsSnapshot = true;', 'nothing is owed'],
+    // (it goes on reading when the screen is wanted, however late that word comes; and let go on below 65536 letters, there lie fifteen pieces at the least)
+    ['still = () => ', "still = () => (fs.existsSync(`${journalFile}.full`) && !wantsSnapshot && !fs.existsSync(`${journalFile}.fact`)) || ", 'it stands still until a screen is wanted, too'],
     ['{ paused = false; child.resume(); }', "{ paused = false; if (wantsSnapshot && !fs.existsSync(`${journalFile}.fact`)) fs.writeFileSync(`${journalFile}.fact`, String(unread)); child.resume(); }", 'how much lay unread as it was let go on'])),
   () => world('behind', async (a) => {
     const old = a.t.shown().rev; a.t.leaves(); a.write('f'); await full(a); const from = Date.now(), q = await a.t.session.play(waits('never', [], 300)), ms = Date.now() - from, was = await a.key('l', old), k = await a.key('s');
