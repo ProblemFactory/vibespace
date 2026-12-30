@@ -80,7 +80,7 @@ const looks = await world('looks', ASK, async (a) => {
   await a.until(() => a.dialog(), 'the question'); await a.rest(); ok(same(page, a) && page.screen().broken === 0 && page.screen().rows.some((r) => r === SECRET_ROW), 'and the page has the same screen, put together from changes', [page.screen(), a.screen()]);
   ok(page.of('interactive-screen').some((f) => f.frame.type === 'rows'), 'changes alone, not the whole screen again');
   ok(JSON.stringify([away.of('interactive-screen').length, gone.of('interactive-screen').length]) === JSON.stringify(were), 'who looked away, or closed, got nothing more', were);
-  ok(half.state().looking === 4, 'two pages and the bench’s two look', half.state().looking);
+  ok(half.state().looking === 4, 'two pages and the bench’s two look', { looking: half.state().looking, frames: Object.fromEntries(Object.entries({ page, other, away, gone }).map(([n, p]) => [n, p.of('interactive-screen').length])), bench: [a.terminal.shown(), a.terminal.follower.shown].map((s) => s && s.rev) });
 
   const plan = half.play([{ stands: [], write: [], then: [{ nowhere: SECRET_ROW, how: 'is' }], ms: 60000 }], 'p-long'), [busy, behind] = await Promise.all([page.keys('1'), page.keys('2')]); ok(busy.code === 'playing' && behind.code === 'behind', 'while VibeSpace types itself, a person’s key is refused by name, and the one typed behind it with it', [busy, behind]); half.halt('p-long'); await plan;
   await page.keys('1'); await page.keys('\r'); await a.until(() => a.came('Stop').length, 'the answer'); await a.rest(); ok(a.has(/^ran-Y$/), 'a person’s digit and Enter answer the question', a.screen());
