@@ -315,7 +315,7 @@ function judgedPath(want, { what = 'a screenshot', link = false } = {}) {
   const physical = parent === '/' ? '/' + name : `${parent}/${name}`;
   const roots = [...(sessionDir() ? spellingsOf(sessionDir()) : []), ...spellingsOf(shotDirPath())];
   const v = shotOutVerdict(want, [path.resolve(raw), physical], { homes: SHOT_HOMES, dataDirs: SHOT_DATA_DIRS, roots, checkouts: checkoutsAmong([path.resolve(raw), physical]), what });
-  if (v) return what === 'a screenshot' ? v : { ...v, remedy: 'name a file under the project or /tmp' };
+  if (v) return what === 'a screenshot' ? v : { ...v, remedy: 'name a file under the project' };
   let st = null; try { st = fs.lstatSync(physical); } catch { st = null; }
   if (link && st) {   // the link of a stream may stand there: whose it is, a dead one's or a running one's, is asked when ours is made (linkTo)
     if (!STREAM_FILE_RE.test(linkOf(physical))) return bad('is there already — --shared makes a new name');
