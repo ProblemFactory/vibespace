@@ -1,7 +1,7 @@
 // THE SECOND LOT, a fourth sitting: four short scenes, asked again behind the first three, in this order. The time each takes stands at its head.
 import fs from 'node:fs';
 import path from 'node:path';
-import { asks, bash, boxOf, idle, maybe, read, results, seen, send } from '../lib/interactive-wanted.mjs';
+import { amid, asks, bash, boxOf, idle, maybe, read, results, seen, send } from '../lib/interactive-wanted.mjs';
 const same = bash('touch a.txt && echo ran-a'), written = (a) => ['settings.json', 'settings.local.json'].some((f) => fs.existsSync(path.join(a.PROJ, '.claude', f)));
 const talk = { model: ({ n }) => (n === 1 ? [{ text: ['The first words. ', { hold: 'more' }, 'The late words.'] }] : [{ text: `answer ${n}` }]) };
 
@@ -22,8 +22,8 @@ export const alwaysRule = {
 export const betweenNow = {
   model: ({ n }) => (n === 1 ? [{ text: 'I run it.' }, bash('sleep 12 && echo ran-b')] : n === 2 ? [{ text: ['I read it. ', { hold: 'more' }, 'Done.'] }] : [{ text: `answer ${n}` }]),
   async drive(a) {
-    a.onCall('PermissionRequest', () => a.allow()); await a.ready(); await send(a, 'go'); await maybe(a, () => a.came('PreToolUse').length); await a.pause(2500); const runs = a.came('PostToolUse').length === 0; await a.type('words in between'); await a.pause(400); a.key('queue'); await a.pause(700); a.snap('waiting');
-    a.verdict('the command still runs', runs && a.came('PostToolUse').length === 0); a.verdict('it waits', a.has(/^Queued/)); await maybe(a, () => a.asked().length > 1, 20000); await a.pause(700); a.snap('taken');
+    a.onCall('PermissionRequest', () => a.allow()); await a.ready(); await send(a, 'go'); await maybe(a, () => a.came('PreToolUse').length); await a.pause(2500); const runs = a.came('PostToolUse').length === 0; await a.type('words in between'); await a.pause(400); a.key('queue'); await amid(a, 'waiting', 700, () => a.came('UserPromptSubmit').length > 1 && a.has(/^Queued/) && !a.has(/ hook \)$/));
+    a.verdict('the command still runs', runs && a.came('PostToolUse').length === 0); a.verdict('it waits', a.has(/^Queued/)); await maybe(a, () => a.asked().length > 1, 20000); await amid(a, 'taken', 700);
     const all = a.asked().at(-1).body.messages, mine = all.flatMap((m) => (m.role === 'user' ? (Array.isArray(m.content) ? m.content.filter((c) => c.type === 'text').map((c) => c.text) : [String(m.content)]) : []));
     a.verdict('the next step carries it', a.asked().length === 2 && mine.some((t) => t.includes('words in between'))); a.verdict('beside the result of the command', /ran-b/.test(results(a))); a.verdict('letter for letter, with no words of the program round it', mine.includes('words in between')); a.verdict('it waits no more', !a.has(/^Queued/));
     a.release('more'); await idle(a); await a.pause(700); await seen(a, 'end'); a.verdict('it made no turn of its own', a.asked().length === 2);
@@ -44,8 +44,8 @@ export const quiet = {
 export const backslash = {
   ...talk,
   async drive(a) {
-    await a.ready(); await send(a, 'go'); await maybe(a, () => a.has(/The first words/)); await a.type('it ends in \\'); await a.pause(400); a.key('queue'); await a.pause(700); a.snap('queued'); a.verdict('the key that queues takes it', a.came('UserPromptSubmit').length === 2 && a.has(/^Queued/)); a.verdict('the box is empty', boxOf(a) === '');
-    if (a.came('UserPromptSubmit').length < 2) { a.key('send now'); await a.pause(900); a.snap('sent-now'); a.verdict('the key that sends now takes it', a.came('UserPromptSubmit').length === 2); a.verdict('the running turn was cut off', a.came('Interrupt').length > 0); }
+    await a.ready(); await send(a, 'go'); await maybe(a, () => a.has(/The first words/)); await a.type('it ends in \\'); await a.pause(400); a.key('queue'); await amid(a, 'queued', 700); a.verdict('the key that queues takes it', a.came('UserPromptSubmit').length === 2 && a.has(/^Queued/)); a.verdict('the box is empty', boxOf(a) === '');
+    if (a.came('UserPromptSubmit').length < 2) { a.key('send now'); await amid(a, 'sent-now', 900); a.verdict('the key that sends now takes it', a.came('UserPromptSubmit').length === 2); a.verdict('the running turn was cut off', a.came('Interrupt').length > 0); }
     a.release('more'); await maybe(a, () => a.asked().length > 1); await idle(a); await a.pause(500); await seen(a, 'end'); a.verdict('the model reads it with its backslash', read(a, 'it ends in \\\\', true));
   },
 };

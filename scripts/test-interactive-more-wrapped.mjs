@@ -9,7 +9,7 @@ import { endScratchAtExit, scratchDir } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { openBench } from './lib/interactive-bench.mjs';
 import { playAll } from './lib/interactive-played.mjs';
-import { begun, maybe } from './lib/interactive-wanted.mjs';
+import { amid, begun, maybe } from './lib/interactive-wanted.mjs';
 import { wrapped } from './lib/interactive-wrapped.mjs';
 import { MORE, playScene } from './interactive-scenes.mjs';
 const { create } = createRequire(import.meta.url)('../src/server/interactive-session.js'), { ok, report } = checker({ whole: true }), ROOT = scratchDir('interactive-more-wrapped'), T0 = Date.now(); endScratchAtExit(ROOT);
@@ -20,15 +20,22 @@ console.log(`① ${names.length} scenes through the wrapper`);
 const LATE = (ms) => ({ pace: 0.1, faults: { startLate: ms } }), waited = async () => {
   const root = path.join(ROOT, 'late-start'); fs.mkdirSync(root); const a = await openBench({ root, scene: { trusted: false }, knobs: LATE(2500), terminal: wrapped() }), there = () => a.has(/^Enter y\/n:/); try { return [await maybe(a, there), await begun(a, there), a.faults]; } finally { await a.end(); }
 };
-// …and what the wrapper says of its first call is heard as late
-const later = (ms, f) => new Promise((r) => { setTimeout(() => r(f()), ms); }), FIRST = (o) => create({ ...o, told: (f) => (f.type === 'call' && f.name === 'SessionStart' ? void later(300, () => o.told(f)) : o.told(f)) });
+// …and what goes between them is as late: what the wrapper says of the first call, and a person's keys on their way to it
+const later = (ms, f) => new Promise((r) => { setTimeout(() => r(f()), ms); }), FIRST = (o) => create({ ...o, told: (f) => (f.type === 'call' && f.name === 'SessionStart' ? void later(300, () => o.told(f)) : o.told(f)) }), KEYS = (o) => { const s = create(o), { keys } = s; s.keys = (...x) => later(250, () => keys(...x)); return s; };
 const inTurn = async (hub, ...scenes) => { const out = []; for (const n of scenes) out.push([n, await playScene(n, { root: path.join(ROOT, `slow-${n}`), pace: 0.1, terminal: wrapped({ hub }) })]); return out; };
-const [, both, slow, late] = await Promise.all([playAll(names, { ok, root: ROOT, pace: 0.1, terminal: wrapped }), waited(), Promise.all(['mode-no', 'trust-again'].map(async (n) => [n, await playScene(n, { root: path.join(ROOT, `late-${n}`), ...LATE(1200), terminal: wrapped() })])),
-  inTurn(FIRST, 'dont-ask')]);
+/** no clock: the leg itself lets the key through, once it has looked */
+const looked = async () => {
+  let go; const way = new Promise((r) => { go = r; }), root = path.join(ROOT, 'late-key'); let shut = false; fs.mkdirSync(root);
+  const a = await openBench({ root, scene: { model: () => [{ text: ['The first words. ', { hold: 'more' }, 'The late words.'] }] }, knobs: { pace: 0.1 }, terminal: wrapped({ hub: (o) => { const s = create(o), { keys } = s; s.keys = (...x) => (shut ? way.then(() => keys(...x)) : keys(...x)); return s; } }) });
+  try { await a.ready(); await a.ask('go'); await a.rest(); shut = true; await a.type('behind it'); a.key('queue'); await a.pause(700); const before = a.has(/^Queued/), picture = amid(a, 'queued', 0); go(); await picture; return [before, a.has(/^Queued/), a.faults]; } finally { await a.end(); }
+};
+const [, both, slow, picture, ...late] = await Promise.all([playAll(names, { ok, root: ROOT, pace: 0.1, terminal: wrapped }), waited(), Promise.all(['mode-no', 'trust-again'].map(async (n) => [n, await playScene(n, { root: path.join(ROOT, `late-${n}`), ...LATE(1200), terminal: wrapped() })])),
+  looked(), inTurn(KEYS, 'ctrl-c'), inTurn(KEYS, 'backslash-busy', 'between-now'), inTurn(FIRST, 'dont-ask')]);
 for (const [n, why] of Object.entries(NOT)) console.log(`  · ${n} is played on the bench’s own terminal alone: ${why}`);
-console.log('② a program that begins late, and is heard late, as on a loaded machine');
+console.log('② a program that begins late, is heard late and gets its keys late, as on a loaded machine');
 ok(JSON.stringify(both) === '[false,true,[]]', 'the wait of a scene that runs by the stand-in’s clock is over before the program stands; the one for a start is not', both);
 for (const [n, p] of slow) ok(!p.faults.length && !p.differs.length, `${n}: as recorded`, [...p.faults, ...p.differs]);
-for (const [n, p] of late) ok(!p.faults.length && !p.differs.length, `${n}: as recorded, its first call heard 0.3 s behind its answer`, [...p.faults, ...p.differs]);
+ok(JSON.stringify(picture) === '[false,true,[]]', 'the time of a scene alone is over before the key has come; the picture of a running turn is taken when it has', picture);
+for (const [n, p] of late.flat()) ok(!p.faults.length && !p.differs.length, `${n}: as recorded, ${n === 'dont-ask' ? 'its first call heard 0.3 s behind its answer' : 'each key 0.25 s on its way'}`, [...p.faults, ...p.differs]);
 console.log(`  (all ${Date.now() - T0} ms)`);
 report();

@@ -25,6 +25,9 @@ export async function maybe(a, f, ms = 8000) {
 export const begun = (a, f, ms = 8000) => maybe(a, f, ms / Math.max(a.pace, 0.1));
 /** … and the screen behind it, once nothing moves */
 export async function seen(a, name, f, ms) { const came = f ? await maybe(a, f, ms) : true; if (!a.exit()) await a.rest(); a.snap(name); return came; }
+/** A PICTURE IN THE MIDDLE OF A TURN, `ms` behind a key: the program prints on, so nobody waits for its quiet. OF THE STAND-IN THAT TIME SAYS NOTHING: 700 ms of the scene are 70 of the machine's, and a loaded one had not brought the key to it by then, or its call
+ *  had no answer yet (first try of a hosted run, 12-30). There the picture is taken at rest, or, where a command still runs or a row stands for a moment alone, once `stands` holds */
+export async function amid(a, name, ms, stands = null) { await a.pause(ms); if (!a.real) await (stands ? begun(a, stands) : a.rest()); a.snap(name); }
 const status = (a) => (a.record() || {}).status || '';
 export const idle = (a, ms) => maybe(a, () => /^idle/.test(status(a)), ms), busy = (a) => /^busy/.test(status(a));
 /** the words behind the last «$» of the screen; null = there is no box */
