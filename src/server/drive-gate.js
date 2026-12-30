@@ -206,8 +206,8 @@ function create({ fs = require('fs'), one = ONE, all = ALL, kept = KEPT, most = 
   const it = {
     install, refresh, facts, driveOf: (p) => { const d = table.drives ? driveOfPath(p) : null; return d ? { at: d.at, fstype: d.fstype } : null; },
     /** where a path lies now → { mount: the kernel's number for it (a drive taken off and laid there anew has another one), answered: when that drive last gave an answer to anybody, by the steady
-     *  clock; null: not known, `own`: this computer's own disk, of which nobody counts an answer } · null: no table of mounts (macOS) */
-    standsAt: (p) => { refresh(); const m = table.on(path.resolve(p)); return m ? { mount: m.id, answered: (m.net && drives.get(m.key)?.answered) || null, ...(m.net ? {} : { own: true }) } : null; },
+     *  clock; null: not known, or this computer's own disk } · null: no table of mounts (macOS) */
+    standsAt: (p) => { refresh(); const m = table.on(path.resolve(p)); return m ? { mount: m.id, answered: (m.net && drives.get(m.key)?.answered) || null } : null; },
     /** one look of the hub's own at whether a drive answers, past the line (its asker has one out at a time): it asks the drive, not the line in front of it */
     past: (ask) => onAPlace.run(true, ask),
     on(fn) { heard.add(fn); return () => heard.delete(fn); },

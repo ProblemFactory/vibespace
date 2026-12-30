@@ -51,12 +51,12 @@ console.log('① WHOSE CALL');
     const seen = [], F = { promises: {}, lstatSync: (p) => { seen.push(p); return { isSymbolicLink: () => !!links[p] }; }, readlinkSync: (p) => { seen.push(p); return links[p]; } }; let text = TABLE;
     const g = Mod.create({ fs: F, folders: ['/srv/vibespace', '/srv/vibespace/data', '/home/me'], readTable: () => text, log: { warn() { } } }); g.refresh(); const first = seen.length;
     text = TABLE + row(25, '0:70', '/mnt/new', 'nfs4') + '\n'; g.refresh(); const at = ['/srv/vibespace/data/x', '/mnt/new/x', '/home/me/z'].map((p) => (g.driveOf(p) || {}).at || null);
-    const as = () => ['/srv/vibespace/data/x', '/mnt/nas/fast/x', '/etc/x'].map((p) => g.standsAt(p).mount).join(), was = as(); text = TABLE.replace('21 1 0:50', '91 1 0:50'); const now = as(), blind = Mod.create({ fs: F, readTable: () => { throw new Error('no such table'); }, log: { warn() { } } }), none = blind.standsAt('/etc/x'), own = ['/etc/x', '/mnt/nas/fast/x', '/srv/vibespace/data/x'].map((p) => g.standsAt(p).own === true).join(); text = ''; g.refresh();
-    return { first, more: seen.length - first, at, was, now, none, own };
+    const as = () => ['/srv/vibespace/data/x', '/mnt/nas/fast/x', '/etc/x'].map((p) => g.standsAt(p).mount).join(), was = as(); text = TABLE.replace('21 1 0:50', '91 1 0:50'); const now = as(), blind = Mod.create({ fs: F, readTable: () => { throw new Error('no such table'); }, log: { warn() { } } }), none = blind.standsAt('/etc/x'); text = ''; g.refresh();
+    return { first, more: seen.length - first, at, was, now, none };
   };
   const once = anew(G), each = anew(copy('looked-up-anew', ['if (!looked.has(k)) looked.set(k, look());', 'looked.set(k, look());']));
   ok(once.first > 0 && once.more === 0 && J(once.at) === J(['/mnt/nas', '/mnt/new', null]) && each.more > 0 && J(each.at) === J(once.at), 'a table that changed is judged anew and asks no disk about the hub\'s own folders on its thread. RED (looked up anew): it does, and a drive that is away holds the hub', { once, each });
-  ok(once.was === '21,22,20' && once.now === '91,22,20' && once.none === null && once.own === 'true,true,false', 'which mount a path lies on is told by the kernel\'s number for it, through the hub\'s own links too: one laid there anew has another; this computer\'s own disks are told apart; without a table nobody can say', once);
+  ok(once.was === '21,22,20' && once.now === '91,22,20' && once.none === null, 'which mount a path lies on is told by the kernel\'s number for it, through the hub\'s own links too: one laid there anew has another; without a table nobody can say', once);
 }
 
 /** a stand-in for fs whose calls are in the leg's hand: `calls` = those begun, each with its `done(err, value)`; the gate stands in front of it */

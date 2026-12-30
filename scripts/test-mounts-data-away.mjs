@@ -117,10 +117,6 @@ const round = async (M) => {
   const one = await looks(MountManager), more = await looks(MC.load('src/mounts.js', anchored(MSRC, 'known ? at.mount === was.mount && (early || at.answered === null || at.answered <= was.at) : early', 'early', 'by the clock alone'), 'by-the-clock').MountManager);
   ok(one === '1,2,3,3,4', 'the look for the program stands once at a drive that is away, however many hours; where that drive has answered others since, the look was lost and is asked again; a drive that was taken off and laid there anew is asked at once, and where nobody can tell the clock decides', one);
   ok(more !== one && more.startsWith('4,'), 'RED: by the clock alone one more stands there after five minutes, ten, twenty', more);
-  // on this computer's own disk nobody counts the answers (src/server/drive-gate.js standsAt: `own`): a look that was lost there is asked again by the clock
-  const owns = async (M) => { const { mm } = world(M); mm._standsAt = () => ({ mount: '1', answered: null, own: true }); await mm._lookProg(); goes(mm); await mm._lookProg(); for (let i = 0; i < 2; i++) { mm._outs.prog.at -= 3600e3; await mm._lookProg(); } const n = drive.out.filter((q) => q === `stat ${path.join('bin', 'rclone')}`).length; await comes(); return n; };
-  const own = await owns(MountManager), ownRed = await owns(MC.load('src/mounts.js', anchored(MSRC, ' && !at.own', '', 'a disk of its own as a drive'), 'own-as-a-drive').MountManager);
-  ok(own === 3 && ownRed === 1, 'the look for the program was lost on this computer\'s own disk: asked again by the clock. RED: never again, for nobody says that this disk has answered since', { own, ownRed });
 }
 {
   const w = world(MountManager), { mm } = w, LV = require(path.join(REPO, 'src/mount-liveness.js')); await mm._lookProg(); const fine = w.answer, down = mm._state.mounts[2]; down.desired = 'unmounted';
