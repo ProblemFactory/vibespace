@@ -120,7 +120,7 @@ try {
     ok(/it went in at once/.test(alarm.out) && !!got && got.includes('two rooms are lost') && took('raid on the north base').length === 1, 'the urgent one goes in at once, and what waited rides in the same turn', { alarm, got: got && got.slice(0, 1200) });
     ok((await capNow()).perInstanceDay.used === CAP, 'the limits count it not', await capNow());
   });
-  const wentAt = Date.now();
+  let wentAt = Date.now();   // the last turn there
 
   await part('② each limit says how it stands', async () => {
     let en = null;
@@ -139,16 +139,16 @@ try {
     await sleep(Math.max(0, wentAt + 32000 - Date.now()));   // (the thirty seconds between two turns have passed: what holds this one is the limit alone)
     const held = await says('--urgent', 'the wall is down'), item = await until(async () => (((await answers('/api/user-todos')) || {}).todos?.open || []).find((i) => i.action && i.action.type === 'urgent-unheard'));
     ok(!!shut && /NOT heard yet: the limit for turns nobody typed is set to 0.*The user sees it now, on every open page and in For you/.test(held.out) && took('the wall is down').length === 0, 'a limit of 0 holds the urgent one too, and its sender reads that the user sees it now', { shut, held });
-    firstId = item && item.id; ok(!!item && item.text === 'Not heard yet: the job «harbour watch» has something urgent for «Harbour»', 'For you has the one item', item);
+    firstId = item && item.id; ok(!!item && item.text === 'Not heard yet: the job «harbour-watch» has something urgent for «Harbour»', 'For you has the one item', item);
     let en = '';
     for (const look of item ? LOOKS : []) {
       await page.as(look); await page.evalJs(`(app.openInbox({ itemId: ${J(item.id)} }), true)`); await page.waitFor(`[...document.querySelectorAll('.iw-item')].some((e) => e.checkVisibility() && e.textContent.includes('the wall is down'))`); await sleep(600);
       const seen = (await page.drawn('.iw-item')).find((r) => r.text.includes('the wall is down')) || null, words = seen ? seen.text : ''; if (look[0] === 'en') en = words;
-      ok(!!seen && seen.fits && seen.there && words.includes('harbour watch') && (look[0] === 'en' ? words.includes('It says: the wall is down') && words.includes('is set to 0') && words.includes('Open the conversation') : words !== en && !words.includes('Not heard yet')), `For you, ${tag(look)}: what was not heard, its words, why, and the way there`, { seen });
+      ok(!!seen && seen.fits && seen.there && words.includes('harbour-watch') && !/Allow or Deny|允许|許可/.test(words) && (look[0] === 'en' ? words.includes('It says: the wall is down') && words.includes('is set to 0') && words.includes('Open the conversation') : words !== en && !words.includes('Not heard yet')), `For you, ${tag(look)}: what was not heard, its words, why, and the way there`, { seen });
       await page.shot(`item-${tag(look)}`);
     }
     await page.evalJs(`(app.settings.set(${J(DAY_KEY)}, ${CAP}), true)`); const heard = await until(() => took('the wall is down')[0], 60000), over = await until(async () => (((await answers('/api/user-todos')) || {}).todos?.resolved || []).find((i) => item && i.id === item.id), 60000);
-    ok(!!heard && took('the wall is down').length === 1 && !!over, 'the limit is given back on the page: it is heard once, and the item goes by itself', { heard: !!heard, over: over && [over.status, over.resolvedBy] });
+    wentAt = Date.now(); ok(!!heard && took('the wall is down').length === 1 && !!over, 'the limit is given back on the page: it is heard once, and the item goes by itself', { heard: !!heard, over: over && [over.status, over.resolvedBy] });
   });
 
   const LINE = `.jobs-win .jobs-card[data-job="${id}"] .jobs-urgent`, card = async () => { await page.evalJs('(app.openJobs({ forceWindow: true }), true)'); const row = `.jobs-win .jobs-card[data-job="${id}"]`; await page.waitFor(`!!document.querySelector(${J(row)})`); if (!await page.evalJs(`!!document.querySelector(${J(`${row}.jobs-open`)})`)) await page.press(`${row} .jobs-name`); return page.waitFor(`!!document.querySelector(${J(LINE)})`); };
@@ -170,7 +170,7 @@ try {
       ok(there && rows.length === 1 && rows[0].fits && rows[0].there && (look[0] === 'en' ? text.startsWith('Urgent in 24 hours: 2 from this conversation and its jobs, 2 turns started') : text !== en && !/Urgent/.test(text)), `Session Properties, ${tag(look)}: the same line`, { rows, text: there ? null : await page.evalJs(`[...document.querySelectorAll('.session-detail-value')].map((e) => e.textContent.slice(0, 80)).slice(0, 30)`) }); await page.shot(`properties-${tag(look)}`); }
   });
   await part('⑥ a second one is news again, and its button opens the conversation', async () => {
-    await page.as(LOOKS[0]); await page.evalJs(`(app.settings.set(${J(DAY_KEY)}, 0), true)`); await until(async () => { const n = await capNow(); return n && n.perIdentityDay.cap === 0; });
+    await page.as(LOOKS[0]); await page.evalJs(`(app.settings.set(${J(DAY_KEY)}, 0), true)`); await until(async () => { const n = await capNow(); return n && n.perIdentityDay.cap === 0; }); await sleep(Math.max(0, wentAt + 32000 - Date.now()));   // (as in ③)
     const held = await says('--urgent', 'the mole is breached'), item = await until(async () => (((await answers('/api/user-todos')) || {}).todos?.open || []).find((i) => i.action && i.action.type === 'urgent-unheard')), card = !!item && await page.waitFor(`!!document.querySelector('.ut-announce .uta-card[data-id="${item.id}"]')`);
     ok(/The user sees it now/.test(held.out) && !!item && !!firstId && item.id !== firstId && card, 'the open page shows its arrival, as it did the first one\'s', { held, id: item && item.id, firstId, card }); await page.shot('arrival-en');
     await page.evalJs(`(app.openInbox({ itemId: ${J(item && item.id)} }), true)`); const BUTTON = '.iw-act-primary', there = await page.waitFor(`[...document.querySelectorAll(${J(BUTTON)})].some((e) => e.checkVisibility() && e.textContent.trim() === 'Open the conversation')`); await page.evalJs(`(() => { const e = [...document.querySelectorAll(${J(BUTTON)})].find((x) => x.checkVisibility() && x.textContent.trim() === 'Open the conversation'); if (e) e.dataset.suite = 'open'; return true; })()`);

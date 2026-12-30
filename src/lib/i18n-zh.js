@@ -8683,6 +8683,7 @@ export default {
   "This command no longer works — a newer one was generated for \"{id}\" at {time} (another window, or another user). Use the newest command.": "这条命令已经失效 — {time} 又为 \"{id}\" 生成了一条更新的（在另一个窗口里，或是由另一位用户）。请使用最新的那条。",
   "The request changed after it was shown — nothing ran": "这个请求在显示之后被改动过 — 什么都没有运行",
   "Answer it with Allow or Deny — a typed reply does not answer it": "请用“允许”或“拒绝”回答 — 输入的回复不算回答",
+  "This one is not answered by a typed reply: use its buttons": "这一条不能靠输入回复来处理: 请用它的按钮",
   "This VibeSpace listens only on this machine ({address}), so another device cannot reach it directly. Use the relay, or type the address of a proxy in front of it under Custom… (or restart VibeSpace with HOST=0.0.0.0).": "这个 VibeSpace 只在本机（{address}）上监听，其他设备无法直接连到它。请使用中继，或在“自定义…”里填写它前面的代理地址（也可以用 HOST=0.0.0.0 重新启动 VibeSpace）。",
   "the address of this device's current command": "这台设备当前命令用的地址",
   "reachable from anywhere the relay is": "中继能到的地方都能访问",

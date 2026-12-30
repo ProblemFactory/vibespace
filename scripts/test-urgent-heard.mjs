@@ -5,7 +5,7 @@
 import { scratchDir } from './scratch.mjs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { U, C, KEY, MIN, UW, ok, part, done, copy, copyOf, src, clock, used, hub, from0609 } from './lib/urgent-packets-world.mjs';
+import { U, C, KEY, MIN, SG, UW, ok, part, done, copy, copyOf, src, clock, used, hub, from0609 } from './lib/urgent-packets-world.mjs';
 const require = createRequire(import.meta.url), { UserTodoManager } = require(path.join(path.resolve(new URL('..', import.meta.url).pathname), 'src/user-todos.js'));
 const quietDay = () => used([['busy', 1950], ['third', 50]], { first: clock(12, 0) }), GONE = 'c0ffee00-0000-4000-8000-000000000000', LIMIT = 2000;
 const unheard = (H) => H.todos.idsWhere((i) => i.action && i.action.type === 'urgent-unheard').map((id) => H.todos.get(id)), says = (it) => ((it && it.i18n && it.i18n.detail) || []).map((l) => l.key), why = (it, k) => says(it).includes(U.WHY_WORDS[k]);
@@ -126,5 +126,20 @@ await part('§6 an urgent word that joins an ordinary wake', async () => {
   ok(none.unset && !none.zero && nought.zero, 'a limit left empty is said as no limit set, never as a limit of 0; RED: it is', { none, nought });
   const news = await again(), deaf = await again({ watch: copy('src/server/urgent-watch.js', "|| (ev === 'parked' && isAway(had) && Number(e.urgentAt) > had.since)", '', 'put-away-for-good') });
   ok(news.zero && news.open === 1 && news.other && deaf.open === 0, 'the first was put away, the second is news again; RED (what was put away stays so, whatever is said since): nobody sees it', { news, deaf });
+});
+
+await part('§7 what waits in the other store holds no alarm back', async () => {
+  // something ordinary lies in the jobs' store, and waits for its packet; an alarm comes while the limit is 0; the limit is given back, and is used up as before
+  const both = async (mods = {}, busy = false) => {
+    from0609(); const H = await hub('two-stores', { state: quietDay(), convs: 1, notRunning: [GONE], mods }), to = (n) => { const was = { ...H.limits }; H.limits.perIdentityDay = n; SG.noteLimitsWritten(was, { ...H.limits }); };
+    await H.say('the wind turns'); await H.runs(0); await H.to(C.t + 40 * 1000); const held = H.posts.length === 0 && !!H.guard.packetAt(H.cids[0]) && H.jm.peekNotifs(H.cids[0]).length === 1;
+    to(0); await H.quiet(); await H.say('the mole is breached', { urgent: true }); const it = unheard(H)[0], shown = !!it && it.status === 'open' && why(it, 'zero'); C.t += MIN; if (busy) H.sessions.get('w0')._isStreaming = true;
+    to(LIMIT); const t0 = C.t; await H.quiet(); await H.to(C.t + MIN); const p = H.posts.find((x) => /the mole is breached/.test(x.text)); H.dies(); return { held, shown, after: p ? Math.round((p.at - t0) / 1000) : null, end: it && `${it.status} ${it.resolvedBy}` };
+  };
+  const steps = ['src/server/conversation-deliver.js', ' && !q.some((e) => calls(e) && !e.inflight && !e.ho)', '', 'left-to-the-hand-over'], sees = ['src/server/stash-handover.js', '[...prep.shownParked.map((v) => v._retry || v), ...(prep.jobs || [])].find(', '(prep.jobs || []).find(', 'one-store-alone'];
+  const now = await both(), red = await both({ deliver: copy(...steps), stash: copy(...sees) }), turn = await both({}, true), waits = await both({ deliver: copy(...steps) }, true);
+  ok(now.held && now.shown && now.after !== null && now.after <= 5 && now.end === 'done heard', 'an alarm that a limit of 0 held goes the moment the limit is given back, though it is used up and something ordinary waits in the other store', now);
+  ok(red.held && red.shown && red.after === null && red.end !== 'done heard', 'RED (the ladder leaves it to the hand-over, and that asks for an ordinary turn): it waits five minutes with the other', red);
+  ok(turn.after !== null && turn.after <= 5 && turn.end === 'done heard' && waits.after === null, '…and into a turn that runs there; RED (left to the hand-over): it waits for that turn\'s end', { turn, waits });
 });
 done();

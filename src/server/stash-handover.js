@@ -1049,6 +1049,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
    *  both stores BY CONVERSATION (no live session needed), renders what a frame would carry and CLAIMS it — the `ho:<id>`
    *  stamp, handed to both stores' writer — and POST waits for that to land (claimLanded, bounded), sends ONE frame through
    *  the ladder, drains exactly what went out and releases the claims (also on a refusal). */
+  const callsUrgent = (x) => !!(x && x.urgent && !x.plain);   // row B-8c64: what its sender calls urgent, and no person took the word from since it lies there
   function prepareHandOver(cid, id) {
     const d = getDeliver();
     if (!d || typeof d.deliverToConversation !== 'function') return { ok: false, code: 'unavailable', error: 'the delivery ladder is not wired on this instance' };
@@ -1058,6 +1059,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     const { msg: stashed, jobs, retry, passed } = entriesOf(cid);   // passed: what it leaves to another answer
     const msg = [...retry, ...stashed];   // a parked notification rides the same frame — the oldest wait first
     const left = leftTo.get(cid); if (left) msg.sort((a, b) => left.has(a) - left.has(b));   // what was passed by and is free again fits first (the budget keeps the end): the frame that comes back for it carries it
+    if (retry.some((v) => callsUrgent(v._retry))) msg.sort((a, b) => callsUrgent(a._retry) - callsUrgent(b._retry));   // row B-8c64: …and before that an urgent one: this frame's turn is started for it
     if (!msg.length && !jobs.length) {   // nothing of it is free: what waits is in another answer's hands — that is no «nothing waits», and nothing is posted
       const claimed = passed.length + (typeof d.retryEntries === 'function' ? d.retryEntries(cid).filter((e) => e && e.ho).length : 0);
       if (claimed) return Object.defineProperty({ ok: false, code: 'in_flight', claimed, error: `what waits for this conversation (${claimed}) is in an answer already on its way to it — it waits again if nobody confirms that answer` }, 'passed', { value: passed });   // for the road that asked: in no copy of this answer, and none that goes to the page
@@ -1145,7 +1147,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       // entries back — they stand in the list and the jobs' file, their claims gone, and WAIT AGAIN: a drain now would lose them. Only
       // the park lets its copy go (the list took the plain one). Not delivered, and never posted again by itself (`cameBack`)
       const back = !!rec.restored;
-      const tookParked = shownParked.length && typeof d.retryTake === 'function' ? d.retryTake(cid, new Set(shownParked), { via: 'hand-over', lane: r.lane || null }) : [];
+      const tookParked = shownParked.length && typeof d.retryTake === 'function' ? d.retryTake(cid, new Set(shownParked), { via: 'hand-over', lane: r.lane || null, behind: r.queued && r.queuedId ? { queued: true, queuedId: r.queuedId } : null }) : [];
       if (back) { changed(); return { ok: false, code: 'unreachable', id, cameBack: true, error: 'the agent handed the message back undelivered — the notices wait for its next turn' }; }
       // take exactly what went out; what arrived meanwhile keeps waiting
       const tookStashed = shownStashed.length ? d.drainStash(cid, new Set(shownStashed), { by: 'hand-over' }) : [];
@@ -1256,7 +1258,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       const cardText = S.handoverCardText(n, text, { why: prep.why });   // 2026-09-28: the card carries the notices behind an expander (handoverFacts), not the count alone; R4: its head says why they waited
       try {
         sends();
-        const urgent = (prep.jobs || []).find((x) => x && x.urgent && require('./urgent-watch.js').may(x.urgent).ok !== false) || null;   // row B-8c64: one its sender called urgent, and that waited: it starts the turn, and the others ride in it
+        const urgent = [...prep.shownParked.map((v) => v._retry || v), ...(prep.jobs || [])].find((x) => callsUrgent(x) && require('./urgent-watch.js').may(x.urgent).ok !== false) || null;   // row B-8c64: one its sender called urgent, and that waited, in the jobs' store or in the ladder's park: it starts the turn, and the others ride in it
         r = urgent && auto
           ? await d.deliverToConversation(cid, frame, { kind: 'notification', spendReason: 'urgent', urgentBy: urgent.urgent, fromName: FROM_NAME, cardText, atLanding: false })
           : auto === 'reachable' || auto === LIFTED   // B-6721: the wake of a conversation that can take its notices now — its own declared reason

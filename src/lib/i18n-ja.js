@@ -8682,6 +8682,7 @@ export default {
   "This command no longer works — a newer one was generated for \"{id}\" at {time} (another window, or another user). Use the newest command.": "このコマンドはもう使えません — {time} に「{id}」の新しいコマンドが生成されました（別のウィンドウか、別のユーザーによって）。最新のコマンドを使ってください。",
   "The request changed after it was shown — nothing ran": "表示された後にリクエストが変更されました — 何も実行されていません",
   "Answer it with Allow or Deny — a typed reply does not answer it": "「許可」か「拒否」で答えてください — 入力した返信では答えになりません",
+  "This one is not answered by a typed reply: use its buttons": "この項目は入力した返信では答えられません。ボタンを使ってください",
   "This VibeSpace listens only on this machine ({address}), so another device cannot reach it directly. Use the relay, or type the address of a proxy in front of it under Custom… (or restart VibeSpace with HOST=0.0.0.0).": "この VibeSpace はこのマシン（{address}）でしか待ち受けていないため、他のデバイスから直接は接続できません。リレーを使うか、前段のプロキシのアドレスを「カスタム…」に入力してください（または HOST=0.0.0.0 で VibeSpace を再起動）。",
   "the address of this device's current command": "このデバイスの現在のコマンドのアドレス",
   "reachable from anywhere the relay is": "リレーが届く場所ならどこからでも",

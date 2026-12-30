@@ -42,6 +42,7 @@ const REPLY_WHY = Object.freeze({
   job_item: 'Background Work item — answer it in the job panel',
   card_item: i18nKey('Answered on the conversation’s card — open the conversation to answer it'), // lane ui-needs-a-button: the door on its line (the For-you window)
   exit_ask: 'Answer it with Allow or Deny — a typed reply does not answer it',
+  its_buttons: i18nKey('This one is not answered by a typed reply: use its buttons'), // row B-8c64: `exit_ask` of a card that asks for no yes or no («Open the conversation», «Open the terminal»)
   no_live_session: 'This conversation has ended — sending reopens it with this reply as its first message', // the send REOPENS it (REOPEN_CODES)
   not_chat: 'Terminal session — reply in its window',
   host_unreachable: 'Host unreachable — reconnect, then reply',
@@ -64,7 +65,8 @@ const REPLY_HIDDEN_CODES = Object.freeze(['no_session', 'job_item', 'card_item',
 const REOPEN_CODES = Object.freeze(['no_live_session']);
 // The action kinds answered by their own buttons on the item (Allow / Deny), never by a typed reply.
 // …derived from THE For-you action registry (lane chat-needs-you-card, amendment 1): a row's `answer: 'buttons'`
-const { ANSWER_ACTION_TYPES, CARD_ACTION_TYPES } = require('./foryou-actions.js');
+const { ANSWER_ACTION_TYPES, CARD_ACTION_TYPES, ROWS } = require('./foryou-actions.js');
+const DOOR_ACTION_TYPES = Object.freeze(ROWS.filter((r) => r.answer === 'buttons' && r.kind === 'check').map((r) => r.type));   // …and those of them whose buttons open something: nothing is allowed or denied there
 // The action kinds that are answered on a card, never by a typed reply.
 // (CARD_ACTION_TYPES: a row's `answer: 'card'` — S1's helper ask, lane parked-ask-inbox's own ask; required above)
 // lane S1 verify r3: what a typed reply DOES to a helper's ask is the ask's own transition table's
@@ -157,7 +159,7 @@ function composeReply(item, replyText, { now = Date.now() } = {}) {
  *  refusal: the frame is written and the session's own send mode queues it. */
 function replyVerdict({ item, session } = {}) {
   const it = item || {};
-  const no = (code) => ({ ok: false, code, why: REPLY_WHY[code] });
+  const no = (code) => ({ ok: false, code, why: REPLY_WHY[code === 'exit_ask' && DOOR_ACTION_TYPES.includes(it.action.type) ? 'its_buttons' : code] });
   // lane vault-job-approval: an item answered by ITS OWN buttons says so first — a job's approval card carries its jobId (the Clear
   // content cascade) and is answered here, by Allow / Deny, never «in the job panel» (the rung's line itself is §6c's needle)
   if (it.action && typeof it.action === 'object' && ANSWER_ACTION_TYPES.includes(it.action.type)) return no('exit_ask');

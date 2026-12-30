@@ -1979,10 +1979,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function gateLifted({ whys = [], at = clock.now(), places = null } = {}) {
     if (retryClosed) return 0;   // a closed park (a stopping hub) answers no lift: the next start's own road asks what it left
     let n = 0;
-    for (const [cid, q] of Object.entries(retry)) { const hands = whys.some(SA.isCapWhy) && q.some(capWaits) && [...packetHands].some((fn) => { try { return fn(cid) === true; } catch { return false; } }); for (const e of q) {
+    for (const [cid, q] of Object.entries(retry)) { const hands = whys.some(SA.isCapWhy) && q.some(capWaits) && !q.some((e) => calls(e) && !e.inflight && !e.ho) && [...packetHands].some((fn) => { try { return fn(cid) === true; } catch { return false; } }); for (const e of q) {
       if (!e || !e.waitsLift || !whys.includes(e.waitsLift.why)) continue;
       if (!SA.liftCovers(places, e.waitsLift.places)) continue;   // B-b189: another pool's link lifted — this one stays owed to its own
-      const cap = capWaits(e); if (cap && hands && !isOwed(e) && !isEnded(e)) continue;   // row B-8c64: ONE packet — the hand-over that has more for it takes this along; a group's message is told by the report of that same turn, or goes behind the floor
+      const cap = capWaits(e); if (cap && hands && !isOwed(e) && !isEnded(e)) continue;   // row B-8c64: ONE packet — the hand-over that has more for it takes this along (never where an urgent one lies here: it goes at once, into a running turn too, and that hand-over waits for the turn's end); a group's message is told by the report of that same turn, or goes behind the floor
       // the bound clock moved by the hold, as a producer's hold is (liftHeld): the time the gate could not judge never fells it at its lift
       const span = Math.max(0, at - Math.max(Number(e.waitsLift.since) || at, parkBootAt));
       e.firstAt = Math.max(Number(e.firstAt || at), parkBootAt) + span;
@@ -3125,13 +3125,13 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   }
   /** the hand-over / a drain took these parked entries (`retryEntries` views or their originals): their holds go
    *  back, they leave the park, the producer hears `delivered` with `via` */
-  function retryTake(cid, entries, { via = 'hand-over', lane = null } = {}) {
+  function retryTake(cid, entries, { via = 'hand-over', lane = null, behind = null } = {}) {   // `behind`: { queued, queuedId }: its program put that frame behind the turn that runs there: an urgent one is not heard yet
     const mine = [];
     for (const x of (entries instanceof Set ? [...entries] : Array.isArray(entries) ? entries : [])) { const e = x && x._retry ? x._retry : x; if (inPark(e) && !e.inflight) mine.push(e); }   // never one in flight (verify r1). (row B-8893: by the id it stands under now, here and in the two doors below: it may have gone on since it was read)
     if (!mine.length) return [];
     for (const e of mine) { releaseHoldOf(e); delete e.ho; removeRetry(e); }
     handRetry();
-    for (const e of mine) emitRetry('delivered', e.cid, e, { lane, attempts: e.attempts.length, via, deliveredAt: clock.now(), parkedFor: clock.now() - e.firstAt });
+    for (const e of mine) emitRetry('delivered', e.cid, e, { lane, attempts: e.attempts.length, via, deliveredAt: clock.now(), parkedFor: clock.now() - e.firstAt, ...(behind && calls(e) ? behind : {}) });
     for (const e of mine) if (isOwed(e)) { const h = owedProducers.get(e.producer); try { if (h && typeof h.cancelled === 'function') h.cancelled(e.cid, e); } catch (err) { log('[deliver] an owed wake\'s producer threw at its cancel:', err && err.message); } }
     for (const id of new Set([cid, ...mine.map((e) => e.cid)])) stashChanged(id);
     scheduleRetry();
