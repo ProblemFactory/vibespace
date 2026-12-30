@@ -248,7 +248,8 @@ export function runFake({ argv = process.argv.slice(2), env = process.env, stdin
       } else {
         const p = spawn('/bin/sh', ['-c', h.command], { stdio: ['pipe', 'pipe', 'ignore'], env, cwd: CWD }); let t = '';
         p.on('error', () => finish(null)); p.stdin.on('error', () => { }); p.stdout.setEncoding('utf8'); p.stdout.on('data', (c) => { t += c; });
-        p.on('close', (code) => finish(code === 0 ? t : null)); p.stdin.end(body); stop = () => { try { p.kill('SIGTERM'); } catch { } };
+        p.on('close', (code) => { if (!over && code === 0 && /interactive-call\.mjs \w+$/.test(h.command)) side.answered++; finish(code === 0 ? t : null); }); p.stdin.end(body);   // (a call of ours that goes by a command is one that was answered too)
+        stop = () => { try { p.kill('SIGTERM'); } catch { } };
       }
       ends.push(() => { stop(); finish(null); });
     }));
