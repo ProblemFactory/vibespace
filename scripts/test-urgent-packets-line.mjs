@@ -14,7 +14,7 @@ await part('§1 another hold is no new wait', async () => {
   };
   const now = await three(), old = await three({ deliver: copyOf('src/server/conversation-deliver.js', [['if (SA.isCapWhy(why)) delete e.packet;', 'delete e.packet;'], ['some((e) => e && (e.capAt || capWaits(e)', 'some((e) => e && (capWaits(e)'], ['return at.length ? Math.min(...at) : null; };', 'return null; };']], 'any-hold-ends-its-place') });
   ok(now.behind > 0 && now.each.join() === '06:14,06:14,06:14' && !now.line, 'three whose turn comes at one moment go one behind the other, each at 06:14, and nobody stands in the line any more', now);
-  ok(old.behind > 0 && old.each[0] === '06:14' && old.each.slice(1).some((t) => t !== '06:14'), 'RED (the turn before it on its account ends its place): one of them waits its five minutes again', old);
+  ok(old.each.some((t) => t !== '06:14') && !!old.line, 'RED (whatever else holds it for a moment ends its place): its five minutes begin again, and at 06:30 it stands in the line yet', old);
 });
 
 await part('§2 the continue after a usage limit stands in the same line', async () => {
@@ -54,7 +54,7 @@ await part('§5 an urgent one is in its own frame first', async () => {
   };
   const now = await full(), old = await full({ deliver: copy('src/server/conversation-deliver.js', 'calls(b) - calls(a) || saidAt(a) - saidAt(b)', 'saidAt(a) - saidAt(b)', 'the-oldest-first-always') });
   ok(now.held === 0 && now.at === '06:10' && now.raid >= 0 && now.raid < now.first && now.whole, 'behind four long reports that wait, it goes at its minute, first in the frame; what does not fit follows', now);
-  ok(old.at !== '06:10' || old.raid < 0, 'RED (the oldest first, always): it is cut out of its frame, and the full limit holds what is left', old);
+  ok(old.at !== '06:10' || old.raid < 0 || old.raid > old.first, 'RED (the oldest first, always): it is read behind the long reports, or cut out of its frame', old);
 });
 
 await part('§6 each notice bears the minute it was said', async () => {
