@@ -206,13 +206,14 @@ export function installTrailingBar(app) {
     update();
   }
   /** THE WINDOW'S MENU FROM THE BOTTOM (B-78db, r3949): the strip's «Conversation settings» door, in the column, opens window
-   *  `id`'s menu above the strip's door `anchor` — the conversation's own overflow, at the bottom with it */
+   *  `id`'s menu above the strip's door `anchor` — the conversation's own overflow, at the bottom with it. It begins where its door does and ends before
+   *  a column at the right, however wide its widest row is */
   function windowMenuAt(id, anchor) {
     if (!id || !app.wm?.windows?.get(id)) return null;
-    const r = anchor.getBoundingClientRect();
+    const r = anchor.getBoundingClientRect(), col = nav.getBoundingClientRect(), end = col.left > r.left ? col.left : innerWidth;
     const menu = showWindowContextMenu(app, id, r.left, r.top);
     const Z = uiScale();
-    if (menu) { menu.style.top = 'auto'; menu.style.bottom = (Math.max(4, innerHeight - r.top + 4) / Z) + 'px'; menu.style.right = 'auto'; menu.style.left = (Math.max(4, r.left) / Z) + 'px'; }
+    if (menu) { menu.style.top = 'auto'; menu.style.bottom = (Math.max(4, innerHeight - r.top + 4) / Z) + 'px'; menu.style.right = 'auto'; menu.style.left = '0'; menu.style.left = (Math.max(4, Math.min(r.left, end - menu.getBoundingClientRect().width - 4)) / Z) + 'px'; }   // (measured from the edge: beside its door a wide one would have been broken into lines first)
     return menu;
   }
   // the column's height or its shape moved (a rotation, the sidecol read again, a zoom): the law runs again
