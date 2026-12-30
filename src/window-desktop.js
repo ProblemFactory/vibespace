@@ -95,6 +95,7 @@ function desktopVerbVerdicts({ a11y = { ok: true }, capture = null } = {}) {
   return {
     snapshot: { via: 'tree', ...tree, note: 'the application\'s whole tree — it contains the text on screen' },
     screenshot: capture && capture.ok ? { via: 'pixels', ok: true, why: null, backend: capture.via, note: 'the window\'s own X pixmap (an Xwayland client), never the screen' } : { via: 'pixels', ok: false, why: capture ? `${capture.code}: ${capture.why}` : 'decided per window at screenshot time (an Xwayland client\'s own pixmap, or refused by name)', code: capture ? capture.code : null },
+    stream: { via: 'pixels', ok: false, code: 'stream_own_desktop', why: 'nothing on the user\'s own desktop is streamed' },
     click: { via: 'tree', ...tree, note: 'per node — only a node that exports Action; a node without one is refused, never degraded to a coordinate click' },
     type: { via: 'tree', ...tree, note: 'per node — only a node that exports EditableText' },
     key: { via: 'inject', ok: false, backend: null, code: 'desktop_injection_refused', why: INJECTION_WHY },

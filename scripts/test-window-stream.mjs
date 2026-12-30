@@ -20,7 +20,7 @@ import { scratchDir, anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
@@ -122,7 +122,7 @@ async function world({ engine = ENGINE, cli = path.join(REPO, 'data/bin/vibespac
   W.facts = W.E.factsForToken('vsst_aaaa');
   const express = require('express'), app = express(); app.use(express.json(), (_q, _r, go) => { ROUTES.setup({ engine: W.E }); go(); }, ROUTES.router);   // (the routes know one engine: each world's own, at each request)
   W.server = http.createServer(app); await new Promise((r) => W.server.listen(0, '127.0.0.1', r));
-  W.cli = (args, { token = 'vsst_aaaa' } = {}) => { const c = spawn(process.execPath, [cli, 'stream', ...args], { cwd: base, env: { PATH: process.env.PATH, HOME: base, TMPDIR: base, VIBESPACE_SESSION_CWD: base, VIBESPACE_API: `http://127.0.0.1:${W.server.address().port}`, VIBESPACE_SESSION_TOKEN: token }, stdio: ['ignore', 'pipe', 'pipe'] }); KIDS.push([c, 'a command']); c.out = []; c.err = ''; c.stdout.on('data', (d) => c.out.push(d)); c.stderr.on('data', (d) => { c.err += d; }); c.over = new Promise((r) => c.on('close', (code, sig) => { r({ code, sig, at: Date.now(), out: Buffer.concat(c.out), err: c.err, lines: c.err.split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l)) }); })); return c; };
+  W.cli = (args0, { token = 'vsst_aaaa', plain = false, stdio = ['ignore', 'pipe', 'pipe'] } = {}) => { const args = plain || args0.some((a) => /^--(format|shared|for)/.test(a)) ? args0 : [...args0, '--format', 'mjpeg'], c = spawn(process.execPath, [cli, 'stream', ...args], { cwd: base, env: { PATH: process.env.PATH, HOME: base, TMPDIR: base, VIBESPACE_SESSION_CWD: base, VIBESPACE_API: `http://127.0.0.1:${W.server.address().port}`, VIBESPACE_SESSION_TOKEN: token }, stdio }); KIDS.push([c, 'a command']); c.out = []; c.err = ''; if (c.stdout) c.stdout.on('data', (d) => c.out.push(d)); if (c.stderr) c.stderr.on('data', (d) => { c.err += d; }); c.over = new Promise((r) => c.on('close', (code, sig) => { r({ code, sig, at: Date.now(), out: Buffer.concat(c.out), err: c.err, lines: c.err.split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l)) }); })); return c; };
   W.begun = (c) => until(() => /"stream"/.test(c.err));
   W.heard = () => { try { return fs.readFileSync(path.join(base, 'heard'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)); } catch { return []; } };
   W.audit = async () => { await W.E.auditWritten(); return fs.readFileSync(W.E.auditFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => /^stream/.test(l.verb)); };
@@ -130,6 +130,14 @@ async function world({ engine = ENGINE, cli = path.join(REPO, 'data/bin/vibespac
   return W;
 }
 const W = await world();
+// THE LEGS THAT WAIT run beside the others, each in a world of its own; what they found is judged where it belongs (⑤ ⑥)
+const pair = async (leg, cliCut, name) => { const [g, r] = [await world(), await world({ cli: MUT.write('data/bin/vibespace-window', anchored(CLI_SRC, 'for (const s of [out, err]) if', cliCut, name), name) })]; try { return await Promise.all([leg(g), leg(r)]); } finally { g.close(); r.close(); } };
+const gone = (c, ms) => Promise.race([new Promise((q) => c.once('exit', (code) => q({ code, at: Date.now() }))), sleep(ms).then(() => null)]);
+/** a reader of stdout that stands still for half a second; then the user takes the window over */
+const still = async (w) => { w.size = { w: 1200, h: 800 }; const c = w.cli(['da-1', '--format', 'bgr', '--fps', '60']); await w.begun(c); c.stdout.pause(); await sleep(150); const kb = () => Number(/VmRSS:\s+(\d+)/.exec(fs.readFileSync(`/proc/${c.pid}/status`, 'utf8'))[1]); const a = kb(); await sleep(500); const b = kb(); w.E.takeover({ handle: 'da-1', viewerId: 'v1' }); const e = await gone(c, 700); if (!e) endOwn(c, 'the command'); c.stdout.resume(); await c.over; return { e, grew: b - a, err: c.err }; };
+/** a stderr nobody reads, 1.5 KB short of full from the start: do the pictures go on, and is the takeover heard? */
+const mute = async (w) => { const f = path.join(w.base, 'mute'); execFileSync('mkfifo', [f]); const fd = fs.openSync(f, fs.constants.O_RDWR | fs.constants.O_NONBLOCK); try { for (;;) fs.writeSync(fd, Buffer.alloc(4096)); } catch { /* full, whatever this machine gives a pipe */ } fs.readSync(fd, Buffer.alloc(4096)); fs.writeSync(fd, Buffer.alloc(2560)); const c = w.cli(['da-1', '--format', 'bgr', '--fps', '60', '--times'], { stdio: ['ignore', 'pipe', fd] }); fs.closeSync(fd); await until(() => c.out.length > 0); await sleep(1100); const n = c.out.length; await sleep(200); const more = c.out.length - n; w.E.takeover({ handle: 'da-1', viewerId: 'v1' }); const at = Date.now(), e = await gone(c, 700); if (!e) endOwn(c, 'the command'); await c.over; return { more, e, ms: e && e.at - at }; };
+const LATER = { still: pair(still, 'for (const s of [err]) if', 'waits'), mute: pair(mute, 'for (const s of [out]) if', 'holds') };
 
 console.log('④ on stdout');
 {
@@ -146,6 +154,13 @@ console.log('④ on stdout');
   W.size = { w: 40, h: 30 };
   const p = W.cli(['da-1', '--format', 'bgr']); await W.begun(p); await until(() => p.out.length > 1); p.stdout.destroy(); const pr = await p.over;
   ok(pr.code === 0 && await until(() => W.E.leaseOf('da-1').streaming === 0), 'its reader closes the pipe: the end as asked, exit 0, the process gone with it', pr.err);
+  const nul = fs.openSync('/dev/full', 'w'), fu = await W.cli(['da-1', '--format', 'bgr'], { stdio: ['ignore', nul, 'pipe'] }).over; fs.closeSync(nul);
+  ok(fu.code === 1 && /could not be written \(ENOSPC\)/.test(fu.err) && fu.lines.at(-1).ended === 'ENOSPC', 'stdout is a file on a full disk: said by name, exit 1, never «as asked»', fu.err);
+  const [mg, mr] = await LATER.mute; ok(mg.more > 3 && mg.e !== null && mg.e.code === 4 && mg.ms < 600, `a stderr nobody reads, full: the pictures go on, and the takeover ends the command (${mg.ms} ms)`, mg);
+  ok(mr.more === 0 && mr.e === null, 'RED: with stderr waiting inside the write the pictures stop, and the word that ends them is not heard', mr);
+  const eq = await W.cli(['da-1', '--format=bgr', '--fps=60', '--for=0.2']).over; ok(eq.code === 0 && eq.lines[0].format === 'bgr' && eq.lines[0].fps === 60, 'an option written --name=value is that option', eq.err);
+  const before = W.heard().length, bad = await Promise.all([['--duration', '3'], ['--fps'], ['--fps', '--times'], ['--fps', '9', '--fps', '10'], ['--times=1'], ['more'], []].map((o) => W.cli(['da-1', ...o, ...(o.length ? ['--for', '1'] : [])], { plain: true }).over));
+  ok(bad.every((q) => q.code === 2) && bad.slice(0, 6).every((q, i) => q.err.includes(['--duration is no option', '--fps needs a value', '--fps needs a value', '--fps is given twice', '--times takes no value', 'more is no option'][i])) && /say so: --format/.test(bad[6].err) && W.heard().length === before, 'one it does not have, one without its value or given twice, and a bare `stream <handle>` (its pictures would run into the agent\'s own output): exit 2 by name, nothing asked of the hub', bad.map((q) => [q.code, q.err.split('\n')[0]]));
 }
 
 console.log('⑤ --shared');
@@ -153,6 +168,8 @@ console.log('⑤ --shared');
   const f = path.join(W.base, 'live.frames'), c = W.cli(['da-1', '--shared', 'live.frames', '--fps', '60']); await W.begun(c);
   const to = fs.readlinkSync(f), pics = READER.openPictures(to); await until(() => (pics.newest(0) || { n: 0 }).n > 3); const p = pics.newest(0);
   ok(path.dirname(to) === W.mem && p.n > 3 && p.buf[0] === (p.n & 255) && p.buf[p.bytes - 1] === (p.n & 255) && c.out.length === 0, 'the name is a link into the folder in memory (under the session\'s folder when it is relative); the newest picture, whole', [to, p && p.n]);
+  const [same, twin] = await Promise.all(['da-1', 'da-2'].map((h) => W.cli([h, '--shared', f]).over));
+  ok(same.code === 1 && /\[stream_open\]/.test(same.err) && twin.code === 1 && /\[out_unusable\]/.test(twin.err) && /a stream that runs/.test(twin.err) && fs.readlinkSync(f) === to && c.exitCode === null && await until(() => W.E.leaseOf('da-2').streaming === 0), 'the same name asked for again, for this window or for another: refused, and the running stream keeps its link', [same.err, twin.err]);
   c.kill('SIGTERM'); const r = await c.over;
   ok(r.code === 0 && fs.lstatSync(f, { throwIfNoEntry: false }) === undefined && await until(() => W.left().length === 0), '…and both are gone after it', r.err);
   fs.writeFileSync(f, 'mine'); const no = await W.cli(['da-1', '--shared', f]).over;
@@ -160,6 +177,7 @@ console.log('⑤ --shared');
   fs.symlinkSync(`${W.mem}/s-00000000000000aa.pictures`, f); const again = await W.cli(['da-1', '--shared', f, '--for', '0.2']).over;
   ok(again.code === 0, 'the dead link of a stream that was killed is no obstacle', again.err);
   const two = await W.cli(['da-1', '--shared', f, '--format', 'bgr']).over; ok(two.code === 2, '--shared and --format: a usage error, exit 2', two.err);
+  const ssh = path.join(W.base, '.ssh'); fs.mkdirSync(ssh); const own = await W.cli(['da-1', '--shared', path.join(ssh, 'x')]).over; ok(own.code === 1 && /\[write_path_refused\]/.test(own.err) && !/--out/.test(own.err), 'a name among the user\'s keys: refused, in words of this verb', own.err);
 }
 
 console.log('⑥ the person\'s word, at once');
@@ -187,10 +205,7 @@ console.log('⑥ the person\'s word, at once');
     for (const h of ['da-1', 'da-1.w7']) for (const [word, [code, act, undo]] of Object.entries(words)) { let e = null; const st = await W.E.stream(h, facts, {}); st.done.then((v) => { e = v; }); act(); await until(() => e !== null, 400); if (!e || e.code !== code) bad.push([h, word, e && e.code]); if (undo) undo(); back(); }
     ok(bad.length === 0, `${Object.keys(words).length} words that take a window away, for the app's handle and for one window's: each ends the stream at once, by its own name`, bad); }
   // a reader that stands still: the word reaches the command all the same, and it holds one picture, no more
-  W.size = { w: 1200, h: 800 };
-  const still = async (w) => { const c = w.cli(['da-1', '--format', 'bgr', '--fps', '60']); await w.begun(c); c.stdout.pause(); await sleep(150); const kb = () => Number(/VmRSS:\s+(\d+)/.exec(fs.readFileSync(`/proc/${c.pid}/status`, 'utf8'))[1]); const a = kb(); await sleep(500); const b = kb(), at = Date.now(); w.E.takeover({ handle: 'da-1', viewerId: 'v1' }); const e = await Promise.race([new Promise((q) => c.once('exit', (code) => q({ code, ms: Date.now() - at }))), sleep(700).then(() => null)]); if (!e) endOwn(c, 'the command'); c.stdout.resume(); await c.over; w.E.handback({ handle: 'da-1', viewerId: 'v1' }); return { e, grew: b - a, err: c.err }; };
-  const cutCli = MUT.write('data/bin/vibespace-window', anchored(CLI_SRC, 'out._handle.setBlocking(false);', ';', 'the pipe that waits'), 'waits'), Wr = await world({ cli: cutCli }); Wr.size = { w: 1200, h: 800 };
-  const [st, red] = await Promise.all([still(W), still(Wr)]); Wr.close(); W.size = { w: 40, h: 30 };
+  const [st, red] = await LATER.still;
   ok(st.e !== null && st.e.code === 4 && st.grew < 6000 && /\[window_paused\]/.test(st.err), 'a reader that stops: the command holds one picture (its memory stands), and the takeover ends it all the same', st);
   ok(red.e === null, 'RED: with the pipe as every other verb has it, the word is held up behind the reader', red);
   // a share by a Task Group: nothing of the holder's asks again, so the change of the store must
@@ -237,14 +252,15 @@ console.log('⑧ how many, and who not');
     ok(got.join() === 'begun,stream_open,begun,stream_open', 'asked for again right after its command was stopped, while it runs or is still being started: the next one waits for the place and has it; a third beside it is refused', got); }
   W.E.grantReach('da-1', { kind: 'session', id: 's2' }); W.E.detach('da-1', W.facts); W.E.attach('da-1', W.E.factsForToken('vsst_bbbb')); const far = await W.cli(['da-1'], { token: 'vsst_bbbb' }).over;
   ok(far.code === 1 && /\[stream_other_machine\]/.test(far.err) && /screenshot/.test(far.err), 'an agent on another machine than the window: refused by name, with the road it has', far.err); W.E.detach('da-1', W.E.factsForToken('vsst_bbbb')); W.E.attach('da-1', W.facts);
-  const out = await W.cli(['da-1', '--region', '30,0,20,20']).over; ok(out.code === 1 && /\[outside_window\]/.test(out.err) && /40x30/.test(out.err), 'a region that reaches out of the window: outside_window, naming both', out.err);
+  const out = await W.cli(['da-1', '--region', '30,0,20,20']).over; ok(out.code === 1 && /\[outside_window\]/.test(out.err) && /40x30/.test(out.err) && !/--at is/.test(out.err), 'a region that reaches out of the window: outside_window, naming both, and no word of an --at it has not', out.err);
   // a display that the app does not own: the user's own desktop (dw-…), the shared Desktop
   const kid = spawn('sleep', ['30'], { stdio: 'ignore' }), did = [], sess = new Map([['s1', W.sessions.get('s1')]]), f1 = { sessionId: 's1', session: sess.get('s1'), browserKey: null }; KIDS.push([kid, 'a program of the user']); let desk = true;
   const app = { id: 'da-9', label: 'the shared app', exec: 'x', state: 'ready', display: ':97', pids: { app: 4343 }, backend: 'desktop-singleton', startedAt: 1, readyAt: 1 }, WT = require('../src/window-targets.js');
   const on = (engine) => engine.create({ keeper: { listApps: () => [app], get: (id) => (id === app.id ? app : null), sessionPids: () => [4343], x11EnvFor: () => ({}), registry: () => [], windows: async () => ({ ok: true, windows: [{ id: 5, title: 'one', cls: 'a', x: 0, y: 0, w: 400, h: 300, mapped: true }, { id: 6, title: 'two', cls: 'b', x: 0, y: 0, w: 390, h: 290, mapped: true }] }) },
     dataDir: path.join(W.base, `data-${did.length}-${engine === ENGINE}`), env: () => ({}), activeSessions: sess, serverSetting: (k) => (/esktop/.test(String(k)) ? desk : undefined), log: { warn() { }, log() { } }, groupsOf: () => [], modeProbeMs: 0, bins: { xdotool: '/bin/true' }, wt: { ...WT, probeA11y: async () => ({ ok: true, apps: 1 }), runHelper: async (q) => (q.op === 'apps' ? { ok: true, apps: [{ name: 'editor', pid: kid.pid, windows: ['notes'] }] } : { ok: false, code: 'x', why: 'x' }) },
     streamParts: { start: () => { did.push('begun'); let go; const h = { failed: null, gone: new Promise((r) => { go = r; }), plan() { }, end() { go({ pictures: 1, why: 'asked' }); }, ready: Promise.resolve({ ok: true, w: 400, h: 300 }) }; return h; }, sweep: async () => ({}), folder: async () => ({ ok: true, dir: W.base }) } });
-  const holds = (E) => { E.boot(); E.grantReach('da-9', { kind: 'session', id: 's1' }); E.setShareMode('da-9', 'pixels'); E.attach('da-9', f1); return E; }, codeOf = (p) => p.then((s) => { s.stop(); return 'BEGUN'; }, (e) => `${e.code}${/nothing there is streamed$/.test(e.message) ? ', no more' : ''}`), O = holds(on(ENGINE)), dw = (await O.list(f1)).targets.find((t) => /^dw-/.test(t.handle)).handle; O.attach(dw, f1);
+  const holds = (E) => { E.boot(); E.grantReach('da-9', { kind: 'session', id: 's1' }); E.setShareMode('da-9', 'pixels'); E.attach('da-9', f1); return E; }, codeOf = (p) => p.then((s) => { s.stop(); return 'BEGUN'; }, (e) => `${e.code}${/nothing there is streamed$/.test(e.message) ? ', no more' : ''}`), O = holds(on(ENGINE)), L9 = await O.list(f1), dw = L9.targets.find((t) => /^dw-/.test(t.handle)).handle; O.attach(dw, f1);
+  ok(WT.verbVerdicts({}).stream.ok === true && L9.verbs.stream.ok === false && /shared Desktop/.test(L9.verbs.stream.why) && L9.verbsDesktop.stream.ok === false && (CLI_SRC.match(/'screenshot', 'stream'/g) || []).length === 2, '`list` says of `stream` what it says of each verb: that it is there, or why not', [L9.verbs.stream, L9.verbsDesktop.stream]);
   const said = [await codeOf(O.stream(dw, f1, {})), await codeOf(O.stream('da-9', f1, {})), await codeOf(O.stream(`${dw}.w5`, f1, {})), await codeOf(O.stream('da-9.w5', f1, {}))]; desk = false; said.push(await codeOf(O.stream(dw, f1, {}))); desk = true; O.shutdown();
   ok(said.join(' | ') === 'stream_own_desktop, no more | stream_own_desktop, no more | window_subject_shared | window_subject_shared | desktop_consent_off' && did.length === 0, 'the user\'s own desktop and an app on their shared Desktop: neither is streamed, by its handle or by one window\'s, and with their switch off that is the word; no process begun', said);
   const R9 = holds(on(MUT.load('src/server/window-targets-engine.js', anchored(SRC('src/server/window-targets-engine.js'), 'if (!ownsItsDisplay(rec)) throw no(\'stream_own', 'if (rec.origin === \'desktop\') throw no(\'stream_own', 'the shared Desktop'), 'shared-desktop'))), red9 = await codeOf(R9.stream('da-9', f1, {})); R9.shutdown(); endOwn(kid, 'a program of the user'); await new Promise((r) => (kid.signalCode ? r() : kid.once('close', r))); ok(red9 === 'BEGUN', 'RED: with the user\'s own desktop alone refused, a stream of the shared Desktop begins', red9);

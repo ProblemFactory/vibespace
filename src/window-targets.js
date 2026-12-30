@@ -271,6 +271,7 @@ function verbVerdicts({ a11y = { ok: true }, backends = { rows: [], injection: n
   return {
     snapshot: { via: 'tree', ok: !!a11y.ok, why: a11y.ok ? null : `accessibility tree unreachable: ${a11y.why}` },
     screenshot: { via: 'pixels', ok: !!backends.ours, why: backends.ours ? null : 'pixels are read only from a display VibeSpace started (D27 (a))' },
+    stream: { via: 'pixels', ok: !!backends.ours, why: backends.ours ? null : 'pixels are read only from a display VibeSpace started (D27 (a))', note: 'the screenshot live, up to 60 a second, for a program of yours; never screenshots in a loop' },
     click: { via: 'tree', ok: !!a11y.ok, why: a11y.ok ? null : `accessibility tree unreachable: ${a11y.why}`, note: 'per node — only a node that exports Action; a node without one is refused, never degraded to a coordinate click' },
     type: { via: 'tree', ok: !!a11y.ok, why: a11y.ok ? null : `accessibility tree unreachable: ${a11y.why}`, note: 'per node — only a node that exports EditableText' },
     key: { via: 'inject', ok: !!inj, backend: inj ? inj.backend : null, why: injectWhy, note: 'a chord has no road on the tree (AT-SPI names no chord); injection only' },

@@ -1055,6 +1055,9 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     const { rows, reachUnreadable } = stillListed(facts, a11yApps);
     const verbs = !rows.length ? wt.verbVerdicts({ a11y: a11yV, backends: { rows: [], injection: null, ours: true } })
       : backends && rows.some((r) => r.handle === first.rows[0].handle) ? wt.verbVerdicts({ a11y: a11yV, backends }) : wt.verbVerdicts({ a11y: a11yV });
+    // lane window-frames: a stream's two refusals that hold for every row are said here, not only when it is asked for
+    const noStream = facts && (sessionsMap().get(facts.sessionId) || {}).host ? 'this conversation runs on another machine than the windows' : rows.length && rows.every((r) => !ownsItsDisplay(liveRecord(r.handle))) ? 'they stand on the user\'s shared Desktop' : null;
+    if (noStream && verbs.stream) verbs.stream = { ...verbs.stream, ok: false, why: noStream };
     // P10: the other class — only while the switch is on; the rows are the bus
     // minus ours, marked; the switch off drops every desktop lease right here
     enforceConsent();

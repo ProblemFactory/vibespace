@@ -95,11 +95,12 @@ const USAGE = `vibespace-window — act on a native window through its accessibi
                                                  It lands in <temp dir>/vibespace-window-<your uid>/ (the path is printed), never in your current directory;
                                                  a relative --out is under the session's directory (else that temp dir); ~/.ssh, any ~/.<dir>
                                                  and VibeSpace's own data are refused write_path_refused
-  vibespace-window stream <handle> [--format mjpeg|bgr|rgb] [--fps N] [--for <seconds>] [--region x,y,w,h] [--max-side N]
+  vibespace-window stream <handle> --format mjpeg|bgr|rgb [--fps N] [--for <seconds>] [--region x,y,w,h] [--max-side N]
                                                  the window LIVE, for a PROGRAM of yours (a screenshot is for one look): the same picture as
                                                  screenshot, a new one whenever the window has changed, at most N a second (default 30, up to 60).
-                                                 On stdout, nothing between the pictures: mjpeg (default) = whole JPEGs (ffmpeg -f mjpeg, OpenCV);
-                                                 bgr / rgb = bare frames of w*h*3 bytes (numpy). Pipe it into the program that reads it
+                                                 On stdout, nothing between the pictures: mjpeg = whole JPEGs (ffmpeg -f mjpeg, OpenCV); bgr / rgb = bare
+                                                 frames of w*h*3 bytes (numpy). Pipe it into the program that reads it: with neither --format nor --for
+                                                 it is refused, its pictures would run into your own output
   vibespace-window stream <handle> --shared <file> [--fps N] …
                                                  …or the newest picture always in MEMORY: <file> is a link to it while the stream runs, your program
                                                  maps it (numpy.memmap); no copy, no pipe. How to read it, ten lines each: vibespace-docs window
@@ -107,7 +108,8 @@ const USAGE = `vibespace-window — act on a native window through its accessibi
                                                  change of size; --times adds a line a picture; --quality 1–95 (mjpeg, default 85). A point of the picture back
                                                  in the screenshot, for click --at: x + px/scale, y + py/scale. click --at, key and type go on beside it.
                                                  It runs until its command ends, or --for. The user takes the window over, or the share ends: the pictures
-                                                 stop at once and the command exits 4, its reason on stderr. One a window
+                                                 stop at once and the command exits 4, its reason on stderr. One a window. <file> is a new name: a running
+                                                 stream's is refused
   vibespace-window click <handle> @e7 [--action <name>]
                                                  act on a NODE (its own declared action; --action picks one by name)
   vibespace-window click <handle> --at <x>,<y> [--button 1|2|3]
@@ -188,7 +190,7 @@ function printRefusal(r, status) {
   else if (r.code === 'mode_pixels') console.error('  the user shared this window in pixel mode — read it with screenshot, act with click --at x,y / type / key / scroll');
   else if (r.code === 'window_not_visible') console.error('  a window nobody has looked at yet is put on its display by your verb itself, so this one is not there at all: try again in a moment, then ask the user to open it (`vibespace-window watch <handle>` says where), or use the tree');
   else if (r.code === 'outside_window' && r.display) console.error(`  the window's display is ${r.display.w}x${r.display.h} since a viewer attached, smaller than the window — ask the user to resize it (or to pin its size), then try again`)   // fb-bc200800e0 (lane bl-windows): a verb with no point of its own
-  else if (r.code === 'outside_window') console.error('  --at is a pixel of `vibespace-window screenshot <handle>` (x from the left, y from the top of that image) — take one and pick the point there');
+  else if (r.code === 'outside_window' && has('--at')) console.error('  --at is a pixel of `vibespace-window screenshot <handle>` (x from the left, y from the top of that image) — take one and pick the point there');
   else if (r.code === 'stream_other_machine' || r.code === 'stream_no_memory') console.error('  nothing to retry: `vibespace-window screenshot <handle>` gives one picture at a time');
   else if (r.code === 'stream_own_desktop') console.error('  nothing to retry: nothing on that display is streamed');
   else if (r.code === 'reach_unreadable') console.error('  the Task Group store could not be read — try again in a moment; nothing was done and your lease (if you hold one) is kept');
@@ -292,8 +294,8 @@ function shotTarget(h) {
   if (!want || want.startsWith('-')) usageOf('vibespace-window screenshot <handle> [--out <file.png>]');
   return judgedPath(want);
 }
-/** A path the caller named → {path, fresh: false} | a refusal. `link` = a stream's --shared: a link of an earlier stream standing there is
- *  taken away, anything else there is somebody's file. */
+/** A path the caller named → {path, fresh: false} | a refusal. `link` = a stream's --shared: a link of a stream may stand there, anything
+ *  else there is somebody's file. Nothing is taken away here: the hub may still refuse. */
 function judgedPath(want, { what = 'a screenshot', link = false } = {}) {
   const home = os.homedir();
   const spelled = want === '~' || want.startsWith('~/') ? home + want.slice(1) : want;
@@ -313,18 +315,31 @@ function judgedPath(want, { what = 'a screenshot', link = false } = {}) {
   const physical = parent === '/' ? '/' + name : `${parent}/${name}`;
   const roots = [...(sessionDir() ? spellingsOf(sessionDir()) : []), ...spellingsOf(shotDirPath())];
   const v = shotOutVerdict(want, [path.resolve(raw), physical], { homes: SHOT_HOMES, dataDirs: SHOT_DATA_DIRS, roots, checkouts: checkoutsAmong([path.resolve(raw), physical]), what });
-  if (v) return v;
+  if (v) return what === 'a screenshot' ? v : { ...v, remedy: 'name a file under the project or /tmp' };
   let st = null; try { st = fs.lstatSync(physical); } catch { st = null; }
-  if (link && st) {
-    let to = ''; try { to = st.isSymbolicLink() ? fs.readlinkSync(physical) : ''; } catch { to = ''; }
-    if (!STREAM_FILE_RE.test(to)) return bad('is there already — --shared makes a new name');
-    try { fs.unlinkSync(physical); st = null; } catch (e) { return bad(`holds the link of an earlier stream, which could not be taken away (${e.code || e.message})`); }
+  if (link && st) {   // the link of a stream may stand there: whose it is, a dead one's or a running one's, is asked when ours is made (linkTo)
+    if (!STREAM_FILE_RE.test(linkOf(physical))) return bad('is there already — --shared makes a new name');
+    st = null;
   }
   if (st && st.isSymbolicLink()) return bad(`is a symbolic link — ${what} never writes through one`);
   if (st && !st.isFile()) return bad('names something that is not a regular file');
   return { path: physical, fresh: false };
 }
 // ── A STREAM (lane window-frames) ───────────────────────────────────────────
+const linkOf = (p) => { try { return fs.readlinkSync(p); } catch { return ''; } };
+/** --shared, once the hub has said yes: `link` → the pictures. A stream's link that stands there is taken over only when its pictures are gone
+ *  (its command was killed); while they stand, a running stream has that name, and its reader would find another window there. → null | a refusal */
+function linkTo(file, link, shown) {
+  const bad = (why) => ({ code: 'out_unusable', error: `\`${shown}\` ${why}`, remedy: 'name a new file in an existing directory' });
+  for (let tries = 0; tries < 5; tries++) {
+    try { fs.symlinkSync(file, link); return null; } catch (e) { if (e.code !== 'EEXIST') return bad(`could not be made (${e.code || e.message})`); }
+    const to = linkOf(link);
+    if (!STREAM_FILE_RE.test(to)) { if (fs.lstatSync(link, { throwIfNoEntry: false })) return bad('is there already — --shared makes a new name'); continue; }
+    if (fs.existsSync(to)) return bad('is the link of a stream that runs — give this one another name, or end that one first');
+    try { fs.unlinkSync(link); } catch (e) { if (e.code !== 'ENOENT') return bad(`holds the link of a dead stream, which could not be taken away (${e.code || e.message})`); }
+  }
+  return bad('is made and taken away by others at this moment');
+}
 /** The hub answers with ONE held line that says where the pictures stand: a file in this machine's memory, written by the process that takes
  *  them. This command reads the newest there and writes it on; the hub sees none of them. The line below is the head of that file
  *  (src/window-stream.js HEAD, a mirror: this file ships alone; test-window-stream pins it). */
@@ -368,23 +383,38 @@ function bareFrame(p, rgb, out) {
   return out;
 }
 const STREAM_USAGE = 'vibespace-window stream <handle> [--format mjpeg|bgr|rgb | --shared <file>] [--fps N] [--for <seconds>] [--region x,y,w,h] [--max-side N] [--quality N] [--info <file>] [--times]';
-/** Exit: 0 = ended as asked (--for, its reader closed the pipe, a signal) · 1 = refused, nothing ran · 2 = usage · 3 = VibeSpace went away ·
- *  4 = CUT while it ran (the user took over, the share or the lease ended, the program ended), its reason on stderr. */
+const STREAM_OPTIONS = { '--format': 1, '--shared': 1, '--fps': 1, '--for': 1, '--region': 1, '--max-side': 1, '--quality': 1, '--info': 1, '--times': 0 };   // 1 = takes a value
+/** The options as they stand on the line, `--name=value` or `--name value` → { name: value }. One this verb does not have, one given twice or one
+ *  without its value ends it by name (exit 2) before anything is asked: dropped in silence, `--format=bgr` handed JPEGs to a reader of bare pixels. */
+function streamOptions() {
+  const opt = {}, no = (why) => { console.error(`vibespace-window stream: ${why}\nusage: ${STREAM_USAGE}`); process.exit(2); };
+  for (let i = 2; i < args.length; i++) {
+    const a = args[i], k = a.startsWith('--') ? a.indexOf('=') : -1, name = k > 0 ? a.slice(0, k) : a;
+    if (!Object.prototype.hasOwnProperty.call(STREAM_OPTIONS, name)) no(`${name.slice(0, 60)} is no option of it`);
+    if (name in opt) no(`${name} is given twice`);
+    if (!STREAM_OPTIONS[name]) { if (k > 0) no(`${name} takes no value`); opt[name] = true; continue; }
+    const v = k > 0 ? a.slice(k + 1) : args[++i];
+    if (!v || (k < 0 && v.startsWith('--'))) no(`${name} needs a value`);
+    opt[name] = v;
+  }
+  return opt;
+}
+/** Exit: 0 = ended as asked (--for, its reader closed the pipe, a signal) · 1 = refused, or what it writes to took no more (a full disk) · 2 =
+ *  usage · 3 = VibeSpace went away · 4 = CUT while it ran (the user took over, the share or the lease ended, the program ended), its reason on stderr. */
 async function streamVerb() {
   const h = args[1]; if (!h || h.startsWith('-') || h.startsWith('@')) usageOf(STREAM_USAGE);
-  const val = (name) => { const v = flag(name); if (v !== undefined && (v === '' || /^--/.test(v))) usageOf(STREAM_USAGE); return v; };
-  const shared = val('--shared'), format = val('--format'), infoTo = val('--info'), secs = val('--for'), out = process.stdout;
+  const opt = streamOptions(), shared = opt['--shared'], format = opt['--format'], infoTo = opt['--info'], secs = opt['--for'], out = process.stdout, err = process.stderr;
   if (shared !== undefined && format !== undefined) { console.error('vibespace-window stream: --shared or --format, not both — the picture in memory is always bare'); process.exit(2); }
+  if (shared === undefined && format === undefined && secs === undefined) { console.error('vibespace-window stream: its stdout is pictures, one behind the other without an end, for a program that reads them — say so: --format mjpeg | bgr | rgb, or --for <seconds>; or --shared <file>, the newest one in memory. For yourself, to look: `vibespace-window screenshot`'); process.exit(2); }
   if (shared === undefined && out.isTTY) { console.error('vibespace-window stream: its stdout is pictures for a program, and this one is a terminal — pipe it (`… | your-program`), or use --shared <file>'); process.exit(2); }
   const link = shared === undefined ? null : judgedPath(shared, { what: 'a stream', link: true }), info = infoTo === undefined ? null : judgedPath(infoTo, { what: 'a stream\'s info' });
   for (const t of [link, info]) if (t && t.code) { printRefusal(t); process.exit(1); }
-  let infoFd = 2; if (info) { const C = fs.constants; try { infoFd = fs.openSync(info.path, C.O_WRONLY | C.O_CREAT | C.O_TRUNC | (C.O_NOFOLLOW || 0), 0o666); } catch (e) { printRefusal({ code: 'out_unusable', error: `\`${infoTo}\` could not be written (${e.code || e.message})`, remedy: 'name a new file in an existing directory' }); process.exit(1); } }
-  const tell = (o) => { try { fs.writeSync(infoFd, JSON.stringify(o) + '\n'); } catch { /* nobody reads it: the pictures go on */ } };
+  let infoFd = null; if (info) { const C = fs.constants; try { infoFd = fs.openSync(info.path, C.O_WRONLY | C.O_CREAT | C.O_TRUNC | (C.O_NOFOLLOW || 0), 0o666); } catch (e) { printRefusal({ code: 'out_unusable', error: `\`${infoTo}\` could not be written (${e.code || e.message})`, remedy: 'name a new file in an existing directory' }); process.exit(1); } }
 
   // the one call: its first line is waited for as any verb's answer, then it stays open for the stream's life (a timer's own bound: 24 days)
   const wait = CC.budgetOf({ cls: 'wake', override: CC.configure({}).override });
   const slow = setTimeout(() => { console.error(CC.expiryLine({ tool: 'vibespace-window', phase: 'answer', ms: wait, cls: 'write', flag: '--call-timeout' })); process.exit(CC.EXPIRED_EXIT); }, wait);
-  const res = await call('POST', '/api/agent/window/stream', { handle: h, format: shared === undefined ? format : 'shared', fps: val('--fps'), quality: val('--quality'), region: val('--region'), maxSide: val('--max-side'), forSeconds: secs }, { raw: true, held: { stream: true, extraMs: 2147483647 - Math.min(wait, 2147483646) } });
+  const res = await call('POST', '/api/agent/window/stream', { handle: h, format: shared === undefined ? format : 'shared', fps: opt['--fps'], quality: opt['--quality'], region: opt['--region'], maxSide: opt['--max-side'], forSeconds: secs }, { raw: true, held: { stream: true, extraMs: 2147483647 - Math.min(wait, 2147483646) } });
   let first = null, end = null, begun = null, over = null; const began = new Promise((r) => { begun = r; }), ends = new Promise((r) => { over = r; });
   (async () => {
     let rest = ''; const dec = new TextDecoder();
@@ -395,9 +425,22 @@ async function streamVerb() {
   const gone = 'VibeSpace stopped or restarted';
   if (!first) { console.error(`vibespace-window: ${gone} before the stream began`); process.exit(3); }
 
-  const sent = { n: 0, last: 0, shape: '' }, t0 = Date.now();
+  // stdout and stderr as this verb needs them: cliStart made a pipe wait inside the write, and one that nobody reads would then hold up the pictures
+  // (stderr: full after some hundred lines) and the word that ends them
+  for (const s of [out, err]) if (s._type === 'pipe' && s._handle && typeof s._handle.setBlocking === 'function') s._handle.setBlocking(false);
+  const sent = { n: 0, last: 0, shape: '' }, t0 = Date.now(); let closed = false;
+  /** One line, to --info or stderr → is it on its way? No when more than `most` bytes of them wait for a reader already: that one is left out. */
+  const tell = (o, most = 65536) => {
+    const l = JSON.stringify(o) + '\n';
+    if (infoFd !== null) { try { fs.writeSync(infoFd, l); } catch (e) { failed(`the lines could not be written to \`${infoTo}\``, e); } return true; }
+    if (err.writableLength > most) return false;
+    err.write(l); return true;
+  };
   const bye = (code) => { if (link) { try { if (fs.readlinkSync(link.path) === first.file) fs.unlinkSync(link.path); } catch { /* gone, or not ours any more */ } } process.exit(code); };
-  const closing = (code) => { tell({ ended: end ? end.code || 'as asked' : code === 3 ? 'vibespace_gone' : 'as asked', pictures: end ? end.pictures : sent.last, ...(shared === undefined ? { sent: sent.n } : {}), seconds: Math.round((Date.now() - t0) / 100) / 10 }); bye(code); };
+  /** the end: its last line, then out, when stderr has taken what was said or, where nobody reads it, a moment later */
+  const closing = (code, why) => { if (closed) return; closed = true; tell({ ended: why || (end ? end.code || 'as asked' : code === 3 ? 'vibespace_gone' : 'as asked'), pictures: end ? end.pictures : sent.last, ...(shared === undefined ? { sent: sent.n } : {}), seconds: Math.round((Date.now() - t0) / 100) / 10 }); setTimeout(bye, 300, code); err.write('', () => bye(code)); };
+  const failed = (what, e) => { if (closed) return; const code = (e && e.code) || 'an error'; console.error(`vibespace-window: ${what} (${code}) — the stream was ended`); closing(1, code); };
+  err.on('error', () => { /* its reader is gone: the pictures go on */ });
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => closing(0));
   let pics = null, fifo = null;
   try { pics = openPictures(first.file); fifo = fs.openSync(first.bell, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0)); }
@@ -405,23 +448,23 @@ async function streamVerb() {
     await Promise.race([ends, new Promise((r) => setTimeout(r, 300))]);   // ended already (its files are gone): that is the word then
     if (!end) { printRefusal({ code: 'stream_unreadable', error: `the pictures stand in ${path.dirname(first.file)}, a folder in this machine's memory, and this command cannot read it (${e.code || e.message}): it seems to run inside a sandbox that hides it` }); bye(1); }
   }
-  if (link && pics) { try { fs.symlinkSync(first.file, link.path); } catch (e) { printRefusal({ code: 'out_unusable', error: `\`${shared}\` could not be made (${e.code || e.message})`, remedy: 'name a new file in an existing directory' }); process.exit(1); } }
+  if (link && pics) { const no = linkTo(first.file, link.path, shared); if (no) { printRefusal(no); return closing(1, no.code); } }
   const shapeOf = (p) => ({ stream: first.handle, format: shared === undefined ? first.format : 'shared', w: p.w, h: p.h, ...(shared === undefined ? (p.form === PIC.BGRX ? { bytes: p.w * p.h * 3 } : {}) : { pixels: 'BGRX', file: shared }), scale: p.scale, x: p.x, y: p.y, fps: first.fps, picture: p.n, time_ns: Number(p.at) });
-  // stdout as this verb needs it: cliStart made a pipe wait inside the write, and a reader that stands still would then hold the word that ends the stream
-  if (out._type === 'pipe' && out._handle && typeof out._handle.setBlocking === 'function') out._handle.setBlocking(false);
-  out.on('error', () => closing(0));   // its reader has what it wanted (EPIPE): the end, as asked
+  const lost = (e) => (e && (e.code === 'EPIPE' || e.code === 'ECONNRESET') ? closing(0) : failed('the pictures could not be written', e));   // its reader has what it wanted: the end, as asked; anything else is none
+  out.on('error', lost);
+  const put = (b) => (out._type === 'fs' ? (() => { try { for (let k = 0; k < b.length;) k += fs.writeSync(1, b, k); } catch (e) { lost(e); } })() : new Promise((r) => out.write(b, r)));   // (a file: node's own stream drops the rest of a write the disk took half of)
   let bare = Buffer.alloc(0), busy = false;
   const pump = async () => {
     if (busy) return;
     busy = true;
-    for (let p; (p = pics.newest(sent.last, shared === undefined));) {
+    for (let p; !closed && (p = pics.newest(sent.last, shared === undefined));) {
       sent.last = p.n;
       const shape = [p.w, p.h, p.scale, p.x, p.y].join();
-      if (shape !== sent.shape) { sent.shape = shape; tell(shapeOf(p)); } else if (has('--times')) tell({ picture: p.n, time_ns: Number(p.at) });
+      if (shape !== sent.shape) { if (tell(shapeOf(p))) sent.shape = shape; } else if (opt['--times']) tell({ picture: p.n, time_ns: Number(p.at) }, 8192);   // (where nobody reads: the many are left out first, a size is said again with the next picture)
       if (shared !== undefined) continue;
       let b = p.buf.subarray(0, p.bytes);
       if (p.form === PIC.BGRX) { const size = p.w * p.h * 3; if (bare.length !== size) bare = Buffer.allocUnsafeSlow(size); b = bareFrame(p, first.format === 'rgb', bare); }
-      await new Promise((r) => out.write(b, r));   // the next one is read when this one is out: the newest, whatever came meanwhile
+      await put(b);   // the next one is read when this one is out: the newest, whatever came meanwhile
       sent.n++;
     }
     busy = false;
@@ -432,8 +475,8 @@ async function streamVerb() {
     pump();
   }
   await ends;
-  if (end && !end.code) { for (let i = 0; busy && i < 50; i++) await new Promise((r) => setTimeout(r, 20)); closing(0); }   // ended as asked: the picture on its way still lands
-  if (!end || end.code === 'vibespace_gone') { console.error(`vibespace-window: ${gone} — the stream ended with it; start it again once it answers`); closing(3); }
+  if (end && !end.code) { for (let i = 0; busy && i < 50; i++) await new Promise((r) => setTimeout(r, 20)); return closing(0); }   // ended as asked: the picture on its way still lands
+  if (!end || end.code === 'vibespace_gone') { console.error(`vibespace-window: ${gone} — the stream ended with it; start it again once it answers`); return closing(3); }
   printRefusal({ code: end.code, error: `the stream ended after ${end.pictures} picture${end.pictures === 1 ? '' : 's'}: ${end.error}`, ...(end.takenAt ? { takenAt: end.takenAt } : {}) });
   closing(4);
 }
@@ -466,9 +509,9 @@ function printNode(n) {
     }
     if (r.reachUnreadable) console.log(`the Task Group store could not be read — ${r.reachUnreadable} window(s) that may be shared with you through a Task Group are not listed right now; list again in a moment [reach_unreadable]`);
     console.log(`accessibility: ${r.a11y.ok ? `reachable (${r.a11y.apps} apps on the bus)` : 'unreachable — ' + r.a11y.why}`);
-    for (const v of ['snapshot', 'click', 'type', 'key', 'click-at', 'scroll', 'screenshot']) { const d = r.verbs[v]; if (d) console.log(`  ${v.padEnd(10)} ${d.ok ? 'ok' : 'refused'} via ${d.via}${d.backend ? ' (' + d.backend + ')' : ''}${d.why ? ' — ' + d.why : ''}${d.note ? ' · ' + d.note : ''}`); }
+    for (const v of ['snapshot', 'click', 'type', 'key', 'click-at', 'scroll', 'screenshot', 'stream']) { const d = r.verbs[v]; if (d) console.log(`  ${v.padEnd(10)} ${d.ok ? 'ok' : 'refused'} via ${d.via}${d.backend ? ' (' + d.backend + ')' : ''}${d.why ? ' — ' + d.why : ''}${d.note ? ' · ' + d.note : ''}`); }
     console.log(`the user's real desktop: ${desk.enabled ? `ON — ${desk.count} application(s) listed as YOUR DESKTOP rows` : 'OFF (their switch: ' + (desk.setting || 'window.realDesktopTargets') + ')'}`);
-    if (desk.enabled && r.verbsDesktop) { console.log('  on YOUR DESKTOP rows:'); for (const v of ['snapshot', 'click', 'type', 'key', 'click-at', 'screenshot', 'watch']) { const d = r.verbsDesktop[v]; if (d) console.log(`    ${v.padEnd(10)} ${d.ok ? 'ok' : 'refused'} via ${d.via}${d.why ? ' — ' + d.why.slice(0, 160) + (d.why.length > 160 ? '…' : '') : ''}${d.note ? ' · ' + d.note : ''}`); } }
+    if (desk.enabled && r.verbsDesktop) { console.log('  on YOUR DESKTOP rows:'); for (const v of ['snapshot', 'click', 'type', 'key', 'click-at', 'screenshot', 'stream', 'watch']) { const d = r.verbsDesktop[v]; if (d) console.log(`    ${v.padEnd(10)} ${d.ok ? 'ok' : 'refused'} via ${d.via}${d.why ? ' — ' + d.why.slice(0, 160) + (d.why.length > 160 ? '…' : '') : ''}${d.note ? ' · ' + d.note : ''}`); } }
     console.log(`(* = held by me, + = held by another session; ${desk.enabled ? 'YOUR DESKTOP rows are the user\'s real desktop — tree verbs only' : 'only windows the user shared with you (or you opened) are addressable'}; one holder per window, many windows at once)`);
     if (Array.isArray(r.apps)) console.log(r.apps.length ? `apps you may open (registry ids): ${r.apps.map((a) => `${a.id}${a.available ? '' : ' (unavailable: ' + (a.reason || 'not on PATH') + ')'}`).join(', ')}` : 'apps you may open: none in the registry on this machine');
     return;
@@ -491,7 +534,7 @@ function printNode(n) {
     const h = handleArg('vibespace-window attach <handle>');
     const r = await call('POST', '/api/agent/window/attach', { handle: h });
     if (r.origin === 'machine') { console.log(json ? JSON.stringify(r, null, 2) : `${h}: ${r.note}`); return; } // lane desktop-handover
-    const mline = r.mode ? `\nmode: ${r.mode.mode === 'auto' ? `auto → ${r.mode.resolved || '?'}` : r.mode.mode} — ${r.mode.why}${(r.mode.resolved || r.mode.mode) === 'pixels' ? ' (read with screenshot; act with click --at x,y / type / key / scroll)' : ''}` : '';
+    const mline = r.mode ? `\nmode: ${r.mode.mode === 'auto' ? `auto → ${r.mode.resolved || '?'}` : r.mode.mode} — ${r.mode.why}${(r.mode.resolved || r.mode.mode) === 'pixels' ? ' (read with screenshot; act with click --at x,y / type / key / scroll; live, for a program of yours that follows it: stream)' : ''}` : '';
     console.log(json ? JSON.stringify(r, null, 2) : `${r.resumed ? 'already held' : r.orphanedFrom ? 'attached (the previous holder\'s session is gone)' : 'attached'}: ${r.app.label} (${r.handle}) on ${r.app.display}.${r.lease && r.lease.input === 'user' ? ' The USER is driving it right now — wait for the handback.' : ''} Next: ${r.next}${mline}${r.browserNote ? '\n' + r.browserNote : ''}${r.note ? '\n' + r.note : ''}`);
     return;
   }

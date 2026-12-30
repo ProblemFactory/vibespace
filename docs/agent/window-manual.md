@@ -490,8 +490,8 @@ The first one comes at once; a window that stands still sends no more. Your prog
 
 There are two ways, one stream a window at a time (`stream_open`), three on the machine (`stream_cap`):
 
-**On stdout**, nothing between the pictures: `--format mjpeg` (the default: whole JPEGs one behind the other, what
-`ffmpeg -f mjpeg -i -` and OpenCV's `VideoCapture("pipe:0", cv2.CAP_FFMPEG)` read), or `--format bgr` / `rgb` (bare frames of `w*h*3` bytes). Pipe it:
+**On stdout**, nothing between the pictures: `--format mjpeg` (whole JPEGs one behind the other, what
+`ffmpeg -f mjpeg -i -` and OpenCV's `VideoCapture("pipe:0", cv2.CAP_FFMPEG)` read; also what you get when you say only `--for`), or `--format bgr` / `rgb` (bare frames of `w*h*3` bytes). Pipe it:
 
 ```python
 # vibespace-window stream da-1 --format bgr --info size.jsonl | python3 this.py      (frames for OpenCV / numpy)
@@ -508,7 +508,7 @@ while True:
 
 **In memory** (`--shared <file>`): the newest picture always stands there, your program maps it, nobody copies anything through
 a pipe. The quickest way, and the one for a program that looks when IT wants to. `<file>` is a link that is there while the
-stream runs; start it in the background and wait for the name:
+stream runs, a new name (one that a running stream has is refused: `out_unusable`); start it in the background and wait for it:
 
 ```python
 # vibespace-window stream da-1 --shared /tmp/da-1.live &      (then, in python:)
@@ -536,9 +536,10 @@ def newest(last=0):                                             # waits for a pi
   or smaller picture is `x + px / scale`, `y + py / scale` in the screenshot, by the line's own numbers: that is what
   `--at` takes.
 * **It ends** with its command (stop it, or close the pipe: exit 0), after `--for <seconds>`, or when something ends it for you:
-  **exit code 4** and the reason on stderr. `window_paused`: the user took the window over (or types into it from the
+  **exit code 4** and the reason on stderr (exit 1 = refused before it began, or what it writes to took no more, a full disk;
+  2 = an option it does not have, or a bare `stream <handle>`: say `--format` or `--for`). `window_paused`: the user took the window over (or types into it from the
   vault): wait for the handback, then start it again. `not_exposed`: they took the share back. `not_attached`: your lease
-  ended. `not-found` / `app_gone` / `window_not_visible`: the program or its window is gone. `reach_unreadable`: whether it is
+  ended. `not_live`: the conversation it was started in is over. `not-found` / `app_gone` / `window_not_visible`: the program or its window is gone. `reach_unreadable`: whether it is
   still shared cannot be read just now. The pictures stop at that very moment, and the one in memory is emptied (its
   sequence is 0). Exit 3: VibeSpace restarted. Never start it again in a loop.
 * **The user sees it**: while a stream runs, the window's badge says that you see it live. Nothing of it is written on a disk.
