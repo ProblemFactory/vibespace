@@ -1202,6 +1202,7 @@ const CLOSE_FENCE = {
   'layout.js::_askRemovePlaceholder': [1, 'a placeholder tile the person removes, answered (requestClose)'],
   // ── the record names what stands (the apply, the Stage) ──
   'layout.js::_applyRemoteState': [2, 'THE RECORD\'S CLOSE: a window the remote record no longer lists (the keep-shown law first); a dead view rebuilt as the live one its record names, as its row\'s re-opening (r2 N2)'],
+  'layout.js::_leaveFrame': [1, 'a frame that goes with nobody closing it (row B-b8f0): its window stands elsewhere on this page, its opener gave its window an id of its own, or it is what a closed frame\'s opener made after all'],
   'layout.js::_dropPlaceholder': [1, 'a placeholder tile replaced by the window its record names (the apply\'s own close)'],
   'desktop-manager.js::cacheRemoteState': [2, 'a hidden desktop\'s record: the windows it no longer lists; a dead view rebuilt as its row\'s re-opening (r2 N2)'],
   'stage-manager.js::_reconcileWorkspace': [1, 'the Stage hands back an aux window it bound (never one with unsaved edits)'],

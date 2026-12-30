@@ -132,6 +132,9 @@ const fixture = () => ({
   ] } } },
 });
 
+/** …with nothing maximized: ⑮'s person presses an EMPTY spot of the desktop, and a page's start gives a maximized window back since row B-b8f0 */
+const openFixture = () => { const f = fixture(); for (const w of f.desktops[DESK].autoSave.windows) w.isMaximized = false; return f; };
+
 // (⑭ THE CAPTURE CENSUS's table and walker — CAPTURE_SITES, APP_DM, captureCensus, libSources: MOVED to the fast scripts/test-phone-desktop-sync-pins.mjs — lane lg-text-legs-2, B-94d3: a leg that reads only source text runs in every lane's gate)
 /** ⑩–⑬'s RED BASE (B-44c5, lane bl-tests-e): THIS tree with the four fixes of lane phone-arrangement-fixes taken back — a
  *  frozen patch over HEAD's tree (anchored edits: a moved anchor fails by name). It was the lane commit f36369057 booted
@@ -900,14 +903,14 @@ else await (async () => {
       try {
         if (ok(!!DW, '⑮: a second desktop chrome (DW, 1440×900) exposed a CDP page target')) {
           await S.stop();
-          const S5 = await startServer(fixedTree, 'f5', fixture);
+          const S5 = await startServer(fixedTree, 'f5', openFixture);
           if (ok(verdictOf(S5.up), '⑮: the fixed-tree server re-booted on a fresh record', S5.journal.slice(-600))) await f5Legs(S5, D, P, DW, 'fixed', ['a', 'b', 'c', 'd']);
           await S5.stop();
           const LSRC = fs.readFileSync(path.join(repo, 'src', 'lib', 'layout.js'), 'utf8');
           for (const r of F5_RED) {
             console.log(`— ⑮ RED control: ${r.mode} (this source with ONE line of src/lib/layout.js patched back)`);
             if (!ok(verdictOf(LSRC.includes(r.find)), `⑮ RED ${r.mode}: the patched line exists in src/lib/layout.js (the control judges this source)`)) continue;
-            const SR = await startServer(mkTree('f5-' + r.mode, 'HEAD', true, (t) => t.replace(r.find, r.repl)), 'f5-' + r.mode, fixture);
+            const SR = await startServer(mkTree('f5-' + r.mode, 'HEAD', true, (t) => t.replace(r.find, r.repl)), 'f5-' + r.mode, openFixture);
             if (ok(verdictOf(SR.up), `⑮ RED ${r.mode}: its server booted`, SR.journal.slice(-600))) await f5Legs(SR, D, P, DW, r.mode, r.legs);
             await SR.stop();
           }

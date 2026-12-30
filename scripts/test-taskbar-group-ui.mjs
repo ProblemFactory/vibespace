@@ -398,8 +398,14 @@ try {
     const grouped = await until(`(${RESTORED}).items === 'GS'`, { timeout: settleMs, step: 50 });
     const ms = Date.now() - t0;
     const st = await evalJs(RESTORED);
+    // …and restoreTabChain's own word: the group taken apart, and formed anew by that call alone. At a page's start the group forms in the turn its windows
+    // are laid (row B-b8f0), and what comes behind says «windows changed» too: there this one alone is not to be told
+    await evalJs(`(() => { const wm = app.wm, a = wm.windows.get(window.__ids.A), h = a && a._tabChain && wm.windows.get(a._tabChain.tabs[0]); window.__was = h ? { tabs: [...h._tabChain.tabs], active: h._tabChain.active, layout: h._tabChain.layout, order: h._tabChain.order ? [...h._tabChain.order] : undefined } : null; while (h && h._tabChain && h._tabChain.tabs.length > 1) wm._detachFromChain(h._tabChain, h._tabChain.tabs[h._tabChain.tabs.length - 1]); if (h && h._tabChain) wm._ungroupLast(h._tabChain); wm._notify(); return true; })()`);
+    const apart = await until(`(${RESTORED}).items === 'SSS' && !(${RESTORED}).chain`, { timeout: 2000, step: 50 });
+    await evalJs(`(app.wm.restoreTabChain(window.__was.tabs, window.__was.active, { layout: window.__was.layout, order: window.__was.order }), true)`);
+    const shown = await until(`(${RESTORED}).items === 'GS'`, { timeout: settleMs, step: 50 }), own = { apart, shown, ...(await evalJs(RESTORED)) };
     await evalJs(RECORDER);
-    return { saved, chainAt, grouped, ms, st };
+    return { saved, chainAt, grouped, ms, st, own };
   }
   await sleep(1500);
   await evalJs(POLL_APP);
@@ -652,6 +658,7 @@ try {
   const n = await legRestore(1000);
   check(`the chain was persisted (${n.saved}) and restored on reload (${n.chainAt})`, !!n.saved && !!n.chainAt, n);
   check(`the taskbar shows ONE grouped button + ONE single item without any input (items ${n.st.items}, ${n.ms} ms after the chain came back)`, !!n.grouped && n.st.items === 'GS', n);
+  check(`…and a group that restoreTabChain forms with nothing else said is ONE button too (items ${n.own.items})`, !!n.own.apart && !!n.own.shown && n.own.chain === true, n.own);
   ids = await evalJs(SETUP); await evalJs(RECORDER);
 
   // ══ (e) ══
@@ -725,7 +732,7 @@ try {
   }
   execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format=iife --platform=browser --target=es2020 --loader:.css=css --minify', { cwd: wt, stdio: 'ignore' });
   const cn = await legRestore(2000); // persists from the CONTROL page, then loads the reverted bundle
-  check(`CONTROL 2 (n): without the notify the restored chain (${cn.chainAt}) still shows as single buttons 2 s later (items ${cn.st.items})`, !!cn.saved && !!cn.chainAt && !cn.grouped && cn.st.items === 'SSS', cn);
+  check(`CONTROL 2 (n): without the notify a group that restoreTabChain forms (${cn.own.chain}) still shows as single buttons 2 s later (items ${cn.own.items})`, !!cn.saved && !!cn.chainAt && !!cn.own.apart && cn.own.chain === true && !cn.own.shown && cn.own.items === 'SSS', cn);
   ids = await evalJs(SETUP); await evalJs(RECORDER);
   const cj = await legListeners(30);
   check(`CONTROL 2 (j): without the disposer 30 hover cycles grow the document's capture pointerdown (the outside-press closer since lane M) by 30 (${cj.L0.pointerdown || 0} → ${cj.L1.pointerdown || 0})`, cj.dom.opens >= 30 && (cj.L1.pointerdown || 0) - (cj.L0.pointerdown || 0) === 30, cj);

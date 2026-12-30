@@ -1768,8 +1768,8 @@ class LayoutManager {
     } catch {}
     // Also fetch all sessions (including stopped) for view-only fallback
     try {
-      const data = await this._bootJson('/api/sessions');
-      allSessions = data.sessions || data || [];
+      const data = await this._bootJson('/api/sessions'), list = data && (data.sessions || data);
+      allSessions = Array.isArray(list) ? list : [];   // (the hub's «no» is no list: a stopped conversation is its tile then)
       noteStoppedRows(allSessions); // the read-only windows built below say why before the sidebar has its list
     } catch {}
 
