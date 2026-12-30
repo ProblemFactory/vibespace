@@ -32,6 +32,7 @@ import { armWatchdog } from './suite-watchdog.mjs';
 import { startChrome } from './cdp-page-target.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';
 import { checker } from './lib/check.mjs';
+import { standInsOnly, pathWithout } from './lib/standin-reach.mjs';
 const require = createRequire(import.meta.url), repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
@@ -74,12 +75,15 @@ const RUN = JSON.parse(fs.readFileSync(path.join(repo, 'scripts/fixtures/codex-t
 }
 
 // ── the hub and the browser ──
+// no real program of a stand-in's name is in reach of it (r19540): asked before anything is started
+const HUB_ENV = { ...strippedEnv(), ...VNC_ENV, PATH: [bin, pathWithout(['codex'])].join(':'), HOME: home, CODEX_CMD: path.join(bin, 'codex'), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' };
+standInsOnly({ names: ['codex'], searchPath: HUB_ENV.PATH, roots: [root] });
 execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
 for (const f of ['src', 'public', 'server.js', 'package.json']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules')); fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 // VibeSpace's own reminder at the end of an answer is a turn more, and the stand-in repeats it: off here, so the page holds what the scenes send and no more; scene ⑧ switches it on for itself
 fs.writeFileSync(path.join(wt, 'data', 'settings.json'), JSON.stringify({ 'agents.stopBookkeepingNudge': false }));
-const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME: home, CODEX_CMD: path.join(bin, 'codex'), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' } });
+const hub = startHub({ root, tree: wt, port: PORT, env: HUB_ENV });
 const { child: chrome } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--password-store=basic',
   '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${path.join(root, 'chrome')}`, 'about:blank'], { stdio: 'ignore', env: { ...driverEnv(process.env, { runnerNames: false, tmp: TMP }), HOME: chromeHome } });
 let ended = false; const end = () => { if (ended) return; ended = true; try { chrome.kill('SIGKILL'); } catch { } };

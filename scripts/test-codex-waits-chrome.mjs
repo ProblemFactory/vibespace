@@ -29,6 +29,7 @@ import { startChrome } from './cdp-page-target.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';
 import { idOf, endId } from './lib/ends-by-identity.mjs';
 import { checker } from './lib/check.mjs';
+import { standInsOnly, pathWithout } from './lib/standin-reach.mjs';
 import { acpWorld } from './lib/acp-waits-world.mjs';
 import { agyWorld } from './lib/agy-waits-world.mjs';
 import { modeFromWords, wrapperWords, skippedToolWords, skippedToolAnswered, activityWords } from '../src/lib/notice-words.js';
@@ -62,11 +63,13 @@ const asked = (cwd, method) => fs.readdirSync(cwd + '-cap').flatMap((f) => fs.re
 const starts = (cwd) => asked(cwd, 'turn/start').map((p) => `${p.input[0].text}: ${p.sandboxPolicy && p.sandboxPolicy.type}`), turnEnds = (cwd) => fs.writeFileSync(cwd + '-end', '');
 
 // ── the hub and the browser ──
+// no real program of a stand-in's name is in reach of it (r19540): asked before anything is started
+const HUB_ENV = { ...strippedEnv(), ...VNC_ENV, PATH: [bin, pathWithout(['codex', 'opencode'])].join(':'), HOME: home, CODEX_CMD: path.join(bin, 'codex'), OPENCODE_CMD: path.join(bin, 'opencode'), ANTIGRAVITY_CMD: path.join(bin, 'antigravity'), VIBESPACE_OPENCODE_SERVE: '0', VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' };
+standInsOnly({ names: ['codex', 'opencode'], searchPath: HUB_ENV.PATH, roots: [root] });
 execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
 for (const f of ['src', 'public', 'server.js', 'package.json']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules')); fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 fs.writeFileSync(path.join(wt, 'data', 'settings.json'), JSON.stringify({ 'agents.stopBookkeepingNudge': false }));   // VibeSpace's own reminder at an answer's end is a turn more: off here
-const HUB_ENV = { ...strippedEnv(), ...VNC_ENV, HOME: home, CODEX_CMD: path.join(bin, 'codex'), OPENCODE_CMD: path.join(bin, 'opencode'), ANTIGRAVITY_CMD: path.join(bin, 'antigravity'), VIBESPACE_OPENCODE_SERVE: '0', VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' };
 const hub = startHub({ root, tree: wt, port: PORT, env: HUB_ENV });
 const { child: chrome } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--password-store=basic',
   '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', `--user-data-dir=${path.join(root, 'chrome')}`, 'about:blank'], { stdio: 'ignore', env: { ...driverEnv(process.env, { runnerNames: false, tmp: TMP }), HOME: chromeHome } });

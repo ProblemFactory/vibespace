@@ -37,6 +37,7 @@ import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';   // THE suite
 import { buildClientBundle } from './client-bundle.mjs';   // a tree copy's bundle, built as the product builds its own (test-ci-gate §2q)
 import { startChrome } from './cdp-page-target.mjs';
 import { checker, gateOf } from './lib/check.mjs';
+import { standInsOnly } from './lib/standin-reach.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice (主开发 r10965 / r10986, lane bl-jobs): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice (主开发 r10965 / r10986, lane bl-jobs): the starts' own temp folder
 // B-1279 slice (主开发 r10965 / r10986, lane bl-jobs): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
@@ -74,12 +75,16 @@ fs.writeFileSync(LOGIN_SH, `#!/bin/sh\necho "scratch rc banner"\nPATH='${BIN}':/
 
 // ── THE TREES (in the root): a plain copy of this checkout (its bundle built here), and the red's copy (its page's branch cut) ──
 const wt = path.join(ROOT, 'tree'), wtRed = path.join(ROOT, 'tree-red');
-const hubPath = (tree) => [BIN, path.join(tree, 'data/bin'), path.dirname(process.execPath), '/usr/bin', '/bin'].join(':');
+// node by itself: its own folder may hold a real claude or codex, npm lays programs beside it
+const NODE_BIN = path.join(ROOT, 'node-bin'); fs.mkdirSync(NODE_BIN); fs.symlinkSync(process.execPath, path.join(NODE_BIN, 'node'));
+const hubPath = (tree) => [BIN, path.join(tree, 'data/bin'), NODE_BIN, '/usr/bin', '/bin'].join(':');
 // the hub's env starts from the helper's strippedEnv (hub-boot.mjs rule 8) + the per-run singleton-Desktop names (vncEnv — §57);
 // startHub adds the PORT
 const srvEnv = { ...strippedEnv(), ...VNC_ENV, HOME: home, SHELL: LOGIN_SH, PATH: hubPath(wt), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' };
 for (const k of ['DISPLAY', 'WAYLAND_DISPLAY', 'DBUS_SESSION_BUS_ADDRESS', 'CLAUDE_CMD', 'CODEX_CMD', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY']) delete srvEnv[k];
 const redEnv = { ...srvEnv, HOME: homeRed, PATH: hubPath(wtRed) };
+// no real claude or codex is in reach of either hub or of the login shell (r19540): asked before anything is started
+standInsOnly({ names: ['claude', 'codex'], searchPath: [srvEnv.PATH, redEnv.PATH, `${BIN}:/usr/bin:/bin`], roots: [ROOT] });
 function buildTree(dir, edit = null) {
   for (const f of ['src', 'public', 'server.js', 'package.json', 'data/bin']) fs.cpSync(path.join(repo, f), path.join(dir, f), { recursive: true });
   fs.symlinkSync(path.join(repo, 'node_modules'), path.join(dir, 'node_modules'));
