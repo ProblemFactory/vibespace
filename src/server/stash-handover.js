@@ -1262,9 +1262,9 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
         r = urgent && auto
           ? await d.deliverToConversation(cid, frame, { kind: 'notification', spendReason: 'urgent', urgentBy: urgent.urgent, fromName: FROM_NAME, cardText, atLanding: false })
           : auto === 'reachable' || auto === LIFTED   // B-6721: the wake of a conversation that can take its notices now — its own declared reason
-          ? await d.deliverToConversation(cid, frame, { kind: 'notification', spendReason: 'stash-reachable', fromName: FROM_NAME, cardText, atLanding: false })
+          ? await d.deliverToConversation(cid, frame, { kind: 'notification', letIn: letInOf(prep), spendReason: 'stash-reachable', fromName: FROM_NAME, cardText, atLanding: false })
           : !isPress(pressed)
-          ? await d.deliverToConversation(cid, frame, { kind: 'notification', spendReason: 'stash-retry', fromName: FROM_NAME, cardText, atLanding: false })
+          ? await d.deliverToConversation(cid, frame, { kind: 'notification', letIn: letInOf(prep), spendReason: 'stash-retry', fromName: FROM_NAME, cardText, atLanding: false })
           : await d.deliverToConversation(cid, frame, { kind: 'notification', spendReason: 'stash-handover', fromName: FROM_NAME, cardText });
       } catch (e) { r = { ok: false, reason: (e && e.message) || String(e) }; }
       return await finishHandOver(cid, id, prep, frame, r);   // awaited INSIDE the try: the claims are released only after the drain's landing wait
@@ -1351,7 +1351,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       const cardText = prep.bare ? String(card || lead || '') : S.handoverCardText(prep.n, prep.text, { why: prep.why });
       const fromName = (prep.bare && from) || FROM_NAME;   // a bare wake's card is the message that woke it (the design: «shows the … message card that woke it»)
       try {
-        const wait = { ...(Number.isFinite(inboxWaitMs) && inboxWaitMs > 0 ? { inboxWaitMs } : {}), ...(heldMeans ? { heldMeans } : {}) };   // B-95fc U2: a conversation resumed on a paired machine — that machine waits for its inbox
+        const wait = { ...(Number.isFinite(inboxWaitMs) && inboxWaitMs > 0 ? { inboxWaitMs } : {}), ...(heldMeans ? { heldMeans } : {}), ...(letInOf(prep) ? { letIn: letInOf(prep) } : {}) };   // B-95fc U2: a conversation resumed on a paired machine — that machine waits for its inbox
         r = urgentBy
           ? await d.deliverToConversation(to, frame, { kind: 'notification', spendReason: 'urgent', urgentBy, fromName, cardText, atLanding: false, ...wait })
           : reason === 'peer-message'
@@ -1432,6 +1432,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       for (const e of rec.msg) e.held = { kind: 'not-reachable', ...(e.held || {}), maybeDelivered: true, unanswered: true };
       if (jm && typeof jm.noteUnanswered === 'function') jm.noteUnanswered(rec.cid, rec.jobs); else for (const n of rec.jobs) n.held = { kind: 'not-running', ...(n.held || {}), maybeDelivered: true, unanswered: true };
     }
+    if (meta && meta.letIn) for (const e of [...rec.msg, ...rec.jobs]) e.letIn = String(meta.letIn);   // row B-60a0 (r19549): their frame went to that machine, so its list has let them in: letInOf
     rec.restored = rec.msg.length + rec.jobs.length || -1;
     if (toList) rec.msgOwed = true;
     if (rec.jobs.length) rec.jobsOwed = true;
@@ -1706,4 +1707,10 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   return { waitingAll, waitsBefore, summaryFor, billedFor, reachableFor, changed, handOver, heldWhyOfWake, claimForWake, handOverWake, releaseWake, handOverGroups, groupInFlight: (cid) => groupInflight.has(cid), refreshLive, register, entriesOf, restoreHandedOver, redactDelivered, settleEchoes, takeOutDelivered, clearLanding, whenMemoryOnDisk, memoryHealth, memoryHeld: () => (memHold ? memHold.held() : null), memoryUnreadWords: () => (memHold ? memHold.words() : null), memoryTorn: () => (memHold ? memHold.torn() : null), memoryReadAgain: () => (memHold ? memHold.again() : Promise.resolve(false)), close: closeView, settle, isClosed: () => closed, inFlight: (cid) => inflight.has(cid), inFlightCount: () => inflight.size, _delivered: delivered };
 }
 
-module.exports = { create, overOf, namesJob, typedOnlyOf, STATUS, FROM_NAME, HANDOVER_MAX_ENTRIES, HANDOVER_MAX_BYTES, HANDOVER_TAG_RE, DELIVERED_TTL_MS, DELIVERED_MAX, DELIVERED_FILE, GROUP_HANDOVER_BYTES, GROUP_HANDED_WAIT_MS, GROUP_LATE_MS };
+/** PURE. Row B-60a0 (r19549): the one machine that has let in ALL that a hand-over's frame carries (each of it went there in an earlier frame, and came back), or null: then that machine's list is asked as for any other (conversation-deliver.js goesThere) */
+function letInOf({ shownStashed = [], shownParked = [], jobs = [], jobsText = '' } = {}) {
+  const its = [...shownStashed, ...shownParked.map((v) => v._retry || v), ...(jobsText ? jobs : [])].map((e) => e.letIn || null);
+  return its[0] && its.every((x) => x === its[0]) ? its[0] : null;
+}
+
+module.exports = { create, letInOf, overOf, namesJob, typedOnlyOf, STATUS, FROM_NAME, HANDOVER_MAX_ENTRIES, HANDOVER_MAX_BYTES, HANDOVER_TAG_RE, DELIVERED_TTL_MS, DELIVERED_MAX, DELIVERED_FILE, GROUP_HANDOVER_BYTES, GROUP_HANDED_WAIT_MS, GROUP_LATE_MS };

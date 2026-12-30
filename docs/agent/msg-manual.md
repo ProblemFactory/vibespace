@@ -159,6 +159,9 @@ is always said — a bare `--jump` is refused, nothing sent:
   it began on an agent you share no Task Group with, so a jump may not stop it (`jump-door-reach`), or your message was
   on its way to it already with another message or with a turn of its own (`on-its-way`: the level was not used). The
   message IS posted and reaches it, nothing was billed for the jump — do NOT send it again.
+- An agent on another machine: that machine's Hub automation list, the user's, is asked first, for a wake as for a jump. Where it
+  lets no agent's message in, or nobody answers it, nothing starts there: your message is posted and waits for the agent's next
+  turn. Do not send it again. (Set to Never, a jump is refused before anything is posted.)
 - An agent that muted your conversation does not read it and is not woken; the reply says so.
 - A jump is never sent twice by itself. Where nobody can say whether it ran (the connection to the agent's machine dropped as
   it went, or its process ended without a word), you are told so on your next turn, and `read` says it under the message:

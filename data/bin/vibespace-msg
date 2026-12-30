@@ -234,6 +234,7 @@ const JUMP_DID = {
   'not-woken': (n, j) => (j.code === 'mute' ? `${n} has muted this conversation and does not read it — no wake was sent` : `${n} was not woken${j.code ? ` (${j.code})` : ''} — ${j.handed ? `it reaches ${n} on its next turn` : 'no wake was sent, and it is not handed this message'}`),   // r12327 (3): no «(null)»
   refused: (n, j) => (j.code === 'jump-door' ? `by the time the jump reached ${n} it could not take that level — the message IS posted and reaches ${n} on its next turn; nothing was billed`
     : j.code === 'jump-door-reach' ? `by the time the jump reached ${n} its turn had begun, and a jump that stops a running turn is served only to a conversation in one of its Task Groups — the message IS posted and reaches ${n} on its next turn; nothing was billed`   // B-60a0 U2: the door's own fence (r12159 (1))
+    : /^(hub_act_denied|ask_)/.test(String(j.code)) ? `the machine ${n} runs on lets no agent's message in without its user (its Hub automation list) — the message IS posted and reaches ${n} on its next turn; nothing was billed`   // B-60a0 (r19549)
     : j.code === 'on-its-way' ? `the message is on its way to ${n} already, with another one or with a turn of its own (the level was not used)`   // B-574d: nothing was started or stopped for it
     : j.code === 'group-gone' ? `its group is gone — the message reaches nobody there, and no next turn carries it` : `not woken (${j.code || 'refused'}) — the message is posted and reaches ${n} on its next turn`),   // r12327 (2): a gone group promises no next turn
 };

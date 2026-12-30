@@ -366,7 +366,7 @@ function create({ engine, deliverRef, permissionRulesRef }) {
             let restored = ours ? 1 : 0;
             try { if (cid && !ours) restored = deliverRef?.restoreFrame?.(cid, String(msg.payload.text), { kind: msg.payload.kind || null, fromName: msg.payload.fromName || null, maybe }) || 0; } catch (e) { console.warn(`[deliver] ${id}: hand-over restore failed: ${e.message}`); }   // kind = the frame's PATH as the wrapper echoes it (verify r4: a peer's frame is never a hand-over)
             if (!restored) {
-              try { if (cid) deliverRef?.stashFor?.(cid, { source: 'agent', kind: msg.payload.kind || null, fromName: msg.payload.fromName || null, text: String(msg.payload.text), ...(maybe ? { held: { kind: 'not-reachable', maybeDelivered: true, unanswered: true } } : {}) }); } // kind = the wrapper's echo of the frame's PATH (S3 verify F3; an older wrapper echoes none ⇒ unknown, never guessed from the name)
+              try { if (cid) deliverRef?.stashFor?.(cid, { source: 'agent', kind: msg.payload.kind || null, fromName: msg.payload.fromName || null, text: String(msg.payload.text), ...(session.host ? { letIn: session.host } : {}), ...(maybe ? { held: { kind: 'not-reachable', maybeDelivered: true, unanswered: true } } : {}) }); } // kind = the wrapper's echo of the frame's PATH (S3 verify F3; an older wrapper echoes none ⇒ unknown, never guessed from the name)
               catch (e) { console.warn(`[deliver] ${id}: re-stash failed: ${e.message}`); }
             }
             try { sayHandBackNotOnDisk(deliverRef, id, cid, String(msg.payload.text).length); } catch { /* the health is a report */ }   // r5164 (2): the frame's only copy, not on disk — said

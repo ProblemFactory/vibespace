@@ -267,7 +267,7 @@ section('M1 — the interrupt refused after «stopped» was said: the act ends b
   ok(C0.ran && !!ca && !ca.jump && methods(C0.w, 'turn/interrupt').length === 1 && methods(C0.w, 'thread/compact/start').length === 1, 'r15440: refused, then the person compacts while that turn runs — Codex ends it itself, as interrupted (0.177.3\'s source, session/handlers.rs compact; played by the stand-in), no Stop sent: its end names no jump', ca);
   ok(!!cr && !!cr.jump && methods(CR.w, 'turn/interrupt').length === 1, 'RED CONTROL (the refused turn left in the kept set, in a copy): the end Codex gave it is drawn as the jump\'s', cr);
   await P0.w.end(); await C0.w.end(); await CR.w.end();
-  const [F0, FR] = await Promise.all([refusedScene('refused'), refusedScene('refused-red', { script: mut("    if (!(await interruptTurn(meant))) { jumpStops.delete(meant); if (jumpAct && jumpAct.entry === entry && !jumpAct.ended) await jumpEnd(entry, meant, 'the running turn refused the interrupt', 'bound'); }   // r14102: a refused interrupt stopped nothing — a later Stop of that turn is the person's own", '    await interruptTurn(meant);', 'refusal-unread') })]);
+  const [F0, FR] = await Promise.all([refusedScene('refused'), refusedScene('refused-red', { script: mut("    if (!(await interruptTurn(meant))) { jumpStops.delete(meant); if (jumpAct && jumpAct.entry === entry && !jumpAct.ended) await jumpEnd(entry, meant, unheardStop === meant ? 'nobody answered the stop' : 'the running turn refused the interrupt', 'bound'); }   // r14102: a refused interrupt stopped nothing — a later Stop of that turn is the person's own", '    await interruptTurn(meant);', 'refusal-unread') })]);
   // r14723 (round 375): THE FACT, NOT AN ORDER — the product's hand-back EXISTS (it is given only where the delete answered that it took the
   // row). The wrapper writes the turn's end at once from its read loop and the hand-back after the delete's await chain, so the two records'
   // order is no fact of the scene. The copy has no hand-back road: its formation is the answer «stopped» and the turn's end (above)
@@ -300,7 +300,7 @@ async function keptScene(tag, { script = undefined } = {}) {
   return { w, ran };
 }
 section('M2 — past the bound the queued row cannot be deleted: NO hand-back — the message stays where it is, said, and runs ONCE', async (ok) => {
-  const [K0, KR] = await Promise.all([keptScene('kept'), keptScene('kept-red', { script: mut("    } catch (e) { log(`jump: thread/queue/delete failed for ${entry.qid} (${(e && (e.code || e.message)) || 'error'}) — a fresh list says where it is`); }", "    } catch (e) { return 'gone'; }", 'gone-unknown') })]);
+  const [K0, KR] = await Promise.all([keptScene('kept'), keptScene('kept-red', { script: mut("    } catch (e) { log(`jump: thread/queue/delete failed for ${entry.qid} (${(e && (e.code || e.message)) || 'error'}) — a fresh list says where it is`); unheardOf = !!e && e.rpcCode === undefined; }", "    } catch (e) { return 'gone'; }", 'gone-unknown') })]);
   const { w, ran } = K0;
   const kept = w.events('jump_result').find((x) => x.did === 'kept');
   ok(ran && methods(w, 'thread/queue/delete').length === 1 && methods(w, 'thread/queue/list').length >= 2 && !!kept && /could not be taken back/.test(kept.why), 'the bound asked the delete (refused) and a FRESH list still held the row: said — jump_result «kept», with why', kept);

@@ -3635,6 +3635,7 @@ console.log('\n§5b a steered notification opens no turn, so it spends no budget
       ['a peer frame that opened its own turn', (e) => /^ ok: true, mode: 'turn', \.\.\.fell/.test(e.body)],
       ['the peer road\'s own failure — its words back (B-6b6b: «undelivered» where it is this frame\'s first answer, mode-less where it was told «queued» before)', (e) => !/c\.answered/.test(e.pre) && /^ ok: false, reason: e\.message, text, fromName, kind: peerKind, mode: msg\.row && msg\.row\.cid \? undefined : 'undelivered', maybe: mayRun\(e\)\s*$/.test(e.body)],
       ['B-60a0 U4: a jump\'s act ended unrun, its row known gone — its words back (jumpEnd)', (e) => /^ ok: false, reason: why, text: entry\.text/.test(e.body)],
+      ['B-60a0 (r19549): a jump\'s act over a link ended and nobody answered what became of it — its words back as what may have run, an EARLIER message (jumpEnd)', (e) => /^ ok: false, maybe: true, reason: told, text: entry\.text/.test(e.body)],
       ['B-60a0 U4: this jump frame refused — mode «undelivered» (the settle gives its slot back)', (e) => /^ ok: false, mode: 'undelivered', reason, text: c\.text/.test(e.body)],
       ['B-60a0 U4: a jump on an idle conversation — the wake it is', (e) => /^ ok: true, mode: 'turn', jump: \{ level, did: 'ran'\s*$/.test(e.body)],
       ['B-60a0 U4: a jump that stopped the turn it meant', (e) => /^ ok: true, mode: 'queued', jump: \{ level, did: 'stopped'\s*$/.test(e.body)],
@@ -3646,12 +3647,12 @@ console.log('\n§5b a steered notification opens no turn, so it spends no budget
       ['B-a134: a queued peer row that a Stop was taking back when the program ended, its delete not answered — its words back, an EARLIER message', (e) => /^ ok: false, reason: 'the agent ended while a Stop took it back', text: known\.text/.test(e.body)],
     ];
     const named = PRODUCERS.map(([n, f]) => [n, emitters.filter(f).length]);
-    ok('§5b THE CENSUS BY PRODUCER (r14090 Q1): the wrapper has exactly the seventeen named peer_message_result emitters (a row that waits with the wrapper has two: listed, and given back), each once (an unreadable census makes the next two vacuous)',
+    ok('§5b THE CENSUS BY PRODUCER (r14090 Q1): the wrapper has exactly the eighteen named peer_message_result emitters (a row that waits with the wrapper has two: listed, and given back), each once (an unreadable census makes the next two vacuous)',
       emitters.length === PRODUCERS.length && verdictOf(named.every(([, n]) => n === 1)), JSON.stringify({ count: emitters.length, named, unnamed: emitters.filter((e) => !PRODUCERS.some(([, f]) => f(e))).map((e) => e.body.slice(0, 90)) }));
     ok('§5b every ok:TRUE answer carries a `mode` — that is what makes it an answer about the frame we just wrote',
       emitters.filter((e) => /ok: true/.test(e.body)).length === 8 && verdictOf(emitters.filter((e) => /ok: true/.test(e.body)).every((e) => /mode: '/.test(e.body))));
     ok('§5b …and every ok:FALSE answer is EITHER this frame\'s own refusal (mode «undelivered») OR mode-less with its text (a hand-back, or an answer about another frame)',
-      emitters.filter((e) => /ok: false/.test(e.body)).length === 9
+      emitters.filter((e) => /ok: false/.test(e.body)).length === 10
       && verdictOf(emitters.filter((e) => /ok: false/.test(e.body)).every((e) => /(?:^|[\s,])text\b/.test(e.body) && (/mode: 'undelivered'/.test(e.body) || !/mode: '/.test(e.body)))),
       JSON.stringify(emitters.filter((e) => /ok: false/.test(e.body)).map((e) => e.body)));
     const L = mkLadder();

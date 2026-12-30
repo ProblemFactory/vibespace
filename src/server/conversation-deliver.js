@@ -489,7 +489,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // `about` (lane channel-threads verify r3): the producer's own description of where the words came from — the
     // stash gate below judges it at every read (opaque here; bounded)
     const about = aboutOf(envelope.about);
-    const entry = { source: envelope.source || 'agent', ...(kind ? { kind } : {}), ...(envelope.ref ? { ref: String(envelope.ref).slice(0, 200) } : {}), ...(about ? { about } : {}), ...(envelope.held && typeof envelope.held === 'object' && envelope.held.kind ? { held: { ...envelope.held } } : {}), fromName: envelope.fromName || null, text: kind ? String(envelope.text || '') : belt.maskForSink(String(envelope.text || ''), { dataDir, message: true }), ts: Number(envelope.ts) > 0 ? Number(envelope.ts) : Date.now() };   // `held` (lane notify-retry): why the producer could not deliver it — the hand-over's words read it
+    const entry = { source: envelope.source || 'agent', ...(kind ? { kind } : {}), ...(envelope.ref ? { ref: String(envelope.ref).slice(0, 200) } : {}), ...(envelope.letIn ? { letIn: String(envelope.letIn).slice(0, 160) } : {}), ...(about ? { about } : {}), ...(envelope.held && typeof envelope.held === 'object' && envelope.held.kind ? { held: { ...envelope.held } } : {}), fromName: envelope.fromName || null, text: kind ? String(envelope.text || '') : belt.maskForSink(String(envelope.text || ''), { dataDir, message: true }), ts: Number(envelope.ts) > 0 ? Number(envelope.ts) : Date.now() };   // `held` (lane notify-retry): why the producer could not deliver it — the hand-over's words read it
     // row B-8893 (主开发 r17058): `ts` is the time of the WORDS. Where the producer gave one, when the entry was FILED is said beside it (`filedAt`), or what a copy that goes on brings along (`stands`)
     if (envelope.stands) Object.assign(entry, standsOf(envelope.stands)); else { const now = Date.now(), its = follows.stamp(cid, now); if (Number(envelope.ts) > 0 || its > now) entry.filedAt = its; }
     const tried = envelope.stands ? null : missOf(cid, 'list', (x) => x.text.endsWith(String(envelope.text || ''))); if (tried && !follows.stays(cid, tried.wall)) { entry.filedAt = tried.wall; follows.followSoon(); }   // …and what a first try did not deliver waits since that try began
@@ -836,6 +836,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   const restorers = [];
   function registerFrameRestorer(fn) { if (typeof fn === 'function') restorers.push(fn); }
   function restoreFrame(cid, text, meta = {}) {
+    meta = { ...meta, letIn: hostOf(cid) };
     for (const fn of restorers) { try { const n = fn(cid, text, meta); if (n) return n; } catch (e) { log('[deliver] frame restore failed:', e.message); } }
     return 0;
   }
@@ -3237,7 +3238,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       for (const [w, x] of activeSessions) if (x === s) { wid = w; break; }
       const wc = wid ? wrapperCaps(path.join(dataDir, 'session-buffers'), wid, s.socketPath) : null;
       if (wc && wc.reason !== 'no-sidecar' && !wc.peerMessage) return { cause: 'predates', why: "this conversation is running, but its agent's process predates live messages — restart the session to receive them at once" };
-      if (wc && s.host && wc.peerMessage && !wc.peerThere) return { cause: 'predates', why: "this conversation is running on another machine, and the VibeSpace process that runs it here is older than messages to it — restart the session to receive them at once" };
+      if (wc && s.host && wc.peerMessage && !wc.peerThere) return { cause: 'predates', why: "this conversation is running on another machine, and the VibeSpace process that runs it here takes none for it (a Codex conversation takes them once its session was restarted)" };
     } catch { }
     return null;
   }
@@ -3427,6 +3428,11 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   }
 
   /** row B-60a0: …THE MACHINE WHOSE OWN INBOXES MAY HOLD IT. Those are Claude's (src/peer-messaging.js): a conversation that a window here runs and whose harness takes a message through its wrapper has none there, and that machine's «no inbox» would be read as «it does not run» */
+  /** row B-60a0 (r19549): …the machine that has let these words in already, where they come back from a frame that went there (`letIn`, on what is kept): their hand-over asks its list no second time */
+  function hostOf(cid) { const s = localSessionFor(cid); return (s && s.host && String(s.host)) || null; }
+  const machineName = (hid) => { const h = pairingOf(hid).host; return String((h && (h.name || h.id)) || hid || '').slice(0, 80); };
+  /** that machine's «Hub automation» list, as it stands: 'nobody' | 'ask' | 'everyone', or null (no asker is wired) */
+  const listThere = (hid) => { try { const a = getHosts?.().hubActs; return (a && a.policyFor(hid).policy) || null; } catch { return null; } };
   function inboxHostOf(cid) { const s = localSessionFor(cid); return s && capsOf(s.backend).peerDelivery === 'rpc-queue' ? null : ownerHostOf(cid); }
 
   // ── EVERY frame we wrote on the rpc rung, awaiting the wrapper's verdict ───
@@ -3629,7 +3635,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   const heldBackStash = (cid) => (e, w) => { const notice = w.kind === 'notification', held = !!(w.held && w.held.kind);
     if (notice && restoreFrame(cid, w.frame || w.text, { kind: w.kind, fromName: w.fromName || null, maybe: w.maybe === true, over: w.over || null, held: held ? w.held : null })) return;   // B-6b6b: a hand-over's frame is its original entries, here too, each held where a cap holds it
     const again = notice && w.maybe === true ? { kind: 'not-reachable', maybeDelivered: true, unanswered: true } : null;   // …and a notice says by its mark that it may be a repeat, as one does that its wrapper gave back
-    stashFor(cid, { source: 'agent', kind: notice ? 'notification' : 'peer', fromName: w.fromName || null, text: again ? w.frame : w.text, ref: w.ref, ...(again || held ? { held: again || w.held } : {}) }); };   // B-0a33 (2): `held` = taken back for a lowered cap
+    stashFor(cid, { source: 'agent', kind: notice ? 'notification' : 'peer', fromName: w.fromName || null, text: again ? w.frame : w.text, ref: w.ref, letIn: hostOf(cid), ...(again || held ? { held: again || w.held } : {}) }); };   // B-0a33 (2): `held` = taken back for a lowered cap
   /** WHAT WENT INTO A PROGRAM'S OWN INBOX (row B-2f5a; 主开发 r18778 (f), r19275, r19360). Taken there it is «read» for its sender. But a prompt that opens a turn, and that a Stop reaches in the hook on it, is read by nobody and is in
    *  no record. Its wrapper says so (`prompt_cut`), and WHOSE it was is said as well, not read from an order of things: `prompts`, a digest of its words, as our own hook named it. The hub posted them, so the hub has the words;
    *  they wait for the next turn as what may be a repeat. Two and more that waited for a running turn to end are ONE prompt (主开发 r19399, recorded): its digest is of their words put together, one line end between them, in the order they came (queued-wakes runOf). Each comes back by itself.
@@ -3781,8 +3787,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // session (its `host`) or only a machine's claim (ownerHostOf): refused, but for ONE LEVEL (r18712): «now», for a chat that this hub runs there and whose own wrapper adverts it
     // (data/bin/chat-wrapper.js jumpLevels: a program that names the messages it takes, on the device agent's road). An idle one is the wake it is
     const far = s ? !!s.host : !!ownerHostOf(cid), there = far && s && level === 'now' ? findRpcPeer(cid) || findChatJumper(cid) : null;
-    if (far && !(there && there.wc.jumpLevels.includes(level))) return { ok: false, code: 'jump-unserved', why: `it runs on another machine of this hub (one paired to it, or one it reaches by ssh), and ${level === 'now' ? (s && capsOf(s.backend).peerDelivery === 'rpc-queue' ? 'a jump does not reach it: «now» is served there to a chat alone, and by no VibeSpace process that is older than that (restart the session)' : 'a jump does not reach it: «now» is served there only to a chat whose agent has named a message it took (vibespace-docs msg says which do)') : `a «${level}» jump does not reach that machine`} — nothing was sent; send it without --jump` };
+    if (far && !(there && there.wc.jumpLevels.includes(level))) return { ok: false, code: 'jump-unserved', why: `it runs on another machine of this hub (one paired to it, or one it reaches by ssh), and ${level === 'now' ? (s && capsOf(s.backend).peerDelivery === 'rpc-queue' ? isStarting(s) ? 'it is still starting: ask again in a moment' : 'a jump does not reach it: «now» is served there to a chat alone, whose VibeSpace process says so (a Codex chat\'s does once its session was restarted)' : 'a jump does not reach it: «now» is served there only to a chat whose agent has named a message it took (vibespace-docs msg says which do)') : `a «${level}» jump does not reach that machine`} — nothing was sent; send it without --jump` };
     if (there && linkDownWord(s)) return { ok: false, code: 'jump-unserved', why: 'the connection to its machine is down right now, and a jump has to be given at once — nothing was sent; send it without --jump and it goes the way this conversation takes any message' };
+    if (there && listThere(s.host) === 'nobody') return { ok: false, code: 'jump-unserved', why: `${require('../hub-act-policy.js').refusalText('hub_act_denied', { machine: machineName(s.host), kind: 'input', reason: 'nobody' })} — nothing was sent; without --jump it is posted and waits for its next turn` };   // r19549: whoever set Never meant every agent's words there
     if (!s) return { ok: true, outcome: 'idle', stopped: true };   // r12158 S1: not running here nor there — its resume owed: the level never acts
     if (s.form === 'interactive') return { ok: false, code: 'jump-unserved', why: 'it runs in a terminal that VibeSpace drives (Chat (interactive)), and what others send it waits for the next prompt its person sends: no jump reaches it — nothing was sent; send it without --jump' };   // row B-1c52: its harness row says cli-inbox, and that inbox is closed for this form
     if (busyOf(cid) !== true) return { ok: true, outcome: 'idle' };
@@ -3997,6 +4004,22 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       // renders THAT record and skips the held card (normalizers.replayCard), never both; the card's own text may be a summary
       // `group` (lane group-report-card): a group WAKE's card names the sender → the group (src/group-card.js; the card door keys it)
       const cardOk = () => { try { emitPeerCard?.(cid, { fromName: opts.fromName || null, text: opts.cardText || text, recorded: text, kind, ...(opts.channel ? { channel: opts.channel } : {}), ...(opts.group ? { group: opts.group } : {}) }); } catch (e) { log('[deliver] card emit failed:', e.message); } };   // `channel` (B-c127): a channel notice's conversation — its name is the card's link
+      // row B-60a0 (主开发 r19549): WHAT GOES INTO A CHAT ON ANOTHER MACHINE THROUGH ITS WRAPPER HERE IS AN ACT THERE, as a post to its CLI's inbox is, and asks the same first: that machine's «Hub automation» list (the kind «input», the
+      // same words, one card, one line of its Activity). Never: whoever set that meant every agent's words there, not Claude's alone. Not asked again for words that it has let in already (`letIn`: they came back, and are handed over), but for a Never set since.
+      // And its link: down, as far as is known, nothing is written or charged. The wrapper would keep the frame, and nobody could say of it whether it waits or runs. `unreachable`: a job's result is owed its wake for it, as for a machine that is away
+      // → null: it goes, and `sayThere` writes the act down · the refusal
+      let sayThere = () => { };
+      const whoAsks = () => (require('../device-acts.js').validBy(opts.by) ? opts.by : isAttended(spendReason) ? 'human:owner' : require('../device-acts.js').bySystem(spendReason));   // …in one name on either road
+      const goesThere = async (s, lane) => {
+        const hid = String(s.host), over = (no) => ({ ok: false, lane, kind, hostId: hid, ...no, ...(jumpServed ? { refused: 'jump', code: no.code || 'jump-door' } : {}) });
+        const away = () => (linkDownWord(s) ? over({ unreachable: true, since: Number(s._remoteState && s._remoteState.at) || null, reason: 'the connection to its machine is down right now' }) : null);
+        const gone = away(); if (gone) return gone;
+        let hosts = null; try { hosts = getHosts?.(); } catch { }
+        const DA = require('../device-acts.js'), act = { op: 'peer-post', cid, text, by: whoAsks() };
+        try { if (!await require('./hub-act-ask.js').askFirst(hosts, hid, act, { consent: opts.letIn === hid && listThere(hid) !== 'nobody' })) sayThere = () => { try { hosts?.noteAct?.(hid, DA.lineOf({ at: Date.now(), payload: act, by: act.by, ok: true })); } catch { /* the act's own line is a report */ } }; }
+        catch (e) { return over({ code: (e && e.code) || 'hub_act_denied', reason: (e && e.message) || 'refused' }); }
+        return away() || (jumpServed && !jumpVerdict(cid, jumpServed).ok ? doorRefusal : null);
+      };
       // rung 1: this machine's CLI inbox registry
       let undo1 = null, notPosted = () => { };
       try {
@@ -4047,9 +4070,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       // card on top would double-render live; ② a stdin write succeeding is not
       // a delivery — the wrapper may still report ok:false, which re-stashes
       // and re-renders at drain, so a card emitted now would be a phantom.
-      const rpc = findRpcPeer(cid);
-      // row B-60a0: the link to its machine is down, as far as is known. Its wrapper would keep the frame, and the hub could not say of it whether it waits or runs: nothing is written or charged, and the words ride its next turn
-      if (rpc && rpc.s.host && linkDownWord(rpc.s)) return { ok: false, lane: 'rpc-queue', kind, reason: 'the connection to its machine is down right now' };
+      { const at = findRpcPeer(cid), no = at && at.s.host ? await goesThere(at.s, 'rpc-queue') : null; if (no) return no; }
+      const rpc = findRpcPeer(cid);   // (looked for anew: the owner may have been asked for a minute)
       if (rpc) {
         // The PREDICTION (see `spent`): this frame joins the turn already running
         // and opens none. It is only a prediction — the turn can end between this
@@ -4091,6 +4113,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         } catch (e) { log('[deliver] rpc-queue write failed (falling through): ' + e.message); }
         if (written) {
           const afterWrite = (what, fn, fallback = null) => { try { return fn(); } catch (e) { log(`[deliver] rpc-queue: the ${what} after a written frame failed (${(e && (e.code || e.name)) || 'an error'}) — the frame stands, nothing is handed on`); return fallback; } };   // r13244: by its code, else its name — never its message
+          sayThere();
           afterWrite('sent record', () => { require('./sent-record.js').noteFor(rpc.s, { text, kind: rides === 'notification' ? 'notice' : 'peer' }); });   // B-9a2e: the rpc-queue road's own record (a codex rollout keeps no peer mark) — VibeSpace's own notice is a notice, never a peer's frame   // `group`: the wrapper's marker carries it (lane group-report-card) — an older wrapper ignores it and draws the fromName card
           // EVERY frame joins the settle queue, charged or not — the wrapper
           // answers in write order, so a queue holding only the predicted-free
@@ -4120,6 +4143,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       // feeds it, as acp-events does): carried when the frame's turn starts (ONE billed turn), returned when it is handed back. Claude's
       // CLI echoes no stdin prompt, so the live card is this rung's (cardOk); the transcript's own record of the frame is told by the
       // sent record (kind 'peer', both spellings: the wrapper writes the agent's line before the words when its jump stopped a turn).
+      { const at = jumpServed ? findChatJumper(cid) : null, no = at && at.s.host ? await goesThere(at.s, 'chat-jump') : null; if (no) return no; }
       const cj = jumpServed ? findChatJumper(cid) : null;
       if (cj && cj.wc.jumpLevels.includes(jumpServed)) {
         const queuedFull = queued.full(cid);
@@ -4133,7 +4157,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         } catch (e) { log('[deliver] chat-jump write failed: ' + e.message); }
         if (written) {
           const afterWrite = (what, fn, fallback = null) => { try { return fn(); } catch (e) { log(`[deliver] chat-jump: the ${what} after a written frame failed (${(e && (e.code || e.name)) || 'an error'}) — the frame stands, nothing is handed on`); return fallback; } };
-          machineTurn(); lastPostAt.set(cid, clock.now()); money.settled = true;
+          sayThere(); machineTurn(); lastPostAt.set(cid, clock.now()); money.settled = true;
           const since = Number.isFinite(cj.s._turnOpenedAt) ? cj.s._turnOpenedAt : null;
           const sender = opts.fromName ? String(opts.fromName).slice(0, 200) : 'another session', from = opts.jumpFrom || null;   // the wrapper's own spelling of the sender; `from`: its conversation
           afterWrite('sent record', () => { const SRD = require('./sent-record.js'); SRD.noteFor(cj.s, { text, kind: 'peer' }); SRD.noteFor(cj.s, { text: `${jumpHead(jumpServed, sender)}\n${text}`, kind: 'peer' }); });
@@ -4157,7 +4181,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
           // BOUNDED connect (review-caught): plain device() rides the full
           // ~2.7min retry ladder on a down host — a send request must fall to
           // the stash rung honestly instead (the background connect still heals).
-          const as = require('../device-acts.js').validBy(opts.by) ? opts.by : isAttended(spendReason) ? 'human:owner' : require('../device-acts.js').bySystem(spendReason);
+          const as = whoAsks();
           const dm = await (hosts.deviceBounded ? hosts.deviceBounded(hid, 6000, { by: as }) : hosts.device(hid, { by: as }));   // row B-0577: the way there in the same name as the message
           undo2 = armTurn();
           // lane device-act-audit: the sender when the caller names it (vibespace-msg: agent:<cid>), else the delivery's own reason — a reason only a
@@ -4247,7 +4271,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   }
   function peerReachable(cid) {
     try { if (peerMsg.findPeer(cid)) return true; } catch { }
-    if (findRpcPeer(cid)) return true;
+    { const r = findRpcPeer(cid); if (r) return !(r.s.host && linkDownWord(r.s)); }   // (one whose link is down takes none now: the look at what waits for it goes on, and none of it counts as a miss)
     return !!inboxHostOf(cid); // a remote owner MAY be reachable — optimistic preview, the ladder decides for real
   }
   /** THE LADDER AS EVERY PRODUCER CALLS IT (B-574d, 主开发 r15568 (1)): a delivery refused ONLY because the spend ledger's own write has not
@@ -4305,7 +4329,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   return {
     retryHeldState: () => (retryHeld ? { ...retryHeld } : null), _retryReading: () => retryReading,   // B-f276's remainder: the park held unread (a copy), its read again in flight
     urgentWake, urgentParked: () => Object.values(retry).flatMap((q) => q.filter(calls)), onPlain: (fn) => { plainHands.add(fn); return () => plainHands.delete(fn); }, urgentBehind: putBehind, onUrgentBehind: (fn) => { behindHands.add(fn); return () => behindHands.delete(fn); }, onUnheard: (fn) => { unheardHands.add(fn); return () => unheardHands.delete(fn); }, capAgain, onPacket: (fn) => { packetHands.add(fn); return () => packetHands.delete(fn); },   // row B-8c64
-    deliverToConversation: deliverDated, whenItsTurn, waitsInLine, jumpVerdict, peerReachable, liveForWake, unreachableOf, machineAwayOf, machineNameOf: (hid) => { const h = pairingOf(hid).host; return String((h && (h.name || h.id)) || hid || '').slice(0, 80); }, pairingOf: (hid) => pairingOf(hid).reply, stashFor, stashSlot, slotHolders, drainStash, stashCount, stashPeek, stashHealth, onStash,   // stashPeek: COPIES (the engine's boot reconcile); stashHealth: is the file current (withdraw r5); onStash: the ref'd entries' events (stashed / drained / evicted / unwritten)
+    deliverToConversation: deliverDated, whenItsTurn, waitsInLine, jumpVerdict, peerReachable, liveForWake, unreachableOf, machineAwayOf, machineNameOf: machineName, pairingOf: (hid) => pairingOf(hid).reply, stashFor, stashSlot, slotHolders, drainStash, stashCount, stashPeek, stashHealth, onStash,   // stashPeek: COPIES (the engine's boot reconcile); stashHealth: is the file current (withdraw r5); onStash: the ref'd entries' events (stashed / drained / evicted / unwritten)
     takeTold,   // B-574d: what a record of delivery names leaves the list at a start
     droppedOf, takeDroppedAgent, seenDropped,   // r10175 (3): the drops at the cap — the agent's line, the person's count
     noteLoadGone,   // r13238 (2): a Codex load that ENDED without landing (its cause; the session's end on each road) — its frames' entries given back now
