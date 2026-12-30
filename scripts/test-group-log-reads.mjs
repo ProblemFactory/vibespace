@@ -65,14 +65,14 @@ function engineOver(st, { GEmod = GE, fail = 0, holdAt = 0, notice = false, wire
   // holdAt: the walk (1-based) held until `calls.release()` — a clear PLACED inside a refill's walk (r7024); notice: the search index's
   // own road at each notice — it reads the copies (clearedCopies → the bounded twin) as src/server/search-index.js noteCleared does
   let release = () => { }; const held = holdAt ? new Promise((res) => { release = res; }) : null;
-  const calls = { walks: 0, walksDone: 0, bounded: 0, wholeSync: 0, wholeAsync: 0, fail, release: () => release(), failRead: null, failedReads: 0 };
+  const calls = { walks: 0, walksDone: 0, bounded: 0, wholeSync: 0, wholeAsync: 0, tailAsync: 0, fail, release: () => release(), failRead: null, failedReads: 0 };
   const store = new Proxy(st, { get: (t, k) => (k === 'findRecordsAsync' ? async (...a) => { const nth = ++calls.walks; try { if (held && nth === holdAt) await held; if (calls.fail > 0) { calls.fail--; throw Object.assign(new Error('a placed EIO'), { code: 'EIO' }); } return await t.findRecordsAsync(...a); } finally { calls.walksDone++; } }
     : k === 'findRecordsBounded' ? (...a) => { calls.bounded++; return t.findRecordsBounded(...a); }
     : k === 'readTail' ? (a, b, o) => { if (o && o.limit >= 1e6) calls.wholeSync++; if (calls.failRead && b === calls.failRead) { calls.failedReads++; if (o && o.strict) throw Object.assign(new Error('a planted read failure'), { code: 'EIO' }); return []; } return t.readTail(a, b, o); }
-    : k === 'readTailAsync' ? async (a, b, o) => { if (o && o.limit >= 1e6) calls.wholeAsync++; if (calls.failRead && b === calls.failRead) { calls.failedReads++; throw Object.assign(new Error('a planted read failure'), { code: 'EIO' }); } return t.readTailAsync(a, b, o); } : t[k]) });
-  const box = { judge: null, warns: [], notes: [], copies: [], sends: [], owed: null, parked: [], fell: [], taken: [] };   // notes: the search index's notices (onCleared) — 2c's cure (r6878); copies: what each notice read (r7024)
+    : k === 'readTailAsync' ? async (a, b, o) => { calls.tailAsync++; if (o && o.limit >= 1e6) calls.wholeAsync++; if (calls.failRead && b === calls.failRead) { calls.failedReads++; throw Object.assign(new Error('a planted read failure'), { code: 'EIO' }); } return t.readTailAsync(a, b, o); } : t[k]) });
+  const box = { warmed: false, judge: null, warns: [], notes: [], copies: [], sends: [], owed: null, parked: [], fell: [], taken: [] };   // notes: the search index's notices (onCleared) — 2c's cure (r6878); copies: what each notice read (r7024)
   let t = T0 + N * 1000 + 1e6;
-  const ge = GEmod.create({ store, tailsBytes, deliver: { registerStashJudge: (f) => { box.judge = f; }, ...(wired ? { registerOwedWake: (p, h) => { box.owed = h; }, deliverToConversation: async (...a) => { box.sends.push(a); return { ok: true, lane: 'test' }; },
+  const ge = GEmod.create({ store, tailsBytes, onWarmed: () => { box.warmed = true; }, deliver: { registerStashJudge: (f) => { box.judge = f; }, ...(wired ? { registerOwedWake: (p, h) => { box.owed = h; }, deliverToConversation: async (...a) => { box.sends.push(a); return { ok: true, lane: 'test' }; },
       // r7493 MUST 1: the owed wakes' park (the settle road reads it): parked entries, the ones taken, the ones fallen
       owedEntries: (member) => box.parked.filter((x) => x.member === member).map((x) => x.e), retryTake: (member, rode) => { box.taken.push(...rode); box.parked = box.parked.filter((x) => !rode.includes(x.e)); },
       fellOwed: (member, e, fall) => { box.fell.push(String(fall)); box.parked = box.parked.filter((x) => x.e !== e); } } : {}) }, broadcast() { }, now: () => (t += 1000), roster: () => ROSTER, groupSetting: () => 'none', onCleared: (gid, keys) => { box.notes.push([gid, (keys || []).length]); if (notice && box.ge) { const c = box.ge.clearedCopies(gid)[gid] || null; box.copies.push(c ? { keys: c.keys.length, partial: !!c.partial } : null); } }, log: { ...quiet, warn: (...a) => box.warns.push(a.join(' ')) } });
@@ -326,9 +326,13 @@ console.log('⑨ the chain\'s last commit (r7024): a clear that lands during a r
 
 console.log('⑪ r7157 (the chain\'s look): a group log that could not be read is «not read», never «empty» — the read and the report');
 {
-  const unread = async (GEmod) => {
-    const W11 = await world({ GEmod });
-    const before = await W11.ge.readPage({ by: G.OWNER, group: W11.gid, limit: 50 });
+  /** The log is taken away once the read of the engine's own start is over (`onWarmed`): it keeps the newest records in memory, and on a crowded machine it had them before the plant or behind it. Memory holds ONE
+   *  group here, the last one that was asked for or made: another one made now, and the log is on the disk alone. `kept`: it stays in memory (its shipped bound) */
+  const unread = async (GEmod, { kept = false } = {}) => {
+    const W11 = await world({ GEmod, ...(kept ? {} : { tailsBytes: 1 }) });
+    for (const by = performance.now() + 60000; !W11.box.warmed && performance.now() < by;) await new Promise((r) => setTimeout(r, 5));
+    await W11.ge.create({ by: G.OWNER, name: 'beside', members: [ME, OTHER], quiet: true, consent: () => ({ ok: true }) });
+    const n0 = W11.calls.tailAsync, before = await W11.ge.readPage({ by: G.OWNER, group: W11.gid, limit: 50 }), disk = W11.box.warmed && W11.calls.tailAsync > n0;
     fs.chmodSync(W11.file, 0o000);   // THE PLANT: the group's log made unreadable (its mode)
     let planted = false; try { fs.accessSync(W11.file, fs.constants.R_OK); } catch { planted = true; }
     const r = await W11.ge.readPage({ by: G.OWNER, group: W11.gid, limit: 50 });
@@ -336,12 +340,14 @@ console.log('⑪ r7157 (the chain\'s look): a group log that could not be read i
     fs.chmodSync(W11.file, 0o600);
     const after = await W11.ge.readPage({ by: G.OWNER, group: W11.gid, limit: 50 });
     W11.st.close();
-    return { planted, before: before.ok && before.records.length, ok: r.ok, code: r.code || null, error: r.error || '', records: (r.records || []).length, marked: (rep.marks || []).some((m) => m.groupId === W11.gid), waits: /group\(s\) whose messages could not be read just now/.test(rep.text || ''), after: after.ok && after.records.length };
+    return { planted, disk, before: before.ok && before.records.length, ok: r.ok, code: r.code || null, error: r.error || '', records: (r.records || []).length, marked: (rep.marks || []).some((m) => m.groupId === W11.gid), waits: /group\(s\) whose messages could not be read just now/.test(rep.text || ''), after: after.ok && after.records.length };
   };
   const u = await unread(GE);
-  ok(u.planted && u.before === 50 && u.ok === false && u.code === 'page-unreadable' && !/no messages/i.test(u.error) && u.after === 50,
+  ok(u.planted && u.disk && u.before === 50 && u.ok === false && u.code === 'page-unreadable' && !/no messages/i.test(u.error) && u.after === 50,
     `⑪ the group's read (the window's and the agent's) answers a log it could not read BY NAME — \`${u.code}\` «${u.error}» — never «no messages»; readable again, the same page (${u.after})`, u);
   ok(u.planted && u.marked === false && u.waits, `⑪ the turn's report over a log it could not read moves NO marker (the group is named as waiting) — the release read it as «nothing to say» and moved the marker past messages never delivered`, u);
+  const uk = await unread(GE, { kept: true });
+  ok(uk.planted && !uk.disk && uk.ok === true && uk.records === 50 && !uk.waits, '⑪ THE ORDER: the same scene with the log still in memory as it is taken away: memory answers the page, whole, and the report names no group as unread — why the scene above lets it leave first', uk);
   const LENIENT = "    const read = store.readTail(A, gid, { ...opts, strict: true, raw: false, limit });\n";   // r7390 (9): the folded read's two flags
   const LENIENT2 = "  async function readRaw(gid, o) { return typeof store.readTailAsync === 'function' ? store.readTailAsync(A, gid, o) :", RELEASE2 = "  async function readRaw(gid, o) { return true ? { records: store.readTail(A, gid, { limit: o.limit }), whole: true } :";   // …and the read off the loop: a log not read is an empty one
   const ur = await unread(MB.load('src/server/groups-engine.js', anchored(anchored(ESRC, LENIENT, "    const read = store.readTail(A, gid, { ...opts, limit });\n", 'the release\'s lenient group read'), LENIENT2, RELEASE2, 'the release\'s lenient group read, off the loop'), 'lenient-read'));
