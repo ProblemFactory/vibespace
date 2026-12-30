@@ -204,7 +204,8 @@ const opencodeServe = opencodeServeModule.install({
     const T = require('../opencode-two.js'), { childStarter, execFileVia } = require('./child-starter.js'), dir = await (folder || (folder = opencodeServeModule.ensureServeCwd(path.join(rootDir, 'data')).then((r) => r.dir, (e) => { folder = null; throw e; })));
     const own = Object.fromEntries(Object.entries(require('../ws-handler').agentEnv()).filter(([k]) => /^(?:XDG|OPENCODE)_/.test(k)));
     const r = await execFileVia(childStarter())(process.execPath, [path.join(__dirname, 'opencode-two-child.js'), ACP_COMMANDS.opencode || '', dir, what, ...args], { timeout: { list: T.LIST_MS, read: T.READ_MS, fork: T.FORK_MS }[what] + 5000, maxBuffer: T.READ_MAX * 2, envAdd: { ...own, PATH: cliCmds.spawnPath('opencode') || process.env.PATH || '' } });
-    if (r.err) throw r.err; return r.stdout;
+    if (r.err) throw new T.OpencodeTwoError(r.err.late ? 'opencode did not answer' : `opencode did not answer (its reader ended${r.err.code == null ? '' : ` with code ${r.err.code}`})`, { code: 'no-answer' });   // (the starter's own words name a file of node)
+    return r.stdout;
   }))(null),
   log: console,
   stopOnExit: true,

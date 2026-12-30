@@ -857,10 +857,10 @@ export function installPluginsUI(App) {
       await post('enabled', { enabled: true });
       await post('start');
     } catch (e) { showToast(e.message || t('Failed'), { type: 'error' }); return false; }
-    showToast(t('Starting the {name} background service…', { name: meta.label || backend }));
+    let st = await this._harnessServiceState(backend);
+    if (!st?.reads && !st?.ownReader) showToast(t('Starting the {name} background service…', { name: meta.label || backend }));   // (OpenCode 2 is asked by its own commands: no service starts)
     const until = Date.now() + SERVICE_START_WAIT_MS;
-    let st = null;
-    while (Date.now() < until) {
+    while (!st?.running && Date.now() < until) {
       await new Promise((r) => setTimeout(r, 700));
       st = await this._harnessServiceState(backend);
       if (st?.running || (st && !st.starting && st.reason)) break;

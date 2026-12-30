@@ -405,7 +405,7 @@ async function endedOpen(rec) {
 /** One conversation as version 2 prints it: it starts nothing of the folder and leaves nothing running; WITHOUT --standalone it would begin the account's shared service */
 const exportedBy = (id) => new Promise((done, no) => execFile(CMD, ['session', 'export', String(id), '--standalone'], { cwd: CWD, timeout: 30000, maxBuffer: 48 << 20 }, (e, out, err) => {
   if (e) return no(new Error(e.killed ? 'opencode did not answer within 30 s' : /maxBuffer/i.test(e.message) ? 'this conversation is longer than 48 MB' : String(err || '').trim().split('\n').pop().slice(0, 300) || 'opencode did not hand the conversation'));
-  let d = null; try { d = JSON.parse(out); } catch { } return d && d.info && Array.isArray(d.messages) ? done(d) : no(new Error('opencode exported something that is no conversation'));
+  let d = null; try { d = JSON.parse(out); } catch { if (/^\s*\{/.test(out)) return no(new Error('opencode handed this conversation incomplete')); } return d && d.info && Array.isArray(d.messages) ? done(d) : no(new Error('opencode exported something that is no conversation'));
 }));
 /** Reuse the recorded serve when it still answers, else settle it and start one. */
 async function locate() {

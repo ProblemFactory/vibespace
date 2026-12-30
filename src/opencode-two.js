@@ -31,12 +31,14 @@ function talk({ command, env, cwd = null, spawnImpl = spawn, ms }, play) {
   return new Promise((done, fail) => {
     let c; try { c = spawnImpl(command, ['acp'], { env, cwd: cwd || undefined, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }); } catch (e) { fail(new OpencodeTwoError(`opencode acp did not start (${(e && e.code) || 'an error'})`, { code: 'spawn' })); return; }
     if (c.stdin) c.stdin.on('error', () => { });   // (it may be gone before we have written)
-    const waits = new Map(); let next = 1, buf = '', over = false, last = null;
-    const end = (f, v) => { if (over) return; over = true; clearTimeout(t); for (const w of waits.values()) w.no(new OpencodeTwoError('opencode acp ended', { code: 'ended' })); waits.clear(); try { c.stdin.end(); } catch { } last = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } }, 2000); if (last.unref) last.unref(); f(v); };
+    const waits = new Map(); let next = 1, buf = '', over = false, out = false, last = null;
+    const release = () => { if (over && out) try { c.stdout.destroy(); } catch { } };   // (what it began may hold its stdout open: nobody stands for that)
+    const end = (f, v) => { if (over) return; over = true; clearTimeout(t); for (const w of waits.values()) w.no(new OpencodeTwoError('opencode acp ended', { code: 'ended' })); waits.clear(); try { c.stdin.end(); } catch { } if (!out) { last = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } }, 2000); if (last.unref) last.unref(); } release(); f(v); };
     const t = setTimeout(() => end(fail, new OpencodeTwoError(`opencode did not answer within ${Math.round(ms / 1000)} s`, { code: 'timeout' })), ms);
     const put = (o) => { try { c.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n'); } catch { } };
     const ask = (method, params) => new Promise((yes, no) => { const id = next++; waits.set(id, { yes, no, method }); put({ id, method, params }); });
     c.on('error', (e) => end(fail, new OpencodeTwoError(`opencode acp did not start (${(e && e.code) || 'an error'})`, { code: 'spawn' })));
+    c.once('exit', () => { out = true; clearTimeout(last); release(); });
     c.on('close', (code) => { clearTimeout(last); end(fail, new OpencodeTwoError(`opencode acp ended before it had answered (${code == null ? 'a signal' : `code ${code}`})`, { code: 'ended' })); });
     c.stdout.setEncoding('utf8');
     c.stdout.on('data', (x) => {
@@ -68,7 +70,7 @@ function printed({ command, env, cwd = null, spawnImpl = spawn, ms, max = READ_M
   return new Promise((done, fail) => {
     let c; try { c = spawnImpl(command, args, { env, cwd: cwd || undefined, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }); } catch (e) { fail(new OpencodeTwoError(`opencode did not start (${(e && e.code) || 'an error'})`, { code: 'spawn' })); return; }
     const out = []; let n = 0, err = '', over = false;
-    const end = (f, v) => { if (over) return; over = true; clearTimeout(t); f(v); }, stop = (e) => { try { c.kill('SIGKILL'); } catch { } end(fail, e); };
+    const end = (f, v) => { if (over) return; over = true; clearTimeout(t); f(v); }, stop = (e) => { try { c.kill('SIGKILL'); c.stdout.destroy(); c.stderr.destroy(); } catch { } end(fail, e); };
     const t = setTimeout(() => stop(new OpencodeTwoError(`opencode did not answer within ${Math.round(ms / 1000)} s`, { code: 'timeout' })), ms);
     c.on('error', (e) => end(fail, new OpencodeTwoError(`opencode did not start (${(e && e.code) || 'an error'})`, { code: 'spawn' })));
     c.stdout.on('data', (x) => { n += x.length; if (n > max) { stop(new OpencodeTwoError(`this conversation is longer than ${max >> 20} MB`, { code: 'too-long' })); return; } out.push(x); });
@@ -150,7 +152,7 @@ function reader({ command, env, cwd = null, spawnImpl = spawn, bounds = {} }) {
   return {
     list: async () => talk(await at(bounds.list || LIST_MS), walk),
     async read(id) {
-      const text = await printed({ ...await at(bounds.read || READ_MS), max: bounds.max || READ_MAX }, ['session', 'export', String(id), '--standalone']); let d; try { d = JSON.parse(text); } catch { d = null; }
+      const text = await printed({ ...await at(bounds.read || READ_MS), max: bounds.max || READ_MAX }, ['session', 'export', String(id), '--standalone']); let d; try { d = JSON.parse(text); } catch { if (/^\s*\{/.test(text)) throw new OpencodeTwoError('opencode handed this conversation incomplete', { code: 'cut' }); d = null; }
       return conversationOf(d, bounds.shown || SHOWN_MAX);
     },
     /** → { id }: the copy, which stands beside the first one; the folder has to be the conversation's own */
