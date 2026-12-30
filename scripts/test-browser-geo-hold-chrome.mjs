@@ -140,9 +140,11 @@ function wrapped(ctl) {
     }
   };
 }
-async function holdOn(c, plan, { G = GH, boundMs = 1500, rearmMs = [60000] } = {}) {
+/** A hold on that browser. `boundMs`: a leg ABOUT the hold's bound names a short one. In every other leg the place is to be set and the tab to be
+ *  closed however late the browser answers, so the hold's own bounds are the guard against a hang too, never one more clock of this suite. */
+async function holdOn(c, plan, { G = GH, boundMs = HANG_MS, rearmMs = [60000] } = {}) {
   const ctl = { place: 'pass', sockets: [], attached: [], asked: new Set(), askedAt: new Map(), released: new Set(), releasedAt: new Map(), relIds: new Map(), relReply: new Map(), swallowed: new Set() }, evs = [];
-  const h = G.create({ WebSocketImpl: wrapped(ctl), log: quiet, boundMs, closeMs: 1500, armMs: 8000, rearmMs, onEvent: (e) => evs.push(e) });
+  const h = G.create({ WebSocketImpl: wrapped(ctl), log: quiet, boundMs, closeMs: HANG_MS, armMs: HANG_MS, rearmMs, onEvent: (e) => evs.push(e) });
   const r = await h.arm(`bp-${c.tag}`, { url: () => (ctl.shut ? '' : c.url), plan });
   return { h, ctl, evs, armed: r };
 }
@@ -312,9 +314,9 @@ async function fiveLeg(G, tag) {
   if (!r.scene) {
     const relAt = await untilV(() => ctl.releasedAt.get(child.sid) || null, 1500 + 3000);   // the product's act: released (its bound 1.5 s, a margin)
     const un = evs.find((e) => e.kind === 'unplaced') || null;
-    if (relAt) await untilV(() => ctl.relReply.get(child.sid) || null, 1500 + 3000);   // r5261: the browser's own answer to the release
+    if (relAt) await untilV(() => ctl.relReply.get(child.sid) || null, HANG_MS);   // r5261: the browser's own answer to the release (the number above is the hold's; when a slow browser answers is no act of the hold)
     r.released = relAt ? relAt - child.at : null; r.why = un ? un.why : null; r.reply = ctl.relReply.get(child.sid) || null; r.got = [];
-    if (relAt) { r.got = await reportsOf((x) => x.k === k, 1, READ_MS + 6000); if (!r.got.length) r.state = await tabState(c, child.tid, k); }   // the read, waited from the release
+    if (relAt) { r.got = await reportsOf((x) => x.k === k, 1, READ_CEILING_MS); if (!r.got.length) r.state = await tabState(c, child.tid, k); }   // the read, waited from the release as every other one: a page that loads late has not begun either, and 7 s behind the release read it as a stuck tab
   }
   h.dispose(); await stop(c);
   return r;
@@ -323,12 +325,12 @@ async function fiveLeg(G, tag) {
   const f5 = await fiveLeg(GH, 'r');
   if (f5.scene) skip('⑤', `the scene did not form — ${f5.scene}`);
   else {
-    // r5261: the release is the BROWSER's acknowledgement (its reply, no error) inside a NUMBER — the hold's bound (1.5 s) and a 3 s margin
+    // r5261: the release is sent inside a NUMBER — the hold's bound (1.5 s) and a 3 s margin — and the BROWSER acknowledged it (its reply, no error)
     const RELEASE_BY_MS = 1500 + 3000, relOk = f5.released !== null && f5.released <= RELEASE_BY_MS && !!f5.reply && !f5.reply.error;
     ok(relOk && f5.why === 'not answered', `⑤ the place NEVER ANSWERED: the tab it opened is RELEASED unplaced inside the bound and said («${f5.why}», released ${f5.released} ms after its attach, ≤ ${RELEASE_BY_MS} ms; the browser answered the release ${f5.reply ? (f5.reply.error ? 'with an ERROR: ' + f5.reply.error : 'without error') : 'NOTHING'})`, f5);
     if (relOk) {
       if (f5.got.length) ok(f5.got.length === 1 && f5.got[0].err === 1 && f5.got[0].perm === 'denied' && f5.got[0].lat === undefined, `⑤ …and it reads «denied» (the profile's own setting), never this machine's position (${J(f5.got[0])})`, f5.got);
-      else if (f5.state && f5.state.ran) skip('⑤', `the released tab ran (${f5.state.rs}) but its read never reached the suite within ${(READ_MS + 6000) / 1000} s of its release — the page's report, not judged`);
+      else if (f5.state && f5.state.ran) skip('⑤', `the released tab ran (${f5.state.rs}) but its read never reached the suite within ${READ_CEILING_MS / 1000} s of its release — the page's report, not judged`);
       else ok(false, `⑤ the tab the hold RELEASED never reached its page (${f5.state && f5.state.rs ? 'its document: ' + f5.state.rs : 'no answer of its document in 3 s — still paused'}) — a stuck tab a person would see`, f5);
     }
   }
@@ -565,7 +567,7 @@ const refusedRead = (x) => !!x && x.err === 1 && x.lat === undefined;   // the r
   }
   ctl.place = 'refuse';
   await openTabs(c, 'b-unplaced', 1);
-  const closedEv = await untilV(() => evs.find((e) => e.kind === 'closed') || null, SPACING_MS + 6000);
+  const closedEv = await untilV(() => evs.find((e) => e.kind === 'closed') || null, HANG_MS);
   const rU = await reportsOf((x) => x.k === 'b-unplaced', 1, 2000);
   F.Bunplaced = { closed: closedEv ? { why: closedEv.why, shut: closedEv.shut } : null, reads: rU.length };
   ok(!!closedEv && closedEv.shut === true && rU.length === 0, '(B) with sites on the list, a tab the hold could not place is CLOSED — it never reads (r1791)', F.Bunplaced);
@@ -594,7 +596,8 @@ console.log('— B-f1b5 the driver\'s tab through the hub\'s proxy: a listed pag
     readyFor: async (p, t) => { asks.push(t); const r = await hX.whenPlaced(p, t, { ms: 3000 }); return { ...r, armed: true, ...(r.placed === false ? { placeWhy: r.why } : {}) }; },
     navigate: (p, t, u) => VP.navigateTarget(cX.url, t, u), close: (p, t) => VP.closeTarget(cX.url, t) });
   const pid = `bp-${c.tag}`, MAIN = { c, pid, gate: gateOf(c, h, pid) };
-  const viaProxy = async (Mod, k, how, { url = `${ORIGIN}/geo?k=${k}&i=0`, on = MAIN } = {}) => {
+  // `readMs`: the read is waited for as every other one; a leg whose fact is that NO read comes names its own short window
+  const viaProxy = async (Mod, k, how, { url = `${ORIGIN}/geo?k=${k}&i=0`, on = MAIN, readMs = READ_CEILING_MS } = {}) => {
     const med = Mod.create({ log: quiet }); med.setPlaceGate(on.gate);
     const g = await med.grantFor({ profileId: on.pid, browserKey: 'bk-0000f1b5', upstream: on.c.url });
     const drv = await connect(g.url);
@@ -604,7 +607,7 @@ console.log('— B-f1b5 the driver\'s tab through the hub\'s proxy: a listed pag
       if (how === 'create') res = await drv.send('Target.createTarget', { url });
       else { const t = await drv.send('Target.createTarget', { url: 'about:blank' }); const at = await drv.send('Target.attachToTarget', { targetId: t.targetId, flatten: true }); res = await drv.send('Page.navigate', { url }, at.sessionId); }
     } catch (e) { res = { error: String(e && e.message) }; }
-    const rep = (await reportsOf((x) => x.k === k, 1, 5000))[0] || null;
+    const rep = (await reportsOf((x) => x.k === k, 1, readMs))[0] || null;
     drv.close(); med.shutdown();
     return { res, rep, asked: asks.length - a0 };
   };
@@ -635,7 +638,7 @@ console.log('— B-f1b5 the driver\'s tab through the hub\'s proxy: a listed pag
   const r5 = await viaProxy(LISTED_ONLY, 'f1b5-redirect-red', 'create', redir('f1b5-redirect-red'));
   ok(!(r5.rep && isPlace(r5.rep)) && r5.asked === 0, `B-f1b5 r11597 M2 RED (an unlisted create forwarded as written): the redirect lands on the listed site BEFORE its place — the order turned (${J(r5.rep)})`, r5);
   ctl.place = 'swallow';
-  const n4 = await viaProxy(MED, 'f1b5-unplaced', 'create');
+  const n4 = await viaProxy(MED, 'f1b5-unplaced', 'create', { readMs: 5000 });
   ok(!!n4.res && /^place_not_set: /.test(String(n4.res.error || '')) && !n4.rep, `B-f1b5 the place NEVER set: the create is refused «place_not_set» by name and the listed page never opened (${String(n4.res && n4.res.error).slice(0, 160)})`, n4);
   ctl.place = 'pass';
   h.dispose(); await stop(c);
