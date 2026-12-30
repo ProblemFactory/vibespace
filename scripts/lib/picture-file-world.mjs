@@ -30,17 +30,19 @@ function editAnchor(text, from, to, file) {
 
 // ── the stand-ins ──
 // a picture server: listens at the file or port it is handed and says a VNC server's first words; asked to end, it first writes down
+// (`scene.how.also`: it opens a port of its own beside the file, unasked)
 // what the keeper's record names at that instant (test-desktop-picture-move reads the order from it) and leaves its file behind, as x11vnc does
 const SERVER = path.join(root, 'picture.cjs');
 fs.writeFileSync(SERVER, `const net = require('net'), fs = require('fs'); const [, , at, record, seen] = process.argv;
 if (at !== 'nowhere') net.createServer((c) => { c.on('error', () => { }); c.end('RFB 003.008\\n'); }).listen(/^\\d+$/.test(at) ? { port: Number(at), host: '127.0.0.1' } : { path: at });
+if (process.env.ALSO_A_PORT) net.createServer((c) => c.destroy()).listen(0, '127.0.0.1');
 process.on('SIGTERM', () => { try { if (record) fs.writeFileSync(seen, fs.readFileSync(record)); } catch { } process.exit(0); }); setInterval(() => { }, 1000);\n`);
 const born = [];   // every process of a scene, by its identity: ended at the end by it
 const keep = (c) => { born.push(idOf(c.pid)); return c; };
 const FAKE = ':4095';   // nothing listens there; no X call reaches it
 const asked = { ports: 0 };
 const scene = { how: {} };   // what the next bring-up's server does: { at } = where it really listens
-const serve = (ctx, at, more = []) => D.spawnDetached(process.execPath, [SERVER, String(scene.how.at || at.sock || at.port), ...more], { env: ctx.base || ctx.x11Env(FAKE), logFd: ctx.logFd, name: 'picture' }).spawned.then(keep);
+const serve = (ctx, at, more = []) => D.spawnDetached(process.execPath, [SERVER, String(scene.how.at || at.sock || at.port), ...more], { env: { ...(ctx.base || ctx.x11Env(FAKE)), ...(scene.how.also ? { ALSO_A_PORT: '1' } : {}) }, logFd: ctx.logFd, name: 'picture' }).spawned.then(keep);
 const placeOf = async (ctx) => (ctx.sock ? { sock: ctx.sock, port: null } : { sock: null, port: await ctx.freePort() });
 const display = {
   ...D, xFilesRoot: root,

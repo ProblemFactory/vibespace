@@ -6,7 +6,8 @@
 //   ① an app opened by the hub: its picture at a file (0700 folder), no port held by any of its processes; the view names no path;
 //     a Stop takes the file along, and only a file of the app's own name in that folder
 //   ② an app opened over the op: a hub that says it reaches files gets one; one that says nothing gets a port, its relaunch too
-//   ③ no folder, a server that never listens, a file held by another process, a server that breaks: failed by name, and never a port instead
+//   ③ no folder, a server that never listens, a file held by another process, a server that breaks, one that opens a port of its own beside
+//     the file: failed by name, and never a port instead
 //   ④ the next life of the hub adopts a file and a port side by side; a port an older hub asked for and a server that IS the display stay as
 //     they are, and nobody is told to open an app again where that would not help; an old server that a move left standing is ended
 //   ⑤ the bridge dials the file, both kinds; a viewer that waited while the picture moved is led to where it is now
@@ -83,7 +84,17 @@ try {
   ok(Hb.state === 'failed' && (await until(() => !fs.existsSync(path.join(folder, `${Hb.id}.sock`)), 3000)) === true, 'a server that breaks before anything of it is known leaves no file behind', { err: Hb.lastError });
   await sleep(300);
   ok(Hx.state === 'failed' && fs.existsSync(path.join(folder, `${Hx.id}.sock`)), 'CONTROL: with the file not on the record before the start, it stays');
-  ok(asked.ports === n1, 'in none of the four was a port looked for');
+  scene.how = { also: true };
+  const Q = await settled(e, (await e.launch({ appId: 'app' })).id);
+  ok(Q.state === 'failed' && verdictOf(/^the picture server also opened a network port \(\d+\), which nothing here may — update it, then open the app again$/.test(Q.lastError || '')) && await until(() => Object.values(Q.pids).filter(Boolean).every((p) => !D.pidAlive(p))) === true && !fs.existsSync(path.join(folder, `${Q.id}.sock`)), 'a picture server that listens at its file AND on a port nobody asked for: never shown, the reason names the port, nothing of it is left', { err: Q.lastError });
+  const believes = MUT.load('src/desktop-serve.js', editAnchor(src('src/desktop-serve.js'), 'if (ports.length) { await failed(display.openPortWords(ports)); return; }', '', 'src/desktop-serve.js'), 'believes');
+  const qx = world(BESIDE, {}, believes), Qx = await settled(qx, (await qx.launch({ appId: 'app' })).id); scene.how = {};
+  ok(Qx.state === 'ready' && listensOf(pidsOf(recOf(qx, Qx.id))).tcp.length === 1, 'CONTROL: a keeper that does not ask the kernel shows it as ready, the port open', { state: Qx.state });
+  await qx.stop(Qx.id, { why: 'user' });
+  ok(asked.ports === n1, 'in none of the five was a port looked for');
+  scene.how = { also: true };
+  const Qp = await settled(e, (await e.launch({ appId: 'app' }, { picturePort: true })).id); scene.how = {};
+  ok(Qp.state === 'failed' && verdictOf(/^the picture server also opened a network port \(\d+\)/.test(Qp.lastError || '')) && !Qp.lastError.includes(`(${recOf(e, Qp.id).port})`), '…and so on the road of an older hub: the port it was given is its own, a second one is not', { err: Qp.lastError });
 
   console.log('④ the next life of the hub');
   dies(b);
@@ -169,6 +180,9 @@ try {
   ok(sh.state === 'ready' && !!sh.adoptedAt && stale.streamTarget('da-shared').sock === d1.at(), 'an app on the shared Desktop is adopted where the Desktop answers NOW, not where its own record was made', { state: sh.state, err: sh.lastError, at: stale.streamTarget('da-shared') });
   d1.stop(); await d1.afterStop;
   ok(!fs.existsSync(d1.at()) && !fs.existsSync(d1.at().replace(/\.sock$/, '.display')), 'stopped, its file and the note beside it go with it');
+  const LOUD = path.join(root, 'xvnc-loud'); fs.writeFileSync(LOUD, fs.readFileSync(XVNC, 'utf8') + "\nnet.createServer((c) => c.destroy()).listen(0, '127.0.0.1');\n", { mode: 0o755 });
+  const d6 = desk({ xvncBin: LOUD }); let loud = null, left6 = null; const why6 = await d6.ensureRunning().then(() => null, (x) => { left6 = fs.existsSync(d6.at()); return x.message; }); loud = d6._own;
+  ok(verdictOf(/^the picture server also opened a network port \(\d+\)/.test(why6 || '')) && loud === null && left6 === false && (await desk().status()).running === false, 'a VNC server that opens a port beside the Desktop\'s file is gone, file and all, before the reason is told; it names the port', { why6, left6 });
   const own = net.createServer((c) => { c.on('error', () => { }); c.end('RFB 003.008\n'); }); await new Promise((r) => own.listen(dport, '127.0.0.1', r));
   const d4 = desk(), s4 = await d4.ensureRunning();
   ok(s4.running === true && s4.port === dport && d4._own === null && JSON.stringify(place(d4)) === JSON.stringify({ kind: 'rfb', port: dport }), 'a VNC server that somebody runs on the configured port (or a Desktop from before the file) is adopted there, and nothing is started beside it', s4);

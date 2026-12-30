@@ -124,6 +124,7 @@ const MC = require('./mark-carriers.js'); // row B-6bb9: who carries a session's
 const SP = require('./storage-path.js'); // B-1425: the witness's mount roots (SHARED; none in a process nobody set — the daemon, a child)
 const PA = require('./sock-path.js'); // where a picture's socket file lives, and the one spelling of a picture's address (a file, or a port of 127.0.0.1)
 const { ownedSocketDirAsync } = require('./socket-dir.js'); // the folder of those files: made 0700, verified, never through a planted link
+const PL = require('./proc-listen.js'); // which ports a process listens on (async, bounded)
 
 const LOCAL_HOST_IDS = new Set([null, undefined, '', 'local']);
 function assertLocal(hostId, what) {
@@ -604,6 +605,13 @@ function listenerHeldBy(at, pids, opts = {}) {
   return null;
 }
 
+/** THE PORTS any of `pids` listens on, both families, from the kernel's own tables (src/proc-listen.js); empty where none does. A picture at
+ *  a file has no port: that is ASKED after each start (src/desktop-serve.js rule 3, src/vnc.js), never believed of a switch — x11vnc's
+ *  documented «no port» shuts the IPv4 one alone (startX11vnc). Off the loop. */
+const openPorts = (pids) => PL.listenPortsOf(pids);
+/** …said for a person, where a picture server has one beside its file (never shown as ready) */
+const openPortWords = (ports) => `the picture server also opened a network port (${ports.join(', ')}), which nothing here may — update it, then open the app again`;
+
 // ── spawning: DETACHED, AWAITED, an `error` listener for life ───────────────
 /**
  * Spawn a child that must SURVIVE a VibeSpace restart (setsid + unref).
@@ -683,13 +691,16 @@ function startXServer({ bin, binPath, authFile, geometry = '1280x800', depth = 2
 
 /** x11vnc on a private display: -forever (a client leaving does not end the
  *  server), -shared (N browsers on one display). `sock` = the file it listens
- *  at, with NO port (`-rfbport 0` shuts both families — measured 0.9.17 with
- *  libvncserver 0.9.15, on 2026-12-29); `-localhost` goes with a port ONLY:
+ *  at, with NO port: `-rfbport 0` shuts the IPv4 one, `-rfbportv6 0` the other
+ *  — libvncserver keeps a port for each family, and the second's default is
+ *  5900 on every address (its rfbInitSockets; 0.9.17 with 0.9.15, measured
+ *  2026-12-30). It goes with a port as well: that port is 127.0.0.1's, nobody
+ *  asks for a second one. `-localhost` goes with a port ONLY:
  *  beside a file x11vnc calls its own caller «localhost», compares that with
  *  127.0.0.1 and refuses it (measured). Resolves the child once SPAWNED;
  *  rejects a spawn failure by name. */
 function startX11vnc({ binPath, display, authFile, rfbPort, sock = null, env, logFd = 'ignore' }) {
-  const args = ['-display', display, '-auth', authFile, ...(sock ? ['-rfbport', '0', '-unixsock', sock] : ['-localhost', '-rfbport', String(rfbPort)]), '-forever', '-shared', '-nopw', '-quiet'];
+  const args = ['-display', display, '-auth', authFile, ...(sock ? ['-rfbport', '0', '-unixsock', sock] : ['-localhost', '-rfbport', String(rfbPort)]), '-rfbportv6', '0', '-forever', '-shared', '-nopw', '-quiet'];
   return spawnDetached(binPath || 'x11vnc', args, { env: withoutWayland(env), logFd, name: 'x11vnc' }).spawned;
 }
 
@@ -1746,7 +1757,7 @@ module.exports = {
   assertLocal, binOnPath, landMounts, resetBinMemo, forgetBin, assertExecutable, PROBE_BINS, probeBinsOf, BROWSER_BINS, browserConfinement, profileLockFact /* lane app-launch-singleton */, hostFacts, officeFacts, x11Env, NO_WAYLAND_DISPLAY, withoutWayland,
   newCookie, writeXauthority, xauthEntry, freePort, pictureFile, rfbBanner, waitForRfb, httpProbe, waitForHttp, waitForListen, portAnswers, LISTEN_PROBES,
   useStarter,   // B-91aa: the hub hands its starter (src/server/desktop-app-keeper.js)
-  listenerInode, fileListenerInodes, pidHoldsInode, listenerHeldBy,
+  listenerInode, fileListenerInodes, pidHoldsInode, listenerHeldBy, openPorts, openPortWords,
   spawnDetached, X_SERVER_ARGS, startXServer, startX11vnc, startWindowManager, startApp, applyXResources, waitForXftDpi, RECIPES, PICTURE_BESIDE, rdpBuildFacts, rdpTrustRun,
   XPRA_ARGS, XPRA_GEOMETRY_MAX, XPRA_BIND_REFUSALS, startXpra, xpraWwwDir, seamlessWindows, appWindowRow,
   numberStands, pidAlive, procStart, sameProcess, procSample,

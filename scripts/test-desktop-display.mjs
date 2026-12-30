@@ -200,7 +200,7 @@ else {
       ok(!D.pidAlive(v.pid), 'x11vnc dies on SIGTERM');
       // the same server on a socket FILE — how an app's picture listens (RECIPES); the display stands, so this is also the keeper's move
       const pf = await D.pictureFile({ id: 'da-x11vnc-leg', tmpBase: dir });
-      ok(pf.ok === true && pf.via === 'tmpdir', 'a file for the picture, in the folder this run names', pf);
+      ok(pf.ok === true && pf.path.startsWith(`${dir}/`), 'a file for the picture, in the folder this run names', pf);
       const beside = await D.PICTURE_BESIDE['x-then-server']({ bins: { x11vnc: facts.bins.x11vnc }, sock: pf.path, authFile: auth, x11Env: (d) => D.x11Env(base, { display: d, authFile: auth }) }, a.display);
       const f = beside.child; kids.push(f);
       const wf = await D.waitForListen('rfb', pf.path, { child: f, deadlineMs: 8000 });
@@ -209,6 +209,7 @@ else {
       ok(verdictOf(/^RFB /.test((await D.rfbBanner(pf.path, 3000)) || '')), 'a second caller at the file gets the banner too');
       const lf = listensOf(D.sessionCensus([f.pid], { fresh: true }));
       ok(lf.tcp.length === 0 && lf.unix.includes(pf.path), `its processes listen on NO port, IPv4 or IPv6 (${JSON.stringify(lf)})`, lf);
+      ok((await D.openPorts(D.sessionCensus([f.pid], { fresh: true }))).length === 0, '…and the question the keeper asks after each start answers the same');
       f.kill('SIGTERM'); await sleep(400);
       // CONTROL: `-localhost` beside a file — x11vnc then refuses the caller of its own file (why the switch goes with a port only)
       const lpf = await D.pictureFile({ id: 'da-x11vnc-control', tmpBase: dir });
@@ -807,7 +808,8 @@ console.log('§6 P8-2 x4 — the display\'s size, the fit act, depth in the tree
   if (!facts.bins.Xvnc || !facts.bins.xdpyinfo) skip(`the SetDesktopSize follow needs Xvnc (${!!facts.bins.Xvnc}) + xdpyinfo (${!!facts.bins.xdpyinfo})`);
   else {
     const setDesktopSize = (at, w, h) => new Promise((resolve) => {
-      const s = net.connect(PA.netOf(at)); let buf = Buffer.alloc(0), stage = 0; const t0 = Date.now(); let ask = 0;
+      const s = net.connect(PA.netOf(at)); let buf = Buffer.alloc(0), stage = 0, left = 0; const t0 = Date.now(); let ask = 0;
+      const more = Buffer.alloc(10); more[0] = 3; more[1] = 1; more.writeUInt16BE(w, 6); more.writeUInt16BE(h, 8);
       const done = (v) => { try { s.destroy(); } catch {} resolve(v); }; const tm = setTimeout(() => done({ timeout: true }), 4000);
       s.on('error', (e) => { clearTimeout(tm); done({ error: e.message }); });
       s.on('data', (d) => { buf = Buffer.concat([buf, d]); for (;;) {
@@ -816,9 +818,15 @@ console.log('§6 P8-2 x4 — the display\'s size, the fit act, depth in the tree
         else if (stage === 2) { if (buf.length < 4) return; buf = buf.slice(4); s.write(Buffer.from([1])); stage = 3; }
         else if (stage === 3) { if (buf.length < 24) return; const nl = buf.readUInt32BE(20); if (buf.length < 24 + nl) return; buf = buf.slice(24 + nl);
           const enc = [0, -308, -223]; const se = Buffer.alloc(4 + 4 * enc.length); se[0] = 2; se.writeUInt16BE(enc.length, 2); enc.forEach((e, i) => se.writeInt32BE(e, 4 + 4 * i)); s.write(se);
-          const fbur = Buffer.alloc(10); fbur[0] = 3; fbur[1] = 1; fbur.writeUInt16BE(w, 6); fbur.writeUInt16BE(h, 8); s.write(fbur);
+          s.write(more);
           const sd = Buffer.alloc(24); sd[0] = 251; sd.writeUInt16BE(w, 2); sd.writeUInt16BE(h, 4); sd[6] = 1; sd.writeUInt16BE(w, 16); sd.writeUInt16BE(h, 18); ask = Date.now(); s.write(sd); stage = 4; }
-        else if (stage === 4) { if (buf.length < 16) return; if (buf[0] !== 0) { clearTimeout(tm); return done({ msg: buf[0] }); } const x = buf.readUInt16BE(4), y = buf.readUInt16BE(6), rw = buf.readUInt16BE(8), rh = buf.readUInt16BE(10), et = buf.readInt32BE(12); clearTimeout(tm); return done({ enc: et, reason: x, status: y, w: rw, h: rh, ms: Date.now() - ask, total: Date.now() - t0 }); } } });
+        // the server may first say what its size IS (reason 0, by itself): the answer to THIS caller's request is the one with reason 1
+        else if (stage === 4) {
+          if (!left) { if (buf.length < 4) return; if (buf[0] !== 0) { clearTimeout(tm); return done({ msg: buf[0] }); } left = buf.readUInt16BE(2); buf = buf.slice(4); if (!left) s.write(more); continue; }
+          if (buf.length < 12) return; const x = buf.readUInt16BE(0), y = buf.readUInt16BE(2), rw = buf.readUInt16BE(4), rh = buf.readUInt16BE(6), et = buf.readInt32BE(8);
+          if (et === -308 && x !== 1) { if (buf.length < 16) return; const n = 16 + 16 * buf[12]; if (buf.length < n) return; buf = buf.slice(n); if (!--left) s.write(more); continue; }
+          clearTimeout(tm); return done({ enc: et, reason: x, status: et === -308 ? y : undefined, w: rw, h: rh, ms: Date.now() - ask, total: Date.now() - t0 });
+        } } });
     });
     const dims = async (env) => { const r = await run(facts.bins.xdpyinfo, [], env); const m = /dimensions:\s+(\d+)x(\d+)/.exec(r.stdout); return m ? `${m[1]}x${m[2]}` : 'n/a'; };
     for (const control of [false, true]) {
@@ -841,7 +849,7 @@ console.log('§6 P8-2 x4 — the display\'s size, the fit act, depth in the tree
         await sleep(150);
         const after = await dims(env);
         if (!control) ok(before === '1280x800' && r.enc === -308 && r.status === 0 && r.w === 900 && r.h === 600 && after === '900x600' && r.ms < 2000, `SetDesktopSize 900x600 ⇒ an ExtendedDesktopSize rect (status 0) in ${r.ms} ms and xdpyinfo reads 900x600 (was ${before}) — the framebuffer FOLLOWS the client`, r);
-        else ok(before === '1280x800' && after === '1280x800' && (r.status === 1 || verdictOf(r.timeout) || r.status === undefined), `CONTROL: with -AcceptSetDesktopSize=0 the framebuffer stays 1280x800 (reply ${JSON.stringify({ status: r.status, timeout: r.timeout })}) — that flag is the lever, nothing else in the argv`);
+        else ok(before === '1280x800' && after === '1280x800' && (r.status === 1 || verdictOf(r.timeout) || r.status === undefined), `CONTROL: with -AcceptSetDesktopSize=0 the framebuffer stays 1280x800 (reply ${JSON.stringify({ status: r.status, timeout: r.timeout })}) — that flag is the lever, nothing else in the argv`, { before, after, r });
       } finally { await endOwnX(vncId, display); }   // r7311: SIGTERM first, then its own display files
     }
   }

@@ -1468,6 +1468,10 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
         const serverPid = rec.pids.server || rec.pids.x;
         const holder = display.listenerHeldBy(at, display.sessionCensus([serverPid], { fresh: true }));
         if (!holder) { await failed(`${PA.addressOf(at)} answered ${rec.probe === 'http' ? 'HTTP' : 'an RFB banner'} but the socket is not held by the picture server (pid ${serverPid}) — ${up.sock ? 'its file' : 'the port'} was taken by another process; nothing was recorded as ready`); return; }
+        // …and on nothing BESIDE that address, whichever road: a second port has nobody at its door. `failed` ends every part, then tells
+        const ports = (await display.openPorts(display.sessionCensus([serverPid], { fresh: true }))).filter((p) => p !== up.port);
+        if (gone()) return;
+        if (ports.length) { await failed(display.openPortWords(ports)); return; }
       }
       if (gone()) return;
       // THE ADOPTABLE RECORD LANDS BEFORE «READY» (主开发 2026-11-20 04:59Z, list line 117's must — test-desktop-app-keeper §3 kills the
@@ -2146,10 +2150,11 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     finally { await logTo.close(); }
     const w = await display.waitForListen(rec.probe || 'rfb', pf.path, { deadlineMs: RFB_DEADLINE_MS, child, now });
     const ours = w.ok && !!display.listenerHeldBy(pf.path, display.sessionCensus([child.pid], { fresh: true }));
-    if (lost() || !ours) {
+    const ports = ours ? await display.openPorts(display.sessionCensus([child.pid], { fresh: true })) : [];
+    if (lost() || !ours || ports.length) {
       await signalVerified(rec, 'a second picture server', [child.pid], child.pid);
       try { await fs.promises.unlink(pf.path); } catch { /* it never listened, or took its file along */ }
-      return lost() ? false : pictureStays(rec, w.why || 'the file is not held by the server started for it');
+      return lost() ? false : pictureStays(rec, ports.length ? display.openPortWords(ports) : w.why || 'the file is not held by the server started for it');
     }
     children.set(id, { x: null, wm: null, app: null, ...(children.get(id) || {}), server: child });
     rec.pids.server = child.pid; rec.starts.server = display.procStart(child.pid);

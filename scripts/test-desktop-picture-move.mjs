@@ -52,6 +52,9 @@ try {
   const t1 = await taken(DS); ok(!t1.sock && t1.port && t1.old, 'another process listens at the new file: not taken for this app\'s picture, the old server stays', t1);
   const trusting = MUT.load('src/desktop-serve.js', editAnchor(src('src/desktop-serve.js'), 'const ours = w.ok && !!display.listenerHeldBy(pf.path, display.sessionCensus([child.pid], { fresh: true }));', 'const ours = w.ok;', 'src/desktop-serve.js'), 'trusting');
   const t2 = await taken(trusting); ok(t2.sock, 'CONTROL: a move that only asks whether somebody answers records the stranger', t2);
+  const loud = await older({ before: () => { scene.how = { also: true }; } }); await until(() => loud.rec().pictureStays || loud.rec().sock); scene.how = {};
+  ok(loud.rec().pictureStays === true && !loud.rec().sock && loud.rec().port === loud.was.port && D.pidAlive(loud.was.server) && !fs.existsSync(path.join(folder, `${loud.id}.sock`)) && verdictOf(said.some((l) => l.includes(`${loud.id}: its picture stays on 127.0.0.1:${loud.was.port}: the picture server also opened a network port`))), 'a new server that opens a port beside its file is no better than the old one: it goes, the app keeps the picture it had, and it is said', { rec: { sock: loud.rec().sock, port: loud.rec().port } });
+  await loud.n.stop(loud.id, { why: 'user' });
   const endsInside = async (mod) => {
     const gate = {}; gate.at = new Promise((r) => { gate.reached = r; }); gate.open = new Promise((r) => { gate.go = r; });
     const m = await older({ mod, before: () => { scene.how = { gate }; } }); await gate.at; scene.how = {};

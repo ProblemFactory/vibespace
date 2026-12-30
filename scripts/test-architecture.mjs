@@ -700,6 +700,7 @@ const SHARED = new Set(['src/agentd/durable-file.js' /* B-93e7: THE device's one
   // allocation, the Xauthority writer, the RFB banner read-probe, window enumeration (P9 reuses
   // it), the xpra version probe; hostId is a parameter — node builtins + cli-identity only
   'src/desktop-display.js',
+  'src/proc-listen.js', // which ports a set of pids listens on (fs only, async): a picture server is asked after each start, on the hub and in the device agent
   // DESKTOP APPS LANE C1 (design-desktop-apps-seamless §3.5): THE MACHINE HALF of the desktop-app keeper —
   // bring-up, part identity, the marker census, teardown, the fit belt, the resource sample, the record file —
   // + the `desktop-serve` op table and runner; the daemon bundles it and the hub keeper runs it in-process for

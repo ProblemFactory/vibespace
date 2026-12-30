@@ -1002,7 +1002,7 @@ try {
         const rid = L && L.id;
         check(`§13: POST /api/desktop/apps with host ⇒ launched ON THE DEVICE (hostId ${L && L.hostId}, backend ${L && L.backend})`, !!rid && L.hostId === devId && L.backend === 'xpra', L);
         const rr = rid && await until(() => p12.evalJs(`fetch('/api/desktop/apps/${rid}').then((r) => r.json()).then((r) => (r.state === 'ready' ? r : null))`), 40000, 300);
-        check(`§13: the record reaches ready on the device (port ${rr && rr.port}, the hub label ${rr && rr.hostLabel})`, !!rr && rr.hostId === devId && !!rr.hostLabel, rr);
+        check(`§13: the record reaches ready on the device (its picture ${rr && rr.sock ? 'at a file' : 'on a port'}, the hub label ${rr && rr.hostLabel})`, !!rr && rr.hostId === devId && !!rr.hostLabel, rr);
         const onDev = (() => { try { return JSON.parse(fs.readFileSync(path.join(devHome, '.vibespace', 'desktop-apps.json'), 'utf8')).apps[rid]; } catch { return null; } })();
         const onHub = (() => { try { return JSON.parse(fs.readFileSync(path.join(wt, 'data', 'desktop-apps.json'), 'utf8')).apps[rid]; } catch { return null; } })();
         check('§13: the record is the DEVICE\'s (its ~/.vibespace/desktop-apps.json), never in this machine\'s store (D8)', !!onDev && !onHub);
@@ -1011,8 +1011,8 @@ try {
           const t0 = Date.now();
           const conn = await until(async () => { const s = await p12.evalJs(WIN(rid)); return s && s.status === 'Connected' && s.windows.length ? s : null; }, 30000, 250);
           check(`§13: the window connects through the hub forward (Connected ${conn ? Date.now() - t0 : '—'} ms after open, the xpra view)`, !!conn && conn.kind === 'xpra', conn || p12.logs.slice(-8));
-          const srvSaw = srvLog.join('').includes(`${rid}: upstream on ${devId}:${rr.port} through the hub forward`);
-          check('§13: the bridge resolved the upstream to the hub forward (its log line names the device and the port)', srvSaw);
+          const srvSaw = srvLog.join('').includes(`${rid}: upstream on ${devId}:${rid} through the hub's forward at `);
+          check('§13: the bridge resolved the upstream to the hub forward (its log line names the device and the app)', srvSaw);
           await p12.evalJs(`(() => { const w = [...app.wm.windows.values()].find((w) => w._desktopAppId === ${JSON.stringify(rid)}); w.element.style.width = '900px'; w.element.style.height = '620px'; if (w.onResize) w.onResize(); return true; })()`);
           const settled = await until(async () => { const s = await p12.evalJs(WIN(rid)); const m = s && s.windows.find((w) => w.kind === 'main'); return m && s.pane.w - m.w < 16 && s.pane.h - m.h < 24 && m.x === 0 && m.y === 0 ? s : null; }, 15000, 300);
           await sleep(1200);

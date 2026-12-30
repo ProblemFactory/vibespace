@@ -229,6 +229,9 @@ class VncManager {
       await new Promise((r) => setTimeout(r, 100));
     }
     if (await this._look() !== this._sock) throw new Error('VNC server failed to start');
+    // a file and no port: asked, not believed — and the server that opened one is gone before anybody is told
+    const DD = require('./desktop-display.js'), ports = await DD.openPorts(DD.sessionCensus([x.pid], { fresh: true }));
+    if (ports.length) { if (this.stop()) await this.afterStop; throw new Error(DD.openPortWords(ports)); }
     return this._sessionOn(await this._startSession());   // r2030 (3c): a bare screen says why
   }
 

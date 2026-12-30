@@ -437,7 +437,7 @@ console.log('§2 the ONE ws bridge');
     await until(() => (upA.st.closed === 1 && upB.st.closed === 1 ? true : null), 3000);
     ok(upA.st.closed === 1 && upB.st.closed === 1, 'closing the browser side closes the upstream socket (close on either side)');
     ok(stream.connections('xpra-one') === 0 && stream.connections('xpra-two') === 0, 'connections(id) is back to 0 once the sockets closed');
-    ok(gateOf(streamLog.some((l) => /xpra-one: bridge opened → ws:\/\/127\.0\.0\.1:\d+\/ \(xpra\) \(viewer v-x1\)/.test(l))) && verdictOf(streamLog.some((l) => /xpra-one: closed \(the browser closed, code \d+\) after \d+s, \d+ B to the browser, \d+ B to the server \(xpra\), viewer v-x1/.test(l))), 'the xpra bridge logs the open and ONE named close line', streamLog.filter((l) => /xpra-one/.test(l)));
+    ok(gateOf(streamLog.some((l) => /xpra-one: bridge opened → 127\.0\.0\.1:\d+ \(xpra\) \(viewer v-x1\)/.test(l))) && verdictOf(streamLog.some((l) => /xpra-one: closed \(the browser closed, code \d+\) after \d+s, \d+ B to the browser, \d+ B to the server \(xpra\), viewer v-x1/.test(l))), 'the xpra bridge logs the open and ONE named close line', streamLog.filter((l) => /xpra-one/.test(l)));
     ok(!xerr, `no browser-side socket error (${xerr && xerr.message})`);
     ok(!stream.viewerAlive('xpra-one', 'v-x1'), 'the viewer is gone after its socket closed');
     // the upstream hanging up NAMES itself: a fake that sends a `disconnect` packet then closes
@@ -601,7 +601,7 @@ setInterval(() => {}, 1000); // stay alive until SIGKILLed — the apps must out
   await k.adoptAll();
   const adopted = k.get(first.id);
   ok(gateOf(adopted) && adopted.state === 'ready' && adopted.adoptedAt > 0 && adopted.pids.app === first.pids.app && adopted.starts.app === first.starts.app, 'the new keeper ADOPTS it: ready, same pids, same starttimes, adoptedAt stamped', adopted);
-  ok(gateOf(k.streamTarget(first.id)) && k.streamTarget(first.id).port === first.port && (verdictOf(await D.rfbBanner(first.port, 3000))), 'the adopted session still streams (banner on the recorded port)');
+  ok(first.sock === true && verdictOf(PA.isPictureFile(atOf(k, first.id), first.id)) && verdictOf(await D.rfbBanner(atOf(k, first.id), 3000)), 'the adopted session still streams (banner at the recorded file)', { at: atOf(k, first.id) });
   k.start();
   // a record whose pids are recycled/dead is exited-with-reason, never adopted. The file is read for the ghosts once the adoption's
   // OWN record landed (written off the loop — read at once, the file could still hold the child's record, and the adoption's
@@ -1210,7 +1210,8 @@ function markerPids(id) {
   ke.shutdown();
   // CONTROL (RED): a bring-up that never asks after its first wait runs the recipe under the stop — the stop still waits for it and
   // tears down what it minted, so the answer NAMES those parts: «nothing started» fails, for that one reason
-  const { mod: K3 } = mutant('a2', [['      if (gone()) return;\n      base = start.env;', '      base = start.env; // pre-fix: the start environment\'s wait never asked']]);
+  const { mod: K3 } = mutant('a2', [['      if (gone()) return;\n      base = start.env;', '      base = start.env; // pre-fix: the start environment\'s wait never asked'],
+    ['        const pf = await display.pictureFile({ id, env: base, dataDir });\n        if (gone()) return;\n', '        const pf = await display.pictureFile({ id, env: base, dataDir }); // …nor did the wait for the picture\'s file\n']]);
   const h2 = heldStart();
   const dataDir = path.join(root, 'r3a2-ctl'); fs.mkdirSync(dataDir, { recursive: true });
   const kc = K3.create({ ...PINNED, dataDir, env: baseEnv, broadcast: () => {}, display: h2.display, log: { log() {}, warn() {}, error() {} } }); keepers.push(kc);
@@ -1328,7 +1329,7 @@ console.log('§10 r4 — the round-3 verifier\'s findings, each reproduced on th
 /** A stop INJECTED at the moment the keeper asks the display module for its next part — the verifier's
  *  reproduction: `startApp` = X and picture server recorded, the app's spawn in flight; `freePort` = X
  *  recorded, the x11vnc spawn ahead. Returns the stop's answer, the record, and the census 5 s later. */
-async function stopBetweenParts(Kmod, dataDir, at, label) {
+async function stopBetweenParts(Kmod, dataDir, at, label, opts = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   let k, cur = null, stopP = null;
   const display = { ...NO_XVNC,
@@ -1338,7 +1339,7 @@ async function stopBetweenParts(Kmod, dataDir, at, label) {
   const warned = [];
   k = Kmod.create({ ...PINNED, dataDir, env: baseEnv, broadcast: () => {}, display, log: { log() {}, warn: (m) => warned.push(m), error() {} } }); keepers.push(k);
   await k.adoptAll(); k.start();
-  const rec = await k.launch({ exec: '/bin/sleep', args: ['3600'], label }); cur = rec.id;
+  const rec = await k.launch({ exec: '/bin/sleep', args: ['3600'], label }, opts); cur = rec.id;
   await until(() => stopP, 10000);
   const s = stopP ? await stopP : null;
   await sleep(5000);
@@ -1353,7 +1354,7 @@ async function stopBetweenParts(Kmod, dataDir, at, label) {
   ok(gateOf(a.s) && a.s.pids.x > 0 && a.s.pids.server > 0 && a.s.pids.app > 0, 'the answer names all three pids — the app that was recorded DURING the first teardown included', a.s && a.s.pids);
   ok(a.census.length === 0, `5 s later NOTHING carries VIBESPACE_DESKTOP_APP=${a.id} (the verifier measured /bin/sleep 3600 alive under the exited record at 1.5 s and 5.5 s)`, a.census);
   ok(a.later.state === 'exited' && verdictOf(Object.values(a.later.pids).filter(Boolean).every((p) => !alive(p))), 'the record is still exited and every recorded pid — the app too — is dead', a.later.pids);
-  const b = await stopBetweenParts(K, path.join(root, 'r4a-freePort'), 'freePort', 'stop-at-free-port');
+  const b = await stopBetweenParts(K, path.join(root, 'r4a-freePort'), 'freePort', 'stop-at-free-port', { picturePort: true });   // the road of an older hub's launch: a port is looked for between the two
   ok(gateOf(b.s) && b.s.state === 'exited' && b.s.pids.x > 0 && b.s.pids.server > 0 && b.census.length === 0, 'the other window (X recorded, the x11vnc spawn ahead): exited, the listener recorded, nothing carries the marker 5 s later', b.s && { pids: b.s.pids, census: b.census });
   // THE CAPTURE HOLDS ALONE: with the marker belt REMOVED the same injection is still clean — the order is a mechanism,
   // not the belt's timing accident (on this box the app spawns within ms, so teardown #1's census would also have found it)
@@ -1488,7 +1489,7 @@ console.log('§12 THE XPRA RUNG (P8-2): the default ladder picks it, one xpra pe
       ok(!!after, 'after the second application\'s stop NOTHING carrying either of its needles is left (its marker, its per-app XAUTHORITY)', ((await censusOf([[rec2.id, rec2.id]])).get(rec2.id) || []));
     }
     ok(gateOf(fs.existsSync(path.join(k.logRoot, rec.id, 'Xauthority'))) && fs.statSync(path.join(k.logRoot, rec.id, 'Xauthority')).size > 0 && verdictOf(fs.existsSync(path.join(k.logRoot, rec.id, 'xpra'))), 'the per-app dir holds the Xauthority xpra wrote into (pinned, never ~/.Xauthority) and xpra\'s own socket/session dir');
-    ok(gateOf(k.streamTarget(rec.id)) && k.streamTarget(rec.id).kind === 'xpra' && k.streamTarget(rec.id).port === r1.port, 'streamTarget: kind xpra on the recorded port');
+    ok(gateOf(k.streamTarget(rec.id)) && k.streamTarget(rec.id).kind === 'xpra' && k.streamTarget(rec.id).port === undefined && verdictOf(PA.isPictureFile(k.streamTarget(rec.id).sock, rec.id)), 'streamTarget: kind xpra at the recorded file, no port');
     // (b) per-window facts: the app's window, no xpra wrapper rows
     const w = await until(async () => { const r = await k.windows(rec.id); return r.ok && r.windows.length ? r : null; }, 10000, 300);
     ok(gateOf(w) && w.windows.length === 1 && gateOf(w.windows.every((x) => !/^Xpra/.test(x.title || ''))) && (verdictOf(w.windows[0].cls) || verdictOf(w.windows[0].instance)), `windows(): exactly the app's own window (${w && JSON.stringify(w.windows.map((x) => [x.title, x.cls, x.w, x.h]))}) — xpra's Corral wrappers and 1x1 leaders filtered`, w);
