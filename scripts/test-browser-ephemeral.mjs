@@ -104,6 +104,13 @@ const SOCK = path.join(ROOT, 'sock'); fs.mkdirSync(SOCK, { recursive: true });
 const PATH_ENV = `${BIN}:${path.dirname(process.execPath)}:${process.env.PATH || '/usr/bin:/bin'}`;
 const BORN = suiteBirths(ROOT, ok);   // every stand-in writes the birth of what it starts there; each leg's and each section's end reads them all
 
+// DOES THAT PROCESS STILL RUN? One that has ended keeps its NUMBER, and signal 0 answers for it, until whoever it was left to has collected
+// it: at once on most machines, later on others. A hosted run read a browser as «still there» right behind its end, by the number, while
+// the end itself, which reads the state too, was done with it. The suite and its stand-ins read what the keeper and the births' end
+// read: an ended process that nobody has collected yet holds nothing and is over. `there` is the number alone.
+const ALIVE_SRC = `const there = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const alive = (pid) => { if (!there(pid)) return false; try { const t = fs.readFileSync('/proc/' + pid + '/stat', 'latin1'); return t[t.lastIndexOf(')') + 2] !== 'Z'; } catch { return false; } };`;
+
 // THE FAKE agent-browser: state per NAMESPACE, its daemon a real `sleep`; every
 // launch logs the env it ran under (so the suite can see WHICH pairs a launch
 // used); page verbs start the daemon themselves like the real CLI and log the
@@ -114,7 +121,7 @@ const st = process.env.FAKE_AB_STATE; const ns = process.env.AGENT_BROWSER_NAMES
 const f = path.join(st, ns + '.json');
 const writeState = (s) => { const t = f + '.' + process.pid + '.tmp'; fs.writeFileSync(t, JSON.stringify(s)); fs.renameSync(t, f); };   // the fake's state by a temp file of its own process and a rename: no verb's read meets a torn file when two of its processes run at once (lane bl-loop-b, 主开发 r5152)
 const read = () => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+${ALIVE_SRC}
 const out = (o) => { process.stdout.write(JSON.stringify(o) + '\\n'); };
 const argv = process.argv.slice(2).filter((x) => x !== '--pin-tab' && x !== '--json');
 const [a, b] = argv;
@@ -133,7 +140,10 @@ const logOf = (name) => { try { return fs.readFileSync(path.join(AB_STATE, name)
 const launches = () => logOf('launches.log');
 const cmds = () => logOf('cmds.log');
 const stateOf = (ns) => { try { return JSON.parse(fs.readFileSync(path.join(AB_STATE, ns + '.json'), 'utf8')); } catch { return null; } };
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const { alive } = new Function('fs', `${ALIVE_SRC} return { alive };`)(fs);
+/** that process has ended (`alive`); the bound is a guard against a hang, never a measure of anything */
+const HANG_MS = 30000;
+const over = async (pid, ms = HANG_MS) => { for (const t0 = Date.now(); alive(pid) && Date.now() - t0 < ms;) await new Promise((r) => setTimeout(r, 25)); return !alive(pid); };
 let srv = null;
 function cleanup() { try { srv?.close(); } catch { /* */ } for (const d of [ROOT, fakeHome]) fs.rmSync(d, { recursive: true, force: true }); }
 BORN.arm(cleanup);   // on every road out (an exit, a throw, a signal: 130): what still runs is ended by its birth first, then the folders go
@@ -282,7 +292,7 @@ const auditLines = async () => { await k.auditWritten(); /* B-574d family (2) (�
   //   before its idle timeout, its words say it was FOUND GONE within a bound of a command it served (why not known), never «idled out»
   const pid0 = k.browserOf(p.id).pid;
   BORN.end(pid0, 'the conversation\'s browser');
-  for (let i = 0; i < 40 && alive(pid0); i++) await new Promise((res) => setTimeout(res, 25));
+  await over(pid0);
   await k.tick();
   const r0 = k.browserOf(p.id);
   ok(r0.state === 'stopped' && r0.stoppedBy === 'idle' && r0.lastError === null && r0.endedEarly && r0.endedEarly.withinMs >= 0 && r0.endedEarly.withinMs < r0.endedEarly.idleMs
@@ -556,7 +566,7 @@ console.log('— ③ an over-threshold sample is reported (never a stop); a rest
   const pid3 = k3.browserOf(e3.profile.id).pid;
   k3.shutdown();
   BORN.end(pid3, 'the third conversation\'s browser');
-  for (let i = 0; i < 40 && alive(pid3); i++) await new Promise((res) => setTimeout(res, 25));
+  await over(pid3);
   const infoBefore = logOf('info.log').length;
   const k4 = mk3();
   await k4.boot();
@@ -606,7 +616,7 @@ console.log('— ④ lane H: the managed ephemeral browser is a holder row, its 
   // an idle-out: the row LEAVES, the stop is said, a view is refused by name without asking the CLI
   const pid0 = k.browserOf(eph().id).pid;
   BORN.end(pid0, 'the conversation\'s browser');
-  for (let i = 0; i < 40 && alive(pid0); i++) await sleep(25);
+  await over(pid0);
   // VERIFY r1 H2: a view reconnecting INSIDE the tick window (the client's 1 s reconnect after `upstream-closed`)
   // — the record still says `ready` until the 5 s tick — must be judged by the PROCESS, never by the record:
   // measured on 0.38.1, `stream status` with no daemon STARTS one the keeper never holds
@@ -643,7 +653,7 @@ console.log('— ④ lane H: the managed ephemeral browser is a holder row, its 
     const pidB = k.browserOf(eph().id).pid;
     const stopsBefore = evs.length;
     BORN.end(pidB, 'the viewed browser');
-    for (let i = 0; i < 40 && alive(pidB); i++) await sleep(25);
+    await over(pidB);
     const rowBefore = k.list().leases.some((l) => l.profileId === eph().id);
     const streamAt = logOf('stream.log').filter((x) => x.ns === nsH).length;
     for (const cl of upW.clients) cl.terminate();                                    // the daemon's stream server socket closes
@@ -673,7 +683,7 @@ console.log('— ④ lane H: the managed ephemeral browser is a holder row, its 
     const kq = KH.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-h2'), homeDir: fakeHome, env: () => rtEnv, serverSetting: (x) => settings[x], liveKeys: () => live, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: { log() { }, warn() { }, error() { } }, install: false });
     await kq.ensureEphemeral({ browserKey: KEY_Q, sessionId: 'sess-q', envPairs: pairsFor(KEY_Q), sessionName: 'q' });
     const pq = kq.browserOf(kq.ephemeralFor(KEY_Q).profileId).pid;
-    BORN.end(pq, 'the browser of the record-only copy'); for (let i = 0; i < 40 && alive(pq); i++) await sleep(25);
+    BORN.end(pq, 'the browser of the record-only copy'); await over(pq);
     const nq = 'vs-' + KEY_Q, before = logOf('stream.log').filter((x) => x.ns === nq).length;
     const spq = await kq.streamPortFor(S.streamTargetFor({ browserKey: KEY_Q, set: kq.setFor(KEY_Q), profileRef: S.EPHEMERAL_REF, envPairs: pairsFor(KEY_Q), profiles: kq.list().profiles }));
     const askedQ = logOf('stream.log').filter((x) => x.ns === nq).length - before;
@@ -711,7 +721,7 @@ console.log('— ④ lane H: the managed ephemeral browser is a holder row, its 
   // restart the browser so a ready event reaches the installed recorder
   const pid1 = k.browserOf(eph().id).pid;
   BORN.end(pid1, 'the browser the recorder follows');
-  for (let i = 0; i < 40 && alive(pid1); i++) await sleep(25);
+  await over(pid1);
   await k.tick();
   const tBefore = tapped.length;
   c = await cli(['open', 'https://example.com/traced'], cliEnvFor(sh));
@@ -783,7 +793,7 @@ console.log('— ④ lane H: the managed ephemeral browser is a holder row, its 
       trcC.install();
       const kPid = k.browserOf(k.ephemeralFor(childKey).profileId).pid;
       BORN.end(kPid, 'the helper\'s browser');
-      for (let i = 0; i < 40 && alive(kPid); i++) await sleep(25);
+      await over(kPid);
       await k.tick();
       const tC = tapped.length;
       const cc = await cli(['snapshot'], { ...cliEnvFor(sh), VIBESPACE_BROWSER: childKey });
@@ -973,7 +983,7 @@ const prof = process.env.AGENT_BROWSER_PROFILE || null, cdp = process.env.AGENT_
 const f = path.join(st, ns + '__' + sess + '.json');
 const writeState = (s) => { const t = f + '.' + process.pid + '.tmp'; fs.writeFileSync(t, JSON.stringify(s)); fs.renameSync(t, f); };   // the fake's state by a temp file of its own process and a rename: no verb's read meets a torn file when two of its processes run at once (lane bl-loop-b, 主开发 r5152)
 const read = () => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+${ALIVE_SRC}
 const out = (o) => { process.stdout.write(JSON.stringify(o) + '\\n'); };
 const log = (n, o) => fs.appendFileSync(path.join(st, n), JSON.stringify(o) + '\\n');
 const argv = process.argv.slice(2).filter((x) => x !== '--pin-tab' && x !== '--json');
@@ -1107,7 +1117,7 @@ const prof = process.env.AGENT_BROWSER_PROFILE || null;
 const f = path.join(st, ns + '__' + sess + '.json');
 const writeState = (s) => { const t = f + '.' + process.pid + '.tmp'; fs.writeFileSync(t, JSON.stringify(s)); fs.renameSync(t, f); };   // the fake's state by a temp file of its own process and a rename: no verb's read meets a torn file when two of its processes run at once (lane bl-loop-b, 主开发 r5152)
 const read = () => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+${ALIVE_SRC}
 const out = (o) => { process.stdout.write(JSON.stringify(o) + '\\n'); };
 const log = (n, o) => fs.appendFileSync(path.join(st, n), JSON.stringify(o) + '\\n');
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -1122,6 +1132,7 @@ const uddOf = (pid) => { const k = '--user-' + 'data-dir='; try { const e = fs.r
 const respawn = (s, by) => {
   const c0 = chromeNow();
   if (c0 && alive(c0)) return;
+  for (let i = 0; i < 2000 && c0 && there(c0) && alive(s.pid); i++) pause(5);   // the daemon has collected the one that ended (its own child): only then does it start another
   if (!signalBorn(s.pid, 'SIGUSR2')) throw new Error('fake: the daemon ' + s.pid + ' is not the one this stand-in started');
   let c1 = null;
   for (let i = 0; i < 300; i++) { pause(10); const n = chromeNow(); const d = n && n !== c0 && alive(n) ? uddOf(n) : null; const l = d ? lockOf(d) : null; if (l && l.pid === n) { c1 = n; break; } }
@@ -1167,7 +1178,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
   // B-1279 (主开发 r8052) and B-a2fc (r16016): every process this section starts is ended by the birth its own stand-in wrote when it
   // started it (the daemon by the program, the wrapper and each chrome by whoever started that one), never by a listing of the machine's
   // processes that opens their environments, and never by a log a leg empties (clear6): each leg ends all it left before the next begins
-  const waitGone = async (pid, ms = 4000) => { const t0 = Date.now(); while (Date.now() - t0 < ms && alive(pid)) await sleep(25); return !alive(pid); };
+  const waitGone = over;   // (a leg that names a bound reads the opposite by it too: a process still running at its end was left running)
   const logs6 = [];
   const mk6 = (Kmod, tag, live6, home = HOME6, extra = {}, opts = {}) => { const e = { ...env6, HOME: home, ...extra }; return Kmod.create({ ...socketPlaces(), dataDir: path.join(R6, 'data-' + tag), homeDir: home, env: () => e, serverSetting: (x) => settings[x], liveKeys: () => live6, runtime: F.createBrowserRuntime({ env: e }), facts: F.createBrowserFacts({ env: e }), log: { log: (m) => logs6.push(String(m)), warn: (m) => logs6.push(String(m)), error() { } }, install: false, hubSwitchOf: () => null /* row B-456e U3: section ⑥ runs a hub BEFORE the update (no switch written or believed); a U3 leg passes { hubSwitchOf: undefined } */, ...opts }); };
   const readLock = (d) => { try { const t = fs.readlinkSync(path.join(d, 'SingletonLock')); return Number((/-(\d+)$/.exec(t) || [])[1]) || null; } catch { return null; } };
