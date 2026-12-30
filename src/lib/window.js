@@ -110,7 +110,7 @@ class WindowManager {
     const unwanted = !!syncId && !place && !!lm?.frameGone?.(syncId), still = asked || !!place || unwanted;
     if (!still) this._mobileYieldSidebar(); // a QUIET open (below) changes nothing the user is looking at — the sidebar too
     const id = syncId || ('win-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6));
-    if (type !== 'form') this.windowCounter++; // lane dialog-yield: a FORM (a dialog's small window, this client's own) never moves where the next window opens
+    if (type !== 'form') this.windowCounter++; // lane dialog-yield: a FORM (a dialog's small window, this client's own) never moves where the next window opens (nor does one the page takes back: stepBack)
     width = width || 700; height = height || 500;
     if (x === undefined) ({ left: x, top: y, width, height } = place?.gridBounds ? { left: 0, top: 0, width, height } : this._defaultPlacement(width, height));   // (a place that is said is laid below: no other window is measured for it)
     // BORN IN A CHAIN (agent browser P7, §4.6): `intoChain: { hostId, split, side, quiet }`
@@ -1254,6 +1254,9 @@ class WindowManager {
     const b = { left: px(el.style.left), top: px(el.style.top), width: px(el.style.width), height: px(el.style.height) };
     return Object.values(b).every(Number.isFinite) && b.width > 0 && b.height > 0 ? b : null;
   }
+  /** THE PAGE TOOK A WINDOW BACK BY ITSELF (layout.js _leaveFrame: a frame whose row is shown elsewhere here, a window that nobody waits for any more): it was no step of the cascade. The next new window stands
+   *  one step behind the windows that were laid or opened, however many were made on the way (row B-b8f0). A total, no list of steps: a window opened while such a frame still stood shares its step with the next one */
+  stepBack() { if (this.windowCounter > 0) this.windowCounter--; }
   /**
    * THE DEFAULT PLACEMENT of a new window (the cascade 40 + (n % 8) × 30) — ours, never the person's, so it is kept on
    * the workspace (inc-muhmqvzf-jodk: at UI 125 % a 963 px viewport's workspace is 685.6 layout px tall and the

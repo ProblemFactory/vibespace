@@ -19,6 +19,7 @@
 //     a row laid again while its opener is out runs none twice; an opener that makes a second window beside the row's; a preset over a stopped conversation's tile and over a slow file
 //   ⑬ the close of a nameless conversation's frame asks; a phone keeps the record's boxes for a page that grows wide; a height only lent is told to nobody; the front is judged behind the groups, and on the Stage by the group's frame. RED for each
 //   ⑭ the name of a conversation's window laid again: the given one, else the one its record's title has; never the first message that a recipe or the hub's list has. RED
+//   ⑮ the step of the next new window: behind a start, a first visit or another device's record with n windows it stands at step n + 1; a frame that the page takes back by itself (a copy's) is no step, and leaves its group standing. RED
 // Real browser, every picture for five seconds: test-window-born-chrome. No browser here. Run: node scripts/test-window-born-in-place.mjs
 import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker } from './lib/check.mjs';
@@ -273,5 +274,22 @@ console.log('⑭ THE NAME OF A WINDOW LAID AGAIN');
   const now = await named(), red = await named(await copy('layout.js', 'LayoutManager', 'first-message', ['hostOf, savedWindowName, nameRead, collectStopped,', 'hostOf, savedWindowName, collectStopped,'], ['    return nameRead(ws, hub);\n', "    return '';\n"]));
   ok(J([now['t-1'], now['t-2'], now['t-3'], now['t-4'], now.v]) === J([['harbor'], ['orchard'], ['before', 'pier'], ['before', 'quay'], ['ferry']]) && now['t-5'].at(-1) === MSG && red['t-1'].includes(MSG) && red['t-2'].includes(MSG) && red.v.includes(MSG), 'a window keeps the name that its title had, in its frame and with its content; a name given meanwhile (the person\'s, the program\'s own title) comes in its place; the first message is said only of one that has no other. RED: it stands over the name for as long as nobody looks the list up', { now, red });
   ok(/const called = \(\) => \(bsid && app\.sidebar\?\.getCustomName\(spec\.sessionKey \|\| bsid\)\) \|\| \(letGo \? '' : app\.layoutManager\?\.nameReadFor\?\.\(syncId, spec, serverId\)\) \|\| name;/.test(read('session-lifecycle.js')) && /\|\| app\.layoutManager\?\.nameReadFor\?\.\(syncId, spec\) \|\| spec\.name;/.test(read('session-lifecycle.js')) && /const shown = sessionGivenName\(match, this\.sidebar\.getCustomName\?\.\(match\)\) \|\| match\.name \|\| match\.webuiName \|\| win\._openSpec\.name \|\| '';[\s\S]{0,1600}\n {10}name: shown,\n/.test(read('app.js')), 'both replays ask for that name, and the recipe keeps the one the window shows');
+}
+console.log('⑮ THE STEP OF THE NEXT NEW WINDOW');
+{
+  const cid = 'c0ffee35-0000-4000-8000-000000000001', live = [{ id: 'sess-1', name: 'one', cwd: '/srv/u', mode: 'chat', backend: 'claude', backendSessionId: cid }], chain = (tabs, id) => ({ tabChain: { tabs, active: 0, layout: 'tabs', order: tabs }, ...(tabs[0] === id ? {} : { isTabGuest: true }) }), TABS = ['t-1', 'copy-1', 'tab-f'];
+  const copyOf = (id, i, o = {}) => talk(id, i, 1, { serverSessionId: 'sess-before-' + i, ...o }), START = [talk('t-1', 0, 1, chain(TABS, 't-1')), copyOf('copy-1', 0, chain(TABS, 'copy-1')), file('tab-f', 0, chain(TABS, 'tab-f')), row('panel', 2), copyOf('copy-2', 3), file('file', 4)];
+  /** at which step of the cascade the next new window stands */
+  const step = (P) => (parseFloat(P.wm.createWindow({ title: 'next', type: 'panel' }).element.style.left) - 40) / 30, stand = (P) => P.wm.windows.size;
+  const starts = async (rows, { meanwhile = null, ...o } = {}) => { const P = page({ recs: { [D]: rows, [E]: [] }, active: D, live, ...o }), s = P.lm.restoreState({ windows: rows }); meanwhile?.(P); await P.answers(); await s; await P.reads(); await tick(20); return { ids: [...P.wm.windows.keys()], group: P.at('t-1')?.group || null, n: stand(P), step: step(P) }; };
+  const KEPT = [' this.app.wm.stepBack?.();', ''], red = async () => copy('layout.js', 'LayoutManager', 'step-kept', KEPT), st = await starts(START), stRed = await starts(START, { lm: await red() });
+  ok(J(st.ids) === J(['t-1', 'tab-f', 'panel', 'file']) && st.group === 't-1+tab-f@0tabs' && st.n === 4 && st.step === 5, 'a page\'s start with six rows, two of them copies of a conversation that has its window: four stand, the group of a chat, its copy and a file stands with the two, and the next new window is at the fifth step', st);
+  // a row whose conversation another window here shows by the time the lists are home
+  const shown = (P) => { born(P.app, 'chat', { action: 'attachSession', serverId: 'sess-1' }, 'mine'); }, rows = [talk('t-1', 0, 1), row('panel', 2)], left = await starts(rows, { meanwhile: shown }), leftRed = await starts(rows, { meanwhile: shown, lm: await red() });
+  ok(J(left.ids) === J(['panel', 'mine']) && left.step === 3, 'a frame that leaves because its conversation is shown elsewhere here was no step', left);
+  ok(stRed.n === 4 && stRed.step === 7 && leftRed.n === 2 && leftRed.step === 4, 'RED: what the page takes back is counted, and the next new window stands one too far for each', { stRed, leftRed });
+  const V = page({ recs: { [D]: REC(), [E]: [] } }); V.visits(); await V.reads(); const visit = [stand(V), step(V)];
+  const O = page({ recs: { [D]: [row('x-1', 0)], [E]: [] } }); O.visits(); O.lm._applyRemoteState({ windows: [row('x-1', 0), file('new', 5), row('new-2', 6)], updatedAt: Date.now() }, { receivedAt: Date.now() + 1 }); await O.reads(); const other = [stand(O), step(O)];
+  ok(visit[0] === REC().length && visit[1] === (REC().length + 1) % 8 && J(other) === J([3, 4]), 'a first visit and another device\'s record: one step a window that stands', { visit, rows: REC().length, other });
 }
 report();

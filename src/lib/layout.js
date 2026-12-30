@@ -1362,7 +1362,7 @@ class LayoutManager {
   frameGone(id) { return !!this._gone?.has(String(id)); }
   /** …the window that opener makes after all goes at once, as nobody's act: no evidence, no held close */
   closeUnwanted(win) { if (this.app.wm.windows.get(win.id) === win) this._leaveFrame(win); }
-  _leaveFrame(win) { const was = this._applying; this._applying = true; try { this.app.desktopManager?.reopenRow?.(win.id); this.app.wm.closeWindow(win.id); } finally { this._applying = was; } }
+  _leaveFrame(win) { const was = this._applying; this._applying = true; try { this.app.desktopManager?.reopenRow?.(win.id); this.app.wm.closeWindow(win.id); this.app.wm.stepBack?.(); } finally { this._applying = was; } }
   /** An opener that gave its window an id of its own: the window takes the row's, and the frame's place where one stood; the front it took as it was made goes back to `front`, or to nobody (_frontOfLaid says who has it) */
   _bornElsewise(id, before, frame = null, front = null) {
     const wm = this.app.wm, made = [...wm.windows.values()].find((w) => w !== frame && !before.has(w.id) && w.type !== 'form'); if (!made) return null;
