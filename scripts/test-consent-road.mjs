@@ -1564,6 +1564,7 @@ const stackHasFrame = (stack, re) => frameNames(stack).some((n) => re.test(n));
     const names = namesOf(fs.readFileSync(file, 'utf8'));
     return names.map((n) => (base === 'i18n.js' && (n === 't' || n === 'tc') ? `export const ${n} = (a, b, c) => globalThis.__cd.t(${n === 'tc' ? 'b, c' : 'a, b'});`
       : HOOK[base] && HOOK[base].includes(n) ? `export const ${n} = (...a) => globalThis.__cd.${n}(...a);`
+        : n === 'askInit' ? 'export const askInit = (o) => o;' : n === 'heardAnswer' ? 'export const heardAnswer = (b) => ({ body: b, stands: false });'   // (what hands its argument on: the dialogs ask through them)
         : /^[A-Z][A-Z0-9_]*$/.test(n) ? `export const ${n} = undefined;` : `export const ${n} = () => undefined;`)).join('\n');
   };
   const bundle = async (tag, mutate = null) => {

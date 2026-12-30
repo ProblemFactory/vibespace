@@ -369,9 +369,9 @@ console.log('§1b a removal on disk before it is said or torn down: the graduate
   await tick(); const beforeLanded = st.sent(); release(true); await st.p;
   const rf = await ask(WSRC, async () => false); await rf.p;                // the landing is REFUSED (its write failed / timed out)
   const rfx = await ask(anchored(WSRC, GDW, '      if (false) return res.status(503).json({ ...made, error: \'the dial pairing is removed here, but hosts.json is not on disk yet', 'graduate-remove-nowait'), async () => false); await rfx.p;
-  ok(st.calls.join() === 'h-0002' && beforeLanded === null && !!st.sent() && st.sent().removed === true && !!rf.sent() && rf.sent().status === 503 && rf.sent().code === 'not_durable' && !rf.sent().removed,
-    'a graduate-dial REMOVAL: no reply while hosts.json\'s save is still queued (stalled) — «removed» once it landed; a landing refused answers 503 not_durable, never «removed»', { beforeLanded, stalled: st.sent(), refused: rf.sent() });
-  ok(!!rfx.sent() && rfx.sent().removed === true, 'CONTROL (the wait cut, in a copy): «removed» while hosts.json never carried it — a restart brings the pairing back — RED', rfx.sent());
+  ok(st.calls.join() === 'h-0002' && beforeLanded === null && !!st.sent() && st.sent().removed === true && !!rf.sent() && rf.sent().status === 503 && rf.sent().code === 'not_durable' && rf.sent().removed === true && rf.sent().kept === true && !!rf.sent().error,
+    'a graduate-dial REMOVAL: no reply while hosts.json\'s save is still queued (stalled) — «removed» once it landed; a landing refused answers 503 not_durable: removed here, kept, and not on the disk yet; never the plain «removed»', { beforeLanded, stalled: st.sent(), refused: rf.sent() });
+  ok(!!rfx.sent() && rfx.sent().removed === true && rfx.sent().status === 200 && !rfx.sent().error, 'CONTROL (the wait cut, in a copy): the plain «removed» while hosts.json never carried it — a restart brings the pairing back — RED', rfx.sent());
   // (2b) src/hosts.js remove: the record LANDS first — the machine's own key file, its transcript cache and the removal listeners after it
   const HSRC1 = fs.readFileSync(path.join(ROOT, 'src/hosts.js'), 'utf8');
   const AFTER = '    return this._whenRemovalLands(id).then((landed) => {';

@@ -1113,8 +1113,8 @@ app.post('/api/hosts/:id/graduate-dial', async (req, res) => {
       hosts.ungraduateDial(h.id);
       try { if (devId && agentdDials.has(devId)) { agentdDials.get(devId)?.destroy?.(); agentdDials.delete(devId); } } catch { }
       bcastAll({ type: 'hosts-updated' });
-      // 主开发 04:33Z (2a): «removed» only once hosts.json carries it — the record's save is QUEUED (the store writer's, B-48a4): the reply
-      // waits for it, as the graduation road does, and says not-on-disk when it did not land (a restart before then brings the pairing back)
+      // 主开发 04:33Z (2a): the plain «removed» only once hosts.json carries it — the record's save is QUEUED (the store writer's, B-48a4): the reply
+      // waits for it, as the graduation road does; when it did not land it says removed here, kept, and not on the disk yet (a restart before then brings the pairing back)
       const made = { success: true, removed: true, ...(teardown ? { teardown } : {}), ...(root && !DIAL_ROOT_RE.test(root) ? { teardown: 'skipped', skipped: root.slice(0, 120) } : {}) };   // a root of another shape: the record is cleared, its agent was NOT torn down — said; r8749: else what the ONE run did (done / kept / refused / not-run / not-confirmed / not-reached)
       if (typeof hosts.persisted === 'function' && !(await hosts.persisted({ press: true }))) return res.status(503).json({ ...made, error: 'the dial pairing is removed here, but hosts.json is not on disk yet — the hub keeps trying; a restart before it lands brings the pairing back: remove it again if it comes back', code: 'not_durable', kept: true });
       return res.json(made);

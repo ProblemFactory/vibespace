@@ -1299,7 +1299,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       state.shapes = state.shapes.filter((s) => shapeStays(s, cred, heldNow, mark, KEEP));
       const landed = state.shapes.length !== n || mark.stamped ? (by === 'user' ? (await land()).landed : save()) : true;   // B-574d: the OWNER's tier change prunes the shapes — it lands before the answer (a pruned shape never comes back after a crash); S-channels: awaited
       notifyOwner([]);
-      if (!landed) return notOnDisk('The access was changed and its always-allowed calls ended');   // r5041 (a): said as a Reject and a revoke say it (not-durable, 503)
+      if (!landed) return { ...notOnDisk('The access was changed and its always-allowed calls ended'), ...(r.endedWindows ? { endedWindows: r.endedWindows } : {}) };   // r5041 (a): said as a Reject and a revoke say it (not-durable, 503)
     }
     // B-574d family 2: the OWNER's change of a tier is a person's decision — its lines on disk before the answer (the grant landed by
     // the engine's own road first), awaited off the loop, bounded; not landed ⇒ said by name, the journal keeps them

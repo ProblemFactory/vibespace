@@ -134,7 +134,7 @@ console.log('② THE WATCH AND THE DOORS');
   end.start(); end.atStop(); const none = late.length; owes = { files: 1, sinceMs: 5, why: 'refused' }; end.atStop(); end.atStop(); end.stop();
   ok(none === 0 && late.length === 1 && late[0].files === 1, 'and one whose last pass left what a person had just been told is kept says that, once: the page knows at the next start what may be lost', late);
   // …and the word leaves the process, which ends in the same turn: a hub of its own process with real sockets, the pages' socket, the word to them and the last step of the stop all in the text of server.js
-  const S0 = srcOf('server.js'), pick = (a, b) => { const i = S0.indexOf(a), j = S0.indexOf(b, i); return i < 0 || j < 0 ? '' : S0.slice(i, j); }, SOCKET = pick('const wss = new WebSocketServer({', '\n'), WORD = pick('tell: (view) => { const m', ' });   // row B-e5ba'), LAST = pick('try { dataDrive.atStop(); } catch {} process.exit(', 'require('), wsAt = require.resolve('ws'), PAGES = 5;
+  const S0 = srcOf('server.js'), pick = (a, b) => { const i = S0.indexOf(a), j = S0.indexOf(b, i); return i < 0 || j < 0 ? '' : S0.slice(i, j); }, SOCKET = pick('const wss = new WebSocketServer({', '\n'), WORD = pick('tell: (view) => { const m', ' });   // row B-e5ba'), LAST = ((a) => { const i = S0.lastIndexOf(a), j = S0.indexOf('require(', i); return i < 0 || j < 0 ? '' : S0.slice(i, j); })('try { dataDrive.atStop(); } catch {} process.exit(') /* (the stop's own line: a crash has the same words above it) */, wsAt = require.resolve('ws'), PAGES = 5;
   const lastWord = async (tag, socket) => {
     const file = path.join(ROOT, `${tag}.cjs`); fs.writeFileSync(file, `const { WebSocketServer } = require(${J(wsAt)}), http = require('http'), WS_OPEN = 1;\n${socket}\nlet left = { files: 2, sinceMs: 5, why: 'no answer' }, hears = null;\nconst dataDrive = require(${J(path.join(REPO, 'src/server/data-drive.js'))}).create({ dataDir: __dirname, log: { warn() { } }, stat: () => new Promise(() => { }), writer: { notTaken: () => left, onNotTaken: (fn) => { hears = fn; return () => { }; } }, ${WORD} });
 const server = http.createServer(); server.on('upgrade', (q, s, h) => wss.handleUpgrade(q, s, h, (c) => { c.on('message', () => { left = null; ${LAST}0); }); if (wss.clients.size === ${PAGES}) { dataDrive.start(); hears(); } })); server.listen(0, '127.0.0.1', () => process.stdout.write(String(server.address().port) + '\\n'));\n`);
@@ -146,7 +146,7 @@ const server = http.createServer(); server.on('upgrade', (q, s, h) => wss.handle
     } finally { hub.kill('SIGKILL'); }
   };
   const out = await lastWord('the-last-word', SOCKET), lost = await lastWord('the-last-word-red', anchored(SOCKET, '{ noServer: true }', '{ noServer: true, perMessageDeflate: { threshold: 0 } }', 'a socket that packs'));
-  ok(!!(SOCKET && WORD && LAST) && out.owed && out.last === Array(PAGES).fill('saved').join(), 'and every open page has it although the process ends in the very turn: the bytes were handed to the system as they were said', out);
+  ok(!!(SOCKET && WORD && LAST) && !LAST.includes('\n') && out.owed && out.last === Array(PAGES).fill('saved').join(), 'and every open page has it although the process ends in the very turn: the bytes were handed to the system as they were said', out);
   ok(lost.owed && lost.last.includes('nothing'), 'RED: a socket that packs its messages first hands them on later than that: the last word is lost with the process', lost);
 }
 
