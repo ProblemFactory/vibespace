@@ -1251,7 +1251,7 @@ function notifTailSentence(items) {
 // first shows where the story started.
 function renderNotifStash(items, { budget = 900, spillPath = null } = {}) {
   if (!items || !items.length) return '';
-  const line = (n) => `- ${new Date(n.ts).toISOString().slice(5, 16).replace('T', ' ')} ${n.jobId} ${agentPiece(n.jobName, 24)}${n.sub ? SUB_MARK : ''}: ${n.sub ? inertMarks(agentPiece(n.text, 160)) : agentPiece(n.text, 160)}`;   // `sub`: a subscriber's held copy (lane jobs-addressed-push L4; r2 D1: its words hold no product mark)
+  const line = (n) => `- ${new Date(Number(n.at) || n.ts).toISOString().slice(5, 16).replace('T', ' ')} ${n.jobId} ${agentPiece(n.jobName, 24)}${n.sub ? SUB_MARK : ''}: ${n.sub ? inertMarks(agentPiece(n.text, 160)) : agentPiece(n.text, 160)}`;   // `sub`: a subscriber's held copy (lane jobs-addressed-push L4; r2 D1: its words hold no product mark)
   const head = '<vibespace-jobs-missed-while-away>';
   // spillPath (2.346.0, owner ask): when the engine wrote the untruncated
   // history to a file, every truncated form points at it — the agent Reads

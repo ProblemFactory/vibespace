@@ -133,12 +133,13 @@ try {
     }
   });
 
+  let firstId = null;
   await part('③ what cannot go in is shown', async () => {
     await page.as(LOOKS[0]); await page.evalJs(`(app.settings.set(${J(DAY_KEY)}, 0), true)`); const shut = await until(async () => { const n = await capNow(); return n && n.perIdentityDay.cap === 0; });
     await sleep(Math.max(0, wentAt + 32000 - Date.now()));   // (the thirty seconds between two turns have passed: what holds this one is the limit alone)
     const held = await says('--urgent', 'the wall is down'), item = await until(async () => (((await answers('/api/user-todos')) || {}).todos?.open || []).find((i) => i.action && i.action.type === 'urgent-unheard'));
     ok(!!shut && /NOT heard yet: the limit for turns nobody typed is set to 0.*The user sees it now, on every open page and in For you/.test(held.out) && took('the wall is down').length === 0, 'a limit of 0 holds the urgent one too, and its sender reads that the user sees it now', { shut, held });
-    ok(!!item && item.text === 'Not heard yet: the job «harbour watch» has something urgent for «Harbour»', 'For you has the one item', item);
+    firstId = item && item.id; ok(!!item && item.text === 'Not heard yet: the job «harbour watch» has something urgent for «Harbour»', 'For you has the one item', item);
     let en = '';
     for (const look of item ? LOOKS : []) {
       await page.as(look); await page.evalJs(`(app.openInbox({ itemId: ${J(item.id)} }), true)`); await page.waitFor(`[...document.querySelectorAll('.iw-item')].some((e) => e.checkVisibility() && e.textContent.includes('the wall is down'))`); await sleep(600);
@@ -167,6 +168,15 @@ try {
       const VALUE = `[...document.querySelectorAll('.session-detail-value')].find((e) => e.checkVisibility() && e.querySelector('.task-detail-btn') && /^\\D*(24|2)\\D/.test(e.textContent) && / 2 | 2|2 /.test(e.textContent))`;
       const there = await page.waitFor(`(() => { const e = ${VALUE}; if (e) e.dataset.suite = 'urgent'; return !!e; })()`), rows = await page.drawn('[data-suite="urgent"]'), text = rows[0] ? rows[0].text : ''; if (look[0] === 'en') en = text;
       ok(there && rows.length === 1 && rows[0].fits && rows[0].there && (look[0] === 'en' ? text.startsWith('Urgent in 24 hours: 2 from this conversation and its jobs, 2 turns started') : text !== en && !/Urgent/.test(text)), `Session Properties, ${tag(look)}: the same line`, { rows, text: there ? null : await page.evalJs(`[...document.querySelectorAll('.session-detail-value')].map((e) => e.textContent.slice(0, 80)).slice(0, 30)`) }); await page.shot(`properties-${tag(look)}`); }
+  });
+  await part('⑥ a second one is news again, and its button opens the conversation', async () => {
+    await page.as(LOOKS[0]); await page.evalJs(`(app.settings.set(${J(DAY_KEY)}, 0), true)`); await until(async () => { const n = await capNow(); return n && n.perIdentityDay.cap === 0; });
+    const held = await says('--urgent', 'the mole is breached'), item = await until(async () => (((await answers('/api/user-todos')) || {}).todos?.open || []).find((i) => i.action && i.action.type === 'urgent-unheard')), card = !!item && await page.waitFor(`!!document.querySelector('.ut-announce .uta-card[data-id="${item.id}"]')`);
+    ok(/The user sees it now/.test(held.out) && !!item && !!firstId && item.id !== firstId && card, 'the open page shows its arrival, as it did the first one\'s', { held, id: item && item.id, firstId, card }); await page.shot('arrival-en');
+    await page.evalJs(`(app.openInbox({ itemId: ${J(item && item.id)} }), true)`); const BUTTON = '.iw-act-primary', there = await page.waitFor(`[...document.querySelectorAll(${J(BUTTON)})].some((e) => e.checkVisibility() && e.textContent.trim() === 'Open the conversation')`); await page.evalJs(`(() => { const e = [...document.querySelectorAll(${J(BUTTON)})].find((x) => x.checkVisibility() && x.textContent.trim() === 'Open the conversation'); if (e) e.dataset.suite = 'open'; return true; })()`);
+    const before = await page.evalJs(`[...app.sessions.values()].some((v) => v && v.sessionId === ${J(wid)})`), p1 = await page.press('[data-suite="open"]'), open = await page.waitFor(`[...app.sessions.values()].some((v) => v && v.sessionId === ${J(wid)})`), jobs = await page.evalJs(`!!document.querySelector('.jobs-win')`);
+    ok(there && !before && p1 === true && open && !jobs, 'a press of «Open the conversation» opens that conversation, and not the job in Background Work', { there, before, p1, open, jobs, miss: page.press.lastMiss }); await page.shot('opened-en');
+    await page.evalJs(`(app.settings.set(${J(DAY_KEY)}, ${CAP}), true)`); const over = await until(async () => (((await answers('/api/user-todos')) || {}).todos?.resolved || []).find((i) => item && i.id === item.id), 60000); ok(!!over && over.resolvedBy === 'heard', '…and it closes as heard once the limit is given back', over && [over.status, over.resolvedBy]);
   });
   ok(pageErrors.length === 0, 'the page threw nothing', pageErrors.slice(0, 5));
 } catch (e) { ok(false, 'the suite ran to its end', String((e && e.stack) || e)); }

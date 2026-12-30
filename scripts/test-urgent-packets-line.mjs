@@ -35,14 +35,14 @@ await part('§2 the continue after a usage limit stands in the same line', async
 await part('§3 a limit that a person takes back', async () => {
   const frame = (s, o) => A.noteUnattendedSpend(s, { identity: { key: KEY, name: 'Work' }, limits: LIMITS, at: C.t, ...o }).state, WC = (L, limits, more) => L.waitingOverCap(state, limits, C.t + 1000, more).sort().join();
   from0609(); let state = frame(quietDay(), { reason: 'job-notification', print: 'calm', loan: true, rid: 'lent' }); state = frame(state, { reason: 'urgent', rid: 'alarm', by: { cid: 'calm', from: 'job:jb-1', name: 'watch' } });
-  const nought = { ...LIMITS, perIdentityDay: 0 }, less = { ...LIMITS, perIdentityDay: 1500 }, blind = copy('src/spend-authorizer.js', '  if (allOf) return [...new Set(', '  if (false) return [...new Set(', 'a-limit-of-nought-keeps-what-is-lent'), deaf = copy('src/spend-authorizer.js', 'const above = (t) => !!(t && t.loan) && stampAt(t) > loweredAt,', 'const above = (t) => !!(t && t.loan),', 'a-lowered-limit-keeps-what-is-lent');
-  ok(WC(A, LIMITS) === '' && WC(A, nought) === 'alarm,lent' && WC(A, less, { loweredAt: C.t + 1 }) === 'lent', 'a lent packet and an urgent one that wait behind a turn: no limit that stands names them, one of 0 names both, a lowered one names what is lent', { stands: WC(A, LIMITS), nought: WC(A, nought), less: WC(A, less, { loweredAt: C.t + 1 }) });
-  ok(!WC(blind, nought).includes('alarm') && WC(deaf, less, { loweredAt: C.t + 1 }) === '', 'RED (a limit of 0 is judged as any; a loan is above every limit on purpose): they are left there', { nought: WC(blind, nought), less: WC(deaf, less, { loweredAt: C.t + 1 }) });
+  const day = { loweredAt: { perIdentityDay: C.t + 1 } }, nought = { ...LIMITS, perIdentityDay: 0 }, less = { ...LIMITS, perIdentityDay: 1500 }, blind = copy('src/spend-authorizer.js', '  if (allOf) return [...new Set(', '  if (false) return [...new Set(', 'a-limit-of-nought-keeps-what-is-lent'), deaf = copy('src/spend-authorizer.js', 'const above = (t, f) => !!(t && t.loan) && stampAt(t) > (Number(loweredAt[f]) || 0),', 'const above = (t) => !!(t && t.loan),', 'a-lowered-limit-keeps-what-is-lent');
+  ok(WC(A, LIMITS) === '' && WC(A, nought) === 'alarm,lent' && WC(A, less, day) === 'lent' && WC(A, LIMITS, { loweredAt: { perIdentityHour: C.t + 1 } }) === '', 'a lent packet and an urgent one that wait behind a turn: no limit that stands names them, one of 0 names both, a lowered one names what is lent, and counts for itself alone (the hour\'s was lowered: the day\'s stands)', { stands: WC(A, LIMITS), nought: WC(A, nought), less: WC(A, less, day) });
+  ok(!WC(blind, nought).includes('alarm') && WC(deaf, less, day) === '', 'RED (a limit of 0 is judged as any; a loan is above every limit on purpose): they are left there', { nought: WC(blind, nought), less: WC(deaf, less, day) });
   // …and what was paid long ago hides nothing that waits: 300 places were lent in the night, and an ordinary frame waits now
   const night = quietDay(); for (const [i, t] of night.identities[KEY].entries()) if (i % 7 === 0) t.loan = true; state = frame(night, { reason: 'job-notification', print: 'calm', rid: 'plain' });
-  ok(WC(A, { ...LIMITS, perIdentityDay: 1800 }, { loweredAt: C.t + 1 }) === 'plain' && WC(deaf, { ...LIMITS, perIdentityDay: 1800 }, { loweredAt: C.t + 1 }) === '', 'the loans of the night hide no frame from a lowered limit; RED: they do', WC(A, { ...LIMITS, perIdentityDay: 1800 }, { loweredAt: C.t + 1 }));
+  ok(WC(A, { ...LIMITS, perIdentityDay: 1800 }, day) === 'plain' && WC(deaf, { ...LIMITS, perIdentityDay: 1800 }, day) === '', 'the loans of the night hide no frame from a lowered limit; RED: they do', WC(A, { ...LIMITS, perIdentityDay: 1800 }, day));
   // the guard hears of the change before whoever asks what is above it
-  from0609(); const H = await hub('lowered', { state: quietDay(), convs: 1, codex: { 0: {} } }), s = H.sessions.get('w0'); await H.say('for a program in a long turn'); await H.to(clock(6, 15)); const waits = H.frames.length, b0 = H.guard.waitingOverCap().length; let heard = null; const off = SG.onLimitsWritten(() => { heard = H.guard.waitingOverCap().length; });
+  from0609(); const H = await hub('lowered', { state: quietDay(), convs: 2, codex: { 1: {} } }), s = H.sessions.get('w1'); await H.groups.sendToAgent({ from: H.cids[0], to: H.cids[1], text: 'for a program in a long turn', wake: true }); await H.quiet(); await H.to(clock(6, 15)); const waits = H.frames.length, b0 = H.guard.waitingOverCap().length; let heard = null; const off = SG.onLimitsWritten(() => { heard = H.guard.waitingOverCap().length; });
   const was = { ...H.limits }; H.limits.perIdentityDay = 1500; SG.noteLimitsWritten(was, { ...H.limits }); if (typeof off === 'function') off(); ok(waits === 1 && s._isStreaming && b0 === 0 && heard === 1, 'a packet in a program\'s queue: named by the lowered limit the moment it is written', { waits, b0, heard }); H.dies();
 });
 
@@ -71,6 +71,17 @@ await part('§7 a hand-over with nothing left to hand over', async () => {
   const now = await third(), old = await third({ stash: copyOf('src/server/stash-handover.js', [['const nothing = () => { over(); if (owed && isCap(owed)) capOver(cid, false); };', 'const nothing = over;'], ['for (const c of [...capDue.keys()]) if (!wakeChains.has(c)', 'for (const c of []) if (!wakeChains.has(c)']], 'a-lift-that-hands-over-nothing') });
   ok(now.first === '06:14' && now.waits === 1 && now.at.length === 1 && now.at[0] <= '06:23' && /in \d min/.test(now.told || ''), 'a person\'s prompt took what the hand-over held: the notice that waited beside it is told its lift again, and goes at about the minute its sender was told', now);
   ok(old.at.length === 0, 'RED (it is told its lift once, and by nobody else): it waits for good', old);
+});
+
+await part('…and one that another turn holds for a moment', async () => {
+  // its words wait in two stores; as their turn comes, an urgent turn of another conversation is out on the same account
+  const both = async (mods = {}) => {
+    from0609(); const X = await hub('held-both', { state: quietDay(), convs: 2, mods, notRunning: ['c0ffee00-0000-4000-8000-000000000000'] }); await X.say('said while it did not run'); await X.runs(0); await X.to(C.t + 40 * 1000); await X.say('said while it runs');
+    const due = X.guard.packetAt(X.cids[0]).at; await X.to(due - 1000); await X.say('an alarm next door', { urgent: true }, 1); await X.to(due + 2 * MIN); const behind = X.asked.some((q) => q.cid === X.cids[0] && q.why === 'picture-next'), mine = X.posts.filter((p) => p.to === X.cids[0]); X.dies();
+    return { behind, n: mine.length, whole: mine.some((p) => /said while it did not run/.test(p.text) && /said while it runs/.test(p.text)) };
+  };
+  const now = await both(), old = await both({ stash: copyOf('src/server/stash-handover.js', [['if (r && r.code === \'spend_refused\' && SA.hasLift(r) && !SA.isCapWhy(r.why)) capSoon(cid); else capOver(cid, !!(r && r.ok));', 'capOver(cid, !!(r && r.ok));'], ['if (next || (held && held.held && !isCap(held))) capSoon(cid); else capOver(cid, made);', 'if (next) capSoon(cid); else capOver(cid, made);']], 'any-refusal-ends-the-lift') });
+  ok(now.behind && now.n === 1 && now.whole, 'both go at that turn\'s end, in one turn', now); ok(old.behind && !old.whole, 'RED (any refusal ends its lift): each store goes for itself', old);
 });
 
 await part('§8 the ledger behind the asks', async () => {

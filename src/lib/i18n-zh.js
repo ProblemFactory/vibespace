@@ -5723,6 +5723,7 @@ export default {
   "Its program could only put it behind the turn that runs there: it is read when that turn ends.": "它的程序只能把它排在正在运行的那一轮后面: 那一轮结束后才会读到。",
   "The machine it runs on cannot be reached right now: it goes in when that machine is back.": "它所在的机器现在连不上: 机器恢复后会送进去。",
   "Too much was waiting for that conversation, and this fell off the list unread. Nothing sends it again.": "那个对话积压的内容太多, 这一条没被读到就被挤出了列表。不会再自动发送。",
+  "The limit for turns nobody typed is used up: it waits for its place there.": "自动轮次的上限已用完: 它在那里等轮到自己。",
   "This closes by itself once it was heard.": "送到后会自动关闭。",
   "«{conversation}» and its jobs said «urgent» {n} times in an hour": "“{conversation}”和它的任务一小时内标了 {n} 次紧急",
   "Most of it came from the job «{name}».": "大多来自任务“{name}”。",

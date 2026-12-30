@@ -238,7 +238,7 @@ console.log('O5 a hub ended inside the park\'s one write after the list landed (
   };
   const o5 = await run(DELIVER, 'o5');
   ok(o5.held && o5.list === 1 && o5.park === 1 && o5.next === 1 && o5.nextDisk === 1 && o5.parkAfter === 0, `O5 ONE MESSAGE, ONE DELIVERY: ended inside the park's write (held: ${o5.held}) with the copy in BOTH files (list ${o5.list}, park ${o5.park}), the next start holds it ONCE (${o5.next} in the list, ${o5.nextDisk} on disk) and the park lets it go (${o5.parkAfter})`, o5);
-  const o5x = await run(copyOf(DP, [['ts: e.firstAt, parkId: e.id, stands: e, held:', 'ts: e.firstAt, stands: e, held:']], 'the fall without the park id'), 'o5x');
+  const o5x = await run(copyOf(DP, [['ts: saidAt(e), parkId: e.id, stands: e, held:', 'ts: e.firstAt, stands: e, held:']], 'the fall without the park id'), 'o5x');
   ok(o5x.held && o5x.list === 1 && o5x.park === 1 && o5x.next === 2, `O5 RED CONTROL (today's fall: a fresh id in the list): the next start holds it TWICE (${o5x.next}) — delivered twice`, o5x);
 }
 

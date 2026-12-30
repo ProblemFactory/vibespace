@@ -442,7 +442,7 @@
   "key": "jobs · src/jobs.js · JobManager.create · _save()",
   "verdict": "waits",
   "why": "The child is spawned only after _spawn's _onDisk; the create answer goes through persisted() on both doors.",
-  "at": "src/agent-routes.js:a.jm.persisted((saved) => { try { require('./store-writer.js').identityAtExit(res); res.json({ machine: hubMachine, where: where.words,  success: true, job: jobWhen(r.job), renamed: r.renamed, notify, ...(r.vaultWait ? { vaultWait: r.vaultWait } : {}), ...(pw ? { wakeProposal: pw.body } : {}), ...(saved ? {} : { notOnDisk: true })",
+  "at": "src/agent-routes.js:a.jm.persisted((saved) => { try { require('./store-writer.js').identityAtExit(res); res.json({ machine: hubMachine, where: where.words,  success: true, job: jobWhen(r.job), renamed: r.renamed, ...(r.urgentOff ? { urgentOff: r.urgentOff } : {}), notify, ...(r.vaultWait ? { vaultWait: r.vaultWait } : {}), ...(pw ? { wakeProposal: pw.body } : {}), ...(saved ? {} : { notOnDisk: true })",
   "branch": "(saved ? {} : { notOnDisk: true",
   "stops": "the agent's «done»: it says not on disk"
  },

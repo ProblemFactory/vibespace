@@ -788,12 +788,13 @@ function create({
   // round 3: a `queued` row whose ladder record is GONE (msg-queued.json lost) settles at that conversation's next turn start
   // (its frame ran then, or before) — found once at boot, never «waiting for the current turn» for good
   const orphanQueued = new Map();   // cid -> [{gid, upTo}]
+  const marksOf = (e) => (e && e.mark ? [e.mark] : (e && e.marks) || []);   // what a queued frame holds of groups: one message's mark, or one for each group of a frame of several (row B-8c64)
   const scanOrphanQueued = () => {
   orphanQueued.clear();   // B-f276: ONE scan's answer (run at create and again on read) — never a row twice
   // B-f276: the queued-wakes ladder unread (msg-queued.json held) answers no entries — never «every queued row carried»
   if (deliver && typeof deliver.queuedFileState === 'function' && (deliver.queuedFileState() || {}).unread) return;
   try {
-    const held = new Set(((deliver && typeof deliver.queuedEntries === 'function' ? deliver.queuedEntries() : []) || []).filter((e) => e.mark).map((e) => `${e.mark.gid}|${nowOf(e.mark.gid, e.cid, e.mark.upTo)}|${e.mark.upTo}`));   // B-3a0a: the ladder keeps a frame under the id it was handed to
+    const held = new Set(((deliver && typeof deliver.queuedEntries === 'function' ? deliver.queuedEntries() : []) || []).flatMap((e) => marksOf(e).map((k) => `${k.gid}|${nowOf(k.gid, e.cid, k.upTo)}|${k.upTo}`)));   // B-3a0a: the ladder keeps a frame under the id it was handed to
     for (const g of Object.values(all() || {})) for (const m of (g && g.members) || []) for (const q of (m && Array.isArray(m.queued) ? m.queued : [])) {
       if (q && q.state === 'queued' && !held.has(`${g.id}|${m.member}|${Number(q.upTo)}`)) { const l = orphanQueued.get(m.member) || []; l.push({ gid: g.id, upTo: Number(q.upTo) }); orphanQueued.set(m.member, l); }
     }
@@ -806,8 +807,8 @@ function create({
     deliver?.onTurnStarted?.((cid) => { const l = orphanQueued.get(cid); if (!l) return; orphanQueued.delete(cid); for (const o of l) markCarried(o.gid, cid, o.upTo).catch(() => { }); });
   } catch { }
   try {
-    deliver?.onCarried?.((cid, e) => { if (e && e.mark) markCarried(e.mark.gid, cid, e.mark.upTo).catch((err) => (log.warn || log.log || (() => {})).call(log, '[groups] queued wake carry failed:', err.message)); });
-    deliver?.onHandedBack?.((cid, e) => { if (e && e.mark) markRestashed(e.mark.gid, cid, e.mark.upTo).catch((err) => (log.warn || log.log || (() => {})).call(log, '[groups] queued wake hand-back failed:', err.message)); });
+    deliver?.onCarried?.((cid, e) => { for (const k of marksOf(e)) markCarried(k.gid, cid, k.upTo).catch((err) => (log.warn || log.log || (() => {})).call(log, '[groups] queued wake carry failed:', err.message)); });
+    deliver?.onHandedBack?.((cid, e) => { for (const k of marksOf(e)) markRestashed(k.gid, cid, k.upTo).catch((err) => (log.warn || log.log || (() => {})).call(log, '[groups] queued wake hand-back failed:', err.message)); });
     // B-0ec4: the ladder keeps the frame's entry until its mark is on disk. The groups' file unread ⇒ marked once it reads again; not written
     // ⇒ the mark stands in memory, and the entry says it again at the next start
     deliver?.onQueuedTaken?.((cid, e) => {
@@ -815,7 +816,7 @@ function create({
       const mark = () => markFrameTaken(cid, e).then(() => deliver.queuedTakenLanded(e.id)).catch((err) => (log.warn || log.log || (() => {})).call(log, `[groups] a frame taken back could not be marked (${(err && (err.code || err.name)) || 'an error'}) — kept, marked at the next start`));
       if (groupsPaused() && store.whenRead) store.whenRead(GROUP_FAMILIES, mark); else mark();
     });
-    deliver?.onQueuedDropped?.((cid, e, how) => { if (e && e.mark) markDropped(e.mark.gid, cid, e.mark.upTo, { maybe: !!(how && how.maybe) }).catch((err) => (log.warn || log.log || (() => {})).call(log, '[groups] queued wake drop failed:', err.message)); });
+    deliver?.onQueuedDropped?.((cid, e, how) => { for (const k of marksOf(e)) markDropped(k.gid, cid, k.upTo, { maybe: !!(how && how.maybe) }).catch((err) => (log.warn || log.log || (() => {})).call(log, '[groups] queued wake drop failed:', err.message)); });
   } catch { }
 
   /** row B-5418: THE TALK WITH ONE MEMBER is put together from its chat (src/server/private-rooms.js), so a page that shows it is told of each turn's end there: a turn that begins and ends between two of its looks at the list is seen by none of them */
@@ -920,7 +921,7 @@ function create({
   /** …and what became of the message of that instant for that member: 'handed' (a report, a wake or a turn carried it) | 'queued' behind its running turn | 'waits' | 'dropped' (out of its queue, unread) | 'gone': it left, it muted the group, its
    *  sender took it back. «Heard» is said for the first alone */
   function fateAt(gid, id, at, vid = null) {
-    const g = getGroup(gid), m = g && rowAt(g, id, at); if (!m || Number(m.joinedAt) > Number(at)) return 'gone';
+    const g = getGroup(gid), m = g && !g.archivedAt && rowAt(g, id, at); if (!m || Number(m.joinedAt) > Number(at)) return 'gone';
     if (vid && G.takenBackFrom(g, m.member, { vendorId: vid })) return 'gone';
     const q = (Array.isArray(m.queued) ? m.queued : []).find((x) => x && Number(x.upTo) >= Number(at) && !(Number(x.from) >= Number(at)));
     if (q) return q.state === 'dropped' ? 'dropped' : q.state === 'queued' ? 'queued' : 'waits';

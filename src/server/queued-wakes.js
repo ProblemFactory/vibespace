@@ -115,7 +115,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
   const wordsWait = (e) => { try { return !!stashHas && stashHas(e.cid, REF + e.id) === true; } catch { return false; } };
   const isOld = (e, t) => (e.state === 'restashed' ? t - Number(e.backAt || e.at || 0) > RESTASHED_MAX_AGE_MS && !wordsWait(e) : t - Number(e.at || 0) > LIVE_MAX_AGE_MS);
   const emit = (kind, e, extra) => { for (const fn of listeners[kind]) { try { fn(e.cid, publicOf(e), extra || {}); } catch (err) { log('[queued] listener failed:', err.message); } } };
-  const publicOf = (e) => ({ id: e.id, cid: e.cid, at: e.at, kind: e.kind, state: e.state, since: e.since, mark: e.mark || null, peerName: e.peerName || null, reserved: !!e.reserved, ...(e.taken ? { taken: { ...e.taken } } : {}) });
+  const publicOf = (e) => ({ id: e.id, cid: e.cid, at: e.at, kind: e.kind, state: e.state, since: e.since, mark: e.mark || null, ...(e.marks ? { marks: e.marks.map((m) => ({ ...m })) } : {}), peerName: e.peerName || null, reserved: !!e.reserved, ...(e.taken ? { taken: { ...e.taken } } : {}) });
 
   // ── boot: what the previous process held ────────────────────────────────
   let unread = false;   // B-0a33 follow-up: the file was there and could not be read — the reconcile holds off (and B-e3fe: it is not written)
@@ -471,7 +471,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
   }
   function handBack(e, reason) {
     returnUnit(e);
-    if (e.mark) { e.state = 'restashed'; e.startsAt = mirrorOf(e.cid).starts; e.backAt = now(); e.backWhy = String(reason || '').slice(0, 200); }
+    if (e.mark || e.marks) { e.state = 'restashed'; e.startsAt = mirrorOf(e.cid).starts; e.backAt = now(); e.backWhy = String(reason || '').slice(0, 200); }
     else remove(e);
     persist();
     emit('back', e, { reason: reason || null, ...lostOf(e) });
@@ -507,7 +507,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
     let stashed = false;
     try { if (typeof stash === 'function' && e.text) { stash(publicOf(e), { text: REPEAT_HEAD + e.text, frame: e.text, maybe: true, fromName: e.fromName, kind: e.kind, over: e.over, ref: REF + e.id }); stashed = true; } } catch (err) { log('[queued] the hand-back stash failed:', err.message); }
     if (stashed && !came && !e.bind.length && (e.keeps || mirrorOf(e.cid).keeps)) unheard = [...unheard, { cid: e.cid, digest: e.digest }].slice(-MAX_ENTRIES);   // B-698b: it may stand in its thread's queue all the same, unknown to us: its words, should they come out of there, wait already
-    if (e.mark) { e.state = 'restashed'; e.repeat = true; e.backAt = now(); e.backWhy = String(reason || '').slice(0, 200); }
+    if (e.mark || e.marks) { e.state = 'restashed'; e.repeat = true; e.backAt = now(); e.backWhy = String(reason || '').slice(0, 200); }
     else { e.reserved = false; remove(e); }   // nothing to mark: the unit stays in the guard (counted), the words ride the stash
     giveUp(e, reason, { stashed });   // B-0a33 (1): «gone» may be wrong — watched in its process's queue (after the entry left the live set)
     persist();
@@ -527,12 +527,12 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
   /** A peer frame was just written to a wrapper whose conversation is in a turn. `charged` = the ladder's authorization
    *  ({reason, identity, hold, session}) — it becomes the RESERVATION here (its hold converted into a stamp named by this
    *  entry's id). `mark` = what a group wake must move when it is carried ({gid, upTo}) or null. */
-  function noteWritten(cid, { charged = null, text = '', kind = 'peer', fromName = null, mark = null, since = null, peerName = null, holder = null, waitKey = null, card = null, jump = null, into = false, idsAtWrite = undefined, digest = null, wasFrom = null, over = null, parts = null, home = null } = {}) {   // `home` (B-698b): the machine and the account its process really holds; null: not known. `into` and what follows it: a notice's (above): the queue as it stood when it was written, and the sentence of a clear since then
+  function noteWritten(cid, { charged = null, text = '', kind = 'peer', fromName = null, mark = null, marks = null, since = null, peerName = null, holder = null, waitKey = null, card = null, jump = null, into = false, idsAtWrite = undefined, digest = null, wasFrom = null, over = null, parts = null, home = null } = {}) {   // `home` (B-698b): the machine and the account its process really holds; null: not known. `into` and what follows it: a notice's (above): the queue as it stood when it was written, and the sentence of a clear since then
     const m = mirrorOf(cid);
     const e = {
       id: `qw-${boot}-${++seq}`, cid, at: now(), kind, text: String(text || ''), fromName: fromName || null, digest: digest || digestOf(text), state: 'pending', reserved: false,
       reason: charged && charged.reason ? charged.reason : null, identity: charged && charged.identity ? { key: charged.identity.key, name: charged.identity.name || charged.identity.key } : null,
-      mark: mark && mark.gid ? { gid: mark.gid, upTo: Number(mark.upTo) } : null, since: Number.isFinite(since) ? since : null, peerName, holder: holder || null, ...(home ? { home } : {}), ...(m.keeps ? { keeps: true } : {}),   // `keeps` (B-698b): its program's queue outlives its process
+      mark: mark && mark.gid ? { gid: mark.gid, upTo: Number(mark.upTo) } : null, ...(Array.isArray(marks) && marks.length ? { marks: marks.map((m) => ({ gid: String(m.gid), upTo: Number(m.upTo) })) } : {}) /* row B-8c64: of a frame of several, one for each group in it. Nobody takes such a frame back: it holds other words too */, since: Number.isFinite(since) ? since : null, peerName, holder: holder || null, ...(home ? { home } : {}), ...(m.keeps ? { keeps: true } : {}),   // `keeps` (B-698b): its program's queue outlives its process
       idsAtWrite: idsAtWrite !== undefined ? idsAtWrite : idsNow(cid), bind: [], startsAt: m.starts, endsAt: m.ends, ...(into ? { into: true } : {}), ...(wasFrom ? { wasFrom } : {}), ...(over ? { over } : {}), ...(parts ? { parts } : {}),
       waitKey: waitKey || null,   // (r2, S3) the conversation it waits behind — the old-agent line names it even while the ledger cannot be read
       // B-60a0 U3 follow (主开发 r13973 J6): a frame whose live card is drawn when a turn CARRIES it (Claude's chat-jump rung: its CLI echoes

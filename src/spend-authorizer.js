@@ -1146,7 +1146,7 @@ function noteUnattendedSpend(state, { identity, at = Date.now(), limits = BUDGET
     return { state: s, warn: null, settled: true };
   }
   if (!key) return { state: s, warn: null };
-  const cap = stampCap(LOAD_RETENTION);   // round 4: the retention, never the live caps (a lowered cap must not cut a stamp a raise needs)
+  const cap = MOST_STAMPS;   // round 4: the retention, never the live caps (a lowered cap must not cut a stamp a raise needs)
   // the stamp names its producer (5b ②) — a SPEND_REASONS member or null
   const wb = ridKey && !carried && behind && behind.key ? { key: String(behind.key).slice(0, 200), name: String(behind.name || '').slice(0, 120) } : null;   // B-0a33 round 1: the conversation a reservation waits behind (the refusal names it)
   const stamp = { at, reason: reason && reason in SPEND_REASONS ? reason : null, ...(ridKey ? { rid: ridKey } : {}), ...(holdId ? { hid: holdId } : {}), ...(ridKey && carried ? { conv: true } : {}), ...(wb ? { wb } : {}), ...(print ? { c: String(print) } : {}), ...(loan ? { loan: true } : {}) };   // a carry whose reservation was never stamped: its ONE unit now, converted
@@ -1203,27 +1203,29 @@ const promisedTail = (promised) => (promised > 0 ? `, ${promised} of them waitin
  *  reservations, at most as many as wait. queued-wakes takes these out of their wrapper's queue (held, said, never dropped):
  *  the ones left then run inside every cap. [] when every window holds what waits.
  *  ROW B-8c64: a packet on a place that was lent stands above its limit on purpose, so by a limit that nobody moved it is no reason to take a frame back, and is none itself. `loweredAt`: when a
- *  person last lowered one. What was lent before that is counted like any other (taken back while it waits; one paid long ago hides no turn). At 0 or with no number set every waiting frame is named,
+ *  person last lowered each (by its field). What was lent before that is counted like any other (taken back while it waits; one paid long ago hides no turn). At 0 or with no number set every waiting frame is named,
  *  a lent one too, and one its sender called urgent, which has no stamp: its row of the tally carries the frame's id */
-function waitingOverCap(state, limits, now = Date.now(), { loweredAt = 0 } = {}) {
+function waitingOverCap(state, limits, now = Date.now(), { loweredAt = {} } = {}) {
   const s = state && typeof state === 'object' ? state : emptyBudget();
   const L = { ...BUDGET_DEFAULTS, ...(limits || {}) };
   const fresh = (t) => waitingStamp(t) && stampAt(t) > now - RESERVATION_WAIT_MAX_MS;
-  const above = (t) => !!(t && t.loan) && stampAt(t) > loweredAt, shut = (f) => !(Number(L[f]) > 0), none = shut('perInstanceDay'), allOf = none || shut('perIdentityHour') || shut('perIdentityDay');   // (an account's two limits are every account's)
-  const lent = (list, ms) => (Array.isArray(list) ? list : []).filter((t) => above(t) && countAt(t, now) > now - ms).length;
+  const above = (t, f) => !!(t && t.loan) && stampAt(t) > (Number(loweredAt[f]) || 0), shut = (f) => !(Number(L[f]) > 0), none = shut('perInstanceDay'), allOf = none || shut('perIdentityHour') || shut('perIdentityDay');   // (an account's two limits are every account's)
+  const lent = (list, ms, f) => (Array.isArray(list) ? list : []).filter((t) => above(t, f) && countAt(t, now) > now - ms).length;
   const byAge = (list) => list.reverse().sort((a, b) => stampAt(b) - stampAt(a));   // newest first; the list is in write order: a tie is newest last
   if (allOf) return [...new Set([...Object.values(s.identities || {}).flatMap((l) => byAge((Array.isArray(l) ? l : []).filter(fresh))), ...urgentOf(s).filter((t) => t.rid && t.at > now - RESERVATION_WAIT_MAX_MS)].map((t) => t.rid))];
-  const newest = (list) => byAge((Array.isArray(list) ? list : []).filter((t) => fresh(t) && !above(t)));
+  const newest = (list, f) => byAge((Array.isArray(list) ? list : []).filter((t) => fresh(t) && !above(t, f)));
   const out = [];
   const taken = new Set();
   for (const k of Object.keys(s.identities || {})) {
     const c = spendCounts(s, k, now);
-    const over = Math.max(c.hour - lent(s.identities[k], HOUR_MS) - (Number(L.perIdentityHour) || 0), c.day - lent(s.identities[k], DAY_MS) - (Number(L.perIdentityDay) || 0), 0);
-    for (const t of newest(s.identities[k]).slice(0, over)) if (!taken.has(t.rid)) { taken.add(t.rid); out.push(t.rid); }
+    for (const [f, ms, n] of [['perIdentityHour', HOUR_MS, c.hour], ['perIdentityDay', DAY_MS, c.day]]) {
+      const its = newest(s.identities[k], f), over = n - lent(s.identities[k], ms, f) - (Number(L[f]) || 0) - its.filter((t) => taken.has(t.rid)).length;
+      if (over > 0) for (const t of its.filter((x) => !taken.has(x.rid)).slice(0, over)) { taken.add(t.rid); out.push(t.rid); }
+    }
   }
   const ci = spendCounts(s, '__instance__', now);
-  const overI = ci.instanceDay - lent(s.instance, DAY_MS) - (Number(L.perInstanceDay) || 0) - newest(s.instance).filter((t) => taken.has(t.rid)).length;
-  if (overI > 0) for (const t of newest(s.instance).filter((x) => !taken.has(x.rid)).slice(0, overI)) { taken.add(t.rid); out.push(t.rid); }
+  const overI = ci.instanceDay - lent(s.instance, DAY_MS, 'perInstanceDay') - (Number(L.perInstanceDay) || 0) - newest(s.instance, 'perInstanceDay').filter((t) => taken.has(t.rid)).length;
+  if (overI > 0) for (const t of newest(s.instance, 'perInstanceDay').filter((x) => !taken.has(x.rid)).slice(0, overI)) { taken.add(t.rid); out.push(t.rid); }
   return out;
 }
 

@@ -346,7 +346,7 @@ part('⑦ a file that could not be read at the change');
     if (before) Object.assign(w.runs.get('w-alpha'), { backendSessionId: B, claudeSessionId: B }); else change(w); await w.settled();
     const start = left(); l.on.TurnStarted(B); await w.settled(); await w.settled(); const turn = left(); await l.on.Carried(A, { mark }); await w.settled(); await w.settled(); const o = `${start} ${turn} ${left()}`; w.close(); return o;
   };
-  const r = await scene('restart', true), rRed = await scene('red-restart', true, cut(GE, 'red-restart', ['|${nowOf(e.mark.gid, e.cid, e.mark.upTo)}|', '|${e.cid}|']));
+  const r = await scene('restart', true), rRed = await scene('red-restart', true, cut(GE, 'red-restart', ['|${nowOf(k.gid, e.cid, k.upTo)}|', '|${e.cid}|']));
   ok(r === '1 1 0' && rRed === '1 0 0', 'the hub starts anew after the change, with a wake in the program\'s queue under the old id: it waits there until that program says it took it (RED: the next turn counts it as read, and nobody has read it)', { r, rRed });
   const o = await scene('restart-orphan', false), oRed = await scene('red-restart-orphan', false, cut(GE, 'red-restart-orphan', ['if (orphanQueued.has(from)) {', 'if (!orphanQueued) {']));
   ok(o === '1 0 0' && oRed.startsWith('1 1 '), 'and a wake of before that start of which no queue knows any more counts as read at the next turn, also where the id changes in between (RED: it waits for good)', { o, oRed });

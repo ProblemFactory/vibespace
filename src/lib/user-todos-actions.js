@@ -389,7 +389,7 @@ export function inboxModel(app) {
   /** Does `jump` open the item's own DOOR (a job's form, a plugin's sheet, Manage Agents, a channel, the Outbox, the vault) rather than its
    *  conversation? (jump's own early returns, in its order) — a tray row's body tap still opens a door; only a jump to the
    *  conversation became «open the row in place» (lane foryou-honest P3-8). */
-  const isDoor = (key, item) => !!(item?.jobId || item?.open?.kind === 'plugin-settings' || key === 'jobs' || key === 'accounts' || key === 'machines'
+  const isDoor = (key, item) => !!((item?.jobId && !namesConversation(item)) || item?.open?.kind === 'plugin-settings' || key === 'jobs' || key === 'accounts' || key === 'machines'
     || (['open-channel', 'channel-access-request'].includes(item?.action?.type) && item.action.adapterId && item.action.convId) || !!rowDoorOf(item)
     || ['vault-unlock', 'vault-use-failed', 'vault-rotate', 'vault-policy-approved', 'vault-store-refused', 'vault-grant-stale'].includes(item?.action?.type));
   /** ✓ / ✕ ON AN ITEM (lane foryou-honest, the stress evaluation's P3-2: one press decided it — no toast, the ↺ two screens

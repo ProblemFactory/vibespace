@@ -5722,6 +5722,7 @@ export default {
   "Its program could only put it behind the turn that runs there: it is read when that turn ends.": "プログラムは実行中のターンの後ろに置くことしかできませんでした。そのターンが終わると読まれます。",
   "The machine it runs on cannot be reached right now: it goes in when that machine is back.": "その会話が動いているマシンに今は接続できません。マシンが戻ると届きます。",
   "Too much was waiting for that conversation, and this fell off the list unread. Nothing sends it again.": "その会話で待っている内容が多すぎて、これは読まれないまま一覧から外れました。自動で送り直されることはありません。",
+  "The limit for turns nobody typed is used up: it waits for its place there.": "自動ターンの上限を使い切りました。順番が来るのを待っています。",
   "This closes by itself once it was heard.": "届くと自動で閉じます。",
   "«{conversation}» and its jobs said «urgent» {n} times in an hour": "「{conversation}」とそのジョブが1時間に{n}回「緊急」と言いました",
   "Most of it came from the job «{name}».": "大半はジョブ「{name}」からです。",

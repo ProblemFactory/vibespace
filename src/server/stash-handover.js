@@ -575,7 +575,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
    *  confirm may never come, and a press comes back for nothing.
    *  `cid`: what its conversation is called now, not the id it was claimed under (row B-8893) */
   function handOverEnded(cid, r, passed = [], since = 0) {   // `since`: when it was claimed
-    capOver(cid, !!(r && r.ok));
+    if (r && r.code === 'spend_refused' && SA.hasLift(r) && !SA.isCapWhy(r.why)) capSoon(cid); else capOver(cid, !!(r && r.ok));   // row B-8c64: held for a moment by something else, the turn before it on its account: it goes at that lift, and what the park holds with it, in one turn
     const q = armedHeld.get(cid), was = { ...q };
     if (!q) return;
     const ends = !!r && (r.ok || r.cameBack || r.unanswered === true || r.threw), left = ends ? passed.filter((e) => owes(q, e)) : [];
@@ -650,7 +650,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       log.log?.(`[stash] ${cid}: the notices waiting for the conversation were not handed over — ${(r && r.code) || 'unknown'}: ${(r && r.error) || ''} (they ride its next prompt; nothing retries them until something changes)`);
       quiet(cid, 'refused');
     } finally {
-      const held = wakeQuiet.get(cid); wakeBusy.delete(cid); if (next || (held && held.held && !isCap(held))) capSoon(cid); else capOver(cid, made);   // (held for a moment by something else, the turn before it on its account: it goes at that lift, and what the park holds with it)
+      const held = wakeQuiet.get(cid); wakeBusy.delete(cid); if (next || (held && held.held && !isCap(held))) capSoon(cid); else capOver(cid, made);
       const to = nowOf(cid, began); if (to !== cid) marksGo(cid, to);   // row B-8893: its conversation went on under another id while this look ran
       if (next && !closed) armWake(to, next[0], next[1], !owedOf(to).some(pastQuiet(to)));
     }
@@ -1124,7 +1124,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       // a parked entry leaves the park (its hold given back — this hand-over billed its own turn) and is remembered as
       // a plain entry: a frame that comes back restores it as a WAITING notice, never as one still being retried. Its id is the one its fall
       // into the list would give it (`p-<park id>`, r9915): the same message put back AND fallen after a kill stands in the list once
-      const parkedAsPlain = shownParked.filter((v) => v._retry).map((v) => ({ e: v._retry, mark: v.held && v.held.unanswered === true ? { maybeDelivered: true, unanswered: true } : {} })).map(({ e, mark }) => ({ source: 'agent', ...(e.id != null && String(e.id) ? { sid: `p-${String(e.id).slice(0, 80)}` } : {}), kind: e.kind, fromName: e.fromName || null, text: e.text, ts: e.firstAt, held: { kind: 'not-reachable', attempts: (e.attempts || []).length, ...mark }, ...standsOf(e) }));
+      const parkedAsPlain = shownParked.filter((v) => v._retry).map((v) => ({ e: v._retry, mark: v.held && v.held.unanswered === true ? { maybeDelivered: true, unanswered: true } : {} })).map(({ e, mark }) => ({ source: 'agent', ...(e.id != null && String(e.id) ? { sid: `p-${String(e.id).slice(0, 80)}` } : {}), kind: e.kind, fromName: e.fromName || null, text: e.text, ts: Number(e.saidAt) || e.firstAt, held: { kind: 'not-reachable', attempts: (e.attempts || []).length, ...mark }, ...standsOf(e) }));
       // the exact frame the ladder wrote (headed as a notification) — the wrapper echoes it verbatim, and equality is
       // what makes a frame OURS (verify r3: a tag alone is a string a peer can write)
       const rec = { cid, msg: [...parkedAsPlain, ...shownStashed], jobs: jobsText ? jobs.slice() : [], since: prep.at, at: now(), text: vibespaceNoticeText(frame) };

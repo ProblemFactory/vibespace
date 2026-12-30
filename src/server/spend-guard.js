@@ -749,7 +749,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     });
   };
   // B-0a33 (2) × B-3b0f: while the ledger cannot be read no wait can be judged — '*' = every waiting frame is held
-  let loweredAt = 0;   // row B-8c64: when a person last lowered a limit: what was lent before it is above it no longer on purpose
+  let loweredAt = {};   // row B-8c64: when a person last lowered each limit, by its field: what was lent before is above that one no longer on purpose
   const overCapNow = (now) => (heldBy ? [] : unreadable || settingsHeld() ? ['*'] : A.waitingOverCap(state, limits(), now, { loweredAt }));   // (B-225b: the settings HELD — no cap is known either: every waiting frame is held, none judged on the defaults)   // B-ef83: a process that does not keep the ledger judges no waiting frame (the keeper counted them) — none pulled
   const overagePolicy = () => (serverSetting('spend.allowOverageTurns') === true ? 'allow' : 'refuse');
   const ledgerFact = () => { if (heldBy) return heldBy.lockUnwritable ? { lockUnwritable: true, error: heldBy.lockUnwritable } : heldBy.lockUnreadable ? { lockUnreadable: true, error: heldBy.lockUnreadable } : { held: true, pid: heldBy.pid, host: heldBy.host, hostKind: hostKindOf(heldBy.host) }; if (unreadable) return { unreadable: true, error: unreadable.error }; const sh = settingsHeld(); return sh ? { settingsUnread: true, kind: sh.kind || null, code: sh.code || null } : { free: freeSlots(), code: writeCode }; };   // B-3b0f / B-ef83, handed to every layer (the batch too) · B-574d: nothing else holds — the slots the landed ledger still gives
@@ -1993,7 +1993,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     },
     waitedOut: (places) => { for (const p of [].concat(places || [])) { const e = pictureHeld.get(p); if (e && e.waits > 0) e.waits--; } },
     packetAt, capOver: capWaitOver,
-    limitsLowered: (prev, next) => { if (prev && next && P.WINDOWS.some((w) => Number(next[w.field]) < Number(prev[w.field]))) loweredAt = Date.now(); },   // row B-8c64
+    limitsLowered: (prev, next) => { for (const w of prev && next ? P.WINDOWS : []) if (Number(next[w.field]) < Number(prev[w.field])) loweredAt = { ...loweredAt, [w.field]: Date.now() }; },   // row B-8c64
     limitsMoved: () => { if (freeSlots() > booking()) persist(); noteGateFree(A.CAP_WHYS); armLine(); },   // row B-8c64: what waits for a full limit is judged by the new one   // a cap lowered below what stands booked: the next write books no more than it
     stuck: () => closing || ending || !!writeCode,
     long: () => !!writeCode || unwrittenLong,
