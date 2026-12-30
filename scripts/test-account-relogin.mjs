@@ -265,12 +265,12 @@ try {
   { const src = path.join(tmp, 'mv2-src'), dst = path.join(tmp, 'mv2-dst'); live(src, 'a35@example.invalid', { cfg: false }); fs.mkdirSync(cfgAt(src)); live(dst, 'old@example.invalid');
     const n = am2._moveLogin(src, dst);
     ok(n === 1 && gateOf(fs.existsSync(credsAt(dst))) && !fs.existsSync(cfgAt(dst)), '(b) the config\'s rename FAILS (not ENOENT) after the credentials moved ⇒ the destination\'s old config is removed — never new credentials beside an old record', n); }
-  { const body = accSrc.slice(accSrc.indexOf('  *resolvingRelogin(id) {'), accSrc.indexOf('  *answeringRelogin(id, answer) {'));
+  { const body = accSrc.slice(accSrc.indexOf('  *resolvingRelogin(id) {'), accSrc.indexOf('  *answeringRelogin(id, answer, '));
     const mark = body.indexOf("a.reloginAsk = { at: Date.now()"), save = body.indexOf("yield { why: 'the question about the new sign-in' };", mark), move = body.indexOf("this._moveLogin(src, path.join(src, RELOGIN_HELD))");
     ok(mark > 0 && save > mark && move > save, '(c) the mark is on disk BEFORE the move into the hold (a crash between leaves a question that can be answered) — the act waits for its landing there (B-574d; the order itself: test-accounts-store-writer H1)', { mark, save, move }); }
   { const MAsrc = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8');
     const REL = fs.readFileSync(path.join(REPO, 'src/lib/relogin-ask.js'), 'utf8'), ACT = fs.readFileSync(path.join(REPO, 'src/lib/user-todos-actions.js'), 'utf8');
-    ok(gateOf(REL.includes('if (out.has(id)) return false; out.add(id); try { return await press(); } finally { out.delete(id); }')) && verdictOf(/answerRelogin = \(id, answer, \{ name = '' \} = \{\}\) => once\(id,/.test(REL)) && gateOf(MAsrc.includes('if (reloginPress(e, a, refresh)) return;')) && gateOf(ACT.includes("return answerRelogin(String(rec.action.accountId || ''), answer,")), '(e) one press at a time, over one door for the row, its menu and the tray\'s item: a second press while the first is out does nothing'); }
+    ok(gateOf(REL.includes('if (out.has(id)) return false; out.add(id); try { return await press(); } finally { out.delete(id); }')) && verdictOf(/answerRelogin = \(id, answer, \{ name = '', at = null \} = \{\}\) => once\(id,/.test(REL)) && gateOf(MAsrc.includes('if (reloginPress(e, a, refresh)) return;')) && gateOf(ACT.includes("return answerRelogin(String(rec.action.accountId || ''), answer,")), '(e) one press at a time, over one door for the row, its menu and the tray\'s item: a second press while the first is out does nothing'); }
   // A LOST BEFORE: a restart between the press and the resolve (a new store on the same data), and a before past its time
   { const d = path.join(tmp, 'restart'), A = new AccountManager({ dataDir: d });
     const att = {};

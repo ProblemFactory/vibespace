@@ -731,6 +731,14 @@ const ROWS = [
     c: [pin('src/foryou-actions.js', /\{ type: 'mount-reconnect', identity: 'mountId', producer: 'src\/server\/mount-for-you\.js',/, 'THE registry row: one producer, one identity (the mount), one door (a check: Reconnect)')],
     d: [decl('no agent wrote words here to be read and approved: the item names a storage, a count and a provider label the record keeps')],
     gate: [['scripts/test-mount-liveness.mjs', 'the cure: Reconnect on a parked mount whose storage answers']] },
+  // .468: an account's new sign-in that the facts could not prove — the row asks, and so does ONE item; its two buttons are the row's two answers, each to the question it shows
+  { id: 'relogin-ask', surface: 'an account\'s row that asks whose its new sign-in is — «A new sign-in on “<row>” is <address>, and it was <address> before. The same account?», with «The same account: keep this row» and «Another account: make a new row», on the row, in its ⋯ menu and in For you',
+    doors: [['A', 'src/server/relogin-ask.js', /^relogin-ask$/]],
+    a: [pin('src/server/relogin-ask.js', /action: \{ type: 'relogin-ask', accountId: a\.id, askedAt: String\(a\.at\) \}/, 'the item names the row and the very question (its time) it was filed for'), pin('src/lib/relogin-ask.js', /post\(id, 'relogin-answer', \{ answer, \.\.\.\(at \? \{ at: Number\(at\) \} : \{\}\) \}\)/, 'every press says which question it stood on')],
+    b: [pin('src/accounts.js', /if \(asks != null && Number\(asks\) !== Number\(a\.reloginAsk\.at\)\) return \{ outcome: 'refused', code: 'relogin_ask_changed'/, 'the question that stands must BE the one answered, else refused by name and nothing moves')],
+    c: [pin('src/server/account-usage-routes.js', /app\.post\('\/api\/accounts\/:id\/relogin-answer', \(req, res\) => asAct\(res, function\* \(\) \{\s*if \(isAgentBearer\(req\)\) return res\.status\(403\)/, 'the person\'s question: an agent\'s or a job\'s sign-in is refused'), pin('src/foryou-actions.js', /\{ type: 'relogin-ask', identity: 'accountId', producer: 'src\/server\/relogin-ask\.js',/, 'THE registry row: one producer, one item a row')],
+    d: [decl('no agent wrote words here: the row\'s name and the two addresses are the hub\'s own facts, drawn as TEXT through their keys (src/relogin-words.js)')],
+    gate: [['scripts/test-relogin-ask.mjs', 'an answer from a page that still shows an earlier question'], ['scripts/test-relogin-ask.mjs', 'the row asks ⇒ one item, that names the row and the address']] },
   // B-8703 (主开发 r4450): the long-lived token identity check's four items — ONE item an account a question; its only door OPENS that
   // account's long-lived token dialog; nothing is granted by the door
   { id: 'oat-token-check', surface: 'the long-lived token identity check — "A long-lived token belongs to another account …" (unverified, looks like another\'s, its window moved): «Long-lived token…» in For you opens THAT account\'s long-lived token dialog',

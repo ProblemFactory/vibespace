@@ -49,5 +49,10 @@ const BACK_REFUSALS = Object.freeze({
   relogin_back_moved: i18nKey('Another sign-in is on “{name}” by now, so the answer stays.'),
   relogin_back_failed: i18nKey('The sign-in could not be set aside again. Nothing was changed.'),
 });
+/** …and why an answer was not taken */
+const ANSWER_REFUSALS = Object.freeze({
+  relogin_ask_changed: i18nKey('The question on “{name}” is another one by now. Read it again.'),
+  relogin_move_failed: i18nKey('The new sign-in could not be moved, so “{name}” still asks. Answer again.'),
+});
 const NOTHING_BACK = i18nKey('This answer can no longer be taken back.');
-module.exports = { askWords, trayWords, doneWords, UNUSED_WORDS, ANSWERS, TAKE_BACK, BACK_REFUSALS, NOTHING_BACK };
+module.exports = { askWords, trayWords, doneWords, UNUSED_WORDS, ANSWERS, TAKE_BACK, BACK_REFUSALS, ANSWER_REFUSALS, NOTHING_BACK };

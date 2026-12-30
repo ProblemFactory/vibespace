@@ -2099,6 +2099,8 @@ export default {
   "The sign-in could not be set aside again. Nothing was changed.": "サインインをもう一度脇に置けませんでした。何も変わっていません。",
   "This answer can no longer be taken back.": "この回答はもう取り消せません。",
   "it is not asked any more": "もうたずねていません",
+  "The question on “{name}” is another one by now. Read it again.": "「{name}」の質問はもう別のものです。もう一度読んでください。",
+  "The new sign-in could not be moved, so “{name}” still asks. Answer again.": "新しいサインインを移せなかったので、「{name}」はまだたずねています。もう一度答えてください。",
   "Take back the last answer": "直前の回答を取り消す",
   "Saved as the new row “{new}”.": "新しい行「{new}」として保存しました。",
   "Nothing is waiting on “{name}” any more.": "「{name}」で回答を待っているサインインはもうありません。",

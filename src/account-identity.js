@@ -4,6 +4,8 @@
  * «same account?» door is to ask (the doors move onto it one by one, each removing its debt rows from the identity census).
  * PURE: imports nothing, reads nothing. A seat's or an organisation's id and a compared address live in memory only — never in a
  * journal line, a refusal text, a fixture or a kb sentence (r1477's standing word).
+ * (One exception, .468: a question that is asked keeps its two sides' ADDRESSES on its own row in the accounts file, so that a person can
+ * answer it, and for the day in which the answer can be taken back; the ids still nowhere: src/accounts.js reloginSidesOf.)
  *
  * identityRecordOf({ harness, declared, auth }) → { harness, seat, address, org, conflict } — or null when nothing is handed (no
  * record: sameAccount answers «unproven»), never a throw. STRINGS ONLY: any other value is no fact (round wvjd20mpa (3)).

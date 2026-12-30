@@ -1515,11 +1515,13 @@ class AccountManager {
     this._displaySeed(a); this._notify();
     return { outcome: 'refused', code: 'relogin_move_failed', error: `the new sign-in could not be moved ${where}, so this row still asks about it — answer again, or sign in again` };
   }
-  *answeringRelogin(id, answer) {
+  *answeringRelogin(id, answer, { at: asks = null } = {}) {   // `asks`: which question was answered (its `at`, as the page or the tray showed it)
     const a = this.get(id);
     if (!a || this._acctType(a) !== 'subscription') throw new Error('not a subscription account');
     if (answer !== 'same' && answer !== 'another') throw new Error('answer must be «same» or «another»');
     if (!a.reloginAsk) return { outcome: 'none' };
+    // the answer is to THE QUESTION THAT WAS SHOWN (.468): one from a page that still shows an earlier question never decides about a sign-in it did not name
+    if (asks != null && Number(asks) !== Number(a.reloginAsk.at)) return { outcome: 'refused', code: 'relogin_ask_changed', error: 'the question on this row is another one by now — read it again', keptName: a.name };
     // 主开发 r4177: a reply is a first read — a sign-in that never reached the hold is set aside first (1); one whose move cannot finish
     // is found in the row's own folder (2): «another account» takes it from there, never «gone» while it sits in this row
     this._finishHeldMove(id);
@@ -4939,7 +4941,7 @@ class AccountManager {
   pendingSignin(o) { return this._atOnce(this.signingIn(o)); }
   reloginBegin(id, o) { return this._atOnce(this.beginningRelogin(id, o)); }
   reloginResolve(id) { return this._atOnce(this.resolvingRelogin(id)); }
-  reloginAnswer(id, answer) { return this._atOnce(this.answeringRelogin(id, answer)); }
+  reloginAnswer(id, answer, o) { return this._atOnce(this.answeringRelogin(id, answer, o)); }
   reloginTakeBack(id, o) { return this._atOnce(this.takingBackRelogin(id, o)); }
   importBundle(bundle) { return this._atOnce(this.importing(bundle)); }
   mergeSubscription(fromId, intoId, o) { return this._atOnce(this.merging(fromId, intoId, o)); }

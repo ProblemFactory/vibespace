@@ -2100,6 +2100,8 @@ export default {
   "The sign-in could not be set aside again. Nothing was changed.": "没能把这个登录重新放到一边。什么都没有改。",
   "This answer can no longer be taken back.": "这个回答已经不能收回了。",
   "it is not asked any more": "已经不问了",
+  "The question on “{name}” is another one by now. Read it again.": "“{name}”上问的已经是另一个问题了，请重新看一下。",
+  "The new sign-in could not be moved, so “{name}” still asks. Answer again.": "没能移动新登录，所以“{name}”还在问。请再回答一次。",
   "Take back the last answer": "收回刚才的回答",
   "Saved as the new row “{new}”.": "已存为新的一行“{new}”。",
   "Nothing is waiting on “{name}” any more.": "“{name}”已经没有等待回答的登录了。",

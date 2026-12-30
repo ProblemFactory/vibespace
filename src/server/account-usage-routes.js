@@ -1150,7 +1150,7 @@ app.post('/api/accounts/:id/relogin-finalize', (req, res) => { const row = req.p
 // question says so by name ('none' / 'gone'). A captured sign-in sweeps and wakes as the finalize's does.
 app.post('/api/accounts/:id/relogin-answer', (req, res) => asAct(res, function* () {
     if (isAgentBearer(req)) return res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' });   // the person's question: never an agent's or a job's sign-in (r2734)
-    const r = yield* accounts.answeringRelogin(req.params.id, req.body && req.body.answer);
+    const r = yield* accounts.answeringRelogin(req.params.id, req.body && req.body.answer, { at: req.body && req.body.at });
     if (r?.account?.loggedIn) {
       sweepOnLoginTransition(req.params.id, r, 're-login');
       wakeOnLoginSuccess(req.params.id, r, 're-login', r.account.id || req.params.id);
