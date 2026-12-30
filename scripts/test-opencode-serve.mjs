@@ -703,13 +703,13 @@ console.log('— B-460d: the OpenCode serve starts below the hub (a stand-in pro
     const MN = MCN('nice-start-any', REPO), NSRC = read('src/nice-program.js');
     const NPX = MN.load('src/nice-program.js', anchored(NSRC, ' || a[0] !== nicePath ||', ' ||', 'the own-program check cut'), 'nice-start-any');
     const evil = { argv: ['/tmp/evil', '-n', '5'] };
-    // r4422 (3): THE HANDLER RUN, not only read — its own text (the `opencode-serve` op's body) run over stand-ins of the two modules
+    // r4422 (3): THE HANDLER RUN, not only read — its own text (the `opencode-serve` op's body) run over stand-ins of the modules
     // it requires: the NEW handler, and AN OLDER AGENT's (the same text without this unit's two takes — the release's handler)
     const HBODY = HB.slice(HB.indexOf('{') + 1);
     const TAKE = "ocStart = serveStartOf(msg.start, niceProgram());", PREFIX = 'startPrefix: () => ocStart,';
     const runHandler = async (body, msg) => {
       const installs = [], ops = []; let reply = null, done = null; const settled = new Promise((r) => { done = r; });
-      const req = (m) => (/opencode-serve\.js$/.test(m) ? { install: (o) => { installs.push(o); return { facts: 'device' }; } } : /opencode-remote\.js$/.test(m) ? { runOpencodeOp: async (f, a, p) => { ops.push({ f, a, p }); return { ok: true }; } } : require(m));
+      const req = (m) => (/opencode-serve\.js$/.test(m) ? { install: (o) => { installs.push(o); return { facts: 'device' }; } } : /opencode-remote\.js$/.test(m) ? { runOpencodeOp: async (f, a, p) => { ops.push({ f, a, p }); return { ok: true }; } } : /opencode-two\.js$/.test(m) ? { reader: () => null } : require(m));
       const fn = new Function('msg', 'mux', 'require', 'log', 'path', 'process', 'serveStartOf', 'niceProgram', `let ocFacts = null; let ocStart = null;\n${body}\nreturn { start: () => ocStart };`);
       const st = fn(msg, { control: (m) => { reply = m; done(); } }, req, () => { }, path, process, NP.serveStartOf, () => NICE);
       await Promise.race([settled, new Promise((r) => setTimeout(r, 5000))]);

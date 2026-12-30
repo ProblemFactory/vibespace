@@ -203,7 +203,7 @@ const opencodeServe = opencodeServeModule.install({
   two: ((folder) => require('../opencode-two.js').readerBy(async ([what, ...args]) => {
     const T = require('../opencode-two.js'), { childStarter, execFileVia } = require('./child-starter.js'), dir = await (folder || (folder = opencodeServeModule.ensureServeCwd(path.join(rootDir, 'data')).then((r) => r.dir, (e) => { folder = null; throw e; })));
     const own = Object.fromEntries(Object.entries(require('../ws-handler').agentEnv()).filter(([k]) => /^(?:XDG|OPENCODE)_/.test(k)));
-    const r = await execFileVia(childStarter())(process.execPath, [path.join(__dirname, 'opencode-two-child.js'), ACP_COMMANDS.opencode || '', what, ...args], { timeout: { list: T.LIST_MS, read: T.READ_MS, fork: T.FORK_MS }[what] + 5000, maxBuffer: T.READ_MAX * 2, envAdd: { ...own, PATH: cliCmds.spawnPath('opencode') || process.env.PATH || '' }, cwd: dir });
+    const r = await execFileVia(childStarter())(process.execPath, [path.join(__dirname, 'opencode-two-child.js'), ACP_COMMANDS.opencode || '', dir, what, ...args], { timeout: { list: T.LIST_MS, read: T.READ_MS, fork: T.FORK_MS }[what] + 5000, maxBuffer: T.READ_MAX * 2, envAdd: { ...own, PATH: cliCmds.spawnPath('opencode') || process.env.PATH || '' } });
     if (r.err) throw r.err; return r.stdout;
   }))(null),
   log: console,
