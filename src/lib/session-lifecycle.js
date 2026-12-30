@@ -821,7 +821,7 @@ export function installSessionLifecycle(App, ctx = {}) {
                 if (data && data.code === 'storage_drive_away') Object.assign(data, { notLoaded: data.code, storageHung: true });   // row B-e5ba: the drive's word in the place of its history: said where it stands, and asked again, never a blank window
                 if (chatView._firstPageLate?.(data)) return;   // B-1309 step A: the socket attached again meanwhile, and what it drew stands
                 chatView._ofAgent = !!hostId && data.byAgent === true;   // B-1309 step A: whose page it is drawn from, told before the draw (which asks for its map)
-                if (data.messages?.length) { chatView.loadHistory(data.messages, data.total, undefined, data.historyFloor ? { historyFloor: data.historyFloor } : undefined); tellFirstCard(chatView, openAt, 'chat-first-card-resumed-ms'); }   // E8 cut (ii): where the hub's list begins
+                if (data.messages?.length) { chatView.loadHistory(data.messages, data.total, undefined, data.historyFloor ? { historyFloor: data.historyFloor } : undefined); if (!data.notLoaded) tellFirstCard(chatView, openAt, 'chat-first-card-resumed-ms'); }   // E8 cut (ii): where the hub's list begins
                 else if (data.absent === 'until-uuid' && !data.notLoaded) chatView._renderers?.appendSystem?.(t('The message this fork starts from is not in the part of the conversation read here, so the messages before it are not shown.'));   // E8 cut (i) (主开发 r14499): the fork's place absent, said by name — never another place
                 if (data.notLoaded) chatView._sayHistoryNotLoaded?.(data.notLoaded, { info: { storageHung: !!data.storageHung, readerGone: !!data.readerGone, readerCause: data.readerCause || null, readerDetail: data.readerDetail || null, notKnownYet: data.notKnownYet || false, retryAt: data.retryAt || null, retryIn: data.retryIn ?? null } });   // row B-422c: a resumed history the reader refused says so
                 else if (data.chatStatus) chatView.applyStatus(data.chatStatus);
@@ -1411,7 +1411,7 @@ export function installSessionLifecycle(App, ctx = {}) {
             // The attach payload IS the meta (2.368.4): this hand-copied key
             // list silently dropped outputStyle/autoResume/streamingKind — the
             // whitelist-drift class, fifth strike.
-            chatView.loadHistory(msg.messages, msg.totalCount, msg.isStreaming, msg); tellFirstCard(chatView, openAt);
+            chatView.loadHistory(msg.messages, msg.totalCount, msg.isStreaming, msg); if (!msg.historyNotLoaded) tellFirstCard(chatView, openAt);
           } else {
             chatView._applyLiveMeta?.(msg); // zero messages still has live state
           }
@@ -2941,7 +2941,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         loadingEl?.remove();
         chatView._noteResidentMark?.(msg);   // E8 unit 11 (主开发 r16307): the mark of the list this window draws (of a paired machine's copy: B-1309 step A3), before its draw: the minimap's ask at the draw carries it
         if (msg.messages?.length) {
-          chatView.loadHistory(msg.messages, msg.totalCount, false, { chatStatus: msg.chatStatus }); tellFirstCard(chatView, openAt);
+          chatView.loadHistory(msg.messages, msg.totalCount, false, { chatStatus: msg.chatStatus }); if (!msg.historyNotLoaded) tellFirstCard(chatView, openAt);
         } else if (!msg.historyNotLoaded) {
           // Zero messages (empty/aborted transcript, or a brand-new session
           // whose JSONL hasn't flushed yet) — say so instead of a silent blank

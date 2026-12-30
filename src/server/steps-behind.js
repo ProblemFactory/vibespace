@@ -27,8 +27,9 @@ async function goOn() {
 }
 const tell = (session, todos) => { session._normalizer._emit({ op: 'meta', subtype: 'todos', data: todos, late: true }); };
 const nobody = (session) => session.clients instanceof Map && !session.clients.size;
-/** `list` is `said` and more: it has each step of it, as far along */
-const holds = (list, said) => said.length > 0 && Array.isArray(list) && list.length > said.length && said.every((a) => list.some((b) => b.content === a.content && b.status === a.status));
+/** `list` is `said` and more: it has each step of it, as far along. A step of the Task tools is said live by its number and its name («#7 Write the log», src/message-manager.js), and the file's list has the name alone */
+const isStep = (a, b) => b.status === a.status && (b.content === a.content || b.content === String(a.content).replace(/^#\d+ /, ''));
+const holds = (list, said) => said.length > 0 && Array.isArray(list) && list.length > said.length && said.every((a) => list.some((b) => isStep(a, b)));
 
 /** `read` = the look itself → the steps, or null: nobody can say. → a promise: were the pages told of what it found? */
 function behind(session, read = stepsHome) {

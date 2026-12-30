@@ -1345,7 +1345,11 @@ function standingAsync(claudeSessionId, cwd, { bulk = false, behind = false } = 
   if (!id) return Promise.resolve(null);
   let ask = _factsAsk.get(id);
   if (!ask) { const turn = { steps: null }; ask = { turn, p: standingOnce(id, cwd, bulk, turn).catch(() => null).finally(() => { if (_factsAsk.get(id) === ask) _factsAsk.delete(id); }) }; _factsAsk.set(id, ask); }
-  return ask.p.then(async (e) => { if (e) await stepsFor(ask.turn, id, behind); return e; });   // (none: its reader parses in this very turn)
+  return ask.p.then(async (e) => {   // (none, and no look owed that this one waits for: its reader parses in this very turn)
+    if (!e && (behind || !_stepsDue.has(id))) return e;
+    await stepsFor(ask.turn, id, behind);
+    return e || (wholeOf(id) ? null : (_facts.get(id) || {}).entry) || null;   // (as standingOnce has it, once the look is home)
+  });
 }
 async function standingOnce(id, cwd, bulk, turn) {
   if (_going.has(id) && !(_stepsDue.has(id) && warmsOf(id).length)) await _going.get(id);   // (a tail that stays for one who waits for a long look: this one takes it as it is)
