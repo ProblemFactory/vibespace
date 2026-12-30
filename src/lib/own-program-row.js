@@ -35,15 +35,21 @@ export function ownProgramView(info, { cli }) {
 }
 
 /** what a person reads before such a program's own sign-in opens: its list offers other vendors' subscriptions too, a ChatGPT one and a Claude one by the names it has for them (`offers`; null: nobody read that version's list) */
-export const signInWords = (cli, offers = null) => ({ title: t('Sign in to {cli} in a terminal', { cli }), confirmText: t('Open the terminal'),
-  message: [offers ? t('Its list has “{openai}” and “{claude}” in it too.', { openai: offers[0], claude: offers[1] }) : '', t('Sign in with a ChatGPT or Claude subscription only in its own program; here a key that is paid by use is the right one.')].filter(Boolean).join(' ') });
+export function signInWords(cli, offers = null) {
+  return { title: t('Sign in to {cli} in a terminal', { cli }), confirmText: t('Open the terminal'),
+  message: [offers ? t('Its list has “{openai}” and “{claude}” in it too.', { openai: offers[0], claude: offers[1] }) : '', t('Sign in with a ChatGPT or Claude subscription only in its own program; here a key that is paid by use is the right one.')].filter(Boolean).join(' ') };
+}
 
 /** …and before an install is begun anew beside one of which nobody can tell whether it has ended */
-export const installAgainWords = () => ({ title: t('Start the install again?'), confirmText: t('Start over'), cancelDefault: true, message: t('It cannot be seen whether the first install has ended. Its terminal is closed, and that stops an install that still runs. One inside tmux goes on: end it there first.') });
+export function installAgainWords() {
+  return { title: t('Start the install again?'), confirmText: t('Start over'), cancelDefault: true, message: t('It cannot be seen whether the first install has ended. Its terminal is closed, and that stops an install that still runs. One inside tmux goes on: end it there first.') };
+}
 
 /** `runs`: does the install still run → true, or null where nobody can tell */
-export const stopInstallWords = (cli, runs) => ({ title: t('Stop the install?'), confirmText: t('Stop it and close'), cancelText: runs ? t('Keep installing') : t('Leave it open'), danger: true, cancelDefault: true,
-  message: runs ? t('{cli} is still being installed in this window. Closing the window stops that.', { cli }) : t('It cannot be seen whether the install of {cli} has ended. If it has not, closing the window stops it.', { cli }) });
+export function stopInstallWords(cli, runs) {
+  return { title: t('Stop the install?'), confirmText: t('Stop it and close'), cancelText: runs ? t('Keep installing') : t('Leave it open'), danger: true, cancelDefault: true,
+  message: runs ? t('{cli} is still being installed in this window. Closing the window stops that.', { cli }) : t('It cannot be seen whether the install of {cli} has ended. If it has not, closing the window stops it.', { cli }) };
+}
 
 /** A WINDOW WHOSE INSTALL STILL RUNS ASKS BEFORE IT CLOSES: a helper terminal ends with its window, and with it the install, half done and unsaid.
  *  `ends()` would this close end an install's terminal at all (no: it closes at once) · `runs()` a promise of whether that install still runs, asked anew at each close ·
