@@ -35,7 +35,7 @@ const WORDS = Object.freeze({
  *  the harnesses' rows. A name that is no account's (a list of models, a file left behind by an account that was removed) is nobody's, unless the list itself could not be read */
 function ownersOf(accounts, knownOf, harnessOf) {
   const held = () => { try { return !!accounts.held(); } catch { return true; } }, nobodys = (id) => { try { return knownOf(id) === false && !held(); } catch { return false; } };
-  const backend = (id, r) => { if (nobodys(id)) return null; const a = accounts.get(id); return r ? require('../usage-cache-write.js').backendOfCacheObject(r) : a ? a.backend || 'claude' : /^__global_\w+__$/.test(id) ? id.slice(9, -2) : 'claude'; };
+  const backend = (id, r) => { if (nobodys(id)) return null; const a = accounts.get(id); return r ? require('../usage-cache-write.js').backendOfCacheObject(r) : a ? a.backend || 'claude' : /^__global_\w+__$/.test(id) ? id.slice(9, -2) : (require('../backend-caps.js').hostLoginOf(id) || {}).harness || 'claude'; };
   return {
     statesOverage: (id, r) => { const b = backend(id, r); return !!b && harnessOf(b).quota?.statesOverage === true; }, isGone: nobodys,
     /** the sign-ins that can bill overage though no reading of them is on the disk */

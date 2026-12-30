@@ -252,7 +252,7 @@ const { isLedgerHeld, seenOnly } = require('../slot-transitions.js');   // B-f27
 // first, anything reasoning about whether an ACCOUNT can serve a request asks
 // the second.
 const { loginState, accountLoginState } = require('../login-state.js');
-const { capsOf } = require('../backend-caps.js'); // per-backend switching capabilities (P4 slice) — replaces backend-id special cases
+const { capsOf, usageKeyOnHost, hostLoginOf } = require('../backend-caps.js'); // per-backend switching capabilities (P4 slice) — replaces backend-id special cases
 // Which QuotaSignalSource speaks for a backend. A FALSY backend is the
 // legacy-record case (accounts._acctBackend / boot-restore's `m.backend ||
 // 'claude'` — records written before the field existed ARE claude; same rule
@@ -275,7 +275,8 @@ function globalUsageKey(backend) {
   const c = backend && harnesses.has(backend) ? credsOf(backend) : null;
   return !c ? '__global__' : (c.legacyGlobalKey || '__global_' + backend + '__');
 }
-function globalKeyOwner(key) {
+function globalKeyOwner(key) {   // …here, or on another machine (`host-<id>.<harness>`, src/backend-caps.js usageKeyOnHost)
+  const there = hostLoginOf(key); if (there) return harnesses.has(there.harness) && globalUsageKey(there.harness) !== '__global__' ? there.harness : null;
   const m = /^__global_([a-z][a-z0-9-]*)__$/.exec(String(key || ''));
   return m && harnesses.has(m[1]) && globalUsageKey(m[1]) === key ? m[1] : null;
 }
@@ -1181,13 +1182,14 @@ function reserveFloorPct() {
  *  models file, never a made-up name. → true | false | 'unconfirmed' (the machines' list itself cannot be read now: a file named
  *  for a machine is then neither confirmed nor refused — its item is said, its press refused BY THAT NAME) */
 function usageReadingKnownOf(key) {
-  const k = String(key || '');
+  let k = String(key || '');
   if (!k || k === '__models__') return false;
   try { if (accounts.get(k)) return true; } catch { }
   if (/^__global(?:_[a-z0-9]+)?__$/.test(k)) return true;
   if (k.startsWith('host-')) {
     let held = false; try { held = typeof hosts.held === 'function' && hosts.held() === true; } catch { held = false; }
     if (held) return 'unconfirmed';
+    const there = hostLoginOf(k); if (there) k = 'host-' + there.hostId;   // (r19564) a program's own login on it: the machine's list says whether it is one
     try { if (hosts.get(k.slice(5))) return true; } catch { /* host_not_found: a machine the list READ gone */ }
     const m = /^host-[\w.]+-(.+)$/.exec(k);
     try { if (m && accounts.get(m[1])) return true; } catch { }
@@ -1202,6 +1204,7 @@ function usageReadingLabelOf(key) {
   if (k.startsWith('host-') && !acct) {
     let held = false; try { held = typeof hosts.held === 'function' && hosts.held() === true; } catch { held = false; }
     if (held) return 'a paired machine';   // its list cannot be read: never the raw file key
+    const there = hostLoginOf(k); if (there) { const of = usageReadingLabelOf('host-' + there.hostId); return globalKeyOwner(k) ? `${of} (${harnesses.get(there.harness).label || there.harness})` : of; }   // (r19564) a program's own login on that machine
     try { const h = hosts.get(k.slice(5)); const n = h && h.name; if (typeof n === 'string' && n && !n.includes('@')) return n; } catch { }
   }
   return labelOf(k);
@@ -2443,9 +2446,12 @@ function noteWindowVerdict(sid, from, to, say) {
 // machine login) has a per-host form. An account-billed session never resolves
 // to it, so "no account" is implied; every other machine identity — codex's
 // today, a future harness's tomorrow — passes through untouched.
+// SINCE r19564 (主开发, 2026-12-30) CODEX'S HAS ONE TOO: `host-<id>.codex`, a file beside the Claude one, which keeps its one meaning. Codex on
+// another machine, on that machine's own login, was booked, capped and judged for paid overage on THIS computer's Codex login, whose reading its
+// numbers replaced. The form is said in one place (src/backend-caps.js usageKeyOnHost); a harness with no login of its own resolves to
+// `__global__` and keeps the host's bucket, as before.
 function usageCacheKeyFor(session) {
-  const key = resolveUsageKey(session);
-  return (session?.host && key === '__global__') ? 'host-' + session.host : key;
+  return usageKeyOnHost(session?.host, resolveUsageKey(session));
 }
 // Passive quota capture from the CLI's own rate_limit_event records (B-e5c9,
 // 2.289.0) — ONE shared implementation (src/rate-limit-capture.js) for local
@@ -3358,7 +3364,7 @@ function fireIdentityFor(session) {
   try {
     const key = wallKeyFor(session);
     if (!key) return null;
-    return { key, name: nameOf(key) };
+    return { key, name: key.startsWith('host-') ? usageReadingLabelOf(key) : nameOf(key) };   // (a machine's own login by that machine's name, never the key)
   } catch { return null; }
 }
 /** "This member rejected THIS session at T" — written where a wall resolves to
@@ -5720,7 +5726,8 @@ function claimColdRestarts(affected, now = Date.now(), { turns = null } = {}) {
 // rungs make the OFFICIAL client do the fetch; nothing here touches a vendor.
 function liveQuotaKeyFor(session) {
   if (!session._accountId && session._valuesNotKnown === true) return null;   // B-a69b: whose login it runs on nobody has read
-  let key = session._accountId || globalUsageKey(session.backend);
+  const own = globalUsageKey(session.backend);
+  let key = session._accountId || (own === '__global__' ? own : usageKeyOnHost(session.host, own));   // its own login: that of the machine it runs on
   // a pool wrapper never owns quota — the reading belongs to the member its
   // app-server HOLDS (stamped at spawn: it cannot hot-switch, see
   // heldPoolMemberFor), else the pool's CURRENT member (no stamp)
@@ -8518,6 +8525,7 @@ function resetCreditOffer(session) {
     const mode = resetCreditMode(session);
     if (!mode) return null;
     const key = creditIdentityFor(session).key; // the member this process HOLDS (r2)
+    if (hostLoginOf(key)) return null;   // (r19564) another machine's own login: a press rides a wrapper of this machine, or a sign-in here
     const n = resetCreditsLeft(session, key);
     // accountKey (p2): the card's button opens the dialog on THIS identity
     return n !== null && n > 0 ? { available: n, mode, accountKey: key } : null;
@@ -8869,6 +8877,7 @@ function resetCreditHelperFor(key) {
   try {
     const backend = quotaBackendFor(key);
     if (capsOf(backend).resetCredit !== true) return { ok: false, why: 'this agent has no reset-credit interface' };
+    if (hostLoginOf(key)) return { ok: false, why: 'this sign-in is on another machine: its credit is used there' };
     let cmd = null, extraArgs = null;
     if (resetCreditHelper && resetCreditHelper.codexCmd) { cmd = resetCreditHelper.codexCmd; extraArgs = resetCreditHelper.extraArgs || []; }
     else { try { const c = require('../codex-thread-read.js').configure({}); cmd = c.codexCmd || null; extraArgs = c.extraArgs || []; } catch { cmd = null; } }
@@ -9326,6 +9335,7 @@ function resetCreditRung(session, { resetsAtSec = null, lane = null, key = null,
     const { ci, payer } = creditAsk(session, { press: mode !== 'auto' });
     if (payer.missing) { console.log(`[reset-credit] ${session._webuiId}: kept (payer-not-known — what the hub knows of the account this conversation runs on is too old, so whose credit it would be is a guess) mode=${mode}`); return 'skipped'; }   // B-54e3 c3a: before anything is noted of this limit: its next record is judged whole
     key = ci.key || key;
+    if (mode !== 'auto' && hostLoginOf(key)) return 'skipped';   // (r19564) no card for a press that cannot be made from here
     // ONE limit EVENT = (identity, stated reset): the ask item and the wall card
     // speak once per event, however many records restate it
     const eventKey = `${key}|${R || '?'}`;
@@ -14987,7 +14997,7 @@ function maybeStopOnFallback(session, id, from, to) {
     settleResetCreditByRead, settleResetCreditByReading, // verify r1: the unknown consume — a reading settles an unanswered attempt; the session path's read before a press
     resetCreditRung, resetCreditOffer, poolAlternativeFor, conversationWarmth, cacheFactsOf, shownCacheFactsOf, noteModelRequest, noteCompacted, persistRequestStamp, flushRequestStamps, resetCreditPreview, consumeResetCreditFor, creditIdentityFor, heldPoolMemberFor, heldPoolUnknown, requestHeldRestart, sendColdRestart, claimColdRestarts, takeRestartAsk, sweepResetCreditAsks, _resetCreditAsks, _resetCreditPending, _resetCreditTries, _resetCreditTriesHeld: () => _resetCreditTriesHeld, _resetCreditTriesReading: () => _resetCreditTriesReading, _writeResetCreditViaHelper: writeResetCreditViaHelper, catchUpResetCreditFromBuffer, // verify r10: the stdout consumer's attach reads the wrapper's buffer file back for this session's open attempts // r2: the credit's identity (the member the process HOLDS), the per-identity attempt record (WALL-CLOCK floor — a suite winds `.at` back instead of sleeping, the _poolAutoLast seam); p2: the manual use (src/routes/reset-credit.js) — the preview the dialog shows and the one writer the auto rung shares; THE RESET-CREDIT RUNG (design-reset-credits §4): the verdict's consumer, the offer the wall/arm cards carry, and its two inputs
     probeQuotaForKey, quotaSourceFor, quotaBackendFor, // S4 caps-routed quota probe + the per-harness QuotaSignalSource lookup (functional seams for test-quota-source)
-    usageReadingKnownOf, usageReadingLabelOf, // r3349: the reading file's known names and the item's label (the legs ask production's own)
+    usageReadingKnownOf, usageReadingLabelOf, liveQuotaKeyFor, // r3349: the reading file's known names and the item's label (the legs ask production's own)
     overageState, readRawUsageCache, shownUsageCache, reserveFloorPct, overageMemberIds, creditsMemberIds, spendGuard, // the ONE overage reader, the two voluntary-move bars (D2/D3) and THE SPEND CEILING (§4.4c)
     apiDerivedWindow, noteApiDerivedWindow, apiWitnessEligibility, API_WITNESS_K, establishedWindows, inLagShadow, recentRepointRow, lastRepointRow, // B-855a: the two identity witnesses the panel probe is checked against (the API one a ring of K eligible readings) + the ⟳ control-rung eligibility test
     repairIdentityAnchors, // B-855a c2: the STANDING identity repair (boot + POST /api/usage/repair-identity)

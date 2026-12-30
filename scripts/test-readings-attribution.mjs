@@ -647,16 +647,17 @@ if (!probe) {
   // ② the same host runs a codex session
   w.codexReading(remoteCodex);
   const hostAfter = fs.existsSync(hostFile) ? fs.readFileSync(hostFile, 'utf8') : null;
-  const cxFile = path.join(w.cacheDir, '__global_codex__.json');
+  const cxFile = path.join(w.cacheDir, 'host-h1.codex.json'), hereFile = path.join(w.cacheDir, '__global_codex__.json');   // 主开发 r19558 / r19564: that machine's own Codex login has a file of its own
   const cx = (() => { try { return JSON.parse(fs.readFileSync(cxFile, 'utf8')); } catch { return null; } })();
   cap.done();
-  ok('§11a …and a REMOTE CODEX reading lands on the codex machine identity', !!cx && cx.limitId === 'codex' && Math.abs(cx.sevenDay.utilization - 0.3) < 1e-9, JSON.stringify(cx && { l: cx.limitId, s: cx.sevenDay }));
+  ok('§11a …and a REMOTE CODEX reading lands on THAT MACHINE\'s Codex login', !!cx && cx.limitId === 'codex' && Math.abs(cx.sevenDay.utilization - 0.3) < 1e-9, JSON.stringify(cx && { l: cx.limitId, s: cx.sevenDay }));
+  ok('§11a …and this computer\'s own Codex login has none of it (r19564: it was booked, capped and judged there)', !fs.existsSync(hereFile) && w.eng.wallKeyFor(remoteCodex) === 'host-h1.codex' && w.eng.wallKeyFor({ ...remoteCodex, host: null, _webuiId: 'sess-cx-here' }) === '__global_codex__', String(w.eng.wallKeyFor(remoteCodex)));
   ok('§11a …leaving the host\'s CLAUDE bucket byte-identical (that file has exactly one meaning everywhere it is read)', hostAfter === hostBefore, `${String(hostBefore).slice(0, 80)} → ${String(hostAfter).slice(0, 80)}`);
   // NEGATIVE CONTROL: the pre-fix rule, applied to the very same session,
   // names the file we just proved untouched.
   const preFixKey = (s2) => (s2.host && !s2._accountId) ? 'host-' + s2.host : (s2._accountId || '__global__');
-  ok('§11a NEGATIVE CONTROL: the pre-fix host rule sends that codex snapshot to host-h1 — the claude file, with codex numbers and no `source`', preFixKey(remoteCodex) === 'host-h1' && w.eng.readingSlotFor(remoteCodex).key === '__global_codex__', `pre-fix=${preFixKey(remoteCodex)} now=${w.eng.readingSlotFor(remoteCodex).key}`);
-  ok('§11a …and the reading resolver agrees with the un-pinned codex twin again (readingSlotFor vs liveQuotaKeyFor, which noteWallSignal uses on the same session)', w.eng.readingSlotFor(remoteCodex).key === '__global_codex__' && w.eng.resolveUsageKey(remoteCodex) === '__global_codex__');
+  ok('§11a NEGATIVE CONTROL: the pre-fix host rule sends that codex snapshot to host-h1 — the claude file, with codex numbers and no `source`', preFixKey(remoteCodex) === 'host-h1' && w.eng.readingSlotFor(remoteCodex).key === 'host-h1.codex', `pre-fix=${preFixKey(remoteCodex)} now=${w.eng.readingSlotFor(remoteCodex).key}`);
+  ok('§11a …and the reading resolver agrees with the un-pinned codex twin (readingSlotFor vs liveQuotaKeyFor, which noteWallSignal uses on the same session)', w.eng.readingSlotFor(remoteCodex).key === w.eng.liveQuotaKeyFor(remoteCodex) && w.eng.liveQuotaKeyFor(remoteCodex) === 'host-h1.codex' && w.eng.resolveUsageKey(remoteCodex) === '__global_codex__');
   // (§11a the codex panel's disk seed — source pin — MOVED to the fast scripts/test-readings-attribution-pins.mjs — lane lg-text-legs-3, B-94d3: a leg that reads only source text runs in every lane's gate)
   // …and the rule is a TRANSFORM OF THE ANSWER, not a backend test: every
   // machine identity except the claude one passes through, so a third harness

@@ -2577,7 +2577,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       `<span class="bsw-name">${escHtml(nameText)}${subText ? `<span class="bsw-sub">${escHtml(subText)}</span>` : ''}</span>` + (usage || '');
     const usageFor = (a) => {
       const v = vOf(a);
-      if (rHostId && v?.usable && v.how === 'host-login') return this._hostOwnUsage?.[rHostId];
+      if (rHostId && v?.usable && v.how === 'host-login') return billingRow(a.backend || 'claude').usage === 'codexAccounts' ? this._hostOwnUsage?.[rHostId]?.codex || accountUsageStore(this, a.backend)?.[a.id] : this._hostOwnUsage?.[rHostId];   // (r19564) each program's own login there
       if (rHostId && v?.usable && v.how === 'host-held') return this._hostAccountUsage?.[`${rHostId}:${a.id}`];
       // codex accounts carry their own persisted quota buckets (/api/usage
       // codexAccounts, 2.368.18) — the switcher rows were blind to them
@@ -2596,13 +2596,14 @@ export function installSessionLifecycle(App, ctx = {}) {
     // looks like it should work but "does nothing".
     const helperActive = live?.auth?.source === 'api-other' && live?.auth?.detail === 'apiKeyHelper';
     if (onMachine || onNamed) items.push({ caption: apartStorageText() });   // slice 1b: the ONE line, in the rows' place
+    const there = rHostId && bill.usage === 'codexAccounts' ? usageHint(this._hostOwnUsage?.[rHostId]?.codex) : '';   // (r19564) that machine's own Codex login, as its conversations last said it
     if (!onNamed) items.push({
       // labelHtml contract: every text part escHtml'd inside rowHtml; only the
       // usage spans carry markup (see utils.showContextMenu).
       labelHtml: rowHtml((currentId === null ? '✓ ' : '') + cliLabel, helperActive ? ' · apiKeyHelper (API)' : '',
         // the machine usage caches are the CLAUDE login's quota — attaching
         // them to a codex row dressed the ChatGPT login in claude percentages
-        !bill.machineUsage ? (rHostId ? '' : usageHint(accountUsageStore(this, backend)?.[bill.globalUsageKey], this._usageEstimates?.[bill.globalUsageKey])) : usageHint(rHostId ? this._hostOwnUsage?.[rHostId] : this._rateLimit, rHostId ? null : this._usageEstimates?.__global__)),
+        there || (!bill.machineUsage ? (rHostId ? '' : usageHint(accountUsageStore(this, backend)?.[bill.globalUsageKey], this._usageEstimates?.[bill.globalUsageKey])) : usageHint(rHostId ? this._hostOwnUsage?.[rHostId] : this._rateLimit, rHostId ? null : this._usageEstimates?.__global__))),
       action: () => { if (currentId !== null) doSwitch('subscription', cliLabel); },
     });
     if (helperActive) {

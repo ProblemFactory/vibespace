@@ -23,7 +23,7 @@ const { execFileSync } = require('child_process');
 // functions this file used to define (moved verbatim) — re-exported at the
 // bottom for current callers (tests, the engine) so nothing drifts.
 const harnesses = require('./harnesses');
-const { oauthUsageAccount } = require('./backend-caps.js'); // PURE: caps.oauthUsage — the OAuth usage-poll accounts
+const { oauthUsageAccount, usageKeyOnHost } = require('./backend-caps.js'); // PURE: caps.oauthUsage — the OAuth usage-poll accounts
 const { pressBearer, pressOf, ownerPageWhy } = require('./write-origin.js'); // a person's door: any Bearer is refused (the reset claim, lane account-reset-door)
 // THE ONE WRITE PATH (src/usage-cache-write.js, design-account-hardening §4.2):
 // every producer in this file reaches data/usage-cache/*.json through it. It
@@ -1838,6 +1838,7 @@ function summarizeCodexRateLimits() {
   // rule's 'unknown' answer (no spawn stamp, no ledger row that names the start) names nobody either: filed nowhere — in THIS
   // summary's reads (the wrapper's sidecar, the rollouts); the engine's live push files a reading by its own resolver
   const codexKeyOf = (acctId, session = null) => {
+    if (!acctId && session && session.host) return null;   // (r19564) another machine's own login: the engine files its readings, under that machine's key
     const own = acctId || '__global_codex__';
     let a = null; try { a = accounts.get(own); } catch { a = null; }
     if (!a || a.type !== 'pooled') return own;
@@ -2202,6 +2203,7 @@ function usageAnswer(req, res) {
       try {
         const out = {};
         for (const h of hosts?.list() || []) out[h.id] = { ...(_hostUsage[h.id] || {}), name: h.name };
+        for (const id of Object.keys(out)) { const codex = shownOf(usageKeyOnHost(id, '__global_codex__')); if (codex) out[id].codex = codex; }   // (r19564) that machine's own Codex login, for its row in Manage agents
         return out;
       } catch { return _hostUsage; }
     })(),

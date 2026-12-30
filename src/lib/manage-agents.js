@@ -1181,6 +1181,7 @@ export function rosterUsageSnapshot(stamp, maps) {
   if (src === 'accounts') { u = m.accounts?.[key] || null; est = m.estimates?.[key] || null; }
   else if (src === 'global') { u = m.rateLimit || null; est = m.estimates?.__global__ || null; }
   else if (src === 'host-own') { const h = m.hostOwn?.[key]; u = hostOwnReading(h); }
+  else if (src === 'host-codex') { u = m.hostOwn?.[key]?.codex || null; backend = 'codex'; }   // (r19564) that machine's own Codex login
   else if (src === 'host-account') { u = m.hostAccounts?.[key] || null; }
   else if (src === 'codex') { u = m.codex?.[key] || null; est = m.estimates?.[key] || null; backend = 'codex'; }
   else if (src === 'home') { u = onDemandUsageView(m.home?.[key]); }
@@ -2897,10 +2898,11 @@ export function installManageAgents(App, ctx = {}) {
     // Anthropic roster's note).
     const gExtraActions = selectedHost
       ? `<button class="acct-icon acct-menu" title="${t('More actions')}">${DOTS}</button>` : '';
+    const hostCx = selectedHost && gLoggedIn ? this._hostOwnUsage?.[selectedHost]?.codex || null : null;   // (r19564) as that machine's own conversations last said it
     const globalRow = `<div class="acct-key-row${gDef ? ' is-default' : ''}" data-id="__codex_global__">
       <span class="acct-type-icon" title="${selectedHost ? t("This machine's own login — lives on {host}, not in VibeSpace", { host: escHtml(hostLabel) }) : t('The CLI’s own global login on this machine')}">${GLOBE}</span>
-      <span class="acct-key-main"><span class="acct-key-line"><span class="acct-key-name">${gName}</span><span class="acct-key-tail">${gIdent}</span>${!selectedHost && gLoggedIn ? creditsSlotHtml(this._codexAccountUsage?.['__global_codex__']) + resetSlot('__global_codex__') : ''}</span></span>
-      <span class="acct-usage-cell"${!selectedHost && gLoggedIn ? ' data-usage-src="codex" data-usage-key="__global_codex__"' : ''}>${!selectedHost && gLoggedIn ? usageHtml(this._codexAccountUsage?.['__global_codex__']) : ''}</span>
+      <span class="acct-key-main"><span class="acct-key-line"><span class="acct-key-name">${gName}</span><span class="acct-key-tail">${gIdent}</span>${!selectedHost && gLoggedIn ? creditsSlotHtml(this._codexAccountUsage?.['__global_codex__']) + resetSlot('__global_codex__') : selectedHost && gLoggedIn ? creditsSlotHtml(hostCx) : ''}</span></span>
+      <span class="acct-usage-cell"${!selectedHost && gLoggedIn ? ' data-usage-src="codex" data-usage-key="__global_codex__"' : selectedHost && gLoggedIn ? ` data-usage-src="host-codex" data-usage-key="${escHtml(selectedHost)}"` : ''}>${!selectedHost && gLoggedIn ? usageHtml(this._codexAccountUsage?.['__global_codex__']) : hostCx ? usageHtml(hostCx) : ''}</span>
       <span class="acct-key-actions">
         <button class="acct-icon acct-def ${gDef ? 'on' : ''}" title="${gDef ? t('Default for new sessions — pick another to change') : t('Set as default for new sessions')}">${gDef ? STAR_F : STAR_O}</button>${gExtraActions}
       </span></div>`;

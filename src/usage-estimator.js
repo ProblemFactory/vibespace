@@ -835,7 +835,9 @@ class UsageEstimator {
     // moved to another org stops producing __global__ anchors here — after
     // 14 days of stream time without one, stop unioning (the ≤14d overlap
     // over-counts for THIS identity = conservative, safe direction).
-    if (!ids.size || (lastGlobalTs && lastTs - lastGlobalTs < 14 * 86400e3)) ids.add('__global__');
+    // WHOSE machine login it is, the identity's own prefix says (`codex:__global__`): a line with no account is that program's. Codex's was given Claude's
+    // `__global__`, so what Claude's CLI login spent moved the estimate of Codex's (found beside 主开发 r19564)
+    if (!ids.size || (lastGlobalTs && lastTs - lastGlobalTs < 14 * 86400e3)) ids.add(require('./backend-caps.js').globalUsageKeyOf(String(identityKey).split(':')[0]));
     return [...ids];
   }
   ratesFor(identityKey) {

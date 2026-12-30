@@ -874,6 +874,16 @@ const imageLimitsOf = (backend) => (backend ? capsOf(backend).imageLimits || nul
 const SUBAGENT_VIEWS = Object.freeze(['virtual', 'threads', 'cards', 'none']);
 function subagentView(backend) { const v = capsOf(backend).subagents; return SUBAGENT_VIEWS.includes(v) ? v : 'none'; }
 function globalUsageKeyOf(backend) { return capsOf(backend).globalUsageKey || '__global__'; }
+/** A HARNESS's OWN LOGIN ON ANOTHER MACHINE is another account than its login here, so its usage key names the machine (主开发 r19558 / r19564): Claude's is `host-<id>`, as ever; any other harness's
+ *  `host-<id>.<harness>` (`host-h1.codex`), a file of its own beside it, for `host-<id>.json` holds that machine's Claude login and nothing else. No machine's id holds a dot. → the key there; `key` itself
+ *  where it is no machine's own login, or here */
+function usageKeyOnHost(hostId, key) {
+  if (!hostId) return key;
+  const own = /^__global(?:_([a-z][a-z0-9-]*))?__$/.exec(String(key || ''));
+  return own ? 'host-' + hostId + (own[1] ? '.' + own[1] : '') : key;
+}
+/** …and back: `host-<id>.<harness>` → { hostId, harness }; null for every other key, Claude's `host-<id>` among them */
+function hostLoginOf(key) { const m = /^host-([\w-]+)\.([a-z][a-z0-9-]*)$/.exec(String(key || '')); return m ? { hostId: m[1], harness: m[2] } : null; }
 function oauthUsageAccount(a) { return !!a && a.type === 'subscription' && capsOf(a.backend).oauthUsage === true; }
 
 // WHICH LANE A **VIBESPACE NOTIFICATION** TAKES WHEN THE RECEIVER IS BUSY
@@ -1151,4 +1161,4 @@ module.exports = { SEND_DOOR_TABLE, forkMinterOf, forkMinterOfSession, sendDoors
   AUTO_RESUME_FORMS, AUTO_RESUME_OCCASIONS, NO_AUTO_RESUME, deriveAutoResume, deriveMemberBound,
   NO_WORKTREE, worktreeCaps, worktreeRefusal, worktreeSpawnArgs, worktreePick, worktreeLatchWrite,
   NO_CHECKPOINTS, checkpointsRowOf, CLAUDE_CHECKPOINTS, CODEX_CHECKPOINTS,
-  toolAllowlistCaps, toolAllowlistArgs };
+  toolAllowlistCaps, toolAllowlistArgs, usageKeyOnHost, hostLoginOf };
