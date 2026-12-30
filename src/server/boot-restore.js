@@ -430,7 +430,7 @@ function sessionFromMeta(meta, transportFacts) {
     clients: new Map(),
     cwd: meta.cwd || os.homedir(),
     _nameExplicit: meta.nameExplicit === true, // lane peer-card-sender: a name given at creation / by a rename
-    _purpose: typeof meta.purpose === 'string' && /^(sign-in|install:[a-z0-9][a-z0-9-]{0,39})$/.test(meta.purpose) ? meta.purpose : null, // a sign-in's terminal, or an install's: day-one.js knownPurpose, written out here, for this function is read by itself (test-own-program-row ③ holds the two together)
+    _purpose: (/^(sign-in|install:[a-z0-9][a-z0-9-]{0,39})$/.exec(meta.purpose) || [null])[0], // = day-one.js knownPurpose
     createdAt: meta.createdAt || Date.now(),
     claudeSessionId: meta.claudeSessionId || null,
     _begunId: typeof meta.begunId === 'string' ? meta.begunId : null,   // round 572: the conversation its own start began (claude-lock-capture begunIdOf)
