@@ -64,8 +64,9 @@ await part('§3 a conversation that has ended', async () => {
 });
 
 await part('§4 a second alarm is news again, over the real store of For you', async () => {
+  let stores = 0;   // each its own folder: a store writes its list half a second behind a change, and the one behind it read that where the machine was slow (first try of a hosted run, 12-30: the red control found the first alarm of the hub before it)
   const two = async (mods = {}) => {
-    from0609(); const dir = scratchDir('urgent-store'), todos = new UserTodoManager({ dataDir: dir, expirySweepMs: 0, now: () => C.t }), H = await hub('second', { state: quietDay(), convs: 1, notRunning: [GONE], todos, mods });
+    from0609(); const dir = scratchDir(`urgent-store-${++stores}`), todos = new UserTodoManager({ dataDir: dir, expirySweepMs: 0, now: () => C.t }), H = await hub('second', { state: quietDay(), convs: 1, notRunning: [GONE], todos, mods });
     for (let i = 0; i < 20; i++) todos.add('claude:' + H.cids[0], { origin: 'server', by: 'agent', text: 'an open question ' + i });   // …of a conversation that has as many open as an agent may file
     const said = await H.say('the first', { urgent: true }), a = unheard(H)[0]; H.jm.drainNotifs(H.cids[0]); C.t += MIN; await H.to(C.t); const heard = a && [a.status, a.resolvedBy].join(); C.t += 20 * MIN; await H.say('the second', { urgent: true }); const b = unheard(H).find((i) => i.status === 'open'); return { H, todos, said, a, b, heard };
   };
