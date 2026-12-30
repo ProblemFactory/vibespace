@@ -812,7 +812,7 @@ const liftReason = (why, packet, now) => (['hour-cap', 'day-cap', 'instance-cap'
 /** …and one that a full limit holds (row B-8c64): when it goes, and the word for what cannot wait. `packet`: { at, borrows, place, of } | null: a limit of 0 */
 function capReason(why, packet, now) {
   const what = why === 'instance-cap' ? 'this VibeSpace has used its turns nobody typed' : 'its account has used its turns nobody typed', of = why === 'hour-cap' ? 'of this hour' : 'of 24 hours';
-  if (!packet) return 'the limit for turns nobody typed is set to 0 — it reaches them on their next turn, or once the limit is raised';
+  if (!packet) return 'the limit for turns nobody typed is set to 0 or left empty — it reaches them on their next turn, or once the limit is raised';
   const min = packet.at ? Math.max(1, Math.round((packet.at - now) / 60000)) : 0;
   return `${what} ${of} — ${min ? `sent by itself in ${packet.borrows ? '' : 'about '}${min} min` : 'sent by itself when a place comes free'}, together with what else waits there. What cannot wait: --urgent`;
 }

@@ -15,6 +15,7 @@ const belt = require('../agent-output-belt.js');   // a job's words on their way
 const { toAgentText: agentText } = require('../peer-text.js');
 
 const UNHEARD = 'urgent-unheard';
+const ENDS = ['heard', 'over', 'taken', 'taken-away'];   // by what this file closes an item; any other end is a person's
 const MANY = 'urgent-many';
 const LOOK_MS = 20 * 1000, MANY_AGAIN_MS = 60 * 60 * 1000, MANY_RENEW_MS = 60 * 1000, OPEN_CAP = 200;
 let one = null;   // the process's own (jobs-wiring installs it): the groups engine and the jobs engine ask here
@@ -106,8 +107,10 @@ function create({ getDeliver = () => null, getGuard = () => null, getJobs = () =
   const isShownNow = (id) => { const w = waits.get(id); return !!w && !!w.item && !isAway(w); };
   /** may it be urgent still? A person may have taken the word away since, from its sender or from all */
   const still = (cid) => mayOf({ cid }).ok !== false;
-  /** a limit that holds it, by what that limit is: 0, a door shut by hand, or full (an urgent one passes that) */
-  const reason = (why) => (SA.isCapWhy(why) ? ((L) => ['perIdentityHour', 'perIdentityDay', 'perInstanceDay'].some((f) => !(Number(L[f]) > 0)))(SA.budgetLimits(serverSetting)) ? 'zero' : 'full' : why);
+  /** a limit that holds it, by what that limit is: 0, a door shut by hand; left empty, which lets nothing go either; or full (an urgent one passes that) */
+  const reason = (why) => { if (!SA.isCapWhy(why)) return why; const L = SA.budgetLimits(serverSetting), shut = ['perIdentityHour', 'perIdentityDay', 'perInstanceDay'].filter((f) => !(Number(L[f]) > 0)); return !shut.length ? 'full' : shut.every((f) => SA.capUnset(L, f)) ? 'unset' : 'zero'; };
+  /** …and by what a fall says, or what its words lie there with */
+  const heldBy = (h) => (h ? String(h.kind === 'not-running' ? (h.unreachable ? 'machine-away' : 'not-running') : reason(h.why) || h.kind || '') : '');
   function show(id, why) {
     const w = waits.get(id); if (!w || w.away) return; const was = w.item && w.why === why; w.why = why; w.shown = true; if (was) return;
     draw(w.from, w.cid); if (w.item) log(`[urgent] ${w.cid}: something urgent from ${w.from} is not heard yet (${U.whyKey(why)}): shown on every page and in For you`);
@@ -147,8 +150,8 @@ function create({ getDeliver = () => null, getGuard = () => null, getJobs = () =
   }
   /** `grace`: how long it has before a person is told: its minute, from the moment it was said, and after a start of the hub from that start on (its first tries are on their way) */
   function wait(e, { from = 0 } = {}) {
-    const u = e.urgent, words = e.producer === 'jobs' && e.meta && e.meta.ev && typeof e.meta.ev.what === 'string' ? belt.maskForSink(e.meta.ev.what.replace(/^announced: /, ''), { dataDir, message: true }).slice(0, 300) : null, since = Number(e.urgentAt) || Number(e.firstAt) || now();   // `urgentAt`: it joined an ordinary wake that waited there: its minute begins when the word was said
-    waits.set(e.id, { id: e.id, cid: e.cid, by: u.cid || null, from: String(u.from || '?'), name: line(e.producer === 'jobs' ? u.name : u.cid ? nameOf(u.cid) : u.name), words, since, grace: Math.max(since, from) + U.UNHEARD_MS, why: null, shown: false, item: null, away: false, gone: 0, kind: e.producer, at: Number(e.meta && e.meta.at) || 0, msg: (e.meta && e.meta.msg) || null, qid: null });
+    const u = e.urgent, words = e.producer === 'jobs' && e.meta && e.meta.ev && typeof e.meta.ev.what === 'string' ? belt.maskForSink(e.meta.ev.what.replace(/^announced: /, ''), { dataDir, message: true }).slice(0, 300) : null, since = Number(e.urgentAt) || Number(e.saidAt) || Number(e.firstAt) || now();   // when the word was said (`urgentAt`: it joined an ordinary wake that waited there). Never `firstAt` where the park knows better: a hold moves that one
+    waits.set(e.id, { id: e.id, cid: e.cid, by: u.cid || null, from: String(u.from || '?'), name: line(e.producer === 'jobs' ? u.name : u.cid ? nameOf(u.cid) : u.name), words, since, grace: Math.max(since, from) + U.UNHEARD_MS, why: (e.waitsLift ? reason(e.waitsLift.why) : e.why) || null, shown: false, item: null, away: false, gone: 0, kind: e.producer, at: Number(e.meta && e.meta.at) || 0, msg: (e.meta && e.meta.msg) || null, qid: null });
     arm(); return waits.get(e.id);
   }
   /** its conversation goes on under another id: the item under the old one closes, and it stands under the new one */
@@ -159,7 +162,7 @@ function create({ getDeliver = () => null, getGuard = () => null, getJobs = () =
     if (ev === 'delivered' && !extra.queued) heard(e.id);
     else if (e.plain || !still(e.urgent.cid)) onPlain(cid, e);
     else if (ev === 'delivered') { const w = waits.get(e.id) || wait(e); goesWith(w, e.cid); w.qid = extra.queuedId || null; w.why = 'behind-turn'; if (w.shown) draw(w.from, w.cid); if (!w.qid && w.kind !== 'groups') over(e.id, 'taken'); }   // (no place is named for it: nothing would ever say its end)
-    else { const had = waits.get(e.id); if (!had || (ev === 'parked' && isAway(had) && Number(e.urgentAt) > had.since)) { waits.delete(e.id); wait(e); } /* (one that a person put away, and another is said now: news again) */ const w = waits.get(e.id); if (w) goesWith(w, e.cid); if (ev === 'held' || ev === 'fell') { const why = String(extra.kind === 'not-running' ? (extra.unreachable ? 'machine-away' : 'not-running') : reason(extra.why) || extra.kind || ''); if (U.atOnce(why)) show(e.id, why); else if (w) w.why = why; } }
+    else { const had = waits.get(e.id); if (!had || (ev === 'parked' && isAway(had) && Number(e.urgentAt) > had.since)) { waits.delete(e.id); wait(e); } /* (one that a person put away, and another is said now: news again) */ const w = waits.get(e.id); if (w) goesWith(w, e.cid); if (ev === 'held' || ev === 'fell') { const why = heldBy(extra); if (U.atOnce(why)) show(e.id, why); else if (w) w.why = why; } }
     return false;
   }
   /** …it goes on as an ordinary one: a person took the word away */
@@ -187,25 +190,28 @@ function create({ getDeliver = () => null, getGuard = () => null, getJobs = () =
   /** the urgent notices that wait in the jobs' own store, for one conversation or for all: as the park says them */
   function inStore(of = null) {
     const jm = getJobs(), out = [];
-    for (const [cid, q] of (jm && jm.pendingNotifs instanceof Map ? jm.pendingNotifs : [])) if (!of || of === cid) for (const n of q) if (n && n.urgent && n.rt && still(n.urgent.cid)) out.push({ id: n.rt, cid, urgent: n.urgent, producer: 'jobs', firstAt: Number(n.at) || n.ts, meta: { ev: { what: String(n.text || '') } } });
+    for (const [cid, q] of (jm && jm.pendingNotifs instanceof Map ? jm.pendingNotifs : [])) if (!of || of === cid) for (const n of q) if (n && n.urgent && n.rt && still(n.urgent.cid)) out.push({ id: n.rt, cid, urgent: n.urgent, producer: 'jobs', firstAt: Number(n.at) || n.ts, why: heldBy(n.held), meta: { ev: { what: String(n.text || '') } } });
     return out;
   }
+  /** …and those that lie in the ladder's park */
+  const inPark = () => { const d = getDeliver(); return d && typeof d.urgentParked === 'function' ? d.urgentParked() : []; };
   /** a hub that starts anew: what its park still holds is watched on, and an item of the run before it that nothing stands for closes */
   function start() {
     const d = getDeliver(), on = (k, fn) => { if (d && typeof d[k] === 'function') d[k](fn); };
     on('onRetry', onPark); on('onPlain', onPlain); on('onUnheard', onUnheard); on('onUrgentBehind', onBehind); on('onCarried', onCarried); on('onHandedBack', onHandedBack); on('onStash', onStash);
-    const from = now(); for (const e of (d && typeof d.urgentParked === 'function' ? d.urgentParked() : [])) if (still(e.urgent.cid)) wait(e, { from });
+    const from = now(); for (const e of inPark()) if (still(e.urgent.cid)) wait(e, { from });
     const t = getUserTodos(), jm = getJobs(), stands = () => { try { itemsOfBefore(from); } catch (e) { log(`[urgent] the items of the run before this one could not be judged: ${(e && (e.code || e.name)) || 'an error'}`); } };
     const read = () => { if (t && typeof t.whenRead === 'function' && t.isHeldUnread && t.isHeldUnread()) t.whenRead(stands, 'the urgent notices not heard'); else stands(); };
     if (jm && typeof jm.afterRead === 'function') jm.afterRead(read, { notices: true }); else read();
   }
   /** each item of the run before: what it stood for waits in the park, in the jobs' own store, in a program's queue, or in a group's log behind the member's mark. Then it stands on and is watched, and what a person put away stays away. None of
-   *  these: it closes, by what became of it. One that says its words fell off a full list stands until a person has seen it */
-  function itemsOfBefore(from) {
+   *  these: it closes, by what became of it. One that says its words fell off a full list stands until a person has seen it. (`away`: of what a person put away alone) */
+  function itemsOfBefore(from, { away = false } = {}) {
     const s = store(); for (const e of inStore()) if (!waits.has(e.id)) wait(e, { from }); if (!s) return;
     for (const id of s.idsWhere((i) => String(i.itemKey || '').startsWith(UNHEARD + ':'))) {
       const it = s.get(id), cut = it ? String(it.itemKey).slice(UNHEARD.length + 1).split('|') : [], [who, cid] = cut; if (cut.length < 2) continue;
       const a = it.action || {}, stands = it.status === 'open', ids = String(a.ids || '').split(' ').filter(Boolean);
+      if (stands ? away : ENDS.includes(it.resolvedBy)) continue;   // one that this file closed itself nobody put away
       if (a.why === 'dropped') { if (stands) open.set(`${who}|${cid}|x`, it.itemKey); continue; }
       if (stands && !still(a.by)) { try { s.setStatus(id, 'done', 'taken-away'); } catch { } continue; }
       if (stands && !ids.some((x) => waits.has(x)) && (a.q || (who.startsWith('group:') && Number(a.at) > 0))) {   // its words are in no store of this hub: read from the log's mark, or from the queue
@@ -220,10 +226,20 @@ function create({ getDeliver = () => null, getGuard = () => null, getJobs = () =
     }
     arm();
   }
+  /** THE WORD IS GIVEN BACK, to one conversation or to all: what waits yet as an urgent one is watched again, and shown at once where its reason is known; what a person put away before stays away. (One that was tried meanwhile goes on as an ordinary one) */
+  function watchAgain() {
+    const from = now(), anew = [...inPark(), ...inStore()].filter((e) => !waits.has(e.id) && still(e.urgent.cid)); if (!anew.length) return;
+    for (const e of anew) wait(e, { from });
+    if (store()) itemsOfBefore(from, { away: true });
+    for (const e of anew) { const w = waits.get(e.id); if (w && U.atOnce(w.why)) show(w.id, w.why); }
+  }
+  /** the switch for all was turned: off, what waits goes on as ordinary ones and its items close now; on, as above */
+  function switched() { if (timer) unschedule(timer); look(); watchAgain(); }
   /** THE PERSON'S PRESS: the word is taken away from one conversation and its jobs, or given back → { ok, state: 'off' | 'on' } */
   function set(cid, off) {
     const g = guard(); if (!g || typeof g.setUrgentOff !== 'function') return { ok: false, state: 'none' }; g.setUrgentOff(String(cid), off === true);
     if (off) for (const w of [...waits.values()]) if (w.by === String(cid) && !w.lost) over(w.id, 'taken-away');   // what lies there goes on as an ordinary one: no alarm any more
+    if (!off) watchAgain();
     const t = off ? store() : null, it = t && itemOf(t, `${MANY}:${cid}`); if (it && it.status === 'open') { try { t.setStatus(it.id, 'done', 'taken-away'); } catch { } }   // what that item offered is done, from wherever it was pressed
     log(`[urgent] ${cid}: ${off ? 'no longer urgent' : 'may say urgent again'}, by a person's press`); return { ok: true, state: off ? 'off' : 'on' };
   }
@@ -240,7 +256,9 @@ function create({ getDeliver = () => null, getGuard = () => null, getJobs = () =
     const r = set(req.params.cid, off); res.json({ ...r, state: r.ok ? 'pass' : 'none' });
   };
   if (app && typeof app.post === 'function') { app.post('/api/urgent/:cid/off', pressed(true)); app.post('/api/urgent/:cid/on', pressed(false)); }
-  return { may: mayOf, said: saidOf, isShown: isShownNow, today, onPark, start, set, look, _waits: waits, stop: () => { if (timer) unschedule(timer); timer = null; } };
+  return { may: mayOf, said: saidOf, isShown: isShownNow, today, onPark, start, set, look, switched, _waits: waits, stop: () => { if (timer) unschedule(timer); timer = null; } };
 }
 function install(deps) { one = create(deps); return one; }
-module.exports = { create, install, may, said, isShown, namesOfEnded, current: () => one, UNHEARD, MANY };
+/** the settings were written (server.js onSettingsWrite): was it the switch for all? */
+const noteSettingsWrite = (next, prev) => { const off = (x) => (x || {})['spend.urgentPasses'] === false; if (one && off(next) !== off(prev)) one.switched(); };
+module.exports = { create, install, noteSettingsWrite, may, said, isShown, namesOfEnded, current: () => one, UNHEARD, MANY };

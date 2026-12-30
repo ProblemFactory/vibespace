@@ -5707,6 +5707,7 @@ export default {
   "Whether its account is billing paid overage cannot be told right now.": "现在无法判断它的账号是否在按量付费超额。",
   "The settings could not be read, so the spending limits are not known.": "设置读不出来, 所以不知道消费上限。",
   "The limit for turns nobody typed is set to 0, and nothing goes past that.": "自动轮次的上限设为 0, 什么都不会越过它。",
+  "No limit is set for turns nobody typed: its row in the settings holds no number, and nothing goes until it does.": "没有设置自动轮次的上限: 设置里它的那一行没有数字, 填上之前什么都不会送出。",
   "Its program has not taken it yet; VibeSpace goes on trying.": "它的程序还没有接收; VibeSpace 会继续尝试。",
   "Not heard yet: the job «{name}» has something urgent for «{conversation}»": "还没送到: 任务“{name}”有紧急内容要告诉“{conversation}”",
   "Not heard yet: «{name}» sent something urgent to «{conversation}»": "还没送到: “{name}”给“{conversation}”发了紧急内容",

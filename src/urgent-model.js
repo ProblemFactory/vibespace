@@ -26,6 +26,7 @@ const WHY_WORDS = Object.freeze({
   reading: i18nKey('Whether its account is billing paid overage cannot be told right now.'),
   settings: i18nKey('The settings could not be read, so the spending limits are not known.'),
   zero: i18nKey('The limit for turns nobody typed is set to 0, and nothing goes past that.'),
+  unset: i18nKey('No limit is set for turns nobody typed: its row in the settings holds no number, and nothing goes until it does.'),
   full: i18nKey('The limit for turns nobody typed is used up: it waits for its place there.'),
   slow: i18nKey('Its program has not taken it yet; VibeSpace goes on trying.'),
   'behind-turn': i18nKey('Its program could only put it behind the turn that runs there: it is read when that turn ends.'),
@@ -35,7 +36,7 @@ const WHY_WORDS = Object.freeze({
 const whyKey = (why) => (['hour-cap', 'day-cap', 'instance-cap'].includes(why) ? 'full' : ['payer-unknown', 'picture-old', 'identity-unknown'].includes(why) ? 'payer' : why === 'not-reachable' ? 'no-inbox' : why === 'reading-unread' ? 'reading' : why === 'settings-unread' ? 'settings'
   : Object.hasOwn(WHY_WORDS, why || '') ? why : 'slow');
 /** …known at once, that it cannot go in: a person sees it now. Any other wait has its minute (the turn before it on its account, a reading of who pays) */
-const AT_ONCE = Object.freeze(['not-running', 'in-terminal', 'machine-away', 'dropped', 'no-inbox', 'not-reachable', 'identity-cannot-serve', 'spend-control-reached', 'overage-in-use', 'pool-waits', 'no-member', 'payer-unknown', 'identity-unknown', 'reading-unread', 'settings-unread', 'hour-cap', 'day-cap', 'instance-cap', 'zero']);
+const AT_ONCE = Object.freeze(['not-running', 'in-terminal', 'machine-away', 'dropped', 'no-inbox', 'not-reachable', 'identity-cannot-serve', 'spend-control-reached', 'overage-in-use', 'pool-waits', 'no-member', 'payer-unknown', 'identity-unknown', 'reading-unread', 'settings-unread', 'hour-cap', 'day-cap', 'instance-cap', 'zero', 'unset']);
 const atOnce = (why) => AT_ONCE.includes(String(why || ''));
 
 /** one line in English, as an item keeps it beside its key (a page draws the key in its own language and in its reader's zone) */

@@ -5706,6 +5706,7 @@ export default {
   "Whether its account is billing paid overage cannot be told right now.": "そのアカウントが有料の超過分で課金中かどうか、現在判断できません。",
   "The settings could not be read, so the spending limits are not known.": "設定を読み取れないため、支出の上限がわかりません。",
   "The limit for turns nobody typed is set to 0, and nothing goes past that.": "誰も入力していないターンの上限が0に設定されており、何もそれを越えません。",
+  "No limit is set for turns nobody typed: its row in the settings holds no number, and nothing goes until it does.": "誰も入力していないターンの上限が設定されていません。設定のその行に数値がなく、入力されるまで何も送られません。",
   "Its program has not taken it yet; VibeSpace goes on trying.": "そのプログラムはまだ受け取っていません。VibeSpace は試し続けます。",
   "Not heard yet: the job «{name}» has something urgent for «{conversation}»": "未着: ジョブ「{name}」から「{conversation}」への緊急の内容があります",
   "Not heard yet: «{name}» sent something urgent to «{conversation}»": "未着: 「{name}」が「{conversation}」に緊急の内容を送りました",

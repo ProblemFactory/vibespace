@@ -39,15 +39,15 @@ function used(rows, { first, step = 43 * 1000 }) {
 
 /** ONE HUB of this suite: the real guard, ladder, hand-over, jobs engine, groups engine and watch over one folder */
 let seq = 0;
-async function hub(name, { dir = null, todos = null, state = null, limits = LIMITS, convs = 1, mods = {}, notRunning = [], codex = {}, word = 2000 } = {}) {   // `codex`: { number of a conversation: what its wrapper serves } · `word`: how long after its post a turn has ended
+async function hub(name, { dir = null, todos = null, state = null, limits = LIMITS, convs = 1, mods = {}, notRunning = [], codex = {}, answers = true, word = 2000 } = {}) {   // `codex`: { number of a conversation: what its wrapper serves } · `answers`: false: a wrapper whose word the leg says itself · `word`: how long after its post a turn has ended
   const H = { dir: dir || path.join(scratchDir('urgent-hub'), `${name}-${++seq}`), posts: [], asked: [], logs: [], timers: [], limits: { ...limits }, items: [], off: new Set(notRunning) }; fs.mkdirSync(H.dir, { recursive: true });
   const file = path.join(H.dir, 'spend-budget.json'); if (state && !fs.existsSync(file)) fs.writeFileSync(file, JSON.stringify({ v: 1, seq: 1, budget: state }));
   H.cids = Array.from({ length: convs }, (_, i) => `c0ffee00-0000-4000-8000-${String(i).padStart(12, '0')}`);
   const talk = (i) => ({ claudeSessionId: H.cids[i], backendSessionId: H.cids[i], mode: 'chat', backend: 'claude', name: 'Talk ' + i, _isStreaming: false, pty: {} }); H.frames = [];
-  /** …of a Codex: no inbox, a wrapper that takes a frame on its input and says in its own record what it serves */
+  /** …of a Codex: no inbox, a wrapper that takes a frame on its input and says in its own record what it serves. It answers each frame by itself, as a real one does: into the running turn, or behind it */
   const wrapped = (i) => {
     const wid = 'w' + i; fs.mkdirSync(path.join(H.dir, 'session-buffers'), { recursive: true }); fs.writeFileSync(path.join(H.dir, 'session-buffers', wid + '.json'), JSON.stringify({ pid: process.pid, startedAt: C.t, mode: 'chat', backend: 'codex', threadId: H.cids[i], caps: { peerMessage: true, notificationSteer: false, queueVerbs: ['remove', 'steer', 'steer-all'], ...codex[i] } }));   // (what it cannot do it says itself: a list of verbs that names «steer» alone reads as one that steers)
-    return { ...talk(i), claudeSessionId: null, backend: 'codex', host: null, socketPath: path.join(H.dir, 'cw-' + wid), _turnStateSeen: true, _turnOpenedAt: C.t - 20 * MIN, _isStreaming: true, pty: { write: (f) => { const m = JSON.parse(String(f)); H.frames.push({ at: C.t, to: H.cids[i], ...m }); } } };
+    return { ...talk(i), claudeSessionId: null, backend: 'codex', host: null, socketPath: path.join(H.dir, 'cw-' + wid), _turnStateSeen: true, _turnOpenedAt: C.t - 20 * MIN, _isStreaming: true, pty: { write: (f) => { const m = JSON.parse(String(f)); H.frames.push({ at: C.t, to: H.cids[i], ...m }); if (answers && m.type === 'peer-message') setImmediate(() => H.deliver.settleRpcDelivery(H.cids[i], { ok: true, mode: codex[i].notificationSteer && m.kind === 'notification' ? 'steered' : 'queued', now: C.t })); } } };
   }; H.sessions = new Map(H.cids.map((c, i) => ['w' + i, codex[i] ? wrapped(i) : talk(i)])); for (const c of H.off) H.sessions.delete('w' + H.cids.indexOf(c));
   /** one that did not run runs now: the session list is built, and its row asks what waits there */
   H.runs = async (i) => { H.off.delete(H.cids[i]); const s = talk(i); H.sessions.set('w' + i, s); H.view.summaryFor(s); await H.quiet(); };
