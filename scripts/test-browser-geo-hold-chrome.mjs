@@ -119,7 +119,8 @@ async function stop(c) {
   for (let i = 0; i < 100 && c.child.exitCode === null && c.child.signalCode === null; i++) await sleep(50);
   if (c.child.exitCode === null && c.child.signalCode === null) { try { c.child.kill('SIGKILL'); } catch { /* gone */ } }
 }
-/** The hold's socket, wrapped: `ctl.place` = 'pass' | 'refuse' | 'swallow' | 'delay:<ms>' for the place it sends; `ctl.sockets` its sockets. */
+/** The hold's socket, wrapped: `ctl.place` = 'pass' | 'refuse' | 'swallow' | 'delay:<ms>' for the place it sends; `ctl.sockets` its sockets;
+ *  `ctl.shut` = the browser's address is not to be had now, so an arm fails at once and the hold tries again after its own pause. */
 function wrapped(ctl) {
   return class extends WS.WebSocket {
     constructor(...a) {
@@ -142,23 +143,37 @@ function wrapped(ctl) {
 async function holdOn(c, plan, { G = GH, boundMs = 1500, rearmMs = [60000] } = {}) {
   const ctl = { place: 'pass', sockets: [], attached: [], asked: new Set(), askedAt: new Map(), released: new Set(), releasedAt: new Map(), relIds: new Map(), relReply: new Map(), swallowed: new Set() }, evs = [];
   const h = G.create({ WebSocketImpl: wrapped(ctl), log: quiet, boundMs, closeMs: 1500, armMs: 8000, rearmMs, onEvent: (e) => evs.push(e) });
-  const r = await h.arm(`bp-${c.tag}`, { url: c.url, plan });
+  const r = await h.arm(`bp-${c.tag}`, { url: () => (ctl.shut ? '' : c.url), plan });
   return { h, ctl, evs, armed: r };
 }
+/** What a wait for a fact gives up after: a guard against a hang, never a measure of anything. */
+const HANG_MS = 30000;
 const openTabs = async (c, k, n, first = 0) => c.cdp.send('Target.createTarget', { url: `${ORIGIN}/opener?k=${k}&n=${n}&first=${first}` });
 /** The opener gets its place as any tab; the leg's mode is set only after it (the tab under test is the one it opens). */
 /** A wait whose test IS its read (a value, or null when the bound runs out). */
 const untilV = async (fn, ms) => { const t0 = Date.now(); let v = fn(); while (!v && Date.now() - t0 < ms) { await sleep(25); v = fn(); } return v || null; };
+/** …and one whose test is asked of the browser. */
+const untilA = async (fn, ms = HANG_MS) => { const t0 = Date.now(); let v = await fn(); while (!v && Date.now() - t0 < ms) { await sleep(25); v = await fn(); } return v || null; };
 /** The opener gets its place as any tab; the leg's mode is set only once the hold has RELEASED the opener (its own attach event, never a
  *  sleep — r1707 (8)); the tab under test is the one it opens. → the opener's target id. */
 const openThenMode = async (c, ctl, k, mode) => {
   const t = await openTabs(c, k, 1, 1500);
-  const seen = await untilV(() => { const a = ctl.attached.find((x) => x.tid === t.targetId); return a && ctl.released.has(a.sid) ? a : null; }, 8000);
+  const seen = await untilV(() => { const a = ctl.attached.find((x) => x.tid === t.targetId); return a && ctl.released.has(a.sid) ? a : null; }, HANG_MS);
   ctl.place = mode;
   return seen ? t.targetId : null;
 };
 /** The tab an opener opened, once the hold has asked its place (it waits in its pause): its own attach event, never a sleep. */
-const childAsked = (ctl, openerId, ms = 8000) => untilV(() => (openerId ? ctl.attached.find((x) => x.opener === openerId && ctl.asked.has(x.sid)) : null) || null, ms);
+const childAsked = (ctl, openerId, ms = HANG_MS) => untilV(() => (openerId ? ctl.attached.find((x) => x.opener === openerId && ctl.asked.has(x.sid)) : null) || null, ms);
+/** THE SCENE OF ⑥: the tab under test stands in the hold's pause, its place asked and swallowed. A leg that ends the hold's socket ends it
+ *  only then: the tab opens 1.5 s after its opener's page has LOADED, and that page may load late. A hosted run gave up after 8 s and ended
+ *  the socket with no tab in a pause; the tab opened while the hold was down and read «denied», as ⑥ (c) says it must, and (b) called that
+ *  a fault of the next arm. → { child, why }: why = what did not form, said by name (no leg judges it) */
+const pausedChild = async (ctl, openerId) => {
+  const child = await childAsked(ctl, openerId);
+  return { child, why: !openerId ? 'the opener tab was never released' : !child ? 'the hold never asked the place of the tab it opens' : !ctl.swallowed.has(child.sid) ? 'the place of the tab it opened went through (the plant was not in force)' : null };
+};
+/** The browser has let go of the hold's ended socket: no page of it is attached any more, but `own` (the tab the suite itself is on). */
+const letGo = (c, own = null) => untilA(async () => (await pageTargets(c)).every((t) => !t.attached || t.targetId === own));
 const pageTargets = async (c) => ((await c.cdp.send('Target.getTargets')).targetInfos || []).filter((t) => t.type === 'page');
 const F = {};
 const MUT = mutantCopies('geo-hold-chrome-reds', REPO);
@@ -261,7 +276,7 @@ for (const [mode, label] of [['refuse', '④ the place REFUSED']]) {
   const { h, ctl, evs } = await holdOn(c, PLACE, { boundMs: 1500 });
   const k = `unplaced-${mode}`;
   const opener = await openThenMode(c, ctl, k, mode);
-  const child = opener ? await untilV(() => ctl.attached.find((a) => a.opener === opener) || null, 8000) : null;
+  const child = opener ? await untilV(() => ctl.attached.find((a) => a.opener === opener) || null, HANG_MS) : null;
   const released = child ? await untilV(() => (ctl.released.has(child.sid) ? true : null), 1500 + 3000) : null;
   ok(!!released && evs.some((e) => e.kind === 'unplaced'), `${label}: the tab it opened is RELEASED unplaced inside the bound and said`, { released: !!released, evs });
   const got = await readsOf(c, k, 1, label);
@@ -291,8 +306,8 @@ async function fiveLeg(G, tag) {
   const { h, ctl, evs } = await holdOn(c, PLACE, { G, boundMs: 1500 });
   const k = `unplaced-swallow-${tag}`;
   const opener = await openThenMode(c, ctl, k, 'swallow');
-  const child = opener ? await untilV(() => ctl.attached.find((a) => a.opener === opener) || null, 8000) : null;   // the tab the opener opens, paused by the hold
-  const planted = child ? await untilV(() => (ctl.swallowed.has(child.sid) ? true : null), 8000) : null;   // WITNESS: its place asked and swallowed
+  const child = opener ? await untilV(() => ctl.attached.find((a) => a.opener === opener) || null, HANG_MS) : null;   // the tab the opener opens, paused by the hold
+  const planted = child ? await untilV(() => (ctl.swallowed.has(child.sid) ? true : null), HANG_MS) : null;   // WITNESS: its place asked and swallowed
   const r = { tag, scene: !opener ? 'the opener tab was never released' : !child ? 'the opener opened no tab the hold paused' : !planted ? 'the hold never asked that tab\'s place (the plant was not in force)' : null };
   if (!r.scene) {
     const relAt = await untilV(() => ctl.releasedAt.get(child.sid) || null, 1500 + 3000);   // the product's act: released (its bound 1.5 s, a margin)
@@ -329,11 +344,14 @@ async function fiveLeg(G, tag) {
   const c = await chrome();
   const { h, ctl } = await holdOn(c, PLACE, { boundMs: 60000, rearmMs: [600000] });
   const op = await openThenMode(c, ctl, 'death', 'swallow');
-  await childAsked(ctl, op);   // the opener's tab opened (1.5 s after its load) and waits in its pause: its place never answered
-  for (const s of ctl.sockets) { try { s.terminate(); } catch { /* gone */ } }
-  const early = await reportsOf((x) => x.k === 'death', 1, 3000);
-  F.deathPaused = { readWithin3000ms: early.length > 0 };
-  ok(!F.deathPaused.readWithin3000ms, '⑥ (a) THE HOLD DIES INSIDE THE PAUSE: the browser does NOT release the tab by itself — no read in 3 s (so the hold\'s next arm must)', F.deathPaused);
+  const { why } = await pausedChild(ctl, op);   // the opener's tab opened (1.5 s after its load) and waits in its pause: its place never answered
+  if (why) skip('⑥ (a)', `the scene did not form: ${why}`);
+  else {
+    for (const s of ctl.sockets) { try { s.terminate(); } catch { /* gone */ } }
+    const early = await reportsOf((x) => x.k === 'death', 1, 3000);
+    F.deathPaused = { readWithin3000ms: early.length > 0 };
+    ok(!F.deathPaused.readWithin3000ms, '⑥ (a) THE HOLD DIES INSIDE THE PAUSE: the browser does NOT release the tab by itself — no read in 3 s (so the hold\'s next arm must)', F.deathPaused);
+  }
   h.dispose(); await stop(c);
 }
 // ⑥ (b) THE HOLD'S OWN NEXT ARM: it finds the tab its dead socket left paused, sets the place, releases it — its first read is the place.
@@ -343,7 +361,9 @@ async function fiveLeg(G, tag) {
   const c = await chrome({ grant: false });
   const { h, ctl, evs } = await holdOn(c, { ...PLACE, sites: [ORIGIN] }, { boundMs: 20000, rearmMs: [3000] });
   const op = await openThenMode(c, ctl, 'rearm', 'swallow');
-  await childAsked(ctl, op);
+  const { why } = await pausedChild(ctl, op);
+  if (why) skip('⑥ (b)', `the scene did not form: ${why}`);
+  else {
   for (const s of ctl.sockets) { try { s.terminate(); } catch { /* gone */ } }
   const t0 = Date.now();
   ctl.place = 'pass';   // the next arm's place goes through
@@ -351,6 +371,7 @@ async function fiveLeg(G, tag) {
   F.rearm = { firstReadAfterMs: got[0] ? got[0].at - t0 : null, read: got[0] || null, heldAgain: evs.some((e) => e.kind === 'held' && e.after === 'lost') };
   if (!got.length) ok(F.rearm.heldAgain, '⑥ (b) the hold armed again after its socket died (its tab\'s read: named above)', F.rearm);
   else ok(isPlace(got[0]) && F.rearm.heldAgain, `⑥ (b) the hold's next arm (3 s here) sets the place on the tab its dead socket left paused and releases it: its first read IS the place, its grant given before it ran (${F.rearm.firstReadAfterMs} ms after the hold died) — never hung for good, never «denied» on its listed site, never this machine's place`, F.rearm);
+  }
   h.dispose(); await stop(c);
 }
 // r5664: ⑥ (b)'s WITNESS, both ways. The scene of ⑥ (b) (a listed site, no stand-in grant, its place swallowed, the socket killed) with a
@@ -361,13 +382,13 @@ async function rearmScene(G, k, holdReport) {
   const c = await chrome({ grant: false });
   const { h, ctl, evs } = await holdOn(c, { ...PLACE, sites: [ORIGIN] }, { G, boundMs: 20000, rearmMs: [500] });
   const op = await openThenMode(c, ctl, k, 'swallow');
-  const child = await childAsked(ctl, op);
+  const { child, why: unformed } = await pausedChild(ctl, op);
+  if (unformed) return { c, h, ctl, child, why: unformed };
   if (holdReport) HELD.add(k);
   for (const s of ctl.sockets) { try { s.terminate(); } catch { /* gone */ } }
   ctl.place = 'pass';
-  const again = child ? await untilV(() => evs.find((e) => e.kind === 'held' && e.after === 'lost') || null, 15000) : null;
-  const why = !child ? 'the hold never asked the tab\'s place' : !again ? 'the hold did not arm again' : null;
-  return { c, h, ctl, child, why };
+  const again = await untilV(() => evs.find((e) => e.kind === 'held' && e.after === 'lost') || null, HANG_MS);
+  return { c, h, ctl, child, why: again ? null : 'the hold did not arm again' };
 }
 {
   const s = await rearmScene(GH, 'rearm-held', true);
@@ -392,10 +413,9 @@ async function rearmScene(G, k, holdReport) {
 }
 {
   const c = await chrome({ grant: false });
-  const { h, ctl } = await holdOn(c, PLACE, { rearmMs: [60000] });
-  await sleep(300);
+  const { h, ctl } = await holdOn(c, PLACE, { rearmMs: [600000] });
   for (const s of ctl.sockets) { try { s.terminate(); } catch { /* gone */ } }
-  await sleep(300);
+  await letGo(c);   // the browser is rid of the hold: a tab opened from here on is paused by nobody
   await openTabs(c, 'down', 1);
   const d = await readWait(c, 'down', 0, '⑥ (c) a tab opened while the hold is down'), got = d ? [d] : [];
   F.down = got[0] || null;
@@ -411,7 +431,7 @@ async function rearmScene(G, k, holdReport) {
   await openTabs(c, 'running', 1);
   const r0 = await readWait(c, 'running', 0, '⑥ (d) before the socket dies', ctl);
   for (const s2 of ctl.sockets) { try { s2.terminate(); } catch { /* gone */ } }
-  await sleep(400);
+  await letGo(c);
   const tab = (await pageTargets(c)).find((t) => t.url.includes('k=running&i=0'));
   let r1 = null;
   if (!tab) skip('⑥ (d) after the socket dies', 'the scene did not form: no tab at its page to ask again');
@@ -467,7 +487,7 @@ const refusedRead = (x) => !!x && x.err === 1 && x.lat === undefined;   // the r
   await openTabs(c, 'b-tab', 1);
   const t1 = await readWait(c, 'b-tab', 0, '(B) (4) a listed site\'s new tab', ctl);
   const op = await c.cdp.send('Target.createTarget', { url: `${LISTED}/pop?k=b-pop` });
-  await untilV(() => { const a = ctl.attached.find((x) => x.tid === op.targetId); return a && ctl.released.has(a.sid) ? a : null; }, 8000);
+  await untilV(() => { const a = ctl.attached.find((x) => x.tid === op.targetId); return a && ctl.released.has(a.sid) ? a : null; }, HANG_MS);
   const oa = await c.cdp.send('Target.attachToTarget', { targetId: op.targetId, flatten: true });
   await c.cdp.send('Runtime.evaluate', { expression: "window.go('b-pop-now', 0)", userGesture: true }, oa.sessionId);
   const pr = await readWait(c, 'b-pop-now', 0, '(B) (4)(8) the popup', ctl);
@@ -512,7 +532,7 @@ const refusedRead = (x) => !!x && x.err === 1 && x.lat === undefined;   // the r
 }
 {
   const c = await chrome({ grant: false });
-  const { h, ctl, evs } = await holdOn(c, { ...PLACE, sites: [LISTED] }, { rearmMs: [1500] });
+  const { h, ctl, evs } = await holdOn(c, { ...PLACE, sites: [LISTED] }, { rearmMs: Array(1000).fill(100) });
   await openTabs(c, 'b-run', 1);
   const r0 = await readWait(c, 'b-run', 0, '(B) (2)(7) the listed site\'s running tab, before', ctl);
   const tab = (await pageTargets(c)).find((t) => t.url.includes('k=b-run&i=0'));
@@ -520,9 +540,12 @@ const refusedRead = (x) => !!x && x.err === 1 && x.lat === undefined;   // the r
   else {
   const own = await c.cdp.send('Target.attachToTarget', { targetId: tab.targetId, flatten: true });
   const readAgain = async (n) => { await c.cdp.send('Target.activateTarget', { targetId: tab.targetId }); await c.cdp.send('Runtime.evaluate', { expression: `window.again(${n})` }, own.sessionId); return readWait(c, 'b-run', n, `(B) the running tab's read ${n}`); };
+  ctl.shut = true;   // no arm comes through until the reading between the two is in: an order of events, no clock
   for (const s2 of ctl.sockets) { try { s2.terminate(); } catch { /* gone */ } }
-  const rDead = await readAgain(1);   // between its death and its next arm (1.5 s here)
-  const back = await untilV(() => evs.find((e) => e.kind === 'held' && e.after === 'lost') || null, 10000);
+  await letGo(c, tab.targetId);
+  const rDead = await readAgain(1);   // between its death and its next arm
+  ctl.shut = false;
+  const back = await untilV(() => evs.find((e) => e.kind === 'held' && e.after === 'lost') || null, HANG_MS);
   const rBack = await readAgain(2);
   F.Bdeath = { before: r0 || null, betweenTheDeathAndTheArm: rDead, armedAgain: !!back, afterIt: rBack };
   ok(!!back && (!r0 || isPlace(r0)) && (!rDead || denied(rDead)) && (!rBack || isPlace(rBack)), `(B) (2)(7) the hold's socket DIES: a listed site's running tab reads «denied» (its grant died with that socket — never this machine's position); armed again, the place again (${J(F.Bdeath)})`, F.Bdeath);
