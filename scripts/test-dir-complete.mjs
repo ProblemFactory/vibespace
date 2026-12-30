@@ -305,15 +305,16 @@ lap('\n── ③b the hung source and the slow one (B-0f3d, kept) · ③c THE F
     lap('  · RED CONTROL: idleOnly alone (3b79c841b — a refusal answ');   // (r2178 (5): where the seconds go)
     const SF = require('../src/safe-fs.js').SafeFs;
     const busyRun = async (D, name) => {
-      const P = new SF({ poolSize: 1, name, timeouts: { __sleep: 2000, pathStat: 300, dirSlice: 300, dirIndex: 300 } });
+      const P = new SF({ poolSize: 1, name, timeouts: { __sleep: 2000, pathStat: 3000, dirSlice: 3000, dirIndex: 3000 } });
+      const budgetMs = 5000;   // the field's bound, wide on purpose: eight calls ask every 25 ms for a worker that is free 60 ms in 120, and which of them finds it so is luck (in the field's own 450 ms the folder's came to nothing once)
       let holding = true;
       try {
         await P.call('pathStat', { path: HOME }).catch(() => null);   // the one worker up
         const holder = (async () => { while (holding) { await P.call('__sleep', { ms: 60 }).catch(() => null); await sleep(60); } })();
         const d = D.create({ home: HOME, repoDir: REPO, call: (op, pl, o) => P.call(op, pl, o) });
         await sleep(20);
-        const typed = await d.slice({ text: '~/work', bases: [], budgetMs: 450 });
-        const pressed = await d.slice({ text: '~/work/investor-relations', bases: [], budgetMs: 450, press: true });
+        const typed = await d.slice({ text: '~/work', bases: [], budgetMs });
+        const pressed = await d.slice({ text: '~/work/investor-relations', bases: [], budgetMs, press: true });
         const busyCount = d.stats().noIdle;
         holding = false; await holder;
         // the field ENDS: the worker held by one long call, the page aborts while its field is asking again
