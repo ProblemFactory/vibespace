@@ -21,7 +21,7 @@ import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), require = createRequire(import.meta.url), { ok, report } = checker(), J = JSON.stringify;
-const read = (f) => fs.readFileSync(path.join(repo, f), 'utf8'), SW = require('../src/desktop-switch.js'), { isLoud } = require('../src/foryou-actions.js');
+const read = (f) => fs.readFileSync(path.join(repo, f), 'utf8'), SW = require('../src/desktop-switch.js');
 
 console.log('① the one decision');
 const WHYS = [[], ['turn'], ['ask'], ['other'], ['turn', 'ask']];
@@ -110,13 +110,13 @@ console.log('③ what comes without a pop-up');
   ok(app.mutes.arrives('channels', 'claude:own') && !app.mutes.arrives('channels', 'claude:free') && app.mutes.quiet(app.sidebar._allSessions[5]) && !app.mutes.quiet(app.sidebar._allSessions[3]), '③ an item that is about a muted conversation is that one\'s alike, and its card is quiet with its desktop');
   const M = mutantCopies('mute-marks', repo), src2 = read('src/lib/mute-marks.js'), blind = await import(pathToFileURL(M.write('src/lib/mute-marks.js', anchored(src2, "for (const [desk, rec] of app.desktopManager?._savedStates || [])", 'for (const [desk, rec] of [])', 'the windows of this page alone'), 'own-windows', { esm: true })).href);
   ok(J(says(world(blind))) === J([true, true, true, true, false, false, false, false, false, false]), 'RED CONTROL (a page that looks at its own windows alone): the desktop it has not opened yet pops up');
-  const panel = read('src/lib/user-todos-panel.js'), LINE = "if (!isLoud(i) && app.mutes?.arrives(i.sessionKey, i.about)) { annFlash(i); continue; }", at = panel.indexOf(LINE), gate = panel.indexOf('if (!toastWorthy(attentionRow(i, now), attnPolicy())) continue;'), toast = panel.indexOf('const el = showToast(`${head} · ', gate);
+  const panel = read('src/lib/user-todos-panel.js'), LINE = "if (i.action?.type !== 'urgent-unheard' && app.mutes?.arrives(i.sessionKey, i.about)) { annFlash(i); continue; }", at = panel.indexOf(LINE), gate = panel.indexOf('if (!toastWorthy(attentionRow(i, now), attnPolicy())) continue;'), toast = panel.indexOf('const el = showToast(`${head} · ', gate);
   ok(gate > 0 && at > gate && toast > at, '③ the arrival asks it after the one rule of what is worth a pop-up and before the pop-up; its window still learns that it asks', { gate, at, toast });
   // an alarm that could not be heard: the panel's own line, run over a muted conversation's items. RED: without its first word the alarm is as quiet as a finished turn, and its sender was told that the user sees it
-  const comes = (line, type, key) => { let still = 0; const pops = new Function('app', 'i', 'annFlash', 'isLoud', `for (const _ of [0]) { ${line} return true; } return false;`)(app, { sessionKey: key, action: type ? { type } : undefined }, () => { still++; }, isLoud); return [pops, still]; };
+  const comes = (line, type, key) => { let still = 0; const pops = new Function('app', 'i', 'annFlash', `for (const _ of [0]) { ${line} return true; } return false;`)(app, { sessionKey: key, action: type ? { type } : undefined }, () => { still++; }); return [pops, still]; };
   const all = (line) => [['urgent-unheard', 'claude:own'], ['urgent-unheard', 'claude:grp'], ['urgent-unheard', 'claude:host'], ['urgent-many', 'claude:own'], [null, 'claude:own'], [null, 'claude:free']].map(([type, key]) => comes(line, type, key)[0]);
   ok(J(all(LINE)) === J([true, true, true, false, false, true]) && comes(LINE, null, 'claude:own')[1] === 1, '③ an urgent notice that could not be heard pops up from a muted conversation, group or desktop too; everything else of theirs comes quietly', all(LINE));
-  ok(J(all(anchored(LINE, '!isLoud(i) && ', '', 'a mute that knows no alarm'))) === J([false, false, false, false, false, true]), 'RED CONTROL (a mute that knows no alarm): nobody sees it');
+  ok(J(all(anchored(LINE, "i.action?.type !== 'urgent-unheard' && ", '', 'a mute that knows no alarm'))) === J([false, false, false, false, false, true]), 'RED CONTROL (a mute that knows no alarm): nobody sees it');
 }
 
 console.log('④ kept where the thing is kept');

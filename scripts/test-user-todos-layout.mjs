@@ -2092,7 +2092,7 @@ console.log('㉘ THE ANNOUNCE IS THE TOAST, GROWN (lane needs-card-tail r11 — 
     byId: (id) => [...S.todos.open, ...S.todos.resolved].find((i) => i.id === id),
     btn: { classList: { remove() {}, add: () => { calls.pulse++; } } }, announce: (i) => { calls.announce.push(i.id); },
     renderBtn() {}, renderPanel() {}, renderMini() {}, scheduleBadges() {}, renderHome() {}, annRefresh() {}, forgetReachPicks() {}, sweepBoxes() {},
-    document: { querySelectorAll: () => [] }, window: { innerWidth: 1280, innerHeight: 800 }, app: {}, isLoud: () => false,   // (nobody is muted here: test-mute-marks ③)
+    document: { querySelectorAll: () => [] }, window: { innerWidth: 1280, innerHeight: 800 }, app: {},   // (nobody is muted here: test-mute-marks ③)
   };
   let apply = null;
   try { apply = new Function('scope', `with (scope) { return ${fnSrc}; }`)(new Proxy(S, { has: (o, k) => k in o })); } catch (e) { ok(false, 'the panel\'s apply reads as one function', String(e)); }
