@@ -297,7 +297,7 @@ ok('…and forwards it to session-stdout in the engine object',
   verdictOf(/(^|[,{\s])recordCodexQuotaSignal\s*[,}]/.test(stdoutEngineLiteral + '}')), stdoutEngineLiteral.slice(0, 120));
 ok('…and passes getDeliver for the re-stash fallback', verdictOf(/getDeliver: \(\) => \{ try \{ return deliver; \} catch \{ return null; \} \}/.test(srv)));
 const ss = read('src/server/stdout/codex-events.js'); // S5: the codex-events consumer module
-ok('stdout/codex-events re-stashes on peer_message_result ok:false (a promised message is never silently lost), keeping the echoed label and path (kind, S3 verify F3)', gateOf(/peer_message_result' && msg\.payload\.ok === false && msg\.payload\.text/.test(ss)) && verdictOf(/stashFor\?\.\(cid, \{ source: 'agent', kind: msg\.payload\.kind \|\| null, fromName: msg\.payload\.fromName \|\| null, text: String\(msg\.payload\.text\)(?:, \.\.\.\(maybe \? \{ held: \{[^}]*\} \} : \{\}\))? \}\)/.test(ss)));
+ok('stdout/codex-events re-stashes on peer_message_result ok:false (a promised message is never silently lost), keeping the echoed label and path (kind, S3 verify F3) and the machine that let it in', gateOf(/peer_message_result' && msg\.payload\.ok === false && msg\.payload\.text/.test(ss)) && verdictOf(/stashFor\?\.\(cid, \{ source: 'agent', kind: msg\.payload\.kind \|\| null, fromName: msg\.payload\.fromName \|\| null, text: String\(msg\.payload\.text\), \.\.\.\(session\.host \? \{ letIn: session\.host \} : \{\}\)(?:, \.\.\.\(maybe \? \{ held: \{[^}]*\} \} : \{\}\))? \}\)/.test(ss)));
 // …and it reaches stashFor THROUGH the lazy ref rather than calling it (round
 // 3, reproduced): `deliverRef` is an mk() Proxy over a plain `{}` — truthy but
 // NOT callable — so the shipped `deliverRef()?.stashFor(...)` threw TypeError
