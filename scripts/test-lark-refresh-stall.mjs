@@ -639,7 +639,7 @@ console.log('\n④b r3: a dead refusal at the renew answers the waiting requests
     dead.add('rm');
     const m0 = hist.rm || 0;
     const agentP = tryAsync(() => eng.refresh('rm', 'rd-ops', { origin: 'agent' }));
-    for (let i = 0; i < 200 && !gates.rm; i++) await sleep(5);
+    for (let i = 0; i < 12000 && !gates.rm; i++) await sleep(5);
     const inFlight = !!gates.rm;
     const pressP = tryAsync(() => eng.refresh('rm', 'rd-ops', { origin: 'refresh' }));
     await sleep(20);
@@ -716,9 +716,9 @@ console.log('\n⑥ R5: a consent that lands on a dead sign-in is «signed in —
   await planRt('ur-D', 'revoked'); await planRt('ur-G', 'revoked'); await planRt('ur-T', 'revoked');
   const lines = []; const T0 = performance.now(); const ms = () => Math.round(performance.now() - T0);
   const log = { log: (s) => lines.push(`${ms()} ${s}`), warn: (s) => lines.push(`${ms()} ${s}`), error: (s) => lines.push(`${ms()} ${s}`) };
-  const depsOf = {};
+  const depsOf = {}, bearers = [];   // bearers: of each request that went out
   const registry = CH.createChannelRegistry();
-  registry.register({ ...lark.adapter, create: (rec, deps) => { depsOf[rec.id] = deps; return lark.adapter.create(rec, { ...deps, log, tokens: TOK[rec.id], resolveIntegration: () => CRED, fetch: viaLoopback }); } });
+  registry.register({ ...lark.adapter, create: (rec, deps) => { depsOf[rec.id] = deps; return lark.adapter.create(rec, { ...deps, log, tokens: TOK[rec.id], resolveIntegration: () => CRED, fetch: (url, init) => { bearers.push(String(new Headers((init && init.headers) || {}).get('authorization'))); return viaLoopback(url, init); } }); } });
   const userTodos = new UserTodoManager({ dataDir: dir, expirySweepMs: 0 });
   const frames = { ld: [], lg: [], lt: [], lc: [] };
   const openItems = (id) => (userTodos._state.items || []).filter((i) => i.action && i.action.type === 'channel-reauth' && i.action.adapterId === id && i.status === 'open').length;
@@ -726,7 +726,11 @@ console.log('\n⑥ R5: a consent that lands on a dead sign-in is «signed in —
     broadcast: (m) => { if (m && m.type === 'channels-updated' && m.digest && m.digest.adapters) for (const a of m.digest.adapters) if (frames[a.id]) frames[a.id].push({ t: ms(), item: (itemOf(a.id) || {}).status || null, open: openItems(a.id), authState: a.authState, authVerifying: a.authVerifying === true, authCause: a.authCause, authSince: a.authSince, line: CC.signinLineText(a, { t: tOf(zh) }) }); } });
   const rec = (id) => eng.adapterRecords().adapters.find((r) => r.id === id) || {};
   const itemOf = (id) => (userTodos._state.items || []).find((i) => i.action && i.action.type === 'channel-reauth' && i.action.adapterId === id) || null;
-  const settle = async (id, f) => { for (let i = 0; i < 200 && !f(rec(id)); i++) await sleep(25); await sleep(200); };
+  const stateOf = (f) => (f.authState === 'ok' ? (f.authVerifying ? 'verifying' : 'ok') : f.authState);
+  const upTo = async (stands) => { for (const by = performance.now() + 60000; !stands() && performance.now() < by;) await sleep(25); };   // a fact, or a minute (200 looks of 25 ms went on without it on a crowded machine)
+  /** until all of a scene's facts stand behind its landing `at`: the row's own mark, a frame that shows the state, the line (the mark is set before the disk has it, line and frame follow) — then a fifth of a second for what must NOT come behind them */
+  const settle = async (id, at, f, state, line = null) => { await upTo(() => f(rec(id)) && frames[id].slice(at.nF).some((x) => stateOf(x) === state) && (!line || lines.slice(at.nL).some((s) => s.includes(`] ${id}: `) && line.test(s)))); await sleep(200); };
+  const REFUSED = /was refused at its first request/, WORKS = /the sign-in works again/;
   try {
     await eng.pass('ld', { force: true }); await eng.pass('lg', { force: true }); await eng.pass('lt', { force: true }); await eng.pass('lc', { force: true });
     ok(gateOf(rec('ld').signinDead) && gateOf(rec('lg').signinDead) && gateOf(itemOf('ld')) && itemOf('ld').status === 'open', 'setup: both sign-ins dead (20064), their items open');
@@ -740,9 +744,9 @@ console.log('\n⑥ R5: a consent that lands on a dead sign-in is «signed in —
     // D: the NEW token the vendor refuses (99991663) at its first request
     const dl = await land('ld', { access_token: 'u-bad-D2', expiresAt: Date.now() + 2 * 3600e3, refresh_token: 'ur-D2', refreshExpiresAt: Date.now() + 7 * 86400e3, scopes: ['im:message'], openId: 'ou_ur-D', name: 'Owner ur-D', brand: 'feishu' });
     const atLanding = { item: (frames.ld[dl.nF] || {}).item || null, view: frames.ld[dl.nF] || null };
-    await settle('ld', (r) => r.signinDead);
+    await settle('ld', dl, (r) => r.signinDead, 'expired', REFUSED);
     const fD = frames.ld.slice(dl.nF);
-    const states = fD.map((f) => (f.authState === 'ok' ? (f.authVerifying ? 'verifying' : 'ok') : f.authState)).filter((s, i, a) => i === 0 || a[i - 1] !== s);
+    const states = fD.map(stateOf).filter((s, i, a) => i === 0 || a[i - 1] !== s);
     const dD = rec('ld').signinDead || {};
     ok(gateOf(atLanding.view) && atLanding.view.authState === 'ok' && gateOf(atLanding.view.authVerifying) && atLanding.view.line === '已登录 — 正在用第一个请求验证…' && atLanding.item === 'done',
       `the landing's own broadcast: the row green with the verifying word, the item resolved (${JSON.stringify(atLanding.view && { s: atLanding.view.authState, v: atLanding.view.authVerifying, line: atLanding.view.line })}, item ${atLanding.item})`);
@@ -756,8 +760,8 @@ console.log('\n⑥ R5: a consent that lands on a dead sign-in is «signed in —
       `the log is honest — «verifying» at the landing, never «works again», the refusal named: ${JSON.stringify(logD.filter((s) => /ld:/.test(s)).map((s) => s.slice(0, 110)))}`);
     // G: a NEW token that works — «works again» only after its first requests answered
     const gl = await land('lg', { access_token: 'u-good-G2', expiresAt: Date.now() + 2 * 3600e3, refresh_token: 'ur-G2', refreshExpiresAt: Date.now() + 7 * 86400e3, scopes: ['im:message'], openId: 'ou_ur-G', name: 'Owner ur-G', brand: 'feishu' });
-    await settle('lg', (r) => !r.signinVerifying && r.lastPass && r.lastPass.ok);
-    const fG = frames.lg.slice(gl.nF).map((f) => (f.authState === 'ok' ? (f.authVerifying ? 'verifying' : 'ok') : f.authState)).filter((s, i, a) => i === 0 || a[i - 1] !== s);
+    await settle('lg', gl, (r) => !r.signinVerifying && r.lastPass && r.lastPass.ok, 'ok', WORKS);
+    const fG = frames.lg.slice(gl.nF).map(stateOf).filter((s, i, a) => i === 0 || a[i - 1] !== s);
     const logG = lines.slice(gl.nL).map((s) => s.replace(/^\d+ /, '')).filter((s) => /lg:/.test(s));
     const iLand = logG.findIndex((s) => /a new sign-in landed — verifying/.test(s)), iWorks = logG.findIndex((s) => /the sign-in works again \(the first requests with the new sign-in went through\)/.test(s));
     ok(JSON.stringify(fG) === JSON.stringify(['verifying', 'ok']) && iLand >= 0 && iWorks > iLand && gateOf(rec('lg').lastPass) && rec('lg').lastPass.ok === true,
@@ -766,13 +770,13 @@ console.log('\n⑥ R5: a consent that lands on a dead sign-in is «signed in —
     // then L3 lands and the vendor refuses ITS first request: the verdict is L3's — `since` = L3's landing, the log names L3
     const tok3 = (at, rt) => ({ access_token: at, expiresAt: Date.now() + 2 * 3600e3, refresh_token: rt, refreshExpiresAt: Date.now() + 7 * 86400e3, scopes: ['im:message'], openId: 'ou_ur-T', name: 'Owner ur-T', brand: 'feishu' });
     const t2 = await land('lt', tok3('u-5xx-T2', 'ur-T2'));
-    await settle('lt', (r) => r.signinVerifying && r.lastPass && r.lastPass.ok === false);
+    await settle('lt', t2, (r) => r.signinVerifying && r.lastPass && r.lastPass.ok === false && r.lastPass.at >= r.signinVerifying.since, 'verifying');   // (the pass of THIS landing: the dead sign-in's own had failed too)
     const sinceL2 = Number((frames.lt[t2.nF] || {}).authSince) || null;
     const midT = { verifying: !!rec('lt').signinVerifying, dead: !!rec('lt').signinDead, code: rec('lt').lastPass && rec('lt').lastPass.code };
     await sleep(1100);
     const t3 = await land('lt', tok3('u-bad-T3', 'ur-T3'));
     const sinceL3 = Number((frames.lt[t3.nF] || {}).authSince) || null;
-    await settle('lt', (r) => r.signinDead);
+    await settle('lt', t3, (r) => r.signinDead, 'expired', REFUSED);
     const dT = rec('lt').signinDead || {};
     const logT = lines.slice(t3.nL).map((s) => s.replace(/^\d+ /, '')).filter((s) => /lt:/.test(s));
     ok(gateOf(midT.verifying) && !midT.dead && gateOf(sinceL2) && gateOf(sinceL3) && sinceL3 - sinceL2 >= 1000 && Number(dT.since) === sinceL3 && dT.cause === 'refused-at-first-use'
@@ -784,13 +788,12 @@ console.log('\n⑥ R5: a consent that lands on a dead sign-in is «signed in —
     TOK.lc.st.token = { ...tokenOf('ur-C', 2 * 3600e3), access_token: 'u-hold401-C' };
     const nC = frames.lc.length, lC = lines.length;
     const passC = eng.pass('lc', { force: true }).catch(() => null);
-    await sleep(300);
+    await upTo(() => bearers.some((b) => b.includes('u-hold401-C')));   // its request is out: held at the vendor from here on
     const c1 = await land('lc', { access_token: 'u-good-C1', expiresAt: Date.now() + 2 * 3600e3, refresh_token: 'ur-C1', refreshExpiresAt: Date.now() + 7 * 86400e3, scopes: ['im:message'], openId: 'ou_ur-C', name: 'Owner ur-C', brand: 'feishu' });
     await passC;
-    await settle('lc', (r) => !r.signinVerifying && r.lastPass && r.lastPass.ok);
+    await settle('lc', c1, (r) => !r.signinVerifying && r.lastPass && r.lastPass.ok, 'ok', WORKS);
     // the 2.369.428 proof's first-try red (主开发 r7321 / r7326): the flap is judged from the LANDING's own index, as «reopened» below — a
     // broadcast before the landing (any account's: every frame carries every row) truly says the dead sign-in; it is printed, never a flap
-    const stateOf = (f) => (f.authState === 'ok' ? (f.authVerifying ? 'verifying' : 'ok') : f.authState);
     const fPre = frames.lc.slice(nC, c1.nF).map(stateOf).filter((x, i, a) => i === 0 || a[i - 1] !== x);
     const fC = frames.lc.slice(c1.nF).map(stateOf).filter((x, i, a) => i === 0 || a[i - 1] !== x);
     const reopened = frames.lc.slice(c1.nF).some((f) => f.open > 0);

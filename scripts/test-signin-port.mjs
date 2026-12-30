@@ -208,7 +208,7 @@ ${refusedAlways ? "s.emit('error', { code: 'EADDRINUSE' }); //" : ''}s.listen({ 
     let begun = 0; mm.rcloneBin = () => { begun++; return S.bin; }; mm._killOrphanAuthorize = async () => [];   // asked once a start, at the start itself
     // each wait of the door for the number in this press, and how it ended (the door asks this very module); `inWait` acts once the first one stands
     const realOpenFor = LS.openFor, waits = [];
-    LS.openFor = (...a) => { const p = realOpenFor(...a), w = {}; waits.push(w); p.then((v) => Object.assign(w, { open: v.open, stopped: !!v.stopped }), () => { }); if (inWait) { const act = inWait; inWait = null; act(mm); } return p; };
+    LS.openFor = (...a) => { const p = realOpenFor(...a), w = {}; waits.push(w); p.then((v) => Object.assign(w, { open: v.open, stopped: !!v.stopped, still: farEnds(port).includes(EP) }), () => { }); if (inWait) { const act = inWait; inWait = null; act(mm); } return p; };
     let r = null, err = null, back = null;
     try {
       const p = mm.startDriveAuth({ backend: 'drive' }); if (during) onceRefused(mm, S, during, afterStarts);
@@ -222,6 +222,9 @@ ${refusedAlways ? "s.emit('error', { code: 'EADDRINUSE' }); //" : ''}s.listen({ 
     } finally { LS.openFor = realOpenFor; Cls.AUTH_PORT = keep.p; Cls.AUTH_PORT_WAIT_MS = keep.w; Cls.AUTH_URL_WAIT_MS = keep.u; }
   };
   const said = (r) => ({ ...r, words: r.words && r.words.slice(0, 120) });
+  /** Starts again that another program of this machine cost the press: a wait stands only behind a refusal, and where the look before it found the number open with our connection gone from the
+   *  system's table (`still`: it is there), whoever had it by the time the program had started was somebody else. A look that says «open» while ours stands is none of these: it is the door's own */
+  const strangers = ({ waits }) => waits.slice(1).filter((_, i) => waits[i].open === true && !waits[i].still).length;
   const src = fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8');
   const OLD = M.load('src/mounts.js', anchored(src, 'if (st.portTaken && again++ < MountManager.AUTH_AGAIN_MAX)', 'if (false)', 'door-as-released'), 'door-as-released').MountManager;
 
@@ -238,7 +241,7 @@ ${refusedAlways ? "s.emit('error', { code: 'EADDRINUSE' }); //" : ''}s.listen({ 
   mine.destroy();
 
   const named = await onOurs(() => dialled('localhost'), async (c, n) => { const r = await press(MountManager, c.port, `by-name-${n}`, { waitMs: 60000 }), given = c.sock.destroyed; await c.drop(); return { ...r, given }; },
-    (v) => !!v.url && !!v.token && v.starts === (LINUX ? 2 : 1) && (!LINUX || v.given));
+    (v) => !!v.url && !!v.token && v.starts - strangers(v) === (LINUX ? 2 : 1) && (!LINUX || v.given));
   ok(named.good === true, 'a connection of the hub dialled BY NAME on the number: it is given back and the sign-in starts again by itself — one press', said(named));
 
   // THE BOUND: a number open to every look and refused to the program each time (it can be taken again between the two) — three starts again, then its own words
@@ -268,7 +271,7 @@ else { const c = net.connect(Number(process.argv[3]), '127.0.0.1', () => console
   if (LINUX) {
     const asStays = ({ port, stays: v, heard }) => !v.url && v.code === 'sign_in_port_connection' && v.params.peer === `127.0.0.1:${EP}` && v.params.port === port && v.starts === 1 && !v.left && /connection of another process there \(to 127\.0\.0\.1:\d+\)/.test(v.words) && heard;
     const asOff = ({ off: v }) => !v.url && !v.code && /cancelled or started again/.test(String(v.error)) && v.waits.length === 1 && v.waits[0].stopped === true && v.begun === 1 && !v.left;
-    const asGoes = ({ goes: v }) => !!v.url && v.starts === 2 && !!v.token;
+    const asGoes = ({ goes: v }) => !!v.url && v.starts - strangers(v) === 2 && !!v.token;
     const x = await onOurs(() => other('dial'), async (o, n) => {
       const stays = await press(MountManager, o.port, `other-stays-${n}`);
       o.say('alive'); for (let i = 0; !/echo alive/.test(o.heard()) && i < 1000; i++) await nap(10);
@@ -287,7 +290,7 @@ else { const c = net.connect(Number(process.argv[3]), '127.0.0.1', () => console
         then: async (waits) => { for (let i = 0; waits.length < 2 && i < 3000; i++) await nap(10); o.say('reset'); two = await second; } });   // the first is answered while that connection stands; it ends once the second waits too
       await o.end();
       return { first, two };
-    }, ({ first, two }) => !first.url && !first.code && /cancelled or started again/.test(String(first.error)) && first.waits.length === 2 && first.waits[0].stopped === true && first.waits[1].open === true && !!two && !!two.url && first.begun === 3);
+    }, ({ first, two }) => !first.url && !first.code && /cancelled or started again/.test(String(first.error)) && first.waits.length - strangers(first) === 2 && first.waits[0].stopped === true && first.waits[1].open === true && !!two && !!two.url && first.begun - strangers(first) === 3);
     ok(y.good === true, 'a second press while the first waits: the first is answered at once and starts nothing more, the second goes on to its address', { first: said(y.first), two: y.two });
 
     const ending = await onOurs(() => other('dial'), async (o, n) => {

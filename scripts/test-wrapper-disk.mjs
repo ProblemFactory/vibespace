@@ -45,11 +45,11 @@ try {
   console.log('② THE FIGURES (bytes and synced writes a second)');
   {
     const REST = 500, WORK = 7, WRITE = 160;
-    const RING = Object.fromEntries(KINDS.map((k) => [k, Number(/const MAX_BUFFER = (\d+);/.exec(SRC[k])[1])]));
+    const RING = Object.fromEntries(KINDS.map((k) => [k, Number(/const MAX_BUFFER = (\d+);/.exec(SRC[k])[1])])), most = (k) => RING[k] + SJ.REWRITE_AFTER;
     /** `parts`: what this one chat does: at rest and at work here, an answer written in the part twin (Claude's in pieces is a chat of its own: its wrapper's timer is two seconds, and each part waits for it) */
     const one = async (kind, root, much = false, parts = ANSWERS ? ['full', 'write'] : ['rest', 'work']) => {
       const c = await start(kind, root), rows = {}, over = async (name, run) => { await sleep(60); const a = c.count(), t0 = Date.now(); await run(); await sleep(60); const b = c.count(), s = (Date.now() - t0) / 1000; rows[name] = { whole: Math.round((b.whole - a.whole) / s), behind: Math.round((b.behind - a.behind) / s), side: Math.round((b.side - a.side) / s), syncs: Math.round(10 * (b.syncs - a.syncs) / s) / 10 }; };
-      const calm = async () => { for (let was = '', at = Date.now(); ;) { const N = c.count(), sum = J([N.whole, N.behind, N.side]); if (sum !== was) { was = sum; at = Date.now(); } else if (Date.now() - at >= (kind === 'cc' ? 2200 : 1200)) return; await sleep(50); } };   // (nothing is on its way to the disk any more: its timer is two seconds there, one here)
+      const calm = async () => { for (let was = '', at = Date.now(), by = at + 60000; ;) { const N = c.count(), sum = J([N.whole, N.behind, N.side]); if (sum !== was) { was = sum; at = Date.now(); } else if (Date.now() - at >= (kind === 'cc' ? 2200 : 1200) && (much || text(c.buf).length <= most(kind) || Date.now() > by)) return; await sleep(50); } };   // (nothing is on its way to the disk any more: its timer is two seconds there, one here; a crowded machine's comes later, and a file that holds more than it may says that its whole write is still owed)
       const full = much || parts.includes('work') || parts.includes('full'); if (full) { c.ask({ fill: 300 }); await c.did('fill'); await calm(); } const size = text(c.buf).length; if (much) { await c.end(); return size; }   // a ring that is full, as after some hours, and 256 KB more
       for (let i = 0; full && i < 9 && text(c.buf).length > RING[kind]; i++) { c.ask({ fill: 9 }); await c.did('fill'); await calm(); }   // (a machine that took more than the timer's second for it may have a good part of those behind the whole file: its next one is not to fall into the figures)
       if (parts.includes('rest')) await over('rest', () => sleep(REST)); await c.turn(); await calm();
@@ -60,7 +60,7 @@ try {
     };
     const HERE = ANSWERS ? WRITERS : KINDS, old = tree(was), never = tree({ 'src/said-journal.js': anchored(SJ_SRC, 'const REWRITE_AFTER = 256 * 1024;', 'const REWRITE_AFTER = 1e9;', 'never whole again') }), writing = ANSWERS && Promise.all([one('cc', REPO, false, ['write']), one('cc', tree({ [WR.cc]: anchored(SRC.cc, "if (msg.type === 'stream_event') { LETTERS?.event(msg); return; }", "if (msg.type === 'stream_event') LETTERS?.event(msg);", 'the pieces go on') }), false, ['write'])]), poured = !ANSWERS && Promise.all(KINDS.map((k) => one(k, never, true))), all = await Promise.all(HERE.flatMap((k) => [one(k, old), one(k, REPO)])), T = Object.fromEntries(HERE.map((k, i) => [k, { before: all[2 * i], now: all[2 * i + 1] }])), kb = (n) => (n / 1024).toFixed(1);
     for (const k of HERE) for (const s of ['rest', 'work', 'write']) if (T[k].now[s]) { const f = (r) => `whole ${kb(r.whole)} + behind it ${kb(r.behind)} + side file ${kb(r.side)} KB/s, ${r.syncs} synced/s`; console.log(`  ${BACKEND[k].padEnd(11)} ${s.padEnd(5)} before: ${f(T[k].before[s])} · now: ${f(T[k].now[s])}`); }
-    const sum = (r) => r.whole + r.behind + r.side, most = (k) => RING[k] + SJ.REWRITE_AFTER, grew = await poured;
+    const sum = (r) => r.whole + r.behind + r.side, grew = await poured;
     if (!ANSWERS) {
     ok(KINDS.every((k, i) => T[k].now.size <= most(k) && T[k].now.size > RING[k] / 2 && grew[i] > most(k)), 'more than a megabyte poured into each: its file holds the ring and 256 KB at most; RED (never written whole again): it holds all of it', KINDS.map((k, i) => [k, T[k].now.size, most(k), grew[i]]));
     ok(KINDS.every((k) => sum(T[k].now.rest) === 0 && T[k].now.rest.syncs === 0), 'a chat at rest writes nothing', KINDS.map((k) => [k, T[k].now.rest]));
