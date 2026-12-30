@@ -161,6 +161,7 @@ const REKEY_HOLDERS = [
   row('mm', '_currentLine', 'cannot', 'the file line of the record being converted'),
   row('mm', '_currentTs', 'cannot', 'the time of the record being converted'),
   row('mm', '_stampTs', 'cannot', 'the time of the last record that carried one'),
+  row('mm', '_noTime', 'cannot', 'does the record being converted say no time'),
   row('mm', '_peerMsgIds', 'stable', 'peer notes\' own msg_ids, never a card id'),
   row('mm', '_handOvers', 'stable', 'by the number of a press that handed group messages over, never a card id'),
   row('mm', '_queuedMsgIds', 'stable', 'webui msgIds (the bubbles wearing a queued chip)'),

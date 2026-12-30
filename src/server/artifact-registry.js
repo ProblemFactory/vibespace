@@ -422,16 +422,17 @@ async function learnAbove(session, made, same) {
   const moved = Object.values(now).filter((r) => plain(r) !== plain(was[r.key]));
   if (!moved.length) return false;
   session._artifacts = now;
-  normalizers().settleLearned(session._normalizer, moved);
   persistSoon(session);
   tellChanged(session, { above: true });
+  await normalizers().settleLearned(session._normalizer, moved, (r) => (session._artifacts || {})[r.key], () => same() && stands(session));
   return true;
 }
 
 /** WHAT HELPERS WROTE THAT ENDED BEFORE A LIST WAS DRAWN, LEARNED BEHIND IT (row B-512b): `asks` = the records that ended them. By the same fold and the same merge: a file of that day is in the list of files with its counts, its
- *  card at its own moment among the cards (normalizers.js settleLearned), nothing opens by itself, and a file that was kept is not counted twice. Never rejects */
-async function learnHelpers(session, asks, same) {
-  try { return asks.length ? await learnAbove(session, { rows: {}, asks, whole: true }, same) : false; }
+ *  card at its own moment among the cards (normalizers.js settleLearned), nothing opens by itself, and a file that was kept is not counted twice. `own` = the rows of the list's own records, where none of these files is folded into
+ *  them: a file that the chat and a helper changed has the changes of both. Never rejects */
+async function learnHelpers(session, asks, same, own = {}) {
+  try { return asks.length ? await learnAbove(session, { rows: own, asks, whole: true }, same) : false; }
   catch (e) { deps.log.warn?.(`[artifacts] what earlier helpers wrote was not learned: ${(e && e.code) || 'an error'}`); return false; }
 }
 

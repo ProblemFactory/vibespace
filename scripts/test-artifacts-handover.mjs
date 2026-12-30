@@ -1012,7 +1012,7 @@ console.log('⑥ B-54e3: WHERE a helper\'s transcript is, is looked up OFF the h
 }
 console.log('⑦ row B-512b: a history that the hub keeps waits for no file of a helper\'s, and learns them behind its answer');
 {
-  const until = async (f) => { for (let i = 0; i < 2000 && !f(); i++) await new Promise((r) => setTimeout(r, 5)); return f(); };
+  const until = async (f, n = 2000) => { for (let i = 0; i < n && !f(); i++) await new Promise((r) => setTimeout(r, 5)); return f(); };
   REG._setHelperPrefetchMsForTest(60000);   // who waits is seen to wait
   let nth = 0;
   /** a helper nobody read yet that wrote one document, its transcript's read held → `how` opens over its records → { first: did it come while the read was held, then, file, cards, ops } */
@@ -1024,7 +1024,7 @@ console.log('⑦ row B-512b: a history that the hub keeps waits for no file of a
     try {
       const recs = [use(`toolu_B7${k}`, 'Agent', { description: `Late notes ${k}`, prompt: 'write it', subagent_type: 'general-purpose' }, 70), res(`toolu_B7${k}`, 72, 'written', { toolUseResult: { status: 'completed', agentId: id } }), use(`toolu_C7${k}`, 'Bash', { command: 'ls' }, 73)];
       let out = 'waits'; const w = how(recs, `B7-${k}`), done = w.open().then(() => { out = 'open'; }); await Promise.race([done, came.then(() => new Promise((r) => setTimeout(r, 400)))]); const first = out;   // (once its read has begun and is held)
-      go(); await done; const file = () => Object.values(w.rows() || {}).filter((r) => r.path === doc).map((r) => `w${r.writes} ${r.via && r.via.name}`).join(); if (first === 'open') await until(file);
+      go(); await done; const file = () => Object.values(w.rows() || {}).filter((r) => r.path === doc).map((r) => `w${r.writes} ${r.via && r.via.name}`).join(); if (first === 'open') await until(file, how === live ? 2000 : 40);   // (one that nobody tells is not waited for)
       return { first, file: file(), cards: w.list().filter((m) => m.noticeKind === 'artifact' && m.content[0].path === doc).length, ops: w.ops.map((o) => o.op).join(), told: w.ops[0] || {}, after: (w.list()[w.list().findIndex((m) => m.noticeKind === 'artifact') + 1] || {}).id, recs, w };
     } finally { go(); pageHeld = null; CLAUDE.helperFilesBehind = null; }
   };
@@ -1062,6 +1062,39 @@ console.log('⑦ row B-512b: a history that the hub keeps waits for no file of a
   const whole = await run(REG), half = await run(M.load('src/server/artifact-registry.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/artifact-registry.js'), 'utf8'), ' || runs.size > known) asks.push(rec);', ') asks.push(rec);', 'the start left out'), 'no-start'));
   N.setArtifactHelperSource(REG.helperOps, REG.helperPrefetch, REG.learnHelpers); REG.configure({ activeSessions: () => new Map(), log: quiet }); CLAUDE.helperFilesBehind = WORD;
   ok(whole.join() === '2,1' && half.join() === '1,0', 'a workflow\'s run: the record that started it goes along with its end, and of the third record nothing is asked; RED (the end alone): whose run it was is not known, and its files are never learned', { whole, half });
+  // WHERE ITS CARD IS LAID in a list that holds a record without a time, a turn's `init`, which the program says to its stream alone (round 1031): in front of that turn, or first of all; the file new to the chat, or kept with it from the start before
+  const text = (f) => fs.readFileSync(path.join(REPO, f), 'utf8'), MMF = 'src/message-manager.js', manager = (from, to, tag) => M.load(MMF, anchored(text(MMF), from, to, tag), tag).MessageManager;
+  const says = (s, words) => ({ type: 'user', uuid: `q${s}`, timestamp: T(s), cwd: CWD, sessionId: SID, message: { role: 'user', content: words } }), init = { type: 'system', subtype: 'init', session_id: SID, cwd: CWD, model: 'claude-opus-5-6', permissionMode: 'default', tools: [], mcp_servers: [], slash_commands: [], skills: [], plugins: [], output_style: 'default', claude_code_version: '2.1.335' };
+  let learnt = null;
+  /** a hub that has just started has read no helper's file */
+  const anew = (more = [], by = N) => { const tag = `anew-${++nth}`, reg = M.load(REGS, more.reduce((t, [a, b]) => anchored(t, a, b, tag), text(REGS)), tag, { same: !more.length }); reg.configure({ activeSessions: () => new Map(), log: quiet }); for (const n of new Set([N, by])) n.setArtifactHelperSource(reg.helperOps, reg.helperPrefetch, (...a) => (learnt = reg.learnHelpers(...a))); };
+  const opened = async (recs, name, rows = null, by = N) => { learnt = null; const w = live(recs, name); w.s._artifacts = rows; await by.rebuildHistory(w.s, name, recs); await learnt; return w; };
+  const placed = async (lead, kept, MM = null) => {
+    const k = ++nth, id = `b7${k}`, doc = `${CWD}/placed-${k}.md`, name = `Notes ${k}`, was = N.NORMALIZERS.claude, seen = (w) => w.list().map((m) => m.noticeKind || m.toolName || m.role).join(' ');
+    agent(SUB, id, { agentType: 'general-purpose', description: name, toolUseId: `toolu_B7${k}` }, [side(id, `toolu_L7${k}`, 'Write', { file_path: doc, content: '# notes\n' }, 71)]);
+    const recs = [...(lead ? [init] : []), says(60, 'good morning'), use(`toolu_A7${k}`, 'Read', { file_path: `${CWD}/a.txt` }, 61), res(`toolu_A7${k}`, 62), ...(lead ? [] : [init]), says(69, 'have it written'), use(`toolu_B7${k}`, 'Agent', { description: name, prompt: 'write it', subagent_type: 'general-purpose' }, 70), res(`toolu_B7${k}`, 72, 'written', { toolUseResult: { status: 'completed', agentId: id } }), use(`toolu_C7${k}`, 'Bash', { command: 'ls' }, 73)];
+    if (MM) N.NORMALIZERS.claude = MM;
+    try { anew(); const first = await opened(recs, `B7-${k}`, kept ? AF.apply({}, { op: 'write', path: doc, host: '', at: Date.parse(T(72)), by: 'agent', id: `toolu_L7${k}`, via: { kind: 'subagent', name } }).rows : null), next = await opened(recs, `B7-${k}-next`); return [seen(first), seen(next)]; } finally { N.NORMALIZERS.claude = was; }
+  };
+  const MID = 'user Read system user Agent artifact Bash', LEAD = 'system user Read user Agent artifact Bash', all = async (MM) => [await placed(false, false, MM), await placed(false, true, MM), await placed(true, false, MM), await placed(true, true, MM)];
+  const good = await all(), clock = await all(manager('!this._heardNow(emit) ? this._stampTs : 0', '0', 'the-clock')), begins = await all(manager('this._stampTs = first ? new Date(first.timestamp).getTime() : 0;', 'this._stampTs = 0;', 'no-begin'));
+  ok(JSON.stringify(good) === JSON.stringify([[MID, MID], [MID, MID], [LEAD, LEAD], [LEAD, LEAD]]), 'the card stands behind the call whose helper wrote the file, at the place of the next load, wherever a record without a time stands above it', good);
+  ok(clock.every(([a, b], i) => a !== b && b === (i < 2 ? MID : LEAD) && a.indexOf('artifact') < a.indexOf('system')) && JSON.stringify(begins.slice(0, 2)) === JSON.stringify(good.slice(0, 2)) && begins.slice(2).every(([a, b]) => a.startsWith('artifact system') && b === LEAD), 'RED (such a record wears the time of the reading): the card stands above it, turns too high; RED (at the list\'s begin alone)', { clock, begins });
+  // THE COUNTS of a file that the chat and its helper both changed: of both, as at the load that has read the helper's file; and the same where the row was kept, or the helper's file was read before
+  const shared = async (more = [], by = N) => {
+    const k = ++nth, id = `b7${k}`, doc = `${CWD}/shared-${k}.md`, name = `Edits ${k}`, edit = (n) => ({ file_path: doc, old_string: `a${n}`, new_string: `b${n}` }), counts = (w) => Object.values(w.rows()).filter((r) => r.path === doc).map((r) => `w${r.writes} e${r.edits}`).join();
+    agent(SUB, id, { agentType: 'general-purpose', description: name, toolUseId: `toolu_B7${k}` }, [1, 2, 3].map((n) => side(id, `toolu_L7${k}${n}`, 'Edit', edit(n), 70 + n)));
+    const recs = [use(`toolu_D7${k}`, 'Write', { file_path: doc, content: 'a1 a2 a3' }, 60), res(`toolu_D7${k}`, 61), use(`toolu_E7${k}`, 'Edit', edit(4), 62), res(`toolu_E7${k}`, 63), use(`toolu_F7${k}`, 'Edit', edit(5), 64), res(`toolu_F7${k}`, 65), use(`toolu_B7${k}`, 'Agent', { description: name, prompt: 'edit it', subagent_type: 'general-purpose' }, 70), res(`toolu_B7${k}`, 79, 'done', { toolUseResult: { status: 'completed', agentId: id } })];
+    anew(more, by); const first = await opened(recs, `B7-${k}`, null, by), next = await opened(recs, `B7-${k}-next`, null, by), kept = structuredClone(first.rows());
+    anew(more, by); return [first, next, await opened(recs, `B7-${k}-kept`, kept, by)].map(counts).join(' · ');
+  };
+  const sums = await shared(), larger = await shared([['{ rows: own, asks, whole: true }', '{ rows: {}, asks, whole: true }']]), twice = await shared([], M.load('src/normalizers.js', anchored(text('src/normalizers.js'), 'own: derive.alone() ? mm.derivedArtifacts : {}', 'own: mm.derivedArtifacts', 'added-twice'), 'added-twice'));
+  ok(sums === 'w1 e5 · w1 e5 · w1 e5' && larger.startsWith('w1 e3 · w1 e5') && twice.startsWith('w1 e5 · w1 e8'), 'a file that the chat wrote and changed twice, and its helper three times, has five changes at a hub\'s first look, at the next load and at a start that kept them; RED (the larger of the two): three; RED (added where the helper\'s file is in the rows): eight', { sums, larger, twice });
+  // …and the cards are laid with a turn of the loop between them, onto a list that still stands
+  const mm = N.createMessageManager('claude', 'B7-pace'), docs = [70, 71, 72].map((s) => Object.values(AF.apply({}, { op: 'write', path: `${CWD}/pace-${s}.md`, host: '', at: Date.parse(T(s)), by: 'agent' }).rows)[0]); mm.convertHistory([says(60, 'one'), says(90, 'two')]); let left = 2; const real = Date.now;
+  try { let t = real(); Date.now = () => (t += 25); await N.settleLearned(mm, docs, (r) => r, () => --left > 0); } finally { Date.now = real; }
+  ok(mm.messages.map((m) => m.noticeKind || m.role).join(' ') === 'user artifact user', 'a list that is another one by the next turn of the loop gets no more of them', mm.messages.map((m) => m.noticeKind || m.role));
+  N.setArtifactHelperSource(REG.helperOps, REG.helperPrefetch, REG.learnHelpers); REG.configure({ activeSessions: () => new Map(), log: quiet }); CLAUDE.helperFilesBehind = WORD;
   REG._setHelperPrefetchMsForTest(2000);
 }
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} — ${pass} passed, ${fail} failed`);

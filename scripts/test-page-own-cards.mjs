@@ -206,7 +206,7 @@ try {
     ok(plain.off.length === 0 && plain.order.length === 0 && plain.astray.length === 0 && plain.laid > 300, 'a card between any two records: once, on one of the two pages or in the list, in the whole load\'s order', plain);
     const same = await over(minutes(N_LINES), minutes(N_LINES));
     ok(same.off.length === 0 && same.order.length === 0 && same.astray.length === 0, 'a card of the very moment of a record: once, on the side of it the whole load gives it', same);
-    const bare = minutes(N_LINES).map((t, i) => ([3, 4, 5, 9, 11].includes(i) ? null : t)), none = await over(bare, mid, (m) => m.noticeKind !== 'artifact');   // the whole load itself lays a deliverable above a record of no time, whose card wears the time of the reading (AF.timeSlot)
+    const bare = minutes(N_LINES).map((t, i) => ([3, 4, 5, 9, 11].includes(i) ? null : t)), none = await over(bare, mid);
     ok(none.off.length === 0 && none.order.length === 0 && none.astray.length === 0, 'records that say no time, at a page\'s edge too: once, before the next record that says one', none);
     // a resume after a clock was set back: the times fall by an hour in the middle and climb again
     const back = minutes(N_LINES).map((t, i) => (i >= 6 ? t - 60 * MIN : t)), fell = await over(back, [...mid, ...mid.map((t) => t - 60 * MIN)]);

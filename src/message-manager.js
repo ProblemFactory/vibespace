@@ -1403,11 +1403,13 @@ class MessageManager extends MessageWindow {
   /** …and from the records of this conversion, before the first is drawn (rewind-cut.js pressesAmong); the moments are dropped at its end. → the cuts to come */
   readPresses(records) { const r = pressesAmong(records, this._rewindPresses, { tail: this.recordsFromStart === false }); this._rewindPresses = r.presses; this._rewindMoments = r.moments; return r.cuts; }
   rewindMoment(raw) { return (this._rewindMoments && this._rewindMoments.get(raw)) || null; }
-  /** a record's own time. A rewind's row and the CLI's answer say none: their press's, else (a history) the last stamped record's, never the time of the reading */
+  /** a record's own time. A rewind's row, the CLI's answer and what the program says to its stream alone (a turn's `init`, a hook's word) say none: a rewind's is its press's; else, in a history, the last stamped record's (at the
+   *  list's begin the first one's, _listBegins), never the time of the reading: a card that wears a later time than all behind it draws whatever is laid by its time above itself (src/artifacts.js timeSlot; round 1031) */
   _recordTs(raw, emit) {
+    this._noTime = !raw.timestamp;
     if (raw.timestamp) return (this._stampTs = new Date(raw.timestamp).getTime());
-    const press = this.rewindMoment(raw), rewinds = raw.type === 'last-prompt' || (raw.type === 'control_response' && String(raw.response && raw.response.request_id).startsWith(REWIND_REQUEST_PREFIX));
-    return (press ? press.at : rewinds && !this._heardNow(emit) ? this._stampTs : 0) || Date.now();
+    const press = this.rewindMoment(raw);
+    return (press ? press.at : !this._heardNow(emit) ? this._stampTs : 0) || Date.now();
   }
   /** where the presses' messages stand, one look over the cards for a whole settle: {at, slot = the place of the message taken back (Infinity: none that was)}; one
    *  that lies before this view is at -1, where the rewind's own line says so */
@@ -1502,6 +1504,7 @@ class MessageManager extends MessageWindow {
    *  older lines, said by its reader): then all in view above the press goes, by the far cut's own words. A LIST WITH NO ROW OF ZEROS HAS NO CHAIN, but for one that goes on: at its
    *  end the first row written after a press may wait for them, and what is drawn below it is counted (`_backAt`) */
   _listBegins(records, goesOn = false) {
+    if (!this._stampTs) { const first = (records || []).find((r) => !!r && !!r.timestamp); this._stampTs = first ? new Date(first.timestamp).getTime() : 0; }   // (_recordTs: a chat begins with an `init`)
     if (!this._chain && (goesOn || this._follow || (records || []).some(saysNoLeaf))) this._chain = new Chain();
     if (!this._queuePublished) this._queuePublished = (records || []).some((r) => !!r && r.type === 'queue_changed');   // a list that holds the queue's word comes from a wrapper that publishes it: where a message's «queued» stands above that word (a ring cut short, a list drawn from a clear on), it is a mark on its card, not a line of its own
   }
@@ -2248,7 +2251,7 @@ class MessageManager extends MessageWindow {
     delete ti.waits;
     if (closedBy) ti.closedBy = closedBy;
     if (!(Number(ti.endedAt) > 0)) {
-      const at = this._replayAt != null ? this._replayAt : (this._heardNow(emit) ? Date.now() : this._currentTs);
+      const at = this._replayAt != null ? this._replayAt : (this._heardNow(emit) || this._noTime ? Date.now() : this._currentTs);   // (an end the ring tells has no time: what stood before it is too early, and a touch made since would find its producer ended)
       if (Number(at) > 0) ti.endedAt = Number(at);
     }
     if (emit) this._emit({ op: 'edit', id: m.id, fields: { taskInfo: ti } });
@@ -2326,7 +2329,7 @@ class MessageManager extends MessageWindow {
     const taskMsg = this._taskMsgFor(call || null, task || null);
     if (!taskMsg) this._endHeldAsks(task || null, call || null, status, emit);   // B-54e3 unit 6
     for (const m of this._endedCards(taskMsg, task ? this._taskMsgFor(null, task) : null)) {
-      this._told(m, this._currentTs);
+      this._told(m, this._noTime ? Date.now() : this._currentTs);
       // a level-set close (`finished`, closedBy 'level') is a guess the real outcome overwrites
       if (!m?.taskInfo || (m.taskInfo.status !== 'running' && m.taskInfo.closedBy !== 'level')) continue;
       if (summary) m.taskInfo.summary = summary.slice(0, 200);

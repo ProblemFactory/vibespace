@@ -1288,9 +1288,13 @@ await section('⑩', async () => {
   const noBgFact = copy('producer-fact', ' || !!(ti && ti.backgrounded === true),', ',');
   const [nl, nr] = bindBoth(noBgFact, MessageManager);
   ok(gateOf(eq(nl.A.by, { npm: 3 })) && verdictOf(eq(nr.A.by, { npm: 3 })), 'CONTROL the harness\'s background fact unread (r3\'s view: run_in_background only): the backgrounded helper\'s reads land on the lone npm test, live and rebuilt');
-  const liveEnd = copy('live-end', '      const at = this._replayAt != null ? this._replayAt : (this._heardNow(emit) ? Date.now() : this._currentTs);', '      const at = this._replayAt != null ? this._replayAt : (this._heardNow(emit) ? 0 : this._currentTs);', 'src/message-manager.js', MMS);
+  const liveEnd = copy('live-end', '      const at = this._replayAt != null ? this._replayAt : (this._heardNow(emit) || this._noTime ? Date.now() : this._currentTs);', '      const at = this._replayAt != null ? this._replayAt : (this._heardNow(emit) ? 0 : this._currentTs);', 'src/message-manager.js', MMS);
   const [ll, lr] = bindBoth(T, liveEnd.MessageManager);
   ok(gateOf(eq(ll.B, { by: {}, notes: { 'note:turn': 3 }, unbound: 0 })) && verdictOf(eq(lr.B.by, { py: 3 })), 'CONTROL no end written on the live road (r3: only the transcript closer): live the ended helper still lingers — the python script\'s reads go to the note while the rebuilt chat binds them to it');
+  // …and one that only the output ring tells, to a rebuild: its frame says no time, the record before it one that is too early, so the producer is there until the list is read (row B-512b)
+  const ringEnd = (MM) => { const realNow = Date.now; Date.now = () => PB + 90_000; try { const mm = new MM('s-fixture'); mm.convertHistory([prompt, agentUse, started, ack, pSaid(5000), notified]); return mm.messages.find((m) => m.toolCallId === 'toolu_agent_1').taskInfo.endedAt - PB; } finally { Date.now = realNow; } };
+  const early = copy('ring-end', '(this._heardNow(emit) || this._noTime ? Date.now() : this._currentTs);', '(this._heardNow(emit) ? Date.now() : this._currentTs);', 'src/message-manager.js', MMS);
+  ok(ringEnd(MessageManager) === 90_000 && ringEnd(early.MessageManager) === 5000, 'an end that the output ring alone tells a rebuild is seen as the list is read; RED (the last stamped record\'s time): it would lie before what the helper did last', { now: ringEnd(MessageManager), early: ringEnd(early.MessageManager) });
   const textMark = copy('entered-turn', "      if (m.role !== 'user' || !m.webuiMsgId || ", "      if (m.role !== 'user' || ", 'src/message-manager.js', MMS);
   const sw2 = swOf(textMark.MessageManager);
   ok(gateOf(sw2.opener) && sw2.opener.midTurn === true && verdictOf(eq(sw2.turns, [0])), 'CONTROL a queued_command that marks the newest same words (r3): the rebuilt opener «continue» loses its turn — turns [0]');
