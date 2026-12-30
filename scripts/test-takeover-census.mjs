@@ -297,6 +297,7 @@ export const CENSUS = [
   ['window-share.js', 'input', 'control', 'the wake / hold checkboxes'],
   ['window-share.js', 'textarea', 'text', 'the share note'],
   ['window.js', 'canvas', 'none', 'the chip text measure'],
+  ['window.js', 'contenteditable', 'none', 'a selector alone: do the marked words of a window that goes out of sight stand in a box (`_marksOf`)'],
   ['xpra-view.js', 'textarea', 'picture', 'the xpra pane\'s IME textarea'],
   ['xpra-view.js', 'canvas', 'picture', 'the xpra pane\'s windows'],
   // lane takeover-surface-census (the .323 base red, measured at int324): the surfaces the .313–.323 lanes grew, none classed the day
