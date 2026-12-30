@@ -128,7 +128,8 @@ const args = process.argv.slice(2);
 if (args.includes('--version') || args[0] === '-v') { process.stdout.write('2.1.281 (Claude Code)\\n'); process.exit(0); }
 if (!args.includes('--output-format')) fs.appendFileSync(ROOT + '/stub-env.ndjson', JSON.stringify({ pid: process.pid, args, api: !!process.env.VIBESPACE_API, token: !!process.env.VIBESPACE_SESSION_TOKEN }) + '\\n');
 if (!args.includes('--output-format')) { setInterval(() => {}, 1e6); return; }
-const SID = args.includes('--resume') ? args[args.indexOf('--resume') + 1] : 'e2e00000-0000-4000-8000-' + String(process.pid).padStart(12, '0'); // a resume keeps its conversation id (§16)
+const named = ['--resume', '--session-id'].find((f) => args.includes(f)); // a chat keeps its id: brought back, or started again under it where nothing was said in it yet (§16, row B-853f)
+const SID = named ? args[args.indexOf(named) + 1] : 'e2e00000-0000-4000-8000-' + String(process.pid).padStart(12, '0');
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 setTimeout(() => out({ type: 'system', subtype: 'init', session_id: SID, cwd: process.cwd(), model: 'claude-fable-5', apiKeySource: 'none', tools: [], mcp_servers: [], permissionMode: 'default' }), 50);
 let buf = '';
