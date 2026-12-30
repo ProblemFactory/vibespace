@@ -449,7 +449,8 @@ async function streamVerb() {
     if (!end) { printRefusal({ code: 'stream_unreadable', error: `the pictures stand in ${path.dirname(first.file)}, a folder in this machine's memory, and this command cannot read it (${e.code || e.message}): it seems to run inside a sandbox that hides it` }); bye(1); }
   }
   if (link && pics) { const no = linkTo(first.file, link.path, shared); if (no) { printRefusal(no); return closing(1, no.code); } }
-  const shapeOf = (p) => ({ stream: first.handle, format: shared === undefined ? first.format : 'shared', w: p.w, h: p.h, ...(shared === undefined ? (p.form === PIC.BGRX ? { bytes: p.w * p.h * 3 } : {}) : { pixels: 'BGRX', file: shared }), scale: p.scale, x: p.x, y: p.y, fps: first.fps, picture: p.n, time_ns: Number(p.at) });
+  const nth = () => (shared === undefined ? { frame: sent.n + 1 } : {});   // which one in the pipe: `picture` counts those taken, and a slow reader is not given all
+  const shapeOf = (p) => ({ stream: first.handle, format: shared === undefined ? first.format : 'shared', w: p.w, h: p.h, ...(shared === undefined ? (p.form === PIC.BGRX ? { bytes: p.w * p.h * 3 } : {}) : { pixels: 'BGRX', file: shared }), scale: p.scale, x: p.x, y: p.y, fps: first.fps, ...nth(), picture: p.n, time_ns: Number(p.at) });
   const lost = (e) => (e && (e.code === 'EPIPE' || e.code === 'ECONNRESET') ? closing(0) : failed('the pictures could not be written', e));   // its reader has what it wanted: the end, as asked; anything else is none
   out.on('error', lost);
   const put = (b) => (out._type === 'fs' ? (() => { try { for (let k = 0; k < b.length;) k += fs.writeSync(1, b, k); } catch (e) { lost(e); } })() : new Promise((r) => out.write(b, r)));   // (a file: node's own stream drops the rest of a write the disk took half of)
@@ -460,7 +461,7 @@ async function streamVerb() {
     for (let p; !closed && (p = pics.newest(sent.last, shared === undefined));) {
       sent.last = p.n;
       const shape = [p.w, p.h, p.scale, p.x, p.y].join();
-      if (shape !== sent.shape) { if (tell(shapeOf(p))) sent.shape = shape; } else if (opt['--times']) tell({ picture: p.n, time_ns: Number(p.at) }, 8192);   // (where nobody reads: the many are left out first, a size is said again with the next picture)
+      if (shape !== sent.shape) { if (tell(shapeOf(p))) sent.shape = shape; } else if (opt['--times']) tell({ ...nth(), picture: p.n, time_ns: Number(p.at) }, 8192);   // (where nobody reads: the many are left out first, a size is said again with the next picture)
       if (shared !== undefined) continue;
       let b = p.buf.subarray(0, p.bytes);
       if (p.form === PIC.BGRX) { const size = p.w * p.h * 3; if (bare.length !== size) bare = Buffer.allocUnsafeSlow(size); b = bareFrame(p, first.format === 'rgb', bare); }

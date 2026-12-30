@@ -457,7 +457,7 @@ counts where the link points), and so is an `--out` that is itself a symbolic
 link or sits in a directory that does not exist (**`out_unusable`**). A
 refused `--out` captures nothing.
 
-**A PNG, and now and then a JPEG.** A picture takes 0.2 to 0.3 s. One whose PNG
+**A PNG, and now and then a JPEG.** A picture takes 0.3 to 0.5 s. One whose PNG
 would pass 3.75 MB (a photo, a game, a video at full size) comes as a `.jpg`
 instead, because many readers of pictures refuse a larger file; the CLI says so
 and how large the PNG would be. The pixels are where they were, so `--at` works
@@ -483,7 +483,7 @@ was done. Try again once; if it stays so, ask the user to open the window
 
 **`screenshot` is for you to look once. `stream` is for a program you wrote or started**: one that follows a game, a video, a
 progress bar, a chart, and decides many times a second. Do not take screenshots in a loop (each is a new process and a file:
-3 to 5 a second at most), and do not read a stream yourself picture by picture. The picture is exactly the one
+2 to 4 a second at most), and do not read a stream yourself picture by picture. The picture is exactly the one
 `screenshot` gives (the main window and what the app draws over it, or one window by its own handle), and a new one comes
 **whenever the window has changed**, at most `--fps` a second (default 30, up to 60; a higher number also shortens the wait).
 The first one comes at once; a window that stands still sends no more. Your program too slow? It gets the **newest** picture, never a queue.
@@ -491,50 +491,68 @@ The first one comes at once; a window that stands still sends no more. Your prog
 There are two ways, one stream a window at a time (`stream_open`), three on the machine (`stream_cap`):
 
 **On stdout**, nothing between the pictures: `--format mjpeg` (whole JPEGs one behind the other, what
-`ffmpeg -f mjpeg -i -` and OpenCV's `VideoCapture("pipe:0", cv2.CAP_FFMPEG)` read; also what you get when you say only `--for`), or `--format bgr` / `rgb` (bare frames of `w*h*3` bytes). Pipe it:
+`ffmpeg -f mjpeg -i -` and OpenCV's `VideoCapture("pipe:0", cv2.CAP_FFMPEG)` read; also what you get when you say only `--for`),
+or `--format bgr` / `rgb` (bare frames of `w*h*3` bytes). Pipe it:
 
 ```python
-# vibespace-window stream da-1 --format bgr --info size.jsonl | python3 this.py      (frames for OpenCV / numpy)
-import json, sys, time, numpy as np
-def size():                                        # the last line of --info: {"w", "h", "scale", "x", "y", "picture", …}
-    return [q for q in map(json.loads, open("size.jsonl")) if "stream" in q][-1]
-first = sys.stdin.buffer.peek(1); q = size(); w, h = q["w"], q["h"]
-while True:
-    b = sys.stdin.buffer.read(w * h * 3)
-    if len(b) < w * h * 3: break                   # the stream ended
+# vibespace-window stream da-1 --format bgr --info /tmp/da-1.size | python3 this.py      (frames for OpenCV / numpy)
+import json, sys, numpy as np
+pipe, n, info, sizes = sys.stdin.buffer, 0, None, []
+while pipe.peek(1):                                                 # a picture begins (b"" = the stream ended)
+    n += 1; info = info or open("/tmp/da-1.size")
+    sizes += [s for s in map(json.loads, info) if "w" in s]         # each new size has a line, there before its first picture
+    while sizes and sizes[0]["frame"] <= n: q = sizes.pop(0)        # the size of THIS picture, the n-th in the pipe
+    w, h = q["w"], q["h"]; b = pipe.read(w * h * 3)
+    if len(b) < w * h * 3: break                                    # the stream was cut in the middle of one
     frame = np.frombuffer(b, np.uint8).reshape(h, w, 3)
     # … decide, then act beside it: vibespace-window click da-1 --at X,Y  with  X = int(q["x"] + px / q["scale"])
 ```
 
-**In memory** (`--shared <file>`): the newest picture always stands there, your program maps it, nobody copies anything through
-a pipe. The quickest way, and the one for a program that looks when IT wants to. `<file>` is a link that is there while the
-stream runs, a new name (one that a running stream has is refused: `out_unusable`); start it in the background and wait for it:
+A clip of ten seconds (the clock is told, because a picture comes only when something changed):
+
+```
+vibespace-window stream da-1 --for 10 | ffmpeg -use_wallclock_as_timestamps 1 -f mjpeg -i - -vf "crop=trunc(iw/2)*2:trunc(ih/2)*2" -pix_fmt yuv420p clip.mp4
+```
+
+**In memory** (`--shared <file>`): the newest picture always stands there and your program maps it. The one for a program that
+looks when IT wants to, and the quickest for a large window. `<file>` is a link that is there while the stream runs, a new name
+(one that a running stream has is refused: `out_unusable`); start it in the background and wait for it:
 
 ```python
-# vibespace-window stream da-1 --shared /tmp/da-1.live &      (then, in python:)
-import time, numpy as np
+# vibespace-window stream da-1 --shared /tmp/da-1.live 2>/tmp/da-1.said &      (then, in python:)
+import os, sys, time, numpy as np
+for _ in range(500):                                            # it is there with the first picture, as a rule after 0.2 s
+    if os.path.exists("/tmp/da-1.live"): break
+    time.sleep(0.02)
+else: sys.exit(open("/tmp/da-1.said").read())                   # refused: the command said why
 m = np.memmap("/tmp/da-1.live", np.uint8, "r"); seq = m[16:24].view("<u8")
 slots, step = int(m[24:28].view("<u4")[0]), int(m[32:40].view("<u8")[0])
 REC = np.dtype("<u8,<u8,<u4,<u4,<u4,<u4,<u8,<f8,<i4,<i4,<u8")   # sequence, time ns, w, h, stride, form, bytes, scale, x, y
 def newest(last=0):                                             # waits for a picture newer than `last`; None = the stream ended
     while True:
         s = int(seq[0])
-        if s == 0 and last: return None
-        if s in (0, last): time.sleep(0.001); continue
+        if s == 0: return None
+        if s == last: time.sleep(0.001); continue
         r = m[64 + 64 * (s % slots):][:64].view(REC)[0]; w, h, stride = int(r[2]), int(r[3]), int(r[4]); at = 4096 + step * (s % slots)
-        frame = m[at:at + stride * h].reshape(h, stride // 4, 4)[:, :w, :3].copy()      # BGR, as OpenCV has it
-        if int(seq[0]) == s: return s, int(r[1]), frame         # the same sequence before and after: a whole picture
+        b = m[at:at + stride * h].copy()                        # all of it at once: the quickest copy (one with a cut in it is ten times slower)
+        if 0 < int(seq[0]) < s + slots - 1:                     # its place was not begun again meanwhile: a whole picture
+            return s, int(r[1]), b.reshape(h, stride // 4, 4)[:, :w, :3]      # BGR, as OpenCV has it (.copy() it before you draw on it)
 ```
 
 * **The size, the scale, the origin** are one line of JSON on **stderr** (or `--info <file>`), at the start and at each change of
-  size: `{"stream":"da-1","format":"bgr","w":960,"h":540,"bytes":1555200,"scale":0.5,"x":0,"y":0,"fps":30,"picture":1,"time_ns":…}`.
-  With `--times` every other picture has a short line too (its number and when it was taken). A menu that opens past the
-  window's edge makes the picture larger for that while, as in a screenshot: a `bgr` reader must take the new size from the new
-  line's `picture` on. **Give `--region x,y,w,h`** (pixels of the screenshot) and the size never changes; it is also less to
-  read. `--max-side N` makes the longer side N pixels at most.
+  size: `{"stream":"da-1","format":"bgr","w":960,"h":540,"bytes":1555200,"scale":0.5,"x":0,"y":0,"fps":30,"frame":1,"picture":1,"time_ns":…}`.
+  `frame` counts the pictures in the pipe: this size begins with that one (`picture` counts those that were taken; a slow
+  reader is not given all). With `--times` each picture has a line, its number and when it was taken. Write whole paths: a
+  relative `--info` or `--shared` is under your session's directory, as with `--out`, not where your shell stands.
+* **The size changes while you read**: when the user opens the window (it takes the size of their pane) or resizes the pane, and
+  for as long as a menu is open past the window's edge, as in a screenshot. A reader of `bgr` / `rgb` must follow it, as the one
+  above does; JPEGs carry their own size. With `--region x,y,w,h` (pixels of the screenshot) the pictures keep one size and are
+  less to read, but the program's content still moves under it, and what the window no longer covers is black. `--max-side N`
+  makes the longer side N pixels at most.
 * **Acting beside it.** `click --at`, `key`, `type` and `scroll` work as always while the stream runs. A point `px,py` of a cut
   or smaller picture is `x + px / scale`, `y + py / scale` in the screenshot, by the line's own numbers: that is what
-  `--at` takes.
+  `--at` takes. An act is a command of its own and takes 0.1 to 0.2 s: 5 to 10 a second at most. Start it beside your reader
+  (`subprocess.Popen`), not inside its loop, or it sees nothing meanwhile.
 * **It ends** with its command (stop it, or close the pipe: exit 0), after `--for <seconds>`, or when something ends it for you:
   **exit code 4** and the reason on stderr (exit 1 = refused before it began, or what it writes to took no more, a full disk;
   2 = an option it does not have, or a bare `stream <handle>`: say `--format` or `--for`). `window_paused`: the user took the window over (or types into it from the

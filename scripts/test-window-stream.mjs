@@ -137,7 +137,14 @@ const gone = (c, ms) => Promise.race([new Promise((q) => c.once('exit', (code) =
 const still = async (w) => { w.size = { w: 1200, h: 800 }; const c = w.cli(['da-1', '--format', 'bgr', '--fps', '60']); await w.begun(c); c.stdout.pause(); await sleep(150); const kb = () => Number(/VmRSS:\s+(\d+)/.exec(fs.readFileSync(`/proc/${c.pid}/status`, 'utf8'))[1]); const a = kb(); await sleep(500); const b = kb(); w.E.takeover({ handle: 'da-1', viewerId: 'v1' }); const e = await gone(c, 700); if (!e) endOwn(c, 'the command'); c.stdout.resume(); await c.over; return { e, grew: b - a, err: c.err }; };
 /** a stderr nobody reads, 1.5 KB short of full from the start: do the pictures go on, and is the takeover heard? */
 const mute = async (w) => { const f = path.join(w.base, 'mute'); execFileSync('mkfifo', [f]); const fd = fs.openSync(f, fs.constants.O_RDWR | fs.constants.O_NONBLOCK); try { for (;;) fs.writeSync(fd, Buffer.alloc(4096)); } catch { /* full, whatever this machine gives a pipe */ } fs.readSync(fd, Buffer.alloc(4096)); fs.writeSync(fd, Buffer.alloc(2560)); const c = w.cli(['da-1', '--format', 'bgr', '--fps', '60', '--times'], { stdio: ['ignore', 'pipe', fd] }); fs.closeSync(fd); await until(() => c.out.length > 0); await sleep(1100); const n = c.out.length; await sleep(200); const more = c.out.length - n; w.E.takeover({ handle: 'da-1', viewerId: 'v1' }); const at = Date.now(), e = await gone(c, 700); if (!e) endOwn(c, 'the command'); await c.over; return { more, e, ms: e && e.at - at }; };
-const LATER = { still: pair(still, 'for (const s of [err]) if', 'waits'), mute: pair(mute, 'for (const s of [out]) if', 'holds') };
+/** the manual's reader of the memory, as it stands on the page, beside a writer of 60 pictures of 2560x1440 a second */
+const big = async (base = path.join(DIR, `s-${String(++bigs).padStart(16, '0')}`)) => {
+  const code = [...SRC('docs/agent/window-manual.md').matchAll(/```python\n([\s\S]*?)```/g)][1][1].replaceAll('/tmp/da-1.live', `${base}.pictures`) + '\nlast = n = torn = 0\nwhile True:\n    got = newest(last)\n    if got is None: break\n    last, t, frame = got; n += 1; torn += not (frame.shape == (1440, 2560, 3) and frame[0, 0, 0] == frame[700, 1300, 1] == frame[-1, -1, 2] == last & 255)\nprint(n, torn)\n';
+  const run = (args) => { const c = spawn('python3', ['-B', ...args], { stdio: ['ignore', 'pipe', 'pipe'] }); KIDS.push([c, 'a python']); c.said = ''; for (const s of [c.stdout, c.stderr]) s.on('data', (d) => { c.said += d; }); c.over = new Promise((r) => c.on('close', () => r(c.said.trim()))); return c; };
+  const w = run([path.join(REPO, 'scripts/fixtures/window-stream-parts.py'), path.join(REPO, 'src/window-stream-helper.py'), 'writer', base, '2560', '1440', '60', '1.5']); await until(() => /up/.test(w.said)); return run(['-c', code]).over;
+};
+let bigs = 0; const NUMPY = PY && spawnSync('python3', ['-c', 'import numpy'], { timeout: 20000 }).status === 0;
+const LATER = { big: NUMPY ? big() : null, still: pair(still, 'for (const s of [err]) if', 'waits'), mute: pair(mute, 'for (const s of [out]) if', 'holds') };
 
 console.log('④ on stdout');
 {
@@ -148,9 +155,9 @@ console.log('④ on stdout');
   const info = path.join(W.base, 'info.jsonl'), b = await W.cli(['da-1', '--format', 'bgr', '--fps', '60', '--for', '0.4', '--region', '4,6,32,20', '--max-side', '16', '--info', info, '--times']).over, lines = fs.readFileSync(info, 'utf8').trim().split('\n').map((l) => JSON.parse(l)), L = lines[0];
   ok(b.code === 0 && L.w === 16 && L.h === 10 && L.bytes === 480 && b.out.length > 0 && b.out.length % 480 === 0 && b.out.subarray(0, 480).every((v) => v === b.out[0]), '--format bgr: bare frames of w*h*3 bytes, the size in the line', { L, len: b.out.length });
   ok(L.x + 4 / L.scale === 12 && L.y + 2 / L.scale === 10, 'a point of the cut, smaller picture back in the screenshot: x + px/scale', L);
-  ok(b.err.trim() === '' && lines.filter((l) => l.picture && !l.stream).length >= 5, '--info: the lines go to that file, none to stderr; --times: one a picture', [b.err, lines.length]);
+  ok(b.err.trim() === '' && lines.slice(0, -1).every((l, i) => l.frame === i + 1 && l.picture >= l.frame) && lines.at(-1).sent === lines.length - 1 && lines.length > 5, '--info: the lines go to that file, none to stderr; --times: one a picture, by its place in the pipe (`frame`)', [b.err, lines.slice(-3)]);
   const c = W.cli(['da-1', '--fps', '60', '--format', 'rgb']); await W.begun(c); W.size = { w: 60, h: 44 }; W.do('changed'); await until(() => (c.err.match(/"stream"/g) || []).length === 2); c.kill('SIGTERM'); const r = await c.over; W.do('');
-  ok(r.code === 0 && r.lines[1].w === 60 && r.lines[1].h === 44 && r.lines[1].bytes === 60 * 44 * 3 && r.lines[1].picture > 1 && W.heard().filter((q) => q.plan && !q.file).length === 1, 'the window grows: its windows are read again, a second line says the new size and at which picture; ended by a signal: exit 0', r.lines);
+  ok(r.code === 0 && r.lines[1].w === 60 && r.lines[1].h === 44 && r.lines[1].bytes === 60 * 44 * 3 && r.lines[1].picture > 1 && r.lines[1].frame > 1 && c.out.length > 0 && Buffer.concat(c.out).subarray((r.lines[1].frame - 1) * 3600, (r.lines[1].frame - 1) * 3600 + 7920).every((v, _i, all) => v === all[0]) && W.heard().filter((q) => q.plan && !q.file).length === 1, 'the window grows: its windows are read again, a second line says the new size and with which picture of the pipe it begins; ended by a signal: exit 0', r.lines);
   W.size = { w: 40, h: 30 };
   const p = W.cli(['da-1', '--format', 'bgr']); await W.begun(p); await until(() => p.out.length > 1); p.stdout.destroy(); const pr = await p.over;
   ok(pr.code === 0 && await until(() => W.E.leaseOf('da-1').streaming === 0), 'its reader closes the pipe: the end as asked, exit 0, the process gone with it', pr.err);
@@ -179,6 +186,9 @@ console.log('⑤ --shared');
   const two = await W.cli(['da-1', '--shared', f, '--format', 'bgr']).over; ok(two.code === 2, '--shared and --format: a usage error, exit 2', two.err);
   const ssh = path.join(W.base, '.ssh'); fs.mkdirSync(ssh); const own = await W.cli(['da-1', '--shared', path.join(ssh, 'x')]).over; ok(own.code === 1 && /\[write_path_refused\]/.test(own.err) && !/--out/.test(own.err), 'a name among the user\'s keys: refused, in words of this verb', own.err);
 }
+
+if (!NUMPY) ok(true, 'SKIP: no numpy here — the manual\'s reader of the memory is not run');
+else { const [n, torn] = (await LATER.big).split(' ').map(Number); ok(n >= 25 && torn === 0, `the manual's reader of the memory, as it stands there, beside 60 pictures of 2560x1440 a second: it has ${n} of the 90, none torn`, await LATER.big); }
 
 console.log('⑥ the person\'s word, at once');
 {

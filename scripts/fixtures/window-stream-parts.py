@@ -109,6 +109,19 @@ elif part == "end twice":
     p.empty = cut_in
     os.kill(os.getpid(), signal.SIGTERM)
     time.sleep(5)
+elif part == "writer":                                               # w h, pictures a second, seconds: each picture one byte all over, its number
+    w, hh, fps, secs = (float(v) for v in sys.argv[4:8])
+    w, hh, size = int(w), int(hh), int(w * hh) * 4
+    p = h.Pictures(path + ".pictures", path + ".bell", 3, 7680 * 4320 * 4)
+    t0 = time.monotonic()
+    for n in range(1, int(fps * secs) + 1):
+        C.memset(p.slot(size), n & 255, size)
+        p.put(w, hh, w * 4, 1, size, 1.0, 0, 0, time.time_ns())
+        if n == 1:
+            real_say({"up": True})
+        time.sleep(max(0.0, t0 + n / fps - time.monotonic()))
+    p.empty()
+    real_say({"made": n})
 elif part == "full":
     def none(*_a):
         raise OSError(errno.ENOSPC, "No space left on device")
