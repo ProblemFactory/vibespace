@@ -105,4 +105,4 @@ function zoneSentence({ zone } = {}, now = Date.now()) {
   return `Times are ${utc ? 'UTC' : `the owner's clock, ${zoneLabel(z, now)}`}; today there is ${dayOf(now, z)} (no date = today).`;
 }
 
-module.exports = { whenOf, timeOf, zoneOf, validZone, shortName, dayOf, zoneLabel, zoneSentence };
+module.exports = { whenOf, timeOf, zoneOf, validZone, shortName, dayOf, partsOf, zoneLabel, zoneSentence };

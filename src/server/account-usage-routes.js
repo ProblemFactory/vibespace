@@ -13,6 +13,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 
 const { mk } = require('./lazy.js');
+const OF = require('./owner-facts.js'), ZD = require('../zone-days.js'), { zoneLabel } = require('../when-words.js');   // row B-6631 unit 4: the instance's zone, and the days it cuts
 const IDENT = require('../account-identity.js');   // PURE (row B-87fd unit 2): the ONE «same account?» comparison
 const { machineLoginOf } = require('../resume-account.js');   // PURE (row B-a69b): whose a machine's own login is, in the page's words
 const { refusedByName } = require('../device-acts.js');   // row B-0577: a machine's «no» to an ask nobody pressed keeps its name
@@ -319,6 +320,33 @@ app.get('/api/usage-stats', async (req, res) => {
     // defaults for the estimate, never shown as the person's); torn / lifted: said once in place
     { const pf = usageHistory.pricesFacts ? usageHistory.pricesFacts() : null; if (pf) answer = { ...answer, prices: pf }; }
     res.json(onlyPivots ? pivotsOnly(answer) : answer);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// SEVERAL SPANS IN ONE ASK (row B-6631, 主开发 r19538): what each account used today and in seven days, each beside a span of the same length (Manage agents). As four asks of the route above it was
+// four waits for the walk, four folds and every group sent four times. THE PAGE NAMES THEM (r19523: it computes neither a midnight nor «yesterday until now»): names=today,yesterday,week,week-before
+// (src/zone-days.js spanOf, by the instance's own zone). Each ends with the quarter-hour that runs, so that the cells answer it and no old row is read for an edge · early=1 as above: what the
+// hub holds now, and what it leaves out is said · the answer: { spans: [{ name, from, to, totals, range, groups: { account, pool } }], clock: { zone, words, now, today: { day, from, until } }, since?: when the ledger begins,
+// early?, walk?, partial?, asOf?, ingestPaused?, ingestWaiting?, prices? }
+const spansSlow = { at: 0, held: 0 };   // the journal's line: once a minute at most, with how many it held back
+app.get('/api/usage-stats/spans', async (req, res) => {
+  try {
+    const now = Date.now(), zone = OF.zone().zone, Z = ZD.daysOf(zone), until = Math.ceil((now + 1) / 9e5) * 9e5 - 1, names = String(req.query.names || '').split(',').filter(Boolean), spans = names.slice(0, 8).map((n) => ZD.spanOf(n, zone, until));
+    if (!names.length || names.length > 8 || !spans.every(Boolean)) return res.status(400).json({ error: 'names: one to eight of today, yesterday, week, week-before', code: 'bad_spans' });
+    const t0 = performance.now(), early = req.query.early === '1'; let walking = false, tm = null;
+    usageHistory.scan();
+    if (early) { walking = await Promise.race([usageHistory.scanSettled().then(() => false), new Promise((r) => { tm = setTimeout(() => r(true), usageHistory.earlyWalkMs || 1500); })]); clearTimeout(tm); }
+    else walking = !!(await usageHistory.figuresSettled())?.walking;
+    const told = usageHistory.walkTold(walking, 0), waited = performance.now() - t0, ac = new AbortController(); req.on?.('close', () => { if (!res.writableEnded) ac.abort(); });
+    let got;
+    try { got = await usageHistory.spansAsync(spans, { early, signal: ac.signal, note: told }); } catch (e) {
+      if (e && e.code === 'LOADING') return res.status(503).json({ error: String(e.message || e), code: 'LOADING', nextTryAt: Number.isFinite(e.nextTryAt) ? e.nextTryAt : null, running: !!e.running });
+      return res.status(e && e.code === 'BUSY' ? 429 : 503).json({ error: 'usage summary failed — ' + ((e && e.message) || e), code: (e && e.code) || null });
+    }
+    const e = { ...(got.early || {}), ...(early && told.walk ? { walk: true } : {}) }, paused = usageHistory.ingestPaused?.() || [], waiting = usageHistory.ingestWaiting?.() || [], prices = usageHistory.pricesFacts ? usageHistory.pricesFacts() : null, took = performance.now() - t0;
+    // the first week of real use tells what it costs (r19538): how long, how much of it was the wait, and how much there was to go through; no name and no sum
+    if (took > 1000) { if (Date.now() - spansSlow.at < 60e3) spansSlow.held++; else { console.log(`[usage] the accounts' spans took ${(took / 1000).toFixed(1)} s, ${(waited / 1000).toFixed(1)} s of it waiting for the walk (${got.fold.cells} cells, ${got.fold.rowSlots} slots by their rows; ${got.fold.rows} rows in the ledger)${spansSlow.held ? `; ${spansSlow.held} more such since the last line` : ''}`); spansSlow.at = Date.now(); spansSlow.held = 0; } }
+    const { early: _left, spans: _spans, ...rest } = got, today = Z.at(now).day;
+    res.json({ spans: got.spans.map((s, i) => ({ name: names[i], ...s })), clock: { zone, words: zoneLabel(zone, now), now, today: { day: today, from: Z.startOf(today), until: Z.startOf(Z.dayPlus(today, 1)) } }, ...rest, ...told, ...(Object.keys(e).length ? { early: e } : {}), ...(paused.length ? { ingestPaused: paused } : {}), ...(waiting.length ? { ingestWaiting: waiting } : {}), ...(prices ? { prices } : {}) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 // Per-message account attribution for the msg-meta popup (2.266.1, user

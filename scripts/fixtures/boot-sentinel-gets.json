@@ -10,7 +10,8 @@
   "/api/file/binary": "path={path}&offset=0&length=64",
   "/api/file/content": "path={path}",
   "/api/file/info": "path={path}",
-  "/api/file/raw": "path={path}"
+  "/api/file/raw": "path={path}",
+  "/api/usage-stats/spans": "names=today&early=1"
  },
  "answers": {
   "/api/channels/oauth/mount-clients": {
@@ -345,6 +346,7 @@
   "/api/usage-stats",
   "/api/usage-stats/pricing",
   "/api/usage-stats/rid-info",
+  "/api/usage-stats/spans",
   "/api/usage/probe-log",
   "/api/user-state",
   "/api/user-todos",

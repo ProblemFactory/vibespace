@@ -3248,6 +3248,66 @@ class UsageHistory {
     Object.defineProperty(ans, 'fromCells', { value: { cells: n, rowSlots: rowSlots.size, slots: [...rowSlots] }, enumerable: false });   // a diagnostic: never in the route's JSON
     return ans;
   }
+  // ── SEVERAL SPANS IN ONE FOLD (row B-6631, 主开发 r19538: Manage agents shows today and seven days, each beside a span of the same length): the cells are walked ONCE, each priced once, into a
+  // bucket for every span that holds it. Of the groups the page reads two, the accounts and the pools, so no other is made and none is sent. The same buckets, labels and prices as aggregate()'s:
+  // _aggCell and _finalize as they are. Its slices are short: it is asked while a person looks at the page.
+  /** → { spans: [{ from, to, totals, range, groups: { account, pool } }] in the order they were asked, since: when the whole ledger begins (to its quarter-hour; none where the cells are not there), early?, partial?, asOf? }; `fold` (never in the JSON): { cells, rows, rowSlots }, what it had to go
+   *  through. Without cells (a boot, a rebuild) each span is asked of the row road, one after the other */
+  async spansAsync(spans, { early = false, signal = null, note = null, sliceMs = 12 } = {}) {
+    const w = {}; for (let owed = this._readerWait(w); owed; owed = this._readerWait(w)) await owed;   // (as aggregateAsync waits: for a big warm, and for this hub's own rows on their way in)
+    this._loadEvents(); if (note) this._noteOwed(note);
+    const slim = (a, s) => ({ from: s.from, to: s.to, totals: a.totals, range: a.range, groups: { account: a.groups.account || [], pool: a.groups.pool || [] } }), rows = () => { const c = this._evCache; return c ? c.events.length + ((c.cold && c.cold.n) || 0) : 0; };
+    for (let tries = 0; tries < 2; tries++) {
+      const c = this._evCache; if (!(c && c.cells && !c.booting && !c.pending && !c.stale)) break;
+      try { const got = await this._cellsSpans(c, spans, { early, signal, sliceMs }); return Object.defineProperty({ spans: got.sts.map((st, i) => slim(this._spanEnd(st), spans[i])), since: got.since, ...(got.early ? { early: got.early } : {}) }, 'fold', { value: { cells: got.cells, rows: rows(), rowSlots: got.rowSlots }, enumerable: false }); }
+      catch (e) { if (!(e && e.code === 'STALE')) throw e; this._loadEvents(); }   // the cache was swapped under it: once more on the new one, then the row road
+    }
+    const out = { spans: [] };
+    for (const s of spans) {
+      const a = await this.aggregateAsync({ from: s.from, to: s.to, ...(early ? { early: true } : {}) }, { signal }); out.spans.push(slim(a, s));
+      if (a.early) out.early = { ...(out.early || {}), ...a.early }; if (a.partial) out.partial = a.partial; if (Number.isFinite(a.asOf)) out.asOf = Math.min(out.asOf || Infinity, a.asOf);
+    }
+    return Object.defineProperty(out, 'fold', { value: { cells: 0, rows: rows(), rowSlots: 0 }, enumerable: false });
+  }
+  _spanEnd(st) {
+    const group = (dim) => Object.entries(st.dims[dim]).map(([key, b]) => ({ key, ...((st.dimMeta[dim] || {})[key] || {}), ...this._finalize(b) })).sort((a, b) => b.cost - a.cost || b.totalTokens - a.totalTokens || (a.key < b.key ? -1 : 1));
+    return { totals: this._finalize(st.totals), range: { from: st.firstTs, to: st.lastTs }, groups: { account: group('account'), pool: group('pool') } };
+  }
+  async _cellsSpans(c, spans, { early, signal, sliceMs }) {
+    const U = c.cells, Q = CELL_SLOT_MS, NKEY = CELL_KEYS.length, n = U.n, spec = this._cellSpec(), rates = new Array(n), byRows = new Set();
+    const at = spans.map((s) => { if (s.from % Q) byRows.add(Math.floor(s.from / Q)); if ((s.to + 1) % Q) byRows.add(Math.floor(s.to / Q)); return { ...s, lo: Math.floor(s.from / Q), hi: Math.floor(s.to / Q) }; }), lo = Math.min(...at.map((s) => s.lo)), hi = Math.max(...at.map((s) => s.hi));
+    let t0 = Date.now(), first = Infinity;   // (`first`: the quarter-hour of the oldest row that has a time)
+    const breathe = async () => {
+      if (signal && signal.aborted) throw Object.assign(new Error('the asker of these figures went away'), { code: 'ABORTED' });
+      if (Date.now() - t0 >= sliceMs) { await new Promise((r) => setImmediate(r)); t0 = Date.now(); if (this._evCache !== c) throw Object.assign(new Error('the usage ledger was rebuilt during the read'), { code: 'STALE' }); }
+    };
+    for (let i = 0; i < n; i++) {
+      if ((i & 1023) === 0) await breathe();
+      const slot = U.k[i * NKEY]; if (slot > 0 && slot < first) first = slot; if (slot < lo || slot > hi || byRows.has(slot) || !at.some((s) => slot >= s.lo && slot <= s.hi)) continue;
+      const r = this._cellRate(U, i, spec); if (r === null) byRows.add(slot); else rates[i] = r;   // (a slot that straddles a price boundary is folded from its rows, as aggregateCells does)
+    }
+    const sts = spans.map(() => { const st = this._aggBegin({}); st.dims = { account: {}, pool: {} }; st.labelTs = new Map(); return st; });
+    for (let i = 0; i < n; i++) {
+      if ((i & 1023) === 0) await breathe();
+      const slot = U.k[i * NKEY]; if (rates[i] === undefined || byRows.has(slot)) continue;
+      const cell = U.cell(i); for (let j = 0; j < at.length; j++) if (slot >= at[j].lo && slot <= at[j].hi) this._aggCell(sts[j], cell, rates[i]);
+    }
+    const left = { slotsUnread: 0, rowsUnread: 0 }, need = [];
+    for (const sl of [...byRows].sort((x, y) => x - y)) { const js = at.map((s, j) => j).filter((j) => sl >= at[j].lo && sl <= at[j].hi); if (js.length) need.push({ span: [sl * Q, (sl + 1) * Q - 1], js }); }
+    for (let i0 = 0; i0 < need.length;) {
+      const batch = this._slotBatch(need.map((x) => x.span), i0), cold = early ? null : await this._slotsColdRows(batch);
+      for (let k = 0; k < batch.spans.length; k++) {
+        const [a, b] = batch.spans[k], got = this._slotHotRows(a, b); if (!early) for (const ev of cold[k]) got.push(ev); else if (batch.cold[k]) { left.slotsUnread++; left.rowsUnread += batch.cold[k]; }
+        for (const ev of got) {
+          const cv = this._cellOfRow(ev), rate = this.priceUnknown(ev.model, ev.acct) ? (this._sayUnpriced(ev.model, ev.acct), CELL_UNPRICED) : this._rateFor(ev.acct, this._tier(ev.model), cv.first, cv.pmin, ev.model);
+          for (const j of need[i0 + k].js) if ((ev.ts || 0) >= at[j].from && (ev.ts || 0) <= at[j].to) this._aggCell(sts[j], cv, rate);
+        }
+        await breathe();
+      }
+      i0 += batch.spans.length;
+    }
+    return { sts, cells: n, rowSlots: need.length, since: Number.isFinite(first) ? first * Q : null, early: left.rowsUnread ? left : null };
+  }
   /** the hot rows of [a, b] (one slot), from memory */
   _slotHotRows(a, b) { const out = []; for (const ev of this._hotEvents(a, b)) if ((ev.ts || 0) >= a) out.push(ev); return out; }
   /** B-cdad: slots from i0 in order while their cold rows stay ≤ SLOT_ROWS_BATCH (one slot always) — the plan only, nothing read →
