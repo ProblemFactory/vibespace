@@ -224,12 +224,16 @@ export class DesktopManager {
 
   // ── Desktop CRUD ──
 
+  /** A LIST OF DESKTOPS IS AS OLD AS THE RECORD IT CAME WITH (§6b guard 3): each layout record brings the whole list, and one that waits under a gate
+   *  (a page's first five seconds, a held pointer) is laid later. A list heard since, or changed here, is the newer one: the waiting ones lose theirs. */
+  _newerList() { for (const [, m] of this.app.layoutManager?._pendingRemote || []) if (m) delete m.desktopMeta; }
+
   createDesktop(name) {
     if (this._heldRefuse()) return null;
     const id = this._generateId();
     const deskName = name || `Desktop ${this._desktops.length + 1}`;
     this._desktops.push({ id, name: deskName });
-    this.app.ws.send({ type: 'desktop-create', name: deskName, id });
+    this.app.ws.send({ type: 'desktop-create', name: deskName, id }); this._newerList();
     this._renderSwitcher();
     return id;
   }
@@ -298,7 +302,7 @@ export class DesktopManager {
     this._savedStates.delete(desktopId);
     this._wireIds.delete(desktopId);
     this._broadcastDesktopState(targetId, this.recordFor(targetId)); // the target holds them BEFORE the server forgets the desktop
-    this.app.ws.send({ type: 'desktop-delete', desktopId });
+    this.app.ws.send({ type: 'desktop-delete', desktopId }); this._newerList();
     // Reflow positions for all now-visible windows
     this.app.wm._reflowWindows();
     this._renderSwitcher();
@@ -311,7 +315,7 @@ export class DesktopManager {
     const desk = this._desktops.find(d => d.id === desktopId);
     if (desk) {
       desk.name = name;
-      this.app.ws.send({ type: 'desktop-rename', desktopId, name });
+      this.app.ws.send({ type: 'desktop-rename', desktopId, name }); this._newerList();
       this._renderSwitcher();
     }
   }
@@ -322,7 +326,7 @@ export class DesktopManager {
     const desk = this._desktops.find((d) => d.id === desktopId); if (!desk) return;
     if (!!desk.muted === muted) return;   // another screen was first
     if (muted) desk.muted = true; else delete desk.muted;
-    this.app.ws.send({ type: 'desktop-mute', desktopId, muted });
+    this.app.ws.send({ type: 'desktop-mute', desktopId, muted }); this._newerList();
     this.app.updateTaskbar();
   }
 
@@ -1509,7 +1513,7 @@ export class DesktopManager {
       const before = JSON.stringify(this._desktops.map((d) => [d.id, d.name, !!d.muted])); // what an open list drew (r2 ①)
       const oldIds = new Set(this._desktops.map(d => d.id));
       const newIds = new Set(msg.desktops.map(d => d.id));
-      this._desktops = msg.desktops;
+      this._desktops = msg.desktops; this._newerList();
 
       // Reassign windows from deleted desktops — to the desktop the DELETER's record put them on (verify r2 ④):
       // deleteDesktop merges them into its target's record and broadcasts it BEFORE `desktop-delete` (b21c2d40),
@@ -2150,7 +2154,7 @@ export class DesktopManager {
     // after removing `from`, the target index shifts left if it was after `from`
     const insertAt = this._desktops.findIndex(d => d.id === targetId);
     this._desktops.splice(insertAt, 0, moved);
-    this.app.ws.send({ type: 'desktop-reorder', order: this._desktops.map(d => d.id) });
+    this.app.ws.send({ type: 'desktop-reorder', order: this._desktops.map(d => d.id) }); this._newerList();
     this._renderSwitcher();
   }
 

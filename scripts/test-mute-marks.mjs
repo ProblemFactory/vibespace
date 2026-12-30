@@ -11,6 +11,8 @@
 //   ④ KEPT WHERE THE THING IS KEPT, for every screen: a Task Group's in the real store (its patch, a backup, a file read again), a desktop's by the
 //      hub's own message (the case's text run on a stand-in list), a conversation's among its settings (test-session-schema drives that writer)
 //   ⑤ NOBODY DRAWS A WAIT BY THE CLASS: the writers of `window-waiting` and its readers, by name. RED: a surface that reads it by itself
+//   ⑥ A LIST THAT WAITED IS NO NEWS: each layout record brings the whole list of desktops, and one that waits under a gate is laid later: it took back a mute told since (found by
+//      test-mute-chrome on a page five seconds old). Two real pages and the hub's own handler (scripts/lib/two-pages.mjs). RED: the page that lets the waiting list stand
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -91,7 +93,7 @@ const world = (over = null) => {
 
 { // a press does what the pressed row said: the desktop's (the manager's own two methods over a stand-in), the conversation's (its command over one menu's context)
   const DM = read('src/lib/desktop-manager.js'), cut = (text, head, end) => { const a = text.indexOf(head), z = text.indexOf(end, a); if (a < 0 || z < 0) throw new Error('not found: ' + head); return text.slice(a, z + end.length); };
-  const deskOf = (text) => { const sent = [], me = { _desktops: [{ id: 'd1', name: 'One' }, { id: 'd2', name: 'Two' }], app: { ws: { send: (m) => sent.push(m.muted) }, updateTaskbar() { } }, _heldRefuse: () => false, _doorRefused: () => false }; const C = new Function('doorItems', 'desktopDoors', 't', `return class { ${cut(text, '  muteDesktop(', '\n  }\n')} ${cut(text, '  _deskItems(desk,', '\n  }\n')} }`)(SW.doorItems, SW.desktopDoors, (s, p) => Object.entries(p || {}).reduce((x, [k, v]) => x.replaceAll(`{${k}}`, v), s)); return Object.assign(Object.setPrototypeOf(me, C.prototype), { sent }); };
+  const deskOf = (text) => { const sent = [], me = { _desktops: [{ id: 'd1', name: 'One' }, { id: 'd2', name: 'Two' }], app: { ws: { send: (m) => sent.push(m.muted) }, updateTaskbar() { } }, _heldRefuse: () => false, _newerList() { }, _doorRefused: () => false }; const C = new Function('doorItems', 'desktopDoors', 't', `return class { ${cut(text, '  muteDesktop(', '\n  }\n')} ${cut(text, '  _deskItems(desk,', '\n  }\n')} }`)(SW.doorItems, SW.desktopDoors, (s, p) => Object.entries(p || {}).reduce((x, [k, v]) => x.replaceAll(`{${k}}`, v), s)); return Object.assign(Object.setPrototypeOf(me, C.prototype), { sent }); };
   const both = async (text) => { const m = deskOf(text), row = m._deskItems(m._desktops[1]).find((x) => x.door === 'mute'); m._desktops[1].muted = true; await row.action(); const first = !!m._desktops[1].muted; await m._deskItems(m._desktops[1]).find((x) => x.door === 'mute').action(); return [row.label, first, !!m._desktops[1].muted, m.sent]; };
   const now = await both(DM), red = await both(anchored(DM, 'this.muteDesktop(desk.id, mutes)', 'this.muteDesktop(desk.id, !this._desktops.find((d) => d.id === desk.id).muted)', 'as it stands at the press'));
   ok(J(now) === J(['Mute this desktop', true, false, [false]]) && red[1] === false, '② «Mute this desktop» pressed after another screen muted it leaves it muted; its next menu lets it speak again (RED, as it stands at the press: that press lets it speak)', { now, red });
@@ -139,5 +141,19 @@ console.log('⑤ nobody draws a wait by the class');
   ok(J(named()) === J(Object.fromEntries(Object.entries(named()).map(([f]) => [f, MAY[f]]))) && Object.keys(MAY).every((f) => named()[f] === MAY[f]), '⑤ only the writers name the class, and the count of waiting conversations, which asks the decision next', named());
   const app = read('src/lib/app.js'); ok(/contains\('window-waiting'\)\) continue;\n\s+if \(this\.mutes\?\.hides\(winInfo\)\) continue;/.test(app) && /updateTaskbar\(\) \{\n\s+this\.mutes\?\.sync\(\);/.test(app), '⑤ the sidebar\'s count leaves out what a mute hides; who is muted is read before anything draws');
   ok(named({ 'taskbar.js': read('src/lib/taskbar.js') + "\nif (w.element.classList.contains('window-waiting')) blink();\n" })['taskbar.js'] === 1, 'RED CONTROL: a surface that reads the class by itself is named');
+}
+
+console.log('⑥ a list that waited is no news');
+{
+  const { pair, saves, E } = await import('./lib/two-pages.mjs'), { untilFact } = await import('./lib/disk-answers.mjs');   // LAST: that world lays a document of its own over this suite's
+  /** the other page's record waits under this page's gate, then the list changes, then the gate opens: this page's list before and behind that record */
+  const waited = async (change, red = false) => { const W = pair(), { A, B } = W, list = () => A.dm.desktops.map((d) => d.name + (d.muted ? ' (muted)' : '')); if (red) A.dm._newerList = () => { }; const send = A.app.ws.send; A.app.ws.send = (m) => { send(m); if (m.type.startsWith('desktop-')) A.sock().send(m); };   // (that world's pages send the hub their layouts alone)
+    A.lm._pointerDown = true; saves(B); await untilFact(() => A.lm._pendingRemote.size, 'the record that waits'); const brought = [...A.lm._pendingRemote.values()][0].desktopMeta.map((d) => d.name + (d.muted ? ' (muted)' : ''));
+    const old = J(list()); await change(W); await untilFact(() => J(list()) !== old, 'the change on this page'); const now = list(); A.lm._flushPending(); await untilFact(() => !A.lm._pendingRemote.size, 'that record laid'); return { brought, now, then: list(), laid: A.wins.get('x-1').gridBounds.left > 0 }; };
+  const there = (W) => W.B.sock().send({ type: 'desktop-mute', desktopId: E, muted: true }), here = { mute: ({ A }) => A.dm.muteDesktop(E, true), rename: ({ A }) => A.dm.renameDesktop(E, 'Letters'), create: ({ A }) => A.dm.createDesktop('A new one'), reorder: ({ A }) => A.dm.reorderDesktop(E, 'desk-x'), delete: ({ A }) => A.dm.deleteDesktop('desk-v') };
+  const names = Object.keys(here), [told, redTold, own, redOwn] = await Promise.all([waited(there), waited(there, true), Promise.all(names.map((k) => waited(here[k]))), Promise.all(names.map((k) => waited(here[k], true)))]);
+  const stays = (r) => J(r.now) === J(r.then) && r.laid, back = (r) => J(r.now) !== J(r.then) && J(r.then) === J(r.brought) && r.laid;
+  ok(stays(told) && told.then.includes('Desk Y (muted)') && back(redTold), '⑥ a desktop that another screen muted while a record waited stays muted behind it, and the record itself is laid (RED, the waiting list stands: the mute is gone)', { told, redTold });
+  ok(own.every(stays) && redOwn.every(back), '⑥ so do a mute, a name, a new desktop, their order and a deleted one of this page\'s own (RED: each is taken back)', { own: Object.fromEntries(names.map((k, i) => [k, own[i]])), red: redOwn.map((r) => r.then) });
 }
 report();
