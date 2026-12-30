@@ -72,17 +72,19 @@ function create({ accounts, harnessOf, programOf = () => null, signedIn = () => 
   const gone = (id, dir) => fsp.rm(dir, { recursive: true, force: true }).catch((e) => log.warn(`[signin-again] ${id}: its fresh folder could not be taken away (${(e && e.code) || 'failed'})`));
   /** → { text } (null: it is not there) | { unread: why } */
   const textOf = async (file) => { try { return { text: await fsp.readFile(file, 'utf-8') }; } catch (e) { return codeOf(e) === 'ENOENT' ? { text: null } : { unread: codeOf(e) }; } };
-  /** who the sign-in in `dir` says it is, by the harness's own reader over one read → { who: its identity record, or null where no file is (`none`) } | { unread: why }: it could not be read, or it is
+  /** who the sign-in in `dir` says it is, by the harness's own reader over one read → { who: its identity record, or null where no file is } | { unread: why }: it could not be read, or it is
    *  half written (a program that renews it writes in place). That says nothing about whose it is. `signed`: it holds a sign-in, whether or not it names anybody */
   const whoIn = async (a, c, dir) => {
     const file = path.join(dir, c.authFile), { text, unread } = await textOf(file);
-    if (unread) return { unread }; if (text === null) return { who: null, none: true };
+    if (unread) return { unread }; if (text === null) return { who: null };
     try { JSON.parse(text); } catch { return { unread: 'half-written' }; }
     const rd = { readText: (f) => { if (path.resolve(f) !== path.resolve(file)) throw Object.assign(new Error('not read'), { code: 'ENOENT' }); return text; } };
     let auth = null; try { auth = c.folderIdentityOf(dir, rd); } catch { auth = null; }
     let signed = false; try { signed = c.parseAuthFile(file, rd).loggedIn === true; } catch { signed = false; }
     return { who: IDENT.identityRecordOf({ harness: a.backend || 'claude', auth }), signed };
   };
+  /** no sign-in lies there: no file, or one that is whole and holds none */
+  const bare = (at) => !at.unread && at.signed !== true;
   /** the hub sees a sign-in in the folder of an account that still says «nobody ever signed in»: it is somebody's from here on */
   const claim = (id, a, at) => { if (a.neverSignedIn !== true || !at.signed) return null; try { return accounts.finalizeCodexSubscription(id); } catch (e) { log.warn(`[signin-again] ${id}: its first sign-in could not be noted (${(e && e.code) || 'failed'})`); return null; } };
   /** the fresh folders that lie in an account's → { dirs } | { unread: why } */
@@ -111,7 +113,7 @@ function create({ accounts, harnessOf, programOf = () => null, signedIn = () => 
       for (let i = 0; i < 3 && old.unread; i++) { await pause(100); old = await whoIn(a, c, folderOf(id, a)); }
       if (old.unread && old.unread !== 'half-written') return { status: 409, code: 'signin_unread', why: old.unread };   // that is no word about whose it is; one that stays torn names nobody
       claim(id, a, old);
-      const first = old.none === true && a.neverSignedIn === true;
+      const first = bare(old) && a.neverSignedIn === true;
       if (!first && (old.unread || judge(old.who, old.who) !== 'same')) return { status: 409, code: 'signin_unmatched' };   // it would not even match itself: no address, or no workspace beside it
       const last = ended.get(id); if (over && last && (last.attempt === over || over === UNREAD) && (last.what === 'same' || last.what === 'first')) return { status: 409, code: 'signin_done' };   // the one it would end was finished, and has landed, were it in this very press
       standing.delete(id); ended.delete(id); blind.delete(id);
@@ -165,7 +167,7 @@ function create({ accounts, harnessOf, programOf = () => null, signedIn = () => 
     if (unread) return notYet(unread === 'half-written' ? unread : 'unread', unread);
     let first = claim(id, a, before);
     if (!after.who && typeof mark.text === 'string') { try { signedIn(id, first); } catch { } return finish(id, st, 'same'); }   // a stop of the hub fell between the rename and this folder's end
-    const alone = !!st.first && before.none === true && a.neverSignedIn === true;   // …still: the mark is asked at the landing too
+    const alone = !!st.first && bare(before) && a.neverSignedIn === true;   // …still: the mark is asked at the landing too
     if (alone && !after.signed) return finish(id, st, 'nobody');
     const v = alone ? 'same' : judge(before.who, after.who);
     if (v === 'another' && after.who.address) return finish(id, st, after.who.address === before.who.address ? 'workspace' : 'another', { who: after.who.address });

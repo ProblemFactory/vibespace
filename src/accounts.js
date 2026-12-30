@@ -1661,6 +1661,7 @@ class AccountManager {
       const rec = { id: a.id, name: a.name, backend, type, source: a.source, createdAt: a.createdAt };
       if (a.email) rec.email = a.email;
       if (a.tail) rec.tail = a.tail;
+      if (a.neverSignedIn === true) rec.neverSignedIn = true;   // row B-6631: its first sign-in is still to be finished, there too
       if (a.keyEnc) { try { rec.key = this._dec(a.keyEnc); } catch { } }
       // Long-lived token travels like an API key (decrypted into the
       // passphrase blob; re-encrypted under the TARGET's key on import) — an
@@ -1725,6 +1726,8 @@ class AccountManager {
           require('./account-material.js').writePrivateFile(path.join(dir, n), content); // the one 0600 atomic writer of account-dir material
         }
       }
+      // row B-6631: nobody ever signed in on it; never of one whose own file came along with a sign-in in it: that is somebody's
+      const door = this._credsOf(be), own = (rec.files || {})[door.authFile]; if (rec.neverSignedIn === true && a.type === 'subscription' && door.signInAgain && !(typeof own === 'string' && this._signInLies(be, door.authFile, own))) a.neverSignedIn = true;
       rows.push(a);
       imported++;
     }
@@ -3434,12 +3437,19 @@ class AccountManager {
     try { return creds.signInMadeAt(JSON.parse(RR.facts(path.join(this._acctDir(be, id), creds.authFile)).text)); } catch { return null; }
   }
 
+  /** does a sign-in lie in the file `to`, or one that cannot be read as a whole (somebody may be writing it)? A file that is whole and holds none is nobody's (主开发 r19595) */
+  _signInLies(be, to, text = null) {
+    let t = text; if (t === null) try { t = fs.readFileSync(to, 'utf-8'); } catch (e) { return e.code !== 'ENOENT'; }
+    try { JSON.parse(t); } catch { return true; }
+    return this._credsOf(be).parseAuthFile(to, { readText: () => t }).loggedIn === true;
+  }
+
   /** Row B-8764 (主开发 r18776): A SIGN-IN MADE ANEW BESIDE ACCOUNT `id` TAKES THE OLD ONE's PLACE — one rename, inside its folder; the old file stands until then. Whose it is was judged
    *  by its one caller (src/server/signin-again.js). A pool's folder is a link to this one, so it reads the new one in the same moment */
   landSignIn(id, from, { first = false } = {}) {
     const a = this.get(id); if (!a || this._acctType(a) !== 'subscription') throw Object.assign(new Error('no such account'), { code: 'gone' });
     const be = this._acctBackend(a), to = path.join(this._acctDir(be, id), this._credsOf(be).authFile);
-    if (first && fs.existsSync(to)) throw Object.assign(new Error('a sign-in lies there already'), { code: 'EEXIST' });   // row B-6631: a first one takes nobody's place, also not of one that came by another terminal in the meantime
+    if (first && this._signInLies(be, to)) throw Object.assign(new Error('a sign-in lies there already'), { code: 'EEXIST' });   // row B-6631: a first one takes nobody's place, also not of one that came by another terminal in the meantime
     fs.renameSync(from, to); if (a.neverSignedIn === true) return this.finalizeCodexSubscription(id);   // …its name, its mark, the row; → its answer: this was the account's first
     this._displaySeed(a); this._notify(); return null;   // the row right at once, as after a person's first sign-in
   }
