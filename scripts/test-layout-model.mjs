@@ -244,6 +244,7 @@ const READ_SITES = [
 const RECEIVERS = [['_applyToolbarState', 'state', 0], ['_createRemoteWindow', 'arrangement', 'arrangement'], ['_placeAgain', 'a', 1]];
 /** A layered read off a record outside the law, named with its why: [unit, read]. */
 const DECLARED = [
+  ['layRow', 'ws.gridBounds'], // row B-b8f0: the row's own box is kept on the window of a phone's page, never drawn there (window-frame.js layIn, rowBox): a page that grows wide stands and saves as the record has it
   ['scanStoppedInDesktopStates', 'ws.gridBounds'], // the resume offer hands a held record's box to the resume door (desktop-manager places the window on ITS desktop; a phone's capture carries the held box back — belt 1)
 ];
 const isFn = (n) => n && (n.type === 'FunctionDeclaration' || n.type === 'FunctionExpression' || n.type === 'ArrowFunctionExpression');
@@ -347,7 +348,7 @@ const readGreen = (c) => !c.strays.length && !c.unknownSites.length && !c.deadSi
   console.log(`    ⑨ asks: ${[...c.sites].map(([k, n]) => `${k} ×${n}`).join(' | ')} — layered reads: ${c.tally.subset} off a subset, ${c.tally.page} off the page, ${c.tally.declared} declared`);
   ok(!c.unknownSites.length && !c.deadSites.length, `⑨ every applyForViewport ask in layout.js is a READ_SITES row (${READ_SITES.length} sites: remote ×2, boot ×3, preset) — none unnamed, no dead row`, J({ unknown: c.unknownSites, dead: c.deadSites }));
   ok(!c.badAsks.length, '⑨ each asks with this page\'s class — applyForViewport(this._viewport(), …) — a known source, and a remote one with the ONE writer predicate (writerClass(msg), straight or through the apply\'s `writer`)', J(c.badAsks));
-  ok(!c.strays.length && c.tally.subset >= 40, `⑨ every read of a record's arrangement / chrome / preference field comes off applyForViewport's subsets (${c.tally.subset}) or the page's own objects (${c.tally.page}) — 0 off a raw record, ${c.tally.declared} declared (the resume offer's box)`, J(c.strays));
+  ok(!c.strays.length && c.tally.subset >= 40, `⑨ every read of a record's arrangement / chrome / preference field comes off applyForViewport's subsets (${c.tally.subset}) or the page's own objects (${c.tally.page}) — 0 off a raw record, ${c.tally.declared} declared (the resume offer's box, and the one a phone's window keeps undrawn)`, J(c.strays));
   ok(!c.badReceivers.length, '⑨ every call of a receiver (_applyToolbarState, _createRemoteWindow\'s arrangement) hands it a subset, never the record', J(c.badReceivers));
   ok(!c.retired.length && !L.includes('membershipOnly') && !L.includes('chromeToApply'), '⑨ `membershipOnly` and chromeToApply are gone from layout.js (code and comments) — the table replaced the special case', J(c.retired));
   const PLANTS = [

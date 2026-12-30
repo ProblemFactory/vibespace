@@ -155,7 +155,7 @@ console.log('⑤ THE CENSUS — heavy suites, and the local helper modules they 
   'test-inbox-reply-ui': 4, 'test-inbox-window-ui': 2, 'test-layout-placeholder-ui': 2, 'test-login-expiry': 1,
   'test-machine-app-chrome': 2, 'test-mobile-back-chrome': 2, 'test-mobile-gaps': 4, 'test-mobile-select': 4,
   'test-office-desktop': 2, 'test-page-link-ui': 1, 'test-parked-ask-ui': 1,
-  'test-path-field-chrome': 1, 'test-peer-card-fold-ui': 2, 'test-phone-composer-chrome': 1, 'test-phone-desktop-sync': 5,
+  'test-path-field-chrome': 1, 'test-peer-card-fold-ui': 2, 'test-phone-composer-chrome': 1, 'test-phone-desktop-sync': 4,
   'test-phone-dock-chrome': 3, 'test-phone-refusal-wrap-chrome': 2, 'test-phone-resume-keeps-layout-ui': 4,
   'test-phone-titlebar-ui': 8, 'test-popover-frame-close': 2, 'test-queue-steer': 7, 'test-record-clear-client': 1,
   'test-record-clear-ui': 1, 'test-resume-account-chrome': 2, 'test-session-title-ui': 2, 'test-sidebar-scroll': 1,

@@ -879,7 +879,7 @@ console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back as
     RH.before === 0 && RH.after === 0 && RH.shown === 1 && RH.lines[0] === 'Loading its saved history…', JSON.stringify(RH));
   ok('⑦ STAGE B, THE RESTORE\'s ORDER: one the chain step leaves on screen asks once, after the step', RS.before === 0 && RS.after === 1, JSON.stringify(RS));
   ok('⑦ STAGE B (wiring): the restore\'s chain step is made in the turn of its windows, and restoreChainsQueued says so; a view born of a hidden restore is marked',
-    /\n    this\.queueRecordChains\(desk, state\);\n    this\._frontOfLaid\(desk\);\n    this\.restoreChainsQueued = Promise\.resolve\(\);/.test(layoutSrc)
+    /\n    this\.queueRecordChains\(desk, state\);\n    if \(front\) this\._frontOfLaid\(desk\);\n    this\.restoreChainsQueued = Promise\.resolve\(\);/.test(layoutSrc)
     && slSrc.includes('if (shown === false) chatView._restoredHidden = true;'));
   let NCV = null, noWaitErr = null;
   try { ({ ChatView: NCV } = await import(mutantCopies('stage-b-no-wait', REPO).write('src/lib/chat-view.js', anchored(cvSrc, '        const settled = this._restoredHidden ? this.app?.layoutManager?.restoreChainsQueued : null;', '        const settled = null;   // STAGE B RED: no wait for the chain step', 'stage-b-no-wait'), 'stage-b-no-wait', { esm: true }))); } catch (e) { noWaitErr = String(e && e.message || e); }
