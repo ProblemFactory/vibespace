@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url), REPO = path.resolve(path.dirname
 const { ok, report } = checker({ whole: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), MIN = 60 * 1000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const A = at('src/spend-authorizer.js'), P = at('src/spend-packets.js'), SG = at('src/server/spend-guard.js'), CD = at('src/server/conversation-deliver.js'), SH = at('src/server/stash-handover.js'), UW = at('src/server/urgent-watch.js'), U = at('src/urgent-model.js');
-const { JobManager } = at('src/jobs.js'), JM = at('src/job-model.js'), AR = at('src/agent-routes.js'), GE = at('src/server/groups-engine.js'), G = at('src/channel-groups.js'), SW = at('src/store-writer.js'), { createChannelStore } = at('src/channel-store.js');
+const { JobManager } = at('src/jobs.js'), JM = at('src/job-model.js'), AR = at('src/agent-routes.js'), GE = at('src/server/groups-engine.js'), CG = at('src/channel-groups.js'), SW = at('src/store-writer.js'), { createChannelStore } = at('src/channel-store.js');
 const M = mutantCopies('urgent-packets', REPO), src = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 const copy = (rel, from, to, why, more = {}) => require(M.write(rel, anchored(src(rel), from, to, why), why.replace(/\W+/g, '-'), more));
 /** the same file from the same place, unchanged: what a red copy is held against */
@@ -79,4 +79,4 @@ async function incident(mods = {}, o = {}) {
 const part = async (name, fn) => { console.log(name); const t0 = REAL_NOW(); try { await fn(); } catch (e) { ok(false, `${name}: a scene threw`, String((e && e.stack) || e).split('\n').slice(0, 3).join(' | ')); } console.log(`  (${REAL_NOW() - t0} ms)`); };
 const done = () => { Date.now = REAL_NOW; report(); };
 
-export { MIN, HOUR, A, P, SG, G, U, C, KEY, LIMITS, ok, part, done, src, copy, asItIs, inPlace, hm, clock, used, hub, busyDay, from0609, incident };
+export { MIN, HOUR, A, P, SG, CG, U, C, KEY, LIMITS, ok, part, done, src, copy, asItIs, inPlace, hm, clock, used, hub, busyDay, from0609, incident };

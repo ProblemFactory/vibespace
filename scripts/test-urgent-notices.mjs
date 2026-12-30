@@ -3,7 +3,7 @@
 // runs; and where it cannot go in, a person sees it. No check, no refusal, nobody is asked: past thirty in an hour one item with one press. Judged over the real guard, ladder, jobs engine, groups engine
 // and watch, by the clock of scripts/lib/urgent-packets-world.mjs; what is ordinary: test-urgent-and-packets. No agent program, no server, no network. Every name is made up.
 import { scratchDir } from './scratch.mjs';
-import { SG, G, U, C, KEY, LIMITS, MIN, HOUR, ok, part, done, src, copy, inPlace, clock, hub, busyDay, from0609, incident } from './lib/urgent-packets-world.mjs';
+import { SG, CG, U, C, KEY, LIMITS, MIN, HOUR, ok, part, done, src, copy, inPlace, clock, hub, busyDay, from0609, incident } from './lib/urgent-packets-world.mjs';
 import { pageOf, elementOf } from './lib/small-page.mjs';   // the page's one line, without a browser
 
 await part('§4 the incident, called urgent', async () => {
@@ -77,7 +77,7 @@ await part('§8 agents: a message, a group, a mode', async () => {
   const deaf = copy('src/channel-groups.js', ' || raw.for === member || raw.urgent === true;', ' || raw.for === member;', 'mention-hands-no-urgent-one'), red = await inPlace(deaf, async () => {
     from0609(); const X = await hub('deaf', { state: busyDay(), convs: 2 }), [x, y] = X.cids, R = (await X.groups.create({ by: x, name: 'Quay', members: [y], quiet: true })).group.id; await X.groups.setNotify({ by: y, group: R, notify: 'mention' }); C.t += MIN;
     const q = await X.groups.post({ group: R, from: x, text: 'the mast is breaking', urgent: true }); await X.quiet(); X.dies(); return { posts: X.posts.length, refused: q.refused };
-  }, G);
+  }, CG);
   ok(red.posts === 0, 'RED (a member that listens for its name alone is handed no urgent message): its wake falls', red);
 });
 done();
