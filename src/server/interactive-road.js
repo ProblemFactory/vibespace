@@ -6,7 +6,7 @@
 // this form its `write` and `resize` do nothing (`guard`), so a road nobody thought of presses nothing here and changes no size; the half
 // alone holds the real one. The first such letter of a conversation is said in the hub's log, with the place it came from and no letter.
 // Its wrapper's journal is no output of a terminal and has a name of its own (KIND, never `.buf`): whoever reads a buffer finds none.
-const path = require('path');
+const path = require('path'), crypto = require('crypto');
 const F = require('../interactive-facts.js'), C = require('../interactive-claude.js'), { askKind } = require('../interactive-acts.js'), { create } = require('./interactive-session.js'), { isInteractive } = require('./interactive-door.js');
 
 const FORM = 'interactive', KIND = 'told', SAID_MS = 60000, AGAIN = 500, ENDS_MS = 1000, FOLDER_MS = 7000, ASK_MS = [5000, 60000];   // (longer than one read of the folder waits itself: src/server/team-line-read.js · where the person's answer cannot be told it is asked for again, later each time)
@@ -42,10 +42,11 @@ const caughtUp = (session) => { const s = session && session.interactive ? sessi
 function rowOf(session, { page = true } = {}) { const v = factsOf(session); return v ? { stage: v.stage, waits: v.waits ? { kind: v.waits.kind, ...(page ? { words: v.waits.words } : {}) } : null, calls: v.calls, ...(v.why ? { why: v.why } : {}) } : null; }
 /** which asks of it stand on its own screen alone from now on, and why (src/interactive-told.js): 'question', or 'permission', a plan's too */
 const offOf = (tool) => (askKind(tool) === 'question' ? 'question' : 'permission');
-/** A PAGE BEFORE THE START THAT A CARD ANSWERS: which one, the program's own rows, and of a folder it does not trust yet what the person has said about it here, and what it brings. Told once that is read; till then, and of any other page, the terminal alone has it */
+/** A PAGE BEFORE THE START THAT A CARD ANSWERS: which one, the program's own rows, and of a folder it does not trust yet what the person has said about it here, and what it brings. Told once that is read; till then, and of any other page, the terminal alone has it. `card` = a short name made of all that stands on it: a press says which card it was made on */
 const pageOf = (v, I) => {
   const rows = C.KNOWN_PAGES[v.page], f = I.folder; if (!v.page || (v.page === 'trust' && !(f && f.cwd))) return null; if (!rows) return { is: v.page };   // (one that is known by its name alone: it is answered in the terminal, and the page says what it asks)
-  return { is: v.page, rows: rows(f || {}), ...(v.page === 'trust' ? { how: f.how || null, lines: f.lines || [], root: f.root || null, ...(f.below ? { below: f.below, more: f.more || 0 } : {}), ...(f.home ? { home: true } : {}), ...(f.unread ? { unread: true } : {}) } : {}) };
+  const its = { is: v.page, rows: rows(f || {}), ...(v.page === 'trust' ? { how: f.how || null, lines: f.lines || [], root: f.root || null, ...(f.below ? { below: f.below, more: f.more || 0 } : {}), ...(f.home ? { home: true } : {}), ...(f.unread ? { unread: true } : {}) } : {}) };
+  return { ...its, card: crypto.createHash('sha256').update(JSON.stringify(its)).digest('base64url').slice(0, 16) };
 };
 /** …read as the page comes, and once more before a yes; never waited for without an end: a disk that does not answer is no answer, and then the person's own is not known either. It is asked for again as long as the page stands */
 async function readFolder(session, I) {

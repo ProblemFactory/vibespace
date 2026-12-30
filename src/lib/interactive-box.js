@@ -41,7 +41,7 @@ export const WHY = {
   busy: () => t('Something else is going in right now. Try again in a moment.'), 'nothing-waits': () => t('Nothing waits any more.'), 'helper-there': () => t('A helper’s question stands in the terminal. Answer it there first, then stop.'), 'too-long-back': () => t('Together these are too long to come back. They wait on.'), 'too-much': () => t('This is too long for a card. Read it and answer it in the terminal.'), which: () => t('Is this a command of Claude Code, or are these your words? Nothing is sent until you say which.'),
   'line-taken': () => t('Something else stands where Claude Code takes words, so these wait on. Finish that in the terminal first.'), 'at-rest': () => t('Nothing is running.'), stopping: () => '', 'did-not-stop': () => t('It has not stopped yet.'),
   gone: () => t('This was answered already.'), 'page-gone': () => t('This was answered already.'), 'folder-no': () => t('You said no to what this folder brings, so no yes goes out from here.'), 'folder-unknown': () => t('VibeSpace cannot read right now what you said about this folder before, so no yes is offered. Try again in a moment, or answer in the terminal.'),
-  'folder-moved': () => t('What this folder brings has changed since the card came, so no yes went out. Read the card again.'),
+  'card-moved': () => t('Something on this card has changed since it came, so nothing was pressed. Read it again.'),
   'other-page': () => t('What stands in the terminal is not quite the page that VibeSpace knows: other words, or something is typed on its line already. Nothing was pressed. Answer it in the terminal.'), 'page-half': () => t('Nobody can say whether this was answered. Look in the terminal.'), 'not-held': () => t('Claude Code waits for this on its own screen now.'), 'not-answered': () => t('Pick an answer first'), 'not-whole': () => t('VibeSpace could not read the whole question.'), 'no-such-answer': () => t('Claude Code does not offer this answer.'),
 };
 const TERMINAL = new Set(['box-taken', 'line-taken', 'helper-there', 'too-much', 'left-there', 'on-its-line', 'left-behind', 'not-looked', 'not-pressed', 'prints', 'not-known', 'page', 'starting', 'no-form', 'did-not-stop', 'not-held', 'not-whole', 'no-such-answer', 'no-answer', 'other-page', 'page-half', 'folder-unknown']);   // …where the terminal has more to say
@@ -75,7 +75,7 @@ const UNASKED = new Set(['acceptEdits', 'auto', 'bypassPermissions']);
 export const modeWords = ({ mode, meant } = {}) => { const its = mode ? permissionModeWords('claude', mode, t) || mode : ''; return !mode ? '' : meant && meant !== mode ? t('Claude Code goes on in another mode than the one you chose: {mode}.', { mode: its }) : UNASKED.has(mode) ? its : ''; };
 
 /** a picture that is pasted here, or a file dragged in from the computer the page runs on: only words go in, and the way there is. (A path is letters to Claude: it opens the file by itself) */
-export const noFiles = () => t('Pictures and files cannot go in here yet. Upload the file in the file explorer and drag it in from there: Claude gets its path and can open it.');
+export const noFiles = () => t('Pictures and files cannot go in here yet. Upload the file in the file explorer, then write its path here or drag it in from there: Claude can open it.');
 /** does a paste bring a file and no words */
 const onlyFiles = (d) => !!d && (d.files?.length || 0) > 0 && !d.getData('text/plain');
 const el = (tag, cls, more = {}) => Object.assign(document.createElement(tag), { className: cls }, more);

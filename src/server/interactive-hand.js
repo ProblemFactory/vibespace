@@ -32,6 +32,11 @@ function inTurn(I, f) {
   if ((I.acts || 0) >= WAITING_MOST) return Promise.resolve(no('busy')); I.acts = (I.acts || 0) + 1;
   const mine = (I.hand || Promise.resolve()).then(f).finally(() => { I.acts--; }); I.hand = mine.catch(() => { }); return mine;
 }
+/** the program runs, or its time to come up is over (what is asked behind this says which) → true · false: as many wait for that as may wait for a turn */
+async function started(session, I) {
+  if (shutTo(I) !== 'starting') return true; if ((I.early || 0) >= WAITING_MOST) return false;
+  I.early = (I.early || 0) + 1; try { await ROAD.until(session, (x) => x.ranAt !== null, START_MS); } finally { I.early--; } return true;
+}
 /** what a plan that did not come to its end says of the words: nothing went in · part of them, or all, stand in the program's box and were not sent · nobody knows, the sending key was pressed. One whose bound ran out because the program printed without a pause says so (`prints`) */
 function whereOf(r, p) {
   if (r.type === 'exit') return no('ended'); if (r.type === 'silent') return no('not-known'); if (r.type === 'refused') return no(r.code || 'refused');
@@ -73,26 +78,27 @@ async function modeBehind(session, I, { updates, agentId }) {
 }
 
 const ACTS = {
-  /** THE PAGES BEFORE THE START. A yes to a folder is not given where the person said No to what that folder brings: this form of the program cannot leave it out. Nor where the card said something else than what stands there by now */
-  page: (session, I, { page, say }) => inTurn(I, async () => {
+  /** THE PAGES BEFORE THE START. A yes to a folder is not given where the person said No to what that folder brings: this form of the program cannot leave it out. Nor where the card said something else than what stands there by now. `card` = the card that was pressed: two pages may press beside each other, and the second one's may be gone when its turn comes */
+  page: (session, I, { page, say, card }) => inTurn(I, async () => {
     const v = F.view(I.facts, performance.now()), its = ROAD.pageOf(v, I); if (!['yes', 'no'].includes(say)) return no('no-such-answer'); if (!its || its.is !== page) return no(v.stage === 'ended' ? 'ended' : 'page-gone'); if (!F.mayPress(I.facts)) return no('no-form');
-    if (!its.rows) return no('other-page');
+    if (!its.rows) return no('other-page'); if (card !== its.card) return no('card-moved');
     if (page === 'trust' && say === 'yes') {   // (the folder is read once more, and the answer asked again: a chat may have been told No meanwhile, and what the card names may be less than what stands there now)
-      const was = JSON.stringify(its); await ROAD.readFolder(session, I); const is = ROAD.pageOf(F.view(I.facts, performance.now()), I), how = is && is.how; I.look();
-      if (!is || is.is !== page) return no(I.facts.ended ? 'ended' : 'page-gone'); if (how === 'without' || how === 'unknown') return no(how === 'without' ? 'folder-no' : 'folder-unknown'); if (JSON.stringify(is) !== was) return no('folder-moved');
+      await ROAD.readFolder(session, I); const is = ROAD.pageOf(F.view(I.facts, performance.now()), I), how = is && is.how; I.look();
+      if (!is || is.is !== page) return no(I.facts.ended ? 'ended' : 'page-gone'); if (how === 'without' || how === 'unknown') return no(how === 'without' ? 'folder-no' : 'folder-unknown'); if (card !== is.card) return no('card-moved');
     }
     const p = A.page(its.rows, say), r = await session.interactive.play(p.steps); if (r.type === 'play' && r.state === 'done') { F.passed(I.facts, page, performance.now()); I.look(); return { ok: true }; }
     if (r.type === 'exit' || (r.type === 'play' && r.why === 'ended')) return say === 'no' && (r.type === 'exit' || r.wrote > 1) ? { ok: true } : no('ended');   // (recorded: at a No the page stands there to the end, so its end is what says that it was taken)
     return r.type === 'play' && !r.wrote && r.why === 'stands' ? no('other-page') : r.type === 'play' && r.wrote ? no('page-half') : whereOf(r, p);
   }),
-  say: (session, I, { text, as }, back, way) => inTurn(I, async () => {
-    if (shutTo(I) === 'starting') await ROAD.until(session, (x) => x.ranAt !== null, START_MS); const shut = shutTo(I); if (shut) return no(shut); const f = I.facts; if (f.said === 'blocked') return no('asks');
+  /** a message. One that comes while the program is starting waits for that BEFORE it takes its turn: a page may stand before the start, and the yes to it would wait behind the message, which waits for the yes */
+  say: async (session, I, { text, as }, back, way) => (await started(session, I) ? inTurn(I, async () => {
+    const shut = shutTo(I); if (shut) return no(shut); const f = I.facts; if (f.said === 'blocked') return no('asks');
     const rest = F.atRest(f), p = A.message(text, { rest, as }); if (p.refuse) return no(p.refuse);
     const r = await session.interactive.play(p.steps, way.plan);
     if (r.type === 'play' && r.state === 'done') { if (!p.command) remember(I, p.text, !rest); return { ok: true, ...(rest ? {} : { waits: true }), ...(p.out ? { out: p.out } : {}) }; }
     if (p.command && r.state === 'stopped' && r.step === p.page) return { ok: true, page: true };   // it was taken, and a page of the program's own stands where the box was
     return whereOf(r, p);
-  }),
+  }) : no('busy')),
   'take-back': (session, I, { texts }, back, way) => inTurn(I, async () => {
     const shut = shutTo(I); if (shut) return no(shut); if (!texts.length || texts.length > 100) return no('nothing-waits'); if (I.facts.said === 'blocked') return no('asks');
     const p = A.takeBack(texts); if (p.refuse) return no(p.refuse); let r = await session.interactive.play(p.steps, way.plan), own = texts;

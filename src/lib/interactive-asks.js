@@ -7,7 +7,7 @@
 //   · «ALLOWED» IS NOT SAID HERE: a card says that the answer is on its way, and goes when the program has moved on. What it did stands in its conversation.
 //   · WHAT SOMEBODY TYPED INTO A CARD IS NOT LOST WITH IT: where the ask is over before its words went out, they stand in the box below (`words`); and what
 //     became of an answer whose card is gone is said there (`says`).
-//   · A PAGE OF THE PROGRAM'S OWN BEFORE ITS START has a card too, where every row of it is known (src/interactive-claude.js KNOWN_PAGES): may it trust this folder, and the mode that asks nothing. Its own rows stand there as they are. What VibeSpace asks a person
+//   · A PAGE OF THE PROGRAM'S OWN BEFORE ITS START has a card too, where every row of it is known (src/interactive-claude.js KNOWN_PAGES): may it trust this folder, and the mode that asks nothing. The rows on the card are the recorded ones: they are not read off the screen, and a press goes in only where they stand there letter for letter. What VibeSpace asks a person
 //     about a folder (src/server/folder-door.js) is not asked a second time: the card says what was answered, and what the program asks beyond it. Where that answer was No, no yes stands here.
 //   · Words of an agent are text, never markup; a sign nobody sees is shown by its number, and yes takes a second press then.
 import { t, tc } from './i18n.js';
@@ -106,7 +106,7 @@ class Ask {
   letGo() { return this._do('let-go', {}); }
 }
 
-/** the card of a page before the start. `page` = { is: 'trust' | 'mode', rows, how, lines, root, below, more, home, unread } by the hub · `open(file)` = a file the folder brings, in the editor */
+/** the card of a page before the start. `page` = { is: 'trust' | 'mode', rows, how, lines, root, below, more, home, unread, card } by the hub (`card`: its name, which goes with a press) · `open(file)` = a file the folder brings, in the editor */
 class Page {
   constructor(page, { hand, show, open = null }) {
     Object.assign(this, { page, hand, show, since: performance.now(), out: false, buttons: [] }); const { is, rows, how, lines } = page, trust = is === 'trust', shut = trust && (how === 'without' || how === 'unknown'), note = (text) => el('div', 'ixa-note', { textContent: text });
@@ -123,7 +123,7 @@ class Page {
   }
   _button(cls, text, say) { const b = el('button', `chat-perm-btn ${cls}`, { type: 'button', textContent: text }); b.addEventListener('click', () => { if (!this.out && pressVerdict({ since: this.since, now: performance.now() }).ok) void this.answer(say); }); this.buttons.push(b); return b; }
   async answer(say) {
-    this.out = true; for (const b of this.buttons) b.disabled = true; this.says.textContent = t('Sending your answer…'); const r = await this.hand.act('page', { page: this.page.is, say }); if (r.ok) return;   // (it goes when the program has moved on)
+    this.out = true; for (const b of this.buttons) b.disabled = true; this.says.textContent = t('Sending your answer…'); const r = await this.hand.act('page', { page: this.page.is, say, card: this.page.card }); if (r.ok) return;   // (it goes when the program has moved on)
     let c = this; while (c.next) c = c.next; c.says.textContent = whyNot(r); if (r.code === 'page-gone' || r.code === 'ended') return; this.out = false; for (const b of this.buttons) b.disabled = false;
   }
   end() { this.element.remove(); }

@@ -139,9 +139,9 @@ export class TerminalCards {
     this.goBtn = el('button', 'term-standing-btn', { type: 'button', textContent: this.term.foot ? tc('interactive', 'Go to the terminal') : t('Go to the terminal') }); this.goBtn.onclick = () => this.show('terminal', { press: true });
     this.line.append(this.words, this.againBtn, this.goBtn);
     const foot = this.term.foot?.(); if (foot) pane.append(this.body, foot.asks, this.line, foot.box); else pane.append(this.body, this.line);
-    // Ctrl+F searches in the cards wherever in the pane the keys are; a file dropped on it goes nowhere, or by its path into the box under the cards (left to the browser it would open in the page's place)
+    // Ctrl+F searches in the cards wherever in the pane the keys are; a file dropped on it goes nowhere, or by its path into the box under the cards (left to the browser it would open in the page's place). Said to go nowhere it is no drop at all to a browser: only where the terminal has no door for one
     pane.addEventListener('keydown', (e) => { if (!e.defaultPrevented && (e.ctrlKey || e.metaKey) && e.key === 'f' && this.view?._search) { e.preventDefault(); this.view._search.open(); } });
-    pane.addEventListener('dragover', (e) => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'none'; }); pane.addEventListener('drop', (e) => { e.preventDefault(); this.term.drop?.(e); });
+    pane.addEventListener('dragover', (e) => { e.preventDefault(); if (e.dataTransfer && !this.term.drop) e.dataTransfer.dropEffect = 'none'; }); pane.addEventListener('drop', (e) => { e.preventDefault(); this.term.drop?.(e); });
     this.winInfo.content.append(pane);
     // it covers the terminal and what stands in it, and begins where the terminal's screen begins: below every line the window has above it, however many and whoever draws them (what the window says of its conversation, what waits
     // for the one before: window-standing-view.js). Each of them takes its room from the screen, so the screen's own size tells that one came, grew or went
