@@ -46,11 +46,12 @@ const signIn = ({ user = 'user-one', space = 'space-one', email = 'one@example.t
 
 let worlds = 0;
 /** one account that is signed in, in a pool of two; the module over it; `line(cmd)`: what the page's terminal does with it */
-async function world({ mod = AGAIN, was = signIn(), mostMs = undefined, readMs = undefined, lookMs = 15, harness = null, folder = '', prog = null } = {}) {
+async function world({ mod = AGAIN, was = signIn(), later = null, mostMs = undefined, readMs = undefined, lookMs = 15, harness = null, folder = '', prog = null } = {}) {
   const dataDir = path.join(ROOT, 'w' + (++worlds) + folder); fs.mkdirSync(dataDir);
   for (const f of fs.readdirSync(HAND)) fs.rmSync(path.join(HAND, f));
   const am = new AccountManager({ dataDir }), { id } = am.createCodexSubscription({ name: 'Made Up Work' }), { id: other } = am.createCodexSubscription({ name: 'Another' });
   const home = am.codexSubDir(id), file = path.join(home, 'auth.json'); if (was !== null) { fs.writeFileSync(file, was, { mode: 0o600 }); am.finalizeCodexSubscription(id); }   // …as behind a person's first sign-in
+  if (later !== null) fs.writeFileSync(file, later, { mode: 0o600 });   // …and what became of that file since
   fs.writeFileSync(path.join(am.codexSubDir(other), 'auth.json'), signIn({ user: 'user-two', email: 'two@example.test' }), { mode: 0o600 });
   const P = am.createPool({ name: 'made-up-pool', backend: 'codex', members: [id, other] }).id; try { am.setPoolTarget(P, id); } catch { /* one that is signed in to nothing is no pool's default */ }
   const notices = [], lifted = [], log = [], clock = { ahead: 0 }, open = { pages: 1 };
@@ -84,9 +85,9 @@ const through = async (text, { code = 0, ...o } = {}) => {
 { const cases = [['another', signIn({ user: 'user-two', email: 'two@example.test', n: 3 }), 'another', /You signed in to two@example\.test, another account than “Made Up Work”/], ['the same person in another workspace', signIn({ space: 'space-two', n: 3 }), 'workspace', /one@example\.test in another workspace than “Made Up Work”/],
     ['one that names nobody', JSON.stringify({ auth_mode: 'chatgpt', tokens: { access_token: 'x', refresh_token: 'y' } }), 'unmatched', /could not be matched to “Made Up Work”/], ['no file at all, though the program ended well', null, 'unmatched', /could not be matched/]];
   for (const [name, text, what, says] of cases) { const x = await through(text); ok(x.same && x.what === what && says.test(x.w.notices[0].text) && x.fresh === 0 && x.w.lifted.length === 0, `② ${name}: nothing is changed, it is said with the way to add it, the fresh folder is gone`, { same: x.same, what: x.what, text: x.w.notices[0] && x.w.notices[0].text }); }
-  const none = await through(signIn({ n: 2 }), { was: JSON.stringify({ auth_mode: 'chatgpt', tokens: {} }) });
-  const half = await through(signIn({ n: 2 }), { was: JSON.stringify({ auth_mode: 'chatgpt', tokens: { id_token: [b64({ alg: 'none' }), b64({ email: 'one@example.test' }), 'x'].join('.'), access_token: 'made-up' } }) });
-  ok([none, half].every((x) => !x.r.ok && x.r.code === 'signin_unmatched' && x.same && x.w.fresh().length === 0), '② where the old file says nobody\'s name any more, or an address and not its workspace, nothing is opened: it could not be matched later', [none.r, half.r]);
+  const none = await through(signIn({ n: 2 }), { later: JSON.stringify({ auth_mode: 'chatgpt', tokens: {} }) });
+  const half = await through(signIn({ n: 2 }), { later: JSON.stringify({ auth_mode: 'chatgpt', tokens: { id_token: [b64({ alg: 'none' }), b64({ email: 'one@example.test' }), 'x'].join('.'), access_token: 'made-up' } }) });
+  ok([none, half].every((x) => !x.r.ok && x.r.code === 'signin_unmatched' && x.same && x.w.fresh().length === 0), '② somebody had signed in, and the file says nobody\'s name any more, or an address and not its workspace: nothing is opened, for it could not be matched later', [none.r, half.r]);
   const blind = M.load(REL, anchored(SRC, "return v === 'same' ? 'same' : v === 'different' ? 'another' : 'unmatched';", "return 'same';", 'whoever signs in'), 'whoever'), red = await through(signIn({ user: 'user-two', email: 'two@example.test', n: 3 }), { mod: blind });
   ok(!red.same, '② RED CONTROL: without the comparison another account\'s sign-in takes this account\'s place', red.what);
   const first = M.load(REL, anchored(SRC, "  if (!named(before) || !named(after)) return 'unmatched';\n", '', 'the law\'s first rule alone'), 'first-rule'), red2 = await through(JSON.stringify({ auth_mode: 'chatgpt', tokens: { access_token: 'x' } }), { mod: first });
