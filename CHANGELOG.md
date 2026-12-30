@@ -2,6 +2,61 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.467 — 2026-12-30
+
+### Added
+- OpenCode 2: stopped conversations on VibeSpace's own machine can be listed, opened and forked, once “OpenCode background service” is on in Plugins.
+- A question from OpenCode 2 now shows as a question card, in chats started or resumed after this update; before, the agent never got an answer and went on.
+- Mute a desktop, a conversation or a Task Group from its menu: nothing there blinks or pops up any more, and what needs your answer shows a still yellow mark.
+- Agents, jobs and schedules can mark a notice urgent: it starts a turn at once, past the limits on turns nobody typed; Settings › Spending can turn that off.
+- If an urgent notice still cannot be heard, every open page and For you say so within a minute, muted or not, with the reason and a button to its chat.
+- OpenCode has its own row in Manage Agents, for VibeSpace's own machine: install it, sign in and see its version; an npm copy of OpenCode 2 can be updated there.
+
+### Changed
+- Buttons, rows, tabs and menus light up at once under the pointer, and fade when it leaves.
+- Notices held back by a full limit on turns nobody typed now reach a conversation by themselves, in one turn; before, they waited for its next turn.
+- A full limit on turns nobody typed now borrows from the hours ahead for notices that wait: 24 hours can once hold up to twice the number you set.
+- Teams: the chat that leads is now told how to lead well: when to open a member, what a first task must say and what to report to you.
+- Manage Agents: “Refresh all” is now “Refresh Claude usage”, for the open tab's accounts only; removing the integration from VibeSpace's own machine asks first.
+- Manage Agents: another machine's card no longer has buttons that in fact add an account to VibeSpace's own machine; they are on the “Accounts” tab.
+
+### Fixed
+- A stopped OpenCode conversation on another machine can now be read; one that cannot be read says why, instead of saying that it has no messages yet.
+- OpenCode 2 terminals opened from now on no longer share one server: each acts for its own conversation, and a picked model no longer ends them at once.
+- After a restart of VibeSpace, a long Claude chat on its own machine opens without waiting for the files its subagents wrote; their cards follow in their places.
+- If the drive with VibeSpace's data does not answer, a change now says in seconds if it is kept and saved later, or not saved; before, it hung or seemed to fail.
+- OpenCode conversations: Session Properties no longer says that a Pro/Max subscription pays for them, but that who pays cannot be seen here.
+- VibeSpace folders mounted on another machine: when the storage behind one does not answer, its files no longer look deleted there; you get an error instead.
+- A page just loaded no longer goes back to an old list of desktops after a change made on another screen meanwhile, such as a new name.
+- A Codex signed in on another machine now has its own usage figures, on that machine's row in Manage Agents, not mixed with VibeSpace's own machine's.
+- The first visit to a desktop, or a reload, now shows every window in its place and under its own name at once; before, they jumped about for some seconds.
+- A window whose content cannot be opened after a reload now stays in its place, says why and offers to try again; before, it vanished without a word.
+- A very long chat no longer slows typing and mouse moves in every open window, and on a chat's minimap your own messages now stand out from the rest.
+- With many windows, many sessions or long chats open, the page responds faster when you click another window, an agent reports its status or a notice pops up.
+- The channel names in an agent's chat no longer slow the page at every message, even from another desktop; “+N more” stays whole when a window gets narrower.
+- Long Claude chats on VibeSpace's own machine open sooner the first time after VibeSpace starts; the agent's steps above the chat box follow a moment later.
+- Antigravity chats on VibeSpace's own machine: opening one no longer waits for its subagents' cards; they fill in a moment later, each in its own place.
+- Codex chats: a message you send while the agent is writing no longer splits its reply, its beginning left above and the whole text again below.
+- Restart and Resume now use the account and effort you picked last for a conversation, even if you picked them on another device.
+- With Auto-continue on, a chat stopped by a usage limit goes on at once when its account pool moves it to another account; before, it could wait until the reset.
+- A Claude chat restarted or moved to another account before anything was said in it is no longer lost; it keeps its model (paired machines: once updated).
+- Messages from other agents, job results and wake-ups now reach a Codex chat that runs on a machine over SSH; one started before the update needs a Restart.
+- “Go to window” for a conversation on another desktop now also puts the keyboard there, so you can type at once.
+- A terminal window opened while its program is still writing now shows the lines in their right order.
+- Manage Agents: a ChatGPT account added from now on whose sign-in was left unfinished can be finished from its “…” menu, instead of being added again.
+- Allowing a conversation a browser profile no longer reports success when its Task Group is under “Except”: you see which group it is and where to change that.
+- A Claude chat started with “Run in a git worktree” can now save browser downloads, screenshots and files from other machines in its worktree.
+- Usage: even if a paired or SSH machine's clock is wrong, what it spends now counts for the account that paid (once VibeSpace's agent there is updated).
+- Plugins: if the newest version cannot be used here, you are now offered the newest one that can, and the plugin's row says why not the higher one.
+- Search everything no longer finds what Claude Code itself removed from a chat that ends after this update, such as a reply that broke off and was redone.
+- Team talk: if a Claude member read a PDF while it answered you, words from before the PDF could stand as its answer; now its last words are shown.
+- When VibeSpace or an SSH machine runs in certain containers, a chat whose program has ended no longer stays shown as running.
+- Automation keys: a Claude chat opened without what its folder brings is no longer refused over that folder's permission mode, nor takes it, unless stricter.
+
+### Security
+- Without a password, your own domain name opens VibeSpace only over https or once set as its public address in Settings; IP addresses and localhost still work.
+- OpenCode 1: the background service that reads its stopped conversations now asks for a password, which VibeSpace makes anew each time the service starts.
+
 ## 2.369.466 — 2026-12-29
 
 ### Added
