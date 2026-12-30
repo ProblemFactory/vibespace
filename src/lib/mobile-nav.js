@@ -13,7 +13,7 @@ import { installNavFilesDoor, filesDoorWindow, filesDoorName } from './phone-fil
 import { columnShape } from './side-column.js'; // B-78db: the bar in the system's side column (the outer display too)
 import { installTrailingBar } from './trailing-bar.js'; // lane duo-build-1: the regular class's trailing bar (this nav, standing)
 import { openDesktopSheet, untilGone, patchDesktopSheet, doorWaiting, doorSign } from './desktop-switch-sheet.js'; // lane desktop-switch-phone: the desktops' sheet (the nav's Desktops door)
-import { doorState, followDesktops, windowSign, loudest } from '../desktop-switch.js';
+import { doorState, followDesktops, windowSign, windowWaits, loudest } from '../desktop-switch.js';
 import { muteBell, muteWords, wearSign } from './mute-marks.js'; // 主开发 r19459: what a wait shows, and a muted desktop's bell
 import { paintSwitcherRow } from './warmth-chrome.js'; // lane cache-warmth-band (q-059 r1b): a switcher row's prompt-cache band
 import { windowListMark } from './agent-meta.js'; // lane phone-take-photo: a row wears its conversation's harness mark
@@ -545,7 +545,7 @@ export class MobileNav {
       // last one's second waits its turn, then lands with nobody showing its window: lane phone-six)
       if (dm.activeDesktopId !== desk) { if (dm._pendingSwitch === desk && ++tries < 16) setTimeout(look, 250); return; }
       const wantId = wantNow(), want = wantId && wm.windows.get(wantId);
-      if (here(want)) { if (wm.activeWindowId !== wantId) wm.focusWindow(wantId); if (show) this._seen(wantId); else if (seeing && windowSign(want) !== 'none') this._seen(wantId); this.updateTitle(); return; } // r2 (主开发 ②): a landing on a waiting conversation is seeing it
+      if (here(want)) { if (wm.activeWindowId !== wantId) wm.focusWindow(wantId); if (show) this._seen(wantId); else if (seeing && windowWaits(want)) this._seen(wantId); this.updateTitle(); return; } // r2 (主开发 ②): a landing on a waiting conversation is seeing it
       if (!here(wm.windows.get(wm.activeWindowId))) wm._focusMostRecent();
       this.updateTitle();
       if ((wantNow() || !here(wm.windows.get(wm.activeWindowId))) && ++tries < 16 && (app.layoutManager?._lastUserInputAt || 0) === since) setTimeout(look, 250);

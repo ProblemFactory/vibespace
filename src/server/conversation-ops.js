@@ -478,7 +478,7 @@ function opsOver(getDeps) {
    *  of a terminal, whose pinned pool account is the window's own (firstPrompt), never what is saved with the one before. A list that takes
    *  nothing now: owed in this hub's memory, in order, whoever holds the new id by then, and carried in the turn its hold lifts (settlePicks), dated by the change (`at`): what a
    *  page pressed for the new one meanwhile is the newer act → {n, config}, or null: owed. `pays`: the account this run was started on, as it stood at the change: that one goes along, or one that waits for the next start, by the list's own rule (savedInto, waitsFor). `n`: the number of that change in the list of them (row B-f2a0): the conversation
-   *  list follows by it, so one this hub ends before it carried it goes at the next start (persistence.js followSaved). `stays`: the window keeps its id (savedWentOn), and so does the note of its run; `wrote`: who is told the settings one that had to wait took, for no note of a run hears of these.
+   *  list follows by it, so one this hub ends before it carried it goes at the next start (persistence.js followSaved). `stays`: the window keeps its id (savedWentOn), and so does the note of its run (with either of the two the same WINDOW goes on, and its mute with it); `wrote`: who is told the settings one that had to wait took, for no note of a run hears of these.
    *  `stood` (row B-69d0): the settings of `from` as `to` began, with that moment, in the place of what is saved there by now */
   const carries = [], paysNow = (s) => { const v = runValuesOf(s); return !v ? null : v.accountId || (v.accountOnly ? null : 'subscription'); };
   function savedGoesOn(s, from, to, { settingsOnly = false, next = false, stays = false, late = false, at = Date.now(), pays = paysNow(s), wrote = null, n = null, stood = null } = {}) {
@@ -488,7 +488,7 @@ function opsOver(getDeps) {
     if (!late && !stays && !next) pressedThere(s, from);
     const then = late && stays ? carries.slice(1).find(([x, , , h]) => x === s && h.stays) : null, behind = late ? { s, at, ...(then ? { owed: then[3].owed, effort: then[3].effort } : {}) } : null;   // (cleared once more while this one waited: it ran in what the window owed as that one began)
     landPicks(keyed(from), behind);
-    const how = { settingsOnly, next, stays, at, pays, n, stood }, r = carry(keyed(from), keyed(to), { settingsOnly, next, stays, at, pays, n, ...(stood ? { had: stood.saved, hadAt: stood.at } : {}), ...(next ? { without: ['poolPin'] } : {}) });
+    const how = { settingsOnly, next, stays, at, pays, n, stood }, r = carry(keyed(from), keyed(to), { settingsOnly, window: settingsOnly && (next || stays), next, stays, at, pays, n, ...(stood ? { had: stood.saved, hadAt: stood.at } : {}), ...(next ? { without: ['poolPin'] } : {}) });
     if (!r) {
       if (!late) { if (!stays) notesGo.set(s, to); carries.push([s, from, to, { ...how, wrote, owed: s._picks || PICKS.SAVED, effort: s._effort }]); if (carries.length > RUNS_KEPT) { const [o, was, is, its] = carries.shift(); console.warn(`[picks] ${o.backend || 'claude'}:${is}: what was saved with it under its earlier id ${was} is ${its.n ? 'left to the list of the changed ids' : 'not carried'} — too_many_waiting`); } }
       return null;

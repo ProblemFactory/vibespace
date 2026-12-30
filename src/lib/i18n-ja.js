@@ -557,6 +557,7 @@ export default {
   "Muted with the Task Group “{name}”": "タスクグループ“{name}”とともにミュート中",
   "Muted with its desktop": "デスクトップごとミュート中",
   "It waits for your answer": "あなたの返事を待っています",
+  "It is idle. Whether it waits for an answer is not known here": "待機中です。返事を待っているかどうかは、ここからは分かりません",
   "A finished turn neither blinks nor pops up. A question still stands here and in For you.": "ターンが終わっても点滅もポップアップもしません。質問があれば、ここと「あなた宛て」に残ります。",
   "Mute — nothing": "ミュート — 何もしない",
   "woke {n} agent(s) = {n} billed turn(s)": "{n} 個の agent を起こしました = 課金ターン {n} 回",

@@ -156,7 +156,8 @@ export function registerSessionCardMenu() {
   registerCommand({ id: 'session.opencodeTerminal', title: () => tr('Open terminal in this session'), run: (c) => c.app.openOpencodeTerminal(c.s) });
   registerCommand({ id: 'session.toggleStar', title: (c) => (c.state.isStarred(c.s) ? tr('Unstar') : tr('Star')), run: (c) => c.state.toggleStar(c.s) });
   // 主开发 r19459 (the owner's wish): no blink and no pop-up when its turn is over; a question keeps its still point and its place in For you. A fork before its first word is still its source
-  registerCommand({ id: 'session.toggleMute', title: (c) => (c.app.mutes?.isMuted(c.s) ? tr('Unmute this conversation') : tr('Mute this conversation')), run: (c) => c.app.mutes.toggle(c.s), when: (c) => !!c.app.mutes && !c.s.early?.fork });
+  registerCommand({ id: 'session.toggleMute', title: (c) => { c.mutes = !c.app.mutes?.isMuted(c.s); return c.mutes ? tr('Mute this conversation') : tr('Unmute this conversation'); }, run: (c) => c.app.mutes.mute(c.s, c.mutes),   // (a press does what its row said, whatever another screen did meanwhile)
+    when: (c) => !!c.app.mutes && !c.s.early?.fork });
   registerCommand({ id: 'session.toggleArchive', title: (c) => (c.state.isArchived(c.s) ? tr('Unarchive') : tr('Archive')), run: (c) => c.state.toggleArchive(c.s), when: (c) => !c.s.early?.fork });
   registerCommand({ id: 'session.rename', title: () => tr('Rename…'), run: (c) => c.onRename(c.s, c.originalName) });
   registerCommand({ id: 'session.setStatus', title: () => tr('Set status…'), run: (c) => c.state._showSessionStatusPopover?.(c.card, c.s) });

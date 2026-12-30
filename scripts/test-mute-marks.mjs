@@ -38,8 +38,8 @@ console.log('② who is muted');
 // a page's document as far as a mark needs one
 class El { constructor(tag) { this.tag = tag; this.dataset = {}; this.attrs = {}; this.kids = []; this.cls = new Set(); this.classList = { contains: (c) => this.cls.has(c), add: (...c) => c.forEach((x) => this.cls.add(x)), remove: (...c) => c.forEach((x) => this.cls.delete(x)), toggle: (c, on) => { if (on === undefined ? !this.cls.has(c) : on) this.cls.add(c); else this.cls.delete(c); } }; }
   set className(v) { this.cls = new Set(String(v).split(' ')); } get className() { return [...this.cls].join(' '); } append(...k) { this.kids.push(...k); } setAttribute(k, v) { this.attrs[k] = v; } }
-globalThis.document = { createElement: (t) => new El(t), addEventListener() { } };
-const MM = await import('../src/lib/mute-marks.js');
+const MM = await import('../src/lib/mute-marks.js');   // before there is a document: what it brings with it (utils.js) wires a real page only where one stands
+globalThis.document = { createElement: (t) => new El(t) };
 const row = (id, over = {}) => ({ backend: 'claude', sessionId: id, claudeSessionId: id, sessionKey: 'claude:' + id, webuiId: 'w-' + id, status: 'live', ...over });
 const world = (over = null) => {
   const rows = ['own', 'grp', 'under', 'free', 'arch', 'far'].map((x) => row(x)), member = { G: ['grp'], C: ['under'], A: ['arch'] };
@@ -61,8 +61,8 @@ const world = (over = null) => {
   w._inboxBadge = { count: 1 }; app.mutes.sync(); const m1 = MM.windowMark(w), m2 = MM.windowMark(app.wm.windows.get('host')), m3 = MM.windowMark(app.wm.windows.get('free')), g = MM.windowMark(app.wm.windows.get('grp'));
   ok(!!m1 && /svg/.test(m1.innerHTML) && m1.kids.length === 1 && m1.title.startsWith('It waits for your answer · Muted · ') && m2 === null && m3 === null && !!g && g.kids.length === 0 && g.title.startsWith('Muted with the Task Group “Night work” · '), '② the mark before the title: the bell with its still point, and by whom; a window muted with its desktop has none of its own', { m1: m1 && m1.title, m2, g: g && g.title });
   app.wm.windows.get('host')._inboxBadge = { count: 2 }; app.mutes.sync(); const p = MM.windowMark(app.wm.windows.get('host')); ok(!!p && !p.innerHTML && p.kids.length === 1 && app.wm.windows.get('host').element.dataset.wait === 'steady', '② …but the still point where something of it waits for an answer');
-  app.sidebar._lastAttnSig = 'x'; app.mutes.sync(); const same = app.sidebar._lastAttnSig; app.mutes.toggle(app.sidebar._allSessions[0]);
-  ok(same === 'x' && J(app.calls) === J([['claude:own', { muted: undefined, model: 'm' }]]) && by('own') === null && w.element.dataset.wait === undefined && app.sidebar._lastAttnSig === null && app.draws === 1, '② a press takes it back: its other settings stay, the window blinks as before, the board looks again', { calls: app.calls, by: by('own') });
+  app.sidebar._lastAttnSig = 'x'; app.mutes.sync(); const same = app.sidebar._lastAttnSig; app.mutes.mute(app.sidebar._allSessions[0], false); const drawsNow = app.draws; app.mutes.mute(app.sidebar._allSessions[0], false);
+  ok(same === 'x' && J(app.calls) === J([['claude:own', { muted: undefined, model: 'm' }]]) && by('own') === null && w.element.dataset.wait === undefined && app.sidebar._lastAttnSig === null && drawsNow === 1 && app.draws === 1, '② a press takes it back: its other settings stay, the window blinks as before, the board looks again; the same press once more, another screen having been first, changes nothing', { calls: app.calls, by: by('own') });
 }
 
 { // a conversation that has no id of its own yet: its settings stand under its live session's name
@@ -71,6 +71,8 @@ const world = (over = null) => {
   // a terminal: its program's own word, and none at all
   const at = (says, over = {}) => { const el = new El('div'); el.classList.add('window-waiting'); const t = { id: 't', type: 'terminal', element: el, _desktopId: 'd2', _waitWhy: new Set(['turn']), _says: says, _openSpec: { backend: 'claude', serverId: 'w-t' }, ...over }; app.wm.windows.set('t', t); app.mutes.sync(); return el.dataset.wait; };
   const seen = [at({ is: 'waiting', kind: null }), at(null), at({ is: 'waiting', kind: 'permission' }), at({ is: 'idle', kind: null }), at({ is: 'waiting', kind: 'dialog' }), at(null, { _openSpec: { backend: 'shell', serverId: 'w-t' } })];
+  const words = (says, over) => { at(says, over); return MM.windowMark(app.wm.windows.get('t'))?.title || ''; }, mute = words(null), open = words(null, { _inboxBadge: { count: 1 } });
+  ok(mute.startsWith('It is idle. Whether it waits for an answer is not known here · ') && open.startsWith('It waits for your answer · ') && words({ is: 'waiting', kind: 'permission' }).startsWith('It waits for your answer · '), '② one that gives no word of itself is said to be idle, never to wait for an answer; one of which a question stands open, or that says so itself, is', [mute, open]);
   ok(J(seen) === J(['steady', 'steady', 'steady', 'none', 'none', 'none']), '② a muted terminal: it waits for what is not known, it says nothing of itself, it asks for a permission: the still point; its turn is over by its own word, a menu of the person\'s own, a plain shell: nothing', seen);
 }
 { // nobody is muted: nothing is looked at
@@ -78,6 +80,18 @@ const world = (over = null) => {
   app.mutes.sync(); const q = [app.mutes.quiet(app.sidebar._allSessions[0]), app.mutes.arrives('claude:far')]; const none = [app.sidebar.asked, app.rowAsks, records, app.placed.length, app.sidebar.renders]; await null;
   app.desktopManager.desktops[0].muted = true; app.mutes.sync(); app.mutes.sync();
   ok(J(q) === '[false,false]' && J(none) === '[0,0,0,0,0]' && app.sidebar.renders === 1, '② where nothing is muted no membership, no row and no record is read; the cards are drawn again once when a desktop is muted', { q, none, renders: app.sidebar.renders });
+}
+
+{ // a press does what the pressed row said: the desktop's (the manager's own two methods over a stand-in), the conversation's (its command over one menu's context)
+  const DM = read('src/lib/desktop-manager.js'), cut = (text, head, end) => { const a = text.indexOf(head), z = text.indexOf(end, a); if (a < 0 || z < 0) throw new Error('not found: ' + head); return text.slice(a, z + end.length); };
+  const deskOf = (text) => { const sent = [], me = { _desktops: [{ id: 'd1', name: 'One' }, { id: 'd2', name: 'Two' }], app: { ws: { send: (m) => sent.push(m.muted) }, updateTaskbar() { } }, _heldRefuse: () => false, _doorRefused: () => false }; const C = new Function('doorItems', 'desktopDoors', 't', `return class { ${cut(text, '  muteDesktop(', '\n  }\n')} ${cut(text, '  _deskItems(desk,', '\n  }\n')} }`)(SW.doorItems, SW.desktopDoors, (s, p) => Object.entries(p || {}).reduce((x, [k, v]) => x.replaceAll(`{${k}}`, v), s)); return Object.assign(Object.setPrototypeOf(me, C.prototype), { sent }); };
+  const both = async (text) => { const m = deskOf(text), row = m._deskItems(m._desktops[1]).find((x) => x.door === 'mute'); m._desktops[1].muted = true; await row.action(); const first = !!m._desktops[1].muted; await m._deskItems(m._desktops[1]).find((x) => x.door === 'mute').action(); return [row.label, first, !!m._desktops[1].muted, m.sent]; };
+  const now = await both(DM), red = await both(anchored(DM, 'this.muteDesktop(desk.id, mutes)', 'this.muteDesktop(desk.id, !this._desktops.find((d) => d.id === desk.id).muted)', 'as it stands at the press'));
+  ok(J(now) === J(['Mute this desktop', true, false, [false]]) && red[1] === false, '② «Mute this desktop» pressed after another screen muted it leaves it muted; its next menu lets it speak again (RED, as it stands at the press: that press lets it speak)', { now, red });
+  const CARD = read('src/lib/session-card.js'), one = (text) => { const rows = []; new Function('registerCommand', 'tr', cut(text, "  registerCommand({ id: 'session.toggleMute',", '});\n'))((c) => rows.push(c), (s) => s); return rows[0]; }, app = world(), s = app.sidebar._allSessions[3], ctx = { app, s }, cmd = one(CARD), said = cmd.title(ctx);
+  app.sidebar._sessionConfigs['claude:free'] = { muted: true }; cmd.run(ctx); const still = app.mutes.isMuted(s), next = cmd.title(ctx); cmd.run(ctx);
+  ok(said === 'Mute this conversation' && still && next === 'Unmute this conversation' && !app.mutes.isMuted(s), '② …and a conversation\'s row the same', { said, still, next });
+  const NAV = read('src/lib/mobile-nav.js'); ok(NAV.includes('else if (seeing && windowWaits(want)) this._seen(wantId);'), '② the phone: whoever lands on a conversation that waits has seen it, muted or not');
 }
 
 console.log('③ what comes without a pop-up');

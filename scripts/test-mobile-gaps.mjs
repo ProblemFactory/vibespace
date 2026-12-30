@@ -866,8 +866,9 @@ try {
   await longPress('.mobile-win-switcher .mobile-desk-tab:not(.mobile-desk-add)');
   const deskMenu = await evalJs(`[...document.querySelectorAll('.context-menu .context-menu-item')].map((el) => ({ label: (el.querySelector('.door-label') || el).textContent.trim(), why: el.querySelector('.door-why')?.textContent.trim() || '', off: el.classList.contains('disabled') }))`);
   // lane desktop-doors-table: the desktop's doors are THE table's (src/desktop-switch.js) — the first desktop's Move up greyed WITH its why
-  check(`a long-press on a desktop tab offers the desktop's doors — Rename… / Delete / Move up / Move down, the first one's Move up greyed with its why (${deskMenu.map((x) => x.label + (x.off ? ' [' + x.why + ']' : '')).join(' / ')})`,
-    JSON.stringify(deskMenu.map((x) => x.label)) === JSON.stringify(['Rename…', 'Delete', 'Move up', 'Move down']) && gateOf(deskMenu[2].off) && deskMenu[2].why === 'Already the first desktop' && !deskMenu[0].off && !deskMenu[1].off && !deskMenu[3].off, deskMenu);
+  const deskDoor = (label) => deskMenu.find((x) => x.label === label) || {};   // a door by its label, never by its place
+  check(`a long-press on a desktop tab offers the desktop's doors — Rename… / Mute this desktop / Delete / Move up / Move down, the first one's Move up greyed with its why (${deskMenu.map((x) => x.label + (x.off ? ' [' + x.why + ']' : '')).join(' / ')})`,
+    JSON.stringify(deskMenu.map((x) => x.label)) === JSON.stringify(['Rename…', 'Mute this desktop', 'Delete', 'Move up', 'Move down']) && gateOf(deskDoor('Move up').off) && deskDoor('Move up').why === 'Already the first desktop' && deskMenu.filter((x) => x.off).length === 1, deskMenu);
   check('…and the switcher stays open underneath (a child popover is not a dismissal)', verdictOf(await evalJs(`!!document.querySelector('.mobile-win-switcher')`)));
   await evalJs(`[...document.querySelectorAll('.context-menu .context-menu-item')].find((el) => el.textContent.trim() === 'Delete').click(); true`); await sleep(1200);
   check('Delete removes the new desktop and the tabs re-render', verdictOf(await evalJs(`app.desktopManager.desktops.length === ${sw0.desks} && document.querySelectorAll('.mobile-win-switcher .mobile-desk-tab:not(.mobile-desk-add)').length === ${sw0.desks}`)));

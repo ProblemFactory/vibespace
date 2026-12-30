@@ -316,11 +316,12 @@ export class DesktopManager {
     }
   }
 
-  /** MUTE A DESKTOP, OR LET IT SPEAK AGAIN (主开发 r19459, the owner's wish): the mark stands in its record beside its name, for every screen */
-  muteDesktop(desktopId) {
+  /** MUTE A DESKTOP, OR LET IT SPEAK AGAIN (主开发 r19459, the owner's wish): the mark stands in its record beside its name, for every screen. `muted` = what the pressed row said (r19595) */
+  muteDesktop(desktopId, muted) {
     if (this._heldRefuse()) return;
     const desk = this._desktops.find((d) => d.id === desktopId); if (!desk) return;
-    const muted = !desk.muted; if (muted) desk.muted = true; else delete desk.muted;
+    if (!!desk.muted === muted) return;   // another screen was first
+    if (muted) desk.muted = true; else delete desk.muted;
     this.app.ws.send({ type: 'desktop-mute', desktopId, muted });
     this.app.updateTaskbar();
   }
@@ -1786,7 +1787,7 @@ export class DesktopManager {
       const label = document.createElement('div');
       label.className = 'desktop-preview-label';
       label.textContent = storedNameWords('desktop', desk.name, t);
-      if (desk.muted) { label.insertAdjacentHTML('afterbegin', muteBell(muteWords({ by: 'self' }))); wrapper.classList.add('desktop-muted'); }
+      if (desk.muted) { label.insertAdjacentHTML('afterbegin', muteBell(muteWords({ by: 'self' }))); }
       wrapper.append(preview, label);
       wrapper.title = this._doorLabel('switch', desk.id); // the tile IS the switch door (lane desktop-doors-table: its words are the table's)
 
@@ -2018,9 +2019,10 @@ export class DesktopManager {
       const i = this._desktops.findIndex((d) => d.id === desk.id);
       return run(this._desktops[i - 1], this._desktops[i + 1]);
     };
+    const mutes = !this._desktops.find((d) => d.id === desk.id)?.muted;   // what the mute's row says now, and so what a press on it does, whatever another screen does meanwhile
     const act = {
       rename: at('rename', () => done(this._startRename(desk))),
-      mute: at('mute', () => done(this.muteDesktop(desk.id))),
+      mute: at('mute', () => done(this.muteDesktop(desk.id, mutes))),
       delete: at('delete', () => done(this.deleteDesktop(desk.id))),
       'move-up': at('move-up', (prev) => done(this.reorderDesktop(desk.id, prev.id))),
       'move-down': at('move-down', (prev, next) => done(this.reorderDesktop(next.id, desk.id))),

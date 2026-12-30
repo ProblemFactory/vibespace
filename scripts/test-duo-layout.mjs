@@ -898,6 +898,9 @@ try {
       return { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), btm: Math.round(b.bottom), w: Math.round(b.width), vw: innerWidth, vh: innerHeight, colL: Math.round(ws.left), colR: Math.round(ws.right),
         names: [...m.querySelectorAll('.context-menu-item')].map((it) => { const n = it.querySelector('.mdesk-name'); return { text: n ? n.textContent : '', vis: Math.round(vis(n)), w: n ? Math.round(n.getBoundingClientRect().width) : 0 }; }) }; })()`;
     /** A desktop's doors menu (lane desktop-doors-table): each row's label, a shut one's why (on the row, inside the menu), 44 px. */
+    // a desktop's doors, each taken by its label and never by its place; `shutAlone` = that one alone is greyed, with its why on the row
+    const DESK_LABELS = ['Rename…', 'Mute this desktop', 'Delete', 'Move up', 'Move down'], doorIn = (dd, label) => (dd && dd.items.find((x) => x.label === label)) || null;
+    const shutAlone = (dd, label, why) => { const d = doorIn(dd, label); return !!d && d.off === true && d.why === why && !!d.whyIn && dd.items.every((x) => x === d || !x.off); };
     const DESK_DOORS = `(() => { const m = document.querySelector('.context-menu.mdesk-doors'); if (!m) return null; const b = m.getBoundingClientRect();
       return { inside: b.left >= -0.5 && b.top >= -0.5 && b.right <= innerWidth + 0.5 && b.bottom <= innerHeight + 0.5, sheet: !!document.querySelector('.mdesk-menu'),
         items: [...m.querySelectorAll(':scope > .context-menu-item')].map((it) => { const r = it.getBoundingClientRect(), w = it.querySelector('.door-why'), wr = w && w.getBoundingClientRect();
@@ -933,7 +936,7 @@ try {
       await holdRow(deskB);
       const dd = await evalJs(DESK_DOORS);
       check(`⑧ …a long press on a row: the desktop's doors, the sheet gives way — Desk B is the last: Move down greyed WITH its why (${dd && dd.items.map((x) => x.label + (x.off ? ' [' + x.why + ']' : '')).join(' · ')})`,
-        !!dd && !dd.sheet && JSON.stringify(dd.items.map((x) => x.label)) === JSON.stringify(['Rename…', 'Delete', 'Move up', 'Move down']) && gateOf(dd.items[3].off) && dd.items[3].why === 'Already the last desktop' && gateOf(dd.items[3].whyIn) && gateOf(dd.items.slice(0, 3).every((x) => !x.off)) && verdictOf(dd.inside), dd);
+        !!dd && !dd.sheet && JSON.stringify(dd.items.map((x) => x.label)) === JSON.stringify(DESK_LABELS) && shutAlone(dd, 'Move down', 'Already the last desktop') && verdictOf(dd.inside), dd);
       await evalJs(`document.querySelectorAll('.context-menu').forEach((m) => m.remove()); 1`);
       await pressDesktops();
     }
@@ -998,14 +1001,14 @@ try {
     const ORDER = `app.desktopManager.desktops.map((d) => d.id)`;
     const doorsOf = async (id, png) => { await evalJs(`document.querySelectorAll('.context-menu').forEach((m) => m.remove()); 1`); await pressDesktops(); await holdRow(id); const dd = await evalJs(DESK_DOORS); if (png) await shot(png); return dd; };
     const said = (dd) => (dd ? dd.items.map((x) => x.label + (x.off ? ' [' + x.why + ']' : '')).join(' · ') : 'no menu');
-    const four = (dd) => !!dd && JSON.stringify(dd.items.map((x) => x.label)) === JSON.stringify(['Rename…', 'Delete', 'Move up', 'Move down']) && dd.inside && dd.items.every((x) => x.h >= 44);
+    const all = (dd) => !!dd && JSON.stringify(dd.items.map((x) => x.label)) === JSON.stringify(DESK_LABELS) && dd.inside && dd.items.every((x) => x.h >= 44);
     const mid = await doorsOf(deskB, 'desktop-doors-375-middle.png');
-    check(`⑧ 375 (a phone): a middle desktop's long press — the four doors, every one open, 44 px rows inside the viewport (${said(mid)})`, gateOf(four(mid)) && verdictOf(mid.items.every((x) => !x.off)), mid);
+    check(`⑧ 375 (a phone): a middle desktop's long press — the five doors, every one open, 44 px rows inside the viewport (${said(mid)})`, gateOf(all(mid)) && verdictOf(mid.items.every((x) => !x.off)), mid);
     const fst = await doorsOf(desk1, 'desktop-doors-375-first.png');
-    check(`⑧ 375: the first desktop — Move up greyed WITH its why on the row (never greyed with no words) (${said(fst)})`, gateOf(four(fst)) && gateOf(fst.items[2].off) && fst.items[2].why === 'Already the first desktop' && gateOf(fst.items[2].whyIn) && verdictOf([0, 1, 3].every((k) => !fst.items[k].off)), fst);
+    check(`⑧ 375: the first desktop — Move up greyed WITH its why on the row (never greyed with no words) (${said(fst)})`, gateOf(all(fst)) && verdictOf(shutAlone(fst, 'Move up', 'Already the first desktop')), fst);
     const lst = await doorsOf(deskC, 'desktop-doors-375-last.png');
-    check(`⑧ 375: the last desktop — Move down greyed WITH its why (${said(lst)})`, gateOf(four(lst)) && gateOf(lst.items[3].off) && lst.items[3].why === 'Already the last desktop' && gateOf(lst.items[3].whyIn) && verdictOf([0, 1, 2].every((k) => !lst.items[k].off)), lst);
-    const up = lst && lst.items[2];
+    check(`⑧ 375: the last desktop — Move down greyed WITH its why (${said(lst)})`, gateOf(all(lst)) && verdictOf(shutAlone(lst, 'Move down', 'Already the last desktop')), lst);
+    const up = doorIn(lst, 'Move up');
     if (up) await tapAt(up.x, up.y);
     await waitFor(`JSON.stringify(${ORDER}) === ${JSON.stringify(JSON.stringify([desk1, deskC, deskB]))} && !!document.querySelector('.mdesk-menu')`, 4000); await sleep(400);
     const back = await evalJs(`({ order: ${ORDER}, sheet: [...document.querySelectorAll('.mdesk-menu .context-menu-item[data-desktop-id]')].map((r) => r.dataset.desktopId) })`);
@@ -1030,7 +1033,7 @@ try {
     await holdRow(deskC);
     const gd = await evalJs(DESK_DOORS);
     await shot('desktop-doors-375-gone-doors.png');
-    check(`⑧ 375 (r2 ①): …its long press opens ITS DOORS, every one greyed with the why that names it (${said(gd)})`, gateOf(four(gd)) && verdictOf(gd.items.every((x) => x.off && x.why === '“Desk C” is no longer there' && x.whyIn)), gd);
+    check(`⑧ 375 (r2 ①): …its long press opens ITS DOORS, every one greyed with the why that names it (${said(gd)})`, gateOf(all(gd)) && verdictOf(gd.items.every((x) => x.off && x.why === '“Desk C” is no longer there' && x.whyIn)), gd);
     await evalJs(`document.querySelectorAll('.context-menu').forEach((m) => m.remove()); 1`); await sleep(300);
     // r3 ① THE LISTENER LIFECYCLE (主开发's major on 25151f0b): the window switcher opened and closed five times — by each of
     // its closers — and the sheet five times — by each of its dismissals — with NO remote change; then the page's own

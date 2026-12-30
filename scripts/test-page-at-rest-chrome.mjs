@@ -92,19 +92,20 @@ await ev(`(() => { for (const w of document.querySelectorAll('.window')) { w.rem
 const shown = await rest(); console.log(`  · the same two on show: ${said(shown)}`); ok(shown.drawn > 20 && shown.asked > 20, '② …and the same two on show are drawn', said(shown));
 
 console.log('③ what blinks on show');
+const told = [], tell = (line) => { told.push(line); console.log(line); };   // (a green suite's lines are kept by nobody; its pictures are, so the numbers are drawn into one)
 const rect = (a) => `${a.w}×${a.h} at ${a.x},${a.y}`, SIGN = { bar: '#w1 .window-titlebar', whole: '#w1 .window-titlebar', tile: '#tile', square: '#square', tab: '#tab', phone: '#phone' };
 /** the largest rectangle among the pictures of a rest, and in how many of them it stood */
 const largest = (r) => { const m = r.areas.reduce((o, a) => (!o || a.w * a.h > o.w * o.h ? a : o), null); return m && { ...m, in: r.areas.filter((a) => a.w === m.w && a.h === m.h).length, of: r.areas.length }; };
 for (const [W, H] of [[1280, 800], [3840, 2160]]) {
-  await size(W, H); console.log(`  — a page of ${W}×${H}`);
+  await size(W, H); tell(`  — a page of ${W}×${H}`);
   for (const scene of Object.keys(SIGN)) {
     await open(scene); await sleep(300); const box = await ev(`(() => { const r = document.querySelector(${J(SIGN[scene])}).getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; })()`), r = await rest(), a = largest(r);
-    console.log(`  · ${scene}: the sign ${rect(box)}; drawn anew ${a ? `${rect(a)} (${a.in} of ${a.of} pictures), ${(100 * a.w * a.h / (W * H)).toFixed(2)} % of the page` : 'nothing told'}; ${said(r)}`); console.log(`      ms a picture: ${cost(r)}`);
+    tell(`  · ${scene}: the sign ${rect(box)}; drawn anew ${a ? `${rect(a)} (${a.in} of ${a.of} pictures), ${(100 * a.w * a.h / (W * H)).toFixed(2)} % of the page` : 'nothing told'}; ${said(r)}`); tell(`      ms a picture: ${cost(r)}`);
     ok(!!a && r.drawn > 20 && a.w <= box.w + 4 && a.h <= box.h + 4 && a.w >= box.w - 2 && a.h >= box.h - 2 && r.paints === 0 && r.raster === 0, `③ ${scene}, ${W}×${H}: its own box is drawn anew, no more, and nothing is painted`, { box, a, said: said(r) });
   }
-  await open('all'); await sleep(300); const four = await rest(), a4 = largest(four); console.log(`  · four at once (bar, tile, square, tab): ${a4 ? `${rect(a4)} (${a4.in} of ${a4.of} pictures), ${(100 * a4.w * a4.h / (W * H)).toFixed(2)} % of the page` : 'nothing told'}; ${said(four)}`); console.log(`      ms a picture: ${cost(four)}`);
+  await open('all'); await sleep(300); const four = await rest(), a4 = largest(four); tell(`  · four at once (bar, tile, square, tab): ${a4 ? `${rect(a4)} (${a4.in} of ${a4.of} pictures), ${(100 * a4.w * a4.h / (W * H)).toFixed(2)} % of the page` : 'nothing told'}; ${said(four)}`); tell(`      ms a picture: ${cost(four)}`);
 }
-await size(1280, 800); await open('tile', { rule: 'painted' }); await sleep(300); const inked = await rest(); console.log(`  · a tile whose blink is a colour of its own: ${said(inked)}`); ok(inked.main > 20 && inked.paints > 20, 'RED (a blink that is a colour of the tile itself): the page\'s own thread paints it at every picture', said(inked));
+await size(1280, 800); await open('tile', { rule: 'painted' }); await sleep(300); const inked = await rest(); tell(`  · a tile whose blink is a colour of its own: ${said(inked)}`); ok(inked.main > 20 && inked.paints > 20, 'RED (a blink that is a colour of the tile itself): the page\'s own thread paints it at every picture', said(inked));
 
 console.log('④ the look under the pointer');
 const over = async (sel) => { const p = await ev(`(() => { const r = document.querySelector(${J(sel)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`); return cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', ...p }); };
@@ -117,7 +118,9 @@ async function look(sel) {
 const LIT = ['#row3', '#tile', '#tab', '#button', '#menu']; await open('look'); const looks = {}; for (const s of LIT) looks[s] = await look(s);
 ok(Object.values(looks).every((l) => l.first === l.last && l.last !== l.before && l.left !== l.end && l.end === l.before), '④ a row of the list, a tile, a tab, a button, a menu\'s row: the last colour at once, the fade on leaving', looks);
 await open('look', { rule: 'late' }); const late = await look('#row3'); ok(late.first !== late.last && late.last !== late.before, 'RED CONTROL (the sheet without its one place): the first picture is still on its way', late);
-if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await open('look'); for (const [k, i] of [['a', 3], ['b', 4], ['c', 5]]) { await over(`#row${i}`); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); const r = await cdp('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 40, width: 360, height: 400, scale: 2 } }); fs.writeFileSync(path.join(SHOTS, `look-list-${k}.png`), Buffer.from(r.result.data, 'base64')); } }
+if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await size(1500, 60 + told.length * 18); await open('still'); await ev(`(() => { const p = document.createElement('pre'); p.textContent = ${J(told.join('\n'))}; p.style.cssText = 'margin:20px;font:12px/18px monospace;color:#ddd'; document.body.replaceChildren(p); return 1; })()`); await sleep(200);
+  const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(SHOTS, 'blink-areas.png'), Buffer.from(r.result.data, 'base64')); await size(1280, 800); }
+if (SHOTS) { await open('look'); for (const [k, i] of [['a', 3], ['b', 4], ['c', 5]]) { await over(`#row${i}`); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); const r = await cdp('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 40, width: 360, height: 400, scale: 2 } }); fs.writeFileSync(path.join(SHOTS, `look-list-${k}.png`), Buffer.from(r.result.data, 'base64')); } }
 const flips = async (rule) => { await open('switch', { rule }); return ev(`(async () => { const [a, b] = ['w1', 'w2'].map((x) => document.getElementById(x)); a.style.visibility = 'hidden'; a.setAttribute('aria-hidden', 'true'); b.style.visibility = ''; b.removeAttribute('aria-hidden'); document.body.offsetWidth; const n = document.getAnimations().filter((x) => x.transitionProperty === 'visibility').length; await new Promise((r) => requestAnimationFrame(r)); return n; })()`); };
 const calm2 = await flips('on'), loud = await flips('all'); ok(calm2 === 0 && loud > 20, '④ another desktop comes on show: no fade of `visibility` in any button; RED: with «all» one in each', { named: calm2, all: loud });
 report();

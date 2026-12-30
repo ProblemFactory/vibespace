@@ -18,10 +18,10 @@ import { conversationOf, sessionOf } from './desktop-record.js';
 export function wearSign(el, sign) { el.classList.toggle('waiting', sign === 'blinking'); el.classList.toggle('wait-still', sign === 'steady'); }
 
 const RULE = () => t('A finished turn neither blinks nor pops up. A question still stands here and in For you.');
-/** what the struck bell says when the pointer rests on it: who muted it (`by`: 'self' | 'group' | 'desktop'), whether it waits for an answer now */
-export function muteWords({ by = 'self', name = '' } = {}, sign = 'none') {
+/** what the struck bell says when the pointer rests on it: who muted it (`by`: 'self' | 'group' | 'desktop'), whether it waits for an answer now; `unsaid` = a terminal whose program gives no word of itself: that it is idle is all that is known */
+export function muteWords({ by = 'self', name = '' } = {}, sign = 'none', unsaid = false) {
   const who = by === 'group' ? t('Muted with the Task Group “{name}”', { name }) : by === 'desktop' ? t('Muted with its desktop') : t('Muted');
-  return [sign === 'steady' ? t('It waits for your answer') : '', who, RULE()].filter(Boolean).join(' · ');
+  return [sign !== 'steady' ? '' : unsaid ? t('It is idle. Whether it waits for an answer is not known here') : t('It waits for your answer'), who, RULE()].filter(Boolean).join(' · ');
 }
 /** the struck bell as text, for a row that is written as text: a card's name, a group's head, a desktop's name */
 export const muteBell = (words = '') => `<span class="mute-mark" role="img" title="${escHtml(words)}" aria-label="${escHtml(words)}">${UI_ICONS.bellOff}</span>`;
@@ -30,7 +30,7 @@ export const muteBell = (words = '') => `<span class="mute-mark" role="img" titl
 export function windowMark(win) {
   const m = win && win._muted, sign = windowSign(win), bell = !!m && m.by !== 'desktop';
   if (!m || (!bell && sign !== 'steady')) return null;
-  const el = document.createElement('span'), words = muteWords(m, sign); el.className = 'mute-mark'; el.dataset.key = `${m.by}:${m.name || ''}:${sign}`;
+  const el = document.createElement('span'), words = muteWords(m, sign, win._unsaid); el.className = 'mute-mark'; el.dataset.key = `${m.by}:${m.name || ''}:${sign}${win._unsaid ? ':unsaid' : ''}`;
   if (bell) el.innerHTML = UI_ICONS.bellOff;
   if (sign === 'steady') el.append(document.createElement('i'));
   el.title = words; el.setAttribute('role', 'img'); el.setAttribute('aria-label', words);
@@ -44,7 +44,8 @@ const namesOfRow = (s) => [...(s.sessionKey ? [s.sessionKey] : []), ...namesFor(
 const namesOfHeld = (e) => namesFor(e.backend || (e.openSpec || {}).backend, conversationOf(e), sessionOf(e));   // (an entry of a desktop's record: src/lib/desktop-record.js)
 /** may a terminal's window wait for an answer: its program says so, but for a menu that the person opened; or it says nothing at all (an older build, the question of
  *  trust, another program) and stands idle: whether that turn is over or it asks, nobody here can tell. A plain shell asks nothing */
-const terminalAsks = (w) => (w._says ? w._says.is === 'waiting' && w._says.kind !== 'dialog' : w.type === 'terminal' && !terminalOnly((w._openSpec || {}).backend) && windowWaits(w));
+const terminalAsks = (w) => !!w._says && w._says.is === 'waiting' && w._says.kind !== 'dialog';
+const terminalSilent = (w) => !w._says && w.type === 'terminal' && !terminalOnly((w._openSpec || {}).backend) && windowWaits(w);
 
 /** `rowOf(win)` = the list's row of a window's conversation (taskbar.js sessionForWin) */
 export function createMutes(app, { rowOf = () => null } = {}) {
@@ -101,7 +102,7 @@ export function createMutes(app, { rowOf = () => null } = {}) {
       const m = window(w, f), was = w._muted || null;
       if (!m && !was) continue;
       moved = moved || !m !== !was;
-      w._muted = m; w._asks = !!m && ((w._inboxBadge && w._inboxBadge.count > 0) || terminalAsks(w));
+      const asks = !!m && ((w._inboxBadge && w._inboxBadge.count > 0) || terminalAsks(w)); w._unsaid = !!m && !asks && terminalSilent(w); w._muted = m; w._asks = asks || w._unsaid;
       if (m) w.element.dataset.wait = windowSign(w); else delete w.element.dataset.wait;
       app.wm.placeMute?.(w);
     }
@@ -111,7 +112,7 @@ export function createMutes(app, { rowOf = () => null } = {}) {
   }
   return {
     sync, session, window, quiet, arrives, hides: (win) => windowSign(win) === 'none', group: (g) => !!g && read().under.some(([x]) => x.id === g.id), isMuted: (s) => (side().getSessionConfig?.(s) || {}).muted === true,
-    /** a person's press, on this screen: kept with the conversation's settings, and so on every other one */
-    toggle(s) { const sb = side(), on = !this.isMuted(s); sb.setSessionConfig(s, { ...(sb.getSessionConfig(s) || {}), muted: on || undefined }); sb._render?.(); app.updateTaskbar(); },
+    /** a person's press, on this screen: kept with the conversation's settings, and so on every other one. `on` = what the pressed row said */
+    mute(s, on = !this.isMuted(s)) { const sb = side(); if (this.isMuted(s) === on) return; sb.setSessionConfig(s, { ...(sb.getSessionConfig(s) || {}), muted: on || undefined }); sb._render?.(); app.updateTaskbar(); },
   };
 }

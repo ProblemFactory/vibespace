@@ -557,6 +557,7 @@ export default {
   "Muted with the Task Group “{name}”": "随任务组“{name}”静音",
   "Muted with its desktop": "随所在桌面静音",
   "It waits for your answer": "在等你回答",
+  "It is idle. Whether it waits for an answer is not known here": "它空闲着，是不是在等回答，这里看不出来",
   "A finished turn neither blinks nor pops up. A question still stands here and in For you.": "说完了不闪也不弹提示；有问题要你回答时，这里和「待你处理」里仍会有。",
   "Mute — nothing": "静音 —— 什么都不做",
   "woke {n} agent(s) = {n} billed turn(s)": "唤醒了 {n} 个 agent = {n} 次计费回合",

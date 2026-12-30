@@ -271,8 +271,10 @@ function placesKept(cur, next, serves) {
 //   moved    it is the going-on conversation's now, as its Task Groups and its grants are
 //   stays    it is no word about the conversation that goes on
 const SAVED_GOES = Object.freeze({ sessionConfigs: 'copied', customNames: 'copied', sessionModes: 'copied', starredSessions: 'moved', sessionGroups: 'moved', archivedSessions: 'stays', archivedFolders: 'stays', groupFolders: 'stays' });
-/** …and inside the settings: a power is one conversation's, as a grant is, and so are one that is only offered to it (`offered`, row B-604a) and a mute (`muted`, 主开发 r19459: what a person hushed is the one that goes on); the rest is how it runs: copied */
+/** …and inside the settings: a power is one conversation's, as a grant is, and so are one that is only offered to it (`offered`, row B-604a) and a mute (`muted`, 主开发 r19459: what a person hushed is the one that goes on); the rest is how it runs: copied.
+ *  A MUTE GOES ALONG WITH ITS WINDOW (主开发 r19595): where the same window goes on in the next conversation (a /clear, a terminal's next one) both have it, as they have a mode; a copy whose original still runs has none */
 const SAVED_POWERS = Object.freeze(['groupManager', 'offered', 'muted']);
+const staysWithIt = (k, window) => SAVED_POWERS.includes(k) && !(window && k === 'muted');
 /** …A SETTING THAT MEANS SOMETHING ONLY BESIDE ANOTHER ONE'S VALUE goes with that one, or not at all (主开发 r17336): `permissionByHand` (⑪) names the mode that was picked, and says of no other one that it was, and `accountRan` (⑫) the account nobody picked, `modelThere` (⑬) the model picked on another account. So it goes
  *  where the mode it names goes, in the place of whatever mark stood there alone; where the new one has a mode of its own the old one's mark stays, and so does one that no longer names the mode beside it */
 const SAVED_BESIDE = Object.freeze({ permissionByHand: 'permission', accountRan: 'account', modelThere: 'model' });
@@ -297,7 +299,7 @@ function overOf(own, before) {
 const BEGAN_CHARS = 4096;
 function asBegan(saved, before = null) {
   if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return null;
-  const out = Object.fromEntries(Object.entries(overOf(saved, before || {})).filter(([k]) => !SAVED_POWERS.includes(k) && k !== SAVED_PIN));
+  const out = Object.fromEntries(Object.entries(overOf(saved, before || {})).filter(([k]) => !staysWithIt(k, true) && k !== SAVED_PIN));
   let text = null; try { text = JSON.stringify(out); } catch { return null; } return text.length <= BEGAN_CHARS ? JSON.parse(text) : null;
 }
 
@@ -324,12 +326,12 @@ function waitsFor(noted, { account = '', at = null, ran = false } = {}, { pays =
 }
 
 /** THE CARRY, PURE: what stands under `from` goes to `to`, key by key as SAVED_GOES says it, into EMPTY fields alone (what was saved with the new one itself stands). `settingsOnly` = how it runs and nothing
- *  else (the next conversation of a terminal, a copy whose original still runs here): no name, no star, no group, no power, and nothing leaves the old one; `without` = settings the window itself answers for. `pays` = the account the run that goes on was started on ('subscription' = that machine's
+ *  else (the next conversation of a terminal, a copy whose original still runs here): no name, no star, no group, no power, and nothing leaves the old one; `window` = the same window goes on in it: then a mute does too; `without` = settings the window itself answers for. `pays` = the account the run that goes on was started on ('subscription' = that machine's
  *  own login; null = not known), or the one that waits for its next start (`waitsFor`): WHO PAYS goes along only where that is the one saved (主开发 r17298). A page saves an account picked at a Resume once that start is confirmed, under the id it knew: an
  *  earlier one still saved there is not what this run pays by, and carried it would read as a pick made since. `emptied(key, field)` = that place of the new one
  *  was emptied by an act later than the change (row B-f2a0: the change is followed late): empty is what somebody chose, and it stays so; a star too, and a place in a group of the sidebar (`emptied(key, null, group)`).
  *  `had` = `from`'s settings as they stood when `to` began (asBegan), in the place of what is saved there now; that row itself is not touched then. → {state: the changed keys, n: {settings, name, view, star, groups}, config: the settings it took} or null (nothing to carry) */
-function savedInto(state, from, to, { settingsOnly = false, pays = null, without = [], emptied = null, had = null } = {}) {
+function savedInto(state, from, to, { settingsOnly = false, window = false, pays = null, without = [], emptied = null, had = null } = {}) {
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}), bare = (key) => String(key).slice(String(key).indexOf(':') + 1);
   const st = obj(state), out = {}, n = { settings: 0, name: 0, view: 0, star: 0, groups: 0 }, config = {};
   if (!from || !to || from === to || !bare(from) || !bare(to)) return null;
@@ -346,8 +348,8 @@ function savedInto(state, from, to, { settingsOnly = false, pays = null, without
       const open = openBeneath(have), aMode = (open ? Object.hasOwn(was, 'permission') : hasMode(was) && !hasMode(have)) && !without.includes('permission') && !chosen(key, 'permission'); if (aMode) went++;   // (⑭: one setting, whatever of it stands there)
       for (const k of Object.keys(was)) {
         if (MODE_FIELDS.includes(k)) { if (aMode && k !== 'permissionByHand' && !(open && k === 'plan')) next[k] = config[k] = was[k]; continue; }
-        const power = SAVED_POWERS.includes(k); if ((power && settingsOnly) || without.includes(k) || (k === 'account' && word(was[k]) !== pays) || (k === SAVED_PIN && (!!word(have.account) || chosen(key, 'account') || (!!word(was.account) && word(was.account) !== pays)))) continue;
-        if (power) delete left[k];
+        const power = SAVED_POWERS.includes(k); if ((settingsOnly && staysWithIt(k, window)) || without.includes(k) || (k === 'account' && word(was[k]) !== pays) || (k === SAVED_PIN && (!!word(have.account) || chosen(key, 'account') || (!!word(was.account) && word(was.account) !== pays)))) continue;
+        if (power && !settingsOnly) delete left[k];
         if (Object.hasOwn(have, k) || Object.hasOwn(SAVED_BESIDE, k) || chosen(key, k)) continue;
         next[k] = config[k] = was[k]; went++;
       }
@@ -363,7 +365,7 @@ function savedInto(state, from, to, { settingsOnly = false, pays = null, without
 
 /** …AND A WINDOW WHOSE PROGRAM RUNS ANOTHER CONVERSATION THAN IT HOLDS (a /clear in a chat; row B-560b): everything a person changes there is saved under the id it holds, by the page's bar, its card, Session
  *  Properties or the hub alike, and is a change for the one that runs too. `was`, `is` = the list before and after one write, `pairs` = [[the key it holds, the key it runs]…] → {sessionConfigs, went}, or null.
- *  A power is one conversation's. AN ACCOUNT set or taken off there goes along where the running one's is the window's, and WHOSE IT IS, IS ASKED OF THE ACT, NOT OF THE VALUE (主开发 r17397, r17470): what a person said for the running one itself, in its own row, stands,
+ *  A power is one conversation's; a mute is its window's, so it goes. AN ACCOUNT set or taken off there goes along where the running one's is the window's, and WHOSE IT IS, IS ASKED OF THE ACT, NOT OF THE VALUE (主开发 r17397, r17470): what a person said for the running one itself, in its own row, stands,
  *  «Default» and the very same account too, and is never replaced in silence by what is said of the older one's next resume. `picked`(held, runs) → true: said for it itself · false: it came at the change or with a press in the window · null: no act is remembered, and the
  *  values tell (another one than the window had before that write is its own). A pinned member goes only where both are on the same account then (who pays the run decides of an OLDER pick alone, at the change: savedInto). What the same write says of
  *  the running one itself stands; where each act has a time of its own, the later one does (`later`(held, runs, changed, all of them) → is what was said of the running one itself the later word), and an act that finds the
@@ -381,7 +383,7 @@ function savedAlong(was, is, pairs, { later = null, acted = null, picked = null,
     const said = picked ? picked(held, runs) : null, own = (!!acted && acted(runs, 'account')) || (said === null ? !!word(has.account) && word(has.account) !== word(a.account) : said), last = (k) => (k === SAVED_PIN ? 1 : 0);
     for (const k of [...new Set([...Object.keys(a), ...Object.keys(b), ...Object.keys(has)].map(lead))].sort((x, y) => last(x) - last(y))) {   // (`has`: one that only the running one has can have been set and taken off again here; a pinned member after the account it goes by)
       const one = [k, ...Object.keys(SAVED_BESIDE).filter((m) => lead(m) === k), ...(k === 'permission' ? LAYER.filter((f) => !eq(a[f], b[f])) : [])], changed = one.filter((f) => (f === k && !!acted && acted(held, f)) || !eq(says(a, f), says(b, f)));
-      if (!changed.length || SAVED_POWERS.includes(k) || (k === 'account' && own) || (k === 'account' && !!waits && waits.has(held)) || (k === SAVED_PIN && word(next.account) !== word(b.account)) || (later ? later(held, runs, changed, one) : one.some((f) => !eq(had[f], has[f])) || (!!stands && stands(runs, k === 'permission' ? MODE_FIELDS : one)))) continue;   // (⑭: a plan or a yes changes there by a carry alone, and goes with the mode; a page's pick goes by itself, and the list lays it beside the running one's own)
+      if (!changed.length || staysWithIt(k, true) || (k === 'account' && own) || (k === 'account' && !!waits && waits.has(held)) || (k === SAVED_PIN && word(next.account) !== word(b.account)) || (later ? later(held, runs, changed, one) : one.some((f) => !eq(had[f], has[f])) || (!!stands && stands(runs, k === 'permission' ? MODE_FIELDS : one)))) continue;   // (⑭: a plan or a yes changes there by a carry alone, and goes with the mode; a page's pick goes by itself, and the list lays it beside the running one's own)
       for (const f of one) {
         const v = says(b, f) === undefined && f !== k && word(has[f]) && markNames(f, has[f]) === word(b[k]) ? has[f] : says(b, f); if (f !== k && v === undefined && has[f] === undefined) continue;
         if (!eq(has[f], v)) { moved = true; if (v === undefined) delete next[f]; else next[f] = v; }
