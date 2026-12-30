@@ -36,7 +36,8 @@
 // carries it; a pane that connected watching types "abc" into a real xterm);
 // controls: the r6 allowlist reprograms X, the fence without the replay types garbage.
 // §21 (lane pinned-place): a program that asks for a place of its own, pinned, on the
-// same rung — every visit is announced it at 0,0, a put-back is told to who watches;
+// same rung — every visit is announced it at 0,0, a put-back is told to who watches and
+// to the program, soon; the main's word survives a second window acted on beside it;
 // the control = the release's act (xpra's frame moved, xpra never asked).
 // Run: node scripts/test-desktop-app-keeper.mjs
 import fs from 'node:fs';
@@ -2624,10 +2625,10 @@ console.log('§21 lane pinned-place — a window with a FIXED picture size stand
     const WebSocket = require('ws');
     const frame21 = (pk) => { const body = Buffer.from(globalThis.rencode(pk)); const h = Buffer.alloc(8); h[0] = 0x50; h[1] = 16; h.writeUInt32BE(body.length, 4); return Buffer.concat([h, body]); };
     /** the program (it asks for +1448+752 once it is shown), pinned at 1920×1080, on a keeper of `Kmod`; `X()` = where X has its window, its frame first */
-    const scene = async (Kmod, tag) => {
+    const scene = async (Kmod, tag, { asks: bridgeAsks = true } = {}) => {
       const said = [];
       const k = mkOf(Kmod, `k21-${tag}`, { settings: { 'desktop.backendPrefs': '' }, env: env21, log: { log: (l) => said.push(String(l)), warn: (l) => said.push('W ' + l), error() {} } });
-      const br = S.create({ auth: { requestAuthed: () => true }, resolveTarget: (id) => k.streamTarget(id), inputPolicy: () => ({ relay: false, code: 'watch-mode' }), pinned: (id) => (k.get(id) && k.get(id).pin) || null, onDesktopSize: (id, w, h) => k.noteDesktopSize(id, w, h), log: { log() {}, warn() {}, error() {} } });
+      const br = S.create({ auth: { requestAuthed: () => true }, resolveTarget: (id) => k.streamTarget(id), inputPolicy: () => ({ relay: false, code: 'watch-mode' }), pinned: (id) => (k.get(id) && k.get(id).pin) || null, onDesktopSize: bridgeAsks ? (id, w, h) => k.noteDesktopSize(id, w, h) : null, log: { log() {}, warn() {}, error() {} } });
       k.setWatchProbe((id) => br.connections(id) > 0);
       const srv = http.createServer((req, res) => { res.statusCode = 404; res.end(); });
       srv.on('upgrade', (req, socket, head) => { const id = S.upgradeId(req.url.split('?')[0]); if (!id) { socket.destroy(); return; } br.handleUpgrade(req, socket, head, id); });
@@ -2641,18 +2642,19 @@ console.log('§21 lane pinned-place — a window with a FIXED picture size stand
       const rests = await until(() => { const x = X(); return rec.state === 'ready' && k.get(r0.id).fit && k.get(r0.id).fit.ok && x && x.at === '1920x1080+0+0' ? x : null; }, 20000);
       /** a person who only watches maps the window where xpra tells him it is; `at`: a driver maps it there → what he is told, live */
       const visit = async (at = null) => {
-        const ws = new WebSocket(`ws://127.0.0.1:${port}/api/desktop/${r0.id}/stream`, ['binary']), told = [];
-        const read = S.xpraWindowWatch((f) => { if (f[0] === 'new-window' || f[0] === 'window-create') { told.push(['new', ...f.slice(2, 6)]); ws.send(frame21(P21.mapWindow(f[1], { x: f[2], y: f[3], w: f[4], h: f[5], ...(at || {}) }))); } else if (f[0] === 'window-move-resize') told.push(['moved', ...f.slice(2, 6)]); });
+        const ws = new WebSocket(`ws://127.0.0.1:${port}/api/desktop/${r0.id}/stream`, ['binary']), told = [], last = new Map(); // last: window → its geometry as this viewer was last told it
+        const read = S.xpraWindowWatch((f) => { if (f[0] === 'new-window' || f[0] === 'window-create' || f[0] === 'window-move-resize') last.set(f[1], f.slice(2, 6)); if (f[0] === 'new-window' || f[0] === 'window-create') { told.push(['new', ...f.slice(2, 6)]); ws.send(frame21(P21.mapWindow(f[1], { x: f[2], y: f[3], w: f[4], h: f[5], ...(at || {}) }))); } else if (f[0] === 'window-move-resize') told.push(['moved', ...f.slice(2, 6)]); });
         ws.on('message', (m) => read(Buffer.from(m)));
         await new Promise((r, j) => { ws.once('open', r); ws.once('error', j); });
         ws.send(frame21(['hello', { ...P21.helloCaps({ width: 1920, height: 1080, dpi: 96, uuid: `vs-k21-${tag}`, layout: 'us' }), lz4: false, brotli: false, compression_level: 0 }]));
         await waitFact(() => (told.length ? true : null), 15000, `§21 ${tag}: the window announced to a viewer`, 20);
-        return { told, close: async () => { ws.close(); await until(() => (br.connections(r0.id) === 0 ? true : null), 5000, 50); await sleep(400); } };
+        return { told, last, close: async () => { ws.close(); await until(() => (br.connections(r0.id) === 0 ? true : null), 5000, 50); await sleep(400); } };
       };
-      const asks = (x, y) => { fs.writeFileSync(trig + '.tmp', `move ${x} ${y} .`); fs.renameSync(trig + '.tmp', trig); };
+      const trigger = (words) => { fs.writeFileSync(trig + '.tmp', words + ' .'); fs.renameSync(trig + '.tmp', trig); }, asks = (x, y) => trigger(`move ${x} ${y}`);
+      const heard = async () => { const n = fs.readFileSync(clicks, 'utf8').length; trigger('heard'); return until(() => { const m = /^heard (\S+)$/m.exec(fs.readFileSync(clicks, 'utf8').slice(n)); return m && m[1]; }, 2000, 30); };
       const press = async (x, y) => { const n = fs.readFileSync(clicks, 'utf8').length; try { execFileSync('xdotool', ['mousemove', String(x), String(y), 'click', '1'], { env: xenv, timeout: 5000 }); } catch {} await until(() => (fs.readFileSync(clicks, 'utf8').length > n ? true : null), 1500, 50); return fs.readFileSync(clicks, 'utf8').slice(n).trim(); };
       const end = async () => { try { await k.stop(r0.id); } catch {} await new Promise((r) => srv.close(r)); k.shutdown(); };
-      return { rec, rests, X, visit, asks, press, said, end };
+      return { rec, rests, X, visit, asks, trigger, heard, press, said, end, pin: (p) => k.setPin(r0.id, p) };
     };
     {
       const a = await scene(K, 'cure');
@@ -2660,28 +2662,36 @@ console.log('§21 lane pinned-place — a window with a FIXED picture size stand
       ok(a.rec.state === 'ready' && a.rec.backend === 'xpra' && !!still, `pinned, nobody watching: the program asked for +1448+752 and X has it at ${still && still.at}, its own window at its frame's corner`, { rec: a.rec.lastError, x: a.X(), said: a.said });
       { // the FIRST visitor drives, and the program asked a moment before him: its window hangs off a frame that stands at 0,0 already
         a.asks(1448, 752); await until(() => { const x = a.X(); return x && x.off ? x : null; }, 3000, 50);
-        const d = await a.visit({ x: 0, y: 0 }); await sleep(150); const hung = (a.X() || {}).off === true; const ok1 = await until(() => { const x = a.X(); return x && x.at === '1920x1080+0+0' && !x.off ? x : null; }, 15000); await sleep(300);
+        const d = await a.visit({ x: 0, y: 0 }), t0 = Date.now(); await sleep(100); const hung = (a.X() || {}).off === true; const ok1 = await until(() => { const x = a.X(); return x && x.at === '1920x1080+0+0' && !x.off ? x : null; }, 15000, 50), ms = Date.now() - t0; await sleep(300);
         const hit0 = await a.press(100, 80);
-        ok(!!ok1 && hit0 === 'own-place 100 80 100 80', `the first visitor drives while the window hangs off its frame's corner (${hung ? 'it still hung behind his map' : 'the belt had set it in place before his map'}): in place, and a press at 100,80 reaches the program there ("${hit0}")`, { x: a.X(), told: d.told, said: a.said.slice(-4) });
+        ok(!!ok1 && ms < 2000 && hit0 === 'own-place 100 80 100 80', `the first visitor drives while the window hangs off its frame's corner (${hung ? 'it still hung behind his map' : 'it was set in place before his map'}): in place ${ms} ms behind his visit — his visit starts the look, no tick — and a press at 100,80 reaches the program there ("${hit0}")`, { x: a.X(), told: d.told, said: a.said.slice(-4) });
         await d.close();
       }
       const v1 = await a.visit(); await sleep(400);
       const x1 = a.X(), hit = await a.press(100, 80);
       ok(same21(v1.told, [['new', 0, 0, 1920, 1080]]) && x1.at === '1920x1080+0+0' && !x1.off, `the FIRST visit is announced it at 0,0, whole, and X keeps it there (told ${JSON.stringify(v1.told)}, X ${x1.at})`, { told: v1.told, x1 });
       ok(hit === 'own-place 100 80 100 80', `an agent's press at 100,80 behind the visit reaches the program at 100,80 (it heard "${hit}")`);
-      v1.told.length = 0; a.asks(700, 300);
-      const back = await until(() => { const last = v1.told[v1.told.length - 1], x = a.X(); return v1.told.length >= 2 && same21(last, ['moved', 0, 0, 1920, 1080]) && x && x.at === '1920x1080+0+0' ? last : null; }, 15000);
-      ok(!!back && same21(v1.told[0], ['moved', 700, 300, 1920, 1080]), `the program asks for +700+300 while watched: the keeper puts it back and the viewer is TOLD (${JSON.stringify(v1.told)})`, { told: v1.told, x: a.X(), said: a.said.slice(-4) });
+      v1.told.length = 0; a.asks(700, 300); const t1 = Date.now();
+      const back = await until(() => { const last = v1.told[v1.told.length - 1], x = a.X(); return last && same21(last, ['moved', 0, 0, 1920, 1080]) && x && x.at === '1920x1080+0+0' ? last : null; }, 15000, 50), ms1 = Date.now() - t1;
+      ok(!!back && ms1 < 2000 && (v1.told.length === 1 || same21(v1.told[0], ['moved', 700, 300, 1920, 1080])), `the program asks for +700+300 while watched: the keeper puts it back ${ms1} ms behind the ask (the bridge asks it to look, no tick) and the viewer is TOLD (${JSON.stringify(v1.told)})`, { told: v1.told, x: a.X(), said: a.said.slice(-4) });
+      const where = await until(async () => { const h = await a.heard(); return h === '1920x1080+0+0' ? h : null; }, 3000, 100) || await a.heard();
+      ok(where === '1920x1080+0+0', `…and the PROGRAM is told it stands at 0,0 again (its last configure-event: ${where}) — its next menu opens there`);
       await v1.close();
       const v2 = await a.visit(); await sleep(300);
       ok(same21(v2.told, [['new', 0, 0, 1920, 1080]]) && a.X().at === '1920x1080+0+0', `the next visit too (told ${JSON.stringify(v2.told)})`, v2.told);
       const acts = a.said.map((l) => /fitted its window .*, (\d+) ms/.exec(l)).filter(Boolean).map((m) => Number(m[1]));
       ok(acts.length >= 2 && acts.every((ms) => ms < 2000) && !a.said.some((l) => /cannot fit/.test(l)), `every put-back answered at once (${acts.join(', ')} ms), none ran into its limit`, a.said.filter((l) => /fit/.test(l)));
+      // Pin size… while a second window must move too: xpra has ONE timer for every window's word (seamless.py snc_timer), so the main goes alone
+      a.trigger('second 600x400+0+0'); await until(() => (v2.last.size === 2 ? true : null), 5000, 50);
+      a.trigger('move 1200 600 last'); const stood = await until(() => (same21([...v2.last.values()][1], [1200, 600, 600, 400]) ? true : null), 5000, 50);
+      a.pin({ w: 1280, h: 720 });
+      const both = await until(() => { const [m, s] = [...v2.last.values()]; return same21(m, [0, 0, 1280, 720]) && same21(s, [680, 320, 600, 400]) ? true : null; }, 12000, 50);
+      ok(stood === true && both === true, `Pin size… 1280×720 beside a second window at +1200+600: the viewer is told BOTH — the main ${JSON.stringify([...v2.last.values()][0])}, the second ${JSON.stringify([...v2.last.values()][1])}`, { said: a.said.slice(-4) });
       await v2.close(); await a.end();
     }
-    { // the release's act: xpra's FRAME moved and sized, xpra never asked
-      const { mod } = mutant('pinframe', [['        plan = M.xpraPinPlan(tree.rows, pin, { applied });', "        { const p = M.appFitPlan(tree.rows.map((r) => ({ ...r, mapped: null })), pin, { applied }); const own = p.main && tree.rows.find((r) => p.main.name === `Xpra-CorralWindow-0x${r.id.toString(16)}`); plan = { ...p, moves: [], acts: [...(p.resize ? [['windowmove', p.resize.id, 0, 0], ['windowsize', p.resize.id, pin.w, pin.h]] : []), ...(own && (own.w !== pin.w || own.h !== pin.h) ? [['windowsize', own.id, pin.w, pin.h]] : [])] }; plan.settled = !!p.main && !plan.acts.length; } // pre-fix"]]);
-      const c = await scene(mod, 'frame');
+    { // the release's act: xpra's FRAME moved and sized, xpra never asked, and no bridge that asks for a look
+      const { mod } = mutant('pinframe', [['        plan = M.xpraPinPlan(tree.rows, pin, how);', "        { const p = M.appFitPlan(tree.rows.map((r) => ({ ...r, mapped: null })), pin, { applied }); const own = p.main && tree.rows.find((r) => p.main.name === `Xpra-CorralWindow-0x${r.id.toString(16)}`); plan = { ...p, moves: [], acts: [...(p.resize ? [['windowmove', p.resize.id, 0, 0], ['windowsize', p.resize.id, pin.w, pin.h]] : []), ...(own && (own.w !== pin.w || own.h !== pin.h) ? [['windowsize', own.id, pin.w, pin.h]] : [])] }; plan.settled = !!p.main && !plan.acts.length; } // pre-fix"]]);
+      const c = await scene(mod, 'frame', { asks: false });
       const v = await c.visit();
       const away = await until(() => { const x = c.X(); return x && x.at === '1920x1080+1448+752' ? x : null; }, 3000, 50);
       const put = await until(() => { const x = c.X(); return x && x.at === '1920x1080+0+0' ? x : null; }, 12000);

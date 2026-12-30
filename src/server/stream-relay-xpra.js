@@ -119,6 +119,9 @@ const XPRA_HOVER_REACH_PX = 48;
  *  the client's own focus of a window it drew, a release of nothing he pressed) is TOLD too — coalesced to one word per
  *  XPRA_TELL_QUIET_MS; a refused ACT (a press, a key) is told at once and counted apart (`acts` — the window's one toast). */
 const XPRA_TELL_QUIET_MS = 250;
+/** lane pinned-place: the keeper is asked to look when xpra tells of a window that reaches past a pinned picture — at once, then after
+ *  `first`, doubled each time while it goes on (a program that insists on its place), never above `max`; `quiet` without one starts anew. */
+const PIN_OUTSIDE_MS = Object.freeze({ first: 1000, max: 60000, quiet: 30000 });
 const XPRA_QUIET_CODES = Object.freeze(new Set(['pointer-outside', 'focus-elsewhere', 'readdressed']));
 /** r3: the strip's mark for a release the client addressed to another window — replaced by the press's own release, never a refusal. */
 const XPRA_READDRESSED = 'readdressed';
@@ -498,12 +501,28 @@ function bridgeOf(ctx) {
     const pinnedNow = () => !!pinOfNow();
     // r3: the bridge ASKS xpra for the pin on the keeper's behalf — after this viewer's hello, again when the pin changes,
     // after a reconnect (a new socket = a new bridge) and whenever xpra answers another desktop_size; never a viewer's packet
-    let pinSent = null;
+    let pinSent = null, pinSeen = false; // pinSeen: pinned since this socket opened — xpra's window announcements are read from then on (`outsidePin`)
     const assertPin = (why) => {
       const p = pinOfNow(); const key = p ? `${p.w}x${p.h}` : null;
+      if (p) pinSeen = true;
       if (!p || !upstream || (key === pinSent && why !== 'xpra answered')) return;
       pinSent = key; relayUp(pinDesktopPacket(p));
       log.log?.(`[desktop-stream] ${id}: pinned ${key} — asked xpra for it on this viewer's connection (${why})${viewerId ? `, viewer ${viewerId}` : ''}`);
+    };
+    // lane pinned-place: xpra tells this viewer of a window that reaches past the pin (a program that asked for a place of its own, a
+    // record older than the keeper that serves it) ⇒ the keeper looks NOW, by the road above, not at its next tick (≤ 5 s): until then
+    // the picture is whole and every press on it goes beside. A program that insists is asked about ever more rarely
+    // (PIN_OUTSIDE_MS), its tick going on as ever; half a minute with every window inside starts anew.
+    let outAt = -Infinity, askedAt = -Infinity, askGap = 0;
+    const outsidePin = (e) => {
+      const p = pinOfNow();
+      if (!p || e.or || (e.x >= 0 && e.y >= 0 && e.x + e.w <= p.w && e.y + e.h <= p.h)) return;
+      const t = now();
+      if (t - outAt > PIN_OUTSIDE_MS.quiet) askGap = 0;
+      outAt = t;
+      if (t - askedAt < askGap) return;
+      askedAt = t; askGap = askGap ? Math.min(PIN_OUTSIDE_MS.max, askGap * 2) : PIN_OUTSIDE_MS.first;
+      try { onDesktopSize?.(id, p.w, p.h, viewerId); } catch { /* the keeper's belt still runs */ }
     };
     // lane e2-canvas (int243 2026-10-09, THE SECOND E2 CHROME PATH): xpra 6.5.4 answers a hello on a thread (verify_auth →
     // GLib.idle_add(hello_oked) — the connection's source exists only then), and ANY other packet it reads before that comes from
@@ -531,7 +550,8 @@ function bridgeOf(ctx) {
         if (buf.length >= XPRA_HEADER + 2 && buf[0] === 0x50 && buf[2] === 0 && buf[3] === 0) { const words = xpraStrings(buf.subarray(XPRA_HEADER)); if (words[0] === 'disconnect') closedBy = closedBy || `the xpra server disconnected: ${words.slice(1).join(' / ') || 'no reason given'}`; }
         else if (buf.length >= 11 && buf.length <= 512 && buf.subarray(0, 11).toString('latin1') === 'disconnect ') closedBy = closedBy || `the xpra server disconnected: ${buf.toString('utf8', 11).replace(/[\r\n\0]+/g, ' ').trim().slice(0, 200)}`;
         if (pinSent && buf.length >= XPRA_HEADER + 2 && buf.length < 4096 && buf[2] === 0 && xpraPacketType(buf.subarray(XPRA_HEADER)) === 'desktop_size') { assertPin('xpra answered'); const p = pinOfNow(); if (p) { try { onDesktopSize?.(id, p.w, p.h, viewerId); } catch { /* the keeper's belt still runs */ } } } // r3: xpra moved the root — ask again; the keeper re-fits the main window (an app may re-grow itself)
-        if (readsWindows) watchDown(buf); // lane desktop-x-seat-browser r3: xpra's window announcements, read on their way (his reach is told BEFORE the window reaches the client)
+        if (!reading && pinSeen && buf[0] === 0x50) reading = true; // a pinned window's too — pinned later: from the next packet on
+        if (reading) watchDown(buf); // lane desktop-x-seat-browser r3: xpra's window announcements, read on their way (his reach is told BEFORE the window reaches the client)
         if (q) q.down.send(buf.length, () => sendDown(buf)); else sendDown(buf);
         if (first) { if (q) q.down.send(0, tellSeat); else tellSeat(); } // r2: after xpra's own first word (its hello), the socket hears its seat
       });
@@ -567,7 +587,7 @@ function bridgeOf(ctx) {
     let hover = null; // r4: his pointer's last move on a window of his: { at, wid, x, y } (a tooltip, a hover card may follow)
     const downs = new Map(); // 'k:<keyname>' / 'b:<button>' → { wid, release } — what his seat pressed: its release ALWAYS reaches xpra
     const synth = []; // releases re-addressed to the window that got the press (a release the client sent elsewhere)
-    const readsWindows = seatWhy(id, seatRef.seat) !== undefined; // a seated source (a browser's display) reads its windows
+    let reading = seatWhy(id, seatRef.seat) !== undefined; // a seated source (a browser's display) reads its windows; a pinned window's from the start of its pin
     const num = (v) => (Number.isFinite(v) ? v : 0);
     const topOf = () => { const sc = seatScope(id); if (!sc) return null; if (Number.isInteger(sc.wid)) return sc.wid; const w = sc.wids && [...sc.wids][0]; return Number.isInteger(w) ? w : null; };
     /** Is `wid` his: his window, or a window whose transient-for (managed) / opening act (a popup) leads to it. */
@@ -600,16 +620,18 @@ function bridgeOf(ctx) {
         const a = e.or ? popupAct(e, t) : null;
         if (a) e.owner = a.wid;
         book.set(wid, e);
+        outsidePin(e);
         if (a) log.log?.(`[desktop-stream] ${id}: popup ${wid} opened ${t - a.at} ms after his ${a === hover ? 'pointer rested on' : 'act on'} window ${a.wid} — it is his${viewerId ? ` (viewer ${viewerId})` : ''}`);
         else if (!e.or && !e.tf && seatState(id, seatRef.seat) === 'input' && !mineWid(wid)) ask(`window ${wid} opened`); // r4: a new top-level may be HIS (his Chrome relaunched, restored)
       } else if (type === 'lost-window') { if (!book.delete(wid)) return; if (wid === topOf() && seatState(id, seatRef.seat) === 'input') ask(`his window ${wid} closed`); } // r4: his browsing may go on in a new one
       else {
         const e = book.get(wid);
-        if (!e) return;
+        if (!e) { if (type === 'window-move-resize') outsidePin({ x: num(f[2]), y: num(f[3]), w: num(f[4]), h: num(f[5]) }); return; } // announced before the pin
         if (type === 'window-move-resize' || type === 'configure-override-redirect') Object.assign(e, { x: num(f[2]), y: num(f[3]), w: num(f[4]), h: num(f[5]) });
         else if (type === 'window-resized') Object.assign(e, { w: num(f[2]), h: num(f[3]) });
         else if (type === 'window-metadata' && f[2] && typeof f[2] === 'object' && Object.hasOwn(f[2], 'transient-for')) e.tf = Number.isInteger(f[2]['transient-for']) ? f[2]['transient-for'] : 0;
         else return;
+        if (type !== 'window-metadata') outsidePin(e);
       }
       tellSeat(); // his reach changed? (the word is said only when it did) — before this window reaches the client
     });
@@ -759,4 +781,4 @@ function bridgeOf(ctx) {
   return (a) => bridgeXpra(a.ws, a.id, a.port, a.viewerId, a.netem, a.req);
 }
 
-module.exports = { rencodePlus, xpraFields, lz4Inflate, xpraBody, xpraWindowWatch, XPRA_WINDOW_TYPES, XPRA_POPUP_OPEN_MS, XPRA_POPUP_GAP_PX, XPRA_HOVER_REACH_PX, XPRA_SCOPE_ASK_MS, XPRA_TELL_QUIET_MS, XPRA_SCOPED_INPUT, XPRA_CLIPBOARD_TYPES, XPRA_SEAT_PACKET, pinDesktopPacket, STREAM_KIND: 'xpra', serverName: 'xpra server', maxMessageBytes: XPRA_MAX_PACKET_BYTES, netem: true, bridgeOf, XPRA_MAX_PACKET_BYTES, XPRA_INPUT_TYPES, XPRA_WATCH_TYPES, XPRA_KEYMAP_TYPES, XPRA_KEYMAP_HOLD_BYTES, XPRA_DISPLAY_TYPES, XPRA_DISPLAY_HOLD_BYTES, XPRA_GEOMETRY_TYPES, XPRA_GEOMETRY_HOLD_BYTES, XPRA_HELLO_HOLD_BYTES, XPRA_HELD_KINDS, XPRA_LIFECYCLE_TYPES, XPRA_HEADER, XPRA_FLAGS_ENCODER, xpraPacketType, xpraStrings, xpraInputSieve };
+module.exports = { rencodePlus, xpraFields, lz4Inflate, xpraBody, xpraWindowWatch, XPRA_WINDOW_TYPES, XPRA_POPUP_OPEN_MS, XPRA_POPUP_GAP_PX, XPRA_HOVER_REACH_PX, XPRA_SCOPE_ASK_MS, XPRA_TELL_QUIET_MS, PIN_OUTSIDE_MS, XPRA_SCOPED_INPUT, XPRA_CLIPBOARD_TYPES, XPRA_SEAT_PACKET, pinDesktopPacket, STREAM_KIND: 'xpra', serverName: 'xpra server', maxMessageBytes: XPRA_MAX_PACKET_BYTES, netem: true, bridgeOf, XPRA_MAX_PACKET_BYTES, XPRA_INPUT_TYPES, XPRA_WATCH_TYPES, XPRA_KEYMAP_TYPES, XPRA_KEYMAP_HOLD_BYTES, XPRA_DISPLAY_TYPES, XPRA_DISPLAY_HOLD_BYTES, XPRA_GEOMETRY_TYPES, XPRA_GEOMETRY_HOLD_BYTES, XPRA_HELLO_HOLD_BYTES, XPRA_HELD_KINDS, XPRA_LIFECYCLE_TYPES, XPRA_HEADER, XPRA_FLAGS_ENCODER, xpraPacketType, xpraStrings, xpraInputSieve };

@@ -2090,15 +2090,53 @@ console.log('§late — a worker message delivered after close() is ignored (the
   };
   const A = await run(C, { w: 1920, h: 1080 });
   ok(gateOf(same(A.first, [0, 0, 1920, 1080])) && verdictOf(same(A.second, [1320, 680, 600, 400])), 'pinned + Watch: a window announced at +1448+752 is drawn at 0,0 from the first frame, a second one inside the pin', A);
-  ok(gateOf(same(A.maps, [[1, 1448, 752, 1920, 1080], [2, 1700, 900, 600, 400]])) && verdictOf(same(A.wheel, [[1, 0, 0, 1920, 1080], [2, 100, 680, 600, 400]])), 'pinned + Watch: it is MAPPED where the server has it (a watching page moves nothing in X); at his takeover each window drawn elsewhere is mapped where he sees it (xpra corrects his pointer by that place)', A);
+  ok(gateOf(same(A.maps, [[1, 1448, 752, 1920, 1080], [2, 1700, 900, 600, 400]])) && verdictOf(same(A.wheel, [[1, 0, 0, 1920, 1080], [2, 100, 680, 600, 400]])), 'pinned + Watch: it is MAPPED where the server has it (a watching page moves nothing in X); at his takeover each window drawn elsewhere than the server has it is mapped where he sees it, so it stands there in X at once', A);
   ok(gateOf(same(A.moved, [0, 0, 1920, 1080])) && gateOf(same(A.secondMoved, [100, 680, 600, 400])) && A.sent.length === 0, 'pinned + Watch: the program moves itself while watched — the picture stays whole, nothing is sent', A);
   ok(verdictOf(same(A.menu, [1880, 1040, 200, 300])), 'pinned + Watch: a menu stands where the server says');
   const U = await run(C, null);
   ok(gateOf(same(U.first, [1448, 752, 1920, 1080])) && gateOf(same(U.moved, [700, 300, 1920, 1080])) && gateOf(same(U.maps[1], [2, 1700, 900, 600, 400])) && verdictOf(same(U.pinnedLate, [0, 0, 1920, 1080])), 'no pin + Watch: drawn where the server has it, as ever; pinned meanwhile ⇒ whole at once', U);
-  const srcP = read('src/lib/xpra-client.js'), g1 = "    if (watch) g = watched(g, kind); // x5 Watch", g2 = "    if (watch) Object.assign(win, watched(win, win.kind));\n";
+  const srcP = read('src/lib/xpra-client.js'), g1 = "    if (watch) g = watched(win); // x5 Watch", g2 = "    if (watch) Object.assign(win, watched(win));\n";
   const pre = editAnchor(editAnchor(srcP, g1, "    if (watch) { } // x5 Watch", 'src/lib/xpra-client.js'), g2, '', 'src/lib/xpra-client.js');
   const R = await run(await import(pathToFileURL(MUTXC.write('src/lib/xpra-client.js', pre, 'pin-watch')).href), { w: 1920, h: 1080 });
   ok(gateOf(same(R.first, [1448, 752, 1920, 1080])) && verdictOf(same(R.moved, [700, 300, 1920, 1080])), 'RED CONTROL (the release): the watching pane draws it at +1448+752, and wherever the program moves it', R);
+}
+// …r2: drawn elsewhere than the SERVER has it (`win.srv`), every act of his still names the server's place; the wheel taken a moment behind the
+// program's own move, the wheel handed back with a second window beside the picture, a second window's lost word
+{
+  const PIN = { w: 1280, h: 720 };
+  const open = async (Cmod, { watch, seat = null, slots = false }) => {
+    FakeWorker.instances.length = 0;
+    const c = Cmod.createXpraClient({ url: 'ws://x/pin-srv', workerUrl: '/w', screen: { width: 640, height: 360 }, pin: PIN, Worker: FakeWorker, decode: async () => ({ close() {} }), log: null, ...(slots ? { slots: () => true } : {}) });
+    c.watch = watch; c.connect();
+    const wk = await until(() => FakeWorker.instances[0]); await until(() => wk.sent('hello').length);
+    wk.feed(['hello', { 'packet-types': ['keyboard-config', 'display-configure'] }]);
+    const at = (wid) => { const w = c.windows.get(wid); return w && [w.x, w.y, w.w, w.h]; };
+    const win = (wid, x, y, w, h, meta = {}) => wk.feed(['new-window', wid, x, y, w, h, { title: `w${wid}`, 'window-type': ['NORMAL'], ...meta }]);
+    const maps = (from) => wk.sent('map-window').slice(from).map((p) => p.slice(1, 6)), press = (x, y) => { const n = wk.sent('button-action').length; c.pointerButton(x, y, 0, true); return wk.sent('button-action').slice(n).map((p) => [p[1], p[4]])[0]; };
+    return { c, wk, at, win, maps, press, seat };
+  };
+  const run = async (Cmod) => {
+    const out = {};
+    { const v = await open(Cmod, { watch: true }); v.win(1, 0, 0, 1280, 720); // the program goes away, he takes the wheel before anybody put it back
+      v.wk.feed(['window-move-resize', 1, 700, 300, 1280, 720, 0]); const n = v.maps(0).length; v.c.watch = false; out.taken = v.maps(n); out.press = v.press(1000, 600); v.c.close(); }
+    { const v = await open(Cmod, { watch: false, slots: true }); v.win(1, 0, 0, 1280, 720); v.win(2, 0, 0, 500, 300); out.beside = v.at(2); // a second window beside the picture (its satellite's)
+      v.wk.feed(['window-move-resize', 2, 780, 0, 500, 300, 0]); out.stays = v.at(2); out.slotPress = v.press(out.beside[0] + 10, 20); // the keeper has it inside: his press names that place
+      v.c.watch = true; out.handed = v.at(2); v.c.watch = false; await until(() => same(v.at(2), out.beside)); out.again = v.at(2); v.c.close(); }
+    { const v = await open(Cmod, { watch: true }); v.win(1, 0, 0, 1280, 720); v.win(2, 1000, 500, 500, 300); out.dialog = v.at(2); out.dialogPress = v.press(out.dialog[0] + 60, out.dialog[1] + 60); // his input seat: the page draws the dialog inside, X still has it outside
+      v.win(3, 700, 300, 400, 1200); out.tall = v.at(3); v.c.setPin(null); out.unpinned = [v.at(2), v.at(3)]; v.c.close(); }
+    return out;
+  };
+  const A = await run(C);
+  ok(gateOf(same(A.taken, [[1, 0, 0, 1280, 720]])) && verdictOf(same(A.press, [1, [1000, 600, 1000, 600]])), 'pinned: the program moved itself and he takes the wheel before the put-back — the window is mapped where he sees it, his press names that place', A);
+  ok(gateOf(A.beside[0] > 1280) && gateOf(same(A.stays, A.beside)) && gateOf(same(A.handed, [780, 0, 500, 300])) && verdictOf(same(A.again, A.beside)), `pinned: a second window he had beside the picture (${A.beside.slice(0, 2)}) is drawn IN it when he hands the wheel back (${A.handed.slice(0, 2)}), and beside it again when he takes it`, A);
+  ok(gateOf(same(A.dialog, [780, 420, 500, 300])) && gateOf(same(A.dialogPress, [2, [1060, 560, 60, 60]])) && verdictOf(same(A.slotPress, [2, [790, 20, 10, 20]])), 'pinned: a press on a window drawn elsewhere names the point where the SERVER has it (xpra moves no pointer that already stands at the point it is told)', A);
+  ok(gateOf(same(A.tall, [700, 0, 400, 720])) && verdictOf(same(A.unpinned, [[1000, 500, 500, 300], [700, 300, 400, 1200]])), 'pinned: a second window larger than the picture is drawn at the size the keeper gives it, whether its word comes or not; unpinned while he watches: each where the server has it', A);
+  const srcP = read('src/lib/xpra-client.js');
+  const red = async (from, to, tag) => run(await import(pathToFileURL(MUTXC.write('src/lib/xpra-client.js', editAnchor(srcP, from, to, 'src/lib/xpra-client.js'), tag)).href));
+  const drawn = await red('(pinNow && win ? P.pointerCoords(', '(false && win ? P.pointerCoords(', 'pin-press-drawn');
+  ok(gateOf(same(drawn.dialogPress, [2, [840, 480, 60, 60]])) && verdictOf(!same(drawn.slotPress, A.slotPress)), 'RED CONTROL: his press names the point as it is DRAWN ⇒ another point of the display', drawn);
+  const handed = await red('    if (watch) { if (pinNow) drawWatched(); return; }', '    if (watch) return;', 'pin-hand-back');
+  ok(verdictOf(same(handed.handed, handed.beside)), 'RED CONTROL: the wheel handed back and nothing drawn anew ⇒ the second window stays outside the picture', handed);
 }
 
 // ── §T lane xpra-title-election: a window's title is a fact of its RECORD — it reaches the pane whichever packet

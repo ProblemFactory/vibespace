@@ -148,9 +148,15 @@ const XPRA_FRAME_RE = /^Xpra-CorralWindow-(0x[0-9a-f]+)$/i;
  * do_x11_configure_event: «ignored configure event on the corral window»), so no viewer is told of it, and the next viewer's connection
  * announces the record (server/subsystem/window.py send_initial_windows) and puts the frame back there. A move asked of the
  * program's OWN window reaches xpra as the program's own word (do_x11_child_configure_request_event): its record, X and every
- * viewer agree, now and at every later visit. Three facts of that road, each measured:
+ * viewer agree, now and at every later visit. The facts of that road, each measured:
  *   · asked to stand at 0,0 xpra moves nothing in X (the window already is at 0,0 of its frame, X reports no change): the frame
- *     is moved beside it, for 0,0 only (at any other place a frame nobody shows would keep the window off its own corner)
+ *     is moved beside it, for 0,0 only (at any other place a frame nobody shows would keep the window off its own corner). Nobody
+ *     tells the PROGRAM of that move, and it goes on opening its menus from the old place: 0,0 is asked once more behind it, and
+ *     xpra answers an ask that changes nothing with the window's true place (send_configure_notify, ICCCM 4.1.5)
+ *   · xpra tells its viewers of a changed window by ONE timer for ALL windows (x11/server/seamless.py `snc_timer`, 100 to 250 ms):
+ *     a second window changed behind the first takes the first one's word away, for good. So the MAIN window goes alone, and the
+ *     others have a look of their own (`rest`; asked 400 ms behind it on a busy xpra the word was still lost, 1000 ms behind it
+ *     not). A word lost among the OTHERS harms nobody: a page that watches draws them by this same rule (xpra-client `watched`)
  *   · asked to move along ONE axis xpra takes 0 for the other (it reads the window's place in its frame): asked in two steps
  *   · a frame no viewer ever showed does not follow: X has the frame at its old place and the window AWAY from its corner, by
  *     what xpra's record says — that is where it will stand, so that is what is judged. A viewer who then maps it exactly where the
@@ -160,15 +166,19 @@ const XPRA_FRAME_RE = /^Xpra-CorralWindow-(0x[0-9a-f]+)$/i;
  *     (both asks in one act, 150 ms between them, ended a pixel off: measured)
  * `rows` = the display's tree (desktop-display parseWininfoTree), mapped or not: with nobody watching xpra leaves windows
  * unmapped, and the pin holds before anybody looks; `shown` = the ids X shows (desktop-display viewableWindows), needed only when
- * the plan says `hangs`. `applied.wid` = the frame the last plan fitted, kept while it stands.
+ * the plan says `hangs`. `applied.wid` = the frame the last plan fitted, kept while it stands. `others` = it is the other windows'
+ * turn, whatever the main still asks for (one that takes no other size would keep them waiting for ever). `keep` = the display holds
+ * the windows of SEVERAL conversations (an agents' browser): only the largest takes the pin's size, another one keeps its own and
+ * just its frame is cut, as ever.
  * `main.name` / `main.cls` are the program's own window's; both null while xpra has not taken that window yet (an act on it can be
  * lost in that moment, measured on an xterm): the keeper's quick asks go on until it has.
- * → { main, acts: [['windowmove', id, x, y] | ['windowsize', id, w, h]], moves: [the other windows acted on], settled, why,
+ * → { main, of: 'main' | 'others' | null (whose turn the acts are), acts: [['windowmove', id, x, y] | ['windowsize', id, w, h]],
+ *     moves: [the other windows acted on], rest: the others wait for their own look, settled, why,
  *     hangs: a window is off its frame's corner (ask again with `shown`), lifts: such a window is set to its corner (look again soon) }
  */
-function xpraPinPlan(rows, pin, { applied = null, shown = null } = {}) {
+function xpraPinPlan(rows, pin, { applied = null, shown = null, others = false, keep = false } = {}) {
   const pw = Number(pin && pin.w) || 0, ph = Number(pin && pin.h) || 0;
-  const none = (why) => ({ main: null, acts: [], moves: [], hangs: false, lifts: false, settled: false, why });
+  const none = (why) => ({ main: null, of: null, acts: [], moves: [], rest: false, hangs: false, lifts: false, settled: false, why });
   if (!(pw > 0 && ph > 0)) return none('no picture size');
   const list = (rows || []).filter(Boolean);
   const tops = list.filter((w) => (w.depth == null || w.depth <= 1) && windowSized(w));
@@ -176,30 +186,33 @@ function xpraPinPlan(rows, pin, { applied = null, shown = null } = {}) {
   const ownOf = (w) => { const m = XPRA_FRAME_RE.exec(String(w.name || '')); return (m && list.find((r) => r.id === parseInt(m[1], 16))) || null; };
   const framed = tops.filter(ownOf);
   const main = (applied && applied.wid && tops.find((w) => w.id === applied.wid)) || largestNamed(framed.length ? framed : tops);
-  const acts = [], moves = [];
-  let hangs = false, lifts = false;
+  let hangs = false;
   const beside = (at, ...taken) => { let v = at + 1; while (taken.includes(v)) v++; return v; };
   const inside = (at, size, room) => (size >= room ? 0 : Math.max(0, Math.min(at, room - size)));
-  for (const w of [main, ...tops.filter((t) => t !== main)]) {
-    const own = ownOf(w), it = own || w, isMain = w === main;
+  /** One window: the acts that bring it where the picture says, whether they only lift it, and where it will stand. */
+  const step = (w) => {
+    const own = ownOf(w), it = own || w, isMain = w === main, cut = keep && !isMain, acts = [];
     const off = own ? { x: own.x - w.x, y: own.y - w.y } : { x: 0, y: 0 };
     const hung = !!(off.x || off.y), at = hung ? off : { x: w.x, y: w.y };
     if (hung) hangs = true;
     const tw = isMain ? pw : Math.min(it.w, pw), th = isMain ? ph : Math.min(it.h, ph);
     const tx = isMain ? 0 : inside(at.x, it.w, pw), ty = isMain ? 0 : inside(at.y, it.h, ph);
-    const before = acts.length;
-    if (hung && shown && (shown.has(it.id) || shown.has(w.id))) { lifts = true; acts.push(['windowmove', it.id, beside(tx, off.x, w.x), beside(ty, off.y, w.y)]); }
+    const lifts = hung && !!shown && (shown.has(it.id) || shown.has(w.id));
+    if (lifts) acts.push(['windowmove', it.id, beside(tx, off.x, w.x), beside(ty, off.y, w.y)]);
     else if (tx !== at.x || ty !== at.y) {
       if (own && ((tx === at.x && tx) || (ty === at.y && ty))) acts.push(['windowmove', it.id, tx + 1, ty + 1]); // one axis alone: two steps
       acts.push(['windowmove', it.id, tx, ty]);
     }
-    if (it.w !== tw || it.h !== th) acts.push(['windowsize', it.id, tw, th]);
-    if (own && !tx && !ty && (w.x || w.y)) acts.push(['windowmove', w.id, 0, 0]);
-    if (own && isMain && (w.w !== tw || w.h !== th)) acts.push(['windowsize', w.id, tw, th]);
-    if (!isMain && acts.length > before) moves.push({ id: w.id, x: tx, y: ty, w: tw, h: th });
-  }
+    if (!cut && (it.w !== tw || it.h !== th)) acts.push(['windowsize', it.id, tw, th]);
+    if (own && !tx && !ty && (w.x || w.y)) { acts.push(['windowmove', w.id, 0, 0]); if (!lifts) acts.push(['windowmove', it.id, 0, 0]); } // the frame, then the same ask again: the program hears where it stands
+    if (own && (isMain ? w.w !== tw || w.h !== th : cut && (w.w > pw || w.h > ph))) acts.push(['windowsize', w.id, tw, th]);
+    return { acts, lifts, to: { id: w.id, x: tx, y: ty, w: tw, h: th } };
+  };
+  const first = step(main), next = tops.filter((t) => t !== main).map(step).filter((s) => s.acts.length);
+  const of = next.length && (others || !first.acts.length) ? 'others' : first.acts.length ? 'main' : null;
+  const now = of === 'others' ? next : of ? [first] : [];
   const own = ownOf(main);
-  return { main: { id: main.id, x: main.x, y: main.y, w: main.w, h: main.h, name: (own && own.name) || null, cls: (own && own.cls) || null, frame: null }, acts, moves, hangs, lifts, settled: !acts.length, why: null };
+  return { main: { id: main.id, x: main.x, y: main.y, w: main.w, h: main.h, name: (own && own.name) || null, cls: (own && own.cls) || null, frame: null }, of, acts: now.flatMap((s) => s.acts), moves: of === 'others' ? next.map((s) => s.to) : [], rest: of === 'main' && next.length > 0, hangs, lifts: now.some((s) => s.lifts), settled: !of, why: null };
 }
 
 /** The largest NAMED (classed / instanced / titled) window of a list, else the

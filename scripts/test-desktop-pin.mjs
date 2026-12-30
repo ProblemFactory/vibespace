@@ -15,6 +15,9 @@
 //      connection) behind the REAL bridge: a pinned window's viewer says hello ⇒ nothing else reaches xpra before it answers
 //   ⑥b lane pinned-place — the plan asks XPRA (its record, X and every viewer agree) over a pretended xpra with 6.5.4's measured
 //      rules; the act never waits (`--sync`), a refused one is asked again soon; controls: the frame moved alone / one step / no frame
+//      …r2: the main window goes alone (xpra's one timer for every window's word), the program hears where it stands, a browser's
+//      other conversations keep their size; THE KEEPER over that xpra on its own clock; the bridge asks the keeper to look when
+//      xpra tells of a window past the pin. A control for each
 //   CONTROLS (patched copies): a downscale-only fit ⇒ RED; a non-opener allowed ⇒ RED; --size still not_yet ⇒ RED;
 //      the relay's pin fence removed ⇒ RED; the relay's hello gate removed ⇒ RED (the viewer dropped, 1005)
 //   ⑧ lane launch-picture-size — THE ONE SIZE TABLE (SIZE_CHOICES: follow the pane / 1280×720 / 1920×1080 / 2560×1440 /
@@ -364,36 +367,46 @@ function fenceChecks(XR) {
 // A PRETENDED XPRA with 6.5.4's own rules, each measured on the real one (test-desktop-app-keeper §21 holds the real one to it).
 console.log('⑥b lane pinned-place — a pinned window stands where the picture says in xpra\'s own record too: at rest, at every visit, beside a second window');
 const FIT_REL = 'src/desktop-fit.js', PINNED = { w: 1920, h: 1080 };
-/** One window of a program on a pretended xpra 6.5.4: `rec` = xpra's record, `frame` = X's place of its frame, `off` = the window inside it. */
+/** Windows of a program on a pretended xpra 6.5.4: `rec` = xpra's record, `frame` = X's place of its frame, `off` = the window inside it,
+ *  `heard` = where the PROGRAM was last told it stands, `told` = what the viewers were told, in order. */
 function pretendedXpra() {
   const wins = [], told = [];
-  const settle = (w) => { if (!w.shown) return; if (w.off.x || w.off.y) { w.frame = { ...w.frame, x: w.off.x, y: w.off.y }; w.rec.x = w.off.x; w.rec.y = w.off.y; w.off = { x: 0, y: 0 }; told.push([w.id, w.rec.x, w.rec.y]); } w.frame.w = w.size.w; w.frame.h = w.size.h; };
+  let t = 0, word = null; // xpra's ONE timer for all windows (seamless.py snc_timer): the word of a changed window waits, and another window changed first takes it away
+  const WORD_MS = 600; // measured 110 to 530 ms
+  const say = () => { const o = word.o; word = null; if (o.shown) told.push([o.id, o.rec.x, o.rec.y, o.rec.w, o.rec.h]); };
+  const changed = (o) => { if (word && t - word.at >= WORD_MS) say(); word = { o, at: t }; };
+  const settle = (w) => { if (!w.shown) return; if (w.off.x || w.off.y) { w.frame = { ...w.frame, x: w.off.x, y: w.off.y }; w.rec.x = w.off.x; w.rec.y = w.off.y; w.off = { x: 0, y: 0 }; w.heard = { x: w.frame.x, y: w.frame.y }; } w.frame.w = w.size.w; w.frame.h = w.size.h; };
   const X = {
     wins, told,
-    opens(name, w, h) { const n = wins.length; const o = { id: 0x40000c + n * 16, fid: 0x200006 + n * 2, name, rec: { x: 0, y: 0, w, h }, frame: { x: 0, y: 0, w, h }, off: { x: 0, y: 0 }, size: { w, h }, shown: false }; wins.push(o); return o; },
-    /** the PROGRAM, or anybody, asks xpra to move the program's OWN window (do_x11_child_configure_request_event): only the axes that differ from the record reach X */
-    asks(o, x, y) { const cx = x !== o.rec.x, cy = y !== o.rec.y; o.rec.x = x; o.rec.y = y; if (cx) o.off.x = x; if (cy) o.off.y = y; if (cx || cy) { told.push([o.id, x, y]); settle(o); } },
+    wait(ms) { t += ms; if (word && t - word.at >= WORD_MS) say(); },
+    opens(name, w, h, only = null) { const n = wins.length; const o = { id: 0x40000c + n * 16, fid: 0x200006 + n * 2, name, only, rec: { x: 0, y: 0, w, h }, frame: { x: 0, y: 0, w, h }, off: { x: 0, y: 0 }, size: { w, h }, shown: false, heard: { x: 0, y: 0 } }; wins.push(o); return o; },
+    /** the PROGRAM, or anybody, asks xpra to move the program's OWN window (do_x11_child_configure_request_event): only the axes that differ from the record reach X; an ask that changes nothing is answered with the window's true place */
+    asks(o, x, y) { const cx = x !== o.rec.x, cy = y !== o.rec.y; o.rec.x = x; o.rec.y = y; if (cx) o.off.x = x; if (cy) o.off.y = y; if (cx || cy) { changed(o); settle(o); } if (!o.shown || !(cx || cy)) o.heard = { x: o.frame.x + o.off.x, y: o.frame.y + o.off.y }; },
     act([verb, id, a, b]) {
       const o = wins.find((w) => w.id === id), f = wins.find((w) => w.fid === id);
-      if (verb === 'windowmove') { if (o) X.asks(o, a, b); else if (f) { f.frame.x = a; f.frame.y = b; } } // the frame alone: X, never the record
-      else if (o) { o.rec.w = a; o.rec.h = b; o.size = { w: a, h: b }; settle(o); } else if (f) { f.frame.w = a; f.frame.h = b; }
+      if (verb === 'windowmove') { if (o) X.asks(o, a, b); else if (f) { f.frame.x = a; f.frame.y = b; } } // the frame alone: X, never the record, and nobody tells the program
+      else if (o) { if (o.only) { a = o.only.w; b = o.only.h; } if (o.rec.w !== a || o.rec.h !== b) changed(o); o.rec.w = a; o.rec.h = b; o.size = { w: a, h: b }; settle(o); } else if (f) { f.frame.w = a; f.frame.h = b; }
     },
     /** a viewer connects: xpra announces its RECORD (send_initial_windows) and puts the frame where he maps it — there, or at the place he fits it to (`at`: a driver) */
-    visit(at = null) { return wins.map((o) => { const said = [o.name, o.rec.x, o.rec.y, o.rec.w, o.rec.h], g = { ...o.rec, ...(at || {}) }; o.shown = true; o.rec = { ...g }; if (!same(o.frame, g)) { o.frame = { ...g }; o.off = { x: 0, y: 0 }; o.size = { w: g.w, h: g.h }; } return said; }); }, // a frame that is there already: nothing is set to its corner
+    visit(at = null) { return wins.map((o) => { const said = [o.name, o.rec.x, o.rec.y, o.rec.w, o.rec.h], g = { ...o.rec, ...(at || {}) }; o.shown = true; o.rec = { ...g }; if (!same(o.frame, g)) { o.frame = { ...g }; o.off = { x: 0, y: 0 }; o.size = { w: g.w, h: g.h }; } o.heard = { x: o.frame.x + o.off.x, y: o.frame.y + o.off.y }; return said; }); }, // a frame that is there already: nothing is set to its corner
     /** the display's tree as desktop-display parseWininfoTree reads it */
     rows() { return wins.flatMap((o) => [{ id: o.fid, name: `Xpra-CorralWindow-0x${o.id.toString(16)}`, cls: null, instance: null, x: o.frame.x, y: o.frame.y, w: o.frame.w, h: o.frame.h, depth: 1 }, { id: o.id, name: o.name, cls: 'P', instance: 'p', x: o.frame.x + o.off.x, y: o.frame.y + o.off.y, w: o.size.w, h: o.size.h, depth: 2, frame: o.fid }]).concat([{ id: 0x200004, name: 'Xpra', cls: null, instance: null, x: -1, y: -1, w: 1, h: 1, depth: 1 }]); },
+    shownIds: () => new Set(wins.filter((o) => o.shown).flatMap((o) => [o.id, o.fid])),
+    lastWord: (o) => (told.filter((w) => w[0] === o.id).slice(-1)[0] || []).slice(1),
   };
   return X;
 }
+const cornered = (o) => same([o.frame.x, o.frame.y, o.off.x, o.off.y], [0, 0, 0, 0]);
 function placeChecks(F) {
-  const fit = (X, applied = null) => { let p = null, n = 0; for (; n < 4; n++) { p = F.xpraPinPlan(X.rows(), PINNED, { applied }); if (p.hangs) p = F.xpraPinPlan(X.rows(), PINNED, { applied, shown: new Set(X.wins.filter((o) => o.shown).map((o) => o.id)) }); if (!p.main || p.settled) break; for (const a of p.acts) X.act(a); } return { ...p, looks: n }; };
-  const whole = (r) => same(r.slice(1), [0, 0, 1920, 1080]), inX = (o) => same([o.frame.x, o.frame.y, o.off.x, o.off.y], [0, 0, 0, 0]);
+  const fit = (X, applied = null, pin = PINNED, keep = false) => { let p = null, n = 0, others = false; for (; n < 6; n++) { p = F.xpraPinPlan(X.rows(), pin, { applied, others, keep }); if (p.hangs) p = F.xpraPinPlan(X.rows(), pin, { applied, others, keep, shown: X.shownIds() }); if (!p.main || p.settled) break; for (const a of p.acts) X.act(a); applied = applied || { wid: p.main.id }; others = p.rest; X.wait(p.rest ? 1500 : 500); } X.wait(1500); return { ...p, looks: n }; };
+  const whole = (r) => same(r.slice(1), [0, 0, 1920, 1080]), inX = cornered;
   const out = {};
   { const X = pretendedXpra(), m = X.opens('big', 1000, 700); X.asks(m, 1448, 752); // asked before anybody looked: the window hangs off its frame's corner
     const p = fit(X); out.rest = p.settled && p.looks === 1 && inX(m); out.visit1 = whole(X.visit()[0]) && inX(m); out.name = p.main.name === 'big';
     out.visit2 = F.xpraPinPlan(X.rows(), PINNED).settled && whole(X.visit()[0]) && inX(m);
-    X.asks(m, 700, 300); X.told.length = 0; const q = fit(X, { wid: m.fid }); out.again = q.settled && inX(m) && same(X.told.slice(-1)[0], [m.id, 0, 0]) && whole(X.visit()[0]); // watched: the viewer is TOLD of the put-back
-    X.asks(m, 0, 300); out.oneAxisMain = fit(X, { wid: m.fid }).settled && inX(m) && whole(X.visit()[0]); }
+    X.asks(m, 700, 300); X.wait(1500); X.told.length = 0; const q = fit(X, { wid: m.fid }); out.again = q.settled && inX(m) && same(X.lastWord(m), [0, 0, 1920, 1080]) && whole(X.visit()[0]); // watched: the viewer is TOLD of the put-back
+    X.asks(m, 0, 300); out.oneAxisMain = fit(X, { wid: m.fid }).settled && inX(m) && whole(X.visit()[0]);
+    X.asks(m, 700, 300); fit(X, { wid: m.fid }); out.heard = inX(m) && same(m.heard, { x: 0, y: 0 }); } // the PROGRAM knows where it stands: its next menu opens there
   { const X = pretendedXpra(), m = X.opens('big', 1000, 700); fit(X); X.asks(m, 1448, 752); X.visit({ x: 0, y: 0 }); // asked while nobody watched; the first visitor DRIVES and maps it at 0,0, where its frame already is
     const hung = !inX(m) && m.off.x === 1448, p = fit(X, { wid: m.fid }); out.hung = hung && p.settled && p.looks === 2 && inX(m) && whole(X.visit()[0]); }
   { const X = pretendedXpra(), m = X.opens('big', 1000, 700), s = X.opens('second', 600, 400); fit(X); X.visit(); X.asks(s, 1700, 900); fit(X, { wid: m.fid });
@@ -401,6 +414,14 @@ function placeChecks(F) {
     X.asks(s, 400, 900); fit(X, { wid: m.fid }); out.oneAxis = same(X.visit()[1], ['second', 400, 680, 600, 400]); // along one axis alone: xpra would take 0 for the other
     const l = X.opens('large', 2033, 2284); const p = fit(X, { wid: m.fid }); out.larger = p.settled && same(X.visit()[2], ['large', 0, 0, 1920, 1080]) && p.main.id === m.fid; void l;
     const u = X.opens('unseen', 500, 300); X.asks(u, 1800, 950); out.unseen = fit(X, { wid: m.fid }).settled && same(X.visit()[3], ['unseen', 1420, 780, 500, 300]); }
+  { const X = pretendedXpra(), m = X.opens('main', 1400, 800), s = X.opens('second', 900, 1200); X.visit(); X.told.length = 0; fit(X); // both opened while somebody watches
+    out.word = same(X.lastWord(m), [0, 0, 1920, 1080]) && same(X.lastWord(s), [0, 0, 900, 1080]);
+    const Y = pretendedXpra(), n = Y.opens('main', 900, 600), two = Y.opens('two', 500, 300); fit(Y, null, { w: 1280, h: 720 }); Y.visit(); Y.asks(two, 700, 380); Y.wait(1500); Y.told.length = 0; fit(Y, { wid: n.fid }, { w: 720, h: 1280 }); // Pin size… while a second window must move too
+    out.wordPin = same(Y.lastWord(n), [0, 0, 720, 1280]) && same(Y.lastWord(two), [220, 380, 500, 300]); }
+  { const X = pretendedXpra(), m = X.opens('stiff', 1000, 700, { w: 1000, h: 700 }), s = X.opens('second', 600, 400); X.visit(); X.asks(s, 1700, 900); const p = fit(X); // a main that takes no other size never settles: the second window has its turn all the same
+    out.turns = !p.settled && inX(m) && same(X.visit()[1], ['second', 1320, 680, 600, 400]); }
+  { const X = pretendedXpra(), big = X.opens('convC', 1600, 1200), b = X.opens('convB', 1500, 1000), c = X.opens('convA', 1100, 700); X.visit(); X.asks(b, 40, 40); X.wait(1500); const p = fit(X, null, { w: 1280, h: 720 }, true); // the windows of several conversations: another one's is never resized
+    out.keep = p.settled && same([big.rec.w, big.rec.h], [1280, 720]) && same([b.rec.w, b.rec.h, b.frame.w, b.frame.h, b.rec.x, b.rec.y], [1500, 1000, 1280, 720, 0, 0]) && same([c.rec.w, c.rec.h], [1100, 700]); }
   { const raw = [{ id: 0x40000c, name: 'steps', cls: 'XTerm', instance: 'xterm', x: 1448, y: 752, w: 484, h: 316, depth: 1 }], p = F.xpraPinPlan(raw, PINNED); // xpra has not taken it yet
     out.raw = !p.settled && p.main.name === null && p.main.cls === null && same(p.acts, [['windowmove', 0x40000c, 0, 0], ['windowsize', 0x40000c, 1920, 1080]]);
     out.none = F.xpraPinPlan([], PINNED).main === null && F.xpraPinPlan(raw, null).main === null && same(F.xpraPinPlan([{ id: 2, name: 'Xpra', x: -1, y: -1, w: 1, h: 1, depth: 1 }], PINNED).acts, []); }
@@ -412,14 +433,68 @@ function placeChecks(F) {
   ok(gateOf(r.again) && verdictOf(r.oneAxisMain), 'it asks for a place again while watched: put back, the viewer TOLD of it, the next visit whole too', r);
   ok(verdictOf(r.hung), 'the first visitor drives while the window hangs off its frame\'s corner (his map leaves it there, and no press reaches the program): two looks set it in place', r);
   ok(gateOf(r.second) && gateOf(r.oneAxis) && gateOf(r.larger) && verdictOf(r.unseen), 'a second window: moved inside the pin and announced there (both axes, one axis alone, larger than the pin, opened with nobody watching)', r);
+  ok(gateOf(r.word) && verdictOf(r.wordPin), 'two windows acted on while somebody watches (both just opened; Pin size… pressed): the viewer is told the MAIN\'s new size, and the second one\'s', r);
+  ok(verdictOf(r.turns), 'a main that takes no other size: the second window has its turn all the same', r);
+  ok(verdictOf(r.heard), 'the PROGRAM is told where it stands behind a put-back (its next menu opens there)', r);
+  ok(verdictOf(r.keep), 'an agents\' browser display: only the largest window takes the pin\'s size, another conversation\'s keeps its own (its frame is cut, as ever)', r);
   ok(gateOf(r.raw) && gateOf(r.none) && verdictOf(r.name), 'a window xpra has not taken yet is asked for all the same and said nameless (the quick asks go on); an empty display and a missing size plan nothing; the title is the program\'s, never xpra\'s frame\'s', r);
   const fsrc = read(FIT_REL);
   const mut = (from, to, tag) => { ok(fsrc.split(from).length === 2, `control (${tag}) has its one line`); return placeChecks(MUT.load(FIT_REL, fsrc.replace(from, to), tag)); };
-  const frameOnly = mut('const own = ownOf(w), it = own || w, isMain = w === main;', 'const own = null, it = w, isMain = w === main;', 'frame-only');
+  const frameOnly = mut('const own = ownOf(w), it = own || w, isMain = w === main, cut', 'const own = null, it = w, isMain = w === main, cut', 'frame-only');
   ok(!frameOnly.visit1 && !frameOnly.visit2 && !frameOnly.again && !frameOnly.second, 'CONTROL (the release: xpra\'s frame moved behind its back) ⇒ every visit is announced at +1448+752 again', frameOnly);
   ok(!mut("if (own && ((tx === at.x && tx) || (ty === at.y && ty)))", 'if (false)', 'one-step').oneAxis, 'CONTROL: a move along one axis asked in one step ⇒ the other axis is lost');
-  ok(!mut('if (hung && shown && (shown.has(it.id) || shown.has(w.id))) {', 'if (false) {', 'no-lift').hung, 'CONTROL: a hanging window asked for the place xpra\'s record already has ⇒ it hangs for good');
+  ok(!mut('const lifts = hung && !!shown', 'const lifts = false && !!shown', 'no-lift').hung, 'CONTROL: a hanging window asked for the place xpra\'s record already has ⇒ it hangs for good');
   ok(!mut("if (own && !tx && !ty && (w.x || w.y))", 'if (false)', 'no-frame').again, 'CONTROL: 0,0 asked of xpra alone ⇒ X keeps the frame where it was');
+  const together = mut("const now = of === 'others' ? next : of ? [first] : [];", "const now = of === 'others' ? next : of ? [first, ...next] : [];", 'all-at-once');
+  ok(!together.word && !together.wordPin && together.visit1 && together.second, 'CONTROL: every window in one act ⇒ the second takes the main\'s word away: the viewer never hears its new size', together);
+  const deaf = mut("if (!lifts) acts.push(['windowmove', it.id, 0, 0]);", '', 'no-second-ask');
+  ok(!deaf.heard && deaf.again, 'CONTROL: the frame moved and nothing asked behind it ⇒ the program believes its old place, and opens its menus there', deaf);
+  ok(!mut('cut = keep && !isMain', 'cut = false', 'sizes-all').keep, 'CONTROL: every window asked for the pin\'s size ⇒ another conversation\'s browser is resized');
+}
+// THE KEEPER over that same xpra, on a clock of its own: its looks and its timers, no second tick — one look asked, the rest is its own doing.
+const SERVE_REL = 'src/desktop-serve.js';
+async function keeperChecks(SERVE) {
+  const DSP = require(path.join(REPO, 'src/desktop-display.js')), out = {};
+  const scene = async (X, { kind, pin = PINNED } = {}) => {
+    let clock = 1e6; const due = [];
+    const display = { ...DSP, hostFacts: async () => ({ bins: { xdotool: '/x', xwininfo: '/x', xdpyinfo: '/x' } }), displaySize: async () => ({ ok: true, w: pin.w, h: pin.h, why: null }), windowTree: async () => ({ ok: true, why: null, rows: X.rows(), text: JSON.stringify(X.rows()) }), viewableWindows: async () => X.shownIds(),
+      applyWindowPlan: async ({ plan }) => { const acts = plan.acts || [...(plan.resize ? [['windowmove', plan.resize.id, 0, 0], ['windowsize', plan.resize.id, plan.resize.w, plan.resize.h]] : []), ...plan.moves.map((m) => ['windowmove', m.id, m.x, m.y])]; for (const a of acts) X.act(a); return { ok: true, why: null, ms: 2, acts: acts.length, via: 'xdotool' }; } };
+    const ds = SERVE.install({ dataDir: scratch('desktop-pin-keeper'), env: () => ({ PATH: '/usr/bin' }), display, log: { log() {}, warn() {}, error() {} }, now: () => clock });
+    ds.reshapeStore((st) => { st.apps['da-k'] = { id: 'da-k', state: 'ready', backend: 'xpra', via: 'xpra', display: ':99', port: 1, pids: {}, starts: {}, pin: { ...pin }, label: 'k', ...(kind ? { kind } : {}) }; });
+    const breathe = async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r)); };
+    const held = async (fn) => { // the keeper's own timers wait on this clock while `fn` runs
+      const st0 = globalThis.setTimeout, ct0 = globalThis.clearTimeout;
+      globalThis.setTimeout = (f, ms) => { const h = { at: clock + (ms || 0), f, unref() { return h; } }; due.push(h); return h; }; globalThis.clearTimeout = (h) => { const i = due.indexOf(h); if (i >= 0) due.splice(i, 1); else ct0(h); };
+      try { await fn(); await breathe(); } finally { globalThis.setTimeout = st0; globalThis.clearTimeout = ct0; }
+    };
+    return { ask: () => held(() => ds.fitApp('da-k', 'tick')), told: (w, h) => held(() => ds.noteDesktopSize('da-k', w, h)),
+      run: async (ms) => { const end = clock + ms; for (;;) { const n = due.filter((h) => h.at <= end).sort((a, b) => a.at - b.at)[0]; const to = n ? n.at : end; X.wait(to - clock); clock = to; if (!n) return; due.splice(due.indexOf(n), 1); await held(() => { n.f(); }); } } };
+  };
+  { const X = pretendedXpra(), m = X.opens('main', 1400, 800), s = X.opens('second', 900, 1200); X.visit(); X.asks(s, 1700, 900); X.wait(1500); X.told.length = 0;
+    const k = await scene(X); await k.ask(); await k.run(4000);
+    out.both = cornered(m) && same(X.lastWord(m), [0, 0, 1920, 1080]) && same([s.frame.x, s.frame.y, s.frame.w, s.frame.h, s.off.x, s.off.y], [1020, 0, 900, 1080, 0, 0]); }
+  { const X = pretendedXpra(), m = X.opens('main', 1400, 800), s = X.opens('second', 900, 1200); X.visit(); X.told.length = 0; const k = await scene(X); await k.ask(); await k.run(300); await k.ask(); await k.run(4000); // the tick falls right behind the first look
+    out.patient = same(X.lastWord(m), [0, 0, 1920, 1080]) && same([s.rec.w, s.rec.h], [900, 1080]); }
+  { const X = pretendedXpra(), m = X.opens('big', 1920, 1080); X.asks(m, 1448, 752); X.visit({ x: 0, y: 0 }); // it hangs, and somebody has it shown
+    const k = await scene(X); await k.ask(); await k.run(700); out.hung = cornered(m) && same([m.rec.x, m.rec.y], [0, 0]); }
+  { const X = pretendedXpra(), m = X.opens('big', 1920, 1080); X.visit(); const k = await scene(X); await k.ask(); X.asks(m, 1448, 752); X.wait(110); await k.told(1920, 1080); await k.run(300); out.soon = cornered(m); } // the bridge's ask (below): in place without a tick
+  { const X = pretendedXpra(), a = X.opens('convC', 1600, 1200), b = X.opens('convB', 1500, 1000); X.visit(); const k = await scene(X, { kind: 'display-for-browser', pin: { w: 1280, h: 720 } }); await k.ask(); await k.run(4000); out.keep = same([a.rec.w, a.rec.h, b.rec.w, b.rec.h, b.frame.w, b.frame.h], [1280, 720, 1500, 1000, 1280, 720]); }
+  return out;
+}
+{
+  const r = await keeperChecks(require(path.join(REPO, SERVE_REL)));
+  ok(gateOf(r.both) && verdictOf(r.patient), 'THE KEEPER, one look asked: the main in place and its new size told, a second window inside the pin by a look of its own — never sooner, whatever else asks for a look', r);
+  ok(gateOf(r.hung) && verdictOf(r.soon), 'THE KEEPER: a window that hangs in a shown frame is in place 0.7 s behind the first look, and one the bridge tells of 0.3 s behind the word — no tick waited for', r);
+  ok(verdictOf(r.keep), 'THE KEEPER on an agents\' browser display: another conversation\'s window keeps its size', r);
+  const ssrc = read(SERVE_REL);
+  const mut = async (from, to, tag) => { ok(ssrc.split(from).length === 2, `control (${tag}) has its one line`); return keeperChecks(MUT.load(SERVE_REL, ssrc.replace(from, to), tag)); };
+  const old = await mut('        plan = M.xpraPinPlan(tree.rows, pin, how);\n', '        plan = M.appFitPlan(tree.rows.map((x) => ({ ...x, mapped: null })), pin, { applied });\n', 'keeper-frame-plan');
+  ok(!old.both && !old.hung, 'CONTROL: the keeper plans over xpra\'s frames again ⇒ RED', old);
+  ok(!(await mut('if (plan.hangs) plan =', 'if (false) plan =', 'keeper-blind')).hung, 'CONTROL: the keeper never reads which windows are shown ⇒ the hanging window hangs on');
+  ok(!(await mut("scheduleFit(id, 'again', FIT_FIRST_STEP_MS + 5); }", '}', 'keeper-one-look')).hung, 'CONTROL: no second look behind a lift ⇒ the window stays a pixel off until the tick');
+  ok(!(await mut("if (f.others) scheduleFit(id, 'again', FIT_OTHERS_MS + 5);", '', 'keeper-no-turn')).both, 'CONTROL: the other windows get no look of their own ⇒ the second stays outside');
+  ok(!(await mut('f.mainAt + FIT_OTHERS_MS : 0) - now();', '0 : 0) - now();', 'keeper-no-wait')).patient, 'CONTROL: the others\' look taken by the next tick, whenever it comes ⇒ the main\'s word is lost');
+  ok(!(await mut('keep: M.isDisplayForBrowser(rec)', 'keep: false', 'keeper-sizes-all')).keep, 'CONTROL: the keeper forgets whose display it is ⇒ another conversation\'s browser is resized');
 }
 { // the act: ONE chain, never waited for (`--sync` stood until its 5 s limit when a viewer's connection put the window back); a refused one asked again soon, not in a storm
   const DSP = require(path.join(REPO, 'src/desktop-display.js')), SERVE = require(path.join(REPO, 'src/desktop-serve.js')), F = require(path.join(REPO, FIT_REL)), runs = [];
@@ -427,7 +502,7 @@ function placeChecks(F) {
   const raw = { id: 6, name: 'Xpra-CorralWindow-0xc', x: 1448, y: 752, w: 1920, h: 1080, depth: 1 }, own = { id: 12, name: 'p', cls: 'P', instance: 'p', x: 1448, y: 752, w: 1920, h: 1080, depth: 2 };
   const plan = F.xpraPinPlan([raw, own], PINNED), act = await DSP.applyWindowPlan({ display: ':1', authFile: '/x', env: { PATH: '/usr/bin' }, bins: { xdotool: '/usr/bin/xdotool' }, plan });
   const none = await DSP.applyWindowPlan({ display: ':1', authFile: '/x', env: { PATH: '/usr/bin' }, bins: { xdotool: '/usr/bin/xdotool' }, plan: F.xpraPinPlan([{ ...raw, x: 0, y: 0 }, { ...own, x: 0, y: 0 }], PINNED) });
-  ok(gateOf(act.ok) && act.acts === 2 && same(runs, [['xdotool', 'windowmove', '12', '0', '0', 'windowmove', '6', '0', '0']]) && gateOf(none.ok) && none.acts === 0, 'the act = ONE xdotool of exactly the plan\'s steps, no --sync; a settled plan starts nothing', { act, runs });
+  ok(gateOf(act.ok) && act.acts === 3 && same(runs, [['xdotool', 'windowmove', '12', '0', '0', 'windowmove', '6', '0', '0', 'windowmove', '12', '0', '0']]) && gateOf(none.ok) && none.acts === 0, 'the act = ONE xdotool of exactly the plan\'s steps, no --sync; a settled plan starts nothing', { act, runs });
   const ladder = [1, 2, 3, 4, 5, 6, 7, 40].map((n) => SERVE.fitRetryMs(n, true));
   ok(same(ladder, [2000, 4000, 8000, 16000, 32000, 60000, 60000, 60000]) && SERVE.fitRetryMs(1, false) === SERVE.FIT_REFUSED_RETRY_MS && SERVE.FIT_REFUSED_RETRY_MS === 60000, 'a refused put-back of a pinned window is asked again after 2, 4, 8, 16, 32 s, then once a minute; a window with no pin once a minute, as ever', ladder);
   // the keeper over a pretended display whose act runs into its limit twice: nothing is asked before its time, the retry has its own timer, a success starts the ladder anew
@@ -499,6 +574,45 @@ async function helloGateChecks(S, XR) {
   ok(verdictOf(same(r.after, ['desktop_size'])), `e2-canvas: the bridge's pin ask waited for the answer and went up right after it (after: ${JSON.stringify(r.after)})`, r);
 }
 
+// ⑦b LANE pinned-place: xpra TELLS of a window that reaches past the pin (the program asked for a place of its own; a record older than the
+// keeper) ⇒ the bridge asks the keeper to look at once, not at its next tick — by the road it already has (onDesktopSize: a paired machine's
+// keeper too). A menu asks nothing, a window with no pin asks nothing, a program that insists is asked about ever more rarely.
+async function outsideChecks(S, XR) {
+  const WebSocket = require('ws'), ID = 'da-pin-outside', breathe = (ms) => new Promise((r) => setTimeout(r, ms));
+  const fake = new WebSocket.WebSocketServer({ host: '127.0.0.1', port: 0, handleProtocols: (ps) => (ps.has('binary') ? 'binary' : false) });
+  await new Promise((r) => fake.on('listening', r));
+  let up = null; fake.on('connection', (c) => { up = c; c.once('message', () => c.send(XR.rencodePlus(['hello', {}]))); });
+  let clock = 1e6, pin = { w: 1920, h: 1080 }; const asked = [];
+  const stream = S.create({ auth: { requestAuthed: () => true }, resolveTarget: (id) => (id === ID ? { kind: 'xpra', port: fake.address().port } : null), pinned: () => pin, onDesktopSize: (id, w, h) => asked.push([clock - 1e6, id, w, h]), now: () => clock, log: { log() {}, warn() {}, error() {} } });
+  const srv = http.createServer((req, res) => { res.statusCode = 404; res.end(); });
+  srv.on('upgrade', (req, socket, head) => stream.handleUpgrade(req, socket, head, ID));
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  let got = 0; // what the viewer received: the bridge read it before
+  const visit = async () => { up = null; got = 0; const v = new WebSocket(`ws://127.0.0.1:${srv.address().port}${S.streamPath(ID)}?viewer=w1`); v.on('message', () => { got++; }); await new Promise((r, j) => { v.on('open', r); v.on('error', j); }); v.send(XR.rencodePlus(['hello', {}])); for (let i = 0; i < 1000 && !got; i++) await breathe(2); return v; };
+  const says = async (words, at = 0) => { clock += at; const n = asked.length, end = got + words.length; for (const w of words) up.send(XR.rencodePlus(w)); for (let i = 0; i < 2000 && got < end; i++) await breathe(1); return got < end ? NaN : asked.length - n; };
+  const out = {};
+  const v = await visit();
+  out.inside = await says([['new-window', 1, 0, 0, 1920, 1080, {}], ['window-move-resize', 1, 0, 0, 1920, 1080, 0], ['new-window', 2, 1320, 680, 600, 400, {}]]);
+  out.menu = await says([['new-override-redirect', 3, 1880, 1040, 200, 300, {}]]);
+  out.told = await says([['window-move-resize', 1, 1448, 752, 1920, 1080, 0]]); out.words = asked[0];
+  out.second = await says([['window-move-resize', 2, -40, 10, 600, 400, 0]], 40000);
+  out.storm = [];
+  for (let t = 0; t < 100; t++) out.storm.push(await says([['window-move-resize', 1, 1448, 752, 1920, 1080, 0]], t ? 1000 : 60000)); // it goes there again every second, for a hundred of them
+  v.close();
+  pin = null; const u = await visit(); out.unpinned = await says([['new-window', 1, 1448, 752, 1920, 1080, {}]], 60000);
+  pin = { w: 1920, h: 1080 }; u.send(XR.rencodePlus(['ping', 1])); await breathe(40); await says([['ping', 7]]); out.late = await says([['window-move-resize', 1, 700, 300, 1920, 1080, 0]], 60000); u.close(); // pinned while he watches: a window announced before that
+  await breathe(20); srv.close(); fake.close();
+  return out;
+}
+{
+  const r = await outsideChecks(require(path.join(REPO, DS_REL)), require(path.join(REPO, RELAY_REL)));
+  ok(gateOf(r.told === 1) && same(r.words.slice(1), ['da-pin-outside', 1920, 1080]) && verdictOf(r.second === 1), 'xpra tells of a window past the pin ⇒ the keeper is asked to look at once (the main; a second one)', r);
+  ok(gateOf(r.inside === 0) && gateOf(r.menu === 0) && verdictOf(r.unpinned === 0), 'a window inside the pin, a menu past its edge, a window with no pin: nothing is asked', r);
+  const at = r.storm.map((n, t) => (n ? t : -1)).filter((t) => t >= 0);
+  ok(verdictOf(same(at, [0, 1, 3, 7, 15, 31, 63])), `a program that insists every second for 100 s: asked at ${at.join(', ')} s, never a storm (the tick goes on as ever)`, r.storm);
+  ok(verdictOf(r.late === 1), 'pinned while he watches: read from then on, a window announced before it too', r);
+}
+
 console.log('CONTROLS (patched copies)');
 {
   const ps = read(PIN_REL);
@@ -528,6 +642,12 @@ console.log('CONTROLS (patched copies)');
   ok(dsMut !== dsSrc && verdictOf(relaysSrc.includes("require('./stream-relay-xpra.js')")), 'control (e): the copies chain desktop-stream → stream-relays → the patched relay');
   const re = await helloGateChecks(MUT.load(DS_REL, dsMut, 'no-hello-gate'), require(path.join(REPO, RELAY_REL)));
   ok(gateOf(re.early.includes('desktop_size')) && !re.open && re.closeCode === 1005, `CONTROL (e): the pin ask behind the hello ⇒ xpra drops the viewer (early ${JSON.stringify(re.early)}, close ${re.closeCode}) ⇒ the gate leg goes RED`, re);
+  // (e2) pinned-place: the bridge reads the word and asks nobody
+  const chain = (relayText, tag) => { const rc = MUT.write(RELAY_REL, relayText, tag), sc = MUT.write(RELAYS_REL, relaysSrc.replace("require('./stream-relay-xpra.js')", `require(${JSON.stringify(rc)})`), tag); return MUT.load(DS_REL, dsSrc.replace("require('./stream-relays.js')", `require(${JSON.stringify(sc)})`), tag); };
+  const askLine = '      try { onDesktopSize?.(id, p.w, p.h, viewerId); } catch { /* the keeper\'s belt still runs */ }\n    };\n';
+  ok(rs.split(askLine).length === 2, 'control (e2) has its one line');
+  const rq = await outsideChecks(chain(rs.replace(askLine, '    };\n'), 'asks-nobody'), require(path.join(REPO, RELAY_REL)));
+  ok(rq.told === 0 && rq.second === 0, 'CONTROL (e2): the bridge asks nobody ⇒ the window waits for the tick', rq);
   // (f) lane launch-picture-size: a SECOND LIST planted in the launcher ⇒ the census goes RED (by the file it names)
   const texts = trackedTexts();
   const lrel = 'src/lib/desktop-app-launcher.js';

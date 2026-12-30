@@ -6,7 +6,8 @@
 # argv: CLICKS TRIGGER TITLE WxH+X+Y
 #   CLICKS   every button press, one line: <window title> <x> <y> (in the window), <x_root> <y_root>
 #   TRIGGER  a file read every 100 ms, then removed: `move X Y .` the program asks for that place again (`move X Y last .`
-#            its newest window); `second WxH+X+Y .` a second NORMAL window at a place of its own; `quit .`
+#            its newest window); `second WxH+X+Y .` a second NORMAL window at a place of its own; `heard .` writes to CLICKS
+#            where the main window was last TOLD it stands (its last configure-event): `heard <w>x<h>+<x>+<y>`; `quit .`
 import os, re, sys, gi
 os.environ['GDK_BACKEND'] = 'x11'  # X only: an unset WAYLAND_DISPLAY still reaches the person's own session
 gi.require_version('Gtk', '3.0')
@@ -37,6 +38,8 @@ def window(name, at, ground):
     return win
 main = window(title, geom, (0.92, 0.95, 1.0))
 main.connect('destroy', Gtk.main_quit)
+heard = []
+main.connect('configure-event', lambda wd, ev: heard.append((ev.width, ev.height, ev.x, ev.y)) and False)
 kept = [main]
 def poll():
     try: words = open(trigger).read().split()
@@ -45,6 +48,8 @@ def poll():
     os.unlink(trigger)
     if words[0] == 'move': kept[-1 if words[-2] == 'last' else 0].move(int(words[1]), int(words[2]))
     elif words[0] == 'second': kept.append(window(title + '-second', words[1], (0.95, 0.9, 0.8)))
+    elif words[0] == 'heard':
+        with open(clicks, 'a') as f: f.write('heard %dx%d+%d+%d\n' % (heard[-1] if heard else (0, 0, -1, -1)))
     elif words[0] == 'quit': Gtk.main_quit()
     return True
 GLib.timeout_add(100, poll)
