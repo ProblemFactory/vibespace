@@ -68,12 +68,12 @@ function handedOn(all, l, own) {
 
 /** → null, or the stranger's name of this request: { from, name, at (with its port), relay? (the address made at the relay), behind?, host?, told? }. Where more than one is strange it is the one the browser itself
  *  used (the Origin, else a forwarded one, else the Host), for that is the one the person can tell. `behind`: the Host does not say it, a proxy in front wrote another there, and has to pass the true one on; `host`:
- *  that other name, where it is a stranger's too. `told`: the name the browser used passes (this VibeSpace was told it, or it is one of the house), and that Host alone is strange */
+ *  that other name, where it is a stranger's too. `told`: the name the browser used passes, for this VibeSpace was told it, and that Host alone is strange */
 function strangerIn(headers, own) {
   const all = namesOf(headers), l = all.filter((x) => !ownName(x, own)); if (!l.length || handedOn(all, l, own)) return null;
   const pick = l.find((x) => x.name && relayed(x, own || {})) || ['origin', 'x-forwarded-host', 'forwarded'].map((f) => l.find((x) => x.from === f && x.name)).find(Boolean) || l[0];
   const x = l.find((y) => y.name === pick.name), host = l.find((y) => y.from === 'host'), relay = !!x.name && relayed(x, own || {});
-  const told = x === host && x.name && !relay ? all.find((y) => y.from !== 'host' && y.name && !l.includes(y)) : null, by = told || x;
+  const told = x === host && x.name && !relay ? all.find((y) => y.from !== 'host' && !l.includes(y) && !byItself(y, own)) : null, by = told || x;
   return { from: x.from, name: by.name || '', at: by.at || '', ...(relay ? { relay: true } : {}), ...(by.name && (x.from === 'origin' || (host && host.name !== by.name)) ? { behind: true } : {}), ...(host && host.name && by.name && host.name !== by.name ? { host: host.name } : {}), ...(told ? { told: true } : {}) };
 }
 
@@ -84,7 +84,7 @@ function strangerIn(headers, own) {
  *  nothing.
  *  ONE FRONT, and nothing beside it → { name }, or { name, host } where that front writes a name of its own into the Host (a proxy's default: the backend as its configuration spells it) and hands the browser's on: the
  *  two are proven together, and the name handed on passes beside that Host alone (handedOn), so one that a program wrote beside the true Host helps no website's page. More than one name handed on proves nothing, nor does any next to the address made at
- *  the relay; a name is letters, figures, dots and hyphens, never a pattern (`*.name` means a certificate's names elsewhere). What passes already because this VibeSpace was told it is left out: it needs no place, and beside a name that was told the Host alone is proven */
+ *  the relay; a name is letters, figures, dots and hyphens, never a pattern (`*.name` means a certificate's names elsewhere). What passes already because this VibeSpace was told it is not proven: it needs no place */
 const PLAIN = /^(?=.{3,253}$)[a-z0-9_](?:[a-z0-9_.-]*[a-z0-9])?$/;
 function provenBy({ method = 'GET', headers = {} } = {}, own = {}) {
   const h = headers || {}, word = (k) => String(h[k] == null ? '' : h[k]).split(',')[0].trim().toLowerCase();
@@ -92,17 +92,20 @@ function provenBy({ method = 'GET', headers = {} } = {}, own = {}) {
   const all = namesOf(h);
   if (all.some((x) => !x.name || relayed(x, own || {}))) return null;
   const pub = all.filter((x) => !byItself(x, own)), host = (pub.find((x) => x.from === 'host') || {}).name || null, on = [...new Set(pub.filter((x) => x.from !== 'host').map((x) => x.name))];
-  const name = on[0] || host, e = !host || host === name ? { name } : isTold({ name }, own || {}) ? { name: host } : { name, host };
+  const name = on[0] || host, e = host && host !== name ? { name, host } : { name };
   return name && on.length < 2 && PLAIN.test(name) && PLAIN.test(host || name) && !isTold(e, own || {}) ? e : null;
 }
 
 /** WHAT STANDS AFTER A PAGE PROVED `e`, while `p` stands (both provenBy's answers; null: none) → the entry, or null: `e` is not taken. ALL HANGS ON THE HOST a request came with, for a website's page has its own there: the
- *  Host that stands gives way to no other, whatever name comes beside it, but to whoever is signed in (`sure`). It may take the name handed on beside it, where it has none yet; what it covers already changes nothing */
+ *  Host that stands gives way to no other, whatever name comes beside it, and takes no name beside it either: where a front writes one Host for whatever name it is asked by, that name could be a website's. Only whoever is
+ *  signed in (`sure`) changes it, and the very name that stands beside it, once that one comes as a Host of its own: its proxy passes the Host now, as it should. That Host alone is covered already; but then it is
+ *  somebody's own name (`alone`), the name beside it may be one that a program wrote there, and does not take over any more */
 function provenNext(p, e, sure = false) {
-  const host = (x) => x.host || x.name;
-  if (!p) return e;
-  if (host(e) === host(p) && (!e.host || e.name === p.name)) return p;
-  return (host(e) === host(p) && !p.host) || sure ? e : null;
+  if (p && p.name === e.name && (p.host || null) === (e.host || null)) return p;
+  if (!p || sure) return e;
+  if (e.host) return null;
+  if (e.name === (p.host || p.name)) return p.host && !p.alone ? { ...p, alone: true } : p;
+  return e.name === p.name && !p.alone ? e : null;
 }
 
 module.exports = { LOCAL_ENDS, hostOf, hostOfUrl, namesOf, ownName, strangerIn, provenBy, provenNext, isTold };

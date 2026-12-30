@@ -114,6 +114,7 @@ class WsManager {
       const r = await fetch('/api/home', { method: 'OPTIONS', headers: { Accept: 'text/html' } });
       if (r.status !== 403 || r.headers.get('X-VibeSpace-Refused') !== 'stranger_name') { this._nameAsked = r.ok; return; }   // the hub's own page alone (src/stranger-page.js MARK), never one of a proxy in front
       const said = new DOMParser().parseFromString(await r.text(), 'text/html');
+      if (this._connected) { this._nameAsked = false; return; }   // a socket opened while that answer was on its way
       if (refused) { if (this.holdsWork && this.holdsWork()) { this._nameAsked = false; this._cutOff(true); return; } location.reload(); return; }   // (words that nobody saved are not thrown away: asked again with the next try; what stands in a message box goes with this tab: utils.js carryTyped) its reads are refused too, so the page itself is: loaded anew it is the hub's own, or, over https, proves its name (src/own-names.js provenBy) and goes on
       this._nameShown = true; document.body.replaceChildren(...said.body.childNodes); document.body.style.cssText = said.body.style.cssText + ';background:var(--bg-root);color:var(--text-primary);height:auto;overflow:auto';
     } catch { this._nameAsked = false; }   // no answer: asked again with the next try

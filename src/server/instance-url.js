@@ -116,10 +116,10 @@ function create({ dataDir, plugins, port, serverSetting, httpsUrl = () => null, 
   /** no sign-in is on, and that is known: a start may still be asking for it (`signInUnread`), and the hub is closed until then */
   const noSignInOn = () => !signInUnread() && !authEnabled();
   const open = () => !!state.url && noSignInOn();
-  /** THE NAME THAT PROVED ITSELF (row B-e978, src/own-names.js provenBy: a page was opened by it over https): { name, host? (what the proxy in front writes there, where it is another), at: when it last was }. ONE AT A TIME, and the first stands until thirty days went by without
+  /** THE NAME THAT PROVED ITSELF (row B-e978, src/own-names.js provenBy: a page was opened by it over https): { name, host? (what the proxy in front writes there, where it is another), alone? (that Host was opened by itself too), at: when the name last was }. ONE AT A TIME, and the first stands until thirty days went by without
    *  such an opening: https says that the name is no website's trick, not whose it is, and a front that many share (a content network, a proxy that asks for a certificate for whatever name) may hand on a name that
    *  somebody else put there. Whoever comes later by another name, or by the same one with another Host, takes nothing from the one that stands (provenNext); that person tells it (agentd.publicUrl). A SIGNED-IN
-   *  opening is certain, and takes its place. A NAME THAT IS TOLD BY NOW NEEDS NO PLACE and gives it back. The file is written when the name is new (at most once a minute), and once a day after, at an opening (a write here is synced) → does the name pass now? null: not taken, and no other stands there: a relay is set up, and which address it gave this VibeSpace nobody can say now (a file is
+   *  opening is certain, and takes its place. A NAME THAT IS TOLD BY NOW NEEDS NO PLACE and gives it back (a pair, when its Host is told too). The file is written when the name is new (at most once a minute), and once a day after, at an opening (a write here is synced) → does the name pass now? null: not taken, and no other stands there: a relay is set up, and which address it gave this VibeSpace nobody can say now (a file is
    *  held, or was damaged), so a name that nobody signed in by could be that very one */
   const told = () => { let own = []; try { own = [httpsUrl(), ...(httpsNames() || [])]; } catch { } return [settingUrl(), envUrl(), ...own].filter(Boolean); };
   const provenNow = () => { const p = state.proven; return p && typeof p.name === 'string' && (p.host == null || typeof p.host === 'string') && typeof p.at === 'number' && now() - p.at >= 0 && now() - p.at < PROVEN_LASTS_MS && !isTold(p, { set: told() }) ? p : null; };
@@ -128,8 +128,9 @@ function create({ dataDir, plugins, port, serverSetting, httpsUrl = () => null, 
     if (!signedIn && (hold.held() || lost || portRow() === null) && relayThere()) return null;
     const p = provenNow(); if (provenSaved === null) provenSaved = p ? p.at : 0;
     const next = provenNext(p, e, signedIn); if (!next) return false;
-    const fresh = next !== p, since = now() - provenSaved;
-    state.proven = { ...next, at: now() };
+    const fresh = next !== p, since = now() - provenSaved, covered = !!p && next.host === e.name && next.name !== e.name;   // that Host alone: it passes, and the thirty days of the name beside it are that name's own
+    if (covered && !fresh) return true;
+    state.proven = { ...next, at: covered ? p.at : now() };
     provenOwed = provenOwed || fresh;
     if (since < 0 || since >= (provenOwed ? 60000 : PROVEN_RENEW_MS)) { provenSaved = now(); provenOwed = save() !== true; }
     if (fresh) log(`[instance-url] a page of this VibeSpace was opened over https by a name of its own${signedIn ? ', signed in' : ', and no sign-in is on'}: that name passes from now on (the first alone, for thirty days from the last such opening)`);
