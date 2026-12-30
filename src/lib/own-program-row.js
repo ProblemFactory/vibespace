@@ -3,7 +3,8 @@
 // said by the line that every row has (cli-missing-dialog.js). Nothing here says «not logged in»: whether anybody is, cannot be seen from outside such a program.
 import { t } from './i18n.js';
 
-/** the row's own state → { state, status, tone: 'ok' | 'dim' | 'warn' | 'bad', lines, recheck, update: may «Update» stand on it, acts: [{ act: 'signin' | 'install' | 'show' | 'page', label, title, primary }] }
+/** the row's own state → { state, status, tone: 'ok' | 'dim' | 'warn' | 'bad', lines, recheck, update: may «Update» stand on it, acts: [{ act: 'signin' | 'install' | 'show' | 'page', label, title, primary }],
+ *    where: false = the line «not found by your login shell» is left out: beside «installing» it reads as a fault, and it is none }
  *  here        the shell found it; while its install still runs, no «Update» beside it. A copy of an old package is said to be one, with what to do: an update never makes the new one of it, and npm does not lay that one
  *              beside it. A copy that came another way than npm is updated as it came. Neither has a button that would end in an error of npm
  *  installing  a person began to install it, and that command runs
@@ -24,9 +25,9 @@ export function ownProgramView(info, { cli }) {
       acts: [...(open ? show : []), ...(need.signIn ? [{ act: 'signin', label: t('Sign in in a terminal'), title: need.signIn }] : []), ...(old ? page : other ? pageAs(t('How to update')) : [])] };
   }
   if (!f.setup || f.answer === 'unanswered') return { state: 'not-known', status: t('it cannot be said now whether it is installed'), tone: 'warn', recheck: t('Re-check'), lines: begun && begun.runs !== false ? [t('Close that window only when the install has ended.')] : [], acts: begun ? show : page };
-  if (begun && begun.runs === null) return { state: 'not-seen', status: t('it cannot be seen whether the install has ended'), tone: 'warn', recheck: t('It is installed, check again'),
+  if (begun && begun.runs === null) return { state: 'not-seen', where: false, status: t('it cannot be seen whether the install has ended'), tone: 'warn', recheck: t('It is installed, check again'),
     lines: [t('Look into its terminal window. If an error stands there, install it again here: that terminal is closed first.')], acts: [...show, ...install(t('Install again'), t('Closes the terminal of the first install and begins anew'), false), ...page] };
-  if (begun && begun.runs !== false) return { state: 'installing', status: t('installing in a terminal window'), tone: 'dim', recheck: t('It is installed, check again'),
+  if (begun && begun.runs !== false) return { state: 'installing', where: false, status: t('installing in a terminal window'), tone: 'dim', recheck: t('It is installed, check again'),
     lines: [t('Close that window only when the install has ended.')], acts: show };
   if (begun) return { state: 'not-found', status: t('not found yet'), tone: 'warn', recheck: t('Re-check'),
     lines: [t('Look at the last lines of the install window: an error may stand there.')], acts: [...install(t('Install again'), t('Leave that window open until the install has ended')), ...show, ...page] };
@@ -41,7 +42,7 @@ export const signInWords = (cli, offers = null) => ({ title: t('Sign in to {cli}
 export const installAgainWords = () => ({ title: t('Start the install again?'), confirmText: t('Start over'), cancelDefault: true, message: t('It cannot be seen whether the first install has ended. Its terminal is closed, and that stops an install that still runs. One inside tmux goes on: end it there first.') });
 
 /** `runs`: does the install still run → true, or null where nobody can tell */
-export const stopInstallWords = (cli, runs) => ({ title: t('Stop the install?'), confirmText: t('Stop it and close'), danger: true, cancelDefault: true,
+export const stopInstallWords = (cli, runs) => ({ title: t('Stop the install?'), confirmText: t('Stop it and close'), cancelText: runs ? t('Keep installing') : t('Leave it open'), danger: true, cancelDefault: true,
   message: runs ? t('{cli} is still being installed in this window. Closing the window stops that.', { cli }) : t('It cannot be seen whether the install of {cli} has ended. If it has not, closing the window stops it.', { cli }) });
 
 /** A WINDOW WHOSE INSTALL STILL RUNS ASKS BEFORE IT CLOSES: a helper terminal ends with its window, and with it the install, half done and unsaid.

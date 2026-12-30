@@ -799,8 +799,9 @@ export function installSessionLifecycle(App, ctx = {}) {
             const bid = msg.backendSessionId || resumeId;
             if (bid) { try { const key = `${backend}:${bid}`; if ((this.sidebar?.getSessionConfig?.(key) || {}).effort === msg.effortDropped) this.sidebar?.setSessionConfig?.(key, { ...(this.sidebar?.getSessionConfig?.(key) || {}), effort: null }); } catch { } }
           }
+          winInfo._closeEnds = () => (this.settings.get('window.closeBehavior') ?? 'terminate') === 'terminate';
           winInfo.onClose = () => {
-            const shouldKill = (this.settings.get('window.closeBehavior') ?? 'terminate') === 'terminate';
+            const shouldKill = winInfo._closeEnds();
             if (shouldKill) this.endConversation(msg.sessionId, undefined, { endTree: this._personClose() });   // B-70f9 ②: a person's end — its running jobs are named · B-c134: a close IS their Terminate, never a resume's or a record's close
             chatView.dispose(); this.sessions.delete(winInfo.id); this._checkWelcome();
           };
@@ -916,19 +917,19 @@ export function installSessionLifecycle(App, ctx = {}) {
     winInfo._ephemeral = ephemeral;
     // row B-6631: the terminal that installs a program. A window that a page laid again after a reload has the word from the hub's list
     const installs = () => installOf(purpose || ((this.sidebar?._webuiSessions || []).find((s) => s && s.id === sessionId) || {}).purpose);
+    // would a close of this window end its terminal: what onClose does, and what the notice behind a close goes by (taskbar.js closeKeepsWord). Ephemeral (automation helper) terminals always
+    // terminate on close; otherwise the global close-behavior (default: detach — user directive, no per-type exceptions; sessions stay re-attachable)
+    winInfo._closeEnds = () => ephemeral || (killOnClose && this.settings.get('window.closeBehavior') === 'terminate');
     /** does it still run: its own terminal's word, never another install's → true | false | null (nobody can tell) */
     const runs = async () => { const r = await fetchJson('/api/backend-status?only=installs', { signal: AbortSignal.timeout(3000) }), its = r && !r.error && r[installs()]; return !r || r.error ? null : its && sessionId in its.each ? its.each[sessionId] : false; };
     if (terminalOnly(backend)) holdInstallWindow(winInfo, {
-      ends: () => !!installs() && (ephemeral || (killOnClose && this.settings.get('window.closeBehavior') === 'terminate')),
+      ends: () => !!installs() && winInfo._closeEnds(),
       runs,
       ask: (runs) => showConfirmDialog({ ...stopInstallWords(getBackendMeta(installs()).label, runs) }),
       close: (o) => { if (this._winIs(winInfo)) this.wm.requestClose(winInfo.id, o); },
     });
     winInfo.onClose = () => {
-      // ephemeral (automation helper) terminals always terminate on close;
-      // otherwise honor the global close-behavior (default: detach — user
-      // directive, no per-type exceptions; sessions stay re-attachable)
-      const shouldKill = ephemeral || (killOnClose && this.settings.get('window.closeBehavior') === 'terminate');
+      const shouldKill = winInfo._closeEnds();
       // row B-6631: the window of an install that another screen closed goes here as well, and while it runs its terminal lives on: nobody was asked on this page, and that screen let it run. One that is over ends
       if (shouldKill && installs() && this.layoutManager?._applying) runs().then((r) => { if (r === false) this.endConversation(sessionId); }, () => { });
       else if (shouldKill) this.endConversation(sessionId, undefined, { endTree: !ephemeral && this._personClose() });   // B-70f9 ② · B-c134: an automation helper's own terminal is no person's Terminate, nor a resume's or a record's close
@@ -1435,8 +1436,9 @@ export function installSessionLifecycle(App, ctx = {}) {
           else if (msg.viewOnly) chatView._noteCopyStands?.(msg);   // B-1309 step A: drawn from a copy that stands still
           else chatView._copyStands = msg.copyStands;   // …a live one's word too: this frame is the opener's, the view's own handler never hears it
           if (msg.viewOnly) chatView._setReadOnly();
+          winInfo._closeEnds = () => !msg.viewOnly && (this.settings.get('window.closeBehavior') ?? 'terminate') === 'terminate';
           winInfo.onClose = () => {
-            const shouldKill = !msg.viewOnly && (this.settings.get('window.closeBehavior') ?? 'terminate') === 'terminate';
+            const shouldKill = winInfo._closeEnds();
             if (shouldKill) this.endConversation(serverId, undefined, { endTree: this._personClose() });   // B-70f9 ② · B-c134: the person's setting — a close IS their Terminate
             chatView.dispose(); this.sessions.delete(winInfo.id); this._checkWelcome();
           };

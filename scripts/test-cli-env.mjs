@@ -465,7 +465,7 @@ const M = mutantCopies('cli-env', REPO); // ONE copy set for ④ and ⑦ — its
   const redU = (await helperLegs(unbounded)).filter((r) => !r.pass).map((r) => r.name);
   ok(`control unbounded (a lookup on EVERY read): THE BOUND leg is RED by call count (${redU.length} red)`, verdictOf(redU.some((n) => /^THE BOUND/.test(n))), redU.join(' | ').slice(0, 300));
   const PRE = [
-    ["      try { await Promise.all(cliCmds.ids().map(async (id) => { live[id] = await cliCmds.check(id, { reask: force || !!(over && over.has(id)) }); })); } catch { } // ?recheck=1 = a PERSON's press: the shell asked now\n", ''],
+    ["      try { await Promise.all(cliCmds.ids().map(async (id) => { live[id] = await cliCmds.check(id, { reask: force || !!(over && over.ids.has(id)) }); })); if (over) over.seen(); } catch { } // ?recheck=1 = a PERSON's press: the shell asked now\n", ''],
     ['machineStatus({ cmd: cmdOf(h.id) })', 'machineStatus({ cmd: cliCmds?.current?.(h.id) ?? null })'],
   ];
   ok('control pre-fix: the patched lines exist in the route', verdictOf(PRE.every(([a]) => rtSrc.includes(a))));

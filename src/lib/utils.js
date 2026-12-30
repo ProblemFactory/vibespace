@@ -493,11 +493,12 @@ export function showConfirmDialog(opts = {}, legacyMessage) {
   if (typeof opts === 'string') opts = { title: opts, message: typeof legacyMessage === 'string' ? legacyMessage : '' };
   const { title = t('Confirm'), message = '', confirmText = t('OK'), danger = false, items = null } = opts || {};
   const cancelDefault = !!(opts && opts.cancelDefault);   // B-3b03 follow-up: a question that may open while the person types — Enter and focus keep, only a press on the button confirms
+  const cancelText = opts && typeof opts.cancelText === 'string' ? opts.cancelText : '';   // the other button's own word, where «Cancel» under «Stop …?» could be read as the act itself
   const extra = opts && opts.extra && opts.extra.nodeType === 1 ? opts.extra : null;   // a node of the CALLER's under the list (the Terminate confirm's job rows — the manager design's piece 7)
   const list = Array.isArray(items) ? items.map((x) => String(x)) : []; // B-a67c: what the confirm ends, one row each (a group close names every tab)
   return new Promise((resolve) => {
     const { overlay, body, okBtn, cancelBtn, closeBtn } = _modalShell(title);
-    okBtn.textContent = confirmText;
+    okBtn.textContent = confirmText; if (cancelText) cancelBtn.textContent = cancelText;
     if (danger) okBtn.classList.add('danger'); // red fill+border+hover as a set (inline bg kept the accent border)
     const p = document.createElement('p');
     p.className = 'dialog-hint';

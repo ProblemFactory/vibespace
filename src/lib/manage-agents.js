@@ -2200,6 +2200,10 @@ export function installManageAgents(App, ctx = {}) {
     showToast(cliUpdateWords(msg && msg.answer, { cli: label }), { duration: 15000 });
     this._cliRecheckDue = true; this._agentsRefreshHook?.({ byItself: !here });
   },
+  /** …until the hub has none of these terminals any more, two seconds at most: what begins behind them may write into the folder they wrote into */
+  async _terminalsGone(sids) {
+    for (let i = 0; i < 20 && (this.sidebar?._webuiSessions || []).some((s) => s && sids.includes(s.id)); i++) await new Promise((r) => setTimeout(r, 100));
+  },
   /** row B-6631: the terminals that install a program, as the hub's live list has them: a new one, or one that is gone, and the row is read again. One that is gone may have
    *  put the program there: the shell is asked anew then, as after the press that began it (kept for the next opening where Manage agents is closed) */
   _installsMoved(sessions) {
@@ -3436,7 +3440,7 @@ export function installManageAgents(App, ctx = {}) {
         // «your zsh could not be asked (timed out) · using the hub's PATH»). A remote host's row is its probe's own.
         // B-69ec: a remote host's row says where THAT machine's login shell found it (its last create's answer)
         {
-          const where = !selectedHost ? cliWhereWords(info) : remoteCliWhereWords(st.cliWhere && st.cliWhere[b.key], hostLabel);
+          const where = own && own.where === false ? null : !selectedHost ? cliWhereWords(info) : remoteCliWhereWords(st.cliWhere && st.cliWhere[b.key], hostLabel);
           if (where && where.tone === 'warn') {
             const el = document.createElement('div');
             el.className = 'ob-cli-where ob-cli-where-warn';
@@ -3473,7 +3477,9 @@ export function installManageAgents(App, ctx = {}) {
             if (a.act === 'install') {
               const first = info.installing && info.installing.runs === null ? Object.keys(info.installing.each || {}) : [];   // nobody can tell whether it has ended: two npm at once would lay one over the other
               if (first.length && !(await showConfirmDialog({ ...installAgainWords() }))) return;
+              btn.remove();   // gone at the first press: in the side panel the page stays, and a second one would start a second npm
               for (const sid of first) this.endConversation(sid, undefined, { endTree: true });
+              await this._terminalsGone(first);
               this._cliRecheckDue = true; run(info.setup.install, { purpose: installPurpose(b.key) }); return;
             }
             const cmd = absCmd(info.setup.signIn); if (await showConfirmDialog({ ...signInWords(b.label, info.setup.offers) })) run(cmd, { signIn: true });
@@ -3628,6 +3634,7 @@ export function installManageAgents(App, ctx = {}) {
           }
         }
         if (stale()) return;
+        if (own) row.classList.toggle('acts-below', actions.childElementCount > 2);   // its words are sentences: beside three buttons they stood in a narrow column
         row.append(left, actions);
         body.appendChild(row);
         foldRowByTier(row, actions, () => this.isMobile, renderCtl.signal); // the fold follows the CURRENT tier: on a phone beyond three buttons (or the row's width) the rest fold into «…»; on the desktop the row is the base's

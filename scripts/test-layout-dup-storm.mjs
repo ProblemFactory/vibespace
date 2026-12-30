@@ -1186,6 +1186,8 @@ const CLOSE_FENCE = {
   // ── a resume's closes: these two, nowhere else ──
   'session-lifecycle.js::_reopenWin': [1, 'THE ONE CLOSE IN A RESUME: the row re-opened — its window closed as its re-opening (the record keeps the row), the new window takes its id'],
   'session-lifecycle.js::_closeSecondView': [1, 'a SECOND view of a conversation beside the one a resume shows (its row re-opened, or this page\'s live window of it) — a real close: one conversation, one window'],
+  // ── a window that asked first ──
+  'session-lifecycle.js::close': [1, 'row B-6631: the window of an install that runs, closed by the door it came from after the person said yes to its question'],
   // ── the window manager's own doors ──
   'window.js::requestClose': [1, 'THE PERSON\'S CLOSE: the one user-close door (a window may answer first)'],
   'window.js::closeWindow': [2, 'the close itself: THE ONE RETIREMENT (the free branch; a record-only id)'],

@@ -2020,7 +2020,7 @@ console.log('⑥ WINDOWS, DIALOGS AND MACHINE ROWS (lane ui-needs-a-button pick 
   const MA = src('src/lib/manage-agents.js');
   ok(/needLine\(\{ words: t\('No machines yet — add an SSH machine or pair a device\.'\)[\s\S]{0,80}doors: \[addSsh, pairDoor\(this, null/.test(MA) && !/t\('No machines yet — add an SSH host or pair a device in the Remote tab\.'\)/.test(MA),   // stale-pins: kept — a «gone» check: the old words must stay out
     'agents-accounts-6: no machine yet — «Add an SSH machine…» and «Pair a device…» on the line, never «in the Remote tab»');
-  ok(/if \(info\.installed && !info\.loggedIn\) \{[\s\S]{0,200}quietLogin \? t\('Log in on this machine…'\)/.test(MA) && !/claude \/login\)…'\)/.test(MA),   // stale-pins: kept — a «gone» check: the old words must stay out
+  ok(/if \(info\.installed && !info\.loggedIn && !own\) \{[\s\S]{0,200}quietLogin \? t\('Log in on this machine…'\)/.test(MA) && !/claude \/login\)…'\)/.test(MA),   // stale-pins: kept — a «gone» check: the old words must stay out
     'agents-accounts-8: the machine login stays a door on its row (quiet beside the named accounts); the menu item names no command');
   // gear-and-system-12
   const AP = src('src/lib/app.js');

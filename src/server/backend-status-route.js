@@ -73,7 +73,7 @@ function create({ app, machineProbes, accounts, activeSessions = null, refreshPi
       }
     } catch {}
     // A PROGRAM THAT KEEPS ITS OWN SIGN-INS (row B-6631; OpenCode): its row is made by src/server/harness-setup.js, with what a person needs to get it and an install that stands
-    try { for (const [id, row] of Object.entries(await setup.rows({ cmdOf }))) if (!out[id]) out[id] = row; } catch {}
+    try { for (const [id, row] of Object.entries(await setup.rows({ cmdOf, force }))) if (!out[id]) out[id] = row; } catch {}
     // THE OBSERVED CENSUS (lane cli-shell-truth): per CLI where it was found and by whom — provenance 'shell' (the
     // person's login shell) / 'hub-path' (the hub's own walk) / 'boot' (a configured path), the shell asked, when, why
     // it could not be asked, the hub's PATH as a HINT. A CLI the shell did not find is NOT installed here, whatever the

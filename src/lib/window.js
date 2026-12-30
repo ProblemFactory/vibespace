@@ -2076,7 +2076,7 @@ class WindowManager {
       try { go = win.onCloseRequest(opts) !== false; } catch (e) { console.warn('[window] onCloseRequest threw — closing', e); }
       if (!go) return false;
     }
-    const said = this._app ? closeKeepsWord(sessionForWin(this._app, win)) : null;   // read BEFORE the window goes (it names its session)
+    const said = this._app ? closeKeepsWord(sessionForWin(this._app, win), !!win._closeEnds?.()) : null;   // read BEFORE the window goes (it names its session)
     this.closeWindow(id);
     if (said) sayClosedKeepsRunning(said);   // P2-2: ✕ on a running conversation's window says it keeps running — one toast, no ask
     return true;

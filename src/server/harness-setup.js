@@ -8,8 +8,9 @@
  *              agent, whose every change must be signed, and none of this is a machine's to know.
  *   rows()     on this computer: installed or not, by what the person's login shell found (src/server/cli-cmd.js), and the version it says of itself, asked once
  *              for as long as its file is the same one; and WHICH COPY it is, by the npm folder that its file lies in: an update of an old package never leads to
- *              the new one, and npm does not lay the new one beside it, so that copy has other words and no «Update». No sign-in is said: such a program keeps its
- *              own, and nobody here reads them.
+ *              the new one, and npm does not lay the new one beside it, so that copy has other words and no «Update». Only what npm itself laid counts: a folder of
+ *              another manager (Homebrew, mise, asdf, Nix) is that one's to empty. No sign-in is said: such a program keeps its own, and nobody here reads them.
+ *              A PROGRAM THAT GIVES NO ANSWER HOLDS ITS OWN ROW, for two seconds, and then not again for half a minute; a person's «Re-check» asks it anew.
  *   installs() the installs that a person began and that still stand. THE TERMINAL IS THE MARK: it carries `install:<program>` (src/day-one.js), lives with the
  *              hub, not with the page that was pressed, and comes back after a restart of either. So a page that is loaded again, or a phone, sees it as well,
  *              and nobody starts a second one. Closed, it is no mark any more, for its command ended with it.
@@ -18,9 +19,12 @@
  * shell says who has it. A child that a person's rc left behind (a prompt helper) is none of that, so nobody counts children here. The command is typed a moment
  * after the shell began, and an rc may take a while: a terminal younger than YOUNG_MS counts as one that runs. Not known (the number is not read yet, a computer
  * without that line, a disk that does not answer, a front held by another program than a shell: an rc that hands its place to tmux) stays not known, and whoever asks
- * is told so: never «it is over». EACH TERMINAL IS ASKED FOR ITSELF (`each`): a window says of its own install whether it runs, never of another one's.
+ * is told so: never «it is over». ONE THAT WAS SEEN TO BE OVER STAYS OVER: what a person types in that terminal afterwards is no install. (An rc that takes longer than YOUNG_MS and has
+ * the front as the shell itself reads as over as well; it is rare, and «Install again» stands there.) EACH TERMINAL IS ASKED FOR ITSELF (`each`): a window says of its own install whether
+ * it runs, never of another one's.
  */
 const fs = require('fs');
+const path = require('path');
 const { installOf } = require('../day-one.js');
 const { npmOwnerOf } = require('../cli-update-plan.js');
 
@@ -39,6 +43,9 @@ function signInOf(need, { version = null, copy = null } = {}) {
 }
 const YOUNG_MS = 15 * 1000;
 const READ_MS = 2000;
+const DUMB_MS = 30 * 1000;
+/** folders of managers that lay a package with npm into a prefix of their own: theirs to update and to take off, never npm's */
+const MANAGED = /\/(?:Cellar|mise|\.?asdf|nix)\//;
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'fish', 'dash', 'ash', 'ksh', 'mksh', 'csh', 'tcsh', 'nu', 'xonsh', 'elvish', 'pwsh']);
 
 /** who has the front of a terminal, read off its shell's own stat line (its name; fields 5 and 8, counted behind the name, which may hold a parenthesis) → true: a command · false: the shell itself · null: not known */
@@ -52,27 +59,39 @@ function frontIsACommand(text) {
  *  @param {() => Map<string, object>} [o.sessions] the hub's live conversations and terminals
  *  @param {(id: string, path: string) => Promise<string|null>} [o.versionOf] what a program says of itself (src/server/cli-update.js versionLineOf)
  *  @param {() => Promise<void>} [o.pids] a fresh look at the numbers of the terminals' programs (server.js refreshWebuiPids): asked where one is not known
- *  @param {object} [o.table] the rows (a suite hands its own: no install stands in the product's) */
-function create({ sessions = () => new Map(), versionOf = (id, p) => require('./cli-update.js').versionLineOf(id, p), table = ROWS, pids = async () => { }, now = Date.now,
+ *  @param {object} [o.table] the rows (a suite hands its own: no install stands in the product's)
+ *  @param {number} [o.lookMs] how long a look may wait for a version */
+function create({ sessions = () => new Map(), versionOf = (id, p) => require('./cli-update.js').versionLineOf(id, p), table = ROWS, pids = async () => { }, now = Date.now, lookMs = READ_MS,
   realOf = (p) => fs.promises.realpath(p), readStat = (pid) => fs.promises.readFile(`/proc/${pid}/stat`, 'utf8'), fileOf = async (p) => { const real = await realOf(p), st = await fs.promises.stat(real); return `${real}|${st.ino}|${st.size}|${st.mtimeMs}`; } } = {}) {
   /** → its answer, or null where it does not come in time: the storage of a home may stand still */
   const bounded = (p, ms = READ_MS) => { let t = null; return Promise.race([Promise.resolve().then(p).catch(() => null), new Promise((r) => { t = setTimeout(() => r(null), ms); if (t.unref) t.unref(); })]).finally(() => clearTimeout(t)); };
-  const said = new Map();   // program → { key, v }: two readers at once share one ask, and an answer that did not come is not kept
+  const said = new Map();   // program → { key, v, text }: two readers at once share one ask
+  const dumb = new Map();   // program → { cmd, until, which }: it gave no version, and holds no look again until then
   async function versionAt(id, p) {
     const key = await bounded(() => fileOf(p)), kept = said.get(id); if (key && kept && kept.key === key) return kept.v;
-    const v = Promise.resolve().then(() => versionOf(id, p)).catch(() => null); if (key) said.set(id, { key, v });
-    const text = await v; if (!text && (said.get(id) || {}).v === v) said.delete(id);
-    return text || null;
+    const v = Promise.resolve().then(() => versionOf(id, p)).catch(() => null), mine = { key, v, text: null }; if (key) said.set(id, mine);
+    mine.text = (await v) || null; if (!mine.text && said.get(id) === mine) said.delete(id);
+    return mine.text;
+  }
+  /** → { version, which }, in two seconds at most. An answer that comes later is there for the next look; `force`: a person asked, nothing kept counts */
+  async function lookAt(id, cmd, force) {
+    if (force) { said.delete(id); dumb.delete(id); }
+    const d = dumb.get(id); if (d && d.cmd === cmd && now() < d.until && !(said.get(id) || {}).text) return { version: null, which: d.which };
+    const [version, which] = await Promise.all([bounded(() => versionAt(id, cmd), lookMs), copyOf(id, cmd)]);
+    if (version) dumb.delete(id); else dumb.set(id, { cmd, until: now() + DUMB_MS, which });
+    return { version, which };
   }
   /** WHICH COPY THAT IS → { copy }: 'new', of the package it comes in · 'old', of an older one that brings the same name, with the command that takes that very copy off (`takeOff`: npm's folder is named, for the
    *  shell's own npm may be another one's) ·
    *  'other', it came another way than npm · {}: its folder was not read, and nobody guesses */
   async function copyOf(id, p) {
-    const real = await bounded(() => realOf(p)), own = real ? npmOwnerOf(real) : null, need = table[id]; if (!real) return {};
+    const [real, dir] = await bounded(() => Promise.all([realOf(p), realOf(path.dirname(p))])) || [], need = table[id]; if (!real) return {};
+    const npm = npmOwnerOf(real), own = npm && npm.bin === dir && !MANAGED.test(real) ? npm : null;   // npm lays its link into the bin of the folder it lays the package into; Homebrew's stands in another one
     if (own && (need.old || []).includes(own.pkg)) return { copy: 'old', takeOff: `npm uninstall -g --prefix ${/^[\w./@+-]+$/.test(own.prefix) ? own.prefix : `'${own.prefix.replace(/'/g, "'\\''")}'`} ${own.pkg}` };
     return { copy: own && own.pkg === need.pkg ? 'new' : 'other' };
   }
   const seenOver = new WeakSet();   // the terminals whose end was followed by a look of the shell
+  const over = new WeakSet();   // those whose install was once seen to be over
   /** of each program that a person installs here right now → { at: when it was begun, runs: does its command still run (null: not known), each: the same of every terminal of it, by its id } */
   async function installs() {
     const all = [], out = {};
@@ -80,7 +99,8 @@ function create({ sessions = () => new Map(), versionOf = (id, p) => require('./
     if (all.some(([, , s]) => !(Number(s._childPid) > 1) && now() - (Number(s.createdAt) || 0) >= YOUNG_MS)) await bounded(pids);
     for (const [id, sid, s] of all) {
       const at = Number(s.createdAt) || 0, pid = Number(s._childPid);
-      const runs = now() - at < YOUNG_MS ? true : pid > 1 ? frontIsACommand(await bounded(() => readStat(pid))) : null, had = out[id], each = { ...(had ? had.each : {}), [sid]: runs };
+      const runs = over.has(s) ? false : now() - at < YOUNG_MS ? true : pid > 1 ? frontIsACommand(await bounded(() => readStat(pid))) : null, had = out[id], each = { ...(had ? had.each : {}), [sid]: runs };
+      if (runs === false) over.add(s);
       // two of them: one that runs counts before one that is over, and of two alike the later one
       out[id] = !had || (runs !== false && had.runs === false) || (at > had.at && (runs === false) === (had.runs === false)) ? { at, runs, each } : { ...had, each };
     }
@@ -89,16 +109,16 @@ function create({ sessions = () => new Map(), versionOf = (id, p) => require('./
   /** the programs of which an install was seen to be over, until the shell was asked anew for them (`seen`, once it has answered: a second page that reads meanwhile waits for the same answer): for
    *  what it said while the command ran is kept for a while */
   async function ended() {
-    const ids = new Set(), over = [], live = sessions();
-    for (const [id, x] of Object.entries(await installs())) for (const [sid, runs] of Object.entries(x.each)) { const s = live.get(sid); if (runs === false && s && !seenOver.has(s)) { over.push(s); ids.add(id); } }
-    return { ids, seen: () => { for (const s of over) seenOver.add(s); } };
+    const ids = new Set(), fresh = [], live = sessions();
+    for (const [id, x] of Object.entries(await installs())) for (const [sid, runs] of Object.entries(x.each)) { const s = live.get(sid); if (runs === false && s && !seenOver.has(s)) { fresh.push(s); ids.add(id); } }
+    return { ids, seen: () => { for (const s of fresh) seenOver.add(s); } };
   }
-  /** `cmdOf(id)` = the path that the login shell's look gave, or null */
-  async function rows({ cmdOf = () => null } = {}) {
+  /** `cmdOf(id)` = the path that the login shell's look gave, or null · `force`: a person pressed «Re-check» */
+  async function rows({ cmdOf = () => null, force = false } = {}) {
     const begun = await installs(), out = {};
     await Promise.all(Object.keys(table).map(async (id) => {
       const cmd = cmdOf(id), installed = typeof cmd === 'string' && cmd.startsWith('/');
-      const version = installed ? await versionAt(id, cmd) : null, which = installed ? await copyOf(id, cmd) : {}, { ways, ...need } = table[id];
+      const { version, which } = installed ? await lookAt(id, cmd, force) : { version: null, which: {} }, { ways, ...need } = table[id];
       out[id] = { installed, cmdPath: installed ? cmd : null, version, loggedIn: null, setup: { ...need, ...signInOf({ ways }, { version, ...which }) }, ...which, ...(begun[id] ? { installing: begun[id] } : {}) };
     }));
     return out;

@@ -4638,7 +4638,7 @@ body.taskbar-top #taskbar-hotzone { bottom: auto; top: 0; }
 .agent-actions > .bar-folded { display: none !important; }
 .agent-btn.row-more { display: inline-flex; align-items: center; justify-content: center; align-self: stretch; } /* as tall as its worded siblings */
 @media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .row-more-menu .context-menu-item { min-height: 44px; font-size: 16px; display: flex; align-items: center; } }
-.agents-note { font-size: 11px; color: var(--text-dim); line-height: 1.5; margin: 4px 0 0; }
+.agents-note { font-size: 11px; color: var(--text-dim); line-height: 1.5; margin: 4px 0 0; overflow-wrap: anywhere; }
 /* Machine-sectioned overview (2.245.0): "This machine" + one section per host */
 .agents-overview-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
 .agents-overview-head .agents-note { margin: 0; } /* a btn-bar-text: the words wrap whole above the button, never cut */
@@ -6825,6 +6825,8 @@ body.sidebar-right .sidebar.rail-collapsed { transform: translateX(0); }
 
 /* Manage Agents redesign (2.178.0): single-line backend header + add-menu btn */
 .ob-backend-id { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.agents-dialog-body .ob-backend.acts-below { flex-wrap: wrap; }   /* more than two buttons: they stand under the words, as the phone has them */
+.agents-dialog-body .ob-backend.acts-below > .ob-backend-id { flex: 1 1 100%; }
 .ob-backend-id b { flex: none; }
 .acct-add { white-space: nowrap; }
 
@@ -6920,7 +6922,6 @@ body.sidebar-right .sidebar.rail-collapsed { transform: translateX(0); }
 .acct-key-main .acct-key-tail { min-width: 0; max-width: 100%; }
 .acct-roster-head b { flex: 1 1 auto; min-width: 0; }
 .rail-panel .acct-roster-head { min-width: 0; }
-.rail-panel .agents-note { overflow-wrap: anywhere; }
 .rail-panel :is(.ob-warn, .ob-ok, .ob-bad, .ob-ver) { overflow-wrap: anywhere; } /* a refusal or a receipt carries a path or a variable name with no break of its own (the hosted fit run: a 37-character checkout path ran past the column) */
 
 /* the collapsed Agent-instructions editor: fluid fields in the panel (its

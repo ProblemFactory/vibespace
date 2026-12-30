@@ -16745,6 +16745,8 @@ export default {
   "Sign in with a ChatGPT or Claude subscription only in its own program; here a key that is paid by use is the right one.": "ChatGPT 和 Claude 订阅请只在它们自己的程序里登录；这里适合用按量付费的密钥。",
   "Stop the install?": "停止安装？",
   "Stop it and close": "停止并关闭",
+  "Keep installing": "继续安装",
+  "Leave it open": "先不关",
   "{cli} is still being installed in this window. Closing the window stops that.": "{cli} 还在这个窗口里安装。关掉窗口，安装就停了。",
   "It cannot be seen whether the install of {cli} has ended. If it has not, closing the window stops it.": "看不出 {cli} 装完了没有。要是还没装完，关掉窗口，安装就停了。",
   "It cannot be seen here who pays": "这里看不到由谁付费",

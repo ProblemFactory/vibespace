@@ -17,6 +17,7 @@ import { freePorts, scratchDir, anchored, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET
 import { armWatchdog } from './suite-watchdog.mjs';
 import { checker } from './lib/check.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';   // the suites' one hub start
+import zh from '../src/lib/i18n-zh.js';
 import { standInsOnly } from './lib/standin-reach.mjs';   // a stand-in is declared and proven (主开发 r19540)
 import { buildClientBundleApi } from './client-bundle.mjs';   // …and their one build of the page
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // the one scrub of a browser's start
@@ -73,7 +74,7 @@ async function page(width, height, { phone = false } = {}) {
   return { ev, until, press, shot, load, agents };
 }
 const ROW = `[...document.querySelectorAll('.ob-backend[data-program="opencode"]')].find((r) => r.getClientRects().length > 0)`, BTN = (act) => `${ROW}?.querySelector('[data-act="${act}"]')`, RECHECK = `${ROW}?.querySelector('.cli-recheck')`;
-const SEEN = `(() => { const r = ${ROW}, under = []; for (let e = r.nextElementSibling; e && !e.classList.contains('ob-backend'); e = e.nextElementSibling) under.push(e.className); const box = document.createRange(); box.selectNodeContents(r); return { text: r.textContent.replace(/\\s+/g, ' '), acts: [...r.querySelectorAll('.agent-actions button')].map((b) => b.textContent.trim()), under, wide: [...box.getClientRects()].some((q) => q.right > innerWidth + 0.5 || q.left < -0.5) }; })()`;
+const SEEN = `(() => { const r = ${ROW}, under = []; for (let e = r.nextElementSibling; e && !e.classList.contains('ob-backend'); e = e.nextElementSibling) under.push(e.className); const box = document.createRange(); box.selectNodeContents(r); return { text: r.textContent.replace(/\\s+/g, ' '), acts: [...r.querySelectorAll('.agent-actions button')].map((b) => b.textContent.trim()), under, below: (() => { const a = r.querySelector('.agent-actions').getBoundingClientRect(), w = r.querySelector('.ob-backend-id').getBoundingClientRect(); return a.top >= w.bottom - 1 && w.width > r.clientWidth * 0.8; })(), wide: [...box.getClientRects()].some((q) => q.right > innerWidth + 0.5 || q.left < -0.5) }; })()`;
 const TERMS = `[...app.wm.windows.values()].filter((w) => w.type === 'terminal')`, DIALOG = `[...document.querySelectorAll('.dialog-overlay:not([id])')].reverse().find((o) => o.querySelector('.dialog-footer .btn-create'))`;
 const has = (s, ...words) => !!s && words.every((w) => s.text.includes(w) || s.acts.includes(w));
 
@@ -82,28 +83,30 @@ const A = await page(1280, 860); ok(!!await A.load(), 'a page of the hub stands'
 await A.ev(`(() => { const f = window.fetch; window.__ships = true; window.fetch = async (u, o) => { const r = await f(u, o); if (!window.__ships || !String(u).startsWith('/api/backend-status') || String(u).includes('only=')) return r; const d = await r.json(); if (d.opencode) d.opencode.setup = { ...d.opencode.setup, install: null }; return new Response(JSON.stringify(d), { status: r.status, headers: { 'Content-Type': 'application/json' } }); }; return 1; })()`);
 const ships = await A.agents(); ok(has(ships, 'OpenCode', '未安装', '如何安装') && !ships.acts.includes('安装'), '① with no command known the row stands, with the vendor\'s page in the button\'s place', ships); await A.shot('ships');
 await A.ev('(() => { window.__ships = false; return 1; })()'); const absent = await A.agents(`(s) => s.acts.includes('安装')`);
-ok(has(absent, 'OpenCode', '未安装', '安装') && !absent.text.includes('未登录') && absent.under.length === 0 && !absent.wide, '① with one it can be installed; nobody says «not logged in», and no accounts stand under it', absent); await A.shot('absent');
+ok(has(absent, 'OpenCode', '未安装', '安装', '（登录 shell）找不到') && !absent.below && !absent.text.includes('未登录') && absent.under.length === 0 && !absent.wide, '① with one it can be installed; nobody says «not logged in», and no accounts stand under it', absent); await A.shot('absent');
 
 console.log('② being installed');
 ok(await A.press(BTN('install')) && !!await A.until(`${TERMS}.length === 1`, 200), '② its button opens a terminal that a person sees');
 const begun = await hubSays((v) => v && v.runs === true); ok(!!begun, '② the hub knows that an install stands', begun); await A.until(`${TERMS}[0].element.textContent.includes('fetching')`, 60); await A.shot('install-window');
-const mine = await A.agents(); ok(has(mine, '正在终端窗口里安装', '装好了，重新检查') && !mine.acts.includes('安装'), '② the row says that it is being installed, and offers no second one', mine); await A.shot('installing');
+const mine = await A.agents(); ok(has(mine, '正在终端窗口里安装', '装好了，重新检查') && !mine.acts.includes('安装') && !mine.text.includes('找不到'), '② the row says that it is being installed, and offers no second one; nothing beside it says that the shell does not find it', mine); await A.shot('installing');
 const P = await page(390, 844, { phone: true }); ok(!!await P.load(), '② a phone'); const there = await P.agents(); ok(has(there, '正在终端窗口里安装') && !there.wide, '② the phone, that pressed nothing, says the same, and its words stay on the page', there); await P.shot('installing-phone');
 await sleep(4500); const old = await installs(); ok(!!old && old.runs === true, '② past its youth it is known by who has the front of its terminal', old);
 
 console.log('③ its window asks');
 const shutAgents = async () => ok(await A.press(`document.querySelector('.window[data-form="agents-dialog-overlay"] .win-close')`) && !!await A.until(`!document.getElementById('agents-dialog-overlay')`, 100), 'the page is closed again'); await shutAgents();
 const CLOSE = `${TERMS}[0].element.querySelector('.win-close')`; await A.press(CLOSE); const asks = await A.until(`${DIALOG}?.textContent`, 100);
-ok(!!asks && asks.includes('停止安装？') && asks.includes('OpenCode 还在这个窗口里安装'), '③ its ✕ asks before it stops the install', asks); await A.shot('close-asks');
+const no = await A.ev(`${DIALOG}?.querySelector('.btn-cancel').textContent`);
+ok(!!asks && asks.includes('停止安装？') && asks.includes('OpenCode 还在这个窗口里安装') && no === '继续安装', '③ its ✕ asks before it stops the install, and its other button says that it goes on', { asks, no }); await A.shot('close-asks');
 await A.press(`${DIALOG}.querySelector('.btn-cancel')`); await A.until(`!${DIALOG}`, 60); const kept = [await A.ev(`${TERMS}.length`), await installs()]; ok(kept[0] === 1 && !!kept[1] && kept[1].runs === true, '③ a no keeps the window and the install', kept);
 
 console.log('④ it fails');
 word('fail'); ok(!!await hubSays((v) => v && v.runs === false), '④ the hub hears that its command is over');
-const lost = await A.agents(); ok(has(lost, '还没找到', '最后几行', '重新安装', '如何安装'), '④ the row says where to look, and offers it once more', lost); await A.shot('not-found');
+const lost = await A.agents(); ok(has(lost, '还没找到', '最后几行', '重新安装', '如何安装') && lost.acts.length > 2 && lost.below, '④ the row says where to look, and offers it once more; its buttons, more than two, stand under the words', lost); await A.shot('not-found');
 
 console.log('⑤ it works');
 ok(await A.press(BTN('install')) && !!await hubSays((v) => v && v.runs === true), '⑤ once more');
 await A.ev(`(() => { app.wm.focusWindow(${TERMS}[0].id); return 1; })()`); await A.press(CLOSE); const first = await A.until(`${TERMS}.length === 1`, 100); ok(!!first && !await A.ev(`!!${DIALOG}`) && (await installs()).runs === true, '⑤ the window of the one that failed closes at once, though the new one runs', first);
+const told = await A.ev(`[...document.querySelectorAll('.global-toast-body')].map((x) => x.textContent)`); ok(!told.some((x) => x.includes(zh['Closed the window — the terminal keeps running'])), '⑤ …and nothing says that its terminal keeps running: it ended with its window', told);
 const B = await page(1280, 860); ok(!!await B.load() && !!await B.until(`${TERMS}.length === 1`, 600), '⑤ a second screen has the window of the one that runs'); await B.shot('second-screen');
 await B.press(CLOSE); const shut = [!!await B.until(`${TERMS}.length === 0`, 200), !!await A.until(`${TERMS}.length === 0`, 600), await A.ev(`!!${DIALOG}`)], lives = await installs(); await sleep(1500); const still = await installs();
 ok(J(shut) === J([true, true, false]) && !!lives && lives.runs === true && !!still && still.runs === true, '⑤ that screen closes it: it goes on both, nobody is asked, and its install lives on', { shut, lives, still });
@@ -120,6 +123,7 @@ await A.press(`${DIALOG}.querySelector('.btn-create')`); let ran = ''; for (let 
 
 console.log('⑦ an old copy');
 fs.rmSync(path.join(BIN, 'opencode')); fs.symlinkSync(pkgBin('opencode-ai'), path.join(BIN, 'opencode'));
-const aged = await A.agents(`(s) => s.text.includes('旧版')`); ok(has(aged, '装的是旧版', `npm uninstall -g --prefix ${NPM} opencode-ai`, '如何安装') && !aged.acts.includes('更新'), '⑦ it says what to do first, and has no «Update»', aged); await A.shot('old-copy');
+const aged = await A.agents(`(s) => s.text.includes('旧版')`); ok(has(aged, '装的是旧版', `npm uninstall -g --prefix ${NPM} opencode-ai`, '如何安装') && !aged.acts.includes('更新') && aged.acts.length > 2 && aged.below, '⑦ it says what to do first, and has no «Update»; its buttons stand under the words', aged); await A.shot('old-copy');
+const pAged = await P.agents(`(s) => s.text.includes('旧版')`); ok(has(pAged, `npm uninstall -g --prefix ${NPM} opencode-ai`) && !pAged.wide, '⑦ the phone the same: the long command breaks, and stays on the page', pAged); await P.shot('old-copy-phone');
 ok(errors.length === 0, 'no page threw', errors.slice(0, 3));
 report();

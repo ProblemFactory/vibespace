@@ -70,9 +70,10 @@ export function sessionForWin(app, win) { // exported: the trailing bar's live-v
 /** P2-2 (lane phone-refusal-wrap — the duo walk: ✕ closed a working conversation's window without a word, the list still
  *  said working; a newcomer could not tell «closed the window» from «ended the conversation»). PURE: what a user's close
  *  of a session window says — the session still RUNNING (live on the hub, or in tmux) ⇒ it keeps running (a plain shell:
- *  the terminal does); ended, or not a session window ⇒ null (nothing to say). The window close stays ONE tap, no ask. */
-export function closeKeepsWord(s) {
-  if (!s || (s.status !== 'live' && s.status !== 'tmux')) return null;
+ *  the terminal does); ended, or not a session window ⇒ null (nothing to say). The window close stays ONE tap, no ask.
+ *  `ends`: this very close ends it (a helper's own terminal, or the person's setting; the window says so, `_closeEnds`): then nothing keeps running, and nothing is said (row B-6631) */
+export function closeKeepsWord(s, ends = false) {
+  if (!s || ends || (s.status !== 'live' && s.status !== 'tmux')) return null;
   return terminalOnly(s.backend) ? 'Closed the window — the terminal keeps running' : 'Closed the window — the conversation keeps running';
 }
 // ONE toast per close burst: a group's Close (each member through requestClose) re-words the toast already up
@@ -587,7 +588,7 @@ function windowMenuCtx(app, id, { closeLabel = null, switchSubmenu = false, grou
   const win = app.wm.windows.get(id);
   if (!win) return null;
   const sess = sessionForWin(app, win);
-  const closeKeeps = !closeLabel && !group && !!closeKeepsWord(sess);   // P2-2: a running session's window — its Close is not its Terminate
+  const closeKeeps = !closeLabel && !group && !!closeKeepsWord(sess, !!win._closeEnds?.());   // P2-2: a running session's window — its Close is not its Terminate
   closeLabel = closeLabel || '✕ ' + (closeKeeps ? t('Close window — it keeps running') : t('Close'));
   const ctx = { app, get id() { return win.id; }, win, s: sess, switchSubmenu, closeLabel, group: !!group };   // r2355: the id read off the window held (a menu left open across a re-key acts on the window)
   ctx.rowYielded = Array.isArray(rowYielded) ? rowYielded : null;   // lane phone-six: what a phone switcher row yielded (window/phone-row-yielded)

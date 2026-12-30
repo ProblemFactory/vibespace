@@ -16744,6 +16744,8 @@ export default {
   "Sign in with a ChatGPT or Claude subscription only in its own program; here a key that is paid by use is the right one.": "ChatGPT と Claude のサブスクリプションには、それぞれ専用のプログラムでだけサインインしてください。ここでは従量課金のキーが適しています。",
   "Stop the install?": "インストールを止めますか？",
   "Stop it and close": "止めて閉じる",
+  "Keep installing": "インストールを続ける",
+  "Leave it open": "開いたままにする",
   "{cli} is still being installed in this window. Closing the window stops that.": "{cli} はまだこのウィンドウでインストール中です。ウィンドウを閉じると止まります。",
   "It cannot be seen whether the install of {cli} has ended. If it has not, closing the window stops it.": "{cli} のインストールが終わったかどうかは分かりません。終わっていない場合、ウィンドウを閉じると止まります。",
   "It cannot be seen here who pays": "誰が支払うかは、ここからは見えません",

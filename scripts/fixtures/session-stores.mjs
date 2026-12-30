@@ -46,6 +46,7 @@ export const STORES = [
   ['src/server/folder-door.js', 'told', 'window', 'how its chat was opened in a folder that brings programs of its own, for the answer of that very start: ten minutes, and as long as there are not two thousand where it runs without them'],
   ['src/server/goal-sync.js', 'looks', 'begun-again', "the goal's look at a transcript: another id is another file"],
   ['src/server/groups-engine.js', 'begunIn', 'window', 'the team it was opened in before it had a conversation of its own; gone once that conversation has its room there, or the window is of that team no more (row B-5418)'],
+  ['src/server/harness-setup.js', 'seenOver over', 'window', 'an install\'s terminal whose command is over: seen so once it stays so, and the shell is asked about it once'],
   ['src/server/helper-asks.js', 'syncAtRead perSession forgotten ends waited restored onTheWay', 'chat', "a chat's helpers' questions"],
   ['src/server/history-trim.js', 'slowAt faults looked', 'chat', "a chat's long list, by the look that asks what could go: when a step of its was slow, when its file did not give an older page, the cards looked for in this hour's round"],
   ['src/server/hooks-late.js', 'told', 'window', 'a program that started before the hooks were there is told once', 'by hand'],
