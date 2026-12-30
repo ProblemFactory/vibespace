@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // test-relogin-ask.mjs — A NEW SIGN-IN ON AN ACCOUNT's ROW: WHAT IS KNOWN IS USED, AND A QUESTION CAN BE ANSWERED (2.369.468).
 //
-// A person signed in again to one of his rows; the row asked «is the new sign-in the same account?», named neither side and drew no press he could see: «我也没法回复这个问题啊». And it need not have been asked: the
+// A person signed in again on an account's row; the row asked «is the new sign-in the same account?», named neither side and drew no press that could be seen: «我也没法回复这个问题啊». And it need not have been asked: the
 // row's own usage reading, hours older than the sign-in, named the address and the organisation of both.
 //   §1 the store (src/accounts.js, the real one): the row's own reading completes a BEFORE that names an address alone — and where it may not, the row asks as before: another organisation, a reading not older
 //      than the press, another sign-in here that could have lent it, a typed address that differs, a long-lived token, a folded row (the table itself, and its red copies: test-account-identity)

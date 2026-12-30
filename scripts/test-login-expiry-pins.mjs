@@ -98,7 +98,7 @@ console.log('— §5 wiring');
     // row B-6631: an account's FIRST sign-in lands by itself, with no page open (the road of every later one): a sixth sweep, gated on what finalize said behind the landing
     return calls.length === 6
       && /signedIn: \(id, first\) => \{ if \(!first \|\| !first\.loggedIn\) \{ engine\.noteSignedIn\?\.\(id\); return; \} sweepLoginExpiry\('codex first sign-in'\);/.test(aur)
-      && /const r = yield\* accounts\.answeringRelogin\(req\.params\.id, req\.body && req\.body\.answer\);\n\s*if \(r\?\.account\?\.loggedIn\) \{\n\s*sweepOnLoginTransition\(req\.params\.id, r, 're-login'\);/.test(aur)
+      && /const r = yield\* accounts\.answeringRelogin\(req\.params\.id, req\.body && req\.body\.answer, \{ at: req\.body && req\.body\.at \}\);\n\s*if \(r\?\.account\?\.loggedIn\) \{\n\s*sweepOnLoginTransition\(req\.params\.id, r, 're-login'\);/.test(aur)
       // ROUND 2: gate on reloginResolve's REAL answer. `r.loggedIn` (round 1)
       // is a property that method returns on NONE of its four outcomes.
       // (the gate may now open a BLOCK — the 2026-09-08 login wake hangs on the

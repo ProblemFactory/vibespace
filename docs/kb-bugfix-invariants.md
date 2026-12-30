@@ -15711,7 +15711,7 @@ GATE: scripts/test-search-gone.mjs (the real index worker, a red copy of each ru
 
 ### (2026-12-30) ASKED, WITH NO PRESS TO BE SEEN (an account's row, after a new sign-in; .468)
 
-WHAT HAPPENED. A person signed in again to one of his subscription rows. The row then said «新登录和这一行是同一个账号吗？ …» and nothing he could press: «这啥玩意 我也没法回复这个问题啊». Its two answers were drawn BEHIND the question in the row's tail (`.acct-key-tail`: one line, cut at its end): measured in the Chinese page, the first was whole from about 440 px, the second from about 600 (English: 600 and 860). The ⋯ menu offered no answer, «For you» said nothing, neither side was named, and until the answer the row reads signed out, so nothing ran on it. Later he pressed one by chance, the question went, and he wrote «甚至不知道我点的是啥»: a toast was all that told him.
+WHAT HAPPENED. A person signed in again on a subscription's row. The row then said «新登录和这一行是同一个账号吗？ …», with nothing to press: «这啥玩意 我也没法回复这个问题啊». Its two answers were drawn BEHIND the question in the row's tail (`.acct-key-tail`: one line, cut at its end): measured in the Chinese page, the first was whole from about 440 px, the second from about 600 (English: 600 and 860). The ⋯ menu offered no answer, «For you» said nothing, neither side was named, and until the answer the row reads signed out, so nothing ran on it. Later one of them was pressed by chance, the question went, and the person wrote «甚至不知道我点的是啥»: a toast had been all that said what was done.
 AND IT NEED NOT HAVE BEEN ASKED: the row's own usage reading, hours older than the sign-in, named an address and an organisation, both the new sign-in's own. What its folder told at the press was an address alone.
 
 THE CURE, four parts.
