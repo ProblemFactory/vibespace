@@ -15,6 +15,7 @@
 //   · railLabels / railUsed — the rail's words under its icons: the first week, or until every door was used once;
 //   · gitIdentityPlan — git's name and email default from the sign-in's account, only where git has none;
 //   · SIGN_IN — the purpose a sign-in terminal carries: it is not a session row (the sidebar, the live count).
+//   · `install:<program>` — the purpose of a terminal that installs an agent program (row B-6631): a session row as any terminal is, and the mark of the install.
 // PURE: imports nothing (scripts/test-architecture.mjs PURE set) — the bundle and the hub share it.
 
 const DAY_MS = 24 * 3600e3;
@@ -131,10 +132,17 @@ function gitIdentityPlan({ configured = {}, account = null } = {}) {
   return Object.keys(set).length ? set : null;
 }
 
+const INSTALL_RE = /^install:([a-z0-9][a-z0-9-]{0,39})$/;
+/** which program a terminal installs, by its purpose → its id | null */
+const installOf = (purpose) => (INSTALL_RE.exec(typeof purpose === 'string' ? purpose : '') || [])[1] || null;
+const installPurpose = (id) => `install:${id}`;
+/** a purpose as it may be kept: one of the two, else null (it comes from a page, and back from a record) */
+const knownPurpose = (purpose) => (purpose === SIGN_IN || installOf(purpose) ? purpose : null);
+
 /** A live row a sign-in opened (its terminal) — never a session row. */
 const isSignInRow = (row) => !!row && row.purpose === SIGN_IN;
 
 module.exports = {
   DAY_MS, RAIL_WEEK_MS, VAULT_LATER_MS, MAX_CHIPS, HOME_CHIPS, SIGN_IN, RAIL_DONE, STEPS,
-  tourSteps, folderChips, firstFilesFolder, vaultSetupAsk, vaultLaterUntil, railLabels, railUsed, gitIdentityPlan, isSignInRow,
+  tourSteps, folderChips, firstFilesFolder, vaultSetupAsk, vaultLaterUntil, railLabels, railUsed, gitIdentityPlan, isSignInRow, installOf, installPurpose, knownPurpose,
 };

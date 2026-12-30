@@ -24,7 +24,8 @@
  * Lane cli-shell-truth: the check asks the person's LOGIN SHELL (src/server/cli-cmd.js) and every row carries the
  * observed census (`provenance`, `shell`, `askedAt`, `answer`, `unanswered`, `hubPath`, `hint`).
  */
-function create({ app, machineProbes, accounts, claudeCmd, codexCmd, cliCmds = null, adapters = null, inImageLayer = require('../image-stamp.js').inImageLayer } = {}) {
+function create({ app, machineProbes, accounts, activeSessions = null, refreshPids = undefined, claudeCmd, codexCmd, cliCmds = null, adapters = null,
+  setup = require('./harness-setup.js').create({ sessions: () => activeSessions || new Map(), pids: refreshPids }), inImageLayer = require('../image-stamp.js').inImageLayer } = {}) {
   if (!app) throw new Error('backend-status-route: app is required');
 
   // WHERE A HARNESS'S OWN SANDBOX DOES NOT WORK (row B-73e4): `?only=noSandbox` answers that alone, { <harness>: { noSandbox: true } } for each whose check here answered no. The New
@@ -34,10 +35,13 @@ function create({ app, machineProbes, accounts, claudeCmd, codexCmd, cliCmds = n
     if (String(req.query?.only || '') === 'noSandbox') return res.json(Object.fromEntries(require('../harnesses').list().filter((h) => noSandbox(h.id)).map((h) => [h.id, { noSandbox: true }])));
     // row B-1c52: `?only=interactive` = { <harness>: { interactive: true } } where a conversation can start in Chat (interactive) here: its row in New Session stands for nobody else
     if (String(req.query?.only || '') === 'interactive') return res.json(Object.fromEntries(require('../harnesses').list().filter((h) => require('./interactive-start.js').offered(h.id)).map((h) => [h.id, { interactive: true }])));
+    // row B-6631: `?only=installs` = the installs a person began that still stand, { <harness>: { at, runs, each: { <its terminal>: runs } } }: what the window of one asks before it closes
+    if (String(req.query?.only || '') === 'installs') return res.json(await setup.installs());
     const force = String(req.query?.recheck || '') === '1';
     const live = {};
     if (cliCmds && typeof cliCmds.check === 'function') {
-      try { await Promise.all(cliCmds.ids().map(async (id) => { live[id] = await cliCmds.check(id, { reask: force }); })); } catch { } // ?recheck=1 = a PERSON's press: the shell asked now
+      let over = null; try { over = await setup.ended(); } catch { over = null; }   // row B-6631: behind an install that is over the shell is asked now, as at a person's press: it was one
+      try { await Promise.all(cliCmds.ids().map(async (id) => { live[id] = await cliCmds.check(id, { reask: force || !!(over && over.ids.has(id)) }); })); if (over) over.seen(); } catch { } // ?recheck=1 = a PERSON's press: the shell asked now
     }
     const cmdOf = (id) => (id in live ? live[id] : (cliCmds?.current?.(id) ?? null));
     let out;
@@ -68,6 +72,8 @@ function create({ app, machineProbes, accounts, claudeCmd, codexCmd, cliCmds = n
         out[h.id] = { ...h.creds.machineStatus({ cmd: cmdOf(h.id) }), namedLoggedIn: (l.accounts || []).filter((a) => a.backend === h.id && a.loggedIn).length, namedUnread: (l.accounts || []).filter((a) => a.backend === h.id && a.facts && a.facts.state === 'unread').length, namedUnreadable: (l.accounts || []).filter((a) => a.backend === h.id && a.facts && a.facts.state === 'unreadable').length }; // the CHECKED path (null = not installed now)
       }
     } catch {}
+    // A PROGRAM THAT KEEPS ITS OWN SIGN-INS (row B-6631; OpenCode): its row is made by src/server/harness-setup.js, with what a person needs to get it and an install that stands
+    try { for (const [id, row] of Object.entries(await setup.rows({ cmdOf }))) if (!out[id]) out[id] = row; } catch {}
     // THE OBSERVED CENSUS (lane cli-shell-truth): per CLI where it was found and by whom — provenance 'shell' (the
     // person's login shell) / 'hub-path' (the hub's own walk) / 'boot' (a configured path), the shell asked, when, why
     // it could not be asked, the hub's PATH as a HINT. A CLI the shell did not find is NOT installed here, whatever the

@@ -569,6 +569,7 @@ class App {
     // name (an editor, a viewer, a document, the file explorer, a machine's app or desktop, a desktop app of that machine) is retitled at
     // once by its own `_onHostRenamed({hostId, from, to})` (each window builds its own title; nothing here parses one)
     this.ws.onGlobal((msg) => { if (msg.type === 'hosts-updated' && msg.renamed) this._hostRenamed(msg.renamed); });
+    this.ws.onGlobal((msg) => { if (msg.type === 'active-sessions') this._installsMoved?.(msg.sessions); });   // row B-6631: a program's install began or ended
     this.ws.onGlobal((msg) => { if (msg.type === 'cli-update') this._cliUpdateDone?.(msg); }); // 主开发 r5855 (4): the update door's outcome, to every open page
     this.ws.onStateChange((connected) => { if (connected) this._cliUpdateLinkBack?.(); }); // 主开发 r5907 (2): a push missed while away is read again
     this.ws.onGlobal((msg) => { if (msg.type === 'cli-copies') this._cliCopiesChanged?.(msg); }); // 主开发 r5956 (e): a copy chosen on any page, every page reads again

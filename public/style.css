@@ -6494,6 +6494,7 @@ html:is([data-vc="compact"], [data-vc="regular"]) .chat-attn-dock.cad-open { max
 .btn-bar, .rail-panel .agent-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .btn-bar > .btn-bar-text { flex: 1 1 12em; min-width: 0; overflow-wrap: break-word; }
 .btn-bar > :is(button, .btn-bar-group), .rail-panel .agent-actions > button { flex: 0 0 auto; white-space: nowrap; }
+.rail-panel .agent-actions > :is(button[data-act], .cli-recheck) { flex: 0 1 auto; white-space: normal; }   /* a button of more than two words breaks its line in a narrow rail: cut, it could not be read */
 
 /* ── The Plugins LIST (lane plugin-settings-p0, the VS Code plugin model): one row per plugin — dot · name +
    description · status chip · switch · [install] · ⚙; configuration lives in All Settings ── */

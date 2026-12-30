@@ -2,7 +2,7 @@
 import { ChatView, isScopedRefusal } from './chat-view.js';
 import { isConversationGone, whenRead } from './ws.js';
 import { namedModel } from '../model-providers.js'; // THE model door (lane fable-52-cli-321 r6) — the hub refuses what it refuses
-import { backendFeatureCaps, terminalOnly, worktreePick, uiRow, billingRow, accountUsageStore, viewIdFor, legacyIdFor, accountBound, landedAway } from './agent-meta.js';
+import { getBackendMeta, backendFeatureCaps, terminalOnly, worktreePick, uiRow, billingRow, accountUsageStore, viewIdFor, legacyIdFor, accountBound, landedAway } from './agent-meta.js';
 import { oatDeadFor, oatExpiredBy } from '../login-expiry.js'; // B-8703 follow: ONE verdict + ONE last day (the server's)
 import { track, metric } from './telemetry-client.js';
 import { t } from './i18n.js';
@@ -42,7 +42,8 @@ import { attachSlab, pageSeen } from './view-visibility.js'; // perf r1: the sla
 import { memberState, poolSubmenuModel, submenuNoteWords, pinRowWords } from './pool-priority-model.js';
 import { pinPaysOf } from '../spend-authorizer.js'; // r5623: THE MONEY OF A PIN — the one law of both pins (PURE) // THE CONVERSATION'S POOL PIN (2026-09-28): the pool row's submenu, as a PURE model
 import { deviceLocale } from './i18n.js';
-import { SIGN_IN } from '../day-one.js'; // lane door-day-one-landing: a sign-in terminal is not a session row
+import { SIGN_IN, installOf, knownPurpose } from '../day-one.js'; // lane door-day-one-landing: a sign-in terminal is not a session row; row B-6631: one that installs a program
+import { holdInstallWindow, stopInstallWords } from './own-program-row.js';
 import { resumeAccountOf, keptAccountOf, i18nParams } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a resume nobody gave an account goes to the one its row names
 import { resumeAccountVerdict, machineLoginWords, machineLoginKey } from '../resume-account.js'; // lane resume-account-door: the pinned account is asked FIRST at the Resume press
 import { apartStorageText, resumeAccountBar, barStands, redrawBar } from './resume-account-bar.js'; // slice 1b (r11393 (a)): the ONE storage sentence the switcher's line says
@@ -329,7 +330,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       // a local shell. The server bridges its websocket onto the normal
       // terminal path; the serve's port never reaches this browser.
       opencodePty: opencodePty || undefined,
-      purpose: purpose === SIGN_IN ? SIGN_IN : undefined, // lane door-day-one-landing: a sign-in terminal — not a session row
+      purpose: knownPurpose(purpose) || undefined, // lane door-day-one-landing: a sign-in terminal — not a session row; row B-6631: a program's install
       ticked: (!resumeId && ticked) || undefined, // row B-604a: the channel accounts and automation keys a person ticked in the form ({ channels, keys }: ids), given by the hub to the conversation this start begins
       leads: (!resumeId && leads) || undefined, // row B-5418: the team that this conversation leads once its window stands (its group is among taskIds)
       leadsFrom: !resumeId && leads ? leadsFrom : undefined, // …and who led it as the page showed, for a team that is made (null: nobody)
@@ -857,7 +858,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           // throwaway — closing the window should terminate them directly,
           // never leave a detached login shell lingering, regardless of the
           // global close-behavior setting.
-          this._wireTerminalWindow(winInfo, term, msg.sessionId, { ephemeral: ephemeral || !!initialCommand, backend });
+          this._wireTerminalWindow(winInfo, term, msg.sessionId, { ephemeral: ephemeral || !!initialCommand, backend, purpose });
           // Type a starter command for the user (shell terminals: login helpers
           // etc.) once the shell has had a beat to print its prompt
           if (initialCommand) {
@@ -911,14 +912,26 @@ export function installSessionLifecycle(App, ctx = {}) {
   /** a For-you item that is answered on the terminal's own screen: its window shows that, whichever of its two faces stood (row B-1c52) */
   landOnTerminal(serverId, call) { landOnTerminal(this, serverId, call); },
 
-  _wireTerminalWindow(winInfo, term, sessionId, { killOnClose = true, ephemeral = false, backend = 'claude' } = {}) {
+  _wireTerminalWindow(winInfo, term, sessionId, { killOnClose = true, ephemeral = false, backend = 'claude', purpose = null } = {}) {
     winInfo._ephemeral = ephemeral;
+    // row B-6631: the terminal that installs a program. A window that a page laid again after a reload has the word from the hub's list
+    const installs = () => installOf(purpose || ((this.sidebar?._webuiSessions || []).find((s) => s && s.id === sessionId) || {}).purpose);
+    /** does it still run: its own terminal's word, never another install's → true | false | null (nobody can tell) */
+    const runs = async () => { const r = await fetchJson('/api/backend-status?only=installs', { signal: AbortSignal.timeout(3000) }), its = r && !r.error && r[installs()]; return !r || r.error ? null : its && sessionId in its.each ? its.each[sessionId] : false; };
+    if (terminalOnly(backend)) holdInstallWindow(winInfo, {
+      ends: () => !!installs() && (ephemeral || (killOnClose && this.settings.get('window.closeBehavior') === 'terminate')),
+      runs,
+      ask: (runs) => showConfirmDialog({ ...stopInstallWords(getBackendMeta(installs()).label, runs) }),
+      close: (o) => { if (this._winIs(winInfo)) this.wm.requestClose(winInfo.id, o); },
+    });
     winInfo.onClose = () => {
       // ephemeral (automation helper) terminals always terminate on close;
       // otherwise honor the global close-behavior (default: detach — user
       // directive, no per-type exceptions; sessions stay re-attachable)
       const shouldKill = ephemeral || (killOnClose && this.settings.get('window.closeBehavior') === 'terminate');
-      if (shouldKill) this.endConversation(sessionId, undefined, { endTree: !ephemeral && this._personClose() });   // B-70f9 ② · B-c134: an automation helper's own terminal is no person's Terminate, nor a resume's or a record's close
+      // row B-6631: the window of an install that another screen closed goes here as well, and while it runs its terminal lives on: nobody was asked on this page, and that screen let it run. One that is over ends
+      if (shouldKill && installs() && this.layoutManager?._applying) runs().then((r) => { if (r === false) this.endConversation(sessionId); }, () => { });
+      else if (shouldKill) this.endConversation(sessionId, undefined, { endTree: !ephemeral && this._personClose() });   // B-70f9 ② · B-c134: an automation helper's own terminal is no person's Terminate, nor a resume's or a record's close
       term.dispose(); this.sessions.delete(winInfo.id); this._checkWelcome();
     };
     winInfo._notifyChanged = () => this.updateTaskbar();

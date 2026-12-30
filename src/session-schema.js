@@ -395,7 +395,7 @@ const SESSION_FIELDS = {
   _agySeen:            { owner: 'agy',    persisted: null,      note: 'what was shown of each helper: tool call id → {sig, fed} (src/agy-backfill.js seenOf)' },
   _secondStepSaid:     { owner: 'claude', persisted: null,      note: 'a person who pressed Stop was told once that its second step was withheld (src/adapters/claude-code.js)' },
   _initialGroupId:     { owner: 'ws',     persisted: 'meta taskId', note: 'the FIRST Task Group the window was opened into (the record\'s `taskId`, kept for old pages); all of them: `_initialGroupIds`' },
-  _purpose:            { owner: 'ws',     persisted: 'meta purpose', note: '\'sign-in\' for a terminal a sign-in opened (no row in the sidebar, not counted), else null' },
+  _purpose:            { owner: 'ws',     persisted: 'meta purpose', note: '\'sign-in\' for a terminal a sign-in opened (no row in the sidebar, not counted), \'install:<program>\' for one that installs an agent program (the mark of that install), else null' },
   _bareRemote:         { owner: 'boot',   persisted: null,      note: 'a conversation on another machine whose link has no keeper, as the restore read its wrapper: the row says «unprotected»' },
   _fileRoad:           { owner: 'stdout', persisted: null,      note: 'THE FILE ROAD\'s SEAM (主开发 r4741): {judged, started, settled} — three counts the SendUserFile road moves synchronously (src/server/stdout/claude-stream-json.js fileRoadOf); read by the suites only, never on the wire, in the meta or a page' },
   _sbSeen:             { owner: 'brain',  persisted: null,      note: 'first-writer-wins record gate (bounded set)' },

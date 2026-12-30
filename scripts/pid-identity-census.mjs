@@ -264,7 +264,7 @@ export const STATE_READERS = [
   ['data/bin/vibespace-browser', ['one'], 'does the browser the answer names still run'], ['data/bin/vibespace-hook.mjs', ['none'], 'a parent and a start'], ['src/server/agent-tool-generators.js', ['none'], 'a parent and a start, in a written tool'],
   ['src/desktop-display.js', ['through'], 'who holds a browser\'s folder'], ['src/loop-hold.js', ['none'], 'a thread\'s times; running, asleep or stopped'], ['src/server/bridge-watch.js', ['none'], 'a parent and a terminal'],
   ['src/server/browser-keeper.js', ['none'], 'the first process\' start'], ['src/server/disk-pressure-watch.js', ['none'], 'the first process\' start'], ['src/server/hub-memory.js', ['none'], 'its own start'],
-  ['src/server/loop-day-report.js', ['none'], 'a start'], ['src/server/mount-health-watch.js', ['none'], 'a name and a parent'], ['src/server/pod-update-quiet-facts.js', ['none'], 'times'], ['src/sysinfo.js', ['none'], 'times and a start'],
+  ['src/server/loop-day-report.js', ['none'], 'a start'], ['src/server/mount-health-watch.js', ['none'], 'a name and a parent'], ['src/server/pod-update-quiet-facts.js', ['none'], 'times'], ['src/sysinfo.js', ['none'], 'times and a start'], ['src/server/harness-setup.js', ['none'], 'a name, and who has the front of a terminal'],
   ['src/lib/sidebar-rail.js', ['shows'], 'the process list: ps\' own letter, «zombie»'], ['src/vnc.js', ['through'], 'does our display\'s server run'], ['src/x-display-leftovers.js', ['one'], 'is the server gone whose files are left'],
 ];
 const OWN_STAT = /lastIndexOf\('\) ?'\)/, ASKS_Z = /[!=]==? *['"]Z['"]|= Z \]/, NAMES_X = /['"]X['"]/, ONE_STATE = /\bendedIsZ\(|\[ZXx\]|\bZ\|X\|x\)/;

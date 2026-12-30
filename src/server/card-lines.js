@@ -486,7 +486,7 @@ const SESSION_NO_CARD = [
   ["_prevGoal", "objective text"],
   ["_promptStopReason", "a stop reason word"],
   ["_ptyOpenedAt", "a time in ms"],
-  ["_purpose", "a word, sign-in"],
+  ["_purpose", "a word, sign-in or install:<program>"],
   ["_putbackBelt", "versions and draft prefixes"],
   ["_putbackSeen", "queue drop ids"],
   ["_quietParse", "message ids or record uuids of the stream"],

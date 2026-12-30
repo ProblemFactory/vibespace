@@ -237,7 +237,7 @@ export const FENCE_EXEMPT = Object.freeze([
   { file: 'src/harness-settings-words.js', needle: 'HARNESS_SETTINGS_WORDS', ids: ['shell'], why: 'B-82b8: the words of the declared settings tables — shell declares no settings table, so it has no words' },
   { file: 'src/harnesses/predict-adapters.js', needle: "claude: () => require('./claude-predict.js')", ids: ['opencode', 'shell'], why: 'the prediction adapters BY SOURCE (usage-predict pick 3): a harness that states no quota (NULL_QUOTA: predict { none }) has no row, and a missing row reads no prior — the safe default; a new harness WITH a quota is flagged here until it names its adapter' },
   { file: 'src/lib/app.js', needle: 'BACKEND_SESSION_OPTIONS', ids: ['shell'], why: 'a terminal has no model / effort options' },
-  { file: 'src/lib/manage-agents.js', needle: 'BACKENDS', ids: ['opencode', 'shell'], why: "the Agents panel's CLI rows (a login / update / install command each): an ACP agent's presence rides the server's harness list (cli-env), a terminal is no CLI" },
+  { file: 'src/lib/manage-agents.js', needle: 'BACKENDS', ids: ['shell'], why: "the Agents panel's CLI rows (a login / update / install command each, OpenCode's from the hub: src/server/harness-setup.js): a terminal is no CLI" },
   { file: 'src/model-providers.js', needle: "kind('self-hosted", ids: ['antigravity', 'shell'], why: "a kind's harness list is its interface projection (q-045 §2.2): antigravity speaks only Google's own login; shell runs no model" },
 ]);
 

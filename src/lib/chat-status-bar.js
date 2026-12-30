@@ -1309,7 +1309,7 @@ export class ChatStatusBar {
           : (a.hostName ? glogin + ' @ ' + a.hostName : glogin)));
       const how = isPooled ? placementNote(a, t) : ''; // WHICH rule placed it — "(pinned)" / "(priority #1)" / "(automatic)", the title chip's words
       const tip = (isPooled ? t('Pooled account') + (a.poolTarget ? ' · ' + t('currently billing {name}', { name: a.poolTarget }) + (how ? ` (${how})` : '') : ' · ' + t('no target'))
-          : isApi ? t('API billing (pay per use)') : (a.hostName && !a.name ? t('"{name}"’s own CLI login', { name: a.hostName }) : t('Subscription account')))
+          : isApi ? t('API billing (pay per use)') : a.source === 'unknown' ? t('It cannot be seen here who pays') : (a.hostName && !a.name ? t('"{name}"’s own CLI login', { name: a.hostName }) : t('Subscription account')))
         + (a.hostName && (a.name || isApi) ? ' · ' + t('on "{name}"', { name: a.hostName }) : '')
         + (a.guessed ? ' · ' + t('estimated from the login state at spawn') : '')
         + ' · ' + t('Click to switch billing');

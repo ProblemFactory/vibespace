@@ -29,6 +29,8 @@ import { SETTINGS_SCHEMA } from './settings-schema.js';
 import { markLandedOnSave, carryUnsaved, agoText, api, copyText, createModalShell, escHtml, estDisplayPair, fetchJson, showConfirmDialog, showContextMenu, showInputDialog, showToast, readAnswer, uiScale, usageDoorWords } from './utils.js';
 import { accountsWithTails, withHostKeyTail, tailOf } from './account-tails.js'; // B-ba7d (B-ee0a: a paired machine's CLI-key tail too): the roster's own read of the accounts, the person's tails laid on
 import { cliWhereWords, remoteCliWhereWords } from './cli-missing-dialog.js'; // lane cli-shell-truth: the census line (where the login shell found each CLI)
+import { ownProgramView, signInWords, installAgainWords } from './own-program-row.js'; // row B-6631: a program that keeps its own sign-ins (OpenCode)
+import { installOf, installPurpose } from '../day-one.js';
 import { track } from './telemetry-client.js';
 import { openPermissionRulesDialog, runLocalOracle } from './permission-rules-view.js';
 import { permissionRulesCaps, resetCreditCapable, scopedCapsReadOnDemand, billingRow, getBackendMeta, memberBound, poolCapable } from './agent-meta.js';
@@ -2198,6 +2200,15 @@ export function installManageAgents(App, ctx = {}) {
     showToast(cliUpdateWords(msg && msg.answer, { cli: label }), { duration: 15000 });
     this._cliRecheckDue = true; this._agentsRefreshHook?.({ byItself: !here });
   },
+  /** row B-6631: the terminals that install a program, as the hub's live list has them: a new one, or one that is gone, and the row is read again. One that is gone may have
+   *  put the program there: the shell is asked anew then, as after the press that began it (kept for the next opening where Manage agents is closed) */
+  _installsMoved(sessions) {
+    const now = (sessions || []).filter((s) => s && installOf(s.purpose)).map((s) => s.id), was = this._installsSeen;
+    this._installsSeen = now;
+    if (!was || (was.length === now.length && was.every((id) => now.includes(id)))) return;
+    if (was.some((id) => !now.includes(id))) this._cliRecheckDue = true;
+    this._agentsRefreshHook?.({ byItself: true });
+  },
   /** r5956 (e): a copy was chosen on some page — every open page reads its rows again */
   _cliCopiesChanged() { this._agentsRefreshHook?.({ byItself: true }); },
   /** r5907 (2): the page's link came back — a press whose push may have been missed is read again (the next draw reconciles it) */
@@ -3280,6 +3291,9 @@ export function installManageAgents(App, ctx = {}) {
       // never leaves it). The machine login = agy's own sign-in in its TUI (a link + a pasted code); `agy update` is its
       // own updater (it also updates itself in the background); the installer is Google's documented one (user-local).
       { key: 'antigravity', label: 'Antigravity CLI', cliName: 'agy', localOnly: true, homeRoster: true, loginCmd: 'agy', installCmd: 'curl -fsSL https://antigravity.google/cli/install.sh | bash' },
+      // OpenCode (row B-6631): this machine only. What installs it, its vendor's page and its own sign-in command come with its row from the hub (src/server/harness-setup.js), the
+      // words of its states from own-program-row.js. `ownSignIns`: it keeps its sign-ins itself, so no roster stands under it and nothing says «not logged in»
+      { key: 'opencode', label: 'OpenCode', cliName: 'opencode', ownSignIns: true, localOnly: true },
     ];
     // Machine-sectioned overview (2.245.0): no host selector anymore — the
     // surface stacks "This machine" plus one section per configured host,
@@ -3299,11 +3313,11 @@ export function installManageAgents(App, ctx = {}) {
     // append logic below (backend rows, rosters, integration) runs unchanged
     // inside the section — nothing in it needs the OUTER dialog body.
     const renderMachine = async (body, selectedHost, hostLabel, hostTransport, stale, byItself = false) => {
-      const run = (cmd, { signIn = false } = {}) => {   // signIn: a login terminal — not a session row (lane door-day-one-landing)
+      const run = (cmd, { signIn = false, purpose } = {}) => {   // signIn: a login terminal — not a session row (lane door-day-one-landing)
         done();
         const open = signIn ? (c, o) => this.openSignInTerminal(c, o) : (c, o) => this.openShellTerminal(c, o);
         if (selectedHost) open(undefined, { hostId: selectedHost, initialCommand: cmd });
-        else open(undefined, { initialCommand: cmd });
+        else open(undefined, { initialCommand: cmd, ...(purpose ? { purpose } : {}) });
       };
       // Row actions re-render the WHOLE surface (all machines) — the same
       // full-refresh semantics the single-machine dialog had.
@@ -3352,6 +3366,7 @@ export function installManageAgents(App, ctx = {}) {
       // ReferenceError (`racct`) that killed the codex roster on every host
       // view for releases, and it read as "this machine just has no accounts".
       const renderRoster = async (which) => {
+        if (BACKENDS.find((x) => x.key === which)?.ownSignIns) return;   // (before the Codex branch below: this program's sign-ins are nobody's accounts here)
         try {
           if (which === 'claude') await this._renderClaudeAccounts(actx);
           else if (BACKENDS.find((x) => x.key === which)?.homeRoster) await this._renderHomeAccounts(actx, which); // the row DECLARES an isolated-home roster (antigravity)
@@ -3386,8 +3401,8 @@ export function installManageAgents(App, ctx = {}) {
           if (stale()) return;
           continue;
         }
-        const info = st[b.key] || {};
-        const row = document.createElement('div'); row.className = 'ob-backend';
+        const info = st[b.key] || {}, own = b.ownSignIns ? ownProgramView(info, { cli: b.label }) : null;
+        const row = document.createElement('div'); row.className = 'ob-backend'; row.dataset.program = b.key;
         const left = document.createElement('div');
         // one line: name \u00b7 version chip \u00b7 status \u2014 the version's own "(Claude
         // Code)" suffix just repeats the label and wrapped badly when narrow
@@ -3403,7 +3418,8 @@ export function installManageAgents(App, ctx = {}) {
         const helperWarn = (info.keyHelper && lm !== 'key-helper')
           ? ` <span class="ob-warn" title="${escHtml(t('The CLI prefers a configured apiKeyHelper over the OAuth login \u2014 sessions using the machine\u2019s own login bill via the helper key. Sessions that bill a subscription account you chose bypass the helper (from their next start); to change the machine-wide default, remove apiKeyHelper from ~/.claude/settings.json.'))}">\u26a0 ${t('apiKeyHelper overrides this login')}</span>` : '';
         left.innerHTML = `<b>${b.label}</b>${ver ? ` <span class="ob-ver">${escHtml(ver)}</span>` : ''} ${
-          !info.installed ? `<span class="ob-bad">${t('not installed')}</span>`
+          own ? `<span class="${{ ok: 'ob-ok', dim: 'ob-ver', warn: 'ob-warn', bad: 'ob-bad' }[own.tone]}">${escHtml(own.status)}</span>`
+          : !info.installed ? `<span class="ob-bad">${t('not installed')}</span>`
           : info.loggedIn ? `<span class="ob-ok">\u2713 ${t('logged in')}</span>${lmLabel ? ` <span class="ob-ver">${escHtml(lmLabel)}</span>` : ''}${helperWarn}`
           // Machine login dead but NAMED/pooled accounts carry the sessions
           // (the pooling-era normal state, 2.267.1): "not logged in" read as
@@ -3433,6 +3449,7 @@ export function installManageAgents(App, ctx = {}) {
             left.appendChild(fold);
           }
         }
+        for (const line of own ? own.lines : []) { const el = document.createElement('div'); el.className = 'agents-note'; el.textContent = line; left.appendChild(el); }
         // 主开发 r5805 / r5854: more than one copy of this CLI on this machine — each, the one the shell runs, and the person's choice
         if (!selectedHost && info.installed) fillCliCopies(left, b, { stale, after: () => { this._cliRecheckDue = true; refresh(); } });
         const actions = document.createElement('div'); actions.className = 'agent-actions';
@@ -3444,10 +3461,29 @@ export function installManageAgents(App, ctx = {}) {
           instBtn.onclick = () => { if (!selectedHost) this._cliRecheckDue = true; run(b.installCmd); };
           actions.appendChild(instBtn);
         }
+        // a program that keeps its own sign-ins: the acts of its state (row B-6631). Its install is a terminal that says so: the hub knows by it that one stands, whatever page looks
+        for (const a of own ? own.acts : []) {
+          const btn = document.createElement('button'); btn.className = a.primary ? 'agent-btn primary' : 'agent-btn'; btn.textContent = a.label; btn.title = a.title; btn.dataset.act = a.act;
+          btn.onclick = async () => {
+            if (a.act === 'page') { try { window.open(info.setup.page, '_blank', 'noopener'); } catch { } return; }
+            if (a.act === 'show') {
+              const now = info.installing || {}, sid = Object.keys(now.each || {}).filter((x) => now.each[x] === now.runs).pop(), s = (this.sidebar?._webuiSessions || []).find((x) => x && x.id === sid) || {};
+              done(); if (sid) this.attachSession(sid, s.name || b.label, s.cwd || '', { mode: 'terminal', backend: 'shell' }); return;
+            }
+            if (a.act === 'install') {
+              const first = info.installing && info.installing.runs === null ? Object.keys(info.installing.each || {}) : [];   // nobody can tell whether it has ended: two npm at once would lay one over the other
+              if (first.length && !(await showConfirmDialog({ ...installAgainWords() }))) return;
+              for (const sid of first) this.endConversation(sid, undefined, { endTree: true });
+              this._cliRecheckDue = true; run(info.setup.install, { purpose: installPurpose(b.key) }); return;
+            }
+            const cmd = absCmd(info.setup.signIn); if (await showConfirmDialog({ ...signInWords(b.label, info.setup.offers) })) run(cmd, { signIn: true });
+          };
+          actions.appendChild(btn);
+        }
         // a CLI installed some other way (a terminal, a package manager): Re-check asks your login shell now — on an
         // installed row too (lane cli-shell-truth: a newer install under another node version is adopted then)
-        if (!selectedHost && (!info.installed && b.installCmd || info.answer)) {
-          const reBtn = document.createElement('button'); reBtn.className = 'agent-btn cli-recheck'; reBtn.textContent = t('Re-check');
+        if (!selectedHost && (!info.installed && b.installCmd || info.answer || own)) {
+          const reBtn = document.createElement('button'); reBtn.className = 'agent-btn cli-recheck'; reBtn.textContent = own ? own.recheck : t('Re-check');
           reBtn.title = t('Look for the {cli} command on this machine again', { cli: b.cliName || b.key });
           reBtn.onclick = () => { this._cliRecheckDue = true; refresh(); };
           actions.appendChild(reBtn);
@@ -3470,7 +3506,7 @@ export function installManageAgents(App, ctx = {}) {
         // lane ui-needs-a-button (agents-accounts-8): with named accounts in use the machine login stays ON its row — a quiet
         // «Log in on this machine…» (two green look-alikes were the 2.268.4 report), never only the last item of a menu
         const quietLogin = b.key === 'claude' && !selectedHost && info.namedLoggedIn > 0;
-        if (info.installed && !info.loggedIn) {
+        if (info.installed && !info.loggedIn && !own) {
           const loginBtn = document.createElement('button'); loginBtn.className = quietLogin ? 'agent-btn' : 'agent-btn primary'; loginBtn.textContent = quietLogin ? t('Log in on this machine…') : t('Log in');
           loginBtn.title = selectedHost ? t('Logs in ON the selected remote host (its own login, not VibeSpace)') : '';
           loginBtn.onclick = () => run(selectedHost && b.remoteLoginCmd ? b.remoteLoginCmd : absCmd(b.loginCmd), { signIn: true });
@@ -3482,7 +3518,7 @@ export function installManageAgents(App, ctx = {}) {
         // open page: _cliUpdateDone), never the package manager's own words; a page opened mid-run sees «Updating…». Another
         // machine's row: a CLI with its own updater is updated there AS AT THE RELEASE (that updater typed into that machine's
         // login-shell terminal: its shell updates its own copy); one with none types nothing, says why, and gives the recipe.
-        if (info.installed) {
+        if (info.installed && !(own && !own.update)) {
           const updBtn = document.createElement('button'); updBtn.className = 'agent-btn'; updBtn.textContent = t('Update');
           const ownUpdate = (doorState.own || {})[b.key] || null;
           if (selectedHost && ownUpdate) {
@@ -3531,7 +3567,7 @@ export function installManageAgents(App, ctx = {}) {
         // machine that has none. Local only — a remote host's rules and CLI
         // live on that machine and this reader does not.
         {
-          const checks = this._rulesAndChecksItems(b.key, { selectedHost });
+          const checks = own ? [] : this._rulesAndChecksItems(b.key, { selectedHost });
           if (info.installed && checks.length) {
             const chkBtn = document.createElement('button'); chkBtn.className = 'agent-btn'; chkBtn.textContent = t('Rules & checks');
             chkBtn.title = t('Read-only: permission rules, plus local checks that make no network requests');

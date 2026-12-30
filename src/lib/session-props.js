@@ -4,7 +4,7 @@ import { lineWords } from './folder-ask.js';
 import { clearRecords, isCleared, clearedText } from './record-clear-ui.js'; // "Clear content…" (2026-09-28): a status entry's menu + the cleared sentence
 import { SESSION_STATE_META, SESSION_URGENCY_META } from './sidebar-tasks.js';
 import { capsOf as hubCapsOf } from '../backend-caps.js';   // the hub's own row of a program
-import { getBackendMeta, getAgentKindMeta, getAgentRoleLabel, responseStyleCaps, responseStyleOrigin, spawnValueOrigin, effortDisplay, composerSendModes, notificationDeliveryFor, worktreeCapsFor, worktreePick, permissionRulesCaps, billingRow, hasEffortMenu, backendFeatureCaps, accountBound, memberBound } from './agent-meta.js';
+import { getBackendMeta, uiRow, terminalOnly, getAgentKindMeta, getAgentRoleLabel, responseStyleCaps, responseStyleOrigin, spawnValueOrigin, effortDisplay, composerSendModes, notificationDeliveryFor, worktreeCapsFor, worktreePick, permissionRulesCaps, billingRow, hasEffortMenu, backendFeatureCaps, accountBound, memberBound } from './agent-meta.js';
 import { oatDeadFor, oatExpiredBy } from '../login-expiry.js'; // B-8703 follow: ONE verdict + ONE last day (the server's)
 import { loadInto, renderInto } from './permission-rules-view.js';
 import { t, tc, deviceLocale } from './i18n.js';
@@ -570,7 +570,9 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     // ── Billing ──
     const bilSec = section(t('Billing'));
     const a = s.auth;
-    const authLabel = !a || a.source === 'subscription' ? (a?.guessed ? t('Subscription (estimated from login state at spawn)') : t('Subscription (Pro/Max plan)'))
+    if (!a && terminalOnly(s.backend || 'claude')) bilSec.remove();   // a terminal: nothing in it is known to be paid by anybody
+    const authLabel = !a ? t('It cannot be seen here who pays')   // row B-6631: no payer known is no subscription
+      : a.source === 'subscription' ? (a.guessed ? t('Subscription (estimated from login state at spawn)') : t('Subscription (Pro/Max plan)'))
       : a.source === 'api-key' ? t('API key — {name}{tail} · pay per use{est}', { name: a.name || 'key', tail: badgeTail(a) ? ' (…' + badgeTail(a) + ')' : '', est: a.guessed ? t(' (estimated)') : '' })
       : a.source === 'api-console' ? t('API — Console login · pay per use{est}', { est: a.guessed ? t(' (estimated)') : '' })
       : a.source === 'api-other' ? t('API — {detail} · pay per use', { detail: a.detail || (a.provider && a.name) || t('other key source') })
@@ -739,7 +741,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     // option (its tooltip says so) — the door is a
     // labelled button on THIS line that opens that account's own long-lived token dialog (the Manage Agents row menu's item opens it too)
     for (const x of accts) if (oatDeadFor(x, vOf(x))) { const b = document.createElement('button'); b.type = 'button'; b.className = 'mounts-btn need-door'; b.dataset.door = 'oat-remint'; b.textContent = t('Re-mint “{name}”’s long-lived token…', { name: x.name || '?' }); b.onclick = () => app._oatDialog?.(x.id, x); acctRow.appendChild(b); acctRow.classList.add('sp-doors'); }
-    bilSec.appendChild(acctRow); if (stays) bilSec.appendChild(stays.el);
+    if (uiRow(sbe).billing) { bilSec.appendChild(acctRow); if (stays) bilSec.appendChild(stays.el); }   // row B-6631: a program that names no payer of its own (OpenCode) has none to pick: «Subscription» was offered there
     if (heldOpt) {
       // r11177 K1: ONE note, always drawn; «Switch billing…» opens the switcher on this conversation; a pick made for it before is said
       const pickedOpt = savedCfg.account && savedCfg.account !== heldBy ? [...acctSel.options].find(o => o.value === savedCfg.account) : null;

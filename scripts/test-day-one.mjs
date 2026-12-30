@@ -249,7 +249,7 @@ console.log('⑩ wiring');
   ok(gateOf(/railLabels\(\{ record: readRailRecord\(\), now: Date\.now\(\), doors \}\)/.test(rail)) && gateOf(/cap\.className = 'rail-label';/.test(rail)) && verdictOf(/this\._railDoorUsed\(id\)/.test(rail)), 'THE FINDING (D11): the rail carries its words (railLabels), a press counts the door');
   ok(verdictOf(/'vs-rail-labels': 'done'/.test(read('scripts/scratch.mjs'))), 'the chrome suites’ pages start with the rail’s words done (their 44 px pins)');
   ok(verdictOf(/if \(isSignInRow\(ws\)\) continue;/.test(read('src/lib/sidebar.js'))), 'the sidebar lists no row for a sign-in terminal');
-  ok(gateOf(/_purpose: data\.purpose === DAY_ONE\.SIGN_IN \? DAY_ONE\.SIGN_IN : null/.test(read('src/ws-create.js'))) && verdictOf(/purpose: session\._purpose \|\| undefined/.test(read('src/ws-create.js'))), 'the server marks + persists a sign-in terminal');
+  ok(gateOf(/_purpose: DAY_ONE\.knownPurpose\(data\.purpose\)/.test(read('src/ws-create.js'))) && verdictOf(/purpose: session\._purpose \|\| undefined/.test(read('src/ws-create.js'))), 'the server marks + persists a sign-in terminal');
   ok(verdictOf(/purpose: s\._purpose \|\| undefined/.test(read('server.js'))), 'the live list carries it');
   ok(gateOf(/if \(entry && entry\.pid && signIn\.has\(entry\.pid\)\) continue;/.test(read('src/sessions-assemble.js'))) && verdictOf(/signInPids: \[\.\.\.signInPids\]/.test(read('src/routes/sessions.js'))), 'the claude a sign-in terminal runs is no discovered row (B-891e: the route hands the sign-in pids to the sweep\'s merge, src/sessions-assemble.js)');
   const ma = read('src/lib/manage-agents.js');

@@ -430,7 +430,7 @@ function sessionFromMeta(meta, transportFacts) {
     clients: new Map(),
     cwd: meta.cwd || os.homedir(),
     _nameExplicit: meta.nameExplicit === true, // lane peer-card-sender: a name given at creation / by a rename
-    _purpose: meta.purpose === 'sign-in' ? 'sign-in' : null, // lane door-day-one-landing: a sign-in terminal is not a session row
+    _purpose: require('../day-one.js').knownPurpose(meta.purpose), // a sign-in's terminal, or an install's (day-one.js)
     createdAt: meta.createdAt || Date.now(),
     claudeSessionId: meta.claudeSessionId || null,
     _begunId: typeof meta.begunId === 'string' ? meta.begunId : null,   // round 572: the conversation its own start began (claude-lock-capture begunIdOf)

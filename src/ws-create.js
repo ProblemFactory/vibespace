@@ -1686,7 +1686,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // lane door-day-one-landing (the naive-user studies: the sign-in terminal and the claude inside it showed as two
             // ACTIVE sessions nobody made): a terminal a sign-in opened says so — the sidebar lists no row for it, the live
             // count skips it, and the claude it runs is no discovered row (routes/sessions.js) — src/day-one.js SIGN_IN
-            _purpose: data.purpose === DAY_ONE.SIGN_IN ? DAY_ONE.SIGN_IN : null,
+            _purpose: DAY_ONE.knownPurpose(data.purpose),   // …and one that installs a program says which (row B-6631)
             createdAt: Date.now(), _startAskedAt: (held && held.askedAt) || null,
             // Per-session bearer for the agent-facing API (vibespace-status):
             // spawned into the CLI's env, scopes writes to this session only
