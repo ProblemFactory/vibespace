@@ -4865,7 +4865,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       if (!acct || !acct.id || goneAccounts.has(String(acct.id))) continue;
       const aDir = path.join(attRoot, safeSeg(acct.id));
       let convDirs = [];
-      try { convDirs = await fs.promises.readdir(aDir); } catch { continue; }
+      try { convDirs = await fs.promises.readdir(aDir); } catch (e) { if (!e || e.code !== 'ENOENT') out.failed++; continue; }   // (not listed is not empty: the move is not recorded as done)
       const convOf = new Map();
       for (const c of convsOf(acct.id) || []) { try { convOf.set(safeSeg(c), String(c)); } catch { /* an id safeSeg refuses names no folder */ } }
       for (const cd of convDirs) {
@@ -4873,12 +4873,12 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         if (!convId) continue;
         const cDir = path.join(aDir, cd);
         let names = [];
-        try { names = await fs.promises.readdir(cDir); } catch { continue; }
+        try { names = await fs.promises.readdir(cDir); } catch (e) { if (!e || e.code !== 'ENOENT') out.failed++; continue; }
         const metas = [];
         for (const n of names) {
           if (!/^[0-9a-f]{40}\.json$/.test(n)) continue;
           let meta = null;
-          try { meta = JSON.parse(await fs.promises.readFile(path.join(cDir, n), 'utf-8')); } catch { /* unreadable: it stays */ }
+          try { meta = JSON.parse(await fs.promises.readFile(path.join(cDir, n), 'utf-8')); } catch (e) { if (e && e.code && e.code !== 'ENOENT') { out.failed++; continue; } /* torn: it stays */ }
           // r10010 (4): a RESERVED part (the older mails' run's body:<id>) is the cache's own — never adopted into the kept files
           if (meta && meta.msg && meta.id && !(Number(meta.at) >= began) && !OldMailRun.isKeptBodyName(String(meta.id))) metas.push({ n, meta }); else out.stayed++;   // a bare id stays (the old look-up finds it)
         }
@@ -4913,7 +4913,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     }
     // a file that failed (an I/O error, too many open files) is tried again: the move is NOT recorded as done while one failed —
     // the next start walks again (what moved is kept-already then), never a file left for good by a passing error
-    if (out.failed) throw Object.assign(new Error(`${out.failed} old cached file(s) could not move this time (${out.moved} moved, ${out.stayed} stayed) — tried again at the next start`), { code: 'move-partial' });
+    if (out.failed) throw Object.assign(new Error(`${out.failed} old cached file(s) or folder(s) could not move this time (${out.moved} moved, ${out.stayed} stayed) — tried again at the next start`), { code: 'move-partial' });
     return out;
   }
   /** A cached attachment: `{file, meta}` or null. A hit refreshes its LRU stamp. */

@@ -670,15 +670,17 @@ class UserTodoManager {
         // B-44f3 remainder: an intent the boot could not judge (it read the file UNREADABLE) is judged at this lift — the file gone and
         // its aside there ⇒ the last run's set-aside that no list named is named now (off the loop)
         if (this._heldIntent) {
-          let hi = this._heldIntent; this._heldIntent = null;
+          let hi = this._heldIntent, silent = null;
           if (hi === 'reread') {   // the boot could not read the intent itself (the folder unreadable then): read now, off the loop
-            const t = await fs.promises.readFile(this._intentPath(), 'utf-8').then((x) => x, (e) => (e && e.code === 'ENOENT' ? null : undefined));
+            const t = await fs.promises.readFile(this._intentPath(), 'utf-8').then((x) => x, (e) => { if (e && e.code === 'ENOENT') return null; silent = e; return undefined; });
             let o = null; try { o = t ? JSON.parse(t) : null; } catch { o = null; }
             hi = t === undefined ? undefined : o && typeof o.to === 'string' && /^user-todos\.json\.corrupt-[\w-]+$/.test(o.to) ? { why: String(o.why || 'torn').slice(0, 120), to: o.to } : null;
           }
-          const there = hi ? await fs.promises.access(path.join(path.dirname(this._file), hi.to)).then(() => true, (e) => (e && e.code === 'ENOENT' ? false : undefined)) : false;
-          if (there) aside = hi; else if (hi !== undefined && there !== undefined) this._dropIntentOff();   // (either of the two not answered: it stays, and the next start judges it)
+          const there = hi ? await fs.promises.access(path.join(path.dirname(this._file), hi.to)).then(() => true, (e) => { if (e && e.code === 'ENOENT') return false; silent = e; return undefined; }) : false;
           if (this._unreadStopped || !this._unread) return !this._unread;
+          // either of the two gave no answer: the list stays held, with the note, and both are asked again at the next read. Lifted as empty, its first item would make the file anew, and the next start would take the note for an old one: what was set aside is named to nobody
+          if (silent) { this._holdUnread({ code: silent.code, why: 'the note of a list that was set aside gave no answer' }); return false; }
+          this._heldIntent = null; if (there) aside = hi; else this._dropIntentOff();
         }
       } else if (a.state === 'corrupt') {
         // torn bytes (again): set aside now if they can be (r9's road — the store writable, ONE notice), else STILL damaged (its code kept)

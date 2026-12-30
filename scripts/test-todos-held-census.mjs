@@ -330,6 +330,22 @@ console.log('① THE STORE — held on a failed read, every write refused by nam
   const Uk = MJ.load('src/user-todos.js', anchored(USRC, "    if (a0.state === 'unreadable') { this._heldIntent = it; return null; }", "    if (a0.state === 'unreadable') { this._dropIntentOff(); return null; }", 'the unreadable boot dropping the intent'), 'held-intent');
   const hk = await heldBoot(Uk);
   ok(hk.n === 0, 'CONTROL (an unreadable boot dropping the intent it cannot judge): the lift names nothing', hk);
+  // row B-e5ba (主开发 r19569): AT THAT LIFT the note itself, or the file it names, gives no answer (a disk that is away) ⇒ the list stays held with its note, and both are asked again at the next read
+  const noteSilent = async (UTm, reread) => {
+    const d = dataDir(), f = path.join(d, 'user-todos.json'), to = 'user-todos.json.corrupt-2026-12-30T00-00-00-000Z', ip = f + '.aside-intent', NOTE = JSON.stringify({ why: 'corrupt JSON', to });
+    fs.writeFileSync(path.join(d, to), '{"items": [ torn'); if (reread) fs.mkdirSync(ip); else fs.writeFileSync(ip, NOTE); fs.mkdirSync(f);
+    const m = quiet(() => new UTm.UserTodoManager({ dataDir: d, expirySweepMs: 0, unreadRetry: RETRY })); fs.rmdirSync(f); if (reread) { fs.rmdirSync(ip); fs.writeFileSync(ip, NOTE); }
+    await quiet(() => m.readAgain());   // gone once
+    const how = reread ? 'readFile' : 'access', of = reread ? ip : path.join(d, to), was = fs.promises[how]; let asked = 0, r = null;
+    fs.promises[how] = async function (p, ...a) { if (String(p) === of) { asked++; throw Object.assign(new Error('EIO: i/o error'), { code: 'EIO' }); } return was.call(this, p, ...a); };
+    try { r = await quiet(() => m.readAgain()); } finally { fs.promises[how] = was; }
+    const during = [asked, r, m.isHeldUnread(), (m.unreadState() || {}).code || null], then = await quiet(() => m.readAgain()), n = (m.snapshot().open || []).filter((i) => i && String(i.text || '').includes(to)).length; m.stop();
+    return JSON.stringify([during, then, n]);
+  };
+  const ns = [await noteSilent(UT, false), await noteSilent(UT, true)], WANT = JSON.stringify([[1, false, true, 'EIO'], true, 1]);
+  ok(ns.every((x) => x === WANT), 'the note of a list that was set aside, or the file it names, gives no answer at the lift: the list stays held, and the next read names the file (ONE notice)', ns);
+  const Unote = MJ.load('src/user-todos.js', anchored(USRC, "          if (silent) { this._holdUnread({ code: silent.code, why: 'the note of a list that was set aside gave no answer' }); return false; }\n", '', 'lifted without its answer'), 'note-silent'), nsRed = [await noteSilent(Unote, false), await noteSilent(Unote, true)];
+  ok(nsRed.every((x) => x === JSON.stringify([[1, true, false, null], true, 0])), 'CONTROL (the list lifted as empty without that answer): the file that was set aside is named to nobody', nsRed);
 
 
   const aew = await scene(Uw, 'exit-after');

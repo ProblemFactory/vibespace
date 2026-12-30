@@ -72,6 +72,16 @@ const goneBack = async (make) => { fs.writeFileSync(path.join(at9, 'moving'), 'a
 const none9 = await goneBack(create), some9 = await goneBack(madeOf('whoever-it-was', { load: [['(id) => !!registry.installs[id]', '() => true']] }));
 ok(n9 === '0.0.2' && o9 === '0.0.1' && marked === false && none9 === 0 && some9 === 1, 'of two such copies the newest is put back; a plugin that was removed is not, and its removal takes the marks along (RED CONTROLS: the oldest; a removed one is back)', { n9, o9, marked, none9, some9 });
 
+// THE DISK GIVES NO ANSWER as the next start looks for the version before (row B-e5ba, 主开发 r19569): nothing is judged by that, and the start after it puts it back
+const unasked = async (make) => {
+  const x = await world(create, { install: [KIT] }); x.L.shutdown(); fs.rmSync(path.join(x.dir, 'data/plugins/acme.kit'), { recursive: true }); const at = plant(x.dir, '2026-03-01T00-00-00-000Z', '0.0.3'), mark = path.join(at, 'moving'), was = fs.promises.stat; let n = 0, kept = null;
+  fs.promises.stat = async function (p, ...a) { if (String(p) === path.join(at, 'plugin')) { n++; throw Object.assign(new Error('no answer'), { code: 'EIO' }); } return was.call(this, p, ...a); };
+  try { const y = await world(make, { dir: x.dir }); await until(() => n > 0); await y.look(); kept = fs.existsSync(mark); y.L.shutdown(); } finally { fs.promises.stat = was; }
+  const z = await world(create, { dir: x.dir }); await until(() => !fs.existsSync(mark)); await z.look(); const back = z.L.list()[0]?.version || null; z.L.shutdown(); return [n > 0, kept, back];
+};
+const u9 = await unasked(create), ur9 = await unasked(madeOf('no-answer-is-none', { inst: [["(e) => { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return false; throw e; });", '() => false);']] }));
+ok(same(u9, [true, true, '0.0.3']) && same(ur9, [true, false, null]), 'the look for the version before gives no answer at one start: its mark stays, and the next start puts it back (RED CONTROL, no answer taken for «there is none»: the plugin is gone for good)', { u9, ur9 });
+
 // THE JOURNAL HOLDS NO WORD OF THE NOTES, whichever of the three they are, nor does the record
 const WORD = 'Zebrafinch', lines = [], ear = Object.fromEntries(['log', 'warn', 'error'].map((k) => [k, (...a) => lines.push(a.map(String).join(' '))]));
 push('16.0.0'); gh.list = [vsp('acme.notes', '16.0.0')]; const j = await world(create, { install: [KIT, NOTES], app, log: ear }); fs.writeFileSync(path.join(work, 'CHANGELOG.md'), `## 16.1.0\n- ${WORD} one\n`); push('16.1.0'); gh.list = [{ ...vsp('acme.notes', '16.1.0'), body: `${WORD} two` }, ...gh.list]; await j.look();

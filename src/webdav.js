@@ -285,15 +285,15 @@ function hrefFor(base, rel, isDir) {
   return h;
 }
 
-function propfindEntry(href, name, st) {
-  const isDir = st.isDirectory();
+function propfindEntry(href, name, st) {   // `st` null: a folder of which nobody can say more than its name
+  const isDir = !st || st.isDirectory();
   return `<D:response>
 <D:href>${esc(href)}</D:href>
 <D:propstat><D:prop>
 <D:displayname>${esc(name)}</D:displayname>
 <D:resourcetype>${isDir ? '<D:collection/>' : ''}</D:resourcetype>
 ${isDir ? '' : `<D:getcontentlength>${st.size}</D:getcontentlength>`}
-<D:getlastmodified>${new Date(st.mtimeMs).toUTCString()}</D:getlastmodified>
+${st ? `<D:getlastmodified>${new Date(st.mtimeMs).toUTCString()}</D:getlastmodified>` : ''}
 </D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>
 </D:response>`;
 }
@@ -398,7 +398,7 @@ function registerWebdav(app, { tokens }) {
   // continuously: every read and write below is ASYNC fs (a slow mount holds this request, never the server's loop)
   // …and only «there is none» is «no»: a disk that gave no answer fails the request (500). Taken for «no», a move that must not overwrite went over the file that stands there
   const none = (e) => !!e && (e.code === 'ENOENT' || e.code === 'ENOTDIR'), exists = (p) => fsp.access(p).then(() => true, (e) => { if (none(e)) return false; throw e; });
-  const answered = (e) => none(e) || (!!e && ['ELOOP', 'EACCES', 'EPERM', 'ENAMETOOLONG'].includes(e.code));   // …the disk did answer, and nothing here is for this request (a link that leads to itself, a folder that is closed to VibeSpace)
+  const answered = (e) => none(e) || (!!e && ['ELOOP', 'EACCES', 'EPERM', 'ENAMETOOLONG', 'EINVAL'].includes(e.code));   // …the disk did answer, and nothing here is for this request (a link that leads to itself, a folder that is closed to VibeSpace, a name that this disk cannot have)
   app.use('/dav', async (req, res) => {
     // ── auth: Bearer mount token (rclone) OR Basic with the token as the
     // password (macOS Finder / Windows Explorer WebDAV clients only speak
@@ -483,11 +483,19 @@ function registerWebdav(app, { tokens }) {
           const depth = req.headers.depth === '0' ? 0 : 1;
           const out = [propfindEntry(hrefFor(davBase, relFromRoot, st.isDirectory()), path.basename(target) || '/', st)];
           if (depth === 1 && st.isDirectory()) {
-            for (const name of await fsp.readdir(target)) {
+            // AN ENTRY WHOSE OWN LOOK GIVES A FAULT TAKES NONE OF ITS NEIGHBOURS ALONG (a storage inside this folder that is gone, 主开发 r19569): one that this folder itself calls a folder, as every place of a mount is, stands in the
+            // listing by its name, without size and times, and says 503 when it is opened; a link is left out, as one that leads nowhere is; a plain file ends the listing: left out, the client takes it for deleted
+            const kinds = await fsp.readdir(target, { withFileTypes: true }).catch(async (e) => { if (answered(e)) throw e; return (await fsp.readdir(target)).map((name) => ({ name })); });   // (a disk that tells no kinds has each entry looked at for them, and one that is gone fails them all)
+            for (const it of kinds) {
+              const name = it.name, href = (dir) => hrefFor(davBase, path.join(relFromRoot, name), dir);
               try {
                 const cst = await fsp.stat(path.join(target, name));
-                out.push(propfindEntry(hrefFor(davBase, path.join(relFromRoot, name), cst.isDirectory()), name, cst));
-              } catch (e) { if (!answered(e)) throw e; }   // (a link that leads nowhere is left out; a file whose disk gives no answer is not: left out, the client takes it for deleted)
+                out.push(propfindEntry(href(cst.isDirectory()), name, cst));
+              } catch (e) {
+                if (answered(e)) continue;
+                if (it.isDirectory ? it.isDirectory() : e.code === 'ENOTCONN') out.push(propfindEntry(href(true), name, null));   // (no kind known: only a mount whose program ended says this)
+                else if (!it.isSymbolicLink || !it.isSymbolicLink()) throw e;
+              }
             }
           }
           res.status(207).set('Content-Type', 'application/xml; charset=utf-8');

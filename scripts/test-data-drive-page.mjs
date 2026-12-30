@@ -109,7 +109,7 @@ ok(stands.held.length - before <= 4, 'one more load leaves next to nothing more 
 
 console.log('④ IT ANSWERS AGAIN');
 const n0 = answers(); asks.clear(); await ask({ do: 'away', on: false }); await sleep(1500);
-const back = await until(async () => { const v = await ev(LOOK); return v.over ? v : null; }, 25000);   // (what waited lands first: the writer looks every ten seconds)
+const back = await until(async () => { const v = await ev(LOOK); return v.over ? v : null; }, 90000);   // (what waited lands first: the writer looks every ten seconds, and a page of a slow machine hears it later; 主开发 r19592: null after 25 s at a public run, there at the second)
  await shot('4-back.png').catch(() => { });
 ok(!!back && back.lines === 1 && /^The drive answers again\. It was away from .+ to .+\.$/.test(back.line), 'the same line says from when to when', back);
 const again = [...asks.values()].map((a) => pathOf(a.url)); ok(['/api/maintenance', '/api/settings', '/api/data-drive'].every((p) => again.includes(p)), 'the page asks again what it may have missed', [...new Set(again)]);

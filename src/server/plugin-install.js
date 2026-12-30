@@ -332,7 +332,7 @@ async function shredCredentials(c) {
   let gone = true;
   for (const f of c.files) gone = (await shredFile(f)) && gone;
   await fsp.rm(c.dir, { recursive: true, force: true }).catch(() => {});
-  return gone && !(await stands(c.dir));
+  return gone && !(await stands(c.dir).catch(() => true));   // (no answer: not known to be gone, and the clone's own fault stays the one that is told)
 }
 /** a tree that could not be read is refused by the tree's name; one that was judged keeps its own */
 const rejected = (e) => (e.unfit ? e : Object.assign(e, { code: 'plugin_tree_rejected', payload: { code: 'plugin_tree_rejected' } }));

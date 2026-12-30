@@ -119,6 +119,13 @@ function watch({ verdict = async () => ({ state: 'local' }), writer = null, Mod 
   // WHAT WAITS FOR IT IN MEMORY (src/server/drive-gate.js) is told of this drive alone
   const says = (drives, at = { at: '/made-up/data' }) => J(DD.create({ dataDir: '/made-up/data', gate: { driveOf: () => at, facts: () => ({ waiting: 9, since: 1, drives }), on: () => () => { } } }).view().waiting), D1 = { at: '/made-up/data', waiting: 4, since: 7 }, D2 = { at: '/srv/mail', waiting: 5, since: 1 };
   ok(says([D2, D1]) === J({ calls: 4, since: 7 }) && says([D2]) === 'null' && says([D2], null) === 'null', 'the calls that wait for the data folder\'s drive are told, never those of another one', [says([D2, D1]), says([D2])]);
+  // the gate tells its begin and its end; how many it has become in between, the ten-second look tells, where that is another number (主开发 r19569)
+  const counts = async (Mod) => {
+    let row = { at: '/made-up/data', waiting: 0, since: null }, hears = null; const c = clocks(), said = [], w = Mod.create({ dataDir: '/made-up/data', tell: (v) => said.push(v.waiting ? v.waiting.calls : 0), gate: { driveOf: () => ({ at: row.at }), facts: () => ({ drives: [row] }), on: (fn) => { hears = fn; return () => { }; } }, stat: () => new Promise(() => { }), table: NOT_THERE, land: async (p) => p, now: () => c.wall, steady: () => c.steady, set: c.set, clear: c.clear, log: { warn() { } } });
+    w.start(); await turn(); await c.go(25e3); const away = said.splice(0).join(); row = { ...row, waiting: 1, since: 7 }; hears(); row = { ...row, waiting: 30 }; await c.go(30e3); w.stop(); return `${away} | ${said.join()}`;
+  };
+  const DDS = fs.readFileSync(path.join(REPO, 'src/server/data-drive.js'), 'utf8'), told = await counts(DD), once = await counts(mutantCopies('data-drive-count', REPO).load('src/server/data-drive.js', anchored(DDS, 'if (away && ((line() || {}).calls || 0) !== calls) told(); ', '', 'told at its begin alone'), 'told-at-its-begin'));
+  ok(told === '0 | 1,30' && once === '0 | 1', 'one waits as the page is told, thirty a while later: the page is told so at the next look, and not again while the number stands. RED: it says one for as long as the drive is away', { told, once });
 }
 {
   // A HANDLER THAT ENDS IN AN ERROR, too late: express closes the connection of an answer that has begun, and by then the browser asks for something else on it

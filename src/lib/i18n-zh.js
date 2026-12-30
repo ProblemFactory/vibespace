@@ -21352,6 +21352,7 @@ export default {
   "Some changes have not been saved since {time}: VibeSpace is not allowed to write to its own data folder. They are saved when it is.": "从 {time} 起，有些改动还没有保存：VibeSpace 没有写入自己数据文件夹的权限。有了权限后会自动保存。",
   "network drive::Some changes have not been saved since {time}: the drive that holds VibeSpace's data is full. They are saved when there is room again.": "从 {time} 起，有些改动还没有保存：存放 VibeSpace 数据的网盘已满。腾出空间后会自动保存。",
   "Files not saved yet: {n}. Do not restart VibeSpace before they are.": "还有 {n} 个文件没有保存，保存完之前请不要重启 VibeSpace。",
+  "Reads and writes waiting for it: {n}.": "等待它的读写：{n} 个。",
   "A command goes in when no turn is running.": "命令要等当前这一轮结束后才能输入。",
   "A command stands on one line.": "命令只能写在一行里。",
   "A helper asks ({name}). The terminal does not show this.": "一个帮手在问你（{name}）。终端里看不到这一条。",
@@ -21451,5 +21452,4 @@ export default {
   "Claude's answers appear while they are written, no longer a paragraph at a time. Costs no usage. Holds from a chat's next start. Not for chats on a paired computer yet, nor with an earlier Claude Code that cannot do this.": "Claude 的回答一边写一边显示，不再等一整段写完才出现。不额外消耗用量。从对话下次启动起生效。已配对电脑上的对话暂时还不行，不支持它的早期 Claude Code 也不行。",
   "Not kept by {name}": "{name} 没有保留这段文字",
   "{name} left this text out of its own record of the conversation. It can be gone the next time VibeSpace loads the conversation.": "{name} 没有把这段文字写进自己的对话记录。VibeSpace 下次重新加载这个对话时，它可能就不在了。",
-  "Reads and writes waiting for it: {n}.": "等待它的读写：{n} 个。",
 };

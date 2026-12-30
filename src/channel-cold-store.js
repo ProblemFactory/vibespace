@@ -143,7 +143,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
   /** THIS thread ended through its own handle (never a pid); a thread already replaced is not the current one's business */
   function endReader(w, why) { if (!w || w.coldEnded) return; w.coldEnded = true; if (worker === w) worker = null; warn(`[channels] the cold archive's reader was ended (${why}) — the next need starts it again`); endedStand++; w.terminate().catch(() => { }).then(() => { endedStand--; for (const go of [...room]) go(); }); }
   function call(op, payload, how = {}) {
-    if (!worker && endedStand >= ENDED_MAX) return roomOrRefused().then(() => call(op, payload, how));
+    if (!worker && started && !stopped && endedStand >= ENDED_MAX) return roomOrRefused().then(() => call(op, payload, how));
     const w = ensureWorker(), os = how.onStep || null;
     if (!w) return Promise.reject(named('cold-not-started', 'the cold archive is not started', 503));
     return new Promise((resolve, reject) => {

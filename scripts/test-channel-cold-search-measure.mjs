@@ -41,6 +41,7 @@ const fs = require('fs'), wt = require('worker_threads');
 const D = ${JSON.stringify(DELAY)}, HOLD = ${JSON.stringify(HOLD)}, COUNTS = ${JSON.stringify(COUNTS)};
 const n = { open: 0, read: 0, bytes: 0 };
 const nap = (t) => new Promise((z) => setTimeout(z, t));
+require(${JSON.stringify(path.join(REPO, 'src/channel-cold-worker.js'))});   // it sets an open of its own (src/own-thread-fs.js): the counting one goes over that
 const P = fs.promises, open0 = P.open.bind(P);
 P.open = async (p, ...a) => {
   const fh = await open0(p, ...a);
@@ -54,7 +55,6 @@ P.open = async (p, ...a) => {
 };
 const pp = wt.parentPort, post = pp.postMessage.bind(pp);
 pp.postMessage = (m, t) => { if (m && m.id != null && !m.progress && !m.step) { try { fs.writeFileSync(COUNTS, JSON.stringify(n)); } catch { } } return post(m, t); };
-require(${JSON.stringify(path.join(REPO, 'src/channel-cold-worker.js'))});
 `);
 const counts = () => { try { return JSON.parse(fs.readFileSync(COUNTS, 'utf8')); } catch { return { open: 0, read: 0, bytes: 0 }; } };
 

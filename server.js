@@ -4,7 +4,7 @@ require('./src/module-guard.js').install(); // 主开发 r13128 (unit two, lane 
 // mount used to starve EVERY async fs/dns op server-wide (real outage — see
 // mounts.js hung-mount defense). Must be set before the pool first spins up, i.e. before any require that performs async I/O.
 process.env.UV_THREADPOOL_SIZE = process.env.UV_THREADPOOL_SIZE || '32'; require('./src/server/hub-port.js').claim(); // the B2b cure, law 2: the start word VIBESPACE_START_FD leaves the environment HERE, before the boot's first child (which dtach, the CLI probes) — test-hub-port ⑧ pins the order
-require('./src/server/drive-gate.js').install({ folders: [__dirname, require('path').join(__dirname, 'data'), require('os').homedir()] }); // row B-e5ba (主开发 r19076): THE GATE IN FRONT OF A DRIVE, before the first call beside the loop: at most fourteen of those threads stand at one network drive, twenty at all of them
+require('./src/server/drive-gate.js').install({ folders: [__dirname, require('path').join(__dirname, 'data'), ...['', '/.claude', '/.codex'].map((d) => require('os').homedir() + d)] }); // row B-e5ba (主开发 r19076): THE GATE IN FRONT OF A DRIVE, before the first call beside the loop: at most fourteen of those threads stand at one network drive, twenty at all of them
 const bootTrace = require('./src/server/boot-trace.js').start({ dataDir: require('path').join(__dirname, 'data') }); // THE BOOT HOLDS (B-1319): the boot's own loop clock from here — GET /api/boot-trace, data/boot-trace.json
 const express = require('express');
 const http = require('http'); require('./src/loopback-share.js').install(); // B-4893: before the first dial — a loopback connection of this hub never keeps its number from a program that must listen there (rclone's fixed sign-in port)

@@ -813,6 +813,21 @@ await leg('⑰ an unreadable plan at the landing', async () => {
     'kernel.json answering EIO at the landing (a transient — only ENOENT is a fact) KEEPS the verified K2 beside the place, said ONCE («… KEPT beside its place, never landed»); the fleet\'s ONE queued re-run judges it again and lands it — downloaded once', x);
 });
 
+console.log('— ⑰ b (row B-e5ba, 主开发 r19569) the kernel\'s place gives no answer as the fleet\'s run looks at it');
+/** K2 stands in its place as the cluster names it; at the next run the look at its program ends in EIO ⇒ that says nothing of the kernel, and nothing is fetched. */
+async function placeSilent(EDM) {
+  const L = light(snapB, { EDM, prep: noNext, ...trustedAt(shaB) }); await L.ED.syncFleet('change'); const first = L.receipt() === KSHA.k2, h = k2hits(), was = fs.promises.stat; let asked = 0, r = null;
+  fs.promises.stat = async function (p, ...a) { if (String(p) === L.plan.exe) { asked++; throw Object.assign(new Error('EIO: i/o error, stat'), { code: 'EIO' }); } return was.call(this, p, ...a); };
+  try { r = await L.ED.syncFleet('change'); } finally { fs.promises.stat = was; }
+  return { first, asked: asked > 0, present: !!(r && r.kernel && r.kernel.present === true), fetched: k2hits() - h };
+}
+await leg('⑰ b the kernel\'s place gives no answer', async () => {
+  const src = fs.readFileSync(path.join(REPO, 'src/server/engine-distribution.js'), 'utf8'), x = await placeSilent(undefined);
+  const red = await placeSilent(mutantCopies('engine-dist-silent', REPO).load('src/server/engine-distribution.js', editAnchor(src, "present = !(e && (e.code === 'ENOENT' || e.code === 'ENOTDIR'));", 'present = false;', 'src/server/engine-distribution.js'), 'no-answer-is-none'));
+  ok(gateOf(x.first) && gateOf(x.asked) && x.present && x.fetched === 0, 'the look at the kernel\'s place gives no answer: that is no reason to fetch it anew', x);
+  ok(gateOf(red.first) && gateOf(red.asked) && !red.present && red.fetched === 1, 'RED CONTROL (no answer taken for «there is none»): the whole kernel is fetched once more', red);
+});
+
 console.log('— ⑱ (r4 N4) a discard leaves a trace: the record, the card, ONE For-you notice when nobody watched');
 const traceOf = async (x) => { const row = await viewRow(keeperOver(x.L)); return { ...x.trace, card: row ? BM.engineNote(row, tW) : null }; };
 async function discardTrace(EDM) {

@@ -21351,6 +21351,7 @@ export default {
   "Some changes have not been saved since {time}: VibeSpace is not allowed to write to its own data folder. They are saved when it is.": "{time} から、一部の変更がまだ保存されていません。VibeSpace に自分のデータフォルダーへ書き込む権限がありません。権限が戻ると自動で保存されます。",
   "network drive::Some changes have not been saved since {time}: the drive that holds VibeSpace's data is full. They are saved when there is room again.": "{time} から、一部の変更がまだ保存されていません。VibeSpace のデータがあるネットワークドライブに空きがありません。空きができると自動で保存されます。",
   "Files not saved yet: {n}. Do not restart VibeSpace before they are.": "まだ保存されていないファイルが {n} 件あります。保存が終わるまで VibeSpace を再起動しないでください。",
+  "Reads and writes waiting for it: {n}.": "応答を待っている読み書き：{n} 件。",
   "A command goes in when no turn is running.": "コマンドは、ターンが動いていないときに入力できます。",
   "A command stands on one line.": "コマンドは 1 行で書いてください。",
   "A helper asks ({name}). The terminal does not show this.": "ヘルパーが確認しています（{name}）。ターミナルには表示されません。",
@@ -21450,5 +21451,4 @@ export default {
   "Claude's answers appear while they are written, no longer a paragraph at a time. Costs no usage. Holds from a chat's next start. Not for chats on a paired computer yet, nor with an earlier Claude Code that cannot do this.": "Claude の回答を、段落が書き終わるのを待たずに、書かれるそばから表示します。使用量は増えません。チャットの次の開始から有効です。ペアリングしたコンピューターのチャットと、対応していない以前の Claude Code では、まだ使えません。",
   "Not kept by {name}": "{name} はこの文章を残していません",
   "{name} left this text out of its own record of the conversation. It can be gone the next time VibeSpace loads the conversation.": "{name} が自分の会話記録にこの文章を書き込みませんでした。VibeSpace が次にこの会話を読み込むと、表示されなくなることがあります。",
-  "Reads and writes waiting for it: {n}.": "応答を待っている読み書き：{n} 件。",
 };

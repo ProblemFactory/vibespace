@@ -1,7 +1,7 @@
 'use strict';
 // scripts/lib/drive-gate-each.cjs — A PROCESS OF ITS OWN for test-drive-gate ④ (row B-e5ba, 主开发 r19080): the gate of the module it is given stands in front of node's real fs, the folder
 // it is given lies «on a drive», and ONE call may stand there. Then every function that the gate has wrapped is called once, by callback and by promise, those of an open file and the
-// streams too. A call that waits for another one behind the gate would stand for ever: it is named. Prints one line of JSON.
+// streams too. A call that waits for another one behind the gate would stand for ever: it is named. And an open file is closed while its read has the one place: does the close wait? Prints one line of JSON.
 const fs = require('fs'), path = require('path');
 const [, , MODULE, D] = process.argv, G = require(MODULE), P = fs.promises, uid = process.getuid(), gid = process.getgid();
 const was = { cb: { ...fs }, native: fs.realpath.native, pr: { ...P } };
@@ -28,5 +28,6 @@ const cb = (f, args) => new Promise((ok, no) => f(...args, (e, v) => (e ? no(e) 
   if (!stuck.length) await one('a stream read', () => new Promise((ok, no) => { let b = ''; fs.createReadStream(file()).on('data', (d) => { b += d; }).on('error', no).on('close', () => (b === 'some words' ? ok() : no(new Error('other words')))); }));
   if (!stuck.length) await one('a stream written', () => new Promise((ok, no) => { const f = free(); fs.createWriteStream(f).on('error', no).on('close', () => (fs.readFileSync(f, 'utf8') === 'streamed' ? ok() : no(new Error('other words')))).end('streamed'); }));
   if (!stuck.length) await one('many at once', () => Promise.all([...Array(40)].map(() => P.readFile(file()).then((b) => P.writeFile(free(), b)))));
-  const f = gate.facts(); clearInterval(up); console.log(JSON.stringify({ did, stuck, failed, missing: [...wrapped.cb.filter((k) => !ARGS[k] && !FD[k]).map((k) => `fs.${k}`), ...wrapped.pr.filter((k) => !ARGS[k] && k !== 'lchmod').map((k) => `promises.${k}`)], standing: f.standing, waiting: f.waiting })); process.exit(0);
+  let closeWaits = null; if (!stuck.length) { const h = await P.open(file(), 'r'), read = h.read(Buffer.alloc(4), 0, 4, 0), shut = h.close(); closeWaits = gate.facts().waiting; await Promise.allSettled([read, shut]); }
+  const f = gate.facts(); clearInterval(up); console.log(JSON.stringify({ did, stuck, failed, missing: [...wrapped.cb.filter((k) => !ARGS[k] && !FD[k]).map((k) => `fs.${k}`), ...wrapped.pr.filter((k) => !ARGS[k] && k !== 'lchmod').map((k) => `promises.${k}`)], standing: f.standing, waiting: f.waiting, closeWaits })); process.exit(0);
 })();

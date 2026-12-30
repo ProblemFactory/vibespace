@@ -62,10 +62,10 @@ const theGate = () => { try { return require('./server/drive-gate.js').current()
 const standsAt = (p) => { try { const g = theGate(); return g ? g.standsAt(p) : null; } catch { return null; } };
 /** ONE QUESTION OF ITS KIND OUT AT A TIME, its answer for all who ask meanwhile. One that stands at `place` is asked anew only where a drive was taken off there and another one laid
  *  (the old question never returns), or where its drive has answered others since, five minutes later, the next time ten, twenty (it was lost on the way): a drive that is away holds one thread
- *  for it, however long (row B-e5ba). Where nobody can say which mount it is, by that clock alone */
+ *  for it, however long (row B-e5ba). Where nobody can say which mount it is, and on this computer's own disk, whose answers nobody counts, by that clock alone */
 function oneOut(mm, kind, ask, place) {
   const all = (mm._outs = mm._outs || {}), was = all[kind], now = performance.now(), at = place ? (mm._standsAt || standsAt)(place) : null;
-  const early = was && now - was.at < was.patience, known = was && at && was.mount;
+  const early = was && now - was.at < was.patience, known = was && at && !at.own && was.mount;
   if (was && (known ? at.mount === was.mount && (early || at.answered === null || at.answered <= was.at) : early)) return was.p;
   const mine = all[kind] = { at: now, mount: at && at.mount, patience: was ? was.patience * 2 : GIVE_UP_MS, p: null };
   return (mine.p = Promise.resolve().then(ask).finally(() => { if (all[kind] === mine) delete all[kind]; }));

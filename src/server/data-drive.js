@@ -53,7 +53,8 @@ function create({ dataDir, app = null, tell = () => { }, verdict = async () => n
   /** the calls that wait in memory in front of the data folder's drive (src/server/drive-gate.js), or null: what waits for another one is no word of this */
   const line = () => { const at = gate && gate.driveOf(dataDir), d = at && gate.facts().drives.find((x) => x.at === at.at); return d && d.waiting ? { calls: d.waiting, since: d.since } : null; };
   const view = () => ({ away: away ? { since: away.since } : null, unsaved: unsaved(), waiting: line(), back: back ? { ...back } : null, net });
-  const told = () => { try { tell(view()); } catch (e) { log.warn?.(`[data-drive] the pages were not told (${(e && e.code) || 'error'})`); } };
+  let calls = 0;   // how many waited as the pages were told last
+  const told = () => { try { const v = view(); calls = v.waiting ? v.waiting.calls : 0; tell(v); } catch (e) { log.warn?.(`[data-drive] the pages were not told (${(e && e.code) || 'error'})`); } };
   const iso = (at) => new Date(at).toISOString();   // (the journal's time)
 
   let mounts = '', home = path.resolve(dataDir), landed = false, tableAt = null;
@@ -127,7 +128,7 @@ function create({ dataDir, app = null, tell = () => { }, verdict = async () => n
     out = Promise.resolve().then(() => { if (first && first.unsent) { first = { at: now(), steady: steady() }; say = later(isAway, sayAfterMs); } return stat(path.join(dataDir, `.is-the-drive-there-${process.pid}-${++n}`)); }).then(() => null, (e) => (e && e.code) || 'error').then((code) => { out = null; if (!stopped && !isFault({ code })) answered(); });
     return out;
   }
-  function tick() { next = null; if (stopped) return; look(); next = later(tick, everyMs); }
+  function tick() { next = null; if (stopped) return; look(); if (away && ((line() || {}).calls || 0) !== calls) told(); next = later(tick, everyMs); }   // (the gate tells its begin and its end; between them the number is told at most once a look, where it is another one)
   let asked = false;
   /** a network drive or not: asked behind a look that was answered, once it is known never again */
   async function kind() { if (asked) return; asked = true; try { const v = await verdict(); if (v && v.state !== 'unknown') net = v.state === 'remote' && !(v.view && v.kind !== 'network'); else asked = false; } catch { asked = false; } }
