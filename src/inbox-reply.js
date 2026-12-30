@@ -65,8 +65,8 @@ const REPLY_HIDDEN_CODES = Object.freeze(['no_session', 'job_item', 'card_item',
 const REOPEN_CODES = Object.freeze(['no_live_session']);
 // The action kinds answered by their own buttons on the item (Allow / Deny), never by a typed reply.
 // …derived from THE For-you action registry (lane chat-needs-you-card, amendment 1): a row's `answer: 'buttons'`
-const { ANSWER_ACTION_TYPES, CARD_ACTION_TYPES, ROWS } = require('./foryou-actions.js');
-const DOOR_ACTION_TYPES = Object.freeze(ROWS.filter((r) => r.answer === 'buttons' && r.kind === 'check').map((r) => r.type));   // …and those of them whose buttons open something: nothing is allowed or denied there
+const { ANSWER_ACTION_TYPES, CARD_ACTION_TYPES } = require('./foryou-actions.js');
+const DOOR_ACTION_TYPES = Object.freeze(require('./foryou-actions.js').ROWS.filter((r) => r.answer === 'buttons' && r.kind === 'check').map((r) => r.type));   // …and those of them whose buttons open something: nothing is allowed or denied there
 // The action kinds that are answered on a card, never by a typed reply.
 // (CARD_ACTION_TYPES: a row's `answer: 'card'` — S1's helper ask, lane parked-ask-inbox's own ask; required above)
 // lane S1 verify r3: what a typed reply DOES to a helper's ask is the ask's own transition table's
