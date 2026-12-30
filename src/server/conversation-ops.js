@@ -2033,20 +2033,25 @@ function runOf(activeSessions, id) {
 }
 // A CONVERSATION IN WHICH NOTHING WAS EVER SAID (row B-853f, 主开发 r19376 / r19410). Claude Code has its id seconds after its start and writes its file with the first message, so whatever ended such a chat and resumed it (Restart, another account, another mode, a bulk resume)
 // lost it: «No conversation found». Its resume is a start under THAT SAME id, so all that hangs on the id stands. Three things have to be so: its harness has such a start (spawn.sameIdArgs); no run of it that this hub knows heard a word (`_unsaid`, kept in its record as
-// `unsaid`): no proof, it says when to ask; and the look before a start, ON THE VERY MACHINE, waited for whoever it ended and found nobody there any more, and no file (src/harnesses/claude.js EMPTY_LEG): without a file nothing refuses a second program under one id. Turned by
+// `unsaid`): no proof, it says when to ask; and the look before a start, ON THE VERY MACHINE, waited for whoever it ended and found nobody there any more, and no file (src/harnesses/claude.js EMPTY_HEAD, emptyTail): without a file nothing refuses a second program under one id. Turned by
 // src/spawn/line.js startsAnew. Else the resume as it ever was, and the mark goes along with it: a look that did not answer once takes nothing away
 // (what its AGENT said or did, for that comes behind the file. A message is no sign: its card is the hub's own, drawn as it goes out, and its program writes it down only behind its hooks. A chat that was restarted in between was lost, message and all)
 const ANSWER = new Set(['assistant', 'tool']);
 const spokenIn = (mm) => !!mm && Array.isArray(mm.messages) && mm.messages.some((m) => m && ANSWER.has(m.role));
 /** the first answer in a chat that began here: from here on it has a file, and its record says so */
 function heard(id, session, op) {
-  if (session._unsaid !== true || op.op !== 'create' || !op.message || !ANSWER.has(op.message.role)) return;
+  if (!session._unsaid || op.op !== 'create' || !op.message || !ANSWER.has(op.message.role)) return;
   session._unsaid = false; if (session.sockName && typeof shared.keepStart === 'function') { try { shared.keepStart(session, { unsaid: null }, id); } catch (e) { const cause = errWord(e); console.warn(`[session] ${id}: that something was said in it is not in its record: ${cause}`); } }
 }
 /** …was nothing said in the last run of it that this hub knows, by its note, else by its kept record? → true · 'resume': nothing, and its last start under its own id was refused, so this one is the resume · false: something was, or nobody knows */
 async function unsaidIn(activeSessions, backend, cid) {
   const run = [...(endedRuns.get(activeSessions)?.values() || [])].filter((v) => v.backend === backend && v.ids.includes(cid)).pop(); if (run) return unsaidOf(run.unsaid);
   try { return unsaidOf(((await require('./boot-restore.js').keptRecordOf(`${backend}:${cid}`))?.meta || {}).unsaid); } catch { return false; }
+}
+/** …and what that run had, model and effort among it (src/resume-continuity.js openedAgain) → its note, or null: not known */
+async function lastRunOf(activeSessions, backend, cid) {
+  const run = [...(endedRuns.get(activeSessions)?.values() || [])].filter((v) => v.backend === backend && v.ids.includes(cid)).pop(); if (run) return run;
+  try { const m = (await require('./boot-restore.js').keptRecordOf(`${backend}:${cid}`))?.meta || null; return m ? keptRunValues(m, { id: m.webuiSessionId, at: Number(m.createdAt) || 0 }).run : null; } catch { return null; }
 }
 /** …A START UNDER ITS OWN ID THAT ENDED AT ONCE, by itself and with a failure → true. Its program has a file of it after all, where the look could not see one: it refuses the id by name on its error output, which no hub reads, changes nothing and ends with 1 (measured); or it cannot
  *  start at all. What comes next is the resume, once; the one after that asks again */
@@ -2117,6 +2122,6 @@ function keyOpened(id, conversationId) {
 }
 
 module.exports = {
-  OPEN_REASON, OPEN_TIMEOUT_MS, catalogRows, typedRun, noteRun, noteOwed, noteTicks, ticksLeft, ticksMoved, ticksKept, oldForm, oldPageGives, stillOwed, ticksAsked, leadsAsked, leadBegins, heard, unsaidIn, refusedAnew, beginsAgain, teamTold, teamResumes, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, takesOf, startAsOf, marksUnread, outAlong, nameEnds, keyOpened,
+  OPEN_REASON, OPEN_TIMEOUT_MS, catalogRows, typedRun, noteRun, noteOwed, noteTicks, ticksLeft, ticksMoved, ticksKept, oldForm, oldPageGives, stillOwed, ticksAsked, leadsAsked, leadBegins, lastRunOf, heard, unsaidIn, refusedAnew, beginsAgain, teamTold, teamResumes, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, takesOf, startAsOf, marksUnread, outAlong, nameEnds, keyOpened,
   OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, openDefaults, limitChoices, catalogLevels, ...sharedOps,
 };

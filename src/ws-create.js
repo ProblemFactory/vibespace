@@ -615,6 +615,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // again before one (a Restart, a Resume by any door, after this hub or its computer was started again too) it starts so, and has it saved then (below). Where that list cannot be read nothing is started: it might start wider
           const due = data.resume && data.resumeId && !data.fork && !data.keeperSid ? (carry && carry.takes ? { from: carry.takes, stood: STATED.stoodBack(carry.stood), paid: '' } : await OPS.takesOf(activeSessions, backend, String(data.resumeId))) : null, takes = due && due.from;
           const unsaid = data.resume && data.resumeId && !data.fork && !typedHere && typeof SP.sameIdArgs === 'function' ? await OPS.unsaidIn(activeSessions, backend, String(data.resumeId)) : false;   // row B-853f: has nobody ever said a word in it, as far as this hub knows
+          const ranLast = unsaid === true ? await OPS.lastRunOf(activeSessions, backend, String(data.resumeId)) : null; let here = {};   // …and what that window was opened with; `here`: what a new conversation gets
           let from = null, laidHere = false;
           if (takes) {
             let own = null;
@@ -1138,7 +1139,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // the attach payload, the restart chip and sessionModelFor's floor.
             // Unset setting ⇒ null ⇒ master's behaviour when it was unset (the
             // chooser's default target).
-            data._placementModelHint = data.model || instDefault('defaultModel') || null;
+            here = { model: instDefault('defaultModel'), effort: instDefault('defaultEffort') };
+            data._placementModelHint = data.model || (ranLast && ranLast.model) || here.model || null;
             if (isResume) console.log(continuityLogLine(backend, data.resumeId, picks));
           }
           // A REASONING EFFORT THE HARNESS'S CLI CANNOT TAKE (lane effort-menu-per-harness) is refused BY NAME before
@@ -1547,6 +1549,13 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             const ev = EV.effortVerdict({ ui, levels: EV.declaredLevelsOf(ui), model: judgedModel, effort: data.effort || '' });
             if (ev.kind !== 'choose' || ev.changed) { data.effort = ev.effort || undefined; data._effortJudged = true; }   // a model that fixes its effort (or takes none) is sent no --effort at all
             if (ev.changed) data._effortSaid = { v: ev, model: String(judgedModel), key: `${backend}:${data.resumeId || id}:${ev.was}` };
+            // row B-853f (r19555): …AND WHAT THIS RESUME NAMES IF IT TURNS OUT TO BE A START (src/spawn/line.js startsAnew): decided here, where who pays is known. A word of a provider's own goes to a login only where a login has it too
+            if (unsaid === true && sessionMode === 'chat') {
+              const pv = spawnAccount && spawnAccount.kind === 'provider' ? String((spawnAccount.pooled && spawnAccount.poolTarget) || spawnAccount.id || '') : '', theirs = !!ranLast && (!!ranLast.servedBy || require('./provider-ids.js').isThirdPartyAccount(ranLast.accountId));
+              const takes = (m) => { if (!pv) return theirs && typeof adapter.loginTakesModel === 'function' && !adapter.loginTakesModel(m, require('./model-family.js').loginWord) ? null : m; for (const w of [m, String(m).replace(/\[1m\]$/i, '')]) { const r = accounts.providerModelFor(pv, backend, w); if (r && r.ok) return r.model; } return null; };
+              const as = require('./resume-continuity').openedAgain({ named: { model: data._modelOrigin === 'chosen' || data._pickNotServed ? data.model : '', effort: data.effort }, ran: ranLast, defaults: here, takes }), be = EV.effortVerdict({ ui, levels: EV.declaredLevelsOf(ui), model: as.model || judgedModel, effort: as.effort || '' });
+              data._anew = as.effort && (be.kind !== 'choose' || be.changed) ? { ...as, effort: be.effort || '' } : as;
+            }
           }
           // THE COMMAND SANDBOX (lane lg-providers, 主开发 r5749 unit two / r5751): a harness that DECLARES one hands its wrapper the fact of
           // the machine it runs on — this hub's (src/machine-probes.js, kept per start) or a paired machine's (its device op, asked when its
@@ -1796,7 +1805,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // «no request yet» is true only for it; a resume, a fork or an adopted keeper session carries history, and so does one that a flag of the
             // program's own among the person's arguments brings back (`--continue`): its file holds messages this hub never saw, 主开发 r17789)
             _bornHere: !(data.resume && data.resumeId) && !data.fork && !data.keeperSid && !(typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs)),
-            _unsaid: !!unsaid || (sessionMode === 'chat' && typeof SP.sameIdArgs === 'function' && !(data.resume && data.resumeId) && !data.fork && !data.keeperSid && !data.worktree && !extraArgs.some((a) => ['-w', capsOf(backend).worktree?.flag].includes(String(a).split('=')[0])) && !(typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs))),   // row B-853f: nobody has said a word in it yet (not one in a git worktree of its own: its resume names none, and a start would go to the person's own checkout)
+            _unsaid: unsaid === 'resume' ? 'resumed' : !!unsaid || (sessionMode === 'chat' && typeof SP.sameIdArgs === 'function' && !(data.resume && data.resumeId) && !data.fork && !data.keeperSid && !data.worktree && !extraArgs.some((a) => /^-w/.test(String(a)) || String(a).split('=')[0] === capsOf(backend).worktree?.flag) && !(typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs))),   // row B-853f: nobody has said a word in it yet (not one in a git worktree of its own: its resume names none, and a start would go to the person's own checkout)
             // 主开发 r15027 / r15029 (src/stated-picks.js): what this create STATED, owed to the conversation's own settings until it has its own id
             // (conversation-ops settlePicks) — an instance default, a form's untouched prefill, is none of it
             _picks: STATED.birthPicks({ continues: !!(data.resume && data.resumeId && !data.fork) || !!data.keeperSid, broughtBack: !data.fork && typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs), dropped: (kinds) => { held.letGo = kinds; }, mode: sessionMode, model: data._pickedAs, effort: data.effort, permission: data._modeAsked, account: data.purpose === DAY_ONE.SIGN_IN || harness?.store?.accountBound === true ? '' : data.accountId, branch: data._branch, byHand: data._byHand === true, askFirst: SP.strictestPermission || '', name: data.sessionName, nameGiven: data.purpose !== 'sign-in',
@@ -3085,7 +3094,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
   return Object.assign(async function handleCreate(ws, data, attachedSessions) {
     try { require('./server/loop-counts.js').inc(data && (data.resumeId || data.resume) ? 'resumes' : 'creates'); } catch { }   // loop-day-report M5
     const held = { release: null, unstarted: null, takeBack: null, linkBack: null, askedAt: Date.now() };   // askedAt: when this start was asked (session._startAskedAt, row B-34bd)
-    if (data && typeof data === 'object') { data._contextRefused = null; data._effortSaid = null; data._effortJudged = null; }   // the hub's own fields (B-6c55's block, the effort verdict write them): a client's create frame never sets them
+    if (data && typeof data === 'object') { data._contextRefused = null; data._effortSaid = null; data._effortJudged = null; data._anew = null; }   // the hub's own fields (B-6c55's block, the effort verdict, row B-853f's write them): a client's create frame never sets them
     // (what a ladder laid goes in the loop's next turn: a step that threw is told to the person by the caller, src/ws-handler.js, a moment behind this)
     try { return await createBody(ws, data, attachedSessions, held); } finally { try { held.release?.(); } catch { } try { held.unstarted?.(); } catch { } try { held.linkBack?.(); } catch { } if (held.takeBack) setImmediate((back) => { Promise.resolve().then(back).catch(() => { }); }, held.takeBack); try { if (data && data._startProofId) markProofStartBind?.(null, { startProofId: data._startProofId, end: true }); } catch { } }   // 主开发 r8899 (3): a reservation this create made and never bound is dropped
   }, { onClientConnected });

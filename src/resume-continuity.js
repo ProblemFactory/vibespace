@@ -88,6 +88,23 @@ function resumeSpawnPick({ explicit, conversation, instanceDefault, resume, hasS
   return d ? { value: d, origin: 'instance' } : { value: '', origin: 'harness' };
 }
 
+/** row B-853f (主开发 r19555): WHAT A CONVERSATION WITHOUT A WORD IS STARTED WITH ANEW, model and effort, where its resume turns out to be its start (src/spawn/line.js startsAnew). A resume without a pick names neither, for the program goes by its own record of the
+ *  conversation; this one has no record, so its first message would run, and be billed, on whatever the program itself takes, and nobody would say so. Each is therefore what its window was OPENED with, by the note of its last run; where that does not say it, what a new
+ *  conversation gets here now. A pick stands before both (`named`: the line has it already), and an alias stays one.
+ *  `ran`: that note (runValuesOf), or null · `defaults`: the instance's · `takes(model)`: how the account that pays now is commanded with that word, or null: it has none of that name (a provider's own word, after a move)
+ *  → { model, modelOrigin, effort, effortOrigin }, each only where the start has to name it */
+function openedAgain({ named = {}, ran = null, defaults = {}, takes = (m) => m } = {}) {
+  const out = {}, known = !!ran && ran.accountOnly !== true, inst = (k) => String(defaults[k] || '');
+  if (!named.model) {
+    const was = known && typeof ran.model === 'string' ? ran.model : inst('model'), own = was ? takes(was) : '', model = own || (own === null && was !== inst('model') && inst('model') ? takes(inst('model')) : '');
+    if (model) Object.assign(out, { model, modelOrigin: own && was !== inst('model') ? 'conversation' : 'instance' });
+  }
+  if (!named.effort) {
+    const was = known ? ran.effort || '' : inst('effort'); if (was) Object.assign(out, { effort: was, effortOrigin: (known && ran.effortOrigin) || (was === inst('effort') ? 'instance' : 'conversation') });
+  }
+  return out;
+}
+
 /**
  * THE WIRE CANNOT TELL A PICK FROM A CLIENT-RESOLVED DEFAULT — SO THE CLIENT
  * SAYS WHICH IT IS (B-6b6d round 3, adversarial verifier).
@@ -231,8 +248,8 @@ const nameGiven = (s) => { const v = s._nameExplicit === true ? s.name : (s._nob
 
 /** What a live session runs with, as the hub holds it now → the note, or null (no session; a record the hub could not read; a run whose values nobody has read, `_valuesNotKnown`: B-fb3d, B-a69b,
  *  of which neither who pays it, nor the mode it has named, nor that its start left arguments out is known: else the note says those alone). */
-/** row B-853f: what is known of a conversation in which nobody has said a word → true · 'resume': its last start under its own id was refused, so the next one is its resume · false: a word was said, or not known */
-const unsaidOf = (v) => (v === true || v === 'resume' ? v : false);
+/** row B-853f: what is known of a conversation in which nobody has said a word → true · 'resume': its last start under its own id was refused, so the next one is its resume · false: a word was said, or not known. (A run that IS that resume bears 'resumed': the one after it asks again, as after any other) */
+const unsaidOf = (v) => (v === 'resume' ? v : v === true || v === 'resumed');
 function runValuesOf(s) {
   if (!s || typeof s !== 'object' || s._metaUnread) return null;
   const word = (v) => (typeof v === 'string' && v ? v : null);
@@ -254,7 +271,7 @@ function runValuesOf(s) {
     ...(word(s.form) ? { form: s.form } : {}),   // row B-1c52: which form of its mode it ran in
     ...ranOnModel(s),   // row B-a2bc
     opened: s._openedMode && typeof s._openedMode === 'object' ? s._openedMode : null,   // what its conversation was OPENED with (src/resume-line.js openedAs); null = not known
-    ...(unsaidOf(s._unsaid) ? { unsaid: s._unsaid } : {}),   // row B-853f: nobody has said a word in its conversation
+    ...(unsaidOf(s._unsaid) ? { unsaid: unsaidOf(s._unsaid) } : {}),   // row B-853f: nobody has said a word in its conversation
     owes: startCarried(s),   // row B-16eb: what its start still owes its Task Groups, or its conversation of what was ticked for it (row B-604a), with that start's own times; null = nothing
     ...(ticksHere ? { ticksHere } : {}),   // row B-604a: …and what was ticked for its window: a restart is that window, whichever number it has
   };
@@ -287,7 +304,7 @@ function keptRunValues(meta, { id = '', at = 0 } = {}) {
 /** …and what a kept record holds for it (boot-restore keptMetaOfSession): nothing where the hub could not read the run's own record; of a run that went back
  *  into a running program, that word alone (B-fb3d), and that program's own of its arguments where this hub has it: with none, a restart after this hub's own would find nothing paid and take this hub's default */
 function keptRunFacts(s) {
-  if (s && s._valuesNotKnown && !s._metaUnread && unsaidOf(s._unsaid)) return { ...keptRunFacts({ ...s, _unsaid: false }), unsaid: s._unsaid };   // (row B-853f)
+  if (s && s._valuesNotKnown && !s._metaUnread && unsaidOf(s._unsaid)) return { ...keptRunFacts({ ...s, _unsaid: false }), unsaid: unsaidOf(s._unsaid) };   // (row B-853f)
   if (s && s._valuesNotKnown && !s._metaUnread) return { valuesNotKnown: s._valuesNotKnown, ...(s._argsLeftOut === true ? { argsLeftOut: true } : {}) };
   const v = runValuesOf(s); if (!v) return {};
   return { permissionMode: v.permission, effort: v.effort, effortOrigin: v.effortOrigin, savedAtStart: v.saved, ...(v.form ? { form: v.form } : {}), ...(v.beforePlan ? { beforePlan: v.beforePlan } : {}), ...(v.savedAtFallback === null ? {} : { savedAtFallback: v.savedAtFallback }), ...(v.byKey === null ? {} : { startedByKey: v.byKey }), ...(v.argsLeft ? { argsLeftOut: true } : {}), ...(v.unsaid ? { unsaid: v.unsaid } : {}), ...(v.billingHow === null ? {} : { billingHow: v.billingHow }), ...(v.owes ? { startOwes: v.owes.mark, begunNot: v.owes.begunNot, begunId: v.owes.begunId, ...(v.owes.ticked ? { ticked: v.owes.ticked } : {}) } : {}), ...(v.ticksHere ? { ticksHere: v.ticksHere } : {}) };
@@ -413,4 +430,4 @@ const PUT_OFF_GONE = '{name}: the account picked for this conversation was remov
 const RAN_GONE_ON = '{name}: the account this conversation last ran on was removed — it started on “{account}”. To use another one, pick it in its Session Properties.';
 const RAN_GONE = '{name}: the account this conversation ran on was removed — it started on its machine’s own login. Pick another account for it.';
 
-module.exports = { nameGiven, savedWaits, resumeSpawnPick, applyOriginHint, continuityLogLine, SPAWN_ORIGINS, runValuesOf, unsaidOf, ranOnModel, leftPicksOf, keptRunValues, keptRunFacts, modeNotRead, paidBy, restartCarry, takenStart, TAKEN_KEYS, restartLine, savedPicksOf, savedAtStart, savedByHub, savedMoved, PUT_OFF, PUT_OFF_GONE, RAN_GONE, RAN_GONE_ON };
+module.exports = { nameGiven, savedWaits, resumeSpawnPick, openedAgain, applyOriginHint, continuityLogLine, SPAWN_ORIGINS, runValuesOf, unsaidOf, ranOnModel, leftPicksOf, keptRunValues, keptRunFacts, modeNotRead, paidBy, restartCarry, takenStart, TAKEN_KEYS, restartLine, savedPicksOf, savedAtStart, savedByHub, savedMoved, PUT_OFF, PUT_OFF_GONE, RAN_GONE, RAN_GONE_ON };

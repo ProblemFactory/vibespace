@@ -49,7 +49,7 @@ import { resumeAccountVerdict, machineLoginWords, machineLoginKey } from '../res
 import { apartStorageText, resumeAccountBar, barStands, redrawBar } from './resume-account-bar.js'; // slice 1b (r11393 (a)): the ONE storage sentence the switcher's line says
 import { hubNow, hubClock } from './user-todos-row.js'; // row B-a2bc: the moment of a press by the hub's clock
 import { onVaultFacts, vaultFacts } from './vault-unlock.js'; // B-864f: a conversation whose folder waits for the vault resumes once it is unlocked
-import { askAboutFolder, notOpened } from './folder-ask.js'; // row B-d4c0: a folder that brings programs of its own is asked about before a chat opens in it
+import { askAboutFolder, notOpened, holdsRestart } from './folder-ask.js'; // row B-d4c0: a folder that brings programs of its own is asked about before a chat opens in it
 import { inTurn } from './resume-pacer.js'; // B-864f: ONE lane with the bulk resume — never two creates in flight
 import { openCliMissingDialog, cliMissingWords } from './cli-missing-dialog.js'; // lane cli-shell-truth: a CLI the person's login shell cannot find is refused by name — a dialog
 import { oneAfterAnother } from '../pool-terminal-move.js'; // B-ca30 (主开发 r13588 small 2): a press's handed restarts, one after another
@@ -1115,6 +1115,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     const at = sessLike.at || this._openStartNow();   // B-c87d r671: the restart's start is its press, read before the kill and its exit's wait (up to 15 s)
     const finish = () => this.resumeSession(cid, live.cwd || '', name, { mode, backend: live.backend || 'claude', backendSessionId: cid, hostId: live.host || machineOfOver(this.wm, cid, live), excludeWebuiId: webuiId || undefined, endHeld: !!webuiId && live.status !== 'stopped', folderAnswer: sessLike.folderAnswer || null, openAt: at });   // B-fb3d (r16746): a Restart asks for the end of the run it restarts (`endHeld`); of one that is over it is the window menu's «Resume session», and asks for none
     if (!webuiId || live.status === 'stopped') { finish(); return; }  // already dead — just resume
+    if (mode === 'chat' && holdsRestart([...(this.sessions?.values?.() || [])].find((v) => v && v.sessionId === webuiId && !v._readOnly))) return;   // row B-853f: its first message is on its way still
     showToast(t('Restarting the session…'));
     let done = false;
     const go = () => { if (done) return; done = true; this.ws.offGlobal(onExit); finish(); };

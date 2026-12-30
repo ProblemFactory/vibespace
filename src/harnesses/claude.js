@@ -26,15 +26,26 @@ const { CLAUDE_RESUME_FLAG, CLAUDE_FORK_FLAG, CLAUDE_SESSION_ID_FLAG, claudeSame
 // null = which programs those are could not be read: none found by the file or the lock is signalled, each that runs this conversation is said (REFUSED:<pid>:terminals-unread), and the start is refused.
 // `empty` (row B-853f): by the hub's note nobody ever said a word in it, so it may be started under its own id (src/spawn/line.js startsAnew), which nothing forbids beside a first run that still lives. So whoever was signalled here is waited for,
 // whichever leg found it, and one that stays is said, and the start is refused by its number ('look' = nobody is ended but what an ended run left: `ENDED`, src/writer-sweep.js). A program that began it a moment ago has no lock yet: it is found by its
-// own words. And whether there is a file is asked where it would lie: none, there, or unread, for what could not be looked at is no «none», nor is another configuration folder than the home's own.
-const EMPTY_HEAD = `vs_all() {
-for pid in $(pgrep -f -- "${CLAUDE_SESSION_ID_FLAG}[ =]$RID" 2>/dev/null); do [ -e "$HOME/.claude/sessions/$pid.json" ] || vs_claude_kill "$pid"; done
+// own words. And whether there is a file is asked where it would lie: none, there, or unread, for what could not be looked at is no «none».
+// (that search and a clock write into one pipe, and who is first is heard: nothing waits for the other)
+// THE PLACE IS THE PROGRAM'S OWN (`vs_c`): the folder that CLAUDE_CONFIG_DIR names where this shell sees that word, with the locks that lie there, and the home's beside it. And the search over every program's words has a bound of its own, some three
+// seconds: to read them one has to wait for each program, and one that hangs on a disk that is away never answers. Past it nobody knows whether such a young one runs, so the file is «unread»
+const EMPTY_HEAD = `vs_c=\${CLAUDE_CONFIG_DIR:-$HOME/.claude}; vs_c=\${vs_c%/}; vs_k=; [ "$vs_c" = "$HOME/.claude" ] || vs_k=$vs_c/sessions
+vs_young() {
+  { { pgrep -f -- "${CLAUDE_SESSION_ID_FLAG}[ =]$RID"; echo end; } & { sleep 3; echo late; } & } 2>/dev/null | while IFS= read -r pid; do [ "$pid" = end ] && break; echo "$pid"; [ "$pid" = late ] && break; done
+}
+vs_all() {
+for pid in $(vs_young); do [ "$pid" = late ] && { echo LATE; continue; }; [ -e "$HOME/.claude/sessions/$pid.json" ] || { [ -n "$vs_k" ] && [ -e "$vs_k/$pid.json" ]; } || vs_claude_kill "$pid"; done
+[ -z "$vs_k" ] || for f in "$vs_k"/*.json; do
+  grep -q "\\"sessionId\\":\\"$RID\\"" "$f" 2>/dev/null || continue; pid=$(basename "$f" .json); vs_claude_kill "$pid"
+done
 `;
 const emptyTail = (look) => `
 }
-vs_file() {
-  vs_c=\${CLAUDE_CONFIG_DIR:-$HOME/.claude}; vs_p=$HOME/.claude/projects; vs_a=none
-  [ "\${vs_c%/}" = "$HOME/.claude" ] && [ -r "$HOME/.claude" ] && [ -x "$HOME/.claude" ] || { echo unread; return; }
+vs_in() {
+  [ -e "$1" ] || [ -L "$1" ] || { echo "$2"; return; }
+  [ -d "$1" ] && [ -r "$1" ] && [ -x "$1" ] || { echo unread; return; }
+  vs_p=$1/projects; vs_a=none
   [ -e "$vs_p" ] || [ -L "$vs_p" ] || { echo none; return; }
   [ -d "$vs_p" ] && [ -r "$vs_p" ] && [ -x "$vs_p" ] || { echo unread; return; }
   for vs_d in "$vs_p"/[!.]*; do
@@ -43,9 +54,13 @@ vs_file() {
   done
   echo "$vs_a"
 }
+vs_file() {
+  case "$vs_c" in /*) vs_1=$(vs_in "$vs_c" unread);; *) vs_1=unread;; esac; vs_2=none; [ -z "$vs_k" ] || vs_2=$(vs_in "$HOME/.claude" none)
+  case "$vs_1 $vs_2 $vs_late" in *there*) echo there;; *unread*|*late*) echo unread;; *) echo none;; esac
+}
 vs_all "$@" | {
-  vs_left=; vs_n=0
-  while IFS= read -r vs_l; do printf '%s\\n' "$vs_l"; case "$vs_l" in ${look ? 'ENDED' : 'SWEPT'}:*) vs_left="$vs_left \${vs_l#*:}";; esac; done
+  vs_left=; vs_n=0; vs_late=
+  while IFS= read -r vs_l; do [ "$vs_l" = LATE ] && { vs_late=late; continue; }; printf '%s\\n' "$vs_l"; case "$vs_l" in ${look ? 'ENDED' : 'SWEPT'}:*) vs_left="$vs_left \${vs_l#*:}";; esac; done
   while :; do
     vs_w=; for pid in $vs_left; do if vs_is_cli "$pid" claude; then vs_w="$vs_w $pid"; fi; done; vs_left=$vs_w
     [ -n "$vs_left" ] && [ "$vs_n" -lt 10 ] || break

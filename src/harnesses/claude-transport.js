@@ -93,12 +93,22 @@ function placeAskRules(out, asks) {
 }
 /** row B-853f: THE RESUME OF A CONVERSATION THAT HAS NO FILE YET, turned into its start under THAT SAME id, and nothing else about it changed. The program has an id seconds after its start and writes the file with the first message: a resume before
  *  that finds nothing and ends (measured on 2.1.358, 主开发 r19410; a start under an id that has a file is refused by name, «Session ID … is already in use.», and changes nothing). `line`: the start's words, the wrapper's own before the program's.
+ *  `as` {model, effort, over}: what that start names besides (src/resume-continuity.js openedAgain), each where the builder puts it, in front of what a person typed; `over`: the line names a model of the builder's already, and this one takes its place.
  *  → the list, or null: it is no plain resume of that id */
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-function claudeSameIdArgs(line, convId) {
+function claudeSameIdArgs(line, convId, as = null) {
   if (!Array.isArray(line) || !UUID.test(String(convId || ''))) return null;
   const at = line.findIndex((a, i) => a === CLAUDE_RESUME_FLAG && line[i + 1] === convId); if (at < 0 || line.includes(CLAUDE_FORK_FLAG) || line.some((a) => String(a).split('=')[0] === CLAUDE_SESSION_ID_FLAG)) return null;
-  const out = line.slice(); out[at] = CLAUDE_SESSION_ID_FLAG; return out;
+  const out = line.slice(), { model = '', effort = '', over = false } = as || {}; out[at] = CLAUDE_SESSION_ID_FLAG;
+  let i = at + 2; if (out[i] === '--name') i += 2;
+  if (model) { out.splice(i, over && out[i] === '--model' ? 2 : 0, '--model', String(model)); i += 2; } else if (over && out[i] === '--model') i += 2;
+  if (out[i] === '--permission-mode') i += 2;
+  if (effort) out.splice(i, 0, '--effort', effort === 'ultracode' ? 'xhigh' : String(effort));
+  if (effort === 'ultracode') {   // (a mode of its own beside that level, a word of the settings: src/adapters/claude-code.js. A person's own settings FILE governs, there as here)
+    const s = out.indexOf('--settings', i), end = at + flagsEnd(out.slice(at)); if (s < 0 || s >= end) out.splice(i + 2, 0, '--settings', '{"ultracode":true}');
+    else { let o = null; try { o = JSON.parse(out[s + 1]); } catch { o = null; } if (o && typeof o === 'object' && !Array.isArray(o)) out[s + 1] = JSON.stringify({ ...o, ultracode: true }); }
+  }
+  return out;
 }
 const asksOk = (a) => !!a && typeof a === 'object' && ['rules', 'modes', 'allow'].every((k) => Array.isArray(a[k]) && a[k].length <= 512 && a[k].every((x) => typeof x === 'string' && x.length <= 200 && !/[\r\n]/.test(x)));
 /** (row B-4b24: what stood behind the start's flags goes on behind the restart's, as it was typed) */

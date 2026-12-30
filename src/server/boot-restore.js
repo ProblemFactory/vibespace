@@ -488,7 +488,7 @@ function sessionFromMeta(meta, transportFacts) {
     _cacheFact: meta.cacheFact && typeof meta.cacheFact === 'object' && !Array.isArray(meta.cacheFact) ? meta.cacheFact : null,
     _compactedAt: Number(meta.compactedAt) > 0 ? Number(meta.compactedAt) : null,
     _browserWent: Array.isArray(meta.browserWent) && meta.browserWent.length ? meta.browserWent : null, _browserKey: meta.browserKey || null, _browserKeyOwed: (!meta.browserKey && meta.browserKeyOwed) || null, _browserVariant: meta.browserVariant || null, _browserProfileId: meta.browserProfileId || null, _browserPinOrigin: meta.browserPinOrigin || null, _browserPinOwed: meta.browserPinOwed && typeof meta.browserPinOwed === 'object' && !Array.isArray(meta.browserPinOwed) ? meta.browserPinOwed : null, _browserEnv: Array.isArray(meta.browserEnv) ? meta.browserEnv : null, _browserProfileActive: typeof meta.browserProfileActive === 'string' ? meta.browserProfileActive : null, _browserCap: Number.isInteger(meta.browserCap) ? meta.browserCap : null, _channelTouches: Array.isArray(meta.channelTouches) ? meta.channelTouches : null, _groupCards: Array.isArray(meta.groupCards) ? meta.groupCards : null,
-    _unsaid: meta.unsaid === true,   // row B-853f: nobody has said a word in the conversation that it began
+    _unsaid: meta.unsaid === true || meta.unsaid === 'resumed',   // row B-853f: nobody has said a word in the conversation that it began
     ...restoreMarks(meta.seenMarks, BUILD_VERSION), // B-86d3: the seen marks (groups' instants + folder digests + lite diff snapshots, the preamble hash, the intros' build) — a restart re-sends only what changed
     ...transportFacts,
   };

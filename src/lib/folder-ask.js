@@ -104,6 +104,13 @@ export function saidIn(view) {
   if (view._teleported || view._windowStart > 0 || its.some((m) => m.role === 'assistant' || !OPEN_YET.includes(m.queueState))) return 'said';
   return its.length || view._waits?.has?.() || [...(view._chatInput?._sentAwaiting?.values?.() || [])].some((p) => p && !p.action) ? 'waits' : 'none';
 }
+/** …AND A RESTART OF A CHAT WHOSE FIRST MESSAGE HAS NOT REACHED ITS AGENT (row B-853f, r19555): the program writes a conversation down with that message, so the chat would come back empty and the message be gone without a word. It is said, and nothing ends. Whoever
+ *  presses again while it still waits has read that, and the chat is started again: one that hangs there has no other way on → is the press held back */
+const TOLD_MS = 60000;
+export function holdsRestart(view, now = Date.now()) {
+  if (!view || saidIn(view) !== 'waits' || now - (view._waitsTold || 0) < TOLD_MS) return false;
+  view._waitsTold = now; showToast(t('Your message has not reached the agent yet. Press again once it has.'), { type: 'error' }); return true;
+}
 /** …and the words there that no program has: of a message of the person's that was not delivered, and what stands in the box */
 function unsent(view) {
   const box = view._chatInput?._textarea?.value || '', lost = (view._messages || []).filter((m) => m && m.role === 'user' && m.queueState === 'undelivered' && personRow(m).person).map(wordsOfMessage).filter((w) => w.trim() && !box.includes(w)); return [...lost, ...(box ? [box] : [])].join('\n\n');

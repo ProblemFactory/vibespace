@@ -242,7 +242,7 @@ const parentShellFn = () => `vs_up() { sed -n 's/^.*) [^ ]* \\([0-9]*\\) .*/\\1/
 
 /** THE writer sweep's harness-neutral pieces. The per-harness HOLDER legs
  *  (which fds / lock files / argv name a writer of THIS conversation) are the
- *  descriptor's `store.writerSweep(rid, shq, {protectSids, otherSids, protectPids})` — claude and
+ *  descriptor's `store.writerSweep(rid, shq, {protectSids, otherSids, protectPids, empty})` — claude and
  *  codex each compose their script from these pieces in their own file
  *  (src/harnesses/claude.js, codex.js); this module never branches on a
  *  harness id. `sweepSharedLegs()` = the daemon pipe-session-meta and keeper

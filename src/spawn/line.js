@@ -267,13 +267,16 @@ const endWaitOf = (data, ws, machine) => ({
 const endWaited = (data) => endsBy.has(data);
 
 /** row B-853f, one for every road: `line` is the resume of a conversation in which nobody ever said a word, as far as this hub knows, and `r` what the look before it answered (`empty`: nobody runs it on that machine any more, and `file`: has it one there). None: it becomes its start
- *  under the same id, in that very list, for every road of a ladder reads that one. There is one: somebody spoke whom this hub did not hear. Not known: the resume as ever → was it turned */
+ *  under the same id, in that very list, for every road of a ladder reads that one. There is one: somebody spoke whom this hub did not hear. Not known: the resume as ever → was it turned.
+ *  AND A START NAMES ITS MODEL AND ITS EFFORT, which a resume leaves to the program's own record (`data._anew`, src/ws-create.js): from here on the frame, the window and its record have them, as behind any other start */
 function startsAnew({ id, data, SP, session }, line, r) {
   if (!session || !r || !r.file) return false;
   if (r.file === 'there') { session._unsaid = false; return false; }
-  const cid = String(data.resumeId), words = r.file === 'none' && typeof SP.sameIdArgs === 'function' ? SP.sameIdArgs(line, cid) : null; if (!words) return false;
+  const cid = String(data.resumeId), as = data._anew || {}, words = r.file === 'none' && typeof SP.sameIdArgs === 'function' ? SP.sameIdArgs(line, cid, { ...as, over: !!data.model }) : null; if (!words) return false;
   line.splice(0, line.length, ...words); require('../server/conversation-ops.js').beginsAgain(session, cid);
-  console.log(`[session] ${id}: nothing was said yet in ${cid.slice(0, 8)}, so it is started under the same id`); return true;
+  if (as.model) { data.model = as.model; data._modelOrigin = as.modelOrigin; Object.assign(session, { _modelOrigin: as.modelOrigin, _spawnContext: require('../lock-context.js').contextOf(as.model) }); }
+  if (as.effort) { data.effort = as.effort; data._effortOrigin = as.effortOrigin; Object.assign(session, { _effort: as.effort, _effortOrigin: as.effortOrigin }); }
+  console.log(`[session] ${id}: nothing was said yet in ${cid.slice(0, 8)}, so it is started under the same id${as.model ? `, on ${as.model}` : ''}${as.effort ? `, effort ${as.effort}` : ''}`); return true;
 }
 
 module.exports = { startsAnew, sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad, heldLoginCard, pairedLoginCard, defaultThereCard, loginThereCard, HELD_RUNS, runStandsCard, endAskedOf, wayBackOf, asksRun, goesInto, onThatLogin, paysThere, runVerdict, endUnheard, lookUnheard, sweptByThen, sweepUnrun, TOOLS_NOT_THERE, toolsNotLet, toolsUnlaid, warnStart, startWarning, pressedBy, startedBy, pressed, terminalStands, lookBroke, endWaitOf, endWaited };

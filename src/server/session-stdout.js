@@ -699,7 +699,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // …and not by a run that a TYPED flag began (row B-eccc, conversation-ops `typedRun`): it states its folder itself. Where nothing says that its program had that conversation, its end is kept as nobody's last run either (`neverHad`, below), or the next Resume would go by that folder and that account
     const { typedRun } = require('./conversation-ops.js'), saysNone = exitReason === 'no_conversation' || /No conversation found with session ID/.test(lastOut);
     const lost = saysNone && typedRun.lost(session), neverHad = lost || typedRun.unproven(session);   // (`lost`: its program knows no such conversation; what its start had to note goes)
-    if (saysNone && !lost && !typedRun.is(session) && !session._unsaid) {   // (row B-853f: one without a word has no file yet, and its next start asks for one)
+    if (saysNone && !lost && !typedRun.is(session) && session._unsaid !== 'resumed') {   // (row B-853f: not behind a look that did answer, and a start under its own id that its program refused: the next one asks that machine again. Where the look did not answer, each further resume would end like this one)
       const cid = session.claudeSessionId || session.backendSessionId;
       if (cid) {
         noConvoRef.map.set(cid, Date.now());
