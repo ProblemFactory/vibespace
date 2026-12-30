@@ -146,14 +146,19 @@ function world({ S, M, mods = { AccountManager, engMod }, ledger = null, todos =
   const sessions = new Map();
   if (triesHeld) fs.mkdirSync(path.join(dataDir, 'reset-credit-tries.json'));   // a folder in the attempts file's place: held at the start, read again at each round
   const app = { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} };
-  const eng = mods.engMod.create({
+  // NO ROUND BEGINS BY ITSELF: what the engine arms for later as it is made (its 30-second pass, its sweeps) runs nothing here; a leg asks for the pass (`E._poolPass()`). This suite makes a hundred of these
+  // engines, and the first pass of one reads ahead whatever this whole process has asked, the files of another leg's world too: where half a minute had gone by it came into the middle of a leg that counts
+  // reads, and one look was eighteen of them
+  const armers = { setInterval: globalThis.setInterval, setTimeout: globalThis.setTimeout }; let eng;
+  for (const [k, arm] of Object.entries(armers)) globalThis[k] = (fn, ms, ...a) => arm(ms >= 1000 ? () => { } : fn, ms, ...a);
+  try { eng = mods.engMod.create({
     app, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions,
     wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice() { },
     serverSetting: () => undefined, getAccounts: () => am, getHosts: () => null, getUsageHistory: () => ledger,
     recordUsageAttribution() { }, adapterRegistry: { get() { return null; } },
     getAutoResume: () => null, getQuotaProbe: () => null, getUserTodos: todos || (() => null),
     memberAnswerFor: answer ? answer.create({ activeSessions: sessions, accounts: am, usageHistory: { recordAttribution() { } } }).memberAnswerFor : null,
-  });
+  }); } finally { Object.assign(globalThis, armers); }
   for (let k = 0; k < S; k++) {
     const sid = 'conv-' + k;
     sessions.set(sid, { backend: 'claude', mode: 'chat', _webuiId: sid, claudeSessionId: 'cid-' + k, _accountId: P, _servedModel: 'claude-fable-5', _servedModelAt: Date.now(), _isStreaming: false, _turnState: 'idle', pty: { write() { } }, name: sid });
