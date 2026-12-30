@@ -99,7 +99,8 @@
 //      patched copy writes into the cwd.
 //   §PIC / §DLG (lane window-frames, 2026-12-29, the owner's ask on an agent's report): a program NOBODY HAS LOOKED AT is seen by
 //      its holder — the main's corral mapped (and put around its window) before the plan, only while the lease and the share stand,
-//      never on a display the app does not own; RED = the law before it. ONE PICTURE IS QUICK — the saver asks the library for
+//      never on a display the app does not own; RED = the law before it. A STREAM (§5's two legs; the rest is test-window-stream) is judged
+//      again after its first picture, and stops with a takeover. ONE PICTURE IS QUICK — the saver asks the library for
 //      level 1, a picture over PICTURE_MAX goes the flat road or as a JPEG (never where the caller named a .png); RED = level 6.
 // No fixed display, no fixed port, no fixed /tmp name (scripts/scratch.mjs).
 // Run: node scripts/test-window-targets.mjs
@@ -1392,11 +1393,13 @@ console.log('§4 the engine over a fake keeper + the routes');
       const fakeFf = path.join(dir, 'fake-ffmpeg.sh'); fs.writeFileSync(fakeFf, '#!/bin/sh\nfor a; do last="$a"; done\nprintf png > "$last"\n'); fs.chmodSync(fakeFf, 0o755);
       const DESKM = require('../src/window-desktop.js');
       let subSeq = 0;
+      // lane window-frames: a stream's process stood in for — its first picture is a named await, as a grab is (its own suite: test-window-stream)
+      const streamD = { folder: async () => ({ ok: true, dir: path.join(dir, 'stream-mem') }), sweep: async () => ({}), start: () => { let gone = null; return { gone: new Promise((r) => { gone = r; }), plan() { }, end() { acts.push('stream-over'); gone({ pictures: 3, why: 'asked' }); }, ready: step('firstPicture').then(() => ({ ok: true, w: 10, h: 10 })) }; } };
       const mkD = (M, sub, extra = {}) => M.create({ keeper: keeperD, dataDir: path.join(dir, sub), env: () => ({}), activeSessions: sessD, wt: wtD, bins: { xdotool: '/bin/true' }, log: { warn() { }, log() { } }, now: () => Date.now() + shiftD, groupsOf: (s0, id) => { if (groupsThrow) throw new Error('EIO task-groups.json (test)'); return groupsD[id] || []; }, modeProbeMs: 400, ...extra });
       /** the three engines a module is judged with: this machine's windows, one whose keeper names its windows, the tier-3 class */
       const enginesOf = (M, tag) => {
         const sub = `race-${tag}-${++subSeq}`;
-        return { sub, plain: mkD(M, sub), win: mkD(M, sub + '-w', { keeper: keeperW }), desk: mkD(M, sub + '-d', { serverSetting: (k) => (k === DESKM.SETTING_KEY ? deskOn : undefined), userEnv: () => ({ PATH: process.env.PATH, DISPLAY: ':1', XDG_SESSION_TYPE: 'x11' }), bins: { xdotool: fakeXdoD, ffmpeg: fakeFf, gdbus: null } }) };
+        return { sub, plain: mkD(M, sub), win: mkD(M, sub + '-w', { keeper: keeperW, streamParts: streamD }), desk: mkD(M, sub + '-d', { serverSetting: (k) => (k === DESKM.SETTING_KEY ? deskOn : undefined), userEnv: () => ({ PATH: process.env.PATH, DISPLAY: ':1', XDG_SESSION_TYPE: 'x11' }), bins: { xdotool: fakeXdoD, ffmpeg: fakeFf, gdbus: null } }) };
       };
       const fD = { sessionId: 's1', session: sessD.get('s1'), browserKey: null, name: 'alpha' };
       const P = { kind: 'session', id: 's1' }, PG = { kind: 'group', id: 'task-race' };
@@ -1447,6 +1450,8 @@ console.log('§4 the engine over a fake keeper + the routes');
         { name: '…a revoke DURING the focus ⇒ not_exposed, no keys after it (r2 M1)', prep: { mode: 'tree', refs: true }, at: 'focusNode', user: 'revoke', run: (E) => E.act('da-race', fD, { verb: 'type', ref: '@e3', text: 'hello' }), want: (o) => o.code === 'not_exposed' && !o.acts.includes('type-keys') },
         { name: 'screenshot (the display grab): a revoke during the grab ⇒ not_exposed, the image DELETED', prep: { mode: 'pixels' }, at: 'screenshotDisplay', user: 'revoke', run: (E) => E.screenshot('da-race', fD), want: (o) => o.code === 'not_exposed' && o.shotsAfter === o.shotsBefore },
         { name: 'screenshot (the app\'s own windows, a keeper that names them): a revoke during the window grab ⇒ not_exposed, the image DELETED (r2 M1)', engine: 'win', prep: { mode: 'pixels' }, at: 'windowShot', user: 'revoke', run: (E) => E.screenshot('da-race', fD), want: (o) => o.code === 'not_exposed' && o.shotsAfter === o.shotsBefore },
+        { name: 'lane window-frames: a STREAM, a revoke while its first picture is taken ⇒ not_exposed, its process ended, nothing handed over', engine: 'win', prep: { mode: 'pixels' }, at: 'firstPicture', user: 'revoke', run: (E) => E.stream('da-race', fD, {}), want: (o) => o.code === 'not_exposed' && !o.answered && o.acts.includes('stream-over') },
+        { name: '…a TAKEOVER while it runs ⇒ its pictures stop in that same turn, and the end says window_paused', engine: 'win', prep: { mode: 'pixels' }, at: 'firstPicture', delayMs: 30, user: 'takeover', run: async (E) => { const r = await E.stream('da-race', fD, {}); const end = await Promise.race([r.done, sleep(400).then(() => ({ code: 'still running' }))]); r.stop(); throw Object.assign(new Error('the end'), { code: end.code }); }, want: (o) => o.code === 'window_paused' && o.acts.includes('stream-over') },
         { name: 'lane window-frames: a program nobody has looked at — a REVOKE while its window list is read ⇒ not_exposed, NOTHING mapped on its display', engine: 'win', unseen: true, prep: { mode: 'pixels' }, at: 'windows', user: 'revoke', run: (E) => E.screenshot('da-race', fD), want: (o) => o.code === 'not_exposed' && o.acts.length === 0 && o.shotsAfter === o.shotsBefore },
         { name: 'lane window-frames: …a TAKEOVER while the list is read for a key ⇒ window_paused, nothing mapped, no key', engine: 'win', unseen: true, prep: { mode: 'pixels' }, at: 'windows', user: 'takeover', run: (E) => E.act('da-race', fD, { verb: 'key', chord: 'Return' }), want: (o) => o.code === 'window_paused' && o.acts.length === 0 },
         { name: 'lane window-frames: …the same on the window\'s OWN handle ⇒ window_paused by that name (never a word about the window list), nothing mapped', engine: 'win', unseen: true, prep: { mode: 'pixels' }, at: 'windows', user: 'takeover', run: (E) => E.screenshot('da-race.w7', fD), want: (o) => o.code === 'window_paused' && o.acts.length === 0 },
@@ -1983,8 +1988,8 @@ console.log('§DLG an app\'s dialog is part of its window — the plan, the snap
   } catch (e) { fail++; console.error('  ✗ §DLG engine threw:', e.stack || e.message); }
 }
 
-// ── lane window-frames (2026-12-29; an agent's report the owner asked about: right after a program was started, before he had
-// looked at it once, `screenshot` answered window_not_visible) ──────────────────────────────────────────────────────────────
+// ── lane window-frames (2026-12-29; an agent's report the owner asked about: right after a program was started, before anybody
+// had looked at it once, `screenshot` answered window_not_visible) ──────────────────────────────────────────────────────────────
 console.log('§NEV a program nobody has looked at yet is seen by the agent that holds it');
 {
   const SRCN = fs.readFileSync(require.resolve('../src/server/window-targets-engine.js'), 'utf8');

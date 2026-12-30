@@ -1,0 +1,227 @@
+#!/usr/bin/env node
+// test-window-stream — A WINDOW STREAMED TO THE AGENT THAT HOLDS IT (`vibespace-window stream`, lane window-frames; the owner's ask of
+// 2026-12-29: «can the window's content not be streamed? must it be a screenshot?»). FAST: the real window engine, its route and the shipped
+// command over a stand-in for the process that takes the pictures (scripts/fixtures/window-stream-standin.cjs), no display. The real
+// process on a real xpra: test-window-dialog's last leg.
+//   ① WHAT MAY BE ASKED: the words of a request, each refused by its own name; the region inside the window
+//   ② WHERE THE PICTURES STAND: memory proven, never a disk; the user's runtime folder first; 0700; a planted name is passed over
+//   ③ THE FILE: one table of its head (the module, the command's mirror, the helper); a reader never has a torn picture (the
+//      helper's own writer in python, the command's own reader); the end leaves nothing to a reader that still has it open
+//   ④ ON STDOUT: whole JPEGs one behind the other, bare frames in the order asked, nothing between them; one line at the start and at each
+//      change of size; the point of a cut and smaller picture is mapped back by the line's numbers; --for; --info; --times
+//   ⑤ --shared: a link to the file in memory while it runs, gone after; what stands there already is never written over
+//   ⑥ THE PERSON'S WORD, AT ONCE: a takeover, a revoke, a group left, a store that cannot be read, a detach, the vault's typing: the
+//      process is told in that turn, the command exits 4 with the reason, and a reader that stands still does not hold it up
+//   ⑦ EVERY OTHER END: the command killed, the helper dead (its files swept), deaf (killed), the program gone, its window gone; the hub's end
+//   ⑧ ONE a window, three on a machine; refused by name: another machine's agent, the user's own desktop, a region outside
+//   ⑨ WHAT IS SAID: the lease's mark for the person, one line at the start and one at the end of the audit, with the count
+// RED CONTROL = a copy of the product with that one line cut.
+import { scratchDir, anchored } from './scratch.mjs';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
+import { checker } from './lib/check.mjs';
+import { heldEnds, armEnds } from './lib/held-ends.mjs';
+
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const { ok, report } = checker();
+const DIR = scratchDir('window-stream'), MUT = mutantCopies('window-stream', REPO);
+const { endOwn, endRest } = heldEnds((name, answer) => ok(false, name, answer)), KIDS = [];
+armEnds(() => { for (const [c, what] of KIDS) if (c.exitCode === null && c.signalCode === null) endOwn(c, what); });
+const SRC = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+const S = require('../src/window-stream.js'), ENGINE = require('../src/server/window-targets-engine.js'), ROUTES = require('../src/routes/window-targets.js'), GH = require('../src/server/groups-hold.js');
+const CLI_SRC = SRC('data/bin/vibespace-window'), HELPER_SRC = SRC('src/window-stream-helper.py');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (pred, ms = 6000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await pred()) return true; await sleep(5); } return !!(await pred()); };
+
+console.log('① what may be asked');
+{
+  const a = S.askOf({});
+  ok(a.ok && a.ask.format === 'mjpeg' && a.ask.form === 'jpeg' && a.ask.fps === 30 && a.ask.region === null && a.ask.maxSide === null && a.ask.forMs === null, 'nothing said: whole JPEGs, 30 a second, the whole window, until it is ended', a);
+  const b = S.askOf({ format: 'rgb', fps: '60', region: '10,20,300,200', maxSide: '640', forSeconds: '2.5', quality: '70' });
+  ok(b.ok && b.ask.form === 'bare' && b.ask.fps === 60 && b.ask.region.join() === '10,20,300,200' && b.ask.maxSide === 640 && b.ask.forMs === 2500 && b.ask.quality === 70, '…and every word of a request, as the command hands them (text)', b);
+  const bad = [[{ format: 'mp4' }, /--format/], [{ format: 'constructor' }, /--format/], [{ fps: 0 }, /--fps/], [{ fps: 61 }, /--fps/], [{ fps: 'fast' }, /--fps/], [{ quality: 96 }, /--quality/], [{ maxSide: 8 }, /--max-side/], [{ region: '1,2,3' }, /--region/], [{ region: '-1,0,10,10' }, /--region/], [{ region: '0,0,0,10' }, /--region/], [{ forSeconds: 0 }, /--for/], [{ forSeconds: 'x' }, /--for/], [{ forSeconds: 9e9 }, /--for/]];
+  ok(bad.every(([q, re]) => { const r = S.askOf(q); return !r.ok && r.code === 'bad-request' && re.test(r.why); }), 'a word at fault is refused by its own name', bad.map(([q]) => S.askOf(q).why || q));
+  ok(S.regionOutside([0, 0, 100, 50], { w: 100, h: 50 }) === null && /100x50/.test(S.regionOutside([1, 0, 100, 50], { w: 100, h: 50 })) && S.regionOutside(null, { w: 1, h: 1 }) === null, 'a region stands inside the window, or its refusal names both');
+  let threw = null; try { S.refuse('nope', ''); } catch (e) { threw = e; }
+  ok(!!threw && S.REFUSALS.every((c) => Number.isInteger(ROUTES.STATUS[c])), 'the refusals are a closed set, and the route has a status for each', S.REFUSALS.filter((c) => !ROUTES.STATUS[c]));
+}
+
+console.log('② where the pictures stand');
+{
+  ok(S.foldersFor({ env: { XDG_RUNTIME_DIR: '/run/user/7' }, uid: 7 }).join() === '/run/user/7,/dev/shm' && S.foldersFor({ env: { XDG_RUNTIME_DIR: 'x' }, uid: null }).join() === '/dev/shm', 'the user\'s runtime folder first, then /dev/shm; none twice, nothing that is no folder');
+  const tmpfs = 0x01021994, roots = ['disk', 'a', 'b'].map((n) => { const d = path.join(DIR, n); fs.mkdirSync(d); return d; }), statfs = async (p) => { if (/gone$/.test(p)) throw Object.assign(new Error('x'), { code: 'ENOENT' }); return { type: p === roots[0] ? 0xef53 : tmpfs }; };
+  fs.symlinkSync(roots[0], path.join(roots[1], 'vibespace-stream-0123456789ab'));
+  const r = await S.folderIn([path.join(DIR, 'gone'), ...roots], '0123456789ab', { statfs });
+  ok(r.ok && r.dir === path.join(roots[2], 'vibespace-stream-0123456789ab') && (fs.statSync(r.dir).mode & 0o777) === 0o700, 'a disk is passed over, so is a name somebody planted; the folder that is used is made 0700', r);
+  const no = await S.folderIn([roots[0]], '0123456789ab', { statfs });
+  ok(!no.ok && no.code === 'stream_no_memory' && no.why.includes(`${roots[0]}: a disk`) && /screenshot/.test(no.why) && !fs.readdirSync(roots[0]).length, 'no memory: refused by name, with what was tried and what to do; never a disk', no);
+}
+
+// the command's own reader, taken out of the shipped file (it ships alone)
+const readerOf = (src) => { const a = src.indexOf('const PIC = {'), b = src.indexOf('const STREAM_USAGE'); return new Function('fs', 'path', `${src.slice(a, b)}; return { PIC, STREAM_FILE_RE, openPictures, bareFrame };`)(fs, path); };
+const READER = readerOf(CLI_SRC), PY = spawnSync('python3', ['-c', 'import ctypes; ctypes.CDLL(None)'], { timeout: 5000 }).status === 0;
+
+console.log('③ the file');
+{
+  ok(JSON.stringify(READER.PIC) === JSON.stringify(S.HEAD), 'the command\'s table of the head is the module\'s own', [READER.PIC, S.HEAD]);
+  const H = S.HEAD, docs = [`0  "${H.MAGIC}"`, `${H.STATE} u32 state`, `${H.SEQUENCE} u64 SEQUENCE`, `${H.SLOTS} u32 slots`, `${H.HEAD_BYTES} u32 bytes of the head`, `${H.SLOT_BYTES} u64 bytes from one slot`, `${H.RECORDS} + ${H.RECORD}*i`];
+  ok(docs.every((w) => HELPER_SRC.includes(w)), '…and the one the helper describes', docs.filter((w) => !HELPER_SRC.includes(w)));
+  const names = [`/run/user/1000/vibespace-stream-0123456789ab/s-0123456789abcdef.pictures`];
+  ok(names.every((f) => S.NAME_RE.test(path.basename(f)) && READER.STREAM_FILE_RE.test(f)) && S.NAME_RE.test('s-0123456789abcdef.bell') && !S.NAME_RE.test('notes.txt'), 'the names of the files are one form: the hub\'s sweep, the command\'s link');
+  const w = 7, h = 5, buf = Buffer.allocUnsafeSlow(w * h * 4); for (let i = 0; i < buf.length; i++) buf[i] = (i * 37 + 11) & 255;
+  const want = (rgb) => { const o = []; for (let i = 0; i < w * h; i++) { const p = [buf[i * 4], buf[i * 4 + 1], buf[i * 4 + 2]]; o.push(...(rgb ? p.reverse() : p)); } return Buffer.from(o); }, wb = want(false), wr = want(true);
+  const got = (rgb) => READER.bareFrame({ w, h, buf: Buffer.from(buf.buffer.slice(0)) }, rgb, Buffer.allocUnsafeSlow(w * h * 3));
+  ok(got(false).equals(wb) && got(true).equals(wr), 'BGRX → bgr and rgb, a picture whose pixels are no multiple of four');
+  if (!PY) ok(true, 'SKIP: no python3 here — the helper\'s own writer is not read against the command\'s reader');
+  else {
+    // the helper's own writer: 4000 pictures of one colour each as fast as it can, in two sizes; the reader must never see two colours
+    const f = path.join(DIR, 's-aaaaaaaaaaaaaaaa.pictures'), bell = f.replace('.pictures', '.bell');
+    const code = `import importlib.util,sys,ctypes as C,time\ns=importlib.util.spec_from_file_location('h',${JSON.stringify(path.join(REPO, 'src/window-stream-helper.py'))}); h=importlib.util.module_from_spec(s); s.loader.exec_module(h)\np=h.Pictures(${JSON.stringify(f)},${JSON.stringify(bell)},3,1<<22)\nprint('UP',flush=True); sys.stdin.readline()\nfor i in range(1,4001):\n  w,hh=(320,180) if i%2 else (240,160)\n  a=p.slot(w*hh*4); C.memset(a,i&255,w*hh*4); p.put(w,hh,w*4,1,w*hh*4,1.0,0,0,time.time_ns())\n  if i%40==0: time.sleep(0.004)\nprint('ALL',flush=True); sys.stdin.readline(); p.empty(); print('EMPTY',flush=True); sys.stdin.readline()\n`;
+    const c = spawn('python3', ['-B', '-c', code], { stdio: ['pipe', 'pipe', 'inherit'] }); KIDS.push([c, 'the writer in python']); let out = ''; c.stdout.on('data', (d) => { out += d; });
+    ok(await until(() => /UP/.test(out)) && (fs.statSync(f).mode & 0o777) === 0o600 && (fs.statSync(bell).mode & 0o777) === 0o600, 'the helper makes its file 0600 and says nothing before a picture stands');
+    const pics = READER.openPictures(f), kept = fs.openSync(f, 'r'); ok(pics.newest(0) === null, '…no picture yet: the reader has none');
+    c.stdin.write('\n'); let last = 0, seen = 0, torn = 0, facts = 0;
+    const t0 = Date.now(); while (!/ALL/.test(out) && Date.now() - t0 < 8000) { for (let k = 0; k < 20; k++) { const p = pics.newest(last); if (!p) break; last = p.n; seen++; const v = p.n & 255, b = p.buf; if (b[0] !== v || b[p.bytes >> 1] !== v || b[p.bytes - 1] !== v) torn++; if (p.w * p.h * 4 !== p.bytes || p.w !== (p.n % 2 ? 320 : 240)) facts++; } await new Promise((r) => setImmediate(r)); }
+    const tail = pics.newest(last); if (tail) last = tail.n;
+    ok(seen > 100 && torn === 0 && facts === 0 && last === 4000, `a reader beside a writer that never waits: ${seen} pictures, none torn, each with its own size, the last one had`, { seen, torn, facts, last });
+    c.stdin.write('\n'); await until(() => /EMPTY/.test(out)); const all = Buffer.alloc(1 << 20); fs.readSync(kept, all, 0, all.length, 4096); const hd = Buffer.alloc(24); fs.readSync(kept, hd, 0, 24, 0);
+    ok(all.every((v) => v === 0) && hd.readBigUInt64LE(S.HEAD.SEQUENCE) === 0n && hd.readUInt32LE(S.HEAD.STATE) === S.HEAD.ENDED && !fs.existsSync(f) && !fs.existsSync(bell) && pics.newest(0) === null, 'at the end the pixels are gone under a reader that still has the file, the sequence is 0, the state «ended», the names gone');
+    c.stdin.end('\n'); await new Promise((r) => (c.exitCode !== null ? r() : c.on('close', r))); fs.closeSync(kept);
+  }
+}
+
+// ── a world: the real engine, route and command; the process that takes the pictures stood in for ────────────────────
+let worlds = 0;
+async function world({ engine = ENGINE, cli = path.join(REPO, 'data/bin/vibespace-window'), limits = null, groups = false } = {}) {
+  const base = path.join(DIR, `w${++worlds}`), mem = path.join(base, `vibespace-stream-${String(worlds).padStart(12, '0')}`), data = path.join(base, 'data'); fs.mkdirSync(mem, { recursive: true }); fs.mkdirSync(data);
+  const W = { base, mem, left: () => { try { return fs.readdirSync(mem); } catch { return []; } }, size: { w: 40, h: 30 }, live: true, casts: [], groupsThrow: false, inGroup: true };
+  const rec = (id) => ({ id, label: 'the app', exec: 'x', state: 'ready', display: ':98', pids: { app: 4242 }, backend: 'xpra', startedAt: 1 }), recs = ['da-1', 'da-2', 'da-3', 'da-4'].map(rec);
+  const sayings = (o) => fs.writeFileSync(path.join(base, 'do'), o); W.do = sayings; sayings('');
+  const keeper = { listApps: () => (W.live ? recs : []), get: (id) => (W.live ? recs.find((r) => r.id === id) || null : null), sessionPids: () => [4242], x11EnvFor: () => ({ PATH: process.env.PATH, STANDIN_DIR: base }), registry: () => [], windows: async () => ({ ok: true, windows: W.size ? [{ id: 7, title: 'the app', cls: 'app', x: 100, y: 50, ...W.size, mapped: true, frame: 8 }] : [] }) };
+  const sessions = new Map([['s1', { agentToken: 'vsst_aaaa', name: 'one', backend: 'claude', backendSessionId: 'c1' }], ['s2', { agentToken: 'vsst_bbbb', name: 'two', backend: 'claude', backendSessionId: 'c2', host: 'h9' }]]);
+  W.E = engine.create({ keeper, dataDir: data, env: () => ({ PATH: process.env.PATH, STANDIN_DIR: base }), activeSessions: sessions, broadcast: (m) => W.casts.push(m), log: { warn() { }, log() { } }, groupsOf: () => { if (W.groupsThrow) throw new Error('EIO (test)'); return W.inGroup ? ['task-1'] : []; },
+    streamParts: { python: process.execPath, helper: path.join(REPO, 'scripts/fixtures/window-stream-standin.cjs'), folder: async () => { fs.mkdirSync(mem, { recursive: true }); return { ok: true, dir: mem }; }, ...(limits ? { limits } : {}) } });
+  W.E.boot(); for (const r of recs) { W.E.grantReach(r.id, groups ? { kind: 'group', id: 'task-1' } : { kind: 'session', id: 's1' }); W.E.setShareMode(r.id, 'pixels'); W.E.attach(r.id, W.E.factsForToken('vsst_aaaa')); }
+  W.facts = W.E.factsForToken('vsst_aaaa');
+  const express = require('express'), app = express(); app.use(express.json(), (_q, _r, go) => { ROUTES.setup({ engine: W.E }); go(); }, ROUTES.router);   // (the routes know one engine: each world's own, at each request)
+  W.server = http.createServer(app); await new Promise((r) => W.server.listen(0, '127.0.0.1', r));
+  W.cli = (args, { token = 'vsst_aaaa' } = {}) => { const c = spawn(process.execPath, [cli, 'stream', ...args], { cwd: base, env: { PATH: process.env.PATH, HOME: base, TMPDIR: base, VIBESPACE_SESSION_CWD: base, VIBESPACE_API: `http://127.0.0.1:${W.server.address().port}`, VIBESPACE_SESSION_TOKEN: token }, stdio: ['ignore', 'pipe', 'pipe'] }); KIDS.push([c, 'a command']); c.out = []; c.err = ''; c.stdout.on('data', (d) => c.out.push(d)); c.stderr.on('data', (d) => { c.err += d; }); c.over = new Promise((r) => c.on('close', (code, sig) => { r({ code, sig, at: Date.now(), out: Buffer.concat(c.out), err: c.err, lines: c.err.split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l)) }); })); return c; };
+  W.begun = (c) => until(() => /"stream"/.test(c.err));
+  W.heard = () => { try { return fs.readFileSync(path.join(base, 'heard'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)); } catch { return []; } };
+  W.audit = async () => { await W.E.auditWritten(); return fs.readFileSync(W.E.auditFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => /^stream/.test(l.verb)); };
+  W.close = () => { W.E.shutdown(); W.server.closeAllConnections?.(); W.server.close(); };
+  return W;
+}
+const W = await world();
+
+console.log('④ on stdout');
+{
+  const m = await W.cli(['da-1', '--fps', '60', '--for', '0.6']).over, want = 40 * 30 + 4; let whole = m.out.length % want === 0, n = 0;
+  for (let i = 0; i + want <= m.out.length; i += want, n++) whole = whole && m.out[i] === 0xff && m.out[i + 1] === 0xd8 && m.out[i + want - 1] === 0xd9 && m.out.subarray(i + 2, i + want - 2).every((v) => v === m.out[i + 2]);
+  ok(m.code === 0 && whole && n > 10, `--for: ends by itself, exit 0; ${n} whole JPEGs one behind the other and nothing between them`, { code: m.code, bytes: m.out.length, err: m.err });
+  ok(m.lines.length === 2 && m.lines[0].w === 40 && m.lines[0].h === 30 && m.lines[0].format === 'mjpeg' && m.lines[0].scale === 1 && m.lines[0].time_ns > 1e18 && m.lines[1].ended === 'as asked' && m.lines[1].sent === n, 'one line says what they are, before the first; one the end', m.lines);
+  const info = path.join(W.base, 'info.jsonl'), b = await W.cli(['da-1', '--format', 'bgr', '--fps', '60', '--for', '0.4', '--region', '4,6,32,20', '--max-side', '16', '--info', info, '--times']).over, lines = fs.readFileSync(info, 'utf8').trim().split('\n').map((l) => JSON.parse(l)), L = lines[0];
+  ok(b.code === 0 && L.w === 16 && L.h === 10 && L.bytes === 480 && b.out.length > 0 && b.out.length % 480 === 0 && b.out.subarray(0, 480).every((v) => v === b.out[0]), '--format bgr: bare frames of w*h*3 bytes, the size in the line', { L, len: b.out.length });
+  ok(L.x + 4 / L.scale === 12 && L.y + 2 / L.scale === 10, 'a point of the cut, smaller picture back in the screenshot: x + px/scale', L);
+  ok(b.err.trim() === '' && lines.filter((l) => l.picture && !l.stream).length >= 5, '--info: the lines go to that file, none to stderr; --times: one a picture', [b.err, lines.length]);
+  const c = W.cli(['da-1', '--fps', '60', '--format', 'rgb']); await W.begun(c); W.size = { w: 60, h: 44 }; W.do('changed'); await until(() => (c.err.match(/"stream"/g) || []).length === 2); c.kill('SIGTERM'); const r = await c.over; W.do('');
+  ok(r.code === 0 && r.lines[1].w === 60 && r.lines[1].h === 44 && r.lines[1].bytes === 60 * 44 * 3 && r.lines[1].picture > 1 && W.heard().filter((q) => q.plan && !q.file).length === 1, 'the window grows: its windows are read again, a second line says the new size and at which picture; ended by a signal: exit 0', r.lines);
+  W.size = { w: 40, h: 30 };
+  const p = W.cli(['da-1', '--format', 'bgr']); await W.begun(p); await until(() => p.out.length > 1); p.stdout.destroy(); const pr = await p.over;
+  ok(pr.code === 0 && await until(() => W.E.leaseOf('da-1').streaming === 0), 'its reader closes the pipe: the end as asked, exit 0, the process gone with it', pr.err);
+}
+
+console.log('⑤ --shared');
+{
+  const f = path.join(W.base, 'live.frames'), c = W.cli(['da-1', '--shared', 'live.frames', '--fps', '60']); await W.begun(c);
+  const to = fs.readlinkSync(f), pics = READER.openPictures(to); await until(() => (pics.newest(0) || { n: 0 }).n > 3); const p = pics.newest(0);
+  ok(path.dirname(to) === W.mem && p.n > 3 && p.buf[0] === (p.n & 255) && p.buf[p.bytes - 1] === (p.n & 255) && c.out.length === 0, 'the name is a link into the folder in memory (under the session\'s folder when it is relative); the newest picture, whole', [to, p && p.n]);
+  c.kill('SIGTERM'); const r = await c.over;
+  ok(r.code === 0 && fs.lstatSync(f, { throwIfNoEntry: false }) === undefined && await until(() => W.left().length === 0), '…and both are gone after it', r.err);
+  fs.writeFileSync(f, 'mine'); const no = await W.cli(['da-1', '--shared', f]).over;
+  ok(no.code === 1 && /\[out_unusable\]/.test(no.err) && fs.readFileSync(f, 'utf8') === 'mine', 'what stands there already is somebody\'s: refused by name, untouched, nothing asked of the hub', no.err); fs.unlinkSync(f);
+  fs.symlinkSync(`${W.mem}/s-00000000000000aa.pictures`, f); const again = await W.cli(['da-1', '--shared', f, '--for', '0.2']).over;
+  ok(again.code === 0, 'the dead link of a stream that was killed is no obstacle', again.err);
+  const two = await W.cli(['da-1', '--shared', f, '--format', 'bgr']).over; ok(two.code === 2, '--shared and --format: a usage error, exit 2', two.err);
+}
+
+console.log('⑥ the person\'s word, at once');
+{
+  const facts = W.facts, cut = async (w, act, args = ['--format', 'bgr']) => { const c = w.cli(['da-1', ...args]); await w.begun(c); const at = Date.now(), before = w.heard().length; await act(c); const told = await until(() => w.heard().slice(before).some((q) => q.end), 150), r = await c.over; return { ...r, ms: r.at - at, told, left: w.left() }; };
+  const is = (r, code, w = W) => r.code === 4 && r.err.includes(`[${code}]`) && r.told && r.ms < 1000 && r.left.length === 0 && r.lines.at(-1).ended === code && w.E.leaseOf('da-1')?.streaming !== 1;
+  const back = () => { W.E.grantReach('da-1', { kind: 'session', id: 's1' }); W.E.attach('da-1', facts); };
+  let r = await cut(W, () => W.E.takeover({ handle: 'da-1', viewerId: 'v1' }));
+  ok(is(r, 'window_paused') && /the user took da-1 over/.test(r.err) && !/did NOT run/.test(r.err), 'a takeover: window_paused, exit 4, in its own words (nothing about a command that «did not run»)', r);
+  const none = await W.cli(['da-1']).over; ok(none.code === 1 && /\[window_paused\]/.test(none.err), '…and none is started while the user drives', none.err);
+  W.E.handback({ handle: 'da-1', viewerId: 'v1' });
+  r = await cut(W, () => W.E.revokeReach('da-1', { kind: 'session', id: 's1' })); ok(is(r, 'not_exposed'), 'the share is taken back: not_exposed', r); back();
+  r = await cut(W, () => W.E.detach('da-1', facts)); ok(is(r, 'not_attached'), 'the lease is given up: not_attached', r); back();
+  let settled = null; r = await cut(W, async () => { await W.E.fillSpanStart('da-1', { purpose: 'wf-1' }); settled = W.heard().at(-1); }); ok(is(r, 'window_paused') && (settled.end === true || settled.stdin === 'closed') && /vault/.test(r.err), 'the vault types: the pictures have stopped before the first key may go', [r.err, settled]); W.E.fillSpanEnd('da-1', { purpose: 'wf-1' });
+  // a reader that stands still: the word reaches the command all the same, and it holds one picture, no more
+  W.size = { w: 1200, h: 800 };
+  const still = async (w) => { const c = w.cli(['da-1', '--format', 'bgr', '--fps', '60']); await w.begun(c); c.stdout.pause(); await sleep(150); const kb = () => Number(/VmRSS:\s+(\d+)/.exec(fs.readFileSync(`/proc/${c.pid}/status`, 'utf8'))[1]); const a = kb(); await sleep(500); const b = kb(), at = Date.now(); w.E.takeover({ handle: 'da-1', viewerId: 'v1' }); const e = await Promise.race([new Promise((q) => c.once('exit', (code) => q({ code, ms: Date.now() - at }))), sleep(700).then(() => null)]); if (!e) endOwn(c, 'the command'); c.stdout.resume(); await c.over; w.E.handback({ handle: 'da-1', viewerId: 'v1' }); return { e, grew: b - a, err: c.err }; };
+  const cutCli = MUT.write('data/bin/vibespace-window', anchored(CLI_SRC, 'out._handle.setBlocking(false);', ';', 'the pipe that waits'), 'waits'), Wr = await world({ cli: cutCli }); Wr.size = { w: 1200, h: 800 };
+  const [st, red] = await Promise.all([still(W), still(Wr)]); Wr.close(); W.size = { w: 40, h: 30 };
+  ok(st.e !== null && st.e.code === 4 && st.grew < 6000 && /\[window_paused\]/.test(st.err), 'a reader that stops: the command holds one picture (its memory stands), and the takeover ends it all the same', st);
+  ok(red.e === null, 'RED: with the pipe as every other verb has it, the word is held up behind the reader', red);
+  // a share by a Task Group: nothing of the holder's asks again, so the change of the store must
+  const G = await world({ groups: true });
+  r = await cut(G, () => { G.inGroup = false; GH.noteChange(); }); ok(is(r, 'not_exposed', G), 'the session leaves the Task Group that gave the window: not_exposed, with no verb of its own and no clock', r); G.inGroup = true; G.E.attach('da-1', G.facts);
+  r = await cut(G, () => { G.groupsThrow = true; GH.noteChange(); }); ok(is(r, 'reach_unreadable', G) && !!G.E.leaseOf('da-1'), 'whether it is shared cannot be read: the pictures stop (reach_unreadable), the lease is kept', r); G.groupsThrow = false; G.close();
+  const ESRC = SRC('src/server/window-targets-engine.js'), D = await world({ engine: MUT.load('src/server/window-targets-engine.js', anchored(ESRC, 'letGoByTeam(all); streams.rejudge();', 'letGoByTeam(all);', 'the store\'s word'), 'no-rejudge'), groups: true });
+  const N = await world({ engine: MUT.load('src/server/window-targets-engine.js', anchored(ESRC, '    streams.cut(handle, why);', '    ', 'the cut'), 'no-cut') }), dc = D.cli(['da-1']), nc = N.cli(['da-1']); await D.begun(dc); await N.begun(nc);
+  D.inGroup = false; GH.noteChange(); await sleep(30); N.E.takeover({ handle: 'da-1', viewerId: 'v1' }); const [goesOn, runs] = await Promise.all([dc, nc].map((c) => Promise.race([c.over, sleep(400).then(() => 'goes on')])));
+  ok(goesOn === 'goes on', 'RED: an engine that does not judge its streams at that change goes on showing the window', goesOn.err);
+  ok(runs === 'goes on', 'RED: without the cut in cancelActs a takeover leaves the pictures running', runs.err); D.close(); N.close(); await Promise.all([dc.over, nc.over]);
+}
+
+console.log('⑦ every other end');
+{
+  const c = W.cli(['da-1']); await W.begun(c); const before = W.heard().length; c.kill('SIGKILL'); await c.over;
+  ok(await until(() => W.heard().slice(before).some((q) => q.end) && W.left().length === 0 && W.E.leaseOf('da-1').streaming === 0), 'the command is killed: its connection was the stream\'s life, the process is told and gone, nothing is left');
+  const d = W.cli(['da-1']); await W.begun(d); W.do('die'); const dr = await d.over; W.do('');
+  ok(dr.code === 4 && /\[stream_failed\]/.test(dr.err) && W.left().length === 0 && W.heard().at(-1).sweep?.length === 2 && dr.lines.at(-1).pictures > 0, 'the process that takes the pictures dies with no word: stream_failed, and another empties and removes what it left', [dr.err, W.heard().at(-1)]);
+  const e = W.cli(['da-1']); await W.begun(e); W.do('deaf'); const at = Date.now(); W.E.takeover({ handle: 'da-1', viewerId: 'v1' }); const er = await e.over; W.do(''); W.E.handback({ handle: 'da-1', viewerId: 'v1' });
+  ok(er.code === 4 && /\[window_paused\]/.test(er.err) && W.left().length === 0 && er.at - at < 1000, `one that does not hear the end is killed, and swept: ${er.at - at} ms`, er.err);
+  const g = W.cli(['da-1']); await W.begun(g); W.do('display'); const gr = await g.over; W.do(''); ok(gr.code === 4 && /\[app_gone\]/.test(gr.err), 'its display went away: the program ended (app_gone)', gr.err);
+  const h = W.cli(['da-1']); await W.begun(h); W.size = null; W.live = false; W.do('changed'); const hr = await h.over; W.do(''); W.size = { w: 40, h: 30 }; W.live = true; ok(hr.code === 4 && /\[not-found\]/.test(hr.err) && /nothing is left to stream/.test(hr.err), 'the program ended while its display stands: not-found', hr.err);
+  W.E.attach('da-1', W.facts);
+  W.do('refuse'); const n = await W.cli(['da-1']).over; W.do(''); ok(n.code === 1 && /\[stream_no_room\]/.test(n.err) && n.out.length === 0 && (await W.cli(['da-1', '--for', '0.1']).over).code === 0, 'a process that cannot begin: refused by its own name, exit 1, nothing on stdout, the place free again', n.err);
+  const X = await world(), xc = X.cli(['da-1']); await X.begun(xc); X.close(); const xr = await xc.over; ok(await until(() => X.heard().some((q) => q.end || q.stdin === 'closed')) && xr.code === 3 && /restarted/.test(xr.err) && await until(() => !fs.existsSync(X.mem)), 'VibeSpace ends: the process hears it and empties its file, the command says so and exits', [xr.code, xr.err]);
+  fs.mkdirSync(W.mem, { recursive: true }); fs.writeFileSync(path.join(W.mem, 's-00000000000000bb.pictures'), ''); fs.writeFileSync(path.join(W.mem, 'notes.txt'), ''); const SE = require('../src/server/window-stream-engine.js').create({ dataDir: W.base, env: () => ({ PATH: process.env.PATH, STANDIN_DIR: W.base }), python: process.execPath, helper: path.join(REPO, 'scripts/fixtures/window-stream-standin.cjs'), folder: async () => ({ ok: true, dir: W.mem }) }); await SE.clean();
+  ok(fs.readdirSync(W.mem).join() === 'notes.txt', 'what a killed hub left is taken away at the next start; a file that is none of ours stays', fs.readdirSync(W.mem)); fs.unlinkSync(path.join(W.mem, 'notes.txt')); await SE.clean(); ok(!fs.existsSync(W.mem), '…and the folder goes with the last of them');
+}
+
+console.log('⑧ how many, and who not');
+{
+  const a = W.cli(['da-1']); await W.begun(a); const second = await W.cli(['da-1']).over;
+  ok(second.code === 1 && /\[stream_open\]/.test(second.err) && a.exitCode === null, 'a second stream of the same window: stream_open, the first goes on', second.err);
+  const b = W.cli(['da-2']), c = W.cli(['da-3']); await W.begun(b); await W.begun(c); const four = await W.cli(['da-4']).over;
+  ok(four.code === 1 && /\[stream_cap\]/.test(four.err) && ['da-1', 'da-2', 'da-3'].every((h) => four.err.includes(h)), 'a fourth on the machine: stream_cap, naming the three', four.err);
+  for (const x of [a, b, c]) x.kill('SIGTERM'); await Promise.all([a.over, b.over, c.over]);
+  W.E.grantReach('da-1', { kind: 'session', id: 's2' }); W.E.detach('da-1', W.facts); W.E.attach('da-1', W.E.factsForToken('vsst_bbbb')); const far = await W.cli(['da-1'], { token: 'vsst_bbbb' }).over;
+  ok(far.code === 1 && /\[stream_other_machine\]/.test(far.err) && /screenshot/.test(far.err), 'an agent on another machine than the window: refused by name, with the road it has', far.err); W.E.detach('da-1', W.E.factsForToken('vsst_bbbb')); W.E.attach('da-1', W.facts);
+  const out = await W.cli(['da-1', '--region', '30,0,20,20']).over; ok(out.code === 1 && /\[outside_window\]/.test(out.err) && /40x30/.test(out.err), 'a region that reaches out of the window: outside_window, naming both', out.err);
+  const md = await W.cli(['md-h1']).over; ok(md.code === 1 && /\[stream_other_machine\]/.test(md.err), 'a machine\'s desktop: refused by name', md.err);
+}
+
+console.log('⑨ what is said');
+{
+  const marks = () => W.casts.filter((m) => m.type === 'window-leases-updated').map((m) => m.leases.find((l) => l.handle === 'da-1')?.streaming), c = W.cli(['da-1', '--fps', '20']); await W.begun(c); const seen = marks().at(-1); await sleep(200); c.kill('SIGTERM'); await c.over; await until(() => marks().at(-1) === 0);
+  const after = marks().at(-1), A = (await W.audit()).slice(-2);
+  ok(seen > 0 && after === 0, 'every open page hears that the window is watched live, and that it is no more', [seen, after]);
+  ok(A[0].verb === 'stream' && A[0].ok === true && A[0].sessionId === 's1' && A[0].w === 40 && A[1].verb === 'stream-end' && A[1].pictures > 2 && A[1].seconds > 0 && A[1].why === 'its command ended', 'the audit: one line at the start, one at the end with how many pictures and how long', A);
+  const { windowStreamBadge } = await import('../src/lib/window-live-mode.js');
+  ok(/live/.test(windowStreamBadge({ leased: true, mode: 'watch', streaming: 5 }).short) && windowStreamBadge({ leased: true, mode: 'takeover', streaming: 5 }) === null && windowStreamBadge({ leased: true, mode: 'watch', streaming: 0 }) === null && windowStreamBadge({}) === null, 'the person\'s mark: a word more on the badge while it is watched, none while the user drives or nobody streams');
+  const man = SRC('docs/agent/window-manual.md'), use = CLI_SRC;
+  ok(['vibespace-window stream', '--shared', 'stream_open', 'stream_cap', 'exit code 4'].every((w) => man.includes(w)) && ['--shared <file>', 'exits 4'].every((w) => use.includes(w)) && man.includes(`m[${S.HEAD.SEQUENCE}:${S.HEAD.SEQUENCE + 8}]`) && man.includes(`${S.HEAD.RECORDS} + ${S.HEAD.RECORD} *`), 'the manual and the usage name the verb, its two ways and its exit; the manual\'s readers read this very head', null);
+}
+W.close();
+{ const r = await endRest(KIDS); ok(r.ok && r.stood.length === 0, `nothing this suite started runs on (${r.held} of its own)`, r); }
+for (const r of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 3, label: 'test-window-stream: ' })) ok(r.pass, r.name, r.detail);
+report();

@@ -163,7 +163,7 @@ import { windowMinForPane } from './window-min-size.js';
 import { registerWindowType, svgIcon16 } from './window-types.js';
 import { streamUrl } from './vnc-view.js';
 import { viewOf, STATUS_KIND } from './stream-views.js'; // rv-desktop-apps F-B4: the view of each stream kind — one line per kind there
-import { windowLiveMode, windowModeBadge, leaseTransition, newViewerId } from './window-live-mode.js';
+import { windowLiveMode, windowModeBadge, windowStreamBadge, leaseTransition, newViewerId } from './window-live-mode.js';
 import { paneState, paneSeated, RESUME_WAIT_MS } from '../desktop-viewers.js';
 import { exitCloseVerdict, outerCloseVerdict, OUTER_CLOSE_AGAIN_MS, scaleKnobs, scaleMenuModel, renderOf, relaunchPaneCss, relaunchVerdict } from '../desktop-fit.js';
 import { memoryText } from '../runaway-guard.js';
@@ -803,7 +803,7 @@ export function openDesktopApp(app, id, { syncId, wid = 0, title = '', intoChain
   const DESK_BAR_KEY = new Map([[originChip, 'origin'], [agentChip, 'agent'], [xSeatChip, 'xseat'], [modeBadge, 'badge'], [takeBtn, 'take'], [handBtn, 'handback'], [shareChip, 'share'], [hostChip, 'host'], [backendChip, 'backend'], [scaleChip, 'scale'], [pinChip, 'pin'], [fitChip, 'fit'], [liveChip, 'live'], [idleChip, 'idle'], [keepBtn, 'keep'], [stopBtn, 'stop']]);
   let barFold = null;
   // the badge's words come from the PURE tables; t() needs the literal keys below to be extractable
-  void [t('Agent is driving'), t('You are driving — agent asked to pause'), t('Another viewer is driving — agent asked to pause'), t('You are driving'), t('Another viewer is driving')];
+  void [t('Agent is driving'), t('You are driving — agent asked to pause'), t('Another viewer is driving — agent asked to pause'), t('You are driving'), t('Another viewer is driving'), t('Agent is driving, sees it live'), t('The agent sees this window live, every change of it, until it stops, you take over, or you take the share back')];
   const liveChanged = new Set();   // B-47aa U1 (r6321): who redraws when the lease moves (the fill panel's Take over)
   const renderLease = () => {
     for (const fn of liveChanged) { try { fn(); } catch { /* the listener's own */ } }   // B-47aa U1 (r6321): the fill panel's Take over follows the lease
@@ -817,10 +817,11 @@ export function openDesktopApp(app, id, { syncId, wid = 0, title = '', intoChain
     const who = lease.sessionName || lease.sessionId || '';
     agentChip.textContent = m.orphaned ? t('Agent gone: {name}', { name: who }) : t('Agent: {name}', { name: who });
     agentChip.title = m.orphaned ? t('The session that held this window is no longer live — the lease is free for the next agent') : t('The agent session holding this window (one holder per window)');
-    modeBadge.textContent = t(shortModeBadge(m)); // lane I: the short words on the strip, the full sentence in the tooltip
+    const seen = windowStreamBadge({ ...m, streaming: lease.streaming });   // lane window-frames: the agent is streamed this window — said where it is said that it drives
+    modeBadge.textContent = t(shortModeBadge(m)); if (seen) modeBadge.textContent = t(seen.short); // lane I: the short words on the strip, the full sentence in the tooltip
     // lane e2c: the reach record's mode (the agent's `--mode` / `vibespace-window mode`, or auto's resolution) in the tooltip
     const how = reachView ? (reachView.mode !== 'auto' ? reachView.mode : (reachView.resolved && reachView.resolved.mode) || null) : null;
-    modeBadge.title = t(windowModeBadge({ ...m, how }));
+    modeBadge.title = t(windowModeBadge({ ...m, how })) + (seen ? `\n${t(seen.full)}` : '');
     modeBadge.classList.toggle('takeover', m.mode === 'takeover' && m.mine);
     modeBadge.classList.toggle('other', m.mode === 'takeover' && !m.mine);
     takeBtn.classList.toggle('active', m.mine);
@@ -1234,7 +1235,7 @@ export function openDesktopApp(app, id, { syncId, wid = 0, title = '', intoChain
     if (m.type === 'desktop-app-notify') { if (m.id === id) showAppNote(m); return; } // lane app-display-notify-sink
     if (m.type === 'window-fill-updated') { if (m.handle === id) fillPanel.refresh(); return; } // B-47aa U1: the handle only — the rows come by the person's door
     if (m.type === 'vault-state') { fillPanel.vaultState(m.state); return; } // B-47aa U1 (r6451 (a)): unlocked or locked by ANY road — the fill panel reads its entries' names again
-    if (m.type === 'window-leases-updated') { const l = (m.leases || []).find((x) => x && x.handle === id) || null; if ((l && !lease) || (!l && lease) || (l && lease && (l.input !== lease.input || l.sessionId !== lease.sessionId || (l.takenBy && l.takenBy.viewerId) !== (lease.takenBy && lease.takenBy.viewerId)))) applyLease(l); else lease = l; return; }
+    if (m.type === 'window-leases-updated') { const l = (m.leases || []).find((x) => x && x.handle === id) || null; if ((l && !lease) || (!l && lease) || (l && lease && (l.input !== lease.input || l.sessionId !== lease.sessionId || (l.takenBy && l.takenBy.viewerId) !== (lease.takenBy && lease.takenBy.viewerId) || !l.streaming !== !lease.streaming))) applyLease(l); else lease = l; return; }
     if (m.type !== 'desktop-apps-updated') return;
     const r = (m.apps || []).find((a) => a.id === id);
     if (r) applyRecord(r);

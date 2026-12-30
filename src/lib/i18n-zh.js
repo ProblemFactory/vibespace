@@ -6652,6 +6652,8 @@ export default {
   "not recording": "未录制",
   "You are driving — agent asked to pause": "你在操作 — 已请 agent 暂停",
   "Agent is driving": "agent 正在操作",
+  "Agent is driving, sees it live": "agent 正在操作，实时看着画面",
+  "The agent sees this window live, every change of it, until it stops, you take over, or you take the share back": "agent 正实时看着这个窗口的画面，每次变化都能看到，直到它自己停止、你接管，或你收回共享",
   "Agent is driving — by its accessibility tree": "agent 正在操作 — 通过无障碍树",
   "Agent is driving — by pixels": "agent 正在操作 — 通过像素",
   "Another viewer is driving": "另一位查看者正在操作",

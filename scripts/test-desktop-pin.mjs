@@ -811,7 +811,7 @@ console.log('CONTROLS (patched copies)');
     const CLI_SRC = read('data/bin/vibespace-window');
     const CLI_VERBS = [...new Set([...CLI_SRC.matchAll(/if \(verb === '([a-z]+)'\)/g)].map((m) => m[1]))];
     const NO_HANDLE = new Set(['list', 'open']); // they take no handle: no cell
-    const PIXEL_VERBS = new Set(['screenshot', 'click', 'type', 'key', 'scroll']);
+    const PIXEL_VERBS = new Set(['screenshot', 'stream', 'click', 'type', 'key', 'scroll']);
     const OTHER_CODE = { attach: 'window_subject_verb', detach: 'window_subject_verb', size: 'window_subject_verb', mode: 'window_subject_verb', stop: 'window_subject_verb', watch: 'window_subject_verb', snapshot: 'window_subject_pixels', text: 'window_subject_verb' };
     // B-4be3 (moved onto the train): `text @ref` goes through the ACT's door, as snapshot goes through the one door — the record kind
     // is judged first (a shared desktop has no window handles), then the verb: neither is a pixel verb
@@ -819,7 +819,9 @@ console.log('CONTROLS (patched copies)');
     const unwritten = CLI_VERBS.filter((v) => !NO_HANDLE.has(v) && !PIXEL_VERBS.has(v) && !(v in OTHER_CODE));
     ok(CLI_VERBS.length >= 14 && unwritten.length === 0, `the table's verbs are the CLI's own (${CLI_VERBS.length}: ${CLI_VERBS.join(' ')}) — a verb nobody wrote a cell for is red by name`, unwritten);
     const scrollsP = []; wtP.injectScroll = async (o) => { scrollsP.push({ x: o.x, y: o.y }); return { ok: true, did: { verb: 'scroll', direction: o.direction, by: o.by } }; };
-    const CALL = { screenshot: (E, h) => E.screenshot(h, fP), click: (E, h) => E.act(h, fP, { verb: 'click', at: '10,20' }), type: (E, h) => E.act(h, fP, { verb: 'type', text: 't' }), key: (E, h) => E.act(h, fP, { verb: 'key', chord: 'Return' }), scroll: (E, h) => E.act(h, fP, { verb: 'scroll', direction: 'down' }),
+    // lane window-frames: a stream's process stood in for: it keeps the plan it was started with, and is ended by the cell itself
+    const streamsP = [], streamParts = { folder: async () => ({ ok: true, dir: path.join(dir, 'dbb4-streams') }), sweep: async () => ({}), start: ({ req }) => { streamsP.push(req.plan); let gone = null; return { ready: Promise.resolve({ ok: true, w: req.plan.w, h: req.plan.h }), gone: new Promise((r) => { gone = r; }), plan() { }, end() { gone({ pictures: 1, why: 'asked' }); } }; } };
+    const CALL = { stream: async (E, h) => { const r = await E.stream(h, fP, {}); r.stop(); await r.done; return r; }, screenshot: (E, h) => E.screenshot(h, fP), click: (E, h) => E.act(h, fP, { verb: 'click', at: '10,20' }), type: (E, h) => E.act(h, fP, { verb: 'type', text: 't' }), key: (E, h) => E.act(h, fP, { verb: 'key', chord: 'Return' }), scroll: (E, h) => E.act(h, fP, { verb: 'scroll', direction: 'down' }),
       snapshot: (E, h) => E.snapshot(h, fP), text: (E, h) => E.act(h, fP, { verb: 'text', ref: '@e1' }), attach: (E, h) => E.attach(h, fP), detach: (E, h) => E.detach(h, fP), size: (E, h) => E.setSize(h, '800x600', fP), mode: (E, h) => E.setLaunchMode(h, 'pixels', fP), stop: (E, h) => E.stopOwn(h, fP), watch: (E, h) => E.watch(h, fP) };
     // the record kinds: an app on a rung that owns its display (xpra), the person's own desktop (a record of origin «desktop»), a tree share
     const recDk = { id: 'da-dsk', label: 'Desktop', exec: 'x', state: 'ready', origin: 'desktop', display: ':0', pids: { app: 4747 }, backend: 'xpra', startedAt: Date.now(), readyAt: Date.now() };
@@ -845,19 +847,19 @@ console.log('CONTROLS (patched copies)');
         E.setShareMode('da-pop', kind === 'tree' ? 'tree' : 'pixels');
         tableUnreadable = state === 'unreadable';
         if (state === 'launching') recK.state = 'launching';
-        const lastOf = { click: clicksP[clicksP.length - 1], key: keysP[keysP.length - 1], type: typedP[typedP.length - 1], scroll: scrollsP[scrollsP.length - 1], screenshot: shotsP[shotsP.length - 1] };
+        const lastOf = { click: clicksP[clicksP.length - 1], key: keysP[keysP.length - 1], type: typedP[typedP.length - 1], scroll: scrollsP[scrollsP.length - 1], screenshot: shotsP[shotsP.length - 1], stream: streamsP[streamsP.length - 1] };
         const handed = handedOf(E);
-        const before = { inj: clicksP.length + keysP.length + typedP.length + scrollsP.length + shotsP.length, audit: handed.length };
+        const before = { inj: clicksP.length + keysP.length + typedP.length + scrollsP.length + shotsP.length + streamsP.length, audit: handed.length };
         let res = null, err = null; try { res = await CALL[verb](E, h); } catch (e) { err = e; }
         tableUnreadable = false; recK.state = 'ready';
-        const after = clicksP.length + keysP.length + typedP.length + scrollsP.length + shotsP.length;
+        const after = clicksP.length + keysP.length + typedP.length + scrollsP.length + shotsP.length + streamsP.length;
         const rows = handed.slice(before.audit).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
         // the door's order (r989): the lease, the record kind, the verb's kind, the record's state, the window (its plan OK)
         const sharedKind = kind === 'desktop' || kind === 'shared';
         const want = OTHER_CODE[verb] && !AFTER_KIND.has(verb) ? OTHER_CODE[verb] : sharedKind ? 'window_subject_shared' : AFTER_KIND.has(verb) ? OTHER_CODE[verb] : state === 'launching' ? 'window_not_ready' : state === 'unreadable' ? 'window_list_unreadable' : state === 'gone' ? 'window_gone' : kind === 'onepane' ? 'window_unshowable' : 'acted';
         // r989 (4): an «acted» cell judges the injection went to the SUBJECT's own window (the popup at 0,0, 500×600), never the main's
-        const last = { click: clicksP[clicksP.length - 1], key: keysP[keysP.length - 1], type: typedP[typedP.length - 1], scroll: scrollsP[scrollsP.length - 1], screenshot: shotsP[shotsP.length - 1] }[verb];
-        const toSubject = verb === 'click' ? !!last && last !== lastOf.click && last.x === 10 && last.y === 20 : verb === 'key' || verb === 'type' ? !!last && last !== lastOf[verb] && last.window === 2 : verb === 'scroll' ? !!last && last !== lastOf.scroll && last.x === 250 && last.y === 300 : verb === 'screenshot' ? !!(res && res.subject && res.subject.id === 2 && res.subject.handle === h && last && last.main === 2) : false;
+        const last = { click: clicksP[clicksP.length - 1], key: keysP[keysP.length - 1], type: typedP[typedP.length - 1], scroll: scrollsP[scrollsP.length - 1], screenshot: shotsP[shotsP.length - 1], stream: streamsP[streamsP.length - 1] }[verb];
+        const toSubject = verb === 'click' ? !!last && last !== lastOf.click && last.x === 10 && last.y === 20 : verb === 'key' || verb === 'type' ? !!last && last !== lastOf[verb] && last.window === 2 : verb === 'scroll' ? !!last && last !== lastOf.scroll && last.x === 250 && last.y === 300 : verb === 'screenshot' ? !!(res && res.subject && res.subject.id === 2 && res.subject.handle === h && last && last.main === 2) : verb === 'stream' ? !!(res && res.handle === h && last && last !== lastOf.stream && last.members.length === 1 && last.members[0].id === 2) : false;
         const acted = !err && after > before.inj && toSubject;
         const pass = want === 'acted' ? acted : (!!err && err.code === want && after === before.inj && !rows.some((r) => r.ok === true));
         const own = rows.filter((r) => r.verb === verb || r.by === 'subject'); // the cell's OWN rows (a share switch between cells audits its own)
@@ -867,7 +869,7 @@ console.log('CONTROLS (patched copies)');
       E.setShareMode('da-pop', 'pixels');
       return { cells, miss, label };
     };
-    const ET = ENGINE.create({ keeper: keeperT, dataDir: path.join(dir, 'dbb4-table'), env: () => ({}), activeSessions: sessP, wt: wtP, bins: { xdotool: '/bin/true' }, log: { warn() { }, log() { } }, groupsOf: () => [], modeProbeMs: 0 });
+    const ET = ENGINE.create({ keeper: keeperT, dataDir: path.join(dir, 'dbb4-table'), env: () => ({}), activeSessions: sessP, wt: wtP, bins: { xdotool: '/bin/true' }, log: { warn() { }, log() { } }, groupsOf: () => [], modeProbeMs: 0, streamParts });
     for (const id of Object.keys(RECS)) { ET.grantReach(id, { kind: 'session', id: 's1' }); ET.setShareMode(id, 'pixels'); try { ET.attach(id, fP); } catch { /* the record's own rule */ } }
     const T1 = await tableRun(ET, 'the cure');
     const bad = T1.cells.filter((c) => !c.pass), noSubj = T1.cells.filter((c) => !c.subjOk);
@@ -879,7 +881,7 @@ console.log('CONTROLS (patched copies)');
     const noDoor = EST.replace("const door = plainDoor(handle0, facts, 'screenshot') || await subjectDoor(handle0, facts, 'screenshot', { subjectVerb: true }); // B-dbb4 (r946): the one door — before the desktop record's own early return; r1623: the app's own handle answered synchronously", "const door = { ...splitSubject(handle0), plan: null };"); // r1623: the anchor moved with the door's line (plainDoor first)
     const earlyBack = EST.replace("  async function screenshot(handle0, facts, { jpeg = false } = {}) {\n", "  async function screenshot(handle0, facts, { jpeg = false } = {}) {\n    { const r0 = liveAny(splitSubject(handle0).handle); if (r0 && r0.origin === 'desktop') return { handle: r0.id, file: null, w: 1, h: 1, coords: 'display', planted: 'the early return before the door' }; }\n");
     ok(noDoor !== EST && earlyBack !== EST, 'controls planted: screenshot without the door; the desktop record\'s early return put back before it');
-    const tableCopy = async (src, tag) => { const EC = MUT.load(ENGINE_REL, src, tag); const E2 = EC.create({ keeper: keeperT, dataDir: path.join(dir, 'dbb4-table-' + tag), env: () => ({}), activeSessions: sessP, wt: wtP, bins: { xdotool: '/bin/true' }, log: { warn() { }, log() { } }, groupsOf: () => [], modeProbeMs: 0 }); for (const id of Object.keys(RECS)) { E2.grantReach(id, { kind: 'session', id: 's1' }); E2.setShareMode(id, 'pixels'); try { E2.attach(id, fP); } catch { /* */ } } return tableRun(E2, tag); };
+    const tableCopy = async (src, tag) => { const EC = MUT.load(ENGINE_REL, src, tag); const E2 = EC.create({ keeper: keeperT, dataDir: path.join(dir, 'dbb4-table-' + tag), env: () => ({}), activeSessions: sessP, wt: wtP, bins: { xdotool: '/bin/true' }, log: { warn() { }, log() { } }, groupsOf: () => [], modeProbeMs: 0, streamParts }); for (const id of Object.keys(RECS)) { E2.grantReach(id, { kind: 'session', id: 's1' }); E2.setShareMode(id, 'pixels'); try { E2.attach(id, fP); } catch { /* */ } } return tableRun(E2, tag); };
     const R1 = await tableCopy(noDoor, 'no-door'), R2 = await tableCopy(earlyBack, 'early-back');
     const tRed1 = R1.cells.filter((c) => !c.pass && c.cell.endsWith('·screenshot')), tRed2 = R2.cells.filter((c) => !c.pass && c.cell.startsWith('desktop·') && c.cell.endsWith('·screenshot'));
     ok(tRed1.length > 0, `RED CONTROL: screenshot without the door — its cells go red by name (${tRed1.map((c) => c.cell).slice(0, 4).join(', ')})`, tRed1.slice(0, 4));

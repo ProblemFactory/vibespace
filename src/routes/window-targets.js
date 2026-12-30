@@ -33,6 +33,13 @@
  *                                                  originX, originY, coords: 'window'|'display', scale, windows, blank} — lane E: the
  *                                                  image is the app's OWN windows and `--at x,y` is a pixel of it. `jpeg=1` (lane window-frames):
  *                                                  a picture whose PNG passes 3.75 MB comes as image/jpeg, with `format` and `pngBytes` in the header
+ *   POST /api/agent/window/stream    {handle, format?: mjpeg|bgr|rgb|shared, fps?, quality?, region?: 'x,y,w,h', maxSide?, forSeconds?}
+ *                                                  lane window-frames: the window's picture, again and again. NO PICTURE is in the answer: it is
+ *                                                  ndjson HELD OPEN — the first line `{ok, handle, format, fps, file, bell, w, h, …}` names the file in
+ *                                                  this machine's memory the CLI reads them from, the last `{end: {code, error, pictures, seconds}}` says
+ *                                                  what ended them (code null = as asked). The connection IS the stream's life: closed ⇒ ended.
+ *                                                  Refused: 409 stream_open / stream_cap / stream_other_machine / stream_own_desktop, 503
+ *                                                  stream_no_memory / stream_no_room / stream_unavailable, and whatever refuses a screenshot
  *   POST /api/agent/window/watch     {handle}
  * LANE desktop-handover: a handle `md-<hostId>` is a paired machine's DESKTOP its owner HANDED to the caller (the owner's
  * door: the machine-desktop window) — every verb above routes to src/server/desktop-handover-engine.js (targets lists them as
@@ -97,6 +104,8 @@ const STATUS = {
   host_needs_update: 409, mac_still_pending: 409, no_still: 409, still_stale: 409 /* B-cef0 U2: the owner's window not in view / not playing */, still_wrong_size: 502 /* r6834: the picture's own size is not the stated one */, still_too_big: 413, 'answer-too-large': 413 /* B-7f0b D8: a reply over its op's cap */, still_timeout: 504, still_failed: 502, device_unreachable: 502,
   uipi_blocked: 409, accessibility_permission: 409, unmapped_key: 400, input_unsupported: 409,
   not_found: 404, // fix r2: the machine's stream session is gone (its agent restarted) — the lease ended daemon_gone
+  // lane window-frames (src/window-stream.js REFUSALS): a window streamed to its holder
+  stream_open: 409, stream_cap: 409, stream_other_machine: 409, stream_own_desktop: 409, stream_ended: 409, stream_too_large: 413, stream_no_memory: 503, stream_no_room: 503, stream_unavailable: 503, stream_failed: 502,
   // B-47aa U1 (src/window-fill.js): the window fill's refusals, each with its recipe in the words
   fill_ask_remote: 409, fill_ask_real_desktop: 409, fill_ask_shared_desktop: 409, fill_ask_open: 409, fill_ask_row: 400, fill_ask_empty: 400,
 };
@@ -266,6 +275,26 @@ router.get('/api/agent/window/screenshot', async (req, res) => {
     endsWithReply(s, res);   // …and the picture's file is removed then too (`done`)
     s.pipe(res);
   } catch (e) { fail(res, e); }
+});
+/** Lane window-frames: the control line of ONE stream, held open for its life. The pictures are not in it: the CLI reads them from the
+ *  file the first line names. Its command gone (a closed connection, also while the stream is still started) ends the stream. */
+router.post('/api/agent/window/stream', async (req, res) => {
+  if (refuseHost(req, res)) return;
+  const engine = engineOr503(res); if (!engine) return;
+  const f = agentFacts(req, res, engine); if (!f) return;
+  const h = handleOf(req, res); if (!h) return;
+  if (DH.isMachineHandle(h)) return fail(res, { code: 'stream_other_machine', message: `${h} is a machine's desktop — it is read one picture at a time: \`vibespace-window screenshot ${h}\`` });
+  const left = new AbortController();
+  res.on('close', () => left.abort());
+  try {
+    const r = await engine.stream(h, f, req.body || {}, { signal: left.signal });
+    const line = (o) => { if (!res.writableEnded && !res.destroyed) res.write(JSON.stringify(o) + '\n'); };
+    res.setHeader('Content-Type', 'application/x-ndjson'); res.setHeader('Cache-Control', 'no-store, no-transform'); res.setHeader('X-Accel-Buffering', 'no');   // a line goes out as it is written
+    line({ ok: true, handle: r.handle, format: r.ask.format, fps: r.ask.fps, region: r.ask.region, ...r.first });
+    const end = await r.done;
+    line({ end });
+    res.end();
+  } catch (e) { if (!res.headersSent && !res.destroyed) fail(res, e); else res.destroy(); }
 });
 router.post('/api/agent/window/watch', (req, res) => {
   if (refuseHost(req, res)) return;

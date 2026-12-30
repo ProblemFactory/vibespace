@@ -152,6 +152,8 @@ vibespace-window attach <handle>               take the lease (one holder per wi
 vibespace-window snapshot <handle> [--budget N] [--no-text] [--under @e7] [--json]
 vibespace-window text <handle> @e7 [--max-bytes N]   one node's whole text (bounded; the cut is said)
 vibespace-window screenshot <handle> [--out <file.png>]
+vibespace-window stream <handle> [--format mjpeg|bgr|rgb | --shared <file>] [--fps N] [--for <seconds>]
+                         [--region x,y,w,h] [--max-side N]   the window live, for a program of yours
 vibespace-window click <handle> @e7 [--action <name>]
 vibespace-window click <handle> --at <x>,<y> [--button 1|2|3]
 vibespace-window type <handle> "text" [@e7] [--replace]       as keys: ok = sent, not read back
@@ -167,7 +169,7 @@ vibespace-window detach <handle>               drop the lease; the app keeps run
 other window of the app that the image does not show — a popup the page opened beside or away from it, one that is not on
 the display just now, one beyond a pinned size — is NAMED under the image line, with its title, size, place, why, and **its own handle**
 `<handle>.w<hex id>` (`da-pop.w2a00004`). That handle makes ONE window the subject of a call: `screenshot da-pop.w2a00004`
-is that window's own image (its own origin; the CLI says «this image is ONE window of the app»), and `click … --at x,y`,
+is that window's own image (its own origin; the CLI says «this image is ONE window of the app»), `stream` streams it alone, and `click … --at x,y`,
 `type`, `key` and `scroll` on it act on THAT window's pixels. Keys and text first give that window the X focus (xdotool
 `windowfocus`, no raise): the focus is LEFT there, as when a person clicks a window — the user's live view shows the
 popup focused, and nothing puts it back. A `click --at` gives the keyboard to the window of the app it lands in (as your click in
@@ -477,6 +479,72 @@ was done. Try again once; if it stays so, ask the user to open the window
 (`vibespace-window watch <handle>` says where). The tree verbs (`snapshot`,
 `click @ref`, `type @ref` into a text field) ask for no pixels at all.
 
+### `stream` — the window live, for a program of yours
+
+**`screenshot` is for you to look once. `stream` is for a program you wrote or started**: one that follows a game, a video, a
+progress bar, a chart, and decides many times a second. Do not take screenshots in a loop (each is a new process and a file:
+3 to 5 a second at most), and do not read a stream yourself picture by picture. The picture is exactly the one
+`screenshot` gives (the main window and what the app draws over it, or one window by its own handle), and a new one comes
+**whenever the window has changed**, at most `--fps` a second (default 30, up to 60; a higher number also shortens the wait).
+The first one comes at once; a window that stands still sends no more. Your program too slow? It gets the **newest** picture, never a queue.
+
+There are two ways, one stream a window at a time (`stream_open`), three on the machine (`stream_cap`):
+
+**On stdout**, nothing between the pictures: `--format mjpeg` (the default: whole JPEGs one behind the other, what
+`ffmpeg -f mjpeg -i -` and OpenCV's `VideoCapture("pipe:0", cv2.CAP_FFMPEG)` read), or `--format bgr` / `rgb` (bare frames of `w*h*3` bytes). Pipe it:
+
+```python
+# vibespace-window stream da-1 --format bgr --info size.jsonl | python3 this.py      (frames for OpenCV / numpy)
+import json, sys, time, numpy as np
+def size():                                        # the last line of --info: {"w", "h", "scale", "x", "y", "picture", …}
+    return [q for q in map(json.loads, open("size.jsonl")) if "stream" in q][-1]
+first = sys.stdin.buffer.peek(1); q = size(); w, h = q["w"], q["h"]
+while True:
+    b = sys.stdin.buffer.read(w * h * 3)
+    if len(b) < w * h * 3: break                   # the stream ended
+    frame = np.frombuffer(b, np.uint8).reshape(h, w, 3)
+    # … decide, then act beside it: vibespace-window click da-1 --at X,Y  with  X = int(q["x"] + px / q["scale"])
+```
+
+**In memory** (`--shared <file>`): the newest picture always stands there, your program maps it, nobody copies anything through
+a pipe. The quickest way, and the one for a program that looks when IT wants to. `<file>` is a link that is there while the
+stream runs; start it in the background and wait for the name:
+
+```python
+# vibespace-window stream da-1 --shared /tmp/da-1.live &      (then, in python:)
+import time, numpy as np
+m = np.memmap("/tmp/da-1.live", np.uint8, "r"); seq = m[16:24].view("<u8")
+slots, step = int(m[24:28].view("<u4")[0]), int(m[32:40].view("<u8")[0])
+REC = np.dtype("<u8,<u8,<u4,<u4,<u4,<u4,<u8,<f8,<i4,<i4,<u8")   # sequence, time ns, w, h, stride, form, bytes, scale, x, y
+def newest(last=0):                                             # waits for a picture newer than `last`; None = the stream ended
+    while True:
+        s = int(seq[0])
+        if s == 0 and last: return None
+        if s in (0, last): time.sleep(0.001); continue
+        r = m[64 + 64 * (s % slots):][:64].view(REC)[0]; w, h, stride = int(r[2]), int(r[3]), int(r[4]); at = 4096 + step * (s % slots)
+        frame = m[at:at + stride * h].reshape(h, stride // 4, 4)[:, :w, :3].copy()      # BGR, as OpenCV has it
+        if int(seq[0]) == s: return s, int(r[1]), frame         # the same sequence before and after: a whole picture
+```
+
+* **The size, the scale, the origin** are one line of JSON on **stderr** (or `--info <file>`), at the start and at each change of
+  size: `{"stream":"da-1","format":"bgr","w":960,"h":540,"bytes":1555200,"scale":0.5,"x":0,"y":0,"fps":30,"picture":1,"time_ns":…}`.
+  With `--times` every other picture has a short line too (its number and when it was taken). A menu that opens past the
+  window's edge makes the picture larger for that while, as in a screenshot: a `bgr` reader must take the new size from the new
+  line's `picture` on. **Give `--region x,y,w,h`** (pixels of the screenshot) and the size never changes; it is also less to
+  read. `--max-side N` makes the longer side N pixels at most.
+* **Acting beside it.** `click --at`, `key`, `type` and `scroll` work as always while the stream runs. A point `px,py` of a cut
+  or smaller picture is `x + px / scale`, `y + py / scale` in the screenshot, by the line's own numbers: that is what
+  `--at` takes.
+* **It ends** with its command (stop it, or close the pipe: exit 0), after `--for <seconds>`, or when something ends it for you:
+  **exit code 4** and the reason on stderr. `window_paused`: the user took the window over (or types into it from the
+  vault): wait for the handback, then start it again. `not_exposed`: they took the share back. `not_attached`: your lease
+  ended. `not-found` / `app_gone` / `window_not_visible`: the program or its window is gone. `reach_unreadable`: whether it is
+  still shared cannot be read just now. The pictures stop at that very moment, and the one in memory is emptied (its
+  sequence is 0). Exit 3: VibeSpace restarted. Never start it again in a loop.
+* **The user sees it**: while a stream runs, the window's badge says that you see it live. Nothing of it is written on a disk.
+* Not there: a window on another machine than your conversation, a machine's desktop (`md-…`): `stream_other_machine`, where
+  `screenshot` is the road. Nor on the user's own desktop (`dw-…`): `stream_own_desktop`, nothing there is streamed.
+
 ### `watch`
 
 Says where the user sees this window (the Desktop-app window of its private
@@ -539,6 +607,7 @@ One line per verb in the server's window audit: who, which window, its
 `origin` (`vibespace` — the class of window this is), the verb, and `by` —
 `node` with the node's role, name and the action taken, `point` with the
 coordinates, `inject` with the chord (a bare key is recorded as a key),
+a `stream` as one line at its start and one at its end with how many pictures were taken,
 `user` for a takeover / handback (with the viewer and the cause), `lease` for
 attach / detach / an orphaned lease dropped, `reach` for a verb refused
 `not_exposed`, `mode` for a verb refused `mode_pixels` and the resolved mode at
@@ -548,6 +617,7 @@ ended). Typed text is never recorded — a typed `type` records its length.
 ## Rules
 
 * `@ref` beats coordinates. Snapshot, act on a node, snapshot again.
+* One look = `screenshot`. A program that watches = `stream`, never screenshots in a loop.
 * A refusal is a fact about the node or the display, not a retry hint:
   `node_has_no_action` / `node_not_editable` say the tree road is closed for
   that node; `no_injection_backend` says the display has no injection.

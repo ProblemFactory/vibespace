@@ -34,6 +34,13 @@ export function windowModeBadge({ leased = false, mode = 'watch', mine = false, 
   return mine ? 'You are driving — agent asked to pause' : 'Another viewer is driving — agent asked to pause';
 }
 
+/** Lane window-frames: the badge while the agent is STREAMED this window (the lease's `streaming` = since when): the same mode with a
+ *  word more, and its sentence. null = it is not (or somebody took the window over, which ends the stream). English keys, as above. */
+export function windowStreamBadge({ leased = false, mode = 'watch', streaming = 0 } = {}) {
+  if (!leased || mode === 'takeover' || !(Number(streaming) > 0)) return null;
+  return { short: 'Agent is driving, sees it live', full: 'The agent sees this window live, every change of it, until it stops, you take over, or you take the share back' };
+}
+
 /**
  * What a lease change means to THIS viewer — one of 'took-over' (I now drive),
  * 'handed-back' (I stopped driving, explicitly), 'lapsed' (my takeover ended

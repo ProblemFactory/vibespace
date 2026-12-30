@@ -719,6 +719,9 @@ const SHARED = new Set(['src/agentd/durable-file.js' /* B-93e7: THE device's one
   // minting / input-backend probe ladder / the acts — node builtins + desktop-display; the
   // traversal itself is a bounded SUBPROCESS (src/window-targets-helper.py), never in-process
   'src/window-targets.js',
+  // lane window-frames: a window streamed to its holder — what may be asked, the folder in memory, the process that takes the
+  // pictures (src/window-stream-helper.py) started and ended; node builtins + src/socket-dir.js. No picture passes through it
+  'src/window-stream.js',
   // B-7baf: the keys a typed text borrows on one display — node builtins only; the map is read and changed by a bounded
   // SUBPROCESS (src/window-typist-helper.py), never in-process
   'src/window-typist.js',

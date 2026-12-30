@@ -527,7 +527,7 @@ async function laneE() {
     const cleared = await until(async () => !displayHas(await tree(C), '94'), 5000, 250);
     ok(k0.code === 0 && k1.code === 0 && landed && kE.code === 0 && cleared, 'NEVER LOOKED AT: keys land (the calculator reads "94"), and Escape clears it', k0.err + k1.err + kE.err);
     ok((await audit()).filter((l) => l.verb === 'show-window' && l.handle === C && l.ok === true).length === 1, 'the map is ONE audit line, by window — the verbs after it had nothing to map');
-    ok(verdictOf(await viewer(C)), 'the user opens the window (a headless xpra client stands in for the pane): it is drawn on HIS display, whole, after an agent was there before him');
+    ok(verdictOf(await viewer(C)), 'the user opens the window (a headless xpra client stands in for the pane): it is drawn on the viewer\'s display, whole, after an agent was there first');
     const shotFile = path.join(HOME, 'calc.png');
     const sh1 = await cli('vsst_aaaa', 'screenshot', C, '--out', shotFile);
     const png = fs.existsSync(shotFile) ? fs.readFileSync(shotFile) : Buffer.alloc(0);

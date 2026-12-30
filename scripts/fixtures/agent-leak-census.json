@@ -155,8 +155,8 @@
       "why": "row B-98ea lane B: a linked profile is named by a handle peer:<link>/<profile> of a link this side holds; the world holds no link, so the probe bag's handle is refused by its shape before any ask — the asking side's own suite (test-peer-link-client) owns the reach"
     },
     "/api/agent/window/": {
-      "n": 10,
-      "why": "a window verb names a window handle (vibespace-window list); no window is open in the world (B-47aa U1: + fill-ask)"
+      "n": 11,
+      "why": "a window verb names a window handle (vibespace-window list); no window is open in the world (B-47aa U1: + fill-ask; lane window-frames: + stream)"
     },
     "/api/agent/apps/": {
       "n": 4,

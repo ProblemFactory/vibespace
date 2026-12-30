@@ -133,6 +133,7 @@ const T = require('../browser-takeover');
 const DESK = require('../window-desktop');
 const M = require('../desktop-apps'); // takeover r2: browserLaunchVerdict (which launches are web browsers)
 const R = require('../window-reach'); // lane E: reach + the share mode + the pixel road (PURE)
+const STREAMS = require('./window-stream-engine.js'); // lane window-frames: the streams of a window that run, and what ends each
 const UN = require('../window-unshown'); // B-dbb4: the app's windows a pixel image does not show, named (PURE; never in the device bundle)
 const GM = require('../grant-model.js'); // lane grants-unify: THE grant model (admits)
 const GS = require('./grants-store.js'); // lane grants-unify: the ONE store a window's share rows live in
@@ -236,14 +237,14 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
   // takeover r2 (T6): the running app process's own executable — the name a wrapper the human typed execs
   // INTO (x-www-browser → chrome). One readlink; injectable for the suite; null = no evidence
   procExe = (pid) => { try { return fs.readlinkSync(`/proc/${pid}/exe`); } catch { return null; } },
-  groupsOf = null, lineageOf = null, groupNameOf = null, thingMoves = null, modeProbeMs = MODE_PROBE_MS, grants = null } = {}) {   // the chain's cure (B): + groupNameOf (tasks.lineageNameOf)
+  groupsOf = null, lineageOf = null, groupNameOf = null, thingMoves = null, modeProbeMs = MODE_PROBE_MS, grants = null, streamParts = null } = {}) {   // the chain's cure (B): + groupNameOf (tasks.lineageNameOf)
   if (!keeper) throw new Error('window-targets engine: keeper required');
   const grantsOf = typeof grants === 'function' ? grants : () => grants || GS.forDir(dataDir);
   const leaseFile = path.join(dataDir, LEASE_FILE);
   const leases = new Map(); // handle → { handle, sessionId, browserKey, since, origin, refs, snapshotAt, carrierLostAt }
   // B-a64a (主开发 r9146): A LEASE ON A MEMBERSHIP NOT READ HAS A BOUND. Nothing FLOWS through a window lease without a verb of its
   // holder (watch answers a path only the person's cookie opens, server.js's bridge; screenshot / snapshot are one-shot; a fill types
-  // at the person's own press): what a lease keeps is the HOLD. So every act on a membership not read stays refused AT ONCE by
+  // at the person's own press; a stream, lane window-frames, ends at the first look that does not read): what a lease keeps is the HOLD. So every act on a membership not read stays refused AT ONCE by
   // reach_unreadable (a kept lease loses nothing: «try again»), the hub READS AGAIN BY ITSELF on its own tick (rejudgeUnread), and
   // past UNREAD_BOUND_MS still not read the holder's acts are refused reach_unread_bound — its own words, never a revoke's — the lease
   // KEPT. A read that lands ends the clock; one that lands «not reached» ends the lease as the reach rule ends it, no verb needed.
@@ -265,6 +266,9 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
   const resolutions = new Map(); // lane E: handle → {mode, why, at} — what `auto` resolved to (in memory; re-probed after a restart)
   let reachLoaded = false;
   let loaded = false, timer = null, viewerProbe = null;
+  // lane window-frames: a stream is the ONE thing that flows to a holder with no verb of its own, so it is judged again at each word
+  // that could end it: cancelActs (a takeover, the fill, a dropped lease), a change of a share or a Task Group (`soon`), the tick
+  const streams = STREAMS.create({ dataDir, env: () => env(), audit: (l) => audit(l), publish: () => publish(), log, now, python, ...(streamParts || {}) });
   const sessionsMap = () => (typeof activeSessions === 'function' ? activeSessions() : activeSessions) || new Map();
   const helperOpts = () => ({ python, ...(helper !== undefined ? { helper } : {}), now });
   // B-50e7 (r3747, the census of readers): while the SETTINGS are held (the reader's own hold marker) the held view carries no browser.* row:
@@ -508,7 +512,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
   /** row B-5418: a window's list that changes at another door (whoever leads a team, a share in it, what is taken back there): the windows' chips say it, the tick that looks at a lease runs from then on, and whoever held it by that
    *  lets go (letGoByTeam); so it is when a team itself changes, and no list does: another one leads, a member goes, a thing is not for this one */
   let toSay = null, offGrants = null, offTeams = null, moved = new Map();   // the windows whose list changed → did that list name a place in a team, before or after
-  const soon = (h, team = false) => { moved.set(h, team || moved.get(h) === true); if (!toSay) toSay = setImmediate(() => { const all = moved; toSay = null; moved = new Map(); letGoByTeam(all); if (all.size > (all.has(null) ? 1 : 0)) { publishReach(); if (shareHandles().length) ensureTimer(); } }); };
+  const soon = (h, team = false) => { moved.set(h, team || moved.get(h) === true); if (!toSay) toSay = setImmediate(() => { const all = moved; toSay = null; moved = new Map(); letGoByTeam(all); streams.rejudge(); if (all.size > (all.has(null) ? 1 : 0)) { publishReach(); if (shareHandles().length) ensureTimer(); } }); };
   function hearGrants() {
     if (!offTeams) offTeams = require('./groups-hold.js').onStoreChange(() => { if (keptMoves.length) keptFollows(); if (leases.size) soon(null); });
     const g = offGrants ? null : grantsOf(); if (!g || typeof g.onChange !== 'function') return;
@@ -844,7 +848,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     const refuse = (code, why, extra = {}) => { audit({ sessionId: facts && facts.sessionId, browserKey: facts && facts.browserKey, handle: rec.id, subject: subH, verb, by: 'subject', ok: false, code }); return namedError(code, why, { handle: subH, ...extra }); };
     // r989 (3): THE ONE COPY of the record-kind rule — a desktop the app does not own (the person's own, a shared rung) has no window handles
     if (!ownsItsDisplay(rec)) throw refuse('window_subject_shared', `${subH}: a window's own handle exists only on a desktop the app owns — this one is shared with the person's own windows; use the app's own handle ${rec.id}`);
-    if (!subjectVerb) throw refuse('window_subject_verb', `${subH} is one window of the app — \`${verb}\` takes the app's own handle ${rec.id}; a window's own handle takes only screenshot, click --at, type, key and scroll`);
+    if (!subjectVerb) throw refuse('window_subject_verb', `${subH} is one window of the app — \`${verb}\` takes the app's own handle ${rec.id}; a window's own handle takes only screenshot, stream, click --at, type, key and scroll`);
     if (tree) throw refuse('window_subject_pixels', `${subH} is one window of the app, reached by its pixels — \`screenshot\`, \`click --at\`, \`type\`, \`key\`, \`scroll\`; the tree verbs (@refs) take the app's own handle ${rec.id}`);
     if (rec.state !== 'ready') throw refuse('window_not_ready', `${subH}: the app is still starting — its windows are listed once it is ready; nothing was done`);
     let plan = null;
@@ -869,7 +873,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     if (rec0) requireReach(rec0, facts, verb); // r989 (2): the reach first — never a subject's word to a conversation the app is not shared with
     const subH = UN.subHandle(rec0 ? rec0.id : handle, sub);
     audit({ sessionId: facts && facts.sessionId, browserKey: facts && facts.browserKey, handle: rec0 ? rec0.id : handle, subject: subH, verb, by: 'subject', ok: false, code: 'window_subject_verb' });
-    throw namedError('window_subject_verb', `${subH} is one window of the app — \`${verb}\` takes the app's own handle ${handle}; a window's own handle takes only screenshot, click --at, type, key and scroll`, { handle: subH });
+    throw namedError('window_subject_verb', `${subH} is one window of the app — \`${verb}\` takes the app's own handle ${handle}; a window's own handle takes only screenshot, stream, click --at, type, key and scroll`, { handle: subH });
   }
   function liveAny(handle) { const h = String(handle || ''); return liveRecord(h) || liveDesktop(h, { trustPid: leases.has(h) }); }
   /** Every lease on the desktop class goes when the switch is off — the user's decision always wins, before any takeover is asked for. */
@@ -893,6 +897,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
       // to the taker in its own response) and `mine` is the taker's own comparison.
       label: labelOf(l.handle), orphaned: !sessionLive(l.sessionId), input: st.input, takenAt: st.takenAt || 0, takenBy: st.takenBy ? { tag: st.takenBy.tag || null, at: st.takenBy.at } : null,
       lastUserInputAt: st.lastUserInputAt || 0, handedBackAt: st.handedBackAt || 0, handbackCause: st.handbackCause || null, idleMs: takeoverIdleMs(),
+      streaming: streams.since(l.handle),   // lane window-frames: since when its holder sees it live (0 = it does not): the person's mark
       snapshotAt: l.snapshotAt || null, refs: l.refs ? l.refs.size : 0 };
   }
   function allViews() { load(); return [...leases.values()].map(leaseView); }
@@ -1307,6 +1312,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     let n = 0;
     const running = acting.get(String(handle || ''));
     if (running) for (const ac of [...running]) { try { ac.abort(why); n++; } catch { /* already */ } }
+    streams.cut(handle, why);   // lane window-frames: and its pictures stop in this turn
     return n;
   }
   /** B-47aa U1 (r6256 (2)): the injections running on a window now, SETTLED — each one's child and release pass ended. */
@@ -1584,11 +1590,11 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     finally { if (ended) { try { commit(); } catch (e) { log.warn?.(`[window] the unread re-read could not save its ends: ${e && e.message}`); } } }
     return judged;
   }
-  function tick() { enforceConsent(); const r = reconcile({ graceMs: LEASE_DROP_GRACE_MS }); const idle = sweepIdleTakeovers(now()); const unread = rejudgeUnread(); if (!leases.size && !inputs.size && !shareHandles().length && timer) { clearInterval(timer); timer = null; } return { ...r, idle, unread }; }
+  function tick() { enforceConsent(); const r = reconcile({ graceMs: LEASE_DROP_GRACE_MS }); const idle = sweepIdleTakeovers(now()); const unread = rejudgeUnread(); streams.rejudge(); for (const h of streams.handles()) { try { keeper.noteInput?.(h); } catch { /* the idle clock only */ } } if (!leases.size && !inputs.size && !shareHandles().length && timer) { clearInterval(timer); timer = null; } return { ...r, idle, unread }; }
   function ensureTimer() { if (!timer) { timer = setInterval(() => { try { tick(); } catch (e) { log.warn?.(`[window] tick failed: ${e && e.message}`); } }, TICK_MS); timer.unref?.(); } }
   /** The boot path (after restoreSessions, so the live-session set is final): load, drop what nobody carries or nothing serves, start the tick. */
-  function boot() { hearGrants(); const held = [leasesHeld() && LEASE_FILE, reachHeld() && REACH_FILE].filter(Boolean); enforceConsent(); bootAt = now(); const r = reconcile({ graceMs: 0 }); if (openerLost.size) ensureTimer(); if (leases.size || shareHandles().length) ensureTimer(); return { leases: leases.size, dropped: r.dropped.length, shared: shareHandles().length, pruned: r.pruned || 0, ...(held.length ? { held } : {}) }; }   // B-f276 slice window-targets: a held store is said (`held`), never thrown
-  function shutdown() { if (offGrants) offGrants(); offGrants = null; if (offTeams) offTeams(); offTeams = null; moved = new Set(); if (toSay) clearImmediate(toSay); toSay = null; if (timer) clearInterval(timer); timer = null; leaseHold.stop(); reachHold.stop(); }   // B-f276 slice window-targets: + the holds' reads again
+  function boot() { hearGrants(); const held = [leasesHeld() && LEASE_FILE, reachHeld() && REACH_FILE].filter(Boolean); streams.clean().catch((e) => log.warn?.(`[window] what an earlier start's streams left in memory was not looked at: ${(e && e.code) || 'an error'}`)); enforceConsent(); bootAt = now(); const r = reconcile({ graceMs: 0 }); if (openerLost.size) ensureTimer(); if (leases.size || shareHandles().length) ensureTimer(); return { leases: leases.size, dropped: r.dropped.length, shared: shareHandles().length, pruned: r.pruned || 0, ...(held.length ? { held } : {}) }; }   // B-f276 slice window-targets: a held store is said (`held`), never thrown
+  function shutdown() { streams.shutdown(); if (offGrants) offGrants(); offGrants = null; if (offTeams) offTeams(); offTeams = null; moved = new Set(); if (toSay) clearImmediate(toSay); toSay = null; if (timer) clearInterval(timer); timer = null; leaseHold.stop(); reachHold.stop(); }   // B-f276 slice window-targets: + the holds' reads again
   /** What the session card / status route may publish for ONE session: 'user' while somebody drives a window it holds, 'agent' when it holds one, null when none. */
   function inputSummaryFor(sessionId) {
     load();
@@ -1974,6 +1980,38 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     audit({ ...who, verb: 'screenshot', by: 'pixels', ok: true, w: r.w, h: r.h });
     return { handle: rec.id, file: out, w: r.w, h: r.h, x: r.x, y: r.y, originX: r.x, originY: r.y, coords: 'display', scale: Number(rec.scale) || 1, bytes: r.bytes, ...formatOf(r), cropped: !!bounds };
   }
+  // ── stream (lane window-frames): the screenshot's picture, again and again, by a road of its own ──
+  /**
+   * The window streamed to its holder. What may be seen is exactly what `screenshot` shows (the same door, mode, plan, visibility
+   * and re-checks), so a share asks nothing further; the pictures go from their own process to the agent's command and never
+   * through here. → the stream engine's `{ first, done, stop }`. Refused by name: the user's own desktop (one still at a time, by
+   * another road) and an agent on another machine (the file in memory is this one's).
+   */
+  async function stream(handle0, facts, body = {}, { signal = null } = {}) {
+    const a = require('../window-stream.js').askOf(body);
+    if (!a.ok) throw namedError(a.code, a.why);
+    const door = plainDoor(handle0, facts, 'stream') || await subjectDoor(handle0, facts, 'stream', { subjectVerb: true });
+    const { sub, rec, lease } = door;
+    const who = { sessionId: facts.sessionId, browserKey: facts.browserKey, handle: rec.id, ...(sub != null ? { subject: UN.subHandle(rec.id, sub) } : {}) };
+    const no = (code, why) => { audit({ ...who, verb: 'stream', by: 'pixels', ok: false, code }); return namedError(code, why, { handle: rec.id }); };
+    if (rec.origin === 'desktop') throw no('stream_own_desktop', `${rec.id} is on the user's own desktop — nothing there is streamed`);
+    const s = sessionsMap().get(facts.sessionId);
+    if (s && s.host) throw no('stream_other_machine', 'this conversation runs on another machine than the window, and a stream\'s pictures stand in this machine\'s memory — take single pictures with `vibespace-window screenshot`');
+    gateMode(rec, lease, 'stream', false, who); // always allowed, as screenshot — notes a mode change for the audit
+    let given = door.plan || null;   // r989 (3): the door's plan, handed on — the first look only
+    const look = async () => {
+      const plan = given || await planFor(rec, sub, heldBy(rec, facts, 'stream')); given = null;
+      if (!plan) throw namedError('stream_unavailable', `${rec.id}: the app's window list could not be read — a stream needs to know which windows are the app's; try again`);
+      const vis = R.visibilityVerdict({ perWindow: capsOf(rec).perWindow, plan });
+      if (!vis.ok) throw namedError(vis.code, vis.why.replace('<handle>', who.subject || rec.id), { handle: who.subject || rec.id });
+      return plan;
+    };
+    const judge = () => { try { stillHeld(rec, facts, 'stream'); return null; } catch (e) { return e; } };
+    const r = await streams.open({ handle: rec.id, who, ask: a.ask, judge, look, xenv: xenvOf(rec), signal });
+    ensureTimer();
+    return { ...r, handle: who.subject || rec.id, ask: a.ask };
+  }
+
   /** What the file is: a PNG, or (only for a caller that takes one) a JPEG, with the bytes its PNG would have had. */
   const formatOf = (r) => (r && r.format === 'jpeg' ? { format: 'jpeg', ...(Number(r.pngBytes) > 0 ? { pngBytes: Number(r.pngBytes) } : {}) } : { format: 'png' });
 
@@ -2252,6 +2290,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     audit({ sessionId: l ? l.sessionId : null, browserKey: l ? l.browserKey : null, handle: h, origin: (l && l.origin) || ORIGIN, verb: 'fill', by: 'user', ok: true, purpose: String(purpose) });
     publish();
     await actsSettled(h);   // r6256 (2): the agent's cancelled injection SETTLES (its child, its release pass) before the person's typing starts
+    await streams.settled(h);   // lane window-frames: …and nothing takes a picture of the window any more
     return true;
   }
   function fillSpanEnd(handle, { purpose = '' } = {}) {
@@ -2277,7 +2316,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
   }
   /** …and one by its name, '' where there is none by that id */
   const nameOf = (id) => { const rec = (keeper.listApps() || []).find((r) => r && String(r.id) === String(id)); return rec ? String(rec.label || '') : ''; };
-  return { nameOf, fillInfoOf, fillReach, fillSpanStart, fillSpanEnd, fillOpen, typeForPerson, factsForToken, mayUseFor, list, open, openAgentBrowser, agentBrowserFor, stopOwn, setSize, setLaunchMode, setViewerCount, attach, attachWithMode, isHumanBrowser, detach, dropSession, reconcile, boot, tick, shutdown, snapshot, act: actKept, screenshot, watch,
+  return { nameOf, fillInfoOf, fillReach, fillSpanStart, fillSpanEnd, fillOpen, typeForPerson, factsForToken, mayUseFor, list, open, openAgentBrowser, agentBrowserFor, stopOwn, setSize, setLaunchMode, setViewerCount, attach, attachWithMode, isHumanBrowser, detach, dropSession, reconcile, boot, tick, shutdown, snapshot, act: actKept, screenshot, stream, watch,
     // lane E: reach + the share mode (the user's side)
     reachOf, reachViews, groupDeleted, grantReach, grantReachLanded, revokeReach, setReachOnly, setReachExcept, setShareMode, shareAtLaunch, endHold, addressable, modeInfo, reachFile, resolvePrincipal, shareAct, [Symbol.for('vibespace:window targets:handed')]: (which) => HANDED.get(which === 'lease' ? leaseFile : reachFile), storesLanded: () => storesLandedNow([leaseFile, reachFile]),   // 5/8 (+ follow 1, suites only — a Symbol key: a file's record, the writer's states staged on it)
     takeover, handback, noteUserInput, inputPolicy, leaseInput, viewerLeft, sweepIdleTakeovers, onInput, setViewerProbe, inputStateFor, inputSummaryFor, takeoverIdleMs, leaseOf,

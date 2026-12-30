@@ -6651,6 +6651,8 @@ export default {
   "not recording": "録画なし",
   "You are driving — agent asked to pause": "あなたが操作中 — エージェントに一時停止を依頼済み",
   "Agent is driving": "エージェントが操作中",
+  "Agent is driving, sees it live": "エージェントが操作中、画面をライブで見ています",
+  "The agent sees this window live, every change of it, until it stops, you take over, or you take the share back": "エージェントはこのウィンドウの画面を変化のたびにライブで見ています。エージェントが止めるか、あなたが操作を引き継ぐか、共有を取り消すまで続きます",
   "Agent is driving — by its accessibility tree": "エージェントが操作中 — アクセシビリティツリーで",
   "Agent is driving — by pixels": "エージェントが操作中 — ピクセルで",
   "Another viewer is driving": "別の閲覧者が操作中",
