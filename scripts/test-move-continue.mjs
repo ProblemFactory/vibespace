@@ -51,16 +51,16 @@ function storage(bound) {
     letGo: () => S.unhold(STORE), answers: async () => { W.flushDeadline = (b = 10000) => b; S.unhold(STORE); await waitFor(() => still() && !W.whyNotDurable(file), 'the storage to have written what was owed'); }, stop: () => { S.unhold(STORE); try { W.stop(); } catch { } } };
 }
 /** ONE CONVERSATION at a usage limit, its wait `inMs` away; auto-resume alone over a storage whose bound is short */
-async function alone(Mod, { inMs = 5 * HOUR, gate = null, before = null, bound = 200 } = {}) {
+async function alone(Mod, { inMs = 5 * HOUR, gate = null, before = null, bound = 200, takes = () => true } = {}) {   // `takes(n)`: does its program take the nth continue handed to it
   const st = storage(bound), logs = [], sent = [], s = { mode: 'chat', backend: 'claude', pty: {}, _isStreaming: false, _webuiId: 'm1' }, sessions = new Map([['m1', s]]);
   if (before) before(st);
-  let gates = 0;
+  let gates = 0, handed = 0;
   const ar = hush(() => Mod.create({ dataDir: st.dataDir, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined), log: (l) => logs.push(String(l)), notify: () => { }, broadcast: () => { }, storeWriter: st.W,
-    sendToSession: (id, x, text) => { sent.push(text); return true; }, clearStopped: (id, x) => { x._stoppedBy = null; }, beforeFire: () => { gates++; return gate ? gate() : true; }, beforeClaim: () => { gates++; return true; },
+    sendToSession: (id, x, text) => { if (!takes(++handed)) return false; sent.push(text); return true; }, clearStopped: (id, x) => { x._stoppedBy = null; }, beforeFire: () => { gates++; return gate ? gate() : true; }, beforeClaim: () => { gates++; return true; },
     fireIdentity: () => ({ key: 'made-up', name: 'Member One' }), authorizeSpendBatch: () => ({ ok: true, attended: true, holds: [] }) }));
   const resetsAt = Date.now() + inMs; s._stoppedBy = stopAt(Date.now() - 1000, resetsAt);
   hush(() => ar.armIfEnabled('m1', s, resetsAt, '5h limit'));
-  const w = { ...st, ar, s, sessions, sent, logs, resetsAt, gates: () => gates, wait: () => (ar._armed.get('m1') || {}).resetsAt || null,
+  const w = { ...st, ar, s, sessions, sent, logs, resetsAt, gates: () => gates, handed: () => handed, wait: () => (ar._armed.get('m1') || {}).resetsAt || null,
     ticks: async (n, at = null) => { for (let k = 0; k < n; k++) { hush(() => (at ? ar.tick(at + k) : ar.tick())); await ar.whenSettled(); await new Promise((r) => setImmediate(r)); } } };
   return w;
 }
@@ -118,6 +118,16 @@ say('① the record of an immediate continue does not reach the disk: nothing is
     };
   });
 
+  // its record landed, and its program did not take it: nobody else asks for an immediate one (主开发 r19594)
+  const refused = async (Mod, takes, at) => { const w = await alone(Mod, { bound: 10000, takes }); hush(() => w.ar.fireNow('m1', 'a pool move')); await w.ar.whenSettled(); const first = { sent: w.sent.length, wait: w.wait() === w.resetsAt }, t0 = Date.now(); await w.ticks(1); const soon = w.handed(); for (const s of at) await w.ticks(1, t0 + s * 1000); w.stop(); return { first, soon, sent: w.sent.length, handed: w.handed(), wait: w.wait() === w.resetsAt, said: w.logs.filter((l) => /could not be delivered 6 times — not asked again/.test(l)).length }; };
+  leg(async () => {
+    const [f1, f2] = await Promise.all([refused(AR, (n) => n > 1, [70, 71, 200]), refused(AR, () => false, [70, 140, 270, 520, 1010, 2000, 4000, 9000])]);
+    return () => {
+      ok(f1.first.sent === 0 && f1.first.wait && f1.soon === 1 && f1.sent === 1 && f1.handed === 2 && !f1.wait, 'its record landed and its program did not take it: asked again after a minute, not at the next tick, and sent once', f1);
+      ok(f2.sent === 0 && f2.handed === 6 && f2.wait && f2.said === 1, 'a program that never takes it is asked five times more, each time after twice as long, and no more: its wait stands, and the journal says so once', f2);
+    };
+  });
+  leg(async () => { const fx = await refused(arCopy('if (unsent && !pressed) oweUndelivered(id, a2, asFired);', "globalThis.__mvPlant('F1');", 'a failed delivery not owed', 'failed-not-owed'), (n) => n > 1, [70, 71, 200]); return () => redIf('F1', fx.sent === 0 && fx.wait, 'RED CONTROL (not owed): it stands still until its wait of hours is over', fx); });
   // the file of the waits itself was not read (a folder stands in its place): nothing continues by itself meanwhile
   const unread = async (Mod) => {
     const w = await alone(Mod, { before: (st) => fs.mkdirSync(st.file) });
@@ -179,6 +189,16 @@ say('② nothing is started that is not owed any more');
       ok(m3.sent === 0 && !m3.wait && m3.why === 'its-own-turn' && m4.sent === 0 && m4.why === 'its-own-turn', 'either of them, and the record lands: nothing is sent into the new stop', { m3, m4 });
     };
   });
+  // switched off meanwhile: the journal says that, not that a turn ran; and another road's new wait beside the one that is off: a person's message ends both
+  const rearmed = (w) => { w.ar.armIfEnabled('m1', w.s, Date.now() + 3 * HOUR, '5h limit'); w.ar.noteRecovered('m1', 'user sent a prompt'); };
+  leg(async () => {
+    const [so, re] = await Promise.all([meanwhile(AR, (w) => w.ar.setEnabled('m1', false), true), meanwhile(AR, rearmed, false)]);
+    return () => {
+      ok(so.sent === 0 && !so.wait && so.why === 'switched-off', 'switched off while its record was out: nothing is sent, and the journal says «switched off»', so);
+      ok(re.sent === 0 && !re.wait, 'armed anew by another road, then a person wrote: neither the new wait stands nor does the old one come back', re);
+    };
+  });
+  leg(async () => { const rx = await meanwhile(arCopy('if (worked) endsInFlight(id, why);', "if (globalThis.__mvPlant('B6') && !a && worked) endsInFlight(id, why);", 'the one in flight only where none stands', 'one-of-two'), rearmed, false); return () => redIf('B6', rx.wait, 'RED CONTROL (only the new one ended): the old wait comes back over the turn the person began', rx); });
   leg(async () => {
     const mx1 = await meanwhile(arCopy('if (!armed.has(id) && !token.ended) {', "if (!armed.has(id) && globalThis.__mvPlant('B3')) {", 'the wait put back whatever ended it', 'put-back-anyway'), personStop, false);
     return () => {
@@ -206,7 +226,7 @@ say('② nothing is started that is not owed any more');
     };
   });
   leg(async () => {
-    const mx5 = await meanwhile(arCopy('if (!a && worked) endsInFlight(id, why);', "if (!a && globalThis.__mvPlant('B7')) endsInFlight(id, why);", 'a reading ends it too', 'ended-by-a-reading'), read, true);
+    const mx5 = await meanwhile(arCopy('if (worked) endsInFlight(id, why);', "if (globalThis.__mvPlant('B7')) endsInFlight(id, why);", 'a reading ends it too', 'ended-by-a-reading'), read, true);
     return () => {
       redIf('B7', mx5.sent === 0, 'RED CONTROL (ended by a reading): the continue on its way is dropped, and its wait with it', mx5);
     };

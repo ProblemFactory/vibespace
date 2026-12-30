@@ -212,7 +212,7 @@ async function resumeHeld(Mod, now, meanwhile = null) {
   const again = (ar, id, s, T) => ar.armIfEnabled(id, s, T + 7_200_000, 'another limit'), spent = (ar, id) => ar.noteRecovered(id, 'a turn landed');
   const ra = await resumeHeld(mod, true, again), rs = await resumeHeld(mod, true, spent), quiet = (r) => r.before.asked === 1 && r.asked === 1 && r.fired === 0 && r.counted === 0;
   ck('③ the conversation met ANOTHER limit while it was held (its arm replaced by one for a later hour), or a turn landed there (its arm spent): the landing sends nothing for the old one, nor does a tick behind it', quiet(ra) && quiet(rs), { ra, rs });
-  const xa = await resumeHeld(red(AR, 'if (!session || !a || a !== f.a || a.fired', 'if (!session || !a || a.fired', 'the old wait sent on the new arm'), true, again);
+  const old = 'the old wait sent on the new arm', xa = await resumeHeld(M.load(AR, anchored(anchored(text(AR), 'if (!session || !a || a !== f.a || a.fired', 'if (!session || !a || a.fired', old), 'attemptFire(id, session, f.a, f.kind,', 'attemptFire(id, session, armed.get(id), f.kind,', old), old), true, again);   // (row B-e6fc: the ask is made for its own wait, a second guard)
   ck('③ RED: without the look at the arm the old wait\'s continue goes out on the new one, two hours early', xa.atLanding === 1 && xa.counted === 1, xa);
   const noWait = red(AR, 'places: (asked && asked.places) || null }; ledgerWaits.set(id, { a, ...fire });', 'places: (asked && asked.places) || null };', 'a continue kept for no landing');
   const x = await resumeHeld(noWait, true), y = await resumeHeld(noWait, false);

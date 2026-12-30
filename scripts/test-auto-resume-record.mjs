@@ -313,7 +313,7 @@ console.log('M3. the per-tick refusal ends at the next tick\'s start — a fact 
   const moved = hush(() => ar.fireNow('p2', 'a pool move')), f2 = flushes;
   const next = hush(() => ar.tick(resets + AR.GRACE_MS + 2)), f3 = flushes;   // the next tick's start ends it
   await ar.whenSettled();
-  ok(first === 1 && f1 === 1 && moved === false && f2 === 1 && next === 1 && f3 === 2 && sent.join() === 'p1', 'M3 after a refused landing the writer answers again, yet a continue asked before the next tick starts is refused at once (no flush); the next tick\'s start ends the refusal and its continue goes', { first, f1, moved, f2, next, f3, sent });
+  ok(first === 1 && f1 === 1 && moved === false && f2 === 1 && next === 1 && f3 === 3 && sent.join() === 'p1,p2', 'M3 after a refused landing the writer answers again, yet a continue asked before the next tick starts is refused at once (no flush); the next tick\'s start ends the refusal: its continue goes, and so does the one that was refused, for nobody else would ask an immediate one again (row B-e6fc)', { first, f1, moved, f2, next, f3, sent });
 }
 
 console.log('B. the bulk resume\'s site: a record that cannot land');

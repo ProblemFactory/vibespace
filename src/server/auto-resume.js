@@ -1474,7 +1474,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     // early return below) would never see the proof that the fire worked.
     if (worked) noteFireOutcome(id, true, why);
     const a = armed.get(id);
-    if (!a && worked) endsInFlight(id, why);
+    if (worked) endsInFlight(id, why);
     if (hold.held()) goneHeld.add(id);   // r3004: its promise may be one the unread file holds — gone at the lift too (never a stale continue)
     if (!a || a.fired) return;
     // A REMOVED-MEMBER HOLD (the owner's 全B, 2026-09-28) is armed AT the turn end it follows — the turn that
@@ -1841,15 +1841,25 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
   const stopAtOf = (id) => { const s = activeSessions.get(id); return (s && s._stoppedBy && s._stoppedBy.at) || null; };
   /** another stop stands than the one an ask was for (none standing is `outlived`'s to judge: a pool that waits no more clears its own) */
   const otherStop = (id, at) => { const now = stopAtOf(id); return now != null && now !== at; };
+  /** …and one whose delivery failed behind a record that landed (主开发 r19594): its wait is back, hours long, and nobody else asks. After a minute, then after twice as long each time, five times: a
+   *  program that takes nothing is not asked at every tick for ever */
+  const failed = new WeakMap(), FAILED_AGAIN_MS = 60e3, FAILED_MOST = 5;   // the arm → how often its continue could not be delivered
+  function oweUndelivered(id, a, fire, now = Date.now()) {
+    if (fire.kind !== 'now' || armed.get(id) !== a) return;
+    const n = (failed.get(a) || 0) + 1; failed.set(a, n);
+    if (n > FAILED_MOST) { log(`[auto-resume] ${id}: its continue could not be delivered ${n} times — not asked again before the time of its wait`); return; }
+    oweNow(id, a, { ...fire, after: now + FAILED_AGAIN_MS * 2 ** (n - 1) });
+  }
   const oweNow = (id, a, fire) => { if (fire.kind === 'now' && a && armed.get(id) === a && !otherStop(id, fire.stopAt)) owedNow.set(id, { a, ...fire }); };
   const owes = (id) => { const f = owedNow.get(id); return !!(f && f.a === armed.get(id)) || !!owedToLanding(id); };
-  function askOwedNow(due) {
+  function askOwedNow(due, now) {
     if (!owedNow.size || hold.held()) return;
     let unwritten = null; try { const W = writer(); unwritten = typeof W.whyNotDurable === 'function' ? W.whyNotDurable(file) : null; } catch { unwritten = null; }
     for (const [id, f] of [...owedNow]) {
       const session = activeSessions.get(id);
       const over = !session ? 'the conversation ended' : armed.get(id) !== f.a || f.a.fired ? 'its wait is over, or another one' : otherStop(id, f.stopAt) ? 'it stopped anew since' : !mayGoOn(id, session) ? 'it is switched off' : due.has(id) ? 'the time of its wait has come' : null;
-      if (over) { owedNow.delete(id); log(`[auto-resume] ${id}: the continue that is owed since its record did not land is not asked again (${over})`); continue; }
+      if (over) { owedNow.delete(id); log(`[auto-resume] ${id}: the continue that is owed since ${f.after ? 'it could not be delivered' : 'its record did not land'} is not asked again (${over})`); continue; }
+      if (f.after > now) continue;
       if (unwritten || session._isStreaming || session._arFiring || session._moveHold || owedToLanding(id)) continue;
       owedNow.delete(id);
       try { askAgain(id, session, f); } catch (e) { log(`[auto-resume] ${id}: the continue asked again threw (${(e && e.code) || 'failed'})`); }
@@ -2071,8 +2081,8 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       // settled AT ONCE (refused at once, or a writer that writes in place): the boolean, as before — a promise only while the record is out
       let inRun = true, atOnce = null;
       const pending = new Promise((settled) => {
-        let delivered = false, closed = false, putBackOf = null;
-        const close = (v) => { if (closed) return; closed = true; if (inRun) atOnce = v; settled(v); };
+        let delivered = false, closed = false, putBackOf = null, unsent = false;   // `unsent`: its delivery failed
+        const close = (v) => { if (closed) return; closed = true; if (unsent && !pressed) oweUndelivered(id, a2, asFired); if (inRun) atOnce = v; settled(v); };
         recordBeforeDelivery(id, key2, kind, origin, tick, (putBack, refusal) => {   // (its session handed last: F1; `refusal` never shadows the fire's own `why`)
          putBackOf = putBack;
          try {
@@ -2085,7 +2095,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
             if (putBack.gone() || activeSessions.get(id) !== session) return 'gone';
             if (armed.has(id)) return 're-armed';
             if (session._isStreaming || outlived(session, a2)) return 'its-own-turn';
-            if (putBack.ended() || otherStop(id, stopAt)) return 'its-own-turn';   // row B-e6fc: a turn ran while its record was out, and stopped at the limit too
+            if (putBack.ended() || otherStop(id, stopAt)) return mayGoOn(id, session, a2) ? 'its-own-turn' : 'switched-off';   // row B-e6fc: a turn ran while its record was out, and stopped at the limit too; or a person switched it off
             if (session._moveHold) return 'being-moved';   // round 425: its doors are held while it moves to another account (src/server/conversation-move.js)
             if (inMemoryOnly(a2) && session._turnPersonStop === true) return 'person-stop';   // round 425: a person's Stop while a landed move's own continue was on its way
             if (!mayGoOn(id, session, a2)) return 'switched-off';
@@ -2096,6 +2106,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
           try { ok = deliverContinue(session, verb, continuePromptFor(note, label2, freshRun(id, a2)), (s2, text) => sentNoted(s2, text, sendToSession(id, s2, text, { ...carried, byPress: !!pressPaid || !!a2.ofPress }))); } // B-fcd6 (r5988 (e)): the send carries the WORD that a person's press asked it — never the press; B-3d90 item 2: the continue's own record — a rebuild still says VibeSpace sent it
           catch (e) { log(`[auto-resume] ${id}: the '${verb.form}' resume verb threw: ${e.message}`); ok = false; }
           if (noteDelivered) { try { noteDelivered(id, !!ok); } catch { } }   // 主开发 r7378 (1): the delivery's own answer (a reset mark's proof is SENT here, never at its gate)
+          unsent = !ok;
           if (!ok) { log(`[auto-resume] ${id}: could not deliver the continue prompt (will retry)`); giveBack(); putBack(() => close(false)); return; }
           delivered = true; putBack.delivered();   // r11646: delivered — its record is this conversation's fact now
           deferredAt.delete(id);   // r6130: delivered — no longer owed a place at the head of the next tick
@@ -2123,6 +2134,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
           // back and the wait put back; delivered: the charge and the cleared stop stand as made — either way the mark comes down
           log(`[auto-resume] ${id}: the continue's delivery threw (${(e && e.message) || e}) — ${delivered ? 'it was delivered' : 'nothing was sent, the wait put back'}`);
           if (delivered) { close(true); return; }
+          unsent = true;
           try { giveBack(); } catch { }
           if (putBackOf) { try { putBackOf(() => close(false)); } catch { close(false); } } else close(false);
          }
@@ -2324,7 +2336,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       if (owedToLanding(id)) continue; ledgerWaits.delete(id);   // B-574d: owed to the spend ledger's landing, never asked by the clock
       if (attemptFire(id, session, a, 'timed', null, null, null, { tick: tickCtx })) fired++;
     }
-    askOwedNow(new Set(dueNow.map(([id]) => id)));   // (not counted: each is an immediate one)
+    askOwedNow(new Set(dueNow.map(([id]) => id)), now);   // (not counted: each is an immediate one)
     return fired;
   }
 
