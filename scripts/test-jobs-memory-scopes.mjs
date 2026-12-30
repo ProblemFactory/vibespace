@@ -133,7 +133,10 @@ const realOf = (cmd) => String(spawnSync('sh', ['-c', `command -v ${cmd}`], { en
 // its real /proc entry. The scene's own: the numbers its own files name (K, C, D: re-parented away from this suite once the job's main
 // ends, so named, never searched for); the others: every other process this suite started (its descendants by the parent chain — the
 // starters, the other scenes' wrappers, the walks' children). Only stat lines are read to build it (world-readable): never another
-// process's environ. The walk judges by its mark and its group among them, as on /proc — and is never cut by the machine's others
+// process's environ. The walk judges by its mark and its group among them, as on /proc — and is never cut by the machine's others.
+// WHAT STANDS ABOVE THE SCENE's OWN IS IN IT TOO, up to the first process or this one: the walk judges a row by the shape of each process
+// above it, read afresh. Where a user's service manager takes K over, a root without it answered nothing for it; the clear's first answer
+// was as old as its grace by the late walk, so what stood there «could not be judged» — on such a machine alone, at each run
 const procParent = (p) => { try { const s = fs.readFileSync(`/proc/${p}/stat`, 'utf8'); return Number(s.slice(s.lastIndexOf(')') + 2).split(' ')[1]) || 0; } catch { return 0; } };
 const suiteTree = () => {
   const parent = new Map();
@@ -144,7 +147,8 @@ const suiteTree = () => {
 };
 const worldRoot = (dir, own) => {
   fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
-  const all = new Set([...suiteTree(), ...own.filter((p) => Number(p) > 1).map(Number)]);
+  const mine = own.map(Number).filter((p) => p > 1), all = new Set([...suiteTree(), ...mine]);
+  for (const p of mine) for (let q = procParent(p), hop = 0; q > 1 && q !== process.pid && hop < 64; q = procParent(q), hop++) all.add(q);
   for (const p of all) { try { fs.symlinkSync(`/proc/${p}`, path.join(dir, String(p))); } catch { } }
   return all.size;
 };
