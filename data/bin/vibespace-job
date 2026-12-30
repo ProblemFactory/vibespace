@@ -30,7 +30,7 @@ const flags = {};
 const pos = [];
 // B-0bda (its adversarial read r1): a flag that takes NO value never eats the next word — `run --notify-ok bash /srv/gate.sh` made
 // notify-ok «bash», left ONE positional word and ran /srv/gate.sh alone, unrefused
-const BOOL_FLAGS = new Set(['stdin-open', 'notify-user', 'notify-ok', 'keep-up', 'publish']);
+const BOOL_FLAGS = new Set(['stdin-open', 'notify-user', 'notify-ok', 'keep-up', 'publish', 'urgent']);
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a.startsWith('--')) {
@@ -47,7 +47,7 @@ const verb = pos[0];
 // never learned — `--vault` before it existed) was SWALLOWED and the job started without it. test-jobs-cli-body pins this list
 // to the usage the CLI prints and the flags the branch reads.
 const RUN_FLAGS = Object.freeze(['name', 'note', 'context', 'cwd', 'until', 'timeout', 'stdin-open', 'notify', 'notify-user', 'notify-ok', 'memory',
-  'keep-up', 'restart', 'port', 'publish', 'view', 'control', 'every', 'jitter', 'cron', 'at', 'text', 'urgency', 'vault', 'propose-wake', 'may-read']);
+  'keep-up', 'restart', 'port', 'publish', 'view', 'control', 'every', 'jitter', 'cron', 'at', 'text', 'urgency', 'urgent', 'vault', 'propose-wake', 'may-read']);
 // a --vault is a REFERENCE (NAME=vault://…): anything else is refused HERE, before anything is sent — a value typed where a
 // reference belongs never leaves this command line (refused at its position, its text never echoed). The hub judges the rest.
 function vaultRefusal(v, isNotify) {
@@ -241,7 +241,8 @@ control: vibespace-job stop <id> [--force] · vibespace-job start <id> · vibesp
            the job gets its notifications; --filter = case-insensitive regex on the message text, re-subscribe updates it;
            the OWNER subscribing to its own job: the filter shapes its auto-notify too)
 in-job:  vibespace-job progress "text"     · vibespace-job ask --form @panel.json [--timeout 30m] · vibespace-job withdraw (its cause is gone)
-         vibespace-job answers [--wait 100] · vibespace-job announce "what happened" (notify owner+subscribers NOW —
+         vibespace-job answers [--wait 100] · vibespace-job announce [--urgent] "what happened" (notify owner+subscribers NOW —
+           --urgent: urgent is what loses something if it is heard an hour later; never a word of progress. It starts their turn also where the limits for turns nobody typed are used up. run and notify-cron take it too: what they tell at the end, or when due;
            for watch jobs where exit code ≠ newsworthiness; --notify-ok at create = scheduled successes notify too)
 Pick the right tool: turn-scoped waits → background Bash/Monitor · session continuation → /goal ·
 must OUTLIVE the conversation → THIS · harness cron → never (expires) · dated obligations → --at.`;
@@ -296,6 +297,7 @@ must OUTLIVE the conversation → THIS · harness cron → never (expires) · da
         // lane job-notify-user: the For-you copy is ONE top-level field for every shape — notify-cron never sent it (the
         // fire woke only the agent) and a scheduled run hid it inside action.task, where the cron's own record said false
         notifyUser: !!flags['notify-user'],
+        ...(flags.urgent ? { urgent: true } : {}),   // row B-8c64: what this job tells at its end, or this schedule when it is due, is urgent
         // piece 7: --propose-wake "why" files the proposal that this job may resume this conversation after an end on purpose
         ...(flags['propose-wake'] !== undefined ? { proposeWake: String(flags['propose-wake'] === true ? '' : flags['propose-wake']) } : {}),
         // B-3992: the jobs the new job may READ beside itself (`JOB,JOB` or `siblings`) — top-level for every shape (a scheduled
@@ -499,9 +501,9 @@ must OUTLIVE the conversation → THIS · harness cron → never (expires) · da
     case 'announce': {
       const ref = pos[1] && pos[1].startsWith('jb-') ? pos[1] : JOBID;
       const text = pos[1] && pos[1].startsWith('jb-') ? pos[2] : pos[1];
-      if (!ref || !text) { console.error('usage: vibespace-job announce [id] "what happened" (id implied inside a job)'); process.exit(1); }
-      await call('POST', `/api/agent/jobs/${encodeURIComponent(ref)}/announce`, { text: readArg(text) });
-      console.log('announced — owner and subscribers notified (or queued for their next resume)');
+      if (!ref || !text) { console.error('usage: vibespace-job announce [id] [--urgent] "what happened" (id implied inside a job)'); process.exit(1); }
+      const r = await call('POST', `/api/agent/jobs/${encodeURIComponent(ref)}/announce`, { text: readArg(text), ...(flags.urgent ? { urgent: true } : {}) });
+      console.log((r && r.said) || 'announced — owner and subscribers notified (or queued for their next resume)');
       break;
     }
     case 'subscribe': case 'unsubscribe': {

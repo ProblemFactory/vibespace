@@ -1293,19 +1293,27 @@ const SETTINGS_SCHEMA = {
   'spend.unattendedPerIdentityHour': {
     type: 'number', default: 30, min: 0, max: 200, step: 1, proposable: true,   // lane setting-doors pick 2: an agent's ask may PROPOSE a change of this row, taken in ONE press (src/ask-setting.js mirrors the list)
     label: t('Unattended turns per account per hour'),
-    description: t('The most turns VibeSpace may start by itself on ONE account in a rolling hour — the auto-continue after a usage limit, the Stop bookkeeping nudge, Background Work notifications and messages from other sessions all count. Turns YOU type are never counted, and neither is a button you press that says \u201cstarts a turn\u201d (Hand over now, Wake now, Hand back, Resume all). 0 = no automatic turns at all on any account. When a budget is spent the refusal is journalled and filed in the \u201cFor you\u201d inbox; nothing is lost — a notification that cannot be delivered live is injected into the conversation\u2019s next turn instead.'),
+    description: t('The most turns VibeSpace may start by itself on ONE account in a rolling hour — the auto-continue after a usage limit, the Stop bookkeeping nudge, Background Work notifications and messages from other sessions all count. Turns YOU type are never counted, and neither is a button you press that says \u201cstarts a turn\u201d (Hand over now, Wake now, Hand back, Resume all). 0 = no automatic turns at all on any account. When a budget is spent the refusal is journalled and filed in the \u201cFor you\u201d inbox; nothing is lost: what waits for a conversation goes to it by itself, together in one turn, on places borrowed from the next hour, at most as many again.'),
     category: t('Spending'), liveApply: true,
   },
   'spend.unattendedPerIdentityDay': {
     type: 'number', default: 200, min: 0, max: 2000, step: 5, proposable: true,   // lane setting-doors pick 2: an agent's ask may PROPOSE a change of this row, taken in ONE press (src/ask-setting.js mirrors the list)
     label: t('Unattended turns per account per day'),
-    description: t('The same ceiling over a rolling 24 hours. An account can be busy for an hour without spending its whole day.'),
+    description: t('The same ceiling over a rolling 24 hours. When it is full it borrows places from the next 24 hours, at most as many again: once, 24 hours can hold twice this number, and the hours behind them pay it back.'),
+    details: [t('An account can be busy for an hour without spending its whole day. When a limit is used up nothing is lost: what waits for one conversation goes to it together in one turn, the quiet conversations first; no conversation waits longer than an hour, or twice the pace of the moment where that is longer, as long as there is a place left to borrow.')],
     category: t('Spending'), liveApply: true,
   },
   'spend.unattendedPerInstanceDay': {
     type: 'number', default: 800, min: 0, max: 10000, step: 10, proposable: true,   // lane setting-doors pick 2: an agent's ask may PROPOSE a change of this row, taken in ONE press (src/ask-setting.js mirrors the list)
     label: t('Unattended turns for this instance per day'),
-    description: t('The ceiling across every account together, over a rolling 24 hours — the bound that still holds when a new subscription is added mid-incident.'),
+    description: t('The ceiling across every account together, over a rolling 24 hours — the bound that still holds when a new subscription is added mid-incident. It borrows from the next 24 hours too, at most as many again.'),
+    category: t('Spending'), liveApply: true,
+  },
+  'spend.urgentPasses': {   // row B-8c64 (the owner, 2026-12-29)
+    type: 'boolean', default: true,
+    label: t('Urgent notices go past these limits'),
+    description: t('ON: what a job, a schedule or an agent calls urgent starts a turn at once, also while a limit above is used up, and is not counted. OFF: it goes as an ordinary notice, and its sender is told.'),
+    details: [t('An account that cannot answer, paid overage and a limit of 0 still hold it, and you are told.')],
     category: t('Spending'), liveApply: true,
   },
   'spend.budgetNoticePct': {

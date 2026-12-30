@@ -1811,9 +1811,9 @@ console.log('⑤ negative controls (patched scratch copies)');
 {
   const MUT = mutantCopies('stash-strip', REPO);
   const src = read('src/server/stash-handover.js');
-  const anchor1 = "      const sum = S.summarize({ msg: [...both.retry, ...both.msg, ...groups], jobs: both.jobs });\n";
+  const anchor1 = "      const sum = S.summarize({ msg: [...both.retry, ...both.msg, ...groups], jobs: both.jobs, packet });\n";
   if (!src.includes(anchor1)) throw new Error('mutation anchor missing: hide');
-  const Hide = MUT.load('src/server/stash-handover.js', editAnchor(src, anchor1, "      const sum = null && S.summarize({ msg: [...both.retry, ...both.msg, ...groups], jobs: both.jobs });\n", "src/server/stash-handover.js"), 'hide');
+  const Hide = MUT.load('src/server/stash-handover.js', editAnchor(src, anchor1, "      const sum = null && S.summarize({ msg: [...both.retry, ...both.msg, ...groups], jobs: both.jobs, packet });\n", "src/server/stash-handover.js"), 'hide');
   const R = rig({ handoverModule: Hide });
   R.deliver.stashFor(R.CID, { source: 'channel-receipt', kind: 'notification', fromName: 'Channels · Outbox', text: 'sent' });
   const strip = SS.createStashStrip({ sessionId: 'w1' });

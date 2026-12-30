@@ -62,7 +62,7 @@ function escapesReader({ starter = () => require('./child-starter').childStarter
   };
 }
 
-function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, taskGroups, activeSessions, deliver, getTelemetry = () => null, onStash = () => {}, onRunEnded = () => {}, sessionStatusKey = null }) {
+function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, taskGroups, activeSessions, deliver, getTelemetry = () => null, onStash = () => {}, onRunEnded = () => {}, sessionStatusKey = null, getSpendGuard = () => null, getGroups = () => null }) {
   // THE FILER'S KEY (lane job-notify-user r5): this file is origin 'jobs''s one filer (src/inbox-origin.js FIELDS_FILERS) —
   // the store names it by its frame, and the key it hands here rides every filing (a caller with no frame needs it)
   let forYouKey = null;
@@ -71,8 +71,11 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
   // B-574d (lane lg-store-writes): the engine reads its files 1.5 s after the hub listens (initAfterListen), the delivery's park runs at once —
   // its job notices wait for the engine's first read (their retries and their lines in the job's log are booked on its records), whatever it answers
   const parkReads = deliver && typeof deliver.holdRetryProducer === 'function' ? deliver.holdRetryProducer('jobs') : () => {};
+  // row B-8c64: what a job, a schedule or an agent calls urgent — who may, how often, and what was not heard (every sender's, the groups engine's too)
+  const urgent = require('./urgent-watch.js').install({ getDeliver: () => deliver, getGuard: getSpendGuard, getJobs: () => jm, getGroups, getUserTodos: () => userTodos, activeSessions, serverSetting, dataDir, app, log, sessionKeyOf: (s, id) => (typeof sessionStatusKey === 'function' ? sessionStatusKey(s, id) : null) });
   const jm = new JobManager({
     dataDir,
+    urgentAsk: (by) => { const v = urgent.may(by); if (v.ok !== false) urgent.said(by); return v; },
     readsLater: true,   // …and until that read it writes neither file (src/jobs.js, the constructor)
     onInit: () => parkReads(),
     onService: (job) => require('./artifact-registry.js').noteService(job), // lane artifacts-services: a job that listens ⇒ its conversation's `service` row + card
@@ -386,7 +389,9 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
   //   ?ids=a,b…   these alone, whole (the heads a page is about to draw; WHOLE_AT_ONCE at the most); one that went is left out
   //   ?open=1     the heads of what counts for a badge: all that has not ended, and what failed and nobody has seen
   const WHOLE_AT_ONCE = 200;
-  const wholeOf = (j) => ({ ...enrichPublished(jm.snapshot(j), j), access: j.access, envKeys: Object.keys(j.cmd?.env || {}), envFrom: j.envFrom || [], ownerSession: ownerOf(j), runs: runsOf(j), vaultUses: vaultUsesOf(j) });   // vaultUses: lane vault-job-approval — the card's «Uses from the vault» (the entries' Vault names: the person's view only)
+  /** row B-8c64: what its conversation and that one's jobs called urgent today, what it started, and whether a person took the word away */
+  const urgentOf = (j) => { const u = urgent.today(ownerOf(j).conversationId); return u ? { urgentToday: u } : {}; };
+  const wholeOf = (j) => ({ ...enrichPublished(jm.snapshot(j), j), access: j.access, envKeys: Object.keys(j.cmd?.env || {}), envFrom: j.envFrom || [], ownerSession: ownerOf(j), runs: runsOf(j), vaultUses: vaultUsesOf(j), ...urgentOf(j) });   // vaultUses: lane vault-job-approval — the card's «Uses from the vault» (the entries' Vault names: the person's view only)
   const headOf = (j) => ({ ...jm.headOf(j), ownerSession: ownerOf(j) });
   app.get('/api/jobs', (req, res) => {
     if (!jm.ready) return res.status(503).json({ error: (jm.lockHeldWords && jm.lockHeldWords()) || (jm.initError ? `jobs engine down: ${jm.initError}` : 'jobs engine starting') });   // B-f276 (s1126): the lock's hold by name
@@ -455,7 +460,7 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
       if (rec) return void tailOf(rec).then((lt0) => { if (lt0 && lt0.left) return; const { rec: now, logRead: lt } = jm.archivedAfterRead(rec, lt0); res.json({ job: { ...jm.snapshotArchived(now, { tail, logRead: lt }), access: now.access, interaction: now.interaction, runs: runsWhole(now), vaultUses: vaultUsesOf(now) } }); }).catch(failed);   // r11226 S4: built from what stands after the read
       return res.status(jm._unread && jm._unread.store ? 503 : 404).json(jm._unread && jm._unread.store ? unreadAnswer() : { error: 'no such job' });   // B-f276 cure r1: never «no such job» while the records are unread
     }
-    tailOf(job).then((lt) => { if (lt && lt.left) return; res.json({ job: { ...enrichPublished(jm.snapshot(job, { tail, logRead: lt }), job), access: job.access, interaction: job.interaction, runs: runsWhole(job), vaultUses: vaultUsesOf(job) } }); }).catch(failed);
+    tailOf(job).then((lt) => { if (lt && lt.left) return; res.json({ job: { ...enrichPublished(jm.snapshot(job, { tail, logRead: lt }), job), access: job.access, interaction: job.interaction, runs: runsWhole(job), vaultUses: vaultUsesOf(job), ...urgentOf(job) } }); }).catch(failed);
   });
   // BATCH ACKNOWLEDGE (2.369.121, owner: 批量已读): the panel's "Mark all seen"
   // sends every ackable id once; each terminal one-shot not yet seen is
@@ -579,6 +584,7 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
    *  for the whole list through THE ONE DOOR (src/jobs.js changeWakeGrants — one landing, off the loop; not landed ⇒ every changed
    *  row back as it was, `not_now`). `changes` = [{ id, grant, back? }] (`back`: a change given back, src/jobs.js), `by` = { kind: 'person' | 'key', by: the actor, name? } */
   const setWakeGrants = (changes, by) => jm.changeWakeGrants((Array.isArray(changes) ? changes : []).map((c) => ({ id: String((c && c.id) || ''), grant: !!(c && c.grant === true), ...(c && c.back ? { back: c.back } : {}) })), { by });
+  try { urgent.start(); } catch (e) { log('[urgent] the notices of the run before this one could not be looked at:', (e && (e.code || e.name)) || 'an error'); }
   return {
     jm,
     setWakeGrants,

@@ -683,8 +683,8 @@ function atRefusal(scan, members) {
 const mentionsMember = (rec, member) => !!(rec && Array.isArray(rec.mentions) && rec.mentions.some((x) => x && x.id === member));
 /**
  * Does this record REACH this member's report (B-a354)? A `mention` member is handed only what @mentions it — plus
- * its OWN invite (the context it was added with); every other mode is handed every record (mute: nothing, by the
- * callers). The ONE rule the report, the pending strip and the unread count read.
+ * its OWN invite (the context it was added with), and what its sender calls urgent (row B-8c64: that wakes it, and a wake
+ * whose words no report hands over falls); every other mode is handed every record (mute: nothing, by the callers). The ONE rule the report, the pending strip and the unread count read.
  */
 function reachesReport(group, member, rec) {
   const m = memberOf(group, member);
@@ -693,7 +693,7 @@ function reachesReport(group, member, rec) {
   if (m.notify !== 'mention') return true;
   const raw = rec.raw || {};
   if (raw.kind === 'invite' && raw.member === member) return true;
-  return mentionsMember(rec, member) || raw.for === member;   // (row B-5418: `for`, who takes it)
+  return mentionsMember(rec, member) || raw.for === member || raw.urgent === true;   // (row B-5418: `for`, who takes it)
 }
 /** ROW B-5418: is it, now, no group of the team that made it, for somebody in it is of that team no more (src/team-room.js `outs`) */
 const outNow = (group) => { const o = group && Array.isArray(group.outs) ? group.outs[group.outs.length - 1] : null; return !!o && o[1] === null; };
@@ -733,6 +733,7 @@ function wakeVerdict(group, member, msg) {
     return { wake: false, why: 'system' };
   }
   if (raw.words || raw.report) return { wake: false, why: raw.words ? 'words' : 'report' };
+  if (raw.urgent) return { wake: true, why: 'urgent' };   // row B-8c64: its sender calls it urgent — whoever reads the group is woken, whatever its mode asks for
   if ((msg.mentions || []).some((x) => x && x.id === member)) return { wake: true, why: 'mention' };
   if (raw.for === member) return { wake: true, why: 'taker' };
   if (m.notify === 'always') return { wake: true, why: 'always' };
@@ -807,7 +808,14 @@ const LOG_LATE = 'the group\'s messages could not be read in time';   // B-574d:
 const lateReason = (ms) => `held — sent in about ${sentInS(ms)} s (${LOG_LATE})`;
 const unparkedReason = (rule) => `${rule || 'rate floor'} — it reaches them on their next turn instead`;
 /** …of one that waits for its account (B-54e3 c3a): the park asks it once that is over */
-const liftReason = (why) => `${why === 'picture-next' || why === 'overage-unproven' ? 'turns nobody typed go one at a time on one account, and another one is out on it' : why === 'picture-old' ? 'who would pay for it could not be read lately' : 'the spend gate cannot judge it just now'} — sent by itself once that is over`;
+const liftReason = (why, packet, now) => (['hour-cap', 'day-cap', 'instance-cap'].includes(why) ? capReason(why, packet || null, now) : `${why === 'picture-next' || why === 'overage-unproven' ? 'turns nobody typed go one at a time on one account, and another one is out on it' : why === 'picture-old' ? 'who would pay for it could not be read lately' : 'the spend gate cannot judge it just now'} — sent by itself once that is over`);
+/** …and one that a full limit holds (row B-8c64): when it goes, and the word for what cannot wait. `packet`: { at, borrows, place, of } | null: a limit of 0 */
+function capReason(why, packet, now) {
+  const what = why === 'instance-cap' ? 'this VibeSpace has used its turns nobody typed' : 'its account has used its turns nobody typed', of = why === 'hour-cap' ? 'of this hour' : 'of 24 hours';
+  if (!packet) return 'the limit for turns nobody typed is set to 0 — it reaches them on their next turn, or once the limit is raised';
+  const min = packet.at ? Math.max(1, Math.round((packet.at - now) / 60000)) : 0;
+  return `${what} ${of} — ${min ? `sent by itself in ${packet.borrows ? '' : 'about '}${min} min` : 'sent by itself when a place comes free'}, together with what else waits there. What cannot wait: --urgent`;
+}
 const blockedReason = (why, rule) => `${why || 'not running'} — rides its next turn${rule ? ` (${rule})` : ''}`;   // the pace parks only a wake that COULD fire (acceptance r4, P13); `why` is the target's own truth, never «not running» for a live session (r5, P18)
 /** May `sender` wake `member` at `at`? → {ok:true} | {ok:false, why, rule, retryInMs, reason}. `retryInMs` = the instant
  *  this verdict flips under THIS ledger: the later of the pair's 30-s floor and the sender's next per-minute slot (a
@@ -1327,7 +1335,7 @@ function awaitLead(at, why) {
 
 module.exports = {
   LIVENESS_STATES, ENDED_WHYS, OWNERS, livenessFrom, AWAIT_MS, closePair, endedText, livenessOf, awaitVerdict, awaitState, awaitLead, awaitNote,
-  sentInS, pacedWords, pacedReason, LOG_LATE, lateReason, unparkedReason, liftReason, blockedReason, AWAIT_FELL, LIVE_FALLS, FALL_WHY, fallWhy, RESEND_HELPS, owedOutcome,
+  sentInS, pacedWords, pacedReason, LOG_LATE, lateReason, unparkedReason, liftReason, capReason, blockedReason, AWAIT_FELL, LIVE_FALLS, FALL_WHY, fallWhy, RESEND_HELPS, owedOutcome,
   NOTIFY_MODES, DEFAULT_NOTIFY, DELIVERY_STATES, QUEUED_MAX, queuedFor, OWNER, GROUP_ADAPTER_ID, ERROR_CODES, NAME_MAX, CONTEXT_MAX, MEMBER_MAX, REPORT_BUDGET, LINE_MAX,
   WAKE_CONFIRM_ABOVE, WAKE_FLOOR_MS, SENDER_WAKES, SENDER_WINDOW_MS, PACE_SKEW_MS, JUMP_LEVELS,
   newGroupId, pairKey, cleanName, cleanText, isCid, isGroupId, memberOf, memberRow, validateGroup, makeGroup,

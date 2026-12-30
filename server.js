@@ -1002,6 +1002,7 @@ const jobsWiring = require('./src/server/jobs-wiring.js').create({
   userTodos, log: (...a) => console.log(...a), getTelemetry: () => { try { return telemetry; } catch { return null; } }, // jobs-archive-write-failed rides telemetry
   serverSetting, taskGroups: tasks, activeSessions, // owner auto-notify (2.344.0): toggles + channel-lane session lookup
   sessionStatusKey: (...a) => sessionStatusKey(...a), // lane jobs-addressed-push r2: a subscriber's groups NOW (viewerOf — push ⊆ view)
+  getSpendGuard: () => spendGuard, getGroups: () => { try { return channelsWiring.groups; } catch { return null; } }, // row B-8c64: the urgent notices of every sender (src/server/urgent-watch.js)
   onStash: () => { try { stashView.changed(); } catch { } }, // 2026-09-27: a job notification stashed / drained ⇒ the session's `stash` fact is re-published
   onRunEnded: (job) => { try { browserKeeper?.releaseJob?.(job.id, 'the job run ended'); } catch { } try { exitProxy.onJobEnd(job.id); } catch { } }, // lane jobs-browser: a run's end releases its browser lease + window; B-36d1: and its exit pairs
 });

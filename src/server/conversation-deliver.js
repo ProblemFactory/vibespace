@@ -571,7 +571,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // THE STASH IS VISIBLE (2026-09-27, the owner: "我在界面里完全看不到'有消息在 queue'这件事情"): every write and
   // every drain says so — the hub re-publishes the conversation's `stash` session fact (src/stash-summary.js) and the
   // chat's strip above the composer follows it. Never throws into the ladder.
-  const stashChanged = (cid) => { keptDrawn.delete(cid); try { onStashChange(cid); } catch (e) { log('[deliver] stash change hook failed:', e.message); } };
+  const stashChanged = (cid) => { if (cid && capHad.has(cid) && !forCap(cid)) { capHad.delete(cid); require('./spend-guard.js').noteCapWaitOver(cid); }   /* row B-8c64: a prompt took what waited for its packet, or an urgent one did */ keptDrawn.delete(cid); try { onStashChange(cid); } catch (e) { log('[deliver] stash change hook failed:', e.message); } };
   // THE STASH GATE (lane channel-threads verify r3, IDENTITY — reproduced over the real channels engine, this stash and
   // the real injection, agent-routes drainStashUnderCap): a producer files what a CONVERSATION said for an agent's next
   // turn while the agent may see that conversation — a channel watcher's held wake (the message text), a proposal's
@@ -1265,6 +1265,13 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  nobody has looked yet. At the lift it goes as a first try goes, its local inbox first, else the WHOLE ladder, and what that finds is its producer's FIRST answer */
   const onlyHeld = (e) => !!e && !isOwed(e) && !isEnded(e) && Array.isArray(e.attempts) && e.attempts.length > 0 && e.attempts.every((a) => a && a.phase === 'spend');
   const neverTried = (e) => onlyHeld(e) && !mayHaveRead(e);
+  // ROW B-8c64 (主开发 r19430 to r19436): A FULL LIMIT IS A WAIT WITH A LIFT, like a gate that could not judge: what it refuses is marked `waitsLift` here, and src/server/spend-guard.js says when
+  // that conversation's packet goes (its place is `cap:<conversation>`). All that waits here for it goes in that ONE frame. `packet`: its lift was said, its turn is asked for
+  const SP = require('../spend-packets.js');
+  const capWaits = (e) => !!(e && e.waitsLift && SA.isCapWhy(e.waitsLift.why)), forCap = (cid) => (retry[cid] || []).some((e) => capWaits(e) || (e && (e.packet || e.along)));
+  const capHad = new Set(), packetHands = new Set();   // where something waited for one · fn(cid): the stash's hand-over has words of its own for that packet, and takes these along
+  const urgentIn = (entries) => { const e = entries.find((x) => x && x.urgent); return e ? e.urgent : null; };   // …and what its sender calls urgent starts the turn of a frame it is in: { cid, from, name }
+  const reasonOf = (entries) => (urgentIn(entries) ? 'urgent' : entries[0].spendReason);
   const owedProducers = new Map();   // producer → {render(cid, e) → words|null, fell?(cid, e, extra) → true, cancelled?(cid, e)}
   let wakePacer = null;              // (sender, entry) → mayWake — the groups engine's persisted pacer, ONE ledger
   const parkBootAt = clock.now();    // the instant this process's park came up (`unready`'s own bound)
@@ -1410,7 +1417,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       for (const e of q.slice()) {   // a copy: a posting wake leaves `q` inside the loop
         if (!e || typeof e !== 'object') continue;
         if (e.charged) e.charged.hold = null;
-        if (e.waitsLift) { delete e.waitsLift; e.nextAt = clock.now(); }   // B-ef83 unit 1: owed to an earlier process's lift — this start's own road asks it ONCE
+        if (e.waitsLift || e.along) { delete e.waitsLift; delete e.along; e.nextAt = clock.now(); } delete e.packet;   // B-ef83 unit 1: owed to an earlier process's lift — this start's own road asks it ONCE
         if (isOwed(e)) { delete e.paceRefusals; delete e.forceRefusedAt; waitedOut++; }   // its schedule starts again here (owedEnd)
         // A WAKE WHOSE FRAME WAS BEING POSTED (主开发 14:26Z — a hard kill between the post and the entry's end): its frame MAY have
         // landed — said, NEVER offered to the line again (a second resume and a second frame = two billed turns for one delivery);
@@ -1643,7 +1650,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     askParked(cid);   // B-0ec4 unit 2
     judgeRetries(cid);
     const keeps = keepsFor(cid);   // row B-8893: as an entry of the list is kept (gateQueue)
-    return (retry[cid] || []).filter((e) => e && !keeps(e) && !keptUntil(e) && !isEnded(e) && !e.inflight && !e.maybeDelivered && !isOwed(e) && !waitsStart(e)).map((e) => ({ source: 'retry', kind: e.kind, fromName: e.fromName || null, text: e.text, ts: e.firstAt, held: { kind: 'retrying', nextAt: e.nextAt, attempts: e.attempts.length, phase: (e.attempts[e.attempts.length - 1] || {}).phase || null, busy: (e.attempts[e.attempts.length - 1] || {}).busy ?? null, producer: e.producer || null, meta: e.meta || null, ...readMark(e) }, ho: e.ho || undefined, _retry: e }));
+    return (retry[cid] || []).filter((e) => e && !keeps(e) && !keptUntil(e) && !isEnded(e) && !e.inflight && !e.maybeDelivered && !isOwed(e) && !waitsStart(e)).map((e) => ({ source: 'retry', kind: e.kind, fromName: e.fromName || null, text: e.text, ts: e.firstAt, held: { kind: capWaits(e) || e.along || e.packet ? 'packet' : 'retrying', ...(e.capAt ? { capAt: e.capAt } : {}), nextAt: e.nextAt, attempts: e.attempts.length, phase: (e.attempts[e.attempts.length - 1] || {}).phase || null, busy: (e.attempts[e.attempts.length - 1] || {}).busy ?? null, producer: e.producer || null, meta: e.meta || null, ...readMark(e) }, ho: e.ho || undefined, _retry: e }));
   }
   /** the bound's own words: «did not accept» is a thing nobody knows once a try got no verdict */
   const boundWords = (e, what, n) => `${mayHaveRead(e) ? `${what} was not confirmed` : `the agent did not accept ${what}`} in ${n} attempts`;
@@ -1814,16 +1821,16 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (apart.length) await Promise.all(apart);
   }
   /** `opts` = the ladder call's own (the relay of its caller's fromName / cardText / group / retry) */
-  function parkRetry(cid, text, opts, { kind, spendReason, charged, attempt, waitsLift = null }) {
+  function parkRetry(cid, text, opts, { kind, spendReason, charged, attempt, waitsLift = null, urgent = null }) {
     const now = clock.now();
     rereadRetry();   // B-f276's remainder: a HELD park's file read again at the park's own road (no-op when it reads)
     const e = { id: `rt-${now.toString(36)}-${retryRun}-${++retrySeq}`, cid, text, fromName: opts.fromName || null, cardText: opts.cardText || null, kind, ...(opts.group ? { group: opts.group } : {}), spendReason, producer: (opts.retry && opts.retry.producer) || null, meta: (opts.retry && opts.retry.meta) || null,
       charged: charged ? { reason: charged.reason, identity: charged.identity ? { key: charged.identity.key, name: charged.identity.name || charged.identity.key } : null, hold: charged.hold || null, holdAt: now } : null,
-      filedAt: Number(opts.since) || follows.stamp(cid, now), firstAt: now, attempts: [attempt], nextAt: now + RETRY_STEPS_MS[0], retries: 0, ...(waitsLift ? { waitsLift } : {}) };   // B-ef83 unit 1's cure: a held first try's mark rides the write that parks it
+      filedAt: Number(opts.since) || follows.stamp(cid, now), firstAt: now, attempts: [attempt], nextAt: now + RETRY_STEPS_MS[0], retries: 0, ...(waitsLift ? { waitsLift } : {}), ...(urgent ? { urgent } : {}) };   // B-ef83 unit 1's cure: a held first try's mark rides the write that parks it
     if (sentUnanswered(attempt)) countUnanswered(cid, [e], e.charged);
     if (judgeParked(e).keep) askLater(e);   // B-0ec4 unit 2: a clear made while its frame was on the wire found it nowhere
     if (!follows.stays(cid, e.filedAt)) follows.followSoon();   // row B-8893: so did a change of its conversation's id
-    retryQueue(cid).push(e);
+    retryQueue(cid).push(e); if (capWaits(e)) { capHad.add(cid); e.capAt = now; }   // `capAt`: since when a full limit holds it
     writeRetryNow();
     scheduleRetry();
     stashChanged(cid);
@@ -1844,17 +1851,17 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   }
   /** PARK A WAKE THE PACE REFUSED → {parked, id, retryAt, retryInMs, merged} | null (shutting down: nothing will retry it).
    *  ONE entry per (producer, key): a second paced wake moves the same entry — two paced wakes = ONE frame, one wake. */
-  function parkOwedWake(cid, { producer, key, retryInMs, spendReason = 'peer-message', kind = 'peer', fromName = null, sender = null, reason = 'paced', text = 'A wake VibeSpace held for the pace', meta = null, merge = null, lift = null } = {}) {   // `lift` (B-54e3 c3a): {why, places} — refused by the gate for moments, not by the pace: asked at that lift, once, never by a timer
+  function parkOwedWake(cid, { producer, key, retryInMs, spendReason = 'peer-message', kind = 'peer', fromName = null, sender = null, reason = 'paced', text = 'A wake VibeSpace held for the pace', meta = null, merge = null, lift = null, urgent = null } = {}) {   // `urgent` (row B-8c64): it goes at once; `lift` (B-54e3 c3a): {why, places} — refused by the gate for moments, not by the pace: asked at that lift, once, never by a timer
     if (!cid || !producer) return null;   // shutting down parks too: the file holds the debt, the next boot fires it (scheduleRetry arms nothing while closed)
     rereadRetry();   // B-f276's remainder: a HELD park's file read again at the park's own road (no-op when it reads)
     // THE ONE GATE, in the door every park goes through (acceptance r6, P22, measured: the receipt road parked with no gate, so a live agy drafter was promised «sends it in N s» and was then called «not running»): a wake that could not fire is never parked, and the answer says why
     const blocked = wakeBlock(cid);
     if (blocked) { log(`[deliver] ${cid}: a ${meta && meta.keptFor ? 'kept' : 'paced'} wake is not parked, it could not fire (${blocked.cause}): ${blocked.why}`); return { parked: false, blocked }; }
     const now = clock.now();
-    const at = now + Math.max(OWED_MIN_WAIT_MS, Number(retryInMs) || 0), waits = !lift && !!(meta && meta.keptFor);
+    const at = urgent ? now : now + Math.max(OWED_MIN_WAIT_MS, Number(retryInMs) || 0), waits = !lift && !!(meta && meta.keptFor);
     const same = (retry[cid] || []).find((x) => isOwed(x) && x.producer === producer && x.key === key && !x.inflight && !x.ho && !x.maybeDelivered);   // one on the wire already carries the older words: this wake is its own
     if (same) {
-      same.meta = typeof merge === 'function' ? merge(same.meta, meta) : meta;
+      same.meta = typeof merge === 'function' ? merge(same.meta, meta) : meta; if (urgent) { Object.assign(same, { urgent, spendReason: 'urgent' }); if (capWaits(same)) delete same.waitsLift; }
       if (sender && !same.senders.includes(sender)) same.senders.push(sender);
       // The sooner instant stands. One its ACCOUNT refused brings it forward too, for the clock of the other cause may be minutes off and that lift looks at marked entries alone: asked in a second, it
       // meets its account by its own road, is marked there and goes at the lift (主开发 r18217). One marked already waits for its lift, and no clock moves it
@@ -1863,14 +1870,14 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       scheduleRetry();
       return { parked: true, id: same.id, ...(same.waitsLift || lift ? { waitsLift: true, why: String((same.waitsLift || lift).why) } : { retryAt: same.nextAt, retryInMs: Math.max(0, same.nextAt - now) }), merged: true };   // by what THAT entry waits for (主开发 r18187)
     }
-    const e = { id: `rt-${now.toString(36)}-${retryRun}-${++retrySeq}`, cid, text, fromName, cardText: null, kind, spendReason, producer, key, meta, senders: sender ? [sender] : [], held: { why: 'paced', reason: String(reason).slice(0, 200) }, charged: null, filedAt: follows.stamp(cid, now), firstAt: now, attempts: [{ at: now, reason: String(reason).slice(0, 200), phase: 'pace', busy: null, late: 0, why: 'first' }], nextAt: at, retries: 0, ...(lift ? { waitsLift: { why: String(lift.why), since: now, ...(lift.places ? { places: lift.places } : {}) } } : {}) };
-    retryQueue(cid).push(e); stoodFor(e, waits);
+    const e = { id: `rt-${now.toString(36)}-${retryRun}-${++retrySeq}`, cid, text, fromName, cardText: null, kind, spendReason, producer, key, meta, senders: sender ? [sender] : [], held: { why: 'paced', reason: String(reason).slice(0, 200) }, charged: null, filedAt: follows.stamp(cid, now), firstAt: now, attempts: [{ at: now, reason: String(reason).slice(0, 200), phase: 'pace', busy: null, late: 0, why: 'first' }], nextAt: at, retries: 0, ...(lift ? { waitsLift: { why: String(lift.why), since: now, ...(lift.places ? { places: lift.places } : {}) } } : {}), ...(urgent ? { urgent } : {}) };
+    retryQueue(cid).push(e); stoodFor(e, waits); if (capWaits(e)) { capHad.add(cid); e.capAt = now; }
     writeRetryNow();
     scheduleRetry();
     stashChanged(cid);
     emitRetry('parked', cid, e, { nextAt: lift ? null : e.nextAt, phase: 'pace', busy: null, late: 0 });
     if (lift) saidLift([e], lift.why, now);   // the mark rode the one write above
-    else log(`[deliver] ${cid}: ${keptOther(e) ? 'a wake is kept' : 'a wake the pace refused is parked for the window\'s end'} (${e.id}, sent in ${Math.ceil((at - now) / 1000)} s): ${String(reason).slice(0, 200)}`);
+    else if (!urgent) log(`[deliver] ${cid}: ${keptOther(e) ? 'a wake is kept' : 'a wake the pace refused is parked for the window\'s end'} (${e.id}, sent in ${Math.ceil((at - now) / 1000)} s): ${String(reason).slice(0, 200)}`);
     const waiting = () => (retry[cid] || []).filter((x) => x && !x.inflight && !x.ho && !x.maybeDelivered);
     if (waiting().length > RETRY_CAP) asideHeld(cid);   // B-f276 1a: the door first — the oldest NOT held falls; held wakes are bounded by their own key (one per producer and key)
     for (let victim; waiting().length > RETRY_CAP && (victim = waiting().find((x) => !x.waitsHeld));) fellRetry(victim, 'not-reachable', `the retry park holds ${RETRY_CAP} per conversation — the oldest falls to the stash`, { evicted: true });
@@ -1917,7 +1924,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function waitLift(entries, why, at = clock.now(), places = null) {
     const marked = (entries || []).filter(inPark);
     if (!marked.length) return 0;
-    for (const e of marked) { e.waitsLift = { why: String(why), since: at, ...(places ? { places } : {}) }; delete e.inflight; }
+    for (const e of marked) { e.waitsLift = { why: String(why), since: at, ...(places ? { places } : {}) }; delete e.inflight; delete e.packet; if (capWaits(e)) { capHad.add(e.cid); e.capAt = e.capAt || at; } }
     handRetry();
     return saidLift(marked, why, at);
   }
@@ -1929,10 +1936,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // only once that write has FAILED or hangs, and once a wake — a wait of milliseconds is over before the sender's next turn reads of it,
     // and a busy hour asks the same wake again at more than one landing. One that fails AFTER the mark is said then (ledgerStuck). B-54e3 c3a:
     // the same where what the hub knows of who pays was too old, or the turn before it on its account is out: over within seconds, and what is not read for a minute is said
-    const unwritten = why === 'ledger-unwritten', tells = (e) => { if (SA.isPictureWhy(why)) { if (e.unwrittenTold || !require('./spend-guard.js').pictureWaitsLong(e.waitsLift && e.waitsLift.places)) return false; e.unwrittenTold = at; return true; } if (!unwritten) return true; if (e.unwrittenTold || !require('./spend-guard.js').ledgerWaitsLong()) return false; e.unwrittenTold = at; return true; };
+    const unwritten = why === 'ledger-unwritten', tells = (e) => { if (SA.isCapWhy(why)) return false; /* its sender was told in the answer, with the time */ if (SA.isPictureWhy(why)) { if (e.unwrittenTold || !require('./spend-guard.js').pictureWaitsLong(e.waitsLift && e.waitsLift.places)) return false; e.unwrittenTold = at; return true; } if (!unwritten) return true; if (e.unwrittenTold || !require('./spend-guard.js').ledgerWaitsLong()) return false; e.unwrittenTold = at; return true; };
     for (const e of marked) if (isOwed(e) && Array.isArray(e.senders) && tells(e)) tellSenders(e, why, at);
     for (const e of marked) emitRetry('held', e.cid, e, { why: String(why), lift: true, attempts: Array.isArray(e.attempts) ? e.attempts.length : 0 });
-    log(`[deliver] ${marked[0].cid}: ${marked.map((e) => e.id).join(', ')} not woken yet — the spend gate could not judge (${why}); kept, asked again ONCE when that hold lifts`);
+    { const pk = SA.isCapWhy(why) ? require('./spend-guard.js').packetAt(marked[0].cid) : null; log(`[deliver] ${marked[0].cid}: ${marked.map((e) => e.id).join(', ')} not woken yet — ${SA.isCapWhy(why) ? `the limit for turns nobody typed is ${pk ? 'used up' : 'set to 0'} (${why}); kept${pk ? `, all that waits here goes together${pk.at ? ` at about ${new Date(pk.at).toISOString()}` : ' when a place comes free'}` : ' until it is raised, or a prompt takes it'}` : `the spend gate could not judge (${why}); kept, asked again ONCE when that hold lifts`}`); }
     stashChanged(marked[0].cid);
     scheduleRetry();
     // B-574d: the refusal may be some loop turns old (an ended conversation's wake is asked inside the resume line) — a lift that passed
@@ -1963,21 +1970,51 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function gateLifted({ whys = [], at = clock.now(), places = null } = {}) {
     if (retryClosed) return 0;   // a closed park (a stopping hub) answers no lift: the next start's own road asks what it left
     let n = 0;
-    for (const q of Object.values(retry)) for (const e of q) {
+    for (const [cid, q] of Object.entries(retry)) { const hands = whys.some(SA.isCapWhy) && q.some(capWaits) && [...packetHands].some((fn) => { try { return fn(cid) === true; } catch { return false; } }); for (const e of q) {
       if (!e || !e.waitsLift || !whys.includes(e.waitsLift.why)) continue;
       if (!SA.liftCovers(places, e.waitsLift.places)) continue;   // B-b189: another pool's link lifted — this one stays owed to its own
+      const cap = capWaits(e); if (cap && hands && !isOwed(e) && !isEnded(e)) continue;   // row B-8c64: ONE packet — the hand-over that has more for it takes this along; a group's message is told by the report of that same turn, or goes behind the floor
       // the bound clock moved by the hold, as a producer's hold is (liftHeld): the time the gate could not judge never fells it at its lift
       const span = Math.max(0, at - Math.max(Number(e.waitsLift.since) || at, parkBootAt));
       e.firstAt = Math.max(Number(e.firstAt || at), parkBootAt) + span;
       if (Number(e.boundFrom) > 0) e.boundFrom = Number(e.boundFrom) + span;
       if (e.resumedAs) e.resumedAs.from = at;   // r10993 T2: the mark's clock restarts at the lift
-      delete e.waitsLift; e.nextAt = clock.now(); n++;
-    }
+      delete e.waitsLift; if (cap) e.packet = true; e.nextAt = clock.now() + (cap && hands && !isEnded(e) ? RETRY_FLOOR_MS : 0); n++;
+    } }
     if (!n) return 0;
     handRetry();
     log(`[deliver] the spend gate's hold lifted (${whys.join(', ')}) — ${n} wake${n === 1 ? '' : 's'} owed to it asked again, each once, by its own road`);
     scheduleRetry();
     return n;
+  }
+  const offCapKeeper = require('./spend-guard.js').keepsCapWait(forCap);
+  /** the hand-over that was to take them along did not: what is still marked here is told its lift again, or stands in the line anew */
+  function capAgain(cid) { const e = (retry[cid] || []).find((x) => capWaits(x) && !x.inflight && !x.ho); if (e) require('./spend-guard.js').noteGateWait(e.waitsLift.why, e.waitsLift.places || null); }
+  /** ROW B-8c64: WHAT AN URGENT ONE TAKES ALONG — it starts the turn anyway, so what waits there for a packet rides in it. Their mark is laid aside for this one attempt (`along`) and stands again where it did not carry them */
+  function takeAlong(cid) { const q = retry[cid] || []; if (q.some((e) => e && e.urgent && !e.inflight && !e.ho && !aside(e))) for (const e of q) if (capWaits(e) && !isEnded(e) && !e.inflight && !e.ho) { e.along = e.waitsLift; delete e.waitsLift; } }
+  function leftAlong(cid) { let n = 0; for (const e of retry[cid] || []) if (e && e.along && !e.inflight) { if (!e.waitsLift) e.waitsLift = e.along; delete e.along; n++; } if (n) { handRetry(); scheduleRetry(); capAgain(cid); } }
+  /** …and an urgent one that is answered before it is parked, for its conversation does not run or takes no message now: said to whoever shows it (src/server/urgent-watch.js) → its id, which the keeper of its words lays beside them */
+  const unheardHands = new Set();
+  function notParked(cid, { urgent, producer = null, meta = null }, why) {
+    const e = { id: `un-${clock.now().toString(36)}-${retryRun}-${++retrySeq}`, cid, urgent, producer, meta, firstAt: clock.now() };
+    for (const fn of unheardHands) { try { fn(cid, e, why); } catch (err) { log(`[deliver] an urgent notice that was not heard could not be shown: ${(err && err.code) || 'an error'}`); } }
+    return e.id;
+  }
+  /** WHAT ITS SENDER CALLS URGENT (row B-8c64, 主开发 r19430 to r19432): first onto the disk, as a parked entry, then ONE frame at once with all that waits there, also into a running turn (attemptRetry: its stamp is on
+   *  the disk before the post, so a hub that ends between the two posts it neither twice nor never; its floor of thirty seconds joins, and that floor's end sends). One road for a job's notice and for an agent's message */
+  async function goesUrgent(cid, e) {
+    let said = null; const off = onRetry((ev, _c, x, extra) => { if (x === e && (ev === 'delivered' || ev === 'fell' || ev === 'dropped')) said = { ev, ...extra }; return false; });
+    try { await runAttempt(cid, 'urgent'); } finally { off(); }
+    if (said && said.ev === 'delivered') return { ok: true, told: true, lane: said.lane || 'message', kind: e.kind, peerName: said.peerName || null };
+    if (said) return { ok: false, told: true, lane: 'message', reason: said.reason || 'it could not be delivered', stashed: true, fell: true, id: e.id, why: said.why || said.kind || null, ...(said.kind === 'spend-cap' ? { refused: 'spend' } : {}), ...(said.kind === 'not-running' ? { notRunning: true } : {}) };
+    const w = e.waitsLift || null;
+    return { ok: false, told: true, lane: 'message', parked: true, id: e.id, reason: w ? `not woken yet — ${SA.isCapWhy(w.why) ? `the limit for turns nobody typed is set to 0 (${w.why}), and no turn goes past that` : agentSpendWords({ why: w.why, detail: w.why })}; kept, and sent by itself` : 'not woken yet; kept, and sent by itself in a moment', retryAt: w ? null : e.nextAt, ...(w ? { waitsLift: true, why: w.why, refused: 'spend' } : {}) };
+  }
+  /** …of a producer that keeps the words itself (a group's log): its owed wake, at once → as above | { ok: false, blocked } */
+  async function urgentWake(cid, o) {
+    const p = parkOwedWake(cid, { ...o, spendReason: 'urgent', retryInMs: 0, reason: 'urgent' }); if (!p) return { ok: false, reason: 'the server is restarting' };
+    if (p.blocked) { const c = p.blocked.cause; return { ok: false, reason: p.blocked.why, notRunning: c === 'not-running', blocked: p.blocked, urgentId: notParked(cid, o, c === 'not-running' ? (p.blocked.why === TERMINAL_WHY ? 'in-terminal' : 'not-running') : c === 'moving' ? 'slow' : 'no-inbox') }; }
+    const e = (retry[cid] || []).find((x) => x.id === p.id); return e ? goesUrgent(cid, e) : { ok: true, told: true, lane: null };
   }
   const offGateFree = require('./spend-guard.js').onGateFree(gateLifted);   // r4410 (g): its off handle, taken at the park's close
   const offLedgerStuck = require('./spend-guard.js').onLedgerStuck(ledgerStuck);
@@ -2310,8 +2347,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         if (r && r.outcome === 'held') { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); const hh = r.code === 'kept' ? null : heldWhy(e); if (r.code === 'not-started' && producersOf(e).some((p) => notStarted.has(p))) startAsked.add(e.id); /* it waits for that start, in memory */ else setAside(e, r.why || 'every entry waiting for it is kept (its reach cannot be judged now)', clock.now(), r.code === 'kept' ? { kept: true } : hh && hh.by ? { by: hh.by } : hh && hh.stash ? { stash: true } : hh && hh.terminal ? { terminal: true } : r.outside ? tookByStart(e, r) : r.team ? { team: true } : ['in-terminal', require('../resume-line.js').STILL_RUNS].includes(r.code) ? tookByStart(e, r) : {}); endedAnswers.delete(e.cid); if (r.outside) outsideSaid(e, r); handRetry();   /* no refusal: the row keeps «{n} notices are waiting for it» — true */ stashChanged(e.cid); scheduleRetry(); return; }
         // B-574d: …and refused at its hand-over's own door, AFTER its reopen and its posting mark: NOTHING was posted — the mark comes off (a hard
         // kill during the wait reads an owed wake, never «it may have landed»), and the lift hands the frame, rendered anew, to THAT session
-        if (r && r.outcome === 'refused' && r.code === 'spend' && SA.isHeldWhy(r.spendWhy) && r.sessionId) { delete e.posting; markResumed(e, r); }
-        if (r && r.outcome === 'refused' && r.code === 'spend' && SA.isHeldWhy(r.spendWhy)) { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); endedAnswers.set(e.cid, { outcome: 'waits', code: r.spendWhy === 'payer-unknown' ? 'payer-unknown' : SA.isLineWhy(r.spendWhy) ? 'spend-next' : 'spend-held', why: r.why || null, until: null, at: clock.now() }); waitLift([e], r.spendWhy, clock.now(), r.places || null); return; }   // B-ef83 unit 1: kept, asked at the lift
+        if (r && r.outcome === 'refused' && r.code === 'spend' && SA.hasLift({ why: r.spendWhy, places: r.places }) && r.sessionId) { delete e.posting; markResumed(e, r); }
+        if (r && r.outcome === 'refused' && r.code === 'spend' && SA.hasLift({ why: r.spendWhy, places: r.places })) { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); endedAnswers.set(e.cid, { outcome: 'waits', code: r.spendWhy === 'payer-unknown' ? 'payer-unknown' : SA.isLineWhy(r.spendWhy) ? 'spend-next' : SA.isCapWhy(r.spendWhy) ? 'spend-packet' : 'spend-held', why: r.why || null, until: null, at: clock.now() }); waitLift([e], r.spendWhy, clock.now(), r.places || null); return; }   // B-ef83 unit 1: kept, asked at the lift
         // row B-8893: its conversation went on under another id while this wake stood in the line, or by its own resume: it is owed to that one, and asked there anew, through the gate. Not one whose
         // frame was on the wire (its answer is the end of it), and not one the line gave up on (its start may still answer)
         if (r && !['delivered', 'running', 'dropped', 'held', 'waits'].includes(r.outcome) && !['start_bound', 'handover_failed'].includes(r.code) && follows.follow({ say: true }) && (!inPark(e) || e.cid !== cid)) {
@@ -2664,6 +2701,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (retryClosed) return;   // shutting down: no new post leaves (the ones in flight are waited for)
     if (!later) { const r = owedReads(cid); if (r.reads) { await r.reads; return attemptRetry(cid, why, r.later); } later = r.later; }
     if (follows.due()) follows.follow({ say: true });   // row B-8893: before anything is posted, or falls, under an id its conversation may have left
+    takeAlong(cid);   // row B-8c64
     asideHeld(cid);   // B-f276 1a: THE DOOR, before any road — a held wake is set aside (every road below passes over it)
     askParked(cid);   // B-0ec4 unit 2: the clears a start's own file never heard of
     judgeRetries(cid);   // lane jobs-addressed-push r4: the turn end's and the timer's attempt ask each entry's producer first
@@ -2744,7 +2782,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       // THE PACE RE-JUDGES A FRAME THAT WOULD OPEN A TURN ON THE OWED WAKES ALONE (a transient entry's frame is going anyway: they ride it, free)
       let grant = null;
       if (all.every(isOwed)) {
-        const force = all.some(owedOverdue);
+        const late = all.some(owedOverdue), force = late || all.some((e) => e.packet || e.urgent);   // row B-8c64: a packet's turn has come, an urgent one goes at once: no pace is asked, its slot is stamped
         const p = askOwedPace(cid, all, { force });
         if (!p.ok) {
           const at = clock.now();
@@ -2782,23 +2820,24 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
           return;
         }
         for (const e of all) delete e.forceRefusedAt;   // B-f276 1a: a force granted ends the refusal's «said once»
-        if (force) log(`[deliver] ${cid}: ${all.map((e) => e.id).join(', ')} reached the hard bound of a paced wake — it goes now, past the pace (the wake was asked for; only the spend gate may refuse it)`);
+        if (late) log(`[deliver] ${cid}: ${all.map((e) => e.id).join(', ')} reached the hard bound of a paced wake — it goes now, past the pace (the wake was asked for; only the spend gate may refuse it)`);
         grant = p;
       }
       const giveBack = (o) => { if (grant && grant.refund) { grant.refund(o); grant = null; } };
-      const frame = retryFrameOf(all, wordsOf);
+      const frame = retryFrameOf(all, wordsOf); { const held = frame.shown.map((e) => Number(e.capAt) || 0).filter(Boolean); if (held.length) frame.text += SP.waitedTail(Math.min(...held), clock.now()); }   // row B-8c64
       // WHAT A FRAME DOES NOT CARRY IS FREE FOR THE TURN IT OPENS (acceptance r2, P1, measured: `rest` kept its producer's mark through the post, the woken turn's report found it marked and carried nothing — a second billed wake, 3 posts / 3 authorizations against 2 / 2): only what this frame carries sits out; the rest is released BEFORE the post, and a turn that carries it cancels its retry
       for (const e of frame.rest) { const w = words.get(e); if (w) { words.delete(e); try { if (typeof w.release === 'function') w.release(); } catch { } } }
     const shown = frame.shown;
+    const own = (l) => { for (const e of l) if (e.along) delete e.inflight; return l.filter((e) => !e.along); };   // row B-8c64: what only rode along is not refused with it
     const settleOwed = async (lane) => { for (const e of shown) { const w = words.get(e); if (w && typeof w.landed === 'function') { try { await w.landed({ lane }); } catch (err) { log(`[deliver] ${cid}: ${e.id}: the producer could not book a landed wake: ${err && err.message}`); } } } };
     // THE LADDER'S ROAD: its own gate authorizes, its own rung posts + draws the card; a miss is an attempt on the backoff
     if (ladderRoad) {
       const one = shown.length === 1 ? wordsOf(shown[0]) : null;
-      const ladderOpts = one ? { kind: one.kind, spendReason: shown[0].spendReason, fromName: one.fromName || null, cardText: one.cardText || (mayHaveRead(shown[0]) ? one.text : null), ...(one.group ? { group: one.group } : {}), ...(one.channel ? { channel: one.channel } : {}) } : { kind: 'notification', spendReason: shown[0].spendReason, fromName: FROM_NAME, parts: frame.parts, cardText: stashSummary.handoverCardText(shown.length, frame.body, { why: frameWhy(shown) }) };
+      const ladderOpts = one ? { kind: one.kind, spendReason: reasonOf(shown), fromName: one.fromName || null, cardText: one.cardText || (mayHaveRead(shown[0]) ? one.text : null), ...(one.group ? { group: one.group } : {}), ...(one.channel ? { channel: one.channel } : {}) } : { kind: 'notification', spendReason: reasonOf(shown), fromName: FROM_NAME, parts: frame.parts, cardText: stashSummary.handoverCardText(shown.length, frame.body, { why: frameWhy(shown) }) };
       const back = await stampedFor(cid, shown, now, 'the ladder\'s post stamp');   // R4: on disk before the post; r9100 (a): not landed ⇒ not posted
       if (back) { giveBack({ attempted: false }); putBack(cid, shown, back, 'the ladder\'s post'); return; }
       let r;
-      try { r = await deliverToConversation(cid, frame.text, { ...ladderOpts, counted: shown.every((e) => e.counted === true) }); }   // counted: an earlier try of these got no verdict and stands in the ledger (`missed` below; countUnanswered's rule)
+      try { r = await deliverToConversation(cid, frame.text, { ...ladderOpts, packs: true, urgentBy: urgentIn(shown), counted: shown.every((e) => e.counted === true) }); }   // counted: an earlier try of these got no verdict and stands in the ledger (`missed` below; countUnanswered's rule)
       catch (err) { r = { ok: false, reason: err.message }; }
       for (const e of shown) delete e.inflight;
       if (r && r.ok) {
@@ -2815,8 +2854,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       giveBack({ attempted: true });
       if (sentUnanswered(r)) for (const e of shown) e.counted = true;   // counted by the ladder at the first such try
       for (const e of shown) { const w = words.get(e); if (w) w.missed = r; }   // B-0ec4: whether the words may have left the hub is its producer's to read (release)
-      if (r && r.refused === 'spend' && SA.isHeldWhy(r.why)) { waitLift(shown, r.why, clock.now(), r.places || null); return; }   // B-ef83 unit 1: the gate could not judge — kept, asked at its lift
-      if (r && r.refused === 'spend') { for (const e of shown) fellRetry(e, 'spend-cap', r.reason || 'spend budget', { why: r.why || undefined, identity: r.identity ? String(r.identity.name || r.identity.key) : undefined, cap: Number.isFinite(Number(r.cap)) && r.cap != null ? Number(r.cap) : undefined, retryAfter: Number(r.retryAfter) > 0 ? Number(r.retryAfter) : undefined, capUnset: r.capUnset === true ? true : undefined }); return; }   // B-0a33 (3)
+      if (r && r.refused === 'spend' && SA.hasLift(r)) { waitLift(own(shown), r.why, clock.now(), r.places || null); return; }   // B-ef83 unit 1: the gate could not judge — kept, asked at its lift
+      if (r && r.refused === 'spend') { for (const e of own(shown)) fellRetry(e, 'spend-cap', r.reason || 'spend budget', { why: r.why || undefined, identity: r.identity ? String(r.identity.name || r.identity.key) : undefined, cap: Number.isFinite(Number(r.cap)) && r.cap != null ? Number(r.cap) : undefined, retryAfter: Number(r.retryAfter) > 0 ? Number(r.retryAfter) : undefined, capUnset: r.capUnset === true ? true : undefined }); return; }   // B-0a33 (3)
       if (r && r.notRunning) {
         const here = stillHere(cid, shown), aside = r.inTerminal ? here.filter(isOwed) : [];   // AN OPEN TERMINAL MAY RUN IT, and that was not so at this try's own door (asideHeld): it came while the stamp was written. Set aside as the door does, never felled for it (主开发 r18037)
         for (const e of aside) setAside(e, r.reason, clock.now(), { terminal: true });
@@ -2842,7 +2881,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // ONE authorization for ONE frame: an entry's hold still inside its TTL, else asked ONCE for the frame (a restart
     // dropped the holds, or the TTL passed) — judged against the ceiling as it stands now
     let charged = null;
-    for (const e of shown) if (e.charged && e.charged.hold && now - (e.charged.holdAt || 0) <= RESERVE_TTL_MS) {
+    const urgentBy = urgentIn(shown);
+    if (!urgentBy) for (const e of shown) if (e.charged && e.charged.hold && now - (e.charged.holdAt || 0) <= RESERVE_TTL_MS) {
       if (typeof spendStands === 'function' && !spendStands({ hold: e.charged.hold, session: localSessionFor(cid) })) { releaseHoldOf(e); continue; }   // B-54e3 c3a (M4): another turn went on that account since, or it would bill another one now: that yes is given back and a new one asked
       charged = e.charged; break;
     }
@@ -2850,18 +2890,18 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       const session = localSessionFor(cid);
       const prev = shown.find((e) => e.charged && e.charged.identity);
       const identity = session ? null : (prev && prev.charged.identity) || { key: '__unattributed__', name: 'unattributed conversation' };
-      const spendReason = shown[0].spendReason;
+      const spendReason = reasonOf(shown);
       let v = null;
-      try { v = authorizeSpend({ reason: spendReason, session, identity, cid, owed: true }); }   // `owed`: the park keeps what is refused held (B-b189: the words a person reads say so)
+      try { v = authorizeSpend({ reason: spendReason, session, identity, cid, owed: true, packs: true }); }   // `owed`: the park keeps what is refused held (B-b189: the words a person reads say so)
       catch (err) { log('[deliver] spend authorizer threw at a retry (refusing, the stash keeps the message):', err.message); giveBack({ attempted: true }); for (const e of shown) fellRetry(e, 'spend-cap', 'spend authorizer failed: ' + err.message); return; }   // FAIL CLOSED
       if (v && v.ok === false) {
         const cap = v.why === 'hour-cap' ? v.limits?.perIdentityHour : v.why === 'day-cap' ? v.limits?.perIdentityDay : v.why === 'instance-cap' ? v.limits?.perInstanceDay : null;
         giveBack({ attempted: true });
-        if (SA.isHeldWhy(v.why)) { waitLift(shown, v.why, clock.now(), v.places || null); return; }   // B-ef83 unit 1: the gate could not judge — kept, asked at its lift
-        for (const e of shown) fellRetry(e, 'spend-cap', `spend budget: ${agentSpendWords(v)}`, { why: v.why, identity: v.identity ? String(v.identity.name || v.identity.key) : undefined, cap: Number.isFinite(Number(cap)) ? Number(cap) : undefined, retryAfter: Number(v.retryAfter) > 0 ? Number(v.retryAfter) : undefined, capUnset: v.capUnset === true ? true : undefined });   // B-0a33 (3)
+        if (SA.hasLift(v)) { waitLift(own(shown), v.why, clock.now(), v.places || null); return; }   // B-ef83 unit 1: the gate could not judge — kept, asked at its lift
+        for (const e of own(shown)) fellRetry(e, 'spend-cap', `spend budget: ${agentSpendWords(v)}`, { why: v.why, identity: v.identity ? String(v.identity.name || v.identity.key) : undefined, cap: Number.isFinite(Number(cap)) ? Number(cap) : undefined, retryAfter: Number(v.retryAfter) > 0 ? Number(v.retryAfter) : undefined, capUnset: v.capUnset === true ? true : undefined });   // B-0a33 (3)
         return;
       }
-      charged = { reason: spendReason, identity: (v && v.identity) ? { key: v.identity.key, name: v.identity.name || v.identity.key } : identity, hold: (v && v.hold) || null, holdAt: now };
+      charged = { reason: spendReason, identity: (v && v.identity) ? { key: v.identity.key, name: v.identity.name || v.identity.key } : identity, hold: (v && v.hold) || null, holdAt: now, ...(urgentBy ? { by: urgentBy } : {}) };
       shown[0].charged = charged;   // ONE entry carries the frame's fresh verdict (the others keep their own, released on landing)
     }
     const back = await stampedFor(cid, shown, now, 'the post\'s claim stamp');   // the claim door: a process that dies inside the post leaves the stamp, the next boot says so (R4); r9100 (a): a stamp that did not land ⇒ the post does not go (its fresh charge given back)
@@ -2885,7 +2925,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (r && r.ok) {
       lastPostAt.set(cid, clock.now());
       machineTurnFor(cid);
-      if (charged && noteSpend) { try { noteSpend({ reason: charged.reason, session: localSessionFor(cid), identity: charged.identity, hold: charged.hold }); } catch (err) { log('[deliver] spend accounting failed:', err.message); } }
+      if (charged && noteSpend) { try { noteSpend({ reason: charged.reason, session: localSessionFor(cid), identity: charged.identity, hold: charged.hold, ...(charged.by ? { by: charged.by } : {}) }); } catch (err) { log('[deliver] spend accounting failed:', err.message); } }
       for (const e of shown) { if (e.charged && e.charged !== charged) releaseHoldOf(e); e.charged = null; e.retries = e.attempts.length; removeRetry(e); }
       handRetry();
       // THE CARD DRAWS THE WORDS AS THEY STAND, `recorded` IS THE FRAME AS WRITTEN (verify r2, reproduced: a clear that landed
@@ -3018,7 +3058,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const began = follows.stamp(cid, clock.now()), p = attemptRetry(cid, why);
     attempting.set(cid, p);
     retryInFlight.add(p);
-    try { await p; } finally { retryInFlight.delete(p); if (attempting.get(cid) === p) attempting.delete(cid); if (retryClosed) releaseParkedHolds(); else { postOver(cid, began); if (retry[cid]) follows.followSoon(); } }
+    try { await p; } finally { leftAlong(cid); retryInFlight.delete(p); if (attempting.get(cid) === p) attempting.delete(cid); if (retryClosed) releaseParkedHolds(); else { postOver(cid, began); if (retry[cid]) follows.followSoon(); } }
   }
   /** B-574d: AT THE STOP (closeRetries) and at an error the hub still sees (server.js), what waits in the park has not run: its place in the
    *  ceiling goes back before the spend ledger's own stop, or the next start counts it as left open and counts it again when it runs. A post
@@ -3026,7 +3066,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function releaseParkedHolds() { for (const q of Object.values(retry)) for (const e of Array.isArray(q) ? q : []) if (e && !e.inflight) releaseHoldOf(e); }
   function closeRetries() {
     retryClosed = true;
-    try { offGateFree(); offLedgerStuck(); } catch { }   // B-ef83 unit 1's cure (r4410 (g)): a closed park hears no lift
+    try { offGateFree(); offLedgerStuck(); offCapKeeper(); } catch { }   // B-ef83 unit 1's cure (r4410 (g)): a closed park hears no lift
     releaseParkedHolds();
     // line 494's follow (r2695 (2)): A STOP WHILE HELD — what was parked in memory is not written (the file is kept as it is): said, with its count
     if (retryHeld) { const n = Object.values(retry).reduce((a, q) => a + (Array.isArray(q) ? q.length : 0), 0); if (n) log(`[deliver] the retry park stops HELD (data/msg-retry.json could not be read): ${n} deliver${n === 1 ? 'y' : 'ies'} parked during the hold lived in memory only and ${n === 1 ? 'is' : 'are'} not written — the file is kept as it is`); }
@@ -3796,7 +3836,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         jumpServed = String(opts.jump);
       }
     }
-    if (inTerminal(cid)) return { ok: false, lane: 'message', kind, reason: whyInTerminal(cid), notRunning: true, inTerminal: true, ...(localSessionFor(cid) ? { asking: true } : {}) };   // nothing posted, nothing charged: the caller keeps the words as for a conversation that does not run
+    if (inTerminal(cid)) return { ok: false, lane: 'message', kind, reason: whyInTerminal(cid), notRunning: true, inTerminal: true, ...(localSessionFor(cid) ? { asking: true } : {}), ...(opts.urgent && !noWake ? { unheard: localSessionFor(cid) ? 'slow' : 'in-terminal', urgentId: notParked(cid, { urgent: opts.urgent, producer: (opts.retry && opts.retry.producer) || null, meta: (opts.retry && opts.retry.meta) || null }, localSessionFor(cid) ? 'slow' : 'in-terminal') } : {}) };   // nothing posted, nothing charged: the caller keeps the words as for a conversation that does not run
+    if (opts.urgent && !noWake) return goesUrgent(cid, parkRetry(cid, text, opts, { kind, spendReason: 'urgent', charged: null, attempt: { at: clock.now(), reason: 'urgent: onto the disk first', phase: 'spend', busy: null, late: 0, why: 'first' }, urgent: opts.urgent }));   // row B-8c64
     // THE CEILING (see the header). `spendReason` types the producer for the
     // budget's journal/inbox; jobs pass 'job-notification', agent messaging
     // 'peer-message'. An unknown/absent reason is 'peer-message', the same
@@ -3810,7 +3851,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       const hid0 = session ? null : ownerHostOf(cid);
       const identity = session ? null : { key: hid0 ? 'host:' + hid0 : '__unattributed__', name: hid0 ? `conversation on ${hid0}` : 'unattributed conversation' };
       let v = null;
-      try { v = authorizeSpend({ reason: spendReason, session, identity, cid, owed: opts.retry && typeof opts.retry === 'object' ? true : opts.heldMeans || false, inLine: opts.inLine === true }); }   // `owed` (B-b189): a caller that parks is kept for the lift, below; `heldMeans`: what becomes of one that is not, where its reason's row says otherwise
+      try { v = authorizeSpend({ reason: spendReason, session, identity, cid, owed: opts.retry && typeof opts.retry === 'object' ? true : opts.heldMeans || false, inLine: opts.inLine === true, packs: opts.packs === true }); }   // `owed` (B-b189): a caller that parks is kept for the lift, below; `heldMeans`: what becomes of one that is not, where its reason's row says otherwise
       catch (e) { log('[deliver] spend authorizer threw (refusing, the stash keeps the message):', e.message); return { ok: false, reason: 'spend authorizer failed: ' + e.message, refused: 'spend' }; } // FAIL CLOSED (P8)
       // a spend refusal is TYPED for the stash (5b ①): the caller's held
       // entry names the slot and the ceiling it hit, so the panel can say why
@@ -3819,10 +3860,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         // 主开发 r16886: WHETHER A CONVERSATION RUNS IS NO FACT OF THE LEDGER'S. Where nothing runs it — no session here, no inbox, no wrapper, no
         // machine that may carry it — a held turn is answered as the ladder answers it below, for every caller that may open one: the producer's road for an ENDED
         // conversation asks the gate itself (its resume), and waits for the lift there. Parked, it fell at the lift, and nobody was resumed for it
-        if (SA.isHeldWhy(v.why) && !noWake && !localSessionFor(cid) && !peerReachable(cid)) return { ok: false, reason: NOT_RUNNING_WORDS, notRunning: true };
+        if (SA.hasLift(v) && !noWake && !localSessionFor(cid) && !peerReachable(cid)) return { ok: false, reason: NOT_RUNNING_WORDS, notRunning: true };
         // B-ef83 unit 1 (iv): a first try's wake the gate could not judge, for a caller that PARKS (`opts.retry`): parked by the same road
         // as a transient miss and kept for the lift (waitLift) — never stashed and lost: a wake asked in a restart's seconds had no later turn
-        if (SA.isHeldWhy(v.why) && opts.retry && typeof opts.retry === 'object') {
+        if (SA.hasLift(v) && opts.retry && typeof opts.retry === 'object') {
           // r4410 MUST 2: what waits on a lift for one conversation never passes the park's own cap — parked by parkRetry, whose cap
           // loop fells the OLDEST waiting past it (its words to the stash by the fall's own road), exactly as at the release. With no
           // room at all (every waiting entry a producer's held one, never the cap's victim) it is NOT parked: the release's answer
@@ -3833,7 +3874,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
             const e = parkRetry(cid, text, opts, { kind, spendReason, charged: null, attempt: { at, reason: agentSpendWords(v), phase: 'spend', busy: null, late: 0, why: 'first' }, waitsLift: { why: String(v.why), since: at, ...(v.places ? { places: v.places } : {}) } });
             if (retry[cid] && retry[cid].includes(e)) {
               saidLift([e], v.why);   // the mark rode parkRetry's one write: said, nothing written again
-              return { ok: false, lane: 'message', reason: `not woken yet — the spend gate could not judge (${v.why}); kept, asked again when it lifts`, parked: true, id: e.id, retryAt: null, phase: 'spend', busy: null, late: 0, waitsLift: true, refused: 'spend', why: v.why };
+              return { ok: false, lane: 'message', reason: SA.isCapWhy(v.why) ? `not woken yet — ${agentSpendWords(v)}; kept, and sent together with what else waits there` : `not woken yet — the spend gate could not judge (${v.why}); kept, asked again when it lifts`, parked: true, id: e.id, retryAt: null, ...(v.packet ? { packet: v.packet } : {}), phase: 'spend', busy: null, late: 0, waitsLift: true, refused: 'spend', why: v.why };
             }
             // B-ef83 unit 2 (a) (主开发 r4606): GONE after the park's own aside — parkRetry's asideHeld turned every other waiting entry
             // a producer's held one, so this entry was the cap's victim at once and its words went to the stash by the fall's own road
@@ -3848,7 +3889,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         // B-ef83 unit 2's cure (主开发 r4668, law (b) on every road): a HELD verdict's words are code-only — its detail names another
         // process's id and host (spend-authorizer's ledger-held-elsewhere), and this reason reaches a sending agent and a job's notice
         // B-b189: the pool a person is sent to rides the answer, and the places whose lift asks again (read by the retry park and the stash's hand-over)
-        const no = { ok: false, reason: `spend budget: ${agentSpendWords(v)}`, refused: 'spend', why: v.why, retryAfter: v.retryAfter || 0, identity: v.identity ? { key: v.identity.key, name: v.identity.name || v.identity.key } : null, cap: Number.isFinite(Number(cap)) ? Number(cap) : null, ...(v.capUnset ? { capUnset: true } : {}), ...(v.pool ? { pool: String(v.pool).slice(0, 80) } : {}) };   // B-0a33 (3): an empty cap is said as itself
+        const no = { ok: false, reason: `spend budget: ${agentSpendWords(v)}`, refused: 'spend', why: v.why, retryAfter: v.retryAfter || 0, identity: v.identity ? { key: v.identity.key, name: v.identity.name || v.identity.key } : null, cap: Number.isFinite(Number(cap)) ? Number(cap) : null, ...(v.capUnset ? { capUnset: true } : {}), ...(v.pool ? { pool: String(v.pool).slice(0, 80) } : {}), ...(v.packet ? { packet: v.packet } : {}) };   // B-0a33 (3): an empty cap is said as itself
         return v.places ? Object.defineProperty(no, 'places', { value: v.places }) : no;   // a place can hold the hub's own id of a conversation: for the hub's own roads alone, in no copy and none that is sent (r16942)
       }
       // CHARGE WHAT YOU AUTHORIZED (r4, reproduced). `identity` is null on the
@@ -3865,7 +3906,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       // bound) and debited to B, which was never asked and now refuses its own
       // legitimate unattended turns. The PURE verdict already carries the slot
       // it measured — throwing it away was the whole defect.
-      charged = { reason: spendReason, session, identity: (v && v.identity) || identity, hold: (v && v.hold) || null };
+      charged = { reason: spendReason, session, identity: (v && v.identity) || identity, hold: (v && v.hold) || null, ...(opts.urgentBy ? { by: opts.urgentBy } : {}) };
     }
     // ONE RELEASE POINT (r5, reproduced). `authorize()` HOLDS the slot it
     // authorized, and the hold binds like a charge until somebody says what
@@ -4224,15 +4265,17 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   /** …AND AS THEY REACH IT: when it was entered goes along, for the park and for what its caller files when it misses (missOf) */
   async function deliverDated(cid, text, { owesLift = false, ...opts } = {}) {
     const since = follows.stamp(cid, clock.now()), wall = follows.stamp(cid, Date.now()); let r = null;
-    try { r = await deliverAtLanding(cid, text, { ...opts, owesLift, since }); return r; }
+    const reason = opts.spendReason || 'peer-message', packs = opts.noWake !== true && opts.jump == null && SP.goesInPackets(reason);   // row B-8c64: every caller of these keeps what a full limit refuses — in the park, in the group's own, or in the stash, owed to its lift
+    try { r = await deliverAtLanding(cid, text, { ...opts, owesLift, since, ...(packs ? { packs } : {}) }); return r; }
     finally {
-      const lift = r && r.refused === 'spend' && SA.isPictureWhy(r.why) && !r.parked && !r.fell && !opts.parksPicture && opts.noWake !== true && (owesLift || opts.atLanding !== false) ? { why: r.why, places: r.places || null } : null;
+      const lift = r && r.refused === 'spend' && (SA.isPictureWhy(r.why) || (packs && SA.isCapWhy(r.why) && r.places)) && !r.parked && !r.fell && !opts.parksPicture && opts.noWake !== true && (owesLift || opts.atLanding !== false) ? { why: r.why, places: r.places || null } : null;
       if (!(r && r.ok)) noteMiss(cid, text, since, wall, { from: opts.fromName, ended: !!(r && r.notRunning && !r.parked), lift }); postOver(cid, since);
     }
   }
 
   return {
     retryHeldState: () => (retryHeld ? { ...retryHeld } : null), _retryReading: () => retryReading,   // B-f276's remainder: the park held unread (a copy), its read again in flight
+    urgentWake, urgentParked: () => Object.values(retry).flatMap((q) => q.filter((e) => e && e.urgent)), onUnheard: (fn) => { unheardHands.add(fn); return () => unheardHands.delete(fn); }, capAgain, onPacket: (fn) => { packetHands.add(fn); return () => packetHands.delete(fn); },   // row B-8c64
     deliverToConversation: deliverDated, whenItsTurn, waitsInLine, jumpVerdict, peerReachable, liveForWake, unreachableOf, machineAwayOf, machineNameOf: (hid) => { const h = pairingOf(hid).host; return String((h && (h.name || h.id)) || hid || '').slice(0, 80); }, pairingOf: (hid) => pairingOf(hid).reply, stashFor, stashSlot, slotHolders, drainStash, stashCount, stashPeek, stashHealth, onStash,   // stashPeek: COPIES (the engine's boot reconcile); stashHealth: is the file current (withdraw r5); onStash: the ref'd entries' events (stashed / drained / evicted / unwritten)
     takeTold,   // B-574d: what a record of delivery names leaves the list at a start
     droppedOf, takeDroppedAgent, seenDropped,   // r10175 (3): the drops at the cap — the agent's line, the person's count

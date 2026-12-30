@@ -25,6 +25,7 @@ import { ownedJobsView } from '../job-model.js'; // B-70f9 ② (PURE): the jobs 
 import { liveIdOf } from '../task-membership.js'; // PURE (row B-34bd): a row's live session
 import { savedMode } from '../saved-mode.js'; // PURE CJS (row B-4e07): the mode a conversation starts in
 import { btn as textBtn, icon as uiIcon } from './channel-chrome.js'; // the house text button (`mounts-btn`) and the tree's own icons
+import { urgentRow } from './urgent-line.js'; // row B-8c64: what it and its jobs called urgent today, and the person's press
 import { idThereWords } from './id-there-words.js'; // row B-8656 (PURE): why a terminal on a paired machine shows no conversation
 import { agentUpdateDoor } from './agent-update-door.js'; // …and the way out where its machine's agent is too old to say it
 import { cpuPriorityWords } from './cpu-priority-words.js'; // B-460d (PURE): the CPU priority the conversation started at
@@ -546,6 +547,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     chg.onclick = () => sidebar._showSessionStatusPopover?.(chg, s);
     stRow.appendChild(chg);
     stSec.appendChild(stRow);
+    urgentRow(s.backendSessionId || s.claudeSessionId || s.sessionId || '', (label) => row(stSec, label, '', { wrap: true }).querySelector('.session-detail-value'), () => { if (root.isConnected) render(); });   // row B-8c64
     // History timeline — THE SAME element across draws (r10600): fetched at the first draw, then by this conversation's status only
     stSec.appendChild(histEl());
     if (!hist.shown && !hist.ctl) fetchHistory();

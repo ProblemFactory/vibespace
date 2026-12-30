@@ -1078,7 +1078,7 @@ console.log('B-70f9 ② the notice at a person\'s end / archive; the stop-with-c
 // ── B-c488 (batch 8): the announce route's comment says what its code requires — control, never «any viewer» ──
 {
   const ar = fs.readFileSync(path.join(__dirname_jm, '..', 'src/agent-routes.js'), 'utf8');
-  const says = (t) => /else if \(act === 'announce'\) r = a\.jm\.announce\(job, req\.body\?\.text\); \/\/ in-job \(jbt_\) or a holder of CONTROL/.test(t) && /const needsControl = \[[^\]]*'announce'[^\]]*\];/.test(t) && !/announce[^\n]*any viewer/.test(t);
+  const says = (t) => /else if \(act === 'announce'\) r = a\.jm\.announce\(job, req\.body\?\.text, \{ urgent: req\.body\?\.urgent === true \}\); \/\/ in-job \(jbt_\) or a holder of CONTROL/.test(t) && /const needsControl = \[[^\]]*'announce'[^\]]*\];/.test(t) && !/announce[^\n]*any viewer/.test(t);
   ok(verdictOf(says(ar)), 'B-c488: the announce verb\'s comment names CONTROL, as its gate (needsControl) requires — never «any viewer»');
   const STALE = "// in-job (jbt_) or any viewer";   // stale-pins: kept — the control writes the stale comment back into a copy
   ok(!says(ar.replace(/\/\/ in-job \(jbt_\) or a holder of CONTROL[^\n]*/, STALE + ' — the watch-job "found something" verb')), 'CONTROL: the stale comment («any viewer») fails the check');

@@ -24,7 +24,7 @@ await run('⑧ after a turn', async () => {
     await lift(H); const first = `${times(H.posts, 'WORD-FREE')}/${times(H.posts, 'WORD-HELD')}`;
     lost(s); await minutes(3); return { first, posts: H.posts.length, held: times(H.posts, 'WORD-HELD'), units: H.units.join(), left: STORES.message.all(H).length };
   });
-  const x = await go(SH), red = await go(copyOf(SP, [["isHeldWhy(r.why)) {   // B-574d: the gate could not judge", "isHeldWhy(r.why) && false) {   // B-574d: the gate could not judge"]], 'the automatic one is not asked again at the lift'));
+  const x = await go(SH), red = await go(copyOf(SP, [["SA.hasLift(r)) {   // B-574d: the gate could not judge", "SA.hasLift(r) && false) {   // B-574d: the gate could not judge"]], 'the automatic one is not asked again at the lift'));
   ok(x.first === '1/0' && x.held === 1 && x.posts === 2 && x.units === 'stash-retry,stash-retry,stash-reachable' && x.left === 0, 'the automatic one, held: at the lift the free word goes, the one an answer holds is passed by and come back for once that answer is lost — each posted once', x);
   ok(red.first === '0/0' && red.posts === 0 && red.left === 2, 'RED CONTROL (not asked again at the lift): both words wait for a prompt nobody types', red);
 });

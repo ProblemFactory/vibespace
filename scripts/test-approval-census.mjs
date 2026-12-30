@@ -276,6 +276,22 @@ const ROWS = [
     c: [pin('src/foryou-actions.js', /\{ type: 'messages-waiting', identity: 'sessionId', producer: 'src\/server\/wait-watch\.js',/, 'THE registry row: one producer, one identity (the conversation), one door (a jump)')],
     d: [decl('no agent wrote words here to be read and approved: the item names a conversation, a count and two instants')],
     gate: [['scripts/test-wait-watch.mjs', 'its ONLY door opens the conversation']] },
+  // row B-8c64: something its sender calls urgent that its conversation has not heard — ONE item a sender and a conversation, its only door opens the conversation
+  { id: 'urgent-unheard', surface: 'something urgent that was not heard — "Not heard yet: the job «<name>» has something urgent for «<conversation>»" + its words, why, since when (Open the conversation in For you; one item a sender and a conversation, gone once it was heard)',
+    doors: [['A', 'src/server/urgent-watch.js', /^urgent-unheard$/]],
+    a: [pin('src/server/urgent-watch.js', /file\(cid, U\.unheardWords\(\{ name: last\.name, job: !!job, to: nameOf\(cid\), words: last\.words, since:/, 'the item says who, for whom, the words as the job said them (through the belt), why it did not go in and since when')],
+    b: [decl('its only door opens the conversation: no click executes anything — the item closes by its producer the moment the words were heard')],
+    c: [pin('src/foryou-actions.js', /\{ type: 'urgent-unheard', identity: 'cid', producer: 'src\/server\/urgent-watch\.js',/, 'THE registry row: one producer, one door (a jump)'), pin('src/server/urgent-watch.js', /key = `\$\{UNHEARD\}:\$\{from\}\|\$\{cid\}`/, 'ONE item a sender and a conversation (its itemKey)')],
+    d: [decl('nothing is approved by it: a job\'s words stand there as a quotation, marked by «It says»')],
+    gate: [['scripts/test-urgent-notices.mjs', 'its conversation does not run: the item stands at once'], ['scripts/test-urgent-notices.mjs', 'once its words were heard the item closes by itself']] },
+  // row B-8c64: one conversation and its jobs said «urgent» more than thirty times in an hour — ONE item, its one press takes the word away there
+  { id: 'urgent-many', surface: 'a count of urgent notices — "«<conversation>» and its jobs said «urgent» <n> times in an hour" (No longer urgent from here in For you; one item a conversation)',
+    doors: [['A', 'src/server/urgent-watch.js', /^urgent-many$/]],
+    a: [pin('src/server/urgent-watch.js', /file\(cid, U\.manyWords\(\{ conversation: nameOf\(cid\), n: c\.hour,/, 'the item\'s words ARE the hub\'s own count and the name of the job or the group most of it came from')],
+    b: [pin('src/server/urgent-watch.js', /const w = require\('\.\.\/write-origin\.js'\)\.ownerPageWhy\(req\);/, 'a person\'s press: this hub\'s own page, never a bearer')],
+    c: [pin('src/foryou-actions.js', /\{ type: 'urgent-many', identity: 'cid', producer: 'src\/server\/urgent-watch\.js',/, 'THE registry row: one producer, one identity (the conversation), one press'), pin('src/server/urgent-watch.js', /key = `\$\{MANY\}:\$\{cid\}`/, 'ONE item a conversation (its itemKey)')],
+    d: [decl('no agent wrote words here to be read and approved: a count and two names in fixed sentences')],
+    gate: [['scripts/test-urgent-notices.mjs', 'past thirty in an hour one item names what most of them came from'], ['scripts/test-urgent-notices.mjs', 'one press takes the word away there']] },
   // row B-1c52: a Claude terminal that has stood at a permission or a question for a minute — ONE item per wait, its only door opens that terminal's window
   { id: 'terminal-waits', surface: 'a terminal that waits for the person — "<name> is waiting for you: its terminal asks for a permission / needs an answer" (Open the terminal in For you; one item per wait, gone when the terminal goes on)',
     doors: [['A', 'src/terminal-says.js', /^terminal-waits$/]],

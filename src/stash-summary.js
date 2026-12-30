@@ -45,6 +45,7 @@ function kindOf(e, { job = false } = {}) {
   if (!e || typeof e !== 'object') return 'notice';
   const src = String(e.source || '');
   const from = typeof e.fromName === 'string' ? e.fromName.trim() : '';
+  if (src === 'retry' && e.held && e.held.kind === 'packet') return from.startsWith('Background Work · ') ? 'job' : 'notice';   // row B-8c64: it waits for a full limit, and goes with the rest; it is not tried again and again
   if (src === 'retry' || (e.held && e.held.kind === 'retrying')) return 'retrying';
   if (src === 'group') return 'group';
   if (src === 'channel-receipt') return 'channel-receipt';
@@ -63,7 +64,7 @@ function kindOf(e, { job = false } = {}) {
 }
 
 /** The live session fact: null when nothing waits. */
-function summarize({ msg = [], jobs = [] } = {}) {
+function summarize({ msg = [], jobs = [], packet = null } = {}) {   // `packet` (row B-8c64): when what waits here for a full limit goes → { at, borrows, place, of }
   const groups = new Map();
   let count = 0, oldestAt = 0;
   const add = (kind, label, ts) => {
@@ -93,7 +94,7 @@ function summarize({ msg = [], jobs = [] } = {}) {
     ...(Array.isArray(jobs) ? jobs : []).map((n) => ({ kind: 'job', label: n && n.jobName ? String(n.jobName).slice(0, 80) : null, at: Number(n && n.ts) || 0, head: previewHead(n && n.text) })),
   ].sort((a, b) => a.at - b.at);
   const previews = all.slice(0, PREVIEW_MAX);
-  return { count, oldestAt: oldestAt || null, items, previews, previewsHeld: Math.max(0, all.length - previews.length), ...(retrying ? { retrying } : {}) };
+  return { count, oldestAt: oldestAt || null, items, previews, previewsHeld: Math.max(0, all.length - previews.length), ...(retrying ? { retrying } : {}), ...(packet ? { packet: { at: Number(packet.at) || null, borrows: packet.borrows === true, ...(packet.borrows ? {} : { place: Number(packet.place) || null, of: Number(packet.of) || null }) } } : {}) };
 }
 
 /** The first non-empty line of a waiting entry's text, cut at PREVIEW_CHARS (an ellipsis names the cut). A frame
@@ -137,7 +138,7 @@ function previewWords(p, t) {
 /** A digest that changes with every printed field (the strip / the card patch only on a change). */
 function summaryDigest(s) {
   if (!s || !s.count) return '';
-  return s.count + '|' + s.items.map((i) => `${i.kind}:${i.label || ''}:${i.n}`).join(',') + (s.retrying ? `|rt:${s.retrying.n}:${s.retrying.nextAt || 0}${s.retrying.sent ? `:${s.retrying.sent}` : ''}` : '');
+  return s.count + '|' + s.items.map((i) => `${i.kind}:${i.label || ''}:${i.n}`).join(',') + (s.retrying ? `|rt:${s.retrying.n}:${s.retrying.nextAt || 0}${s.retrying.sent ? `:${s.retrying.sent}` : ''}` : '') + (s.packet ? `|pk:${Math.round((s.packet.at || 0) / 30000)}:${s.packet.place || 0}` : '');
 }
 
 /** One part of the sentence per group, in the device's words. */
@@ -212,6 +213,10 @@ function stashSummaryWords(summary, t, { billed = true, inFlight = false, held =
     : n === 1 ? t('1 notice is waiting for this agent’s next turn') : t('{n} notices are waiting for this agent’s next turn', { n });
   const retryWords = rt ? (allRetrying ? t('next attempt {when} or when this turn ends', { when: whenWords(rt.nextAt, now, t) })
     : (rt.n === 1 ? t('1 of them is being retried ({when})', { when: whenWords(rt.nextAt, now, t) }) : t('{n} of them are being retried ({when})', { n: rt.n, when: whenWords(rt.nextAt, now, t) }))) : null;
+  // row B-8c64: the limit for turns nobody typed is used up — when they go, and in what order where this conversation has used its share
+  const pk = summary.packet || null, packetWords = !pk ? null : pk.borrows ? t('The limit for turns nobody typed is used up: they go to it together {when}', { when: whenWords(pk.at, now, t) })
+    : pk.at ? t('This conversation has used its share of the turns nobody typed: they go to it together {when} or sooner (number {place} of {of} that wait)', { when: whenWords(pk.at, now, t), place: pk.place || 1, of: pk.of || 1 })
+      : t('This conversation has used its share of the turns nobody typed: they go to it together when a place comes free');
   const parts = summary.items.map((i) => partWords(i, t));
   const h = Number(held) > 0 ? Number(held) : 0;
   const heldWords = h ? (h === 1 ? t('1 more is held for the next hand-over') : t('{n} more are held for the next hand-over', { n: h })) : null;
@@ -231,7 +236,7 @@ function stashSummaryWords(summary, t, { billed = true, inFlight = false, held =
     line: `${head}: ${parts.join(', ')}`,
     button: inFlight ? t('Handing over…') : t('Hand over now'),
     cost: reachable ? costWords : null,
-    held: [dropWords, armed ? t('they will arrive as a message when this turn ends') : null, summary.typedOnly ? t('this conversation’s notices ride typed turns only, until its next start') : null, retryWords, heldWords, keptWords, ridesWords, stashLine].filter(Boolean).join(' · ') || null,   // `armed` (R3): the last prompt could not carry them inline
+    held: [dropWords, armed ? t('they will arrive as a message when this turn ends') : null, summary.typedOnly ? t('this conversation’s notices ride typed turns only, until its next start') : null, packetWords, retryWords, heldWords, keptWords, ridesWords, stashLine].filter(Boolean).join(' · ') || null,   // `armed` (R3): the last prompt could not carry them inline
     // no hand-over for this harness: the sentence stands where the button would
     noButton: reachable ? null : summary.typedOnly ? t('they ride its next typed turn') : midTurn ? t('this agent is mid-turn — they ride the next turn, after this one ends') : t('they ride the next turn'),
     title: allRetrying && went ? (n === 1 ? t('This was sent and no answer came back, so the agent may have it already. VibeSpace posts it again when its turn ends and on a schedule, and says then that it may be a repeat — Hand over now delivers it this instant')
@@ -379,6 +384,7 @@ const HELD_WHY = Object.freeze({
   'maybe-unanswered': 'no answer came back when they were sent — some may have reached the agent already, delivered again now',   // a frame that went and was never answered for (no server stopped)
   'rate-floor': 'they were paced by the 30 s per-conversation floor',
   'paced': 'they were held for the wake pace — delivered now',   // lane paced-wake-retry: a parked wake's frame
+  'packet': 'the limit for turns nobody typed was used up, so they waited and came together',   // row B-8c64
   'spend-cap': 'the spending ceiling held them',
   'spend-ledger': 'the record of turns nobody typed could not be read, so they were held',   // B-0a33 (2) r2: the ledger's own reason, never the cap's
   'spend-unwritten': 'the record of turns nobody typed was not saved to disk yet, so they were held',   // B-574d

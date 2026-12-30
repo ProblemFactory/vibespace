@@ -408,7 +408,7 @@ part('⑧ a change while something is out');
     w.run(A, 'reopened'); await w.eng.invite({ by: C, group: gid, members: [A], quiet: true }); await say(w, gid, C, '@reopened for the second', { mayWake: slow }); const waits = w.parked(A);
     await clock.to(61e3, w); await clock.to(2e3, w); const o = `${waits} wait; B: ${said(B)}; A: ${said(A)}`; w.close(); return o;
   };
-  const two = await both('two-promises'), oneKey = await both('red-one-promise', cut(GE, 'red-one-promise', ['producer: OWED, key: parkKey(gid, member),', 'producer: OWED, key: gid,']));
+  const two = await both('two-promises'), oneKey = await both('red-one-promise', cut(GE, 'red-one-promise', ['producer: OWED, key: parkKey(gid, member), spendReason:', 'producer: OWED, key: gid, spendReason:']));
   ok(two === '2 wait; B: for the first + for the second; A: for the second' && oneKey.startsWith('1 wait; B: nothing'), 'whoever opened the old id again and was invited has a promise of its own beside the first conversation\'s: each is woken, with what it has not read of the group (RED: one entry for the two, and the first is never woken)', { two, oneKey });
   // …where the first conversation leaves meanwhile: the reports of whoever opened its old id again keep no promise made to it, and what its sender hears is about the one that left
   const gone = async (tag, { ge, turnFirst = false, opened = true } = {}) => {

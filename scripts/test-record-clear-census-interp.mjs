@@ -102,8 +102,9 @@ const I_FIELDS = [...new Set([...I_SHAPE_FIELDS, ...I_CARRIERS.map(([f]) => f)])
 const iCarrierMissing = (src = read) => I_CARRIERS.filter(([, , f, stmt]) => !src(f).includes(stmt));
 // verify r8 ⑤: the Ports panel draws a carrier (a service's label / scan tag) — a cleared one in THIS device's words
 // verify r9 ⑥: the msg flood floor's memory — two writes, each a digest, the identical-text test by digest
-const iRateDigest = (ar) => ar.split('_msgRate.set(').length === 3 && !/_msgRate\.set\([^;\n]*\btext\s*\}/.test(ar) && ar.split('rate.h === _msgDigest(text)').length === 3;
-const iNotifyDigest = (jb) => jb.split('this._notifyRate.set(').length === 2 && jb.includes('this._notifyRate.set(cid, { ts: now(), h: textDigest(text) });') && jb.includes('if (rate.h === textDigest(text) && rate.ts && now() - rate.ts < 600_000) {');
+const iRateDigest = (ar) => ar.split('_msgRate.set(').length === 3 && !/_msgRate\.set\([^;\n]*\btext\s*\}/.test(ar) && ar.split('rate.h === _msgDigest(text)').length === 2 && ar.split('rate.h === digest &&').length === 2 && /digest = _msgDigest\(`\$\{urgent \? 'urgent ' : ''\}\$\{text\}`\);/.test(ar);   // (row B-8c64: a sent message's digest says whether it was called urgent)
+const NOTIFY_SET = "this._notifyRate.set(cid, { ts: now(), h: textDigest(`${urgent ? 'urgent ' : ''}${text}`) });";   // row B-8c64: the same words said plainly and as urgent are two acts
+const iNotifyDigest = (jb) => jb.split('this._notifyRate.set(').length === 2 && jb.includes(NOTIFY_SET) && /said = textDigest\(`\$\{urgent \? 'urgent ' : ''\}\$\{text\}`\);/.test(jb) && jb.includes('if (rate.h === said && rate.ts && now() - rate.ts < 600_000) {');
 const iPortsWorded = (rail) => rail.includes("const svcWords = svcM ? (svcM[1] === CLEARED_TEXT ? clearedText() : svcM[1]) : null;") && rail.includes("<span class=\"ports-svc\">${escHtml(svcWords)}</span>") && rail.includes("escHtml(p.service === CLEARED_TEXT ? clearedText() : p.service)") && rail.includes("value: (svcM && svcM[1] !== CLEARED_TEXT ? svcM[1] : '')");
 const I_FIELD_RE = new RegExp(String.raw`([A-Za-z_$][\w$]*(?:(?:\?\.|\.)[A-Za-z_$][\w$]*|\[[^\]\n]{0,60}\])*?)(?:\?\.|\.)(` + I_FIELDS.join('|') + String.raw`)\b(?!\s*\()`, 'g');
 // the client's word functions: each returns a record's words (the model's, the dialog's, the PURE previews)
@@ -484,6 +485,8 @@ const I_RECV = {
   'src/lib/window-standing-view.js|inside': ['words', 'row B-0848: why a conversation is not opened beside the terminal that runs it, or may (insideOf in the same file): the page\'s own two t() sentences with the conversation\'s name and the window\'s, as every card shows them; never a record\'s text'],
   'src/lib/window-standing-view.js|ask': ['words', 'row B-0848: the same sentence (insideOf), as the question «Terminate and open» asks before it ends that terminal\'s program; never a record\'s text'],
   'src/server/browser-goes-on.js|step': ['session', 'row B-8656 (part three): one step of a window\'s browser, { key, from, to, at }: the one field a sink reads is `from`, the id of the conversation it stood for before, cut to 8 characters in the journal line that says it stays that one\'s; no record\'s text'],
+  'src/server/urgent-watch.js|e': ['error', 'row B-8c64: an item that was not filed — the Error\'s CODE, else its class NAME, else «an error», in the journal; never its message'],
+  'src/server/urgent-watch.js|w': ['session', 'row B-8c64: one notice that was not heard yet, in the journal line that says so: `from`, the id of its job or group (job:jb-…, group:g-…); its words are in no line'],
   'src/server/terminal-says.js|wait': ['constant', 'row B-1c52: the moment a terminal\'s wait began, written as a date, in the one journal line of its item (beside it the kind, a word of the closed table of src/terminal-says.js); never a word of a screen or a record'],
   'src/server/window-standing.js|say': ['words', 'row B-0848: the gate\'s refusal to a terminal whose program runs a conversation that is not its own — one of the closed table SENTENCE of src/window-standing.js, fixed words with nothing filled in; never a record\'s text'],
   'src/server/agent-tool-generators.js|opts': ['constant', 'r11073 (lane lg-store-writes): landTool\'s own options — `what` is the tool\'s name, a literal of this file (\'vibespace-status\', \'the editor helper (editor/code)\', …), journalled when its landing fails — never a record\'s words'],
@@ -1245,7 +1248,7 @@ console.log('§I controls: one planted interpolation per class, each RED on its 
     const m = MUT.write(rel, pre, 'rate-map-keeps-text');
     ok(!iRateDigest(fs.readFileSync(m, 'utf8')), 'CONTROL 19 (verify r9 ⑥): the pre-r9 flood floor (the last message\'s text kept per pair) is RED'); }
   { const rel = 'src/jobs.js', src = read(rel);
-    const pre = src.replace('this._notifyRate.set(cid, { ts: now(), h: textDigest(text) });', 'this._notifyRate.set(cid, { ts: now(), text });').replace('if (rate.h === textDigest(text) && rate.ts', 'if (rate.text === text && rate.ts');
+    const pre = src.replace(NOTIFY_SET, 'this._notifyRate.set(cid, { ts: now(), text });').replace('if (rate.h === said && rate.ts', 'if (rate.text === text && rate.ts');
     ok(pre !== src, 'I control 19b (notify-rate-keeps-text) anchors present');
     const m = MUT.write(rel, pre, 'notify-rate-keeps-text');
     ok(!iNotifyDigest(fs.readFileSync(m, 'utf8')), 'CONTROL 19b (verify r9 ⑥): the pre-r9 jobs notify floor (the last notification\'s text kept per conversation) is RED'); }

@@ -36,7 +36,7 @@ progress use `vibespace-task progress` (every member sees it passively).
   read on purpose: `vibespace-msg read <group> --before <ts>`.
 - **Every answer says what it cost.** `send`, `group create` and `group
   invite` print the wake count — `woke 2 agents = 2 billed turns` — and which
-  wakes the spend ceiling refused (those members get it on their next turn).
+  wakes a used-up spending limit holds (they go together, by themselves; the answer says about when).
 - **The user sits in every group** but those a team made among itself. In the Channels panel the user sees
   every group's whole log (the first screen is the group list), can create
   groups and invite you, can change ANY member's notify mode (yours too), and
@@ -59,7 +59,7 @@ progress use `vibespace-task progress` (every member sees it passively).
 ```
 vibespace-msg list                              # who you can see/message
 vibespace-msg group list                        # the groups you are in (id · members · unread · your notify mode; «unread not counted yet» while its log is being read); `groups` = the same
-vibespace-msg send <name|id|group> "text" [--at <member>]… [--wake] [--yes] [--jump gap|now|kill]
+vibespace-msg send <name|id|group> "text" [--at <member>]… [--wake] [--urgent] [--yes] [--jump gap|now|kill]
 vibespace-msg dispatch <agent> --file brief.md | "text"   # = send <agent> --wake --compact-first "text"
 vibespace-msg read <group> [--before <ts>] [--limit N]
 vibespace-msg withdraw <agent|group> [<message>…]   # take back YOUR OWN messages there: naming none, what nobody has read yet
@@ -165,6 +165,19 @@ is always said — a bare `--jump` is refused, nothing sent:
   look first, then send it again if it is still needed.
 - The reply says what the jump DID («handed into beta's running turn», «waits behind that turn», …) — never «delivered» for a
   message that still waits.
+
+## Urgent (`--urgent`)
+
+**Urgent is what loses something if it is heard an hour later.** Never a word of progress, and nothing that is
+merely good to know. `vibespace-msg send <agent|group> --urgent "text"` wakes everyone it goes to at once, also a
+member whose mode is `next-turn` or `mention`; one that muted the group stays muted. It goes into a running turn or
+starts one, also where the limits for turns nobody typed are used up, and is not counted in them. Where it cannot go
+in (an account that cannot answer, a conversation that is not running), the user sees it on every open page and in
+For you until it was heard. The user may take the word away from a conversation; your message then goes as a plain
+wake, and the answer says so.
+
+**An ordinary wake while a limit is used up** is not lost: what waits for that conversation goes to it together in one
+turn, after five minutes where it has used little of the limit, else when a place comes free. The answer says about when.
 
 ## Take a message back (`withdraw`)
 

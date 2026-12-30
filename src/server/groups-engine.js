@@ -83,7 +83,7 @@ const UNCONFIRMED_MS = require('../turn-carry.js').LIMITS.claimBoundMs;   // B-0
 const DW = require('../delivery-wake.js');   // the manager design's piece 7: which wake of a stopped member is OWED a resume
 const { makeRecord, inertFrames } = require('../channel-record.js');
 const { toAgentText: agentText } = require('../peer-text.js');   // verify r1 F3: a group's name on its way out (view)
-const { isPictureWhy } = require('../spend-authorizer.js');   // B-54e3 c3a: the two waits for what the hub knows of who pays
+const { isPictureWhy, isCapWhy } = require('../spend-authorizer.js'), { packetAt } = require('./spend-guard.js');   // B-54e3 c3a: the two waits for what the hub knows of who pays
 const DM = require('../dispatch-model.js');   // lane worker-dispatch verify r1 ②: the dispatch ledger's windows (PURE)
 const belt = require('../agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a group message a peer / the disk sees never carries a credential in the clear
 // B-4f7f (主开发 r2804): THE SENDER IS TOLD how many spans the scrub changed — the belt's marks in what is kept that the sender's own
@@ -828,6 +828,7 @@ function create({
     always: 'Your notify mode in this group is "always"',
     invite: 'You were just added to this group',
     taker: 'The user wrote here and named nobody: it is yours to take',
+    urgent: 'Whoever wrote this calls it urgent',   // row B-8c64
   };
   /** WHAT A WAKE'S CARD SAYS (lane peer-card-sender, B-9fd6): the message that woke it — and when the report carried
    *  SEVERAL messages, every one the agent was shown, each sender named in the head (≤ 3 + "and N more", PURE
@@ -905,10 +906,22 @@ function create({
     const v = G.wakeVerdict(g, member, rec), awaited = why === 'await' || why === 'both';
     return v.why === 'mute' || (asked && !awaited && !v.wake && v.why !== 'taken-back') ? { reason: modeFall(m), refused: 'mode-changed', code: v.why } : null;
   }
+  /** ROW B-8c64: A MESSAGE ITS SENDER CALLS URGENT goes by the park's one road for them (conversation-deliver goesUrgent): onto the disk first, then at once with all that waits for that conversation, its words read from the log as it goes
+   *  (owedWords). Its place in the pace is taken, never asked for */
+  async function urgentOne(g, gid, member, rec, why, { awaitAt = null, vid = null } = {}) {
+    if (G.takenBackFrom(g, member, rec)) return { ok: false, reason: 'its sender took the message back' };
+    const from = rec.author && rec.author.id;
+    const r = await deliver.urgentWake(member, { producer: OWED, key: parkKey(gid, member), kind: 'peer', merge: mergeOwed, sender: from, text: `An urgent message — vibespace-msg read ${gid}`, meta: { gid, at: rec.at, fromAt: rec.at, why, awaitAt, vids: vid ? [vid] : [], keptFor: 'urgent' }, urgent: urgentBy(from, g) });
+    if (!r.ok) store.auditLater({ kind: 'group-wake', groupId: gid, member, why, ok: false, lane: null, reason: r.reason || null, refused: r.refused || null, spendWhy: r.why || null });
+    return r.ok ? { ok: true, lane: r.lane || null } : { ok: false, reason: r.reason || 'undelivered', refused: r.refused || null, ...(r.parked ? { parked: true, ...(r.retryAt ? { retryAt: r.retryAt, retryInMs: Math.max(1000, r.retryAt - now()) } : {}) } : {}), ...(r.notRunning ? { notRunning: true, cardText: rec.text } : {}) };
+  }
+  /** who calls it urgent: the conversation that writes, and the group it writes in (a direct one: whom it writes to) */
+  const urgentBy = (from, g) => ({ cid: from, from: `group:${g.id}`, name: g.pair ? displayName(g, g.pair.find((x) => x !== from) || g.pair[0]) : g.name });
   async function wake(gid, member, rec, why, awaitAt = null, { pressed = null, jump = null, vid = null, since = tails.now() } = {}) {   // `since`: when its post began (logsReady)
     const g = getGroup(gid);
     if (!g) return { ok: false, reason: 'group gone', ...(jump ? { jump: { level: jump, outcome: 'refused', code: 'group-gone' } } : {}) };   // r12158 S7
     [rec] = G.recordsNow(g, [rec]); member = G.memberNow(g, member, rec.at);   // B-3a0a: the id changed between the post and its wake
+    if (rec.raw && rec.raw.urgent && !jump && deliver && typeof deliver.urgentWake === 'function') return urgentOne(g, gid, member, rec, why, { awaitAt, vid });
     const flight = takeFlight(g, member);
     try {
       const r = await wakeOnce(g, gid, member, rec, why, awaitAt, { pressed, jump, since, flight });
@@ -936,7 +949,7 @@ function create({
   function owedLate(gid, member, rec, why, r, { awaitAt, vid, pressed }) {
     const owed = pressedByOwner(rec, pressed) ? null : parkPaced(gid, member, rec, why, { reason: G.LOG_LATE, retryInMs: LATE_WAKE_MS }, { awaitAt, vid, keptFor: 'log-late' }), blocked = owed ? null : blockedBy(member);
     if (!owed) return { ...r, ...(blocked && blocked.cause === 'not-running' ? { notRunning: true } : {}) };
-    const joined = owed.waitsLift === true, reason = joined ? G.liftReason(owed.why) : G.lateReason(owed.retryInMs);   // B-54e3 c3a: it joined one that waits for its account, and is said as that one's: no clock asks for it
+    const joined = owed.waitsLift === true, reason = joined ? G.liftReason(owed.why, packetAt(member), now()) : G.lateReason(owed.retryInMs);   // B-54e3 c3a: it joined one that waits for its account, and is said as that one's: no clock asks for it
     store.auditLater({ kind: 'group-wake', groupId: gid, member, why, ok: false, lane: null, reason, refused: 'log-late', spendWhy: null });
     return { ok: false, reason, parked: true, ...(joined ? { refused: 'spend' } : { refused: 'log-late', retryInMs: owed.retryInMs, retryAt: owed.retryAt }) };
   }
@@ -1105,7 +1118,7 @@ function create({
         // author it, the wake count echoed back first) is an ATTENDED turn; an agent's post stays peer-message. Both
         // literals spelled (the spend census reads them); ONE ladder site. r2: and only with its door's PRESS (`pressed`,
         // write-origin isPress) — an owner record woken later by nobody's press (a timer) is peer-message
-        const paid = self && isPress(pressed) ? { spendReason: 'owner-group-wake' } : { spendReason: 'peer-message' };
+        const paid = self && isPress(pressed) ? { spendReason: 'owner-group-wake' } : rec.raw && rec.raw.urgent ? { spendReason: 'urgent', urgentBy: urgentBy(rec.author && rec.author.id, g) } : { spendReason: 'peer-message' };   // (an urgent one with a jump; every other goes by urgentOne)
         r = await deliver.deliverToConversation(member, tell ? `${rep.text}\n\n${tell.words}` : rep.text, { kind: 'peer', ...paid, ...(jump ? { jump, jumpId: rec.id || null, jumpFrom: (rec.author && rec.author.id) || null, jumpShared: sharesGroup(rec.author && rec.author.id, member) } : { parksPicture: true }), wakeMark: { gid, upTo: rep.upTo }, fromName: `${displayName(g, rec.author.id)} · ${g.name}`, cardText: wc.text, group: { id: g.id, name: g.name, at: rec.at, from: self ? null : displayName(g, rec.author.id), self, via: 'wake', ...wc.authors } });
       } catch (e) { r = { ok: false, reason: 'delivery threw: ' + (e && e.message) }; }
     }
@@ -1125,7 +1138,7 @@ function create({
     if (r && r.ok && r.queued) { try { await markQueued(gid, member, rep.upTo, { since: r.since, held: way.from }); } finally { noMoreOnItsWay(way); } flight.went = { lane: r.lane || null, queued: true, since: Number.isFinite(r.since) ? r.since : null }; flight.over(); await told; return { ok: true, ...flight.went, ...withJump }; }   // law 1: waiting, not woke
     if (r && r.ok) { try { await markReported(gid, member, rep.upTo, way.from, { into: wentInto(r, ran) }); } finally { noMoreOnItsWay(way); } flight.went = { lane: r.lane || null, ...(r.intoTurn ? { intoTurn: true } : {}) }; flight.over(); await told; return { ok: true, ...flight.went, ...withJump }; }
     if (mayHaveLanded(r)) way.at = now(); else noMoreOnItsWay(way);   // B-0ec4: it did not go — its sender's to take back again; its post ended with no word whether it went — unconfirmed from here
-    const lift = r && r.refused === 'spend' && isPictureWhy(r.why) && !jump ? { why: r.why, places: r.places || null } : null;   // B-54e3 c3a (M4): a wait of moments — its caller parks it (parkLift)
+    const lift = r && r.refused === 'spend' && (isPictureWhy(r.why) || (isCapWhy(r.why) && r.places)) && !jump ? { why: r.why, places: r.places || null, packet: r.packet || null } : null;   // B-54e3 c3a (M4): a wait of moments — its caller parks it (parkLift)
     (log.info || log.log || (() => {})).call(log, `[groups] wake of ${member.slice(0, 8)} in ${gid} (${why}) not delivered: ${(r && r.reason) || 'refused'}${r && r.asking ? '' : lift ? ' — it waits for that' : ' — it rides that member\'s next report'}`);
     return { ok: false, reason: (r && r.reason) || 'undelivered', refused: (r && r.refused) || null, ...(lift ? { lift } : {}), ...(r && r.asking ? { asking: true } : {}), ...(r && r.unreachable ? { unreachable: true } : {}), ...(r && r.notRunning ? { notRunning: true, cardText: wcText } : {}), ...withJump };
   }
@@ -1139,8 +1152,8 @@ function create({
   function endedWakeOf(g, member, rec, why, cardText = null) {
     const from = rec && rec.author && rec.author.id;
     if (!from || from === G.OWNER) return null;
-    const named = (Array.isArray(rec.mentions) ? rec.mentions : []).filter((x) => x && x.id && x.id !== from).length;
-    const v = DW.owesWake({ producer: 'groups', wake: true, addressees: why === 'mention' || why === 'both' ? named : null });
+    const named = (Array.isArray(rec.mentions) ? rec.mentions : []).filter((x) => x && x.id && x.id !== from).length || (why === 'urgent' ? g.members.length - 1 : 0);
+    const v = DW.owesWake({ producer: 'groups', wake: true, addressees: why === 'mention' || why === 'both' || why === 'urgent' ? named : null });
     if (!v.owe) return { code: v.code };
     if (!deliver || typeof deliver.parkEndedWake !== 'function') return null;
     try {
@@ -1220,6 +1233,7 @@ function create({
     unconfirmed: { lead: 'VibeSpace held this wake because a turn of yours was handed these messages, and nothing confirmed it', sent: 'kept — sent because nothing confirmed the turn that was handed its messages' },
     'on-the-wire': { lead: 'VibeSpace held this wake because another wake was on its way to you with these messages', sent: 'kept — sent because nothing confirmed the wake that was on its way with its messages' },
     asked: { lead: 'VibeSpace held this wake until it knew which conversation your terminal runs', sent: 'kept — sent once it was known what its terminal runs' },
+    urgent: { lead: 'it goes ahead of what waits', sent: 'urgent — sent at once' },   // row B-8c64
     account: { lead: 'VibeSpace held this wake until a turn nobody typed could start on your account', sent: 'kept — sent once a turn nobody typed could start on its account' },   // B-54e3 c3a: parkLift
     several: { lead: 'VibeSpace held this wake', sent: 'kept — sent once nothing held it' },
   };
@@ -1263,8 +1277,8 @@ function create({
    *  lift, once (`lift`: no clock, so no instant is named), and its turn of the pace is asked for then → {reason} | null. Joined to a wake that waits by a clock already (the
    *  pace's, or one kept behind something else), it brings that one's instant forward: asked in a second, the two wait for that lift together (主开发 r18217) */
   function parkLift(gid, member, rec, why, r, more) {
-    const reason = r && r.lift ? G.liftReason(r.lift.why) : null, owed = reason ? parkPaced(gid, member, rec, why, { retryInMs: 1, rule: reason, lift: r.lift }, { ...more, keptFor: 'account' }) : null;
-    return owed && { reason: G.liftReason(owed.why) };
+    const reason = r && r.lift ? G.liftReason(r.lift.why, r.lift.packet, now()) : null, owed = reason ? parkPaced(gid, member, rec, why, { retryInMs: 1, rule: reason, lift: r.lift }, { ...more, keptFor: 'account' }) : null;
+    return owed && { reason: G.liftReason(owed.why, owed.why === r.lift.why ? r.lift.packet : null, now()) };
   }
   /** …and for a caller outside this engine, which keeps no wake itself (a dispatch's owed compaction) → wake's own answer, `parked` when it waits for that lift.
    *  `pace`: the sender's own pace refused it already → nothing is asked, it is kept for the end of that wait, as wakeAll keeps one */
@@ -1569,7 +1583,8 @@ function create({
         continue;
       }   // verify r1 D3: never promise a `mention` member a next turn it is not handed (B-a354)
       if (startsFor(gid, m, rec, v.why, { pressed, joins: true })) { starting.push({ member: m, name, why: v.why }); continue; }   // row B-5418: it is being started already, for the message before
-      const pace = typeof mayWake === 'function' ? mayWake(m) : true;   // reserves the pace slot when it grants
+      const urgent = !!(rec.raw && rec.raw.urgent) && !jump; if (urgent && mayWake && typeof mayWake.force === 'function') mayWake.force(m);   // row B-8c64: its slot is taken; the park's own floor joins it to one that has just gone
+      const pace = typeof mayWake === 'function' && !urgent ? mayWake(m) : true;   // reserves the pace slot when it grants
       if (pace !== true && jump && m === jumpFor) {   // B-60a0: the route reserved this slot before its post — a jump is never parked as a plain wake
         jumped = { level: jump, outcome: 'refused', code: 'paced' };
         store.auditLater({ kind: 'group-wake', groupId: gid, member: m, why: v.why, ok: false, lane: null, reason: 'paced', refused: 'rate-floor', spendWhy: null, jump });
@@ -1580,7 +1595,7 @@ function create({
         const owed = parkPaced(gid, m, rec, v.why, pace);
         const stopped = !owed && pace && pace.rule ? blockedBy(m) : null;
         const lifts = !!owed && owed.waitsLift === true;   // B-54e3 c3a: it joined one that waits for its account: no window ends for it, and it is said as that one's
-        const reason = lifts ? G.liftReason(owed.why) : owed ? G.pacedReason(owed.retryInMs, pace.rule) : stopped ? G.blockedReason(stopped.why, pace.rule) : pace && pace.rule ? G.unparkedReason(pace.rule) : (pace && pace.reason) || 'rate floor';
+        const reason = lifts ? G.liftReason(owed.why, packetAt(m), now()) : owed ? G.pacedReason(owed.retryInMs, pace.rule) : stopped ? G.blockedReason(stopped.why, pace.rule) : pace && pace.rule ? G.unparkedReason(pace.rule) : (pace && pace.reason) || 'rate floor';
         store.auditLater({ kind: 'group-wake', groupId: gid, member: m, why: v.why, ok: false, lane: null, reason, refused: 'rate-floor', spendWhy: null });
         refused.push({ member: m, name, why: v.why, reason, refused: lifts ? 'spend' : 'rate-floor', ...(lifts ? { parked: true } : owed ? { parked: true, retryInMs: owed.retryInMs, retryAt: owed.retryAt } : {}) });
         continue;
@@ -1811,7 +1826,7 @@ function create({
    *  words do not already @ is written in front; `mentions` = the places the
    *  owner's @-picker chose by id; `wake:true` (`--wake`) @mentions every OTHER
    *  member — an explicit act, each one a billed turn through the ladder. */
-  async function post({ group: ref, from, text, wake: wakeEveryone = false, mayWake = null, consent = null, at: atRefs = [], mentions: picked = [], awaitReply: awaits = false, pressed = null, jump = null, jumpFor = null, handed = false, report: told = null } = {}) {
+  async function post({ group: ref, from, text, wake: wakeEveryone = false, mayWake = null, consent = null, at: atRefs = [], mentions: picked = [], awaitReply: awaits = false, pressed = null, jump = null, jumpFor = null, handed = false, report: told = null, urgent = false } = {}) {   // `urgent` (row B-8c64): its sender's word, whoever that is
     const since = tails.now();   // (its wakes ask a log anew that failed before this: logsReady)
     const given = String(text == null ? '' : text);
     if (!given.trim()) return { ok: false, code: 'bad-request', error: 'an empty message' };
@@ -1819,6 +1834,8 @@ function create({
     const rg = resolveGroup(ref, from);
     if (!rg.ok) return rg;
     let rec = null, came = null;
+    // row B-8c64: a person may have taken the word away, from all or from this conversation: it goes as a plain wake then, and its sender is told
+    const by = urgent && from !== G.OWNER ? urgentBy(from, rg.group) : null, may = by ? require('./urgent-watch.js').may(by) : null, calls = !!may && may.ok !== false; if (by && !calls) wakeEveryone = true;
     // lane bl-msg B-3e61: the belt in its MESSAGE mode BEFORE the @-scan — a mention's place is read on the words the log keeps (a
     // mask before it moves it), and `masked` = what was masked (the head as written), told to the sender; appendIn's belt is the
     // sink's own and finds nothing more (idempotent)
@@ -1860,7 +1877,7 @@ function create({
       }
       if (wakeEveryone) for (const m of named) if (m.member !== from && !mentions.some((x) => x.id === m.member)) mentions.push({ id: m.member, name: m.name });
       mentions = mentions.filter((x) => x.id !== from);
-      const taker = from === G.OWNER && !mentions.length ? takerIn(g) : null, said = { kind: 'message', ...(taker ? { for: taker } : {}), ...(told ? { report: true, ...told } : {}) };   // row B-5418: the person named nobody, in a group of a team
+      const taker = from === G.OWNER && !mentions.length ? takerIn(g) : null, said = { kind: 'message', ...(calls ? { urgent: true } : {}), ...(taker ? { for: taker } : {}), ...(told ? { report: true, ...told } : {}) };   // row B-5418: the person named nobody, in a group of a team
       const refusal = consentOf(consent, G.wakesPlanned(g, { author: { id: from }, mentions, raw: said }, g.members.map((m) => m.member).filter((m) => m !== from)));
       // r3: the refusal CARRIES the view the count was made against (live
       // names), so the panel repaints before its next click instead of
@@ -1871,7 +1888,7 @@ function create({
       if (cur) cur.name = displayName(g, from);   // refresh the snapshot the report prints when the session is gone
       // B-eba8: an AGENT asks to be woken by the first reply (the owner is woken by nothing — never an await)
       const asks = !!awaits && from !== G.OWNER;
-      rec = await appendIn(g, { author: from, text: words, mentions, raw: asks ? (at) => ({ kind: 'message', await: { by: from, at, until: at + G.AWAIT_MS } }) : said });
+      rec = await appendIn(g, { author: from, text: words, mentions, raw: asks ? (at) => ({ kind: 'message', ...(calls ? { urgent: true } : {}), await: { by: from, at, until: at + G.AWAIT_MS } }) : said });
       if (asks) { g.awaits = pruneAwaits(g.awaits, rec.at); g.awaits[rec.vendorId] = { ...rec.raw.await }; }
       countTalk(g, rec, mentions, handed);
       if (from === G.OWNER) ROOM_OWED.note(g, rec); else ROOM_OWED.spoke(cur, rec);   // row B-5418: whom it asks, or what it answers
@@ -1882,6 +1899,7 @@ function create({
       return { ok: true, group: g };
     }).catch((e) => { for (const a of answers) answering.delete(a); throw e; });
     if (!res.ok) return res;
+    const its = calls ? require('./urgent-watch.js').said(by) : null;
     let w, aw;
     try {
       if (reads) await reads;
@@ -1891,7 +1909,7 @@ function create({
       w = await wakeAll(res.group.id, rec, others, mayWake, { pressed, since, ...(jump ? { jump, jumpFor } : {}) });
       aw = await awaitWakes(res.group.id, rec, w, mayWake, !!wakeEveryone, { pressed, since });
     } finally { for (const a of answers) answering.delete(a); }
-    return { ok: true, group: view(getGroup(res.group.id)), message: rec, masked, scrubbed, woke: w.woke, refused: w.refused, later: w.later, queued: w.queued, ...(w.starting ? { starting: w.starting } : {}), awaited: aw, ...(w.jump ? { jump: w.jump } : {}) };
+    return { ok: true, group: view(getGroup(res.group.id)), message: rec, masked, scrubbed, woke: w.woke, refused: w.refused, later: w.later, queued: w.queued, ...(w.starting ? { starting: w.starting } : {}), ...(by ? { urgent: calls ? { today: (its && its.today) || 1 } : { off: may.why } } : {}), awaited: aw, ...(w.jump ? { jump: w.jump } : {}) };
   }
   /** ROW B-5418, the owner's word: A MEMBER SPEAKS FIRST TO THE PERSON ONLY WITH THE RIGHT, AND EVERYBODY MAY ANSWER. In the room of the whole team a line that names no member is for the person; in a group of its own a team talks as it likes, and only
    *  bringing the person in is speaking first. Asked in the very write, for a right may have gone meanwhile → a refusal | null: it may */
@@ -2249,7 +2267,7 @@ function create({
    *  otherwise or the sender passes `wake` (= an @, a billed turn).
    *  `create:false` (a Background Work job posting as its owner conversation)
    *  posts only into a pair that ALREADY exists — a job never makes a group. */
-  async function sendToAgent({ from, to, text, wake: w = false, create = true, mayWake = null, consent = null, at = [], awaitReply: aw = false, jump = null, handed = false } = {}) {
+  async function sendToAgent({ from, to, text, wake: w = false, create = true, mayWake = null, consent = null, at = [], awaitReply: aw = false, jump = null, handed = false, urgent = false } = {}) {
     const ended = endedOf(to) ? endedRefusal(to, from) : null;
     if (ended) return ended;
     const r = resolveMember(to, from);
@@ -2266,7 +2284,7 @@ function create({
     if (!pair.ok) return pair;
     while (moving) await moving;   // B-3a0a: either of the two may have gone on under another id while the pair was written
     const now2 = (id) => nowOf(pair.group.id, id, pair.place);
-    const p = await post({ group: pair.group.id, from: now2(from), text, wake: w || !!jump, mayWake, consent, at, awaitReply: aw, handed, ...(jump ? { jump, jumpFor: now2(r.cid) } : {}) });   // B-60a0: a jump is always a wake
+    const p = await post({ group: pair.group.id, from: now2(from), text, wake: w || !!jump, urgent, mayWake, consent, at, awaitReply: aw, handed, ...(jump ? { jump, jumpFor: now2(r.cid) } : {}) });   // B-60a0: a jump is always a wake
     return p.ok ? { ...p, pairCreated: pair.created } : p;
   }
   /** `send <agent>` to a conversation that ENDED is refused BY NAME (lane pair-group-fate) — only an agent `by` shared
@@ -3183,6 +3201,7 @@ function create({
     settleRooms: ['paused', 'async', 'the rooms of the teams: opens, closes and rewrites them — never over a list nobody read; asked again at the lift'],
     endedOf: ['refused', 'sync', 'refused while paused (no allow row): an ended conversation’s mark — while held it answers not ended, which ends nothing'],
     endedRefusal: ['refused', 'sync', 'refused while paused (no allow row): the words of an ended member — read only'],
+    unreadAt: ['refused', 'sync', 'whether a member has been handed the message of one instant — refused, so an urgent one that waits is never called heard'],
     readWaiting: ['refused', 'async', 'what waits for a conversation — refused, so the wait-watch’s reading fails and it ends nothing (never an empty answer)'],
     waitingReads: ['refused', 'sync', 'refused while paused (no allow row): the reading counters only'],
     list: ['refused', 'sync', 'the owner’s / an agent’s group list — an empty list would read as «no groups»'],
@@ -3237,6 +3256,7 @@ function create({
   const doors = pauseDoorsOf({
     pausedState: () => (groupsPaused() ? { code: 'store-blocked', error: groupsPausedWords(), held: store.heldOf(GROUP_FAMILIES) } : null),
     onConversationEnded, onConversationRevived, conversationMoved, standsAs, sweepEnded, settleRooms, endedOf, endedRefusal,
+    unreadAt: (gid, id, at) => { const g = getGroup(gid), m = g && rowAt(g, id, at); return !!m && !(Number(m.joinedAt) > Number(at)) && !(Number(m.reportedUpTo) >= Number(at)) && !G.hadAlready(m, Number(at)); },   // row B-8c64: is that message still not handed to that member?
     readWaiting, waitingReads: () => waitReads,   // lane queued-is-not-woke laws 2 + 3, shape C: the reading (src/server/wait-watch.js)
     list, aloneList, aloneAt, listFor, markRead, liveRoster, pacerFor, noteRoster, get: (id) => { const g = getGroup(id); return g ? view(g, null) : null; }, resolveGroup, resolveMember, resolveTarget, reach,
     sharesGroup, dispatchLedger,   // lane worker-dispatch verify r1 ④ / ②

@@ -950,6 +950,7 @@ const PRINTS = {
     'one.error': `${V}:the ONE-text rule's refusal sentence (strayRefusal / oneText: our words quoting the caller's OWN first stray word or door path; stderr)`,
     'one.text': `${O}:the caller's own text (its argument, --text, --text-file or stdin) — sent, never printed`,
     'DOORS.argv': `${O}:the caller's own arguments with the text doors taken out`,
+    'r.urgent.off': `${V}:who took the word «urgent» away, one of two words (all / sender) that pick our sentence`, 'r.urgent.today': `${V}:a count`,   // row B-8c64
     'r': `${V}:the route's answer handed to sentLine — it reads r.chars (a count the route made)`, 'text': `${O}:the caller's own text, counted by sentLine (never printed)`,
     'verb': `${O}:the verb the caller named (send / dispatch — the refusal's tool label)`,
     // verify r4 F4: the REACH of a chain's root — the records behind the printed fields (each field its own row)
@@ -1216,6 +1217,7 @@ const PRINTS = {
   }),
   ...rows('data/bin/vibespace-job', {
     // verify r4 F4: the REACH of a chain's root and of printJob(j) (chains on its parameter) — the caller's flags behind the request bodies, the run record
+    'r': `${V}:the answer of an announce — its one line r.said (the row beside it)`, 'r.said': `${V}:what became of the caller's own announce (announceSaid, src/urgent-model.js) — our fixed sentences, the ladder's reason in our words among them`, 'flags.urgent': `${O}:a flag`,   // row B-8c64
     'flags.all': `${O}:a flag`, 'flags.tail': `${O}:the caller's --tail`, 'flags.wait': `${O}:the caller's --wait`, 'flags.force': `${O}:a flag`, 'flags.view': `${O}:the caller's --view`, 'flags.control': `${O}:the caller's --control`, 'flags.filter': `${O}:the caller's --filter`, 'j.run': `${V}:the last run record (run.* — rows)`,
     'JSON.stringify(j.answers[j.answers.length - 1])': 'judged:agentJobView — the user\'s answers under the KEYS the job\'s process chose (verify r6 F2: another lineage\'s words for a viewer; the owner lineage\'s own raw)',
     'JSON.stringify(j.cmd.argv)': 'judged:agentJobView — another lineage\'s command through the belt (the owner lineage\'s own raw)', 'JSON.stringify(j.schedule)': 'lineage:the creator\'s own schedule',

@@ -218,10 +218,23 @@ passive injection ring. ≤500 chars — put structured payloads in a FILE and
 announce the path. Rate floor: ≥30s per receiving conversation (floored
 distinct events fall back to the injection stash), identical text deduped
 10min. Sessions with control access may announce on a job from outside too.
+A line said by itself tells you what became of it: heard, or waiting, and when it goes.
+
+**`--urgent`: urgent is what loses something if it is heard an hour later.** An attack, a disk that is
+filling, a payment that fails: `vibespace-job announce --urgent "raid on the north base"`. Never for a word
+of progress, a result, or something that is merely good to know. It starts a turn at once, into a running
+turn or a new one, also where the limits for turns nobody typed are used up, and is not counted in them.
+Where it cannot go in (the conversation is not running, its account cannot answer), the user sees it on
+every open page and in For you until it was heard. `vibespace-job run --urgent …` and `notify-cron --urgent …`
+say it for what the job tells at its end, or the schedule when it is due.
+
+**An ordinary one while a limit is used up** is not lost: everything that waits for your conversation comes
+together in one turn, after five minutes where your conversation has used little of the limit, else when a
+place comes free. The answer of `announce` says about when.
 
 HTTP equivalent (inside the job, no CLI spawn):
 `POST $VIBESPACE_API/api/agent/jobs/$VIBESPACE_JOB_ID/announce`
-`Authorization: Bearer $VIBESPACE_JOB_TOKEN` body `{"text":"…"}`.
+`Authorization: Bearer $VIBESPACE_JOB_TOKEN` body `{"text":"…"}` (`"urgent":true` for one that cannot wait).
 
 ## 5. Interaction Panels — ask the USER through the UI
 

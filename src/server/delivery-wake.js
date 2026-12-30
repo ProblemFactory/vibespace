@@ -30,7 +30,7 @@
  */
 const D = require('../delivery-wake.js');
 const { agentSpendWords } = require('../spend-words.js');   // B-ef83 unit 2 (r4696): THE ONE DOOR for a verdict's words to a caller that is not a person
-const { isHeldWhy, liftCovers } = require('../spend-authorizer.js');
+const { hasLift, liftCovers } = require('../spend-authorizer.js');
 const { STILL_RUNS, diskWaits } = require('../resume-line.js');
 const { itemsOf } = require('./delivery-wake-line.js');
 const SG = require('./spend-guard.js');   // the ledger's landing (B-574d)
@@ -176,7 +176,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     // B-b189 (主开发 r16615 / r16625 (b)): WHO WOULD PAY CANNOT BE TOLD — the same place and order. Judged by the guard itself (its one word, its
     // notice, its lift armed), never «the account … cannot be named»; the wake stays OWED (`spendWhy`: the park keeps it) and is asked again
     // once, when the pool's link answers. A fact that throws is «not known»: the guard asks it again and closes
-    const askGuard = (identity) => spendGuard.authorize({ reason: entry.spendReason, session: bills, cid, identity, hold: false, owed: true });   // the one probe: it holds nothing and starts nothing (`owed`: the park keeps this wake for the lift)
+    const askGuard = (identity) => spendGuard.authorize({ reason: entry.spendReason, session: bills, cid, identity, hold: false, owed: true, packs: true });   // the one probe: it holds nothing and starts nothing (`owed`: the park keeps this wake for the lift)
     if ((pu || unsaid) && (verdict || { ok: true }).ok && (ended || D.endedRule(null)).ok) {
       let v = null; try { v = askGuard(unsaid); } catch { v = null; }
       if (!(v && v.ok === true)) {
@@ -337,7 +337,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     // and hands the words over then (attemptEnded) — never inside this mark, never a second reopen. No window line: nothing was refused,
     // the strip says what waits. A LATE start has no entry in the park to wait in: it waits here for that hold's lift, in memory, its claim
     // given back meanwhile and taken anew (the frame says what waits THEN; a person's turn meanwhile leaves it nothing to claim)
-    const heldFor = (h) => (h && h.code === 'spend_refused' && isHeldWhy(h.why) ? h.why : null);
+    const heldFor = (h) => (h && h.code === 'spend_refused' && hasLift(h) ? h.why : null);
     if (heldFor(ho) && !late.has(entry)) return Object.defineProperty({ ok: false, outcome: 'refused', code: 'spend', spendWhy: ho.why, why: ho.error, sessionId: r.sessionId, rule: rule || null, grantBy, jobs }, 'places', { value: ho.places || null });
     while (heldFor(ho)) {
       await liftOf(heldFor(ho), ho.places || null);

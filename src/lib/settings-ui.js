@@ -1,6 +1,6 @@
 import { personChange, personInput, personPut, PROSE } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
 import { SETTINGS_SCHEMA, SETTINGS_CATEGORIES, pluginSectionFor, harnessSectionFor, harnessFileRel, harnessCategory, channelVendorName, orderedCategories, settingsGroupOf, settingsGroups, clampToSchema, pluginCategoryOf } from './settings-schema.js';
-import { settingsViewModel, hiddenAdvancedText, whenClauses, clauseKind, SHOW_ADVANCED_KEY, bindNumberField, inForceOf, saveMarkWords, settingFocusOf, footWords, resetRefusedWords } from './settings-view.js';
+import { settingsViewModel, hiddenAdvancedText, whenClauses, clauseKind, SHOW_ADVANCED_KEY, bindNumberField, inForceOf, saveMarkWords, settingFocusOf, footWords, resetRefusedWords, SPEND_LIMIT_FIELDS, spendNowWords } from './settings-view.js';
 import { budgetLimits } from '../spend-authorizer.js';   // lane owner-press-attended: a Spending row says the number the server USES (the guard's own PURE reader) // PURE: what is drawn — tiers, `when`, search, modified (B-df40 part 2)
 import { showConfirmDialog, fetchJson, showToast, copyText, markTyped, markLandedOnSave, carryUnsaved, storeHeldWords, optionHome } from './utils.js';
 import { reportLine } from './cli-models-words.js';
@@ -582,6 +582,7 @@ class SettingsUI {
     if (schema.fact === 'kept-files') this._renderKeptFiles(info);   // lane chat-attachments-persist: what the dropped files take, and the orphans' Remove door
     if (schema.fact === 'data-folder') this._renderDataFolderFact(info);   // B-8797 (lane hub-loop-stalls, r5195): where VibeSpace's own records live — WORDS, no press
     if (path === DECISION_BUDGET_PATH) this._renderDecisionToday(info);   // the cap's row says what today cost against it
+    if (SPEND_LIMIT_FIELDS[path]) this._renderSpendNow(info, SPEND_LIMIT_FIELDS[path], path);   // row B-8c64: what is used of it now, and the pace while it is full
     if (path === VOICE_SUGGEST_PATH) mountSuggestionList(info);            // every word suggested now, each with 加入 / 忽略 (the door)
     if (schema.fact === 'https-address') { row.classList.add('has-wide-fact'); this._renderHttpsFact(row); } // the full row's width (a phone's label column is too narrow for an address)
     if (schema.proposable === true) this._renderHeldLine(info, path);   // lane setting-doors pick 2: a hold an agent's proposed change left on the row — its words and «End now»
@@ -852,6 +853,17 @@ class SettingsUI {
     line.textContent = t('checking…');
     info.appendChild(line);
     liveDecisionLine(line, (L) => paintDecisionLine(line, L, 'text'));
+  }
+
+  /** row B-8c64 (主开发 r19435 / r19436): under each limit for turns nobody typed, how it stands (GET /api/spend/limits-now, asked when the row draws, never on a timer) and, while it is
+   *  full, the pace of the moment: never a promise of five minutes. */
+  _renderSpendNow(info, field, path) {
+    const line = document.createElement('div');
+    line.className = 'settings-row-fact';
+    line.dataset.spendNow = path;
+    line.textContent = t('checking…');
+    info.appendChild(line);
+    fetchJson('/api/spend/limits-now').then((r) => { line.textContent = spendNowWords(r && r.now && r.now[field], t, field); }).catch(() => { line.textContent = ''; });
   }
 
   /** lane setting-doors f1 (主开发 2026-11-15): the open Settings window redraws in place when a fact its rows read changed (the

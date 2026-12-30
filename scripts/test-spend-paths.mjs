@@ -835,16 +835,16 @@ function trackedServerSource() {
       const names = [...new Set(W.takers.map((x) => x.f.split('/').pop()))].sort();
       ok(`§2c every function that TAKES the spend guard is handed it at every site that builds it (${W.sites.length} sites: ${names.join(', ')})`,
         W.unwired.length === 0 && gateOf(['stash-handover.js', 'conversation-deliver.js', 'worker-dispatch.js', 'agent-routes.js'].every((x) => names.includes(x))) && W.sites.length >= 6, W.unwired);
-      const sj = texts['server.js'], key = "getSpendGuard: () => spendGuard";
+      const sj = texts['server.js'], key = "getSpendGuard: () => spendGuard /* B-02a3 cure";   // (the hand-over's own: the urgent notices' watch is handed one too, row B-8c64)
       const kept = stripJsComments(sj || '');
       ok('§2c the census reads server.js WHOLE: its stripper keeps every line, and the constructions a `/*` inside a line comment once hid from it (the usage engine, the boot restore) are read',
         !!sj && kept.split('\n').length === sj.split('\n').length && gateOf(kept.includes("require('./src/server/usage-pool-engine.js').create(")) && verdictOf(kept.includes("require('./src/server/boot-restore.js').create(")), { lines: sj && sj.split('\n').length, kept: kept.split('\n').length });
       const probe = "// a route like /api/file/serve/* etc.\nconst d = require('./stash-handover.js').create({ activeSessions });\n// the end */\n";
       const Wp = guardWiring({ ...texts, 'src/server/zz-census-probe.js': probe });
       ok('§2c RED CONTROL (the blind span): an unwired build after a line comment that holds «/*» is named', verdictOf(Wp.unwired.some((u) => /stash-handover\.js create\(\{getSpendGuard\}\) built at src\/server\/zz-census-probe\.js without it/.test(u))), Wp.unwired);
-      const W3 = guardWiring({ ...texts, 'server.js': sj.replace(key, 'getSpendGuard: () => null') });
+      const W3 = guardWiring({ ...texts, 'server.js': sj.replace(key, 'getSpendGuard: () => null /* B-02a3 cure') });
       ok('§2c RED CONTROL: a key that hands NOTHING (`getSpendGuard: () => null`) is named', verdictOf(W3.unwired.some((u) => /stash-handover\.js create\(\{getSpendGuard\}\) built at server\.js handed nothing/.test(u))), W3.unwired);
-      const W5 = guardWiring({ ...texts, 'server.js': sj.replace(key, "getSpendGuard: () => require('./src/server/usage-pool-engine.js').spendGuard") });
+      const W5 = guardWiring({ ...texts, 'server.js': sj.replace(key, "getSpendGuard: () => require('./src/server/usage-pool-engine.js').spendGuard /* B-02a3 cure") });
       ok('§2c RED CONTROL: the 869399b5c getter moved to the site (`() => require(…usage-pool-engine.js).spendGuard` — a module export, never the instance) hands nothing', verdictOf(W5.unwired.some((u) => /stash-handover\.js create\(\{getSpendGuard\}\) built at server\.js handed nothing/.test(u))), W5.unwired);
       const probeVar = "const SH = require('./stash-handover.js');\nconst d = SH.create({ activeSessions });\n";
       const Wv = guardWiring({ ...texts, 'src/server/zz-census-probe.js': probeVar });
@@ -862,7 +862,7 @@ function trackedServerSource() {
       const W4 = guardWiring({ ...texts, 'server.js': sj.replace(keyAR, 'serverSetting, scheduleCtxSync') });
       ok('§2c RED CONTROL: a DESTRUCTURED constructor is read too — server.js calling setupAgentRoutes (bound by `const { setupAgentRoutes } = require(…)`) without the guard is named', verdictOf(W4.unwired.some((u) => /agent-routes\.js setupAgentRoutes\(\{spendGuard\}\) built at server\.js without it/.test(u))), W4.unwired);
       if (!sj || !sj.includes(key)) throw new Error('the anchor of the control «the B-02a3 door unwired» is not in server.js');
-      const W2 = guardWiring({ ...texts, 'server.js': sj.replace(key, 'getSpendGuardX: () => spendGuard') });
+      const W2 = guardWiring({ ...texts, 'server.js': sj.replace(key, 'getSpendGuardX: () => spendGuard /* B-02a3 cure') });
       ok('§2c RED CONTROL: server.js building the stash door without its guard (869399b5c) is named unwired', verdictOf(W2.unwired.some((u) => /stash-handover\.js create\(\{getSpendGuard\}\) built at server\.js without it/.test(u))), W2.unwired);
     }
     ok('§2 the four wired consumers are all in the GATED set', verdictOf(['src/server/auto-resume.js', 'src/server/conversation-deliver.js', 'src/agent-routes.js', 'src/server/usage-pool-engine.js'].every((f) => gatedFiles.includes(f))), gatedFiles.join(', '));
@@ -1661,7 +1661,7 @@ function pressCensus(override = {}) {
   const retry = ask(A, 'stash-retry');
   ok('§2b a FULL hour (30 stamps, cap 30) AUTHORIZES the press `stash-handover` as attended — and still refuses its automatic twin `stash-retry` (hour-cap, next free 08:21:33Z)',
     press.ok === true && press.attended === true && retry.ok === false && retry.why === 'hour-cap' && retry.retryAfter === at('2026-10-28T08:21:33Z'), JSON.stringify({ press: [press.ok, press.attended], retry: [retry.ok, retry.why] }));
-  const others = Object.keys(A.SPEND_REASONS).filter((r) => A.SPEND_REASONS[r].turn && !A.SPEND_REASONS[r].attended);
+  const others = Object.keys(A.SPEND_REASONS).filter((r) => A.SPEND_REASONS[r].turn && !A.SPEND_REASONS[r].attended && !A.isUrgent(r));   // (row B-8c64: what its sender calls urgent goes past a full limit: test-spend-packets)
   ok('§2b …every attended reason passes a full hour, every other turn reason is refused by it (' + others.length + ' gated)',
     gateOf(attended.every((r) => ask(A, r).ok === true)) && verdictOf(others.every((r) => ask(A, r).why === 'hour-cap')));
   const n = A.noteUnattendedSpend(full, { identity: who, at: now + 36000, reason: 'stash-handover' });
@@ -2163,7 +2163,7 @@ console.log('\n§3f B-3b0f: an unreadable ledger refuses every unattended turn b
     }
   }
   {   // the pure rule removed: the authorizer ignores `ledger`
-    const m = mutantModule('src/spend-authorizer.js', [['  if (ledger && ledger.unreadable) return no(', '  if (false) return no(']]);
+    const m = mutantModule('src/spend-authorizer.js', [['  if (!urgent && ledger && ledger.unreadable) return no(', '  if (false) return no(']]);
     ok('§3f CONTROL: the pure rule removed from a copy of the authorizer (the patch hit)', !m.err && m.hits === 1, m.err || '');
     if (!m.err) {
       const args = { reason: 'auto-resume', identity: ID, state: A.emptyBudget(), limits: A.BUDGET_DEFAULTS, ledger: { unreadable: true, error: 'not JSON' }, now };
@@ -4184,7 +4184,7 @@ landAtOnce();
     // to do with r4.
     const R3_LINE = 'charged = { reason: spendReason, session, identity };';
     const PRE = 'charged = { reason: spendReason, session, identity, hold: (v && v.hold) || null };';
-    const FIX = 'charged = { reason: spendReason, session, identity: (v && v.identity) || identity, hold: (v && v.hold) || null };';
+    const FIX = 'charged = { reason: spendReason, session, identity: (v && v.identity) || identity, hold: (v && v.hold) || null, ...(opts.urgentBy ? { by: opts.urgentBy } : {}) };';
     const m = mutantLadder([[FIX, PRE]]);
     ok('§5c NEGATIVE CONTROL: the pre-fix line was re-applied to the copy (an unapplied patch is a green control)',
       !m.err && m.hits === 1, m.err || '');
@@ -4969,7 +4969,8 @@ console.log('\n§5d five deliveries dispatched in one pass cannot outrun the cei
   {   // NEGATIVE CONTROL: the real guard with the reservation removed
     const m = mutantModule('src/server/spend-guard.js', [[
       `    if (v.ok && key && takeHold) {
-      const hold = letGo(identity, now); if (looksFor(reason, byHand) && goesInLine(reason)) saidYes({ key, hold, reason, names: namesOf(session, cid, sessionId) });
+      if (cid && !v.urgent) leavesLine(String(cid));   // row B-8c64: its packet goes
+      const hold = letGo(identity, now, { c: P.printOf(convOf(session, cid)), loan: v.loan === true, free: v.urgent === true }); if (looksFor(reason, byHand) && goesInLine(reason)) saidYes({ key, hold, reason, names: namesOf(session, cid, sessionId) });
       waitedOut(whose); hasAsked(whose);
       return { ...v, hold };
     }
@@ -5888,7 +5889,7 @@ console.log('\n§9 fail closed: an authorizer that throws spends nothing (P8)');
   ok('§10 the 80 % notice carries and prints the top producers of its window', gateOf(w) && gateOf(w.producers) && w.producers['job-notification'] === 6 && verdictOf(/Top producers this hour: job-notification ×6, peer-message ×2\./.test(A.noticeText(w))), w && A.noticeText(w));
   // (e) the guard passes the reason through to the stamp (wiring pin + a real charge)
   const gsrc = read('src/server/spend-guard.js');
-  ok('§10 WIRING PIN: spend-guard.note() hands its `reason` to the stamp', verdictOf(/A\.noteUnattendedSpend\(state, \{ identity, at: now, limits: limits\(\), reason, rid: reservation, hid: theirs, carried: !!carried, drain: !!drain, ended: !!ended, behind, press \}\)/.test(gsrc)));   // + the reservation's id (lane queued-is-not-woke round 2) + the press id (the attended bulk press's record)
+  ok('§10 WIRING PIN: spend-guard.note() hands its `reason` to the stamp', verdictOf(/A\.noteUnattendedSpend\(state, \{ identity, at: now, limits: limits\(\), reason, rid: reservation, hid: theirs, carried: !!carried, drain: !!drain, ended: !!ended, behind, press, \.\.\.whose \}\)/.test(gsrc)));   // + the reservation's id (lane queued-is-not-woke round 2) + the press id (the attended bulk press's record)
   {
     const dir = tmpdir('vs-spend-reason-');
     const g = guardMod.create({ dataDir: dir, serverSetting: () => undefined, identityOf: () => ({ key: 'sub-G', name: 'G' }), getUserTodos: () => null, log: () => { } });
@@ -6965,8 +6966,8 @@ console.log('— §16 the pool\'s own setting: a turn nobody typed on a conversa
     // approval, judged against the release's own reasons of the SAME flags — the attended turn against 'bulk-resume' (a person's press,
     // a turn), its gated twin against 'job-notification' (a turn nobody typed, the hub's own notice): nothing loosened
     const SINCE = { 'pool-restart': 'codex-reset-credit', 'connection-approved': 'bulk-resume', 'connection-approved-auto': 'job-notification', 'pool-restart-press': 'bulk-resume' };   // B-ca30 (the owner's A, 主开发 r13566): the pressed restart against the release's attended press, 'bulk-resume' — nothing loosened
-    if (REL) for (const reason of Object.keys(A.SPEND_REASONS)) for (const sc of scenes) { const twin = REL.SPEND_REASONS && REL.SPEND_REASONS[reason] ? reason : SINCE[reason] || reason; const mine = A.authorizeUnattendedSpend({ reason, identity: ID, now, ...sc }), theirs = { ...REL.authorizeUnattendedSpend({ reason: twin, identity: ID, now, ...sc }), ...(twin !== reason ? { reason } : {}) }; if (JSON.stringify(mine) !== JSON.stringify(theirs)) { apart++; if (ex.length < 3) ex.push(`${reason} ${JSON.stringify(sc).slice(0, 60)}`); } }
-    ok(`§16 (b) UNDER «ALLOW» NOTHING MOVES: with the fact absent every verdict is the RELEASE's own (eb7608d5's file), byte for byte (${Object.keys(A.SPEND_REASONS).length} reasons × ${scenes.length} scenes, ${apart} apart)`, !!REL && apart === 0, REL ? ex.join(' | ') : `the release's file could not be read: ${relWhy}`);
+    if (REL) for (const reason of Object.keys(A.SPEND_REASONS).filter((r) => !A.isUrgent(r))) for (const sc of scenes) { const twin = REL.SPEND_REASONS && REL.SPEND_REASONS[reason] ? reason : SINCE[reason] || reason; const mine = A.authorizeUnattendedSpend({ reason, identity: ID, now, ...sc }), theirs = { ...REL.authorizeUnattendedSpend({ reason: twin, identity: ID, now, ...sc }), ...(twin !== reason ? { reason } : {}) }; if (JSON.stringify(mine) !== JSON.stringify(theirs)) { apart++; if (ex.length < 3) ex.push(`${reason} ${JSON.stringify(sc).slice(0, 60)}`); } }
+    ok(`§16 (b) UNDER «ALLOW» NOTHING MOVES: with the fact absent every verdict is the RELEASE's own (eb7608d5's file), byte for byte (${Object.keys(A.SPEND_REASONS).filter((r) => !A.isUrgent(r)).length} reasons × ${scenes.length} scenes, ${apart} apart; «urgent» (row B-8c64) is no reason of that release and has rules of its own)`, !!REL && apart === 0, REL ? ex.join(' | ') : `the release's file could not be read: ${relWhy}`);
   }
   // (b) B-ae8c follow (r12373 (1)): the added scenes REACH the kinds they are for (a scene that passes would prove nothing)
   const kindsB = scenes.slice(5).map((sc) => A.authorizeUnattendedSpend({ reason: 'auto-resume', identity: ID, now, ...sc }).why);
@@ -6983,7 +6984,7 @@ console.log('— §16 the pool\'s own setting: a turn nobody typed on a conversa
       const SINCE2 = { 'connection-approved': 'bulk-resume', 'connection-approved-auto': 'job-notification', 'pool-restart-press': 'bulk-resume' };   // B-ca30: the same precedent
       const scenes2 = [{ poolWaits: true }, { noMember: { pool: 'Made Up Pool' } }];
       let apart2 = 0; const ex2 = [];
-      if (REL2) for (const reason of Object.keys(A.SPEND_REASONS)) for (const sc of scenes2) { const twin = REL2.SPEND_REASONS && REL2.SPEND_REASONS[reason] ? reason : SINCE2[reason] || reason; const mine = A.authorizeUnattendedSpend({ reason, identity: ID, now, ...sc }), theirs = { ...REL2.authorizeUnattendedSpend({ reason: twin, identity: ID, now, ...sc }), ...(twin !== reason ? { reason } : {}) }; if (JSON.stringify(mine) !== JSON.stringify(theirs)) { apart2++; if (ex2.length < 3) ex2.push(`${reason} ${JSON.stringify(sc).slice(0, 60)}`); } }
+      if (REL2) for (const reason of Object.keys(A.SPEND_REASONS).filter((r) => !A.isUrgent(r))) for (const sc of scenes2) { const twin = REL2.SPEND_REASONS && REL2.SPEND_REASONS[reason] ? reason : SINCE2[reason] || reason; const mine = A.authorizeUnattendedSpend({ reason, identity: ID, now, ...sc }), theirs = { ...REL2.authorizeUnattendedSpend({ reason: twin, identity: ID, now, ...sc }), ...(twin !== reason ? { reason } : {}) }; if (JSON.stringify(mine) !== JSON.stringify(theirs)) { apart2++; if (ex2.length < 3) ex2.push(`${reason} ${JSON.stringify(sc).slice(0, 60)}`); } }
       const kinds2 = scenes2.map((sc) => A.authorizeUnattendedSpend({ reason: 'auto-resume', identity: ID, now, ...sc }).why);
       ok(`§16 (b2) B-ae8c follow (r12373): a pool that waits and a conversation with no member, with no journal word, are the RELEASE 4f1724ccb's verdicts byte for byte (${Object.keys(A.SPEND_REASONS).length} reasons × ${scenes2.length} scenes, ${apart2} apart; ${kinds2.join(', ')})`,
         !!REL2 && apart2 === 0 && kinds2.join() === 'pool-waits,no-member', REL2 ? ex2.join(' | ') : `the release's file could not be read: ${rel2Why}`);

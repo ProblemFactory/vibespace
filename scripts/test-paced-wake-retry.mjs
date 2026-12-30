@@ -696,13 +696,13 @@ const spendLeg = async (name, DELIVER = DELIVER0) => {
   R.close();
   return out;
 };
-await leg(54, async () => { // the ONE outright refusal: the spend gate, through the REAL guard, said to the owner
+await leg(54, async () => { // a full limit, through the REAL guard: the wake is kept for its packet (row B-8c64), and the owner is told once
   const o = await spendLeg('sp');
   ok(o.before === 0, '(e) the first wake spends the hour\'s one slot: no refusal yet (its «Used: 1 of 1» notice is no refusal)', o);
-  ok(o.asked === 1 && o.posts === 1 && o.owed === 0, 'THE ONE REFUSAL (e): the owed wake ASKED the guard, was refused, and left the park unsent', { asked: o.asked, posts: o.posts, owed: o.owed });
-  ok(o.refusals === 1 && gateOf(/Reason: peer-message/.test(o.detail)) && verdictOf(/Refusal: hour-cap/.test(o.detail)), 'THE ONE REFUSAL (e): …SAID TO THE OWNER — the guard\'s For-you REFUSAL item', o.detail);
-  ok(gateOf(o.notice) && verdictOf(/spend-cap/.test(o.notice.text)), '(e) …and to the sender, on its next turn', o.notice);
-  ok(verdictOf(/two/.test(o.report)), '(e) …the message rides the next report');
+  ok(o.asked === 1 && o.posts === 1 && o.owed === 1, 'A FULL LIMIT (e): the owed wake ASKED the guard, was held, and stays in the park for its packet, asked once', { asked: o.asked, posts: o.posts, owed: o.owed });
+  ok(o.refusals === 1 && gateOf(/Reason: peer-message/.test(o.detail)) && verdictOf(/Refusal: hour-cap/.test(o.detail)), 'A FULL LIMIT (e): …SAID TO THE OWNER — the guard\'s one For-you item', o.detail);
+  ok(o.notice === null, '(e) …the sender is not told «NOT sent»: it goes by itself', o.notice);
+  ok(verdictOf(/two/.test(o.report)), '(e) …a turn of the target meanwhile takes the message: it rides that report');
 });
 await leg(55, async () => { // a pace that asks 1 ms
   const R = rig('z');
@@ -828,7 +828,7 @@ await leg(29, async () => {
     R.close();
   }
   { // the pace is not re-asked
-    const CDm = Ms.load(cdPath, swap(cdSrc, 'if (all.every(isOwed)) {\n        const force = all.some(owedOverdue);', 'if (false) {\n        const force = all.some(owedOverdue);'), 'no-reask');
+    const CDm = Ms.load(cdPath, swap(cdSrc, 'if (all.every(isOwed)) {\n        const late = all.some(owedOverdue), force = late ||', 'if (false) {\n        const late = all.some(owedOverdue), force = late ||'), 'no-reask');
     const R = rig('c3', { DELIVER: CDm });
     const members = [B, C, D, E, F, H, I, J];
     const g = await R.group('wide', A, members);
@@ -869,7 +869,7 @@ await leg(29, async () => {
     R.close();
   }
   { // the bound drops instead of waking
-    const CDm = Ms.load(cdPath, swap(cdSrc, 'const force = all.some(owedOverdue);', 'const force = false;'), 'no-bound-wake');
+    const CDm = Ms.load(cdPath, swap(cdSrc, 'force = late || all.some((e) => e.packet || e.urgent);', 'force = all.some((e) => e.packet || e.urgent);'), 'no-bound-wake');
     const R = rig('c8', { DELIVER: CDm });
     const g = await R.group('lane', A, [B]);
     await R.at(100); await R.say(g, A, '@beta one');

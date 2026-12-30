@@ -2,6 +2,7 @@
 // docs/design-background-work.md §9). XSS LAW: every job-record string is
 // agent-/process-controlled and synced to all clients — EVERYTHING renders via
 // textContent; agent markup NEVER touches our DOM (panel md → sanitizeHtml, src/lib/safe-html.js).
+import { fillUrgentLine } from './urgent-line.js';
 import { railRow } from './rail-row.js'; // lane ui-phone-and-fit M2: THE RAIL ROW
 import { escHtml, fetchJson, showConfirmDialog, showToast, createModalShell, showContextMenu, stateLanded, markTyped } from './utils.js';
 import { clearRecords, isCleared, clearedText } from './record-clear-ui.js'; // "Clear content…" (2026-09-28): a job's menu + the cleared sentence
@@ -656,6 +657,7 @@ async function expandDetail(app, el, j, refresh) {
     nr.textContent = t('Auto-notify') + ': ' + lastTxt + ov;
     d.appendChild(nr);
   }
+  if (job.urgentToday) { const ur = document.createElement('div'); ur.className = 'jobs-meta jobs-urgent'; fillUrgentLine(ur, job.urgentToday); d.appendChild(ur); }   // row B-8c64: what its conversation and that one's jobs called urgent today, and the person's press
   // lane job-notify-user: whether the job ALSO puts a copy in your For you tray (`--notify-user`) — the snapshot's
   // one-reader answer, said as what the flag DOES for this kind (r2: «yes» for a service was false — nothing tells at a
   // service's end, so a service has no such row); beside it, what reaches you whatever the flag — only what the engine

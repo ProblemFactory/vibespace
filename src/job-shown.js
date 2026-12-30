@@ -8,12 +8,12 @@
 const path = require('node:path');
 const { parseVault, familyOf, ownerOf, cardShowsAll } = require('./vault-job.js');
 
-const BOOL_FLAGS = Object.freeze(['stdin-open', 'notify-user', 'notify-ok', 'keep-up', 'publish']);
+const BOOL_FLAGS = Object.freeze(['stdin-open', 'notify-user', 'notify-ok', 'keep-up', 'publish', 'urgent']);
 /** the flags `run` knows (its RUN_FLAGS) */
 const FLAGS = Object.freeze(['name', 'note', 'context', 'cwd', 'until', 'timeout', 'stdin-open', 'notify', 'notify-user', 'notify-ok', 'memory',
-  'keep-up', 'restart', 'port', 'publish', 'view', 'control', 'every', 'jitter', 'cron', 'at', 'text', 'urgency', 'vault', 'propose-wake', 'may-read']);
+  'keep-up', 'restart', 'port', 'publish', 'view', 'control', 'every', 'jitter', 'cron', 'at', 'text', 'urgency', 'urgent', 'vault', 'propose-wake', 'may-read']);
 /** what of a body is not compared: notes for later, whom its end tells (a person or this conversation, which may always be told), a wake that a person is asked about by itself; and what is no part of the job */
-const LEFT_OUT = Object.freeze(['note', 'context', 'notify', 'notifyUser', 'notifyOk', 'proposeWake', 'token', 'stopWithOwner']);
+const LEFT_OUT = Object.freeze(['note', 'context', 'notify', 'notifyUser', 'notifyOk', 'urgent', 'proposeWake', 'token', 'stopWithOwner']);
 /** how far a time written «+5m» may lie from the one that came: the tool counts from its own start, this from the call's arrival */
 const AT_SLACK_MS = 120000;
 

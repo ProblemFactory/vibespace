@@ -90,10 +90,10 @@ const HELD = 'ledger-held-elsewhere';
 console.log('§0 the family and the lift event');
 { ok(!!(SA.HELD_WHYS.length === 10 && SA.isHeldWhy('overage-unproven') && SA.isHeldWhy(HELD) && SA.isHeldWhy('payer-unknown') && SA.isHeldWhy('picture-old') && SA.isHeldWhy('picture-next') && !SA.isHeldWhy('hour-cap') && !SA.isHeldWhy('day-cap') && !SA.isHeldWhy('switched-off') && !SA.isHeldWhy('reading-unread')), 'the family «the gate could not judge»: ten reasons — never a cap, a switch or a budget (pinned to the authorizer in §0a, not to a literal)', JSON.stringify(SA.HELD_WHYS));
   const seen = []; const off = SG.onGateFree((x) => seen.push(x.whys.join()));
-  SG.noteGateFree(['hour-cap']); SG.noteGateFree([HELD, 'day-cap']);
+  SG.noteGateFree(['switched-off']); SG.noteGateFree([HELD, 'reading-unread', 'day-cap']);
   const inside = seen.length;
   await tick();
-  ok(!!(inside === 0 && seen.length === 1 && seen[0] === HELD), 'a lift names only the family\'s whys (a cap is never lifted); its listeners run AFTER the guard\'s own call returned, never inside it (r4410 (g))', JSON.stringify({ inside, seen }));
+  ok(!!(inside === 0 && seen.length === 1 && seen[0] === HELD + ',day-cap'), 'a lift names only what has one: the family\'s whys, and a full limit (row B-8c64: what waits for it goes in packets); a switch and a reading are never lifted here; its listeners run AFTER the guard\'s own call returned, never inside it (r4410 (g))', JSON.stringify({ inside, seen }));
   SG.noteGateFree([HELD]); off(); await tick();
   ok(!!(seen.length === 1), 'a listener taken off before its turn hears nothing — not even a lift said just before (each create keeps its off handle for its close)', JSON.stringify(seen)); }
 
@@ -112,11 +112,11 @@ console.log('§0a (r4410 (a)) the family is pinned to the AUTHORIZER, not to a l
   const free = ask(null), cap = ask(null, SA.budgetLimits((k) => (k === 'spend.unattendedPerIdentityHour' ? 0 : undefined)));
   const overage = SA.authorizeUnattendedSpend({ reason: 'job-notification', identity: { key: 'acct', name: 'Work' }, state: SA.emptyBudget(), overage: { inUse: 'yes' }, overagePolicy: 'refuse', ledger: null, now: Date.now() });
   ok(!!(free.ok === true && cap.ok === false && cap.why === 'hour-cap' && !SA.isHeldWhy(cap.why) && overage.ok === false && !SA.isHeldWhy(overage.why)), 'a free ledger is allowed; a cap\'s answer and a switch\'s answer (paid overage refused) are no reason of the family', JSON.stringify({ free: free.ok, cap: cap.why, overage: overage.why }));
-  const heldBranch = (text) => [...String(text).matchAll(/(?:if \((?:ledger && (?:ledger\.\w+|Number\.isFinite\(ledger\.free\) && ledger\.free < nAll)|payerUnknown|pictureOld)\) return|const behind = \(\) =>) no\((?:pictureNext\.unproven \? '([a-z-]+)' : )?'([a-z-]+)'/g)].flatMap((m) => [m[1], m[2]].filter(Boolean));
+  const heldBranch = (text) => [...String(text).matchAll(/(?:if \((?:(?:!urgent && )?ledger && (?:ledger\.\w+|Number\.isFinite\(ledger\.free\) && ledger\.free < nAll)|payerUnknown|pictureOld)\) return|const behind = \(\) =>) no\((?:pictureNext\.unproven \? '([a-z-]+)' : )?'([a-z-]+)'/g)].flatMap((m) => [m[1], m[2]].filter(Boolean));
   const same = (a) => a.length === SA.HELD_WHYS.length && [...a].sort().join() === [...SA.HELD_WHYS].sort().join();
   const AS = fs.readFileSync(path.join(REPO, 'src/spend-authorizer.js'), 'utf8');
   ok(!!(same(heldBranch(AS)) && AS.split('  if (pictureNext) return behind();\n').length === 2), 'the authorizer\'s held branch (`if (ledger && ledger.X) return no(…)`, the slots\' own at its end, who pays: `if (payerUnknown)`, and the turn before it: `behind`, a pressed one\'s and any other\'s) names EXACTLY the family', JSON.stringify(heldBranch(AS)));
-  const sixth = anchored(AS, "  if (ledger && ledger.unreadable) return no('ledger-unreadable'", "  if (ledger && ledger.mountGone) return no('ledger-mount-gone', 'a made-up sixth hold');\n  if (ledger && ledger.unreadable) return no('ledger-unreadable'", 'a further held reason');
+  const sixth = anchored(AS, "  if (!urgent && ledger && ledger.unreadable) return no('ledger-unreadable'", "  if (ledger && ledger.mountGone) return no('ledger-mount-gone', 'a made-up sixth hold');\n  if (!urgent && ledger && ledger.unreadable) return no('ledger-unreadable'", 'a further held reason');
   ok(!!(!same(heldBranch(sixth))), 'RED CONTROL: a further held reason added to the authorizer\'s branch (not to the list) turns this pin red', JSON.stringify(heldBranch(sixth))); }
 
 console.log('§1 (iii) a parked frame the gate could not judge is KEPT, asked ONCE at the lift');
@@ -158,7 +158,7 @@ async function parkedHeld(Deliver = CD) {
   ok(!!(R.posts.length === 0 && R.deliver.retryCount(R.cid) === 0 && R.events.some((e) => e.ev === 'fell') && !onDisk(R).length), 'a CAP that refuses it at the lift refuses it as a cap: it falls, never owed again', JSON.stringify(R.events.map((e) => e.ev)));
   const R2 = rig('p1cap', {}); await NOTIFY(R2); R2.setRefuse('hour-cap'); await R2.advance(4 * 60_000);
   ok(!!(R2.deliver.retryCount(R2.cid) === 0 && R2.events.some((e) => e.ev === 'fell') && !R2.events.some((e) => e.ev === 'held')), 'a cap refusal is never owed (it falls as today)'); }
-{ const RED = copyOf('src/server/conversation-deliver.js', "        if (SA.isHeldWhy(v.why)) { waitLift(shown, v.why, clock.now(), v.places || null); return; }   // B-ef83 unit 1: the gate could not judge — kept, asked at its lift\n", '', 'the park felling a held entry (today)');
+{ const RED = copyOf('src/server/conversation-deliver.js', "        if (SA.hasLift(v)) { waitLift(own(shown), v.why, clock.now(), v.places || null); return; }   // B-ef83 unit 1: the gate could not judge — kept, asked at its lift\n", '', 'the park felling a held entry (today)');
   ok(!!(!RED.err), 'RED CONTROL built: the park\'s attempt with no held branch', RED.err);
   if (!RED.err) { const R = await parkedHeld(RED); ok(!!(R.deliver.retryCount(R.cid) === 0 && R.events.some((e) => e.ev === 'fell')), 'RED (today): the held refusal FELLS the parked frame — its wake is lost', JSON.stringify(R.events.map((e) => e.ev))); } }
 
@@ -189,7 +189,7 @@ async function firstHeld(Deliver = CD) { const R = rig('p4-' + Math.random().toS
   ok(!!(R.posts.length === 1 && R.ledger.length === 1 && R.deliver.retryCount(R.cid) === 0), '…at the lift: woken once, counted once'); }
 { const R = rig('p4cap', {}); R.setRefuse('day-cap'); const r = await NOTIFY(R);
   ok(!!(r.ok === false && r.refused === 'spend' && !r.parked && R.deliver.retryCount(R.cid) === 0), 'a CAP at the first try is never parked for a lift (the caller stashes, as today)', JSON.stringify(r)); }
-{ const RED = copyOf('src/server/conversation-deliver.js', "        if (SA.isHeldWhy(v.why) && opts.retry && typeof opts.retry === 'object') {", '        if (false) {', 'the first try with no held park (today)');
+{ const RED = copyOf('src/server/conversation-deliver.js', "        if (SA.hasLift(v) && opts.retry && typeof opts.retry === 'object') {", '        if (false) {', 'the first try with no held park (today)');
   ok(!!(!RED.err), 'RED CONTROL built: the first try with no held park', RED.err);
   if (!RED.err) { const { R, r } = await firstHeld(RED); ok(!!(!r.parked && r.refused === 'spend' && R.deliver.retryCount(R.cid) === 0), 'RED (today): refused held at its first try ⇒ NOT parked: the caller stashes the words and the wake is lost', JSON.stringify({ parked: !!r.parked })); } }
 
@@ -364,7 +364,7 @@ async function endedHeld(Deliver = CD) {
   W.answer = { ok: true, outcome: 'delivered' };
   await lift(W.R, [HELD]);
   ok(!!(W.asked.length === 2 && !W.disk().length), '…at the lift: asked once more, delivered — the entry ends', JSON.stringify({ asked: W.asked.length, left: W.disk().length })); }
-{ const RED = copyOf('src/server/conversation-deliver.js', "        if (r && r.outcome === 'refused' && r.code === 'spend' && SA.isHeldWhy(r.spendWhy)) {", '        if (false) {', 'the ended wake ending on a held refusal (today)');
+{ const RED = copyOf('src/server/conversation-deliver.js', "        if (r && r.outcome === 'refused' && r.code === 'spend' && SA.hasLift({ why: r.spendWhy, places: r.places })) {", '        if (false) {', 'the ended wake ending on a held refusal (today)');
   ok(!!(!RED.err), 'RED CONTROL built: the ended wake with no held branch', RED.err);
   if (!RED.err) { const W = await endedHeld(RED); ok(!!(W.asked.length === 1 && !W.disk().length), 'RED (today): the held refusal ENDS the owed wake — no wake ever comes'); } }
 
@@ -611,7 +611,7 @@ async function ladderHeld(Deliver = CD) {
   SG.noteGateFree([HELD]); await tick(); await L.run(0);
   ok(!!(L.asks.length === 2 && !L.disk().length && L.events.some((e) => e.ev === 'fell' && e.extra && e.extra.kind === 'spend-cap')), '…at the lift asked ONCE more by the same road; a cap there refuses it as a cap (it falls, never owed again)', JSON.stringify({ asks: L.asks.length, evs: L.events.map((e) => e.ev + ':' + ((e.extra && e.extra.kind) || '')) }));
   try { L.D.closeRetries(); } catch { } }
-{ const RED = copyOf('src/server/conversation-deliver.js', "      if (r && r.refused === 'spend' && SA.isHeldWhy(r.why)) { waitLift(shown, r.why, clock.now(), r.places || null); return; }   // B-ef83 unit 1: the gate could not judge — kept, asked at its lift\n", '', 'the ladder road felling a held wake (today)');
+{ const RED = copyOf('src/server/conversation-deliver.js', "      if (r && r.refused === 'spend' && SA.hasLift(r)) { waitLift(own(shown), r.why, clock.now(), r.places || null); return; }   // B-ef83 unit 1: the gate could not judge — kept, asked at its lift\n", '', 'the ladder road felling a held wake (today)');
   ok(!!(!RED.err), 'RED CONTROL built: the ladder road with no held branch', RED.err);
   if (!RED.err) { const L = await ladderHeld(RED); ok(!!(!L.disk().length && L.events.some((e) => e.ev === 'fell')), 'RED (today): the held refusal FELLS the owed wake down the ladder road — its wake is lost', JSON.stringify(L.events.map((e) => e.ev))); try { L.D.closeRetries(); } catch { } } }
 

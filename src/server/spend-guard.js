@@ -49,6 +49,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const A = require('../spend-authorizer.js');
+const P = require('../spend-packets.js');   // row B-8c64 (PURE): what waits for a full limit goes in packets, the quiet conversations first
 const { journalWordOf } = require('../account-pool-auto.js');   // B-ae8c unit 2b (主开发 r12056): THE journal's word for an account (a row's id as itself; an email kind by its kind) — one spelling, PURE
 /** B-ae8c unit 2b (主开发 r12056 (1)): the lock holder in the JOURNAL by its KIND — this machine or another machine — never the host name its
  *  lock file carries (a name somebody gave the computer); the lock file and every text a person reads keep it */
@@ -599,7 +600,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     if (heldBy || unreadable) return null;   // never written while another keeps it, or while it cannot be read
     seq += 1;
     const now = Date.now(), ahead = booking(now);
-    made = { seq, at: now, issued, n: ahead, holds: pending.map((h) => ({ key: h.key, at: h.at, id: h.id })), rids: [...fresh], counted: A.countedOf(state) };
+    made = { seq, at: now, issued, n: ahead, holds: pending.filter((h) => !h.free).map((h) => ({ key: h.key, at: h.at, id: h.id })), rids: [...fresh], counted: A.countedOf(state) };
     atRisk = Math.min(atRisk, issued + ahead);
     return JSON.stringify({ v: 1, seq, by: myToken, budget: state, nudge, open: { n: made.n, holds: made.holds } });
   };
@@ -1293,7 +1294,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
   /** r5584 P2: the fact is ASKED only where the verdict can read it — a declared turn nobody typed; never at a person's press (answered
    *  before it), never for a reason the verdict refuses unread */
   const waitsAsked = (reason) => !!(reason && Object.prototype.hasOwnProperty.call(A.SPEND_REASONS, reason) && A.SPEND_REASONS[reason].attended !== true);
-  function authorize({ reason, session = null, sessionId = null, sessionName = null, cid = null, identity: identityHint = null, hold: takeHold = true, owed = false, byHand = false, inLine: later = false, now = Date.now() } = {}) {   // `inLine` (N9): one of a press of many that is asked for later on, under the press's own reason: no ceiling and no named hold, its account's line alone
+  function authorize({ reason, session = null, sessionId = null, sessionName = null, cid = null, identity: identityHint = null, hold: takeHold = true, owed = false, byHand = false, inLine: later = false, packs = false, now = Date.now() } = {}) {   // `packs` (row B-8c64): whoever asks keeps the words and asks again at the lift of a full limit; `inLine` (N9): one of a press of many that is asked for later on, under the press's own reason: no ceiling and no named hold, its account's line alone
     const inLine = later === true && pressed(reason, false);   // …for a reason that a person's press selects, and no other
     if (resetNotice && now - lastNoticeTry > 60 * 1000) fileResetNotice(now);   // B-23c3: a reset's notice the store could not take at boot (tried once a minute at most)
     sweepHolds(now);
@@ -1304,10 +1305,12 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     const { f, lacks } = (((inLine && typeof onPicture === 'function') || looksFor(reason, byHand)) && (lookAt(facts) || (unsaid && { f: null, lacks: unsaid.missing }))) || { f: facts(), lacks: null }, pu = lacks ? null : f.pu;
     const identity = lacks && lacks.some((m) => m.what === 'link') ? null : f && f.identity;   // B-54e3 c3a: under a link that is not known the account named is a guess
     const key = identity && identity.key;
+    const inPacket = packs && !!cid && !!key && (P.goesInPackets(reason) || A.isUrgent(reason));   // row B-8c64: whoever asks keeps the words, and this kind waits for a full limit (an urgent one for a limit of 0 alone). Any other is refused by it as ever: a lift that no row stands for would be said at once, again and again
     const v = A.authorizeUnattendedSpend({
       ...(lacks ? { pictureOld: { lacks, waits: A.payerWaits(waitsAs, owed) } } : { payerUnknown: pu, overage: f.overage, credential: f.credential, spendControl: f.spendControl, noMember: f.noMember, poolWaits: f.poolWaits, pictureNext: f.next ? { waits: A.payerWaits(waitsAs, owed), unproven: f.next.unproven === true, cause: f.next.why || null } : null }),
       reason, identity, state, limits: limits(), overagePolicy: overagePolicy(),
       pending, ledger: ledgerFact(), inLine, now,
+      packet: inPacket ? () => packetOf(String(cid), key, now) : null,   // row B-8c64
       journalWord: journalWordOf,   // B-ae8c unit 2b (r12056): the detail's journal twin says the account by its row's word
     });
     // r3060 / r3088: THE ACCOUNTS LIST UNREAD — the engine names NO identity (never a pool's own id as a fresh name whose counts
@@ -1332,7 +1335,8 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
       return hold ? { ...v, hold } : v;
     }
     if (v.ok && key && takeHold) {
-      const hold = letGo(identity, now); if (looksFor(reason, byHand) && goesInLine(reason)) saidYes({ key, hold, reason, names: namesOf(session, cid, sessionId) });
+      if (cid && !v.urgent) leavesLine(String(cid));   // row B-8c64: its packet goes
+      const hold = letGo(identity, now, { c: P.printOf(convOf(session, cid)), loan: v.loan === true, free: v.urgent === true }); if (looksFor(reason, byHand) && goesInLine(reason)) saidYes({ key, hold, reason, names: namesOf(session, cid, sessionId) });
       waitedOut(whose); hasAsked(whose);
       return { ...v, hold };
     }
@@ -1342,6 +1346,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     if (v.why === 'ledger-unwritten') heldUnwritten({ v, sessionName: nameSaid(session, sessionName), n: 1, now });   // B-574d: asked again by the next landing, never by a timer
     if (v.why === 'payer-unknown') payerOn(v, pu);
     if (v.why === 'overage-unproven') { const k = heldAs(key); if (k && !unprovenWaits.has(k)) { unprovenWaits.add(k); tellProven(); } }
+    if (inPacket && A.isCapWhy(v.why)) waitsForCap(String(cid), key, v, now); else if (cid) heardOf(String(cid), now);
     if (A.isPictureWhy(v.why)) { const w = { lacks: lacks || f.next.lacks, old: !!lacks, unproven: !lacks && f.next.unproven === true }; payerOn(v, { place: whose, lacks: w.lacks }); watchPicture(whose, { facts: asker ? () => facts(asker.again()) : () => facts(), session, ...w, v, sessionName: nameSaid(session, sessionName), since: now }); }
     return sayRefusal({ reason, session, sessionId, sessionName, cid, identity, key, v, now });
   }
@@ -1350,12 +1355,83 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
 
   /** ONE TURN LET GO: its hold, and its number against the booked slots (runsLow: the next write asked) → the hold's id: this process's own
    *  (a producer may keep it in its record and tell the turn by it after a restart — `h1` of the next process is another turn) */
-  function letGo({ key, name }, now) {
+  function letGo({ key, name }, now, { c = null, loan = false, free = false } = {}) {   // row B-8c64: whose turn it is · a packet on a place that is lent · an urgent one, which takes no slot
     const hold = `h${++holdSeq}-${myToken}`;
-    pending = A.reservePending(pending, { id: hold, key, name, at: now });
+    pending = A.reservePending(pending, { id: hold, key, name, at: now, c, loan, free });
+    if (free) return hold;
     issued += 1;
     if (runsLow()) persist(true);
     return hold;
+  }
+  const convOf = (session, cid) => cid || (session && (session.backendSessionId || session.claudeSessionId)) || null;
+
+  // ROW B-8c64 — WHO WAITS FOR A FULL LIMIT, one row a conversation in the ledger itself (state.line), so a hub that starts anew goes on with the same five minutes.
+  // src/spend-packets.js says who goes now and about when the others do; here its answer is asked at every ask that a limit judges, and at the instant the plan names: then
+  // the places of those that go are said (noteGateFree, `cap:<conversation>`), and whoever keeps their words asks as at every other lift. A yes ends the row
+  const LINE_GONE_MS = 60 * 1000, LINE_HELD_MS = 10 * 60 * 1000;   // a lift nobody asks for: its words went another way · one that asked and is held for another reason keeps its row so long
+  const capPlace = (cid) => `cap:${cid}`, lineSaid = new Map();   // cid → until when its row waits to be asked for
+  let lineTimer = null;
+  const lineOff = () => closing || heldBy || unreadable || !!settingsHeld();
+  /** the rows, each under the id its conversation has now (row B-8893): `was` = the ones it had, whose keepers wait under those places */
+  function lineRows() {
+    let moved = false;
+    const rows = A.lineRowsOf(state).map((r) => { const id = namedAs(r.cid, r.since).id; if (id === r.cid) return r; moved = true; return { ...r, cid: id, was: [...(r.was || []), r.cid].slice(-3) }; });
+    if (moved) { const one = new Map(); for (const r of rows) { const w = one.get(r.cid); one.set(r.cid, w ? { ...w, since: Math.min(w.since, r.since), was: [...new Set([...(w.was || []), ...(r.was || [])])] } : r); } setLine([...one.values()]); return [...one.values()]; }
+    return rows;
+  }
+  function setLine(rows) { const { line, ...rest } = state; state = rows.length ? { ...rest, line: rows } : rest; if (line || rows.length) persist(); }
+  const planLine = (rows, now) => P.planOf({ state, waiting: rows.map((r) => ({ ...r, conv: P.printOf(r.cid) })), limits: limits(), pending, now });
+  function packetOf(cid, key, now) { const rows = lineRows(), mine = rows.find((r) => r.cid === cid); return planLine([...rows.filter((r) => r !== mine), { ...(mine || { since: now }), cid, key }], now).find((r) => r.cid === cid); }
+  function waitsForCap(cid, key, v, now) {
+    Object.defineProperty(v, 'places', { value: [capPlace(cid)], configurable: true });
+    if (!v.packet) return;   // a limit of 0: no clock, a person changes it
+    const rows = lineRows(), mine = rows.find((r) => r.cid === cid); lineSaid.delete(cid);
+    if (!mine || mine.key !== key) setLine([...rows.filter((r) => r !== mine), { ...(mine || { since: now }), cid, key }]);
+    armLine();
+  }
+  function leavesLine(cid) { lineSaid.delete(cid); const rows = lineRows(); if (rows.some((r) => r.cid === cid)) { setLine(rows.filter((r) => r.cid !== cid)); armLine(); } }
+  /** it asked, and another reason than a full limit holds it: its row stays for that */
+  function heardOf(cid, now) { if (lineSaid.has(cid)) lineSaid.set(cid, now + LINE_HELD_MS); }
+  function lookAtLine() {
+    if (lineOff()) return;
+    const now = Date.now(), over = [...lineSaid].filter(([, until]) => now >= until).map(([c]) => c), gone = over.filter((c) => !keptForCap(c));
+    for (const c of over) if (gone.includes(c)) lineSaid.delete(c); else lineSaid.set(c, now + LINE_GONE_MS);   // (a turn runs there, and what waits asks at its end)
+    if (gone.length) setLine(lineRows().filter((r) => !gone.includes(r.cid)));
+    const go = planLine(lineRows(), now).filter((r) => r.go && !lineSaid.has(r.cid));
+    for (const r of go) lineSaid.set(r.cid, now + LINE_GONE_MS);
+    if (go.length) noteGateFree(A.CAP_WHYS, now, go.flatMap((r) => [r.cid, ...(r.was || [])].map(capPlace)));
+    armLine();
+  }
+  function armLine() {
+    if (lineTimer) { try { unschedule(lineTimer); } catch { } lineTimer = null; }
+    if (lineOff()) return;
+    const rows = lineRows(); if (!rows.length) return;
+    const now = Date.now(), ats = [...planLine(rows, now).filter((r) => !lineSaid.has(r.cid)).map((r) => (r.go ? now : r.at)), ...lineSaid.values()].filter((x) => Number(x) > 0);
+    if (ats.length) lineTimer = schedule(() => { lineTimer = null; lookAtLine(); }, Math.max(20, Math.min(...ats) - now));
+  }
+  /** a keeper's mark, set some loop turns after its refusal: its lift may have been said meanwhile, or its row is gone — said again, for this mark (a limit of 0 has no lift of its own) */
+  function capWaitedFor(why, places) {
+    const L = limits(); if (closing || !L.perIdentityHour || !L.perIdentityDay || !L.perInstanceDay) return;
+    const rows = lineRows(), again = [].concat(places || []).filter((p) => { const r = rows.find((x) => [x.cid, ...(x.was || [])].some((c) => capPlace(c) === p)); return !r || lineSaid.has(r.cid); });
+    if (again.length) noteGateFree([why], Date.now(), again);
+  }
+  /** what waited there went another way (a prompt took it): its row ends, unless another keeper has something for it */
+  function capWaitOver(cid) { if (!keptForCap(cid)) leavesLine(cid); }
+  /** how each limit stands now, for its row in the settings: an account's hour and day (the one used most) and the whole instance's day → { [its field]: { used, cap, owed: how many of them are taken from the next window, waiting, every: ms between two turns of one that waits, on the average, next: when the first of them goes } } */
+  function limitsNow(now = Date.now()) {
+    const L = limits(), rows = planLine(lineRows(), now), keys = [...new Set([...Object.keys(state.identities || {}), ...rows.map((r) => r.key)])], out = {};
+    for (const w of P.WINDOWS) {
+      const all = w.scope === 'instance', top = (all ? [null] : keys).map((key) => ({ key, win: P.windowOf(w, { state, key, limits: L, pending, now }) })).sort((a, b) => b.win.used - a.win.used)[0];
+      const used = top ? top.win.used : 0, cap = Number(L[w.field]) || 0, wait = top && cap > 0 && used >= cap ? rows.filter((r) => all || r.key === top.key) : [], ats = wait.map((r) => (r.go ? now : r.at)).filter(Boolean);
+      out[w.field] = { used, cap, owed: top ? P.owedOf(top.win) : 0, waiting: wait.length, every: P.paceOf({ cap, waiting: wait.length, ms: w.ms }), next: ats.length ? Math.min(...ats) : null };
+    }
+    return out;
+  }
+  /** when what waits for this conversation goes → { at, borrows, place, of } | null */
+  function packetAt(cid, now = Date.now()) {
+    if (!cid || !A.lineRowsOf(state).length) return null;
+    const r = planLine(lineRows(), now).find((x) => x.cid === cid || (x.was || []).includes(cid));
+    return !r ? null : r.go ? { at: now, borrows: true } : { at: r.at, borrows: r.borrows, ...(r.borrows ? {} : { place: r.place, of: r.of }) };
   }
   const nameSaid = (session, sessionName) => sessionName || (session && typeof session.name === 'string' && session.name) || null;
 
@@ -1428,7 +1504,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
           : v.why === 'no-member' ? `This conversation has no account: its account was removed and no account of its provider in pool «${String(v.pool || 'the pool')}» can take it, so VibeSpace sends no turn nobody typed to it. Place it: pick an account for it in Manage Agents → «Members & placement…», or answer its For-you card. Nothing was counted.\n\n`
           : v.why === 'payer-unknown' ? `${v.payerCause === 'none' ? `Pool «${String(v.pool || 'the pool')}» names no account for this conversation, and no account was removed from under it: VibeSpace cannot tell who would pay for a turn of it, so it starts none that nobody typed. This one: ${A.PAYER_NONE_WORDS[v.payerWaits] || A.PAYER_NONE_WORDS.lift}.` : v.payerCause === 'held' ? `VibeSpace cannot tell which account of pool «${String(v.pool || 'the pool')}» the program of this conversation runs on, and it keeps that account until it ends: nobody can say who would pay for a turn of it, so it starts none that nobody typed. This one: ${A.PAYER_HELD_WORDS[v.payerWaits] || A.PAYER_HELD_WORDS.lift}.` : v.payerCause === 'moves' ? `The record of the moves of pool «${String(v.pool || 'the pool')}», which names the account the program of this conversation started on, could not be read: VibeSpace cannot tell who would pay for a turn of it, so it starts none that nobody typed. It looks again by itself. This one: ${A.PICTURE_WAIT_WORDS[v.payerWaits] || A.PICTURE_WAIT_WORDS.lift}.` : `The link by which pool «${String(v.pool || 'the pool')}» says which account pays could not be read (${String((v.payer && v.payer.code) || 'error')}): VibeSpace cannot tell who would pay for a turn of this conversation, so it starts none that nobody typed. It looks again by itself, and what is kept for it is asked again once the link reads. This one: ${A.PAYER_WAIT_WORDS[v.payerWaits] || A.PAYER_WAIT_WORDS.lift}.`} Nothing was counted. ${v.payerCause === 'held' || v.payerCause === 'moves' ? `${v.payerCause === 'held' ? 'The way on: restart' : 'To go on sooner, restart'} the conversation (end it, then resume it), and VibeSpace notes the account it starts on` : `${v.payerCause === 'none' ? 'The way on: pick an account for the pool itself, or' : 'To go on sooner, pick'} an account of the pool for the conversation on its account chip (if the page says the pick moves it at its next restart, end it and resume it)`}; your own messages are never held.\n\n`   // B-b189
           : v.why === 'pool-waits' ? "This conversation's pool waits by its own setting rather than bill: the account it is on bills, and it is not there by a person's pin. This is the pool's own setting, not a limit — change «When no account with quota left can take the work» in Manage Agents → «Members & placement…», or send it a message of your own: your own turns are never held.\n\n"   // r5584 (s2): its own door
-          : `Unattended turns used: ${v.counts.hour}/${v.limits.perIdentityHour} this hour, ${v.counts.day}/${v.limits.perIdentityDay} today `
+          : `${v.packet ? 'Nothing is lost: what waits for a conversation goes to it together in one turn, after five minutes where it has used little of the limit, else when a place comes free.\n' : ''}Unattended turns used: ${v.counts.hour}/${v.limits.perIdentityHour} this hour, ${v.counts.day}/${v.limits.perIdentityDay} today `
           + `(instance ${v.counts.instanceDay}/${v.limits.perInstanceDay}).\n\n`)
         + (wait ? `${promisedHere} of them are messages waiting behind running turns — in ${behind.slice(0, 3).map((b) => `«${b.name || '?'}»`).join(', ')}${behind.length > 3 ? ` and ${behind.length - 3} more` : ''}. They run when that turn ends, or when you stop it there.\n\n` : '')
         + (v.why === 'pool-waits' || v.why === 'no-member' || v.why === 'payer-unknown' ? '' : 'These ceilings bound every turn VibeSpace starts without you — the auto-continue after a usage limit, the Stop bookkeeping nudge, '
@@ -1550,15 +1626,15 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
   /** Charge a spend that actually happened. The identity is the one
    *  `authorize()` resolved and put on its verdict — see chargedOn; `hold` is
    *  the reservation that verdict opened, converted here into the stamp. */
-  function note({ reason = null, identity: identityHint = null, session = null, hold = null, reservation = null, carried = false, drain = false, ended = false, behind = null, press = null, unheld = null, now = Date.now() } = {}) {   // carried: a queued frame's reservation CONVERTED (round 3) — marked; durable like any spend (the guard's debounce, round 4)   // drain: a stash drain never stamps   // reservation: a queued frame's id (lane queued-is-not-woke) — its unit taken once, returnable by release
+  function note({ reason = null, identity: identityHint = null, session = null, hold = null, reservation = null, carried = false, drain = false, ended = false, behind = null, press = null, unheld = null, by = null, now = Date.now() } = {}) {   // by: who called it urgent (row B-8c64)   // carried: a queued frame's reservation CONVERTED (round 3) — marked; durable like any spend (the guard's debounce, round 4)   // drain: a stash drain never stamps   // reservation: a queued frame's id (lane queued-is-not-woke) — its unit taken once, returnable by release
     // B-0a33 (2), the readers' round: queued-wakes could not hold this waiting frame (its agent serves no «remove») — no stamp
     // changes; the person is told ONCE per frame, under the conversation it waits behind
     if (unheld && reservation) { fileUnheld(String(reservation), unheld, now, behind); return null; }
     const identity = chargedOn({ session, identityHint, hold, reservation });   // before anything drops the hold
     sweepHolds(now);
-    if (letGoBefore({ hold, reservation }, (s) => { s.state = A.noteUnattendedSpend(s.state, { identity, at: now, limits: limits(), reason, rid: reservation, carried: !!carried, drain: !!drain, ended: !!ended, behind, press }).state; })) return null;   // B-574d: another keeper counted it
+    if (letGoBefore({ hold, reservation }, (s) => { s.state = A.noteUnattendedSpend(s.state, { identity, at: now, limits: limits(), reason, rid: reservation, carried: !!carried, drain: !!drain, ended: !!ended, behind, press, print: P.printOf(convOf(session, null)), by }).state; })) return null;   // B-574d: another keeper counted it
     yesOver(hold, false);
-    const live = !!hold && pending.some((h) => h.id === hold);
+    const let1 = hold ? pending.find((h) => h.id === hold) : null, live = !!let1, whose = { print: (let1 && let1.c) || P.printOf(convOf(session, null)), loan: !!let1 && let1.loan === true, by };   // row B-8c64
     // convert, never double-count: the stamp below IS this hold's outcome
     if (hold) pending = A.releasePending(pending, hold);
     if (!(identityHint && identityHint.key) && session) {
@@ -1582,7 +1658,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
       if (had) Object.assign(had, { minted: false, brief: false, mark: AGE.stamp() });
       else if (heldAs(identity.key) && !(hold && (lastYes.get(identity.key) || []).some((y) => y.hold === hold))) saidYes({ key: identity.key, hold: null, reason, names });
     }
-    const r = A.noteUnattendedSpend(state, { identity, at: now, limits: limits(), reason, rid: reservation, hid: theirs, carried: !!carried, drain: !!drain, ended: !!ended, behind, press });
+    const r = A.noteUnattendedSpend(state, { identity, at: now, limits: limits(), reason, rid: reservation, hid: theirs, carried: !!carried, drain: !!drain, ended: !!ended, behind, press, ...whose });
     state = r.state;
     const bare = r.stamped && !live && freeSlots() <= 0;   // …and no booked slot covers it (a turn told only now): its write is not put off
     if (r.stamped && !live) issued += 1;   // B-574d: a turn told only now (no live hold let it go) takes a booked slot of its own
@@ -1888,9 +1964,10 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     const lifts = ['ledger-held-elsewhere', 'ledger-lock-unwritable', 'ledger-lock-unreadable', ...(wasUnreadable && !unreadable ? ['ledger-unreadable'] : [])];
     if (unreadable) noteGateFree(lifts, now); else { for (const w of lifts) liftOwed.add(w); persist(true); }
     fileResetNotice(); armNoticeRetry();
-    watchFiledPlaces();
+    watchFiledPlaces(); armLine();
   }
   if (heldBy) armLockRetry(); else armBeat();
+  armLine();   // row B-8c64: who waited when the hub ended goes on with the same five minutes
   building = false; if (unlockedOwed && lockUnmade && !unlockedFiled) unlockedOwed = !fileUnlocked(lockUnmade.error);   // r1648 (d): the boot's episode, said now — or by the 60 s ask once the store answers
   if (unlockedCloseOwed && closeItemsNow(UNLOCKED_ITEM)) unlockedCloseOwed = false;   // r1801 (4): never a wait at For you's read
   armRecheck();   // B-3b0f, the readers' round: an unreadable ledger re-reads itself (async, unref'd, once a minute)
@@ -1904,13 +1981,15 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     waitsFor: (why, places, inCall = false) => {
       if (why === 'payer-unknown') { if (!closing) payerWaitedFor(places); return; }   // no landing lifts this one
       if (A.isPictureWhy(why)) { if (!closing) pictureWaitedFor(places, inCall); return; }   // …nor these
+      if (A.isCapWhy(why)) { capWaitedFor(why, places); return; }   // row B-8c64
       if (closing || (why === 'settings-unread' && settingsHeld())) return;
       wanted = true; liftOwed.add(why);
       if (heldBy || unreadable) return;
       if (why === 'ledger-unwritten' && unwrittenLast) waitUnwritten(unwrittenLast, null, Date.now()); else persist(true);   // a turn marked behind its landing waits for the NEXT write: one that hangs is said as the first would have been
     },
     waitedOut: (places) => { for (const p of [].concat(places || [])) { const e = pictureHeld.get(p); if (e && e.waits > 0) e.waits--; } },
-    limitsMoved: () => { if (freeSlots() > booking()) persist(); },   // a cap lowered below what stands booked: the next write books no more than it
+    packetAt, capOver: capWaitOver,
+    limitsMoved: () => { if (freeSlots() > booking()) persist(); noteGateFree(A.CAP_WHYS); armLine(); },   // row B-8c64: what waits for a full limit is judged by the new one   // a cap lowered below what stands booked: the next write books no more than it
     stuck: () => closing || ending || !!writeCode,
     long: () => !!writeCode || unwrittenLong,
     pictureLong: (places) => [].concat(places || []).some((p) => pictureHeld.has(p) && pictureHeld.get(p).told),
@@ -1922,6 +2001,10 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     // typed held: the lock cannot be written) | null
     ledgerNotice: () => (heldBy && heldBy.lockUnwritable ? { state: 'refused', error: heldBy.lockUnwritable, since: heldBy.since } : heldBy && heldBy.lockUnreadable ? { state: 'unreadable', error: heldBy.lockUnreadable, since: heldBy.since } : lockUnmade ? { state: 'unlocked', error: lockUnmade.error, since: lockUnmade.since } : null),
     looked, authorize, authorizeBatch, previewBatch, notePress, notePressEnd, pressesToday, renewHolds, keepHoldsWhile, note, release, turnSpoke, yesStands, prove, overageStated, linesUp, letGoOn, unproven: ({ waited = false } = {}) => [...(waited ? unprovenWaits : unproven.keys())], unprovenWhy: (key) => unproven.get(String(key)) || null, onProven(fn) { provenHooks.add(fn); return () => provenHooks.delete(fn); }, keepsLedger: () => !heldBy, onTaken(fn) { takenHooks.add(fn); return () => takenHooks.delete(fn); }, recheckLedger, lockAgain, overageFor, spendControlFor, nudgeRec, noteNudge, flush, stop, endLandingWaits,
+    // row B-8c64: when what waits for a full limit goes · one more notice its sender calls urgent, and what a conversation and its jobs called so today
+    urgentOff: (cid) => Object.entries(state.urgentOff || {}).some(([c, at]) => c === cid || namedAs(c, Number(at)).id === cid),
+    setUrgentOff: (cid, off) => { const { urgentOff = {}, ...rest } = state, o = Object.fromEntries(Object.entries(urgentOff).filter(([c, at]) => c !== cid && namedAs(c, Number(at)).id !== cid)); if (off) o[cid] = Date.now(); state = Object.keys(o).length ? { ...rest, urgentOff: o } : rest; persist(true); },
+    packetAt, limitsNow, urgentSaid: (by, now = Date.now()) => { state = A.tallyUrgent(state, { at: now, by }); persist(); return A.urgentCounts(state, (by && by.cid) || null, now); }, urgentToday: (cid = null, now = Date.now()) => A.urgentCounts(state, cid, now),
     reservationState: (rid) => A.reservationState(state, rid),   // lane queued-is-not-woke round 3: 'converted' | 'reserved' | null
     // B-0a33 round 1: queued-wakes ends the ones no live entry holds. B-0a33 (2): the answer also carries `overCap` (read
     // lazily) — the waiting reservations no cap holds now: server.js wires this ONE function into the ladder, so the
@@ -1940,6 +2023,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
       ledgerSlots: { free: freeSlots(), code: writeCode },   // B-574d: the turns nobody typed that may start before the next write lands, and why the last one did not
       // lane owner-press-attended: the presses the ceiling neither refused nor counted, by reason (the last 24 h)
       attended: A.producerCounts(A.pruneBudget(state, Date.now(), A.LOAD_RETENTION).attended),
+      urgent: A.urgentCounts(state), line: planLine(lineRows(), Date.now()).map(({ cid, key, since, go, at, borrows, place }) => ({ cid, key, since, at: go ? Date.now() : at, borrows: go || borrows, ...(place ? { place } : {}) })),   // row B-8c64
     }),
     _file: file,
   };
@@ -1958,7 +2042,7 @@ function onLimitsWritten(fn) { limitsListeners.add(fn); return () => limitsListe
 const gateFreeListeners = new Set();
 function onGateFree(fn) { gateFreeListeners.add(fn); return () => gateFreeListeners.delete(fn); }
 function noteGateFree(whys, at = Date.now(), places = null) {   // `places` (B-b189): the lift is these places' alone — a wake owed to another one stays owed
-  const w = [...new Set((whys || []).filter((x) => A.isHeldWhy(x)))];
+  const w = [...new Set((whys || []).filter((x) => A.isHeldWhy(x) || A.isCapWhy(x)))];
   if (!w.length) return;
   // r4410 (g): the listeners' bodies run AFTER the guard's own call returns (lockAgain, recheckLedger, the settings' lift): no ask
   // re-enters the guard from inside its lift — closed by construction
@@ -1968,7 +2052,12 @@ function noteGateFree(whys, at = Date.now(), places = null) {   // `places` (B-b
 /** B-574d: A PRODUCER WAITS FOR THIS LIFT, said to the guard — for a mark set some loop turns after its refusal (a wake refused inside the
  *  resume line): the landing that lifted it may have passed meanwhile, so the next one says it (again). A hold that stands says its own */
 let lastGuard = null;   // the process's guard (the last one made): { waitsFor(why, places), limitsMoved(), stuck(), long(), room(), ends() }
-function noteGateWait(why, places = null, { inCall = false } = {}) { if (lastGuard && A.isHeldWhy(why)) lastGuard.waitsFor(why, places, inCall); }   // `places` (B-b189): whose lift it waits for; `inCall`: waited for in its own call, which may give up (whenItLifts)
+function noteGateWait(why, places = null, { inCall = false } = {}) { if (lastGuard && (A.isHeldWhy(why) || A.isCapWhy(why))) lastGuard.waitsFor(why, places, inCall); }   // `places` (B-b189): whose lift it waits for; `inCall`: waited for in its own call, which may give up (whenItLifts)
+/** row B-8c64: nothing waits there for a full limit any more · `fn(cid)` → does this keeper have something that does? */
+const packetAt = (cid) => (lastGuard && cid ? lastGuard.packetAt(String(cid)) : null);   // when what waits there for a full limit goes
+function noteCapWaitOver(cid) { if (lastGuard && cid) lastGuard.capOver(String(cid)); }
+const capKeepers = new Set(), keptForCap = (cid) => [...capKeepers].some((fn) => { try { return fn(cid) === true; } catch { return true; } });
+function keepsCapWait(fn) { capKeepers.add(fn); return () => capKeepers.delete(fn); }
 const ledgerWriteFails = () => !!(lastGuard && lastGuard.stuck());   // the ledger's last write failed and none has landed since: what waits for it may wait long
 const pictureWaitsLong = (places) => !!(lastGuard && lastGuard.pictureLong(places));   // B-54e3 c3a: …or what the hub knows of who pays has not been read again for a minute (`places`: whose wait)
 const ledgerWaitsLong = () => !!(lastGuard && lastGuard.long());     // …or a held turn has waited UNWRITTEN_LOOK_MS for a write still out: said to people, as the For-you item is
@@ -2031,4 +2120,4 @@ function noteLimitsWritten(prev, next) {
   if (lastGuard) lastGuard.limitsMoved();
 }
 
-module.exports = { create, onLimitsWritten, noteLimitsWritten, onGateFree, noteGateFree, noteGateWait, ledgerWriteFails, ledgerWaitsLong, pictureWaitsLong, onLedgerStuck, whenLedgerLands, whenLedgerHasRoom, whenItLifts, NEXT_WAIT_MS, hubEnds, askAtLandings, LEDGER_WAIT_MS, UNWRITTEN_ITEM, UNWRITTEN_LOOK_MS, REFUSE_LOG_MS, REFUSE_INBOX_MS, INBOX_KEY, NOTICE_TTL_MS, LEDGER_RECHECK_MS, noticeExpiry, LOCK_RETRY_MS, LOCK_UNMADE_RETRY_MS, LOCK_BEAT_MS, LOCK_STALE_MS, HELD_ITEM, SETTINGS_ITEM, PAYER_ITEM, PICTURE_ITEM };
+module.exports = { create, packetAt, noteCapWaitOver, keepsCapWait, onLimitsWritten, noteLimitsWritten, onGateFree, noteGateFree, noteGateWait, ledgerWriteFails, ledgerWaitsLong, pictureWaitsLong, onLedgerStuck, whenLedgerLands, whenLedgerHasRoom, whenItLifts, NEXT_WAIT_MS, hubEnds, askAtLandings, LEDGER_WAIT_MS, UNWRITTEN_ITEM, UNWRITTEN_LOOK_MS, REFUSE_LOG_MS, REFUSE_INBOX_MS, INBOX_KEY, NOTICE_TTL_MS, LEDGER_RECHECK_MS, noticeExpiry, LOCK_RETRY_MS, LOCK_UNMADE_RETRY_MS, LOCK_BEAT_MS, LOCK_STALE_MS, HELD_ITEM, SETTINGS_ITEM, PAYER_ITEM, PICTURE_ITEM };

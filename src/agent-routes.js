@@ -158,7 +158,7 @@ const taskShowAnswer = (t, openSorted) => ({ id: t.id, title: taskLine(t.title),
 // lane task-group-context: + every Context-table row's files (`rows`) — a stepped-down row's line points here
 const contextIndexAnswer = (ix) => ({ dir: ix.dir == null ? null : taskLine(ix.dir), files: (ix.files || []).map((f) => ({ path: taskLine(f.path), size: Number(f.size) || 0 })), rows: (ix.rows || []).map((r) => ({ path: taskLine(r.path), note: taskLine(r.note || ''), ...(r.unread ? { unread: true } : {}), files: (r.files || []).map((f) => ({ path: taskLine(f.path), size: Number(f.size) || 0 })) })) });
 const taskGroupBrief = (t) => ({ id: t.id, title: taskLine(t.title), archived: !!t.archived, contextDir: t.contextDir ? taskLine(t.contextDir) : null, sessions: (t.sessions || []).length });   // verify r5 F2: a manager's context-dir path is its words too (group-list prints it)
-const msgSendAnswer = (r) => ({ posted: true, group: { id: r.group.id, name: msgName(r.group.name), pair: !!r.group.pair }, pairCreated: !!r.pairCreated, woke: msgNames(startedOf(r.woke)), refused: msgRefusals(r.refused), nextTurn: msgNames(r.later), ...(r.message && typeof r.message.text === 'string' ? { chars: cliText.chars(r.message.text) } : {}), ...(Number.isInteger(r.scrubbed) && r.scrubbed > 0 ? { scrubbed: r.scrubbed } : {}), ...(Array.isArray(r.masked) && r.masked.length ? { masked: r.masked.slice(0, 8).map((x) => msgName(String(x).slice(0, 60))), ...(r.masked.length > 8 ? { maskedMore: true } : {}) } : {}), queued: (r.queued || []).map((w) => ({ name: msgName(w && w.name), since: w && Number.isFinite(w.since) ? w.since : null })), intoTurn: msgNames(startedOf(r.woke).filter((w) => w && w.intoTurn)), ...((r.woke || []).some((w) => w && w.rides) ? { riding: msgNames(r.woke.filter((w) => w && w.rides)) } : {}), ...(r.jump ? { jump: jumpAnswer(r.jump) } : {}), ...(Number.isInteger(r.yourUnread) ? { yourUnread: r.yourUnread, ...(r.yourUnreadMore ? { yourUnreadMore: true } : {}) } : {}) });   // queued / intoTurn: lane queued-is-not-woke (law 1)
+const msgSendAnswer = (r) => ({ posted: true, ...(r.urgent ? { urgent: r.urgent } : {}), group: { id: r.group.id, name: msgName(r.group.name), pair: !!r.group.pair }, pairCreated: !!r.pairCreated, woke: msgNames(startedOf(r.woke)), refused: msgRefusals(r.refused), nextTurn: msgNames(r.later), ...(r.message && typeof r.message.text === 'string' ? { chars: cliText.chars(r.message.text) } : {}), ...(Number.isInteger(r.scrubbed) && r.scrubbed > 0 ? { scrubbed: r.scrubbed } : {}), ...(Array.isArray(r.masked) && r.masked.length ? { masked: r.masked.slice(0, 8).map((x) => msgName(String(x).slice(0, 60))), ...(r.masked.length > 8 ? { maskedMore: true } : {}) } : {}), queued: (r.queued || []).map((w) => ({ name: msgName(w && w.name), since: w && Number.isFinite(w.since) ? w.since : null })), intoTurn: msgNames(startedOf(r.woke).filter((w) => w && w.intoTurn)), ...((r.woke || []).some((w) => w && w.rides) ? { riding: msgNames(r.woke.filter((w) => w && w.rides)) } : {}), ...(r.jump ? { jump: jumpAnswer(r.jump) } : {}), ...(Number.isInteger(r.yourUnread) ? { yourUnread: r.yourUnread, ...(r.yourUnreadMore ? { yourUnreadMore: true } : {}) } : {}) });   // queued / intoTurn: lane queued-is-not-woke (law 1)
 // B-60a0 (主开发 r12131): the jump's outcome as the ladder answered it — its level, what became of it, and a refusal's code (no name in it)
 const JUMP_OUTCOMES = Object.freeze(['ran', 'into-turn', 'handed', 'waits', 'owed', 'not-woken', 'refused']);   // B-60a0 U2: handed — the target's running wrapper took the level
 const jumpAnswer = (j) => ({ level: String(j.level), outcome: JUMP_OUTCOMES.includes(j.outcome) ? j.outcome : 'refused', ...(j.code ? { code: String(j.code).slice(0, 40) } : {}), ...(typeof j.handed === 'boolean' ? { handed: j.handed } : {}) });
@@ -2372,7 +2372,8 @@ app.post('/api/agent/msg/send', async (req, res) => {
     const floorKey = myCid + '|' + (tgt.kind === 'group' ? tgt.group.id : tgt.cid);   // the RESOLVED target, never the `to` spelling
     const rate = _msgRate.get(floorKey) || {};
     // B-0ec4 unit 2: the floor stands for a message that still stands — one its sender took back from everybody, for certain, is no repeat
-    if (rate.h === _msgDigest(text) && rate.ts && Date.now() - rate.ts < 600000 && !takenBackSince(ge, rate)) return res.status(429).json({ error: 'identical message within 10min — not resent' });
+    const urgent = req.body?.urgent === true, digest = _msgDigest(`${urgent ? 'urgent ' : ''}${text}`);   // row B-8c64: the same words, said as urgent now, are another act
+    if (rate.h === digest && rate.ts && Date.now() - rate.ts < 600000 && !takenBackSince(ge, rate)) return res.status(429).json({ error: 'identical message within 10min — not resent' });
     let mayWake = wakeFloorFor(myCid);
     let jumpSlot = null;   // B-60a0: the pace slot the route reserved for the jump's one wake (handed back if no wake was tried)
     if (jump !== null) {
@@ -2398,12 +2399,12 @@ app.post('/api/agent/msg/send', async (req, res) => {
     let r;
     const consent = agentConsent(req.body?.yes);
     const at = Array.isArray(req.body?.at) ? req.body.at.filter((x) => typeof x === 'string').slice(0, 16) : [];   // B-ff04: --at <name|id>, repeatable
-    const o = { from: myCid, text, wake: req.body?.wake === true, mayWake, consent, at, awaitReply: req.body?.await === true };   // B-eba8: --await
+    const o = { from: myCid, text, wake: req.body?.wake === true, urgent, mayWake, consent, at, awaitReply: req.body?.await === true };   // B-eba8: --await
     try { r = tgt.kind === 'group' ? await ge.post({ group: tgt.group.id, ...o }) : await ge.sendToAgent({ ...o, to: tgt.cid, create: !who.job, ...(jump !== null ? { jump } : {}) }); }
     catch (e) { if (jumpSlot && !jumpSlot.taken) jumpSlot.refund(); return res.status(500).json({ error: 'group send failed: ' + e.message }); }
     if (jumpSlot && !jumpSlot.taken) jumpSlot.refund();   // B-60a0: no wake was tried (a refusal before the post's wake) — the slot goes back
     if (!r || !r.ok) return groupAnswer(res, r);
-    _msgRate.set(floorKey, { ts: Date.now(), h: _msgDigest(text), ...(r.message ? { gid: r.group.id, rec: { vendorId: r.message.vendorId, at: r.message.at, author: { id: myCid } } } : {}) });   // …with the message it stands for (its id, never its words)
+    _msgRate.set(floorKey, { ts: Date.now(), h: digest, ...(r.message ? { gid: r.group.id, rec: { vendorId: r.message.vendorId, at: r.message.at, author: { id: myCid } } } : {}) });   // …with the message it stands for (its id, never its words)
     if (_msgRate.size > 500) { const cut = Date.now() - 600000; for (const [k, v] of _msgRate) if (v.ts < cut) _msgRate.delete(k); }
     // B-0ec4 unit 2: two or more of the caller's own messages wait there and nobody has read them — the count is said, with the verb that takes just these back
     // (a job is not told: it may not withdraw)
@@ -2442,7 +2443,7 @@ app.post('/api/agent/msg/send', async (req, res) => {
   catch (e) { return res.status(503).json({ delivered: false, stashed: false, reason: r.reason || 'unreachable', error: `not delivered and not queued: ${e.message}` }); }
   // verify r5: the sender hears whether "queued" is on disk — a queue held in memory only is lost at a restart
   const durable = !(st && st.stored === false);
-  res.json({ delivered: false, stashed: true, chars: cliText.chars(text), durable, reason: r.reason || 'unreachable', note: st && st.lift ? `queued — ${require('./channel-groups.js').liftReason(r.why)}${durable ? '' : `; in memory only: ${st.why}`}` : durable ? 'queued — injected into that session on its next turn' : `queued in memory only — ${st.why}` });   // `lift` (主开发 r18187): handed over by itself once its account may, a turn of its own: a sender told «its next turn» would wake it once more
+  res.json({ delivered: false, stashed: true, chars: cliText.chars(text), durable, reason: r.reason || 'unreachable', note: st && st.lift ? `queued — ${require('./channel-groups.js').liftReason(r.why, r.packet || null, Date.now())}${durable ? '' : `; in memory only: ${st.why}`}` : durable ? 'queued — injected into that session on its next turn' : `queued in memory only — ${st.why}` });   // `lift` (主开发 r18187): handed over by itself once its account may, a turn of its own: a sender told «its next turn» would wake it once more
 });
 
 // ── lane worker-dispatch (2026-10-02, the owner: "你得及时让他们compact，不然容易积累太多历史context浪费token"):
@@ -3452,7 +3453,7 @@ app.post('/api/agent/jobs', answersEveryThrow(async function jobsCreateRoute(req
     singleInstance: b.singleInstance, timeoutMs: b.timeoutMs, untilOutput: b.untilOutput,
     stdinOpen: b.stdinOpen, notifyUser: b.notifyUser, schedule: b.schedule,
     catchUp: b.catchUp, action: b.action, context: b.context, access: accessV.access,   // B-9407: never b.access whole
-    notify: b.notify, memoryMb: b.memoryMb, // lane jobs-memory-bound: `--memory 8G` (the engine judges it; 0 is the user's alone)
+    notify: b.notify, urgent: b.urgent, memoryMb: b.memoryMb, // lane jobs-memory-bound: `--memory 8G` (the engine judges it; 0 is the user's alone)
     vault: b.vault, // lane vault-job-road: `--vault NAME=vault://…` REFERENCES (the engine judges them; a value never rides this body)
     mayRead: b.mayRead, // B-3992: `--may-read <job>,<job>` / `siblings` — the jobs the new job may READ (the engine resolves them against this conversation's own)
     owner: {
@@ -3600,6 +3601,7 @@ app.get('/api/agent/jobs/:ref', async (req, res) => {
     }),
   });
 });
+const ANNOUNCE_WAIT_MS = 5000;   // row B-8c64: the ladder's first answer, for the sender's own line; past it the plain one
 /** THE MODE's ANSWER TO A PRESS OF THE CONVERSATION's OWN AGENT (src/mode-reach.js) → null, or the refusal by name. Asked for what starts a job's command, and for what ends a job that lives, which a conversation whose mode
  *  changes nothing could not bring back: its person stops it. A stop or a removal that would end nothing (the engine's own answer), a reminder's four and every other act pass. `seen`: a stored command shows its job's id only, and this conversation wrote it where the job is its own */
 const JOB_DID = { start: ['started', 'start it in Background Work'], restart: ['restarted', 'stop and start it in Background Work'], stop: ['stopped', 'stop it in Background Work'], rm: ['removed', 'remove it in Background Work'] };
@@ -3665,7 +3667,7 @@ app.post('/api/agent/jobs/:ref/:act', function jobsAct(req, res, _next, waited =
     }
     else if (act === 'subscribe') r = a.jm.subscribe(job, a.caller, { filter: req.body?.filter });   // canView already proven by findVisible
     else if (act === 'unsubscribe') r = a.jm.unsubscribe(job, a.caller);
-    else if (act === 'announce') r = a.jm.announce(job, req.body?.text); // in-job (jbt_) or a holder of CONTROL (needsControl above — view alone never puts text in front of the owner) — the watch-job "found something" verb
+    else if (act === 'announce') r = a.jm.announce(job, req.body?.text, { urgent: req.body?.urgent === true }); // in-job (jbt_) or a holder of CONTROL (needsControl above — view alone never puts text in front of the owner) — the watch-job "found something" verb
     else if (act === 'notify') {
       // owner-only post-create override (2.344.2 — field report: changing
       // notify used to require rm + recreate)
@@ -3680,6 +3682,8 @@ app.post('/api/agent/jobs/:ref/:act', function jobsAct(req, res, _next, waited =
     if (r.error) return res.status(400).json({ error: r.error, ...(r.waits ? { waits: r.waits, code: r.code } : {}) });   // 主开发 r15192 (2): a removal refused over a stop that waits names the wait (and its code), as the page's route does
     // a job's own frequent verbs: paced, answered at once — an announce whose owner's copy was only STASHED (`landing`: the rate
     // floor) waits for it like an act (lane lg-store-writes, the moved2 cure 2's hunt (1): told ok, the job never says it again)
+    // row B-8c64: an announce says what became of it for the job's own conversation: held by a full limit, and when it goes; or, urgent, that it could not go in
+    if (act === 'announce' && r.told && (r.told.length || r.urgentOff)) return void Promise.race([Promise.all(r.told).catch(() => []), new Promise((ok) => { const t = setTimeout(() => ok([]), ANNOUNCE_WAIT_MS); if (t.unref) t.unref(); })]).then((l) => { const said = require('./urgent-model.js').announceSaid(l[0] || null, { urgent: req.body?.urgent === true, off: r.urgentOff || null }), go = () => { try { res.json({ success: true, ...r, ...(said ? { said } : {}) }); } catch { } }; delete r.landing; if (l[0] && l[0].ok) go(); else a.jm.persisted(go); });
     if (act === 'progress' || (act === 'announce' && !r.landing)) return res.json({ success: true, ...r });
     if (r.landing) delete r.landing;
     const reply = () => a.jm.persisted((saved) => { try { require('./store-writer.js').identityAtExit(res); res.json({ success: true, ...r, ...(saved ? {} : { notOnDisk: true, ...(act === 'rm' ? { code: 'finishes-on-landing' } : {}) }) }); } catch { } });   // lane lg-store-writes U4: the act's answer waits for the store (the loop never does); a write not landed is SAID in the answer, the act stays applied in memory and the writer retries

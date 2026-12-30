@@ -1980,7 +1980,7 @@ section('\n§W wiring pins');
   const jw = fs.readFileSync(path.join(REPO, 'src/server/jobs-wiring.js'), 'utf-8');
   ok(verdictOf(/onRetry: \(fn\) => deliver\.onRetry\(fn\)/.test(jw)), 'jobs-wiring hands the engine the park\'s events');
   const jobs = fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf-8');
-  ok(gateOf(/spendReason: 'job-notification', retry \}/.test(jobs)) && verdictOf(/deps\.onRetry\(\(ev, cid, entry, extra\) => this\._onRetryEvent/.test(jobs)), 'jobs.js opts into the park and books its events');
+  ok(gateOf(/spendReason: 'job-notification', \.\.\.\(urgent \? \{ urgent \} : \{\}\), retry \}/.test(jobs)) && verdictOf(/deps\.onRetry\(\(ev, cid, entry, extra\) => this\._onRetryEvent/.test(jobs)), 'jobs.js opts into the park and books its events');
   // verify r2 (R3): THE PARK → STASH FALL IS ONE-WAY. The only `retry` opt-in site in the tree is the jobs engine's first
   // attempt (`_notifyOwner`); an evicted / expired / may-have-landed entry lands in the producer's stash ONCE (`fell` ⇒
   // `_stashNotif`, which never posts), and every later carrier of that stash — the prompt's drain, a hand-over, the armed
@@ -1988,7 +1988,7 @@ section('\n§W wiring pins');
   const { execFileSync } = require('node:child_process');
   // the opt-in is the KEY `retry` in the call's options (`retry }` / `retry:`), never the word inside 'stash-retry'
   const optIns = execFileSync('git', ['grep', '-n', '-E', 'deliverToConversation\\(.*[{,] *retry *[:}]', '--', 'src', 'server.js', 'data/bin'], { cwd: REPO, encoding: 'utf-8' }).trim().split('\n').filter(Boolean);
-  ok(optIns.length === 1 && gateOf(optIns[0].startsWith('src/jobs.js:')) && verdictOf(/spendReason: 'job-notification', retry \}\)/.test(optIns[0])), 'the ONE retry opt-in site is the jobs engine\'s first attempt (grep census)', optIns.join(' | '));
+  ok(optIns.length === 1 && gateOf(optIns[0].startsWith('src/jobs.js:')) && verdictOf(/spendReason: 'job-notification', \.\.\.\(urgent \? \{ urgent \} : \{\}\), retry \}\)/.test(optIns[0])), 'the ONE retry opt-in site is the jobs engine\'s first attempt (grep census)', optIns.join(' | '));
   const sh = fs.readFileSync(path.join(REPO, 'src/server/stash-handover.js'), 'utf-8');
   ok((sh.match(/d\.deliverToConversation\(cid, frame, \{ kind: 'notification', spendReason: 'stash-(retry|handover)', fromName: FROM_NAME, cardText(, atLanding: false)? \}\)/g) || []).length === 2 && !/deliverToConversation\([^)]*[{,] *retry *[:}]/.test(sh), 'the hand-over\'s two posts (auto + pressed) carry no retry: a miss re-stashes, never parks');
   const fellBody = jobs.slice(jobs.indexOf("if (ev === 'fell') {"), jobs.indexOf("return this._taken(this._parkCopyIn(cid, entry.id));", jobs.indexOf("if (ev === 'fell') {")));   // lane lg-store-writes (the moved2 cure 2): it answers «taken» with the jobs landing to ride

@@ -149,6 +149,12 @@ const ROWS = Object.freeze([
     ]),
     // THE ITEM'S ENDS, SAID: each end its producer writes, a sentence in the owner's language (never a raw code)
     endWords: Object.freeze({ handed: i18nKey('they were handed to it'), 'turn-ended': i18nKey('the turn ended') }) },
+  // row B-8c64: WHAT ITS SENDER CALLS URGENT AND ITS CONVERSATION HAS NOT HEARD — one item a sender and a conversation, renewed in place, closed by itself once it was heard. BAND 2: its arrival is seen on every open page
+  { type: 'urgent-unheard', identity: 'cid', producer: 'src/server/urgent-watch.js', waits: true, answer: 'buttons', card: 'row', handled: true, chat: false, on: 'the notices that wait in this conversation', owner: 'src/lib/stash-strip.js — the conversation itself: the item only opens it', kind: 'check', scope: 'conversation',
+    buttons: Object.freeze([
+      Object.freeze({ answer: 'open', label: i18nKey('Open the conversation'), title: i18nKey('Open the conversation'), door: 'jump' }),
+    ]),
+    endWords: Object.freeze({ heard: i18nKey('it was heard') }) },
   { type: 'exit-run-ask', identity: 'askId', producer: 'src/exit-proxy.js', waits: true, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', cli: C('vibespace-exit', 'run / push / pull', 'wait'), scope: 'conversation' },
   { type: 'hub-act-ask', identity: 'askId', producer: 'src/server/hub-act-ask.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'about', decide: 'person', ends: ['allowed', 'always', 'denied', 'expired', 'ask-expired', 'ask-over'], stamp: 'allow' },   // r3: `about` = the asking conversation (an agent's act) — its chat draws the card
   { type: 'sign-in-ask', identity: 'askId', producer: 'src/server/sign-in-notice.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'conversation', localizeDetail: true, decide: 'person', ends: ['allowed', 'always', 'denied', 'expired', 'restarted'], stamp: 'allow', answers: '/api/sign-in-notices/asks/',
@@ -267,6 +273,9 @@ const ROWS = Object.freeze([
   // its one press lets that account's whole line go on, by the person's word (the owner's page only); the item closes itself when the account's program has said the word
   { type: 'readings-unproven', identity: 'account', producer: 'src/server/readings-mark.js', waits: false, answer: 'reply', card: 'inbox-window', handled: true, chat: true, kind: 'check', scope: 'group', checkAgain: i18nKey('Let the automatic turns that wait on this account go on now. Whether paid overage is in use on it stays unknown until its program says so'), checkLabel: i18nKey('Let them go on now'),
     checkRoute: '/api/usage-reading/{account}/go-on', checkSaid: { done: i18nKey('They go on now, as on any other account'), none: i18nKey('Nothing waits on this account any more'), failed: i18nKey('Could not let them go on') } },
+  // row B-8c64 (the owner, 2026-12-29): ONE CONVERSATION AND ITS JOBS SAID «URGENT» MORE THAN THIRTY TIMES IN AN HOUR — a count to be seen, never one that holds; its one press takes the word away there
+  { type: 'urgent-many', identity: 'cid', producer: 'src/server/urgent-watch.js', waits: false, answer: 'reply', card: 'inbox-window', handled: true, chat: true, kind: 'check', scope: 'conversation', checkAgain: i18nKey('What this conversation and its jobs call urgent goes on as an ordinary notice from now on. You can give the word back in its Session Properties'), checkLabel: i18nKey('No longer urgent from here'),
+    checkRoute: '/api/urgent/{cid}/off', checkSaid: { done: i18nKey('Done: what comes from there is an ordinary notice now'), none: i18nKey('Nothing was changed'), failed: i18nKey('Could not take the word away') } },
   { type: 'queued-file-unread', identity: null, producer: 'src/server/queued-file-for-you.js', waits: false, answer: 'reply', card: 'inbox-window', handled: true, chat: true, kind: 'check', scope: 'group', checkAgain: i18nKey('Rename the unreadable file aside now — nothing is deleted, and the record of waiting messages is written again'), checkLabel: i18nKey('Set it aside'),
     checkRoute: '/api/queued-wakes/set-aside', checkSaid: { done: i18nKey('Set aside — the record of waiting messages is written again'), none: i18nKey('The file reads again — nothing to set aside'), failed: i18nKey('Could not set the file aside') } },
   // B-e40d's remainder: a REPLACED preset client — ONE item per preset key naming the Drive / Gmail mounts still on the old client;

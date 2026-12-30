@@ -216,6 +216,18 @@ const SPEND_LIVE_FIELDS = Object.freeze({
   'spend.unattendedPerInstanceDay': 'perInstanceDay',
   'spend.budgetNoticePct': 'noticePct',
 });
+/** …of them the limits for turns nobody typed, whose rows say how they stand now (row B-8c64) */
+export const SPEND_LIMIT_FIELDS = Object.freeze(Object.fromEntries(SPEND_CAP_PATHS.map((p) => [p, SPEND_LIVE_FIELDS[p]])));
+/** HOW A LIMIT STANDS, one line: `x` = { used, cap, owed: how many of them are taken from the next window, waiting, every: ms between two turns of one that waits, on the average, next: when the first of them goes } | null (not known: '') */
+export function spendNowWords(x, t = (s) => s, field = '', now = Date.now()) {
+  if (!x || !Number.isFinite(x.used) || !(x.cap > 0)) return '';
+  const used = (field === 'perInstanceDay' ? t('Right now: {used} of {cap} used', { used: x.used, cap: x.cap }) : t('Right now: {used} of {cap} used on the account that used most', { used: x.used, cap: x.cap }))
+    + (x.owed > 0 ? ' · ' + (field === 'perIdentityHour' ? t('{n} of them taken from the next hour', { n: x.owed }) : t('{n} of them taken from the next 24 hours', { n: x.owed })) : '');
+  if (x.used < x.cap) return used;
+  if (!(x.waiting > 0)) return used + ' · ' + t('used up, and nothing waits');
+  const min = Math.max(1, Math.round((x.waiting === 1 && Number(x.next) > 0 ? x.next - now : Number(x.every) || 0) / 60000));
+  return used + ' · ' + (x.waiting === 1 ? t('used up: one conversation waits, and its turn comes in about {min} min', { min }) : t('used up: {n} conversations wait, on the average with a turn each about every {min} min', { n: x.waiting, min }));
+}
 /** The number the server USES for a Spending row — ONE source (r2): the server's own CONFIRMED `spend` (`live.spend`:
  *  the POST echo of this tab's save, REPLACED by the `spend` a settings-updated broadcast carries and cleared by a
  *  refetch — SettingsManager), else `budgetLimits` (the spend guard's own PURE reader, injected) over the values the

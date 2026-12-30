@@ -6860,19 +6860,19 @@ await section(async () => {
   // lands, so a reader (the owner's tray, a peer, the disk) never sees a credential in the clear. Pinned: the belt forks
   // no scrubber, its callers are a CLOSED set (a new or dropped one is RED — classify the writer), and the detached job
   // wrapper carries the shape half. (WHICH module owns each store file is test-record-clear-census §A; this is the masking.)
-  console.log('§93 the agent-output sink belt (the seven writers mask before text lands)');
+  console.log('§93 the agent-output sink belt (the eight writers mask before text lands)');
   const belt93 = read('src/agent-output-belt.js');
   ok(gateOf(/require\('\.\/secret-shapes\.js'\)/.test(belt93)) && !/function\s+redactSecrets|function\s+maskText\b/.test(belt93),
     '§93 the belt chains the existing scrubbers (secret-shapes + the guarded vault-run require) and forks neither');
   ok(verdictOf(/require\('\.\/vault-run\.js'\)/.test(belt93)), '§93 the belt reuses src/vault-run.js maskText (the P0-e seam — a guarded require)');
   // row B-5418: + src/server/team-acts.js — what a member of a team is for, as its lead wrote it, masked before the store of the Task Groups keeps it
   // lane job-notify-user r2: + src/jobs.js — a notify cron's fire belts the agent's --text before the owner message and the For-you copy
-  const EXPECTED93 = ['src/jobs.js', 'src/server/conversation-deliver.js', 'src/server/groups-engine.js', 'src/server/team-acts.js', 'src/session-status.js', 'src/task-groups.js', 'src/user-todos.js'];
+  const EXPECTED93 = ['src/jobs.js', 'src/server/conversation-deliver.js', 'src/server/groups-engine.js', 'src/server/team-acts.js', 'src/server/urgent-watch.js', 'src/session-status.js', 'src/task-groups.js', 'src/user-todos.js'];   // row B-8c64: + src/server/urgent-watch.js — a job's words in the item that says they were not heard
   const srcFiles93 = [];
   const walk93 = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const rel = d + '/' + e.name; if (e.isDirectory()) { if (e.name !== 'node_modules') walk93(rel); } else if (/\.(c|m)?js$/.test(e.name)) srcFiles93.push(rel); } };   // r5: an .mjs / .cjs product file too (accept-r4 confirmed 1: walk93 read .js only)
   walk93('src');
   const callers93 = srcFiles93.filter((f) => /\.maskForSink\s*\(/.test(read(f))).sort();
-  ok(JSON.stringify(callers93) === JSON.stringify(EXPECTED93), `§93 the belt's callers are EXACTLY the seven sink writers${callers93.join() !== EXPECTED93.join() ? ` — got: ${callers93.join(', ') || '(none)'}` : ''}`);
+  ok(JSON.stringify(callers93) === JSON.stringify(EXPECTED93), `§93 the belt's callers are EXACTLY the eight sink writers${callers93.join() !== EXPECTED93.join() ? ` — got: ${callers93.join(', ') || '(none)'}` : ''}`);
   for (const f of EXPECTED93) ok(verdictOf(/require\('[^']*agent-output-belt\.js'\)/.test(read(f))), `§93 ${f} requires the belt`);
   const jw93 = read('data/bin/job-wrapper.js');
   // lane vault-job-road (protocol 3): a job GIVEN vault values is masked by its values first (this run's own — the run door's
@@ -9868,11 +9868,11 @@ await section(async () => {
     off.push(...offOf(text, f));
   }
   ok(red.length === 0 && n.src >= 70 && n.scripts >= 300, `§114 every call of a door that writes the message, side or audit log is waited for: ${n.src} in src, ${n.scripts} in scripts${red.length ? ' — RED: ' + red.slice(0, 5).join(' | ') : ''}`, red.slice(0, 20));
-  const RULED = { 'acl request': 1, 'acl watch-expire': 1, 'acl watch-request': 1, 'acl watch-withdraw': 1, 'channels-access.js (line)': 1, 'channels-outbound.js (line)': 1, 'group-wake': 5, 'groups-engine.js (line)': 1, 'outbox expire': 1, 'outbox held': 1, 'outbox receipt-wake-fell': 1, 'watch complete': 1, 'watch held-aside': 1, 'watch held-discard': 2, 'watch held-press-reconciled': 1 };
+  const RULED = { 'acl request': 1, 'acl watch-expire': 1, 'acl watch-request': 1, 'acl watch-withdraw': 1, 'channels-access.js (line)': 1, 'channels-outbound.js (line)': 1, 'group-wake': 6, 'groups-engine.js (line)': 1, 'outbox expire': 1, 'outbox held': 1, 'outbox receipt-wake-fell': 1, 'watch complete': 1, 'watch held-aside': 1, 'watch held-discard': 2, 'watch held-press-reconciled': 1 };
   const unruled = (list) => { const n0 = tally(list); return [...new Set([...Object.keys(n0), ...Object.keys(RULED)])].filter((k) => n0[k] !== RULED[k]).sort().map((k) => `${k}: ${n0[k] || 0} of ${RULED[k] || 0}`); };
   ok(off.length > 0 && unruled(off).length === 0, `§114 the audit lines nobody waits for are the ruled sites, both ways (${off.length} sites, ${Object.keys(RULED).length} kinds)`, unruled(off));
   const GEF = 'src/server/groups-engine.js', more = unruled([...off, ...offOf("    store.auditLater({ kind: 'group-wake', groupId: gid });\n", GEF)]), named = unruled([...off, ...offOf('    store.auditLater(row);\n', GEF)]), let1 = unruled([...off, ...offOf('    const { auditLater } = store;\n', GEF)]), box = unruled([...off, ...offOf("    const o = { waited: false };\n", 'src/server/channels-outbound.js')]);
-  ok(more.join() === 'group-wake: 6 of 5' && named.join() === 'groups-engine.js (row): 1 of 0' && let1.join() === 'groups-engine.js (?): 1 of 0' && box.join() === 'channels-outbound.js (waited: false): 1 of 0', '§114 CONTROLS: one more line of a ruled kind, one handed under another name, the door taken under a name of its own, the outbox word kept in a variable — each is a site nobody ruled', { more, named, let1, box });
+  ok(more.join() === 'group-wake: 7 of 6' && named.join() === 'groups-engine.js (row): 1 of 0' && let1.join() === 'groups-engine.js (?): 1 of 0' && box.join() === 'channels-outbound.js (waited: false): 1 of 0', '§114 CONTROLS: one more line of a ruled kind, one handed under another name, the door taken under a name of its own, the outbox word kept in a variable — each is a site nobody ruled', { more, named, let1, box });
   const E = 'src/server/channels-x.js', fn = (body) => `  async function act() {\n${body}\n  }\n`, hows = (t, f) => callsOf(t, f).map((c) => c.how).join('|');
   const LINE = "store.audit({ kind: 'policy', at: t });";
   const ROADS = '    const told = r.ok ? store.audit(line) : null;\n    if (r.ok && r.q) { m(); await told; return 1; }\n    if (r.ok) { await told; return 2; }\n    return 3;';   // the wake's form: nothing is kept behind the road of its own condition

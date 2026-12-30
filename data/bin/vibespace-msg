@@ -66,7 +66,7 @@ const atRefs = [];
 const handPaths = []; // lane artifacts-handover: --artifact <path> (repeatable) — absolute against this shell's cwd; a /p/<id> page link as is
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
-  if (a === '--quiet' || a === '--wake' || a === '--yes' || a === '--await') flags[a.slice(2)] = true;
+  if (a === '--quiet' || a === '--wake' || a === '--yes' || a === '--await' || a === '--urgent') flags[a.slice(2)] = true;
   else if (a === '--compact-first') flags.compactFirst = true;
   else if (a === '--again') flags.again = true;                       // verify r2 ②: send the same text again on purpose
   else if (a.startsWith('--again=')) flags.again = a.slice('--again='.length);   // reuse a printed nonce = a retry of that attempt
@@ -88,7 +88,7 @@ const verb = args[0];
 // no flag (a flag may stand before it, as the loop allows).
 const MSG_FLAGS = {
   list: {}, groups: {},
-  send: { valued: ['--at', '--file', '--jump'], multi: ['--artifact'], bare: ['--wake', '--await', '--yes', '--compact-first', '--again'], eq: ['--again'] },
+  send: { valued: ['--at', '--file', '--jump'], multi: ['--artifact'], bare: ['--wake', '--urgent', '--await', '--yes', '--compact-first', '--again'], eq: ['--again'] },
   dispatch: { valued: ['--file'], bare: ['--yes', '--again', '--wake', '--compact-first'], eq: ['--again'] },
   read: { valued: ['--before', '--limit'] },
   withdraw: {},   // B-0ec4
@@ -162,7 +162,7 @@ process.on('exit', (code) => { if (!code && waitingSaid) process.stdout.write(wa
 const USAGE = `vibespace-msg — message other agent sessions (groups; Task-Group scoped reach)
   vibespace-msg list                              ← sessions you can see/message (name · id · state)
   vibespace-msg group list                        ← the groups you are in (id · members · unread · your notify mode; also: groups)
-  vibespace-msg send <name|id|group> "text" [--at <member>]… [--wake] [--await] [--yes] [--artifact <path>…] [--jump gap|now|kill]
+  vibespace-msg send <name|id|group> "text" [--at <member>]… [--wake] [--urgent] [--await] [--yes] [--artifact <path>…] [--jump gap|now|kill]
         ← --jump <level> (one agent only; always a wake): put this message AHEAD of what it is doing — gap: at the close of
           its current step (nothing in flight cut) · now: stop its running turn at once · kill: end its CLI process, the last
           resort. WHAT IS SERVED: to a target running a turn, a level is served only where its RUNNING wrapper serves it — an
@@ -180,6 +180,8 @@ const USAGE = `vibespace-msg — message other agent sessions (groups; Task-Grou
           one of the target's Task Groups, unless the target is stopped; a gap the agent takes into its running turn, and a
           plain wake, from anyone who may message it. A level not served or the wake pace REFUSES the jump and posts
           nothing; you are told what it did. One of which nobody can say whether it ran is not sent again: you are told.
+        ← --urgent: urgent is what loses something if it is heard an hour later; never a word of progress. It wakes everyone it goes to but who muted the
+          group, whatever their mode, at once, also where the limits for turns nobody typed are used up; one that cannot go in is shown to the user.
         ← --await: the FIRST reply (by anyone else, within 2 h) wakes YOU once (one billed turn) — vibespace-docs msg "Being woken by a reply"
         ← an agent: your direct (two-member) group with it · a group: everyone in it.
           Default: it reaches them on THEIR next turn (free). @name in the text, --at <name|id>, or --wake, wakes them NOW (a billed turn each).
@@ -385,6 +387,7 @@ const takenWord = (d, gid) => (d.state === 'taken-back' ? `taken back from ${d.n
       if (!JUMP_LEVELS.includes(flags.jump)) { console.error(`vibespace-msg: --jump takes a level — ${JUMP_LEVELS.join(', ')} (gap: at a step's close, nothing in flight cut · now: stop the running turn as a Stop does · kill: end its CLI process, the last resort); nothing was sent`); process.exit(1); }
       body.jump = flags.jump; body.wake = true;
     }
+    if (flags.urgent) body.urgent = true;   // row B-8c64
     if (flags.await) body.await = true;   // B-eba8: the first reply wakes this conversation once
     if (atRefs.length) body.at = atRefs;
     if (flags.yes) body.yes = true;
@@ -400,6 +403,7 @@ const takenWord = (d, gid) => (d.state === 'taken-back' ? `taken back from ${d.n
       console.log('  ' + TX.sentLine(r, text));   // lane cli-one-text-arg: the route's count — a cut is visible here
       const w = wokeLine(r);
       if (w) console.log('  ' + w);
+      if (r.urgent) console.log(r.urgent.off ? `  not sent as urgent: the user took that word away ${r.urgent.off === 'all' ? 'from every notice (vibespace://settings/spend.urgentPasses)' : 'from this conversation and its jobs'} — it went as a wake` : `  urgent: ${r.urgent.today} in 24 hours from this conversation and its jobs`);
       if (r.jump) console.log('  ' + jumpLine(r.jump, to));   // B-60a0: what the jump really did — never «delivered» for a message still waiting
       if (Number(r.yourUnread) >= 2) console.log(`  ${r.yourUnreadMore ? 'at least ' : ''}${r.yourUnread} of your messages wait there unread — no longer meant? vibespace-msg withdraw ${r.group.id} asks for them back and says what became of each`);   // B-0ec4
       if (flags.await) console.log('  --await: will wake you once on the first reply (one billed turn, within 2 h)');

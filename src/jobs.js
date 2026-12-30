@@ -2426,7 +2426,7 @@ class JobManager {
       const own = [...(job.subscribers || []), ...((parent && parent.subscribers) || [])].find((s) => s.conversationId === cid && s.filter);
       if (own && !M.filterMatches(own.filter, notifText)) { this._notifyLogPush(job, { lane: 'filtered', ok: false, reason: 'your own subscription filter' }); return; }
       const eff = M.notifyEffective(this._notifyOverrideOf(job), this.d.groupNotifyFor ? this.d.groupNotifyFor(job) : null, this.d.notifyGlobal ? this.d.notifyGlobal() : true);
-      if (!eff.on) { job.lastNotify = { ts: now(), lane: 'off', ok: false, source: eff.source }; this._notifyLogPush(job, { lane: 'off', ok: false, reason: 'auto-notify off (' + eff.source + ')' }); return; }
+      if (!eff.on) { job.lastNotify = { ts: now(), lane: 'off', ok: false, source: eff.source }; this._notifyLogPush(job, { lane: 'off', ok: false, reason: 'auto-notify off (' + eff.source + ')' }); if (ev && Array.isArray(ev.tells)) ev.tells.push({ ok: false, off: true }); return; }
       this._deliverTo(cid, job, ev, { text: notifText });
     } catch (e) { this.d.log('[jobs] owner notify failed:', e.message); }
   }
@@ -2463,12 +2463,13 @@ class JobManager {
         this._floorDrops.set(cid, { at: now(), saidAt: 0 }); this._notifyRate.delete(cid); delete rate.ts; delete rate.h;
       }
     }
-    if (rate.h === textDigest(text) && rate.ts && now() - rate.ts < 600_000) {
+    const urgent = (ev && ev.urgent) || null, said = textDigest(`${urgent ? 'urgent ' : ''}${text}`);   // row B-8c64: said plainly and then as urgent is another act
+    if (rate.h === said && rate.ts && now() - rate.ts < 600_000) {
       if (!subscriber) { job.lastNotify = { ts: now(), lane: 'suppressed', ok: false, reason: 'duplicate within 10min' }; this._notifyLogPush(job, { lane: 'suppressed', ok: false, reason: 'duplicate within 10min' }); }
       if (!subscriber && this._awayOpen(cid, job)) this._awayFailure(cid, job, ev);   // B-2566: the same failure again while its owner is away — COUNTED (the episode's item renews)
       return;
     }
-    if (rate.ts && now() - rate.ts < 30_000) {
+    if (!urgent && !rate.free && rate.ts && now() - rate.ts < 30_000) {   // (an urgent one has the ladder's own floor, whose end sends it by itself; `free`: the last one was held by a full limit and posted nothing — what comes now waits beside it, for one packet)
       this._stashNotif(cid, job, ev, 'rate floor — queued for injection instead', { stampLast: !subscriber, held: { kind: 'rate-floor' }, mark });
       // place-8 (主开发 2026-11-20 03:44Z): the floor paces SOCKET posts — an ENDED conversation takes none (the stamp may be an attempt
       // that reached nothing), so a floored delivery to it still owes its wake; the words are stashed first, parkEndedWake refuses a live one
@@ -2479,7 +2480,7 @@ class JobManager {
       this._dirty = true;
       return;
     }
-    this._stampNotifyFloor(cid, text);
+    this._stampNotifyFloor(cid, text, urgent);
     if (this._notifyRate.size > 500) { // prune: keep the map bounded
       const cut = now() - 600_000;
       for (const [k, v] of this._notifyRate) if (!v.ts || v.ts < cut) this._notifyRate.delete(k);
@@ -2496,13 +2497,17 @@ class JobManager {
     // THE RETRY PARK (lane notify-retry): a transient miss on a LIVE pid is parked by the ladder for this producer —
     // the meta is what this engine needs to book the outcome later (the job, the event, the raw text's digest for
     // the floor), with or without the job record still in the registry
-    const retry = { producer: 'jobs', meta: { jobId: job.id, jobName: this.labelOf(job), ev: { what: (ev && ev.what) || job.state, at: (ev && ev.at) || now(), ...(ev && ev.wake ? { wake: ev.wake } : {}), ...(!subscriber && ev && ev.wake === 'result' && ev.personTold !== true && job.state === 'failed' ? { away: M.awayFactsOf(job) } : {}) }, subscriber: !!subscriber, ...(mark ? { sub: true } : {}) } };   // the NAME belted (lane job-notify-user r3)
+    const retry = { producer: 'jobs', meta: { jobId: job.id, jobName: this.labelOf(job), ev: { what: (ev && ev.what) || job.state, at: (ev && ev.at) || now(), ...(ev && ev.wake ? { wake: ev.wake } : {}), ...(urgent ? { urgent } : {}), ...(!subscriber && ev && ev.wake === 'result' && ev.personTold !== true && job.state === 'failed' ? { away: M.awayFactsOf(job) } : {}) }, subscriber: !!subscriber, ...(mark ? { sub: true } : {}) } };   // the NAME belted (lane job-notify-user r3)
     const deliver = this.d.deliverToConversation
-      ? this.d.deliverToConversation(cid, text, { fromName: 'Background Work · ' + this.labelOf(job), noWake: (ev && ev.noWake === true) || undefined, kind: 'notification', spendReason: 'job-notification', retry })   // B-8228 (r5814 MUST 2): a notice of a lost fire NEVER starts a turn — it joins a running one, else the stash keeps it for the next
+      ? this.d.deliverToConversation(cid, text, { fromName: 'Background Work · ' + this.labelOf(job), noWake: (ev && ev.noWake === true) || undefined, kind: 'notification', spendReason: 'job-notification', ...(urgent ? { urgent } : {}), retry })   // B-8228 (r5814 MUST 2): a notice of a lost fire NEVER starts a turn — it joins a running one, else the stash keeps it for the next
       : Promise.resolve({ ok: false, reason: 'no delivery lane wired' });
+    const mine = this._notifyRate.get(cid); if (ev && Array.isArray(ev.tells) && !subscriber) ev.tells.push(deliver);
     Promise.resolve(deliver).then((r) => {
+      // row B-8c64: THE STAMP IS SET AS IT GOES OUT. One that a full limit holds posted nothing and starts no turn of its own: what comes now is not floored behind it, it waits beside it (`free`)
+      if (this._notifyRate.get(cid) === mine && mine && r && !r.ok && r.parked === true && r.waitsLift === true) mine.free = true;
       if (!subscriber) cid = this._ownerCalled(job.owner, cid);   // its id may have changed while this was out: stashed, woken and told of by the one it has now
-      if (r && r.ok) {
+      if (r && r.told && (r.ok || r.fell)) { /* row B-8c64: an urgent one — booked by the park's own word for it (_onRetryEvent) */ }
+      else if (r && r.ok) {
         if (r.hostId) this._machineAwaySettle();   // B-2566's remainder: a delivery landed on a paired machine — it replies
         if (!subscriber) job.lastNotify = { ts: now(), lane: r.lane || 'message', ok: true, to: r.peerName || null };
         this._notifyLogPush(job, { lane: r.lane || 'message', ok: true, to: r.peerName || null, ...(subscriber ? { sub: true } : {}) });
@@ -2517,7 +2522,7 @@ class JobManager {
         // took its words into the stash — journaled (the held reason's code for the panel's words, (c)), never stashed a second time
         this._notifyLogPush(job, { lane: 'message', ok: false, reason: r.reason || 'fell at once', fell: true, ...(subscriber ? { sub: true } : {}) });   // r4668: NO held reason — nothing asks it again; its words wait in the stash
       } else {
-        this._stashNotif(cid, job, ev, (r && r.reason) || 'unreachable', { stampLast: !subscriber, held: heldOf(r, (r && r.reason) || 'unreachable'), mark });
+        this._stashNotif(cid, job, ev, (r && r.reason) || 'unreachable', { stampLast: !subscriber, held: heldOf(r, (r && r.reason) || 'unreachable'), mark, park: (r && r.urgentId) || null });   // `park` (row B-8c64): an urgent one that was never parked is watched by this id
         if (r && r.notRunning === true) this._oweWake(cid, job, ev, { subscriber });   // the manager design's piece 7: the words are stashed (durable) FIRST
         if (r && r.notRunning === true && r.unreachable !== true && !subscriber) this._awayFailure(cid, job, ev, this._lastStashed(cid, job));   // B-2566: …and a FAILURE reaches a person by name
         if (r && r.unreachable === true) this._machineAway(r.hostId);   // B-2566's remainder: ONE item a machine an outage, never one a job (主开发 r1149)
@@ -2532,8 +2537,8 @@ class JobManager {
   }
   /** THE ONE WRITE of the per-conversation flood floor (record-clear census §I, verify r9 ⑥: a DIGEST of the last text,
    *  never the text) — the attempt stamps it, and a parked delivery that LANDS re-stamps it (lane notify-retry R5). */
-  _stampNotifyFloor(cid, text) {
-    this._notifyRate.set(cid, { ts: now(), h: textDigest(text) });
+  _stampNotifyFloor(cid, text, urgent = null) {
+    this._notifyRate.set(cid, { ts: now(), h: textDigest(`${urgent ? 'urgent ' : ''}${text}`) });
   }
   /** THE RETRY PARK'S OUTCOMES (lane notify-retry): `attempt` updates the parked Delivery-log line in place (retries,
    *  the last attempt's phase / busy, the next instant — never one line per attempt, the log holds 12); `delivered`
@@ -2593,7 +2598,7 @@ class JobManager {
         this._notifyLogPush(job, { lane, ok: true, to: extra.peerName || null, retries, deliveredAt: extra.deliveredAt || now(), parkedFor: Number(extra.parkedFor) || 0, via, ...(subscriber ? { sub: true } : {}) });
         if (via === 'prompt' && Number(entry.firstAt) >= M.terminalAt(job)) this.markAck(job, 'notified', now(), { quiet: true });   // rode the next prompt: read like a drained stash entry
       }
-      if (via === 'message') this._stampNotifyFloor(cid, withoutNoticeHead(entry.text));   // R5: the floor counts the delivery that LANDED — the raw text's digest (the ladder's head stripped)
+      if (via === 'message') this._stampNotifyFloor(cid, withoutNoticeHead(entry.text), entry.urgent || null);   // R5: the floor counts the delivery that LANDED — the raw text's digest (the ladder's head stripped)
       this._dirty = true;
       try { this.d.broadcast('jobs-updated', { id: meta.jobId }); } catch { }
       return false;
@@ -2637,7 +2642,7 @@ class JobManager {
       if (job) { const line = [...(job.notifyLog || [])].reverse().find((l) => l && l.parked && l.id === entry.id); if (line) { line.retries = retries; line.nextAt = null; delete line.heldWhy; } }
       if (this._parkOnDisk && this._parkOnDisk.has(entry.id)) return true;   // B-54b7 (iv): its copy is already on disk here — never stashed twice
       const target = job || { id: meta.jobId, name: meta.jobName || meta.jobId };   // the record is gone: the stash still names it
-      this._stashNotif(cid, target, { what: (meta.ev && meta.ev.what) || meta.jobName, at: (meta.ev && meta.ev.at) || entry.firstAt }, extra.reason || held.kind, { stampLast: !subscriber && !!job, held, mark: !!meta.sub, park: entry.id });
+      this._stashNotif(cid, target, { what: (meta.ev && meta.ev.what) || meta.jobName, at: (meta.ev && meta.ev.at) || entry.firstAt, ...(meta.ev && meta.ev.urgent ? { urgent: meta.ev.urgent } : {}) }, extra.reason || held.kind, { stampLast: !subscriber && !!job, held, mark: !!meta.sub, park: entry.id });
       // r16886: the first try was held by the spend gate alone, and its conversation is found ENDED now: that is this delivery's first answer — its
       // words are stashed (above), then its owner is owed ONE wake, as where the ladder says «not running» at once (_deliverTo)
       if (job && extra.first === true && meta.ev) { this._oweWake(cid, job, meta.ev, { subscriber }); if (extra.unreachable === true) this._machineAway(extra.hostId); }
@@ -2928,7 +2933,7 @@ class JobManager {
     // a delivery that was IN FLIGHT when the owner cleared the job stashes here afterwards with the words it
     // captured before the clear (verify r3): an event born before the clear is held as the sentence
     const stale = job.clearedAt && !((ev && ev.at) > Math.max(job.clearedAt, job.reclearedAt || 0));   // …born before the LATEST clear (verify r4: a second clear of an `already` record keeps the first clearedAt)
-    q.push({ jobId: job.id, jobName: stale ? CLEARED_TEXT : this.labelOf(job), text: stale ? CLEARED_TEXT : ((ev && ev.what) || job.state), ts: now(), ...(Number(ev && ev.at) > 0 ? { at: Number(ev.at) } : {}), urgency: job.state === 'failed' ? 'normal' : 'low', held: held || heldOf(null, reason), ...(mark ? { sub: true } : {}), ...(park ? { rt: String(park) } : {}) });   // `at`: when the event itself came, the same in every copy of it (`ts`: when this one was stashed) · `sub`: a subscriber's held copy — its stash line says so (lane jobs-addressed-push L4; an older item reads unmarked)
+    q.push({ jobId: job.id, jobName: stale ? CLEARED_TEXT : this.labelOf(job), text: stale ? CLEARED_TEXT : ((ev && ev.what) || job.state), ts: now(), ...(Number(ev && ev.at) > 0 ? { at: Number(ev.at) } : {}), urgency: job.state === 'failed' ? 'normal' : 'low', held: held || heldOf(null, reason), ...(mark ? { sub: true } : {}), ...(park ? { rt: String(park) } : {}), ...(ev && ev.urgent && !stale ? { urgent: ev.urgent } : {}) });   // `at`: when the event itself came, the same in every copy of it (`ts`: when this one was stashed) · `sub`: a subscriber's held copy — its stash line says so (lane jobs-addressed-push L4; an older item reads unmarked)
     const item = q[q.length - 1];
     if (park) (this._unlanded || (this._unlanded = new Map())).set(item, { go: null, held: this._notifsWait(), cid });   // B-54b7: taken from the ladder — its park copy leaves at its landing (_rideTaken)
     const dropped = capUnclaimedNotifs(q); // per-conversation cap; a may-have-landed copy first, then the oldest UNCLAIMED (a claimed one is being handed over — verify r4)
@@ -3020,19 +3025,27 @@ class JobManager {
    *  point: a news-page watcher exits 0 every run; what matters is whether it
    *  FOUND something). Explicit call ⇒ event ring + owner/subscriber message,
    *  rate-floored like any other notification. */
-  announce(job, text) {
+  announce(job, text, { urgent = false } = {}) {   // `urgent` (row B-8c64): its sender's word — whoever may announce for this job may say it
     if (this.readOnly) return { error: this._roWords() };
     const t = String(text || '').trim().slice(0, 500);
     if (!t) return { error: 'text required: vibespace-job announce "what happened"' };
-    this._touch(job, { what: `announced: ${t}`, verb: 'poll' });
-    const n0 = this._stashes || 0;
-    this._notifyOwner(job, { what: `announced: ${t}` });
+    this._touch(job, { what: `announced${urgent ? ' (urgent)' : ''}: ${t}`, verb: 'poll' });
+    const n0 = this._stashes || 0, ask = urgent ? this._urgentBy(job) : null, tells = [];
+    this._notifyOwner(job, { what: `announced: ${t}`, ...(ask && ask.by ? { urgent: ask.by } : {}), tells });
     // lane lg-store-writes U4: a job's own frequent verb (a watch job announces in a loop) — paced, never urgent… UNLESS the owner's
     // copy was only STASHED (the rate floor): then the stash is the announce's one copy, an act — urgent, and the job's reply waits
     // for it (`landing`: the route answers through persisted(), not at once — the moved2 cure 2's hunt (1))
     const stashed = (this._stashes || 0) !== n0;
     this._save(stashed ? {} : { paced: true });
-    return { ok: true, ...(stashed ? { landing: true } : {}) };
+    return Object.defineProperty({ ok: true, ...(ask && !ask.by ? { urgentOff: ask.off } : {}), ...(stashed ? { landing: true } : {}) }, 'told', { value: tells });   // `told` (row B-8c64): what the ladder answered for the job's own conversation, for the route's words
+  }
+  /** row B-8c64: a job or a schedule that was made with --urgent: what it tells its conversation when it ends, or is due */
+  _setUrgent(job) { const rec = (job.cronParent && this.jobs.get(job.cronParent)) || job, a = rec.urgent === true ? this._urgentBy(job) : null; return a && a.by ? { urgent: a.by } : {}; }
+  /** ROW B-8c64: who calls it urgent — the conversation that owns the job, and the job it came from (a schedule's runs count for the schedule). `off`: a person took the word away, from all or from this conversation: it goes as an ordinary one, and its sender is told */
+  _urgentBy(job) {
+    const rec = (job.cronParent && this.jobs.get(job.cronParent)) || job, cid = job.owner && job.owner.conversation && job.owner.conversation.id;
+    const by = { cid: cid || null, from: `job:${rec.id}`, name: this.labelOf(rec) }, v = typeof this.d.urgentAsk === 'function' ? this.d.urgentAsk(by) : { ok: true };
+    return v && v.ok === false ? { off: v.why } : { by };
   }
   /** append the FULL drained notification history to a per-conversation file
    *  so a truncated injection can point the agent at the untruncated record.
@@ -3184,7 +3197,7 @@ class JobManager {
     if (this._notifsWait() && entry && entry.id && !entry.held && !entry.maybeDelivered && !(this._parkedHere && this._parkedHere.has(entry.id))) {
       const target = this.jobs.get(meta.jobId) || this._archivedNow(meta.jobId) || { id: meta.jobId, name: meta.jobName || meta.jobId };
       const kind = meta.subscriber ? 'not-running' : 'not-reachable';
-      this._stashNotif(cid, target, { what: (meta.ev && meta.ev.what) || meta.jobName, at: (meta.ev && meta.ev.at) || entry.firstAt }, kind, { stampLast: false, held: { kind, ...DW.readMark(entry) }, mark: !!meta.sub, park: entry.id });
+      this._stashNotif(cid, target, { what: (meta.ev && meta.ev.what) || meta.jobName, at: (meta.ev && meta.ev.at) || entry.firstAt, ...(meta.ev && meta.ev.urgent ? { urgent: meta.ev.urgent } : {}) }, kind, { stampLast: false, held: { kind, ...DW.readMark(entry) }, mark: !!meta.sub, park: entry.id });
       (this._retryVerdicts || (this._retryVerdicts = new Map())).set(entry.id, 'held-file');
       return false;
     }
@@ -7798,7 +7811,7 @@ class JobManager {
         // — the owner just did it and a message would echo their own action.
         const late = (kj && kj.tell) || (first && `stopped: ${first.by === 'force' ? 'its owner forced its stop' : 'it was asked to stop'} before VibeSpace restarted, and it has ended now`) || softEnd;
         if (!tellOwner && late && job.state === 'interrupted') this._notifyOwner(job, { what: late, noWake: true });   // B-dc30: a start's word — the press's own answer was lost with the hub
-        if (tellOwner) this._notifyOwner(job, { what: evText, wake: 'result', ...(forYouEnd ? { personTold: true } : {}) });   // B-2566: a --notify-user end was said by name
+        if (tellOwner) this._notifyOwner(job, { what: evText, wake: 'result', ...this._setUrgent(job), ...(forYouEnd ? { personTold: true } : {}) });   // B-2566: a --notify-user end was said by name
       });
     }
     // round 5 (the ruling): a service keeps what its run left only while it runs — stopped or parked, they are stopped too
@@ -8279,7 +8292,8 @@ class JobManager {
         if (gone()) return;
         const late = Number.isFinite(slot) && now() - slot > LATE_SAY_MS, due = late ? `(was due at ${dueOf(slot)}) ` : '';   // 主开发 r17825: before the words, which a notice may cut at their end
         if (M.notifyUserOf(job)) this._forYou(job, M.forYouCopy(job, 'fire', { text: a.text, urgency: a.urgency, when: late ? slot : null }));
-        this._notifyOwner(job, a.text ? { what: due + a.text, agentWhat: true, wake: 'reminder', at } : { what: due + this.labelOf(job), wake: 'reminder', at });
+        const urgent = this._setUrgent(job);
+        this._notifyOwner(job, a.text ? { what: due + a.text, agentWhat: true, wake: 'reminder', at, ...urgent } : { what: due + this.labelOf(job), wake: 'reminder', at, ...urgent });
         this._event(job, 'cron fired: notify');   // as it is said, never before
       };
       if (tells) tells.push({ job, slot, gone, say }); else say();
@@ -8760,7 +8774,7 @@ class JobManager {
     const visNames = new Set(M.visibleJobs([...this.jobs.values()], caller).map((j) => j.name));
     const { name, renamed } = M.resolveName(spec.name, visNames, { mask: (t) => this._nameWords(t, { typed: true }) });   // r7: the belt on the WHOLE name, then the cut — r9: THE NAME RULE once, as typed
     const job = {
-      id: rid(), kind: spec.kind || 'task', name, note: spec.note || '',
+      id: rid(), kind: spec.kind || 'task', name, note: spec.note || '', ...(spec.urgent === true ? { urgent: true } : {}),   // row B-8c64
       cmd: spec.cmd, envFrom: spec.envFrom || [], restart: spec.restart || 'on-failure',
       health: spec.health || null, ports: spec.ports || [], publish: !!spec.publish,
       singleInstance: spec.singleInstance !== false, timeoutMs: spec.timeoutMs || null,

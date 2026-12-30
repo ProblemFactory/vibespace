@@ -184,6 +184,7 @@
   "claude, a pool of three · the spend guard: stop-nudge": {"doors":["the person's own stores: ceilingOf","the spend guard: authorize «stop-nudge» (no hold)"]},
   "claude, a pool of three · the spend guard: job-notification": {"doors":["the person's own stores: ceilingOf","the spend guard: authorize «job-notification» (no hold)"]},
   "claude, a pool of three · the spend guard: peer-message": {"doors":["the person's own stores: ceilingOf","the spend guard: authorize «peer-message» (no hold)"]},
+  "claude, a pool of three · the spend guard: urgent": {"doors":["the person's own stores: ceilingOf","the spend guard: authorize «urgent» (no hold)"]},
   "claude, a pool of three · the spend guard: peer-compact": {"doors":["the person's own stores: ceilingOf","the spend guard: authorize «peer-compact» (no hold)"]},
   "claude, a pool of three · the spend guard: codex-reset-credit": {"doors":["the person's own stores: ceilingOf","the spend guard: authorize «codex-reset-credit» (no hold)"]},
   "claude, a pool of three · the spend guard: pool-restart": {"doors":["the person's own stores: ceilingOf","the spend guard: authorize «pool-restart» (no hold)"]},

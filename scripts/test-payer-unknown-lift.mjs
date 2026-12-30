@@ -109,7 +109,7 @@ for (const G0 of [GUARD, uncapped]) { // (c2) ten links that all hang: eight rea
   ok(G.todos.open().length === 0 && again.looks().length === 0, '§4 …and its item closes when that conversation\'s own link reads', { open: G.todos.open().length });
 }
 const young = askedCopy(M.load('src/server/spend-guard.js', anchored(guardText, "      if (m && !payerHeld.has(m[1])) { const [poolId, sid = null] = m[1].split('/');", "      if (m && !payerHeld.has(m[1]) && Date.now() - Number(state.notices[sig]) <= REFUSE_INBOX_MS) { const [poolId, sid = null] = m[1].split('/');", 'only the marks of the last six hours'), 'young'));
-const atLock = askedCopy(M.load('src/server/spend-guard.js', anchored(guardText, '    fileResetNotice(); armNoticeRetry();\n    watchFiledPlaces();\n', '    fileResetNotice(); armNoticeRetry();\n', 'the lock taken, its marks not read'), 'at-lock'));
+const atLock = askedCopy(M.load('src/server/spend-guard.js', anchored(guardText, '    fileResetNotice(); armNoticeRetry();\n    watchFiledPlaces(); armLine();\n', '    fileResetNotice(); armNoticeRetry();\n    armLine();\n', 'the lock taken, its marks not read'), 'at-lock'));
 const atRead = askedCopy(M.load('src/server/spend-guard.js', anchored(guardText, "    watchFiledPlaces();\n    liftOwed.add('ledger-unreadable');", "    liftOwed.add('ledger-unreadable');", 'the record read again, its marks not read'), 'at-read'));
 { // (d1) …whatever the mark's age, and wherever this process first has the record
   const sc = await scene('own-error'), G = guardOf(sc); G.g.authorize({ reason: 'job-notification', session: sc.s, hold: false }); G.g.flush();
@@ -195,7 +195,7 @@ for (const [name, [how, begin]] of Object.entries(ROADS)) {
 }
 const ARMED = ROADS['the hand-over armed for a turn\'s end'][1];
 const HELD_BY = (why) => ({ ok: false, why, detail: 'made up', retryAfter: 0, identity: null, counts: { hour: 0, day: 0, instanceDay: 0 }, limits: {} });   // a verdict of another hold of the gate
-const payerAlone = M.load('src/server/stash-handover.js', anchored(shText, "if (r && r.code === 'spend_refused' && require('../spend-authorizer.js').isHeldWhy(r.why)) {   // B-574d: the gate could not judge", "if (r && r.code === 'spend_refused' && r.why === 'payer-unknown') {   // B-574d: the gate could not judge", 'one hold kept, the others not'), 'payer-alone');
+const payerAlone = M.load('src/server/stash-handover.js', anchored(shText, "if (r && r.code === 'spend_refused' && SA.hasLift(r)) {   // B-574d: the gate could not judge", "if (r && r.code === 'spend_refused' && r.why === 'payer-unknown') {   // B-574d: the gate could not judge", 'one hold kept, the others not'), 'payer-alone');
 for (const Sh of [SH, payerAlone]) { // at the lift ANOTHER hold of the gate refuses it: it is owed to that one's lift now
   const sc = await scene('own-error'), G = guardOf(sc), R = wakeRig(sc, G, { live: true, Sh }); await ARMED(R, sc);
   R.hook.gate = HELD_BY('ledger-unreadable'); R.hook.once = true; await sc.heal(); await G.look(); await asks(R, 2); const asked = R.asked.slice(0, 2).join();   // the guard's next landing says that hold's lift

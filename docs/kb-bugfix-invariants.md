@@ -1,6 +1,7 @@
 # KB: Bug-fix invariants (incident essays)
 
 ## INDEX (one line per incident; essays below)
+- (2026-12-29) AN ALARM OF 06:09 WAS HEARD AT 08:01 (row B-8c64): others had used the day's turns, and a full limit had no lift. 不变量 = what a limit holds is kept and goes by itself in one turn, quiet conversations first; what cannot wait says so ⇒ kb-file-structure «### src/spend-packets.js»
 - (2026-12-29) A FULL DISK ENDED A PAIRED MACHINE'S WHOLE AGENT as any one conversation ended, and started the ended program again (row B-a89e). 不变量 = a handler's write never throws out of it; a record cut to nothing is «not known», never «none» ⇒ «A DISK THAT TOOK NO BYTE»
 - (2026-12-29) A ROW GREW BETWEEN THE AIM AND THE PRESS, a plugin's switch missed (r19279): a line came with the hub's push. 不变量 = a list drawn again moves nothing under a pointer that is on the move, and replaces no control that is held down ⇒ «GREW BETWEEN THE AIM AND THE PRESS»
 - (2026-12-29) THE VAULT WINDOW WAS EMPTY OVER PLAIN HTTP (row B-fa62): there a page's own GET names no page, so the door that wants a person's page refused it, at 17 reads. 不变量 = a read that is a person's is asked by POST, at «<its path>/read» ⇒ «NAMES NO PAGE»

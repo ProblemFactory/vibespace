@@ -484,7 +484,7 @@ async function endedHeld({ mods = {}, fails = false, kill = false, clear = false
   ck('⑧ RED: waiting inside its posting mark, a kill there reads «it may have landed» — the next start posts nothing and the wake is gone', x.held.posting && x.held.claimed === 1 && x.posts === 0 && x.left === 1, x);
   const y = await endedHeld({ mods: { Del: red(DEL, '{ delete e.posting; markResumed(e, r); }', '{ markResumed(e, r); }', 'the posting mark left on the held wake') }, kill: true });
   ck('⑧ RED: the mark left on the entry the lift owes — the same end', y.held.posting && y.posts === 0 && y.left === 1, y);
-  const z = await endedHeld({ mods: { Wake: red(DWK, 'isHeldWhy(h.why) ? h.why : null);\n', 'false ? h.why : null);\n', 'a held hand-over read as a refusal') }, fails: true, after: 300 });
+  const z = await endedHeld({ mods: { Wake: red(DWK, 'hasLift(h) ? h.why : null);\n', 'false ? h.why : null);\n', 'a held hand-over read as a refusal') }, fails: true, after: 300 });
   ck('⑧ RED: read as the person\'s refusal — the wake ends there, and the landing sends nothing', !z.held.owed && z.posts === 0 && z.left === 1 && z.wakes === 'refused', z);
   const v = await endedHeld({ mods: { Wake: red(DWK, 'while (heldFor(ho)) {', 'while (false) {', 'a late start that waits for no landing') }, late: true, after: 300 });
   ck('⑧ RED: a late start that waits for no landing is refused for good', v.posts === 0 && v.left === 1 && v.wakes === 'failed,late refused', v);
@@ -519,7 +519,7 @@ async function firstWake({ mods = {}, runs = null, far = null, ends = false, kil
   W.end(); return out;
 }
 { const asked = (r) => r.held.why === UNWRITTEN && r.held.posts === 0 && r.held.reopens === 0, resumed = (r) => r.reopens === 1 && r.posts === 1 && r.notes === 1 && r.told && r.words === 1 && r.left === 0 && r.wakes === 'delivered' && !r.owed, lost = (r) => r.reopens === 0 && r.posts === 0 && r.notes === 0 && r.left === 1 && r.wakes === '' && !r.owed;
-  const EARLY = '        if (SA.isHeldWhy(v.why) && !noWake && !localSessionFor(cid) && !peerReachable(cid)) return { ok: false, reason: NOT_RUNNING_WORDS, notRunning: true };\n';
+  const EARLY = '        if (SA.hasLift(v) && !noWake && !localSessionFor(cid) && !peerReachable(cid)) return { ok: false, reason: NOT_RUNNING_WORDS, notRunning: true };\n';
   const deaf = RED && red('src/jobs.js', 'if (job && extra.first === true && meta.ev) {', 'if (false) {', 'a fall that is no first answer'), late = RED && red(DEL, EARLY, '', 'an ended conversation parked for the lift'), local = RED && red(DEL, 'const byLadder = (e) => isOwed(e) || neverTried(e),', 'const byLadder = (e) => isOwed(e),', 'a kept first try that looks for a local inbox alone'), belt = RED && red(DEL, 'if (wasDue.has(e) && !e.inflight', 'if (e && !e.inflight', 'a wake owed inside the sweep, paced by its belt');
   const gone = await firstWake(), ended = await firstWake({ runs: 'here', ends: true }), next = await firstWake({ runs: 'here', kill: true }), far = await firstWake({ runs: 'far', far: FAR_ENDED });
   ck('⑨ the conversation has ENDED: nothing is parked as a retry — its words wait and it is owed ONE wake, held at the resume line; the landing resumes it once, one frame, one count', asked(gone) && gone.held.owed && gone.held.waiting === 1 && resumed(gone) && gone.asks === 2, gone);
