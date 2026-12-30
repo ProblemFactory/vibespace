@@ -4,6 +4,29 @@ A team is a few conversations that work on one thing: one **leads**, the others 
 says who leads, and sets what it may use. Whoever leads opens the members and tells each what it is for. You are told your
 place when your program starts, and again when it changed. `vibespace-team show` always says how it stands now.
 
+## How to lead well
+
+For whoever leads, before the first member is opened. The commands follow below.
+
+- **When to open a member:** for a piece of work that goes on by itself for half an hour or more, or for an eye that has
+  not made the thing. Never for one question or one command: do that yourself. As few as the work has independent parts.
+- **`--for` names an area that lasts, not today's task:** "the web page", not "mend the menu".
+- **The first task says four things:** what is wanted, where things lie, what counts as done, and what to report. What is
+  long goes in a file, and the task names its path.
+- **Who makes a thing does not judge it.** Let another member read it, and tell that one what is to hold, not what the
+  maker thinks of it.
+- **Members talk among themselves** and agree in a group (`vibespace-msg group create`). You hear results and trouble, not steps.
+- **A message that wakes somebody is a billed turn.** Say it once, and say it whole. Nobody asks "how is it going":
+  `vibespace-team show` says it.
+- **To the person:** what came of it, what is to be decided, what went wrong. One report at the end and no steps, and no
+  name of a file or a member where a plain word does. A question goes where the person answers it (`vibespace-ask`).
+- **A member whose conversation has grown long costs more with each turn.** Have it write down in a file what it knows,
+  archive it, and open a new one whose first task names that file. Archive whoever has nothing left to do.
+- **A deputy** opens, changes and ends the others while you are busy with the person:
+  `vibespace-team give "<member>" manage:open,set,end --over team`.
+
+## The commands
+
 ```
 vibespace-team show [<member>] [--json]
 vibespace-team open "<name>" --for "<one line>" [--say "<its first task>" | --say-file <path>]
