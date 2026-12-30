@@ -33,6 +33,9 @@
 //      announced with the window text; a new engine over the same data dir
 //      (a restart) still holds the lease and the CLI snapshots without
 //      re-attaching; the audit has takeover/handback lines with origin.
+//   §4 lane E on the REAL xpra rung (its own comment below). Lane window-frames (2026-12-29): the calculator NOBODY HAS LOOKED AT —
+//      control (no map: a black picture, a key lost), then the shipped CLI's screenshot whole and lit and a key that lands, and a
+//      viewer that comes after the agent draws it whole.
 // Registered heavy (boots Xvfb + x11vnc + a GTK app). Per-pid scratch.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -473,8 +476,12 @@ async function laneE() {
       await until(async () => !(await run('xdpyinfo', ['-display', cdisp], base, 3000)).err, 10000, 200);
     }
     const cenv = { ...base, DISPLAY: cdisp, GDK_BACKEND: 'x11', XDG_SESSION_TYPE: 'x11' }; delete cenv.XAUTHORITY;
+    // lane window-frames: a window may be mapped before the first viewer comes (an agent looked first), so what is waited for is the
+    // viewer's OWN picture: one more window on the viewer's display, and the app's mapped (xpra unmaps and maps it as a viewer comes)
+    const drawn = async () => { const r = await D.enumerateWindows({ display: cdisp, env: cenv }); return (r.windows || []).filter((w) => w.mapped && w.depth === 1 && w.w > 60 && w.h > 60).length; };
+    const was = await drawn();
     kids.push(spawn('xpra', ['attach', `tcp://127.0.0.1:${keeper.get(id).port}/`, '--opengl=no', '--notifications=no', '--tray=no', '--audio=no', '--speaker=no', '--microphone=no', '--webcam=no', '--splash=no', '--mdns=no', '--dbus=no', '--system-tray=no', '--clipboard=no', '--printing=no', '--file-transfer=no', '--desktop-scaling=off', '--bell=no', '--cursors=no', '--xsettings=no', '--socket-dir=' + process.env.XDG_RUNTIME_DIR, '--sessions-dir=' + process.env.XDG_RUNTIME_DIR], { env: cenv, detached: true, stdio: 'ignore' }));
-    return until(async () => { const w = await keeper.windows(id); return w.ok && w.windows.some((x) => x.mapped); }, 25000, 300);
+    return until(async () => { const w = await keeper.windows(id); return w.ok && w.windows.some((x) => x.mapped) && (await drawn()) > was; }, 25000, 300);
   };
   const tree = async (id) => { const r = await WT.snapshotTarget({ pids: keeper.sessionPids(keeper.get(id)), env: base, budget: 3000 }); return r.ok ? r.snapshot.nodes : []; };
   const textOf = (nodes, re) => (nodes.find((n) => re.test(String(n.text != null ? n.text : '')) || re.test(String(n.name || ''))) || null);
@@ -500,18 +507,33 @@ async function laneE() {
     ok((await api('PUT', `/api/desktop/apps/${C}/reach/mode`, { mode: 'pixels' })).status === 200, 'D7: the user switches the share to PIXELS (PUT …/reach/mode)');
     const s0 = await cli('vsst_aaaa', 'snapshot', C);
     ok(s0.code === 1 && gateOf(/\[mode_pixels\]/.test(s0.err)) && verdictOf(s0.err.includes(RE.PIXELS_SENTENCE)), 'pixels: `snapshot` is refused [mode_pixels] with the owner\'s sentence');
-    const sh0 = await cli('vsst_aaaa', 'screenshot', C, '--out', path.join(HOME, 'no-viewer.png'));
-    ok(sh0.code === 1 && gateOf(/\[window_not_visible\]/.test(sh0.err)) && !fs.existsSync(path.join(HOME, 'no-viewer.png')), 'with NO viewer the xpra window is unmapped: `screenshot` is refused [window_not_visible] (never a black image passed off as the window)');
-    const ck0 = await cli('vsst_aaaa', 'click', C, '--at', '10,10');
-    ok(ck0.code === 1 && verdictOf(/window_not_visible/.test(ck0.err)), '…and a point click too (it would have been silently lost)');
-    ok(verdictOf(await viewer(C)), 'the user opens the window (a headless xpra client stands in for the pane) — the main window MAPS');
+    // lane window-frames (2026-12-29; an agent's report the owner asked about): NOBODY HAS LOOKED AT THIS WINDOW YET. First what the
+    // display itself does without the engine's map (the control of the legs below): an unmapped corral, a black picture, a key lost
+    const G = gtkRow(), sizeOf = (b) => (b.length > 24 && b.slice(0, 8).toString('hex') === '89504e470d0a1a0a' ? [b.readUInt32BE(16), b.readUInt32BE(20)] : [0, 0]);
+    const rowOf = async () => { const w = await keeper.windows(C); return (w.windows || []).filter((x) => x.frame).sort((a, b) => b.w * b.h - a.w * a.h)[0] || null; };
+    const w0 = await rowOf(), xenvC = keeper.x11EnvFor(C), xdo = { xdotool: D.binOnPath('xdotool', { env: xenvC }) };
+    const black = await WT.windowShot({ xenv: xenvC, out: path.join(HOME, 'unmapped.png'), plan: RE.pixelPlan([w0]) });
+    for (const k of ['9', '4']) await WT.injectKey({ bins: xdo, xenv: xenvC, chord: WT.parseChord(k), focus: { x: w0.x + 20, y: w0.y + 20 } }); // two digits: a button of the calculator reads "9"
+    await sleep(700);
+    const lost = !displayHas(await tree(C), '94');
+    ok(w0.mapped === false && RE.unshownFrames((await keeper.windows(C)).windows)[0] === w0.frame && !(black.lit > 0) && lost, `CONTROL, nobody has looked and nothing maps it: the window stands in an unmapped corral, its picture is black (${black.ok ? `${black.lit} of ${black.sampled} lit` : black.code}) and its keys are LOST`, { w0, black });
+    const seenFile = path.join(HOME, 'never-looked.png');
+    const sh0 = await cli('vsst_aaaa', 'screenshot', C, '--out', seenFile);
+    const png0 = fs.existsSync(seenFile) ? fs.readFileSync(seenFile) : Buffer.alloc(0), w1 = await rowOf();
+    ok(sh0.code === 0 && JSON.stringify(sizeOf(png0)) === JSON.stringify(G.calcSize2x) && !/BLANK/.test(sh0.out) && w1.mapped === true, `NEVER LOOKED AT: \`screenshot\` gives the window's whole picture, lit, ${sizeOf(png0).join('x')} — no viewer has ever come`, sh0.out + sh0.err);
+    const k0 = await cli('vsst_aaaa', 'key', C, '9'), k1 = await cli('vsst_aaaa', 'key', C, '4');
+    const landed = await until(async () => displayHas(await tree(C), '94'), 5000, 250);
+    const kE = await cli('vsst_aaaa', 'key', C, 'Escape');
+    const cleared = await until(async () => !displayHas(await tree(C), '94'), 5000, 250);
+    ok(k0.code === 0 && k1.code === 0 && landed && kE.code === 0 && cleared, 'NEVER LOOKED AT: keys land (the calculator reads "94"), and Escape clears it', k0.err + k1.err + kE.err);
+    ok((await audit()).filter((l) => l.verb === 'show-window' && l.handle === C && l.ok === true).length === 1, 'the map is ONE audit line, by window — the verbs after it had nothing to map');
+    ok(verdictOf(await viewer(C)), 'the user opens the window (a headless xpra client stands in for the pane): it is drawn on HIS display, whole, after an agent was there before him');
     const shotFile = path.join(HOME, 'calc.png');
     const sh1 = await cli('vsst_aaaa', 'screenshot', C, '--out', shotFile);
     const png = fs.existsSync(shotFile) ? fs.readFileSync(shotFile) : Buffer.alloc(0);
     const pw = png.length > 24 ? png.readUInt32BE(16) : 0, ph = png.length > 24 ? png.readUInt32BE(20) : 0;
     // the calculator's window at 2× is THIS box's measured row (B-4260 — scripts/fixtures/gtk-rows.json calcSize2x:
     // 720×1232 on the hub's GTK 4.22, 720×1004 on AIDev's 4.14), never the hub's pixels
-    const G = gtkRow();
     ok(sh1.code === 0 && png.slice(0, 8).toString('hex') === '89504e470d0a1a0a' && pw === G.calcSize2x[0] && ph === G.calcSize2x[1] && gateOf(/the window's own pixels \(origin 0,0 on its display, scale 2×\)/.test(sh1.out)) && !/BLANK/.test(sh1.out), `pixels: \`screenshot\` = the window's OWN image ${pw}x${ph} (scale 2), window coordinates named — "${sh1.out.trim().slice(0, 160)}"`);
     // where is "7"? the tree's WINDOW-relative extents (GTK4's screen extents are all 0,0 — measured) × the scale, read test-side
     const py = await run('python3', ['-c', `import gi\ngi.require_version('Atspi','2.0')\nfrom gi.repository import Atspi\npids=set(${JSON.stringify(keeper.sessionPids(keeper.get(C)))})\nd=Atspi.get_desktop(0)\ndef walk(a):\n  if a.get_role_name()==${JSON.stringify(G.pushButtonRole)} and a.get_name()=='7':\n    e=a.get_component_iface().get_extents(Atspi.CoordType.WINDOW); print(e.x,e.y,e.width,e.height); raise SystemExit\n  for i in range(a.get_child_count()): walk(a.get_child_at_index(i))\nfor i in range(d.get_child_count()):\n  app=d.get_child_at_index(i)\n  if app.get_process_id() in pids: walk(app)`], base, 20000);
@@ -600,7 +622,7 @@ async function laneE() {
       let pressed = null;
       await until(async () => { pressed = textOf(await tree(H), /^pressed 1$/); return !!pressed; }, 5000, 250);
       ok(cp.code === 0 && !!pressed, 'click @ref on the page button runs its own `press` — the page reads "pressed 1" (read back from its tree)');
-      ok(verdictOf(await viewer(H)), 'the user opens the browser window (typing needs a mapped window)');
+      ok(verdictOf(await viewer(H)), 'the user opens the browser window');
       const snapE = await cli('vsst_bbbb', 'snapshot', H, '--json', '--budget', '3000');
       let ej = null; try { ej = JSON.parse(snapE.out); } catch { }
       const entry = ej && ej.nodes.find((n) => n.role === 'entry' && n.name === 'Your name');

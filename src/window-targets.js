@@ -406,10 +406,11 @@ async function focusedNode({ pids, env = process.env, wallMs = TRAVERSAL_LIMITS.
 }
 
 /** Pixels of `bounds` (or the whole display) on the display named by `xenv`
- *  (desktop-display.x11Env) — the FALLBACK read. Writes `out` (PNG). */
-async function screenshotDisplay({ xenv, out, bounds = null, wallMs = TRAVERSAL_LIMITS.ACT_WALL_MS, ...rest } = {}) {
+ *  (desktop-display.x11Env) — the FALLBACK read. Writes `out` (a PNG, or a JPEG for a very large picture: `format` in the
+ *  answer — never with `pngOnly`; the helper's PICTURE_MAX). */
+async function screenshotDisplay({ xenv, out, bounds = null, pngOnly = false, wallMs = TRAVERSAL_LIMITS.ACT_WALL_MS, ...rest } = {}) {
   if (!xenv || !xenv.DISPLAY) return refuse('bad-request', 'screenshotDisplay needs an x11 env naming the display');
-  return runHelper({ op: 'screenshot', out, bounds }, { env: xenv, wallMs, ...rest });
+  return runHelper({ op: 'screenshot', out, bounds, ...(pngOnly ? { pngOnly: true } : {}) }, { env: xenv, wallMs, ...rest });
 }
 
 // ── lane E verify r2 (L5): an injection the lease can CANCEL, and the keys it leaves held ────────────────────────
@@ -794,11 +795,11 @@ async function displayGeometry({ bins, xenv, timeout = 3000 } = {}) {
   return !r.err && m ? { ok: true, w: Number(m[1]), h: Number(m[2]) } : { ok: false, w: 0, h: 0 };
 }
 /** Lane E (D7): the pixel road's READ — the app's own windows (window-reach `pixelPlan`) grabbed as themselves and
- *  composed onto the plan's canvas (helper op `windowshot`); writes `out` (PNG). */
-async function windowShot({ xenv, out, plan, wallMs = TRAVERSAL_LIMITS.ACT_WALL_MS, ...rest } = {}) {
+ *  composed onto the plan's canvas (helper op `windowshot`); writes `out` (`format` says as what, as above). */
+async function windowShot({ xenv, out, plan, pngOnly = false, wallMs = TRAVERSAL_LIMITS.ACT_WALL_MS, ...rest } = {}) {
   if (!xenv || !xenv.DISPLAY) return refuse('bad-request', 'windowShot needs an x11 env naming the display');
   if (!plan || !plan.ok) return refuse('bad-request', 'windowShot needs a window plan');
-  return runHelper({ op: 'windowshot', out, origin: plan.origin, w: plan.w, h: plan.h, windows: plan.members }, { env: xenv, wallMs, ...rest });
+  return runHelper({ op: 'windowshot', out, origin: plan.origin, w: plan.w, h: plan.h, windows: plan.members, ...(pngOnly ? { pngOnly: true } : {}) }, { env: xenv, wallMs, ...rest });
 }
 /** Lane E: keyboard focus to ONE node through the tree (Component.grab_focus) — the first half of an injected type. */
 async function focusNode({ entry, callTimeoutMs = TRAVERSAL_LIMITS.CALL_TIMEOUT_MS, wallMs = TRAVERSAL_LIMITS.ACT_WALL_MS, env = process.env, ...rest } = {}) {
@@ -807,12 +808,15 @@ async function focusNode({ entry, callTimeoutMs = TRAVERSAL_LIMITS.CALL_TIMEOUT_
 }
 
 /** Lane window-dialog-member: map the xpra corrals of the app's top-levels no viewer has shown (window-reach
- *  `unshownFrames`) — what an attaching viewer's map-window does; ONE xdotool, bounded. */
-async function showWindows({ bins, xenv, frames = [], timeout = 3000 } = {}) {
+ *  `unshownFrames`) — what an attaching viewer's map-window does; ONE xdotool, bounded. `fits` (window-reach `corralFits`):
+ *  the corrals that do not stand around their window are put around it first (its window at the corral's own corner, the
+ *  corral the window's size) — else a click past the corral's old edge is lost while the picture shows the whole window. */
+async function showWindows({ bins, xenv, frames = [], fits = [], timeout = 3000 } = {}) {
   if (!bins || !bins.xdotool) return refuse('no_injection_backend', 'xdotool not on PATH');
   const ids = (Array.isArray(frames) ? frames : []).filter((f) => Number.isInteger(f) && f > 0).slice(0, 16);
   if (!ids.length) return { ok: true, mapped: [] };
-  const r = await runInject(bins.xdotool, ids.flatMap((f) => ['windowmap', String(f)]), { env: xenv, timeout });
+  const fitOf = (f) => (Array.isArray(fits) ? fits : []).find((x) => x && x.frame === f && [x.id, x.w, x.h].every((n) => Number.isInteger(n) && n > 0)) || null;
+  const r = await runInject(bins.xdotool, ids.flatMap((f) => { const t = fitOf(f); return [...(t && t.inset ? ['windowmove', String(t.id), '0', '0'] : []), ...(t ? ['windowsize', String(f), String(t.w), String(t.h)] : []), 'windowmap', String(f)]; }), { env: xenv, timeout });
   return r.err ? refuse('inject_failed', `xdotool windowmap failed: ${String(r.err.message).split('\n')[0]}`) : { ok: true, mapped: ids };
 }
 

@@ -95,8 +95,9 @@
  *     THE PIXEL ROAD: `screenshot` composes the app's OWN mapped X windows
  *     (never the root — composited offscreen on xpra, black), origin = the
  *     main window's top-left, so `--at x,y` is a pixel of that image (mapped
- *     back at act time); on the xpra rung a window nobody views is unmapped
- *     and every pixel verb is refused `window_not_visible` instead of a
+ *     back at act time); on the xpra rung a window nobody has looked at yet is
+ *     unmapped: the holder's pixel verb maps it (lane window-frames, planFor),
+ *     and `window_not_visible` is a window that is not there, never a
  *     silent no-op; `scroll` is the wheel; `type` without a ref in pixel mode
  *     — and into a node that is editable without EditableText (Chrome's
  *     entries: focused through the tree first) — is injected as keys.
@@ -644,8 +645,9 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     }
     return g;
   }
-  /** Lane E: the app's windows → the pixel plan (null when the keeper cannot say — a keeper without `windows`). */
-  async function planFor(rec, sub = null) {
+  /** Lane E: the app's windows → the pixel plan (null when the keeper cannot say — a keeper without `windows`). `held` = heldBy's
+   *  look, asked right before the one thing this read may DO on the display (a corral mapped). */
+  async function planFor(rec, sub = null, held = null) {
     // B-dbb4 unit 2's cure (round wudero5nj): a call on a window's OWN handle acts on THAT window or is refused by name — never
     // on the main window, never on display coordinates (M1); and no window handle exists on a SHARED desktop (a rung that does
     // not own its display holds the person's own windows beside the app: their terminal is never addressable by a typed id)
@@ -657,25 +659,33 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
       if (!r || !r.ok) { if (sub != null) throw unreadable(r && r.error); return null; }
       // lane window-dialog-member (owner 2026-10-11, JASP's Open; MEASURED on xpra 6.5.4): a dialog the app opened while no
       // viewer was attached stays in an UNMAPPED corral — the tree said "showing", the plan had one member, keys went to the
-      // main window. Map its corral (what an attaching viewer does), then read the plan FRESH; never when the main is unmapped
-      const frames = capsOf(rec).perWindow ? R.unshownFrames(r.windows) : [];
+      // main window. Map its corral (what an attaching viewer does), then read the plan FRESH.
+      // Lane window-frames (the owner's ask of 2026-12-29): the MAIN window's too, when nobody has looked at the app yet. Only here:
+      // every caller has the lease and the share judged before, they are asked again (`held`) right before the map (a revoke or a
+      // takeover while the list was read maps nothing), and only on a display the app owns. The first paint: 300 ms, then the list
+      // afresh, whatever the map answered (a viewer may have mapped it meanwhile); a picture still blank has its second look
+      const frames = capsOf(rec).perWindow && ownsItsDisplay(rec) ? R.unshownFrames(r.windows) : [];
+      let show = null;
       if (frames.length) {
+        if (held) held();
         const xenv = xenvOf(rec);
-        const m = await (wt.showWindows || WT.showWindows)({ bins: { xdotool: (bins && bins.xdotool) || require('../desktop-display').binOnPath('xdotool', { env: xenv, now }) }, xenv, frames });
-        audit({ handle: rec.id, verb: 'show-window', by: 'window', ok: !!m.ok, frames: frames.length, ...(m.ok ? {} : { code: m.code }) });
-        if (m.ok) { await sleep(300); const again = await keeper.windows(rec.id); if (again && again.ok) r = again; } // the dialog draws on its map
+        show = await (wt.showWindows || WT.showWindows)({ bins: { xdotool: (bins && bins.xdotool) || require('../desktop-display').binOnPath('xdotool', { env: xenv, now }) }, xenv, frames, fits: R.corralFits(r.windows, frames) });
+        audit({ handle: rec.id, verb: 'show-window', by: 'window', ok: !!show.ok, frames: frames.length, ...(show.ok ? {} : { code: show.code }) });
+        await sleep(300); const again = await keeper.windows(rec.id); if (again && again.ok) r = again;
       }
+      const showed = show ? { show: { ok: !!show.ok, why: show.ok ? null : show.why || show.code || null } } : {}; // visibilityVerdict's words
       // B-dbb4 unit 2 (r772): a window of the app CHOSEN by its handle (`<handle>.w<hex xid>`, named by unit 1) is the call's
       // subject — its own image, origin and --at; a window gone (closed, never this app's) is refused by name, never the main's
       if (sub != null) {
         const row = (r.windows || []).find((w) => w && Number(w.id) === sub);
         if (!row) throw namedError('window_gone', `the app's window ${subH} is gone (closed, or not a window of this app) — \`vibespace-window screenshot ${rec.id}\` names the windows it has now`, { handle: subH });
         const own = R.pixelPlan([row]);
-        return own && own.ok ? { ...own, subject: { id: row.id, handle: subH, title: UN.titleOf(row) } } : own;
+        return own && own.ok ? { ...own, ...showed, subject: { id: row.id, handle: subH, title: UN.titleOf(row) } } : own;
       }
       const plan = R.pixelPlan(r.windows, { pin: PIN.pinOf(rec.pin) }); // lane e2b: a pinned window's image = the pin
-      return plan && plan.ok ? { ...plan, unshown: UN.unshownOf(r.windows, plan) } : plan; // B-dbb4: the app's windows this image does not show, named
+      return plan && plan.ok ? { ...plan, ...showed, unshown: UN.unshownOf(r.windows, plan) } : plan; // B-dbb4: the app's windows this image does not show, named
     } catch (e) {
+      if (held && held.lost) throw held.lost; // the window was taken away while its list was read: that refusal, by its own name
       if (sub != null) throw (e && ['window_gone', 'window_list_unreadable', 'window_subject_shared'].includes(e.code) ? e : unreadable(e && e.message));
       return null;
     }
@@ -686,10 +696,10 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
    *  handles and the keyboard's look all read it — a shared desktop shows the person's own windows, and none of them has a handle. */
   const ownsItsDisplay = (rec) => !!rec && rec.origin !== 'desktop' && !!capsOf(rec).ownsDisplay;
   /** The pixel verbs' common door: an injection backend (unless only reading), the plan, the VISIBILITY gate. */
-  async function pixelsFor(rec, who, verb, { inject = true, sub = null, plan: given = undefined } = {}) {
+  async function pixelsFor(rec, who, verb, { inject = true, sub = null, plan: given = undefined, held = null } = {}) {
     const { backends, xenv, bins: b } = await backendsFor(rec);
     if (inject && !backends.injection) { audit({ ...who, verb, by: 'inject', ok: false, code: 'no_injection_backend' }); throw namedError('no_injection_backend', `${verb === 'key' ? 'a chord has no road on the accessibility tree and' : 'this is injection and'} no wired injection backend is available on ${rec.display}: ${wt.verbVerdicts({ backends }).probe}`, { backends: backends.rows }); }
-    const plan = given !== undefined ? given : await planFor(rec, sub); // r989 (3): the door's plan, handed on — never read twice a call
+    const plan = given !== undefined ? given : await planFor(rec, sub, held); // r989 (3): the door's plan, handed on — never read twice a call
     const vis = R.visibilityVerdict({ perWindow: capsOf(rec).perWindow, plan });
     if (!vis.ok) { audit({ ...who, verb, by: 'pixels', ok: false, code: vis.code }); throw namedError(vis.code, vis.why.replace('<handle>', sub != null ? UN.subHandle(rec.id, sub) : rec.id), { handle: sub != null ? UN.subHandle(rec.id, sub) : rec.id }); }
     return { backends, xenv, bins: b, plan };
@@ -838,7 +848,8 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     if (tree) throw refuse('window_subject_pixels', `${subH} is one window of the app, reached by its pixels — \`screenshot\`, \`click --at\`, \`type\`, \`key\`, \`scroll\`; the tree verbs (@refs) take the app's own handle ${rec.id}`);
     if (rec.state !== 'ready') throw refuse('window_not_ready', `${subH}: the app is still starting — its windows are listed once it is ready; nothing was done`);
     let plan = null;
-    try { plan = await planFor(rec, sub); } catch (e) { throw refuse(e && e.code ? e.code : 'window_list_unreadable', (e && e.message) || `${subH}: the app's window list could not be read just now — nothing was done`); }
+    const ours = heldBy(rec, facts, verb);
+    try { plan = await planFor(rec, sub, ours); } catch (e) { if (ours.lost) throw ours.lost; throw refuse(e && e.code ? e.code : 'window_list_unreadable', (e && e.message) || `${subH}: the app's window list could not be read just now — nothing was done`); }
     // r989 (1): a plan that is NOT OK (a listed window with no class, name or title, or one pixel small) is refused — never the main's keys
     if (!plan || !plan.ok || !plan.subject) throw refuse('window_unshowable', `${subH}: that window cannot be shown alone (${(plan && plan.why) || 'it has no name or no size'}) — nothing was done; \`vibespace-window screenshot ${rec.id}\` for the app's own image`);
     return { handle, sub, rec, lease, plan };
@@ -934,6 +945,9 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     if (paused) refusePaused(rec);
     return l;
   }
+  /** stillHeld as a look a read can take with it (planFor): `lost` = the refusal it threw, so that the read's own catch hands on
+   *  that refusal and never a word about the window list. */
+  function heldBy(rec, facts, verb) { const look = () => { try { return stillHeld(rec, facts, verb); } catch (e) { look.lost = e; throw e; } }; return look; }
   function pidsOf(rec) { if (rec && rec.origin === 'desktop') return (rec.pids || []).filter(Boolean); try { return keeper.sessionPids(rec); } catch { return Object.values(rec.pids || {}).filter(Boolean); } }
   function xenvOf(rec) { const x = keeper.x11EnvFor(rec.id); if (!x) throw namedError('no-display', `${rec.id} has no display yet (state ${rec.state})`); return x; }
   async function backendsFor(rec) {
@@ -1748,7 +1762,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     if (verb === 'click' && body.at) {
       const at = parseAt(body.at);
       if (!at) throw namedError('bad-request', '--at needs `x,y` (integers: a pixel of `vibespace-window screenshot`)');
-      const px = await pixelsFor(rec, who, 'click', { sub, ...(door.plan ? { plan: door.plan } : {}) });
+      const px = await pixelsFor(rec, who, 'click', { sub, held: heldBy(rec, facts, 'click'), ...(door.plan ? { plan: door.plan } : {}) });
       const pt = await pointOf(rec, px, at, who, 'click');
       // B-dbb4 M3 (r2157 (a)): the point aim is judged WHEN THE CLICK IS MADE — the windows it aimed into are the ones this click's
       // own plan already held, partly in the image (clipped), under its point; a window that came later (one the click opened over that
@@ -1763,7 +1777,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     if (verb === 'click') throw namedError('bad-request', 'click needs a ref (@e7) or --at x,y');
 
     if (verb === 'scroll') {
-      const px = await pixelsFor(rec, who, 'scroll', { sub, ...(door.plan ? { plan: door.plan } : {}) });
+      const px = await pixelsFor(rec, who, 'scroll', { sub, held: heldBy(rec, facts, 'scroll'), ...(door.plan ? { plan: door.plan } : {}) });
       let pt = null;
       if (body.at) {
         const at = parseAt(body.at);
@@ -1789,7 +1803,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
       const pixelShare = !!rr && (rr.mode === 'pixels' || (rr.mode === 'auto' && res && res.mode === 'pixels'));
       /** Lane E: text as KEYS into whatever holds focus on the app's own display (pixel mode, Chrome's entries). */
       const injected = async (e, line) => {
-        const px = await pixelsFor(rec, who, 'type', { sub, ...(door.plan ? { plan: door.plan } : {}) });
+        const px = await pixelsFor(rec, who, 'type', { sub, held: heldBy(rec, facts, 'type'), ...(door.plan ? { plan: door.plan } : {}) });
         await displayHolds(rec, px, subjectWin(px) ? visiblePoint(subjectWin(px)) : keysPointOf(px, lease), who, 'type', 'keys are');   // fb-bc200800e0: keys on a display that cannot take them are refused, never «typed»
         let kb = null;
         /** Asked by the keys road when the text's turn has come, right before its first key (r16355 (2)): a text off the keyboard map waits
@@ -1838,7 +1852,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     if (verb === 'key') {
       const chord = wt.parseChord(body.chord);
       if (!chord.ok) throw namedError(chord.code, chord.why);
-      const px = await pixelsFor(rec, who, 'key', { sub, ...(door.plan ? { plan: door.plan } : {}) });
+      const px = await pixelsFor(rec, who, 'key', { sub, held: heldBy(rec, facts, 'key'), ...(door.plan ? { plan: door.plan } : {}) });
       await displayHolds(rec, px, subjectWin(px) ? visiblePoint(subjectWin(px)) : keysPointOf(px, lease), who, 'key', 'keys are');   // fb-bc200800e0: the same for a chord
       // where the pointer rests before a chord (a bare display has PointerRoot focus): inside the MAIN window when the
       // keeper names it (lane E — tree bounds are toolkit coordinates), else the last snapshot's frame
@@ -1923,7 +1937,9 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     try { stillHeld(rec, facts, 'screenshot'); return null; } catch (e) { return fs.promises.unlink(file).catch((u) => { if (!u || u.code !== 'ENOENT') log.warn?.(`[window] ${path.basename(file)}: a revoked grab's image could not be removed (${(u && u.code) || u}) — it stays in ${SHOT_DIR}`); }).then(() => { throw e; }); }
   }
   // ── screenshot (the pixel road's read) ──
-  async function screenshot(handle0, facts) {
+  /** `jpeg` = the caller takes a JPEG where the PNG would be larger than readers of pictures take (the helper's PICTURE_MAX);
+   *  without it the picture is a PNG, whatever its size. `format` in the answer says which it is. */
+  async function screenshot(handle0, facts, { jpeg = false } = {}) {
     const door = plainDoor(handle0, facts, 'screenshot') || await subjectDoor(handle0, facts, 'screenshot', { subjectVerb: true }); // B-dbb4 (r946): the one door — before the desktop record's own early return; r1623: the app's own handle answered synchronously
     const { handle, sub, rec, lease } = door; // the door's one read; the verb's re-asks after its real awaits stay (lane E: never across a revoke)
     if (rec.origin === 'desktop') return desktopScreenshot(rec, facts);
@@ -1935,29 +1951,31 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     const out = path.join(dir, `${rec.id}-${now()}-${process.pid}.png`);
     // lane E (D7): the app's OWN windows composed by root position — never the root (on the xpra rung the root is
     // composited offscreen and grabs black), never AT-SPI bounds (logical px on GTK4, DIP on Chrome)
-    const plan = door.plan || await planFor(rec, sub); // r989 (3): the door's plan, handed on
+    const plan = door.plan || await planFor(rec, sub, heldBy(rec, facts, 'screenshot')); // r989 (3): the door's plan, handed on
     if (plan) {
       const vis = R.visibilityVerdict({ perWindow: capsOf(rec).perWindow, plan });
       if (!vis.ok) { audit({ ...who, verb: 'screenshot', by: 'pixels', ok: false, code: vis.code }); throw namedError(vis.code, vis.why.replace('<handle>', sub != null ? UN.subHandle(rec.id, sub) : rec.id), { handle: sub != null ? UN.subHandle(rec.id, sub) : rec.id }); }
-      let r = await wt.windowShot({ xenv, out, plan, ...helperOpts() });
+      let r = await wt.windowShot({ xenv, out, plan, pngOnly: !jpeg, ...helperOpts() });
       // a window mapped a moment ago may not have drawn yet (a viewer just attached): one short second look before
       // the image is answered as blank — a blank image is SAID (`blank`), never passed off as the window
-      if (r.ok && r.lit === 0) { await sleep(600); const again = await wt.windowShot({ xenv, out, plan, ...helperOpts() }); if (again.ok) r = again; }
+      if (r.ok && r.lit === 0) { await sleep(600); const again = await wt.windowShot({ xenv, out, plan, pngOnly: !jpeg, ...helperOpts() }); if (again.ok) r = again; }
       if (!r.ok) { audit({ ...who, verb: 'screenshot', by: 'pixels', ok: false, code: r.code }); throw namedError(r.code, r.why, { helper: true }); }
       { const lost = heldOrUnlink(rec, facts, out); if (lost) await lost; } // lane E verify: a revoke during the grab ⇒ the image is deleted, never handed over
       const unshown = Array.isArray(plan.unshown) ? plan.unshown : [];
-      audit({ ...who, verb: 'screenshot', by: 'pixels', ok: true, w: r.w, h: r.h, windows: plan.members.length, lit: r.lit, ...(unshown.length ? { unshown: unshown.length } : {}) });
-      return { handle: rec.id, file: out, w: r.w, h: r.h, x: plan.origin.x, y: plan.origin.y, originX: plan.origin.x, originY: plan.origin.y, coords: 'window', scale: Number(rec.scale) || 1, windows: plan.members.length, blank: r.lit === 0, bytes: r.bytes, cropped: true, ...(plan.subject ? { subject: plan.subject } : {}), ...(unshown.length ? { unshown, note: UN.unshownText(unshown, rec.id, { handles: ownsItsDisplay(rec) }) } : {}) };
+      audit({ ...who, verb: 'screenshot', by: 'pixels', ok: true, w: r.w, h: r.h, windows: plan.members.length, lit: r.lit, ...(r.format === 'jpeg' ? { format: 'jpeg' } : {}), ...(unshown.length ? { unshown: unshown.length } : {}) });
+      return { handle: rec.id, file: out, w: r.w, h: r.h, x: plan.origin.x, y: plan.origin.y, originX: plan.origin.x, originY: plan.origin.y, coords: 'window', scale: Number(rec.scale) || 1, windows: plan.members.length, blank: r.lit === 0, bytes: r.bytes, ...formatOf(r), cropped: true, ...(plan.subject ? { subject: plan.subject } : {}), ...(unshown.length ? { unshown, note: UN.unshownText(unshown, rec.id, { handles: ownsItsDisplay(rec) }) } : {}) };
     }
     // no window geometry from the keeper: the display grab, cropped to the last snapshot's frame
     let bounds = null;
     if (lease.refs) for (const e of lease.refs.values()) if ((e.role === 'frame' || e.role === 'window') && e.bounds && e.bounds.w > 0) { bounds = e.bounds; break; }
-    const r = await wt.screenshotDisplay({ xenv, out, bounds, ...helperOpts() });
+    const r = await wt.screenshotDisplay({ xenv, out, bounds, pngOnly: !jpeg, ...helperOpts() });
     if (!r.ok) { audit({ ...who, verb: 'screenshot', by: 'pixels', ok: false, code: r.code }); throw namedError(r.code, r.why, { helper: true }); }
     { const lost = heldOrUnlink(rec, facts, out); if (lost) await lost; }
     audit({ ...who, verb: 'screenshot', by: 'pixels', ok: true, w: r.w, h: r.h });
-    return { handle: rec.id, file: out, w: r.w, h: r.h, x: r.x, y: r.y, originX: r.x, originY: r.y, coords: 'display', scale: Number(rec.scale) || 1, bytes: r.bytes, cropped: !!bounds };
+    return { handle: rec.id, file: out, w: r.w, h: r.h, x: r.x, y: r.y, originX: r.x, originY: r.y, coords: 'display', scale: Number(rec.scale) || 1, bytes: r.bytes, ...formatOf(r), cropped: !!bounds };
   }
+  /** What the file is: a PNG, or (only for a caller that takes one) a JPEG, with the bytes its PNG would have had. */
+  const formatOf = (r) => (r && r.format === 'jpeg' ? { format: 'jpeg', ...(Number(r.pngBytes) > 0 ? { pngBytes: Number(r.pngBytes) } : {}) } : { format: 'png' });
 
   /** P10 — §4.9 column 1 on the user's own display: an Xwayland client's own
    *  pixmap through `x11grab -window_id` (measured readable while the root
@@ -2006,7 +2024,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     const l = leases.get(rec.id);
     const v = leaseView(l);
     return { handle: rec.id, label: rec.label, origin: ORIGIN, form: 'window-live', openSpec: { action: 'openDesktopApp', id: rec.id }, streamPath: `/api/desktop/${rec.id}/stream`, lease: v, mode: modeInfo(rec.id),
-      note: `the user watches ${rec.label} in its Desktop-app window (display ${rec.display}); ${l ? `while you hold it the pane shows "Agent is driving" and their input is not relayed — Take over flips lease.input to 'user' (your verbs are refused window_paused, nothing is injected), Hand back returns it${v && v.input === 'user' ? '; the user is driving it RIGHT NOW' : ''}` : 'nobody holds it, so their input reaches it directly'}${capsOf(rec).perWindow ? '; its pixels exist only while that window is open somewhere (the pixel verbs answer window_not_visible otherwise)' : ''}` };
+      note: `the user watches ${rec.label} in its Desktop-app window (display ${rec.display}); ${l ? `while you hold it the pane shows "Agent is driving" and their input is not relayed — Take over flips lease.input to 'user' (your verbs are refused window_paused, nothing is injected), Hand back returns it${v && v.input === 'user' ? '; the user is driving it RIGHT NOW' : ''}` : 'nobody holds it, so their input reaches it directly'}` };
   }
 
   // ── lane E: THE USER'S SIDE — share / revoke / mode / the request's grant (cookie-authed routes, never an agent) ──

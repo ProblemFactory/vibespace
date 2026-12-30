@@ -81,9 +81,9 @@ ONE door, the browser tool's: `vibespace-browser new <label> --backend
 desktop-app [--url <https://…>] [--keep-profile]`. It answers a handle that you
 already hold (the lease) and that is shared with you (the opener's grant) —
 drive it here with `snapshot` / `click` / `type` / `key` / `screenshot`. It
-opens beside your chat on the client showing it; once the user closes that
-window a pixel verb answers `window_not_visible` — `watch` says how to get it
-back. No CDP, no egress policy (`vibespace-docs browser` §0 (g)). At most 2 per
+opens beside your chat on the client showing it; after the user closes that
+window your verbs work on as before (`watch` says where they can open it
+again). No CDP, no egress policy (`vibespace-docs browser` §0 (g)). At most 2 per
 conversation; `vibespace-window stop <handle>` stops one (only the opener may),
 and they all end with your conversation (the user may keep one open a little
 longer while they use it).
@@ -164,8 +164,8 @@ vibespace-window detach <handle>               drop the lease; the app keeps run
 ```
 
 **The app's other windows (a popup, a sign-in window).** A `screenshot` composes the app's main window and what covers it. Any
-other window of the app that the image does not show — a popup the page opened beside or away from it, one with no pixels
-yet, one beyond a pinned size — is NAMED under the image line, with its title, size, place, why, and **its own handle**
+other window of the app that the image does not show — a popup the page opened beside or away from it, one that is not on
+the display just now, one beyond a pinned size — is NAMED under the image line, with its title, size, place, why, and **its own handle**
 `<handle>.w<hex id>` (`da-pop.w2a00004`). That handle makes ONE window the subject of a call: `screenshot da-pop.w2a00004`
 is that window's own image (its own origin; the CLI says «this image is ONE window of the app»), and `click … --at x,y`,
 `type`, `key` and `scroll` on it act on THAT window's pixels. Keys and text first give that window the X focus (xdotool
@@ -184,7 +184,8 @@ granted app's own windows on a desktop the app owns. Refused by name:
 - `window_subject_pixels` — the tree verbs (`snapshot`, `@refs`) take the app's own handle, never a window's;
 - `window_subject_shared` — on a desktop shared with the user's own windows no window has a handle of its own: use the
   app's own handle, and ask the user about the other windows (they see them in the live view);
-- `window_not_visible` — the window has no pixels yet (nobody shows it): the user's live view shows it;
+- `window_not_visible` — that window is not on the display just now (the app has put it away or is still opening it): try again
+  in a moment;
 - `window_not_ready` — the app is still starting: its windows are listed once it is ready;
 - `window_unshowable` — that window cannot be shown alone (no name, or too small to draw): use the app's own handle;
 - `window_subject_verb` — `attach`, `detach`, `size`, `mode`, `stop` and `watch` take the app's own handle, never a window's.
@@ -351,8 +352,8 @@ Two cases type **keys** instead (audited `by: inject`): in **pixel mode** a
 the window — click the field first (`click --at`), then type; and in tree
 mode, a field that is editable but has no text interface of its own (a web
 page's input field in the user's browser — `states: editable`, no `editable`
-flag) is focused through the tree, then the text is typed as keys. Both need
-the window to be open somewhere (see `window_not_visible`). Text typed as keys
+flag) is focused through the tree, then the text is typed as keys. Both work
+whether or not the user has the window open. Text typed as keys
 is **at most 1500 characters a call** (about 18 s of keystrokes) — split a
 longer text over several calls; a longer one is refused by name. Non-ASCII
 text (Chinese, accented letters) typed as keys needs a UTF-8 locale on the
@@ -454,13 +455,27 @@ counts where the link points), and so is an `--out` that is itself a symbolic
 link or sits in a directory that does not exist (**`out_unusable`**). A
 refused `--out` captures nothing.
 
-**`window_not_visible`** — a window on VibeSpace's xpra display has pixels only
-while somebody has it open (the user's window in VibeSpace). When nobody does,
-`screenshot`, `click --at`, `key`, `scroll` and a typed `type` are refused
-with "nobody has this window open, so it has no pixels — ask the user to open
-it (`vibespace-window watch <handle>` says where), or use the tree". The tree
-verbs (`snapshot`, `click @ref`, `type @ref` into a text field) work without
-anyone looking.
+**A PNG, and now and then a JPEG.** A picture takes 0.2 to 0.3 s. One whose PNG
+would pass 3.75 MB (a photo, a game, a video at full size) comes as a `.jpg`
+instead, because many readers of pictures refuse a larger file; the CLI says so
+and how large the PNG would be. The pixels are where they were, so `--at` works
+on it as on any other. A file you name with `--out` is always a PNG.
+
+**Nobody has to look.** The pixel verbs (`screenshot`, `click --at`, `key`,
+`scroll`, a typed `type`) work from the moment the app has a window, also
+when the user has never opened it in VibeSpace, or has closed it since: your
+first verb puts the window on its private display itself. The user sees nothing
+of that; when they open the window later it is shown whole, at the size of
+their pane (your next screenshot then has that size, so take a new one before
+you use `--at`).
+
+**`window_not_visible`** is therefore rare, and says which of three it is: the
+app has no window yet (just started: try again in a few seconds), the window
+is not on its display just now (the app has put it away itself, to a tray for
+example, or is still opening it), or VibeSpace could not put it there. Nothing
+was done. Try again once; if it stays so, ask the user to open the window
+(`vibespace-window watch <handle>` says where). The tree verbs (`snapshot`,
+`click @ref`, `type @ref` into a text field) ask for no pixels at all.
 
 ### `watch`
 
@@ -538,8 +553,8 @@ ended). Typed text is never recorded — a typed `type` records its length.
   that node; `no_injection_backend` says the display has no injection.
 * `not_exposed` = the user has not shared the window with you (or revoked it):
   ask them; `mode_pixels` = they shared it in pixel mode: use screenshot and
-  the pixel verbs; `window_not_visible` = nobody has the window open: ask the
-  user to open it, or use the tree. None of these is a retry hint.
+  the pixel verbs. Neither is a retry hint. `window_not_visible` = the window
+  is not on its display just now: try again once, then ask the user to open it.
 * `reach_unreadable` = the Task Group store could not be read: try again in a
   moment, once; your lease is kept. `did.partial` beside a refusal = your
   action was stopped part-way (the user took over or revoked, or its own time

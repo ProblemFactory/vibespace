@@ -8,7 +8,8 @@
  * B-dbb4 (the coordinator's r756; userW's report of a sign-in popup a desktop-app Chromium opened, «not followed»): THE APP'S
  * WINDOWS THIS IMAGE DOES NOT SHOW — never a silent stay on the first window. Every NAMED top-level of the app, at least
  * UNSHOWN_MIN_PX on both sides (Chrome's 15×15 helper is no window a person sees), that the plan leaves out or cuts, with WHY:
- * 'unmapped' (no pixels on the display), 'outside' (up-left of the main window and not over it — the origin stays the main's),
+ * 'unmapped' (no pixels on the display: the app took it off itself, or it could not be put there — lane window-frames: one nobody
+ * has looked at yet is mapped before this is asked), 'outside' (up-left of the main window and not over it — the origin stays the main's),
  * 'clipped' (partly beyond the image's box: a pinned size). `rows` = the keeper's windows, `plan` = pixelPlan's answer →
  * `[{id, title, x, y, w, h, why}]` (x / y from the IMAGE's origin, so negative = up-left of it), the largest first, ≤ UNSHOWN_KEEP.
  */
@@ -35,17 +36,17 @@ function unshownOf(rows, plan) {
 const SUB_RE = /^(.+)\.w([0-9a-f]{1,8})$/i;
 function subHandle(handle, id) { return `${String(handle || '')}.w${(Number(id) >>> 0).toString(16)}`; }
 /** …and the agent's words for them: what each is, where, why the image leaves it out, and how to reach it — by ITS OWN handle
- *  (the agent chooses it: its screenshot, --at, keys); an unmapped one has no pixels until the user's live view shows it. */
+ *  (the agent chooses it: its screenshot, --at, keys); an unmapped one has no pixels until the app shows it again. */
 function unshownText(list, handle = '<handle>', { handles = true } = {}) {
   const rows = Array.isArray(list) ? list.filter((u) => u && u.why) : [];
   if (!rows.length) return '';
   const WHY = {
-    unmapped: 'it has no pixels on the display yet (nobody shows it): its handle reaches it once the user\'s live view of the app shows it (`vibespace-window watch ' + handle + '` names where)',
+    unmapped: 'it is not on the display just now (the app has put it away or is still opening it, or it could not be put there): its handle reaches it once it is there',
     outside: 'it sits up-left of the main window without covering it (this image starts at the main window\'s top-left)',
     clipped: 'it reaches beyond this image\'s pinned size',
   };
   // the cure (round wudero5nj, ruled): on a SHARED desktop (a rung that does not own its display) no window has a handle of its own
-  if (!handles) WHY.unmapped = 'it has no pixels on the display yet (nobody shows it) — the user\'s live view of the app shows it (`vibespace-window watch ' + handle + '` names where)';
+  if (!handles) WHY.unmapped = 'it is not on the display just now (the app has put it away or is still opening it, or it could not be put there)';
   const one = (u) => `«${u.title || 'untitled'}» ${u.w}x${u.h} at ${u.x},${u.y} of this image: ${WHY[u.why] || u.why}${handles ? ` — its own handle \`${subHandle(handle, u.id)}\`` : ''}`;
   const tail = handles ? `. A window's own handle makes it the subject: \`vibespace-window screenshot <its handle>\`, then \`click <its handle> --at x,y\` / \`key\` / \`type\` / \`scroll\` on THAT window's pixels (keys and text focus it)` : '. This desktop is shared with the user\'s own windows, so no window of it has a handle of its own: ask the user, who sees them in the live view';
   return `this app has ${rows.length} more window(s) this image does not show — ${rows.map(one).join('; ')}${tail}`;

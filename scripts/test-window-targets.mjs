@@ -97,6 +97,10 @@
 //      relative --out ⇒ VIBESPACE_SESSION_CWD (else that temp dir), ~/.ssh / a home dot-entry / a symlinked `..` into one /
 //      a final-component link / VibeSpace's data dir refused by name BEFORE any request; CONTROL: the old default in a
 //      patched copy writes into the cwd.
+//   §PIC / §DLG (lane window-frames, 2026-12-29, the owner's ask on an agent's report): a program NOBODY HAS LOOKED AT is seen by
+//      its holder — the main's corral mapped (and put around its window) before the plan, only while the lease and the share stand,
+//      never on a display the app does not own; RED = the law before it. ONE PICTURE IS QUICK — the saver asks the library for
+//      level 1, a picture over PICTURE_MAX goes the flat road or as a JPEG (never where the caller named a .png); RED = level 6.
 // No fixed display, no fixed port, no fixed /tmp name (scripts/scratch.mjs).
 // Run: node scripts/test-window-targets.mjs
 import fs from 'node:fs';
@@ -1342,7 +1346,7 @@ console.log('§4 the engine over a fake keeper + the routes');
     {
       const STEP_MS = 2;
       const acts = [], killed = [];
-      let trigger = null, injectMs = 2, a11yUp = true, deskOn = true, injectMode = null, injUp = true, focusNone = false;
+      let trigger = null, injectMs = 2, a11yUp = true, deskOn = true, injectMode = null, injUp = true, focusNone = false, unseen = false;
       const arm = (name) => { if (trigger && !trigger.fired && trigger.at === name) { trigger.fired = true; if (trigger.delayMs) setTimeout(trigger.fire, trigger.delayMs); else trigger.fire(); } };
       const step = async (name) => { arm(name); await sleep(STEP_MS); };
       const snapD = { apps: [], nodes: [{ ref: '@e1', pid: 4242, path: [0], role: 'push button', name: 'Go', actions: ['click'], editable: false, states: [] }, { ref: '@e2', pid: 4242, path: [1], role: 'entry', name: 'Field', actions: [], editable: true, states: ['editable'] }, { ref: '@e3', pid: 4242, path: [2], role: 'entry', name: 'Web field', actions: [], editable: false, states: ['editable'] }], census: { nodes: 3 }, unreadable: [], truncated: false, budget: 400, callTimeoutMs: 1, ms: 1, nodesPerSec: 1 };
@@ -1363,6 +1367,7 @@ console.log('§4 the engine over a fake keeper + the routes');
         probeInputBackends: async () => { await step('probeInputBackends'); return injUp ? { rows: [], injection: { backend: 'xtest' }, ours: true } : { rows: [{ backend: 'xtest', available: false, why: 'xdotool not on PATH (test)' }], injection: null, ours: true }; },
         displayGeometry: async () => ({ ok: false }),
         screenshotDisplay: async ({ out }) => { await step('screenshotDisplay'); fs.writeFileSync(out, 'png'); return { ok: true, w: 10, h: 10, x: 0, y: 0, bytes: 3 }; },
+        showWindows: async ({ frames }) => { acts.push('show-window'); unseen = false; return { ok: true, mapped: frames }; }, // lane window-frames: the corral of a window nobody looked at
         windowShot: async ({ out }) => { await step('windowShot'); fs.writeFileSync(out, 'png'); return { ok: true, w: 10, h: 10, lit: 7, bytes: 3 }; },
         probeScreenCastPortal: async () => { await step('probeScreenCastPortal'); return { ok: false, screenCast: false }; },
         injectClick: injection('click-at'), injectKey: injection('key'), injectScroll: injection('scroll'),
@@ -1377,7 +1382,8 @@ console.log('§4 the engine over a fake keeper + the routes');
       let raceHeld = false;
       const keeperD = { listApps: () => (raceHeld ? [] : [recD]), get: (id) => (!raceHeld && id === recD.id ? recD : null), sessionPids: () => [4242], x11EnvFor: () => ({ DISPLAY: ':98' }), held: () => raceHeld };
       // the app's own windows (the plan the screenshot composes — the xpra rung's road; the grab is the delayed windowShot)
-      const keeperW = { ...keeperD, windows: async () => ({ ok: true, windows: [{ id: 7, title: 'Race', cls: 'race', x: 0, y: 0, w: 10, h: 10, mapped: true }] }) };
+      // lane window-frames: `unseen` = nobody has looked at it (its corral unmapped) — on the xpra rung, the one that keeps a corral
+      const keeperW = { ...keeperD, get: (id) => { const r = keeperD.get(id); return r && unseen ? { ...r, backend: 'xpra' } : r; }, windows: async () => { const w = { id: 7, title: 'Race', cls: 'race', x: 0, y: 0, w: 10, h: 10, mapped: !unseen, frame: 8 }; await step('windows'); return { ok: true, windows: [w] }; } };
       const sessD = new Map([['s1', { agentToken: 'vsst_race', name: 'alpha', backend: 'claude', backendSessionId: 'conv-race' }]]);
       const groupsD = { s1: [] };
       let groupsThrow = false;
@@ -1397,7 +1403,7 @@ console.log('§4 the engine over a fake keeper + the routes');
       const shotsIn = (E) => { const d = path.join(path.dirname(E.auditFile), 'window-shots'); return fs.existsSync(d) ? fs.readdirSync(d).length : 0; };
       /** bring an engine to a known state: the share (session or group row), the mode, the lease, refs from a tree snapshot */
       async function prep(E, { mode = 'auto', via = 'session', refs = false } = {}) {
-        trigger = null; a11yUp = true; injectMs = 2; groupsThrow = false; injectMode = null; injUp = true; focusNone = false;
+        trigger = null; a11yUp = true; injectMs = 2; groupsThrow = false; injectMode = null; injUp = true; focusNone = false; unseen = false;
         E.handback({ handle: 'da-race', viewerId: 'v-race', cause: 'explicit' });
         groupsD.s1 = via === 'group' ? ['task-race'] : [];
         E.grantReach('da-race', via === 'group' ? PG : P);
@@ -1441,6 +1447,9 @@ console.log('§4 the engine over a fake keeper + the routes');
         { name: '…a revoke DURING the focus ⇒ not_exposed, no keys after it (r2 M1)', prep: { mode: 'tree', refs: true }, at: 'focusNode', user: 'revoke', run: (E) => E.act('da-race', fD, { verb: 'type', ref: '@e3', text: 'hello' }), want: (o) => o.code === 'not_exposed' && !o.acts.includes('type-keys') },
         { name: 'screenshot (the display grab): a revoke during the grab ⇒ not_exposed, the image DELETED', prep: { mode: 'pixels' }, at: 'screenshotDisplay', user: 'revoke', run: (E) => E.screenshot('da-race', fD), want: (o) => o.code === 'not_exposed' && o.shotsAfter === o.shotsBefore },
         { name: 'screenshot (the app\'s own windows, a keeper that names them): a revoke during the window grab ⇒ not_exposed, the image DELETED (r2 M1)', engine: 'win', prep: { mode: 'pixels' }, at: 'windowShot', user: 'revoke', run: (E) => E.screenshot('da-race', fD), want: (o) => o.code === 'not_exposed' && o.shotsAfter === o.shotsBefore },
+        { name: 'lane window-frames: a program nobody has looked at — a REVOKE while its window list is read ⇒ not_exposed, NOTHING mapped on its display', engine: 'win', unseen: true, prep: { mode: 'pixels' }, at: 'windows', user: 'revoke', run: (E) => E.screenshot('da-race', fD), want: (o) => o.code === 'not_exposed' && o.acts.length === 0 && o.shotsAfter === o.shotsBefore },
+        { name: 'lane window-frames: …a TAKEOVER while the list is read for a key ⇒ window_paused, nothing mapped, no key', engine: 'win', unseen: true, prep: { mode: 'pixels' }, at: 'windows', user: 'takeover', run: (E) => E.act('da-race', fD, { verb: 'key', chord: 'Return' }), want: (o) => o.code === 'window_paused' && o.acts.length === 0 },
+        { name: 'lane window-frames: …the same on the window\'s OWN handle ⇒ window_paused by that name (never a word about the window list), nothing mapped', engine: 'win', unseen: true, prep: { mode: 'pixels' }, at: 'windows', user: 'takeover', run: (E) => E.screenshot('da-race.w7', fD), want: (o) => o.code === 'window_paused' && o.acts.length === 0 },
         { name: 'screenshot on the user\'s OWN desktop (tier 3): the switch going off during the capture ⇒ desktop_consent_off, the image DELETED (r2 M1)', engine: 'desk', at: 'probeScreenCastPortal', user: 'switch-off', run: (E) => E.screenshot(`dw-${sleeper.pid}`, fD), want: (o) => o.code === 'desktop_consent_off' && o.shotsAfter === o.shotsBefore },
         { name: 'L5: a TAKEOVER 100 ms into a running type CANCELS it — window_paused, did.partial, the child killed, the lease kept', prep: { mode: 'pixels' }, injectMs: 400, at: 'type-keys', delayMs: 100, user: 'takeover', run: (E) => E.act('da-race', fD, { verb: 'type', text: 'a long text the agent is typing' }), want: (o, E) => o.code === 'window_paused' && o.did && o.did.partial === true && o.killed.join() === 'type-keys' && o.acts.join() === 'turn,type-keys' && o.ms < 350 && !!E.leaseOf('da-race') },
         { name: 'L5: a REVOKE 100 ms into a running scroll cancels it — not_exposed, did.partial, the child killed, the lease gone', prep: { mode: 'pixels' }, injectMs: 400, at: 'scroll', delayMs: 100, user: 'revoke', run: (E) => E.act('da-race', fD, { verb: 'scroll', direction: 'down', by: 20 }), want: (o, E) => o.code === 'not_exposed' && o.did && o.did.partial === true && o.killed.join() === 'scroll' && o.ms < 350 && !E.leaseOf('da-race') },
@@ -1456,6 +1465,7 @@ console.log('§4 the engine over a fake keeper + the routes');
         if (leg.a11yDown) a11yUp = false;
         if (leg.noInject) injUp = false;
         if (leg.noFocus) focusNone = true;
+        if (leg.unseen) unseen = true;
         if (leg.injectMs) injectMs = leg.injectMs;
         if (leg.injectMode) injectMode = leg.injectMode;
         const shotsBefore = shotsIn(E);
@@ -1798,12 +1808,12 @@ console.log('§4 the engine over a fake keeper + the routes');
   console.log('\n§6 where a screenshot lands (never the shell\'s cwd, never a credential store)');
   const http = await import('node:http');
   const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000020000000208060000007b1a43ad0000000d4944415478da63f8ffff3f0005fe02fea72b8a4a0000000049454e44ae426082', 'hex');
-  let shots = 0;
+  let shots = 0, answer6 = null; const asked6 = [];
   const stub = http.createServer((req, res) => {
     if (req.method === 'GET' && req.url.startsWith('/api/agent/window/screenshot?')) {
-      shots++;
-      res.writeHead(200, { 'Content-Type': 'image/png', 'X-Window-Shot': JSON.stringify({ handle: 'da-shot', w: 2, h: 2, originX: 0, originY: 0, coords: 'window', scale: 1, blank: false }) });
-      res.end(PNG); return;
+      shots++; asked6.push(req.url);
+      res.writeHead(200, { 'Content-Type': answer6 ? answer6.type : 'image/png', 'X-Window-Shot': JSON.stringify({ handle: 'da-shot', w: 2, h: 2, originX: 0, originY: 0, coords: 'window', scale: 1, blank: false, ...(answer6 ? answer6.meta : {}) }) });
+      res.end(answer6 ? answer6.body : PNG); return;
     }
     res.writeHead(404, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'not here', code: 'not-found' }));
   });
@@ -1856,6 +1866,17 @@ console.log('§4 the engine over a fake keeper + the routes');
   ok(shots === before, `every refused --out was decided BEFORE the request — nothing was captured (${shots - before} request(s))`);
   ok(JSON.stringify(ls(cwd6)) === '[]', 'after every leg the shell\'s cwd is still empty');
 
+  // lane window-frames: a file the command names itself may be a JPEG (a picture too large as a PNG): asked for, named .jpg, said;
+  // one the caller named is asked for as a PNG, and one over the bound is said
+  const askedBefore = asked6.length;
+  answer6 = { type: 'image/jpeg', body: Buffer.from('ffd8ffe000104a464946', 'hex'), meta: { format: 'jpeg', pngBytes: 5311000 } };
+  const j1 = await cli6(CLI6, ['screenshot', 'da-shot']), jPath = j1.stdout.split(' (')[0].trim();
+  answer6 = { type: 'image/png', body: Buffer.concat([PNG, Buffer.alloc(3800000)]), meta: {} };
+  const j2 = await cli6(CLI6, ['screenshot', 'da-shot', '--out', 'big.png'], { VIBESPACE_SESSION_CWD: proj6 });
+  answer6 = null;
+  ok(j1.status === 0 && gateOf(/^da-shot-\d+\.jpg$/.test(path.basename(jPath))) && path.dirname(jPath) === shotDir6 && fs.readFileSync(jPath).subarray(0, 2).toString('hex') === 'ffd8' && verdictOf(/a JPEG: as a PNG it is 5\.3 MB/.test(j1.stdout)), 'a JPEG answer lands as <handle>-<time>.jpg, and the command says why and how large the PNG is', j1.stdout + j1.stderr);
+  ok(j2.status === 0 && gateOf(isPng(path.join(proj6, 'big.png'))) && gateOf(/a PNG of 3\.8 MB: many readers of pictures refuse one of this size/.test(j2.stdout)) && JSON.stringify(asked6.slice(askedBefore).map((u) => /[?&]jpeg=1\b/.test(u))) === '[true,false]', 'a file the caller named is asked for as a PNG and written as one; over the bound that is said, with the way out', { out: j2.stdout + j2.stderr, asked: asked6.slice(askedBefore) });
+
   // CONTROL: the pre-fix default (the shell's cwd) in a patched copy outside the tree — the pins above must be able to fail
   const src6 = fs.readFileSync(CLI6, 'utf8');
   const NEW_DEFAULT = "if (want === undefined) { const sd = ensureShotDir(); return sd.code ? sd : { path: path.join(sd.dir, stamp), fresh: true }; }";
@@ -1890,7 +1911,11 @@ console.log('§DLG an app\'s dialog is part of its window — the plan, the snap
   const pU = R.pixelPlan(unshown);
   ok(pU.members.length === 1 && pU.visible === true, 'unshown: the plan holds the main only (the owner\'s audit: windows 1)', pU);
   ok(JSON.stringify(R.unshownFrames(unshown)) === JSON.stringify([0x20000c]) && R.unshownFrames(shown).length === 0, 'unshownFrames names the dialog\'s corral while the main is mapped — none once it is shown', R.unshownFrames(unshown));
-  ok(R.unshownFrames(unshown.map((w) => ({ ...w, mapped: false }))).length === 0, 'unshownFrames maps nothing while the MAIN is unmapped too (no viewer ever showed the app ⇒ window_not_visible, unchanged)');
+  // lane window-frames (2026-12-29): the MAIN unmapped too — nobody ever looked at the app — is no reason to leave it so any more
+  const never = unshown.map((w) => ({ ...w, mapped: false })), mainFrame = (never.find((w) => w.id === 0x400004) || {}).frame;
+  ok(R.pixelPlan(never).visible === false && Number.isInteger(mainFrame) && JSON.stringify(R.unshownFrames(never)) === JSON.stringify([...new Set([(never.find((w) => w.id === R.pixelPlan(never).main.id) || {}).frame, mainFrame, 0x20000c])]), 'unshownFrames, the captured tree with NOBODY ever having looked: the main window\'s corral and the dialog\'s, the plan\'s main first', { got: R.unshownFrames(never), main: R.pixelPlan(never).main });
+  ok(R.unshownFrames(unshown.map((w) => ({ ...w, mapped: null }))).length === 0, 'unshownFrames maps nothing where the display did not say what is mapped');
+  ok(shown.filter((w) => w.frame).every((w) => w.frameAt === undefined) && DD.parseWininfoTree(fs.readFileSync(path.join(FXD, 'xpra-gtk-open-unshown.tree.txt'), 'utf8')).filter((w) => w.frame).every((w) => ['x', 'y', 'w', 'h'].every((k) => Number.isFinite(w.frameAt[k]))) && JSON.stringify(DD.appWindowRow({ id: 1, name: 'M', x: 0, y: 0, w: 9, h: 9, depth: 2, mapped: false, frame: 2, frameAt: { x: 0, y: 0, w: 5, h: 5 } }).frameAt) === '{"x":0,"y":0,"w":5,"h":5}', 'the display\'s own row names where the corral stands (`frameAt`), and the keeper\'s row carries it');
   // a dialog LEFT of / ABOVE its main: the union's top-left is the origin; --at maps back through it
   const lu = [{ id: 2, title: 'Dlg', cls: 'a', x: 40, y: 10, w: 200, h: 100, mapped: true }, { id: 1, title: 'Main', cls: 'a', x: 100, y: 50, w: 400, h: 300, mapped: true }];
   const pL = R.pixelPlan(lu);
@@ -1956,6 +1981,138 @@ console.log('§DLG an app\'s dialog is part of its window — the plan, the snap
     const audit = fs.readFileSync(EX.auditFile, 'utf8');
     ok(gateOf(/"verb":"show-window"[^\n]*"ok":true/.test(audit)) && verdictOf(/"verb":"key"[^\n]*"focusedBy":"window"/.test(audit)), 'audited: show-window (by window) and the key focusedBy:window', audit.split('\n').filter((l) => /show-window|"key"/.test(l)));
   } catch (e) { fail++; console.error('  ✗ §DLG engine threw:', e.stack || e.message); }
+}
+
+// ── lane window-frames (2026-12-29; an agent's report the owner asked about: right after a program was started, before he had
+// looked at it once, `screenshot` answered window_not_visible) ──────────────────────────────────────────────────────────────
+console.log('§NEV a program nobody has looked at yet is seen by the agent that holds it');
+{
+  const SRCN = fs.readFileSync(require.resolve('../src/server/window-targets-engine.js'), 'utf8');
+  const MUTN = mutantCopies('win-never', repo, { registerExit: true });
+  let nth = 0;
+  /** ONE engine over a fake xpra keeper: a program whose main window (and a dialog of it) stands in an unmapped corral */
+  async function world(M, { rung = 'xpra', mapOk = true, frame = true, share = true, attach = true, big = false } = {}) {
+    const rec = { id: 'da-nev', label: 'Never', exec: 'x', state: 'ready', display: ':95', pids: { app: 4646 }, backend: rung, startedAt: Date.now(), readyAt: Date.now() };
+    let rows = [{ id: 9, title: 'Open', cls: 'a', x: 40, y: 30, w: 300, h: 200, mapped: false, ...(frame ? { frame: 12, frameAt: { x: 40, y: 30, w: 300, h: 200 } } : {}) }, { id: 7, title: 'Main', cls: 'a', x: 0, y: 0, w: 1100, h: 650, mapped: false, ...(frame ? { frame: 11, frameAt: { x: 0, y: 0, w: 500, h: 300 } } : {}) }];
+    const did = [], shots = [];
+    const wtN = { ...WT, probeA11y: async () => ({ ok: false, why: 'no bus (test)' }), displayGeometry: async () => ({ ok: true, w: 4096, h: 2304 }),
+      probeInputBackends: async () => ({ rows: [{ backend: 'xtest', ok: true }], injection: { backend: 'xtest' }, ours: true }), keyboardWindow: async () => ({ ok: false }),
+      showWindows: async ({ frames, fits }) => { did.push({ map: frames, fits }); if (!mapOk) return { ok: false, code: 'inject_failed', why: 'xdotool windowmap failed: Command failed (test)' }; rows = rows.map((w) => (frames.includes(w.frame) ? { ...w, mapped: true } : w)); return { ok: true, mapped: frames }; },
+      windowShot: async ({ out, plan, pngOnly }) => { shots.push({ members: plan.members.map((m) => m.id), pngOnly }); fs.writeFileSync(out, 'png'); return { ok: true, w: plan.w, h: plan.h, lit: 9, bytes: 3, ...(big && !pngOnly ? { format: 'jpeg', pngBytes: 5311000 } : { format: 'png' }) }; },
+      injectKey: async (o) => { did.push({ key: o.chord.xdotool }); return { ok: true, did: { verb: 'key', backend: 'xtest' } }; }, injectClick: async (o) => { did.push({ click: [o.x, o.y] }); return { ok: true, did: { verb: 'click', backend: 'xtest' } }; },
+      injectScroll: async (o) => { did.push({ scroll: o.direction }); return { ok: true, did: { verb: 'scroll', direction: o.direction, by: o.by, backend: 'xtest' } }; }, injectType: async (o) => { if (o.aim) await o.aim(); did.push({ type: o.text }); return { ok: true, did: { verb: 'type', backend: 'xtest' } }; } };
+    const keeper = { listApps: () => [rec], get: (id) => (id === rec.id ? rec : null), sessionPids: () => [4646], x11EnvFor: () => ({ DISPLAY: ':95' }), windows: async () => ({ ok: true, windows: rows.map((w) => ({ ...w })) }) };
+    const sess = new Map([['s1', { agentToken: 'vsst_nev', name: 'alpha', backend: 'claude', backendSessionId: 'conv-nev' }]]), f = { sessionId: 's1', session: sess.get('s1'), browserKey: null, name: 'alpha' };
+    const E = M.create({ keeper, dataDir: path.join(dir, `never-${++nth}`), env: () => ({}), activeSessions: sess, wt: wtN, bins: { xdotool: '/bin/true' }, log: { warn() { }, log() { } }, groupsOf: () => [], modeProbeMs: 0 });
+    if (share) { E.grantReach(rec.id, { kind: 'session', id: 's1' }); E.setShareMode(rec.id, 'pixels'); if (attach) E.attach(rec.id, f); }
+    const ask = async (fn) => { did.length = 0; try { return { r: await fn(E, f), did: [...did] }; } catch (e) { return { code: e.code, why: e.message, did: [...did] }; } };
+    return { E, f, did, shots, ask };
+  }
+  const J = JSON.stringify, MAPS = { map: [11, 12], fits: [{ frame: 11, id: 7, w: 1100, h: 650, inset: false }] };
+  const VERBS = { screenshot: (E, f) => E.screenshot('da-nev', f), 'click --at': (E, f) => E.act('da-nev', f, { verb: 'click', at: '1000,600' }), key: (E, f) => E.act('da-nev', f, { verb: 'key', chord: 'Return' }), scroll: (E, f) => E.act('da-nev', f, { verb: 'scroll', direction: 'down' }), 'type (keys)': (E, f) => E.act('da-nev', f, { verb: 'type', text: 'hello' }), 'screenshot of its dialog\'s own handle': (E, f) => E.screenshot('da-nev.w9', f) };
+  const seenBy = async (M) => { const out = {}; for (const [name, run] of Object.entries(VERBS)) { const w = await world(M); const a = await w.ask(run); out[name] = { code: a.code || null, first: J(a.did[0]), then: a.did.length, windows: a.r && a.r.windows, shot: w.shots[0] || null, second: (await w.ask(run)).did.filter((x) => x.map).length }; w.E.shutdown(); } return out; };
+  const good = (o) => Object.entries(o).filter(([name, x]) => x.code !== null || x.first !== J(MAPS) || x.second !== 0 || (/screenshot/.test(name) ? x.then !== 1 : x.then !== 2)).map(([name]) => name);
+  try {
+    const seen = await seenBy(ENGINE);
+    ok(good(seen).length === 0 && seen.screenshot.windows === 2 && J(seen.screenshot.shot.members) === '[7,9]' && J(seen['screenshot of its dialog\'s own handle'].shot.members) === '[9]', `every pixel verb of the holder (${Object.keys(VERBS).join(', ')}) puts a program nobody has looked at on its display FIRST — the main's corral, sized to its window, and the dialog's — then does its own; the next verb maps nothing again`, seen);
+    // RED: the law before (nothing mapped while the main window is not) — every verb is refused
+    const RO = MUTN.write('src/window-reach.js', anchored(fs.readFileSync(require.resolve('../src/window-reach.js'), 'utf8'), 'if (!plan.ok || plan.visible === null) return [];', 'if (!plan.ok || plan.visible !== true) return [];', 'the law before'), 'old-law');
+    const Mold = require(MUTN.write('src/server/window-targets-engine.js', anchored(SRCN, "const R = require('../window-reach'); // lane E", `const R = require(${J(RO)}); // lane E`, 'the engine over the law before'), 'old-law'));
+    const old = await seenBy(Mold);
+    ok(good(old).length === Object.keys(VERBS).length && Object.values(old).every((x) => x.code === 'window_not_visible' && x.then === 0), 'RED CONTROL: the engine over the law before it refuses each of them window_not_visible, nothing mapped', old);
+    // who may not: nobody's lease, no share — judged before, as today
+    const w1 = await world(ENGINE, { attach: false }), w2 = await world(ENGINE, { share: false });
+    const n1 = await w1.ask(VERBS.screenshot), n2 = await w2.ask(VERBS.screenshot);
+    ok(n1.code === 'not_attached' && n2.code === 'not_exposed' && n1.did.length === 0 && n2.did.length === 0, 'a caller that does not hold it (not_attached), or that it is not shared with (not_exposed), maps nothing', { n1, n2 });
+    // a display the app does not own, and a rung that keeps no corral, are never touched
+    const w3 = await world(ENGINE, { rung: 'desktop-singleton' }), n3 = await w3.ask(VERBS.screenshot);
+    const Mshared = require(MUTN.write('src/server/window-targets-engine.js', anchored(SRCN, 'capsOf(rec).perWindow && ownsItsDisplay(rec) ? R.unshownFrames(r.windows) : []', 'ownsItsDisplay(rec) || true ? R.unshownFrames(r.windows) : []', 'the guard of the display'), 'any-display'));
+    const w4 = await world(Mshared, { rung: 'desktop-singleton' }), n4 = await w4.ask(VERBS.screenshot);
+    ok(n3.did.length === 0 && n4.did.length === 1, 'on the person\'s shared Desktop nothing is ever mapped; RED CONTROL: without that guard it would be', { n3, n4 });
+    // what stays refused, each in words that say which and what to do
+    const w5 = await world(ENGINE, { mapOk: false }), n5 = await w5.ask(VERBS.key), w6 = await world(ENGINE, { frame: false }), n6 = await w6.ask(VERBS.key);
+    ok(n5.code === 'window_not_visible' && gateOf(/could not put it there \(xdotool windowmap failed/.test(n5.why)) && n5.did.length === 1 && n6.code === 'window_not_visible' && gateOf(/not on its display just now \(the app has put it away itself/.test(n6.why)) && n6.did.length === 0 && gateOf(/`vibespace-window watch da-nev`/.test(n5.why)) && verdictOf(/`vibespace-window watch da-nev`/.test(n6.why)), 'still refused window_not_visible, no key sent: the mapping FAILED (said with its reason), and a window the app itself took away (no corral)', { n5, n6 });
+    await w5.E.auditWritten();
+    ok(verdictOf(/"verb":"show-window"[^\n]*"ok":false[^\n]*"code":"inject_failed"/.test(fs.readFileSync(w5.E.auditFile, 'utf8'))), 'a mapping that failed is an audit line, by its code');
+    for (const w of [w1, w2, w3, w4, w5, w6]) w.E.shutdown();
+    // THROUGH THE REAL ROUTE: a picture too large as a PNG comes as a JPEG only to a caller that asked for one, and says so
+    {
+      const w7 = await world(ENGINE, { big: true }), appN = require('express')(); ROUTES.setup({ engine: w7.E }); appN.use(ROUTES.router);
+      const srvN = await new Promise((res) => { const s0 = appN.listen(0, '127.0.0.1', () => res(s0)); });
+      const got = []; for (const q of ['', '&jpeg=1']) { const r = await fetch(`http://127.0.0.1:${srvN.address().port}/api/agent/window/screenshot?handle=da-nev${q}`, { headers: { Authorization: 'Bearer vsst_nev' } }); const m = JSON.parse(r.headers.get('x-window-shot') || '{}'); got.push([r.status, r.headers.get('content-type'), m.format || null, m.pngBytes || null, m.w, m.windows]); await r.arrayBuffer(); }
+      await new Promise((r) => srvN.close(r)); w7.E.shutdown();
+      ok(J(got) === J([[200, 'image/png', null, null, 1100, 2], [200, 'image/jpeg', 'jpeg', 5311000, 1100, 2]]) && J(w7.shots.map((x) => x.pngOnly)) === '[true,false]', 'the route: image/png for whoever does not ask (an older command too), with jpeg=1 image/jpeg and the PNG\'s size in the header', { got, shots: w7.shots });
+    }
+    // the real primitive's one command line: the corral around its window, then the map
+    const rec7 = path.join(dir, 'xdo-args.txt'), xdo = path.join(dir, 'xdo-args.sh'); fs.writeFileSync(xdo, `#!/bin/sh\necho "$@" >> '${rec7}'\n`); fs.chmodSync(xdo, 0o755);
+    const m1 = await WT.showWindows({ bins: { xdotool: xdo }, xenv: { PATH: process.env.PATH }, frames: [11, 12, 13], fits: [{ frame: 11, id: 7, w: 1100, h: 650, inset: false }, { frame: 12, id: 9, w: 300, h: 200, inset: true }, { frame: 99, id: 1, w: 5, h: 5 }, { frame: 13, id: 'x; rm', w: 5, h: 5 }] });
+    ok(gateOf(m1.ok) && fs.readFileSync(rec7, 'utf8') === 'windowsize 11 1100 650 windowmap 11 windowmove 9 0 0 windowsize 12 300 200 windowmap 12 windowmap 13\n', 'showWindows: ONE xdotool — each corral put around its window, then mapped; a fit of another corral, or one that is no number, is no argument', fs.readFileSync(rec7, 'utf8'));
+  } catch (e) { fail++; console.error('  ✗ §NEV threw:', e.stack || e.message); }
+  for (const r of copiesCensus(MUTN.files, MUTN.dir, repo, { minCopies: 3 })) ok(verdictOf(r.pass), '§NEV tree: ' + r.name, r.pass ? undefined : r.detail);
+}
+
+// ── lane window-frames: ONE PICTURE IS QUICK — the helper's one saver (src/window-targets-helper.py `picture_of`), over a stand-in
+// for the picture library that writes down what it was asked (a machine without the library judges the same rules; the real one:
+// test-window-dialog ④). Times are measured, never asserted: the level asked of the library is the fact.
+console.log('§PIC one picture is quick, and small enough for a reader');
+{
+  const zlib = await import('node:zlib');
+  const HELPER = path.join(repo, 'src', 'window-targets-helper.py');
+  const DRIVER = `
+import sys, json, types, base64
+asked = []
+class PB:
+    def __init__(s, px, w, h, n, stride=None): s.px, s.w, s.h, s.n, s.stride = px, w, h, n, stride or w * n
+    get_width = lambda s: s.w
+    get_height = lambda s: s.h
+    get_rowstride = lambda s: s.stride
+    get_n_channels = lambda s: s.n
+    get_pixels = lambda s: s.px
+    def save_to_bufferv(s, kind, keys, vals):
+        asked.append([kind, list(keys), list(vals), s.n])
+        if kind == 'jpeg' and SIZES.get('jpeg') is None: raise RuntimeError('no jpeg here')
+        size = SIZES['jpeg'][vals[0]] if kind == 'jpeg' else SIZES['png'][vals[0]]
+        return True, (kind[0] * size).encode()
+gi = types.ModuleType('gi'); gi.require_version = lambda *a: None
+repo = types.ModuleType('gi.repository'); repo.Atspi = object()
+repo.GLib = types.SimpleNamespace(Bytes=types.SimpleNamespace(new=lambda b: b))
+repo.GdkPixbuf = types.SimpleNamespace(Colorspace=types.SimpleNamespace(RGB=0), Pixbuf=types.SimpleNamespace(new_from_bytes=lambda b, c, a, bits, w, h, st: PB(b, w, h, 4 if a else 3, st)))
+gi.repository = repo; sys.modules['gi'] = gi; sys.modules['gi.repository'] = repo
+m = {'__name__': 'helper'}; exec(compile(open(sys.argv[1]).read(), 'helper', 'exec'), m)
+flat = b''.join(bytes([x // 8 * 8 % 256, y % 4 * 60, 90, 255]) for y in range(64) for x in range(60)); pad = b''.join(flat[y * 240:y * 240 + 240] + b'pads' for y in range(64))
+import random; random.seed(3); noise = bytes(random.randrange(256) for _ in range(60 * 64 * 4))
+out = {}
+for name, px, stride, sizes, most, only in (
+    ('small', flat, 240, {'png': {'1': 900, '6': 90}}, 1000, False),
+    ('flat, too large', pad, 244, {'png': {'1': 5000, '6': 90}}, 4000, False),
+    ('flat, too large, a named png', pad, 244, {'png': {'1': 5000, '6': 90}}, 4000, True),
+    ('noisy, too large', noise, 240, {'png': {'1': 50000, '6': 40000}, 'jpeg': {'90': 800, '75': 500, '50': 300}}, 1000, False),
+    ('noisy, a second quality', noise, 240, {'png': {'1': 50000, '6': 40000}, 'jpeg': {'90': 1800, '75': 900, '50': 300}}, 1000, False),
+    ('noisy, a named png', noise, 240, {'png': {'1': 50000, '6': 40000}, 'jpeg': {'90': 800}}, 1000, True),
+    ('noisy, no jpeg on the machine', noise, 240, {'png': {'1': 50000, '6': 40000}, 'jpeg': None}, 1000, False)):
+    SIZES = sizes; asked.clear()
+    f, d, was = m['picture_of'](PB(px, 60, 64, 4, stride), only, most)
+    out[name] = {'format': f, 'bytes': len(d), 'was': was, 'asked': [[a[0], a[2][0], a[3]] for a in asked], **({'data': base64.b64encode(d).decode()} if d[:4] == b'\\x89PNG' else {})}
+print(json.dumps({'most': m['PICTURE_MAX'], 'out': out, 'flat': base64.b64encode(b''.join(flat[i:i + 3] for i in range(0, len(flat), 4))).decode()}))
+`;
+  const drive = async (file) => { const r = await run('python3', ['-c', DRIVER, file], { PATH: process.env.PATH }, 20000); try { return JSON.parse(r.stdout); } catch { return { err: (r.stderr || (r.err && r.err.message) || '').slice(-400) }; } };
+  /** a PNG's own pixels: eight bits, RGB, no interlace, every row with filter 0 */
+  const rgbOf = (buf) => { const cs = {}; for (let i = 8; i < buf.length;) { const n = buf.readUInt32BE(i), k = buf.toString('latin1', i + 4, i + 8); (cs[k] ||= []).push(buf.subarray(i + 8, i + 8 + n)); if (zlib.crc32 && zlib.crc32(buf.subarray(i + 4, i + 8 + n)) !== buf.readUInt32BE(i + 8 + n)) return null; i += 12 + n; } const w = cs.IHDR[0].readUInt32BE(0), h = cs.IHDR[0].readUInt32BE(4), raw = zlib.inflateSync(Buffer.concat(cs.IDAT)), rows = []; for (let y = 0; y < h; y++) { if (raw[y * (w * 3 + 1)] !== 0) return null; rows.push(raw.subarray(y * (w * 3 + 1) + 1, (y + 1) * (w * 3 + 1))); } return { w, h, kind: [...cs.IHDR[0].subarray(8)].join(), px: Buffer.concat(rows) }; };
+  if ((await run('python3', ['-c', 'pass'])).err) skip('§PIC python3 is not on this machine');
+  else {
+    const p = await drive(HELPER), o = p.out || {};
+    const roads = (x) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, `${v.format} ${v.asked.map((a) => `${a[0]}${a[1]}/${a[2]}`).join(' ')}`]));
+    const WANT = { small: 'png png1/4', 'flat, too large': 'png png1/4', 'flat, too large, a named png': 'png png1/4', 'noisy, too large': 'jpeg png1/4 jpeg90/3', 'noisy, a second quality': 'jpeg png1/4 jpeg90/3 jpeg75/3', 'noisy, a named png': 'png png1/4', 'noisy, no jpeg on the machine': 'png png1/4 jpeg90/3' };
+    ok(!p.err && JSON.stringify(roads(o)) === JSON.stringify(WANT), 'the roads: every picture is asked of the library at LEVEL 1 and never at a slower one; over the bound a flat one is written without filters (no call), a noisy one as a JPEG of its RGB, at the first quality that fits; a named .png and a machine with no JPEG keep the PNG', p.err || roads(o));
+    ok(!p.err && o.small.bytes === 900 && o['noisy, too large'].bytes === 800 && o['noisy, too large'].was > 4000 && o['noisy, a second quality'].bytes === 900 && o['noisy, a named png'].bytes > 1000 && o['noisy, no jpeg on the machine'].bytes > 1000 && o.small.was === null, 'the sizes: under the bound where there is a road, the size as a PNG said beside a JPEG, nothing lost where there is none', o);
+    const back = !p.err && [o['flat, too large'], o['flat, too large, a named png']].map((x) => (x.data ? rgbOf(Buffer.from(x.data, 'base64')) : null));
+    ok(!!back && back.every((b) => !!b && b.w === 60 && b.h === 64 && b.kind === '8,2,0,0,0' && b.px.equals(Buffer.from(p.flat, 'base64'))) && o['flat, too large'].bytes <= 4000, `the flat road is a whole PNG with the very same pixels (${o['flat, too large'] && o['flat, too large'].bytes} bytes, its rows' padding and alpha left out)`, back);
+    const slow = path.join(dir, 'helper-slow.py'); fs.writeFileSync(slow, anchored(fs.readFileSync(HELPER, 'utf8'), 'pb.save_to_bufferv("png", ["compression"], ["1"])', 'pb.save_to_bufferv("png", ["compression"], ["6"])', 'the slow level'));
+    const ps = await drive(slow);
+    ok(!ps.err && JSON.stringify(roads(ps.out)) !== JSON.stringify(WANT) && roads(ps.out).small === 'png png6/4', 'RED CONTROL: a saver at the library\'s usual level is red here by the level it asked', ps.err || roads(ps.out));
+    const HSRC = fs.readFileSync(HELPER, 'utf8'), cliMax = Number((/const PICTURE_MAX = (\d+);/.exec(fs.readFileSync(path.join(repo, 'data/bin/vibespace-window'), 'utf8')) || [])[1]);
+    ok(p.most === 3750000 && cliMax === p.most && !/\.savev\(/.test(HSRC) && (HSRC.match(/write_picture\((?:pb|canvas), out, bool\(req\.get\("pngOnly"\)\)\)/g) || []).length === 2, 'ONE bound (5 MB as base64 text), the command\'s mirror the same; both pictures of the helper go through the one saver and nothing else writes one', { helper: p.most, cli: cliMax });
+  }
 }
 
 for (const c of children) endOwn(c, nameOf(c), 'SIGTERM');

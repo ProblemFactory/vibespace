@@ -759,9 +759,9 @@ function seamlessWindows(rows) {
   return (rows || []).filter((w) => w && !(typeof w.name === 'string' && /^Xpra(-CorralWindow-|$)/.test(w.name)) && w.w > 1 && w.h > 1 && (w.cls || w.instance || w.name));
 }
 /** One display row as the desktop keeper's `windows(id)` answers it (lane desktop-x-seat-browser r3: ONE mapping — the keeper's
- *  route and the suites that drive the real row path read the same): depth 1 = a top-level (P8-2 x4); frame = its xpra corral. */
+ *  route and the suites that drive the real row path read the same): depth 1 = a top-level (P8-2 x4); frame = its xpra corral, frameAt = where that is. */
 function appWindowRow(w) {
-  return { id: w.id, title: w.name, cls: w.cls, instance: w.instance, x: w.x, y: w.y, w: w.w, h: w.h, mapped: w.mapped, depth: w.depth == null ? null : w.depth, ...(w.frame ? { frame: w.frame } : {}) };
+  return { id: w.id, title: w.name, cls: w.cls, instance: w.instance, x: w.x, y: w.y, w: w.w, h: w.h, mapped: w.mapped, depth: w.depth == null ? null : w.depth, ...(w.frame ? { frame: w.frame, ...(w.frameAt ? { frameAt: w.frameAt } : {}) } : {}) };
 }
 
 /** A light window manager when one is present (xfwm4 preferred, else
@@ -1314,9 +1314,10 @@ function parseWininfoTree(text) {
     const depth = Math.max(1, Math.round((h[1].length - 2) / 3));
     const row = { id: parseInt(h[2], 16), name: wininfoName(c ? c[1] : body), instance: (c && c[2]) || null, cls: (c && c[3]) || null, w: +g[1], h: +g[2], x: +g[5], y: +g[6], depth };
     // `frame` = the xpra corral holding this client (lane window-dialog-member, MEASURED): a dialog an app opens while no
-    // viewer is attached stays inside an UNMAPPED corral — the app's tree says "showing", X has no pixels for it
+    // viewer is attached stays inside an UNMAPPED corral — the app's tree says "showing", X has no pixels for it. `frameAt` = the
+    // corral's own place and size: one that is unmapped does not follow its window (lane window-frames, MEASURED on xpra 6.5.4)
     if (depth === 1) top = row;
-    else if (depth === 2 && top && typeof top.name === 'string' && top.name.startsWith('Xpra-CorralWindow-')) row.frame = top.id;
+    else if (depth === 2 && top && typeof top.name === 'string' && top.name.startsWith('Xpra-CorralWindow-')) { row.frame = top.id; row.frameAt = { x: top.x, y: top.y, w: top.w, h: top.h }; }
     rows.push(row);
   }
   return rows;

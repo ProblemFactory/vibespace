@@ -99,7 +99,7 @@ const backendById = (id, table = DISPLAY_BACKENDS) => table.find((b) => b.id ===
  *  this file asks `capsOf(rec)` (the server) or the record's served `caps` (the client) — never a rung id or a stream kind:
  *    scales       — an app renders at a HiDPI scale: GDK_SCALE knobs at launch, the Scale ▸ chip / menu / relaunch, the launch dialog's default scale
  *    crispText    — the rung's server writes the display's font dpi from the viewer's screen (the keeper waits for that write before the app starts; the backend chip says text stays crisp)
- *    perWindow    — each app window is its own picture: the window census drops the server's wrappers, a window is mapped only while a viewer watches (a pixel verb needs it mapped, the ✕ asks the app's window), its title is read from X
+ *    perWindow    — each app window is its own picture: the window census drops the server's wrappers, a window stands unmapped until a viewer comes or its holder's pixel verb maps it (window-reach unshownFrames; the ✕ asks the app's window), its title is read from X
  *    seamless     — the per-app "Show window frame" choice (the app's own header bar the VibeSpace frame folds around)
  *    satellites   — the app's other top-levels open as VibeSpace windows of their own, bound to the main view
  *    geometry     — a window's picture is a part of a larger display: a window point is clamped to the display's root size

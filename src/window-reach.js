@@ -55,10 +55,11 @@
  * with a class/name — stable while popups come and go), so `--at x,y` is a
  * pixel of THAT image: the engine adds the origin at act time. AT-SPI bounds
  * are never click coordinates (GTK4 reports every node at 0,0 in logical px,
- * Chrome's frame in DIP). On the xpra rung a window nobody is viewing is
- * UNMAPPED (no client ⇒ IsUnviewable): its pixels are black and XTEST input
- * is silently lost — every pixel verb there is refused `window_not_visible`
- * instead of a false success.
+ * Chrome's frame in DIP). On the xpra rung a window nobody has looked at yet
+ * stands UNMAPPED inside its corral (IsUnviewable: black pixels, XTEST input
+ * silently lost). Lane window-frames (2026-12-29, the owner's ask): the holder's
+ * pixel verb maps that corral itself (`unshownFrames`), as an attaching viewer
+ * would; `window_not_visible` is left for a window that is not there at all.
  *
  * Lane E verify r2 (2026-09-25): `reach_unreadable` — a caller whose Task Group membership could not be READ is never
  * exposed by a guess nor read as revoked (`reachFor`'s `unreadable`); `principalsNow` reads the launcher's remembered
@@ -473,14 +474,32 @@ function pixelPlan(windows, { pin = null } = {}) {
 /**
  * Lane window-dialog-member (MEASURED on xpra 6.5.4): a top-level the app maps while NO viewer is attached stays inside an
  * unmapped xpra corral — the app's tree says the dialog is showing, X has no pixels for it and keys never reach it. The
- * corrals to map (what an attaching viewer's map-window would do) — only while the main window itself is mapped (no viewer
- * ever showed the app ⇒ `window_not_visible`, unchanged). `rows` = the keeper's windows (a `frame` = its corral).
+ * corrals to map (what an attaching viewer's map-window would do). `rows` = the keeper's windows (a `frame` = its corral).
+ * Lane window-frames (2026-12-29; an agent's report: right after a start, before anybody looked, no picture): the MAIN
+ * window's own corral too, first in the list — a program nobody has opened yet stands in one, whole and drawn as soon as it
+ * is mapped (MEASURED on xpra 6.5.4: lit within 170 ms, a key and a click land; a viewer that comes later hides and maps it
+ * again itself and shows it whole at its pane's size; after it left the window stays mapped, as after any viewer). Never when
+ * the display did not say what is mapped (`visible` null): what is not known is not touched. An app that took its window off
+ * itself (closed to a tray) has no corral, so it is no row here.
  */
 function unshownFrames(rows) {
   const list = Array.isArray(rows) ? rows : [];
   const plan = pixelPlan(list);
-  if (!plan.ok || plan.visible !== true) return [];
-  return [...new Set(list.filter((w) => w && w.mapped === false && Number.isInteger(w.frame) && w.frame > 0 && Number(w.w) > 1 && Number(w.h) > 1 && (w.cls || w.instance || w.title || w.name)).map((w) => w.frame))];
+  if (!plan.ok || plan.visible === null) return [];
+  const own = list.filter((w) => w && w.mapped === false && Number.isInteger(w.frame) && w.frame > 0 && Number(w.w) > 1 && Number(w.h) > 1 && (w.cls || w.instance || w.title || w.name));
+  return [...new Set([...own.filter((w) => w.id === plan.main.id), ...own].map((w) => w.frame))];
+}
+/**
+ * Lane window-frames: AN UNMAPPED CORRAL DOES NOT FOLLOW ITS WINDOW (MEASURED on xpra 6.5.4: a program that sized itself 1100x650
+ * before anybody looked stood in a corral of 500x300; mapped so, the picture was whole and a click at 1000,600 was answered
+ * «clicked» and lost). Of the corrals about to be mapped, those that do not stand around their window: `[{frame, id, w, h,
+ * inset}]` — the corral takes the window's size, and with `inset` (the window moved inside it) the window goes to its corner.
+ */
+function corralFits(rows, frames) {
+  const want = new Set(Array.isArray(frames) ? frames : []);
+  return (Array.isArray(rows) ? rows : []).filter((w) => w && want.has(w.frame) && w.frameAt && [w.x, w.y, w.w, w.h, w.frameAt.x, w.frameAt.y, w.frameAt.w, w.frameAt.h].every((n) => Number.isFinite(Number(n))))
+    .map((w) => ({ frame: w.frame, id: w.id, w: Number(w.w), h: Number(w.h), inset: Number(w.x) !== Number(w.frameAt.x) || Number(w.y) !== Number(w.frameAt.y), sized: Number(w.w) !== Number(w.frameAt.w) || Number(w.h) !== Number(w.frameAt.h) }))
+    .filter((f) => f.inset || f.sized).map(({ sized, ...f }) => f);
 }
 /**
  * The X window that holds an accessibility node (a dialog's tree node → its top-level): the window whose size equals the
@@ -500,13 +519,17 @@ function windowOfNode(node, windows) {
 }
 /**
  * May a PIXEL verb (screenshot / click --at / key / scroll / an injected type) run on this window? Whole-display
- * rungs (vnc-display) always have pixels; on a PER-WINDOW rung (xpra — the row's `perWindow` cell) the main window must be MAPPED — with no client attached
- * it is not, its grab is black and XTEST input is silently lost. `plan` = pixelPlan's answer or null (unknown ⇒ ok).
+ * rungs (vnc-display) always have pixels; on a PER-WINDOW rung (xpra — the row's `perWindow` cell) the main window must be
+ * MAPPED, else its grab is black and XTEST input is silently lost. `plan` = pixelPlan's answer or null (unknown ⇒ ok), read
+ * AFTER the engine mapped what nobody had looked at (lane window-frames); `plan.show` = what that mapping answered, when it was
+ * tried ({ok, why}). So this refuses two things only, each with what to do: no window yet, and a window that is not there.
  */
+const NOT_VISIBLE_THEN = 'ask the user to open it (`vibespace-window watch <handle>` says where), or use the tree (snapshot, @refs) if it has one';
 function visibilityVerdict({ perWindow = false, plan = null } = {}) {
   if (!perWindow || !plan) return { ok: true, code: null, why: null };
-  if (!plan.ok) return refuse('window_not_visible', `${plan.why || 'the app has no window'} — nothing to read or act on in pixels yet`);
-  if (plan.visible === false) return refuse('window_not_visible', 'nobody has this window open, so it has no pixels (a click or a key would be lost) — ask the user to open it (`vibespace-window watch <handle>` says where), or use the tree');
+  if (!plan.ok) return refuse('window_not_visible', `${plan.why || 'the app has no window'} — nothing to read or act on in pixels yet. An app that has just been started shows one in a few seconds: try again then; if it stays so, ${NOT_VISIBLE_THEN}`);
+  if (plan.visible === false && plan.show && plan.show.ok === false) return refuse('window_not_visible', `this window is not on its display, and VibeSpace could not put it there (${String(plan.show.why || 'no reason given').slice(0, 160)}): it has no pixels, and a click or a key would be lost. Nothing was done — try again once; if it stays so, ${NOT_VISIBLE_THEN}`);
+  if (plan.visible === false) return refuse('window_not_visible', `this window is not on its display just now (the app has put it away itself, or is still opening it): it has no pixels, and a click or a key would be lost. Nothing was done — try again in a moment; if it stays so, ${NOT_VISIBLE_THEN}`);
   return { ok: true, code: null, why: null };
 }
 /** A point of the screenshot image (window coordinates) → the display point, or a refusal (outside the image / the display). */
@@ -707,6 +730,7 @@ function normShare(share) {
 module.exports = {
   pointOnDisplay,
   unshownFrames, windowOfNode, // lane window-dialog-member
+  corralFits, // lane window-frames
   LEVELS, RANK, PRINCIPAL_KINDS, EVERYONE_ID, GRANT_ORIGINS, MODES, RESOLVED_MODES, REFUSALS, refuse, PIXELS_SENTENCE, NOT_EXPOSED_SENTENCE, REACH_UNREADABLE_SENTENCE, REACH_UNREAD_BOUND_SENTENCE, EXCEPTED_SENTENCE, NOTE_MAX, CONTAINER_ROLES, TREE_VERBS,
   standsFor, byRecord, byLocks, openIn, holdsOpen, saysFor, nobodyOf, goneOn, windowNames, idOk, answeredIn, headOf, // row B-0848: src/window-standing.js hands them on
   sessionKeyOf, callerKeys, normPrincipal, principalKey, sessionKeyNow,

@@ -19,7 +19,7 @@
 //      verbGate over modes × resolutions × verbs × refs (pixels refuses snapshot / click @ref / type @ref by the
 //      owner's sentence; tree allows everything; auto probes, then follows its resolution);
 //   §6 THE PIXEL ROAD: the plan (main = the largest named window, origin its top-left, the image to the union's
-//      right/bottom, unmapped helpers left out), the visibility verdict (xpra + unmapped ⇒ window_not_visible;
+//      right/bottom, unmapped helpers left out), the visibility verdict (xpra + not on its display ⇒ window_not_visible, in words that say why;
 //      whole-display rungs always visible), mapPoint (inside ⇒ the display point; outside the image or off the
 //      display ⇒ outside_window) — fixtures from the lane-E measurement (calculator 720x1232 at 0,0 on scale 2;
 //      Chrome 2018x2264 at 20,20 beside its 20x20 leader and a -100,-100 10x10 helper);
@@ -278,7 +278,11 @@ console.log('§6 THE PIXEL ROAD — plan, visibility, points (fixtures from the 
   const p0 = R.pixelPlan(calc);
   ok(gateOf(p0.ok) && p0.main.id === 4194309 && p0.origin.x === 0 && p0.w === 720 && p0.h === 1232 && p0.visible === false, 'the calculator at scale 2 with NO viewer: one window 720x1232 at 0,0, visible=false (xpra unmapped it)');
   const v0 = R.visibilityVerdict({ perWindow: true, plan: p0 });
-  ok(!v0.ok && v0.code === 'window_not_visible' && verdictOf(/nobody has this window open/.test(v0.why)), 'xpra + unmapped ⇒ window_not_visible (a click would be a silent no-op, a grab black)');
+  // lane window-frames (2026-12-29): the engine maps what nobody has looked at BEFORE it asks this, so an unmapped main here is one
+  // that is not there — the words say which, that nothing was done, and what to do; never again «nobody has this window open»
+  ok(!v0.ok && v0.code === 'window_not_visible' && gateOf(/^this window is not on its display just now \(the app has put it away itself, or is still opening it\)/.test(v0.why)) && gateOf(/Nothing was done — try again in a moment/.test(v0.why)) && gateOf(/vibespace-window watch <handle>/.test(v0.why)) && !/nobody has this window open/.test(v0.why), 'xpra + not on its display ⇒ window_not_visible (a click would be a silent no-op, a grab black), said as what it is', v0.why);
+  const vF = R.visibilityVerdict({ perWindow: true, plan: { ...p0, show: { ok: false, why: 'xdotool not on PATH' } } }), vM = R.visibilityVerdict({ perWindow: true, plan: { ...p0, show: { ok: true, why: null } } });
+  ok(!vF.ok && vF.code === 'window_not_visible' && gateOf(/VibeSpace could not put it there \(xdotool not on PATH\)/.test(vF.why)) && gateOf(/try again once/.test(vF.why)) && vM.why === v0.why, 'a mapping that FAILED is said with its reason; one that answered ok and left the window away reads as the window not there', { vF, vM });
   ok(gateOf(R.visibilityVerdict({ perWindow: false, plan: p0 }).ok) && verdictOf(R.visibilityVerdict({ perWindow: true, plan: null }).ok), 'a whole-display rung always has pixels; no plan (the keeper cannot say) is not a refusal');
   const p1 = R.pixelPlan([{ ...calc[0], mapped: true }]);
   ok(gateOf(R.visibilityVerdict({ perWindow: true, plan: p1 }).ok) && p1.visible === true, 'with a viewer attached (mapped) it is visible');
@@ -305,7 +309,20 @@ console.log('§6 THE PIXEL ROAD — plan, visibility, points (fixtures from the 
   ok(JSON.stringify(edges) === '[true,false,false,true,true,false,false]', 'pointOnDisplay: above the display no claim; x = width and y = height refused, (width-1, height-1) on it; with the window\'s size, a point past the edge of a display that HOLDS the window makes no claim (moved off, no viewer to blame), a display smaller than the window on that axis is refused', edges);
   const popup = R.pixelPlan([{ ...chrome[0] }, { id: 7, cls: 'Google-chrome', x: 1900, y: 2200, w: 400, h: 300, mapped: true }, { id: 8, cls: 'Google-chrome', x: 0, y: 0, w: 15, h: 15, mapped: true }]);
   ok(popup.origin.x === 20 && popup.w === 2280 && popup.h === 2480 && verdictOf(popup.members.some((m) => m.id === 7)), 'a popup below-right extends the image; the ORIGIN stays the main window\'s top-left (a popup never shifts the coordinates)');
-  ok(!R.pixelPlan([]).ok && R.visibilityVerdict({ perWindow: true, plan: R.pixelPlan([]) }).code === 'window_not_visible', 'no window yet ⇒ nothing to read or act on in pixels');
+  const vN = R.visibilityVerdict({ perWindow: true, plan: R.pixelPlan([]) });
+  ok(!R.pixelPlan([]).ok && vN.code === 'window_not_visible' && verdictOf(/no window on its display yet.*shows one in a few seconds: try again then/.test(vN.why)), 'no window yet ⇒ nothing to read or act on in pixels, and when to try again', vN.why);
+  // lane window-frames: WHICH CORRALS ARE MAPPED. A program nobody has looked at yet: its main window's corral, first, and its
+  // dialogs' with it; none where the display did not say what is mapped, none for a window with no corral (closed to a tray)
+  const un = [{ id: 20, title: 'Dialog', cls: 'a', x: 40, y: 40, w: 300, h: 200, mapped: false, frame: 120 }, { id: 10, title: 'Main', cls: 'a', x: 0, y: 0, w: 800, h: 500, mapped: false, frame: 110 }, { id: 11, cls: 'a', x: 0, y: 0, w: 1, h: 1, mapped: false, frame: 111 }];
+  const J = JSON.stringify, frames = (Rm) => [un, un.map((w) => ({ ...w, mapped: null })), un.map(({ mapped, ...w }) => w), un.map(({ frame, ...w }) => w), un.map((w) => (w.id === 10 ? { ...w, mapped: true } : w)), []].map((rows) => J(Rm.unshownFrames(rows)));
+  const FRAMES = ['[110,120]', '[]', '[]', '[]', '[120]', '[]'];
+  ok(J(frames(R)) === J(FRAMES), 'unshownFrames: never looked at ⇒ the main\'s corral FIRST, then its dialog\'s; mapped unknown (null, absent), no corral, no window ⇒ none; the main on the display ⇒ the dialog\'s alone', frames(R));
+  // …and an unmapped corral does not follow its window (measured): the ones that do not stand around it are put around it first
+  const at = (w, frameAt) => ({ ...w, frameAt });
+  const FIT = [at(un[1], { x: 0, y: 0, w: 500, h: 300 }), at(un[0], { x: 0, y: 0, w: 300, h: 200 })];
+  ok(J(R.corralFits(FIT, [110, 120])) === J([{ frame: 110, id: 10, w: 800, h: 500, inset: false }, { frame: 120, id: 20, w: 300, h: 200, inset: true }]) && R.corralFits(FIT, [110]).length === 1 && R.corralFits([at(un[1], { x: 0, y: 0, w: 800, h: 500 })], [110]).length === 0 && R.corralFits(un, [110, 120]).length === 0 && R.corralFits(null, null).length === 0,
+    'corralFits: a corral smaller than its window takes its size, one whose window moved inside it brings it to its corner; one that fits, one whose place is not known and one not about to be mapped: nothing', R.corralFits(FIT, [110, 120]));
+  globalThis.__framesMiss = (Rm) => frames(Rm).filter((x, i) => x !== FRAMES[i]).length;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -456,6 +473,11 @@ console.log('§9 NEGATIVE CONTROLS — patched copies outside the tree');
   ok(c !== src, 'control (c): the patch applies (pixel mode not refusing the tree)');
   const Rc = MUT.load('src/window-reach.js', c, 'pixelsopen');
   ok(globalThis.__tableMiss(Rc).length > 0, `control (c) FAILS the §5 mode table (${globalThis.__tableMiss(Rc).length} cells wrong)`);
+  // (h) lane window-frames: the law before it — nothing is mapped while the MAIN window is unmapped (a program nobody opened has no pixels)
+  const h0 = editAnchor(src, "if (!plan.ok || plan.visible === null) return [];", "if (!plan.ok || plan.visible !== true) return [];", "src/window-reach.js");
+  ok(h0 !== src, 'control (h): the patch applies (no corral mapped while the main window is not)');
+  const Rh = MUT.load('src/window-reach.js', h0, 'mainunseen');
+  ok(globalThis.__framesMiss(Rh) === 1 && globalThis.__framesMiss(R) === 0, `control (h) FAILS the §6 leg of a program nobody has looked at (${globalThis.__framesMiss(Rh)} row wrong), and only that one`);
   // (d) the pre-fix words: an untouched row always says "hidden" (lane E verify — the verifier's major)
   const d = editAnchor(src, "const kind = touched && choice ? 'chosen' : (s.principals.length || s.mode !== 'auto') ? 'remembered' : 'hidden';", "const kind = touched && choice ? 'chosen' : 'hidden';", "src/window-reach.js");
   ok(d !== src, 'control (d): the patch applies (launchSummary saying "hidden" whenever the row is untouched)');

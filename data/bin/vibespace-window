@@ -90,6 +90,8 @@ const USAGE = `vibespace-window — act on a native window through its accessibi
                                                  the app's other windows the image does not show are NAMED under it, each with ITS OWN handle <handle>.w<hex>:
                                                  screenshot / click --at / type / key / scroll on that handle act on THAT window (window_gone, window_list_unreadable, window_subject_pixels, window_subject_shared)
                                                  the window's OWN pixels (its size + origin printed): the pixel-mode read; --at x,y is a pixel of it.
+                                                 It works from the start, whether or not the user has ever looked at the window. A PNG; a picture that
+                                                 would pass 3.75 MB as one comes as a .jpg (never with --out: a file you name is a PNG)
                                                  It lands in <temp dir>/vibespace-window-<your uid>/ (the path is printed), never in your current directory;
                                                  a relative --out is under the session's directory (else that temp dir); ~/.ssh, any ~/.<dir>
                                                  and VibeSpace's own data are refused write_path_refused
@@ -171,7 +173,7 @@ function printRefusal(r, status) {
   else if (r.code === 'browser_is_human') console.error('  the user starts their own browser and can share it with you (then `vibespace-window list` shows it) — for your own web work use YOUR browser: `vibespace-browser` (`vibespace-docs browser`); when it cannot reach a site, a real desktop browser of your own opens beside your chat through ONE door: `vibespace-browser new <label> --backend desktop-app [--url <https://…>]` (then drive it with these verbs)');
   else if (r.code === 'not_exposed') console.error('  the user has not shared this window with you — ask them (they can share it from the window\'s ⋯ menu); do not look for another road to it');
   else if (r.code === 'mode_pixels') console.error('  the user shared this window in pixel mode — read it with screenshot, act with click --at x,y / type / key / scroll');
-  else if (r.code === 'window_not_visible') console.error('  nobody has this window open, so it has no pixels — ask the user to open it (`vibespace-window watch <handle>` says where), or use the tree');
+  else if (r.code === 'window_not_visible') console.error('  a window nobody has looked at yet is put on its display by your verb itself, so this one is not there at all: try again in a moment, then ask the user to open it (`vibespace-window watch <handle>` says where), or use the tree');
   else if (r.code === 'outside_window' && r.display) console.error(`  the window's display is ${r.display.w}x${r.display.h} since a viewer attached, smaller than the window — ask the user to resize it (or to pin its size), then try again`)   // fb-bc200800e0 (lane bl-windows): a verb with no point of its own
   else if (r.code === 'outside_window') console.error('  --at is a pixel of `vibespace-window screenshot <handle>` (x from the left, y from the top of that image) — take one and pick the point there');
   else if (r.code === 'reach_unreadable') console.error('  the Task Group store could not be read — try again in a moment; nothing was done and your lease (if you hold one) is kept');
@@ -205,6 +207,7 @@ const usageOf = (line) => { console.error('usage: ' + line); process.exit(2); };
  *      not imported: this file ships alone (AGENT_TOOLS). Its one question of git's own files (is a folder under .claude/worktrees a
  *      true checkout, row B-e134) is asked of the browser CLI's rule beside this file; where that is missing, none is one.
  *  Everything is decided BEFORE the request: a refused `--out` captures nothing. */
+const PICTURE_MAX = 3750000; // src/window-targets-helper.py PICTURE_MAX (5 MB as base64 text) — a mirror: this file ships alone; test-window-targets pins it
 const SHOT_SECRET_COMPONENTS = Object.freeze(['.ssh', '.claude', '.codex', '.vibespace', '.git']);
 /** PURE. `paths` = every spelling of the target (lexical, physical — the LAST is
  *  where the kernel writes); `homes` / `dataDirs` = every spelling of each home
@@ -400,8 +403,10 @@ function printNode(n) {
     const h = handleArg('vibespace-window screenshot <handle> [--out <file.png>]');
     const target = shotTarget(h);
     if (target.code) { printRefusal(target); process.exit(1); }
-    const res = await call('GET', '/api/agent/window/screenshot?handle=' + encodeURIComponent(h), undefined, { raw: true });
-    const out = target.path;
+    // a file this command names itself may be a JPEG where the PNG would be too large for a reader of pictures; one the caller named is a PNG
+    const res = await call('GET', '/api/agent/window/screenshot?handle=' + encodeURIComponent(h) + (target.fresh ? '&jpeg=1' : ''), undefined, { raw: true });
+    const isJpeg = /^image\/jpeg\b/.test(res.headers.get('content-type') || '');
+    const out = target.fresh && isJpeg ? target.path.replace(/\.png$/, '.jpg') : target.path;
     const buf = Buffer.from(await res.arrayBuffer());
     const C = fs.constants;
     let fd;
@@ -410,6 +415,8 @@ function printNode(n) {
     let meta = null; try { meta = JSON.parse(res.headers.get('x-window-shot') || 'null'); } catch { }
     const where = meta && meta.machine ? `, ${meta.w}x${meta.h} — ${meta.machine}'s display${meta.display ? ` ${meta.display}` : ''}, its own pixels; \`click ${h} --at x,y\` takes a pixel of THIS image` : meta ? (meta.coords === 'window' ? `, ${meta.w}x${meta.h} — the window's own pixels (origin ${meta.originX},${meta.originY} on its display${meta.scale && meta.scale !== 1 ? `, scale ${meta.scale}×` : ''}); \`click ${h} --at x,y\` takes a pixel of THIS image` : `, ${meta.w}x${meta.h}${meta.cropped ? ', the window\'s frame' : ', the whole display'} (display coordinates)`) : '';
     console.log(`${out} (${buf.length} bytes${where})${meta && meta.blank ? ' — the image is BLANK (the window drew nothing yet)' : ''}`);
+    if (isJpeg) console.log(`  a JPEG${meta && meta.pngBytes ? `: as a PNG it is ${(meta.pngBytes / 1e6).toFixed(1)} MB` : ''}, more than many readers of pictures take (--out <file.png> gives the PNG)`);
+    else if (!target.fresh && buf.length > PICTURE_MAX) console.log(`  a PNG of ${(buf.length / 1e6).toFixed(1)} MB: many readers of pictures refuse one of this size — without --out it comes as a smaller JPEG`);
     if (meta && Number.isInteger(meta.windows) && meta.windows > 1) console.log(`  ${meta.windows} windows of the app composed in this image`); // B-dbb4 unit 2: what the image holds
     if (meta && meta.subject && meta.subject.handle) console.log(`  this image is ONE window of the app: ${meta.subject.handle}${meta.subject.title ? ` «${meta.subject.title}»` : ''} — --at, keys and typing on this handle go to it`);
     if (meta && typeof meta.note === 'string' && meta.note) console.log(`  ${meta.note}`); // B-dbb4: the app's windows this image does not show — never a silent stay

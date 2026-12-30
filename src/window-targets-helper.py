@@ -32,11 +32,13 @@ Requests (one JSON object on stdin):
                                                    and whole name, each bounded by maxBytes (UTF-8), the cut said
   {"op":"focused","pids":[…]}                      the node holding keyboard focus (type's default target)
   {"op":"screenshot","out":"/p.png","bounds":{x,y,w,h}}   pixels of the DISPLAY in the env (the fallback)
-  {"op":"windowshot","out":"/p.png","origin":{x,y},"w":W,"h":H,"windows":[{id,x,y,w,h}]}
+  {"op":"windowshot","out":"/p.png","origin":{x,y},"w":W,"h":H,"windows":[{id,x,y,w,h}],"pngOnly":false}
                                                    lane E (D7): the app's OWN X windows, each grabbed as
                                                    itself (a foreign GdkWindow per xid — on the xpra rung the
                                                    ROOT is composited offscreen and grabs black), composed by
                                                    root position onto a W×H canvas whose (0,0) is `origin`
+                                                   Both answer `format`: "png", or "jpeg" for a picture whose PNG
+                                                   would pass PICTURE_MAX (never with `pngOnly`; `pngBytes` says it)
   act verb "focus"                                 lane E: Component.grab_focus on the node (an injected
                                                    `type` then lands in it — Chrome's entries have no
                                                    EditableText)
@@ -489,6 +491,80 @@ def op_focused(req):
     return {"ok": True, "v": REPLY_VERSION, "node": None, "ms": snap["ms"], "scanned": len(snap["nodes"])}
 
 
+# ONE PICTURE IS QUICK (the owner's ask of 2026-12-29: an agent's full HD picture took 660 to 695 ms, 691 of them the PNG at the
+# library's default level). MEASURED on 1920x1080: the library's PNG at level 1 = 20 to 30 ms, for more bytes (a noisy picture 4.5 MB
+# against 2.1, a page of dense text 2.6 against 0.45). PICTURE_MAX = 5 MB as base64 text, the bound readers of pictures state for ONE
+# picture: over it the picture is written again as what is quickest and small enough, never at the slow level (400 to 700 ms, and a
+# photo stays over the bound there too): a picture of flat areas and text as a PNG whose rows carry no filter (22 ms, 0.5 MB, the same
+# pixels; a sixteenth of its rows says beforehand whether it will do, 1 to 10 ms), any other as a JPEG (55 to 75 ms, 0.3 to 0.9 MB)
+PICTURE_MAX = 3750000
+JPEG_QUALITIES = ("90", "75", "50")
+
+
+def rgb_rows(pb):
+    """The pixels of a pixbuf as RGB rows without padding: (bytes, width, height). ~7 ms for a full HD picture."""
+    w, h, stride, n = pb.get_width(), pb.get_height(), pb.get_rowstride(), pb.get_n_channels()
+    px = pb.get_pixels()
+    if stride != w * n:
+        px = b"".join(px[y * stride:y * stride + w * n] for y in range(h))
+    if n == 3:
+        return bytes(px), w, h
+    raw = bytearray(w * h * 3)
+    raw[0::3], raw[1::3], raw[2::3] = px[0::4], px[1::4], px[2::4]
+    return bytes(raw), w, h
+
+
+def flat_png(raw, w, h):
+    """A PNG of RGB rows, each with filter 0 (none), at zlib's level 1."""
+    import struct
+    import zlib
+    n = w * 3
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    body = zlib.compress(b"".join(b"\0" + raw[y * n:y * n + n] for y in range(h)), 1)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", body) + chunk(b"IEND", b"")
+
+
+def picture_of(pb, png_only=False, most=PICTURE_MAX):
+    """ONE saver for both pictures: (format, bytes, the size its PNG would have had when it is no PNG, else None)."""
+    ok, png = pb.save_to_bufferv("png", ["compression"], ["1"])
+    if not ok:
+        raise RuntimeError("the picture could not be written as a PNG")
+    png = bytes(png)
+    if len(png) <= most:
+        return "png", png, None
+    import zlib
+    raw, w, h = rgb_rows(pb)
+    n, step = w * 3, 16 if h >= 64 else 1
+    guess = len(zlib.compress(b"".join(raw[y * n:y * n + n] for y in range(0, h, step)), 1)) * step
+    if guess <= most:
+        flat = flat_png(raw, w, h)
+        png = flat if len(flat) < len(png) else png
+        if len(png) <= most:
+            return "png", png, None
+    if png_only:
+        return "png", png, None
+    from gi.repository import GdkPixbuf, GLib
+    plain = GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(raw), GdkPixbuf.Colorspace.RGB, False, 8, w, h, n)
+    best = None
+    for q in JPEG_QUALITIES:   # a machine whose library writes no JPEG keeps the PNG: a large picture is better than none
+        got = safe(lambda: plain.save_to_bufferv("jpeg", ["quality"], [q]))
+        if not got or not got[0]:
+            break
+        best = bytes(got[1])
+        if len(best) <= most:
+            break
+    return ("jpeg", best, len(png)) if best is not None and len(best) < len(png) else ("png", png, None)
+
+
+def write_picture(pb, out, png_only=False):
+    fmt, data, was = picture_of(pb, png_only)
+    with open(out, "wb") as f:
+        f.write(data)
+    return {"format": fmt, "bytes": len(data), **({"pngBytes": was} if was else {})}
+
+
 def op_screenshot(req):
     """Pixels of a rectangle of the X display in the environment (DISPLAY /
     XAUTHORITY set by the caller) — the fallback read, never the primary."""
@@ -512,8 +588,7 @@ def op_screenshot(req):
     pb = Gdk.pixbuf_get_from_window(root, x, y, w, h)
     if pb is None:
         return {"ok": False, "code": "screenshot_failed", "why": "the display gave no pixels for %d,%d %dx%d" % (x, y, w, h)}
-    pb.savev(out, "png", [], [])
-    return {"ok": True, "v": REPLY_VERSION, "out": out, "x": x, "y": y, "w": w, "h": h, "bytes": os.path.getsize(out)}
+    return {"ok": True, "v": REPLY_VERSION, "out": out, "x": x, "y": y, "w": w, "h": h, **write_picture(pb, out, bool(req.get("pngOnly")))}
 
 
 def op_windowshot(req):
@@ -588,9 +663,8 @@ def op_windowshot(req):
             total += 1
             if px[i] or px[i + 1] or px[i + 2]:
                 lit += 1
-    canvas.savev(out, "png", [], [])
     return {"ok": True, "v": REPLY_VERSION, "out": out, "w": cw, "h": ch, "originX": ox, "originY": oy, "windows": shot,
-            "lit": lit, "sampled": total, "bytes": os.path.getsize(out)}
+            "lit": lit, "sampled": total, **write_picture(canvas, out, bool(req.get("pngOnly")))}
 
 
 OPS = {"probe": op_probe, "apps": op_apps, "snapshot": op_snapshot, "act": op_act, "focused": op_focused, "screenshot": op_screenshot, "windowshot": op_windowshot}

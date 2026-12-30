@@ -27,10 +27,12 @@
  *                                                  409 window_paused / 403 not_exposed WITH `did: {partial: true}`; a Task Group
  *                                                  store that cannot be read ⇒ 503 reach_unreadable, the lease kept)
  *                                                  (lane E: a tree verb under a pixel share ⇒ 409 mode_pixels; a pixel verb on an xpra
- *                                                  window nobody has open ⇒ 409 window_not_visible; --at outside the image ⇒ 400 outside_window)
- *   GET  /api/agent/window/screenshot?handle=   image/png (the temp file is removed once sent); `X-Window-Shot` = {handle, w, h,
+ *                                                  window that is not on its display ⇒ 409 window_not_visible (one nobody has looked at
+ *                                                  yet is put there by the verb itself, lane window-frames); --at outside the image ⇒ 400 outside_window)
+ *   GET  /api/agent/window/screenshot?handle=[&jpeg=1]   image/png (the temp file is removed once sent); `X-Window-Shot` = {handle, w, h,
  *                                                  originX, originY, coords: 'window'|'display', scale, windows, blank} — lane E: the
- *                                                  image is the app's OWN windows and `--at x,y` is a pixel of it
+ *                                                  image is the app's OWN windows and `--at x,y` is a pixel of it. `jpeg=1` (lane window-frames):
+ *                                                  a picture whose PNG passes 3.75 MB comes as image/jpeg, with `format` and `pngBytes` in the header
  *   POST /api/agent/window/watch     {handle}
  * LANE desktop-handover: a handle `md-<hostId>` is a paired machine's DESKTOP its owner HANDED to the caller (the owner's
  * door: the machine-desktop window) — every verb above routes to src/server/desktop-handover-engine.js (targets lists them as
@@ -251,11 +253,11 @@ router.get('/api/agent/window/screenshot', async (req, res) => {
     return;
   }
   try {
-    const r = await engine.screenshot(h, f);
-    res.setHeader('Content-Type', 'image/png');
+    const r = await engine.screenshot(h, f, { jpeg: req.query.jpeg === '1' }); // lane window-frames: only a caller that asked gets a JPEG, for a picture too large as a PNG
+    res.setHeader('Content-Type', r.format === 'jpeg' ? 'image/jpeg' : 'image/png');
     // B-dbb4: the app's windows this image does not show ride the header too — a header value is latin-1 only, so every other
     // character of a window's title is a JSON \\u escape (the CLI's JSON.parse gives it back) — shotHeader, the one door of both replies
-    res.setHeader('X-Window-Shot', shotHeader({ handle: r.handle, w: r.w, h: r.h, x: r.x, y: r.y, originX: r.originX ?? r.x, originY: r.originY ?? r.y, coords: r.coords || 'display', scale: r.scale || 1, windows: r.windows ?? null, blank: !!r.blank, cropped: r.cropped, ...(r.subject && typeof r.subject === 'object' ? { subject: r.subject } : {}), ...(Array.isArray(r.unshown) && r.unshown.length ? { unshown: r.unshown, note: r.note || '' } : {}) }));
+    res.setHeader('X-Window-Shot', shotHeader({ handle: r.handle, w: r.w, h: r.h, x: r.x, y: r.y, originX: r.originX ?? r.x, originY: r.originY ?? r.y, coords: r.coords || 'display', scale: r.scale || 1, windows: r.windows ?? null, blank: !!r.blank, cropped: r.cropped, ...(r.format === 'jpeg' ? { format: 'jpeg', pngBytes: r.pngBytes ?? null } : {}), ...(r.subject && typeof r.subject === 'object' ? { subject: r.subject } : {}), ...(Array.isArray(r.unshown) && r.unshown.length ? { unshown: r.unshown, note: r.note || '' } : {}) }));
     const done = () => { fs.promises.unlink(r.file).catch(() => { /* gone */ }); };   // B-574d U1: the served image removed off the loop
     const s = fs.createReadStream(r.file);
     // the train's order (its error heard first) with the release's law: r11079 (d) the refusal carries none of the picture's headers;

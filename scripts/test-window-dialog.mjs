@@ -3,6 +3,10 @@
 // rung and "遇到了弹窗无法操作的问题" — the Open dialog was in the accessibility tree, not in the screenshot; window-audit
 // said `screenshot … windows: 1`). HEAVY, on a scratch xpra 6.5.4 display of its own (private HOME / XDG_RUNTIME_DIR /
 // dbus-run-session, the display number from xpra's -displayfd) with xpra's own python client as the viewer:
+//   ⓪ lane window-frames (2026-12-29): the GTK fixture NOBODY HAS EVER LOOKED AT, sized anew before anybody could (as a program
+//     does itself, and as a pinned size does): its corral keeps the old size. CONTROL = the corral mapped as it stands: the picture
+//     is whole and a click past the corral's old edge is LOST; with corralFits the same click lands; a viewer that comes later
+//     finds the window whole.
 //   ① zenity --file-selection (its ONLY window is the dialog), viewer attached: the plan holds it, lit; the snapshot's
 //     head names it.
 //   ② the GTK fixture (scripts/fixtures/dialog-app.py), the viewer DETACHED (the owner's shape — the main window stays
@@ -125,7 +129,7 @@ const detachViewer = async () => { term(viewer); await sleep(2500); };
 /** the keeper's windows(id) on this display (desktop-serve: enumerate → seamlessWindows → the row shape) */
 async function windowsNow() {
   const r = await D.enumerateWindows({ display: x.display, authFile, env: xenv });
-  return D.seamlessWindows(r.windows).map((w) => ({ id: w.id, title: w.name, cls: w.cls, instance: w.instance, x: w.x, y: w.y, w: w.w, h: w.h, mapped: w.mapped, depth: w.depth, ...(w.frame ? { frame: w.frame } : {}) }));
+  return D.seamlessWindows(r.windows).map(D.appWindowRow);
 }
 // a window mapped a moment ago may not have drawn yet — the engine's own second look (screenshot: lit 0 ⇒ 600 ms ⇒ again)
 const shot = async (plan, tag) => { let r = null; for (let i = 0; i < 6; i++) { r = await WT.windowShot({ xenv, out: path.join(S, `${tag}.png`), plan, wallMs: 20000 }); if (!r.ok || r.lit > 0) break; await sleep(600); } return r && r.ok && !(r.lit > 0) ? markTimedOut(r, 6 * 600, `shot ${tag} (a lit picture)`) : r; };   // a wait that runs out says so (r1372; test-ci-gate §2p)
@@ -133,7 +137,34 @@ const snap = async (pid) => { const s = await WT.snapshotTarget({ pids: [pid], e
 const lineOf = (child, re, ms = 15000) => new Promise((res) => { let s = ''; const on = (d) => { s += d; const m = re.exec(s); if (m) { child.stdout.off('data', on); res(m); } }; child.stdout.on('data', on); setTimeout(() => res(null), ms); });
 const onBus = async (pid) => { for (let i = 0; i < 40; i++) { const r = await WT.runHelper({ op: 'apps' }, { env: process.env, wallMs: 8000 }); if (r.ok && (r.apps || []).some((a) => a.pid === pid)) return true; await sleep(250); } return false; };
 
-await attachViewer();
+// ⓪ nobody has looked at this display yet: no viewer has ever been attached to it
+console.log('⓪ the GTK fixture nobody has looked at, sized anew before anybody could');
+{
+  const a0 = spawn('python3', [path.join(HERE, 'fixtures', 'dialog-app.py')], { env: { ...xenv, VS_DLG_TITLE: 'vs never looked at' }, stdio: ['pipe', 'pipe', 'ignore'], detached: true });
+  kids.add(a0); recs.set(a0, holdGroup(a0));
+  const r0 = await lineOf(a0, /READY (\d+) (\d+)/), xid = r0 ? Number(r0[2]) : 0;
+  if (!r0) { ok(false, '⓪ the GTK fixture never mapped'); done(); }
+  await run(bin('xdotool'), ['windowsize', String(xid), '980', '640'], xenv);
+  await sleep(900);
+  const rowNow = async () => (await windowsNow()).find((w) => w.id === xid), w0 = await rowNow();
+  const dark = await WT.windowShot({ xenv, out: path.join(S, 'never-0.png'), plan: R.pixelPlan([w0]), wallMs: 20000 });
+  ok(gateOf(w0) && w0.mapped === false && w0.w === 980 && w0.frameAt.w < 980 && !(dark.lit > 0) && JSON.stringify(R.unshownFrames([w0])) === JSON.stringify([w0.frame]), `⓪ MEASURED: never looked at ⇒ black (${dark.lit} of ${dark.sampled} lit), the corral unmapped and still ${w0.frameAt.w}x${w0.frameAt.h} around a window of ${w0.w}x${w0.h}; unshownFrames names it`, { w0, dark });
+  const seen0 = (await onBus(Number(r0[1]))) ? await snap(Number(r0[1])) : { ok: false };
+  const b0 = seen0.ok && [...seen0.refs.values()].find((e) => /button/.test(e.role) && e.name === 'Show message');
+  const at0 = b0 && b0.bounds ? { x: b0.bounds.x + b0.bounds.w - 12, y: b0.bounds.y + Math.floor(b0.bounds.h / 2) } : { x: 960, y: 120 };
+  const press = async () => { const said = lineOf(a0, /DIALOG message (\d+)/, 2500); await WT.injectClick({ bins, xenv, x: at0.x, y: at0.y }); return !!(await said); };
+  await WT.showWindows({ bins, xenv, frames: [w0.frame] }); await sleep(400);
+  const w1 = await rowNow(), sh1 = await WT.windowShot({ xenv, out: path.join(S, 'never-1.png'), plan: R.pixelPlan([w1]), wallMs: 20000 }), lost = !(await press());
+  ok(at0.x > w0.frameAt.w && w1.mapped === true && sh1.lit > 0 && lost, `⓪ CONTROL, the corral mapped as it stands: the picture is lit (${sh1.lit} of ${sh1.sampled}) and a click at ${at0.x},${at0.y}, past the corral's edge at ${w0.frameAt.w}, is LOST`, { w1, lost });
+  await run(bin('xdotool'), ['windowunmap', String(w0.frame)], xenv); await sleep(300);   // back to where nobody had looked
+  const w2 = await rowNow(), fits = R.corralFits([w2], R.unshownFrames([w2])), m2 = await WT.showWindows({ bins, xenv, frames: R.unshownFrames([w2]), fits }); await sleep(400);
+  const w3 = await rowNow(), sh3 = await shot(R.pixelPlan([w3]), 'never-3'), landed = await press();
+  ok(w2.mapped === false && fits.length === 1 && gateOf(m2.ok) && w3.mapped === true && w3.frameAt.w === w3.w && w3.frameAt.h === w3.h && gateOf(sh3.ok) && sh3.lit > 0 && sh3.w === 980 && sh3.format === 'png' && landed, `⓪ the corral put around its window first: ${w3.w}x${w3.h} in ${w3.frameAt.w}x${w3.frameAt.h}, lit (${sh3.lit} of ${sh3.sampled}), and the same click LANDS — nobody ever looked`, { fits, w3, sh3, landed });
+  await attachViewer();
+  const w4 = await rowNow(), sh4 = await shot(R.pixelPlan([w4]), 'never-4');
+  ok(w4.mapped === true && w4.frameAt.w === w4.w && w4.frameAt.h === w4.h && gateOf(sh4.ok) && sh4.lit > 0, `⓪ the first viewer comes after the agent: the window whole on the display (${w4.w}x${w4.h} in ${w4.frameAt.w}x${w4.frameAt.h}, lit)`, { w4, sh4 });
+  term(a0); await sleep(800);
+}
 // ① zenity: the dialog IS the app's window
 console.log('① zenity --file-selection, viewer attached');
 if (!bin('zenity')) skip('① zenity not on PATH');
