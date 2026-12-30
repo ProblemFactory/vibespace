@@ -178,7 +178,8 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     // B-b189 (主开发 r16615 / r16625 (b)): WHO WOULD PAY CANNOT BE TOLD — the same place and order. Judged by the guard itself (its one word, its
     // notice, its lift armed), never «the account … cannot be named»; the wake stays OWED (`spendWhy`: the park keeps it) and is asked again
     // once, when the pool's link answers. A fact that throws is «not known»: the guard asks it again and closes
-    const urgentBy = callsUrgent(entry), askGuard = (identity) => spendGuard.authorize({ reason: urgentBy ? 'urgent' : entry.spendReason, session: bills, cid, identity, hold: false, owed: true, packs: true, heldSince: entry.capAt || null });   // the one probe: it holds nothing and starts nothing (`owed`: the park keeps this wake for the lift)
+    const urgentBy = callsUrgent(entry);   // row B-8c64
+    const askGuard = (identity) => spendGuard.authorize({ reason: urgentBy ? 'urgent' : entry.spendReason, session: bills, cid, identity, hold: false, owed: true, packs: true, heldSince: entry.capAt || null });   // the one probe: it holds nothing and starts nothing (`owed`: the park keeps this wake for the lift)
     if ((pu || unsaid) && (verdict || { ok: true }).ok && (ended || D.endedRule(null)).ok) {
       let v = null; try { v = askGuard(unsaid); } catch { v = null; }
       if (!(v && v.ok === true)) {

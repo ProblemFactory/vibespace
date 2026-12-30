@@ -915,7 +915,7 @@ async function markedLate(Deliver) {
 }
 { const r = await markedLate(CD);
   ok(!!(r.mark === UNWRITTEN && r.again === 1 && r.posts === 1 && r.left === 0), 'the ladder, a sender with a park: a wake marked after the lift had passed is asked ONCE by the next landing, and delivered', JSON.stringify(r));
-  const RED = copyOf('src/server/conversation-deliver.js', "require('./spend-guard.js').noteGateWait(why, ", 'void (why, ', 'a mark the guard is not told of');
+  const RED = copyOf('src/server/conversation-deliver.js', "require('./spend-guard.js').noteGateWait(why, marked[0]", 'void (why, marked[0]', 'a mark the guard is not told of');
   ok(!!(!RED.err), 'RED CONTROL built: a mark the guard is not told of', RED.err);
   if (!RED.err) { const x = await markedLate(RED); ok(!!(x.mark === UNWRITTEN && x.again === 0 && x.posts === 0 && x.left === 1), 'RED: a mark the guard is not told of waits for a lift nobody says — the landing passes and nothing is asked', JSON.stringify(x)); } }
 /** an owed wake of another conversation, asked while every booked turn is used. `failing`: the ledger's write is refused by the disk before the
