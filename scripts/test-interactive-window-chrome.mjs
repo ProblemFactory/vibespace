@@ -211,7 +211,7 @@ try {
   await evalJs(`(window.__was = window.__sid, true)`); const resume = await press('.term-exit-resume', { scroll: 'nearest' }), third = await waitFor(`(() => { const v = [...app.sessions.values()].find((x) => x && x.interactive && x.sessionId !== window.__was && !x.winInfo.exited); if (!v) return false; window.__sid = v.sessionId; return true; })()`, 40000);
   const began = await until(() => starts().length === m2 + 1), runs = await waitFor(`${ROW}.form === 'interactive' && (${ROW}.interactive || {}).stage === 'runs' && ${C}.view && /go Z/.test(${C}.view._messageList.innerText)`), its = await seen(), over8 = await press('.ixb-face', { scroll: 'nearest' }), own8 = await has('Claude Code v2.1.358');
   ok(resume === true && third && began && starts().at(-1).plain === '1' && runs && its.face === 'cards' && over8 === true && own8, 'a press on it: the same conversation, in the same form, its cards on show and its screen behind the way to the terminal', { resume, third, starts: starts().length - m2, runs, its, over8, own8 });
-  if (SHOTS) ok(shots.length === 15 && shots.every((f) => fs.statSync(f).size > 1000), `the pictures are written: ${SHOTS}`, shots);
+  if (SHOTS) ok(shots.length === 17 && shots.every((f) => fs.statSync(f).size > 1000), `the pictures are written: ${SHOTS}`, shots);
   ok(pageErrors.length === 0, 'no exception in the page', pageErrors.slice(0, 3));
 } catch (e) { ok(false, 'the suite ran to its end', String((e && e.stack) || e)); }
 try { const L = hub.log().split('\n').filter((l) => /interactive|standing/i.test(l)); if (L.length) console.log(`the hub on it (the last 20):\n${L.slice(-20).map((l) => `    ${l.slice(0, 260)}`).join('\n')}`); } catch { }
