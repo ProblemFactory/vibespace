@@ -277,6 +277,15 @@ function procCensus(needle) {
   }
   return hits;
 }
+/** …each with its parent and its words: what a red of the census prints. */
+const namedBy = (needle) => procCensus(needle).map((pid) => { const at = (f) => { try { return fs.readFileSync(`/proc/${pid}/${f}`, 'latin1'); } catch { return ''; } }; const st = at('stat'); return { pid, ppid: Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1]) || null, args: at('cmdline').split('\0').filter(Boolean).join(' ') }; });
+/** Until NOTHING of the run's own names `needle`, half a minute at most → [] or what still stands. A keeper that says `failed` takes the session back BEHIND that word, and the last step of it is a small program of its own
+ *  (src/mark-carriers.js: who still carries the session's marks?), with those marks, a path in this folder among them, on its command line: one look 200 ms behind the word met it on a machine at a load of 14 */
+async function nothingNames(needle, ms = 30000) {
+  let left = namedBy(needle);
+  for (const by = Date.now() + ms; left.length && Date.now() < by; left = namedBy(needle)) await sleep(50);
+  return left;
+}
 /** A real RFB client: read the banner, answer the version, read the security types. */
 function rfbHandshake(port) {
   return new Promise((resolve) => {
@@ -843,26 +852,47 @@ setInterval(() => {}, 1000);
 console.log('§8 r2 — the round-1 verifier\'s findings, each reproduced on the real keeper and closed with a control');
 { // (a) a picture server whose binary vanished after the probe
   const fakeBin = path.join(root, 'r2bin'); fs.mkdirSync(fakeBin, { recursive: true });
-  fs.writeFileSync(path.join(fakeBin, 'x11vnc'), `#!/bin/sh\nexec ${facts.bins.x11vnc} "$@"\n`, { mode: 0o755 });
-  D.resetBinMemo();
-  const k = mk('r2a', { env: () => ({ ...baseEnv(), PATH: `${fakeBin}${path.delimiter}${process.env.PATH}` }) });
-  await k.adoptAll(); k.start();
-  const l0 = await k.list();
-  ok(l0.availability.bins.x11vnc === path.join(fakeBin, 'x11vnc'), 'the shim x11vnc was probed (a YES, memoised for good — and cached in the keeper\'s facts for 60 s)');
-  fs.unlinkSync(path.join(fakeBin, 'x11vnc'));
+  const shimmed = async (name) => {   // a keeper that has probed the shim, and the shim gone behind it
+    fs.writeFileSync(path.join(fakeBin, 'x11vnc'), `#!/bin/sh\nexec ${facts.bins.x11vnc} "$@"\n`, { mode: 0o755 });
+    D.resetBinMemo();
+    const kk = mk(name, { env: () => ({ ...baseEnv(), PATH: `${fakeBin}${path.delimiter}${process.env.PATH}` }) });
+    await kk.adoptAll(); kk.start();
+    const probed = (await kk.list()).availability.bins.x11vnc;
+    fs.unlinkSync(path.join(fakeBin, 'x11vnc'));
+    return { kk, probed };
+  };
+  const ended = (kk, id) => until(() => { const r = kk.get(id); return r.state === 'failed' || r.state === 'exited' ? r : null; }, 10000);
+  const { kk: k, probed } = await shimmed('r2a');
+  ok(probed === path.join(fakeBin, 'x11vnc'), 'the shim x11vnc was probed (a YES, memoised for good — and cached in the keeper\'s facts for 60 s)');
   let uncaught = null; const onU = (e) => { uncaught = e; }; process.on('uncaughtException', onU);
   const rec = await k.launch({ exec: appBin, args: appArgs, label: 'vanished' });
-  const done = await until(() => { const r = k.get(rec.id); return r.state === 'failed' || r.state === 'exited' ? r : null; }, 10000);
+  const done = await ended(k, rec.id);
   await sleep(200);
+  const left = await nothingNames(k.logRoot);   // the session is taken back: its X server ended, the look for what it left behind over
   process.off('uncaughtException', onU);
   ok(uncaught === null, 'the keeper PROCESS survived the spawn failure (no uncaught ENOENT — round 1 died here)', uncaught && uncaught.message);
   ok(gateOf(done) && done.state === 'failed' && gateOf(/x11vnc/.test(done.lastError)) && verdictOf(/exec-vanished/.test(done.lastError)), 'the record is `failed` and names the vanished binary by name (exec-vanished)', done && done.lastError);
   const seen = k._events.filter((e) => e.type === 'desktop-apps-updated').map((e) => (e.apps || []).find((a) => a.id === rec.id)).filter(Boolean);
   ok(verdictOf(seen.some((a) => a.state === 'launching' && a.pids.x > 0 && a.pids.server === null)), 'the X server\'s pid was COMMITTED (broadcast) while still launching — before the picture server was even tried');
   ok(done.pids.x > 0 && !alive(done.pids.x), 'the X server it had started is RECORDED and REAPED (round 1 left it alive and unrecorded)');
-  ok(procCensus(k.logRoot).length === 0, 'nothing names this keeper\'s dir any more');
+  ok(left.length === 0, 'nothing names this keeper\'s dir any more', left);
   ok(D.binOnPath('x11vnc', { env: { PATH: `${fakeBin}${path.delimiter}${process.env.PATH}` } }) === facts.bins.x11vnc, 'the refuted memo was FORGOTTEN: the next probe finds the real x11vnc again');
   D.resetBinMemo(); k.shutdown();
+  // THE LOOK ITSELF, held open: what a census taken once behind `failed` meets, and all it meets. The product's own look, started by its own starter; it says that it has begun and waits to be let go
+  const MC = require('../src/mark-carriers.js'), CS = require('../src/server/child-starter.js').childStarter();
+  const begun = path.join(root, 'look-begun'), go = path.join(root, 'look-go'), heldLook = path.join(root, 'held-look.cjs');
+  fs.writeFileSync(heldLook, `const fs = require('fs'); fs.writeFileSync(${JSON.stringify(begun)}, 'x'); for (let i = 0; i < 6000 && !fs.existsSync(${JSON.stringify(go)}); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);\nrequire(${JSON.stringify(path.join(repo, 'src/mark-carriers.js'))}).childMain(process.argv[2]);\n`);
+  const { kk: kh } = await shimmed('r2a-look');
+  MC.useStarter({ run: (cmd, args, o) => CS.run(cmd, args, { ...o, timeoutMs: 60000 }) }, { args: [heldLook] });   // (its bound of three seconds is not to end it here)
+  try {
+    const rh = await kh.launch({ exec: appBin, args: appArgs, label: 'vanished, the look held' }), dh = await ended(kh, rh.id);
+    await until(() => fs.existsSync(begun), 30000, 20);
+    const met = namedBy(kh.logRoot), xGone = !!dh && dh.pids.x > 0 && !alive(dh.pids.x);
+    fs.writeFileSync(go, 'x');
+    const leftH = await nothingNames(kh.logRoot);
+    ok(gateOf(dh) && dh.state === 'failed' && xGone && met.length === 1 && gateOf(met[0].args.includes(heldLook)) && verdictOf(met[0].args.includes(`XAUTHORITY=${path.join(kh.logRoot, rh.id, 'Xauthority')}`)) && leftH.length === 0,
+      'behind `failed` the keeper\'s own look for what the session left behind names its dir, and nothing else does: the X server is gone, and once the look is over nothing names it', { state: dh && dh.state, xGone, met, left: leftH });
+  } finally { fs.writeFileSync(go, 'x'); MC.useStarter(CS); D.resetBinMemo(); kh.shutdown(); }
   // CONTROL — Node semantics, the round-1 shape: a spawn with only an `exit` listener kills the process on a missing binary
   const ctl = spawnSync(process.execPath, ['-e', `const c=require('child_process').spawn(${JSON.stringify(path.join(fakeBin, 'x11vnc'))},[],{stdio:'ignore'}); c.once('exit',()=>{}); setTimeout(()=>process.exit(0),500);`], { encoding: 'utf8' });
   ok(ctl.status !== 0 && verdictOf(/ENOENT/.test(ctl.stderr)), `CONTROL: a bare spawn of a missing binary with only an 'exit' listener kills node (status ${ctl.status}, ENOENT on stderr)`);
@@ -1089,7 +1119,8 @@ function markerPids(id) {
   const census = markerPids(rec.id);
   ok(census.length === 0, `5 s later NOTHING carries VIBESPACE_DESKTOP_APP=${rec.id} (the verifier measured 2: an Xvfb and a -nopw x11vnc under an exited record)`, census);
   ok(later.state === 'exited' && verdictOf(Object.values(later.pids).filter(Boolean).every((p) => !alive(p))), 'the record is still exited and every recorded pid is dead', later.pids);
-  ok(procCensus(k.logRoot).length === 0, 'nothing names this keeper\'s dir any more');
+  const named = await nothingNames(k.logRoot);
+  ok(named.length === 0, 'nothing names this keeper\'s dir any more', named);
   // a stop landing INSIDE the RFB wait (every part recorded, the port not yet answering) is the other window
   const rec2 = await k.launch({ exec: '/bin/sleep', args: ['3600'], label: 'stop-in-wait' });
   await until(() => (k.get(rec2.id).pids.app ? true : null), 8000);
