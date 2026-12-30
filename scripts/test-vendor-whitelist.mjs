@@ -1942,7 +1942,6 @@ console.log('— B-ddb9 a suite that runs the real agent CLI honours VS_NO_REAL_
     'test-pricing-tiers.mjs': ['read', '§3: the installed binary\'s model catalog as an oracle'],
     'test-claude-update-needs-nothing-hub.mjs': ['read', '§L: the installed claude\'s catalog read for real'],
     'test-record-clear-walk.mjs': ['hide', 'PATH_NO_CLAUDE for its hub (a system-wide install is still the hub resolver\'s to find)'],
-    'test-toolbar-fold-ui.mjs': ['hide', 'its hub\'s PATH drops the directories holding claude or codex (same caveat)'],
     'test-codex-sandbox-net.mjs': ['run', 'the functional loopback A/B over the real `codex sandbox`'],
     'test-harness-honesty.mjs': ['run', 'the fixture-vs-live schema diff (`codex app-server generate-json-schema`)'],
     'test-harness-settings.mjs': ['run', 'the codex load leg (--version, `features list`)'],

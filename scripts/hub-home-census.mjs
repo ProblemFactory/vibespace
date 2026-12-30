@@ -521,7 +521,6 @@ export const SELF_LOOKUP = Object.freeze({
   'test-pricing-tiers.mjs': 'claude — §3 reads the installed catalog as an oracle; re-homed, it says by name that it did not run',
   'test-queue-steer.mjs': 'codex — ⑥ / ⑩ the real `codex app-server`; re-homed, it says by name that it did not run',
   'test-record-clear-walk.mjs': 'claude — a HIDE row: its hub\u2019s PATH drops the folders holding it',
-  'test-toolbar-fold-ui.mjs': 'claude, codex — a HIDE row: its hub\u2019s PATH drops the folders holding them',
 });
 /** THE NAMES THE KIT HANDS ITS SUITES (主开发 r1083 cure 1) — test-architecture §113 holds each as a row or a named NOT. The kit
  *  is OUTSIDE the tree, so this is a HAND LIST, read once (KIT_HANDED_READ) and able to go STALE: where the census can read the
