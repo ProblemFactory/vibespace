@@ -149,6 +149,8 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the hosted shards 
     const good = HEAD + IMP + MADE + ASK + GO, held = H(good, SI), bare = H(good);
     ok(held.host === 'hosted' && held.standIn.join() === oc && !held.programs.length && !held.problems.length && bare.host === 'binary' && bare.programs.join() === oc && !bare.problems.length,
       `A STAND-IN OF AN AGENT PROGRAM (r19540): declared, and the shared check asked for it before the first start — ${held.host}; the same code with no declaration is ${bare.host}`);
+    const made = H(HEAD + IMP + `const ROOT = process.argv[2], BIN = path.join(ROOT, 'bin'), envFor = (shape) => ({ PATH: BIN, SHAPE: shape }), F = path.join(BIN, '${oc}');\n` + ASK.replace('env.PATH', "[envFor('a').PATH, envFor('b').PATH]") + GO.replace('{ env }', "{ env: { ...envFor('a'), PORT: '1' } }"), SI);
+    ok(made.host === 'hosted' && made.standIn.join() === oc && !made.problems.length, `…and where a function makes the environment, asked over what it makes${made.problems.length ? ' — ' + made.problems.join(' | ') : ''}`);
     const RED = [
       ['the call left out', HEAD + IMP + MADE + GO, /not called at the start of a line/], ['the call behind the first start', HEAD + IMP + MADE + GO + ASK, /behind the first start \(line 7\)/],
       ['behind a helper that starts', HEAD + IMP + `const run = (a) => ${SP}(${NODE}, a, { env });\n` + MADE + ASK, /behind the first start/], ['the check not imported', HEAD + MADE + ASK + GO, /not imported/],
@@ -168,7 +170,7 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the hosted shards 
     ok(other.length === 3 && other.every(([p, y, n]) => y.standIn.join() === p && !y.problems.length && y.host === 'hosted' && !n.standIn.length && n.problems.length === 1), `${other.map(([p]) => p).join(', ')} put no suite on a host; a row declares them by the same proof`);
     // THE LIST OF THOSE THAT STOOD BEFORE only falls: each name on it is a heavy suite that still writes that path and does not declare it, and without the list it would be read by its path
     const on = Object.keys(C.STANDIN_OWED), off = on.filter((n) => !heavy.some((s) => s.name === n) || (plan.verdicts.get(n).owed || []).join() !== C.STANDIN_OWED[n].join()), unread = on.filter((n) => H(srcOf(n)).host === 'hosted');
-    ok(on.length <= 22 && !off.length && !unread.length, `the ${on.length} suites that stood before keep their host until each declares its stand-in; the list only falls (22 at r19540)${off.length ? ' — A STALE NAME: ' + off.join(', ') : ''}${unread.length ? ' — NOT READ: ' + unread.join(', ') : ''}`);
+    ok(on.length <= 17 && !off.length && !unread.length, `the ${on.length} suites that stood before keep their host until each declares its stand-in; the list only falls (22 at r19540, 17 behind the first five)${off.length ? ' — A STALE NAME: ' + off.join(', ') : ''}${unread.length ? ' — NOT READ: ' + unread.join(', ') : ''}`);
     // the accepted text as a suite: alone it goes on to its start; with a program of that name in a folder that is not its own it ends red, and nothing was started
     const top = mktmp('standin'), sdir = path.join(top, 'scripts'), away = path.join(top, 'machine'), empty = path.join(top, 'bare'); for (const d of [sdir, away, empty]) fs.mkdirSync(d);
     fs.symlinkSync(path.join(REPO, 'scripts/lib'), path.join(sdir, 'lib')); fs.writeFileSync(path.join(sdir, 'planted.mjs'), good); fs.writeFileSync(path.join(away, oc), '#!/bin/sh\n', { mode: 0o755 });

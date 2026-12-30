@@ -38,6 +38,7 @@ import { mintRoot, startHub, DAEMON_ROOT_ENV } from './hub-boot.mjs';   // THE S
 import { armWatchdog } from './suite-watchdog.mjs';
 import * as C from './phone-surface-census.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): THE ONE SCRUB of this suite's hub and browser starts
+import { standInsOnly, pathWithout } from './lib/standin-reach.mjs';
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): the starts' own temp folder
 // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
@@ -91,8 +92,13 @@ process.stdin.on('end', () => process.exit(0));
 fs.writeFileSync(path.join(CLI_BIN, 'codex'), '#!/bin/sh\n[ "$1" = --version ] && { echo "codex-cli 0.130.0"; exit 0; }\nexit 1\n', { mode: 0o755 });
 fs.symlinkSync(['/usr/bin/printenv', '/bin/printenv'].find((p) => fs.existsSync(p)) || '/usr/bin/printenv', path.join(TOOLS, 'printenv'));
 fs.writeFileSync(path.join(SHAPE_DIR, 'login-shell'), `#!/bin/sh\nPATH='${CLI_BIN}:${TOOLS}:/usr/bin:/bin'; export PATH\nwhile [ $# -gt 0 ]; do case "$1" in -c) shift; exec /bin/sh -c "$1";; *) shift;; esac; done; exec /bin/sh -i\n`, { mode: 0o755 });
-const hubPath = (process.env.PATH || '').split(':').filter((d) => d && !['claude', 'codex'].some((n) => fs.existsSync(path.join(d, n)))).join(':');
+const hubPath = pathWithout(['claude', 'codex']);
 
+const srvEnv = { ...process.env, ...VNC_ENV, PORT: String(PORT), HOST: '127.0.0.1', HOME: fakeHome, PATH: hubPath, SHELL: path.join(SHAPE_DIR, 'login-shell'), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1', VS_NO_REAL_CLI: '1' };
+for (const k of ['CLAUDE_CMD', 'CODEX_CMD', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY']) delete srvEnv[k];
+for (const k of DAEMON_ROOT_ENV) delete srvEnv[k];
+// no real claude or codex is in reach of the hub (r19540): asked before anything is started, over the hub's path and what the login shell adds to the scratch's
+standInsOnly({ names: ['claude', 'codex'], searchPath: [srvEnv.PATH, '/usr/bin:/bin'], roots: [root] });
 // ── the list, the throwaway server and its probe bundle ──
 const list = C.deriveSurfaces(repo);
 const tables = C.checkTables(list);   // the fast suite's verdict on the tables, said here too
@@ -114,9 +120,6 @@ const esbuild = require(path.join(repo, 'node_modules/esbuild'));
 const tb = performance.now();
 await esbuild.build({ entryPoints: [path.join(wt, 'src/fit-probe-entry.js')], bundle: true, outfile: path.join(wt, 'public/bundle.js'), format: 'iife', platform: 'browser', target: 'es2020', loader: { '.css': 'css' }, minify: true, logLevel: 'silent' });
 console.log(`  (the probe bundle: the client + ${mods.length} modules, built in ${secs(tb)} s)`);
-const srvEnv = { ...process.env, ...VNC_ENV, PORT: String(PORT), HOST: '127.0.0.1', HOME: fakeHome, PATH: hubPath, SHELL: path.join(SHAPE_DIR, 'login-shell'), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1', VS_NO_REAL_CLI: '1' };
-for (const k of ['CLAUDE_CMD', 'CODEX_CMD', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY']) delete srvEnv[k];
-for (const k of DAEMON_ROOT_ENV) delete srvEnv[k];
 const hub = startHub({ root, tree: wt, port: PORT, env: srvEnv });
 const chromeEnv = { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: chromeHome }; delete chromeEnv.DBUS_SESSION_BUS_ADDRESS; delete chromeEnv.DISPLAY;
 const chrome = spawn(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--password-store=basic',

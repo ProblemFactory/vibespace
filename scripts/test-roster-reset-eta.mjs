@@ -49,6 +49,7 @@ import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE
 const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 import { compactEta } from '../src/lib/usage-eta.js';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { standInsOnly, pathWithout } from './lib/standin-reach.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice E (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice E (主开发 r11409, lane bl-ci): the starts' own temp folder
 // B-1279 hub slice E (主开发 r11409, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
@@ -71,17 +72,6 @@ const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ch
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 20000, step = 200) => { const t = Date.now() + ms; while (Date.now() < t) { let v = null; try { v = await fn(); } catch {} if (v) return v; await sleep(step); } return null; };
 
-try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {}
-execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
-for (const f of ['src', 'public', 'server.js']) { execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`); }
-fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
-execSync('npm run build:bundles', { cwd: wt, stdio: 'ignore' });
-// a machine login that is present but EXPIRED: rows render, no token can be used
-const expiredCreds = JSON.stringify({ claudeAiOauth: { accessToken: 'expired-test-token', expiresAt: Date.now() - 1000 } });
-fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
-fs.writeFileSync(path.join(home, '.claude', '.credentials.json'), expiredCreds);
-fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'userA@example.com' } }));
-
 // ── THE CLI SHAPE IS THE FIXTURE'S, NEVER THE BOX'S (lane phone-roster-fold — nightly380's red, B-7671) ──
 // The hub's login shell is the truth for where a CLI is (lane cli-shell-truth), and this suite used to hand the hub THIS
 // machine's PATH: every lane and the runner judged the shape their box happened to have («not installed»), while the
@@ -98,10 +88,23 @@ fs.writeFileSync(path.join(CLI_BIN, 'claude'), '#!/bin/sh\n[ "$1" = --version ] 
 fs.writeFileSync(path.join(CLI_BIN, 'codex'), '#!/bin/sh\n[ "$1" = --version ] && { echo "codex-cli 0.130.0"; exit 0; }\nexit 1\n', { mode: 0o755 });
 fs.symlinkSync(['/usr/bin/printenv', '/bin/printenv'].find((p) => fs.existsSync(p)) || '/usr/bin/printenv', path.join(TOOLS, 'printenv')); // the ask's control word
 for (const [k, dir] of Object.entries(SHAPE)) fs.writeFileSync(path.join(dir, 'login-shell'), `#!/bin/sh\nPATH='${k === 'installed' ? CLI_BIN + ':' : ''}${TOOLS}'; export PATH\nwhile [ $# -gt 0 ]; do case "$1" in -c) shift; exec /bin/sh -c "$1";; *) shift;; esac; done; exit 9\n`, { mode: 0o755 });
-const hubPath = (process.env.PATH || '').split(':').filter((d) => d && !['claude', 'codex'].some((n) => fs.existsSync(path.join(d, n)))).join(':');
+const hubPath = pathWithout(['claude', 'codex']);
 // B-1279 hub slice E (主开发 r11409, lane bl-ci): the hub's env through THE ONE SCRUB in the train's hub form, TMPDIR this suite's own folder;
 // the agent commands and the vendor keys stay deleted after it (the scrub keeps them)
 const envFor = (shape) => { const e = { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PORT: String(PORT), HOME: home, PATH: hubPath, SHELL: path.join(SHAPE[shape], 'login-shell'), VIBESPACE_SKIP_AGENT_HOOKS: '1' }; for (const k of ['CLAUDE_CMD', 'CODEX_CMD', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY']) delete e[k]; return e; };
+// no real claude or codex is in reach of the hub (r19540): asked before anything is started, the login shell's path lies in the scratch
+standInsOnly({ names: ['claude', 'codex'], searchPath: [envFor('installed').PATH, envFor('none').PATH], roots: [home] });
+try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {}
+execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
+for (const f of ['src', 'public', 'server.js']) { execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`); }
+fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
+execSync('npm run build:bundles', { cwd: wt, stdio: 'ignore' });
+// a machine login that is present but EXPIRED: rows render, no token can be used
+const expiredCreds = JSON.stringify({ claudeAiOauth: { accessToken: 'expired-test-token', expiresAt: Date.now() - 1000 } });
+fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
+fs.writeFileSync(path.join(home, '.claude', '.credentials.json'), expiredCreds);
+fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'userA@example.com' } }));
+
 // B-1279 hub slice E (主开发 r11409, lane bl-ci): the one name a later section reassigns is the SHAPE, never an env (the census follows no reassigned let)
 let srvShape = 'installed';
 let srv = null;

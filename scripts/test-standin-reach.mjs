@@ -4,13 +4,13 @@
 //   ① the suite's own stand-in, and folders that hold nothing of the name: no finding   ② a real one behind, before and beside the scratch
 //   ③ a folder of the scratch that is a link to the machine's, an entry of the scratch that is a link out of it
 //   ④ a folder that nobody can read, an empty and a relative one   ⑤ the one call: silent where all is well; else red by name, the end with 1, and no path in any line
-//   ⑥ a call with nothing in it is refused   ⑦ the red copies: each rule left out, and the leg that then fails
+//   ⑥ a call with nothing in it is refused   ⑦ the red copies: each rule left out, and the leg that then fails   ⑧ pathWithout: the machine's path without such folders
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { scratchDir, anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
-import { standInReach, standInsOnly } from './lib/standin-reach.mjs';
+import { standInReach, standInsOnly, pathWithout } from './lib/standin-reach.mjs';
 const { ok, report } = checker(), HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOP = fs.realpathSync(scratchDir('standin-reach')); process.on('exit', () => fs.rmSync(TOP, { recursive: true, force: true }));
 const at = (...p) => path.join(TOP, ...p), dir = (...p) => { fs.mkdirSync(at(...p), { recursive: true }); return at(...p); }, put = (d, n) => { fs.writeFileSync(path.join(d, n), '#!/bin/sh\n', { mode: 0o755 }); return d; };
@@ -42,6 +42,11 @@ const well = call(BIN), ill = call([BIN, REAL, at('round')].join(path.delimiter)
 ok(well.went && well.end === '' && /^  ✓ only stand-ins of opencode/.test(well.text), '⑤ all is well: one line, and the suite goes on', well);
 ok(!ill.went && ill.end === '1' && ill.text.includes('  ✗ a real «opencode» lies in reach (folder 2 ') && ill.text.includes('  ✗ a folder cannot be read') && ill.text.includes('NOTHING WAS STARTED') && ill.text.endsWith('\n2 FAILED (0 passed)'), '⑤ a finding: a red line each, by name, the closing line, the process ended with 1, and nothing behind the call runs', ill);
 ok(!ill.text.includes(TOP) && !well.text.includes(TOP), '⑤ no line names a folder');
+
+// ⑧ the machine's path without them: what is left is no finding, in its order
+const whole = [BARE, REAL, '', 'bin', at('round'), DEAD, at('no-such-folder'), OWN].join(path.delimiter), left = pathWithout(['opencode'], whole);
+ok(left === BARE && standInReach({ names: ['opencode'], searchPath: [BIN, left].join(path.delimiter), roots: [ROOT] }).length === 0 && pathWithout(['no-such-program'], [BARE, REAL].join(path.delimiter)) === [BARE, REAL].join(path.delimiter),
+  '⑧ pathWithout leaves out a folder with such a program (a dead link too), one nobody can read, an empty and a relative one, and keeps the rest', left.split(TOP).join('…'));
 
 // ⑦ the red copies: one rule left out of a copy of the file, and exactly the leg that is about it fails
 const text = fs.readFileSync(path.join(HERE, 'lib/standin-reach.mjs'), 'utf8');

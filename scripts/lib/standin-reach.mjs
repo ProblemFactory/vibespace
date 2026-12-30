@@ -3,6 +3,7 @@
 // same path mostly holds the machine's own program folders too: a real program there would run wherever the stand-in is not laid down yet, is taken
 // away, or stands behind it. So the suite asks this check ONCE, before it starts anything, with the names it declares:
 //     standInsOnly({ names: ['opencode'], searchPath: env.PATH, roots: [ROOT] });
+// (pathWithout makes the machine's part of that path: its folders without such a program)
 // A finding ends the suite red by name, and nothing was started. No line of it names a folder of the machine: how many, and which kind.
 //   · names       the declared programs, a literal list: the census in scripts/ci.mjs reads it beside the row's `standIn`
 //   · searchPath  the path the suite hands on, a string or a list of them (a login shell of the suite that sets its own path is one more)
@@ -18,6 +19,12 @@ import path from 'node:path';
 
 const GONE = new Set(['ENOENT', 'ENOTDIR']);
 const inside = (roots, p) => roots.some((r) => p === r || p.startsWith(r + path.sep));
+
+/** The machine's search path without the folders that would be a finding: one that holds an entry of a declared name, that nobody can read, or that is no
+ *  absolute path. Node's own folder may go with them (npm lays programs beside it): start a hub by process.execPath, never by the word «node». */
+export function pathWithout(names, searchPath = process.env.PATH || '') {
+  return searchPath.split(path.delimiter).filter((d) => { if (!path.isAbsolute(d)) return false; try { const held = fs.readdirSync(d); return !names.some((n) => held.includes(n)); } catch { return false; } }).join(path.delimiter);
+}
 
 /** What stands in the way: [{ name, kind: 'real' | 'link' | 'unread', at }] — `at` is the folder's place in the path (counted from 1), never its name. */
 export function standInReach({ names, searchPath, roots }) {

@@ -24,6 +24,7 @@ import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_QUIET } from './scratch.mjs';
 import { waitPageTarget } from './cdp-page-target.mjs';
 import { verdictOf } from './lib/check.mjs';
+import { standInsOnly, pathWithout } from './lib/standin-reach.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 third slice (主开发 r11039, lane lg-vault-file): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 third slice (主开发 r11039, lane lg-vault-file): the starts' own temp folder
 // B-1279 third slice (主开发 r11039, lane lg-vault-file): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
@@ -49,12 +50,6 @@ const OWNER_SPRINGS = { 'spring-3': { mode: 'fixed', px: 222 }, 'spring-4': { mo
 const WIDTHS = [769, 800, 900, 1000, 1100, 1200, 1400, 1600];
 const LANGS = ['zh', 'en', 'ja'];
 
-try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch { }
-execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
-for (const f of ['src', 'public', 'server.js', 'package.json']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
-fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
-const DATA = path.join(wt, 'data'); fs.mkdirSync(DATA, { recursive: true });
-fs.writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({ 'chrome.arrangement': OWNER_ARRANGEMENT, 'chrome.springs': OWNER_SPRINGS, 'desktop.dynamicEnabled': true }, null, 2));
 // THE CLI SHAPE IS THE FIXTURE'S, NEVER THE BOX'S (the claim of 9cf4868c6 ran outside the lane's wrapper: the hub inherited the
 // box's HOME and found its real codex — a second usage row): a scratch HOME, a scratch login shell whose PATH holds claude /
 // codex STAND-INS (they answer --version, refuse everything else), and a hub PATH with no directory that holds either
@@ -65,9 +60,17 @@ fs.writeFileSync(path.join(CLI_BIN, 'claude'), '#!/bin/sh\n[ "$1" = --version ] 
 fs.writeFileSync(path.join(CLI_BIN, 'codex'), '#!/bin/sh\n[ "$1" = --version ] && { echo "codex-cli 0.130.0"; exit 0; }\nexit 1\n', { mode: 0o755 });
 fs.symlinkSync(['/usr/bin/printenv', '/bin/printenv'].find((p) => fs.existsSync(p)) || '/usr/bin/printenv', path.join(TOOLS, 'printenv'));
 fs.writeFileSync(path.join(SHAPE, 'login-shell'), `#!/bin/sh\nPATH='${CLI_BIN}:${TOOLS}'; export PATH\nwhile [ $# -gt 0 ]; do case "$1" in -c) shift; exec /bin/sh -c "$1";; *) shift;; esac; done; exit 9\n`, { mode: 0o755 });
-const hubPath = (process.env.PATH || '').split(':').filter((d) => d && !['claude', 'codex'].some((n) => fs.existsSync(path.join(d, n)))).join(':');
+const hubPath = pathWithout(['claude', 'codex']);
 const srvEnv = { ...driverEnv({ ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: home, PATH: hubPath, SHELL: path.join(SHAPE, 'login-shell'), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: SIGN_IN, VIBESPACE_CHANGELOG_FIXTURE_DIR: FIXTURE }), TMPDIR: SCRUB_TMP };   // B-1279 third slice (主开发 r11039, lane lg-vault-file): the hub through the one scrub, its own temp folder
 for (const k of ['CLAUDE_CMD', 'CODEX_CMD', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY']) delete srvEnv[k];
+// no real claude or codex is in reach of the hub (r19540): asked before anything is started, the login shell's path lies in the scratch
+standInsOnly({ names: ['claude', 'codex'], searchPath: srvEnv.PATH, roots: [home] });
+try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch { }
+execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
+for (const f of ['src', 'public', 'server.js', 'package.json']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
+fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
+const DATA = path.join(wt, 'data'); fs.mkdirSync(DATA, { recursive: true });
+fs.writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({ 'chrome.arrangement': OWNER_ARRANGEMENT, 'chrome.springs': OWNER_SPRINGS, 'desktop.dynamicEnabled': true }, null, 2));
 let srv = null;
 const srvLog = fs.openSync(path.join(PNG, 'server.log'), 'a');
 const startServer = () => { srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: srvEnv, stdio: ['ignore', srvLog, srvLog] }); };
