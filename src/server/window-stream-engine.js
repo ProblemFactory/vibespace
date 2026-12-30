@@ -174,10 +174,16 @@ function create({ dataDir = '', env = () => ({}), audit = () => { }, publish = (
     }
     return n;
   }
+  /** The tick's question to each process: one that hangs (or whose display does) looks to its reader like a window where nothing happens. → how many it ended */
+  function pulse() {
+    let n = 0;
+    for (const st of [...live.values()]) if (!st.over && st.startedAt && typeof st.h.there === 'function' && !st.h.there(now())) { end(st, { error: named('stream_failed', `the process that takes the pictures of ${st.handle}, or the program's display, does not answer any more — start the stream again`) }); n++; }
+    return n;
+  }
   const settled = (handle) => { const st = live.get(String(handle || '')); return st && st.over && st.done ? st.done.then(() => true, () => true) : Promise.resolve(true); };
   const since = (handle) => { const st = live.get(String(handle || '')); return st && !st.over ? st.startedAt : 0; };
   /** The hub ends: each helper hears it by its stdin, and empties its own file. */
   function shutdown() { for (const st of live.values()) end(st, { error: named('vibespace_gone', 'VibeSpace stops or restarts') }); }
-  return { open, cut, overWith, rejudge, settled, since, clean, shutdown, size: () => live.size, handles: () => [...live.keys()] };
+  return { open, cut, overWith, rejudge, pulse, settled, since, clean, shutdown, size: () => live.size, handles: () => [...live.keys()] };
 }
 module.exports = { create, LOOK_AGAIN_MS, LOOK_TRIES };

@@ -1,6 +1,6 @@
 // A STAND-IN for src/window-stream-helper.py (scripts/test-window-stream.mjs), run by node: the same lines on stdin and stdout, the
 // same file, no display. Picture n is one colour (every byte n & 255), or for a JPEG FF D8, bytes n & 127, FF D9. Every line it is told goes to
-// <STANDIN_DIR>/heard; what it does is read from <STANDIN_DIR>/do (one word): '' = as the real one · 'deaf' = hears no end · 'refuse' ·
+// <STANDIN_DIR>/heard; what it does is read from <STANDIN_DIR>/do (one word): '' = as the real one · 'deaf' = hears no end, and answers no question · 'refuse' ·
 // 'die' = ends with no word · 'changed' = says once that the windows changed · 'display' = its display went away · 'still' = no new picture.
 'use strict';
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
@@ -31,5 +31,5 @@ function begin(q) {
 let line = '';
 process.stdin.on('data', (d) => { line += d; for (let i = line.indexOf('\n'); i >= 0; i = line.indexOf('\n')) { const q = JSON.parse(line.slice(0, i)); line = line.slice(i + 1); heard(q);
   if (q.sweep) { const swept = {}; for (const f of q.sweep) { let k = 0; try { if (/\.pictures$/.test(f)) k = Number(fs.readFileSync(f).readBigUInt64LE(16)); } catch { } try { fs.unlinkSync(f); } catch { } swept[f] = k; } say({ swept }); process.exit(0); }
-  if (q.end) { if (todo() !== 'deaf') end('asked'); } else if (q.plan && req) plan = q.plan; else if (!req) begin(q); } });
+  if (q.end) { if (todo() !== 'deaf') end('asked'); } else if (q.there) { if (todo() !== 'deaf') say({ there: true }); } else if (q.plan && req) plan = q.plan; else if (!req) begin(q); } });
 process.stdin.on('end', () => { heard({ stdin: 'closed' }); if (todo() !== 'deaf') end('hub'); });

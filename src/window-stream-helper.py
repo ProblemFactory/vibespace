@@ -8,6 +8,7 @@ ends it; no picture ever passes the hub. Nothing is written on a disk.
 One JSON line in, first the start, then what changes:
   {"file","bell","form":"bare"|"jpeg","fps","quality","region":[x,y,w,h]|null,"maxSide":n|null,"slots","slotBytes","plan"}
   {"plan": {"origin":{"x","y"},"w","h","members":[{"id","x","y","w","h"}, bottom first]}}   the windows after a change
+  {"there": true}    answered {"there":true}: the hub's question whether this process, and the display it waits for, still answer
   {"end": true}      empty the file, say `bye`, end; so does the end of stdin (the hub is gone) and SIGTERM / SIGINT / SIGHUP
   {"sweep": [file]}  alone, as the first line: empty and remove what a killed one left, answer {"swept":{file: pictures}}, end
 One JSON line out: {"ok":true,"w","h","grab","told","scaler","encoder"} once the first picture stands (or {"ok":false,"code","why"});
@@ -27,6 +28,7 @@ server's own word (DAMAGE), else a grab and a compare; smaller by libyuv, else P
 else gdk-pixbuf. All but the last come with xpra itself."""
 import ctypes as C
 import ctypes.util
+import errno
 import json
 import mmap
 import os
@@ -39,7 +41,9 @@ PAGE = 4096
 LIVE, ENDED = 1, 2
 BGRX, JPEG = 1, 2
 SIDE_MAX = 16384
-AGAIN = 0.15   # a change of the windows is told at most this often (s)
+# a change of the windows is told at once, some in a row this far apart (s), then so many a second while they go on: each is a read of the
+# window list for the hub, two programs started
+AGAIN, IN_A_ROW, A_SECOND = 0.15, 10, 2.0
 
 
 def say(o):
@@ -53,6 +57,10 @@ class Refused(Exception):
     def __init__(self, code, why):
         super().__init__(why)
         self.code = code
+
+
+def no_room(e):
+    return Refused("stream_no_room", "the folder in memory has no room for the pictures (%s)" % (e.strerror or e))
 
 
 def lib(name, so):
@@ -74,6 +82,7 @@ libc.shmctl.argtypes = [C.c_int, C.c_int, C.c_void_p]
 
 
 ONE = {"pictures": None, "over": False}
+ENDS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
 
 
 # ── the file ──
@@ -116,7 +125,7 @@ class Pictures:
             try:
                 os.posix_fallocate(self.fd, PAGE + i * self.slot_bytes, room)
             except OSError as e:
-                raise Refused("stream_no_room", "the folder in memory has no room for the pictures (%s)" % (e.strerror or e))
+                raise no_room(e)
             self.room[i] = room
         return self.base + PAGE + i * self.slot_bytes
 
@@ -451,10 +460,11 @@ class Stream:
         if self.jpeg and not self.encoder.name:
             raise Refused("stream_unavailable", "this machine has nothing that writes a JPEG (libjpeg-turbo, Pillow, gdk-pixbuf): bare pixels need none (--format bgr, --shared)")
         self.scaler = Scaler(not_) if self.max_side else None
-        self.canvas, self.small, self.plan, self.told, self.moved = None, None, None, 0.0, False
+        self.canvas, self.small, self.plan, self.told, self.moved, self.asks = None, None, None, 0.0, False, IN_A_ROW
         self.take(req["plan"])
 
     def take(self, plan):
+        self.answered = plan == self.plan   # the hub read the windows again and they are as they were: what does not fit is not asked about once more until X tells of a change
         self.plan = plan
         self.screen.watch([m["id"] for m in plan["members"]])
         self.dirty, self.moved = True, False
@@ -466,16 +476,24 @@ class Stream:
             setattr(self, name, b)
         return C.addressof(b)
 
+    def misfit(self):
+        """A window is not as the plan says: the hub is to read them again, unless it just did and found nothing else."""
+        self.moved = self.moved or not self.answered
+
     def compose(self, rx, ry, rw, rh):
-        """The rectangle rx,ry rw*rh of the window's screenshot → (address, bytes a row), black where no window stands."""
-        ox, oy, parts, whole = self.plan["origin"]["x"], self.plan["origin"]["y"], [], False
+        """The rectangle rx,ry rw*rh of the window's screenshot → (address, bytes a row), black where no window stands; None = windows that
+        should stand there gave no pixels."""
+        ox, oy, parts, whole, lost = self.plan["origin"]["x"], self.plan["origin"]["y"], [], False, False
         for m in reversed(self.plan["members"]):   # from the top down, until one covers all of it
             g = self.screen.geometry(m["id"])
             if g is None:
-                self.moved = True
+                lost = True
+                self.misfit()
                 continue
+            if g[2] == 0:
+                continue   # a window for input alone has no pixels: what stands below it is what is seen
             if (g[0], g[1]) != (m["w"], m["h"]):
-                self.moved = True
+                self.misfit()
             mx, my = m["x"] - ox - rx, m["y"] - oy - ry
             x0, y0, x1, y1 = max(0, mx), max(0, my), min(rw, mx + g[0]), min(rh, my + g[1])
             if x1 <= x0 or y1 <= y0:
@@ -494,13 +512,13 @@ class Stream:
         for p in reversed(parts):
             got = self.screen.grab(*p[:6])
             if got is None:
-                self.moved = True
+                self.misfit()
                 continue
             some = True
             src, stride = got
             for y in range(p[5]):
                 C.memmove(to + (p[7] + y) * row + p[6] * 4, src + y * stride, p[4] * 4)
-        return (to, row) if some else None
+        return (to, row) if some or not (parts or lost) else None   # no window stands in the rectangle: that is black, and no reason to look again
 
     def shoot(self):
         """One picture into the file; False = there is none just now (the windows changed under it, or nothing in it did)."""
@@ -511,7 +529,7 @@ class Stream:
         self.screen.read_again()
         got = self.compose(rx, ry, rw, rh)
         if got is None:
-            self.moved = True
+            self.misfit()
             return False
         src, stride = got
         scale = min(1.0, self.max_side / max(rw, rh)) if self.max_side else 1.0
@@ -549,8 +567,12 @@ class Stream:
         self.before = (keep, w, h, stride)
         return False
 
+    def may_tell(self):
+        return self.told + (AGAIN if self.asks >= 1 else 1 / A_SECOND)
+
     def tell(self, now):
-        if self.moved and now - self.told >= AGAIN:
+        if self.moved and now >= self.may_tell():
+            self.asks = max(0.0, min(IN_A_ROW, self.asks + (now - self.told) * A_SECOND) - 1)
             self.told, self.moved = now, False
             say({"changed": True})
 
@@ -569,11 +591,12 @@ class Stream:
         due = time.monotonic() + step
         while True:
             drew, moved = self.screen.events()
+            self.answered = self.answered and not moved
             self.dirty, self.moved, now = self.dirty or drew or self.screen.xd is None, self.moved or moved, time.monotonic()
             self.tell(now)
             wait = [due - now] if self.dirty else []   # a picture that is due waits for nothing, and the hub is still heard before each one
             if self.moved:
-                wait.append(self.told + AGAIN - now)
+                wait.append(self.may_tell() - now)
             self.screen.x.XFlush(self.screen.d)
             ready, _, _ = select.select([self.screen.fd, 0], [], [], max(0.0, min(wait)) if wait else None)
             if 0 in ready:
@@ -586,6 +609,9 @@ class Stream:
                     q = json.loads(one or b"{}")
                     if q.get("end"):
                         finish("asked")
+                    if q.get("there"):
+                        self.screen.x.XSync(self.screen.d, 0)   # a display that hangs gives no answer here (nor any event: without this it looked like a window at rest)
+                        say({"there": True})
                     if q.get("plan"):
                         self.take(q["plan"])
             if self.dirty and time.monotonic() >= due:
@@ -594,7 +620,10 @@ class Stream:
 
 
 def finish(why):
-    """The one end of this process: the file is emptied and gone before anything else is said."""
+    """The one end of this process: the file is emptied and gone before anything else is said. A second word in the middle of it (a login
+    that ends sends SIGTERM and SIGHUP) waits: ended there, the process left its file and its pixels behind."""
+    for s in ENDS:
+        signal.signal(s, signal.SIG_IGN)
     if ONE["over"]:
         os._exit(0)
     ONE["over"] = True
@@ -625,7 +654,7 @@ def sweep(path):
 
 
 def main():
-    for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+    for s in ENDS:
         signal.signal(s, lambda *_a: finish("signal"))
     try:
         os.nice(5)   # the person's own programs, and the one that is streamed, come first
@@ -643,10 +672,10 @@ def main():
             say({"swept": {f: sweep(f) for f in req["sweep"]}})
             return
         Stream(req).run()
-    except Refused as e:
-        say({"ok": False, "code": e.code, "why": str(e)})
     except Exception as e:
-        say({"ok": False, "code": "stream_failed", "why": "%s: %s" % (type(e).__name__, e)})
+        if isinstance(e, OSError) and e.errno in (errno.ENOSPC, errno.EDQUOT):
+            e = no_room(e)   # full before the first page of the file, or its name, had a place
+        say({"ok": False, "code": e.code, "why": str(e)} if isinstance(e, Refused) else {"ok": False, "code": "stream_failed", "why": "%s: %s" % (type(e).__name__, e)})
     finish("failed")
 
 

@@ -232,6 +232,11 @@ console.log('ⓢ a window streamed to the agent that holds it');
     const small = [await one(5, { maxSide: 320 }), await one(6, { maxSide: 320, not: ['libyuv'] })], jp = [await one(7, { form: 'jpeg' }), await one(8, { form: 'jpeg', not: ['libjpeg-turbo'] }), await one(9, { form: 'jpeg', not: ['libjpeg-turbo', 'Pillow'] })];
     ok(small.every((q) => q.r.ok === false ? q.r.code === 'stream_unavailable' : q.w === 320 && q.h === 180 && q.v.startsWith('255,255,255')) && small.some((q) => q.r.ok), `ⓢ smaller by ${small.map((q) => q.r.scaler || `none here (${q.r.code})`).join(' and by ')}: the same picture`, small);
     ok(jp.every((q) => q.r.ok === false ? q.r.code === 'stream_unavailable' : q.jpeg === true) && jp.some((q) => q.r.ok), `ⓢ a JPEG by ${jp.map((q) => q.r.encoder || `none here (${q.r.code})`).join(', by ')}: whole each time`, jp);
+    // the window shrinks away from the region that is streamed: black, and its windows read again for the change, not for as long as it stands so
+    { let asked = 0; const q = reqOf(10, { region: [450, 280, 150, 60] }), h = WS.start({ req: q, env: xenv, on: async () => { asked++; h.plan(R.pixelPlan(await sRows())); } }), r = await h.ready, newest = () => { const f = fs.openSync(q.file, 'r'), hd = Buffer.alloc(256); fs.readSync(f, hd, 0, 256, 0); const s = Number(hd.readBigUInt64LE(16)), b = Buffer.alloc(150 * 60 * 4); fs.readSync(f, b, 0, b.length, 4096 + WS.LIMITS.SLOT_BYTES * (s % 3)); fs.closeSync(f); return { s, lit: b.some((v) => v) }; }, was = r.ok ? newest() : null;
+      still.tell('size 400 260'); await sleep(1500); const then = asked, now2 = r.ok ? newest() : null; await sleep(1500); const said = h.there(); await sleep(200); const answers = h.there(Date.now() + 60000); h.end(); await h.gone;
+      ok(r.ok && was.lit && now2.s > was.s && !now2.lit && then >= 1 && asked - then <= 1, `ⓢ the window shrinks away from the streamed region: black, and the hub was asked ${then} time(s) for the change and ${asked - then} in the 1.5 s after it`, { r, was, now2, then, asked });
+      ok(said && answers, 'ⓢ asked whether it is there, the process answers'); }
     term(still); fs.rmdirSync(mem.dir);
   }
 }

@@ -30,6 +30,7 @@ const LIMITS = Object.freeze({
   MACHINE: 3,                              // streams at one time on this machine (one a held window)
   START_MS: 10000,                         // the helper's first picture
   END_MS: 120,                             // from «end» to the kill of a helper that does not answer: a cut is over inside 200 ms
+  ANSWER_MS: 10000,                        // a running helper asked whether it is there: silent longer than this, it (or the display) hangs
 });
 const FORMATS = Object.freeze({ mjpeg: 'jpeg', bgr: 'bare', rgb: 'bare', shared: 'bare' });
 const REFUSALS = Object.freeze(['bad-request', 'stream_open', 'stream_cap', 'stream_other_machine', 'stream_own_desktop', 'stream_no_memory', 'stream_no_room', 'stream_too_large', 'stream_unavailable', 'stream_failed', 'stream_ended', 'no-display', 'screenshot_failed', 'python3_missing', 'app_gone']);
@@ -91,10 +92,11 @@ const NAME_RE = /^s-[0-9a-f]{16}\.(?:pictures|bell)$/;
  *   gone    a promise: `{ pictures, why, said, swept }` once the process has ended (why = 'asked' | 'hub' | 'display' | 'signal' |
  *           'failed' | null when it said nothing: it was killed; then its files are the caller's to sweep)
  *   plan(p) / end()   its windows now / empty the file and end; a helper that does not within END_MS is killed by its own handle
+ *   there(now)        asks it whether it still answers → false: it was asked ANSWER_MS ago or longer and has not
  */
 function start({ req, env, python = 'python3', helper = HELPER_PATH, on = () => { }, limits = LIMITS } = {}) {
-  let child = null, ready = null, gone = null, out = '', bye = null, ending = null, first = null;
-  const h = { ready: new Promise((r) => { ready = r; }), gone: new Promise((r) => { gone = r; }), pid: null, plan: () => { }, end: () => { } };
+  let child = null, ready = null, gone = null, out = '', bye = null, ending = null, first = null, askedAt = null;
+  const h = { ready: new Promise((r) => { ready = r; }), gone: new Promise((r) => { gone = r; }), pid: null, plan: () => { }, there: () => true, end: () => { } };
   const settle = (v) => { if (first) return; first = v; clearTimeout(late); ready(v); };
   const kill = () => { try { child.kill('SIGKILL'); } catch { /* gone */ } };
   const late = setTimeout(() => { settle(refuse('stream_failed', `no picture came within ${limits.START_MS / 1000} s`)); h.end(); }, limits.START_MS);
@@ -114,11 +116,13 @@ function start({ req, env, python = 'python3', helper = HELPER_PATH, on = () => 
       if (!j) continue;
       if (j.bye) bye = j;
       else if (j.changed) on('changed');
+      else if (j.there) askedAt = null;
       else if (j.ok === true) settle(j);
       else if (j.ok === false) { const r = refuse(REFUSALS.includes(j.code) ? j.code : 'stream_failed', String(j.why || 'no reason given').slice(0, 300)); if (first) h.failed = r; settle(r); }
     }
   });
   h.plan = (plan) => tell({ plan });
+  h.there = (now = Date.now()) => { if (askedAt !== null) return now - askedAt < limits.ANSWER_MS; askedAt = now; tell({ there: true }); return true; };
   h.end = () => { if (ending) return; ending = setTimeout(kill, limits.END_MS); tell({ end: true }); try { child.stdin.end(); } catch { /* gone */ } };
   tell(req);
   return h;

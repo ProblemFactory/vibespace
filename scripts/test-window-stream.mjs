@@ -92,6 +92,18 @@ console.log('③ the file');
     c.stdin.write('\n'); await until(() => /EMPTY/.test(out)); const all = Buffer.alloc(1 << 20); fs.readSync(kept, all, 0, all.length, 4096); const hd = Buffer.alloc(24); fs.readSync(kept, hd, 0, 24, 0);
     ok(all.every((v) => v === 0) && hd.readBigUInt64LE(S.HEAD.SEQUENCE) === 0n && hd.readUInt32LE(S.HEAD.STATE) === S.HEAD.ENDED && !fs.existsSync(f) && !fs.existsSync(bell) && pics.newest(0) === null, 'at the end the pixels are gone under a reader that still has the file, the sequence is 0, the state «ended», the names gone');
     c.stdin.end('\n'); await new Promise((r) => (c.exitCode !== null ? r() : c.on('close', r))); fs.closeSync(kept);
+    // its other parts, over windows made of numbers (scripts/fixtures/window-stream-parts.py)
+    let k = 0; const PART = (part, { helper = path.join(REPO, 'src/window-stream-helper.py'), more = [], input = '' } = {}) => { const base = path.join(DIR, `s-bbbbbbbbbbbbbbb${k++}`), r = spawnSync('python3', ['-B', path.join(REPO, 'scripts/fixtures/window-stream-parts.py'), helper, part, base, ...more], { input, encoding: 'utf8', timeout: 20000 }); return { said: r.stdout.trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)), left: [`${base}.pictures`, `${base}.bell`].filter((q) => fs.existsSync(q)).length, err: r.stderr }; };
+    const helperCut = (from, to, name) => { const f = path.join(DIR, `${name.replace(/\W+/g, '-')}.py`); fs.writeFileSync(f, anchored(HELPER_SRC, from, to, name)); return f; }, J = JSON.stringify;
+    const comp = PART('compose'), C1 = comp.said[0] || {};
+    ok(J([C1.inside, C1.smaller, C1.outside]) === J([[[7], false], [[0], true], [[0], false]]), 'a region the window has shrunk away from is black, and the windows are read again once for it, not for as long as it stands so', comp);
+    ok(J([C1.lost, C1['lost, asked']]) === J([[null, true], [null, false]]) && J(C1['input only']) === J([[7], false]), '…so with a window that gives no pixels; one for input alone (a menu\'s catcher) covers nothing: what stands below it is the picture', comp);
+    const loops = PART('compose', { helper: helperCut('        self.moved = self.moved or not self.answered\n', '        self.moved = True\n', 'asks without end') }).said[0]; ok(loops['lost, asked'][1] === true, 'RED: without the look at the hub\'s answer the same question goes out again and again', loops);
+    const asks = PART('asks'), A1 = asks.said[0] || {}, [n60, first] = A1['a minute of changes'] || [0, []]; ok(n60 >= 100 && n60 <= 140 && first[5] < 1 && A1['the last one'] <= 0.6 && A1['after ten quiet seconds'][0] >= 6, `a program whose windows never rest for a minute: the hub is asked ${n60} times (at once at first: ${first.join(', ')} s), not 400; the last change is always asked about; after a rest at once again`, asks);
+    const twice = PART('end twice'); ok(twice.left === 0 && twice.said.some((q) => q.bye && q.pictures === 1), 'a second signal in the middle of the end: the file is emptied and gone all the same', twice);
+    const cut2 = PART('end twice', { helper: helperCut('    for s in ENDS:\n        signal.signal(s, signal.SIG_IGN)\n', '', 'a second signal ends it') }); ok(cut2.left === 2, 'RED: where the second one is heard, the file stays with its pixels', cut2);
+    const req = J({ file: path.join(DIR, 's-cccccccccccccccc.pictures'), bell: path.join(DIR, 's-cccccccccccccccc.bell'), form: 'bare', fps: 30, region: null, maxSide: null, slots: 3, slotBytes: 1 << 20, plan: {} }) + '\n';
+    const full = ['posix_fallocate', 'ftruncate', 'mkfifo'].map((m) => PART('full', { more: [m], input: req }).said[0]), left = fs.existsSync(path.join(DIR, 's-cccccccccccccccc.pictures')); ok(full.every((q) => q && q.ok === false && q.code === 'stream_no_room' && /no room for the pictures/.test(q.why)) && !left, 'a folder in memory that is full before the first picture: stream_no_room, in its own words, nothing left there', full);
   }
 }
 
@@ -104,7 +116,7 @@ async function world({ engine = ENGINE, cli = path.join(REPO, 'data/bin/vibespac
   const sayings = (o) => fs.writeFileSync(path.join(base, 'do'), o); W.do = sayings; sayings('');
   const keeper = { listApps: () => (W.live ? recs : []), get: (id) => (W.live ? recs.find((r) => r.id === id) || null : null), sessionPids: () => [4242], x11EnvFor: () => ({ PATH: process.env.PATH, STANDIN_DIR: base }), registry: () => [], noteInput: (id) => W.noted.push(id), windows: async () => { await W.wait; return { ok: true, windows: W.size ? [{ id: 7, title: 'the app', cls: 'app', x: 100, y: 50, ...W.size, mapped: true, frame: 8 }] : [] }; } };
   const sessions = new Map([['s1', { agentToken: 'vsst_aaaa', name: 'one', backend: 'claude', backendSessionId: 'c1' }], ['s2', { agentToken: 'vsst_bbbb', name: 'two', backend: 'claude', backendSessionId: 'c2', host: 'h9' }], ['s3', { agentToken: 'vsst_cccc', name: 'three', backend: 'claude', backendSessionId: 'c3' }]]); W.recs = recs;
-  W.sessions = sessions; W.E = engine.create({ keeper, dataDir: data, env: () => ({ PATH: process.env.PATH, STANDIN_DIR: base }), activeSessions: sessions, broadcast: (m) => W.casts.push(m), log: { warn() { }, log() { } }, groupsOf: () => { if (W.groupsThrow) throw new Error('EIO (test)'); return W.inGroup ? ['task-1'] : []; },
+  W.sessions = sessions; W.E = engine.create({ keeper, dataDir: data, env: () => ({ PATH: process.env.PATH, STANDIN_DIR: base }), activeSessions: sessions, broadcast: (m) => W.casts.push(m), log: { warn() { }, log() { } }, groupsOf: () => { if (W.groupsThrow) throw new Error('EIO (test)'); return W.inGroup ? ['task-1'] : []; }, now: () => Date.now() + (W.skew || 0),
     streamParts: { python: process.execPath, helper: path.join(REPO, 'scripts/fixtures/window-stream-standin.cjs'), folder: async () => { fs.mkdirSync(mem, { recursive: true }); return { ok: true, dir: mem }; }, ...(limits ? { limits } : {}) } });
   W.E.boot(); for (const r of recs) { W.E.grantReach(r.id, groups ? { kind: 'group', id: 'task-1' } : { kind: 'session', id: 's1' }); W.E.setShareMode(r.id, 'pixels'); W.E.attach(r.id, W.E.factsForToken('vsst_aaaa')); }
   W.facts = W.E.factsForToken('vsst_aaaa');
@@ -200,6 +212,8 @@ console.log('⑦ every other end');
   ok(dr.code === 4 && /\[stream_failed\]/.test(dr.err) && W.left().length === 0 && W.heard().at(-1).sweep?.length === 2 && dr.lines.at(-1).pictures > 0, 'the process that takes the pictures dies with no word: stream_failed, and another empties and removes what it left', [dr.err, W.heard().at(-1)]);
   const e = W.cli(['da-1']); await W.begun(e); W.do('deaf'); const at = Date.now(); W.E.takeover({ handle: 'da-1', viewerId: 'v1' }); const er = await e.over; W.do(''); W.E.handback({ handle: 'da-1', viewerId: 'v1' });
   ok(er.code === 4 && /\[window_paused\]/.test(er.err) && W.left().length === 0 && er.at - at < 1000, `one that does not hear the end is killed, and swept: ${er.at - at} ms`, er.err);
+  const q = W.cli(['da-1']); await W.begun(q); W.E.tick(); await sleep(60); W.skew = 16000; W.E.tick(); await sleep(60); const well = q.exitCode === null; W.do('deaf'); await sleep(30); W.skew = 32000; W.E.tick(); W.E.tick(); await sleep(30); const early = q.exitCode; W.skew = 47000; W.E.tick(); const qr = await q.over; W.do(''); W.skew = 0;
+  ok(well && early === null && qr.code === 4 && /\[stream_failed\]/.test(qr.err) && /does not answer/.test(qr.err) && W.left().length === 0, 'the process hangs while the stream runs (or its display does): the tick asks it, and a question not answered by the next one ends the stream by name; one that answers runs on', [well, early, qr.err]);
   const g = W.cli(['da-1']); await W.begun(g); W.do('display'); const gr = await g.over; W.do(''); ok(gr.code === 4 && /\[app_gone\]/.test(gr.err), 'its display went away: the program ended (app_gone)', gr.err);
   const h = W.cli(['da-1']); await W.begun(h); W.size = null; W.live = false; W.do('changed'); const hr = await h.over; W.do(''); W.size = { w: 40, h: 30 }; W.live = true; ok(hr.code === 4 && /\[not-found\]/.test(hr.err) && /nothing is left to stream/.test(hr.err), 'the program ended while its display stands: not-found', hr.err);
   W.E.attach('da-1', W.facts);
@@ -250,5 +264,5 @@ console.log('⑨ what is said');
 }
 W.close();
 { const r = await endRest(KIDS); ok(r.ok && r.stood.length === 0, `nothing this suite started runs on (${r.held} of its own)`, r); }
-for (const r of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 3, label: 'test-window-stream: ' })) ok(r.pass, r.name, r.detail);
+for (const r of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 4, label: 'test-window-stream: ' })) ok(r.pass, r.name, r.detail);
 report();
