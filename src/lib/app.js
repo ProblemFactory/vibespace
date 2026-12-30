@@ -283,6 +283,7 @@ class App {
     this._loadSettingHolds = () => fetchJson('/api/setting-holds').then((d) => { if (d && Array.isArray(d.holds)) this._setSettingHolds(d.holds); });
     this.themeManager = new ThemeManager();
     this.ws = new WsManager(); this.ws.holdsWork = () => this._pageHoldsWork();   // row B-e978: asked before that socket's own reload
+    { let said = null; this.ws.onCutOff = (on) => { said?.remove(); said = on ? showToast(t('This page is cut off: while no sign-in is on, VibeSpace no longer opens under this address. What you have not saved cannot be saved from here. Copy it, then reload: VibeSpace opens again, or says how to go on.'), { type: 'warn', pinned: true, action: { label: t('Reload'), run: () => location.reload() } }) : null; }; }   // …and what is said while they hold it
     this.wm = new WindowManager(document.getElementById('workspace'));
     this.wm.app = this; // mediator back-ref (title-bar billing badge → switcher)
     this.wm._settings = this.settings;

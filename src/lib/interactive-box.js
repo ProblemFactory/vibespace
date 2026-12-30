@@ -96,7 +96,7 @@ export class InteractiveBox {
     box.addEventListener('compositionstart', () => this._guard.compositionstart()); box.addEventListener('compositionend', () => this._guard.compositionend());
     box.addEventListener('keydown', (e) => this._key(e)); box.addEventListener('input', () => { this._sayNot(); this._kept(); this._paint(); });
     box.addEventListener('blur', () => { if (this._held !== null) afterPointerUp(() => { if (this._held !== null && !this.over) this._land(this._held, null, true); }); });
-    this._draft = (value, key, op) => this._land(value || '', op); this._sync = getStateSync(); this._sync?.on('drafts', `chat:${sessionId}`, this._draft); this._paint();
+    this._draft = (value, key, op) => this._land(value || '', op); this._sync = getStateSync(); this._sync?.on('drafts', `chat:${sessionId}`, this._draft); this._offLeaving = this._sync?.onLeaving?.(() => { if (this._timer) this._keep(); }) || null; this._paint();   // (utils.js carryTyped)
   }
   _key(e) {
     if (e.key !== 'Enter' || imeOwnsKey(e)) return; const get = (k) => this.app.settings?.get(k);
@@ -152,7 +152,7 @@ export class InteractiveBox {
     if (this.over || this.last) return !!this.last; if (this._timer) this._keep(); if (goesOn) { this._off(); this.over = true; this.element.hidden = true; return false; }
     this.last = true; this.box.readOnly = true; this._paint(); return !!(this.going || this.box.value.trim());
   }
-  _off() { this._sync?.off('drafts', `chat:${this.sid}`, this._draft); this._sync = null; }
+  _off() { this._sync?.off('drafts', `chat:${this.sid}`, this._draft); this._offLeaving?.(); this._offLeaving = this._sync = null; }
 
   focus() { if (!keyboardOwned()) this.box.focus({ preventScroll: true }); }
   /** what became of an act whose own place is gone */

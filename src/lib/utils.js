@@ -2716,8 +2716,8 @@ class StateSync {
       // r4180 1: a restore the hub did not answer is NOT lost at a drop — its old copy goes back into the page's own copy (the box told),
       // as a restore that meets a new hold does
       if (!connected) { for (const [name, s] of Object.entries(this.stores)) { s.pending.clear(); if (s.restoring) for (const [k, v] of s.restoring) { s.data[k] = v; this._notify(s, k, v); } s.restoring = null; for (const key of [...s.held.keys()]) this._release(name, key); } return; }
-      const versions = {}, unread = [];
-      for (const [name, s] of Object.entries(this.stores)) { versions[name] = s.version; s.was = null; if (s.unread) unread.push(name); }
+      const versions = {}, unread = []; this._dropCarried();   // (a page that came back to life after it was left sends its texts itself)
+      for (const [name, s] of Object.entries(this.stores)) { versions[name] = s.version; if (!s.unread) s.was = null; if (s.unread) unread.push(name); }
       // r3654 3: a store this page holds as UNREAD is named — a hub that reads it again answers with the full snapshot
       if (Object.keys(versions).length) this.ws.send({ type: 'state-resync', versions, ...(unread.length ? { unread } : {}) });
     };
@@ -2769,20 +2769,22 @@ class StateSync {
 
   /** WHAT WAS TYPED WHILE THE CONNECTION WAS DOWN GOES WITH THIS TAB (row B-e978): a page that is left before its socket came back (src/lib/ws.js loads itself anew when the hub refuses its name, or goes to the
    *  sign-in) holds texts that nobody else has. They wait in the tab's own storage, for a day at most, and the next page of this tab takes them as typed before its first read: joined to what the hub holds, nothing
-   *  of either lost (_joinUnseen), and sent once. A page whose socket is open has sent its texts, and carries none */
+   *  of either lost (_joinUnseen), and sent once. That page may be left before that read is in: then they go on, its socket open or not. What a page with an open socket typed itself is not carried: it was sent, or, while the store does not read, its box says that a reload loses it */
   onLeaving(fn) { (this._leaving || (this._leaving = new Set())).add(fn); return () => this._leaving.delete(fn); }
   carryTyped() {
-    try { sessionStorage.removeItem(StateSync.CARRIED); } catch { }   // what an earlier leave put there (this page came back to life after it) is this page's own, and older
-    if (this.ws.connected) return;
-    for (const f of this._leaving || []) { try { f(); } catch { } }   // a save that a box still owes is made now
-    const s = this.stores.drafts, typed = {}; if (!s) return;
-    for (const key of new Set([...s.pending.keys(), ...(s.typedWhileUnread ? s.typedWhileUnread.keys() : [])])) typed[key] = s.data[key] === undefined || s.data[key] === '' ? null : s.data[key];
-    try { if (Object.keys(typed).length) sessionStorage.setItem(StateSync.CARRIED, JSON.stringify({ at: Date.now(), typed, was: Object.fromEntries(s.was || []) })); } catch { }
+    this._dropCarried();
+    const s = this.stores.drafts, up = this.ws.connected, typed = {}; if (!s) return;
+    if (!up) for (const f of this._leaving || []) { try { f(); } catch { } }   // a save that a box still owes is made now
+    const held = s.typedWhileUnread || new Map(), was = new Map([...(s.was || []), ...(s.seenWhileUnread || [])]);
+    for (const key of up ? [...(s.came || [])].filter((k) => held.has(k)) : new Set([...s.pending.keys(), ...held.keys()])) typed[key] = s.data[key] === undefined || s.data[key] === '' ? null : s.data[key];
+    const size = (k) => JSON.stringify([typed[k], was.get(k)]).length, keys = Object.keys(typed).sort((a, b) => size(a) - size(b));
+    for (; keys.length; keys.pop()) { try { sessionStorage.setItem(StateSync.CARRIED, JSON.stringify({ at: Date.now(), typed: keys.map((k) => [k, typed[k]]), was: keys.filter((k) => was.has(k)).map((k) => [k, was.get(k)]) })); break; } catch { } }   // over the browser's bound: the longest stays behind, not all of them
   }
+  _dropCarried() { try { sessionStorage.removeItem(StateSync.CARRIED); } catch { } }
   _takeCarried(s) {
-    let c = null; try { c = JSON.parse(sessionStorage.getItem(StateSync.CARRIED) || 'null'); sessionStorage.removeItem(StateSync.CARRIED); } catch { }
-    if (!c || !c.typed || typeof c.typed !== 'object' || !(Math.abs(Date.now() - c.at) < 86400000)) return;
-    s.typedWhileUnread = new Map(Object.entries(c.typed)); s.seenWhileUnread = new Map(Object.entries(c.was || {}));   // (where the hub still holds what that page last had from it, its text is an edit of that one: _applySnapshot `shown`)
+    let c = null, typed, was; try { c = JSON.parse(sessionStorage.getItem(StateSync.CARRIED) || 'null'); typed = new Map(c.typed.filter(([k]) => typeof k === 'string')); was = new Map(c.was); } catch { c = null; } this._dropCarried();
+    if (!c || !typed.size || !(Math.abs(Date.now() - c.at) < 86400000)) return;
+    s.typedWhileUnread = typed; s.seenWhileUnread = was; s.came = new Set(s.typedWhileUnread.keys());   // (where the hub still holds what that page last had from it, its text is an edit of that one: _applySnapshot `shown`)
     for (const [key, v] of s.typedWhileUnread) if (v !== null) s.data[key] = v;
   }
 
@@ -2792,6 +2794,7 @@ class StateSync {
   set(storeName, key, value, opts) {   // opts.own: a surface's OWN write, not a person's act (r11221 K4)
     const s = this.stores[storeName];
     if (!s) return;
+    if (this._isText(storeName) && (s.unread || !this.ws.connected) && !(s.was && s.was.has(key))) (s.was || (s.was = new Map())).set(key, s.data[key] ?? null);   // carryTyped: what stood there when the connection went, or the store
     // r3654, THE PAGE OWNS WHAT IT HOLDS UNSENT: while the store is UNREAD nothing is sent for it (the hub takes nothing while held).
     // TEXT (a chat draft, a document's comments) stays on this page, in its map, and is sent at the store's first snapshot; any other
     // unit acts for this page only, is NOT kept, and the page says so once (onUnread's { notKept }). r11162 J2: the same while the store's
@@ -2803,7 +2806,6 @@ class StateSync {
       else this._sayNotKept(storeName, !!(opts && opts.own));   // r11162 J5 / r11221 K4: said at a person's act, by who called
       return;
     }
-    if (this._isText(storeName) && !this.ws.connected && !(s.was && s.was.has(key))) (s.was || (s.was = new Map())).set(key, s.data[key] ?? null);   // carryTyped: what stood there when the connection went
     s.pending.set(key, (s.pending.get(key) || 0) + 1);
     if (s.restoring) s.restoring.delete(key);   // r4106: what the person types now supersedes a restore still in flight
     if (value == null || value === '') {
@@ -3087,6 +3089,7 @@ class StateSync {
     const wasUnread = !!s.unread;
     s.snapEpoch = (s.snapEpoch || 0) + 1;
     s.unread = null; s.typedWhileUnread = null; s.saw = true; s.changedWhileUnread = null;
+    s.was = null;   // (carryTyped)
     const owedNotKept = !!s.notKeptOwed && !wasUnread;   // r11221 K3: a person's act made before the first answer — said once this read lands
     const typedLate = s.typedLate || null; s.typedLate = null;   // r11221 K2
     const seen = s.seenWhileUnread || null; s.seenWhileUnread = null; s.notKeptOwed = false; s.reading = false;   // r11162 J3 / J5 / J2

@@ -246,8 +246,9 @@ export function mountDocWindow({ root, winInfo, host, path, name, from, signal, 
   // a write of ours still pending is newer and wins — it goes out within WRITE_MS
   const onRecord = (v) => { if (writeT) return; comments = M.commentRows(v); renderStrip(); };
   sync?.on('drafts', draftKey, onRecord);
+  const offLeaving = sync?.onLeaving?.(() => { if (writeT) writeNow(); });   // utils.js carryTyped, which goes before the next line
   window.addEventListener('pagehide', () => { if (writeT) writeNow(); }, { signal });
-  signal.addEventListener('abort', () => { sync?.off('drafts', draftKey, onRecord); if (writeT) writeNow(); });
+  signal.addEventListener('abort', () => { sync?.off('drafts', draftKey, onRecord); offLeaving?.(); if (writeT) writeNow(); });
   /** THE ONE-TIME MIGRATION, per browser per document: the store's snapshot first (a store still loading is never taken
    *  for an empty one), then this browser's old rows folded in (M.mergeComments — the server's first, local-only ids
    *  appended: a stale copy can only add) and written; the old key removed (rows past the cap wait there for room). */

@@ -61,6 +61,7 @@ class WsManager {
       this._noteReopen();   // 主开发 r11400 (a): BEFORE the state notify and the flush — the sends this socket held reach the hub NOW
       this._connected = true;
       this._everOpened = true; if (this._nameShown) { this._connected = false; location.reload(); return; }   // row B-e978: the name passes now, and the hub's words stand where the app was (not connected for the page: its texts go with the tab, carryTyped)
+      this._cutOff(false);
       // Reconnect after an outage → record how long the client was cut off
       if (this._outageStart) { metric('ws-outage-ms', Date.now() - this._outageStart); this._outageStart = null; }
       this._notifyState(true);
@@ -113,10 +114,12 @@ class WsManager {
       const r = await fetch('/api/home', { method: 'OPTIONS', headers: { Accept: 'text/html' } });
       if (r.status !== 403 || r.headers.get('X-VibeSpace-Refused') !== 'stranger_name') { this._nameAsked = r.ok; return; }   // the hub's own page alone (src/stranger-page.js MARK), never one of a proxy in front
       const said = new DOMParser().parseFromString(await r.text(), 'text/html');
-      if (refused) { if (this.holdsWork && this.holdsWork()) { this._nameAsked = false; return; } location.reload(); return; }   // (words that nobody saved are not thrown away: asked again with the next try; what stands in a message box goes with this tab: utils.js carryTyped) its reads are refused too, so the page itself is: loaded anew it is the hub's own, or, over https, proves its name (src/own-names.js provenBy) and goes on
+      if (refused) { if (this.holdsWork && this.holdsWork()) { this._nameAsked = false; this._cutOff(true); return; } location.reload(); return; }   // (words that nobody saved are not thrown away: asked again with the next try; what stands in a message box goes with this tab: utils.js carryTyped) its reads are refused too, so the page itself is: loaded anew it is the hub's own, or, over https, proves its name (src/own-names.js provenBy) and goes on
       this._nameShown = true; document.body.replaceChildren(...said.body.childNodes); document.body.style.cssText = said.body.style.cssText + ';background:var(--bg-root);color:var(--text-primary);height:auto;overflow:auto';
     } catch { this._nameAsked = false; }   // no answer: asked again with the next try
   }
+  /** row B-e978 (主开发 r19560): a page that keeps words nobody saved while the hub refuses its name says so, once, with the way on (app.js), until a socket of it opens again */
+  _cutOff(on) { if (!!this._cutOffSaid === on) return; this._cutOffSaid = on; this.onCutOff?.(on); }
   /** row B-e351 (主开发 r10190 (a), r10237 (2)): the LENGTHS of the frames this page sent since it last heard the hub — never their text */
   /** 主开发 r11400 (a): THE SENDS THIS SOCKET HELD while it was closed (pending) go out at the reopen, over the NEW connection — the
    *  hub answers them there (a landing or a refusal), so a resume never judges them by silence. Kept until the next reopen */

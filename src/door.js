@@ -22,7 +22,7 @@ const DOOR = Object.freeze({ kind: 'door' }), OPEN = Object.freeze({ kind: 'open
 
 /** → the class of ONE request. `r` = { method, path (the URL's path, no query), headers, encrypted (its connection is TLS) };
  *  `enabled` = an owner signs in to this instance (Auth's own `enabled`); `names` = while none does, the names it has ({ machine, set,
- *  never }: src/own-names.js; none handed: only what no website can use passes) */
+ *  never, proven }: src/own-names.js; none handed: only what no website can use passes) */
 function doorClassOf(r, { enabled = true, names = null } = {}) {
   const req = { method: String((r && r.method) || 'GET'), headers: (r && r.headers) || {} }, p = String((r && r.path) || '/');
   const next = () => DOOR;   // the lines below are the middleware's, verbatim: there «next()» let the request through its door

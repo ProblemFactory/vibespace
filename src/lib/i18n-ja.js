@@ -21618,4 +21618,5 @@ export default {
   "Release": "自動に戻す",
   "What this window showed could not be loaded here.": "このウィンドウの内容をここでは読み込めませんでした。", // row B-b8f0: said inside a window whose content did not come
   "This file was not opened.": "このファイルは開かれていません。", // row B-b8f0: …of a large file the person said no to
+  "This page is cut off: while no sign-in is on, VibeSpace no longer opens under this address. What you have not saved cannot be saved from here. Copy it, then reload: VibeSpace opens again, or says how to go on.": "このページは切り離されています。サインインが有効でない間、VibeSpace はこのアドレスではもう開きません。まだ保存していない内容は、ここからは保存できません。コピーしてから再読み込みしてください。VibeSpace がもう一度開くか、続け方が表示されます。",
 };

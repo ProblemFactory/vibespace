@@ -35,7 +35,7 @@ const fs = require('fs');
 const path = require('path');
 const HOLD = require('../store-read-hold.js');   // r3009 (B-f276 family): instance-url.json under THE STORE-READ LAW
 const SR = require('../store-read.js');
-const { isTold } = require('../own-names.js');
+const { isTold, provenNext } = require('../own-names.js');
 
 const PROXY_NAME = 'vibespace-instance';
 const SUB_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -118,19 +118,18 @@ function create({ dataDir, plugins, port, serverSetting, httpsUrl = () => null, 
   const open = () => !!state.url && noSignInOn();
   /** THE NAME THAT PROVED ITSELF (row B-e978, src/own-names.js provenBy: a page was opened by it over https): { name, host? (what the proxy in front writes there, where it is another), at: when it last was }. ONE AT A TIME, and the first stands until thirty days went by without
    *  such an opening: https says that the name is no website's trick, not whose it is, and a front that many share (a content network, a proxy that asks for a certificate for whatever name) may hand on a name that
-   *  somebody else put there. Whoever comes later by another name takes nothing from the one that stands; that person tells it (agentd.publicUrl). A SIGNED-IN opening is certain, and takes its place; so does the Host
-   *  of a pair that comes alone: the name beside it was not its front's. A NAME THAT IS TOLD BY NOW NEEDS NO PLACE and gives it back. The file is written when the name is new (at most once a minute), and once a day
-   *  after, at an opening (a write here is synced) → does the name pass now? null: not taken, and no other stands there: a relay is set up, and which address it gave this VibeSpace nobody can say now (a file is
+   *  somebody else put there. Whoever comes later by another name, or by the same one with another Host, takes nothing from the one that stands (provenNext); that person tells it (agentd.publicUrl). A SIGNED-IN
+   *  opening is certain, and takes its place. A NAME THAT IS TOLD BY NOW NEEDS NO PLACE and gives it back. The file is written when the name is new (at most once a minute), and once a day after, at an opening (a write here is synced) → does the name pass now? null: not taken, and no other stands there: a relay is set up, and which address it gave this VibeSpace nobody can say now (a file is
    *  held, or was damaged), so a name that nobody signed in by could be that very one */
   const told = () => { let own = []; try { own = [httpsUrl(), ...(httpsNames() || [])]; } catch { } return [settingUrl(), envUrl(), ...own].filter(Boolean); };
-  const provenNow = () => { const p = state.proven; return p && typeof p.name === 'string' && typeof p.at === 'number' && now() - p.at >= 0 && now() - p.at < PROVEN_LASTS_MS && !isTold(p, { set: told() }) ? p : null; };
+  const provenNow = () => { const p = state.proven; return p && typeof p.name === 'string' && (p.host == null || typeof p.host === 'string') && typeof p.at === 'number' && now() - p.at >= 0 && now() - p.at < PROVEN_LASTS_MS && !isTold(p, { set: told() }) ? p : null; };
   let provenSaved = null, provenOwed = false;   // when the file last took it · a new one that it has not taken yet
-  function nameProven({ name, host = null }, { signedIn = false } = {}) {
+  function nameProven(e, { signedIn = false } = {}) {
     if (!signedIn && (hold.held() || lost || portRow() === null) && relayThere()) return null;
     const p = provenNow(); if (provenSaved === null) provenSaved = p ? p.at : 0;
-    if (p && p.name !== name && p.host !== name && !signedIn) return false;
-    const fresh = !p || p.name !== name || (p.host || null) !== host, since = now() - provenSaved;
-    state.proven = { name, ...(host ? { host } : {}), at: now() };
+    const next = provenNext(p, e, signedIn); if (!next) return false;
+    const fresh = next !== p, since = now() - provenSaved;
+    state.proven = { ...next, at: now() };
     provenOwed = provenOwed || fresh;
     if (since < 0 || since >= (provenOwed ? 60000 : PROVEN_RENEW_MS)) { provenSaved = now(); provenOwed = save() !== true; }
     if (fresh) log(`[instance-url] a page of this VibeSpace was opened over https by a name of its own${signedIn ? ', signed in' : ', and no sign-in is on'}: that name passes from now on (the first alone, for thirty days from the last such opening)`);

@@ -21619,4 +21619,5 @@ export default {
   "Release": "恢复自动",
   "What this window showed could not be loaded here.": "这个窗口的内容在这里加载不出来。", // row B-b8f0: said inside a window whose content did not come
   "This file was not opened.": "这个文件没有打开。", // row B-b8f0: …of a large file the person said no to
+  "This page is cut off: while no sign-in is on, VibeSpace no longer opens under this address. What you have not saved cannot be saved from here. Copy it, then reload: VibeSpace opens again, or says how to go on.": "这个页面已断开：没有开启登录时，VibeSpace 不再在这个地址下打开。你还没保存的内容，在这里无法保存。请先把它复制下来，再重新加载：VibeSpace 会重新打开，或者告诉你怎么继续。",
 };
