@@ -107,7 +107,7 @@ export function createMutes(app, { rowOf = () => null } = {}) {
       app.wm.placeMute?.(w);
     }
     if (!app.sidebar) return;
-    if (moved) app.sidebar._lastAttnSig = null;   // the board's own signs are read again (refreshTaskAttention, same funnel)
+    if (moved) { app.sidebar._lastAttnSig = null; if (app.sidebar._attnDrawn) app.sidebar._attnDrawn.rest = null; }   // the board's own signs are read again (refreshTaskAttention, same funnel), and it is drawn anew: it compares what it was drawn from, and a mute that changed is no waiting window and no status word (主开发 r19458)
     const now = JSON.stringify([[...f.desks].sort(), f.under.map(([g]) => g.id).sort()]); if (now !== drawn) { drawn = now; app.sidebar._render?.(); }   // …and the cards of whoever is muted that way: none of them pulses
   }
   return {
