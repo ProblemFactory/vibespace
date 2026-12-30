@@ -145,7 +145,7 @@ const VAULT_FILL_TICKET_MAX = 256;
 // not yet ⇒ said by its code — the step that cannot be undone follows by itself at the landing (src/lib/utils.js sayNotOnDisk)
 const REPLY_LAND_MS = 20000;
 const FINISHES = Object.freeze({ notOnDisk: true, code: 'finishes-on-landing' });
-/** …and a page's press waits for a drive that answers only (row B-574d (c), src/store-writer.js pressOf); an agent's command keeps the whole bound */
+/** …and a page's press waits for a drive that answers only (row B-574d (c), src/store-writer.js pageWait); an agent's command keeps the whole bound */
 const replyWait = (res) => ({ timeoutMs: REPLY_LAND_MS, ...require('../store-writer.js').pageWait(res) });
 /** the registry as it is now, LANDED (bounded) — a create's answer waits for it (the deferred-save census: «created» never said for a queued record) */
 const landedOf = (k, res) => (typeof k.whenLanded === 'function' ? k.whenLanded(replyWait(res)) : Promise.resolve({ landed: true }));

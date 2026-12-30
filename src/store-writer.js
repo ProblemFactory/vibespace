@@ -894,11 +894,12 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   function onNotTaken(fn) { if (typeof fn === 'function') takenHooks.add(fn); return () => takenHooks.delete(fn); }
   const notTaken = (under = null) => {
     const its = under === null ? () => true : (f) => f.startsWith(path.resolve(under) + path.sep), files = untaken ? [...untaken.files].filter(([f, v]) => its(f) && !((stores.get(f) || {}).writtenVersion >= v)).map(([f]) => f) : [];   // (one that has landed since the last look is none: a stop's last flush is followed by no look)
+    const told = [...stores.values()].filter((s) => inSight(s) && its(s.file) && !files.includes(s.file)); files.push(...told.map((s) => s.file));   // (…and one that a person was told of since is one: no look comes behind that either)
     if (!files.length) return null;
     // ENOENT comes last, and only where it is every one's: a file whose folder was removed fails for as long as the hub lives, and its reader must be able to tell that from a drive
     const bad = files.map((f) => stores.get(f)).filter((s) => s && s.failingSince != null), no = bad.find((s) => s.failingCode !== 'ENOENT') || (bad.length === files.length ? bad[0] : null);
-    const first = under === null ? untaken.began : Math.max(untaken.began, Math.min(...[...untaken.first].filter(([f]) => its(f)).map(([, at]) => at)));   // (`first`: of every file of it, also one that has landed since: the time stands)
-    return { files: files.length, sinceMs: untaken.sinceMs + first - untaken.began, why: no ? 'refused' : 'no answer', ...(no ? { code: no.failingCode } : {}) };   // the code held beside failingSince: a door's own bound that passes says why IT is not on disk, and takes no code away
+    const u = untaken || { began: now(), sinceMs: wall(), first: [] }, first = under === null && untaken ? u.began : Math.min(...[...u.first].filter(([f]) => its(f)).map(([, at]) => Math.max(u.began, at)), ...told.map((s) => s.toldHeld.at));   // (`first`: of every file of it, also one that has landed since: the time stands)
+    return { files: files.length, sinceMs: u.sinceMs + first - u.began, why: no ? 'refused' : 'no answer', ...(no ? { code: no.failingCode } : {}) };   // the code held beside failingSince: a door's own bound that passes says why IT is not on disk, and takes no code away
   };
   function watchTaken(ms = takenMs ? takenMs.after : 0) { if (!takenMs || takenTimer || stopped || exiting) return; takenTimer = setTimeout(lookTaken, Math.max(1, ms)); takenTimer.unref?.(); }
   function lookTaken() {
@@ -915,7 +916,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       for (const s of stores.values()) if (s.dirty && s.produce && laneGuess(s) === l) add(l.inflight.startedAt, [s.file]);
     }
     for (const s of stores.values()) if (s.failingSince != null && (s.dirty || holder(s.file)) && old(s.failingSince)) add(s.failingSince, [s.file]);   // its retry out: still one
-    for (const s of stores.values()) if (s.toldHeld && (s.dirty || holder(s.file))) add(s.toldHeld.at, [s.file]);   // a person was told that this change is kept here: counted from that press on, no minute is waited for (pressLook)
+    for (const s of stores.values()) if (inSight(s)) add(s.toldHeld.at, [s.file]);   // a person was told that this change is kept here: counted from that press on, no minute is waited for (keptInSight)
     const begins = !untaken && files.size > 0;
     if (begins) untaken = { began: from, sinceMs: wall() - (t - from), files: new Map(), first: new Map(), landed: 0, other: 0 };
     if (untaken) {
@@ -942,10 +943,12 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   //     believed one turn of the loop later: a hub that was held itself has the drive's answer lying there unread. And for a file outside the data folder nobody can say it: the bound stands.
   //   · A DRIVE THAT ANSWERS THE LOOK AND TAKES NOTHING is the same to a press, once the write that holds this file up has been out as long as the untaken fact asks (a minute).
   //   · WHAT WAS TOLD IS KEPT IN SIGHT: from then on the file counts among those that the storage has not taken (notTaken, no minute first), so that every page says how many are not saved
-  //     yet, till it lies there. `whyNotDurable` says `drive: true`.
+  //     yet, till it lies there, and says that it may be lost where the hub went before that. However the wait ended: by the silence (`whyNotDurable` says `drive: true` then), by a write that
+  //     failed, at its bound, in the stop's own last pass. Only a door that takes its change back told nobody so.
   //   · WHO ASKS WITHOUT IT, a program's start, a sign-in, an agent, a loop of the hub's own, waits as before: scripts/test-press-ends.mjs names each one and why.
+  //   · A DOOR THAT TAKES THE CHANGE BACK, and does not keep it, asks with `press: 2` (the settings): the drive has to be silent for the time of two looks. One that takes three seconds to answer saves what it saved before.
   let drive = null, pressT = null, askedAt = -Infinity; const presses = new Set();
-  /** `d` = { dir, silent(), look() } of the drive that holds the data → its undo */
+  /** `d` = { dir, silent(looks), look() } of the drive that holds the data → its undo */
   function onDrive(d) { drive = d || null; return () => { if (drive === d) drive = null; }; }
   /** the write that holds this file up has had no answer for as long as a write is given before it counts as not taken */
   function stoodStill(s) {
@@ -953,18 +956,22 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     return old(l) || (l.sidelined || []).some((x) => x.inflight && x.inflight.name === s.file && old(x));
   }
   /** → the wait of one press, to be ended by whoever answers first; null: its bound alone */
-  function waitsAsPress(s, end) {
-    if (!drive || !takenMs || exiting || stopped || !s.file.startsWith(drive.dir + path.sep)) return null;
-    const w = { s, at: now(), version: s.version, end }; presses.add(w); pressSoon(pressMs.look); return w;
+  function waitsAsPress(s, end, press) {
+    if (!drive || !takenMs || stopped || !s.file.startsWith(drive.dir + path.sep)) return null;
+    const w = { s, at: now(), version: s.version, end, looks: Number(press) || 1 }; presses.add(w); pressSoon(pressMs.look); return w;
   }
-  function pressOver(w) { if (!w) return; presses.delete(w); if (!presses.size && pressT) { clearTimeout(pressT); pressT = null; } }
+  /** its wait is over; `ok` false: not on the disk, which its door says now */
+  function pressOver(w, ok) { if (!w) return; if (presses.delete(w) && !ok && keptInSight(w)) takenSoon(); if (!presses.size && pressT) { clearTimeout(pressT); pressT = null; } }
+  /** → whether the file of this press counts from now on */
+  function keptInSight(w) { const s = w.s, h = s.toldHeld; if (w.looks > 1 || !(s.dirty || holder(s.file))) return false; s.toldHeld = { at: Math.min(w.at, h ? h.at : Infinity), version: Math.max(w.version, h ? h.version : 0) }; return true; }
+  const inSight = (s) => !!s.toldHeld && s.toldHeld.version > s.writtenVersion && (s.dirty || !!holder(s.file)) && !noneOwed(s);
   function pressSoon(ms = pressMs.every) { if (pressT || !presses.size || exiting || stopped) return; pressT = setTimeout(() => { pressT = null; pressLook(); }, ms); }
   function pressLook(sure = false) {
     if (!presses.size || !drive || exiting || stopped) return;
-    const t = now(), quiet = drive.silent(), ends = [...presses].filter((w) => t - w.at >= pressMs.look && (quiet || stoodStill(w.s)));
+    const t = now(), ends = [...presses].filter((w) => t - w.at >= pressMs.look && (drive.silent(w.looks) || stoodStill(w.s)));
     if (ends.length && !sure) { setImmediate(() => pressLook(true)); return; }
     if (ends.length) {
-      for (const w of ends) { presses.delete(w); const s = w.s; s.toldHeld = { at: Math.min(w.at, s.toldHeld ? s.toldHeld.at : Infinity), version: Math.max(w.version, s.toldHeld ? s.toldHeld.version : 0) }; }
+      for (const w of ends) { presses.delete(w); keptInSight(w); }
       if (takenTimer) { clearTimeout(takenTimer); takenTimer = null; } lookTaken();   // the pages know it before the first of the answers goes out
       for (const w of ends) { queuedWord(w.s, { drive: true }); w.end(); }
     } else if ([...presses].some((w) => t - w.at >= pressMs.look) && t - askedAt >= pressMs.ask) { askedAt = t; try { drive.look(); } catch { } }
@@ -1011,7 +1018,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (!s || (!s.dirty && !holder(file) && s.writtenVersion >= s.version)) return now1(true);
     if (!s.dirty && !holder(file) && s.notDurable && s.notDurable.code === 'ENOTKEEPER') return now1(false);   // B-574d: another process keeps its file — nothing writes that version
     if (s.noCopy && s.droppedRoad && !s.dirty && !holder(file)) { s.notDurable = { why: 'not-kept', dropped: s.droppedRoad }; return now1(false); }   // r12547 F1 (r12608): its dropped bytes were given up — nothing writes that version again: false at once, «not kept»
-    if (exitAnswered) return now1(false);   // the exit's last pass is over: owed now = not on disk, and nothing writes it
+    if (exitAnswered) { if (press) pressOver(waitsAsPress(s, null, press), false); return now1(false); }   // the exit's last pass is over: owed now = not on disk, and nothing writes it
     const want = s.version;
     if (s.dirty) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; actRank(s); }
     return new Promise((resolve) => {
@@ -1019,8 +1026,8 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       const left = () => { s.waiters = s.waiters.filter((x) => x.resolve !== done); done(false); };
       // NOT unref'd: an answer awaiting the disk keeps the process up until the write lands, fails, or the timeout
       const t = setTimeout(() => { queuedWord(s); left(); }, timeoutMs);
-      const done = (ok) => { if (said) return; said = true; clearTimeout(t); pressOver(w); resolve(ok); if (answer) { try { answer(ok); } catch (e) { answerThrew(s.name, e); } } };
-      s.waiters.push({ version: want, resolve: done }); if (press) w = waitsAsPress(s, left);
+      const done = (ok) => { if (said) return; said = true; clearTimeout(t); pressOver(w, ok); resolve(ok); if (answer) { try { answer(ok); } catch (e) { answerThrew(s.name, e); } } };
+      s.waiters.push({ version: want, resolve: done }); if (press) w = waitsAsPress(s, left, press);
       schedule();
     });
   }
@@ -1058,21 +1065,21 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     const p = new Promise((r) => { resolveP = r; });
     const reply = (landed, value, error) => {
       if (replied) return; replied = true;
-      if (t) { clearTimeout(t); t = null; } pressOver(w);
+      if (t) { clearTimeout(t); t = null; } pressOver(w, landed);
       resolveP({ landed, value, ...(error ? { error } : {}) });
       if (answer) { try { answer(landed, value); } catch (e) { answerThrew(word, e); } }
     };
     let ran = false;
     const go = () => { if (ran) return; ran = true; let v, err = null; try { v = step(); } catch (e) { err = e; stepThrew(word, what, e); } reply(true, v, err); };
     if (!s || (!s.dirty && !holder(file) && s.writtenVersion >= s.version)) { go(); return p; }
-    if (exitAnswered) { reply(false); return p; }   // the exit's last pass is over: owed now is not on disk and nothing writes it
+    if (exitAnswered) { if (press) w = waitsAsPress(s, null, press); reply(false); return p; }   // the exit's last pass is over: owed now is not on disk and nothing writes it
     (s.afterLanded || (s.afterLanded = [])).push({ version: s.version, go, end: () => reply(false) });
     if (s.dirty) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; actRank(s); }   // as durable(): the writer's next writes, its pace set aside
     if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
       // NOT unref'd (as durable()'s): a reply waiting on the disk keeps the process up until the landing or the bound
       t = setTimeout(() => { t = null; if (!replied) queuedWord(s); reply(false); }, timeoutMs);
     }
-    if (press) w = waitsAsPress(s, () => reply(false));
+    if (press) w = waitsAsPress(s, () => reply(false), press);
     schedule();
     return p;
   }

@@ -19,7 +19,7 @@
 // store, the view arrives in the model's spelling (`{kind:'conversation', key}` / `{kind:'group', id}`), drawn and
 // saved through the picker model's `rowToPick` / the live-session resolution below.
 import { t } from './i18n.js';
-import { createModalShell, showToast, hostsHeldWords, pressSays, grantHalfWords, halfStands } from './utils.js';
+import { createModalShell, showToast, hostsHeldWords, pressSays, grantHalfWords, halfStands, heardAnswer } from './utils.js';
 import { principalPicker, rosterFromApp } from './principal-picker.js';
 import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { agoText } from './user-todos-row.js';
@@ -439,15 +439,15 @@ export async function openExitAccessDialog(app, { hostId, name = '' } = {}) {
       }
       if (hubTouched) out.hub = { mode: hubMode }; // lane hub-act-ask: written only when picked (not set = the instance's default)
       save.disabled = true;
-      let res, j;
+      let res, j, stands = false;
       try {
         res = await fetch(`/api/hosts/${encodeURIComponent(hostId)}/exit-access`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(out) });
-        j = await res.json().catch(() => ({}));
+        ({ body: j, stands } = heardAnswer(await res.json().catch(() => ({}))));   // (kept, and not on the disk yet: it stands, and that is said)
       } catch (e) { j = { error: e.message }; res = { ok: false, status: 0 }; }
       const half = halfStands(j);   // B-574d: a half of this Save stands while the disk did not take it: the list moved by this very Save, and the next one would be refused over the old stamp
       if (j.code === 'list_changed' || half) { await look({ half: half ? grantHalfWords(j.grantHalf) : null, moved: codeWords('list_changed'), sent }); return; }   // nothing was written, or which half stands
       save.disabled = false;
-      if (res.ok && !j.error) {
+      if ((res.ok || stands) && !j.error) {
         const s = summaryOf(accessOfView(j.access));
         showToast(t('Who can use {machine}: network — {a}; commands — {b}', { machine, a: grantWords(s.use), b: grantWords(s.run, { ask: s.run.ask }) }));
         close();

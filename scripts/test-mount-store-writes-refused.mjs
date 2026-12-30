@@ -308,13 +308,13 @@ try {
         const atBound = { answered: res.n, code: res.code, body: res.body, broadcasts: nOf(ev, 'broadcast'), onDisk: (bytes(file) || '').includes('made-up-bucket-1'), applied: STAND.applied('mounts.json') };
         STAND.unhold('mounts.json');
         await until(() => nOf(ev, 'broadcast') > 0 && (bytes(file) || '').includes('made-up-bucket-1'), 'its later landing'); await tick(20);
-        return { atBound, answered: res.n, broadcasts: nOf(ev, 'broadcast'), onDisk: (bytes(file) || '').includes('made-up-bucket-1') };
+        return { id, atBound, answered: res.n, broadcasts: nOf(ev, 'broadcast'), onDisk: (bytes(file) || '').includes('made-up-bucket-1') };
       } finally { STAND.unhold('mounts.json'); try { W.stop(); } catch { } }
     };
     const t1b = await s1b(MOm, 's1b');
-    ok(t1b.atBound.answered === 1 && t1b.atBound.code === 400 && !!t1b.atBound.body && t1b.atBound.body.error === NOT_DURABLE && t1b.atBound.broadcasts === 0 && !t1b.atBound.onDisk && t1b.atBound.applied.includes('hold')
+    ok(t1b.atBound.answered === 1 && t1b.atBound.code === 400 && !!t1b.atBound.body && t1b.atBound.body.error === NOT_DURABLE && t1b.atBound.body.id === t1b.id && t1b.atBound.broadcasts === 0 && !t1b.atBound.onDisk && t1b.atBound.applied.includes('hold')
       && t1b.answered === 1 && t1b.broadcasts === 1 && t1b.onDisk,
-      'S1 THE BOUND (today\'s: the writer\'s sync bound, 200 ms here) still held: answered with today\'s miss (400, «Saved, but not on disk yet …»), nothing broadcast; released — it lands, its broadcast runs ONCE at that landing, the person is never answered twice', t1b);
+      'S1 THE BOUND (today\'s: the writer\'s sync bound, 200 ms here) still held: answered with today\'s miss (400, «Saved, but not on disk yet …») and the id of what was made (row B-574d (c)), nothing broadcast; released — it lands, its broadcast runs ONCE at that landing, the person is never answered twice', t1b);
 
     const s1c = async (M, tag) => {   // R3: pressed TWICE while held, then the hub's stop while held
       const W = heldW(RELEASED), ev = [];
@@ -442,7 +442,7 @@ try {
         if (bound) {
           await until(() => res.n > 0, 'the answer at the bound');
           const atBound = { answered: res.n, code: res.code, body: res.body, mounted: mounted.length, onDisk: (bytes(file) || '').includes('made-up-rc1') };
-          STAND.unhold('mounts.json'); await W.durable(file, { timeoutMs: 15000 }); await tick(20);
+          STAND.unhold('mounts.json'); await W.durable(file, { timeoutMs: 15000 }); await until(() => mounted.length >= 2, 'the storages connected behind their landing'); await tick(20);
           return { atBound, answered: res.n, mountedLater: mounted.length, onDiskLater: (bytes(file) || '').includes('made-up-rc2') };
         }
         await until(() => inflight(W, file) && fired && STAND.applied('mounts.json').includes('hold'), 'the held write (its hold applied) and the timer');
@@ -457,8 +457,8 @@ try {
       && x.mounted.length === 2 && x.mounted[0] === x.ids[0] && x.mounted[1] === x.ids[1] && x.onDisk,
       'S5 (r12289 MUST) the rclone.conf import: its two records\' write HELD — the loop turns, nothing mounted, nothing answered; released — both on disk, EACH mounted once, then the answer once');
     const t5b = await s5(MOm, 's5b', { bound: true });
-    ok(t5b.atBound.answered === 1 && t5b.atBound.code === 400 && !!t5b.atBound.body && t5b.atBound.body.error === NOT_DURABLE && t5b.atBound.mounted === 0 && !t5b.atBound.onDisk && t5b.answered === 1 && t5b.mountedLater === 0 && t5b.onDiskLater,
-      'S5 the bound: today\'s not-on-disk words (400), NOTHING mounted — the records land later on the writer and stay unmounted (the person imports again or connects them)', t5b);
+    ok(t5b.atBound.answered === 1 && t5b.atBound.code === 400 && !!t5b.atBound.body && t5b.atBound.body.error === NOT_DURABLE && t5b.atBound.body.added.length === 2 && t5b.atBound.mounted === 0 && !t5b.atBound.onDisk && t5b.answered === 1 && t5b.mountedLater === 2 && t5b.onDiskLater,
+      'S5 the bound: today\'s not-on-disk words (400) with what was added, NOTHING mounted; the records land later on the writer, and each is connected then, once (row B-574d (c): the page has closed its dialog, nobody imports again)', t5b);
     let t5x = null, y5x = null;
     try { t5x = await s5(copyOf(MO, [["  importedAnswer(res, added, { mount = true } = {}) {\n", "  importedAnswer(res, added, { mount = true } = {}) {\n    if (mount) for (const a of added) this.mount(a.id); res.json({ success: true, added }); return;\n"]], 's5-before-landing'), 's5x'); } catch (e) { y5x = e.message; }   // stale-pins: kept — the lined tip's road (mounted and answered at once), compiled back in as the red control
     judged(t5x, (x) => x.whileHeld.mounted === 2 || x.whileHeld.answered === 1,
@@ -486,7 +486,7 @@ try {
     judged(t5s, (x) => x.inFlush.answered === 1 && !!x.inFlush.body && x.inFlush.body.success === true && Array.isArray(x.inFlush.body.added) && x.inFlush.body.added.length === 2 && x.inFlush.mounted === 0 && x.mountedLater === 0 && x.onDisk,
       'S5 (r12293) THE HUB\'s STOP while the import\'s write is held: both records land in the exit\'s flush, the import is answered INSIDE it with its added list, and NOTHING is mounted (mount() never called)');
     let t5sx = null, y5sx = null;
-    try { t5sx = await s5s(copyOf(MO, [["      if (!mount || stopping()) return res.json({ success: true, added: present() });", "      if (!mount) return res.json({ success: true, added: present() });"], ["{ if (stopping()) break; if (!here(a)) continue; try {", "{ if (!here(a)) continue; try {"]], 's5-mounts-at-stop'), 's5sx'); } catch (e) { y5sx = e.message; }
+    try { t5sx = await s5s(copyOf(MO, [["      if (!mount || stopping()) return res.json({ success: true, added: present() });", "      if (!mount) return res.json({ success: true, added: present() });"], ["{ if (stopping()) break; if (!here(a) || word(a) !== asked.get(a.id)) continue; try {", "{ if (!here(a)) continue; try {"]], 's5-mounts-at-stop'), 's5sx'); } catch (e) { y5sx = e.message; }
     judged(t5sx, (x) => x.inFlush.mounted >= 1 && x.inFlush.answered === 0,
       'S5 RED CONTROL (the stop not read): inside the exit\'s flush a mount BEGINS (mount() called) and the import is not answered', t5sx || y5sx);
 
@@ -552,7 +552,7 @@ try {
     const routeCall = (WM, m, body) => { const res = resOf(); try { WM.rcloneConfImport(m, body, res); } catch (e) { res.status(400).json(MWm.errorBody(e)); } return res; };   // the route's own two lines (ROUTE, pinned in S3)
     const CONF = (...ns) => ns.map((n) => `[made-up-rc${n}]\ntype = webdav\nurl = https://dav.example.test/rc${n}\n`).join('\n');
     const EARLY = "    if (!added.length) return res.json({ success: true, added });   // (r12394 M1) nothing added: nothing to land\n";
-    const ONCE = ["{ if (stopping()) break; if (!here(a)) continue; try {", "{ if (!here(a)) continue; try {"];
+    const ONCE = ["{ if (stopping()) break; if (!here(a) || word(a) !== asked.get(a.id)) continue; try {", "{ if (!here(a)) continue; try {"];
     const NOW_HERE = ["const here = (a) => this._state.mounts.some((x) => x.id === a.id), present = () => added.filter(here);", "const here = () => true, present = () => added;"];
     const SWALLOW = ["catch (e) { if (e && e.code === 'storage_unread') throw e; /* skip dupes/invalid, continue */ }", "catch (e) { /* skip dupes/invalid, continue */ }"];   // stale-pins: kept — b5ecaeffb's swallow, compiled back in as M1's red
 

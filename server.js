@@ -761,7 +761,7 @@ process.on('uncaughtException', (e) => { if (e && e.code === 'EVSMOUNTSYNC') { c
   try { userTodos.flush(); } catch {}
   try { require('./src/server/writes-lost.js').installed()?.stop(); } catch {} // a lost write's warning still held after a failed write (lane cli-2-1-319-records r4)
   // B-54e3 round 395 R5: NO kept head's hand on the crash road (a ring copy a session on a crashing heap) — the hole is the release's, said by the next life's identity
-  console.error(e); try { w0.exitFlush({ debtMs: Date.now() - tDebt }); } catch {} process.exit(1); // lane hub-loop-stalls commit 2: every store the writer holds, ONCE — one line names what it wrote
+  console.error(e); try { w0.exitFlush({ debtMs: Date.now() - tDebt }); } catch {} try { dataDrive.atStop(); } catch {} process.exit(1); // lane hub-loop-stalls commit 2: every store the writer holds, ONCE — one line names what it wrote
 });
 process.on('unhandledRejection', (e) => { try { telemetry.record({ kind: 'server-error', name: (e && e.message) || 'unhandledRejection', stack: e && e.stack }); } catch {} console.error('unhandledRejection:', e); });
 

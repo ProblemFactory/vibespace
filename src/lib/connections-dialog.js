@@ -257,7 +257,8 @@ function formDialog(row, done) {
       const a = editing ? await call('PUT', `/api/connections/${encodeURIComponent(row.id)}`, body0) : await call('POST', '/api/connections', body0);
       for (const f of fields) { f.said.hidden = true; f.said.textContent = ''; }
       said.hidden = true;
-      if (a && a.ok) { start = snap(); shell.close(); done(editing ? t('Saved.') : t('Declared.')); return true; }
+      const stands = a && a.code === 'not_written' && !!a.row;   // done here, and on the disk later: the form has nothing more to send, and a second press would declare it twice
+      if (stands || (a && a.ok)) { start = snap(); shell.close(); done(stands ? refusalWords(a) : editing ? t('Saved.') : t('Declared.')); return true; }
       const f = a && a.code === 'bad_declaration' && a.field != null ? fieldOf(a.field) : null;
       if (f) { f.said.textContent = a.why || a.error || refusalWords(a); f.said.hidden = false; try { f.wrap.scrollIntoView({ block: 'nearest' }); } catch { } return false; }
       said.textContent = refusalWords(a); said.hidden = false;

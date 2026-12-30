@@ -686,7 +686,7 @@ systemctl() { echo "systemctl $*" >> "$TBL/.sup"; }; launchctl() { echo "launchc
   // the release's pattern never reached a named agent: its title is set before its lock (agentd.js), and the title is its whole command line
   const AG = fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf8');
   ok('RED (the release: «pkill -f "<root>/"»): the agent sets its title BEFORE it takes its lock, so a pattern over command lines misses the very agent a removal must end; the route sends no pattern now',
-    AG.indexOf("process.title = 'vibespace-device'") > 0 && AG.indexOf("process.title = 'vibespace-device'") < AG.indexOf("fs.openSync(LOCK, 'wx')") && !/pkill|killall/.test(WIRING.slice(WIRING.indexOf("if (req.body?.remove) {"), WIRING.indexOf("return res.json({ success: true, removed: true"))));
+    AG.indexOf("process.title = 'vibespace-device'") > 0 && AG.indexOf("process.title = 'vibespace-device'") < AG.indexOf("fs.openSync(LOCK, 'wx')") && !/pkill|killall/.test(WIRING.slice(WIRING.indexOf("if (req.body?.remove) {"), WIRING.indexOf("const made = { success: true, removed: true"))));
   // KEPT: what was not read or still stands — the folder stays under it; only the dial record and the sign-in file go
   const k1 = run('kept-not-read', { table: { [P]: 'l100', [C]: 'UNREAD' }, birth: { pid: P, start: 'l100', boot: '' }, lock: P, onsleep: `onsleep() { if [ "$1" = 1 ]; then rm -f "$TBL/${P}"; fi; }\n`, metas: [{ childPid: C, startTime: 'l200' }] });
   ok('kept: a conversation whose start is not read is LEFT and said («left=C:not-read»), never signalled; the folder is KEPT, its dial record and sign-in file gone (it can no longer dial)',
@@ -793,9 +793,9 @@ systemctl() { echo "systemctl $*" >> "$TBL/.sup"; }; launchctl() { echo "launchc
   ok('the record\'s number now another start, the lock naming another live number: «agent=left-differs pid=X», nothing signalled, the folder kept — and the person is NOT asked to end X (it may be a stranger\'s)',
     !!df.end && df.end.agent === 'left-differs' && df.end.pid === X && df.sent.length === 0 && df.root && DT.teardownVerdict({ ok: true, out: df.out }).ask.length === 0, df);
   // (1) ONE SEND at the route; (3) never gated on the link; (4) the reading
-  const RM = WIRING.slice(WIRING.indexOf("if (req.body?.remove) {"), WIRING.indexOf("return res.json({ success: true, removed: true"));
+  const RM = WIRING.slice(WIRING.indexOf("if (req.body?.remove) {"), WIRING.indexOf("const made = { success: true, removed: true"));
   const SENDLINE = "const ran = made.script ? await sshRun('bash -s', 30000, made.script) : null;";
-  const oneSend = (src) => { const rm = src.slice(src.indexOf("if (req.body?.remove) {"), src.indexOf("return res.json({ success: true, removed: true")); return rm.length > 0 && rm.split('sshRun(').length === 2 && rm.includes(SENDLINE); };
+  const oneSend = (src) => { const rm = src.slice(src.indexOf("if (req.body?.remove) {"), src.indexOf("const made = { success: true, removed: true")); return rm.length > 0 && rm.split('sshRun(').length === 2 && rm.includes(SENDLINE); };
   ok('(1) the route sends ONE text ONCE: `bash -s` with the script dial-teardown.js makes (an installer that cannot be read sends nothing); no second send of any other text; (3) the teardown runs with no test of the link',
     oneSend(WIRING) && RM.includes("teardown = DT.teardownVerdict(ran, { error: made.error });") && !/dialLive|dialOnline/.test(RM), RM.length);
   const RELEASE = WIRING.replace(SENDLINE, `${SENDLINE}\n        if (!ran || !String(ran.out || '').includes('VS_REMOVED')) await sshRun(teardown, 30000);`);

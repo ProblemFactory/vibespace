@@ -1506,7 +1506,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (owedLine) owedRuns.set(p.id, { f: credDir(p.cred), lid });
     // B-574d: the call RAN — its outcome kept in memory and written again when not on disk; G9: `notOnDisk` = THE RECORD left, the owed
     // word = the LOG line left (each said as what it is)
-    return { ok: true, proposal: proposalView(p), ...(landed ? {} : { notOnDisk: true }), ...(owedLine ? LOG_OWED : {}) };
+    return { ok: true, proposal: proposalView(p), ...(landed ? {} : { notOnDisk: true, what: 'call-ran' }), ...(owedLine ? LOG_OWED : {}) };
   }
   /** r14146 R3 / R4: AN APPROVED COMMAND's END, in the background — a command that STARTED is «ran» with its exit or why it was ended
    *  (never «Not run», never «refused»); one that met a locked vault, a busy, limited or blocked storage before its start goes back to
@@ -1655,7 +1655,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       if (r && (r.notOnDisk || r.logOwed || STOPPERS.has(r.code))) { for (const rest of j.run.slice(i + 1)) notRun.push({ id: rest, code: 'press_stopped' }); break; }
     }
     const owedRow = ran.find((x) => x.logOwed);   // G1 (主开发 r11562): the person's page reads the owed word on the press's answer
-    return { ok: true, ran, ...(notRun.length ? { notRun: notRunOf(notRun) } : {}), ...(ran.some((x) => x.notOnDisk) ? { notOnDisk: true } : {}), ...(owedRow ? { logOwed: owedRow.logOwed, logOwedWhy: owedRow.logOwedWhy } : {}), ...coverFacts(j) };
+    return { ok: true, ran, ...(notRun.length ? { notRun: notRunOf(notRun) } : {}), ...(ran.some((x) => x.notOnDisk) ? { notOnDisk: true, what: ran.some((x) => x.ok && x.notOnDisk) ? 'call-ran' : 'call-not-begun' } : {}), ...(owedRow ? { logOwed: owedRow.logOwed, logOwedWhy: owedRow.logOwedWhy } : {}), ...coverFacts(j) };
   }
   /** …and «Deny these n»: the lines drawn, under the same judge (a line that came after, or changed, is not denied by it). */
   async function denyMany(press, { by = 'user', reason = null } = {}) {   // S-channels: async — its one landing awaited

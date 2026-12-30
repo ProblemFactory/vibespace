@@ -334,7 +334,7 @@ console.log('⑩ B-574d family 2: the audit ring on the one appender — a write
       return { r, flushes };
     };
     const hs = await hourStall(ORCH);
-    ok(hs.r !== 'hung' && hs.flushes === 1 && hs.r.notOnDisk === true && hs.r.logOwed === 'api_log_owed' && /^the hour was opened — /.test(String(hs.r.logOwedWhy)) && !!hs.r.notRun,
+    ok(hs.r !== 'hung' && hs.flushes === 1 && hs.r.notOnDisk === true && hs.r.what === 'call-not-begun' && hs.r.logOwed === 'api_log_owed' && /^the hour was opened — /.test(String(hs.r.logOwedWhy)) && !!hs.r.notRun,
       `r11877 S1: «Allow … for 1 hour» on a storage that does not answer costs ONE bound (${hs.flushes} synchronous flush): the hour's save is not run after a press that already said not on disk; its line, in no flush, is said owed («the hour was opened»)`, { flushes: hs.flushes, notOnDisk: hs.r.notOnDisk, owed: hs.r.logOwedWhy });
     const hsRed = await hourStall(MUT.load('src/server/channel-api.js', mutate(OSRC10, HOUR_SAVE, "    if (by === 'user') await land({ lines: [cred] });   // MUTANT: the release's second save"), 'follow2-hour-two-bounds'));
     ok(hsRed.flushes === 2, 'RED CONTROL (the hour\'s save run whatever the press said, in a copy): the same stalled storage costs TWO bounds', { flushes: hsRed.flushes });
@@ -637,11 +637,11 @@ console.log('⑩ B-574d family 2: the audit ring on the one appender — a write
     // own folders src/server, src/routes and src/agentd aside): a file whose CODE (comment lines dropped) asks a press route — a
     // proposal's approve / reject / resubmit, a card's approve / deny / window, an account's grants Save — reads the answer's owed word
     // (`sayLogOwed(r);`, imported from the card view where it is not defined) at least as many times as its row says: the card view 2
-    // (one card, a card of many), the dialog 1 (the Save), For you 2 (the ok answer and the refusal). A file that asks one and has no row
+    // (one card, a card of many), the dialog 1 (the Save), For you 3 (the ok answer, a Reject that stands and is not on the disk yet, the refusal). A file that asks one and has no row
     // is RED BY NAME (a new door). The two Revokes of the dialog (an hour, an always-allowed shape) write no line in the API log: no
     // owed word, not press routes here. Files are read once each, only those naming the channel API routes are kept
     const PRESS_ASK = /\/api\/channels\/api\/proposals\/\$\{[^}]+\}\/(?:approve|reject|resubmit)\b|\/api\/channels\/api\/cards\/(?:approve|deny|window)\b|\/api\/channels\/api\/\$\{[^}]+\}\/grants\b/;
-    const OWED_DOORS = Object.freeze({ 'src/lib/channel-api-card-view.js': 2, 'src/lib/channel-api-dialog.js': 1, 'src/lib/user-todos-actions.js': 2 });
+    const OWED_DOORS = Object.freeze({ 'src/lib/channel-api-card-view.js': 2, 'src/lib/channel-api-dialog.js': 1, 'src/lib/user-todos-actions.js': 3 });
     const codeOf = (t0) => t0.split('\n').filter((l) => !/^\s*(?:\/\/|\*|\/\*)/.test(l)).join('\n');   // comment LINES dropped (a «/*» inside a line comment opens no block)
     const HUB_DIRS = new Set(['src/server', 'src/routes', 'src/agentd']);
     const routeTexts = (() => {

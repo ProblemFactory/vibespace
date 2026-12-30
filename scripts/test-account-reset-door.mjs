@@ -188,7 +188,7 @@ const hubStop = (W) => { W.beginExit(); W.exitFlush({ only: 'rank0' }); W.exitFl
 const hubStopPinned = (src) => {
   const i = src.indexOf('\nfunction shutdownNow() {\n'); if (i < 0) return false;
   const body = src.slice(i, src.indexOf('\n}\n', i));
-  const begun = body.search(/SW0\.beginExit\(\); SW0\.exitFlush\(\{ only: 'rank0' \}\);/), last = body.search(/\.exitFlush\(\{ debtMs: [^\n]{0,60}?\}\); \} catch \{\} process\.exit\(/);
+  const begun = body.search(/SW0\.beginExit\(\); SW0\.exitFlush\(\{ only: 'rank0' \}\);/), last = body.search(/\.exitFlush\(\{ debtMs: [^\n]{0,60}?\}\); \} catch \{\} try \{ dataDrive\.atStop\(\); \} catch \{\} process\.exit\(/);   // (behind the last flush the pages hear, in the same turn, that it lies on the disk: row B-574d (c))
   return begun >= 0 && last > begun && !/\bawait\b|\.then\(|setTimeout\(|setImmediate\(|queueMicrotask\(/.test(body);
 };
 /** B-f8f8: each member's past readings are read off the loop at the first ask, and its pool reads all its members raw until they are home. The pool is then

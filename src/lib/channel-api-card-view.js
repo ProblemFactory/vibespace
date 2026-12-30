@@ -37,6 +37,13 @@ export function sayLogOwed(r) {
   showToast(t('Its line in this account’s API log is not on disk yet (the storage did not write it); it is kept and written when the storage can — a restart before then loses that line.'), { type: 'warn', duration: 12000 });
   return true;
 }
+/** A DECISION THAT STANDS AND IS ANSWERED BY ITS NAME (src/server/channel-api.js `notOnDisk`: a Reject, a card filed again, a right taken back): not on the disk yet, kept, written again. For its caller it is done (row B-574d (c)). Its one
+ *  sentence is fetchJson's; while the drive says nothing it is the answer's own `error`, and said here → whether it is one */
+export function decidedNotSaved(r) {
+  if (!r || r.notOnDisk !== true || r.code !== 'not-durable' || r.notKept === true) return false;
+  if (r.drive === 'silent' && r.error) showToast(r.error, { type: 'warn', duration: 12000 });
+  return true;
+}
 export async function answerApiProposal(id, answer, { shown = null, always = false, reason = null } = {}) {
   const pid = encodeURIComponent(id), no = (e) => ({ ok: false, error: String((e && e.message) || e) });
   const r = answer === 'reject'
@@ -44,12 +51,13 @@ export async function answerApiProposal(id, answer, { shown = null, always = fal
     : answer === 'resubmit'
       ? await fetchJson(`/api/channels/api/proposals/${pid}/resubmit`, { method: 'POST', headers: JSON_HDR, body: JSON.stringify({ shown }) }).catch(no)
       : await fetchJson(`/api/channels/api/proposals/${pid}/approve`, { method: 'POST', headers: JSON_HDR, body: JSON.stringify({ shown, always }) }).catch(no);
-  if (!r || !r.ok) showToast(r && r.code === 'not-pending' ? t('That request was already decided') : heldRefusalText(r && r.code) || (r && r.error) || t('server unreachable'), { type: 'error' });
+  const stands = decidedNotSaved(r);
+  if (stands) { /* said */ } else if (!r || !r.ok) showToast(r && r.code === 'not-pending' ? t('That request was already decided') : heldRefusalText(r && r.code) || (r && r.error) || t('server unreachable'), { type: 'error' });
   else if (r.notOnDisk) showToast(t('It ran, but its outcome is not on disk yet (the storage did not write it); it is written again. If VibeSpace restarts first, this card stays at «Running…» — the call ran once and never runs again.'), { type: 'warn' });   // G9: the RECORD left (only then)
   sayLogOwed(r);   // G1: the LOG line left — its own sentence, a refused press's too
   // B-574d (主开发 r5041 (b)): an Approve that RAN whose outcome is not on disk yet
   refreshApiCards({ changed: true });   // the answer changed the records: a read already in flight is read once more
-  return !!(r && r.ok);
+  return stands || !!(r && r.ok);
 }
 
 // THE CARD GRAMMAR (docs/kb-patterns.md «Card grammar»; census scripts/test-card-grammar.mjs): the title says who does
@@ -461,7 +469,7 @@ function renderApiGroupCard(card, prev = null, { app = null, records: recs = [],
           // r5931 M1: a press that ran nothing, or less than it covered, SAYS SO — «n did not run» in the code's words — and gives the buttons back
           const nr = G.notRunWords(r, { t });
           if (nr) { showToast(nr, { type: 'error' }); giveBack(); }
-          if (r.notOnDisk) showToast(t(G.WORDS.notOnDisk), { type: 'warn' });
+          if (r.notOnDisk && r.what === 'call-ran') showToast(t(G.WORDS.notOnDisk), { type: 'warn' });   // (a Deny's: fetchJson has said it; none that ran: said above)
           sayLogOwed(r);   // G1 (主开发 r11562): a run's line, a Deny's, the hour's — not on disk yet, said
         }
         groupAnswers.set(card.key, r);

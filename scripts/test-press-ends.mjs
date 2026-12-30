@@ -7,14 +7,14 @@
 //   ② the two together (src/server/data-drive.js): the press itself has the drive looked at; the page's answer says why (`drive: 'silent'`), an agent's request keeps its bound and hears nothing of it; a read is no
 //     press; the hub's stop takes the count back where the last flush saved it
 //   ③ who may ask for it and who keeps the whole wait: every file of the hub that waits for a landing, with its reason
-//   ④ the page: one sentence for what is kept, one for what is not saved, and no word of memory where nothing is kept; another start of the hub over files that were owed says that they may be lost, once
+//   ④ a door that takes its change back waits for the time of two looks. (What the page makes of these answers: scripts/test-press-answers.mjs)
 // Run: node scripts/test-press-ends.mjs
 import { anchored, scratchDir } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
+import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 
@@ -42,7 +42,7 @@ const wait = (r, f, o = {}) => new Promise((done) => { const t = Date.now(); r.w
 const silentDrive = async (Mod) => {
   const r = rig(Mod); r.S.holdUntil('a.json'); r.put('a.json', 'one'); await until(() => r.S.applied('a.json').length); r.drive.quiet = true;
   const [press, keeps] = await Promise.all([wait(r, 'a.json', { press: true }), wait(r, 'a.json')]);
-  r.drive.quiet = false; const before = read(r.at('a.json')); r.S.unhold('a.json'); await until(() => r.heard[r.heard.length - 1] === 0, 3000);
+  r.drive.quiet = false; const before = read(r.at('a.json')); r.S.unhold('a.json'); await until(() => !r.w.pending(r.at('a.json')) && !r.heard[r.heard.length - 1], 3000);
   const out = { press, keeps, before, after: read(r.at('a.json')), heard: r.heard.slice(), late: r.w.notTaken() }; r.end(); return out;
 };
 {
@@ -50,7 +50,7 @@ const silentDrive = async (Mod) => {
   ok(J(f(g.press)) === J({ ok: false, soon: true, why: 'queued', drive: true, counted: 1 }), 'a press on a silent drive ends at once: not on the disk, still owed, the drive is why; and the file counts as not saved by then', g);
   ok(g.keeps.ok === false && g.keeps.ms >= BOUND - 20 && g.keeps.why.drive !== true, 'the same wait without `press` keeps its whole bound', g.keeps);
   ok(g.before === null && g.after === 'one' && J(g.heard) === J([1, 0]) && g.late === null, 'the change comes onto the disk when the drive takes it, and the count goes with it', g);
-  const [cut, uncounted] = await Promise.all([silentDrive(writerCopy('no-rule', ['if (press) w = waitsAsPress(s, left);', ''])), silentDrive(writerCopy('no-count', ['if (s.toldHeld && (s.dirty || holder(s.file))) add(', 'if (false) add(']))]);
+  const [cut, uncounted] = await Promise.all([silentDrive(writerCopy('no-rule', ['if (press) w = waitsAsPress(s, left, press);', ''])), silentDrive(writerCopy('no-count', ['if (inSight(s)) add(', 'if (false) add('], ['.filter((s) => inSight(s) && its(s.file)', '.filter((s) => false && its(s.file)']))]);
   ok(cut.press.ms >= BOUND - 20, 'RED: the rule cut out: the press hangs to its bound', cut.press);
   ok(uncounted.press.ok === false && uncounted.press.counted === 0, 'RED: the count cut out: a person is told that it is kept, and no page says that it is not saved', uncounted.press);
 }
@@ -88,6 +88,21 @@ const silentDrive = async (Mod) => {
   ok(before && before.files === 1 && after === null && read(r.at('g.json')) === 'x', 'the stop\'s last flush gets it onto the disk after all: it is counted no more in that very turn, for no look comes behind it', { before, after }); r.end();
 }
 
+{
+  // WHAT A PERSON WAS TOLD IS KEPT COUNTS FROM THEN ON, however its wait ended: the write failed, the bound passed, the stop's last pass could not write it. Not one that nobody pressed, nor a door that takes its change back
+  const told = async (Mod) => {
+    const r = rig(Mod), bad = ['nobody', 'taken-back', 'failed'], out = []; for (const f of bad) r.S.failOn(`${f}.json`, true);
+    for (const [f, o] of [['nobody', {}], ['taken-back', { press: 2 }], ['failed', { press: true }]]) { r.put(`${f}.json`, 'x'); out.push(await wait(r, `${f}.json`, o)); }
+    r.S.holdUntil('late.json'); r.put('late.json', 'x'); out.push(await wait(r, 'late.json', { press: true, timeoutMs: 60 }));
+    for (const f of bad) r.S.failOn(`${f}.json`, false); r.S.unhold('late.json'); await until(() => r.heard[r.heard.length - 1] === 0 && !r.w.pending(r.at('failed.json')), 5000); const o = { said: out.map((x) => `${x.ok} ${x.counted}`).join(), last: r.heard[r.heard.length - 1], after: r.w.notTaken(), on: read(r.at('failed.json')) }; r.end(); return o;
+  };
+  const [g, red] = await Promise.all([told(), told(writerCopy('not-in-sight', ['if (presses.delete(w) && !ok && keptInSight(w)) takenSoon();', 'presses.delete(w);']))]);
+  ok(J(g) === J({ said: 'false 0,false 0,false 1,false 2', last: 0, after: null, on: 'x' }), 'a press whose write failed, and one that passed its bound: every page counts them from that answer on, no minute first, till they lie on the disk', g);
+  ok(red.said === 'false 0,false 0,false 0,false 0', 'RED: only the silence keeps it in sight: a full disk, a restart inside the minute, and nobody hears that it is lost', red);
+  const r = rig(); fs.writeFileSync(r.at('no-folder'), ''); r.put('no-folder/m.json', 'x'); r.w.beginExit(); const last = wait(r, 'no-folder/m.json', { press: true }); r.w.exitFlush(); const end = await last; r.end();
+  ok(end.ok === false && end.counted === 1, 'and one that the stop\'s own last pass could not write is counted in that very turn, for no look comes behind it', end);
+}
+
 console.log('② THE WATCH AND THE DOORS');
 {
   const DD = require(path.join(REPO, 'src/server/data-drive.js')), express = require('express'), r = rig(), dir = r.drive.dir; r.w.onDrive(null);
@@ -115,6 +130,24 @@ console.log('② THE WATCH AND THE DOORS');
   let left = { files: 2, sinceMs: 5, why: 'no answer' }, hears = null; const at = [], it = DD.create({ dataDir: dir, tell: (v) => at.push(v.unsaved), log: quiet, stat: () => new Promise(() => { }), writer: { notTaken: () => left, onNotTaken: (fn) => { hears = fn; return () => { }; } } });
   it.start(); hears(); left = null; it.atStop(); it.atStop(); it.stop();
   ok(at.length === 2 && at[0].files === 2 && at[1] === null, 'a stop whose last flush saved what was owed says so before the hub is gone, once', at);
+  let owes = null; const late = [], end = DD.create({ dataDir: dir, tell: (v) => late.push(v.unsaved), log: quiet, stat: () => new Promise(() => { }), writer: { notTaken: () => owes, onNotTaken: () => () => { } } });
+  end.start(); end.atStop(); const none = late.length; owes = { files: 1, sinceMs: 5, why: 'refused' }; end.atStop(); end.atStop(); end.stop();
+  ok(none === 0 && late.length === 1 && late[0].files === 1, 'and one whose last pass left what a person had just been told is kept says that, once: the page knows at the next start what may be lost', late);
+  // …and the word leaves the process, which ends in the same turn: a hub of its own process with real sockets, the pages' socket, the word to them and the last step of the stop all in the text of server.js
+  const S0 = srcOf('server.js'), pick = (a, b) => { const i = S0.indexOf(a), j = S0.indexOf(b, i); return i < 0 || j < 0 ? '' : S0.slice(i, j); }, SOCKET = pick('const wss = new WebSocketServer({', '\n'), WORD = pick('tell: (view) => { const m', ' });   // row B-e5ba'), LAST = pick('try { dataDrive.atStop(); } catch {} process.exit(', 'require('), wsAt = require.resolve('ws'), PAGES = 5;
+  const lastWord = async (tag, socket) => {
+    const file = path.join(ROOT, `${tag}.cjs`); fs.writeFileSync(file, `const { WebSocketServer } = require(${J(wsAt)}), http = require('http'), WS_OPEN = 1;\n${socket}\nlet left = { files: 2, sinceMs: 5, why: 'no answer' }, hears = null;\nconst dataDrive = require(${J(path.join(REPO, 'src/server/data-drive.js'))}).create({ dataDir: __dirname, log: { warn() { } }, stat: () => new Promise(() => { }), writer: { notTaken: () => left, onNotTaken: (fn) => { hears = fn; return () => { }; } }, ${WORD} });
+const server = http.createServer(); server.on('upgrade', (q, s, h) => wss.handleUpgrade(q, s, h, (c) => { c.on('message', () => { left = null; ${LAST}0); }); if (wss.clients.size === ${PAGES}) { dataDrive.start(); hears(); } })); server.listen(0, '127.0.0.1', () => process.stdout.write(String(server.address().port) + '\\n'));\n`);
+    const hub = spawn(process.execPath, [file], { stdio: ['ignore', 'pipe', 'inherit'], env: process.env }), WebSocket = require('ws');
+    try {
+      const port = await new Promise((done, no) => { hub.stdout.once('data', (d) => done(Number(d))); hub.once('exit', (c) => no(new Error(`the hub of this leg ended at its start (${c})`))); });
+      const heard = Array.from({ length: PAGES }, () => []), pages = heard.map((h) => { const c = new WebSocket(`ws://127.0.0.1:${port}`); c.on('error', () => { }); c.on('message', (m) => h.push(JSON.parse(String(m)).unsaved)); c.gone = new Promise((d) => c.once('close', d)); return c; });
+      await until(() => heard.every((h) => h.length)); const owed = heard.every((h) => h.length === 1 && h[0].files === 2); pages[0].send('stop'); await Promise.all(pages.map((c) => c.gone)); return { owed, last: heard.map((h) => (h.length === 2 && h[1] === null ? 'saved' : 'nothing')).join() };
+    } finally { hub.kill('SIGKILL'); }
+  };
+  const out = await lastWord('the-last-word', SOCKET), lost = await lastWord('the-last-word-red', anchored(SOCKET, '{ noServer: true }', '{ noServer: true, perMessageDeflate: { threshold: 0 } }', 'a socket that packs'));
+  ok(!!(SOCKET && WORD && LAST) && out.owed && out.last === Array(PAGES).fill('saved').join(), 'and every open page has it although the process ends in the very turn: the bytes were handed to the system as they were said', out);
+  ok(lost.owed && lost.last.includes('nothing'), 'RED: a socket that packs its messages first hands them on later than that: the last word is lost with the process', lost);
 }
 
 console.log('③ WHO ASKS FOR IT, AND WHO KEEPS THE WHOLE WAIT');
@@ -131,70 +164,13 @@ console.log('③ WHO ASKS FOR IT, AND WHO KEEPS THE WHOLE WAIT');
   ok(bad(PRESS, KEEPS, planted).some((b) => b.startsWith('UNNAMED: src/server/a-new-door.js')) && bad({ ...PRESS, 'src/jobs.js': 0 }, KEEPS).some((b) => b.startsWith('src/jobs.js:')), 'CONTROL: a new wait with no name, and a press taken away, are red by the file\'s name', bad(PRESS, KEEPS, planted));
 }
 
-console.log('④ THE PAGE');
+console.log('④ THE DOOR THAT TAKES A CHANGE BACK');
 {
-  const toasts = [], body = { appendChild() { } }, el = () => ({ className: '', style: {}, dataset: {}, children: [], isConnected: true, classList: { add() { }, remove() { }, toggle() { }, contains: () => false }, append() { }, appendChild() { }, setAttribute() { }, addEventListener() { }, remove() { }, querySelector: () => null, querySelectorAll: () => [], getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }) });
-  const U = srcOf('src/lib/utils.js'), cut = (a, b) => { const i = U.indexOf(a), j = U.indexOf(b, i); if (i < 0 || j < 0) throw new Error(`not in src/lib/utils.js: ${a}`); return U.slice(i, j); };
-  // the page's own text, by its own lines: the words, the two funnels
-  const code = [cut('export function driveAwayWords()', '/** row B-574d (c), 主开发 r19493: THE ONE SENTENCE'), cut('export function keptHereWords()', '/** row B-fa62: A PERSON'), cut('export function sayNotOnDisk(body) {', '/** WHO ASKS (row B-0577)')].join('\n').replace(/^export /gm, '');
-  const F = new Function('t', 'showToast', `${code}\nreturn { silentWords, sayNotOnDisk, sayTodosNotSaved, keptHereWords, notSavedWords, standsHere };`)((s) => s, (words, o) => { toasts.push(words); const x = { ...el(), words, o }; stood.push(x); return x; }), stood = [], down = () => { for (const x of stood) x.isConnected = false; };
-  const KEPT = F.keptHereWords(), NOT = F.notSavedWords(), say = (b) => { toasts.length = 0; const said = F.sayNotOnDisk(b); return [said, ...toasts]; }, e = (b) => F.silentWords({ error: 'x', drive: 'silent', ...b });
-  ok(/^Done here, but not saved yet/.test(KEPT) && /^Not saved/.test(NOT) && J([e({ code: 'not_durable', kept: true }), e({ code: 'todos-not-on-disk' }), e({ notOnDisk: true, code: 'not-durable' }), e({ grantHalf: 'taken' })]) === J([KEPT, KEPT, KEPT, KEPT]), 'what is kept here has one sentence, whatever the door: a machine, the For-you list, an account, a right taken away', [e({ code: 'not_durable', kept: true })]);
-  ok(J([e({ code: 'settings_not_written' }), e({ notOnDisk: true, notKept: true }), e({ grantHalf: 'given' }), e({ code: 'host-key-not-durable' })]) === J([NOT, NOT, NOT, NOT]), 'what was not made has the other one: a setting, a sign-in, a right given, a machine\'s key');
-  ok(J([e({ grantHalf: 'both' }), e({ grantHalf: 'taken', grantKept: 'rule' }), e({ code: 'something_else' }), F.silentWords({ error: 'x', notOnDisk: true })]) === J([null, null, null, null]), 'a door that says more than that keeps its words, and so does every one where the drive is not why');
-  ok(J(say({ notOnDisk: true, drive: 'silent' })) === J([true, KEPT]) && J(say({ notOnDisk: true, drive: 'silent' })) === J([true]), 'an act applied and not saved says it as a toast, and ten presses in a row say it once while it stands there', toasts);
-  ok(say({ notOnDisk: true, notKept: true })[0] === false && /^Saved, but not on disk yet/.test(say({ notOnDisk: true })[1]) && /brings the group back/.test(say({ notOnDisk: true, code: 'group-delete-not-on-disk', drive: 'silent' })[1]), 'a sign-in that nothing keeps is not said to stay in memory; without the drive the words are as they were; a deleted group says what a restart brings back');
-  ok(J(say({ notOnDisk: true, drive: 'silent', code: 'not-durable', error: KEPT })) === J([true]), 'an answer that carries the sentence as its error is not said twice', toasts);
-  const api = { ok: false, code: 'api_not_recorded', notOnDisk: true, drive: 'silent', error: 'nothing ran; the card is still pending' };
-  ok(F.silentWords(api) === null && J(say(api)) === J([false]) && F.standsHere(api) === null, 'an API card whose Approve ran nothing keeps its own words: neither «done here» nor «it stays in memory»', say(api));
-  const mint = { success: true, id: 'a1', notOnDisk: true, code: 'not-durable', drive: 'silent', error: KEPT }, host = { success: true, id: 'h1', kept: true, code: 'not_durable', error: 'x' };
-  down(); ok(J(say(mint)) === J([true, KEPT]) && J(F.standsHere(mint)) === J({ success: true, id: 'a1', notOnDisk: true, code: 'not-durable', drive: 'silent' }) && F.standsHere(host).id === 'h1' && F.standsHere({ ...mint, notKept: true }) === null && F.standsHere({ error: 'x', code: 'not_found' }) === null, 'an act that stands is no failure: its caller goes on with what it made, and the sentence is said beside it; a sign-in that nothing kept, and a refusal, stay failures', [say(mint), F.standsHere(host)]);
-  ok(/without its sign-in/.test(say({ notOnDisk: true, kept: true, what: 'account-removed', code: 'not-durable', drive: 'silent', error: KEPT })[1]), 'a removed account says what a restart brings back: the row, not its sign-in');
-  toasts.length = 0; F.sayTodosNotSaved({ code: 'todos-not-on-disk' }); ok(/^The change is made/.test(toasts[0]), 'the For-you list over a storage that is only slow: its own words', toasts);
-}
-{
-  // the sign-in's line, by the page's own text on the leg's clock
-  const U = srcOf('src/lib/utils.js'), i = U.indexOf('const DISK_KEEPS_IT = '), j = U.indexOf('/** Fetch JSON with silent error handling.', i); let timers = [], lines = [], view = { silent: false }, asks = 0;
-  const whileItWaits = new Function('t', 'showToast', 'fetch', 'setTimeout', 'clearTimeout', `${U.slice(i, j)}\nreturn whileItWaits;`)((x) => x, (w) => { const l = { w, up: true, remove() { l.up = false; } }; lines.push(l); return l; }, async () => { asks++; return { json: async () => view }; }, (fn) => { const x = { fn }; timers.push(x); return x; }, (x) => { timers = timers.filter((y) => y !== x); });
-  const turn = () => new Promise((r) => setImmediate(r)), due = async () => { for (const x of timers.splice(0)) x.fn(); await turn(); await turn(); }, open = () => { let end; const p = new Promise((r) => { end = r; }); return { p, end }; }, up = () => lines.filter((l) => l.up).length;
-  const a = open(), b = open(); whileItWaits('/api/accounts/a1/relogin', { method: 'POST' }, a.p); whileItWaits('/api/accounts', { method: 'POST' }, b.p); await due(); const well = [up(), asks]; view = { silent: true }; await due(); const both = up(); a.end({}); await turn(); const one = up(); b.end({}); await turn();
-  ok(J(well) === '[0,2]' && both === 1 && one === 1 && up() === 0 && !timers.length && /^Waiting for the drive/.test(lines[0].w), 'an act on an account that waits says what it waits for, once the hub says that the drive is silent: one line for all of them, gone with the last', { well, both, one, left: up(), timers: timers.length });
-  whileItWaits('/api/accounts', { method: 'GET' }, open().p); whileItWaits('/api/accounts/x/finalize', { method: 'POST', byItself: true }, open().p); whileItWaits('/api/settings', { method: 'POST' }, open().p); ok(!timers.length, 'a read, what the page asks by itself, and every other door start no line');
-}
-{
-  // the settings: a switch whose save the silent drive refused, by the real manager; and the rows' marks, by the window's own methods
-  const store = {}; globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } }; let answer = null; const PATH = 'chat.showHookCards', fetch0 = globalThis.fetch;
-  globalThis.fetch = async (u, o) => (o && o.method === 'POST' ? answer : { ok: true, status: 200, json: async () => ({}) });
-  const { SettingsManager } = await import(pathToFileURL(path.join(REPO, 'src/lib/settings.js')).href), V = await import(pathToFileURL(path.join(REPO, 'src/lib/settings-view.js')).href), m = new SettingsManager(); await m.load();
-  const press = async (v, a) => { answer = a; m.set(PATH, v); await until(() => ['failed', 'saved'].includes(m.saveStateOf(PATH)) && !m._dirty.has(PATH), 3000); return [m.saveStateOf(PATH), m.failDriveOf(PATH)]; }, no = (b) => ({ ok: false, status: 503, json: async () => b });
-  const was = !!m.get(PATH), silent = await press(!was, no({ error: 'x', code: 'settings_not_written', drive: 'silent' })), slow = await press(!was, no({ error: 'x', code: 'settings_not_written' })), good = await press(!was, { ok: true, status: 200, json: async () => ({ success: true }) });
-  globalThis.fetch = fetch0; delete globalThis.localStorage;
-  ok(J([silent, slow, good]) === J([['failed', true], ['failed', false], ['saved', false]]) && /^Not saved: the drive/.test(V.saveMarkWords('failed', (x) => x, { away: true })) && /the server did not answer/.test(V.saveMarkWords('failed', (x) => x)), 'a switch that was not saved because of the silent drive is known as that, till its next save', [silent, slow, good]);
-  const UI = srcOf('src/lib/settings-ui.js'), method = (name) => { const i = UI.indexOf(`\n  ${name}(`), j = UI.indexOf('\n  }\n', i); return UI.slice(i, j + 4).trim(); }, hears = [], state = { s: 'idle' };
-  const C = new Function('t', 'saveMarkWords', 'inForceOf', 'budgetLimits', 'document', 'Event', `return class { ${method('_saveMark')}\n${method('_drawSaveMark')}\n${method('_refreshControl')}\n _drawFoot() { } _createControl() { return { kind: 'control' }; } }`)((x) => x, V.saveMarkWords, () => null, null, { createElement: () => ({ className: '', dataset: {}, textContent: '', hidden: false, isConnected: true, setAttribute() { } }) }, class { });
-  const ui = new C(); ui.settings = { onSaveState: (fn) => { hears.push(fn); return () => { }; }, saveStateOf: () => state.s, failDriveOf: () => true, serverValue: () => null };
-  const quietMark = ui._saveMark('a.switch', { quiet: true }), loud = ui._saveMark('a.number'), say = (s) => { state.s = s; for (const fn of hears) { fn('a.switch'); fn('a.number'); } return [quietMark.textContent, loud.textContent]; };
-  const seen = [say('saving'), say('saved'), say('failed'), say('saved')];
-  ok(hears.length === 1 && J(seen.map((x) => x[0])).startsWith('["","","Not saved: the drive') && seen[3][0] === '' && quietMark.hidden === true && seen[0][1] === 'Saving…', 'a switch\'s row has no word while all is well, and one when its change was not saved, also outside of the Settings window; a number\'s row says each step as before', seen);
-  const kids = [{ kind: 'old' }, quietMark], wrap = { querySelector: () => quietMark, set innerHTML(v) { kids.length = 0; }, appendChild: (x) => kids.push(x) }; ui._refreshControl({ querySelector: () => wrap, dispatchEvent() { } }, 'a.switch', {});
-  ok(kids.length === 2 && kids[0].kind === 'control' && kids[1] === quietMark, 'a Reset keeps the row\'s word', kids.length);
-}
-{
-  const store = new Map(); globalThis.sessionStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
-  const strips = []; let strip = null; const node = (id) => ({ id, className: '', children: [], parentNode: null, classList: { toggle() { } }, setAttribute() { }, append(...x) { this.children.push(...x); }, remove() { strip = null; }, querySelector(q) { return this.children.find((c) => '.' + c.className === q) || (this[q] ||= { textContent: '', innerHTML: '' }); } });
-  const wrap = { insertBefore(x) { strip = x; }, firstChild: null };
-  globalThis.document = { getElementById: (id) => (id === 'main-wrapper' ? wrap : id === 'data-drive-strip' ? strip : null), createElement: () => node(''), documentElement: { lang: 'en' }, addEventListener() { } };
-  const L = await import(pathToFileURL(path.join(REPO, 'src/lib/data-drive-line.js')).href), words = () => (strip ? strip.querySelector('.dds-text').textContent : null), owed = { files: 3, since: Date.UTC(2026, 11, 1, 12, 0, 0), why: 'no answer' };
-  const said = (v) => { L.noteDataDrive(v); const w = words(); strips.push(w); return w; };
-  const before = said({ away: null, unsaved: owed, back: null, run: 'one' }), same = said({ away: null, unsaved: null, back: null, run: 'one' }), clean = said({ away: null, unsaved: null, back: null, run: 'two' });
-  ok(/^Some changes have not been saved since/.test(before) && same === null && clean === null, 'files that were saved before the hub went: its next start is no news', strips);
-  said({ away: null, unsaved: owed, back: null, run: 'two' }); const lost = said({ away: null, unsaved: null, back: null, run: 'three' }), again = said({ away: { since: owed.since }, unsaved: null, back: null, run: 'three' });
-  ok(/^VibeSpace restarted\. Files not saved when this page last heard from it: 3\. What was changed after .+ may be lost: look at it again\.$/.test(lost), 'files that were still owed when the hub went: the page says that they may be lost, and since when', lost);
-  ok(/^The drive that holds VibeSpace's data has not answered since .+ may be lost/.test(again) && !store.has('vs-not-saved'), 'it stands behind whatever the new hub says, and the tab has nothing left to compare', again);
-  strip = null; const L2 = await import(pathToFileURL(path.join(REPO, 'src/lib/data-drive-line.js')).href + '?the-page-loaded-anew'); L2.noteDataDrive({ away: null, unsaved: null, back: null, run: 'three' });
-  ok(words() === lost, 'the page loads itself anew behind a new version: the line stands there still', words());
-  store.set('vs-maybe-lost', J({ ...JSON.parse(store.get('vs-maybe-lost')), until: Date.now() - 1 })); strip = null; const L3 = await import(pathToFileURL(path.join(REPO, 'src/lib/data-drive-line.js')).href + '?ten-minutes-later'); L3.noteDataDrive({ away: null, unsaved: null, back: null, run: 'three' });
-  ok(words() === null && !store.has('vs-maybe-lost'), 'ten minutes later it is gone', words());
-  delete globalThis.document; delete globalThis.sessionStorage;
+  // it waits for the time of two looks: by the watch's own word, and in the writer
+  const DD = require(path.join(REPO, 'src/server/data-drive.js')); let clock = 0, d = null; const it = DD.create({ dataDir: ROOT, log: quiet, answerMs: 60, steady: () => clock, stat: () => new Promise(() => { }), writer: { notTaken: () => null, onNotTaken: () => () => { }, onDrive: (x) => { d = x; return () => { }; } } });
+  it.start(); await new Promise((r) => setImmediate(r)); clock = 70; const one = [d.silent(), d.silent(2)]; clock = 130; const two = d.silent(2); it.stop();
+  const r = rig(); let looks = 1; r.drive.silent = (n = 1) => n <= looks; r.S.holdUntil('a.json'); r.S.holdUntil('b.json'); r.put('a.json', 'x'); r.put('b.json', 'x'); let end2 = null; const second = wait(r, 'b.json', { press: 2, timeoutMs: 5000 }).then((x) => { end2 = x; return x; }), first = await wait(r, 'a.json', { press: true, timeoutMs: 5000 }), waits = end2 === null; looks = 2; const after = await second; r.S.unhold('a.json'); r.S.unhold('b.json'); r.end();
+  ok(J(one) === '[true,false]' && two === true && first.why.drive === true && waits && after.why.drive === true, 'a drive that answers its look late ends a press that is kept, and not yet one that is taken back: that one waits for the time of a second look', { one, two, first, waits, after });
+  const P = srcOf('src/routes/persistence.js'); ok((P.match(/\{ press: 2 \}\);/g) || []).length === 2 && !/writeSettings\([^\n]*press: true/.test(P) && srcOf('server.js').split('try { dataDrive.atStop(); } catch {} process.exit(').length === 3, 'so do the two doors of the settings; and the pages hear the last word of a hub that stops and of one that crashed');
 }
 report();

@@ -13,7 +13,7 @@ import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archi
 import { rowToPick, principalOfRow, exceptRemoved, picksOver, seenAgain } from './principal-picker-model.js';   // lane grants-unify: «除了» — a stored row drawn, a pick written
 import { nowLine, whoNow, rowsAgain, oneSave, onePress, changedLine, savesOver } from './save-over.js';   // row B-708a: a form whose list was changed elsewhere
 import { laidOver, sameField, LIST_CHANGED } from '../list-stamp.js';   // PURE
-import { placeApiGroups, onApiCards, sayLogOwed } from './channel-api-card-view.js';
+import { placeApiGroups, onApiCards, sayLogOwed, decidedNotSaved } from './channel-api-card-view.js';
 import * as G from '../channel-api-group.js';   // r5931 (d): a press refused whole, in the person's words by its code   // B-2198 part 2: the ONE card (chat · Outbox · For you · here)
 import { teamPlaces } from './team-places.js';   // row B-5418: who has it through a team, under the list
 
@@ -247,7 +247,7 @@ export async function showApiAccessDialog(app, cred) {
       const unsaid = s.unsaid === 'unread' ? t('Paused: VibeSpace cannot tell right now which conversation this belongs to. It looks again in a few minutes.') : s.unsaid ? t('Not in use any more: VibeSpace cannot tell which conversation this belongs to now, so such a call asks you again.') : '';
       r.append(el('code', '', s.shape), el('span', 'chat-status-dim', ` · ${ofNow(s)}${unsaid ? ` · ${unsaid}` : ''}`), button(t('Revoke'), async () => {   // its own row alone: the form above it holds what the person has not saved yet (row B-708a)
         const c = cur, a = await fetchJson(`/api/channels/api/shapes/${encodeURIComponent(s.id)}`, { method: 'DELETE' });
-        if (!a || (a.error && !a.notOnDisk && a.code !== 'not-found')) { showToast((a && a.error) || t('server unreachable'), { type: 'error' }); return; }   // (kept and not on the disk yet: fetchJson has said so)
+        if (!decidedNotSaved(a) && (!a || (a.error && a.code !== 'not-found'))) { showToast((a && a.error) || t('server unreachable'), { type: 'error' }); return; }   // (taken back, and not on the disk yet: that is no refusal)
         c.shapes = (c.shapes || []).filter((x) => x.id !== s.id);
         if (!c.shapes.length && r.parentNode) r.parentNode.insertBefore(el('div', 'chat-status-dim', t('No call shapes are always allowed')), r);
         r.remove();
@@ -302,7 +302,7 @@ export async function showApiAccessDialog(app, cred) {
   saveGrants = oneSave(async (since) => {
     const { r, got } = await saves.press(since);
     if (got === 'theirs' || got === 'left') return false;
-    if (!r || r.error) { const why = r && (r.code === 'except_unnamed' || r.code === LIST_CHANGED) ? t('This grant changed while the dialog was open — close it and open it again') : (r && r.error) || t('server unreachable'); showToast(why, { type: 'error' }); return why; }
+    if (!decidedNotSaved(r) && (!r || r.error)) { const why = r && (r.code === 'except_unnamed' || r.code === LIST_CHANGED) ? t('This grant changed while the dialog was open — close it and open it again') : (r && r.error) || t('server unreachable'); showToast(why, { type: 'error' }); return why; }
     // r5982 (b): a save that ENDED a standing hour says so (taking access away ends the hour)
     for (const w of (r && Array.isArray(r.endedWindows) ? r.endedWindows : [])) showToast(t('This save ended the hour for {class} from {conversation} — taking access away ends it', { class: w.cls === 'large-body' ? t('large requests') : t('uploads'), conversation: endedName(w.conv) }), { type: 'warn' });
     sayLogOwed(r);   // the follow, G1 (主开发 r11562): the access changed, its «granted» / «lowered» line not on disk yet — said, never a clean save

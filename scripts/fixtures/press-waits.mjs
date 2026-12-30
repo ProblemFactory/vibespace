@@ -33,7 +33,7 @@ export const KEEPS = {
   'src/server/browser-peer-client.js': 'a browser link to another VibeSpace: its secret is let go once no row names it',
   'src/server/chat-attachments.js': 'a file put into a message: its copy has to lie there, for the program reads it',
   'src/server/mounts-plugins-wiring.js': 'a pairing command is given out only once its hash lies on the disk',
-  'src/mounts.js': 'the step behind a removed storage (its cache folder), and the answer of a sign-in to a drive',
+  'src/mounts.js': 'the step behind a removed storage (its cache folder), the answer of a sign-in to a drive; behind an edit that a page no longer waits for, what reads that credential is connected anew as the list lands, and so are the storages of an import',
   'src/hosts.js': 'a machine\'s keys before their files go and the sweeps, steps behind the record; the import of a whole configuration, which says at its end what it applied',
   // an agent or a program asks, with a bound and words of its own
   'src/agent-routes.js': 'an agent\'s command: it waits as long, has words for «not yet», and would only ask again',
@@ -72,3 +72,25 @@ export const KEEPS = {
   'src/server/migrations.js': 'a migration is recorded once what it moved lies there', 'src/server/otel-ingest.js': 'the spend\'s rows before the program is told that they are kept', 'src/server/queue-putback.js': 'a message put back before its queue goes', 'src/server/queued-wakes.js': 'a wake is kept before it is sent',
   'src/server/stash-handover.js': 'what a conversation is handed, before it is taken off the list', 'src/server/usage-pool-engine.js': 'a try of an account is booked before its message goes',
 };
+// ANSWERS: every answer of the hub that carries an `error` beside «kept», «not on the disk» or «not kept», by a piece of its own line, and WHO ON THE PAGE READS IT NEXT: [file, the piece, does the act stand, [[page's file, the piece that
+// reads, the field it goes on by, or null: the words alone]]]. The answer of an act that stands holds the field that its caller goes on by; without it the caller said «failed» of an act that was done (主开发's round of 2026-12-30: all of its musts were of
+// this one kind). A new such answer names itself here.
+export const ANSWERS = [
+  ['src/accounts.js', "outcome: 'refused', code: 'not-durable'", false, [['src/lib/manage-agents.js', "fin?.outcome === 'refused'", 'outcome']]],
+  ['src/mount-error-words.js', "code === 'not-durable') return {", true, [['src/lib/sidebar-mounts.js', 'escHtml(r.link)', 'src/mounts.js {...made'], ['src/lib/sidebar-mounts.js', '_connectNewMount(r.id, close)', 'src/mounts.js {...made'], ['src/lib/sidebar-mounts.js', 'r.added.length', 'src/mounts.js added: present()']]],
+  ['src/routes/channels.js', "code: r.code, ...(r.notOnDisk", false, [['src/lib/channels-panel.js', "post('/api/channels/decision/label'", null]]],
+  ['src/routes/files.js', "code: 'not-on-disk'", false, [['src/lib/file-explorer-uploads.js', "xhr.open('POST', '/api/upload')", null]]],
+  ['src/routes/persistence.js', 'the change is kept and written again', true, [['src/lib/theme-editor.js', "e.code === 'not-durable'", 'code'], ['src/lib/file-explorer.js', "b.code === 'not-durable'", 'code']]],
+  ['src/routes/persistence.js', 'the imported Task Groups are not on disk yet', false, [['src/lib/app.js', "(d.applied || [])", 'applied']]],
+  ['src/server/account-usage-routes.js', 'saved here, but accounts.json', true, [['src/lib/manage-agents.js', 'if (!r?.success)', '...(body']]],
+  ['src/server/account-usage-routes.js', 'const notDurable = (res, e, extra = {})', true, [['src/lib/manage-agents.js', "r?.error || t('Remove failed')", 'success']]],
+  ['src/server/channel-api.js', 'is not on disk yet (the storage did not write it)', false, [['src/lib/channel-api-card-view.js', "r.notOnDisk !== true || r.code !== 'not-durable'", 'notOnDisk'], ['src/lib/channel-api-dialog.js', '!decidedNotSaved(a)', "code: 'not-durable'"], ['src/lib/channel-api-dialog.js', '!decidedNotSaved(r)', 'notOnDisk'], ['src/lib/user-todos-actions.js', 'if (decidedNotSaved(r))', 'notOnDisk']]],
+  ['src/server/channel-api.js', 'return { ok: false, code, error, ...(landed', false, [['src/lib/channel-api-card-view.js', '(r && r.error)', 'ok']]],
+  ['src/server/channel-api.js', "code: 'api_not_recorded'", false, [['src/lib/user-todos-actions.js', 'if (r && r.ok) { showToast(r.notOnDisk', 'ok']]],
+  ['src/server/channels-attention.js', 'the label was made, but', false, [['src/lib/channels-panel.js', "post('/api/channels/decision/label'", null]]],
+  ['src/server/exit-routes.js', 'the change is kept, but hosts.json', true, [['src/lib/sidebar-mounts.js', 'if (r && r.changed)', '...made'], ['src/lib/sidebar-mounts.js', 'gone && gone.machineSides', '...made'], ['src/lib/exit-access-dialog.js', 'accessOfView(j.access)', '...made']]],
+  ['src/server/mounts-plugins-wiring.js', 'the dial pairing is removed here', true, [['src/lib/sidebar-mounts.js', 'const td = r.teardown;', '...made']]],
+  ['src/task-groups.js', 'this change was not kept', false, [['src/lib/browser-who-model.js', "case 'TASK_GROUPS_UNREAD'", 'code']]],
+  ['src/usage-routes.js', '{ ...body, code:', true, [['src/lib/usage-meter.js', 'claimAnsweredWords(r', '...body']]],
+  ['src/usage-routes.js', 'const notDurable = () => res.status(503).json({ ok, code:', true, [['src/lib/manage-agents.js', 'notOnDiskWords(r, { t })', 'ok'], ['src/lib/usage-meter.js', 'notOnDiskWords(r, { t })', 'ok']]],
+];

@@ -420,7 +420,7 @@ const DECLARED_HERE = Object.freeze({
   // 主开发 r15452 (5): A CRASH's OWN TWO LINES stay whole — the machine's forensic record, read on the machine alone; nothing that can itself
   // throw stands between a crash and its line. What leaves the machine is the copy, and the copy masks (src/opslog.js, the telemetry record)
   'server.js': Object.freeze({
-    'e (an exception nobody caught)': Object.freeze({ decl: 'console.error(e); try { w0.exitFlush({ debtMs: Date.now() - tDebt }); } catch {} process.exit(1);', next: 0, param: true, by: 'r15452', why: "server.js's crash line, the error whole as the runtime prints it, before the exit (主开发 r15452 (5)): the machine's forensic record, read on the machine alone; the copies that leave mask it" }),
+    'e (an exception nobody caught)': Object.freeze({ decl: 'console.error(e); try { w0.exitFlush({ debtMs: Date.now() - tDebt }); } catch {} try { dataDrive.atStop(); } catch {} process.exit(1);', next: 0, param: true, by: 'r15452', why: "server.js's crash line, the error whole as the runtime prints it, before the exit (主开发 r15452 (5)): the machine's forensic record, read on the machine alone; the copies that leave mask it" }),
     'e (a rejection nobody handled)': Object.freeze({ decl: "process.on('unhandledRejection', (e) => { try { telemetry.record({ kind: 'server-error', name: (e && e.message) || 'unhandledRejection', stack: e && e.stack }); } catch {} console.error('unhandledRejection:', e); });", next: 0, param: true, by: 'r15452', why: "server.js's line for a rejection nobody handled, the error whole as the runtime prints it (主开发 r15452 (5)): the machine's forensic record, read on the machine alone; the copies that leave mask it" }),
   }),
 });

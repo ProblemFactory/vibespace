@@ -35,7 +35,7 @@
 //    plus optional `fields` rendered between the hint and the button (the
 //    channel side's OAuth-client select: switching the client IS a
 //    re-authorization).
-import { createModalShell, showToast, copyText, hostsHeldWords, mountsHeldWords } from './utils.js';
+import { createModalShell, showToast, copyText, hostsHeldWords, mountsHeldWords, askInit, heardAnswer, sayNotOnDisk } from './utils.js';
 import { pathField } from './path-field.js'; // lane path-field: THE path field
 import { t as tr, resolveLang } from './i18n.js';
 import { wordsFor as mountWords } from '../mount-error-words.js'; // B-af94 (2 of 2): a mounts route's refusal BY CODE, in the reader's language
@@ -52,8 +52,9 @@ export const MOUNT_OAUTH_ENDPOINTS = Object.freeze({
 
 // fetch wrapper that THROWS on HTTP/{error} responses (utils fetchJson swallows)
 export async function api(url, opts = {}) {
-  const res = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
-  const d = await res.json().catch(() => ({}));
+  const res = await fetch(url, askInit({ headers: { 'Content-Type': 'application/json' }, ...opts }));
+  // what the hub says of the disk is heard as everywhere on the page (row B-574d (c)): an act that stands is no failure, and is said; what was made (a link, an id) is in its answer
+  const { body: d, stands } = heardAnswer(await res.json().catch(() => ({}))); if (stands) return d;
   // carry the server's machine-readable `code` (the key-import flow maps it to
   // localized text — a bare message string can't be translated)
   // B-af94 (2 of 2): a MOUNTS route's coded refusal is worded here, once, for every dialog door (another route's code names its own thing)
@@ -61,6 +62,7 @@ export async function api(url, opts = {}) {
   const worded = d.code === 'hosts-unread' ? hostsHeldWords() : d.code === 'mounts-unread' ? mountsHeldWords()
     : d.code && /^\/api\/(machine-mounts|mounts|mount-tokens)(\/|$|\?)/.test(String(url)) ? mountWords(d.code, d.params || {}, { t: tr, lang: resolveLang() }) : null;
   if (answerFailed(res, d)) { const e = new Error(worded || d.error || `HTTP ${res.status}`); e.code = d.code; e.body = d; throw e; } // verify-r5 A1: + the whole answer (a 409's facts)
+  sayNotOnDisk(d);
   return d;
 }
 

@@ -2981,9 +2981,10 @@ export function installSidebarMounts(Sidebar) {
         rm.onclick = async () => {
           rm.disabled = true; rm.textContent = tr('Removing…');
           try { const r = await fetchJson(`/api/hosts/${h.id}/graduate-dial`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ remove: true }) }); // lane lg-remote-hardening (主开发 01:11Z small 3): its not-saved answer worded here, by its code
-            if (r && r.code === 'not_durable') { showToast(tr('Dial-out is removed from "{name}", but the change is not saved yet — VibeSpace keeps trying; if the hub restarts first, the machine shows its dial-out again.', { name: h.name }), { type: 'warn', duration: 12000 }); close(); this._refresh?.(); return; }
+            const unsaved = !!r && r.code === 'not_durable';   // done here, its record not on the disk: what became of the agent over there is said all the same (row B-574d (c))
+            if (unsaved) { showToast(tr('Dial-out is removed from "{name}", but the change is not saved yet — VibeSpace keeps trying; if the hub restarts first, the machine shows its dial-out again.', { name: h.name }), { type: 'warn', duration: 12000 }); }
             if (!r) throw new Error(tr('server unreachable'));
-            if (r?.error) throw new Error(r.error);
+            if (r?.error && !unsaved) throw new Error(r.error);
             // r8749: what the ONE run did on the machine (the route's `teardown`) — the success words only for a clean run
             const td = r.teardown;
             if (td === 'skipped' || (td && (td.outcome === 'not-run' || td.outcome === 'refused'))) showToast(tr('The removal did not run on "{name}" — its agent may still run there.', { name: h.name }), { type: 'warn', duration: 15000 });
@@ -2996,7 +2997,7 @@ export function installSidebarMounts(Sidebar) {
               else showToast(tr('Dial-out removed from "{name}", but its folder on that machine was kept: something there may still run that could not be shown to belong to VibeSpace — check that machine.', { name: h.name }), { type: 'warn', duration: 15000 });
             }
             else if (td && td.outcome === 'done' && !td.clean) showToast(tr('Dial-out removed from "{name}", but its folder on that machine could not be removed — remove it there by hand.', { name: h.name }), { type: 'warn', duration: 15000 });
-            else showToast(tr('Dial-out removed — "{name}" is a plain ssh machine again', { name: h.name }));
+            else if (!unsaved) showToast(tr('Dial-out removed — "{name}" is a plain ssh machine again', { name: h.name }));
             close(); this._refresh?.();
           } catch (e) { rm.disabled = false; rm.textContent = tr('Remove dial-out (keep the ssh machine)'); showToast(e.message, { type: 'error' }); }
         };

@@ -300,7 +300,12 @@ class SettingsUI {
     return row;
   }
 
+  /** the marks of rows that are gone are let go of BEFORE a draw, never within one: the rows of the section that is being built stand in no document yet */
+  _pruneMarks() {
+    for (const m of this._marks || []) if (m.isConnected === false) this._marks.delete(m);
+  }
   _renderContent(content, nav) {
+    this._pruneMarks();
     this._drawFoot();   // B-225b: the foot follows the hold at every draw
     this._dropReloadSubs();   // verifier #1: the rows drawn last time leave with their listeners
     // a hidden value somebody is typing outlives the draw in its own row: its section is drawn whatever the search leaves out, and under a hold the row stands alone (row B-b4ff)
@@ -665,7 +670,7 @@ class SettingsUI {
     mark.className = 'settings-save-mark';
     mark.dataset.path = path; if (quiet) mark.dataset.quiet = '1';
     mark.setAttribute('aria-live', 'polite');
-    this._drawSaveMark(mark, path); const all = this._marks || (this._marks = new Set()); if (all.size > 800) for (const m of all) if (m.isConnected === false) all.delete(m); all.add(mark);
+    this._drawSaveMark(mark, path); const all = this._marks || (this._marks = new Set()); all.add(mark);
     // a settings stand-in without save states (a suite's fake store, a door that draws these rows elsewhere) draws the mark idle
     if (!this._saveMarkSub && typeof this.settings.onSaveState === 'function') this._saveMarkSub = this.settings.onSaveState((p) => {
       for (const m of this._marks) if (m.dataset.path === p && m.isConnected !== false) this._drawSaveMark(m, p);   // (wherever the row stands: the Channels' ⚙ draws rows of this renderer outside of the window)
@@ -706,6 +711,7 @@ class SettingsUI {
    *  category; the Channels first screen's ⚙ door draws the SAME element — this renderer, never a copy. `items` = the
    *  view model's rows (a search keeps its matches); absent = every row of the block. A preset re-fills the block. */
   renderBlock(block, { items = null } = {}) {
+    if (!items) this._pruneMarks();   // (a draw of its own: the Channels' ⚙)
     const box = document.createElement('div');
     box.className = 'settings-block';
     box.dataset.settingsBlock = block;

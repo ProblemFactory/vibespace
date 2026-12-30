@@ -247,7 +247,7 @@ const acts = async (M) => {
 };
 {
   const now = await acts(MountManager); part('  over the lines as they were');
-  const WERE = [['    const wasMounted = this._wanted(m);', '    '], ['    let reseeded = false;', "    const wasMounted = this.isMounted(m) || m.desired === 'mounted'; let reseeded = false;"], ['    if (!reseeded) wish();\n', ''], ["catch (e) { wish(); if (m.desired === 'mounted' && this._authRefused(m)) { this._errors.delete(id); this._notify(); } throw e; }", 'catch (e) { throw e; }'],
+  const WERE = [['    const wasMounted = this._wanted(m);', '    '], ['    let reseeded = false;', "    const wasMounted = this.isMounted(m) || m.desired === 'mounted'; let reseeded = false;"], ['    if (!reseeded) wish();\n', ''], ["      wish(); if (m.desired === 'mounted' && this._authRefused(m)) { this._errors.delete(id); this._notify(); }\n", ''],
     ["      if (!owed.has(holder.id) && this._hold.writable('a storage change')) { owed.add(holder.id); this._afterSave(() => { if (owed.delete(holder.id) && there()) this._signedIn(holder, hrow).catch(() => { }); }, 'a Drive sign-in'); }\n", ''],
     ['const down = this._upOrComing(m) ? this.unmount(id) : null, word0 = this._word?.get(id) || 0;\n    await down;\n', 'const down = this._upOrComing(m) ? this.unmount(id) : null; await down; const word0 = this._word?.get(id) || 0;\n'],
     ['      if (moved()) return false;   // converted, edited, disconnected or removed while the root was asked (up to 20 s): that act has the last word\n', ''], ['if (pid0) { if (moved()) return false; ', 'if (pid0) { '], ['const away = !!st.away || !(await this._dataAnswers());', 'const away = true;'],

@@ -2426,6 +2426,12 @@ function refusalWords(body) {
   if (fw) return { ...body, said: body.error, error: fw };
   return body && typeof body === 'object' && body.error === 'cross-site' ? { ...body, code: 'cross-site', error: t('This action came from another site and was refused') } : body;
 }
+/** THE ONE ROAD OF AN ANSWER FOR A CALLER THAT THROWS ON A REFUSAL (`api` below, and the dialogs' own in src/lib/mounts-dialog.js; row B-574d (c), 主开发 r19493): the hub's answer in the page's words. An act that STANDS and is only not on
+ *  the disk yet comes without its `error`, its sentence said: no failure of the act, whatever the status → { body, stands } */
+export function heardAnswer(raw) {
+  const body = refusalWords(raw), here = standsHere(body); if (!here) return { body, stands: false };
+  sayNotOnDisk({ ...here, code: 'not-durable', notOnDisk: true }); return { body: here, stands: true };
+}
 export { HELD_CODE_RE, HELD_GENERIC };   // the census reads the pattern and the classed list holds (scripts/test-held-words.mjs)
 
 /** «NOT ON DISK» REACHES THE PERSON (lane lg-store-writes, the U4/U5 cure — 主开发's as-if-must): an answer carrying
@@ -2436,8 +2442,9 @@ export { HELD_CODE_RE, HELD_GENERIC };   // the census reads the pattern and the
 export function sayNotOnDisk(body) {
   if (!body || typeof body !== 'object' || body.notOnDisk !== true) return false;
   if (body.notKept === true || (body.error && body.code && !/^(?:not-durable|finishes-on-landing|[a-z-]+-not-on-disk)$/.test(body.code))) return false;   // nothing holds it (a sign-in that did not reach the disk), or its door refused by a code of its own (an API card whose Approve ran nothing): its own line says so, and this one said that it stays in memory (row B-574d (c))
+  if (body.what === 'call-ran' || body.what === 'call-not-begun') return false;   // an API call that ran, its outcome not on the disk: its card says that it ran once and never runs again, and «a restart undoes it» is not true of it; or none ran, for its mark was not taken: the press says how many did not
   if (body.what === 'account-removed') { try { showToast(t("Removed here, but not saved yet: the storage is slow or does not answer. If VibeSpace restarts before it is saved, the account is in the list again, without its sign-in. Remove it again then."), { type: 'error', duration: 12000 }); } catch { } return true; }
-  if (body.drive === 'silent' && (!body.code || /^(finishes-on-landing|not-durable)$/.test(body.code))) return body.error && !standsHere(body) ? true : sayKeptHere();   // the drive is why: the one sentence, which a refusal's `error` has there already (`silentWords`); a code of another act keeps its own below
+  if (body.drive === 'silent' && (!body.code || body.code === 'not-durable')) return body.error && !standsHere(body) ? true : sayKeptHere();   // the drive is why: the one sentence, which a refusal's `error` has there already (`silentWords`); a code of another act, one that finishes at the landing too, keeps its own below
   // by its CODE (lane lg-store-writes, the moved2 cure 2): an act whose step that cannot be undone RIDES the landing (a removal's
   // files, an answer the job hears) — saved here, it finishes by itself when the storage answers
   if (body.code === 'finishes-on-landing') { try { showToast(t('Saved here — it finishes by itself when the storage answers (it is slow or failing). A restart before then undoes it.'), { type: 'error', duration: 12000 }); } catch { } return true; }
@@ -2470,18 +2477,22 @@ export function askInit(opts) {
 /** row B-574d (c), 主开发 r19425: AN ACT ON AN ACCOUNT KEEPS ITS WHOLE WAIT FOR THE DISK, for the vendor's code of a sign-in works once and a quick «no» would cost the whole sign-in. So the page says what it waits for,
  *  as the start of a conversation does: past three seconds it asks the hub whether the drive is silent (answered from memory; the ask itself has the hub look), and a line stands there till the act is answered. Not for
  *  what the page asks by itself. → the same promise */
-const DISK_KEEPS_IT = /^\/api\/accounts(?:[/?]|$)/, STILL_WAITS_MS = 3000; let waitLine = null, waitN = 0;   // (one line, however many of them wait)
+const DISK_KEEPS_IT = /^\/api\/accounts(?:[/?]|$)/, A_QUESTION = /\/(?:read|tails)(?:\?|$)/, STILL_WAITS_MS = 3000; let waitLine = null, waitN = 0;   // (one line, however many of them wait)
 function whileItWaits(url, opts, going) {
-  if (!opts || !opts.method || opts.method === 'GET' || opts.byItself || !DISK_KEEPS_IT.test(String(url))) return going;
-  let over = false, mine = false, timer = null;
+  if (!opts || !opts.method || opts.method === 'GET' || opts.byItself || !DISK_KEEPS_IT.test(String(url)) || A_QUESTION.test(String(url))) return going;
+  let over = false, mine = false, timer = null, answers = 0;
+  const stands = (on) => {   // (the line goes when the drive answers: the act may wait for its vendor still)
+    if (on === mine) return; mine = on; waitN += on ? 1 : -1;
+    if (waitN && !waitLine) waitLine = showToast(t("Waiting for the drive that holds VibeSpace's data: it does not answer. This goes on when it does."), { type: 'warn', pinned: true }); else if (!waitN && waitLine) { waitLine.remove(); waitLine = null; }
+  };
   const lookAgain = async () => {
     let v = null; try { v = await (await fetch('/api/data-drive')).json(); } catch { /* asked again */ }
     if (over) return;
-    if (v && v.silent) { mine = true; waitN++; if (!waitLine) waitLine = showToast(t("Waiting for the drive that holds VibeSpace's data: it does not answer. This goes on when it does."), { type: 'warn', pinned: true }); }
-    else timer = setTimeout(lookAgain, STILL_WAITS_MS);
+    if (v) { answers = v.silent ? 0 : answers + 1; if (v.silent || answers > 1) stands(!!v.silent); }   // (twice in a row: a slow drive has a look out at one ask and none at the next)
+    timer = setTimeout(lookAgain, STILL_WAITS_MS);
   };
   timer = setTimeout(lookAgain, STILL_WAITS_MS);
-  const end = () => { over = true; clearTimeout(timer); if (mine && --waitN === 0 && waitLine) { waitLine.remove(); waitLine = null; } };
+  const end = () => { over = true; clearTimeout(timer); stands(false); };
   going.then(end, end);
   return going;
 }
@@ -2529,10 +2540,10 @@ export async function api(url, opts) {
   let res;
   try { res = await whileItWaits(url, opts, fetch(url, askInit(opts))); }
   catch { throw new Error('Server unreachable — check your connection and retry'); }
-  let body = null;
-  try { body = refusalWords(await res.json()); } catch { body = null; }
+  let body = null, stands = false;
+  try { ({ body, stands } = heardAnswer(await res.json())); } catch { body = null; }
   const named = body && typeof body === 'object' && typeof body.code === 'string' ? { code: body.code } : {};   // the refusal's own name goes with its words (a caller tells a machine's «no» from a machine that did not answer)
-  const here = standsHere(body); if (here) { sayNotOnDisk({ ...here, code: 'not-durable', notOnDisk: true }); return here; }   // made, and not on the disk yet: said, and the caller goes on (row B-574d (c))
+  if (stands) return body;   // made, and not on the disk yet: said, and the caller goes on (row B-574d (c))
   if (!res.ok) throw Object.assign(new Error(body?.error || `${res.status} ${res.statusText || 'request failed'}`), named);
   if (body && typeof body === 'object' && body.error) throw Object.assign(new Error(String(body.error)), named);
   sayNotOnDisk(body);

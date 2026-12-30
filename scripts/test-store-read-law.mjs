@@ -349,7 +349,7 @@ console.log('§1b a removal on disk before it is said or torn down: the graduate
   // (2a) the graduate-dial route's REMOVE branch: «removed» waits for hosts.json (as the graduation road does) — the route's own handler,
   //      compiled from the wiring over a stand-in machines store whose landing is placed (stalled / refused)
   const WSRC = fs.readFileSync(path.join(ROOT, 'src/server/mounts-plugins-wiring.js'), 'utf8');
-  const GD0 = "app.post('/api/hosts/:id/graduate-dial', async (req, res) => {", GDW = "      if (typeof hosts.persisted === 'function' && !(await hosts.persisted({ press: true }))) return res.status(503).json({ error: 'the dial pairing is removed here, but hosts.json is not on disk yet";
+  const GD0 = "app.post('/api/hosts/:id/graduate-dial', async (req, res) => {", GDW = "      if (typeof hosts.persisted === 'function' && !(await hosts.persisted({ press: true }))) return res.status(503).json({ ...made, error: 'the dial pairing is removed here, but hosts.json is not on disk yet";
   ok(WSRC.split(GD0).length === 2 && WSRC.split(GDW).length === 2, 'control setup: the graduate-dial route and its removal\'s wait for the disk are found once');
   const routeOf = (src, landing) => {
     const i = src.indexOf(GD0), j = src.indexOf('\n});\n', i); let handler = null; const calls = [];
@@ -368,7 +368,7 @@ console.log('§1b a removal on disk before it is said or torn down: the graduate
   const st = await ask(WSRC, () => new Promise((r) => { release = r; }));   // the landing STALLS (a write queued behind others)
   await tick(); const beforeLanded = st.sent(); release(true); await st.p;
   const rf = await ask(WSRC, async () => false); await rf.p;                // the landing is REFUSED (its write failed / timed out)
-  const rfx = await ask(anchored(WSRC, GDW, '      if (false) return res.status(503).json({ error: \'the dial pairing is removed here, but hosts.json is not on disk yet', 'graduate-remove-nowait'), async () => false); await rfx.p;
+  const rfx = await ask(anchored(WSRC, GDW, '      if (false) return res.status(503).json({ ...made, error: \'the dial pairing is removed here, but hosts.json is not on disk yet', 'graduate-remove-nowait'), async () => false); await rfx.p;
   ok(st.calls.join() === 'h-0002' && beforeLanded === null && !!st.sent() && st.sent().removed === true && !!rf.sent() && rf.sent().status === 503 && rf.sent().code === 'not_durable' && !rf.sent().removed,
     'a graduate-dial REMOVAL: no reply while hosts.json\'s save is still queued (stalled) — «removed» once it landed; a landing refused answers 503 not_durable, never «removed»', { beforeLanded, stalled: st.sent(), refused: rf.sent() });
   ok(!!rfx.sent() && rfx.sent().removed === true, 'CONTROL (the wait cut, in a copy): «removed» while hosts.json never carried it — a restart brings the pairing back — RED', rfx.sent());

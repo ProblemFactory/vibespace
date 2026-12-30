@@ -338,7 +338,7 @@ await (async () => {
   const SWF = path.join(REPO, 'src/store-writer.js');
   const real = fs.readFileSync(SWF, 'utf8');
   const loadAs = (src) => { const m = new Module(SWF, null); m.filename = SWF; m.paths = Module._nodeModulePaths(path.dirname(SWF)); m._compile(src, SWF); return m.exports; };
-  const aSync = 'const done = (ok) => { if (said) return; said = true; clearTimeout(t); pressOver(w); resolve(ok); if (answer) { try { answer(ok); } catch (e) { answerThrew(s.name, e); } } };';
+  const aSync = 'const done = (ok) => { if (said) return; said = true; clearTimeout(t); pressOver(w, ok); resolve(ok); if (answer) { try { answer(ok); } catch (e) { answerThrew(s.name, e); } } };';
   const aLate = 'const done = (ok) => { if (said) return; said = true; clearTimeout(t); resolve(ok); if (answer) Promise.resolve().then(() => answer(ok)); };';
   ok(real.split(aSync).length === 2, '⑨ ANCHOR: durable()\'s one settle line (its answer called in place)');
   const T9 = fs.mkdtempSync(path.join(os.tmpdir(), 'store-r4-cure-'));

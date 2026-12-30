@@ -936,7 +936,7 @@ class MountManager {
   _bound() { const W = this._writer(); return typeof W.flushDeadline === 'function' ? Math.max(0, W.flushDeadline() - W.flushDeadline(0)) : undefined; }
   _notDurable(why = null) {
     let w = null; try { const W = this._writer(); w = (typeof W.whyNotDurable === 'function' && W.whyNotDurable(this._file)) || null; } catch { }
-    return Object.assign(new Error('Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.'), { code: 'not-durable', status: 503, why: `${why || this._nowWhy || 'the storage change'}: ${(w && w.why) || 'the write failed'}` });
+    return Object.assign(new Error('Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.'), { code: 'not-durable', status: 503, owed: !!this._hold.writable('a storage change'), why: `${why || this._nowWhy || 'the storage change'}: ${(w && w.why) || 'the write failed'}` });
   }
   _afterSave(step, what) {
     const W = this._writer(), w = `mounts.json: ${what}`;
@@ -962,13 +962,14 @@ class MountManager {
     W.durable(this._file, { timeoutMs: this._bound(), press: true, answer: (ok) => toAnswer(ok) });
   }
   /** …a route's reply on it: `body()` once on disk (the reply it makes today); not on disk ⇒ today's miss reply — 400 with the
-   *  not-durable words (errorBody), plus the list where that route's catch adds it (`list`) */
+   *  not-durable words (errorBody), plus the list where that route's catch adds it (`list`), and WITH WHAT WAS MADE (row B-574d (c)): a share's key
+   *  is made at the storage and its link is told once, a new storage is connected by its id */
   replySaved(res, body, { list = false } = {}) {
     this.whenSaved(res, (e) => {
       const MW = require('./mount-error-words.js');
       if (!e) { let b0; try { b0 = body(); } catch (e2) { return res.status(400).json(MW.errorBody(e2)); } return res.json(b0); }   // a body that throws is answered as the route's catch answers it (never a request left open)
-      const b = MW.errorBody(e);
-      return res.status(400).json(list ? { ...b, mounts: this.list() } : b);
+      const b = MW.errorBody(e); let made = {}; if (e.owed) try { made = body() || {}; } catch { /* its words alone */ }
+      return res.status(400).json({ ...made, ...b, ...(list ? { mounts: this.list() } : {}) });
     });
   }
   /** B-574d S-mounts follow (主开发 r12289 MUST / r12293): the rclone.conf import's answer — the records its loop added LAND FIRST; on a
@@ -986,11 +987,16 @@ class MountManager {
     if (!added.length) return res.json({ success: true, added });   // (r12394 M1) nothing added: nothing to land
     this.whenSaved(res, (e) => {
       const MW = require('./mount-error-words.js');
-      if (e) return res.status(400).json(MW.errorBody(e));
       const W = this._writer(), stopping = () => typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null;   // (r12293) the hub's stop: landed, answered, nothing mounted
       const here = (a) => this._state.mounts.some((x) => x.id === a.id), present = () => added.filter(here);   // (r12394 S2) as they are now
+      const word = (a) => this._word?.get(a.id) || 0, asked = new Map(added.map((a) => [a.id, word(a)]));   // a Connect or a Disconnect pressed since has the last word
+      const connect = async () => { for (const a of added) { if (stopping()) break; if (!here(a) || word(a) !== asked.get(a.id)) continue; try { await this.mount(a.id); } catch { } } };
+      if (e) {   // row B-574d (c): not on the disk in time: what was added stands in memory and is told; each is connected as the list lands, never before
+        if (e.owed && mount) this._afterSave(() => { connect().catch(() => { }); }, 'the storages of an rclone.conf');
+        return res.status(400).json({ ...(e.owed ? { added: present() } : {}), ...MW.errorBody(e) });
+      }
       if (!mount || stopping()) return res.json({ success: true, added: present() });
-      (async () => { for (const a of added) { if (stopping()) break; if (!here(a)) continue; try { await this.mount(a.id); } catch { } } res.json({ success: true, added: present() }); })().catch(() => { });   // mounted after a true landing, the stop read before EACH (r12394 S1), then answered
+      connect().then(() => res.json({ success: true, added: present() })).catch(() => { });   // mounted after a true landing, the stop read before EACH (r12394 S1), then answered
     });
   }
   _writer() { return this._storeWriter || require('./store-writer.js').storeWriter(); }
@@ -1922,7 +1928,14 @@ class MountManager {
     // sync point goes first says at its end whether it is connected again: there only a landing that fails writes it
     const wish = () => { if (wasMounted && (this._word?.get(id) || 0) === word0) m.desired = 'mounted'; };
     if (!reseeded) wish();
-    try { this._save({ now: true, why: 'a storage edited' }); await this._landed('a storage edited', { press: true }); } catch (e) { wish(); if (m.desired === 'mounted' && this._authRefused(m)) { this._errors.delete(id); this._notify(); } throw e; }   // B-574d S-mounts: awaited — its remount and bounce come after it. A refusal that its row still says was given to the settings before, and the sweep would never start it over that (主开发 r19169)
+    const reads = this._editOwed ??= new Set(), before = reads.delete(id);   // the credentials whose readers wait for the landing of an edit; what an earlier one left to its landing is this one's now
+    try { this._save({ now: true, why: 'a storage edited' }); await this._landed('a storage edited', { press: true }); } catch (e) {
+      wish(); if (m.desired === 'mounted' && this._authRefused(m)) { this._errors.delete(id); this._notify(); }
+      // row B-574d (c): the edit stands and lands by itself, so what reads this credential is connected anew as it does, once (as behind a Drive sign-in): nobody presses Save a second time
+      if (e.owed && this._kindOf(m) === 'credential' && !reads.has(id)) { reads.add(id); this._afterSave(() => { if (!reads.delete(id) || !this._state.mounts.some((x) => x.id === id)) return; this._notify(); (async () => { for (const c of this._childrenOf(id)) await this._bounce(c); })().catch(() => { }); }, 'a storage edited'); }
+      else if (before) reads.add(id);
+      throw e;
+    }   // B-574d S-mounts: awaited — its remount and bounce come after it. A refusal that its row still says was given to the settings before, and the sweep would never start it over that (主开发 r19169)
     // its follow (r13011 (3)): NO WAIT WHERE NOTHING RECONNECTS — a storage that was not connected is answered saved at once; its removal is
     // handed now (after its record lands, (1)) and the connect's own gate (mount) holds the owed mark
     if (reseeded && !wasMounted) this._cursorWait(id);

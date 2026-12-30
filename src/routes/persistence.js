@@ -2227,14 +2227,14 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   function settingsRefused(act) {
     if (!_settingsActs.includes(act)) return;   // landed, or refused with an earlier one
     const nd = settingsHold.notDurable() || {}, why = nd.forPerson || nd.code || (nd.why === 'queued' ? 'its write is still queued' : 'its write failed');
-    const was = counted(), acts = _settingsActs.splice(_settingsActs.indexOf(act)), last = _settingsActs[_settingsActs.length - 1]; _fileOwes = true;   // (an earlier one waits on, for its own bound: a page's press ends with the drive's silence, the way back of a raise does not. A write that failed refuses the oldest first, and so all of them)
+    const was = counted(), acts = _settingsActs.splice(_settingsActs.indexOf(act)), last = _settingsActs[_settingsActs.length - 1]; _fileOwes = true;   // (an earlier one waits on, for its own bound: a page's press ends with the drive's silence, the way back of a raise does not. Where the bytes on their way hold both, their landing is nobody's, and the earlier one is refused as well: it is made again by who made it. A write that failed refuses the oldest first, and so all of them)
     try { settingsHold.owe(last ? last.data : _settingsCache, { name: 'settings.write', bytes: settingsBytes }); } catch (e) { console.warn(`[settings] the settings in force could not be handed to the writer again: ${(e && (e.code || e.name)) || 'an error'}`); }
     console.warn(`[settings] ${acts.length} change${acts.length === 1 ? '' : 's'} not saved (${nd.code || nd.why || 'no code'}): the settings in force stay`);
     tellGuard(was);
     endActs(acts, Object.assign(new Error(`the settings were not saved: settings.json could not be written (${why}) — nothing was changed`), { status: 503, code: 'settings_not_written', why }));
   }
   /** ONE change: `data` = the settings whole. `end(error, { spend, landing })` once: at its landing (`landing` = the change hook's own, B-ddf3 unit 2), or with the refusal.
-   *  Held, or a file that appeared where the start found none: refused by name at the call (a throw), and `end` is never called. `press`: a page waits for it, and hears of a silent drive in seconds (src/store-writer.js) */
+   *  Held, or a file that appeared where the start found none: refused by name at the call (a throw), and `end` is never called. `press`: a page waits for it, and hears of a silent drive in seconds (src/store-writer.js; 2: the time of two looks, for a refusal here takes the change back) */
   function writeSettings(data, end = null, { press = false } = {}) {
     readSettings();
     settingsHold.refuseIfHeld('this settings change');   // B-225b R1: the settings HELD — nothing is written over them
@@ -2415,7 +2415,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     // lane owner-press-attended: the save ECHOES what the server now USES for the spend ceiling — the spend guard reads
     // `budgetLimits(serverSetting)` over this very cache on its next check (a clamp at CAP_MAX included), so the Settings
     // row says the live number, not the typed one; r2: the broadcast carries the same `spend` (writeSettings)
-    writeSettings(data, answerSettings(res, (spend) => ({ success: true, ...(spend ? { spend } : {}), ...(refused ? { refused } : {}) })), { press: true });
+    writeSettings(data, answerSettings(res, (spend) => ({ success: true, ...(spend ? { spend } : {}), ...(refused ? { refused } : {}) })), { press: 2 });
   });
 
   router.patch('/api/settings', (req, res) => {
@@ -2428,7 +2428,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     const refused = setAsideExitUrl(req, merged); // the exit check: a person's refused address set aside, said — the rest lands
     if (refuseEngineRows(req, res, merged)) return; // lane engine-spi-egress L1b (V3) — r2: the file the patch would leave
     if (refuseSpendRows(req, res, merged)) return; // lane setting-doors pick 0: the spending rows are the owner's press
-    writeSettings(merged, answerSettings(res, () => ({ success: true, ...(refused ? { refused } : {}) })), { press: true });
+    writeSettings(merged, answerSettings(res, () => ({ success: true, ...(refused ? { refused } : {}) })), { press: 2 });
   });
 
   // ── Config export / import (whole-instance transfer) ──

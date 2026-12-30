@@ -367,7 +367,7 @@ for (const mode of ['password', 'clerk', 'open']) {
   const u = readRepo('src/lib/utils.js'), zh = readRepo('src/lib/i18n-zh.js'), ja = readRepo('src/lib/i18n-ja.js');
   const EN = 'This action came from another site and was refused';
   ok(gateOf(/body\.error === 'cross-site' \? \{ \.\.\.body, code: 'cross-site', error: t\('This action came from another site and was refused'\) \}/.test(u))
-    && gateOf(/export async function fetchJson\(url, opts\) \{[\s\S]{0,200}?const body = refusalWords\(await res\.json\(\)\);/.test(u)) && (u.match(/body = refusalWords\(await res\.json\(\)\);/g) || []).length === 2   // lane lg-store-writes, the U4/U5 cure: fetchJson keeps the body to say its notOnDisk (sayNotOnDisk) before it returns it
+    && gateOf(/export async function fetchJson\(url, opts\) \{[\s\S]{0,200}?const body = refusalWords\(await res\.json\(\)\);/.test(u)) && gateOf(/export function heardAnswer\(raw\) \{\s*const body = refusalWords\(raw\)/.test(u)) && gateOf(/\(\{ body, stands \} = heardAnswer\(await res\.json\(\)\)\);/.test(u))   // lane lg-store-writes: fetchJson keeps the body to say its notOnDisk (sayNotOnDisk) before it returns it; api(), and the dialogs' own, hear an answer by one road (row B-574d (c))
     && gateOf(zh.includes(`"${EN}": "这次操作来自别的站点，已拒绝"`)) && verdictOf(ja.includes(`"${EN}": "`)),
     'a page that meets the refusal says it in words: fetchJson and api() turn {error:\'cross-site\'} into 「这次操作来自别的站点，已拒绝」 (zh / ja / en), the code kept');
 }

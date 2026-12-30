@@ -84,7 +84,7 @@ function create({ dataDir, app = null, tell = () => { }, verdict = async () => n
   const itsOwn = (row) => !row.paths || row.paths.some(onIt);
   const standing = new Set();   // the questions whose page has its word, or is gone, and whose handler has not come back yet, by their address (askOf)
   /** the look has no answer for as long as a question may wait: known to be away, or as good as (a person reloads before the twenty seconds are over) */
-  const silent = () => !!away || (!!first && steady() - first.steady >= answerMs);
+  const silent = (looks = 1) => !!away || (!!first && steady() - first.steady >= answerMs * looks);   // (`looks`: for how many times that long)
   /** …or it answers, and a write has had no answer for as long as one is given */
   const quiet = () => silent() || (unsaved() || {}).why === 'no answer';
   let sweep = null;
@@ -140,7 +140,7 @@ function create({ dataDir, app = null, tell = () => { }, verdict = async () => n
   let asked = false;
   /** a network drive or not: asked behind a look that was answered, once it is known never again */
   async function kind() { if (asked) return; asked = true; try { const v = await verdict(); if (v && v.state !== 'unknown') net = v.state === 'remote' && !(v.view && v.kind !== 'network'); else asked = false; } catch { asked = false; } }
-  if (app && typeof app.get === 'function') app.get('/api/data-drive', (req, res) => { res.set('Cache-Control', 'no-store'); if (!stopped) look(); res.json({ ...view(), silent: silent() }); });   // (`silent`: for a page whose own act waits, src/lib/drive-wait.js: this very ask sends a look where none is out)
+  if (app && typeof app.get === 'function') app.get('/api/data-drive', (req, res) => { res.set('Cache-Control', 'no-store'); if (!stopped) look(); res.json({ ...view(), silent: silent() }); });   // (`silent`: for a page whose own act waits, src/lib/utils.js `whileItWaits`: this very ask sends a look where none is out)
   const it = {
     start() {
       if (!stopped) return; stopped = false;
@@ -150,7 +150,7 @@ function create({ dataDir, app = null, tell = () => { }, verdict = async () => n
     },
     stop() { stopped = true; for (const t of [next, say, gone, sweep]) if (t) clear(t); next = say = gone = sweep = null; if (unhook) unhook(); if (ungate) ungate(); unhook = ungate = null; },
     /** the hub's stop, behind the writer's last flush: what the pages were told is not saved lies on the disk now → told, or they would say at the next start that it may be lost */
-    atStop() { if (owedSaid && !unsaved()) told(); },
+    atStop() { if (owedSaid !== !!unsaved()) told(); },
     view, look, guard, quiet,
   };
   if (app) current = it;   // the hub's one: `pageGuard` stands in front of the routes and asks it

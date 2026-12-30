@@ -1424,7 +1424,7 @@ class AccountManager {
       // A mark that cannot land moves nothing: it comes off (queued behind the write that carries it — never a second wait of the writer's bound), and the resolve refuses as when the move fails (the
       // page's own sentence), its cause by name
       try { yield { why: 'the question about the new sign-in' }; }
-      catch (e) { if (!e || e.code !== 'not-durable') throw e; unasked(); delete a.reloginAsk; this._save(); this._notify(); return { outcome: 'refused', code: 'not-durable', notOnDisk: true, error: `${e.forPerson || e.message}, so the new sign-in was not set aside and this row was not asked — sign in again` }; }   // r14809 (4) / r14810: the field, else the code
+      catch (e) { if (!e || e.code !== 'not-durable') throw e; unasked(); delete a.reloginAsk; this._save(); this._notify(); return { outcome: 'refused', code: 'not-durable', notOnDisk: true, notKept: true, error: `${e.forPerson || e.message}, so the new sign-in was not set aside and this row was not asked — sign in again` }; }   // r14809 (4) / r14810: the field, else the code
       let moved = 0;
       try { moved = this._moveLogin(src, path.join(src, RELOGIN_HELD)); } catch { moved = 0; }
       // r2915 (c): the refusal REACHES THE PERSON — an answer the page shows (and stops on), never a throw it polls into every 3 s;
