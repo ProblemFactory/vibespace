@@ -1146,6 +1146,8 @@ const R7_NEUTER = [
   ['the reuse-probe check', '        if (cancelled(epoch)) return null;\n        // THE OPS KILL SWITCH', '        // THE OPS KILL SWITCH', 1],
   ['the isolated-cwd check', '      if (cancelled(epoch)) return null;   // `git init` is an await too: a disable landing in it used to reach the spawn below\n', '', 1],
   ['the pre-spawn check', '    if (cancelled(epoch)) return null;   // never START a third-party daemon for a service that was turned off mid-ladder\n', '', 1],
+  // …the look at the program's version stands before it since 2.369.467 (lane lg-providers) and asks the same question behind its own await: with it in place the copy below was no unfixed one any more
+  ['the check behind the look at the version', 'if (other || cancelled(epoch)) return null;', 'if (other) return null;', 1],
   // the boot loop, restored to its exact pre-fix shape: ONE combined bail at
   // the top that walks away from the child, and NO check after the probe
   ['the boot-loop bail', '      if (cancelled(epoch)) return abandon({ why: cancelWhy() });\n      if (state.child !== child) return abandon();', '      if (state.stopping || state.child !== child) return null;', 1],
