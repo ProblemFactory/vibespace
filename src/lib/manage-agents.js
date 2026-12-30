@@ -27,6 +27,8 @@ import { needLine, pairDoor, needDoorButton, settingsDoor, sayOnLine } from './n
 import { techFold, techFoldHtml } from './plain-words.js'; // lane ui-plain-words: where a CLI was found folds when nothing is wrong
 import { SETTINGS_SCHEMA } from './settings-schema.js';
 import { markLandedOnSave, carryUnsaved, agoText, api, copyText, createModalShell, escHtml, estDisplayPair, fetchJson, showConfirmDialog, showContextMenu, showInputDialog, showToast, readAnswer, uiScale, usageDoorWords } from './utils.js';
+import { reloginAskHtml, reloginDoneHtml, reloginMenuItems, reloginPress } from './relogin-ask.js';   // a held sign-in's question and its two answers, on lines of their own under the row
+export { reloginAskHtml, reloginDoneHtml };
 import { accountsWithTails, withHostKeyTail, tailOf } from './account-tails.js'; // B-ba7d (B-ee0a: a paired machine's CLI-key tail too): the roster's own read of the accounts, the person's tails laid on
 import { cliWhereWords, remoteCliWhereWords } from './cli-missing-dialog.js'; // lane cli-shell-truth: the census line (where the login shell found each CLI)
 import { ownProgramView, signInWords, installAgainWords } from './own-program-row.js'; // row B-6631: a program that keeps its own sign-ins (OpenCode)
@@ -569,7 +571,8 @@ export function fallbackRowHtml(a, t, esc) {
   const lines = fallbackStatusLines(a && a.fallbackStatus, t);
   if (!lines.length) return '';
   const back = lines.some((l) => l.back);
-  return `<span class="acct-fb-line">${lines.map((l) => esc(l.text)).join(' · ')}${back ? ` <button class="agent-btn pool-fb-back" data-pool="${esc(a.id)}">${esc(t('Move them back'))}</button>` : ''}</span>`;
+  // on lines of its own under the row (relogin-ask.js's rule): in the name's line the press stood outside every list narrower than about 700 px, and pushed the row sideways
+  return `<div class="acct-row-ask acct-fb-line"><span class="acct-row-said">${lines.map((l) => esc(l.text)).join(' · ')}</span>${back ? `<span class="acct-row-presses"><button class="agent-btn acct-row-press pool-fb-back" data-pool="${esc(a.id)}">${esc(t('Move them back'))}</button></span>` : ''}</div>`;
 }
 export function hostKeyImported(accts, cliKey) {
   const tails = new Set((accts || []).map((a) => a && a.tail).filter((x) => typeof x === 'string' && x));
@@ -893,20 +896,9 @@ export function sayHostFoldUnjudged(hostId, r) {
   if (_hostFoldSaid.get(hostId) === said) return;
   _hostFoldSaid.set(hostId, said); showToast(said, { duration: 10000 });
 }
-/** THE HELD SIGN-IN's QUESTION (row B-87fd identity unit 3, 主开发 r2533): a sign-in into this row that the facts could not prove is
- *  HELD, not adopted — the row asks in one plain sentence, with two presses named by what they do; answerable here, no dialog, no
- *  greyed control, no clock. A question kept across a restart (its «before» lost) says so. '' when nothing is asked */
-const reloginAnswering = new Set();   // the rows whose answer is out (one press at a time)
 const markTryAnswering = new Set();   // the owner's ruling of 2026-12-03: the rows whose mark-try press is out (one press at a time)
-export function reloginAskHtml(a) {
-  const q = a && a.reloginAsk;
-  if (!q) return '';
-  const said = q.lost ? t('This sign-in could not be compared with what this row had — is it the same account as this row?') : t('Is the new sign-in the same account as this row?');
-  const press = (answer, words) => `<button type="button" class="btn-create acct-relogin-answer" data-relogin-answer="${answer}" data-relogin-ask="${escHtml(a.id)}">${escHtml(words)}</button>`;
-  return `<span class="acct-relogin-ask"><span class="ob-warn">${escHtml(said)}</span> ${press('same', t('The same account: keep this row'))} ${press('another', t('Another account: make a new row'))}</span>`;
-}
 export function subIdentHtml(a, { email = '', hostSub = false, hostTag = '', local = true } = {}) {
-  if (a && a.reloginAsk) return reloginAskHtml(a) + (hostTag ? ` ${hostTag}` : '');   // the held sign-in's question before anything else
+  if (a && a.reloginAsk && local) return escHtml((a.reloginAsk.was && a.reloginAsk.was.address) || email) + (hostTag ? ` ${hostTag}` : '');   // whose row it is, as known; the question and its presses stand under the row (relogin-ask.js), never in this cut line
   if (signinUnread(a)) return factsWordsHtml(a) + (hostTag ? ` ${hostTag}` : '');   // B-360d: no claim until read
   // A ROW WHOSE FILE IS ITS LONG-LIVED TOKEN never signed in (acceptance r1 item 5): never «logged in» — its address and the
   // plan its stated shape names (a sign-in's or the person's), by the table's names
@@ -929,6 +921,8 @@ export function subIdentHtml(a, { email = '', hostSub = false, hostTag = '', loc
 
 /** The identity post-check said this row's token is ANOTHER account's (lane oat-identity-postcheck, B-3102 (b)). */
 export const oatForeign = (a) => !!(a && a.oat && a.oatIdentity === 'mismatch');
+/** …the press beside what the check says or asks (2.369.468): both are answered in the account's long-lived token dialog, which only the ⋯ menu opened — the words asked, and named it in a tooltip */
+const oatDoorHtml = (a) => ` <button type="button" class="agent-btn acct-row-press acct-oat-door" data-oat-door="${escHtml(a.id)}" title="${escHtml(t('Open this account’s long-lived token'))}">${escHtml(t('Long-lived token…'))}</button>`;
 const oatForeignTitle = (a) => t('Its first usage reading carried another account’s weekly window, so it bills that account, not this one. Conversations already running on it continue; pools place nothing new on it. Fix it in «Long-lived token (active)…».')
   + (a.oatIdentityOther ? ' ' + t('Its usage matches {other}.', { other: a.oatIdentityOther }) : '');
 /** The identity check ASKED the owner (lane oat-identity-fix, verify r1 F4 / F6): 'hint' — the row has no window of its
@@ -976,10 +970,10 @@ export function oatTagHtml(a, { local = true } = {}) {
     ? ` <span class="acct-blocked-hint" style="color:var(--red,#e55)" title="${t('The long-lived token EXPIRED — sessions using it fail until you re-mint one («Long-lived token (expired)…»).')}">${t('· long-lived token expired')}</span>`
     // the identity post-check (lane oat-identity-postcheck): its first reading carried ANOTHER account's window
     : oatForeign(a)
-    ? ` <span class="acct-blocked-hint acct-oat-foreign" style="color:var(--red,#e55)" title="${escHtml(oatForeignTitle(a))}">· ${t('This long-lived token belongs to another account — re-mint or re-bind it')}</span>`
+    ? ` <span class="acct-blocked-hint acct-oat-foreign" style="color:var(--red,#e55)" title="${escHtml(oatForeignTitle(a))}">· ${t('This long-lived token belongs to another account — re-mint or re-bind it')}</span>${oatDoorHtml(a)}`
     // …it ASKED (lane oat-identity-fix): amber, no mark — the owner's answer decides
     : oatIdentityAsk(a)
-    ? ` <span class="acct-blocked-hint acct-oat-ask" style="color:var(--warn-text)" title="${escHtml(oatAskTitle(a))}">· ${escHtml(oatAskWords(a))}</span>`
+    ? ` <span class="acct-blocked-hint acct-oat-ask" style="color:var(--warn-text)" title="${escHtml(oatAskTitle(a))}">· ${escHtml(oatAskWords(a))}</span>${oatDoorHtml(a)}`
     // …or a conversation whose road is unknown read it (fix r3): it judged nothing
     : oatUnknownRoad(a)
     ? ` <span class="acct-blocked-hint acct-oat-unknown-road" title="${escHtml(oatUnknownRoadTitle())}">· ${escHtml(oatUnknownRoadWords())}</span>`
@@ -4543,12 +4537,12 @@ export function installManageAgents(App, ctx = {}) {
       // modal AND panel; real screenshot report). Star stays direct: most-used.
       return `<div class="acct-key-row${isDef ? ' is-default' : ''}${blocked ? ' acct-row-blocked' : ''}" data-id="${escHtml(a.id)}" data-sub="${isSub ? '1' : ''}"${blocked ? ' data-blocked="1"' : ''}${hostSub ? ' data-hostsub="1"' : ''}${linked ? ' data-linked="1"' : ''} data-out="${signInOut(a, { local: !selectedHost }) ? 1 : 0}"${isPool ? ' data-pooled="1"' : ''}>
         <span class="acct-type-icon" title="${iconTitle}">${isPool ? POOL : isSub ? CROWN : KEY}</span>
-        <span class="acct-key-main"><span class="acct-key-line"><span class="acct-key-name" title="${escHtml(a.name)}">${escHtml(a.name)}</span><span class="acct-key-tail">${ident}${hint}</span>${creditsTag}${isPool ? fallbackRowHtml(a, t, escHtml) : ''}${resetTag ? `<span class="acct-reset-slot">${resetTag}</span>` : ''}</span>${heldLine}${extrasTag}${rowSnap && rowSnap.u && rowSnap.u.windowUnknown ? windowUnknownHtml(rowSnap.u.windowUnknown) : ''}${rowSnap && rowSnap.u ? heldFiveHourHtml(rowSnap.u, (k) => (rosterAccts.find((x) => x && x.id === k) || {}).name) : ''}${rowSnap && rowSnap.u ? markTryHtml(rowSnap.u, a.name, a.id) : ''}</span>
+        <span class="acct-key-main"><span class="acct-key-line"><span class="acct-key-name" title="${escHtml(a.name)}">${escHtml(a.name)}</span><span class="acct-key-tail">${ident}${hint}</span>${creditsTag}${resetTag ? `<span class="acct-reset-slot">${resetTag}</span>` : ''}</span>${heldLine}${extrasTag}${rowSnap && rowSnap.u && rowSnap.u.windowUnknown ? windowUnknownHtml(rowSnap.u.windowUnknown) : ''}${rowSnap && rowSnap.u ? heldFiveHourHtml(rowSnap.u, (k) => (rosterAccts.find((x) => x && x.id === k) || {}).name) : ''}${rowSnap && rowSnap.u ? markTryHtml(rowSnap.u, a.name, a.id) : ''}</span>
         <span class="acct-usage-cell"${usageStampAttrs}>${rowSnap ? usageHtml(rowSnap.u, rowSnap.est, probeNote) : isSub && !isPool && usageStamp && usageStamp.src === 'accounts' ? unreadUsageHtml() : ''}</span>
         <span class="acct-key-actions">
           <button class="acct-icon acct-def ${isDef ? 'on' : ''}" title="${isDef ? t('Default for new sessions — click to clear') : t('Set as default for new sessions')}">${isDef ? STAR_F : STAR_O}</button>
           <button class="acct-icon acct-menu" title="${t('More actions')}">${DOTS}</button>
-        </span></div>`;
+        </span>${isPool ? fallbackRowHtml(a, t, escHtml) : ''}${selectedHost ? '' : reloginAskHtml(a) + reloginDoneHtml(a)}</div>`;
     }).join('');
     const note = selectedHost
       ? (racct?.verdicts
@@ -4904,24 +4898,8 @@ export function installManageAgents(App, ctx = {}) {
           });
         return;
       }
-      // THE HELD SIGN-IN's two presses (row B-87fd identity unit 3): the answer said in words; a second press is answered by the hub
-      const askBtn = e.target.closest?.('[data-relogin-answer]');
-      if (askBtn) {
-        const target = askBtn.dataset.reloginAsk || id, answer = askBtn.dataset.reloginAnswer;
-        if (reloginAnswering.has(target)) return;   // ONE press at a time: a second press while the first is out does nothing (r2734 (e))
-        reloginAnswering.add(target);
-        fetchJson(`/api/accounts/${encodeURIComponent(target)}/relogin-answer`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answer }) })
-          .catch(() => null)
-          .then((r) => {
-            if (r && r.success && r.outcome === 'same') showToast(t('Kept on “{name}”.', { name: r.account?.name || a?.name || '' }));
-            else if (r && r.success && r.outcome === 'split') showToast(t('Saved as the new row “{new}”.', { new: r.account?.name || '' }));
-            else if (r && r.success) showToast(t('Nothing is waiting on “{name}” any more.', { name: a?.name || '' }));
-            else showToast(r?.error || t('Could not save the answer'), { type: 'error' });
-            refresh();
-          })
-          .finally(() => reloginAnswering.delete(target));
-        return;
-      }
+      if (e.target.closest?.('[data-oat-door]')) { this._oatDialog(id, a, refresh); return; }
+      if (reloginPress(e, a, refresh)) return;   // a held sign-in's two answers, and the way back (relogin-ask.js)
       const chip = e.target.closest?.('.acct-login-chip');
       if (chip) {
         const target = chip.dataset.relogin || id;
@@ -4994,6 +4972,7 @@ export function installManageAgents(App, ctx = {}) {
         if (!selectedHost) items.push(...this._excludeFromPoolItems(a, claudeAccts, refresh)); // one click off a pool (B-ad05)
         items.push(...this._rulesAndChecksItems('claude', { accountId: id, accountName: a?.name || '', selectedHost }));
         items.push({ separator: true }, { label: t('Remove account'), action: doDelete });
+        if (!selectedHost) items.unshift(...reloginMenuItems(a, refresh));   // the row's question, first: the same two answers as under the row
         showContextMenu(r.left, r.bottom + 4, items);
       }
     };

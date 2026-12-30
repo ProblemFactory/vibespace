@@ -286,6 +286,14 @@ const ROWS = Object.freeze([
   // answered — so their words describe no road and name no account; the payload names the row (`accountId`), never words
   { type: 'connection-sign-in', identity: 'connection', producer: 'src/server/connection-engine.js', endWords: Object.freeze({ 'signed-in': i18nKey('signed in'), gone: i18nKey('the connection was removed') }), waits: false, answer: 'reply', card: 'none', handled: true, chat: true, kind: 'check', scope: 'group', door: Object.freeze({ opens: 'connection', verb: i18nKey('Sign in…'), title: i18nKey('Open this connection’s sign-in: the approval page, the code, what the tool said, and its stop') }) },   // row B-2565 «Connections» U2 (lane bl-tests-chrome): ONE item a connection, its words the hub's; its live presses live in the sign-in dialog the door opens (a row's own buttons are fixed — the approval page's exists only once its address passed)
   { type: 'oat-token-check', identity: 'accountId', producer: 'src/server/oat-identity.js', waits: false, answer: 'reply', card: 'none', handled: true, chat: true, kind: 'check', scope: 'group', door: Object.freeze({ opens: 'oat', verb: i18nKey('Long-lived token…'), title: i18nKey('Open this account’s long-lived token') }) },
+  // 2.369.468: an account's new sign-in the facts could not prove (src/accounts.js `reloginAsk`): nothing runs on its row until the person says whose it is. ONE item a row, its two buttons the row's own two
+  // answers (src/relogin-words.js ANSWERS), closed by its producer once the row asks no more, wherever it was answered
+  { type: 'relogin-ask', identity: 'accountId', producer: 'src/server/relogin-ask.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'check', scope: 'group',
+    buttons: Object.freeze([
+      Object.freeze({ answer: 'same', label: i18nKey('The same account: keep this row'), title: i18nKey('The new sign-in goes into this row, which is used again'), door: 'relogin-answer' }),
+      Object.freeze({ answer: 'another', label: i18nKey('Another account: make a new row'), title: i18nKey('The new sign-in gets a row of its own; this row stays signed out'), door: 'relogin-answer' }),
+    ]),
+    endWords: Object.freeze({ answered: i18nKey('answered by you'), over: i18nKey('it is not asked any more') }) },
   { type: 'mount-reauth', identity: null, producer: 'src/server/mount-for-you.js', waits: false, answer: 'reply', card: 'none', handled: true, chat: true, kind: 'check', scope: 'group', door: Object.freeze({ opens: 'storage', verb: i18nKey('Re-authorize…'), title: i18nKey('Open the first mount\'s Re-authorize — sign in again under the preset\'s new client') }) },
   // row B-456e U1 (主开发 r9826 / r9829 (6)): THE DOUBT — this data folder still exists at its old place with the same mark: did it
   // move here, or is it a copy? Its TWO buttons are the person's word (src/server/browser-keeper.js answerHubDoubt, through the owner's

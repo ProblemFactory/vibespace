@@ -604,6 +604,17 @@ html, body {
 /* B-6a92: the row's own window unknown (its readings name another account's window) — its own full-width line under the name, wrapped */
 .acct-key-foreign { flex-basis: 100%; min-width: 0; font-size: 10px; line-height: 13px; color: var(--yellow); white-space: normal; overflow-wrap: anywhere; }
 .acct-extra-soft { flex: 1 1 0; min-width: min(6em, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A QUESTION OF A ROW AND ITS PRESSES (2.369.468, a person: «我也没法回复这个问题啊» — the two answers stood behind the question in the
+   row's one cut line, the second one unseen in any list narrower than about 650 px): lines of their own UNDER the row, over its whole
+   width, wrapped; each press whole, its words breaking inside it before it would leave the list (test-signin-again-chrome §7) */
+.acct-key-row:has(> .acct-row-ask) { flex-wrap: wrap; row-gap: 1px; }
+.acct-row-ask { flex: 1 0 100%; grid-column: 1 / -1; grid-row: 9; min-width: 0; box-sizing: border-box; padding: 1px 0 2px 22px; font-size: 11px; line-height: 1.45; white-space: normal; overflow-wrap: anywhere; color: var(--text); }
+.acct-row-q { color: var(--warn-text); }
+.acct-row-meanwhile, .acct-row-said { color: var(--text-secondary); }
+.acct-row-presses { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 4px; }
+.acct-oat-door.acct-row-press { flex: none; padding: 0 6px; font-size: 10px; line-height: 14px; }   /* beside the check's words, on their wrapped line */
+.acct-row-ask .acct-row-press { min-width: 0; max-width: 100%; min-height: 24px; padding: 3px 9px; font-size: 11px; line-height: 1.35; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .acct-row-ask, .acct-row-ask .acct-row-press { font-size: 13px; } .acct-row-ask .acct-row-press { min-height: 40px; } }
 /* Login-session expiry chip (2026-09-07). It IS the re-login button, so it
    reads as clickable. The SVG carries an EXPLICIT size: an unsized inline SVG
    in a flex row scales to its viewBox and swallows the line (the 2.369.13
@@ -6923,6 +6934,7 @@ body.sidebar-right .sidebar.rail-collapsed { transform: translateX(0); }
   .acct-list > .acct-key-row > .acct-key-main > .acct-key-extra { grid-area: extra; }
   .acct-list > .acct-key-row > .acct-key-main > .acct-key-foreign { grid-column: 1 / -1; }   /* B-6a92: the unknown-window line spans the row (never auto-placed into the name's cell) */
   .acct-list > .acct-key-row > .acct-key-main > .acct-key-extra > .acct-blocked-hint { overflow-wrap: normal; word-break: normal; }
+  .acct-list > .acct-key-row > .acct-row-ask { padding-left: 0; }   /* the row's question has the whole width there */
 }
 /* THE NAME'S OWN LINE (lane ui-phone-and-fit M2 — the sidebar's 200 px floor leaves the roster ~128 px: line 1 of the rung
    above kept icon · name · ★ ⋯ and the name drew two letters, «CL…», «Pe…»). Under 172 px (icon 22 + the readable 96 + ★ ⋯ 54)
@@ -9846,6 +9858,8 @@ html[data-vc="regular"] .window-titlebar > .win-says { display: none; }
    in the title (Claude: the interactive /limit-reset only). */
 .acct-key-line > .acct-reset-slot { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; overflow: hidden; }
 .acct-key-row:has(.acct-usage-cell) .acct-key-line > .acct-reset-slot { grid-column: 3; grid-row: 1; justify-self: start; max-width: calc(100% - 6px); margin-left: 6px; }
+/* …and between the stacked row (280 px) and a list with room for both, a line of its own: beside the name the button was cut at 300 to 360 px */
+@container (max-width: 420px) { .acct-key-row:has(.acct-usage-cell) .acct-key-line > .acct-reset-slot { grid-column: 1 / -1; grid-row: 3; max-width: 100%; margin-left: 0; } }
 /* the count yields (ellipsis) before the button does — the button is the control */
 .acct-linked-hint.acct-reset-chip { color: var(--text-secondary); opacity: 0.85; font-size: 10px; min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
 .acct-reset-slot > .acct-reset-use { flex: none; }

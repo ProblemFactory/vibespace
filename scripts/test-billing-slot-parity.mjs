@@ -255,7 +255,7 @@ export const ROWS = Object.freeze([
   ['cliTarget', 'src/routes/provider-models.js', 'cliDoor', 'routes', 1],
   ['demoteWalledAccount', 'src/server/usage-pool-engine.js', 'onWalledTurn', 'readings', 1],
   ['fallbackDefaultTarget', 'src/server/account-usage-routes.js', '(module)', 'routes', 1],
-  ['fallbackDefaultTarget', 'src/server/account-usage-routes.js', 'chooseDefault', 'pile', 2],   // B-e381 (r4680): + the kept folder's wipe door — the DELETE route's own chooser, for the same heal
+  ['fallbackDefaultTarget', 'src/server/account-usage-routes.js', 'chooseDefault', 'pile', 3],   // B-e381 (r4680): + the kept folder's wipe door — the DELETE route's own chooser, for the same heal; .468: + the answer about a new sign-in taken back (the row that was made is removed), the same chooser again
   ['fallbackDefaultTarget', 'src/server/usage-pool-engine.js', 'memberRemoved', 'pool', 1],
   ['fallbackDefaultTarget', 'src/server/usage-pool-engine.js', 'poolChooserForModel', 'pile', 5],   // B-87fd (1) r5525: + the two answers for the DEFAULT under «never» (a lapsed one, a signed-out one) — the fallback's park or the refusal
   ['poolChooserForModel', 'src/server/usage-pool-engine.js', 'startTakesTry', 'pool', 1],   // 主开发 r8033 L3: the press's promise asks the start's own decision (proofAsk) — one call, in a loop over no model and each seed family

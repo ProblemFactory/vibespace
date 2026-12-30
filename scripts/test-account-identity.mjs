@@ -106,6 +106,36 @@ const plantedModule = (anchor, to, name) => { const src = fs.readFileSync(path.j
 { const v3 = lawsOver(plantedModule("    if (x.org && y.org) return x.org === y.org ? 'same' : 'different';\n    return 'unproven';\n", "    return 'same';\n", '«one address is the same account» (RED control)')).viol;
   ok(v3.falseMerge.length > 0, `RED CONTROL (refinement b, round wvjd20mpa (6)): a copy where ONE ADDRESS IS THE SAME ACCOUNT breaks «never a false merge» (${v3.falseMerge.length} pairs: one address in two organisations)`, v3.falseMerge.length); }
 
+// ── THE TABLE OF THE ROW's OWN READING (2.369.468, completedBefore): what is known is used; a line a row of the table, each red without its own rule ──
+{ const ADDR = 'p@example.invalid', T0 = 1_000_000, rec = (o = {}) => R({ harness: 'claude', declared: o.typed || null, auth: { email: o.email === undefined ? ADDR : o.email, orgId: o.org || null, seat: o.seat || null } });
+  const reading = (o = {}) => ({ email: ADDR, orgId: 'O1', at: T0 - 5000, ...o }), after = rec({ org: 'O1', seat: 'S1' });
+  // each: what is handed, why it completes nothing (null: it does), the door's verdict — and the rule whose loss makes it a wrong «same»
+  const TABLE = [
+    ['K1 no reading', { reading: null }, 'nothing', 'ask'],
+    ['K1 a reading that names an address alone', { reading: reading({ orgId: null }) }, 'nothing', 'ask'],
+    ['K1 a reading that names an organisation alone', { reading: reading({ email: null }) }, 'nothing', 'ask'],
+    ['K2 a reading not older than the press', { reading: reading({ at: T0 }) }, 'late', 'ask', "  if (!(Number.isFinite(r.at) && r.at > 0 && Number.isFinite(pressedAt) && r.at < pressedAt)) return no('late');\n"],
+    ['K2 a reading with no time', { reading: reading({ at: null }) }, 'late', 'ask'],
+    ['K3 the folder held a long-lived token', { token: true }, 'token', 'ask', "  if (token) return no('token');\n"],
+    ['K4 the typed address and the folder\'s differ', { before: rec({ typed: 'typed@example.invalid' }) }, 'word', 'ask'],
+    ['K5 BEFORE names no address', { before: rec({ email: null, org: 'O1' }) }, 'no-address', 'same'],   // (R1: a first sign-in names the row)
+    ['K6 the reading names another address', { reading: reading({ email: 'q@example.invalid' }) }, 'address', 'ask', "  if (before.address !== address) return no('address');\n"],
+    ['K7 the folder\'s own config names another organisation', { folderOrg: 'O2' }, 'organisation', 'ask', "  if ((before.org && before.org !== org) || (heard && heard !== org)) return no('organisation');\n"],
+    ['K8 the folder names no organisation, and another sign-in could have lent it', { folderOrg: null, lent: true }, 'lent', 'ask', "  if (!before.org && !heard && lent) return no('lent');\n"],
+    ['K9 …and nobody else could', { folderOrg: null }, null, 'same'],
+    ['K9 the folder\'s config and the reading, two records of one row, agree, whoever else is here', { folderOrg: 'O1', lent: true }, null, 'same'],
+    ['K9 the address in another case', { reading: reading({ email: 'P@Example.invalid' }) }, null, 'same'],
+  ];
+  const run = (mod, o) => { const h = { before: rec(), reading: reading(), folderOrg: null, token: false, lent: false, pressedAt: T0, ...o }, c2 = mod.completedBefore(h); return { why: c2.why, verdict: mod.beforeAfterVerdict({ before: h.before, after, known: c2.record }) }; };
+  const M = { completedBefore: require(path.join(REPO, 'src/account-identity.js')).completedBefore, beforeAfterVerdict: require(path.join(REPO, 'src/account-identity.js')).beforeAfterVerdict };
+  const off = TABLE.filter(([, o, why, verdict]) => { const g = run(M, o); return g.why !== why || g.verdict !== verdict; }).map(([what, o]) => ({ what, got: run(M, o) }));
+  ok(off.length === 0, `the table, row by row (${TABLE.length}): where the row's own reading may complete what its folder named, and where it asks as before`, off);
+  const reds = TABLE.filter((x) => x[4]).map(([what, o, , , rule]) => [what, run(plantedModule(rule.replaceAll('\\n', '\n'), '', what), o).verdict]);
+  ok(reds.length === 5 && reds.every(([, v]) => v === 'same'), 'RED CONTROL, a rule at a time: without it that very row of the table is a wrong «same», which moves the owner\'s money', reds);
+  const V = (x) => M.beforeAfterVerdict({ before: rec(), ...x }), known = M.completedBefore({ before: rec(), reading: reading(), pressedAt: T0 }).record;
+  ok(V({ after: rec({ org: 'O2', seat: 'S2' }), known }) === 'ask' && V({ after: rec({ email: 'q@example.invalid', org: 'O1' }), known }) === 'different' && V({ after, known, lost: true }) === 'ask' && V({ after }) === 'ask',
+    'a reading never splits a row: a new sign-in in another organisation than it names ASKS; it is not heard where the folder decided (another address is another account), nor where what the row was is lost; without it the row asks (the release)'); }
+
 // ── WHO A SIGN-IN FOLDER IS SIGNED IN AS: the harnesses' own readers over folders written as their CLIs write them ──
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-acid-'));
 process.on('exit', () => { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { } });

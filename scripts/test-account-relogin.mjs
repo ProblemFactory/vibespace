@@ -76,7 +76,7 @@ try {
     const s2 = row('a6@example.invalid'); blank(am2.subDir(s2)); fs.rmSync(cfgAt(am2.subDir(s2))); const r2 = relogin(s2, 'b6@example.invalid');
     ok(r.outcome === 'same' && r2.outcome === 'ask' && gateOf(held(s2)) && !am2.readSubCreds(s2).loggedIn, 'scene 2b (blanked, config cleared): the row\'s name checks the read — equal ⇒ SAME; different ⇒ ASK (the sign-in HELD, not adopted: the row stays signed out) — never a split on a word alone', JSON.stringify([r.outcome, r2.outcome]));
     const listed = am2.list().accounts.find((x) => x.id === s2);
-    ok(gateOf(listed) && gateOf(listed.reloginAsk) && JSON.stringify(Object.keys(listed.reloginAsk)) === '["at"]', 'the asked row carries its question as a MARK (when), no identity — the list and its push', listed && listed.reloginAsk);
+    ok(gateOf(listed) && gateOf(listed.reloginAsk) && JSON.stringify([listed.reloginAsk.was, listed.reloginAsk.now]) === JSON.stringify([{ address: 'a6@example.invalid', org: null }, { address: 'b6@example.invalid', org: 'Org' }]) && !JSON.stringify(listed).includes(ORG) && !JSON.stringify(listed).includes(personOf('b6@example.invalid')), 'the asked row names both sides (2.369.468): its address as known and the new sign-in\'s — never a seat\'s or an organisation\'s id — the list and its push', listed && JSON.stringify(listed.reloginAsk));
     const ans = am2.reloginAnswer(s2, 'same');
     ok(ans.outcome === 'same' && gateOf(am2.readSubCreds(s2).loggedIn) && !held(s2) && !am2.list().accounts.find((x) => x.id === s2).reloginAsk, '«the same account: keep this row» ⇒ the held sign-in returns into the row, in place; the question gone', ans.outcome);
     ok(am2.reloginAnswer(s2, 'same').outcome === 'none', 'a second answer ⇒ «none» (nothing asked any more), said by name'); }
@@ -207,7 +207,7 @@ try {
   };
   { const u = unjudged(am2);
     ok(gateOf(u.judged) && verdictOf(u.fresh), 'r2972 3: the run\'s success sat unjudged — the second press JUDGES it first (another account ⇒ its own new row) and only then begins afresh: never a second command whose sign-in lands with no watcher', JSON.stringify(u));
-    const NoJudge = copyAM("      if (st0 && st0.attempt === was.attempt && st0.state === 'success') { try { yield* this.resolvingRelogin(id); } catch { } if (this._reloginBefore) this._reloginBefore.delete(id); return yield* this.beginningRelogin(id); }\n", '', 'a join onto an unjudged success (RED)'); // stale-pins: kept
+    const NoJudge = copyAM("      if (st0 && st0.attempt === was.attempt && st0.state === 'success') { try { yield* this.resolvingRelogin(id); } catch { } if (this._reloginBefore) this._reloginBefore.delete(id); return yield* this.beginningRelogin(id, { reading }); }\n", '', 'a join onto an unjudged success (RED)'); // stale-pins: kept
     if (!NoJudge.err) { const r = unjudged(new NoJudge({ dataDir: path.join(tmp, 'red-unjudged') })); ok(!r.judged && !r.fresh, 'RED: in that copy the second press joins the run and the success stays unjudged', JSON.stringify(r)); } else ok(false, 'RED CONTROL built: the join onto an unjudged success', NoJudge.err); }
   { const s = row('a51@example.invalid'); blank(am2.subDir(s)); fs.rmSync(cfgAt(am2.subDir(s))); const b = am2.reloginBegin(s);   // scene 2b: the row's word decides
     live(am2.subDir(s), 'b51@example.invalid'); helper(am2.subDir(s), 'success', b.attempt);   // another address, its success left unjudged
@@ -269,7 +269,8 @@ try {
     const mark = body.indexOf("a.reloginAsk = { at: Date.now()"), save = body.indexOf("yield { why: 'the question about the new sign-in' };", mark), move = body.indexOf("this._moveLogin(src, path.join(src, RELOGIN_HELD))");
     ok(mark > 0 && save > mark && move > save, '(c) the mark is on disk BEFORE the move into the hold (a crash between leaves a question that can be answered) — the act waits for its landing there (B-574d; the order itself: test-accounts-store-writer H1)', { mark, save, move }); }
   { const MAsrc = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8');
-    ok(gateOf(MAsrc.includes('if (reloginAnswering.has(target)) return;')) && verdictOf(MAsrc.includes('.finally(() => reloginAnswering.delete(target));')), '(e) the two presses take one press at a time: a second press while the first is out does nothing'); }
+    const REL = fs.readFileSync(path.join(REPO, 'src/lib/relogin-ask.js'), 'utf8'), ACT = fs.readFileSync(path.join(REPO, 'src/lib/user-todos-actions.js'), 'utf8');
+    ok(gateOf(REL.includes('if (out.has(id)) return false; out.add(id); try { return await press(); } finally { out.delete(id); }')) && verdictOf(/answerRelogin = \(id, answer, \{ name = '' \} = \{\}\) => once\(id,/.test(REL)) && gateOf(MAsrc.includes('if (reloginPress(e, a, refresh)) return;')) && gateOf(ACT.includes("return answerRelogin(String(rec.action.accountId || ''), answer,")), '(e) one press at a time, over one door for the row, its menu and the tray\'s item: a second press while the first is out does nothing'); }
   // A LOST BEFORE: a restart between the press and the resolve (a new store on the same data), and a before past its time
   { const d = path.join(tmp, 'restart'), A = new AccountManager({ dataDir: d });
     const att = {};
@@ -335,7 +336,7 @@ try {
       ok(gateOf(h.includes('Is the new sign-in the same account as this row?')) && gateOf(h.includes('data-relogin-answer="same"')) && gateOf(h.includes('data-relogin-answer="another"')) && gateOf(h.includes('The same account: keep this row')) && gateOf(h.includes('Another account: make a new row')) && !/disabled/.test(h), 'the row asks in ONE sentence with TWO presses named by what they do — no greyed control', h);
       ok(gateOf(hl.includes('This sign-in could not be compared with what this row had')) && MA.reloginAskHtml({ id: 'x' }) === '', '(d) a lost before — a restart or its thirty minutes — says it could not be compared with what this row had; nothing asked ⇒ nothing rendered');
       ok(MA.loginExpiryChipHtml({ id: 'sub-made-up', type: 'subscription', reloginAsk: { at: 1 }, loginState: { state: 'logged-out' } }) === '', 'MUST 2: a row that asks offers NO sign-in press beside its question (the chip is not drawn)');
-      ok(verdictOf(MA.subIdentHtml({ id: 'sub-made-up', loggedIn: false, facts: { state: 'read' }, reloginAsk: { at: 1 } }, {}).startsWith('<span class="acct-relogin-ask">')), 'the row\'s identity line shows the question first');
+      ok(MA.subIdentHtml({ id: 'sub-made-up', loggedIn: false, facts: { state: 'read' }, reloginAsk: { at: 1, was: { address: 'a@example.invalid' } } }, {}) === 'a@example.invalid' && h.startsWith('<div class="acct-row-ask acct-relogin-ask"') && gateOf(h.includes('Not used until you answer.')), 'the row\'s identity line, which is cut at its end, holds its address alone; the question, its state and its presses are a block of their own (where it stands: test-ui-fit ⑧)', h);
     } }
   // ── 主开发 r4177 (B-87fd unit 3's remainder): A STOP BETWEEN THE QUESTION's LANDING AND THE MOVE INTO THE HOLD (r2734 (c)) — the REAL
   // kill at that point (a child of this suite: scripts/fixtures/accounts-relogin-held-kill.cjs), then a FRESH start over the same data.

@@ -14,6 +14,9 @@
 //   ⑤b the code editor and the finger rule (B-9b12)
 //   ⑥ THE CHECK ROW (M6): the row rule comes after `.dialog-body label` at its weight; no class a check-row label wears
 //      (70-odd labels the client builds around a checkbox or a radio) stacks the row (a column, centred text, a block)
+//   ⑧ A ROW's QUESTION AND ITS PRESSES (2.369.468, a person: «我也没法回复这个问题啊»): in every template of an account's row, nothing
+//      that draws a press stands inside the name's line (.acct-key-line and its .acct-key-tail), which is one line, cut at its end:
+//      a question, its answers and a press beside a sentence are blocks of their own under the row (.acct-row-ask), wrapped
 // Each census has its RED control (a planted site / rule, or the base's shape) printed beside it.
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -268,6 +271,28 @@ check('⑦ …and it breaks at its OWN joints (a <wbr> after . / _ @ :) in both 
 check('⑦ CONTROL: the line drawn as one text (332d8a6c2\'s) is refused', !escJoints(JOBS_PANEL.replace(/root\.appendChild\(escLine\(line\)\);/g, "{ const e = document.createElement('div'); e.className = 'jobs-esc-line'; e.textContent = line; root.appendChild(e); }")));
 const LADDER_SRC = read('scripts/lib/fit-ladder.mjs');
 check('⑦ the column facts: an ellipsis inside its OWN box whose tip holds the whole words is a preview, not a cut — one without the tip still is', /const tipped = cs\(el\)\.textOverflow === 'ellipsis' && el\.getBoundingClientRect\(\)\.right <= pr\.right \+ 1 && \[el, el\.parentElement, el\.parentElement\?\.parentElement\]\.some/.test(LADDER_SRC) && /if \(!tipped && Math\.max\(/.test(LADDER_SRC));
+
+// ⑧ A ROW's QUESTION AND ITS PRESSES — read off the source: which functions draw a press, and what each row template puts into the cut line
+{ const REL = read('src/lib/relogin-ask.js'), PRESS = /<button|role="button"/;
+  // the functions of the two files that draw a press, directly or through another of them (a body = up to the next one at the margin)
+  const bodies = (src) => new Map([...src.matchAll(/^(?:export )?(?:const (\w+) = |(?:async )?function (\w+)\()/gm)].map((m, k, all) => [m[1] || m[2], src.slice(m.index, all[k + 1] ? all[k + 1].index : src.length)]));
+  const makersOf = (agents) => { const b = new Map([...bodies(agents), ...bodies(REL)].filter(([n]) => n !== 'installManageAgents')), out = new Set([...b].filter(([, t]) => PRESS.test(t)).map(([n]) => n)); for (let grew = true; grew;) { grew = false; for (const [n, t] of b) if (!out.has(n) && [...out].some((m) => new RegExp(`\\b${m}\\(`).test(t.slice(t.indexOf('(') + 1)))) { out.add(n); grew = true; } } return out; };
+  // the markup of each name's line: from its opening tag to the </span> that ends it
+  const linesOf = (src) => [...src.matchAll(/<span class="acct-key-line">/g)].map((m) => { let d = 0, at = m.index; for (const x of src.slice(m.index).matchAll(/<span\b|<\/span>/g)) { d += x[0] === '</span>' ? -1 : 1; at = m.index + x.index + 7; if (!d) break; } return { text: src.slice(m.index, at), before: src.slice(Math.max(0, m.index - 14000), m.index) }; });
+  // THE ONE EXCEPTION: the reset credit's «Use…» has a slot of its own beside the name, a line of its own in a narrow list, whole at every width (test-signin-again-chrome §7)
+  const OWN_SLOT = new Set(['resetTag', 'resetSlot']);
+  const found = (agents) => { const makers = makersOf(agents), bad = [];
+    for (const { text, before } of linesOf(agents)) { if (PRESS.test(text)) bad.push('a press written into the line');
+      for (const m of new Set([...text.matchAll(/\b([a-zA-Z]\w*)\b/g)].map((x) => x[1]))) { if (OWN_SLOT.has(m)) continue; if (makers.has(m)) { bad.push(m + ' in the line'); continue; }
+        const defs = [...before.matchAll(new RegExp(`(?:const|let) ${m} = ([\\s\\S]*?);\\n`, 'g'))], def = defs.length ? defs[defs.length - 1][1] : ''; for (const n of makers) if (new RegExp(`\\b${n}\\(`).test(def)) bad.push(`${n} by «${m}»`); } }
+    return bad; };
+  const makers = makersOf(AGENTS), lines = linesOf(AGENTS), now = found(AGENTS);
+  check(`⑧ the name's lines of the account rows (${lines.length}) hold no press and no question: each stands under the row (${[...makers].filter((x) => /Html$/.test(x)).length} functions that draw one)`, lines.length >= 7 && ['reloginAskHtml', 'reloginDoneHtml', 'fallbackRowHtml', 'loginExpiryChipHtml', 'markTryHtml', 'oatTagHtml'].every((x) => makers.has(x)) && now.length === 0, now);
+  const once = (s, a, b) => { if (s.split(a).length !== 2) throw new Error('⑧ the control\'s anchor: ' + a.slice(0, 80)); return s.replace(a, b); };
+  const was = { 'the question in the row\'s tail (the release)': once(AGENTS, "  if (a && a.reloginAsk && local) return escHtml(", "  if (a && a.reloginAsk && local) return reloginAskHtml(a) + escHtml("), 'the pool\'s «Move them back» beside its name (the release)': once(AGENTS, '${creditsTag}${resetTag ?', "${creditsTag}${isPool ? fallbackRowHtml(a, t, escHtml) : ''}${resetTag ?") };
+  for (const [k, src] of Object.entries(was)) check(`⑧ CONTROL: ${k} is red by name`, found(src).length > 0, found(src));
+  const css = (sel) => (RULES.find((r) => r.sel === sel) || { body: '' }).body.replace(/\s+/g, ' ');
+  check('⑧ the block takes the row\'s whole width and wraps, its presses break inside themselves', /flex: 1 0 100%/.test(css('.acct-row-ask')) && /grid-column: 1 \/ -1/.test(css('.acct-row-ask')) && /white-space: normal/.test(css('.acct-row-ask')) && !/overflow: hidden|ellipsis/.test(css('.acct-row-ask')) && /white-space: normal/.test(css('.acct-row-ask .acct-row-press')) && /max-width: 100%/.test(css('.acct-row-ask .acct-row-press')) && /flex-wrap: wrap/.test(css('.acct-row-presses'))); }
 
 console.log(`\n${fail ? `${fail} FAILED` : 'ALL PASS'} (${pass}${fail ? ' passed, ' + fail + ' failed' : ''})`);
 process.exit(fail ? 1 : 0);
