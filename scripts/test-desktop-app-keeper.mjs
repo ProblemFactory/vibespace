@@ -817,7 +817,7 @@ kids.push(xv); xv.on('exit', () => die(1));
 let buf = '';
 xv.stdio[3].on('data', (b) => {
   buf += b; const m = /^\\s*(\\d+)\\s*\\n/.exec(buf); if (!m || kids.length > 1) return;
-  const vnc = spawn(${JSON.stringify(facts.bins.x11vnc)}, ['-display', ':' + m[1], '-auth', auth, '-rfbport', '0', '-unixsock', sock, '-forever', '-shared', '-nopw', '-quiet'], { stdio: 'inherit' });
+  const vnc = spawn(${JSON.stringify(facts.bins.x11vnc)}, ['-display', ':' + m[1], '-auth', auth, '-rfbport', '0', '-rfbportv6', '0', '-unixsock', sock, '-forever', '-shared', '-nopw', '-quiet'], { stdio: 'inherit' });
   kids.push(vnc); vnc.on('exit', () => die(1));
   fs.writeSync(fd, m[1] + '\\n');
 });

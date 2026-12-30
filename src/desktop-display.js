@@ -694,11 +694,11 @@ function startXServer({ bin, binPath, authFile, geometry = '1280x800', depth = 2
  *  at, with NO port: `-rfbport 0` shuts the IPv4 one, `-rfbportv6 0` the other
  *  — libvncserver keeps a port for each family, and the second's default is
  *  5900 on every address (its rfbInitSockets; 0.9.17 with 0.9.15, measured
- *  2026-12-30). It goes with a port as well: that port is 127.0.0.1's, nobody
- *  asks for a second one. `-localhost` goes with a port ONLY:
- *  beside a file x11vnc calls its own caller «localhost», compares that with
- *  127.0.0.1 and refuses it (measured). Resolves the child once SPAWNED;
- *  rejects a spawn failure by name. */
+ *  2026-12-30; x11vnc's own `-no6 -noipv6` leave it open). It goes with a port
+ *  as well: 5900 stood open beside that one too. `-localhost` goes with a port
+ *  ONLY: beside a file x11vnc calls its own caller «localhost» and turns it
+ *  away (its log: «denying client: localhost does not match 127.0.0.1»).
+ *  Resolves the child once SPAWNED; rejects a spawn failure by name. */
 function startX11vnc({ binPath, display, authFile, rfbPort, sock = null, env, logFd = 'ignore' }) {
   const args = ['-display', display, '-auth', authFile, ...(sock ? ['-rfbport', '0', '-unixsock', sock] : ['-localhost', '-rfbport', String(rfbPort)]), '-rfbportv6', '0', '-forever', '-shared', '-nopw', '-quiet'];
   return spawnDetached(binPath || 'x11vnc', args, { env: withoutWayland(env), logFd, name: 'x11vnc' }).spawned;

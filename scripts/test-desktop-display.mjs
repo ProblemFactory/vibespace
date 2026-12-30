@@ -27,6 +27,7 @@ import { heldEnds } from './lib/held-ends.mjs';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PA = require('../src/sock-path.js');
+const PL = require('../src/proc-listen.js');
 // r7304 / r7311 (lane bl-windows — the dead display sockets): every X server this suite starts ends SIGTERM first (it removes its own
 // socket and lock), a bounded wait, the hard end only after — then its display files judged by the number and identity recorded at
 // its start (src/x-display-leftovers.js: removed only when it died without them; xpra's own Xvfb holds its lock under ITS pid: kept)
@@ -196,6 +197,8 @@ else {
       const silent = await D.rfbBanner(port, 3000);
       ok(!!silent && verdictOf(/^RFB /.test(silent)), 'a second SILENT client also gets the banner (x11vnc\'s ~320 ms websocket sniff is inside the probe\'s patience)');
       ok((await D.rfbBanner(await D.freePort(), 500)) === null, 'a port nobody listens on ⇒ null (no hang)');
+      const onV = await D.openPorts(D.sessionCensus([v.pid], { fresh: true }));
+      ok(same(onV, [port]), 'on the road of a port it listens at that number alone, over IPv4 and IPv6', { onV, port });
       v.kill('SIGTERM'); await sleep(400);
       ok(!D.pidAlive(v.pid), 'x11vnc dies on SIGTERM');
       // the same server on a socket FILE — how an app's picture listens (RECIPES); the display stands, so this is also the keeper's move
@@ -211,13 +214,19 @@ else {
       ok(lf.tcp.length === 0 && lf.unix.includes(pf.path), `its processes listen on NO port, IPv4 or IPv6 (${JSON.stringify(lf)})`, lf);
       ok((await D.openPorts(D.sessionCensus([f.pid], { fresh: true }))).length === 0, '…and the question the keeper asks after each start answers the same');
       f.kill('SIGTERM'); await sleep(400);
-      // CONTROL: `-localhost` beside a file — x11vnc then refuses the caller of its own file (why the switch goes with a port only)
-      const lpf = await D.pictureFile({ id: 'da-x11vnc-control', tmpBase: dir });
-      const lc = await D.spawnDetached(facts.bins.x11vnc, ['-display', a.display, '-auth', auth, '-localhost', '-rfbport', '0', '-unixsock', lpf.path, '-forever', '-shared', '-nopw', '-quiet'], { env: D.withoutWayland(D.x11Env(base, { display: a.display, authFile: auth })), name: 'x11vnc' }).spawned;
-      kids.push(lc);
-      const lw = await D.waitForListen('rfb', lpf.path, { child: lc, deadlineMs: 4000 });
-      ok(lw.ok === false && gateOf(D.listenerHeldBy(lpf.path, D.sessionCensus([lc.pid], { fresh: true })) === lc.pid) && verdictOf(/update it, then open the app again$/.test(lw.why)), 'CONTROL: with -localhost it listens at the file and refuses every caller; the wait ends by name and says what to do', lw);
-      lc.kill('SIGTERM'); await sleep(200);
+      // CONTROL: the one switch left out, on the road of a port (that road has -localhost: this computer alone) — 5900 stands open beside it.
+      // Asked only where nobody holds 5900: a number that another program holds would read as «no second port»
+      const on5900 = async () => (await PL.listenSockets()).some((s) => s.port === 5900);
+      if (await on5900()) skip('CONTROL (the switch left out): another program of this machine listens on 5900');
+      else {
+        const bare = MUTDD.load('src/desktop-display.js', editAnchor(fs.readFileSync(path.join(repo, 'src/desktop-display.js'), 'utf8'), " '-rfbportv6', '0',", '', 'src/desktop-display.js'), 'second-port');
+        const cport = await D.freePort(), c = await bare.startX11vnc({ binPath: facts.bins.x11vnc, display: a.display, authFile: auth, rfbPort: cport, env: D.x11Env(base, { display: a.display, authFile: auth }) });
+        kids.push(c);
+        const cw = await D.waitForRfb(cport, { child: c, deadlineMs: 8000 }), open = await D.openPorts(D.sessionCensus([c.pid], { fresh: true })), taken = !open.includes(5900) && await on5900();
+        c.kill('SIGTERM'); await sleep(400);
+        if (taken) skip('CONTROL (the switch left out): another program of this machine took 5900 meanwhile');
+        else ok(gateOf(cw.ok) && same(open, [5900, cport]), 'CONTROL: without that one switch x11vnc opens 5900 beside the port it was given, and the question finds it', { open, cport });
+      }
     }
   } finally {
     for (const k of kids) { try { k.kill('SIGTERM'); } catch {} }
