@@ -25,12 +25,14 @@ const PASSED_OVER = /not valid JSON|not a plain file|EACCES|EPERM|no object/;
 
 /** the rows, by kind → [{ of, names, n, files }] in the order below. `n`: how many there are, more than are named */
 const ORDER = Object.freeze(['hook', 'server', 'above', 'env', 'helper', 'skill', 'agent', 'rule', 'mode', 'folder', 'setting', 'limit']);
+/** SKILLS AND HELPERS ARE TOLD IN THE ORDER OF THEIR NAMES (r19562). They are found in that of whoever listed the folder, here the names', on another machine its disk's: the same folder read two ways, by the disk it lay on */
+const BY_NAME = Object.freeze(['skill', 'agent']), byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 function gather() {
   const by = new Map(), unread = [];
   return {
     note(of, file, names, n = names.length) { if (!n) return; const r = by.get(of) || { of, names: [], n: 0, files: [] }; by.set(of, r); const fresh = names.filter((x) => !r.names.includes(x)); r.names.push(...fresh); r.n += names.length ? fresh.length : n; if (!r.files.includes(file)) r.files.push(file); },
     miss(file, why) { if (!PASSED_OVER.test(String(why)) && !unread.some((x) => x.file === file)) unread.push({ file, why: String(why) }); },
-    done: () => ({ rows: ORDER.flatMap((of) => (of === 'above' ? [...by].filter(([k]) => k.startsWith('above ')).map(([, r]) => ({ ...r, of })) : [by.get(of)])).filter(Boolean), unread }),
+    done: () => { for (const r of BY_NAME.map((of) => by.get(of))) if (r) { r.names.sort(byName); r.files.sort(byName); } return { rows: ORDER.flatMap((of) => (of === 'above' ? [...by].filter(([k]) => k.startsWith('above ')).map(([, r]) => ({ ...r, of })) : [by.get(of)])).filter(Boolean), unread }; },
   };
 }
 
@@ -48,8 +50,9 @@ function claudeBrings({ layers = [], files = [], person = null, cwd = null }) {
     if (WIDER_MODES.includes(perm.defaultMode)) g.note('mode', f, [perm.defaultMode]);
     g.note('setting', f, Object.keys(s).filter((k) => !QUIET.includes(k) && !HELPERS.includes(k) && !TL.NO_RIGHT.includes(k)));
   }
+  for (const x of list(files).filter((f) => f.error).sort((a, b) => byName(String(a.file), String(b.file)))) g.miss(x.file, x.error);
   for (const x of list(files)) {
-    if (x.error) { g.miss(x.file, x.error); continue; }
+    if (x.error) continue;
     if (x.kind === 'servers') { if (isObj(x.json) && isObj(x.json.mcpServers)) g.note(!cwd || /^[\\/]?\.mcp\.json$/.test(String(x.file).slice(String(cwd).length)) ? 'server' : `above ${x.file}`, x.file, Object.keys(x.json.mcpServers)); continue; }
     if (x.kind !== 'head') continue;
     const at = String(x.file).split(/[\\/]/), helper = at.lastIndexOf('agents') > Math.max(at.lastIndexOf('skills'), at.lastIndexOf('commands')), name = at[at.length - 1] === 'SKILL.md' ? at[at.length - 2] : at[at.length - 1].replace(/\.md$/, ''), keys = TL.headFacts(x.text).names;
