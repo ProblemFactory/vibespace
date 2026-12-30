@@ -376,7 +376,7 @@ module.exports = {
     // (src/transcript-service.js searchIndexed)
     lateCards: (session, how) => AGY_BACKFILL.lateCards(session, how),
     cardsFor: (session, calls) => AGY_BACKFILL.cardsFor(session, calls),
-    cardsForOnce: async (id, { session = null } = {}) => { await AGY_BACKFILL.warmHistory(id, { session }); await AGY_BACKFILL.warmCards(session || { backend: 'antigravity', backendSessionId: id, buffer: '' }, { waitMs: AGY_BACKFILL.CARDS_ONCE_WAIT_MS }); },
+    cardsForOnce: async (id, { session = null } = {}) => { await AGY_BACKFILL.warmHistory(id, { session }); await AGY_BACKFILL.warmCards(session || { backend: 'antigravity', backendSessionId: id, buffer: '' }, { waitMs: session ? AGY_BACKFILL.CARDS_ONCE_LIVE_MS : AGY_BACKFILL.CARDS_ONCE_WAIT_MS }); },
     // the turn end of a conversation an OLD wrapper still serves (dtach kept its code across the update): the cards of
     // its card-less invoke_subagent rows, read from the store — records acp-events routes as if journaled
     afterTurn: (session) => AGY_BACKFILL.afterTurn(session),

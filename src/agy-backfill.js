@@ -51,6 +51,7 @@ const cardsPool = () => {
 };
 const CARD_CHUNK = 8;          // rows a call: each answer lands when it is read (a long queue's partial progress is kept)
 const CARDS_ONCE_WAIT_MS = 60000; // an answer that comes once (a search) waits this long for them; a history never does
+const CARDS_ONCE_LIVE_MS = 10000; // …and this long of a conversation that runs, as before
 const CARDS_RETRY_MS = 30000;  // a drawn list whose call failed is asked for ONCE more this much later (an idle conversation has no turn end)
 const NOT_FOUND_MS = 60000;    // a «not found» stands at most this long, whatever its signal says
 const CARD_CACHE_MAX = 256;    // rows kept for every reader (a live session also holds its own: the bound drops only what none reads)
@@ -236,13 +237,17 @@ function stillRead(session, id) {
 }
 /** What a drawn list is told of one start: its card and the steps not fed yet, all `past` (row B-512b): of a helper that ran before the list was
  *  drawn, so its steps are no news on its card, and what it wrote is no birth (acp-events routeLate). `list` false: a window's own rows, which
- *  the conversation's list may not have — the card that one was shown stays as it is; the steps go where a card opens them, an open timeline too */
+ *  the conversation's list may not have — the card that one was shown stays as it is; the steps go where a card opens them, an open timeline too.
+ *  A HELPER WHOSE STEPS ITS OWN WRAPPER WRITES IS GIVEN NONE HERE (`wrappers`): what the conversation holds of it would stand twice, and what the
+ *  store knows ahead of that wrapper it writes itself in a moment (a View History of a conversation that runs asks for the cards of all its starts) */
 function lateRecords(session, e, list) {
-  const seen = seenOf(session), was = seen.get(e.toolCallId), fed = (was && was.fed) || 0, card = { ...e.card, past: true };
-  if (!isLive(session)) seedSubs(session, e);
-  seen.set(e.toolCallId, { sig: list ? sigOf(e) : (was && was.sig) || '', fed: Math.max(fed, e.subs.length) });
-  return isLive(session) ? [card, ...e.subs.slice(fed).map((r) => ({ ...r, past: true }))] : [card];
+  const seen = seenOf(session), was = seen.get(e.toolCallId), fed = (was && was.fed) || 0, card = { ...e.card, past: true }, live = isLive(session), theirs = live && !fed && wrappers(session, e);
+  if (!live) seedSubs(session, e);
+  seen.set(e.toolCallId, { sig: list ? sigOf(e) : (was && was.sig) || '', fed: theirs ? 0 : Math.max(fed, e.subs.length) });
+  return live && !theirs ? [card, ...e.subs.slice(fed).map((r) => ({ ...r, past: true }))] : [card];
 }
+/** …does the wrapper of this live conversation write that helper's steps? They came here (this road, which counts what it feeds, fed none), its ring names the helper, or its start is a moment old */
+const wrappers = (session, e) => youngRow(session, e.card, Date.now()) || !!(session.subagentBuffers && (session.subagentBuffers.get(e.subId) || []).length) || String(session.buffer || '').includes(`"subId":"${e.subId}"`);
 /** THE CARDS OF A WINDOW's OWN ROWS (row B-512b; the descriptor's store.cardsFor): the starts it names by their calls are asked for (kept, being
  *  read, or anew) → the records of those rows alone, each with the word that its card is being read, for a list that waits for them (lateCards) */
 async function cardsFor(session, calls, opts = {}) {
@@ -769,5 +774,5 @@ async function stopReached({ id, accountId = null, since = 0 } = {}, { dataDir =
 }
 
 module.exports = { homeOf, stopReached, STOP_TAIL_BYTES, refresh, refreshAsync, warmCards, lateCards, cardsFor, readInPlace, withCards, afterTurn, spawnsOf, AgySessionMessages, REREAD_MS, LIVE_AFTER_MS, MAX_SPAWNS,
-  CARD_CHUNK, CARDS_ONCE_WAIT_MS, CARDS_RETRY_MS, NOT_FOUND_MS, CARDS_RUN_MS, CARDS_QUEUE_MS, CARD_CACHE_MAX,
+  CARD_CHUNK, CARDS_ONCE_WAIT_MS, CARDS_ONCE_LIVE_MS, CARDS_RETRY_MS, NOT_FOUND_MS, CARDS_RUN_MS, CARDS_QUEUE_MS, CARD_CACHE_MAX,
   warmHistory, historyOf, withHistory, fillHoles, landDropped, HISTORY_MAX_BYTES, HISTORY_CACHE_MAX, _setWarmHeadMsForTest, _historyCache: historyCache, _cardCache: cardCache, _cardsInflight: cardsInflight, _cardsFailed: cardsFailed, _cardsPool: cardsPool };

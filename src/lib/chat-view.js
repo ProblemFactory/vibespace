@@ -6605,7 +6605,7 @@ class ChatView {
     if (this._renderedMsgIds.has(msg.id)) { this._mapLiveTurn?.(msg); return; }
     if (place && place.late) { this._onLateCard(msg, place); return; }   // a card of the past: at its own place, never a new message
     if (this._readOnly) this._queueEnded?.(msg);   // B-f3d9 U2b (r10243 (1)): a stopped session's rebuild — a bubble still «Queued» was never delivered
-    if (msg.cardReading === 'ask') { this._cardsAsked?.delete(msg.toolCallId); this._askCards?.(); }   // row B-512b (laid anew, a page read again: what was answered before was the row that went)
+    if (msg.cardReading && (msg.cardReading !== true || this._readOnly)) { this._cardsAsked?.delete(msg.toolCallId); this._askCards?.(); }   // row B-512b (laid anew, a page read again: what was answered before was the row that went)
     // (the model chip reads no record it draws — not a `/model` echo, not an init: its facts are the SERVER's, the attach status and
     //  the `model-facts` broadcast — lane fable-52-cli-321 r4)
     if (!this._loadingHistory && msg.backendMeta?.reviewThreadId && msg.backendMeta?.delivery === 'detached') {
@@ -7037,15 +7037,16 @@ class ChatView {
     if (typeof now.text === 'string') this._onEditMessage(op.id, { content: [{ ...block, text: now.text }] });
   }
   /** THE CARDS OF THE HELPERS WHOSE ROWS SAY «being read» (row B-512b), asked for by their calls where the list these rows came from is kept nowhere (`cardReading: 'ask'`: a View
-   *  History, an older page, the first page of the window that made its chat). Each comes as an edit of its row, to this window alone. Once a row that is laid, and again on a new socket
-   *  (`anew`): what the old one was owed went with it. Behind the drawing, one ask for all it laid */
+   *  History, an older page, the first page of the window that made its chat; 'again': its card stands and is only looked at anew, so its row says nothing). Each comes as an edit of its row, to
+   *  this window alone. Once a row that is laid, and again on a new socket (`anew`): what the old one was owed went with it. Behind the drawing, one ask for all it laid. A READ-ONLY WINDOW asks
+   *  for every such row, also one whose list the hub gives its cards by itself (`true`): it is none of that list's windows (a page out of a chat that runs), or is one no more (its session ended) */
   _askCards({ anew = false } = {}) {
     if (anew) this._cardsAsked = null;
     if (this._cardsAskTimer || this._disposed) return;
     this._cardsAskTimer = setTimeout(() => {
       this._cardsAskTimer = null;
       if (this._disposed) return;
-      const asked = this._cardsAsked || (this._cardsAsked = new Set()), calls = this._messages.filter((m) => m.cardReading === 'ask' && m.toolCallId && !asked.has(m.toolCallId)).map((m) => m.toolCallId).slice(-64);   // the hub's bound; the newest: they are on the screen
+      const asked = this._cardsAsked || (this._cardsAsked = new Set()), calls = this._messages.filter((m) => m.cardReading && (m.cardReading !== true || this._readOnly) && m.toolCallId && !asked.has(m.toolCallId)).map((m) => m.toolCallId).slice(-64);   // the hub's bound; the newest: they are on the screen
       const { backend, backendSessionId, host } = calls.length ? this._getSessionIds() : {};
       if (!backendSessionId || host) return;
       for (const id of calls) asked.add(id);
@@ -7060,7 +7061,7 @@ class ChatView {
     if (msgIdx < 0 && fields.cardReading === false && (msgIdx = this._messages.findIndex((m) => m.role === 'tool' && m.toolCallId === fields.toolCallId)) >= 0) id = this._messages[msgIdx].id;   // row B-512b: the answer to `cards-ask` names no row of this window's but the call: a helper's card finds its start's row by it
     if (msgIdx < 0) { this._editGapCard?.(id, fields); return; }   // 主开发 r10571 (d): a card drawn on an OLDER page (src/lib/chat-view-seek.js)
     const msg = this._messages[msgIdx];
-    if ('cardReading' in fields && !msg.cardReading && JSON.stringify([msg.status, msg.content, msg.taskInfo]) === JSON.stringify([fields.status ?? msg.status, fields.content ?? msg.content, fields.taskInfo ?? msg.taskInfo])) return;   // row B-512b: said twice (this window asked, and the list was given it): drawn once
+    if ('cardReading' in fields && (!msg.cardReading || msg.cardReading === 'again') && JSON.stringify([msg.status, msg.content, msg.taskInfo]) === JSON.stringify([fields.status ?? msg.status, fields.content ?? msg.content, fields.taskInfo ?? msg.taskInfo])) { msg.cardReading = false; return; }   // row B-512b: said twice (this window asked, and the list was given it), or looked at anew and nothing has changed: drawn once
     // the settle chip's deadline on THIS browser's clock (lane claude-steer-inject r6, the hub-clock law): the hub says `until`
     // and its own `now` together — the offset between the two clocks never enters the countdown
     if (fields.settling && Number(fields.settling.until) > 0 && Number(fields.settling.now) > 0) fields.settling = { ...fields.settling, localUntil: Date.now() + (Number(fields.settling.until) - Number(fields.settling.now)) };
@@ -10161,6 +10162,7 @@ class ChatView {
     if (!this._readOnly) this._reloadWord?.();   // …and what «Open again» waited for
     if (this._reopened) { this._gapDownIdleUntil = 0; if (this._seekSentinel) this._seekSentinel._gapRetryAt = 0; }   // …whose answer does not come: the press took its row down, and the next turn of the wheel, either way, asks, or says it again
     this._readOnly = true;
+    this._askCards?.();   // row B-512b: what this list was still to be given comes to no window of an ended session
     this._messageList?.querySelectorAll?.('.chat-rewind-btn').forEach((b) => b.remove()); // B-437e: nothing to rewind in a read-only view
     if (this._chatInput) this._chatInput.setReadOnly();
     this._showResumeBar();

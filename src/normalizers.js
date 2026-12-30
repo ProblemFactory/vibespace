@@ -383,6 +383,9 @@ async function helperCardsAsked(session, calls, say, open = () => true) {
       const steps = list.filter((r) => r.kind === 'sub');   // of a conversation that runs: where a card opens them, and into a timeline that is open
       if (steps.length && typeof session._acpLate === 'function') session._acpLate(steps);
       for (const r of list) if (r.kind !== 'sub') mm.processLive(r);
+      // …and what a helper wrote that has ended is read now, in the background's share (nothing is drawn of it here): the next opening of such a window finds it read
+      const ended = list.filter((r) => r.kind === 'subagent' && r.status && r.status !== 'running');
+      if (ended.length && artifactHelperPrefetch) Promise.resolve(artifactHelperPrefetch(session, ended, { above: 'whole' })).catch(() => { });
     };
     lateCards(session, { awaited: () => (open() ? mm.cardsAwaited() : null), route, list: false });
   } catch (e) { cardsUnread(e); }
