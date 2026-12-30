@@ -5395,7 +5395,7 @@ export default {
   "VibeSpace asks OpenCode {version} itself for its stopped conversations. Nothing runs in the background.": "VibeSpace 直接向 OpenCode {version} 询问它已停止的对话。后台没有任何东西在运行。",
   "Stopped {name} conversations are listed now": "现在会列出已停止的 {name} 对话",
   "List and open stopped {name} conversations?": "要列出并打开已停止的 {name} 对话吗？",
-  "Asks the {name} you installed for them, a short start of it each time. Nothing runs in the background, and you can turn it off in ⚙ → Plugins": "每次短暂启动你安装的 {name} 来询问。后台没有任何东西在运行，随时可以在 ⚙ → 插件 中关闭",
+  "Asks the {name} you installed for them, a short start of it each time. Nothing runs in the background, and you can turn it off at any time": "每次短暂启动你安装的 {name} 来询问。后台没有任何东西在运行，随时可以关闭",
   "Stops as soon as you disable it in ⚙ → Plugins, and VibeSpace stops it by itself if it starts burning CPU or memory": "在 ⚙ → 插件 中关闭即刻停止; 若它开始吃 CPU 或内存, VibeSpace 会自行停掉它",
   "Turn on the {name} background service?": "开启 {name} 后台服务？",
   "turned off": "已关闭",

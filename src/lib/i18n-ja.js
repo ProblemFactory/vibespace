@@ -5394,7 +5394,7 @@ export default {
   "VibeSpace asks OpenCode {version} itself for its stopped conversations. Nothing runs in the background.": "VibeSpace は、停止した会話を OpenCode {version} に直接問い合わせます。バックグラウンドでは何も動いていません。",
   "Stopped {name} conversations are listed now": "停止した {name} の会話が一覧に表示されるようになりました",
   "List and open stopped {name} conversations?": "停止した {name} の会話を一覧に表示して開けるようにしますか？",
-  "Asks the {name} you installed for them, a short start of it each time. Nothing runs in the background, and you can turn it off in ⚙ → Plugins": "そのつど、インストール済みの {name} を短時間起動して問い合わせます。バックグラウンドでは何も動かず、⚙ → プラグイン でオフにできます",
+  "Asks the {name} you installed for them, a short start of it each time. Nothing runs in the background, and you can turn it off at any time": "そのつど、インストール済みの {name} を短時間起動して問い合わせます。バックグラウンドでは何も動かず、いつでもオフにできます",
   "Stops as soon as you disable it in ⚙ → Plugins, and VibeSpace stops it by itself if it starts burning CPU or memory": "⚙ → プラグイン で無効にすれば即座に停止し、CPU やメモリを食い始めれば VibeSpace が自動で停止します",
   "Turn on the {name} background service?": "{name} のバックグラウンドサービスを有効にしますか？",
   "turned off": "オフ",
