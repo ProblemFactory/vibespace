@@ -63,10 +63,13 @@ function create({ dataDir = '', env = () => ({}), audit = () => { }, publish = (
     }
   }
 
-  /** The place of a new stream, taken before anything is awaited: two asks at once never pass it together. */
-  function room(handle) {
+  /** The place of a new stream: asked and taken with no await between, so two asks at once never pass it together. (Whose the others are is not said:
+   *  an agent is told of no window that is not shared with it.) */
+  function room(handle, who) {
     if (live.has(handle)) throw named('stream_open', `a stream of ${handle} is running already — one at a time for a window: end it first (its command ends it), or read the same pictures from it`);
-    if (live.size >= limits.MACHINE) throw named('stream_cap', `${live.size} streams run on this machine already (${[...live.keys()].join(', ')}), and ${limits.MACHINE} is the most — end one, or take single pictures with \`vibespace-window screenshot\``);
+    const run = [...live.values()].filter((st) => !st.over); if (run.length < limits.MACHINE) return;
+    const mine = run.filter((st) => st.who.sessionId === who.sessionId).map((st) => st.handle);
+    throw named('stream_cap', `${run.length} streams run on this machine already, and ${limits.MACHINE} is the most — ${mine.length ? `end one of yours (${mine.join(', ')})` : 'none of them is yours: try again later'}, or take single pictures with \`vibespace-window screenshot\``);
   }
 
   /**
@@ -76,9 +79,10 @@ function create({ dataDir = '', env = () => ({}), audit = () => { }, publish = (
    * went away while it was still being started.
    */
   async function open({ handle, who = {}, ask, judge, look, xenv, signal = null }) {
-    room(handle);
-    const st = { handle, who, judge, look, h: null, startedAt: 0, over: null, files: null, planning: false, again: false, done: null, timer: null };
-    live.set(handle, st);
+    for (let was; (was = live.get(handle)) && was.over;) await was.gone;   // one that is ending (its command was stopped a moment ago) gives its place back in a moment
+    try { room(handle, who); } catch (e) { audit({ ...who, verb: 'stream', by: 'pixels', ok: false, code: e.code }); throw e; }
+    const st = { handle, who, judge, look, h: null, startedAt: 0, over: null, files: null, planning: false, again: false, done: null, timer: null, gone: null, leaves: null };
+    st.gone = new Promise((r) => { st.leaves = r; }); live.set(handle, st);
     const left = () => end(st, { asked: 'its command ended' });
     if (signal) signal.addEventListener('abort', left, { once: true });
     const cutNow = () => { if (st.over) throw refusalOf(st) || named('stream_ended', 'its command ended while it was started'); const no = judge(); if (no) throw no; };
@@ -104,13 +108,14 @@ function create({ dataDir = '', env = () => ({}), audit = () => { }, publish = (
       publish();
       return { first: { file: st.files[0], bell: st.files[1], ...first }, done: st.done, stop: left };
     } catch (e) {
-      if (!st.h && live.get(handle) === st) live.delete(handle);   // (one with a process gives its place back when that is gone)
+      if (!st.h) free(st);   // (one with a process gives its place back when that is gone)
       if (!st.startedAt) audit({ ...who, verb: 'stream', by: 'pixels', ok: false, code: e.code || 'stream_failed' });
       throw e;
     }
   }
   const planOf = (p) => ({ origin: { x: p.origin.x, y: p.origin.y }, w: p.w, h: p.h, members: p.members.map((m) => ({ id: m.id, x: m.x, y: m.y, w: m.w, h: m.h })) });
 
+  function free(st) { if (live.get(st.handle) === st) live.delete(st.handle); st.leaves(); }
   /** The one way a running stream is told to end; the first word stands (a cut has none of its own: the judge's, said with it or asked for once
    *  the pictures are gone). `why` = { asked } | { error } | { cut }. */
   function end(st, why) {
@@ -130,7 +135,7 @@ function create({ dataDir = '', env = () => ({}), audit = () => { }, publish = (
     let pictures = g.pictures;
     if (g.why === null) { const left = await sweep({ files: st.files, env: env(), ...proc() }).catch(() => ({})); pictures = Number(left && left[st.files[0]]) || 0; }
     if (!st.over) st.over = { error: st.h.failed ? named(st.h.failed.code, st.h.failed.why) : g.why === 'display' ? named('app_gone', `the program of ${st.handle} ended, its display with it — nothing is left to stream`) : named('stream_failed', `the process that took the pictures of ${st.handle} ended by itself — start the stream again`) };
-    if (live.get(st.handle) === st) live.delete(st.handle);
+    free(st);
     if (!live.size && st.files) tidy = fsp.rmdir(path.dirname(st.files[0])).then(() => { }, () => { /* something else stands in it */ });
     const no = refusalOf(st), seconds = st.startedAt ? Math.round((now() - st.startedAt) / 100) / 10 : 0;
     if (st.startedAt) { audit({ ...st.who, verb: 'stream-end', by: 'pixels', ok: true, pictures, seconds, ...(no ? { code: no.code || 'stream_ended' } : { why: st.over.asked }) }); publish(); }
