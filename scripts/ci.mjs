@@ -5220,7 +5220,8 @@ export function shardReadingLine({ job, nowMs, t0Ms, total, done = [], running =
 // PRINTS the derivation against the design's census (scripts/fixtures/ci-hosts-q038.txt) with a computed reason per
 // differing name.
 export const HOSTS = Object.freeze(['desktop', 'binary', 'hosted']);
-const RUNS = (p, extra = '') => new RegExp(`\\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|fork)\\(\\s*['"\`](?:/usr/(?:local/)?bin/)?(?:${p})['"\`\\s]|(?:command -v|\\bwhich)\\s+['"]?(?:${p})\\b|\\bcmd\\s*:\\s*['"\`](?:${p})['"\`]|['"\`][\\w./-]*/(?:${p})['"\`]${extra}`);
+const ASKS = (p) => `\\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|fork)\\(\\s*['"\`](?:/usr/(?:local/)?bin/)?(?:${p})['"\`\\s]|(?:command -v|\\bwhich)\\s+['"]?(?:${p})\\b|\\bcmd\\s*:\\s*['"\`](?:${p})['"\`]`;   // a start of it, a probe for it, a `cmd:` field
+const RUNS = (p, extra = '') => new RegExp(`${ASKS(p)}|['"\`][\\w./-]*/(?:${p})['"\`]${extra}`);
 export const HOST_PROGRAMS = Object.freeze([
   { program: 'xpra', host: 'desktop', re: /\bxpra\b/ },
   { program: 'Xvfb', host: 'desktop', re: /\bXvfb\b|\bstartXServer\(/ },
@@ -5233,6 +5234,47 @@ export const HOST_PROGRAMS = Object.freeze([
   { program: 'rclone', host: 'binary', re: RUNS('rclone', `|['"\`]/dev/fuse['"\`]`) },
 ]);
 export const isSelfHosted = (host) => host === 'desktop' || host === 'binary';
+// A STAND-IN OF AN AGENT PROGRAM (主开发 r19540, lanes bl-ci + bl-design). A suite lays a small script under an agent program's name into its scratch
+// and hands on a search path, or the path itself, that finds it there. The table above reads such a path as the program's own (codex, opencode: a
+// `binary` suite). AGENT_PATH reads it in each way a path is written: whole, joined from its parts, behind a template's folder. A row DECLARES the
+// stand-in: `standIn: ['opencode']` with a `standInWhy`. It counts only where it is PROVEN IN THE SUITE'S OWN TEXT: the shared check of
+// scripts/lib/standin-reach.mjs is imported and called at the start of a line, with the declared names as a list of literals, over the PATH of an
+// environment that the suite hands on, IN FRONT OF ITS FIRST START. That call looks at the folders themselves and ends the suite red, with nothing
+// started, where a real program of the name is in reach. Without it, or with it behind a start, a declaration is a problem and drops nothing.
+// What no search path answers for is no stand-in either: a start of the program by its bare name, a probe for it, a `cmd:` field, a path of the machine.
+// claude, gemini and agy put no suite on a host; a row may declare them, by the same proof.
+// THE NAMED LIMITS: a start made by a helper of another file is not seen, nor a program's name kept in a variable. So a row that declares a stand-in
+// comes to 主开发 at its line with the suite's imports named, as below (r10893).
+export const AGENT_PROGRAMS = Object.freeze(['claude', 'codex', 'gemini', 'agy', 'opencode']);
+const Q_ = `['"\`]`;
+/** the ways a path that ends in the program is written: [whole, joined, behind a template's folder, two literals added] */
+const AGENT_PATH = (p) => [`${Q_}[\\w./-]*/${p}${Q_}`, `\\b(?:join|resolve)\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\)){0,300}?,\\s*${Q_}${p}${Q_}\\s*\\)`, `\\}[\\w./-]*/${p}\``, `/${Q_}\\s*\\+\\s*${Q_}${p}${Q_}`];
+/** THE SUITES THAT STOOD BEFORE (r19540): their stand-in's path is joined from its parts and their row does not declare it. Each is read as it was; it
+ *  leaves this list with its declaration. The list ONLY FALLS: a suite that is not on it is read by its path (test-ci-gate-hosts holds both ways). */
+export const STANDIN_OWED = Object.freeze({
+  'test-agentd-session': ['codex'],
+  'test-chrome-marks-chrome': ['codex'],
+  'test-cli-missing-chrome': ['codex'],
+  'test-cli-update-hold-chrome': ['codex'],
+  'test-codex-rewind-chrome': ['codex'],
+  'test-codex-waits-chrome': ['codex', 'opencode'],
+  'test-design-window': ['opencode'],
+  'test-discovery-interpret': ['codex'],
+  'test-draft-pictures-chrome': ['codex'],
+  'test-global-search-ui': ['codex'],
+  'test-incident': ['codex'],
+  'test-letters-chrome': ['codex'],
+  'test-opencode-plugin': ['opencode'],
+  'test-phone-surface-fit-chrome': ['codex'],
+  'test-roster-badges-chrome': ['codex'],
+  'test-roster-reset-eta': ['codex'],
+  'test-session-title-ui': ['codex'],
+  'test-signin-again-chrome': ['codex'],
+  'test-terminal-waits-page': ['codex'],
+  'test-toolbar-fold-ui': ['codex'],
+  'test-ui-fit-chrome': ['codex'],
+  'test-writer-sweep': ['codex'],
+});
 // A STAND-IN's FACT (主开发 r10695, lane bl-ci): a suite of stand-ins can name a display program only as a FACT it hands a stand-in —
 // the KEY of a facts object (`bins: { xpra: '/usr/bin/xpra' }`), a read of that key, the path literal that is that key's value — and
 // the bare word reads it as a desktop row though its code starts nothing. A row may DECLARE such programs: `standIn: ['xpra', …]` with
@@ -5286,7 +5328,7 @@ const callArgs = (text, i) => {
   return { first: (first ?? text.slice(i + 1)).trim(), all: text.slice(i + 1) };
 };
 /** PURE: every child-process start of a suite's code (comments stripped) → { starts: [{ line, call, first, node }], handed: ['line N
- *  «name»'] } — node: the program is the node binary itself; handed: a start name handed on as a value, its program unread. */
+ *  «name»'], firstAt: where the first of both stands (Infinity: none) } — node: the program is the node binary itself; handed: a start name handed on as a value, its program unread. */
 export function startsRead(code) {
   const text = String(code || ''), NAME = '[A-Za-z_$][\\w$]*', CP = `['"\`](?:node:)?child_process['"\`]`;
   const names = new Map(START_CALLS.map((n) => [n, n])), spaces = new Set(), esc = (s) => s.replace(/\$/g, '\\$');
@@ -5295,10 +5337,10 @@ export function startsRead(code) {
   const REQUIRE = new RegExp(`\\b(?:const|let|var)\\s+(?:(${NAME})|\\{([^}]*)\\})\\s*=\\s*(?:require|await\\s+import)\\s*\\(\\s*${CP}\\s*\\)`, 'g');
   for (const m of text.matchAll(IMPORT)) { if (m[1]) spaces.add(m[1]); if (m[2]) spaces.add(m[2]); if (m[3]) bind(m[3], /\s+as\s+/); }
   for (const m of text.matchAll(REQUIRE)) { if (m[1]) spaces.add(m[1]); if (m[2]) bind(m[2], ':'); }
-  const starts = [], at = new Set(), lineOf = (i) => text.slice(0, i).split('\n').length;
+  const starts = [], at = new Set(); let firstAt = Infinity; const lineOf = (i) => text.slice(0, i).split('\n').length;
   const take = (i, open, call) => {
     if (at.has(open) || /\bfunction\s*\*?\s*$/.test(text.slice(Math.max(0, i - 12), i))) return;   // a definition is no start
-    at.add(open);
+    at.add(open); firstAt = Math.min(firstAt, i);
     const { first, all } = callArgs(text, open);
     const node = call === 'fork' ? !/\bexecPath\s*:/.test(all) : call === 'exec' || call === 'execSync' ? false : first === 'process.execPath';
     starts.push({ line: lineOf(i), call, first: first.replace(/\s+/g, ' ').slice(0, 60), node });
@@ -5309,26 +5351,57 @@ export function startsRead(code) {
   const owners = [...[...spaces].map((s) => `(?<![\\w$.])${esc(s)}`), `require\\s*\\(\\s*${CP}\\s*\\)`].join('|');
   for (const m of text.matchAll(new RegExp(`(?:${owners})\\s*\\.\\s*exec\\s*\\(`, 'g'))) take(m.index, m.index + m[0].length - 1, 'exec');
   const rest = text.replace(IMPORT, (s) => s.replace(/[^\n]/g, ' ')).replace(REQUIRE, (s) => s.replace(/[^\n]/g, ' '));
-  const handed = [...rest.matchAll(new RegExp(`(?:[(,=:]|\\breturn)\\s*(${bare})(?=\\s*[,)};\\]])`, 'g'))].map((m) => `line ${lineOf(m.index)} «${m[1]}»`);
-  return { starts, handed };
+  const handed = [...rest.matchAll(new RegExp(`(?:[(,=:]|\\breturn)\\s*(${bare})(?=\\s*[,)};\\]])`, 'g'))].map((m) => { firstAt = Math.min(firstAt, m.index); return `line ${lineOf(m.index)} «${m[1]}»`; });
+  return { starts, handed, firstAt };
 }
-/** PURE over one row + its suite source: { host, derived, declared, programs, mentions, standIn, problems }. */
+/** PURE: a declared agent program over a suite's code (comments stripped) → { mentions, other: ['line N «…»'] }: other = what no search path answers for. */
+export function agentStandInRead(code, program) {
+  const lineOf = (i) => code.slice(0, i).split('\n').length, say = (m) => `line ${lineOf(m.index)} «${m[0].replace(/\s+/g, ' ').slice(0, 60)}»`;
+  const paths = AGENT_PATH(program).flatMap((re) => [...code.matchAll(new RegExp(re, 'g'))]);
+  const abs = paths.filter((m) => /^['"`]\//.test(m[0]) && !/\+\s*$/.test(code.slice(Math.max(0, m.index - 40), m.index)));   // a path of the machine: it begins at the root and is laid behind nothing
+  const asks = [...code.matchAll(new RegExp(ASKS(program), 'g'))];
+  return { mentions: paths.length + asks.length, other: [...asks, ...abs].map(say) };
+}
+/** PURE: is the shared check asked in this suite's text for these names, in front of its first start → null, or what is missing, in words. */
+export function standInProof(code, names, firstAt = startsRead(code).firstAt) {
+  if (!/^import \{[^}]*\bstandInsOnly\b[^}]*\} from ['"]\.\/lib\/standin-reach\.mjs['"]/m.test(code)) return 'the shared check is not imported (standInsOnly of ./lib/standin-reach.mjs)';
+  const call = /^standInsOnly\(\{\s*names:\s*\[([^\]]*)\],\s*searchPath:\s*(?:\[\s*)?([A-Za-z_$][\w$]*)\.PATH\b[^\n]*\broots:/m.exec(code);
+  if (!call || (code.slice(0, call.index).split('`').length - 1) % 2) return 'the shared check is not called at the start of a line as standInsOnly({ names: [\'…\'], searchPath: env.PATH, roots: […] })';
+  const said = [...call[1].matchAll(/['"]([\w-]+)['"]/g)].map((m) => m[1]), not = names.filter((n) => !said.includes(n));
+  if (not.length) return `the shared check is asked without ${not.join(', ')}`;
+  const env = call[2].replace(/\$/g, '\\$');
+  if (call[2] === 'process' || !new RegExp(`\\benv\\s*:\\s*(?:\\{\\s*\\.\\.\\.)?${env}\\b${call[2] === 'env' ? '|[{,]\\s*env\\s*[,}]' : ''}`).test(code)) return `the shared check is asked over ${call[2]}.PATH, and no start is handed that environment`;
+  if (call.index > firstAt) return `the shared check stands behind the first start (line ${code.slice(0, firstAt).split('\n').length})`;
+  return null;
+}
+/** PURE over one row + its suite source: { host, derived, declared, programs, mentions, standIn, owed, problems }. */
 export function hostOf(row, source) {
   const raw = source || '', code = stripComments(raw);
-  const named = HOST_PROGRAMS.filter((p) => p.re.test(code));
+  const joined = HOST_PROGRAMS.filter((p) => AGENT_PROGRAMS.includes(p.program) && !p.re.test(code) && AGENT_PATH(p.program).some((re) => new RegExp(re).test(code))).map((p) => p.program);   // r19540: the path's last part stands by itself
+  const owedHere = (row && Object.hasOwn(STANDIN_OWED, row.name || '') && STANDIN_OWED[row.name]) || [], owed = joined.filter((p) => owedHere.includes(p));
+  const named = HOST_PROGRAMS.filter((p) => p.re.test(code) || (joined.includes(p.program) && !owed.includes(p.program)));
   const problems = [], standIn = [];
   if (row && row.standIn !== undefined) {   // r10695: a stand-in's fact, declared and proven
     const list = Array.isArray(row.standIn) ? row.standIn : [row.standIn], found = [];
     if (!(row.standInWhy && String(row.standInWhy).trim())) found.push(`declares a stand-in's fact (${list.join(', ')}) without a standInWhy (what stand-in, handed what)`);
-    for (const prog of list) {
+    const agents = list.filter((p) => AGENT_PROGRAMS.includes(p)), facts = list.filter((p) => !AGENT_PROGRAMS.includes(p));
+    for (const prog of agents) {   // r19540
+      const r = agentStandInRead(code, prog);
+      if (!r.mentions) found.push(`declares a stand-in of '${prog}', but its code names it nowhere — a stale declaration`);
+      else if (r.other.length) found.push(`declares a stand-in of '${prog}', but its code reaches for the program itself: ${r.other.slice(0, 4).join(', ')}${r.other.length > 4 ? ` (+${r.other.length - 4})` : ''} — the verdict stands`);
+      else standIn.push(prog);
+    }
+    const unproven = agents.length ? standInProof(code, agents) : null;
+    if (unproven) found.push(`declares a stand-in of ${agents.join(', ')}, and it is not proven: ${unproven}`);
+    for (const prog of facts) {
       const r = standInRead(code, prog);
-      if (!r) found.push(`standIn '${prog}' is no desktop program of the census (${Object.keys(STANDIN_WORDS).join(' / ')})`);
+      if (!r) found.push(`standIn '${prog}' is no desktop program of the census (${Object.keys(STANDIN_WORDS).join(' / ')}) and no agent program (${AGENT_PROGRAMS.join(' / ')})`);
       else if (!r.mentions) found.push(`declares '${prog}' a stand-in's fact, but its code names it nowhere — a stale declaration`);
       else if (r.other.length) found.push(`declares '${prog}' a stand-in's fact, but its code names it otherwise: ${r.other.slice(0, 4).join(', ')}${r.other.length > 4 ? ` (+${r.other.length - 4})` : ''} — the verdict stands`);
       else standIn.push(prog);
     }
-    const sr = startsRead(code), notNode = [...sr.starts.filter((s) => !s.node).map((s) => `line ${s.line} «${s.call}(${s.first}…»`), ...sr.handed];   // r10884
-    if (notNode.length) found.push(`declares a stand-in's fact (${list.join(', ')}), but its code starts what is not the node binary itself: ${notNode.slice(0, 4).join(', ')}${notNode.length > 4 ? ` (+${notNode.length - 4})` : ''} — a declaration holds only in a suite whose every start is the node binary (r10884)`);
+    const sr = facts.length ? startsRead(code) : { starts: [], handed: [] }, notNode = [...sr.starts.filter((s) => !s.node).map((s) => `line ${s.line} «${s.call}(${s.first}…»`), ...sr.handed];   // r10884
+    if (notNode.length) found.push(`declares a stand-in's fact (${facts.join(', ')}), but its code starts what is not the node binary itself: ${notNode.slice(0, 4).join(', ')}${notNode.length > 4 ? ` (+${notNode.length - 4})` : ''} — a declaration holds only in a suite whose every start is the node binary (r10884)`);
     if (found.length) { problems.push(...found); standIn.length = 0; }
   }
   const hits = named.filter((p) => !standIn.includes(p.program));
@@ -5340,7 +5413,7 @@ export function hostOf(row, source) {
   // what the text MENTIONS but the code does not run — the design census's extra names, read back as a reason
   const mentions = HOST_PROGRAMS.filter((p) => !hits.includes(p) && new RegExp(`\\b(?:${p.program === 'x11vnc' ? 'x11vnc|Xvnc|Xtigervnc' : p.program === 'libreoffice' ? 'libreoffice|soffice' : p.program})\\b`).test(raw)).map((p) => p.program);
   const host = problems.length || declared === null ? derived : declared;
-  return { host, derived, declared, why: declared !== null ? String(row.hostWhy || '') : '', programs: hits.map((p) => p.program), mentions, standIn, problems };
+  return { host, derived, declared, why: declared !== null ? String(row.hostWhy || '') : '', programs: hits.map((p) => p.program), mentions, standIn, owed, problems };
 }
 /** PURE: the heavy tier cut by host — { desktop, binary, hosted, self, verdicts: Map(name → hostOf), problems }. */
 export function hostPlan(suites, { sourceOf = () => '' } = {}) {
