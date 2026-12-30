@@ -10162,8 +10162,8 @@ class ChatView {
     if (!this._readOnly) this._reloadWord?.();   // …and what «Open again» waited for
     if (this._reopened) { this._gapDownIdleUntil = 0; if (this._seekSentinel) this._seekSentinel._gapRetryAt = 0; }   // …whose answer does not come: the press took its row down, and the next turn of the wheel, either way, asks, or says it again
     this._readOnly = true;
-    this._askCards?.();   // row B-512b: what this list was still to be given comes to no window of an ended session
     this._messageList?.querySelectorAll?.('.chat-rewind-btn').forEach((b) => b.remove()); // B-437e: nothing to rewind in a read-only view
+    this._askCards?.();   // row B-512b: what this list was still to be given comes to no window of an ended session
     if (this._chatInput) this._chatInput.setReadOnly();
     this._showResumeBar();
     for (const m of this._messages || []) this._queueEnded?.(m);   // B-f3d9 U2b (r10243 (1)): the session ended — a bubble still «Queued» was never delivered
