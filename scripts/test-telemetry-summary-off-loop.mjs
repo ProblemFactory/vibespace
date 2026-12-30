@@ -321,7 +321,7 @@ WD.section('⑧');
     const at = SRC8.indexOf('  _journal(f) {'), end = SRC8.indexOf('\n  }\n', at), req = SRC8.indexOf("require('./device-audit.js')");
     const WK = fs.readFileSync(path.join(ROOT, 'src/telemetry-summary-worker.js'), 'utf-8'), SRV = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf-8');
     const c0 = SRV.indexOf("telemetry.record({ kind: 'server-error'"), c1 = SRV.indexOf('w0.exitFlush({ debtMs: Date.now() - tDebt })', c0);
-    const s0 = SRV.indexOf('try { telemetry.flush(); } catch {} // buffered telemetry records'), s1 = SRV.indexOf("storeWriter().exitFlush({ debtMs: Date.now() - tDebt }); } catch {} process.exit(", s0);
+    const s0 = SRV.indexOf('try { telemetry.flush(); } catch {} // buffered telemetry records'), s1 = SRV.indexOf("storeWriter().exitFlush({ debtMs: Date.now() - tDebt }); } catch {} try { dataDrive.atStop(); } catch {} process.exit(", s0);
     const TS = require(path.join(ROOT, 'src/timed-sync.js')).STORES['telemetry.write'];
     ok(!/appendFileSync/.test(SRC8) && /setTimeout\(\(\) => this\.flush\(\), 2000\)/.test(SRC8), 'no appendFileSync is left in src/telemetry.js; the 2 s timer still calls flush() (now a hand-off)');
     ok(at > 0 && req > at && req < end && SRC8.split("require('./device-audit.js')").length === 2 && !/device-audit/.test(WK), 'the journal is required LAZILY, inside _journal only — src/telemetry-summary-worker.js (which loads src/telemetry.js in its thread) loads no device-audit.js');

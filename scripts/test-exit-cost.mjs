@@ -645,7 +645,7 @@ console.log('⑦ the cure — the readers\' SHOULDs');
   wa.hm._save();
   const pa = await wa.hm.persisted(), why = wa.hm.whyNotDurable();
   const ER = fs.readFileSync(path.join(REPO, 'src/server/exit-routes.js'), 'utf8'), MPW = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
-  ok(!!(pa === false && why && why.why === 'queued' && (ER.match(/if \(await notDurable\(res\)\) return;/g) || []).length === 5 && (MPW.match(/typeof hosts\.persisted === 'function' && !\(await hosts\.persisted\(\)\)/g) || []).length === 3),
+  ok(!!(pa === false && why && why.why === 'queued' && (ER.match(/if \(await notDurable\(res, [^\n]*?\)\) return;/g) || []).length === 5 && (MPW.match(/typeof hosts\.persisted === 'function' && !\(await hosts\.persisted\([^\n]*?\)\)/g) || []).length === 3),
     'a save the writer cannot make durable says why; the doors that take a person\'s act on a machine (add, remove, the rename PATCH — the machine rename U2, the exit-access PATCH, Forget / Let in a device key — lane lg-remote-hardening; the pairing mint, the graduation and Remove dial-out — lg-remote-hardening) answer only once it is on disk', { pa, why });
   // (b) a migration's reshape on disk before its ledger says done (read in the same tick: no wait)
   const wb = await world(); await wb.hm.persisted();
@@ -791,7 +791,7 @@ console.log('⑦ the cure — the readers\' SHOULDs');
       return { landed: H._flushLanded(), persisted: await H.persisted(), why: H.whyNotDurable(), legacyKept: fs.existsSync(legacy), migrated };
     };
     const l3 = await law3(HostManager);
-    const HM3 = compileAt('src/hosts.js', [["  _flushLanded() { if (this._unread) return false; const r", "  _flushLanded() { const r"], ["  persisted() { if (this._unread) return Promise.resolve(false); return", "  persisted() { return"], ["  whyNotDurable() { if (this._unread) return { why: 'held', code: this._unread.code }; const W", "  whyNotDurable() { const W"]]);   // stale-pins: kept (law 3's control plants the pre-meeting lines in a compiled copy)
+    const HM3 = compileAt('src/hosts.js', [["  _flushLanded() { if (this._unread) return false; const r", "  _flushLanded() { const r"], ["  persisted({ press = false } = {}) { if (this._unread) return Promise.resolve(false); return", "  persisted({ press = false } = {}) { return"], ["  whyNotDurable() { if (this._unread) return { why: 'held', code: this._unread.code }; const W", "  whyNotDurable() { const W"]]);   // stale-pins: kept (law 3's control plants the pre-meeting lines in a compiled copy)
     const l3c = await law3(HM3.HostManager);
     ok(l3.landed === false && l3.persisted === false && !!l3.why && l3.why.why === 'held' && l3.legacyKept && l3c.landed === true && l3c.persisted === true, `law 3: a HELD store is never «landed» (${l3.landed}) nor «on disk» (persisted ${l3.persisted}, why «${l3.why && l3.why.why}») — the legacy file is kept (${l3.legacyKept}; here the hold's own lookup refuses first, «${l3.migrated}»); CONTROL (RED, the three held checks gone — the landing, persisted, whyNotDurable): a flush that wrote nothing reads as landed (${l3c.landed}) and on disk (${l3c.persisted})`);
   } finally { for (const u of unplants) u(); }

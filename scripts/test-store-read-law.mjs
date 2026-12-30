@@ -349,7 +349,7 @@ console.log('§1b a removal on disk before it is said or torn down: the graduate
   // (2a) the graduate-dial route's REMOVE branch: «removed» waits for hosts.json (as the graduation road does) — the route's own handler,
   //      compiled from the wiring over a stand-in machines store whose landing is placed (stalled / refused)
   const WSRC = fs.readFileSync(path.join(ROOT, 'src/server/mounts-plugins-wiring.js'), 'utf8');
-  const GD0 = "app.post('/api/hosts/:id/graduate-dial', async (req, res) => {", GDW = "      if (typeof hosts.persisted === 'function' && !(await hosts.persisted())) return res.status(503).json({ error: 'the dial pairing is removed here, but hosts.json is not on disk yet";
+  const GD0 = "app.post('/api/hosts/:id/graduate-dial', async (req, res) => {", GDW = "      if (typeof hosts.persisted === 'function' && !(await hosts.persisted({ press: true }))) return res.status(503).json({ error: 'the dial pairing is removed here, but hosts.json is not on disk yet";
   ok(WSRC.split(GD0).length === 2 && WSRC.split(GDW).length === 2, 'control setup: the graduate-dial route and its removal\'s wait for the disk are found once');
   const routeOf = (src, landing) => {
     const i = src.indexOf(GD0), j = src.indexOf('\n});\n', i); let handler = null; const calls = [];

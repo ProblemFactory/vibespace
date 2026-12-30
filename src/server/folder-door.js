@@ -97,7 +97,7 @@ function create({ brings, placeOf = async () => null, far = () => null, known, c
     const withThem = (more = {}) => as({ how: some && b.trusted !== true ? 'with' : null, trust: codex && some && b.trusted !== true ? { is: 'trusted', dirs } : null, ...more });
     if (s.person && ['with', 'without'].includes(s.answer)) {
       const v = s.answer === 'without' ? without() : withThem({ word: 'with' }); if (v.no) return v;   // (no chat, no answer kept: the folder was not seen whole, and the next time it may be)
-      if (!(await known.answered({ host, dir, agent, how: s.answer, top }))) log('[folders] an answer about a folder is in memory alone: its list was not written'); return v;
+      known.answered({ host, dir, agent, how: s.answer, top }).then((ok) => { if (!ok) log('[folders] an answer about a folder is in memory alone: its list was not written'); }, () => { }); return v;   // (the start does not wait for that list: the answer counts for this very start from memory, and at the worst it is asked once more: row B-574d (c), 主开发 r19493)
     }
     if (kept === 'without') return without();
     if (!some) return as({});

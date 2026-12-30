@@ -320,7 +320,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   function tellOf(c, was) { if (c.next) sync.set(c.k, GM.publicRow(c.next)); else if (c.k in sync.data) sync.delete(c.k); else sync.version++; tell(c, was); }
   /** WHOEVER ASKED FOR `acts` HEARS WHAT STANDS OF THEM, once, inside the writer's own settle: `answer({ ok })`, or `{ ok: false, half, why }`: 'given' (what was given is not saved, nothing else was asked),
    *  'taken' (what was taken away stands and is written by itself), 'both'. The wait is the writer's own bound for a person (durable) */
-  function hear(acts, answer) {
+  function hear(acts, answer, { press = false } = {}) {
     let over = false;
     const end = (ok) => {
       if (over) return; over = true;
@@ -332,14 +332,14 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
       answer(gives || takes ? { ok: false, half: gives && takes ? 'both' : gives ? 'given' : 'taken', why: (w && (w.code || w.why)) || null } : { ok: true });
     };
     if (unreadable) return end(false);
-    try { W().durable(file, { answer: end }); } catch { end(false); }
+    try { W().durable(file, { answer: end, press }); } catch { end(false); }
   }
   /** does `test(k, y, x, m)` hold in a row of `a` that is not on the disk: `y` = a row the disk may have there, `x` = as the act left it, `m` = as memory has it now (a right taken away and given again before either was
    *  written is as the disk has it: there is nothing to tell of) */
   const inIt = (a, air, test, on = null) => [...a.keys].some(([k, x]) => { const o = open.get(k), its = on && on.rows.get(k); if (!o || (its && o.seq <= on.seq)) return false; const m = { was: rows.get(k) || null, had: vouched(k, rows.get(k) || null, o.note) }; return (its ? [its] : mayLie(k, o, air)).some((y) => test(k, y, x, m)); });
   api.hear = hear;
   /** a step that must not go before the grants are on disk: `fn` changes them → { value: what it answered, landed(): a promise of { ok, half?, why? } } (a request that runs it answers for itself, not `answerAfterLanding`) */
-  api.answering = (fn, { own = false } = {}) => { const ctx = { acts: [], over: false }, value = ACTS.run(ctx, fn); ctx.over = true; return { value, none: !ctx.acts.length && (own || (!open.size && !aside.size)), landed: () => new Promise((r) => hearActs(ctx.acts.length || !(open.size || aside.size) ? ctx.acts : [{ seq, keys: new Map(), back: false, hear }], r)) }; };   // (nothing to change, and a row is still on its way: whatever was asked before; `own`: `fn` says by itself what it finds gone, asItStands, and no other row is waited for)
+  api.answering = (fn, { own = false } = {}) => { const at = ACTS.getStore(), how = { press: !!(at && at.press) }, ctx = { acts: [], over: false }, value = ACTS.run(ctx, fn); ctx.over = true; return { value, none: !ctx.acts.length && (own || (!open.size && !aside.size)), landed: () => new Promise((r) => hearActs(ctx.acts.length || !(open.size || aside.size) ? ctx.acts : [{ seq, keys: new Map(), back: false, hear }], r, how)) }; };   // (nothing to change, and a row is still on its way: whatever was asked before; `own`: `fn` says by itself what it finds gone, asItStands, and no other row is waited for)
   /** the same, with the step itself: `fn` changes the grants and answers as this store does, `then(its answer)` is the step. A refusal is answered at once. Where nothing is on its way to the disk the step goes at once too,
    *  and its answer is answered as it is; else a promise: of the step's answer once all of it has landed, or of `not_written` with the words of what stands (`half`), and no step. `again`: the step takes away a thing whose name
    *  can come again (a web login, an agent's entry, an account), and `fn` takes its rows: what somebody was given there while that waited goes too, till `fn` finds nothing on its way */
@@ -782,10 +782,10 @@ function forDir(dataDir) {
 const answering = (g, fn, how = {}) => (g && typeof g.answering === 'function' ? g.answering(fn, how) : { value: fn(), none: true, landed: async () => ({ ok: true }) });
 const landing = (g, fn, then = (v) => v, how = {}) => { if (g && typeof g.landing === 'function') return g.landing(fn, then, how); const v = fn(); return v && v.ok ? then(v) : v; };
 /** what stands of `acts` (each says which store it changed) → `answer` once, as `hear` gives it */
-function hearActs(acts, answer) {
+function hearActs(acts, answer, how = {}) {
   const by = new Map(); for (const a of acts) by.set(a.hear, [...(by.get(a.hear) || []), a]);
   let left = by.size, no = null; if (!left) return answer({ ok: true });
-  for (const [hear, its] of by) hear(its, (r) => { if (!r.ok) no = no && no.half !== r.half ? { ...no, half: 'both' } : no || r; if (--left === 0) answer(no || { ok: true }); });
+  for (const [hear, its] of by) hear(its, (r) => { if (!r.ok) no = no && no.half !== r.half ? { ...no, half: 'both' } : no || r; if (--left === 0) answer(no || { ok: true }); }, how);
 }
 /** WHAT A PERSON IS TOLD where a change of who may use what did not reach the disk (主开发 r17398: after the landing, in its own words, and which half stands); the page says it in the person's language (src/lib/utils.js grantHalfWords) */
 const NOT_SAVED = Object.freeze({
@@ -797,7 +797,7 @@ const NOT_SAVED = Object.freeze({
  *  request's own async chain. A request that changed none is not held, nor one that failed by itself. Not on disk ⇒ 503 `not_written` with the act's own answer beside it (an id it made), and `grantHalf` */
 function answerAfterLanding(req, res, next) {
   if (req.method === 'GET' || req.method === 'HEAD') return next();
-  const ctx = { acts: [], over: false }, json = res.json.bind(res);
+  const how = require('../store-writer.js').pageWait(res), ctx = { acts: [], over: false, ...how }, json = res.json.bind(res);   // (`press`: a page waits, so the wait ends with the drive's silence)
   res.json = (body) => {
     ctx.over = true; if (!ctx.acts.length || res.statusCode >= 400) return json(body);
     hearActs(ctx.acts, (r) => {
@@ -805,7 +805,7 @@ function answerAfterLanding(req, res, next) {
       if (r.ok) return json(body);
       const { notOnDisk, ...said } = body && typeof body === 'object' && !Array.isArray(body) ? body : {};   // (`notOnDisk`: another store's word for the same act, a sentence of its own on the page)
       res.status(503); json({ ...said, ...('success' in said ? { success: false } : {}), ok: false, code: 'not_written', error: NOT_SAVED[r.half], grantHalf: r.half });
-    });
+    }, how);
     return res;
   };
   return ACTS.run(ctx, next);

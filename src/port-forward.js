@@ -311,14 +311,17 @@ class PortForwardManager {
    *  it), false at a failed write (it stays owed, the writer retries) or at the bound. THE BOUND KEEPS TODAY'S LENGTH (R1): the writer's
    *  synchronous bound (a third of the stop's grace), or what is LEFT of a machine removal's ONE bound (r5156 / r5225: started at its
    *  first landing, here when this store is the first; a bound already spent waits for nothing, as the flush past its deadline did).
-   *  The door answers what it answered after the old flush, landed or not (a miss is the writer's own line, as before). → a promise */
-  _landing(now) {
+   *  A person's press waits only as long as the drive answers (`press`, src/store-writer.js). WHAT DID NOT LAND IS SAID (row B-574d (c), 主开发 r19493): the change holds here and is owed, and the door's plain
+   *  success hid that a restart loses it. Each road of an act ends in its own answer, so the door asks `said(its answer)` → with `notOnDisk` while that landing is owed. → a promise */
+  _landing(now) { const p = this._landingOf(now), n = this._landN = (this._landN || 0) + 1; return p.then((ok) => { if (ok) { if (n >= (this._missedN || 0)) this._missedN = 0; } else this._missedN = Math.max(n, this._missedN || 0); return ok; }); }
+  said(body) { let owed = !!this._missedN; if (owed) { try { owed = this._writer().pending(this.file); } catch { /* it cannot be asked: as it was missed */ } } if (!owed) this._missedN = 0; return owed ? { ...body, notOnDisk: true } : body; }
+  _landingOf(now) {
     try {
       const W = this._writer();
       if (typeof W.durable !== 'function') return Promise.resolve(true);   // a writer that writes in place (a suite's stand-in)
       let timeoutMs = typeof W.flushDeadline === 'function' ? W.flushDeadline() - W.flushDeadline(0) : undefined;   // (a stand-in with no clock: its own bound)
       if (now && now.bound) { const b = now.bound; if (b.deadline == null) b.deadline = W.flushDeadline(); timeoutMs = b.deadline - W.flushDeadline(0); if (!(timeoutMs > 0)) return Promise.resolve(false); }
-      return Promise.resolve(W.durable(this.file, { timeoutMs })).catch(() => false);
+      return Promise.resolve(W.durable(this.file, { timeoutMs, press: !(now && now.bound) })).catch(() => false);
     } catch (e) { this.log('port-forward landing: ' + e.message); return Promise.resolve(false); }
   }
   /** r3009: the words the Ports panel reads while port-forwards.json is held (null when it reads) */

@@ -82,6 +82,8 @@ const SIDELINE_AFTER_MS = 1000, SIDELINE_MAX = 2, EXIT_ASIDE_MAX = 8;
 /** 主开发 r18853: a write out this long without an answer, or a file whose writes fail this long, and the drive «does not take» what it is given
  *  (notTaken); while that lasts the count is looked at again every so often */
 const NOT_TAKEN_AFTER_MS = 60000, NOT_TAKEN_EVERY_MS = 10000;
+/** row B-574d (c): a press waits this long before the drive is asked whether it is there, is looked at this often, and asks again this seldom (waitsAsPress) */
+const PRESS_MS = Object.freeze({ look: 300, every: 250, ask: 1000 });
 const EXIT_ROUNDS = 4;          // round 6's amend: the exit's last pass writes what its own writes' callbacks dirtied, at most 4 more rounds   // the writer's thread restarted at most 3 times an hour, then the main thread — said
 
 const BYREF = Symbol.for('vibespace.store-writer.byRef');
@@ -136,7 +138,7 @@ function partsOf(bytes, { allowEmpty = false, verify = false } = {}) {
   return { parts: [ab], transfer: [ab], size, append };
 }
 
-function create({ log = console, now = mono, record = null, graceMs: graceIn = null, exitBudgetMs = null, slowMs = SLOW_MS, pace = {}, fs = require('fs'), path = require('path'), workerPath = null, verifyByRef = false, restartsMax = RESTARTS_MAX, durableMs = 60000, keeper: keeperOn = false, keeperPath = null, folderLookMs = 10000, wall = Date.now, takenMs = { after: NOT_TAKEN_AFTER_MS, every: NOT_TAKEN_EVERY_MS } } = {}) {
+function create({ log = console, now = mono, record = null, graceMs: graceIn = null, exitBudgetMs = null, slowMs = SLOW_MS, pace = {}, fs = require('fs'), path = require('path'), workerPath = null, verifyByRef = false, restartsMax = RESTARTS_MAX, durableMs = 60000, keeper: keeperOn = false, keeperPath = null, folderLookMs = 10000, wall = Date.now, takenMs = { after: NOT_TAKEN_AFTER_MS, every: NOT_TAKEN_EVERY_MS }, pressMs = PRESS_MS } = {}) {
   // the stop grace (round 6): stated, or rounds 3–5's `exitBudgetMs` (a third of it), or the process's own
   const graceMs = Number.isFinite(graceIn) && graceIn > 0 ? graceIn : Number.isFinite(exitBudgetMs) && exitBudgetMs > 0 ? exitBudgetMs * 3 : GRACE.graceMs;
   const syncBound = P.syncBoundMs(graceMs);
@@ -891,7 +893,8 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   function driveFailed(s, since, err) { const n = s.failures; fail(s, since, err); if (s.failures > n && err.code !== 'EBYREF' && err.code !== 'EPIECE') { s.failingCode = codeOf(err); if (s.failingSince == null) { s.failingSince = now(); watchTaken(); } } }
   function onNotTaken(fn) { if (typeof fn === 'function') takenHooks.add(fn); return () => takenHooks.delete(fn); }
   const notTaken = (under = null) => {
-    const its = under === null ? () => true : (f) => f.startsWith(path.resolve(under) + path.sep), files = untaken ? [...untaken.files.keys()].filter(its) : []; if (!files.length) return null;
+    const its = under === null ? () => true : (f) => f.startsWith(path.resolve(under) + path.sep), files = untaken ? [...untaken.files].filter(([f, v]) => its(f) && !((stores.get(f) || {}).writtenVersion >= v)).map(([f]) => f) : [];   // (one that has landed since the last look is none: a stop's last flush is followed by no look)
+    if (!files.length) return null;
     // ENOENT comes last, and only where it is every one's: a file whose folder was removed fails for as long as the hub lives, and its reader must be able to tell that from a drive
     const bad = files.map((f) => stores.get(f)).filter((s) => s && s.failingSince != null), no = bad.find((s) => s.failingCode !== 'ENOENT') || (bad.length === files.length ? bad[0] : null);
     const first = under === null ? untaken.began : Math.max(untaken.began, Math.min(...[...untaken.first].filter(([f]) => its(f)).map(([, at]) => at)));   // (`first`: of every file of it, also one that has landed since: the time stands)
@@ -912,6 +915,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       for (const s of stores.values()) if (s.dirty && s.produce && laneGuess(s) === l) add(l.inflight.startedAt, [s.file]);
     }
     for (const s of stores.values()) if (s.failingSince != null && (s.dirty || holder(s.file)) && old(s.failingSince)) add(s.failingSince, [s.file]);   // its retry out: still one
+    for (const s of stores.values()) if (s.toldHeld && (s.dirty || holder(s.file))) add(s.toldHeld.at, [s.file]);   // a person was told that this change is kept here: counted from that press on, no minute is waited for (pressLook)
     const begins = !untaken && files.size > 0;
     if (begins) untaken = { began: from, sinceMs: wall() - (t - from), files: new Map(), first: new Map(), landed: 0, other: 0 };
     if (untaken) {
@@ -928,10 +932,51 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     }
     if (untaken) watchTaken(takenMs.every); else if (next < Infinity) watchTaken(next);
   }
+  /** the count is looked at in the next turn, not at the next look's time */
+  function takenSoon() { if (!takenMs || stopped || exiting) return; if (takenTimer) { clearTimeout(takenTimer); takenTimer = null; } watchTaken(1); }
+  // ── A PERSON'S PRESS DOES NOT WAIT FOR A DRIVE THAT SAYS NOTHING (row B-574d (c), 主开发 r19425 / r19493). A wait asked with `press: true` (durable, whenDurable, afterLanding) ends
+  // with the very answer that it has at its bound, «not on disk, still owed», as soon as the drive has been silent for as long as a question of a page may wait (2.5 s). Nothing else of
+  // it changes: the change stays owed and lands by itself, a step that rides the landing stays there. A drive that is slow and answers shortens nothing.
+  //   · WHO SAYS THAT THE DRIVE IS SILENT is the hub's own watch (src/server/data-drive.js, through `onDrive`), never the age of a write: a large file on a slow drive is out for long too.
+  //     The watch looks every ten seconds; a press that has waited `pressMs.look` has it look at once, so a drive that fell silent a moment ago is found by the press itself. The word is
+  //     believed one turn of the loop later: a hub that was held itself has the drive's answer lying there unread. And for a file outside the data folder nobody can say it: the bound stands.
+  //   · A DRIVE THAT ANSWERS THE LOOK AND TAKES NOTHING is the same to a press, once the write that holds this file up has been out as long as the untaken fact asks (a minute).
+  //   · WHAT WAS TOLD IS KEPT IN SIGHT: from then on the file counts among those that the storage has not taken (notTaken, no minute first), so that every page says how many are not saved
+  //     yet, till it lies there. `whyNotDurable` says `drive: true`.
+  //   · WHO ASKS WITHOUT IT, a program's start, a sign-in, an agent, a loop of the hub's own, waits as before: scripts/test-press-ends.mjs names each one and why.
+  let drive = null, pressT = null, askedAt = -Infinity; const presses = new Set();
+  /** `d` = { dir, silent(), look() } of the drive that holds the data → its undo */
+  function onDrive(d) { drive = d || null; return () => { if (drive === d) drive = null; }; }
+  /** the write that holds this file up has had no answer for as long as a write is given before it counts as not taken */
+  function stoodStill(s) {
+    const old = (c) => !!takenMs && !!c.inflight && !jobEnded(c) && now() - c.inflight.startedAt >= takenMs.after, l = holder(s.file) || laneGuess(s);
+    return old(l) || (l.sidelined || []).some((x) => x.inflight && x.inflight.name === s.file && old(x));
+  }
+  /** → the wait of one press, to be ended by whoever answers first; null: its bound alone */
+  function waitsAsPress(s, end) {
+    if (!drive || !takenMs || exiting || stopped || !s.file.startsWith(drive.dir + path.sep)) return null;
+    const w = { s, at: now(), version: s.version, end }; presses.add(w); pressSoon(pressMs.look); return w;
+  }
+  function pressOver(w) { if (!w) return; presses.delete(w); if (!presses.size && pressT) { clearTimeout(pressT); pressT = null; } }
+  function pressSoon(ms = pressMs.every) { if (pressT || !presses.size || exiting || stopped) return; pressT = setTimeout(() => { pressT = null; pressLook(); }, ms); }
+  function pressLook(sure = false) {
+    if (!presses.size || !drive || exiting || stopped) return;
+    const t = now(), quiet = drive.silent(), ends = [...presses].filter((w) => t - w.at >= pressMs.look && (quiet || stoodStill(w.s)));
+    if (ends.length && !sure) { setImmediate(() => pressLook(true)); return; }
+    if (ends.length) {
+      for (const w of ends) { presses.delete(w); const s = w.s; s.toldHeld = { at: Math.min(w.at, s.toldHeld ? s.toldHeld.at : Infinity), version: Math.max(w.version, s.toldHeld ? s.toldHeld.version : 0) }; }
+      if (takenTimer) { clearTimeout(takenTimer); takenTimer = null; } lookTaken();   // the pages know it before the first of the answers goes out
+      for (const w of ends) { queuedWord(w.s, { drive: true }); w.end(); }
+    } else if ([...presses].some((w) => t - w.at >= pressMs.look) && t - askedAt >= pressMs.ask) { askedAt = t; try { drive.look(); } catch { } }
+    pressSoon();
+  }
+  /** why a wait that ended before its landing did: the write is on its way, or waits its turn (round 4, true words 4: never «its write failed») */
+  const queuedWord = (s, more = {}) => { s.notDurable = { why: 'queued', ahead: aheadOf(s), lastMs: s.lastMs || null, ...(s.droppedRoad ? { dropped: s.droppedRoad } : {}), ...more }; };
   /** the versions up to `v` are on disk: their waiters (durable()) resolve */
   function settled(s, v) {
     s.failingSince = null; s.failingCode = null;   // landed, or nothing to write: what is on disk is this
     if (v > s.writtenVersion) s.writtenVersion = v;
+    if (s.toldHeld && s.toldHeld.version <= s.writtenVersion) { s.toldHeld = null; takenSoon(); }   // what a person was told is kept here lies on the disk: the pages hear it now
     s.notDurable = null; s.droppedRoad = null; s.droppedSaid = null;   // landed: nothing owed to a waiter's caller (nor a drop's road; its line said again in a new episode)
     if (s.waiters.length) {
       const keep = [];
@@ -958,7 +1003,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
    *  route answering from a promise's .then never answered there and its caller repeated the act (a second job); a route
    *  answering from `answer` sends its answer inside the exit's flush. After the exit's last pass nothing more is written:
    *  a durable() asked then answers at once with what the disk holds. */
-  function durable(file, { timeoutMs = durableMs, answer = null } = {}) {
+  function durable(file, { timeoutMs = durableMs, answer = null, press = false } = {}) {
     const s = stores.get(file);
     const now1 = (ok) => { if (answer) { try { answer(ok); } catch (e) { answerThrew(s ? s.name : path.basename(file), e); } } return Promise.resolve(ok); };
     if (s && s.appeared) { s.notDurable = { why: 'failed', code: 'EEXIST' }; return now1(false); }   // B-f276 1b: its file appeared — nothing of it is written
@@ -970,26 +1015,26 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     const want = s.version;
     if (s.dirty) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; actRank(s); }
     return new Promise((resolve) => {
-      let said = false;
+      let said = false, w = null;
+      const left = () => { s.waiters = s.waiters.filter((x) => x.resolve !== done); done(false); };
       // NOT unref'd: an answer awaiting the disk keeps the process up until the write lands, fails, or the timeout
-      // round 4 (true words 4): at the timeout a write still QUEUED is said as waiting — never «its write failed»
-      const t = setTimeout(() => { s.waiters = s.waiters.filter((x) => x.resolve !== done); s.notDurable = { why: 'queued', ahead: aheadOf(s), lastMs: s.lastMs || null, ...(s.droppedRoad ? { dropped: s.droppedRoad } : {}) }; done(false); }, timeoutMs);
-      const done = (ok) => { if (said) return; said = true; clearTimeout(t); resolve(ok); if (answer) { try { answer(ok); } catch (e) { answerThrew(s.name, e); } } };
-      s.waiters.push({ version: want, resolve: done });
+      const t = setTimeout(() => { queuedWord(s); left(); }, timeoutMs);
+      const done = (ok) => { if (said) return; said = true; clearTimeout(t); pressOver(w); resolve(ok); if (answer) { try { answer(ok); } catch (e) { answerThrew(s.name, e); } } };
+      s.waiters.push({ version: want, resolve: done }); if (press) w = waitsAsPress(s, left);
       schedule();
     });
   }
   /** ONE answer for a store kept in several files (the jobs store and its notifications): `answer(ok)` once, when every
    *  file's state owed now is on disk — false when any of them failed, passed the bound or was left by the exit — on
    *  durable()'s synchronous road; the promise resolves with the same `ok` */
-  function whenDurable(files, { timeoutMs = durableMs } = {}, answer = null) {
+  function whenDurable(files, { timeoutMs = durableMs, press = false } = {}, answer = null) {
     const list = [...new Set(files || [])];
     return new Promise((resolve) => {
       let n = list.length, all = true;
       const end = () => { resolve(all); if (answer) { try { answer(all); } catch (e) { answerThrew(list.map((f) => path.basename(f)).join('+'), e); } } };
       if (!n) { end(); return; }
       const one = (ok) => { if (!ok) all = false; if (--n === 0) end(); };
-      for (const f of list) { let asked = false; try { durable(f, { timeoutMs, answer: (ok) => { asked = true; one(ok); } }); } catch { if (!asked) one(false); } }   // a durable() that THREW counts as not on disk — the answer is never lost
+      for (const f of list) { let asked = false; try { durable(f, { timeoutMs, press, answer: (ok) => { asked = true; one(ok); } }); } catch { if (!asked) one(false); } }   // a durable() that THREW counts as not on disk — the answer is never lost
     });
   }
   /** THE STEP THAT CANNOT BE UNDONE RIDES THE LANDING (lane lg-store-writes, the moved2 cure 2 — 主开发's ruling: ONE law, built
@@ -1007,13 +1052,13 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
    *  `timeoutMs` (false: «saved here, it finishes by itself when the storage answers» — the step stays registered), or at the
    *  exit's last pass (false). `timeoutMs: null` — no bound (nobody waits on the reply). A store with nothing owed runs the
    *  step NOW. → a promise of {landed, value, error?} (the same as the answer) */
-  function afterLanding(file, step, { what = null, timeoutMs = durableMs, answer = null } = {}) {
+  function afterLanding(file, step, { what = null, timeoutMs = durableMs, answer = null, press = false } = {}) {
     const s = stores.get(file), word = storeWordOf(s, file);
-    let replied = false, t = null, resolveP = null;
+    let replied = false, t = null, w = null, resolveP = null;
     const p = new Promise((r) => { resolveP = r; });
     const reply = (landed, value, error) => {
       if (replied) return; replied = true;
-      if (t) { clearTimeout(t); t = null; }
+      if (t) { clearTimeout(t); t = null; } pressOver(w);
       resolveP({ landed, value, ...(error ? { error } : {}) });
       if (answer) { try { answer(landed, value); } catch (e) { answerThrew(word, e); } }
     };
@@ -1025,8 +1070,9 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (s.dirty) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; actRank(s); }   // as durable(): the writer's next writes, its pace set aside
     if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
       // NOT unref'd (as durable()'s): a reply waiting on the disk keeps the process up until the landing or the bound
-      t = setTimeout(() => { t = null; if (!replied) s.notDurable = { why: 'queued', ahead: aheadOf(s), lastMs: s.lastMs || null, ...(s.droppedRoad ? { dropped: s.droppedRoad } : {}) }; reply(false); }, timeoutMs);
+      t = setTimeout(() => { t = null; if (!replied) queuedWord(s); reply(false); }, timeoutMs);
     }
+    if (press) w = waitsAsPress(s, () => reply(false));
     schedule();
     return p;
   }
@@ -1550,7 +1596,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   const modeOf = (l) => (l.mainOnly ? 'main' : l.worker ? 'thread' : 'idle');
   const mode = () => modeOf(LW);   // the whole-write lane's (every store's but the appends)
   const modes = () => ({ whole: modeOf(LW), append: modeOf(LA), answer: modeOf(LS) });
-  function stop() { stopped = true; if (timer) clearTimeout(timer); timer = null; if (takenTimer) clearTimeout(takenTimer); takenTimer = null; for (const l of LANES) { const w = l.worker; l.worker = null; l.feed = null; try { w && w.terminate(); } catch { } for (const x of (l.sidelined || [])) { try { x.worker.removeAllListeners(); x.worker.terminate(); } catch { } } l.sidelined = []; } const k = keeperT; keeperT = null; try { k && k.terminate(); } catch { } }
+  function stop() { stopped = true; if (timer) clearTimeout(timer); timer = null; if (takenTimer) clearTimeout(takenTimer); takenTimer = null; if (pressT) clearTimeout(pressT); pressT = null; for (const l of LANES) { const w = l.worker; l.worker = null; l.feed = null; try { w && w.terminate(); } catch { } for (const x of (l.sidelined || [])) { try { x.worker.removeAllListeners(); x.worker.terminate(); } catch { } } l.sidelined = []; } const k = keeperT; keeperT = null; try { k && k.terminate(); } catch { } }
   /** suites: a handed buffer's bytes checked at its piece (byRef's promise) — a buffer written into fails its write (EBYREF) */
   const verifyByRefOn = (on = true) => { verify = !!on; };
   if (keeperOn) startKeeper();   // a suite's own writer may ask for one; the server's is started by bootKeeper() at its boot
@@ -1563,7 +1609,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
    *  (0: none is out). A data drive that hangs holds them all, whichever queue the door's own file takes. Nothing is waited for. `under`: of what lies
    *  in that folder alone (a file in a storage's own folder, the mail's sync point there, says nothing of the data drive) */
   const longestOutMs = (under = null) => Math.max(0, ...LANES.flatMap((l) => [l, ...(l.sidelined || [])]).filter((c) => c.S && c.inflight && Atomics.load(c.S, 1) < c.posted && (!under || path.resolve(c.inflight.name).startsWith(path.resolve(under) + path.sep))).map((c) => now() - c.inflight.startedAt));
-  return { LATER, notTaken, onNotTaken, landedRead, noteRead, onFolder, foldersRefused, folderFact, dirty, removeAfter, durable, whenDurable, onExitBegin, afterLanding, owed, whyNotDurable, flushSync, flushDeadline, laneHeld, longestOutMs, noteSignal, beginExit, exitFlush, exitStartedAt, startKeeper, forget, pending, stats, waits, mode, modes, verifyByRef: verifyByRefOn, stop, graceMs, durableMs, _now: now };   // durableMs: the bound a durable() waits by default (B-0248: the desktops' doors and points read it)
+  return { LATER, notTaken, onNotTaken, onDrive, landedRead, noteRead, onFolder, foldersRefused, folderFact, dirty, removeAfter, durable, whenDurable, onExitBegin, afterLanding, owed, whyNotDurable, flushSync, flushDeadline, laneHeld, longestOutMs, noteSignal, beginExit, exitFlush, exitStartedAt, startKeeper, forget, pending, stats, waits, mode, modes, verifyByRef: verifyByRefOn, stop, graceMs, durableMs, _now: now };   // durableMs: the bound a durable() waits by default (B-0248: the desktops' doors and points read it)
 }
 
 /** THE process's writer (one thread, one queue for every store) */
@@ -1593,6 +1639,10 @@ function identityAtExit(res) {
   try { if (shared && shared.exitStartedAt() != null && res && !res.headersSent && typeof res.setHeader === 'function') res.setHeader('Cache-Control', 'no-transform'); } catch { }
 }
 
+/** WHOSE WAIT IT IS (row B-574d (c)): what a door whose answer waits for its landing hands to the writer. A page's press ends with the drive's silence; an agent's request keeps the whole bound, for its
+ *  command waits as long and has words for it, and an early «not yet» would only have it ask again */
+function pageWait(res) { const q = res && res.req; return { press: !!q && !String(q.originalUrl || q.url || '').startsWith('/api/agent/') }; }
+
 /** THE LAW for a module handed its writer by its caller (a suite's stand-in may be one): the writer's afterLanding; a writer
  *  without it (a stand-in that writes in place) or none runs the step now, answered as landed. → the same promise */
 function ride(W, file, step, opts = {}) {
@@ -1602,4 +1652,4 @@ function ride(W, file, step, opts = {}) {
   return Promise.resolve({ landed: true, value: v, ...(error ? { error } : {}) });
 }
 
-module.exports = { create, storeWriter, bootKeeper, partsOf, byRef, identityAtExit, ride, GRACE, SLOW_MS, RESTARTS_MAX, LATER, PIECE_BYTES };
+module.exports = { create, storeWriter, bootKeeper, partsOf, byRef, identityAtExit, pageWait, ride, GRACE, SLOW_MS, RESTARTS_MAX, LATER, PIECE_BYTES };

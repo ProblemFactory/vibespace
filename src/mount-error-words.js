@@ -302,6 +302,7 @@ function serveRefusal(e, path) {
 function errorBody(e) {
   const error = String((e && e.message) || e || 'failed');
   if (e && known(e.code)) return { error, code: e.code, params: e.params && typeof e.params === 'object' ? e.params : {} };
+  if (e && e.code === 'not-durable') return { error, code: e.code, kept: true };   // (src/mounts.js _notDurable: the change stands in memory and is owed to the disk)
   const k = codeOfWords(error);   // a sentence of ours thrown with no code (src/hosts.js's «host not found», the slow link) — found by its words
   return k ? { error, code: k.code, params: k.params } : { error };
 }

@@ -1259,6 +1259,7 @@ const keptNoteJoin = (key, sid) => { try { require('./browser-kept-note.js').joi
  *  flight; a pool pin's durable half is its own record since B-526c unit 2 — src/pool-pin-record.js): the write is the writer's NEXT (off the loop, rank 0 at a stop) and the returned promise resolves when it is
  *  on disk (false: it failed — kept, retried; the caller tells the person) — the caller ANSWERS after it. `{sync: true}`
  *  — a caller that renames / reads the file itself right after (boot-restore's retireDeadSocket): written here, now.
+ *  `{press: true}` beside it: a page's chip or word waits for that, so the wait ends with the drive's silence (src/store-writer.js).
  *  Everything else (stamps, caches, rings re-derived) is paced. Census ⑦ (scripts/test-store-write-census.mjs) pins every
  *  call by scope. */
 /** 主开发 r6682 — THE HUB KEEPS ITS OWN LAW, WHATEVER A CLIENT SAYS OR FORGETS: at most ONE conversation's first record takes a sync on the
@@ -1312,7 +1313,7 @@ async function takeAwayUnstarted(sockName, meta) {
 }
 landFirstRecord.boundMs = Number.isFinite(firstLandMs) && firstLandMs > 0 ? firstLandMs : FIRST_LAND_MS;   // the create says it to the person too
 writeSessionMeta.first = landFirstRecord; writeSessionMeta.dropFirst = dropFirstRecord;   // the create's two doors, properties: the ws ctx contract hands writeSessionMeta alone (as writeLayouts.note)
-function writeSessionMeta(sockName, meta, { durable = false, sync = false, prev = undefined, flagOnly = false, whole = false, bulk = false } = {}) {
+function writeSessionMeta(sockName, meta, { durable = false, press = false, sync = false, prev = undefined, flagOnly = false, whole = false, bulk = false } = {}) {
   if (_metaTombstones.has(sockName)) return Promise.resolve(true);
   if (!durable && durablePatches.size && durablePatches.has(path.join(META_DIR, sockName + '.json'))) durable = true;   // r10118: a durable patch's write (patchSessionMeta's mark)
   // r3141: a WHOLE record from the live conversation (`whole`: the five writers that restate every key the session holds) restates a
@@ -1389,7 +1390,7 @@ function writeSessionMeta(sockName, meta, { durable = false, sync = false, prev 
     pendingMeta.set(fp, text);
     storeWriter().dirty(fp, { name: 'session-meta.write', debounceMs: META_DEBOUNCE_MS, ...(durable ? { rank: 0 } : {}),
       produce: (o) => metaBytes(fp, o), onWritten: (ok) => metaWritten(fp, ok) });   // r3302: the owed keys ride it
-    if (durable) done = storeWriter().durable(fp).then((ok) => { if (!ok) { let wn = null; try { wn = storeWriter().whyNotDurable(fp); } catch { } console.warn(`[session] ${sockName}: a binding / a person's choice is in memory but not on disk yet (${wn && wn.why === 'queued' ? `its write is still queued${wn.ahead > 0 ? ` behind at least ${wn.ahead} other write${wn.ahead === 1 ? '' : 's'}` : ''} — the storage is slow; kept, written in its turn` : 'its write failed — kept, retried'})`); } return ok; });
+    if (durable) done = storeWriter().durable(fp, { press }).then((ok) => { if (!ok) { let wn = null; try { wn = storeWriter().whyNotDurable(fp); } catch { } console.warn(`[session] ${sockName}: a binding / a person's choice is in memory but not on disk yet (${wn && wn.why === 'queued' ? `its write is still queued${wn.ahead > 0 ? ` behind at least ${wn.ahead} other write${wn.ahead === 1 ? '' : 's'}` : ''} — the storage is slow; kept, written in its turn` : 'its write failed — kept, retried'})`); } return ok; });
   }
   // A FLAG PATCH skips the identity work (the U2 cure's read: a pooled hub's attribution scans every session with a sync
   // readlink inside): it changes none of the fields the attribution and the binding read

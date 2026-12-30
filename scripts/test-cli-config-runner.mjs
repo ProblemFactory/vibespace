@@ -885,7 +885,7 @@ async function answerLegs(A) {
   const am = await answerLegs(M);
   ok(am.before !== null && !('cliConfig' in am.before), 'RED (an answer that never waits): «success» before the landing, the landing never said', am.before);
   const PS = src('src/routes/persistence.js');
-  ok(/writeSettings\(data, answerSettings\(res, \(spend\) => \(\{ success: true, \.\.\.\(spend \? \{ spend \} : \{\}\)[^\n]*\}\)\)\);/.test(PS) && /writeSettings\(merged, answerSettings\(res, \(\) => \(\{ success: true, [^\n]*\}\)\)\);/.test(PS)
+  ok(/writeSettings\(data, answerSettings\(res, \(spend\) => \(\{ success: true, \.\.\.\(spend \? \{ spend \} : \{\}\)[^\n]*\}\)\), \{ press: true \}\);/.test(PS) && /writeSettings\(merged, answerSettings\(res, \(\) => \(\{ success: true, [^\n]*\}\)\), \{ press: true \}\);/.test(PS)
     && /answerAtLanding\(res, bodyOf\(facts\.spend\), facts\.landing\);/.test(PS) && /let landing = null;\n\s+try \{ landing = onSettingsWrite\?\.\(data, prev\) \|\| null; \}/.test(PS) && /endActs\(acts, null, \{ spend, landing \}\);/.test(PS) && !/_landing\b/.test(PS),
     'WIRING (r1518, B-574d): the settings POST and PATCH answer through it once the settings are on the disk, with the landing of THE WRITE THEIR CHANGE WAS IN (handed to its own `end`) — no module-wide landing another writer could leave behind');
   ok(/const r = await fetchJson\('\/api\/agent-hooks\/uninstall', \{ method: 'POST' \}\); if \(!r \|\| r\.success === false \|\| typeof r\.error === 'string'\) showToast\(t\('The hooks were not removed — \{reason\}'/.test(src('src/lib/manage-agents.js'))

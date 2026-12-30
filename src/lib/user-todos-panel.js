@@ -33,7 +33,7 @@ import { sortGroups, openLayout, nextLayout, entriesFor, splitNotices, badgeOf, 
 import { inboxModel, tierCounts, actionWords, mountProposalRows, proposalPressOf, heldWords } from './user-todos-actions.js'; // THE client model (§9): the store, the live facts (the running dot + the reply verdict, D1.5/D1.7), the words, every verb — shared with the For-you window
 import { trayWhere } from './user-todos-layout.js'; // lane S3: the new-item toast names the corner the tray sits in on this device
 import { renderRow, patchRow, applyLive, replyBoxEl, reconcileKeyed, agoText as agoTextOf, reachFor, pickReach, forgetReachPicks, controlKey } from './user-todos-row.js'; // THE row renderer (one spelling of a row; keyed patching keeps a reply box alive)
-import { anchorFixedPopup, copyText, createPopover, escHtml, fetchJson, getToastHistory, isTouchDevice, onOutsidePress, showContextMenu, showToast, stripLegacyRecordToasts, uiScale, chromeAvoidRects, frontRects, seenAt, toastDeskSpot, placeToastsSoon, MODAL_OPEN_EVENT, markTyped } from './utils.js';
+import { anchorFixedPopup, copyText, createPopover, escHtml, fetchJson, getToastHistory, isTouchDevice, onOutsidePress, showContextMenu, showToast, stripLegacyRecordToasts, uiScale, chromeAvoidRects, frontRects, seenAt, toastDeskSpot, placeToastsSoon, MODAL_OPEN_EVENT, markTyped, sayTodosNotSaved } from './utils.js';
 import { UI_ICONS } from './icons.js';
 import { fyLinkMenu } from './internal-link-door.js'; // lane login-request-card piece 1: a link of the scheme in an item's words — «Go» · «Copy link»
 import { announceWords, newestFirst } from '../foryou-actions.js'; // PURE (lane needs-card-tail r10 addendum, r11): the announce card's words + clock, its stack's newest-first order (WHICH arrival announces: toastWorthy — one policy)
@@ -1032,7 +1032,7 @@ export function installUserTodos(app) {
     const r = await fetchJson('/api/user-todos/resolve-many', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [...ids], status: 'dismissed', ...(ids.shown && Object.keys(ids.shown).length ? { shown: ids.shown } : {}) }) });
     delete btnEl.dataset.busy; btnEl.disabled = false; btnEl.removeAttribute('aria-busy'); btnEl.classList.remove('ut-working');
     if (r && Array.isArray(r.moved) && r.moved.length) model.noteBatchMoved(head, r.moved.length);
-    if (r && r.code === 'todos-not-on-disk') showToast(t('The change is made, but it is not saved to disk yet: the storage is slow or failing. It is written when the storage can; a restart before then loses it.'), { type: 'warn', duration: 12000 });   // B-0248: dismissed in memory, its write not on disk yet
+    if (r && r.code === 'todos-not-on-disk') sayTodosNotSaved(r);   // B-0248: dismissed in memory, its write not on disk yet
     else if (!r || !r.ok) showToast(t('Could not update {n} items: {why}', { n: ids.length, why: r && r.error ? r.error : t('server unreachable') }), { type: 'error' });
     // lane wake-approve-card r2: a DECISION row is passed by — it stays until you Approve or Deny it (or it expires); said, never silent
     else if (Array.isArray(r.decisions) && r.decisions.length) showToast(r.decisions.length === 1 ? t('1 decision left for you — Approve or Deny it') : t('{n} decisions left for you — Approve or Deny each', { n: r.decisions.length }));

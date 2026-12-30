@@ -768,20 +768,23 @@ try {
           const formed = ground && await until(() => heldOn() && atTimer !== null);
           STANDs.unhold(B);   // released: the storage REFUSES the write
           await until(() => answered > 0, 15000); await p;
-          const at = { answered, sent: w.sent.length, onDisk: D.on(w.disk()), why: (W2.whyNotDurable(w.file) || {}).why || null };
+          const at = { answered, sent: w.sent.length, onDisk: D.on(w.disk()), why: (W2.whyNotDurable(w.file) || {}).why || null, said: typeof w.pf.said === 'function' ? w.pf.said({ ok: true }) : null };
           const applied = STANDs.applied(B);
           STANDs.failOn(B, false); await settle(W2, w);
-          const later = D.on(w.disk()); w.end();
-          return { formed, atTimer, at, threw, applied, later };
+          const later = D.on(w.disk()), saidLater = w.pf.said({ ok: true }); w.end();
+          return { formed, atTimer, at, threw, applied, later, saidLater };
         };
         for (const D of [DOORS[1], DOORS[8]]) {
           const rf = await refusedScene(PortForwardManager, D);
           check(`S-ports a write THE DISK REFUSES (${D.name}): the loop turns while held; refused, the door answers ONCE with no throw and its broadcast, as at the bound; nothing on disk, the store owed («failed»); it lands once the storage answers`,
             gateOf(rf.formed && rf.applied.includes('hold') && rf.applied.includes('fail')) && verdictOf(rf.atTimer.answered === 0 && rf.at.answered === 1 && !rf.threw && rf.at.sent === 1 && rf.at.onDisk === false && rf.at.why === 'failed' && rf.later === true), JSON.stringify(rf));
+          check(`row B-574d (c) (${D.name}): what did not land is said beside the door's answer (it was plain success), and no more once it lies on the disk`, verdictOf(JSON.stringify(rf.at.said) === '{"ok":true,"notOnDisk":true}' && JSON.stringify(rf.saidLater) === '{"ok":true}'), JSON.stringify({ at: rf.at.said, later: rf.saidLater }));
         }
+        { const srv = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'server.js'), 'utf8'), acts = srv.split('\n').filter((l) => /await portForwards\.(?:forward|unforward|publish|unpublish|setPathMount|setProtoOverride)\(/.test(l)), plain = acts.filter((l) => !/res\.json\(portForwards\.said\(/.test(l));
+          check(`row B-574d (c): each of the ${acts.length} doors of a person's act on a port answers through that word`, verdictOf(acts.length === 7 && !plain.length), JSON.stringify(plain)); }
         // THE RED of the law (bar 5): the old wait planted back in _landing (in a copy) — every door holds the loop for the bound: it
         // answers before the timer set before its press has fired. Its witness: the write was held (applied) and the planted line was read
-        const LANDED = "      return Promise.resolve(W.durable(this.file, { timeoutMs })).catch(() => false);\n";
+        const LANDED = "      return Promise.resolve(W.durable(this.file, { timeoutMs, press: !(now && now.bound) })).catch(() => false);\n";
         const OLD_WAIT = "      globalThis.__sportsPlant = (globalThis.__sportsPlant || 0) + 1; W.flushSync([this.file], { waitedBy: 'port-forwards.json: the old wait, planted back (a red control)', ...(now && now.bound ? { deadline: now.bound.deadline } : {}) }); return Promise.resolve(true);\n";
         const PFold = MU.load('src/port-forward.js', anchU(PFS, LANDED, OLD_WAIT, 'sports-old-wait'), 'sports-old-wait').PortForwardManager;
         for (const D of DOORS) {

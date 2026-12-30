@@ -828,6 +828,7 @@ const STORAGE = {
   // owner's own words (never a record's); ref = the one key that can name a record (a head + {kind, id}); plugin = a
   // plugin's own sandboxed storage; telemetry = event names / stacks; marker = a flag or a timestamp
   'src/lib/app.js|localStorage|\'vs-onboarded\'': ['marker', 'the onboarding wizard ran'],
+  'src/lib/data-drive-line.js|sessionStorage|k': ['marker', 'row B-574d (c): how many files the hub said were not saved when this tab last heard it, since when, and which start of the hub said so (`vs-not-saved`, `vs-maybe-lost`) — a count and times, never a name'],
   'src/lib/path-field.js|localStorage|memKey()': ['pref', 'lane path-field: the picker\'s last folder per field + machine (`vs-path-field-node:<id>:<host>` — a path the person chose, never a record\'s words)'],
   'src/lib/channel-window.js|localStorage|hideKey': ['marker', 'lane channel-threads: an account\'s "reactions can be read after one Re-authorize" note dismissed (a flag per adapter id — the .197 integration)'],
   'src/lib/app.js|localStorage|k': ['pref', 'CLIENT_PREF_KEYS — the per-device UI prefs (scale, font size)'],

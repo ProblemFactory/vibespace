@@ -24,7 +24,7 @@ import { settingsDoor } from './need-line.js'; // lane ui-needs-a-button pick 5:
 import { isProposal, pressWords } from '../end-proposal.js'; // PURE (CJS, lane login-request-card piece 3b): THE proposal card's type, spelled once
 import { wakeGrantRowsNode, loadWakeGrantRows, wakeGrantHeldNode } from './wake-grant-rows.js'; // piece 7's ONE helper — the proposal card's job rows (lane login-request-card piece 3b)
 import { ROW_OF as FORYOU_ROW_OF, buttonsOf, opensOf, AGENT_UPDATE_PRESS_WORDS } from '../foryou-actions.js';   // lane vault-use-grants round 7: the For-you action registry — which items declare `localizeDetail` (a registry read, never a type-literal branch — §78)
-import { fetchJson, showToast } from './utils.js';
+import { fetchJson, showToast, sayTodosNotSaved } from './utils.js';
 import { notMadeWords } from './pool-priority-model.js'; // PURE: a press the hub could not make, in the strip's own words (主开发 r16849)
 import { openTerminalMoveDialog } from './pool-terminal-move-dialog.js';   // B-ca30 unit 2: the terminal notice press, its confirm
 import { replyButtonState, liveDotState, LIVE_DOT_WHY, restoreDetails, badgeWords, saidLine, itemTextOf, itemDetailLinesOf, itemRecordLinesOf, itemFoldLinesOf } from './user-todos-layout.js'; // PURE: the reply verdict + the running dot (design-user-inbox-reply D1.5/D1.7); restoreDetails = the whole detail this client already saw survives a snapshot that previews it
@@ -381,7 +381,7 @@ export function inboxModel(app) {
     // the success flag or the failure is a silent no-op.
     const r = await fetchJson(`/api/user-todos/${encodeURIComponent(id)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(shown ? { status, shown } : { status }) });
     if (r && r.code === 'changed_since_shown') { refusedMoved(quiet ? [] : id); return false; }   // r10866: nothing changed — said on the row (r11006 R1: never for a press nobody made; the list read again)
-    if (r && r.code === 'todos-not-on-disk') { if (!quiet) showToast(t('The change is made, but it is not saved to disk yet: the storage is slow or failing. It is written when the storage can; a restart before then loses it.'), { type: 'warn', duration: 12000 }); return true; }   // B-0248: the change stands; its write is not on disk yet — said, never «could not»
+    if (r && r.code === 'todos-not-on-disk') { if (!quiet) sayTodosNotSaved(r); return true; }   // B-0248: the change stands; its write is not on disk yet — said, never «could not»
     if (r && r.code === 'ask_saving') { if (!quiet) showToast(t('The permission is being saved…')); return false; }   // B-574d: its card closes by itself
     if (!r || !r.success) { if (!quiet) showToast(t('Could not update the item') + (r?.error ? `: ${r.error}` : ''), { type: 'error' }); return false; }   // r11067 T4: never a toast of a read nobody pressed
     return r.item || true;
@@ -421,14 +421,14 @@ export function inboxModel(app) {
     const post = (door, body) => fetchJson(`/api/user-todos/notices/${door}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const r0 = await post('read-all', shown ? { ids: list, shown } : { ids: list });
     const r = r0 && r0.code === 'todos-not-on-disk' ? { ...r0, ok: true } : r0;   // B-0248: read in memory, its write not on disk yet — said below, the Undo still offered
-    if (r0 && r0.code === 'todos-not-on-disk') showToast(t('The change is made, but it is not saved to disk yet: the storage is slow or failing. It is written when the storage can; a restart before then loses it.'), { type: 'warn', duration: 12000 });
+    if (r0 && r0.code === 'todos-not-on-disk') sayTodosNotSaved(r0);
     if (!r || !r.ok) { showToast(t('Could not update {n} items: {why}', { n: list.length, why: r && r.error ? r.error : t('server unreachable') }), { type: 'error' }); return null; }
     const read = Array.isArray(r.changed) ? r.changed : [];
     if (Array.isArray(r.moved) && r.moved.length) noteBatchMoved(head, r.moved.length);   // r10866: left as they are — said on the head
     if (read.length) {
       showToast(t('{n} notices marked read', { n: read.length }), { duration: 5000, actions: [{ label: t('Undo'), run: async () => {
         const u = await post('unread', r.shownAfter ? { ids: read, shown: r.shownAfter } : { ids: read });   // r10866: as THIS press left them
-        if (u && u.code === 'todos-not-on-disk') { showToast(t('The change is made, but it is not saved to disk yet: the storage is slow or failing. It is written when the storage can; a restart before then loses it.'), { type: 'warn', duration: 12000 }); return; }
+        if (u && u.code === 'todos-not-on-disk') { sayTodosNotSaved(u); return; }
         if (!u || !u.ok) showToast(t('Could not update {n} items: {why}', { n: read.length, why: u && u.error ? u.error : t('server unreachable') }), { type: 'error' });
       } }] });
     }
@@ -462,7 +462,7 @@ export function inboxModel(app) {
       replyFailures.delete(id); drafts.delete(id); if (images) dropSentPictures(pictures, id, pics);
       if (r.reopened) { showToast(t('Reopened the conversation and sent your reply')); openReopened(r, at); }
       else showToast(sentToast || t('Reply sent'));
-      if (r.written === false) showToast(t('The change is made, but it is not saved to disk yet: the storage is slow or failing. It is written when the storage can; a restart before then loses it.'), { type: 'warn', duration: 12000 });   // B-0248: the reply went; the item's resolve is not on disk yet
+      if (r.written === false) sayTodosNotSaved(r);   // B-0248: the reply went; the item's resolve is not on disk yet
       return true;
     }
     // a refused picture is worded with the limits the route judged it by (its `picture.limits`: THAT harness's numbers); a reply the

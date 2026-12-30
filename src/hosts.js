@@ -586,7 +586,7 @@ class HostManager {
     W.dirty(this._file, { name: 'hosts.write', produce: () => { if (this._unread) throw Object.assign(new Error('hosts.json is held (its read failed) — nothing is written over it until it reads'), { code: 'EHELD' }); return JSON.stringify(this._state, null, 2); } });
     W.durable(this._file).catch(() => { });
   }
-  persisted() { if (this._unread) return Promise.resolve(false); return (this._storeWriter || require('./store-writer.js').storeWriter()).durable(this._file); }   // law 3 of the meeting with B-f276: a HELD store is never «on disk» (its saves are refused)
+  persisted({ press = false } = {}) { if (this._unread) return Promise.resolve(false); return (this._storeWriter || require('./store-writer.js').storeWriter()).durable(this._file, { press }); }   // law 3 of the meeting with B-f276: a HELD store is never «on disk» (its saves are refused)
   /** B-48a4 cure: why the last save is not on disk yet (the writer's own words: queued behind N writes, or its failure) — null when it is */
   whyNotDurable() { if (this._unread) return { why: 'held', code: this._unread.code }; const W = this._storeWriter || require('./store-writer.js').storeWriter(); return (typeof W.whyNotDurable === 'function' && W.whyNotDurable(this._file)) || null; }
 
@@ -3135,7 +3135,7 @@ class HostManager {
     // any, the value from before the first act in flight). An act that lands moves the base to its own value; the LAST act in
     // flight, refused, puts the base back — never a value from before an act that landed (the reader's must: an unpin landed,
     // then a pin refused, ended pinned again under a person told «pin removed»). It holds because the store writer answers in
-    // CALL order (every durable() wait has the same bound from its call, and a failed write refuses every waiter at once): a
+    // CALL order (every durable() wait has the same bound from its call, a failed write refuses every waiter at once, and a silent drive ends the older presses first): a
     // later act is never refused while an earlier one still waits and then lands
     const now = {}; for (const k of Object.keys(was)) now[k] = h[k]; // this act's own value (its caller set it just before, no await between)
     if (!this._actBase) this._actBase = new Map();
@@ -3143,7 +3143,7 @@ class HostManager {
     for (const [k, v] of Object.entries(was)) if (!(k in base.was)) base.was[k] = v;
     base.n++;
     let landed = true;
-    try { landed = typeof this.persisted !== 'function' || await this.persisted(); if (landed) { Object.assign(base.was, now); base.landed = true; } } finally { base.n--; if (!base.n) this._actBase.delete(h.id); }
+    try { landed = typeof this.persisted !== 'function' || await this.persisted({ press: true }); if (landed) { Object.assign(base.was, now); base.landed = true; } } finally { base.n--; if (!base.n) this._actBase.delete(h.id); }
     if (landed) return;
     const w = (typeof this.whyNotDurable === 'function' && this.whyNotDurable()) || {};
     if (!base.n) for (const [k, v] of Object.entries(base.was)) { if (v === undefined) delete h[k]; else h[k] = v; }

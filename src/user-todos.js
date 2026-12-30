@@ -944,12 +944,12 @@ class UserTodoManager {
   /** B-0248 (r3320): A PERSON's ACT (an answer, a resolve, a press) and AN AGENT's ACKNOWLEDGED ASK are on disk BEFORE their
    *  reply: the writer's NEXT write (rank 0) and the promise resolves when it is on disk — false when it failed (kept in memory,
    *  retried); the route then answers that it is NOT on disk yet, never a promise memory alone holds */
-  persisted(answer = null) {
+  persisted(answer = null, { press = false } = {}) {   // `press`: a person waits at a page, so the wait ends with the drive's silence (src/store-writer.js)
     if (this._dirty) this._handToWriter({ act: true });
     // r3658: the sibling's shape (src/task-groups.js persisted): a bound UNDER the CLI's own 30 s write budget (an agent's ask is told
     // «not on disk» with its item, never the CLI's timeout), and `answer(ok)` on the writer's SYNCHRONOUS road — called inside its own
     // settle, so a door's reply still waiting when the hub stops goes out inside the exit's flush (a .then is never sent there)
-    try { return Promise.resolve(this._W().durable(this._file, { timeoutMs: PERSIST_BOUND_MS, answer })).catch(() => false); }
+    try { return Promise.resolve(this._W().durable(this._file, { timeoutMs: PERSIST_BOUND_MS, answer, press })).catch(() => false); }
     catch { if (answer) { try { answer(false); } catch { } } return Promise.resolve(false); }
   }
 
@@ -1578,7 +1578,7 @@ class UserTodoManager {
    * `landed(ok)` (the clear's answer, B-574d S-small): called ONCE — after the broadcast at the list's landing (or false at
    * the bound / the exit) when anything was cleared or found cleared, else at once (true); never when the call throws.
    */
-  clearItems(ids, { by = 'owner', at = this._now(), allow = null, landed = null } = {}) {
+  clearItems(ids, { by = 'owner', at = this._now(), allow = null, landed = null, press = false } = {}) {
     this._refuseUnread('clearing content');   // B-44f3
     const out = { cleared: [], already: [], unknown: [], refused: [] };
     for (const id of new Set(Array.isArray(ids) ? ids : [ids])) {
@@ -1595,11 +1595,11 @@ class UserTodoManager {
     // (主开发 r12116): the write is the store writer's (rank 0, off the loop) and the clear's broadcast and its answer RIDE ITS
     // LANDING (_rideClear) — the hub's loop never waits for the disk; a press that finds its items already cleared waits for
     // the same landing (a second press, a second page, never answered «already» before the first one's words left the disk)
-    if (out.cleared.length) { this._save(); for (const id of out.cleared) this._clearSeq.set(id, this._changes); this._rideClear(() => this._notify(), landed); }
+    if (out.cleared.length) { this._save(); for (const id of out.cleared) this._clearSeq.set(id, this._changes); this._rideClear(() => this._notify(), landed, press); }
     // 主开发 r13479 (C), BY THE ITEM: a press that finds its items ALREADY cleared answers at once once THEIR clear landed (r12898 (2): a
     // stuck stranger never holds a press that changed nothing), and waits for the landing that carries their clear while it has not
     // (S-small: «already» is never said before the first press's words landed) — _alreadyLanded
-    else if (landed && out.already.length) this._alreadyLanded(out.already, landed);
+    else if (landed && out.already.length) this._alreadyLanded(out.already, landed, press);
     else if (landed) landed(true);
     return out;
   }
@@ -1614,14 +1614,14 @@ class UserTodoManager {
    *  answers it. Landed (or cleared before this run: on disk) ⇒ answered at once, whatever other write of the list is owed or stuck.
    *  Not landed ⇒ the first of: its own count landing (a list waiter), or S-small's ride (_rideClear) — whose bound and words stand
    *  word for word (its afterLanding's bound, its exit answer); the waiter goes with the answer */
-  _alreadyLanded(ids, landed) {
+  _alreadyLanded(ids, landed, press = false) {
     let need = 0; for (const id of ids) { const c = this._clearSeq.get(id) || 0; if (c > need) need = c; }   // r13534 (2): a loop — a press of very many ids never throws after its clear ran
     if (need <= this._landedAt) { this._answerClear(landed, true); return; }
     let said = false;
     const waiter = { need, resolve: (ok) => once(ok) };
     const once = (ok) => { if (said) return; said = true; this._landWaiters = this._landWaiters.filter((w) => w !== waiter); this._answerClear(landed, !!ok); };
     this._landWaiters.push(waiter);
-    this._rideClear(null, once);
+    this._rideClear(null, once, press);
   }
   /** r13534 (4): an already-cleared press's answer that THROWS is said ONCE, as the writer's ride says its own (answerThrew), never swallowed */
   _answerClear(landed, ok) {
@@ -1632,10 +1632,10 @@ class UserTodoManager {
       try { console.warn(`[user-todos] an answer waiting on the For-you list's clear threw (${String((e && e.code) || (e && e.name) || typeof e)}) — its caller got no answer`); } catch { }
     }
   }
-  _rideClear(step, landed) {
+  _rideClear(step, landed, press = false) {
     const W = this._W();
     const bound = Number.isFinite(W.graceMs) ? require('./store-pace.js').syncBoundMs(W.graceMs) : undefined;   // r12266 (3): ONE read of the writer's grace — its synchronous bound, as the writer derives it
-    require('./store-writer.js').ride(W, this._file, step || (() => { }), { what: 'a record clear\'s broadcast', timeoutMs: bound, answer: landed ? (ok) => landed(!!ok) : null });   // the law for a store handed its writer (a stand-in without afterLanding: the step now)
+    require('./store-writer.js').ride(W, this._file, step || (() => { }), { what: 'a record clear\'s broadcast', timeoutMs: bound, press, answer: landed ? (ok) => landed(!!ok) : null });   // the law for a store handed its writer (a stand-in without afterLanding: the step now)
   }
 
   /** r6: a keyed item's id — derived from (sessionKey, itemKey), the same shape as a minted one; the next derivation when an
@@ -1698,7 +1698,7 @@ function replyOnDisk(userTodos, res, yes, notYet) {
   let said = false;
   const reply = (ok) => { if (said) return; said = true; try { require('./store-writer.js').identityAtExit(res); } catch { } if (res && res.headersSent) return; if (ok === false) notYet(); else yes(); };
   let p = true;
-  try { p = userTodos && typeof userTodos.persisted === 'function' ? userTodos.persisted(reply) : true; } catch { p = false; }
+  try { p = userTodos && typeof userTodos.persisted === 'function' ? userTodos.persisted(reply, require('./store-writer.js').pageWait(res)) : true; } catch { p = false; }
   return Promise.resolve(p).then(reply, () => reply(false));
 }
 const NOT_ON_DISK = 'the change is made, but it is not on disk yet: the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it';

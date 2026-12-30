@@ -885,7 +885,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   const clearsOwed = new Map();   // file → the number of its newest clear not on disk yet (counted: an earlier clear's landing says nothing of a later one)
   let clearsMade = 0;
   const owesClear = (file) => { const at = ++clearsMade; clearsOwed.set(file, at); SW().afterLanding(file, () => { if (clearsOwed.get(file) === at) clearsOwed.delete(file); }, { what: 'a clear of the words it held', timeoutMs: null }); };
-  const clearLanding = () => (stashHold.held() || retryHeld || queued.fileState().unread ? (answer) => answer(false) : clearsOwed.size ? (answer) => { SW().whenDurable([...clearsOwed.keys()], { timeoutMs: clearLandMs }, answer); } : null);   // 20 s, the clear's other stores' own bound: under the CLI's 30 s call
+  const clearLanding = () => (stashHold.held() || retryHeld || queued.fileState().unread ? (answer) => answer(false) : clearsOwed.size ? (answer, { press = false } = {}) => { SW().whenDurable([...clearsOwed.keys()], { timeoutMs: clearLandMs, press }, answer); } : null);   // 20 s, the clear's other stores' own bound: under the CLI's 30 s call
   function redactStash(match, scope = {}) {
     let n = 0;
     const touched = new Set();

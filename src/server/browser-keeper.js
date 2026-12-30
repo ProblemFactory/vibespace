@@ -1356,9 +1356,9 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
   const landedOrThrow = () => { if (!landNow()) throw Object.assign(new Error(`${STORE_FILE}: the reshape is in memory and not on disk yet (the storage still holds the write) — not recorded, it runs again at the next boot`), { code: 'EVSNOTONDISK' }); };
   /** THE STEP THAT CANNOT BE UNDONE RIDES THE LANDING (lane lg-store-writes, the moved2 cure 2 — store-writer afterLanding, the ONE
    *  helper): `step` runs once the registry as it is NOW is on disk; `timeoutMs` bounds only the reply's wait. → {landed, value} */
-  function rideLanding(step, { what = null, timeoutMs = null } = {}) { return require('../store-writer.js').ride(writerOf(), storeKey, step, { what, timeoutMs }); }
-  /** the registry as it is now on disk, waited for up to `timeoutMs` (a reply's bound; a login fill's fence) → {landed} */
-  function whenLanded({ timeoutMs = 20000 } = {}) { ensureLoaded(); return rideLanding(() => true, { what: 'a reply waiting on the registry', timeoutMs }); }
+  function rideLanding(step, { what = null, timeoutMs = null, press = false } = {}) { return require('../store-writer.js').ride(writerOf(), storeKey, step, { what, timeoutMs, press }); }
+  /** the registry as it is now on disk, waited for up to `timeoutMs` (a reply's bound; a login fill's fence), a page's press only till the drive is silent (`press`, src/store-writer.js) → {landed} */
+  function whenLanded({ timeoutMs = 20000, press = false } = {}) { ensureLoaded(); return rideLanding(() => true, { what: 'a reply waiting on the registry', timeoutMs, press }); }
   function notify() {
     try { broadcast?.({ type: 'browser-profiles-updated', ...list() }); } catch (e) { log.warn?.(`[browser] broadcast failed: ${e.message}`); }
     // lane S2: every registry change (a start, a failure, a pin, a removal, a label) may move a conversation's
@@ -1389,9 +1389,9 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
    *  writer's synchronous road (its durable): an answer made while the hub stops goes out inside the exit's flush. The writer takes acts in
    *  the order they came: a new conversation's first record, handed to it later, goes behind the registry with its pin; but where a third
    *  file holds the writer's line for whole files, the registry waits behind it, and the new record, a file with no line yet, may land first. */
-  function keptAnswer(answer, { timeoutMs = null } = {}) {
+  function keptAnswer(answer, { timeoutMs = null, press = false } = {}) {
     let said = false; const say = (ok) => { if (said) return; said = true; answer(ok); };
-    try { const W = writerOf(), bound = timeoutMs || (Number.isFinite(W.graceMs) && W.graceMs > 0 ? require('../store-pace.js').syncBoundMs(W.graceMs) : 30000), p = W.durable(storeKey, { timeoutMs: bound, answer: (ok) => say(ok === true) }); if (p && typeof p.then === 'function') p.then((ok) => say(ok === true), () => say(false)); } catch { say(false); }   // (a stand-in's promise alone answers too)
+    try { const W = writerOf(), bound = timeoutMs || (Number.isFinite(W.graceMs) && W.graceMs > 0 ? require('../store-pace.js').syncBoundMs(W.graceMs) : 30000), p = W.durable(storeKey, { timeoutMs: bound, press, answer: (ok) => say(ok === true) }); if (p && typeof p.then === 'function') p.then((ok) => say(ok === true), () => say(false)); } catch { say(false); }   // (a stand-in's promise alone answers too)
   }
   const registryKept = (o) => new Promise((resolve) => { keptAnswer(resolve, o); });
   /** commit, then what follows the save awaits its landing (a launch; a switch's answer) → whether it is on disk. `o`: keptAnswer's own (a reply's bound) */
@@ -11529,7 +11529,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     const said = (ok) => { if (!ok) { try { log.warn?.(`[browser] browser-takeovers.json is not on disk yet — the Done is in effect; the store writer keeps writing it`); } catch { } } answer(ok); };
     if (reqUnhanded) { said(false); return; }
     let asked = false;
-    try { require('../store-writer.js').storeWriter().durable(REQUESTS_FILE, { answer: (ok) => { asked = true; said(ok === true); } }); } catch { if (!asked) said(false); }
+    try { require('../store-writer.js').storeWriter().durable(REQUESTS_FILE, { press: true, answer: (ok) => { asked = true; said(ok === true); } }); } catch { if (!asked) said(false); }
   }
   function saveRequests() {
     // the closed ones keep a short tail (the CLI's after-the-fact question), the open ones all
@@ -12612,7 +12612,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
       // LANDED (bounded) first; a FAILED write (the storage refused it) is the cure's road — the row put back (the writer's retry then
       // writes what memory holds), the vault entry kept, not_written said; a write HELD past the bound is not a failed one: nothing put
       // back, the answer says it finishes by itself
-      const landed = act.saved && await registryKept();   // row B-10dd: beside the loop
+      const landed = act.saved && await registryKept({ press: true });   // row B-10dd: beside the loop
       const failed = !landed && (() => { const nd = typeof writerOf().whyNotDurable === 'function' ? writerOf().whyNotDurable(storeKey) : null; return !!(nd && nd.why === 'failed'); })() && p.proxy === act.now && p.proxyCredential === r.name;   // (never over what the person set meanwhile)
       if (failed) { p.proxy = was.proxy; p.proxyCredential = was.proxyCredential; save(); notify(); log.warn?.(`[browser] ${p.id}: its proxy's password is in the vault, but the profiles store could not be written — it still holds the password`); return { ok: false, code: 'not_written', credential: r.name, error: `"${p.label}"'s proxy login is saved in the vault, but the profiles store could not be written — it still holds the password; press «Move the password to the vault» again` }; }
       notify();

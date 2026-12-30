@@ -668,7 +668,7 @@ console.log('§13 a typed number is saved on Enter / blur only, its row says «N
   ok(gateOf(/bindNumberField\(input, \{/.test(ui)) && gateOf(/onTyping: \(typed\) => this\._markTyped\(path, typed\)/.test(ui)) && gateOf(/if \(\(schema\.type === 'number' && !schema\.slider && !schema\.store\) \|\| schema\.serverVerdict\) controlWrap\.appendChild\(this\._saveMark\(path\)\);/.test(ui)) && verdictOf(/saveMarkWords\(st, t, \{ inForce, refused: /.test(ui)),
     'R3 wiring: the Settings number field is bound by bindNumberField (its typing marks the row), and every number row carries the save mark (+ a row the server may refuse — the exit check, 主开发 17:04Z: its refusal is said there)');
   const per = read('src/routes/persistence.js');
-  ok(gateOf(/writeSettings\(data, answerSettings\(res, \(spend\) => \(\{ success: true, \.\.\.\(spend \? \{ spend \} : \{\}\), \.\.\.\(refused \? \{ refused \} : \{\}\) \}\)\)\);/.test(per)) && gateOf(/broadcast\(\{ type: 'settings-updated', settings: data, \.\.\.\(spend \? \{ spend \} : \{\}\) \}\);/.test(per))
+  ok(gateOf(/writeSettings\(data, answerSettings\(res, \(spend\) => \(\{ success: true, \.\.\.\(spend \? \{ spend \} : \{\}\), \.\.\.\(refused \? \{ refused \} : \{\}\) \}\)\), \{ press: true \}\);/.test(per)) && gateOf(/broadcast\(\{ type: 'settings-updated', settings: data, \.\.\.\(spend \? \{ spend \} : \{\}\) \}\);/.test(per))
     && verdictOf(/this\.settings\.applyRemote\(msg\.settings, \{ spend: msg\.spend \|\| null \}\);/.test(read('src/lib/app.js'))),
     'r2 wiring: the ONE settings writer computes the in-force `spend` once — the POST echoes it AND the settings-updated broadcast carries it to every tab');
 }

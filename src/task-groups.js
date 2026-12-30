@@ -820,7 +820,7 @@ class TaskGroupManager {
    *  far (false: a write failed, is still queued at the writer's bound, or the exit left it — said by the writer); the loop
    *  never waits. `answer(saved)` — the route's answer on the writer's SYNCHRONOUS road (the U4/U5 cure): called inside the
    *  writer's own settle, so an answer still waiting when the hub stops goes out inside the exit's flush */
-  persisted(answer = null) { try { return this._writer().durable(this._file, { timeoutMs: 20000, answer }).catch(() => false); } catch { if (answer) { try { answer(false); } catch { } } return Promise.resolve(false); } }   // 20 s: under the CLI's 30 s write budget (src/cli-call.js), so a stalled mount answers «notOnDisk» in time, never «no answer»
+  persisted(answer = null, { press = false } = {}) { try { return this._writer().durable(this._file, { timeoutMs: 20000, answer, press }).catch(() => false); } catch { if (answer) { try { answer(false); } catch { } } return Promise.resolve(false); } }   // 20 s: under the CLI's 30 s write budget (src/cli-call.js), so a stalled mount answers «notOnDisk» in time, never «no answer»
   /** THE STORE'S SAVE GOES THROUGH THE STORE WRITER (lane lg-store-writes, B-0248 U5): task-groups.json (every group's record,
    *  its backlog and Activity log, pretty-printed) was written whole — temp + rename — on the main thread at every progress
    *  note, bind and update (6.6 s of holds in five hours on the production hub, 3.1 s the longest). Now its bytes are handed

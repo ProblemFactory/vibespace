@@ -208,8 +208,8 @@ console.log('E. r3763 REQUIRED 3 — the door\'s answer goes out inside the exit
   hush(() => { W.beginExit(); W.exitFlush(); });
   const atExit = res.sent;   // read in the SAME synchronous run as the exit's flush (no turn of the loop between)
   ok(before === null && !!atExit && res.statusCode === 200, 'E1 a person\'s rename pressed as the hub stops (a save that rides the writer): its reply is SENT inside the exit\'s flush (the writer\'s own answer road), never lost to a promise\'s then', { before, atExit, code: res.statusCode });
-  const cutA = "    accounts.persisted((ok) => {\n      try { require('../store-writer.js').identityAtExit(res); } catch { }";
-  const AURy = MUT.load('src/server/account-usage-routes.js', anchored(AURSRC, cutA, "    Promise.resolve(accounts.persisted()).then((ok) => {\n      try { require('../store-writer.js').identityAtExit(res); } catch { }", 'promise-road'), 'promise-road');
+  const cutA = "    accounts.persisted(answer, require('../store-writer.js').pageWait(res));";
+  const AURy = MUT.load('src/server/account-usage-routes.js', anchored(AURSRC, cutA, "    Promise.resolve(accounts.persisted()).then(answer);", 'promise-road'), 'promise-road');
   const dy = dirOf('e1y'), Wy = mkW(), amy = hush(() => new AccountManager({ dataDir: dy, storeWriter: Wy })), mwy = AURy ? doorOf(AURy, amy) : null;
   const yid = hush(() => amy.add({ name: 'At the stop', key: KEY('u') })).id;
   SAND.hold('accounts.json', 200);

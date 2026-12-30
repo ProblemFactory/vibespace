@@ -739,7 +739,8 @@ function openCreateDialog(app, onDone) {
     }
     const task = { cmd: { argv: ['sh', '-c', f.cmd.value], cwd: f.cwd.value || undefined }, restart: 'on-failure' };
     const body2 = { kind: schedule ? 'cron' : kind, name: f.name.value || 'job', context: f.ctx.value ? { payload: f.ctx.value } : null, access: { view: 'group', control: 'session' }, ...(schedule ? { schedule, action: { type: 'spawn-task', task } } : task) };
-    const r = await fetchJson('/api/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body2) });
+    okBtn.disabled = true;   // one press is one job (row B-574d (c), 主开发 r19493): while the storage held the answer, a second press made a second one
+    let r = null; try { r = await fetchJson('/api/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body2) }); } finally { okBtn.disabled = false; }
     if (r?.error && r.code === 'memory-budget' && r.budget) r.error = budgetRefusalPersonWords(r.budget, t, { create: true });   // B-b14a: nothing was created
     if (r?.error && r.code === 'time-passed') r.error = t('Not created: that time has already passed. Give a time to come.');   // B-f576
     if (r?.error && r.code === 'no-identity') r.error = t('Not started: this machine does not tell VibeSpace when a program started, and without that VibeSpace could not stop this job safely. Nothing was started — run the job on a machine that does (any Linux machine does).');   // B-8e39 (r11752 M4): created, never started — what is missing, what to do

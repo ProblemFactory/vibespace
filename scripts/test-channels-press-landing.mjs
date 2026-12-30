@@ -138,7 +138,7 @@ const labelWorld = async (Mod, W) => {
 {
   // L-RED — the old synchronous flush planted back: the label answers before the loop's timer (the loop held for the bound)
   const OLD = MUT.load('src/server/channels-attention.js', anchored(ATSRC,
-    "    try { const pr = W.durable(FILE, { ...(Number.isFinite(bound) && bound > 0 ? { timeoutMs: bound } : {}), answer: end }); if (pr && typeof pr.then === 'function') pr.then(end, () => end(false)); } catch { end(false); }",
+    "    try { const pr = W.durable(FILE, { ...(Number.isFinite(bound) && bound > 0 ? { timeoutMs: bound } : {}), press: true, answer: end }); if (pr && typeof pr.then === 'function') pr.then(end, () => end(false)); } catch { end(false); }",
     `   ${MARK('L')} { const r = W.flushSync([FILE]); end(!!r && !r.deferred && !(r.left || []).some((x) => x && x.file === FILE)); }`, 'the label\'s old synchronous flush'), 'label-old-flush');
   const W = mkW(600), L = await labelWorld(OLD, W);
   SAND.clearApplied('decision-examples.json');

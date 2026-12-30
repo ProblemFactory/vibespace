@@ -960,7 +960,7 @@ console.log('⑤ B-0248: the list\'s write is the store writer\'s (off the loop)
   };
   const B = await durScene(UT);
   ok(B.early === null && B.answered === true && B.onDisk, '⑤b DURABLE BEFORE THE ANSWER: persisted() does not answer while the writer holds the write, and answers true once the ask is ON DISK', B);
-  const Rx = MJ.load('src/user-todos.js', anchored(SRC5, '    try { return Promise.resolve(this._W().durable(this._file, { timeoutMs: PERSIST_BOUND_MS, answer })).catch(() => false); }\n    catch { if (answer) { try { answer(false); } catch { } } return Promise.resolve(false); }\n', '    if (answer) answer(true); return Promise.resolve(true);\n', 'persisted answering at once'), 'b0248-persisted');
+  const Rx = MJ.load('src/user-todos.js', anchored(SRC5, '    try { return Promise.resolve(this._W().durable(this._file, { timeoutMs: PERSIST_BOUND_MS, answer, press })).catch(() => false); }\n    catch { if (answer) { try { answer(false); } catch { } } return Promise.resolve(false); }\n', '    if (answer) answer(true); return Promise.resolve(true);\n', 'persisted answering at once'), 'b0248-persisted');
   const BX = await durScene(Rx);
   ok(BX.early === true && !BX.earlyOnDisk, '⑤b RED control (persisted answers at once): «on disk» is answered while the ask is in memory only (red)', BX);
   // (c) A FAILED WRITE IS SAID: a writer whose write fails — persisted() answers false; the routes answer by the code; a reply
@@ -987,7 +987,7 @@ console.log('⑤ B-0248: the list\'s write is the store writer\'s (off the loop)
     // r3658: ONE reply on the writer's synchronous road — given by persisted's `answer` (inside the exit's flush at a stop), never twice
     let calls = 0; const r4 = resOf(); r4.json = (b) => { calls++; r4.body = b; r4.headersSent = true; return r4; };
     await RR.answerDurableOf({ persisted: (answer) => { answer(true); return Promise.resolve(true); } })(r4, { ok: true });
-    ok(calls === 1 && r4.body.ok === true && UT.PERSIST_BOUND_MS === 20000 && /durable\(this\._file, \{ timeoutMs: PERSIST_BOUND_MS, answer \}\)/.test(SRC5), '⑤c the reply is ONE, given on the writer\'s own answer road (persisted\'s callback), and persisted() is bounded at 20 s, under the CLI\'s 30 s write budget', { calls, bound: UT.PERSIST_BOUND_MS });
+    ok(calls === 1 && r4.body.ok === true && UT.PERSIST_BOUND_MS === 20000 && /durable\(this\._file, \{ timeoutMs: PERSIST_BOUND_MS, answer, press \}\)/.test(SRC5), '⑤c the reply is ONE, given on the writer\'s own answer road (persisted\'s callback), and persisted() is bounded at 20 s, under the CLI\'s 30 s write budget', { calls, bound: UT.PERSIST_BOUND_MS });
   }
   // (e) r3658's MUST: whenWritten() keeps the release's contract — settled only once ON DISK. A boot finds the last run's set-aside
   // intent (no live list, the kept copy beside it): it files the notice naming the copy and drops the intent only once the list
@@ -1057,7 +1057,7 @@ console.log('⑤ B-0248: the list\'s write is the store writer\'s (off the loop)
     const RELEASE_PRESS = "const item = userTodos.setStatus(req.params.id, req.body?.status, 'user', { pressed: press }); res.json({ success: true, item }); }";
     ok(!doors(SJ.replace(/const item = userTodos\.setStatus\(req\.params\.id, req\.body\?\.status, 'user', \{ pressed: press, shown: req\.body\?\.shown \}\); require[^\n]*/, RELEASE_PRESS), RT, ST), '⑤d RED control (the release\'s press, answered before the disk): the doors\' pin is red');
     const TQ = read('src/lib/browser-takeover-queue.js'), RC = read('src/lib/reset-credit-dialog.js');
-    const pagePins = (act) => (act.match(/code === 'todos-not-on-disk'/g) || []).length === 4 && /r\.written === false/.test(act) && /code === 'todos-not-on-disk'/.test(PAN) && /r\.written === false/.test(TQ) && /r && r\.code === 'todos-not-on-disk'\) showToast\(t\(/.test(RC) && [ZH, JA].every((dd) => dd.includes('\n  ' + JSON.stringify(K) + ': '));
+    const pagePins = (act) => (act.match(/code === 'todos-not-on-disk'/g) || []).length === 4 && /r\.written === false/.test(act) && /code === 'todos-not-on-disk'/.test(PAN) && /r\.written === false/.test(TQ) && /r && r\.code === 'todos-not-on-disk'\) sayTodosNotSaved\(r\)/.test(RC) && [ZH, JA].every((dd) => dd.includes('\n  ' + JSON.stringify(K) + ': '));
     ok(pagePins(ACT), '⑤d the page words the code (the status press, «Mark all read» and its Undo, the bulk dismiss, a sent reply; r3658: the takeover\'s reply and the reset-credit dialog\'s press) in its language — zh and ja');
     ok(!pagePins(ACT.replace(/r\.written === false/g, 'false')), '⑤d RED control (a sent reply\'s written: false unread): the page pin is red');
   }

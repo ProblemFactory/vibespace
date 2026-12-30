@@ -2385,10 +2385,31 @@ export function grantHalfWords(half, kept = null) {
 export function halfStands(r) { return !!r && r.code === 'not_written' && (r.grantHalf === 'taken' || r.grantHalf === 'both'); }
 /** row B-e5ba: the hub's word in the place of an answer that waits for the drive with the data (src/server/data-drive.js) */
 export function driveAwayWords() { return t("The drive that holds VibeSpace's data does not answer. Try again when it does."); }
+/** row B-574d (c), 主开发 r19493: THE ONE SENTENCE OF A PRESS THAT IS NOT ON THE DISK BECAUSE THE DRIVE SAYS NOTHING. The hub ends the wait of a press within seconds then (src/store-writer.js) and says why
+ *  beside its door's own answer (`drive: 'silent'`, src/server/data-drive.js actWord). Whatever the door, one of two things is true: the change holds here and is written when the drive answers, or
+ *  nothing was changed. A door whose words say more than that (what a restart brings back, which half stands) keeps them. */
+export function keptHereWords() { return t("Done here, but not saved yet: the drive that holds VibeSpace's data does not answer. It is saved when it does; a restart of VibeSpace before then undoes it."); }
+export function notSavedWords() { return t("Not saved: the drive that holds VibeSpace's data does not answer. Try again when it does."); }
+let keptToast = null;
+/** …as a toast: ten presses in a row say it once, as long as it stands there */
+export function sayKeptHere() { if (keptToast && keptToast.isConnected) return true; try { keptToast = showToast(keptHereWords(), { type: 'warn', duration: 12000 }); } catch { /* no page to say it on */ } return true; }
+/** an act of the For-you list, made and not on the disk (`todos-not-on-disk`, B-0248) */
+export function sayTodosNotSaved(r) { if (r && r.drive === 'silent') return sayKeptHere(); showToast(t('The change is made, but it is not saved to disk yet: the storage is slow or failing. It is written when the storage can; a restart before then loses it.'), { type: 'warn', duration: 12000 }); return true; }
+/** what a refusal says where the drive is why, or null: its own words */
+function silentWords(b) {
+  if (!b || b.drive !== 'silent' || !b.error || b.grantKept || b.grantHalf === 'both') return null;
+  if (b.notKept === true || b.grantHalf === 'given' || b.code === 'settings_not_written' || b.code === 'host-key-not-durable') return notSavedWords();
+  return b.grantHalf === 'taken' || b.kept === true || b.code === 'todos-not-on-disk' || (b.notOnDisk === true && (!b.code || b.code === 'not-durable')) ? keptHereWords() : null;   // (a code of its own: that door refused, and says what stands: an API card's Approve ran nothing)
+}
+/** THE ACT STANDS, and only its landing is missing: its door says so by `kept`, or answers it as made and not on the disk. Then it is no failure of the act, whatever the status: «Could not remove it — done here …» said both. → what the
+ *  caller goes on with (the answer without its `error`; the sentence is a toast), or null: a refusal */
+function standsHere(b) { if (!b || typeof b !== 'object' || !b.error || b.notKept === true || (b.kept !== true && !(b.notOnDisk === true && (b.success === true || b.ok === true)))) return null; const { error, said, ...rest } = b; return rest; }
 /** row B-fa62: A PERSON'S READ REFUSED (src/routes/vault.js personVerdict, src/write-origin.js ownerPageWhy), in the page's words and never in the hub's own for programs. Put round the answer of a READ, where it is asked, and of nothing else: the
  *  same codes refuse a press too, and of a press this sentence is not true → that answer with `error` in the page's words (the hub's kept as `said`) · any other as it came */
 export function readAnswer(r) { return r && (r.code === 'cross_site' || r.code === 'human_only' || r.code === 'owner_only') ? { ...r, said: r.error, error: t('VibeSpace answers this only to you, on its own page; this request was refused') } : r; }
 function refusalWords(body) {
+  const sw = body && typeof body === 'object' ? silentWords(body) : null;
+  if (sw) return { ...body, said: body.error, error: sw };
   const gw = body && typeof body === 'object' && (body.code === 'not_written' || body.grantKept) ? grantHalfWords(body.grantHalf, body.grantKept) : null;
   if (gw) return { ...body, said: body.error, error: gw };
   if (body && typeof body === 'object' && body.code === 'storage_drive_away') return { ...body, said: body.error, error: driveAwayWords() };   // row B-e5ba: the hub's word in the place of an answer that waits for the drive (src/server/data-drive.js)
@@ -2414,6 +2435,9 @@ export { HELD_CODE_RE, HELD_GENERIC };   // the census reads the pattern and the
  *  import button) asks it too. → whether it was said */
 export function sayNotOnDisk(body) {
   if (!body || typeof body !== 'object' || body.notOnDisk !== true) return false;
+  if (body.notKept === true || (body.error && body.code && !/^(?:not-durable|finishes-on-landing|[a-z-]+-not-on-disk)$/.test(body.code))) return false;   // nothing holds it (a sign-in that did not reach the disk), or its door refused by a code of its own (an API card whose Approve ran nothing): its own line says so, and this one said that it stays in memory (row B-574d (c))
+  if (body.what === 'account-removed') { try { showToast(t("Removed here, but not saved yet: the storage is slow or does not answer. If VibeSpace restarts before it is saved, the account is in the list again, without its sign-in. Remove it again then."), { type: 'error', duration: 12000 }); } catch { } return true; }
+  if (body.drive === 'silent' && (!body.code || /^(finishes-on-landing|not-durable)$/.test(body.code))) return body.error && !standsHere(body) ? true : sayKeptHere();   // the drive is why: the one sentence, which a refusal's `error` has there already (`silentWords`); a code of another act keeps its own below
   // by its CODE (lane lg-store-writes, the moved2 cure 2): an act whose step that cannot be undone RIDES the landing (a removal's
   // files, an answer the job hears) — saved here, it finishes by itself when the storage answers
   if (body.code === 'finishes-on-landing') { try { showToast(t('Saved here — it finishes by itself when the storage answers (it is slow or failing). A restart before then undoes it.'), { type: 'error', duration: 12000 }); } catch { } return true; }
@@ -2443,13 +2467,32 @@ export function askInit(opts) {
   return byItself === true ? { ...rest, headers: { ...(rest.headers || {}), [BY_ITSELF_HEADER]: '1' } } : rest;
 }
 
+/** row B-574d (c), 主开发 r19425: AN ACT ON AN ACCOUNT KEEPS ITS WHOLE WAIT FOR THE DISK, for the vendor's code of a sign-in works once and a quick «no» would cost the whole sign-in. So the page says what it waits for,
+ *  as the start of a conversation does: past three seconds it asks the hub whether the drive is silent (answered from memory; the ask itself has the hub look), and a line stands there till the act is answered. Not for
+ *  what the page asks by itself. → the same promise */
+const DISK_KEEPS_IT = /^\/api\/accounts(?:[/?]|$)/, STILL_WAITS_MS = 3000; let waitLine = null, waitN = 0;   // (one line, however many of them wait)
+function whileItWaits(url, opts, going) {
+  if (!opts || !opts.method || opts.method === 'GET' || opts.byItself || !DISK_KEEPS_IT.test(String(url))) return going;
+  let over = false, mine = false, timer = null;
+  const lookAgain = async () => {
+    let v = null; try { v = await (await fetch('/api/data-drive')).json(); } catch { /* asked again */ }
+    if (over) return;
+    if (v && v.silent) { mine = true; waitN++; if (!waitLine) waitLine = showToast(t("Waiting for the drive that holds VibeSpace's data: it does not answer. This goes on when it does."), { type: 'warn', pinned: true }); }
+    else timer = setTimeout(lookAgain, STILL_WAITS_MS);
+  };
+  timer = setTimeout(lookAgain, STILL_WAITS_MS);
+  const end = () => { over = true; clearTimeout(timer); if (mine && --waitN === 0 && waitLine) { waitLine.remove(); waitLine = null; } };
+  going.then(end, end);
+  return going;
+}
+
 /** Fetch JSON with silent error handling. Returns null on failure. */
 export async function fetchJson(url, opts) {
   try {
-    const res = await fetch(url, askInit(opts));
+    const res = await whileItWaits(url, opts, fetch(url, askInit(opts)));
     const body = refusalWords(await res.json());
     sayNotOnDisk(body);
-    return body;
+    return body && body.notOnDisk === true ? standsHere(body) || body : body;
   } catch { return null; }
 }
 
@@ -2484,11 +2527,12 @@ export function sessionMatchesFilter(s, f) {
  *  Reads that legitimately tolerate absence keep fetchJson. */
 export async function api(url, opts) {
   let res;
-  try { res = await fetch(url, askInit(opts)); }
+  try { res = await whileItWaits(url, opts, fetch(url, askInit(opts))); }
   catch { throw new Error('Server unreachable — check your connection and retry'); }
   let body = null;
   try { body = refusalWords(await res.json()); } catch { body = null; }
   const named = body && typeof body === 'object' && typeof body.code === 'string' ? { code: body.code } : {};   // the refusal's own name goes with its words (a caller tells a machine's «no» from a machine that did not answer)
+  const here = standsHere(body); if (here) { sayNotOnDisk({ ...here, code: 'not-durable', notOnDisk: true }); return here; }   // made, and not on the disk yet: said, and the caller goes on (row B-574d (c))
   if (!res.ok) throw Object.assign(new Error(body?.error || `${res.status} ${res.statusText || 'request failed'}`), named);
   if (body && typeof body === 'object' && body.error) throw Object.assign(new Error(String(body.error)), named);
   sayNotOnDisk(body);

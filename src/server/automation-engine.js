@@ -528,7 +528,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   /** A PERSON'S ACT, just made: the answer of the request it came by waits for the disk (GS.note; none asks: nobody waits). `gives` / `takes`: what it does to the list that the DISK has, so an act asked twice waits as well */
   function heard({ gives = false, takes = false }) { const act = { seq, gives, takes, back: false, hear }; if (GS.note(act)) asked.add(act); }
   /** WHOEVER ASKED FOR `acts` HEARS WHAT STANDS OF THEM, once, inside the writer's own settle (the grants store's words: hearActs) */
-  function hear(acts, answer) {
+  function hear(acts, answer, { press = false } = {}) {
     let over = false;
     const end = (ok) => {
       if (over) return; over = true;
@@ -538,7 +538,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       const gives = lost.some((a) => a.gives), takes = lost.some((a) => a.takes && (!ok || a.back));   // (taken back by another one's bound, and written since without what it gave: the half that takes away stands)
       answer(gives || takes ? { ok: false, half: gives && takes ? 'both' : gives ? 'given' : 'taken', why: (w && (w.code || w.why)) || null } : { ok: true });
     };
-    try { W().durable(FILE, { answer: end }); } catch { end(false); }
+    try { W().durable(FILE, { answer: end, press }); } catch { end(false); }
   }
   /** the list as it stands now is on the disk → null, or why it is not (a code), within the writer's bound for a person */
   async function notOnDisk(file = FILE) {

@@ -40,7 +40,7 @@ function watch({ verdict = async () => ({ state: 'local' }), writer = null, Mod 
 }
 {
   const { w, c, told, asks, from } = watch(); w.start(); await turn(); await c.go(60e3);
-  ok(asks.length === 7 && new Set(asks).size === 7 && told.length === 0 && J(w.view()) === J({ away: null, unsaved: null, waiting: null, back: null, net: false }), 'all is well: a look every ten seconds, each for a name nobody asked before, and nobody is told anything', { asks: asks.length, told });
+  ok(asks.length === 7 && new Set(asks).size === 7 && told.length === 0 && J({ ...w.view(), run: typeof w.view().run }) === J({ away: null, unsaved: null, waiting: null, back: null, net: false, run: 'string' }), 'all is well: a look every ten seconds, each for a name nobody asked before, and nobody is told anything', { asks: asks.length, told });
   const g = gate(); let sent = 0; from(() => { sent++; return g.p.then(NOT_THERE); }); await c.go(10e3); const since = c.wall; await c.go(19e3); const early = told.length; await c.go(1e3);
   ok(early === 0 && told.length === 1 && told[0].away.since === since && sent === 1, 'a look without an answer: after twenty seconds the pages are told, from the instant it was sent', { early, told, since });
   await c.go(30 * 60e3); ok(sent === 1 && told.length === 1, 'half an hour on: still that one look, and nobody was told a second time', { sent, told: told.length });

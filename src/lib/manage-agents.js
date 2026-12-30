@@ -49,7 +49,7 @@ import { openResetCreditDialog } from './reset-credit-dialog.js'; // THE one con
 // a rejected candidate is NAMED here rather than silently missing.
 import { oraclesFor, rejectedFor, blockingRejectionsFor } from '../local-oracles.js';
 import { overageChip, spendControlChip, creditsChipHtml, creditsState, bucketView, unconfirmedText, resetInstantText, guessText, capRing, readingCaps, NO5H_RINGS } from './usage-source.js';
-import { wallWords, groupWalls, staleLaneAge, markT, markTryRowWords, claimTestWords, refreshAnswerWords, broughtNothingNew, refreshUnsavedWords } from './account-wall-words.js'; // PURE (lane account-reset-door): the pool's cause in a person's words, one sentence per cause
+import { wallWords, groupWalls, staleLaneAge, markT, markTryRowWords, claimTestWords, refreshAnswerWords, broughtNothingNew, refreshUnsavedWords, notOnDiskWords } from './account-wall-words.js'; // PURE (lane account-reset-door): the pool's cause in a person's words, one sentence per cause
 import * as quotaModel from '../quota-model.js'; // PURE: the display verdict every bucket below is drawn by (windowDisplay — lane reset-unproven)
 import { ETA_MIN_MS, accountResetEta, bucketEta, bucketMayNameDeadline, bucketResetMs, fullEta } from './usage-eta.js'; // the ONE compact reset countdown (PURE, 2026-09-14) + the per-account full form (2026-09-15)
 import { THRESH, unplaceableSaid } from '../account-pool-auto.js'; // the pool's own hard bars = what "spent" means for the per-account countdown (PURE)
@@ -77,6 +77,9 @@ import { rowActionsFold } from './row-fold-model.js'; // PURE (lane phone-roster
 import { startSaid } from '../browser-fact.js'; // r15311 (2): a start whose time ran out, in the page's language
 import { FOLDED } from './bar-fold.js'; // the fold's ONE class (the chrome bars wear it too)
 import { oneAfterAnother } from '../pool-terminal-move.js'; // B-ca30 (主开发 r13588 small 2): a press's handed restarts, one after another
+/** A sign-in that is watched for is asked after ONE question at a time (an answer may wait a minute for the disk), and what was not kept is said once; it goes on asking, for the next one may be kept (row B-574d (c)).
+ *  → look(ask): the answer, or null while one is out */
+const oneLook = () => { let out = false, said = false; return async (ask) => { if (out) return null; out = true; try { const r = await ask(); if (r && r.notKept === true && r.error && !said) { said = true; showToast(r.error, { type: 'error', duration: 12000 }); } return r; } finally { out = false; } }; };
 
 // THE ROW'S FOLD FOLLOWS THE VIEWPORT TIER (lane phone-roster-fold — nightly380, B-7671: the Codex row's Re-check · Log in ·
 // Update · Rules & checks drew 362 px in a 352 px phone section). Every status row that holds buttons is handed here with the
@@ -1506,7 +1509,7 @@ export function installManageAgents(App, ctx = {}) {
     this.openSignInTerminal(undefined, { initialCommand: created.loginCmd });
     showToast(t('A terminal opened — sign in with the account you want to add. Your other logins are untouched; VibeSpace captures it automatically.'), { duration: 6000 });
     // Poll finalize until the creds file appears (or give up after ~5 min).
-    let tries = 0;
+    let tries = 0; const look = oneLook();
     const iv = setInterval(async () => {
       // GIVING UP MUST BE SAID (静默失能零容忍): the user was promised
       // "VibeSpace captures it automatically", so a login finished after
@@ -1520,7 +1523,7 @@ export function installManageAgents(App, ctx = {}) {
         return;
       }
       try {
-        const r = await fetchJson(`/api/accounts/subscription/${encodeURIComponent(created.id)}/finalize`, { method: 'POST' });
+        const r = await look(() => fetchJson(`/api/accounts/subscription/${encodeURIComponent(created.id)}/finalize`, { method: 'POST' }));
         if (r?.loggedIn) {
           clearInterval(iv);
           // r2928 (4): a merge whose guard STOOD says so in plain words — what is there stands, the new sign-in is kept beside it
@@ -1549,7 +1552,7 @@ export function installManageAgents(App, ctx = {}) {
     if (!r?.loginCmd) { showToast(r?.error || t('Could not start'), { type: 'error' }); return; }
     this.openSignInTerminal(undefined, { initialCommand: r.loginCmd });
     showToast(t('A terminal opened — pick “Anthropic Console account” and sign in. Your subscription login stays intact.'), { duration: 6000 });
-    let tries = 0;
+    let tries = 0; const look = oneLook();
     const iv = setInterval(async () => {
       if (++tries > 100) { // one final capture attempt, then SAY we stopped
         clearInterval(iv);
@@ -1559,7 +1562,7 @@ export function installManageAgents(App, ctx = {}) {
         return;
       }
       try {
-        const c = await fetchJson(`/api/accounts/console-login/${encodeURIComponent(r.id)}/capture`, { method: 'POST' });
+        const c = await look(() => fetchJson(`/api/accounts/console-login/${encodeURIComponent(r.id)}/capture`, { method: 'POST' }));
         if (c?.captured) { clearInterval(iv); showToast(t('✓ Added {name}', { name: c.account?.name || t('Console account') })); }
       } catch { /* keep polling */ }
     }, 3000);
@@ -1657,7 +1660,7 @@ export function installManageAgents(App, ctx = {}) {
   // Poll an isolated-home login's finalize until the CLI wrote its login (5 min), then SAY the outcome.
   _watchHomeLogin(id, { again = false } = {}) {
     const said = (name) => showToast(again ? t('✓ Signed in as {name}', { name: name || '' }) : t('✓ Added {name}', { name: name || t('account') }));
-    const fin = () => fetchJson(`/api/accounts/home-subscription/${encodeURIComponent(id)}/finalize`, { method: 'POST' });
+    const fin = () => fetchJson(`/api/accounts/home-subscription/${encodeURIComponent(id)}/finalize`, { method: 'POST' }), look = oneLook();
     let tries = 0;
     const iv = setInterval(async () => {
       if (++tries > 100) { // one final finalize attempt, then SAY we stopped
@@ -1668,7 +1671,7 @@ export function installManageAgents(App, ctx = {}) {
         return;
       }
       try {
-        const r = await fin();
+        const r = await look(fin);
         if (r?.loggedIn) { clearInterval(iv); said(r.name); }
       } catch { /* keep polling */ }
     }, 3000);
@@ -1958,7 +1961,7 @@ export function installManageAgents(App, ctx = {}) {
     const baseline = r.baselineAttempt || null;
     this.openSignInTerminal(undefined, { initialCommand: r.loginCmd });
     showToast(t('A terminal opened — sign in as “{name}”. Only this account’s login is refreshed; every other login is untouched.', { name: a?.name || '' }), { duration: 6000 });
-    let tries = 0;
+    let tries = 0; const look = oneLook();
     const iv = setInterval(async () => {
       if (++tries > 100) {
         clearInterval(iv);
@@ -1966,7 +1969,7 @@ export function installManageAgents(App, ctx = {}) {
         return;
       }
       try {
-        const fin = await fetchJson(`/api/accounts/${encodeURIComponent(id)}/relogin-finalize`, { method: 'POST' });
+        const fin = await look(() => fetchJson(`/api/accounts/${encodeURIComponent(id)}/relogin-finalize`, { method: 'POST' }));
         const freshAttempt = fin?.loginAttempt && fin.loginAttempt !== baseline;
         if (fin?.outcome === 'same' && (freshAttempt || !baseline)) {
           clearInterval(iv);
@@ -4883,7 +4886,9 @@ export function installManageAgents(App, ctx = {}) {
           .catch(() => null)
           .then((r) => {
             markTryAnswering.delete(target);
-            if (act === 'undo') {   // 主开发 r8829 (1): nothing left is said plainly — never «try again»
+            const disk = notOnDiskWords(r, { t });   // row B-574d (c), 主开发 r19493: a 503 that carries `ok: true` said «withdrawn» (and the Dismiss nothing): the mark is off here, and a restart before it is written brings it back
+            if (disk && act !== 'retry') showToast(disk, { type: 'error', duration: 12000 });
+            else if (act === 'undo') {   // 主开发 r8829 (1): nothing left is said plainly — never «try again»
               if (r && r.ok && r.nothing) showToast(t('Nothing is left of your reset mark on {name}: the account shows its latest reading.', { name: nm }));
               else if (r && r.ok) showToast(t('Your reset mark on {name} is withdrawn: the account shows its latest reading.', { name: nm }));
               else showToast(t('Your reset mark on {name} could not be undone now — try again.', { name: nm }), { type: 'error' });

@@ -15,7 +15,7 @@
 // message; the request stays open).
 import { t, tc } from './i18n.js';
 import { techFold } from './plain-words.js';   // r3261: where a damaged queue's bytes are kept — in the fold, never on the face
-import { fetchJson, showToast, showInputDialog } from './utils.js';
+import { fetchJson, showToast, showInputDialog, keptHereWords } from './utils.js';
 import { agoText } from './user-todos-row.js';
 import { waitingCount } from '../browser-takeover-request.js';
 
@@ -55,7 +55,7 @@ export async function replyToTakeover(app, req) {
   const text = await showInputDialog({ title: t('Reply to the agent'), label: t('The agent asks you: {words}', { words: req.text }), placeholder: t('One line — the agent reads it as your message'), confirmText: t('Send') });
   if (text == null || !String(text).trim()) return false;
   const r = await fetchJson(`/api/user-todos/${encodeURIComponent(req.itemId)}/reply`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: String(text).trim() }) });
-  if (r && r.ok) { if (r.written === false) showToast(`${t('Reply sent')}. ${t('The change is made, but it is not saved to disk yet: the storage is slow or failing. It is written when the storage can; a restart before then loses it.')}`, { type: 'warn', duration: 12000 }); else showToast(t('Reply sent')); return true; }   // B-0248 (r3658): a sent reply whose resolve is not on disk yet says so
+  if (r && r.ok) { if (r.written === false) showToast(`${t('Reply sent')}. ${r.drive === 'silent' ? keptHereWords() : t('The change is made, but it is not saved to disk yet: the storage is slow or failing. It is written when the storage can; a restart before then loses it.')}`, { type: 'warn', duration: 12000 }); else showToast(t('Reply sent')); return true; }   // B-0248 (r3658): a sent reply whose resolve is not on disk yet says so
   showToast(t('Could not reply: {why}', { why: (r && r.error) || t('server unreachable') }), { type: 'error' });
   return false;
 }

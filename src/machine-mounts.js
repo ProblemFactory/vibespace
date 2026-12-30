@@ -407,7 +407,7 @@ class MachineMounts {
    *  starts at its FIRST landing — taken here, from THIS store's own writer, when the bound is still empty — and is reused by the
    *  second; never before an awaited teardown). A landing that fails or meets the bound is the writer's own line and stays owed —
    *  nothing thrown, as the release (a mount's change never failed its act on the file). → Promise<boolean> */
-  _landed({ bound = null } = {}) {
+  _landed({ bound = null, press = false } = {}) {   // `press`: a page waits for it, and only as long as the drive answers (src/store-writer.js); a pull keeps its whole bound, for it goes up behind its record
     try {
       if (!this._hold.writable('a machine-mounts.json write')) return Promise.resolve(false);
       const W = this._writer();
@@ -415,7 +415,7 @@ class MachineMounts {
       const dl = bound ? (bound.deadline != null ? bound.deadline : (bound.deadline = W.flushDeadline())) : W.flushDeadline();
       const ms = dl - W.flushDeadline(0);
       if (!(ms > 0)) return Promise.resolve(false);   // the bound already spent (a removal's teardown or its first landing took it): nothing waited, the write stays owed on the writer
-      return Promise.resolve(W.durable(this._file, { timeoutMs: ms })).catch(() => false);
+      return Promise.resolve(W.durable(this._file, { timeoutMs: ms, press })).catch(() => false);
     } catch { return Promise.resolve(false); }
   }
   _writer() { return this._storeWriter || require('./store-writer.js').storeWriter(); }
@@ -1124,7 +1124,7 @@ class MachineMounts {
     } else this._state.mounts.push(rec);
     made = true; if (act) act.recordId = id;   // (r12394 M3) the record is made: from here the failure road takes nothing back
     if (door) (this._doors || (this._doors = new Map())).set(id, Promise.resolve(door));
-    this._save({ now, why: again ? 'a push mount mounted again' : 'a push mount added' }); if (now) landed = await this._landed(); this._notify();   // B-574d S-mounts: awaited (the loop never held)
+    this._save({ now, why: again ? 'a push mount mounted again' : 'a push mount added' }); if (now) landed = await this._landed({ press: true }); this._notify();   // B-574d S-mounts: awaited (the loop never held)
     return { id, mountpoint: rec.mountpoint, os: osKind, method, via: tunnelPort ? 'tunnel' : 'public', ...(before && before.files ? { takenUp: before.files } : {}), ...(landed === false ? { notOnDisk: true } : {}), ...(pushSaid ? { unconfirmed: true, said: { code: pushSaid.code, params: pushSaid.params } } : method === 'net-use' && !drive ? { said: { code: 'push_drive_unknown', params: {} } } : {}) };   // r5954 THE MUST: a success names no failure (never `error`) — the page reads it as the success it is
     } catch (e) {
       // THE SECOND FOLLOW (主开发 r12394 M3): AFTER ITS RECORD IS MADE the failure road takes nothing back — a landing that missed its bound
@@ -1656,7 +1656,7 @@ class MachineMounts {
     if (rec.dir === 'push' && !rec.place) { const l = this._leftOn && this._leftOn.get(rec.hostId); if (l) l.at = 0; }   // 主开发 r18809 B: what it leaves there is looked for soon
     this._pushSaid?.delete(id);   // B-1754 follow: its row's own words go with it (its real path stays known: a chain of it still ending must see a record added again on that folder)
     let landed = true;   // (主开发 r12412 (c)) a landing that answered false is SAID (notOnDisk), never a silent «Unmounted»
-    this._save({ now, why: 'a mount removed' }); if (now) landed = await this._landed(); this._notify();   // B-574d S-mounts: awaited (the loop never held)
+    this._save({ now, why: 'a mount removed' }); if (now) landed = await this._landed({ press: true }); this._notify();   // B-574d S-mounts: awaited (the loop never held)
     if (rec.dir === 'pull') this._recheckPairs().catch(() => { });   // B-844b / B-6c4f: the record it held back may be free now
     // r3813: a push mount's machine side that could not be reached is SAID (its token is revoked, so the stale mount there opens nothing)
     const left = this._leaves && this._leaves.get(id); this._leaves?.delete(id);   // 主开发 r18809 B: files that stay on that machine, not uploaded

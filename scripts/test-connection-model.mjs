@@ -177,7 +177,7 @@ function fakeWriter({ landed = true } = {}) { const calls = []; return { calls, 
 function fakeWss() { const msgs = []; return { msgs, clients: new Set([{ readyState: 1, send: (m) => msgs.push(JSON.parse(m)) }]) }; }
 const STORE = read('src/server/connections-store.js');
 const syncWrites = (src) => (src.match(/\b(?:writeFileSync|renameSync|writeJsonAtomic|appendFileSync)\s*\(/g) || []).length;
-ok(syncWrites(STORE) === 0 && /W\(\)\.dirty\(FILE, \{ name: 'connections\.write'/.test(STORE) && /W\(\)\.durable\(FILE\)/.test(STORE), '⑤ the store writes only through the store writer (dirty, then its landing): no synchronous write of its own');
+ok(syncWrites(STORE) === 0 && /W\(\)\.dirty\(FILE, \{ name: 'connections\.write'/.test(STORE) && /W\(\)\.durable\(FILE, \{ press \}\)/.test(STORE), '⑤ the store writes only through the store writer (dirty, then its landing): no synchronous write of its own');
 ok(syncWrites(edit(STORE, "      W().dirty(FILE, {", "      fs.writeFileSync(FILE, docOf()); W().dirty(FILE, {", 'src/server/connections-store.js')) === 1, '⑤ RED: a synchronous write planted in a copy of the store is counted');
 const live = async () => {
   const W1 = fakeWriter(), wss = fakeWss(), gs = GS.create({ memory: true });

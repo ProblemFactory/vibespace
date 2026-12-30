@@ -204,6 +204,7 @@ registerWebdav(app, { tokens: mountTokens });
 const jsonBody = express.json({ limit: '50mb' }), OWN_BODY_RE = /^\/(?:proxy\/|sealed\/|svc\/|hook\/|api\/channels\/webhook\/[^/]+\/pair$|api\/feedback\/forward$|api\/peer-link\/(?:pair|ask)$|api\/frontend\/pair$|api\/frontend\/v1\/[a-z]{2,16}(?:\.[a-z]{2,16})?$)/; // lane feedback-forward: the hub's forward door reads ≤ 64 KB AFTER its token
 app.use((req, res, next) => (OWN_BODY_RE.test(req.path) || (persistenceRouter.ownsBody && persistenceRouter.ownsBody(req.path)) ? next() : jsonBody(req, res, next)));   // lane sidebar-echo-order r13 (law C): the ops door reads its own body — skipped here by its parser's OWN match (the router's), never a second expression
 app.use((req, res, next) => require('./src/server/window-standing.js').current().gate(req, res, next));   // row B-0848: THE ONE GATE — a terminal whose program runs a conversation that is not its own has none of our tools, by its token (header or body: behind the body's reader), whichever path is asked
+app.use(require('./src/server/data-drive.js').actWord);   // row B-574d (c): an act's answer that says «not on the disk» says why, where the drive's silence is why (in front of the next one, whose own answers it hears too)
 app.use('/api', require('./src/server/grants-store.js').answerAfterLanding); // B-574d (主开发 r17398): the reply of a request that changed who may use what goes out behind the landing of data/grants.json, or says «not saved» and which half stands
 app.use(require('./src/server/data-drive.js').pageGuard);   // row B-e5ba: while the drive with the data does not answer, a page's question under /api gets a word in its place
 
@@ -1265,28 +1266,28 @@ app.get('/api/hosts/:id/ports', async (req, res) => {
 app.post('/api/hosts/:id/port-forward', async (req, res) => {
   try {
     const b = req.body || {};
-    res.json(await portForwards.forward(req.params.id, b.port, { label: b.label || '', targetHost: b.targetHost || '', now: true, by: mountBy(req) }));
+    res.json(portForwards.said(await portForwards.forward(req.params.id, b.port, { label: b.label || '', targetHost: b.targetHost || '', now: true, by: mountBy(req) })));
   } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }); }
 });
 app.delete('/api/port-forward/:id', async (req, res) => {
-  try { await portForwards.unforward(String(req.params.id), { now: true }); res.json({ ok: true }); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }); }
+  try { await portForwards.unforward(String(req.params.id), { now: true }); res.json(portForwards.said({ ok: true })); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }); }
 });
 // public exposure (frp relay) — publish/unpublish a forward; body.sub = a
 // user-chosen FIXED subdomain (2.358.0; blank keeps prior/random)
 app.post('/api/port-forward/:id/publish', async (req, res) => {
-  try { res.json(await portForwards.publish(String(req.params.id), { sub: (req.body || {}).sub, now: true, by: mountBy(req) || undefined })); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e && e.code ? { code: e.code } : {}) }); }   // B-1217: the relay's code (the page words it); r3174: the store's own status (503 while the list is held)
+  try { res.json(portForwards.said(await portForwards.publish(String(req.params.id), { sub: (req.body || {}).sub, now: true, by: mountBy(req) || undefined }))); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e && e.code ? { code: e.code } : {}) }); }   // B-1217: the relay's code (the page words it); r3174: the store's own status (503 while the list is held)
 });
 app.delete('/api/port-forward/:id/publish', async (req, res) => {
-  try { await portForwards.unpublish(String(req.params.id), { now: true }); res.json({ ok: true }); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e && e.code ? { code: e.code } : {}) }); }   // B-1217: the relay's code; r3174: the store's own status (503 while the list is held)
+  try { await portForwards.unpublish(String(req.params.id), { now: true }); res.json(portForwards.said({ ok: true })); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e && e.code ? { code: e.code } : {}) }); }   // B-1217: the relay's code; r3174: the store's own status (503 while the list is held)
 });
 // main-domain PATH mount (2.358.0): /svc/<name>/ → the forward. body.public
 // (2.359.0) = shareable WITHOUT login; default private, auth enforced
 // per-mount inside path-mounts (the /svc prefix is middleware-exempt).
 app.post('/api/port-forward/:id/path', async (req, res) => {
-  try { res.json(await portForwards.setPathMount(String(req.params.id), (req.body || {}).name ?? null, { public: (req.body || {}).public, now: true })); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }); }
+  try { res.json(portForwards.said(await portForwards.setPathMount(String(req.params.id), (req.body || {}).name ?? null, { public: (req.body || {}).public, now: true }))); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }); }
 });
 app.delete('/api/port-forward/:id/path', async (req, res) => {
-  try { res.json(await portForwards.setPathMount(String(req.params.id), null, { now: true })); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }); }
+  try { res.json(portForwards.said(await portForwards.setPathMount(String(req.params.id), null, { now: true }))); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }); }
 });
 const pathMounts = require('./src/server/path-mounts.js').create({ getPortForwards: () => portForwards, requestAuthed: (req) => auth.requestAuthed(req), holdSocket: (req, socket) => auth.holdSocket(req, socket) });   // B-2c22 U1: a private mount's socket kept under its login
 app.use('/svc', pathMounts.handler);
@@ -1298,7 +1299,7 @@ publishedPages.registerRoutes(app); // 2.364.0 published pages (/p/<id> + /api/p
 // protocol override: {proto: 'http'|'https'|'tcp'|null} (null = back to auto);
 // a published forward is transparently re-published in the new mode
 app.post('/api/port-forward/:id/proto', async (req, res) => {
-  try { res.json(await portForwards.setProtoOverride(String(req.params.id), (req.body || {}).proto ?? null, { now: true, by: mountBy(req) || undefined })); }
+  try { res.json(portForwards.said(await portForwards.setProtoOverride(String(req.params.id), (req.body || {}).proto ?? null, { now: true, by: mountBy(req) || undefined }))); }
   catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }); }
 });
 // Kill a LOCAL orphaned listener (B-16d9), by its number AND start (B-55ac): killOrphan re-verifies the
@@ -1858,7 +1859,7 @@ function shutdownNow() {
   try { vnc.shutdown(); } catch {} try { desktopKeeper.shutdown(); desktopAccess.shutdown(); shutdownWindowLeases(); } catch {} // vnc: a THROWAWAY server stops the Xvnc it started (never an adopted one; src/vnc.js) — keeper: timers only — desktop apps SURVIVE a restart by design (adopted at boot); window leases persist, their input side is a handback by construction
   try { browserTrace?.shutdown(); } catch {} try { browserDialogs?.shutdown(); } catch {} try { browserStream?.shutdown(); } catch {} try { browserHandback?.shutdown(); } catch {} try { browserKeeper?.shutdown(); } catch {} // agent browser P5 trace + screencast writers, P2 live-view bridge, P3 handback timers, P1 keeper timers only — the profile browsers survive and are adopted next boot
   try { require('./src/server/journal-head.js').handAtStop(); } catch {} // B-54e3 the restart seam (主开发 r14919; round 395 R5 R6): the ORDERED stop alone — each kept head's stream past AT queued AFTER the rank-0 pass, written by the last flush at rank 1 after the rank's other stores
-  try { require('./src/store-writer.js').storeWriter().exitFlush({ debtMs: Date.now() - tDebt }); } catch {} process.exit(require('./src/server/hub-port.js').exitStatus()); /* the B2b cure 2: a bad start exits 2, a stop 0 */ // lane hub-loop-stalls commit 2: every store the writer holds, ONCE, what cannot be re-derived first — no bound of ours (r6: the manager's grace is the only one) — one journal line names what it wrote
+  try { require('./src/store-writer.js').storeWriter().exitFlush({ debtMs: Date.now() - tDebt }); } catch {} try { dataDrive.atStop(); } catch {} process.exit(require('./src/server/hub-port.js').exitStatus()); /* the B2b cure 2: a bad start exits 2, a stop 0 */ // lane hub-loop-stalls commit 2: every store the writer holds, ONCE, what cannot be re-derived first — no bound of ours (r6: the manager's grace is the only one) — one journal line names what it wrote
 }
 process.on('SIGINT', () => {
   console.log('\n  Shutting down (dtach sessions will keep running)...');

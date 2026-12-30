@@ -135,7 +135,7 @@ console.log('③ the tabs\' 30 s: OWED meanwhile (the writer\'s debounce), so th
 
 console.log('④ the person\'s Forget answers once the list is ON DISK');
 {
-  const EARLY = (src) => anchored(src, '    const listSaved = await whenWritten();\n', '    const listSaved = true;\n', 'an-answer-before-the-landing');
+  const EARLY = (src) => anchored(src, '    const listSaved = await whenWritten({ press: true });\n', '    const listSaved = true;\n', 'an-answer-before-the-landing');
   const scene = async (Mod) => {
     const w = world(), ctl = path.join(ROOT, `ctl${++wn}`), St = STAND.make(ctl);
     St.hold(KB.KEPT_FILE, 600);   // the list's write held on its thread

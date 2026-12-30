@@ -32,6 +32,7 @@ const RC = require('../record-clear.js');
 const MAX_ITEMS = RC.MAX_ITEMS; // ONE number: the PURE module's (a client chunks a bigger batch by it)
 
 function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs = () => null, getGroups = () => null, getChannels = () => null, getHandover = () => null, getDeliver = () => null, log = (...a) => console.log(...a), now = () => Date.now() } = {}) {
+  const byPerson = (caller) => !!caller && caller.role === 'owner';
   const byOf = (caller) => (caller && caller.role === 'owner' ? 'owner' : String((caller && caller.by) || 'agent'));
   const sayCleared = (kind, container, ids, by) => {   // the clear's journal line (B-ae8c: named for what it does; every value a code or an id)
     if (!ids.length) return;
@@ -60,7 +61,7 @@ function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs 
    *  container, one after another: K groups cost K writes), on the writer's SYNCHRONOUS road: `answer(res)` runs inside the
    *  writer's settle, so a clear still waiting when the hub stops answers inside the exit's flush (server.js leaves in that
    *  run). A store not on disk inside its bound is SAID (logged, `notOnDisk` in the answer); the clear stays applied in memory. */
-  function whenStored(touched, done) {
+  function whenStored(touched, done, press = false) {   // `press`: a person waits at the page (src/store-writer.js)
     const stores = [...touched].map((name) => [name, name === 'tasks' ? tasks : name === 'jobs' ? (getJobs && getJobs()) : null]).filter(([, st]) => st && typeof st.persisted === 'function');
     const rides = touched.rides || [];   // B-574d S-small: the For-you list's and the status history's own clears — each heard ONCE
     // B-574d (主开发 r15056): THE MEMORY OF DELIVERED HAND-OVERS holds a copy of held words for a day, and its write is handed — a job's or a
@@ -76,12 +77,11 @@ function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs 
       if (left.length) log(`[clear] cleared in memory, ${left.join(' and ')} not on disk yet — written when the storage answers (the store writer retries its writes; the jobs' drained history refused to a read is read again), or clear it again`);   // 主开发 r9667 (2): what is said is what runs
       done(!left.length);
     };
-    for (const [wait, words] of copies) wait((ok) => one(ok, words));
+    for (const [wait, words] of copies) wait((ok) => one(ok, words), { press });
     for (const ride of rides) ride.on((ok) => one(ok, ride.words));
     for (const [name, st] of stores) {
-      st.persisted((ok) => {
-        one(ok, name === 'tasks' ? 'the Task Groups\' store' : 'the jobs store');
-      }, name === 'jobs' && (touched.archiveSeq || touched.spillSeq) ? { archiveSeq: touched.archiveSeq || 0, spillSeq: touched.spillSeq || 0 } : undefined);   // B-0248 step 3: and the archive this clear wrote — 主开发 r9404: and its rewrite of the drained history
+      const how = { ...(name === 'jobs' && (touched.archiveSeq || touched.spillSeq) ? { archiveSeq: touched.archiveSeq || 0, spillSeq: touched.spillSeq || 0 } : {}), press };   // B-0248 step 3: and the archive this clear wrote — 主开发 r9404: and its rewrite of the drained history
+      st.persisted((ok) => one(ok, name === 'tasks' ? 'the Task Groups\' store' : 'the jobs store'), how);   // (`press`: who waits, above)
     }
   }
   /** → a promise of the result; `answer(result)` (a route's) is called once, on the writer's synchronous road (whenStored) */
@@ -93,7 +93,7 @@ function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs 
       if (!saved && res.ok) res.notOnDisk = true;
       resolve(res);
       if (answer) { try { answer(res); } catch { } }
-    }));
+    }, byPerson(caller)));
   }
   async function clearAll(items, { caller } = {}) {
     const touched = new Set();
@@ -166,13 +166,13 @@ function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs 
       if (!userTodos) return { error: RC.refuse('unavailable') };
       if (userTodos.isHeldUnread?.()) return { error: RC.refuse('todos_unread') };   // B-44f3: held — refused by name (nothing was cleared)
       const ride = rideOf('the For-you list');   // B-574d S-small: its broadcast rides the list's landing; the answer waits for it (whenStored)
-      return { ...userTodos.clearItems(ids, { by, at, allow: verdictFor('todo', caller), landed: ride.landed }), ride };
+      return { ...userTodos.clearItems(ids, { by, at, allow: verdictFor('todo', caller), landed: ride.landed, press: byPerson(caller) }), ride };
     }
     if (kind === 'status') {
       if (!sessionStatus) return { error: RC.refuse('unavailable') };
       if (!container) return { error: RC.refuse('bad_items') };
       const ride = rideOf('the status history');   // B-574d S-small: its broadcast rides the map's landing; the answer waits for it (whenStored)
-      return { ...sessionStatus.clearHistory(container, ids.map(Number), { by, at, allow: verdictFor('status', caller, container), landed: ride.landed }), ride };
+      return { ...sessionStatus.clearHistory(container, ids.map(Number), { by, at, allow: verdictFor('status', caller, container), landed: ride.landed, press: byPerson(caller) }), ride };
     }
     if (kind === 'job') {
       const jm = getJobs && getJobs();
@@ -191,7 +191,7 @@ function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs 
         // r12266 (4): the ride is made BEFORE the clear runs and answered by clearItems' own contract (landed once, unless it throws —
         // then this clearOne throws and its ride is never waited for); a later change that kept this record past such a throw would wait
         // on a ride nobody answers: clear r.ride with it
-        if (tIds.length) { r.ride = rideOf('the For-you list'); r.cascade = userTodos.clearItems(tIds, { by, at, allow: caller && caller.role === 'owner' ? null : verdictFor('todo', caller), landed: r.ride.landed }); }
+        if (tIds.length) { r.ride = rideOf('the For-you list'); r.cascade = userTodos.clearItems(tIds, { by, at, allow: caller && caller.role === 'owner' ? null : verdictFor('todo', caller), landed: r.ride.landed, press: byPerson(caller) }); }
       }
       return r;
     }

@@ -7,6 +7,7 @@
 //   over by what is in force · E who may write is judged against what the change is laid on · F the call that waits (a start's moves) · G a timed raise: its return and a new press take turns, and a change by hand
 //   that is on its way, or lands with the press, is the later word; a moment that comes while a press takes its turn is the old one's, and an «End now» that waited is due from then on; the record of a refused raise stays till the disk cannot have it, with the moment of the one before it; one that was due while the settings could not be read is back in the step that reads them · H a plugin's old door answers with what the rows hold, two changes of one plugin a moment apart keep each other, and what is not saved is answered 503 by its code · I an import names the settings it could not save
 //   J (r18412) a start that reads the file again while a raise on its way back waits: landed first, or refused and tried again, and the next press is answered · K (主开发's ruling) the ceilings on turns nobody typed: a stricter one counts from the press, a looser one from its landing; the page shows what is in force
+//   L (row B-574d (c)) the drive with the data says nothing: refused within seconds, by the watch's word
 // A write is held till it is lifted, or refused, by the file's name, never by a clock. Beside a rule that a line of the product carries, the product without that line, red.
 // Run: node scripts/test-settings-landing.mjs
 import { scratch, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
@@ -88,7 +89,7 @@ console.log('B a change that the disk refuses was never in force');
     w.takes(); const b = w.patch({ [BELL]: false }); await b.done(); w.takes();
     return { no, then: { answer: said(b.r), hour: w.runs(HOUR), bell: w.runs(BELL), disk: J([w.disk()[HOUR], w.disk()[BELL]]) } };
   });
-  const [s, red] = await Promise.all([scene(), scene(copy(PF, 'refused-kept', ['acts = _settingsActs.splice(0); _fileOwes = true;', 'acts = _settingsActs.slice(0); _fileOwes = true;']))]);
+  const [s, red] = await Promise.all([scene(), scene(copy(PF, 'refused-kept', ['acts = _settingsActs.splice(_settingsActs.indexOf(act)),', 'acts = _settingsActs.slice(0),']))]);
   ok(J(s.no) === J({ answer: '503 settings_not_written', why: true, runs: 30, told: 0, hooks: 0 }), 'a raised limit that the disk refuses: the person hears that nothing was changed and why, the hub keeps the old limit, no page is told, no hook runs', s.no);
   ok(J(s.then) === J({ answer: 'saved', hour: 30, bell: false, disk: J([30, false]) }), 'the next change of another row lands without it', s.then);
   ok(red.then.hour === 500, 'RED (a refused change is not let go): the next save of another row carries the raised limit onto the disk, and the person was told that it was not saved', red.then);
@@ -136,7 +137,7 @@ console.log('D a disk that takes longer than the writer waits');
     w.lift(); w.takes(); await turn();
     return { late, then: { runs: w.runs(HOUR), told: w.told(), disk: w.disk()[HOUR] } };
   });
-  const [s, red] = await Promise.all([scene(), scene(copy(PF, 'late-stays', ["    try { settingsHold.owe(_settingsCache, { name: 'settings.write', bytes: settingsBytes }); }", "    try { settingsHold.set(_settingsCache); }"]))]);
+  const [s, red] = await Promise.all([scene(), scene(copy(PF, 'late-stays', ["    try { settingsHold.owe(last ? last.data : _settingsCache, { name: 'settings.write', bytes: settingsBytes }); }", "    try { settingsHold.set(_settingsCache); }"]))]);
   ok(J(s) === J({ late: { answer: '503 settings_not_written', runs: 30 }, then: { runs: 30, told: 0, disk: 30 } }), 'refused at the bound; its bytes land late, nobody takes them for a change, and the settings in force are written over them', s);
   ok(red.then.disk === 500 && red.then.runs === 30, 'RED (not handed to the writer again): the file keeps the refused limit, and the next start runs on it', red.then);
 }
@@ -305,7 +306,7 @@ console.log('G a timed raise of a limit');
     fs.writeFileSync(F, J({ ...JSON.parse(fs.readFileSync(F, 'utf8')), [BELL]: false })); w.r.reloadSettings(); await some(); w.takes(); await some();
     const at = `${w.runs(HOUR)}, ${w.held()}`; let p = 'no answer'; up(w, 90, w.runs(HOUR), LATER).then((x) => { p = x; }); await some(20); w.takes(); await some(20);
     return `${at} | ${p}: ${w.runs(HOUR)}, ${w.held()} | ${w.disk()[BELL] === false ? 'the migration\'s row stands' : 'the migration is lost'}`;
-  }), READ = ['    if (_settingsActs.length) settingsRefused(_settingsActs[0]);\n    // B-225b R12', '    // B-225b R12'], BELT = ['settingsHold.after(() => settingsRefused(act));', 'settingsHold.after((ok) => { if (!ok) settingsRefused(act); });'];
+  }), READ = ['    if (_settingsActs.length) settingsRefused(_settingsActs[0]);\n    // B-225b R12', '    // B-225b R12'], BELT = ['settingsHold.after(() => settingsRefused(act), { press });', 'settingsHold.after((ok) => { if (!ok) settingsRefused(act); }, { press });'];
   const at = await Promise.all([read(undefined, 'over, read'), read(undefined, 'read'), read(copy(PF, 'the-belt-alone', READ), 'read'), read(copy(PF, 'neither-landed-nor-refused', READ, BELT), 'read')]);
   ok(at[0] === '30, no hold | taken: 90, 90 then 30 | the migration\'s row stands', 'what waits is on the disk before the migrations write: the limit is back, a new press is answered, and what the migration wrote stands', at[0]);
   ok(at[1] === '60, 60 then 30 | taken: 90, 90 then 30 | the migration\'s row stands' && at[2] === at[1], 'read again over a return that waits: refused (it is tried again in a minute, and the hold stands), the next press is answered; and so by the writer\'s answer alone', at.slice(1, 3));
@@ -418,6 +419,30 @@ console.log('I an import');
     return { code: a.r.body.code, applied: J(a.r.body.applied || []), disk: w.disk()[THEME] };
   })();
   ok(J(s) === J({ code: 'store_appeared', applied: '[]', disk: 'put there by hand' }), 'settings refused at the call itself (a file stands where the start found none) are answered by name at once', s);
+}
+
+console.log('L the drive with the data says nothing (row B-574d (c), 主开发 r19493)');
+{
+  const scene = H.leg(async (P) => {
+    const BOUND = 2500, w = world({ P, bound: BOUND }); w.g.W.onDrive({ dir: w.g.data, silent: () => true, look() { } }); w.hold();
+    const t = Date.now(), a = w.patch({ [THEME]: 'dark' }); await w.inHand(); await a.done();
+    const no = { answer: said(a.r), soon: Date.now() - t < BOUND / 2, runs: w.runs(), told: w.told(), hooks: w.hooks.length, unsaved: (w.g.W.notTaken(w.g.data) || { files: 0 }).files };
+    w.takes(); await until(() => !w.g.W.pending(w.F), 'the settings in force to be on the disk');
+    return { no, disk: w.disk()[THEME], runs: w.runs() };
+  });
+  const [s, red] = await Promise.all([scene(), scene(copy(PF, 'no-press', ['settingsHold.after(() => settingsRefused(act), { press });', 'settingsHold.after(() => settingsRefused(act));']))]);
+  ok(J(s.no) === J({ answer: '503 settings_not_written', soon: true, runs: 'light', told: 0, hooks: 0, unsaved: 1 }), 'a setting pressed while the drive is silent: the person hears within seconds that it is not saved, it was never in force, and the file counts as not saved', s.no);
+  ok(s.disk === 'light' && s.runs === 'light', 'the write that was on its way lands late: what is in force is written over it, so nothing comes back that was said to be not saved', s);
+  ok(red.no.soon === false, 'RED (the door asks as it did): the person waits for the writer\'s whole bound', red.no);
+  // a change of the hub's own waits already, for its own bound: the page's press that was laid on it ends, and takes nothing of it along
+  const two = H.leg(async (P) => {
+    const w = world({ P, bound: 5000 }); w.g.W.onDrive({ dir: w.g.data, silent: () => true, look() { } }); w.hold(); let own = 'waits'; w.r.patchSettings({ [BELL]: false }).then(() => { own = 'saved'; }, () => { own = 'refused'; }); await w.inHand();
+    const a = w.patch({ [THEME]: 'dark' }); await a.done(); const at = [said(a.r), own]; w.takes(); await until(() => own !== 'waits' && !w.g.W.pending(w.F), 'the hub\'s own change to be over');
+    return { at, own, runs: [w.runs(), w.runs(BELL)], disk: [w.disk()[THEME], w.disk()[BELL]] };
+  });
+  const [t, all] = await Promise.all([two(), two(copy(PF, 'refuses-all', ['_settingsActs.splice(_settingsActs.indexOf(act))', '_settingsActs.splice(0)']))]);
+  ok(J(t) === J({ at: ['503 settings_not_written', 'waits'], own: 'saved', runs: ['light', false], disk: ['light', false] }), 'the hub\'s own change waits on and lands; the page\'s is refused alone', t);
+  ok(all.own === 'refused', 'RED (a refusal takes every change along): the hub\'s own change is refused after three seconds, though it asked for its whole bound', all);
 }
 
 clearInterval(OPEN); H.over();

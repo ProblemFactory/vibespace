@@ -48,6 +48,7 @@ class SettingsManager {
     this.held = null;
     this.onHeld = null;      // (held, { refused: [paths] }?) → the page's ONE strip, and «not now» said for a refused save (app.js)
     this.onCliConfig = null; // B-ddf3 unit 2 (r1407 (b)): ({ landed: false, why }) → a save whose CLI-config change did not land on this machine, said (app.js)
+    this._failDrive = new Set();   // the failed paths whose save the hub refused because the drive with the data did not answer
     this._failHeld = new Set();   // the failed paths a HOLD refused (past its silent rungs): their row says «Not now», never «the server did not answer»
     this._landListeners = new Set();
     this._liftListeners = new Set();
@@ -71,6 +72,8 @@ class SettingsManager {
   _noteHeld(h, refused = null) { this.held = h; try { this.onHeld?.(h, refused && refused.length ? { refused } : undefined); } catch { /* the strip's own */ } }
   /** a failed path's save was refused by a HOLD (its row says «Not now») */
   failHeldOf(path) { return this._failHeld.has(path); }
+  /** …or because the drive with the data says nothing (row B-574d (c): `drive: 'silent'` beside the refusal, src/server/data-drive.js) */
+  failDriveOf(path) { return this._failDrive.has(path) && this._failed.has(path); }
   /** fn(paths) when a hold ends on this page: the rows a hold refused read the stored value again (the Settings window redraws them)
    *  → the unsubscribe */
   onLift(fn) { if (typeof fn !== 'function') return () => {}; this._liftListeners.add(fn); return () => this._liftListeners.delete(fn); }
@@ -241,7 +244,7 @@ class SettingsManager {
       this._notify(path, now, old);
     }
     for (const [p, was] of followers) { const is = this.get(p); if (JSON.stringify(was) !== JSON.stringify(is)) this._notify(p, is, was); }
-    this._dirty.add(path); this._failed.delete(path); this._failHeld.delete(path); this._saved.delete(path); this._refused.delete(path);
+    this._dirty.add(path); this._failed.delete(path); this._failDrive.delete(path); this._failHeld.delete(path); this._saved.delete(path); this._refused.delete(path);
     this._scheduleSave();
     this._emitSave([path]);
   }
@@ -423,7 +426,7 @@ class SettingsManager {
     this._dirty.clear();
     for (const p of carried) this._inflight.set(p, mySeq);
     this._emitSave(carried);
-    let landed = false, silent = false, heldNow = null; const aside = new Set();
+    let landed = false, silent = false, away = false, heldNow = null; const aside = new Set();
     // the rows this save changes, named (row B-574d): the server lays them alone on what is on its way there. Too many for a header: the whole copy, as ever
     const names = carried.map(encodeURIComponent).join(','), named = names.length <= 6000 ? { 'X-Settings-Rows': names } : {};
     // Write to server
@@ -438,7 +441,7 @@ class SettingsManager {
         let b = null;
         try { b = await res.json(); } catch { b = null; }
         const h = heldBodyOf(b);
-        if (h) { heldNow = h; silent = h.rung === 'silent'; }
+        if (h) { heldNow = h; silent = h.rung === 'silent'; } else away = !!b && b.drive === 'silent';
       }
       if (landed) {
         const before = this._server || {};
@@ -464,6 +467,7 @@ class SettingsManager {
         if (silent) { this._dirty.add(p); continue; }   // B-225b R7: still pending — the save is asked again below
         if (landed && aside.has(p)) { this._failed.delete(p); this._saved.delete(p); } else if (landed) { this._failed.delete(p); this._saved.add(p); } else { this._saved.delete(p); this._failed.add(p); }
         if (!landed && heldNow) this._failHeld.add(p); else this._failHeld.delete(p);
+        if (!landed && away) this._failDrive.add(p); else this._failDrive.delete(p);
       }
       if (heldNow) this._noteHeld(heldNow, silent ? null : carried.filter((p) => this._failHeld.has(p)));
       if (landed) this._dropStoredFailed();   // B-ee36's follow: an older failed row whose value this landing stored

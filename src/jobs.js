@@ -675,7 +675,7 @@ class JobManager {
    *  SYNCHRONOUS road (the U4/U5 cure): called inside the writer's own settle, so an answer still waiting when the hub stops
    *  goes out inside the exit's flush (server.js leaves in that same run — a promise's .then never ran there, the CLI saw a
    *  reset and repeated the act). The promise resolves with the same value (record-clear). */
-  persisted(answer = null, { archiveSeq = 0, spillSeq = 0 } = {}) {
+  persisted(answer = null, { archiveSeq = 0, spillSeq = 0, press = false } = {}) {   // `press`: a person waits at a page (src/store-writer.js)
     if (this.readOnly) { if (answer) { try { answer(true); } catch { } } return Promise.resolve(true); }
     // bounded 20 s: under the CLI's 30 s call budget (src/cli-call.js) — a stalled mount answers «notOnDisk» in time, never «no
     // answer» (an agent that retried a create would make a second job)
@@ -688,7 +688,7 @@ class JobManager {
     const sp = spillSeq && this._spillBySeq ? this._spillBySeq.get(spillSeq) : null;
     try {
       const W = this._writer();
-      if (!sp) return W.whenDurable(files, { timeoutMs: 20000 }, answer);
+      if (!sp) return W.whenDurable(files, { timeoutMs: 20000, press }, answer);
       return new Promise((resolve) => {
         let fOk = null, sOk = sp.ok, said = false, t = null;
         const landedNow = () => sp.want !== null && sp.landed >= sp.want;   // counted at once: a whole the exit's own flush wrote is known inside that flush
@@ -698,7 +698,7 @@ class JobManager {
           // 主开发 r9488 (5): at most SPILL_ANSWER_MS from the CLEAR's OWN CALL — never from its turn behind an earlier rewrite; the rewrite goes on
           t = setTimeout(() => { if (sOk !== null) return; sOk = landedNow(); if (!sOk) this.d.log(`[jobs] a clear's rewrite of the drained history is not on disk in ${(this.d.spillAnswerMs ?? SPILL_ANSWER_MS) / 1000} s — it goes on (its whole the history's next write, a refused read read again) until the storage answers`); end(); }, Math.max(0, sp.at + (this.d.spillAnswerMs ?? SPILL_ANSWER_MS) - now()));
         }
-        W.whenDurable(files, { timeoutMs: 20000 }, (ok) => { fOk = !!ok; if (sOk === null && typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null) sOk = landedNow(); end(); });
+        W.whenDurable(files, { timeoutMs: 20000, press }, (ok) => { fOk = !!ok; if (sOk === null && typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null) sOk = landedNow(); end(); });
       });
     } catch { if (answer) { try { answer(false); } catch { } } return Promise.resolve(false); }
   }

@@ -118,16 +118,16 @@ function create({ dataDir, wss = { clients: new Set() }, writer = null, now = Da
 
   const docOf = () => JSON.stringify({ v: 1, frontends: [...rows.values(), ...kept] }, null, 1);
   /** Hand the store to its writer; `durable` waits for the landing (a person's act): true when on disk, false when not (kept, owed) */
-  function land({ durable = true } = {}) {
+  function land({ durable = true, press = false } = {}) {   // `press`: a page waits (src/store-writer.js); a pairing's row lands first, its secret is given out behind it
     try {
       W().dirty(FILE, { name: 'frontends.write', mode: 0o600, makeDir: true, ...hold.firstLanding(), produce: docOf });
       if (!durable) return Promise.resolve(true);
-      return Promise.resolve(W().durable(FILE)).then((ok) => ok !== false, () => false);
+      return Promise.resolve(W().durable(FILE, { press })).then((ok) => ok !== false, () => false);
     } catch (e) { try { log.warn(`[frontends] not handed to the store writer (${e && e.message}) — kept in memory`); } catch { } return Promise.resolve(false); }
   }
   const unread = () => (hold.held && hold.held() ? hold.words() : null);
   const heldRefusal = () => ({ ok: false, code: 'store_unreadable', error: unread() || 'the paired frontends cannot be read right now; nothing was written' });
-  const answer = (row, extra = {}) => land().then((landed) => (landed ? { ok: true, row: publicRow(row), ...extra } : { ok: false, code: 'not_written', row: publicRow(row), ...extra, error: 'kept, but not yet on disk: VibeSpace writes it again by itself' }));
+  const answer = (row, extra = {}) => land({ press: true }).then((landed) => (landed ? { ok: true, row: publicRow(row), ...extra } : { ok: false, code: 'not_written', row: publicRow(row), ...extra, error: 'kept, but not yet on disk: VibeSpace writes it again by itself' }));
   const pinnedCount = () => [...rows.values()].filter((r) => r.state === 'pinned').length;
   /** a revoked row past its 30 days leaves at the list's read too (a long-running hub honours «kept 30 days»), written at the store's pace */
   const dropAged = () => { let n = 0; for (const row of [...rows.values()]) if (aged(row)) { rows.delete(row.id); sync.delete(row.id); n++; } if (n && !unread()) land({ durable: false }); };
@@ -215,7 +215,7 @@ function create({ dataDir, wss = { clients: new Set() }, writer = null, now = Da
       row.state = 'revoked'; row.gen += 1; row.revokedAt = now(); requests.delete(row.id);
       for (const fn of api.onRevoke) { try { fn(row.id, row.gen); } catch { } }
       sync.set(row.id, publicRow(row));
-      return land().then((landed) => (landed ? { ok: true, row: publicRow(row) } : { ok: false, code: 'not_written', row: publicRow(row), error: 'stopped now, not yet saved: a restart before it is saved brings it back — VibeSpace writes it again by itself' }));
+      return land({ press: true }).then((landed) => (landed ? { ok: true, row: publicRow(row) } : { ok: false, code: 'not_written', row: publicRow(row), error: 'stopped now, not yet saved: a restart before it is saved brings it back — VibeSpace writes it again by itself' }));
     },
     /** «Forget»: a REVOKED row only (a pinned one is revoked first) */
     forget(id, { pressed } = {}) {
@@ -225,7 +225,7 @@ function create({ dataDir, wss = { clients: new Set() }, writer = null, now = Da
       if (!row) return Promise.resolve({ ok: false, code: 'no_such_frontend', error: 'no frontend by that id' });
       if (row.state !== 'revoked') return Promise.resolve({ ok: false, code: 'not_revoked', error: 'revoke it first: a pinned frontend is not forgotten while it can still act' });
       rows.delete(row.id); sync.delete(row.id);
-      return land().then((landed) => (landed ? { ok: true, forgotten: row.id } : { ok: false, code: 'not_written', forgotten: row.id, error: 'forgotten, but not yet on disk: VibeSpace writes it again by itself' }));
+      return land({ press: true }).then((landed) => (landed ? { ok: true, forgotten: row.id } : { ok: false, code: 'not_written', forgotten: row.id, error: 'forgotten, but not yet on disk: VibeSpace writes it again by itself' }));
     },
     /** the request limit a minute: a whole number in [1, 600] set by the person's press (no silent default) */
     setLimit(id, perMinute, { pressed } = {}) {

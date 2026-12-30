@@ -1412,7 +1412,8 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
         fg.disabled = true;
         // 主开发 r12410: a Forget refused because a browser this VibeSpace cannot prove it started holds it names the act that ends it
         const res = await act(`/api/browser/kept/${encodeURIComponent(String(k.browserKey || ''))}`, jsonInit('DELETE'), t('Could not forget the browser'), (r) => (r && r.code === 'kept_held' ? t('A browser this VibeSpace cannot prove it started still holds it — press End it… on the conversation\'s browser row, then forget it') : r && r.code === 'kept_released' ? t('A browser VibeSpace did not end still holds it — close that browser where it was started, then forget it') : ''));
-        if (res) showToast(t('Forgotten {label}', { label: String(k.label || k.browserKey || '') }), { duration: 4000 });
+        if (res && res.listSaved === false) showToast(t('{label} is forgotten, but the list of kept browsers is not saved yet: the storage is slow or does not answer. If VibeSpace restarts before it is, the browser is in the list again. Forget it once more then.', { label: String(k.label || k.browserKey || '') }), { type: 'warn', duration: 12000 });   // row B-574d (c), 主开发 r19493: this answer was said to be «Forgotten»
+        else if (res) showToast(t('Forgotten {label}', { label: String(k.label || k.browserKey || '') }), { duration: 4000 });
         load();
       };
       row.appendChild(fg);

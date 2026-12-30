@@ -25,7 +25,7 @@ function personDoor(req, res) {
 function register({ app, getPortForwards }) {
   app.post('/api/port-forward/:id/unpublish-again', async (req, res) => {
     if (!personDoor(req, res)) return;
-    try { res.json(await getPortForwards().unpublishAgain(String(req.params.id))); } catch (e) { res.status((e && e.status) || 400).json({ error: (e && e.message) || String(e), ...(e && e.code ? { code: e.code } : {}) }); }
+    try { const pf = getPortForwards(), done = await pf.unpublishAgain(String(req.params.id)); res.json(typeof pf.said === 'function' ? pf.said(done) : done); } catch (e) { res.status((e && e.status) || 400).json({ error: (e && e.message) || String(e), ...(e && e.code ? { code: e.code } : {}) }); }
   });
   app.get('/api/port-forwards/relay-files', (req, res) => {
     let unmarked = null;

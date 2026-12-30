@@ -944,13 +944,13 @@ class MountManager {
     let ran = false; const once = () => { if (ran) return; ran = true; step(); };
     W.durable(this._file, { timeoutMs: this._bound(), answer: (ok) => { if (ok) once(); else W.afterLanding(this._file, once, { what: w, timeoutMs: null }); } });   // landed: now, before the reply asked after it; else at its landing
   }
-  _landing() {
+  _landing({ press = false } = {}) {   // `press`: a page waits for it, and only as long as the drive answers (src/store-writer.js)
     if (!this._hold.writable('a storage change')) return Promise.resolve(false);
     const W = this._writer();
     if (typeof W.durable !== 'function') return Promise.resolve(true);   // a suite's writer that writes in place
-    return Promise.resolve(W.durable(this._file, { timeoutMs: this._bound() })).catch(() => false);
+    return Promise.resolve(W.durable(this._file, { timeoutMs: this._bound(), press })).catch(() => false);
   }
-  async _landed(why) { if (!(await this._landing())) throw this._notDurable(why); }
+  async _landed(why, how) { if (!(await this._landing(how))) throw this._notDurable(why); }
   /** the route's answer ON the landing: `answer(null)` once on disk, `answer(e)` (today's not-durable Error) at the bound, at the
    *  exit's last pass or for a save the hold refused — once, inside the writer's settle (`res` marked for an answer made at the stop) */
   whenSaved(res, answer) {
@@ -959,7 +959,7 @@ class MountManager {
     if (!this._hold.writable('a storage change')) { toAnswer(false); return; }
     const W = this._writer();
     if (typeof W.afterLanding !== 'function' || typeof W.durable !== 'function') { toAnswer(true); return; }   // a suite's writer that writes in place
-    W.durable(this._file, { timeoutMs: this._bound(), answer: (ok) => toAnswer(ok) });
+    W.durable(this._file, { timeoutMs: this._bound(), press: true, answer: (ok) => toAnswer(ok) });
   }
   /** …a route's reply on it: `body()` once on disk (the reply it makes today); not on disk ⇒ today's miss reply — 400 with the
    *  not-durable words (errorBody), plus the list where that route's catch adds it (`list`) */
@@ -1922,7 +1922,7 @@ class MountManager {
     // sync point goes first says at its end whether it is connected again: there only a landing that fails writes it
     const wish = () => { if (wasMounted && (this._word?.get(id) || 0) === word0) m.desired = 'mounted'; };
     if (!reseeded) wish();
-    try { this._save({ now: true, why: 'a storage edited' }); await this._landed('a storage edited'); } catch (e) { wish(); if (m.desired === 'mounted' && this._authRefused(m)) { this._errors.delete(id); this._notify(); } throw e; }   // B-574d S-mounts: awaited — its remount and bounce come after it. A refusal that its row still says was given to the settings before, and the sweep would never start it over that (主开发 r19169)
+    try { this._save({ now: true, why: 'a storage edited' }); await this._landed('a storage edited', { press: true }); } catch (e) { wish(); if (m.desired === 'mounted' && this._authRefused(m)) { this._errors.delete(id); this._notify(); } throw e; }   // B-574d S-mounts: awaited — its remount and bounce come after it. A refusal that its row still says was given to the settings before, and the sweep would never start it over that (主开发 r19169)
     // its follow (r13011 (3)): NO WAIT WHERE NOTHING RECONNECTS — a storage that was not connected is answered saved at once; its removal is
     // handed now (after its record lands, (1)) and the connect's own gate (mount) holds the owed mark
     if (reseeded && !wasMounted) this._cursorWait(id);
@@ -4397,7 +4397,7 @@ class MountManager {
     // B-574d (r4827): a person's Disconnect is DONE first (detached) and its record (desired «unmounted») lands AFTER — its own landing;
     // one that fails says what is true: detached, its record not yet on disk (unmountNotOnDisk — the route answers notOnDisk, the
     // writer keeps it owed and writes it when the storage can)
-    road = road.then((ok) => { this._save({ now: true, why: 'a Disconnect' }); return this._landing().then((on) => { if (!on) (this._unmountNotOnDisk = this._unmountNotOnDisk || new Set()).add(id); return ok; }); });   // B-574d S-mounts: AWAITED, the loop never held
+    road = road.then((ok) => { this._save({ now: true, why: 'a Disconnect' }); return this._landing({ press: true }).then((on) => { if (!on) (this._unmountNotOnDisk = this._unmountNotOnDisk || new Set()).add(id); return ok; }); });   // B-574d S-mounts: AWAITED, the loop never held
     const done = road.finally(() => { joins.delete(id); this._disconnecting.delete(id); this._notify(); });
     joins.set(id, done);
     return done;

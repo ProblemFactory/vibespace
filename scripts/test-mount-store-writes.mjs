@@ -167,9 +167,9 @@ try {
   console.log('W1 a PERSON\'s act on a writer store is on disk when it answers (mounts.json / machine-mounts.json: awaited, B-574d S-mounts; port-forwards.json: its own flushSync)');
   const W_ACTS = [
     { base: 'mounts.json', rel: MO, world: (M) => mountsWorld(M, RW), act: (w) => { w.m.add(s3(1)); return new Promise((res, rej) => w.m.whenSaved(null, (e) => (e ? rej(e) : res()))); }, landed: (doc) => !!doc && doc.includes('made-up-bucket-1'),   // B-574d S-mounts: the route's answer road (whenSaved)
-      red: 'the answer made before the landing', edits: [["    W.durable(this._file, { timeoutMs: this._bound(), answer: (ok) => toAnswer(ok) });", "    toAnswer(true);"]] },
+      red: 'the answer made before the landing', edits: [["    W.durable(this._file, { timeoutMs: this._bound(), press: true, answer: (ok) => toAnswer(ok) });", "    toAnswer(true);"]] },
     { base: 'machine-mounts.json', rel: MM, world: (M) => machineWorld(M, RW, (d) => [pull(1, d), pull(2, d)]), act: (w) => w.m.unmount('mm-made1', { now: true }), landed: (doc) => !!doc && !doc.includes('"mm-made1"'),   // the route's call (server.js passes now)
-      edits: [["    this._save({ now, why: 'a mount removed' }); if (now) landed = await this._landed(); this._notify();", "    this._save({ now, why: 'a mount removed' }); this._notify();"]] },   // B-574d S-mounts: its landing not awaited — stale-pins: kept (the red's old text, compiled back in as the control)
+      edits: [["    this._save({ now, why: 'a mount removed' }); if (now) landed = await this._landed({ press: true }); this._notify();", "    this._save({ now, why: 'a mount removed' }); this._notify();"]] },   // B-574d S-mounts: its landing not awaited — stale-pins: kept (the red's old text, compiled back in as the control)
     { base: 'port-forwards.json', rel: PF, world: (M) => portsWorld(M, RW, [fwd(1), fwd(2)]), act: (w) => w.pf.unforward('pf-made1', { now: true }), landed: (doc) => !!doc && !doc.includes('"pf-made1"'),   // the Ports route's call (server.js passes now)
       edits: [["    this._persist({ now });\n    if (now) await this._landing(now);   // S-ports: the answer after the landing (a second press, its row gone, waits for the same one)\n", "    this._persist({ now });\n"]] },   // B-574d family (4) S-ports (lane bl-windows, r12119): the door AWAITS its landing — its red: the landing not awaited
     { base: 'port-forwards.json (a machine removed)', rel: PF, world: (M) => portsWorld(M, RW, [fwd(1), fwd(2)]), act: (w) => w.pf.onMachineUnpaired('host-made1', { now: true }), landed: (doc) => !!doc && !doc.includes('"pf-made1"') && doc.includes('"pf-made2"'),   // r5036: removeHost / unpairDialDevice pass now
@@ -227,7 +227,7 @@ try {
     walkPM('src'); srcOf('server.js').split('\n').forEach((l) => { if (/\.setPathMount\(/.test(l)) pm.push(['server.js', l.trim()]); });
     const awaitsPM = (l) => /\bawait\s+[\w.?]*\.setPathMount\(/.test(l);
     ok(pm.length === 2 && pm.every(([f, l]) => f === 'server.js' && awaitsPM(l)), `W6 S-ports: every caller of setPathMount awaits it (${pm.length} call(s): the path mount's two routes)`, pm);
-    ok(!awaitsPM("  try { res.json(portForwards.setPathMount(String(req.params.id), null, { now: true })); }") && awaitsPM("  try { res.json(await portForwards.setPathMount(String(req.params.id), null, { now: true })); }"), 'W6 RED CONTROL (S-ports): a caller that does not await (the route as it stood before S-ports) is caught; the awaited one passes');
+    ok(!awaitsPM("  try { res.json(portForwards.setPathMount(String(req.params.id), null, { now: true })); }") && awaitsPM("  try { res.json(portForwards.said(await portForwards.setPathMount(String(req.params.id), null, { now: true }))); }"), 'W6 RED CONTROL (S-ports): a caller that does not await (the route as it stood before S-ports) is caught; the awaited one passes');
   }
   console.log('W7 r5156: a machine\'s REMOVAL lands machine-mounts.json too — on disk at the return (awaited: B-574d S-mounts), one write, its caller passes now');
   {

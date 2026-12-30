@@ -130,7 +130,7 @@ function create({ dataDir, decision = null, serverSetting = () => undefined, now
     let bound = null;
     try { bound = typeof W.flushDeadline === 'function' ? W.flushDeadline() - W.flushDeadline(0) : null; } catch { bound = null; }
     // the answer road first (inside the writer's settle); its promise too (a writer that answers only by its promise) — whichever first, once
-    try { const pr = W.durable(FILE, { ...(Number.isFinite(bound) && bound > 0 ? { timeoutMs: bound } : {}), answer: end }); if (pr && typeof pr.then === 'function') pr.then(end, () => end(false)); } catch { end(false); }
+    try { const pr = W.durable(FILE, { ...(Number.isFinite(bound) && bound > 0 ? { timeoutMs: bound } : {}), press: true, answer: end }); if (pr && typeof pr.then === 'function') pr.then(end, () => end(false)); } catch { end(false); }
   }
   const setting = (k) => { try { return serverSetting(k); } catch { return undefined; } };
   // B-dfa4 (the owner's hub, every hold over a second for five hours: the plugin's settings rebuilt once PER INDEXED

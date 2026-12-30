@@ -109,6 +109,7 @@ export function claimConfirmWords({ t = id, name = null, lane = null, capName = 
 /** A PERSON'S ACT NOT ON DISK YET IS SAID (K2 — store-writer law F): the release's one sentence (the status route's, the
  *  channels index's — src/lib/channel-words.js), or '' when the answer is not `not-durable`. */
 export function notOnDiskWords(r, { t = id } = {}) {
+  if (r && r.code === 'not-durable' && r.drive === 'silent') return t("Done here, but not saved yet: the drive that holds VibeSpace's data does not answer. It is saved when it does; a restart of VibeSpace before then undoes it.");   // (row B-574d (c): as src/lib/utils.js keptHereWords)
   return r && r.code === 'not-durable' ? t('Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.') : '';
 }
 /** WHAT THE PAGE SAYS ONCE A CLAIM ANSWERED (K2): the limit is marked reset — unconfirmed (a wall that is not a quota beside

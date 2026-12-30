@@ -1197,7 +1197,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     if (GS.note(act) || pressActs) asked.add(act);
   }
   /** WHOEVER ASKED FOR `acts` HEARS WHAT STANDS OF THEM, once, inside the writer's own settle (the grants store's words: hearActs) */
-  function hear(acts, answer) {
+  function hear(acts, answer, { press = false } = {}) {
     let over = false;
     const end = (ok) => {
       if (over) return; over = true;
@@ -1207,7 +1207,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       const gives = lost.some((a) => a.gives), takes = !on && lost.some((a) => a.takes);
       answer(gives || takes ? { ok: false, half: gives && takes ? 'both' : gives ? 'given' : 'taken', why } : { ok: true });
     };
-    try { W().durable(FILE, { answer: end }); } catch { end(false); }
+    try { W().durable(FILE, { answer: end, press }); } catch { end(false); }
   }
   /** the list as it stands now is on the disk, within `timeoutMs` (the writer's bound for a person, where none is named) → true | false */
   const onDisk = async (timeoutMs = null) => { const { seq } = way; try { return (await W().durable(FILE, timeoutMs ? { timeoutMs } : {})) && way.landed >= seq; } catch { return false; } };

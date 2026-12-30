@@ -38,13 +38,14 @@ function answerAfterLanding(accounts, res, ctx = null) {
     // r3763 REQUIRED 3: THE WRITER's OWN ANSWER ROAD (persisted(answer) → durable(file, {answer})): a reply made there goes out even
     // inside the hub's exit flush — a reply made from a promise's then is never sent at a stop, and a retry after the restart would add
     // the same sign-in twice
-    accounts.persisted((ok) => {
+    const answer = (ok) => {
       try { require('../store-writer.js').identityAtExit(res); } catch { }   // an answer on the landing's road may be made inside the exit's flush
       if (ok || res.statusCode >= 400) return json(body);
       const w = (typeof accounts.whyNotDurable === 'function' && accounts.whyNotDurable()) || {};
       // r3763 (the should): the act's own answer kept beside it (a mint's id, a sign-in's start) — never replaced by the words alone
       res.status(503); return json({ ...(body && typeof body === 'object' && !Array.isArray(body) ? body : {}), error: `saved here, but accounts.json is not on disk yet${w.why ? ` (${w.why})` : ''} — VibeSpace keeps the change and writes it again`, code: 'not-durable', notOnDisk: true });
-    });
+    };
+    accounts.persisted(answer, require('../store-writer.js').pageWait(res));   // (a page's wait ends with the drive's silence; what a sign-in itself waits for, src/accounts.js `landed`, does not)
     return res;
   };
 }
@@ -531,7 +532,7 @@ app.delete('/api/accounts/:id', (req, res) => asAct(res, function* () {
       const sweep = () => { for (const h of hosts.list() || []) { try { execFile('ssh', [...hosts.sshArgs(hosts.get(h.id)), '--', rm], { env: hosts.sshEnv(), timeout: 15000 }, () => {}); } catch { } } };
       if (hosts.whenRead) hosts.whenRead(sweep, `the token-copy sweep of account ${rid} on every machine`, `token-sweep:${rid}`); else sweep();   // the B-f276 remainder (its read r1, S5): a held hosts.json sweeps once it reads; the moved chain's read (S4): named + keyed
     }
-    if (unlanded) return notDurable(res, unlanded, unlanded.keptFolder ? { keptFolder: unlanded.keptFolder } : {});   // B-e381: a kept folder is said beside an unlanded removal
+    if (unlanded) return notDurable(res, unlanded, { what: 'account-removed', ...(unlanded.keptFolder ? { keptFolder: unlanded.keptFolder } : {}) });   // B-e381: a kept folder is said beside an unlanded removal
     res.json({ success: true, ...(removed && removed.keptFolder ? { keptFolder: removed.keptFolder } : {}) });   // B-e381: a pool that could not be moved off the member keeps its folder — said to the person
 }, accounts.going?.(req.params.id)));   // r18363: pressed is pressed, also while it waits for its turn
 

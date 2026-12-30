@@ -258,12 +258,13 @@ export function resetRefusedWords(held, t = (s) => s, heldWords = null) {
   return t('Not reset: the settings have not been read from VibeSpace yet — nothing was changed.');
 }
 export function footWords(held, t = (s) => s) { return held ? '' : t('Every change here saves as you make it — there is nothing to press at the end.'); }
-export function saveMarkWords(state, t = (s) => s, { inForce = null, refused = null, held = false } = {}) {
+export function saveMarkWords(state, t = (s) => s, { inForce = null, refused = null, held = false, away = false } = {}) {
   // the exit check (主开发 17:04Z): a value the server set aside — the reason AT THE ROW, by its code, in the page's language
   if (state === 'refused') return refused && refused.code === 'exit_url_invalid' ? t('Not saved — the exit check address must be a public https address with no user name or password in it; the stored one is kept') : t('Not saved — the server refused this value ({code}); the stored one is kept', { code: String((refused && refused.code) || '?') });
   const live = inForce === IN_FORCE_UNSET ? { value: t('none — every turn nobody typed is held until a number is set') } : inForce !== null && inForce !== undefined ? { value: inForce } : null;   // B-0a33 (3)
   if (state === 'typed') return live ? t('Not saved yet — press Enter or leave the field · in force now: {value}', live) : t('Not saved yet — press Enter or leave the field');
   if (state === 'pending' || state === 'saving') return t('Saving…');
+  if (state === 'failed' && away) return t("Not saved: the drive that holds VibeSpace's data did not answer. Change it again once it does.");   // (row B-574d (c); it stands there also when the drive is back)
   if (state === 'failed') return held ? t('Not now — VibeSpace cannot read your settings right now; this change was not saved.') : t('Not saved — the server did not answer; change it again to retry');   // B-225b: refused by a HOLD
   if (state === 'saved') return live ? t('Saved · in force now: {value}', live) : t('Saved');
   return live ? t('In force now: {value}', live) : '';

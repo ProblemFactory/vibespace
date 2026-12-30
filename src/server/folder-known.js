@@ -77,10 +77,10 @@ function create({ dataDir, writer = null, now = Date.now, log = (l) => console.w
       const k = keyOf(host, dir), had = rows.get(k); if (!dir || !agent || (had && ranBy(had, agent) && now() - (had.at || 0) < DAY)) return;
       rows.set(k, { ...(had || { dir, ...(host ? { host } : {}) }), ran: [...new Set([...((had && had.ran) || []), agent])], ...(top ? { top: true } : {}), at: now() }); land();
     },
-    /** the person's answer about it, or 'ask', which takes it back → is it on the disk. An answer counts in memory all the same, for the start it was given for; one that was to be taken back stands as it did */
+    /** the person's answer about it, or 'ask', which takes it back → is it on the disk (not waited for longer than the drive answers: src/store-writer.js, `press`). An answer counts in memory all the same, for the start it was given for; one that was to be taken back stands as it did */
     async answered({ host = '', dir, agent, how, top = false }) {
       if (![...HOW, 'ask'].includes(how) || !dir) return false; const k = keyOf(host, dir), was = rows.get(k), is = { ...(was || { dir, ...(host ? { host } : {}) }), [agent]: how, ...(top ? { top: true } : {}), at: now() };
-      rows.set(k, is); let ok = land(true); if (ok) { try { ok = (await W().durable(FILE)) !== false; } catch { ok = false; } }
+      rows.set(k, is); let ok = land(true); if (ok) { try { ok = (await W().durable(FILE, { press: true })) !== false; } catch { ok = false; } }
       if (!ok && how === 'ask' && was && rows.get(k) === is) { rows.set(k, was); land(); } return ok;
     },
     /** once a machine: the folders its conversations ran in before this list was there. `ran`: [{ dir, agent? }] */

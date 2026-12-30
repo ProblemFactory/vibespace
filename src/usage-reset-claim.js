@@ -170,7 +170,7 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
       } });
   }
   /** an act is on disk before its answer (true), or its write failed / is still queued at the writer's bound (false) */
-  const persisted = () => (file ? W().durable(file) : Promise.resolve(true));
+  const persisted = ({ press = false } = {}) => (file ? W().durable(file, { press }) : Promise.resolve(true));
   const listeners = new Set(), claimListeners = new Set();
   const changed = (key) => { for (const fn of listeners) { try { fn(key); } catch { } } };
   if (_rewrite) save();

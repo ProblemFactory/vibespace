@@ -116,14 +116,14 @@ const Routes = require(path.join(REPO, 'src/server/exit-routes.js'));
   const slow = async (R) => { const hn = storeOf(HostManager); const na = hn.add({ name: 'Slow', user: 'u', host: 's.local', port: 22 }); hn.persisted = async () => false; hn.whyNotDurable = () => ({ why: 'queued', ahead: 1 }); const RN = mount(R, hn); const s1 = await RN.call({ params: { id: na }, body: { name: 'Slow Two' } }); return { status: s1.statusCode, told: RN.said.some((m) => m && m.type === 'hosts-updated' && m.renamed && m.renamed.to === 'Slow Two'), name: hn.get(na).name }; };
   const sl = await slow(Routes);
   ok(sl.status === 503 && sl.told && sl.name === 'Slow Two', 'G4: a write not yet on disk — the pages are told the rename at once and the door answers the house 503 (the change kept and owed), as the add and the remove doors do', sl);
-  const TELL = "    bcastAll({ type: 'hosts-updated' });\n    if (await notDurable(res)) return;   // B-48a4 cure\n";
-  ok(ROUTES_SRC.split(TELL).length - 1 >= 2 && /app\.post\('\/api\/hosts', [\s\S]{0,4000}?    bcastAll\(\{ type: 'hosts-updated' \}\);\n    if \(await notDurable\(res\)\) return;/.test(ROUTES_SRC) && /app\.delete\('\/api\/hosts\/:id', [\s\S]{0,600}?    bcastAll\(\{ type: 'hosts-updated' \}\);\n    if \(await notDurable\(res\)\) return;/.test(ROUTES_SRC),
+  const TELL = "    bcastAll({ type: 'hosts-updated' });\n    if (await notDurable(res, made)) return;   // B-48a4 cure\n";
+  ok(ROUTES_SRC.split(TELL).length - 1 >= 2 && /app\.post\('\/api\/hosts', [\s\S]{0,4000}?    bcastAll\(\{ type: 'hosts-updated' \}\);\n    if \(await notDurable\(res, made\)\) return;/.test(ROUTES_SRC) && /app\.delete\('\/api\/hosts\/:id', [\s\S]{0,1000}?    bcastAll\(\{ type: 'hosts-updated' \}\);\n    if \(await notDurable\(res, made\)\) return;/.test(ROUTES_SRC),
     'G4: the add and the remove doors tell the pages BEFORE the durability wait (the house form the rename takes)');
   const hh = storeOf(HostManager); const ha = hh.add({ name: 'Held', user: 'u', host: 'h.local', port: 22 }); holdIt(hh);
   const RHd = mount(Routes, hh);
   const h1 = await RHd.call({ params: { id: ha }, body: { name: 'Other' } });
   ok(h1.statusCode === 503 && h1.body.code === 'hosts-unread' && RHd.said.length === 0, 'U2: a held list refuses BEFORE anything (hosts-unread), nothing said', h1.body);
-  const ORDER = "  try { hosts.invalidateDiscovery?.(String(req.params.id)); } catch { }\n  bcastAll({ type: 'hosts-updated', renamed: { hostId: String(req.params.id), from: r.from, to: r.to } });\n  if (await notDurable(res)) return;   // B-48a4 cure\n";
+  const ORDER = "  try { hosts.invalidateDiscovery?.(String(req.params.id)); } catch { }\n  bcastAll({ type: 'hosts-updated', renamed: { hostId: String(req.params.id), from: r.from, to: r.to } });\n  if (await notDurable(res, { success: true, changed: true, name: r.to, from: r.from })) return;   // B-48a4 cure\n";
   ok(ROUTES_SRC.split(ORDER).length === 2, 'CONTROL scope: the door tells, then waits, once');
   const RR = require(MC.write('src/server/exit-routes.js', anchored(ROUTES_SRC, ORDER, "  if (await notDurable(res)) return;\n  try { hosts.invalidateDiscovery?.(String(req.params.id)); } catch { }\n  bcastAll({ type: 'hosts-updated', renamed: { hostId: String(req.params.id), from: r.from, to: r.to } });\n", 'unit two\'s order'), 'told-late'));
   const slr = await slow(RR);

@@ -634,9 +634,9 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
   };
   const DR = await doorScene(require(path.join(ROOT, 'src/server/record-clear.js')), 'door');
   ok(DR.beforeArchive === null && gateOf(DR.atLanding) && gateOf(DR.atLanding.ok) && DR.atLanding.cleared === 1 && !DR.atLanding.notOnDisk, 'a person\'s «Clear content…» of an ARCHIVED job is answered only once the archive holding the clear landed — not when jobs.json and the notices did', DR);
-  const DOOR_A = "name === 'jobs' && (touched.archiveSeq || touched.spillSeq) ? { archiveSeq: touched.archiveSeq || 0, spillSeq: touched.spillSeq || 0 } : undefined";   // 主开发 r9404: the history's rewrite rides the same door
+  const DOOR_A = "...(name === 'jobs' && (touched.archiveSeq || touched.spillSeq) ? { archiveSeq: touched.archiveSeq || 0, spillSeq: touched.spillSeq || 0 } : {})";   // 主开发 r9404: the history's rewrite rides the same door
   ok(RCSRC.split(DOOR_A).length === 2, 'control setup: record-clear passing the archive\'s sequence is found once');
-  const DRX = await doorScene(MJb.load('src/server/record-clear.js', anchored(RCSRC, DOOR_A, "undefined /* MUTANT: the archive's sequence not passed */", 'record-clear-no-archive-seq'), 'record-clear-no-archive-seq'), 'doorx');
+  const DRX = await doorScene(MJb.load('src/server/record-clear.js', anchored(RCSRC, DOOR_A, "...{} /* MUTANT: the archive's sequence not passed */", 'record-clear-no-archive-seq'), 'record-clear-no-archive-seq'), 'doorx');
   ok(DRX.beforeArchive !== null, 'CONTROL (the archive\'s sequence not passed, in a copy of record-clear): «cleared» is answered while the archive on disk still holds the words (red)', DRX);
   // (19) THE ✕ PAST THE LANDING's BOUND: through the route, 503 «not-durable» at its bound while the archive is not on disk; a repeat
   // meanwhile 409 «being-removed»; and the removal still lands by itself (the row gone, the pages told). RED: the bound cut (in a copy)

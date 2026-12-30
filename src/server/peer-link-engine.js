@@ -93,10 +93,10 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
   /** null while the record reads; else the refusal every door answers by name */
   const held = () => (state === 'read' ? null : { ok: false, code: state === 'unread' ? 'peer_links_unread' : 'peer_links_held', error: state === 'unread' ? 'the links are still being read — try again' : heldWhy });
   /** THE ONE WRITE: the whole record, atomic, off the loop; every change broadcast (the page's list redraws) → the landing */
-  function persist(what) {
+  function persist(what, { press = false } = {}) {   // `press`: a page waits (src/store-writer.js); a code and a pairing are given out behind their landing
     W().dirty(file, { name: 'peer-links.write', mode: 0o600, produce: () => JSON.stringify(st) + '\n' });
     try { broadcast({ type: 'peer-links-changed', what }); } catch { /* a broadcast is never the write */ }
-    return W().durable(file).then((x) => x === true, () => false);
+    return W().durable(file, { press }).then((x) => x === true, () => false);
   }
   const uniq = (prefix, taken) => { for (let i = 0; i < 64; i++) { const id = prefix + random(4).toString('hex'); if (!taken(id)) return id; } return null; };
 
@@ -152,7 +152,7 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
     { const tm = landTimer.get(id); if (tm) { try { clearTimeout(tm); } catch { /* a stand-in timer */ } } landTimer.delete(id); landAt.delete(id); }   // R8: its two small maps too
     st.ended[l.proof] = { id, name: l.name, endedAt: now() };
     const keys = Object.keys(st.ended); if (keys.length > ENDED_MAX) for (const k of keys.sort((a, b) => st.ended[a].endedAt - st.ended[b].endedAt).slice(0, keys.length - ENDED_MAX)) delete st.ended[k];
-    return { ok: true, holders, name: l.name, landed: persist('end') };
+    return { ok: true, holders, name: l.name, landed: persist('end', { press: true }) };
   }
   /** THE HOLDER a linked conversation drives through: the same one for the same (link, stated key); at most HOLDERS_PER_LINK a link */
   async function holderFor({ link, key, name = '' } = {}) {

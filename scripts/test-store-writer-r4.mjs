@@ -338,7 +338,7 @@ await (async () => {
   const SWF = path.join(REPO, 'src/store-writer.js');
   const real = fs.readFileSync(SWF, 'utf8');
   const loadAs = (src) => { const m = new Module(SWF, null); m.filename = SWF; m.paths = Module._nodeModulePaths(path.dirname(SWF)); m._compile(src, SWF); return m.exports; };
-  const aSync = 'const done = (ok) => { if (said) return; said = true; clearTimeout(t); resolve(ok); if (answer) { try { answer(ok); } catch (e) { answerThrew(s.name, e); } } };';
+  const aSync = 'const done = (ok) => { if (said) return; said = true; clearTimeout(t); pressOver(w); resolve(ok); if (answer) { try { answer(ok); } catch (e) { answerThrew(s.name, e); } } };';
   const aLate = 'const done = (ok) => { if (said) return; said = true; clearTimeout(t); resolve(ok); if (answer) Promise.resolve().then(() => answer(ok)); };';
   ok(real.split(aSync).length === 2, '⑨ ANCHOR: durable()\'s one settle line (its answer called in place)');
   const T9 = fs.mkdtempSync(path.join(os.tmpdir(), 'store-r4-cure-'));
@@ -479,7 +479,7 @@ parentPort.on('message', (m) => {
 });
 `);
   const AT_ONCE = '(s.afterLanded || (s.afterLanded = [])).push({ version: s.version, go, end: () => reply(false) });';
-  const BOUND = "t = setTimeout(() => { t = null; if (!replied) s.notDurable = { why: 'queued', ahead: aheadOf(s), lastMs: s.lastMs || null, ...(s.droppedRoad ? { dropped: s.droppedRoad } : {}) }; reply(false); }, timeoutMs);";   // r12547 F1 (r12608 (3)): the bound's words carry a drop's road
+  const BOUND = 't = setTimeout(() => { t = null; if (!replied) queuedWord(s); reply(false); }, timeoutMs);';   // r12547 F1 (r12608 (3)): the bound's words carry a drop's road
   const atOnce = anchored(real, AT_ONCE, 'go(); return p;   // MUTANT: the step runs at the act, before its record lands', 'the step rides the landing');
   const dropAtBound = anchored(real, BOUND, BOUND.replace('reply(false); }', 'reply(false); s.afterLanded = (s.afterLanded || []).filter((x) => x.go !== go); }') + '   // MUTANT: a held write at the bound treated as a failed one — its step dropped', 'the bound ends only the reply');
   // (a) HELD, THEN LANDED

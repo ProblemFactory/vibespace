@@ -578,7 +578,7 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
     // B-0248 unit 2: A PERSON's ACT IS ON DISK BEFORE ITS ANSWER, as the release's synchronous write was. Not landed (a failed write, its
     // bound): the answer says so (listSaved: false) — the row is gone here and its write stays owed, so a restart before it lands shows
     // the row again (its folder already gone), never a removal of anything else
-    const listSaved = await whenWritten();
+    const listSaved = await whenWritten({ press: true });
     if (!listSaved) log.warn?.(`[browser-kept] ${key}: forgotten here, but the list's write has not landed yet — it stays owed (a restart before it lands shows the row again)`);
     return { ok: true, browserKey: key, dirGone: !!r.dirGone, dirKept: r.dirKept || null, listSaved };
   }

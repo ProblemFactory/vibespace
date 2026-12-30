@@ -619,7 +619,7 @@ async function stopLeg(mode, tag) {
   const red = await stopLeg('rank0-only', 'stop-red');
   ok(red.ready && red.kept < 10, `⑭ RED CONTROL: an exit after the rank-0 pass alone — ${red.kept} of 10 paced changes on disk (paced lines are rank 1) — the leg above would go red`, red);
   const srv = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
-  const i0 = srv.indexOf("SW0.beginExit(); SW0.exitFlush({ only: 'rank0' });"), i1 = srv.indexOf("storeWriter().exitFlush({ debtMs: Date.now() - tDebt }); } catch {} process.exit(", i0);
+  const i0 = srv.indexOf("SW0.beginExit(); SW0.exitFlush({ only: 'rank0' });"), i1 = srv.indexOf("storeWriter().exitFlush({ debtMs: Date.now() - tDebt }); } catch {} try { dataDrive.atStop(); } catch {} process.exit(", i0);
   ok(i0 > 0 && i1 > i0, '⑭ the hub\'s shutdown (server.js) runs that order: beginExit and the rank-0 pass, then the last pass over every store before its exit — this leg proves the WRITER\'s two passes (a copy of them in a child), not the hub\'s whole order: server.js runs its other stops between them (channelsWiring.shutdown() closes this store there), which this child does not (主开发 r2455 (3))');
 }
 

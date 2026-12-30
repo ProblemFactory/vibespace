@@ -18,8 +18,7 @@ const errWord = (e) => String((e && (e.code || e.name)) || 'an error');
 /** `i18nKey` = the extractor's marker for a declared human-visible string */
 const i18nKey = (s) => s;
 /** what the page says to the answer */
-const SAY = Object.freeze({ folder: i18nKey('Allowed. You are not asked about this folder again.'), settings: i18nKey('Allowed. You are asked again if these settings change.'), denied: i18nKey('Not allowed. The agent is told at its next turn.'),
-  lost: i18nKey('Allowed this time. The standing permission could not be saved, so you will be asked again next time.') });
+const SAY = Object.freeze({ folder: i18nKey('Allowed. You are not asked about this folder again.'), settings: i18nKey('Allowed. You are asked again if these settings change.'), denied: i18nKey('Not allowed. The agent is told at its next turn.') });
 const TYPE = 'team-ask', FROM_NAME = 'VibeSpace teams';   // src/notification-senders.js lists it (the stash's sender prefix law)
 const SAID_NO_MS = 60 * 60 * 1000;
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
@@ -98,8 +97,8 @@ function create({ tasks, userTodos, deliver = null, namesNow = null, labelOf = (
     }
     close(it, choice === 'allow' ? 'allowed' : 'denied', true); log(`${a.team}: the person ${choice === 'allow' ? 'allowed' : 'refused'} ${isFolder ? 'a folder' : 'the settings of a folder'}`);
     tell(it, choice === 'allow' ? `The person allowed it: ${what}. Ask for the member again.` : `The person said no: ${isFolder ? `no member works in ${a.folder}` : `${labelOf(a.agent)} is not opened in ${a.folder} as its settings stand`}. Work where the team may.`);
-    const kept = choice !== 'allow' || await tk.persisted();   // (the card is closed by then: of two devices the first press is the answer)
-    return { ok: true, outcome: choice === 'allow' ? 'allowed' : 'denied', say: { key: choice !== 'allow' ? SAY.denied : !kept ? SAY.lost : isFolder ? SAY.folder : SAY.settings }, ...(kept ? {} : { notOnDisk: true }) };
+    const kept = choice !== 'allow' || await tk.persisted(null, { press: true });   // (the card is closed by then: of two devices the first press is the answer. Not on the disk yet: what was allowed stands and is written by itself, and `notOnDisk` has the page say that a restart before it undoes it)
+    return { ok: true, outcome: choice === 'allow' ? 'allowed' : 'denied', say: { key: choice !== 'allow' ? SAY.denied : isFolder ? SAY.folder : SAY.settings }, ...(kept ? {} : { notOnDisk: true }) };
   }
 
   /** a card whose question is none any more goes: its team ended or was put away, or it was allowed on another road. Asked with each change of the session list */

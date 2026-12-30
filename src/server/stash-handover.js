@@ -774,9 +774,9 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
    *  a landing that carries an earlier clear says nothing of one made since. HELD (the file not read), a clear reaches its records at the
    *  lift: whether they hold the words is not known, and nothing is written — «not on disk yet» is the answer, at once */
   let clearsMade = 0, clearsLanded = 0;
-  const clearLanding = () => (file && clearsHeld.length && memHeld() ? (answer) => answer(false) : !file || clearsMade <= clearsLanded ? null : (answer) => {
+  const clearLanding = () => (file && clearsHeld.length && memHeld() ? (answer) => answer(false) : !file || clearsMade <= clearsLanded ? null : (answer, { press = false } = {}) => {
     const at = clearsMade, told = (ok) => { if (ok) clearsLanded = Math.max(clearsLanded, at); answer(!!ok); };
-    try { SW().durable(file, { timeoutMs: 20000, answer: told }).catch(() => { }); } catch { told(false); }
+    try { SW().durable(file, { timeoutMs: 20000, press, answer: told }).catch(() => { }); } catch { told(false); }
   });
   // B-574d (lane lg-store-writes, 主开发 r15056) — THE MEMORY IS ONE STORE OF THE STORE WRITER, ON EVERY ROAD ('stash-handover.write', on the
   // writer's ANSWER LANE, as its two siblings the list and the park are): persistDelivered HANDS it at every act (urgent: the memory's next

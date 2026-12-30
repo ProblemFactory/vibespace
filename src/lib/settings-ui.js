@@ -597,6 +597,8 @@ class SettingsUI {
     // lane think-tools-phone: a text box's save says its outcome too — «Saving…» → «Saved», or «Not saved — the server did not answer…»
     // (a failed save keeps the words holding a stale page's reload; the person must be told they are not on the server)
     if ((schema.type === 'json' || (schema.type === 'text' && schema.multiline)) && !schema.store) controlWrap.appendChild(this._saveMark(path));
+    // row B-574d (c), 主开发 r19493: a switch, a list, a short text showed its new value where nothing was saved, with no word. Such a row stays without a mark, and says it when its change did not land
+    if (!schema.store && !controlWrap.querySelector('.settings-save-mark')) controlWrap.appendChild(this._saveMark(path, { quiet: true }));
     // lane settings-multiline-row (owner 2026-10-14): a multi-line box STACKS — the words above it across the row, the box
     // under them across the row (style.css "settings rows never squeeze their words"); read off the control, so every textarea row does
     if (control.tagName === 'TEXTAREA' || control.querySelector('textarea')) row.classList.add('settings-row-stack');
@@ -658,18 +660,16 @@ class SettingsUI {
    *  number the server USES: its echo of the last save, else the guard's own reader over what the server confirmed). ONE
    *  save-state subscription per SettingsUI (taken with the first mark) patches the marks of the OPEN window by their
    *  `data-path` — a re-render (every search keystroke draws the rows again) adds no listener. */
-  _saveMark(path) {
+  _saveMark(path, { quiet = false } = {}) {
     const mark = document.createElement('span');
     mark.className = 'settings-save-mark';
-    mark.dataset.path = path;
+    mark.dataset.path = path; if (quiet) mark.dataset.quiet = '1';
     mark.setAttribute('aria-live', 'polite');
-    this._drawSaveMark(mark, path);
+    this._drawSaveMark(mark, path); const all = this._marks || (this._marks = new Set()); if (all.size > 800) for (const m of all) if (m.isConnected === false) all.delete(m); all.add(mark);
     // a settings stand-in without save states (a suite's fake store, a door that draws these rows elsewhere) draws the mark idle
     if (!this._saveMarkSub && typeof this.settings.onSaveState === 'function') this._saveMarkSub = this.settings.onSaveState((p) => {
-      const c = this._content;
-      if (!c || !c.isConnected) return;
-      for (const m of c.querySelectorAll('.settings-save-mark')) if (m.dataset.path === p) this._drawSaveMark(m, p);
-      this._drawFoot();   // a save a hold refused: the foot stops promising
+      for (const m of this._marks) if (m.dataset.path === p && m.isConnected !== false) this._drawSaveMark(m, p);   // (wherever the row stands: the Channels' ⚙ draws rows of this renderer outside of the window)
+      if (this._content && this._content.isConnected) this._drawFoot();   // a save a hold refused: the foot stops promising
     });
     return mark;
   }
@@ -693,7 +693,7 @@ class SettingsUI {
     const S = this.settings;
     const st = this._typed && this._typed.has(path) ? 'typed' : typeof S.saveStateOf === 'function' ? S.saveStateOf(path) : 'idle';
     const inForce = inForceOf(path, { live: typeof S.liveEcho === 'function' ? S.liveEcho() : null, server: (k) => (typeof S.serverValue === 'function' ? S.serverValue(k) : S.get(k)), budgetLimits });
-    const text = saveMarkWords(st, t, { inForce, refused: typeof S.refusedOf === 'function' ? S.refusedOf(path) : null, held: typeof S.failHeldOf === 'function' && S.failHeldOf(path) });
+    const text = mark.dataset.quiet && st !== 'failed' && st !== 'refused' ? '' : saveMarkWords(st, t, { inForce, refused: typeof S.refusedOf === 'function' ? S.refusedOf(path) : null, held: typeof S.failHeldOf === 'function' && S.failHeldOf(path), away: typeof S.failDriveOf === 'function' && S.failDriveOf(path) });
     if (mark.textContent !== text) mark.textContent = text;
     if (mark.dataset.state !== st) mark.dataset.state = st;
     mark.hidden = !text;
@@ -1545,9 +1545,9 @@ class SettingsUI {
   }
 
   _refreshControl(row, path, schema) {
-    const controlWrap = row.querySelector('.settings-row-control');
+    const controlWrap = row.querySelector('.settings-row-control'), mark = controlWrap.querySelector('.settings-save-mark');
     controlWrap.innerHTML = '';
-    controlWrap.appendChild(this._createControl(path, schema, row));
+    controlWrap.appendChild(this._createControl(path, schema, row)); if (mark) controlWrap.appendChild(mark);   // (a Reset is saved as any change: its row says when it was not)
     if (schema.fact === 'browser-engine') this._loadEngines(row, path, row.querySelector('.settings-engine-fact')); // lane engine-spi-egress r2: a Reset re-reads the engines
     row.dispatchEvent(new Event('change'));   // 主开发 r15169: the row is told its value changed — the lines under it (the Codex window's, the entry label's) say the value it has now
   }

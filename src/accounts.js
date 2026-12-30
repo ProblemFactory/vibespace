@@ -707,12 +707,12 @@ class AccountManager {
   /** how many saves this manager has asked for — a door compares it before and after a person's act (B-574d unit 1) */
   saveSeq() { return this._saveSeq || 0; }
   /** accounts.json holds every change saved so far (a HELD or damaged list is never «on disk»: its saves are refused) */
-  persisted(answer = null) {
+  persisted(answer = null, { press = false } = {}) {   // `press`: a reply that nobody can lose anything by hearing early (src/store-writer.js); a sign-in act's own landings (`landed`) keep the whole bound: the vendor's code works once
     // (r3763 required 3) `answer(ok)` rides the store writer's OWN answer road (durable's synchronous one): an answer made there goes out
     // even inside the hub's exit flush — a reply made from a promise's then is never sent at a stop (the exit's flush and the exit run in
     // one synchronous run)
     if (this.held()) { if (typeof answer === 'function') { try { answer(false); } catch { } } return Promise.resolve(false); }
-    return this._writer().durable(this._file, typeof answer === 'function' ? { answer } : {});
+    return this._writer().durable(this._file, { press, ...(typeof answer === 'function' ? { answer } : {}) });
   }
   /** why the last save is not on disk yet (the writer's own words) — null when it is */
   whyNotDurable() { const h = this.held(); if (h) return { why: 'held', code: h.code }; const W = this._writer(); return (typeof W.whyNotDurable === 'function' && W.whyNotDurable(this._file)) || null; }

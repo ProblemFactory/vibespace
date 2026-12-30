@@ -200,7 +200,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   const notOnDisk = (res, hold, extra = {}) => {
     const w = hold.notDurable() || {};
     const why = w.code ? ` (${w.forPerson || w.code})` : w.why === 'queued' ? ' in time (its write is still queued)' : '';   // r14791 (A): the writer's message for the person (forPerson, bounded), else its code
-    return res.status(503).json({ error: `not on disk yet: ${path.basename(hold.file)} could not be written${why} — the change is kept and written again`, code: 'not-durable', why: w.why || null, ...extra });
+    return res.status(503).json({ error: `not on disk yet: ${path.basename(hold.file)} could not be written${why} — the change is kept and written again`, code: 'not-durable', kept: true, why: w.why || null, ...extra });
   };
   /** an answer made on the landing's road may be made INSIDE the hub's exit flush: unencoded (the store writer's identityAtExit —
    *  compression() is asynchronous and the exit comes first), as every route answering on durable()'s road does */
@@ -220,7 +220,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     return res.status((e && e.status) || 500).json({ error: `the import stopped (${(e && (e.code || e.message)) || e}) — ${aside.join(', ')} had been set aside under a dated name first (kept whole, nothing deleted)${left}`, code: (e && e.code) || 'import_failed', setAside: aside, ...ap });
   };
   /** a door's answer AFTER its store's landing: `ok200()` once on disk, else 503 not-durable by name */
-  const answerAfter = (hold, res, ok200) => hold.after((ok) => { exitSafe(res); if (ok) ok200(); else notOnDisk(res, hold); });
+  const answerAfter = (hold, res, ok200, how = {}) => hold.after((ok) => { exitSafe(res); if (ok) ok200(); else notOnDisk(res, hold); }, how);
   /** ONE answer after the landing of every hold in `holds` (an import spans stores; a hold, or any { file, after(cb) }) → answer([files not on disk]) */
   const afterAll = (holds, answer) => {
     let n = holds.length; const bad = [];
@@ -1437,7 +1437,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     const bookmarks = req.body;
     if (!Array.isArray(bookmarks)) return res.status(400).json({ error: 'Expected array' });
     writeBookmarks(bookmarks);   // (every page is told at the landing — the hold's onLanded — before this answer)
-    answerAfter(bookmarksHold, res, () => res.json({ success: true }));
+    answerAfter(bookmarksHold, res, () => res.json({ success: true }), { press: true });
   }));
 
   // ── Custom Themes ──
@@ -1504,7 +1504,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     const data = { ...readCustomThemes() };
     data[name] = { css, terminal: terminal || {} };
     writeCustomThemes(data);
-    answerAfter(themesHold, res, () => res.json({ success: true }));   // B-0248 (c): the answer after the landing
+    answerAfter(themesHold, res, () => res.json({ success: true }), { press: true });   // B-0248 (c): the answer after the landing
   });
 
   router.delete('/api/custom-themes/:name', (req, res) => {
@@ -1512,7 +1512,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     if (!data[req.params.name]) return res.status(404).json({ error: 'Theme not found' });
     delete data[req.params.name];
     writeCustomThemes(data);
-    answerAfter(themesHold, res, () => res.json({ success: true }));   // B-0248 (c): the answer after the landing
+    answerAfter(themesHold, res, () => res.json({ success: true }), { press: true });   // B-0248 (c): the answer after the landing
   });
 
   // ── Sync Store snapshots ──
@@ -2199,7 +2199,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   // The spending ceilings alone are counted the stricter way meanwhile (`ceilingOf`): a limit just lowered lets nothing more go from the press on.
   // UNTIL THEN a change waits in `_settingsActs`, in order. The next one is laid on the last of them and judged against it (`nextSettings`: a
   // change of another row loses nothing, and what somebody else changed is not this caller's); one write holds all that wait by then.
-  // A write that fails, or is not on the disk within the writer's bound, refuses EVERY change that waits, for the later ones were laid on it.
+  // A write that fails, or is not on the disk within the writer's bound (a page's: or while the drive says nothing), refuses the change and EVERY one behind it, for the later ones were laid on it.
   // The settings in force are handed to the writer again: the file says what the hub runs on, also where the refused bytes land late.
   // At the call, on the loop, as ever: the first write of a hub that has no settings.json yet (the exclusive create, R6), once a file.
   const _settingsActs = [];   // { data, end(error, { spend, landing }) }
@@ -2227,15 +2227,15 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   function settingsRefused(act) {
     if (!_settingsActs.includes(act)) return;   // landed, or refused with an earlier one
     const nd = settingsHold.notDurable() || {}, why = nd.forPerson || nd.code || (nd.why === 'queued' ? 'its write is still queued' : 'its write failed');
-    const was = counted(), acts = _settingsActs.splice(0); _fileOwes = true;
-    try { settingsHold.owe(_settingsCache, { name: 'settings.write', bytes: settingsBytes }); } catch (e) { console.warn(`[settings] the settings in force could not be handed to the writer again: ${(e && (e.code || e.name)) || 'an error'}`); }
+    const was = counted(), acts = _settingsActs.splice(_settingsActs.indexOf(act)), last = _settingsActs[_settingsActs.length - 1]; _fileOwes = true;   // (an earlier one waits on, for its own bound: a page's press ends with the drive's silence, the way back of a raise does not. A write that failed refuses the oldest first, and so all of them)
+    try { settingsHold.owe(last ? last.data : _settingsCache, { name: 'settings.write', bytes: settingsBytes }); } catch (e) { console.warn(`[settings] the settings in force could not be handed to the writer again: ${(e && (e.code || e.name)) || 'an error'}`); }
     console.warn(`[settings] ${acts.length} change${acts.length === 1 ? '' : 's'} not saved (${nd.code || nd.why || 'no code'}): the settings in force stay`);
     tellGuard(was);
     endActs(acts, Object.assign(new Error(`the settings were not saved: settings.json could not be written (${why}) — nothing was changed`), { status: 503, code: 'settings_not_written', why }));
   }
   /** ONE change: `data` = the settings whole. `end(error, { spend, landing })` once: at its landing (`landing` = the change hook's own, B-ddf3 unit 2), or with the refusal.
-   *  Held, or a file that appeared where the start found none: refused by name at the call (a throw), and `end` is never called */
-  function writeSettings(data, end = null) {
+   *  Held, or a file that appeared where the start found none: refused by name at the call (a throw), and `end` is never called. `press`: a page waits for it, and hears of a silent drive in seconds (src/store-writer.js) */
+  function writeSettings(data, end = null, { press = false } = {}) {
     readSettings();
     settingsHold.refuseIfHeld('this settings change');   // B-225b R1: the settings HELD — nothing is written over them
     const prev = nextSettings();
@@ -2247,7 +2247,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     const act = { data, end };
     try { settingsHold.owe(data, { name: 'settings.write', bytes: settingsBytes, accepted: () => { const was = counted(); _settingsActs.push(act); tellGuard(was); } }); }
     catch (e) { if (e && e.code === 'store_appeared') settingsAgain('a file appeared where the start found none'); throw e; }
-    settingsHold.after(() => settingsRefused(act));   // (a landing is heard by settingsLanded, before this: a change that waits yet when the writer has answered is not in the file, whatever the answer)
+    settingsHold.after(() => settingsRefused(act), { press });   // (a landing is heard by settingsLanded, before this: a change that waits yet when the writer has answered is not in the file, whatever the answer)
   }
   // B-ddf3 unit 2 line 1 (the coordinator's r1407 (b)): the settings answer waits for the CLI config's LANDING on this machine, or
   // says by name that it did not land (src/server/landing-answer.js). The landing rides the route's OWN call (writeSettings' `end`),
@@ -2415,7 +2415,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     // lane owner-press-attended: the save ECHOES what the server now USES for the spend ceiling — the spend guard reads
     // `budgetLimits(serverSetting)` over this very cache on its next check (a clamp at CAP_MAX included), so the Settings
     // row says the live number, not the typed one; r2: the broadcast carries the same `spend` (writeSettings)
-    writeSettings(data, answerSettings(res, (spend) => ({ success: true, ...(spend ? { spend } : {}), ...(refused ? { refused } : {}) })));
+    writeSettings(data, answerSettings(res, (spend) => ({ success: true, ...(spend ? { spend } : {}), ...(refused ? { refused } : {}) })), { press: true });
   });
 
   router.patch('/api/settings', (req, res) => {
@@ -2428,7 +2428,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     const refused = setAsideExitUrl(req, merged); // the exit check: a person's refused address set aside, said — the rest lands
     if (refuseEngineRows(req, res, merged)) return; // lane engine-spi-egress L1b (V3) — r2: the file the patch would leave
     if (refuseSpendRows(req, res, merged)) return; // lane setting-doors pick 0: the spending rows are the owner's press
-    writeSettings(merged, answerSettings(res, () => ({ success: true, ...(refused ? { refused } : {}) })));
+    writeSettings(merged, answerSettings(res, () => ({ success: true, ...(refused ? { refused } : {}) })), { press: true });
   });
 
   // ── Config export / import (whole-instance transfer) ──

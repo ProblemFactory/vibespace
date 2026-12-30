@@ -45,10 +45,10 @@ function agentOr401(req, res) {
 /** B-48a4 cure: A PERSON'S ACT ON A MACHINE IS ON DISK BEFORE THE ANSWER (hosts.json is the store writer's since B-48a4 U2 — the
  *  writeFileSync that threw into the route is gone). Not durable ⇒ 503 `not_durable` with the writer's words: the change is kept and
  *  the writer keeps trying, so the person knows a restart before it lands would lose it. → true when it answered */
-async function notDurable(res) {
-  if (typeof hosts.persisted !== 'function' || await hosts.persisted()) return false;   // a hosts without a store (a suite's stand-in) answers as before
+async function notDurable(res, made = {}) {   // `made`: what the door answers of the act, which stands
+  if (typeof hosts.persisted !== 'function' || await hosts.persisted(require('../store-writer.js').pageWait(res))) return false;   // a hosts without a store (a suite's stand-in) answers as before
   const w = (typeof hosts.whyNotDurable === 'function' && hosts.whyNotDurable()) || {};
-  res.status(503).json({ error: `the change is kept, but hosts.json is not on disk yet (${w.why === 'queued' ? `queued behind ${w.ahead || 'other'} write(s)` : w.forPerson || w.code || w.why || 'the storage did not answer'}) — the hub keeps trying; a restart before it lands would lose it`, code: 'not_durable' });   // r14791 (A): the writer's message for the person (forPerson, bounded), else its code
+  res.status(503).json({ ...made, error: `the change is kept, but hosts.json is not on disk yet (${w.why === 'queued' ? `queued behind ${w.ahead || 'other'} write(s)` : w.forPerson || w.code || w.why || 'the storage did not answer'}) — the hub keeps trying; a restart before it lands would lose it`, code: 'not_durable', kept: true });   // r14791 (A): the writer's message for the person (forPerson, bounded), else its code
   return true;
 }
 const { addressableId } = require('../claude-lock-capture.js');   // THE predicate of a conversation's own id (a pending fork carrying it is nobody's address)
@@ -203,7 +203,7 @@ app.patch('/api/hosts/:id/exit-access', async (req, res) => {
     }
     if (b && typeof b === 'object' && !Array.isArray(b)) b.base = b.base ?? null;   // row B-708a: a body that does not say which lists it was read from may take away and gives nothing
     const out = await exitProxy.setAccess(req.params.id, b, { by: 'user' });
-    if (await notDurable(res)) return;   // B-48a4 cure
+    if (await notDurable(res, { ...out, resolved })) return;   // B-48a4 cure
     res.json({ ...out, resolved });
   } catch (e) { cookieFail(res, e); }
 });
@@ -358,9 +358,10 @@ app.post('/api/hosts', async (req, res) => {
     }
     const id = await hosts.addWithKey({ ...b, replaces: old ? old.id : null });
     if (old) { try { await removeHost(old, { by: DAU.byOfReq(req) }); } catch (e) { console.warn('[hosts] the replaced machine stays — its removal failed:', e && e.message); } }   // the add stands
+    const made = { success: true, id, key: key && { type: key.type, fingerprint: key.fingerprint, wasEncrypted: key.wasEncrypted } };
     bcastAll({ type: 'hosts-updated' });
-    if (await notDurable(res)) return;   // B-48a4 cure
-    res.json({ success: true, id, key: key && { type: key.type, fingerprint: key.fingerprint, wasEncrypted: key.wasEncrypted } });
+    if (await notDurable(res, made)) return;   // B-48a4 cure
+    res.json(made);
   } catch (e) {
     // `code` drives the client's localized message (server prose is for logs
     // and non-browser callers)
@@ -443,7 +444,7 @@ app.post('/api/hosts/:id/host-keys', async (req, res) => {
 // and that one is pinned) — the person's act after a reinstall; an agent's bearer is refused like the ssh pin's
 app.delete('/api/hosts/:id/device-key', async (req, res) => {
   if (hostKeyHumanOnly(req, res)) return;
-  try { const v = hosts.forgetDeviceKey(req.params.id, { unproven: String((req.query && req.query.unproven) || '') === '1' }); bcastAll({ type: 'hosts-updated' }); if (await notDurable(res)) return; res.json({ success: true, ...v }); } // ?unproven=1 = «Let in without a key» — 主开发's hunt: the not-durable guard its siblings carry
+  try { const v = hosts.forgetDeviceKey(req.params.id, { unproven: String((req.query && req.query.unproven) || '') === '1' }); bcastAll({ type: 'hosts-updated' }); if (await notDurable(res, { success: true, ...v })) return; res.json({ success: true, ...v }); } // ?unproven=1 = «Let in without a key» — 主开发's hunt: the not-durable guard its siblings carry
   catch (e) { hostKeyFail(res, e); }
 });
 app.delete('/api/hosts/:id/host-keys', async (req, res) => {
@@ -505,16 +506,17 @@ app.patch('/api/hosts/:id', async (req, res) => {
   // is the store's memory, which holds the change), THEN a write not yet on disk answers the house 503 (kept and owed, said so)
   try { hosts.invalidateDiscovery?.(String(req.params.id)); } catch { }
   bcastAll({ type: 'hosts-updated', renamed: { hostId: String(req.params.id), from: r.from, to: r.to } });
-  if (await notDurable(res)) return;   // B-48a4 cure
+  if (await notDurable(res, { success: true, changed: true, name: r.to, from: r.from })) return;   // B-48a4 cure
   res.json({ success: true, changed: true, name: r.to, from: r.from });
 });
 app.delete('/api/hosts/:id', async (req, res) => {
   if (hosts.unreadWords && hosts.unreadWords()) return res.status(503).json({ error: `removing a machine: ${hosts.unreadWords()}`, code: 'hosts-unread' });   // remainder of B-f276: refused BEFORE its teardown
   try { if (isAnyBearer(req)) return res.status(403).json({ error: 'only the user removes a machine — an agent token may not', code: 'human_only' });   // 主开发 r15243: this press ends programs there in the person's name
     const { machineSides, again } = await removeHost(hosts.get(req.params.id), { by: DAU.byOfReq(req) });
+    const made = { success: true, ...(machineSides.length ? { machineSides } : {}), ...(again ? { pairedAgain: true } : {}) };
     bcastAll({ type: 'hosts-updated' });
-    if (await notDurable(res)) return;   // B-48a4 cure
-    res.json({ success: true, ...(machineSides.length ? { machineSides } : {}), ...(again ? { pairedAgain: true } : {}) });
+    if (await notDurable(res, made)) return;   // B-48a4 cure
+    res.json(made);
   }
   catch (e) { res.status(e && e.status === 503 ? 503 : 400).json({ error: e.message, ...(e && (e.code === 'mounts-unread' || e.code === 'tokens_unread') ? { code: e.code } : {}) }); }   // the B-f276 remainder: a held store's refusal keeps its status (B-f276 family unit 1: the folder links' too)
 });

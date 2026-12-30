@@ -782,7 +782,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     };
     for (const f of files) {   // each file's own answer, on the writer's synchronous road; one in its failure backoff at once
       let asked = false;
-      try { const nd = writerOf().whyNotDurable(f); if (nd && nd.why === 'failed') { asked = true; one(f, false); continue; } writerOf().durable(f, { timeoutMs: shareWaitMs || undefined, answer: (ok) => { asked = true; one(f, ok); } }); } catch { if (!asked) one(f, false); }
+      try { const nd = writerOf().whyNotDurable(f); if (nd && nd.why === 'failed') { asked = true; one(f, false); continue; } writerOf().durable(f, { timeoutMs: shareWaitMs || undefined, press: true, answer: (ok) => { asked = true; one(f, ok); } }); } catch { if (!asked) one(f, false); }
     }
   }
 

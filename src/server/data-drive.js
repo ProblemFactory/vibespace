@@ -22,12 +22,17 @@
 //     /api/hosts/<id>/…, what a mount there has not uploaded yet); an agent's; a sign-in's landing and a search at a vendor (`ELSEWHERE`); and the file roads (`FILE_ROADS`: a listing, a download, an archive, a workbook:
 //     bounds of 15 to 60 s, words of their own), but for a path on the mount that the data folder lies on. Which mount a path lies on is asked of the kernel's table, read while
 //     all is well: by its name alone, no disk is asked. Where there is no such table (macOS), it is the folder VibeSpace is installed in.
+//   · A PERSON'S PRESS DOES NOT WAIT FOR IT EITHER (row B-574d (c), 主开发 r19493): the store writer asks this watch (`onDrive`) whether the drive is silent, and has it look at once, for a press that waits for its
+//     landing (src/store-writer.js, `press: true`). The answer such a press gets says «not on the disk» in its
+//     door's own way, and `actWord` lays the reason beside it (`drive: 'silent'`), so that the page says it in one sentence whatever door it was (src/lib/utils.js).
+//   · WHAT WAS SAID TO BE KEPT IS TOLD AS LOST where the hub went before it was written: `run` names this start of the hub, so a page that knew of unsaved files and meets another start says so
+//     (src/lib/data-drive-line.js). A stop that got them onto the disk after all says that first (`atStop`, behind the writer's last flush).
 // Memory alone: GET /api/data-drive and the page's socket are answered without the drive. Not told: a hub whose own thread stands still tells nobody anything; what of
 // the hub still asks the drive there is the table of scripts/test-quiet-hub.mjs.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { createHash } = require('crypto');
+const { createHash, randomUUID } = require('crypto');
 const { mountOf } = require('../local-index.js');
 const { dropBodyHeaders } = require('./file-reply.js');
 
@@ -46,15 +51,16 @@ const isFault = (e) => FAULTS.has(e && e.code);
 
 function create({ dataDir, app = null, tell = () => { }, verdict = async () => null, writer = null, gate = null, stat = (p) => { const ask = () => fs.promises.stat(p); return gate ? gate.past(ask) : ask(); }, table = () => fs.promises.readFile('/proc/self/mountinfo', 'utf8'), land = (p) => fs.promises.realpath(p), now = Date.now, steady = () => performance.now(), set = setTimeout, clear = clearTimeout, log = console,
   everyMs = EVERY_MS, sayAfterMs = SAY_AFTER_MS, backShownMs = BACK_SHOWN_MS, answerMs = ANSWER_MS, sweepMs = SWEEP_MS } = {}) {
-  let n = 0, out = null, first = null, away = null, back = null, net = false, next = null, say = null, gone = null, unhook = null, ungate = null, stopped = true;
+  let n = 0, out = null, first = null, away = null, back = null, net = false, next = null, say = null, gone = null, unhook = null, ungate = null, stopped = true, owedSaid = false;
+  const run = randomUUID();   // this start of the hub
   const later = (fn, ms) => { const t = set(fn, ms); if (t && t.unref) t.unref(); return t; };
   /** what the drive has not taken, as the store writer tells it now, or null */
   const unsaved = () => { const f = writer && writer.notTaken(dataDir); return f ? { files: f.files, since: f.sinceMs, why: f.why, ...(f.code ? { code: f.code } : {}) } : null; };
   /** the calls that wait in memory in front of the data folder's drive (src/server/drive-gate.js), or null: what waits for another one is no word of this */
   const line = () => { const at = gate && gate.driveOf(dataDir), d = at && gate.facts().drives.find((x) => x.at === at.at); return d && d.waiting ? { calls: d.waiting, since: d.since } : null; };
-  const view = () => ({ away: away ? { since: away.since } : null, unsaved: unsaved(), waiting: line(), back: back ? { ...back } : null, net });
+  const view = () => ({ away: away ? { since: away.since } : null, unsaved: unsaved(), waiting: line(), back: back ? { ...back } : null, net, run });
   let calls = 0;   // how many waited as the pages were told last
-  const told = () => { try { const v = view(); calls = v.waiting ? v.waiting.calls : 0; tell(v); } catch (e) { log.warn?.(`[data-drive] the pages were not told (${(e && e.code) || 'error'})`); } };
+  const told = () => { try { const v = view(); calls = v.waiting ? v.waiting.calls : 0; owedSaid = !!v.unsaved; tell(v); } catch (e) { log.warn?.(`[data-drive] the pages were not told (${(e && e.code) || 'error'})`); } };
   const iso = (at) => new Date(at).toISOString();   // (the journal's time)
 
   let mounts = '', home = path.resolve(dataDir), landed = false, tableAt = null;
@@ -79,6 +85,8 @@ function create({ dataDir, app = null, tell = () => { }, verdict = async () => n
   const standing = new Set();   // the questions whose page has its word, or is gone, and whose handler has not come back yet, by their address (askOf)
   /** the look has no answer for as long as a question may wait: known to be away, or as good as (a person reloads before the twenty seconds are over) */
   const silent = () => !!away || (!!first && steady() - first.steady >= answerMs);
+  /** …or it answers, and a write has had no answer for as long as one is given */
+  const quiet = () => silent() || (unsaved() || {}).why === 'no answer';
   let sweep = null;
   function guard(req, res, next) {
     const url = req.originalUrl || ''; if (!url.startsWith('/api/') || url.startsWith('/api/agent/') || /^\/api\/hosts\/[^/?]+\//.test(url) || ELSEWHERE.test(url) || (req.query && req.query.host)) return next();
@@ -132,11 +140,18 @@ function create({ dataDir, app = null, tell = () => { }, verdict = async () => n
   let asked = false;
   /** a network drive or not: asked behind a look that was answered, once it is known never again */
   async function kind() { if (asked) return; asked = true; try { const v = await verdict(); if (v && v.state !== 'unknown') net = v.state === 'remote' && !(v.view && v.kind !== 'network'); else asked = false; } catch { asked = false; } }
-  if (app && typeof app.get === 'function') app.get('/api/data-drive', (req, res) => { res.set('Cache-Control', 'no-store'); res.json(view()); });
+  if (app && typeof app.get === 'function') app.get('/api/data-drive', (req, res) => { res.set('Cache-Control', 'no-store'); if (!stopped) look(); res.json({ ...view(), silent: silent() }); });   // (`silent`: for a page whose own act waits, src/lib/drive-wait.js: this very ask sends a look where none is out)
   const it = {
-    start() { if (!stopped) return; stopped = false; if (writer) unhook = writer.onNotTaken(told); if (gate) ungate = gate.on(told); tick(); },
+    start() {
+      if (!stopped) return; stopped = false;
+      if (writer) { const hooks = [writer.onNotTaken(told), typeof writer.onDrive === 'function' ? writer.onDrive({ dir: path.resolve(dataDir), silent, look }) : null]; unhook = () => { for (const off of hooks) if (off) off(); }; }
+      if (gate) ungate = gate.on(told);
+      tick();
+    },
     stop() { stopped = true; for (const t of [next, say, gone, sweep]) if (t) clear(t); next = say = gone = sweep = null; if (unhook) unhook(); if (ungate) ungate(); unhook = ungate = null; },
-    view, look, guard,
+    /** the hub's stop, behind the writer's last flush: what the pages were told is not saved lies on the disk now → told, or they would say at the next start that it may be lost */
+    atStop() { if (owedSaid && !unsaved()) told(); },
+    view, look, guard, quiet,
   };
   if (app) current = it;   // the hub's one: `pageGuard` stands in front of the routes and asks it
   return it;
@@ -144,4 +159,15 @@ function create({ dataDir, app = null, tell = () => { }, verdict = async () => n
 let current = null;
 /** the door in front of the hub's routes (server.js), there before the watch is */
 const pageGuard = (req, res, next) => (current ? current.guard(req, res, next) : next());
-module.exports = { create, EVERY_MS, SAY_AFTER_MS, BACK_SHOWN_MS, ANSWER_MS, pageGuard, isFault };
+/** the drive says nothing now, or takes nothing of what is written: why an act is not on the disk */
+const isSilent = () => !!current && current.quiet();
+const ofAgent = (req) => String((req && (req.originalUrl || req.url)) || '').startsWith('/api/agent/');
+const NOT_THERE = /not[-_](?:on[-_]disk|durable|written)/;
+/** AN ACT'S ANSWER THAT SAYS «NOT ON THE DISK» SAYS WHY, where the drive's silence is why: `drive: 'silent'` beside the door's own words. In front of the doors, so that it hears what goes out last */
+function actWord(req, res, next) {
+  if (req.method === 'GET' || req.method === 'HEAD' || ofAgent(req)) return next();
+  const json = res.json;
+  res.json = function said(b) { return json.call(this, b && typeof b === 'object' && !Array.isArray(b) && (b.notOnDisk === true || NOT_THERE.test(String(b.code || ''))) && isSilent() ? { ...b, drive: 'silent' } : b); };
+  return next();
+}
+module.exports = { create, EVERY_MS, SAY_AFTER_MS, BACK_SHOWN_MS, ANSWER_MS, pageGuard, actWord, isSilent, isFault };

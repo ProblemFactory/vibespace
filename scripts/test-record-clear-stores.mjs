@@ -455,9 +455,9 @@ console.log('§3b a clear is on disk before its broadcast and its answer (For-yo
   const UT_REL = 'src/user-todos.js', UT_SRC = fs.readFileSync(path.join(ROOT, UT_REL), 'utf8');
   const SS_REL = 'src/session-status.js', SS_SRC = fs.readFileSync(path.join(ROOT, SS_REL), 'utf8');
   // the status door's broadcast names what it cleared since verify r5 (`_notify({ cleared })`) — the landing rule is the same
-  const NEW_WRITE = 'if (out.cleared.length) { this._save(); for (const id of out.cleared) this._clearSeq.set(id, this._changes); this._rideClear(() => this._notify(), landed); }';
+  const NEW_WRITE = 'if (out.cleared.length) { this._save(); for (const id of out.cleared) this._clearSeq.set(id, this._changes); this._rideClear(() => this._notify(), landed, press); }';
   const OLD_WRITE = 'if (out.cleared.length) { this._save(); this._notify(); if (landed) landed(true); }';
-  const NEW_WRITE_SS = 'if (out.cleared.length) { this._save(); this._rideClear(() => this._notify([key], { cleared: [{ key, ats: out.cleared.slice() }] }), landed); }';   // lane task-group-fanout: + the key it touched
+  const NEW_WRITE_SS = 'if (out.cleared.length) { this._save(); this._rideClear(() => this._notify([key], { cleared: [{ key, ats: out.cleared.slice() }] }), landed, press); }';   // lane task-group-fanout: + the key it touched
   const OLD_WRITE_SS = 'if (out.cleared.length) { this._save(); this._notify([key], { cleared: [{ key, ats: out.cleared.slice() }] }); if (landed) landed(true); }';
   const drive = async (UTM, SSM, tag) => {
     const dir = path.join(DATA, 'durable-' + tag), killed = path.join(DATA, 'durable-' + tag + '-killed');
@@ -641,8 +641,8 @@ console.log('§3c the clear off the loop: the writer held — the loop turns, no
     SWm.storeWriter = () => W2;
     try {
       const UT_SRC = fs.readFileSync(path.join(ROOT, 'src/user-todos.js'), 'utf8'), SS_SRC = fs.readFileSync(path.join(ROOT, 'src/session-status.js'), 'utf8');
-      const RUT = MUT.load('src/user-todos.js', anchored(UT_SRC, 'if (out.cleared.length) { this._save(); for (const id of out.cleared) this._clearSeq.set(id, this._changes); this._rideClear(() => this._notify(), landed); }', 'if (out.cleared.length) {' + PLANT('T') + ' this._save(); this.flush(); this._notify(); if (landed) landed(true); }', 'rcs-3c-todo-old-wait'), 'rcs-3c-todo-old-wait');
-      const RSS = MUT.load('src/session-status.js', anchored(SS_SRC, 'if (out.cleared.length) { this._save(); this._rideClear(() => this._notify([key], { cleared: [{ key, ats: out.cleared.slice() }] }), landed); }', 'if (out.cleared.length) {' + PLANT('S') + ' this._save(); this.flush(); this._notify([key], { cleared: [{ key, ats: out.cleared.slice() }] }); if (landed) landed(true); }', 'rcs-3c-status-old-wait'), 'rcs-3c-status-old-wait');
+      const RUT = MUT.load('src/user-todos.js', anchored(UT_SRC, 'if (out.cleared.length) { this._save(); for (const id of out.cleared) this._clearSeq.set(id, this._changes); this._rideClear(() => this._notify(), landed, press); }', 'if (out.cleared.length) {' + PLANT('T') + ' this._save(); this.flush(); this._notify(); if (landed) landed(true); }', 'rcs-3c-todo-old-wait'), 'rcs-3c-todo-old-wait');
+      const RSS = MUT.load('src/session-status.js', anchored(SS_SRC, 'if (out.cleared.length) { this._save(); this._rideClear(() => this._notify([key], { cleared: [{ key, ats: out.cleared.slice() }] }), landed, press); }', 'if (out.cleared.length) {' + PLANT('S') + ' this._save(); this.flush(); this._notify([key], { cleared: [{ key, ats: out.cleared.slice() }] }); if (landed) landed(true); }', 'rcs-3c-status-old-wait'), 'rcs-3c-status-old-wait');
       const wr = await world(RUT, RSS, W2);
       for (const [kind, tag] of [['todo', 'T'], ['status', 'S']]) {
         const B = base(kind);
@@ -794,7 +794,7 @@ console.log('§3e an already-cleared press, by the item: waits for the landing t
   const r3 = await stranger({ UserTodoManager }, 'real');
   ok(r3.cleared && r3.first === true && r3.stuck && r3.atOnce === true,
     '§3e (3): the items\' clear LANDED and a later unrelated write of the list is STUCK — the press that finds them already cleared is answered AT ONCE (r12898 (2))', r3);
-  const SSMALL = MUT.load(UT_REL3, anchored(UT_SRC3, '    else if (landed && out.already.length) this._alreadyLanded(out.already, landed);', '    else if (landed && out.already.length) this._rideClear(null, landed);', 'S-small for every already'), 'r13479-ssmall');
+  const SSMALL = MUT.load(UT_REL3, anchored(UT_SRC3, '    else if (landed && out.already.length) this._alreadyLanded(out.already, landed, press);', '    else if (landed && out.already.length) this._rideClear(null, landed);', 'S-small for every already'), 'r13479-ssmall');
   const r3x = await stranger(SSMALL, 'red');
   ok(r3x.stuck && verdictOf(r3x.atOnce === undefined),
     '§3e (3) RED (S-small\'s ride for every already-cleared press): the press that changed nothing waits for the stuck stranger', r3x);
@@ -818,7 +818,7 @@ console.log('§3e an already-cleared press, by the item: waits for the landing t
   ok(t1.threw === 'EPLACED' && t1.atOnce === undefined,
     '§3e r13534 (1): the ride\'s ask THREW after the save — the clear\'s count stands: a later press finds it and waits, never told «already» before the words are on disk', t1);
   const AFTER = MUT.load(UT_REL3, anchored(UT_SRC3,
-    'if (out.cleared.length) { this._save(); for (const id of out.cleared) this._clearSeq.set(id, this._changes); this._rideClear(() => this._notify(), landed); }',
+    'if (out.cleared.length) { this._save(); for (const id of out.cleared) this._clearSeq.set(id, this._changes); this._rideClear(() => this._notify(), landed, press); }',
     'if (out.cleared.length) { this._save(); this._rideClear(() => this._notify(), landed); for (const id of out.cleared) this._clearSeq.set(id, this._changes); }', 'the count set after the ride'), 'r13534-set-after');
   const t1x = await throwingRide(AFTER, 'red');
   ok(t1x.threw === 'EPLACED' && verdictOf(t1x.atOnce === true), '§3e r13534 (1) RED (the count set after the ride): the throw leaves no count — the later press is told «already» at once, its words not on disk', t1x);

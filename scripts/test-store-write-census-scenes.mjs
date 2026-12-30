@@ -987,7 +987,7 @@ await guarded('⑭', async () => {
     ok(J(XO.getInFlight) === J({ 'claude:a': 'one', 'claude:b': 'two' }), 'CONTROL (the readers handed the pending list, in a copy): the GET shows both renames while neither is on disk (red)', XO.getInFlight);
     // RED: the hold answers BEFORE it tells (the store hold, in a copy loaded in its place)
     const SHREL = 'src/store-hold.js', SHSRC = fs.readFileSync(path.join(REPO, SHREL), 'utf8'), SHP = require.resolve(path.join(REPO, SHREL));
-    const TELL_A = "    w.durable(file, { answer: (ok) => { if (ok) tell(); else notOnDiskOwed(press); answer(ok); } });\n";
+    const TELL_A = "    w.durable(file, { press, answer: (ok) => { if (ok) tell(); else notOnDiskOwed(press); answer(ok); } });\n";
     ok(SHSRC.split(TELL_A).length === 2, 'control setup: the hold\'s tell-then-answer is found once');
     const holdX = mutantCopies('swc-pl-answerfirst', REPO).load(SHREL, anchored(SHSRC, TELL_A, "    w.durable(file, { answer: (ok) => { if (!ok) notOnDiskOwed(press); answer(ok); if (ok) tell(); } });   // MUTANT: answered first\n", 'pl-answer-first'));
     const savedHold = require.cache[SHP];
@@ -1202,7 +1202,7 @@ await guarded('⑭', async () => {
     ok(ALX.again === null, 'CONTROL (the «already» road waiting on what the store owes now, in a copy): the verb gives no answer for an archive that IS on disk while an unrelated write fails (red)', ALX);
 
     // (n) THE NOT-DURABLE REPLY IS THE ROUTE'S OWN DOING (r1053 (5)): RED — a copy whose answer after the landing ignores the verdict
-    const ANS_OK_A = "  const answerAfter = (hold, res, ok200) => hold.after((ok) => { exitSafe(res); if (ok) ok200(); else notOnDisk(res, hold); });\n";
+    const ANS_OK_A = "  const answerAfter = (hold, res, ok200, how = {}) => hold.after((ok) => { exitSafe(res); if (ok) ok200(); else notOnDisk(res, hold); }, how);\n";
     ok(PSRC.split(ANS_OK_A).length === 2, 'control setup: the doors\' answer after the landing is found once');
     const XN = await lawScene(() => mutantCopies('swc-pl-ignoreok', REPO).load(PREL, anchored(PSRC, ANS_OK_A, "  const answerAfter = (hold, res, ok200) => hold.after(() => { exitSafe(res); ok200(); });   // MUTANT: the landing's verdict ignored\n", 'pl-ignore-ok')), 'ignoreok');
     ok(XN.fail.status === 200, 'CONTROL (the doors\' answer ignoring the landing\'s verdict, in a copy): a write the storage refused is answered 200 «saved» (red) — the 503 not-durable is the route\'s own', XN.fail);

@@ -113,19 +113,19 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
    *  writer's next write, as durable() asks, without a waiter or durable()'s timer, src/store-writer.js) → true once handed. Every
    *  landing whose promise nothing reads takes it: noteWaiter, takeWaiter's put-back, noteWake, noteArchived, the held-back names,
    *  noteReading; the acts that answer from the landing (answer, the removal, takeWaiter's leaving) wait as before. */
-  function land({ wait = true } = {}) {
+  function land({ wait = true, press = false } = {}) {   // `press`: a page waits (src/store-writer.js)
     let number = null;   // the one in the bytes of this landing: a change that came while they were on their way is not on the disk with them (`memory`: the producer notes it, so nobody but the writer runs it)
     try {
       // the first landing after a «not there» start is exclusive (the hold's mark): a file that appeared meanwhile is never written over
       // U1's round: a file that APPEARED since this start read it «not there» (EEXIST at the exclusive landing) holds the store
       W().dirty(FILE, { name: 'connections.write', memory: true, mode: 0o600, makeDir: true, ...hold.firstLanding(), ...(wait ? {} : { urgent: true }), produce: () => { number = place.followed ?? null; return docOf(); }, onWritten: (ok, e) => { if (!ok && e && e.code === 'EEXIST') hold.appeared(); if (ok && ids) ids.landed(place, number); } });
       if (!wait) return Promise.resolve(true);
-      return Promise.resolve(W().durable(FILE)).then((ok) => ok !== false, () => false);
+      return Promise.resolve(W().durable(FILE, { press })).then((ok) => ok !== false, () => false);
     } catch (e) { try { log.warn(`[connections] not handed to the store writer (${e && e.message}) — kept in memory`); } catch { } return Promise.resolve(false); }
   }
   const unread = () => (hold.held && hold.held() ? hold.words() : null);
   const heldRefusal = () => ({ ok: false, code: 'store_unreadable', error: unread() || 'the declared connections cannot be read right now; nothing was written' });
-  const answer = (row) => land().then((landed) => (landed ? { ok: true, row: CM.publicRow(row) } : { ok: false, code: 'not_written', row: CM.publicRow(row), error: 'kept, but not yet on disk: VibeSpace writes it again by itself' }));
+  const answer = (row) => land({ press: true }).then((landed) => (landed ? { ok: true, row: CM.publicRow(row) } : { ok: false, code: 'not_written', row: CM.publicRow(row), error: 'kept, but not yet on disk: VibeSpace writes it again by itself' }));
   // an id: 6 random bytes (an opaque name, never a key)
   const mintId = () => { for (let i = 0; i < 8; i++) { const id = CM.idOf(rand()); if (id && !rows.has(id)) return id; } return null; };
 
@@ -166,7 +166,7 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
         if (!g || !g.ok) return Promise.resolve({ ok: false, code: 'grants_not_removed', error: `the connection stays: its grants could not be removed (${(g && g.code) || 'unknown'}${g && g.error ? ': ' + g.error : ''})` });
       }
       rows.delete(was.id); live.delete(was.id); sync.delete(was.id);
-      return land().then((landed) => (landed ? { ok: true, removed: was.id } : { ok: false, code: 'not_written', removed: was.id, error: 'removed, but not yet on disk: VibeSpace writes it again by itself' }));
+      return land({ press: true }).then((landed) => (landed ? { ok: true, removed: was.id } : { ok: false, code: 'not_written', removed: was.id, error: 'removed, but not yet on disk: VibeSpace writes it again by itself' }));
     },
     /** U3 law 5: a conversation joins a connection's waiters (once; the oldest leaves at the bound) — on the file through the
      *  writer; a store held unread writes nothing → true when it waits */

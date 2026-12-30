@@ -145,14 +145,16 @@ const VAULT_FILL_TICKET_MAX = 256;
 // not yet ⇒ said by its code — the step that cannot be undone follows by itself at the landing (src/lib/utils.js sayNotOnDisk)
 const REPLY_LAND_MS = 20000;
 const FINISHES = Object.freeze({ notOnDisk: true, code: 'finishes-on-landing' });
+/** …and a page's press waits for a drive that answers only (row B-574d (c), src/store-writer.js pressOf); an agent's command keeps the whole bound */
+const replyWait = (res) => ({ timeoutMs: REPLY_LAND_MS, ...require('../store-writer.js').pageWait(res) });
 /** the registry as it is now, LANDED (bounded) — a create's answer waits for it (the deferred-save census: «created» never said for a queued record) */
-const landedOf = (k) => (typeof k.whenLanded === 'function' ? k.whenLanded({ timeoutMs: REPLY_LAND_MS }) : Promise.resolve({ landed: true }));
+const landedOf = (k, res) => (typeof k.whenLanded === 'function' ? k.whenLanded(replyWait(res)) : Promise.resolve({ landed: true }));
 /** row B-10dd — AN ACT'S ANSWER GOES OUT ONCE THE REGISTRY AS IT IS NOW IS ON DISK, waited for beside the loop (the keeper's keptAnswer: landed,
  *  failed, or not there at the reply's bound: a write that failed is said at once), at the hub's stop too. Not on disk ⇒ the body with
  *  `finishes-on-landing` (the page and the CLI say it). `then(ok)` runs first: a card is shown over a record on disk. */
 function answerKept(k, res, body, then = null) {
   const send = (ok) => { try { if (then) then(ok); } catch { /* said by the step itself */ } try { require('../store-writer.js').identityAtExit(res); res.json(ok ? body : { ...body, ...FINISHES }); } catch { /* the answer could not go out */ } };
-  if (typeof k.keptAnswer === 'function') k.keptAnswer(send, { timeoutMs: REPLY_LAND_MS }); else send(true);
+  if (typeof k.keptAnswer === 'function') k.keptAnswer(send, replyWait(res)); else send(true);
 }
 function setup(deps) {
   ctx = deps;
@@ -643,7 +645,7 @@ router.post('/api/browser/profiles/:id/end-held', async (req, res) => {
   if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'bad id', code: 'bad-request' });
   if (typeof k.endHeld !== 'function') return res.status(503).json({ error: 'this keeper cannot end a browser set aside', code: 'unavailable' });
   // 主开发 r10882, the sweep: the person's End rides its landing (an End that did not end everything is the person's hand: its mark on disk)
-  try { const r = await k.endHeld(req.params.id); if (r.ok) return landedOf(k).then((L) => res.json({ ok: true, ended: (r.ended || []).map((x) => ({ result: x.result })), ...(typeof r.said === 'string' && r.said ? { said: r.said } : {}), ...(L && L.landed ? {} : FINISHES) })); res.status(409).json(/* r10133 (g): no process number; the server's sentence kept */ { ok: false, error: r.error, code: r.code }); } catch (e) { fail(res, e); }
+  try { const r = await k.endHeld(req.params.id); if (r.ok) return landedOf(k, res).then((L) => res.json({ ok: true, ended: (r.ended || []).map((x) => ({ result: x.result })), ...(typeof r.said === 'string' && r.said ? { said: r.said } : {}), ...(L && L.landed ? {} : FINISHES) })); res.status(409).json(/* r10133 (g): no process number; the server's sentence kept */ { ok: false, error: r.error, code: r.code }); } catch (e) { fail(res, e); }
 });
 /** row B-456e U2 (主开发 r15164) — «USE IT HERE»: whose a paired machine's profile is NOW, as that machine answers (GET, what the confirm
  *  says), and the person's press (POST {shown}: the digest of what the person read; anything changed since = 409 owner_changed, nothing done,
@@ -740,7 +742,7 @@ router.post('/api/browser/profiles', async (req, res) => {
     // lane browser-profile-clone (B-9669): "Copy logins from" — the copy of a stopped profile's folder (a running one is stopped first)
     if (input.cloneFrom != null) return res.json({ profile: await k.cloneProfile(input, { ...opts, nameOf: cloneHolderName }) });
     const created = k.createProfile(input, opts);
-    return landedOf(k).then((L) => res.json({ profile: created, ...(L && L.landed ? {} : FINISHES) }));   // the deferred-save census: waits for the record
+    return landedOf(k, res).then((L) => res.json({ profile: created, ...(L && L.landed ? {} : FINISHES) }));   // the deferred-save census: waits for the record
   } catch (e) { fail(res, e); }
 });
 /** row B-1c15: whose act it is to choose a paired computer as a profile's way out */
@@ -904,7 +906,7 @@ const SERVER_EXIT_STATUS = Object.freeze({ ...EXIT_STATUS, exit_road_not_direct:
 const serverExitAnswer = async (res, ask) => { try { const r = await ask(); return res.status(r.ok ? 200 : SERVER_EXIT_STATUS[r.code] || 422).json(r); } catch (e) { return e && e.code && STATUS[e.code] ? fail(res, e) : res.status(500).json({ error: 'the server failed', code: 'error' }); } };   // (the records held: refused by that name)
 router.get('/api/browser/server-exit', (req, res) => { const x = serverExitDoor(req, res); if (x) return serverExitAnswer(res, () => ({ ok: true, exit: x.view() })); });
 router.post('/api/browser/server-exit/check', (req, res) => { const x = serverExitDoor(req, res); if (x) return serverExitAnswer(res, () => x.check()); });
-router.post('/api/browser/server-exit/keep', (req, res) => { const x = serverExitDoor(req, res); if (x) return serverExitAnswer(res, async () => { const r = x.keep(req.body && typeof req.body === 'object' ? req.body : {}); if (!r.ok) return r; const L = await landedOf(keeperOr503(res)); return { ...r, ...(L && L.landed ? {} : FINISHES) }; }); });
+router.post('/api/browser/server-exit/keep', (req, res) => { const x = serverExitDoor(req, res); if (x) return serverExitAnswer(res, async () => { const r = x.keep(req.body && typeof req.body === 'object' ? req.body : {}); if (!r.ok) return r; const L = await landedOf(keeperOr503(res), res); return { ...r, ...(L && L.landed ? {} : FINISHES) }; }); });
 // B-9584 U3 — A PROFILE's ENVIRONMENT (time zone, language, location and its sites): the PERSON's save in the profile's «Environment…»
 // dialog. No agent's token, no CLI verb, no automation verb (the cookie write's same-origin verdict runs before it, src/auth.js).
 const ENV_IS_USERS = 'setting a browser profile\'s environment is the user\'s act — an agent\'s token cannot set it';
@@ -916,7 +918,7 @@ router.post('/api/browser/profiles/:id/environment', async (req, res) => {
   if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'bad id', code: 'bad-request' });
   if (typeof k.setEnvironment !== 'function') return res.status(503).json({ error: 'a profile\'s environment cannot be set on this server', code: 'unavailable' });
   // 主开发 r10882, the sweep: the person's own setting rides its landing (read at the next start: a restart before the landing loses it)
-  try { const r = await k.setEnvironment(req.params.id, req.body && typeof req.body === 'object' ? req.body : {}); if (r.ok) return landedOf(k).then((L) => res.status(200).json({ ...r, ...(L && L.landed ? {} : FINISHES) })); return res.status(ENV_STATUS[r.code] || 400).json(r); }
+  try { const r = await k.setEnvironment(req.params.id, req.body && typeof req.body === 'object' ? req.body : {}); if (r.ok) return landedOf(k, res).then((L) => res.status(200).json({ ...r, ...(L && L.landed ? {} : FINISHES) })); return res.status(ENV_STATUS[r.code] || 400).json(r); }
   catch (e) { return res.status(500).json({ error: String((e && e.message) || e), code: 'error' }); }
 });
 router.post('/api/browser/profiles/:id/browse', async (req, res) => {
@@ -1192,7 +1194,7 @@ router.post('/api/browser/adopt', async (req, res) => {
     const pin = pinAnswer(k, f, profile.id, { by: 'user' });
     // the answer waits a bounded time for the record and its pin to LAND (never «registered» for what is only queued): landed =
     // done (an adopt whose move failed at the landing is refused by name); not yet = said by its code — it finishes by itself
-    const L = typeof k.whenLanded === 'function' ? await k.whenLanded({ timeoutMs: REPLY_LAND_MS }) : { landed: true };
+    const L = typeof k.whenLanded === 'function' ? await k.whenLanded(replyWait(res)) : { landed: true };
     if (L.landed && profile.landing) { const a = await profile.landing; if (a && a.value && a.value.moved === false) return res.status(409).json({ code: 'adopt_failed', error: a.value.error }); }
     res.json({ profile, adopted, note, ...pin, ...(L.landed ? {} : FINISHES) });
   } catch (e) { fail(res, e); }
@@ -3236,7 +3238,7 @@ router.post('/api/agent/browser/new', async (req, res) => {
     // owner ruling A ("A吧"): an agent's `new` makes a profile EVERY conversation of the owner can use — the study's path A
     // (`new work` in one chat, `use work` in the next ⇒ not_owner) is gone; only the user's row switch keeps one to one chat
     const created = view(k.createProfile(req.body || {}, { owner: { kind: 'instance', id: null }, createdBy: f.browserKey, by: 'agent' }));
-    return landedOf(k).then((L) => res.json({ profile: created, ...(L && L.landed ? {} : FINISHES) }));   // the deferred-save census: waits for the record
+    return landedOf(k, res).then((L) => res.json({ profile: created, ...(L && L.landed ? {} : FINISHES) }));   // the deferred-save census: waits for the record
   } catch (e) { fail(res, e); }
 });
 /** lane e2a: the desktop-app door's launch — the engine's facts from the SAME session token the belt admitted. */

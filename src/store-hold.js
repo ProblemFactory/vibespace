@@ -243,13 +243,14 @@ function create({ file, valid = () => true, parse = JSON.parse, readWhole = null
   }
   /** THE ANSWER AFTER THE LANDING: `answer(ok)` once what the store owes NOW is on disk (true), or its write failed / passed the
    *  writer's bound (false — the writer keeps it and writes it again). Nothing owed ⇒ answered at once. The writer's `answer` road
-   *  (never a promise's .then): an answer the hub's exit flush frees is sent inside that flush */
+   *  (never a promise's .then): an answer the hub's exit flush frees is sent inside that flush. `press`: a person waits at a page, so
+   *  the wait ends with the drive's silence too (src/store-writer.js) */
   function after(answer, { press = false } = {}) {
     // the hold's OWN ladder owes the store (a write at the call the storage refused, owe() above): NOT on disk — said at once for a press
     if (owed && owed.produce) { if (press && owed.rung !== 'said') say(); answer(false); return; }
     const w = W();
     if (!w) { answer(true); return; }
-    w.durable(file, { answer: (ok) => { if (ok) tell(); else notOnDiskOwed(press); answer(ok); } });
+    w.durable(file, { press, answer: (ok) => { if (ok) tell(); else notOnDiskOwed(press); answer(ok); } });
   }
   /** B-0248 (b): THE OWED WORDS ON THE WRITER'S ROAD (B-225b's second half, for a store that says them — `onUnsaved`): a write the
    *  storage refused is the store writer's to write again (its own backoff: 1 s, 2 s, 4 s …); SAID once at its 4th refusal (the
