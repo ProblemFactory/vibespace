@@ -76,7 +76,7 @@ try {
     const s2 = row('a6@example.invalid'); blank(am2.subDir(s2)); fs.rmSync(cfgAt(am2.subDir(s2))); const r2 = relogin(s2, 'b6@example.invalid');
     ok(r.outcome === 'same' && r2.outcome === 'ask' && gateOf(held(s2)) && !am2.readSubCreds(s2).loggedIn, 'scene 2b (blanked, config cleared): the row\'s name checks the read — equal ⇒ SAME; different ⇒ ASK (the sign-in HELD, not adopted: the row stays signed out) — never a split on a word alone', JSON.stringify([r.outcome, r2.outcome]));
     const listed = am2.list().accounts.find((x) => x.id === s2);
-    ok(gateOf(listed) && gateOf(listed.reloginAsk) && JSON.stringify([listed.reloginAsk.was, listed.reloginAsk.now]) === JSON.stringify([{ address: 'a6@example.invalid', org: null }, { address: 'b6@example.invalid', org: 'Org' }]) && !JSON.stringify(listed).includes(ORG) && !JSON.stringify(listed).includes(personOf('b6@example.invalid')), 'the asked row names both sides (2.369.468): its address as known and the new sign-in\'s — never a seat\'s or an organisation\'s id — the list and its push', listed && JSON.stringify(listed.reloginAsk));
+    ok(gateOf(listed) && gateOf(listed.reloginAsk) && JSON.stringify([listed.reloginAsk.was, listed.reloginAsk.now]) === JSON.stringify([{ address: 'a6@example.invalid', org: 'Org' }, { address: 'b6@example.invalid', org: 'Org' }]) && !JSON.stringify(listed).includes(ORG) && !JSON.stringify(listed).includes(personOf('b6@example.invalid')), 'the asked row names both sides (2.369.468): who its own last sign-in is known to be, though its folder says nothing any more, and the new sign-in\'s — never a seat\'s or an organisation\'s id — the list and its push', listed && JSON.stringify(listed.reloginAsk));
     const ans = am2.reloginAnswer(s2, 'same');
     ok(ans.outcome === 'same' && gateOf(am2.readSubCreds(s2).loggedIn) && !held(s2) && !am2.list().accounts.find((x) => x.id === s2).reloginAsk, '«the same account: keep this row» ⇒ the held sign-in returns into the row, in place; the question gone', ans.outcome);
     ok(am2.reloginAnswer(s2, 'same').outcome === 'none', 'a second answer ⇒ «none» (nothing asked any more), said by name'); }
@@ -207,7 +207,7 @@ try {
   };
   { const u = unjudged(am2);
     ok(gateOf(u.judged) && verdictOf(u.fresh), 'r2972 3: the run\'s success sat unjudged — the second press JUDGES it first (another account ⇒ its own new row) and only then begins afresh: never a second command whose sign-in lands with no watcher', JSON.stringify(u));
-    const NoJudge = copyAM("      if (st0 && st0.attempt === was.attempt && st0.state === 'success') { try { yield* this.resolvingRelogin(id); } catch { } if (this._reloginBefore) this._reloginBefore.delete(id); return yield* this.beginningRelogin(id, { reading }); }\n", '', 'a join onto an unjudged success (RED)'); // stale-pins: kept
+    const NoJudge = copyAM("      if (st0 && st0.attempt === was.attempt && st0.state === 'success') { try { yield* this.resolvingRelogin(id); } catch { } if (this._reloginBefore) this._reloginBefore.delete(id); return yield* this.beginningRelogin(id); }\n", '', 'a join onto an unjudged success (RED)'); // stale-pins: kept
     if (!NoJudge.err) { const r = unjudged(new NoJudge({ dataDir: path.join(tmp, 'red-unjudged') })); ok(!r.judged && !r.fresh, 'RED: in that copy the second press joins the run and the success stays unjudged', JSON.stringify(r)); } else ok(false, 'RED CONTROL built: the join onto an unjudged success', NoJudge.err); }
   { const s = row('a51@example.invalid'); blank(am2.subDir(s)); fs.rmSync(cfgAt(am2.subDir(s))); const b = am2.reloginBegin(s);   // scene 2b: the row's word decides
     live(am2.subDir(s), 'b51@example.invalid'); helper(am2.subDir(s), 'success', b.attempt);   // another address, its success left unjudged
@@ -228,7 +228,7 @@ try {
       const B4 = new AnyVouch({ dataDir: d }); B4.reloginResolve(s);
       ok(!!(B4.get(s).loginTie && B4.get(s).loginTie.rte !== tie0), 'r2972 2 RED: in a copy where ANY success vouches, a stale success records a tie from credentials nobody vouched for', JSON.stringify(B4.get(s).loginTie));
     } else ok(false, 'RED CONTROL built: any success vouches', AnyVouch.err); }
-  { const KeepOld = copyAM("    if (!vouched && verdict !== 'ask') this._dropLoginTie(id);\n", '', 'an unvouched outcome keeps the old tie (RED)'); // stale-pins: kept
+  { const KeepOld = copyAMs([["    if (!vouched && verdict !== 'ask') this._dropLoginTie(id);\n", ''], ['own: this._provedOf(id), login:', 'own: null, login:']], 'an unvouched outcome keeps the old tie (RED)'); // stale-pins: kept — and what is proved of the sign-in that tie names is not asked (.468): it knows the same person by itself
     if (!KeepOld.err) {
       const d = path.join(tmp, 'red-drop'), A5 = new AccountManager({ dataDir: d }); const s = A5.createSubscription({}).id; live(A5.subDir(s), 'a49@example.invalid'); A5.finalizeSubscription(s);
       const b = A5.reloginBegin(s); live(A5.subDir(s), 'a49@example.invalid'); helper(A5.subDir(s), 'success', b.attempt);
@@ -270,7 +270,7 @@ try {
     ok(mark > 0 && save > mark && move > save, '(c) the mark is on disk BEFORE the move into the hold (a crash between leaves a question that can be answered) — the act waits for its landing there (B-574d; the order itself: test-accounts-store-writer H1)', { mark, save, move }); }
   { const MAsrc = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8');
     const REL = fs.readFileSync(path.join(REPO, 'src/lib/relogin-ask.js'), 'utf8'), ACT = fs.readFileSync(path.join(REPO, 'src/lib/user-todos-actions.js'), 'utf8');
-    ok(gateOf(REL.includes('if (out.has(id)) return false; out.add(id); try { return await press(); } finally { out.delete(id); }')) && verdictOf(/answerRelogin = \(id, answer, \{ name = '', at = null \} = \{\}\) => once\(id,/.test(REL)) && gateOf(MAsrc.includes('if (reloginPress(e, a, refresh)) return;')) && gateOf(ACT.includes("return answerRelogin(String(rec.action.accountId || ''), answer,")), '(e) one press at a time, over one door for the row, its menu and the tray\'s item: a second press while the first is out does nothing'); }
+    ok(gateOf(REL.includes('if (out.has(id)) return false; out.add(id); try { return await press(); } finally { out.delete(id); lastPress = clock(); }')) && verdictOf(/answerRelogin = \(id, answer, \{ name = '', at = null \} = \{\}\) => once\(id,/.test(REL)) && gateOf(MAsrc.includes('if (reloginPress(e, a, refresh)) return;')) && gateOf(ACT.includes("return answerRelogin(String(rec.action.accountId || ''), answer,")), '(e) one press at a time, over one door for the row, its menu and the tray\'s item: a second press while the first is out does nothing'); }
   // A LOST BEFORE: a restart between the press and the resolve (a new store on the same data), and a before past its time
   { const d = path.join(tmp, 'restart'), A = new AccountManager({ dataDir: d });
     const att = {};

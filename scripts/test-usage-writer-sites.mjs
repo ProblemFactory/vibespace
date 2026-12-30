@@ -26,7 +26,7 @@ function callsOn(dir, fn) {
   const was = {}, out = [], who = [], fds = new Set(); let depth = 0;
   const asker = () => { const l = String(new Error().stack).split('\n').slice(2).find((x) => /\/src\//.test(x) && !/usage-cache-write|run-reads/.test(x)); const m = l && /at (?:Object\.)?([\w.$]+) /.exec(l); return m ? m[1] : '?'; };
   const of = (p) => { const s = typeof p === 'number' ? (fds.has(p) ? dir + '/an open one' : '') : String(p instanceof URL ? p.pathname : p); if (s !== dir && !s.startsWith(dir + path.sep)) return null; const b = path.basename(s);
-    return s === dir ? 'the folder' : /\.tmp$/.test(b) ? 'the text beside' : /^\.(?:window|apiwin)-/.test(b) ? 'a window file' : /^__models__/.test(b) ? 'the models list' : /\.json$/.test(b) ? 'the reading' : b; };
+    return s === dir ? 'the folder' : /\.tmp$/.test(b) ? 'the text beside' : /^\.(?:window|apiwin|signin)-/.test(b) ? 'a window file' : /^__models__/.test(b) ? 'the models list' : /\.json$/.test(b) ? 'the reading' : b; };
   for (const n of Object.keys(fs)) if (/Sync$/.test(n) && typeof fs[n] === 'function') {
     was[n] = fs[n];
     fs[n] = Object.assign(function (...a) { const at = depth ? null : of(a[0]); if (at) { out.push(`${n.replace(/Sync$/, '')} ${at}`); who.push(asker()); } depth++; try { const r = was[n].apply(fs, a); if (at && n === 'openSync') fds.add(r); return r; } finally { depth--; } }, was[n]);
@@ -154,6 +154,7 @@ const ENGINE = 'src/server/usage-pool-engine.js', PLACES = {
   'src/server/after-turn-read.js': [{ 'asks the file': 1 }, 'the same, where no engine hands in what a page shows'],
   'src/server/auto-cli-loop.js': [{ 'looks once a run': 1 }, 'which account is due for a read'],
   'src/window-stamp.js': [{ 'writes a window file': 1 }, 'an account\'s window'],
+  'src/relogin-known.js': [{ 'writes a window file': 1 }, 'who a row\'s own sign-in is, as it was proved (.468): beside the readings, never in one, for a reading is written anew by many who know nothing of it'],
 };
 const sorted = (o) => JSON.stringify(Object.entries(o || {}).sort(([a], [b]) => (a < b ? -1 : 1)));
 const differs = (now) => [...new Set([...Object.keys(now), ...Object.keys(PLACES)])].filter((f) => sorted(now[f]) !== sorted(PLACES[f] && PLACES[f][0])).map((f) => `${f}: ${JSON.stringify(now[f] || {})}, its row ${JSON.stringify((PLACES[f] || [{}])[0])}`);

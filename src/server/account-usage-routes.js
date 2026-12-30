@@ -56,7 +56,7 @@ const failAcct = (res, e) => (e && (e.code === 'accounts_unread' || e.code === '
 
 function create({ app, rootDir, HOST, CLAUDE_CMD, cliCmds = null, NODE_CMD,
   CLAUDE_SUBSCRIPTION_LOGIN_HELPER, activeSessions, auth, engine,
-  serverSetting, recordUsageAttribution, liveAccountIdSet, serverNotice = () => 0, openPages = () => 0, broadcastActiveSessions = () => { }, broadcastAll = () => { },
+  serverSetting, recordUsageAttribution, liveAccountIdSet, roadOf = null, serverNotice = () => 0, openPages = () => 0, broadcastActiveSessions = () => { }, broadcastAll = () => { },
   buildClaudeSubscriptionLoginCommand, getAccounts, getHosts, getMounts, getModels = () => ({}), refreshModels = () => { }, getIntegrations = () => null,
   getTelemetry, getUsageHistory, getLoginExpiryWatch, getCliCmds = () => null, harnessSetting = null }) {
   const { clearSealedOrders } = engine;
@@ -1085,10 +1085,7 @@ app.post('/api/accounts/:id/relogin', (req, res) => asAct(res, function* () {
     // THE BEFORE (row B-87fd identity unit 3): what this row's folder names at the press, kept in memory for the resolve, with the
     // press's ATTEMPT id the login command carries — a row that is ASKING refuses the press by name (r2734 MUST 2)
     let begun = null;
-    // …and what the row's OWN last usage reading says of its account (2.369.468: a person was asked what that reading knew): this row's file alone, as the readings' folder keeps it in memory — never the
-    // page's merged view, where the machine's own login and a row are one. When it may count: src/account-identity.js completedBefore
-    const r = shownOf ? shownOf(a.id) : null, reading = r && (r.orgEmail || r.orgUuid) ? { email: r.orgEmail || null, orgId: r.orgUuid || null, org: r.orgName || null, at: Number(r.fetchedAt) || 0 } : null;
-    try { begun = yield* accounts.beginningRelogin(a.id, { reading }); } catch { begun = null; }
+    try { begun = yield* accounts.beginningRelogin(a.id); } catch { begun = null; }
     if (begun === 'ask-open') return res.status(409).json({ error: 'answer the question on this row first — its two presses are right there', code: 'relogin_ask_open' });
     const loginCmd = buildClaudeSubscriptionLoginCommand({
       nodeCmd: NODE_CMD,
@@ -1160,12 +1157,14 @@ app.post('/api/accounts/:id/relogin-answer', (req, res) => asAct(res, function* 
 }));
 
 // …AND TAKEN BACK (2.369.468): the question stands again, its sign-in out of the row it went into (src/accounts.js takingBackRelogin says where that is refused). A pool that had put conversations on that
-// row decides for them at once: a row that asks reads signed out
+// row decides for them at once, for a row that asks reads signed out: where it moves a running conversation and has somebody else for each. Else such a conversation would be left on a folder with no sign-in, so the
+// answer stays until it has ended
 app.post('/api/accounts/:id/relogin-back', (req, res) => asAct(res, function* () {
     if (isAgentBearer(req)) return res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' });
-    const r = yield* accounts.takingBackRelogin(req.params.id, { liveAccountIds: liveAccountIdSet,
-      chooseDefault: (poolId, from) => (typeof engine.decideDefaultTarget === 'function' ? engine.decideDefaultTarget(poolId, from) : null) || (typeof engine.fallbackDefaultTarget === 'function' ? engine.fallbackDefaultTarget(poolId, from) : null),
-      chooseLink: (poolId, from, sid) => (typeof engine.removalTargetFor === 'function' ? engine.removalTargetFor(poolId, from, sid) : null) });
+    const chooseLink = (poolId, from, sid) => (typeof engine.removalTargetFor === 'function' ? engine.removalTargetFor(poolId, from, sid) : null);
+    const runs = (from) => accounts.mayRunOn(from, { direct: liveAccountIdSet(), live: (k) => activeSessions.has(k), notBack: (k) => !!(roadOf && roadOf(k)), elsewhere: chooseLink });
+    const r = yield* accounts.takingBackRelogin(req.params.id, { runs, drop: (req.body && req.body.drop) || null, chooseLink,
+      chooseDefault: (poolId, from) => (typeof engine.decideDefaultTarget === 'function' ? engine.decideDefaultTarget(poolId, from) : null) || (typeof engine.fallbackDefaultTarget === 'function' ? engine.fallbackDefaultTarget(poolId, from) : null) });
     if (r.outcome === 'refused') return res.status(409).json({ success: false, ...r });
     lastLoginFingerprint.delete(req.params.id); lastWakeFingerprint.delete(req.params.id);   // the next answer is a sign-in landing anew, whatever it is
     if (r.outcome === 'ask' && typeof engine.maybePoolAutoSwitchForPool === 'function') for (const p of accounts.poolsWithMember(req.params.id)) { try { engine.maybePoolAutoSwitchForPool(p && p.id ? p.id : p, { force: true }); } catch { } }

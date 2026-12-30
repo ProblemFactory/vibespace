@@ -1693,6 +1693,8 @@ app.post('/api/usage/refresh', async (req, res) => {
   const sentKeys = (() => { const s = new Set([String(key), String(tokenKey)]); try { for (const id of app.locals.usageIdentityAccountIds?.(tokenKey) || []) s.add(String(id)); } catch { } return [...s]; })();
   { const until = backoffFor(sentKeys); if (Date.now() < until) return res.json({ throttled: true, reason: 'backoff', retryAt: until }); }
   _onDemandUsageAt[key] = Date.now(); _onDemandUsageBy[key] = 'token';
+  // WHOSE SIGN-IN IS SENT (.468): what the vendor says of it below is kept for THAT row (`tokenKey`), as proved of that very sign-in: the next «sign in again» on it asks nobody what is known
+  const vendorNames = tokenKey !== '__global__' && typeof accounts.vendorNames === 'function' ? accounts.vendorNames(tokenKey, token) : null;
   _fetchOAuthUsageFor(sentKeys, token, (u) => {
     if (!u) return res.json({ error: 'refresh failed (rate-limited or offline) — kept last-known', code: 'read-failed' });
     u.source = 'on-demand';
@@ -1702,6 +1704,7 @@ app.post('/api/usage/refresh', async (req, res) => {
     // keep working). This is what un-confuses a stale ~/.claude.json identity.
     _fetchOAuthRoles(token, (org) => {
       if (org) Object.assign(u, org);
+      if (org && vendorNames) vendorNames({ email: org.orgEmail || null, orgId: org.orgUuid, org: org.orgName || null });
       // Persist to the same per-account cache file the statusline hook writes:
       // survives restarts, and the hook's preserve-merge keeps scopedWeekly and
       // the org identity alive through subsequent passive (5h/7d-only) writes.

@@ -405,6 +405,7 @@ const CACHE_READ_ROWS = {
   'src/server/after-turn-read.js': [1, 'the after-turn road\'s ONE fallback read (主开发 r7659 (5)): an account with no door record yet (an install from a build before it) takes its usage cache\'s own fetchedAt as the floor\'s base — kept once it told a time (round 553); a time for the floor, never a quota decision'],
   'src/server/auto-cli-loop.js': [1, 'the auto-cli pacing: the stored fetchedAt / drift'],
   'src/window-stamp.js': [1, 'the established-window sidecar'],
+  'src/relogin-known.js': [1, 'whose sign-in a row\'s own is, as it was proved (the `.signin-` sidecar): names and ids only, for the question «the same account?» — never a figure, never a quota decision (2.369.468)'],
   'src/agentd/agentd.js': [1, 'the DEVICE\'s own ~/.vibespace/usage-cache (the usage-scan op) — not the hub\'s'],
   'src/server/agent-tool-generators.js': [1, 'creates data/usage-cache for the shipped statusline'],
   'src/mounts.js': [5, 'another cache named cacheDir (the mounts\' own; the log beside it)'],

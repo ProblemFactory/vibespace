@@ -32,6 +32,7 @@ const holdsToken = (am, a) => !!(a && a.oatEnc) && !pressed(am, a.id, 'token'); 
 const ACCOUNTS_TORN_TEXT = 'The accounts file is damaged — its bytes are kept beside it. Nothing is changed and no conversation starts on another login until it is mended or removed and VibeSpace restarted.';   // r3129 (5): torn bytes never mend by themselves — their own words
 const ACCOUNTS_HELD_TEXT = 'The accounts could not be read — none is shown as gone. Nothing is changed and no conversation starts on another login until they read; VibeSpace reads them again by itself.';   // r3046: ONE notice while the list is unread
 const { tokenTieOf, signInPrint } = require('./login-tie.js'); // the refresh token's fingerprint, kept in MEMORY only (row B-87fd identity unit 3, r2779) + the one of the piece that tells a sign-in from the next one (row B-8764)
+const reloginKnown = require('./relogin-known.js'); // .468: who a row's own sign-in is, as it was proved (one writer, one reader)
 const accountIdentity = require('./account-identity.js'); // PURE (row B-87fd unit 2): the ONE identity record + the ONE «same account?» comparison
 const START_WAIT_MS = 30e3;   // B-04b2: how long a start waits for the disk to say who pays it (resolveForStart), as long as for its own record
 const MOVES_AT_ONCE = 4;   // B-f8f8: the moves of pools' links that are out at once (moveLink)
@@ -65,7 +66,7 @@ const RELOGIN_BEFORE_TTL_MS = 30 * 60e3;
 const RELOGIN_HELD = '.vibespace-relogin-held';
 const RELOGIN_SAID_MS = 24 * 3600e3;   // how long a row says what was answered, with the press that takes it back
 /** the row's own WORD for its address: the typed one, else a name that is an address (the release's knownEmail) — or null */
-const reloginSidesOf = (q) => { const side = (x) => ({ address: (x && x.address) || null, org: (x && x.org) || null }); return { at: q.at, ...(q.lost ? { lost: true } : {}), was: side(q.was), now: side(q.now) }; };   // a question's own words (one asked before 2.369.468 names no side)
+const reloginSidesOf = (q) => { const side = (x) => ({ address: (x && x.address) || null, org: (x && x.org) || null }); return { at: q.at, ...(q.lost ? { lost: true } : {}), ...(q.typed ? { typed: q.typed } : {}), was: side(q.was), now: side(q.now) }; };   // a question's own words (one asked before 2.369.468 names no side); `typed`: the row's own word, where it says another address than its sign-in had
 const reloginWordOf = (a) => { const w = (a && (a.email || (String(a.name || '').includes('@') ? a.name : ''))) || ''; return String(w).trim() || null; };
 const RR = require('./run-reads.js'); // B-403e: one ask per file of the mount per synchronous run
 const { get: harnessOf, list: listHarnesses } = require('./harnesses'); // S2: per-harness credential mechanics live on the descriptor (creds)
@@ -1221,6 +1222,28 @@ class AccountManager {
     const was = a.loginTie && a.loginTie.rte, wasSeeded = !!(a.loginTie && a.loginTie.seeded);
     if (rte) { if (was !== rte || wasSeeded !== seeded) { a.loginTie = seeded ? { rte, seeded: true } : { rte }; this._save(); } }   // a live sign-in's deadline — or the CLI's blanked residue's, its login's
     else if (a.loginTie) { delete a.loginTie; this._save(); }
+    if (rte && !seeded) { const who = this._folderNames(id); if (who) this._noteProved(id, { login: rte, ...who }); }   // …and WHO it is, proved (.468): its two files were written together (src/relogin-known.js). A seed proves nobody
+  }
+  /** who row `id`'s folder names, its config beside its credentials whether or not anything ties the two (.468): { email, orgId, seat, org } or null. For a sign-in that is known to be tied, or to gainsay */
+  _folderNames(id) {
+    const a = this.get(id), creds = this._credsOf(this._acctBackend(a)), dir = this.subDir(id); let who = null;
+    try { who = (creds.folderIdentityOf && creds.folderIdentityOf(dir, RR)) || (creds.folderLastLoginOf && creds.folderLastLoginOf(dir, RR)) || null; } catch { who = null; }
+    let org = null; try { org = this.readSubCreds(id).org || null; } catch { org = null; }
+    return who ? { email: who.email, orgId: who.orgId, seat: who.seat, org } : null;
+  }
+  _noteProved(id, word) { try { reloginKnown.noteProved(this.dataDir, id, word); } catch { } }   // not kept: the next «sign in again» asks
+  /** what is proved of the sign-in that row `id`'s tie names, or null */
+  _provedOf(id) { const a = this.get(id); return a && a.loginTie ? reloginKnown.provedOf(this.dataDir, id, a.loginTie.rte) : null; }
+  /** THE VENDOR's WORD (.468): a person's ⟳ is about to send `token`, row `id`'s own (src/usage-routes.js hands the row whose sign-in is SENT, never the one that was pressed) → a function that takes what the
+   *  vendor says of it, `{ email, orgId, org }`, and keeps it as proved of that sign-in; null where the token is not the one in the row's folder, or the row's tie names another sign-in. The vendor names an
+   *  address for a personal organisation alone; for a Team's the address is the one this sign-in's own config names */
+  vendorNames(id, token) {
+    const a = this.get(id); let o = null;
+    if (!a || this._acctType(a) !== 'subscription' || !capsOf(this._acctBackend(a)).oauthUsage) return null;
+    try { o = JSON.parse(RR.facts(this.subCredsPath(id)).text)?.claudeAiOauth || null; } catch { o = null; }
+    if (!o || !token || o.accessToken !== token || !Number.isFinite(o.refreshTokenExpiresAt) || !(a.loginTie && a.loginTie.rte === o.refreshTokenExpiresAt)) return null;
+    const who = this._folderNames(id) || {}, same = (x, y) => String(x).trim().toLowerCase() === String(y).trim().toLowerCase();
+    return (said) => { if (said && said.orgId && !(said.email && who.email && !same(said.email, who.email))) this._noteProved(id, { login: o.refreshTokenExpiresAt, email: said.email || who.email, orgId: said.orgId, org: said.org || null, seat: who.orgId === said.orgId ? who.seat : null }); };
   }
   /** the row's tie DROPPED (r2972 1): after an unvouched outcome the folder holds a sign-in nothing tied — the next press seeds from it */
   _dropLoginTie(id) {
@@ -1310,7 +1333,7 @@ class AccountManager {
    *  RELOGIN_BEFORE_TTL_MS with the press's ATTEMPT id (the login command carries it; the helper writes it with its states) — never
    *  stored, never sent. → { attempt } when kept; 'ask-open' when the row is ASKING (one open question: no press moves on it —
    *  主开发 r2734 MUST 2); null when the row has no sign-in folder of this kind */
-  *beginningRelogin(id, { reading = null } = {}) {   // `reading`: { email, orgId, org, at } — what the row's own usage reading says of its account NOW (the route's, from the readings' kept folder)
+  *beginningRelogin(id) {
     const a = this.get(id);
     if (!a || this._acctType(a) !== 'subscription' || !capsOf(this._acctBackend(a)).oauthUsage) return null;   // the declared capability the relogin route asks (never a harness id: test-architecture §78)
     if (a.reloginAsk) return 'ask-open';
@@ -1321,7 +1344,7 @@ class AccountManager {
       const st0 = this._loginStatusRaw(id);
       // r2972 3: the run's SUCCESS already sits unjudged (the tab closed, the watch stopped): judged FIRST, then this press begins
       // afresh — never a second command whose later sign-in lands with no watcher
-      if (st0 && st0.attempt === was.attempt && st0.state === 'success') { try { yield* this.resolvingRelogin(id); } catch { } if (this._reloginBefore) this._reloginBefore.delete(id); return yield* this.beginningRelogin(id, { reading }); }
+      if (st0 && st0.attempt === was.attempt && st0.state === 'success') { try { yield* this.resolvingRelogin(id); } catch { } if (this._reloginBefore) this._reloginBefore.delete(id); return yield* this.beginningRelogin(id); }
       if (!(st0 && st0.attempt === was.attempt && st0.state === 'error')) return { attempt: was.attempt, joined: true };
     }
     const be = this._acctBackend(a), creds = this._credsOf(be), dir = this.subDir(id), word = reloginWordOf(a);
@@ -1340,31 +1363,25 @@ class AccountManager {
     // the row's own word, read ONE way on both roads: its typed address, or a name that is an address
     const record = live || last ? accountIdentity.identityRecordOf({ harness: be, declared: word, auth: live || last }) : null;
     const attempt = 'rl-' + crypto.randomBytes(8).toString('hex'), now = Date.now();
-    // WHAT IS KNOWN IS USED (2.369.468): the row's own reading, as it stands at the press, completes a BEFORE that names an address alone; the table of when it may is
-    // src/account-identity.js completedBefore. `was`: the row's address as known, for the words of a question (in memory till one is asked)
+    // WHAT IS KNOWN IS USED (2.369.468): what is proved of the sign-in that the row's tie names completes a BEFORE that names an address alone; the table of when it may is src/account-identity.js completedBefore.
+    // `was`: who the row was, for the words of a question (in memory till one is asked)
     let known = null, side = null;
     if (own) { known = own.known || null; side = own.was || null; }
     else {
-      let plain = null; try { plain = (live ? creds.folderIdentityOf(dir, RR) : last ? creds.folderLastLoginOf(dir, RR) : null) || null; } catch { plain = null; }   // the folder's config as it stands, tied or not: it can only gainsay the reading, or say the same
-      const said = accountIdentity.completedBefore({ before: record, reading, folderOrg: plain && plain.orgId, token: !!look.loggedIn && !look.refreshable, lent: this._readingMayBeLent(id, record && record.address), pressedAt: now });
+      const folder = this._folderNames(id), said = accountIdentity.completedBefore({ before: record, own: this._provedOf(id), login: a.loginTie ? a.loginTie.rte : null, folder, token: !!look.loggedIn && !look.refreshable, pressedAt: now });
       known = said.record;
-      const typed = String(word || '').trim().toLowerCase(), told = reading && typeof reading.email === 'string' ? reading.email.trim().toLowerCase() : '', address = (record && record.address) || typed || told || null;
-      side = { address, org: look.org || (reading && told === address ? reading.org : null) || null };
+      side = this._reloginSideOf(id, record && record.address, folder && folder.org);
     }
     if (!this._reloginBefore) this._reloginBefore = new Map();
     this._reloginBefore.set(id, { record: own ? own.record : record, ...(own && own.unknown ? { unknown: true } : {}), known, was: side, word, attempt, at: now });
     return { attempt };
   }
-  /** completedBefore's `lent`: could ANOTHER sign-in have given row `id`'s reading its address and organisation? The machine's own login or another Claude row under that address (a press's read may send
-   *  either one's sign-in, and a file is made from a sibling's), one of them not known now, or a row folded from two. From memory: no file is read */
-  _readingMayBeLent(id, address) {
-    const a = this.get(id), m = this._machineLogin && this._machineLogin.signIn, is = (v) => typeof v === 'string' && v.trim().toLowerCase() === address;
-    if (!a || !address || a.mergedAt || !m || (m.loggedIn && (!m.email || is(m.email)))) return true;
-    return this._state.accounts.some((x) => {
-      if (x.id === id || this._acctType(x) !== 'subscription' || !capsOf(this._acctBackend(x)).oauthUsage) return false;
-      const q = x.reloginAsk || {}, d = this._display.get(this._acctDir(this._acctBackend(x), x.id));
-      return !d || d.state !== 'read' || [d.auth && d.auth.email, reloginWordOf(x), (q.was || {}).address, (q.now || {}).address].some(is);
-    });
+  /** WHO ROW `id` WAS, for a question's words (.468): the sign-in its tie names where that is proved, else the address its folder names (`address`, `org`), else its own word. `typed`: that word, where it says
+   *  another address — then it is the reason to ask, and a question that hid it said something false («both are …») */
+  _reloginSideOf(id, address = null, org = null) {
+    const a = this.get(id), low = (v) => String(v || '').trim().toLowerCase() || null, word = reloginWordOf(a), own = this._provedOf(id);
+    const side = own ? { address: low(own.email), org: own.org || null } : address ? { address: low(address), org: org || null } : { address: low(word), org: null };
+    return { ...side, ...(word && side.address && low(word) !== side.address ? { typed: word } : {}) };
   }
   /** MOVE A SIGN-IN between folders: its credentials first — none to move ⇒ 0 and NOTHING at the destination is touched; then its
    *  config — one that did not come along (the sign-in lacks it, or its rename failed for ANY reason: r2734 (b)) is REMOVED at the
@@ -1433,7 +1450,7 @@ class AccountManager {
     const after = accountIdentity.identityRecordOf({ harness: be, declared: null, auth: afterAuth });
     const unsaid = lost || !!kept.unknown;   // what the row was before is not known: past its time, or never told to this press
     const verdict = accountIdentity.beforeAfterVerdict({ before: lost ? null : kept.record, after, word: lost ? reloginWordOf(a) : kept.word, lost: unsaid, known: lost ? null : kept.known || null });
-    if (verdict === 'same' && kept && kept.known && kept.record && !kept.record.org) console.log(`[accounts] ${id}: its new sign-in is kept without a question: the folder named the address alone, and the row's own last usage reading its organisation too`);
+    if (verdict === 'same' && kept && kept.known && kept.record && !kept.record.org) console.log(`[accounts] ${id}: its new sign-in is kept without a question: the folder named the address alone, and the row's own sign-in is known to be the same account`);
     if (a.reloginDone) { delete a.reloginDone; this._save(); }   // a newer sign-in: what was answered about the one before it is over
     // r2972 1: an unvouched sign-in ties nothing AND unties the row — the next press seeds from its folder. Never on an ASK: its sign-in
     // is held out of the folder and the answer ties it, and a hold that FAILS leaves an unproven sign-in live that must never be a seed
@@ -1446,8 +1463,8 @@ class AccountManager {
       // live in a row that asks: the mark comes off and the resolve refuses by name (r2734 (a))
       // …and it names BOTH SIDES (2.369.468: «is it the same account?» named neither, so nobody could answer it): the row's address as known and the new sign-in's own, as the row's line showed them
       // before; never a seat's or an organisation's id. The organisations' names are said only where the two addresses are one (relogin-words.js)
-      const was = (kept && kept.was) || { address: String(reloginWordOf(a) || '').toLowerCase() || null, org: null };
-      a.reloginAsk = { at: Date.now(), ...(unsaid ? { lost: true } : {}), was: { address: was.address, org: was.org }, now: { address: after ? after.address : null, org: fresh.org || null } };
+      const was = (kept && kept.was) || this._reloginSideOf(id);
+      a.reloginAsk = { at: Date.now(), ...(unsaid ? { lost: true } : {}), ...(was.typed ? { typed: was.typed } : {}), was: { address: was.address, org: was.org }, now: { address: after ? after.address : null, org: fresh.org || null } };
       // 主开发 r18361: THE QUESTION THAT COULD NOT BE ASKED (not saved, or its sign-in not set aside) leaves that sign-in in this row's folder, proved by nobody: marked before the question comes off, so that no start falls
       // between. The mark leaves as the other one does (`_stays`); what the row was before stays with it, and for the next press, which judges this same sign-in first and asks again
       const unasked = () => { const m = this._leaving && this._leaving.get(id); this._leaves(id, 'unproven', kept || (m && m.before) || null); if (kept) (this._reloginBefore ||= new Map()).set(id, kept); };
@@ -1519,17 +1536,18 @@ class AccountManager {
     const a = this.get(id);
     if (!a || this._acctType(a) !== 'subscription') throw new Error('not a subscription account');
     if (answer !== 'same' && answer !== 'another') throw new Error('answer must be «same» or «another»');
-    if (!a.reloginAsk) return { outcome: 'none' };
+    if (!a.reloginAsk) { this._notify(); return { outcome: 'none' }; }   // …and who still shows the question (a page, an item opened again in For you) hears that it is over
     // the answer is to THE QUESTION THAT WAS SHOWN (.468): one from a page that still shows an earlier question never decides about a sign-in it did not name
     if (asks != null && Number(asks) !== Number(a.reloginAsk.at)) return { outcome: 'refused', code: 'relogin_ask_changed', error: 'the question on this row is another one by now — read it again', keptName: a.name };
     // 主开发 r4177: a reply is a first read — a sign-in that never reached the hold is set aside first (1); one whose move cannot finish
     // is found in the row's own folder (2): «another account» takes it from there, never «gone» while it sits in this row
     this._finishHeldMove(id);
     const at = this._heldSignInAt(id);
-    // WHAT WAS ANSWERED STAYS ON THE ROW (2.369.468: pressed by chance, the question went, and nobody could say what had been done): written with the answer, for a day, with the question it answered —
-    // takingBackRelogin asks it again
-    const asked = a.reloginAsk, answered = (list) => { const row = rowIn(list, id); if (row) { row.reloginDone = { at: Date.now(), answer, asked: { ...asked }, ...(answer === 'another' && list.accounts.length ? { into: list.accounts[list.accounts.length - 1].id } : {}) }; delete row.reloginAsk; } };
     const held = path.join(this.subDir(id), RELOGIN_HELD);
+    // WHAT WAS ANSWERED STAYS ON THE ROW (2.369.468: pressed by chance, the question went, and nobody could say what had been done): written with the answer, for a day, with the question it answered —
+    // takingBackRelogin asks it again. With it: `login`, the mark of the sign-in that was answered about (a deadline, no identity: the way back never takes another one), and `tie`, the row's own before it
+    const login = this._loginOf(at === 'row' ? this.subDir(id) : held), tie = a.loginTie || null;
+    const asked = a.reloginAsk, answered = (list) => { const row = rowIn(list, id); if (row) { row.reloginDone = { at: Date.now(), answer, ...(login ? { login } : {}), ...(tie ? { tie } : {}), asked: { ...asked }, ...(answer === 'another' && list.accounts.length ? { into: list.accounts[list.accounts.length - 1].id } : {}) }; delete row.reloginAsk; } };
     if (answer === 'same') {
       // r3782 (主开发 r4177): the question comes off ON DISK before the sign-in moves back — a stop after the move never finds the
       // question again and sets the answered sign-in aside once more; a landing that fails keeps the question, said by name
@@ -1543,16 +1561,24 @@ class AccountManager {
     const created = yield* this.creating({ name: 'Subscription' }, answered);
     if (!this._moveLogin(at === 'row' ? this.subDir(id) : held, this.subDir(created.id))) { yield* this.removing(created.id); return yield* this._reloginMoveFailed(id, asked, 'into a new row'); }
     const finalized = this.finalizeSubscription(created.id);
+    if (a.reloginDone) { a.reloginDone.named = finalized.name; this._save(); }   // the name the hub gave it: another one by then is the person's
     this._notify();
     return { outcome: 'split', account: finalized, keptName: a.name };
   }
+  /** the mark of the sign-in that lies in folder `dir`, its deadline, or null */
+  _loginOf(dir) { try { const o = JSON.parse(RR.facts(path.join(dir, '.credentials.json')).text).claudeAiOauth; return Number.isFinite(o.refreshTokenExpiresAt) ? o.refreshTokenExpiresAt : null; } catch { return null; } }
   /** what was answered about this row's last new sign-in, while it is still said and can be taken back: { at, answer, asked, into? } or null */
   _reloginDoneOf(a) { const d = a && a.reloginDone; return d && typeof d === 'object' && !a.reloginAsk && Number(d.at) > Date.now() - RELOGIN_SAID_MS && (d.answer !== 'another' || this.get(d.into)) ? d : null; }
   /** THE ANSWER TAKEN BACK (2.369.468), a person's press on the row: the question stands again as it was asked and its sign-in goes back into the hold, out of this row («same») or out of the row that was
-   *  made for it («another»: that row goes with it). Refused by name where that would take a sign-in from under somebody: a conversation runs on that account itself (`live`), or the row that was made is a
-   *  pool's, a default or holds a long-lived token by now (`used`); where another sign-in stands there (`moved`) or nothing is left to take back (`none`). A pool's conversations are its own to move: a row
-   *  that asks reads signed out, and they go on beside it. → { outcome: 'ask' | 'none' | 'refused', code? } */
-  *takingBackRelogin(id, { liveAccountIds = null, ...going } = {}) {   // (`going`: the removal's own choosers, for a pool that took the row that was made)
+   *  made for it («another»: that row goes with it). Refused by name, and nothing moves:
+   *    relogin_back_live    a conversation runs on that account, itself or by a pool that has nobody else for it (`runs(from)` says so: a pool that can moves its own, and goes on beside a row that asks)
+   *    relogin_back_used    the row that was made is a pool's, a default or holds a long-lived token by now
+   *    relogin_back_named   …or bears a name, a note or an address the person gave it: `drop` (its id) is the person's word that it may go
+   *    relogin_back_moved   THE SIGN-IN THAT WAS ANSWERED ABOUT is not the one that stands there: told by its own mark, never by the address its config names (a /login inside a conversation puts another
+   *                         person's credentials beside that config, and one address may stand in two organisations). Taken all the same, it went into the hold under this question, and by «another» into a
+   *                         row proven to be somebody it is not
+   *  → { outcome: 'ask', gone? (the row that was made, by its name) | 'none' | 'refused', code? } */
+  *takingBackRelogin(id, { runs = null, drop = null, ...going } = {}) {   // (`going`: the removal's own choosers, for a pool that took the row that was made)
     const a = this.get(id);
     if (!a || this._acctType(a) !== 'subscription') throw new Error('not a subscription account');
     if (a.reloginAsk) return { outcome: 'ask', keptName: a.name };
@@ -1560,22 +1586,28 @@ class AccountManager {
     if (!done) return { outcome: 'none' };
     const made = done.answer === 'another' ? this.get(done.into) : null, from = made ? made.id : id;
     const no = (code, error) => ({ outcome: 'refused', code, error, keptName: a.name, ...(made ? { into: { id: made.id, name: made.name } } : {}) });
-    const live = typeof liveAccountIds === 'function' ? liveAccountIds() : liveAccountIds;
-    if (live && live.has(from)) return no('relogin_back_live', 'a conversation is running on that account now — end it first, then take the answer back');
+    if (typeof runs === 'function' && runs(from)) return no('relogin_back_live', 'a conversation is running on that account now — end it first, then take the answer back');
     if (made && (made.keyEnc || made.oatEnc || this._defaultIdFields().some((f) => this._state[f] === made.id) || this._state.accounts.some((p) => this._acctType(p) === 'pooled' && Array.isArray(p.members) && p.members.includes(made.id)))) return no('relogin_back_used', 'the row that was made is in use by now: it is a default, a pool lists it or it holds a long-lived token');
     const look = this._lookAgain(from), its = ((done.asked && done.asked.now) || {}).address;
-    if (!look.loggedIn || look.oatFile || (its && look.email && look.email.trim().toLowerCase() !== its)) return no('relogin_back_moved', 'another sign-in stands there by now');
+    let tied = false; try { tied = this._tiedFn(from)(JSON.parse(RR.facts(this.subCredsPath(from)).text).claudeAiOauth); } catch { tied = false; }
+    const itself = done.login ? this._loginOf(this.subDir(from)) === done.login : tied && !(its && look.email && look.email.trim().toLowerCase() !== its);   // (one with no deadline: by the token the hub saw, until it is renewed)
+    if (!look.loggedIn || look.oatFile || !itself) return no('relogin_back_moved', 'the sign-in that stands there is not the one this answer was about, or cannot be shown to be it');
+    if (made && drop !== made.id && ((done.named && made.name !== done.named) || made.note || made.email)) return no('relogin_back_named', 'the row that was made bears a name, a note or an address you gave it — taking the answer back removes it');
     // the order of the question itself (r2734 (c)): on disk before the sign-in moves. A stop between the two leaves this row asking with its sign-in in its own folder, which its next start sets aside
     // (_finishHeldMove), or in the row that was made, which stands
+    const tieNow = a.loginTie || null;
     yield { why: 'the question asked again', change: (list) => { const row = rowIn(list, id); if (row) { row.reloginAsk = { ...done.asked, at: Date.now() }; delete row.reloginDone; } } };
     if (!this._moveLogin(this.subDir(from), path.join(this.subDir(id), RELOGIN_HELD))) {
       delete a.reloginAsk; a.reloginDone = done; yield { why: 'the question taken back', goesOn: true }; this._displaySeed(a); this._notify();
       return no('relogin_back_failed', 'the sign-in could not be set aside again, so nothing was changed');
     }
+    // the row is who it was before the answer: the tie the answer gave it goes with that sign-in, else the next press would read the row as the account that has just left it
+    if (!made && tieNow && tieNow.rte === done.login) { if (done.tie) a.loginTie = done.tie; else delete a.loginTie; if (this._loginTies) this._loginTies.delete(id); if (this._tieSeeded) this._tieSeeded.delete(id); this._save(); }
     try { RR.forget(this.subDir(from)); } catch { }
+    const gone = made ? made.name : null;
     if (made) yield* this.removing(made.id, going);
     this._displaySeed(a); this._notify();
-    return { outcome: 'ask', keptName: a.name };
+    return { outcome: 'ask', keptName: a.name, ...(gone ? { gone } : {}) };
   }
 
   finalizeSubscription(id, { tie = true } = {}) {
@@ -1936,7 +1968,6 @@ class AccountManager {
       console.log(`[accounts] ${intoId}: the merge could not move the folded row's files (${String((e && (e.code || e.name)) || 'error')}) — the survivor keeps what it has; the folded row's folder ${fromId} is kept, not removed`);
       if (facts) facts.foldKept = path.relative(this.dataDir, fromDir);
     }
-    into.mergedAt = Date.now();   // its readings may hold what either row's sign-in said (completedBefore's `lent`)
     if (from.hostLogins) into.hostLogins = { ...(from.hostLogins), ...(into.hostLogins || {}) };
     if (!into.email && from.email) into.email = from.email;
     // long-lived token survives the fold (B-211a) — and is CHECKED on the survivor like a re-bind (lane oat-identity-fix-r3,
@@ -3339,6 +3370,16 @@ class AccountManager {
       if (member) out.push({ id: a.id, name: a.name, backend: this._acctBackend(a), auto: true, hot: !!a.hot });
     }
     return out;
+  }
+  /** The conversations whose own link in a pool names `memberId` now: [{ poolId, hot, sessKey }] (.468: an answer taken back asks which of them would be left on a folder with no sign-in) */
+  sessionsOnMember(memberId) {
+    const on = (p) => { try { return path.basename(RR.readlink(p)) === memberId; } catch { return false; } };
+    return this._state.accounts.filter((x) => this._acctType(x) === 'pooled').flatMap((pool) => this.sessionPoolLinks(pool.id).filter((l) => on(l.path)).map((l) => ({ poolId: pool.id, hot: !!pool.hot, sessKey: l.sessKey })));
+  }
+  /** May a conversation still run on the sign-in of `memberId`? `direct` the accounts live conversations were started on, `live(key)`, `notBack(key)` a start has yet to bring it back (then nobody is known not to run),
+   *  `elsewhere(poolId, memberId, key)` the member a pool that switches by itself would carry it to. */
+  mayRunOn(memberId, { direct, live, notBack = () => false, elsewhere = () => null }) {
+    return direct.has(memberId) || notBack(memberId) || this.sessionsOnMember(memberId).some(({ poolId, hot, sessKey }) => (live(sessKey) || notBack(sessKey)) && !(hot && elsewhere(poolId, memberId, sessKey)));
   }
   /** The pool's CONFIGURED membership (2026-09-28, the removed-member wall):
    *  ids of every same-backend subscription the pool LISTS — the explicit list,
@@ -4939,7 +4980,7 @@ class AccountManager {
   createCodexSubscription(o) { return this._atOnce(this.creatingCodex(o)); }
   createHomeSubscription(backend, o) { return this._atOnce(this.creatingHome(backend, o)); }
   pendingSignin(o) { return this._atOnce(this.signingIn(o)); }
-  reloginBegin(id, o) { return this._atOnce(this.beginningRelogin(id, o)); }
+  reloginBegin(id) { return this._atOnce(this.beginningRelogin(id)); }
   reloginResolve(id) { return this._atOnce(this.resolvingRelogin(id)); }
   reloginAnswer(id, answer, o) { return this._atOnce(this.answeringRelogin(id, answer, o)); }
   reloginTakeBack(id, o) { return this._atOnce(this.takingBackRelogin(id, o)); }

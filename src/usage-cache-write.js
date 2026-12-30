@@ -129,7 +129,7 @@ function aheadOf(file) { const h = holderOf(file); return h ? h.ahead() : null; 
  *  parses anew (a caller may change what it was handed). `fresh` = the disk, asked now, what it says kept: for the identity repair (at
  *  the start, then hourly), a migration, and the stamp's writer — whose judgement is of the file. Throws as readCacheJson does.
  *  Another file beside them (`.slot-`, `.window-refused`) is never kept. */
-const KEPT_SIDE_RE = /^\.(?:window|apiwin)-(?!refused)/;
+const KEPT_SIDE_RE = /^\.(?:window|apiwin|signin)-(?!refused)/;   // `signin` (.468): who the row's own sign-in is, src/relogin-known.js, asked at a person's «sign in again»
 const _sideWhole = new Set();   // B-574d U2b: the folders whose window files were all read at the start: one that is not kept is not there
 const KEPT_SIDE_MAX = 8192;   // two small files an account: far past any roster; the oldest is dropped, and read again when asked
 const _keptSide = new Map();  // the file (resolved) → its text · null = not there

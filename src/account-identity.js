@@ -38,37 +38,38 @@
  *   R1  NOTHING TO DISAGREE WITH ⇒ same (in place, nothing asked): AFTER names nothing read (no seat, no address), or BEFORE names
  *       nothing and the row has no word — a first sign-in is what names a row
  *   R2  BEFORE names something read ⇒ sameAccount: same ⇒ same; different ⇒ different (moved / a new row); unproven ⇒ ask (read
- *       facts that do not decide) — unless `known`, the same BEFORE completed by the row's own reading, says same (completedBefore)
+ *       facts that do not decide) — unless `known`, the same BEFORE completed by what was proved of the row's own sign-in, says same (completedBefore)
  *   R3  A WORD CHECKS A READ: BEFORE's only fact is the row's word ⇒ equal to AFTER's read address (case-folded) ⇒ same; else ⇒ ask —
  *       never a split on a word alone (a word can be a typo)
  *   a LOST before with no word ⇒ ask (the row says the sign-in finished across a restart): unknown is not nothing
  *
- * completedBefore({ before, reading, folderOrg, token, lent, pressedAt }) → { record, why } — WHAT IS KNOWN IS USED (2.369.468): a
- * person was asked «is the new sign-in the same account as this row?» while the row's own usage reading, hours old, named the address
- * AND the organisation of the new sign-in. Where the folder's BEFORE names an address and nothing ties an organisation to it (R2 would
- * say «unproven»), the last reading of THIS row completes it, and the ONE comparison above judges the completed record.
- *   reading    { email, orgId, seat?, at } — what the row's own usage reading said of its account when the person pressed; `at` = its time
- *   folderOrg  the organisation the folder's own config names although nothing ties it to the sign-in beside it (null: it names none)
+ * completedBefore({ before, own, login, folder, token, pressedAt }) → { record, why } — WHAT IS KNOWN IS USED (2.369.468): a person was
+ * asked «is the new sign-in the same account as this row?» while the hub knew the address AND the organisation of both. Where the folder's
+ * BEFORE names an address and nothing ties an organisation to it (R2 would say «unproven»), what was PROVED of this row's own sign-in
+ * completes it, and the ONE comparison above judges the completed record.
+ *   own        { login, at, email, orgId, seat? } — who that sign-in is, as it was proved (src/relogin-known.js: the sign-in itself completed
+ *              through VibeSpace, or the vendor's own word for the very sign-in a ⟳ sent); `login` = that sign-in's mark, `at` = when
+ *   login      the mark of the sign-in the row's tie names now (src/accounts.js `loginTie`), or null
+ *   folder     { orgId, seat } as the folder's own config names them although nothing ties them to the sign-in beside it: it can only gainsay
  *   token      the folder held a long-lived token and no sign-in
- *   lent       another sign-in could have given that reading its identity: the machine's own login or another row stands under the same
- *              address, or this row was merged or imported (a reading carries its identity from one write to the next, and a press's
- *              read may send another sign-in of the same address)
  * THE VERDICT TABLE. A wrong «same» puts one account's sign-in on another account's row and moves the owner's money; a wrong «ask»
  * costs one press. So each row that is not certain ends in `record: null`, which asks as before:
- *   K1 'nothing'       no reading, or it names an address alone (one address may stand in two organisations) or an organisation alone
+ *   K1 'nothing'       nothing is proved, or it names an address alone (one address may stand in two organisations) or an organisation alone
  *                      (two people of one Team look like this)
- *   K2 'late'          its time is not known, or not before the press: it may be the new sign-in's own and would agree with itself
- *   K3 'token'         the folder held a long-lived token: its readings are that token's account's, whoever that is
- *   K4 'word'          the person's typed address and the folder's differ (`conflict`): only the person ends that
- *   K5 'no-address'    BEFORE names no address (nothing to check the reading by), or it is LOST: what the row was at the press is not
- *                      known, and a file of figures is no sign-in's record (R1 and R3 stand)
- *   K6 'address'       the reading names another address than the folder
- *   K7 'organisation'  the folder names another organisation than the reading, tied or not: two records of one row that disagree
- *   K8 'lent'          the folder names no organisation at all, and another sign-in could have given the reading its own
- *   K9 null            the record: the folder's address with the reading's organisation. Either the folder's own config names that
- *                      organisation too (two records of this row, written by two programs, agree), or nobody else here could have said it
- * beforeAfterVerdict takes that record as `known`, asks it ONLY where R2 is «unproven», and hears ONLY its «same»: a reading never
- * splits a row (its «different» asks — a figure's file may be old, a new row is the person's to make)
+ *   K2 'sign-in'       it was proved of ANOTHER sign-in than the row's tie names, or no tie is known: one that an earlier press left in the
+ *                      folder and nobody judged, a /login inside one of the row's conversations, a row folded from two
+ *   K3 'late'          its time is not known, or not before the press
+ *   K4 'token'         the folder held a long-lived token: its figures are that token's account's, whoever that is
+ *   K5 'word'          the person's typed address and the folder's differ (`conflict`): only the person ends that
+ *   K6 'no-address'    BEFORE names no address (nothing to check it by), or it is LOST: R1 and R3 stand
+ *   K7 'address'       the folder names another address
+ *   K8 'organisation'  the folder names another organisation, tied or not … 'person' … or another person in that organisation
+ *   K9 null            the record: the folder's address with the organisation that was proved, and the person where either names one
+ * (Until its second round this table heard the row's usage READING, its `orgEmail` / `orgUuid`, and asked who else COULD have lent it those:
+ * a stranger's sign-in that nobody had judged, a lender gone since, a row folded before the update each went through, without a question.
+ * A reading does not say whose sign-in its names are; what is proved is kept with the sign-in it was proved of.)
+ * beforeAfterVerdict takes that record as `known`, asks it ONLY where R2 is «unproven», and hears ONLY its «same»: it never splits a row
+ * (its «different» asks: a new row is the person's to make)
  */
 const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const addressOf = (v) => { const s = str(v); return s ? s.toLowerCase() : null; };
@@ -102,19 +103,21 @@ function sameAccount(x, y) {
   return 'unproven';
 }
 
-function completedBefore({ before = null, reading = null, folderOrg = null, token = false, lent = false, pressedAt = 0 } = {}) {
+function completedBefore({ before = null, own = null, login = null, folder = null, token = false, pressedAt = 0 } = {}) {
   const no = (why) => ({ record: null, why });
-  const r = reading && typeof reading === 'object' ? reading : {};
-  const address = addressOf(r.email), org = str(r.orgId), heard = str(folderOrg);
+  const o = own && typeof own === 'object' ? own : {}, f = folder && typeof folder === 'object' ? folder : {};
+  const address = addressOf(o.email), org = str(o.orgId), heard = str(f.orgId);
   if (!address || !org) return no('nothing');
-  if (!(Number.isFinite(r.at) && r.at > 0 && Number.isFinite(pressedAt) && r.at < pressedAt)) return no('late');
+  if (!Number.isFinite(login) || o.login !== login) return no('sign-in');
+  if (!(Number.isFinite(o.at) && o.at > 0 && Number.isFinite(pressedAt) && o.at < pressedAt)) return no('late');
   if (token) return no('token');
   if (before && before.conflict) return no('word');
   if (!before || !before.address) return no('no-address');
   if (before.address !== address) return no('address');
   if ((before.org && before.org !== org) || (heard && heard !== org)) return no('organisation');
-  if (!before.org && !heard && lent) return no('lent');
-  return { record: { ...before, org, seat: before.seat || str(r.seat) }, why: null };
+  const seat = before.seat || str(o.seat), there = heard ? str(f.seat) : null;   // a person's id stands beside its organisation alone
+  if (seat && there && seat !== there) return no('person');
+  return { record: { ...before, org, seat: seat || there }, why: null };
 }
 
 function beforeAfterVerdict({ before = null, after = null, word = null, lost = false, known = null } = {}) {
