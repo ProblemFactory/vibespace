@@ -87,14 +87,17 @@ async function pageOn(url) {
     await cdp('Emulation.setTouchEmulationEnabled', phone ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });
     await cdp('Emulation.setDeviceMetricsOverride', phone ? { width: 390, height: 844, deviceScaleFactor: 2, mobile: true } : { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     if (p.up) await evalJs(`localStorage.setItem('vibespace.lang', ${J(lang)}); true`);
-    await cdp('Page.navigate', { url: `${BASE}/` }); await sleep(300);
-    await evalJs('new Promise((res, rej) => { const t0 = Date.now(); (function w() { if (window.app) return res(Promise.resolve(app.ready).then(() => true)); if (Date.now() - t0 > 20000) return rej(new Error("no app after 20s")); setTimeout(w, 150); })(); })');
+    await evalJs('window.vsLeft = true'); await cdp('Page.navigate', { url: `${BASE}/` });   // (the page that is left has an app of its own: the new one is told from it by this word)
+    if (!await waitFor('!window.vsLeft && !!window.app && Promise.resolve(app.ready).then(() => true)', 30000)) throw new Error('no app after 30 s');
     if (!p.up) { p.up = true; return p.as([lang, phone]); }
     await waitFor(`(app.sidebar._allSessions || []).some((s) => s.webuiId)`); await p.clear();
   };
-  /** what a person sees of each match: its words, whether it lies on the page whole, and whether it is what lies there */
-  p.drawn = (sel) => evalJs(`(async () => { const out = []; for (const e of document.querySelectorAll(${J(sel)})) { if (!e.checkVisibility()) continue; e.scrollIntoView({ block: 'center' }); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const r = e.getClientRects()[0], b = e.getBoundingClientRect(), hit = r && document.elementFromPoint(r.left + Math.min(20, r.width / 2), r.top + r.height / 2); out.push({ text: e.textContent, fits: b.left >= -1 && b.right <= innerWidth + 1 && (!e.clientWidth || e.scrollWidth <= e.clientWidth + 1), there: !!hit && (hit === e || e.contains(hit) || hit.contains(e)) }); } return out; })()`);
+  /** what a person sees of each row the page's own expression `find` names: its words, whether it lies on the page whole, and whether it is what lies there. A window that is told something new
+   *  draws itself anew, at any moment, and a row found before that is off the page: rows are found and measured in ONE look, which counts once every row it measured still stands (15 s at most, a guard against a hang) */
+  p.look = (find) => evalJs(`(async () => { const rows = () => ${find}.filter((e) => e.checkVisibility()); for (const t0 = Date.now(); ;) { const seen = rows(), out = []; for (const e of seen) { e.scrollIntoView({ block: 'center' }); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const r = e.getClientRects()[0], b = e.getBoundingClientRect(), hit = r && document.elementFromPoint(r.left + Math.min(20, r.width / 2), r.top + r.height / 2); out.push({ text: e.textContent, fits: b.left >= -1 && b.right <= innerWidth + 1 && (!e.clientWidth || e.scrollWidth <= e.clientWidth + 1), there: !!hit && (hit === e || e.contains(hit) || hit.contains(e)) }); }
+    const now = rows(); if ((now.length === seen.length && now.every((e, i) => e === seen[i])) || Date.now() - t0 > 15000) return out; } })()`);
+  p.drawn = (sel) => p.look(`[...document.querySelectorAll(${J(sel)})]`);
   p.shot = async (name) => { if (!SHOTS) return; await sleep(500); const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(SHOTS, `${name}.png`), Buffer.from(r.data, 'base64')); };
   return p;
 }
@@ -165,8 +168,8 @@ try {
   await part('⑤ Session Properties', async () => {
     let en = '';
     for (const look of LOOKS) { await page.as(look); await page.evalJs(`(app.openSessionProps((app.sidebar._allSessions || []).find((s) => s.webuiId === ${J(wid)}), {}), true)`);
-      const VALUE = `[...document.querySelectorAll('.session-detail-value')].find((e) => e.checkVisibility() && e.querySelector('.task-detail-btn') && /^\\D*(24|2)\\D/.test(e.textContent) && / 2 | 2|2 /.test(e.textContent))`;
-      const there = await page.waitFor(`(() => { const e = ${VALUE}; if (e) e.dataset.suite = 'urgent'; return !!e; })()`), rows = await page.drawn('[data-suite="urgent"]'), text = rows[0] ? rows[0].text : ''; if (look[0] === 'en') en = text;
+      const VALUE = `[...document.querySelectorAll('.session-detail-value')].filter((e) => e.checkVisibility() && e.querySelector('.task-detail-btn') && /^\\D*(24|2)\\D/.test(e.textContent) && / 2 | 2|2 /.test(e.textContent)).slice(0, 1)`;   // (never by a mark set on it: the next draw of the window has a row without one)
+      const there = await page.waitFor(`${VALUE}.length === 1`), rows = await page.look(VALUE), text = rows[0] ? rows[0].text : ''; if (look[0] === 'en') en = text;
       ok(there && rows.length === 1 && rows[0].fits && rows[0].there && (look[0] === 'en' ? text.startsWith('Urgent in 24 hours: 2 from this conversation and its jobs, 2 turns started') : text !== en && !/Urgent/.test(text)), `Session Properties, ${tag(look)}: the same line`, { rows, text: there ? null : await page.evalJs(`[...document.querySelectorAll('.session-detail-value')].map((e) => e.textContent.slice(0, 80)).slice(0, 30)`) }); await page.shot(`properties-${tag(look)}`); }
   });
   await part('⑥ a second one is news again, and its button opens the conversation', async () => {
@@ -175,8 +178,8 @@ try {
     const held = await says('--urgent', 'the mole is breached'), item = await until(async () => (((await answers('/api/user-todos')) || {}).todos?.open || []).find((i) => i.action && i.action.type === 'urgent-unheard')), card = !!item && await page.waitFor(`!!document.querySelector('.ut-announce .uta-card[data-id="${item.id}"]')`);
     ok(muted === true && /The user sees it now/.test(held.out) && !!item && !!firstId && item.id !== firstId && card, 'the open page shows its arrival, as it did the first one\'s, though the conversation is muted', { muted, held, id: item && item.id, firstId, card }); await page.shot('arrival-en');
     await page.evalJs(`(() => { const s = (app.sidebar._allSessions || []).find((x) => x && x.webuiId === ${J(wid)}); if (s) app.mutes.mute(s, false); return true; })()`);
-    await page.evalJs(`(app.openInbox({ itemId: ${J(item && item.id)} }), true)`); const BUTTON = '.iw-act-primary', there = await page.waitFor(`[...document.querySelectorAll(${J(BUTTON)})].some((e) => e.checkVisibility() && e.textContent.trim() === 'Open the conversation')`); await page.evalJs(`(() => { const e = [...document.querySelectorAll(${J(BUTTON)})].find((x) => x.checkVisibility() && x.textContent.trim() === 'Open the conversation'); if (e) e.dataset.suite = 'open'; return true; })()`);
-    const before = await page.evalJs(`[...app.sessions.values()].some((v) => v && v.sessionId === ${J(wid)})`), p1 = await page.press('[data-suite="open"]'), open = await page.waitFor(`[...app.sessions.values()].some((v) => v && v.sessionId === ${J(wid)})`), jobs = await page.evalJs(`!!document.querySelector('.jobs-win')`);
+    await page.evalJs(`(app.openInbox({ itemId: ${J(item && item.id)} }), true)`); const BUTTON = `([...document.querySelectorAll('.iw-act-primary')].find((e) => e.checkVisibility() && e.textContent.trim() === 'Open the conversation'))`, there = await page.waitFor(`!!${BUTTON}`);   // (found by the press itself, never by a mark: For you draws itself anew too)
+    const before = await page.evalJs(`[...app.sessions.values()].some((v) => v && v.sessionId === ${J(wid)})`), p1 = await page.press(BUTTON), open = await page.waitFor(`[...app.sessions.values()].some((v) => v && v.sessionId === ${J(wid)})`), jobs = await page.evalJs(`!!document.querySelector('.jobs-win')`);
     ok(there && !before && p1 === true && open && !jobs, 'a press of «Open the conversation» opens that conversation, and not the job in Background Work', { there, before, p1, open, jobs, miss: page.press.lastMiss }); await page.shot('opened-en');
     await page.evalJs(`(app.settings.set(${J(DAY_KEY)}, ${CAP}), true)`); const over = await until(async () => (((await answers('/api/user-todos')) || {}).todos?.resolved || []).find((i) => item && i.id === item.id), 60000); ok(!!over && over.resolvedBy === 'heard', '…and it closes as heard once the limit is given back', over && [over.status, over.resolvedBy]);
   });
