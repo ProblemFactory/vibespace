@@ -2919,7 +2919,7 @@ class ChatRenderers {
 
       const selections = new Map();
       const origInput = msg.permission.input || {};
-      const lead = String(msg.permission.message || origInput.message || '');   // what the agent, or a server of its tools, says above its questions: it may be the question itself
+      const lead = String(msg.permission.message || '');   // what an agent says above the fields of its form (it may be the question itself). A server of Codex's tools says it in each question already (codex-chat-wrapper elicitationQuestions)
       if (lead && !questions.some((q) => q.question === lead)) prompt.appendChild(Object.assign(document.createElement('div'), { className: 'chat-ask-header', textContent: lead }));
       let currentPage = 0;
 

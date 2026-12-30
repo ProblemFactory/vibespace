@@ -132,6 +132,18 @@ const TWO_NOT_WORDS = 'This is OpenCode {version}. Rolling a conversation back, 
 const otherVersionIn = (text) => { const t = String(text || ''); for (const key of [OTHER_VERSION_WORDS, TWO_NOT_WORDS]) { const [a, b] = key.split('{version}'), i = t.indexOf(a), j = i < 0 ? -1 : t.indexOf(b, i + a.length), v = j < 0 ? '' : t.slice(i + a.length, j); if (/^[\w.-]{1,40}$/.test(v)) return { key, params: { version: v } }; } return null; };
 /** what the program at `cmd` says of itself, asked by whoever has no look of its own (the device agent): bounded, off the loop → its line | null */
 const versionLineThere = (cmd, env) => new Promise((done) => { try { execFile(cmd, ['--version'], { env, timeout: 5000, maxBuffer: 64 * 1024, windowsHide: true }, (e, out) => done(e ? null : String(out || '').trim().split('\n')[0] || null)); } catch { done(null); } });
+/** …and kept for as long as the program's file is the same one, ten minutes at the most (a file that only leads to another program stays what it is): whoever looks again each minute starts no program each time. The hub has its
+ *  own such look (src/server/program-version.js). An answer that did not come is not kept */
+const KEPT_LOOK = new Map(), KEPT_LOOK_MS = 10 * 60 * 1000;   // the program as it is called → { key: its file, line, at }
+async function versionKeptThere(cmd, env, { now = Date.now, ask = versionLineThere } = {}) {
+  let key = null;
+  for (const p of String(cmd).includes('/') ? [cmd] : String((env && env.PATH) || '').split(path.delimiter).filter(Boolean).map((d) => path.join(d, cmd))) {
+    try { const real = await fs.promises.realpath(p), st = await fs.promises.stat(real); if (st.isFile()) { key = `${real}|${st.ino}|${st.size}|${st.mtimeMs}`; break; } } catch { }
+  }
+  const had = KEPT_LOOK.get(cmd); if (key && had && had.key === key && now() - had.at < KEPT_LOOK_MS) return had.line;
+  const line = await ask(cmd, env); KEPT_LOOK.clear(); if (key && line) KEPT_LOOK.set(cmd, { key, line, at: now() });   // (one program a process)
+  return line;
+}
 
 const DEFAULT_TIMEOUT_MS = 1500;   // the poll budget: a hung serve costs at most this per discovery
 const READ_TIMEOUT_MS = 8000;      // user actions (open a stopped conversation, fork): LOUD when exceeded
@@ -924,9 +936,10 @@ function createServeLocator({
     } catch { return true; }
   }
   /** A SERVICE OF A RELEASE BEFORE THE WORD is replaced by one that has a word, while nobody uses it → why, or null: it is adopted as it is, and `lookAgain` asks once more. One whose record names no start is never
-   *  signalled, so it stays (the card says so). So does one whose program is of another generation by now, where nothing else would answer for the ended conversations (`two`) */
+   *  signalled, so it stays (the card says so). So does one whose program is of another generation by now, where nothing else would answer for the ended conversations (`two`), and one whose program does not say just now what it
+   *  is: nothing is ended for a service that may not come (`canFollow`) */
   async function openReuseReason(probe, rec) {
-    if (rec.asks || !commandOf() || !autostartOn() || PI.tokenVerdict(rec.pid, rec.start, rec.bootId) !== 'same' || (await answersAnyone(rec.port)) !== true || (!two && await lookVersion())) return null;
+    if (rec.asks || !commandOf() || !autostartOn() || PI.tokenVerdict(rec.pid, rec.start, rec.bootId) !== 'same' || (await answersAnyone(rec.port)) !== true || !(await canFollow())) return null;
     return (await inUse(probe)) ? null : 'it is of a release before the service had a word of its own, and nobody uses it';
   }
   /** WILL THE ONE WE TALK TO BE REPLACED: of a release before, the very process that its record names, and we may start one. Else nothing starts it anew, and there is nothing to look for (主开发 r19483) */
@@ -938,7 +951,7 @@ function createServeLocator({
     openTimer = setTimeout(async () => {
       const c = state.client; openTimer = null;
       if (!c || state.stopping) return;
-      if (!replaceable() || (!two && await lookVersion()) || await inUse(c)) { if (state.client === c) { lookAgain(); if (!state.again) notify(); } return; }
+      if (!replaceable() || !(await canFollow()) || await inUse(c)) { if (state.client === c) { lookAgain(); if (!state.again) notify(); } return; }
       if (state.client !== c || state.stopping || state.child) return;
       state.client = null; state.port = null; state.pid = null; state.source = null;   // …and the ladder, which reads the record, decides anew
       notify(); ensure().catch(() => { });
@@ -947,9 +960,12 @@ function createServeLocator({
   }
   const notify = () => { try { onState?.(snapshot()); } catch { } };
   /** WHICH GENERATION STANDS THERE NOW → the number of one this module cannot serve, else null. Asked before each start, and by whoever would offer the service. Kept as a fact of the state, never as a park: another program at that path is met by the next look */
+  let told = true;   // …and did it say anything of itself at the last look (one that is not asked at all is taken for one that did)
+  const canFollow = async () => { const v = await lookVersion(); return told && (!!two || !v); };
   async function lookVersion() {
     const cmd = commandOf(), line = cmd && typeof versionOf === 'function' ? await Promise.resolve().then(() => versionOf(cmd)).catch(() => null) : null, v = otherVersion(line);
-    if (v !== state.otherVersion) { state.otherVersion = v; if (v) { state.lastError = null; log?.log?.(`[opencode-serve] the program is OpenCode ${v}: its background service is another one, and is not started`); } notify(); }
+    told = !!line || typeof versionOf !== 'function' || !cmd;
+    if (v !== state.otherVersion) { state.otherVersion = v; if (v) { if (!state.parked) state.lastError = null; log?.log?.(`[opencode-serve] the program is OpenCode ${v}: its background service is another one, and is not started`); } notify(); }
     return v;
   }
   // r3334 (主开发; lane bl-chat-b — the store family's law r3019 / r3104 / r3122 / r3168, the GO r3341): THE RECORD UNDER THE STORE-READ
@@ -2402,6 +2418,9 @@ function createFacts(locator, { now = Date.now, nameBatch = NAME_BATCH, listCach
  *  STOPPED conversation (no journal — the synthetic session shape) the
  *  records come from the serve API on prepare() (transcript-service awaits
  *  it; a consumer that does not is simply empty, never wrong). */
+/** WHO READS A CONVERSATION OF ANOTHER MACHINE: (host, id) → { records, session }, handed in by the hub's access layer (src/server/opencode-access.js); this module runs on those machines too, and reaches none itself */
+let readerThere = null;
+const setReaderThere = (fn) => { readerThere = typeof fn === 'function' ? fn : null; };
 class OpencodeServeSessionMessages extends AcpSessionMessages {
   constructor(session, sessionId, { buffersDir = null, live = false, facts = null, ringOnly = false, wholeRead = null } = {}) {
     // B-54e3 THE KEPT HEAD (主开发 r14502): a conversation in the live map reads its journal — the ring alone when asked for it (stage B,
@@ -2416,8 +2435,10 @@ class OpencodeServeSessionMessages extends AcpSessionMessages {
   async prepare() {
     if (this._live || this._serveLoaded) return;
     const id = this._session?.backendSessionId || this._session?.sessionId || this._sessionId || null;
-    if (!id || !this._facts) { this._serveLoaded = true; return; }
-    const { records, session } = await this._facts.readConversation(id);
+    const there = (this._session && this._session.host && this._session.host !== 'local') ? String(this._session.host) : null;   // another machine's: never this one's program, whose word on it would be about the wrong computer
+    if (!id || (!there && !this._facts)) { this._serveLoaded = true; return; }
+    if (there && !readerThere) throw new OpencodeServeError('an ended OpenCode conversation of another machine cannot be read here yet', { code: 'unavailable' });
+    const { records, session } = there ? await readerThere(there, id) : await this._facts.readConversation(id);
     this._all = records;
     this._serveSession = session || null;
     this._serveLoaded = true;
@@ -2558,7 +2579,7 @@ function facts() { return installed || NULL_FACTS; }
 function uninstall() { const f = installed; installed = null; try { f?.stopLive?.(); } catch { } try { f?.locator?.stop?.(); } catch { } try { f?.locator?.dispose?.(); } catch { } }
 
 module.exports = {
-  OpencodeServeClient, OpencodeServeError, createServeLocator, createFacts, OpencodeServeSessionMessages,
+  OpencodeServeClient, OpencodeServeError, createServeLocator, createFacts, OpencodeServeSessionMessages, setReaderThere, versionKeptThere,
   messagesToAcpRecords, acpKindOfTool, acpStatusOfState, sessionTitle, install, facts, uninstall,
   OWN_WORD, otherVersion, OTHER_VERSION_WORDS, TWO_NOT_WORDS, otherVersionIn, versionLineThere, bootstrappableWorktree, unsafeWorktreeReason, ensureServeCwd, serveCwdPath, readProcUsage,
   classifyRecordedPid, readProcCmdline, readProcUid, readPsIdentity, RECORD_CONFIRM_TIMEOUT_MS, RECORD_KILL_WAIT_MS, RECORD_KILL_POLL_MS, BLOCKED_RETRY_MS,

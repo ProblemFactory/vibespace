@@ -2373,7 +2373,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               // file: a bare `reqId` here is a free identifier whose
               // ReferenceError only fires when a user actually clicks the row
               // (test-server-globals is the net; test-opencode-s9 pins the shape)
-              ws.send(JSON.stringify({ type: 'error', code: 'opencode-pty-failed', reqId: data.reqId, message: `Could not open an OpenCode terminal: ${e.message}`, ...(e.i18n ? { i18n: e.i18n } : {}) }));
+              ws.send(JSON.stringify({ type: 'error', code: 'opencode-pty-failed', reqId: data.reqId, message: `Could not open an OpenCode terminal: ${e.message}` }));   // (its own sentence: the key of the one it quotes would stand in its place, and says that terminals work)
               return;
             }
           }

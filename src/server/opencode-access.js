@@ -25,7 +25,7 @@
  *     browser; the ws-create bridge asks for them through `openPtyBridge`.
  */
 const { runOpencodeOp, OPENCODE_OP_NAMES, boundRead } = require('../opencode-remote');
-const { messagesToAcpRecords, facts: localFacts } = require('../opencode-serve');
+const { messagesToAcpRecords, facts: localFacts, setReaderThere } = require('../opencode-serve');
 
 /** Ops that only work where the SERVER can reach the serve's loopback ws.
  *  On a remote machine that socket is not reachable from here (the ssh rung
@@ -103,6 +103,7 @@ function create({ app = null, hosts = null, facts = null, broadcast = null, log 
 
   const layer = { call, readConversation, openPtyBridge, publicView, LOCAL_ONLY_OPS, log };
   installed = layer;
+  setReaderThere(readConversation);   // the window of an ended conversation of another machine reads it there (round 1030)
   if (app) {
     const { router, setup } = require('../routes/opencode');
     setup({ access: layer, broadcast });

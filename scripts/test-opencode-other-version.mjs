@@ -58,14 +58,14 @@ console.log('② the service');
 }
 
 /** a service of version 1 that a release before the word started, and which a run of VibeSpace meets where the program is version 2 by now */
-const older = async (w, dir = 'data') => {
+const older = async (w, now = 'opencode v2.7.0') => {
   const port = await freePort(), c = spawn(process.execPath, [w.file, 'serve', '--port', String(port)], { env: w.env, stdio: 'ignore' }); w.gone = null; c.once('exit', (_c, sig) => { w.gone = sig || 'by itself'; }); w.oldEnds = () => c.kill('SIGTERM');
-  await until(() => fetch(`http://127.0.0.1:${port}/global/health`).then((r) => r.ok, () => false)); fs.mkdirSync(path.join(w.d, dir), { recursive: true });
-  fs.writeFileSync(path.join(w.d, dir, 'opencode-serve.json'), J({ port, pid: c.pid, start: PI.startToken(c.pid), bootId: PI.bootToken() || null, startedAt: Date.now(), cwd: path.join(w.d, 'data', 'opencode-serve', 'cwd') })); put(w.file, 'opencode v2.7.0'); return port;
+  await until(() => fetch(`http://127.0.0.1:${port}/global/health`).then((r) => r.ok, () => false));
+  fs.writeFileSync(path.join(w.d, 'data', 'opencode-serve.json'), J({ port, pid: c.pid, start: PI.startToken(c.pid), bootId: PI.bootToken() || null, startedAt: Date.now(), cwd: path.join(w.d, 'data', 'opencode-serve', 'cwd') })); put(w.file, now); return port;
 };
 {
   const run = async (mod) => { const w = world('1.19.6', { mod }), port = await older(w); await w.loc.ensure(); await sleep(400); const s = w.loc.state(), first = w.said.findIndex((x) => x.ready); return { w, port, s, gone: w.gone, left: w.said.slice(first).some((x) => !x.ready) }; };
-  const [a, r, f] = await Promise.all([run(REAL), run(redOf('ended', '!== true || (!two && await lookVersion())) return null;', '!== true) return null;')), run(redOf('flaps', 'if (!replaceable() || (!two && await lookVersion()) || await inUse(c))', 'if (!replaceable() || await inUse(c))'))]);
+  const [a, r, f] = await Promise.all([run(REAL), run(redOf('ended', '!== true || !(await canFollow())) return null;', '!== true) return null;')), run(redOf('flaps', 'if (!replaceable() || !(await canFollow()) || await inUse(c))', 'if (!replaceable() || await inUse(c))'))]);
   ok(!a.gone && !a.left && a.s.ready && a.s.port === a.port && a.s.openBefore && !a.s.openAgain && a.s.otherVersion === '2.7.0' && a.w.logs.some((l) => /and stays: the program is version 2\.7\.0 by now/.test(l)) && r.gone === 'SIGTERM' && !r.s.ready && f.left, 'a service of version 1 from before the word is not ended for one that could not be started: it still answers for every ended conversation. RED (the version not asked before): ended, and nothing in its place; RED (not asked at the later look): dropped and met again at each look', { a: { gone: a.gone, left: a.left, s: a.s }, r: { gone: r.gone, ready: r.s.ready }, f: { left: f.left } });
   const by = await (async () => { const w = world('1.19.6', { two: { list: async () => [], read: async () => null, fork: async () => null } }); await older(w); await w.loc.ensure(); await until(() => w.gone); return { gone: w.gone, s: w.loc.state() }; })();
   ok(by.gone === 'SIGTERM' && by.s.otherStands && !by.s.ready, '…but where the program itself is asked for them it is ended: nobody on this machine reads them through it any more', by);
@@ -73,17 +73,34 @@ const older = async (w, dir = 'data') => {
   for (const x of [a, f, r]) { x.w.loc.stop({ killRecorded: true }); if (!x.w.gone) x.w.oldEnds(); }
 }
 {
+  // round 1030: a program that does not say just now what it is ends nothing
+  const run = async (mod) => { const w = world('1.19.6', { mod }), port = await older(w, null); await w.loc.ensure(); const asks = w.asked(); await until(() => w.gone || w.asked() > asks + 1); const s = w.loc.state(); return { w, port, s, gone: w.gone }; };
+  const [a, r] = await Promise.all([run(REAL), run(redOf('untold', 'return told && (!!two || !v);', 'return !!two || !v;'))]);
+  ok(!a.gone && a.s.ready && a.s.port === a.port && a.s.openBefore && r.gone === 'SIGTERM', 'a program that does not say in time what it is leaves the older service standing: the next look asks again. RED (no word taken for version 1): ended on a guess', { a: { gone: a.gone, s: a.s }, r: r.gone });
+  put(a.w.file, '1.19.6'); const next = await until(() => { const s = a.w.loc.state(); return s.ready && s.port !== a.port ? s : null; }); ok(!!next && a.w.gone === 'SIGTERM', '…and once it says version 1 the service is replaced as before', { next, gone: a.w.gone });
+  for (const x of [a, r]) { x.w.loc.stop({ killRecorded: true }); if (!x.w.gone) x.w.oldEnds(); }
+}
+{
   const run = async (mod) => { const w = world('1.19.6', { mod }); await w.loc.ensure(); const word = path.join(w.d, 'data', 'opencode-serve.word'), was = w.loc.state(); fs.rmSync(word); fs.mkdirSync(word); put(w.file, 'opencode v2.7.0'); w.on = true;
     const B = mod.createServeLocator({ dataDir: path.join(w.d, 'data'), command: w.file, env: () => w.env, autostart: () => true, versionOf: (cmd) => mod.versionLineThere(cmd, w.env), execImpl, guardSampleMs: 0, log: { log() { }, warn() { }, error() { } } }), F = mod.createFacts(B, { log: { log() { }, warn() { }, error() { } } });
-    await B.lookVersion(); await B.ensure(); const s = B.state(), out = { s, why: F.reasonUnavailable() }; fs.rmdirSync(word); w.loc.stop({ killRecorded: true }); await until(() => { try { process.kill(was.pid, 0); return false; } catch { return true; } }); B.stop(); return out; };
-  const [a, r] = await Promise.all([run(REAL), run(redOf('silent', "&& !(state.parked && state.parkedKind !== 'crash')", ''))]);
+    await B.lookVersion(); await B.ensure(); const s = B.state(), out = { s, why: F.reasonUnavailable() }; put(w.file, '1.19.6'); await B.lookVersion(); put(w.file, 'opencode v2.7.0'); await B.lookVersion(); out.later = B.state().lastError; fs.rmdirSync(word); w.loc.stop({ killRecorded: true }); await until(() => { try { process.kill(was.pid, 0); return false; } catch { return true; } }); B.stop(); return out; };
+  const [a, r, wiped] = await Promise.all([run(REAL), run(redOf('silent', "&& !(state.parked && state.parkedKind !== 'crash')", '')), run(redOf('wiped', 'if (!state.parked) state.lastError = null;', 'state.lastError = null;'))]);
   ok(a.s.parkedKind === 'blocked' && a.s.otherVersion === '2.7.0' && !a.s.otherStands && /could not be read \(EISDIR\)/.test(a.why) && r.why === SAYS, 'a service that stands and cannot be told keeps its own reason, though the program is version 2 by now. RED (the version before all the rest): nobody hears of it', { a, r: r.why });
+  ok(/could not be read \(EISDIR\)/.test(a.later || '') && wiped.later === null, '…and its words, when the version is looked at after it. RED: wiped', { a: a.later, wiped: wiped.later });
 }
 {
   const run = async (mod) => { const w = world('opencode v2.7.0', { mod }), n = { on: 0, off: 0 }, F = mod.install({ dataDir: path.join(w.d, 'lane'), command: w.file, env: () => w.env, autostart: () => w.on, versionOf: (cmd) => mod.versionLineThere(cmd, w.env), execImpl, guardSampleMs: 0, bootTimeoutMs: 6000, stopOnExit: false, log: { log() { }, warn() { }, error() { } }, makeLane: () => ({ start() { n.on++; }, stop() { n.off++; }, kick() { }, state: () => ({ connected: false }) }) });
     const boot = { ...n }; await F.locator.ensure(); const two = { ...n }; put(w.file, '1.19.6'); await F.locator.ensure(); const one = { ...n }, pid = F.locator.state().pid; F.locator.stop({ killRecorded: true }); await until(() => { try { process.kill(pid, 0); return false; } catch { return true; } }); mod.uninstall(); return [boot, two, one]; };
   const [a, r] = await Promise.all([run(REAL), run(redOf('lane', '(wantsAutostart() && !(st && st.otherVersion))', 'wantsAutostart()'))]);
   ok(same(a, [{ on: 1, off: 0 }, { on: 1, off: 1 }, { on: 2, off: 1 }]) && same(r[1], { on: 1, off: 0 }), 'the lane that follows the service rests while the program is version 2, and goes on with version 1. RED: it waits for a service, and asks the program its version for ever', { a, r });
+}
+
+{
+  // round 1030: the look of a paired machine is kept while the program's file is the same one
+  const d = path.join(ROOT, 'kept'), file = path.join(d, 'opencode'), env = { PATH: `${path.join(d, 'none')}:${d}`, HOME: d }; fs.mkdirSync(d); const lay = (line) => { fs.writeFileSync(file, `#!/bin/sh\n# ${line}\n`, { mode: 0o755 }); said = line; }; let said = null, asks = 0, at = 0; const o = { now: () => at, ask: async () => { asks++; return said; } }, look = (cmd = 'opencode') => REAL.versionKeptThere(cmd, env, o);
+  lay('1.19.6'); const first = [await look(), await look(), asks]; lay('opencode v2.7.0'); const second = [await look(), await look(), asks]; at += 10 * 60 * 1000; await look(); const late = asks; lay('mute'); said = null; const mute = [await look(), await look(), asks], gone = [await look('nowhere'), await look('nowhere'), asks];
+  ok(same([first, second, late, mute, gone], [['1.19.6', '1.19.6', 1], ['opencode v2.7.0', 'opencode v2.7.0', 2], 3, [null, null, 5], [null, null, 7]]), 'a paired machine asks its program once a file, and after ten minutes again; no answer is not kept, nor what is found nowhere', { first, second, late, mute, gone });
+  ok(read('src/agentd/agentd.js').includes('versionOf: (cmd) => oc.versionKeptThere(cmd, process.env),'), '…and its device agent asks that way');
 }
 
 console.log('③ the acts that need it');
@@ -104,6 +121,14 @@ console.log('③ the acts that need it');
   const VW = read('src/lib/chat-view.js'), said = (msg) => { const out = []; new Function('t', 'i18nParams', `return { ${cut(VW, '_sayEmpty(msg) {', '\n  _sayHistoryNotLoaded(')} }`)((k, p = {}) => `t:${k.replace(/\{(\w+)\}/g, (m, x) => p[x] ?? m)}`, (i) => i.params)._sayEmpty.call({ _renderers: { appendSystem: (x) => out.push(x) } }, msg); return out; }, NONE = "t:No messages in this session's transcript yet.";
   ok(!!a && a.messages.length === 0 && same(a.historyRefused, { message: SAYS, i18n: I18N }) && same(said(a), ['t:' + SAYS]) && !!r && !r.historyRefused && same(said(r), [NONE]), 'an ended conversation opened from the list, or by a page that comes back, says in its window why it is empty, in the page\'s language. RED (the hub keeps it to its log): «no messages yet»', { a: a && a.historyRefused, said: a && said(a), red: r && said(r) });
   ok(same(said({ historyRefused: { message: 'OpenCode serve is unreachable' } }), ['OpenCode serve is unreachable']) && same(said({}), [NONE]) && read('src/lib/session-lifecycle.js').includes('chatView._sayEmpty(msg);') && VW.includes('else if (!msg.historyNotLoaded) this._sayEmpty(msg);'), '…any other refusal as it came, one that is empty as ever; both doors of the page go through it');
+}
+
+{
+  // round 1030: …and the window of another machine's conversation reads it THERE: this computer's program is not asked, whose word would be about the wrong one
+  const w = world('opencode v2.7.0'), asked = [], card = { records: [], session: { id: 'ses_1', title: 'Harbour' } }, create = (answer) => require('../src/server/opencode-access.js').create({ hosts: { opencodeOp: async (host, op, params) => { asked.push([host, op, params.id]); return answer(); } }, facts: w.facts });
+  const opened = async (mod) => { const page = hubOf(require('../src/ws-handler.js'), { reader: (s, id) => new mod.OpencodeServeSessionMessages(s, id, { facts: w.facts }) })({ person: true }); page.say({ type: 'attach', sessionId: 'view-1', viewOnly: true, backend: 'opencode', backendSessionId: 'ses_1', cwd: w.d, name: 'Harbour', host: 'host-1' }); return framed(() => page.frames.find((x) => x.type === 'attached')); };
+  create(() => card); const a = await opened(REAL), first = asked.slice(); create(() => { throw new Error('that machine does not answer'); }); const no = await opened(REAL); REAL.setReaderThere(null); const none = await opened(REAL), r = await opened(redOf('here', "(this._session && this._session.host && this._session.host !== 'local') ? String(this._session.host) : null;", 'null;'));
+  ok(!!a && !a.historyRefused && same(first, [['host-1', 'read', 'ses_1']]) && no.historyRefused.message === 'that machine does not answer' && /of another machine cannot be read here/.test(none.historyRefused.message) && !none.historyRefused.i18n && r.historyRefused.message === SAYS, 'an ended conversation of another machine is read on that machine, and its refusal is that machine\'s; without a way there the window says so. RED (the machine not looked at): it speaks of the OpenCode of this one', { a: a && a.historyRefused, first, no: no.historyRefused, none: none.historyRefused, red: r.historyRefused });
 }
 
 console.log('④ the plugin, ⑤ the page');

@@ -39,6 +39,7 @@ const RUN_ROOT = scratchDir('oc-remote');
 process.on('exit', () => { try { fs.rmSync(RUN_ROOT, { recursive: true, force: true }); } catch { } });
 const STAND_IN = path.join(RUN_ROOT, 'stand-in-opencode');
 fs.writeFileSync(STAND_IN, `#!/usr/bin/env node
+if(process.argv[2]==='--version'){console.log('1.19.6');process.exit(0);}   // asked before each start, and no start itself
 const fs=require('fs'),http=require('http');
 let id=null;try{id=require(process.env.FAKE_PI).identityOf(process.pid);}catch{}
 fs.appendFileSync(process.env.FAKE_LOG,JSON.stringify({pid:process.pid,starttime:id?id.starttime:null,bootId:id?id.bootId:null,argv:process.argv.slice(2).join(' ')})+'\\n');

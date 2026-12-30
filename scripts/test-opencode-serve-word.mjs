@@ -23,6 +23,7 @@ const show = (x) => JSON.stringify(x), sleep = (ms) => new Promise((r) => setTim
 // the program: `starts` gets a line a start; the files `turn` and `shell` in its folder: a turn runs in it, a terminal stands in it; DEAF: it asks nobody for a word. It ends by itself once its folder is gone
 const OC = path.join(ROOT, 'opencode');
 fs.writeFileSync(OC, `#!/usr/bin/env node
+if (process.argv[2] === '--version') { console.log('1.19.6'); process.exit(0); }
 const fs = require('fs'), http = require('http'), E = process.env, D = E.OC_DIR, port = Number(process.argv[process.argv.indexOf('--port') + 1]);
 const word = E.DEAF ? '' : E.OPENCODE_SERVER_PASSWORD || '', want = 'Basic ' + Buffer.from((E.OPENCODE_SERVER_USERNAME || 'opencode') + ':' + word).toString('base64'), has = (f) => fs.existsSync(D + '/' + f);
 http.createServer((q, r) => { let b = ''; q.on('data', (x) => { b += x; }); q.on('end', () => {

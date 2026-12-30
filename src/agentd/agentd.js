@@ -3326,7 +3326,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
               ocFacts = oc.install({
                 dataDir: path.join(process.env.HOME || require('os').homedir(), '.vibespace'),
                 command: () => process.env.OPENCODE_CMD || 'opencode',
-                versionOf: (cmd) => oc.versionLineThere(cmd, process.env),
+                versionOf: (cmd) => oc.versionKeptThere(cmd, process.env),
                 two: require('./../opencode-two.js').reader({ command: () => process.env.OPENCODE_CMD || 'opencode', env: () => process.env, cwd: () => { const base = path.join(process.env.HOME || require('os').homedir(), '.vibespace'); return oc.ensureServeCwd(base).then((r) => r.dir); } }),   // 主开发 r19496: a program of version 2 is asked by its own words, here by this agent itself
                 env: () => process.env,
                 log: { warn: (m) => log(String(m)), error: (m) => log(String(m)) },

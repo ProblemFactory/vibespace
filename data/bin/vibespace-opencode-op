@@ -390,11 +390,12 @@ async function settleRecordedServe(rec, open = false) {   // `open`: it answers,
   return 'clear';
 }
 
-/** A serve of an older VibeSpace, which has no word → true once it is ended, by its recorded start, while no turn runs in it and no terminal stands in it; what is not known leaves it as it is. One that a device agent runs
+/** A serve of an older VibeSpace, which has no word → true once it is ended, by its recorded start, while no turn runs in it and no terminal stands in it; what is not known leaves it as it is, and so does a program that does not say just now what it is (the hub's twin: src/opencode-serve.js canFollow). One that a device agent runs
  *  here (its record names the `command`, ours never does) is that agent's: it would start it again */
 async function endedOpen(rec) {
   if (rec.asks || rec.command || !rec.start) return false;
   try {
+    if (!(await versionLineThere())) return false;
     await req(rec.port, 'GET', '/global/health', { timeoutMs: 2500, auth: null });   // it answers without a word
     const [turns, terminals] = await Promise.all([req(rec.port, 'GET', '/session/status'), req(rec.port, 'GET', '/pty').catch((e) => { if (e.status === 404) return []; throw e; })]);
     if (Object.values(turns || {}).some((s) => s && s.type && s.type !== 'idle') || !Array.isArray(terminals) || terminals.some((p) => p && p.status !== 'exited')) return false;
