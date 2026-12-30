@@ -119,6 +119,8 @@ const endSeen = (id, what) => (id ? endKnown(id, what) : null);
 const settled = async (pids, what) => { for (const p of pids) { const id = Number(p) > 1 ? PI.identityOf(Number(p)) : null; if (id) await SS.settleOn(id, `${what} (pid ${p})`); } };
 const goneAll = async (pids, what) => { await settled(pids, what); return pids.every((p) => !alive(p)); };
 const fact = async (fn, what, ms = 20000) => { if (await until(fn, ms, 10)) return true; SS.expired.push(`${what}: not met in ${ms / 1000} s`); return false; };
+/** the number a process wrote of itself into a file, 0 until it stands there: what writes such a file, a shell's `>` or node, makes it first and writes behind that, so one that is there may be empty for an instant */
+const pidIn = (f) => { try { return Number(fs.readFileSync(f, 'utf8')) || 0; } catch { return 0; } };
 // row B-1ec1 slice A (主开发 r14247): a boot's replay of a job whose last run's records are not answered is PENDING (the deferred road awaits
 // them): what the boot DECIDED for each job — started or refused — awaited before a leg reads it (job._starting: the pending start)
 const booted = async (E) => { for (const j of E.jobs.values()) while (j._starting) await j._starting; return E; };
@@ -1579,15 +1581,15 @@ leg('§3 REAL ㊱ A STOP HAS ONE CLOCK — a pod\'s service whose main is deaf t
   if (!realOf('prlimit') || !realOf('setsid')) { skip++; ok.say('  - SKIP the one-clock leg: no prlimit or setsid here'); return; }
   const one = async (grace) => {
     const dir = scratch(), termF = path.join(dir, 'esc.term'), pidF = path.join(dir, 'esc.pid');
-    // the escapee starts BEFORE the main ignores TERM (a signal ignored on entry cannot be trapped); it notes its first SIGTERM and forks on.
+    // the escapee starts BEFORE the main ignores TERM (a signal ignored on entry cannot be trapped); it notes its first SIGTERM and forks on; its number stands once it can hear.
     // THE NOTE IS ITS SHELL's OWN WRITE (r7920's form, ㊶ above): a builtin redirection, the file's own time the SIGTERM's — a `date` child
     // (the form before) is a process the drain can reach: the read of 0a48e5f6c (its first try) met it still running at every close, its
     // note never written (termIn read as minus the leg's own clock at four graces at once)
-    const ESC = `setsid sh -c 'echo $$ > ${pidF}; trap "[ -e ${termF} ] || : > ${termF}" TERM; while :; do sleep 30 & wait $!; done' >/dev/null 2>&1 </dev/null &`;
+    const ESC = `setsid sh -c 'trap "[ -e ${termF} ] || : > ${termF}" TERM; echo $$ > ${pidF}; while :; do sleep 30 & wait $!; done' >/dev/null 2>&1 </dev/null &`;
     const E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: grace } }); // ONE grace: the wrapper's and the engine's
     const j = E.jobs.get(E.create({ kind: 'service', name: `deaf-main-${grace}`, cmd: { argv: ['sh', '-c', `${ESC} trap "" TERM; echo ready; exec sleep 60`] }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
-    await fact(() => ready(j) && fs.existsSync(pidF), 'the job\'s «ready» before the leg acts (wait 6 of 10)');
-    const esc = Number(fs.readFileSync(pidF, 'utf8')), escId = PI.identityOf(esc), st = (await E.pressReady(j), E._readStamp(j)), step = E._killStepMs();   // row B-1ec1 slice A (主开发 r14247): from this scene on, a stamp read and a press AS THE DOORS MAKE THEM — the run's two records awaited first (pressReady), never «not read yet»
+    await fact(() => ready(j) && pidIn(pidF) > 1, 'the job\'s «ready» and the escapee\'s own number before the leg acts (wait 6 of 10)');
+    const esc = pidIn(pidF), escId = PI.identityOf(esc), st = (await E.pressReady(j), E._readStamp(j)), step = E._killStepMs();   // row B-1ec1 slice A (主开发 r14247): from this scene on, a stamp read and a press AS THE DOORS MAKE THEM — the run's two records awaited first (pressReady), never «not read yet»
     // round 11: THE ORDER, BY EVENTS — the engine's kill step (its SIGKILL to the wrapper's group) reaching the wrapper ALIVE
     // before its exit record exists (e7147b71's red: killed mid-drain) — never the leg's poll of when it SAW the record (under
     // load a poll lags: 1198 ms seen against a 1.1 s step, the record already whole)
@@ -1622,7 +1624,6 @@ leg('§3 REAL ㊾ A STOP HEARD IS A STOP HEARD — what got less than the full g
   if (!realOf('prlimit')) { skip++; ok.say('  - SKIP the stop-heard leg: no prlimit here'); return; }
   const js = (dir, name, body) => { const f = path.join(dir, name); fs.writeFileSync(f, body); return f; };
   const ours = (pid, dir) => { try { return fs.readFileSync(`/proc/${pid}/cmdline`, 'latin1').includes(dir); } catch { return false; } };
-  const pidIn = (f) => { try { return Number(fs.readFileSync(f, 'utf8')) || 0; } catch { return 0; } };
   const termsIn = (f, t0) => { try { return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => Number(l) - t0); } catch { return []; } };
   const one = async (how) => { // late-task / late-service: the drain's SIGTERM ends the helper at once; deaf: an escapee started during the drain; late-killed: the helper first SIGTERMed once the grace is up
     const dir = scratch(), grace = 10000, kind = how === 'late-task' || how === 'late-killed' ? 'task' : 'service', go = path.join(dir, 'go'); // the production grace
@@ -1689,7 +1690,6 @@ leg('§3 REAL ㊿ B-e212 (主开发 r8001 / r8008): WHAT A PROCESS THAT HEARD TH
   // bound of its own: never a wrapper held for good)
   const HOLD = (src, f) => anchored(src, "  const killed = new Set(), passes = [];   // r8125 (h): the close's rounds, kept for the spare across them\n", `  { const h0 = Date.now(); while (!fs.existsSync(${J(f)}) && Date.now() - h0 < 60000) await nap(25); }   /* PLACED (r14772): the close waits for the leg's word */\n  const killed = new Set(), passes = [];   // r8125 (h): the close's rounds, kept for the spare across them\n`, 'the close held for the leg\'s word');
   const MISS = (src, f) => anchored(src, "  for (const p of rows) termOnce(p); // what the engine's signal did not reach", `  for (const p of rows) if (String(p[0]) !== (() => { try { return fs.readFileSync(${J(f)}, 'utf8').trim(); } catch { return ''; } })()) termOnce(p); /* PLACED: the stop step misses the named process */ // what the engine's signal did not reach`, 'the stop step misses one named process');
-  const pidIn = (f) => { try { return Number(fs.readFileSync(f, 'utf8')) || 0; } catch { return 0; } };
   const lines = (f) => { try { return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean); } catch { return []; } };
   const put = (dir, name, body) => { const f = path.join(dir, name); fs.writeFileSync(f, body); return f; };
   const one = async (scene, form) => {
@@ -1714,7 +1714,7 @@ leg('§3 REAL ㊿ B-e212 (主开发 r8001 / r8008): WHAT A PROCESS THAT HEARD TH
     const TRAP = scene === 'A' ? `( while [ ! -e ${go3} ]; do sleep 0.05; done ) & c=$!; echo $c > ${f('c.pid')}; wait $c && date +%s%N > ${f('m.term')}; exit 0`
       : scene === 'B' || scene === 'E' ? `"${NODE}" "${W}" & echo $! > ${f('c.pid')}; wait; exit 0`
         : `sh ${CLEAN}; exit 0`;
-    const MEMBER = put(dir, 'member.sh', `echo $$ > ${f('m.pid')}\ntrap '${TRAP}' TERM\nwhile :; do sleep 0.1 & wait $!; done\n`);
+    const MEMBER = put(dir, 'member.sh', `trap '${TRAP}' TERM\necho $$ > ${f('m.pid')}\nwhile :; do sleep 0.1 & wait $!; done\n`);   // (its number stands once it can hear)
     // C: a process there BEFORE the stop that the stop step does not reach (placed: the copy's stop skips its pid); after the stop,
     // on the leg's word, it starts the worker and waits on it
     const isC = scene === 'C' || scene === 'Cs';
@@ -1785,7 +1785,6 @@ leg('§3 REAL ㊿ B-e212 (主开发 r8001 / r8008): WHAT A PROCESS THAT HEARD TH
 
 leg('§3 REAL ㊿L B-e212\'s SECOND ROAD (主开发 r8131 (l), its cure r8458): THE ENGINE\'s CLEAR of a service\'s kept processes — a service leaves K behind; at its stop the clear SIGTERMs K and K\'s end handler starts a cleanup C. On the group road the first walk is taken BEFORE the soft signal, so C (born after it) is never told to end in the grace: (G-a) C finishes its work (its mark) on the leg\'s word — RED, a clear that signals before its first walk (formed by a fact: that walk waits until C stands): the walk lists C and SIGTERMs it; (G-b) C still runs at the deadline and has started D: the late walk lists C and D under K, spared, and the hard end meets both from THAT listing — RED, a copy whose hard end is not aimed at the spared: they outlive the clear. (G-c, 主开发 r8777) a kill the leg withholds from C: the clear waits its bound (1 s) and says «1 not stopped», the record stamped, not cleared — RED, the release\'s hard end, never awaited: «stopped», cleared. On the scope road (where a manager answers) C is spared by the poll; OWED TO THE BOX on a machine without one', async (ok) => {
   if (!realOf('prlimit')) { skip++; ok.say('  - SKIP the clear-spare leg: no prlimit here'); return; }
-  const pidIn = (f) => { try { return Number(fs.readFileSync(f, 'utf8')) || 0; } catch { return 0; } };
   const MCm = mutantCopies('e212l-heavy', REPO), JSRC = fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf8');
   const SIGNAL_FIRST = MCm.load('src/jobs.js', anchored(JSRC, "{ const all = await scan(); await shaped([...recorded, ...all].map((id) => id.pid)); const hubs0 = this._hubTest(ownW), found = all.filter((id) => !hubs0(id.pid)); for (const id of [...recorded, ...found]) seenK.add(keyOf(id)); until = now() + grace; term(recorded); term(found); }", "await shaped(recorded.map((id) => id.pid)); term(recorded); { const f2 = await scan(); await shaped(f2.map((id) => id.pid)); term(f2); }   /* RED: a clear that signals before its first walk (B-6eab: its shapes asked, as the tip's) */", '㊿L red: a clear that signals before its first walk')).JobManager;
   const NO_WAIT = MCm.load('src/jobs.js', anchored(JSRC, "      if (standing.length) {\n        force = true; for (const id of standing) PI.signalIdentity(id, 'SIGKILL');\n        // 主开发 r8777: the hard end AWAITS the end it sent — the scope road's form (its kill confirmed within reapConfirmMs, 1 s): alive\n        // checks only, 50 ms apart; what still stands after it is «not stopped», never said stopped, and the record is not cleared\n        // r8803 (b): a process whose identity could not be read is kept as «not read», never taken as stopped — ONE read of each per pass,\n        // the last pass's verdicts the ones said (r7941: one act, one read)\n        const t1 = now() + (this.d.reapConfirmMs ?? 1000), look = (xs) => xs.map((x) => ({ id: x.id, v: PI.aliveIdentity(x.id) })).filter((x) => x.v !== false);\n        let still = look(standing.map((id) => ({ id })));\n        while (still.length && now() < t1) { await pause(50); still = look(still); }\n        notStopped = still.filter((x) => x.v === true).length; notRead = still.length - notStopped;\n        for (const x of still) sparedEnd.delete(keyOf(x.id));   // r8803: «ended at the grace's close» counts only what ended\n      }\n", "      if (standing.length) { force = true; for (const id of standing) PI.signalIdentity(id, 'SIGKILL'); }   /* RED: the release's hard end — the end it sent never awaited */\n", '㊿L red: the hard end not awaited')).JobManager;
@@ -1801,7 +1800,7 @@ leg('§3 REAL ㊿L B-e212\'s SECOND ROAD (主开发 r8131 (l), its cure r8458): 
     const dir = scratch(), f = (n) => path.join(dir, n), go = f('go'), K = f('k.sh'), C = f('c.sh');
     if (withhold) withholdC.add(f('c.pid'));
     fs.writeFileSync(C, finishes ? `trap 'echo T >> ${f('c.term')}' TERM\nwhile [ ! -e ${go} ]; do sleep 0.05; done\ndate +%s%N > ${f('mark')}\n` : `trap 'echo T >> ${f('c.term')}' TERM\nsleep 300 & echo $! > ${f('d.pid')}\nwhile :; do sleep 0.05; done\n`);
-    fs.writeFileSync(K, `echo $$ > ${f('k.pid')}\ntrap 'sh ${C} & c=$!; echo $c > ${f('c.pid')}; wait $c; exit 0' TERM\nwhile :; do sleep 0.1 & wait $!; done\n`);
+    fs.writeFileSync(K, `trap 'sh ${C} & c=$!; echo $c > ${f('c.pid')}; wait $c; exit 0' TERM\necho $$ > ${f('k.pid')}\nwhile :; do sleep 0.1 & wait $!; done\n`);
     const ROOT = f('proc-root');   // r11874 (1): the walk's stand-in root — the scene's own processes among the suite's others
     const E = engineIn(dir, JM)({ ...(road === 'group' ? { memoryRungs: ['rlimit-data'] } : {}), memorySample: { stopMs: 3000 }, markWalk: { procRoot: ROOT } });
     // r8477 (6), FORMED BY A FACT: a walk that comes after K heard (a clear that signals first) waits until C stands — never a race of
@@ -1811,7 +1810,7 @@ leg('§3 REAL ㊿L B-e212\'s SECOND ROAD (主开发 r8131 (l), its cure r8458): 
     // through, never counted, so a clear that asks its recorded shapes first still meets the hold at its walk; every argument handed on
     E._walkMarked = async (o, ...rest) => { if (o && o.shapesOnly) return wm(o, ...rest); if (!walks && heardBy.has(pidIn(f('k.pid')))) await fact(() => pidIn(f('c.pid')) > 1, `㊿L ${tag}: C stands before the walk that follows K's soft signal`); worldRoot(ROOT, [pidIn(f('k.pid')), pidIn(f('c.pid')), pidIn(f('d.pid'))]); const r = await wm(o, ...rest); walks++; return r; };
     const j = E.jobs.get(E.create({ kind: 'service', name: `clear-${tag}`, cmd: { argv: ['sh', '-c', `sh ${K} >/dev/null 2>&1 </dev/null & echo "left $!"`] }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
-    await settle(E, j);
+    await settle(E, j); await fact(() => pidIn(f('k.pid')) > 1, `㊿L ${tag}: K stands, and can hear`);
     const kept = !!(readJson(exitOf(j)) || {}).left, ids = { k: PI.identityOf(pidIn(f('k.pid'))) };   // each identity read when first seen (the kill law: never a pid read late)
     (await E.pressReady(j), E.stop(j));
     const clearing = E._clearing && E._clearing.get(lastRun(j));
@@ -2057,9 +2056,9 @@ leg('§3 REAL ㊹c B-c134 A STOP ENDS THE WHOLE TREE, ONE SIGNAL A PROCESS — a
     fs.writeFileSync(kid, SIGKID(f, pf));
     const E = engineIn(dir)({ memoryRungs: [rung], memorySample: { stopMs: 2000 } });
     const j = E.jobs.get(E.create({ kind: 'task', name: `tree-${rung}`, cmd: { argv: ['sh', '-c', `setsid env -i ${NODE} ${kid} & wait`] }, memoryMb: 1024, owner }, caller).job.id);
-    await fact(() => fs.existsSync(pf), '(㊹c) the setsid child up — its pid written after its handlers');   // r4408 (box row 824): this job prints no «ready» — the old wait expired silently after 6 s and went on; the fact is the child's own pid file
+    await fact(() => pidIn(pf) > 1, '(㊹c) the setsid child up — its pid written after its handlers');   // r4408 (box row 824): this job prints no «ready» — the old wait expired silently after 6 s and went on; the fact is the child's own pid file
     const st = (await E.pressReady(j), E._readStamp(j)), b = readJson(path.join(ctlOf(j), 'bound.json')) || {};
-    const kp = Number(fs.readFileSync(pf, 'utf8')) || 0, kidId = PI.identityOf(kp);
+    const kp = pidIn(pf), kidId = PI.identityOf(kp);
     (await E.pressReady(j), E.stop(j));
     await fact(() => fs.existsSync(exitOf(j)) && !alive(st.pid), `(㊹c ${rung}) the job's end after its stop`);
     await fact(() => !alive(kp), `(㊹c ${rung}) the setsid child's own end`); // r4341: it cleans up 0.3 s after its signal (quiet, but ending by itself) — its END is the fact
