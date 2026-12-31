@@ -858,15 +858,17 @@ class CodexMessageManager extends MessageWindow {
       'row-refused': 'A message still waits: the agent refuses each time to begin the message before it, which stands in its own queue. Take that one out of the queue, or press Stop to get the messages back.',
       'goal-waits': 'The goal is paused while a message waits for a turn of its own. It goes on by itself after that.',
       'goal-not-paused': 'A message still waits: the goal could not be paused for it, and goes on turn by turn. The message runs once the goal ends; Stop gives it back.',
+      'goal-not-there': 'The goal was not changed: this version of the agent has no goals.',
     };
     if (Object.hasOwn(whole, code)) return { says: { code }, text: whole[code] };
-    const whys = { stop: 'Stop came before its turn.', end: 'The agent ended before its turn came.', full: 'Too much is waiting for the agent already.', unanswered: 'The agent did not answer.', mode: 'The agent has not taken the permission mode you picked.', waits: 'A message sent before the permission mode was picked still waits.' };
+    const detail = p && p.why === 'refused' && typeof p.detail === 'string' ? p.detail.slice(0, 300) : '';   // the agent's own words for it (row B-97a6)
+    const whys = { stop: 'Stop came before its turn.', end: 'The agent ended before its turn came.', full: 'Too much is waiting for the agent already.', unanswered: 'The agent did not answer.', refused: detail ? `The agent refused it: ${detail}` : 'The agent refused it.', mode: 'The agent has not taken the permission mode you picked.', waits: 'A message sent before the permission mode was picked still waits.' };
     const heads = { 'goal-unchanged': 'The goal was not changed.', 'review-not-started': 'The review was not started.', 'command-not-run': 'A command from another conversation was not run.', 'automatic-not-run': 'An automatic message was not run.' };
     const picks = { model: 'The model you picked did not reach the agent.', effort: 'The effort you picked did not reach the agent.', 'response-style': 'The response style you picked did not reach the agent.' };
     const what = code === 'pick-not-told' && Object.hasOwn(picks, String(p.what)) ? String(p.what) : null;
     const head = what ? picks[what] : code === 'goal-unchanged' && p.why === 'unanswered' ? 'It is not known whether the goal was changed.' : Object.hasOwn(heads, code) ? heads[code] : null;
     if (!head || !Object.hasOwn(whys, String(p.why))) return null;
-    return { says: { code, why: String(p.why), ...(what ? { what } : {}) }, text: `${head} ${whys[p.why]}` };
+    return { says: { code, why: String(p.why), ...(what ? { what } : {}), ...(detail ? { detail } : {}) }, text: `${head} ${whys[p.why]}` };
   }
   _drawSays(s, emit) {
     if (!s) return;

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// WHAT THE PROGRAM SAYS OF ITS GOAL STANDS IN THE ORDER IT SAID IT, AND A PAUSE OF OURS IS OURS NO LONGER THAN THE GOAL STANDS PAUSED (rows B-0f81, B-8262; data/bin/codex-chat-wrapper.js, `goalIs`, `stillOurs`). The wrapper asks for the goal at each turn's end, and what an answer's promise
+// WHAT THE PROGRAM SAYS OF ITS GOAL STANDS IN THE ORDER IT SAID IT, AND A PAUSE OF OURS IS OURS NO LONGER THAN THE GOAL STANDS PAUSED (rows B-0f81, B-8262, B-97a6; data/bin/codex-chat-wrapper.js, `goalIs`, `stillOurs`). The wrapper asks for the goal at each turn's end, and what an answer's promise
 // begins runs behind every line that came in the same piece: so an older answer was written over the word behind it, in the wrapper's file and in what the hub is told. The REAL wrapper over a stand-in program
 // that puts an answer and its word behind it into ONE piece (scripts/lib/codex-waits-world.mjs); each scene is held by hand, no clock decides it. The wait for a turn that is due: test-codex-waits-its-mode ⑥
 //   ① what is typed behind it: a goal that another client paused, or that a failed turn left blocked, begins no turn, and nothing waits for one
-//   ② what the wrapper's file and the hub are left with: an active goal, one that was cleared, the reading at the start, a goal that is set, one that is cleared and one that is refused
+//   ② what the wrapper's file and the hub are left with: an active goal, one that was cleared, the reading at the start, a goal that is set and one that is cleared; and one that is refused, set or cleared: the goal that stands stays, in the file and at the hub, and the person is told that it was refused, and why
 //   ③ the pause that is made for what waits, and its giving back: a turn that ends right behind the program's yes; a goal that another client set going again is not said to be paused
 //   ④ whose pause it is: a pause of the person's behind that, or over ours, is not undone, what waits has the goal paused anew, and both questions are decided by what is known in the step that sends; an older word is no news;
 //     a goal that stands paused behind what waited, though the person was told that it goes on, is said to be left so
@@ -66,7 +66,14 @@ const pause = wide(async (s, comes) => { await s.piece(...narrower); await comes
 const back = wide(async (s) => { await s.piece(...narrower); await s.until(() => s.events('wrapper_says').some((r) => r.code === 'goal-waits'), 'the goal\'s pause'); await s.on(); await s.until(() => asks(s, 'set') === 3 && told(s).filter((t) => t === 'g paused').length === 2, 'their word, behind the answer at that turn\'s end'); return stands(s); }, { THEN: 'active paused' });
 /** a goal is cleared, and the program says in one piece with its yes that it has another one; a goal is set and refused, and the one it has is said to be paused */
 const clears = wide(async (s) => { await s.piece({ type: 'set-goal', goal: '' }); await s.until(() => told(s).at(-1) === 'h paused', 'the word'); return stands(s); }, { CLEARED_FOR: 'h' });
-const notSet = wide(async (s) => { await s.piece({ type: 'set-goal', goal: 'h' }); await s.until(() => told(s).at(-1) === 'g paused', 'the word'); return stands(s); }, { NOT_SET: 'h' });
+const notSet = wide(async (s) => { await s.piece({ type: 'set-goal', goal: 'h' }); await s.until(() => told(s).includes('g paused'), 'the word'); return stands(s); }, { NOT_SET: 'h' });
+/** …and says no more than that it refuses; a goal is cleared, and that is refused; and a program that knows no goals is asked for one */
+const why = (s) => s.events('wrapper_says').map((r) => [r.code, r.why, r.detail].filter(Boolean).join(': ')), refusedOf = async (s, what) => { await s.until(() => asks(s, what) > (what === 'set' ? 1 : 0), 'that question'); await s.readOn(); return { ...await stands(s), said: why(s) }; };
+const noNew = wide(async (s) => { await s.piece({ type: 'set-goal', goal: 'h' }); return refusedOf(s, 'set'); }, { NOT_SET: 'h', UNSAID: '1' }), noEnd = wide(async (s) => { await s.piece({ type: 'set-goal', goal: '' }); return refusedOf(s, 'clear'); }, { NO_CLEAR: '1' });
+const noGoals = (words) => (file) => scene(file, { mode: 'yolo', env: { NO_GOALS: words } }, async (s) => { await s.piece(goal); await s.until(() => asks(s, 'set') === 1, 'that question'); await s.readOn(); return { ...await stands(s), said: why(s) }; });
+/** what was refused is written down all the same, as it was; and nobody is told */
+const WRITTEN = dueOf('refused-written', ["goalStatus: now?.goal?.status || 'active' }); })));", "goalStatus: now?.goal?.status || 'active' }); else if (e.rpcCode !== undefined) goalIs({ goal: msg.goal }); })));"], ['(e) => { if (!e) goalIs({ goal: null }); }', '(e) => { if (!e || e.rpcCode !== undefined) goalIs({ goal: null }); }']);
+const UNTOLD = dueOf('refused-untold', ["        goalStays(e.why || (e.stopped ? 'stop' : e.rpcCode === undefined ? 'unanswered' : 'refused'), e);", "        if (e.why || e.rpcCode === undefined) goalStays(e.why || (e.stopped ? 'stop' : 'unanswered'));"], ["goalStays(e.rpcCode === undefined ? 'unanswered' : 'refused', e); }", "if (e.rpcCode === undefined) goalStays('unanswered'); }"]);
 /** the goal is paused for a message that waits */
 const held = async (s) => { await s.piece(...narrower); await s.until(() => s.events('wrapper_says').some((r) => r.code === 'goal-waits'), 'the goal\'s pause'); };
 /** …and another client sets it going again; the program takes no second pause; then a Stop */
@@ -118,16 +125,17 @@ const gone = wide(async (s) => { await held(s); await s.on(); await s.until(() =
 /** what hears an answer throws */
 const throws = (file, ends) => wide(async (s) => { await s.piece(...narrower); await s.until(() => (ends ? s.ended() : sets(s).length === 2), ends ? 'its end' : 'the pause'); return { sets: sets(s), ended: s.ended() }; })(file);
 
+const OFF = 'goals feature is disabled', OLDER = 'Invalid request: unknown variant `thread/goal/set`, expected one of `initialize`, `thread/start`';
 const PLANTED = ['function goalHeard(err, got) {\n', "function goalHeard(err, got) {\n  throw new Error('planted');\n"], BY_ANSWER = "await request('thread/goal/get', { threadId: meta.threadId }, 10000, goalHeard);";
-const [pa, paR, bl, blR, ac, acR, cl, clR, st, stR, se, seR, pu, puR, ba, baR, th, thR, ce, ceR, ns, nsR, pe, peR, an, anR, anL, fo, foR, ap, apR, ab, abR, aw, awR, tw, twR, to, toR, re, reR, sp, spR, thS, de, deR, deT, un, unR, unL, wa, waR, ki, kiR, ko, koR, sa, wo, woR, bo, boR, bi, go, goR] = await Promise.all([
+const [pa, paR, bl, blR, ac, acR, cl, clR, st, stR, se, seR, pu, puR, ba, baR, th, thR, ce, ceR, ns, nn, nnR, nnU, ne, neR, neU, ng, nv, nvR, pe, peR, an, anR, anL, fo, foR, ap, apR, ab, abR, aw, awR, tw, twR, to, toR, re, reR, sp, spR, thS, de, deR, deT, un, unR, unL, wa, waR, ki, kiR, ko, koR, sa, wo, woR, bo, boR, bi, go, goR] = await Promise.all([
   paused(DUE), paused(LATER), blocked(DUE), blocked(LATER), active(DUE), active(LATER), cleared(DUE), cleared(LATER), start(DUE), start(LATER), set(DUE), set(LATER),
   pause(DUE), pause(LATER), back(DUE), back(LATER), theirs(DUE), theirs(FOR_GOOD),
-  clears(DUE), clears(LATER), notSet(DUE), notSet(LATER), person(DUE), person(FOR_GOOD), anew(DUE), anew(FOR_GOOD), anew(NEXT_TURN), fought(DUE), fought(EACH_TIME),
+  clears(DUE), clears(LATER), notSet(DUE), noNew(DUE), noNew(WRITTEN), noNew(UNTOLD), noEnd(DUE), noEnd(WRITTEN), noEnd(UNTOLD), noGoals(OFF)(DUE), noGoals(OLDER)(DUE), noGoals(OLDER)(dueOf('no-goals-unread', ["if (refused && noGoalCall(refusal)) says('goal-not-there'); else says(", 'says('])), person(DUE), person(FOR_GOOD), anew(DUE), anew(FOR_GOOD), anew(NEXT_TURN), fought(DUE), fought(EACH_TIME),
   asPaused(DUE), asPaused(dueOf('paused-by-the-answer', [`try { ${BY_ANSWER} }`, `let was; try { was = ${BY_ANSWER} }`], ["if (!meta.goal || meta.goalStatus !== 'active') return null;", "if (was?.goal?.status !== 'active') return null;"])),
   asBack(DUE), asBack(dueOf('back-by-the-answer', [`    ${BY_ANSWER}\n    const went`, `    const was = ${BY_ANSWER}\n    const went`], ["      if (!stillOurs(p)) { log('jump kill: the goal changed", "      if (was?.goal?.status !== 'paused') { log('jump kill: the goal changed"])),
   answered(DUE), answered(dueOf('as-asked', ["goalIs({ goalStatus: now?.goal?.status || 'active' });", "goalIs({ goalStatus: 'active' });"])),
   throws(dueOf('throws', PLANTED), false), throws(dueOf('throws-out', PLANTED, ['const heard = (err, value) => { if (over) try { over(err, value); } catch (e) { ', 'const heard = (err, value) => { if (over) over(err, value); if (0) { const e = null; ']), true),
-  takenOut(dueOf('a-long-look', LOOK), true), takenOut(dueOf('a-long-look-tried', LOOK, ['if (goalPaused) goalTried = -1; ', '']), false), refused(DUE), refused(dueOf('refused-counts', ['if (refused) return; ', ''])), stopped(DUE), stopped(dueOf('by-its-own-words', ['if (!theirGoal) return;', 'if (!meta.goal) return;'])),
+  takenOut(dueOf('a-long-look', LOOK), true), takenOut(dueOf('a-long-look-tried', LOOK, ['if (goalPaused) goalTried = -1; ', '']), false), refused(DUE), refused(WRITTEN), stopped(DUE), stopped(WRITTEN),
   theirs(dueOf('said-unread', ["if (goalTold && meta.goalStatus === 'paused' && ", 'if (goalTold && '])), declared(DUE), declared(BY_COUNT), overOurs(['active', 'paused'], false)(dueOf('said-each-time', ['if (goalTold < 2 && ', 'if ('])), unheard(false)(DUE), unheard(true)(BY_COUNT), unheard(false)(dueOf('back-unsaid', ['else if (!active) goalEnds();', ''])),
   onItsWay(DUE), onItsWay(dueOf('said-for-none', ['if (goalTold < 2 && apartRows().length) {', 'if (goalTold < 2) {'])), byAKill(false)(dueOf('a-long-look', LOOK)), byAKill(false)(dueOf('a-long-look-kill', LOOK, [' && !killHolds()) goalSaid(', ') goalSaid('])),
   byAKill(true)(dueOf('a-long-look', LOOK)), byAKill(true)(dueOf('a-long-look-over', LOOK, ['  if (entry.paused) entry.paused.over = true;\n', ''])), sameSecond(DUE),
@@ -150,7 +158,13 @@ ok(is(of(st), ['g paused', 'g paused']) && is(of(stR), ['g active', 'g active'])
 ok(is(of(se), ['g usageLimited', 'g usageLimited']) && seR.file === 'g active', 'a goal that is set, and is at its limit at once; RED: active', show([se, seR]));
 
 ok(is(of(ce), ['h paused', 'h paused']) && ceR.file === 'none paused', 'a goal that is cleared, and another one that another client set right behind the yes to that: it is there; RED: none', show([ce, ceR]));
-ok(is(of(ns), ['g paused', 'g paused']) && nsR.file === 'h paused', 'a goal that the program refuses, and its word right behind that on the one it has; RED: the words of the refused one stand in the wrapper\'s file', show([ns, nsR]));
+ok(is(of(ns), ['g paused', 'g paused, said again']), 'a goal that the program refuses, and its word right behind that on the one it has: that one stands, as the word says', show(ns));
+ok(is(of(nn), ['g active', 'g active, said again']) && is(nn.said, ['goal-unchanged: refused: not this goal']), 'one that it refuses and says no more: the goal it has stays in the wrapper\'s file, the hub, which had said the new one set, is told it again, and the person that it was refused, in the program\'s own words', show(nn));
+ok(nnR.file === 'h active' && nnR.told === 'h active, said again' && is(of(nnU), ['g active', undefined]) && is(nnU.said, []), 'RED (the refused words are written down): the file and the hub have a goal that nobody has; RED (not said): the hub is told nothing, and nobody reads that it was refused', show([nnR, nnU]));
+ok(is(of(ne), ['g active', 'g active, said again']) && is(ne.said, ['goal-unchanged: refused: not now']), 'a goal that is cleared, and the program refuses that: it stands, and it is said', show(ne));
+ok(neR.file === 'none active' && neR.told === 'none' && is(neU.said, []) && neU.told === undefined, 'RED (written down): it is gone from the file and at the hub, and runs on; RED (not said): not a word', show([neR, neU]));
+ok(ng.file.startsWith('none ') && ng.told === 'none' && is(ng.said, [`goal-unchanged: refused: ${OFF}`]) && nv.file.startsWith('none ') && nv.told === 'none' && is(nv.said, ['goal-not-there']), 'a program whose goals are switched off says so itself; one that is older than goals are is told as that, not with the list of all it knows, and no goal stands at the hub', show([ng, nv]));
+ok(is(nvR.said, [`goal-unchanged: refused: ${OLDER}`]), 'RED (not told apart): that list', show(nvR));
 
 console.log('③ the pause for what waits');
 ok(is(pu.ran, [GOAL, TWO]), 'the turn that runs ends right behind the program\'s yes to the pause: none is due any more, and the message begins', show(pu));
@@ -175,7 +189,7 @@ ok(is(tw.sets, ['active', 'paused']) && !tw.ended && is(twR.sets, ['active']) &&
 ok(is(to.ran, [GOAL, THREE]) && to.pauses === 2 && is(toR.ran, [GOAL, ON]) && toR.pauses === 1, 'the message is taken out behind that word, and one more is typed in the same turn: the goal is paused anew for it; RED (it counts as tried): the goal\'s next turn goes first', show([to, toR]));
 ok(is(re.sets, ['active', 'paused', 'active']) && is(re.ran, [GOAL, TWO, ON]), 'the person takes the goal off, and the program refuses that: it has it still, paused by us, and it goes on behind the message', show(re));
 ok(is(reR.sets, ['active', 'paused']) && is(reR.ran, [GOAL, TWO]), 'RED (the refused words count as the program\'s): our pause is let go, and the goal stands still for good', show(reR));
-ok(is(sp.codes, ['goal-waits', 'goal-left-paused']) && sp.last === 'g paused, said again' && is(spR.codes, ['goal-waits']), 'and where a Stop comes instead, the person is told that it is left paused, and the hub that it is there; RED (asked by the wrapper\'s own words, which are none): nobody is told', show([sp, spR]));
+ok(is(sp.codes, ['goal-waits', 'goal-unchanged', 'goal-left-paused']) && sp.last.startsWith('g paused') && is(spR.codes, ['goal-waits', 'goal-unchanged']), 'and where a Stop comes instead, the person is told that it is left paused, and the hub that it is there; RED (the refused words are written down): nobody is told', show([sp, spR]));
 
 const LEFT_SO = ['goal-waits', 'goal-left-paused'];
 ok(is(de.sets, ['active', 'paused', 'paused']) && is(de.ran, [GOAL, TWO, THREE]) && is(de.codes, LEFT_SO), 'another client sets it going, it is paused anew, and then the person pauses it as well: that pause stands behind the message. The person is told once that the goal waits, and at the end that it is left paused', show(de));
@@ -197,7 +211,7 @@ ok(is(go.codes, ['goal-waits']) && go.told === 'g active' && is(goR.codes, ['goa
 console.log('⑤ one writer');
 /** every line but the writer's own that writes one of the goal's fields, or many fields of that object at once; every call of the writer that stands neither at the program's word nor INSIDE what hears an answer at its own line (the function they share, `goalHeard`, or the question's own), or that is put off there; and the questions about the goal, by whether their answer is heard there */
 const census = (src) => {
-  const own = src.split('\n').filter((l) => l.startsWith('const goalIs = (now, refused = false) => { ')), out = own.length === 1 ? [] : [`the writer stands ${own.length} times`];
+  const own = src.split('\n').filter((l) => l.startsWith('const goalIs = (now) => { ')), out = own.length === 1 ? [] : [`the writer stands ${own.length} times`];
   for (const l of src.split('\n')) if (l !== own[0] && /\bmeta\.goal\w*\s*(?:=(?!=)|\+=|\?\?=|\|\|=|\+\+)|\bdelete meta\.goal|\bObject\.assign\(meta\b|\bmeta\[|\bmeta\.goal\w*\s*[,}\]][^=]*=\s/.test(l) && !/^\s*(?:\*|\/\/|\/\*)/.test(l)) out.push(`by itself: ${l.trim().slice(0, 90)}`);
   /** where the block or the expression that begins at `i` ends: by its brackets */
   const till = (i) => { let deep = 0; for (let k = i; k < src.length; k++) { if ('([{'.includes(src[k])) deep++; else if (')]}'.includes(src[k])) { if (--deep < 0) return k; if (!deep && src[i] === '{') return k + 1; } } return src.length; };
@@ -211,7 +225,7 @@ const census = (src) => {
   return { out, at, asks: asks.map((a) => a.what + (a.to ? '' : ', read alone')).sort() };
 };
 const SRC = fs.readFileSync(REAL, 'utf8'), now = census(SRC), plant = (from, to) => { if (SRC.split(from).length !== 2) throw new Error(`stands ${SRC.split(from).length - 1} times: ${from}`); return census(SRC.replace(from, () => to)); };
-ok(!now.out.length && is(now.at, { word: 2, answer: 8, shared: 1, none: 1 }), 'the goal\'s fields have one writer, and it is called at the program\'s word or in what hears an answer at its own line', show(now));
+ok(!now.out.length && is(now.at, { word: 2, answer: 7, shared: 1, none: 1 }), 'the goal\'s fields have one writer, and it is called at the program\'s word or in what hears an answer at its own line', show(now));
 ok(is(now.asks, ['clear', 'get', 'get', 'get', 'get', 'get', 'set', 'set', 'set']), 'every question about the goal is known, and each is heard at its answer\'s line: none is read alone', show(now.asks));
 const YES = '15000, (e, now) => { if (!e) { goalAt = goalTimes(now?.goal).goalAt || goalAt; goalIs({ goalStatus: now?.goal?.status || \'paused\' }); if (meta.goalStatus === \'paused\') at = pausesOver; } });', reds = [plant('    goalOver();\n    scheduleMeta();', '    meta.goalStatus = null;\n    scheduleMeta();'), plant('    goalOver();\n    scheduleMeta();', '    Object.assign(meta, { goalStatus: null });\n    scheduleMeta();'), plant(YES, '15000).then(() => goalIs({ goalStatus: \'paused\' }));'), plant(YES, `${YES}\n  goalIs({ goalStatus: 'paused' });`), plant(YES, '15000, (e) => Promise.resolve().then(() => { if (!e) goalIs({ goalStatus: \'paused\' }); }));')];
 ok(reds.every((r) => r.out.length === 1) && reds[2].asks.includes('set, read alone') && reds[4].out[0].startsWith('put off: '), 'RED: a line that writes one of them by itself, one that writes any field, a yes that is heard in the step its promise begins, a call behind the `await`, and one that is put off inside what hears the answer, are each named', show(reds.map((r) => r.out)));

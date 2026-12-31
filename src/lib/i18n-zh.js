@@ -20630,6 +20630,7 @@ export default {
   "A message still waits: the goal could not be paused for it, and goes on turn by turn. The message runs once the goal ends; Stop gives it back.": "有一条消息还在等待：目标没能为它暂停，仍一轮接一轮地进行。目标结束后这条消息才会运行；按停止可取回它。",
   "The goal was not changed.": "目标没有更改。",
   "It is not known whether the goal was changed.": "不知道目标有没有更改。",
+  "The goal was not changed: this version of the agent has no goals.": "目标没有更改：这个版本的 agent 没有目标功能。",   // row B-97a6
   "The review was not started.": "审查没有开始。",
   "The model you picked did not reach the agent.": "你选的模型没有传达给 agent。",
   "The effort you picked did not reach the agent.": "你选的推理强度没有传达给 agent。",
@@ -20638,6 +20639,8 @@ export default {
   "The agent ended before its turn came.": "还没轮到它，agent 就结束了。",
   "Too much is waiting for the agent already.": "等待 agent 的内容已经太多。",
   "The agent did not answer.": "agent 没有回应。",
+  "The agent refused it.": "agent 拒绝了。",   // row B-97a6; with its own words behind it where it said any
+  "The agent refused it: {reason}": "agent 拒绝了：{reason}",
   "The agent has not taken the permission mode you picked.": "agent 还没有接受你选择的权限模式。",
   "A message sent before the permission mode was picked still waits.": "在选择这个权限模式之前发送的一条消息还在等待。",
   "A conversation of Pool \"{pool}\" reached its limit on {from}. Move it to {to}?": "号池「{pool}」的一个对话在 {from} 上达到额度上限。移到 {to} 吗？",   // lane bl-accounts B-4373 step 2 (主开发 r13915 / r13916: byte for byte)

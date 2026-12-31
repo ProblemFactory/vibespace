@@ -20629,6 +20629,7 @@ export default {
   "A message still waits: the goal could not be paused for it, and goes on turn by turn. The message runs once the goal ends; Stop gives it back.": "まだ待っているメッセージがあります。ゴールをそのために一時停止できず、ターンごとに進み続けています。ゴールが終わるとメッセージが実行されます。停止を押すと入力欄に戻ります。",
   "The goal was not changed.": "ゴールは変更されませんでした。",
   "It is not known whether the goal was changed.": "ゴールが変更されたかどうかは分かりません。",
+  "The goal was not changed: this version of the agent has no goals.": "ゴールは変更されませんでした。このバージョンのエージェントにはゴールの機能がありません。",   // row B-97a6
   "The review was not started.": "レビューは開始されませんでした。",
   "The model you picked did not reach the agent.": "選んだモデルはエージェントに届きませんでした。",
   "The effort you picked did not reach the agent.": "選んだ推論強度はエージェントに届きませんでした。",
@@ -20637,6 +20638,8 @@ export default {
   "The agent ended before its turn came.": "順番が来る前にエージェントが終了しました。",
   "Too much is waiting for the agent already.": "エージェントを待っているものがすでに多すぎます。",
   "The agent did not answer.": "エージェントが応答しませんでした。",
+  "The agent refused it.": "エージェントが拒否しました。",   // row B-97a6; with its own words behind it where it said any
+  "The agent refused it: {reason}": "エージェントが拒否しました：{reason}",
   "The agent has not taken the permission mode you picked.": "エージェントは選択した権限モードをまだ受け入れていません。",
   "A message sent before the permission mode was picked still waits.": "この権限モードを選ぶ前に送ったメッセージがまだ待っています。",
   "A conversation of Pool \"{pool}\" reached its limit on {from}. Move it to {to}?": "プール「{pool}」の会話が {from} で上限に達しました。{to} に移しますか？",   // lane bl-accounts B-4373 step 2 (主开发 r13915 / r13916: byte for byte)
