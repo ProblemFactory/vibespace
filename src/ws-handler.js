@@ -3074,7 +3074,7 @@ function registerWsHandler(wss, ctx) {
             // history lives only in codex's paginated store still opens read-only.
             const short = SHORT.viewWants(data);   // 主开发 r19478: its newest part will do, as a live window's does; whether it does is asked once it is drawn (below)
             try { const warm = harnessOf(data.backend || 'claude').store?.warmTranscript; if (warm) await warm(backendSessionId, data.cwd || '', { remote: !!data.host, short }); } catch {}
-            const reader = () => createSessionMessages({
+            const asked = {
               backend: data.backend || 'claude',
               backendSessionId,
               claudeSessionId: data.claudeSessionId || backendSessionId,
@@ -3086,8 +3086,8 @@ function registerWsHandler(wss, ctx) {
               cwd: data.cwd || '',
               host: data.host || '',   // r8097 (3): the machine whose «did not answer» note this load reads
               buffer: '',
-            });
-            let sm = reader();
+            };
+            let sm = createSessionMessages(asked);
             // THE FOURTH READER SITE (found by the S9-remainder browser leg,
             // B-eac2): a store-backed reader has no bytes until `prepare()` has
             // run — transcript-service awaits it at its three sites, and this
@@ -3125,7 +3125,8 @@ function registerWsHandler(wss, ctx) {
             // …AND WHERE THAT PART DOES NOT HOLD THE NEWEST SCREEN, or cannot be counted by, the whole tail is read as ever and drawn once more (src/server/short-load.js viewWhy): nothing was answered yet, and no page was handed the first list's mark
             // (cards of the hub's own from before its first record stand in front of it, and are none of that screen)
             if (list && short && !sm.notLoaded && (list.again || SHORT.viewWhy(list.viewStamp, { list: list.own, above: () => require('./text-window.js').textWindow(list.mm.messages, attachWindowOpts(data.slab)).start - (list.drawn ? list.drawn.out.laid.filter((x) => x.j === 0).length : 0) }))) {
-              const part = sm; sm = reader();
+              const part = sm;
+              sm = createSessionMessages(asked);
               await readOffLoop(sm, { label: `view ${backendSessionId}`, wanted: () => ws.readyState === WS_OPEN });
               // …UNLESS THE WHOLE TAIL IS REFUSED NOW, and the part wants nothing but a list of its own (its file could not be read again for that): it was read, so it is no history «not loaded», and it goes on under its
               // name, as a whole tail in hand always did. Said to be not loaded, its window lost the place it counts from: the file readable again, a page by position was one of the whole tail's

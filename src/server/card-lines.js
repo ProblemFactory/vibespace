@@ -159,6 +159,7 @@ const REKEY_HOLDERS = [
   row('mm', '_border', 'cannot', 'the uuids of the compaction boundaries met, which draw no card, and those of the records the last one carried over'),
   row('mm', '_tipTurnUuid', 'cannot', 'the uuid of its newest record of a turn'),
   row('mm', '_currentLine', 'cannot', 'the file line of the record being converted'),
+  row('mm', 'heldStart', 'cannot', 'where the kept copy begins that is shown while the file is not loaded: a place in a file, no card'),
   row('mm', '_currentTs', 'cannot', 'the time of the record being converted'),
   row('mm', '_stampTs', 'cannot', 'the time of the last record that carried one'),
   row('mm', '_noTime', 'cannot', 'does the record being converted say no time'),
