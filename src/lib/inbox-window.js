@@ -36,6 +36,7 @@ import { movedLine, controlKey, paintWorking } from './user-todos-row.js'; // r1
 import { reconcileKeyed, agoText, expiresText, statusWords, resolvedByText, endCodeOf, appCardHtml, askChipEls, linkifyInto, plainOf, grantAskOf, proposalCardOf, proposalCardEls, optionWords, wordsHtml, runFactsHtml, apiMoreHtml, armDeadlines, hubNow, hubClock, settingCardOf, settingCardEls, patchSettingVolatile } from './user-todos-row.js'; // THE keyed reconciler + the row words (r7: the run card's facts, its deadline's ticker)
 import { apiTechInItem } from './channel-api-card-view.js'; // row B-46db: a raw-API item's fold draws the call's own card when it is opened
 import { TABS, nextSelection, holdSelection, paneMode, scopeRows, rowPreview, itemView, readOnSight, NOTICE_READ_MS } from './inbox-window-layout.js'; // PURE: the window's rules (test-inbox-window-model)
+import { whyYours } from './team-words.js';
 import { wordsOf as teamWordsOf } from '../team-answer.js'; // PURE (CJS, row B-5418): one of a team asks — whom its lasting answer gives the right to
 import { closersOf, doorOf, hideSaysOf, isDecisionRow, runCardOf, deadlineOf, factsDroppedWords, CHECK_AGAIN_TYPES, ROW_OF as FY_ROW, isParkedAsk, verbsOf, savingWords } from '../foryou-actions.js';
 import { needLine } from './need-line.js'; // lane ui-needs-a-button: a sentence that says something is needed carries its door on its line // PURE (lane wake-approve-card r2): a decision row's two verbs, no generic closer; r3: a pointer's one closer, Hide
@@ -323,6 +324,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     const meta = mk('div', 'iw-meta');
     head.append(dot, sess, meta);
     const title = mk('div', 'iw-title');
+    const lies = mk('div', 'ut-team-line iw-lies'); // row B-5418: a member's question that came past its lead says why
     const dl = mk('div', 'ut-deadline iw-deadline'); // r7 addendum: a card with a deadline shows it (the row's line, the page ticker's)
     const detail = mk('div', 'iw-detail');
     const replied = mk('div', 'iw-replied');
@@ -347,7 +349,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     const moved = mk('div', 'iw-moved'); // r10866: the ONE line of a press refused because the item moved since this pane drew it
     moved.setAttribute('role', 'status');
     moved.style.display = 'none';
-    el.append(head, title, dl, arts, opts, detail, cutLine, replied, reach, reply, actions); // ONE ORDER (lane ui-phone-and-fit pick 0, 主开发 13:34Z): the question, its options, then the detail
+    el.append(head, title, dl, lies, arts, opts, detail, cutLine, replied, reach, reply, actions); // ONE ORDER (lane ui-phone-and-fit pick 0, 主开发 13:34Z): the question, its options, then the detail
     title.after(moved);   // r10866: the line sits under the question
     const setting = mk('div', 'iw-setting'); // lane setting-doors pick 2: a proposed change's box (THE row's — its press is the action row's), under the question
     setting.style.display = 'none';
@@ -355,7 +357,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     const proposal = mk('div', 'iw-proposal'); // lane login-request-card (piece 3b): THE proposal card (THE row's, as nodes — its presses are the action row's)
     proposal.style.display = 'none';
     dl.after(proposal);
-    return { el, id, dot, sess, ld, nm, board, meta, title, moved, dl, setting, proposal, arts, detail, cutLine, replied, opts, reach, reply, ta, why, pics, actions, sig: {}, drawn: null };
+    return { el, id, dot, sess, ld, nm, board, meta, title, moved, dl, lies, setting, proposal, arts, detail, cutLine, replied, opts, reach, reply, ta, why, pics, actions, sig: {}, drawn: null };
   };
   /** A previewed detail (a resolved item's snapshot carries 300 chars): load the rest ONCE
    *  through the model; a failure lands on the pane as its sentence, never silently. */
@@ -553,6 +555,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
       c.dl.style.display = dln ? '' : 'none';
       c.sig.deadline = dlSig;
     }
+    { const why = whyYours(it.lies); if (c.lies.textContent !== why) c.lies.textContent = why; c.lies.style.display = why ? '' : 'none'; }
     // lane setting-doors pick 2: a proposed change's box — THE row's words (the label and its door, the value NOW, the proposal and
     // its «until», a standing hold, the ask's age, why no press); its press is the action row's. A box whose facts changed re-arms
     // the press (a reworded button is not the one the user read); its clock words are patched in place

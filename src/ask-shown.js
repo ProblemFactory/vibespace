@@ -75,6 +75,7 @@ const ROW_SHOWN_OUTSIDE = Object.freeze({
   expiresAt: 'its end time; an item that ended is its status (r10866 bound)',
   judged: 'the judge\'s rank: the order of the rows, not their words',
   team: 'where in its team the one who asks stands (row B-5418): worked out as the list is sent, never the item\'s own; a press carries what the card said of it, and the hub refuses it by name where that moved (src/team-answer.js place_moved)',
+  lies: 'with whom of its team it lies and why (row B-5418): it moves while the question stands as it was; an answer of the person\'s holds wherever it lies',
   sessionKey: 'the conversation it belongs to: an item never moves to another under its id (the store files by it)',
   sessionName: 'the conversation\'s name frozen at file time: a re-file never moves it',   // ui-words: not a head — the census's reason a field is outside the digest
   origin: 'its producer: kept on a re-file (the store sets it only when absent)',
