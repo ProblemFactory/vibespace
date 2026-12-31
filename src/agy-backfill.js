@@ -720,15 +720,15 @@ function withHistory(session, records, { say = (l) => console.warn(l) } = {}) {
 }
 
 /** WHERE THE BASE READER SAID THAT LINES ARE MISSING, OR THAT OLDER ONES ARE NOT SHOWN (`lines_missing`: src/ring-read.js inOrder), and agy's own record has what stood there (`fillHoles`, `withHistory`): nothing is missing, and the word goes. It stays where that
- *  record does not reach so far back, or has an answer there that was not put in. Older ones that are in no part of it are said above all that is drawn. PURE over the kept steps */
+ *  record does not reach so far back, or not so far down (it was not read again yet), or has an answer or a tool's step there that was not put in (`fillHoles` takes a step alone for no hole; where lines are missing it may be one). Older ones that are in no part of it are said above all that is drawn. PURE over the kept steps */
 function filledWords(session, records) {
   const e = historyOf(session); if (!e || !e.steps.length || !records.some((r) => r && r.kind === 'lines_missing')) return records;
-  const at = records.map(stepIn(convIdOf(session))), named = new Set(at), from = e.steps[0].idx, below = []; let next = Infinity, above = -1, older = null; for (let i = at.length - 1; i >= 0; i--) { below[i] = next; if (at[i] >= 0) next = at[i]; }
+  const at = records.map(stepIn(convIdOf(session))), named = new Set(at), from = e.steps[0].idx, to = e.steps[e.steps.length - 1].idx, below = [], ours = []; let next = Infinity, its = Infinity, above = -1, older = null; for (let i = at.length - 1; i >= 0; i--) { below[i] = next; ours[i] = its; if (at[i] >= 0) next = at[i]; if (at[i] >= 0 && records[i].n) its = at[i]; }   // (ours: the next step that a line of the wrapper's names: what was put in has no number)
   const kept = records.filter((r, i) => {
     if (at[i] > above) above = at[i]; if (!r || r.kind !== 'lines_missing') return true;
     if (above + 1 < from && !(above < 0 && !e.capped)) return true;   // (the kept steps begin behind that place, or inside it)
     if (r.past && e.capped) { older = older || r; return false; }
-    return e.steps.some((s) => s.idx > above && s.idx < below[i] && s.type === 'PLANNER_RESPONSE' && s.content && !named.has(s.idx));
+    return to < ours[i] || e.steps.some((s) => s.idx > above && s.idx < below[i] && ((s.type === 'PLANNER_RESPONSE' && s.content) || s.type === 'GENERIC') && !named.has(s.idx));
   });
   return older ? [older, ...kept] : kept;
 }
