@@ -14,8 +14,8 @@
 //      stored (integrations.json byte-identical); unlocked ⇒ by itself again                           signin-locked.png
 //   ⑤ the machine's dialog shows 「忘掉登录」 (only while one is kept); pressed ⇒ 「已忘掉…」, the button gone, the next window
 //      asks again with no tick on                                                                   machine-dialog.png
-//   ⑥ the Machines card's chip 「登录已记住」 (src/lib/machine-signin-chip.js, the real style.css): one line inside the card's
-//      summary, its title says where it is sealed and where to forget it; none when nothing is kept     machines-chip.png
+//   ⑥ the line 「已记住桌面登录…」 of the machine's «…» on Manage agents (src/lib/machine-signin-chip.js, the real menu and style.css): one line
+//      inside it, its title says where it is sealed and where to forget it; none when nothing is kept     machines-chip.png
 //   ⑦ ja: the dialog's words (「このマシンのサインインを記憶する」 and the sealed sentence)
 //   ⑧ RED CONTROL: a relay that ignores the remembered sign-in (a patched copy) ⇒ ②'s window ASKS — the leg can fail
 //   B-e16b (lane nl-mounts, 主开发 r7231 — the owner's report: a Mac's remembered sign-in was never used, and the page still promised it):
@@ -23,7 +23,7 @@
 //      the dialog SAYS so (「VibeSpace 这次无法使用记住的登录：…请手动登录。」), the tick ON; the name + password typed ⇒ 已连接;
 //      the NEXT window connects BY ITSELF — the hub's 512-byte handshake (the owner's case)              signin-unusable.png
 //   ⑩ a Mac past the bound: the dialog says it could not be used AND why there is no tick (one sentence, never a greyed box);
-//      the same link's next window is not tried (ONE connection); the Machines chip 「登录已记住 — 在此无法使用」  signin-cannot.png
+//      the same link's next window is not tried (ONE connection); the Machines chip 「已记住桌面登录，但在此用不了…」  signin-cannot.png
 //   ⑪ ja: the same two sentences
 //   ⑬ B-e16b's follow: a hub layer whose marks file is TORN (not read): the remembered sign-in is NOT sent by itself (one plain
 //      connection), the dialog says «VibeSpace is not using the remembered sign-in for now…», the chip makes no promise — zh + en
@@ -140,7 +140,8 @@ const R = require(path.join(REPO, 'src/routes/desktop-apps.js'));
 R.setup({ access, stream: bridge, vnc: { status: async () => ({ available: true, running: false }) } });
 const esbuild = require(path.join(REPO, 'node_modules/esbuild'));
 const entry = `import { openMachineDesktop, showMachineDesktopDialog } from ${JSON.stringify(path.join(REPO, 'src/lib/machine-desktop.js'))};
-import { signinChipHtml } from ${JSON.stringify(path.join(REPO, 'src/lib/machine-signin-chip.js'))};
+import { signinWords } from ${JSON.stringify(path.join(REPO, 'src/lib/machine-signin-chip.js'))};
+import { showContextMenu } from ${JSON.stringify(path.join(REPO, 'src/lib/utils.js'))};
 let n = 0;
 const wm = { windows: new Map(), revealWindow() {},
   createWindow({ title, type }) {
@@ -158,9 +159,8 @@ window.__open = () => { openMachineDesktop(app, M); return true; };
 window.__closeAll = () => { for (const b of document.querySelectorAll('#machine-desktop-signin .file-tool-btn, #machine-desktop-dialog .dialog-close')) b.click(); for (const id of [...wm.windows.keys()]) wm.closeWindow(id); document.querySelectorAll('#machine-desktop-signin, #machine-desktop-dialog, #global-toasts').forEach((e) => e.remove()); return true; };
 window.__openHost = (hostId, label) => { openMachineDesktop(app, { hostId, label, setup: 'darwin', code: 'desktop_ready', auth: 'ard' }); return true; };   // B-e16b: a Mac
 window.__dialog = () => { showMachineDesktopDialog(app, M, { recheck: async () => M }); return true; };
-window.__chip = (kept) => { const s = document.createElement('div'); s.className = 'agents-mach-sum'; s.id = 'chip-card'; s.style.cssText = 'width:360px;margin:20px;border:1px solid var(--border)';
-  s.innerHTML = '<span class="agents-mach-dot"></span><span class="agents-mach-name">WIN-DESK1</span><span class="agents-machine-sub">设备</span>' + signinChipHtml(kept === true ? { kept: true } : (kept || null)) + '<span class="agents-mach-quota" style="color:var(--green,#3fb950)">5h 12%</span>';
-  document.body.append(s); return true; };`;
+// the machine's «…» on Manage agents, with that line in it as the page puts it there (row B-6631: src/lib/manage-agents.js, the machine line's \`more\`)
+window.__chip = (kept) => { const w = signinWords(kept === true ? { kept: true } : (kept || null)); const m = showContextMenu(20, 20, [...(w ? [{ ...w, action() { } }] : []), { label: 'WIN-DESK1', action() { } }], 'context-menu', { extraClass: 'row-more-menu' }); m.id = 'chip-card'; if (w) m.querySelector('.context-menu-item').classList.add('zz-signin'); return true; };`;
 await esbuild.build({ stdin: { contents: entry, resolveDir: REPO, loader: 'js' }, bundle: true, format: 'iife', platform: 'browser', target: 'es2020', outfile: path.join(root, 'page.js'), loader: { '.css': 'empty' }, logLevel: 'error' });
 // ⑫'s page: the dialog WITHOUT B-e16b's two lines (its «could not be used» line, its «why no tick» sentence) — the release's silence
 const MD_SRC = fs.readFileSync(path.join(REPO, 'src/lib/machine-desktop.js'), 'utf8');
@@ -320,12 +320,12 @@ console.log('① – ⑥ zh');
   await p.ev('window.__closeAll()');
 
   await p.ev('window.__chip(true)');
-  const c6 = await p.ev(`(() => { const card = document.getElementById('chip-card'), c = card.querySelector('.agents-mach-signin'); if (!c) return null; const a = card.getBoundingClientRect(), b = c.getBoundingClientRect();
-    return { text: c.textContent, title: c.title, inside: b.left >= a.left && b.right <= a.right && b.top >= a.top && b.bottom <= a.bottom, oneLine: b.height < 20, w: Math.round(b.width) }; })()`);
-  ok(gateOf(c6) && c6.text === '登录已记住' && gateOf(c6.inside) && gateOf(c6.oneLine) && gateOf(/保险库/.test(c6.title)) && verdictOf(/忘掉/.test(c6.title)), '⑥ the Machines card\'s chip 「登录已记住」: one line inside the card, its title says sealed in the vault + where to forget it', c6);
+  const c6 = await p.ev(`(() => { const card = document.getElementById('chip-card'), c = card.querySelector('.zz-signin'); if (!c) return null; const a = card.getBoundingClientRect(), b = c.getBoundingClientRect();
+    return { text: c.textContent, title: c.title, inside: b.left >= a.left && b.right <= a.right && b.top >= a.top && b.bottom <= a.bottom, oneLine: (() => { const q = document.createRange(); q.selectNodeContents(c); return new Set([...q.getClientRects()].map((x) => Math.round(x.top))).size === 1; })(), w: Math.round(b.width) }; })()`);
+  ok(gateOf(c6) && c6.text === '已记住桌面登录…' && gateOf(c6.inside) && gateOf(c6.oneLine) && gateOf(/保险库/.test(c6.title)) && verdictOf(/忘掉/.test(c6.title)), '⑥ the line of the machine\'s «…», 「已记住桌面登录…」: one line inside the menu, its title says sealed in the vault + where to forget it', c6);
   await p.shot('machines-chip.png', '#chip-card');
   await p.ev(`document.getElementById('chip-card').remove(); window.__chip(false)`);
-  ok(verdictOf(await p.ev(`!document.querySelector('#chip-card .agents-mach-signin')`)), '⑥ none when nothing is kept');
+  ok(verdictOf(await p.ev(`!document.querySelector('#chip-card .zz-signin')`)), '⑥ none when nothing is kept');
   p.close();
 }
 
@@ -395,15 +395,15 @@ console.log('⑨ – ⑫ B-e16b: a Mac');
   await p.ev('window.__closeAll()');
   const sx = await stateOf(MACX);
   await p.ev(`window.__chip(${JSON.stringify(sx)})`);
-  const c10 = await p.ev(`(() => { const c = document.querySelector('#chip-card .agents-mach-signin'); return c ? { text: c.textContent, title: c.title } : null; })()`);
-  ok(gateOf(sx) && sx.cannot === 'key' && gateOf(c10) && c10.text === '登录已记住 — 在此无法使用' && verdictOf(/无法自行登录/.test(c10.title)), '⑩ the Machines chip makes no working promise: 「登录已记住 — 在此无法使用」', { sx, c10 });
+  const c10 = await p.ev(`(() => { const c = document.querySelector('#chip-card .zz-signin'); return c ? { text: c.textContent, title: c.title } : null; })()`);
+  ok(gateOf(sx) && sx.cannot === 'key' && gateOf(c10) && c10.text === '已记住桌面登录，但在此用不了…' && verdictOf(/无法自行登录/.test(c10.title)), '⑩ the Machines chip makes no working promise: 「已记住桌面登录，但在此用不了…」', { sx, c10 });
   await p.shot('machines-chip-cannot.png', '#chip-card');
   await p.ev(`document.getElementById('chip-card').remove()`);
   // r7286 (2): THE CHIP SAYS ONLY WHAT IS TRUE — a row the machine refused, or one it never answered: the hub will not sign in by itself
-  const chipOf = async (st) => { await p.ev(`window.__chip(${JSON.stringify(st)})`); const c = await p.ev(`(() => { const c = document.querySelector('#chip-card .agents-mach-signin'); return c ? { text: c.textContent, title: c.title } : null; })()`); await p.ev(`document.getElementById('chip-card').remove()`); return c; };
+  const chipOf = async (st) => { await p.ev(`window.__chip(${JSON.stringify(st)})`); const c = await p.ev(`(() => { const c = document.querySelector('#chip-card .zz-signin'); return c ? { text: c.textContent, title: c.title } : null; })()`); await p.ev(`document.getElementById('chip-card').remove()`); return c; };
   const cRef = await chipOf({ kept: true, auto: false, refused: true }), cUna = await chipOf({ kept: true, auto: false, unusable: { kind: 'unanswered' } }), cOk = await chipOf({ kept: true, auto: true });
-  ok(cRef && cRef.text === '登录已记住 — 在此无法使用' && /拒绝了记住的登录/.test(cRef.title) && cUna && cUna.text === '登录已记住 — 在此无法使用' && /没有回应记住的登录/.test(cUna.title) && cOk && cOk.text === '登录已记住' && /自动登录/.test(cOk.title),
-    '⑩b the chip makes no working promise for a row the machine REFUSED (「…拒绝了记住的登录…」) or one it never ANSWERED (「…没有回应…」); a working row keeps 「登录已记住」', { cRef, cUna, cOk });
+  ok(cRef && cRef.text === '已记住桌面登录，但在此用不了…' && /拒绝了记住的登录/.test(cRef.title) && cUna && cUna.text === '已记住桌面登录，但在此用不了…' && /没有回应记住的登录/.test(cUna.title) && cOk && cOk.text === '已记住桌面登录…' && /自动登录/.test(cOk.title),
+    '⑩b the chip makes no working promise for a row the machine REFUSED (「…拒绝了记住的登录…」) or one it never ANSWERED (「…没有回应…」); a working row keeps 「已记住桌面登录…」', { cRef, cUna, cOk });
   p.close();
 
   const pj = await page('ja');
@@ -430,8 +430,8 @@ console.log('⑨ – ⑫ B-e16b: a Mac');
   await pr.ev('window.__closeAll()');
   ok(gateOf(st5) && gateOf(st5.unusable) && st5.unusable.kind === 'bytes' && gateOf(stx) && stx.cannot === 'key' && gateOf(fr5) && fr5.unusable === null && gateOf(frx) && frx.unusable === null && frx.cannot === null && frx.keep === null, '⑫ RED (the dialog without those two lines): the hub said unusable (bytes) and cannot (key), the copy\'s dialog says NOTHING of either — the release\'s silence; ⑨ / ⑩ can fail', { st5, stx, fr5, frx });
   await pr.ev(`window.__chip(${JSON.stringify({ kept: true, auto: false, refused: true })})`);
-  const cRed = await pr.ev(`(() => { const c = document.querySelector('#chip-card .agents-mach-signin'); return c ? c.textContent : null; })()`);
-  ok(cRed === '登录已记住', '⑫ RED (the release\'s chip, in the copy): a REFUSED row still reads 「登录已记住」 — the promise ⑩b takes away', cRed);
+  const cRed = await pr.ev(`(() => { const c = document.querySelector('#chip-card .zz-signin'); return c ? c.textContent : null; })()`);
+  ok(cRed === '已记住桌面登录…', '⑫ RED (the release\'s chip, in the copy): a REFUSED row still reads 「已记住桌面登录…」 — the promise ⑩b takes away', cRed);
   pr.close();
   }
   for (const h of [MAC5, MACX]) store.clearMachineValues('desktop-signin', h);
@@ -453,8 +453,8 @@ console.log('⑬ B-e16b\'s follow: the marks file NOT READ — a remembered sign
   R.setup({ access: accessH, stream: bridgeH, vnc: VNC_CTX });
   ok(accessH.signinMarksState().state === 'held', '⑬ the second layer read its torn marks file as NOT READ (held)', accessH.signinMarksState());
   const WORDS = {
-    zh: { said: 'VibeSpace 暂时不使用记住的登录：它没能读取之前登录尝试的记录。请手动登录。', chip: '登录已记住 — 在此无法使用', tip: 'VibeSpace 暂时不使用记住的登录：它没能读取之前登录尝试的记录。' },
-    en: { said: 'VibeSpace is not using the remembered sign-in for now: its record of earlier sign-in tries is not read. Sign in by hand.', chip: 'Sign-in remembered — not usable here', tip: 'VibeSpace is not using the remembered sign-in for now: its record of earlier sign-in tries is not read.' },
+    zh: { said: 'VibeSpace 暂时不使用记住的登录：它没能读取之前登录尝试的记录。请手动登录。', chip: '已记住桌面登录，但在此用不了…', tip: 'VibeSpace 暂时不使用记住的登录：它没能读取之前登录尝试的记录。' },
+    en: { said: 'VibeSpace is not using the remembered sign-in for now: its record of earlier sign-in tries is not read. Sign in by hand.', chip: 'Desktop sign-in remembered, not usable here…', tip: 'VibeSpace is not using the remembered sign-in for now: its record of earlier sign-in tries is not read.' },
   };
   for (const lang of ['zh', 'en']) {
     const w = WORDS[lang], sfx = lang === 'zh' ? '' : '-' + lang;
@@ -468,7 +468,7 @@ console.log('⑬ B-e16b\'s follow: the marks file NOT READ — a remembered sign
     await ph.ev('window.__closeAll()');
     const sh = await stateOf(HOST);
     await ph.ev(`window.__chip(${JSON.stringify(sh)})`);
-    const c13 = await ph.ev(`(() => { const c = document.querySelector('#chip-card .agents-mach-signin'); return c ? { text: c.textContent, title: c.title } : null; })()`);
+    const c13 = await ph.ev(`(() => { const c = document.querySelector('#chip-card .zz-signin'); return c ? { text: c.textContent, title: c.title } : null; })()`);
     ok(gateOf(sh) && gateOf(sh.unusable) && sh.unusable.kind === 'held' && sh.auto === false && gateOf(c13) && c13.text === w.chip && c13.title === w.tip, `⑬ ${lang}: the Machines chip makes no working promise — 「${w.chip}」, its title 「${w.tip}」`, { sh, c13 });
     await ph.shot(`machines-chip-held${sfx}.png`, '#chip-card');
     await ph.ev(`document.getElementById('chip-card').remove()`);

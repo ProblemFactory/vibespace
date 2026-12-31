@@ -69,7 +69,8 @@ try {
   am.setOat(acct, OAT); am.setOat(acct2, OAT.replace('DOORfake_', 'DOORfak2_')); await am.oatFileSettled();
   const stub = { name: 'stub-build-version', setup(b) { b.onResolve({ filter: /build-version\.js$/ }, () => ({ path: 'build-version', namespace: 'stub' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: "export const BUILD_VERSION = 'test';", loader: 'js' })); } };
   const entry = `import { openOatShapeDialog } from './oat-shape-dialog.js';
-import { loginExpiryChipHtml, subIdentHtml, installManageAgents } from './manage-agents.js';
+import { loginExpiryChipHtml, identWords, installManageAgents } from './manage-agents.js';
+import { rowHtml, rowHeadHtml, drawProgramFacts, flagPress } from './program-cards.js';
 class App {}
 installManageAgents(App, {});
 const app = new App();
@@ -77,7 +78,12 @@ app.ws = { onGlobal() { return () => { }; } };
 window.openMembers = async (poolId) => { const r = await window.rowOf(poolId); await app._poolMembersDialog(poolId, r, () => { }); };
 window.__signins = 0; window.__refreshes = 0;
 window.rowOf = async (id) => (await (await fetch('/api/accounts')).json()).accounts.find((a) => a.id === id);
-window.chip = async (id) => { const r = await window.rowOf(id); const box = document.querySelector('#chip'); box.innerHTML = '<span class="acct-ident">' + subIdentHtml(r, { email: r.email || '' }) + '</span> ' + loginExpiryChipHtml(r, { local: true }); const c = box.querySelector('.acct-login-chip'); if (c) c.onclick = () => { if (c.dataset.oatShape) window.openShape(c.dataset.oatShape); }; return box.textContent; };
+// the account's row as the page draws it (row B-6631): the real template, its sign, and the words at the head of its «…»; a press on the sign is a press on its words
+window.chip = async (id) => { const r = await window.rowOf(id), box = document.querySelector('#chip'), w = identWords(r, { email: r.email || '' });
+  box.innerHTML = '<section class="prog-card" data-program="claude"><div class="prog-head"><span class="prog-can"></span></div><div class="acct-list">' + rowHtml({ id: r.id, icon: '', name: r.name, words: loginExpiryChipHtml(r, { local: true }) }) + '</div></section>';
+  const row = box.querySelector('.acct-key-row'), c = row.querySelector('.acct-login-chip'); row.__facts = { a: r, head: [w.mail, w.plan], also: w.also }; if (c) c.onclick = () => { if (c.dataset.oatShape) window.openShape(c.dataset.oatShape); };
+  drawProgramFacts({ _accounts: { accounts: [r], answered: true } }, { unread: () => false, held: () => null, root: box }); box.onclick = flagPress; const said = document.createElement('div'); said.innerHTML = rowHeadHtml(row);
+  return [...row.querySelectorAll('.acct-flag')].map((b) => b.title).join(' | ') + ' || ' + said.textContent; };
 window.openShape = async (id, fresh = false) => { const r = await window.rowOf(id); openOatShapeDialog({ id: r.id, name: r.name, fresh, onSignIn: () => { window.__signins++; }, refresh: () => { window.__refreshes++; } }); };
 window.ready = true;`;
   await esbuild.build({ stdin: { contents: entry, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'door-entry.js' }, bundle: true, format: 'iife', platform: 'browser', target: 'es2022', outfile: path.join(dir, 'www/door.js'), logLevel: 'silent', loader: { '.css': 'text' }, plugins: [stub] });
@@ -126,7 +132,7 @@ window.ready = true;`;
 
   console.log('§1 a pasted token with no type');
   const t1 = await ev(`chip(${J(acct)})`);
-  ok(gateOf(/还差订阅类型：登录一次，或自己选/.test(t1)) && !/重新登录|已登录/.test(t1) && verdictOf(await ev('!!document.querySelector("#chip [data-oat-shape]")')), 'the row: 「还差订阅类型：登录一次，或自己选」 — never «重新登录» / «已登录» — and its chip carries the guided door', t1);
+  ok(gateOf(/还差订阅类型：登录一次，或自己选/.test(t1)) && !/重新登录|已登录/.test(t1) && verdictOf(await ev('!!document.querySelector("#chip .acct-flag")?.getClientRects().length && !!document.querySelector("#chip [data-oat-shape]")')), 'the row: its sign says 「还差订阅类型：登录一次，或自己选」 — never «重新登录» / «已登录» — and its chip carries the guided door', t1);
   await shotEl('row-no-type.png', '#chip');
   // (b) …and INSIDE A POOL: the real Members dialog (manage-agents _poolMembersDialog over the real /api/accounts)
   await ev(`openMembers(${J(pool)})`);
@@ -136,8 +142,8 @@ window.ready = true;`;
   await shot('pool-members-no-type.png');
   await ev('document.querySelector("#pool-members-dialog .dialog-close")?.click()');
   await waitFor('!document.querySelector("#pool-members-dialog")', 4000);
-  await ev('document.querySelector("#chip [data-oat-shape]").click()');
-  ok(verdictOf(await waitFor(`!!document.querySelector("${dlg} #oat-shape-pick")`)), 'the chip opens the guide with way ② offered');
+  await ev('document.querySelector("#chip .acct-flag").click()');
+  ok(verdictOf(await waitFor(`!!document.querySelector("${dlg} #oat-shape-pick")`)), 'the sign opens the guide with way ② offered');
   await ev(`document.querySelector("${dlg} .dialog-close")?.click()`); await closed();
 
   console.log('§2 the guide');
@@ -164,7 +170,7 @@ window.ready = true;`;
   await shotEl('typeless-row.png', '#chip');
 
   console.log('§4 changed at the row');
-  await ev('document.querySelector("#chip [data-oat-shape]").click()'); await waitFor(`!!document.querySelector("${dlg} #oat-shape-pick")`);
+  await ev('document.querySelector("#chip .acct-flag").click()'); await waitFor(`!!document.querySelector("${dlg} #oat-shape-pick")`);
   const lead4 = await ev(`document.querySelector("${dlg} .usage-note").textContent`);
   ok(lead4 === '当前订阅类型：未选订阅类型 · 默认 Sonnet（在这里选的）。' && verdictOf(await ev(`document.querySelector('${dlg} input[value="unsure"]').checked`)), 'reopened: the current choice said and checked', lead4);
   await ev(`document.querySelector('${dlg} input[value="ultra"]').click()`); await ev(`document.querySelector("${dlg} #oat-shape-save").click()`); await closed();

@@ -2,12 +2,12 @@
 // lane bl-design (row B-6631, 主开发 r19485 / r19490): OPENCODE'S ROW IN MANAGE AGENTS, AS A PERSON MEETS IT. A hub of a copy of this tree on scratch folders, whose login shell is a
 // scratch one, a desktop and a phone in headless Chrome. The install runs the very command that ships, and meets the suite's own `npm`: a
 // script that knows this one command, waits for a word and then fails, or lays a stand-in under the program's name into a scratch npm folder: nothing is fetched, no real program is started.
-//   ① not here: the row stands with its button, whose tip is that command; with no command known the vendor's page stands in the button's place. No accounts under it, no «not logged in»
-//   ② Install pressed: a terminal that a person sees; the row says that it is being installed, on this page, on the phone, and on the page that was loaded again
-//   ③ the ✕ of that terminal asks, and a no keeps it and its install   ④ it fails: the row says where to look, and offers it once more
-//   ⑤ once more: the terminal of the one that failed closes at once; a second screen closes the window of the one that runs, its install lives on, and its row shows the terminal again. It works: the row has its version, says
-//     what cannot be seen, and «Update»
-//   ⑥ its sign-in: one sentence first, then its own command in a terminal   ⑦ an old copy: what to do first, and no «Update»
+//   ① not here: its card stands with the one button that installs it, and nothing ran yet; with no command known the vendor's page stands in the button's place. No accounts under it, no «not logged in»
+//   ② Install pressed: a terminal that a person sees, that runs the command that ships; the card says that it is being installed, on this page, on the phone, and on the page that was loaded again
+//   ③ the ✕ of that terminal asks, and a no keeps it and its install   ④ it fails: the card says so and leads to that terminal, and offers it once more
+//   ⑤ once more: the terminal of the one that failed closes at once; a second screen closes the window of the one that runs, its install lives on, and its card shows the terminal again. It works: the card has its version, and
+//     its «…» says what cannot be seen, and has «Update»
+//   ⑥ its sign-in, in the «…»: one sentence first, then its own command in a terminal   ⑦ an old copy: what to do first stands on the card, and no «Update» anywhere
 // PNGs only into $VS_UI_SHOTS_DIR (the kit's `--shots`).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -70,28 +70,32 @@ async function page(width, height, { phone = false } = {}) {
   const press = async (sel) => { await cdp('Page.bringToFront'); if (!await until(`!!(${sel})`, 120)) return false; await ev(`(() => { (${sel}).scrollIntoView({ block: 'nearest' }); return 1; })()`); return still('JS:' + sel, { timeoutMs: 6000 }); };
   const shot = async (name) => { if (!SHOTS) return; await cdp('Page.bringToFront'); await ev(`(() => { ${ROW}?.scrollIntoView({ block: 'center' }); return 1; })()`); await sleep(400); const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, `opencode-${name}.png`), Buffer.from(r.result.data, 'base64')); };
   const load = async () => { await cdp('Page.navigate', { url: origin + '/' }); return until('!!window.app && !!app.sidebar && typeof app._showAgentsFor === "function" && !document.getElementById("loading-screen")', 900); };
-  /** Manage agents, opened anew → its row's words, its buttons, what stands under it, and whether any of its words leaves the page */
+  /** Manage agents, opened anew → its card's words, its buttons, what stands under it, and whether any of its words leaves the page */
   const agents = async (want = null) => { await ev(`(() => { app._showAgentsFor(null, { forceModal: true }); return 1; })()`); return until(`(() => { const r = ${ROW}; if (!r) return null; const s = ${SEEN}; return ${want ? `(${want})(s)` : 'true'} ? s : null; })()`, 400); };
-  return { ev, until, press, shot, load, agents };
+  /** the card's «…», opened by a press and shut again → what its head says, and its lines; or, with \`go\`, that line pressed */
+  const LINES = `[...document.querySelectorAll('.context-menu.row-more-menu .context-menu-item')].filter((x) => x.getClientRects().length > 0)`;
+  const more = async (go = null) => { if (!await press(`${ROW}?.querySelector('.prog-more')`) || !await until(`${LINES}.length > 0`, 100)) return null; const m = await ev(`(() => { const its = ${LINES}, menu = its[0].closest('.context-menu'); return { head: [...menu.querySelectorAll('.row-head-line')].map((x) => x.textContent), items: its.map((x) => x.textContent.trim()) }; })()`);
+    if (go) return press(`${LINES}.find((x) => x.textContent.trim() === ${J(go)})`); await ev(`(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); document.querySelectorAll('.context-menu.row-more-menu').forEach((x) => x.remove()); return 1; })()`); return m; };
+  return { ev, until, press, shot, load, agents, more };
 }
-const ROW = `[...document.querySelectorAll('.ob-backend[data-program="opencode"]')].find((r) => r.getClientRects().length > 0)`, BTN = (act) => `${ROW}?.querySelector('[data-act="${act}"]')`, RECHECK = `${ROW}?.querySelector('.cli-recheck')`;
-const SEEN = `(() => { const r = ${ROW}, under = []; for (let e = r.nextElementSibling; e && !e.classList.contains('ob-backend'); e = e.nextElementSibling) under.push(e.className); const box = document.createRange(); box.selectNodeContents(r); return { text: r.textContent.replace(/\\s+/g, ' '), acts: [...r.querySelectorAll('.agent-actions button')].map((b) => b.textContent.trim()), under, below: (() => { const a = r.querySelector('.agent-actions').getBoundingClientRect(), w = r.querySelector('.ob-backend-id').getBoundingClientRect(); return a.top >= w.bottom - 1 && w.width > r.clientWidth * 0.8; })(), wide: [...box.getClientRects()].some((q) => q.right > innerWidth + 0.5 || q.left < -0.5) }; })()`;
+const ROW = `[...document.querySelectorAll('.prog-card[data-program="opencode"]')].find((r) => r.getClientRects().length > 0)`, INSTALL = `${ROW}?.querySelector('.prog-acts .prog-install')`, BTN = (word) => `[...(${ROW}?.querySelectorAll('button') || [])].find((b) => b.getClientRects().length > 0 && b.textContent.trim() === ${J(word)})`;
+const SEEN = `(() => { const r = ${ROW}, box = document.createRange(); box.selectNodeContents(r); return { text: r.innerText.replace(/\\s+/g, ' ').trim(), acts: [...r.querySelectorAll('button:not(.prog-more)')].filter((b) => b.getClientRects().length > 0).map((b) => b.textContent.trim() || b.getAttribute('aria-label') || b.title), rows: r.querySelectorAll('.acct-key-row').length, wide: [...box.getClientRects()].some((q) => q.width > 0 && (q.right > innerWidth + 0.5 || q.left < -0.5)) }; })()`;
 const TERMS = `[...app.wm.windows.values()].filter((w) => w.type === 'terminal')`, DIALOG = `[...document.querySelectorAll('.dialog-overlay:not([id])')].reverse().find((o) => o.querySelector('.dialog-footer .btn-create'))`;
 const has = (s, ...words) => !!s && words.every((w) => s.text.includes(w) || s.acts.includes(w));
 
 console.log('① not here');
 const A = await page(1280, 860); ok(!!await A.load(), 'a page of the hub stands');
 await A.ev(`(() => { const f = window.fetch; window.__bare = true; window.fetch = async (u, o) => { const r = await f(u, o); if (!window.__bare || !String(u).startsWith('/api/backend-status') || String(u).includes('only=')) return r; const d = await r.json(); if (d.opencode) d.opencode.setup = { ...d.opencode.setup, install: null }; return new Response(JSON.stringify(d), { status: r.status, headers: { 'Content-Type': 'application/json' } }); }; return 1; })()`);
-const bare = await A.agents(); ok(has(bare, 'OpenCode', '未安装', '如何安装') && !bare.acts.includes('安装'), '① with no command known the row stands, with the vendor\'s page in the button\'s place', bare); await A.shot('no-command');
+const bare = await A.agents(); ok(has(bare, 'OpenCode', '如何安装') && !bare.acts.includes('安装') && !bare.wide, '① with no command known the card stands, with the vendor\'s page in the button\'s place', bare); await A.shot('no-command');
 await A.ev('(() => { window.__bare = false; return 1; })()'); const absent = await A.agents(`(s) => s.acts.includes('安装')`);
-ok(has(absent, 'OpenCode', '未安装', '安装', '（登录 shell）找不到') && !absent.below && !absent.text.includes('未登录') && absent.under.length === 0 && !absent.wide, '① as it ships it can be installed; nobody says «not logged in», and no accounts stand under it', absent); await A.shot('absent');
-const tip = await A.ev(`${BTN('install')}?.title`); ok(tip === CMD && npmAsked().length === 0, '① its tip is the command that it will run, and nothing ran yet', { tip, asked: npmAsked() });
+ok(has(absent, 'OpenCode', '安装') && !absent.text.includes('未登录') && absent.rows === 0 && !absent.wide, '① as it ships it can be installed; nobody says «not logged in», and no accounts stand under it', absent); await A.shot('absent');
+const tip = await A.ev(`${INSTALL}?.title`); ok(/^在 .+ 上安装 OpenCode$/.test(tip || '') && npmAsked().length === 0, '① its tip says what will be installed, and where; nothing ran yet', { tip, asked: npmAsked() });
 
 console.log('② being installed');
-ok(await A.press(BTN('install')) && !!await A.until(`${TERMS}.length === 1`, 200), '② its button opens a terminal that a person sees');
+ok(await A.press(INSTALL) && !!await A.until(`${TERMS}.length === 1`, 200), '② its button opens a terminal that a person sees');
 const begun = await hubSays((v) => v && v.runs === true); ok(!!begun, '② the hub knows that an install stands', begun); await A.until(`${TERMS}[0].element.textContent.includes('fetching')`, 60); for (let i = 0; i < 60 && !npmAsked().length; i++) await sleep(150); ok(J(npmAsked()) === J([CMD]), '② that terminal ran exactly this command, once', npmAsked()); await A.shot('install-window');
-const mine = await A.agents(); ok(has(mine, '正在终端窗口里安装', '装好了，重新检查') && !mine.acts.includes('安装') && !mine.text.includes('找不到'), '② the row says that it is being installed, and offers no second one; nothing beside it says that the shell does not find it', mine); await A.shot('installing');
-const P = await page(390, 844, { phone: true }); ok(!!await P.load(), '② a phone'); const there = await P.agents(); ok(has(there, '正在终端窗口里安装') && !there.wide, '② the phone, that pressed nothing, says the same, and its words stay on the page', there); await P.shot('installing-phone');
+const mine = await A.agents(); ok(has(mine, '正在安装', '显示终端') && !mine.acts.includes('安装') && !mine.text.includes('找不到'), '② the card says that it is being installed, and offers no second one; nothing beside it says that the shell does not find it', mine); await A.shot('installing');
+const P = await page(390, 844, { phone: true }); ok(!!await P.load(), '② a phone'); const there = await P.agents(); ok(has(there, '正在安装', '显示终端') && !there.wide, '② the phone, that pressed nothing, says the same, and its words stay on the page', there); await P.shot('installing-phone');
 await sleep(4500); const old = await installs(); ok(!!old && old.runs === true, '② past its youth it is known by who has the front of its terminal', old);
 
 console.log('③ its window asks');
@@ -103,29 +107,29 @@ await A.press(`${DIALOG}.querySelector('.btn-cancel')`); await A.until(`!${DIALO
 
 console.log('④ it fails');
 word('fail'); ok(!!await hubSays((v) => v && v.runs === false), '④ the hub hears that its command is over');
-const lost = await A.agents(); ok(has(lost, '还没找到', '最后几行', '重新安装', '如何安装') && lost.acts.length > 2 && lost.below, '④ the row says where to look, and offers it once more; its buttons, more than two, stand under the words', lost); await A.shot('not-found');
+const lost = await A.agents(), why = await A.more(); ok(has(lost, '还没找到', '显示终端', '重新安装', '如何安装') && !!why && why.head.some((x) => x.includes('最后几行')), '④ the card says that it is not found, leads to that terminal and offers it once more; its «…» says where to look', { lost, why }); await A.shot('not-found');
 
 console.log('⑤ it works');
-ok(await A.press(BTN('install')) && !!await hubSays((v) => v && v.runs === true), '⑤ once more');
+ok(await A.press(BTN('重新安装')) && !!await hubSays((v) => v && v.runs === true), '⑤ once more');
 await A.ev(`(() => { app.wm.focusWindow(${TERMS}[0].id); return 1; })()`); await A.press(CLOSE); const first = await A.until(`${TERMS}.length === 1`, 100); ok(!!first && !await A.ev(`!!${DIALOG}`) && (await installs()).runs === true, '⑤ the window of the one that failed closes at once, though the new one runs', first);
 const told = await A.ev(`[...document.querySelectorAll('.global-toast-body')].map((x) => x.textContent)`); ok(!told.some((x) => x.includes(zh['Closed the window — the terminal keeps running'])), '⑤ …and nothing says that its terminal keeps running: it ended with its window', told);
 const B = await page(1280, 860); ok(!!await B.load() && !!await B.until(`${TERMS}.length === 1`, 600), '⑤ a second screen has the window of the one that runs'); await B.shot('second-screen');
 await B.press(CLOSE); const shut = [!!await B.until(`${TERMS}.length === 0`, 200), !!await A.until(`${TERMS}.length === 0`, 600), await A.ev(`!!${DIALOG}`)], lives = await installs(); await sleep(1500); const still = await installs();
 ok(J(shut) === J([true, true, false]) && !!lives && lives.runs === true && !!still && still.runs === true, '⑤ that screen closes it: it goes on both, nobody is asked, and its install lives on', { shut, lives, still });
-const away = await A.agents(); ok(has(away, '正在终端窗口里安装', '显示终端') && await A.press(BTN('show')) && !!await A.until(`${TERMS}.length === 1`, 200), '⑤ …and from its row the terminal is shown again', away);
+const away = await A.agents(); ok(has(away, '正在安装', '显示终端') && await A.press(BTN('显示终端')) && !!await A.until(`${TERMS}.length === 1`, 200), '⑤ …and from its card the terminal is shown again', away);
 word('ok'); ok(!!await hubSays((v) => v && v.runs === false) && fs.existsSync(path.join(BIN, 'opencode')), '⑤ its command is over, and the program lies there');
-await A.agents(); await A.press(RECHECK); const here = await A.until(`(() => { const r = ${ROW}; const s = r && ${SEEN}; return s && s.text.includes('已安装') ? s : null; })()`, 200);
-ok(has(here, '9.9.1', '自己保管登录', '在终端里登录', '更新', '重新检查') && here.under.length === 0 && !here.acts.includes('安装'), '⑤ installed: its version, what cannot be seen, its own sign-in, «Update» and a look anew', here); ok(J(npmAsked()) === J([CMD, CMD]), '⑤ npm was asked twice in all, by the two presses, each time for this alone', npmAsked()); await A.shot('here');
-const pHere = await P.agents(`(s) => s.text.includes('已安装')`); ok(has(pHere, '自己保管登录') && !pHere.wide, '⑤ the phone the same', pHere); await P.shot('here-phone');
+await A.agents(); await A.more('重新检查'); const here = await A.until(`(() => { const r = ${ROW}; const s = r && ${SEEN}; return s && s.text.includes('9.9.1') ? s : null; })()`, 200), hereMore = await A.more();
+ok(has(here, '9.9.1') && here.rows === 0 && !here.acts.includes('安装') && !here.text.includes('未登录') && !!hereMore && hereMore.head.some((x) => x.includes('自己保管登录')) && ['在终端里登录', '更新', '重新检查'].every((w) => hereMore.items.some((x) => x.includes(w))), '⑤ installed: its version on the card; in its «…» what cannot be seen, its own sign-in, «Update» and a look anew', { here, hereMore }); ok(J(npmAsked()) === J([CMD, CMD]), '⑤ npm was asked twice in all, by the two presses, each time for this alone', npmAsked()); await A.shot('here');
+const pHere = await P.agents(`(s) => s.text.includes('9.9.1')`); ok(!!pHere && !pHere.wide, '⑤ the phone the same', pHere); await P.shot('here-phone');
 await shutAgents();
 
 console.log('⑥ its sign-in');
-await A.agents(); const terms = await A.ev(`${TERMS}.length`); await A.press(BTN('signin')); const words = await A.until(`${DIALOG}?.textContent`, 100); ok(!!words && words.includes('“OpenAI”和“Claude Agent”') && words.includes('ChatGPT 和 Claude 订阅请只在它们自己的程序里登录') && await A.ev(`${TERMS}.length`) === terms && !fs.existsSync(RAN), '⑥ one sentence stands before it, and no terminal was opened yet', words); await A.shot('sign-in');
+await A.agents(); const terms = await A.ev(`${TERMS}.length`); const SIGN = ((hereMore || {}).items || []).find((x) => x.startsWith('在终端里登录')); await A.more(SIGN); const words = await A.until(`${DIALOG}?.textContent`, 100); ok(!!words && words.includes('“OpenAI”和“Claude Agent”') && words.includes('ChatGPT 和 Claude 订阅请只在它们自己的程序里登录') && await A.ev(`${TERMS}.length`) === terms && !fs.existsSync(RAN), '⑥ one sentence stands before it, and no terminal was opened yet', words); await A.shot('sign-in');
 await A.press(`${DIALOG}.querySelector('.btn-create')`); let ran = ''; for (let i = 0; i < 80 && !ran; i++) { await sleep(150); ran = fs.existsSync(RAN) ? fs.readFileSync(RAN, 'utf8').trim() : ''; } ok(ran === 'auth login --standalone', '⑥ then a terminal runs its own command', ran);
 
 console.log('⑦ an old copy');
 fs.rmSync(path.join(BIN, 'opencode')); fs.symlinkSync(pkgBin('opencode-ai'), path.join(BIN, 'opencode'));
-const aged = await A.agents(`(s) => s.text.includes('旧版')`); ok(has(aged, '装的是旧版', `npm uninstall -g --prefix ${NPM} opencode-ai`, '如何安装') && !aged.acts.includes('更新') && !aged.acts.includes('安装') && aged.acts.length > 2 && aged.below, '⑦ it says what to do first, and has no «Update» and no «Install», which npm would refuse beside it; its buttons stand under the words', aged); await A.shot('old-copy');
+const aged = await A.agents(`(s) => s.text.includes('旧版')`), agedMore = await A.more(); ok(has(aged, '装的是旧版', `npm uninstall -g --prefix ${NPM} opencode-ai`, '如何安装') && !aged.acts.includes('安装') && !!agedMore && ![...aged.acts, ...agedMore.items].some((x) => x.includes('更新')), '⑦ the card itself says what to do first, and neither it nor its «…» has an «Update» or an «Install», which npm would refuse beside it', { aged, agedMore }); await A.shot('old-copy');
 const pAged = await P.agents(`(s) => s.text.includes('旧版')`); ok(has(pAged, `npm uninstall -g --prefix ${NPM} opencode-ai`) && !pAged.wide, '⑦ the phone the same: the long command breaks, and stays on the page', pAged); await P.shot('old-copy-phone');
 ok(errors.length === 0, 'no page threw', errors.slice(0, 3));
 report();

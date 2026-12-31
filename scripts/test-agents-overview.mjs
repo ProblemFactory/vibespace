@@ -1,16 +1,16 @@
-// Agents machine-sectioned account+quota overview (2.245.0) — worktree +
+// Agents: accounts, their figures, and the machines, in the side panel (2.245.0; the page made anew, row B-6631) — worktree +
 // headless-chrome CDP smoke. Verifies: /api/usage `hostAccounts` (boot-loaded
 // from usage-cache/host-<hid>-<aid>.json) + /api/accounts `verdicts` survive;
-// the Agents rail panel renders STACKED machine sections (local + one per
-// host, no host selector left); the ⟳ Refresh-all button exists, is
-// clickable, and a failed target renders an INLINE per-row error (never
-// silent); the usage popup lost its Remote-hosts section and gained the
+// the Agents rail panel renders ONE page for all machines (the line of machines over the
+// programs' cards, no host selector and no section a machine); the ⟳ stands in Claude's head, is
+// clickable, and a target that fails says so ON ITS OWN ROW (a sign of the row, the words one press away: never
+// silent); a machine that does not answer is a chip that says so, and its page fills honestly;
+// the usage popup lost its Remote-hosts section and gained the
 // "Full overview →" door into the Agents panel.
 // 2.245.2 regression guards (real screenshot: donut clusters at different x
 // per row): with FABRICATED mixed-state rows (fresh w/ scoped bucket / stale
-// w/ age / no data / inline refresh error + the CLI-login row) every visible
-// cluster's RIGHT EDGE must be equal ±1px at panel widths ~460/340/260, donut
-// rendered size equal, and the ≤340px pill swap intact. Plus: the billing
+// w/ age / no data / a refresh error + the CLI-login row) every ring of one limit
+// stands at ONE x (±1px) at panel widths ~460/340/260, whole rows and folded lines alike, all of one size. Plus: the billing
 // switcher renders water-level-colored quota (labelHtml) with scoped buckets,
 // escHtml'd (a hostile account name must not inject).
 // NETWORK SAFETY: every fabricated token is EXPIRED — loggedIn stays true
@@ -22,6 +22,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, endRootedProcesses, CHROME_QUIET } from './scratch.mjs';
 import { waitPageTarget } from './cdp-page-target.mjs';
+import { harnessNames } from './harness-fences.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
@@ -60,6 +61,12 @@ fs.mkdirSync(path.join(fakeHome, '.claude'), { recursive: true });
 // the seeded cache) while getOAuthToken() stays null (no Anthropic calls).
 const expiredCreds = JSON.stringify({ claudeAiOauth: { accessToken: 'expired-test-token', expiresAt: Date.now() - 1000 } });
 fs.writeFileSync(path.join(fakeHome, '.claude', '.credentials.json'), expiredCreds);
+// the programs are this suite's own stand-ins, found by a login shell of its own: never the computer's (test-roster-badges-chrome's shape)
+const CLI_BIN = path.join(fakeHome, '.local', 'bin'), TOOLS = path.join(fakeHome, '.vs-shape', 'tools'), LOGIN = path.join(fakeHome, '.vs-shape', 'login-shell');
+for (const d of [CLI_BIN, TOOLS]) fs.mkdirSync(d, { recursive: true });
+for (const [n, v] of [['claude', '2.1.314 (Claude Code)'], ['codex', 'codex-cli 0.130.0']]) fs.writeFileSync(path.join(CLI_BIN, n), `#!/bin/sh\n[ "$1" = --version ] && { echo "${v}"; exit 0; }\nexit 1\n`, { mode: 0o755 });
+fs.symlinkSync(['/usr/bin/printenv', '/bin/printenv'].find((p) => fs.existsSync(p)) || '/usr/bin/printenv', path.join(TOOLS, 'printenv'));
+fs.writeFileSync(LOGIN, `#!/bin/sh\nPATH='${CLI_BIN}:${TOOLS}'; export PATH\nwhile [ $# -gt 0 ]; do case "$1" in -c) shift; exec /bin/sh -c "$1";; *) shift;; esac; done; exit 9\n`, { mode: 0o755 });
 fs.writeFileSync(path.join(fakeHome, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'machine@example.com' } }));
 // Seed the usage caches: a machine-login snapshot (so the popup renders its
 // claude section → the overview link appears) + a host-held account snapshot
@@ -73,7 +80,9 @@ fs.writeFileSync(path.join(cacheDir, 'host-host-deadbeef-sub-abcdefabcdef.json')
 // scratch home); the session's XDG_RUNTIME_DIR, display and temp names go too, by the one scrub at the start (B-1279 S1) — the tree's
 // own socket rule takes its natural rung under the scratch root first (src/sock-path.js), a runtime folder only for a path too long
 const { DBUS_SESSION_BUS_ADDRESS: _hb, XDG_CONFIG_HOME: _hc, XDG_DATA_HOME: _hd, XDG_CACHE_HOME: _hk, XDG_STATE_HOME: _hs, ...hubBase } = process.env;
-srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv(hubBase), TMPDIR: SCRUB_TMP, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1' }, stdio: 'ignore' });
+const PROGRAMS = require(path.join(repo, 'src/harnesses')).list().map((h) => harnessNames(h).program).filter(Boolean), agentIn = (d) => PROGRAMS.some((n) => fs.existsSync(path.join(d, n)));   // (no agent program of this computer reaches the hub, whichever lies there: the registry's own names)
+const hubPath = (process.env.PATH || '').split(':').filter((d) => d && !agentIn(d)).join(':');
+srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv(hubBase), TMPDIR: SCRUB_TMP, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, SHELL: LOGIN, PATH: hubPath, VIBESPACE_SKIP_AGENT_HOOKS: '1' }, stdio: 'ignore' });
 // (the EXCLUDED package's verdict, the kill law — as test-window-menu: its Chrome asks no keyring and keeps its files under its
 // profile; the login terminal the add-subscription leg opens and every other process it started end BY IDENTITY at any exit)
 fs.mkdirSync(chromeDir, { recursive: true });
@@ -124,96 +133,60 @@ await evalJs('app.ready'); await sleep(1500);
 await evalJs(`localStorage.setItem('vibespace.quotaRefreshAck', '1'); 1`);
 // Open the Agents rail panel
 await evalJs(`(() => { app.sidebar.toggle(true); const it = document.querySelector('.rail-item[data-rail="agents"]'); if (!it) throw new Error('no agents rail item'); it.click(); return 1; })()`);
-// Local section fills fast; the dead host's ssh probes fail within seconds.
-await sleep(6000);
+// The cards fill fast; the dead host's ssh probe fails within seconds.
+const until = async (js, ms = 20000) => { const end = Date.now() + ms; for (;;) { const v = await evalJs(js).catch(() => null); if (v) return v; if (Date.now() > end) return null; await sleep(200); } };
+const CLAUDE = `document.querySelector('.agents-machine-sec .prog-card[data-program="claude"]')`;
+await until(`${CLAUDE} && ${CLAUDE}.querySelectorAll('.acct-key-row').length >= 6`);
 const st1 = await evalJs(`(() => ({
-  secs: document.querySelectorAll('.agents-machine-sec').length,
-  localGlobalRow: !!document.querySelector('.agents-machine-sec[data-host=""] .acct-key-row[data-id="__global__"]'),
-  refreshAll: !!document.querySelector('.agents-refresh-all'),
-  oldSelector: !!document.querySelector('.agents-host-select'),
-  hostSec: !!document.querySelector('.agents-machine-sec:not([data-host=""])'),
+  secs: document.querySelectorAll('.agents-machine-sec').length, over: document.querySelector('.agents-machine-sec')?.dataset.host,
+  machines: [...document.querySelectorAll('.mach-line .mach-pick')].filter((b) => b.offsetParent).map((b) => b.title || b.getAttribute('aria-label') || b.textContent),
+  globalRow: !!${CLAUDE}.querySelector('.acct-key-row[data-id="__global__"]'),
+  refreshAll: document.querySelectorAll('.agents-refresh-all').length, itsCard: document.querySelector('.agents-refresh-all')?.closest('.prog-card')?.dataset.program,
+  oldSelector: !!document.querySelector('.agents-host-select'), tabs: document.querySelectorAll('.agents-tab').length,
 }))()`);
-// 2.262.0 tabs: default = Accounts (the LOCAL roster only); hosts moved to
-// the Machines tab's accordion (asserted after the tab switch below).
-check('accounts tab renders exactly the local section', st1.secs === 1 && !st1.hostSec);
-check('local section has the CLI-login row', verdictOf(st1.localGlobalRow));
-check('⟳ Refresh-all button present', verdictOf(st1.refreshAll));
+check('ONE page for all machines, and the line of machines over it: all, this computer, DeadHost', st1.secs === 1 && st1.over === '' && st1.machines.length === 3 && st1.machines.some((x) => /^DeadHost/.test(x)), st1);
+check('the computer\'s own sign-in is a row among Claude\'s accounts', verdictOf(st1.globalRow));
+check('⟳ stands once, in the head of the one program that it asks', st1.refreshAll === 1 && st1.itsCard === 'claude', st1);
 check('host selector is gone', !st1.oldSelector);
-check('tab bar renders', verdictOf(await evalJs(`document.querySelectorAll('.agents-tab').length === 3`)));
+check('two tabs: accounts and instructions (the machines are a line, not a tab)', st1.tabs === 2, st1);
+// THE MACHINE THAT DOES NOT ANSWER: its chip says so in words, a press shows its page, and that fills honestly (no spinner for good).
+const DEAD = `[...document.querySelectorAll('.mach-line .mach-pick')].find((b) => /^DeadHost/.test(b.title || b.getAttribute('aria-label') || ''))`;
+const deadSaid = await until(`(() => { const b = ${DEAD}; return b && b.querySelector('.mach-dot.is-off') ? { title: b.title } : null; })()`);
+check('the dead host is a chip of the line, with the dot of a machine that is not there', !!deadSaid, await evalJs(`${DEAD}?.outerHTML || null`));
+await evalJs(`${DEAD}.click()`);
+const dead = await until(`(() => { const s = document.querySelector('.agents-machine-sec'); return s && s.dataset.host && !s.querySelector('.ob-loading') ? { text: s.textContent.replace(/\\s+/g, ' ').trim().slice(0, 600), cards: s.querySelectorAll('.prog-card').length } : null; })()`, 30000);
+check('its page fills (a probe that failed does not wedge it) and says that it could not be looked at', !!dead && dead.text.length > 0, dead);
+console.log('  · the dead host\'s page: ' + JSON.stringify(dead));
+// Refresh: over all machines again; every target holds an EXPIRED token, so each must FAIL ON ITS ROW — and never contact Anthropic.
+await evalJs(`[...document.querySelectorAll('.mach-line .mach-pick')].find((b) => b.offsetParent && !/^DeadHost/.test(b.title || '')).click()`);
+await until(`document.querySelector('.agents-machine-sec')?.dataset.host === '' && ${CLAUDE} && ${CLAUDE}.querySelectorAll('.acct-key-row').length >= 6 && !!document.querySelector('.agents-refresh-all')`);
+await evalJs(`document.querySelector('.agents-refresh-all').click()`);
+const told = await until(`(() => { const its = [...${CLAUDE}.querySelectorAll('.acct-key-row')].filter((r) => r.querySelector('.acct-words .acct-refresh-err')); return its.length >= 5 ? its.map((r) => ({ id: r.dataset.id, words: r.querySelector('.acct-words .acct-refresh-err').textContent, signs: [...r.querySelectorAll('.acct-flags button, .acct-flags [role="img"]')].filter((x) => x.offsetParent).length })) : null; })()`, 30000);
+await sleep(3000); const still = await evalJs(`[...${CLAUDE}.querySelectorAll('.acct-key-row')].filter((r) => r.querySelector('.acct-words .acct-refresh-err')).length`);
+check('…and it still stands there, though each answer had the page drawn anew (it was gone within a twentieth of a second: red on the hosted runner since 2.369.412)', !!told && still >= told.length, { told: told && told.length, still });
+check('a refresh that failed says so on each row it asked for (the computer\'s own sign-in among them): the words, and a sign that leads to them', !!told && told.some((x) => x.id === '__global__') && told.every((x) => /\S/.test(x.words) && x.signs >= 1), told || await evalJs(`${CLAUDE}?.innerText.slice(0, 900)`));
 // ── donut-column alignment (2.245.2 regression guard, real pixels) ──
-// Inject the inline refresh-error DOM shape into one row (same markup the
-// real fan-out failure path appends), then sweep panel widths.
-await evalJs(`(() => {
-  const rows = [...document.querySelectorAll('.agents-machine-sec[data-host=""] .acct-key-row')];
-  const row = rows.find(r => r.querySelector('.acct-key-name')?.textContent === 'Err Max');
-  if (!row) throw new Error('Err Max row missing');
-  const e = document.createElement('span'); e.className = 'acct-refresh-err usage-warn';
-  e.textContent = '⚠ refresh failed (rate-limited or offline) — kept last-known';
-  row.querySelector('.acct-key-main').appendChild(e);
-  return 1;
-})()`);
 const measureRows = () => evalJs(`(() => {
   const out = [];
-  for (const row of document.querySelectorAll('.agents-machine-sec[data-host=""] .acct-key-row')) {
-    const vis = (el) => el && getComputedStyle(el).display !== 'none';
-    const cluster = row.querySelector('.acct-usage');
-    const mini = row.querySelector('.acct-usage-mini');
-    const rect = (el) => { const r = el.getBoundingClientRect(); return { r: r.right, w: r.width, h: r.height }; };
-    const donuts = [...row.querySelectorAll('.acct-usage-donut')].filter(vis).map(rect);
-    out.push({
-      name: row.querySelector('.acct-key-name')?.textContent || row.dataset.id,
-      clusterR: vis(cluster) ? rect(cluster).r : null,
-      miniR: vis(mini) ? rect(mini).r : null,
-      donuts,
-    });
+  for (const row of ${CLAUDE}.querySelectorAll('.acct-key-row')) {
+    if (!row.offsetParent) continue;
+    const vis = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+    const rings = [...row.querySelectorAll('.acct-usage-cell .acct-donut-col')].filter((c) => vis(c.querySelector('.acct-usage-donut'))).map((c) => { const r = c.querySelector('.acct-usage-donut').getBoundingClientRect(); return { of: c.dataset.w, x: r.left + r.width / 2, w: r.width, h: r.height }; });
+    out.push({ name: (row.querySelector('.acct-key-name') || {}).textContent || row.dataset.id, rings, folds: getComputedStyle(row).getPropertyValue('--folds').trim() === '1', card: Math.round(row.closest('.prog-card').getBoundingClientRect().width), signs: [...row.querySelectorAll('.acct-flags button, .acct-flags [role="img"]')].filter(vis).length });
   }
   return out;
 })()`);
-// sidebar width = rail strip (44px) + panel; 504/384/304 ⇒ panel ≈460/340/260
-for (const [sbw, panel, mode] of [[504, 460, 'donut'], [384, 340, 'pill'], [304, 260, 'pill']]) {
+for (const [sbw, panel, folded] of [[504, 460, false], [384, 340, null], [304, 260, true]]) {
   await evalJs(`(() => { app.sidebar.el.style.width='${sbw}px'; app.sidebar._applySidebarLayoutWidth?.(); return 1; })()`);
-  await sleep(500);
-  const rows = await measureRows();
-  const key = mode === 'donut' ? 'clusterR' : 'miniR';
-  const edges = rows.map((x) => x[key]).filter((v) => v != null);
-  const spread = edges.length ? Math.max(...edges) - Math.min(...edges) : 999;
-  check(`panel ~${panel}px: ≥4 rows show a ${mode} cluster (got ${edges.length})`, edges.length >= 4);
-  check(`panel ~${panel}px: cluster right edges aligned ±1px (spread ${spread.toFixed(1)}px)`, spread <= 1);
-  if (mode === 'donut') {
-    const sizes = rows.flatMap((x) => x.donuts).flatMap((d) => [d.w, d.h]);
-    const sspread = sizes.length ? Math.max(...sizes) - Math.min(...sizes) : 999;
-    check(`panel ~${panel}px: donut sizes equal across rows (spread ${sspread.toFixed(1)}px)`, sizes.length >= 8 && sspread <= 0.5);
-    check(`panel ~${panel}px: pill hidden in donut mode`, verdictOf(rows.every((x) => x.miniR == null)));
-  } else {
-    check(`panel ~${panel}px: donuts hidden in pill mode (swap intact)`, verdictOf(rows.every((x) => x.clusterR == null)));
-  }
+  await sleep(600);
+  const rows = await measureRows(), all = rows.flatMap((x) => x.rings), spreadOf = (xs) => (xs.length ? Math.max(...xs) - Math.min(...xs) : 999);
+  const byLimit = Object.fromEntries(['5h', '7d'].map((w) => [w, all.filter((r) => r.of === w).map((r) => r.x)]));
+  check(`panel ~${panel}px (a card ${rows[0] && rows[0].card} px wide): ${rows[0] && rows[0].folds ? 'each account is one folded line' : 'the rows stand whole'}, each with its rings`, rows.length >= 6 && rows.every((x) => x.folds === (x.card < 320)) && (folded === null || rows[0].folds === folded) && byLimit['7d'].length >= 5, rows);
+  for (const [w, xs] of Object.entries(byLimit)) check(`panel ~${panel}px: the ${w} rings of all rows stand at one x (${xs.length} rings, spread ${spreadOf(xs).toFixed(1)}px)`, xs.length >= 4 && spreadOf(xs) <= 1, rows);
+  check(`panel ~${panel}px: every ring one size, and round (spread ${spreadOf(all.flatMap((r) => [r.w, r.h])).toFixed(1)}px)`, all.length >= 8 && spreadOf(all.flatMap((r) => [r.w, r.h])) <= 0.5);
+  check(`panel ~${panel}px: the refresh that failed is a sign on each row`, rows.every((x) => x.signs >= 1), rows.map((x) => [x.name, x.signs]));
 }
 await evalJs(`(() => { app.sidebar.el.style.width=''; app.sidebar._applySidebarLayoutWidth?.(); return 1; })()`);
-// 2.262.0 tabs: host sections live under the Machines tab (single host
-// auto-expands its accordion card).
-await evalJs(`(() => { [...document.querySelectorAll('.agents-tab')].find((b) => /Machines|机器/.test(b.textContent))?.click(); return 1; })()`);
-await sleep(800);
-check('machines tab shows the accordion card', verdictOf(await evalJs(`!!document.querySelector('.agents-mach-acc[data-host]')`)));
-// Wait out the dead host's probe failures, then check honest state.
-for (let i = 0; i < 20; i++) { if (await evalJs(`!document.querySelector('.agents-machine-sec:not([data-host=""]) .ob-loading')`)) break; await sleep(1000); }
-const st2 = await evalJs(`(() => {
-  const sec = document.querySelector('.agents-machine-sec:not([data-host=""])');
-  return { filled: !sec.querySelector('.ob-loading'), globalRow: !!sec.querySelector('.acct-key-row[data-id="__global__"]') };
-})()`);
-check('dead host section filled (probe failure did not wedge it)', verdictOf(st2.filled));
-check('dead host section has its CLI-login row', verdictOf(st2.globalRow));
-// Refresh-all: clickable; every target holds an EXPIRED token (or a dead
-// host), so each must FAIL INLINE on its row — and never contact Anthropic.
-await evalJs(`(() => { const b = document.querySelector('.agents-refresh-all'); b.click(); return 1; })()`);
-for (let i = 0; i < 25; i++) { if (await evalJs(`!!document.querySelector('.agents-machine-sec:not([data-host=""]) .acct-refresh-err')`)) break; await sleep(1000); }
-check('failed refresh target rendered an inline per-row error (dead host)', verdictOf(await evalJs(`!!document.querySelector('.agents-machine-sec:not([data-host=""]) .acct-refresh-err')`)));
-// LOCAL rows live on the Accounts tab now — switch, re-click (throttled
-// replies also render inline, which is the honest surface here).
-await evalJs(`(() => { [...document.querySelectorAll('.agents-tab')].find((b) => /Accounts|账号/.test(b.textContent))?.click(); return 1; })()`);
-await sleep(1200);
-await evalJs(`(() => { const b = document.querySelector('.agents-refresh-all'); b.click(); return 1; })()`);
-for (let i = 0; i < 25; i++) { if (await evalJs(`document.querySelectorAll('.agents-machine-sec[data-host=""] .acct-refresh-err').length >= 2`)) break; await sleep(1000); }
-check('failed LOCAL targets rendered inline errors too', verdictOf(await evalJs(`document.querySelectorAll('.agents-machine-sec[data-host=""] .acct-refresh-err').length >= 2`)));
 // ── billing switcher: labelHtml quota preview (2.245.2) ──
 await evalJs(`(() => { app.showBillingSwitcher({ backend: 'claude', backendSessionId: null, name: 'T' }, { x: 300, y: 200 }); return 1; })()`);
 await sleep(400);

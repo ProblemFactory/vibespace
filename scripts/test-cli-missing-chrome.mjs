@@ -151,16 +151,19 @@ try {
     if (lang === 'en') enPage = pg; else await pg.close();
   }
 
-  console.log('② the doors: «Open Manage agents» ⇒ the census line under each CLI');
+  console.log('② the doors: «Open Manage agents» ⇒ where each program was found');
   {
     const pg = enPage;
     await pg.ev("document.querySelector('#cli-missing-dialog .cli-missing-manage').click()");
     const gone = await until(() => pg.ev("!document.getElementById('cli-missing-dialog')"), 5000);
-    const rows = await until(() => pg.ev(`(() => { const out = {}; for (const r of document.querySelectorAll('.ob-backend')) { const b = r.querySelector('.ob-backend-id b'); const w = r.querySelector('.ob-cli-where'); if (b && w) out[b.textContent] = { text: w.textContent, warn: w.classList.contains('ob-cli-where-warn'), bTags: w.querySelectorAll('b').length }; } return Object.keys(out).length >= 2 ? out : null; })()`), 30000);
-    check('«Open Manage agents» closes the dialog and opens Manage agents', !!gone && !!rows, rows);
-    const cx = rows && rows['Codex'], cl = rows && rows['Claude Code'];
-    check(`the Codex row: «${cx && cx.text}» (found by the login shell, the path it named)`, !!cx && cx.text === `found by your login-shell at ${path.join(BIN, 'codex')}` && !cx.warn, cx);
-    check(`the Claude Code row: «${cl && cl.text}» (not found by the shell; the hub's path a hint, as text)`, !!cl && cl.text === `not found by your login-shell · the hub’s PATH has ${hubClaude}` && gateOf(cl.warn) && cl.bTags === 0, cl);
+    // each program's card: what stands in sight of it (a warning line), and what the head of its «…» says (row B-6631: where a program was found is a press away, where something is wrong it stands on the card)
+    const card = (p) => `document.querySelector('.prog-card[data-program="${p}"]')`, up = await until(() => pg.ev(`!!(${card('claude')} && ${card('codex')} && ${card('claude')}.querySelector('.prog-more') && ${card('codex')}.querySelector('.prog-more'))`), 30000);
+    check('«Open Manage agents» closes the dialog and opens Manage agents', !!gone && !!up, await pg.ev("document.querySelector('.agents-dialog-body')?.innerText.slice(0, 400)"));
+    const read = async (p) => { await pg.ev(`(() => { document.querySelectorAll('.context-menu').forEach((x) => x.remove()); ${card(p)}.querySelector('.prog-more').click(); return 1; })()`); const head = await until(() => pg.ev(`(() => { const m = document.querySelector('.context-menu.row-more-menu'); return m ? { lines: [...m.querySelectorAll('.row-head-line')].map((x) => x.textContent), bTags: [...m.querySelectorAll('.row-head-line')].filter((x) => x.innerHTML.includes('<b>')).length } : null; })()`), 6000);
+      const warn = await pg.ev(`[...${card(p)}.querySelectorAll('.prog-notes .ob-cli-where')].map((w) => ({ text: w.textContent, warn: w.classList.contains('ob-cli-where-warn'), bTags: w.querySelectorAll('b').length }))`); await pg.ev("(() => { document.querySelectorAll('.context-menu').forEach((x) => x.remove()); return 1; })()"); return { head, warn }; };
+    const cx = await read('codex'), cl = await read('claude'), found = `found by your login-shell at ${path.join(BIN, 'codex')}`, not = `not found by your login-shell · the hub’s PATH has ${hubClaude}`;
+    check(`the Codex card: its «…» says «${found}» (the path the login shell named), and nothing warns on it`, !!cx.head && cx.head.lines.includes(found) && !cx.warn.length && cx.head.bTags === 0, cx);
+    check(`the Claude Code card says in sight «${cl.warn[0] && cl.warn[0].text}» (not found by the shell; the hub's path a hint, as text)`, cl.warn.length === 1 && cl.warn[0].text === not && cl.warn[0].warn && cl.warn[0].bTags === 0, cl);
     const st = await (await fetch(`http://127.0.0.1:${PORT}/api/backend-status`)).json();
     check('/api/backend-status: claude NOT installed (the shell is the truth), codex installed at the shell\'s path — each with its provenance', st.claude?.installed === false && st.claude?.answer === 'none' && st.claude?.hubPath === hubClaude && st.codex?.installed === true && st.codex?.provenance === 'shell' && st.codex?.cmdPath === path.join(BIN, 'codex'), { claude: st.claude, codex: st.codex });
     await pg.shot('census-en.png');

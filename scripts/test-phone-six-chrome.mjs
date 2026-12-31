@@ -325,7 +325,7 @@ try {
       'btn-new-session': [one('#dialog-new-session:not(.hidden)'), 1, 1600], 'btn-terminal': [win('terminal'), 1, ASKED], 'btn-file-explorer': [win('files'), 1, 1600], 'btn-browser': [win('browser'), 1, 1600],
       'btn-desktop-apps': [one('#desktop-launch-dialog'), 1, 1600], 'btn-desktop': [one('.desktop-picker'), 0, 1600, `!document.querySelector('.desktop-picker').textContent.includes('Checking machines…')`], 'btn-global-settings': [one('.global-settings-popover'), 1, 2500],
       'rail:folders': [list('folders', '.wb-zone-head', true), 1, 2500], 'rail:tasks': [list('tasks', '.sidebar-subtabs', true), 1, 2500], 'rail:mounts': [list('mounts', '.mounts-panel', false), 0, ASKED],
-      'rail:ports': [win('ports'), 1, ASKED], 'rail:agents': [one('.agents-dialog'), 0, 2500, `!!document.querySelector('.agents-dialog .agents-foot') && await over(app._agentsFill)`],
+      'rail:ports': [win('ports'), 1, ASKED], 'rail:agents': [one('.agents-dialog'), 0, 2500, `!!document.querySelector('.agents-dialog [data-program]') && await over(app._agentsFill)`],
       'rail:plugins': [one('#plugins-dialog'), 0, 2500, `!!document.querySelector('#plugins-dialog .plugin-list')`], 'rail:jobs': [win('jobs'), 0, 2500, `s.querySelector('.jobs-body').childElementCount > 0 && !s.querySelector('.jobs-not-known')`],
       'rail:channels': [win('channels'), 1, 2500], 'rail:system': [win('system'), 1, ASKED], 'rail:browser': [win('browser-profiles'), 0, 1600, `s.querySelector('.bprof-summary').textContent !== 'Loading…'`], 'rail:diagnostics': [win('browser', 'diagnostics'), 1, ASKED],
       'rail:settings': [win('settings'), 20, 2500], 'win:split': [one('.mobile-win-switcher .mobile-win-row'), 0, 1600],

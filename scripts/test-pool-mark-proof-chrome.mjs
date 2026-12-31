@@ -19,8 +19,8 @@
 //   ⑥ 主开发 r8244 (3) A REFRESH THAT READ NOTHING — the toast in the page's words for a sign-in with no reading on demand and for a new
 //      Claude Code being checked: no route word, no code word, NOT the error colour — en and zh, a desk and a phone
 //   ⑧ 主开发 r8321 (3) / r8329 A GUESSED LIMIT SAID WHERE A PERSON LOOKS — Anthropic refused without naming a limit and the hub booked the
-//      turn's family's own cap by a guess: the roster's usage cell (the REAL renderer over the REAL writer's own guessed mark: a dotted
-//      ring, a «guessed» note on the row, each one's words) and the strip's armed line, en and zh; the pool's notice in English (it is
+//      turn's family's own cap by a guess: the roster's usage cell (the REAL renderer over the REAL writer's own guessed mark: an
+//      estimate beside its ring, one word in the ring's tooltip, the sentence at the head of the row's «…») and the strip's armed line, en and zh; the pool's notice in English (it is
 //      English on every page — one language a sentence, r8329). Their reds are in the fast suite (test-fable-cap-pool-storm §2c (3)).
 //   ⑨ 主开发 r8373 THE POOL's NOTICES IN THE PAGE's LANGUAGE — the blocked notice (with the guess) and a sign-in failure, each a REAL
 //      frame (account-pool-auto's said tree: its English beside its i18n) said by the page's own noticeWords as app.js says it, en and
@@ -132,9 +132,10 @@ window.bootGuess = (u, width) => {   // ⑧ the roster's usage cell as Manage ag
   const host = hostOf(width);
   class A { } installManageAgents(A, {}); const app = new A();
   host.innerHTML = '<div class="acct-guess-row" style="display:flex;align-items:center;gap:12px;padding:8px 10px;background:var(--bg-secondary);border-radius:6px"><span style="font-weight:600;min-width:90px">Member W</span>' + app._acctUsageHtml(u, null) + '</div>';
-  const ring = host.querySelector('.acct-donut-guessed'), note = host.querySelector('.acct-usage-guess');
-  if (ring) caption(host, '◌', ring.getAttribute('title') || ''); if (note) caption(host, '▸', note.getAttribute('title') || '');
-  return { ring: ring ? ring.getAttribute('title') || '' : '', note: note ? note.textContent.trim() : '', noteTitle: note ? note.getAttribute('title') || '' : '', rings: host.querySelectorAll('.acct-usage-donut').length };
+  // (row B-6631) the ring that a guess fills: its figure an estimate «≈…», one word in its tooltip; the sentence at the head of the row's «…» (data-old, program-cards.js)
+  const col = [...host.querySelectorAll('.acct-donut-col')].find((c) => c.dataset.w === 'cap'), ring = col && col.querySelector('.acct-donut-about'), said = host.querySelector('.acct-usage').dataset.old || '';
+  if (ring) caption(host, '◌', ring.getAttribute('title') || ''); if (said) caption(host, '▸', said);
+  return { ring: ring ? ring.getAttribute('title') || '' : '', figure: col ? (col.querySelector('.acct-donut-pct') || {}).textContent || '' : '', said, rings: host.querySelectorAll('.acct-usage-donut').length };
 };
 window.armedLine = () => {   // ⑧ the armed chip's words (its title), written under the strip for the picture
   const c = window.sb && window.sb.element.querySelector('.chat-status-autoresume'), title = c ? (c.getAttribute('title') || '') : '';
@@ -339,8 +340,8 @@ try {
     if (ok(!!g && g.rings >= 2, `${at}: the roster's usage cell drawn by the real renderer (${g && g.rings} rings)`, g)) {
       const noteW = await T('guessed');
       // 主开发 r8687 (1): the guess's SENTENCE is said ONCE — by the «guessed» mark's line; the ring says it in one word
-      ok(g.note === noteW && g.ring.endsWith(' · ' + noteW) && (lang === 'en' ? !/a guess — Anthropic refused/.test(g.ring) && /a guess — Anthropic refused without naming a limit/.test(g.noteTitle) : !/推测——Anthropic/.test(g.ring) && /推测——Anthropic 拒绝时没有指明限额/.test(g.noteTitle)),
-        `${at}: the row says «${g.note}», the ring says it in one word («${g.ring.slice(-60)}»), the sentence once («${g.noteTitle.slice(0, 120)}»)`, g);
+      ok(g.figure === '≈100%' && g.ring.endsWith(' · ' + noteW) && (lang === 'en' ? !/a guess — Anthropic refused/.test(g.ring) && /a guess — Anthropic refused without naming a limit/.test(g.said) : !/推测——Anthropic/.test(g.ring) && /推测——Anthropic 拒绝时没有指明限额/.test(g.said)),
+        `${at}: the figure is an estimate «${g.figure}», the ring says why in one word («${g.ring.slice(-60)}»), the sentence stands once, at the head of the row's «…» («${g.said.slice(0, 160)}»)`, g);
       await ev('window.painted()');
       ok(await shot(`guess-row-${lang}-1200.png`, await frameOf('#host')), `${at}: the row and its ring pictured (guess-row-${lang}-1200.png)`);
     }

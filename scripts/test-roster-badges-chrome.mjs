@@ -2,23 +2,21 @@
 // THE OWNER'S ROSTER PICTURE, DRAWN AND MEASURED (hotfix 2.369.401 — the owner 2026-11-13, a picture of the Agents roster on
 // 2.369.400 in zh, four account rows, and then the word «不如还是继续用 h/d»). HEAVY (a worktree hub + headless Chrome).
 // The REAL Agents panel over four subscriptions in the shape of that picture (no 5-hour window: the 7d ring and the Fable cap
-// ring), their caps read hours or days before their siblings:
-//   row 1 — badge 2d, the counts under the rings 7d, the row's own age 97m
-//   row 2 — badge 41h (the widest two-digit hours a badge shows: at 48 h it is 2d), counts 4d
-//   row 3 — badge 2d, counts 41h, the row's age 27h
-//   row 4 — badge 4d, counts 21h, the row's age 24h
-// in en, zh AND ja, in this box's face and the runner's (DejaVu first — SharedContext/vibespace-actions-runner-repro.md), at a
-// wide panel and at the narrowest list that still draws rings (341 px — at 340 its container query draws one pill). MEASURED:
-//   ① every badge is ONE line and crosses neither its ring's label nor another ring;
-//   ② every badge is INSIDE the box that clips its row (the nearest scrolling ancestor) — the first row with the list at its top;
-//   ③ ONE WIDGET, ONE UNIT STYLE: the badge (the reading's age), the counts under the rings (the time to the reset) and the
-//      row's own age are MARKS — m / h / d in every language («41h», «2d», «97m»); the ring's tooltip keeps the sentence in the
-//      interface's words («…41小时前读取»);
-//   ④ the row's own age is whole (not cut, not ellipsised) — read off the FIXTURE'S clock (the page's Date starts at the seed).
+// ring), their caps read hours or days before their siblings, in en, zh AND ja, in this box's face and the runner's (DejaVu first —
+// SharedContext/vibespace-actions-runner-repro.md), in a wide panel and in a narrow one, where each account is a folded line.
+// THE FORM IS THE OWNER'S OF 2026-12-30 (row B-6631): beside each ring stand how much is used and the time to its reset; an old figure
+// is «≈62%» and nothing else (five readers took a mark with «2d» for something that ends), and how old it is stands in words at the
+// head of the row's «…» and in the ring's tooltip. MEASURED:
+//   ① every figure and every countdown is ONE line and crosses neither its own ring nor another ring, nor one another;
+//   ② each is INSIDE the box that clips its row (the nearest scrolling ancestor) and inside the row — the first row with the list at its top;
+//   ③ ONE UNIT STYLE: the counts beside the rings are MARKS — m / h / d in every language («41h», «2d»); an old figure is an estimate
+//      «≈N%», one read minutes ago is not; the ring's tooltip keeps the sentence in the interface's words («…41小时前读取»);
+//   ④ how old the limit is that lags behind is said, by its name and in the interface's words, at the head of the row's «…» (opened by a press) —
+//      read off the FIXTURE'S clock (the page's Date starts at the seed).
 // 主开发 r8606 / r8610 (the owner's five-hour report, the .430 hotfix): a FIFTH row, Echo Max, carries a five-hour figure HELD APART —
 // the statusline's own shape in its reading (`heldFiveHour`: stated by a conversation that came from Alpha Max after that window
-// began). MEASURED ⑤: its EMPTY dashed five-hour ring (no fill, no count, no badge, the tooltip in the interface's words) and its
-// line under the name naming Alpha Max, whole inside the row; the owner's four rows draw neither. Its picture: <face>-<lang>-<width>-held.png.
+// began). MEASURED ⑤: its EMPTY dashed five-hour ring (no fill, no figure, no count, the tooltip in the interface's words) and its
+// sign, whose words name Alpha Max; the owner's four rows draw neither. Its picture: <face>-<lang>-<width>-held.png.
 // VS_ROSTER_BADGES_PNG=<dir> (or the kit's VS_UI_SHOTS_DIR) keeps the pictures. NETWORK SAFETY: every credential is fabricated and EXPIRED. SKIPs without chrome.
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -155,26 +153,22 @@ try {
     await cdp('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 2, mobile: false });
     return { face, cdp, ev, errors };
   };
-  // the roster's rows as drawn: each aged ring's badge, the counts, the row's own age, the clipping box
+  // the roster's rows as drawn: each ring with its figure and its count, the signs, the words that wait at the head of the «…», the clipping box
+  const CARD = `document.querySelector('.agents-machine-sec[data-host=""] .prog-card[data-program="claude"]')`;
   const MEASURE = `(() => { const R = (e) => e.getBoundingClientRect(); const cross = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
-    const sec = document.querySelector('.agents-machine-sec[data-host=""]'); if (!sec) return null; const list = sec.querySelector('.acct-list'); if (!list) return null;
+    const vis = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden', inkOf = (e) => { const q = document.createRange(); q.selectNodeContents(e); return q.getBoundingClientRect(); }, linesOf = (e) => { const q = document.createRange(); q.selectNodeContents(e); return new Set([...q.getClientRects()].filter((b) => b.width > 0.5).map((b) => Math.round(b.top / 4))).size; };
+    const card = ${CARD}, list = card && card.querySelector('.acct-list'); if (!list) return null;
     const clipOf = (e) => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) { const cs = getComputedStyle(p); if (/(auto|scroll|hidden|clip)/.test(cs.overflowY + ' ' + cs.overflowX) || cs.contain.includes('paint')) return p; } return document.documentElement; };
     return { listW: Math.round(R(list).width * 10) / 10, rows: [...list.querySelectorAll('.acct-key-row')].filter((row) => row.querySelector('.acct-usage-donut')).map((row, i) => {
-      const rings = [...row.querySelectorAll('.acct-usage-donut')];
-      const badges = [...row.querySelectorAll('.acct-donut-age')].map((b) => { const col = b.closest('.acct-donut-col'), ring = col.querySelector('.acct-usage-donut'), lab = ring.querySelector('span'), rb = R(b), cs = getComputedStyle(b);
-        const lh = parseFloat(cs.lineHeight) || 10, bt = parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth), clip = clipOf(b), rc = R(clip);
-        return { text: b.textContent, lines: Math.round((rb.height - bt) / lh), overLabel: Math.round(cross(rb, R(lab))), overOther: Math.round(rings.filter((x) => x !== ring).reduce((s, x) => s + cross(rb, R(x)), 0)),
-          cutTop: Math.round(Math.max(0, rc.top - rb.top) * 10) / 10, cutBottom: Math.round(Math.max(0, rb.bottom - rc.bottom) * 10) / 10, clip: (clip.className || clip.tagName).toString().slice(0, 40), tip: ring.title || '' }; });
-      const age = row.querySelector('.acct-usage-age > span');
-      const hr = row.querySelector('.acct-donut-held'), hl = row.querySelector('.acct-five-hour-held'), rr = R(row);   // 主开发 r8606: the held five-hour mark
-      const held = hr || hl ? { ring: hr ? { label: (hr.querySelector('span')?.textContent || '').trim(), tip: hr.title || '', fill: getComputedStyle(hr).backgroundImage, dashed: getComputedStyle(hr).outlineStyle,
-          marks: [...hr.closest('.acct-donut-col').querySelectorAll('.acct-donut-eta, .acct-donut-age')].map((e) => e.textContent.trim()).filter(Boolean).join(' ') } : null,
-        line: hl ? { text: hl.textContent, inRow: R(hl).left >= rr.left - 0.5 && R(hl).right <= rr.right + 0.5 && R(hl).bottom <= rr.bottom + 0.5 && R(hl).width > 0 } : null } : null;
-      const mt = row.querySelector('.acct-mark-try'), sv = row.querySelector('.acct-donut-served');
-      const markTry = mt ? { text: mt.textContent, kind: [...mt.classList].find((c) => /^acct-mark-try-/.test(c)) || '', presses: [...mt.querySelectorAll('[data-mark-try]')].map((b) => ({ act: b.dataset.markTry, label: b.textContent, tip: b.title })), inRow: R(mt).left >= rr.left - 0.5 && R(mt).right <= rr.right + 0.5 && R(mt).width > 0 } : null;
-      const served = sv ? { tip: sv.title || '', dashed: getComputedStyle(sv).outlineStyle, label: (sv.querySelector('span')?.textContent || '').trim() } : null;
-      return { i, name: row.querySelector('.acct-key-name')?.textContent || '', badges, markTry, served, counts: [...row.querySelectorAll('.acct-donut-eta')].map((e) => e.textContent.trim()).filter(Boolean),
-        age: age ? { text: age.textContent, whole: age.scrollWidth <= age.clientWidth + 0.5 && R(age).right <= R(row).right + 0.5 } : null, held };
+      const rr = R(row), cols = [...row.querySelectorAll('.acct-donut-col')], rings = cols.map((c) => c.querySelector('.acct-usage-donut')).filter(vis);
+      const words = [...cols.flatMap((c) => [['figure', c.querySelector('.acct-donut-pct')], ['count', c.querySelector('.acct-donut-eta')]]), ['back', row.querySelector('.acct-back .acct-donut-eta')]].filter(([, e]) => vis(e) && e.textContent.trim()).map(([kind, e]) => ({ kind, e, r: inkOf(e) }));
+      const limits = cols.map((c) => { const ring = c.querySelector('.acct-usage-donut'); return { of: c.dataset.w, label: ring ? (ring.querySelector('span')?.textContent || '').trim() : '', figure: (c.querySelector('.acct-donut-pct')?.textContent || '').trim(), count: (c.querySelector('.acct-donut-eta')?.textContent || '').trim(), tip: (ring || c).title || '', drawn: vis(ring) }; });
+      const marks = words.map((x) => { const clip = clipOf(x.e), rc = R(clip); return { kind: x.kind, text: x.e.textContent.trim(), lines: linesOf(x.e), overRings: Math.round(rings.reduce((n, g) => n + cross(x.r, R(g)), 0)), overWords: words.filter((y) => y !== x && Math.min(x.r.right, y.r.right) - Math.max(x.r.left, y.r.left) > 1 && Math.min(x.r.bottom, y.r.bottom) - Math.max(x.r.top, y.r.top) > 2).length,
+        cut: Math.round(Math.max(0, rc.top - x.r.top, x.r.bottom - rc.bottom, rc.left - x.r.left, x.r.right - rc.right, x.r.right - rr.right, rr.left - x.r.left) * 10) / 10, clip: (clip.className || clip.tagName).toString().slice(0, 40) }; });
+      const hr = row.querySelector('.acct-donut-held'), sv = row.querySelector('.acct-donut-served'), mt = row.querySelector('.acct-words .acct-mark-try'), signs = [...row.querySelectorAll('.acct-flags .acct-flag')].map((b) => { const q = R(b); return { f: b.dataset.f, said: b.title, drawn: vis(b), inRow: q.left >= rr.left - 0.5 && q.right <= rr.right + 0.5 && q.width > 0 }; });
+      return { i, id: row.dataset.id, name: (row.querySelector('.acct-key-name')?.textContent || '').replace(/\\s+/g, ' ').trim(), folded: getComputedStyle(row).getPropertyValue('--folds').trim() === '1', limits, marks, signs, old: row.querySelector('.acct-usage')?.dataset.old || '',
+        held: hr ? { label: (hr.querySelector('span')?.textContent || '').trim(), tip: hr.title || '', fill: getComputedStyle(hr).backgroundImage, dashed: getComputedStyle(hr).outlineStyle, marks: [...hr.closest('.acct-donut-col').querySelectorAll('.acct-donut-pct, .acct-donut-eta')].map((e) => e.textContent.trim()).filter(Boolean).join(' ') } : null,
+        markTry: mt ? { text: mt.textContent, kind: [...mt.classList].find((c) => /^acct-mark-try-/.test(c)) || '' } : null, served: sv ? { tip: sv.title || '', dashed: getComputedStyle(sv).outlineStyle, label: (sv.querySelector('span')?.textContent || '').trim() } : null };
     }) }; })()`;
   const pages = [];
   for (let i = 0; i < FACES.length; i++) pages.push(await launch(FACES[i], CDP_PORTS[i]));
@@ -187,57 +181,54 @@ try {
       // open the Agents panel (a reload may keep it open — a click on its rail item would close it)
       await P.ev(`(() => { app.sidebar.toggle(true); const sec = document.querySelector('.agents-machine-sec[data-host=""]'); if (!sec || !sec.getBoundingClientRect().width) document.querySelector('.rail-item[data-rail="agents"]').click(); return 1; })()`);
       await until(() => P.ev(`(() => { const s = document.querySelector('.agents-machine-sec[data-host=""] .acct-list'); return !!s && s.getBoundingClientRect().width > 0; })()`), 15000, 250);
-      for (const [label, want] of [['wide', 504], ['narrowest', null]]) {
-        let width = want;
-        if (want == null) {   // the narrowest list that still draws rings: 341 px (at 340 the container query draws ONE pill)
-          const m0 = await until(() => P.ev(MEASURE), 15000, 300);
-          width = 504 - Math.round((m0?.listW || 487) - 341);
-        }
-        const setW = (w) => P.ev(`(() => { app.sidebar.el.style.width = '${w}px'; app.sidebar._applySidebarLayoutWidth?.(); return 1; })()`);
-        await setW(width);
-        if (want == null) { await sleep(300); const m1 = await P.ev(MEASURE); if (m1 && Math.round(m1.listW) !== 341) { width -= Math.round(m1.listW) - 341; await setW(width); } }
-        const m = await until(async () => { const x = await P.ev(MEASURE); return x && x.rows.length >= ROWS.length && x.rows.every((r) => r.badges.length >= 1) ? x : null; }, 20000, 300);
-        if (!m) { check(`${P.face} ${lang} ${label}: the ${ROWS.length} rows draw their rings and badges`, false, await P.ev(MEASURE).catch((e) => e.message)); continue; }
+      for (const [label, width] of [['wide', 504], ['narrow', 304]]) {
+        await P.ev(`(() => { app.sidebar.el.style.width = '${width}px'; app.sidebar._applySidebarLayoutWidth?.(); return 1; })()`); await sleep(300);
+        const m = await until(async () => { const x = await P.ev(MEASURE); return x && x.rows.length >= ROWS.length && x.rows.filter((r) => r.name).every((r) => r.limits.length >= 2) ? x : null; }, 20000, 300);
+        if (!m) { check(`${P.face} ${lang} ${label}: the ${ROWS.length} rows draw their rings and figures`, false, await P.ev(MEASURE).catch((e) => e.message)); continue; }
         await P.ev(`(() => { const s = document.querySelector('.agents-machine-sec[data-host=""] .acct-list'); let p = s; while (p && p !== document.body) { if (/(auto|scroll)/.test(getComputedStyle(p).overflowY)) { p.scrollTop = 0; } p = p.parentElement; } return 1; })()`);
         await sleep(200);
         const mm = await P.ev(MEASURE);
-        const said = mm.rows.map((r) => `row ${r.i + 1}: badge ${r.badges.map((b) => `«${b.text}» ${b.lines} line(s), ${b.overLabel} px² over its label, cut ${b.cutTop}/${b.cutBottom} px by ${b.clip}`).join(', ')}; counts ${r.counts.join(' ')}; age «${r.age ? r.age.text : ''}»${r.age && !r.age.whole ? ' (CUT)' : ''}`).join(' · ');
-        const badges = mm.rows.flatMap((r) => r.badges);
-        check(`${P.face} ${lang} ${label} (list ${mm.listW} px): ① every badge ONE line, off its ring's label and every other ring — ${said}`, badges.length >= 4 && verdictOf(badges.every((b) => b.lines === 1 && b.overLabel === 0 && b.overOther === 0)), said);
-        check(`${P.face} ${lang} ${label}: ② every badge INSIDE the box that clips its row — the first row at the list's top included`, verdictOf(badges.every((b) => b.cutTop === 0 && b.cutBottom === 0)), badges.map((b) => `«${b.text}» cut ${b.cutTop}/${b.cutBottom} by ${b.clip}`).join(' · '));
-        const byName = (r) => mm.rows.find((x) => x.name === r.name) || { badges: [], counts: [], age: null };   // the roster sorts by name
-        const want4 = ROWS.map((r) => r.badge).join(' '), got4 = ROWS.map((r) => byName(r).badges[0]?.text).join(' ');
-        check(`${P.face} ${lang} ${label}: ③ ONE UNIT STYLE — the badges (the reading's age) ${got4}, the counts under the rings (the time to the reset), the rows' own ages: m / h / d in every language; the tooltip keeps the sentence`,
-          got4 === want4 && gateOf(mm.rows.every((r) => r.counts.every((c) => /^\d+[mhd]/.test(c)) && (!r.age || !r.age.text || MARK.test(r.age.text)))) && gateOf(badges.every((b) => MARK.test(b.text))) && (lang === 'en' || verdictOf(badges.every((b) => /[^\x00-\x7f]/.test(b.tip)))),
-          { want4, got4, counts: mm.rows.map((r) => r.counts), ages: mm.rows.map((r) => r.age && r.age.text), tips: badges.map((b) => b.tip.slice(-40)) });
-        check(`${P.face} ${lang} ${label}: ④ the rows' own ages are whole and say ${ROWS.map((r) => r.age || '—').join(' / ')}, the counts ${ROWS.map((r) => r.counts).join(' / ')} (${mm.rows.map((r) => r.age ? `«${r.age.text}»` : '—').join(' ')})`, gateOf(mm.rows.every((r) => !r.age || r.age.whole)) && ROWS.map((r) => (byName(r).age ? byName(r).age.text : '')).join(' ') === ROWS.map((r) => r.age).join(' ') && verdictOf(ROWS.every((r) => (byName(r).counts[0] || '') === r.counts)), mm.rows.map((r) => ({ name: r.name, age: r.age, counts: r.counts })));
+        const its = mm.rows.filter((r) => ROWS.some((x) => x.name === r.name)), marks = its.flatMap((r) => r.marks), native = (w) => lang === 'en' || /[^\x00-\x7f]/.test(String(w).replace(/≈/g, '')), byName = (r) => its.find((x) => x.name === r.name) || { limits: [], marks: [], signs: [] };
+        const said = its.map((r) => `${r.name}: ${r.limits.map((l) => `${l.label || l.of} ${l.figure || '-'} ${l.count || '-'}`).join(' · ')}`).join(' | '), limitOf = (r, of) => byName(r).limits.find((l) => l.of === of) || { figure: '', count: '', tip: '' }, bad = marks.filter((x) => x.lines !== 1 || x.overRings || x.overWords);
+        check(`${P.face} ${lang} ${label} (list ${mm.listW} px${its[0].folded ? ', folded' : ''}): ① every figure and count ONE line, over no ring and over none of the others — ${said}`, its[0].folded === (label === 'narrow') && (label === 'narrow' || marks.length >= ROWS.length * 3) && its.every((r) => r.limits.filter((l) => l.drawn).length >= 2) && bad.length === 0, bad.length ? bad : { n: marks.length, folded: its[0].folded, drawn: its.map((r) => r.limits.filter((l) => l.drawn).length) });
+        check(`${P.face} ${lang} ${label}: ② each INSIDE its row and the box that clips it — the first row at the list's top included`, marks.every((x) => x.cut === 0), marks.filter((x) => x.cut));
+        check(`${P.face} ${lang} ${label}: ③ ONE UNIT STYLE — the counts beside the rings are m / h / d in every language; a limit read long ago is an estimate «≈N%», one read minutes ago is not, and the ring's tooltip says when it was read in the interface's words`,
+          ROWS.every((r) => { const c = limitOf(r, 'cap'), w = limitOf(r, '7d'), aged = seedAt - r.fetched > 20 * H; return (r.markTry || (c.figure === `≈${Math.round(r.uCap * 100)}%` && native(c.tip) && c.count.startsWith(r.counts))) && (r.markTry || (w.figure === `${aged ? '≈' : ''}${Math.round(r.u7 * 100)}%` && w.count.startsWith(r.counts))); }) && its.every((r) => r.limits.every((l) => !l.count || /^\d+[mhd]/.test(l.count))),
+          { said, tips: its.map((r) => r.limits.map((l) => l.tip.slice(-40))) });
+        const olds = ROWS.map((r) => byName(r).old || '');
+        check(`${P.face} ${lang} ${label}: ④ each row knows, in the interface's words, how old its lagging limit is, by its name — ${olds[1]}`, olds.every((w, i) => /Fable/.test(w) && native(w) && Math.abs(Number((/\d+/.exec(w) || [NaN])[0]) - (seedAt - ROWS[i].capRead) / D) <= 1), olds);
+        if (label === 'wide') {   // …and says it at the head of its «…», a press away
+          const at = `${CARD}.querySelector('.acct-key-row[data-id="${byName(ROWS[1]).id}"] .acct-menu')`; await P.ev(`(() => { const b = ${at}; b.scrollIntoView({ block: 'center' }); b.click(); return 1; })()`);
+          const head = await until(() => P.ev(`(() => { const m = document.querySelector('.context-menu.row-more-menu'); return m ? [...m.querySelectorAll('.row-head-line')].map((x) => x.textContent) : null; })()`), 5000, 100); await P.ev(`(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.querySelectorAll('.context-menu').forEach((x) => x.remove()); return 1; })()`);
+          check(`${P.face} ${lang}: ④ …at the head of its «…», opened by a press`, !!head && head.some((x) => x.includes(olds[1])), { head, want: olds[1] });
+        }
         // ⑤ 主开发 r8606: THE HELD FIVE-HOUR FIGURE — Echo Max's empty dashed ring and its line naming Alpha Max; the owner's four rows draw neither
-        { const ROW5 = ROWS.find((r) => r.held), e = byName(ROW5), others = mm.rows.filter((r) => r.name !== ROW5.name && r.held);
-          const hd = e.held || {}, ring = hd.ring, line = hd.line;
-          check(`${P.face} ${lang} ${label}: ⑤ the held five-hour figure — ${ROW5.name}'s EMPTY dashed ring «${ring ? ring.label : '-'}» (fill ${ring ? ring.fill : '-'}, outline ${ring ? ring.dashed : '-'}, marks «${ring ? ring.marks : '-'}»), its line «${line ? line.text : '-'}»`,
-            !!ring && ring.label === '5h' && ring.fill === 'none' && ring.dashed === 'dashed' && ring.marks === '' && (lang === 'en' || /[^\x00-\x7f]/.test(ring.tip))
-              && !!line && line.inRow && line.text.includes(ROWS[0].name) && (lang === 'en' || /[^\x00-\x7f]/.test(line.text.replace(ROWS[0].name, ''))) && others.length === 0,
-            { ring, line, others: others.map((r) => r.name) }); }
+        { const ROW5 = ROWS.find((r) => r.held), e = byName(ROW5), others = its.filter((r) => r.name !== ROW5.name && (r.held || r.signs.some((x) => x.said.includes(ROWS[0].name)))), ring = e.held, sign = e.signs.find((x) => x.f === 'alert' && x.said.includes(ROWS[0].name));
+          check(`${P.face} ${lang} ${label}: ⑤ the held five-hour figure — ${ROW5.name}'s EMPTY dashed ring «${ring ? ring.label : '-'}» (fill ${ring ? ring.fill : '-'}, outline ${ring ? ring.dashed : '-'}, marks «${ring ? ring.marks : '-'}»), and its sign, whose words are «${sign ? sign.said : '-'}»`,
+            !!ring && ring.label === '5h' && ring.fill === 'none' && ring.dashed === 'dashed' && ring.marks === '' && native(ring.tip) && !!sign && sign.drawn && sign.inRow && native(sign.said.replace(ROWS[0].name, '')) && others.length === 0, { ring, signs: e.signs, others: others.map((r) => r.name) }); }
         // ⑥ THE OWNER's RULING OF 2026-12-03 (r8808 (6)): a REFUSED try — «the last use of Foxtrot Max failed», when, the vendor's own words — and,
         // a part of the mark still standing, ONE press: the undo (in the page's language); no other row draws a mark line
-        { const RF = ROWS.find((r) => r.markTry === 'failed'), f = byName(RF), mtf = f.markTry, othersMt = mm.rows.filter((r) => r.name !== RF.name && r.markTry && r.markTry.text);
-          check(`${P.face} ${lang} ${label}: ⑥ the refused try — ${RF.name}'s line «${mtf ? mtf.text : '-'}», its press ${JSON.stringify(mtf ? mtf.presses.map((p) => p.act + ':' + p.label) : [])}`,
-            !!mtf && mtf.inRow && mtf.kind === 'acct-mark-try-failed' && mtf.text.includes(RF.name) && mtf.text.includes(VENDOR_WORDS) && mtf.presses.length === 1 && mtf.presses[0].act === 'undo'
-              && (lang === 'en' ? /The last use of .* failed/.test(mtf.text) && mtf.presses[0].label === 'Undo the reset mark' : /[^\x00-\x7f]/.test(mtf.text.replace(RF.name, '').replace(VENDOR_WORDS, '')) && /[^\x00-\x7f]/.test(mtf.presses[0].label)) && othersMt.length === 0,
-            { mtf, others: othersMt.map((r) => r.name) }); }
-        // ⑦ (r8808 (10)): a part a SERVED try confirmed — Golf Max's weekly ring reset, SOLID (never the dashed «unconfirmed»), its tooltip saying a
-        // conversation ran on it and no figure
-        { const RG = ROWS.find((r) => r.markTry === 'served'), g = byName(RG), sv = g.served;
-          check(`${P.face} ${lang} ${label}: ⑦ the served part — ${RG.name}'s ring «${sv ? sv.label : '-'}» (outline ${sv ? sv.dashed : '-'}), its tooltip «${sv ? sv.tip : '-'}»`,
-            !!sv && sv.dashed !== 'dashed' && !/%/.test(sv.tip) && (lang === 'en' ? /a conversation ran on it/.test(sv.tip) : /[^\x00-\x7f]/.test(sv.tip)), { sv }); }
-        const clip = await P.ev(`(() => { const s = document.querySelector('.agents-machine-sec[data-host=""] .acct-list'); const r = s.getBoundingClientRect(); return { x: Math.max(0, r.right - 300), y: Math.max(0, r.top - 6), width: Math.min(300, r.width), height: Math.min(420, r.height + 12) }; })()`);
+        { const RF = ROWS.find((r) => r.markTry === 'failed'), f = byName(RF), mtf = f.markTry, sign = f.signs.find((x) => x.f === 'alert' && x.said.includes(VENDOR_WORDS)), othersMt = its.filter((r) => r.name !== RF.name && r.markTry && r.markTry.text);
+          check(`${P.face} ${lang} ${label}: ⑥ the refused try — ${RF.name}'s sign says «${sign ? sign.said : '-'}»`,
+            !!mtf && mtf.kind === 'acct-mark-try-failed' && !!sign && sign.drawn && sign.inRow && sign.said.includes(RF.name) && (lang === 'en' ? /The last use of .* failed/.test(sign.said) : native(sign.said.replace(RF.name, '').replace(VENDOR_WORDS, ''))) && othersMt.length === 0, { mtf, signs: f.signs, others: othersMt.map((r) => r.name) });
+          if (label === 'wide') {   // …a press on it opens its one press: the undo
+            await P.ev(`(() => { const b = [...${CARD}.querySelectorAll('.acct-key-row[data-id="${f.id}"] .acct-flag[data-f="alert"]')].at(-1); b.scrollIntoView({ block: 'center' }); b.click(); return 1; })()`);
+            const lines = await until(() => P.ev(`(() => { const m = document.querySelector('.context-menu'); return m ? [...m.querySelectorAll('.context-menu-item')].map((x) => x.textContent.trim()) : null; })()`), 5000, 100); await P.ev(`(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.querySelectorAll('.context-menu').forEach((x) => x.remove()); return 1; })()`);
+            check(`${P.face} ${lang}: ⑥ …and leads to its one press, the undo, in the page's language`, !!lines && lines.length === 1 && (lang === 'en' ? /^Undo the reset mark/.test(lines[0]) : native(lines[0])), lines);
+          } }
+        // ⑦ (r8808 (10)): a part a SERVED try confirmed — Golf Max's weekly ring: nothing has read it since, so it is empty and dashed (that alone is what dashed says, row B-6631),
+        // with no figure beside it, its tooltip saying that a conversation ran on it
+        { const RG = ROWS.find((r) => r.markTry === 'served'), g = byName(RG), sv = g.served, w = limitOf(RG, '7d');
+          check(`${P.face} ${lang} ${label}: ⑦ the served part — ${RG.name}'s ring «${sv ? sv.label : '-'}», no figure beside it («${w.figure}»), its tooltip «${sv ? sv.tip : '-'}»`,
+            !!sv && w.figure === '' && !/%/.test(sv.tip) && (lang === 'en' ? /a conversation ran on it/.test(sv.tip) : native(sv.tip.replace(sv.label, ''))), { sv, w }); }
+        const clip = await P.ev(`(() => { const s = ${CARD}.querySelector('.acct-list'); const r = s.getBoundingClientRect(); return { x: Math.max(0, r.right - 300), y: Math.max(0, r.top - 6), width: Math.min(300, r.width), height: Math.min(420, r.height + 12) }; })()`);
         const s = await P.cdp('Page.captureScreenshot', { format: 'png', clip: { ...clip, scale: 2 } }); fs.writeFileSync(path.join(PNG, `${P.face}-${lang}-${label}.png`), Buffer.from(s.data, 'base64'));
         { const ROW5 = ROWS.find((r) => r.held);   // ⑤'s picture: the held row whole, after the list's own picture
-          const rc = await P.ev(`(() => { const row = [...document.querySelectorAll('.agents-machine-sec[data-host=""] .acct-list .acct-key-row')].find((x) => (x.querySelector('.acct-key-name')?.textContent || '') === ${JSON.stringify(ROW5.name)}); if (!row) return null; row.scrollIntoView({ block: 'center' }); const r = row.getBoundingClientRect(); return { x: Math.max(0, r.left - 4), y: Math.max(0, r.top - 4), width: r.width + 8, height: r.height + 8 }; })()`);
+          const rc = await P.ev(`(() => { const row = [...document.querySelectorAll('.agents-machine-sec[data-host=""] .acct-list .acct-key-row')].find((x) => (x.querySelector('.acct-key-name')?.textContent || '').replace(/\\s+/g, ' ').trim() === ${JSON.stringify(ROW5.name)}); if (!row) return null; row.scrollIntoView({ block: 'center' }); const r = row.getBoundingClientRect(); return { x: Math.max(0, r.left - 4), y: Math.max(0, r.top - 4), width: r.width + 8, height: r.height + 8 }; })()`);
           if (rc) { const s5 = await P.cdp('Page.captureScreenshot', { format: 'png', clip: { ...rc, scale: 2 } }); fs.writeFileSync(path.join(PNG, `${P.face}-${lang}-${label}-held.png`), Buffer.from(s5.data, 'base64')); } }
         for (const [kind, tag] of [['failed', 'marktry-failed'], ['served', 'marktry-served']]) {   // ⑥ ⑦'s pictures: each row whole
           const RX = ROWS.find((r) => r.markTry === kind);
-          const rc = await P.ev(`(() => { const row = [...document.querySelectorAll('.agents-machine-sec[data-host=""] .acct-list .acct-key-row')].find((x) => (x.querySelector('.acct-key-name')?.textContent || '') === ${JSON.stringify(RX.name)}); if (!row) return null; row.scrollIntoView({ block: 'center' }); const r = row.getBoundingClientRect(); return { x: Math.max(0, r.left - 4), y: Math.max(0, r.top - 4), width: r.width + 8, height: r.height + 8 }; })()`);
+          const rc = await P.ev(`(() => { const row = [...document.querySelectorAll('.agents-machine-sec[data-host=""] .acct-list .acct-key-row')].find((x) => (x.querySelector('.acct-key-name')?.textContent || '').replace(/\\s+/g, ' ').trim() === ${JSON.stringify(RX.name)}); if (!row) return null; row.scrollIntoView({ block: 'center' }); const r = row.getBoundingClientRect(); return { x: Math.max(0, r.left - 4), y: Math.max(0, r.top - 4), width: r.width + 8, height: r.height + 8 }; })()`);
           if (rc) { const sx = await P.cdp('Page.captureScreenshot', { format: 'png', clip: { ...rc, scale: 2 } }); fs.writeFileSync(path.join(PNG, `${P.face}-${lang}-${label}-${tag}.png`), Buffer.from(sx.data, 'base64')); } }
         if (label === 'wide') {   // ⑧ (r8808 (9)): THE MARK's DIALOG, by the page's own door, before the press: it says the try, no title, no promise of a reading — then cancelled
           const AK = ids[ROWS.findIndex((r) => r.name === 'Delta Max')];

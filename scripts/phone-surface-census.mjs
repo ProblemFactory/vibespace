@@ -314,9 +314,9 @@ export const EXCUSE_BY_FILE = {
 };
 /** Keys whose words are their own (more precise than their file's). */
 export const EXCUSES = {
-  'dialog:oat-add': 'opened by «Add by a long-lived token…» behind Claude Code\'s plus on Manage agents, which needs that program on the hub (row B-6631) — test-oat-add-door-chrome draws it, on a phone too',
+  'dialog:oat-add': 'opened by «Add by a long-lived token…» behind Claude Code\'s plus on Manage agents, which needs that program on the hub (row B-6631) — test-account-lines-chrome opens it on a phone',
   'menu:manage-agents:pageMenu': 'the ONE menu of Manage agents: it needs a row, a program or a machine whose «…» was pressed (row B-6631) — test-account-lines-chrome opens each of them on a phone',
-  'popover:manage-agents:installManageAgents>_showAgentsDialog>thereOf>action': 'needs a program with two copies on the hub\'s computer (row B-6631) — opened by «Copies of …» in that program\'s «…»; test-copy-stands-chrome draws it',
+  'popover:manage-agents:installManageAgents>_showAgentsDialog>thereOf>action': 'needs a program with two copies on the hub\'s computer (row B-6631) — opened by «Copies of …» in that program\'s «…»; test-account-lines-chrome opens it on a phone',
   'menu:manage-agents:installManageAgents>_showAgentsDialog>showHook': 'needs a program on a computer that VibeSpace\'s own tools are laid into (row B-6631) — opened by its sign; test-account-lines-chrome opens it',
   'menu:program-cards:convsMenu': 'needs an account that conversations run on (row B-6631) — the press on their number names them; test-account-lines-chrome opens it on a phone',
   'menu:program-cards:flagPress': 'needs a row with a sign that has an answer of its own (row B-6631) — a press on it; test-account-lines-chrome opens it on a phone',

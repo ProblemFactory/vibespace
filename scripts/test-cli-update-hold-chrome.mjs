@@ -7,19 +7,19 @@
 // hub whose SHELL is a scratch login shell (an sh script honouring -c; its PATH = a fake-bin dir + /usr/bin:/bin — never this
 // machine's own shell). The fake-bin
 // dir holds a stand-in `claude` that answers --version «2.1.335 (Claude Code)» (any other run is logged) and a stand-in
-// `codex`, so Manage agents' Claude Code row is INSTALLED on this machine — the one condition of its «Update» button.
+// `codex`, so Claude Code's card on Manage agents says that it is INSTALLED on this machine — the one condition of the line that updates it.
 // THE DOOR'S ANSWER IS THE BROWSER'S (CDP Fetch on */api/cli-update, the Request stage): a POST with no confirmHold is
 // fulfilled {ok:false, code:'would-empty-pool', held: Token A + Token B, emptied: Work pool, aboutMs 271000}; a POST with
 // confirmHold:true {ok:true, started:true} (recorded); a GET goes through to the hub. The hub is never asked to update anything.
 // Headless Chrome (started through the browser door, scripts/cdp-page-target.mjs startChrome) over raw CDP, four scenes —
 // en / zh × desktop 1280×800 / phone 390×844 (mobile, scale 2, touch):
 //   ① Manage agents (app._showAgentsFor — the road of the cli-missing dialog's «Open Manage agents») ⇒ a REAL press of the
-//     Claude Code row's «Update» through THE still door (scratch.mjs stillPresser: only a target that holds still at its own
+//     Claude Code card's «…» and of its line that updates (row B-6631) through THE still door (scratch.mjs stillPresser: only a target that holds still at its own
 //     point, its landing checked — the mouse; a touch tap on the phone) ⇒ the dialog: «Update Claude Code now?»,
 //     its one message line («about 5 minutes»), the two held accounts listed, the tail naming «Work pool», «Update anyway»
 //     beside the shell's own Cancel; every text of it inside the viewport; ONE POST so far; its picture (its page brought to
 //     the front first)
-//   ② zh desktop: Cancel ⇒ the button reads «更新» again and nothing more is sent · en phone: «Update anyway» ⇒ the second
+//   ② zh desktop: Cancel ⇒ the «…» offers it again and nothing more is sent · en phone: «Update anyway» ⇒ the second
 //     POST carries confirmHold:true and the page shows its «is updating» toast · the hub's own door ran nothing
 //   ③ CONTROL (red): a second scratch hub from a copy whose page has its would-empty-pool branch cut (ONE exact anchor of
 //     src/lib/manage-agents.js), en desktop: the same press opens NO dialog — the page words the answer as a refusal toast
@@ -120,11 +120,11 @@ process.on('exit', () => { if (chrome && alive(chrome.child)) { try { chrome.chi
 // ── THE BROWSER'S ANSWER at the update door ──
 const HOLD_ANSWER = { ok: false, code: 'would-empty-pool', held: [{ id: 'acct-0000000000a1', name: 'Token A' }, { id: 'acct-0000000000a2', name: 'Token B' }], emptied: [{ id: 'pool-000000000001', name: 'Work pool' }], aboutMs: 271000 };
 const WORDS = {
-  en: { upd: 'Update', updating: 'Updating…', title: 'Update Claude Code now?', about: 'about 5 minutes',
+  en: { upd: 'Update if there is a newer one', title: 'Update Claude Code now?', about: 'about 5 minutes',
     message: 'While the new version of Claude Code is checked, for about 5 minutes, these accounts take no new conversation and no conversation moved from another account:',
     tail: 'In the pool Work pool, conversations that would move to another account wait until then.', confirm: 'Update anyway', cancel: 'Cancel',
     started: 'Claude Code is updating — the result shows here when it ends.', refused: 'could not be asked' },
-  zh: { upd: '更新', updating: '正在更新…', title: '现在更新 Claude Code？', about: '约 5 分钟',
+  zh: { upd: '有新版就更新', title: '现在更新 Claude Code？', about: '约 5 分钟',
     message: '检查新版本 Claude Code 期间（约 5 分钟），这些账号不接新对话，也不接从其他账号转来的对话：',
     tail: '在账号池 Work pool 中，要换到其他账号的对话会等到那时。', confirm: '仍然更新', cancel: '取消',
     started: 'Claude Code 正在更新——结束后结果会显示在这里。', refused: null },
@@ -138,11 +138,11 @@ const SPY = `(() => { window.__toasts = []; window.__dialogs = []; const seen = 
     for (const o of n.matches('.dialog-overlay') ? [n] : n.querySelectorAll('.dialog-overlay')) { if (seen.has(o) || o.id) continue; seen.add(o); const h = o.querySelector('.dialog-header h3'); window.__dialogs.push(h ? h.textContent : ''); } } })
     .observe(document, { childList: true, subtree: true }); })();`;
 const OPEN_AGENTS = "(() => { if (typeof app._showAgentsFor === 'function') app._showAgentsFor(null); else app._showAgentsDialog(); return true; })()";
-const CLAUDE_ROW = `[...document.querySelectorAll('.agents-machine-sec[data-host=""] .ob-backend')].find((r) => { const b = r.querySelector(':scope > .ob-backend-id > b'); return !!b && b.textContent === 'Claude Code' && r.getClientRects().length > 0; })`;
-// the row's «Update» — or, folded on a phone, the row's «…» that offers it
-const UPD_FIND = (upd) => `() => { const row = ${CLAUDE_ROW}; if (!row) return null; const btn = [...row.querySelectorAll(':scope > .agent-actions > button')].find((x) => x.textContent === ${J(upd)}); if (!btn || btn.disabled) return null; return btn.classList.contains('bar-folded') ? row.querySelector(':scope > .agent-actions > .row-more') : btn; }`;
+const CLAUDE_CARD = `[...document.querySelectorAll('.agents-machine-sec[data-host=""] .prog-card[data-program="claude"]')].find((r) => r.getClientRects().length > 0)`;
+// the way to an update at every width (row B-6631): the card's «…», and its line
+const MORE = `() => { const card = ${CLAUDE_CARD}; return card ? card.querySelector('.prog-head .prog-more') : null; }`;
 const MENU_ITEM = (label) => `() => [...document.querySelectorAll('.context-menu .context-menu-item')].find((x) => x.textContent.trim() === ${J(label)}) || null`;
-const ROWS_SEEN = `[...document.querySelectorAll('.ob-backend')].slice(0, 8).map((r) => ((r.querySelector('b') || {}).textContent || '?') + ': ' + [...r.querySelectorAll(':scope > .agent-actions > button')].map((b) => b.textContent + (b.disabled ? ' (off)' : '') + (b.classList.contains('bar-folded') ? ' (folded)' : '')).join(' · '))`;
+const ROWS_SEEN = `[...document.querySelectorAll('.prog-card')].slice(0, 8).map((r) => ((r.querySelector('.prog-id > b') || {}).textContent || '?') + ': ' + [...r.querySelectorAll('.prog-head button')].map((b) => b.title || b.textContent).join(' · '))`;
 // the hold's dialog: the tree's confirm (a decision overlay — no id) with a list in its body and its confirm button
 const HOLD_EL = `[...document.querySelectorAll('.dialog-overlay:not([id])')].reverse().find((o) => !!o.querySelector('.dialog-footer .btn-create') && !!o.querySelector('.dialog-body > ul.dialog-list'))`;
 const HOLD_READ = `(() => { const o = ${HOLD_EL}; if (!o) return null; const d = o.querySelector('.dialog') || o; const body = d.querySelector('.dialog-body');
@@ -159,7 +159,7 @@ const FITS = `(() => { const o = ${HOLD_EL}; if (!o) return null; const d = o.qu
 // a press target: scrolled into view, its centre, and that centre's hit test lands on it (else null)
 const AIM = (find) => `(() => { const el = (${find})(); if (!el) return null; el.scrollIntoView({ block: 'center', inline: 'nearest' }); const r = el.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return null;
   const x = r.left + r.width / 2, y = r.top + r.height / 2, at = document.elementFromPoint(x, y); if (!at || (at !== el && !el.contains(at))) return null;
-  return { x, y, more: el.classList.contains('row-more'), text: (el.textContent || '').trim() }; })()`;
+  return { x, y, text: (el.textContent || '').trim() }; })()`;
 
 // ── THE CDP LINK ──
 let cdp = null, seq = 0;
@@ -217,29 +217,26 @@ async function pressAt(pg, find, tag, what) {
 /** the target, once it stands still (the same hit-testable centre on two asks in a row) */
 async function aimAt(pg, find, polls = 400) {
   let last = null;
-  return until(async () => { const a = await pg.ev(AIM(find)); const same = !!a && !!last && Math.abs(a.x - last.x) < 1 && Math.abs(a.y - last.y) < 1 && a.more === last.more; last = a; return same ? a : null; }, polls, 150);
+  return until(async () => { const a = await pg.ev(AIM(find)); const same = !!a && !!last && Math.abs(a.x - last.x) < 1 && Math.abs(a.y - last.y) < 1 ; last = a; return same ? a : null; }, polls, 150);
 }
-/** Manage agents' Claude Code row: its «Update» pressed (through the row's «…» where a phone folded it) → pressed? */
+/** Manage agents' card of Claude Code: its «…», and there its line that updates → pressed? */
 async function pressUpdate(pg, W, tag) {
-  const aim = await aimAt(pg, UPD_FIND(W.upd));
-  ok(!!aim, `${tag}: Manage agents shows the Claude Code row with its «${W.upd}», pressable at its centre${aim && aim.more ? ' (folded into the row’s «…»)' : ''}`, aim ? undefined : { rows: await pg.ev(ROWS_SEEN), err: pg.lastErr });
-  if (!aim) return false;
-  if (!(await pressAt(pg, UPD_FIND(W.upd), tag, aim.more ? '…' : W.upd))) return false;
-  if (!aim.more) return true;
+  const aim = await aimAt(pg, MORE);
+  ok(!!aim, `${tag}: Manage agents shows the card of Claude Code with its «…», pressable at its centre`, aim ? undefined : { rows: await pg.ev(ROWS_SEEN), err: pg.lastErr });
+  if (!aim || !(await pressAt(pg, MORE, tag, '…'))) return false;
   const item = await aimAt(pg, MENU_ITEM(W.upd), 60);
-  ok(!!item, `${tag}: the row's «…» menu offers «${W.upd}»`);
+  ok(!!item, `${tag}: the «…» offers «${W.upd}»`, item ? undefined : await pg.ev(`[...document.querySelectorAll('.context-menu .context-menu-item')].map((x) => x.textContent.trim())`));
   if (!item) return false;
   return pressAt(pg, MENU_ITEM(W.upd), tag, W.upd);
 }
 async function pressCancel(pg, W, tag) {
-  const during = await pg.ev(`(() => { const row = ${CLAUDE_ROW}; const b = row && [...row.querySelectorAll(':scope > .agent-actions > button')].find((x) => x.textContent === ${J(W.updating)}); return b ? { text: b.textContent, off: b.disabled } : null; })()`);
   const find = `() => { const o = ${HOLD_EL}; return o ? o.querySelector('.dialog-footer .btn-cancel') : null; }`;
   const at = await aimAt(pg, find, 60);
   ok(!!at, `${tag}: «${W.cancel}» is pressable at its centre`);
   if (!at) return;
   if (!(await pressAt(pg, find, tag, W.cancel))) return;
-  const back = await until(() => pg.ev(`(() => { if (${HOLD_EL}) return null; const row = ${CLAUDE_ROW}; const b = row && [...row.querySelectorAll(':scope > .agent-actions > button')].find((x) => x.textContent === ${J(W.upd)}); return b && !b.disabled ? { text: b.textContent } : null; })()`), 100, 100);
-  ok(!!during && during.off === true && !!back && back.text === W.upd, `${tag}: «${W.cancel}» closes the dialog and the button reads «${W.upd}» again (it read «${during && during.text}» while the dialog stood)`, { during, back, rows: back ? undefined : await pg.ev(ROWS_SEEN) });
+  const gone = await until(() => pg.ev(`!(${HOLD_EL})`), 100, 100), again = gone && await aimAt(pg, MORE, 60) && await pressAt(pg, MORE, tag, '…') && await aimAt(pg, MENU_ITEM(W.upd), 60);
+  ok(!!again, `${tag}: «${W.cancel}» closes the dialog, and the «…» offers «${W.upd}» again`, { gone, rows: again ? undefined : await pg.ev(ROWS_SEEN) });
   ok(pg.posts.length === 1, `${tag}: …and nothing more was sent — one POST in all`, pg.posts);
 }
 async function pressConfirm(pg, W, tag) {

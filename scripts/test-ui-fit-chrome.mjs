@@ -11,7 +11,8 @@
 //      The hosted runner's states are PLANTED in the page's answers (no rclone ⇒ the Remote column's set-up card; a worktree
 //      checkout ⇒ the Agents column's refusal with its path; a long made-up mount base ⇒ the Remote column's note, 主开发 r13965),
 //      so every machine draws the rows the runner drew.
-//      CONTROL: the rail row's and the button bar's wrap undone by an injected sheet ⇒ the Agents / Jobs columns fault; the
+//      Manage agents (row B-6631) by its own form: its cards fold with the column, and where a program was found is said at the head
+//      of its «…», whole. CONTROL: the cards as wide as in a window ⇒ that column faults; the rail row's and the button bar's wrap undone by an injected sheet ⇒ the Jobs column faults; the
 //      mounts note's wrap rule undone ⇒ the Remote column at 200 draws sideways
 //   ② THE CHECK ROW: every label the client builds around a checkbox or a radio (ui-fit-census checkLabelSites — its
 //      classes and inline styles) drawn inside a dialog's body — the box left of its words, on the words' first line
@@ -170,21 +171,15 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { const F =
 const desk = async (w = 1440, h = 900) => { await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await cdp('Emulation.setTouchEmulationEnabled', { enabled: false }); await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: 'hover' }, { name: 'pointer', value: 'fine' }] }); };
 const phone = async (w = 390, h = 844) => { await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 3, mobile: true }); await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: 'none' }, { name: 'pointer', value: 'coarse' }] }); };
 const load = async () => { await loadPage(cdp, ORIGIN + '/', { bootMs: 60000 }); await waitFor(`!document.getElementById('loading-screen')`, 30000); await sleep(1200); };
-/** checkpoint 61 (the coordinator's readers): every census fold stands on its OWN full row — its left and width are its id row's
- *  content box (±1 px); the folds that do not, said */
-const FOLD_ROWS = `(() => { const fs = [...document.querySelectorAll('#all-sessions-list .ob-cli-where-fold')].filter((d) => d.getClientRects().length);
-  const bad = fs.map((d) => { const row = d.parentElement, c = getComputedStyle(row), rr = row.getBoundingClientRect(), fr = d.getBoundingClientRect();
-    const left = rr.left + (parseFloat(c.borderLeftWidth) || 0) + (parseFloat(c.paddingLeft) || 0), width = row.clientWidth - (parseFloat(c.paddingLeft) || 0) - (parseFloat(c.paddingRight) || 0);
-    return Math.abs(fr.left - left) <= 1 && Math.abs(fr.width - width) <= 1 ? null : { fold: [Math.round(fr.left), Math.round(fr.width)], box: [Math.round(left), Math.round(width)] }; }).filter(Boolean);
-  return { n: fs.length, bad }; })()`;
-/** checkpoint 61: every census fold («found by your shell at …») in the open rail column, opened by a REAL press on its summary */
-const openCliFolds = async () => {
-  const n = await evalJs(`(() => { const fs = [...document.querySelectorAll('#all-sessions-list .ob-cli-where-fold')].filter((d) => d.getClientRects().length); fs.forEach((d, k) => { d.querySelector(':scope > summary').dataset.uf = 'cliwhere-' + k; }); return fs.length; })()`);
-  for (let k = 0; k < n; k++) await press(`[data-uf="cliwhere-${k}"]`);
-  await sleep(300);
-  const opened = await evalJs(`[...document.querySelectorAll('#all-sessions-list .ob-cli-where-fold')].filter((d) => d.getClientRects().length && d.open).length`);
-  return { n, opened };
+/** where a program was found («found by your shell at …»), at the head of its «…» on Manage agents (row B-6631; it was a fold on its row): the menu opened by a REAL press → its lines, and how the menu and they stand on the screen */
+const programHead = async (program, sheet = '') => {
+  if (!await press(`#all-sessions-list .prog-card[data-program="${program}"] .prog-more`)) return null;
+  const m = await evalJs(`(() => { const m = document.querySelector('.context-menu.row-more-menu'); if (!m) return null; const st = document.createElement('style'); st.textContent = ${JSON.stringify(sheet)}; document.head.appendChild(st); const b = m.getBoundingClientRect(), lines = [...m.querySelectorAll('.row-head-line')].map((e) => { const q = document.createRange(); q.selectNodeContents(e); return { text: e.textContent, right: Math.max(0, ...[...q.getClientRects()].map((x) => x.right)) }; }); st.remove();
+    return { lines: lines.map((x) => x.text), onScreen: b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight, past: lines.filter((x) => x.right > b.right + 1).map((x) => x.text) }; })()`);
+  await evalJs(`document.querySelectorAll('.context-menu').forEach((e) => e.remove()); true`); return m;
 };
+/** a fold planted into the column (the machines' rows and other columns have such ones): the walk must judge its words only once it is open */
+const plantFold = () => evalJs(`(() => { const d = document.createElement('details'); d.className = 'tech-fold'; d.id = 'zz-fold'; d.innerHTML = '<summary>details</summary><div class="tech-fold-body" style="width:2em;max-width:2em">several words of a planted fold that has no room at all</div>'; document.querySelector('#all-sessions-list .agents-machine-sec').prepend(d); return true; })()`);
 const press = async (sel) => { const p = await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`); if (!p) return false; await evalJs(`(() => { let t = document.elementFromPoint(${p.x}, ${p.y}); while (t && typeof t.click !== 'function') t = t.parentElement; t?.click(); return !!t; })()`); /* what is under the point — an icon's SVG has no click(): its nearest clickable ancestor, the control the person pressed (its first claim: «elementFromPoint(...)?.click is not a function» on a rail door's icon) */ await sleep(300); return true; };
 const openRail = async (id) => {
   for (let k = 0; k < 2; k++) { if (await evalJs(`!!(app.sidebar.isOpen && app.sidebar._activeTab === ${JSON.stringify(id)})`)) break; await press(`.rail-item[data-rail="${id}"]`); await sleep(400); }
@@ -201,6 +196,7 @@ const openMemFolds = async () => {
   return evalJs(`[...document.querySelectorAll('#all-sessions-list .sys-mem-row')].map((r) => ({ name: (r.querySelector('.sys-mem-name') || {}).textContent || '', mb: (r.querySelector('.sys-mem-mb') || {}).textContent || '', sub: (r.querySelector('.sys-mem-sub') || {}).textContent || '', drawn: r.getClientRects().length > 0, mem: r.dataset.mem || '' })).filter((r) => r.mem === 'histories-loaded' || r.mem === 'histories-off')`);   // r8512 (e): the two rows by their own mark (their words are the page's language)
 };
 const memRowsRead = (mr, lang = 'zh') => Array.isArray(mr) && mr.length === 2 && mr.every((r) => r.drawn && r.mb.endsWith(' Mi') && (lang === 'en' ? r.sub.includes('characters') && r.sub.includes('conversations') && r.name.startsWith('chat histories') : r.sub.includes('按字符计') && r.sub.includes('个对话') && r.name.endsWith('的聊天历史')));   // r8512 (e): the rows in the page's language
+const UNDO_CARD = '#all-sessions-list .prog-card { width: 460px !important; }';   // the cards of Manage agents follow their column by its own width (a container, style.css)
 const UNDO_ROW = `.btn-bar, .rail-panel .agent-actions, .rail-row, .rail-row > .rail-row-ctl { flex-wrap: nowrap !important; } .btn-bar > :is(button, .btn-bar-group), .rail-panel .agent-actions > button { white-space: normal !important; flex: 0 1 auto !important; }`;
 
 try {
@@ -226,12 +222,11 @@ try {
       columns[id] = true;
       await sleep(id === 'agents' || id === 'plugins' || id === 'jobs' ? 2200 : 1200);
       await evalJs(`document.querySelectorAll('.context-menu, #global-toasts > .global-toast').forEach((e) => e.remove()); true`);
-      if (id === 'agents') {   // checkpoint 61: the census line «found by your shell at …» is a FOLD now — measured OPEN, opened by a real press
-        const rowsClosed = await evalJs(FOLD_ROWS);
-        const fo = await openCliFolds();
-        const rowsOpen = await evalJs(FOLD_ROWS);
-        check(`① «agents» at ${w}: every census fold stands on its OWN full row — its left and width its id row's content box, CLOSED (${rowsClosed.n - rowsClosed.bad.length} of ${rowsClosed.n}) and OPEN (${rowsOpen.n - rowsOpen.bad.length} of ${rowsOpen.n})`, rowsClosed.n > 0 && !rowsClosed.bad.length && rowsOpen.n > 0 && !rowsOpen.bad.length, { rowsClosed, rowsOpen });
-        check(`① «agents» at ${w}: the census folds («found by your shell at …») opened by a real press (${fo.opened} of ${fo.n}) — measured OPEN`, fo.n > 0 && fo.opened === fo.n, fo);
+      if (id === 'agents') {   // checkpoint 61's line «found by your shell at …» stands at the head of the program's «…» now
+        await waitFor(`!!document.querySelector('#all-sessions-list .prog-card[data-program="claude"] .prog-more')`, 15000);
+        const h = await programHead('claude'), long = await programHead('claude', '.row-head-line { white-space: nowrap; overflow-wrap: normal; }');
+        check(`① «agents» at ${w}: where Claude Code was found is a press away, at the head of its «…», whole and on the screen (${h && h.lines.length} lines)`, !!h && h.onScreen && !h.past.length && h.lines.some((x) => /\/claude/.test(x)), h);
+        if (w === 200) check('① CONTROL: with the head\'s wrap undone its path runs past the menu', !!long && long.past.length > 0, long);
       }
       if (id === 'system') { await waitFor(`!!document.querySelector('#all-sessions-list .sys-mem-fold')`, 10000); const mr = await openMemFolds(); check(`C2: «system» at ${w}: the memory list draws the loaded chat histories' two rows as a WEIGHT (characters, «Mi»), never MB — ${(mr || []).map((r) => r.name + ' ' + r.mb).join(' · ')}`, memRowsRead(mr), mr); if (w === 200 || w === 260) check(`C3 (主开发 r8894): «system» at ${w}: the loaded row says the budget in force in the page's language («预算 256.0 Mi») and what cannot be let go now («其中 … 现在不能释放», 主开发 r9049 (1)) — ${((mr || [])[0] || {}).sub || ''}`, Array.isArray(mr) && !!mr[0] && mr[0].sub.includes('预算 256.0 Mi') && !mr[0].sub.includes('建议值') && /其中 \d+\.\d Mi 现在不能释放/.test(mr[0].sub), mr); }
       const f = await evalJs(FIT_FACTS('#all-sessions-list'));
@@ -242,33 +237,18 @@ try {
       const glued = await evalJs(`[...document.querySelectorAll('#all-sessions-list .rail-row-main')].flatMap((m) => { const kids = [...m.children].filter((k) => getComputedStyle(k).display.startsWith('inline') || k.tagName === 'SPAN'); const out = []; for (let i = 1; i < kids.length; i++) { const a = kids[i - 1].getBoundingClientRect(), b = kids[i].getBoundingClientRect(); if (!a.width || !b.width) continue; const same = Math.abs(a.top - b.top) < 3; if (same && b.left - a.right < 4) out.push(kids[i - 1].textContent.slice(0, 20) + '|' + kids[i].textContent.slice(0, 12)); } return out; }).slice(0, 5)`);
       if (id === 'jobs' || glued.length) check(`① «${id}» at ${w}: a row's parts never run together (${glued.length ? glued.join(' · ') : 'name · state apart'})`, glued.length === 0, glued);
     }
-    if (w === 200) { // CONTROLS (checkpoint 61): the census fold's own row planted away; its BODY squeezed by a plant — CLOSED its words are never judged, OPEN they are
-      await openRail('agents'); await sleep(1500);
-      // …and the own-row rule planted AWAY: the closed fold is then no full row (the pin above can fail)
-      const away = await evalJs(`(() => { const s = document.createElement('style'); s.id = 'zz-no-fold-row'; s.textContent = '.ob-backend-id > .ob-cli-where-fold { flex: 0 1 auto !important; min-width: auto !important; }'; document.head.appendChild(s); const r = ${FOLD_ROWS}; s.remove(); return r; })()`);
-      check(`① CONTROL: the census fold's own-row rule planted away — the CLOSED fold is no full row (${away.bad.length} of ${away.n} off its id row's box)`, away.n > 0 && away.bad.length === away.n, away);
-      // the fold's BODY planted 2 em wide (its summary keeps its width: a closed fold shows its summary, which the walk rightly reads —
-      // the hosted pre-run's red on round 2's control, whose plant narrowed the summary too). THE LAW: the walk never judges the words
-      // INSIDE a closed fold and judges them once it is open — the body's and the summary's words taken from the page (the fold's
-      // summary element against its other children). What makes it RED: the walk judging a closed fold's body (a squeezed text that is
-      // a body's words while the fold is closed), or not judging an open one (no body text squeezed while it is open).
-      await evalJs(`(() => { const s = document.createElement('style'); s.id = 'zz-undo-fold'; s.textContent = '.ob-backend-id > .ob-cli-where-fold > .tech-fold-body { width: 2em !important; max-width: 2em !important; }'; document.head.appendChild(s); return true; })()`);
-      const FOLD_TEXTS = `(() => { const fs = [...document.querySelectorAll('#all-sessions-list .ob-cli-where-fold')].filter((d) => d.getClientRects().length); return { body: fs.flatMap((d) => [...d.children].filter((c) => c.tagName !== 'SUMMARY').map((c) => c.textContent.trim())).filter(Boolean), summary: fs.map((d) => (d.querySelector(':scope > summary') || {}).textContent || '').map((x) => x.trim()) }; })()`;
-      const texts = await evalJs(FOLD_TEXTS);
-      const ofBody = (q) => texts.body.some((b) => b.includes(q));
-      const closedF = await evalJs(FIT_FACTS('#all-sessions-list'));
-      const fo = await openCliFolds();
-      const openF = await evalJs(FIT_FACTS('#all-sessions-list'));
-      await evalJs(`document.getElementById('zz-undo-fold')?.remove(); true`);
-      const closedBody = closedF ? closedF.squeezed.filter(ofBody) : null, openBody = openF ? openF.squeezed.filter(ofBody) : null;
-      check(`① CONTROL: «agents» at 200 with the census fold's BODY planted 2 em wide — CLOSED no squeezed text is a fold's body words (${closedBody && closedBody.length}; squeezed there: ${closedF && (closedF.squeezed.join(' · ') || 'none')}), OPEN (${fo.opened} of ${fo.n}) the body's words ARE judged (${openBody && openBody.slice(0, 2).join(' · ')})`, texts.body.length > 0 && fo.n > 0 && fo.opened === fo.n && !!closedBody && closedBody.length === 0 && !!openBody && openBody.length > 0, { texts, fo, closed: closedF && closedF.squeezed, open: openF && openF.squeezed });
+    if (w === 200) { // THE LAW OF THE FOLDS (checkpoint 61), by a planted one: the walk never judges the words INSIDE a closed fold and judges them once it is open
+      await openRail('agents'); await sleep(1500); await plantFold();
+      const inIt = (f) => (f ? f.squeezed.filter((q) => 'several words of a planted fold that has no room at all'.includes(q)) : null), closed = inIt(await evalJs(FIT_FACTS('#all-sessions-list')));
+      await press('#zz-fold > summary'); const open = await evalJs(`document.getElementById('zz-fold').open`), said = inIt(await evalJs(FIT_FACTS('#all-sessions-list'))); await evalJs(`document.getElementById('zz-fold').remove(); true`);
+      check(`① CONTROL: a fold planted in «agents» at 200, its body 2 em wide — CLOSED none of its words is judged (${closed && closed.length}), OPEN they are (${said && said.slice(0, 2).join(' · ')})`, open === true && !!closed && closed.length === 0 && !!said && said.length > 0, { closed, said, open });
     }
     if (w === 200) { // CONTROL: the row's and the bar's wrap undone
       for (const id of ['agents', 'jobs']) {
         await openRail(id); await sleep(1500);
-        const f = await evalJs(`(() => { const s = document.createElement('style'); s.id = 'zz-undo'; s.textContent = ${JSON.stringify(UNDO_ROW)}; document.head.appendChild(s); return true; })()`) && await evalJs(FIT_FACTS('#all-sessions-list'));
+        const f = await evalJs(`(() => { const s = document.createElement('style'); s.id = 'zz-undo'; s.textContent = ${JSON.stringify(id === 'agents' ? UNDO_CARD : UNDO_ROW)}; document.head.appendChild(s); return true; })()`) && await evalJs(FIT_FACTS('#all-sessions-list'));
         await evalJs(`document.getElementById('zz-undo')?.remove(); true`);
-        check(`① CONTROL: «${id}» at 200 with the rail row's and the bar's wrap undone faults (${f && [...f.wrapped, ...f.cut, ...f.clipped, ...f.squeezed].slice(0, 3).join(' · ')})`, !!f && !reads(f), f);
+        check(`① CONTROL: «${id}» at 200 with ${id === 'agents' ? 'its cards as wide as in a window' : 'the rail row\'s and the bar\'s wrap undone'} faults (${f && [...(f.sideways ? ['sideways'] : []), ...f.wrapped, ...f.cut, ...f.clipped, ...f.squeezed].slice(0, 3).join(' · ')})`, !!f && !reads(f), f);
       }
     }
     if (w === 200) { // 主开发 r13965: the Remote column's note with the long made-up base wraps INSIDE the column; RED: its wrap rule undone

@@ -114,10 +114,10 @@ const aged = async (conv, name, width) => {
   const ROW = `${VIEW}._container.querySelector('.chat-history-status[data-kind="error"]')`; let row = null;
   const seen = await until(async () => { await ev(`(${VIEW}._messageList.dispatchEvent(new WheelEvent('wheel', { deltaY: -400 })), ${VIEW}._messageList.scrollTop = 0, true)`); row = await ev(whole(ROW)); return row?.whole; }, 15000, 300);
   await shot(`agent-old-${lang}-${width}.png`); await ev(`(window.__tab = app.sidebar._activeTab, ${ROW}?.querySelector('.agent-update-door')?.click(), true)`);
-  const sheet = await until(() => ev(`localStorage.getItem('vibespace.agentsTab') === 'machines' && !!document.querySelector('.agents-dialog-body')?.innerText.includes('Studio')`), 10000);
+  const sheet = await until(() => ev(`app.sidebar.isOpen && app.sidebar._activeTab === 'mounts' && [...document.querySelectorAll('.mounts-row[data-host-id]')].some((r) => r.dataset.hostId === ${JSON.stringify(STUDIO)} && r.getClientRects().length > 0)`), 10000);
   await ev('(app.isMobile || app.sidebar._railShow?.(window.__tab), true)');   // the side panel as it was
   ok(!!found && bar.said.includes(t(OLD_SEARCH)) && bar.said.includes(t('Update its agent…')), `an agent too old to give lines (${lang}, ${width}): a search says so under its box, whole, with the way to its update`, bar);
-  ok(!!seen && row.said.includes(t(OLD)) && row.said.includes(t('Update its agent…')) && !!sheet, `…and so does the row over the list; its press opens where that machine's agent is updated`, { row, sheet });
+  ok(!!seen && row.said.includes(t(OLD)) && row.said.includes(t('Update its agent…')) && !!sheet, `…and so does the row over the list; its press opens Remote, where that machine's row and its agent's doors stand`, { row, sheet });
 };
 /** an ordinary window, and a small file that takes the place of the one it was drawn from: nobody touches the window, and it is the new file's */
 const lands = async (conv, name, width) => {

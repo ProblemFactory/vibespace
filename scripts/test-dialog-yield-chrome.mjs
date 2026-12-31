@@ -189,7 +189,7 @@ for (const [file, copy, RED] of [
   ['manage-agents.js', 'manage-agents-release.js', [
     ['const stays = adv.form && adv.form.parentNode === body ? adv.form : null;', 'const stays = null;'],
     ["      if (tab === 'instructions' && adv.form) { adv.follow(); if (!stays) body.appendChild(adv.form); }\n      else if (tab === 'instructions') {", "      if (tab === 'instructions') {"],
-    ["        if (stale() || surface.signal.aborted) return;   // a newer pass (another tab, a push) has drawn meanwhile: this one adds nothing under it\n", ''],
+    ["        if (stale() || surface.signal.aborted) return;\n      }\n", '      }\n'],   // a newer pass (another tab, a push) has drawn while this one waited for its look: without the line it draws the accounts under the instructions
     ["adv.save = async () => { const got = await save.onclick(); return got.every((a) => a === 'landed' || a === null) || (got.includes('failed') && t('the server did not answer')); };", 'adv.save = () => { save.onclick(); return true; };'],
     ['soon = () => queueMicrotask(adv.follow)', 'soon = () => {}'],
   ]],
@@ -1017,7 +1017,7 @@ await step('㉝ b–h', async () => {
     rp.push = () => rp.say({ type: 'channels-updated', partial: true, changedKeys: ['lark/c-rp'] });
     rp.entry = (id, name) => ({ id: 'e-' + id, principal: { kind: 'agent', id, name }, level: 'visible', origin: 'user' });
     rp.group = (level) => ({ id: 'e-g1', principal: { kind: 'group', id: 'dy-g1', name: 'Ops team' }, level, origin: 'user' });
-    rp.toasts = () => [...document.querySelectorAll('#global-toasts .global-toast-body')].map((x) => x.textContent);
+    rp.toasts = () => [...document.querySelectorAll('#global-toasts .global-toast-body')].map((x) => x.textContent).filter((w) => !/started listening on ports? /.test(w));   // (what another program on this computer opened meanwhile is no word of the form)
     rp.read = () => { const d = document.getElementById('chan-reach-dialog'); const q = (s) => d && d.querySelector(s); return d && {
       who: q('.chan-reach-add .pp-trigger-name')?.textContent, level: q('.chan-reach-add select')?.value, policy: q('.chan-policy-pick')?.value, rows: [...d.querySelectorAll('.chan-reach-row')].map((x) => x.dataset.grant),
       stays: { add: q('.chan-reach-add')?.dataset.dyWas === '1', policy: q('.chan-policy-pick')?.dataset.dyWas === '1', row: q('.chan-reach-row')?.dataset.dyWas === '1' }, asked: rp.asked, answered: rp.answered, sent: rp.sent.slice(), toasts: rp.toasts() }; };
@@ -1114,7 +1114,7 @@ await step('㉝ i–l', async () => {
       document.querySelectorAll('#global-toasts .global-toast').forEach((x) => x.remove());
     };
     ty.say = (m) => { for (const h of [...ty.H]) h(m); };
-    ty.toasts = () => [...document.querySelectorAll('#global-toasts .global-toast-body')].map((x) => x.textContent);
+    ty.toasts = () => [...document.querySelectorAll('#global-toasts .global-toast-body')].map((x) => x.textContent).filter((w) => !/started listening on ports? /.test(w));
     const answers = (p, fresh, heads) => {
       if (p === '/api/user-state') return {};
       if (p === '/api/jobs') return { jobs: heads ? ty.jobs.map(ty.told) : ty.jobs, archivedCount: 0 };
@@ -1214,17 +1214,17 @@ await step('㉝ i–l', async () => {
     s.jPush = await again(`app.settings.set('agents.stopNudgeExtra', 'said elsewhere'); __ty.agents._agentsRefreshHook({ byItself: true })`); s.jFocus = await focusKept(TA); await typeText('in one line'); s.jWords = await val(TA);
     s.jOther = await evalJs(`[...document.querySelectorAll(${J(TA)})].map((x) => x.value)`);
     if (N) await shot('33j-instructions-stand');
-    s.jAway = await again(`document.querySelectorAll('#agents-dialog-overlay .agents-tab')[0].click()`); s.jHidden = await evalJs(`(() => { const t = document.querySelector(${J(TA)}); return { on: !!t, shown: !!t && t.getClientRects().length > 0, holds: app._pageHoldsWork() }; })()`); s.jBack = await again(`document.querySelectorAll('#agents-dialog-overlay .agents-tab')[2].click()`); s.jWords2 = await val(TA);
-    // …a look at Machines whose read answers only when the instructions are on the page again: nothing of it lands under them
-    await evalJs(`(() => { __ty.late = '/api/usage'; return true; })()`); s.jMach = await again(`document.querySelectorAll('#agents-dialog-overlay .agents-tab')[1].click()`); s.jMachBack = await again(`document.querySelectorAll('#agents-dialog-overlay .agents-tab')[2].click()`);
-    s.jLate = await evalJs(`(() => { __ty.late = null; const n = __ty.held.length; for (const f of __ty.held.splice(0)) f(); return n; })()`); await sleep(1500); s.jUnder = await evalJs(`[...document.querySelectorAll('#agents-dialog-overlay .agents-foot, #agents-dialog-overlay .agents-mach-acc')].length`); s.jWords4 = await val(TA);
+    s.jAway = await again(`document.querySelectorAll('#agents-dialog-overlay .agents-tab')[0].click()`); s.jHidden = await evalJs(`(() => { const t = document.querySelector(${J(TA)}); return { on: !!t, shown: !!t && t.getClientRects().length > 0, holds: app._pageHoldsWork() }; })()`); s.jBack = await again(`document.querySelectorAll('#agents-dialog-overlay .agents-tab')[1].click()`); s.jWords2 = await val(TA);
+    // …a look at the accounts whose read answers only when the instructions are on the page again: nothing of it lands under them
+    await evalJs(`(() => { __ty.late = '/api/backend-status'; document.querySelectorAll('#agents-dialog-overlay .agents-tab')[0].click(); return true; })()`); s.jMach = await waitFor('__ty.held.length > 0', 8000); s.jMachBack = await again(`document.querySelectorAll('#agents-dialog-overlay .agents-tab')[1].click()`);
+    s.jLate = await evalJs(`(() => { __ty.late = null; const n = __ty.held.length; for (const f of __ty.held.splice(0)) f(); return n; })()`); await sleep(1500); s.jUnder = await evalJs(`[...document.querySelectorAll('#agents-dialog-overlay .agents-machine-sec, #agents-dialog-overlay .acct-money')].length`); s.jWords4 = await val(TA);
     if (N) {
       // …a Save the hub did not take, then a reconnect's read of the settings: the words stand; closing asks, from another tab too
       const D = '#agents-dialog-overlay ', adv = (k) => `app.settings.${k}('agents.injectPreamble')`, asked = () => evalJs(`!!document.querySelector('${D}.dialog-unsaved')`);
       await evalJs(`(() => { app.settings.set('agents.injectPreamble', 'older words'); return true; })()`); s.jOlder = await waitFor(`${adv('saveStateOf')} === 'saved' && ${adv('serverValue')} === 'older words'`, 8000);   // what the hub holds: another door's, older than what is typed here
       await evalJs(`(() => { __ty.refuse = true; return true; })()`); s.jSave = await press(D + '.agents-adv-actions .agent-btn'); s.jRefused = await waitFor(`${adv('saveStateOf')} === 'failed'`, 8000);
       await evalJs(`(async () => { __ty.refuse = false; document.querySelector(${J(TA)}).blur(); await app.settings.refetch(); return true; })()`); s.jServer = await evalJs(`${adv('get')} || ''`);
-      s.jAway2 = await again(`document.querySelectorAll('${D}.agents-tab')[0].click()`); s.jBack2 = await again(`document.querySelectorAll('${D}.agents-tab')[2].click()`); s.jWords3 = await val(TA);
+      s.jAway2 = await again(`document.querySelectorAll('${D}.agents-tab')[0].click()`); s.jBack2 = await again(`document.querySelectorAll('${D}.agents-tab')[1].click()`); s.jWords3 = await val(TA);
       await again(`document.querySelectorAll('${D}.agents-tab')[0].click()`); await evalJs(`(() => { document.querySelector('${D}.dialog-close').click(); return true; })()`); await sleep(400); s.jAsks = await asked();
       await evalJs(`(() => { document.querySelector('${D}.dialog-unsaved-discard')?.click(); return true; })()`); s.jGone = await waitFor(`!document.querySelector('#agents-dialog-overlay')`, 5000);
       // …the form made anew from words the hub refused (a side panel left and entered again), then a reconnect's read, then Save: the words go out
@@ -1235,7 +1235,7 @@ await step('㉝ i–l', async () => {
       // …and one drawn while its words are on their way, which the hub then refuses: they stay the person's over a reconnect's read
       await press(TA); await evalJs(`(() => { __ty.refuse = 'later'; document.querySelector(${J(TA)}).select(); return true; })()`); await typeText('On its way'); await press(SAVE); await waitFor(`${adv('saveStateOf')} === 'saving' && __ty.held.length > 0`, 8000); await closeAgents();
       s.jWay = await show() && await evalJs(`${adv('saveStateOf')} === 'saving'`); s.jWay0 = await val(TA); await evalJs(`(() => { __ty.refuse = false; for (const f of __ty.held.splice(0)) f(); return true; })()`); s.jWayNo = await waitFor(`${adv('saveStateOf')} === 'failed'`, 8000);
-      await evalJs('(async () => { await app.settings.refetch(); return true; })()'); s.jWay1 = await evalJs(`${adv('get')} || ''`); await again(`document.querySelectorAll('${D}.agents-tab')[0].click()`); await again(`document.querySelectorAll('${D}.agents-tab')[2].click()`); s.jWay2 = await val(TA); await closeAgents();
+      await evalJs('(async () => { await app.settings.refetch(); return true; })()'); s.jWay1 = await evalJs(`${adv('get')} || ''`); await again(`document.querySelectorAll('${D}.agents-tab')[0].click()`); await again(`document.querySelectorAll('${D}.agents-tab')[1].click()`); s.jWay2 = await val(TA); await closeAgents();
       await evalJs(`(() => { app.settings.set('agents.injectPreamble', ''); return true; })()`); await waitFor(`${adv('saveStateOf')} === 'saved' && !${adv('serverValue')}`, 8000); await closeAgents();
       // …a number changed, its Save refused: closing asks for it after a reconnect's read too; typed back to what it was, Save sends what the box says
       const NUM = D + '.agents-cond-num', num = (k) => `app.settings.${k}('agents.stopNudgeStaleMinutes')`, setNum = async (v) => { await press(NUM); await evalJs(`(() => { document.querySelector(${J(NUM)}).select(); return true; })()`); await typeText(v); };
@@ -1323,7 +1323,7 @@ await step('㉝ i–l', async () => {
   check('㉝i a memory bound typed and typed back is nobody\'s: the box takes the one another device sets', both((s) => s.bBack === '' && s.bNew === '16G'), { N: [N.bBack, N.bNew], O: [O.bBack, O.bNew] });
   check('㉝j the agents\' instructions stand over an accounts push, still in use, and a box nobody touched takes what was saved elsewhere', both((s) => gateOf(s.jOpen) && gateOf(s.jIn) && gateOf(s.jPush)) && gateOf(N.jFocus) && N.jWords === 'Always answer in one line' && N.jOther[2] === 'said elsewhere', { N: [N.jFocus, N.jWords, N.jOther] });
   check('㉝j …and over a look at another tab; RED: the release loses them at the push', both((s) => gateOf(s.jAway) && gateOf(s.jBack)) && N.jWords2 === 'Always answer in one line' && O.jFocus === false && O.jWords === '' && O.jWords2 === '', { N: N.jWords2, O: [O.jFocus, O.jWords, O.jWords2] });
-  check('㉝j a look at Machines whose read answers late draws nothing under the instructions; RED: the release puts the machines\' foot there', both((s) => gateOf(s.jMach) && gateOf(s.jMachBack) && s.jLate >= 1) && N.jUnder === 0 && N.jWords4 === 'Always answer in one line' && O.jUnder >= 1, { N: [N.jMach, N.jMachBack, N.jLate, N.jUnder, N.jWords4], O: [O.jMach, O.jMachBack, O.jLate, O.jUnder] });
+  check('㉝j a look at the accounts whose read answers late draws nothing under the instructions; RED: without the pass\'s own question whether it is still the newest, the accounts stand there', both((s) => gateOf(s.jMach) && gateOf(s.jMachBack) && s.jLate >= 1) && N.jUnder === 0 && N.jWords4 === 'Always answer in one line' && O.jUnder >= 1, { N: [N.jMach, N.jMachBack, N.jLate, N.jUnder, N.jWords4], O: [O.jMach, O.jMachBack, O.jLate, O.jUnder] });
   check('㉝j a Save the hub did not take leaves the words the person\'s: they stand over a reconnect\'s read and a look at another tab, and closing from there asks', gateOf(N.jOlder) && gateOf(N.jSave) && gateOf(N.jRefused) && gateOf(N.jAway2) && gateOf(N.jBack2) && N.jServer === 'older words' && N.jWords3 === 'Always answer in one line' && gateOf(N.jAsks) && gateOf(N.jGone), { refused: N.jRefused, server: N.jServer, words: N.jWords3, asks: N.jAsks, gone: N.jGone });
   check('㉝j a form made anew from words the hub refused, a reconnect\'s read behind it, then Save: the hub gets the words, never the older ones with «Saved»', gateOf(N.jAnew) && N.jAnew0 === 'Once more' && N.jAnew1 === 'older words' && gateOf(N.jAnewGo) && gateOf(N.jAnewSaved) && N.jAnew2.box === 'Once more' && N.jAnew2.hub === 'Once more', [N.jAnew0, N.jAnew1, N.jAnewSaved, N.jAnew2]);
   check('㉝j a form drawn while its words are on their way, which the hub then refuses: they stand over a reconnect\'s read as typed ones do', gateOf(N.jWay) && N.jWay0 === 'On its way' && gateOf(N.jWayNo) && N.jWay1 === 'Once more' && N.jWay2 === 'On its way', [N.jWay, N.jWay0, N.jWayNo, N.jWay1, N.jWay2]);

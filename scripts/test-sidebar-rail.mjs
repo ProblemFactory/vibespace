@@ -74,7 +74,9 @@ for (const f of ['src', 'public', 'server.js', 'package.json']) {
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 
 // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): the hub starts through THE ONE SCRUB (the train's hub form), TMPDIR this suite's own folder
-const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, HOME: HUB_HOME, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: 'ignore' });
+// (a Claude Code that stands there and only says its version: the Agents page offers an account to a program that is there, and to one that is not its installation)
+const STAND_IN = path.join(SCRUB_TMP, 'claude'); fs.writeFileSync(STAND_IN, '#!/bin/sh\necho "2.1.355 (Claude Code)"\n', { mode: 0o755 });
+const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv(process.env), CLAUDE_CMD: STAND_IN, TMPDIR: SCRUB_TMP, ...VNC_ENV, HOME: HUB_HOME, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: 'ignore' });
 // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, `--headless=new`, `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu',
   '--no-sandbox', '--disable-dev-shm-usage', // GH runners: tiny /dev/shm (the client-boot lesson)
@@ -160,24 +162,19 @@ try {
   const waitFor = async (expr, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await evalJs(expr)) return true; await sleep(250); } return evalJs(expr); };
   check('ports panel shows local machine scan', verdictOf(await waitFor(`document.querySelector('.rail-panel-ports .ports-machine') !== null`)));
   check('agents panel renders', verdictOf(await openPanel('agents')));
-  // redesign: roster header has the Add-account menu button, rows carry a ⋯ menu
-  check('agents roster uses redesigned header', verdictOf(await evalJs(`!!document.querySelector('.rail-panel-agents .acct-roster-head .acct-add')`)));
-  // a fresh instance has only each roster's CLI-login row (no ⋯ — there is no account to rename or remove); IF a named
-  // account exists it must carry the ⋯ menu, and NO row may carry the old Test button. The CLI-login rows are DERIVED —
-  // every `__…__` data-id (Claude's __global__, Codex's __codex_global__, an isolated-home harness's __home_global__):
-  // the hand-written two-id list went RED on .330's Antigravity roster (lane mirror-331-reds-chrome)
-  check('named account rows (if any) have overflow menu, none have inline Test', verdictOf(await evalJs(`
-    (() => { const rows = [...document.querySelectorAll('.rail-panel-agents .acct-key-row')].filter((r) => !/^__[a-z_]+__$/.test(r.dataset.id || ''));
-      const noTest = !document.querySelector('.rail-panel-agents .acct-test');
-      const allMenu = rows.every(r => r.querySelector('.acct-menu'));
-      return noTest && allMenu; })()`)));
-  check('CONTROL: a CLI-login row copy given an account id (a named row without ⋯) fails the same rule', verdictOf(await evalJs(`
-    (() => { const r = document.querySelector('.rail-panel-agents .acct-key-row[data-id^="__"]')?.cloneNode(true); if (!r) return false; r.dataset.id = 'acct-control';
-      return ![r].filter((x) => !/^__[a-z_]+__$/.test(x.dataset.id || '')).every((x) => x.querySelector('.acct-menu')); })()`)));
-  // add-account menu opens a context menu
-  await evalJs(`document.querySelector('.rail-panel-agents .acct-add').click()`);
+  // the page made anew (2026-12-30): each program is a card. On a fresh instance, with a Claude Code that stands there and nobody signed in, the one thing to do is its one button; the ways to add an account begin its «…»
+  const MORE = `document.querySelector('.rail-panel-agents [data-program="claude"] button[aria-haspopup="menu"]')`;
+  check('the agents page draws each program as a card: the one that nobody is signed in with has «Sign in» and its «…»', verdictOf(await waitFor(`document.querySelectorAll('.rail-panel-agents [data-program]').length > 1 && !!${MORE} && [...document.querySelectorAll('.rail-panel-agents [data-program="claude"] button')].some((b) => b.textContent.trim() === 'Sign in')`)));
+  // a fresh instance has at most each program's own sign-in as a row (`__global__`, `__codex_global__`, `__home_global__`: every `__…__` data-id is DERIVED, never listed by hand — the two-id list went RED on
+  // .330's Antigravity roster); IF a named account exists its row must carry the «…» menu, and NO row may carry the old Test button. The CONTROL plants such a row without the menu into the page: the same rule turns
+  const rowRule = `(() => { const rows = [...document.querySelectorAll('.rail-panel-agents .acct-key-row')].filter((r) => !/^__[a-z_]+__$/.test(r.dataset.id || ''));
+      return !document.querySelector('.rail-panel-agents .acct-test') && rows.every((r) => r.querySelector('.acct-menu')); })()`;
+  check('named account rows (if any) have the «…» menu, none have inline Test', verdictOf(await evalJs(rowRule)));
+  check('CONTROL: a named row without its «…» in the page fails the same rule', verdictOf(await evalJs(`(() => { const r = document.createElement('div'); r.className = 'acct-key-row'; r.dataset.id = 'acct-control'; document.querySelector('.rail-panel-agents [data-program]').append(r); const said = ${rowRule}; r.remove(); return said === false && ${rowRule}; })()`)));
+  // the «…» opens a menu, and an account can be added from it
+  await evalJs(`${MORE}.click()`);
   await sleep(200);
-  check('add-account opens a menu', verdictOf(await evalJs(`!!document.querySelector('.context-menu')`)));
+  check('its «…» opens a menu, which begins with the way to add an account', verdictOf(await evalJs(`/^Add account/.test(document.querySelector('.context-menu .context-menu-item')?.textContent.trim() || '')`)), await evalJs(`document.querySelector('.context-menu')?.textContent || 'no menu'`));
   await evalJs(`document.querySelector('.context-menu')?.remove()`);
   check('plugins panel renders', verdictOf(await openPanel('plugins')));
 

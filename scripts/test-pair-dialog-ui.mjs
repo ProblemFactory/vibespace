@@ -165,13 +165,15 @@ try {
   // sits at the line's right, and opens there) — the geometry is printed, never judged. The pre-chain row (the whole sentence as
   // the state) is the CONTROL below.
   const SENT_NEVER = /^从未连接 — .+ 生成的命令尚未到达本服务器（还没运行，或设备无法访问 .+）$/;
+  // the state's own words: beside them, in the same line, stands the button «Dial history…» (row B-6631: it stood on the machine's card of Manage agents)
+  const wordsOf = (at) => `(() => { const line = ${at}; if (!line) return ''; const c = line.cloneNode(true); c.querySelectorAll('.mounts-dial-hist').forEach((x) => x.remove()); return c.textContent.trim(); })()`;
   const neverJs = (id) => `(() => { const r = ${rowOf(id)}; const s = r && r.querySelector('.mounts-dial-state'); if (!s) return null;
     const vis = (e) => !!e && (typeof e.checkVisibility !== 'function' || e.checkVisibility()) && e.getClientRects().length > 0 && e.getBoundingClientRect().height > 0;
     const line = s.querySelector(':scope > .need-line'), w = line && line.querySelector(':scope > .need-words'), b = line && line.querySelector(':scope > .need-doors > .need-door');
     const f = s.querySelector(':scope > details.mounts-errline-details'), sm = f && f.querySelector(':scope > summary'), body = f && f.querySelector(':scope > :not(summary)');
     let hit = false; if (vis(body)) { body.scrollIntoView({ block: 'nearest' }); const q = body.getBoundingClientRect(); const e = document.elementFromPoint(q.left + Math.min(q.width / 2, 20), q.top + q.height / 2); hit = !!e && body.contains(e); }
     const box = (e) => { if (!e) return null; const q = e.getBoundingClientRect(); return [Math.round(q.left), Math.round(q.top), Math.round(q.width), Math.round(q.height)].join(','); };
-    return { state: s.dataset.dialState, text: s.textContent, words: w ? w.textContent : null, wordsShown: vis(w), lineText: line ? line.textContent : null,
+    return { state: s.dataset.dialState, text: ${wordsOf('s')}, words: w ? w.textContent : null, wordsShown: vis(w), lineText: line ? line.textContent : null,
       door: b ? { label: b.textContent, door: b.dataset.door || '', shown: vis(b) } : null,
       drawn: { line: box(line), words: box(w), door: box(b), fold: box(f), body: vis(body) ? box(body) : null },
       fold: f ? { open: f.open, summary: sm ? sm.textContent : '', shown: vis(body), hit, said: vis(body) ? body.innerText : '' } : null }; })()`;
@@ -253,7 +255,7 @@ try {
   // it — "the device holds an older command; generate a new one" sent the user round the rotation loop (every Generate
   // retired the command he had just made)
   const mintHhmm = await P.evalJs(`new Date(${(await W.hostRow('uimac')).dial.tokenMintedAt}).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })`); // the words' own clock (dial-address-picker.js hhmm: the DEVICE's locale — L-time)
-  ok(gateOf(await P.evalJs(`(() => { const t = ${rowOf('host-dial-uimac')}.querySelector('.mounts-dial-state').textContent; return t.includes('设备上仍是比 ${mintHhmm} 生成的那条更旧的命令：请在设备上运行那一条（已经找不到了再重新生成）') && !/请重新生成$/.test(t); })()`)) && verdictOf(await P.evalJs(`${rowOf('host-dial-uimac')}.querySelector('.mounts-badge').textContent === '被拒绝'`)), `N-refused: the row names the current command (generated at ${mintHhmm}) and says to run THAT one — never a bare "请重新生成"; the badge reads 被拒绝`, await P.evalJs(`${rowOf('host-dial-uimac')}.querySelector('.mounts-dial-state').textContent`));
+  ok(gateOf(await P.evalJs(`(() => { const t = ${wordsOf(`${rowOf('host-dial-uimac')}.querySelector('.mounts-dial-state')`)}; return t.includes('设备上仍是比 ${mintHhmm} 生成的那条更旧的命令：请在设备上运行那一条（已经找不到了再重新生成）') && !/请重新生成$/.test(t); })()`)) && verdictOf(await P.evalJs(`${rowOf('host-dial-uimac')}.querySelector('.mounts-badge').textContent === '被拒绝'`)), `N-refused: the row names the current command (generated at ${mintHhmm}) and says to run THAT one — never a bare "请重新生成"; the badge reads 被拒绝`, await P.evalJs(`${rowOf('host-dial-uimac')}.querySelector('.mounts-dial-state').textContent`));
   // the machine's chip on Manage agents reads the same state (row B-6631), and its «…» leads to that row
   const way = await rowByAgents(P, 'host-dial-uimac'), chip = `document.querySelector('#agents-dialog-overlay .mach-pick[data-m="host-dial-uimac"]')`;
   ok(way === '' && verdictOf(await P.evalJs(`/^uimac · 最近一次拨号：被拒绝（令牌不匹配）/.test(${chip}?.title || '') && !!${chip}.querySelector('.mach-dot.is-off')`)), 'the machine\'s chip on Manage agents says the same refused state, with the dot of a machine that is not there, and its «…» leads to its row in Remote', way || await P.evalJs(`${chip}?.outerHTML || null`));
@@ -261,7 +263,7 @@ try {
   // the English page says it in English
   const E = await W.openPage({ width: 1280, height: 820, lang: 'en' });
   await openRemote(E);
-  ok(verdictOf(await E.waitFor(`/^Last dial: refused \\(token mismatch\\) at .* — the device still holds a command older than the one generated at .*: run that one on the device \\(or generate a new one if you no longer have it\\)$/.test(${rowOf('host-dial-uimac')}?.querySelector('.mounts-dial-state')?.textContent || '')`, 15000)), 'the English page: "Last dial: refused (token mismatch) at … — the device still holds a command older than the one generated at …: run that one on the device (or generate a new one if you no longer have it)"', await E.evalJs(`${rowOf('host-dial-uimac')}?.querySelector('.mounts-dial-state')?.textContent`));
+  ok(verdictOf(await E.waitFor(`/^Last dial: refused \\(token mismatch\\) at .* — the device still holds a command older than the one generated at .*: run that one on the device \\(or generate a new one if you no longer have it\\)$/.test(${wordsOf(`${rowOf('host-dial-uimac')}?.querySelector('.mounts-dial-state')`)})`, 15000)), 'the English page: "Last dial: refused (token mismatch) at … — the device still holds a command older than the one generated at …: run that one on the device (or generate a new one if you no longer have it)"', await E.evalJs(`${rowOf('host-dial-uimac')}?.querySelector('.mounts-dial-state')?.textContent`));
   // the phone: the sheet at 360 px — radios ≥ 44 px, nothing overflows
   await E.cdp('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 1, mobile: true });
   await sleep(300);

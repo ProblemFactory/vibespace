@@ -238,7 +238,7 @@ const CLI_PRESENCE = {
   'test-exit-access-ui.mjs': { doors: ['renderer'], whyNot: `goes from a machine's chip and its «…» to its row in Remote (scripts/pairing-ui-harness.mjs rowByAgents) and reads the chip's tooltip — ${NO_ROW}` },
   'test-host-stale-dialer-ui.mjs': { doors: ['renderer'], whyNot: `reads the tooltips of the machines' chips (which Node each agent runs) — ${NO_ROW}` },
   'test-pair-dialog-ui.mjs': { doors: ['renderer'], whyNot: `goes from a machine's chip and its «…» to its row in Remote, and reads the chip's tooltip — ${NO_ROW}` },
-  'test-sidebar-rail.mjs': { doors: ['rail'], whyNot: `the rail panel: reads that it renders, the roster head's + and the account rows' ⋯ (acct-key-row) — ${NO_ROW}` },
+  'test-sidebar-rail.mjs': { doors: ['rail'], injects: 'a Claude Code stand-in that only says its version (CLAUDE_CMD): the plus that adds an account stands at a program that is there', mark: /CLAUDE_CMD: STAND_IN/ },
   'test-agents-overview.mjs': { doors: ['renderer', 'rail', 'usage'], whyNot: `the rail panel and the usage popup's Full overview: reads the machine sections, the tabs, the account rows (acct-key-row) and their refresh errors — ${NO_ROW}` },
   'test-agy-pool-pages-chrome.mjs': { doors: ['renderer'], injects: 'the Antigravity CLI shape: the fake agy (scripts/fixtures/antigravity-agy) handed as ANTIGRAVITY_CMD, claude a version-only stand-in (CLAUDE_CMD) — B-4373 unit C\'s pictures read the Antigravity roster under its CLI row', mark: /ANTIGRAVITY_CMD: AGY/ },
   'test-resume-account-chrome.mjs': { doors: ['renderer', 'relogin'], whyNot: `the resume bar's 「重新登录」: reads that Manage agents opened (the rail tab or the modal) and the spied re-login of ITS account — ${NO_ROW}` },
