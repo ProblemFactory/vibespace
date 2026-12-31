@@ -55,7 +55,7 @@ console.log('① EVERY READ WHOSE ERROR NOBODY LOOKS AT');
       'src/server/cli-self-measure.js sweepScratch': 3, 'src/server/draft-pictures.js sweep': 1, 'src/server/handed-sweep.js sweep': 2, 'src/server/incident-wiring.js create': 1,
       'src/server/local-index.js sweep': 1, 'src/server/plugin-install.js create': 4, 'src/server/session-stdout.js sweepTombs': 1, 'src/server/sync-fs-witness-worker.js finishCapture': 1,
       'src/server/usage-pool-engine.js retireSplitNames': 1, 'src/server/vault-files.js shredPath': 1, 'src/server/vault-files.js sweepDecrypt': 1,
-      'src/server/wrapper-files.js sweepAgedFiles': 2, 'src/zst-plain.js prune': 2,
+      'src/server/window-stream-engine.js clean': 1, 'src/server/wrapper-files.js sweepAgedFiles': 2, 'src/zst-plain.js prune': 2,
     },
     'it writes its own bytes again, or a file of its own: nothing that stood there is lost by it': {
       'src/agentd/agentd.js noteAct': 1, 'src/app-system-serve.js syncShims': 1, 'src/design-fs.js writeUser': 1, 'src/desktop-serve.js seedChromiumFrame': 1,
