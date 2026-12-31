@@ -34,7 +34,7 @@ function runViaStarter(bin, args, ms) {
     .then((r) => ({ code: r && r.started !== false && !r.unknown && !r.timedOut && !r.overflow && r.code === 0 ? 0 : ((r && (r.code || r.signal)) || 1), out: String((r && r.stdout) || '') }), () => ({ code: 1, out: '' }));
 }
 const runIndexChild = (bin, args, ms) => new Promise((resolve) => {
-  execFile(bin, args, { env: { PATH: process.env.PATH || '/usr/bin:/bin', LANG: 'C.UTF-8' }, timeout: ms, killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024 }, (e, out) => resolve({ code: e ? (e.code || e.signal || 1) : 0, out: String(out || '') }));
+  execFile(bin, args, { env: { PATH: process.env.PATH || '/usr/bin:/bin', LANG: 'C.UTF-8' }, timeout: ms, killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (e, out) => resolve({ code: e ? (e.code || e.signal || 1) : 0, out: String(out || '') }));
 });
 
 /** The account a row of this machine's own login root names — the create's word for it (accounts.resolveForSpawn:

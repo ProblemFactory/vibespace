@@ -117,7 +117,7 @@ const SAYS = Object.freeze({
 });
 /** a plain `sh`, off the loop, with the environment of a service */
 function runSh(text, timeout) {
-  return new Promise((res, rej) => { require('child_process').execFile('sh', ['-c', text], { timeout, encoding: 'utf8', env: require('./agent-env.js').serviceEnv(process.env) }, (e, out) => (e ? rej(e) : res(out))); });
+  return new Promise((res, rej) => { require('child_process').execFile('sh', ['-c', text], { timeout, encoding: 'utf8', windowsHide: true, env: require('./agent-env.js').serviceEnv(process.env) }, (e, out) => (e ? rej(e) : res(out))); });
 }
 
 module.exports = { LOCKS, WORDS, BOUND_MS, lockHomeFns, lockHomeScript, stepThere, wordOf, shareLocks, heardThere };
