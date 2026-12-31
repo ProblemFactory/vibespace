@@ -126,7 +126,7 @@
   },
   {
    "file": "src/hosts.js",
-   "at": "const road = PF.create({ sh: (script, ms) => this._hostShell(h, RC.remoteCommand(RC.ARGV_SCRIPT, ['sh', '-c', script]), { timeoutMs: ms + 3000, by }) });",
+   "at": "const road = may && PF.create({ sh: (script, ms) => this._hostShell(h, RC.remoteCommand(RC.ARGV_SCRIPT, ['sh', '-c', script]), { timeoutMs: ms + 3000, by }) });",
    "n": 1,
    "cls": "built",
    "asks": "read"

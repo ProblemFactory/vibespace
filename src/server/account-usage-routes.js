@@ -410,7 +410,7 @@ app.post('/api/accounts/import-cli', (req, res) => asAct(res, function* () { res
 // Anthropic login state ON a remote host (subscription OAuth? console key?) —
 // powers the Manage Agents accounts section when a host is selected.
 app.get('/api/hosts/:id/accounts-status', async (req, res) => {
-  const seen = require('./machine-programs.js').current(); if (seen && String(req.query?.last || '') === '1') return seen.look(req, res, 'accounts');   // row B-6631: what it said last, at once
+  const seen = require('./machine-programs.js').current();   // (what it said last goes beside an error; every machine's at once: GET /api/hosts/looks)
   try {
     const r = AT.keepHostCliTail(req.params.id, await hosts.accountsStatus(req.params.id, { by: pressOfReq(req) }));   // B-ee0a: its CLI-key tail is the person's read only
     // Same-account auto-recognition on the HOST side (2.205.0): a host dir

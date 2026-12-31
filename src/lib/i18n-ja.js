@@ -22011,6 +22011,8 @@ export default {
   "The pool “{pool}” has nobody in it then.": "プール「{pool}」にはアカウントがなくなります。",
   "Nothing was taken back: another choice was made since. New conversations of {program} start on “{name}”": "元に戻していません。その後、別の選択がされています。{program} の新しい会話は「{name}」で始まります",
   "Nothing was taken back: another choice was made since. New conversations of {program} start on what each machine is signed in as": "元に戻していません。その後、別の選択がされています。{program} の新しい会話は各マシン自身のサインインで始まります",
+  "not known whether it is installed: “Re-check the programs” asks that machine’s login shell": "インストールされているか不明です。「プログラムを再確認」でそのマシンのログインシェルに尋ねます",
+  "seen {when}: “Re-check the programs” asks that machine’s login shell again": "{when} に確認したものです。「プログラムを再確認」でそのマシンのログインシェルに尋ね直します",
   "the account it ran on was removed, and your default is paid by use — resume it and pick one": "使っていたアカウントは削除され、既定は従量課金です。再開してアカウントを選んでください",
   "{name} (default account, paid by use)": "{name}（既定のアカウント、従量課金）",
   "{name} (paid by use)": "{name}（従量課金）",

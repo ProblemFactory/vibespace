@@ -2404,7 +2404,9 @@ class HostManager {
 
   /** …and WITH EVERY AGENT PROGRAM THERE (row B-6631; `programs` = { names: { <harness>: its word }, force, finder, fronts }: src/program-facts.js), as Manage agents asks: where that machine's login shell finds
    *  each, its version, Antigravity's and OpenCode's too. The machine's own agent answers where it knows the word (`probe-programs`); an older one is asked what it always was, and the hub runs the same
-   *  texts there. What no road could say is left out, never «not installed». `acts`: that machine's agent can update a program, and take it off (`program-act`) */
+   *  texts there: A PAIRED MACHINE'S BY A PERSON'S PRESS ALONE, for a command by itself is what that machine's «Never» forbids and what its «Ask» puts to the person as a card for a minute; the page's own look reads what that older agent says by itself
+   *  (claude, codex), as release 467 did. What no road could say is left out, and one that no shell answered for carries `answer: 'unanswered'` and no `installed`: never «not installed». `acts`: that machine's agent can update a program, and take it off
+   *  (`program-act`) */
   async _programStatus(h, { by, programs }) {
     const PF = require('./program-facts.js'), H = require('./harnesses');
     let info = null; try { const dm = await this.deviceBounded(h.id, 6000, { by }); info = typeof dm.helloInfo === 'function' ? dm.helloInfo() : dm.status().info; } catch { }
@@ -2416,15 +2418,18 @@ class HostManager {
     }
     if (!st) {
       st = await this.backendStatus(h.id, { by, noAgent: !info });
-      const road = PF.create({ sh: (script, ms) => this._hostShell(h, RC.remoteCommand(RC.ARGV_SCRIPT, ['sh', '-c', script]), { timeoutMs: ms + 3000, by }) });
-      rows = await road.look(PF.rowsFor(programs.names, H), { finder: programs.finder !== false }).catch(() => null);
-      if (Array.isArray(programs.fronts) && programs.fronts.length) fronts = await road.fronts(programs.fronts).catch(() => null);
+      const pressed = typeof by === 'string' && by.startsWith('human:'), may = h.transport !== 'dial' || pressed;
+      const road = may && PF.create({ sh: (script, ms) => this._hostShell(h, RC.remoteCommand(RC.ARGV_SCRIPT, ['sh', '-c', script]), { timeoutMs: ms + 3000, by }) });
+      if (may) rows = await road.look(PF.rowsFor(programs.names, H), { finder: programs.finder !== false }).catch(() => null);
+      if (may && Array.isArray(programs.fronts) && programs.fronts.length) fronts = await road.fronts(programs.fronts).catch(() => null);
     }
+    const shellSaid = (id) => { const w = rows && rows[id] && rows[id].where; return !!w && w.answer !== 'unanswered'; };
+    for (const id of ['claude', 'codex']) if (st[id] && st[id].installed === false && !shellSaid(id)) { delete st[id].installed; st[id].answer = 'unanswered'; }   // (an older agent looks on its own PATH, which is not the person's shell's: its «no» is no answer)
     const where = {};
     for (const id of Object.keys(programs.names || {})) {
       const x = rows && rows[id]; if (!x || typeof x !== 'object') continue;
       const w = x.where && typeof x.where === 'object' ? x.where : null, said = !!w && w.answer !== 'unanswered'; if (w) where[id] = w;
-      if (said || (!st[id] && w) || (st[id] && st[id].installed === undefined)) st[id] = { ...(st[id] || {}), installed: !!x.installed, ...(x.version ? { version: String(x.version) } : {}), ...(x.cmdPath ? { cmdPath: x.cmdPath } : {}), ...(x.real ? { real: x.real, dirReal: x.dirReal || null } : {}), ...(x.loggedIn !== undefined ? { loggedIn: x.loggedIn } : {}), ...(w ? { answer: w.answer, shell: w.shell || null } : {}) };
+      if (said || (!st[id] && w) || (st[id] && st[id].installed === undefined)) st[id] = { ...(st[id] || {}), ...(said || x.installed ? { installed: !!x.installed } : {}), ...(x.version ? { version: String(x.version) } : {}), ...(x.cmdPath ? { cmdPath: x.cmdPath } : {}), ...(x.real ? { real: x.real, dirReal: x.dirReal || null } : {}), ...(x.loggedIn !== undefined ? { loggedIn: x.loggedIn } : {}), ...(w ? { answer: w.answer, shell: w.shell || null } : {}) };
     }
     return { ...st, cliWhere: where, ...(fronts ? { fronts } : {}), acts: can('program-act') };
   }

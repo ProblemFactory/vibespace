@@ -344,7 +344,7 @@ export function machineLine({ list, chosen, pick, more, add = null, signal = nul
  *  fit, one chip counts them (the same press) */
 export function machineChips(its, { open, lack = [], label = '', busy = '' }) {
   const box = document.createElement('span'); box.className = 'prog-chips'; box.dataset.n = its.length;
-  const words = (x) => [x.m.name, x.away || x.ver || t('version not read'), x.newer ? t('a newer version is known: {v}', { v: x.newer }) : '', x.signIn ? t('not logged in') : '', x.hook || ''].filter(Boolean).join(' · '), up = (x) => `<em class="is-new">${UI_ICONS.update}</em>`;
+  const words = (x) => [x.m.name, x.away || x.ver || (x.say ? '' : t('version not read')), x.say || '', x.newer ? t('a newer version is known: {v}', { v: x.newer }) : '', x.signIn ? t('not logged in') : '', x.hook || ''].filter(Boolean).join(' · '), up = (x) => `<em class="is-new">${UI_ICONS.update}</em>`;
   for (const x of its) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'prog-chip'; b.dataset.m = x.m.id; b.style.flexShrink = Math.max(0, String(x.m.name).length - 5); b.title = words(x); b.setAttribute('aria-label', words(x)); b.setAttribute('aria-haspopup', 'dialog');
     b.innerHTML = `${x.away ? dotHtml({ up: false }) : ''}<span>${escHtml(x.m.name)}</span>${x.ver || !x.away ? `<small>${escHtml(x.ver || '?')}</small>` : ''}${x.newer ? up(x) : ''}${x.signIn ? `<em>${UI_ICONS.signIn}</em>` : ''}${x.hook ? `<em>${UI_ICONS.layers}</em>` : ''}`; b.onclick = () => open(b); box.append(b);
