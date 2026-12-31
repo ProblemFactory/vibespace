@@ -45,11 +45,12 @@ export const RECORDED = Object.freeze({
   commands: { file: 'commands' },
   'always-rule': { file: 'again', pick: 'alwaysRule' }, 'between-now': { file: 'again', pick: 'betweenNow' }, 'behind-quiet': { file: 'again', pick: 'quiet' }, 'backslash-busy': { file: 'again', pick: 'backslash' },
   'trust-yes': { file: 'folders', pick: 'trust' }, 'trust-again': { file: 'folders', pick: 'trustAgain' }, 'trust-brings': { file: 'folders', pick: 'brings' }, 'trust-and-mode': { file: 'folders', pick: 'both' }, 'trust-and-mode-again': { file: 'folders', pick: 'bothAgain' }, 'mode-no': { file: 'folders', pick: 'modeNo' },
+  letters: { file: 'letters', pick: 'paragraphs' }, 'letters-none': { file: 'letters', pick: 'paragraphsNone' }, 'letters-wrapper': { file: 'letters', pick: 'paragraphsWrapper' }, 'letters-marks': { file: 'letters', pick: 'marks' }, 'letters-tool': { file: 'letters', pick: 'tool' }, 'letters-stop': { file: 'letters', pick: 'stopped' }, 'letters-broken': { file: 'letters', pick: 'broken' }, 'letters-late': { file: 'letters', pick: 'late' },   // what stands of a reply while it is written, and in the call for a finished line
 });
-/** ASKED FOR AND NOT RECORDED YET, in the order they are to be played: the stand-in plays them to their end and refuses by name what nobody has shown it; how the program answers is what the recording will say. Then its row moves up into RECORDED */
+/** ASKED FOR AND NOT RECORDED YET, in the order they are to be played: the stand-in plays them to their end and refuses by name what nobody has shown it; how the program answers is what the recording will say. Then its row moves up into RECORDED.
+ *  The three that stand here now were played on 2026-12-31 and stay: they are measures (their numbers: docs/kb-file-structure.md «A REPLY WHILE IT IS WRITTEN»), with fewer lines on the stand-in */
 export const WANTED = Object.freeze({
-  letters: { file: 'letters', pick: 'paragraphs' }, 'letters-none': { file: 'letters', pick: 'paragraphsNone' }, 'letters-wrapper': { file: 'letters', pick: 'paragraphsWrapper' }, 'letters-long': { file: 'letters', pick: 'reply' }, 'letters-long-none': { file: 'letters', pick: 'replyNone' }, 'letters-long-wrapper': { file: 'letters', pick: 'replyWrapper' },
-  'letters-marks': { file: 'letters', pick: 'marks' }, 'letters-tool': { file: 'letters', pick: 'tool' }, 'letters-stop': { file: 'letters', pick: 'stopped' }, 'letters-broken': { file: 'letters', pick: 'broken' }, 'letters-late': { file: 'letters', pick: 'late' },
+  'letters-long': { file: 'letters', pick: 'reply' }, 'letters-long-none': { file: 'letters', pick: 'replyNone' }, 'letters-long-wrapper': { file: 'letters', pick: 'replyWrapper' },
 });
 /** the second lot, asked for by name: played by two suites of its own (test-interactive-more, -more-wrapped) */
 export const MORE = Object.freeze(Object.keys(RECORDED).filter((n) => ['opened', 'pieces', 'leaving', 'lists', 'stop', 'waiting', 'errors', 'answers', 'commands', 'again', 'folders', 'letters'].includes(RECORDED[n].file)));

@@ -526,7 +526,7 @@ export function runFake({ argv = process.argv.slice(2), env = process.env, stdin
     const body = JSON.stringify({ model: MODEL, max_tokens: 1000, stream: true, ...(S.mode === 'plan' && !agent.id ? { system: [{ type: 'text', text: `plan file: ${PLAN}` }] } : {}), tools: (agent.id ? SIDE_TOOLS : MAIN_TOOLS).map((name) => ({ name, input_schema: { type: 'object' } })), messages: agent.messages });
     return new Promise((resolve, reject) => {
       const blocks = t.blocks = []; let msg = { id: '' }, stop = null, buf = '', cur = null, over = false;
-      const end = (f, v) => { if (over) return; over = true; side.requests--; delete side.reading[msg.id]; touched(); t.req = null; f(v); };
+      const end = (f, v) => { if (over) return; over = true; for (const b of blocks) if (b.item) { if (f === reject && !t.cut) b.item.breaks(b.text); else if (f === resolve) b.item.over(); } side.requests--; delete side.reading[msg.id]; touched(); t.req = null; f(v); };
       side.requests++; touched();
       const req = http.request(new URL('/v1/messages?beta=true', env.ANTHROPIC_BASE_URL), { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), authorization: `Bearer ${env.ANTHROPIC_AUTH_TOKEN || ''}`, 'anthropic-version': '2023-06-01' } }, (res) => {
         res.setEncoding('utf8');
@@ -541,12 +541,12 @@ export function runFake({ argv = process.argv.slice(2), env = process.env, stdin
       function event(o) {
         if (over) return;
         if (o.type === 'message_start') msg = o.message;
-        else if (o.type === 'content_block_start') { cur = { ...o.content_block, json: '' }; blocks.push(cur); if (cur.type === 'text') cur.item = agent.id ? null : textItem(msg.id, t); else if (cur.type === 'thinking') cur.since = Date.now(); }
+        else if (o.type === 'content_block_start') { if (cur && cur.item) cur.item.over(); cur = { ...o.content_block, json: '' }; blocks.push(cur); if (cur.type === 'text') cur.item = agent.id ? null : textItem(msg.id, t); else if (cur.type === 'thinking') cur.since = Date.now(); }
         else if (o.type === 'content_block_delta') { const d = o.delta; if (d.type === 'text_delta') { cur.text += d.text; if (cur.item) cur.item.grow(cur.text, false); } else if (d.type === 'input_json_delta') cur.json += d.partial_json; else if (d.type === 'thinking_delta') cur.thinking += d.thinking; }
         else if (o.type === 'content_block_stop') {
           if (cur.type === 'text' && cur.item) cur.item.grow(cur.text, true);
           else if (cur.type === 'thinking' && !agent.id && Date.now() - cur.since >= 500) settledRows([`Thought for ${Math.max(1, Math.round((Date.now() - cur.since) / 1000))}s (ctrl+o to expand)`]);
-        } else if (o.type === 'message_delta') stop = o.delta.stop_reason;
+        } else if (o.type === 'message_delta') { stop = o.delta.stop_reason; if (cur && cur.item) cur.item.over(); }
       }
     });
   }
@@ -554,23 +554,28 @@ export function runFake({ argv = process.argv.slice(2), env = process.env, stdin
   async function askOn(agent, t) {
     let unending = false;
     for (let n = 1; ; n++) {
-      let w; try { return await ask(agent, t); } catch (e) { w = e && e.wall; if (!w || !(w.status === 401 || w.status >= 500)) throw e; }
+      let w; try { return await ask(agent, t); } catch (e) { w = e && e.wall; if (!w || !(w.status === 401 || w.status >= 500 || w.message === 'the reply broke off')) throw e; }
       if (n > 10) unmeasured('a fault behind the tenth try'); if (w.status > 500) assumed(`the words of a fault ${w.status}`); if (n > 10) throw { wall: w };
       if (n === F.lastTry) unending = true; const ms = Math.min(500 * 2 ** (n - 1), 32000) * 1.25; if (!agent.id) { S.status = `${w.status === 401 ? `401 ${w.message}` : 'API error'} · retrying in ${Math.ceil(ms / 1000)}s · attempt ${n}/10`; paint(); }
-      await new Promise((go, no) => { const stop = unending ? () => { } : later(ms * (F.tries || 1), () => { t.req = null; go(); }, { counted: false }); t.req = { destroy: () => { assumed('Esc while a fault is tried again'); stop(); t.req = null; no(CUT); } }; });
+      await new Promise((go, no) => { const stop = unending ? () => { } : later(ms * (F.tries || 1), () => { t.req = null; if (!agent.id) { S.status = verb + '…'; paint(); } go(); }, { counted: false }); t.req = { destroy: () => { assumed('Esc while a fault is tried again'); stop(); t.req = null; no(CUT); } }; });
     }
   }
-  /** a reply's text on the screen: nothing before its first whole line; then, with motion allowed, whole words of the open line */
+  /** A REPLY'S TEXT ON THE SCREEN goes one of two ways (recorded 2026-12-31: letters, letters-none, -late, -broken). Nobody asks for the call that hands over each finished line: whole words of the open line stand as they come, before its first
+   *  whole line as well (with motion reduced: whole lines). Somebody asks: a line stands once its call is answered, and not a word of one before that; the end of the turn waits for no answer (whether a line whose answer comes behind it stands
+   *  then, no recording says: it does here). The last piece goes out as the next part of the reply begins, or the reply ends. A reply that breaks off: what had come of the open line goes out as its last piece, and all of it is gone from the screen */
   function textItem(messageId, t) {
-    const it = { shown: null, rows: () => (it.shown === null ? [] : plainOf(it.shown).flatMap((l, i) => wrapRows((i ? '' : 'claude: ') + l, COLS))) }; let told = 0, index = 0;
+    const it = { shown: null, rows: () => (it.shown === null ? [] : plainOf(it.shown).flatMap((l, i) => wrapRows((i ? '' : 'claude: ') + l, COLS))) }, asks = (HOOKS.MessageDisplay || []).length > 0; let told = 0, index = 0, left = null, whole = false, gone = false;
     S.items.push(it);
-    it.grow = (text, whole) => {
-      const nl = text.lastIndexOf('\n'), at = whole ? text.length : nl < 0 ? -1 : reduced ? nl : Math.max(nl, text.search(/\s\S*$/));
-      if (whole || nl + 1 > told) { const upTo = whole ? text.length : nl + 1; hook('MessageDisplay', { turn_id: t.id, message_id: messageId, index: index++, final: whole, delta: text.slice(told, upTo) }, { shown: false }); told = upTo; }
-      if (at < 0) return;
-      if (whole && /(?:^|[\s(])[*_][^\s*_]|\[[^\]\n]+\]\(|^\s*>|~~/m.test(text.replace(/```[\s\S]*?```/g, ''))) unmeasured('a mark of a reply that no recording holds');
-      it.shown = text.slice(0, at); t.spoke = true; it.done = whole; S.status = whole ? verb + '…' : ''; paint();
+    const stands = (text, all, line) => { if (gone || (it.shown !== null && text.length < it.shown.length)) return; it.shown = text; t.spoke = true; it.done = all; if (line && !whole) S.status = ''; paint(); };   // (`line`: a whole one is there; until then the word that it works stands below)
+    const tells = (text, upTo, final) => { const delta = text.slice(told, upTo), up = text.slice(0, final ? upTo : upTo - 1); told = upTo; hook('MessageDisplay', { turn_id: t.id, message_id: messageId, index: index++, final, delta }, { shown: false }).then(() => { if (asks) stands(up, final, true); }); };
+    it.grow = (text, all) => {
+      const nl = text.lastIndexOf('\n'); if (all) { whole = true; left = text; S.status = verb + '…'; } else if (nl + 1 > told) tells(text, nl + 1, false);
+      if (all && /(?:^|[\s(])[*_][^\s*_]|\[[^\]\n]+\]\(|^\s*>|~~/m.test(text.replace(/```[\s\S]*?```/g, ''))) unmeasured('a mark of a reply that no recording holds');
+      if (asks) { if (all) paint(); return; }
+      const at = all ? text.length : reduced ? nl : Math.max(nl, text.search(/\s\S*$/)); if (at >= 0) stands(text.slice(0, at), all, nl >= 0);
     };
+    it.over = () => { if (left === null) return; const text = left; left = null; tells(text, text.length, true); };
+    it.breaks = (text) => { gone = true; if (!whole || left !== null) tells(text, text.length, true); left = null; S.items = S.items.filter((i) => i !== it); };
     return it;
   }
 
