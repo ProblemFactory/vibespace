@@ -122,6 +122,7 @@ const ROWS = Object.freeze([
 
   // ── what only an agent with no record's id makes: named here so that no place of theirs is without a row ──
   stays('agent-notice', notice('compact', 'resume-ended', 'agy-step-error'), NO_IDS_WHY, null, { only: 'no-ids' }),
+  stays('agent-lines-missing', notice('own-lines'), "VibeSpace's own word where records of such an agent are in no file, or stand above what an opening reads: no transcript holds it", null, { only: 'no-ids' }),
   stays('agent-line', plain, NO_IDS_WHY, null, { only: 'no-ids' }),
   stays('agent-mode-table', says('mode-table-missing'), "the wrapper's own word at the conversation's start (its table of permission modes could not be loaded): no transcript holds it", 500, { only: 'no-ids' }),
 ]);
