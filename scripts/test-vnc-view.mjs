@@ -154,7 +154,9 @@ console.log('§3 the component under a fake DOM + fake RFB — the retired windo
   ok(container.style.zoom === V.COUNTER_ZOOM && container.style.cssText === 'display:flex;flex-direction:column;height:100%;background:#000', 'the container is counter-zoomed and styled exactly as before');
   const [bar, mount] = container.children;
   ok(bar.className === 'desktop-bar' && mount.style.cssText === 'flex:1;min-height:0;position:relative;overflow:hidden', 'bar + mount are the retired elements');
-  const [status, pasteBtn, reBtn] = bar.children;
+  const [status, reBtn, copyChip, copyHint, pasteBtn] = bar.children;
+  // WHAT COMES AND GOES STANDS LEFT OF WHAT STAYS: a control a window type adds and Paste keep their places when Reconnect, the copied chip or its hint appears; only the status text, left of them all, gives room
+  { const more = document.createElement('button'); view.addControl(more); const at = [...bar.children], stays = [more, pasteBtn].map((x) => at.indexOf(x)), comes = [reBtn, copyChip, copyHint].map((x) => at.indexOf(x)); ok(at[0] === status && /desktop-copied-chip/.test(copyChip.className) && /desktop-copy-hint/.test(copyHint.className) && comes.every((i) => i > 0 && stays.every((j) => i < j)), 'Reconnect, the copied chip and its hint stand left of the window\'s own controls and of Paste: none of these moves when one of those appears', { stays, comes }); bar.removeChild ? bar.removeChild(more) : more.remove(); }
   ok(status.className === 'desktop-status' && status.textContent === 'Connecting…' && pasteBtn.textContent === 'Paste' && pasteBtn.title === 'Send your clipboard text into the desktop' && reBtn.textContent === 'Reconnect' && verdictOf(reBtn.style.cssText.includes('display:none')), 'initial chrome: "Connecting…", Paste (with its title), a hidden Reconnect');
   await view.connect();
   ok(status.textContent === 'no VNC server installed (Xtigervnc/Xvnc not on PATH)' && status.style.color === 'var(--red, #e55)' && reBtn.style.display === '', 'gate failure: the SERVER\'s own error text, red, Reconnect shown (the retired `st?.error || …` branch)');
@@ -202,7 +204,7 @@ console.log('§4 the app window\'s options: autoReconnect ladder, labels, addCon
   const view = V.createVncView(host, { url: 'wss://vibe.example/api/desktop/da-1/stream', labels: { starting: 'Starting application…', unavailable: 'Desktop app unavailable' }, autoReconnect: true, loadRFB });
   const bar = host.children[0].children[0];
   const chip = new El('span'); view.addControl(chip);
-  ok(bar.children.indexOf(chip) === 1 && bar.children[2].textContent === 'Paste', 'addControl inserts window-type chrome between the status and Paste');
+  { const at = [...bar.children].indexOf(chip); ok(at > 0 && bar.children[at + 1].textContent === 'Paste', 'addControl inserts window-type chrome right before Paste, behind the status and all that comes and goes'); }
   await view.connect();
   ok(FakeRFB.instances.length === 1, 'no gate ⇒ straight to the RFB');
   FakeRFB.instances[0].emit('connect');
@@ -453,7 +455,7 @@ console.log('§9 lane desktop-keepalive K2/K3 (userW inc-muoshmqn-dect: two Past
   await vq.connect(); const rq = FakeRFB.instances[0]; rq.emit('connect');
   rq.emit('disconnect', { clean: false });
   ok(rq.disconnected === 0, 'K2: the dead RFB is never disconnect()ed again (noVNC\'s "Tried changing state of a disconnected RFB object" ×3 in his console)');
-  const pq = vq.bar.children[1];
+  const pasteOf = (b) => [...b.children].find((c) => /\bdesktop-paste\b/.test(c.className)), pq = pasteOf(vq.bar);
   await pq.onclick();
   const rq2 = FakeRFB.instances[FakeRFB.instances.length - 1];
   ok(gateOf(toastTexts().some((x) => /reconnecting — your text is pasted when it is back/.test(x))) && rq2 !== rq && vq.state !== 'connected', 'K2: the press is said and re-asks the stream at once (a press is intent)', toastTexts());
@@ -480,7 +482,7 @@ console.log('§9 lane desktop-keepalive K2/K3 (userW inc-muoshmqn-dect: two Past
   toasts.length = 0; FakeRFB.instances.length = 0;
   const vw = V.createVncView(host(), { url: 'ws://x/api/vnc', loadRFB });
   await vw.connect(); const rw = FakeRFB.instances[0]; rw.emit('connect'); rw.viewOnly = true;
-  await vw.bar.children[1].onclick();
+  await [...vw.bar.children].find((c) => /\bdesktop-paste\b/.test(c.className)).onclick();
   ok(rw.pasted.length === 0 && gateOf(toastTexts().some((x) => /This pane is watching — press Resume here/.test(x))) && !toastTexts().some((x) => /Clipboard sent/.test(x)), 'K2: a watching (view-only) pane says so instead of "Clipboard sent"', toastTexts());
   vw.dispose();
   // ── K3: the bar counts the ladder and words the bridge's close ──

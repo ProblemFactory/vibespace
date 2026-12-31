@@ -775,8 +775,8 @@ console.log('§3 the view under the fake DOM (xpra-view.js): both clipboard bran
   const pe = ime.fire('paste', { clipboardData: { getData: (t) => (t === 'text/plain' ? 'from the paste event' : '') } });
   ok(gateOf(pe.prevented) && str(wk.sent('clipboard-token')[0][7]) === 'from the paste event' && verdictOf(toastTexts().some((x) => /Pasted into the application/.test(x))), 'a paste event: prevented, its text sent as a token, a toast');
   // the Paste chip on plain http cannot read the clipboard: the shell's PASTE BOX (a textarea whose native paste works on plain http and on a touch screen)
-  const pasteBtnA = A.view.container.children[0].children[1]; // bar: [status, pasteBtn, reBtn, copy chip] — the shell's pasteBtn
-  ok(pasteBtnA.textContent === 'Paste' && !A.view.pasteOpen, 'the bar\'s second child is the shell\'s Paste (the copy chip sits after Reconnect, so addControl keeps its slots)');
+  const pasteOf = (bar) => bar.children.find((c) => /\bdesktop-paste\b/.test(c.className)), pasteBtnA = pasteOf(A.view.container.children[0]); // the shell's Paste, by its name
+  ok(pasteBtnA.textContent === 'Paste' && !A.view.pasteOpen, 'the bar holds the shell\'s Paste');
   await pasteBtnA.onclick();
   const boxA = A.view.container.children.find((c) => c.className === 'vnc-paste-box');
   ok(gateOf(A.view.pasteOpen) && gateOf(boxA) && gateOf(/not served over HTTPS/.test(boxA.children[0].textContent)) && boxA.children[1].tagName === 'textarea' && boxA.children[1].focused === 1 && A.view.container.children.indexOf(boxA) === 1, 'the Paste chip on plain http opens the paste box (under the bar, above the picture) naming HTTPS as the reason, its textarea focused — never a silent no-op', boxA && boxA.children[0].textContent);
@@ -848,13 +848,13 @@ console.log('§3 the view under the fake DOM (xpra-view.js): both clipboard bran
   await sleep(0);
   ok(B.view.chip.style.display === '' && B.view.chipText === 'refused copy', 'a refused API write falls to the chip (honest, never silent)');
   wkB.posted.length = 0;
-  const pasteBtnB = B.host.children[0].children[0].children[1];
+  const pasteBtnB = pasteOf(B.host.children[0].children[0]);
   await pasteBtnB.onclick();
   ok(str(wkB.sent('clipboard-token')[0][7]) === 'read from the api' && !B.view.pasteOpen, 'the Paste chip on a secure context reads the API and sends the text (no box)');
   const clipB = { writeText: async () => {}, readText: async () => { const e = new Error('Read permission denied.'); e.name = 'NotAllowedError'; throw e; } };
   const Bd = mk({ secure: true, clipboardApi: clipB });
   toasts.length = 0;
-  await Bd.host.children[0].children[0].children[1].onclick();
+  await pasteOf(Bd.host.children[0].children[0]).onclick();
   ok(!Bd.view.pasteOpen && verdictOf(toastTexts().some((x) => /The application is not connected/.test(x))), 'Paste before the session is up: "The application is not connected", no box (never pressed into a dead view)');
   const paneBd = Bd.host.children[0].children[1].children[0];
   paneBd.clientWidth = 300; paneBd.clientHeight = 200;
@@ -862,7 +862,7 @@ console.log('§3 the view under the fake DOM (xpra-view.js): both clipboard bran
   const wkBd = await until(() => FakeWorker.instances[FakeWorker.instances.length - 1]);
   await until(() => wkBd.sent('hello').length);
   wkBd.feed(['hello', { 'packet-types': [] }]);
-  await Bd.host.children[0].children[0].children[1].onclick();
+  await pasteOf(Bd.host.children[0].children[0]).onclick();
   const boxBd = Bd.view.container.children.find((c) => c.className === 'vnc-paste-box');
   ok(gateOf(Bd.view.pasteOpen) && gateOf(boxBd) && verdictOf(/refused clipboard access/.test(boxBd.children[0].textContent)), 'a secure page whose browser refuses the read (permission) opens the box with the permission sentence', boxBd && boxBd.children[0].textContent);
   Bd.view.dispose();

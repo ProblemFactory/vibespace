@@ -173,7 +173,7 @@ export function createPictureShell(host, { labels = {}, autoReconnect = false, o
   reBtn.className = 'file-tool-btn';
   reBtn.style.cssText = 'width:auto;padding:0 8px;font-size:10px;display:none';
   reBtn.textContent = t('Reconnect');
-  // the copy chip sits AFTER Reconnect so `addControl` (before Paste) keeps its slots; hidden until a copy needs a click
+  // hidden until a copy needs a click
   const copyChip = document.createElement('button');
   copyChip.className = 'file-tool-btn desktop-copied-chip';
   copyChip.style.cssText = 'width:auto;padding:0 8px;font-size:10px';
@@ -200,7 +200,9 @@ export function createPictureShell(host, { labels = {}, autoReconnect = false, o
   hintClose.innerHTML = UI_ICONS.close;
   hintClose.onclick = () => { copyHint.style.display = 'none'; };
   copyHint.append(hintText, hintLink, hintClose);
-  bar.append(status, pasteBtn, reBtn, copyChip, copyHint);
+  // WHAT COMES AND GOES STANDS LEFT OF WHAT STAYS: the status text alone gives and takes room, so whatever appears to the right of the ⋯ and of Paste pushed them 71 px to the left, twice a round while the
+  // stream reconnects, and a press meant for the ⋯ met Reconnect
+  bar.append(status, reBtn, copyChip, copyHint, pasteBtn);
 
   const mount = document.createElement('div');
   mount.style.cssText = 'flex:1;min-height:0;position:relative;overflow:hidden';
@@ -249,7 +251,7 @@ export function createPictureShell(host, { labels = {}, autoReconnect = false, o
   const setCloseWords = (w) => { lastCloseWords = String(w || ''); };
   const want = () => { wanted = true; clearTimeout(retryTimer); };
   const unwant = () => { wanted = false; clearTimeout(retryTimer); };
-  /** Extra chrome a window type wants in the bar (inserted before Paste). */
+  /** Extra chrome a window type wants in the bar (inserted before Paste, behind all that comes and goes). */
   const addControl = (el) => { bar.insertBefore(el, pasteBtn); return el; };
   const focusView = () => { try { focus?.(); } catch {} };
 
