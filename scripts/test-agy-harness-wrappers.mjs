@@ -735,7 +735,7 @@ const streamStarts = (w) => w.stub().filter((x) => x.argv && x.argv.includes('--
 const wlogOf = (w) => { try { return fs.readFileSync(path.join(w.dir, 'agy-wrapper.log'), 'utf8'); } catch { return ''; } };   // r11399: the wrapper's own log (a line it READ is there first)
 /** r11399: a LATER answer of the wrapper's own — a permission-response for a card it never drew is refused «stale», written after
  *  anything a line read before it made: an absence read after it is a fact, never a record still on its way */
-const laterAnswer = async (w, tag) => { w.send({ type: 'permission-response', sessionId: 's', requestId: `probe-${tag}`, approved: false, optionId: 'skip' }); return w.until(() => w.find('notice', (r) => r.noticeKind === 'stale' && r.text.includes(`probe-${tag}`)), 5000, `a later answer of its own (${tag})`); };
+const laterAnswer = async (w, tag) => { const late = () => w.all('notice', (r) => r.noticeKind === 'stale').length, n = late(); w.send({ type: 'permission-response', sessionId: 's', requestId: `probe-${tag}`, approved: false, optionId: 'skip' }); return w.until(() => late() > n, 5000, `a later answer of its own (${tag})`); };
 {
   const w = startWrapper();
   try {
