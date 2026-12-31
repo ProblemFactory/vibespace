@@ -335,6 +335,7 @@ export const EXCUSES = {
   'menu:chat-input:constructor>uploadBtn.onclick': 'the desk composer\'s upload menu — on a phone the composer\'s row is rebuilt around its «+» sheet and this button leaves the page',
   'menu:desktop-window:openDesktop>sayOlder>more.onclick': 'the ⋯ of a Desktop that an earlier version of VibeSpace started: one sentence and no row to press — drawn only for such a Desktop, and the seeded hub has none',
   'menu:chat-said:saidIn>(cb of btn)': 'whom to stop, of a team in which several work at once (row B-5418) — the seeded hub has no team; the one menu of utils.js, whose fit the other rows measure',
+  'menu:sidebar-team:installSidebarTeam>proto._teamBlock>toWaits': 'which of them, where several of a team wait for the person (row B-5418) — the seeded hub has no team; the one menu of utils.js, under the mark that was pressed',
   'menu:team-among:amongOf>said>e.oncontextmenu': 'a message between two of a team, by a long press (row B-5418) — the seeded hub has no team; its first act stands on the message as a press too, and the menu is the one of utils.js',
   'menu:inbox-window:openInboxWindow>act': 'the For-you card\'s ⋯ — drawn only for an app-install card (inbox-window-layout.js cardActs); the seeded ask has none',
   'dialog:window-share-dialog': 'needs a desktop app window — its reach is asked of the desktop apps engine, which the scratch hub does not run',
