@@ -1471,7 +1471,8 @@ console.log('— C2: the page\'s view-shown word');
 console.log('— ⑨ what is left of a wait: said each second where it is seen, and at once as it is shown');
 {
   /** a chat with one waiting card (or none), its second struck three times: hidden, shown, and once more in the same second */
-  const ticks = (proto, { waits = true } = {}) => {
+  const ticks = (proto, { waits = true } = {}) => { const real = Date.now, at = real(); Date.now = () => at; try { return struck(proto, waits); } finally { Date.now = real; } };   // (one moment for all of it: the seconds left are rounded, and two looks a millisecond apart may say two of them)
+  const struck = (proto, waits) => {
     let asked = 0, written = 0; const el = { dataset: { sleepUntil: String(Date.now() + 90_500) }, _t: 'as it was drawn', get textContent() { return this._t; }, set textContent(x) { written++; this._t = x; } };
     const box = { querySelector: () => { asked++; return waits ? el : null; }, querySelectorAll: (sel) => { asked++; return waits && sel.includes('data-sleep-until') ? [el] : []; } }, v = mkView({ proto }); v._container = box; v._applySuspend(true);
     v._sayTicking(); const hidden = [asked, written]; v._applySuspend(false); const shown = [asked, written, el._t !== 'as it was drawn']; v._sayTicking(); return { hidden, shown, again: written - shown[1] };
