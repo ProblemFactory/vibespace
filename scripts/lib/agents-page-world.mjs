@@ -1,6 +1,7 @@
 // A REAL SCRATCH HUB WITH A HEAVY USER'S ACCOUNTS (row B-6631): the contents of the accepted sample (scripts/fixtures/agents-page-plant.js), laid into the hub's own stores by the hub's own routes; three computers of one kind (the hub's own and
 // two that are played by this tree's device agent), each with a home, a login shell and stand-in programs of its own (scripts/fixtures/agents-page-programs.cjs, agents-page-chat.cjs). No agent program is started, no vendor is asked: a preload in
-// the hub, the machines' agents and every stand-in refuses each address that is not this computer's and writes it down (agents-page-fence.cjs; `beyond()`). Used by scripts/test-agents-page-chrome.mjs.
+// the hub, the machines' agents and every stand-in refuses each address that is not this computer's and writes it down (agents-page-fence.cjs; `beyond()`). THE HUB RUNS ON A NODE OF THE STAND'S OWN: it looks for copies of a program beside the node that
+// runs it, and beside the real one lies whatever this person has installed: that copy stood in the page's list, with its path, and one press would have taken it off. Used by scripts/test-agents-page-chrome.mjs.
 //   stand(name, { claude, flags, env, log }) → X: { W (scripts/pairing-ui-harness.mjs), D, P (the sample), ids (the sample's id → the hub's), api, until, data, knobs, ran, beyond, mini, gpu, converse, hands, end }
 //   X.hands({ width, height, theme, side, phone }) → a page and what a person does on it: rows, cards, menus, presses at their place, what stands written
 import fs from 'node:fs';
@@ -40,7 +41,7 @@ export async function stand(name, { claude = '2.1.335', flags = [], env = {}, lo
   let W = null; const kids = [];
   process.on('exit', () => { for (const c of kids) { try { c.kill('SIGCONT'); } catch { } } try { if (W) endDaemonsAndWait(W.devDir); } catch { } });
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
-  const P = sample(), now = Date.now(), H = 36e5, D1 = 864e5, ids = {}; W = await bootWorld(name, { flags: [MOUSE, ...flags], env: { ...fence, SHELL: hub.shell, PATH: HUBPATH, VS_NO_REAL_CLI: '1', NO_AUTO_UPDATE: '1', LANG: 'C.UTF-8', VIBESPACE_FORCE_AGENT_HOOKS: '1', VS_MADE_UP_NAME: '工作站', ...hub.cmds, ...env }, before: (wt) => {
+  const P = sample(), now = Date.now(), H = 36e5, D1 = 864e5, ids = {}; W = await bootWorld(name, { node: NODE, flags: [MOUSE, ...flags], env: { ...fence, SHELL: hub.shell, PATH: HUBPATH, VS_NO_REAL_CLI: '1', NO_AUTO_UPDATE: '1', LANG: 'C.UTF-8', VIBESPACE_FORCE_AGENT_HOOKS: '1', VS_MADE_UP_NAME: '工作站', ...hub.cmds, ...env }, before: (wt) => {
     require('esbuild').buildSync({ entryPoints: [path.join(REPO, 'src/agentd/attach-cli.js')], bundle: true, platform: 'node', outfile: path.join(wt, 'data/bin/vibespace-agentd-attach.js'), logLevel: 'error' });
     const c = path.join(wt, 'data/usage-cache'); fs.mkdirSync(c, { recursive: true }); const { name: _n, ...u } = P.usage.hosts['h-mini']; fs.writeFileSync(path.join(c, 'host-host-dial-mini.json'), J(u)); } });
   fs.copyFileSync(path.join(FIX, 'agents-page-chat.cjs'), path.join(D, 'chat'));   // the conversation's stand-in, for the program that an account's start finds
@@ -128,12 +129,13 @@ async function hands(X, { width = 1440, height = 1000, theme = null, side = null
   Q.IN = (row, sel) => `(${row})?.querySelector(${J(sel)})`; Q.CARD = (k) => `${seen(`.prog-card[data-program="${k}"]`)}[0]`; Q.PAGE = `${seen('.agents-dialog-body')}[0]`;
   Q.ITEM = (w) => `${seen('.context-menu .context-menu-item, .context-menu [role=menuitem]')}.filter((e) => e.textContent.includes(${J(w)})).at(-1)`;
   Q.BTN = (w) => `${seen('button, .dialog [role=button]')}.filter((e) => e.textContent.trim().replace(/\\s+/g, ' ')${w instanceof RegExp ? `.search(${w}) >= 0` : ` === ${J(w)}`} && !e.closest('.taskbar')).at(-1)`;
-  // (the page draws itself anew when the hub says that something changed: a target that left the page before the press was MADE is looked for again; a press that was made is never made twice)
+  // (the page draws itself anew when the hub says that something changed: a target that left the page before the press was MADE is looked for again; a press that was made is never made twice. The new block takes the place of the old one in one
+  // step, so a press made in that moment lands on the very same control of the new one: that is a press that was made)
   Q.press = async (sel, ms = 6000) => {
     const at = `(() => { try { return ${sel}; } catch { return null; } })()`;   // (its card may be away for that moment too)
     for (const t = Date.now(); ;) {
-      await P.waitFor(`!!${at}`, 5000).catch(() => { }); await ev(`(${at}?.scrollIntoView?.({ block: 'center' }), 1)`); if (await P.realClick(`(${at})`, ms)) break;
-      const g = P.realClick.lastGiveUp || {}; if (g.made || Date.now() - t > 2 * ms) throw new Error(`not pressed: ${sel.slice(0, 220)} · ${J(g.why || '')}`); await sleep(300);
+      await P.waitFor(`!!${at}`, 5000).catch(() => { }); await ev(`(window.__downs || (window.__downs = 1, document.addEventListener('pointerdown', (e) => { window.__downOn = e.target; }, true)), ${at}?.scrollIntoView?.({ block: 'center' }), 1)`); if (await P.realClick(`(${at})`, ms)) break;
+      const g = P.realClick.lastGiveUp || {}; if (g.made && await ev(`(() => { const e = ${at}, d = window.__downOn; return !!e && !!d && (e === d || e.contains(d)); })()`)) break; if (g.made || Date.now() - t > 2 * ms) throw new Error(`not pressed: ${sel.slice(0, 220)} · ${J(g.why || '')}`); await sleep(300);
     }
     await sleep(250); return true;
   };

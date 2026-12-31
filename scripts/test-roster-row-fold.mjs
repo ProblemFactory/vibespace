@@ -160,7 +160,7 @@ try {
 // ── ③ the CLI-presence census ──
 console.log('③ every door into Manage Agents\' CLI rows is named from the product; every suite that boots a hub and reaches one injects the CLI shape — or says why its verdict cannot depend on it');
 // test-architecture §57's spelling of «boots a hub»
-const SPAWN_HUB = /\b(?:spawn|fork)\(\s*(?:(?:process\.execPath|'node'|"node")\s*,\s*\[[^\]]*?|[A-Za-z_$][\w$.]*\s*,\s*\[[^\]]*?(?:process\.execPath|'node'|"node")\s*,[^\]]*?)(?:['"`]server\.js['"`]|path\.join\([^)]*?['"`]server\.js['"`]\s*\))\s*\]/;
+const SPAWN_HUB = /\b(?:spawn|fork)\(\s*(?:(?:process\.execPath|nodeBin|'node'|"node")\s*,\s*\[[^\]]*?|[A-Za-z_$][\w$.]*\s*,\s*\[[^\]]*?(?:process\.execPath|'node'|"node")\s*,[^\]]*?)(?:['"`]server\.js['"`]|path\.join\([^)]*?['"`]server\.js['"`]\s*\))\s*\]/;
 const RENDERER = 'src/lib/manage-agents.js';
 // a CALL of the renderer (`x._showAgentsDialog(` / `x._showAgentsDialog?.(`) — its definition (a method at a line's start) is none
 const DOOR_CALL = /\.\s*_showAgentsDialog\s*(?:\?\.)?\s*\(/g;

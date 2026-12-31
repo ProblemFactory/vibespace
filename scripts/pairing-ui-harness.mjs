@@ -24,7 +24,7 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** `before(wt, home)`: called once the hub's folder stands and before the hub starts (what a hub reads at its start alone is planted there). `flags`: more of the browser's (a mouse it has: MOUSE) */
 export const MOUSE = '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4';   // a headless Chrome says that it has no pointer: the page then draws the wide scroll bars and the touch forms
-export async function bootWorld(name, { chrome: withChrome = true, env: extraEnv = {}, before = null, flags = [] } = {}) {
+export async function bootWorld(name, { chrome: withChrome = true, env: extraEnv = {}, before = null, flags = [], node = null } = {}) {   // `node`: what runs the hub, where a stand lays one of its own (the hub looks for programs beside the node that runs it)
   const VNC_ENV = await vncEnv();
   const [PORT, CDP_PORT] = await freePorts(2);
   const wt = scratch(name + '-wt');
@@ -91,7 +91,8 @@ process.stdin.on('data', (d) => {
 process.stdin.on('end', () => process.exit(0));
 `, { mode: 0o755 });
   if (before) await before(wt, home);
-  srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: home, CLAUDE_CMD: stubPath, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_AGENTD_ROOT: '', VIBESPACE_DEVICE_ROOT: '', ...extraEnv, ...ownSocketBase('the pairing harness (bootWorld)') }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let nodeBin = process.execPath; if (node) nodeBin = node;
+  srv = spawn(nodeBin, ['server.js'], { cwd: wt, env: { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: home, CLAUDE_CMD: stubPath, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_AGENTD_ROOT: '', VIBESPACE_DEVICE_ROOT: '', ...extraEnv, ...ownSocketBase('the pairing harness (bootWorld)') }, stdio: ['ignore', 'pipe', 'pipe'] });
   const serverLog = [];
   srv.stdout.on('data', (d) => serverLog.push(String(d))); srv.stderr.on('data', (d) => serverLog.push(String(d)));
   chrome = !withChrome ? null : launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
