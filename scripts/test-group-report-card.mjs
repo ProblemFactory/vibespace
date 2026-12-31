@@ -11,7 +11,7 @@
 //   ① alpha sends beta a message WITHOUT --wake (its own agent route — `vibespace-msg send beta "…"`): nobody is woken
 //   ② the OWNER opens beta's window: the strip above the composer names it ("1 notice is waiting …: a group message from
 //      alpha"), with NO hand-over button (a hand-over carries the stash, never a group report) and "they ride your next
-//      message" where it would be; the sidebar card says "1 waiting"
+//      message" where it would be; the sidebar card says "1 unread by it"
 //   ③ the owner types to beta: beta's turn gets the report (its hook's answer holds it) and the chat draws ONE group card
 //      — "alpha → <group>", alpha's words — under the owner's message, before beta's reply; the strip is gone; a REAL
 //      click on the group's name opens the group's window
@@ -258,7 +258,7 @@ try {
     await evalJs(`(() => { const e = ${STRIP}; return { hidden: e.hidden, text: e.textContent }; })()`).catch(() => null));
   const stripState = await evalJs(`(() => { const e = ${STRIP}; const go = e.querySelector('.chat-stash-go'), nb = e.querySelector('.chat-stash-nobutton'); return { goHidden: go.hidden, goDisplay: getComputedStyle(go).display, nb: nb.hidden ? null : nb.textContent, nbDisplay: getComputedStyle(nb).display, title: nb.title }; })()`);
   check('…NO "Hand over now" button (a hand-over never carries a group report) — "they ride the next turn" stands where it would be', gateOf(stripState.goHidden) && stripState.goDisplay === 'none' && stripState.nb === 'they ride the next turn' && stripState.nbDisplay !== 'none' && verdictOf(/ride this agent’s next turn, whoever starts it/.test(stripState.title)), stripState);
-  check('the sidebar card says "1 waiting"', verdictOf(await waitFor(`[...document.querySelectorAll('.session-item-card')].some((c) => c._webuiId === ${JSON.stringify(who.beta.wid)} && (c.querySelector('.sess-stash-chip .chip-text') || {}).textContent === '1 waiting')`, 8000)));
+  check('the sidebar card says "1 unread by it"', verdictOf(await waitFor(`[...document.querySelectorAll('.session-item-card')].some((c) => c._webuiId === ${JSON.stringify(who.beta.wid)} && (c.querySelector('.sess-stash-chip .chip-text') || {}).textContent === '1 unread by it')`, 8000)));
   await evalJs(`(() => { ${STRIP}.id = 'gc-strip'; return true; })()`);
   await shot('strip', '#gc-strip', 8);
 

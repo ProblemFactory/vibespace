@@ -2,6 +2,7 @@
 // (../team-record.js, the same module on both sides); here is where a team stands in the list, what a form of its limits holds, and what still misses before one can be made.
 import { MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, OWN, ACTS, TO_NOBODY, isTeam, agentRow, agentLimits, limitsOf } from '../team-record.js';
 import { familyOfModel } from '../model-family.js';
+import { sessionGivenName } from '../session-name.js';
 
 export { MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, OWN, ACTS, TO_NOBODY, isTeam, agentLimits, limitsOf };
 
@@ -42,6 +43,15 @@ export function doesNow({ runs = false, turn = 'idle', state = null, asks = 0 } 
 }
 /** …the turn of a row of what runs, as the hub's list has it: a terminal's says «idle» there whatever it does, for nobody follows it (src/server/turn-facts.js turnKnown). A row that is not on this page's list yet says nothing */
 export const turnOf = (w) => (!w ? '' : w.mode === 'chat' ? w.turn || 'idle' : null);
+/** WHAT ONE OF A TEAM IS CALLED (the person's words of 2026-12-31): by the name it was given or gave itself, else the one it had (`said`: what the hub calls it), else what it is here for. NEVER BY ITS FOLDER, which it has in common with the others: a card that is
+ *  called like the project tells nobody whose question stands on it. `s`: its row on this page's list, or null; `custom`: the person's own name for it → '' where nothing of it is known: the caller says «Member» and the beginning of its id */
+export function calledOf({ s = null, custom = '', said = '', key = '', for: what = '' } = {}) {
+  const own = sessionGivenName(s, custom) || (s && (s.name || s.webuiName)) || ''; if (own) return own;
+  const id = String(key).slice(String(key).indexOf(':') + 1), folder = s && s.cwd ? String(s.cwd).replace(/\/+$/, '').split('/').pop() : '', name = String(said || '').trim(), none = !name || name === key || name === folder || (!!id && id.startsWith(name.replace(/(?:\.\.\.|…)$/, '')));
+  return none ? String(what || '').trim() : name;
+}
+/** WHOEVER WAITS FOR THE PERSON STANDS FIRST, the others behind it in the order they have; in place. `waits(row)` */
+export function waitsFirst(rows, waits) { const at = new Map(rows.map((s) => [s, waits(s) ? 0 : 1])); return rows.sort((a, b) => at.get(a) - at.get(b)); }
 /** …and what a team's line says of all of them */
 export const lineOf = (states) => ({ n: states.length, busy: states.filter((s) => s === 'works').length, waits: states.filter((s) => s === 'waits').length });
 

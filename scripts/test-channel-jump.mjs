@@ -22,7 +22,7 @@
 //   ⑦ an agent's bearer on the two owner reads is 403
 //   ⑨ (2026-09-27, the owner: "我在界面里完全看不到'有消息在 queue'这件事情") the owner rejects the drafted reply ⇒ its
 //      receipt waits for the idle agent's next turn: the strip above the composer says so ("1 notice is waiting …: a
-//      channel receipt" + "Hand over now · starts a turn"), the sidebar card says "1 waiting"; a REAL click on the
+//      channel receipt" + "Hand over now · starts a turn"), the sidebar card says "1 unread by it"; a REAL click on the
 //      button is refused BY NAME in a toast (this stub has no inbox) and the notice keeps waiting; the agent's next
 //      prompt-context injection takes it ⇒ the strip and the hint disappear with no button
 //   ⑧ SIGKILL + restart the server, reload the page (a fresh client): the rows come back on both cards, from the
@@ -406,7 +406,7 @@ try {
   check('the strip above the composer appears: "1 notice is waiting for this agent’s next turn: a channel receipt"', verdictOf(await waitFor(`(() => { const e = ${STRIP}; return !e.hidden && e.querySelector('.chat-stash-head').textContent === ${JSON.stringify(HEAD1)} && e.querySelector('.chat-stash-parts').textContent === ': a channel receipt'; })()`, 10000)),
     await evalJs(`(() => { const e = ${STRIP}; return { hidden: e.hidden, text: e.textContent }; })()`));
   check('…with "Hand over now · starts a turn" (the agent is idle)', verdictOf(await evalJs(`${STRIP}.querySelector('.chat-stash-go').textContent === 'Hand over now · starts a turn'`)));
-  check('the sidebar card says "1 waiting"', verdictOf(await waitFor(`[...document.querySelectorAll('.session-item-card')].some((c) => c._webuiId === ${JSON.stringify(sid)} && (c.querySelector('.sess-stash-chip .chip-text') || {}).textContent === '1 waiting')`, 8000)));
+  check('the sidebar card says "1 unread by it"', verdictOf(await waitFor(`[...document.querySelectorAll('.session-item-card')].some((c) => c._webuiId === ${JSON.stringify(sid)} && (c.querySelector('.sess-stash-chip .chip-text') || {}).textContent === '1 unread by it')`, 8000)));
   await evalJs(`app.wm.focusWindow(${JSON.stringify(winId)}); true`);   // the Outbox window (⑤) sits over the chat
   await sleep(300);
   await evalJs(`(() => { ${STRIP}.id = 'cj-stash'; return true; })()`);

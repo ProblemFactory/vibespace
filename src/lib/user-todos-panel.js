@@ -890,18 +890,20 @@ export function installUserTodos(app) {
   app.sessionAsks = {
     /** How many open items this sidebar row's session holds (THE honest count — the column ranks those rows first). */
     count: (s) => markOf(s).n,
+    /** The newest of them in one line of TEXT, '' where there is none (row B-5418: a team's card says who waits, and for what). */
+    line: (s) => { const m = markOf(s); return m.newest ? firstLine(wordsOf(m.newest)) : ''; },
+    /** THE PRESS THAT LEADS TO THEM: the For-you window at the newest one → false: there is none. */
+    show: (s) => {
+      const m = markOf(s); if (!m.newest) return false;
+      if (app.isMobile && app.viewportClass?.() !== 'regular' && app.sidebar?.isOpen) app.sidebar.toggle?.(false); // the phone's drawer steps aside for the window
+      app.openInbox({ itemId: m.newest.id, sessionKey: m.newest.sessionKey }); return true;
+    },
     /** Append the row's «needs you · N» marker to `card` (kept current on every snapshot while it is in the DOM). */
     markIn: (card, s) => {
       const el = mk('button', 'ut-sess-mark');
       el.type = 'button';
       el._utRow = s;
-      el.addEventListener('click', (e) => {
-        e.stopPropagation(); // the row's own tap selects the conversation; the marker opens its questions
-        const m = markOf(el._utRow);
-        if (!m.newest) return;
-        if (app.isMobile && app.viewportClass?.() !== 'regular' && app.sidebar?.isOpen) app.sidebar.toggle?.(false); // the phone's drawer steps aside for the window
-        app.openInbox({ itemId: m.newest.id, sessionKey: m.newest.sessionKey });
-      });
+      el.addEventListener('click', (e) => { e.stopPropagation(); app.sessionAsks.show(el._utRow); }); // the row's own tap selects the conversation; the marker opens its questions
       card.appendChild(el);
       paintMark(el);
       return el;

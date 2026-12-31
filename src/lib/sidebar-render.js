@@ -218,6 +218,7 @@ export function installSidebarRender(SidebarClass) {
       onExpandToggle: (id) => { this._expandedCardId = id; this._render(); },
       onRename: (session, originalName) => this.renameSession(session, originalName),
       showCwd: !!opts.showCwd, // task board: show each session's cwd on row 2
+      called: opts.called || '', // row B-5418: a member that has no name of its own
       startLine: opts.group ? this._startLineOf(this._taskById(opts.group), s) : null, // row B-16eb: how its start in this group stands, where there is something to say
       onStartAdd: () => this._taskBind(opts.group, s),
       ...((line) => ({ standLine: line, onStandPress: () => this.app._standPress?.(s, line) }))(this.app._standLineOf?.(s) || null),   // row B-0848: a terminal whose program went on, the conversation it runs, and the one it left

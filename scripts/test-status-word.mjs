@@ -81,7 +81,7 @@ console.log('③ ITS PLACE');
   const now = await up(NOW), flat = await up(NOW, { flat: true });
   ok(J(now) === J({ drawn: 'd,a,b,c,the end', moves: 'd', rows: 'd,a,b,c', turned: 1 }), 'the one that is blocked now goes to the front, alone; whoever starts them by ▶ has the new order', now);
   ok(flat.drawn === now.drawn && flat.moves === 'd', 'in the flat list its row goes with it, the bars of its groups included', flat);
-  const stays = await up(await without('placeCards(o.box, is, whose); ', '', 'stays-where-it-was')), round = await up(await without('  for (let i = drawn.length - 1; i >= 0; i--) if (moved(drawn[i])) put(i);\n', '', 'the-others-move'));
+  const stays = await up(await without('placeCards(o.box, is, moved); ', '', 'stays-where-it-was')), round = await up(await without('  for (let i = drawn.length - 1; i >= 0; i--) if (moved(drawn[i])) put(i);\n', '', 'the-others-move'));
   ok(stays.drawn === 'a,b,c,d,the end', 'RED (nobody moves it): the list says «blocked» at its end', stays); ok(round.drawn === now.drawn && round.moves !== 'd', 'RED (no matter whose word it was): the others are taken out and put back round it', round);
   const tail = await up(NOW, { n: 2 }); ok(tail.drawn === 'a,b,c,d,the end' && tail.turned === 0, 'whoever stands behind those that go by status stays there', tail);
   const s = side(NOW, rowsOf('a', 'b', 'c')); s.word('c', 'blocked'); s.word('a', 'done'); moves = []; picture(); ok(s.drawn() === 'c,b,a,the end' && moves.length === 2, 'two words, two moves', { drawn: s.drawn(), moves });
@@ -139,7 +139,7 @@ console.log('⑥ THE ⚠ OF THE GROUPS');
 
 console.log('⑦ WHOEVER GOES BY STATUS SAYS SO');
 {
-  const OWN = { 'src/lib/sidebar-team.js': { 'this._sortSessions(members);': 'the block that draws them says it (_teamBlock)', 'this._sortSessions(own);': 'both boards say it where they draw them' }, 'src/lib/sidebar-column.js': { 'this._sortSessions?.(live);': 'the next lines: the questions first, and then said' } };
+  const OWN = { 'src/lib/sidebar-team.js': { 'this._sortSessions(rows);': 'the block that draws them says it, with this very order (_teamBlock, _teamSort)', 'this._sortSessions(own);': 'both boards say it where they draw them' }, 'src/lib/sidebar-column.js': { 'this._sortSessions?.(live);': 'the next lines: the questions first, and then said' } };
   const open = (files) => files.flatMap(([f, t]) => t.split('\n').filter((l) => /this\._sortSessions(\?\.)?\((?!a\))/.test(l) && !/this\._ordered(\?\.)?\(/.test(l) && !Object.keys(OWN[f] || {}).some((k) => l.includes(k))).map((l) => `${f}: ${l.trim().slice(0, 90)}`));
   const files = fs.readdirSync(path.join(REPO, 'src/lib')).filter((f) => /^sidebar.*\.js$/.test(f)).map((f) => [`src/lib/${f}`, text(`src/lib/${f}`)]), now = open(files);
   ok(now.length === 0, 'each list that is put in the order of the status is said to be, so that a word moves its card there', now);

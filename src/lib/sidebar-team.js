@@ -5,16 +5,17 @@
 // A PRESS ON SUCH A CARD IS ANY CARD'S PRESS, and by the one rule it leads into the team's window, with that one's talk open (./team-talk.js seatFor). How much is new there stands on the lead's card.
 import { t as tr, tc } from './i18n.js';
 import { showConfirmDialog, showToast } from './utils.js';
+import { showContextMenu } from './utils.js';
 import { track } from './telemetry-client.js';
 import { sameConversation, liveIdOf } from '../task-membership.js';
-import { blocksOf, doesNow, isMaking, isTeam, lineOf, turnOf } from './team-model.js';
+import { blocksOf, calledOf, doesNow, isMaking, isTeam, lineOf, turnOf, waitsFirst } from './team-model.js';
 import { newsOf, oneTalk, roomsOf } from './team-rooms.js';
 
 const foldKey = (id) => 'team:' + id;
 /** a row by the name the list highlights it by (sidebar.js highlightSession) */
 const nameOfRow = (s) => (s.early?.fork ? `webui:${s.webuiId}` : s.sessionId);
 const div = (cls, text = '') => { const el = document.createElement('div'); el.className = cls; if (text) el.textContent = text; return el; };
-const button = (cls, text, press) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = text; b.addEventListener('click', (e) => { e.stopPropagation(); press(); }); return b; };
+const button = (cls, text, press) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = text; b.addEventListener('click', (e) => { e.stopPropagation(); press(e); }); return b; };
 const chip = (cls, text, tip = '') => { const el = document.createElement('span'); el.className = 'session-card-badge ' + cls; el.textContent = text; if (tip) el.dataset.tip = tip; return el; };
 
 export function installSidebarTeam(Sidebar) {
@@ -34,7 +35,7 @@ export function installSidebarTeam(Sidebar) {
   proto._teamFaces = function (team, sessions) {
     const at = this._membersOf(team, sessions), key = team.led.lead || null, members = []; let lead = null;
     for (const [name, { s }] of at) if (key && sameConversation(name, key)) lead = s; else if (s) members.push(s);
-    this._sortSessions(members); const out = new Set([...at].filter(([name, { s }]) => !s && !(key && sameConversation(name, key))).map(([name]) => name));
+    this._teamSort(members); const out = new Set([...at].filter(([name, { s }]) => !s && !(key && sameConversation(name, key))).map(([name]) => name));
     return { team, lead, members, all: lead ? [lead, ...members] : members, hidden: out.size && sessions !== this._allSessions ? (this._allSessions || []).filter((s) => out.has(this._memberKey(s)) && !this.isArchived(s)) : [], names: [...at.keys()] };
   };
   /** WHO STANDS IN THE BLOCK OF A GROUP, by both boards → { teams: the faces of the teams drawn in it (itself, where it is one), members: the group's own as _membersOf has them, own: their rows, all: everybody of the block }. `own` and
@@ -47,9 +48,19 @@ export function installSidebarTeam(Sidebar) {
   proto._besideTeams = (rows, faces) => { const there = new Set(faces.flatMap((f) => f.all)); return there.size ? rows.filter((s) => !there.has(s)) : rows; };
   /** what its line says of the members now: the hub's turn of each that runs, the state it declared, the questions it left in For you */
   proto._teamLine = function (members) {
-    const live = new Map((this._webuiSessions || []).map((s) => [s.id, s]));
-    return lineOf(members.map((s) => doesNow({ runs: s.status === 'live' || s.status === 'tmux', turn: turnOf(live.get(liveIdOf(s))), state: this.getSessionStatus(s)?.state, asks: this.app.sessionAsks?.count?.(s) || 0 })));
+    const live = this._liveById(); return lineOf(members.map((s) => this._memberDoes(s, live)));
   };
+  proto._liveById = function () { return new Map((this._webuiSessions || []).map((s) => [s.id, s])); };
+  proto._memberDoes = function (s, live) { return doesNow({ runs: s.status === 'live' || s.status === 'tmux', turn: turnOf(live.get(liveIdOf(s))), state: this.getSessionStatus(s)?.state, asks: this.app.sessionAsks?.count?.(s) || 0 }); };
+  /** the order of a team's members: whoever waits for the person first, then as every list (in place) */
+  proto._teamSort = function (rows) { const live = this._liveById(); this._sortSessions(rows); return waitsFirst(rows, (s) => this._memberDoes(s, live) === 'waits'); };
+  /** what one of a team is called there (./team-model.js calledOf). `s`: its row on this list, or null; `name`: what somebody else calls it → '' for a lead of whom nothing is known: its card says the ordinary thing */
+  proto._teamCalls = function (team, s, key = this._memberKey(s), name = '') {
+    const talk = (this._teamTalks() || {}).groups, said = (Array.isArray(talk) ? talk : []).find((g) => g.team === team.id), id = key.slice(key.indexOf(':') + 1);
+    return calledOf({ s, custom: this.getCustomName?.(s) || '', said: name || said?.members?.find((m) => m.member === id)?.name || '', key, for: (team.led.members || []).find((m) => sameConversation(m.key, key))?.for || '' }) || (team.led.lead && sameConversation(team.led.lead, key) ? '' : tr('Member {id}', { id: id.slice(0, 6) }));
+  };
+  /** STRAIGHT TO WHAT IT WAITS FOR: its question in For you, else its own chat (or terminal), where a step waits to be allowed */
+  proto._toItsQuestion = function (team, s) { if (!this.app.sessionAsks?.show?.(s)) this.app.openTeamTalk?.(team.id, { room: this._memberKey(s) }); };
 
   /** ITS BLOCK. `drop(el, id, mark)`: the list's own drop target, where it has one; `then`: its members stand in another order, a status word of one having moved it (sidebar-status.js) */
   proto._teamBlock = function (faces, { drop = null, then = null } = {}) {
@@ -61,14 +72,19 @@ export function installSidebarTeam(Sidebar) {
     const row = div('team-row'), fold = button('team-fold', '', () => this._teamFold(team.id, !open)), marks = {}, mark = (cls, words, tip, press = null) => { const had = marks[cls]; if (!words) { had?.remove(); delete marks[cls]; } else if (!had) { const made = marks[cls] = press ? button(`session-card-badge ${cls}`, words, press) : chip(cls, words, tip); made.dataset.tip = tip; if (press) made.setAttribute('aria-label', tip); fold.after(made); } else { if (had.textContent !== words) had.textContent = words; if (had.dataset.tip !== tip) { had.dataset.tip = tip; if (press) had.setAttribute('aria-label', tip); } } };
     // THE NUMBER IS A PRESS OF ITS OWN: into the first room that has something new, whatever a press on a card does by the person's settings
     const toNews = () => { const r = oneTalk(roomsOf(this._teamTalks() || {}, team)).rooms.find((x) => x.news && !x.away); this.app.openTeamTalk?.(team.id, { room: r ? r.id : 'all' }); };
-    el._teamNow = () => {
-      const line = this._teamLine([...members, ...hidden]), of = !line.n ? tr('No members yet') : line.busy ? tr('Members: {n}, at work: {m}', { n: line.n, m: line.busy }) : tr('Members: {n}', { n: line.n }), words = hidden.length ? `${of} · ${tr('hidden by the filter: {n}', { n: hidden.length })}` : of, told = newsOf(roomsOf(this._teamTalks() || {}, team));
-      if (fold.textContent !== words) fold.textContent = words; mark('badge-team-waits', !open && line.waits ? tr('waits for you') : '', tr('Members that wait for you: {n}', { n: line.waits })); mark('badge-team-news', told ? String(told) : '', tr('New lines in the team’s talk: {n}', { n: told }), toNews);
+    // WHO WAITS FOR THE PERSON IS SAID BY NAME (the person's words of 2026-12-31), and a press leads straight to the question; of several, to a choice among them
+    const waiting = () => { const live = this._liveById(); return [...members, ...hidden].filter((s) => this._memberDoes(s, live) === 'waits'); }, saysOf = (s) => `${this._teamCalls(team, s)}: ${this.app.sessionAsks?.line?.(s) || tr('it waits in its chat')}`;
+    const toWaits = (e) => { const who = waiting(); if (who.length < 2) return void (who[0] && this._toItsQuestion(team, who[0])); const at = e?.currentTarget?.getBoundingClientRect?.() || { left: 0, bottom: 0 }; showContextMenu(at.left, at.bottom + 4, who.map((s) => ({ label: saysOf(s), action: () => this._toItsQuestion(team, s) }))); };
+    let first = ''; el._teamNow = () => {
+      const line = this._teamLine([...members, ...hidden]), who = line.waits ? waiting() : [], now = who.map((s) => nameOfRow(s)).join(' ');
+      if (now !== first) { const was = first.split(' '), is = now.split(' '); first = now; if (el._teamDrawn) for (const o of this._orders || []) if (o.rows === members) this._inOrder(o, (s) => was.includes(nameOfRow(s)) !== is.includes(nameOfRow(s))); }
+      const of = !line.n ? tr('No members yet') : line.busy ? tr('Members: {n}, at work: {m}', { n: line.n, m: line.busy }) : tr('Members: {n}', { n: line.n }), words = hidden.length ? `${of} · ${tr('hidden by the filter: {n}', { n: hidden.length })}` : of, told = newsOf(roomsOf(this._teamTalks() || {}, team));
+      if (fold.textContent !== words) fold.textContent = words; mark('badge-team-waits', open || !who.length ? '' : who.length === 1 ? tr('{name} waits for you', { name: this._teamCalls(team, who[0]) }) : tr('{n} wait for you', { n: who.length }), who.slice(0, 8).map(saysOf).join(' · '), toWaits); mark('badge-team-news', told ? String(told) : '', tr('New lines in the team’s talk: {n}', { n: told }), toNews);
     };
     fold.setAttribute('aria-expanded', String(open)); row.append(fold, button('team-go', tc('team', 'Chart'), () => this.app.openTeam?.(team.id, { tab: 'chart' }))); lines?.appendChild(row); el._teamNow();
     row.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); this._showTaskContextMenu(e.clientX, e.clientY, team.id); });
-    const kids = open ? this._teamMembers(faces) : null; this._ordered?.(kids || el, members, { then: () => { if (faces.all !== members) faces.all.splice(1, members.length, ...members); then?.(); } });
-    el.appendChild(card); if (kids) el.appendChild(kids); if (drop) drop(el, team.id, card); return el;
+    const kids = open ? this._teamMembers(faces) : null; this._ordered?.(kids || el, members, { sort: (a) => this._teamSort(a), then: () => { if (faces.all !== members) faces.all.splice(1, members.length, ...members); then?.(); } });
+    el._teamDrawn = true; el.appendChild(card); if (kids) el.appendChild(kids); if (drop) drop(el, team.id, card); return el;
   };
   /** what the page knows of the teams' talks (./team-feed.js), or null; whatever is new there is said on the cards at once */
   proto._teamTalks = function () { const feed = this.app.teamTalks; if (!feed) return null; if (this._heardTalks !== feed) { this._heardTalks = feed; feed.on(() => this._teamsNow()); } return feed.now(); };
@@ -78,8 +94,8 @@ export function installSidebarTeam(Sidebar) {
   proto._teamMembers = function ({ team, members, lead, hidden = [] }) {
     const box = div('team-kids'), said = team.led.members || [];
     for (const s of members) {
-      const m = said.find((x) => sameConversation(x.key, this._memberKey(s))), words = m && m.for;
-      try { const card = this._buildSessionCard(s, { showCwd: !words, group: team.id }); if (words) { const sub = div('session-card-sub team-for', words); sub.dataset.tip = words; card.querySelector('.session-card-lines')?.appendChild(sub); } box.appendChild(card); }
+      const m = said.find((x) => sameConversation(x.key, this._memberKey(s))), words = m && m.for, called = this._teamCalls(team, s);
+      try { const card = this._buildSessionCard(s, { showCwd: !words, group: team.id, called }); if (words && words !== called) { const sub = div('session-card-sub team-for', words); sub.dataset.tip = words; card.querySelector('.session-card-lines')?.appendChild(sub); } box.appendChild(card); }
       catch (e) { try { track('error', 'sidebar-team-card', String((e && e.name) || 'an error')); } catch { /* one card, not the list */ } }
     }
     if (!members.length) box.appendChild(div('empty-hint', hidden.length ? tr('Its members are hidden by the filter above this list.') : lead ? tr('Say the first word to the lead and it sets to work.') : tr('No members yet')));
@@ -88,7 +104,7 @@ export function installSidebarTeam(Sidebar) {
   /** …the lead's card. One that cannot be drawn is a name on a line: the rest of the list stands (as with each member's) */
   proto._teamLeadCard = function (team, lead) {
     if (!lead) return this._teamNoLead(team);
-    try { return this._buildSessionCard(lead, { showCwd: false, group: team.id }); } catch (e) { try { track('error', 'sidebar-team-lead', String((e && e.name) || 'an error')); } catch { /* one card, not the list */ } return this._teamNoLead(team, String(lead.webuiName || lead.name || nameOfRow(lead))); }
+    try { return this._buildSessionCard(lead, { showCwd: false, group: team.id, called: this._teamCalls(team, lead) }); } catch (e) { try { track('error', 'sidebar-team-lead', String((e && e.name) || 'an error')); } catch { /* one card, not the list */ } return this._teamNoLead(team, String(lead.webuiName || lead.name || nameOfRow(lead))); }
   };
   /** in the place of the lead's card, where nobody leads, the lead is not on this list, or its card could not be drawn (`called`) */
   proto._teamNoLead = function (team, called = '') {

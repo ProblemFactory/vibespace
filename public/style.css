@@ -5517,6 +5517,8 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
 .team-block { margin-bottom: 3px; }
 .badge-team-lead { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); flex: none; }
 .badge-team-waits { background: color-mix(in srgb, var(--yellow, #e5c07b) 18%, transparent); color: var(--yellow, #e5c07b); flex: none; white-space: nowrap; }
+.team-row .badge-team-waits { position: relative; border: 0; font-family: inherit; line-height: inherit; cursor: pointer; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.team-row .badge-team-waits:hover { filter: brightness(1.1); }
 .team-name, .team-for { font-size: calc(10px * var(--ui-font-scale, 1)); color: var(--text-secondary); overflow-wrap: anywhere; }
 .team-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin-top: 2px; min-width: 0; }
 .team-head .team-name { min-width: 0; }
@@ -5686,6 +5688,7 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
   .ns-dialog .team-lim-two { grid-template-columns: minmax(0, 1fr); }
   .team-fold, .team-go { min-height: 44px; padding: 0 6px; font-size: 13px; }
   .team-row .badge-team-news::after { content: ''; position: absolute; inset: -15px -4px; }
+  .team-row .badge-team-waits { min-height: 44px; padding: 0 10px; font-size: 13px; }
   .team-w-share { min-height: 44px; font-size: 14px; }
   .team-c-bar .ns-seg button { min-height: 44px; min-width: 56px; font-size: 14px; }
   .team-c-x { width: 44px; height: 44px; margin: -12px -10px -12px auto; }

@@ -338,6 +338,7 @@ function renderDetailGroups(container, sessionRef, clickToCopy, state) {
  * @param {object|null} opts.startLine - row B-16eb: { kind, text, tip?, add? }, how the conversation's start stands in the group it is drawn under; opts.onStartAdd: that press
  * @param {object|null} opts.standLine - row B-0848: the same shape: a terminal whose program went on, the conversation it runs or the one it left (window-standing-view.js rowWords); opts.onStandPress: its press
  * @param {object|null} opts.ticksLine - row B-604a: the same shape: what was ticked at its start and is not given (start-ticks-ui.js offeredLine); opts.onTicksPress: its press
+ * @param {string} opts.called - row B-5418: what its team calls a member that has no name of its own (team-model.js calledOf), in the place of its folder's
  * @returns {HTMLElement}
  */
 /** r11177 K1: the conversation's row as the list holds it NOW (a card's `s` is the row of its last render) */
@@ -388,7 +389,7 @@ function heldAccountOfRow(app, s) {
   return accountBound(be) && !s.host ? keptAccountOf(app?.sidebar?._allSessions, be, s.backendSessionId || s.sessionId) : undefined;
 }
 
-export function renderSessionCard(s, { state, app, settings, expandedCardId, onExpandToggle, onRename, showCwd, startLine = null, onStartAdd = null, standLine = null, onStandPress = null, ticksLine = null, onTicksPress = null }) {
+export function renderSessionCard(s, { state, app, settings, expandedCardId, onExpandToggle, onRename, showCwd, called = '', startLine = null, onStartAdd = null, standLine = null, onStandPress = null, ticksLine = null, onTicksPress = null }) {
   const card = document.createElement('div'); card.className = 'session-item-card';
   card._sessionId = s.sessionId; // Store for highlight lookup
   card._forkName = s.early?.fork ? `webui:${s.webuiId}` : null;   // row B-34bd: what Locate looks for on a waiting fork's card
@@ -412,7 +413,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
   // THE name ladder (src/session-name.js): a GIVEN live name (lane peer-card-sender) › the CLI's own title (lane
   // session-title-record) › the first message › … — the user's rename (customName) outranks all of them
   const originalName = sessionDisplayName(s, '');
-  const displayName = customName || originalName;
+  const displayName = customName || called || originalName;
   const backendMeta = getBackendMeta(s.backend || 'claude');
   const agentKindMeta = getAgentKindMeta(s.agentKind || 'primary');
   const agentRoleLabel = getAgentRoleLabel(s.agentRole);

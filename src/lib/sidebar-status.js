@@ -34,6 +34,12 @@ export function installSidebarStatus(Sidebar) {
   /** a list that stands in an order: `rows` as they are drawn in `box`, the first `n` of them put there by `sort` (in place); `then`: once they stand in another one */
   proto._ordered = function (box, rows, { n = rows.length, sort = (a) => this._sortSessions(a), then = null } = {}) { if (rows.length) (this._orders ||= []).push({ box, rows, n, sort, then }); };
 
+  /** …put in its order again: the cards of those that `moved` go to their places */
+  proto._inOrder = function (o, moved) {
+    const was = o.rows.slice(0, o.n), is = [...was]; o.sort(is); if (is.every((s, i) => s === was[i])) return;
+    o.rows.splice(0, o.n, ...is); if (o.box._lazyItems === o.rows) o.box._lazyKey = this._lazyKeyOf(o.rows); placeCards(o.box, is, moved); o.then?.();
+  };
+
   /** EVERY DRAW TAKES THE ROWS OF ITS MOMENT, and a word was a draw: whatever a row says without asking for one (sidebar.js LIVE_SESSION_FACTS, `digest: null`: the agent's steps, what it is billed to; and the time of its record, by which it
    *  stands among its equals) came along with the next word of anybody. So each row that was drawn takes the facts of the newest one: its card, its place, a folder that is drawn later and whatever a press on them hands on are of now.
    *  → 0: no list came since · 1: one did · -1: a card shows something of it that nobody writes in place (`wholeOf`), which takes a whole draw */
@@ -57,8 +63,7 @@ export function installSidebarStatus(Sidebar) {
     const wrote = cards.filter((c) => { const mine = whose(c._row); if (mine) c._statusNow(); return (came > 0 && c._factsNow()) || mine; });
     for (const o of this._orders || []) {
       if (!o.box.isConnected || !(came > 0 || o.rows.some(whose))) continue;
-      const was = o.rows.slice(0, o.n), is = [...was]; o.sort(is); if (is.every((s, i) => s === was[i])) continue;
-      o.rows.splice(0, o.n, ...is); if (o.box._lazyItems === o.rows) o.box._lazyKey = this._lazyKeyOf(o.rows); placeCards(o.box, is, whose); o.then?.();
+      this._inOrder(o, whose);
     }
     for (const g of list.querySelectorAll('.task-board-item')) g._attnNow?.();
     if (this._attnDrawn) this._attnDrawn.states = this._attnOn().states;

@@ -212,12 +212,12 @@ export function createStashStrip({ sessionId, keys = null }) {
   return { el, set, state: () => ({ key: st.key, hidden: el.hidden, detailsOpen: det.open }) };
 }
 
-/** The sidebar card's "N waiting" chip (null when nothing waits). */
+/** The sidebar card's chip of what this agent has not read yet (null when there is none). IT IS NOT FOR THE PERSON (the words of 2026-12-31: «18 waiting» on a member read as eighteen things for them): it says whose it is, quietly, without For you's own sign. */
 export function stashHintChip(summary) {
   if (!summary || (!summary.count && !summary.kept)) return null;   // B-f276 1b (its read r1 N4): kept entries wait too
   const c = span('sess-state-chip sess-state-derived sess-stash-chip');
-  c.style.setProperty('--chip-color', 'var(--accent)');
-  const ic = span('chip-icon'); ic.innerHTML = UI_ICONS.inbox;   // the library's own static SVG
+  c.style.setProperty('--chip-color', 'var(--text-secondary)');
+  const ic = span('chip-icon'); ic.innerHTML = UI_ICONS.chat;   // the library's own static SVG
   c.append(ic, span('chip-text', ''));
   patchHint(c, summary);
   return c;
@@ -226,7 +226,7 @@ const hintKey = (s) => `${summaryDigest(s)}|${Number(s.kept) || 0}|${(s.placeles
 function patchHint(chip, summary) {
   const kept = Number(summary.kept) || 0;
   const w = stashSummaryWords(summary, t, { billed: true, kept });
-  setText(chip.querySelector('.chip-text'), t('{n} waiting', { n: (summary.count || 0) + kept }));
+  setText(chip.querySelector('.chip-text'), t('{n} unread by it', { n: (summary.count || 0) + kept }));
   chip.dataset.tip = w.line;
   chip.dataset.stashKey = hintKey(summary);
 }

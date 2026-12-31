@@ -11,7 +11,7 @@ import { enterRow } from './resume-pacer.js';
 import { personChange, personPut, holdFill, PROSE } from './person-input.js';
 import { touches, metaChanged, windowVerdict } from '../task-delta.js';
 import { sameConversation, liveIdOf } from '../task-membership.js';
-import { doesNow, formOf, inPlaceOf, isTeam, limitsFrom, mostFrom, parentsFor, placeNow, turnOf } from './team-model.js';
+import { doesNow, formOf, inPlaceOf, isTeam, limitsFrom, mostFrom, parentsFor, placeNow, turnOf, waitsFirst } from './team-model.js';
 import { limitsEditor, mostWords } from './team-limits.js';
 import { cannotLead, teamNo, uiName } from './team-words.js';
 import { usesOf } from './team-uses.js';
@@ -29,7 +29,7 @@ const option = (value, words, { on = false, off = false } = {}) => `<option valu
 const press = (act, words, cls = '') => `<button type="button" class="agent-btn ${cls}" data-act="${act}">${escHtml(words)}</button>`;
 /** a conversation of this page's list by its key, and how the list calls it */
 export const rowOf = (sidebar, key) => (sidebar._allSessions || []).find((s) => sameConversation(sidebar._memberKey(s), key)) || null;
-export const nameOf = (app, m) => { const s = rowOf(app.sidebar, m.key); return (s && rowContext(app, s).displayName) || m.name || m.key; };
+export const nameOf = (app, m) => { const s = rowOf(app.sidebar, m.key), team = app.sidebar._teamOf?.(m.key); return (team && app.sidebar._teamCalls(team, s, m.key, m.name)) || (s && rowContext(app, s).displayName) || m.name || m.key; };   // (one of a team never by its folder, ./team-model.js calledOf)
 
 /** WHAT THE PAGE'S LIST SAYS OF THE CONVERSATION `key` NOW → { does (./team-model.js doesNow), turns: its turn runs, asks: its open questions, at: 'live' | 'terminal' | 'stopped' | '' where this page does not have it, webuiId } */
 export function stands(app, key) {
@@ -154,7 +154,7 @@ export function openTeam(app, id, { syncId, tab, room = null, laid = false, come
   const leadTyped = () => { const some = facts.members.filter((m) => !m.lead && managesSome(m, ['end'])).map((m) => nameOf(app, m)); return some.length ? t('The lead runs in a terminal now, and only a chat leads: until it is resumed as a chat, or another one leads, nobody opens members or changes their mode, and only who has a right to it stops or archives them: {names}', { names: some.join(t(', ')) }) : t('The lead runs in a terminal now, and only a chat leads: until it is resumed as a chat, or another one leads, nobody opens, directs or ends the members.'); };
   const NOBODY_LEADS = () => t('Nobody leads this team. Its members stay as they are, and nobody opens, directs or ends them until somebody leads.');
   function membersHtml() {
-    const lead = facts.members.find((m) => m.lead), rest = facts.members.filter((m) => !m.lead), on = live();
+    const lead = facts.members.find((m) => m.lead), on = live(), rest = waitsFirst(facts.members.filter((m) => !m.lead), (m) => doing(m, on) === 'waits');
     const ended = !!lead && !lead.runs, top = lead ? `<div class="team-w-led" data-key="${escHtml(lead.key)}"><span class="badge-team-lead session-card-badge">${escHtml(t('Lead'))}</span>${byName(lead)}${inWord(doing(lead, on), false, lead.runs)}${ended && rowOf(sidebar, lead.key) ? press('resume', t('Resume')) : ''}${press('swap', t('Change the lead…'))}${uses.button(lead)}${ended ? `<div class="team-w-says" role="note">${escHtml(leadStops())}</div>` : lead.terminal ? `<div class="team-w-says" role="note">${escHtml(leadTyped())}</div>` : ''}${uses.html(lead)}</div>`
       : `<div class="team-w-led team-w-nobody" role="note"><span>${escHtml(NOBODY_LEADS())}</span>${press('swap', t('Choose a lead…'))}</div>`;
     return `${top}${rest.length ? `<ul class="team-w-list">${rest.map((m) => memberHtml(m, on)).join('')}</ul>` : `<div class="empty-hint">${escHtml(t('No members yet'))}</div>`}<p class="team-w-hint">${escHtml(t('The lead sees to them, and you can do it yourself any time. At most {n} members; archived ones do not count.', { n: facts.limits.most }))}</p>`;
