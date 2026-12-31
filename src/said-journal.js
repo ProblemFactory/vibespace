@@ -302,7 +302,7 @@ function createPieces({ write, ms = PIECE_MS, alone = false, clock = Date.now } 
 //     THE NAME `n` AT THE TOP OF A RECORD IS TAKEN, for every kind there will ever be: `put` lays it behind whatever stands there. The run stands in the side file too.
 //   · the lines that leave the ring go to `<its file, .over for .buf>` first, in their order: that file, an older one `.over.1`, and the ring's are the
 //     whole run. 0600; past OVER_ROTATE it is moved to `.over.1`, once. WHAT IS KEPT IS NEVER LET GO (主开发 r19514): when the second is full too, 64 MiB of one run, nothing
-//     more is kept than what stands before the line that says so in the chat (`gone('full')`, once; `ends()` behind it); so it is where a disk took nothing until lines had to go (`gone('refused')`). A HUB THAT HAS THE LINES OF THE OLDER FILE MAY TAKE IT AWAY, never the other one: the wrapper looks whether it still stands before it calls itself full. In these files the numbers MAY GO BACK, and half a line may stand: a portion whose
+//     more is kept than what stands before the line that says so in the chat (`gone('full')`, once; `ends()` behind it); so it is where a disk took nothing until lines had to go (`gone('refused')`). A HUB THAT HAS THE LINES OF THE OLDER FILE MAY TAKE IT AWAY, never the other one, and never puts it back: the wrapper looks whether it still stands before it calls itself full. In these files the numbers MAY GO BACK, and half a line may stand: a portion whose
 //     write broke off is written again from its first line. Its last copy is the whole one; a reader passes over what it has and what does not parse.
 // THE RING is cut from RING_MOST down to RING_KEEPS, so that a cut is one write for a hundred thousand characters, and no reader finds less than the
 // 800 000 it counts on (src/server/journal-head.js WRAPPER_FILE). The last line never leaves it, however long it is. Where that write is refused (a full disk) the ring keeps the lines and tries again a
@@ -333,8 +333,8 @@ function createNumbers({ file, say = () => { }, fs = FS, run = newRun(), keeps =
     try {
       const b = Buffer.from((torn ? '\n' : '') + text, 'utf8');
       if (!full && size > 0 && size + b.length > rotate) {
-        if (moved) try { fs.statSync(`${over}.1`); } catch (e) { if (e && e.code === 'ENOENT') moved = false; }   // a hub that has the lines of the older file may have taken it away: there is room again. Any other fault says nothing of it, and nothing is moved over it
-        if (moved || size + b.length > 2 * rotate) { full = true; until = n; tell(`${where}: ${Math.round((2 * rotate) / 1048576)} MiB of this run are kept, and no more`); goes('full'); }   // (what the ring holds now goes the same way as it leaves, and then nothing: one ring's length past the bound)
+        let older = moved; try { fs.statSync(`${over}.1`); older = true; } catch (e) { if (e && e.code === 'ENOENT') older = false; }   // a hub that has the lines of the older file may have taken it away: there is room again. LOOKED AT BEFORE EVERY MOVE: a folder that is away for a moment says the same word, and both files are there again when it is back. Any other fault: what memory says
+        if (older || size + b.length > 2 * rotate) { full = true; until = n; tell(`${where}: ${Math.round((2 * rotate) / 1048576)} MiB of this run are kept, and no more`); goes('full'); }   // (what the ring holds now goes the same way as it leaves, and then nothing: one ring's length past the bound)
         else try { fs.renameSync(over, `${over}.1`); size = 0; moved = true; } catch (e) { if (e && e.code === 'ENOENT') size = 0; }   // taken away: a new one begins. Refused: on behind what stands there, and the next portion asks again
       }
       fd = fs.openSync(over, 'a', 0o600);

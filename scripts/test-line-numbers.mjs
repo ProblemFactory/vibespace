@@ -52,7 +52,7 @@ try {
     const SHORT = filled(MC.load('src/said-journal.js', anchored(SJ_SRC, 'if (full && firstOf(text) > until) return true;', 'if (full) return true;', 'at once'), 'at-once'), []);
     ok(SHORT.stand.length < SHORT.at - 1000, 'RED (nothing more from that moment on): a thousand lines that stand above it in the chat are not kept', { at: SHORT.at, stand: SHORT.stand.length });
     ok(room.older.length > 1000000 && J([...numbers(room.older), ...numbers(room.over), ...numbers(room.ring)]) === J(upTo(4000)), '…and as long as the second one has room every line is there', { older: room.older.length, over: room.over.length });
-    const ROLLS = say(MC.load('src/said-journal.js', anchored(SJ_SRC, "if (moved || size + b.length > 2 * rotate) {", 'if (false) {', 'rolled on and on'), 'rolled'), 4000, { rotate: 300000 });
+    const ROLLS = say(MC.load('src/said-journal.js', anchored(SJ_SRC, "if (older || size + b.length > 2 * rotate) {", 'if (false) {', 'rolled on and on'), 'rolled'), 4000, { rotate: 300000 });
     ok(numbers(ROLLS.older)[0] > 1, 'RED (moved again and again): the beginning is written over', { first: numbers(ROLLS.older)[0] });
     const f = path.join(HOME, 'earlier.buf'); for (const x of ['.over', '.over.1']) fs.writeFileSync(f.replace(/\.buf$/, x), 'an earlier life\n'); SJ.createNumbers({ file: f });
     ok(!fs.existsSync(f.replace(/\.buf$/, '.over')) && !fs.existsSync(f.replace(/\.buf$/, '.over.1')), 'a file of that name from before the wrapper is none of its run, and goes', null);
@@ -85,10 +85,15 @@ try {
   {
     // a hub has read the older file and takes it away: there is room again, for as long as it goes on so. A look that fails says nothing of the file
     const taking = (S, o = {}) => { const has = [], why = [], x = say(S, 6000, { rotate: 300000, gone: (w) => why.push(w), rename: (a, b) => { fs.renameSync(a, b); has.push(text(b)); if (!o.leaves) fs.unlinkSync(b); }, ...o }); return { n: [...numbers(has.join('')), ...numbers(x.over), ...numbers(x.ring)], why, older: numbers(x.older), moves: has.length }; };
-    const t = taking(SJ), KEEPS = taking(MC.load('src/said-journal.js', anchored(SJ_SRC, "if (e && e.code === 'ENOENT') moved = false; }", '}', 'never looked again'), 'never-looked')), blind = taking(SJ, { leaves: true, stat: () => { throw Object.assign(new Error('no'), { code: 'EACCES' }); } });
+    const t = taking(SJ), KEEPS = taking(MC.load('src/said-journal.js', anchored(SJ_SRC, "if (e && e.code === 'ENOENT') older = false; }", '}', 'never looked again'), 'never-looked')), blind = taking(SJ, { leaves: true, stat: () => { throw Object.assign(new Error('no'), { code: 'EACCES' }); } });
     ok(J(t.n) === J(upTo(6000)) && !t.why.length && t.moves > 3, 'the older file is read and taken away each time: the wrapper is never full, and every line is had', { moves: t.moves, why: t.why, n: t.n.length });
     ok(KEEPS.why.join() === 'full' && KEEPS.n.length < 5000, 'RED (it goes by its memory alone): it says that it is full, and more than a thousand lines are nowhere', { why: KEEPS.why, n: KEEPS.n.length });
     ok(blind.why.join() === 'full' && blind.moves === 1 && blind.older[0] === 1, 'the look is refused: the file counts as there, and nothing is moved over it', { why: blind.why, moves: blind.moves, first: blind.older[0] });
+    // the folder of both is away for a moment, as the second move is due: every word about it is ENOENT, and then both files are there again
+    const away = (S) => { let moves = 0, back = false; const gone = () => { throw Object.assign(new Error('no folder'), { code: 'ENOENT' }); }; return taking(S, { leaves: true, stat: (p) => { if (moves === 1 && !back) gone(); return fs.statSync(p); }, rename: (a, b) => { if (moves === 1 && !back) { back = true; gone(); } fs.renameSync(a, b); moves++; } }); };
+    const back = away(SJ), BYMEMORY = away(MC.load('src/said-journal.js', anchored(anchored(SJ_SRC, 'let older = moved; try {', 'if (moved) try {', 'by memory'), "older = true; } catch (e) { if (e && e.code === 'ENOENT') older = false; }", "} catch (e) { if (e && e.code === 'ENOENT') moved = false; } const older = moved;", 'by memory'), 'by-memory'));
+    ok(back.older[0] === 1 && back.why.join() === 'full', 'the folder is away for a moment as a file is to be moved, and is back with both: the one that holds the beginning stands, and the wrapper says that it is full', { first: back.older[0], why: back.why });
+    ok(BYMEMORY.older[0] > 1, 'RED (looked at only where memory says that one was moved): a file is laid over it, and the beginning of the run is nowhere', { first: BYMEMORY.older[0], why: BYMEMORY.why });
   }
 
   console.log('② THE REAL WRAPPERS');
