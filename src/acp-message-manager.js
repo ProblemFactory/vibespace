@@ -462,6 +462,7 @@ class AcpMessageManager extends MessageWindow {
       case 'queue_dropped': return this._processQueueDropped(record, emit); // lane stop-refills-composer: Stop's put-back (the base's one method)
       case 'notice': return this._processNotice(record, emit);
       case 'step_error': return this._processStepError(record, emit);   // B-f3d9 U3 (主开发 r10543 line 2): W2's error step — one small dim line in its turn
+      case 'lines_missing': return this._processMissing(record, emit);   // row B-333c: the hub's own word where a whole read has no lines (src/ring-read.js inOrder), never journaled
       case 'message_end': return this._processMessageEnd(record, emit);   // B-f3d9 W3 (r9903): ONE reply bubble's end — that bubble alone completes
       case 'subagent': return this._processSubagent(record, emit);
       case 'subagent_reading': return this._processReading(record, emit);   // row B-512b: the hub's own word behind a start's row, never journaled
@@ -875,6 +876,15 @@ class AcpMessageManager extends MessageWindow {
     if (rec.modelFrom === 'agy' && rec.model) this._emit({ op: 'meta', subtype: 'served-model', data: { model: String(rec.model) } });
   }
 
+  /** WHERE LINES OF THE AGENT's ARE MISSING, OR OLDER ONES STAND THAT ONE OPENING DOES NOT READ: a line of the chat at their place, with how many. What is said below it is another piece than what is said above it: no bubble goes on across it */
+  _processMissing(rec, emit) {
+    const n = Math.floor(Number(rec.lines)), past = rec.past === true;
+    if (!(n > 0)) return;
+    this._closeStreams('', emit);
+    const text = past ? `Not shown here: ${n} older record(s) of this conversation. Opening it shows its newest part.` : `Missing here: ${n} record(s) of what the agent said. VibeSpace did not get them, and no file has them.`;
+    const msg = this._create({ role: 'system', content: [{ type: 'system_info', text, says: { code: past ? 'own-lines-past' : 'own-lines-missing', n: String(n) } }], noticeKind: 'own-lines' });
+    if (emit) this._emit({ op: 'create', message: msg });
+  }
   _processNotice(rec, emit) {
     const text = String(rec.text || '');
     if (!text || this._tornTold(rec)) return;
@@ -1313,10 +1323,13 @@ class AcpSessionMessages {
       const got = await wholeRead(), all = [], clock = sliceClock();
       await clock.turn(); if (!wanted()) return this._drop();
       for (const text of [...got.parts, got.ring]) if (!(await parseInto(all, text, clock, wanted))) return this._drop();
-      const run = await RING.inOrder(all, { more: got.more && ((gaps) => got.more(gaps, wanted)), whole: got.whole !== false, clock });   // row B-333c: each numbered line once, and what is missing out of the wrapper's own files
+      const unread = () => (got.unread ? got.unread() : null);   // the code of a file of them that is there and could not be read
+      const word = (lines, past, near) => (past || !unread() ? { ts: near ? near.ts : undefined, type: 'acp', kind: 'lines_missing', lines, ...(past ? { past: true } : {}) } : null);   // what a person reads where they are missing (`_processMissing`)
+      const run = await RING.inOrder(all, { more: got.more && ((gaps) => got.more(gaps, wanted)), whole: got.whole !== false, clock, word });   // row B-333c: each numbered line once, and what is missing out of the wrapper's own files
       if (run.lost && got.lost && wanted()) got.lost(run.lost);   // (a page that went away meanwhile broke the look off: what it did not bring is not lost)
       await clock.turn(); if (!wanted()) return this._drop();
       this._wants = null;
+      if (run.lost && unread()) { this.notLoaded = 'transcript_reader_restarting'; this.notLoadedWhy = unread(); }   // they may come yet: over all that was read the page says that it is not loaded, or not all of it, and asks again by itself
       this._snapRing = got.snapshot;
       // round 360 A: a read ABANDONED before its rebuild (a reload, a socket dropped while it waited) gives its count back — the cuts kept
       // for its fold stop, and a raw() after that bound says «not loaded» rather than a history missing what the stream wrote since.

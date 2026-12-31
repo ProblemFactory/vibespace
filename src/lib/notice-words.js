@@ -191,6 +191,9 @@ function wrapperFactWords(s, t, tc, backend) {
     case 'acp-ask-empty': return t('Not sent: nothing was answered. Pick or type an answer, or press Cancel.');
     case 'own-lines-full': return t('This conversation has grown past what VibeSpace keeps of one run (64 MB). What was said up to here is kept; what comes after stands in this window alone.');
     case 'own-lines-part': return t('The disk took nothing for a while: some of what was said here is not kept.');
+    // …and two of the hub's own, where a list has no lines of the agent's (`lines_missing`)
+    case 'own-lines-missing': return t('Missing here: {n} record(s) of what the agent said. VibeSpace did not get them, and no file has them.', { n: x('n') });
+    case 'own-lines-past': return t('Not shown here: {n} older record(s) of this conversation. Opening it shows its newest part.', { n: x('n') });
     case 'agy-exited': return t('Antigravity exited ({exit})', { exit: x('exit') });   // these four: why a turn ended (rowWords)
     case 'agy-not-signed-in': return t('Antigravity is not signed in');
     case 'agy-not-running': return t('Antigravity is not running');

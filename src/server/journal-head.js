@@ -566,7 +566,7 @@ function readerWords(store, session, sid, { buffersDir = null, ringOnly = false 
 /** THE LINES A WHOLE READ DOES NOT HAVE, BY THEIR NUMBERS (row B-333c; src/ring-read.js inOrder: `gaps` = [{ run, from, to }]), out of the wrapper's own files: its ring's, then what the ring let go. In that order, for a line leaves the one for
  *  the other, and read the other way round it could be in neither; no further than the last one asked for, and each file from the page that holds the first of them. The newest READ_MAX of them at most. A file that is not there holds none;
  *  ONE THAT CANNOT BE READ COSTS ITS OWN LINES AND NO OTHERS (a cold reader, 2026-12-29: a gap of one line took a history with it whose head and ring were read well). `why`, handed in, is told what kept a line away: `past` (it stands
- *  there, past what one read takes), `code` → a Map '<run>.<n>' → its record */
+ *  there, past what one read takes), `code` → a Map '<run>.<n>' → its record, and `past` on it: the names of the first */
 async function missing(session, sid, gaps, { buffersDir, wanted = () => true, why = {} } = {}) {
   const out = new Map(), dir = buffersDir || DEFAULT_DIR;
   if (!dir || !gaps.length) return out;
@@ -589,7 +589,7 @@ async function missing(session, sid, gaps, { buffersDir, wanted = () => true, wh
     }
   }
   why.past = past.size;
-  return out;
+  return Object.assign(out, { past });
 }
 /** WHERE IN A FILE OF NUMBERED LINES TO BEGIN, for those from `from` = { run, n } on: a page back from its end at a time, until the first line that ends there has a lower number (or is an older run's). In these files a stretch may stand twice, its last copy whole
  *  (src/said-journal.js createNumbers): what is behind that line has every one asked for. A line longer than the look says nothing, and the next page back is asked */
@@ -679,7 +679,7 @@ async function wholeText(session, sid, { buffersDir } = {}) {
       let at = (session && session._headAt) || 0; const past = [];
       for (const t of held) { if (at >= t.length) at -= t.length; else { past.push(t.slice(at)); at = 0; } }
       const why = {};
-      return { parts: pages.concat(past), ring: snapshot.slice(rawPlaceOf(snapshot, at)), snapshot, whole: !(session && session._headPassed), more: (gaps, wanted) => missing(session, sid, gaps, { buffersDir, wanted, why }), lost: (n) => lostSaid(session, sid, n, log, why) };
+      return { parts: pages.concat(past), ring: snapshot.slice(rawPlaceOf(snapshot, at)), snapshot, whole: !(session && session._headPassed), more: (gaps, wanted) => missing(session, sid, gaps, { buffersDir, wanted, why }), lost: (n) => lostSaid(session, sid, n, log, why), unread: () => why.code || null };
     });
     if (got) return got;
   }
