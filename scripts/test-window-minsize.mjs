@@ -307,8 +307,8 @@ console.log('§4 a zone smaller than the minimum never hangs past the workspace 
   // WIRING: every path that puts a window into a zone goes through the ONE placement (a new path writing the zone itself is the bug again)
   const body = (name) => { const i = src.indexOf(`\n  ${name}(`); if (i < 0) return ''; const j = src.indexOf('\n  }\n', i); return src.slice(i, j); };
   const through = ['_applyGridBounds', '_applySnap', 'snapToHalf', '_snapToGridRange', '_positionToCell'];
-  const bad = through.filter((n) => !/this\._placeWindow\(win, /.test(body(n)) || /style\.(width|height|left|top)\s*=/.test(body(n)));
-  ok(!bad.length, `WIRING: ${through.join(', ')} place through _placeWindow and write no left/top/width/height of their own${bad.length ? ` — not: ${bad.join(', ')}` : ''}`);
+  const bad = ['_glideTo', ...through].filter((n) => !(n === '_glideTo' ? /this\._placeWindow\(win, / : /this\.(?:_placeWindow|_glideTo)\(win, /).test(body(n)) || /style\.(width|height|left|top)\s*=/.test(body(n)));
+  ok(!bad.length, `WIRING: ${through.join(', ')} place through _placeWindow (a snap by way of _glideTo) and write no left/top/width/height of their own${bad.length ? ` — not: ${bad.join(', ')}` : ''}`);
   ok(gateOf(/this\._placeWindow\(win, box, 4\)/.test(body('toggleMaximize'))) && verdictOf(/if \(x === undefined\) \(\{ left: x, top: y, width, height \} = place\?\.gridBounds \? \{ left: 0, top: 0, width, height \} : this\._defaultPlacement\(width, height\)\);/.test(src)), 'WIRING: the restore from maximize places through _placeWindow; createWindow takes the default placement from _defaultPlacement');
 }
 

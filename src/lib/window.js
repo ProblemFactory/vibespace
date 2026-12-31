@@ -1503,7 +1503,8 @@ class WindowManager {
     const el = win.element;
     // a cell smaller than the window's minimum: the window overlaps its neighbour and, in the last column / row, slides
     // back inside — the owner's Chrome in the right third of a 1×3 grid (inc-muhmqvzf-jodk)
-    this[animate ? '_glideTo' : '_placeWindow'](win, { left: g + col * (cw + g), top: g + row * (ch + g), width: cw, height: ch }, g);
+    const cell = { left: g + col * (cw + g), top: g + row * (ch + g), width: cw, height: ch };
+    if (animate) this._glideTo(win, cell, g); else this._placeWindow(win, cell, g);
     win.isMaximized = false;
     if (animate) setTimeout(() => { el.classList.remove('snap-animating'); if (win.onResize) win.onResize(); }, 220);
     else if (win.onResize) win.onResize();

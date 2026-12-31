@@ -318,7 +318,7 @@ console.log(JSON.stringify(out));`;
 
 // ── WHOSE CODE A LONG STOP RAN (row B-7cb3) ──
 {
-  const O = 'http://127.0.0.1:3000', run = (o) => ({ duration: 10, sourceURL: O + '/bundle.js?v=1', sourceFunctionName: 'draw', sourceCharPosition: 7, invokerType: 'user-callback', invoker: 'TimerHandler:setTimeout', ...o });
+  const O = 'https://hub.example', run = (o) => ({ duration: 10, sourceURL: O + '/bundle.js?v=1', sourceFunctionName: 'draw', sourceCharPosition: 7, invokerType: 'user-callback', invoker: 'TimerHandler:setTimeout', ...o });
   const E = { startTime: 1000, duration: 3400.4, styleAndLayoutStart: 4000, scripts: [run({ duration: 90, sourceFunctionName: 'small' }), run({ duration: 2500.6, forcedStyleAndLayoutDuration: 1800.2, sourceFunctionName: '_render', sourceCharPosition: 123456 }), run({ duration: 200, invokerType: 'event-listener', invoker: 'BUTTON#conv-c0ffee.b.onclick', sourceFunctionName: 'press' }), run({ duration: 150, sourceURL: 'chrome-extension://abcdef/content.js', invokerType: 'classic-script', invoker: 'chrome-extension://abcdef/content.js', sourceFunctionName: '', sourceCharPosition: -1 })] };
   const s = tc.frameStory(E, O), said = JSON.stringify(s);
   ok(said === JSON.stringify({ ms: 3400, script: 2941, layout: 400, top: [{ ms: 2501, forced: 1800, fn: '_render', pos: 123456, from: 'bundle.js', by: 'TimerHandler:setTimeout' }, { ms: 200, forced: 0, fn: 'press', pos: 7, from: 'bundle.js', by: 'BUTTON.onclick' }, { ms: 150, forced: 0, fn: '', pos: null, from: 'an extension', by: 'classic-script' }] }), 'a long frame says what its scripts took, what the style and layout behind them took, and the three that took longest: the function, its place in the built file, how much of it laid the page out, who called it', s);
