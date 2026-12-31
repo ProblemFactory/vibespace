@@ -55,9 +55,10 @@ function flush() {
 
 // Numeric metric — its own budget (periodic samples would eat the error cap).
 let metricSeq = 0;
-export function metric(name, value) {
-  if (!Number.isFinite(value) || metricSeq >= 500) return;
-  metricSeq++;
+/** `own`: a caller with a bound of its own (the hand's numbers, 24 an hour at the most): neither stopped by the page's 500 nor counted among them, or a page that stays open for days, the slow one, would say nothing of it */
+export function metric(name, value, { own = false } = {}) {
+  if (!Number.isFinite(value) || (!own && metricSeq >= 500)) return;
+  if (!own) metricSeq++;
   QUEUE.push({ kind: 'metric', name, value: Math.round(value * 10) / 10, version: BUILD_VERSION, t: Date.now() });
   if (QUEUE.length >= 10) flush();
   else if (!flushTimer) flushTimer = setTimeout(flush, 15000);
@@ -311,13 +312,15 @@ try { window.__vsFrameGaps ||= recentFrameGaps; window.__vsTickLags ||= recentTi
 // ── WHOSE CODE A LONG STOP RAN (row B-7cb3): the captured scene had the length of each stop and nothing else, so what to cure was guessed ──
 /** PURE: the browser's own record of a long frame (Long Animation Frames) → { ms, script, layout, top }: its length, all scripts together, the style and layout behind them, and the three scripts that took longest, each
  *  { ms, forced, fn, pos, from, by }: `forced` = how much of it went into laying the page out in its middle, `fn` at `pos` = the function and the character of the built file, which the build's map turns into a line, `by` = who
- *  called it. Names of functions and numbers alone: no address, no element's id, no word of a page */
+ *  called it. Names of functions and numbers alone: no address, no element's id, no word of a page. Under the hub's own address stand not only the page's built files but whatever a person opens by it (/proxy/, /svc/, a
+ *  published page), and the last part of such an address may be their words: only a script directly under the root is named by its file, a plugin's is «a plugin», every other one «a page», without its function */
 export function frameStory(e, origin = '') {
   const ms = (x) => Math.max(0, Math.round(Number(x) || 0)), end = (Number(e.startTime) || 0) + (Number(e.duration) || 0), scripts = [...(e.scripts || [])];
-  const from = (u) => { const s = String(u || ''); return !s ? '' : /^[a-z]+(-[a-z]+)*-extension:/i.test(s) ? 'an extension' : origin && s.startsWith(origin + '/') ? s.slice(origin.length).split(/[?#]/)[0].split('/').pop().slice(0, 40) : 'elsewhere'; };
+  const from = (u) => { const s = String(u || ''), path = origin && s.startsWith(origin + '/') ? s.slice(origin.length).split(/[?#]/)[0] : null; return !s ? '' : /^[a-z]+(-[a-z]+)*-extension:/i.test(s) ? 'an extension' : path === null ? 'elsewhere' : /^\/[\w.-]{1,40}\.js$/.test(path) ? path.slice(1) : path.startsWith('/plugins/') ? 'a plugin' : 'a page'; };
+  const ours = (f) => f === 'a plugin' || f.endsWith('.js');
   const by = (s) => { const w = String(s.invoker || ''), on = /^([A-Za-z][\w-]*)[\s\S]*\.(on[a-z]+)$/.exec(w); return on ? `${on[1]}.${on[2]}` : /^[\w.:]{1,40}$/.test(w) ? w : String(s.invokerType || ''); };
   return { ms: ms(e.duration), script: ms(scripts.reduce((n, s) => n + (Number(s.duration) || 0), 0)), layout: Number(e.styleAndLayoutStart) > 0 ? ms(end - e.styleAndLayoutStart) : 0,
-    top: scripts.sort((a, b) => (b.duration || 0) - (a.duration || 0)).slice(0, 3).map((s) => ({ ms: ms(s.duration), forced: ms(s.forcedStyleAndLayoutDuration), fn: String(s.sourceFunctionName || '').slice(0, 60), pos: Number(s.sourceCharPosition) >= 0 ? Number(s.sourceCharPosition) : null, from: from(s.sourceURL), by: by(s) })) };
+    top: scripts.sort((a, b) => (b.duration || 0) - (a.duration || 0)).slice(0, 3).map((s) => { const f = from(s.sourceURL); return { ms: ms(s.duration), forced: ms(s.forcedStyleAndLayoutDuration), fn: ours(f) ? String(s.sourceFunctionName || '').slice(0, 60) : '', pos: ours(f) && Number(s.sourceCharPosition) >= 0 ? Number(s.sourceCharPosition) : null, from: f, by: by(s) }; }) };
 }
 /** …in one line, for the report's note and the telemetry */
 export const stopWords = (s) => `${s.ms} ms: script ${s.script}, layout ${s.layout}${s.top.map((x) => ` · ${x.fn || 'no name'}@${x.from}:${x.pos ?? '?'} ${x.ms} (forced ${x.forced}, ${x.by})`).join('')}`;
@@ -344,7 +347,7 @@ export function installHandWatch({ everyMs = 900000, least = 20 } = {}) {
     if (typeof PerformanceObserver !== 'function' || !(PerformanceObserver.supportedEntryTypes || []).includes('event') || !performance.eventCounts) return;
     const slow = { hover: [], key: [], click: [] }, was = {};
     new PerformanceObserver((list) => { for (const e of list.getEntries()) { const k = HAND[e.name]; if (k && slow[k].length < 5000) slow[k].push(e.duration); } }).observe({ type: 'event', durationThreshold: 16 });
-    setInterval(() => { for (const [name, k] of Object.entries(HAND)) { const count = performance.eventCounts.get(name) || 0, n = count - (was[k] || 0); if (n < least) continue; const r = handTimes(slow[k], n); was[k] = count; slow[k] = []; metric(`hand-${k}-p50-ms`, r.p50); metric(`hand-${k}-p90-ms`, r.p90); } }, everyMs);
+    setInterval(() => { for (const [name, k] of Object.entries(HAND)) { const count = performance.eventCounts.get(name) || 0, n = count - (was[k] || 0); if (n < least) continue; const r = handTimes(slow[k], n); was[k] = count; slow[k] = []; metric(`hand-${k}-p50-ms`, r.p50, { own: true }); metric(`hand-${k}-p90-ms`, r.p90, { own: true }); } }, everyMs);
   } catch { }
 }
 export function selfGapIsFreeze({ tickGap, prevTick, now, hiddenNow, visibleSince, hiddenAt, minGapMs = 4000 }) {
