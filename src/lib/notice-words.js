@@ -190,6 +190,7 @@ function wrapperFactWords(s, t, tc, backend) {
     case 'acp-ask-wrong': { const range = x('range'), of = (words) => (range ? `${words} (${range})` : words), need = { integer: () => of(t('a whole number')), number: () => of(t('a number')), text: () => t('{n} characters', { n: range }), picks: () => t('{n} of the choices', { n: range }), choice: () => t('one of the choices') }[x('kind')];
       return need ? t('Not sent: the answer to «{what}» does not fit what was asked. Wanted: {fits}.', { what: x('what'), fits: need() }) : t('Not sent: the answer to «{what}» does not fit what was asked. Answer it again.', { what: x('what') }); }   // (the second: of a wrapper that runs since before it named what fits)
     case 'acp-ask-empty': return t('Not sent: nothing was answered. Pick or type an answer, or press Cancel.');
+    case 'acp-ask-late': return t('Not sent: this question is over. It was answered elsewhere, or the agent went on.');
     case 'own-lines-full': return t('This conversation has grown past what VibeSpace keeps of one run (64 MB). What was said up to here is kept; what comes after stands in this window alone.');
     case 'own-lines-part': return t('The disk took nothing for a while: some of what was said here is not kept.');
     // …and two of the hub's own, where a list has no lines of the agent's (`lines_missing`)

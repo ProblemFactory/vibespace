@@ -1421,6 +1421,7 @@ export default {
   "{n} characters": "{n} 文字",
   "{n} of the choices": "選択肢から {n} 個",
   "one of the choices": "選択肢のうちの 1 つ",
+  "Not sent: this question is over. It was answered elsewhere, or the agent went on.": "送信していません：この質問は終わっています。別の場所で回答されたか、エージェントが先へ進みました。",
   "Not sent: nothing was answered. Pick or type an answer, or press Cancel.": "送信していません：何も回答されていません。選択するか入力するか、「キャンセル」を押してください。",
   "Type your answer": "回答を入力",
   "Output": "出力",

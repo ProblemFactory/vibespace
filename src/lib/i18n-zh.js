@@ -1422,6 +1422,7 @@ export default {
   "{n} characters": "{n} 个字符",
   "{n} of the choices": "选 {n} 项",
   "one of the choices": "选项中的一个",
+  "Not sent: this question is over. It was answered elsewhere, or the agent went on.": "未发送：这个问题已经结束。它在别处已被回答，或 agent 已继续往下做。",
   "Not sent: nothing was answered. Pick or type an answer, or press Cancel.": "未发送：什么都没有回答。请选择或输入答案，或点「取消」。",
   "Type your answer": "输入你的回答",
   "Output": "输出",

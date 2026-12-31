@@ -547,6 +547,7 @@ function rawRecordLines(rec) {
     if (rec.kind === 'user') { for (const t of textBlocks(rec.content)) { const p = personText(t, !!rec.msgId && !rec.peer); if (p) out.push({ who: 'you', text: p }); } return out; }
     if (rec.kind === 'prompt_end') return [{ who: 'turn', text: rec.error && rec.error.message ? `turn ended (${oneLine(rec.error.message, 120)})` : 'turn ended' }];
     if (rec.kind === 'notice' && rec.text) return [{ who: 'note', text: oneLine(rec.text, 200) }];
+    if (rec.kind === 'permission_request' && Array.isArray(rec.questions) && rec.questions.length) return [{ who: 'note', text: `the agent asks you: ${oneLine((rec.questions[0] && rec.questions[0].question) || rec.message || 'a question', 160)}${rec.questions.length > 1 ? ` (and ${rec.questions.length - 1} more)` : ''} — answer it on the hub's page (vibespace chat cannot answer a question)` }];
     if (rec.kind === 'permission_request') return [{ who: 'note', text: `the agent asks: ${oneLine((rec.toolCall && (rec.toolCall.title || rec.toolCall.kind)) || 'a tool', 120)} — answer it on the hub's page (vibespace chat cannot answer a permission ask)` }];
     const u = rec.kind === 'update' && rec.update;
     if (u && u.sessionUpdate === 'agent_message_chunk' && u.content && typeof u.content.text === 'string' && !rec.replay) return [{ who: 'agent', text: u.content.text, chunk: true }];

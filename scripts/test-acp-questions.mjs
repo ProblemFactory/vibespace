@@ -35,6 +35,13 @@ console.log('① the rule');
   const cannot = [OF({ a: { type: 'object', properties: {} } }), OF({ a: { type: 'array', items: { type: 'string' } } }), OF({ a: { type: 'string', oneOf: [{ const: { deep: 1 } }] } }), OF({ ok: { type: 'string' }, b: {} }), OF({}), { mode: 'form' }, OF(Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`f${i}`, { type: 'string' }])))].map((x) => F.formOf(x).no);
   ok(cannot.every((x) => typeof x === 'string' && x) && cannot[3] === 'the field «b»', 'a form with one part that the card cannot draw is not drawn at all, and the part is named', cannot);
   const twice = F.formOf(OF({ a: { type: 'string', title: 'Name' }, b: { type: 'string', title: 'Name' } })); ok(same(twice.questions.map((x) => x.question), ['Name', 'Name (2)']) && same(F.contentOf(twice, { Name: '1', 'Name (2)': '2' }).content, { a: '1', b: '2' }), 'two fields of one name are two questions', twice.questions.map((x) => x.question));
+  // some of several travel as one text: a choice with a comma in it is quoted where that text could be read in two ways, and there alone
+  const some = (list, X = F) => { const f = X.formOf(OF({ q: { type: 'array', title: 'Q', items: { enum: list } } })), labels = f.questions[0].options.map((o) => o.label); return { labels, back: (...at) => X.contentOf(f, { Q: at.map((i) => labels[i]).join(', ') }).content.q }; };
+  const every = (list, X) => { const s = some(list, X), sets = Array.from({ length: 2 ** list.length - 1 }, (_, n) => list.map((_, i) => i).filter((i) => (n + 1) & (1 << i))); return sets.filter((at) => !same(s.back(...at), at.map((i) => list[i]))).map((at) => at.join('+')); };
+  const lists = [['a', 'b', 'a, b'], ['a, b', 'b, c', 'a', 'c'], ['a', 'b', 'c', 'a, b, c'], ['Yes', 'Yes, always', 'No'], ['x, y, z', 'x', 'y, z'], ['a', 'a, a']], one = M.load('src/acp-form.js', anchored(read('src/acp-form.js'), 'many && choices ? apart(choices) : choices', 'choices', 'one text'), 'one-text');
+  ok(lists.every((l) => !every(l).length) && same(some(lists[3]).labels, lists[3]) && same(some(lists[0]).labels, ['a', 'b', '«a, b»']) && same(every(lists[0], one), ['0+1', '0+1+2']), 'whatever is picked of several choices is what is sent, a comma in their names or not. RED, no quotes: «a» and «b» picked are sent as the one choice «a, b»', { bad: lists.map((l) => every(l)), red: every(lists[0], one) });
+  const edge = F.formOf(OF({ e: { type: 'string', title: 'E', enum: ['', ' x ', 'x'] } })), got = (v) => F.contentOf(edge, { E: v }).content.e, odd2 = F.formOf(OF(JSON.parse('{"__proto__":{"type":"string","title":"P"}}'))), bare = F.formOf({ requestedSchema: { properties: { a: { type: 'string' } } } });
+  ok(edge.questions[0].options.every((o) => o.label && o.label === o.label.trim()) && same(edge.questions[0].options.map((o) => got(o.label)), ['', ' x ', 'x']) && J(F.contentOf(odd2, { P: 'v' }).content) === '{"__proto__":"v"}' && !bare.no, 'a choice that is empty or has blanks at its ends can be picked, a field may bear any name, and fields alone say that the form is an object', { labels: edge.questions[0].options, bare });
 }
 
 console.log('② the wrapper');
@@ -60,7 +67,7 @@ const scene = async (forms, play, { file = path.join(REPO, REL), env = {} } = {}
 const MUTE = redOf('mute', ["greet({ elicitation: { form: {} } })", 'greet({})']), DEFAULTS = redOf('empty-goes', ['if (r.wrong.length || !Object.keys(r.content).length) {', 'if (false) {']);
 const allow = (q, answers) => press({ requestId: q.requestId, approved: true, toolInput: { answers } });
 const LEFT = redOf('left-standing', ["  for (const [key, p] of pendingPermissions) record('permission_resolved', { requestId: p.form ? key : p.id, outcome: 'cancelled', optionId: null, optionKind: null, reason: 'ended' });", ' ']), dies = async (s) => { await s.asked(1); fs.writeFileSync(path.join(s.dir, 'dies'), ''); await s.gone; return s.of('permission_resolved'); };
-const [blue, mute, two, again, sent, declined, stopped, odd, picky, web, died, diedR] = await Promise.all([
+const [blue, mute, two, again, sent, declined, stopped, odd, picky, web, died, diedR, second] = await Promise.all([
   scene([OF(COLOUR)], async (s) => { const q = await s.asked(1); s.say(allow(q, { 'Which one?': 'Blue' })); const got = await s.told(1); await s.until(() => s.of('prompt_end').length > 0, 'the end'); return { greeted: s.notes('greeted'), q, got, end: s.of('permission_resolved')[0] }; }),
   scene([OF(COLOUR)], async (s) => { await s.until(() => s.notes('went').length > 0, 'its going on'); return { asked: s.of('permission_request').length, greeted: s.notes('greeted') }; }, { file: MUTE }),
   scene([OF(TWO)], async (s) => { const q = await s.asked(1); s.say(allow(q, { 'What else?': 'c' })); return s.told(1); }),
@@ -72,6 +79,7 @@ const [blue, mute, two, again, sent, declined, stopped, odd, picky, web, died, d
   scene([OF(COLOUR)], async (s) => { await s.until(() => s.notes('went').length > 0, 'its going on'); return { greeted: s.notes('greeted'), session: s.of('session').length }; }, { env: { PICKY: '1' } }),
   scene([{ mode: 'url', url: 'https://example.invalid/', elicitationId: 'e1', message: 'Sign in' }], async (s) => ({ got: await s.told(1), asked: s.of('permission_request').length })),
   scene([OF(COLOUR)], dies), scene([OF(COLOUR)], dies, { file: LEFT }),
+  scene([OF(COLOUR)], async (s) => { const q = await s.asked(1), a = allow(q, { 'Which one?': 'Blue' }); s.say(a); await s.told(1); s.say(a); await s.until(() => s.of('notice').length > 0, 'the word'); return { n: s.of('notice'), told: s.notes('answers').length }; }),
 ]);
 ok(same(blue.greeted, [{ form: {} }]) && blue.q.requestId === '0' && blue.q.questions.length === 1 && same(blue.got, { id: 0, action: 'accept', content: { q0: 'Blue' } }) && blue.end.outcome === 'answered' && same(blue.end.answers, { 'Which one?': 'Blue' }) && mute.asked === 0 && same(mute.greeted, [null]), 'the agent is told that the chat can ask, its question is asked, and it gets the answer, also under the number 0 (RED, the word not said: it asks nobody and goes on)', { blue, mute });
 ok(same(two, { id: 0, action: 'accept', content: { q1: ['c'] } }), 'of two questions the one that was answered goes; the other is not in it', two);
@@ -83,6 +91,8 @@ ok(same(picky.greeted, [{ form: {} }, null]) && picky.session === 1, 'an agent t
 ok(web.asked === 0 && web.got.error === -32601, 'a question by a web page was never offered, and is refused as before', web);
 
 ok(died.length === 1 && died[0].requestId === '0' && died[0].outcome === 'cancelled' && died[0].reason === 'ended' && same(diedR, []), 'an agent that ends while its question stands: the question is over with it. RED: nothing is said of it, and its card goes on offering a Submit', { died, diedR });
+
+ok(second.told === 1 && second.n.length === 1 && same(second.n[0].says, { code: 'acp-ask-late' }) && !/permission-response|expired/.test(second.n[0].text), 'a second answer to one question (another page was quicker) goes nowhere, and that is said in words a person reads', second);
 
 console.log('③ the list of messages');
 {
@@ -103,6 +113,8 @@ console.log('③ the list of messages');
   const call = rec('update', { sessionId: 'ses', update: { sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'question', kind: 'other', status: 'pending' } }), on = live([call, asks({ toolCall: { toolCallId: 'call_1' } })]); ok(on.m.messages.filter((x) => x.role === 'tool').length === 1 && on.cards.length === 1 && !on.cards[0].permission.ownCard, 'a question that names the call it belongs to stands on that call\'s card', on.m.messages.length);
   const c1 = asks({ toolCall: { toolCallId: 'call_1' } }), c2 = asks({ requestId: '1', askId: 'ask-1-1', toolCall: { toolCallId: 'call_1' } }), both = live([call, c1, c2]), ended = live([call, c1, c2, ends('1', { outcome: 'answered', answers: { 'Which one?': 'Red' } })]), again2 = live([call, c1, ends('0', { outcome: 'answered', answers: { 'Which one?': 'Blue' } }), c2]);
   ok(both.cards.length === 2 && both.cards.every((x) => !x.permission.resolved) && ended.cards.filter((x) => !x.permission.resolved).length === 1 && again2.cards.length === 1 && again2.cards[0].permission.requestId === '1', 'two questions of one call that are open at once are two cards, each with its answer; one after the other they are one', { both: both.cards.length, again: again2.cards.length });
+  const words = (text) => rec('update', { sessionId: 'ses', update: { sessionUpdate: 'agent_message_chunk', messageId: 'm1', content: { type: 'text', text } } }), line = (Kind) => live([words('before '), q, done, words('after')], Kind).m.messages.map((x) => (x.permission ? '?' : x.content[0].text)), Open = M.load('src/acp-message-manager.js', anchored(read('src/acp-message-manager.js'), "      if (own) this._closeStreams('text:', emit);", '', 'left open'), 'left-open').AcpMessageManager;
+  ok(same(line(), ['before ', '?', 'after']) && same(line(Open), ['before after', '?']), 'what the agent writes after its question stands below it. RED, the text before it left open: it grows above the question', { now: line(), red: line(Open) });
 }
 
 console.log('④ the card');

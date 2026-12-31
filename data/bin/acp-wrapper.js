@@ -869,7 +869,7 @@ function rejectStdinLine(line) {
 function resolvePermission(msg) {
   const key = String(msg.requestId);
   const p = pendingPermissions.get(key);
-  if (!p) { notice('error', `permission-response for an unknown/expired request (${msg.requestId}) — ignored.`, 'stale'); return; }
+  if (!p) { log(`an answer to a request that is not open: ${msg.requestId}`); notice('error', 'Not sent: this question is over. It was answered elsewhere, or the agent went on.', 'stale', { says: { code: 'acp-ask-late' } }); return; }
   if (p.form) { resolveForm(msg, key, p); return; }
   const options = asArray(p.params?.options);
   let outcome, opt = null;

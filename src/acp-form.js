@@ -17,23 +17,29 @@ function choicesOf(p) {
   const titled = Array.isArray(p.oneOf) ? p.oneOf : Array.isArray(p.anyOf) ? p.anyOf : null, list = titled ? titled.map((o) => ({ value: obj(o) ? o.const : undefined, label: text(obj(o) && o.title), description: text(obj(o) && o.description) })) : Array.isArray(p.enum) ? p.enum.map((v) => ({ value: v, label: '', description: '' })) : null;
   if (!list) return null;
   if (!list.length || list.length > CHOICES_MAX || list.some((c) => !['string', 'number'].includes(typeof c.value))) return false;
-  const seen = new Set(); return list.map((c) => { let label = c.label || String(c.value); if (seen.has(label)) label = `${label} (${c.value})`; seen.add(label); return { ...c, label }; });
+  const seen = new Set(); return list.map((c) => { const plain = c.label || String(c.value).trim() || '""'; let label = seen.has(plain) ? `${plain} (${c.value})` : plain; for (let i = 2; seen.has(label); i++) label = `${plain} (${i})`; seen.add(label); return { ...c, label }; });   // (an answer comes without blanks at its ends)
+}
+/** SOME OF SEVERAL TRAVEL AS ONE TEXT, «a, b». A choice that holds a comma itself could be read there as two others («a, b» beside «a» and «b»): one that others can end and begin inside of is put in quotes, and the text has one reading */
+function apart(choices) {
+  const all = choices.map((c) => c.label.split(', ')), eq = (x, y) => x.length > 0 && x.join(', ') === y.join(', ');
+  const split = (me) => me.some((_, i) => i > 0 && all.some((o) => o !== me && eq(o.slice(-i), me.slice(0, i).slice(-o.length))) && all.some((o) => o !== me && eq(o.slice(0, me.length - i), me.slice(i, i + o.length))));
+  return choices.map((c, k) => (split(all[k]) ? { ...c, label: `«${c.label}»` } : c));
 }
 function formOf(params) {
   const s = obj(params && params.requestedSchema), props = obj(s && s.properties), names = props ? Object.keys(props) : [];
-  if (!s || s.type !== 'object' || !props || !names.length) return { no: 'no fields' };
+  if (!s || (s.type !== undefined && s.type !== 'object') || !props || !names.length) return { no: 'no fields' };   // (fields alone say that it is an object)
   if (names.length > FIELDS_MAX) return { no: `${names.length} fields` };
   const must = new Set(Array.isArray(s.required) ? s.required : []), questions = [], fields = [], used = new Set();
   const ownText = (n) => { const base = n.endsWith('_custom') ? n.slice(0, -7) : '', b = base && obj(props[base]); return !!b && obj(props[n]) && props[n].type === 'string' && !choicesOf(props[n]) && (!!choicesOf(b) || (b.type === 'array' && !!choicesOf(obj(b.items) || {}))); };
   for (const n of names) {
     if (ownText(n)) continue;
-    const p = obj(props[n]) || {}, many = p.type === 'array', choices = p.type === 'boolean' ? [{ value: true, label: 'Yes', description: '' }, { value: false, label: 'No', description: '' }] : choicesOf(many ? obj(p.items) || {} : p);
+    const p = obj(props[n]) || {}, many = p.type === 'array', choices = p.type === 'boolean' ? [{ value: true, label: 'Yes', description: '' }, { value: false, label: 'No', description: '' }] : choicesOf(many ? obj(p.items) || {} : p), shown = many && choices ? apart(choices) : choices;
     if (choices === false || (many && !choices) || (!choices && !['string', 'number', 'integer'].includes(p.type))) return { no: `the field «${(text(p.title) || n).slice(0, 80)}»` };
     const custom = choices && ownText(`${n}_custom`) ? `${n}_custom` : null; let q = text(p.description) || text(p.title) || n; for (let i = 2, one = q; used.has(q); i++) q = `${one} (${i})`; used.add(q);
     const header = text(p.description) && text(p.title) && text(p.title) !== text(p.description) ? text(p.title).slice(0, 60) : '';
-    questions.push({ question: q, header, multiSelect: many, options: (choices || []).map(({ label, description }) => ({ label, description })), ...(p.type === 'boolean' ? { yesNo: true } : {}), ...(choices && !custom ? { choicesOnly: true } : {}), ...(must.has(n) || (custom && must.has(custom)) ? {} : { optional: true }) });
+    questions.push({ question: q, header, multiSelect: many, options: (shown || []).map(({ label, description }) => ({ label, description })), ...(p.type === 'boolean' ? { yesNo: true } : {}), ...(choices && !custom ? { choicesOnly: true } : {}), ...(must.has(n) || (custom && must.has(custom)) ? {} : { optional: true }) });
     const bound = (k) => (Number.isFinite(p[k]) ? p[k] : null), [lo, hi] = many ? ['minItems', 'maxItems'] : p.type === 'string' ? ['minLength', 'maxLength'] : ['minimum', 'maximum'];
-    fields.push({ name: n, custom, question: q, type: many ? 'array' : p.type, choices, min: bound(lo), max: bound(hi) });   // (a `pattern` or a `format` is the agent's to look at)
+    fields.push({ name: n, custom, question: q, type: many ? 'array' : p.type, choices: shown, min: bound(lo), max: bound(hi) });   // (a `pattern` or a `format` is the agent's to look at)
   }
   return { message: text(params.message), questions, fields };
 }
@@ -50,7 +56,7 @@ function needOf(f) {
 }
 const needText = ({ kind, range = '' } = {}) => ({ integer: `a whole number${range && ` (${range})`}`, number: `a number${range && ` (${range})`}`, text: `${range} characters`, picks: `${range} of the choices`, choice: 'one of the choices' })[kind] || '';
 function contentOf(form, answers) {
-  const content = {}, said = {}, wrong = [], needs = [], given = obj(answers) || {}, fits = (f, n) => (f.min === null || n >= f.min) && (f.max === null || n <= f.max);
+  const content = Object.create(null), said = Object.create(null), wrong = [], needs = [], given = obj(answers) || {}, fits = (f, n) => (f.min === null || n >= f.min) && (f.max === null || n <= f.max);
   for (const f of form.fields) {
     const a = Object.prototype.hasOwnProperty.call(given, f.question) ? given[f.question] : null, v = Array.isArray(a) ? a.map(String).join(', ') : a == null ? '' : String(a).trim(); if (!v) continue;
     const put = (name, value) => { content[name] = value; said[f.question] = v; }, no = () => { wrong.push(f.question); needs.push(needOf(f)); };
