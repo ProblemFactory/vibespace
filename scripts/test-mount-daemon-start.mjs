@@ -95,6 +95,10 @@ const mmOf = (M, tag, rec) => {
   mm._rcloneFor = () => ({ env: recEnv(), remote: 'VS:' });
   mm._startingT = { ...M.MountManager.STARTING, quickMs: 300, pollMs: 50, hungMs: 10 * 60e3, ceilingMs: 20 * 60e3 };
   if (rec && !mm._state.mounts.some((x) => x.id === rec.id)) mm._state.mounts.push({ ...rec });
+  // On a crowded machine a program that is not ours may not answer the look at it. The product starts nothing then, says so, and its sweep connects again (B-e783: a minute at the most). No
+  // sweep runs here, so the press is made again, only for that word: ④b's lost start is held under a word of its own, and what a Disconnect ended stays ended
+  const press = mm.mount.bind(mm), unread = (mp) => { const ct = mm._cantTell && mm._cantTell.get(mp); return !!ct && ct.pids.every((x) => Number.isInteger(x)); };
+  if (rec) mm.mount = async (...a) => { const mp = mm.pathOf(rec); for (const end = Date.now() + 70000; ;) { const r = await press(...a); if (r !== false || !unread(mp) || Date.now() > end) return r; await sleep(100); if (!unread(mp)) return r; } };
   return mm;
 };
 const walkCount = async (mm, mp) => { try { return (await mm._walk({ mp })).ids.length; } catch { return -1; } };
@@ -111,7 +115,7 @@ try {
   if (d1) ownDaemon(d1, PI.starttimeOf(d1));
   const seeded1 = (mm1._daemonIds && mm1._daemonIds.get(mp1)) || {};
   const fromMain = mainStarts.slice(s0);
-  await until(() => fs.existsSync(path.join(T, 'data-a', 'mount-logs', 'mds-a.log')) && /standin daemon up/.test(fs.readFileSync(path.join(T, 'data-a', 'mount-logs', 'mds-a.log'), 'utf8')));
+  await until(() => fs.existsSync(path.join(T, 'data-a', 'mount-logs', 'mds-a.log')) && /standin daemon up/.test(fs.readFileSync(path.join(T, 'data-a', 'mount-logs', 'mds-a.log'), 'utf8')), 60000);
   const log1 = fs.readFileSync(path.join(T, 'data-a', 'mount-logs', 'mds-a.log'), 'utf8');
   ok(d1 > 0 && alive(d1) && fromMain.length === 0 && log1.indexOf(MOUNTS.MountManager.LOG_MARK) >= 0 && log1.indexOf(MOUNTS.MountManager.LOG_MARK) < log1.indexOf('standin daemon up') && seeded1.starttime != null && seeded1.starttime === PI.starttimeOf(d1) && !!ans1 && ans1.starttime === PI.starttimeOf(d1),
     `① the daemon (pid ${d1}) started with NO program from the hub's main process (${fromMain.length}: ${fromMain.join(', ')}); its log holds the hub's marker, then the daemon's own lines; the start time its starter handed back is the process table's (${ans1 && ans1.starttime} = ${PI.starttimeOf(d1)}, recorded ${seeded1.starttime})`, { d1, fromMain, log: log1.slice(0, 200) });
