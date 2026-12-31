@@ -562,14 +562,15 @@ async function r4Legs({ over = {}, DM = RealDM, LM = RealLM, install = null, qui
   if (install && want('L')) {
     // probe 6's shape: V = [v-h, win-v-s(S) as a tab guest]; the page on X switches to Y, and the person opens S `gap` ms later
     const recs = () => ({ 'desk-x': [files('x-1', 1)], 'desk-y': [files('y-1', 0)], 'desk-v': [member(files('v-h', 0), ['v-h', 'win-v-s']), member(chat('win-v-s', S, 1), ['v-h', 'win-v-s'])] });
-    for (const gap of [300, 1300]) {
+    // gap 0: in that switch's own turn, the one time in which a second switch is still held back (since 2.369.468; till then for a second behind it, so 300 ms was held too)
+    for (const gap of [0, 300, 1300]) {
       const P = pageOn(hub(handler(), DOC(recs())), install, 'desk-x', { DM, LM });
-      await P.dm.switchTo('desk-y');
-      await tick(gap);
+      const going = P.dm.switchTo('desk-y'), held = P.dm._switching === true;
+      if (gap) { await going; await tick(gap); }
       P.app.attachSession(S, 'Atlas notes', '/srv/u/atlas', { mode: 'chat', backend: 'claude', backendSessionId: CID });
       await tick(3500);
       const c = P.wins.get('win-v-s')?._tabChain;
-      leg(P.dm.activeDesktopId === 'desk-v' && P.app.wm.activeWindowId === 'win-v-s' && gateOf(c) && c.tabs[c.active] === 'win-v-s' && J(P.ops.filter((o) => o[0] === 'reveal')) === J([['reveal', 'win-v-s', false]]), `§9 r4 L (gap ${gap} ms): A REVEAL WAITS FOR THE SWITCH IT ASKED FOR — the open lands while the switch to Y still holds its gate: its own switch is queued, and the reveal waits for it and fires once — its own tab in front (36bd0c866 at 300 ms: the host's tab, reveals []) — active ${P.dm.activeDesktopId}, window ${P.app.wm.activeWindowId}, chain ${J(c && { tabs: c.tabs, active: c.active })}`);
+      leg(P.dm.activeDesktopId === 'desk-v' && P.app.wm.activeWindowId === 'win-v-s' && gateOf(c) && c.tabs[c.active] === 'win-v-s' && J(P.ops.filter((o) => o[0] === 'reveal')) === J([['reveal', 'win-v-s', false]]) && held, `§9 r4 L (gap ${gap} ms): A REVEAL WAITS FOR THE SWITCH IT ASKED FOR — ${gap ? 'the open lands behind the switch to Y: its own begins at once' : 'the open lands while the switch to Y still holds its gate: its own switch is queued, and the reveal waits for it'} and fires once — its own tab in front (36bd0c866 where it is held: the host's tab, reveals []) — active ${P.dm.activeDesktopId}, window ${P.app.wm.activeWindowId}, chain ${J(c && { tabs: c.tabs, active: c.active })}`);
     }
     // a DOUBLE-CLICK on the sidebar row (p5's): press + open, 200 ms later press + open again; a member of the group opens at 2 s
     const HG = ['v-h', 'win-v-s', 'v-slow'];
@@ -1277,7 +1278,7 @@ await section('§6 MUTANTS — each fix removed turns its own legs RED', async (
     ok(verdictOf(DSRC.includes(findL)), 'mutant r4-L-retire-first-call: the patched line exists in desktop-manager.js');
     const DMl = (await import(pathToFileURL(M.write('src/lib/desktop-manager.js', editAnchor(DSRC, findL, '    if (this._activeId !== desk) return;', "src/lib/desktop-manager.js"), 'r4-l-first-call', { esm: true })).href)).DesktopManager;
     const fL = await r4Legs({ DM: DMl, install: install0, quiet: true, legs: ['L'] });
-    ok(verdictOf(fL.some((n) => /L \(gap 300 ms\): A REVEAL WAITS FOR THE SWITCH IT ASKED FOR/.test(n))), `mutant r4-L-retire-first-call (36bd0c866: the reveal retires while its own switch is queued): the host's tab at gap 300 — RED (${fL.length})`);
+    ok(verdictOf(fL.some((n) => /L \(gap 0 ms\): A REVEAL WAITS FOR THE SWITCH IT ASKED FOR/.test(n))), `mutant r4-L-retire-first-call (36bd0c866: the reveal retires while its own switch is queued): the host's tab at gap 0 — RED (${fL.length})`);
     const fM = await r4Legs({ over: { noteDupsLeft: (t, o = {}) => ND(t, o).slice(-50) }, quiet: true, legs: ['M'] });
     ok(verdictOf(fM.some((n) => /THE TRACE IS NEVER CUT BY COUNT/.test(n))), `mutant r4-M-fifo-50 (36bd0c866's DUP_TRACE_CAP): B closes the ten oldest copies it shows — RED (${fM.length})`);
   }
