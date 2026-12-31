@@ -242,7 +242,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   /** …and one that is put off (piece 3 of spending; src/server/team-hold.js): it starts nothing by itself until its hour, until `resume`, or until the user writes to it */
   /** WHAT THE TEAM SPENT, by member, by what began it, by task, account, model and day (piece 5 of spending; src/server/team-spent.js) */
   const sums = SPENT.create({ where, memberOf, nameOf: (key) => belt(nameNow(key) || key, 80), conversationOf, logOf: turnLog, accountWord: (id) => (roomOf.accountWord ? roomOf.accountWord(id) : { id }), belt, when, zoneMin, log });
-  const held = HOLD.create({ target, liveOf, called, belt, mask, holds, roomOf, when, zoneMin, keepsStill, tell, note, leadOf: (T) => { const l = tasks() && tasks().ledOf(T); return (l && l.lead) || null; }, conversationOf, log });
+  const held = HOLD.create({ target, liveOf, called, belt, mask, holds, roomOf, when, zoneMin, keepsStill, tell, note, book: (T, line) => { const tk = tasks(); if (tk) tk.addProgress(T, line); }, leadOf: (T) => { const l = tasks() && tasks().ledOf(T); return (l && l.lead) || null; }, conversationOf, log });
 
   async function resume({ member } = {}, caller) {
     const t = target(caller, member, 'end'); if (!t.ok) return t; const T = t.w.T, off = await held.lifted(t); if (off && off !== true) return off; const lifted = off ? { lifted: true } : {};

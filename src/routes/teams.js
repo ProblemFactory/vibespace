@@ -62,7 +62,7 @@ function registerTeamRoutes(app, { teams, asks, holds = () => null, said = () =>
     return { ok: true, send: (res) => { res.set({ 'Content-Type': p.mediaType, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' }); res.end(Buffer.from(p.data, 'base64')); } };
   })));
   app.get('/api/teams/:id/among', look(talks((s, team, _, req) => s.among({ team, ...q(req) }))));
-  app.post('/api/teams/:id/say', person(talks((s, team, b, req) => s.write({ team, to: b.to, text: b.text, pictures: b.pictures, by: pressOfReq(req) }))));
+  app.post('/api/teams/:id/say', person(talks((s, team, b, req) => s.write({ team, to: b.to, named: b.named, text: b.text, pictures: b.pictures, by: pressOfReq(req) }))));
   app.get('/api/teams/:id/chart', look((id) => teams.chart(id)));
   app.get('/api/teams/:id/uses', look((id, _, req) => teams.uses(id, { member: req.query.member })));
   app.post('/api/teams/:id/uses', person((id, b) => teams.setUse(id, { member: b.member, act: b.act, ...(b.what === undefined ? {} : { what: b.what }) })));

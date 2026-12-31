@@ -25,9 +25,10 @@ const WHY_MAX = 300, SHORTEST_MS = 60e3, LONGEST_MS = 62 * 24 * 3600e3;
  * @param {(live: object) => boolean} o.keepsStill       does its program hold its own starts too (a timer, a goal, a helper's end)?
  * @param {(hold: object) => boolean} o.tell            …and it hears of this one (src/server/hold-wrappers.js put)
  * @param {(key: string, text: string) => void} o.note   a line that somebody reads with its next turn; it wakes nobody
+ * @param {(team: string, line: object) => void} o.book  one line in the Task Group's record of what was done, with its time: { note, session: whose act }
  * @param {(key: string) => string|null} o.leadOf        who leads the team T
  */
-function create({ target, liveOf, called, belt, mask = (t) => t, holds, roomOf, when, zoneMin = () => 0, keepsStill = () => false, tell = () => false, note = () => { }, leadOf = () => null, conversationOf, now = () => Date.now(), log = () => { } }) {
+function create({ target, liveOf, called, belt, mask = (t) => t, holds, roomOf, when, zoneMin = () => 0, keepsStill = () => false, tell = () => false, note = () => { }, book = () => { }, leadOf = () => null, conversationOf, now = () => Date.now(), log = () => { } }) {
   /** `--until` → { ok, at: ms | null, how } | a refusal */
   async function hourOf(until, key) {
     const word = String(until == null ? '' : until).trim(); if (!word || word === 'resume') return { ok: true, at: null, how: 'resume' };
@@ -60,6 +61,7 @@ function create({ target, liveOf, called, belt, mask = (t) => t, holds, roomOf, 
   /** …AND WHO READS OF AN END, whoever made it (member-holds `onEnd`, before what waited goes in): the member, and whoever put it and leads, but for the one that did it and has its answer */
   function ended(h) {
     const gone = h.endedBy === 'gone', how = h.endedBy === 'clock' ? 'its hour came' : h.endedBy === 'person' ? 'the user has it go on' : gone ? 'it is no member any more' : `${h.who ? called(h.who) : 'somebody'} lifted it`;
+    if (!gone) { try { book(h.T, { note: `[team] hold on ${called(h.key)} ended: ${h.endedBy === 'person' ? 'the user wrote to it, or pressed so' : how}`, session: h.endedBy === 'lead' ? h.who || null : null }); } catch (e) { log(`${h.T}: that a hold ended could not be written down (${(e && (e.code || e.name)) || 'an error'})`); } }   // (who ended it, and when: r19835. What waited goes in all the same)
     if (!gone) note(h.key, `You were on hold in your team since ${when(h.at)} (${belt(h.why, WHY_MAX)}), and that is over: ${how}. Nothing was started here meanwhile that the user did not type; what came for you was kept, and goes in now.`);
     const spent = h.sum && h.sum.cut > 0 ? ` Its own program had begun ${h.sum.cut} turn${h.sum.cut === 1 ? '' : 's'} meanwhile, and each was stopped${h.sum.paid ? `; ${h.sum.paid} of them had asked its model already, and that is paid` : ''}.` : '';
     for (const key of [h.by, leadOf(h.T)].filter((k, i, l) => k && l.findIndex((x) => x && sameConversation(x, k)) === i)) if (!sameConversation(key, h.key) && !(h.who && sameConversation(key, h.who))) note(key, `${called(h.key)} is on hold no more: ${how}. What was kept for it goes in now.${spent}`);

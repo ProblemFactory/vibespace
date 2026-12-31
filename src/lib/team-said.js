@@ -44,4 +44,4 @@ export function saidOf(app, team) {
   held.set(team, store); return store;
 }
 /** the person's words, to whoever they name → { ok, sent, not } | the hub's refusal */
-export const sayTo = (team, { to, text, pictures }) => fetchJson(`/api/teams/${encodeURIComponent(team)}/say`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to, text, pictures }) });
+export const sayTo = (team, { to, named, text, pictures }) => fetchJson(`/api/teams/${encodeURIComponent(team)}/say`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to, named, text, pictures }) });

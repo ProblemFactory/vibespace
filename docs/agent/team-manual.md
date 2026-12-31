@@ -332,7 +332,7 @@ through its lead.
   OpenCode and for one in a terminal, at rest too. Look with `show` or ask it; `--force` ends it.
 - `hold` puts it off: it stays, runs on to the end of its turn, and starts nothing by itself until the hold ends. Messages, notices of jobs and
   urgent ones too are kept, and go in together, in one turn, as it ends. Whoever writes to it hears that and until when.
-  It ends at its hour, by your `resume`, or as the user writes to it: the user's words go in at once. `--until`: `reset` (when its account's
+  It ends at its hour, by your `resume`, or as the user writes to it by its name: the user's words go in at once (what the user writes to everybody passes it over). `--until`: `reset` (when its account's
   week begins anew, or it serves again: `no_reset` where nobody knows when, and nothing was done), a time (`22:00`, `90m`, `6h`, `3d`, a moment),
   or `resume`, which is also what stands where you say none. The same member again changes the hour. You read one line with your next turn when
   it ended without you. A brief with a compaction first is kept without the compaction.

@@ -3,7 +3,7 @@
 // one world of the packets (scripts/lib/urgent-packets-world.mjs: the real gate, ladder, hand-over, jobs, groups, a clock of the suite's own) with a real team and the real keeper of its holds:
 //   ① a job's notices, an urgent one, a message without a park of its own and a group's: none starts a turn, nobody asks again meanwhile, and the end of the hold brings them in one turn
 //   ② more than a conversation keeps, held for days: nothing is dropped; a hub that starts meanwhile keeps all of it, and the hold
-//   ③ the sender hears what it is and until when; the user's press goes through, and ends the hold · ④ the user's own words end it
+//   ③ the sender hears what it is and until when; the user's press goes through, and ends the hold · ④ the user's own words end it; from the one box of the team only where it is named by itself
 // FAST, in process. Run: node scripts/test-member-hold-roads.mjs
 import './scratch.mjs';
 import { MIN, HOUR, SG, CD, C, ok, part, done, copyOf, inPlace, hub, clock, sleep } from './lib/urgent-packets-world.mjs';
@@ -92,6 +92,18 @@ await part('④ the user\'s own words', async () => {
   const src = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'), roads = { 'src/server/user-input.js': 1, 'src/ws-handler.js': 1, 'src/server/interactive-door.js': 1, 'src/server/interactive-hand.js': 1 }, said = Object.fromEntries(Object.keys(roads).map((f) => [f, src(f).split("member-holds.js').wrote(session)").length - 1]));
   ok(J(said) === J(roads), 'a message, a line in a terminal, and both hands of the interactive form each say it', said);
   const hand = src('src/server/interactive-hand.js'), typed = src('src/server/user-input.js'); ok(hand.includes("if (r.ok && data.act === 'say') require('./member-holds.js').wrote(session);") && typed.indexOf("member-holds.js').wrote(session)") > typed.indexOf('try { held = writeSessionInput(session, payloadLine,'), 'only words end it: a Stop or a word taken back in the interactive form does not, nor a message that was refused before it was written');
+});
+/** what the user writes from the one box of its team (src/server/team-said.js, private-rooms.js), typed by the real road of every message */
+const fromTheBox = async (TS = require('../src/server/team-said.js')) => {
+  const H = await team('box'); await H.hold(); await H.say('the first count is in', {}); const got = {}, ids = [...H.sessions.keys()], ones = H.cids.map((cid, i) => ({ id: `g${i}`, key: 'claude:' + cid, cid, backend: 'claude', lead: false })), dir = path.join(H.dir, 'box'); fs.mkdirSync(dir, { recursive: true });
+  for (const [id, s] of H.sessions) Object.assign(s, { mode: 'chat', backend: 'claude', pty: { write() { } } }); const send = require('../src/server/user-input.js').createUserInputSender({ activeSessions: H.sessions, adapterRegistry: { get: () => ({ formatChatInput: (text) => J({ text }) }) }, BUFFERS_DIR: dir, broadcastToSession() { }, feedLive() { }, autoResume: null, reattachLocalPty() { }, ptyQuietSince: () => false, writeSessionInput: (s, l) => { const id = ids.find((x) => H.sessions.get(x) === s); (got[id] = got[id] || []).push(l); return false; }, log() { }, framesDir: dir }).send;
+  const rooms = require('../src/server/private-rooms.js').create({ aloneAt: (g) => { const o = ones.find((x) => x.id === g); return o ? { id: g, backend: 'claude', member: o.cid, name: g, spans: [[0, Infinity]], archived: false, ended: false, ids: [[o.cid, Infinity]] } : null; }, readGroup: () => ({ ok: true, records: [] }), sessions: () => H.sessions, typeIn: () => send }), hub_ = TS.create({ talksOf: () => ({ ones, among: [] }), readGroup: () => null, teamOf: () => null, privateRooms: rooms, cidOf: () => null });
+  const says = async (o) => { const r = await hush(() => hub_.write({ team: 'T', text: 'how far are you?', ...o })); for (let i = 0; i < 20; i++) await sleep(1); await H.quiet(); return { ok: r.ok, not: (r.not || []).map((x) => x.code), lines: ids.map((id) => (got[id] || []).length), held: !!H.keeper.heldNow(null, H.cids[0]) }; };
+  const out = { all: await says({ to: ones.map((o) => o.key), named: [] }), one: await says({ to: [ones[0].key], named: [ones[0].key] }) }; await H.to(C.t + 5000); await H.quiet(); out.brought = count(H, 'the first count is in'); over(H); return out;
+};
+await part('…and from the one box of its team', async () => {
+  const r = await fromTheBox(), red = await fromTheBox(copyOf('src/server/team-said.js', [['alone.includes(r.key) || !heldNow(r.key)', 'true']], 'not-asked'));
+  ok(J(r.all) === J({ ok: true, not: ['held'], lines: [0, 1], held: true }), 'what goes to everybody is not typed there, and the hold stands', r); ok(J(r.one) === J({ ok: true, not: [], lines: [1, 1], held: false }) && r.brought === 1, 'named by itself it gets it, the hold is over, and what waited goes in', r); ok(red.all.held === false, 'RED CONTROL (nobody asks who is on hold): a word to everybody ends it', red.all);
 });
 /** a continue that a limit stopped waits for the same hold: nothing else is there, or a turn that brings what waited begins first */
 const continues = async (AR, begins) => {

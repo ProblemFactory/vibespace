@@ -6,7 +6,7 @@
 // THE ROOM OF SEVERAL IS DRAWN BY WHAT ITS GROUP IS DRAWN BY EVERYWHERE (./channel-window.js openGroupWindow, with this window's own head and words), and stays as it is until the window closes, out of sight and out of reach: what was typed in it, where it was read to.
 // Which rooms there are and what is new comes from the page's one feed (./team-feed.js).
 import { fetchJson, isTouchDevice, lastPersonAct, pageClock, showToast } from './utils.js';
-import { t } from './i18n.js';
+import { t, tc } from './i18n.js';
 import { registerWindowType, svgIcon16 } from './window-types.js';
 import { el, btn, icon } from './channel-chrome.js';
 import { openGroupWindow } from './channel-window.js';
@@ -14,6 +14,7 @@ import { groupErrorText, groupLastLine, wakeEchoText } from './channel-words.js'
 import { wakeCount } from './channel-groups-view.js';
 import { touches, metaChanged, windowVerdict } from '../task-delta.js';
 import { isTeam } from './team-model.js';
+import { heldOf } from '../team-record.js';
 import { liveIdOf } from '../task-membership.js';
 import { stands, nameOf, openChatOf, openTeam, rowOf, goesFar, waitsFar } from './team-window.js';
 import { teamFeed } from './team-feed.js';
@@ -75,7 +76,9 @@ export function talkOf(app, win, id, { room = null, laid = false, comes = false,
   const store = saidOf(app, id);
   /** whoever opened helpers for itself is called together with them */
   const withHelpers = (r) => { const key = keyFor(r.cid), own = r.lead ? [] : (team()?.led.members || []).filter((m) => m.by === key && list.rooms.some((x) => x.kind === 'one' && !x.away && keyFor(x.cid) === m.key)); return own.length ? { together: { name: t('{name} and its {n} helpers', { name: named(r.group.members[0]), n: own.length }), keys: [key, ...own.map((m) => m.key)] } } : {}; };
-  const people = () => list.rooms.filter((r) => r.kind === 'one' && !r.away).map((r) => { const s = seenAs(r.cid), n = store.now(keyFor(r.cid)); return { key: keyFor(r.cid), name: named(r.group.members[0]), lead: r.lead, ...withHelpers(r), off: !s.does || s.at === 'stopped', starts: s.at === 'stopped', dot: s.does || 'off', for: forOf(r.cid), does: s.asks ? t('waits for you') : s.at === 'stopped' ? t('Stopped') : n && n.now ? doesWords(n.now) : '' }; });
+  /** is it on hold now, by the word of its lead (the team's own record, which every page has) */
+  const holds = (key) => { const g = team(); return !!g && !!heldOf(g.led, g.sessions, [key], Date.now()); };
+  const people = () => list.rooms.filter((r) => r.kind === 'one' && !r.away).map((r) => { const s = seenAs(r.cid), n = store.now(keyFor(r.cid)); return { key: keyFor(r.cid), name: named(r.group.members[0]), lead: r.lead, ...withHelpers(r), held: holds(keyFor(r.cid)), off: !s.does || s.at === 'stopped', starts: s.at === 'stopped', dot: s.does || 'off', for: forOf(r.cid), does: s.asks ? t('waits for you') : holds(keyFor(r.cid)) ? tc('team', 'On hold') : s.at === 'stopped' ? t('Stopped') : n && n.now ? doesWords(n.now) : '' }; });
   const nameByKey = (k) => { const r = list.rooms.find((x) => x.kind === 'one' && keyFor(x.cid) === k); return r ? named(r.group.members[0]) : nameOf(app, { key: k }); };
 
   // ── the rooms ──
@@ -157,7 +160,7 @@ export function talkOf(app, win, id, { room = null, laid = false, comes = false,
   function talks(w, r) {
     const v = app.sessions.get(w.id), sits1 = r && `${r.id} ${leadCid()}`; if (!r || !v?.talkOf || v._talkRoom === sits1) return; v._talkRoom = sits1; const key = keyFor(r.cid), ctl = new AbortController(); v._talkSits?.abort(); v._talkSits = ctl; signal.addEventListener('abort', () => ctl.abort(), { signal: ctl.signal }); w._listenerCtl?.signal.addEventListener('abort', () => ctl.abort(), { signal: ctl.signal });
     v.talkOf({ store, who: r.lead ? null : key, lead: keyFor(leadCid()), nameOf: nameByKey, stop: (k) => { const wid = seenAs(cidOf(k)).webuiId; if (wid) app.ws.send({ type: 'interrupt', sessionId: wid }); }, sidOf: (k) => seenAs(cidOf(k)).webuiId || null, changed: () => { if (sits === w.id) { const x = roomNow(at); if (x) headOf(own.bar, x.id); } }, elsewhere: (turn) => (turn.who === key ? false : (go(cidOf(turn.who), { hand: true }), setTimeout(() => { const x = sits && app.sessions.get(sits); if (x && x !== v) x.talkWhole?.(turn); }, 400), true)) });
-    if (v._chatInput) { v._reach = reachOf(v._chatInput, { people, self: () => key, signal: ctl.signal, send: async (m) => { if (!r.lead && !m.to.includes(key)) go(leadId(), { hand: true }); else v._talk?.end(); const x = await sayTo(id, { to: m.to, text: m.text, pictures: m.attachments.map((a) => ({ mediaType: a.mediaType, data: a.base64 })) }), not = (x && x.not) || [];
+    if (v._chatInput) { v._reach = reachOf(v._chatInput, { people, self: () => key, signal: ctl.signal, send: async (m) => { if (!r.lead && !m.to.includes(key)) go(leadId(), { hand: true }); else v._talk?.end(); const x = await sayTo(id, { to: m.to, named: m.named, text: m.text, pictures: m.attachments.map((a) => ({ mediaType: a.mediaType, data: a.base64 })) }), not = (x && x.not) || [];
       if (!x || !x.ok) { m.back(); showToast(x && x.not && x.not[0] ? groupErrorText(x.not[0]) : (x && x.error) || t('server unreachable'), { type: 'error' }); } else if (not.length) showToast(t('It did not reach {names}', { names: not.map((y) => nameByKey(y.key)).join(t(', ')) }), { type: 'warn' }); } }); v._chatInput._textarea.placeholder = r.lead ? t('Say something…') : t('Write to {name}…', { name: named(r.group.members[0]) }); }
   }
   const talksNot = (w) => { const v = app.sessions.get(w.id); if (!v || !v._talkRoom) return; v._talkRoom = null; v._talkSits?.abort(); v._reach = null; v.talkOf?.(null); if (v._chatInput) v._chatInput._textarea.placeholder = t('Type a message...'); };
@@ -219,7 +222,7 @@ export function talkOf(app, win, id, { room = null, laid = false, comes = false,
       else if (stays === undefined && chain()) { stays = sits || null; if (!sits && seatAgain()) return; }   // (the layout has the chats that sat here, and no page was looking at one as it was saved)
     }
     if (!w && !at) { const to = roomBy(list, want === 'lead' ? leadId() : want); if (to) { at = to.id; spec.room = specFor(to); } }
-    drawRooms(); show(); for (const [rid, p] of panes) { const r = roomNow(rid); p.row = r; if (p.among) { p.among.draw(); headOf(p.bar, rid); continue; } const names = writing(r, (cid) => seenAs(cid).turns); p.typ.textContent = names.length ? t('{names}: writing…', { names: names.join(t(', ')) }) : ''; headOf(p.bar, rid); } seenHere();
+    drawRooms(); show(); for (const [rid, p] of panes) { const r = roomNow(rid); p.row = r; if (p.among) { p.among.draw(); headOf(p.bar, rid); continue; } const names = writing(r, (cid) => seenAs(cid).turns); p.typ.textContent = names.length ? t('{names}: writing…', { names: names.join(t(', ')) }) : ''; headOf(p.bar, rid); } if (w) app.sessions.get(w.id)?._reach?.say(); seenHere();   // (who is stopped or on hold may have changed under words that stand in the box)
   }
   const look = () => { if (!timer) timer = setTimeout(() => { timer = null; draw(); }, LOOK_MS); };
   const heard = (msg) => { if (msg.type === 'tasks-updated' ? touches(msg, id) || metaChanged(msg) : ['active-sessions', 'user-todos-updated', 'session-status-updated', 'user-state-updated'].includes(msg.type)) look(); };

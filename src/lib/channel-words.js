@@ -419,6 +419,7 @@ export function groupErrorText(r) {
     case 'bad-member': return t('That is not an agent conversation');
     case 'not-member': return t('That agent is not a member of this group');
     case 'not-allowed': return t('Only the group\'s creator or you can do that');
+    case 'held': return t('It is on hold: what goes to everybody does not end that');   // r19835 (src/server/team-said.js write)
     case 'archived': return t('This group is archived — its log is kept, nothing new can be posted');
     case 'pair-group': return t('A direct conversation takes no third member — create a group instead');
     case 'bad-notify': return t('Unknown notification mode');

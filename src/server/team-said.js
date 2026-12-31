@@ -4,6 +4,7 @@
  *   page     the talk of the person with each of the team, by turns (PURE ../talk-said.js; read by ./private-rooms.js said, from the chat's list in memory or its file). A page of the whole team asks nobody's file: whoever is not loaded here is named in `rest`, and asked for by itself.
  *   among    what the members say to each other, of all their rooms in one, by time, with who came and who was put away. Read as nobody's reader: no mark of a member's moves by it. What the person writes or is told is no part of it, nor is any talk with somebody outside the team.
  *   write    the person's words, from the one box of the team, to whoever they name: typed in the chat of each of them by the road of every typed word (./private-rooms.js say), a stopped one started first as by a reply in For you. One that is put away or whose conversation is over gets nothing, and is named.
+ *            ONE THAT ITS LEAD PUT ON HOLD gets what the person writes to it by its name, and that ends the hold; what goes to everybody passes it over (r19835).
  * A NEW WORD IS THERE AT ONCE. Each chat's own changes (`heard`) go into a running fold of it, and the pages that look at that team (`watch`, by their socket) are told the turn that changed, at most every TELL_MS. A team nobody looks at costs one look at a set.
  * WHAT THE PERSON SENT FROM HERE is remembered for a while (`sends`): it stands in the talk at once, though whoever it went to is only being started, and of one to several a page can say of whom no word of it is known yet; behind a restart it is told by the same words standing in several chats at the same time.
  */
@@ -16,8 +17,8 @@ const TELL_MS = 160, SENDS_MAX = 40, TAIL = 3, FOLD_MAX = 6000;   // the pages a
 const AMONG_AT_ONCE = 4, POSTS = 200, POSTS_PAGES = 5;
 
 /** `talksOf(team)` → { ones, among, here } | null, and `readGroup`: a page of a group (./groups-engine.js) · `eventsOf(team, talks)` → [{ at, event: 'opened' | 'group', from, names, what? }]
- *  `teamOf(cid)` · `privateRooms` · `cidOf(session)`: the conversation a chat is */
-function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms, cidOf, now = () => Date.now(), later = setTimeout, warn = () => {} }) {
+ *  `heldNow(key)`: is that conversation on hold in its team · `teamOf(cid)` · `privateRooms` · `cidOf(session)`: the conversation a chat is */
+function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms, cidOf, heldNow = (key) => require('./member-holds.js').heldNow(null, key), now = () => Date.now(), later = setTimeout, warn = () => {} }) {
   const rooms = (team) => (talksOf(team) || {}).ones || null, looks = new Map(), folds = new WeakMap(), due = new Map(), sends = new Map(), born = now().toString(36); let made = 0;   // team → the sockets that look at it · session → its fold · session → its timer · team → what went to several
 
   // ── the running fold of a chat ──
@@ -85,11 +86,13 @@ function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms,
   async function picture({ team, key, card = null, line = null, n = 0, by = null }) { const r = (rooms(team) || []).find((x) => x.key === key); return r ? privateRooms.pictureOf({ group: r.id, card, line, n, by }) : null; }
 
   // ── the person's words ──
-  /** `to`: keys · `text`, `pictures`: [{ mediaType, data }] → { ok, id, sent: [keys], not: [{ key, code, error, i18n? }] } | a refusal: nobody got it */
-  async function write({ team, to, text, pictures = [], by = null }) {
-    const all = rooms(team); if (!all) return { ok: false, code: 'no_team', why: 'there is no such team' }; const want = [...new Set(Array.isArray(to) ? to : [])], who = want.map((k) => all.find((r) => r.key === k)); if (!want.length || who.some((r) => !r)) return { ok: false, code: 'no_member', why: 'one of those named is not of this team: nothing was sent' };
+  /** `to`: keys · `named`: which of them the person named by itself (left out: one alone is named, several are not) · `text`, `pictures`: [{ mediaType, data }] → { ok, id, sent: [keys], not: [{ key, code, error, i18n? }] } | a refusal: nobody got it */
+  async function write({ team, to, named = null, text, pictures = [], by = null }) {
+    const all = rooms(team); if (!all) return { ok: false, code: 'no_team', why: 'there is no such team' }; const want = [...new Set(Array.isArray(to) ? to : [])], asked = want.map((k) => all.find((r) => r.key === k)); if (!want.length || asked.some((r) => !r)) return { ok: false, code: 'no_member', why: 'one of those named is not of this team: nothing was sent' };
     const pics = (Array.isArray(pictures) ? pictures : []).filter((p) => p && /^image\/(png|jpeg|gif|webp)$/.test(p.mediaType) && typeof p.data === 'string' && p.data), words = typeof text === 'string' ? text.trim() : ''; if (!words && !pics.length) return { ok: false, code: 'what_missing', why: 'there is nothing to send' };
-    const at = now(), id = `s${at.toString(36)}`, send = { id, at, text: words, to: who.map((r) => r.key), off: [] }, not = [], sent = []; { const l = [...(sends.get(team) || []), send].slice(-SENDS_MAX); sends.set(team, l); tell(team, { type: 'talk-sends', sends: l }); }
+    const alone = Array.isArray(named) ? named : want.length === 1 ? want : [], who = asked.filter((r) => r.lead || alone.includes(r.key) || !heldNow(r.key)), not = asked.filter((r) => !who.includes(r)).map((r) => ({ key: r.key, code: 'held', error: 'it is on hold, and what goes to everybody does not end that' })), sent = [];   // (asked before anything is typed: a word of the person's in its chat ends its hold)
+    if (!who.length) return { ok: false, code: 'not_sent', why: not[0].error, not };
+    const at = now(), id = `s${at.toString(36)}`, send = { id, at, text: words, to: who.map((r) => r.key), off: [] }; { const l = [...(sends.get(team) || []), send].slice(-SENDS_MAX); sends.set(team, l); tell(team, { type: 'talk-sends', sends: l }); }
     await Promise.all(who.map(async (r, i) => { let a = null; try { a = await privateRooms.writeTo({ group: r.id, text: words, pictures: pics, by, msgId: `${at}-${id}-${i}` }); } catch (e) { warn(`[team-said] a message was not typed (${(e && (e.code || e.name)) || 'an error'})`); } if (a && a.ok) sent.push(r.key); else not.push({ key: r.key, code: (a && a.code) || 'failed', error: (a && a.error) || 'it was not sent', ...(a && a.i18n ? { i18n: a.i18n } : {}) }); }));
     if (not.length) { send.to = send.to.filter((k) => sent.includes(k)); send.off = not.map((x) => x.key); tell(team, { type: 'talk-sends', sends: sends.get(team) }); }
     return sent.length ? { ok: true, id, sent, not } : { ok: false, code: 'not_sent', why: not[0].error, not };

@@ -5,14 +5,17 @@ import { imeOwnsKey } from './chat-enter-keys.js';
 import { t } from './i18n.js';
 import { showToast } from './utils.js';
 
-/** `people`: [{ key, name, lead, off: it does not run, so a word to everybody passes it by, starts: named by itself it is started and gets it, together?: { name, keys } the one with whoever it opened for itself }], `all`: the word for everybody → { to: [keys, the lead first], everybody, off: [keys] whoever is named and gets nothing now } ; nobody named: { to: [] } */
+/** `people`: [{ key, name, lead, off: it does not run, so a word to everybody passes it by, starts: named by itself it is started and gets it, together?: { name, keys } the one with whoever it opened for itself, held: its lead put it on hold }], `all`: the word for everybody
+ *  → { to: [keys, the lead first], everybody, named: [keys] whoever of them is named by itself, off: [keys] whoever is meant and gets nothing now, held: [keys] …because it is on hold } ; nobody named: { to: [] }
+ *  A HOLD IS ENDED BY THE PERSON'S WORD TO THAT ONE ALONE (r19835): what goes to everybody, or to somebody with its helpers, passes over whoever is held */
 export function meantBy(text, people, all) {
   const s = String(text || ''), names = people.flatMap((p) => [{ name: p.name, keys: [p.key] }, ...(p.together ? [p.together] : [])]).sort((a, b) => b.name.length - a.name.length), got = new Set(), named = new Set(); let everybody = false;
   for (let i = s.indexOf('@'); i >= 0; i = s.indexOf('@', i + 1)) {
     if (i && !/[\s([{,，、。:：；;]/.test(s[i - 1])) continue; const rest = s.slice(i + 1);   // (an address is no name)
     if (rest.startsWith(all)) { everybody = true; continue; } const p = names.find((x) => rest.startsWith(x.name)); if (p) { named.add(p.keys[0]); for (const k of p.keys) got.add(k); }   // (the helpers that come along with one are not named: whoever of them is stopped stays so)
   }
-  const who = people.filter((p) => everybody || got.has(p.key)).sort((a, b) => !!b.lead - !!a.lead), gets = (p) => !p.off || (p.starts && named.has(p.key)); return { to: who.filter(gets).map((p) => p.key), everybody, off: who.filter((p) => !gets(p)).map((p) => p.key) };
+  const who = people.filter((p) => everybody || got.has(p.key)).sort((a, b) => !!b.lead - !!a.lead), by = (p) => named.has(p.key), gets = (p) => (by(p) || !p.held) && (!p.off || (p.starts && by(p))), keys = (f) => who.filter(f).map((p) => p.key);
+  return { to: keys(gets), everybody, named: keys((p) => by(p) && gets(p)), off: keys((p) => !gets(p) && (by(p) || !p.held)), held: keys((p) => p.held && !by(p)) };
 }
 /** the rows of the list for what was typed behind the `@`: everybody first, then the lead, then the others as they stand; typed letters keep whoever has them, at the beginning of the name first */
 export function rowsFor(query, people, all) {
@@ -21,7 +24,7 @@ export function rowsFor(query, people, all) {
 }
 
 /**
- * The list and the line at the box `input` (a ChatInput) of a chat in its team's window. `people()`: as above, each with `for` and `does` (words) and `dot` · `self()`: whom this box writes to with nobody named (its key) · `send({ text, attachments, to, off, back })`: it goes to somebody else than this chat; `back()`: it did not, and stands in the box again
+ * The list and the line at the box `input` (a ChatInput) of a chat in its team's window. `people()`: as above, each with `for` and `does` (words) and `dot` · `self()`: whom this box writes to with nobody named (its key) · `send({ text, attachments, to, named, off, back })`: it goes to somebody else than this chat; `back()`: it did not, and stands in the box again
  */
 export function reachOf(input, { people, self, send, signal }) {
   const ta = input._textarea, wrap = ta.closest('.chat-input-wrap'), pop = el('div', 'said-at'), line = el('div', 'said-reach'), rows = el('div', 'said-at-rows'), more = el('div', 'said-at-more'); pop.hidden = true; pop.setAttribute('role', 'listbox'); pop.append(rows, more); line.setAttribute('role', 'status'); wrap.appendChild(pop);
@@ -41,9 +44,9 @@ export function reachOf(input, { people, self, send, signal }) {
   const nameOf = (k) => people().find((p) => p.key === k)?.name || '';
   /** the line under the box: who gets it */
   function say() {
-    const m = meantBy(ta.value, people(), all()), to = m.to.length ? m.to : m.everybody || m.off.length ? [] : [self()], off = m.off.map(nameOf).join(t(', ')), one = to.length === 1 ? nameOf(to[0]) : '';
+    const m = meantBy(ta.value, people(), all()), to = m.to.length ? m.to : m.everybody || m.off.length ? [] : [self()], names = (l) => l.map(nameOf).join(t(', ')), off = names(m.off), one = to.length === 1 ? nameOf(to[0]) : '';
     const words = !to.length ? t('Nobody gets it now') : m.everybody || to.length > 3 ? t('{n} of them get it', { n: to.length }) : to.length > 1 ? t('{names} get it', { names: to.map(nameOf).join(t(', ')) }) : m.to.length ? t('{name} gets it and answers here', { name: one }) : t('{name} takes it. Write @ to reach somebody else, or everybody.', { name: one });
-    const starts = to.filter((k) => people().some((p) => p.key === k && p.off && p.starts)).map(nameOf).join(t(', ')), said = [words, starts ? t('Starts with it: {names}', { names: starts }) : '', off ? t('not {names}: held or over', { names: off }) : ''].filter(Boolean).join(' · '); if (line.textContent !== said) line.textContent = said; line.classList.toggle('is-wide', to.length > 1);
+    const its = (f) => names(to.filter((k) => people().some((p) => p.key === k && f(p)))), starts = its((p) => p.off && p.starts), ends = its((p) => p.held), said = [words, starts ? t('Starts with it: {names}', { names: starts }) : '', ends ? t('Ends the hold of {names}', { names: ends }) : '', m.held.length ? t('On hold, does not get it: {names}', { names: names(m.held) }) : '', off ? t('not {names}: stopped or over', { names: off }) : ''].filter(Boolean).join(' · '); if (line.textContent !== said) line.textContent = said; line.classList.toggle('is-wide', to.length > 1);
   }
   function quotes(x) { quote = x; quoted.hidden = !x; quoted.replaceChildren(); if (!x) return; const b = document.createElement('button'); b.type = 'button'; b.textContent = '✕'; b.setAttribute('aria-label', t('Remove')); b.onclick = () => quotes(null); quoted.append(el('span', 'said-quoted-who', x.head), el('span', 'said-quoted-text', x.text.replace(/\s+/g, ' ').slice(0, 200)), b); }
   // (before the box's own keys: Enter picks here, and sends there)
@@ -51,7 +54,7 @@ export function reachOf(input, { people, self, send, signal }) {
     if (pop.hidden || e.target !== ta || !list.length || imeOwnsKey(e)) return; const go = { ArrowDown: () => lit((sel + 1) % list.length, true), ArrowUp: () => lit((sel - 1 + list.length) % list.length, true), Enter: () => pick(sel), Tab: () => pick(sel), Escape: close }[e.key]; if (!go) return; e.preventDefault(); e.stopPropagation(); go();
   }, { capture: true, signal });
   for (const w of ['input', 'click', 'keyup', 'focus']) ta.addEventListener(w, (e) => { if (w !== 'keyup' || /^(Arrow|Home|End|Backspace|Delete)/.test(e.key)) if (!(w === 'keyup' && !pop.hidden && /^Arrow(Up|Down)/.test(e.key))) look(); }, { signal }); ta.addEventListener('blur', () => setTimeout(close, 120), { signal }); rows.addEventListener('scroll', rest, { signal, passive: true });
-  input._reach = { route({ text, attachments }) { const m = meantBy(text, people(), all()), other = m.to.length ? m.to.length > 1 || m.to[0] !== self() : m.everybody; if (m.off.length && !m.to.length) { showToast(t('It was not sent: {names} cannot be reached from here', { names: m.off.map(nameOf).join(t(', ')) }), { type: 'warn' }); return 'kept'; } if (!other && !quote) return false; if (m.everybody && !m.to.length) return false; const words = quote ? `${quote.head}\n${quote.text.slice(0, 600)}`.split('\n').map((l) => `> ${l}`).join('\n') + `\n\n${text}` : text; const q0 = quote; send({ text: words, attachments, to: m.to.length ? m.to : [self()], off: m.off, back: () => { input.giveBack(text, attachments); if (q0 && !quote) quotes(q0); } }); quotes(null); queueMicrotask(say); return true; } };
+  input._reach = { route({ text, attachments }) { const m = meantBy(text, people(), all()), other = m.to.length ? m.to.length > 1 || m.to[0] !== self() : m.everybody; const none = [...m.off, ...m.held]; if (none.length && !m.to.length) { showToast(t('It was not sent: {names} cannot be reached from here', { names: none.map(nameOf).join(t(', ')) }), { type: 'warn' }); return 'kept'; } if (!other && !quote) return false; if (m.everybody && !m.to.length) return false; const words = quote ? `${quote.head}\n${quote.text.slice(0, 600)}`.split('\n').map((l) => `> ${l}`).join('\n') + `\n\n${text}` : text; const q0 = quote; send({ text: words, attachments, ...(m.to.length ? { to: m.to, named: m.named } : { to: [self()], named: [self()] }), off: m.off, back: () => { input.giveBack(text, attachments); if (q0 && !quote) quotes(q0); } }); quotes(null); queueMicrotask(say); return true; } };
   say(); signal.addEventListener('abort', () => { input._reach = null; pop.remove(); line.remove(); quoted.remove(); });
   return { say, quotes, name(key) { const n = nameOf(key); if (n && !meantBy(ta.value, people(), all()).to.includes(key)) { ta.value = `@${n} ${ta.value}`; ta.dispatchEvent(new Event('input', { bubbles: true })); close(); } ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } };
 }
