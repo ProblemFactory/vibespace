@@ -914,7 +914,8 @@ const STANDS = require('./copy-stands.js');   // B-1309 step A: the copies that 
 const _readFrom = new WeakMap();   // a transcript's list of records → the file they were read from
 // the kept copy's tagged twin, ONE per cache entry (an entry's list never changes in place): the merge memo keys on the array
 const _taggedKept = new WeakMap();
-const taggedKeptOf = (list, info = {}) => { let c = _taggedKept.get(list); if (!c) { c = Object.assign(list.slice(), { notLoaded: NOT_LOADED, kept: true }); _taggedKept.set(list, c); } c.storageHung = !!info.storageHung; c.retryAt = info.retryAt || null; c.readerGone = !!info.readerGone; c.readerCause = info.readerCause || null; return c; };   // the twin is ours: its door and its next try are told fresh
+// …and it says where it begins (`from`), in a name of its own: a window drawn of it counts in it, and what is read of the file later is another list (src/history-seam.js listName)
+const taggedKeptOf = (entry, info = {}) => { const list = entry.messages; let c = _taggedKept.get(list); if (!c) { c = Object.assign(list.slice(), { notLoaded: NOT_LOADED, kept: true, from: entry.ino != null && Number.isFinite(entry.spanStart) ? { ino: entry.ino, dev: entry.dev, byte: entry.spanStart, kept: true, ...(entry.short ? { short: true } : {}) } : null }); _taggedKept.set(list, c); } c.storageHung = !!info.storageHung; c.retryAt = info.retryAt || null; c.readerGone = !!info.readerGone; c.readerCause = info.readerCause || null; return c; };   // the twin is ours: its door and its next try are told fresh
 // B-cd4b unit 2 (hold 3): THE WARM'S COLD READ IN PAGES. Its one-shot reply (`jsonlTail`: readJsonlTail's whole entry, a 100 MB
 // conversation's ~70 MB of records) crossed to the main thread in ONE structured clone — measured at a hub restart with 80
 // survivors, the page's re-attaches: the loop held ~1.0–1.3 s at its deserialize. Now the ONE pager carries it
@@ -1175,7 +1176,7 @@ function parseSessionJsonl(claudeSessionId, cwd, host = '', whole = false) {
       }
     }
     noteAwaiting(claudeSessionId);
-    return taggedKeptOf(kept.messages, info);   // BEHIND the file (or its storage hung): a copy of its list, tagged — never the cache's own array
+    return taggedKeptOf(kept, info);   // BEHIND the file (or its storage hung): a copy of its list, tagged — never the cache's own array
   }
   const late = copiesLate > 0, fp = findSessionJsonlPath(claudeSessionId, cwd, { copies: !late });   // row B-e5ba: the copies' folder has not answered (copyOf): not asked here, on the thread
   if (!fp && late) { noteAwaiting(claudeSessionId); return notLoadedList({ storageHung: true }); }
@@ -1217,7 +1218,7 @@ function parseSessionJsonl(claudeSessionId, cwd, host = '', whole = false) {
     }
     noteAwaiting(claudeSessionId);
     const kept = _jsonlCache.get(claudeSessionId), info = { readerCause: 'unreadable' };
-    return kept && Array.isArray(kept.messages) ? taggedKeptOf(kept.messages, info) : notLoadedList(info);
+    return kept && Array.isArray(kept.messages) ? taggedKeptOf(kept, info) : notLoadedList(info);
   }
 }
 
@@ -1967,6 +1968,8 @@ const ONCE = require('./read-once.js');      // PURE: which of a record's places
 const _residentStarts = new WeakMap();
 /** The stamp of the records a rebuild was handed (src/normalizers.js rebuildHistory carries it to the session), else null. */
 function residentStartOf(records) { return (records && typeof records === 'object' && _residentStarts.get(records)) || null; }
+/** …and where the kept copy begins that they are of, their file not being loaded (`heldStart`), else null */
+const _heldStarts = new WeakMap(), heldStartOf = (records) => (records && typeof records === 'object' && _heldStarts.get(records)) || null;
 /** EVERY RECORD of a transcript from the byte `from` on (a line's start), a helper's own lines too, which a list leaves out (row B-a417): read at once, by a thread of the reader's own alone (src/search-index-worker.js) */
 const everyLineOf = (file, from = 0) => C().readJsonlPart(file, { from }).entry.messages;
 /** …and WHERE EACH OF THEM BEGINS in the file they were read from (主开发 r18268: a load says its cards' lines): { at(record) → its byte, null of one the output ring alone had · end: what stood where the reading ended
@@ -2009,6 +2012,7 @@ class SessionMessages {
     this._oneFile = false;      // it reads the one file it was handed (rawOf)
     this._askedWhole = false;   // told to read anew: no short tail will do any more (rawAsync)
     this._stepsAsked = false;   // it reads the steps and has waited for them (rawAsync): what it has is its answer
+    this.heldStart = null;      // where a kept copy begins that is shown while the file is not loaded (_ensureParsed)
   }
 
   _ensureParsed() {
@@ -2023,6 +2027,7 @@ class SessionMessages {
     // r2195 (e): a tail handed to its reader (not admitted by the cache), read from the file's first byte, says so too
     this._fromStart = spanFromStart(this._oneFile ? this._takenEntry : historySessionId ? (_jsonlCache.get(historySessionId) || _handoffGet(historySessionId)) : null, jsonl);
     this.notLoaded = (jsonl && jsonl.notLoaded) || null;   // row B-422c: the page says the history waits on the reader
+    this.heldStart = (this.notLoaded && jsonl.from) || null;   // …and where the kept copy it is shown meanwhile begins: that list's name, and no stamp (nothing is counted from its place in the file)
     this.notLoadedStorage = !!(jsonl && jsonl.notLoaded && jsonl.storageHung);   // r1243 item 1: which door refused (the storage's: its own words)
     this.notLoadedRetryAt = (jsonl && jsonl.notLoaded && jsonl.retryAt) || null;   // r1243 item 2: when the page asks again by itself
     this.notLoadedReaderGone = !!(jsonl && jsonl.notLoaded && jsonl.readerGone);   // r1461 (1): the pool is gone — no «moment» promised
@@ -2274,7 +2279,7 @@ class SessionMessages {
   tail(n = 50) { this._whole(); return this._display.slice(-n); }
   slice(offset, limit) { this._whole(); return this._display.slice(offset, offset + limit); }
   all() { this._whole(); return this._display; }
-  raw() { this._whole(); const list = this._handed || this._all; if (this._residentStart) _residentStarts.set(list, this._residentStart); if (this._startsIn) _recordEntries.set(list, this._startsIn); if (this._ringAt) _ringReads.set(list, this._ringAt); return list; }   // E1: the stamp rides the array the rebuild converts
+  raw() { this._whole(); const list = this._handed || this._all; if (this._residentStart) _residentStarts.set(list, this._residentStart); if (this.heldStart) _heldStarts.set(list, this.heldStart); if (this._startsIn) _recordEntries.set(list, this._startsIn); if (this._ringAt) _ringReads.set(list, this._ringAt); return list; }   // E1: the stamp rides the array the rebuild converts
   /** the records reach back to the transcript's first byte (B-437e files tier: the rebuild says it to the normalizer) */
   get fromStart() { this._ensureParsed(); return this._fromStart === true; }
   /** B-80cb: THE DOOR every reader takes (readOffLoop, src/attach-read.js — as codex's reader has one): the transcript's tail parsed
@@ -3031,7 +3036,7 @@ function dedupWebuiSockets(entries) {
   return { winners, retire };
 }
 
-module.exports = { everyLineOf, knownPathOf, placesOf, handedIdsOf, notePlace: knowFp, residentStartOf, recordStartsOf, sameEnd, ringReadOf, setJsonlHeld, noteJsonlView, dropJsonlView, dropJsonlViews, jsonlCacheTrim, jsonlCacheTestPut, jsonlHas, claudeTranscriptIndex, transcriptBegunSince, stuckSaid,
+module.exports = { everyLineOf, knownPathOf, placesOf, handedIdsOf, notePlace: knowFp, residentStartOf, heldStartOf, recordStartsOf, sameEnd, ringReadOf, setJsonlHeld, noteJsonlView, dropJsonlView, dropJsonlViews, jsonlCacheTrim, jsonlCacheTestPut, jsonlHas, claudeTranscriptIndex, transcriptBegunSince, stuckSaid,
   letTailGo, setFactsStanding, setFactsFloor, trimFacts, factsStats, _tailFacts: { of: (id) => (_facts.get(String(id)) || {}).entry || null, FACTS_MAX_BYTES },   // B-54e3 unit 7
   warmSessionJsonlAsync, jsonlCacheClear, jsonlCacheCensus, onHistoryReadable, cachedCopyWins, warmHandoffStats, _warmHandoffTestSeam, warmLineStats,   // B-80cb cure
   taskLinesSince, warmTaskEvents, stepsHome, STEPS_SOON, TASK_EVENT_CACHE_MAX, _setTaskLineBoundForTest: (n) => { taskLineBound = n == null ? LINE_BOUND : n; }, _taskEventCache, _mergeCounts, _taskScanCounts, _taskStateCensus: taskStateCensus, _spanFromStart: spanFromStart, _jsonlPosOf: jsonlPosOf, _userAtOrAfter: userAtOrAfter, _jsonlPosCensus: jsonlPosCensus, POS_KEY_BYTES, POS_ORD_BYTES,

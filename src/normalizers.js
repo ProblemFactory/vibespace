@@ -1058,6 +1058,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
   mm.cardsLate = true;   // row B-512b: a helper's card that is still being read comes to this list later (helperCardsLate, below)
   session._residentStart = require('./session-store').residentStartOf(records);   // E1 (主开发 r7081 (1), ONE line): the load's stamp, re-taken at every rebuild
   { const read = !notLoaded && !session.host && mm.constructor.CARD_UUID === true && session._residentStart ? require('./session-store').recordStartsOf(records) : null; if (read) mm._load = { at: read.at, byte: null, cards: new Map(), end: read.end }; }   // 主开发 r18268: where each card's record begins, while it is converted
+  mm.heldStart = notLoaded ? require('./session-store').heldStartOf(records) : null;   // …and of a history not loaded, where the kept copy begins that is shown meanwhile: the name of this list (src/ws-handler.js `inList`), no stamp of it
   session._historyFloor = null;   // …and a floor ends where its list does (src/server/history-floor.js)
   for (const h of opHandlers) mm.onOp(h);
   if (carriedCost && typeof mm.seedCost === 'function') mm.seedCost(carriedCost, { seek: true });

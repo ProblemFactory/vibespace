@@ -672,7 +672,7 @@ const runGestures = async (plan, label) => {
 };
 const PLAN = [['up-slow-1', 'up', 'slow'], ['up-slow-2', 'up', 'slow'], ['up-slow-3', 'up', 'slow'], ['up-mid-1', 'up', 'mid'], ['up-mid-2', 'up', 'mid'], ['up-fast-1', 'up', 'fast'], ['up-fast-2', 'up', 'fast'], ['up-fast-3', 'up', 'fast'], ['up-hold', 'up', 'hold'],
   ['down-slow-1', 'down', 'slow'], ['down-slow-2', 'down', 'slow'], ['down-mid-1', 'down', 'mid'], ['down-mid-2', 'down', 'mid'], ['down-fast-1', 'down', 'fast'], ['down-fast-2', 'down', 'fast'], ['down-fast-3', 'down', 'fast'], ['down-hold', 'down', 'hold'],
-  ['scroll-btn', 'btn', '-'], ['up2-slow-1', 'up', 'slow'], ['up2-slow-2', 'up', 'slow'], ['up2-mid-1', 'up', 'mid'],
+  ['scroll-btn', 'btn', '-'], ['up2-slow-1', 'up', 'slow'], ['up2-slow-2', 'up', 'slow'], ['up2-mid-1', 'up', 'mid'], ['up2-fast-1', 'up', 'fast'],
   // THE GAP SLAB (verifier r1: the first plan never left the registered tail, so a wheel absorbed inside a
   // loaded gap slab — both directions, a 2,800 px fling moving the card < 110 px — was invisible): a minimap
   // jump to message 0 of the tail, holds up into the seek gap (2,000-line slabs), mid-list gestures INSIDE

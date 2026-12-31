@@ -972,7 +972,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // it — `notLoaded`, the page's «not loaded yet» — never a short history passed off as the whole one
     const notLoaded = sm.notLoaded || null;
     const notLoadedInfo = notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, ...(sm.notLoadedDetail ? { readerDetail: sm.notLoadedDetail } : {}), notKnownYet: sm.notLoadedNotKnown || false } : null;   // r1243: which door, when again; B-a60e (r2439): «not known yet» one more cause
-    return { mm, session, notLoaded, notLoadedInfo, start: sm._residentStart || null, read: true, stood: STANDS.lineIn(sm.raw()) };   // read: by this road, no loaded list (B-1309 step A: `page` says a copy that stands still of it)
+    return { mm, session, notLoaded, notLoadedInfo, start: sm._residentStart || sm.heldStart || null, read: true, stood: STANDS.lineIn(sm.raw()) };   // read: by this road, no loaded list (B-1309 step A: `page` says a copy that stands still of it)
   }
 
   // ── A VIEW HISTORY COUNTS ITS OWN READ, FROM ITS OWN FIRST BYTE (E8 unit 11; 主开发 r16307) ⇒ kb-file-structure «A VIEW COUNTS ITS OWN READ» ──

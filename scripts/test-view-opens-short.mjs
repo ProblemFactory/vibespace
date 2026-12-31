@@ -8,6 +8,7 @@
 //   §3b beside a window that holds the newest part: who asks for the whole tail, what a status is read from, a restart of the hub
 //   §4 a window that waited for its history asks for the same part; one that was closed while the whole was read is drawn nothing
 //   §5 the first page of a conversation that is resumed: from the newest part too, its status and its map with it; each later ask by position names that list, and one of another list is refused by name (主开发 r19488); the search names it too: a hit's place is a place in it
+//   §6 its file cannot be read for a while: the window drawn again keeps that part and its name; what is kept of a file that went on has a name of its own, and is no list read later (last: the store asks a refused file again by itself, and that read is nobody's here)
 // Its world, the hub's own roads over made-up transcripts, and how a red is made: scripts/lib/view-own-read-world.mjs.
 import { anchored } from './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
@@ -235,5 +236,38 @@ const resumed = async (H, { names = 1 } = {}) => {
   ok(!deaf.threw && deaf.found[2] && deaf.found[1][0][1] !== 'm:msg_late_30' && deaf.found[1][0][1] !== null, 'RED (as it was: the search is told no list): the whole tail is read for it, and its hit is told the place of another card', deaf.found);
   const steps = await red('status-reads-whole', { [TS]: [['...(shortly(r) ? { short: true } : {}) });', '});']] }, resumed);
   ok(!steps.threw && steps.reads.includes('whole'), 'RED (its status asks for the whole tail): it is read before the page is answered', steps);
+}
+console.log('§6 its file cannot be read for a while');
+/** a window over the newest part; the reader refuses its file, and the window is drawn again (a page by position cannot find its list in such a file); then the file is read again. `grown`: many MiB were written meanwhile, so what is kept is behind the file */
+const forAWhile = async (H, grown = false) => {
+  clean(H);
+  const w = world(LONG), ino = fs.statSync(w.fp).ino, F = await H.attach(w), byte = begin(H, w), T = of(await listOf(w, lineAt(w, byte))), r = { byte }, by = (G) => (G.residentMark ? { rs: G.residentMark, sid: w.vid } : G.inList ? { in: G.inList } : {});
+  if (grown) grow(w, talk(160, 'since', 2000, PAD));
+  const told = (d) => [d.refused || d.notLoaded || null, (d.messages || d.turns || []).length, d.total];
+  X.standIn = () => refuses(); X.asked = [];
+  const P = await H.get('m', w, { offset: 0, limit: 20, ...by(F) }); r.first = P.refused || P.notLoaded || null;
+  const G = await H.attach(w), q = by(G);
+  Object.assign(r, { said: G.historyNotLoaded || null, name: typeof G.inList === 'string' ? G.inList.replace(String(ino), 'its-file') : null, mark: typeof G.residentMark, total: G.totalCount, want: T.length, drawn: same(faces(G.messages), T.slice(-G.messages.length)) });
+  const page = async () => { const d = await H.get('m', w, { offset: 0, limit: 20, ...q }); return [...told(d), same(faces(d.messages || []).map((c) => c.replace(/^\S*?:/, '')), T.slice(0, 20).map((c) => c.replace(/^\S*?:/, '')))]; };
+  r.away = [await page(), told(await H.get('m', w, { turnmap: 1, ...q }))];
+  X.standIn = null; for (const t = performance.now(); (r.back = await page())[0] === 'transcript_reader_restarting' && performance.now() - t < 5000;) await new Promise((res) => setTimeout(res, 40));
+  end(w, F, G);
+  return r;
+};
+{
+  const WS = 'src/ws-handler.js', NOT = 'transcript_reader_restarting', GOES = ["              if (sm.notLoaded && list.again === 'no-list' && LIST_OF(list.viewStamp) && !SHORT.viewWhy(list.viewStamp, { list: true })) sm = part;\n", ''], NAMELESS = ['LIST_OF(viewStamp || sm.heldStart) ? { inList: LIST_OF(viewStamp || sm.heldStart) } : {}', 'LIST_OF(viewStamp) ? { inList: LIST_OF(viewStamp) } : {}'];
+  const g = await forAWhile(HUB);
+  ok(g.first !== null && g.said === null && g.name === `its-file.${g.byte}.s` && g.mark === 'undefined' && g.total === g.want && g.drawn, 'drawn again while its file refuses: that part was read and stands, no history «not loaded», and the answer says its name', g);
+  ok(J(g.away) === J([[null, 20, g.want, true], [null, g.away[1][1], g.want]]) && g.away[1][1] > 100 && J(g.back) === J([null, 20, g.want, true]), 'its pages and its map count in it, while the file refuses and once it is read again', g);
+  const h = await forAWhile(HUB, true);
+  ok(h.said === NOT && /^its-file\.\d+k\.s$/.test(h.name) && h.away.every((x) => x[0] === NOT), 'many MiB were written meanwhile, so what is kept is behind the file: said to be not loaded, and the kept copy has a name of its own', h);
+  ok(J(h.back) === '["resident-moved",0,0,false]', '…so a page by position, the file read again, is refused by name: the window is drawn anew', h);
+  const was = await red('as-it-was', { [WS]: [GOES, NAMELESS] }, forAWhile), other = await red('kept-with-no-name', { [WS]: [NAMELESS] }, (H) => forAWhile(H, true));
+  ok(!was.threw && was.said === NOT && was.name === null && was.back[0] === null && was.back[1] === 20 && was.back[2] > was.total && was.back[3] === false, 'RED (as it was): «not loaded», no name, and the file read again its page by position is one of the whole tail\'s, without a word', was);
+  ok(!other.threw && other.name === null && other.back[0] === null && other.back[3] === false, 'RED (the kept copy says no name): the same, of a file that grew', other);
+  const lost = await red('refused-is-not-loaded', { [WS]: [GOES] }, forAWhile);
+  ok(!lost.threw && lost.said === NOT && lost.back[0] === 'resident-moved', 'RED (the part let go for a read that was refused): a window that had its cards is told they are not loaded, and is drawn a third time', lost);
+  const SEAM = mod('src/history-seam.js'), at = { ino: 5, byte: 70, short: true }, kept = { ...at, kept: true };
+  ok(SEAM.listName(kept) === '5.70k.s' && J(SEAM.stampIn('5.70k.s')) === J({ ino: 5, byte: 70, kept: true, short: true }) && SEAM.sameList('5.70k.s', kept) && !SEAM.sameList('5.70k.s', at) && !SEAM.sameList('5.70.s', kept), 'a kept copy is cut nowhere, so a list read later is another one, though it began at the same byte');
 }
 report();
