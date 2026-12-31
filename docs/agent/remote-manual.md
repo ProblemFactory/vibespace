@@ -24,7 +24,7 @@ only); an output head (≤ 200 bytes, secrets redacted) follows on its own line.
 - `--since 90s | 15m | 2h | 3d` — only the recent ones.
 - `--machine <id|name>` — one machine.
 - `--by <subject>` — your own subject only. Another subject's acts are the **user's** to read: the
-  machine card's **Activity…** (Manage agents → Machines) shows every line; asking here for another
+  clock in that machine's row (**Remote**) shows every line; asking here for another
   subject is refused `human_only` (exit 3).
 - `--limit N` — at most N lines (default 50, at most 500).
 

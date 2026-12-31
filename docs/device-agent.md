@@ -87,14 +87,14 @@ inbound access is needed.
    (the token is from an older command — generate a new one) — "✗ nothing was
    installed". `--no-check` skips it.
 
-**The row says why.** The machine row, the Machines card and the pairing sheet
+**The row says why.** The machine's row in Remote, Manage agents and the pairing sheet
 all read one state: *Connected since …* (and how many attempts failed before),
 *Connected, but the device refuses this server's key* (it was installed with a
 different command), *Last dial: refused (token mismatch) at …*, *Offline since
 … — no dial attempt has reached this server since*, *Never connected — the
 command generated at … has not reached this server*. The device keeps its own
 record in `<root>/state/dial-status.json` + one log line per attempt naming the
-class; the Machines card's **Dial history…** shows it.
+class; **Dial history…** in the machine's row in Remote shows it.
 
 **A new command only when you ask for one.** The row's pairing icon opens the
 pairing sheet: it shows the dial state first and changes NOTHING until you

@@ -26,7 +26,7 @@ const USAGE = [
   '    --since 90s | 15m | 2h | 3d           only the recent ones',
   '    --machine <id|name>                   one machine',
   '    --by <subject>                        your own subject only (agent:<your conversation>); another subject\'s acts are',
-  '                                            the user\'s to read (the machine card\'s Activity… in Manage Agents → Machines)',
+  '                                            the user\'s to read (the clock in that machine\'s row, in Remote)',
   '    --limit N                             at most N lines (default 50, at most 500)',
 ].join('\n');
 
