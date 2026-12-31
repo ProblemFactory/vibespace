@@ -904,11 +904,11 @@ function resolveForm(msg, key, p) {
   if (!msg.approved) { done({ action: msg.abort ? 'cancel' : 'decline' }, msg.abort ? 'cancelled' : 'declined'); return; }
   const r = FORM.contentOf(p.form, msg.answers);
   if (r.wrong.length || !Object.keys(r.content).length) {
-    const what = (r.wrong[0] || '').slice(0, 200);
-    notice('error', what ? `Not sent: the answer to «${what}» does not fit what was asked. Answer it again.` : 'Not sent: nothing was answered. Pick or type an answer, or press Cancel.', 'ask-again', { says: { code: what ? 'acp-ask-wrong' : 'acp-ask-empty', ...(what ? { what } : {}) } });
-    // …under an id of its own: the hub takes a second answer to one id for a late press
+    const what = (r.wrong[0] || '').slice(0, 200), need = r.needs[0];
+    notice('error', what ? `Not sent: the answer to «${what}» does not fit what was asked. Wanted: ${FORM.needText(need)}.` : 'Not sent: nothing was answered. Pick or type an answer, or press Cancel.', 'ask-again', { says: { code: what ? 'acp-ask-wrong' : 'acp-ask-empty', ...(what ? { what, ...need } : {}) } });
+    // …under an id of its own: the hub takes a second answer to one id for a late press; with what was answered, so that nobody types it twice
     const nth = (p.nth || 1) + 1, again = `${p.id}.${nth}`; pendingPermissions.delete(key); pendingPermissions.set(again, { ...p, nth }); meta.pendingRequests[again] = meta.pendingRequests[key]; delete meta.pendingRequests[key];
-    record('permission_request', { ...p.ask, requestId: again }); scheduleMeta(); return;
+    record('permission_request', { ...p.ask, requestId: again, ...(what ? { again: { what, answers: Object.fromEntries(p.form.questions.filter((q) => typeof (msg.answers || {})[q.question] === 'string').map((q) => [q.question, msg.answers[q.question].slice(0, 2000)])) } } : {}) }); scheduleMeta(); return;
   }
   done({ action: 'accept', content: r.content }, 'answered', r.said);
 }
@@ -1155,6 +1155,8 @@ function handleStdoutLine(line) {
 function finalizeExit(code, childEnd = null) {   // childEnd: the CHILD's own exit {code, signal} (its 'exit' event) — B-882d's wider gap
   shuttingDown = true;
   allBack();   // B-b79a: nothing that waited is lost in silence
+  for (const [key, p] of pendingPermissions) record('permission_resolved', { requestId: p.form ? key : p.id, outcome: 'cancelled', optionId: null, optionKind: null, reason: 'ended' });   // nobody is there to be answered: a press on such a card would go nowhere
+  pendingPermissions.clear(); meta.pendingRequests = {};
   meta.streaming = false; meta.activePromptId = null;
   // B-882d's wider gap (主开发 r9147 (3)): the pair the hub reads in the last record (src/exit-facts.js), as chat-wrapper writes it — the child's
   // own exit code and the signal that ended it (null = it exited by itself); none when no child ended (a spawn that failed, a refused start)

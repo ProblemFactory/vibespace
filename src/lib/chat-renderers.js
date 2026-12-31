@@ -32,6 +32,7 @@ import { t, tc } from './i18n.js';
 import { techFoldHtml } from './plain-words.js'; // B-e243: the vendor's words under «Details» — the tree's one fold
 import { fsErrorText, ATTENDED_HEADERS } from './file-explorer-ops.js'; // lane file-preview-mount: a refusal the hub sent as a CODE (storage_sync_refused …) in the reader's words
 import { num, stampAt, durationMark } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
+import { labelsIn } from '../acp-form.js'; // PURE: which choices a joined answer holds (a label may hold a comma itself)
 import { stripSetModelBackticks } from '../model-echo.js'; // the ONE /model echo spelling (PURE, shared with chat-view + the server)
 import { searchQueryOf } from '../search-card.js'; // shared with the server (CJS pulled into the bundle, like task-color-seq.js)
 import { pathRe as sharedPathRe, cleanPath as sharedCleanPath, isTrailing, fileUrlPath, hrefPath, CJK_PUNCT, SEG, looksRelPath, relCandidates } from '../path-linkify.js'; // PURE: where a path ENDS (CJK punctuation too, 2026-09-10); a file: URL / an anchor's href as a path (lane agy-links-file-url)
@@ -2959,6 +2960,7 @@ class ChatRenderers {
                 if (selected.length) selections.set(q.question, selected.join(', '));
                 else selections.delete(q.question);
                 page._customInput.value = '';
+              } else if (q.optional && btn.classList.contains('selected')) { btn.classList.remove('selected'); selections.delete(q.question);   // (a question that may stay open can be left open again)
               } else {
                 optionsWrap.querySelectorAll('.chat-ask-option').forEach(b => b.classList.remove('selected'));
                 btn.classList.add('selected');
@@ -2989,7 +2991,14 @@ class ChatRenderers {
         if (!q.choicesOnly) page.appendChild(customInput);   // (a form whose field takes one of its choices alone: an answer of one's own would be none)
         if (q.optional && questions.length > 1) qHeader.appendChild(Object.assign(document.createElement('span'), { className: 'chat-status-dim', textContent: ` (${t('optional')})` }));
         pages.push(page);
+        const was = msg.permission.again?.answers?.[q.question];   // asked once more: what was answered stands in the card again
+        if (typeof was === 'string' && was) {
+          const labels = (q.options || []).map((o) => ({ label: o.label })), picked = q.multiSelect ? labelsIn(was, labels) : labels.filter((o) => o.label === was), at = new Set((picked || []).map((o) => labels.indexOf(o)));
+          if (at.size) optionsWrap.querySelectorAll('.chat-ask-option').forEach((b, i) => { if (at.has(i)) b.classList.add('selected'); }); else if (!q.choicesOnly) customInput.value = was;
+          if (at.size || !q.choicesOnly) selections.set(q.question, was);
+        }
       }
+      if (msg.permission.again) currentPage = Math.max(0, questions.findIndex((q) => q.question.slice(0, 200) === msg.permission.again.what));   // …opened at the one whose answer did not fit
 
       // Container for pages (only show one at a time)
       const pageContainer = document.createElement('div');
@@ -3051,7 +3060,7 @@ class ChatRenderers {
       // lane ui-controls-and-bugs (the walk's chat-cards-9: «提交» greyed until an answer was picked): Submit stays live; pressed
       // before every question has its answer, it sends nothing and says what is missing above the buttons
       // (a form of an agent's says which of its questions may stay open; one with no answer at all is no answer)
-      const submitSays = pressSays(submitBtn, () => { const left = questions.filter((q) => !q.optional && !selections.has(q.question)).length; return left > 0 && questions.length > 1 ? t('{n} question(s) still unanswered', { n: left }) : left > 0 || (questions.length && !selections.size) ? t('Pick an answer first') : null; });
+      const submitSays = pressSays(submitBtn, () => { const left = questions.filter((q) => !q.optional && !selections.has(q.question)).length; return left > 0 && questions.length > 1 ? t('{n} question(s) still unanswered', { n: left }) : left > 0 || (questions.length && !selections.size) ? (questions.length === 1 && !(questions[0].options || []).length ? t('Type your answer first') : t('Pick an answer first')) : null; });
 
       const showPage = () => {
         pages.forEach((p, i) => p.style.display = i === currentPage ? '' : 'none');
@@ -3085,7 +3094,8 @@ class ChatRenderers {
         for (const [qText, answer] of Object.entries(msg.permission.selectedAnswers)) {
           const row = document.createElement('div');
           row.className = 'chat-permission-question';
-          row.innerHTML = `<span class="chat-status-dim">${escHtml(qText)}</span> → <strong>${escHtml(answer)}</strong>`;
+          const yesNo = (msg.permission.questions || []).some((q) => q.yesNo && q.question === qText);   // (the page's own words stood on its buttons)
+          row.innerHTML = `<span class="chat-status-dim">${escHtml(qText)}</span> → <strong>${escHtml(yesNo && answer === 'Yes' ? t('Yes') : yesNo && answer === 'No' ? t('No') : answer)}</strong>`;
           prompt.appendChild(row);
         }
       }

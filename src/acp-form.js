@@ -4,8 +4,9 @@
  * OpenCode 2.7.0). An agent asks a client that says it can draw a form; one that cannot is told nobody will answer, and the agent goes on by itself. The chat has a question card already
  * (Claude's, Codex's), so a form becomes its questions and the answers become the form's content again.
  *   formOf(params)            → { message, questions, fields } | { no: what of it the card cannot draw }. THE WHOLE FORM OR NONE: a part left out in silence would be an answer nobody gave
- *   contentOf(form, answers)  → { content, said, wrong }: `answers` = the card's (by the text of each question). WHAT THE PERSON DID NOT ANSWER IS NOT IN IT, with its default neither; `wrong` = the
- *                               answers that are none for their field (a word where a number is asked, a text too long for it), by the question's text: nothing is sent then
+ *   contentOf(form, answers)  → { content, said, wrong, needs }: `answers` = the card's (by the text of each question). WHAT THE PERSON DID NOT ANSWER IS NOT IN IT, with its default neither; `wrong` = the
+ *                               answers that are none for their field (a word where a number is asked, a text too long for it), by the question's text: nothing is sent then; `needs` = what would fit each of them (needOf)
+ *   needText(need)            → that in English; the page has it in its reader's language (src/lib/notice-words.js)
  * A schema is a flat object of fields: a text; a number; yes or no; one of several (`enum`, or `oneOf` of {const, title}); some of several (an array of those). A text field `<name>_custom` beside a
  * choice is that choice's «or type your own» (OpenCode's spelling). PURE; the wrapper (data/bin/acp-wrapper.js) loads it.
  */
@@ -42,18 +43,24 @@ function labelsIn(joined, choices) {
   while (rest) { const c = byLength.find((x) => rest === x.label || rest.startsWith(`${x.label}, `)); if (!c) return null; got.add(c); rest = rest === c.label ? '' : rest.slice(c.label.length + 2); }
   return choices.filter((c) => got.has(c));
 }
+/** what a field takes → { kind, range }: a whole number, a number, a text of so many letters, so many of its choices, or one of them; `range`: '4', '1–9', '≥ 1', '≤ 9', or '' */
+function needOf(f) {
+  const range = f.min !== null && f.max !== null ? (f.min === f.max ? `${f.min}` : `${f.min}–${f.max}`) : f.min !== null ? `≥ ${f.min}` : f.max !== null ? `≤ ${f.max}` : '';
+  return f.choices ? (f.type === 'array' && range ? { kind: 'picks', range } : { kind: 'choice', range: '' }) : { kind: f.type === 'string' ? 'text' : f.type, range };
+}
+const needText = ({ kind, range = '' } = {}) => ({ integer: `a whole number${range && ` (${range})`}`, number: `a number${range && ` (${range})`}`, text: `${range} characters`, picks: `${range} of the choices`, choice: 'one of the choices' })[kind] || '';
 function contentOf(form, answers) {
-  const content = {}, said = {}, wrong = [], given = obj(answers) || {}, fits = (f, n) => (f.min === null || n >= f.min) && (f.max === null || n <= f.max);
+  const content = {}, said = {}, wrong = [], needs = [], given = obj(answers) || {}, fits = (f, n) => (f.min === null || n >= f.min) && (f.max === null || n <= f.max);
   for (const f of form.fields) {
     const a = Object.prototype.hasOwnProperty.call(given, f.question) ? given[f.question] : null, v = Array.isArray(a) ? a.map(String).join(', ') : a == null ? '' : String(a).trim(); if (!v) continue;
-    const put = (name, value) => { content[name] = value; said[f.question] = v; };
+    const put = (name, value) => { content[name] = value; said[f.question] = v; }, no = () => { wrong.push(f.question); needs.push(needOf(f)); };
     if (f.choices) {
       const got = f.type === 'array' ? labelsIn(v, f.choices) : (f.choices.filter((c) => c.label === v).slice(0, 1));
-      if (got && got.length && (f.type !== 'array' || fits(f, got.length))) put(f.name, f.type === 'array' ? got.map((c) => c.value) : got[0].value); else if (f.custom && !(got && got.length)) put(f.custom, v); else wrong.push(f.question);
-    } else if (f.type === 'string') { if (fits(f, v.length)) put(f.name, v); else wrong.push(f.question); }
-    else { const n = Number(v); if (!Number.isFinite(n) || (f.type === 'integer' && !Number.isInteger(n)) || !fits(f, n)) wrong.push(f.question); else put(f.name, n); }
+      if (got && got.length && (f.type !== 'array' || fits(f, got.length))) put(f.name, f.type === 'array' ? got.map((c) => c.value) : got[0].value); else if (f.custom && !(got && got.length)) put(f.custom, v); else no();
+    } else if (f.type === 'string') { if (fits(f, v.length)) put(f.name, v); else no(); }
+    else { const n = Number(v); if (!Number.isFinite(n) || (f.type === 'integer' && !Number.isInteger(n)) || !fits(f, n)) no(); else put(f.name, n); }
   }
-  return { content, said, wrong };
+  return { content, said, wrong, needs };
 }
 
-module.exports = { formOf, contentOf };
+module.exports = { formOf, contentOf, labelsIn, needText };

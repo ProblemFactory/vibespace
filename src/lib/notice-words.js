@@ -187,7 +187,8 @@ function wrapperFactWords(s, t, tc, backend) {
     case 'acp-no-pictures': return t('This agent takes no images: the attached image was not sent, the text was.');
     case 'acp-no-load': return t('This agent cannot load session {id} (no loadSession/resume capability) — a NEW session was started; the old conversation is not in this window.', { id: x('id') });
     case 'acp-ask-not-shown': return t('The agent asked something that this chat cannot show ({what}). The question was declined, and the agent goes on.', { what: x('what') });   // (three of a form an agent asks by: `resolveForm`, `askForm`)
-    case 'acp-ask-wrong': return t('Not sent: the answer to «{what}» does not fit what was asked. Answer it again.', { what: x('what') });
+    case 'acp-ask-wrong': { const range = x('range'), of = (words) => (range ? `${words} (${range})` : words), need = { integer: () => of(t('a whole number')), number: () => of(t('a number')), text: () => t('{n} characters', { n: range }), picks: () => t('{n} of the choices', { n: range }), choice: () => t('one of the choices') }[x('kind')];
+      return need ? t('Not sent: the answer to «{what}» does not fit what was asked. Wanted: {fits}.', { what: x('what'), fits: need() }) : t('Not sent: the answer to «{what}» does not fit what was asked. Answer it again.', { what: x('what') }); }   // (the second: of a wrapper that runs since before it named what fits)
     case 'acp-ask-empty': return t('Not sent: nothing was answered. Pick or type an answer, or press Cancel.');
     case 'own-lines-full': return t('This conversation has grown past what VibeSpace keeps of one run (64 MB). What was said up to here is kept; what comes after stands in this window alone.');
     case 'own-lines-part': return t('The disk took nothing for a while: some of what was said here is not kept.');
