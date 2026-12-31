@@ -195,6 +195,11 @@ if (JOURNAL) meta.caps.fence = SJ.FENCE_VERSION;   // a restoring hub asks this 
 // argument) has the program say each piece of its text too. They end here: joined, and said to the hub as a line of our own that is in no file and in no ring
 let CL = null; try { CL = require(path.join(__dirname, '..', '..', 'src', 'claude-letters.js')); } catch { CL = null; }
 const LETTERS = CL && SJ && SJ.createPieces ? CL.createReader({ pieces: SJ.createPieces({ write: (rec) => { landWithLetters(rec.id); tell(rec); }, alone: true }), tell: (rec) => tell(rec) }) : null;
+// ON HOLD (src/program-hold.js says the laws): what this program begins by itself waits. The hub goes by the advert: a wrapper without it is never sent the frame. The word a wrapper is started with is ours alone, the program gets none of it
+let PH = null; try { PH = require(path.join(__dirname, '..', '..', 'src', 'program-hold.js')); } catch { PH = null; }
+if (PH) meta.caps.hold = PH.HOLD_VERSION;
+const HOLD_AT_START = PH ? PH.holdOf(process.env.VIBESPACE_HOLD || '') : null;
+delete process.env.VIBESPACE_HOLD;
 // THE CONVERSATION'S FACTS, KEPT WHERE THEY ARE BORN (lane conversation-facts, majordomo piece 2 — 主开发's ruling, road A):
 // this process reads every record from the CLI's first line and outlives every hub restart, so it keeps what a restarted hub
 // cannot read back — OBSERVATIONS only (it never updates; the hub judges them at read time): whether it saw the CLI's first
@@ -1819,6 +1824,7 @@ function forwardUser(line, o, buffered) {
   if (opensTurn(o)) { if (!awaitingStart) { begins = promptHooks.size > 0; hookCut = stopOut = false; } turnBusy = true; awaitingStart = true; }
   if (opensTurn(o) && /^\s*\/add-dir\b/.test(frameText(o))) relayed.addDirs++;   // B-60a0 U3 (r13950 (2)): a folder added here is not carried to a new process — its notice says so
   if (stopHold && personSpoke(o)) endStopHold("the person's message reached the CLI");
+  if (writes(o)) personWrites(o);   // on hold: one that waited here since before it ends it as it goes
   const mid = o && typeof o.webui_msg_id === 'string' ? o.webui_msg_id : '';
   if (mid && (copies.has(mid) || HR.has(mid))) { noteWritten(mid); startingCopies.push(mid); } // its own turn's user record is its witness (the init); a «Send again» pressed while nothing runs has a record and no copy (B-3a40)
   if (!sendChild(line)) return false;   // r14967 C1: refused (said by its kind) — no history line for it
@@ -1860,6 +1866,87 @@ function holdTurn(msg) {
   const by = tasks.length ? 'task' : names.length ? 'held' : 'cli';
   holdRun = { n: holdTurns, by, tasks, answered: false, ...stopWord() };
   log(`the Stop's hold: the CLI began turn ${holdTurns} by itself (${by === 'task' ? `a background task ended: ${tasks.map((t) => t.description || '?').join(', ')}` : by === 'held' ? `${names.length} frame(s) it still held` : 'it named nothing'}) — interrupted on its init`);
+}
+
+/** ON HOLD (src/program-hold.js): NOT the Stop's hold above, which begins with an interrupt, drops the queue, has no hour and says «stopped by you». This one is the hub's word. The turn that runs goes to its end; each turn that the
+ *  CLI begins by itself from then on is interrupted on its init line, in that tick, as the Stop's hold has it, and its result says so (`webui_hold_cut`: what began it, and what it cost where its request had left).
+ *  A GOAL HAS NO SUCH LINE: the CLI's own Stop hook refuses each end and the SAME turn goes on, with no result, no idle and no init. So it is met at that word («Stop hook feedback», with the goal's words): the work of the turn is done
+ *  there. The turn is interrupted, the goal cleared behind its result (a command written into a running turn waits for its end), and its words stand here and in the side file until it is given back.
+ *  RECORDED on 2.1.358 (scripts/stream-scenes.mjs), all of it: the interrupt at either line comes before the request; the words of a timer and the notice of a helper stay in the conversation, the next request holds them. A word that is not read so
+ *  leaves the turn running, which is paid, and loses nothing.
+ *  WHAT IS OURS IN THE QUEUE WAITS (drainPromptQueue asks holdGoesFirst); the person's rows go, and end the hold. THE GOAL COMES BACK (`goalDue`) at the hub's word or behind the person's message, never before it: setting it begins a turn. */
+const TIMERS = PH ? PH.createTimers() : null;
+let timersFired = [], cutRun = null, goalClear = false, goalDue = false, sawResult = false;   // `timersFired`: said since a turn last began · `cutRun`: the turn that was cut, judged at its result
+const HOLD = PH ? PH.createHold({
+  say: (f) => record('webui_hold', { ...f, ...(sawResult && !stateProven ? { cuts: false } : {}) }),   // `cuts: false`: this CLI says no state word, so a turn of its own is told from no other, and none is cut
+  keep: (f) => { if (f) meta.hold = f; else delete meta.hold; clearTimeout(metaTimer); const e = persistMeta(); if (e) { scheduleMeta(); log(`the hold could not be written down (${e.code || 'an error'}): asked again`); } },
+}) : null;
+const onHold = () => !!HOLD && HOLD.stands();
+const holdFrameOf = (text) => ({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] }, webui_origin: 'hold' });
+const cutNow = () => sendChild(JSON.stringify({ type: 'control_request', request_id: `vs-hold-${process.pid}-${++handSeq}`, request: { subtype: 'interrupt' } }));
+/** the hub's frame */
+function takeHold(o) {
+  const want = HOLD && PH.holdOf(o);
+  if (!want) { log('a hold that is not whole: nothing is held for it'); return; }
+  if (want.on) { goalDue = false; HOLD.begin(want, 'hub'); return; }
+  if (HOLD.lift(want.id)) goalDue = true;
+  drainPromptQueue();
+}
+/** the person writes: that ends it, and a goal that is aside comes back behind their message, unless they name one themselves */
+function personWrites(o = null) {
+  if (!HOLD) return;
+  if (HOLD.person()) log('on hold no longer: the person writes');
+  if (o && /^\s*\/goal\b/.test(frameText(o))) { HOLD.drop(); goalClear = false; }
+  if (HOLD.goal()) goalDue = true;
+}
+const writes = (o) => opensTurn(o) && isPersons(o) && !o.webui_pressed;   // (a press for this conversation sends a frame too: it goes, and the hold stands)
+/** a turn the CLI began by itself, on its init: the interrupt first, then the disk */
+function cutTurn() {
+  cutNow();
+  const timers = timersFired, tasks = holdWake.splice(0, holdWake.length).slice(0, 3), by = timers.length ? 'timer' : tasks.length ? 'helper' : opening && opening.began.length ? 'message' : 'other';
+  cutRun = { id: HOLD.id(), by, tasks, timers, answered: false };
+  HOLD.cut(by, timers);
+  log(`on hold: the CLI began a turn by itself (${by}) — interrupted on its init`);
+}
+const goalNow = () => (meta.goal && meta.goalStatus === 'active' ? meta.goal : HOLD.goal()), flat = (t) => String(t).replace(/\s+/g, ' ').trim();
+/** the CLI's own word that the goal refuses this end → the goal's words · '' = one whose words nobody can tell · null: no such word. Recorded (2.1.358): «Stop hook feedback:», then `[the goal]: why`, and the record says `goal_not_met`. A Stop hook of
+ *  the person's, and our reminder, bear `hook_feedback` alone: they are left alone. A CLI from before those two fields is read by the words, for a goal that this process knows. One it was not told of (set before it, by the conversation that is taken
+ *  up) stands in the line itself, where that can be read in one way only: a goal cut short would be another goal */
+function goalRefusesEnd(msg) {
+  if (msg.type !== 'user' || !turnBusy || cutRun || stopping) return null;
+  const text = frameText(msg); if (!/^\s*Stop hook feedback:/.test(text) || (msg.hook_feedback && msg.goal_not_met !== true)) return null;
+  const why = text.replace(/^\s*Stop hook feedback:\s*/, ''), known = goalNow(); if (known && flat(why).startsWith(`[${flat(known).slice(0, 200)}`)) return known;
+  if (msg.goal_not_met !== true) return null;
+  const parts = why.split(']: '); return parts.length === 2 && parts[0][0] === '[' && !/(?:…|\.\.\.)$/.test(parts[0]) ? parts[0].slice(1) : '';
+}
+function setGoalAside(words) {
+  if (!words) { HOLD.runsOn({ unknown: true }); return; }   // …as does this one
+  if (words.length > PH.GOAL_MAX) { HOLD.aside(words); return; }   // it runs on, and that is said
+  cutNow();
+  cutRun = { id: HOLD.id(), by: 'goal', tasks: [], timers: [], answered: false };
+  goalClear = true; goalDue = false;
+  meta.goal = words; meta.goalStatus = 'paused';
+  HOLD.cut('goal'); HOLD.aside(words);
+  log('on hold: the goal refused an end of its turn — interrupted there, and set aside');
+}
+/** …and given back: a turn of its own begins with it */
+function giveGoalBack() {
+  const words = HOLD.goal(), f = holdFrameOf(`/goal ${words}`);
+  if (!forwardUser(JSON.stringify(f), f, false)) return;   // (it stays aside, and due)
+  goalDue = false;
+  Object.assign(meta, { goal: words, goalStatus: 'active', goalSetAt: Date.now() }); scheduleMeta();
+  HOLD.back();
+  log('the goal that was set aside is set again');
+}
+/** no turn runs: what the hold has to do before the queue does → true: something of it went, or what waits goes on waiting */
+function holdGoesFirst() {
+  if (goalClear) { const f = holdFrameOf('/goal clear'); if (forwardUser(JSON.stringify(f), f, false)) goalClear = false; return true; }
+  const theirs = promptQueue.findIndex((q) => !q.origin);
+  if (theirs < 0 && goalDue && !stopHold && HOLD.goal()) { giveGoalBack(); return true; }
+  if (!HOLD.waits()) return false;
+  const at = theirs >= 0 ? theirs : promptQueue.findIndex((q) => (lineOf(q.line) || {}).webui_pressed === true);
+  if (at > 0) promptQueue.unshift(...promptQueue.splice(at, 1));
+  return at < 0;
 }
 
 /** A MID-TURN FRAME THE PERSON SENT IS A RECORD OF THE CONVERSATION (acceptance r2). The CLI says nothing of it on stdout
@@ -1968,6 +2055,7 @@ function rewriteCopy(msgId, o) {
 /** A frame goes to the CLI WHILE A TURN RUNS: never held, never editable again — witnessed into the turn (processLine). */
 function handOver(line, { buffered = false, msgId = '', id = null, via = 'enter' } = {}) {
   if (stopHold) endStopHold("the person's message was handed to the turn");   // only the person's frames are handed (submitUser / the ⚡)
+  personWrites();
   noteWritten(msgId);
   if (!sendChild(line)) return;   // r14967 C1: refused (said by its kind, put back) — never counted handed, never a history line
   if (buffered) laid(line);
@@ -2186,6 +2274,7 @@ function submitUser(line, o, { buffered = false } = {}) {
   // (sent now, handed over, or a held one at its drain — one put back or removed never did). The field is NOT `uuid`: a
   // top-level uuid is a record's own key in the restart merge (src/session-store.js). Every line of the base below stays
   // byte for byte (suites pin them); the stamp lines sit beside them.
+  if (writes(o)) personWrites(o);   // on hold: their words end it as they come, also where they wait for a turn's end
   if (jumpRestart && opensTurn(o)) { holdFrame(line, o, buffered); return; }   // r13983 N5: THE LAST DOOR — through a kill's restart a turn's frame is held, whatever the ended CLI's last records said
   if (!(turnBusy || cliOwesTurn || stopping) && opensTurn(o) && isPersonFrame(o)) { const st = stampFrame(line, o); line = st.line; sayStamp(o.webui_msg_id, st.uuid); } // said as the next line sends it
   if (!(turnBusy || cliOwesTurn || stopping) || !opensTurn(o)) { forwardUser(line, o, buffered); return; }
@@ -2219,6 +2308,7 @@ function holdFrame(line, o, buffered) {
 /** The turn ended: ONE held frame goes, the next waits for the end of the turn it starts (order = the strip's order). */
 function drainPromptQueue() {
   if (JUMP_THERE && jumpAwait && promptQueue.length && promptQueue[0].jump) return;   // r18712: one over a link at a time, till it is known what became of the one before
+  if (HOLD && !(turnBusy || cliOwesTurn || stopping || jumpRestart) && holdGoesFirst()) return;
   if (turnBusy || cliOwesTurn || stopping || jumpRestart || !promptQueue.length) return;   // B-60a0 U3: never into a CLI a kill ended — the restart drains
   const next = promptQueue.shift();
   if (JUMP_THERE && next.jump) jumpAwait = next;
@@ -2660,6 +2750,7 @@ function restartFailed(why) {
 function endKilledTurn() {
   LETTERS?.ended();
   const mark = { level: 'kill' };
+  TIMERS?.clear(); timersFired = []; cutRun = null;   // its timers lived in it alone
   for (const id of openAsks) record('control_cancel_request', { request_id: id, webui_jump: mark });
   openAsks.clear();
   for (const [tuid, task] of Object.entries(meta.tasks)) {
@@ -2883,6 +2974,7 @@ function processLine(line) {
     return;
   }
   noteFacts(msg);   // the conversation's facts (memory only — see the head of this file)
+  if (TIMERS) { TIMERS.see(msg); const t = TIMERS.fired(msg); if (t) timersFired.push(t); }   // on hold: whose words a timer's turn would bring is known from the call that set it alone
   // B-60a0 U3: the CLI's open asks (a kill withdraws them) and the relays it accepted (a restart carries them)
   if (msg.type === 'control_request' && typeof msg.request_id === 'string' && msg.request_id) { openAsks.add(msg.request_id); while (openAsks.size > 200) openAsks.delete(openAsks.values().next().value); }
   else if (msg.type === 'control_cancel_request' && typeof msg.request_id === 'string') openAsks.delete(msg.request_id);
@@ -2928,7 +3020,7 @@ function processLine(line) {
     while (taskWords.size > 50) taskWords.delete(taskWords.keys().next().value);
   }
   const wait = CF && typeof CF.helperWaitOf === 'function' ? CF.helperWaitOf(msg) : null;   // row B-939e: a helper that waits for its own helpers has not ended
-  if (stopHold && msg.type === 'system' && msg.subtype === 'task_notification' && !msg.parent_tool_use_id && holdWake.length < 10 && !(wait && wait.waits)) {   // …and its word starts no turn
+  if ((stopHold || onHold()) && msg.type === 'system' && msg.subtype === 'task_notification' && !msg.parent_tool_use_id && holdWake.length < 10 && !(wait && wait.waits)) {   // …and its word starts no turn
     const t = (msg.tool_use_id && meta.tasks[msg.tool_use_id]) || null;
     const words = taskWords.get(String(msg.task_id || '')) || taskWords.get(String(msg.tool_use_id || '')) || (t && t.description) || '';
     holdWake.push({ description: String(words).slice(0, 120), status: typeof msg.status === 'string' ? msg.status.slice(0, 20) : '' });
@@ -3018,9 +3110,12 @@ function processLine(line) {
     // B-28b1: the follow-up interrupted on its init SPOKE — its request had left before the CLI read the second interrupt
     if (msg.type === 'assistant' && stopping && stopping.followRun && msg.message?.model !== '<synthetic>') stopping.followRun.answered = true;   // a <synthetic> record sent nothing
     if (msg.type === 'assistant' && msg.message?.model !== '<synthetic>') { turnAnswered = true; if (holdRun) holdRun.answered = true; }   // B-fcd6 (r5807)
+    if (cutRun && msg.type === 'assistant' && msg.message?.model !== '<synthetic>') cutRun.answered = true;
+    if (onHold()) { const words = goalRefusesEnd(msg); if (words !== null) setGoalAside(words); }   // on hold: the one end that a goal's turn comes to
     if (starts) {
       const opened = awaitingStart;   // B-fcd6: a frame of ours opened this turn — the hold never interrupts it
       if (holdRun) { log(`the Stop's hold: turn ${holdRun.n} ended with no result record — its word is not carried onto the next turn`); holdRun = null; }   // r5988 (c)
+      if (cutRun) { log('on hold: a turn that was cut ended with no result record: its word is not carried onto the next one'); cutRun = null; }
       turnBusy = true; awaitingStart = false; turnAnswered = false;
       clearTimeout(boundTimer); boundTimer = null; boundUntil = null;
       clearPromptHooks(); // the turn started: no prompt hook of its own still runs (a lost hook_response never pins the clock)
@@ -3040,6 +3135,8 @@ function processLine(line) {
         // into several follow-ups — and the riders are judged once, when the window settles (landRiding): never at an init,
         // where a frame the next follow-up will name would be called read
         noteFollowUpNames(msg); // B-fcd6: a CLI that writes the names says «none» by leaving the field out
+      } else if (onHold() && !opened && !cliOwesTurn) {
+        cutTurn();   // on hold: on THIS line, as below. Where a Stop's hold stands too, this one counts it, and nobody reads that they stopped it
       } else if (stopHold && !opened && !cliOwesTurn) {
         // THE HOLD (B-fcd6, r5807): the CLI began this turn by itself after the person's Stop — the window has settled (a background
         // task's notification, a frame it still held, a wake of its own): interrupted on THIS line, said on its result
@@ -3048,9 +3145,11 @@ function processLine(line) {
         // the CLI's own turn for what it was still holding: theirs now — a Stop in it stops a TURN, it keeps no message
         cliOwesTurn = false;
         settleHanded('own-turn');
+        personWrites();   // on hold: handed over before it, and run now: their words, as those that waited here
         // the deadline-card law (r6): the window that held frames behind it ENDED at this init — say so, no countdown
         if (promptQueue.length) { record('queue_settle', { state: 'running', why: 'handover' }); settleSaid = 'running'; }
       }
+      timersFired = [];
     } else if (msg.type === 'result' || (idle && !awaitingStart)) {
       turnBusy = false; awaitingStart = false; turnEnded = true;
       if (jumpAct) jumpAct.ended = true;   // B-60a0 U3: the turn a «now» interrupted ended — the window settles what follows
@@ -3082,6 +3181,15 @@ function processLine(line) {
           line = JSON.stringify(msg);
           if (late) log(`the Stop's hold: turn ${holdRun.n} reached the model before the CLI read the interrupt (${late.how}${late.tokens ? `, ${late.tokens} tokens` : ''}) — said on its result`);
           holdRun = null;
+        }
+        sawResult = true;
+        // ON HOLD: the turn that was cut is over. What began it, and what it cost where its request had left first, ride its own result, so no page takes it for a Stop. (A goal's turn had done its work and paid for it: only an answer
+        // behind the interrupt says that one more request had left)
+        if (cutRun) {
+          const late = cutRun.by === 'goal' && !cutRun.answered ? null : stopLateOf(msg, { n: 0, answered: cutRun.answered });
+          if (late) HOLD.paid();
+          msg.webui_hold_cut = { id: cutRun.id, by: cutRun.by, ...(cutRun.tasks.length ? { tasks: cutRun.tasks } : {}), ...(cutRun.timers.length ? { timers: cutRun.timers } : {}), ...(late ? { late: { how: late.how, cut: late.cut, ...(late.tokens && cutRun.by !== 'goal' ? { tokens: late.tokens } : {}) } } : {}) };
+          line = JSON.stringify(msg); cutRun = null;
         }
         // r5807's third law: the first turn after a Stop whose request the model read (its own tokens, or its answer) carried every frame
         // the Stop kept — they stay in the CLI's conversation — so they are said read, once (never sent again: nothing re-sends them)
@@ -3142,6 +3250,7 @@ function processLine(line) {
 
   // A CLEAR (row B-8656; a plan accepted with a fresh start is one too): the next conversation has neither the goal nor the steps of the one before it. A goal
   // the CLI carries on is written in the new transcript, and the hub reads it there
+  if (msg.type === 'conversation_reset' && HOLD) { HOLD.drop(); goalDue = goalClear = false; }   // …nor one that is aside
   if (msg.type === 'conversation_reset') { Object.assign(meta, { goal: null, goalStatus: null, goalSetAt: null, goalElapsed: 0, goalTokensUsed: 0, todos: [], clearedAt: Date.now() }); scheduleMeta(); }
   // …and the handed records stay with the one it leaves (row B-3a40), which the line itself names where this program had said no word before it
   if (msg.type === 'conversation_reset' && typeof msg.new_conversation_id === 'string' && msg.new_conversation_id) { if (!convId && msg.session_id !== msg.new_conversation_id) noteConvId(msg.session_id); noteConvId(msg.new_conversation_id, { cleared: true }); }
@@ -3600,6 +3709,7 @@ try {
         }
         // THE QUEUE'S OWN VERBS (2.369.354) — never forwarded to the CLI
         if (parsed.type === 'queue-op') { handleQueueOp(parsed); continue; }
+        if (parsed.type === 'hold') { takeHold(parsed); continue; }   // the hub's word that this conversation is on hold, or no longer (src/program-hold.js)
         if (parsed.type === 'queue-resync') { publishQueue(); continue; }
         if (parsed.type === 'undelivered-dismiss') { dismissUndelivered(parsed.msg_id); continue; }   // unit 3: the person's Dismiss — never the CLI's
         // Stop: what is held is dropped (and put back) BEFORE the interrupt reaches the CLI — then the interrupt goes
@@ -3626,6 +3736,10 @@ try {
           // model turn immediately; the Stop hook then drives continuation and
           // met-detection (goal_status attachments land in the JSONL — the
           // server tails it after each result to sync state).
+          // on hold: the person's newer word about the goal stands, and one that is aside is dropped, said. A goal they set is their word to this conversation, so it ends the hold too. THE HUB's OWN CLEAR IS NO SUCH WORD: it reads in
+          // the conversation's file that a goal is over, and clearing one to set it aside may read the same there; taken for one, the goal would be lost
+          if (HOLD && parsed.webui_origin && HOLD.goal()) { log('a goal clear of the hub\'s own while one is set aside: it stays aside'); continue; }
+          if (HOLD) { if (parsed.goal && !parsed.webui_origin) personWrites(); HOLD.drop(); goalDue = goalClear = false; }
           meta.goal = parsed.goal || null;
           meta.goalStatus = meta.goal ? 'active' : null;
           meta.goalSetAt = meta.goal ? Date.now() : null;
@@ -3665,6 +3779,8 @@ try {
   log(`stdin setup failed: ${err.message}`);
 }
 
+// on hold from its start: in the side file and said before the program lives, whose first turn may be one of its own. A goal that is aside is nobody's but ours: the program of this run was never told of it
+if (HOLD && HOLD_AT_START && HOLD_AT_START.on) { HOLD.begin(HOLD_AT_START, 'start'); if (HOLD.goal()) Object.assign(meta, { goal: HOLD.goal(), goalStatus: 'paused' }); }
 startChild();
 publishQueue();   // the BASELINE (an empty queue, said once at boot — the acp wrapper's rule)
 settleLeftRecords().catch((e) => log(`handed records at this start: not judged (${e && e.message})`));   // B-5a4d's root, unit 2: what a killed wrapper left handed, after the baseline

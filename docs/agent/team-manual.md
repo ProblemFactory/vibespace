@@ -35,6 +35,7 @@ vibespace-team open "<name>" --for "<one line>" [--say "<its first task>" | --sa
 vibespace-team set <member> [--for "…"] [--name "…"] [--model …] [--effort …] [--mode …]
 vibespace-team set <member> --context all | none | <row>[,<row>…]
 vibespace-team stop <member> [--turn] [--force]
+vibespace-team hold <member> --why "<why>" [--until reset | <time> | resume]
 vibespace-team resume <member>
 vibespace-team archive <member> [--force]
 vibespace-team show [<member>] --use [--json]
@@ -122,7 +123,7 @@ vibespace-team take "Web page" manage:end --over "Prices"
 | Right | What it lets one do | Over whom |
 |---|---|---|
 | `open` | open members, within what the person allows | nobody |
-| `end` | `stop`, `resume` and `archive` | yes |
+| `end` | `stop`, `hold`, `resume` and `archive` | yes |
 | `set` | `set` the model, the effort and the mode | yes |
 | `words` | `set` the name and what it is for | yes |
 | `context` | `set --context`: which of the team's material the member is told automatically | yes |
@@ -219,11 +220,12 @@ When it is tight, the least harm first, until about as much a day is gone as the
 
 1. Let a member finish its piece and give it no new one. Say several things in one message: each wake reads its whole conversation again.
 2. `set <member> --effort` or `--model` to a smaller one, before its next piece. Its next turn reads the conversation anew, which costs once.
-3. `stop` whoever can wait, when it is at rest, and `resume` it after the new week. Not one with a goal, a timer or a message that waits, nor
+3. `hold` whoever can wait, `--until reset`: it finishes its turn and starts nothing by itself until then, and nothing that comes for it is lost. The user sees in For you who was put off, and can have each go on at once.
+   Where it says that the program may still start a turn by itself, or the member uses a terminal, `stop` it when it is at rest, and `resume` it after the new week. Not one with a goal, a timer or a message that waits, nor
    one in a terminal: those only the user brings back. A member with a question open to the user, or one the user is writing with, comes last.
 4. `archive` whoever is done.
 
-Whoever you stop or archive is out of the answer at once. The first two steps show within a day: do not cut again before that.
+Whoever you hold, stop or archive is out of the answer at once. The first two steps show within a day: do not cut again before that.
 
 When there is no room, nobody uses anything, so stop nobody for it. `on it now` names who stands there. Who `goes on by itself` does so at
 the time it names; the others stand until somebody writes to them, and nothing reminds you: look again after that time, and write to them
@@ -300,7 +302,13 @@ through its lead.
   `--force` ends it all the same: what it was doing is lost.
 - `end_not_known`: VibeSpace cannot see whether something of it still runs. That is so for each member of Codex, Antigravity and
   OpenCode and for one in a terminal, at rest too. Look with `show` or ask it; `--force` ends it.
-- `resume` brings it back, in at most what the lead may do by now, and it waits for a message. **What the person ended only
+- `hold` puts it off: it stays, runs on to the end of its turn, and starts nothing by itself until the hold ends. Messages, notices of jobs and
+  urgent ones too are kept, and go in together, in one turn, as it ends. Whoever writes to it hears that and until when.
+  It ends at its hour, by your `resume`, or as the user writes to it: the user's words go in at once. `--until`: `reset` (when its account's
+  week begins anew, or it serves again: `no_reset` where nobody knows when, and nothing was done), a time (`22:00`, `90m`, `6h`, `3d`, a moment),
+  or `resume`, which is also what stands where you say none. The same member again changes the hour. You read one line with your next turn when
+  it ended without you. A brief with a compaction first is kept without the compaction.
+- `resume` brings it back, in at most what the lead may do by now, and it waits for a message. It ends a hold as well. **What the person ended only
   the person brings back** (`ended_by_person`). `mode_not_known`, `no_mode_fits`: nothing says what it may do without asking
   here, and nothing was started; the person says so by picking a mode for it.
 - `archive` ends it and puts it away, and its place is free. It waits while the member has an open question to the person

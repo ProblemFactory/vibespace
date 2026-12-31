@@ -250,6 +250,10 @@ function withToolsPick(perm, raw) {
 
 // WHAT WAITS RUNS AS IT WAS TYPED: the rule and this program's row are src/waits-as-typed.js's, one for every wrapper whose messages wait (row B-b79a)
 const WT = require(path.join(__dirname, '..', '..', 'src', 'waits-as-typed.js'));
+// ON HOLD (src/program-hold.js): what this program begins by itself waits. The hub goes by the advert (`caps.hold`): a wrapper without it is never sent the frame. The word a wrapper is started with is ours alone, the program gets none of it
+let PH = null; try { PH = require(path.join(__dirname, '..', '..', 'src', 'program-hold.js')); } catch { PH = null; }
+const HOLD_AT_START = PH ? PH.holdOf(process.env.VIBESPACE_HOLD || '') : null;
+delete process.env.VIBESPACE_HOLD;
 // the two scales a policy is judged by, the strictest first: the table's own (without the table there is its strictest row alone)
 const PICK_APPROVALS = CP ? CP.CODEX_APPROVALS : ['never'];
 const SANDBOX_REACH = CP ? Object.values(CP.CODEX_POLICY_TYPES) : ['readOnly'], sandboxWord = (type) => (CP ? Object.keys(CP.CODEX_POLICY_TYPES)[SANDBOX_REACH.indexOf(type)] : 'read-only');   // (…and that sandbox by the name a mode's row has)
@@ -490,7 +494,7 @@ const meta = {
   // {beforeReset, idempotencyKey}` and consumes only on the server's `codex-reset-credit-go {go:true}` — a wrapper
   // without this advert ignores the flag and consumes at once (the server's dialog says which it will do)
   // peerThere (row B-60a0, r19526): …and for a program on another machine too: what comes while the link is down waits in the one line of B-a134. The hub writes no message to one that does not say it
-  caps: { peerMessage: true, peerThere: true, frameFile: true, threadScoped: true, inputQueue: true, queueVerbs: QUEUE_VERBS_SERVED, responseStyle: true, permissionRules: true, queueResync: true, resetCreditKey: true, resetCreditReadFirst: true, receipts: true, modeFrom: MODE_FROM },
+  caps: { peerMessage: true, peerThere: true, frameFile: true, threadScoped: true, inputQueue: true, queueVerbs: QUEUE_VERBS_SERVED, responseStyle: true, permissionRules: true, queueResync: true, resetCreditKey: true, resetCreditReadFirst: true, receipts: true, modeFrom: MODE_FROM, ...(PH ? { hold: PH.HOLD_VERSION } : {}) },   // hold: src/program-hold.js
   // The response style (codex Personality) this session actually runs with.
   // '' = the user made no choice ⇒ the key is never sent and ~/.codex/config.toml
   // decides. Reported so Session Properties can name the EFFECTIVE value.
@@ -1376,6 +1380,7 @@ function noteUnhandledItem(type) {
 }
 
 function handleNotification(method, params) {
+  if (holdCut && !holdCut.spoke && (method === 'thread/tokenUsage/updated' || (/^item\//.test(method) && params?.item?.type !== 'userMessage')) && (params?.turnId || params?.turn?.id) === holdCut.id) holdCut.spoke = true;   // on hold: its request had left before the cut
   // r14863 / r14864: A CONVERSATION IS BOUND TO ITS THREAD ONLY BY A REPLY TO ITS OWN ASK (startThread's thread/start | resume | fork,
   // the kill's restart resume), NEVER BY AN ANNOUNCEMENT. The program BROADCASTS thread/started to every connection of its process (its
   // source at rust-v0.177.3 builds it after its own thread/start and thread/fork replies alone), so an announcement updates the meta ONLY
@@ -1538,6 +1543,8 @@ function handleNotification(method, params) {
     record('turn_context', buildTurnContext(currentTurnId));
     if (otherwise(turnUnder || { ...threadUnder(), permission: itsOwn.permission }, standing())) recordWrapperMeta();   // …and what stands for the next one is said again behind it
     emitTaskEvent('task_started', { turn_id: currentTurnId, model_context_window: meta.contextWindow || 0 });
+    if (onHold()) holdMeets(currentTurnId);
+    rowsSeen = '';
     if (turnUnder && !nudgeTurnActive && !noWider(turnUnder.permission, currentPermission) && (turnUnder.permission !== NOT_READ || noWider(currentPermission, NOT_READ))) says('runs-as-sent');   // the mode was narrowed since its message was typed, as far as is known (the stop nudge is nobody's)
     // Re-publish the queue with the NEW turn id: a client attaching mid-turn
     // replays the buffer, and the last queue_changed may have scrolled out of
@@ -1561,7 +1568,8 @@ function handleNotification(method, params) {
     tellMode();   // where it was not taken: a goal's next turn is to have it; behind the line above, for that turn may have begun without it
     meta.streaming = false;
     activeTurnOwned = false; // the next turn/started decides its own ownership
-    if (status === 'interrupted' || status === 'cancelled' || status === 'canceled') emitTaskEvent('turn_aborted', { turn_id: currentTurnId, ...(jumpStopped ? { jump: { level: jumpRestart && jumpRestart.meant === jumpDone ? 'kill' : 'now' } } : {}) });   // B-60a0 U4 (r14080 (ii)): a jump stopped it — the page draws no cancel of the person's, the hub continues nothing
+    const heldTurn = holdCutOver(params?.turn?.id || params?.turnId || currentTurnId);
+    if (status === 'interrupted' || status === 'cancelled' || status === 'canceled') emitTaskEvent('turn_aborted', { turn_id: currentTurnId, ...(heldTurn ? { hold: heldTurn } : {}), ...(jumpStopped ? { jump: { level: jumpRestart && jumpRestart.meant === jumpDone ? 'kill' : 'now' } } : {}) });   // B-60a0 U4 (r14080 (ii)): a jump stopped it — the page draws no cancel of the person's, the hub continues nothing
     // THE ERROR LIVES ON THE TURN, NOT ON THE PARAMS (measured 2026-09-08 against
     // the 0.153.4 schema: TurnCompletedNotification is {threadId, turn} and
     // Turn.error — "Only populated when the Turn's status is failed" — is the
@@ -1598,7 +1606,8 @@ function handleNotification(method, params) {
     // server gates by status freshness + a 30min cooldown; the nudge turn
     // itself must never re-nudge (nudgeTurnActive).
     if (nudgeTurnActive) { nudgeTurnActive = false; }
-    else if (normalEnd) maybeStopNudge();
+    else if (normalEnd && !onHold()) maybeStopNudge();
+    if (normalEnd) holdGoalBack();
     // Refresh goal state after each turn (time_used_seconds updated in DB)
     if (meta.goal && meta.threadId) {
       request('thread/goal/get', { threadId: meta.threadId }, 5000, (_e, resp) => {   // at the answer's own line (goalIs)
@@ -2250,6 +2259,7 @@ async function goalWaits(row) {
 }
 function goalGoesOn() {
   if (apartRows().length) return;
+  if (onHold() && stillOurs(goalPaused)) { holdPause = goalPaused; goalPaused = null; goalTold = 0; HOLD.aside(meta.goal || ''); return; }   // …it is paused all the same, and comes back when the hold is over
   goalRefused = 0;   // nothing waits any more: what waits next is counted anew
   if (!stillOurs(goalPaused)) { if (goalPaused) goalTried = -1; goalPaused = null; if (!goalReturns) goalEnds(); return; }   // …and so does what waits after one that was let go
   const entry = goalReturns = { paused: goalPaused, ...gate() }; goalPaused = null; goalTried = -1;   // …and what waits after it pauses it again, in the same turn too
@@ -2263,6 +2273,97 @@ function goalKept() {
   if (goalReturns && goalReturns.went) return;   // …its answer says how it stands
   if (goalReturns) goalReturns.kept = true;   // it is being given back and that is not asked yet: it is not asked any more
   goalEnds();
+}
+// ── ON HOLD (src/program-hold.js says the laws; data/bin/chat-wrapper.js is Claude's half) ──
+// What Codex begins by itself is two things: a goal's next turn, and the next row of its own queue. THE GOAL is paused, which touches no turn that runs, and it is the program that keeps it, over the end of this process too: what is ours
+// alone is WHOSE that pause is, so it stands in the side file and with the hub (`goal: aside`), and whoever holds the conversation then gives it back. A pause that this process made is given back by `stillOurs`; one that was made before it, where
+// the goal has the same words and stands paused. Else somebody set another word since: that one stands, and ours is dropped, said. THE QUEUE: what is not the person's is taken out of it as the hold begins. Another agent's words go back
+// to the hub, which keeps them behind its gate; a row of VibeSpace's own goes with the sum (`kept`). The person's rows go on, and end the hold. A turn that begins all the same, and that nobody's row began, is interrupted at its first word.
+const HOLD_CUTS = 3;   // a goal that cannot be paused would begin a turn at each cut, and each may be paid: after so many of them it is let run, and that is said
+let holdPause = null, holdGoalDue = false, holdBusy = null, holdCut = null, holdCutsInVain = 0, rowsSeen = '';   // `rowsSeen`: whose rows the program's queue has held since a turn last began: 'person', 'ours' or none · `holdCut`: the turn that was cut, until it is over
+const HOLD = PH ? PH.createHold({
+  say: (f) => record('event_msg', { type: 'webui_hold', ...f }),
+  keep: (f) => { if (f) meta.hold = f; else delete meta.hold; writeMetaNow(); },
+}) : null;
+const onHold = () => !!HOLD && HOLD.stands(), flat = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+function takeHold(o) {
+  const want = HOLD && PH.holdOf(o);
+  if (!want) { log('a hold that is not whole: nothing is held for it'); return; }
+  if (want.on) { holdGoalDue = false; holdCutsInVain = 0; HOLD.begin(want, 'hub'); holdTakes(); return; }
+  if (HOLD.lift(want.id)) holdGoalDue = true;
+  holdGoalBack();
+}
+/** the person writes: that ends it, and a goal that is aside comes back behind their turn, unless they name one themselves */
+function personWrites(msg = null) {
+  if (HOLD.person()) log('on hold no longer: the person writes');
+  if (msg && /^\s*\/goal\b/.test(asString(msg.text))) { HOLD.drop(); holdPause = null; }
+  if (HOLD.goal()) holdGoalDue = true;
+}
+/** what a hold does as it begins, once the thread stands: one at a time, and again where a turn began all the same */
+function holdTakes() {
+  if (!onHold() || !readySettledThread()) return;
+  holdBusy = (holdBusy || Promise.resolve()).then(async () => { if (!onHold()) return; await holdTakesGoal(); if (onHold()) await holdTakesRows(); }).catch((e) => log(`on hold: ${codeOf(e)}`));
+}
+const readySettledThread = () => !!meta.threadId;
+async function holdTakesGoal() {
+  if (goalReturns) await goalReturns.promise;
+  if (stillOurs(goalPaused)) { holdPause = goalPaused; goalPaused = null; HOLD.aside(meta.goal || ''); return; }
+  if (!meta.goal || meta.goalStatus !== 'active') return;
+  if (meta.goal.length > PH.GOAL_MAX) { HOLD.aside(meta.goal); return; }   // it runs on, and that is said
+  const p = await jumpGoalPause('on hold'); if (!stillOurs(p)) return;
+  holdPause = p; holdCutsInVain = 0;
+  if (HOLD.aside(meta.goal)) return;
+  const back = { paused: p }; holdPause = null; await jumpGoalBack(back);   // the hold was over before the pause was there
+}
+async function holdTakesRows() {
+  for (const row of heldRows.filter((r) => (r.peer || r.from) && !r.begins)) holdTakesOut(row);
+  await refreshQueue();
+  for (const r of programRows.filter((x) => x.kind !== 'user' || autoRow(x))) {
+    if (!onHold()) return;
+    const known = autoRow(r);
+    await handleQueueOp({ type: 'queue-op', op: 'remove', id: r.id });   // the road of a row that is taken out by hand: another agent's words go back to the hub
+    if (known) HOLD.keepRow(known.text, known.auto);
+  }
+}
+/** a row that VibeSpace typed by itself (a continue), in the program's queue under a message's name → what is known of it */
+const autoRow = (r) => [...queueMeta.values()].find((k) => k.auto && k.msgId && k.msgId === r.msgId) || null;
+/** one that waits with us and is not the person's */
+function holdTakesOut(row) {
+  retractUserRecord(row.msgId || row.cid, 'on hold: taken out before it ran');
+  if (row.peer) peerBack(row, 'the conversation is on hold'); else HOLD.keepRow(row.text, row.from);
+  if (row.id) emitTaskEvent('queue_op_result', { op: 'remove', id: row.id, ok: true, msg_id: row.msgId, reason: 'hold' });
+  row.removed = true; rowLeaves(row); row.out.open();
+}
+/** a turn begins while it stands. Ours: a press, or what the hub let through. A row's: the person's, from before, which ends the hold, or one that came by a press since. Nobody's: the goal's, whose pause came too late or was undone, or one nobody can name */
+function holdMeets(id) {
+  if (activeTurnOwned || nudgeTurnActive) return;
+  if (rowsSeen) { if (rowsSeen === 'person') personWrites(); return; }
+  const by = meta.goal || HOLD.goal() ? 'goal' : 'other';
+  if (holdCutsInVain >= HOLD_CUTS) { HOLD.runsOn({ refused: true }); return; }
+  holdCutsInVain++;
+  holdCut = { id, by, hold: HOLD.id(), spoke: false };
+  log(`on hold: the program began a turn by itself (${by}) — interrupted at its first word`);
+  interruptTurn(id); HOLD.cut(by); holdTakes();
+}
+/** …and it is over → what its end says of it, or null */
+function holdCutOver(id) {
+  if (!holdCut || holdCut.id !== id) return null;
+  const { by, hold, spoke } = holdCut; holdCut = null; if (spoke) HOLD.paid();
+  return { id: hold, by, ...(spoke ? { late: true } : {}) };
+}
+/** THE GOAL COMES BACK at the hub's word, or behind the person's turn: never while their words still wait. Read first: only the goal that was set aside, paused as we left it */
+async function holdGoalBack() {
+  if (!holdGoalDue || onHold() || !HOLD.goal() || !meta.threadId || heldRows.length || rowsWait()) return;
+  holdGoalDue = false;
+  const words = HOLD.goal(), pause = holdPause;
+  try {
+    await request('thread/goal/get', { threadId: meta.threadId }, 10000, goalHeard);
+    const mine = () => flat(meta.goal) === flat(words) && meta.goalStatus === 'paused' && (!pause || stillOurs(pause));
+    const went = await starting(() => (onHold() || !mine() ? false : request('thread/goal/set', { threadId: meta.threadId, status: 'active' }, 15000, (e, now) => { if (!e) goalIs({ goalStatus: now?.goal?.status || 'active' }); })));
+    if (went === false && onHold()) return;   // on hold again: it stays aside
+    holdPause = null;
+    if (went === false) { log('the goal has another word since it was set aside: that one stands'); HOLD.drop(); } else HOLD.back();
+  } catch (e) { holdGoalDue = true; log(`the goal that was set aside could not be set active again (${codeOf(e)}): asked again behind the next turn`); }
 }
 /** the wait is over and we do not set the goal going: where it was paused for that wait and stands so, by us or by somebody else over ours, that is said (a kill gives its own pause back, or says it) */
 function goalEnds() { if (goalTold && meta.goalStatus === 'paused' && !killHolds()) goalSaid('goal-left-paused'); goalTold = 0; }
@@ -3145,6 +3246,7 @@ async function refreshQueue({ timeoutMs = 15000 } = {}) {
         for (const [cid, k] of [...queueMeta]) if (!live.has(cid) && k.over !== null && k.over <= asked) queueMeta.delete(cid);
       }
       if (listed.complete) { listRead = mine; rowsRead = asked; }
+      if (items.length) rowsSeen = items.some((r) => r.kind === 'user' && !autoRow(r)) ? 'person' : rowsSeen || 'ours';   // on hold: who may have begun the next turn (holdMeets)
       if (listed.complete !== true && meta.queueReadAt !== undefined) { delete meta.queueReadAt; scheduleMeta(); }   // THE ONE END RECORD: a PARTIAL read is no read — «read» always means a complete read
       publishQueue(items, { fresh: listed.complete === true });   // a complete real read = fresh evidence (round 4)
     } while (queueRefreshAgain);
@@ -4605,6 +4707,8 @@ function goalStays(why, refusal = null) {
 let goalsInLine = 0;   // those that wait in the line (linkOver)
 async function handleInput(msg, own = false, under = currentPermission) {   // `own`: a frame of its own, from the input loop — not one a command makes inside its own frame. `under`: read here, before any wait; the model, the effort and the style once it is this frame's turn (they come through the same waits as it does, in order)
   if (!msg || typeof msg !== 'object') return;
+  if (msg.type === 'hold') { takeHold(msg); return; }   // the hub's word: it waits for nothing
+  if (HOLD && msg.type === 'chat-input' && !msg.origin && msg.pressed !== true) personWrites(msg);
   if (msg.type === 'set-permission-mode') { await setPermissionMode(msg.mode); return; }   // taken as it comes, whatever waits: what came in before it carries its own (`standing`)
   // r12958 (5): a message held at the gate while a resume loads is COUNTED — if the load ends, its end says how many were not sent
   if (own) { const held = msg.type === 'chat-input' && !readySettled;   // …once: one a command makes (`/model x`) would let what is typed behind the command by
@@ -4710,7 +4814,7 @@ async function handleInput(msg, own = false, under = currentPermission) {   // `
       // with a thread/queue/changed notification, and the refresh it triggers
       // can win the race with this call's own reply — an item whose msgId we
       // learn late renders with no bubble chip.
-      noteQueued(cid, { kind: 'user', msgId: msg.msgId || '' });
+      noteQueued(cid, { kind: 'user', msgId: msg.msgId || '', ...(msg.origin ? { auto: String(msg.origin), text } : {}) });   // `auto`: VibeSpace's own, for a hold (autoRow)
       noteRecordedUserCid(cid);   // the generated `queued-…` id when the client sent no msgId
       try {
         await request('thread/queue/add', {
@@ -5158,6 +5262,7 @@ async function handleInput(msg, own = false, under = currentPermission) {   // `
     return;
   }
   if (msg.type === 'set-goal') {
+    if (HOLD && !msg.webui_origin) { if (msg.goal) personWrites(); HOLD.drop(); holdGoalDue = false; holdPause = null; }   // on hold: the person's newer word about the goal stands; one they set ends the hold
     if (msg.goal && meta.threadId) {
       try {
         // status:'active' is REQUIRED to (re)start the goal loop. thread/goal/set
@@ -5630,6 +5735,7 @@ async function boot() {
     fs.mkdirSync(path.dirname(metaFile), { recursive: true });
   } catch {}
   persistMeta();
+  if (HOLD && HOLD_AT_START && HOLD_AT_START.on) HOLD.begin(HOLD_AT_START, 'start');   // on hold from its start: before the program lives, whose thread may have a goal that goes on at once
 
   startChild();
 
@@ -5690,6 +5796,7 @@ async function boot() {
   // client's strip starts from a fact rather than from nothing.
   refreshQueue().then(() => publishQueue(programRows, { force: true }));
   markReady?.();
+  holdTakes();
 }
 
 boot().catch((err) => {

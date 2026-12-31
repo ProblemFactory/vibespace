@@ -622,6 +622,7 @@ console.log('\n§9d the directory sweep (B-60d2)');
       'vs-stop-follow-': 'an interrupt\'s request id (data/bin/chat-wrapper.js), not a path',
       'vs-stop-again-': 'an interrupt\'s request id (data/bin/chat-wrapper.js, B-2f5a: a Stop that came too early, given once more), not a path',
       'vs-stop-hold-': 'an interrupt\'s request id (data/bin/chat-wrapper.js, B-fcd6: the held Stop handed on), not a path — the twin of the entry above',
+      'vs-hold-': 'the request id of the interrupt a hold sends (data/bin/chat-wrapper.js, a turn that the program began by itself), not a path',
       'vs-jump-': 'a jump\'s interrupt request id (data/bin/chat-wrapper.js, B-60a0 U3: a peer\'s «now»), not a path',
       'vs-jump-flags-': 'the request id of the settings frame a jump\'s restart hands the new CLI (data/bin/chat-wrapper.js, B-60a0 U3), not a path',
       'vs-fastbin': 'the name src/mounts.js hands a shell script as its own name (fastBinCopyArgv, B-bcb8 slice 2): an argument word, never a path',

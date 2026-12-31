@@ -701,7 +701,7 @@ const endProposals = require('./end-proposals.js').create({ userTodos, deliver, 
   log: (m) => console.log(`[end-proposals] ${m}`) });
 // the sweep rides THE session list's one notify point through conversation-ops (server.js broadcastActiveSessions calls its
 // settleBirthGroups there) — no line of its own in the server file (主开发's cure, must 3: at the cap, code moves OUT of server.js)
-require('./conversation-ops.js').provide({ onSessionList: () => { endProposals.sweep().catch(() => { }); automation.openedLive(activeSessions); teamActs.tighten().catch(() => { }); teamActs.sharesFollow().catch(() => { }); teamAsks.sweep(); }, modeWasSet: () => { teamActs.tighten().catch(() => { }); } });   // + the rows of the conversations a key opened follow what runs now
+require('./conversation-ops.js').provide({ onSessionList: () => { endProposals.sweep().catch(() => { }); automation.openedLive(activeSessions); teamActs.tighten().catch(() => { }); teamActs.sharesFollow().catch(() => { }); teamAsks.sweep(); memberHolds.look(); holdWrappers.settle().catch(() => { }); }, modeWasSet: () => { teamActs.tighten().catch(() => { }); } });   // + the rows of the conversations a key opened follow what runs now
 require('./conversation-ops.js').provide({ savePicks: (rows) => (persistenceRouter && typeof persistenceRouter.savePicks === 'function' ? persistenceRouter.savePicks(rows) : null), picksLanded: () => (persistenceRouter && typeof persistenceRouter.picksLanded === 'function' ? persistenceRouter.picksLanded() : true) });   // 主开发 r15027: a conversation's stated picks (src/stated-picks.js) — the one store, and its landing
 require('./conversation-ops.js').provide({ forYou: (key, item) => (userTodos ? userTodos.whenRead(() => userTodos.add(key, { ...item, origin: 'login' }), 'the word which account gave way') : null) });   // row B-a2bc: a start nobody pressed says in For you which account gave way; a list that is not read yet has it once it is
 require('./conversation-ops.js').provide({ userState: () => (persistenceRouter.readUserStatePending || persistenceRouter.readUserState)() });   // row B-a545: what is saved with a conversation, as it stands now (savedWith); a list held unread throws
@@ -783,13 +783,29 @@ const teamShares = {
 };
 // …and what room its accounts have left, out of what the hub keeps (`vibespace-team room`, src/server/spend-room-read.js)
 const spendRoom = require('./spend-room-read.js').create({ seams: () => (app.locals && app.locals.roomSeams) || null, accounts: () => getAccounts(), programName: (a) => { const H = require('../harnesses'); return (H.has(a) && H.get(a).label) || a; }, log: (m) => console.warn(`[team] room: ${m}`) });
+// …WHO OF A TEAM IS ON HOLD (src/server/member-holds.js, the one keeper; the gate asks it before every turn nobody typed). It begins as the Task Groups are read, and looks again at each change of them: whoever left a team is held no more
+const memberHolds = require('./member-holds.js').configure({ tasks: () => getTasks && getTasks(), keyOf: (s) => { const c = require('../claude-lock-capture.js').addressableId(s); return c ? `${s.backend || 'claude'}:${c}` : null; }, log: (m) => console.log(m) });
+// …and in its program's own hands (src/server/hold-wrappers.js): what a program begins by itself never comes by that gate. A key of a member that ended has no wrapper: its next start is told (src/ws-create.js)
+// (what VibeSpace says to a member of a team waits for its next turn; with `lift`, for the end of the hold it names. An agent's words can stand in it)
+const teamSays = (key, text, more = {}) => { if (deliver) deliver.stashFor(key.slice(key.indexOf(':') + 1), { source: 'agent', kind: 'notification', fromName: 'VibeSpace teams', text: require('../peer-text.js').toAgentText(text), ts: Date.now(), ...more }); };
+const holdWrappers = (() => {
+  const LOCK = require('../claude-lock-capture.js'), WF = require('./wrapper-files.js');
+  return require('./hold-wrappers.js').create({ holds: () => memberHolds, sessions: () => activeSessions, keyOf: (s) => { const c = LOCK.addressableId(s); return c ? `${s.backend || 'claude'}:${c}` : null; },
+    can: (id, s) => { try { const c = WF.wrapperCaps(BUFFERS_DIR, id, s.socketPath); return !!(c && c.caps && c.caps.hold); } catch { return false; } }, write: (s, frame) => { if (!s.pty) return false; try { s.pty.write(JSON.stringify(frame) + '\n'); return true; } catch { return false; } },
+    sideOf: async (id, s) => { const f = (await WF.resolveWrapperFilesAsync(BUFFERS_DIR, id, s.socketPath)).sidecar; return (JSON.parse(await fs.promises.readFile(f, 'utf-8')) || {}).hold || null; },
+    bring: (key, text, waits, id) => teamSays(key, text, waits && id ? { lift: { why: 'on-hold', places: [`hold:${id}`] } } : {}), log: (m) => console.log(`[hold] ${m}`) });
+})();
+require('./conversation-ops.js').provide({ holdWrappers });
 // row B-5418: WHAT AN AGENT DOES IN ITS TEAM, by the verbs that a key's calls go through; and in which mode a member comes back when nobody pressed (src/server/inbox-reopen.js asks `teamStart`)
 const teamFacts = require('./team-acts.js').factsOver({ accounts: getAccounts, defaults: (agent) => require('./conversation-ops.js').openDefaults(agent, { accounts: getAccounts(), ...automationSettings }), catalog: (agent) => require('./conversation-ops.js').catalogRows(agent),
   readOwn: async (file) => { const sf = app.locals && app.locals.safeFs; if (!sf) throw new Error('the hub\'s file pool is not up'); try { const r = await sf.call('readText', { path: file, maxSize: 8 * 1024 * 1024 }, { timeoutMs: 4000 }); return JSON.parse(typeof r === 'string' ? r : (r && r.content) || 'null'); } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; } } });   // (the program's own settings and sign-in: only of which kind it is goes on from there)
 const teamActs = (() => {
   const TA = require('./team-acts.js'), OPS = require('./conversation-ops.js'), cidOf = require('../claude-lock-capture.js').addressableId, SM = require('../saved-mode.js'), parts = () => OPS.provide({});
   const saved = () => (persistenceRouter.readUserStatePending || persistenceRouter.readUserState)() || {}, rowIn = (list, key) => { const m = list || {}, id = String(key).slice(String(key).indexOf(':') + 1); return Object.hasOwn(m, key) ? m[key] : Object.hasOwn(m, id) ? m[id] : null; };   // (a list that is held unread throws)
-  return TA.create({ tasks: () => getTasks && getTasks(), verbs: convVerbs, sessions: () => activeSessions, keyOf: (s) => { const c = cidOf(s); return c ? `${s.backend || 'claude'}:${c}` : null; },
+  return TA.create({ holds: () => memberHolds, zoneMin: () => { const z = require('./owner-facts.js').zone().zone; try { const at = new Date(); return Math.round((Date.parse(`${at.toLocaleString('sv-SE', { timeZone: z || 'UTC' }).replace(' ', 'T')}Z`) - at.getTime()) / 60e3); } catch { return 0; } },
+    keepsStill: ({ id, s }) => { try { const c = require('./wrapper-files.js').wrapperCaps(BUFFERS_DIR, id, s.socketPath); return !!(c && c.caps && c.caps.hold); } catch { return false; } }, tell: (h) => holdWrappers.put(h),
+    note: (key, text) => teamSays(key, text),
+    tasks: () => getTasks && getTasks(), verbs: convVerbs, sessions: () => activeSessions, keyOf: (s) => { const c = cidOf(s); return c ? `${s.backend || 'claude'}:${c}` : null; },
     agentFacts: teamFacts, dataDir: path.join(rootDir, 'data'),
     realpath: async (p) => { const sf = app.locals && app.locals.safeFs; if (!p) return null; if (!sf) throw Object.assign(new Error('the hub\'s file pool is not up'), { code: 'not_ready' }); const r = await sf.call('realpath', { path: p }, { timeoutMs: 8000 }); return r && typeof r.path === 'string' ? r.path : null; },
     fence: async () => { const c = ((adapterRegistry && adapterRegistry.get('codex')) || {}).config || {}; await c.codexSandboxAsked; return c.codexSandboxAnswer === true; },
@@ -798,6 +814,11 @@ const teamActs = (() => {
     lineOf: teamLine.lineOf, ask: teamAsks.ask, folderOf: (id) => asksSaid.folderOf(id, { team: true }), talk: (T, here) => { const g = (mayUseDoors ? mayUseDoors() || {} : {}).talk; return g ? g.talkIn(T, here) : null; }, say: async (what) => { const g = (mayUseDoors ? mayUseDoors() || {} : {}).talk; return g ? g.report(what) : { ok: false, code: 'not-ready', error: 'the message groups are not up yet: nothing was sent' }; }, rooms: () => (mayUseDoors ? mayUseDoors() || {} : {}).rooms || null, shares: teamShares, room: spendRoom, belt: (text, max) => require('../peer-text.js').toAgentText(text, { kind: 'line', max }), block: (text) => require('../peer-text.js').toAgentText(text, { kind: 'block' }), log: (m) => console.log(`[team] ${m}`) });
 })();
 require('./conversation-ops.js').provide({ teamStart: (key, facts) => teamActs.atStart(key, facts), teamActs });
+memberHolds.onEnd(async (h) => { const sum = await holdWrappers.over(h).catch(() => null); teamActs.holdEnded({ ...h, sum }); }); memberHolds.start();
+// …and the user sees who was put off, with a press for each (src/server/hold-card.js)
+const holdCard = require('./hold-card.js').create({ holds: () => memberHolds, tasks: () => getTasks && getTasks(), userTodos: () => userTodos, nameOf: (key) => { try { return teamActs.nameOf(key) || key; } catch { return key; } }, log: (m) => console.warn(`[hold] ${m}`) });
+memberHolds.onChange((T) => holdCard.draw(T)); holdCard.look();
+memberHolds.onChange(() => { holdWrappers.settle().catch(() => { }); });   // …and the wrappers of the conversations hear what changed: a hold goes along where one goes on under another id
 vault.onUnlock(() => { teamActs.sharesFollow({ opened: true }).catch(() => { }); });   // (a chat of a team that was cleared while the vault was locked: what it had in there by others of the team follows now)
 // …and what the person does with one: makes it, sets its limits, says who leads (src/server/team-press.js)
 const teamPress = (() => {
@@ -810,7 +831,7 @@ const teamPress = (() => {
 })();
 teamShares.grants().onChange(teamPress.listChanged);   // (主开发 r18854: whoever is taken off a thing's list, by whichever page, takes along what hung on it)
 require('./conversation-ops.js').provide({ teamPress });
-require('../routes/teams.js').registerTeamRoutes(app, { teams: teamPress, asks: teamAsks });
+require('../routes/teams.js').registerTeamRoutes(app, { teams: teamPress, asks: teamAsks, holds: () => memberHolds });
 require('../routes/team-agent.js').registerTeamAgentRoutes(app, { acts: teamActs, callerOf: (token) => sessionCallerOf(token), programs: () => require('../harnesses').chatHarnessIds() });   // …and the door of whoever is in one (data/bin/vibespace-team)
 require('./conversation-ops.js').provide({ keyNameOf: (id) => automation.keyNameOf(id), openedMoved: (from, to) => automation.openedMoved(from, to), keyOpened: (q) => automation.keyOpened(q) }); // lane end-obeys-verdict: the end record names the key that ended it; an adopted id change moves the opened rows (task-groups-wiring followIdChange); 主开发 r16359: a restart asks whether a key opened the run it names, where that run's note does not say
 // row B-604a: WHAT A PERSON TICKED IN THE NEW SESSION FORM is owed by the hub and paid here, where both stores of its grants stand (src/server/start-ticks.js); a person's act in either store's own window ends that debt

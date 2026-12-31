@@ -863,6 +863,9 @@ const PICTURE_WHYS = Object.freeze(['picture-old', 'picture-next', 'overage-unpr
 const isLineWhy = (why) => why === 'picture-next' || why === 'overage-unproven';
 const isPictureWhy = (why) => PICTURE_WHYS.includes(String(why || ''));
 
+/** PURE. The one sentence of a hold (its hour stands beside it, `retryAfter`: a reader says it in its own zone) */
+const onHoldDetail = (h) => `this conversation is on hold in its team ${Number(h && h.until) > 0 ? 'for some time yet' : 'until somebody lifts it'}: nothing starts there that the user did not type, and what comes meanwhile is kept and goes in then`;
+
 /** PURE. THE DECISION. Everything it needs is an argument; nothing is read.
  *  @param reason      one of SPEND_REASONS
  *  @param identity    {key, name} — the credential slot this turn will BILL
@@ -888,6 +891,8 @@ function authorizeUnattendedSpend({
   // B-87fd item (1), THE POOL's OWN SETTING (主开发 r5525 (2), r5570 N1): the engine's fact OF NOW — the conversation's pool reads «never»,
   // its member of this moment bills, and it is not there by a person's pin (computed at the ask, never a mark)
   poolWaits = false,
+  // piece 3 of spending: THE CONVERSATION IS ON HOLD in its team (src/team-record.js heldOf, asked by the guard) → { until, how } | null
+  onHold = null,
   // B-87fd (3) (A), 主开发 r6417 / r6434: the engine's fact that the conversation has NO member (an unplaced conversation: its
   // account removed, none of its provider left to take it) — { pool } or null. A refusal ADDED: nothing else here moves
   noMember = null,
@@ -930,6 +935,8 @@ function authorizeUnattendedSpend({
     // reaches here at runtime it must not spend.
     return no('unknown-reason', `"${String(reason)}" is not a declared unattended-spend reason`);
   }
+  // ON HOLD: nothing starts there that the person did not type, an urgent notice neither; a person's press goes. The first of all that refuses: it is no question of who pays or of the record, and whatever else would hold it is asked at its lift
+  if (onHold && !isAttended(reason)) return no('on-hold', onHoldDetail(onHold), Number(onHold.until) > 0 ? Number(onHold.until) : 0);
   // B-54e3 c3a: what is not known is never an answer — «no member», «signed out» and «does not bill» of such a look are no facts, so it is refused
   // before any of them is read. Owed to the lift (HELD_WHYS): the keepers read again
   if (pictureOld) return no('picture-old', pictureOldDetail(pictureOld.lacks, pictureOld.waits), 0, null, { payerWaits: pictureOld.waits || 'lift' });
@@ -1492,18 +1499,22 @@ function noticeText(warn, { journalWord = null } = {}) {   // B-ae8c unit 2b (�
 // B-54e3 c3a: + 'picture-old' — what the look stands on was not read lately enough; its lift is the keepers' next landing, a conversation's own (`place`);
 // 'overage-unproven' — …and the account's newest reading may be lost with the hub that was killed (B-574d U2b)
 // 'picture-next' — another turn nobody typed is out on the same account; its lift is that turn's word (its limits, its end) and a read of the account after it
-const HELD_WHYS = Object.freeze(['ledger-lock-unwritable', 'ledger-lock-unreadable', 'ledger-held-elsewhere', 'ledger-unreadable', 'settings-unread', 'ledger-unwritten', 'payer-unknown', ...PICTURE_WHYS]);
+// 'on-hold' — its team holds the conversation (piece 3 of spending); its lift is that hold's own (`place`: hold:<its id>), said by whoever ends it and by nobody else: no landing and no clock of the guard's
+const HELD_WHYS = Object.freeze(['ledger-lock-unwritable', 'ledger-lock-unreadable', 'ledger-held-elsewhere', 'ledger-unreadable', 'settings-unread', 'ledger-unwritten', 'payer-unknown', 'on-hold', ...PICTURE_WHYS]);
 const isHeldWhy = (why) => HELD_WHYS.includes(String(why || ''));
 /** row B-8c64: a limit that is full. What waits for it goes in a packet (src/spend-packets.js), and the lift of its place says when: `cap:<conversation>`; one of 0 waits until a person changes it */
 const CAP_WHYS = Object.freeze(['hour-cap', 'day-cap', 'instance-cap']);
 const isCapWhy = (why) => CAP_WHYS.includes(String(why || ''));
+const isHoldWhy = (why) => String(why || '') === 'on-hold';   // its team holds the conversation (piece 3 of spending)
+/** what waited for this goes IN ONE PACKET at its lift: a full limit's (row B-8c64), and a hold's, which may have stood for days: one turn, whatever came meanwhile */
+const isPacketWhy = (why) => isCapWhy(why) || isHoldWhy(why);
 /** …a refusal that whoever keeps the words asks again at its lift: a hold of the gate's, or a full limit where the guard named the place that waits for it (`places`; without one nobody says a lift, and it is a refusal as ever) */
 const hasLift = (v) => !!v && (isHeldWhy(v.why) || (isCapWhy(v.why) && !!v.places));
 
 module.exports = {
   isAttended, // a reason only a person's own press selects (row B-1bcc: the delivery is that person's act on its machine)
   pinPaysOf, // THE MONEY OF A PIN (r5623): one law for both pins and the page
-  HELD_WHYS, isHeldWhy, CAP_WHYS, isCapWhy, hasLift, isUrgent, stampsIn, lineRowsOf, urgentOf, tallyUrgent, urgentCounts, URGENT_FOLD_MS, PICTURE_WHYS, isPictureWhy, isLineWhy,
+  HELD_WHYS, isHeldWhy, CAP_WHYS, isCapWhy, isHoldWhy, isPacketWhy, hasLift, isUrgent, stampsIn, lineRowsOf, urgentOf, tallyUrgent, urgentCounts, URGENT_FOLD_MS, PICTURE_WHYS, isPictureWhy, isLineWhy,
   SPEND_ROW_KEYS, DOOR_LINK_WORDS, spendRowOf, spendRowLink, warnRowOf,
   authorizeUnattendedBatch, // lane auto-resume-bulk: ONE authorization for N turns (the resume of every wall-stopped session)
   SPEND_REASONS, BUDGET_DEFAULTS, HOUR_MS, DAY_MS, MAX_STAMPS, CAP_MAX, stampCap, OVERAGE_STALE_MS,

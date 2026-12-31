@@ -152,14 +152,16 @@ function create({ activeSessions, getGroups = () => null, getSendUserInput = () 
     // peer-compact (the same unattended ceiling the wake is charged on). FAIL CLOSED: a throwing authorizer is a refusal.
     let spend = true, charge = null;
     const wouldCompact = pace === true && M.dispatchVerdict({ ...base, pacer: true, spend: true }).steps.includes('compact');
-    if (wouldCompact && authorizeSpend) {
+    let onHold = false; if (wouldCompact && authorizeSpend) {
       let v = null;
       try { v = authorizeSpend({ reason: 'peer-compact', session: s, cid }); }
       catch (e) { v = { ok: false, why: 'authorizer-failed', detail: 'spend authorizer failed: ' + (e && e.message) }; }
-      if (v && v.ok === false) spend = { why: v.why || 'refused', detail: agentSpendWords(v) || 'refused', ...(SA.isHeldWhy(v.why) ? { held: v.why, places: v.places || null } : {}) };   // B-ef83 unit 2's cure (r4668): a held verdict's words code-only (its detail names another process)   // B-ef83 unit 1 (i): the gate could not judge
+      // ON HOLD IN ITS TEAM (piece 3 of spending): no compaction is owed to an end that may be days off, for that would be a turn of its own beside the one that brings what waited. The brief is sent as any message is: kept, and in that turn
+      if (v && v.ok === false && SA.isHoldWhy(v.why)) onHold = true;
+      else if (v && v.ok === false) spend = { why: v.why || 'refused', detail: agentSpendWords(v) || 'refused', ...(SA.isHeldWhy(v.why) ? { held: v.why, places: v.places || null } : {}) };   // B-ef83 unit 2's cure (r4668): a held verdict's words code-only (its detail names another process)   // B-ef83 unit 1 (i): the gate could not judge
       else charge = { counted: false, identity: (v && v.identity) || null, hold: (v && v.hold) || null, session: s };
     }
-    const verdict = M.dispatchVerdict({ ...base, pacer: pace, spend });
+    const verdict = M.dispatchVerdict({ ...base, ...(onHold ? { compactFirst: false } : {}), pacer: pace, spend });
     // r4410 (c): an owed compaction's RECORD stands BEFORE the awaited send — in MEMORY ONLY (主开发 r4473: no owed mark goes to
     // disk) — so a lift during the send finds it (marked lifted, asked once the brief is posted)
     const owedHere = spend !== true && spend && spend.held && compactFirst === true;

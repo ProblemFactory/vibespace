@@ -1387,7 +1387,7 @@ async function legC(CDx, label) {
   ok(fell2.length === 1 && fell2[0].extra.evicted === true && gateOf(/n-2\b/.test(R.deliver.stashPeek(R.cid)[0].text)) && R.deliver.retryPeek(R.cid)[0].maybeDelivered === true, '(d) …the thirty-second evicts the oldest REAL waiting entry (n-2), never the may-have-landed one', JSON.stringify({ fell: fell2.map((e) => e.extra.kind + ':' + !!e.extra.evicted), stash: R.deliver.stashPeek(R.cid).map((e) => e.text.slice(-4)) }));
   await R.advance(0);
   ok(gateOf(R.deliver.stashPeek(R.cid).some((e) => e.held && e.held.maybeDelivered)) && verdictOf(R.deliver.retryPeek(R.cid).every((e) => !e.maybeDelivered)), '(d) …and the sweep hands it to the stash with its own word');
-  const pre = editAnchor(CD_SRC, "filter((x) => x && !x.inflight && !x.ho && !x.maybeDelivered);", "filter((x) => x && !x.inflight && !x.ho);", "src/server/conversation-deliver.js", 'first');
+  const pre = editAnchor(CD_SRC, "filter((x) => x && !x.inflight && !x.ho && !x.maybeDelivered && !keptByHold(cid, x));", "filter((x) => x && !x.inflight && !x.ho && !keptByHold(cid, x));", "src/server/conversation-deliver.js", 'first');
   if (pre === CD_SRC) ok(false, '(d) CONTROL: the waiting filter anchor moved');
   else {
     const K = rigOver(M4.load('src/server/conversation-deliver.js', pre, 'cap-counts-maybe'), 'r3d-ctl');

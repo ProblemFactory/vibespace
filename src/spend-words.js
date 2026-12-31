@@ -13,6 +13,7 @@ function agentSpendWords(v) {
   if (v.why === 'payer-unknown') return 'which account this conversation would be billed to cannot be told right now (payer-unknown)';   // B-b189: said as itself — no pool named, no error of the disk
   if (v.why === 'overage-unproven') return 'turns nobody typed go one at a time on this account until its program has said whether paid overage is in use (overage-unproven)';   // B-574d U2b
   if (v.why === 'picture-next') return 'turns nobody typed go one at a time on one account, and another one is out on it (picture-next)';   // B-54e3 c3a (M4): judged, and in line
+  if (v.why === 'on-hold') return 'this conversation is on hold in its team: what comes for it is kept, and goes in when that ends (on-hold)';   // piece 3 of spending: judged, and it waits
   if (SA.isHeldWhy(v.why)) return `the spend gate could not judge (${v.why})`;
   const w = v.detail || v.why;
   return w ? String(w) : null;

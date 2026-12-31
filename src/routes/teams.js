@@ -27,7 +27,7 @@ const { lookVerdict } = require('./vault.js');   // …and its second form, for 
 
 const STATUS = Object.freeze({ bad_args: 400, title_missing: 400, bad_parents: 400, bad_answer: 400, bad_model: 400, no_team: 404, no_member: 404, no_such_thing: 404, nothing_to_take: 404, what_missing: 400, over_missing: 400, over_itself: 400, no_such_right: 400, unknown_parent: 404, ask_unknown: 404, not_ready: 503, TASK_GROUPS_UNREAD: 503, failed: 500 });
 
-function registerTeamRoutes(app, { teams, asks }) {
+function registerTeamRoutes(app, { teams, asks, holds = () => null }) {
   const ONLY = 'only the person makes or sets a team, on this instance\'s own page';
   const does = async (act, req, res) => {
     const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
@@ -47,6 +47,9 @@ function registerTeamRoutes(app, { teams, asks }) {
   app.get('/api/teams/places', look((_, __, req) => teams.places({ door: req.query.door, resource: req.query.resource })));   // (before «:id», too)
   app.delete('/api/teams/places', person((_, b) => teams.cutPlace({ door: b.door, resource: b.resource, place: b.place })));
   app.post('/api/teams/asks/:askId', person((_, b, req) => asks.answer(String(req.params.askId || ''), b.answer)));   // (…and before «:id/…»)
+  // …a member that its lead put on hold goes on all the same: the user's own word (src/server/member-holds.js). To put one on hold is the lead's
+  app.post('/api/teams/:id/hold', person(async (id, b) => { const which = b.hold || b.member; if (b.on !== false || typeof which !== 'string' || !which) return { ok: false, code: 'bad_args', why: 'say which member goes on: nothing was changed' }; const H = holds(); if (!H) return { ok: false, code: 'not_ready', why: 'the hub is still starting: nothing was changed' };
+    const r = await H.lift(id, which, { by: 'person' }); return r.ok ? { ok: true } : r.code === 'not_held' ? { ok: true, already: true } : { ok: false, code: r.code, why: 'it could not be written to the disk, so the hold stands: try again in a moment' }; }));
   app.get('/api/teams/:id', look((id) => teams.state(id)));
   app.get('/api/teams/:id/chart', look((id) => teams.chart(id)));
   app.get('/api/teams/:id/uses', look((id, _, req) => teams.uses(id, { member: req.query.member })));

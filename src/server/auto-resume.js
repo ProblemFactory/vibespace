@@ -507,7 +507,8 @@ function armNoticeSaid(armReason, resetsAtMs, nowMs, cause) {
   if (c && c.scope === 'account' && c.until && c.until.label) return said(K.account, { label: c.until.label, when: at(c.until.resetsAt ? Number(c.until.resetsAt) : resetsAtMs) });
   return said(K.plain, { when: at(resetsAtMs) });
 }
-function create({ dataDir, activeSessions, sendToSession, serverSetting, broadcast = () => { }, notify = null, beforeFire = null, fireIdentity = null, payerOf = null, noMemberOf = null, payerUnknownOf = null, resumeVerb = null, authorizeSpend = null, noteSpend = null, releaseSpend = null, resetCreditOffer = null, notifyDelayMs = 90000, log = () => { },
+const BEHIND_HOLD_MS = 15e3;   // the turn that the end of a hold brings has begun by then
+function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendToSession, serverSetting, broadcast = () => { }, notify = null, beforeFire = null, fireIdentity = null, payerOf = null, noMemberOf = null, payerUnknownOf = null, resumeVerb = null, authorizeSpend = null, noteSpend = null, releaseSpend = null, resetCreditOffer = null, notifyDelayMs = 90000, log = () => { },
   modelOf = null, beforeClaim = null, noteDelivered = null, previewSpendBatch = null, notePress = null, notePressEnd = null, workflowRunAtWall = null, restoreSettled = () => true, authorizeSpendBatch = null, noteBatchSpend = null, renewSpend = null, wallVerdict = null, clearStopped = null, persistFlag = null, onListChange = null, bulkPaceMs = BULK_PACE_MS, bulkGateWaitMs = BULK_GATE_WAIT_MS, bulkGateHoldMs = BULK_GATE_HOLD_MS, storeWriter = null }) {   // clearStopped: the engine's clear of the stop fact (at a continue's delivery — U1 restack cure; the bulk resume's too)
   const file = path.join(dataDir, 'auto-resume.json');
   // r3004 (lane bl-loop-b): THE STORE-READ LAW (src/store-read-hold.js). The release read ANY failure of this file as «nothing armed,
@@ -1817,10 +1818,10 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
    *  with every other at once. While a wait stands a reading is no occasion of its own (noteQuotaReading): its landing asks.
    *  B-54e3 c3a (主开发 r16118 M5, M4): one held because what the hub knows of who pays was too old ('picture-old'), or for the turn before it on its
    *  account ('picture-next'), waits here the same way, for the lift of its own conversation (`places`). So does one whose running program nobody can name
-   *  the account of ('payer-unknown', cause 'held', 主开发 r18187): nothing changes while that program runs, so the clock's asks said the same every half minute */
+   *  the account of ('payer-unknown', cause 'held', 主开发 r18187): nothing changes while that program runs, so the clock's asks said the same every half minute. So does one whose conversation is on hold in its team ('on-hold'), which may be for days */
   const ledgerWaits = new Map();   // id → { a: the arm, kind, why, cause, origin, whyJournal, requeue, lift: the hold it waits for, places }
   function waitForLedger(id, asked, fire) {
-    const lift = asked && asked.refusedFor, picture = require('../spend-authorizer.js').isPictureWhy(lift) || (lift === 'payer-unknown' && asked.unsaid === 'held'), a = lift === 'ledger-unwritten' || picture ? armed.get(id) : null; if (!a) return;
+    const lift = asked && asked.refusedFor, picture = require('../spend-authorizer.js').isPictureWhy(lift) || lift === 'on-hold' || (lift === 'payer-unknown' && asked.unsaid === 'held'), a = lift === 'ledger-unwritten' || picture ? armed.get(id) : null; if (!a) return;
     fire = { ...fire, lift, places: (asked && asked.places) || null }; ledgerWaits.set(id, { a, ...fire });
     if (picture) require('./spend-guard.js').noteGateWait(lift, fire.places);   // it is kept for that lift, and says so: a place in the account's line that nobody keeps goes to the next one
   }
@@ -1870,7 +1871,9 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
   const endsUnsent = (id, f) => log(`[auto-resume] ${id}: the conversation ended while its continue was held (${f.lift}): the continue ends with it, nothing was sent`);
   const owedToLanding = (id) => { const w = ledgerWaits.get(id); return !!w && w.a === armed.get(id) && { why: w.lift, places: w.places }; };   // → false, or the hold it waits for
   function ledgerLanded({ whys = [], places = null } = {}) {
-    askHeld([...ledgerWaits].filter(([, f]) => whys.includes(f.lift) && require('../spend-authorizer.js').liftCovers(places, f.places)));
+    const its = [...ledgerWaits].filter(([, f]) => whys.includes(f.lift) && require('../spend-authorizer.js').liftCovers(places, f.places)), held = its.filter(([, f]) => f.lift === 'on-hold'); askHeld(its.filter(([, f]) => f.lift !== 'on-hold'));
+    // THE END OF A HOLD brings what waited for that conversation in ONE turn: a continue asks behind it, for a turn that runs by then has taken the stop up, and two asks in one moment are two turns
+    for (const [id, f] of held) { const t = setTimeout(() => { if (ledgerWaits.get(id) === f) askHeld([[id, f]]); }, behindHoldMs); if (t.unref) t.unref(); }
   }
   function askHeld(held) {
     for (const [id] of held) ledgerWaits.delete(id);

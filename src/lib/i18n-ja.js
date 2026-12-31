@@ -1273,6 +1273,7 @@ export default {
   "GoTo": "GoTo",
   "Goal check: not met": "ゴール判定: 未達成",
   "Goal met: {condition}": "ゴール達成: {condition}",
+  "Goal cleared": "ゴールを解除しました",
   "Goal set: {condition}": "ゴール設定: {condition}",
   "Goal: {text}": "ゴール: {text}",
   "Groups": "グループ",
@@ -5790,6 +5791,18 @@ export default {
   "The settings could not be read, so the spending limits are not known.": "設定を読み取れないため、支出の上限がわかりません。",
   "The limit for turns nobody typed is set to 0, and nothing goes past that.": "誰も入力していないターンの上限が0に設定されており、何もそれを越えません。",
   "No limit is set for turns nobody typed: its row in the settings holds no number, and nothing goes until it does.": "誰も入力していないターンの上限が設定されていません。設定のその行に数値がなく、入力されるまで何も送られません。",
+  "It is on hold in its team: nothing starts there by itself. It goes in when the hold ends, or as you write to it.": "チームの中で一時停止中です：自分からは何も始めません。停止が終わったとき、またはあなたがメッセージを送ったときに届きます。",
+  "Put off for now: {names}": "いまは後回し：{names}",
+  "Put off until {time}: {name}": "{name} は {time} まで後回し",
+  "Put off until its lead lifts it: {name}": "{name} はリーダーが解除するまで後回し",
+  "{name}, until {time}: {why}": "{name}、{time} まで：{why}",
+  "{name}, until its lead lifts it: {why}": "{name}、リーダーが解除するまで：{why}",
+  "Nothing starts there by itself until then, and what comes for it is kept. You can write to it at any time: that ends it too.": "それまでは自分からは何も始めず、届いたものは保管されます。いつでもメッセージを送れます。送ると、そこで再開します。",
+  "{name} goes on all the same": "{name} をかまわず再開",
+  "Its hold ends now, and what waited for it goes in": "いま再開し、待っていたものをまとめて渡します",
+  "nobody is put off there any more": "後回しの人はもういません",
+  "{name} was not put off any more": "{name} はすでに再開しています",
+  "{name} goes on now": "{name} を再開しました",
   "Its program has not taken it yet; VibeSpace goes on trying.": "そのプログラムはまだ受け取っていません。VibeSpace は試し続けます。",
   "Not heard yet: the job «{name}» has something urgent for «{conversation}»": "未着: ジョブ「{name}」から「{conversation}」への緊急の内容があります",
   "Not heard yet: «{name}» sent something urgent to «{conversation}»": "未着: 「{name}」が「{conversation}」に緊急の内容を送りました",
@@ -19066,6 +19079,7 @@ export default {
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: {target} is billing paid overage, and «Allow unattended turns while an account bills paid overage» is off.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は行われませんでした：{target} は有料の超過分を課金中で、「従量課金(overage)中のアカウントでも無人ターンを許可する」はオフです。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: {target} cannot take a turn now.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は行われませんでした：{target} は今ターンを受けられません。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: the pool waits by its own setting («When no account with quota left can take the work»).": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は行われませんでした：プールは自身の設定で待機しています（「残りの枠がある アカウントが作業を引き受けられないとき」）。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: it is on hold in its team, and nothing starts there until that ends.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は行われませんでした：チームで後回しにされていて、それが終わるまでは何も始まりません。",
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: what {target} bills cannot be read yet.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は行われませんでした：{target} の課金状況がまだ読めません。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: the spending ceiling refused it.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は行われませんでした：支出の上限が拒否しました。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: it runs in a terminal window, and no page has it open.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は行われませんでした：ターミナルウィンドウで動作中で、それを開いているページがありません。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)

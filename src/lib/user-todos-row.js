@@ -203,8 +203,8 @@ const exitAskHtml = (i, t) => (i && i.action && i.action.type === 'exit-run-ask'
     + `<div class="ut-exit-note">${escHtml(t('Nothing runs until you answer. After 60 s it is refused.'))}</div>` : '');
 /** A row that DECLARES its buttons (foryou-actions buttonsOf — lane queued-is-not-woke's messages-waiting: Open the conversation) — drawn
  *  from the registry's fields; the press runs through runAction's ONE generic door. */
-const rowButtonsHtml = (i, t) => { const bs = i && i.action ? buttonsOf(i.action.type) : null; if (!bs) return ''; const note = buttonsNoteOf(i.action.type);
-  return `<div class="ut-exit-answer ut-row-buttons${bs.some((b) => b.door === 'jump') ? ' ut-row-jump' : ''}">${bs.map((b) => `<button type="button" class="ut-act ut-action-exit${b.armed ? ' ut-armed' : ''}" data-answer="${escHtml(b.answer)}" title="${escHtml(t(b.title))}">${escHtml(t(b.label))}</button>`).join('')}</div>`
+const rowButtonsHtml = (i, t) => { const bs = i && i.action ? buttonsOf(i.action.type, i.action) : null; if (!bs) return ''; const note = buttonsNoteOf(i.action.type);
+  return `<div class="ut-exit-answer ut-row-buttons${bs.some((b) => b.door === 'jump') ? ' ut-row-jump' : ''}">${bs.map((b) => `<button type="button" class="ut-act ut-action-exit${b.armed ? ' ut-armed' : ''}" data-answer="${escHtml(b.answer)}" title="${escHtml(t(b.title))}">${escHtml(t(b.label, b.params))}</button>`).join('')}</div>`
     + (note ? `<div class="ut-exit-note">${escHtml(t(note))}</div>` : ''); };
 /** lane mask-value-shape r6 (m7): the note of a masked run in a VERBATIM command — a block after it, never inside it ('' when none). */
 const planNoteHtml = (detail, t) => { const n = maskedNoteOf(String(detail || ''), t); return n ? `<div class="masked-link-note">${escHtml(n)}</div>` : ''; };

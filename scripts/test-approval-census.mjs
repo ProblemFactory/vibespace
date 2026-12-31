@@ -286,6 +286,14 @@ const ROWS = [
     c: [pin('src/foryou-actions.js', /\{ type: 'urgent-unheard', identity: 'cid', producer: 'src\/server\/urgent-watch\.js',/, 'THE registry row: one producer, one door (a jump)'), pin('src/server/urgent-watch.js', /stands \? key : `\$\{UNHEARD\}:\$\{who\}\|\$\{now\(\)\.toString\(36\)\}`/, 'ONE item a sender and a conversation while it stands open (its itemKey names the episode: the next one after it was heard is news again)')],
     d: [decl('nothing is approved by it: a job\'s words stand there as a quotation, marked by «It says»')],
     gate: [['scripts/test-urgent-notices.mjs', 'its conversation does not run: the item stands at once'], ['scripts/test-urgent-notices.mjs', 'once its words were heard the item closes by itself']] },
+  // piece 3 of spending: who was put off in a team — ONE item a team, a press for each: the hold a lead put ends, by the user's word
+  { id: 'team-hold', surface: 'who was put off in a team — "Put off until <time>: <name>" + who, until when and why, and that nothing is lost (<name> goes on all the same in For you; one item a team, gone once nobody is)',
+    doors: [['A', 'src/server/hold-card.js', /^team-hold$/]],
+    a: [pin('src/server/hold-card.js', /detail: \[\.\.\.list\.slice\(0, NAMED\)\.map\(/, 'the item says who, until when and the reason the lead gave (through the belt, src/server/team-hold.js)')],
+    b: [decl('its press ends that hold and nothing else: what waited there goes in, as it would at the hold\'s own end')],
+    c: [pin('src/foryou-actions.js', /\{ type: 'team-hold', identity: 'team', producer: 'src\/server\/hold-card\.js',/, 'THE registry row: one producer, one item a team'), pin('src/routes/teams.js', /app\.post\('\/api\/teams\/:id\/hold', person\(/, 'the press is the person\'s: an agent\'s bearer is refused')],
+    d: [decl('nothing is approved by it: the lead\'s reason stands there as its words')],
+    gate: [['scripts/test-member-hold-acts.mjs', 'that one goes on and the other waits']] },
   // row B-8c64: one conversation and its jobs said «urgent» more than thirty times in an hour — ONE item, its one press takes the word away there
   { id: 'urgent-many', surface: 'a count of urgent notices — "«<conversation>» and its jobs said «urgent» <n> times in an hour" (No longer urgent from here in For you; one item a conversation)',
     doors: [['A', 'src/server/urgent-watch.js', /^urgent-many$/]],
@@ -369,7 +377,7 @@ const ROWS = [
     b: [pin('src/server/team-asks.js', /createHash\('sha256'\)\.update\(JSON\.stringify\(\[T, what, folder, agent, is\]\)\)/, 'the ask\'s id IS what the card says, the mark of the settings too: other settings there are another card, and an answer to this one allows none of them'), pin('src/server/team-asks.js', /if \(!stands\(it\)\) \{ close\(it, 'ask-over'\); return no\('ask_unknown'/, 'a question that is over is asked again at the press, and allows nothing')],
     c: [pin('src/routes/teams.js', /const v = personVerdict\(req\); if \(!v\.ok\) return res\.status\(403\)/, 'a person only — THE person verdict, before any door of a team does anything')],
     d: [decl('the folder is the REAL one (a link is followed before it is asked for); of the settings the card names keys and files, never the text of a rule: it may hold a secret, and is another\'s to write')],
-    gate: [['scripts/test-team-asks.mjs', 'the folder is in the team'], ['scripts/test-team-press.mjs', 'are refused at each of the seventeen']] },
+    gate: [['scripts/test-team-asks.mjs', 'the folder is in the team'], ['scripts/test-team-press.mjs', 'are refused at each of the eighteen']] },
   // lane vault-run-door (design q-043 §8.3): an agent's RUN with a stored secret, HELD while its card is up (one per conversation × command shape)
   { id: 'vault-run-ask', surface: 'a held vault run — "<conversation> wants to run a command with a stored secret" over the whole run: the command (references, never a value), the secrets, how each is given, the hosts, the folder, the templates (Allow once / Always for this shape / Deny in For you; one card per conversation × shape)',
     doors: [['C', 'src/lib/user-todos-actions.js', /^\/api\/vault\/run\/asks\//], ['S', 'src/routes/vault.js', /^\/api\/vault\/run\/asks\/:askId$/], ['A', 'src/server/vault-run-door.js', /^vault-run-ask$/]],

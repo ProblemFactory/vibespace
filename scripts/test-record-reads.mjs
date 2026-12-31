@@ -103,7 +103,7 @@ const CLAUDE = [
   { name: 'the program restarted for a jump', before: midTurn, line: (c) => C.rec(c, { type: 'jump_restart' }) },
   { name: 'a frame was handed to the running turn', before: midTurn, line: (c) => C.rec(c, { type: 'input_handover', msg_ids: [], state: 'taken' }) },
   { name: 'the machine\'s line stands again', before: midTurn, line: (c) => C.rec(c, { type: '_remote_state', state: 'connected', attempts: 0 }) },
-  ...['control_cancel_request', 'tool_progress', 'stream_event', 'summary', 'queued_input', 'queue_op_result', 'queue_dropped', 'queue_settle', 'frame_stamp', 'rewind_out', 'jump_result', 'prompt_cut', 'tombstone', '_stdin_ack', '_stdin_nack', '_remote_exit', '_fence'].map((t) => plain(t)),
+  ...['control_cancel_request', 'tool_progress', 'stream_event', 'summary', 'queued_input', 'queue_op_result', 'queue_dropped', 'queue_settle', 'frame_stamp', 'rewind_out', 'jump_result', 'prompt_cut', 'tombstone', '_stdin_ack', '_stdin_nack', '_remote_exit', '_fence', 'webui_hold'].map((t) => plain(t)),
 ];
 const WALLS = [
   { name: 'the five-hour limit is met', before: midTurn, line: (c) => C.limits(c, 'rejected') },
@@ -157,6 +157,7 @@ const CODEX = [
   { name: 'VibeSpace\'s own reminder is named with its turn', before: xTurn, line: () => X.ev('reminder_turn', { turn_id: 't1' }) },
   { name: 'a review was asked for and began', before: xTurn, line: () => X.ev('review_started', { review_thread_id: 'r-made-up', delivery: 'inline', target: { type: 'uncommittedChanges' } }) },
   { name: 'a turn taken back is answered, with the file the conversation goes on in', before: xTurn, line: (c) => X.ev('rewind_answer', { request_id: 'r-made-up', before_turn_id: 't1', result: { path: `${process.env.HOME}/.codex/sessions/2026/12/24/rollout-2026-12-24T00-00-00-${c.cid}_${uu()}.jsonl` } }) },
+  { name: 'its wrapper says that a hold ended', before: xTurn, line: () => X.ev('webui_hold', { on: false, id: 'h-made-up', by: 'hub', cut: {}, paid: 0, kept: [] }) },
   { name: 'its wrapper says a thing in a code', before: xTurn, line: () => X.ev('wrapper_says', { code: 'review-not-started', why: 'mode' }) },
   { name: 'the rules of permission', before: xTurn, line: () => X.ev('permission_rules', { rules: [] }) },
   { name: 'the conversation was compacted', before: xTurn, line: () => X.ev('context_compacted', { item_id: 'cmp_made_up', source: 'item' }) },

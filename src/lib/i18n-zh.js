@@ -1274,6 +1274,7 @@ export default {
   "GoTo": "跳转",
   "Goal check: not met": "目标检查：未达成",
   "Goal met: {condition}": "目标已达成：{condition}",
+  "Goal cleared": "目标已清除",
   "Goal set: {condition}": "已设定目标：{condition}",
   "Goal: {text}": "目标：{text}",
   "Groups": "组",
@@ -5791,6 +5792,18 @@ export default {
   "The settings could not be read, so the spending limits are not known.": "设置读不出来, 所以不知道消费上限。",
   "The limit for turns nobody typed is set to 0, and nothing goes past that.": "自动轮次的上限设为 0, 什么都不会越过它。",
   "No limit is set for turns nobody typed: its row in the settings holds no number, and nothing goes until it does.": "没有设置自动轮次的上限: 设置里它的那一行没有数字, 填上之前什么都不会送出。",
+  "It is on hold in its team: nothing starts there by itself. It goes in when the hold ends, or as you write to it.": "它在团队里被暂停：不会自行开始任何一轮。暂停结束时，或你给它发消息时，这条会一并送进去。",
+  "Put off for now: {names}": "先放下的：{names}",
+  "Put off until {time}: {name}": "{name} 放到 {time} 再继续",
+  "Put off until its lead lifts it: {name}": "{name} 先放下，等组长恢复",
+  "{name}, until {time}: {why}": "{name}，到 {time}：{why}",
+  "{name}, until its lead lifts it: {why}": "{name}，等组长恢复：{why}",
+  "Nothing starts there by itself until then, and what comes for it is kept. You can write to it at any time: that ends it too.": "在那之前它不会自行开始任何一轮，发给它的东西都留着。你随时可以给它发消息，这样也会让它继续。",
+  "{name} goes on all the same": "让 {name} 照样继续",
+  "Its hold ends now, and what waited for it goes in": "现在就让它继续，等着它的东西一并送进去",
+  "nobody is put off there any more": "那里没有谁还被放下了",
+  "{name} was not put off any more": "{name} 已经在继续了",
+  "{name} goes on now": "{name} 现在继续",
   "Its program has not taken it yet; VibeSpace goes on trying.": "它的程序还没有接收; VibeSpace 会继续尝试。",
   "Not heard yet: the job «{name}» has something urgent for «{conversation}»": "还没送到: 任务“{name}”有紧急内容要告诉“{conversation}”",
   "Not heard yet: «{name}» sent something urgent to «{conversation}»": "还没送到: “{name}”给“{conversation}”发了紧急内容",
@@ -19067,6 +19080,7 @@ export default {
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: {target} is billing paid overage, and «Allow unattended turns while an account bills paid overage» is off.": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：{target} 正在计费付费超额，而「账号正在按量付费(overage)时仍允许无人值守回合」是关闭的。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: {target} cannot take a turn now.": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：{target} 现在无法接受轮次。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: the pool waits by its own setting («When no account with quota left can take the work»).": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：这个池按它自己的设置等待（「当没有剩余额度的账号能接手工作时」）。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: it is on hold in its team, and nothing starts there until that ends.": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：它在小组里被放下了，结束之前那里什么都不会开始。",
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: what {target} bills cannot be read yet.": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：还读不到 {target} 的计费情况。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: the spending ceiling refused it.": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：花费上限拒绝了它。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: it runs in a terminal window, and no page has it open.": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：它运行在终端窗口里，没有页面打开着它。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)

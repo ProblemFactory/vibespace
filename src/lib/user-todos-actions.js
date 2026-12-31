@@ -666,9 +666,14 @@ export function inboxModel(app) {
     }
     // A ROW'S DECLARED BUTTON (foryou-actions buttonsOf — lane queued-is-not-woke's messages-waiting): 'jump' = the item's
     // conversation, its only door
-    { const btn = rec && rec.action ? (buttonsOf(rec.action.type) || []).find((b) => b.answer === answer) : null;
+    { const btn = rec && rec.action ? (buttonsOf(rec.action.type, rec.action) || []).find((b) => b.answer === answer) : null;
       if (btn && btn.door === 'jump') { jump(rec.sessionKey || null, rec); return true; }
       if (btn && btn.door === 'job-secrets') return answerJobSecrets(answer);
+      if (btn && btn.door === 'team-go') {   // piece 3 of spending: a member that was put off goes on by the user's word (cookie route; an agent's bearer is refused)
+        const r = await fetchJson(`/api/teams/${encodeURIComponent(String(rec.action.team || ''))}/hold`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hold: answer.slice(answer.indexOf(':') + 1), on: false }) });
+        if (r && r.ok) { showToast(r.already ? t('{name} was not put off any more', btn.params) : t('{name} goes on now', btn.params)); return true; }
+        showToast((r && r.error) || t('server unreachable'), { type: 'error' }); return false;
+      }
       if (btn && btn.door === 'hub-mark') {   // row B-456e U1: the person's word on this data folder (cookie route; an agent's bearer is refused)
         const r = await fetchJson('/api/browser/hub-doubt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answer, hub: rec.action && typeof rec.action.hub === 'string' ? rec.action.hub : null }) });   // 主开发 r11479: the press names the doubt its row showed
         if (r && r.ok) { showToast(answer === 'move' ? t('This VibeSpace takes its browsers back') : t('This VibeSpace keeps its own mark')); return true; }

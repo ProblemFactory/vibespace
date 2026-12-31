@@ -245,7 +245,7 @@ ok('the stash rung is intact (queued + drained once)', deliver.drainStash(CID).l
 const w = read('data/bin/codex-chat-wrapper.js');
 // caps grew a NON-boolean member in 2026-09-07 (`queueVerbs`, the verb table the
 // running wrapper serves) — the advert this suite owns is still peerMessage.
-ok('the codex wrapper adverts caps.peerMessage in its sidecar meta', verdictOf(/caps: \{ peerMessage: true(, [a-zA-Z]+: (?:true|[A-Z_]+))* \}/.test(w)), /caps: \{[^}]*\}/.exec(w)?.[0]);
+ok('the codex wrapper adverts caps.peerMessage in its sidecar meta', verdictOf(/caps: \{ peerMessage: true(, [a-zA-Z]+: (?:true|[A-Z_]+))*(?:, \.\.\.\(PH \? \{ hold: PH\.HOLD_VERSION \} : \{\}\))? \}/.test(w)), /caps: \{[^}]*\}/.exec(w)?.[0]);
 ok("…serves the 'peer-message' verb: busy ⇒ thread/queue/add, idle ⇒ turn/start", gateOf(/msg\.type === 'peer-message'/.test(w)) && gateOf(/meta\.activeTurnId\) \{[\s\S]{0,600}?await request\('thread\/queue\/add'/.test(w)) && gateOf(/noteQueued\(cid, \{ kind: 'peer', msgId: '', from: fromName, text, via: peerKind \}\)/.test(w)) && verdictOf(/await startPeerTurn\(text, as\)/.test(w)));
 // The record grew TWO named facts (2026-09-07 rounds 2-3): which side of
 // codex's own copy it lands on, and the submission id the app-server knows it
@@ -297,7 +297,7 @@ ok('…and forwards it to session-stdout in the engine object',
   verdictOf(/(^|[,{\s])recordCodexQuotaSignal\s*[,}]/.test(stdoutEngineLiteral + '}')), stdoutEngineLiteral.slice(0, 120));
 ok('…and passes getDeliver for the re-stash fallback', verdictOf(/getDeliver: \(\) => \{ try \{ return deliver; \} catch \{ return null; \} \}/.test(srv)));
 const ss = read('src/server/stdout/codex-events.js'); // S5: the codex-events consumer module
-ok('stdout/codex-events re-stashes on peer_message_result ok:false (a promised message is never silently lost), keeping the echoed label and path (kind, S3 verify F3) and the machine that let it in', gateOf(/peer_message_result' && msg\.payload\.ok === false && msg\.payload\.text/.test(ss)) && verdictOf(/stashFor\?\.\(cid, \{ source: 'agent', kind: msg\.payload\.kind \|\| null, fromName: msg\.payload\.fromName \|\| null, text: String\(msg\.payload\.text\), \.\.\.\(session\.host \? \{ letIn: session\.host \} : \{\}\)(?:, \.\.\.\(maybe \? \{ held: \{[^}]*\} \} : \{\}\))? \}\)/.test(ss)));
+ok('stdout/codex-events re-stashes on peer_message_result ok:false (a promised message is never silently lost), keeping the echoed label and path (kind, S3 verify F3) and the machine that let it in', gateOf(/peer_message_result' && msg\.payload\.ok === false && msg\.payload\.text/.test(ss)) && verdictOf(/stashFor\?\.\(cid, \{ source: 'agent', kind: msg\.payload\.kind \|\| null, fromName: msg\.payload\.fromName \|\| null, text: String\(msg\.payload\.text\), lift: deliverRef\.holdOwes\?\.\(cid\) \|\| null, \.\.\.\(session\.host \? \{ letIn: session\.host \} : \{\}\)(?:, \.\.\.\(maybe \? \{ held: \{[^}]*\} \} : \{\}\))? \}\)/.test(ss)));
 // …and it reaches stashFor THROUGH the lazy ref rather than calling it (round
 // 3, reproduced): `deliverRef` is an mk() Proxy over a plain `{}` — truthy but
 // NOT callable — so the shipped `deliverRef()?.stashFor(...)` threw TypeError

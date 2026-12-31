@@ -1908,6 +1908,7 @@ function registerWsHandler(wss, ctx) {
           // (design-communication-panel §22 D2 — never on a machine turn)
           if (isTypedInput(chunk)) session._userInputAt = Date.now();
           session.pty.write(chunk);
+          if (/[\r\n]/.test(chunk) && isTypedInput(chunk)) require('./server/member-holds.js').wrote(session);   // (a line of the user's ends its hold in a team, as a message does)
           break;
         }
 

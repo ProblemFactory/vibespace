@@ -467,7 +467,7 @@ console.log('— §A6 the DEVICE feed shows every record to the same clock');
 console.log('— §A7 wiring');
 {
   const cs = read('src/server/stdout/claude-stream-json.js'), br = read('src/server/session-brain.js'), eng = read('src/server/usage-pool-engine.js');
-  ok('§A7 the parse shows EVERY record to the clock right after it parses', verdictOf(/const msg = JSON\.parse\(line\);\s*\n\s*parsed = true;[\s\S]{0,400}?noteStreamRecord\?\.\(session, msg\)/.test(cs)));
+  ok('§A7 the parse shows EVERY record to the clock right after it parses', verdictOf(/const msg = JSON\.parse\(line\);\s*\n\s*parsed = true;[\s\S]{0,700}?noteStreamRecord\?\.\(session, msg\)/.test(cs)));
   ok('§A7 …and hands the record to the banner (both producers) and the turn end',
     (cs.match(/markLimitBanner\(session, [^,]+, msg\)/g) || []).length === 2 && gateOf(/noteTurnEnd\?\.\(session, msg\)/.test(cs)) && verdictOf(/noteSessionProduced\?\.\(session, msg\)/.test(cs)));
   ok('§A7 the device feed does the same', gateOf(/noteStreamRecord\?\.\(session, msg\)/.test(br)) && verdictOf(/markLimitBanner\(session, b\.text, msg\)/.test(br)));

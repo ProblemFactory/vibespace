@@ -80,21 +80,21 @@ export const waitsWorld = async (name) => {
   /** one wrapper, and `play` over it → what `play` read, and at the end what ran. One that waits for what never comes is told by its name at the end (`over`), a copy's too: what it was to show was not seen */
   /** how long each scene took, by the lines of the suite it was asked from: the longest are said at the end */
   const took = [], threw = [], judged = new Set(), strange = new Set(), askedAt = () => [...new Set([...String(new Error().stack).matchAll(/test-codex-[a-z-]+\.mjs:(\d+)/g)].map((m) => m[1]))].join(' < ');
-  const scene = async (file, { mode = 'default', env = {}, long = false, there = [] }, play) => {   // `long`: it waits some seconds, so it goes before the others in the line; `there`: the program's files (`lists`, …) that are there before it starts
+  const scene = async (file, { mode = 'default', env = {}, long = false, there = [], heard = null }, play) => {   // `long`: it waits some seconds, so it goes before the others in the line; `heard`: each record as it comes; `there`: the program's files (`lists`, …) that are there before it starts
     const where = askedAt();
     if (free) free--; else await new Promise((r) => { if (long) line.unshift(r); else line.push(r); });
     const began = Date.now();
     const d = path.join(dir, `s${++nth}`), meta = path.join(d, 'w.json'), text = (f) => { try { return fs.readFileSync(path.join(d, f), 'utf8'); } catch { return ''; } }; fs.mkdirSync(d); for (const f of there) fs.writeFileSync(path.join(d, f), '');
     const w = spawn(process.execPath, [file, path.join(d, 'w.buf'), meta, process.execPath, PROGRAM, d], { stdio: ['pipe', 'pipe', 'ignore'],
       env: { ...process.env, CODEX_WEBUI_CWD: d, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_API: `http://127.0.0.1:${hub.address().port}`, VIBESPACE_SESSION_TOKEN: 'w', VIBESPACE_REMOTE_SID: '', CODEX_WEBUI_RESUME_ID: '', CODEX_WEBUI_FORK: '', CODEX_WEBUI_TOOLS_PICK: '', CODEX_WEBUI_PERMISSION_MODE: mode, CODEX_WEBUI_MODEL: '', CODEX_WEBUI_EFFORT: '', CODEX_WEBUI_PERSONALITY: '', ...env } });
-    let out = '', recs = [], at = 0; w.stdout.on('data', (x) => { out += x; const to = out.lastIndexOf('\n') + 1; for (const l of out.slice(at, to).split('\n')) { try { if (l) recs.push(JSON.parse(l)); } catch { /* a line of another kind */ } } at = to; }); w.stdin.on('error', () => { });
+    let out = '', recs = [], at = 0; w.stdout.on('data', (x) => { out += x; const to = out.lastIndexOf('\n') + 1; for (const l of out.slice(at, to).split('\n')) { let r; try { if (!l) continue; r = JSON.parse(l); } catch { continue; /* a line of another kind */ } recs.push(r); if (heard) heard(r); } at = to; }); w.stdin.on('error', () => { });
     const gone = new Promise((r) => w.on('close', r));   // (its last words read as well)
     const s = {
-      ended: () => w.exitCode !== null || w.signalCode !== null,
+      d, raw: (text) => w.stdin.write(text), ended: () => w.exitCode !== null || w.signalCode !== null,
       events: (type) => recs.filter((r) => r.type === 'event_msg' && r.payload && r.payload.type === type).map((r) => r.payload), all: () => recs.filter((r) => r.type === 'event_msg' && r.payload).map((r) => r.payload), cards: () => recs.filter((r) => r.payload && r.payload.webui_peer).length, ran: () => text('ran').split('\n').filter(Boolean),
       until: async (is, what = '') => { for (let i = 0; i < 1500; i++) { if (is()) return; await new Promise((r) => setTimeout(r, 10)); } throw new Error(`${what || is} never came; ran: ${JSON.stringify(s.ran())}, the list: ${JSON.stringify(s.rows())}`); },
       /** what must not come: a copy's scene goes on as it comes, the real one's once there was time for it */
-      orNever: async (is, ms = 1500) => { for (const by = Date.now() + ms; !is() && Date.now() < by;) await new Promise((r) => setTimeout(r, 10)); },
+      orNever: async (is, ms = 1500) => { for (const by = performance.now() + ms; !is() && performance.now() < by;) await new Promise((r) => setTimeout(r, 10)); },   // (a clock that no suite moves)
       /** the lines in ONE piece of input → once the wrapper has said that it read each, and the program all it was asked for them */
       piece: async (...frames) => { const acks = () => recs.filter((r) => r.type === '_stdin_ack').length, had = acks(); w.stdin.write(frames.map((f) => JSON.stringify(f) + '\n').join('')); await s.until(() => acks() === had + frames.length); },
       /** …and the wrapper all that the program answered to them, the new name's answer as the last. It writes that name down as it hears of it, which is waited for: once the program is asked is too soon, for on a full machine the

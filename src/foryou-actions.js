@@ -163,6 +163,10 @@ const ROWS = Object.freeze([
       Object.freeze({ answer: 'open', label: i18nKey('Open the conversation'), title: i18nKey('Open the conversation'), door: 'jump' }),
     ]),
     endWords: Object.freeze({ heard: i18nKey('it was heard'), over: i18nKey('nobody waits for it any more'), taken: i18nKey('its program has it, for after the turn that runs there'), 'taken-away': i18nKey('it is no longer urgent from there') }) },
+  // piece 3 of spending: WHO WAS PUT OFF IN A TEAM — one item a team, renewed in place, closed by itself once nobody is; it asks for nothing. ITS PRESSES ARE MADE OF ITS MEMBERS (`each`): each of them goes on all the same by one
+  { type: 'team-hold', identity: 'team', producer: 'src/server/hold-card.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: false, on: 'the team that is led in this conversation', owner: 'src/lib/team-window.js — the page of the team that they are in: the item is about its members, not about its lead', kind: 'check', scope: 'conversation',
+    each: Object.freeze({ of: 'm', answer: 'go', label: i18nKey('{name} goes on all the same'), title: i18nKey('Its hold ends now, and what waited for it goes in'), door: 'team-go' }),
+    endWords: Object.freeze({ over: i18nKey('nobody is put off there any more') }) },
   { type: 'exit-run-ask', identity: 'askId', producer: 'src/exit-proxy.js', waits: true, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', cli: C('vibespace-exit', 'run / push / pull', 'wait'), scope: 'conversation' },
   { type: 'hub-act-ask', identity: 'askId', producer: 'src/server/hub-act-ask.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'about', decide: 'person', ends: ['allowed', 'always', 'denied', 'expired', 'ask-expired', 'ask-over'], stamp: 'allow' },   // r3: `about` = the asking conversation (an agent's act) — its chat draws the card
   { type: 'sign-in-ask', identity: 'askId', producer: 'src/server/sign-in-notice.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'conversation', localizeDetail: true, decide: 'person', ends: ['allowed', 'always', 'denied', 'expired', 'restarted'], stamp: 'allow', answers: '/api/sign-in-notices/asks/',
@@ -1709,7 +1713,15 @@ function opensOf(item) {
 
 /** A row's OWN buttons (lane queued-is-not-woke): [{answer, label, title, door: 'jump'}] | null — and the one line drawn under
  *  them. Every surface draws and runs them from these fields (no branch on a type). */
-function buttonsOf(type) { const r = ROW_OF[type]; return r && Array.isArray(r.buttons) && r.buttons.length ? r.buttons : null; }
+/** THOSE AN ITEM IS ABOUT, one flat field each (an action holds no list): `m1: '<id>|<key>|<name>'` → [{ id, key, name }] in their order; the name is last, for it may hold the sign itself */
+const eachOf = (letter, action) => (action && typeof action === 'object' ? Object.keys(action) : []).filter((k) => new RegExp(`^${letter}\\d+$`).test(k)).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1))).map((k) => { const [id, key, ...name] = String(action[k]).split('|'); return { id, key: key || '', name: name.join('|') }; }).filter((m) => m.key);
+const eachField = (m) => `${m.id}|${m.key}|${m.name}`;
+function buttonsOf(type, action = null) {
+  const r = ROW_OF[type]; if (!r) return null; const own = Array.isArray(r.buttons) && r.buttons.length ? r.buttons : null; if (!r.each) return own;
+  // …or one for each of those the item is about (`each.of`: the letter their fields begin with, eachOf below; `params` for the words): without the item there is none to name
+  const made = eachOf(r.each.of, action).map((m) => ({ answer: `${r.each.answer}:${m.id}`, label: r.each.label, title: r.each.title, door: r.each.door, params: { name: m.name || m.key } }));
+  return made.length || own ? [...made, ...(own || [])] : null;
+}
 function buttonsNoteOf(type) { const r = ROW_OF[type]; return r && typeof r.note === 'string' ? r.note : ''; }
 
 /** THE HEADS a system producer files as `sessionName` (lane ui-language, the walk's chat-cards-3: «Manage Agents» stood
@@ -1755,5 +1767,5 @@ module.exports = {
   recordTail, savingWords, isSaving, savingRefusal,   // B-574d
   hideSaysOf, hidWordsOf, isAsked, wrapsWhole, wayOf,   // .468
   arrivalWords,
-  PAGE_TYPES, PAGE_CARDS, pageCardOf, vaultCardOf, PARKED_ASK_TYPES, isParkedAsk, FORYOU_HEADS, headWordOf, buttonsOf, buttonsNoteOf, OPENS, opensOf, endWordsOf, lastsOf, plainWordsOf, onScreen, isLoud, ROWS, ROW_OF, CHECK_AGAIN_TYPES, ANSWERS, CARDS, ACTION_IDENTITY, WAIT_ACTIONS, CARD_ACTION_TYPES, ANSWER_ACTION_TYPES, KINDS, KIND_WORDS: ONE, SURFACES, BY_TYPE, BY_ORIGIN, IDENTITY_FIELDS, SKEW_MS, FILED_WINDOW_MS, needOf, needsOf, recordsOf, placementOf, flowPlan, drawnAt, filingIndex, filingLine, turnSpan, dockWords, dockOf, newestFirst, announceWords, settledWords, surfaceOf, FILED, filedLine, PERSON_DECIDES, DECISION_ROWS, DECISION_ENDS, endsOf, STAMPS, isDecisionRow, offersClosers, CLOSERS, HIDDEN_BY, POINTER_ROWS, isPointer, isHidden, PRODUCER_ROWS, isProducerClosed, producerRefusal, closersOf, expiryWords, VIEWERS, VIEWER_ROLE, canDecide, clockWords, clockWordsPattern, decidedStamp, decisionCard, grantLifeOf, grantWords, verbsOf, runCardOf, standingCardOf, runStripOf, RUN_STRIP_MAX, factsDroppedWords, FACTS_DROPPED_WORDS, RUN_ALWAYS_WHY, RUN_WHY_AGAIN, RUN_HOSTS_WHY, RUN_MASKING, RUN_SHAPE, RUN_CMD_BODY_MAX, RUN_CMD_MAX, deadlineOf, DEADLINE_WORDS, DEADLINE_LIVE_MS, DEADLINE_WARN_MS, OUTCOME_ENDS, endOf, ruledOf, doorOf, STORED_WORDS_LEGACY
+  PAGE_TYPES, PAGE_CARDS, pageCardOf, vaultCardOf, PARKED_ASK_TYPES, isParkedAsk, FORYOU_HEADS, headWordOf, eachOf, eachField, buttonsOf, buttonsNoteOf, OPENS, opensOf, endWordsOf, lastsOf, plainWordsOf, onScreen, isLoud, ROWS, ROW_OF, CHECK_AGAIN_TYPES, ANSWERS, CARDS, ACTION_IDENTITY, WAIT_ACTIONS, CARD_ACTION_TYPES, ANSWER_ACTION_TYPES, KINDS, KIND_WORDS: ONE, SURFACES, BY_TYPE, BY_ORIGIN, IDENTITY_FIELDS, SKEW_MS, FILED_WINDOW_MS, needOf, needsOf, recordsOf, placementOf, flowPlan, drawnAt, filingIndex, filingLine, turnSpan, dockWords, dockOf, newestFirst, announceWords, settledWords, surfaceOf, FILED, filedLine, PERSON_DECIDES, DECISION_ROWS, DECISION_ENDS, endsOf, STAMPS, isDecisionRow, offersClosers, CLOSERS, HIDDEN_BY, POINTER_ROWS, isPointer, isHidden, PRODUCER_ROWS, isProducerClosed, producerRefusal, closersOf, expiryWords, VIEWERS, VIEWER_ROLE, canDecide, clockWords, clockWordsPattern, decidedStamp, decisionCard, grantLifeOf, grantWords, verbsOf, runCardOf, standingCardOf, runStripOf, RUN_STRIP_MAX, factsDroppedWords, FACTS_DROPPED_WORDS, RUN_ALWAYS_WHY, RUN_WHY_AGAIN, RUN_HOSTS_WHY, RUN_MASKING, RUN_SHAPE, RUN_CMD_BODY_MAX, RUN_CMD_MAX, deadlineOf, DEADLINE_WORDS, DEADLINE_LIVE_MS, DEADLINE_WARN_MS, OUTCOME_ENDS, endOf, ruledOf, doorOf, STORED_WORDS_LEGACY
 };

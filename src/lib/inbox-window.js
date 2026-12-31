@@ -364,8 +364,8 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     model.ensureDetail(id).then(({ error }) => { if (error) { st.loadErr = { id, why: error }; if (st.selected === id) renderPane(); } });
   };
   /** a row's DECLARED button (foryou-actions buttonsOf) as a window action `btn:<answer>` — its label and title are the row's */
-  const btnOf = (it, a) => ((it && it.action && buttonsOf(it.action.type)) || []).find((b) => 'btn:' + b.answer === a) || null;
-  const btnAct = (a, it) => { const b = btnOf(it, a); return actBtn(a, null, b ? t(b.label) : a, b ? t(b.title) : a, b && (b.door === 'jump' || b.door === 'connect') ? 'iw-act-primary' : ''); };
+  const btnOf = (it, a) => ((it && it.action && buttonsOf(it.action.type, it.action)) || []).find((b) => 'btn:' + b.answer === a) || null;
+  const btnAct = (a, it) => { const b = btnOf(it, a); return actBtn(a, null, b ? t(b.label, b.params) : a, b ? t(b.title) : a, b && (b.door === 'jump' || b.door === 'connect') ? 'iw-act-primary' : ''); };
   const actBtn = (id, icon, label, title, cls = '') => {
     const b = mk('button', 'iw-act' + (cls ? ' ' + cls : ''));
     b.type = 'button';

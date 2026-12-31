@@ -7626,7 +7626,7 @@ class ChatView {
       const gs = op.data;
       if (gs?.met) {
         this._statusBar.setGoal(null);
-        this._renderers.appendSystem(t('Goal met: {condition}', { condition: gs.condition }));
+        this._renderers.appendSystem(gs.sentinel ? t('Goal cleared') : t('Goal met: {condition}', { condition: gs.condition }));   // (cleared: the program's own answer to `/goal clear` says «met» too)
       } else if (gs?.condition) {
         this._statusBar.setGoal(gs.condition);
         if (gs.sentinel) this._renderers.appendSystem(t('Goal set: {condition}', { condition: gs.condition }));

@@ -379,7 +379,7 @@ console.log('\n§4 controls');
   else { const Pm = M.load('src/park-step.js', m2, 'silent-evict'); const v = walk(Pm, 'waiting', ['cap'], prng(5)); ok(verdictOf(v.some((x) => /not said by id/.test(x))), '(ii) CONTROL: a silent eviction breaks "every drop is said by id"', v.join(' | ')); }
   // (iii) the ENGINE without r3 ④ (the cap counts a may-have-landed entry): the cell maybeDelivered × cap disagrees
   const CDS = fs.readFileSync(path.join(REPO, 'src/server/conversation-deliver.js'), 'utf-8');
-  const m3 = editAnchor(CDS, "filter((x) => x && !x.inflight && !x.ho && !x.maybeDelivered);", "filter((x) => x && !x.inflight && !x.ho);", "src/server/conversation-deliver.js", 'first');
+  const m3 = editAnchor(CDS, "filter((x) => x && !x.inflight && !x.ho && !x.maybeDelivered && !keptByHold(cid, x));", "filter((x) => x && !x.inflight && !x.ho && !keptByHold(cid, x));", "src/server/conversation-deliver.js", 'first');
   if (m3 === CDS) ok(false, '(iii) CONTROL anchor moved');
   else { const CDm = M.load('src/server/conversation-deliver.js', m3, 'cap-counts-maybe'); const ctx = await enter(CDm, 'maybeDelivered'); const got = await fire(ctx, 'cap'); ok(got.state === 'evicted', '(iii) CONTROL: the engine without r3 ④ evicts the may-have-landed entry at the cap — the cell disagrees with the table', JSON.stringify(got)); }
   // (iv) the ENGINE without the may-have-landed-first fall (r1 N2): maybeDelivered × turn-end posts it again

@@ -88,6 +88,8 @@ console.log('① PURE — the owners, one answer booked, the rate, one take fold
   // THE CENSUS SMALLS (cure r3): each misfile the verifier named, with its owner now — or why it stays
   const SMALLS = [
     ['src/peer-text.js', 'channels'],   // not ownerless: it requires src/channel-record.js and runs its frame rule (carriesFrame, inertFrameLine) at every call — the channel record's belt
+    ['src/server/member-holds.js', 'workspace'], ['src/server/hold-wrappers.js', 'workspace'], ['src/server/hold-card.js', 'workspace'],   // a hold is a fact of the team's record
+    ['src/program-hold.js', 'conversation'],   // on hold: the chat wrappers run it, each conversation in its own process; the hub reads its frame's form alone
     ['src/msg-acl.js', 'workspace'],    // the reach between agents' conversations by task group and the grants' admission: agent-to-agent messages are the workspace's (the design's row)
     ['src/server/worker-dispatch.js', 'workspace'], ['src/dispatch-model.js', 'workspace'],   // a brief to a worker = a groups-engine send with the groups store's ledger and pacer
     ['src/job-logs-sweep.js', 'conversation'], ['src/job-logs-sweep-worker.js', 'conversation'],

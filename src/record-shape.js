@@ -707,7 +707,7 @@ Object.assign(SHAPES, {
   'codex:rollout:event/token_count': sh(['type', 'info', 'rate_limits'], { nested: { info: CODEX_TOKEN_INFO, rate_limits: CODEX_RATE_LIMITS } }),
   'codex:rollout:event/task_started': sh(['type', 'turn_id', 'started_at', 'model_context_window', 'collaboration_mode_kind', 'turn_attribution', 'root_turn_id']),   // the last two: what began the turn, and the turn it hangs on (0.177.3)
   'codex:rollout:event/task_complete': sh(['type', 'turn_id', 'last_agent_message', 'started_at', 'completed_at', 'duration_ms', 'time_to_first_token_ms', 'error', 'root_turn_id']),
-  'codex:rollout:event/turn_aborted': sh(['type', 'turn_id', 'reason', 'started_at', 'completed_at', 'duration_ms', 'jump']),   // `jump`: the wrapper names a jump that stopped the turn (B-60a0 U4)
+  'codex:rollout:event/turn_aborted': sh(['type', 'turn_id', 'reason', 'started_at', 'completed_at', 'duration_ms', 'jump', 'hold']),   // `jump`: the wrapper names a jump that stopped the turn (B-60a0 U4) · `hold`: …and the hold that cut one the program began by itself (src/program-hold.js)
   'codex:rollout:event/thread_settings_applied': sh(['type', 'thread_id', 'thread_settings']),
   'codex:rollout:event/item_completed': sh(['type', 'thread_id', 'turn_id', 'item', 'started_at_ms', 'completed_at_ms']), // `item` is judged by item/<type> below
   'codex:rollout:event/rate_limits_updated': sh(['type', 'rateLimits', 'resetCredits', 'onDemand', 'error', 'beforeReset', 'afterReset', 'idempotencyKey', 'asks']),   // the last four: the chat wrapper's own words on a reading round a usage reset (B-b79a)

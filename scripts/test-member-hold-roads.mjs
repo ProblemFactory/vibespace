@@ -1,0 +1,120 @@
+#!/usr/bin/env node
+// test-member-hold-roads — WHAT COMES FOR A MEMBER THAT IS ON HOLD IS KEPT, AND GOES IN WHEN THE HOLD ENDS, TOGETHER (piece 3 of spending; src/server/member-holds.js). The roads that keep something waiting, over the
+// one world of the packets (scripts/lib/urgent-packets-world.mjs: the real gate, ladder, hand-over, jobs, groups, a clock of the suite's own) with a real team and the real keeper of its holds:
+//   ① a job's notices, an urgent one, a message without a park of its own and a group's: none starts a turn, nobody asks again meanwhile, and the end of the hold brings them in one turn
+//   ② more than a conversation keeps, held for days: nothing is dropped; a hub that starts meanwhile keeps all of it, and the hold
+//   ③ the sender hears what it is and until when; the user's press goes through, and ends the hold · ④ the user's own words end it
+// FAST, in process. Run: node scripts/test-member-hold-roads.mjs
+import './scratch.mjs';
+import { MIN, HOUR, SG, CD, C, ok, part, done, copyOf, inPlace, hub, clock, sleep } from './lib/urgent-packets-world.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url), MH = require('../src/server/member-holds.js'), { TaskGroupManager } = require('../src/task-groups.js'), J = JSON.stringify;
+const LEAD = 'claude:c0ffee00-0000-4000-8000-0000000000aa', hush = async (f) => { const l = console.log, w = console.warn; console.log = console.warn = () => { }; try { return await f(); } finally { console.log = l; console.warn = w; } };
+
+const teamDir = (H) => { const d = path.join(H.dir, 'team'); fs.mkdirSync(d, { recursive: true }); return d; };
+/** a hub whose first conversation is a member of a team; `H.hold(ms)` puts it on hold, `H.lift()` ends that */
+async function team(name, { at = clock(6, 9), unread = false, ...o } = {}) {
+  C.t = at; const H = await hub(name, { convs: 2, ...o }), tg = new TaskGroupManager({ dataDir: teamDir(H), writer: H.writer }), key = 'claude:' + H.cids[0];
+  let T = tg.teams()[0]; if (!T) { T = tg.createTeam({ title: 'Harbour' }).id; tg.setTeamLead(T, LEAD); for (const c of H.cids) tg.bind(T, 'claude:' + c, { by: 'person' }); }
+  const keeper = MH.configure({ tasks: () => tg, keyOf: (s) => (s.claudeSessionId ? 'claude:' + s.claudeSessionId : null), now: () => C.t, log: () => { }, setTimer: (fn, ms) => { const t = { at: C.t + ms, fn: async () => { fn(); for (let i = 0; i < 20; i++) await sleep(1); } }; H.timers.push(t); return t; }, clearTimer: (t) => { if (t) t.dead = true; } });
+  Object.assign(H, { T, keeper, hold: (ms = null, why = 'later') => hush(() => keeper.put(T, key, { until: ms === null ? null : C.t + ms, how: ms === null ? 'resume' : 'time', by: LEAD, why })), lift: async () => { await hush(() => keeper.lift(T, key, { by: 'lead' })); await H.quiet(); await H.to(C.t + 5000); await H.quiet(); }, mine: () => H.posts.filter((p) => p.to === H.cids[0]), asks: () => H.asked.filter((a) => a.cid === H.cids[0]).length,
+    peer: (text, more = {}) => H.deliver.deliverToConversation(H.cids[0], text, { fromName: 'Lead', kind: 'peer', spendReason: 'peer-message', ...more }) });
+  if (unread) { const real = tg.isHeldUnread.bind(tg); let dark = true; tg.isHeldUnread = () => dark || real(); H.reads = () => { dark = false; keeper.look(); }; } keeper.start(); return H;
+}
+const over = (H) => { H.keeper.stop(); H.dies(); };
+/** what each road left there while it was held, then the lift */
+const words = (H) => H.mine().map((p) => p.text).join('\n'), count = (H, t) => words(H).split(t).length - 1;
+const scene = async (mods = {}, urgent = true) => {
+  const H = await team('roads', { mods }); await H.hold(3 * 24 * HOUR);
+  const said = [await H.say('the first count is in', {}), await H.say('the gate is down', { urgent })]; await H.to(C.t + 2 * MIN);
+  const peer = await H.peer('the lead asks for the list'); if (!peer.ok && !peer.parked) H.deliver.stashFor(H.cids[0], { source: 'agent', kind: 'peer', fromName: 'Lead', text: 'the lead asks for the list', ts: C.t }); await H.quiet();
+  const asks = H.asks(), first = H.mine().length; await H.to(C.t + 90 * MIN); await H.quiet(); const meanwhile = { first, posts: H.mine().length - first, asks: H.asks() - asks };
+  const shown = H.todos.items.filter((x) => x.status === 'open').map((x) => J(x)).join(); await H.lift(); const turns = H.mine().length; await H.to(C.t + 10 * MIN); await H.quiet();
+  const out = { said, peer: { why: peer.why, at: peer.retryAfter - C.t > 0 }, meanwhile, turns, later: H.mine().length - turns, has: ['the first count is in', 'the gate is down', 'the lead asks for the list'].map((t) => count(H, t)), shown }; over(H); return out;
+};
+await part('① what comes for one that is on hold', async () => {
+  const r = await scene();
+  ok(r.meanwhile.first === 0 && r.meanwhile.posts === 0 && r.meanwhile.asks <= 2, 'a job\'s notice, an urgent one and a message of another agent wait, past every clock of theirs, and nobody asks the gate again meanwhile', r);
+  ok(r.turns === 1 && r.later === 0 && J(r.has) === '[1,1,1]', '…the end of the hold brings all of them in ONE turn, each once', r);
+  ok(/not heard yet: it is on hold in its team until about \d{4}-\d\d-\d\d \d\d:\d\d UTC/.test(r.said[0]) && /NOT heard yet: .*on hold in its team/.test(r.said[1]) && r.peer.why === 'on-hold' && r.peer.at, '…whoever sent it hears at once that it is kept, why, and until when', [r.said, r.peer]);
+  ok(/"detail":"It says: the gate is down\\nIt is on hold in its team/.test(r.shown), '…and the user sees the urgent one at once, with that reason', r.shown);
+});
+/** …a group's, beside a job's: the floor of a group's own pace is asked nothing at the lift */
+const grouped = async (mods = {}) => {
+  const H = await team('group', { mods }); await H.hold(3 * 24 * HOUR); const g = await H.groups.sendToAgent({ from: H.cids[1], to: H.cids[0], text: 'the other member counted nine', wake: true }); await H.say('the first count is in', {}); await H.quiet(); await H.to(C.t + 90 * MIN);
+  const before = H.mine().length, asks = H.asks(); await H.lift(); await H.to(C.t + 10 * MIN); await H.quiet();
+  const out = { said: String((g.refused[0] || {}).reason), parked: !!(g.refused[0] || {}).parked, before, asks, turns: H.mine().length, has: ['the other member counted nine', 'the first count is in'].map((t) => count(H, t)) }; over(H); return out;
+};
+await part('…and a group\'s message', async () => {
+  const r = await grouped(); ok(r.parked && /^it is on hold in its team until about .* UTC/.test(r.said) && r.before === 0 && r.asks <= 2 && r.turns === 1 && J(r.has) === '[1,1]', 'a wake by a group waits as they do, its sender told until when; it comes with what a job had, in one turn', r);
+});
+/** forty-five of them, over a day, and a hub that starts in the middle of it */
+const many = async (mods = {}, restart = true, unread = false) => {
+  let H = await team('many', { mods }); await H.hold(); for (let i = 0; i < 20; i++) { await H.say(`count number ${100 + i} is in`, {}); await H.to(C.t + 3 * MIN); }
+  if (restart) { const dir = H.dir; over(H); C.t += 5 * HOUR; const now = C.t; H = await team('many', { mods, dir, at: now, unread }); if (unread) { await H.to(C.t + 10 * MIN); await H.quiet(); H.blind = H.mine().length; H.reads(); await H.quiet(); } }
+  const held = !!H.keeper.heldNow(null, H.cids[0]); for (let i = 20; i < 45; i++) { await H.say(`count number ${100 + i} is in`, {}); await H.to(C.t + MIN); }
+  const before = H.mine().length; await H.lift(); for (let i = 0; i < 6; i++) { await H.to(C.t + MIN); await H.quiet(); }
+  const each = Array.from({ length: 45 }, (_, i) => count(H, `count number ${100 + i} is in`)), out = { held, before, lost: each.filter((n) => n === 0).length, twice: each.filter((n) => n > 1).length, turns: H.mine().length, ...(unread ? { blind: H.blind } : {}) }; over(H); return out;
+};
+await part('② more than a conversation keeps', async () => {
+  const r = await many();
+  ok(r.held && r.before === 0 && r.lost === 0 && r.twice === 0, 'forty-five notices over a hold that a start of the hub lies in: the hold stands, none is dropped and none told twice', r);
+  ok(r.turns <= 3, '…in no more turns than their length asks for', r);
+  const u = await many({}, true, true); ok(u.blind === 0 && u.held && u.lost === 0 && u.twice === 0, 'the Task Groups cannot be read as the hub starts, for ten minutes: nobody can say who is on hold, and what waited for a hold waits on', u);
+});
+/** a frame of ours that went out before the hold, with a message in it (and, `job`, a job's notice), comes back undelivered while it stands (its program gave its queue back) */
+const cameBack = async (mods = {}, job = false) => {
+  const H = await team('came-back', { mods }), cid = H.cids[0]; H.deliver.registerFrameRestorer((c, text, m) => H.view.restoreHandedOver(c, text, m)); if (job) H.jm._stashNotif(cid, H.job(0), { what: 'the third count is in' }, 'the rate floor', { held: { kind: 'rate-floor' } }); H.deliver.stashFor(cid, { source: 'agent', kind: 'peer', fromName: 'Lead', text: 'the lead asks for the map', ts: C.t }); await H.quiet();
+  const r = await H.view.handOver('w0', {}); await H.quiet(); const frame = (H.mine().at(-1) || {}).text || ''; await H.to(C.t + 5 * MIN); await H.hold(3 * HOUR); const back = H.deliver.restoreFrame(cid, frame, { kind: 'notification' }); await H.quiet();
+  const first = H.mine().length, asks = H.asks(); await H.to(C.t + 60 * MIN); const meanwhile = H.mine().length - first; await H.lift(); await H.to(C.t + 5 * MIN); await H.quiet(); const later = H.mine().slice(first).map((p) => p.text).join('\n');
+  const out = { went: !!(r && r.ok), back, meanwhile, turns: H.mine().length - first, has: ['the third count is in', 'the lead asks for the map'].map((t) => later.split(t).length - 1) }; over(H); return out;
+};
+await part('…and what its program gave back while it is held', async () => {
+  const r = await cameBack({}, true), alone = await cameBack(); ok([r, alone].every((x) => x.went && x.meanwhile === 0 && x.turns === 1) && r.back === 2 && alone.back === 1 && J([r.has, alone.has]) === '[[1,1],[0,1]]', 'a job\'s notice and a message that went out together and came back go in with the end of the hold, in one turn, each once; so does a message alone, which no wake is owed to', { r, alone });
+  const left = await cameBack({ stash: copyOf('src/server/stash-handover.js', [['    if (k > 0 && lift) comesBackHeld(cid, lift, Math.max(...its.map(tsOf)));\n', '']], 'waits-for-a-prompt') }); ok(left.back === 1 && left.turns === 0, 'RED CONTROL (it is owed to no end): it lies there until somebody writes', left);
+});
+/** a dispatch that asks for a compaction first */
+const sent = async (WD = require('../src/server/worker-dispatch.js')) => {
+  const H = await team('dispatch'), typed = [], w = WD.create({ activeSessions: H.sessions, getGroups: () => H.groups, getSendUserInput: () => (wid, text) => { typed.push([wid, text]); return { ok: false, error: 'not in this scene' }; }, authorizeSpend: (q) => H.guard.authorize(q), now: () => C.t }); await H.hold(3 * HOUR);
+  const r = await w.dispatch({ from: H.cids[1], target: { cid: H.cids[0] }, text: 'count the crates of dock nine', compactFirst: true, mayWake: () => true }); await H.quiet(); const before = H.mine().length, owed = w._owedCompactions.size; await H.lift(); await H.to(C.t + 10 * MIN); await H.quiet();
+  const out = { ok: r.ok, said: /on hold in its team/.test(J(r)), before, owed, compacted: typed.length, turns: H.mine().length, has: count(H, 'count the crates of dock nine') }; w.close(); over(H); return out;
+};
+await part('…and a dispatch that asks for a compaction first', async () => {
+  const r = await sent(), old = await sent(copyOf('src/server/worker-dispatch.js', [['if (v && v.ok === false && SA.isHoldWhy(v.why)) onHold = true;\n      else if', 'if']], 'compaction-owed'));
+  ok(r.ok && r.said && r.before === 0 && r.owed === 0 && r.compacted === 0 && r.turns === 1 && r.has === 1, 'its brief is kept and its sender told so; it goes in with the end of the hold, in that turn, and no compaction is made for it', r); ok(old.owed === 1 && old.compacted === 1, 'RED CONTROL (a compaction is owed to that end): it is asked for beside the turn that brings what waited', old);
+});
+await part('④ the user\'s own words', async () => {
+  const H = await team('words'); await H.hold(); await H.say('the first count is in', {}); const s = [...H.sessions.values()][0], other = MH.wrote([...H.sessions.values()][1]), it = MH.wrote(s), twice = MH.wrote(s); for (let i = 0; i < 20; i++) await sleep(1); await H.quiet(); await H.to(C.t + 5000); await H.quiet();
+  ok(!other && it && !H.keeper.heldNow(null, H.cids[0]) && H.mine().length === 1 && count(H, 'the first count is in') === 1, 'the user writes to it: the hold is over, and what waited goes in; whoever is not held is not touched', { other, it, twice, n: H.mine().length }); over(H);
+  // every road by which a user's words reach a conversation of the hub says so in the step that marks them as the user's
+  const src = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'), roads = { 'src/server/user-input.js': 1, 'src/ws-handler.js': 1, 'src/server/interactive-door.js': 1, 'src/server/interactive-hand.js': 1 }, said = Object.fromEntries(Object.keys(roads).map((f) => [f, src(f).split("member-holds.js').wrote(session)").length - 1]));
+  ok(J(said) === J(roads), 'a message, a line in a terminal, and both hands of the interactive form each say it', said);
+  const hand = src('src/server/interactive-hand.js'), typed = src('src/server/user-input.js'); ok(hand.includes("if (r.ok && data.act === 'say') require('./member-holds.js').wrote(session);") && typed.indexOf("member-holds.js').wrote(session)") > typed.indexOf('try { held = writeSessionInput(session, payloadLine,'), 'only words end it: a Stop or a word taken back in the interactive form does not, nor a message that was refused before it was written');
+});
+/** a continue that a limit stopped waits for the same hold: nothing else is there, or a turn that brings what waited begins first */
+const continues = async (AR, begins) => {
+  const d = fs.mkdtempSync(path.join((process.env.TMPDIR || '/tmp'), 'vs-hold-ar-')), s = { mode: 'chat', backend: 'claude', pty: {}, _isStreaming: false }, sent = []; let held = true, asks = 0; MH.configure({ tasks: () => null, log: () => { } });   // (nobody can say that this hold is over but the scene)
+  const ar = await hush(() => AR.create({ behindHoldMs: 40, dataDir: d, activeSessions: new Map([['s1', s]]), serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined), sendToSession: (id, x, text) => { sent.push(text); return true; }, authorizeSpend: () => (asks++, held ? { ok: false, why: 'on-hold', places: ['hold:hold-1'] } : { ok: true, hold: null }) }));
+  await hush(async () => { ar.start(); ar.armIfEnabled('s1', s, Date.now() + HOUR, '5h limit'); ar.fireNow('s1', 'the wall is gone'); await sleep(30); }); const meanwhile = sent.length; held = false; asks = 0;
+  await hush(async () => { SG.noteGateFree(['on-hold'], Date.now(), ['hold:hold-1']); if (begins) { await sleep(5); s._isStreaming = true; } await sleep(1500); ar.stop(); }); fs.rmSync(d, { recursive: true, force: true }); return { meanwhile, sent: sent.length, ...(begins ? { asks } : {}) };
+};
+await part('…and a continue behind a limit, beside what waits', async () => {
+  const AR = require('../src/server/auto-resume.js'), alone = await continues(AR, false), beside = await continues(AR, true), RED = copyOf('src/server/auto-resume.js', [['if (t.unref) t.unref(); }\n  }', 'if (t.unref) t.unref(); }\n    askHeld(held);\n  }']], 'at-once'), both = await continues(RED, true);
+  ok(J(alone) === J({ meanwhile: 0, sent: 1 }) && J(beside) === J({ meanwhile: 0, sent: 0, asks: 0 }), 'alone it goes on as the hold ends; where the turn that brings what waited has begun, it asks for none of its own', { alone, beside }); ok(both.asks > 0, 'RED CONTROL (it asks in the same moment): two are asked for at one end', both);
+});
+const rule = async (what, edits, run, is) => { const mods = {}; for (const [who, file, ...cuts] of edits) mods[who] = copyOf(file, cuts, what); const r = await run(mods); ok(is(r), `RED CONTROL (${what})`, r); };
+const D = 'src/server/conversation-deliver.js', S = 'src/server/stash-handover.js';
+await part('…each rule out, in a copy', async () => {
+  await rule('the hand-over leaves the park\'s own to itself): they do not come in one', [['stash', S, ['const msg = [...retry, ...stashed];', 'const msg = [...stashed];']]], (m) => scene(m, false), (r) => r.has.includes(0) || r.turns + r.later > 1);
+  await rule('a message without a park of its own is owed to no lift): it lies there for good', [['deliver', D, ['(SA.isPictureWhy(r.why) || SA.isHoldWhy(r.why) || (packs', '(SA.isPictureWhy(r.why) || (packs']]], scene, (r) => r.has[2] === 0);
+  await rule('a group does not know this wait): its wake is owed to no lift', [['groups', 'src/server/groups-engine.js', ['(isPictureWhy(r.why) || isHoldWhy(r.why) || (isCapWhy', '(isPictureWhy(r.why) || (isCapWhy']]], grouped, (r) => r.has[0] === 0);
+  await rule('a hold is no reason to keep more than thirty): the oldest are gone', [['deliver', D, ['&& !x.maybeDelivered && !keptByHold(cid, x));\n    if (waiting().length > RETRY_CAP) asideHeld(cid);   // B-f276 1a (the', '&& !x.maybeDelivered);\n    if (waiting().length > RETRY_CAP) asideHeld(cid);   // B-f276 1a (the']]], (m) => many(m, false), (r) => r.lost > 0);
+  await rule('a start of the hub asks for all that waited): while nobody can say who is on hold, it goes in', [['deliver', D, ['.length) heldAtStart.add(cid);', '.length < 0) heldAtStart.add(cid);']]], (m) => many(m, true, true), (r) => r.blind > 0);
+});
+await part('③ the user\'s own press', async () => {
+  const H = await team('press'); await H.hold(); await H.say('the first count is in', {}); const r = await H.peer('go on', { spendReason: 'outbox-wake-now' }); await H.quiet();
+  ok(r.ok && /go on/.test(H.mine()[0].text) && !H.keeper.heldNow(null, H.cids[0]), 'a press of the user\'s ends the hold and goes in: its wrapper would stop it as another agent\'s (test-member-hold-programs)', { r, n: H.mine().length }); over(H);
+});
+done();

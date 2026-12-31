@@ -367,4 +367,18 @@ console.log('⑥ a stretch of the transcript written twice');
   ok(d1.held === 'A' && d1.goal === null && d2.goal === 'B', 'an attached conversation of which neither the hub nor the program knows a goal: a goal the list knows from above it alone is an old one; one said in the list is taken, as before', { d1, d2 });
   ok(d3.goal === 'A', 'RED (taken all the same): a goal of long ago is shown as running', d3);
 }
+console.log('⑦ a goal that is cleared is not met');
+{
+  // recorded, 2.1.358: the program's answer to `/goal clear` is a record with `met` AND `sentinel`; one that is met has a reason and no sentinel
+  const cleared = (n, condition = 'A') => goalLine(n, { met: true, sentinel: true, condition }), again = (n) => goalLine(n, { met: false, sentinel: true, condition: 'A' });
+  const look = async (mod, { goal = 'A', held = null, then = null } = {}) => { const c = conv(goal, cleared(50)), x = syncOf(mod, { heldNow: () => held }); await x.check(c); if (then) { c.add(then); await x.check(c); } return { ...facts(c), told: x.told.map((m) => [m.goal, m.goalStatus, m.statusMsg || null]) }; };
+  const BRANCH = '  if (a.met && a.sentinel) {', AS_MET = red(GOAL, BRANCH, '  if (false) {', 'cleared-as-met'), NO_HOLD = red(GOAL, 'if (prevGoal && asideOf(session, prevGoal)) {', 'if (false) {', 'aside-unknown'), aside = { id: 'h', goal: { words: 'A', at: 1 } };
+  const one = await look(G), was = await look(AS_MET);
+  ok(one.goal === null && one.status === null && one.wrote === 1 && JSON.stringify(one.told) === '[[null,null,"Goal cleared"]]', 'the program cleared it by itself: it is gone, and that is what is said', one);
+  ok(was.told.some(([, , m]) => /^Goal met/.test(m || '')), 'RED read by `met` alone: «Goal met»', was);
+  const mine = await look(G, { goal: null }), told = await look(AS_MET, { goal: null }); ok(mine.told.length === 0 && mine.wrote === 0, 'the user cleared it: said as they pressed, and not once more', mine); ok(told.told.length === 1, 'RED it is told as met behind their press', told);
+  const rests = await look(G, { held: aside }), lost = await look(NO_HOLD, { held: aside }); ok(rests.goal === 'A' && rests.status === 'paused' && rests.wrote === 0 && JSON.stringify(rests.told) === '[["A","paused",null]]', 'a hold of its team set it aside: it rests, and nobody is told that it is gone', rests); ok(lost.goal === null, 'RED the hold unread: it is gone from the page', lost);
+  const back = await look(G, { held: aside, then: again(60) }); ok(back.goal === 'A' && back.status === 'active' && back.told.at(-1)[1] === 'active', '…and as the hold ends and sets it again it is active, and that is told', back);
+}
+
 report();

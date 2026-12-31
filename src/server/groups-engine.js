@@ -87,7 +87,7 @@ const UNCONFIRMED_MS = require('../turn-carry.js').LIMITS.claimBoundMs;   // B-0
 const DW = require('../delivery-wake.js');   // the manager design's piece 7: which wake of a stopped member is OWED a resume
 const { makeRecord, inertFrames } = require('../channel-record.js');
 const { toAgentText: agentText } = require('../peer-text.js');   // verify r1 F3: a group's name on its way out (view)
-const { isPictureWhy, isCapWhy } = require('../spend-authorizer.js'), { packetAt } = require('./spend-guard.js');   // B-54e3 c3a: the two waits for what the hub knows of who pays
+const { isPictureWhy, isCapWhy, isHoldWhy } = require('../spend-authorizer.js'), { packetAt } = require('./spend-guard.js');   // B-54e3 c3a: the two waits for what the hub knows of who pays
 const DM = require('../dispatch-model.js');   // lane worker-dispatch verify r1 ②: the dispatch ledger's windows (PURE)
 const belt = require('../agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a group message a peer / the disk sees never carries a credential in the clear
 // B-4f7f (主开发 r2804): THE SENDER IS TOLD how many spans the scrub changed — the belt's marks in what is kept that the sender's own
@@ -1165,7 +1165,7 @@ function create({
     if (r && r.ok && r.queued) { try { await markQueued(gid, member, rep.upTo, { since: r.since, held: way.from }); } finally { noMoreOnItsWay(way); } flight.went = { lane: r.lane || null, queued: true, since: Number.isFinite(r.since) ? r.since : null }; flight.over(); await told; return { ok: true, ...flight.went, ...withJump }; }   // law 1: waiting, not woke
     if (r && r.ok) { try { await markReported(gid, member, rep.upTo, way.from, { into: wentInto(r, ran) }); } finally { noMoreOnItsWay(way); } flight.went = { lane: r.lane || null, ...(r.intoTurn ? { intoTurn: true } : {}) }; flight.over(); await told; return { ok: true, ...flight.went, ...withJump }; }
     if (mayHaveLanded(r)) way.at = now(); else noMoreOnItsWay(way);   // B-0ec4: it did not go — its sender's to take back again; its post ended with no word whether it went — unconfirmed from here
-    const lift = r && r.refused === 'spend' && (isPictureWhy(r.why) || (isCapWhy(r.why) && r.places)) && !jump ? { why: r.why, places: r.places || null, packet: r.packet || null } : null;   // B-54e3 c3a (M4): a wait of moments — its caller parks it (parkLift)
+    const lift = r && r.refused === 'spend' && (isPictureWhy(r.why) || isHoldWhy(r.why) || (isCapWhy(r.why) && r.places)) && !jump ? { why: r.why, places: r.places || null, packet: r.packet || (isHoldWhy(r.why) && r.retryAfter ? { at: r.retryAfter } : null) } : null;   // B-54e3 c3a (M4): a wait of moments — its caller parks it (parkLift)
     (log.info || log.log || (() => {})).call(log, `[groups] wake of ${member.slice(0, 8)} in ${gid} (${why}) not delivered: ${(r && r.reason) || 'refused'}${r && r.asking ? '' : lift ? ' — it waits for that' : ' — it rides that member\'s next report'}`);
     return { ok: false, reason: (r && r.reason) || 'undelivered', refused: (r && r.refused) || null, ...(lift ? { lift } : {}), ...(r && r.asking ? { asking: true } : {}), ...(r && r.unreachable ? { unreachable: true } : {}), ...(r && r.notRunning ? { notRunning: true, cardText: wcText } : {}), ...withJump };
   }

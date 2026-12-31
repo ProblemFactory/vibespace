@@ -131,6 +131,11 @@ function resumePoolPin(data, accounts, backend = 'claude') {
 
 /** WHEN AN ACCOUNT WAS NAMED FOR A START, by this hub's clock (row B-a2bc): so long before the start `came` as its page says (`age`). A start that waited for the socket, or was sent again after it dropped, is the same frame and says less than it was: there the moment
  *  itself, which the page told by this hub's clock (`at`), counts. Only where it is more than a few seconds earlier: that page's idea of the clock is as late as the list that told it */
+/** the word of a hold for the wrapper of a conversation that is taken up again: a member that is on hold in its team starts nothing by itself from its first moment (src/server/hold-wrappers.js startWord) */
+function holdWord(mode, backend, data) {
+  if (mode !== 'chat' || !data || !data.resume || !data.resumeId || data.fork) return {};
+  try { const W = require('./server/conversation-ops.js').provide({}).holdWrappers, word = W && W.startWord(`${backend}:${data.resumeId}`); return word ? { VIBESPACE_HOLD: word } : {}; } catch { return {}; }
+}
 const pressedAt = (word, came) => { const at = came - Math.max(0, Number(word.age) || 0), said = Number(word.at) || 0; return Math.max(1, said > 0 && at - said > 5000 ? said : at); };
 function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
   execFileAsync, pickCodexThreadCandidate, getSessionKey, normalizeComparablePath, helperFactMs = 8000, managedClaudeDir = null }) {   // managedClaudeDir: the factory's seam for a suite (a stand-in managed folder) — never a ctx key
@@ -2438,6 +2443,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   // Remote resilience (2.124.0): tell the wrapper HOW to
                   // survive ssh death — chat reconnects the keeper pipe with
                   // an offset; terminal respawns ssh (remote dtach -A reattaches).
+                  ...holdWord(sessionMode, backend, data),   // a member that is on hold in its team: its wrapper holds from its first moment (src/server/hold-wrappers.js)
                   ...(session.host ? (sessionMode === 'chat' ? { VIBESPACE_REMOTE_SID: id } : { VIBESPACE_REMOTE_RETRY: '1' }) : {}),
                   ...(sessionMode === 'terminal' && capsOf(backend).terminalWord ? { VIBESPACE_TERMINAL_WORD: '1' } : {}),   // row B-1c52: its own program tells its terminal whether it works: the terminal's wrapper listens (data/bin/pty-wrapper.js), and takes this mark out before that program starts
                 };

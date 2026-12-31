@@ -26,6 +26,10 @@ const TAIL = 65536;
 const words = (goal) => String(goal || '').replace(/\s+/g, ' ').trim();   // a goal's words: the CLI trims what was typed
 
 const GOAL = { goal: (rec) => rec.type === 'attachment' && rec.attachment?.type === 'goal_status' };
+/** the goal is gone: the record of a chat's own wrapper follows */
+const wrapperToo = (session) => { if (session.pty) { try { session.pty.write(JSON.stringify({ type: 'set-goal', goal: null, webui_origin: 'goal-sync' }) + '\n'); } catch {} } };
+/** is `goal` the one that a hold of its team has set aside (src/server/hold-wrappers.js)? */
+const asideOver = (heldNow) => (session, goal) => { try { const h = heldNow(session); return !!(h && h.goal && words(h.goal.words) === words(goal)); } catch { return false; } };
 const timeOf = (rec) => (typeof rec.timestamp === 'string' ? rec.timestamp : '');
 
 /** The newest goal_status record a transcript's text holds, or null: by its own time where a stretch of the file was written again (a record's id
@@ -50,7 +54,8 @@ function latestIn(content, known = '') {
 }
 
 /** `findPath(claudeSessionId, cwd, {call, known})` → a promise of the transcript's path | null (src/session-store.js findSessionJsonlPathAsync) */
-function create({ hosts, broadcastToSession, findPath, activeSessions, call = claudeProjects, fsp = fs.promises }) {
+function create({ hosts, broadcastToSession, findPath, activeSessions, call = claudeProjects, fsp = fs.promises, heldNow = (s) => require('./member-holds.js').heldNow(s) }) {
+const asideOf = asideOver(heldNow);
 // session → { out: the look under way, again: asked meanwhile, key, fp: where its transcript was found, heard: the ids of its goal records taken,
 // outranked by a press or passed over, at: the newest own time of those taken, byPress: the goal stands by a press, no record taken since }
 const looks = new WeakMap();
@@ -123,6 +128,16 @@ async function look(session, id, L) {
   const prevGoal = session._goal;
   if (a.durationMs) session._goalElapsed = a.durationMs;
   if (a.tokens) session._goalTokensUsed = a.tokens;
+  if (a.met && a.sentinel) {   // CLEARED, NOT MET (recorded, 2.1.358): the program's own answer to `/goal clear` says `met` too, and bears `sentinel`; one that is met bears its reason and none
+    if (prevGoal && asideOf(session, prevGoal)) {   // its team's hold set it aside, and sets it again at its end: it rests, and nobody is told that it is met or gone
+      session._goalStatus = 'paused'; broadcastToSession(session, id, { type: 'goal-updated', sessionId: id, goal: prevGoal, goalStatus: 'paused', goalElapsed: session._goalElapsed || 0 }); return;
+    }
+    if (!prevGoal) return;   // a press of the user's: told as it was made
+    session._prevGoal = prevGoal; session._goal = null; session._goalStatus = null;
+    broadcastToSession(session, id, { type: 'goal-updated', sessionId: id, goal: null, goalStatus: null, goalElapsed: session._goalElapsed || 0, statusMsg: 'Goal cleared' });
+    wrapperToo(session);   // …and its wrapper's record follows, as below
+    return;
+  }
   if (a.met) {
     if (prevGoal) session._prevGoal = prevGoal;
     session._goal = null;
@@ -138,12 +153,12 @@ async function look(session, id, L) {
     // this, a server restart would restore a stale "active" goal from meta.
     // (/goal clear on an already-cleared goal is a synthetic no-op.)
     // B-fcd6 (主开发 r5988 M1): this clear is the HUB's own (nobody pressed) — it names its origin, so a Stop's hold stands through it
-    if (session.pty) { try { session.pty.write(JSON.stringify({ type: 'set-goal', goal: null, webui_origin: 'goal-sync' }) + '\n'); } catch {} }
+    wrapperToo(session);
   } else if (a.condition) {
-    const changed = session._goal !== a.condition;
+    const changed = session._goal !== a.condition, rested = session._goalStatus === 'paused';
     session._goal = a.condition;
     session._goalStatus = 'active';
-    if (changed || a.durationMs) {
+    if (changed || rested || a.durationMs) {
       broadcastToSession(session, id, {
         type: 'goal-updated', sessionId: id, goal: a.condition, goalStatus: 'active',
         goalElapsed: session._goalElapsed || 0,

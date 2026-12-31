@@ -401,6 +401,8 @@ const SESSION_NO_CARD = [
   ["_inProgressTools", "tool_use ids"],
   ["_initialGroupId", "a Task Group id"],
   ["_initialGroupIds", "Task Group ids"],
+  ["_holdSettled", "a yes or no, a hold's wrapper side was read once"],
+  ["_holdTold", "the id of a team's hold its wrapper was told"],
   ["_inputAt", "the moment of the last write into the conversation's input"],
   ["_interruptTimer", "a timer handle"],
   ["_isStreaming", "a yes or no"],

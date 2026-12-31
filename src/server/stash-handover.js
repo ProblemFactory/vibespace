@@ -531,14 +531,24 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     log.log?.(`[stash] ${cid}: a message to it was not sent yet (${why}) — it waits here, and is handed over once when that lifts, unless a prompt takes it first`);
     waitForLift(String(why), places);
   }
+  /** …and a hand-over's frame that its program gave back while its team holds the conversation: all of it, messages and jobs' notices (up to the newest, `upTo`), goes in at the end of that hold */
+  function comesBackHeld(cid, { why, places = null }, upTo) {
+    if (closed) return; const q = armedHeld.get(cid);
+    if (q) Object.assign(q, { upTo: Math.max(q.upTo, upTo), ...(q.asking ? {} : { held: String(why), places }) }); else armedHeld.set(marking(cid), { cid, held: String(why), places, why: LIFTED, upTo, sids: null });
+    waitForLift(String(why), places);
+  }
   // ROW B-8c64: WHAT WAITS HERE FOR A FULL LIMIT GOES IN ONE PACKET with what the ladder's park holds for the same conversation: at that lift this hand-over takes both (the ladder leaves its own marked, `onPacket`).
   // `capDue`: its lift was said and it has not run yet (a turn runs there): its place in the line is kept so long, looked at again each time the chain looks
-  const capDue = new Map(), CAP_DUE_MS = 2 * 60 * 1000, isCap = (q) => !!(q && q.held && SA.isCapWhy(q.held));
+  const capDue = new Map(), CAP_DUE_MS = 2 * 60 * 1000, isCap = (q) => !!(q && q.held && SA.isPacketWhy(q.held));   // (a hold of its team's too: one packet at its end)
   const capWaits = (cid) => (capDue.get(cid) || 0) > now() || isCap(wakeQuiet.get(cid)) || [...armedHeld.values()].some((q) => q.cid === cid && isCap(q));
   const capSoon = (cid) => { if (capDue.has(cid)) capDue.set(cid, now() + CAP_DUE_MS); };
   const capOver = (cid, went) => { if (!capDue.delete(cid) || went) return; const d = getDeliver(); if (d && typeof d.capAgain === 'function') d.capAgain(cid); };   // it was not made: what the park held for it is told its lift again
   const offCap = [require('./spend-guard.js').keepsCapWait(capWaits)];
   { const d0 = getDeliver(); if (d0 && typeof d0.onPacket === 'function') offCap.push(d0.onPacket(capWaits)); if (d0 && typeof d0.onLiftOwed === 'function') d0.onLiftOwed(liftOwed); if (d0 && typeof d0.keepsLifts === 'function') d0.keepsLifts(waitsForLift); }
+  /** …and what an earlier hub filed for the end of a hold (`owes`, on the entry): the hold may stand for days, so a start of the hub waits for that end anew. Asked behind the start's first minute, when the holds are read and the
+   *  conversations stand again: one that ended meanwhile is over at that question (spend-guard waitsFor), and they go in then. A reason that is in memory alone has no such mark, and its notices wait for a prompt, as before */
+  const filedForHold = () => { const d = closed ? null : getDeliver(); return d && typeof d.stashCids === 'function' && typeof d.stashEntries === 'function' ? [...d.stashCids()].flatMap((cid) => d.stashEntries(cid, { filed: true }).filter((e) => e && e.owes && SA.isHoldWhy(e.owes.why)).map((e) => [cid, e])) : []; };
+  const owedFromDisk = () => { if (filedForHold().length) schedule(() => { for (const [cid, e] of filedForHold()) liftOwed(cid, { why: e.owes.why, places: e.owes.places || null, sid: e.sid }); }, BOOT_GRACE_MS); };
   let offGateLift = null;
   // …but a conversation its own WAKE resumed is owed its words by that wake until the wake ends (r10846: the park's entry, its session on
   // it): EVERY look of the chain leaves them to it and looks again in 30 s — not only the one at a lift: that wake's claim is given back while it
@@ -575,7 +585,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
    *  confirm may never come, and a press comes back for nothing.
    *  `cid`: what its conversation is called now, not the id it was claimed under (row B-8893) */
   function handOverEnded(cid, r, passed = [], since = 0) {   // `since`: when it was claimed
-    if (r && r.code === 'spend_refused' && SA.hasLift(r) && !SA.isCapWhy(r.why)) capSoon(cid); else capOver(cid, !!(r && r.ok));   // row B-8c64: held for a moment by something else, the turn before it on its account: it goes at that lift, and what the park holds with it, in one turn
+    if (r && r.code === 'spend_refused' && SA.hasLift(r) && !SA.isPacketWhy(r.why)) capSoon(cid); else capOver(cid, !!(r && r.ok));   // row B-8c64: held for a moment by something else, the turn before it on its account: it goes at that lift, and what the park holds with it, in one turn
     const q = armedHeld.get(cid), was = { ...q };
     if (!q) return;
     const ends = !!r && (r.ok || r.cameBack || r.unanswered === true || r.threw), left = ends ? passed.filter((e) => owes(q, e)) : [];
@@ -646,7 +656,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
         if (n >= WAKE_MISS_MAX) { log.log?.(`[stash] ${cid}: ${n} looks in a row could not hand the waiting notices over (the last: ${r.code}) — not tried again by itself; they ride its next prompt`); quiet(cid, 'refused'); return; }
       }
       if (r && (r.code === 'unreachable' || r.code === 'in_flight')) { next = [step + 1, null]; return; }
-      if (r && r.code === 'spend_refused' && SA.hasLift(r)) { log.log?.(`[stash] ${cid}: the notices waiting for the conversation were not handed over — ${SA.isCapWhy(r.why) ? 'the limit for turns nobody typed is used up' : 'the spend gate could not judge'} (${r.why}); asked again once when that hold lifts, unless its next prompt takes them first`); leave(cid, passed); quietUntilLift(cid, r.why, r.places); return; }   // what it passed by is looked for at the lift too: the notice it was asked for may be gone by then
+      if (r && r.code === 'spend_refused' && SA.hasLift(r)) { log.log?.(`[stash] ${cid}: the notices waiting for the conversation were not handed over — ${SA.isCapWhy(r.why) ? 'the limit for turns nobody typed is used up' : SA.isHoldWhy(r.why) ? 'it is on hold in its team' : 'the spend gate could not judge'} (${r.why}); asked again once when that hold lifts, unless its next prompt takes them first`); leave(cid, passed); quietUntilLift(cid, r.why, r.places); return; }   // what it passed by is looked for at the lift too: the notice it was asked for may be gone by then
       log.log?.(`[stash] ${cid}: the notices waiting for the conversation were not handed over — ${(r && r.code) || 'unknown'}: ${(r && r.error) || ''} (they ride its next prompt; nothing retries them until something changes)`);
       quiet(cid, 'refused');
     } finally {
@@ -1403,7 +1413,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       if (d && typeof d.stashFor === 'function') {
         // r3772 (must 1): the same frame for the same hand-over already kept (a Stop AND a queue removal both report it) — handled, kept once
         try { if (typeof d.stashPeek === 'function' && d.stashPeek(cid).some((x) => x && x.about && x.about.handover === m[1] && String(x.text || '').trim() === echoed.trim())) { log.log?.(`[stash] ${cid}: hand-over ${m[1]}'s frame echoed again while the memory is held — already kept, kept once`); return 1; } } catch { /* the peek is a belt: a failed one keeps the frame again, judged at the lift */ }
-        let st = null; try { st = d.stashFor(cid, { source: 'agent', kind: (meta && meta.kind) || null, fromName: (meta && typeof meta.fromName === 'string' && meta.fromName) || FROM_NAME, text: echoed, about: { handover: m[1], ...(over ? { sha: over.sha } : {}) }, ...(meta && meta.maybe === true ? { held: { kind: 'not-reachable', maybeDelivered: true, unanswered: true } } : meta && meta.held ? { held: meta.held } : {}) }); }   // r3772 (should): the wrapper's own sender label, as the release's re-stash
+        let st = null; try { st = d.stashFor(cid, { source: 'agent', kind: (meta && meta.kind) || null, fromName: (meta && typeof meta.fromName === 'string' && meta.fromName) || FROM_NAME, text: echoed, lift: (meta && meta.lift) || null, about: { handover: m[1], ...(over ? { sha: over.sha } : {}) }, ...(meta && meta.maybe === true ? { held: { kind: 'not-reachable', maybeDelivered: true, unanswered: true } } : meta && meta.held ? { held: meta.held } : {}) }); }   // r3772 (should): the wrapper's own sender label, as the release's re-stash
         catch (e) { log.warn?.(`[stash] ${cid}: a frame naming hand-over ${m[1]} could not be kept while the hand-over memory is held (${(e && e.message) || e}) — stashed as itself`); return 0; }
         log.log?.(`[stash] ${cid}: a frame names hand-over ${m[1]} while the memory of delivered hand-overs cannot be read — kept as itself, not handed out, until it reads${st && st.stored === false ? ` — in memory only, not on disk yet (${st.why || 'the list did not land it'})` : ''}`);   // U5 (r6989): what stashFor answered
         return 1;
@@ -1437,6 +1447,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       for (const e of rec.msg) e.held = { kind: 'not-reachable', ...(e.held || {}), maybeDelivered: true, unanswered: true };
       if (jm && typeof jm.noteUnanswered === 'function') jm.noteUnanswered(rec.cid, rec.jobs); else for (const n of rec.jobs) n.held = { kind: 'not-running', ...(n.held || {}), maybeDelivered: true, unanswered: true };
     }
+    const its = [...rec.msg, ...rec.jobs], lift = (meta && meta.lift && meta.lift.why && meta.lift) || null; if (lift) for (const e of rec.msg) e.owes = { why: String(lift.why), places: lift.places || null };   // its team holds the conversation: as stashFor marks one of its own (a start of the hub reads it; a job's notice is asked about by the start itself)
     if (meta && meta.letIn) for (const e of [...rec.msg, ...rec.jobs]) e.letIn = String(meta.letIn);   // row B-60a0 (r19549): their frame went to that machine, so its list has let them in: letInOf
     rec.restored = rec.msg.length + rec.jobs.length || -1;
     if (toList) rec.msgOwed = true;
@@ -1458,6 +1469,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     else { log.warn?.(`[stash] ${cid}: hand-over ${m[1]} — its messages are back, its job notifications could not be put back now (${(jobsThrew && jobsThrew.message) || jobsThrew}): owed, put back on the jobs store's road`); schedule(() => { try { putBackHeld(0, new Set([rec])); } catch (e2) { log.warn?.(`[stash] ${cid}: the owed job notifications of hand-over ${m[1]} wait for the next start (${(e2 && e2.message) || e2})`); } }, 0); }
     persistDelivered();
     log.log?.(`[stash] ${cid}: hand-over ${m[1]} came back undelivered — ${k} entr${k === 1 ? 'y' : 'ies'} restored, each as itself`);
+    if (k > 0 && lift) comesBackHeld(cid, lift, Math.max(...its.map(tsOf)));
     changed();
     // nothing to restore (the cap evicted every original while the post was on its way): the FIRST echo answers 0 so
     // the caller keeps the frame as one notice rather than dropping it; a second echo is handled (-1)
@@ -1572,7 +1584,8 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     if (n) log.log?.(`[stash] ${gone ? 'what waited for a conversation went on with it' : 'the list of waiting messages read again'}: ${n} older refresh note${n === 1 ? '' : 's'} taken out — the newest of each conversation stays`);
     return n;
   }
-  { const d0 = getDeliver(); if (d0 && typeof d0.onStashLift === 'function') d0.onStashLift(() => { takeOutDelivered(); keepNewestRefresh(); }); }
+  { const d0 = getDeliver(); if (d0 && typeof d0.onStashLift === 'function') d0.onStashLift(() => { takeOutDelivered(); keepNewestRefresh(); owedFromDisk(); }); }
+  owedFromDisk();
   function refreshLive(note, { others = [] } = {}) {
     if (closed) return { ok: false, code: 'restarting', error: 'the server is restarting — nothing was queued' };
     const d = getDeliver();

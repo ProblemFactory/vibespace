@@ -231,7 +231,7 @@ export function itemView(item, ctx = {}) {
   // lane browser-unresponsive: a hung browser's ONE item carries its way out — Restart, first (the profile's id only)
   const restartAsk = !resolved && i.action && i.action.type === 'browser-restart' && i.action.profileId ? { profileId: String(i.action.profileId) } : null;
   // a row that DECLARES its buttons (foryou-actions buttonsOf — lane queued-is-not-woke's messages-waiting: Open the conversation), first
-  const rowBtns = !resolved && i.action && typeof ctx.buttonsOf === 'function' ? ctx.buttonsOf(i.action.type) : null;   // the caller hands the registry's reader in (this file imports nothing)
+  const rowBtns = !resolved && i.action && typeof ctx.buttonsOf === 'function' ? ctx.buttonsOf(i.action.type, i.action) : null;   // the caller hands the registry's reader in (this file imports nothing)
   // B-0b8c (lane browser-probe-transient): the browser version could not be read — Check again (one probe now), first
   // …and (lane cli-self-measure) a held Claude Code's check failed / could not run / was stopped — Check again (the hub's own check once more): ONE verb family
   // …and (B-5ce7) a parked mount — Reconnect (its row names the verb), the same family

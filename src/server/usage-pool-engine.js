@@ -5012,6 +5012,7 @@ const restartLineKeys = () => ({   // lazy: create()'s i18nKey marker is declare
   waitsOverage: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: {target} is billing paid overage, and «Allow unattended turns while an account bills paid overage» is off.'),
   waitsCannotServe: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: {target} cannot take a turn now.'),
   waitsPool: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: the pool waits by its own setting («When no account with quota left can take the work»).'),
+  waitsHeld: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: it is on hold in its team, and nothing starts there until that ends.'),
   waitsRead: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: what {target} bills cannot be read yet.'),
   waitsOther: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: the spending ceiling refused it.'),
   waitsLine: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: another restart is in line.'),
@@ -5072,8 +5073,8 @@ function pinLands(poolId, t, s, now = Date.now()) {
 }
 const poolStands = (poolId) => (accounts.get(poolId) || {}).type === 'pooled';   // a pool a person removed asks and makes no restart: its conversations keep working as they are
 // each refusal code of the ceiling → its own wait words (never an English reason inside another language's sentence)
-const RESTART_WAIT_OF = Object.freeze({ 'hour-cap': 'waitsHour', 'day-cap': 'waitsDay', 'instance-cap': 'waitsDay', 'overage-in-use': 'waitsOverage', 'identity-cannot-serve': 'waitsCannotServe', 'spend-control-reached': 'waitsCannotServe', 'pool-waits': 'waitsPool', 'reading-unread': 'waitsRead' });
-const refusesAccount = (av) => !!av && av.why !== 'instance-cap' && !!RESTART_WAIT_OF[av.why];   // B-3fc9: a refusal of THIS account, which another could pass: never one of the whole instance's, nor of its ledger's
+const RESTART_WAIT_OF = Object.freeze({ 'hour-cap': 'waitsHour', 'day-cap': 'waitsDay', 'instance-cap': 'waitsDay', 'overage-in-use': 'waitsOverage', 'identity-cannot-serve': 'waitsCannotServe', 'spend-control-reached': 'waitsCannotServe', 'pool-waits': 'waitsPool', 'reading-unread': 'waitsRead', 'on-hold': 'waitsHeld' });
+const refusesAccount = (av) => !!av && av.why !== 'instance-cap' && av.why !== 'on-hold' && !!RESTART_WAIT_OF[av.why];   // B-3fc9: a refusal of THIS account, which another could pass: never one of the whole instance's, nor of its ledger's, nor of the conversation's own hold in its team
 // THE DOOR's OWN LINE (主开发 r5810 / r5913): a wait put into the live conversation (its card, held for a page that opens it later) and the
 // hub's notice in the page's language — ONCE per episode (a new episode is a new key); a restart OWED to the resumed conversation (said
 // only by the process the restart started, with its notice then: feedOwedCrossLine); nothing goes to For you.
@@ -12948,6 +12949,7 @@ async function boundMoveByPool(b, session, conv, to, w, now = Date.now(), basis 
       return d && d.by === 'pool' ? d.done : null;
     }
   }
+  if (av && !av.ok && av.why === 'on-hold') { console.log(`[pool] bound-move ${b.pid}/${sid}: it is on hold in its team — it stays where it is, and nobody is asked; its next turn decides`); return null; }   // (its lead put it off: a question about where it goes on is none now)
   if (!av || !av.ok) {
     console.log(`[pool] bound-move ${b.pid}/${sid}: the pool's own move to ${journalWordOf(to)} waits — ${(av && av.why) || 'refused'}; the owner is asked instead`);
     fileBoundMoveAsk(b, session, conv, to, w, now, basis);

@@ -95,7 +95,8 @@ function create({ seams, accounts, programName = (a) => a, clock = () => Date.no
       for (const lane of lanes.keys()) { const w = { id: x.id, out: !!x.out, stands: x.weeks.flat().find((y) => y.lane === lane) || null, readings: ROOM.readingsOf(kept || [], lane), size: ROOM.sizeOf(rate[lane === ROOM.PLAN ? 'sevenDay' : lane]), ...(why ? { kept: why } : {}) }; mine.set(lane, w); curves.set(w, ROOM.curveFor(w, now)); }
       for (const [lane, w] of mine) w.with = [...lanes.get(lane).models].filter((i) => (x.weeks[i] || []).some((y) => y.lane === lane)).map((i) => x.weeks[i].filter((y) => y.lane !== lane).map((y) => mine.get(y.lane)));
     }
-    const named = (w, k) => (w[k] ? { [k]: w[k].map(word) } : {}), whose = new Map(r.team.flatMap((m) => m.cids.map((c) => [c, m.key]))), idle = new Set(r.team.filter((m) => !m.s).map((m) => m.key)); let weeks = [], users = new Map();
+    const named = (w, k) => (w[k] ? { [k]: w[k].map(word) } : {}), whose = new Map(r.team.flatMap((m) => m.cids.map((c) => [c, m.key]))), idle = new Set(r.team.filter((m) => !m.s || m.held).map((m) => m.key));   // (one that is on hold uses nothing either, though it runs)
+    let weeks = [], users = new Map();
     for (const L of lanes.values()) {
       await breath(); let w = { ...ROOM.weekOf(of.map((mine) => mine.get(L.lane)), { now, curves }), lane: L.lane, name: L.name, on: [...L.on] };
       if (!ends && w.known === true && w.on.some((k) => !stands(k))) try { const u = await usersOf(E, ids, w, { whose, idle, now, inTime }); w = u.week; users.set(L.lane, u); } catch (e) { log(`who used what could not be read (${(e && e.code) || (e && e.name) || 'an error'})`); if (idle.size) w = { ...w, stoppedIn: true }; }

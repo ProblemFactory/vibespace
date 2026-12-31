@@ -369,7 +369,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     if (T && T.stopped) return { ok: false, code: 'stopped_first', i18n: { key: 'This was stopped before it went out.', params: {} }, error: 'this was stopped before it went out: it was not sent' };   // (nobody is named: whoever leads a team may stop a member too)
     const human = origin !== 'dispatch' && !handing;   // lane worker-dispatch: an agent's dispatch typing `/compact` is not the owner
     if (human) session._userInputAt = Date.now();   // the owner's own turn (§22 D2: the next-turn reports ride it as they ride any turn)
-    else session._machineInputAt = Date.now();      // a machine turn: the next-turn group reports ride it under the echo guard's words
+    if (!human) session._machineInputAt = Date.now();      // a machine turn: the next-turn group reports ride it under the echo guard's words
     if (human && session._agentdSession && !session._dialDeviceId) session._agentPressAt = Date.now();   // row B-0577: …and a press for its own way to a machine reached by SSH, whose agent may have to be started for it
     const adapter = adapterRegistry.get(session.backend);
     if (!adapter) return { ok: false, code: 'send_failed', error: `no adapter for backend "${session.backend}"` };
@@ -472,6 +472,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     // write (the fallback's cancel ahead of every refusal past the fence too) and none put back: the hub and every window showed a
     // turn that never began until the conversation's next turn ended, it exited, or a window's attach healed the flag
     // New input means prior interrupt succeeded (or user proceeded) — cancel any pending SIGINT fallback to avoid killing mid-stream
+    if (human) require('./member-holds.js').wrote(session);   // whoever is on hold in its team is so no more: the user wrote to it. Behind the write, for words that were refused ended nothing
     if (human) dropStop(session);   // a Stop that still waits for a connection would stop the turn of these very words (主开发 r15374)
     if (session._interruptTimer) {
       clearTimeout(session._interruptTimer);

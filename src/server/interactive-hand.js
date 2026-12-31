@@ -164,6 +164,7 @@ async function done(session, what, data, back, rowsOf) {
 async function asked(session, what, data, back, { shut, I, runs, way, rowsOf }) {
   const r = shut ? no(shut) : !runs ? no(I ? 'ended' : 'no-screen') : await what(session, I, data, back, way, rowsOf).catch((e) => { console.error('[interactive] an act was not done:', (e && (e.code || e.name)) || 'an error'); return no('no-answer'); });
   if (r.ok && data.act !== 'whole') session._userInputAt = Date.now();   // (a person works in this conversation, as its keys say it)
+  if (r.ok && data.act === 'say') require('./member-holds.js').wrote(session);   // …and only words end its hold in a team: a Stop, a word taken back or a page turned bring nothing in
   return !r.ok && data.act === 'say' && session ? { ...r, ...laid(back, data.texts) } : r;
 }
 

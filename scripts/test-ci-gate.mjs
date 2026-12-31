@@ -1742,12 +1742,13 @@ console.log('\n§2j a suite reads no history master does not have');
         if (c.status === 0) memo.set(sha, run(['merge-base', '--is-ancestor', c.stdout.trim(), 'HEAD']).status === 0 ? 'on' : 'off');
         else if ((run(['rev-parse', '--disambiguate=' + sha]).stdout || '').trim().split('\n').filter(Boolean).length > 1) memo.set(sha, 'ambiguous');
         else {
-          // B-1388: a BLOB or TREE sha is on master when master's history holds it (a commit of HEAD's that adds or drops it).
+          // B-1388: a BLOB or TREE sha is on master when master's history holds it (a commit of HEAD's that adds or drops it; `-m`: a merge too,
+          // whose tree of a folder both sides changed is in no other commit).
           // COST: for one OFF master the walk diffs every commit of HEAD's history before it answers «off» (seconds on this tree,
           // inside this fast part); no read takes this road today (each resolves as a commit; the plants are found early). The
           // day one does, cap the walk here — never drop the check.
           const o = run(['rev-parse', '--verify', '--quiet', sha + '^{object}']), t = o.status === 0 ? (run(['cat-file', '-t', o.stdout.trim()]).stdout || '').trim() : '';
-          memo.set(sha, (t === 'blob' || t === 'tree') && (run(['log', '-1', '--format=%H', '--find-object=' + o.stdout.trim(), 'HEAD']).stdout || '').trim() ? 'on' : 'off');
+          memo.set(sha, (t === 'blob' || t === 'tree') && (run(['log', '-1', '-m', '--format=%H', '--find-object=' + o.stdout.trim(), 'HEAD']).stdout || '').trim() ? 'on' : 'off');
         }
       }
       return memo.get(sha);

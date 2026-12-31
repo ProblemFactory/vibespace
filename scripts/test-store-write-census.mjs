@@ -1701,6 +1701,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/server/search-index.js", "{ hits: r.hits, groups: r.groups, total: r.total, ", 1, "other"],
           ["src/server/spend-guard.js", "{ ok: false, why: list.length ? (nmU ? 'no-member'", 1, "other"],
           ["src/server/spend-guard.js", "{ reason, groups: [...byKey.values()], state, limi", 2, "other"],
+          ["src/server/spend-guard.js", "{ ...v, n: list.length, groups: [v] }", 1, "other"],   // a batch refused for a hold: `groups` are the refusals of one answer, never Task Groups
           ["src/server/task-groups-wiring.js", "{ resources: [], groups: new Set() }", 1, "named"],   // row B-96a4: a delete's batch for one signal — the DELETED groups' ids beside the resources they left, never a caller
           ["src/server/team-acts.js", "{ ...caller, groups: [w.T], teamTitle: w.raw.title", 1, "afterHold"],   // row B-5418: the act of whoever may in its team, handed to the verbs: `where` has answered the hold by its name before, and the one group is that team
           ["src/server/team-gives.js", "{ conversationKeys: [], groupIds: [], inheritedGro", 1, "other"],   // row B-5418: the one who was named is of the team no more, so nobody is asked about; a member's facts are the one builder's (team-facts.js), which throws while they are not read

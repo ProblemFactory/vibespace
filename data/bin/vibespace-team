@@ -3,7 +3,7 @@
 // member does more without asking than its lead may (src/routes/team-agent.js, src/server/team-acts.js). A refusal names what is open instead.
 //   vibespace-team show [<member>]                         who is here, what each is for and does, what the person allows
 //   vibespace-team open "<name>" --for "<one line>" …      a new member; --say "<text>" sends it its first task
-//   vibespace-team set | stop | resume | archive <member> …
+//   vibespace-team set | hold | stop | resume | archive <member> …
 //   vibespace-team give | take <member> <what>            lets it use what you may use, and takes that back
 //   vibespace-team give | take <member> manage:<right>    lets it do that to others of the team, and takes that back
 //   vibespace-team report team | user | <group> "<text>"   something for the person, said where the person reads
@@ -27,7 +27,10 @@ const USAGE = `usage: this conversation's team (the person says who leads it; vi
   vibespace-team set <member> --context all | none | <row>[,<row>]   what it is told automatically of the team's material: all of it, nothing, or these rows
         of the Context table (vibespace-team show names them)
   vibespace-team stop <member> [--turn] [--force]     ends its program, and it can be brought back; --turn: only the turn that runs; --force: though it works, or nobody can tell
-  vibespace-team resume <member>
+  vibespace-team hold <member> --why "<why>" [--until reset | <time> | resume]
+        it finishes its turn and starts nothing by itself until then: what comes for it is kept and goes in as that ends. The user's own words go in at once, and end it
+        reset: when its account's week begins anew · <time>: 22:00, 90m, 6h, 3d, or a moment · resume (or no --until): until you lift it
+  vibespace-team resume <member>                      brings it back, and ends its hold
   vibespace-team archive <member> [--force]           ends it and puts it away
   vibespace-team give <member> <what>                 lets it use what you may use yourself: nobody is asked, and it goes when you lose it
   vibespace-team give <member> --sharing              it may let others use what it has again
@@ -35,7 +38,7 @@ const USAGE = `usage: this conversation's team (the person says who leads it; vi
   vibespace-team take <member> --no-sharing           it lets nobody else use what it has
   vibespace-team give <member> manage:<right>[,<right>] --over team | own | <member>[,<member>] [--pass]
         it may do that here from now on: to the whole team, to whom it opens itself (own), or to those you name; --pass: it may pass that on
-        the rights: open (open members) · end (stop, resume, archive) · set (model, effort, mode) · words (its name and what it is for) · give (rights to use a thing)
+        the rights: open (open members) · end (stop, hold, resume, archive) · set (model, effort, mode) · words (its name and what it is for) · give (rights to use a thing)
         · context (what it is told automatically) · counts (who writes to whom) · report (speak first to the user); open and report need no --over
   vibespace-team take <member> manage[:<right>…] [--over own | <member>…] [--pass]   takes it back, or over some alone, or only that it may be passed on
   vibespace-team room [--json]                        what the accounts you and your members run on have left, how much a day is used and how much would last. It asks nobody and costs nothing
@@ -53,6 +56,7 @@ const VERBS = Object.freeze({
   open: { words: ['name'], need: 1, flags: { for: 'text', say: 'text', 'say-file': 'file', cwd: 'text', agent: 'text', model: 'text', effort: 'text', mode: 'text', account: 'text' } },
   set: { words: ['member'], need: 1, flags: { for: 'text', name: 'text', model: 'text', effort: 'text', mode: 'text', context: 'text' } },
   stop: { words: ['member'], need: 1, flags: { turn: 'yes', force: 'yes' } },
+  hold: { words: ['member'], need: 1, flags: { until: 'text', why: 'text' } },
   resume: { words: ['member'], need: 1, flags: {} },
   archive: { words: ['member'], need: 1, flags: { force: 'yes' } },
   give: { words: ['member', 'what'], need: 1, flags: { sharing: 'yes', over: 'text', pass: 'yes' } },
@@ -99,7 +103,7 @@ function showWords(r) {
   out.push(`you: ${r.you && r.you.role === 'lead' ? 'its lead' : 'a member'}${!may.length ? ', with no right over the others: ask its lead' : r.you.role === 'lead' ? '. You may open members, and do with every member all that this command can' : `. You may ${mayWords(may, { names: called, all: others((list(r.members).find((m) => m.you) || {}).key) })}`}`);
   out.push('the person allows:', ...list(t.limits).map((l) => `  ${l}`), '');
   for (const m of list(r.members)) {
-    out.push(`${m.role === 'lead' ? '*' : '-'} "${m.name}" (${m.key})${m.you ? ', this conversation' : ''}: ${said(m.role === 'lead' ? 'leads' : null, m.state, m.goneOn ? `went on as ${m.goneOn}` : null)}`);
+    out.push(`${m.role === 'lead' ? '*' : '-'} "${m.name}" (${m.key})${m.you ? ', this conversation' : ''}: ${said(m.role === 'lead' ? 'leads' : null, m.state, m.held ? `ON HOLD ${m.held.until ? `until ${m.held.until.said}` : 'until it is lifted'} (${m.held.why})` : null, m.goneOn ? `went on as ${m.goneOn}` : null)}`);
     if (m.for) out.push(`    for: ${m.for}`);
     if (m.told) out.push(`    ${toldWords(m.told)}`);
     if (list(m.may).length && !m.you) out.push(`    may: ${mayWords(m.may, { names: called, all: others(m.key) })}`);
@@ -136,7 +140,9 @@ const doneWords = {
   open: (r) => `opened "${r.name}" (${r.sessionKey || 'no id yet'}): ${said(r.agent, r.model || 'the model of the settings', r.effort && `effort ${r.effort}${r.effortPicked ? ' (the most the person allows)' : ''}`, `mode ${r.mode}${r.modePicked ? ' (the widest that fits under its lead)' : ''}`, r.cwd)}`,
   set: (r) => `${r.target}: ${['name', 'for', 'model', 'effort', 'mode'].filter((k) => r[k]).map((k) => `${k} ${k === 'mode' && r.next ? `${r[k]} from its next start on` : k === 'mode' && r.waits ? `${r[k]}, which its program has not taken yet (vibespace-team show says in which it runs)` : r[k]}`).concat(r.context ? [`${toldWords(r.context)}, from its next turn on`] : []).join('; ')}`,
   stop: (r) => (r.turn ? `the turn of ${r.target} was told to stop; it goes on running` : `stopped ${r.target}: vibespace-team resume brings it back`),
-  resume: (r) => (r.already ? `${r.sessionKey} runs already` : r.queued ? `it waits in the line of resumes${Number.isFinite(r.position) ? `, at place ${r.position}` : ''}: vibespace-team show says when it runs` : `brought back ${r.sessionKey || r.target || ''}. It waits for a message: vibespace-msg send <its id> "…" --wake`),
+  hold: (r) => [`${r.target} is on hold ${r.until ? `until ${r.until.said}${r.how === 'reset' ? ', when its account begins anew' : ''}` : 'until vibespace-team resume lifts it'}${r.again ? ' (it was already: this is what holds now)' : ''}. ${r.runs ? 'It finishes the turn it is in; then' : 'It does not run now;'} nothing starts there by itself, and what comes for it is kept.`,
+    r.alone ? 'Its program is not told: a timer, a goal or a helper of its own may still start a turn there. vibespace-team stop ends that; it stays on hold.' : null].filter(Boolean).join('\n'),
+  resume: (r) => (r.lifted ? 'its hold is over; ' : '') + (r.already ? `${r.sessionKey} runs already` : r.queued ? `it waits in the line of resumes${Number.isFinite(r.position) ? `, at place ${r.position}` : ''}: vibespace-team show says when it runs` : `brought back ${r.sessionKey || r.target || ''}. It waits for a message: vibespace-msg send <its id> "…" --wake`),
   archive: (r) => `archived ${r.sessionKey || r.target || ''}`,
   give: (r) => (r.manage ? givenWords(r) : r.sharing ? `${r.name} may let others use what it has${r.already ? ' already' : ' again'}` : [r.lifted ? `${r.name}: ${r.what} is not kept from it any more` : null, r.why ? `you did not share it yourself: ${r.why}` : r.already ? `${r.name} may use ${r.what} already: ${fromWords(r.from)}` : `${r.name} may use ${r.what} from now on, as you do${r.less ? ' but for Full trust: what is sensitive still asks the user' : ''}; when you lose it, so does ${r.name}. Tell it: vibespace-msg send ${idOf(r.member)} "…"`].filter(Boolean).join('\n  ')),
   take: (r) => (r.manage ? takenWords(r) : r.sharing === false ? `${r.name} lets nobody else use what it has${r.already ? ': that was said before' : ` from now on, and what it had shared is gone for the others${goneWith(r)}`}` : `${r.not ? `${r.what} is not for ${r.name}${r.already ? ': that was said before' : ', whoever gives it'}` : `${r.name}: ${r.what} is taken back (${list(r.took).map((k) => `shared by ${k.name}`).join(', ')})`}${r.still === null ? '\n  whether it may use it all the same cannot be told now' : list(r.still).length ? `\n  IT MAY USE IT ALL THE SAME: ${fromWords(r.still)}${r.not ? '. What the user gave it by name only the user takes' : ''}` : ''}${r.raw ? `\n  IT HAS THE RAW API OF THAT ACCOUNT, which reaches every chat of it, this one too: ${r.raw}` : ''}${goneWith(r)}`),
@@ -165,8 +171,8 @@ function roomWords(r) {
   const out = [[none ? (dead.every((x) => x.state === 'limit') ? 'AT ITS LIMIT FOR SOME HOURS' : 'NO ROOM') : dead.length ? `${dead.length} OF ${full.length} ACCOUNTS CANNOT SERVE` : null, stuck.length ? `NO ROOM FOR ${stuck.join(', ')}` : null, top ? HEAD[top.state] : null, r.decides ? (r.decides.you ? 'you decide' : `${q(r.decides.name)} decides`) : 'nobody leads this team now'].filter(Boolean).join(' · ')];
   const left = (w) => ('had' in w ? `a new week began and nothing was read of it since (before it ${n(w.had)} points left, read ${ago(w.read)})` : w.left === null ? 'what is left is not known' : `${n(w.left)} points left${w.limit ? `, at its limit since ${w.limit.said}` : ''}`);
   const goes = (w) => { const by = Math.round(w.whole) - Math.round(w.stopped || 0) - Math.round(w.lasts); return Math.max(1, by > 0 && Math.abs(by - w.must) <= 1 ? by : Math.round(w.must)); };   // (the difference of the figures that stand before it, where that is it)
-  const pace = (w) => (w.known !== true ? PACE_UNKNOWN[w.known] || 'how much a day is not known' : [`used a day about ${n(w.used)}${w.tight && Math.round(w.whole) > Math.round(w.used) ? `, ${n(w.whole)} with its busiest hour` : ''}${w.stopped ? `, about ${n(w.stopped)} of it by those who are stopped now` : ''}`, `would last ${w.lasts === null || w.lasts >= 100 ? 'more than 100' : `about ${n(w.lasts)}`}`, w.tight ? `about ${goes(w)} a day must go` : w.once ? 'too much by the last reading alone: look again after the next one' : just(w) ? 'just about enough' : w.stopped ? 'enough now' : 'enough'].join(' · '));
-  const beside = (m) => [m.asks && 'a question to the user is open', m.goesOn && 'goes on by itself', m.user && `the user began its last turn ${ago(m.user)}`, m.stopped && 'stopped'].filter(Boolean).map((t) => `, ${t}`).join('');
+  const pace = (w) => (w.known !== true ? PACE_UNKNOWN[w.known] || 'how much a day is not known' : [`used a day about ${n(w.used)}${w.tight && Math.round(w.whole) > Math.round(w.used) ? `, ${n(w.whole)} with its busiest hour` : ''}${w.stopped ? `, about ${n(w.stopped)} of it by those who are stopped or on hold now` : ''}`, `would last ${w.lasts === null || w.lasts >= 100 ? 'more than 100' : `about ${n(w.lasts)}`}`, w.tight ? `about ${goes(w)} a day must go` : w.once ? 'too much by the last reading alone: look again after the next one' : just(w) ? 'just about enough' : w.stopped ? 'enough now' : 'enough'].join(' · '));
+  const beside = (m) => [m.asks && 'a question to the user is open', m.goesOn && 'goes on by itself', m.user && `the user began its last turn ${ago(m.user)}`, m.stopped && 'stopped', m.held && 'on hold'].filter(Boolean).map((t) => `, ${t}`).join('');
   for (const x of rows) {
     if (x.yours) { out.push(`  ${x.serves === null ? 'whether the account you run on can serve is not known: nothing was read of it' : `the account you run on ${x.serves ? `can serve${x.paid ? ', billed by use: its own week is used up' : ''}` : x.model ? `cannot serve your model${x.until ? ` until ${x.until.said}` : ' now'}` : x.until ? `is at its limit until ${x.until.said}` : 'cannot serve now'}`}`); continue; }
     const [w, ...more] = list(x.weeks), add = (t) => out.push(`     ${t}`), ends = stands(x) || x.state === 'paid', alone = !x.pool && list(x.out)[0], names = [...list(x.members).map((m) => `${m.you ? 'you' : q(m.name)}${beside(m)}`), x.others && `${x.others} more of the team`].filter(Boolean).join(' · ');
@@ -203,7 +209,7 @@ function sayWords(r) {
 /** THE WHOLE RUN. `call(method, route, body, opts)` → { ok, data } | { ok: false, unanswered } ; → the exit code */
 async function run(argv, { call, out, err, read, there }) {
   const c = parse(argv, { ...(read ? { read } : {}), ...(there ? { there } : {}) }); if (c.help) { out(USAGE); return argv.length ? 0 : 1; } if (c.error) { err(`${TOOL}: ${c.error}; nothing was sent\n${USAGE}`); return 2; }
-  const slow = ['open', 'resume', 'stop', 'archive'].includes(c.verb), r = await call('POST', `/api/agent/team/${c.verb}`, c.args, slow ? { cls: 'wake' } : ['history', 'uses', 'room'].includes(c.verb) ? { cls: 'read', ms: 30000 } : {});
+  const slow = ['open', 'resume', 'stop', 'hold', 'archive'].includes(c.verb), r = await call('POST', `/api/agent/team/${c.verb}`, c.args, slow ? { cls: 'wake' } : ['history', 'uses', 'room'].includes(c.verb) ? { cls: 'read', ms: 30000 } : {});
   if (r.unanswered) { err(`${TOOL}: the hub did not answer (${r.unanswered}); ${['show', 'history', 'uses', 'room'].includes(c.verb) ? 'ask again' : c.verb === 'report' ? 'whether it was said is not known: look with vibespace-msg read <the group> before you say it again' : 'whether it was done is not known: look with vibespace-team show before you ask again'}`); return r.expired ? 124 : 3; }
   const d = r.data || {}; if (!d.ok) { err(`${TOOL}: refused [${d.code || 'failed'}]: ${d.error || 'no reason was given'}${d.did ? `\n  done before that: ${Object.entries(d.did).map(([k, v]) => `${k} ${v}`).join('; ')}` : ''}`); return 1; }
   if (['show', 'history', 'uses', 'room'].includes(c.verb)) { out(c.json ? JSON.stringify(d, null, 2) : { show: showWords, history: historyWords, uses: useWords, room: roomWords }[c.verb](d)); return 0; }

@@ -67,7 +67,7 @@ function noteJumpRecords(session, id, msg, deliverRef, { refreshPids = () => req
     if (msg.ok === false && msg.text) {
       let ours = false;   // a frame the ladder holds is stashed BY the ladder (with the ref its drain answers) — never twice
       if (!msg.mode || msg.mode === 'undelivered') { try { if (qcid) ours = deliverRef?.noteHandedBack?.(qcid, String(msg.text), msg.reason || null, msg.maybe === true, msg.mode === 'undelivered') === true; } catch (e) { console.warn(`[deliver] ${id}: hand-back note failed: ${e.message}`); } }
-      if (!ours && msg.maybe !== true) { try { if (qcid) deliverRef?.stashFor?.(qcid, { source: 'agent', kind: msg.peerKind || null, fromName: msg.fromName || null, text: String(msg.text) }); } catch (e) { console.warn(`[deliver] ${id}: re-stash failed: ${e.message}`); } }
+      if (!ours && msg.maybe !== true) { try { if (qcid) deliverRef?.stashFor?.(qcid, { source: 'agent', kind: msg.peerKind || null, fromName: msg.fromName || null, text: String(msg.text), lift: deliverRef.holdOwes?.(qcid) || null }); } catch (e) { console.warn(`[deliver] ${id}: re-stash failed: ${e.message}`); } }
     }
     try { if (qcid) deliverRef?.settleRpcDelivery?.(qcid, { ok: msg.ok !== false, mode: msg.mode || null, did: msg.jump && typeof msg.jump.did === 'string' ? msg.jump.did : null }); } catch (e) { console.warn(`[deliver] ${id}: spend settle failed: ${e.message}`); }   // r13989: told or not
   }
@@ -843,6 +843,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
         try {
           const msg = JSON.parse(line);
           parsed = true; parsedMsg = msg;
+          if (msg.type === 'webui_hold') { try { require('../conversation-ops.js').provide({}).holdWrappers?.said(id, session, msg); } catch { } }   // its wrapper's word of a hold (src/server/hold-wrappers.js)
           if (msg.type === CL.LINE) { feedLive(session, msg); sayWrites(msg); continue; }   // B-f955: no record: nobody below counts one
           // EVERY record shows its stamp to the stream clock FIRST (lane-hot-
           // switch): the live-fact consumers below ask the engine whether a
@@ -1705,7 +1706,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             }
             if (session._goal !== prevGoal) {
               broadcastToSession(session, id, { type: 'goal-updated', sessionId: id, goal: session._goal || null, goalStatus: session._goalStatus, goalElapsed: session._goalElapsed || 0,
-                statusMsg: a.met ? `Goal met: ${a.condition}` : (a.sentinel ? `Goal set: ${a.condition}` : null) });
+                statusMsg: a.met ? (a.sentinel ? 'Goal cleared' : `Goal met: ${a.condition}`) : (a.sentinel ? `Goal set: ${a.condition}` : null) });
             }
           }
 

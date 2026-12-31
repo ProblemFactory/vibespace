@@ -186,6 +186,7 @@ const BY_THE_LIST = {
   'server.js': [1, 'which group a reopened conversation is started into again: one it is on the list of'],
   'src/agent-routes.js': [1, 'how many conversations the group lists, told to a «Group manager»'],
   'src/server/jobs-wiring.js': [1, 'a stopped conversation as a reader of jobs: by its key alone; its folder and its start are not known there, so it is shown less, never more'],
+  'src/server/member-holds.js': [1, 'who of a team is on hold: who is in a team is on its list, and nobody is by a folder'],
   'src/server/migrations.js': [3, 'the one-shot repairs of the lists themselves'],
   'src/server/mounts-plugins-wiring.js': [1, 'which program a bare id belongs to: the name a list holds it by'],
   'src/server/team-acts.js': [3, 'whom a team has: its places, the ones it still owes among them, and in whose window the person picked the mode by hand. Who is in a team is on its list, and nobody is by a folder; one opened there and not on it yet is counted beside'],

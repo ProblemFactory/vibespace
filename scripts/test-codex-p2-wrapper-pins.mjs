@@ -19,8 +19,8 @@ const ok = (c, n, e) => { if (typeof n !== 'string') throw new TypeError('a leg\
 console.log('— the wrapper and normalizer pins (moved from test-codex-p2-wrapper.mjs)');
 // pins
 const wsrc = fs.readFileSync(path.join(REPO, 'data/bin/codex-chat-wrapper.js'), 'utf8');
-ok(/if \(meta\.threadId && meta\.activeTurnId\) \{[\s\S]{0,600}?await request\('thread\/queue\/add'/.test(wsrc), 'wrapper pin: chat-input queues on an active turn');
-ok(/noteQueued\(cid, \{ kind: 'user', msgId: msg\.msgId \|\| '' \}\);[\s\S]{0,200}?await request\('thread\/queue\/add'/.test(wsrc) && /noteQueued\(cid, \{ kind: 'user'[\s\S]{0,200}?noteRecordedUserCid\(cid\);/.test(wsrc), "wrapper pin: the item's identity is registered BEFORE the add (the queue/changed refresh can beat the reply) — and so is the fact that its bubble already exists");
+ok(/if \(meta\.threadId && meta\.activeTurnId\) \{[\s\S]{0,760}?await request\('thread\/queue\/add'/.test(wsrc), 'wrapper pin: chat-input queues on an active turn');
+ok(/noteQueued\(cid, \{ kind: 'user', msgId: msg\.msgId \|\| ''[^\n]*\}\);[^\n]*\n[\s\S]{0,200}?await request\('thread\/queue\/add'/.test(wsrc) && /noteQueued\(cid, \{ kind: 'user'[\s\S]{0,200}?noteRecordedUserCid\(cid\);/.test(wsrc), "wrapper pin: the item's identity is registered BEFORE the add (the queue/changed refresh can beat the reply) — and so is the fact that its bubble already exists");
 ok(!/request\('thread\/queue\/remove'/.test(wsrc) && /thread\/queue\/delete', \{ threadId: meta\.threadId, queuedSubmissionId/.test(wsrc), 'wrapper pin: removal is thread/queue/DELETE with queuedSubmissionId — 0.153.4 has no thread/queue/remove');
 ok(/await request\('turn\/steer'[\s\S]{0,300}expectedTurnId: meta\.activeTurnId/.test(wsrc), 'wrapper pin: every steer carries the ACTIVE turn id as its precondition');
 ok(/try \{ await clearQueueForStop\(\); \}[\s\S]{0,600}?if \(stopTurnId\) await interruptTurn\(stopTurnId\);/.test(wsrc) && /entry\.promise = request\('turn\/interrupt'/.test(wsrc), 'wrapper pin: Stop clears the queue BEFORE turn/interrupt (the app-server drains what is left when the turn ends), and a sweep that throws may not eat the interrupt');

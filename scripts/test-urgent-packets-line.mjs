@@ -80,7 +80,7 @@ await part('…and one that another turn holds for a moment', async () => {
     const due = X.guard.packetAt(X.cids[0]).at; await X.to(due - 1000); await X.say('an alarm next door', { urgent: true }, 1); await X.to(due + 2 * MIN); const behind = X.asked.some((q) => q.cid === X.cids[0] && q.why === 'picture-next'), mine = X.posts.filter((p) => p.to === X.cids[0]); X.dies();
     return { behind, n: mine.length, whole: mine.some((p) => /said while it did not run/.test(p.text) && /said while it runs/.test(p.text)) };
   };
-  const now = await both(), old = await both({ stash: copyOf('src/server/stash-handover.js', [['if (r && r.code === \'spend_refused\' && SA.hasLift(r) && !SA.isCapWhy(r.why)) capSoon(cid); else capOver(cid, !!(r && r.ok));', 'capOver(cid, !!(r && r.ok));'], ['if (next || (held && held.held && !isCap(held))) capSoon(cid); else capOver(cid, made);', 'if (next) capSoon(cid); else capOver(cid, made);']], 'any-refusal-ends-the-lift') });
+  const now = await both(), old = await both({ stash: copyOf('src/server/stash-handover.js', [['if (r && r.code === \'spend_refused\' && SA.hasLift(r) && !SA.isPacketWhy(r.why)) capSoon(cid); else capOver(cid, !!(r && r.ok));', 'capOver(cid, !!(r && r.ok));'], ['if (next || (held && held.held && !isCap(held))) capSoon(cid); else capOver(cid, made);', 'if (next) capSoon(cid); else capOver(cid, made);']], 'any-refusal-ends-the-lift') });
   ok(now.behind && now.n === 1 && now.whole, 'both go at that turn\'s end, in one turn', now); ok(old.behind && !old.whole, 'RED (any refusal ends its lift): each store goes for itself', old);
 });
 

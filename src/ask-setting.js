@@ -45,7 +45,7 @@ function parsePropose(spec) {
 
 /** `--until` → { ok, untilRel } (ms, from the PRESS) | { ok, untilAt } (epoch ms, a moment) | { ok, none } | refusal. `22:00` = the next
  *  22:00 in the given zone offset (minutes EAST of UTC, the hub's own when absent); an ISO moment is taken as written. */
-function parseUntil(spec, { now = Date.now(), tzOffsetMin = -new Date(now).getTimezoneOffset() } = {}) {
+function parseUntil(spec, { now = Date.now(), tzOffsetMin = -new Date(now).getTimezoneOffset(), least = MIN_MS, most = MAX_MS } = {}) {   // `least`, `most`: how far away it may be, for a reader with a rule and words of its own (src/server/team-hold.js)
   if (spec == null || spec === '') return { ok: true, none: true };
   const s = String(spec).trim();
   const rel = /^(\d+(?:\.\d+)?)\s*(m|min|h|hr|d)$/i.exec(s);
@@ -61,7 +61,7 @@ function parseUntil(spec, { now = Date.now(), tzOffsetMin = -new Date(now).getTi
   } else if (!Number.isNaN(Date.parse(s)) && /\d{4}-\d{2}-\d{2}/.test(s)) untilAt = Date.parse(s);
   else return { ok: false, code: 'until-bad', error: `--until ${s}: a time of day (22:00), a stretch (90m, 6h) or a moment (2026-11-15T22:00); nothing was filed` };
   const span = untilRel != null ? untilRel : untilAt - now;
-  if (!(span >= MIN_MS && span <= MAX_MS)) return { ok: false, code: 'until-range', error: `--until ${s}: «until» is 5 minutes to 48 hours away; longer is the row's own (Settings); nothing was filed` };
+  if (!(span >= least && span <= most)) return { ok: false, code: 'until-range', error: `--until ${s}: «until» is 5 minutes to 48 hours away; longer is the row's own (Settings); nothing was filed` };
   return untilRel != null ? { ok: true, untilRel } : { ok: true, untilAt };
 }
 
