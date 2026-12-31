@@ -38,6 +38,7 @@ vibespace-team stop <member> [--turn] [--force]
 vibespace-team hold <member> --why "<why>" [--until reset | <time> | resume]
 vibespace-team resume <member>
 vibespace-team archive <member> [--force]
+vibespace-team spent [<member>] [--since <time>] [--by task,account,model,day,starter] [--turns [--limit <n>]]
 vibespace-team show [<member>] --use [--json]
 vibespace-team give <member> (<what> | --sharing)
 vibespace-team take <member> (<what> [--not] | --no-sharing)
@@ -233,6 +234,25 @@ then. An account that is signed out, or whose subscription ended, only the user 
 is the opposite: every turn there costs the user money now, so give no new piece before the user said that it shall go on.
 
 More room is the user's to give: `vibespace-ask`, with what is short, until when, and what has to wait without it.
+
+## What was spent
+
+`vibespace-team spent` says what your team used in the last seven days: each member, and what began its turns. `--since 24h` (or `7d`, a
+day, a moment) sets another time, `--by task,account,model,day` cuts it further, and `spent <member> --turns` lists one member's turns.
+It reads what is booked here, asks nobody, and costs nothing beside your own turn.
+
+```
+at list price $130 · 5.2 M tokens · 310 turns, since 2030-01-07 09:00 PT · counted up to 2030-01-14 08:58 PT
+  "Web page": $71 · 2.8 M tokens · 55 %
+  you: $8.00 · 320 K tokens · 6 %
+begun by: the user 65 % · you 23 % · jobs 3 % (8 % of it went on behind a limit)
+```
+
+- **Dollars are the list price** of the tokens, for comparing one with another. They are no bill, and a subscription is not paid by them.
+- **Begun by** goes to the first cause: a turn that a helper's end, a limit's end or a goal brought on is of whoever began the first one.
+  Whoever wrote into a turn that ran stands under that turn; the turn stays with whoever began it.
+- **Whoever leads reads all of it**, a member itself and whom it opened. The names of the accounts are the lead's to read.
+- What a member did before it came into the team is not in it. What nobody saw begin, and a member whose program tells no tokens, is named.
 
 ## Opening a member
 

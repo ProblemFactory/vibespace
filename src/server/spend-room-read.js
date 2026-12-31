@@ -128,6 +128,8 @@ function create({ seams, accounts, programName = (a) => a, clock = () => Date.no
     for (const [i, x] of rows.entries()) { const first = rows.slice(0, i).find((y) => (y.identities || []).some((k) => (x.identities || []).includes(k))); if (first) x.also = first.id; }   // (an account of a pool that somebody runs on by itself too: the same points in two rows)
     return { ok: true, at: now, rows, unpaid };
   }
+  /** an account in words for another reader (src/server/team-spent.js); while the engine is not up its id alone */
+  roomFor.accountWord = (id) => { const E = seams(); return E ? wordOf(E, id) : { id }; };
   return roomFor;
 }
 

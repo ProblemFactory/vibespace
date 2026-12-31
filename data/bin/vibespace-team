@@ -9,6 +9,7 @@
 //   vibespace-team report team | user | <group> "<text>"   something for the person, said where the person reads
 //   vibespace-team history [team | user | <member> | <group>]   what was said in the team, read back
 //   vibespace-team room                                    what the team's accounts have left, and how long it lasts
+//   vibespace-team spent [<member>]                         what was spent here, by whom, and what began it
 // THE FIRST TASK IS A MESSAGE LIKE ANY OTHER: sent behind the opening through the door of `vibespace-msg send --wake`, so its pace and the spend ceiling hold for it. The member stands also where that message does not go out, and both
 // are said.
 const CC = (() => {
@@ -42,6 +43,10 @@ const USAGE = `usage: this conversation's team (the person says who leads it; vi
         · context (what it is told automatically) · counts (who writes to whom) · report (speak first to the user); open and report need no --over
   vibespace-team take <member> manage[:<right>…] [--over own | <member>…] [--pass]   takes it back, or over some alone, or only that it may be passed on
   vibespace-team room [--json]                        what the accounts you and your members run on have left, how much a day is used and how much would last. It asks nobody and costs nothing
+  vibespace-team spent [<member>] [--since <24h | 7d | 2w | day | moment>] [--by <what>[,<what>]] [--turns [--limit <n>]] [--json]
+        what was used here since then (7 days, if you do not say), by member and by what began it, at list price: for comparing, it is no bill. It asks nobody and costs nothing
+        --by: task, account, model, day, starter · --turns: one member's turns, each with who began it and who wrote into it
+        Whoever leads the team reads all of it, a member itself and whom it opened
   vibespace-team report team | user | <group> "<text>" [--file <path>]…   says it to the user: in the room of the whole team, to the user alone, or in a group of its members
         --text-file <path>: its words stand in a file · --file: a file for the user, named by its path; nobody here reads it
   vibespace-team history [team | user | <member> | <group>] [--before <time>] [--limit <lines>] [--json]
@@ -64,6 +69,7 @@ const VERBS = Object.freeze({
   report: { words: ['to', 'text'], need: 1, flags: { 'text-file': 'file', file: 'path' } },
   history: { words: ['room'], need: 0, flags: { before: 'text', limit: 'text', json: 'yes' } },
   room: { words: [], need: 0, flags: { json: 'yes' } },
+  spent: { words: ['member'], need: 0, flags: { since: 'text', by: 'text', turns: 'yes', limit: 'text', json: 'yes' } },
 });
 /** a command line → { verb, args, say, json } | { error } | { help: true }: nothing was sent before this is whole */
 function parse(argv, { read = (p) => require('node:fs').readFileSync(p, 'utf8'), there = (p) => require('node:fs').existsSync(p) } = {}) {
@@ -197,6 +203,40 @@ function roomWords(r) {
   if ((dead.some((x) => x.state === 'gone') || stuck.length || (top && ['paid', 'tight'].includes(top.state))) && r.decides && r.decides.you) out.push('what you can do: vibespace-docs team, "What is left in the accounts". More room is the user\'s to give: vibespace-ask "…"');
   return out.join('\n');
 }
+/** …and why nobody can say what began a turn: the names are src/turn-lines.js NOT_KNOWN */
+const NOT_SEEN = Object.freeze({ before: 'from before VibeSpace wrote this down', gap: 'while VibeSpace did not run, or had lost sight of it', unsaid: 'nothing said what began it', elsewhere: 'run outside VibeSpace' });
+/** who or what began a turn, or wrote into one, as a word */
+const beganBy = (x) => (x.you ? 'you' : { user: 'the user', member: `"${x.name}"`, other: 'another member', gone: 'one that is in the team no more', outside: 'a conversation outside the team', job: x.name ? `the job "${x.name}"` : 'a job', timer: x.name ? `the schedule "${x.name}"` : 'a timer', key: x.name ? `the automation key "${x.name}"` : 'an automation key', hub: 'VibeSpace', terminal: 'typed or woken in its terminal, which cannot be told apart', helper: 'the end of a helper', continue: 'it went on behind a limit', goal: 'its goal' }[x.who] || `not known: ${NOT_SEEN[x.why] || 'nobody can say'}`);
+/** what `spent` answers. Dollars are the list price of the tokens, which are exact */
+function spentWords(r) {
+  const usd = (x) => (x > 0 && x < 0.01 ? 'under $0.01' : `$${x < 10 ? x.toFixed(2) : Math.round(x).toLocaleString('en-US')}`), tok = (x) => (x >= 1e9 ? `${(x / 1e9).toFixed(1)} B` : x >= 1e6 ? `${(x / 1e6).toFixed(x >= 1e7 ? 0 : 1)} M` : x >= 1e3 ? `${Math.round(x / 1e3)} K` : String(x)), count = (k, one, many) => `${k.toLocaleString('en-US')} ${k === 1 ? one : many}`;
+  const T = r.total || {}, all = T.usd > 0 ? (b) => b.usd / T.usd : (b) => (T.tokens ? b.tokens / T.tokens : 0), part = (b) => { const p = 100 * all(b); return p > 0 && p < 1 ? 'under 1 %' : `${Math.round(p)} %`; }, money = (b) => `${usd(b.usd)} · ${tok(b.tokens)} tokens${b.unpriced ? `, ${tok(b.unpriced.tokens)} of them of a model without a known price` : ''}`, called = (x) => (x.you ? 'you' : `"${x.name}"`);
+  const out = [`${r.member ? `${called(r.member)}: ` : ''}at list price ${money(T)} · ${count(T.turns, 'turn', 'turns')}, since ${r.since.said}${r.booked ? ` · counted up to ${r.booked.said}` : ' · HOW MUCH OF IT WAS COUNTED YET IS NOT KNOWN'}`];
+  if (!T.requests) out.push('  nothing was used here since then, as far as it is counted');
+  if (!r.member && list(r.members).length) for (const m of r.members) out.push(`  ${called(m)}: ${money(m)} · ${part(m)}`);
+  if (!r.all && !r.member) out.push(`  these are you${r.count > 1 ? ' and those you opened' : ''}: whoever leads the team reads all of it`);
+  // what began it, in kinds; each of them by itself with --by starter
+  const KINDS = [['you', (x) => x.you], ['the user', (x) => x.who === 'user'], ['members', (x) => ['member', 'other', 'gone'].includes(x.who)], ['jobs', (x) => x.who === 'job'], ['timers', (x) => x.who === 'timer'], ['conversations outside the team', (x) => x.who === 'outside'], ['automation keys', (x) => x.who === 'key'], ['VibeSpace', (x) => x.who === 'hub'], ['a terminal', (x) => x.who === 'terminal'], ['not known', () => true]];
+  let left = list(r.started); const kinds = KINDS.map(([word, is]) => { const its = left.filter(is); left = left.filter((x) => !is(x)); return { word, usd: its.reduce((n, x) => n + x.usd, 0), tokens: its.reduce((n, x) => n + x.tokens, 0), n: its.length }; }).filter((k) => k.n).sort((a, b) => all(b) - all(a));
+  if (kinds.length) out.push(`begun by: ${kinds.map((k) => `${k.word} ${part(k)}`).join(' · ')}${r.afterLimit && r.afterLimit.requests ? ` (${part(r.afterLimit)} of it went on behind a limit)` : ''}`);
+  for (const [k, b] of Object.entries(r.notKnown || {})) out.push(`  not known, ${NOT_SEEN[k] || k}: ${money(b)}`);
+  if (r.starters) out.push('what began it:', ...list(r.started).map((x) => `  ${beganBy(x)}: ${money(x)} · ${count(x.turns, 'turn', 'turns')} · ${part(x)}`));
+  const HEAD = { task: 'by task:', account: 'by account:', model: 'by model:', day: 'by day (UTC):' }, word = { task: (x) => (x.none ? 'no task claimed' : x.several ? 'several tasks at once' : `${x.name ? `"${x.name}" ` : ''}(${x.id})`), model: (x) => x.model || 'not known', day: (x) => x.day,
+    account: (x) => (x.hidden ? 'an account, whose name is for whoever leads the team' : x.none ? 'not known' : x.name ? `"${x.name}" (${x.id})` : x.unknown ? `an account that VibeSpace has no record of (${x.id})` : x.program ? `${[x.program, x.plan].filter(Boolean).join(' ')}${x.on ? `, the sign-in of "${x.on}" itself` : x.own ? ', this computer\'s own sign-in' : ''} (${x.id})` : x.id) };
+  for (const [k, t] of Object.entries(r.by || {})) out.push(HEAD[k] || `by ${k}:`, ...list(t.rows).map((x) => `  ${word[k] ? word[k](x) : JSON.stringify(x)}: ${money(x)} · ${part(x)}`), ...(t.more ? [`  and ${t.more} more, the smallest`] : []));
+  if (Array.isArray(r.turns)) {
+    out.push(r.turns.length ? 'its turns, the newest first:' : 'no turn of it is known since then');
+    for (const t of r.turns) {
+      const min = t.till ? Math.round((Date.parse(t.till.at) - Date.parse(t.at.at)) / 60e3) : null, how = t.first ? `${beganBy(t.began)}, for ${beganBy(t.first)}` : beganBy(t.began);
+      out.push(`  ${t.at.said}${min === null ? ', it runs still' : min ? `, ${count(min, 'minute', 'minutes')}` : ''}: ${how} · ${money(t)}${t.end === 'refused' ? ' · refused by a limit or its model' : t.end === 'cut' ? ' · cut' : ''}${t.task ? ` · ${word.task(t.task)}` : ''}`);
+      if (list(t.joined).length) out.push(`      wrote into it (it stays the turn of whoever began it): ${t.joined.map((j) => `${beganBy(j)} at ${j.at.said}`).join('; ')}`);
+    }
+    if (r.moreTurns) out.push(`  and ${count(r.moreTurns, 'older one', 'older ones')}: --limit, or a later --since`);
+  }
+  for (const x of list(r.later)) out.push(`${called(x)}: counted from ${x.from.said}, when ${x.made ? 'the team was made: when it came in is not known' : 'it came into the team'}`);
+  if (list(r.quiet).length) out.push(`NOT COUNTED, for no tokens came of their turns: ${r.quiet.map(quoted).join(', ')}. Its program tells none, or they are on their way`);
+  return out.join('\n');
+}
 /** what became of the first task: the answer of the message door, in one line */
 function sayWords(r) {
   const why = list(r.refused).map((x) => x.reason).filter(Boolean).join('; ');
@@ -209,10 +249,10 @@ function sayWords(r) {
 /** THE WHOLE RUN. `call(method, route, body, opts)` → { ok, data } | { ok: false, unanswered } ; → the exit code */
 async function run(argv, { call, out, err, read, there }) {
   const c = parse(argv, { ...(read ? { read } : {}), ...(there ? { there } : {}) }); if (c.help) { out(USAGE); return argv.length ? 0 : 1; } if (c.error) { err(`${TOOL}: ${c.error}; nothing was sent\n${USAGE}`); return 2; }
-  const slow = ['open', 'resume', 'stop', 'hold', 'archive'].includes(c.verb), r = await call('POST', `/api/agent/team/${c.verb}`, c.args, slow ? { cls: 'wake' } : ['history', 'uses', 'room'].includes(c.verb) ? { cls: 'read', ms: 30000 } : {});
-  if (r.unanswered) { err(`${TOOL}: the hub did not answer (${r.unanswered}); ${['show', 'history', 'uses', 'room'].includes(c.verb) ? 'ask again' : c.verb === 'report' ? 'whether it was said is not known: look with vibespace-msg read <the group> before you say it again' : 'whether it was done is not known: look with vibespace-team show before you ask again'}`); return r.expired ? 124 : 3; }
+  const slow = ['open', 'resume', 'stop', 'hold', 'archive'].includes(c.verb), r = await call('POST', `/api/agent/team/${c.verb}`, c.args, slow ? { cls: 'wake' } : ['history', 'uses', 'room', 'spent'].includes(c.verb) ? { cls: 'read', ms: 30000 } : {});
+  if (r.unanswered) { err(`${TOOL}: the hub did not answer (${r.unanswered}); ${['show', 'history', 'uses', 'room', 'spent'].includes(c.verb) ? 'ask again' : c.verb === 'report' ? 'whether it was said is not known: look with vibespace-msg read <the group> before you say it again' : 'whether it was done is not known: look with vibespace-team show before you ask again'}`); return r.expired ? 124 : 3; }
   const d = r.data || {}; if (!d.ok) { err(`${TOOL}: refused [${d.code || 'failed'}]: ${d.error || 'no reason was given'}${d.did ? `\n  done before that: ${Object.entries(d.did).map(([k, v]) => `${k} ${v}`).join('; ')}` : ''}`); return 1; }
-  if (['show', 'history', 'uses', 'room'].includes(c.verb)) { out(c.json ? JSON.stringify(d, null, 2) : { show: showWords, history: historyWords, uses: useWords, room: roomWords }[c.verb](d)); return 0; }
+  if (['show', 'history', 'uses', 'room', 'spent'].includes(c.verb)) { out(c.json ? JSON.stringify(d, null, 2) : { show: showWords, history: historyWords, uses: useWords, room: roomWords, spent: spentWords }[c.verb](d)); return 0; }
   out(doneWords[c.verb](d)); if (d.notOnDisk) out('  it stands, and is not on the disk yet: VibeSpace writes it by itself');
   if (c.verb !== 'open') return 0;
   if (c.say === null) { out(`  it waits for its first task: vibespace-msg send ${d.sessionKey ? idOf(d.sessionKey) : `"${d.name}"`} "…" --wake`); return 0; }
@@ -237,4 +277,4 @@ if (require.main === module) {
   };
   run(process.argv.slice(2), { call, out: (t) => console.log(t), err: (t) => console.error(t) }).then((code) => process.exit(code), (e) => { console.error(`${TOOL}: ${(e && e.message) || e}`); process.exit(1); });
 }
-module.exports = { parse, run, showWords, useWords, historyWords, roomWords, sayWords, VERBS, USAGE };
+module.exports = { parse, run, showWords, useWords, historyWords, roomWords, spentWords, sayWords, VERBS, USAGE };

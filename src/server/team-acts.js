@@ -29,6 +29,7 @@ const GIVES = require('./team-gives.js');
 const MANAGE = require('./team-manage.js');
 const TELLS = require('./team-tells.js');
 const HOLD = require('./team-hold.js');
+const SPENT = require('./team-spent.js');
 
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
 const agentOf = (key) => String(key || '').slice(0, Math.max(0, String(key || '').indexOf(':')));
@@ -68,10 +69,11 @@ const TOOK_STEP_MS = 100;
  * @param {(ms: number) => string} o.when     a time as an agent reads it, on the owner's clock (src/server/owner-facts.js when)
  * @param {(text: string) => string} o.block    …and what somebody said, in its own lines
  * @param {(text: string, max: number) => string} o.belt    a word of the person's or of another agent, as an agent may be told it
+ * @param {() => object|null} o.turnLog   who or what began each turn, over the ledger of its requests (src/server/turn-log.js)
  * @param {() => object|null} o.holds   the one keeper of who is on hold (src/server/member-holds.js) · `zoneMin`, `keepsStill`, `note`: as src/server/team-hold.js takes them
  * @param {number} o.tookMs   how long a running program may take to answer that it runs in another mode now (`took`)
  */
-function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = async () => false, kept = async () => null, picks = () => ({}), nameOf = () => null, rowOf = () => null, press = async () => no('not_ready', 'the hub is still starting: nothing was changed'), modelOf = (s) => s._pickedModel || s._spawnModel || null, lineOf = async () => null, folderOf = () => null, talk = () => null, dataDir = undefined, say = async () => no('not_ready', 'the message groups are not up yet: nothing was sent'), ask = () => no('not_ready', 'the hub is still starting: nothing was done'), rooms = () => null, shares = {}, room: roomOf = async () => no('not_ready', 'the hub is still starting: ask again in a moment'), when = (ms) => require('./owner-facts.js').when(ms), belt = (t) => String(t), block = (t) => String(t), holds = () => null, zoneMin = () => 0, keepsStill = () => false, tell = () => false, note = () => { }, tookMs = 4000, log = () => { } } = {}) {
+function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = async () => false, kept = async () => null, picks = () => ({}), nameOf = () => null, rowOf = () => null, press = async () => no('not_ready', 'the hub is still starting: nothing was changed'), modelOf = (s) => s._pickedModel || s._spawnModel || null, lineOf = async () => null, folderOf = () => null, talk = () => null, dataDir = undefined, say = async () => no('not_ready', 'the message groups are not up yet: nothing was sent'), ask = () => no('not_ready', 'the hub is still starting: nothing was done'), rooms = () => null, shares = {}, room: roomOf = async () => no('not_ready', 'the hub is still starting: ask again in a moment'), when = (ms) => require('./owner-facts.js').when(ms), belt = (t) => String(t), block = (t) => String(t), holds = () => null, turnLog = () => require('./turn-log.js').installed(), zoneMin = () => 0, keepsStill = () => false, tell = () => false, note = () => { }, tookMs = 4000, log = () => { } } = {}) {
   const mask = (text) => require('../agent-output-belt.js').maskForSink(text, { dataDir, message: true });   // agent-output-sinks: BEFORE it lands
   let fenced = false;   // (the machine's answer, read again before each time the steps are)
   const askFence = async () => { fenced = (await fence()) === true; };
@@ -238,6 +240,8 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   }
 
   /** …and one that is put off (piece 3 of spending; src/server/team-hold.js): it starts nothing by itself until its hour, until `resume`, or until the user writes to it */
+  /** WHAT THE TEAM SPENT, by member, by what began it, by task, account, model and day (piece 5 of spending; src/server/team-spent.js) */
+  const sums = SPENT.create({ where, memberOf, nameOf: (key) => belt(nameNow(key) || key, 80), conversationOf, logOf: turnLog, accountWord: (id) => (roomOf.accountWord ? roomOf.accountWord(id) : { id }), belt, when, zoneMin, log });
   const held = HOLD.create({ target, liveOf, called, belt, mask, holds, roomOf, when, zoneMin, keepsStill, tell, note, leadOf: (T) => { const l = tasks() && tasks().ledOf(T); return (l && l.lead) || null; }, conversationOf, log });
 
   async function resume({ member } = {}, caller) {
@@ -483,7 +487,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     return !ofTeam || saved ? null : typeof ranIn === 'string' ? { ok: true, mode: ranIn } : no('mode_not_known', 'it was opened in a team, and the mode it ran in is not known');
   }
 
-  return { nameOf: nameNow, show, open, set, stop, hold: held.hold, holdEnded: held.ended, resume, archive, report, history, uses, room, give, take, sharesFollow, told, atStart, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
+  return { nameOf: nameNow, show, open, set, stop, hold: held.hold, holdEnded: held.ended, resume, archive, report, history, uses, room, spent: sums.spent, give, take, sharesFollow, told, atStart, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
 }
 
 /** WHAT IS KNOWN OF AN AGENT PROGRAM, as the limits ask it → (agent) => { chat, model, rows, takesOf(model), fixedOf(model), accountId, accountType(id): awaited, isPool(id) } | null: no such program. `defaults(agent)`: what an opening
