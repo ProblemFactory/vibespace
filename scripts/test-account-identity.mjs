@@ -166,13 +166,16 @@ const plantedModule = (anchor, to, name) => { const src = fs.readFileSync(path.j
     ['…nothing is known', { known: null, word: ADDR, shared: true, after: otherOrg }, 'nothing', 'ask', R3S],
     ['…and what is known says the row\'s own account', { word: ADDR, shared: true, after: own }, null, 'same'],
     ['…but not where what the row was is lost', { word: ADDR, shared: true, lost: true, after: own }, null, 'ask', R3S],
+    ['…and the row has no word, nothing is known', { known: null, shared: true, after: stranger }, 'nothing', 'ask', ["  return lost || shared ? 'ask' : 'same';", "  return lost ? 'ask' : 'same';"]],
+    ['…and the new sign-in does not say whose it is', { shared: true, after: rec({ email: null }) }, null, 'ask', ["return shared ? 'ask' : 'same';\n  if (readNames(before))", "return 'same';\n  if (readNames(before))"]],
+    ['the new sign-in does not say whose it is: in place, as ever', { after: rec({ email: null }) }, null, 'same'],
     ['…and without that answer the word vouches', { known: null, word: ADDR, after: own }, 'nothing', 'same'],
   ];
   const run = (mod, o) => { const h = { known: known(), login: L, word: null, lost: false, not: null, shared: false, ...o }, c2 = mod.rememberedBefore({ harness: 'claude', known: h.known, login: h.login, word: h.word }); return { why: c2.why, verdict: mod.beforeAfterVerdict({ before: null, after: h.after, word: h.word, lost: h.lost, known: c2.record, not: h.not, shared: h.shared }) }; };
   const off = TABLE.filter(([, o, why, verdict]) => { const g = run(M, o); return g.why !== why || g.verdict !== verdict; }).map(([what, o]) => ({ what, got: run(M, o) }));
   ok(off.length === 0, `a folder that names nobody, whose row it is known to be (${TABLE.length} cases): the row's own account goes on, any other one is asked about, never split`, off);
   const reds = TABLE.filter((x) => x[4]).map(([what, o, , , [cut, put]]) => [what, run(plantedModule(cut, put, what), o).verdict]);
-  ok(reds.length === 13 && reds.every(([, v]) => v === 'same'), 'RED CONTROL, a rule at a time: without it that very case is a wrong «same»', reds); }
+  ok(reds.length === 15 && reds.every(([, v]) => v === 'same'), 'RED CONTROL, a rule at a time: without it that very case is a wrong «same»', reds); }
 
 // ── WHO A SIGN-IN FOLDER IS SIGNED IN AS: the harnesses' own readers over folders written as their CLIs write them ──
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-acid-'));

@@ -42,7 +42,9 @@
  *   R3  A WORD CHECKS A READ: BEFORE's only fact is the row's word ⇒ equal to AFTER's read address (case-folded) ⇒ same; else ⇒ ask —
  *       never a split on a word alone (a word can be a typo) — and never same where `known` says another account (one address, two organisations),
  *       nor where the person has answered «another account» on this row (`shared`): its word may fit two accounts, or be given the refused
- *       one's address later, and vouches for neither, for good; only a `known` that is the same account does
+ *       one's address later, and vouches for neither, for good; only a `known` that is the same account does. Nor does R1 on such a row: a
+ *       new sign-in that does not say whose it is may be the refused one's, and where nobody knows whose the row is, it is not the first
+ *       sign-in that names it
  *   R4  BEFORE names nothing AND THE HUB KNOWS WHOSE ROW IT IS (`known`, rememberedBefore below) ⇒ sameAccount(known, AFTER) same ⇒ same;
  *       else ask, never a split. The row whose new sign-in was moved out to its own row is the likeliest one: it stays signed out, the
  *       person presses again, and the browser is still on the other account
@@ -144,13 +146,13 @@ function rememberedBefore({ harness = null, known = null, login = null, word = n
 
 function beforeAfterVerdict({ before = null, after = null, word = null, lost = false, known = null, not = null, shared = false } = {}) {
   const readNames = (r) => !!(r && typeof r === 'object' && (r.seat || r.address));
-  if (!readNames(after)) return 'same';
+  if (!readNames(after)) return shared ? 'ask' : 'same';
   if (readNames(before)) { const v = sameAccount(before, after); return v !== 'unproven' ? v : known && !lost && sameAccount(known, after) === 'same' ? 'same' : 'ask'; }
   if (not && sameAccount(not, after) === 'same') return 'ask';
   const w = addressOf(word), k = known ? sameAccount(known, after) : null;
   if (w) return after.address && w === after.address && (!shared || (k === 'same' && !lost)) && k !== 'different' ? 'same' : 'ask';
   if (k) return k === 'same' && !lost ? 'same' : 'ask';
-  return lost ? 'ask' : 'same';
+  return lost || shared ? 'ask' : 'same';
 }
 
 module.exports = { identityRecordOf, sameAccount, completedBefore, rememberedBefore, beforeAfterVerdict };

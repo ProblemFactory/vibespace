@@ -1504,6 +1504,7 @@ class AccountManager {
     }
     // ── different: the row whose record is «same» as the sign-in, else a NEW row ── (and who this row was is kept: its folder names nobody from here on)
     if (kept && kept.record) this._noteLeft(id, { email: kept.record.address, orgId: kept.record.org, seat: kept.record.seat, org: (kept.was && kept.was.org) || null });
+    if (kept && kept.record && after.address && kept.record.address === after.address && !a.wordShared) { a.wordShared = true; this._save(); }   // one address in two organizations, as the hub sees by itself: the word vouches for neither from here on, as after the person's «another account» (what is kept of the sign-in may be nothing: it had no deadline to be kept by)
     const other = this._state.accounts.find((x) => {
       if (x.id === id || leavingHow(this, x.id) || !capsOf(this._acctBackend(x)).oauthUsage || this._acctType(x) !== 'subscription') return false;
       let rec = this.identityRecordOf(x.id, { withinMs: RELOGIN_BEFORE_TTL_MS });
@@ -1864,6 +1865,7 @@ class AccountManager {
       const type = this._acctType(a);
       const rec = { id: a.id, name: a.name, backend, type, source: a.source, createdAt: a.createdAt };
       if (a.email) rec.email = a.email;
+      if (a.wordShared) rec.wordShared = true;   // (.468: its word vouches for nobody, there neither)
       if (a.tail) rec.tail = a.tail;
       if (a.neverSignedIn === true) rec.neverSignedIn = true;   // row B-6631: its first sign-in is still to be finished, there too
       if (a.keyEnc) { try { rec.key = this._dec(a.keyEnc); } catch { } }
@@ -1910,6 +1912,7 @@ class AccountManager {
         createdAt: rec.createdAt || Date.now(),
       };
       if (rec.email) a.email = String(rec.email).slice(0, 120);
+      if (rec.wordShared === true) a.wordShared = true;
       // backend = any registered harness with credential mechanics (an unknown
       // id falls back to claude exactly like a legacy record with no backend);
       // harnesses without API keys only ever hold subscription-type records.
