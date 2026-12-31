@@ -17,7 +17,7 @@ const TR = require('./team-record.js'), { ACTS, TO_NOBODY, OWN } = TR;
 const free = (act) => TO_NOBODY.includes(act);
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
 /** what an act is called in a refusal */
-const DOES = Object.freeze({ open: 'open members', end: 'stop, bring back or archive', set: 'change the model, the effort or the mode of', give: 'give rights to or take them from', context: 'choose which of the team\'s material is told to', words: 'rewrite the words about', counts: 'see how much is said with', report: 'speak first to the user' });
+const DOES = Object.freeze({ open: 'open members', end: 'stop, bring back or archive', set: 'change the model, the effort or the mode of', give: 'give rights to or take them from', context: 'choose which of the team\'s material is told to', words: 'rewrite the words about', counts: 'see how much is said with', report: 'speak first to the user', ask: 'put a question before the user' });
 
 /** EVERYBODY'S RIGHTS AS THEY STAND → { lead, at(key), has(key, act) → { over: [members], pass: [members] } | null, rowsOf(key), goesOn(key, act), openedBy(key) }. an act done to nobody (TO_NOBODY) has an empty `over`, and `pass` true or false.
  *  `place`: while nobody leads, from the lead's place all the same, as if somebody stood in it. For whoever asks WHAT HANGS ON WHAT (`pruned`, and whom a taking touches); a verdict never asks so, for without a lead nobody has a right */

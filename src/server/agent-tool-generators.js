@@ -263,9 +263,10 @@ async function main() {
       process.exit(1);
     }
   }
-  await post({ state: cmd, urgency: opt('urgency'), reason: reasonVal, detail: detailVal });
+  const done = await post({ state: cmd, urgency: opt('urgency'), reason: reasonVal, detail: detailVal });
   console.log('status set: ' + cmd + (opt('urgency') ? ' / ' + opt('urgency') : ''));
-  if (cmd === 'blocked' || cmd === 'needs-input' || cmd === 'review') {
+  if (done.goes && done.goes.words) console.log('  ' + done.goes.words);   // row B-5418: a member of a team waits for its lead
+  if (!(done.goes && done.goes.with === 'lead')) if (cmd === 'blocked' || cmd === 'needs-input' || cmd === 'review') {
     console.log('REMINDER: you are waiting on the user — write what you need (with your recommendation) in your CHAT REPLY now, and mirror it with: vibespace-ask "..."');
   }
 }

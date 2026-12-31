@@ -21,6 +21,8 @@ bar). Never a place from memory, and never "your inbox" or "your queue".
 
 **A change the owner can take in one press** (lane setting-doors pick 2, 2026-11-15): for the three spending ceilings only (`spend.unattendedPerIdentityHour`, `spend.unattendedPerIdentityDay`, `spend.unattendedPerInstanceDay`), the ask may carry the change itself — `vibespace-ask "The lanes hit today's ceiling — raise it so the release can finish?" --propose spend.unattendedPerInstanceDay=1600 --until 6h`. The owner sees the row, its value now, your value and the moment, and ONE button that names them; the press changes it, and at the moment it goes back by itself. A RAISE always needs `--until` (a time of day like `22:00`, a stretch like `90m` / `6h`, 5 minutes to 48 hours); a lower may last. Any other setting: give its link, never `--propose`. You never write a setting yourself.
 
+**In a team** (`vibespace-docs team`, «Questions»): what a member asks goes to its LEAD, unless that gave it the right `ask`. The answer of the command says so, and then nothing of it is in the user's tray: the lead answers it, or passes it on to the user. `--urgency high` wakes the lead. An ask with `--grant` or `--propose` is the user's own button and goes to the user.
+
 ## Verbs
 
 ```

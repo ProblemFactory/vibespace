@@ -45,6 +45,7 @@ const PRODUCERS = {
   'src/server/automation-engine.js': { origin: 'vault', scope: 'conversation', types: ['automation-ask'] },
   'src/server/vault-run-door.js': { origin: 'vault', scope: 'mixed', types: ['vault-run-ask', 'vault-grant-ask', 'vault-store-refused', 'vault-grant-stale', 'vault-policy-approved'] },
   'src/server/sign-in-notice.js': { origin: 'agent', scope: 'conversation', types: ['sign-in-ask'], why: 'B-1bdf unit 1 (lane bl-windows): the sign-in notice\'s card, filed under the asking conversation\'s own key (its chat draws the card)' },
+  'src/server/team-questions.js': { origin: 'agent', scope: 'conversation', types: [], why: 'row B-5418: what a member\'s board says it waits for, put to its lead as a question of that member' },
   'src/server/team-asks.js': { origin: 'agent', scope: 'conversation', types: ['team-ask'], why: 'row B-5418: what a team asks for once, filed under the conversation that asked, or under its lead' },
   'src/server/vault-hooks.js': { origin: 'vault', scope: 'group', types: ['vault-unlock', 'vault-use-failed', 'vault-rotate'] },
   'src/server/shared-folder-notice.js': { origin: 'machines', scope: 'group', types: [] },   // row B-907c: a Task Group's folder that a machine does not let in — its words name both

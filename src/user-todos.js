@@ -34,6 +34,7 @@ const { clip, sameWords } = require('./inbox-reply-text.js'); // PURE: THE cut m
 const { keysOf } = require('./id-changes.js'); // PURE (row B-f2a0): the two names of a conversation whose id changed
 const SR = require('./store-read.js'); // PURE: THE STORE READ (B-f276) — what one read answers: data / missing / unreadable / corrupt (B-44f3)
 const TA = require('./team-answer.js'); // PURE (row B-5418): which asks have an answer that lasts, and whose they are
+const TQ = require('./team-question.js'); // PURE (row B-5418): with whom a member's question lies, its lead or the person (`lies`)
 const { applyClear } = require('./record-clear.js'); // PURE: "Clear content…" (2026-09-28) — what a clear replaces; this store holds the door (clearItems)
 
 /** lane lark-refresh-stall: the params a WORDS param may carry (each a string or a finite number) — more is refused by name. */
@@ -964,7 +965,9 @@ class UserTodoManager {
     // item (taken before a resolved one's preview cut): the row keeps it at its paint and every press carries it back (src/ask-shown.js)
     if (!this._rowShown) this._rowShown = require('./ask-shown.js').rowShownMemo();   // as setStatus reads its judge; the hash per item only when it moved
     const rowOf = (i) => ({ ...i, rowShown: this._rowShown(i) });
-    const open = this._state.items.filter((i) => i.status === 'open').sort(openOrder).map((i) => { const team = this.teamOf(i); return team ? { ...rowOf(i), team } : rowOf(i); });
+    const open = this._state.items.filter((i) => i.status === 'open' && !TQ.withLead(i)).sort(openOrder).map((i) => { const team = this.teamOf(i); return team ? { ...rowOf(i), team } : rowOf(i); });
+    // row B-5418: a member's questions that lie with its lead are none of the person's: a list of their own, which the team's page draws. No number, no toast and no window reads it; not there where there are none
+    const atLead = this._atLead().map(rowOf), withLead = atLead.length ? { withLead: atLead } : {};
     this._teamsSaid = teamsSaidOf(open);
     // The resolved tail: the newest 15 (the popup's "Recently resolved" shows 6)
     // PLUS everything resolved in the last hour, ≤ 250 (chunk 4): an OPEN popup
@@ -984,9 +987,9 @@ class UserTodoManager {
     let grouping = null;
     try { grouping = this._grouping ? this._grouping() : null; } catch { grouping = null; }
     // B-44f3: a HELD store says so — the page draws its line from `held` (never an item: nothing can be filed while held)
-    if (this._unread) return { open, resolved: resolved.map(previewOf), ...(grouping ? { grouping } : {}), held: this.unreadState() };
-    if (grouping) return { open, resolved: resolved.map(previewOf), grouping };
-    return { open, resolved: resolved.map(previewOf) };
+    if (this._unread) return { open, ...withLead, resolved: resolved.map(previewOf), ...(grouping ? { grouping } : {}), held: this.unreadState() };
+    if (grouping) return { open, ...withLead, resolved: resolved.map(previewOf), grouping };
+    return { open, ...withLead, resolved: resolved.map(previewOf) };
   }
 
   /** USE ④ (lane inbox-decision-group): the LLM plugin's door. `setGrouping(fn)` — what the snapshot says about the
@@ -1004,7 +1007,25 @@ class UserTodoManager {
   teamAt(key) { return (this._teamAt && key && this._teamAt(String(key))) || null; }
   teamOf(item) { if (!this._teamAt || !item || item.status !== 'open' || !TA.lastingOf(item)) return null; return this.teamAt(TA.askerOf(item)); }
   teamsMoved() { if (this._teamsSaid !== undefined && teamsSaidOf(this._state.items.map((i) => ({ id: i.id, team: this.teamOf(i) }))) !== this._teamsSaid) this._notify(); }
-  openItems() { return this._state.items.filter((i) => i.status === 'open').map((i) => ({ ...i })); }
+  openItems() { return this._state.items.filter((i) => i.status === 'open' && !TQ.withLead(i)).map((i) => ({ ...i })); }
+  /** row B-5418: THE OPEN QUESTIONS THAT LIE WITH A LEAD (src/team-question.js; src/server/team-questions.js puts and moves them), the earliest first. openItems() leaves them out: it is what waits for the PERSON, and what the paid judge and a phone read; forSession() has them: they are open, and their member's own */
+  _atLead() { return this._state.items.filter((i) => i.status === 'open' && TQ.withLead(i)).sort((a, b) => a.createdAt - b.createdAt); }
+  itemsWithLead() { return this._atLead().map((i) => ({ ...i })); }
+  /** …with whom an open one lies from now on → the item, or null: it is not open any more. In one write, so it is never on both lists and never on neither */
+  setLies(id, lies) {
+    this._refuseUnread('moving a question');
+    const it = this.get(id), next = TQ.normalizeLies(lies); if (!it || it.status !== 'open' || !next) return null;
+    if (next.passed && next.passed.said) next.passed.said = belt.maskForSink(next.passed.said, { dataDir: path.dirname(this._file), message: true });   // (an agent's words, as its own ask's are)
+    it.lies = next; this._save(); this._notify(); return it;
+  }
+  /** …and it is answered by whoever leads: `answer` = { by, name, text }, kept on it as a person's reply is → the item, or null: it is over already */
+  resolveByLead(id, { by, name, text }) {
+    this._refuseUnread('answering a question');
+    const it = this.get(id); if (!it || it.status !== 'open' || !it.lies) return null;
+    const at = this._now(); it.status = 'done'; it.resolvedAt = at; it.resolvedBy = 'lead';
+    it.answer = TQ.answerOf({ by, name, at, text: belt.maskForSink(String(text), { dataDir: path.dirname(this._file), message: true }) });
+    this._save(); this._notify(); this._emitStatus([it], 'lead'); return it;
+  }
   setJudged(id, judged) {
     this._refuseUnread('recording a judgment');   // B-44f3
     const it = this.get(id);
@@ -1073,7 +1094,7 @@ class UserTodoManager {
     if (!minted.has(origin)) minted.set(origin, Object.freeze({ origin, of: 'the For-you store' }));
     return minted.get(origin);
   }
-  add(sessionKey, { text, detail, urgency, by = 'agent', sessionName = null, jobId = null, kind = null, i18n = null, expiresAt = null, action = null, options = null, origin = null, card = null, facts = null, artifacts = null, cwd = null, hostId = null, openCap = null, plugin = null, open = null, about = null, jobName = null, jobFact = null, itemKey = null, filerKey = null, via = null } = {}) {
+  add(sessionKey, { text, detail, urgency, by = 'agent', sessionName = null, jobId = null, kind = null, i18n = null, expiresAt = null, action = null, options = null, origin = null, card = null, facts = null, artifacts = null, cwd = null, hostId = null, openCap = null, plugin = null, open = null, about = null, jobName = null, jobFact = null, itemKey = null, filerKey = null, via = null, lies = null } = {}) {
     this._refuseUnread('filing an item');   // B-44f3: held ⇒ refused by name before any check (nothing is filed into an unread list)
     const _dataDir = path.dirname(this._file);   // agent-output-sinks: the belt finds the vault from here
     // agent-output-sinks: belt an AGENT's own words — never a system producer's notice (vault / spend / channels / machines / …).
@@ -1162,6 +1183,7 @@ class UserTodoManager {
       if (this._pluginGate && !this._pluginGate(plugin)) throw new Error(`plugin ${plugin} does not declare 'reminders' — it cannot file For-you items`);
     } else if (plugin != null) throw new Error("plugin: only a plugin's item names one (origin 'plugin')");
     open = normalizeOpen(open, origin === 'plugin' ? plugin : null);
+    lies = TQ.normalizeLies(lies); // row B-5418: with whom a member's question lies, or null: it is the person's, as every other item
     jobFact = normalizeJobFact(jobFact, jobId, origin); // lane job-notify-user r3: which copy of which job — the resolver's key and the re-file match
     if (urgency != null && !URGENCIES.includes(urgency)) throw Object.assign(new Error(`urgency must be one of ${URGENCIES.join('/')}`), { code: 'urgency' });   // the code: a producer journals the refusal by name (lane job-notify-user r2)
     // KIND (2.369.118, owner: spend notices are DISTRACTING beside real asks):
@@ -1232,6 +1254,7 @@ class UserTodoManager {
         // (the old one is past — kept, it would expire the item on the next sweep)
         existing.expiresAt = expiresAt;
         existing.reply = null; // a re-filed ask is a NEW question: the last reply answered the old filing
+        delete existing.answer; if (lies) existing.lies = lies; else delete existing.lies; // row B-5418: …and so did its lead's answer; whom it goes to is judged anew
         delete existing.judged; // inbox-verify F2: …and the judge's verdict judged the old filing
         delete existing.reasks; delete existing.reaskedAt; // lane decision-inbox-rank: a new filing has no re-asks yet
         changed = true;
@@ -1240,6 +1263,8 @@ class UserTodoManager {
         // (it never expires) and a re-file never shortens that
         existing.expiresAt = expiresAt; changed = true;
       }
+      // row B-5418: asked again while it is open, a question goes from the lead to the person where it would go there now, and never the other way: what the person has seen stays theirs
+      else if (TQ.withLead(existing) && !TQ.withLead({ lies })) { if (lies) existing.lies = lies; else delete existing.lies; changed = true; }
       if (reask) { existing.reasks = (Number(existing.reasks) || 0) + 1; existing.reaskedAt = this._now(); changed = true; }
       if (detail && detail !== existing.detail && sameWords(detail, existing.detail, DETAIL_MAX)) { existing.detail = detail; changed = true; } // r7: the same words an older tree kept as a plain slice — the copy takes the mark, the verdict stays
       else if (detail && detail !== existing.detail) { existing.detail = detail; delete existing.judged; changed = true; } // F2: new words, no old verdict
@@ -1287,6 +1312,7 @@ class UserTodoManager {
       reply: null, // {text, at} once the user replied from the inbox (resolveByReply)
       origin, // the PRODUCER (B-328d): spend|login|pool|jobs|channels|browser|agent — REQUIRED (r2), the Notices area groups by it
       ...(via ? { via } : {}), // lane artifacts-by-intent r7: the ask route's own item (src/inbox-origin.js isAsk)
+      ...(lies ? { lies } : {}), // row B-5418: a member's question, and with whom it lies
       createdAt: this._now(), resolvedAt: null, resolvedBy: null,
     };
     this._state.items.push(item);
@@ -1663,6 +1689,7 @@ class UserTodoManager {
       let m = false;
       if (i.sessionKey === fromKey) { i.sessionKey = toKey; m = true; }
       if (i.about === fromKey) { i.about = toKey; m = true; } // lane chat-needs-you-card: the conversation it addresses moves with it
+      if (i.lies && i.lies.lead === fromKey) { i.lies = { ...i.lies, lead: toKey }; m = true; } // row B-5418: whoever leads goes by another id: the question lies with the same one, who has heard it
       if (m) moved++;
     }
     if (moved) { this._save(); this._notify(); }

@@ -40,9 +40,9 @@ const ACCOUNTS = Object.freeze(['default', 'subscription', 'billed']);
 /** the two lists of models an agent has, one of them in force: all but `not`, or none but `only`. Each keeps its entries while the other is in force */
 const MODELS_BY = Object.freeze(['not', 'only']);
 /** the rights to manage, each given by itself */
-const ACTS = Object.freeze(['open', 'end', 'set', 'give', 'context', 'words', 'counts', 'report']);
-/** the ones that are done to nobody: one has them or not, and `over` says nothing there */
-const TO_NOBODY = Object.freeze(['open', 'report']);
+const ACTS = Object.freeze(['open', 'end', 'set', 'give', 'context', 'words', 'counts', 'report', 'ask']);
+/** the ones that are done to nobody: one has them or not, and `over` says nothing there. `ask`: its questions go to the person; without it they go to whoever leads (src/team-question.js) */
+const TO_NOBODY = Object.freeze(['open', 'report', 'ask']);
 /** in a row's `over`: whom that member opened itself */
 const OWN = 'own';
 

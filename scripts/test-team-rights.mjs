@@ -31,7 +31,7 @@ const code = (t, ask, rights = R, here = HERE) => { const r = rights.may(t, here
 // ── ① the lead ────────────────────────────────────────────────────────────────────────────────────────────────────────
 {
   const t = team(), each = TR.ACTS.filter((a) => !TR.TO_NOBODY.includes(a));
-  ok(TR.ACTS.length === 8 && same(TR.TO_NOBODY, ['open', 'report']) && each.every((act) => same(reach(R, t, act, L), REST)) && TR.TO_NOBODY.every((act) => code(t, { act, by: L }) === 'yes'), '① the lead may do each act to each member, with no row that says so', each.map((act) => [act, reach(R, t, act, L).length]));
+  ok(TR.ACTS.length === 9 && same(TR.TO_NOBODY, ['open', 'report', 'ask']) && each.every((act) => same(reach(R, t, act, L), REST)) && TR.TO_NOBODY.every((act) => code(t, { act, by: L }) === 'yes'), '① the lead may do each act to each member, with no row that says so', each.map((act) => [act, reach(R, t, act, L).length]));
   ok(TR.ACTS.every((act) => REST.every((by) => !R.may(t, HERE, { act, by, on: by === A ? B : A }).ok)) && same(R.rightsOf(t, HERE, A), []), '① a member that was given nothing may do nothing');
   ok(Object.keys(R.DOES).length === TR.ACTS.length && TR.ACTS.every((a) => R.DOES[a]), '① each act has its words in a refusal');
   const none = team([[A, 'end', 'team']], { lead: null });

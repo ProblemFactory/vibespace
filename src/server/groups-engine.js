@@ -1863,7 +1863,7 @@ function create({
    *  words do not already @ is written in front; `mentions` = the places the
    *  owner's @-picker chose by id; `wake:true` (`--wake`) @mentions every OTHER
    *  member — an explicit act, each one a billed turn through the ladder. */
-  async function post({ group: ref, from, text, wake: wakeEveryone = false, mayWake = null, consent = null, at: atRefs = [], mentions: picked = [], awaitReply: awaits = false, pressed = null, jump = null, jumpFor = null, handed = false, report: told = null, urgent = false } = {}) {   // `urgent` (row B-8c64): its sender's word, whoever that is
+  async function post({ group: ref, from, text, wake: wakeEveryone = false, mayWake = null, consent = null, at: atRefs = [], mentions: picked = [], awaitReply: awaits = false, pressed = null, jump = null, jumpFor = null, handed = false, report: told = null, urgent = false, plain = false } = {}) {   // `urgent` (row B-8c64): its sender's word, whoever that is
     const since = tails.now();   // (its wakes ask a log anew that failed before this: logsReady)
     const given = String(text == null ? '' : text);
     if (!given.trim()) return { ok: false, code: 'bad-request', error: 'an empty message' };
@@ -1894,8 +1894,8 @@ function create({
       if (!g || g.archivedAt) return { ok: false, code: 'archived', error: `group "${rg.group.name}" is archived` };
       if (!(from === G.OWNER || G.memberOf(g, from))) return { ok: false, code: 'not-member', error: 'only a member can post' };
       const named = g.members.map((m) => ({ member: m.member, name: displayName(g, m.member) }));
-      const scan = told ? { mentions: [] } : G.scanAts(body, named, { explicit: picks });   // (a report is for the person: a name in it calls nobody)
-      const atNo = told ? null : G.atRefusal(scan, named);
+      const scan = told || plain ? { mentions: [] } : G.scanAts(body, named, { explicit: picks });   // (a report is for the person: a name in it calls nobody)
+      const atNo = told || plain ? null : G.atRefusal(scan, named);
       if (atNo) return { ...atNo, group: view(g) };
       const front = [];
       for (const a of Array.isArray(atRefs) ? atRefs : []) {
@@ -2313,7 +2313,7 @@ function create({
    *  otherwise or the sender passes `wake` (= an @, a billed turn).
    *  `create:false` (a Background Work job posting as its owner conversation)
    *  posts only into a pair that ALREADY exists — a job never makes a group. */
-  async function sendToAgent({ from, to, text, wake: w = false, create = true, mayWake = null, consent = null, at = [], awaitReply: aw = false, jump = null, handed = false, urgent = false } = {}) {
+  async function sendToAgent({ from, to, text, wake: w = false, create = true, mayWake = null, consent = null, at = [], awaitReply: aw = false, jump = null, handed = false, urgent = false, plain = false } = {}) {   // `plain` (row B-5418): VibeSpace carries somebody's question or answer to its lead or its member, and an @ in it calls nobody
     const ended = endedOf(to) ? endedRefusal(to, from) : null;
     if (ended) return ended;
     const r = resolveMember(to, from);
@@ -2330,7 +2330,7 @@ function create({
     if (!pair.ok) return pair;
     while (moving) await moving;   // B-3a0a: either of the two may have gone on under another id while the pair was written
     const now2 = (id) => nowOf(pair.group.id, id, pair.place);
-    const p = await post({ group: pair.group.id, from: now2(from), text, wake: w || !!jump, urgent, mayWake, consent, at, awaitReply: aw, handed, ...(jump ? { jump, jumpFor: now2(r.cid) } : {}) });   // B-60a0: a jump is always a wake
+    const p = await post({ group: pair.group.id, from: now2(from), text, wake: w || !!jump, urgent, mayWake, consent, at, awaitReply: aw, handed, plain, ...(jump ? { jump, jumpFor: now2(r.cid) } : {}) });   // B-60a0: a jump is always a wake
     return p.ok ? { ...p, pairCreated: pair.created } : p;
   }
   /** `send <agent>` to a conversation that ENDED is refused BY NAME (lane pair-group-fate) — only an agent `by` shared

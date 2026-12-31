@@ -20,6 +20,8 @@ const TAKES = Object.freeze({
   resume: Object.freeze({ member: 'text' }),
   archive: Object.freeze({ member: 'text', force: 'yes' }),
   report: Object.freeze({ to: 'text', text: 'message', files: 'files' }),
+  answer: Object.freeze({ question: 'text', text: 'message', 'no-wake': 'yes' }),
+  pass: Object.freeze({ question: 'text', text: 'message' }),
   history: Object.freeze({ room: 'text', before: 'text', limit: 'text' }),
   uses: Object.freeze({ member: 'text' }),
   room: Object.freeze({}),
@@ -28,7 +30,7 @@ const TAKES = Object.freeze({
   take: Object.freeze({ member: 'text', what: 'text', not: 'yes', 'no-sharing': 'yes', over: 'text', pass: 'yes' }),
 });
 const TEXT_MAX = 4096, MESSAGE_MAX = 16 * 1024, FILES_MAX = 10;
-const STATUS = Object.freeze({ unauthorized: 401, session_only: 403, job_ended: 409, too_often: 429, no_verb: 404, bad_args: 400, name_missing: 400, bad_cwd: 400, for_missing: 400, for_too_long: 400, member_missing: 400, nothing_to_set: 400, what_missing: 400, over_missing: 400, no_such_right: 400, why_missing: 400, why_too_long: 400, bad_until: 400, bad_since: 400, no_member: 404, no_room: 404, no_such_thing: 404, nothing_to_take: 404, no_such_row: 404, row_unclear: 409, TASK_GROUPS_UNREAD: 503, account_unread: 503, not_ready: 503, store_blocked: 503, not_found: 404, bad_request: 400, failed: 500 });
+const STATUS = Object.freeze({ unauthorized: 401, session_only: 403, job_ended: 409, too_often: 429, no_verb: 404, bad_args: 400, name_missing: 400, bad_cwd: 400, for_missing: 400, for_too_long: 400, member_missing: 400, nothing_to_set: 400, what_missing: 400, over_missing: 400, no_such_right: 400, why_missing: 400, why_too_long: 400, bad_until: 400, bad_since: 400, no_member: 404, no_question: 404, no_room: 404, no_such_thing: 404, nothing_to_take: 404, no_such_row: 404, row_unclear: 409, TASK_GROUPS_UNREAD: 503, account_unread: 503, not_ready: 503, store_blocked: 503, not_found: 404, bad_request: 400, failed: 500 });
 
 /** a body as its verb takes it → { ok, args } | a refusal. One that is null is one that was not said */
 function argsOf(verb, body) {

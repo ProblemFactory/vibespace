@@ -23,6 +23,11 @@ vibespace-status done         --reason "what finished"
 
 `--urgency low|normal|high|urgent` colors the chip and orders attention.
 
+## In a team
+
+A member that sets `blocked` or `needs-input` waits for its LEAD, not for the user (`vibespace-docs team`, «Questions»): its reason and
+detail go to that lead as a question, unless one filed with `vibespace-ask` stands already. With the right `ask` it waits for the user, as above.
+
 ## Semantics worth knowing
 
 - Status is SESSION-scoped (this conversation), independent of Task Groups.

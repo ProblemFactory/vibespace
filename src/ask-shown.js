@@ -79,6 +79,7 @@ const ROW_SHOWN_OUTSIDE = Object.freeze({
   sessionName: 'the conversation\'s name frozen at file time: a re-file never moves it',   // ui-words: not a head — the census's reason a field is outside the digest
   origin: 'its producer: kept on a re-file (the store sets it only when absent)',
   jobId: 'its job: a re-file matches by it, never moves it',
+  answer: 'the answer of whoever leads its team (row B-5418): written only with its end (the status)',
   resolvedAt: 'when it ended: the status says whether it is open',
   resolvedBy: 'how it ended: the status says whether it is open (a re-stamp of an ended item asks nothing new)',
   resolvedFact: 'the end its producer recorded: the status says whether it is open',

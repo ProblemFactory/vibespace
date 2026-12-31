@@ -25,6 +25,7 @@ const TD = require('./task-delta.js'); // PURE (lane task-group-fanout): a broad
 const SR = require('./store-read.js');
 const HOLD = require('./store-read-hold.js');   // 主开发 r3005 (the content stores): session-status.json under the store-read law
 const STATUS_SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && !!v.statuses && typeof v.statuses === 'object' && !Array.isArray(v.statuses);
+const TQ = require('./team-question.js');
 const { keysOf } = require('./id-changes.js');
 const belt = require('./agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a status reason / detail a reader sees never carries a credential in the clear // PURE: "Clear content…" (2026-09-28) — this store holds the door (clearHistory)
 
@@ -206,6 +207,12 @@ class SessionStatusManager {
     };
   }
 
+  /** row B-5418: WITH WHOM A MEMBER WAITS, beside its waiting state: its lead or the person (src/team-question.js `lies`; src/server/team-questions.js writes it). The next word of the agent or the person is a new record, without it. → whether it was written */
+  setLies(key, lies) {
+    if (this._hold.held()) return false; const rec = this._state.statuses[key], next = TQ.normalizeLies(lies); if (!rec || !rec.state || !next) return false;
+    rec.lies = next; this._save(); this._notify([key]); return true;
+  }
+
   setByAgent(key, fields) {
     this._hold.refuse('setting this status');
     const v = this._validate(fields);
@@ -213,9 +220,9 @@ class SessionStatusManager {
     if (v.reason) v.reason = belt.maskForSink(v.reason, { dataDir: _dd, message: true });
     if (v.detail) v.detail = belt.maskForSink(v.detail, { dataDir: _dd, message: true });
     if (!v.state && !v.urgency && !v.reason && !v.detail) return this.clear(key, 'agent');
-    const prev = this._state.statuses[key];
+    const prev = this._state.statuses[key], lies = v.state ? TQ.normalizeLies(fields.lies) : null;   // (row B-5418: the route's word, never the agent's)
     this._state.statuses[key] = {
-      ...v, setBy: 'agent', at: Date.now(),
+      ...v, ...(lies ? { lies } : {}), setBy: 'agent', at: Date.now(),
       // undelivered notices survive an agent re-set (still worth telling)
       pendingNotices: prev?.pendingNotices || [],
     };

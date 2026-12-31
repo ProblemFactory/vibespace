@@ -167,6 +167,8 @@ const printOne = (i) => {
   // batch 20 cure: a reply can carry pictures (B-51dd) — they reached the conversation as its message; the listing counts them, so
   // a reply made only of pictures is not an item «done by reply» with nothing said
   const pics = i.reply ? Number(i.reply.pictures) || 0 : 0, picWords = pics ? `${pics} picture${pics === 1 ? '' : 's'} (in the conversation)` : '';
+  if (i.answer && i.answer.text) console.log('      your lead answered: ' + i.answer.text.split('\n').join('\n        '));
+  if (i.lies && i.status === 'open') console.log('      it lies with ' + (i.lies.with === 'lead' ? 'your lead' : 'the user'));
   if (i.reply && (i.reply.text || pics)) console.log('      the user replied: ' + (i.reply.text ? i.reply.text.split('\n').join('\n        ') + (pics ? '\n        + ' + picWords : '') : picWords));
 };
 
@@ -228,11 +230,21 @@ async function fileItem(typed) {
   if (artifacts.length) body.add.artifacts = artifacts; // lane foryou-attachments: judged by the server — any that would not open ⇒ nothing filed
   const answer = await call(body);
   const { item } = answer;
+  // row B-5418: a member of a team asks its LEAD where that did not give it the right to ask the user: nothing of it is in the tray, so nothing here speaks of one
+  if (answer.goes && answer.goes.with === 'lead') {
+    console.log((item.existing ? 'asked already (refreshed): ' : 'asked: ') + item.text + '  (' + item.id + ')');
+    console.log('  ' + answer.goes.words);
+    console.log('  ' + TX.sentLine(answer, text, detail));
+    if (item.detailCut) console.log('NOTE: your --detail was CUT at ' + item.detailCut + ' characters: put the rest in a file and name its path.');
+    if (item.textCut) console.log('NOTE: the question itself was CUT at ' + item.textCut + ' characters: keep it to a sentence or two and put the rest in --detail.');
+    return;
+  }
   // lane agent-context-owner-facts (B-7960 b): WHERE it landed is the hub's words (the tray's label in the owner's language +
   // its CURRENT place — src/tray-words.js); never a place written here (the owner may have moved it)
   const tray = answer.tray && typeof answer.tray === 'object' ? answer.tray : {};
   const trayName = tray.name || 'the user\'s tray', trayPhrase = tray.phrase || trayName;
   console.log((item.existing ? 'already in ' + trayName + ' (refreshed): ' : 'added to ' + trayPhrase + ': ') + item.text + '  (' + item.id + ')');
+  if (answer.goes && answer.goes.words) console.log('  ' + answer.goes.words);
   if (answer.filed && !item.existing) console.log(answer.filed);   // lane chat-needs-you-card: THE line to quote — the hub's words (the card in this conversation + the tray)
   // r12616 (the owner's word): the card's own address is printed ONLY when the agent asks with --card-address (an agent handed it to the chat as the thing it filed); the hub's answer still carries its card field
   if (CARD_ADDRESS && answer.card && answer.card.url) console.log('  card address, ONLY for a message you send the user OUTSIDE VibeSpace (a Lark message, a mail) — NEVER in your chat reply (this conversation already shows the card; link a file by its absolute path): ' + answer.card.url + (answer.card.relative ? '  (a path on this hub: the instance has no public address set — join it to the address the user opens VibeSpace at)' : ''));

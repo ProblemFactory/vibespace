@@ -15,6 +15,7 @@ const { cardUrlOf } = require('../card-address.js'); // B-3dc8 U1 (r6400 item 12
 const OF = require('../server/owner-facts.js'); // lane agent-context-owner-facts (B-7960 b): the tray's label + current place, for the add answer
 const CN = require('../foryou-actions.js'); // PURE (lane chat-needs-you-card): THE For-you action registry — the agent's ONE line after a filing (the card in its chat + the tray)
 const IO = require('../inbox-origin.js'); // PURE: WHO filed an item — `via: 'ask'` marks the route's own (lane artifacts-by-intent r7)
+const TEAM = require('../server/team-questions.js'), TQ = require('../team-question.js');   // row B-5418: a question of a member lies with its lead
 const cliText = require('../agent-cli-text.js'); // lane cli-one-text-arg (PURE): the stored question / detail, counted for the echo of the CLI (sent: N characters)
 
 // WHOSE ASK IS THIS (lane artifacts-by-intent r7) — ONE answer, the route's own, for the route and for every reader of a
@@ -108,13 +109,22 @@ app.post('/api/agent/user-todo', async (req, res) => {
         if (!v.ok) return res.status(400).json({ error: v.error, code: v.code });
         proposeFields = { action: v.action };
       } else if (add.until != null) return res.status(400).json({ error: '--until goes with --propose <row>=<value>; nothing was filed', code: 'propose-bad' });
-      const item = userTodos.add(key, { text: add.text, detail: add.detail, urgency: add.urgency, by: 'agent', origin: 'agent', via: IO.ASK_VIA, sessionName: s.name || null, kind: add.kind || null, options: add.options == null ? null : add.options, artifacts, cwd: s.cwd || null, hostId: s.host && s.host !== 'local' ? s.host : null, ...(grantFields || proposeFields || {}) });
+      // row B-5418: a member of a team whose lead did not give it the right `ask` asks its LEAD: the question lies there (src/server/team-questions.js). An ask that carries an act is a button of the person's own, and stays theirs
+      const asks = TEAM.current(), goes = asks.put(key, { urgency: add.urgency, act: !!(grantFields || proposeFields) });
+      let item = userTodos.add(key, { text: add.text, ...(goes && goes.lies ? { lies: goes.lies } : {}), detail: add.detail, urgency: add.urgency, by: 'agent', origin: 'agent', via: IO.ASK_VIA, sessionName: s.name || null, kind: add.kind || null, options: add.options == null ? null : add.options, artifacts, cwd: s.cwd || null, hostId: s.host && s.host !== 'local' ? s.host : null, ...(grantFields || proposeFields || {}) });
       require('../server/artifact-registry.js').presentAsk(s, item.artifacts, { id: item.id, said: [item.text, item.detail] }); // the conversation's Artifacts list shows them (the one writer) — and every /p/ link the ask's words carry (lane artifacts-by-intent r4: a page an ask names is put in front of the person) // kind: 'notice' = FYI only (vibespace-ask --notice); options = one-click answers (--options "A|B|C") — both validated by the store, a bad shape refused by name
       bookkept(s);
+      const cuts = { ...(item.textCut ? { textCut: item.textCut } : {}), ...(item.detailCut ? { detailCut: item.detailCut } : {}), ...(item.artifactsCut ? { artifactsCut: item.artifactsCut } : {}), ...(item.existing ? { existing: true } : {}) };
+      const told = goes ? await asks.asked(item, goes) : null; if (told) item = { ...told.item, ...cuts };
+      const where = item.lies ? { goes: { with: item.lies.with, words: TQ.filedWith(item, told || {}) } } : {};
+      if (TQ.withLead(item)) {   // the person sees none of it, so the answer says nothing of the tray
+        const ack = { success: true, item, ...where, chars: cliText.chars(item.text), ...(item.detail ? { detailChars: cliText.chars(item.detail) } : {}) };
+        return require('../user-todos.js').replyOnDisk(userTodos, res, () => res.json(ack), () => res.status(503).json({ ...ack, success: false, code: 'todos-not-on-disk', error: require('../user-todos.js').NOT_ON_DISK }));
+      }
       // B-3dc8 U1 (r6400 item 12): the card's own address — the instance's address record (never this request's Host: an agent's CLI
       // sends a loopback one), else the relative path, said (`relative: true`); an agent that reaches the person elsewhere hands it on
       const card = cardUrlOf((() => { try { return cardBase(); } catch { return ''; } })(), 'foryou', item.id);
-      const ack = { success: true, item, ...(card ? { card } : {}), chars: cliText.chars(item.text), ...(item.detail ? { detailChars: cliText.chars(item.detail) } : {}), tray: (({ name, phrase }) => ({ name, phrase }))(OF.tray()), ...(item.existing ? {} : { filed: CN.filedLine(item, item.id, OF.tray()) }), ...(proposeFields ? { proposed: require('../ask-setting.js').proposedLine(item.action) } : {}) };   // lane cli-one-text-arg: what the store KEPT (a question past 500 is cut) · B-7960 b: WHERE it landed in the hub's words (its label + current place)
+      const ack = { success: true, item, ...where, ...(card ? { card } : {}), chars: cliText.chars(item.text), ...(item.detail ? { detailChars: cliText.chars(item.detail) } : {}), tray: (({ name, phrase }) => ({ name, phrase }))(OF.tray()), ...(item.existing ? {} : { filed: CN.filedLine(item, item.id, OF.tray()) }), ...(proposeFields ? { proposed: require('../ask-setting.js').proposedLine(item.action) } : {}) };   // lane cli-one-text-arg: what the store KEPT (a question past 500 is cut) · B-7960 b: WHERE it landed in the hub's words (its label + current place)
       // B-0248 (lane bl-loop-b, 主开发 r3320): AN AGENT's ASK IS ON DISK BEFORE ITS ACKNOWLEDGEMENT (the store writer's durable) — a write
       // that is not answers 503 by its code with the store's words: the agent is never told «filed» for an ask memory alone holds
       return require('../user-todos.js').replyOnDisk(userTodos, res, () => res.json(ack), () => res.status(503).json({ ...ack, success: false, code: 'todos-not-on-disk', error: require('../user-todos.js').NOT_ON_DISK }));   // r3658: under the CLI's budget, answered inside the exit's flush
@@ -163,12 +173,16 @@ app.post('/api/agent/session-status', (req, res) => {
     }
   }
   try {
+    // row B-5418: a member that waits, waits for its lead (src/server/team-questions.js): the board says so, and what it wrote here is put to that lead where no question of its own stands beside it
+    const asks = TEAM.current(), goes = !show && !clear && TEAM.WAITS.includes(state) ? asks.put(key, { urgency }) : null;
     const rec = show ? sessionStatus.get(key)
       : clear ? sessionStatus.clear(key, 'agent')
-      : sessionStatus.setByAgent(key, { state, urgency, reason, detail });
+      : sessionStatus.setByAgent(key, { state, urgency, reason, detail, ...(goes && goes.lies ? { lies: goes.lies } : {}) });
+    const put = show ? Promise.resolve(null) : asks.board(key, rec, goes, { name: found.name || null, cwd: found.cwd || null }).catch(() => null);
     if (!show) bookkept(found);
     // round 2 (law B): the agent's own report is on disk before the answer
-    Promise.resolve(!show && typeof sessionStatus.persisted === 'function' ? sessionStatus.persisted() : true).then((ok) => (ok === false ? res.status(503).json({ error: 'Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.', code: 'not-durable', sessionKey: key, status: rec }) : res.json({ success: true, sessionKey: key, status: rec })), () => res.json({ success: true, sessionKey: key, status: rec }));
+    const said = (item) => { const l = rec && rec.lies; return { sessionKey: key, status: rec, ...(l ? { goes: { with: l.with, words: TQ.waitsWith(l, item) } } : {}) }; };
+    Promise.all([!show && typeof sessionStatus.persisted === 'function' ? sessionStatus.persisted() : true, put]).then(([ok, item]) => (ok === false ? res.status(503).json({ error: 'Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.', code: 'not-durable', ...said(item) }) : res.json({ success: true, ...said(item) })), () => res.json({ success: true, ...said(null) }));
   } catch (e) { res.status(e && e.code === 'status_unread' ? 503 : 400).json({ error: e.message, ...(e && e.code === 'status_unread' ? { code: e.code } : {}) }); }   // r3005: held — refused by name
 });
 // Status-change history for the expanded card's timeline. Accepts a comma

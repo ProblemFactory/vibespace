@@ -501,6 +501,7 @@ const RN = require(path.join(REPO, 'src/refresh-note.js'));
     'src/server/stdout/claude-stream-json.js': { accept: 1 },   // B-60a0 U3: the same — a chat wrapper's jump handed back with no ladder entry of its own, stashed as itself
     'src/server/vault-paste-door.js': { accept: 2 },      // 143 says it (the journal), told; 504 told (it waits in memory)
     'src/server/resume-line.js': { accept: 1 },           // 主开发 r16921, a resume that ended without a start, told to its asker: «in memory only» is said in the journal with its why; nothing is asked again
+    'src/server/team-questions.js': { accept: 1 },        // row B-5418: how a member's question ended, told to its lead: «in memory only» is said in the journal with its why; the question and its answer stand in For you
     'src/server/team-asks.js': { accept: 1 },             // row B-5418: the person's answer to a team's ask, told to whoever asked: «in memory only» is said in the journal with its why; the answer itself stands in the team's record
     'src/server/window-request.js': { accept: 1 },        // says it: durable:false + why
     'src/server/window-live-wiring.js': { accept: 1 },    // B-47aa U1: the window fill's one sentence — «queued in memory only» said in the journal with its why

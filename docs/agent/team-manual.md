@@ -21,6 +21,8 @@ For whoever leads, before the first member is opened. The commands follow below.
   `vibespace-team show` says it.
 - **To the person:** what came of it, what is to be decided, what went wrong. One report at the end and no steps, and no
   name of a file or a member where a plain word does. A question goes where the person answers it (`vibespace-ask`).
+- **A member's question comes to you, not to the person.** Answer it, or pass it on where only the person can. Nobody goes on
+  while it lies there: `show` lists what is open.
 - **A member whose conversation has grown long costs more with each turn.** Have it write down in a file what it knows,
   archive it, and open a new one whose first task names that file. Archive whoever has nothing left to do.
 - **A deputy** opens, changes and ends the others while you are busy with the person:
@@ -45,6 +47,8 @@ vibespace-team take <member> (<what> [--not] | --no-sharing)
 vibespace-team give <member> manage:<right>[,<right>…] --over team | own | <member>[,<member>…] [--pass]
 vibespace-team take <member> manage[:<right>…] [--over own | <member>…] [--pass]
 vibespace-team report team | user | <group> ("<text>" | --text-file <path>) [--file <path>]…
+vibespace-team answer <question> ("<text>" | --text-file <path>) [--no-wake]
+vibespace-team pass <question> ["<a line of yours>" | --text-file <path>]
 vibespace-team history [team | user | <member> | <group>] [--before <time>] [--limit <lines>] [--json]
 vibespace-team room [--json]
 ```
@@ -131,9 +135,10 @@ vibespace-team take "Web page" manage:end --over "Prices"
 | `give` | keep a thing from a member with `--not`, stop its sharing, take back what other members let it use or do | yes |
 | `counts` | see in `show` who wrote to whom | yes |
 | `report` | speak first to the person | nobody |
+| `ask` | put its questions before the person; without it they go to its lead | nobody |
 
 - `--over team` is everybody but the lead, who joins later among them; `own` is whom that member opens itself, now and later;
-  else names or ids with commas between them. `open` and `report` need none. Whoever has a right over some alone gives it over
+  else names or ids with commas between them. `open`, `report` and `ask` need none. Whoever has a right over some alone gives it over
   those with `--over team`, and with `--over own` over whom that member opened among them, by their names in both.
 - **`--pass`: it may give that right on, over the same ones and no others.** Without it the right ends there (`not_to_pass_on`). Given on
   over the whole team, it holds over the one that gave it as well.
@@ -148,6 +153,39 @@ vibespace-team take "Web page" manage:end --over "Prices"
 - Whether a right may be given on is said once for all of it: over some with `--pass` and over others without is refused
   (`pass_differs`), and the answer says how to go about it.
 - A member is told what it may do here at its next turn. Its rights end when it leaves the team or is put away.
+
+## Questions
+
+**What a member asks goes to its lead.** `vibespace-ask` is the command as ever, and so is `vibespace-status blocked` or
+`needs-input`; the answer says where the question went. The person does not see it as something that waits for them, and
+can read it on the team's page. With the right `ask` (`give "<member>" manage:ask`) it goes to the person, and the lead reads it too.
+
+For whoever leads:
+
+```
+vibespace-team answer ut-3f9a1c2b7d "The new price list. The old one has a hole."
+vibespace-team pass ut-3f9a1c2b7d "I would say yes: it is the last thing before the page goes up."
+```
+
+- A question comes to you as a message of that member, with its number. `show` lists all that are open.
+- `answer` closes it and wakes the member: one billed turn. `--no-wake`: it reads it at its next turn, where it works on anyway.
+- `pass` puts it before the person, with the member's name, yours, and your line. The person's answer goes straight to the
+  member, and you are told of it at your next turn.
+- Only whoever leads does either (`no_right`). `question_over`: it was answered, or taken back; nothing was sent. `question_unclear`:
+  write its number whole.
+- A member with an open question is not put away (`asks_open`): the refusal names the question.
+
+For a member:
+
+- The answer comes as a message. Do not ask the person for the same in your chat, and do not use your program's own question
+  dialog for what your lead can answer: that one goes to the person.
+- `--urgency high` or `urgent` wakes your lead, one billed turn: for what you cannot go on without. Any other question is read at the
+  lead's next turn.
+- `vibespace-ask resolve <question>` takes it back when you found the answer yourself.
+
+**What goes to the person all the same**, for nobody else can answer it: a permission of your program, a secret, a sign-in, taking over a
+browser, `vibespace-ask --grant` and `--propose`. And each question while nobody leads, while the lead does not run or stands at its usage limit,
+where it is urgent and the lead runs in a terminal, and where the lead has had no turn for half an hour. It stays with the person then.
 
 ## Talking to the person
 
