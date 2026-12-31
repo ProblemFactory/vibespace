@@ -20533,6 +20533,7 @@ export default {
   "{n} files were restored.": "{n} 个文件已恢复。",
   "“{button}” undoes it; the next prompt makes it permanent.": "点「{button}」可以撤销；下一条提示会让它永久生效。",
   "Rolled back to here: everything below is set aside, and the next message makes that final.": "已回滚到这里：下面的内容都已搁置，下一条消息会让它最终生效。",
+  "This conversation is too long to be shown whole here: its older part is left out.": "这个对话太长，这里无法完整显示：较早的部分没有显示。",
   "This conversation is too long to be shown whole here: its older part is left out ({left} of {total} steps).": "这个对话太长，这里无法完整显示：较早的部分没有显示（共 {total} 步，略去 {left} 步）。",
   "Context compacted (automatic)": "上下文已自动压缩",
   "Retry {n}: {why}": "第 {n} 次重试：{why}",

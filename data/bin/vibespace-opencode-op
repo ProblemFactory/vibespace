@@ -408,6 +408,9 @@ const exportedBy = (id) => new Promise((done, no) => execFile(CMD, ['session', '
   if (e) return no(new Error(e.killed ? 'opencode did not answer within 30 s' : /maxBuffer/i.test(e.message) ? 'this conversation is longer than 48 MB' : String(err || '').trim().split('\n').pop().slice(0, 300) || 'opencode did not hand the conversation'));
   let d = null; try { d = JSON.parse(out); } catch { if (/^\s*\{/.test(out)) return no(new Error('opencode handed this conversation incomplete')); } return d && d.info && Array.isArray(d.messages) ? done(d) : no(new Error('opencode exported something that is no conversation'));
 }));
+/** …and of that the newest messages that fit (SENT_MAX = src/opencode-two.js SHOWN_MAX): the hub reads this answer on its own loop, shows no more of it, and need not have the rest sent. `before`: how many older ones stay here */
+const SENT_MAX = 16 << 20;
+const newestOf = (d, max = SENT_MAX) => { let from = d.messages.length; for (let size = 0; from > 0; from--) { size += Buffer.byteLength(JSON.stringify(d.messages[from - 1])) + 1; if (size > max) break; } return from ? { ...d, messages: d.messages.slice(from), before: from } : d; };
 /** Reuse the recorded serve when it still answers, else settle it and start one. */
 async function locate() {
   let rec = readRecord();
@@ -483,7 +486,7 @@ async function main() {
   const fn = OPS[op];
   if (!fn) return fail(`unknown opencode op '${op}' (known: ${Object.keys(OPS).join(', ')})`);
   try {
-    let result; try { result = await fn(await locate(), params); } catch (e) { if (!e || !e.two || op !== 'read') throw e; result = { session: null, messages: [], records: null, exported: await exportedBy(params.id) }; }
+    let result; try { result = await fn(await locate(), params); } catch (e) { if (!e || !e.two || op !== 'read') throw e; result = { session: null, messages: [], records: null, exported: newestOf(await exportedBy(params.id)) }; }
     out({ ok: true, result });
   } catch (e) { return fail(e); }
   process.exit(0);

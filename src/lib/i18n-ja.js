@@ -20532,6 +20532,7 @@ export default {
   "{n} files were restored.": "{n} 個のファイルを元に戻しました。",
   "“{button}” undoes it; the next prompt makes it permanent.": "「{button}」で取り消せます。次のプロンプトを送ると確定します。",
   "Rolled back to here: everything below is set aside, and the next message makes that final.": "ここまで戻しました：以下はすべて保留されていて、次のメッセージで確定します。",
+  "This conversation is too long to be shown whole here: its older part is left out.": "この会話は長すぎて、ここでは全体を表示できません：古い部分は省かれています。",
   "This conversation is too long to be shown whole here: its older part is left out ({left} of {total} steps).": "この会話は長すぎて、ここでは全体を表示できません：古い部分は省かれています（{total} ステップ中 {left} ステップ）。",
   "Context compacted (automatic)": "コンテキストを自動で圧縮しました",
   "Retry {n}: {why}": "再試行 {n} 回目：{why}",

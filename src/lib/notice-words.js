@@ -198,7 +198,7 @@ function wrapperFactWords(s, t, tc, backend) {
     // a conversation of OpenCode, read back from its own store
     case 'oc-reverted': { const n = x('files'); return joinSentences([t('Rolled back to here: everything below is staged for removal.'), n === '1' ? t('1 file was restored.') : n ? t('{n} files were restored.', { n }) : '', t('“{button}” undoes it; the next prompt makes it permanent.', { button: t('Restore rolled-back messages') })]); }
     case 'oc-rolled-back': return t('Rolled back to here: everything below is set aside, and the next message makes that final.');
-    case 'oc-older-left': return t('This conversation is too long to be shown whole here: its older part is left out ({left} of {total} steps).', { left: x('left'), total: x('total') });
+    case 'oc-older-left': return !x('total') ? t('This conversation is too long to be shown whole here: its older part is left out.') : t('This conversation is too long to be shown whole here: its older part is left out ({left} of {total} steps).', { left: x('left'), total: x('total') });
     case 'oc-compacted': return s.auto ? t('Context compacted (automatic)') : t('Context compacted');
     case 'oc-retry': return t('Retry {n}: {why}', { n: x('nth'), why: x('why') || t('an error of the provider') });
     case 'agy-stopped': return t('Stopped — Antigravity has no cancel in its stream, so its process was restarted on the same conversation; what the turn already did stays.');

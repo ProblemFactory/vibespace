@@ -81,6 +81,7 @@ function printed({ command, env, cwd = null, spawnImpl = spawn, ms, max = READ_M
   });
 }
 
+const ROLLED_BACK = ['warn', 'revert', 'Rolled back to here: everything below is set aside, and the next message makes that final.', { code: 'oc-rolled-back' }];
 /** what `session export` prints → a chat's records. Drawn: what the person wrote, the agent's text, thinking and tools, a command the person ran, a compaction, how each turn ended, a change of model or mode. NOT drawn, as the
  *  program's own replay leaves it out: what it tells its model by itself (`synthetic`, `system`), a skill's text, a move to another folder */
 function exportToAcpRecords(data) {
@@ -97,7 +98,7 @@ function exportToAcpRecords(data) {
   for (const m of messages) {
     if (!m || typeof m !== 'object') continue;
     const at = obj(m.time).created, id = str(m.id);
-    if (back && !backSaid && id === back) { backSaid = true; push({ ts: isoOf(at), kind: 'notice', level: 'warn', noticeKind: 'revert', text: 'Rolled back to here: everything below is set aside, and the next message makes that final.', says: { code: 'oc-rolled-back' } }); }
+    if (back && !backSaid && id === back) { backSaid = true; const [level, noticeKind, text, says] = ROLLED_BACK; push({ ts: isoOf(at), kind: 'notice', level, noticeKind, text, says }); }
     if (m.type === 'user') {
       closeAsItStands(); open = null; asked = id;
       const text = [str(m.text), ...list_(m.files).map((f) => `[file: ${str(f && f.name) || str(obj(f && f.source).uri) || str(f && f.mime) || 'attachment'}]`)].filter(Boolean).join('\n').trim();
@@ -143,8 +144,12 @@ function exportToAcpRecords(data) {
 /** …and with it what a chat's window is handed: the newest records within the bound; what is left out is said at the head → { session, records }. PURE */
 function conversationOf(d, shown = SHOWN_MAX) {
   if (!d || !d.info || !Array.isArray(d.messages)) throw new OpencodeTwoError('opencode exported something that is no conversation', { code: 'shape' });
-  const i = d.info, time = obj(i.time), b = boundRead(null, exportToAcpRecords(d), shown);
-  if (b.truncated) b.records.splice(1, 0, { ts: b.records[0].ts, type: 'acp', replay: true, kind: 'notice', level: 'warn', noticeKind: 'older-left', text: `This conversation is too long to be shown whole here: its older part is left out (${b.total - b.kept} of ${b.total} steps).`, says: { code: 'oc-older-left', left: String(b.total - b.kept), total: String(b.total) } });
+  const i = d.info, time = obj(i.time), b = boundRead(null, exportToAcpRecords(d), shown), there = d.before > 0, head = [], say = (level, noticeKind, text, says) => head.push({ ts: b.records[0].ts, type: 'acp', replay: true, kind: 'notice', level, noticeKind, text, says });
+  // (`before`: older messages that stayed on the machine it was read on, data/bin/vibespace-opencode-op newestOf. How many steps they are nobody counted, so no number is said)
+  if (there) say('warn', 'older-left', 'This conversation is too long to be shown whole here: its older part is left out.', { code: 'oc-older-left' });
+  else if (b.truncated) say('warn', 'older-left', `This conversation is too long to be shown whole here: its older part is left out (${b.total - b.kept} of ${b.total} steps).`, { code: 'oc-older-left', left: String(b.total - b.kept), total: String(b.total) });
+  if (head.length && str(obj(i.revert).messageID) && !b.records.some((r) => r.noticeKind === 'revert')) say(...ROLLED_BACK);   // the point it is rolled back to lies in the part left out: all that is shown is set aside
+  b.records.splice(1, 0, ...head);
   return { session: { id: str(i.id), title: str(i.title), directory: str(obj(i.location).directory), model: modelOf(i.model), created: time.created || null, updated: time.updated || null, parentID: str(i.parentID) || null }, records: b.records };
 }
 
