@@ -3,13 +3,15 @@
 // In this process, the product's own: the Task Group store, the list For you and the board, each on a disk of its own, the two doors of an agent's question, the acts of a team, the message groups' engine (⑨). Stood in for: the message road of ①–⑧ (it writes down what goes, and says what a leg has it say), the
 // stash of an agent's next turn, the verbs that end a conversation, the clock.
 //   ① whom it goes to · ② it lies with the lead: the person's list has none of it · ③ what stays the person's · ④ urgent · ⑤ answered · ⑥ passed on, and the person's answer is told to the lead · ⑦ what waits is looked at anew
-//   ⑧ the board · ⑨ a real message · ⑩ a restart, a cleared item, another id · ⑪ the words: the commands, `show`, the refusal to put a member away
+//   ⑧ the board · ⑨ a real message · ⑩ a restart, a cleared item, another id · ⑪ the words: the commands, `show`, the refusal to put a member away · ⑫ vibespace-ask and vibespace-status as an agent runs them, against the two doors
 // Run: node scripts/test-team-question.mjs
 import { scratchDir, scratchHome, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
+import http from 'node:http';
+import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), J = (v) => JSON.stringify(v);
@@ -37,7 +39,7 @@ async function hub({ Q = QS, U = UserTodoManager, A = TA, R = ROUTE, dir = scrat
   const knock = (p, k, body) => new Promise((done) => { QS.install(x.q); let code = 200; const who = `w-${k.slice(9)}`, res = { status: (n) => { code = n; return res; }, set: () => res, json: (d) => { done({ code, ...d }); return res; } }; doors[p]({ who, body, headers: { authorization: `Bearer vsst_${who}` }, app: { locals: {} } }, res); });
   for (const [id, s] of live) s.agentToken = `vsst_${id}`;
   x.ask = (k, words, more = {}) => knock('/api/agent/user-todo', k, { add: { text: words, ...more } }); x.door = (k, body) => knock('/api/agent/user-todo', k, body); x.status = (k, state, more = {}) => knock('/api/agent/session-status', k, { state, reason: `${state} it is`, detail: 'and why', ...more });
-  x.verbs = { 'conversations.archive': async () => ({ ok: false, code: 'asks_open', why: 'open asks' }), 'conversations.end': async () => ({ ok: true }) };
+  x.knock = knock; x.verbs = { 'conversations.archive': async () => ({ ok: false, code: 'asks_open', why: 'open asks' }), 'conversations.end': async () => ({ ok: true }) };
   x.acts = A.create({ tasks: () => tg, verbs: x.verbs, sessions: () => live, keyOf, agentFacts: () => null, realpath: async (p) => p, rowOf: (id) => ({ asks: u.forSession([keyOf(live.get(id))]).length, turn: 'idle' }), questions: () => x.q });
   x.as = (k) => ({ sessionKey: k }); x.give = (k, acts) => x.acts.give({ member: k, what: `manage:${acts}` }, x.as(LEAD)); x.open = () => u.snapshot().open.map((i) => i.text); x.atLead = () => (u.snapshot().withLead || []).map((i) => i.text);
   x.go = async (ms) => { clock.t += ms; x.q.sweep(); await turn(); await turn(); }; x.lead = (more) => Object.assign(x.s(LEAD), more);
@@ -180,6 +182,18 @@ await scene(async () => {
   ok(/open questions of the members/.test(CLI.showWords(own)) && CLI.showWords(own).includes(`${id} from "Prices", waits for you`) && /what you asked/.test(CLI.showWords(hers)), '…in words'); await x.acts.pass({ question: id }, x.as(LEAD)); ok(state(x.acts.show({}, x.as(LEAD))) === 'waits for the person', 'passed on, it waits for the person');
   const y = await hub(), q = (await y.ask(ONE, 'Which price list?')).item.id, no = await y.acts.archive({ member: ONE }, y.as(LEAD)); ok(no.code === 'asks_open' && no.why.includes(q) && no.why.includes('Which price list?') && no.why.includes(`vibespace-team answer ${q} "..."`), 'a member with an open question is not put away, and the refusal names the question and the command that answers it', no.why);
   const o = { id: 'T-1', title: 'Harbour works', leads: false, lead: { key: LEAD, name: 'The lead' } }, plain = TOLD.told(o), may = TOLD.told({ ...o, may: ['ask'] }), lead = TOLD.told({ ...o, leads: true, lead: null }); ok(/goes to your lead, who answers it or passes it on/.test(plain.text) && !/goes to your lead/.test(may.text) && /Your questions go to the user/.test(may.text) && plain.mark !== may.mark && /vibespace-team answer/.test(lead.text) && !/goes to your lead/.test(TOLD.told({ ...o, lead: null }).text), 'a member is told whom its questions go to, a change of that right is another place, and whoever leads knows the two commands', { plain: plain.text, may: may.text });
+});
+say('⑫ the two commands of a member');
+await scene(async () => {
+  const x = await hub(), bin = scratchDir('tasks-bin'), gen = text('src/server/agent-tool-generators.js'), from = gen.indexOf('const script = `#!/usr/bin/env node\n// vibespace-status') + 'const script = '.length, upTo = gen.indexOf('`;\n  landTool(STATUS_CMD', from) + 1, STATUS = path.join(bin, 'vibespace-status.js');
+  fs.writeFileSync(STATUS, new Function(`return ${gen.slice(from, upTo)};`)()); fs.copyFileSync(file('src/cli-call.js'), path.join(bin, 'cli-call.js'));   // (the text the hub writes, with the call helper beside it, as on a machine)
+  const srv = http.createServer((q, s) => { let b = ''; q.on('data', (c) => { b += c; }); q.on('end', async () => { const who = String(q.headers.authorization).replace('Bearer vsst_w-', ''), { code, ...d } = await x.knock(q.url, `claude:c-${who}`, JSON.parse(b || '{}')); s.writeHead(code, { 'Content-Type': 'application/json' }); s.end(J(d)); }); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const run = (cmd, k, ...argv) => new Promise((done) => { const c = spawn(process.execPath, [cmd, ...argv], { env: { PATH: process.env.PATH, HOME: process.env.HOME, VIBESPACE_API: `http://127.0.0.1:${srv.address().port}`, VIBESPACE_SESSION_TOKEN: `vsst_w-${k.slice(9)}` } }); let out = ''; for (const o of [c.stdout, c.stderr]) o.on('data', (d) => { out += d; }); c.on('close', (code) => done({ code, out })); }), ASK = file('data/bin/vibespace-ask');
+  const [a, f, b, w] = [await run(ASK, ONE, 'Which price list?', '--detail', 'old or new'), await run(ASK, FREE, 'Which one?'), await run(STATUS, TWO, 'blocked', '--reason', 'no key', '--detail', 'I looked'), await run(STATUS, FREE, 'blocked', '--reason', 'no key', '--detail', 'I looked')], id = x.u.forSession([ONE])[0].id; await x.acts.answer({ question: id, text: 'The new one.' }, x.as(LEAD)); const shown = await run(ASK, ONE, 'show', id); srv.close();
+  ok(a.code === 0 && a.out.includes(`asked: Which price list?  (${id})`) && /went to your lead/.test(a.out) && !/tray|CHAT REPLY|For you/.test(a.out) && f.code === 0 && /CHAT REPLY/.test(f.out) && !/your lead/.test(f.out), 'vibespace-ask: a member reads that its lead has the question, and nothing of a tray; one of nobody\'s team reads what it always did', { a, f });
+  ok(b.code === 0 && /status set: blocked/.test(b.out) && /you wait for your lead, not for the user/.test(b.out) && !/REMINDER/.test(b.out) && w.code === 0 && /REMINDER: you are waiting on the user/.test(w.out) && !/your lead/.test(w.out), 'vibespace-status: the same', { b, w });
+  ok(shown.code === 0 && /your lead answered: The new one\./.test(shown.out), '…and the answer is there to be read again', shown);
 });
 QS.install(null); for (const end of ends) end();
 report();
