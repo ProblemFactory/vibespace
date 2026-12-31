@@ -1262,10 +1262,10 @@ class WindowManager {
   /**
    * A window element's box (layout px) as laid out; for one that is NOT rendered (a minimized window is display:none —
    * every offset reads 0) its inline px, which the placement wrote (inc-muhmqvzf-jodk r2); null when neither is known —
-   * never a box of zeros. One that glides to its place (a snap, _glideTo) has the box it glides to.
+   * never a box of zeros. One that glides to its place (a snap, _glideTo) has the box it glides to; not on the phone paths, where the stylesheet lays it over the screen whatever its style says.
    */
   _layoutBoxOf(el) {
-    const to = el._glidesTo; if (to && ['left', 'top', 'width', 'height'].every((k) => el.style[k] === to.style[k])) return { ...to.box };
+    const to = !this._mobileLayout() && el._glidesTo; if (to && ['left', 'top', 'width', 'height'].every((k) => el.style[k] === to.style[k])) return { ...to.box };
     if (el.offsetWidth > 0 && el.offsetHeight > 0) return { left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight };
     const px = (v) => (/^-?\d+(\.\d+)?(e-?\d+)?px$/.test(String(v || '')) ? parseFloat(v) : NaN);
     const b = { left: px(el.style.left), top: px(el.style.top), width: px(el.style.width), height: px(el.style.height) };

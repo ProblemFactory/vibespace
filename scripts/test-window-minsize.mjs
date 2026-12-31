@@ -463,11 +463,15 @@ console.log('§4c a snapped window has the box it glides to (row B-1c81)');
     for (const [k, v] of [['offsetWidth', 'width'], ['offsetHeight', 'height'], ['offsetLeft', 'left'], ['offsetTop', 'top']]) Object.defineProperty(el, k, { configurable: true, get: () => Math.round(FROM[v] + 0.07 * (parseFloat(el.style[v]) - FROM[v])) });
     const out = {}; wm.snapToHalf('g', 'right'); await sleep(260); out.half = px(win.gridBounds); wm._applySnap('g', 'left'); await sleep(260); out.zone = px(win.gridBounds);
     wm.grid = { rows: 2, cols: 2 }; wm._positionToCell(win, 3, true); wm._captureGridBounds(win); out.cell = px(win.gridBounds); wm._snapToGridRange?.('g', 0, 1); await sleep(260); out.range = px(win.gridBounds);
-    Object.assign(el.style, { left: '300px', top: '200px' }); wm._captureGridBounds(win); out.moved = px(win.gridBounds); return out;   // moved by the hand since: read as it is laid out
+    Object.assign(el.style, { left: '300px', top: '200px' }); wm._captureGridBounds(win); out.moved = px(win.gridBounds);
+    // snapped on the wide page, which is narrow now: the stylesheet lays the window over the whole screen and leaves its style as it was
+    wm.grid = null; wm.snapToHalf('g', 'right'); wm.workspace = { offsetWidth: 390, offsetHeight: 700 }; wm._hideMq = { matches: true }; for (const [k, v] of [['offsetWidth', 390], ['offsetHeight', 700], ['offsetLeft', 0], ['offsetTop', 0]]) Object.defineProperty(el, k, { configurable: true, get: () => v }); wm._captureGridBounds(win); out.narrow = { ...win.gridBounds }; return out;   // moved by the hand since: read as it is laid out
   };
   const { WindowManager } = await import('../src/lib/window.js'), now = await glides(WindowManager);
-  const red = await glides((await import(MUTW.write('src/lib/window.js', editAnchor(read('src/lib/window.js'), 'const to = el._glidesTo; if (to && ', 'const to = el._glidesTo; if (!to && ', 'src/lib/window.js'), 'glide'))).WindowManager);
+  const red = await glides((await import(MUTW.write('src/lib/window.js', editAnchor(read('src/lib/window.js'), 'const to = !this._mobileLayout() && el._glidesTo; if (to && ', 'const to = !this._mobileLayout() && el._glidesTo; if (!to && ', 'src/lib/window.js'), 'glide'))).WindowManager);
   ok(same([now.half, now.zone, now.cell, now.range], [[802, 4, 794, 992], [4, 4, 794, 992], [802, 502, 794, 494], [4, 4, 1592, 494]]), 'a half, an edge, a cell and a range of cells: the place each was sent to is what is kept, whatever the picture shows', now);
+  const wide = await glides((await import(MUTW.write('src/lib/window.js', editAnchor(read('src/lib/window.js'), 'const to = !this._mobileLayout() && el._glidesTo;', 'const to = el._glidesTo;', 'src/lib/window.js'), 'glide-narrow'))).WindowManager);
+  ok(same(now.narrow, { left: 0, top: 0, width: 1, height: 1 }) && wide.narrow.left > 2 && wide.narrow.width > 2, 'snapped on a wide page that is a phone\'s now: it is read as the stylesheet lays it, the whole screen. RED (the place it was sent to): twice the screen, and beside it', { now: now.narrow, red: wide.narrow });
   ok(red.half[0] < 200 && red.cell[1] < 200 && same(now.moved, red.moved), 'RED (read off the picture): a place 7 % of the way, where a reload puts the window; one moved since is read as it is laid out', red);
 }
 
