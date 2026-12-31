@@ -22,8 +22,8 @@ import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
 import { checker } from './lib/check.mjs';
 import { teamStandIn } from './lib/team-stand-in.mjs';
+import { standInsOnly, pathWithout } from './lib/standin-reach.mjs';
 const require = createRequire(import.meta.url), repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), J = JSON.stringify;
-try { execSync('command -v dtach', { stdio: 'ignore', shell: '/bin/bash' }); } catch { console.log('SKIP: dtach is not installed — no conversation can be started here'); process.exit(0); }
 const VNC_ENV = await vncEnv(), [PORT] = await freePorts(1), BASE = `http://127.0.0.1:${PORT}`, { ok, report } = checker(), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 30000) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v || Date.now() > end) return v; await sleep(150); } };
 
@@ -31,6 +31,10 @@ const until = async (fn, ms = 30000) => { const end = Date.now() + ms; for (;;) 
 const root = mintRoot('team-open-accounts'), wt = path.join(root, 't'), fakeHome = path.join(root, 'home'), DATA = path.join(wt, 'data'), stubDir = path.join(root, 'stub'), CWD = path.join(fakeHome, 'harbour');
 const { fixtureLitter } = require('../src/fixture-guard.js'), REAL_PROJECTS = path.join(os.homedir(), '.claude', 'projects'), realBefore = (() => { try { return new Set(fs.readdirSync(REAL_PROJECTS)); } catch { return new Set(); } })();
 for (const d of [stubDir, CWD, path.join(root, 'cap'), ...['.claude/projects', '.claude/sessions', '.config', '.vibespace'].map((x) => path.join(fakeHome, x))]) fs.mkdirSync(d, { recursive: true });
+// no real program of a stand-in's name is in reach of the hub or of a conversation: asked before anything is started
+const HUB_ENV = { ...strippedEnv(), ...VNC_ENV, PATH: [stubDir, pathWithout(['claude', 'codex'])].join(':'), HOME: fakeHome, CLAUDE_CMD: path.join(stubDir, 'claude'), CODEX_CMD: path.join(stubDir, 'codex'), VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' };
+standInsOnly({ names: ['claude', 'codex'], searchPath: HUB_ENV.PATH, roots: [root] });
+try { execSync('command -v dtach', { stdio: 'ignore', shell: '/bin/bash' }); } catch { console.log('SKIP: dtach is not installed — no conversation can be started here'); process.exit(0); }
 execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
 for (const f of ['src', 'public', 'data/bin', 'package.json', 'server.js']) execSync(`rm -rf ${wt}/${f} && mkdir -p ${path.dirname(`${wt}/${f}`)} && cp -r ${repo}/${f} ${wt}/${f}`);
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
@@ -74,7 +78,7 @@ fs.writeFileSync(path.join(DATA, 'settings.json'), J({ 'agents.stopBookkeepingNu
 let hub = null, ws = null, frames = [];
 armWatchdog({ capMs: 420e3, exit: () => process.exit(1), pending: () => [] });
 async function boot(log) {
-  hub = startHub({ root, tree: wt, port: PORT, log, nodeArgs: ['-r', HERE], env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, CLAUDE_CMD: CLAUDE, CODEX_CMD: CODEX, VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' } });
+  hub = startHub({ root, tree: wt, port: PORT, log, nodeArgs: ['-r', HERE], env: { ...HUB_ENV, HOME: fakeHome } });
   if (!(await hub.ready({ ms: 90000 }))) { ok(false, `the hub answers (${log})`, hub.log().slice(-2000)); report(); process.exit(1); }
   frames = []; ws = new (require('ws'))(`ws://127.0.0.1:${PORT}/ws`, { headers: { Origin: BASE } }); await new Promise((r, no) => { ws.on('open', r); ws.on('error', no); }); ws.on('message', (d) => { try { frames.push(JSON.parse(String(d))); } catch { } });
 }
@@ -84,7 +88,7 @@ const api = async (method, p, body) => { const r = await fetch(BASE + p, { metho
 const active = async () => ((await api('GET', '/api/active')) || {}).sessions || [];
 /** the real command, as that conversation runs it → { code, text } */
 const asAgent = (key, args, tool = 'vibespace-team') => new Promise((done) => { const who = JSON.parse(fs.readFileSync(path.join(stubDir, `env-${key.slice(key.indexOf(':') + 1)}.json`), 'utf8'));
-  execFile(process.execPath, [path.join(wt, 'data/bin', tool), ...args], { cwd: CWD, timeout: 90000, env: { PATH: process.env.PATH, HOME: fakeHome, VIBESPACE_API: who.api, VIBESPACE_SESSION_TOKEN: who.token } }, (e, so, se) => done({ code: e ? (typeof e.code === 'number' ? e.code : -1) : 0, text: `${so}${se}`.trim() })); });
+  execFile(process.execPath, [path.join(wt, 'data/bin', tool), ...args], { cwd: CWD, timeout: 90000, env: { PATH: HUB_ENV.PATH, HOME: fakeHome, VIBESPACE_API: who.api, VIBESPACE_SESSION_TOKEN: who.token } }, (e, so, se) => done({ code: e ? (typeof e.code === 'number' ? e.code : -1) : 0, text: `${so}${se}`.trim() })); });
 let LEAD = null, T = null;
 const members = async () => ((await api('GET', `/api/teams/${T}`)) || { team: { members: [] } }).team.members, called = async (name) => (await members()).find((m) => m.name === name) || null;
 const gives = async (account) => { const r = await api('POST', '/api/accounts/default', { id: account }); if (!r || !r.success) throw new Error(`the settings did not take ${account}: ${J(r)}`); };
