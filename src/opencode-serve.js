@@ -141,10 +141,10 @@ const otherVersionIn = (text) => {
   for (const key of [OTHER_VERSION_WORDS, TWO_NOT_WORDS]) { const [a, b] = key.split('{version}'), i = t.indexOf(a), j = i < 0 ? -1 : t.indexOf(b, i + a.length), v = j < 0 ? '' : t.slice(i + a.length, j); if (/^[\w.-]{1,40}$/.test(v)) return { key, params: { version: v } }; }
   const key = Object.values(REASON_WORDS).find((k) => t.includes(k)); return key ? { key, params: {} } : null;
 };
-/** the line that is a version, with the program's name before it or a word in brackets behind it: a start file of the person's may say something first («Now using node v22.11.0 (npm v10.9.0)»), and its number is not the program's. (Twins: src/server/cli-update.js, data/bin/vibespace-opencode-op) */
+/** the line that is a version, with the program's name before it or a word in brackets behind it: a start file of the person's may say something first («Now using node v22.11.0 (npm v10.9.0)», or the bare number), and its number is not the program's: the program speaks last, so the LAST such line counts. (Twins: src/server/cli-update.js, data/bin/vibespace-opencode-op) */
 const OWN_LINE = /^(?:[\w-]+ )?v?\d+\.\d+\.\d+\S*(?: \([^)]*\))?$/;
 /** what the program at `cmd` says of itself, asked by whoever has no look of its own (the device agent): bounded, off the loop → its line | null */
-const versionLineThere = (cmd, env) => new Promise((done) => { try { execFile(cmd, ['--version'], { env, timeout: 5000, maxBuffer: 64 * 1024, windowsHide: true }, (e, out) => { const lines = String(out || '').trim().split('\n').map((l) => l.trim()); done(e ? null : lines.find((l) => OWN_LINE.test(l)) || lines[0] || null); }); } catch { done(null); } });
+const versionLineThere = (cmd, env) => new Promise((done) => { try { execFile(cmd, ['--version'], { env, timeout: 5000, maxBuffer: 64 * 1024, windowsHide: true }, (e, out) => { const lines = String(out || '').trim().split('\n').map((l) => l.trim()); done(e ? null : lines.filter((l) => OWN_LINE.test(l)).pop() || lines[0] || null); }); } catch { done(null); } });
 /** …and kept for as long as the program's file is the same one, ten minutes at the most (a file that only leads to another program stays what it is): whoever looks again each minute starts no program each time. The hub has its
  *  own such look (src/server/program-version.js). An answer that did not come is not kept */
 const KEPT_LOOK = new Map(), KEPT_LOOK_MS = 10 * 60 * 1000;   // the program as it is called → { key: its file, line, at }
