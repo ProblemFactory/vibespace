@@ -4067,7 +4067,6 @@ class ChatView {
       this._lastStructuralAt = Date.now();
       this._scheduleRunBar();
       this._tickCollab(); // the ages went stale while hidden — repaint on the first frame back
-      this._sayTicking?.();   // …and what is left of a wait
       this._scheduleAxSync('resume'); // the band is re-derived once the geometry is real again (a suspended view skips the pass)
       this._askOwedChips(); // B-360d: the chip reads owed while it was hidden are asked now, one per name
       this._showAsks();   // STAGE B: its one ask (r8028: any cause owed)
@@ -4076,6 +4075,7 @@ class ChatView {
       // window expiring and the re-tail running.
       this._resumeAt = Date.now();
       this._resumeSettleUntil = this._resumeAt + RESUME_SETTLE_MS + RESUME_RETAIL_SLACK_MS;
+      this._sayTicking?.();   // …and what is left of a wait
       if (this._owedPlace || this._endAsked) this._placeAtShow?.();   // a reader's place these cards do not hold, or the end pressed for before the hide: this window goes to its end, by the road below
       // A pinned view returns to the LIVE tail — not just the DOM bottom
       // (inc-mtfi6034, mobile: touch paging near the top had trimmed the

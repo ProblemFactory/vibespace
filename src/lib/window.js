@@ -1254,7 +1254,7 @@ class WindowManager {
   oneGo() {
     if (this._go) return () => { };
     const go = this._go = { size: this._sizeNow(), marked: this._markedNow(), resized: new Set(), told: false };
-    return () => { if (this._go !== go) return; this._go = null; for (const win of go.resized) this._tellResized(win); if (go.told) this._notify(); };
+    return () => { if (this._go !== go) return; this._go = null; for (const win of go.resized) try { this._tellResized(win); } catch (e) { console.warn('[wm] a view did not take its new size', e); } if (go.told) this._notify(); };
   }
   /** The workspace box (layout px) a window's own minimum is capped at; null while the workspace is not laid out. */
   _workspaceBox() {

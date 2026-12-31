@@ -434,7 +434,7 @@ function canvasDom(w, h) {
     const l = new Map();
     o.addEventListener = (t, fn) => { if (!l.has(t)) l.set(t, []); l.get(t).push(fn); };
     o.removeEventListener = () => {};
-    o.fire = (t, ev = {}) => { for (const fn of l.get(t) || []) fn({ type: t, target: o, preventDefault() {}, stopPropagation() {}, ...ev }); };
+    o.fire = (t, ev = {}) => { for (const fn of [...(l.get(t) || [])]) fn({ type: t, target: o, preventDefault() {}, stopPropagation() {}, ...ev }); };   // (as a browser: those that stood when it began)
     return o;
   };
   const el = (tag) => {
@@ -766,7 +766,7 @@ console.log('⑥ wiring pins — the canvas core');
   ok(verdictOf(/const live = !st\.present && \(st\.pick \|\| st\.focused === rec\.file\);/.test(code)), 'lane design-present: while presenting every frame stays SHIELDED (nothing in an artboard takes the presenter\'s key or click)');
   ok(gateOf(/if \(fullscreen && doc\.fullscreenEnabled && !doc\.fullscreenElement && typeof vp\.requestFullscreen === 'function'\) \{/.test(code)) && verdictOf(/Promise\.resolve\(vp\.requestFullscreen\(\)\)\.catch\(\(\) => \{ if \(st\.present\) st\.present\.fs = false; \}\)/.test(code)), '…fullscreen is asked for only when asked, allowed and free — a refusal is swallowed and the viewport fills its pane');
   ok(verdictOf(/doc\.addEventListener\('fullscreenchange', \(\) => \{[\s\S]{0,200}?if \(p\.fs\) endPresent\(\);\n\s+\}, L\);/.test(code)), '…the browser\'s own way out of fullscreen ends the presentation with it (on the canvas\'s signal)');
-  ok(gateOf(/const step = presentKey\(e\.key\);\n\s+if \(!step\) return;\n\s+e\.preventDefault\(\);\n\s+e\.stopPropagation\(\);\n\s+presentGo\(step\);/.test(code)) && gateOf(/presentGesture\(rec\.x - rec\.x0, rec\.y - rec\.y0, DRAG_SLOP_PX\)/.test(code)) && verdictOf(/e\.preventDefault\(\);\n\s+if \(st\.present\) return;\s*\n\s+const unit = e\.deltaMode/.test(code)), '…a key goes through presentKey (any other key stays the browser\'s), a release through presentGesture; the wheel never moves the presented view');
+  ok(gateOf(/const step = presentKey\(e\.key\);\n\s+if \(!step\) return;\n\s+e\.preventDefault\(\);\n\s+e\.stopPropagation\(\);\n\s+presentGo\(step\);/.test(code)) && gateOf(/presentGesture\(rec\.x - rec\.x0, rec\.y - rec\.y0, DRAG_SLOP_PX\)/.test(code)) && verdictOf(/take\(\);\n\s+if \(st\.present\) return;\s*\n\s+const unit = e\.deltaMode/.test(code)), '…a key goes through presentKey (any other key stays the browser\'s), a release through presentGesture; the wheel never moves the presented view');
   ok(gateOf(/ptitle\.textContent = f \? f\.title : '';/.test(code)) && verdictOf(/pcount\.textContent = `\$\{p\.i \+ 1\} \/ \$\{p\.order\.length\}`;/.test(code)), '…the chrome is text (the counter, the artboard\'s title — agent-written)');
 }
 
