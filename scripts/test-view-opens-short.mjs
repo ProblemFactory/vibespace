@@ -7,7 +7,7 @@
 //      cards of the hub's own from before that part are none of the screen; a part nobody can place; a second read that is refused
 //   §3b beside a window that holds the newest part: who asks for the whole tail, what a status is read from, a restart of the hub
 //   §4 a window that waited for its history asks for the same part; one that was closed while the whole was read is drawn nothing
-//   §5 the first page of a conversation that is resumed: from the newest part too, its status and its map with it; each later ask by position names that list, and one of another list is refused by name (主开发 r19488)
+//   §5 the first page of a conversation that is resumed: from the newest part too, its status and its map with it; each later ask by position names that list, and one of another list is refused by name (主开发 r19488); the search names it too: a hit's place is a place in it
 // Its world, the hub's own roads over made-up transcripts, and how a red is made: scripts/lib/view-own-read-world.mjs.
 import { anchored } from './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
@@ -200,16 +200,20 @@ const resumed = async (H, { names = 1 } = {}) => {
     Object.assign(r, { reads: reads(), name: F.inList || null, kept: byte > 0 ? st.size - byte : null, total: F.total === T.length, tail: same(bare(faces(F.messages)), T.slice(-F.messages.length)), map: same(F.turnMap, JSON.parse(J(mm.turnMap()))), status: !!F.chatStatus && F.chatStatus.model === 'claude-x' });
     const above = async (x) => { const g = (await H.get('g', w, { info: 1, sid, ...x })).gap; return g ? g.tailStartLine : null; };   // where the older part ends, for this window
     r.above = [await above({ in: F.inList }), await above({}), lineAt(w, byte)];
+    /** the search bar's ask, every page of it, by the name of the window's list → each hit: its line, and the card of THIS list that stands at the place it was given (null: it was given none) */
+    const finds = async (word) => { const out = []; for (let before = null, more = true; more;) { const p = (await H.search(w, word, null, { sid, in: F.inList, before })).raw; for (const h of p.hits) out.push([h.line, Number.isFinite(h.index) ? String((mm.messages[h.index] || {}).id).replace(/^[^:]*:/, '') : null]); before = p.before; more = p.more; } return out; };
+    const twoWords = async () => { X.asked = []; return [await finds('early answer 40.'), await finds('late answer 30.'), reads().includes('whole')]; };
+    r.found = await twoWords();
     X.asked = [];
     const at = F.total - 90, ask = (x = {}) => H.get('m', w, { ...q, offset: at, limit: 40, in: F.inList, ...x }), page = await ask();
     Object.assign(r, { page: same(bare(faces(page.messages)), T.slice(at, at + 40)), pageReads: reads() });
     // …a second page's attach loads the hub's list from the file's first line
     Object.assign(s, { _normalizer: await listOf(w, 0), _historyLoaded: true, _residentStart: { ino: st.ino, dev: st.dev, byte: 0 } });
     const other = await ask(), map = await H.get('m', w, { ...q, turnmap: 1, in: F.inList }), own = await ask({ in: `${st.ino}.0` });
-    r.beside = await above({ in: F.inList });
+    r.beside = await above({ in: F.inList }); r.foundBeside = await twoWords();
     Object.assign(r, { other: [other.refused || null, (other.messages || []).length], map2: map.refused || null, own: own.refused || (own.messages || []).length });
     // …its program ended: that very list can be read again
-    LIVE.delete(sid); H.M.SS.jsonlCacheClear(); X.asked = []; const after = await ask(); r.over = await above({ in: F.inList }); r.after = [after.refused || same(bare(faces(after.messages)), T.slice(at, at + 40)), reads()];
+    LIVE.delete(sid); H.M.SS.jsonlCacheClear(); X.asked = []; const after = await ask(); r.over = await above({ in: F.inList }); r.foundOver = await twoWords(); r.after = [after.refused || same(bare(faces(after.messages)), T.slice(at, at + 40)), reads()];
   } finally { LIVE.delete(sid); end(w); }
   return r;
 };
@@ -219,10 +223,16 @@ const resumed = async (H, { names = 1 } = {}) => {
   ok(g.page && !g.pageReads.includes('whole') && g.after[0] === true && !g.after[1].includes('whole'), 'a page by position that says that name is a page of that list, also when the program has ended', g);
   ok(g.above[0] > 0 && g.above[0] === g.above[2] && g.beside === g.above[0] && g.over === g.above[0] && g.above[1] === null, 'what stands above its list is told by that name: while the hub holds none, when it holds another one, and when the program has ended; RED (no name said): «nothing stands above it»', { above: g.above, beside: g.beside, over: g.over });
   ok(J(g.other) === '["resident-moved",0]' && g.map2 === 'resident-moved' && g.own === 40, 'the hub holds another list of it by now: refused by name, the map too, and nothing of it sent; who names that one is answered', g);
+  // the search (its hits' places): one that stands in the list is at its own card there, one above it has a line alone
+  const HITS = '[[[81,null]],[[721,"m:msg_late_30"]],false]', LINES = '[[[81,null]],[[721,null]],false]';
+  ok(J(g.found) === HITS && J(g.foundOver) === HITS && J(g.foundBeside) === LINES, 'a search says that name too: a hit has its place in that very list, and no more of the file is read for it; while the hub holds another list each hit has its line alone', { found: g.found, beside: g.foundBeside, over: g.foundOver });
   const old = await resumed(HUB, { names: null });
   ok(J(old.reads) === '["whole"]' && old.name === null && old.other[1] === 40, 'a page of before, which names no list: the whole tail, as ever', old);
   const TS = 'src/transcript-service.js', blind = await red('any-list-answers', { [TS]: [['return !!name && name.at !== r.inList.at; };', 'return false; };']] }, resumed);
   ok(!blind.threw && blind.other[0] === null && blind.other[1] === 40, 'RED (never asked whose list answers): forty cards of another place, without a word', blind);
+  ok(blind.foundBeside[1][0][1] !== null && blind.foundBeside[1][0][1] !== 'm:msg_late_30', 'RED (the same): and a hit is told the place of another card', blind.foundBeside);
+  const deaf = await red('search-knows-no-list', { 'src/routes/sessions.js': [['rs: req.query.rs, inList: req.query.in, host: req.query.host, by: pressOfReq(req), memo: {} };   // one request, one read of its history', 'rs: req.query.rs, host: req.query.host, by: pressOfReq(req), memo: {} };   // one request, one read of its history']] }, resumed);
+  ok(!deaf.threw && deaf.found[2] && deaf.found[1][0][1] !== 'm:msg_late_30' && deaf.found[1][0][1] !== null, 'RED (as it was: the search is told no list): the whole tail is read for it, and its hit is told the place of another card', deaf.found);
   const steps = await red('status-reads-whole', { [TS]: [['...(shortly(r) ? { short: true } : {}) });', '});']] }, resumed);
   ok(!steps.threw && steps.reads.includes('whole'), 'RED (its status asks for the whole tail): it is read before the page is answered', steps);
 }

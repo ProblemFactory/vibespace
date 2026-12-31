@@ -149,7 +149,7 @@ class ChatSearch {
    * @param {(hit: {line: number, id?: string, ts?: number}) => Promise<Element|null>} callbacks.jumpToFileMatch - E5: a hit past what the hub holds, by line
    * @param {() => string|null} callbacks.jumpMissOf - r9484 MUST 2: why the last jump drew no card ('read' | 'empty'), when the view knows
    */
-  constructor(messageList, { getSessionIds, getSessionId, jumpToIndex, getWindowBounds, jumpToFileMatch, jumpMissOf, onNav, onReveal, fileMark, listMark, byAgent, listSid, listMoved }) {
+  constructor(messageList, { getSessionIds, getSessionId, jumpToIndex, getWindowBounds, jumpToFileMatch, jumpMissOf, onNav, onReveal, fileMark, listMark, byAgent, listSid, listMoved, listName }) {
     this._messageList = messageList;
     this._getSessionIds = getSessionIds;
     this._getSessionId = getSessionId;
@@ -160,6 +160,7 @@ class ChatSearch {
     this._byAgent = byAgent || null;     // B-1309 step A: was the window drawn by its machine's agent, past a copy of another file
     this._listMark = listMark || null;   // E8 unit 11 (主开发 r16307): a View History's mark of its own list, or null: its hits are placed in that list. B-1309 step A3: or that of the paired machine's copy it was drawn from
     this._listSid = listSid || null; this._listMoved = listMoved || null;   // …the id that list is kept under; what is done where the hub cannot have it again
+    this._listName = listName || null;   // …and with no mark, the name of the list the window counts in (主开发 r19488; src/history-seam.js listName): a hit's place is a place in that one
     this._fileMark = fileMark || null;   // 主开发 r10702 (c): the view's road's mark of the file its lines belong to (law 1), or null
     // A reveal SCROLLS the list from outside its own event listeners — the
     // owner needs to know a reader positioned the view (desktop-resume re-tail).
@@ -304,6 +305,7 @@ class ChatSearch {
     const sid = typeof this._getSessionId === 'function' ? this._getSessionId() : null;
     if (sid) base.set('sid', String(sid));
     const own = typeof this._listMark === 'function' ? this._listMark() : null; if (own) { base.set('rs', own); const at = typeof this._listSid === 'function' ? this._listSid() : null; if (at) base.set('sid', at); }
+    const named = !own && !host && typeof this._listName === 'function' ? this._listName() : null; if (named) base.set('in', named);   // the hub may hold none of this conversation by now, or another reading of it: a place counted there is another card here
     base.set('search', q);
     base.set('page', '1');
     base.set('asker', this._asker || (this._asker = askerToken()));   // r9484 (b): this bar's own token, made once

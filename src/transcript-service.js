@@ -1650,6 +1650,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const x = pageOver(at, await require('./adapters/codex.js').transcriptSearchAsync(at ? at.fp : fp, r.backend || 'claude', query, { before: Number.isFinite(from) ? from : null, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow(), signal, ...(typeof asker === 'string' && asker ? { asker } : {}) }), before);   // r9484 (b): one ask an asker and a file
     if (x && x.superseded) return { superseded: true };   // a newer ask of this conversation took its place: dropped, never queued
     if (!x || x.stopped) return { stopped: true };        // the asker hung up
+    if (r.memo && !ownsItsList(ref, { rs, sid }) && r.inList && r.inList.short && mayShort(r)) r.memo.short = true;   // the asking window's list began at the newest part: the hits are placed in that one, as its pages are
     const page = { hits: Array.isArray(x.hits) ? x.hits : [], covered: Array.isArray(x.covered) ? x.covered : null, notSearched: Array.isArray(x.notSearched) ? x.notSearched : [], more: !!x.more, before: x.more && Number.isFinite(x.before) ? x.before : null };
     if (once) await hitsOnce(ref, page, query, once, { gap, rs, sid });   // before the list's own cards are looked for
     await joinResident(ref, page, query, { gap, first: !Number.isFinite(before), listFrom, rs, sid });
@@ -1702,6 +1703,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     try { v = ownsItsList(ref, { rs, sid }) ? await ownView(ref, rs, sid) : await view(ref); } catch { v = null; }
     const mm = v && v.mm;   // none: a list that could not be read, or a window's own that is refused, or not named: its hits have no position here, and are landed by their line
     if (!mm || !Array.isArray(mm.messages) || v.notLoaded) { page.notSearched.push({ from: null, to: null, why: 'hub-cards' }); if (rs && v && v.moved) page.listMoved = true; return; }   // a mark refused: the window hears it here as at any ask
+    if (otherList(norm(ref), v)) { page.notSearched.push({ from: null, to: null, why: 'hub-cards' }); return; }   // another list than the asking window counts in: a place in it is another card there. Its hits are landed by their line, as those above a list are
     if (floorOf(v)) page.historyFloor = { ...floorOf(v) };   // E8 cut (ii) unit 11: the hits' positions are true ones, at or above it
     const list = mm.messages, at = new Map(), lineOf = new Map();
     for (let i = 0; i < list.length; i++) { const k = cardKeyOf(list[i] && list[i].id); if (k && !at.has(k)) at.set(k, i); }

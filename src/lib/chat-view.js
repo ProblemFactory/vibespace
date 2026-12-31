@@ -3702,6 +3702,7 @@ class ChatView {
       fileMark: () => this._gapStartFile || this._gapMapFile || null,
       byAgent: () => this._ofAgent === true,   // B-1309 step A: whose lines its hits are placed by
       listMark: () => this._residentMark || null, listSid: () => this._residentSid || null,
+      listName: () => this._inList || null,
       listMoved: (mark) => this._residentMoved(mark),   // E8 unit 11: the hub cannot have that list again: the window is drawn anew, as a refused page has it
       // a REVEAL positions the viewport without any event the message list can
       // see — it must end the resume settle like a wheel does

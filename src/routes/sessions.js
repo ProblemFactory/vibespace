@@ -134,7 +134,7 @@ function setup(ctx) {
     const { backend, backendSessionId, claudeSessionId, cwd } = req.query;
     const resolvedSessionId = backendSessionId || claudeSessionId;
     if (!resolvedSessionId) return res.status(400).json({ error: 'backendSessionId or claudeSessionId required' });
-    const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, byAgent: req.query.by === 'agent', rs: req.query.rs, host: req.query.host, by: pressOfReq(req), memo: {} };   // one request, one read of its history (lane resume-all-paced L3)
+    const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, byAgent: req.query.by === 'agent', rs: req.query.rs, inList: req.query.in, host: req.query.host, by: pressOfReq(req), memo: {} };   // one request, one read of its history (lane resume-all-paced L3)
     // A PAGE OF BEFORE 2.369.462 that had the older pages' own road (`at=1`: src/history-at.js) is told by the name it knows that the road is over, before any read: it asks again without
     // the word, or goes on by the hub's list (主开发 r17789: such a page goes on as it does)
     if (req.query.at === '1') return res.json({ refused: 'history-at-off', why: 'one-road' });
