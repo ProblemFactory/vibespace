@@ -14,6 +14,7 @@
 import { anchored, freePorts, vncEnv, fixtureSid } from './scratch.mjs';
 import { execFile, execSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -27,8 +28,9 @@ const VNC_ENV = await vncEnv(), [PORT] = await freePorts(1), BASE = `http://127.
 const until = async (fn, ms = 30000) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v || Date.now() > end) return v; await sleep(150); } };
 
 // ── the world ──
-const root = mintRoot('team-open-accounts'), wt = path.join(root, 't'), HOME = path.join(root, 'home'), DATA = path.join(wt, 'data'), stubDir = path.join(root, 'stub'), CWD = path.join(HOME, 'harbour');
-for (const d of [stubDir, CWD, path.join(root, 'cap'), ...['.claude/projects', '.claude/sessions', '.config', '.vibespace'].map((x) => path.join(HOME, x))]) fs.mkdirSync(d, { recursive: true });
+const root = mintRoot('team-open-accounts'), wt = path.join(root, 't'), fakeHome = path.join(root, 'home'), DATA = path.join(wt, 'data'), stubDir = path.join(root, 'stub'), CWD = path.join(fakeHome, 'harbour');
+const { fixtureLitter } = require('../src/fixture-guard.js'), REAL_PROJECTS = path.join(os.homedir(), '.claude', 'projects'), realBefore = (() => { try { return new Set(fs.readdirSync(REAL_PROJECTS)); } catch { return new Set(); } })();
+for (const d of [stubDir, CWD, path.join(root, 'cap'), ...['.claude/projects', '.claude/sessions', '.config', '.vibespace'].map((x) => path.join(fakeHome, x))]) fs.mkdirSync(d, { recursive: true });
 execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
 for (const f of ['src', 'public', 'data/bin', 'package.json', 'server.js']) execSync(`rm -rf ${wt}/${f} && mkdir -p ${path.dirname(`${wt}/${f}`)} && cp -r ${repo}/${f} ${wt}/${f}`);
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
@@ -72,7 +74,7 @@ fs.writeFileSync(path.join(DATA, 'settings.json'), J({ 'agents.stopBookkeepingNu
 let hub = null, ws = null, frames = [];
 armWatchdog({ capMs: 420e3, exit: () => process.exit(1), pending: () => [] });
 async function boot(log) {
-  hub = startHub({ root, tree: wt, port: PORT, log, nodeArgs: ['-r', HERE], env: { ...strippedEnv(), ...VNC_ENV, HOME, CLAUDE_CMD: CLAUDE, CODEX_CMD: CODEX, VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' } });
+  hub = startHub({ root, tree: wt, port: PORT, log, nodeArgs: ['-r', HERE], env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, CLAUDE_CMD: CLAUDE, CODEX_CMD: CODEX, VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' } });
   if (!(await hub.ready({ ms: 90000 }))) { ok(false, `the hub answers (${log})`, hub.log().slice(-2000)); report(); process.exit(1); }
   frames = []; ws = new (require('ws'))(`ws://127.0.0.1:${PORT}/ws`, { headers: { Origin: BASE } }); await new Promise((r, no) => { ws.on('open', r); ws.on('error', no); }); ws.on('message', (d) => { try { frames.push(JSON.parse(String(d))); } catch { } });
 }
@@ -82,7 +84,7 @@ const api = async (method, p, body) => { const r = await fetch(BASE + p, { metho
 const active = async () => ((await api('GET', '/api/active')) || {}).sessions || [];
 /** the real command, as that conversation runs it → { code, text } */
 const asAgent = (key, args, tool = 'vibespace-team') => new Promise((done) => { const who = JSON.parse(fs.readFileSync(path.join(stubDir, `env-${key.slice(key.indexOf(':') + 1)}.json`), 'utf8'));
-  execFile(process.execPath, [path.join(wt, 'data/bin', tool), ...args], { cwd: CWD, timeout: 90000, env: { PATH: process.env.PATH, HOME, VIBESPACE_API: who.api, VIBESPACE_SESSION_TOKEN: who.token } }, (e, so, se) => done({ code: e ? (typeof e.code === 'number' ? e.code : -1) : 0, text: `${so}${se}`.trim() })); });
+  execFile(process.execPath, [path.join(wt, 'data/bin', tool), ...args], { cwd: CWD, timeout: 90000, env: { PATH: process.env.PATH, HOME: fakeHome, VIBESPACE_API: who.api, VIBESPACE_SESSION_TOKEN: who.token } }, (e, so, se) => done({ code: e ? (typeof e.code === 'number' ? e.code : -1) : 0, text: `${so}${se}`.trim() })); });
 let LEAD = null, T = null;
 const members = async () => ((await api('GET', `/api/teams/${T}`)) || { team: { members: [] } }).team.members, called = async (name) => (await members()).find((m) => m.name === name) || null;
 const gives = async (account) => { const r = await api('POST', '/api/accounts/default', { id: account }); if (!r || !r.success) throw new Error(`the settings did not take ${account}: ${J(r)}`); };
@@ -102,7 +104,7 @@ try {
   const limits = (await api('GET', `/api/teams/${T}`)).team.limits; ok(!limits.agents || Object.values(limits.agents).every((a) => (a.accounts || 'default') === 'default'), 'a team is made, and its limits are the ones every team begins with', limits);
   const told = ((await api('GET', '/api/teams/leaders')) || {}).agents || [], kinds = Object.fromEntries(told.map((a) => [a.id, a.account])); ok(kinds.claude === 'subscription' && kinds.codex === 'subscription', 'the page is told that Claude and Codex run on a subscription here', kinds);
   const a = await opens('Pilot', ['--say', 'Chart the route']); ok(opened(a, id.every), 'its lead opens a member, and it runs on that pool', a);
-  const P = (await called('Pilot') || {}).key || null, log = path.join(HOME, '.claude', 'projects', CWD.replace(/[/._]/g, '-'), `${String(P).slice(7)}.jsonl`); if (!P) ok(false, 'it stops it and brings it back, as the same conversation', 'there is nobody to stop');
+  const P = (await called('Pilot') || {}).key || null, log = path.join(fakeHome, '.claude', 'projects', CWD.replace(/[/._]/g, '-'), `${String(P).slice(7)}.jsonl`); if (!P) ok(false, 'it stops it and brings it back, as the same conversation', 'there is nobody to stop');
   if (P) {
   await until(() => fs.existsSync(log) && fs.readFileSync(log, 'utf8').includes('"assistant"'), 90000);
   const halt = await asAgent(LEAD, ['stop', 'Pilot', '--force']), stopped = await until(async () => { const m = await called('Pilot'); return m && !m.runs; }), note = await asAgent(LEAD, ['send', 'Pilot', 'And the next one', '--wake'], 'vibespace-msg'), n = starts().length, back = await asAgent(LEAD, ['resume', 'Pilot']), again = await until(async () => { const m = await called('Pilot'); return m && m.runs && m.key === P && starts().length > n; });
@@ -117,7 +119,7 @@ try {
   await gives(id.falls); const falls = await refusals('By another'); ok(refused(falls, 'account_not_allowed') && falls.text.includes('bills by use'), 'a pool that goes on with another maker\'s account when its own are used up bills by use too', falls);
 
   // …and one subscription again, with the person's own Claude settings beside it: the program reads them whatever account it is given
-  const own = path.join(HOME, '.claude', 'settings.json'), beside = async (name, env) => { fs.writeFileSync(own, J({ env })); try { return await refusals(name); } finally { fs.unlinkSync(own); } }; await gives(id.one);
+  const own = path.join(fakeHome, '.claude', 'settings.json'), beside = async (name, env) => { fs.writeFileSync(own, J({ env })); try { return await refusals(name); } finally { fs.unlinkSync(own); } }; await gives(id.one);
   const cloud = await beside('By a cloud', { CLAUDE_CODE_USE_BEDROCK: '1' }), keyed = await beside('By a key of the person', { ANTHROPIC_API_KEY: ['made', 'up'].join('-') }); ok([cloud, keyed].every((r) => refused(r, 'account_not_allowed') && r.text.includes('a key or a cloud in the person\'s own settings of claude')), 'a cloud or a key in the person\'s own Claude settings pays, whatever account is given: nobody is opened', { cloud, keyed });
 
   console.log('③ Codex');
@@ -144,4 +146,8 @@ try {
 } catch (e) { ok(false, 'the walk goes to its end', `${(e && e.stack) || e}\n${hub ? hub.log().slice(-2500) : ''}`); }
 try { ws.close(); } catch { }
 await hub.stop();
+{ // the real folder of conversations, by its names alone
+  const added = (() => { try { return fs.readdirSync(REAL_PROJECTS); } catch { return []; } })().filter((n) => !realBefore.has(n)).map((name) => ({ name, mtimeMs: (() => { try { return fs.statSync(path.join(REAL_PROJECTS, name)).mtimeMs; } catch { return Date.now(); } })() })), lit = fixtureLitter(added);
+  ok(lit.offenders.length === 0, 'the real folder of conversations gained nothing of this suite', lit.offenders.slice(0, 3));
+}
 report();
