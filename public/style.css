@@ -5040,7 +5040,7 @@ button.pool-mark:hover > i { transform: scale(1.2); }
   .acct-flags { overflow: visible; flex-wrap: nowrap; }
   .pool-rest > .pool-mark, .acct-pool-marks.is-many > .pool-rest > .pool-mark { width: 34px; } .pool-mark { height: 40px; }
   .pool-mark > i { width: 18px; height: 18px; } .pool-mark.is-now { padding-left: 8px; font-size: 12px; }
-  .acct-key-row.acct-pool-row > .acct-usage-cell { margin-left: -8px; }
+  .acct-key-row.acct-pool-row > .acct-usage-cell { margin-left: -8px; } .acct-key-row.acct-pool-row:not(.is-open) > .acct-key-main > .acct-more { min-width: 8px; }   /* (that far the finger's ring reaches to the left: behind a long name it lay on the pool's «4/4») */
   .acct-in { gap: 8px; }
   .acct-note > span { position: relative; } .acct-note > span::before { content: ''; position: absolute; inset: -2px -8px -7px -20px; } .acct-note-keep { width: 34px; height: 22px; font-size: 16px; } .acct-note-keep::before { content: ''; position: absolute; inset: -10px -6px; } .prog-card .acct-note-field.acct-note-field { padding-right: 36px; } .prog-card .acct-note-field.acct-note-field { font-size: 16px; line-height: 20px; }   /* (16 px: iOS never zooms the field) */
   :is(.acct-key-name, .acct-type-icon, .acct-more):active { opacity: .8; }   /* (a finger's press goes to the nearest thing that answers one: without this a press on a name wrote the note under it) */

@@ -621,13 +621,13 @@ try {
     const cardLine = async (lang) => {
       const Q = await W.openPage({ width: 1280, height: 820, lang });
       await openRemote(Q);
-      const at = `${rowOf('host-dial-allowmac')}?.querySelector('.mounts-dial-state')`;
-      await Q.waitFor(`/${{ zh: '允许：', en: 'Allows: ', ja: '許可：' }[lang]}/.test(${at}?.title || '')`, 15000);
-      const said = await Q.evalJs(`${at}?.title || ''`), i = said.search(/允许：|Allows: |許可：/), r = i < 0 ? null : { text: said.slice(i).split(/ · (?=只有在|Only re-running|この)/)[0], title: said.slice(i).split(/ · (?=只有在|Only re-running|この)/).slice(1).join(' · '), all: said };
+      const at = `${rowOf('host-dial-allowmac')}?.querySelector('.mounts-own-facts > div')`;   // (in the fold of its row)
+      await Q.waitFor(`/${{ zh: '允许：', en: 'Allows: ', ja: '許可：' }[lang]}/.test(${at}?.textContent || '')`, 15000);
+      const said = await Q.evalJs(`${at}?.textContent || ''`), i = said.search(/允许：|Allows: |許可：/), r = i < 0 ? null : { text: said.slice(i).split(/ · (?=只有在|Only re-running|この)/)[0], title: said.slice(i).split(/ · (?=只有在|Only re-running|この)/).slice(1).join(' · '), all: said };
       return { Q, r };
     };
     const zh = await cardLine('zh');
-    ok(gateOf(zh.r) && zh.r.text === '允许：命令 · 文件 · 会话 · 更新 ｜ 未开：SOCKS · 局域网 · 键鼠' && zh.r.title === '只有在 allowmac 上重跑配对命令才能改这份清单（远程 → allowmac → 配对命令 → 勾选允许的事）。', 'zh: 允许：命令 · 文件 · 会话 · 更新 ｜ 未开：SOCKS · 局域网 · 键鼠 — its title says who changes it', zh.r);
+    ok(gateOf(zh.r) && zh.r.text === '允许：命令 · 文件 · 会话 · 更新 ｜ 未开：SOCKS · 局域网 · 键鼠' && zh.r.title === '只有在 allowmac 上重跑配对命令才能改这份清单（远程 → allowmac → 配对命令 → 勾选允许的事）。', 'zh: 允许：命令 · 文件 · 会话 · 更新 ｜ 未开：SOCKS · 局域网 · 键鼠 — and who changes it', zh.r);
     const en = await cardLine('en');
     ok(gateOf(en.r) && en.r.text === 'Allows: commands · files · sessions · updates | Off: SOCKS · LAN · keyboard & mouse' && verdictOf(/^Only re-running the pairing command on allowmac changes this list/.test(en.r.title)), 'en: Allows: commands · files · sessions · updates | Off: SOCKS · LAN · keyboard & mouse', en.r);
     const ja = await cardLine('ja');

@@ -1,7 +1,8 @@
 // A PAGE THAT DRAWS ITSELF ANEW KEEPS ITS PLACE (row B-6631). Manage agents is drawn again by each press on it (a «Re-check», a star) and by what the hub says: all its rows go, and
 // come back one after the other. The page was as short as its head for that moment, so the browser threw whoever stood at its last row to its top, and the button that was pressed was
 // gone from under the keyboard. Here the page holds its length, the row that stood at the top of the view stands there again, whatever has grown or come above it meanwhile, and the
-// focus is on the button that was pressed. The first half is PURE (rows as numbers), the second the page's.
+// focus is on the button that was pressed. SINCE ROW B-6631'S SECOND ROUND THE LONG BLOCK OF IT DOES NOT GO AT ALL: it stands until the new one is ready and gives way to it in one step (`swap`), for
+// what a person typed into a note, or pressed, in those 150 to 220 ms fell on the empty page. The first half is PURE (rows as numbers), the second the page's.
 
 /** what a person takes for a row of that page, the inner ones as well */
 const KINDS = ['.acct-key-row', '.prog-head', '.ob-backend', '.agents-tabs'], ROWS = KINDS.join(', ');
@@ -59,22 +60,24 @@ export function placeKeeper(body, { word = () => '', scale = () => 1 } = {}) {
     if (i >= 0 && !list[i].disabled) { p.given = list[i]; p.given.focus({ preventScroll: true }); }
   };
   const letGo = () => { const p = now; now = null; if (!p) return; p.seen.disconnect(); cancelAnimationFrame(p.asked); if (p.view) p.view.style.overflowAnchor = ''; p.strut.remove(); };
-  /** all that stands in `body` goes, but `stays`. `keep`: the same page again (another tab begins at its top) → call what it gives back once every row is there */
-  const redraw = ({ keep, stays = null }) => {
+  /** A BLOCK THAT IS READY TAKES THE PLACE OF THE ONE THAT STOOD THERE, in one step (`put`): no moment without it, so no key and no press falls between the two. The focus is on the same control as in the old one */
+  const swap = (put) => { const p = now, at = p && pressed(rowsOf(), p.stays); if (at) { p.focus = at; p.given = null; } if (p) p.strut.style.height = `${p.length}px`; put(); if (p) hold(p); };   // (the new block may be shorter until its figures are drawn: the length is held through the step)
+  /** all that stands in `body` goes, but `stays` and `holds` (a block that stands until the new one is ready: `swap`). `keep`: the same page again (another tab begins at its top) → call what it gives back once every row is there */
+  const redraw = ({ keep, stays = null, holds = null }) => {
     const was = now; let p = null;
     if (keep) {
       const rows = rowsOf(), early = !!was && !!was.view && !was.back && Math.abs(was.view.scrollTop - was.y) <= 1, view = early ? was.view : scrolled();   // early: the pass before this one had not brought the row back
       p = { view, at: early ? was.at : view ? standing(rows, box(view).top) : [], y: view ? view.scrollTop : 0, back: false, length: was ? was.length : body.scrollHeight, given: null, asked: 0,
-        focus: pressed(rows, stays) || (was && document.activeElement === document.body ? was.focus : null), strut: document.createElement('div'), seen: null };
-      p.strut.className = 'agents-strut'; p.strut.setAttribute('aria-hidden', 'true'); p.strut.style.height = `${p.length}px`;
-      const says = document.createElement('span'); says.textContent = word(); p.strut.appendChild(says); body.appendChild(p.strut);
+        focus: pressed(rows, stays) || (was && document.activeElement === document.body ? was.focus : null), strut: document.createElement('div'), seen: null, stays };
+      p.strut.className = 'agents-strut'; p.strut.setAttribute('aria-hidden', 'true'); p.strut.style.height = `${p.length}px`;   // (all of the old length until the first look, `holds` or not: a page that is shorter for a moment is scrolled by the browser itself, which reads as the person's own scroll)
+      const says = document.createElement('span'); says.textContent = holds ? '' : word(); p.strut.appendChild(says); body.appendChild(p.strut);
     }
     if (was) { was.seen.disconnect(); cancelAnimationFrame(was.asked); if (was.view && !(p && p.view === was.view)) was.view.style.overflowAnchor = ''; }
     if (p && p.view) p.view.style.overflowAnchor = 'none';   // one hand on the scroll, not the browser's as well: from before the rows go (with the focus in one of them it would move the page by what stands over it)
-    for (const n of [...body.childNodes]) if (n !== stays && !(p && n === p.strut)) n.remove();
+    for (const n of [...body.childNodes]) if (n !== stays && n !== holds && !(p && n === p.strut)) n.remove();
     now = p; if (!p) return () => { };
     p.seen = new MutationObserver(() => { if (now === p && !p.asked) p.asked = requestAnimationFrame(() => hold(p)); }); p.seen.observe(body, { childList: true, subtree: true });
     return () => { if (now === p) { hold(p, true); letGo(); } };
   };
-  return { redraw, stop: letGo };
+  return { redraw, swap, stop: letGo };
 }

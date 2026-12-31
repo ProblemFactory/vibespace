@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // lane bl-design (row B-6631): MANAGE AGENTS KEEPS ITS PLACE WHEN IT IS DRAWN ANEW, measured on the page of a hub of its own (a copy of this tree on scratch folders, its login shell a
 // scratch one that finds no agent program; nine accounts by key, made up). src/lib/redraw-place.js is what does it; its numbers alone are test-agents-page-words ⑨.
-//   ① «Re-check», in the «…» of the last program: while the rows are away the page says so where the person looks; then every row in view stands where it stood, and the focus is on that «…», the new one
+//   ① «Re-check», in the «…» of the last program: while the hub is asked every row stands where it stood; then the new ones stand there, and the focus is on that «…», the new one
 //   ② accounts come above meanwhile, and a second pass begins before the first is over: the same   ③ a star: its row and its button   ④ the row at the top is gone for good: the next ones stand
 //   ⑤ the person scrolls while it is drawn: that is their place   ⑥ another tab begins at its top   ⑦ at 125 % and on a phone the same
-//   ⑧ RED (a page without it): the press throws the person to the top, and the focus is lost
+//   ⑧ RED (a page without it, whose rows go before the new ones are there): the press throws the person to the top, and the focus is lost
 // A wait is on a fact, bounded by a count of looks; no verdict reads the clock. PNGs only into $VS_UI_SHOTS_DIR (the kit's `--shots`).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -68,7 +68,7 @@ async function page(width, height, { phone = false, scale = '100' } = {}) {
   const key = async (k, code = k) => { for (const type of ['rawKeyDown', ...(k === 'Enter' ? ['char'] : []), 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: { Enter: 13, ArrowDown: 40 }[k], ...(type === 'char' ? { text: '\r' } : {}) }); await sleep(120); };
   return { ev, until, press, shot, open, drawn, at, key, seen: () => ev(SEEN) };
 }
-const FOOT = `[...${BODY}.querySelectorAll('.prog-card[data-program] .prog-more')].at(-1)`, LINE = `[...document.querySelectorAll('.context-menu.row-more-menu .context-menu-item')].find((x) => /检查/.test(x.textContent))`, mark = (P) => P.ev(`(() => { window.__was = ${BODY}.querySelector('.prog-card'); window.__n = window.__asked; return 1; })()`), away = (P) => P.until('!window.__was.isConnected && window.__asked > window.__n');
+const FOOT = `[...${BODY}.querySelectorAll('.prog-card[data-program] .prog-more')].at(-1)`, LINE = `[...document.querySelectorAll('.context-menu.row-more-menu .context-menu-item')].find((x) => /检查/.test(x.textContent))`, mark = (P) => P.ev(`(() => { window.__was = ${BODY}.querySelector('.prog-card'); window.__n = window.__asked; return 1; })()`), away = (P) => P.until('window.__asked > window.__n');   // (the new pass has begun: the hub is asked)
 /** each of these rows stands where it stood (to a point) → those that do not */
 /** the same by the keyboard: the «…», the line, Enter */
 const byKeys = async (P) => { await P.ev(`(() => { ${FOOT}.focus({ focusVisible: true }); return 1; })()`); await P.key('Enter'); for (let i = 0; i < 12 && !await P.ev(`${LINE.replace(/\.find\(/, '.some(')} && /检查/.test(document.activeElement?.textContent || '') && !!document.activeElement.closest('.context-menu')`); i++) await P.key('ArrowDown'); await P.key('Enter'); return !await P.ev(`!!document.querySelector('.context-menu')`); };
@@ -78,9 +78,9 @@ const moved = (a, b, but = []) => Object.entries(a.rows).filter(([k, y]) => !but
 const A = await page(1280, 620); ok(await A.open(), 'the page stands with its rows');
 console.log('① «Re-check» in the «…» of the last program, by the keyboard');
 let was = await A.at(1e6); ok(was.top > 200 && Object.keys(was.rows).length >= 3, 'the person stands at its last row, the page is longer than the view', was); await A.shot('before');
-await A.ev('(window.__shut(), 1)'); await mark(A); ok(await byKeys(A) && !!await A.until('!window.__was.isConnected && window.__asked > window.__n'), 'the press lands, and the rows are away');
-const during = await A.ev(`(() => { const b = ${BODY}, w = b.querySelector('.agents-strut > span'), q = w && w.getBoundingClientRect(), v = b.getBoundingClientRect(); return { top: b.scrollTop, says: w && w.textContent, seen: !!q && q.top >= v.top && q.bottom <= v.bottom }; })()`);
-ok(Math.abs(during.top - was.top) <= 1 && during.says === '检查中…' && during.seen, '① while they are away the page has not moved, and says so where the person looks', { during, was: was.top }); await A.shot('during');
+await A.ev('(window.__shut(), 1)'); await mark(A); ok(await byKeys(A) && !!await away(A), 'the press lands, and the hub is asked');
+await sleep(150); const during = await A.seen(), stands = await A.ev(`({ was: window.__was.isConnected, says: [...${BODY}.querySelectorAll('.agents-strut > span')].map((x) => x.textContent).join('') })`);
+ok(stands.was === true && stands.says === '' && Math.abs(during.top - was.top) <= 1 && moved(was, during).length === 0, '① meanwhile every row stands where it stood: nothing goes before the new ones are there', { stands, top: [was.top, during.top], moved: moved(was, during) }); await A.shot('during');
 await A.ev('(window.__open(), 1)'); await A.drawn(); let now = await A.seen();
 ok(moved(was, now).length === 0 && !!now.focus && /：更多操作$/.test(now.focus.words) && /\bprog-more\b/.test(now.focus.kind), '① back: each row in view stands where it stood, and the focus is on that «…», the new one', { moved: moved(was, now), focus: now.focus, top: [was.top, now.top] }); await A.shot('after');
 
@@ -117,7 +117,8 @@ for (const [name, w, h, o] of [['at 125 %', 1280, 620, { scale: '125' }], ['on a
 }
 
 console.log('⑧ RED: a page without it');
-{ const f = path.join(wt, 'src/lib/redraw-place.js'); fs.writeFileSync(f, anchored(fs.readFileSync(f, 'utf8'), 'const redraw = ({ keep, stays = null }) => {\n', 'const redraw = ({ keep, stays = null }) => {\n    keep = false;\n', 'the page without it')); await build(); }
+{ const f = path.join(wt, 'src/lib/redraw-place.js'); fs.writeFileSync(f, anchored(fs.readFileSync(f, 'utf8'), 'const redraw = ({ keep, stays = null, holds = null }) => {\n', 'const redraw = ({ keep, stays = null, holds = null }) => {\n    keep = false; holds = null;\n', 'the page without it'));
+  const m = path.join(wt, 'src/lib/manage-agents.js'); fs.writeFileSync(m, anchored(fs.readFileSync(m, 'utf8'), "const before = tab === 'accounts' && drawnTab === tab ? ", "const before = tab === '' ? ", 'the rows go before the new ones are there')); await build(); }
 const R = await page(1280, 620); await R.open().catch(() => false); await R.drawn(IDS.filter((x) => x !== first[0])); was = await R.at(1e6); await mark(R); await byKeys(R); await R.until('!window.__was.isConnected'); await R.drawn(IDS.filter((x) => x !== first[0])); now = await R.seen();
 ok(was.top > 200 && now.top === 0 && now.focus === null, '⑧ RED: the same press throws the person to the top, and the focus is gone', { was: was.top, now: now.top, focus: now.focus });
 ok(errors.length === 0, 'no page threw', errors.slice(0, 3));

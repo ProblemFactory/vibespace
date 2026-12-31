@@ -93,6 +93,8 @@ function showLit(list, id) {
   const up = pool.getBoundingClientRect().top - v.top - head; view.scrollBy({ top: (r.bottom - up <= v.bottom ? up : r.top - v.top - head) / uiScale(), behavior: 'smooth' });
 }
 /** «here it is»: lit up once */
+/** is the page that `el` is drawn for still there? The block of the programs is drawn off the page and put there when it is ready (`__page`: manage-agents.js) */
+export const drawnFor = (el) => { const sec = el.closest?.('.agents-machine-sec'); return ((sec && sec.__page) || el).isConnected; };
 const light = (el) => { el.classList.remove('acct-row-found'); void el.offsetWidth; el.classList.add('acct-row-found'); };
 export function landOn(row) { if (!row) return; row.scrollIntoView({ block: 'nearest' }); light(row); }
 /** a press on a pool's line (not on one of its buttons), on its icon after a name, or on one of its marks → true: it was one */
@@ -329,7 +331,7 @@ export function machineLine({ list, chosen, pick, more, add = null, signal = nul
   }
   if (list.length > 2) {
     const one = document.createElement('button'), box = document.createElement('span'); one.type = 'button'; one.className = 'mach-pick mach-fold is-on'; one.innerHTML = `${inside(now)}${now ? '' : `<small>${list.length}</small>`}${UI_ICONS.chevronDown}`; one.title = words(now); one.setAttribute('aria-haspopup', 'dialog');
-    one.onclick = () => { const pop = createPopover(one, 'prog-pop mach-pop'); if (pop._closedByAnchor) return; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', t('Machines')); pop.append(press(null, () => pop.remove()), ...[...list].sort((x, y) => (x.up === false) - (y.up === false)).map((m) => press(m, () => pop.remove()))); };
+    one.onclick = () => { const pop = createPopover(one, 'prog-pop mach-pop'); if (pop._closedByAnchor) return; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', t('Machines')); pop.append(press(null, () => pop.remove()), ...[...list].sort((x, y) => (x.up === false) - (y.up === false)).map((m) => press(m, () => pop.remove()))); keysInto(pop, one); };
     box.className = 'mach-one'; box.append(one); if (now && more) box.append(dots(now)); if (add) box.append(plus()); bar.append(box);
     let wide = -1; const fold = () => { const w = bar.clientWidth; if (!w || w === wide) return; wide = w; bar.classList.remove('is-folded'); const rows = new Set([...bar.children].filter((x) => x !== box).map((x) => Math.round(x.getBoundingClientRect().top))); bar.classList.toggle('is-folded', rows.size > 2); };
     watch(fold);
@@ -360,6 +362,22 @@ export function machineChips(its, { open, lack = [], label = '', busy = '' }) {
 export function openMachines(anchor, { key, label }) {
   const pop = createPopover(anchor, 'prog-pop'); if (pop._closedByAnchor) return pop;
   pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', label); pop.dataset.program = key;
+  return pop;
+}
+/** OPENED BY A KEY, IT HAS THE KEYS: it lies at the end of the document, 127 presses of Tab behind its button. Its first act has the focus then; Tab behind the last and Shift+Tab before the first go back to the button and close it, and so does Esc. A press of
+ *  the pointer moves no focus */
+let byKey = false; if (typeof window !== 'undefined' && window.addEventListener) { window.addEventListener('keydown', () => { byKey = true; }, true); window.addEventListener('pointerdown', () => { byKey = false; }, true); }
+export function keysInto(pop, anchor) {
+  if (!byKey) return pop; const its = () => [...pop.querySelectorAll('button, a[href], input, select')].filter((x) => !x.disabled), key = pop.dataset.program;
+  const back = () => (anchor && anchor.isConnected ? anchor : key && document.querySelector(`.prog-card[data-program="${CSS.escape(key)}"] .prog-head :is(.prog-many, .prog-chip)`))?.focus({ preventScroll: true });   // (drawn anew meanwhile: the button that stands there now)
+  // (a popover is drawn unseen first, till its place is known, and what is not seen takes no focus: asked again at the next frames, while the person has not gone on)
+  const into = (n) => { const f = document.activeElement; if (!pop.isConnected || (n && f && f !== anchor && f !== document.body)) return; (its()[0] || pop).focus({ preventScroll: true }); if (!pop.contains(document.activeElement) && n < 10) requestAnimationFrame(() => into(n + 1)); };
+  pop.tabIndex = -1; into(0);
+  pop.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { back(); return; }   // (the page's own Esc closes it)
+    if (e.key !== 'Tab') return; const all = its(), f = document.activeElement; if (all.length && f !== (e.shiftKey ? all[0] : all.at(-1)) && f !== pop) return;
+    e.preventDefault(); e.stopPropagation(); pop.remove(); back();
+  });
   return pop;
 }
 /** its rows, and the same rows anew WHILE IT STANDS OPEN: an act of one of them is answered where it was pressed (three readers of three closed the list and opened it again to believe a repair) */

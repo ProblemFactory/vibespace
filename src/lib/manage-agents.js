@@ -36,8 +36,8 @@ import { openPermissionRulesDialog, runLocalOracle } from './permission-rules-vi
 import { accountUsageStore, permissionRulesCaps, resetCreditCapable, scopedCapsReadOnDemand, billingRow, getBackendMeta, memberBound, poolCapable, poolIsEmpty, backendFeatureCaps, BACKEND_META } from './agent-meta.js';
 import { oatExpiredBy } from '../login-expiry.js'; // B-8703 follow: ONE last day — 0 days left still serves (the server's)
 import { allLinesItems, applyFolds, linePress, turnBlock, wireHeadFold } from './account-folds.js';
-import { keepNoteField, notePress, noteWriter } from './account-note.js';
-import { besideButton, byName, convsHtml, drawProgramFacts, fillMachines, flagPress, iconButton, landOn, lightPool, machineChips, machineLine, needRows, nextNeed, noRings, openMachines, poolCanHtml, poolHues, poolMarksHtml, poolMarksSlot, poolPress, programCard, programMark, programMarks, rosterHtml, rowHeadHtml, rowHtml, settleRows, wireHead, wordsOnHold } from './program-cards.js'; // row B-6631: one card for each program, in names, figures and icons
+import { keepNoteField, noteBusy, notePress, noteWriter } from './account-note.js';
+import { besideButton, byName, convsHtml, drawnFor, drawProgramFacts, fillMachines, flagPress, iconButton, keysInto, landOn, lightPool, machineChips, machineLine, needRows, nextNeed, noRings, openMachines, poolCanHtml, poolHues, poolMarksHtml, poolMarksSlot, poolPress, programCard, programMark, programMarks, rosterHtml, rowHeadHtml, rowHtml, settleRows, wireHead, wordsOnHold } from './program-cards.js'; // row B-6631: one card for each program, in names, figures and icons
 import { askDays, askMoney, drawMoney } from './account-money-view.js';
 import { linesOf } from './account-lines-view.js'; // row B-6631: what each account used, in money
 import { isOld, memberIdsOf, pctWords } from './account-lines.js';
@@ -2516,7 +2516,10 @@ export function installManageAgents(App, ctx = {}) {
       if (latest?.ownLogins) delete this._hostUnheard?.[hostId], this._hostOwnLogins = { ...(this._hostOwnLogins || {}), [hostId]: latest.ownLogins };   // …and on whose that machine's own login is now (B-a69b)
       if (latest?.verdicts) { this._hostVerdicts = { ...(this._hostVerdicts || {}), [hostId]: latest.verdicts }; const of = accountId && latest.verdicts[accountId]?.usable !== false ? `${hostId} ${accountId}` : ''; for (const v of this.sessions?.values?.() || []) v?._signInDone?.(of); }
       if (machineLoginChanged) (this._hostLoginSeenAt ||= {})[hostId] = Date.now();
-      showToast(t('✓ Login on {host} updated', { host: hostLabel }), { duration: 5000 });
+      // …SOMEBODY ELSE'S THAN THE ONE THAT WAS TO SIGN IN THERE: it is not done, for no conversation of that account can start there (the hub refuses it by this very word)
+      const v = accountId && latest?.verdicts?.[accountId], other = v && v.reason === 'held-identity-mismatch', a = other && (this._accounts?.accounts || []).find((x) => x.id === accountId), name = (a && a.name) || '';
+      if (other) showToast(t('The sign-in on {host} is {email}, not “{name}”, so conversations of “{name}” cannot start there', { host: hostLabel, email: v.dirEmail || t('another account'), name }), { type: 'error', duration: 15000, action: { label: t('Sign in there again…'), run: () => this._loginOnHostAs({ hostId, hostLabel, id: accountId, name, backend: (a && a.backend) || 'claude' }) } });
+      else showToast(t('✓ Login on {host} updated', { host: hostLabel }), { duration: 5000 });
       // Refresh the open Agents surface in place, else reopen it (the wizard
       // pattern). Since 2.245.0 the surface stacks EVERY machine's section, so
       // there's no machine selection to force — a plain refresh shows it.
@@ -2780,7 +2783,7 @@ export function installManageAgents(App, ctx = {}) {
       }
       for (const h of view) {
         if (h.home) continue;
-        const own = this._ownSignIn({ factsOf: (m) => (this._agentsLooks?.[m.id] || {}).facts || {} }, 'claude', h); if (own && own.sub) targets.push({ host: h.id, id: '__global__', body: { host: h.id } });
+        const own = this._ownSignIn({ factsOf: (m) => (this._agentsLooks?.[m.id] || {}).facts || {} }, 'claude', h); if (own && own.sub && !own.left) targets.push({ host: h.id, id: '__global__', body: { host: h.id } });
         for (const [aid, v] of Object.entries(this._hostVerdicts?.[h.id] || {})) {
           if (v?.usable && v.how === 'host-held') targets.push({ host: h.id, id: aid, body: { host: h.id, account: aid } });
           // …and one that runs there on a long-lived token, or on a sign-in that is sent there: its row draws this computer's reading, asked once whatever the machines that list it
@@ -2937,10 +2940,10 @@ export function installManageAgents(App, ctx = {}) {
     for (const m of ctx.machines) {
       if (!((ctx.factsOf(m).status || {})[key] || {}).installed) continue;
       const v = m.home ? { usable: this._runsHome(a) } : ((ctx.factsOf(m).accounts || {}).verdicts || {})[a.id];
-      if (v) seen.push({ m, ok: !!v.usable });
+      if (v) seen.push({ m, ok: !!v.usable, other: v.reason === 'held-identity-mismatch' ? v.dirEmail || t('another account') : '' });   // (`other`: whose sign-in lies there in this one's place)
     }
     const yes = seen.filter((x) => x.ok), no = seen.filter((x) => !x.ok); if (!no.length) return null; if (!yes.length) return { none: true, there: no.map((x) => x.m), names: '', short: '', words: '' };   // (its sign-in is over: it can start nowhere)
-    const names = (xs) => xs.map((x) => x.m.name + (x.m.up === false ? ` (${t('offline')})` : '')).join(' / ');
+    const names = (xs) => xs.map((x) => x.m.name + (x.other ? ` (${t('signed in there as {email}', { email: x.other })})` : x.m.up === false ? ` (${t('offline')})` : '')).join(' / ');
     return { there: no.map((x) => x.m), names: names(yes), short: t('runs on {names} alone', { names: names(yes) }), words: t('Runs on {names}.', { names: names(yes) }) + ' ' + (billingRow(key).longLivedToken ? t('For {names}: sign in there with it, or give it a long-lived token.', { names: names(no) }) : t('For {names}: sign in there with it first.', { names: names(no) })) };
   },
   /** …OF ONE THAT RUNS ON THE COMPUTER VIBESPACE RUNS ON ALONE (a pool; a third party's key) → { where } for all machines together; {}: one machine is all there is, or is chosen. (With another one chosen it is not on the page: five readers of five wondered why it stood there) */
@@ -2956,8 +2959,9 @@ export function installManageAgents(App, ctx = {}) {
    *  was last heard, or null } | null: the program is not there. One that does not answer now keeps what its last look said, or what the hub read there last */
   _ownSignIn(ctx, key, m) {
     const f = ctx.factsOf(m), st = f.status || {}, info = st[key] || {}, r = f.accounts || {}, accts = this._accounts || {}, own = ownOf(key), hu = m.home || !own.keys ? null : this._hostOwnUsage?.[m.id], away = st.away || st.error ? { at: st.awayAt || (hu && hu.fetchedAt) || 0 } : null;
-    const known = !!info.installed || !!(st.error && hu && hu.orgEmail); if (!known) return null;
-    const out = { in: !!info.loggedIn, email: '', head: [], hot: [], same: null, src: '', srcKey: '', cliKey: null, away };
+    // (`left`: the program was taken off that machine and its sign-in stayed, as the page said it would: its line stays, with what it used and what runs on it, and says that the program is not there)
+    const left = !info.installed && !away && !!(own.keys ? ((m.home ? accts.subscription : r[own.facts]) || {}).loggedIn : own.row && ((m.home ? this._usageCodexGlobal : r[own.facts]) || {}).email), known = !!info.installed || left || !!(st.error && hu && hu.orgEmail); if (!known) return null;
+    const out = { left, in: !!info.loggedIn || left, email: '', head: [], hot: [], same: null, src: '', srcKey: '', cliKey: null, away };
     const mailOf = (a) => String((accountUsageStore(this, key) || {})[a.id]?.orgEmail || a.email || '').trim().toLowerCase();
     if (own.keys) {   // (its sign-in, or a key in its place)
       const sub = m.home ? accts.subscription || {} : r[own.facts] || (st.error ? { loggedIn: true } : {}), cliKey = m.home ? ctx.acct?.cliKey || accts.cliKey || {} : r.cliKey || {}, loginAt = this._hostLoginSeenAt?.[m.id] || 0;
@@ -2966,7 +2970,8 @@ export function installManageAgents(App, ctx = {}) {
       if (hu?.orgEmail && loginAt && (hu.fetchedAt || 0) <= loginAt) out.hot.push(t('The login on this machine changed after the last identity/quota refresh — the cached account info may belong to the previous login. Press ⟳ to confirm.'));
       const helper = m.home ? info.keyHelper || info.loginMethod === 'key-helper' : r.keyHelper;
       out.sub = !!sub.loggedIn; out.in = !!(sub.loggedIn || info.loggedIn || cliKey.present || helper); out.cliKey = cliKey.present ? cliKey : null; out.byKey = !sub.loggedIn && !!(cliKey.present || helper); out.head = [out.email, sub.plan || '', !sub.loggedIn && cliKey.present ? t('API key') + (cliKey.tail ? ' …' + cliKey.tail : '') : '', helper ? 'apiKeyHelper' : ''].filter(Boolean);
-      if (helper && sub.loggedIn) out.hot.push(t('The CLI prefers a configured apiKeyHelper over the OAuth login \u2014 sessions using the machine\u2019s own login bill via the helper key. Sessions that bill a subscription account you chose bypass the helper (from their next start); to change the machine-wide default, remove apiKeyHelper from ~/.claude/settings.json.'));
+      out.helper = !!helper && !!sub.loggedIn;   // (what starts on this machine's own login is billed to that key, by use: this sign-in is no start's)
+      if (out.helper) out.hot.push(t('The CLI prefers a configured apiKeyHelper over the OAuth login \u2014 sessions using the machine\u2019s own login bill via the helper key. Sessions that bill a subscription account you chose bypass the helper (from their next start); to change the machine-wide default, remove apiKeyHelper from ~/.claude/settings.json.'));
       if (!out.in && m.home && info.machineLoginState === 'expired') out.ended = true;
       if (out.sub) Object.assign(out, m.home ? { src: own.here, srcKey: billingRow(key).globalUsageKey } : { src: own.there, srcKey: m.id });
     } else if (own.row) {
@@ -2978,15 +2983,15 @@ export function installManageAgents(App, ctx = {}) {
     return out;
   },
   /** the machines whose own sign-in IS this account → { ownOn: [ids], words }: what runs there without a choice runs on it, and is counted on its row. ONE ACCOUNT, TWO SIGN-INS (B-ce1c): one quota, but the program's own file
-   *  and the account's copy in VibeSpace are two, each ends and is renewed on its own (the owner read «= “Personal Max”» while that copy had been over for five days), so the words say «a separate sign-in» */
+   *  and the account's copy in VibeSpace are two, each ends and is renewed on its own (the owner read «= “Personal Max”» while that copy had been over for five days), so the words say «a separate sign-in» · `hot`: what is wrong with that machine's sign-in (a key helper that is billed in its place; a login that changed), for this row, which is the only one it has */
   _ownOn(ctx, key, a) {
-    const its = ctx.view.filter((m) => { const o = this._ownSignIn(ctx, key, m); return o && o.in && o.same && o.same.id === a.id; }); return { ownOn: its.map((m) => m.id), words: its.length ? (a.type === 'api' ? t('{names}: runs on this key', { names: its.map((m) => m.name).join(' / ') }) : t('{names}: signed in as this one too, a separate sign-in', { names: its.map((m) => m.name).join(' / ') })) : '' };
+    const its = ctx.view.filter((m) => { const o = this._ownSignIn(ctx, key, m); return o && o.in && o.same && o.same.id === a.id; }); return { ownOn: its.map((m) => m.id), hot: its.flatMap((m) => this._ownSignIn(ctx, key, m).hot.map((w) => `<span class="acct-warn">${escHtml(ctx.many ? `${m.name}: ${w}` : w)}</span>`)).join(''), words: its.length ? (a.type === 'api' ? t('{names}: runs on this key', { names: its.map((m) => m.name).join(' / ') }) : t('{names}: signed in as this one too, a separate sign-in', { names: its.map((m) => m.name).join(' / ') })) : '' };
   },
   /** WHAT A NEW CONVERSATION STARTS ON where nobody picks an account → { def: the starred one, one: the one machine on this page or null, runs: the default can start there, own: else that machine's own sign-in, or null } (src/resume-account.js defaultOnHost: the same choice) */
   _startsWith(ctx, key) {
     const accts = this._accounts || {}, def = (accts.accounts || []).find((a) => a.id === accts[billingRow(key).defaultIdField]) || null, m = ctx.view.length === 1 ? ctx.view[0] : null; if (!m) return { def, one: null, runs: !!def, own: null };
     const how = def && (((ctx.factsOf(m).accounts || {}).verdicts || {})[def.id] || {}).how, runs = !!def && (!!m.home || def.type === 'api' || (ownOf(key).startsBy || []).includes(how)), own = runs ? null : this._ownSignIn(ctx, key, m);
-    return { def, one: m, runs, own: own && own.in ? own : null };
+    return { def, one: m, runs, own: own && own.in && !own.left && !own.helper ? own : null, helper: !!own && !!own.helper };   // (`helper`: something starts there, on a key and not on this sign-in: no star says that it is this one)
   },
   /** the words of a star that is nobody's choice */
   _hereWords(s) { return s.def ? t('New conversations on {host} start on this one: “{name}” cannot run there', { host: s.one.name, name: s.def.name }) : t('New conversations on {host} start on this one, as that machine is signed in', { host: s.one.name }); },
@@ -3008,7 +3013,7 @@ export function installManageAgents(App, ctx = {}) {
       const cell = byKey ? '' : (u && this._acctUsageHtml(u, est, null, snap.backend)) || noRings(o.src ? t('no reading yet — confirms when a session uses it') : t('No usage reading'));
       const canReset = m.home && !!o.src && resetCreditCapable(key), name = o.email || (o.byKey ? m.name : o.head[0]) || m.name, whose = o.byKey ? t('the key that {program} uses on {host}', { program: getBackendMeta(key).label, host: m.name }) : ctx.many ? t('{names}: signed in as this one', { names: m.name }) : t('signed in by {program} itself', { program: getBackendMeta(key).label }), gone = o.away ? [t('offline'), o.away.at ? t('read {when}', { when: ago(o.away.at) }) : ''].filter(Boolean).join(' · ') : '';
       const words = `${o.src ? creditsSlotHtml(u) : ''}${canReset ? `<span class="acct-reset-slot" data-reset-src="${o.src}" data-reset-key="${o.srcKey}">${resetChipHtml(rosterResetOffer(u, { capable: true }), { key: o.srcKey })}</span>` : ''}${o.hot.map((w) => `<span class="acct-warn">${escHtml(w)}</span>`).join('')}`;
-      out.push({ a: { id, machine: m.id, own: true, name, key: byKey }, facts: { own: o, m, head: o.head, also: [gone, byKey ? t('paid by use') : ''].filter(Boolean), where: ctx.many && !ctx.chosen ? { names: m.name, words: whose } : null, snap: () => (u ? { u, est } : null) },
+      out.push({ a: { id, machine: m.id, own: true, name, key: byKey }, facts: { own: o, m, head: o.head, also: [gone, o.left ? t('{program} is not on {host} now', { program: getBackendMeta(key).label, host: m.name }) : '', byKey ? t('paid by use') : ''].filter(Boolean), where: ctx.many && !ctx.chosen ? { names: m.name, words: whose } : null, snap: () => (u ? { u, est } : null) },
         html: rowHtml({ id, cls: 'acct-own-row' + (o.away ? ' is-away' : ''), data: ` data-machine="${escHtml(m.id)}"`, icon: byKey ? ROSTER_ICONS.KEY : ROSTER_ICONS.CROWN, kind: byKey ? t('API key') : t('Subscription'), name, tip: [...new Set([name, ...o.head, whose])].join(' · '), after: o.away ? `<i class="mach-dot is-off" role="img" title="${escHtml(`${m.name}: ${gone}`)}" aria-label="${escHtml(`${m.name}: ${gone}`)}"></i>` : '', convs: convsHtml(id), words, cell, cellAttrs: cell && o.src ? ` data-usage-src="${o.src}" data-usage-key="${escHtml(o.srcKey)}"` : '', star: s.one && s.own ? starHere(this._hereWords(s)) : '', menu: moreHtml(name) }) });
     }
     return out;
@@ -3030,7 +3035,7 @@ export function installManageAgents(App, ctx = {}) {
   },
   /** what can be done with the sign-in that a program has by itself on a machine: the same acts for each, in the «…» of its row and of that machine */
   _ownItems(ctx, key, m, o) {
-    const items = [{ label: o.in ? t('Log in again on {host}…', { host: m.name }) : t('Log in on {host}…', { host: m.name }), title: t('Opens a terminal ON {host} — this login lands on that machine, not in VibeSpace', { host: m.name }), action: () => this._ownLogin(ctx, key, m, o) }];
+    const items = o.left ? [] : [{ label: o.in ? t('Log in again on {host}…', { host: m.name }) : t('Log in on {host}…', { host: m.name }), title: t('Opens a terminal ON {host} — this login lands on that machine, not in VibeSpace', { host: m.name }), action: () => this._ownLogin(ctx, key, m, o) }];
     if (billingRow(key).usage === 'accounts' && o.sub && !o.same && (this.settings.get('accounts.onDemandQuotaRefresh') || 'manual') !== 'off') items.push({ label: t('Refresh usage'), title: t('Confirm identity + quota of {host}’s own login (one on-demand read of its token — never scheduled)', { host: m.name }), action: async () => {
       const r = await fetchJson('/api/usage/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(m.home ? { account: '__global__' } : { host: m.id }) }).catch(() => null);
       if (!r) showToast(t('Refresh failed'), { type: 'error' });
@@ -3085,7 +3090,7 @@ export function installManageAgents(App, ctx = {}) {
       const linked = subBlocked && !!cxHostEmail && cxEmailOf(a) === cxHostEmail, blocked = subBlocked && !linked, away = !a.loggedIn && !signinUnread(a), u = this._codexAccountUsage?.[a.id], read = a.loggedIn || signinUnread(a);
       return { a, facts: { head: [a.email, planWordsOf({ subscriptionType: a.subscriptionType })], also: [mine.words || (linked ? t('uses {host}’s own login', { host: hostLabel }) : '')], ownOn: mine.ownOn, where: where && where.names ? where : null, signIn: away ? t('not logged in') : '', signInNow: () => this._signInCodexAgain(a.id, a), snap: () => (this._codexAccountUsage?.[a.id] ? { u: this._codexAccountUsage[a.id] } : null) },
         html: rowHtml({ id: a.id, cls: (isDef ? 'is-default' : '') + (blocked ? ' acct-row-blocked' : ''), data: `${blocked ? ' data-blocked="1"' : ''} data-out="${signInOut(a, { local: !selectedHost }) ? 1 : 0}"`, icon: ROSTER_ICONS.CROWN, kind: t('ChatGPT account'), name: a.name || a.email, tip: [a.name, a.email, planWordsOf({ subscriptionType: a.subscriptionType }), mine.words, where && where.short].filter(Boolean).join(' · '), note: a.note || '', more: poolMarksHtml(a, pools, accts.accounts, hues, ROSTER_ICONS), convs: convsHtml(a.id),
-          words: (a.loggedIn ? creditsSlotHtml(u) + resetSlot(a.id) : '') + (signinUnread(a) ? `<span class="acct-warn">${factsWordsHtml(a)}</span>` : '') + loginExpiryChipHtml(a, { local: !selectedHost }), cell: read ? usageHtml(u) || unreadUsageHtml() : '', cellAttrs: read ? ` data-usage-src="codex" data-usage-key="${escHtml(a.id)}"` : '', star, menu: moreHtml(a.name || a.email) }) };
+          words: mine.hot + (a.loggedIn ? creditsSlotHtml(u) + resetSlot(a.id) : '') + (signinUnread(a) ? `<span class="acct-warn">${factsWordsHtml(a)}</span>` : '') + loginExpiryChipHtml(a, { local: !selectedHost }), cell: read ? usageHtml(u) || unreadUsageHtml() : '', cellAttrs: read ? ` data-usage-src="codex" data-usage-key="${escHtml(a.id)}"` : '', star, menu: moreHtml(a.name || a.email) }) };
     });
     this._placeRows(left, ctx, { rows, own: this._ownRows(ctx, 'codex') });
     if (!selectedHost) this._drawKeptFolders(left, accts, 'codex', refresh);   // B-e381 (r4680): a kept sign-in folder's line, only while one is owed
@@ -3180,7 +3185,7 @@ export function installManageAgents(App, ctx = {}) {
     const { body, selectedHost, done, refresh } = ctx;
     let accts;
     try { accts = await this.refreshAccounts(); } catch { return; }
-    if (ctx.stale?.() || !body.isConnected) return;
+    if (ctx.stale?.() || !drawnFor(body)) return;
     const bill = billingRow(be);
     const label = getBackendMeta(be).label;
     const login = t(bill.accountLogin || bill.globalLogin); // the ACCOUNT word (antigravity: 'Google'); the machine row says globalLogin
@@ -3228,6 +3233,8 @@ export function installManageAgents(App, ctx = {}) {
           if (u?.ok || (u && READ_FAILURE[u.code])) { try { const d = await fetchJson('/api/usage'); if (d) this._applyUsage?.(d); } catch { } }   // r5799 / r5868: a read that wrote nothing repaints the row's words now
         }
         const name = r?.email || r?.name || '';
+        // (a hub that failed, or cannot be reached, has said nothing of the sign-in: that is no «not signed in»)
+        if (!r || r.error) { showToast(t('Could not read “{name}” — {reason}', { name: a?.name || login, reason: (r && r.error) || t('server unreachable') }), { type: 'error', duration: 8000 }); return; }
         showToast(!r?.loggedIn ? t('Still not signed in — open “Add {login} account…” to finish the login.', { login })
           : u?.ok ? t('✓ Signed in as {name} — usage read', { name }) + (u.stopped ? ' · ' + stopWords('turn-started') : '')
           : u && !u.throttled && u.code !== 'no-reading' ? t('✓ Signed in as {name} — usage not read: {reason}', { name, reason: usageNotReadReason(u) || t('server unreachable') })   // r5868 (2): the row's own words for that cause
@@ -3359,6 +3366,8 @@ export function installManageAgents(App, ctx = {}) {
     const place = placeKeeper(body, { word: () => t('Checking…'), scale: uiScale }); surface.signal.addEventListener('abort', place.stop, { once: true });
     let renderCtl = null;
     surface.signal.addEventListener('abort', () => renderCtl?.abort(), { once: true });
+    const hand = { down: 0 };   // (since when a finger, or the pointer's button, is down on this page: 0 = none)
+    body.addEventListener('pointerdown', () => { hand.down = Date.now(); }, { capture: true, signal: surface.signal }); for (const k of ['pointerup', 'pointercancel']) window.addEventListener(k, () => { setTimeout(() => { hand.down = 0; }); }, { capture: true, signal: surface.signal });   // (the click of it comes in the same step as its end)
     const marks = programMarks(body, { signal: surface.signal });
     const refresh = (o = {}) => { this._agentsRefreshHook?.(o); };
 
@@ -3573,7 +3582,7 @@ export function installManageAgents(App, ctx = {}) {
         const actx = { ...base, body: card, head, key: b.key, shared, starts };
         try { if (b.key === 'claude') await this._renderClaudeAccounts(actx); else if (b.homeRoster) await this._renderHomeAccounts(actx, b.key); else await this._renderCodexAccounts(actx); } catch (err) {
           try { track('error', 'agents-roster-render-failed', `${b.key}: ${err?.message || err}`, err?.stack); } catch { }
-          if (stale() || !body.isConnected) return;
+          if (stale() || !drawnFor(body)) return;
           const warn = document.createElement('div'); warn.className = 'ob-backend'; warn.innerHTML = `<div class="usage-warn">${escHtml(t('The {backend} accounts list failed to render — {reason}', { backend: b.label, reason: String(err?.message || err) }))}</div>`; card.appendChild(warn);
         }
       };
@@ -3593,7 +3602,7 @@ export function installManageAgents(App, ctx = {}) {
         /** the sign-in of this program on one machine, whether somebody is signed in there or not */
         const signInOn = (x) => (x.own ? ownActs(x).find((a) => a.act === 'signin') || null : x.mine ? { title: x.mine.in ? t('Log in again on {host}…', { host: x.m.name }) : t('Log in on {host}…', { host: x.m.name }), action: () => this._ownLogin({ backends: BACKENDS, runOn }, b.key, x.m, x.mine) } : null);
         /** the small list of the machines. `want`: opened by a line of the «…», which asks for one act: that one alone stands behind each machine that has the program */
-        const openAll = (at, want = '') => { const pop = openMachines(at, { key: b.key, label: t('{program} on each machine', { program: b.label }) }); if (pop._closedByAnchor) return; Object.assign(pop, { __want: want, __page: page }); fillAll(pop); };
+        const openAll = (at, want = '') => { const pop = openMachines(at, { key: b.key, label: t('{program} on each machine', { program: b.label }) }); if (pop._closedByAnchor) return; Object.assign(pop, { __want: want, __page: page }); fillAll(pop); keysInto(pop, at); };
         const fillAll = (pop) => {
           const want = pop.__want, only = { update: (x) => x.update, signin: (x) => { const s = signInOn(x); return s && { icon: UI_ICONS.signIn, word: t('Sign in'), tip: s.title || s.label, act: () => s.action() }; }, hook: (x) => x.hook }[want] || null;
           fillMachines(pop, its.map((x) => {
@@ -3625,7 +3634,7 @@ export function installManageAgents(App, ctx = {}) {
         const word = (x, cls, act) => { const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'agent-btn prog-install ' + cls; btn.innerHTML = `${x.icon}<span>${escHtml(x.word)}</span>`; btn.title = x.tip; btn.setAttribute('aria-label', x.tip); btn.onclick = act; return btn; };
         if (solo && solo.hook && solo.hook.tone) there.append(button(solo.hook));
         if (solo && solo.signIn) acts.append(word(solo.signIn, 'primary is-word', () => solo.signIn.act()));
-        else if (solo && !solo.away && starts && (solo.info || {}).installed && !starts.runs && !starts.own) there.append(button({ icon: UI_ICONS.signIn, tone: 'warn', tip: t('{what}: sign in', { what: starts.def ? t('new conversations on {host} have nothing to start on: “{name}” cannot run there', { host: solo.m.name, name: starts.def.name }) : t('new conversations on {host} have nothing to start on', { host: solo.m.name }) }), act: () => this._ownLogin(base, b.key, solo.m, solo.mine || {}) }));
+        else if (solo && !solo.away && starts && (solo.info || {}).installed && !starts.runs && !starts.own && !starts.helper) there.append(button({ icon: UI_ICONS.signIn, tone: 'warn', tip: t('{what}: sign in', { what: starts.def ? t('new conversations on {host} have nothing to start on: “{name}” cannot run there', { host: solo.m.name, name: starts.def.name }) : t('new conversations on {host} have nothing to start on', { host: solo.m.name }) }), act: () => this._ownLogin(base, b.key, solo.m, solo.mine || {}) }));
         const inst = its.find((x) => x.install), toPage = its.find((x) => x.page); if (absent && !inst && toPage) acts.append(word(toPage.page, '', () => toPage.page.act()));
         if (absent && inst && !run) acts.append(word(solo ? inst.install : { ...inst.install, tip: t('Install {program}: on which machine?', { program: b.label }) }, withHub && !programs.some((x) => x.installed) ? 'primary' : '', (e) => { if (!solo) { openAll(e.currentTarget); return; } e.currentTarget.remove(); inst.install.act(); }));   // (gone at the first press: a second one would lay a second install over the first)
         // a program that keeps its own sign-ins: the acts of its state (row B-6631). Its install is a terminal that says so: the hub knows by it that one stands, whatever page looks
@@ -3738,7 +3747,9 @@ export function installManageAgents(App, ctx = {}) {
       if (chosen && !chosen.home && !(Date.now() - this._machineSigninsAt < 60e3)) this._machineSigninsAt = Date.now(), fetchJson('/api/desktop/machine-desktop/signins', { byItself }).then((r) => { if (r && r.signins && typeof r.signins === 'object') this._machineSignins = r.signins; }, () => { });   // which machines have their desktop sign-in remembered: a line of its «…», read when that opens
       renderCtl?.abort(); renderCtl = new AbortController(); // the rows this pass replaces let go of their listeners before it draws
       const stays = adv.form && adv.form.parentNode === body ? adv.form : null;   // the instructions once drawn stay on the page, hidden under another tab: what is typed in them holds a stale page's reload there too
-      const release = place.redraw({ keep: tab === drawnTab, stays }); drawnTab = tab;   // the same tab again keeps its place and the pressed button's focus (redraw-place.js). A pass that a newer one overtook stops with its rows not back and lets go of nothing: the newer one holds the same place
+      // THE BLOCK OF THE PROGRAMS STANDS UNTIL THE NEW ONE IS READY (`before`), and gives way to it in one step: a letter typed into a note and a press find their row at every moment. Not while a finger is down on the page, or somebody writes in a note
+      const before = tab === 'accounts' && drawnTab === tab ? [...body.children].find((x) => x.classList.contains('agents-machine-sec')) || null : null, stand = (el) => (before ? before.before(el) : body.append(el));
+      const release = place.redraw({ keep: tab === drawnTab, stays, holds: before }); drawnTab = tab;   // the same tab again keeps its place and the pressed button's focus (redraw-place.js). A pass that a newer one overtook stops with its rows not back and lets go of nothing: the newer one holds the same place
       if (stays) stays.style.display = tab === 'instructions' ? '' : 'none';
       const tabs = document.createElement('div');
       tabs.className = 'agents-tabs';
@@ -3750,7 +3761,7 @@ export function installManageAgents(App, ctx = {}) {
         tabs.appendChild(b);
       }
       body.prepend(tabs);
-      const fills = [];
+      const fills = []; let sec = null;
       if (tab === 'accounts') {
         const view = chosen ? [chosen] : machines, remote = () => { done(); this.sidebar?.toggle?.(true); this.sidebar?._railShow?.('mounts'); }, tools = document.createElement('span'); tools.className = 'agents-tools';
         const recheck = () => { for (const m of view) askAnew(m); this._cliRecheckDue = true; refresh(); };
@@ -3758,26 +3769,30 @@ export function installManageAgents(App, ctx = {}) {
           { label: t('Re-check the programs'), title: t('Looks at each machine again: which programs are there, and who is signed in'), action: recheck },
           { label: t('All usage…'), action: () => { done(); this.openUsage(); } }, { separator: true }, { label: t('Machines, in Remote…'), title: t('Add a machine, or see its link and who may use it'), action: remote }]) });
         tools.append(marks.el, more); tabs.append(tools);
-        const money = document.createElement('div'); money.className = 'acct-money'; money.__machine = chosen ? chosen.id : null; money.__name = chosen ? chosen.name : ''; money.__away = !!chosen && chosen.up === false; money.onclick = (e) => { if (e.target.closest('[data-need]')) { nextNeed(body); return; } if (e.target.closest('.acct-money-all')) { done(); this.openUsage({ range: e.target.closest('.is-week, .is-paid, .acct-days') ? '7d' : 'today' }); } /* (what is pressed is what opens: today, or the seven days) */ }; body.append(money); this._accountMoney({ byItself });
-        if (machines.length < 2) body.style.removeProperty('--mach-h'); else body.append(machineLine({ signal: renderCtl.signal, list: machines, chosen: chosen ? chosen.id : null, pick: (id) => { localStorage.setItem('vibespace.agentsMachine', id === null ? 'all' : id || 'local'); refresh({ redraw: true }); }, more: (m, btn) => pageMenu(btn.getBoundingClientRect(), [
+        const money = document.createElement('div'); money.className = 'acct-money'; money.__machine = chosen ? chosen.id : null; money.__name = chosen ? chosen.name : ''; money.__away = !!chosen && chosen.up === false; money.onclick = (e) => { if (e.target.closest('[data-need]')) { nextNeed(body); return; } if (e.target.closest('.acct-money-all')) { done(); this.openUsage({ range: e.target.closest('.is-week, .is-paid, .acct-days') ? '7d' : 'today' }); } /* (what is pressed is what opens: today, or the seven days) */ }; stand(money); this._accountMoney({ byItself });
+        if (machines.length < 2) body.style.removeProperty('--mach-h'); else stand(machineLine({ signal: renderCtl.signal, list: machines, chosen: chosen ? chosen.id : null, pick: (id) => { localStorage.setItem('vibespace.agentsMachine', id === null ? 'all' : id || 'local'); refresh({ redraw: true }); }, more: (m, btn) => pageMenu(btn.getBoundingClientRect(), [
           ...[m.home ? null : signinWords((this._machineSignins || {})[m.id])].filter(Boolean).map((w) => ({ ...w, action: () => { done(); openMachineApps(this, m); } })),
           ...toolsOf(m).map((x) => ({ label: t('VibeSpace integration…'), action: () => x.act(btn) })),
           { label: t('Its page in Remote…'), title: t('{host} in Remote: its link, and who may use it', { host: m.name }), action: () => { remote(); const go = (n = 0) => { if (document.querySelector('.mounts-row[data-host-id]')) this.sidebar?._focusHostRow?.(m.home ? 'local' : m.id); else if (n < 30) setTimeout(() => go(n + 1), 100); }; go(); } },
           { label: t('Re-check the programs'), title: t('Looks at each machine again: which programs are there, and who is signed in'), action: recheck }]),
           add: (btn) => pageMenu(btn.getBoundingClientRect(), [{ label: t('Add a machine over SSH…'), action: async () => { const hd = await fetchJson('/api/hosts').catch(() => null); if (!hd || !hd.key) { showToast(t('Could not open it: {why}', { why: hd && hd.error ? String(hd.error) : t('Could not reach the server') }), { type: 'error' }); return; } done(); this.sidebar?._showAddHostDialog?.(hd); } }, { label: t('Pair a device…'), action: () => { done(); pairDoor(this)?.run(); } }]) }));
-        if (hostsHeld) body.append(needLine({ words: t('VibeSpace cannot read its paired machines right now, so none are listed. Nothing is lost: they come back here when they read (it tries again every few minutes); changes to machines wait until then.'), tone: 'info', cls: 'empty-hint' }));   // no door: a change to the machines waits for the read
-        const sec = document.createElement('div'); sec.className = 'agents-machine-sec'; sec.dataset.host = chosen ? chosen.id : ''; sec.__machine = chosen ? chosen.id : null; const ld = document.createElement('div'); ld.className = 'ob-loading'; ld.textContent = t('Checking…'); sec.append(ld); body.append(sec);
+        if (hostsHeld) stand(needLine({ words: t('VibeSpace cannot read its paired machines right now, so none are listed. Nothing is lost: they come back here when they read (it tries again every few minutes); changes to machines wait until then.'), tone: 'info', cls: 'empty-hint' }));   // no door: a change to the machines waits for the read
+        sec = document.createElement('div'); sec.className = 'agents-machine-sec'; sec.dataset.host = chosen ? chosen.id : ''; sec.__machine = chosen ? chosen.id : null; sec.__page = body; const ld = document.createElement('div'); ld.className = 'ob-loading'; ld.textContent = t('Checking…'); sec.append(ld); if (!before) body.append(sec);
         fills.push(renderPage(sec, { machines, chosen: chosen || (machines.length > 1 ? null : machines[0]), byItself, stale }));
       }
       // Refresh-all awaits this so a click right after open still sees every
       // rendered machine's verdicts before building its target list.
       this._agentsFill = Promise.allSettled(fills);
-      if (tab === 'accounts') this._agentsFill.then(() => { if (!stale()) marks.read(); this._drawPrograms(); });   // (the cards and their rows are there now: the way to each, and their figures)
-      this._agentsFill.then(() => { if (!stale()) release(); }).then(() => { const left = this._agentsLeft; if (!left) return; this._agentsLeft = null; if (sheet() && Date.now() - left.at < 10 * 60e3) body.scrollTop = left.top; }).then(() => {   // the account that a door named (openAccountRow): once its row is there, whatever block it is folded into
+      const placed = this._agentsFill.then(async () => {
+        if (!before) return; for (const from = Date.now(); !stale() && ((hand.down && Date.now() - hand.down < 3000) || noteBusy()) && Date.now() - from < 60e3;) await new Promise((r) => setTimeout(r, 40));
+        if (!stale() && before.parentNode === body) place.swap(() => { before.replaceWith(sec); keepNoteField(); });
+      });
+      if (tab === 'accounts') placed.then(() => { if (!stale()) marks.read(); this._drawPrograms(); });   // (the cards and their rows are there now: the way to each, and their figures)
+      placed.then(() => { if (!stale()) release(); }).then(() => { const left = this._agentsLeft; if (!left) return; this._agentsLeft = null; if (sheet() && Date.now() - left.at < 10 * 60e3) body.scrollTop = left.top; }).then(() => {   // the account that a door named (openAccountRow): once its row is there, whatever block it is folded into
         const at = tab === 'accounts' && !stale() ? this._agentsFocusAccount : null, row = at && body.querySelector(`.acct-key-row[data-id="${CSS.escape(at)}"]`); if (!at) return; this._agentsFocusAccount = null; if (!row) return;
         if (row.closest('.is-shut')) turnBlock(row.closest('.prog-card')); row.scrollIntoView({ block: 'center' }); landOn(row);
       });   // …and only then: the lines stand over the rows, and push them down as they come. (On a phone it comes back where it made room for a terminal)
-      if (late) Promise.all([late, this._agentsFill]).then(([changed]) => { if (!stale() && !surface.signal.aborted && changed.some(Boolean)) draw({ byItself: true, redraw: true }); });
+      if (late) Promise.all([late, placed]).then(([changed]) => { if (!stale() && !surface.signal.aborted && changed.some(Boolean)) draw({ byItself: true, redraw: true }); });
       // ── Agent instructions — its OWN tab since 2.262.0 (it used to dangle
       // collapsed at the bottom of the machine stack). Layout: one labelled
       // field per injection surface; each nudge condition is a full sentence
@@ -4086,7 +4101,7 @@ export function installManageAgents(App, ctx = {}) {
         + (rowSnap?.u?.windowUnknown ? windowUnknownHtml(rowSnap.u.windowUnknown) : '') + (rowSnap?.u ? heldFiveHourHtml(rowSnap.u, (k) => (rosterAccts.find((x) => x && x.id === k) || {}).name) + markTryHtml(rowSnap.u, a.name, a.id) : '');
       return { a, facts: { head: isSub ? [aEmail, plan] : ['API …' + (a.tail || '')], also: [mine.words || how, isSub ? '' : t('paid by use'), ...(isSub ? who.filter((w) => !(tokenSaid && w === t('long-lived token only'))) : []), a.originHost ? t('from {host}', { host: a.originHost }) : '', tokenSaid, !heldNames && sameNames.length ? t('the same account as {names}: one usage for both', { names: sameNames.join(', ') }) : ''].filter(Boolean), ownOn: mine.ownOn, where: where && where.names ? where : null, signIn: away && !elsewhere.length ? t('not logged in') : '', signInNow: () => this._reloginSubscription(a.id, a, refresh), tokenNow: () => this._oatDialog(a.id, a, refresh),
         snap: () => { const x = usageStamp && rosterUsageSnapshot({ usageSrc: usageStamp.src, usageKey: usageStamp.key }, { accounts: this._accountUsage, hostOwn: this._hostOwnUsage, hostAccounts: this._hostAccountUsage, estimates: this._usageEstimates }); return x ? { u: x.u, est: x.est } : null; } },
-        html: rowHtml({ id: a.id, cls: (isDef ? 'is-default' : '') + (blocked ? ' acct-row-blocked' : '') + (reloginMade(a.id) ? ' acct-row-found' : ''), data: ` data-sub="${isSub ? '1' : ''}"${blocked ? ' data-blocked="1"' : ''}${hostSub ? ' data-hostsub="1"' : ''}${linked ? ' data-linked="1"' : ''} data-out="${!selectedHost && (signInOut(a) || a.serve?.state === 'lapsed') ? 1 : 0}"`, icon: isSub ? ROSTER_ICONS.CROWN : ROSTER_ICONS.KEY, kind: isSub ? t('Subscription') : t('API key'), name: a.name || aEmail, tip: [a.name, ...(isSub ? [aEmail, plan] : ['API …' + (a.tail || ''), t('paid by use'), a.originHost ? t('from {host}', { host: a.originHost }) : '']), mine.words, where && where.short].filter(Boolean).join(' · '), note: a.note || '', more: poolMarksHtml(a, pools, accts.accounts, hues, ROSTER_ICONS), convs: convsHtml(a.id), words,
+        html: rowHtml({ id: a.id, cls: (isDef ? 'is-default' : '') + (blocked ? ' acct-row-blocked' : '') + (reloginMade(a.id) ? ' acct-row-found' : ''), data: ` data-sub="${isSub ? '1' : ''}"${blocked ? ' data-blocked="1"' : ''}${hostSub ? ' data-hostsub="1"' : ''}${linked ? ' data-linked="1"' : ''} data-out="${!selectedHost && (signInOut(a) || a.serve?.state === 'lapsed') ? 1 : 0}"`, icon: isSub ? ROSTER_ICONS.CROWN : ROSTER_ICONS.KEY, kind: isSub ? t('Subscription') : t('API key'), name: a.name || aEmail, tip: [a.name, ...(isSub ? [aEmail, plan] : ['API …' + (a.tail || ''), t('paid by use'), a.originHost ? t('from {host}', { host: a.originHost }) : '']), mine.words, where && where.short].filter(Boolean).join(' · '), note: a.note || '', more: poolMarksHtml(a, pools, accts.accounts, hues, ROSTER_ICONS), convs: convsHtml(a.id), words: mine.hot + words,
           asks: reloginAskHtml(a) + reloginDoneHtml(a), cell: rowSnap ? usageHtml(rowSnap.u, rowSnap.est, probeNote) : usageStamp && (heldKey || (usageStamp.src === 'accounts' && !away)) ? unreadUsageHtml() : '', cellAttrs: usageStampAttrs, star, menu: moreHtml(a.name || aEmail) }) };
     });
     this._placeRows(left, ctx, { rows, own: this._ownRows(ctx, 'claude') });
@@ -4108,6 +4123,7 @@ export function installManageAgents(App, ctx = {}) {
       const key = await showInputDialog({ title: t('Add API key'), label: t('Anthropic API key (from console.anthropic.com)'), placeholder: 'sk-ant-…', confirmText: t('Save') });
       if (!key || !key.trim()) return;
       const name = await showInputDialog({ title: t('Name this account'), label: t('Shown in account pickers'), placeholder: t('e.g. Company API'), confirmText: t('Save') });
+      if (name === null || name === undefined) return;   // (cancelled here is cancelled: nothing is stored. A name left empty is «Save», and the hub names it)
       try {
         const r = await fetchJson('/api/accounts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: key.trim(), name: (name || '').trim() }) });
         if (r?.account) showToast(t('Saved: {name}. One check lets Claude Code ask once whether it may use this key', { name: r.account.name }), { duration: 15000, action: { label: t('Check it'), run: () => { done(); this.createSession({ backend: 'claude', mode: 'terminal', cwd: '', openAt: this._openStartNow?.(), accountId: r.account.id, ephemeral: true }); } } });

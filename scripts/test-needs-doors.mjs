@@ -1819,7 +1819,7 @@ if (CL) {
     const MA = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8');
     ok(!!a1 && a1 === a2 && n1 === 1 && n2 === 1 && n3 === 0 && a2.textContent === 'Could not open it: forbidden' && a2.getAttribute('role') === 'alert' && a2.parentNode === null
       && /label: t\('Add a machine over SSH…'\), action: async \(\) => \{ const hd = await fetchJson\('\/api\/hosts'\)\.catch\(\(\) => null\); if \(!hd \|\| !hd\.key\) \{ showToast\(t\('Could not open it: \{why\}', \{ why: hd && hd\.error \? String\(hd\.error\) : t\('Could not reach the server'\) \}\), \{ type: 'error' \}\); return; \}/.test(MA)
-      && /if \(hostsHeld\) body\.append\(needLine\(/.test(MA),   // the B-f276 remainder's meeting: a list that is HELD says why none are listed (no door)
+      && /if \(hostsHeld\) stand\(needLine\(/.test(MA),   // the B-f276 remainder's meeting: a list that is HELD says why none are listed (no door)
       'agents-accounts-6 (verifier #6, picks 3–6): «Add a machine over SSH…» that cannot open the form SAYS why — the hub\'s error, or «Could not reach the server» — never a silent press; and a line whose door failed says it on itself (sayOnLine: one .need-said, role=alert, replaced, taken away)', { n1, n2, n3, said: a2 && a2.textContent });
   }
   // THE CENSUS of this section's stand-ins (A LEG LEAVES NOTHING IN FLIGHT): no call landed outside its own leg's addresses.
@@ -2022,7 +2022,7 @@ console.log('⑥ WINDOWS, DIALOGS AND MACHINE ROWS (lane ui-needs-a-button pick 
   const MA = src('src/lib/manage-agents.js');
   ok(/add: \(btn\) => pageMenu\(btn\.getBoundingClientRect\(\), \[\{ label: t\('Add a machine over SSH…'\)[^\n]*\{ label: t\('Pair a device…'\), action: \(\) => \{ done\(\); pairDoor\(this\)\?\.run\(\); \} \}\]\)/.test(MA) && /\{ label: t\('Machines, in Remote…'\), [^\n]*action: remote \}/.test(MA) && !/t\('No machines yet — add an SSH host or pair a device in the Remote tab\.'\)/.test(MA),   // stale-pins: kept — a «gone» check: the old words must stay out
     'agents-accounts-6: both ways to add a machine behind the plus of the machines\' line, and Remote, where they are added, one press from the page\'s menu; never a sentence that sends a person «in the Remote tab»');
-  ok(/if \(mine && !mine\.in && !\(info\.loggedIn === null && !m\.home\)\) out\.signIn = \{/.test(MA) && /if \(x\.signIn && works\(b, x\.m\)\) x\.signIn = null;/.test(MA) && /const items = \[\{ label: o\.in \? t\('Log in again on \{host\}…', \{ host: m\.name \}\) : t\('Log in on \{host\}…', \{ host: m\.name \}\)/.test(MA) && !/claude \/login\)…'\)/.test(MA),   // stale-pins: kept — a «gone» check: the old words must stay out
+  ok(/if \(mine && !mine\.in && !\(info\.loggedIn === null && !m\.home\)\) out\.signIn = \{/.test(MA) && /if \(x\.signIn && works\(b, x\.m\)\) x\.signIn = null;/.test(MA) && /const items = o\.left \? \[\] : \[\{ label: o\.in \? t\('Log in again on \{host\}…', \{ host: m\.name \}\) : t\('Log in on \{host\}…', \{ host: m\.name \}\)/.test(MA) && !/claude \/login\)…'\)/.test(MA),   // stale-pins: kept — a «gone» check: the old words must stay out
     'agents-accounts-8: the machine login is a door of its own where nobody can start there, and a line of the «…» beside the named accounts; it names no command');
   // gear-and-system-12
   const AP = src('src/lib/app.js');

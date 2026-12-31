@@ -5,7 +5,8 @@
 //   «…use it up before the 20th» a narrow panel had left out just that). An account without one has no such line and is no higher for it.
 //   IT IS SEEN TO BE THE PERSON'S (three readers of three took «2096 14 1xFableReset» for a state that the program prints): a small pen stands before it, under the row's icon, where no width has anything else. The same pen, under a pointer, stands behind the name of one that has none.
 //   A PRESS ON IT CHANGES IT THERE, and so does «Note…» in the «…» of one that has none: one field, in the place where the note stands. Enter, its tick or a press elsewhere keeps it, Esc leaves it as it was, an empty one takes it away. While it
-//   is written the page may draw itself anew (a poll, another client): the field comes back with its words and its caret (`keepNoteField`, asked wherever the rows were placed), and one that could not be saved stays open, nothing lost.
+//   is written the page may draw itself anew (a poll, another client): the new rows take the place of the old ones in one step (redraw-place.js `swap`) and the field stands in its row again in that very step, with its words and its caret (`keepNoteField`), never while a word is being
+//   composed or a letter was typed a moment ago (`noteBusy`): ten letters a second lose none. One that could not be saved stays open, nothing lost. A NOTE THAT ANOTHER PAGE CHANGED meanwhile: a field in which nothing was written yet shows the new words, and Esc goes back to the new ones, never to what stood there as it was opened.
 import { t } from './i18n.js';
 import { escHtml } from './utils.js';
 import { UI_ICONS } from './icons.js';
@@ -36,8 +37,8 @@ const HOW = () => t('Enter keeps it, Esc leaves it as it was');
 function field(row, n, enter = true) {
   const el = put(row, `<textarea class="acct-note-field" rows="1" maxlength="${NOTE_MOST}" spellcheck="false" enterkeyhint="done" placeholder="${escHtml(t('Note'))}" title="${escHtml(HOW())}" aria-label="${escHtml(t('Note'))}"></textarea><button type="button" class="acct-note-keep" tabindex="-1" title="${escHtml(HOW())}" aria-label="${escHtml(t('Save'))}">${UI_ICONS.check}</button>`); if (!el) return;
   n.el = el; el.value = n.text; el.readOnly = !!n.busy; fit(el);
-  const told = () => { n.text = el.value; n.at = [el.selectionStart, el.selectionEnd]; };
-  el.addEventListener('input', () => { told(); fit(el); }); for (const k of ['keyup', 'pointerup', 'select']) el.addEventListener(k, told);
+  const told = n.told = () => { n.text = el.value; n.at = [el.selectionStart, el.selectionEnd]; };
+  el.addEventListener('input', () => { n.typed = Date.now(); told(); fit(el); }); el.addEventListener('compositionstart', () => { n.composing = true; }); el.addEventListener('compositionend', () => { n.composing = false; n.typed = Date.now(); }); for (const k of ['keyup', 'pointerup', 'select']) el.addEventListener(k, told);
   el.addEventListener('keydown', (e) => {
     if (e.isComposing || e.keyCode === 229) return;   // (a word that is being composed: its Enter is the word's)
     if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); keep(n); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); shut(n, n.was); }
@@ -62,4 +63,11 @@ export function notePress(e, save) {
   return !!row && (just || !!row.querySelector('.acct-note-field')) && !e.target.closest('button, a');   // (…and one beside it, in its own line, only leaves the field)
 }
 /** the rows of a list were placed anew: is one of them being written? Its field comes back */
-export function keepNoteField() { const n = now, row = n && rowOf(n.page, n.id); if (row && !row.querySelector('.acct-note-field')) field(row, n, !n.busy && idle()); }
+export function keepNoteField() {
+  const n = now, row = n && rowOf(n.page, n.id); if (!row || row.querySelector('.acct-note-field')) return;
+  const hub = row.querySelector('.acct-note > span')?.textContent || ''; if (!n.busy && hub !== n.was) { if (noteLine(n.text) === n.was) { n.text = hub; n.at = [hub.length, hub.length]; } n.was = hub; }
+  n.composing = false; field(row, n, !n.busy && idle());
+}
+const TYPING_MS = 1500;
+/** is somebody writing in it at this moment (a word that is being composed; a letter typed a moment ago)? Then its rows are not changed for others yet */
+export const noteBusy = () => { const n = now; if (!n || !n.el || !n.el.isConnected || document.activeElement !== n.el) return false; n.told?.(); return !!n.composing || Date.now() - (n.typed || 0) < TYPING_MS; };

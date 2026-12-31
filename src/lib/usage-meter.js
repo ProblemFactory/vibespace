@@ -270,6 +270,7 @@ export function installUsageMeter(App, ctx = {}) {
     const r = await fetchJson('/api/usage/codex-refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, sessionId: live ? live.webuiId : null }) });
     if (btn) btn.classList.remove('spin');
     const fmt = (sec) => when(Number(sec) * 1000, { full: true });
+    if (r && typeof r === 'object' && !r.name && key && !/^__global/.test(key)) r.name = this._usageKeyName(key);   // (a refusal of the hub's own that names nobody: it is of the account that was asked for, never of the CLI's login)
     const toast = codexRefreshToast(r, { t, fmtTime: fmt });
     showToast(toast.text, toast.error ? { type: 'error' } : undefined);
     { const w = refreshUnsavedWords(r, { t, name: r && r.name && !/^__global/.test(r.name) ? r.name : t('CLI login') }); if (w) showToast(w.text, { type: w.type, duration: 9000 }); }   // read, and not saved yet (B-574d U2a)

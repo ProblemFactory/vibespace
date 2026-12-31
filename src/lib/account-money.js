@@ -9,6 +9,7 @@
 //   WHAT IS NOT KNOWN IS SAID SO: a model without a price, prices that cannot be read, the newest usage still being read, rows that a missing file took along, a machine whose usage is missing; a
 //   comparison with days from before the ledger began is left out.
 import { t } from './i18n.js';
+import { isThirdPartyAccount } from '../provider-ids.js';
 import { clockOf, dateOf, num, stampAt } from './page-time.js';
 import { costWords } from './usage-cost-words.js';
 import { isEarlyPartial, ledgerLoadingOf } from './usage-ledger-note.js';
@@ -100,8 +101,10 @@ export function spendNow(u, now, month = null) {
   const s = u && u.spend; if (!s || !(Number(s.used) > 0) || (s.currency && s.currency !== 'USD')) return null;
   const end = Number(s.resetsAt) * 1000; return (end > 0 ? end <= now : Number(u.fetchedAt) < (month ?? now - 31 * DAY)) ? null : { used: Number(s.used), limit: Number(s.limit) > 0 ? Number(s.limit) : null };
 }
+/** is this row of the ledger a key's, by its id alone (an API key of the list: src/accounts.js «acct-»; a third party's) */
+const isKeyId = (id) => /^acct-/.test(String(id || '')) || isThirdPartyAccount(id);
 /** THE HEAD → { day: null | the date «today» was, today, week: { usd, than }, billed: null | { cost, n }: what the keys were billed in the seven days, notes: [words], lacks: how many of them say that something is missing, empty: nothing was counted, and it may not
- *  be all }, or null: nothing to tell. `keys` = the accounts that are billed per use */
+ *  be all }, or null: nothing to tell. `keys` = the accounts of the list that are billed per use */
 export function moneyFacts(st, { keys = [], own = {}, now = st.at } = {}) {
   const { today, week, yesterday, before } = st.got; if (!today || !week) return null;
   const day = dayGone(st, now), all = !!yesterday && yesterday.to + 1 === today.from;   // (asked in the last quarter-hour of a day: yesterday is the whole of it)
@@ -118,7 +121,8 @@ export function moneyFacts(st, { keys = [], own = {}, now = st.at } = {}) {
   notes.push(t('Counted {when}.', { when: stampAt(st.at, { words: true, now }) })); if (day) notes.push(t('“Re-check the programs”, in the menu at the top, counts anew.'));
   return {
     day, today: part(today, day || !yesterday || !began(yesterday) ? null : all ? t('Yesterday: {usd}', { usd: words(yesterday.totals, yesterday) }) : t('Yesterday by {time}: {usd}', { time: clockOf(yesterday.to + 1), usd: words(yesterday.totals, yesterday) })), week: part(week, than),
-    billed: (() => { const all = moneyOfAll(st.got, keys.map((a) => a.id), own); return all && all.week.requests ? { cost: all.week.cost, n: keys.filter((a) => { const m = moneyOf(st.got, a.id, own); return m && m.week.requests; }).length } : null; })(),
+    // (a key that was removed was billed all the same, and the sum before it holds that: by its id in the ledger it is one)
+    billed: (() => { const gone = [...new Set(((week.groups || {}).account || []).filter((r) => r && r.type !== 'host' && r.requests && isKeyId(r.key) && !keys.some((a) => a.id === r.key)).map((r) => r.key))]; keys = [...keys, ...gone.map((id) => ({ id }))]; const all = moneyOfAll(st.got, keys.map((a) => a.id), own); return all && all.week.requests ? { cost: all.week.cost, n: keys.filter((a) => { const m = moneyOf(st.got, a.id, own); return m && m.week.requests; }).length } : null; })(),
     notes, lacks, empty,
   };
 }

@@ -13,7 +13,7 @@ import { openProviderWizard } from './provider-wizard.js';
 import { UI_ICONS } from './icons.js';
 import { enterSubmits } from './chat-enter-keys.js';
 import { linePress, wireHeadFold } from './account-folds.js';
-import { byName, convsHtml, flagPress, iconButton, rowHeadHtml, rowHtml, wireHead } from './program-cards.js';
+import { byName, convsHtml, drawnFor, flagPress, iconButton, rowHeadHtml, rowHtml, wireHead } from './program-cards.js';
 import { keepNoteField, notePress, noteWriter } from './account-note.js';
 import { techFold } from './plain-words.js';   // (r3106 (2)) the damaged list's kept bytes, named in the one fold door   // the name a conversation wears in the sidebar (the remove confirm names it so)
 
@@ -127,7 +127,7 @@ function askPrograms(p, programs, { shares = () => '', starts = () => [], onSave
 /** THE CARD OF THE KEYS THAT NO ONE PROGRAM OWNS (row B-6631): one row a key, with the programs that can use it. `list` = the page's one read of them · `programs` = the programs of this page in their order ·
  *  `sessions`: the page's live rows (the remove confirm names those on a provider) · `runs`: { name } where these keys work on one of several machines alone (with another one chosen the page does not ask for this card) */
 export async function renderSharedKeys(body, { list, refresh = () => { }, done = () => { }, sessions = () => [], programs = [], runs = null, starts = null, draw = () => { } } = {}) {   // starts: { on(id) → the programs that start on it, take(program, key), leave(program), after(id) } (manage-agents.js)
-  const r = await list; if (!body.isConnected) return;
+  const r = await list; if (!drawnFor(body)) return;
   const rows = [...sharedOf(r)].sort((x, y) => byName(x.label, y.label)), sec = document.createElement('section'); sec.className = 'prog-card prog-keys'; sec.dataset.program = '';
   const head = document.createElement('div'); head.className = 'prog-head';
   head.innerHTML = `<div class="prog-id" title="${escHtml(t('One key can serve several agents'))}"><span class="prog-mark">${UI_ICONS.plug}</span><b>${escHtml(t('Third-party models'))}</b></div><span class="prog-money"></span>`;

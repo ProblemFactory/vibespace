@@ -1584,7 +1584,7 @@ export function installSidebarMounts(Sidebar) {
           const tx = document.createElement('div'); tx.textContent = dialWords;
           fold.append(sm, tx); sub.append(fold);
         } else sub.textContent = (rs.state === 'connected' ? `${tr('dial-out device')} · ${dialWords}` : dialWords) + (plat ? ` · ${plat}` : '');
-        sub.title = [dotTip, runtimeWords(h.runtime, { dial: true }).text, h.devicePolicy ? `${allowLineText(h.devicePolicy)} · ${allowRemedyText(h.name || h.id)}` : ''].filter(Boolean).join(' · ');   // (its Node, and what the machine itself allows, and who alone changes that)
+        sub.title = dotTip || '';
         if (h.deviceId) { const hist = document.createElement('button'); hist.type = 'button'; hist.className = 'mounts-dial-hist'; hist.textContent = tr('Dial history…'); hist.onclick = (e) => { e.stopPropagation(); this._showDialHistory(h, dialWords); }; sub.append(' ', hist); }
         sub.classList.add('mounts-dial-state');
         sub.dataset.dialState = rs.state;
@@ -1597,6 +1597,9 @@ export function installSidebarMounts(Sidebar) {
         sub.textContent = `${h.user ? h.user + '@' : ''}${h.host}${h.port != null ? (h.port !== 22 ? ':' + h.port : '') : (h.sshConfig && h.sshConfig.port && h.sshConfig.port !== 22 ? ':' + h.sshConfig.port : '')}${keyLabel ? ' · ' + keyLabel : ''}${h.jump ? ' · ' + tr('through {host}', { host: h.jump }) : (h.sshConfig && h.sshConfig.proxied ? ' · ' + tr('through another host, by its ssh config') : '')}`;   // its read 3: a port the ssh config gives is said; commit 2: the jump host
       }
       row.append(top, sub);
+      // (row B-6631) WHAT THE MACHINE ITSELF ALLOWS, AND WHO ALONE CHANGES THAT, AND ITS NODE: once they were lines of its card in Manage agents. In a fold of the row, for a finger and for the keys: a tooltip is for a pointer alone
+      const own = [h.devicePolicy ? `${allowLineText(h.devicePolicy)} · ${allowRemedyText(h.name || h.id)}` : '', h.transport === 'dial' || (h.runtime && h.runtime.node) ? runtimeWords(h.runtime, { dial: h.transport === 'dial' }).text : ''].filter(Boolean);   // (a paired one whose agent never said it says that)
+      if (own.length) { const f = document.createElement('details'), sm = document.createElement('summary'); f.className = 'mounts-errline-details mounts-own-facts'; f.dataset.ownFacts = h.id; f.onclick = (e) => e.stopPropagation(); sm.textContent = h.devicePolicy ? tr('What it allows, and its Node') : tr('Its Node'); f.append(sm, ...own.map((w) => { const x = document.createElement('div'); x.textContent = w; return x; })); row.append(f); }
       // lane-pairing ⑥: the exit lists' summary (every machine — a record with no `exit` reads nobody / nobody through
       // the ONE reader) + the last command run on the machine (who / when / exit code)
       {

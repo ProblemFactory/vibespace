@@ -73,10 +73,10 @@ const pivotMap = (d, key) => {
 };
 
 const DAY = 86400000;
-const startOfToday = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+// `span`: THE HUB'S OWN DAYS (row B-6631 unit 4: src/zone-days.js spanOf): the page names them and computes no midnight, so that one word is one figure here and on Manage agents, whose strip opens these two, wherever the browser stands
 const RANGES = [
-  { key: 'today', label: () => t('Today'), from: startOfToday },   // (five readers of five came from the strip of Manage agents to look at today, and found no such range)
-  { key: '7d', label: () => t('7 days'), ms: 7 * DAY },
+  { key: 'today', label: () => t('Today'), span: 'today' },   // (five readers of five came from the strip of Manage agents to look at today, and found no such range)
+  { key: '7d', label: () => t('7 days'), span: 'week' },
   { key: '30d', label: () => t('30 days'), ms: 30 * DAY },
   { key: '90d', label: () => t('90 days'), ms: 90 * DAY },
   { key: 'all', label: () => t('All time'), ms: null },
@@ -177,7 +177,7 @@ export function openUsageWindow(app, opts = {}) {
       const r = RANGES.find(x => x.key === state.range);
       // B-360d unit 1 (law 4): a rolling preset asks from a QUARTER-HOUR boundary — the ledger's cells answer it with no row
       // read; the load's own `from` is kept so its pivots ask describes the SAME range (it was now − N days to the ms, twice)
-      if (r && r.from) qs.set('from', String(r.from()));   // (a day begins on a quarter hour too)
+      if (r && r.span) qs.set('span', r.span);
       else if (r && r.ms) qs.set('from', String(state.loadFrom != null && state.loadFromKey === state.range ? state.loadFrom : Math.floor((Date.now() - r.ms) / QUARTER_MS) * QUARTER_MS));
     }
     if (state.backend) qs.set('backend', state.backend);
