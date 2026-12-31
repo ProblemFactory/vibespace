@@ -36,7 +36,7 @@ import { renderRow, patchRow, applyLive, replyBoxEl, reconcileKeyed, agoText as 
 import { anchorFixedPopup, copyText, createPopover, escHtml, fetchJson, getToastHistory, isTouchDevice, onOutsidePress, showContextMenu, showToast, stripLegacyRecordToasts, uiScale, chromeAvoidRects, frontRects, seenAt, toastDeskSpot, placeToastsSoon, MODAL_OPEN_EVENT, markTyped, sayTodosNotSaved } from './utils.js';
 import { UI_ICONS } from './icons.js';
 import { fyLinkMenu } from './internal-link-door.js'; // lane login-request-card piece 1: a link of the scheme in an item's words — «Go» · «Copy link»
-import { announceWords, newestFirst } from '../foryou-actions.js'; // PURE (lane needs-card-tail r10 addendum, r11): the announce card's words + clock, its stack's newest-first order (WHICH arrival announces: toastWorthy — one policy)
+import { announceWords, newestFirst, isLoud } from '../foryou-actions.js'; // PURE (lane needs-card-tail r10 addendum, r11): the announce card's words + clock, its stack's newest-first order (WHICH arrival announces: toastWorthy — one policy)
 import { filesCard } from './phone-files.js'; // lane phone-files-door: the 文件 card under the phone page's bands
 import { navOneBadge } from './title-chips.js'; // lane phone-titlebar-title: the phone bar's ONE-badge form
 import { BACK_DISMISS_EVENT } from './back-guard.js'; // lane mobile-back-guard: the phone's back closes this sheet through hidePopup
@@ -1773,7 +1773,7 @@ export function installUserTodos(app) {
         // lane foryou-folds (design q-044 §2): only an arrival in band 1 or 2 (urgent, someone waiting) raises a toast and
         // blinks the button — every other one moves a number (39 toasts a day ⇒ about 3)
         if (!toastWorthy(attentionRow(i, now), attnPolicy())) continue; // (the panel's own `rowOf` is a DOM helper — the attention row is imported under its own name; a band switched off never toasts)
-        if (i.action?.type !== 'urgent-unheard' && app.mutes?.arrives(i.sessionKey, i.about)) { annFlash(i); continue; }   // 主开发 r19459: from a muted conversation, group or desktop: its place here and its window's still point, no pop-up and no blink. Round 1034: an alarm that could not be heard comes all the same, its sender reads that the user sees it (the type is named here by the coordinator's word for one release, one line in the baseline: the next one says it as a declared fact of the type's row)
+        if (!isLoud(i) && app.mutes?.arrives(i.sessionKey, i.about)) { annFlash(i); continue; }   // 主开发 r19459: from a muted conversation, group or desktop: its place here and its window's still point, no pop-up and no blink. Round 1034: an alarm that could not be heard comes all the same, its sender reads that the user sees it
         // lane S3: the toast says WHERE the tray is ("Added to For you (bottom
         // right)") — measured off this device's own button, once per item
         const where = trayWhere(trayRect(), window.innerWidth, window.innerHeight);

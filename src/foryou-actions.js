@@ -49,6 +49,7 @@
  *             file: no press may open it, a slip while a screen is shared is the mistake it guards)
  *   onScreen  true ⇒ what it tells of stands on a terminal's own screen, or in the window of the third mode (row B-1c52): no record of its conversation filed it, so a press opens the terminal and lands
  *             at no record; it is VibeSpace's own reminder, none of the questions that conversation's agent asked; and one that was hidden does not come back (onScreen)
+ *   loud      true ⇒ it pops up from a muted conversation, Task Group or desktop too, for whoever filed it reads that the user sees it (round 1034; isLoud). A mute is for what ends and for what asks
  *   stamp     the decided stamp's words (STAMPS): 'approve' «approved by you · 09:41» (the default) · 'allow' «allowed by you» /
  *             «always allowed by you» (a held ask's Allow once / Always) · 'store' «stored · 09:41» (a paste request) ·
  *             'grant' «allowed once by you» / «allowed by you for 8 h» (an agent's request for a stored secret — r4)
@@ -150,7 +151,7 @@ const ROWS = Object.freeze([
     // THE ITEM'S ENDS, SAID: each end its producer writes, a sentence in the owner's language (never a raw code)
     endWords: Object.freeze({ handed: i18nKey('they were handed to it'), 'turn-ended': i18nKey('the turn ended') }) },
   // row B-8c64: WHAT ITS SENDER CALLS URGENT AND ITS CONVERSATION HAS NOT HEARD — one item a sender and a conversation, renewed in place, closed by itself once it was heard. BAND 2: its arrival is seen on every open page
-  { type: 'urgent-unheard', identity: 'cid', producer: 'src/server/urgent-watch.js', waits: true, answer: 'buttons', card: 'row', handled: true, chat: false, on: 'the notices that wait in this conversation', owner: 'src/lib/stash-strip.js — the conversation itself: the item only opens it', kind: 'check', scope: 'conversation',
+  { type: 'urgent-unheard', identity: 'cid', producer: 'src/server/urgent-watch.js', waits: true, answer: 'buttons', card: 'row', handled: true, chat: false, on: 'the notices that wait in this conversation', owner: 'src/lib/stash-strip.js — the conversation itself: the item only opens it', kind: 'check', scope: 'conversation', loud: true,
     buttons: Object.freeze([
       Object.freeze({ answer: 'open', label: i18nKey('Open the conversation'), title: i18nKey('Open the conversation'), door: 'jump' }),
     ]),
@@ -970,6 +971,7 @@ function endWordsOf(type) { const r = ROW_OF[type]; return r && r.endWords && ty
 function plainWordsOf(type) { const r = ROW_OF[type]; return !!(r && r.plainWords === true); }
 /** row B-1c52: does what this item tells of stand on a terminal's own screen (the row's `onScreen`)? */
 function onScreen(item) { const r = item && item.action && ROW_OF[item.action.type]; return !!(r && r.onScreen === true); }
+function isLoud(item) { const r = item && item.action && ROW_OF[item.action.type]; return !!(r && r.loud === true); }
 function endsOf(item) { const r = item && item.action && ROW_OF[item.action.type]; return r && Array.isArray(r.ends) ? r.ends : DECISION_ENDS; }
 /** The `decide: 'person'` rows whose item DRAWS its two verbs (`card: 'row'`) — the wake request. open-channel is not one: its
  *  item is a door to the Reach dialog (where its Approve / Deny are), and the Outbox's pointer item shares its type (its
@@ -1724,5 +1726,5 @@ module.exports = {
   RECEIPT_MARKS, receiptWords,   // r5176 (4)
   recordTail, savingWords, isSaving, savingRefusal,   // B-574d
   arrivalWords,
-  PAGE_TYPES, PAGE_CARDS, pageCardOf, vaultCardOf, PARKED_ASK_TYPES, isParkedAsk, FORYOU_HEADS, headWordOf, buttonsOf, buttonsNoteOf, OPENS, opensOf, endWordsOf, lastsOf, plainWordsOf, onScreen, ROWS, ROW_OF, CHECK_AGAIN_TYPES, ANSWERS, CARDS, ACTION_IDENTITY, WAIT_ACTIONS, CARD_ACTION_TYPES, ANSWER_ACTION_TYPES, KINDS, KIND_WORDS: ONE, SURFACES, BY_TYPE, BY_ORIGIN, IDENTITY_FIELDS, SKEW_MS, FILED_WINDOW_MS, needOf, needsOf, recordsOf, placementOf, flowPlan, drawnAt, filingIndex, filingLine, turnSpan, dockWords, dockOf, newestFirst, announceWords, settledWords, surfaceOf, FILED, filedLine, PERSON_DECIDES, DECISION_ROWS, DECISION_ENDS, endsOf, STAMPS, isDecisionRow, offersClosers, CLOSERS, HIDDEN_BY, POINTER_ROWS, isPointer, isHidden, PRODUCER_ROWS, isProducerClosed, producerRefusal, closersOf, expiryWords, VIEWERS, VIEWER_ROLE, canDecide, clockWords, clockWordsPattern, decidedStamp, decisionCard, grantLifeOf, grantWords, verbsOf, runCardOf, standingCardOf, runStripOf, RUN_STRIP_MAX, factsDroppedWords, FACTS_DROPPED_WORDS, RUN_ALWAYS_WHY, RUN_WHY_AGAIN, RUN_HOSTS_WHY, RUN_MASKING, RUN_SHAPE, RUN_CMD_BODY_MAX, RUN_CMD_MAX, deadlineOf, DEADLINE_WORDS, DEADLINE_LIVE_MS, DEADLINE_WARN_MS, OUTCOME_ENDS, endOf, ruledOf, doorOf, STORED_WORDS_LEGACY
+  PAGE_TYPES, PAGE_CARDS, pageCardOf, vaultCardOf, PARKED_ASK_TYPES, isParkedAsk, FORYOU_HEADS, headWordOf, buttonsOf, buttonsNoteOf, OPENS, opensOf, endWordsOf, lastsOf, plainWordsOf, onScreen, isLoud, ROWS, ROW_OF, CHECK_AGAIN_TYPES, ANSWERS, CARDS, ACTION_IDENTITY, WAIT_ACTIONS, CARD_ACTION_TYPES, ANSWER_ACTION_TYPES, KINDS, KIND_WORDS: ONE, SURFACES, BY_TYPE, BY_ORIGIN, IDENTITY_FIELDS, SKEW_MS, FILED_WINDOW_MS, needOf, needsOf, recordsOf, placementOf, flowPlan, drawnAt, filingIndex, filingLine, turnSpan, dockWords, dockOf, newestFirst, announceWords, settledWords, surfaceOf, FILED, filedLine, PERSON_DECIDES, DECISION_ROWS, DECISION_ENDS, endsOf, STAMPS, isDecisionRow, offersClosers, CLOSERS, HIDDEN_BY, POINTER_ROWS, isPointer, isHidden, PRODUCER_ROWS, isProducerClosed, producerRefusal, closersOf, expiryWords, VIEWERS, VIEWER_ROLE, canDecide, clockWords, clockWordsPattern, decidedStamp, decisionCard, grantLifeOf, grantWords, verbsOf, runCardOf, standingCardOf, runStripOf, RUN_STRIP_MAX, factsDroppedWords, FACTS_DROPPED_WORDS, RUN_ALWAYS_WHY, RUN_WHY_AGAIN, RUN_HOSTS_WHY, RUN_MASKING, RUN_SHAPE, RUN_CMD_BODY_MAX, RUN_CMD_MAX, deadlineOf, DEADLINE_WORDS, DEADLINE_LIVE_MS, DEADLINE_WARN_MS, OUTCOME_ENDS, endOf, ruledOf, doorOf, STORED_WORDS_LEGACY
 };
