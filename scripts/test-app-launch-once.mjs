@@ -204,7 +204,8 @@ await leg('⑩', async () => {
     const F = path.join(dataDir, 'desktop-apps.json'); fs.writeFileSync(F, JSON.stringify({ apps: {} }));
     let openGate = null; const parked = new Promise((r) => { openGate = r; });
     let adoptionAsked = false; const { mine, display } = counted();
-    const disp = { ...display, hostFacts: async (o) => { if (o && o.fresh) { adoptionAsked = true; await parked; } return fakeDisplay.hostFacts(o); } };   // only the adoption asks fresh
+    // only the adoption asks fresh; at the picture's place stands a file that answers nobody (one whose file is gone is never ended: test-desktop-picture-gone)
+    const disp = { ...display, hostFacts: async (o) => { if (o && o.fresh) { adoptionAsked = true; await parked; } return fakeDisplay.hostFacts(o); }, pictureFile: async (o) => { const pf = await fakeDisplay.pictureFile(o); if (pf.ok) fs.writeFileSync(pf.path, ''); return pf; } };
     const W = { dirty() { }, durable: async () => true, flushSync: () => ({ written: [], left: [] }), pending: () => false };
     const rf = fs.readFileSync;
     fs.readFileSync = function (f, ...a) { if (String(f) === F) throw Object.assign(new Error('EIO: a stand-in i/o error'), { code: 'EIO' }); return rf.call(this, f, ...a); };
@@ -213,7 +214,7 @@ await leg('⑩', async () => {
     await until(() => !ds.held() && adoptionAsked, 5000);   // lifted; the adoption parked at its first await
     let v = null, err = null;
     try { v = await ds.launch({ appId: 'stay' }, {}); } catch (e) { err = e && e.code; }
-    await until(() => mine.length > 0, 3000);
+    await until(() => v && ds._store().apps[v.id]?.state === 'ready', 6000); await sleep(30);   // its bring-up is over: it is passed over by the adoption's list alone, no longer as one in flight
     openGate();   // the adoption goes on and looks at its list
     await sleep(400);
     const rec = (v && ds._store().apps[v.id]) || {};

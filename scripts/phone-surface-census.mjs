@@ -333,6 +333,7 @@ export const EXCUSES = {
   'dialog:plugin-update-dialog': 'needs a plugin with a recorded source that holds another version; measured at 390 × 780 and 1000 × 600 by test-plugin-consent-chrome ⑪ (row B-44c1)',
   'view:live-view': 'needs a live agent browser (a running keeper and its view) — the seeded hub starts none',
   'menu:chat-input:constructor>uploadBtn.onclick': 'the desk composer\'s upload menu — on a phone the composer\'s row is rebuilt around its «+» sheet and this button leaves the page',
+  'menu:desktop-window:openDesktop>sayOlder>more.onclick': 'the ⋯ of a Desktop that an earlier version of VibeSpace started: one sentence and no row to press — drawn only for such a Desktop, and the seeded hub has none',
   'menu:inbox-window:openInboxWindow>act': 'the For-you card\'s ⋯ — drawn only for an app-install card (inbox-window-layout.js cardActs); the seeded ask has none',
   'dialog:window-share-dialog': 'needs a desktop app window — its reach is asked of the desktop apps engine, which the scratch hub does not run',
   'dialog:window-ask-dialog': 'needs a desktop app window — its reach is asked of the desktop apps engine, which the scratch hub does not run',

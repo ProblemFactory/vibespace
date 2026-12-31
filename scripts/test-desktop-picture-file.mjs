@@ -88,7 +88,7 @@ try {
   ok(Hx.state === 'failed' && fs.existsSync(path.join(folder, `${Hx.id}.sock`)), 'CONTROL: with the file not on the record before the start, it stays');
   scene.how = { also: true };
   const Q = await settled(e, (await e.launch({ appId: 'app' })).id);
-  ok(Q.state === 'failed' && verdictOf(/^the picture server also opened a network port \(\d+\), which nothing here may — a setting of its own may ask for it \(a bind line in xpra's configuration\): take that out, or update it, then open the app again$/.test(Q.lastError || '')) && await until(() => Object.values(Q.pids).filter(Boolean).every((p) => !D.pidAlive(p))) === true && !fs.existsSync(path.join(folder, `${Q.id}.sock`)), 'a picture server that listens at its file AND on a port nobody asked for: never shown, the reason names the port, nothing of it is left', { err: Q.lastError });
+  ok(Q.state === 'failed' && verdictOf(/^the picture server also opened a network port \(\d+\), which nothing here may — a setting of its own may ask for it \(a bind line in xpra's configuration\): take that out, or update it, then open the app again$/.test(Q.lastError || '')) && await until(() => Object.values(Q.pids).filter(Boolean).every((p) => !D.pidAlive(p)) && !fs.existsSync(path.join(folder, `${Q.id}.sock`))) === true, 'a picture server that listens at its file AND on a port nobody asked for: never shown, the reason names the port, nothing of it is left', { err: Q.lastError });
   const believes = MUT.load('src/desktop-serve.js', editAnchor(src('src/desktop-serve.js'), 'if (ports.length) { await failed(display.openPortWords(ports)); return; }', '', 'src/desktop-serve.js'), 'believes');
   const qx = world(BESIDE, {}, believes), Qx = await settled(qx, (await qx.launch({ appId: 'app' })).id); scene.how = {};
   ok(Qx.state === 'ready' && listensOf(pidsOf(recOf(qx, Qx.id))).tcp.length === 1, 'CONTROL: a keeper that does not ask the kernel shows it as ready, the port open', { state: Qx.state });
@@ -220,13 +220,13 @@ try {
   const own = net.createServer((c) => { c.on('error', () => { }); c.end('RFB 003.008\n'); }); await new Promise((r) => own.listen(dport, '127.0.0.1', r));
   const d4 = desk(), s4 = await d4.ensureRunning();
   ok(s4.running === true && s4.port === dport && d4._own === null && JSON.stringify(place(d4)) === JSON.stringify({ kind: 'rfb', port: dport }), 'a VNC server that somebody runs on the configured port (or a Desktop from before the file) is adopted there, and nothing is started beside it', s4);
-  fs.writeFileSync(path.join(dd, 'vnc.json'), JSON.stringify({ display: ':4096', port: dport, pid: process.pid, start: D.procStart(process.pid) }) + '\n'); const s8 = await desk().status();
+  fs.writeFileSync(path.join(dd, 'vnc.json'), JSON.stringify({ display: ':4096', port: dport, pid: process.pid, start: String(D.procStart(process.pid)) /* vnc.js writes it as text */ }) + '\n'); const s8 = await desk().status();
   ok(s8.older === true && s4.older === undefined && s1.older === undefined, 'the one on that port that an earlier version of this hub started says so (its window tells what ends it); a server of the person\'s own does not', { s8, s4 });
   await new Promise((r) => own.close(r));
 
   console.log('⑦ a paired machine\'s picture');
   const ACC = require('../src/server/desktop-access.js'), far = path.join(root, 'far'); fs.mkdirSync(far);
-  const hosts = { get: (h) => (h === 'dev' ? { id: h } : null), isLocal: () => false, deviceBounded: async (h) => { if (h !== 'dev') throw new Error('no answer'); return { tcpForward: async () => { throw new Error('never dialled here'); } }; } };
+  const hosts = { get: (h) => (h === 'dev' ? { id: h } : null), isLocal: () => false, deviceBounded: async (h) => { if (h !== 'dev') throw new Error('no answer'); return { desktopServe: async () => { throw new Error('never asked here'); }, tcpForward: async () => { throw new Error('never dialled here'); } }; } };
   const acc = (o = {}) => ACC.create({ hosts, local: () => null, install: false, log, dataDir: path.join(root, 'hub'), env: () => ({}), tmpBase: far, ...o });
   const one = acc(), road1 = await one.forwardPicture('dev', { app: 'da-one' }), mineAt = road1.at, inFolder = (n) => path.join(path.dirname(mineAt), n);
   /** a socket file nobody listens at, as a process that was killed leaves it */
