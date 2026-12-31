@@ -22,7 +22,7 @@
 //      feed died with it and body.wm-dragging stayed up for good, measured in chrome) ⇒ the three doors it owns end ONCE as
 //      owner-gone and CANCEL (nothing dropped); (h) THE REMOVAL RULE (T2⑤): the fake DOM releases a capture whose element
 //      leaves the document, as Chrome does ⇒ capture-lost once; (i) verify r2 #2 TWO FEEDS: a mouse + a touch drag hold the
-//      shield as two holders — the first end leaves it up for the second;
+//      shield as two holders — the first end leaves it up for the second; (a3) each step looks under the window once and never hides it
 //   §3 CONTROLS (scripts/mutant-copy.mjs, outside the tree): a drag-end copy per rule (that end no longer ends ⇒ the
 //      drag stays armed), and the PRE-CAPTURE FEED (document mouse listeners, no capture, no shield) ⇒ the release
 //      over the iframe and over the pane never arrives — the incident in the model;
@@ -239,6 +239,17 @@ const resizeThen = async (win, { end, at = IFRAME, pid = 9, dx = 200, dy = 150 }
   return { b0, mid, after, armed, endsAfterSecond: [...win.resizeEnds] };
 };
 
+/** What a drag looks under itself with: `heard` = what each step found there, `looks` = how often the page was asked, `hid` = how often the window was hidden for it (`visibility` is handed down to everything
+ *  inside it). The page answers by the styles that stand as it is asked; `own`: a part of the window takes the pointer by a rule of its own */
+const seenPast = async (WM, own = false) => {
+  const wm = mkWm(WM), win = mkWin(wm, 'past', { w: 500, h: 400, l: 100, t: 80 }), el = win.element, part = new Node('own-part', { parent: el }), square = new Node('square'), heard = [], was = DOC.elementFromPoint; let looks = 0, hid = 0, vis = '';
+  Object.defineProperty(el.style, 'visibility', { configurable: true, enumerable: true, get: () => vis, set: (v) => { vis = v; if (v === 'hidden') hid++; } }); el.contains = (x) => x === el || x === part || x === win.titleBar;
+  wm._app = { desktopManager: { dragHover: (u) => { heard.push(u); }, dragDone() { } } };
+  DOC.elementFromPoint = () => { looks++; return vis === 'hidden' ? square : el.style.pointerEvents === 'none' ? (own ? part : square) : win.titleBar; };
+  try { await dragThen(win, { end: 'pointerup', pid: own ? 171 : 170 }); } finally { DOC.elementFromPoint = was; }
+  return { steps: heard.length, found: heard.every((x) => x === square), looks, hid, left: [vis, el.style.pointerEvents || ''] };
+};
+
 // ── §2 THE REAL WindowManager ───────────────────────────────────────────────
 console.log('§2 the real WindowManager over the fake DOM: the incident, every end kind, the occupied cell, the shrink table');
 {
@@ -252,6 +263,11 @@ console.log('§2 the real WindowManager over the fake DOM: the incident, every e
   // (a2) …and over the noVNC-like pane (it stops mouse events; the pointer event is the capturer's)
   const r2 = await dragThen(mkWin(wm, 'v2', { w: 500, h: 400, l: 100, t: 80 }), { end: 'pointerup', at: PANE, pid: 11 });
   ok(!r2.after.dragging && r2.after.ends.length === 1 && !r2.armed, 'a release over the noVNC-like pane ends it too (the pointer is captured — what the pane stops never mattered)', r2.after);
+
+  // (a3) A DRAGGED WINDOW IS SEEN PAST, NOT HIDDEN: hiding it reckoned the style of everything inside it anew, twice a step
+  const past = await seenPast(WindowManager), owned = await seenPast(WindowManager, true);
+  ok(past.steps >= 2 && past.found && past.looks === past.steps && past.hid === 0 && same(past.left, ['', '']), 'each step of a drag looks under the window ONCE, sees what lies there, and never hides the window for it', past);
+  ok(owned.steps >= 2 && owned.found && owned.looks === owned.steps * 2 && owned.hid === owned.steps && same(owned.left, ['', '']), 'a part of it that takes the pointer by a rule of its own is seen past all the same: hidden for that one look, and shown again', owned);
 
   // (b) EVERY END KIND, the drag
   const kinds = ['pointerup', 'pointercancel', 'lostpointercapture', 'blur', 'hidden', 'buttons0'];
@@ -670,6 +686,11 @@ console.log('§3 controls — patched copies outside the tree (scripts/mutant-co
     ok(gateOf(B.element.classList.contains('dragging')) && !shieldOn(), "BOOLEAN-SHIELD CONTROL: the first drag's end lowered the shield while the second still ran");
     fire(IFRAME, 'pointerup', { pointerId: 162, buttons: 0, clientX: 1100, clientY: 600 }); await tick();
     DOC.body.classList.remove('wm-dragging');
+  }
+  // (e) CONTROL: the look as it was, the window hidden for it
+  {
+    const red = await seenPast(await loadFeedCtl(editAnchor(read('src/lib/drag-feed.js'), "const hit = look('pointerEvents', 'none');", "const hit = look('visibility', 'hidden');", 'src/lib/drag-feed.js'), 'hidden-look'));
+    ok(red.found && red.steps >= 2 && red.hid === red.steps, 'CONTROL (the window hidden for each look): once a step', red);
   }
   for (const c of copiesCensus(copies, MUT.dir, repo, { minCopies: RULES.length * 3 + 4 + 6, label: 'controls: ' })) ok(verdictOf(c.pass), c.name, c.detail);
 }

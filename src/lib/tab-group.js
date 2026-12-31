@@ -9,7 +9,7 @@ import { inboxCountText } from './title-chips.js'; // lane G: the inbox chip nev
 import { showWindowContextMenu } from './taskbar.js';
 import { dragEndVerdict } from './drag-end.js';
 import { paintTab } from './warmth-chrome.js'; // lane cache-warmth-band (q-059 r1b): a tab's own prompt-cache band
-import { captureOn, setDragShield, attachDragFeed, startPointerDrag } from './drag-feed.js'; // ONE feed for every drag door (lane-drag-release verify r1)
+import { captureOn, setDragShield, attachDragFeed, startPointerDrag, underPointer } from './drag-feed.js'; // ONE feed for every drag door (lane-drag-release verify r1)
 import { normalizeChain, displayedPanes, clampRatio, splitColumns, paneMinPx, visualTabOrder, splitPartner, splitSideFor, chainFocusOf, ownerColor, chainSyncKey, showTab, enterSplit, insertTab, moveTab, removeTab, swapSides, SPLIT_RATIO_DEFAULT, holdRatio, heldRatio, releaseRatio, ratioDiffers, followFor, foldBackTarget, tabDragMode, closeAsks, groupCloseList } from './chain-layout.js';
 import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the phone paths' ONE media list (compact ∪ regular)
 import { windowTitle } from './window-types.js';
@@ -107,19 +107,12 @@ const tabGroupMethods = {
 
   /**
    * Hit-test for tab merge. Uses elementFromPoint so occluded icons don't
-   * match. `sourceWinId` is excluded, and elements listed in `hiddenEls`
-   * are temporarily hidden so elementFromPoint sees past them (pass the
-   * ghost + source element for icon/tab drags).
+   * match. `sourceWinId` is excluded, and `hiddenEls` are seen past
+   * (drag-feed.js underPointer: pass the ghost + source element for icon/tab
+   * drags). `topEl` = what lies there, from a caller that has looked already.
    * Returns the target winInfo (chain host) or null.
    */
-  _detectTabMergeTarget(clientX, clientY, sourceWinId, hiddenEls = []) {
-    const savedPE = hiddenEls.map(el => {
-      const prev = el.style.pointerEvents;
-      el.style.pointerEvents = 'none';
-      return prev;
-    });
-    const topEl = document.elementFromPoint(clientX, clientY);
-    hiddenEls.forEach((el, i) => { el.style.pointerEvents = savedPE[i]; });
+  _detectTabMergeTarget(clientX, clientY, sourceWinId, hiddenEls = [], topEl = underPointer(clientX, clientY, hiddenEls)) {
     const hitZoneEl = topEl?.closest('.window-icon-stack, .tab-bar-tabs, .tab-icon-wrap');
     if (!hitZoneEl) return null;
     const hitWinEl = hitZoneEl.closest('.window');

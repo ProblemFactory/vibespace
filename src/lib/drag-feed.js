@@ -42,6 +42,15 @@ export function captureOn(el, e) {
   return id;
 }
 
+/** WHAT LIES UNDER THE POINTER, the dragged things (`out`) left out: asked once a picture. The pointer is let through them for that one look, which costs their frame alone: what they hold takes no pointer
+ *  while a drag runs (the shield). They were HIDDEN for it, and `visibility` is handed down, so each step of a drag reckoned the style of everything inside the window anew, twice, thousands of elements in a
+ *  chat: the window trailed behind the hand. Only where a part of them takes the pointer by a rule of its own are they still hidden to see past it */
+export function underPointer(x, y, out = []) {
+  const look = (prop, value) => { const was = out.map((el) => el.style[prop]); for (const el of out) el.style[prop] = value; const hit = document.elementFromPoint(x, y); out.forEach((el, i) => { el.style[prop] = was[i]; }); return hit; };
+  const hit = look('pointerEvents', 'none');
+  return hit && out.some((el) => el.contains?.(hit)) ? look('visibility', 'hidden') : hit;
+}
+
 /** THE FEED. `el` + `pointerId` = the capturing element (null el or pointerId ⇒ the document feed, the same end rules);
  *  `onMove` / `onEnd` = the door's handlers; `signal` = the owner's (the window's listener controller: a window closed
  *  mid-drag takes its feed with it AND ends the drag — `onEnd({ type: 'owner-gone' })`, once). Returns { captured, stop }. */

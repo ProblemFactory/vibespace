@@ -1,6 +1,6 @@
 import { attachPopoverClose, escHtml, showToast, uiScale } from './utils.js';
 import { dragEndVerdict, releaseBox, resizeRelease, insideBox, releasePoint, reachable as reachableBox, RELEASE_KEEP } from './drag-end.js'; // lane desktop-small P2-1: the release keeps a title bar reachable, the named window comes back
-import { captureOn, setDragShield, attachDragFeed } from './drag-feed.js'; // ONE feed for every drag door (verify r1)
+import { captureOn, setDragShield, attachDragFeed, underPointer } from './drag-feed.js'; // ONE feed for every drag door (verify r1)
 import { minOf, clampToMin, raiseToMin, keepInside, zoneBox, wholePx, rescaleBox } from './window-min-size.js';
 import { cascadeBox } from './window-min-size.js'; // lane desktop-small: a new window never buries a title bar on show
 /** A title bar narrower than this sets its ⧉ overlap indicator aside (lane desktop-small P2-6 — _observeTitleWidth). */
@@ -548,14 +548,13 @@ class WindowManager {
         this._clearGridHighlight();
       }
 
-      // Tab merge hit-test via shared helper (uses elementFromPoint so
-      // occluded icons don't match). Pass the dragged window so it's
-      // ignored by elementFromPoint.
+      // Tab merge hit-test via shared helper (occluded icons don't match).
       const prevTarget = tabMergeTarget;
       // a tab GROUP dragged by its title bar moves as one window — it never merges
       // into another (the merge re-parented the host alone and orphaned every
       // other tab inside its hidden element; merge a group tab by tab)
-      tabMergeTarget = win._tabChain ? null : this._detectTabMergeTarget(e.clientX, e.clientY, win.id, [element]);
+      const under = underPointer(e.clientX, e.clientY, [element]);   // ONE look a picture, for the merge and for the desktops' squares below
+      tabMergeTarget = win._tabChain ? null : this._detectTabMergeTarget(e.clientX, e.clientY, win.id, [element], under);
       for (const [, w] of this.windows) w.element.classList.toggle('tab-drop-target', w === tabMergeTarget);
       // split UX R1 (docs/design-split-ux.zh.md): NO split zone — a window drag is move / snap / grid; the merge above is the one exception
 
@@ -591,11 +590,7 @@ class WindowManager {
       }
 
       // Desktop preview: detect hover, collapse window into mini preview inside it
-      const prevVis = element.style.visibility;
-      element.style.visibility = 'hidden';
-      const under = document.elementFromPoint(e.clientX, e.clientY);
       let hoverPreview = under?.closest('.desktop-preview, .desktop-switch-row'); // a row of the compact switcher's list too (lane desktop-small r2 ①)
-      element.style.visibility = prevVis;
       this._app?.desktopManager?.dragHover?.(under); // held on the compact «Desktop k/N» button, its list springs open
       // Stage↔desktop drags are blocked BOTH directions: the stage preview is
       // not a drop target, and stage-view windows (placeholder/hero/aux) never
@@ -670,8 +665,8 @@ class WindowManager {
       }
     };
 
-    // rAF-coalesce mousemove: processMove does 2 elementFromPoint hit-tests
-    // (each preceded by a style flip = forced synchronous recalc), a per-window
+    // rAF-coalesce mousemove: processMove does one elementFromPoint hit-test
+    // (underPointer: a style flip of the window's frame = forced synchronous recalc), a per-window
     // class toggle loop, and several getBoundingClientRect reads. Uncoalesced
     // mousemove fires at pointer rate (125-1000Hz) — with several live chat
     // windows that alone made dragging stutter. One processMove per frame is

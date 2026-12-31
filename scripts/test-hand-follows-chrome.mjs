@@ -9,7 +9,8 @@
 //   ① the strip beside a chat of 26000 turns: its elements, and one message more
 //   ② the hand: a key, a move over an ordinary chat, over the long one, over its strip
 //   ⑤ words marked in the long one, which is left on another desktop: the pointer pays for them no more, and they stand marked again on the way back
-//   ③ RED: the same page with an element for each turn (the release before) fails them
+//   ⑥ a chat dragged by its title: a step reckons the style of its frame, never of what is inside it, and it comes along
+//   ③ RED: the same page with an element for each turn (the release before) fails them, and a window hidden at each step of its drag fails ⑥
 //   ④ a conversation compacted hundreds of times, in the compact layout: a red mark under the hand, a press that shakes, the way back to the newest
 //     message; a picture at rest and one under the pointer (--shots <dir> or VS_UI_SHOTS_DIR)
 // Run: node scripts/test-hand-follows-chrome.mjs   (SKIPs without chrome)
@@ -49,6 +50,7 @@ for (const f of ['src', 'public', 'data/bin', 'package.json', 'server.js']) fs.c
 fs.writeFileSync(path.join(wt, 'src/lib/build-version.js'), `export const BUILD_VERSION = ${J(require(path.join(REPO, 'package.json')).version)};\n`);
 const build = () => buildClientBundle({ repo: REPO, root: wt, outFile: path.join(wt, 'public/bundle.js') }); build();
 const STRIP = path.join(wt, 'src/lib/chat-minimap.js'), anElementATurn = () => { fs.writeFileSync(STRIP, anchored(fs.readFileSync(STRIP, 'utf8'), '    this._light(this._litTurn);\n  }\n', "    this._light(this._litTurn);\n    this._minimap.querySelectorAll('.planted').forEach((e) => e.remove());\n    for (const p of at) if (p !== null) { const e = document.createElement('div'); e.className = 'planted'; e.style.cssText = `position:absolute;width:100%;height:2px;background:var(--accent);opacity:.4;top:${p * 100}%`; this._minimap.appendChild(e); }\n  }\n", 'an element for each turn')); build(); };
+const FEED = path.join(wt, 'src/lib/drag-feed.js'), hiddenAtEachStep = () => fs.writeFileSync(FEED, anchored(fs.readFileSync(FEED, 'utf8'), "const hit = look('pointerEvents', 'none');", "const hit = look('visibility', 'hidden');", 'the look under a dragged window'));
 
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...await vncEnv(), HOME: home, VIBESPACE_SKIP_AGENT_HOOKS: '1' } });
 // A MOUSE, as a desk has one (test-feedback-ui's): a headless Chrome on a machine with none answers «hover: none», and the strip then takes no pointer
@@ -93,6 +95,9 @@ const scene = async () => {
   }
   return { known, elements, fewKnown, few, styled, times: Object.fromEntries(Object.entries(got).map(([w, g]) => [w, round(mid(g.long) / mid(g.other))])), ms: Object.fromEntries(Object.entries(got).map(([w, g]) => [w, [round(mid(g.long)), round(mid(g.other))]])) };
 };
+/** a chat dragged by its title, 20 steps of it traced → { styled: elements whose style is reckoned anew, a step; inside: elements it holds; came: how far it came along } */
+const dragged = async (sid) => { const w = `${view(sid)}.winInfo`, at = await ev(`(() => { app.wm.focusWindow(${w}.id); const r = ${w}.titleSpan.getBoundingClientRect(); return { x: r.left + Math.min(30, r.width / 2), y: r.top + r.height / 2, inside: ${w}.content.getElementsByTagName('*').length }; })()`), left = () => ev(`${w}.element.getBoundingClientRect().left`), hand = elementDragger({ evalJs: ev, cdp: (method, params) => P.send(method, params) });
+  const down = await hand.down(`${w}.titleSpan`, at.x, at.y); await hand.move(at.x + 10, at.y + 8); await ev('__painted()'); const from = await left(), t = await traced((i) => hand.move(at.x + 16 + i * 6, at.y + 8 + (i % 8) * 3), 20), came = await left() - from; await hand.up(at.x + 130, at.y + 20); await sleep(500); return { hit: down.ok, styled: Math.round(t.styled / 20), inside: at.inside, came: Math.round(came) }; };
 const STYLED_MAX = 100, TIMES_MAX = 2, judged = (s) => ({ elements: s.elements === s.few, styled: s.styled <= STYLED_MAX, ...Object.fromEntries(Object.entries(s.times).map(([w, x]) => [w, x <= TIMES_MAX])) });
 const picture = async (name, clip) => { const r = await P.send('Page.captureScreenshot', { format: 'png', clip: { ...clip, scale: 2 } }); fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.result.data, 'base64')); console.log(`  picture ${name}`); };
 try {
@@ -144,8 +149,13 @@ try {
   ok(freed.words > 10 && freed.gone === 0 && freed.walks === 0 && freed.back, 'they are let go with their window: no move of the pointer looks for their place, and on the way back the same words are marked', freed);
   ok(stuck.gone === 1 && stuck.walks > 0 && stuck.back, `RED (they stay): the browser walks for their place ${stuck.walks} times in 40 moves over another chat`, stuck);
 
+  console.log('⑥ a chat dragged by its title');
+  await fresh(); await stands(HAND, 10); const drag = await dragged(HAND); console.log('  measured ' + J(drag));
+  ok(drag.hit && drag.came > 60 && drag.inside > 1000 && drag.styled <= STYLED_MAX, `each step reckons the style of ${drag.styled} elements, at most ${STYLED_MAX}, of a window that holds ${drag.inside}, and it comes along`, drag);
+
   console.log('③ RED: an element for each turn');
-  anElementATurn(); const old = await scene(), was = judged(old); console.log('  measured ' + J(old));
+  hiddenAtEachStep(); anElementATurn(); const old = await scene(), was = judged(old); console.log('  measured ' + J(old));
+  const olds = await (async () => { await fresh(); await stands(HAND, 10); return dragged(HAND); })(); ok(olds.hit && olds.came > 60 && olds.styled > olds.inside, `a window hidden at each step of its drag: the style of ${olds.styled} elements a step, of a window that holds ${olds.inside}`, olds);
   ok(!was.elements && !was.styled && !was.key && !was.over, `the same page with an element for each turn: ${old.elements} elements, ${old.styled} styled for one message more, a key ${old.times.key} times, a move over the chat ${old.times.over} times the work`, old.ms);
 } catch (e) { ok(false, 'the suite ran to its end', e && e.stack); }
 // THE REAL HOME IS UNTOUCHED: the hub ran under its own
