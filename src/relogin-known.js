@@ -49,7 +49,7 @@ function noteLeft(dataDir, key, { login, email, orgId = null, org = null, seat =
 /** what was proved of `login` is contradicted: nothing is proved of it any more */
 function disprove(dataDir, key, login) { const was = wordsOf(dataDir, key), rest = was.filter((x) => x.login !== login); return rest.length < was.length && put(dataDir, key, rest); }
 /** a sign-in went from one row's folder into another's (a fold): its proof goes with it, and with nothing else */
-function carry(dataDir, from, into, login) { const w = provedOf(dataDir, from, login); return !!w && noteProved(dataDir, into, w, w.at); }
+function carryProof(dataDir, from, into, login) { const w = provedOf(dataDir, from, login); return !!w && noteProved(dataDir, into, w, w.at); }
 /** the row is gone: its file names nobody any more */
 function forget(dataDir, key) { return wordsOf(dataDir, key).length > 0 && put(dataDir, key, []); }
-module.exports = { noteProved, noteLeft, provedOf, knownOf, disprove, carry, forget };
+module.exports = { noteProved, noteLeft, provedOf, knownOf, disprove, carryProof, forget };

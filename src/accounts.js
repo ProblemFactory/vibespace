@@ -2090,7 +2090,7 @@ class AccountManager {
     // the MERGE carries the tie onto the survivor: its folder now holds the folded sign-in (r2915). …THAT SIGN-IN's OWN PROOF WITH IT (.468) and nothing else: a fold that brought none leaves the survivor's tie
     // and what is proved of it as they are (a /login inside one of its conversations was tied to the config of the login before it, and proved to be that one)
     if (brought || !this._hasTie(intoId)) this._noteLoginTie(intoId, { fresh: true, proves: false });
-    if (brought) { try { if (into.loginTie) reloginKnown.carry(this.dataDir, fromId, intoId, into.loginTie.rte); } catch { } delete into.reloginDone; }   // a newer sign-in: what was answered about the one before it is over
+    if (brought) { try { if (into.loginTie) reloginKnown.carryProof(this.dataDir, fromId, intoId, into.loginTie.rte); } catch { } delete into.reloginDone; }   // a newer sign-in: what was answered about the one before it is over
     try { reloginKnown.forget(this.dataDir, fromId); } catch { }
     if (this._loginTies) this._loginTies.delete(fromId);   // …and the folded row's own fingerprint leaves with it (r2972 5)
     this._displayForget(from); this._displaySeed(into);   // B-360d: the folded folder is gone; the survivor's facts are what the fold just wrote
