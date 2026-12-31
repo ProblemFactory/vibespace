@@ -1452,7 +1452,7 @@ body.wm-dragging .window iframe, body.wm-dragging .window canvas, body.wm-draggi
 .ixb-row { display: flex; align-items: flex-end; gap: 6px; }
 .ixb-text { max-height: 220px; overflow-y: auto; }
 .ixb-face { display: none; flex: 0 0 auto; align-items: center; justify-content: center; padding: 0; background: none; border: none; color: var(--text-secondary); cursor: pointer; }
-html[data-vc="compact"] .ixb-face { display: flex; width: 44px; height: 44px; margin-left: -6px; }   /* the way to the program's own screen, where no title bar has it */
+html:is([data-vc="compact"], [data-vc="regular"]) .ixb-face { display: flex; width: 44px; height: 44px; margin-left: -6px; }   /* the way to the program's own screen, where no title bar has it: a phone, upright and on its side */
 .ixb-face svg { width: 18px; height: 18px; display: block; }
 .ixb-text:focus, .ixa-why:focus { border-color: var(--accent); outline: none; }
 .ixb-send, .ixb-stop { font: inherit; flex: 0 0 auto; padding: 7px 14px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-fg); cursor: pointer; }
