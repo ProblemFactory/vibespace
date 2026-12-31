@@ -32,7 +32,7 @@
  *      row does not name ⇒ unproven — r1477 [1]'s weighing: a false merge moves the owner's money, a missed one costs one turn
  *   5. anything else — an organisation alone (two seats of one Team look exactly like this), or nothing ⇒ unproven: never merged
  *
- * beforeAfterVerdict({ before, after, word, lost, known, not }) → 'same' | 'different' | 'ask' — A DOOR THAT COMPARES ONE ROW BEFORE AND AFTER
+ * beforeAfterVerdict({ before, after, word, lost, known, not, shared }) → 'same' | 'different' | 'ask' — A DOOR THAT COMPARES ONE ROW BEFORE AND AFTER
  * a sign-in into its folder (the relogin's resolve, identity unit 3 — 主开发 r2533 / r2536). `before` / `after` are records (or null),
  * `word` the row's own word (its typed address, or a name that is an address), `lost` = the kept BEFORE is gone (a restart, its time):
  *   R1  NOTHING TO DISAGREE WITH ⇒ same (in place, nothing asked): AFTER names nothing read (no seat, no address), or BEFORE names
@@ -40,12 +40,14 @@
  *   R2  BEFORE names something read ⇒ sameAccount: same ⇒ same; different ⇒ different (moved / a new row); unproven ⇒ ask (read
  *       facts that do not decide) — unless `known`, the same BEFORE completed by what was proved of the row's own sign-in, says same (completedBefore)
  *   R3  A WORD CHECKS A READ: BEFORE's only fact is the row's word ⇒ equal to AFTER's read address (case-folded) ⇒ same; else ⇒ ask —
- *       never a split on a word alone (a word can be a typo) — and never same where `known` says another account (one address, two organisations)
+ *       never a split on a word alone (a word can be a typo) — and never same where `known` says another account (one address, two organisations),
+ *       nor where the person has answered «another account» about one that bears this very word (`shared`): the word then fits two accounts
+ *       and vouches for neither, for good; only a `known` that is the same account does
  *   R4  BEFORE names nothing AND THE HUB KNOWS WHOSE ROW IT IS (`known`, rememberedBefore below) ⇒ sameAccount(known, AFTER) same ⇒ same;
  *       else ask, never a split. The row whose new sign-in was moved out to its own row is the likeliest one: it stays signed out, the
  *       person presses again, and the browser is still on the other account
  *   R5  …OR WHOSE IT IS NOT: BEFORE names nothing, and AFTER is the account that the person answered «another account» about on this row
- *       (`not`, the record of the row that was made for it) ⇒ ask, whatever R1 or R3 would say
+ *       (`not`, the record of the row that was made for it) ⇒ ask, whatever R1, R3 or R4 would say
  *   a LOST before with no word ⇒ ask (the row says the sign-in finished across a restart): unknown is not nothing. There `known` only
  *       gainsays (R3): the config beside a sign-in that no press vouches for may be the row's old one, and would always say «same»
  *
@@ -140,13 +142,13 @@ function rememberedBefore({ harness = null, known = null, login = null, word = n
   return { record: { harness: str(harness), seat: org ? str(k.seat) : null, address, org, conflict: false }, why: null };
 }
 
-function beforeAfterVerdict({ before = null, after = null, word = null, lost = false, known = null, not = null } = {}) {
+function beforeAfterVerdict({ before = null, after = null, word = null, lost = false, known = null, not = null, shared = false } = {}) {
   const readNames = (r) => !!(r && typeof r === 'object' && (r.seat || r.address));
   if (!readNames(after)) return 'same';
   if (readNames(before)) { const v = sameAccount(before, after); return v !== 'unproven' ? v : known && !lost && sameAccount(known, after) === 'same' ? 'same' : 'ask'; }
   if (not && sameAccount(not, after) === 'same') return 'ask';
   const w = addressOf(word), k = known ? sameAccount(known, after) : null;
-  if (w) return after.address && w === after.address && k !== 'different' ? 'same' : 'ask';
+  if (w) return after.address && w === after.address && (!shared || (k === 'same' && !lost)) && k !== 'different' ? 'same' : 'ask';
   if (k) return k === 'same' && !lost ? 'same' : 'ask';
   return lost ? 'ask' : 'same';
 }

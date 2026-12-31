@@ -38,11 +38,13 @@ function noteProved(dataDir, key, { login, email, orgId, org = null, seat = null
   if (had && !had.left && ['email', 'orgId', 'org', 'seat'].every((f) => had[f] === w[f])) return true;
   return put(dataDir, key, [w, ...was.filter((x) => x.login !== login)]);
 }
-/** who the row was, by what its folder named as its own sign-in left it: an address, with its organisation where that is known. Never over a proof */
+/** who the row was, by what its folder named as its own sign-in left it: an address, with its organisation where that is known. Never over a proof; and one told again without its organisation keeps the one
+ *  that was known of that same sign-in (a question names an organisation by its name alone, never by its id) */
 function noteLeft(dataDir, key, { login, email, orgId = null, org = null, seat = null } = {}, at = Date.now()) {
   if (!dataDir || !key || !Number.isFinite(login) || !str(email)) return false;
-  const was = wordsOf(dataDir, key); if (was.some((x) => x.login === login && !x.left)) return false;
-  return put(dataDir, key, [{ login, at, email: str(email), orgId: str(orgId), org: str(org), seat: str(orgId) ? str(seat) : null, left: true }, ...was.filter((x) => x.login !== login)]);
+  const was = wordsOf(dataDir, key), had = was.find((x) => x.login === login); if (had && !had.left) return false;
+  const of = !str(orgId) && had && had.orgId && String(had.email).toLowerCase() === str(email).toLowerCase() ? had : { orgId: str(orgId), org: str(org), seat: str(orgId) ? str(seat) : null };
+  return put(dataDir, key, [{ login, at, email: str(email), orgId: of.orgId, org: of.org, seat: of.seat, left: true }, ...was.filter((x) => x.login !== login)]);
 }
 /** what was proved of `login` is contradicted: nothing is proved of it any more */
 function disprove(dataDir, key, login) { const was = wordsOf(dataDir, key), rest = was.filter((x) => x.login !== login); return rest.length < was.length && put(dataDir, key, rest); }

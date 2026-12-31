@@ -1389,7 +1389,7 @@ class AccountManager {
       side = this._reloginSideOf(id, record && record.address, folder && folder.org);
     }
     if (!this._reloginBefore) this._reloginBefore = new Map();
-    this._reloginBefore.set(id, { record: own ? own.record : record, ...(own && own.unknown ? { unknown: true } : {}), known, not: own ? own.not || null : known || record ? null : this._answeredNot(id), was: side, word, attempt, at: now });
+    this._reloginBefore.set(id, { record: own ? own.record : record, ...(own && own.unknown ? { unknown: true } : {}), known, not: (own ? own.record : record) ? null : (own && own.not) || this._answeredNot(id), was: side, word, attempt, at: now });
     return { attempt };
   }
   /** WHO ROW `id` WAS, for a question's words (.468): the sign-in its tie names where that is proved, else the address its folder names (`address`, `org`), else its own word. `typed`: that word, where it says
@@ -1466,7 +1466,7 @@ class AccountManager {
     try { afterAuth = typeof creds.folderIdentityOf === 'function' ? creds.folderIdentityOf(src, RR, { tied: vouched ? () => true : this._tiedFn(id) }) : null; } catch { afterAuth = null; }
     const after = accountIdentity.identityRecordOf({ harness: be, declared: null, auth: afterAuth });
     const unsaid = lost || !!kept.unknown;   // what the row was before is not known: past its time, or never told to this press
-    const verdict = accountIdentity.beforeAfterVerdict({ before: lost ? null : kept.record, after, word: lost ? reloginWordOf(a) : kept.word, lost: unsaid, known: lost ? this._rememberedOf(id) : kept.known || null, not: (kept && kept.not) || null });
+    const verdict = accountIdentity.beforeAfterVerdict({ before: lost ? null : kept.record, after, word: lost ? reloginWordOf(a) : kept.word, lost: unsaid, known: lost ? this._rememberedOf(id) : kept.known || null, not: (kept && kept.not) || null, shared: !!a.wordShared });
     if (verdict === 'same' && kept && kept.known && kept.record && !kept.record.org) console.log(`[accounts] ${id}: its new sign-in is kept without a question: the folder named the address alone, and the row's own sign-in is known to be the same account`);
     if (a.reloginDone) { delete a.reloginDone; this._save(); }   // a newer sign-in: what was answered about the one before it is over
     // r2972 1: an unvouched sign-in ties nothing AND unties the row — the next press seeds from its folder. Never on an ASK: its sign-in
@@ -1578,7 +1578,10 @@ class AccountManager {
     // WHAT WAS ANSWERED STAYS ON THE ROW (2.369.468: pressed by chance, the question went, and nobody could say what had been done): written with the answer, for a day, with the question it answered —
     // takingBackRelogin asks it again. With it: `login`, the mark of the sign-in that was answered about (a deadline, no identity: the way back never takes another one), and `tie`, the row's own before it
     const login = this._loginOf(at === 'row' ? this.subDir(id) : held), tie = a.loginTie || null, beside = answer === 'another' && at === 'hold' && this._ownSignIn(id) ? this._loginOf(this.subDir(id)) : null;   // `beside`: the row's own one, where «the same account» about an earlier one had left it: no newer sign-in
-    const asked = a.reloginAsk, answered = (list) => { const row = rowIn(list, id); if (row) { row.reloginDone = { at: Date.now(), answer, ...(login ? { login } : {}), ...(tie ? { tie } : {}), ...(beside ? { beside } : {}), asked: { ...asked }, ...(answer === 'another' && list.accounts.length ? { into: list.accounts[list.accounts.length - 1].id } : {}) }; delete row.reloginAsk; } };
+    // «ANOTHER ACCOUNT» ABOUT ONE THAT BEARS THE ROW's OWN WORD (its typed address, or its name): the word fits two accounts, and would take that very one in at the next press, without a question. So it
+    // vouches for nobody any more (account-identity.js R3): a mark with no identity in it, in the same write as the answer. It outlives the day of `reloginDone`, the row that was made and a restart, and nothing
+    // takes it off, the way back neither: all it ever does is ask
+    const asked = a.reloginAsk, word = reloginWordOf(a), shared = answer === 'another' && !!word && !!asked.now && word.toLowerCase() === asked.now.address, answered = (list) => { const row = rowIn(list, id); if (row) { row.reloginDone = { at: Date.now(), answer, ...(login ? { login } : {}), ...(tie ? { tie } : {}), ...(beside ? { beside } : {}), asked: { ...asked }, ...(answer === 'another' && list.accounts.length ? { into: list.accounts[list.accounts.length - 1].id } : {}) }; if (shared) row.wordShared = true; delete row.reloginAsk; } };
     if (answer === 'same') {
       // r3782 (主开发 r4177): the question comes off ON DISK before the sign-in moves back — a stop after the move never finds the
       // question again and sets the answered sign-in aside once more; a landing that fails keeps the question, said by name
@@ -1612,7 +1615,7 @@ class AccountManager {
     const before = this._beforeAnew(id, out || {}); if (out) this._reloginBefore.delete(id);
     let auth = null, org = null; try { auth = creds.folderIdentityOf(late, RR, { tied: () => whole }); org = creds.parseAuth(late).org || null; } catch { auth = null; }
     const after = accountIdentity.identityRecordOf({ harness: be, declared: null, auth });
-    if (whole && accountIdentity.beforeAfterVerdict({ before: before.record, after, word: before.word, known: before.known, not: before.not }) === 'same') {
+    if (whole && accountIdentity.beforeAfterVerdict({ before: before.record, after, word: before.word, known: before.known, not: before.not, shared: !!a.wordShared }) === 'same') {
       if (this._moveLogin(late, this.subDir(id))) { delete a.reloginDone; this._save(); this.finalizeSubscription(id); }
       return;
     }
@@ -1630,9 +1633,10 @@ class AccountManager {
     try { RR.forget(dir); auth = typeof creds.folderIdentityOf === 'function' ? creds.folderIdentityOf(dir, RR, { tied: this._tiedFn(id) }) : null; } catch { auth = null; }
     const record = auth ? accountIdentity.identityRecordOf({ harness: be, declared: word, auth }) : null, folder = auth ? this._folderNames(id) : null;
     const known = record ? null : this._rememberedOf(id);
-    return { record, known, not: record || known ? null : this._answeredNot(id), was: this._reloginSideOf(id, record && record.address, folder && folder.org), word, attempt: was.attempt, at: was.at };
+    return { record, known, not: record ? null : this._answeredNot(id), was: this._reloginSideOf(id, record && record.address, folder && folder.org), word, attempt: was.attempt, at: was.at };
   }
-  /** …and where nobody knows whose row it is: whose it is NOT, by the person's own answer «another account» (as long as the row says it): the record of the row that was made for that one, or null */
+  /** …and whose it is NOT, by the person's own answer «another account» (as long as the row says it), asked wherever its folder names nobody, whatever else is known: the record of the row that was made for
+   *  that one, or null (its folder not read since a start, the row gone, the day over: then `wordShared` still stands) */
   _answeredNot(id) { const d = this._reloginDoneOf(this.get(id)); return d && d.answer === 'another' ? this.identityRecordOf(d.into, { withinMs: RELOGIN_BEFORE_TTL_MS }) : null; }
   /** WHAT WAS ANSWERED IS SAID FOR ITS DAY AND NOT KEPT LONGER (.468: it names two people's addresses): gone from every list that is written past it, and one clock a store ends the first that is due */
   _saidOver() { let n = 0; for (const a of (this._state && this._state.accounts) || []) if (a && a.reloginDone && !(Number(a.reloginDone.at) > Date.now() - RELOGIN_SAID_MS)) { delete a.reloginDone; n++; } return n; }
@@ -2073,6 +2077,7 @@ class AccountManager {
     }
     if (from.hostLogins) into.hostLogins = { ...(from.hostLogins), ...(into.hostLogins || {}) };
     if (!into.email && from.email) into.email = from.email;
+    if (from.wordShared) into.wordShared = true;   // (.468: a word that fits two accounts, by the person's answer, does so on the survivor too)
     // long-lived token survives the fold (B-211a) — and is CHECKED on the survivor like a re-bind (lane oat-identity-fix-r3,
     // verify r3 L-R1): its post-check armed with the token's generation, the survivor's first-token instant kept; the folded
     // row's check goes with the row, what it filed resolved (below, once saved)
