@@ -22,8 +22,12 @@
 //   released    given back to the conversation that was left, BEFORE the window goes on
 //   chat        a chat's row decides it (CHAT_SIDE, CHAT below); a terminal has nothing here
 // A CHAT WHOSE PROGRAM GOES ON (a clear, a plan accepted with a fresh start) is asked with `{ chat: true }`: it answers as a terminal does, but where one of those two says otherwise.
-// An OLDER conversation brought back in the window is another matter (step two): the fields whose own value would have to be read back by its
-// id are listed in OLDER_READS, and nothing reads that list yet.
+// AN OLDER CONVERSATION THAT THE WINDOW GOES ON WITH, brought back by the program's own command and written to (row B-0848, step two: src/older-in-place.js), is another matter: it has its own, by its id, and gets nothing of the one
+// before it. OLDER says it, for each field that a conversation of the window's own would be given something in, and HOME_KEEPS names what is put by of the one before it for as long as there is a way back to that one:
+//   read        its own value, read by its id
+//   none        it begins with none
+//   anew        written for it, as the row says
+//   stays       untouched: the window's, whatever runs there
 //
 // scripts/test-session-sides.mjs holds this file to the code: a field, a plain name or a record's name in no list is red, one in two lists
 // is red, and a record's name can stand on no other side than its live field, because its side IS that field's. PURE (no requires).
@@ -33,11 +37,11 @@ const words = (s) => s.trim().split(/\s+/);
 const FIELDS = {
   window: words(`
     _webuiId _opencodePtyId _olderPageEpoch _bulkRead _loadedAt _searchIx _artifactsTimer _taskRecordsTimer _csiAccepted _startSubagentWatcher _retireCompaction _settleTurnLane
-    _interruptTimer _exitAsked _wrapperFrameFile _userInputAt _machineInputAt _prompted _markUnheard _stdinAckReceived _lastPtyDataAt _leftBehind _leftBehindLines _killAnswered _killAsk _holderId _ending
+    _interruptTimer _exitAsked _wrapperFrameFile _userInputAt _personTypedAt _machineInputAt _prompted _markUnheard _stdinAckReceived _lastPtyDataAt _leftBehind _leftBehindLines _killAnswered _killAsk _holderId _ending
     _endSettle _endState _killPresses _stopAskedAt _ptyOpenedAt _restoreBuf _attachFailed _attachPending _bridgeHeldInputs _attachProbeHeals _bridgeHeals _bridgeCatchUp _bridgeEmptyHeals
     _interactiveKept _pendingEditor _inputAt _holdTold _holdSettled _holdLook _reattachAttempts _ladder _droppedLines _cwdRecreated _resumeSwept _resumeWarning _remoteState _metaUnread _vaultWait _remotePort _noticeThere _agentdSession
     _agentdCfgFile _agentPressAt _dialDeviceId _dialReversePort _bridgePort _bareRemote _sizeOwnerWs _childPid _childIdentity _restoreAgentTasks _sbSeen _codexThreadBaseline _captureReservedThreadId
-    _codexPicking _codexCaptureEnded _ownWrapper _codexWitness _codexRests _codexOpen _frontThere _idThere _startAskedAt _openedThere _copyOwn _letGoThreads _letGoOlder _letGoAt _begunId _begunNot _birthBind _ticked _ticksHere _initialGroupId _initialGroupIds
+    _codexPicking _codexCaptureEnded _ownWrapper _codexWitness _codexRests _codexOpen _frontThere _idThere _startAskedAt _openedThere _copyOwn _letGoThreads _letGoOlder _letGoAt _home _begunId _begunNot _birthBind _ticked _ticksHere _initialGroupId _initialGroupIds
     _browserWent _nobody _startGave _nextWaits _startAs _outOwed _outDone _startedByKey _pressedBy _purpose _picks _resumeSpawn _sawFirstId _recordClock _usageHeard _lateBurst _heldLate _peekStamp _streamingLabel _streamingKind _hintsSeen
   `),
   run: words(`
@@ -96,6 +100,7 @@ const NEXT = {
   _letGoThreads: ['anew', 'the id that was left, the newest last'],
   _letGoAt: ['anew', 'the moment it was left'],
   _letGoOlder: ['anew', 'whether the one that was left was older than the window'],
+  _home: ['anew', 'null: the way back to the one before an older conversation was gone on with ends as the next one begins here (or the window is that one\'s again)'],
   _browserWent: ['anew', "one step more, where a browser stands in the window: it goes along with the conversation begun here, from the first word to that one on (row B-8656, src/browser-goes-on.js). The browser's own fields are the run's, and stay"],
   // the turn's
   _carry: ['released', 'deliveries staged for the conversation that was left: put back to its queue, or its confirmation would mark them read and its key would follow the window'],
@@ -158,7 +163,7 @@ const RECORD = {
   spawnContext: '_spawnContext', settingsFileGoverns: '_settingsFileGoverns', agentToken: 'agentToken', taskId: '_initialGroupId', taskIds: '_initialGroupIds', startOwes: '_birthBind', ticked: '_ticked', ticksHere: '_ticksHere',
   begunNot: '_begunNot', begunId: '_begunId', unsaid: '_unsaid', openedThere: '_openedThere', frontThere: '_frontThere', copyOwn: '_copyOwn', toolPick: '_toolPick', accountId: '_accountId', billingHow: '_billingHow', oatRoad: '_oatRoad', oatGen: '_oatGen',
   poolMark: '_poolMark', heldPoolMember: '_heldPoolMember', heldPoolOrigin: '_heldPoolOrigin', poolFallback: '_poolFallback', poolFallbackDwell: '_poolFallbackDwell', poolPin: '_poolPin',
-  authAtSpawn: '_authAtSpawn', createdAt: 'createdAt', webuiSessionId: '_webuiId', mode: 'mode', letGoThreads: '_letGoThreads', letGoAt: '_letGoAt', letGoOlder: '_letGoOlder', hintsSeen: '_hintsSeen',
+  authAtSpawn: '_authAtSpawn', createdAt: 'createdAt', webuiSessionId: '_webuiId', mode: 'mode', letGoThreads: '_letGoThreads', letGoAt: '_letGoAt', letGoOlder: '_letGoOlder', home: '_home', hintsSeen: '_hintsSeen',
   nobody: '_nobody', startGave: '_startGave', nextWaits: '_nextWaits', startAs: '_startAs', outOwed: '_outOwed', outDone: '_outDone', msgReachability: '_msgReachability', pendingEditor: '_pendingEditor', artifacts: '_artifacts', channelTouches: '_channelTouches', groupCards: '_groupCards', taskRecords: '_taskRecords',
   helperAskedAt: '_helperAskedAt', apiKeySource: '_apiKeySource', pickedModel: '_pickedModel', pickedModelAt: '_pickedModelAt', modelSeq: '_modelSeq', servedViaFallback: '_servedViaFallback',
   prevGoal: '_prevGoal', stoppedBy: '_stoppedBy', vcs: '_vcs', prLinks: '_prLinks', cliTitle: '_cliTitle', cacheFact: '_cacheFact', compactedAt: '_compactedAt', lastRequestAt: '_lastRequestAt',
@@ -179,12 +184,33 @@ const RECORD_ONLY = {
   bufferOwner: ['window', 'stays', 'whose buffer file it is'], unwritten: ['window', 'stays', 'the store: a change that has not landed'],
 };
 
-/** STEP TWO, read by nothing yet: the fields whose OWN value an older conversation brought back would have to be read by its id, and where it is kept. */
-const OLDER_READS = {
-  _nameExplicit: 'the custom names of the user state', _autoResume: 'the per-conversation settings of the user state', _poolPin: 'the per-conversation settings of the user state',
-  _poolMark: 'data/pool-marks.json', _openedMode: 'the kept record of its last window', _savedAtStart: 'the per-conversation settings of the user state',
-  _msgReachability: 'nowhere: it is kept in the record of the window that widened it, so it begins at «inherit»',
+/** WHAT AN OLDER CONVERSATION HAS IN EACH OF THEM as the window goes on with it (src/server/window-standing.js takesOlder: every row is carried out from here). A field in no row here is as at the let-go of the one before it: emptied,
+ *  or the run's, which goes on. scripts/test-session-sides.mjs: whatever NEXT gives a conversation of the window's own has a row */
+const OLDER = {
+  // its own, by its id
+  name: ['read', 'the name that a person gave it (the custom names of the user state), else what its last window called it'], _nameExplicit: ['read', 'did a person give it: the custom names of the user state'],
+  _autoResume: ['read', "a person's word for it on going on by itself: the per-conversation settings of the user state; none there, the instance's"],
+  _savedAtStart: ['read', 'what is saved with it now, by the per-conversation settings of the user state: its Restart compares with that'],
+  _openedMode: ['read', 'the kept record of its last window, before a live window that shows it takes that record away; none there, not known'],
+  // written for it
+  backendSessionId: ['anew', 'its id'], claudeSessionId: ['anew', 'its id'], _nobody: ['anew', 'null: the window is a conversation again'], _home: ['anew', 'what was put by of the one before it, or as it stands where that was done already'],
+  _begunNot: ['anew', 'it was there before this window'], _permissionMode: ['anew', 'the mode that its first message names: the program is in that one, and a Restart is no wider'],
+  _argsLeftOut: ['anew', "yes: a Restart names that mode, and the instance's arguments lay no other one over it"], _toolPick: ['anew', "the run's, and beside it what it refuses though this conversation may use it: a Restart goes on without those"],
+  // none of the one before it, nor of what the window's start gave
+  _poolPin: ['none', "the account stays the one this terminal runs on; a pool member that a person pinned THIS conversation to stands in its saved settings, and its next Resume goes by it"],
+  _poolMark: ['none', 'no conversation of Claude has one: only a program whose conversations stay on one account does'],
+  _msgReachability: ['none', 'kept in the record of the window that widened it alone, so it begins at «inherit»'],
+  _picks: ['anew', 'nothing is owed: what it has is saved'], _birthBind: ['none', "its groups are its own: this window's start owes it none"], _initialGroupId: ['none', "the groups the window was opened into are not its own, nor its next one's"],
+  _initialGroupIds: ['none', "the groups the window was opened into are not its own, nor its next one's"], _startGave: ['none', 'the name stated for the start was for another one'], _ticked: ['none', 'what a person ticked at the start was for another one'],
+  _ticksHere: ['none', 'what a person ticked at the start was for another one'], _begunId: ['none', 'it did not begin here'], _bornHere: ['none', 'it did not begin here'], _forkSourceId: ['none', 'whose branch it is says its own file'], forkedFrom: ['none', 'whose branch it is says its own file'],
+  _nextWaits: ['none', 'somebody has spoken to it'], _beforePlan: ['none', 'what the run was in before a plan of the one before it'],
+  // the window's
+  _letGoThreads: ['stays', 'as the let-go of the one before it left them, less this one itself'], _letGoAt: ['stays', 'the moment that one was left: what is made under the window\'s name from then on is this one\'s'], _letGoOlder: ['stays', 'was that one older than the window'],
+  _browserWent: ['stays', 'no browser goes along with it: its own is found at its first use, by its id'], _startAs: ['stays', 'how the window was opened: what a Restart of a window that is nobody begins anew'],
 };
+/** …AND WHAT IS PUT BY OF THE ONE BEFORE IT, in the record too (`home`), and laid back when the program returns to that one: the record's names of what its let-go leaves in place, for a clear would give it on, and of the run's what the
+ *  first message of the older one changed */
+const HOME_KEEPS = Object.freeze(['taskId', 'taskIds', 'startOwes', 'startGave', 'picks', 'ticked', 'ticksHere', 'poolPin', 'autoResume', 'openedMode', 'savedAtStart', 'permissionMode', 'beforePlan', 'argsLeftOut', 'toolPick']);
 
 const SIDES = Object.keys(FIELDS);
 const SIDE_OF = new Map();
@@ -201,4 +227,4 @@ function recordOf(name, { chat = false } = {}) {
   return null;
 }
 
-module.exports = { SIDES, FIELDS, PLAIN, SIDE_NEXT, NEXT, CHAT_SIDE, CHAT, CHAT_RECORD, RECORD, RECORD_ONLY, OLDER_READS, sideOf, nextOf, recordOf };
+module.exports = { SIDES, FIELDS, PLAIN, SIDE_NEXT, NEXT, CHAT_SIDE, CHAT, CHAT_RECORD, RECORD, RECORD_ONLY, OLDER, HOME_KEEPS, sideOf, nextOf, recordOf };

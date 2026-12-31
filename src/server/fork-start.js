@@ -244,4 +244,4 @@ async function modelGoes(ws, data, { activeSessions, adapterRegistry, accounts =
   try { ws.send(JSON.stringify({ type: 'model-goes', reqId: data.reqId, models })); } catch { /* the page that asked is gone */ }
 }
 
-module.exports = { branchOf, paysOf, payerOf, paidBy, whoIs, removedNow, payerHas, staysBehind, paysAnother, answer, resumePays, modelGoes, UNREAD, PAYER_UNREAD, PAYER_LOST, NO_MODE_THERE, NOT_JUDGED };
+module.exports = { branchOf, ownModeOf, paysOf, payerOf, paidBy, whoIs, removedNow, payerHas, staysBehind, paysAnother, answer, resumePays, modelGoes, UNREAD, PAYER_UNREAD, PAYER_LOST, NO_MODE_THERE, NOT_JUDGED };

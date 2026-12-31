@@ -12,6 +12,7 @@
 //      permission restart (its own mode stands), the respawn after an exit by itself (session-stdout's own teardown)
 //   ② the hub's own restart of a pool's conversation (usage-pool-engine hubStart → server/inbox-reopen.js → the create)
 //   ③ NOT KNOWN takes the narrower road: the saved one, else the harness's strictest mode that still runs; NONE STATED stays none
+//   ③½ a tool that the run refused though its conversation may use it (src/older-in-place.js): refused again, never saved with the conversation
 //   ④ codex: the mode a person set on a running conversation is what the restart carries (its wrapper's confirmation adopted)
 //   ⑤ A SAVED PICK THAT CHANGED SINCE THE RUN BEGAN STANDS is its own suite, test-restart-carry-picks; ⑦ THE NEWEST ACT WINS is test-restart-carry-newest
 //      (主开发 r14146 / r15318: a fast row stays under its ten seconds; all three over scripts/restart-carry-world.mjs, moved word for word)
@@ -215,6 +216,34 @@ say('— ③ NOT KNOWN takes the narrower road; NONE STATED stays none');
   const c = await run(cx), rc = await run(cx, eager);
   ok(c.out.permission === 'default' && c.out.effort === null, 'a codex run with no effort, whose conversation recorded none: no effort of the instance', c);
   ok(rc.out.effort === DEFAULTS.effort, 'RED, a create that lets the instance\'s effort into a restart: the run comes back on «max»', rc);
+}
+
+say('— ③½ A TOOL THAT THE RUN REFUSED THOUGH ITS CONVERSATION MAY USE IT stays refused in the next run, and is not saved with the conversation (row B-0848, step two)');
+{
+  const denies = (x) => { const a = (x.sp && x.sp.args) || [], i = a.indexOf('--disallowedTools'), n = i < 0 ? [] : a.slice(i + 1); return n.slice(0, (n.findIndex((v) => /^--/.test(v)) + 1 || n.length + 1) - 1).flatMap((v) => v.split(',')).sort(); };
+  // `over` = the conversation's own pick now; `here` = the refusals a terminal kept as it went on with it (src/older-in-place.js deniedHere)
+  const twice = async (mod, { over = { allow: ['WebFetch'], deny: ['Write'] }, here = ['WebFetch', 'WebSearch'] } = {}) => {
+    const active = new Map(), cid = CID(), door = wsDoor(active), a = await creator(active).create(frameOf(cid, { tools: { allow: [], deny: ['Write', ...here] } }));
+    if (!a.session) return { none: startOf(a).none };
+    a.session._toolPick = { ...a.session._toolPick, here };
+    await quiet(() => door.send({ type: 'kill', sessionId: a.id }));
+    const H = creator(active, mod), sent = [], frame = frameOf(cid, { tools: over, restartOf: { run: a.id, states: [] } });
+    const sp = await quiet(() => H.handle({ readyState: 1, send: (t) => sent.push(JSON.parse(t)) }, JSON.parse(J(frame)))), s = [...active.values()].pop() || {};
+    return { first: denies(a), denies: denies({ sp }), pick: s._toolPick || null, told: (sent.find((m) => m.type === 'created') || {}).toolPick };
+  };
+  const got = await twice();
+  ok(same(got.denies, ['WebFetch', 'WebSearch', 'Write']) && same(got.first, got.denies), 'the next run refuses the two as well, and what the conversation refuses itself', got);
+  ok(!!got.pick && same(got.pick.here, ['WebFetch', 'WebSearch']), '…and it keeps the word for the run after it', got.pick);
+  ok(!!got.told && same(got.told.deny, ['Write']) && got.told.here === undefined, '…while the page is told the conversation\'s own pick alone: the two are not saved with it', got.told);
+  // …AND NO PAGE SAYS IT: the word is the hub's own. One that came in a frame would take refusals out of what is saved with the conversation
+  const framed = async (mod) => { const H = creator(new Map(), mod), sent = []; await quiet(() => H.handle({ readyState: 1, send: (t) => sent.push(JSON.parse(t)) }, JSON.parse(J(frameOf(CID(), { tools: { allow: [], deny: ['WebFetch', 'Write'] }, _deniedHere: ['WebFetch'] }))))); return ((sent.find((m) => m.type === 'created') || {}).toolPick || {}).deny || null; };
+  const own = await framed(), heeded = await framed(M.load('src/ws-create.js', anchored(read('src/ws-create.js'), ' delete data._deniedHere;', '', 'a frame is heard'), 'frame-heard'));
+  ok(!!own && same([...own].sort(), ['WebFetch', 'Write']) && same(heeded, ['Write']), 'a page that says that word in its frame is not heard: every refusal stays (RED, it is: one is gone from what the page saves)', [own, heeded]);
+  const wide = await twice(ruleBy('  if (r && r.denied) { const t = ', '  if (false) { const t = ', 'refusals-lost'));
+  ok(same(wide.denies, ['Write']), 'RED, a rule that lets the run\'s refusals go: the next run may use both', wide);
+  const WORD = 'toolPick: OLDER.ownPick(session._toolPick),';
+  const loud = await twice(M.load('src/ws-create.js', anchored(read('src/ws-create.js'), WORD, 'toolPick: session._toolPick,', 'the page is told the run\'s pick'), 'whole-pick'));
+  ok(!!loud.told && loud.told.deny.includes('WebSearch'), 'RED, a page that is told the run\'s pick: a window\'s refusals would be saved with a conversation that never had them', loud.told);
 }
 
 say('— ④ CODEX: the mode set on a running conversation is what its restart carries');

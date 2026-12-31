@@ -171,7 +171,7 @@ const NAMES_IT = {
   'src/server/roster-pass.js': [1, 'the fingerprint of what the roster read'],
   'src/server/session-stdout.js': [1, 'the session\'s record written'],
   'src/session-schema.js': [2, 'the field\'s own row, and its plural\'s'],
-  'src/session-sides.js': [2, 'the table of whose each field is, and the record\'s names of it: words alone, nobody is counted in by it'],
+  'src/session-sides.js': [4, 'the table of whose each field is, the record\'s names of it, and what an older conversation has in each: words alone, nobody is counted in by it'],
   'src/server/task-groups-wiring.js': [2, 'whose start list an ask brought: a fork that has no id of its own yet (⑮)'],
   'src/task-membership.js': [2, 'the bind a start still owes (birthBindOwed): judged by the thread let go, never over a person who took it out; what a page is told of one that has no id yet (earlyFact, ⑮); and the start a restart goes on with (startGoesOn)'],
   'src/resume-continuity.js': [1, 'a run read back from its kept record, for its restart: the groups of its start, for what that still owes them'],

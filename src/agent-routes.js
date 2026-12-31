@@ -1116,6 +1116,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) { inT
     const who = standing().answers(req, s);
     if (who === 'other') return res.json({ success: true, context: '' });
     if (who !== 'own') { const w = WS.standsAt(s); return res.json({ success: true, context: w && standing().saysOnce(s, w) ? standingWords(s, w) : '' }); }
+    const onAgain = !waitingOnly && standing().tookUp(s);   // row B-0848, step two: with this message, or the one before it that was answered too soon, the window went on with an older conversation, as itself
     if (!waitingOnly) { if (s._nextWaits) firstOfNext.add(req); standing().word(id, s); }   // (row B-8656: and a browser that waited for that word is its own now)
     askGroupLogs(req, s);
     if (readMembership(req, res, promptContextRoute, s, id)) return;   // B-55dc: who is a member FIRST (the deciding door), then again
@@ -1149,6 +1150,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) { inT
     if (dl) parts.unshift(dl);
     const toolFlags = toolsFor(s, id);   // lane channels-teach: + `channels` (the session's reach), asked once per call
     const groups = tasks.groupsForSession({ sessionKey: key, cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds });
+    if (onAgain) parts.push(`<vibespace-window-notice>\n${require('./older-in-place.js').ON_AGAIN}\n</vibespace-window-notice>`);
     if (firstOfNext.has(req)) { const w = notCarriedWords(s, groups); if (w) parts.push(w); }   // row B-0848
     // agents.contextInjection off ⇒ no group payloads/diffs (see task-context)
     const injectGroups = !waitingOnly && ctxInjectionOn() ? groups.filter((g) => toldOf(g, key)) : []; // P6: per-group context toggle (B-ea39: none for a peer ask — no delta, no mark, no backlog nudge)

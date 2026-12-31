@@ -54,16 +54,23 @@ console.log('— ② WHAT BECOMES OF IT WHEN THE WINDOW GOES ON WITH A CONVERSAT
 const WORDS = new Set(['stays', 'empty', 'ended', 'anew', 'owed-again', 'carried', 'released', 'chat']);
 const nexts = (T) => { const l = listed(T); return {
   word: [...Object.values(T.SIDE_NEXT), ...Object.values(T.NEXT).map((r) => r[0]), ...Object.values(T.RECORD_ONLY).map((r) => r[1])].filter((w) => !WORDS.has(w)),
-  nobody: Object.keys(T.NEXT).filter((f) => !l.has(f)), idle: Object.keys(T.NEXT).filter((f) => l.has(f) && T.NEXT[f][0] === T.SIDE_NEXT[T.sideOf(f)]), bare: Object.keys(T.NEXT).filter((f) => !(String(T.NEXT[f][1] || '').length > 5)),
-  older: Object.keys(T.OLDER_READS).filter((f) => T.sideOf(f) !== 'conversation') }; };
+  nobody: Object.keys(T.NEXT).filter((f) => !l.has(f)), idle: Object.keys(T.NEXT).filter((f) => l.has(f) && T.NEXT[f][0] === T.SIDE_NEXT[T.sideOf(f)]), bare: Object.keys(T.NEXT).filter((f) => !(String(T.NEXT[f][1] || '').length > 5)) }; };
 {
   const g = nexts(S);
   ok(Object.values(g).every(none) && S.nextOf('_accountId') === 'stays' && S.nextOf('_turnState') === 'ended' && S.nextOf('_artifacts') === 'empty' && S.nextOf('_picks') === 'owed-again' && S.nextOf('_poolPin') === 'carried' && S.nextOf('_autoResume') === 'carried' && S.nextOf('_noField') === null,
-    `a side says it for all its fields; the ${Object.keys(S.NEXT).length} that differ each say why; what an older one would read back by its id is the conversation's (${Object.keys(S.OLDER_READS).length}, step two)`, g);
+    `a side says it for all its fields; the ${Object.keys(S.NEXT).length} that differ each say why`, g);
   const w = nexts(copy("_openedThere: ['empty', ", "_openedThere: ['kept', ", 'word')), i = nexts(copy("_openedThere: ['empty', ", "_openedThere: ['stays', ", 'idle'));
   ok(J(w.word) === '["kept"]' && J(i.idle) === '["_openedThere"]', 'RED: a word that is none, and a row that says what its side says already, are named', { w, i });
-  const no = nexts(copy("_openedThere: ['empty', ", "_openedNowhere: ['empty', ", 'nobody')), b = nexts(copy("_openedThere: ['empty', ", "_openedThere: ['empty', '', ", 'bare')), o = nexts(copy("_autoResume: 'the per", "_openedThere: 'planted', _autoResume: 'the per", 'older'));
-  ok(J(no.nobody) === '["_openedNowhere"]' && J(b.bare) === '["_openedThere"]' && J(o.older) === '["_openedThere"]', "RED: a row of a field that is in no list, one with no reason, and one of the window's among what an older conversation reads back by its id, are named", { no, b, o });
+  const no = nexts(copy("_openedThere: ['empty', ", "_openedNowhere: ['empty', ", 'nobody')), b = nexts(copy("_openedThere: ['empty', ", "_openedThere: ['empty', '', ", 'bare'));
+  ok(J(no.nobody) === '["_openedNowhere"]' && J(b.bare) === '["_openedThere"]', 'RED: a row of a field that is in no list, and one with no reason, are named', { no, b });
+}
+{
+  // AN OLDER ONE THAT THE WINDOW GOES ON WITH (step two): whatever a conversation of the window's own is given has a row here too, with its reason, and what is put by of the one before is a name of the record. A field with no row keeps, in silence, what the one before had
+  const GIVEN = new Set(['anew', 'owed-again', 'carried']), HAS = new Set(['read', 'none', 'anew', 'stays']), olders = (T) => { const l = listed(T); return { missing: Object.keys(T.NEXT).filter((f) => GIVEN.has(T.NEXT[f][0]) && !Object.hasOwn(T.OLDER, f)), nobody: Object.keys(T.OLDER).filter((f) => !l.has(f)), word: Object.values(T.OLDER).map((r) => r[0]).filter((w) => !HAS.has(w)), bare: Object.keys(T.OLDER).filter((f) => !(String(T.OLDER[f][1] || '').length > 5)), home: T.HOME_KEEPS.filter((r) => !Object.hasOwn(T.RECORD, r)) }; };
+  const g = olders(S), kept = new Set(S.HOME_KEEPS.map((r) => S.RECORD[r])), lost = Object.keys(S.OLDER).filter((f) => ['none', 'anew', 'read'].includes(S.OLDER[f][0]) && ['window', 'run'].includes(S.sideOf(f)) && !kept.has(f) && !['_nobody', '_nextWaits', '_begunId', '_begunNot', '_home'].includes(f));
+  ok(Object.values(g).every(none) && none(lost), `an older conversation: ${Object.keys(S.OLDER).length} fields, each with what it has there and why; whatever of the window's or of its run is written over for it is put by for the way back (${S.HOME_KEEPS.length})`, { g, lost });
+  const gone = olders(copy("  _poolPin: ['none', ", "  _poolMark2: ['none', ", 'older-gone')), odd = olders(copy("  _autoResume: ['read', ", "  _autoResume: ['kept', ", 'older-word')), by = olders(copy("'poolPin', 'autoResume', 'openedMode'", "'poolPins', 'autoResume', 'openedMode'", 'older-home'));
+  ok(J(gone.missing) === '["_poolPin"]' && J(gone.nobody) === '["_poolMark2"]' && J(odd.word) === '["kept"]' && J(by.home) === '["poolPins"]', "RED: a field that the window's own is given and that has no row for an older one (it would pay from the pool member of the one before), a word that is none, and a name that no record has, are each named", { gone, odd, by });
 }
 
 console.log('— ②b …AND A CHAT, WHERE IT ANSWERS OTHERWISE');

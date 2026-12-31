@@ -246,6 +246,8 @@ const ranOnModel = (x) => { const at = (k) => (x[`_${k}`] !== undefined ? x[`_${
 /** THE NAME THAT A PERSON GAVE A WINDOW goes with it (row B-8656, 主开发 r17938). While the window is nobody it stands in that fact, for the window shows its plain one → '' = none was given */
 const nameGiven = (s) => { const v = s._nameExplicit === true ? s.name : (s._nobody || {}).name; return typeof v === 'string' ? v.trim() : ''; };
 
+/** the tools that a run refuses though its conversation may use them (`here` beside its pick: src/older-in-place.js deniedHere) → a list, or null */
+const deniedOf = (pick) => (pick && Array.isArray(pick.here) && pick.here.length ? pick.here.map(String) : null);
 /** What a live session runs with, as the hub holds it now → the note, or null (no session; a record the hub could not read; a run whose values nobody has read, `_valuesNotKnown`: B-fb3d, B-a69b,
  *  of which neither who pays it, nor the mode it has named, nor that its start left arguments out is known: else the note says those alone). */
 /** row B-853f: what is known of a conversation in which nobody has said a word → true · 'resume': its last start under its own id was refused, so the next one is its resume · false: a word was said, or not known. (A run that IS that resume bears 'resumed': the one after it asks again, as after any other) */
@@ -268,6 +270,7 @@ function runValuesOf(s) {
     savedAtFallback: s._poolFallback && typeof s._poolFallback.savedModel === 'string' ? s._poolFallback.savedModel : null,   // r15186: the model saved with it as the pool moved it onto its fallback; null = not there, or not known
     byKey: typeof s._startedByKey === 'boolean' ? s._startedByKey : null,   // r16359: did an automation key start it; null = not known
     ...(s._argsLeftOut === true ? { argsLeft: true } : {}),   // row B-4492: it was started without the instance's arguments that name a mode
+    ...(deniedOf(s._toolPick) ? { denied: deniedOf(s._toolPick) } : {}),   // row B-0848, step two: the tools this run refuses though its conversation may use them, for the window had them refused as it went on with it
     ...(word(s.form) ? { form: s.form } : {}),   // row B-1c52: which form of its mode it ran in
     ...ranOnModel(s),   // row B-a2bc
     opened: s._openedMode && typeof s._openedMode === 'object' ? s._openedMode : null,   // what its conversation was OPENED with (src/resume-line.js openedAs); null = not known
@@ -298,7 +301,7 @@ function keptRunValues(meta, { id = '', at = 0 } = {}) {
   if (!('permissionMode' in meta)) return no('its record does not say what it ran with');   // (an older one, or of a run whose own record could not be read)
   const given = nameGiven({ name: meta.name, _nameExplicit: meta.nameExplicit === true, _nobody: meta.nobody });
   return { run: runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _permissionMode: meta.permissionMode, _effort: meta.effort, _effortOrigin: meta.effortOrigin,
-    _accountId: meta.accountId, _billingHow: meta.billingHow, name: given || meta.name, _nameExplicit: meta.nameExplicit === true || !!given, _savedAtStart: meta.savedAtStart, _beforePlan: meta.beforePlan, _poolFallback: typeof meta.savedAtFallback === 'string' ? { savedModel: meta.savedAtFallback } : meta.poolFallback, _startedByKey: meta.startedByKey, _argsLeftOut: meta.argsLeftOut, _openedMode: meta.openedMode, _spawnModel: meta.spawnModel, _pickedModel: meta.pickedModel, _modelLeft: meta.modelLeft, _heldPoolMember: meta.heldPoolMember,
+    _accountId: meta.accountId, _billingHow: meta.billingHow, name: given || meta.name, _nameExplicit: meta.nameExplicit === true || !!given, _savedAtStart: meta.savedAtStart, _beforePlan: meta.beforePlan, _poolFallback: typeof meta.savedAtFallback === 'string' ? { savedModel: meta.savedAtFallback } : meta.poolFallback, _startedByKey: meta.startedByKey, _argsLeftOut: meta.argsLeftOut, _toolPick: meta.toolPick, _openedMode: meta.openedMode, _spawnModel: meta.spawnModel, _pickedModel: meta.pickedModel, _modelLeft: meta.modelLeft, _heldPoolMember: meta.heldPoolMember,
     mode: meta.mode, form: meta.form, host: meta.host, createdAt: meta.createdAt, _birthBind: meta.startOwes, _ticked: meta.ticked, _ticksHere: meta.ticksHere, _nextWaits: meta.nextWaits === true, _begunNot: meta.begunNot, _begunId: meta.begunId, _openedThere: meta.openedThere, _letGoAt: meta.letGoAt, _unsaid: unsaidOf(meta.unsaid), _initialGroupId: meta.taskId, _initialGroupIds: meta.taskIds }) };
 }
 /** …and what a kept record holds for it (boot-restore keptMetaOfSession): nothing where the hub could not read the run's own record; of a run that went back
@@ -395,6 +398,7 @@ function restartCarry(data, run, { strictest = '', accounts = false, bound = fal
   else from.name = 'none';
   const noted = r && typeof r.byKey === 'boolean' ? r.byKey : null, asked = noted === null && typeof keyOpened === 'function' ? keyOpened() : null, byKey = noted !== null ? noted : typeof asked === 'boolean' ? asked : null;
   if (data.extraArgs && byKey !== false) { out.extraArgs = undefined; from.args = byKey ? 'key' : 'not-known'; }
+  if (r && r.denied) { const t = data.tools && typeof data.tools === 'object' ? data.tools : {}, list = (v) => (Array.isArray(v) ? v.map(String) : []); out.tools = { ...t, allow: list(t.allow).filter((x) => !r.denied.includes(x)), deny: [...new Set([...list(t.deny), ...r.denied])] }; out._deniedHere = r.denied; from.tools = 'run'; }   // (never wider than the run it replaces: `denied`, above; its own saved pick is not touched: src/ws-create.js)
   const left = r ? r.argsLeft === true && from.permission === 'run' : (met && (met.saysMode || met.argsLeft)) || argsLeft === true;
   return { data: out, effortOrigin, nameExplicit, from, byKey, loginSaid, putOff: from.account === 'stands-in' ? now.account : '', off: from.account === 'stands-in' || passed || unread ? now.account : '', opened: r ? r.opened || null : null, owes: r ? r.owes || null : null, takes: (then && then.takes) || null, stood: then && then.takes && then.stood ? { at: then.stood.at, saved: then.stood.saved } : null, unheard: unheard ? { was: then.was } : null, ...(left ? { argsLeft: left } : {}) };
 }

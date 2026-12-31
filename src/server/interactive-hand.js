@@ -153,6 +153,7 @@ function act(ws, session, data = {}, { back = null, rowsOf = (...a) => require('
   if (!ws || ws._personPage !== true) return Promise.resolve(no('not-a-person')); const I = session && session._interactive, kept = I && data.act !== 'whole' ? (I.outcomes ||= new Map()) : null, key = typeof data.key === 'string' && /^[\w-]{8,64}$/.test(data.key) ? data.key : '';
   if (data.act === 'became') return (kept && key && kept.get(key)) || Promise.resolve(no('not-known'));   // (another hub, or it never came here)
   const what = Object.prototype.hasOwnProperty.call(ACTS, data.act) ? ACTS[data.act] : null; if (!what) return Promise.resolve(no('no-such-act')); if (kept && key && kept.has(key)) return kept.get(key);
+  if (data.act === 'say' && session) session._personTypedAt = Date.now();   // (row B-0848, step two: before it goes in, for its program may call with that very message while it is waited for here)
   const out = done(session, what, data, back, rowsOf); if (data.act !== 'whole') counted(session, data.act, out, data.call); if (kept && key) { kept.set(key, out); if (kept.size > KEPT) kept.delete(kept.keys().next().value); } return out;
 }
 /** the words of an act that are the hub's from its press on */

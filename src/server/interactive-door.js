@@ -42,7 +42,7 @@ async function keys(ws, session, { bytes, seen, view, reqId, after } = {}) {
     if (bytes.length > KEYS_MAX) return refuse('too-long');
     if (!Number.isInteger(seen) || seen < 0) return refuse('old-screen');                  // on which screen it was pressed is no choice of the page
     const r = await half.keys(bytes, { seen });
-    if (r.type === 'pressed') { session._userInputAt = Date.now(); if (/[\r\n]/.test(bytes)) require('./member-holds.js').wrote(session); return { ok: true }; }   // a person is typing into this conversation (as the old input says it)
+    if (r.type === 'pressed') { session._userInputAt = session._personTypedAt = Date.now(); if (/[\r\n]/.test(bytes)) require('./member-holds.js').wrote(session); return { ok: true }; }   // a person is typing into this conversation (as the old input says it)
     return refuse(r.type === 'exit' ? 'ended' : r.code || 'refused');
   });
   line.tail = mine.catch(() => { }); return mine;

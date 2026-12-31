@@ -16,6 +16,8 @@
  *                         and the window drops it → what the record takes, or null. (A paired machine's program has the key in its environment: that window
  *                         keeps it in use until its program ends.) Where nobody can tell yet, nothing changes: the window keeps the browser in hand
  *   back(s)               the program is back in the one before: that one has its browser in the window again → as `apart`
+ *   aside(s) · home(s, p)  the window goes on with an older conversation, as itself (row B-0848, step two): what stood by for the way back is handed to who asks, to be kept with that · it goes home: the browser that the older one had in it is
+ *                         dropped, and what stood by stands by again, for the `back` behind it → what the record takes, or null
  *   ends(id, s)           the window ends. A step that waits is over with it: nothing has moved, and nothing is taken back. One thing is remembered, by this hub alone: the step itself, for the moment that
  *                         conversation is started once more, by a Restart or from the window that still shows it: `opens(x)`, asked before a start of `x` looks for its key → the step, or null.
  *                         The new window has that browser in hand then, and the step, which waits on
@@ -34,7 +36,7 @@ const { addressableId } = require('../claude-lock-capture.js');
 
 const errWord = (e) => (e && e.code) || 'an error';
 const APART = 'apart';   // `n.browser` of a window that is nobody: the browser stayed with the one before (else: the key that one's start owed it)
-const LEFT = Object.freeze(['held', 'older', 'branch']);   // the ends of a chain (src/window-standing.js WHY) that say so; behind the others nobody knows yet (`no-file`: one that nobody has spoken to may have no file), or the next one only waits: the window keeps the browser in hand till it is known
+const LEFT = Object.freeze(['held', 'known', 'older', 'branch']);   // the ends of a chain (src/window-standing.js WHY) that say so; behind the others nobody knows yet (`no-file`: one that nobody has spoken to may have no file), or the next one only waits: the window keeps the browser in hand till it is known
 const SLOW_MS = 5000, SLOW_ASKS = 12;   // while the record is on its way to a slow disk: looked at that often, and asked for once more at each twelfth look
 /** the record's names of a window's browser, and the live fields they stand for */
 const OF_BROWSER = Object.freeze(Object.keys(RECORD).filter((n) => n.startsWith('browser') && n !== 'browserWent'));
@@ -63,7 +65,7 @@ function partsOf({ session = null, conversationId = null, bindings = null } = {}
 /** does the browser in this window wait for the first word to the conversation that the window shows */
 const waits = (s) => { const o = s ? GO.openOf(s._browserWent) : null; return !!o && o.to === addressableId(s); };
 /** nothing installed: no browser goes anywhere, as before */
-const NONE = Object.freeze({ lets: () => { }, begins: () => null, spoken: () => { }, taken: () => { }, landed: () => { }, apart: () => null, back: () => null, ends: () => { }, opens: () => null, holderOf: () => '', leaving: () => null, atStart: () => { }, followed: () => { } });
+const NONE = Object.freeze({ lets: () => { }, begins: () => null, spoken: () => { }, taken: () => { }, landed: () => { }, apart: () => null, back: () => null, aside: () => null, home: () => null, ends: () => { }, opens: () => null, holderOf: () => '', leaving: () => null, atStart: () => { }, followed: () => { } });
 let installed = NONE;
 const install = (one) => { installed = one || NONE; return installed; };
 const current = () => installed;
@@ -230,6 +232,9 @@ function create({ dataDir, activeSessions = new Map(), bindings = null, keptStor
     return drop ? drops(s) : null;
   }
 
+  const aside = (s) => { const p = PARKED.get(s) || null; PARKED.delete(s); return p; };
+  function home(s, p) { const patch = s._browserKey && !s.host ? drops(s) : null; if (p) PARKED.set(s, p); else PARKED.delete(s); return patch; }
+
   /** each key's own steps, in their order */
   const byKey = (list, id = '', s = null) => { const m = new Map(); for (const w of GO.dueOf(list)) m.set(w.key, [...(m.get(w.key) || []), w]); return [...m.values()].map((steps) => ({ id, s, steps })); };
   let ended = [];   // the steps of the windows whose program ended with the hub before, till the start has followed those of the ones that live
@@ -245,7 +250,7 @@ function create({ dataDir, activeSessions = new Map(), bindings = null, keptStor
 
   /** none of these ends the step that asks it: a window goes on with its conversation whatever becomes of its browser */
   const safe = (what, fn) => (...a) => { try { return fn(...a); } catch (e) { const cause = errWord(e); log.warn(`[browser] a window's browser did not ${what} with its conversation (${cause})`); return null; } };
-  return { lets: safe('go along', lets), begins: safe('go along', begins), spoken: safe('go along', spoken), taken: safe('stay', taken), landed, apart: safe('stay', apart), back: safe('come back', (s) => takesBack(s)), ends: safe('stay', ends), opens: safe('come back', opens), holderOf, leaving, atStart: safe('go along', atStart), followed: safe('go along', followed) };
+  return { lets: safe('go along', lets), begins: safe('go along', begins), spoken: safe('go along', spoken), taken: safe('stay', taken), landed, apart: safe('stay', apart), back: safe('come back', (s) => takesBack(s)), aside: safe('stay', aside), home: safe('come back', home), ends: safe('stay', ends), opens: safe('come back', opens), holderOf, leaving, atStart: safe('go along', atStart), followed: safe('go along', followed) };
 }
 
 module.exports = { create, install, current, partsOf, waits, APART, LEFT };

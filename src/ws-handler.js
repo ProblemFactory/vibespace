@@ -1906,6 +1906,7 @@ function registerWsHandler(wss, ctx) {
           // a PERSON is typing into this session: the next UserPromptSubmit is
           // theirs, so prompt-context may hand it the next-turn group reports
           // (design-communication-panel §22 D2 — never on a machine turn)
+          if (ws._personPage === true && isTypedInput(chunk)) session._personTypedAt = Date.now();   // row B-0848, step two: …and by the proof of this socket's handshake it is a person: with that a message sent there may be one's (src/older-in-place.js wrote)
           if (isTypedInput(chunk)) session._userInputAt = Date.now();
           session.pty.write(chunk);
           if (/[\r\n]/.test(chunk) && isTypedInput(chunk)) require('./server/member-holds.js').wrote(session);   // (a line of the user's ends its hold in a team, as a message does)

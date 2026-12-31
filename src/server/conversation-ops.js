@@ -869,6 +869,15 @@ function opsOver(getDeps) {
   const keepAccount = (s, key, account, at) => startPays(s, key, account, { at: { account: at } });
   /** …AND ONE NOTED THERE THAT GAVE WAY, for it was removed, is taken off again: the new run's own record says from here on who pays. A list that takes nothing now keeps it, and the next start finds it removed again */
   function notedGone(s, key, account) { if (notedWith(key) === account) startPays(s, key, '', { own: true }); }
+  /** row B-0848, step two: WHAT IS SAVED WITH CONVERSATION `id`, WHOLE: also what an ended run still owes it, laid first → its settings ({}: none), or null: some of it is on its way there, or the list cannot be read now */
+  function savedWhole(program, id) {
+    const key = `${program}:${id}`; if (onWayTo(id)) return null; const owed = () => [...endedOwing(D().activeSessions).values()]; if (owed().length) landPicks(key);
+    if (owed().some((n) => PICKS.owes(n) && (n.backend || 'claude') === program && ownIdOf(n) === String(id))) return null;
+    try { return savedWith(key) || {}; } catch { return null; }
+  }
+  /** …the name that a person gave it, '' = none, or it cannot be read now · …and what its team holds it to, as at a Resume (teamResumes): null = it is of none */
+  const givenName = (key) => { try { const read = D().userState, v = typeof read === 'function' ? PICKS.ofKey((read() || {}).customNames, key) : ''; return typeof v === 'string' ? v.trim() : ''; } catch { return ''; } };
+  const teamHolds = async (key, facts) => (typeof shared.teamStart === 'function' ? shared.teamStart(key, facts) : null);
   function savedWith(key) { const read = D().userState; return typeof read === 'function' ? PICKS.ofKey((read() || {}).sessionConfigs, key) : null; }
   /** A HAND CHANGE of a running conversation (the last one wins): while something is owed it joins that; else it is saved over the pick
    *  before, and one the store cannot take now stays owed. `change` = {model | effort | permission}; `t` = when a mode was pressed: what somebody picked between that press and the program's yes stands (row B-4e07). A «plan» goes beside the saved mode (sayMode).
@@ -1011,7 +1020,7 @@ function opsOver(getDeps) {
     }
     for (const [id, s] of active.entries()) {
       const gone = Array.isArray(s._letGoThreads) ? s._letGoThreads[s._letGoThreads.length - 1] : null;
-      if (!gone || liveForkPending(s) || s._nobody || s._nextWaits) continue;   // (row B-0848: a window that is nobody carries nothing on, nor does a next conversation before its first prompt)
+      if (!gone || liveForkPending(s) || s._nobody || s._nextWaits || s._home) continue;   // (row B-0848: a window that is nobody carries nothing on, nor does a next conversation before its first prompt · `_home`: it went on with an OLDER one, whose groups are its own: what a person took the one before it out of says nothing of it)
       const own = s.backendSessionId || s.claudeSessionId, key = own ? `${s.backend || 'claude'}:${own}` : `webui:${id}`;
       if (LEFT_FOLLOWED.get(s) === key || inDoubt(s)) continue;
       if (own !== gone) tasks.leftFollows(`${s.backend || 'claude'}:${gone}`, key, s._letGoAt, { byPress: s._letGoOlder === true });   // …of a thread that was older than the window: what somebody pressed, never the mark that says it was older
@@ -1359,7 +1368,7 @@ function opsOver(getDeps) {
   }
   /** …and is it long enough on its way to be said on the row */
   const startLate = (s) => { const ask = s && BEGUN_ASKS.get(s); return !!ask && ask.tries >= BEGUN_SAID_TRIES; };
-  return { runsElsewhere, savedGoesOn, savedPays: paysNow, savedNoted, knobsNoted, savedWentOn, planBegan, planEnds, modeStands, modeRefused, planAtStart, modePressed, takesSaved, savePicksLeft, owedLeft, pressedLeft, owesNone, onDisk, onWayTo, beginsHere, ticksOf, firstPrompt, settleBegun, openedSince, askedThere, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, notesFollow, restartNote, resumeNote, savedAsked, savesHeard, handPick, savedWith, notedWith, accountWith, keepAccount, notedGone, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
+  return { runsElsewhere, savedGoesOn, savedPays: paysNow, savedNoted, knobsNoted, savedWentOn, planBegan, planEnds, modeStands, modeRefused, planAtStart, modePressed, takesSaved, savePicksLeft, owedLeft, pressedLeft, owesNone, onDisk, onWayTo, beginsHere, ticksOf, firstPrompt, settleBegun, openedSince, askedThere, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, notesFollow, restartNote, resumeNote, savedAsked, savesHeard, handPick, savedWith, savedWhole, givenName, teamHolds, notedWith, accountWith, keepAccount, notedGone, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
 }
 const sharedOps = opsOver(() => shared);
 /** ws-handler's own instance: its parts first, the provided ones (the task store, the spend guard…) behind them. */
@@ -1959,7 +1968,7 @@ function noteRun(activeSessions, id, session, { stands = null } = {}) {   // sta
   const v = valuesOf(session); if (!v) { if (typedRun.named(session)) noteOwed(activeSessions, id, session, { stands }); return; }   // (what it ran with is not known; the name typed for its conversation is)
   let runs = endedRuns.get(activeSessions);
   if (!runs) endedRuns.set(activeSessions, runs = new Map());
-  runs.delete(id); const as = require('../window-standing.js').startAsNow(session); runs.set(id, as ? { ...v, startAs: as } : v);
+  runs.delete(id); const as = require('../window-standing.js').startAsNow(require('../older-in-place.js').asOpened(session)); runs.set(id, as ? { ...v, startAs: as } : v);
   if (runs.size > RUNS_KEPT) runs.delete(runs.keys().next().value);
   noteTicks(id, session, stands);
   noteOwed(activeSessions, id, session, { stands });
@@ -2108,7 +2117,7 @@ async function startLeft(activeSessions, id, { backend, conversationId }) {
 const byItsName = (id) => `webui:${id}`;
 /** …and how the window `id` was started, as its create asked it (row B-0848; src/window-standing.js startAs), or null: not known. One that never had a conversation (`byName`, row B-9a0f) is in the groups it was put into since by its own name, beside those its start still owes */
 function startAsOf(activeSessions, id) {
-  const live = activeSessions && activeSessions.get(id), as = require('../window-standing.js').startAsNow(live) || endedRuns.get(activeSessions)?.get(id)?.startAs || null; if (!as || !as.byName) return as;
+  const live = activeSessions && activeSessions.get(id), as = require('../window-standing.js').startAsNow(require('../older-in-place.js').asOpened(live)) || endedRuns.get(activeSessions)?.get(id)?.startAs || null; if (!as || !as.byName) return as;
   const name = byItsName(id), out = (g) => { try { return shared.tasks?.outOfStart?.(g, name) === true; } catch { return false; } }; let put = []; try { put = shared.tasks?.earlyGroups?.(name) || []; } catch { }
   const groups = [...new Set([...(as.taskIds || []).filter((g) => !out(g)), ...put])]; return { ...as, taskId: groups[0], taskIds: groups.length ? groups : undefined };
 }

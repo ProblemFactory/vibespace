@@ -1708,6 +1708,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/server/usage-pool-engine.js", "{ at: 0, groups: null, building: false }", 1, "other"],
           ["src/server/usage-pool-engine.js", "{ accounts: () => accounts, todos: () => getUserTo", 1, "other"],
           ["src/server/window-standing.js", "{ is: 'older', why: n.resumed ? 'resumed' : 'befor", 1, "record"],   // row B-0848: a conversation a window brought back is older than the window: its start's groups are not its own (named as none, never read from the held store)
+          ["src/server/window-standing.js", "{ is: 'older', why: 'resumed', id: x, groups: [] }", 1, "record"],   // row B-0848, step two: the same of one that the window went on with: its groups are its own, by its id
           ["src/server/window-targets-engine.js", "{ sessionKeys: [], groupIds: [] }", 1, "narrows"],
           ["src/server/window-targets-engine.js", "{ ...CF.namesOf(s, id), groupIds: [] }", 1, "narrows"],
           ["src/window-reach.js", "{ everyone: { checked: !!allRow, by: allRow ? allR", 1, "answer"],

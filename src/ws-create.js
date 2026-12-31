@@ -15,7 +15,7 @@ const MANAGED = require('./managed-claude-settings.js'); // lane lg-providers (�
 const BILLPICK = require('./billing-pick.js'); // unit «billing pick alive»: a subscription pick sets the machine's key helper aside (PURE)
 const { ensureGitIdentity } = require('./server/git-identity.js');   // lane door-day-one-landing: git's name / email default from the sign-in's account
 const { MessageManager } = require('./message-manager');
-const WINDOWS = require('./window-standing.js'), STANDING = require('./server/window-standing.js');   // row B-0848: which conversation an open Claude terminal runs now (PURE; and the hub's one that asks)
+const WINDOWS = require('./window-standing.js'), STANDING = require('./server/window-standing.js'), OLDER = require('./older-in-place.js');   // row B-0848: which conversation an open Claude terminal runs now (PURE; and the hub's one that asks); an older one that it went on with (PURE)
 const { capsOf, worktreeRefusal, worktreeSpawnArgs, toolAllowlistArgs, forkMinterOfSession } = require('./backend-caps');
 const { spawnGroupIds } = require('./new-session-spec'); // PURE (lane new-session-form): the Task Groups a new session joins, in selection order
 const { get: harnessOf, rewindFilesRoad } = require('./harnesses'); // S9: store-side fork (opencode serve) before the spawn · B-437e U1: the files road
@@ -399,7 +399,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // THE WAY BACK INTO A PROGRAM THAT STILL RUNS ON ANOTHER MACHINE (rows B-fb3d and B-a69b, 主开发 r16717 / r16770): the press on the card of a held terminal, or on a refused
           // resume's bar, names it (`heldSid`). It only attaches (src/spawn/dial.js, ssh.js: that machine is asked again, and a program that is over is said), so it carries no
           // account: one saved with the conversation, or the default, would be a start's. A terminal's is an adopted process from here (`keeperSid`), as a chat's card names one
-          delete data._wentInto; delete data._endsRun; delete data._loginSaid; delete data._paysThere; delete data._hostFound; if (!ws._headless) delete data._planJudged;   // the hub's own words, never a frame's (that a plan was judged is said by the starts of the hub itself, which come by no page's socket: row B-5418): a look found a run of this conversation, and the create goes into it (src/spawn/ssh.js, dial.js), or ends it · the login its own rule laid (below) · whose account that run is on, as its machine's record or this hub's own says · the machine was found by this create
+          delete data._wentInto; delete data._endsRun; delete data._loginSaid; delete data._paysThere; delete data._hostFound; delete data._deniedHere; if (!ws._headless) delete data._planJudged;   // the hub's own words, never a frame's (that a plan was judged is said by the starts of the hub itself, which come by no page's socket: row B-5418): a look found a run of this conversation, and the create goes into it (src/spawn/ssh.js, dial.js), or ends it · the login its own rule laid (below) · what a run refused of its tools beside its conversation's own word (src/resume-continuity.js restartCarry, which says it behind this) · whose account that run is on, as its machine's record or this hub's own says · the machine was found by this create
           if (data.keeperSid != null && !(typeof data.keeperSid === 'string' && /^[\w-]+$/.test(data.keeperSid))) delete data.keeperSid;   // it names no run by a lawful id: each road passes it by, so nothing below may tell this start as one that entered a run
           if (data.heldSid != null) {
             let heldOn = null; try { heldOn = hosts.get(data.hostId); } catch { }   // a list not read is refused by its own words below
@@ -2300,7 +2300,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           if (data._effOutputStyle) session._outputStyle = data._effOutputStyle;
           if (data._ckptFacts) { session._fileCheckpointsFacts = data._ckptFacts; session._fileCheckpoints = data._ckptFacts.on === true; }   // B-437e U1: the files switch as this start set it
           if (data.worktree) session._worktree = true;   // owner ruling 9: the tick is a per-session fact (badge + Session Properties + resume carry)
-          { const tp = toolAllowlistArgs({ backend, pick: data.tools }); if (tp.dirty) session._toolPick = tp.pick; }   // lane new-session-form: the 「可用工具」 pick as the spawn judged it (meta + resume carry)
+          { const tp = toolAllowlistArgs({ backend, pick: data.tools }); if (tp.dirty) session._toolPick = Array.isArray(data._deniedHere) ? { ...tp.pick, here: data._deniedHere } : tp.pick; }   // lane new-session-form: the 「可用工具」 pick as the spawn judged it (meta + resume carry)
           { const tools = ticks.said ? TICKS.toolsRow(session._toolPick) : null; if (tools) session._ticked = TICKS.withRow(session._ticked, tools); }   // row B-604a: …and saved with the conversation that this start begins: the form's word (`said`), as the accounts and the keys are
           // …and all of it is the WINDOW'S (主开发 r17635): each conversation that its own program begins there is owed it anew. A restart is that window: of the conversation it showed (the run the restart names), or as nobody, whose new one has it from the first
           session._ticksHere = ticks.said ? TICKS.hereOf(session._ticked) : over ? over.ticksHere : (ended && ended.ticksHere && ended.ids.includes(String(data.resumeId)) && ended.ticksHere) || null;
@@ -2787,7 +2787,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             savedAtStart: session._savedAtStart || null, // r15096: …kept in the record, so a hub restart in between knows it (boot-restore)
             beforePlan: session._beforePlan || undefined, // row B-4e07: …and what it was in before its plan
             startGave: session._startGave || undefined,   // row B-0848: what the start stated, for the next conversation that begins in this window
-            startAs: session._startAs || undefined, nobody: session._nobody || undefined,   // row B-0848: how this window was started, and that it is nobody yet
+            startAs: session._startAs || undefined, nobody: session._nobody || undefined, home: session._home || undefined,   // row B-0848: how this window was started, and that it is nobody yet; and the way back from an older conversation it went on with (step two)
             picks: session._picks,   // 主开发 r15027: what the conversation still owes of its stated picks, or that none are owed (a restart of the hub asks again)
             outputStyle: session._outputStyle || null, // 2.369.58: the EFFECTIVE response style survives a server restart (the chip otherwise reported "default" for a session really running one)
             fileCheckpoints: session._fileCheckpointsFacts || null, // B-437e U1: the files switch as this start set it (a hub restart restores it: boot-restore)
@@ -3065,7 +3065,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             worktree: !!session._worktree,
             worktreePath: session._worktreePath || null,
             fileCheckpoints: session._fileCheckpoints === true,   // B-437e U1 (r5839 (1)): the creator's window learns its files fact
-            toolPick: session._toolPick || null, // lane new-session-form: the creator latches it as the conversation's own pick (its resume carry)
+            toolPick: OLDER.ownPick(session._toolPick), // lane new-session-form: the creator latches it as the conversation's own pick (its resume carry)
             ...(data._branch ? { branch: { mode: data._branch.runs, from: data._branch.from, keeps: data._branch.keeps, ...(data._branch.over ? { over: true } : {}), ...((/^(kept|asks)$/.test(data._branch.from) || data._branch.keeps) && neverTold(session) ? { unkept: true } : {}), ...(data._forkPays ? { account: require('./server/fork-start.js').paidBy(data._forkPays, (session._poolMark && session._poolMark.pool) || session._accountId, accounts, session.host) } : {}) } } : {}),   // row B-a545: a terminal's fork has no dialog: its window says what it started in, and where that cannot be saved with it, and who pays it (row B-22bb)
             autoResume: autoResume?.statusFor?.(id) || null,
             // A freshly spawned/resumed wrapper always starts with an EMPTY

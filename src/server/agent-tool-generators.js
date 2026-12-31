@@ -450,6 +450,11 @@ async function whose(input) {
   if (typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{5,79}$/.test(id)) return out;
   out['X-VibeSpace-Conversation'] = id;
   if (typeof input.source === 'string' && /^[a-z]{1,20}$/.test(input.source)) out['X-VibeSpace-Source'] = input.source;
+  // row B-0848, step two: beside a prompt, the permission mode that the program names with it, and one word of whose words it is: 'plain' where they begin with no tag and no word of the system's, as those do that a program sends by itself (a task's end, a message of another program). A tag that nobody knows yet is one: what cannot be told is no person's. Never the words
+  if (typeof input.prompt === 'string') {
+    if (typeof input.permission_mode === 'string' && /^[A-Za-z]{1,30}$/.test(input.permission_mode)) out['X-VibeSpace-Mode'] = input.permission_mode;
+    if (!/^(?:<[A-Za-z]|[[]SYSTEM )/.test(input.prompt.trimStart())) out['X-VibeSpace-Prompt'] = 'plain';
+  }
   if (process.platform !== 'linux') return out;
   try {
     const { readFileSync, statSync } = await import('node:fs'), list = [];
