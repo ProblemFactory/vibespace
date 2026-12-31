@@ -1313,7 +1313,7 @@ class AcpSessionMessages {
       await clock.turn(); if (!wanted()) return this._drop();
       for (const text of [...got.parts, got.ring]) if (!(await parseInto(all, text, clock, wanted))) return this._drop();
       const run = await RING.inOrder(all, { more: got.more && ((gaps) => got.more(gaps, wanted)), whole: got.whole !== false, clock });   // row B-333c: each numbered line once, and what is missing out of the wrapper's own files
-      if (run.lost && got.lost) got.lost(run.lost);
+      if (run.lost && got.lost && wanted()) got.lost(run.lost);   // (a page that went away meanwhile broke the look off: what it did not bring is not lost)
       await clock.turn(); if (!wanted()) return this._drop();
       this._wants = null;
       this._snapRing = got.snapshot;

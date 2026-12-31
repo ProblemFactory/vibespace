@@ -626,7 +626,7 @@ const saidLost = new WeakSet();
 function lostSaid(session, sid, n, log = WARN, why = {}) {
   if (!session || saidLost.has(session)) return;
   saidLost.add(session);
-  const past = why.past || 0, gone = n - past, said = [gone > 0 && `${gone} line(s) its agent said ${why.code ? `could not be read (${why.code})` : 'are in none of its files'}`, past > 0 && `${past} older one(s) stand in its files, past what one opening reads`].filter(Boolean);
+  const past = Math.min(why.past || 0, n), gone = n - past, said = [gone > 0 && `${gone} line(s) its agent said ${why.code ? `could not be read (${why.code})` : 'are in none of its files'}`, past > 0 && `${past} older one(s) stand in its files, past what one opening reads`].filter(Boolean);
   try { log(`[journal-head] ${sid}: ${said.join('; ')}: that part of its history is missing`); } catch { }
 }
 

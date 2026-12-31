@@ -4,6 +4,7 @@
 //   ① THE FORMAT, which never changes: the number is the record's last field, counted in the order the lines are said; the file of what left the ring, its two names, its mode; a write that is refused, one that breaks off
 //   ② THE REAL WRAPPERS: more than their ring holds is said, nobody listens, the wrapper is killed: every line stands in its files, once, and the stream's lines are the files'
 //   ③ THE HUB's WHOLE READ: killed with lines in memory alone, attached again without a fence, a head that holds a stretch the ring has too: each line once and none missing, at its place among the hub's own; what did not come is counted, and said once with its reason
+//     …a line longer than the ring keeps, a hub that takes the older file away, lines in hand that no file has any more, a page that goes away in the middle
 //   ④ beside an older wrapper, whose lines have no number, everything is as it was; a message keeps its id over a replay by another run
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,9 +23,9 @@ const rec = (i, pad = 460) => ({ ts: new Date(Date.UTC(2026, 11, 29) + i * 1000)
 try {
   console.log('① THE FORMAT');
   /** `n` lines said through a ring of a module's → what stands where; `faults(k)` = true: the k-th write of the file is refused, a number: it breaks off behind so many bytes, 0: it writes nothing and says so; `rename`: in the place of the system's */
-  const say = (S, n, { faults = () => false, rename = fs.renameSync, ...o } = {}) => {
+  const say = (S, n, { faults = () => false, rename = fs.renameSync, stat = fs.statSync, ...o } = {}) => {
     const file = path.join(HOME, `say-${++say.nth}.buf`), told = []; let writes = 0;
-    const N = S.createNumbers({ file, say: (l) => told.push(l), fs: { ...fs, openSync: fs.openSync, renameSync: rename, unlinkSync: fs.unlinkSync, writeSync: (fd, b, off, len) => { const f = faults(++writes); if (f === 0) return 0; if (f === true) throw Object.assign(new Error('full'), { code: 'ENOSPC' }); if (f) { fs.writeSync(fd, b, off, f); throw Object.assign(new Error('full'), { code: 'ENOSPC' }); } return fs.writeSync(fd, b, off, len); } }, ...o, ...(o.gone ? { gone: (w) => o.gone(w, all.length) } : {}) });
+    const N = S.createNumbers({ file, say: (l) => told.push(l), fs: { ...fs, openSync: fs.openSync, renameSync: rename, statSync: stat, unlinkSync: fs.unlinkSync, writeSync: (fd, b, off, len) => { const f = faults(++writes); if (f === 0) return 0; if (f === true) throw Object.assign(new Error('full'), { code: 'ENOSPC' }); if (f) { fs.writeSync(fd, b, off, f); throw Object.assign(new Error('full'), { code: 'ENOSPC' }); } return fs.writeSync(fd, b, off, len); } }, ...o, ...(o.gone ? { gone: (w) => o.gone(w, all.length) } : {}) });
     let ring = '', most = 0, gone = 0; const all = [];
     for (let i = 1; i <= n; i++) { const l = N.put(J(rec(i))); all.push(l); ring = N.cut(ring + l + '\n'); most = Math.max(most, ring.length); if (i > 2000 && ring.length < 799000) gone++; }
     return { all, ring, most, gone, writes, told, run: N.run, over: text(file.replace(/\.buf$/, '.over')), older: text(file.replace(/\.buf$/, '.over.1')), file };
@@ -81,6 +82,15 @@ try {
     ok(!r.told.length && r.most <= SJ.RING_MOST + 700 && w.told.length > 0 && w.most > 1100000, 'RED (a move that fails is a write that fails): portion after portion is refused, and the ring grows past its bound', { told: w.told, most: [r.most, w.most] });
   }
 
+  {
+    // a hub has read the older file and takes it away: there is room again, for as long as it goes on so. A look that fails says nothing of the file
+    const taking = (S, o = {}) => { const has = [], why = [], x = say(S, 6000, { rotate: 300000, gone: (w) => why.push(w), rename: (a, b) => { fs.renameSync(a, b); has.push(text(b)); if (!o.leaves) fs.unlinkSync(b); }, ...o }); return { n: [...numbers(has.join('')), ...numbers(x.over), ...numbers(x.ring)], why, older: numbers(x.older), moves: has.length }; };
+    const t = taking(SJ), KEEPS = taking(MC.load('src/said-journal.js', anchored(SJ_SRC, "if (e && e.code === 'ENOENT') moved = false; }", '}', 'never looked again'), 'never-looked')), blind = taking(SJ, { leaves: true, stat: () => { throw Object.assign(new Error('no'), { code: 'EACCES' }); } });
+    ok(J(t.n) === J(upTo(6000)) && !t.why.length && t.moves > 3, 'the older file is read and taken away each time: the wrapper is never full, and every line is had', { moves: t.moves, why: t.why, n: t.n.length });
+    ok(KEEPS.why.join() === 'full' && KEEPS.n.length < 5000, 'RED (it goes by its memory alone): it says that it is full, and more than a thousand lines are nowhere', { why: KEEPS.why, n: KEEPS.n.length });
+    ok(blind.why.join() === 'full' && blind.moves === 1 && blind.older[0] === 1, 'the look is refused: the file counts as there, and nothing is moved over it', { why: blind.why, moves: blind.moves, first: blind.older[0] });
+  }
+
   console.log('② THE REAL WRAPPERS');
   {
     /** a wrapper whose program says 300 texts of 4 KB while nobody reads what it says, then it is killed → what stands in its files */
@@ -118,6 +128,11 @@ try {
     ok(red.ns.length === 210, 'RED (joined as they stand): 290 lines are in no history, and nobody says so', { n: red.ns.length });
     const first = await readBack({ '.over': part(1, 390), '.buf': part(391, 500) }, part(391, 500));
     ok(J(first.ns) === WHOLE, '…and where no head was ever kept, from the first line on', { n: first.ns.length });
+    // the last line so far is longer than what the ring keeps (a picture in a tool's result): it stays in the ring, so a hub that begins now has a number to go by
+    const giant = async (S) => { const file = path.join(HOME, `giant-${++nth}.buf`), G = S.createNumbers({ file }); let ring = ''; for (let i = 1; i <= 40; i++) ring = G.cut(ring + G.put(J(rec(i, i === 40 ? 1200000 : 60))) + '\n'); const g = await readBack({ '.over': text(file.replace(/\.buf$/, '.over')), '.buf': ring }, ring); return { ring: numbers(ring), ns: g.ns, log: g.log }; };
+    const big = await giant(SJ), EMPTY = await giant(MC.load('src/said-journal.js', anchored(SJ_SRC, "if (i === ring.length - 1) i = ring.lastIndexOf('\\n', i - 1);", '', 'the last line goes too'), 'last-goes'));
+    ok(J(big.ring) === '[40]' && J(big.ns) === J(upTo(40)) && !big.log.length, 'a last line of more than a million characters stays in the ring, and the next hub draws all forty', { ring: big.ring, n: big.ns.length });
+    ok(!EMPTY.ring.length && !EMPTY.ns.length && !EMPTY.log.length, 'RED (it leaves the ring like the others): the ring is empty, nothing is drawn, and nobody says so', { ring: EMPTY.ring, n: EMPTY.ns.length });
     // attached again with no fence: dtach let 41 lines go, which stand in the wrapper's own ring
     // …and between them stand two lines of the hub's own: one from before the first of those, and the person's next message as it was sent, behind the last (its record by the agent is line 242)
     const own = (kind, i) => ({ ts: new Date(Date.UTC(2026, 11, 29) + i * 1000).toISOString(), type: 'acp', kind }), ringOf = part(1, 200) + [own('early', 200.5), own('sent', 241.5)].map((r) => J(r) + '\n').join('') + part(242, 500);
@@ -131,6 +146,20 @@ try {
     // a stretch twice: the head's end is not found in the ring, for another hub wrote it on
     const twice = await readBack({ '.head': part(1, 100) + part(61, 120), '.buf': part(101, 500) }, part(101, 500)), red2 = await readBack({ '.head': part(1, 100) + part(61, 120), '.buf': part(101, 500) }, part(101, 500), UNREAD);
     ok(J(twice.ns) === WHOLE && red2.ns.length > 500, 'a stretch that stands in the head twice, and in the ring again: each line once; RED: drawn twice', { n: twice.ns.length, red: red2.ns.length });
+    // a head with a hole that has the missing stretch further down, and no file has it any more: it is in hand
+    const DOWN = [...ALL.slice(0, 100), ...ALL.slice(300, 400), ...ALL.slice(149, 300), ...ALL.slice(400)], RIGHT = J([...upTo(100), ...upTo(500).slice(149)]), hand = await inHand(RING, DOWN, { all: [] }), both = await inHand(RING, DOWN), hub = await readBack({ '.head': part(1, 100) + part(301, 400) + part(150, 300), '.buf': part(401, 500) }, part(401, 500));
+    const LETS = await inHand(MC.load('src/ring-read.js', anchored(fs.readFileSync(path.join(REPO, 'src/ring-read.js'), 'utf8'), 'if (gaps.length && !inHand.has(list[i].n)) inHand.set(list[i].n, list[i]);', '', 'let go'), 'let-go'), DOWN, { all: [] });
+    ok(J(hand.ns) === RIGHT && hand.lost === 49 && J(both.ns) === WHOLE && both.lost === 0 && J(hub.ns) === RIGHT && /: 49 line\(s\)/.test(hub.log[0] || ''), 'lines that came behind a higher one and fill a gap: laid at their place where no file brings them, and only the others are lost', { n: hand.ns.length, lost: hand.lost, log: hub.log });
+    ok(LETS.lost === 200 && LETS.ns.length === 300, 'RED (let go for their number): two hundred are called lost, a hundred and fifty-one of them in hand', { n: LETS.ns.length, lost: LETS.lost });
+    // a page that goes away while the files are read: what was not looked for is not lost, and a true loss is said afterwards
+    const leaves = async (M) => {
+      const sid = `sess-${++nth}-1`, dir = path.join(HOME, `hub-${nth}`); fs.mkdirSync(dir); fs.writeFileSync(path.join(dir, `${sid}.over`), part(1, 390)); fs.writeFileSync(path.join(dir, `${sid}.buf`), part(391, 500));
+      const session = { backend: 'opencode', buffer: part(391, 500), clients: new Map() }, log = [], was = console.warn; let here = true; console.warn = (...a) => { log.push(a.join(' ')); };
+      const reader = (goes) => new M.AcpSessionMessages(session, sid, { buffersDir: dir, wholeRead: async () => { const g = await HD.wholeText(session, sid, { buffersDir: dir }); return { ...g, more: (gaps, w) => { if (goes) here = false; return g.more(gaps, w); } }; } });
+      try { await reader(true).rawAsync({ wanted: () => here }); const first = log.length; here = true; fs.unlinkSync(path.join(dir, `${sid}.over`)); await reader(false).rawAsync({ wanted: () => here }); return [first, log.filter((l) => /390 line\(s\).*none of its files/.test(l)).length]; } finally { console.warn = was; }
+    };
+    const left = await leaves(ACPM), CALLS = await leaves(copy('src/acp-message-manager.js', 'if (run.lost && got.lost && wanted()) got.lost(run.lost);', 'if (run.lost && got.lost) got.lost(run.lost);', 'said all the same'));
+    ok(J(left) === '[0,1]' && CALLS[0] === 1 && CALLS[1] < 2, 'a page that went away while the files were read: no loss is said, and the true one behind it is; RED (said all the same): 390 lines that stand in the files are called lost, and the true loss is not said', { left, red: CALLS });
     // nowhere: the disk was full
     const hole = await readBack({ '.over': part(1, 150), '.buf': part(301, 500) }, part(301, 500));
     ok(J(hole.ns) === J([...upTo(150), ...upTo(500).slice(300)]) && hole.log.length === 1 && /: 150 line\(s\)/.test(hole.log[0]) && !/line 151/.test(hole.log[0]), 'what is in none of its files: the others in their order, and the journal says how many, once', hole.log);
@@ -158,6 +187,8 @@ try {
 
   console.log('④ BESIDE AN OLDER WRAPPER, AND OVER A REPLAY');
   {
+    const own = ['acp', 'agy'].map((k) => [k, (fs.readFileSync(path.join(REPO, `data/bin/${k}-wrapper.js`), 'utf8').match(/\b(?:record|writeRecord|putRecord)\([^\n]*?[{,]\s*n\s*[:,}][^\n]*/g) || [])]);
+    ok(own.every(([, l]) => !l.length), 'no record of the two wrappers names an `n` of its own: the number is laid behind it', own);
     const plain = upTo(300).map((i) => J(rec(i, 60)) + '\n'), g = await readBack({ '.head': plain.slice(0, 200).join(''), '.buf': plain.slice(100).join('') }, plain.slice(100).join(''));
     ok(g.ns.length === 300 && g.ns.every((k) => k === 'update') && !g.log.length, 'lines without a number are joined by their bytes, as ever, and nothing is asked or said of them', { n: g.ns.length });
     const user = { ts: 1, type: 'acp', kind: 'user', text: 'go on' }, key = (r, M = ACPM) => M.AcpMessageManager.recordKey(r), EVERY = copy('src/acp-message-manager.js', 'const { ts, n, ...stable } = record || {};', 'const { ts, ...stable } = record || {};', 'the number in the id');

@@ -91,15 +91,16 @@ const numberOf = (rec) => { const m = rec && typeof rec.n === 'string' ? NUMBER.
  *  found in the ring holds a stretch the ring has too. The numbers say all three: a line that came already goes, and what is missing is asked for (`more(gaps)` → a Map '<run>.<n>' → its record: the wrapper's own files, src/server/journal-head.js).
  *  WHERE IT IS LAID: right behind the line that has the number before it. What stands between that one and the next numbered line is the hub's own (a message as it was sent, an answer to a question), and a gap is seen, as a rule, at the
  *  agent's own record of the NEXT message: laid in front of that record, the end of the last answer stood under the new message. Only what is older by its time than the first line laid stays above it.
+ *  A LINE THAT CAME BEHIND A HIGHER ONE and fills a gap seen before it (a head with a hole that has the missing stretch further down) is in hand: it is used where the files bring none.
  *  `whole` false: the read began inside the run (its bound), and nothing before its first line is missing. `clock`: the read's own slices → { records, lost } (`lost`: how many did not come) */
 const timeOf = (r) => { const t = r && r.ts; return typeof t === 'number' ? t : Date.parse(t); };
 async function inOrder(list, { more = null, whole = true, clock = null } = {}) {
-  let out = null, behind = 0, lost = 0; const lastOf = new Map(), gaps = [], turnDue = async () => { if (clock && clock.due()) await clock.turn(); };   // lastOf: run → its highest number met · behind: the place behind the last numbered line
+  let out = null, behind = 0, lost = 0; const lastOf = new Map(), gaps = [], inHand = new Map(), turnDue = async () => { if (clock && clock.due()) await clock.turn(); };   // lastOf: run → its highest number met · behind: the place behind the last numbered line
   for (let i = 0; i < list.length; i++) {
     const it = numberOf(list[i]);
     if (it) {
       const last = lastOf.has(it.run) ? lastOf.get(it.run) : !lastOf.size && !whole ? it.n - 1 : 0, at = out ? out.length : i;
-      if (it.n <= last) { if (!out) out = list.slice(0, i); await turnDue(); continue; }
+      if (it.n <= last) { if (!out) out = list.slice(0, i); if (gaps.length && !inHand.has(list[i].n)) inHand.set(list[i].n, list[i]); await turnDue(); continue; }
       if (it.n > last + 1) gaps.push({ run: it.run, from: last + 1, to: it.n - 1, behind, at });
       lastOf.set(it.run, it.n); behind = at + 1;
     }
@@ -108,14 +109,14 @@ async function inOrder(list, { more = null, whole = true, clock = null } = {}) {
   }
   const has = out || list;
   if (!gaps.length) return { records: has, lost };
-  const found = more ? await more(gaps) : new Map(), full = [];
+  const files = more ? await more(gaps) : new Map(), of = (g, n) => files.get(`${g.run}.${n}`) || inHand.get(`${g.run}.${n}`) || null, full = [];
   let from = 0;
   for (const g of gaps) {
     for (; from < g.behind; from++) { full.push(has[from]); await turnDue(); }
-    let n = g.from; while (n <= g.to && !found.has(`${g.run}.${n}`)) { n++; lost++; await turnDue(); }
-    const began = n <= g.to ? timeOf(found.get(`${g.run}.${n}`)) : NaN;
+    let n = g.from; while (n <= g.to && !of(g, n)) { n++; lost++; await turnDue(); }
+    const began = n <= g.to ? timeOf(of(g, n)) : NaN;
     for (; from < g.at && timeOf(has[from]) < began; from++) full.push(has[from]);
-    for (; n <= g.to; n++) { const r = found.get(`${g.run}.${n}`); if (r) full.push(r); else lost++; await turnDue(); }
+    for (; n <= g.to; n++) { const r = of(g, n); if (r) full.push(r); else lost++; await turnDue(); }
   }
   for (; from < has.length; from++) { full.push(has[from]); await turnDue(); }
   return { records: full, lost };
