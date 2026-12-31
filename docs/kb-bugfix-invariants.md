@@ -11,6 +11,8 @@
 - (2026-12-29) AN AGENT SAW NOTHING OF A PROGRAM BEFORE A PERSON HAD LOOKED AT IT, and one picture took 0.7 s. 不变量 = what a viewer's coming does to a window, the holder's verb does too; a click is not «done» where the window does not reach ⇒ «BEFORE ANYBODY HAD LOOKED»
 - (2026-12-30) A PICTURE OF A FIXED SIZE STOOD FAR RIGHT AND FAR DOWN at every visit of who only watched. 不变量 = a window is moved by asking the program that manages it, never behind it: what it keeps in mind is what the next visitor is shown ⇒ «WHERE THE PROGRAM ONCE ASKED TO STAND»
 - (2026-12-31) TWO ROWS OF ONE ADDRESS BECAME ONE, though they were two organizations: at «add an account» and at a look at a paired computer. 不变量 = an address finds rows, the one comparison joins them, over whose each row is; of two that may be, none ⇒ «ONE ADDRESS, TWO ORGANIZATIONS»
+- (2026-12-31) A REFRESH THAT WAS REFUSED SAID SO FOR A TWENTIETH OF A SECOND (row B-6631; by a suite, on a slower computer): its own answer redraws Manage agents. 不变量 = what an act said of a row is kept by the page and drawn into every new row ⇒ «WIPED BY THE REDRAW IT CAUSED»
+- (2026-12-31) IN REMOTE A MACHINE'S STATE, «WHAT TO CHECK» AND «DIAL HISTORY…» LAY OVER ONE ANOTHER (row B-6631; by a suite): moved there from a wide card, they stood in one line. 不变量 = what moves to a narrower place is measured there ⇒ «WIPED BY THE REDRAW IT CAUSED»
 - (2026-12-30) A ROW ASKED WHOSE ITS NEW SIGN-IN IS, AND NOBODY COULD ANSWER: its presses stood behind the question in a cut line. 不变量 = a question and its presses stand whole, naming both sides and the reason; what is PROVED of a sign-in is not asked ⇒ «ASKED, WITH NO PRESS TO BE SEEN»
 - (2026-12-30) A CONVERSATION THAT RAN WAS REFUSED EVERY MESSAGE AS «ENDED»: resumed, the archive's mark still on. 不变量 = who runs has not ended; a Restart is no end; what a sender was told is lost is never handed later ⇒ «IT RAN, AND EVERY MESSAGE TO IT WAS REFUSED»
 - (2026-12-31) THE LEAD OF A TEAM COULD OPEN NOBODY on a subscription: «bills by use»; the first cure then opened paid ones. 不变量 = two things held against each other are asked by one road; who pays is asked of the sign-in and the settings, never of a record's name ⇒ «TWO NAMES FOR ONE SUBSCRIPTION»
@@ -15795,6 +15797,18 @@ GATE: scripts/test-search-gone.mjs (the real index worker, a red copy of each ru
 - WHOEVER COMPARES TWO ROWS READS BOTH NOW, the added one too. One that was not read counts for nobody, never for «signed out».
 - THE PRICE. Where a person renewed one account and nobody could tell, there are two rows: said on the page, a row too many.
 - GATE: scripts/test-accounts-foreign-signin.mjs E, over the real routes; the witnesses: test-account-identity; both roads of the probe: test-machine-probes; the doors: test-identity-census (the paired computer's login owes nothing any more).
+
+### (2026-12-31) WIPED BY THE REDRAW IT CAUSED (Manage agents, a row's ⟳; .468)
+
+WHAT WAS SEEN. test-agents-overview, on the hosted runner alone and since 2.369.412: a refused «Refresh usage» left no word on its row. Read frame by frame here: the words came, and were gone some 45 ms later. The refusal is written to the accounts too (the sign-in's state), the hub tells every page that the accounts moved, and this page drew its rows anew: the note had been put into the old row's element. On a quick computer the suite's look fell into those 45 ms; a person's never did, for as long as the note has existed.
+
+THE CURE. `_refreshSaid(row, at, said, title)` (src/lib/manage-agents.js): what a ⟳ said is kept by «machine|account» and drawn into the row whenever a row is made (`_placeRows`). It ends at the next press on that row, at a reading that is newer than it, after ten minutes; «read, and not saved» at the save. THE LAW: an answer that belongs to a row is a fact of the page, never a child put into an element that the next push replaces.
+
+THE SECOND of the same day, by test-pair-dialog-ui: a paired machine's own things moved from its card on Manage agents into its row in Remote, where `.mounts-dial-state` was a line that did not wrap: the state, «What to check» and «Dial history…» were drawn over one another in a panel 300 px wide. Each has a line of its own now (public/style.css). What moves to a narrower place is measured there, with every part it can have.
+
+TWO MORE, by test-signin-again-chrome, both of the page made anew and never released. (a) A question that was answered within fifteen seconds of the page's opening, on a hub where no conversation runs, went to the end of the list from under the finger: the order was still being settled. The first press settles it (`touched`, src/lib/program-cards.js `settleRows`). (b) In the Agents window, narrow, a question with a long address ran out of its card and made it scroll sideways: only the side panel's rule broke such a word. `.acct-asks` and `.acct-answered` break anywhere now, wherever they stand.
+
+GATES: test-roster-live-usage (the rule, with a red for each end), test-agents-page-words ③a, test-agents-overview, test-pair-dialog-ui, test-signin-again-chrome (in a browser).
 
 ### (2026-12-30) ASKED, WITH NO PRESS TO BE SEEN (an account's row, after a new sign-in; .468)
 

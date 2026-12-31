@@ -77,13 +77,22 @@ console.log('— _repaintRosterUsage over a fake document');
   app._usageFolder = { unsaved: null }; app._repaintRosterUsage();
   ok('«not saved yet» on a row stands while a reading waits for the disk and goes when none does', waits === 1 && notes.length === 0, JSON.stringify({ waits, then: notes.length }));
   const MA = fs.readFileSync(new URL('../src/lib/manage-agents.js', import.meta.url), 'utf8');
-  ok('…it is the note of a row that was read and has nothing else to say, and it wraps', /if \(!its\) \{ err\.className = 'acct-refresh-err acct-refresh-told usage-warn'; err\.dataset\.unsaved = '1'; \}/.test(MA));
+  ok('…it is the note of a row that was read and has nothing else to say, and it wraps', MA.includes(": !its ? { cls: 'acct-refresh-told usage-warn', text: '⚠ ' + msg, unsaved: true }"));
   { // RED: a repaint that leaves the note alone
-    const M9 = mutantCopies('roster-unsaved', REPO), Mod = await import(pathToFileURL(M9.write('src/lib/manage-agents.js', editAnchor(MA, 'if (!(this._usageFolder && this._usageFolder.unsaved)) { try {', 'if (false) { try {', 'src/lib/manage-agents.js'), 'note-stays')).href);
+    const M9 = mutantCopies('roster-unsaved', REPO), Mod = await import(pathToFileURL(M9.write('src/lib/manage-agents.js', editAnchor(MA, 'if (!(this._usageFolder && this._usageFolder.unsaved)) { for', 'if (false) { for', 'src/lib/manage-agents.js'), 'note-stays')).href);
     class App9 { } Mod.installManageAgents(App9, {}); const a9 = Object.assign(new App9(), { _acctUsageHtml: app._acctUsageHtml, _accountUsage: {}, _usageEstimates: {}, _rateLimit: {}, _usageFolder: { unsaved: null } });
     notes = [{}]; for (const x of notes) x.remove = () => { notes = notes.filter((y) => y !== x); }; a9._repaintRosterUsage(); const left = notes.length; app._repaintRosterUsage();
     ok('RED (a repaint that leaves the note alone): it says «not saved yet» for as long as the list is open', left === 1 && notes.length === 0, JSON.stringify({ left, then: notes.length }));
   }
+  { // WHAT A ⟳ SAID OF A ROW outlives the drawing that its own answer brings (test-agents-overview, in a browser over a real hub): kept by the page, drawn into the row that was made anew
+    const { installPageDom } = await import('./lib/page-dom.mjs'), D = installPageDom(), rowOf = (at = 0) => { const el = D.el('<div class="acct-key-row"><span class="acct-words" hidden></span></div>'); el.__facts = { snap: () => ({ u: { fetchedAt: at } }) }; return el; }, says = (el) => (el.querySelector('.acct-words .acct-refresh-err') || {}).textContent || '';
+    const kept = {}, bad = { cls: 'usage-warn', text: '⚠ no token' }, t0 = Date.now(), first = rowOf(), again = rowOf(t0 - 5000), newer = rowOf(t0 + 60e3), later = rowOf();
+    app._refreshSaid.call(kept, first, '|a', bad, 'no token'); app._refreshSaid.call(kept, again, '|a'); const other = rowOf(); app._refreshSaid.call(kept, other, '|b');
+    ok('what a refresh said of a row is drawn into the row made anew, and into no other', says(first) === '⚠ no token' && says(again) === '⚠ no token' && again.querySelector('.acct-refresh-err').title === 'no token' && says(other) === '', JSON.stringify([says(first), says(again), says(other)]));
+    app._refreshSaid.call(kept, newer, '|a'); app._refreshSaid.call(kept, later, '|a'); ok('…a reading that is newer than it ends it, for good', says(newer) === '' && says(later) === '');
+    app._refreshSaid.call(kept, first, '|a', bad); app._refreshSaid.call(kept, first, '|a', null); const anew = rowOf(); app._refreshSaid.call(kept, anew, '|a'); ok('…and so does the next press on it that has nothing to say', says(first) === '' && says(anew) === '');
+    app._refreshSaid.call(kept, first, '|a', bad); kept._refreshTold.get('|a').when -= 601e3; const old = rowOf(); app._refreshSaid.call(kept, old, '|a'); ok('…and ten minutes', says(old) === '');
+    ok('…the rows of a list are told as they are put in their places', /_placeRows\(left, ctx[\s\S]{0,1600}this\._refreshSaid\(el, `\$\{at\}\|\$\{r\.a\.id\}`\)/.test(MA)); D.restore(); }
   globalThis.document = { querySelectorAll: () => [] };
   ok('no mounted roster ⇒ 0 and no throw', app._repaintRosterUsage() === 0);
   delete globalThis.document;

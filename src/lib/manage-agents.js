@@ -713,7 +713,8 @@ export function loginExpiryChipHtml(a, { local = true } = {}) {
     const refused = a.oatFile && a.oatFile.state === 'refused' ? oatFileRefusedText(a.oatFile.reason, a.oatFile.code, { choose: a.oatChoose !== false }) : '';
     const label = near ? t('long-lived token only · ends in {left}', { left: escHtml(loginLeftText(ls.msLeft)) })
       : t('long-lived token only');
-    const title = t('This account’s OAuth login ended {when}; sessions keep running on its long-lived token (valid until {date}); only the quota refresh (⟳) needs you to sign in again.', { when: escHtml(loginWhenText(ls.refreshExpiresAt)), date: escHtml(loginWhenText(ls.oatValidUntil)) });
+    const date = escHtml(loginWhenText(ls.oatValidUntil)), title = !ls.refreshExpiresAt ? t('Nobody has signed in to this account here: its sessions run on its long-lived token (valid until {date}). After a sign-in the quota refresh (⟳) works too.', { date })   // (a token that was pasted: no login ever stood here, and none has ended)
+      : t('This account’s OAuth login ended {when}; sessions keep running on its long-lived token (valid until {date}); only the quota refresh (⟳) needs you to sign in again.', { when: escHtml(loginWhenText(ls.refreshExpiresAt)), date });
     // …and «long-lived token only» is quiet too (lane oat-chip-icon, law 3): nothing to do now — the account's own sessions
     // run on the token, only ⟳ needs a sign-in, which its hover says; its last day and a refusal keep their words
     if (!near && !refused) return ` <span class="acct-blocked-hint acct-login-chip acct-login-oat acct-login-quiet" role="button" tabindex="0" data-relogin="${escHtml(a.id)}" aria-label="${escHtml(label)}" title="${title}${tail}">${ROSTER_ICONS.CLOCK}</span>`;
@@ -1236,7 +1237,7 @@ export function installManageAgents(App, ctx = {}) {
     }
     for (const list of lists) markSoonRows(list);
     // «not saved yet» beside a row that was read (B-574d U2a): gone once the hub says that nothing waits for the disk
-    if (!(this._usageFolder && this._usageFolder.unsaved)) { try { for (const el of document.querySelectorAll('.acct-refresh-err[data-unsaved]')) { el.remove(); n++; } } catch { } }
+    if (!(this._usageFolder && this._usageFolder.unsaved)) { for (const [at, x] of this._refreshTold || []) if (x.unsaved) this._refreshTold.delete(at); try { for (const el of document.querySelectorAll('.acct-refresh-err[data-unsaved]')) { el.remove(); n++; } } catch { } }
     // …and the RESET CHIP beside each capable row's name (p2): the count moves
     // when a credit is spent or the on-demand read lands, from the SAME maps
     try {
@@ -2572,7 +2573,7 @@ export function installManageAgents(App, ctx = {}) {
     // read is not «14 h old» because the file's scopedFetchedAt is
     const laneAts = new Map(quotaModel.lanesOfReading(u).map((x) => [x.lane, Math.max(Number(x.at) || 0, Number(u.lanesReadAt?.[x.lane]) || 0)]));   // …or when it was last STATED (r3)
     const laneOfDonut = (x0) => (x0 && x0 === u.fiveHour ? 'plan:5h' : x0 && x0 === u.sevenDay ? 'plan:7d' : x0 && x0.name ? quotaModel.laneOfBucket(u, 'scoped', x0.name) : null);
-    const aged = [];   // the limits of this row that were read long before its newest
+    const aged = [], guesses = new Set();   // the limits of this row that were read long before its newest · why a figure is a guess, a sentence each
     let next = null;   // THE ROW'S OWN countdown: worked out below, before the rings that are drawn with it
     const donut = (label, x0, tipName, est0, readAt = u.fetchedAt) => {
       const v = bucketView(quotaModel, x0, est0, now, { readAt });
@@ -2590,7 +2591,7 @@ export function installManageAgents(App, ctx = {}) {
         : `${escHtml(tipName || label)}: ${fig}${!guessed ? '' : ' · ' + escHtml(pair.rolled ? t('window reset since last reading') : t('{pct}% when it was read', { pct: p }))}`)
         // what the colour says, in words: red where the whole account stops, though it is not at 100 %; amber where one model alone is used up
         + (out && eff < 100 ? ' · ' + escHtml(t('{pct}% counts as used up', { pct: eff })) : !out && eff >= 100 && !wins && familyOfScopedBucket(x0 && x0.name) ? ' · ' + escHtml(t('only {model} is used up, the other models go on', { model: capWord(x0.name) })) : '') + escHtml(etaTip(x, label === '5h'));
-      const guessW = guessText(x0, { t, name: tipName || label });   // r8321 (3): a guessed mark says so on its ring — in ONE word (主开发 r8687: its sentence is said once, by the «guessed» mark under it)
+      const guessW = guessText(x0, { t, name: tipName || label }); if (guessW) guesses.add(guessW);   // r8321 (3): a guessed mark says so on its ring — in ONE word (主开发 r8687: its sentence is said once, at the head of the row's «…»)
       const at = resetMs(x), full = label === '5h', eta = bucketEta(x, now) && etaWords(at, full, now);
       // 2026-09-16 (owner: 排版非常歪): a label-less column renders an EMPTY SLOT of
       // the label's height, so every donut sits at the same y whether or not
@@ -2663,7 +2664,7 @@ export function installManageAgents(App, ctx = {}) {
     const scc = spendControlChip(spendControlState(u), { t });
     const ovHtml = scc ? `<span class="acct-usage-overage" title="${escHtml(scc.tip)}">${escHtml(scc.label)}</span>` : '';
     // HOW OLD IT IS, in words, for the head of the row's «…» (on the row an old figure is «≈64%», and nothing else: five readers took a clock with «2d» for something that ends): one limit read long before the others, why it is no younger, or a read that failed since. `data-old` = those words (program-cards.js flagsOf)
-    const doubts = [undated ? t('It is not known when this figure was read; it may be old.') : '', oldest ? t('{limits} read {when}', { limits: aged.map((x) => x.label).join(' / '), when: oldWords }) : '', oldest || undated || age > 60 ? probeLine : '', unreadWords ? unreadLine : ''].filter(Boolean).join(' · ');   // (when it was read stands there anyway)
+    const doubts = [undated ? t('It is not known when this figure was read; it may be old.') : '', oldest ? t('{limits} read {when}', { limits: aged.map((x) => x.label).join(' / '), when: oldWords }) : '', oldest || undated || age > 60 ? probeLine : '', unreadWords ? unreadLine : '', ...guesses].filter(Boolean).join(' · ');   // (when it was read stands there anyway)
     return `<span class="acct-usage"${doubts ? ` data-old="${escHtml(doubts)}" data-old-tone="${unreadWords ? 'warn' : 'said'}"` : ''}${next ? ` data-next-ms="${next.ms}"` : ''}><span class="acct-rings${wins ? ' is-grouped' : ''}">${parts.join('')}</span></span>${ovHtml}`;
   },
   // Re-spell every per-account countdown under `root` from its stamped instant
@@ -2757,17 +2758,11 @@ export function installManageAgents(App, ctx = {}) {
           else if (unsaved) notSaved.push(unsaved.text);   // it was read: never among those that failed
           return;
         }
-        row.querySelector('.acct-refresh-err')?.remove();
         row.querySelector('.acct-refresh-note')?.remove();
         const its = msgOf(), msg = its || (unsaved && unsaved.text), noNew = broughtNothingNew(r);   // 主开发 r18193: Claude Code answered with a figure it already had — no failure, and the row may show more than before
+        this._refreshSaid(row, `${tg.host}|${tg.id}`, !msg ? null : noNew ? { cls: 'acct-refresh-told', text: msg } : !its ? { cls: 'acct-refresh-told usage-warn', text: '⚠ ' + msg, unsaved: true } : { cls: 'usage-warn', text: '⚠ ' + msg }, msg);   // (read, and not saved yet: the note goes once the readings are saved, _repaintRosterUsage)
         if (msg) {
-          const err = document.createElement('span');
-          err.className = 'acct-refresh-err usage-warn';
-          err.textContent = '⚠ ' + msg;
-          if (noNew) { err.className = 'acct-refresh-err acct-refresh-told'; err.textContent = msg; }
-          if (!its) { err.className = 'acct-refresh-err acct-refresh-told usage-warn'; err.dataset.unsaved = '1'; }   // it was read: the note wraps, and goes once the readings are saved (_repaintRosterUsage)
-          err.title = msg;
-          (row.querySelector('.acct-words') || row).appendChild(err); this._drawPrograms();   // (an icon on the row says it: program-cards.js)
+          this._drawPrograms();   // (an icon on the row says it: program-cards.js)
           // B-5e0d: a machine login's ⟳ the law refused may still have brought its sessions' PASSIVE reading (merged by the
           // route) — that row's usage cell repaints under its error; every other refusal leaves the cell as it was
           if (!noNew && !unsaved && !(tg.body.host && !tg.body.account && r && r.error)) return;
@@ -2820,6 +2815,15 @@ export function installManageAgents(App, ctx = {}) {
     }
   },
 
+  /** WHAT A ⟳ SAID OF A ROW STAYS ON IT, however often the page is drawn anew: every answer moves the accounts, and they draw the page again, so a refusal stood for the twentieth of a second (test-agents-overview,
+   *  red on a slower computer since 2.369.412). It goes with the next press on that row, with a reading that is newer, or after ten minutes. `at`: «machine|account» · `said`: { text, cls, unsaved } of the answer that has
+   *  come · null: that answer had nothing to say · left out: what is kept is drawn into a row that has just been made */
+  _refreshSaid(row, at, said, title = '') {
+    const kept = this._refreshTold ||= new Map(); if (said) kept.set(at, { ...said, title, when: Date.now() }); else if (said === null) kept.delete(at);
+    const x = kept.get(at); if (x && said === undefined && (Date.now() - x.when > 600e3 || (row.__facts?.snap?.()?.u?.fetchedAt || 0) > x.when)) kept.delete(at);
+    row.querySelector('.acct-refresh-err')?.remove(); if (!kept.has(at)) return;
+    const el = document.createElement('span'); el.className = `acct-refresh-err ${x.cls}`; el.textContent = x.text; el.title = x.title; if (x.unsaved) el.dataset.unsaved = '1'; (row.querySelector('.acct-words') || row).appendChild(el);
+  },
   /** B-e381 (主开发 r4680): ONE need line per sign-in folder a removal KEPT for this harness (a pool could not be moved off it) — drawn
    *  only while its row is owed, on this machine's roster, under the list. Its button always acts (the person's door retries the wipe:
    *  the removal's own heal first, the folder deleted only when no link reads it) and answers in plain words; never greyed. */
@@ -2850,13 +2854,14 @@ export function installManageAgents(App, ctx = {}) {
   _placeRows(left, ctx, { rows, own = [], kept = '' }) {
     left.innerHTML = `<div class="acct-list">${rosterHtml(rows, { own })}</div>${kept}`;
     const list = left.querySelector('.acct-list'), all = this._accounts?.accounts || [], members = (id) => memberIdsOf(all.find((a) => a.id === id) || {}, all), nameOf = (id) => (all.find((a) => a.id === id) || {}).name || '';
-    for (const r of [...own, ...rows]) { const el = [...list.querySelectorAll(`.acct-key-row[data-id="${CSS.escape(r.a.id)}"]`)].find((x) => r.a.machine === undefined || x.dataset.machine === r.a.machine); if (el) el.__facts = { a: r.a, pair: estDisplayPair, poolName: nameOf, ...(r.facts || {}) }; }
+    for (const r of [...own, ...rows]) { const el = [...list.querySelectorAll(`.acct-key-row[data-id="${CSS.escape(r.a.id)}"]`)].find((x) => r.a.machine === undefined || x.dataset.machine === r.a.machine); if (el) { el.__facts = { a: r.a, pair: estDisplayPair, poolName: nameOf, ...(r.facts || {}) }; for (const at of new Set([r.a.machine === undefined ? '' : r.a.machine, ...(r.a.machine === undefined && ctx.chosen ? [ctx.chosen.id] : [])])) if (this._refreshTold?.has(`${at}|${r.a.id}`)) this._refreshSaid(el, `${at}|${r.a.id}`); } }
     // (which place each account has was settled when the page opened: a redraw, a sign-in, a conversation that ends move none of them)
     const home = !ctx.chosen || ctx.chosen.home, view = `${ctx.chosen ? ctx.chosen.id || 'local' : 'all'}|${ctx.key}`, places = ctx.order.views[view] ||= { at: ctx.order.at, live: false, places: new Map() };
     list.__settle = () => settleRows(list, places, { live: this.sidebar?._webuiSessions || [], at: ctx.chosen ? ctx.chosen.id : null, program: ctx.key, home }); list.__settle();
     const lit = this._agentsLit; if (lit && rows.some((r) => r.a.id === lit)) lightPool(list, lit, members(lit));
     applyFolds(list.closest('.prog-card'));
     const press = (e) => { if (notePress(e, (id, note) => this._saveNote(id, note)) || flagPress(e) || poolPress(e, { members, keep: (id) => { this._agentsLit = id; } }) || linePress(e)) e.stopPropagation(); };
+    list.addEventListener('click', () => { places.touched = true; }, true);   // (a press on any of them settles all: what it changes moves no row, however lately the page was opened)
     list.addEventListener('click', press);
     list.addEventListener('keydown', (e) => { if ((enterSubmits(e) || e.key === ' ') && e.target.classList?.contains('acct-pool-row')) { e.preventDefault(); press(e); } });
     queueMicrotask(keepNoteField); markSoonRows(list); return list;   // (the list stands on the page once this turn is over)
@@ -3578,6 +3583,8 @@ export function installManageAgents(App, ctx = {}) {
       const line = (w, ...more) => { const el = document.createElement('div'); el.className = 'ob-cli-where ob-cli-where-warn'; el.textContent = w; el.append(...more); notes.appendChild(el); }, own = b.ownSignIns ? ownProgramView(info, { cli: b.label }) : null;
       const where = own && own.where === false ? null : cliWhereWords(info), plainly = !info.installed && info.answer === 'none' && !info.notExecutable && !info.wrapper && !info.hubPath;
       if (where && where.tone === 'warn' && !plainly) line(where.text);   // a path the shell printed is data. (nothing is wrong ⇒ where it was found stands at the head of the program's «…»)
+      // an old copy that an update never makes new: what to do about it stands in sight, with the page of its vendor (a «…» that nobody has a reason to open is no place for it)
+      if (own && own.state === 'here' && own.tone === 'warn') { const what = info.takeOff ? own.lines.find((x) => x.includes(info.takeOff)) : '', page = own.acts.find((a) => a.act === 'page'), go = page && Object.assign(document.createElement('button'), { type: 'button', className: 'agent-btn', textContent: page.label, title: page.title, onclick: () => { try { window.open(info.setup.page, '_blank', 'noopener'); } catch { } } }); line([own.status, what].filter(Boolean).join(' — '), ...(go ? [go] : [])); }
       if (!info.installed) return;
       const pend = cliUpdatePending((this._cliUpdatePressed || {})[b.key], factsOf({ id: '' }).door || {}, b.key);   // r5907 (2)
       if (pend && pend !== 'running') { const { [b.key]: _was, ...rest } = this._cliUpdatePressed || {}; this._cliUpdatePressed = rest; }
@@ -3977,9 +3984,11 @@ export function installManageAgents(App, ctx = {}) {
       // Redesign (2.178.0): rows carry ONLY the star + a ⋯ menu — Test/Rename/
       // email/Remove live in the menu (four inline buttons crushed every row,
       // modal AND panel; real screenshot report). Star stays direct: most-used.
+      // THE TOKEN IN ONE LINE at the head of the «…», where nothing of it needs the person: how long it lives, and that nobody has a sign-in beside it (a quiet token has no sign on the line at all; owner, 2026-10-14: 「直接说仅长期 token 就行了」)
+      const tokenSaid = !isSub || !a.oat || oatWarns ? '' : !a.loggedIn || oatOnlyChipShown(a, { local: !selectedHost }) ? t('long-lived token only, {n} days left', { n: a.oatDaysLeft }) : t('long-lived token, {n} days left', { n: a.oatDaysLeft });
       const words = loginTag + oatSaid + creditsTag + (resetTag ? `<span class="acct-reset-slot">${resetTag}</span>` : '') + heldLine + (signinUnread(a) ? `<span class="acct-warn">${factsWordsHtml(a)}</span>` : '') + (a.keyFile ? `<span class="acct-warn">${escHtml(keyFileWords(a.keyFile.code, a.keyFile.file))}</span>` : '')
         + (rowSnap?.u?.windowUnknown ? windowUnknownHtml(rowSnap.u.windowUnknown) : '') + (rowSnap?.u ? heldFiveHourHtml(rowSnap.u, (k) => (rosterAccts.find((x) => x && x.id === k) || {}).name) + markTryHtml(rowSnap.u, a.name, a.id) : '');
-      return { a, facts: { head: isSub ? [aEmail, plan] : ['API …' + (a.tail || '')], also: [mine.words || how, isSub ? '' : t('paid by use'), ...(isSub ? who : []), a.originHost ? t('from {host}', { host: a.originHost }) : '', isSub && a.oat && !oatWarns ? t('long-lived token, {n} days left', { n: a.oatDaysLeft }) : '', !heldNames && sameNames.length ? t('the same account as {names}: one usage for both', { names: sameNames.join(', ') }) : ''].filter(Boolean), ownOn: mine.ownOn, where: where && where.names ? where : null, signIn: away && !elsewhere.length ? t('not logged in') : '', signInNow: () => this._reloginSubscription(a.id, a, refresh), tokenNow: () => this._oatDialog(a.id, a, refresh),
+      return { a, facts: { head: isSub ? [aEmail, plan] : ['API …' + (a.tail || '')], also: [mine.words || how, isSub ? '' : t('paid by use'), ...(isSub ? who.filter((w) => !(tokenSaid && w === t('long-lived token only'))) : []), a.originHost ? t('from {host}', { host: a.originHost }) : '', tokenSaid, !heldNames && sameNames.length ? t('the same account as {names}: one usage for both', { names: sameNames.join(', ') }) : ''].filter(Boolean), ownOn: mine.ownOn, where: where && where.names ? where : null, signIn: away && !elsewhere.length ? t('not logged in') : '', signInNow: () => this._reloginSubscription(a.id, a, refresh), tokenNow: () => this._oatDialog(a.id, a, refresh),
         snap: () => { const x = usageStamp && rosterUsageSnapshot({ usageSrc: usageStamp.src, usageKey: usageStamp.key }, { accounts: this._accountUsage, hostOwn: this._hostOwnUsage, hostAccounts: this._hostAccountUsage, estimates: this._usageEstimates }); return x ? { u: x.u, est: x.est } : null; } },
         html: rowHtml({ id: a.id, cls: (isDef ? 'is-default' : '') + (blocked ? ' acct-row-blocked' : '') + (reloginMade(a.id) ? ' acct-row-found' : ''), data: ` data-sub="${isSub ? '1' : ''}"${blocked ? ' data-blocked="1"' : ''}${hostSub ? ' data-hostsub="1"' : ''}${linked ? ' data-linked="1"' : ''} data-out="${!selectedHost && (signInOut(a) || a.serve?.state === 'lapsed') ? 1 : 0}"`, icon: isSub ? ROSTER_ICONS.CROWN : ROSTER_ICONS.KEY, kind: isSub ? t('Subscription') : t('API key'), name: a.name || aEmail, tip: [a.name, ...(isSub ? [aEmail, plan] : ['API …' + (a.tail || ''), t('paid by use'), a.originHost ? t('from {host}', { host: a.originHost }) : '']), mine.words, where && where.short].filter(Boolean).join(' · '), note: a.note || '', more: poolMarksHtml(a, pools, accts.accounts, hues, ROSTER_ICONS), convs: convsHtml(a.id), words,
           asks: reloginAskHtml(a) + reloginDoneHtml(a), cell: rowSnap ? usageHtml(rowSnap.u, rowSnap.est, probeNote) : usageStamp && usageStamp.src === 'accounts' && !away ? unreadUsageHtml() : '', cellAttrs: usageStampAttrs, star, menu: moreHtml(a.name || aEmail) }) };

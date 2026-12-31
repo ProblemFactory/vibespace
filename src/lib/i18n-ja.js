@@ -22003,6 +22003,8 @@ export default {
   "The same account": "同じアカウント",
   "Another account": "別のアカウント",
   "Taken as the same account": "同じアカウントとして処理しました",
+  "long-lived token only, {n} days left": "長期トークンのみ、残り {n} 日",
+  "Nobody has signed in to this account here: its sessions run on its long-lived token (valid until {date}). After a sign-in the quota refresh (⟳) works too.": "このアカウントはここではまだ誰もログインしていません。セッションは長期トークン（{date} まで有効）で動きます。ログインすると使用量の更新（⟳）も使えます。",
   "its limits come back soonest here: {when}": "ここで最も早く回復するアカウントの一つ: {when}",
   "Desktop sign-in remembered, not usable here…": "デスクトップのサインインを記憶中、ここでは使えません…",
   "Taken as another account, now “{into}”": "別のアカウントとして扱いました。今は「{into}」です",

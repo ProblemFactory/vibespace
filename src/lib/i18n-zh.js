@@ -22004,6 +22004,8 @@ export default {
   "The same account": "同一个账号",
   "Another account": "另一个账号",
   "Taken as the same account": "已按同一个账号处理",
+  "long-lived token only, {n} days left": "仅长期 token，还有 {n} 天",
+  "Nobody has signed in to this account here: its sessions run on its long-lived token (valid until {date}). After a sign-in the quota refresh (⟳) works too.": "这个账号在这里没有人登录过：它的会话靠长期 token 运行（有效期至 {date}）。登录之后，用量刷新（⟳）也能用。",
   "its limits come back soonest here: {when}": "这里最快恢复的账号之一：{when}",
   "Desktop sign-in remembered, not usable here…": "已记住桌面登录，但在此用不了…",
   "Taken as another account, now “{into}”": "已按另一个账号处理，现在是「{into}」",

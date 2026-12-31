@@ -63,6 +63,21 @@ console.log('② ③ the buttons that add an account');
   globalThis.fetch = wasFetch; dom.restore();
 }
 
+console.log('③a a press settles the order of the accounts');
+{ // in its first seconds the page asks for the places again, for the list of conversations may not be here yet; a row that is answered in those seconds went down the list from under the finger (test-signin-again-chrome §9, in a browser)
+  const dom = installPageDom(), M = mutantCopies('agents-page-order', REPO), real = await import(path.join(REPO, 'src/lib/manage-agents.js')), wasFetch = globalThis.fetch; globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) });
+  const orderOf = async (mod, pressed) => {
+    const sub = (id, name, more = {}) => ({ id, name, backend: 'claude', type: 'subscription', loggedIn: true, facts: { state: 'read' }, loginState: { state: 'ok' }, ...more }), rows = [sub('z', 'Zoe', { loggedIn: false, loginState: { state: 'logged-out' }, reloginAsk: { at: 1, email: 'zoe@example.invalid' } }), sub('a', 'Ann'), sub('b', 'Ben')];
+    class App { } mod.installManageAgents(App, {}); const page = new App(); Object.assign(page, { _accounts: { accounts: rows }, refreshAccounts: async () => page._accounts, settings: { get: () => null } }); const st = { claude: { installed: true, loggedIn: false } }, order = { at: Date.now(), views: {} };
+    const drawn = async () => { const ctx = pageCtx({ key: 'claude', st, facts: { '': { status: st } }, order }); await page._renderClaudeAccounts(ctx); const box = ctx.body.querySelector('.acct-group.is-subs'), ids = box.querySelectorAll('.acct-key-row').map((r) => r.dataset.id).filter((x) => 'zab'.includes(x)); return { ids: ids.join(''), box }; };
+    const first = await drawn(); if (pressed) first.box.querySelector('.acct-key-row[data-id="z"] [data-relogin-answer="same"]').click(); rows[0] = sub('z', 'Zoe'); return [first.ids, (await drawn()).ids];
+  };
+  const pressed = await orderOf(real, true), alone = await orderOf(real, false), red = await orderOf(await import(pathToFileURL(M.write('src/lib/manage-agents.js', anchored(MA, 'places.touched = true;', '', 'the places not settled by a press'), 'not-settled')).href), true);
+  ok(J(pressed) === J(['zab', 'zab']) && J(alone) === J(['zab', 'abz']), 'the row that asks stands first, and stays there once it is answered; with nobody\'s hand on the list its first seconds still settle by what is known', { pressed, alone });
+  ok(J(red) === J(['zab', 'abz']), 'RED: the answered row goes to the end of the list', red);
+  globalThis.fetch = wasFetch; dom.restore();
+}
+
 console.log('③b a ChatGPT account whose first sign-in was never finished');
 {
   const offers = (a) => { const items = [{ label: 'check' }]; run({}, { a, id: 'c1', items, selectedHost: '', signinUnread: (x) => !!x.unread, t, doSignIn: null }, cut(MA, "        if (!a?.pooled && !selectedHost && (a?.loggedIn || a?.signInRefused || signinUnread(a))) items.splice(", '        if (!a?.pooled && a?.loggedIn && (!a.email')); return items.map((x) => x.label).filter((x) => x !== 'Refresh usage').join(); };

@@ -238,10 +238,10 @@ export function wordsOnHold(body, { touch = () => false, signal } = {}) {
 }
 /** THE ORDER OF THE ACCOUNTS (four readers of five looked for what needs them first): what wants the person (signed out, a sign-in that ends, money beyond the plan), by name; then what is in use now, then the others, the fullest first (five readers of five compared a dozen rows by eye for the one nearest to its end). No gap between the three: without a word it was taken for a fault (three readers of three).
  *  IT IS SET WHEN THE PAGE OPENS and does not move under the hand: `kept` holds the place each row was given ({ at: when the page was opened, live: the list of conversations was here, places }), a new row gets its own when it comes. In the first
- *  seconds of the product's own start that list is not here yet: so long the places are asked again */
+ *  seconds of the product's own start that list is not here yet: so long the places are asked again, until the first press on one of them (`touched`): the row that was just answered went down the list from under the finger */
 export function settleRows(list, kept, { live = [], at = null, program = '', home = true, now = Date.now() } = {}) {
   const box = list.querySelector('.acct-group.is-subs'); if (!box) return;
-  const early = now - kept.at < 15e3, again = !kept.live && early; if (live.length) kept.live = true;
+  const early = !kept.touched && now - kept.at < 15e3, again = !kept.live && early; if (live.length) kept.live = true;
   const place = (row) => {
     row.__program = program; const asks = flagsOf(row, now).filter((x) => !x.quiet), has = (...fs) => asks.some((x) => fs.includes(x.f));
     if (asks.some((x) => x.f === 'signin' && x.tone === 'bad') || has('serve')) return 0;

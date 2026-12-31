@@ -4791,7 +4791,7 @@ body.taskbar-top #taskbar-hotzone { bottom: auto; top: 0; }
 .acct-key-row[data-out="1"] :is(.acct-usage-cell, .acct-days, .acct-money-cell), .acct-key-row.is-away :is(.acct-type-icon, .acct-key-name, .acct-usage-cell, .acct-days, .acct-money-cell) { opacity: .65; }
 .acct-key-row:is([data-out="1"], .is-away) .acct-money-cell > .is-none { opacity: 1; }
 /* a question and its answers: on lines of their own, whole at every width (an address breaks where it has to, a press is as wide as its words), and what was answered, in their place */
-.acct-asks, .acct-answered { grid-column: 2 / -1; padding-bottom: 6px; font-size: 11px; line-height: 16px; }
+.acct-asks, .acct-answered { grid-column: 2 / -1; min-width: 0; padding-bottom: 6px; font-size: 11px; line-height: 16px; overflow-wrap: anywhere; }   /* (an address has no break of its own: it pushed a narrow card sideways) */
 .acct-relogin-ask, .acct-answers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .acct-relogin-ask { column-gap: 14px; }
 .acct-sides { display: flex; flex-wrap: wrap; gap: 2px 14px; min-width: 0; color: var(--text); overflow-wrap: anywhere; }
@@ -10349,7 +10349,8 @@ html[data-vc="regular"] .window-titlebar > .win-says { display: none; }
 .dap-verdict { font-family: 'SF Mono', 'Fira Code', monospace; font-size: 10px; color: var(--text-dim); overflow-wrap: anywhere; }
 .dap-verdict.dap-bad { font-family: inherit; color: var(--red); }
 .mounts-dial-state[data-dial-state="refused"], .mounts-dial-state[data-dial-state="auth-fail"] { color: var(--red); }
-.mounts-dial-state { white-space: normal; }
+.mounts-dial-state { white-space: normal; flex-wrap: wrap; }
+.mounts-dial-state > .need-line, .mounts-dial-state > details { flex: 1 1 100%; min-width: 0; }   /* a line each: the state with its door, what to check, the history — side by side in a narrow panel they lay over one another */
 /* naive-user N-row: at the default sidebar width a machine row is ~172 px and its 8 action icons ~190 px (flex-shrink 0) —
    the machine's NAME was squeezed to 0 px on every row (four devices, four nameless rows), the exit / ports / new-session
    / unpair icons sat past the panel's edge (a sideways scrollbar) and the exit summary + last run were cut "命令 …".
