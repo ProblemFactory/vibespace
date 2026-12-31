@@ -3,7 +3,7 @@
 Moved VERBATIM out of CLAUDE.md (tier-2 pass). Each `### path` section is that file's full operating essay — invariants, incidents, gotchas. **READ the entry BEFORE modifying the file; UPDATE it in the same commit when behavior changes.**
 
 ## INDEX (one line per file; the essay is below)
-src/relogin-words.js (NEW, PURE) + src/lib/relogin-ask.js + src/server/relogin-ask.js (NEW) — an account's row that asks whose its new sign-in is: the words, the block under the row, the way back, the For-you item ⇒ kb-bugfix-invariants «ASKED, WITH NO PRESS TO BE SEEN»
+src/relogin-words.js (NEW, PURE) + src/lib/relogin-ask.js + src/server/relogin-ask.js (NEW) — an account's row that asks whose its new sign-in is: the words, the block under the row, the way back, the For-you item, hidden or named anew ⇒ kb-bugfix-invariants «ASKED, WITH NO PRESS TO BE SEEN»
 src/relogin-known.js (NEW) + src/account-identity.js completedBefore, rememberedBefore (PURE) + accounts.js vendorNames, takingBackRelogin, _judgingLate — what is known of a row's own sign-in, kept with its mark; an answer said for a day, taken back ⇒ «### src/account-identity.js»
 src/lib/keep-place.js (NEW, imports nothing) — a form emptied and filled again stays where it is read, or was scrolled to since; in the side panel too (manage-agents.js `place`; `openAccountRow` = the form at one row) ⇒ kb-bugfix-invariants «ASKED, WITH NO PRESS TO BE SEEN»
 scripts/test-relogin-ask.mjs (NEW, fast) — what is known of a row's own sign-in and every road on which it may not decide; the words; both answers taken back, each refusal; For you; the page's presses; a second sign-in while the row asks; the way back beside a pool (the real engine and routes)

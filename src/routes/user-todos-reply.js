@@ -243,7 +243,7 @@ function registerResolveManyRoute(app, { userTodos }) {
       if (ids.length > RESOLVE_MANY_MAX) return fail(400, 'too_many', `at most ${RESOLVE_MANY_MAX} ids per request (got ${ids.length})`);
       if (!RESOLVE_MANY_STATUSES.includes(status)) return fail(400, 'bad_status', `status must be one of ${RESOLVE_MANY_STATUSES.join('/')}`);
       const r = userTodos.setStatusMany(ids, status, 'user', { shown: shownMapOf(req.body && req.body.shown) });   // r10866: what the page drew of each
-      return answerDurable(res, { ok: true, changed: r.changed.length, unknown: r.unknown, decisions: r.decisions || [], moved: r.moved || [] });   // lane wake-approve-card r2: a decision row stays until decided
+      return answerDurable(res, { ok: true, changed: r.changed.length, unknown: r.unknown, decisions: r.decisions || [], asked: r.asked || [], moved: r.moved || [] });   // lane wake-approve-card r2: a decision row stays until decided
     } catch (e) { if (e && e.code === 'todos-unread') return fail(503, e.code, e.message); fail(500, 'failed', e.message); }   // B-44f3: held — by name
   });
   // «Mark all read» (lane inbox-fyi-mark-all): POST /api/user-todos/notices/read-all {ids} — every open NOTICE among the

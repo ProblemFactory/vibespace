@@ -119,24 +119,27 @@ console.log('§2 the question names both sides');
   // each: what is known · what both the row and the tray say of it · what neither may say
   const all = [
     [{ was: side(A), now: side(B) }, [A, B]], [{ was: side(A, 'One'), now: side(B, 'Two') }, [A, B], ['One', 'Two']],
-    [{ was: side(A, 'One'), now: side(A, 'Two') }, [A, 'One', 'Two'], ['not known', 'may be']],
-    [{ was: side(A, 'One'), now: side(A, 'One') }, [A, 'One', 'could not make sure'], ['not known', 'two organizations']],
-    [{ was: side(A), now: side(A, 'Two') }, [A, 'Two', 'not known']], [{ was: side(A), now: side(A) }, [A]],
+    [{ was: side(A, 'One'), now: side(A, 'Two') }, ['two organizations', 'One', 'Two'], ['not known', 'may be'], A],
+    [{ was: side(A, 'One'), now: side(A, 'One') }, ['ame address and organization', 'not proven'], ['not known', 'two organizations'], A],
+    [{ was: side(A), now: side(A, 'Two') }, ['Two', 'not known'], [], A], [{ was: side(A), now: side(A) }, ['ame address', 'earlier organization is not known'], [], A],
+    [{ was: side(A, 'One'), now: side(A) }, ['One', 'names no organization'], ['not known'], A],
     [{ was: side(null), now: side(B) }, [B, 'not known']], [{ was: side(A), now: side(null) }, [A, 'names no address']],
-    [{ typed: 'typed@example.invalid', was: side(B, 'Two'), now: side(B, 'Two') }, ['typed@example.invalid', B], ['not known', 'Both']],
+    [{ typed: 'typed@example.invalid', was: side(B, 'Two'), now: side(B, 'Two') }, ['typed@example.invalid', B], ['not known', 'ame address']],
     [{ typed: 'typed@example.invalid', was: side(A), now: side(B) }, ['typed@example.invalid', A, B], ['not known']],
     [{ typed: 'typed@example.invalid', was: side(A, 'One'), now: side(A, 'Two') }, ['typed@example.invalid', A, 'One', 'Two'], ['not known']]];
-  const off = all.flatMap(([q2, has, not = []], at) => [['row', said1(q2)], ['tray', tray(q2)]].flatMap(([where, x]) => [...has.filter((y) => !x.includes(y)).map((y) => `${at} ${where} does not say «${y}»: ${x}`), ...not.filter((y) => x.includes(y)).map((y) => `${at} ${where} says «${y}»: ${x}`), ...(where === 'tray' && !x.includes('Work Max') ? [`${at} the tray names no row`] : [])]));
+  // (`beside`: where the sentence says «same address», the address stands on the row's own line above it, and beside the name in the tray)
+  const off = all.flatMap(([q2, has, not = [], beside = null], at) => [['row', said1(q2)], ['tray', tray(q2)]].flatMap(([where, x]) => [...has.filter((y) => !x.includes(y)).map((y) => `${at} ${where} does not say «${y}»: ${x}`), ...not.filter((y) => x.includes(y)).map((y) => `${at} ${where} says «${y}»: ${x}`), ...(where === 'tray' && !x.includes('Work Max') ? [`${at} the tray names no row`] : []), ...(where === 'tray' && beside && !x.startsWith(`“Work Max · ${beside}”: `) ? [`${at} the tray names no address`] : []), ...(x.length > 150 ? [`${at} ${where} is long: ${x.length}`] : [])]));
   ok(off.length === 0, `each thing that can be known (${all.length}) is said on the row and in For you alike: both sides, the organisations where the two addresses are one, the reason it is asked — and nothing that is known is called «not known»`, off);
   // THE REASON IS THE ROW's OWN WORD: its folder and the new sign-in are one account, both known; the release's and the first round's words hid the word, and said «its organization is not known»
   for (const how of ['typed', 'named']) { const x = world({ was: B, org: 'org-2', name: 'Second Company', loose: false, called: how === 'named' ? A : 'Work' }); if (how === 'typed') x.am.setEmail(x.id, A); const end = x.again(B, { org: 'org-2', name: 'Second Company' }), q3 = x.row().reloginAsk;
-    ok(end === 'ask' && !!q3 && q3.typed === A && q3.was.address === B && said1(q3) === `This row says ${A}, but its last sign-in and the new one are both ${B}. The same account?`, `the row is ${how} «${A}», its sign-ins are another address's ⇒ the question says THAT, and nothing false`, q3 && said1(q3)); }
+    ok(end === 'ask' && !!q3 && q3.typed === A && q3.was.address === B && said1(q3) === `Both sign-ins are ${B}; this row says ${A}. Same account?`, `the row is ${how} «${A}», its sign-ins are another address's ⇒ the question says THAT, and nothing false`, q3 && said1(q3)); }
   ok(W.askWords({ at: 1 }).key === 'Is the new sign-in the same account as this row?' && W.askWords({ at: 1, lost: true }).key.startsWith('This sign-in could not be compared'), 'a question of which no side is known is said as it was');
   // A QUESTION THAT WAS OPEN AT THE UPDATE named no side (the release's own mark: { at }); its held sign-in is there, so each is told at the start what can be told
   const olds = [['its address was typed', (x) => x.am.setEmail(x.id, 'typed@example.invalid'), 'typed@example.invalid'], ['its name is an address', (x) => x.am.rename(x.id, 'named@example.invalid'), 'named@example.invalid'], ['nobody typed one', () => { }, null]].map(([what, put, was]) => { const x = world({ known: false }); x.again(A, { org: 'org-2', name: 'Second Company' }); const q4 = x.am.get(x.id).reloginAsk, at4 = q4.at; x.am.get(x.id).reloginAsk = { at: at4 }; delete x.am.get(x.id).loginTie; put(x); quiet(() => x.am._save({ now: true })); quiet(() => x.restart()); const r4 = x.row().reloginAsk; return [what, r4.at === at4 && r4.was.address === was && r4.now.address === A && r4.now.org === 'Second Company' && !r4.typed && quiet(() => x.am.reloginAnswer(x.id, 'another', { at: at4 })).outcome === 'split', r4]; });
   ok(olds.every(([, good]) => good), 'a question that was open at the update is given its two sides at the start: the held sign-in\'s address and organisation, and the row\'s own word where it has one', olds);
   const row = FA.ROW_OF['relogin-ask'];
-  ok(JSON.stringify(row.buttons.map((b2) => [b2.answer, b2.label, b2.title])) === JSON.stringify(W.ANSWERS.map((p) => [p.answer, p.label, p.title])), 'the tray\'s two buttons are the row\'s two answers, word for word'); }
+  ok(JSON.stringify(row.buttons.map((b2) => [b2.answer, b2.label, b2.title])) === JSON.stringify(W.ANSWERS.map((p) => [p.answer, p.label, p.title])), 'the tray\'s two buttons are the row\'s two answers, word for word');
+  ok(W.ANSWERS.map((x) => x.label.split(',')[0]).join() === 'Yes,No' && W.ANSWERS.every((x) => !/^(Yes|No)/.test(x.menu)) && [W.doneWords({ answer: 'another', was: { address: A }, now: { address: B }, into: { name: B } }), W.doneWords({ answer: 'same', was: { address: A }, now: { address: B } })].every((x) => !Object.keys(x.params).includes('now')), 'the answers say «yes» and «no» under their question, and what each is where no question stands (the row\'s ⋯ menu); what was answered says no address a second time'); }
 
 console.log('§3 what was answered, and taken back');
 { const w = world({ called: A }), am = w.am, held = () => fs.existsSync(path.join(am.subDir(w.id), '.vibespace-relogin-held', '.credentials.json')), inRow = () => { am._lookAgain(w.id); return am.readSubCreds(w.id).loggedIn; };
@@ -198,15 +201,23 @@ console.log('§4 For you');
 { const w = world({ called: 'Work Max' }), todos = new UserTodoManager({ dataDir: path.join(tmp, 'todos'), onChange() { }, expirySweepMs: 0 }), said2 = [], tray = ASK.create({ todos: () => todos, log: (l) => said2.push(l) });
   const items = (s = null) => todos.idsWhere((i) => i.sessionKey === ASK.INBOX_KEY && (!s || i.status === s)).map((id) => todos.get(id)), hear = () => tray.heard(w.am.list());
   hear(); const before = items().length; w.again(A, { org: 'org-2', name: 'Second Company' }); hear(); hear(); const [it] = items('open');
-  ok(before === 0 && items().length === 1 && it.action.type === 'relogin-ask' && it.action.accountId === w.id && it.kind === 'action' && it.text.includes('Work Max') && it.text.includes(A) && it.i18n.text.params.now === A, 'the row asks ⇒ one item, that names the row and the address; told twice, still one', it);
+  ok(before === 0 && items().length === 1 && it.action.type === 'relogin-ask' && it.action.accountId === w.id && it.kind === 'action' && it.text.includes('Work Max') && it.text.includes(A) && it.i18n.text.params.now === A && !it.detail, 'the row asks ⇒ one item, that names the row and the address; told twice, still one', it);
   w.am.reloginAnswer(w.id, 'same'); hear();
   ok(items('open').length === 0 && items()[0].resolvedBy === 'answered' && !!FA.ROW_OF['relogin-ask'].endWords.answered, 'answered on the row ⇒ the item is closed, and says how', items()[0].resolvedBy);
   w.am.reloginTakeBack(w.id); hear(); const open2 = items('open');
   ok(open2.length === 1 && items().length === 1 && open2[0].id === it.id, 'taken back ⇒ asked in For you again, the same item', open2.length);
+  w.am.rename(w.id, 'Renamed Max'); hear(); const [re] = items('open'); hear();
+  ok(items('open').length === 1 && re.id === it.id && re.text.startsWith('“Renamed Max · ') && re.i18n.text.params.row === 'Renamed Max' && !re.text.includes('Work Max'), 'the row is renamed while it asks ⇒ the same item says the name it bears now', re.text);
+  w.am.rename(w.id, 'Work Max'); hear();
   // A POINTER: beside a yes-or-no question ✓ and ✕ read as its answers; its one closer hides it, says so, and nothing opens it again
   ok(JSON.stringify([FA.closersOf(it, false), FA.closersOf(it, true)]) === '[["hide"],[]]' && FA.hideSaysOf(it).includes('the question stays on the account’s row') && !FA.hideSaysOf({ action: { type: 'open-channel' } }).includes('account') && FA.wrapsWhole(it) && FA.buttonsOf('relogin-ask').every((x) => x.armed) && FA.wayOf(it).opens === 'account' && FA.doorOf(it) === null, 'its item draws no ✓ and no ✕ that could be read as an answer: «Hide», with what stays true; its words stand whole; its door is the account\'s row', FA.closersOf(it, false));
+  const all = todos.setStatusMany([open2[0].id], 'dismissed', 'user'), other = todos.add('h', { text: 'x', origin: 'agent' }).id, both = todos.setStatusMany([open2[0].id, other], 'dismissed', 'user');
+  ok(JSON.stringify([all.changed, all.asked, both.changed, both.asked]) === JSON.stringify([[], [it.id], [other], [it.id]]) && items('open').length === 1, '«Mark all seen» passes it by and names it (a question that is hidden does not come back); what lies beside it is seen', { all, both });
+  const w5 = FA.hidWordsOf(todos.get(it.id));
+  ok(!!w5 && w5.params.name === 'Work Max' && w5.key.includes('The question stays on “{name}”') && FA.hidWordsOf({ action: { type: 'open-channel' } }) === null && /const says = ok && hide \? hidWordsOf\(byId\(id\)\) : null; if \(says\) \{ showToast\(t\(says\.key, says\.params\)/.test(fs.readFileSync(path.join(REPO, 'src/lib/user-todos-actions.js'), 'utf8')), 'once it is hidden the page says where the question stands, never that it comes back', w5);
   todos.setStatus(open2[0].id, 'dismissed', 'user'); const how = todos.get(open2[0].id).resolvedBy; hear(); ASK.create({ todos: () => todos }).heard(w.am.list());
-  ok(items('open').length === 0, 'an item the person hid stays hidden, after a restart too: the row goes on asking', items().map((i) => i.status));
+  w.am.rename(w.id, 'Again'); hear(); w.am.rename(w.id, 'Work Max'); hear();
+  ok(items('open').length === 0, 'an item the person hid stays hidden, after a restart too, and where the row is renamed: the row goes on asking', items().map((i) => i.status));
   ok(how === 'hidden', '…and its record says that nothing was decided', how);
   w.am.reloginAnswer(w.id, 'same'); hear(); todos.setStatus(open2[0].id, 'open', 'user'); const reopened = items('open').length, none = w.am.reloginAnswer(w.id, 'same').outcome; hear();
   ok(reopened === 1 && none === 'none' && items('open').length === 0, 'an item opened again by an older page though its question is over: its answer finds nothing waiting, and the item is closed again', { reopened, none, open: items('open').length });

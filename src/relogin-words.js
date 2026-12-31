@@ -3,10 +3,10 @@
  * PURE (imports nothing) — THE WORDS OF A HELD SIGN-IN's QUESTION, one spelling for the account's row and for «For you» (2.369.468). A person signed in again, the facts did not prove whose sign-in it is
  * (src/account-identity.js), and the row asks «the same account?». The question names BOTH SIDES, because nobody can answer it otherwise: who the row was as known, and the new sign-in's address; the
  * organisations' names only where the two addresses are one, since that alone is where they can differ. Never a seat's or an organisation's id.
- *   ask = { at, lost?, typed?, was: { address, org }, now: { address, org } }, the row's `reloginAsk` in the accounts list (src/accounts.js reloginSidesOf); one asked before 2.369.468 names no side.
+ *   ask = { at, lost?, typed?, was: { address, org }, now: { address, org } }, the row's `reloginAsk` in the accounts list (src/accounts.js reloginSidesOf); one asked before 2.369.468 named none, and is given them at the start (_sidesOfOldAsks).
  * THE REASON TO ASK IS SAID (`caseOf`), and nothing else is claimed. Where the row's own word (`typed`: its typed address, or a name that is one) says another address than its sign-ins, THAT is the reason:
  * a question that hid it said «both are …, but this row's organization is not known», false, and the honest reply to it put another person's sign-in on the row. What is known on both sides and equal is
- * said as such; «not known» is said of what is not known alone. The tray says what the row says, with the row named: whoever answers there sees no row.
+ * said as such; «not known» is said of what is not known alone. The tray says what the row says, behind the row's name.
  * Each function answers { key, params }: English words as the key (t() on the page, the English text in the tray's record).
  */
 const i18nKey = (s) => s;   // a DECLARED human-visible string (scripts/i18n-extract.mjs)
@@ -21,54 +21,62 @@ function caseOf(ask) {
   if (apart) return ['orgs', { now, was: wasOrg, org: nowOrg }];
   if (one && wasOrg && nowOrg) return ['unproved', { now, org: nowOrg }];
   if (one && nowOrg) return ['org-new', { now, org: nowOrg }];
+  if (one && wasOrg) return ['org-gone', { now, was: wasOrg }];
   if (one) return ['org-none', { now }];
   if (now) return ['was-none', { now }];
   if (was) return ['now-none', { was }];
   return ['none', {}];
 }
+// SHORT, AND BOTH SIDES NAMED: the row's own line stands above it and says its address, so where the two addresses are one the question does not say it again; the answers say «yes» and «no» and what each does
 const ROW_WORDS = Object.freeze({
-  'word-one': i18nKey('This row says {typed}, but its last sign-in and the new one are both {now}. The same account?'),
-  'word-two': i18nKey('This row says {typed}, but its last sign-in was {was}. New sign-in: {now}. The same account?'),
-  two: i18nKey('This row: {was}. New sign-in: {now}. The same account?'),
-  orgs: i18nKey('Both are {now}, in two organizations. This row: {was}. New sign-in: {org}. The same account?'),
-  unproved: i18nKey('Both are {now} in {org}, but VibeSpace could not make sure that they are one account. The same account?'),
-  'org-new': i18nKey('Both are {now}, but this row’s organization is not known (new sign-in: {org}). The same account?'),
-  'org-none': i18nKey('Both are {now}, but this row’s organization is not known. The same account?'),
-  'was-none': i18nKey('What this row was signed in as is not known. New sign-in: {now}. The same account?'),
-  'now-none': i18nKey('This row: {was}. The new sign-in names no address. The same account?'),
+  'word-one': i18nKey('Both sign-ins are {now}; this row says {typed}. Same account?'),
+  'word-two': i18nKey('Was {was}, now {now}; this row says {typed}. Same account?'),
+  two: i18nKey('Was {was}, now {now}. Same account?'),
+  orgs: i18nKey('Same address, two organizations: was {was}, now {org}. Same account?'),
+  unproved: i18nKey('Same address and organization, yet not proven. Same account?'),
+  'org-new': i18nKey('Same address, now in {org}; its earlier organization is not known. Same account?'),
+  'org-gone': i18nKey('Same address, was in {was}; the new sign-in names no organization. Same account?'),
+  'org-none': i18nKey('Same address; its earlier organization is not known. Same account?'),
+  'was-none': i18nKey('Now {now}; the earlier account is not known. Same account?'),
+  'now-none': i18nKey('Was {was}; the new sign-in names no address. Same account?'),
   none: i18nKey('Is the new sign-in the same account as this row?'),
 });
+/** …and in the tray, behind the row's name; where the sentence names no address, that one stands beside the name (trayWords) */
 const TRAY_WORDS = Object.freeze({
-  'word-one': i18nKey('A new sign-in on “{name}” is {now}, as its last one was, but the row says {typed}. The same account?'),
-  'word-two': i18nKey('A new sign-in on “{name}” is {now}. Its last one was {was}, and the row says {typed}. The same account?'),
-  two: i18nKey('A new sign-in on “{name}” is {now}, and it was {was} before. The same account?'),
-  orgs: i18nKey('A new sign-in on “{name}” is {now} in the organization {org}. Before, it was the same address in {was}. The same account?'),
-  unproved: i18nKey('A new sign-in on “{name}” is {now} in {org}, as before, but VibeSpace could not make sure that it is one account. The same account?'),
-  'org-new': i18nKey('A new sign-in on “{name}” is {now} again, in {org}. Which organization the row had before is not known. The same account?'),
-  'org-none': i18nKey('A new sign-in on “{name}” is {now} again, but its organization may be another one. The same account?'),
-  'was-none': i18nKey('A new sign-in on “{name}” is {now}; what was signed in there before is not known. The same account?'),
-  'now-none': i18nKey('A new sign-in on “{name}” names no address; it was {was} before. The same account?'),
-  none: i18nKey('A new sign-in on “{name}”: is it the same account?'),
+  'word-one': i18nKey('“{name}”: both sign-ins are {now}; the row says {typed}. Same account?'),
+  'word-two': i18nKey('“{name}”: was {was}, now {now}; the row says {typed}. Same account?'),
+  two: i18nKey('“{name}”: was {was}, now {now}. Same account?'),
+  orgs: i18nKey('“{name}”: same address, two organizations: was {was}, now {org}. Same account?'),
+  unproved: i18nKey('“{name}”: same address and organization, yet not proven. Same account?'),
+  'org-new': i18nKey('“{name}”: same address, now in {org}; its earlier organization is not known. Same account?'),
+  'org-gone': i18nKey('“{name}”: same address, was in {was}; the new sign-in names no organization. Same account?'),
+  'org-none': i18nKey('“{name}”: same address; its earlier organization is not known. Same account?'),
+  'was-none': i18nKey('“{name}”: now {now}; the earlier account is not known. Same account?'),
+  'now-none': i18nKey('“{name}”: was {was}; the new sign-in names no address. Same account?'),
+  none: i18nKey('“{name}” has a new sign-in. Same account?'),
 });
+const NO_ADDRESS = new Set(['orgs', 'unproved', 'org-new', 'org-gone', 'org-none']);
 /** the question on the row */
 function askWords(ask) {
   const [c, params] = caseOf(ask);
   return { key: c === 'none' && ask && ask.lost ? i18nKey('This sign-in could not be compared with what this row had — is it the same account as this row?') : ROW_WORDS[c], params };
 }
-/** …and in «For you», where the row is named */
-function trayWords(ask, name) { const [c, params] = caseOf(ask); return { key: TRAY_WORDS[c], params: { name, ...params } }; }
+/** …and in «For you», where the row is named: whoever answers there sees no row, so an address that the sentence leaves out stands beside the name (`row` = the name alone, for what is said of the item) */
+function trayWords(ask, name) {
+  const [c, params] = caseOf(ask), row = String(name || ''), beside = NO_ADDRESS.has(c) && params.now && !row.toLowerCase().includes(params.now);
+  return { key: TRAY_WORDS[c], params: { ...params, name: beside ? `${row} · ${params.now}` : row, row } };
+}
 /** the row meanwhile (accounts.js _signInAnswer: it reads signed out, so nothing starts on it and no pool places anything on it) */
-const UNUSED_WORDS = i18nKey('Not used until you answer.');
-/** THE TWO ANSWERS, each named by what it does: on the row, in its ⋯ menu, on the tray's item (src/foryou-actions.js relogin-ask) */
+const UNUSED_WORDS = i18nKey('Paused until you answer.');
+/** THE TWO ANSWERS, each named by what it does: on the row and on the tray's item (src/foryou-actions.js relogin-ask); `menu`: in the row's ⋯ menu, where no question stands above them */
 const ANSWERS = Object.freeze([
-  Object.freeze({ answer: 'same', label: i18nKey('The same account: keep this row'), title: i18nKey('The new sign-in goes into this row, which is used again') }),
-  Object.freeze({ answer: 'another', label: i18nKey('Another account: make a new row'), title: i18nKey('The new sign-in gets a row of its own; this row stays signed out') }),
+  Object.freeze({ answer: 'same', label: i18nKey('Yes, keep this row'), menu: i18nKey('The same account: keep this row'), title: i18nKey('The new sign-in goes into this row, which is used again') }),
+  Object.freeze({ answer: 'another', label: i18nKey('No, make a new row'), menu: i18nKey('Another account: make a new row'), title: i18nKey('The new sign-in gets a row of its own; this row stays signed out') }),
 ]);
 /** what was answered, as the row says it for a day (accounts.js _reloginDoneOf); done = { answer, was, now, into?: { id, name } } */
 function doneWords(done) {
-  const { now } = sidesOf(done), into = (done && done.into && done.into.name) || '';
-  if (done && done.answer === 'another') return now ? { key: i18nKey('Answered: another account. {now} is in the new row “{into}”.'), params: { now, into } } : { key: i18nKey('Answered: another account. The new sign-in is in the new row “{into}”.'), params: { into } };
-  return now ? { key: i18nKey('Answered: the same account. {now} is in this row.'), params: { now } } : { key: i18nKey('Answered: the same account. The new sign-in is in this row.'), params: {} };
+  const into = (done && done.into && done.into.name) || '';
+  return done && done.answer === 'another' ? { key: i18nKey('Answered: no. It is in “{into}”.'), params: { into } } : { key: i18nKey('Answered: the same account.'), params: {} };
 }
 const TAKE_BACK = Object.freeze({ label: i18nKey('Take it back'), title: i18nKey('Ask again: the sign-in is set aside, and this row is not used until you answer') });
 /** …after «another account», where a row was made: that row goes, and the press says so (its title; once done, a line) */

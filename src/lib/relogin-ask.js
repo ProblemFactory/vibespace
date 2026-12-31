@@ -59,7 +59,7 @@ export const takeBackRelogin = (id, { name = '', at = null } = {}) => once(id, a
 });
 /** the row's ⋯ menu while it asks: the same two answers first; while it says what was answered: the way back */
 export function reloginMenuItems(a, refresh) {
-  if (a && a.reloginAsk) return ANSWERS.map((p) => ({ label: t(p.label), title: t(p.title), action: () => answerRelogin(a.id, p.answer, { name: a.name, at: a.reloginAsk.at }).then(() => refresh?.()) }));
+  if (a && a.reloginAsk) return ANSWERS.map((p) => ({ label: t(p.menu), title: t(p.title), action: () => answerRelogin(a.id, p.answer, { name: a.name, at: a.reloginAsk.at }).then(() => refresh?.()) }));
   return a && a.reloginDone ? [{ label: t('Take back the last answer'), title: backTitle(a.reloginDone), action: () => takeBackRelogin(a.id, { name: a.name, at: a.reloginDone.at }).then(() => refresh?.()) }] : [];
 }
 /** a click inside a row: true when it was one of these presses */

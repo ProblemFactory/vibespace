@@ -351,7 +351,7 @@ function normalizeOpen(x, plugin) {
 const { ACTION_IDENTITY } = require('./foryou-actions.js');
 const { ROW_OF } = require('./foryou-actions.js'); // the registry's declared rows: the load's ask rung reads which file files an action (lane artifacts-by-intent r7)
 const { isDecisionRow, endsOf, OUTCOME_ENDS, RUN_CMD_BODY_MAX, RUN_CMD_MAX } = require('./foryou-actions.js');   // lane wake-approve-card r2: THE registry's decision rows (r3: each row's own ends; r8: a producer's outcome-in-the-fact settle, the run card's ONE bound)
-const { RECEIPT_MARKS, isPointer, isHidden, isParkedAsk, HIDDEN_BY, producerRefusal, savingRefusal } = require('./foryou-actions.js');   // lane wake-approve-card r3: THE registry's pointers
+const { RECEIPT_MARKS, isPointer, isHidden, isParkedAsk, HIDDEN_BY, isAsked, producerRefusal, savingRefusal } = require('./foryou-actions.js');   // lane wake-approve-card r3: THE registry's pointers
 /** A DECISION ROW HAS TWO VERBS (lane wake-approve-card, acceptance round 2 — the registry's DECISION_ROWS: a `decide:
  *  'person'` row that draws its own verbs — the wake request; r3: the vault's run ask and paste request, the hub-act ask). Its item leaves 'open' only by
  *  its decision (`allowed` / `denied` / `always` / `stored`, the person door's engine) or its own end (`expired`, a held ask's
@@ -1393,11 +1393,12 @@ class UserTodoManager {
    *  `decisions` (the page says «N decisions left for you»), never closed by a bulk verb.
    *  r10866: `shown` (a Map id → the digest of the copy the page drew, src/ask-shown.js shownMapOf) — an id whose item MOVED since is
    *  left exactly as it is and named in `moved`; the rest still applies (an id with no carried word: as before).
-   *  @returns {{changed: string[], unknown: string[], decisions: string[], moved: string[]}} */
+   *  …and so is a QUESTION whose item would not come back once hidden (.468, the registry's `asked`): in `asked`.
+   *  @returns {{changed: string[], unknown: string[], decisions: string[], asked: string[], moved: string[]}} */
   setStatusMany(ids, status, by = 'user', { shown = null } = {}) {
     this._refuseUnread('changing items');   // B-44f3
     if (!STATUSES.includes(status)) throw new Error(`status must be one of ${STATUSES.join('/')}`);
-    const changed = [], unknown = [], went = [], decisions = [], moved = [];
+    const changed = [], unknown = [], went = [], decisions = [], asked = [], moved = [];
     const now = this._now();
     for (const id of new Set(Array.isArray(ids) ? ids : [])) {
       const item = this._state.items.find((i) => i.id === id);
@@ -1406,6 +1407,7 @@ class UserTodoManager {
       if (savingRefusal(item, status, by)) continue;   // B-574d: a card that is being saved, asked first as in setStatus: one that is a decision row has no buttons then, so it is no «decision left for you»
       if (decisionRefusal(item, status, by)) { if (item.status === 'open') decisions.push(id); continue; }
       if (producerRefusal(item, status, by)) continue;   // B-627b follow 4 (r7057 (1)): «Mark all seen» passes by a notice only its producer closes
+      if (by === 'user' && status !== 'open' && isAsked(item)) { if (item.status === 'open') asked.push(id); continue; }   // .468
       const h = hideOf(item, status, by);   // r3: «Mark all seen» HIDES a pointer (never «done»)
       const wasOpen = item.status === 'open';
       item.status = h.status;
@@ -1416,7 +1418,7 @@ class UserTodoManager {
       if (wasOpen && status !== 'open') went.push(item);
     }
     if (changed.length) { this._save(); this._notify(); this._emitStatus(went, by, true); }
-    return { changed, unknown, decisions, moved };
+    return { changed, unknown, decisions, asked, moved };
   }
 
   /** «Mark all read» on the notices (lane inbox-fyi-mark-all, the owner 2026-10-22: a notice asks nothing, so confirming

@@ -1034,8 +1034,12 @@ export function installUserTodos(app) {
     if (r && Array.isArray(r.moved) && r.moved.length) model.noteBatchMoved(head, r.moved.length);
     if (r && r.code === 'todos-not-on-disk') sayTodosNotSaved(r);   // B-0248: dismissed in memory, its write not on disk yet
     else if (!r || !r.ok) showToast(t('Could not update {n} items: {why}', { n: ids.length, why: r && r.error ? r.error : t('server unreachable') }), { type: 'error' });
-    // lane wake-approve-card r2: a DECISION row is passed by — it stays until you Approve or Deny it (or it expires); said, never silent
-    else if (Array.isArray(r.decisions) && r.decisions.length) showToast(r.decisions.length === 1 ? t('1 decision left for you — Approve or Deny it') : t('{n} decisions left for you — Approve or Deny each', { n: r.decisions.length }));
+    // lane wake-approve-card r2: a DECISION row is passed by — it stays until you Approve or Deny it (or it expires); so is a question that would not come back once hidden (.468); said, never silent
+    else {
+      const left = Array.isArray(r.decisions) ? r.decisions.length : 0, asked = Array.isArray(r.asked) ? r.asked.length : 0;
+      if (left) showToast(left === 1 ? t('1 decision left for you — Approve or Deny it') : t('{n} decisions left for you — Approve or Deny each', { n: left }));
+      if (asked) showToast(asked === 1 ? t('1 question left for you: it is answered here or on the account’s row') : t('{n} questions left for you: they are answered here or on the accounts’ rows', { n: asked }));
+    }
   };
   popup.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('fy-link')) { e.preventDefault(); e.target.click(); } }); // a link span is keyboard-reachable (tabindex 0)
   popup.addEventListener('click', (e) => {

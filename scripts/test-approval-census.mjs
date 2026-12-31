@@ -734,7 +734,7 @@ const ROWS = [
     d: [decl('no agent wrote words here to be read and approved: the item names a storage, a count and a provider label the record keeps')],
     gate: [['scripts/test-mount-liveness.mjs', 'the cure: Reconnect on a parked mount whose storage answers']] },
   // .468: an account's new sign-in that the facts could not prove — the row asks, and so does ONE item; its two buttons are the row's two answers, each to the question it shows
-  { id: 'relogin-ask', surface: 'an account\'s row that asks whose its new sign-in is — «A new sign-in on “<row>” is <address>, and it was <address> before. The same account?», with «The same account: keep this row» and «Another account: make a new row», on the row, in its ⋯ menu and in For you',
+  { id: 'relogin-ask', surface: 'an account\'s row that asks whose its new sign-in is — «“<row>”: was <address>, now <address>. Same account?», with «Yes, keep this row» and «No, make a new row», on the row, in its ⋯ menu («The same account: …», «Another account: …») and in For you',
     doors: [['A', 'src/server/relogin-ask.js', /^relogin-ask$/]],
     a: [pin('src/server/relogin-ask.js', /action: \{ type: 'relogin-ask', accountId: a\.id, askedAt: String\(a\.at\) \}/, 'the item names the row and the very question (its time) it was filed for'), pin('src/lib/relogin-ask.js', /post\(id, 'relogin-answer', \{ answer, \.\.\.\(at \? \{ at: Number\(at\) \} : \{\}\) \}\)/, 'every press says which question it stood on')],
     b: [pin('src/accounts.js', /if \(asks != null && Number\(asks\) !== Number\(a\.reloginAsk\.at\)\) return \{ outcome: 'refused', code: 'relogin_ask_changed'/, 'the question that stands must BE the one answered, else refused by name and nothing moves')],

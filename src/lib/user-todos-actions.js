@@ -57,7 +57,7 @@ import { refusalText as pictureRefusalText } from './image-attach.js'; // B-51dd
 import { dropSentPictures } from './reply-pictures.js'; // B-51dd: a sent reply removes exactly the pictures it carried, and every box showing the item redraws
 import { noteHubClock, settingCardOf, noteSettingPresent, untilClock, proposalTicksOf, PROPOSAL_TICKS, paintWorking } from './user-todos-row.js'; // lane wake-approve-card r8: THE hub clock a card's countdown counts by (every snapshot — the broadcast, the GETs — carries the server's `now`; setTodos notes it)
 import { saidWith, doneOf, tFor, SAYS as PLACE_SAYS } from '../team-answer.js'; // PURE (CJS, row B-5418): one of a team asked — what a press says of the place its card drew, and who has it then
-import { isPointer, clockWords, headWordOf, wayOf, arrivalWords, onScreen } from '../foryou-actions.js'; // PURE (lane wake-approve-card r3): a pointer hides — its ✕ is «Hide», no Undo; r4: an expired ask's end in words; lane ui-needs-a-button pick 6: the door a row declares
+import { isPointer, hidWordsOf, clockWords, headWordOf, wayOf, arrivalWords, onScreen } from '../foryou-actions.js'; // PURE (lane wake-approve-card r3): a pointer hides — its ✕ is «Hide», no Undo; r4: an expired ask's end in words; lane ui-needs-a-button pick 6: the door a row declares
 import { PROPOSABLE, isSettingChange } from '../ask-setting.js';
 import { clockOf } from './page-time.js'; // lane ui-language: THE one formatter of a time a person reads — the agent's reply says the owner's clock through it (lane setting-doors pick 2) // PURE (CJS, lane setting-doors pick 2): a held row's default (a hold's `before` null)
 import { askOptions } from '../ask-options.js'; // PURE (lane foryou-honest): an ask's chips — the explicit options, else its detail's «A …；B …» / «是 / 否» parsed
@@ -400,6 +400,7 @@ export function inboxModel(app) {
     const hide = isPointer(byId(id)); // lane wake-approve-card r3: A POINTER HIDES — said as such, no Undo (it comes back by itself while it is open)
     const ok = await setStatus(id, status, { shown });
     if (ok && wait) { showToast(t('Hidden: VibeSpace does not remind you of this wait again'), { duration: 6000 }); return ok; }
+    const says = ok && hide ? hidWordsOf(byId(id)) : null; if (says) { showToast(t(says.key, says.params), { duration: 6000 }); return ok; }   // .468: one that does not come back by itself says where its question stands
     if (ok && hide) { showToast(t('Hidden — nothing was decided; it comes back while it is still open'), { duration: 6000 }); return ok; }
     // the Undo is a press too: it carries the item as THIS press left it — the item's own door read once at this press's answer, never
     // the list read at the Undo's own press

@@ -75,6 +75,8 @@
  *             (press-arm.js): the For-you window goes on to the next item, whose same two buttons stand in the same place, and a double click answered the next account's question unread
  *   wraps     true (.468) ⇒ its words stand whole on every surface that draws its answers beside them, never cut to two lines: an answer beside half a question
  *   hideSays  (.468) what its one closer «Hide» says, where the thing it points at does not stand in a conversation (hideSaysOf)
+ *   hidSays   (.468) …and what is said once it is hidden, where it does NOT come back by itself (hidWordsOf; {name}: `row` of its words): «it comes back while it is still open» was said of a question that never did
+ *   asked     (.468) `true`: a question of the person's, whose item would not come back once hidden: «Mark all seen» passes it by and says so (isAsked), its own Hide alone hides it
  *   opens     the page's DIALOG the item opens for its subject (OPENS — 'host-key-dialog': that machine's Host key…; opensOf):
  *             the jump's ONE declared-dialog door reads it (lane lg-remote-hardening, 主开发's verdict of 2026-11-18)
  *   page      the ONE-CARD PAGE's card for this type, NAMED (public/card.html, row B-3dc8 — 主开发 r6400 item 11; r6663 THE LAW: an item
@@ -295,11 +297,11 @@ const ROWS = Object.freeze([
   // answers (src/relogin-words.js ANSWERS), closed by its producer once the row asks no more, wherever it was answered. A POINTER to the row's question: beside a yes-or-no question ✓ and ✕ read as its two
   // answers, and ✓ said «marked done» of an account that went on asking; its one closer hides it and says so, and nothing opens it again
   { type: 'relogin-ask', identity: 'accountId', producer: 'src/server/relogin-ask.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'check', scope: 'group',
-    closer: 'hide', hideSays: i18nKey('Hide: nothing is answered, and the question stays on the account’s row'), wraps: true,
+    closer: 'hide', hideSays: i18nKey('Hide: nothing is answered, and the question stays on the account’s row'), hidSays: i18nKey('Hidden. The question stays on “{name}”, paused until you answer.'), asked: true, wraps: true,
     door: Object.freeze({ opens: 'account', verb: i18nKey('Open the account'), title: i18nKey('Open Manage agents at this account’s row'), quiet: true }),
     buttons: Object.freeze([
-      Object.freeze({ answer: 'same', label: i18nKey('The same account: keep this row'), title: i18nKey('The new sign-in goes into this row, which is used again'), door: 'relogin-answer', armed: true }),
-      Object.freeze({ answer: 'another', label: i18nKey('Another account: make a new row'), title: i18nKey('The new sign-in gets a row of its own; this row stays signed out'), door: 'relogin-answer', armed: true }),
+      Object.freeze({ answer: 'same', label: i18nKey('Yes, keep this row'), title: i18nKey('The new sign-in goes into this row, which is used again'), door: 'relogin-answer', armed: true }),
+      Object.freeze({ answer: 'another', label: i18nKey('No, make a new row'), title: i18nKey('The new sign-in gets a row of its own; this row stays signed out'), door: 'relogin-answer', armed: true }),
     ]),
     endWords: Object.freeze({ answered: i18nKey('answered by you'), over: i18nKey('it is not asked any more') }) },
   { type: 'mount-reauth', identity: null, producer: 'src/server/mount-for-you.js', waits: false, answer: 'reply', card: 'none', handled: true, chat: true, kind: 'check', scope: 'group', door: Object.freeze({ opens: 'storage', verb: i18nKey('Re-authorize…'), title: i18nKey('Open the first mount\'s Re-authorize — sign in again under the preset\'s new client') }) },
@@ -1033,6 +1035,10 @@ function closersOf(item, resolved = !!(item && item.status && item.status !== 'o
 }
 /** What «Hide» says on a pointer's item: its row's own words (`hideSays`), else a conversation's */
 function hideSaysOf(item) { const r = item && item.action ? ROW_OF[item.action.type] : null; return (r && r.hideSays) || i18nKey('Hide — decides nothing; what it points at stays open in the conversation'); }
+/** …and what is said once it is hidden, where its row has words of its own: { key, params } | null */
+function hidWordsOf(item) { const r = item && item.action ? ROW_OF[item.action.type] : null, p = (item && item.i18n && item.i18n.text && item.i18n.text.params) || {}; return r && r.hidSays ? { key: r.hidSays, params: { name: p.row || p.name || '' } } : null; }
+/** a question that «Mark all seen» leaves open (`asked`) */
+function isAsked(item) { const r = item && item.action ? ROW_OF[item.action.type] : null; return !!(r && r.asked === true); }
 /** …and do its words stand whole wherever its answers do (`wraps`)? */
 function wrapsWhole(item) { const r = item && item.action ? ROW_OF[item.action.type] : null; return !!(r && r.wraps); }
 /** THE DOOR `item`'s row declares (lane ui-needs-a-button pick 6 — the header's `door`: {opens, verb, title}), or a type's; null =
@@ -1747,7 +1753,7 @@ module.exports = {
   AGENT_UPDATE_PRESS_WORDS,   // device-update unit 3: «Try once more» refused, its sentence by code
   RECEIPT_MARKS, receiptWords,   // r5176 (4)
   recordTail, savingWords, isSaving, savingRefusal,   // B-574d
-  hideSaysOf, wrapsWhole, wayOf,   // .468
+  hideSaysOf, hidWordsOf, isAsked, wrapsWhole, wayOf,   // .468
   arrivalWords,
   PAGE_TYPES, PAGE_CARDS, pageCardOf, vaultCardOf, PARKED_ASK_TYPES, isParkedAsk, FORYOU_HEADS, headWordOf, buttonsOf, buttonsNoteOf, OPENS, opensOf, endWordsOf, lastsOf, plainWordsOf, onScreen, isLoud, ROWS, ROW_OF, CHECK_AGAIN_TYPES, ANSWERS, CARDS, ACTION_IDENTITY, WAIT_ACTIONS, CARD_ACTION_TYPES, ANSWER_ACTION_TYPES, KINDS, KIND_WORDS: ONE, SURFACES, BY_TYPE, BY_ORIGIN, IDENTITY_FIELDS, SKEW_MS, FILED_WINDOW_MS, needOf, needsOf, recordsOf, placementOf, flowPlan, drawnAt, filingIndex, filingLine, turnSpan, dockWords, dockOf, newestFirst, announceWords, settledWords, surfaceOf, FILED, filedLine, PERSON_DECIDES, DECISION_ROWS, DECISION_ENDS, endsOf, STAMPS, isDecisionRow, offersClosers, CLOSERS, HIDDEN_BY, POINTER_ROWS, isPointer, isHidden, PRODUCER_ROWS, isProducerClosed, producerRefusal, closersOf, expiryWords, VIEWERS, VIEWER_ROLE, canDecide, clockWords, clockWordsPattern, decidedStamp, decisionCard, grantLifeOf, grantWords, verbsOf, runCardOf, standingCardOf, runStripOf, RUN_STRIP_MAX, factsDroppedWords, FACTS_DROPPED_WORDS, RUN_ALWAYS_WHY, RUN_WHY_AGAIN, RUN_HOSTS_WHY, RUN_MASKING, RUN_SHAPE, RUN_CMD_BODY_MAX, RUN_CMD_MAX, deadlineOf, DEADLINE_WORDS, DEADLINE_LIVE_MS, DEADLINE_WARN_MS, OUTCOME_ENDS, endOf, ruledOf, doorOf, STORED_WORDS_LEGACY
 };
