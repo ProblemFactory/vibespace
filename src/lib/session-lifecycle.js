@@ -1324,7 +1324,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     // this page BUILT; a conversation whose window waits in the record of a desktop not visited since the page loaded got a SECOND
     // window here (three desktops listed one conversation). A person's open goes to that desktop instead — its switch builds it.
     if (!(syncId || machine) && this.desktopManager?.revealHeldSession?.(serverId)) return null;
-    if (!syncId && !machine && !quiet && !byItself && (agentKind || 'primary') === 'primary') { const asked = arguments; if (farFirst(this, { backend, backendSessionId }, () => this.attachSession(...asked))) return null; }   // …nor a second window of its team (row B-5418)
+    if (!syncId && !machine && !quiet && !byItself && (agentKind || 'primary') === 'primary') { const again = () => this.attachSession(serverId, name, cwd, { mode, backend, backendSessionId, hostId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, openAt: pressAt, shown }); if (farFirst(this, { backend, backendSessionId }, again)) return null; }   // …nor a second window of its team (row B-5418)
 
     this._hideWelcome();
     const isChat = mode === 'chat';
