@@ -143,9 +143,9 @@ async function sceneLegs({ StageMgr, DeskMgr = DesktopManager, WinMgr = WindowMa
   // the boot shape: every window not on the active desktop hidden by the desktop, the placeholder parked by the Stage
   for (const w of [scra1, maj, work1]) dm._hideWin(w);
   sm._hideStage(ph);
-  const marks = (w) => ({ vis: w.element.style.visibility || '', pe: w.element.style.pointerEvents || '', cv: w.element.style.contentVisibility || '', aria: w.element.getAttribute('aria-hidden'), desk: !!w._hiddenByDesktop, stage: !!w._hiddenByStage, suspended: sessions.get(w.id) ? sessions.get(w.id)._suspended : null, reasons: sessions.get(w.id) ? [...(sessions.get(w.id)._hiddenReasons || [])] : null });
-  const drawn = (w) => { const m = marks(w); return m.vis === '' && m.pe === '' && m.cv === '' && m.aria === null && !m.desk && !m.stage && (m.suspended === null || m.suspended === false); };
-  const hidden = (w) => { const m = marks(w); return m.vis === 'hidden' && m.pe === 'none' && m.aria === 'true' && (w.type !== 'chat' || m.cv === 'hidden') && (m.suspended === null || m.suspended === true); };
+  const marks = (w) => ({ vis: w.element.style.visibility || '', pe: w.element.style.pointerEvents || '', cv: w.element.style.contentVisibility || '', aria: w.element.getAttribute('aria-hidden'), un: w.element.getAttribute('data-undrawn') != null, desk: !!w._hiddenByDesktop, stage: !!w._hiddenByStage, suspended: sessions.get(w.id) ? sessions.get(w.id)._suspended : null, reasons: sessions.get(w.id) ? [...(sessions.get(w.id)._hiddenReasons || [])] : null });
+  const drawn = (w) => { const m = marks(w); return m.vis === '' && m.pe === '' && m.cv === '' && m.aria === null && !m.un && !m.desk && !m.stage && (m.suspended === null || m.suspended === false); };
+  const hidden = (w) => { const m = marks(w); return m.vis === 'hidden' && m.pe === 'none' && m.aria === 'true' && m.un === (m.cv === 'hidden') && (w.type !== 'chat' || m.cv === 'hidden') && (m.suspended === null || m.suspended === true); };
   const switchTo = async (id) => { await dm.switchTo(id); dm._restoring = dm._switching = false; };   // (its own turn over, and the second in which nothing is saved)
   leg(gateOf(drawn(fin1)) && gateOf(hidden(maj)) && gateOf(hidden(scra1)) && verdictOf(hidden(ph)), '§2 boot: Fin drawn; the Scra windows hidden by the desktop (content-visibility, aria-hidden, suspended); the placeholder parked', J({ fin1: marks(fin1), maj: marks(maj) }));
 
@@ -308,7 +308,7 @@ async function sceneLegs({ StageMgr, DeskMgr = DesktopManager, WinMgr = WindowMa
   const nearBox = (a, b) => !!a && !!b && ['left', 'top', 'width', 'height'].every((k) => Math.abs((a[k] ?? 0) - (b[k] ?? 0)) < 0.005);
   const { tornOffBox: torn } = require(path.join(REPO, 'src/lib/stage-rules.js'));
   const beside = (home) => torn(home); // where the half that LEFT the frame lands: one cascade step off the home
-  const frameDrawn = (w) => { const m = marks(w); return m.vis === '' && m.pe === '' && m.cv === '' && m.aria === null && !m.desk && !m.stage; }; // the frame's element (its own view may be held by its tab)
+  const frameDrawn = (w) => { const m = marks(w); return m.vis === '' && m.pe === '' && m.cv === '' && m.aria === null && !m.un && !m.desk && !m.stage; }; // the frame's element (its own view may be held by its tab)
   const detachAsTabGroupDoes = (chain, id) => { const host = wm.windows.get(chain.tabs[0]); const promoted = chain.tabs[0] === id ? wm.windows.get(chain.tabs[1]) : null; wm._detachFromChain(chain, id); return { host, promoted }; };
   // X5 the hero's OWN tab torn off: the promoted survivor (a session, hidden its way) keeps the group's HOME box —
   //    tab-group's detach copied the host's box onto it, and a borrowed host's box is the SLOT (57e900ab: the

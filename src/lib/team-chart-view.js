@@ -40,7 +40,7 @@ export function chartOf({ teamId, facts, nameOf, stateOf, whereOf, actsOf, saysO
 
   // ── what is known ──
   /** is it on the screen: its window may be put away, on another desktop, behind another tab of its group, and the browser's own tab hidden */
-  const seen = () => !document.hidden && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+  const seen = () => !document.hidden && el.getClientRects().length > 0 && (typeof el.checkVisibility === 'function' ? el.checkVisibility({ visibilityProperty: true }) : getComputedStyle(el).visibility !== 'hidden');   // (in an undrawn chat's group the computed one says visible: style.css, data-undrawn)
   const when = asker({ seen, later: (fn) => { const id = setTimeout(fn, HEARD_MS); return () => clearTimeout(id); }, ask: async () => {
     const r = await fetchJson(url); if (closed) return false; const came = !!(r && r.ok);
     if (came) { const was = chart; chart = r; no = null; take(was); } else no = teamNo(r); follow(); return came && r.more === true;

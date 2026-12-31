@@ -1834,6 +1834,8 @@ class WindowManager {
       if ((el.style.pointerEvents || '') !== m.pointerEvents) el.style.pointerEvents = m.pointerEvents;
     }
     if ((el.style.contentVisibility || '') !== m.contentVisibility) el.style.contentVisibility = m.contentVisibility;
+    const has = (name) => typeof el.getAttribute === 'function' && el.getAttribute(name) != null, undrawn = m.contentVisibility === 'hidden';
+    if (has('data-undrawn') !== undrawn) undrawn ? el.setAttribute('data-undrawn', '') : el.removeAttribute('data-undrawn');   // style.css: what is inside an undrawn chat keeps its own visibility, so its return restyles the frame alone
     const aria = typeof el.getAttribute === 'function' && el.getAttribute('aria-hidden') === 'true';
     if (aria !== m.ariaHidden) {
       if (m.ariaHidden) el.setAttribute('aria-hidden', 'true'); // 2.369.144: a hidden window is not in the accessibility tree
