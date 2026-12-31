@@ -663,8 +663,8 @@ export class MobileNav {
     this._noteShown();
     if (!this._titleEl) return;
     const wm = this.app.wm;
-    const win = this._titleWin();
-    const count = [...wm.windows.values()].filter(w => !w._hiddenByDesktop && !minimizedOf(wm, w)).length;
+    const top = this._titleWin(), win = wm.seated(top) ? wm.windows.get(top._tabChain.tabs[0]) : top;   // row B-5418: the head names the team's window, the room says with whom
+    const count = [...wm.windows.values()].filter(w => !w._hiddenByDesktop && !minimizedOf(wm, w) && !wm.seated(w)).length;
     // lane phone-first-screen: the attention page covers the window area — the bar names the page, never a window it hides
     // (a tap on the title still lists the windows; the ✕ that closes the active one is hidden meanwhile — style.css)
     // the regular class (lane duo-build-1): the conversation's NAME (never its folder, never a window count — its list is beside it)

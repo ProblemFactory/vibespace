@@ -409,7 +409,7 @@ function syntheticUsage(raw) {
 const TERMINAL_TASK_STATUS = new Set(['completed', 'failed', 'stopped', 'killed']);
 
 // the isMeta companion lines that are never the person's message (r6: the measured shapes, nothing broader)
-const META_NOTE_RE = /^\s*(?:\[Image source: |Base directory for this skill: |Caveat: |<command-message>[^<]*<\/command-message>\s*<command-name>)/;
+const META_NOTE_RE = /^\s*(?:\[Image:? source: |Base directory for this skill: |Caveat: |<command-message>[^<]*<\/command-message>\s*<command-name>)/;
 // THE STAMPS OF A CLAUDE USER RECORD (lane minimap-person-rows r2, LAW A′ — one verdict = ONE function over ONE record
 // shape): what _processUser writes on the message it makes of `raw`, and the two rules that give the record no turn of
 // its own. The huge-session JSONL scan (adapters/codex.js _claudeUserTurn) asks this same function and hands personRow
@@ -3481,6 +3481,7 @@ class MessageManager extends MessageWindow {
         else if (!approved) m.permission.denyLate = true;
         m.permission.answer = approved ? 'allow' : 'deny';   // the person's own answer, kept beside the outcome word (the late Allow's judge reads it)
         if (staleBy) m.permission.staleBy = staleBy;
+        const given = approved && m.permission.kind === 'user_input' ? raw.response.response.updatedInput?.answers : null; if (given && typeof given === 'object') m.permission.selectedAnswers = given;   // row B-5418: what they answered stands on the question's card, for every page and behind a restart
         this._lateSettle(m);
         if (emit) this._emit({ op: 'edit', id: m.id, fields: { permission: m.permission } });
         break;

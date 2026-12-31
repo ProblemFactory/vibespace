@@ -352,6 +352,8 @@ console.log('§4 the user-select census (grep-derived over public/*.css and src/
 // A new opt-in without a row is red; so is a row nothing declares; so is a row that names a chrome surface.
 const OPT_INS = {
   '.chat-message-list': 'the chat transcript — the surface this lane is about',
+  '.chat-said-list': 'the talk with a team in the place of the chat\'s list: the same words, copied as from there (row B-5418)',
+  '.among-list': 'what the members of a team say to each other: agent-written words a person copies (row B-5418)',
   '.chanmsg-body': 'a channel / agent-group message\'s words (lane group-chat-ui B-ff04: selectable and copyable; on a touch-first device too — a long press selects, the message\'s … button opens its menu: lane channel-touch-menu, 2.369.203, §7)',
   '.chat-permission-cmd, .chat-helper-ask-cmd': 'the command a permission card asks about (copied to check it)',
   '.ut-text, .ut-detail, .ut-hist-msg': 'For-you item text and history (agent-written words a person copies)',

@@ -2046,6 +2046,7 @@ const ANSWER = new Set(['assistant', 'tool']);
 const spokenIn = (mm) => !!mm && Array.isArray(mm.messages) && mm.messages.some((m) => m && ANSWER.has(m.role));
 /** the first answer in a chat that began here: from here on it has a file, and its record says so */
 function heard(id, session, op) {
+  require('./team-said.js').current()?.heard(id, session, op);   // row B-5418: what is said in a team, for whoever looks at it now
   if (!session._unsaid || op.op !== 'create' || !op.message || !ANSWER.has(op.message.role)) return;
   session._unsaid = false; if (session.sockName && typeof shared.keepStart === 'function') { try { shared.keepStart(session, { unsaid: null }, id); } catch (e) { const cause = errWord(e); console.warn(`[session] ${id}: that something was said in it is not in its record: ${cause}`); } }
 }

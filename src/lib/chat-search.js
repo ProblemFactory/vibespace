@@ -149,7 +149,7 @@ class ChatSearch {
    * @param {(hit: {line: number, id?: string, ts?: number}) => Promise<Element|null>} callbacks.jumpToFileMatch - E5: a hit past what the hub holds, by line
    * @param {() => string|null} callbacks.jumpMissOf - r9484 MUST 2: why the last jump drew no card ('read' | 'empty'), when the view knows
    */
-  constructor(messageList, { getSessionIds, getSessionId, jumpToIndex, getWindowBounds, jumpToFileMatch, jumpMissOf, onNav, onReveal, fileMark, listMark, byAgent, listSid, listMoved, listName }) {
+  constructor(messageList, { getSessionIds, getSessionId, jumpToIndex, getWindowBounds, jumpToFileMatch, jumpMissOf, onNav, onOpen, onReveal, fileMark, listMark, byAgent, listSid, listMoved, listName }) {
     this._messageList = messageList;
     this._getSessionIds = getSessionIds;
     this._getSessionId = getSessionId;
@@ -164,7 +164,7 @@ class ChatSearch {
     this._fileMark = fileMark || null;   // 主开发 r10702 (c): the view's road's mark of the file its lines belong to (law 1), or null
     // A reveal SCROLLS the list from outside its own event listeners — the
     // owner needs to know a reader positioned the view (desktop-resume re-tail).
-    this._onNav = onNav || null;
+    this._onNav = onNav || null; this._onOpen = onOpen || null;   // …and that the bar is there: what it searches comes on show
     this._onReveal = onReveal || null;   // the card a reveal lands on — ChatView keeps it in the accessibility tree (its reader's band)
     this._pages = null;   // E5: one search's paging — { going, notSearched, oldRoad, failed }
 
@@ -222,7 +222,7 @@ class ChatSearch {
 
   /** Show the search bar and focus the input */
   open() {
-    this._bar.classList.remove('hidden');
+    this._onOpen?.(); this._bar.classList.remove('hidden');
     this._input.focus();
     this._input.select();
   }
@@ -230,7 +230,7 @@ class ChatSearch {
   /** GLOBAL SEARCH's landing (lane global-search): open the bar on `query` and land on the match whose card id is
    *  `<session>:<mid>` — the same server search + _jumpToSearchResult path a typed query takes (no new scroll path). */
   async seek(query, { mid } = {}) {
-    this._bar.classList.remove('hidden');
+    this._onOpen?.(); this._bar.classList.remove('hidden');
     this._input.value = query;
     // E5 (主开发 r9267 (9)): every hit of the page ask carries its card's id — the hit whose RECORD PART equals `mid` (or `mid` without
     // its `.n`) is landed on, on whichever page it comes; hit 0 lands like any other (E1: the release jumped only `i > 0`). A hit that

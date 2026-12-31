@@ -276,7 +276,7 @@ console.log('⑧ the phone bar\'s search door comes with its method: the title p
     const el = { textContent: '', title: '', classList: { toggle() { } }, removeAttribute() { }, setAttribute() { }, appendChild() { }, getBoundingClientRect: () => ({ width: 200 }), scrollWidth: 200 };
     const win = { id: 1, title: 'Fix the login page — /w/demo', element: { classList: { contains: () => false } } };
     const p = Object.assign(Object.create(P.prototype), { _noteShown() { }, _titleEl: el, _shown: {}, bar: null, split: null, updateDesktopsDoor() { },
-      app: { wm: { windows: new Map([[1, win]]), activeWindowId: 1 }, viewportClass: () => 'compact', phoneHome: { shown: () => false }, desktopManager: { activeDesktopId: '' } } });
+      app: { wm: { windows: new Map([[1, win]]), activeWindowId: 1, seated: () => false }, viewportClass: () => 'compact', phoneHome: { shown: () => false }, desktopManager: { activeDesktopId: '' } } });
     try { p.updateTitle(); return { threw: null, title: el.textContent }; } catch (e) { return { threw: String(e && e.message), title: el.textContent }; }
   };
   const PAGE_IDS = new Set([...PAGE.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
@@ -329,7 +329,7 @@ console.log('⑨ closure F13 on phone-six\'s painter: a title-less window is nam
     const el = { textContent: '', title: '', innerHTML: '', classList: { toggle() { } }, removeAttribute(k) { delete attrs[k]; }, setAttribute(k, v) { attrs[k] = v; }, appendChild() { }, getBoundingClientRect: () => ({ width: 200 }), scrollWidth: 200 };
     const win = { id: 1, title: '', type: KIND, element: { classList: { contains: () => false } } };
     const p = Object.assign(Object.create(P.prototype), { _noteShown() { }, _titleEl: el, _shown: {}, bar: null, split: null, updateDesktopsDoor() { },
-      app: { wm: { windows: new Map([[1, win]]), activeWindowId: 1 }, viewportClass: () => 'regular', phoneHome: { shown: () => false }, desktopManager: { activeDesktopId: '' } } });
+      app: { wm: { windows: new Map([[1, win]]), activeWindowId: 1, seated: () => false }, viewportClass: () => 'regular', phoneHome: { shown: () => false }, desktopManager: { activeDesktopId: '' } } });
     try { p.updateTitle(); return { threw: null, text: el.textContent, title: el.title, label: attrs['aria-label'] || null }; } catch (e) { return { threw: String(e && e.message), text: el.textContent, title: el.title, label: attrs['aria-label'] || null }; }
   };
   ok(KW === KIND_LABEL && KW !== 'Window', `the kind registered for the leg names itself by its words («${KW}»)`, KW);

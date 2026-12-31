@@ -266,10 +266,10 @@ console.log('⑦ shown inside the stagger: the older answer does not speak for t
     v._resetJitterMs = () => 500;
     const land = (frame) => { if (frame.historyNotLoaded) v._sayHistoryNotLoaded(frame.historyNotLoaded, { info: null }); else v._historyLoadedNow(frame); deliver(v, frame); };   // the permanent handler's word first, as the view hears it
     const asks = () => v.sent.filter((m) => m.type === 'attach');
-    v._suspended = true; v._reattach();
+    v._suspended = v._offShow = true; v._reattach();
     land(attached('e2', 3, ['n1'], { historyNotLoaded: 'not_shown', attachId: asks()[0].attachId }));
     const hidden = { said: said.length, held: v._resetPending != null, word: asks()[0].shown };
-    v._suspended = false; v._showAsks();
+    v._suspended = v._offShow = false; v._showAsks();
     const shown = { said: [...said], asks: asks().length, word: asks()[1]?.shown ?? null };
     if (answer) land(attached('e2', 3, ['n1'], { ...answer, attachId: asks()[1].attachId }));
     const before = said.length; fireTimers();

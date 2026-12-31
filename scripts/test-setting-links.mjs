@@ -351,7 +351,7 @@ console.log('⑧ ONE RULE FOR WHERE THE SCHEME\'S LINKS RENDER (主开发 2026-1
   // assignment of a value that is not `false` to vsLinks (`vsLinks: true`, `'vsLinks': 1`, `opts.vsLinks = …`), by the method it sits
   // in; a default of `false`, a pass-through and a test of it are plumbing — exactly the conversation's own words (+ the brief channel's
   // message, the fifth site by 主开发's ruling 12:21Z b)
-  const ON = ['chat-renderers.js:_renderCollabMsg', 'chat-renderers.js:_renderUserChannelMsg', 'chat-renderers.js:renderAssistantMsg', 'chat-renderers.js:renderToolMsg', 'chat-view.js:_renderStreamingText'];
+  const ON = ['chat-renderers.js:_renderCollabMsg', 'chat-renderers.js:_renderUserChannelMsg', 'chat-renderers.js:renderAssistantMsg', 'chat-renderers.js:renderToolMsg', 'chat-said.js:markdownOf', 'chat-view.js:_renderStreamingText'];
   const ON_RE = /['"]?\bvsLinks['"]?\]?\s*(?::|=(?!=))\s*(?![\s]|false\b)/;
   const METHOD_RE = /^\s*(?:async\s+)?(?:function\s+)?(?!(?:if|for|while|switch|catch|with|return)\b)([_A-Za-z$][\w$]*)\s*\([^)]*\)\s*\{\s*(?:\/\/.*)?$/;
   const sitesOf = (file, src) => { const out = []; const lines = src.split('\n');
@@ -361,7 +361,7 @@ console.log('⑧ ONE RULE FOR WHERE THE SCHEME\'S LINKS RENDER (主开发 2026-1
   const LIB = Object.fromEntries(libFiles().map((f) => [f, read(`src/lib/${f}`)]));
   const census = (crSrc, extra = {}) => Object.entries({ ...LIB, 'chat-renderers.js': crSrc, ...extra }).flatMap(([f, src]) => sitesOf(f, src)).sort();
   const crSrc = read('src/lib/chat-renderers.js');
-  ok(Object.keys(LIB).length > 250 && JSON.stringify(census(crSrc)) === JSON.stringify(ON), `THE CENSUS over every file under src/lib (${Object.keys(LIB).length}), any spelling: the option is on at the assistant text block, its streaming frame, the sub-agent report, the sub-agent card (its answer) and the brief channel's message — nowhere else`, census(crSrc));
+  ok(Object.keys(LIB).length > 250 && JSON.stringify(census(crSrc)) === JSON.stringify(ON), `THE CENSUS over every file under src/lib (${Object.keys(LIB).length}), any spelling: the option is on at the assistant text block, its streaming frame, the sub-agent report, the sub-agent card (its answer), the brief channel's message and the same words in the talk with a team — nowhere else`, census(crSrc));
   ok(JSON.stringify(census(crSrc, { 'zz-planted.js': "function plant(t) {\n  return renderer.renderMarkdown(t, { 'vsLinks': 1 });\n}\n" })) !== JSON.stringify(ON) && sitesOf('x.js', "  f() {\n    opts.vsLinks = on;\n  }\n").length === 1 && sitesOf('x.js', "  f(a, { vsLinks = false } = {}) {\n    g({ vsLinks }); if (vsLinks === true) h();\n  }\n").length === 0,
     'RED CONTROL (census): a quoted spelling in ANOTHER lib file turns it red; `opts.vsLinks = …` is a site; a default of false, a pass-through and a test are not');
   const rcSub = (crSrc.match(/renderMarkdown: \(s\) => this\.renderMarkdown\(s, \{ vsLinks: true \}\)/g) || []).length;

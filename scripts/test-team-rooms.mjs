@@ -43,17 +43,25 @@ console.log('① which rooms, in which order');
   const R2 = await without(ROOMS, 'filter((r) => !r.away || r.group.lastText)', 'filter(() => true)', 'every-room-there-ever-was'); ok(ids(R2.roomsOf(world(), team).rooms).includes('one-mute'), 'RED (an empty room of one that left stays): the list fills with rooms where nothing ever was');
 }
 
+console.log('①b the rows: one place to write');
+{
+  const w = world(); w.alone[2].unread = 2; const r = TR.oneTalk(TR.roomsOf(w, team)), row = (l) => l.map((x) => `${x.id}${x.news ? ` ${x.news}` : ''}${x.has ? ` (${x.has})` : ''}`);
+  ok(same(row(r.rooms), ['one-lead 7', 'among', 'one-a', 'one-b (5)', 'one-gone (7)', 'few-new', 'few-old 2']) && same(row(r.others), ['put-away 3', 'without-me 4']), 'the talk of the person with all of them, which is the lead\'s; what they say to each other; each member; the small groups. The room of all and the talks of two have no row, and what is new is counted once, at the one talk', [row(r.rooms), row(r.others)]);
+  ok(TR.newsOf(r) === 9 && TR.roomBy(r, L).id === 'one-lead' && TR.roomBy(r, 'among').kind === 'among' && TR.roomBy(r, 'all') === null, 'the count on the card is that of the rows; each is found by its name', TR.newsOf(r)); const none = TR.roomsOf({ groups: w.groups, alone: [] }, team); ok(same(TR.oneTalk(none), none), 'a team whose lead has no room yet is left as it is');
+  const red = await without(ROOMS, 'news: 0, has: x.news', 'has: x.news', 'counted-at-both'); ok(red.newsOf(red.oneTalk(TR.roomsOf(w, team))) === 14, 'RED (a member\'s row counts too): the same answer is new twice', red.newsOf(red.oneTalk(TR.roomsOf(w, team))));
+}
+
 console.log('② how much is new, and the room asked for');
 {
-  const r = TR.roomsOf(world(), team); ok(TR.newsOf(r) === 8, 'what stands on the lead\'s card: the rooms the person is in, nothing of one that is put away and nothing of a group the person is not in', TR.newsOf(r));
+  const r = TR.roomsOf(world(), team); ok(TR.newsOf(r) === 7, 'what stands on the lead\'s card: the talks and the small groups the person is in, nothing of one that is put away, of a group the person is not in, or of what the team says in the room of all', TR.newsOf(r));
   const at = (w) => (TR.roomBy(r, w) || {}).id; ok(at('all') === 'whole' && at(A) === 'one-a' && at(key(B)) === 'one-b' && at('few-old') === 'few-old' && at('pair') === 'pair' && at(OUT) === undefined && at('') === undefined, 'asked for as everybody\'s, by a conversation, by its key, or by a group\'s id', ['all', A, key(B), 'few-old', OUT].map(at));
-  const R = await without(ROOMS, 'n + (r.away ? 0 : r.news)', 'n + r.news', 'what-is-put-away-calls'); ok(R.newsOf(r) === 15, 'RED (what is put away counts too): the card calls for lines of a member that has left', R.newsOf(r));
+  const R = await without(ROOMS, "n + (r.away || r.kind === 'all' ? 0 : r.news)", 'n + r.news', 'what-is-put-away-calls'); ok(R.newsOf(r) === 15, 'RED (what is put away counts too): the card calls for lines of a member that has left', R.newsOf(r));
   // whom a press asked for has no room: a chat that was cleared (its room went along with the window), a team that is put away
   const went = world(); went.alone = went.alone.filter((x) => x.id !== 'one-b'); const put = world(); put.alone = put.alone.map((x) => ({ ...x, archivedAt: 9 })); const own = (M, d, w, t = team) => M.chatInstead(d, t, w), instead = (M) => [own(M, went, B), own(M, went, key(B)), own(M, put, A), own(M, put, L)];
   ok(same(instead(TR), [B, B, A, L].map(key)) && own(TR, { ...went }, OUT) === null && own(TR, went, OUT, { ...team, sessions: [key(OUT)] }) === key(OUT), 'whoever is of the team and has no room there is met in its own chat, asked for by its conversation or its key', instead(TR));
   ok([own(TR, world(), B), own(TR, went, 'all'), own(TR, went, 'few-old'), own(TR, went, 'a-group-just-made'), own(TR, went, ''), own(TR, null, B), own(TR, went, B, null)].every((x) => x === null) && own(TR, put, C, { ...team, sessions: [key(C)] }) === null, 'and the talk is opened as ever where the room is there, for a group, for one of no team, and before the rooms are read');
   const RC = await without(ROOMS, 'roomBy(roomsOf(data, team), want)', 'true', 'the-first-room-does'); ok(instead(RC).every((x) => x === null), 'RED (nobody asks whether the room is there): the talk opens in the first room there is, everybody\'s');
-  const TALKS = text('src/lib/team-talk.js'); ok(TALKS.includes("key = hand && g ? chatInstead(feed.now(), g, want) : null; if (key) { if (!at) want = 'all'; openChatOf(app, key, nameOf(app, { key })); } draw(); return !!key; }"), 'a press for one that has no room there opens its chat; nobody\'s press opens nothing');
+  const TALKS = text('src/lib/team-talk.js'); ok(TALKS.includes("key = hand && g ? chatInstead(feed.now(), g, want) : null; if (key) { if (!at) want = 'lead'; openChatOf(app, key, nameOf(app, { key })); } draw(); return !!key; }"), 'a press for one that has no room there opens its chat; nobody\'s press opens nothing');
   // the words of somebody who is still writing when the member leaves
   const before = TR.roomsOf(world(), team), one = before.rooms.find((x) => x.id === 'one-b'), its = before.others.find((x) => x.id === 'pair'), left = world(); left.alone = left.alone.map((x) => (x.id === 'one-b' ? { ...x, archivedAt: 9 } : x)); left.groups = left.groups.filter((x) => x.id !== 'pair');
   const bare = TR.roomsOf(left, team), stays = TR.withTyped(bare, [one, its, before.rooms[0]]), row = stays.rooms.at(-1); ok(!bare.rooms.some((x) => x.id === 'one-b') && row.id === 'one-b' && row.away && row.news === 0 && row.cid === B && stays.others[0].id === 'pair' && stays.rooms.length === bare.rooms.length + 1 && TR.roomBy(stays, 'one-b') === row, 'a member leaves, its room was empty: with something typed in it the room stays, put away; one that is in the list stands once', stays.rooms.map((x) => [x.id, x.away, x.news]));
@@ -112,7 +120,7 @@ console.log('⑥ whose a conversation is');
 
 console.log('⑦ in each language');
 {
-  const keys = [...new Set([FEED, 'src/lib/team-talk.js', 'src/lib/team-reports.js', 'src/lib/team-window.js'].flatMap((f) => [...text(f).matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map((x) => x[1].replace(/\\(.)/g, '$1'))))], dicts = ['zh', 'ja'].map((l) => new Set(dictEntries(text(`src/lib/i18n-${l}.js`)).map((e) => (Array.isArray(e) ? e[0] : e.key))));
+  const keys = [...new Set([FEED, 'src/lib/team-talk.js', 'src/lib/chat-said.js', 'src/lib/team-at.js', 'src/lib/team-among.js', 'src/lib/team-said.js', 'src/lib/team-window.js'].flatMap((f) => [...text(f).matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map((x) => x[1].replace(/\\(.)/g, '$1'))))], dicts = ['zh', 'ja'].map((l) => new Set(dictEntries(text(`src/lib/i18n-${l}.js`)).map((e) => (Array.isArray(e) ? e[0] : e.key))));
   const miss = keys.filter((k) => !dicts.every((d) => d.has(k))); ok(keys.length > 30 && !miss.length, 'every sentence of these windows has its words', { n: keys.length, miss });
 }
 report();

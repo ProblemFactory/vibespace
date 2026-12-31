@@ -60,6 +60,7 @@ import { moveVerdict, queueRowSteerable, queueRowOwn } from '../queue-chips.js';
 import { turnPreviewOf, wordsBack } from '../assistant-note.js'; // PURE (B-40f8): THE preview of a user turn — the server's turnMap builders read the same rule; a message's words as a rewind gives them back
 import { collabTrafficStats, collabHeadText, collabRunPart, subAgentStreamLabel } from '../collab-row.js';
 import { TEXT_WINDOW } from '../text-window.js';
+import { chatSaid } from './chat-said.js';   // the talk alone, in the place of the list (row B-5418)
 import { createWaits, wordsOfMessage } from './chat-waits.js'; // 主开发 r19146: what a person sent and no program has yet
 import { createConnectionNotice } from './connection-notice.js'; // a connection state is ONE live notice (lane connection-notice-once)
 import { keepEnd, AT_END_PX, HAND_MS } from './chat-end.js'; // B-7b3d: a view that stands at its end stays there when the list's box or a line of the page's own takes the room
@@ -466,6 +467,7 @@ const REKEY_PAGE = [
   ['_subagentEarlier', 'cannot', 'a helper\'s earlier count by its tool call\'s id'],
   ['_subagentViewers', 'cannot', 'a helper\'s viewer by its tool call\'s id'],
   ['_suspended', 'cannot', 'a yes or no'],
+  ['_offShow', 'cannot', 'a yes or no'],
   ['_runExpanded', 'cannot', 'a WeakSet of run elements'],
   ['_runStickyOpen', 'cannot', 'a WeakSet of run elements'],
   ['_wfVerdicts', 'cannot', 'a workflow run\'s id → its verdict'],
@@ -3698,6 +3700,7 @@ class ChatView {
       onReveal: (el) => { this._axRevealEl = el; this._axRevealAt = Date.now(); },
       // …and a search's press, as its jump starts (`'search'` — lane needs-card-tail r7: both roads stamp there)
       onNav: (via = 'search-reveal') => this._noteUserNav(via),
+      onOpen: () => { this._talkAside(); },   // it searches the chat's own list
     });
     container.insertBefore(this._search.element, this._messageList);
 
@@ -4054,7 +4057,9 @@ class ChatView {
     const r = String(reason || 'desktop');
     const set = this._hiddenReasons || (this._hiddenReasons = new Set());
     if (on) set.add(r); else set.delete(r);
-    this._applySuspend(set.size > 0);
+    const was = this._offShow; this._offShow = set.size > 0 && !(set.size === 1 && set.has('said'));   // with the talk in the place of its list (src/lib/chat-said.js) the list rests, and the window is before the person all the same
+    this._applySuspend(set.size > 0); if (was && !this._offShow) { this._askOwedChips(); if (this.app?._reconnectQueue?.take(this)) this._runQueuedReattach('unhide'); }   // (also where the list goes on resting behind the talk)
+    this._sayShown(!this._offShow);   // C2 (stage C): a hub that reads it learns the window stopped / started being shown
   }
 
   _applySuspend(on) {
@@ -4132,7 +4137,6 @@ class ChatView {
     // and its slot is cancelled (perf ⑤b): no displayed window ever shows
     // stale content longer than it would without the queue.
     if (!on && this.app?._reconnectQueue?.take(this)) this._runQueuedReattach('unhide');
-    this._sayShown(!on);   // C2 (stage C): a hub that reads it learns the window stopped / started being shown
   }
 
   _clearResumeRetail() {
@@ -5265,7 +5269,7 @@ class ChatView {
    *  word at the hub — the page restates its present state; one frame an attach, no storm) */
   _noteShownWord(msg) {
     this._hubShownWord = !!(msg && msg.shownWord === true);
-    if (this._hubShownWord) this._sayShown(!this._suspended, { atAnswer: true });
+    if (this._hubShownWord) this._sayShown(!this._offShow, { atAnswer: true });
   }
   /** STAGE B (r7043): a view whose history the hub kept back (`not_shown`) is ON SCREEN — it asks ONCE (a shown attach) with its line;
    *  the answer with the history removes the line (_historyLoadedNow), a second `not_shown` asks nothing more */
@@ -6996,7 +7000,7 @@ class ChatView {
    *  a shown view asks at once, as before. → true when asked now */
   _chipRead(name, fn) {
     if (this._disposed) return false;
-    if (this._suspended) { (this._chipsOwed || (this._chipsOwed = new Map())).set(name, fn); return false; }
+    if (this._offShow) { (this._chipsOwed || (this._chipsOwed = new Map())).set(name, fn); return false; }
     this._chipsOwed?.delete(name);
     fn();
     return true;
@@ -7641,7 +7645,7 @@ class ChatView {
   }
   /** A turn ended in a window that is not the active one: it says so on the taskbar */
   _blinkTurn() {
-    if (this.winInfo.element.classList.contains('window-active')) return;
+    if (this.winInfo.element.classList.contains('window-active') || (this.winInfo.id && this.app?.wm?.activeWindowId === this.winInfo.id)) return;   // row B-5418: one that sits in a team's window is the active one as well
     this.winInfo.element.classList.add('window-waiting');
     (this.winInfo._waitWhy || (this.winInfo._waitWhy = new Set())).add('turn'); // the blink's REASON (lane needs-card-tail r11): an ask answered elsewhere never ends a turn's «finished»
     if (this.winInfo._notifyChanged) this.winInfo._notifyChanged();
@@ -8614,7 +8618,7 @@ class ChatView {
   /** lane needs-card-tail (R5): a For-you door to this conversation lands `item` at the record that filed it — THE ONE
    *  LANDING (chat-needs-card.js land: its card opened there, the history read up to it; not found: nothing moves, but an open one proven to have
    *  no record ends at the newest message; either is said). */
-  landOnItem(item, opts) { return this._needsCards ? this._needsCards.land(item, opts) : Promise.resolve(null); }
+  async landOnItem(item, opts) { if (await this._talkAsk?.(typeof item === 'string' ? item : item?.id)) return 'record'; return this._needsCards ? this._needsCards.land(item, opts) : null; }
 
   /** THE LOADED RECORDS IN DISPLAY ORDER (lane needs-card-tail r2): the window's records first to last as the list draws them
    *  (a record drawn as nothing keeps its place) — the last one is the END. _extendTop keeps _messages in this order. */
@@ -8644,6 +8648,7 @@ class ChatView {
    *  first (`msgIndex`, the server's index). Returns whether it landed. */
   async jumpToPendingAsk(requestId = null) {
     this._letSlabIn?.('jumpToAsk');   // the question's card of the new list, never one of the old (src/lib/chat-picture.js)
+    if (await this._talkAsk?.(requestId == null ? this._pendingAsks?.[0]?.requestId ?? null : String(requestId))) return true;   // (its card stands in the talk: src/lib/chat-said.js)
     const asks = this._pendingAsks || [];
     const a = (requestId != null && asks.find((x) => String(x.requestId) === String(requestId))) || asks[0] || null;
     let el = this._askElement(a), paged = false, said = false;
@@ -9237,7 +9242,9 @@ class ChatView {
       if (e.target && typeof e.target.closest === 'function' && e.target.closest('.ut-secret, .vault-file-drop')) { e.preventDefault(); return; }   // lane lg-vault-file: a drop on a vault card is the VAULT's — never an upload into the agent's folder, and (r5813) never the browser's own open of the file in the tab
       e.preventDefault();
       const files = await this._collectDroppedFiles(e.dataTransfer);
-      if (files.length && this._chatInput) this._chatInput.uploadFiles(files);
+      if (!files.length || !this._chatInput) return;
+      const pics = files.filter((f) => /^image\/(png|jpeg|gif|webp)$/.test(f.type) && !f._relPath?.includes('/')), rest = files.filter((f) => !pics.includes(f));   // row B-5418: a picture that is dropped is a picture of the message, as a pasted one; everything else goes the way it went
+      if (pics.length) this._chatInput._addImageAttachment(pics); if (rest.length) this._chatInput.uploadFiles(rest);
     });
   }
 
@@ -9271,7 +9278,7 @@ class ChatView {
       q.enqueue(this);
       return;
     }
-    if (q && this._suspended && !this._readOnly && !this._disposed) {
+    if (q && this._offShow && !this._readOnly && !this._disposed) {
       // 主开发 r11684 M3: 'reattach' — the socket is UP (its attach comes later): a send waiting for the hub's word does not count its bound
       if (this._chatInput) this._chatInput.setDisconnected(true, this._attachHold ? 'attaching' : 'reattach'); // as _reattach(true) would — nothing is sent from a window not yet re-registered (B-a26e: a held window keeps the hold's reason)
       q.enqueue(this);
@@ -9316,10 +9323,10 @@ class ChatView {
     const attachId = ++attachIdSeq;   // r4686: THIS attach's id (the page's one rising count), echoed by the hub on its ack and its answer
     this._liveAttachId = attachId;
     this._walkAsked = false;   // E4 line 6: a new load asks its first turn's walk again
-    const attachFrame = { type: 'attach', sessionId: this.sessionId, attachId, ...(this._suspended ? { shown: false } : {}), ...askedAgain(this, press) };   // STAGE B: a view held off-screen says so (the hub reads it only beside the page's caps word)
+    const attachFrame = { type: 'attach', sessionId: this.sessionId, attachId, ...(this._offShow ? { shown: false } : {}), ...askedAgain(this, press) };   // STAGE B: a view held off-screen says so (the hub reads it only beside the page's caps word)
     if (pageSeen(this._suspended, typeof document !== 'undefined' ? document.visibilityState : null)) attachFrame.seen = true;   // E4 line 6 (主开发 r9600, law a): `seen` only when a person can see it now — the hub never infers it   // STAGE B: a view held off-screen says so (the hub reads it only beside the page's caps word)
     if (this._suspended) this._historyShowAsked = false;   // STAGE B: a hidden ask supersedes a shown one (its late answer is dropped by its id) — the next show asks again
-    this._saidShown = !this._suspended; this._hubShownWord = false;   // C2: this attach's own word is the hub's first value — r8512 (b): the hub's word FORGOTTEN at every (re)attach, its answer says it again (a hub rolled back to an older build is never sent a frame it does not know)
+    this._saidShown = !this._offShow; this._hubShownWord = false;   // C2: this attach's own word is the hub's first value — r8512 (b): the hub's word FORGOTTEN at every (re)attach, its answer says it again (a hub rolled back to an older build is never sent a frame it does not know)
     // …unless an op this view was handed FAILED to apply (perf r1): the
     // watermark then no longer means "everything up to here is on screen", so
     // the resume asks for no seq — the server answers the full rung and the
@@ -11619,3 +11626,4 @@ installChatPlace(ChatView);
 installChatPicture(ChatView);
 installChatFloor(ChatView);
 installChatCleared(ChatView);
+Object.assign(ChatView.prototype, chatSaid);   // the talk alone, in the place of the list

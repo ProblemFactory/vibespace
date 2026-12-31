@@ -8,6 +8,9 @@
  *   POST   /api/teams/:id/limits   { limits, base } → { ok, limits, stamp }; another stamp stands = `list_changed`, none said = `base_needed`
  *   POST   /api/teams/:id/lead     { lead: '<session key>' | null, from } → { ok, lead, was }; another one leads than `from` = `lead_changed`
  *   DELETE /api/teams/:id/folders  { folder, agent? } → { ok, folders, seen }: what a person allowed there is taken back; with `agent`, the settings of that folder for that program
+ *   GET    /api/teams/:id/said     ?key=&before=&limit= the talk of the person with each of them, by turns, without what was done (src/server/team-said.js) → { parts: [{ key, turns, works, now, more, unread? }], sends, rest? }: `rest` = whoever is not loaded here, each asked for by its `key`. New words come by the socket (`talk-said`) to a page that said `team-said-watch`
+ *   GET    /api/teams/:id/among    ?before=&limit= what they say to each other, of all their rooms, by time → { records, more }
+ *   POST   /api/teams/:id/say      { to: [<session key>], text, pictures? } what the person writes, typed in the chat of each → { ok, id, sent, not: [{ key, code, error }] }
  *   GET    /api/teams/:id/chart    who deals with whom and who manages whom, laid out by the hub: where each card stands, the way of each line, the counts of seven days without a word of them (src/server/team-chart.js)
  *   GET    /api/teams/:id/uses?member=<session key>   what that one may use, each thing with by whom, what is kept from it, what it shares (src/server/team-gives.js)
  *   POST   /api/teams/:id/uses     { member, act: 'cut' | 'keep' | 'let' | 'shares' | 'shares_nothing', what? } → { ok, …, still, lost, raw? }: `still` = by whom it may use the thing all the same · `lost` = who else has it no more by that · `raw` = one chat is kept from it, and the raw API of the account reaches it
@@ -23,16 +26,16 @@
  * Every refusal carries its code, and `error` in words.
  */
 const { personVerdict } = require('./vault.js');
-const { lookVerdict } = require('./vault.js');   // …and its second form, for the six looks (the head of this file)
+const { lookVerdict, pressOfReq } = require('./vault.js');   // …and its second form, for the six looks (the head of this file)
 
-const STATUS = Object.freeze({ bad_args: 400, title_missing: 400, bad_parents: 400, bad_answer: 400, bad_model: 400, no_team: 404, no_member: 404, no_such_thing: 404, nothing_to_take: 404, what_missing: 400, over_missing: 400, over_itself: 400, no_such_right: 400, unknown_parent: 404, ask_unknown: 404, not_ready: 503, TASK_GROUPS_UNREAD: 503, failed: 500 });
+const STATUS = Object.freeze({ bad_args: 400, title_missing: 400, bad_parents: 400, bad_answer: 400, bad_model: 400, no_team: 404, no_member: 404, not_sent: 409, no_such_thing: 404, nothing_to_take: 404, what_missing: 400, over_missing: 400, over_itself: 400, no_such_right: 400, unknown_parent: 404, ask_unknown: 404, not_ready: 503, TASK_GROUPS_UNREAD: 503, failed: 500 });
 
-function registerTeamRoutes(app, { teams, asks, holds = () => null }) {
+function registerTeamRoutes(app, { teams, asks, holds = () => null, said = () => require('../server/team-said.js').current() }) {
   const ONLY = 'only the person makes or sets a team, on this instance\'s own page';
   const does = async (act, req, res) => {
     const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
     let r = null; try { r = await act(String((req.params && req.params.id) || ''), body, req); } catch (e) { console.warn(`[team] ${req.method} /api/teams failed (${(e && (e.code || (e.constructor && e.constructor.name))) || 'an error'})`); r = null; }
-    if (r && r.ok) return res.json(r);
+    if (r && r.ok) return r.send ? r.send(res) : res.json(r);
     const code = (r && r.code) || 'failed';
     res.status(STATUS[code] || 409).json({ ...r, ok: false, code, error: (r && r.why) || 'the server could not do that: nothing is known to be changed' });
   };
@@ -51,6 +54,15 @@ function registerTeamRoutes(app, { teams, asks, holds = () => null }) {
   app.post('/api/teams/:id/hold', person(async (id, b) => { const which = b.hold || b.member; if (b.on !== false || typeof which !== 'string' || !which) return { ok: false, code: 'bad_args', why: 'say which member goes on: nothing was changed' }; const H = holds(); if (!H) return { ok: false, code: 'not_ready', why: 'the hub is still starting: nothing was changed' };
     const r = await H.lift(id, which, { by: 'person' }); return r.ok ? { ok: true } : r.code === 'not_held' ? { ok: true, already: true } : { ok: false, code: r.code, why: 'it could not be written to the disk, so the hold stands: try again in a moment' }; }));
   app.get('/api/teams/:id', look((id) => teams.state(id)));
+  const talks = (does2) => async (...a) => { const s = said(); return s ? does2(s, ...a) : { ok: false, code: 'not_ready', why: 'the message groups are not up yet: ask again in a moment' }; }, q = (req) => ({ before: req.query.before, limit: req.query.limit });
+  app.get('/api/teams/:id/said', look(talks((s, team, _, req) => s.page({ team, key: typeof req.query.key === 'string' && req.query.key ? req.query.key : null, ...q(req), by: pressOfReq(req), press: req.query.press === '1' }))));
+  app.get('/api/teams/:id/picture', look(talks(async (s, team, _, req) => {
+    const line = Number(req.query.line), p = await s.picture({ team, key: String(req.query.key || ''), card: typeof req.query.card === 'string' && req.query.card ? req.query.card : null, line: Number.isSafeInteger(line) && line >= 0 ? line : null, n: Number(req.query.n) || 0, by: pressOfReq(req) });
+    if (!p || !/^image\/(png|jpeg|gif|webp)$/.test(p.mediaType)) return { ok: false, code: 'no_such_thing', why: 'that picture is not there any more' };
+    return { ok: true, send: (res) => { res.set({ 'Content-Type': p.mediaType, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' }); res.end(Buffer.from(p.data, 'base64')); } };
+  })));
+  app.get('/api/teams/:id/among', look(talks((s, team, _, req) => s.among({ team, ...q(req) }))));
+  app.post('/api/teams/:id/say', person(talks((s, team, b, req) => s.write({ team, to: b.to, text: b.text, pictures: b.pictures, by: pressOfReq(req) }))));
   app.get('/api/teams/:id/chart', look((id) => teams.chart(id)));
   app.get('/api/teams/:id/uses', look((id, _, req) => teams.uses(id, { member: req.query.member })));
   app.post('/api/teams/:id/uses', person((id, b) => teams.setUse(id, { member: b.member, act: b.act, ...(b.what === undefined ? {} : { what: b.what }) })));

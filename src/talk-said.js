@@ -1,0 +1,185 @@
+'use strict';
+// WHAT IS SAID BETWEEN THE PERSON AND ONE CONVERSATION (the owner, 2026-12-31: «focus在需求对话本身而不用看具体的执行过程»). PURE (CJS). A chat's cards → its turns, each with what the person typed in it, the last words that answer them, how much was done for it, and who began it.
+// It is a view of the chat's own cards and keeps nothing of its own. Read by the hub for a page (src/server/private-rooms.js) and by the page itself for what comes after it (src/lib/chat-said.js), so both say the same: `take` one card, `mend` one that changed.
+//
+// WHAT COUNTS. What the person typed, by the tree's one verdict (./private-room.js typedOn). Several messages of theirs into one running turn are answered once, by that turn's last words, which stand below them all. A turn that somebody else began becomes the person's from the first word they write into it.
+// A WORD THAT WAITS (typed while a turn runs, and held behind it) is no part of that turn: it stands by itself with what became of it (`apart`, its line's `state`, by the one table of src/queue-chips.js) until it is read. One that was read with the turn rode into it;
+// one that the turn ended before is run as a turn of its own, and there the list has no card for its beginning: the first card of the program's says so (`turnStart`), and the words that nothing answered yet begin it.
+// Everything else that a turn says last, where nobody asked for it, is told, not answered (`mine` false): the page folds it. A command, a tool, a thought, a message between agents, a notice is no part of it in any form: of what was done only the number of steps stays, and the card at which the whole of it begins.
+const { typedOn, endOf, endsBy, saysOn, textOf, HOOK_RE } = require('./private-room.js');
+const { QUEUE_CHIPS } = require('./queue-chips.js');
+
+/** what became of a held word that no turn has taken: these stand by themselves; one that was sent again or taken off the page stands nowhere */
+const GONE = new Set(['resent', 'dismissed']), APART = new Set(Object.keys(QUEUE_CHIPS).filter((s) => !GONE.has(s) && s !== 'steered' && s !== 'stopped'));
+const TURNS_KEPT = 400;   // so many turns a page holds: a talk of days stays small, for it has no card of what was done
+/** a card whose words say nothing to anybody (a program that is told something and has nothing to answer writes this line itself) */
+const EMPTY_RE = /^\s*(?:No response requested\.?|\(no content\))\s*$/i;
+
+/** `n`: how many cards of the chat's list stand before the first that is taken (its cards are counted, for a turn says where in that list it begins) */
+const empty = (n = 0) => ({ turns: [], open: false, shut: false, n });
+/** the newest turn that runs or ran: a word that waits is none */
+const last = (s) => { for (let i = s.turns.length - 1; i >= 0; i--) if (!s.turns[i].apart) return s.turns[i]; return null; };
+const turnOf = (c, at, mine, idx) => ({ id: c.id || `t${at}`, at, idx, mine, typed: [], said: null, was: null, until: null, steps: 0, tool: null, seen: at });
+/** what began it, for whoever looks at the whole of it: a message of another conversation (its name), a job, a timer … */
+const beganBy = (c) => (c.originKind === 'peer-message' ? { by: 'agent', name: c.peerFrom || '' } : c.originKind ? { by: c.originKind } : null);
+const isResult = (c) => Array.isArray(c.content) && c.content.some((b) => b && b.type === 'tool_result');
+
+function ends(s, at, how) { const t = s.open && last(s); if (t) { t.until = Math.max(t.seen, Math.min(at, Math.max(t.seen, at)) === at && at - t.seen < 1000 ? at : t.seen); if (how) t.stopped = true; if (!t.said && t.was) t.said = t.was; t.was = null; t.tool = null; delete t.mid; if (s.shut) t.shut = true; } s.open = s.shut = false; }
+/** the turn goes on after all (a limit was over, a summary was made): as it stood */
+function goesOn(s) { const t = s.open ? null : last(s); if (!t || t.stopped) return false; t.until = null; s.open = true; s.shut = !!t.shut; delete t.shut; return true; }
+/** the first of the words in it that came while it ran, and of which nobody said that it took them, up to its newest → its place | -1. The word that began it is none of these, but where it was typed `into` a turn that somebody else began */
+const lateIn = (t) => { const n = t && t.mine ? t.typed.length : 0, least = t && t.into ? 0 : 1; let i = n; while (i > least && t.typed[i - 1].rode) i--; return i < n ? i : -1; };
+/** …which begin the turn that a card of the program's opens at `at` */
+function parts(s, t, from, at) {
+  const l = t.typed.splice(from); ends(s, at); if (!t.said && t.was) t.said = t.was;
+  if (!t.typed.length) {   // (nobody of the person's began that turn: it went on as if nothing had been typed, and its last words are told, no answer)
+    s.turns.splice(s.turns.indexOf(t), 1); const its = last(s); if (its && !its.mine) { if (t.said) its.said = t.said; its.until = t.until; its.seen = t.seen; its.steps += t.steps; if (t.hands) its.hands = [...(its.hands || []), ...t.hands]; } }
+  const n = begins(s, { ...turnOf({ id: l[0].card }, l[0].at, true, l[0].idx), typed: l }); n.seen = at; return n;
+}
+function begins(s, t) { s.turns.push(t); if (s.turns.length > TURNS_KEPT) s.turns.shift(); s.open = true; s.shut = false; return t; }
+
+/** ONE MORE CARD of the chat, in its order → did anything of the talk change? */
+function take(s, c) {
+  s.n++; const at = Number(c && c.ts); if (!c || !Number.isFinite(at) || c.rewound) return false;
+  if (c.role === 'user') {
+    if (!c.content || isResult(c)) return false;
+    const typed = typedOn(c), st = c.queueState, rides = st !== null && c.turnStart !== true && (c.midTurn === true || c.turnStart === false);   // (null: it was held, and the wrapper says that it ran as a turn of its own)
+    if (typed && GONE.has(st)) return false;
+    if (typed && APART.has(st)) { const t = turnOf(c, at, true, s.n - 1); t.apart = true; t.typed.push({ at, card: c.id || null, ...typed, ...quoteOf(typed), ...(st === 'read' ? {} : { state: st }) }); s.turns.push(t); return true; }
+    if (typed) {
+      const was = last(s), held = st === null && c.turnStart !== true; if (held && was && was.held) goesOn(s);   // (held ones that are handed over together are one turn)
+      let t = s.open && was.mine && (rides || (held && was.held)) ? was : null; if (!t) { ends(s, at); t = begins(s, turnOf(c, at, true, s.n - 1)); if (held) t.held = true; if (rides) t.into = true; }   // (…what was done and told in it before that word is no part of the answer, and stands as what was told)
+      if (t.said) { t.was = t.said; (t.mid = t.mid || []).push(t.said); t.said = null; }   // (words that came before it do not answer it: they stay in sight while the turn runs, and give way to its last words; where nothing follows they are the turn's last all the same)
+      t.typed.push({ at, card: c.id || null, idx: s.n - 1, ...(rides && c.midTurn === true && st === undefined ? { rode: true } : {}), ...typed, ...quoteOf(typed) }); t.seen = at; s.shut = false; return true;
+    }
+    const how = endOf(c); if (how === 'no') return goesOn(s); if (how === 'words') { if (s.open && last(s).said) s.shut = true; return false; }
+    if (how === 'stopped') { const was = s.open; ends(s, at, true); return was; }
+    if (s.open && rides) return false; ends(s, at); const t = begins(s, turnOf(c, at, false, s.n - 1)), by = beganBy(c); if (by) t.by = by; return true;
+  }
+  if (c.role === 'system') { const b = Array.isArray(c.content) ? c.content[0] : null, t = s.open ? last(s) : null; if (!b || b.type !== 'artifact' || b.kind === 'code' || !t || !t.mine) return false; t.hands = [...(t.hands || []).filter((x) => x.key !== b.key), handOf(b)]; return true; }
+  if (c.role !== 'assistant' && c.role !== 'tool') return false;
+  if (c.turnStart === true) { const was = last(s), k = lateIn(was); if (was && was.held) goesOn(s); else if (k >= 0) parts(s, was, k, at); else ends(s, at); }   // (`held`: the word that waited stands in front of it, and this is its turn)
+  const t = s.open ? last(s) : begins(s, turnOf(c, at, false, s.n - 1)); t.seen = Math.max(t.seen, at); delete t.held;
+  if (c.role === 'tool') { t.steps++; t.tool = { name: c.toolName || '', card: c.id || null, at, done: isDone(c) }; answered(t, c); return true; }
+  return words(s, t, c);
+}
+/** …a file, a picture, a page: what a press on it needs (src/artifacts.js) */
+const HAND = ['type', 'key', 'host', 'path', 'name', 'title', 'kind', 'dk', 'url', 'pageId', 'designId'], handOf = (b) => Object.fromEntries(HAND.filter((k) => b[k] !== undefined).map((k) => [k, b[k]]));
+const isDone = (c) => !(c.status === 'pending' || c.toolStatus === 'pending' || c.toolStatus === 'running');
+function words(s, t, c) { if (s.shut || !(saysOn(c) || (c.status === 'streaming' && saysOn({ ...c, status: 'complete' })))) return false; const text = textOf(c); if (!text || EMPTY_RE.test(text)) return false; t.said = { at: Number(c.ts), card: c.id || null, text, ...(c.status === 'streaming' ? { writes: true } : {}) }; return true; }
+/** A QUESTION OF THE PROGRAM'S OWN (a tool of it that asks the person; an approval of a step is none) is said as whoever answered it said it: → [{ at, card, n, quote: the question, text: the answer }] | null. One that waits still, or ended without an answer, has no words yet: the page draws its card meanwhile (src/server/team-said.js asksOf).
+ *  The answers stand on the card, or, read from a file, in the words that the program was told with them */
+function answersOn(c) {
+  const p = c.permission || {}, b = (Array.isArray(c.content) && c.content[0]) || {}, qs = p.kind === 'user_input' ? p.questions : c.toolName === 'AskUserQuestion' && b.input ? b.input.questions : null; if (!Array.isArray(qs) || (p.kind && p.resolved !== 'allowed')) return null;
+  const given = p.selectedAnswers || p.answers || null, out = typeof b.output === 'string' ? b.output : '', at = Number(b.resultAt) || Number(c.ts);
+  const l = qs.map((q, n) => ({ at, card: c.id || null, n, quote: String((q && q.question) || ''), text: given ? wordsOf(given[q.question] !== undefined ? given[q.question] : given[q.id]) : toldOf(out, q && q.question) })).filter((x) => x.quote && x.text); return l.length ? l : null;
+}
+const wordsOf = (a) => (a && Array.isArray(a.answers) ? a.answers : [a]).flat().filter((x) => typeof x === 'string' && x.trim()).join(', ').trim();
+const toldOf = (out, q) => { const k = `"${q}"="`, i = q ? out.indexOf(k) : -1, m = i < 0 ? null : /^([\s\S]*?)"(?=[,.\s]|$)/.exec(out.slice(i + k.length)); return m ? m[1].trim() : ''; };
+/** …laid on the turn it was asked in → is it another word than before? */
+function answered(t, c) { const l = answersOn(c), was = (t.asked || []).filter((x) => x.card === c.id); if (!l || JSON.stringify(l) === JSON.stringify(was)) return false; t.asked = [...(t.asked || []).filter((x) => x.card !== c.id), ...l]; return true; }
+
+/** A CARD CHANGED (its words grew, its command ended): `c` as it is now → did anything of the talk change? */
+function mend(s, c) {
+  const t = last(s); if (!c || !t) return false; const now = c.role === 'tool' && answered(s.turns.filter((x) => !x.apart && x.at <= Number(c.ts)).pop() || t, c); if (t.tool && t.tool.card === c.id) { const is = isDone(c); if (is === t.tool.done) return now; t.tool.done = is; return true; }
+  if (c.role !== 'assistant') return now; const it = s.turns.find((x) => x.said && x.said.card === c.id); if (it) { const was = it.said.text, w = !!it.said.writes; const text = textOf(c); if (text) it.said = { ...it.said, text }; if (c.status !== 'streaming') delete it.said.writes; return was !== it.said.text || w !== !!it.said.writes; }
+  return s.open && Number(c.ts) >= t.at && !t.said ? words(s, t, c) : false;
+}
+/** WHAT A LIST THAT BEGINS IN THE MIDDLE HAS OF THE TURN THAT RAN THEN → [] | that turn, without its beginning, and the one that the person typed into it: its file has both whole */
+function headOf(s) { const i = s.turns.findIndex((t) => !t.apart), t = s.turns[i]; if (!t || t.by || (t.typed.length && !t.into)) return []; const n = t.typed.length ? null : s.turns.slice(i + 1).find((x) => !x.apart); return n && n.into ? [t, n] : [t]; }
+/** ONE TURN HAS TWO NAMES: in a chat's list that of its card, in its file that of its line (`l…`). Which of `list` is `t`? The one that has a line of the person's in common with it, or, where nobody of the person's began it, the same last words, at the same time (the two clocks are not one); of several the nearest → it | null */
+const TWIN_MS = 2 * 60e3, inFile = (t) => /^l\d/.test(t.id);
+function twinOf(list, t) {
+  const words = (x) => (x.typed.length ? x.typed : x.said ? [x.said] : []), far = (x) => Math.min(Infinity, ...words(x).flatMap((a) => words(t).filter((b) => a.text === b.text).map((b) => Math.abs(a.at - b.at))));
+  return list.filter((x) => x.mine === t.mine && !x.report === !t.report).map((x) => [x, far(x)]).filter(([, d]) => d < TWIN_MS).sort((a, b) => a[1] - b[1]).map(([x]) => x)[0] || null;
+}
+/** …and `t` as it stands in place of the file's own, `its`: a turn that was typed `into` one of the person's begins with what the file alone has, the lines before it. Everything else is the list's, which is the newer. (Where somebody else began the turn, the file's begins with that very line and has nothing more) */
+function joined(its, t) {
+  if (!its || !t.into || !t.typed.length || !inFile(its)) return t; const far = its.typed.map((x) => (x.text === t.typed[0].text ? Math.abs(x.at - t.typed[0].at) : Infinity)), i = far.indexOf(Math.min(...far));
+  return i > 0 ? { ...t, id: its.id, at: its.at, line: its.line, typed: [...its.typed.slice(0, i), ...t.typed] } : t;
+}
+/** THE TURN IS OVER, by the hub's word */
+function over(s, at) { if (!s.open) return false; ends(s, at); return true; }
+/** words that begin with a quote of what somebody said (a press on a message among the members puts it there) → { quote, text } | {} */
+function quoteOf({ text, quote }) { const m = !quote && /^((?:> ?.*\n)+)\n([\s\S]+)$/.exec(text || ''); return m ? { quote: m[1].replace(/^> ?/gm, '').trim(), text: m[2].trim() } : {}; }
+/** a whole list at once */
+function of(cards, from = 0) { const s = empty(from); for (const c of cards || []) take(s, c); return s; }
+
+/** THE SAME OF A FILE, by its map of turns (src/transcript-service.js fullTurnmap with `talk`: a row for each card in a person's place) → its turns, the newest first, between `since` and `before`: [{ line, at, mine, typed: [the lines of what the person may have typed], until, ends: [the lines at which its words may end, in the order they are looked for], stopped? }].
+ *  The rules are take's own. `total`: the file's lines */
+function turnsIn(rows, { total, since = 0, before = Infinity } = {}) {
+  const out = []; let open = null; const end = (r, how) => { if (open) { open.ends.push(r ? r.line : total); open.until = r ? Number(r.ts) || open.at : Infinity; if (how) open.stopped = true; } open = null; };
+  const begin = (r, mine) => out.push(open = { line: r.line, at: Number(r.ts) || 0, mine, typed: mine ? [r.line] : [], until: Infinity, ends: [] });
+  for (const r of rows || []) {
+    const how = r.note || (r.other === 'notification' && HOOK_RE.test(r.preview || '')) ? 'words' : r.isCompact ? 'no' : r.other ? endsBy(r.other) : 'typed';
+    if (how === 'typed') { if (open && open.mine && r.mid) { open.typed.push(r.line); open.ends = []; } else { end(r); begin(r, true); } }
+    else if (how === 'words') { if (open) open.ends.push(r.line); } else if (how === 'stopped') end(r, true); else if (how !== 'no' && !(open && r.mid)) { end(r); begin(r, false); }
+  }
+  end(null); return out.filter((t) => t.at >= since && t.at < before).reverse();
+}
+/** ONE MESSAGE TO SEVERAL stands in the chat of each of them. `sends`: those this hub knows ([{ id, at, text, to, off }], the newest it sent), and what a page finds by itself: the same words at the same time in two chats of the team → the turns, each such line with its `talk` */
+const SAME_MS = 20e3, SENT_MS = 30 * 60e3, SENT_FOR_MS = 10 * 60e3;   // …and how much later than it was sent such a line may stand: whoever is stopped is started first
+/** …what of `sends` stands in no chat yet, of the last minutes: it was sent, and whoever it went to is started, or has not written it down */
+const onItsWay = (turns, sends, now) => { const there = new Set(turns.flatMap((t) => t.typed.map((x) => x.talk && x.talk.id))); return sends.filter((s) => s.to.length && !there.has(s.id) && now - s.at < SENT_FOR_MS); };
+const bare = (text) => quoteOf({ text }).text || text;
+function withSends(turns, sends = []) {
+  const lines = []; for (const t of turns) if (t.mine) for (const x of t.typed) { delete x.talk; lines.push([x, t.who]); }
+  // (the newest first, and of each of them one line for one message: the same words may be sent again)
+  for (const s of [...sends].sort((a, b) => b.at - a.at)) for (const who of s.to) { const l = lines.filter(([x, w]) => w === who && !x.talk && x.text === bare(s.text) && x.at >= s.at - 2e3 && x.at < s.at + SENT_MS).sort((a, b) => a[0].at - b[0].at)[0]; if (l) l[0].talk = { id: s.id, to: s.to, off: s.off || [] }; }
+  const by = new Map(); for (const [x, who] of lines) if (!x.talk && x.text) { const l = by.get(x.text); if (l) l.push([x, who]); else by.set(x.text, [[x, who]]); }
+  for (const l of by.values()) { l.sort((a, b) => a[0].at - b[0].at); for (let i = 0; i < l.length;) { const same = []; for (const y of l.slice(i)) if (y[0].at - l[i][0].at < SAME_MS && !same.some((z) => z[1] === y[1])) same.push(y); else break; if (same.length > 1) { const talk = { id: `${l[i][0].at.toString(36)}`, to: same.map((y) => y[1]), off: [] }; for (const y of same) y[0].talk = talk; } i += same.length; } }
+  return turns;
+}
+
+/** WHAT ONE OF THEM TOLD THE PERSON BY ITSELF (`vibespace-team report user`): a line of its own small group, in the form of a turn of nobody's asking */
+const reportOf = (r) => ({ id: `r:${r.id}`, at: Number(r.at), mine: false, report: true, typed: [], said: { at: Number(r.at), card: null, text: r.text || '' }, until: Number(r.at), steps: 0, ...(r.clearedAt ? { cleared: true } : {}), ...(r.raw && Array.isArray(r.raw.filePaths) && r.raw.filePaths.length ? { hands: r.raw.filePaths.map((p) => ({ type: 'artifact', key: `${r.raw.host || ''}:${p}`, host: r.raw.host || '', path: p, name: String(p).split('/').pop() })) } : {}) });
+
+/** THE LINES OF THE TALK, the oldest first, from the turns of whoever is in it (`who`: whose; one conversation, or a whole team) and what they ask the person (`asks`: [{ id, at, open }]):
+ *  { k: 'typed', id, at, turn, line, to? }, an answer of theirs to a question of the program's own too · { k: 'answer', id, at, turn, said?: words on the way, of a turn that runs } · { k: 'answers', id, at, of, items: [turn, …] } who answers a message that went to several, in one, in the order it was written to them (`one`: the talk is of one of them alone, and shows its own answer) · `sent`: messages that stand in no chat yet (onItsWay) · `posts`: what was said between them and the team in its room (src/server/team-said.js postsOf) · { k: 'ask', id, at, ask }, but for one whose answer stands here and carries it ·
+ *  { k: 'told', id, at, items: [{ id, at, text, turn }] } what was told unasked between two of the others, in one */
+function linesOf(turns, asks = [], { one = false, posts = [], sent = [] } = {}) {
+  const all = [], several = new Map(), reports = (turns || []).filter((t) => t.report), its = new Map();   // the message to several → its line of answers · a report to the person → the turn it was made in
+  for (const r of reports) { const t = turns.find((x) => !x.report && !x.apart && x.who === r.who && x.at <= r.at && (x.until === null || r.at <= x.until + 1e3)); if (t) { const l = its.get(t); if (l) l.push(r); else its.set(t, [r]); } }
+  const twice = new Set([...its].flatMap(([t, l]) => (t.mine ? (t.said ? l : []) : [t])));   // (in a turn of the person's the answer says it, in any other the report does: the same thing is not said twice)
+  for (const t of turns || []) {
+    if (twice.has(t)) continue; for (const x of t.asked || []) all.push({ k: 'typed', id: `d:${x.card}:${x.n}`, at: x.at, turn: t, line: x });   // (their answer, under the question)
+    if (!t.mine && t.asked && t.said && t.said.at >= t.asked[t.asked.length - 1].at) { all.push({ k: 'answer', id: `a:${t.id}`, at: t.said.at, turn: t }); continue; }   // (…and what is said behind it is said to them, whoever began the turn)
+    if (!t.mine) { if (t.said) all.push({ k: 'told', at: t.said.at, item: { id: t.said.card || t.id, at: t.said.at, text: t.said.text, turn: t } }); continue; }
+    let many = null;
+    for (const [i, x] of t.typed.entries()) {
+      const k = !one && x.talk && x.talk.to.length > 1 ? x.talk.id : null; many = k; if (k && several.has(k)) continue;
+      all.push({ k: 'typed', id: k ? `m:${k}` : x.card || `${t.id}:${i}`, at: x.at, turn: t, line: x, ...(x.talk ? { to: x.talk.to } : {}) }); if (k) { const a = { k: 'answers', id: `n:${k}`, at: x.at, of: x.talk, items: [] }; several.set(k, a); all.push(a); }
+    }
+    for (const w of t.mid || []) all.push({ k: 'answer', id: `w:${w.card || w.at}`, at: w.at, turn: t, said: w });
+    if (many) { several.get(many).items.push(t); continue; }   // (whatever they are asked last is what their last words answer)
+    if (t.said || t.until !== null) all.push({ k: 'answer', id: `a:${t.id}`, at: t.said ? Math.max(t.said.at, t.typed[t.typed.length - 1].at) : t.until, turn: t });
+  }
+  for (const p of posts) all.push(p.who ? { k: 'answer', id: `g:${p.id}`, at: p.at, turn: { id: `g:${p.id}`, at: p.at, who: p.who, mine: true, typed: [], said: { at: p.at, card: null, text: p.text }, until: null, steps: 0 } } : { k: 'typed', id: `g:${p.id}`, at: p.at, turn: { who: null }, line: { at: p.at, text: p.text }, to: p.to });
+  for (const s of sent) { const q = quoteOf({ text: s.text }), many = s.to.length > 1; all.push({ k: 'typed', id: `m:${s.id}`, at: s.at, turn: { who: many ? null : s.to[0] }, line: { at: s.at, text: s.text, ...q, sent: true }, to: s.to }); if (many) all.push({ k: 'answers', id: `n:${s.id}`, at: s.at, of: { id: s.id, to: s.to, off: s.off || [] }, items: [] }); }
+  for (const a of several.values()) a.items.sort((x, y) => a.of.to.indexOf(x.who) - a.of.to.indexOf(y.who));
+  const here = new Set(all.filter((x) => x.k === 'typed' && x.line.ask).map((x) => x.line.ask));
+  for (const a of asks) if (a.open || !here.has(a.id)) all.push({ k: 'ask', id: `q:${a.id}`, at: a.at, ask: a });
+  const sorted = all.map((x, i) => [x, i]).sort((a, b) => a[0].at - b[0].at || a[1] - b[1]).map(([x]) => x), out = [];
+  for (const x of sorted) { if (x.k !== 'told') { out.push(x); continue; } const p = out[out.length - 1]; if (p && p.k === 'told') { p.items.push(x.item); p.at = x.item.at; } else out.push({ k: 'told', id: `p:${x.item.id}`, at: x.at, items: [x.item] }); }
+  return out;
+}
+/** the first line of some words, bare, for a fold's one line */
+const firstLine = (text, most = 120) => { const l = String(text || '').split('\n').map((x) => x.replace(/^[\s>#*+-]+|[*_`]{1,3}/g, '').trim()).find(Boolean) || ''; return l.length > most ? `${l.slice(0, most - 1)}…` : l; };
+
+/** ALL THAT A STEP WOULD DO, as text, for whoever is asked to allow it: the command, the file with what goes and what comes, the plan, else each thing that the tool is handed by its name. Nothing is cut: a yes is a yes to all of it */
+function requestOf(p) {
+  const i = (p && p.input) || {}, s = (v) => (typeof v === 'string' ? v : JSON.stringify(v, null, 2)), rows = (o, not = []) => Object.entries(o).filter(([k, v]) => !not.includes(k) && v !== undefined && v !== null && v !== '').map(([k, v]) => `${k}: ${s(v)}`), signed = (sign, v) => s(v).split('\n').map((l) => `${sign} ${l}`).join('\n');
+  const change = (e) => [e.old_string ? signed('-', e.old_string) : '', e.new_string ? signed('+', e.new_string) : '', ...rows(e, ['old_string', 'new_string'])].filter(Boolean).join('\n'), join = (...l) => l.flat().filter(Boolean).join('\n');
+  if (i.command) return join(Array.isArray(i.command) ? i.command.join(' ') : s(i.command), rows(i, ['command'])); if (typeof i.plan === 'string') return join(i.plan, rows(i, ['plan'])); if (typeof i.patch === 'string' && i.patch) { const there = (l) => Array.isArray(l) && l.every((f) => typeof f === 'string' && i.patch.includes(f)), of = { files: i.files, file_path: [i.file_path], changes: Array.isArray(i.changes) && i.changes.map((c) => c && c.path) }; return join(i.patch, rows(i, ['patch', ...Object.keys(of).filter((k) => there(of[k]))])); }   // (which files is left out only where the patch itself names them)
+  const at = i.file_path || i.notebook_path; if (at && (i.old_string !== undefined || i.new_string !== undefined)) { const { old_string, new_string, ...rest } = i; return join(at, change({ old_string, new_string }), rows(rest, ['file_path', 'notebook_path'])); }
+  if (at && Array.isArray(i.edits)) return join(at, i.edits.map((e) => change(e || {})), rows(i, ['file_path', 'notebook_path', 'edits'])); if (at && typeof i.content === 'string') return join(at, signed('+', i.content), rows(i, ['file_path', 'notebook_path', 'content'])); return rows(i).join('\n');
+}
+
+/** WHAT GOES ON NOW, at the talk's foot → { does: 'writes' | 'runs' a command | 'works': any other step, as reading or changing a file | 'helpers' | 'thinks' | 'you' | 'rests', since }. `works`: does a turn run, by the hub's word · `asks`: the open questions to the person · `waits`: since when that turn stands still for them (an approval, a question of the program's own) */
+function nowOf(s, { works, asks = [], waits = 0 } = {}) {
+  const t = last(s), need = asks.filter((a) => a.open); if (works && waits) return { does: 'you', since: waits, at: waits }; if (!works) return need.length ? { does: 'you', since: need[need.length - 1].at } : { does: 'rests', since: t ? t.until || t.seen : null };
+  if (!t) return { does: 'thinks', since: null }; const since = t.at; if (t.said && t.said.writes) return { does: 'writes', since, at: t.said.at };
+  if (t.tool && !t.tool.done) return { does: /^(Agent|Task|Workflow|spawn_agent|wait)$/i.test(t.tool.name) ? 'helpers' : /^(Bash|BashOutput|Terminal)$/.test(t.tool.name) ? 'runs' : 'works', since, at: t.tool.at }; return { does: 'thinks', since, at: t.seen };
+}
+
+module.exports = { TURNS_KEPT, empty, take, mend, over, of, quoteOf, headOf, twinOf, joined, inFile, turnsIn, withSends, onItsWay, reportOf, linesOf, firstLine, requestOf, nowOf };

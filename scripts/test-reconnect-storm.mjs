@@ -155,7 +155,7 @@ if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
 const N = 19, N_HIDDEN = 14, N_VISIBLE = 5;
 const FIXTURE_MB = Number(process.env.VS_STORM_FIXTURE_MB || 6);
 const APPEND_KB = Number(process.env.VS_STORM_APPEND_KB ?? 64);
-const CONTROL_MARKER = 'if (q && this._suspended && !this._readOnly && !this._disposed) {';
+const CONTROL_MARKER = 'if (q && this._offShow && !this._readOnly && !this._disposed) {';
 const CONTROL_SEQ_MARKER = "if (!this._seqPoisoned && this._serverOpSeq != null && typeof this._lastSeq === 'number' && this._seqEpoch) {"; // chunk D: the control never resumes by seq (perf r1: the poisoned-watermark guard is part of the line)
 const LAG_LIMIT = 4 * 1048576; // src/op-seq.js LAGGED_LIMIT_BYTES (the production default — no knob)
 let passed = 0, failed = 0;

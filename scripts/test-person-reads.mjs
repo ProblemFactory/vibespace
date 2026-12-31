@@ -135,6 +135,7 @@ const OTHERWISE = {
   '/api/channels/api/proposals/:id/parts/:n': { look: 'a picture: an <img> asks by GET; it goes by the second form, which lets by what carries neither header' },
   '/api/channels/reach-requests/:id': { look: 'the request card: shipped with the second form' },
   '/api/folder-answer': { look: 'what the person answered about a folder, on the page of its conversation: made with the second form (row B-d4c0)' },
+  '/api/teams/:id/said': { look: 'what is said in a team, on its page: made with the second form (row B-5418), as the six looks below' }, '/api/teams/:id/among': { look: 'the same: what the members say to each other' }, '/api/teams/:id/picture': { look: 'a picture in it: an <img> asks by GET' },
   ...Object.fromEntries(['leaders', 'places', ':id', ':id/chart', ':id/uses', ':id/told'].map((p) => [`/api/teams/${p}`, { look: 'a look of a team\'s page: the six were made with the second form' }])),
 };
 const { readKeyOf } = await import('../src/lib/shared-gets.js');

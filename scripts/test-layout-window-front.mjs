@@ -43,7 +43,7 @@ part('③ AN AGENT\'S LIVE VIEW ON A PHONE NOBODY TOUCHES');
   const method = (rel, name, names, edit = (x) => x) => new Function(...Object.keys(names), `return ({ ${edit(text(rel, `\n  ${name}(`, '\n  }\n'))} }).${name}`)(...Object.values(names));
   const phone = async (edit) => {
     const W = pair(), { A, B } = W, app = A.app, wm = app.wm; app.isMobile = true; wm.activeWindowId = 'x-1'; wm.focusWindow = (id) => { wm.activeWindowId = id; }; const host = A.wins.get('x-1'), views = [];
-    wm._app = app;
+    wm._app = app; wm._whoSits = (id) => id;   // (no frame here has a seat)
     const openBrowserLive = (a, o) => { const w = A.open(o.syncId, { type: 'browser-live', _browserLive: { state: () => ({ sessionId: o.sessionId, connected: true }), reconnect() { } } }); LF.bornByItself(a, w); A.lm.onWindowCreated(w); wm.focusWindow(w.id); views.push(w); return w; };
     wm.revealWindow = method('src/lib/window.js', 'revealWindow', { becomesPersons: LF.becomesPersons, revealDesktop: VV.revealDesktop, STAGE_ID: '__stage__', stageWindowKind: SR.stageWindowKind, revealTab: CL.revealTab, showToast() { }, t: (x) => x, windowTitle: WT.windowTitle });
     app.goToWinId = method('src/lib/app.js', 'goToWinId', { lateFocus() { } }, edit);

@@ -349,7 +349,7 @@ await section('§1b THE DOOR — the real resumeSession → createSession over t
   const W = world({ records: { 'desk-w': [], 'desk-p': [named(5), named(6)], 'desk-r': [] }, active: 'desk-w', extra: {
     _hideWelcome() {}, _buildTitleMeta: () => ({}), _hostLabel: () => '', _getBackendSessionDefaults: () => ({}), _closeSidebarOnMobile() {},
   } });
-  for (const k of ['resumeSession', 'createSession', '_windowPending', '_placeCarried', '_reopenWin', '_reopenedAs', '_attachInRow', '_closeSecondView', '_markResume', '_closeFenced', '_fenceSays', '_winIs', '_pendingResumeWin']) if (proto[k]) W.app[k] = proto[k].bind(W.app);   // stale-pins: kept — _closeSecondView lives in src/lib/session-lifecycle.js (this copies SessionLifecycle's methods); only src/lib/user-todos-actions.js lost the token (the manager design's piece 4)
+  for (const k of ['resumeSession', 'createSession', '_windowPending', '_seatAgain', '_placeCarried', '_reopenWin', '_reopenedAs', '_attachInRow', '_closeSecondView', '_markResume', '_closeFenced', '_fenceSays', '_winIs', '_pendingResumeWin']) if (proto[k]) W.app[k] = proto[k].bind(W.app);   // stale-pins: kept — _closeSecondView lives in src/lib/session-lifecycle.js (this copies SessionLifecycle's methods); only src/lib/user-todos-actions.js lost the token (the manager design's piece 4)
   W.app.ws.request = (msg) => { requests.push(msg); return () => {}; };
   W.app.sidebar.getSessionConfig = () => ({}); W.app.sidebar._getSessionTasks = () => [];
   W.app.resumeSession(CID(6), CWD(6), NAMES[6], { backend: 'claude', backendSessionId: CID(6), winBounds: { gridBounds: GB(6), desktopId: 'desk-p', winId: 'win-old-6' } });
@@ -1815,7 +1815,7 @@ await section('§A2 (record 4332\'s follow — also cured): A FORK\'s REFUSED CR
       _hideWelcome() {}, _buildTitleMeta: () => ({}), _hostLabel: () => '', _getBackendSessionDefaults: () => ({}), _closeSidebarOnMobile() {},
       _viewIntoWindow: (w, o) => viewed.push([w.id, o && o.backendSessionId]),
     } });
-    for (const k of ['createSession', '_windowPending', '_placeCarried', '_reopenWin', '_reopenedAs', '_attachInRow', '_closeSecondView', '_markResume', '_closeFenced', '_fenceSays', '_winIs', '_pendingResumeWin']) if (proto[k]) W.app[k] = proto[k].bind(W.app);
+    for (const k of ['createSession', '_windowPending', '_seatAgain', '_placeCarried', '_reopenWin', '_reopenedAs', '_attachInRow', '_closeSecondView', '_markResume', '_closeFenced', '_fenceSays', '_winIs', '_pendingResumeWin']) if (proto[k]) W.app[k] = proto[k].bind(W.app);
     W.app.ws.request = (msg, h) => { req = msg; answer = h; return () => {}; };
     W.app.sidebar.getSessionConfig = () => ({}); W.app.sidebar._getSessionTasks = () => [];
     W.app.createSession({ cwd: CWD(4), name: 'Fork of ' + NAMES[4], resumeId: CID(4), backendSessionId: CID(4), backend: 'codex', mode: 'chat', fork: true });
@@ -1938,7 +1938,7 @@ await section('§A4 (主开发 r15104 (b)): A THREAD A TERMINAL LET GO IS NO NAM
   const press = (Dm, live = term) => {
     const requests = [], shown = [];
     const W = world({ records: { 'desk-w': [], 'desk-p': [row()], 'desk-r': [] }, active: 'desk-w', Dm, extra: { _hideWelcome() {}, _buildTitleMeta: () => ({}), _hostLabel: () => '', _getBackendSessionDefaults: () => ({}), _closeSidebarOnMobile() {} } });
-    for (const k of ['resumeSession', 'createSession', '_windowPending', '_placeCarried', '_reopenWin', '_reopenedAs', '_attachInRow', '_closeSecondView', '_markResume', '_closeFenced', '_fenceSays', '_winIs', '_pendingResumeWin']) if (proto[k]) W.app[k] = proto[k].bind(W.app);   // stale-pins: kept — session-lifecycle's own methods, as §1b's
+    for (const k of ['resumeSession', 'createSession', '_windowPending', '_seatAgain', '_placeCarried', '_reopenWin', '_reopenedAs', '_attachInRow', '_closeSecondView', '_markResume', '_closeFenced', '_fenceSays', '_winIs', '_pendingResumeWin']) if (proto[k]) W.app[k] = proto[k].bind(W.app);   // stale-pins: kept — session-lifecycle's own methods, as §1b's
     W.app.ws.request = (msg) => { requests.push(msg); return () => {}; };
     W.dm.revealHeld = (id, desk) => { shown.push([id, desk]); return true; };
     Object.assign(W.app.sidebar, { getSessionConfig: () => ({}), _getSessionTasks: () => [], _webuiSessions: [live],

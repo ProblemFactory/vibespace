@@ -2110,8 +2110,8 @@ class WindowManager {
    *  ask the same question does not ask again. Returns true when the window closed. */
   requestClose(id, opts = {}) {
     const win = this.windows.get(id); if (!win) return false;
-    if (win._seat && win._tabChain?.tabs[0] === id && !opts.asked) return this.requestCloseGroup(id);   // (a frame with a seat is closed in one way, from every door: whoever sits in it is put away, ./tab-group.js)
     if (this._app?._closeFenced?.(id, 'requestClose')) return false; // THE FENCE's dynamic half (lane phone-resume-keeps-layout r4 N5): a window in a resume's turn — refused, said
+    if (win._seat && win._tabChain?.tabs[0] === id && !opts.asked) return this.requestCloseGroup(id);   // (a frame with a seat is closed in one way, from every door: whoever sits in it is put away, ./tab-group.js)
     if (typeof win.onCloseRequest === 'function') {
       let go = true;
       try { go = win.onCloseRequest(opts) !== false; } catch (e) { console.warn('[window] onCloseRequest threw — closing', e); }

@@ -56,7 +56,7 @@
 // standing line under the composer (a1 W1). An AGENT GROUP (the same window
 // type, `adapterId` = the group namespace) is drawn by `openGroupWindow`
 // below: its composer sends as You, @name wakes.
-import { fetchJson, showToast, showContextMenu, showImageOverlay, showInputDialog, copyText, markTyped } from './utils.js';
+import { fetchJson, isTouchDevice, showToast, showContextMenu, showImageOverlay, showInputDialog, copyText, markTyped } from './utils.js';
 import { t, deviceLocale } from './i18n.js';
 import { stampAt as when, dateOf } from './page-time.js'; // lane ui-language: the ONE formatter of a time a person reads
 import { maskedNoteOf } from './foryou-links.js'; // lane mask-value-shape: a link a belt masked inside says so (THE note, one rule with For you)
@@ -2429,7 +2429,7 @@ export function openGroupWindow(app, winInfo, groupId, { bar, list, foot }, room
         if (!imeOwnsKey(e) && (e.key === 'Enter' || e.key === 'Tab')) { e.preventDefault(); pick(sel); return; }
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePop(); return; }
       }
-      if ((e.ctrlKey || e.metaKey) && enterSubmits(e)) { e.preventDefault(); sendBtn.click(); }
+      if ((e.ctrlKey || e.metaKey || (room && !e.shiftKey && !isTouchDevice() && app.settings?.get?.('chat.enterSends') !== false)) && enterSubmits(e)) { e.preventDefault(); sendBtn.click(); }   // (in a team's window by the chat's own setting: there one box is beside the other)
     });
     sendBtn.onclick = async () => {
       const text = ta.value.trim();

@@ -8,7 +8,7 @@ import { showConfirmDialog, showToast } from './utils.js';
 import { track } from './telemetry-client.js';
 import { sameConversation, liveIdOf } from '../task-membership.js';
 import { blocksOf, doesNow, isMaking, isTeam, lineOf, turnOf } from './team-model.js';
-import { newsOf, roomsOf } from './team-rooms.js';
+import { newsOf, oneTalk, roomsOf } from './team-rooms.js';
 
 const foldKey = (id) => 'team:' + id;
 /** a row by the name the list highlights it by (sidebar.js highlightSession) */
@@ -60,7 +60,7 @@ export function installSidebarTeam(Sidebar) {
     if (lead) head.appendChild(chip('badge-team-lead', tr('Lead'), tr('It opens, directs and ends the members of this team'))); head.appendChild(div('session-card-sub team-name', tr('Team: {team}', { team: team.title }))); lines?.appendChild(head);
     const row = div('team-row'), fold = button('team-fold', '', () => this._teamFold(team.id, !open)), marks = {}, mark = (cls, words, tip, press = null) => { const had = marks[cls]; if (!words) { had?.remove(); delete marks[cls]; } else if (!had) { const made = marks[cls] = press ? button(`session-card-badge ${cls}`, words, press) : chip(cls, words, tip); made.dataset.tip = tip; if (press) made.setAttribute('aria-label', tip); fold.after(made); } else { if (had.textContent !== words) had.textContent = words; if (had.dataset.tip !== tip) { had.dataset.tip = tip; if (press) had.setAttribute('aria-label', tip); } } };
     // THE NUMBER IS A PRESS OF ITS OWN: into the first room that has something new, whatever a press on a card does by the person's settings
-    const toNews = () => { const r = roomsOf(this._teamTalks() || {}, team).rooms.find((x) => x.news && !x.away); this.app.openTeamTalk?.(team.id, { room: r ? r.id : 'all' }); };
+    const toNews = () => { const r = oneTalk(roomsOf(this._teamTalks() || {}, team)).rooms.find((x) => x.news && !x.away); this.app.openTeamTalk?.(team.id, { room: r ? r.id : 'all' }); };
     el._teamNow = () => {
       const line = this._teamLine([...members, ...hidden]), of = !line.n ? tr('No members yet') : line.busy ? tr('Members: {n}, at work: {m}', { n: line.n, m: line.busy }) : tr('Members: {n}', { n: line.n }), words = hidden.length ? `${of} · ${tr('hidden by the filter: {n}', { n: hidden.length })}` : of, told = newsOf(roomsOf(this._teamTalks() || {}, team));
       if (fold.textContent !== words) fold.textContent = words; mark('badge-team-waits', !open && line.waits ? tr('waits for you') : '', tr('Members that wait for you: {n}', { n: line.waits })); mark('badge-team-news', told ? String(told) : '', tr('New lines in the team’s talk: {n}', { n: told }), toNews);

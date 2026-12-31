@@ -2412,6 +2412,13 @@ function create({
     const leads = leadNow(team) === by, rows = ROOM.readable(all(), team, { by, leads, here: t.members });
     return { ok: true, team, leads, rooms: rows.filter((r) => r.spans.length).map(({ group: g, what, of, spans }) => { const to = spans[spans.length - 1][1]; return { id: g.id, what, of, name: of ? displayName(g, of) : g.name, members: g.members.map((m) => displayName(g, m.member)), archived: !!g.archivedAt || to < Infinity, last: Math.min(Number(g.lastAt) || g.createdAt, to), spans }; }) };
   }
+  /** …AND FOR THE PERSON'S PAGE (./team-said.js): { ones: each member's own talk with the person, the lead's first, among: the rooms in which they speak to each other, each with the times in which it is the team's, here: who came when } | null: no such team, or nobody can say */
+  function talksOf(team) {
+    const t = (teamsNow() || []).find((x) => x.id === team); if (!t) return null; const lead = leadNow(team), rows = ROOM.readable(all(), team, { by: lead, leads: true, here: t.members }), keyOf = (cid, g) => memberKey(cid) || `${(g && g.backend) || 'claude'}:${cid}`;
+    const ones = rows.filter((r) => r.what === 'user').map(({ group: g, of }) => ({ id: g.id, key: keyOf(of, g), cid: of, backend: g.backend || 'claude', lead: of === lead, archived: !!g.archivedAt })).sort((a, b) => b.lead - a.lead);
+    const among = rows.filter((r) => r.what !== 'user' && r.spans.length).map(({ group: g, what, spans }) => ({ id: g.id, what, name: g.name, members: g.members.map((m) => m.member), keys: Object.fromEntries(g.members.map((m) => [m.member, keyOf(m.member)])), lastAt: Number(g.lastAt) || 0, createdAt: Number(g.createdAt) || 0, createdBy: g.createdBy || null, spans }));
+    const room = ROOM.roomOf(all(), team); return { ones, among, here: room ? room.members.map((m) => ({ cid: m.member, key: keyOf(m.member), at: Number(m.joinedAt) || 0 })) : [] };
+  }
   /** …one page of such a room, the oldest first, as many lines as `most` characters hold (the talk with the person alone stands in a chat: src/server/private-rooms.js pageFor). Whoever is in it has read what it was shown, as with `read`; whoever leads and is not in it moves no mark of anybody's, and is shown
    *  a message that was taken back as a newcomer is → { ok, room, records, more, next: what the page before is asked `before` } */
   async function roomPage({ by, room, before = null, limit = 50, most = Infinity } = {}) {
@@ -3246,6 +3253,7 @@ function create({
     aloneList: ['refused', 'sync', 'where the members of teams report to the person alone — an empty list would read as «nothing was said»'],
     aloneAt: ['refused', 'sync', 'whose small room it is — null would read as «it is none»'],
     roomsFor: ['refused', 'sync', 'what a team’s conversation may read back — a short list would read as «nothing was said»'],
+    talksOf: ['refused', 'sync', 'the talks of a team for the person’s page — a short list would read as «nothing was said»'],
     roomPage: ['refused', 'async', 'a page of a team’s room — «no such room» over a list nobody read'],
     listFor: ['refused', 'sync', 'an agent’s groups — an empty list would read as «you are in no group»'],
     markRead: ['refused', 'async', 'a read mark: a groups.json write'],
@@ -3296,7 +3304,7 @@ function create({
     onConversationEnded, onConversationRevived, conversationMoved, standsAs, sweepEnded, settleRooms, endedOf, endedRefusal,
     fateAt,
     readWaiting, waitingReads: () => waitReads,   // lane queued-is-not-woke laws 2 + 3, shape C: the reading (src/server/wait-watch.js)
-    list, aloneList, aloneAt, listFor, markRead, liveRoster, pacerFor, noteRoster, get: (id) => { const g = getGroup(id); return g ? view(g, null) : null; }, resolveGroup, resolveMember, resolveTarget, reach,
+    list, aloneList, aloneAt, listFor, markRead, liveRoster, pacerFor, noteRoster, talksOf, get: (id) => { const g = getGroup(id); return g ? view(g, null) : null; }, resolveGroup, resolveMember, resolveTarget, reach,
     sharesGroup, dispatchLedger,   // lane worker-dispatch verify r1 ④ / ②
     create: createGroup, invite, leave: (o) => remove({ ...o, kick: false }), kick: (o) => remove({ ...o, kick: true }),
     rename: renameGroup, archive: archiveGroup, setPerson, setNotify, post, report, sendToAgent, findPair, findOrCreatePair, wake: wakeOrPark, readPage, logsReady, roomsFor, roomPage, takeBack, ownUnread, takenBackWhole, talkIn, clearMessages, clearedCopies, clearedCopiesAsync,

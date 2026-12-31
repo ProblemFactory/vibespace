@@ -85,7 +85,7 @@ export function openTeam(app, id, { syncId, tab, room = null, laid = false, come
   const guest = takes && typeof takes === 'object' && app.wm.windows.get(takes.id) === takes ? takes : null, key = typeof takes === 'string' ? takes : null;
   const sidebar = app.sidebar, had = windowIs(app, id); if (!had && !syncId && !laid && !comes) { const asked = arguments[2]; if (goesFar(app, id, () => openTeam(app, id, asked))) return null; }
   if (had) {
-    if (comes) { const c = had._tabChain; if (c && c.tabs[0] !== had.id) app.wm._detachFromChain(c, had.id); if (had.isMinimized) app.wm.restore(had.id); had._teamTalk.go(room, { comes }); had._teamTab('talk'); return had; }   // (it comes to the front with whoever comes)
+    if (comes) { const c = had._tabChain; if (c && c.tabs[0] !== had.id) app.wm._detachFromChain(c, had.id); if (had.isMinimized) { app.wm.witnessGeometry(had.id); app.wm.restore(had.id); } had._teamTalk.go(room, { comes }); had._teamTab('talk'); return had; }   // (it comes to the front with whoever comes)
     // CHOSEN FIRST, REVEALED LAST: a reveal shows whoever sits there as it is asked, also behind a change of the desktop, so what is chosen after it would be lost
     let away = false; if (guest || key) { had._teamTab('talk'); if (guest) had._teamTalk.take(guest); else away = had._teamTalk.go(key, { takes: true }); } else { if (TABS.includes(tab)) had._teamTab(tab); if (room && !laid) { had._teamTab('talk'); away = had._teamTalk.go(room); } }
     if (!away) app.wm.revealWindow(had.id, { replay: !!syncId }); return had;   // (…and not over the chat of one who has no room here: that one was opened by itself)
@@ -94,7 +94,7 @@ export function openTeam(app, id, { syncId, tab, room = null, laid = false, come
 
   const openSpec = { action: 'openTeam', teamId: id }; let at = TABS.includes(tab) ? tab : TABS[0]; if (at !== TABS[0]) openSpec.tab = at; if (room) openSpec.room = room;
   const stood = guest || (key && windowOf(app, key)), box = stood && !stood._tabChain && !stood.isMinimized && !stood._hiddenByDesktop ? stood.element : null, whole = !!box && stood.isMaximized; if (key) room = key.slice(key.indexOf(':') + 1);
-  const win = app.wm.createWindow({ title: task()?.title || t('Team'), type: 'team', syncId, openSpec, ...(box && !whole ? inPlaceOf({ x: box.offsetLeft, y: box.offsetTop, width: box.offsetWidth, height: box.offsetHeight }, SIZE, app.wm._workspaceBox?.()) : SIZE) }); if (whole) app.wm.toggleMaximize(win.id); win._teamId = id;
+  const win = app.wm.createWindow({ title: task()?.title || t('Team'), type: 'team', syncId, openSpec, ...(box && !whole ? inPlaceOf({ x: box.offsetLeft, y: box.offsetTop, width: box.offsetWidth, height: box.offsetHeight }, SIZE, app.wm._workspaceBox?.()) : SIZE) }); if (whole) { app.wm.witnessGeometry(win.id); app.wm.toggleMaximize(win.id); } win._teamId = id;
   const root = document.createElement('div'); root.className = 'team-w';
   root.innerHTML = '<div class="team-w-top"><div class="sidebar-subtabs team-w-tabs" role="tablist"></div><div class="team-w-head"></div></div><div class="team-w-body"></div>'; win.content.appendChild(root);
   const head = root.querySelector('.team-w-head'), tabs = root.querySelector('.team-w-tabs'), body = root.querySelector('.team-w-body');

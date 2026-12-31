@@ -25,7 +25,7 @@ function typedOn(m) {
   const who = personRow(m); if (!who.person || who.why === 'command') return null;
   if (m.typed && localCommandText(textOf(m))) return null;   // (one typed from here stands in the list as its bare words until the program has written it down as a command)
   const raw = textOf(m), ans = who.why === 'tray-answer' ? parseReply(raw) : null, pictures = (Array.isArray(m.content) ? m.content : []).filter((b) => b && b.type === 'image').length, text = ans ? ans.reply.trim() : raw;
-  return text || pictures ? { text, ...(ans && ans.quote ? { quote: askedOn(ans.quote) } : {}), ...(pictures ? { pictures } : {}) } : null;
+  return text || pictures ? { text, ...(ans && ans.quote ? { quote: askedOn(ans.quote), ...(ans.id ? { ask: ans.id } : {}) } : {}), ...(pictures ? { pictures } : {}) } : null;
 }
 /** may this card hold the agent's last words? A text that it is still writing is none yet: half a sentence, and it stands in the list from its first letters on */
 const saysOn = (c) => c.role === 'assistant' && c.status !== 'streaming' && isTextCard(c);
@@ -103,4 +103,4 @@ function page({ turns, reports, before = Infinity, person, member }) {
   return { records, more: floor > -Infinity, next: floor > -Infinity ? floor : null };
 }
 
-module.exports = { TURNS_MAX, typedOn, isTalk, turnsOf, lastTurn, lastSaid, wordsIn, stretches, above, looksFor, page };
+module.exports = { TURNS_MAX, textOf, typedOn, saysOn, endOf, endsBy, HOOK_RE, isTalk, turnsOf, lastTurn, lastSaid, wordsIn, stretches, above, looksFor, page };

@@ -14,6 +14,7 @@
  * of a reply in For you: what its team lets be started is asked there and nowhere else. Where nothing was typed it is said why, and the words stay with the page.
  */
 const ROOM = require('../private-room.js');
+const SAID = require('../talk-said.js');
 const { fits } = require('../team-room.js');
 const { clipped } = require('../room-owed.js');
 const { OWNER } = require('../channel-groups.js');
@@ -57,36 +58,57 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
       if (all || got.floor > -Infinity || before()) return got;
     }
   }
-  async function ofFile(ref, q) {
-    const g = await transcripts.gapInfo(ref, { always: true, press: ref.press }), far = causeOf(g) === NOT_LOOKED ? NOT_LOOKED : g.hostFetchError ? 'machine' : null;
-    if (g.refused || g.unreadable) return { turns: [], first: Infinity, floor: -Infinity, unread: causeOf(g) };
-    if (!g.fp && far) return { turns: [], first: Infinity, floor: -Infinity, unread: far };
-    if (!g.fp || !g.gap) return ofList(ref, q);
-    const rows = await transcripts.fullTurnmap(ref, g.fp, g.gap, { talk: true }), found = ROOM.stretches(rows, { total: g.gap.totalLines, since: q.since, before: q.before }).filter((t) => q.open(t.at)), slab = (a, b) => transcripts.gapSlab(ref, g.fp, a, b, g.gap.parts), turns = [];
-    // (a file in which nothing was ever taken back is asked that once, not for each line)
-    const cuts = !ref.host && found.length > 0 && await transcriptFoldsAsync(g.fp, ref.backend, { kind: 'cutsIn', from: 0 }, null).then((x) => (x.rows || []).some((r) => r.rewound && !r.side), () => true);
-    const stands = async (t, line) => (cuts ? (await takenBack({ fp: g.fp, backend: ref.backend, from: t.line, to: t.line + 1, cards: line })).cards : line);
-    let i = 0, unread = far;
-    const one = async (t) => {
-      const line = await stands(t, await slab(t.line, t.line + 1)), own = line.map(ROOM.typedOn).find(Boolean); if (!line.length) unread = ref.host ? 'machine' : 'unreadable'; if (!own) return null;
-      let said = null, after = t.line;
-      for (const end of t.ends) { for (const [a, b] of ROOM.looksFor(after, end)) { said = ROOM.wordsIn(await slab(a, b)); if (said) break; } if (said) break; after = end; }
-      return { at: t.at, card: null, ...own, said: said ? { ...said, card: null, at: said.at || t.at } : null, until: t.until, ...(t.stopped ? { stopped: true } : {}) };
-    };
-    while (i < found.length && turns.length < q.limit && i < q.limit * LOOKED_MAX) for (const t of await Promise.all(found.slice(i, i + AT_ONCE).map(one))) if (turns.length < q.limit) { i++; if (t) turns.push(t); }
-    return { turns, first: oldest(rows), floor: i < found.length ? found[i - 1].at : -Infinity, ...(unread ? { unread } : {}) };
+  /** WHAT EVERY READ OF A FILE BEGINS WITH: which file, its map of turns, the lines between two of its places, and which of them the person took back → { turns: […] , … } where it cannot be read or keeps no file, else { rows, total, slab, stands, far } */
+  async function fileOf(ref) {
+    const g = await transcripts.gapInfo(ref, { always: true, press: ref.press }), far = causeOf(g) === NOT_LOOKED ? NOT_LOOKED : g.hostFetchError ? 'machine' : null, none = (unread) => ({ no: { turns: [], first: Infinity, floor: -Infinity, unread } });
+    if (g.refused || g.unreadable) return none(causeOf(g)); if (!g.fp && far) return none(far); if (!g.fp || !g.gap) return { list: true };
+    const rows = await transcripts.fullTurnmap(ref, g.fp, g.gap, { talk: true }), slab = (a, b) => transcripts.gapSlab(ref, g.fp, a, b, g.gap.parts);
+    let cuts = null; const asked = () => (cuts = cuts || (ref.host ? Promise.resolve(false) : transcriptFoldsAsync(g.fp, ref.backend, { kind: 'cutsIn', from: 0 }, null).then((x) => (x.rows || []).some((r) => r.rewound && !r.side), () => true)));   // (a file in which nothing was ever taken back is asked that once, not for each line)
+    const stands = async (line, cards) => (await asked() ? (await takenBack({ fp: g.fp, backend: ref.backend, from: line, to: line + 1, cards })).cards : cards);
+    return { rows, total: g.gap.totalLines, slab, stands, far };
   }
-  async function ofList(ref, q) {
+  /** THE TURNS OF THE TALK IN A FILE, in the form of PURE ../talk-said.js: also those that somebody else began, for what they said last is told to the person */
+  async function saidInFile(ref, q) {
+    const g = await fileOf(ref); if (g.no) return g.no; if (g.list) return saidInList(ref, q);
+    const found = SAID.turnsIn(g.rows, { total: g.total, since: q.since, before: q.before }).filter((t) => q.open(t.at)); let unread = g.far;
+    const one = async (t) => {
+      const typed = []; for (const l of t.typed) { const cards = await g.slab(l, l + 1); if (!cards.length) unread = ref.host ? 'machine' : 'unreadable'; const line = (await g.stands(l, cards)).map((c) => [c, ROOM.typedOn(c)]).find(([, x]) => x); if (line) typed.push({ at: Number(line[0].ts) || t.at, card: null, line: l, ...line[1], ...SAID.quoteOf(line[1]) }); }
+      if (t.mine && !typed.length) return null; const said = await lastIn(g, t.mine ? t.typed[t.typed.length - 1] : t.line, t.ends);
+      if (!t.mine && !said) return null; return { id: `l${t.line}`, at: t.at, line: t.line, mine: t.mine, typed, said: said ? { ...said, card: null, at: said.at || t.at } : null, until: t.until === Infinity ? (said ? said.at : t.at) : t.until, steps: null, ...(t.stopped ? { stopped: true } : {}), ...(t.until === Infinity ? { noEnd: true } : {}) };   // (`noEnd`: its end is not in the file; whether it runs still the file does not know, whoever asked does)
+    };
+    const got = await walk(found, q, one); return { ...got, first: oldest(g.rows), ...(unread ? { unread } : {}) };
+  }
+  /** the last words behind the line `after`, looked for at each of `ends` */
+  async function lastIn(g, after, ends) { for (const end of ends) { for (const [a, b] of ROOM.looksFor(after, end)) { const said = ROOM.wordsIn(await g.slab(a, b)); if (said) return said; } after = end; } return null; }
+  /** …of a program that keeps no file here: its list, from its end */
+  const saidInList = (ref, q) => fromList(ref, q, (cards, from) => turnsHere(SAID.of(cards, from), q, cards)), ofList = (ref, q) => fromList(ref, q, (cards) => ofCards(cards, q));
+  /** the newest `limit` turns of a fold, the newest first */
+  function turnsHere(s, { open, before, limit }, cards) { const all = s.turns.filter((t) => open(t.at) && t.at < before && (t.mine || t.said || t.asked)).reverse(), turns = all.slice(0, limit); return { turns, first: oldest(cards), floor: all.length > limit ? turns[turns.length - 1].at : -Infinity }; }
+  /** the turns `found`, read some at a time by `one`, till there are enough of them → { turns, floor: the oldest that was looked at, where there are more } */
+  async function walk(found, q, one) {
+    const turns = []; let i = 0; while (i < found.length && turns.length < q.limit && i < q.limit * LOOKED_MAX) for (const t of await Promise.all(found.slice(i, i + AT_ONCE).map(one))) if (turns.length < q.limit) { i++; if (t) turns.push(t); }
+    return { turns, floor: i < found.length ? found[i - 1].at : -Infinity };
+  }
+  async function ofFile(ref, q) {
+    const g = await fileOf(ref); if (g.no) return g.no; if (g.list) return ofList(ref, q);
+    const found = ROOM.stretches(g.rows, { total: g.total, since: q.since, before: q.before }).filter((t) => q.open(t.at)); let unread = g.far;
+    const one = async (t) => {
+      const line = await g.stands(t.line, await g.slab(t.line, t.line + 1)), own = line.map(ROOM.typedOn).find(Boolean); if (!line.length) unread = ref.host ? 'machine' : 'unreadable'; if (!own) return null;
+      const said = await lastIn(g, t.line, t.ends); return { at: t.at, card: null, ...own, said: said ? { ...said, card: null, at: said.at || t.at } : null, until: t.until, ...(t.stopped ? { stopped: true } : {}) };
+    };
+    const got = await walk(found, q, one); return { ...got, first: oldest(g.rows), ...(unread ? { unread } : {}) };
+  }
+  async function fromList(ref, q, turnsOf) {
     const ask = (o) => transcripts.page({ ...ref, floorWord: true }, o), end = await ask({}), lost = end.refused || end.notLoaded ? causeOf(end) : null; if (end.refused || !end.total) return { turns: [], first: Infinity, floor: -Infinity, unread: lost || 'no-file' };
     let cards = end.messages, from = end.total - cards.length, unread = lost, n = 0;
     if (from > 0 && oldest(cards) >= q.before) {   // a page further back begins where its time stands in the list: found by halves, never by reading all that came after it
       let lo = 0, hi = from; while (lo < hi) { const mid = (lo + hi) >> 1, p = await ask({ offset: mid, limit: 1 }); if (p.refused || !p.messages.length) { unread = 'unreadable'; break; } if (Number(p.messages[0].ts) >= q.before) hi = mid; else lo = mid + 1; }
       if (!unread) { from = Math.min(from, lo + PIECE); cards = []; }
     }
-    let got = ofCards(cards, q);
+    let got = turnsOf(cards, from);
     while (from > 0 && got.floor === -Infinity && got.first >= q.since && n++ < PIECES_MAX) {
       const size = Math.min(PIECE, from), p = await ask({ offset: from - size, limit: size }); if (p.refused || !p.messages.length) { unread = 'unreadable'; break; }
-      cards = [...p.messages, ...cards]; from -= size; got = ofCards(cards, q);
+      cards = [...p.messages, ...cards]; from -= size; got = turnsOf(cards, from);
     }
     if (n > PIECES_MAX && Number.isFinite(got.first)) got.floor = got.first + 1;   // (whatever has that very instant may stand in the next piece too)
     return { ...got, ...(unread ? { unread } : {}) };
@@ -115,6 +137,34 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
     const p = ROOM.page({ turns: { list: turns.map((t) => cut(t.said && !open(t.said.at) ? { ...t, said: null } : t)), floor }, reports: { list: r.records, floor: r.records.length >= n ? r.records[0].at : -Infinity }, before: top, person: { id: OWNER, name: 'User', isSelf: true, isBot: false }, member: { id: room.member, name: room.name, isSelf: false, isBot: false } });
     return { ok: true, group: r.group, ...p, ...(unread.size ? { unread: [...unread][0] } : {}) };
   }
+  /** ONE PAGE OF THE TALK WITH ONE MEMBER, as the page draws it (../talk-said.js): each turn with what the person typed in it, its last words, and whether the person began it. `foldOf(session)`: the hub's running fold of a chat that is loaded here (./team-said.js) → { ok, turns: the oldest first, more, unread? } | null: it is no such room */
+  async function said({ group, before = null, limit = 60, by = null, press = false, foldOf = (s) => SAID.of(s._normalizer.messages) } = {}) {
+    const room = aloneAt(group); if (!room) return null; const top = Number(before) > 0 ? Number(before) : Infinity, spans = room.spans, last = spans[spans.length - 1], turns = [], unread = new Set(); let floor = -Infinity; if (!last) return { ok: true, turns: [], more: false };
+    const q = { open: (at) => spans.some(([a, b]) => at >= a && at < b), since: spans[0][0], before: Math.min(top, last[1]), limit: Math.max(1, Math.min(200, Number(limit) || 60)) };
+    for (const [cid, until] of room.ids) {
+      if (until < q.before) q.before = until; const want = { ...q, limit: q.limit - turns.length }, s = liveOf(room.backend, cid); if (want.limit <= 0) { floor = turns[turns.length - 1].at; break; } if (s && s._rebuildPromise) try { await s._rebuildPromise; } catch { /* (what the list holds then is what is read) */ }
+      let own = { turns: [], first: Infinity, floor: -Infinity }, whole = false; if (s && s._historyLoaded === true && s._normalizer && Array.isArray(s._normalizer.messages)) { own = turnsHere(foldOf(s), want, s._normalizer.messages); whole = bornHere(s) || own.floor > -Infinity || own.first < q.since; } turns.push(...own.turns);
+      if (own.floor > -Infinity) { floor = own.floor; break; }
+      if (!whole && turns.length < q.limit) try {
+        const place = s ? { cwd: s.cwd, host: s.host } : (await placeOf(room.backend, cid)) || {}, ref = { backend: room.backend, sessionId: cid, cwd: place.cwd || '', host: place.host && place.host !== 'local' ? place.host : null, by, press, memo: {} };
+        const rest = await saidInFile(ref, { ...want, before: Math.min(q.before, own.first), limit: want.limit - own.turns.length }); turns.push(...aboveSaid(own.turns, rest.turns)); if (rest.unread && !(rest.unread === 'no-file' && s)) unread.add(rest.unread); if (rest.floor > -Infinity) { floor = rest.floor; break; } own.first = Math.min(own.first, rest.first);
+      } catch (e) { failed(cid, e); unread.add('unreadable'); } else if (!whole) { floor = turns[turns.length - 1].at; break; }
+      q.before = Math.min(q.before, own.first);
+    }
+    // …with what it told the person by itself: the lines of its small group, as far back as the turns go
+    const told = await readGroup({ by: OWNER, group: room.id, before: top === Infinity ? null : top, limit: q.limit }), reports = told && told.ok ? told.records.filter((r) => (r.author || {}).id === room.member && Number(r.at) >= floor && q.open(Number(r.at))).map(SAID.reportOf) : [];
+    if (told && told.ok && told.records.length >= q.limit && !(floor > Number(told.records[0].at))) floor = Math.max(floor, Number(told.records[0].at)); turns.push(...reports); turns.sort((a, b) => b.at - a.at);
+    const cutOf = (x) => ({ ...x, ...clipped(x.text, textMax) }); return { ok: true, turns: turns.filter((t) => t.at >= floor).map((t) => ({ ...t, typed: t.typed.map(cutOf), said: t.said ? cutOf(t.said) : null })).reverse(), more: floor > -Infinity, ...(unread.size ? { unread: [...unread][0] } : {}) };
+  }
+  /** ONE PICTURE that the person sent in it: of the card `card` in the chat's list, or of the line `line` of its file, the `n`-th → { mediaType, data } in base64 | null */
+  async function pictureOf({ group, card = null, line = null, n = 0, by = null }) {
+    const room = aloneAt(group); if (!room) return null; const from = (cards) => { const c = (cards || []).find((x) => ROOM.typedOn(x)), b = c && room.spans.some(([a, z]) => Number(c.ts) >= a && Number(c.ts) < z) ? c.content.filter((x) => x && x.type === 'image')[n] : null; return b && b.data ? { mediaType: b.mediaType || 'image/png', data: b.data } : null; };
+    for (const [cid] of room.ids) { const s = liveOf(room.backend, cid); if (card !== null) { const c = s && s._normalizer && s._normalizer.messageIndex?.get(card); if (c) return from([c]); continue; }
+      const place = s ? { cwd: s.cwd, host: s.host } : (await placeOf(room.backend, cid)) || {}, g = await fileOf({ backend: room.backend, sessionId: cid, cwd: place.cwd || '', host: place.host && place.host !== 'local' ? place.host : null, by, press: true, memo: {} }).catch(() => null), got = g && g.slab ? from(await g.slab(line, line + 1)) : null; if (got) return got; }
+    return null;
+  }
+  /** (the file may stamp the line this hub has a little earlier: ./private-room.js above) */
+  const aboveSaid = (own, rest) => { const first = own[own.length - 1]; if (!first) return rest; const words = (t) => (t.typed[0] || t.said || {}).text; const i = rest.findIndex((t) => t.mine === first.mine && words(t) === words(first) && Math.abs(t.at - first.at) < 10 * 60e3); return i < 0 ? rest : rest.slice(i + 1); };
   /** A PAGE OF ANY ROOM OF A TEAM for the conversation `by` of it, `limit` lines at most and as many as `most` characters hold → { ok, room, records, more, next, unread? } | a refusal */
   async function pageFor({ by, room, before = null, limit = 50, most = Infinity } = {}) {
     const r = roomsFor(by), x = r.ok ? r.rooms.find((y) => y.id === room) : null; if (!x || x.what !== 'user') return roomPage({ by, room, before, limit, most });
@@ -124,12 +174,12 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
   }
   /** WHAT THE PERSON WRITES IN THE ROOM of `group`. `by`: whose act a start is → { ok, msgId, started?, aside?: it is a command, which is no talk and is not shown there } | a refusal: nothing was typed | null: it is no such room */
   const going = new Set();       // (the same words pressed again while they wait for a start or for the disk are one message)
-  async function say({ group, text, by = null } = {}) {
-    const room = aloneAt(group), words = typeof text === 'string' ? text.trim() : '', it = room && `${room.id}|${words}`; if (!room) return null;
-    if (!words) return no('bad-request', 'there is nothing to send'); if (room.archived || room.ended) return no('archived', 'it is archived: nothing was sent'); if (going.has(it)) return no('on-its-way', 'this is being sent already', { key: ON_ITS_WAY });
-    going.add(it); try { return await typed(room, words, by); } finally { going.delete(it); }
+  async function say({ group, text, pictures = [], by = null, msgId = null } = {}) {
+    const room = aloneAt(group), words = typeof text === 'string' ? text.trim() : '', it = room && `${room.id}|${words}|${pictures.length}`; if (!room) return null;
+    if (!words && !pictures.length) return no('bad-request', 'there is nothing to send'); if (room.archived || room.ended) return no('archived', 'it is archived: nothing was sent'); if (going.has(it)) return no('on-its-way', 'this is being sent already', { key: ON_ITS_WAY });
+    going.add(it); try { return await typed(room, words, by, { pictures, msgId }); } finally { going.delete(it); }
   }
-  async function typed(room, words, by) {
+  async function typed(room, words, by, { pictures = [], msgId: given = null } = {}) {
     const sendUserInput = typeIn(), its = theirs(room.backend, room.member); if (typeof sendUserInput !== 'function') return no('not-ready', 'this server is still starting: nothing was sent, try again in a moment');
     let [at, s] = its.find(([, x]) => x.mode === 'chat') || its[0] || [null, null], started = false; if (s && s.mode !== 'chat') return no('in-terminal', 'it runs in a terminal, where it is written to: nothing was sent', { key: IN_TERMINAL, params: { name: room.name } });
     if (!s) {
@@ -137,11 +187,12 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
       if (!r || !r.ok) { const why = String((r && r.why) || 'no conversation can be started here yet'), known = r && WHY[r.code] ? { key: WHY[r.code] } : (r && r.i18n) || null; return no('not-started', `it was not started, so nothing was sent: ${why}`, known ? { key: NOT_STARTED, params: { name: room.name }, then: [known] } : { key: NOT_STARTED_FOR, params: { name: room.name, why: why.slice(0, 300) } }); }
       at = r.sessionId; started = true;
     }
-    const msgId = `${now()}-room`, landing = typeof sendUserInput.landing === 'function' ? sendUserInput.landing(at, words, { msgId, door: 'enter' }) : null; if (landing) await landing;   // (a long one is written to a file first)
-    const r = sendUserInput(at, words, { msgId, origin: 'room', door: 'enter' }); if (!r || !r.ok) return { ...no('not-sent', (r && r.error) || 'nothing was sent', (r && r.i18n) || null), ...(started ? { started } : {}) };
+    const msgId = given || `${now()}-room`, goes = pictures.length ? JSON.stringify({ type: 'user', message: { role: 'user', content: [...pictures.map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.mediaType, data: p.data } })), ...(words ? [{ type: 'text', text: words }] : [])] } }) : words;   // (pictures go in as the chat's own box sends them)
+    const landing = typeof sendUserInput.landing === 'function' ? sendUserInput.landing(at, goes, { msgId, door: 'enter' }) : null; if (landing) await landing;   // (a long one is written to a file first)
+    const r = sendUserInput(at, goes, { msgId, origin: 'room', door: 'enter' }); if (!r || !r.ok) return { ...no('not-sent', (r && r.error) || 'nothing was sent', (r && r.i18n) || null), ...(started ? { started } : {}) };
     seen(room.id); return { ok: true, msgId: r.msgId || msgId, ...(started ? { started } : {}), ...(ROOM.isTalk(words) ? {} : { aside: true }) };
   }
-  return { read, pageFor, say };
+  return { read, pageFor, said, pictureOf, say, writeTo: say, liveOf };
 }
 
 /** where a chat that ended worked last: by its kept record, else by the hub's list of conversations */

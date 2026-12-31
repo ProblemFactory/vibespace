@@ -193,7 +193,7 @@ export function updateTaskbar(app) {
     container.innerHTML = '';
     _rebuildTaskbarItems(app, container, entries);
   }
-  const winCount = [...app.wm.windows.values()].filter(w => !activeDesk || w._desktopId === activeDesk).length;
+  const winCount = [...app.wm.windows.values()].filter(w => (!activeDesk || w._desktopId === activeDesk) && !app.wm.seated(w)).length;   // row B-5418: whoever sits in a team's window is no window more
   // Compact chip: window-stack icon + bare count; the wordy label lives in the tooltip
   const countEl = document.getElementById('active-count');
   countEl.textContent = winCount;

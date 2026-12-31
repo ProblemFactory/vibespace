@@ -59,6 +59,7 @@ function world(door, { active = 'D2', winDesk = 'D1', minimized = false, stage =
     async switchTo(d) { log.push('switch:' + d); await null; if (land) this._a = d; } };
   const win = { id: 'w1', type: 'channel-outbox', title: 'Outbox', _desktopId: winDesk, isMinimized: minimized };
   const wm = { windows: new Map([['w1', win]]), activeWindowId: null, _app: { desktopManager: dm, stage: stage || { isActive: false, enabled: false, shouldIntercept: () => false, enter: async () => {} } },
+    _whoSits: (id) => id,   // (no frame here has a seat)
     switchTab() {}, witnessGeometry() {}, syncHiddenViews() {}, _notify() {},
     focusWindow(id) { log.push('focus:' + id + (this.windows.get(id)._desktopId === dm.activeDesktopId ? ':shown' : ':HIDDEN')); this.activeWindowId = id; },
     restore(id) { log.push('restore:' + id + (this.windows.get(id)._desktopId === dm.activeDesktopId ? ':shown' : ':HIDDEN')); },
@@ -106,7 +107,7 @@ console.log('§4 B-2dbe (lane bl-windows) — a replay raises only what is on sh
   // _focusExistingSession (session-lifecycle.js), each sliced out of its file
   const DMJ = fs.readFileSync(path.join(repo, 'src/lib/desktop-manager.js'), 'utf8'), SLJ = fs.readFileSync(path.join(repo, 'src/lib/session-lifecycle.js'), 'utf8');
   const slice = (src, name) => { const i = src.indexOf('\n  ' + name + '('); const j = src.indexOf('\n  }\n', i); return i < 0 ? '' : src.slice(i, j + 4); };
-  const mkWm = (doorSrc = sliceDoor(WJ), focusSrc = slice(WJ, 'focusWindow')) => new Function('becomesPersons', 'revealDesktop', 'stageWindowKind', 'STAGE_ID', 'revealTab', 'showToast', 't', 'windowWords', 'windowTitle', 'return {' + doorSrc + ',' + focusSrc + ',' + slice(WJ, '_focusMostRecent') + '};')(
+  const mkWm = (doorSrc = sliceDoor(WJ), focusSrc = slice(WJ, 'focusWindow')) => new Function('becomesPersons', 'revealDesktop', 'stageWindowKind', 'STAGE_ID', 'revealTab', 'showToast', 't', 'windowWords', 'windowTitle', 'return { _whoSits: (id) => id,' + doorSrc + ',' + focusSrc + ',' + slice(WJ, '_focusMostRecent') + '};')(
     becomesPersons, revealDesktop, stageWindowKind, '__stage__', revealTab, (m) => toasts.push(m), (x) => x, windowWords, windowTitle);   // + lane ui-plain-words' door names a window through them (the restack for 2.369.412)
   const mkRefocus = (src = slice(DMJ, '_refocusShown')) => new Function('return {' + src + '};')()._refocusShown;
   const el = (z) => { const cls = new Set(); return { style: { zIndex: String(z) }, classList: { add: (...c) => c.forEach((x) => cls.add(x)), remove: (...c) => c.forEach((x) => cls.delete(x)), contains: (c) => cls.has(c) } }; };

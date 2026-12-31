@@ -27,8 +27,17 @@ export function withTyped(list, held) {
   const gone = held.filter((r) => r && ![...list.rooms, ...list.others].some((x) => x.id === r.id)).map((r) => ({ ...r, away: true, news: 0 })); if (!gone.length) return list;
   const mine = (r) => r.kind === 'one' || r.kind === 'all'; return { rooms: [...list.rooms, ...gone.filter(mine)], others: [...gone.filter((r) => !mine(r)), ...list.others] };
 }
-/** …how many lines are new to the person over all of them: what stands on the lead's card. A group the person is not in reminds nobody */
-export const newsOf = ({ rooms }) => rooms.reduce((n, r) => n + (r.away ? 0 : r.news), 0);
+/**
+ * THE ROWS OF THE TALK (the owner, 2026-12-31: «这个全组对话和组长对话容易混淆，用户难以选择»): one place to write. First the talk of the person with the whole team, which is the lead's own; then what the members say to each other, to be read (`among`); then each member, the same talk with that one alone; then the small groups the person is in. The room of all and the talks of
+ * two have no row: what is said there stands under `among`. What is new to the person stands at the one talk and nowhere twice: `has` says at a member's row that some of it is its. A team whose lead has no room yet is left as it is
+ */
+export const AMONG = 'among';
+export function oneTalk({ rooms, others }) {
+  const ones = rooms.filter((x) => x.kind === 'one'), lead = ones.find((x) => x.lead); if (!lead) return { rooms, others }; const few = (l) => l.filter((x) => x.kind === 'few'), news = ones.reduce((n, x) => n + (x.away ? 0 : x.news), 0);
+  return { rooms: [{ ...lead, news }, { id: AMONG, kind: AMONG, group: { members: [] }, news: 0, away: false, out: false, cid: null, lead: false }, ...ones.filter((x) => x !== lead).map((x) => ({ ...x, news: 0, has: x.news })), ...few(rooms)], others: few(others) };
+}
+/** …how many lines are new to the person over all of them: what stands on the lead's card. A group the person is not in reminds nobody, nor does what the team says in the room of all: that is there to be read */
+export const newsOf = ({ rooms }) => rooms.reduce((n, r) => n + (r.away || r.kind === 'all' ? 0 : r.news), 0);
 /** THE TALK WITH ONE MEMBER IS ONE TALK, WHEREVER IT IS READ. `cids`: the ids of the chat that the person is at now → the rooms of those talks whose answer is new still, by their ids (what the member reported stands in the room alone) */
 export const answeredIn = ({ alone = [] } = {}, cids) => alone.filter((g) => g && g.answered && !g.archivedAt && (g.members || []).some((m) => cids.includes(m.member))).map((g) => g.id);
 /** the room asked for, by its id, its member's conversation or 'all' → a room | null */

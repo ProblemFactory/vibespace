@@ -4,6 +4,7 @@
 //   · THE INBOX that the program registers once it runs (~/.claude/sessions/<pid>.json, a served socket, a key beside it): without it nobody's message reaches it, a task of its lead's neither
 //   · what comes by the inbox is written down as the program does it, as another one's words and not the person's (scripts/fixtures/message-origin, `mo-peer-group`)
 //   · a word is answered at once; one that names LONG-TASK is worked on until <dir>/end-<id> is there, which it takes away; one that names TABLE-TASK is answered with a list and a table, one that names ESSAY-TASK at a length no room takes
+//   · one that names STEP-TASK wants to run a command first and waits for the person's yes (`can_use_tool`), one that names CHOICE-TASK asks them by the program's own tool: the answer goes into its record in the program's words, and it goes on
 export const FINE = 'I looked. Nothing stands in the way.', DONE = 'The long one is done.', TABLE = ['Two things first:', '', '- the pumps', '- the crane', '', '| berth | free |', '| --- | --- |', '| north | yes |', '', 'That is all of it.'].join('\n'), ESSAY = 'An account of the quay. ';
 const J = JSON.stringify;
 /** @param {{dir: string, sid: string}} o  `sid`: a fixture id's first 24 characters → the program's text */
@@ -21,7 +22,7 @@ const keep = (o) => { fs.mkdirSync(kept, { recursive: true }); fs.appendFileSync
 const init = () => out({ type: 'system', subtype: 'init', session_id: SID, model: 'claude-fable-5', cwd: process.cwd(), tools: ['Bash'], mcp_servers: [], permissionMode: 'default', claude_code_version: '2.1.281', apiKeySource: 'none' }); init();
 /** a reader of lines: each that is JSON goes to \`fn\` */
 const lines = (fn) => { let buf = ''; return (d) => { buf += d; let i; while ((i = buf.indexOf('\\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); let m = null; try { m = JSON.parse(line); } catch { } if (m) fn(m); } }; };
-process.stdin.on('end', () => process.exit(0)); process.stdin.on('data', lines((m) => { if (m.type === 'control_request') out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id } }); else if (m.type === 'user') take(m); }));
+process.stdin.on('end', () => process.exit(0)); process.stdin.on('data', lines((m) => { if (m.type === 'control_request') out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id } }); else if (m.type === 'control_response') heard(m.response || {}); else if (m.type === 'user') take(m); }));
 {
   const key = crypto.randomBytes(16).toString('hex'), sock = DIR + '/in-' + process.pid + '.sock', reg = path.join(mine, 'sessions'), st = fs.readFileSync('/proc/self/stat', 'utf8'), procStart = st.slice(st.lastIndexOf(')') + 2).split(' ')[19];
   net.createServer((c) => { let known = false; c.on('error', () => { }); c.on('data', lines((m) => { if (m.type === 'auth') known = m.token === key; else if (m.type === 'user' && known) take(m, true); })); }).listen(sock, () => {
@@ -39,9 +40,20 @@ function turn(state) {
   out({ type: 'system', subtype: 'session_state_changed', state, uuid: 's-' + process.pid + '-' + ++n, session_id: SID });
   if (state === 'running') out({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', resetsAt: Math.floor(Date.now() / 1000) + 7200, rateLimitType: 'five_hour' }, uuid: 'l-' + process.pid + '-' + n, session_id: SID });   // …and what it says of its account at the beginning of an answer: the next turn nobody typed on that account waits for it (src/server/spend-guard.js, one at a time)
 }
+/** a step that waits for the person */
+const waits = new Map();
+function step(name, input) {
+  const id = 'tu-' + process.pid + '-' + ++n, message = { id: 'msg_' + id, type: 'message', role: 'assistant', model: 'claude-fable-5', content: [{ type: 'tool_use', id, name, input }], stop_reason: 'tool_use', usage };
+  out({ type: 'assistant', message, session_id: SID, uuid: 'a-' + id }); keep({ type: 'assistant', message }); waits.set('rq-' + id, { id, name }); turn('requires_action'); out({ type: 'control_request', request_id: 'rq-' + id, request: { subtype: 'can_use_tool', tool_name: name, input, tool_use_id: id } });
+}
+function heard(r) {
+  const w = waits.get(r.request_id), a = r.response || {}; if (!w) return; waits.delete(r.request_id); const yes = a.behavior === 'allow', given = yes && w.name === 'AskUserQuestion' ? Object.entries((a.updatedInput || {}).answers || {}) : [];
+  const words = !yes ? 'The user did not want to proceed with this tool use.' : given.length ? 'User has answered your questions: ' + given.map(([q, x]) => '"' + q + '"="' + x + '"').join(', ') + '. You can now continue with what the user answered in mind.' : 'gone', message = { role: 'user', content: [{ type: 'tool_result', tool_use_id: w.id, content: words, ...(yes ? {} : { is_error: true }) }] };
+  turn('running'); out({ type: 'user', message, session_id: SID, uuid: 'u-' + w.id }); keep({ type: 'user', message }); say(!yes ? 'Then I leave it.' : given.length ? 'So it is ' + given.map((x) => x[1]).join(', ') + '.' : 'The old charts are gone.', true);
+}
 const wordsOf = (c) => (Array.isArray(c) ? c.map((b) => (b && b.text) || '').join('\\n') : String(c));
 function take(m, peer = false) {
-  const asked = JSON.stringify(m.message); init(); turn('running'); keep(peer ? { type: 'user', isMeta: true, origin: { kind: 'peer', from: 'unknown' }, promptSource: 'system', turnOrigin: 'peer', message: { role: 'user', content: 'Another Claude session sent a message:\\n' + wordsOf(m.message.content) + '\\n\\nThis came from another Claude session — not typed by your user, but very likely working on their behalf.' } } : { type: 'user', message: m.message }); if (asked.includes('TABLE-TASK')) return say(${J(TABLE)}, true); if (asked.includes('ESSAY-TASK')) return say(${J(ESSAY)}.repeat(1000), true); if (!asked.includes('LONG-TASK')) return say('I looked. **Nothing** stands in the way.', true); say('I am at it.', false);
+  const asked = JSON.stringify(m.message); init(); turn('running'); keep(peer ? { type: 'user', isMeta: true, origin: { kind: 'peer', from: 'unknown' }, promptSource: 'system', turnOrigin: 'peer', message: { role: 'user', content: 'Another Claude session sent a message:\\n' + wordsOf(m.message.content) + '\\n\\nThis came from another Claude session — not typed by your user, but very likely working on their behalf.' } } : { type: 'user', message: m.message }); if (asked.includes('STEP-TASK')) return step('Bash', { command: 'rm -r old-charts' }); if (asked.includes('CHOICE-TASK')) return step('AskUserQuestion', { questions: [{ question: 'Which quay?', header: 'Quay', multiSelect: false, options: [{ label: 'North', description: 'deep' }, { label: 'South', description: 'near' }] }] }); if (asked.includes('TABLE-TASK')) return say(${J(TABLE)}, true); if (asked.includes('ESSAY-TASK')) return say(${J(ESSAY)}.repeat(1000), true); if (!asked.includes('LONG-TASK')) return say('I looked. **Nothing** stands in the way.', true); say('I am at it.', false);
   const end = DIR + '/end-' + SID, look = setInterval(() => { if (!fs.existsSync(end)) return; clearInterval(look); fs.unlinkSync(end); say(${J(DONE)}, true); }, 100);
 }
 `;

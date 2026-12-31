@@ -151,9 +151,12 @@ vibespace-team take "Web page" manage:end --over "Prices"
 
 ## Talking to the person
 
-**The person talks with each of you in your own chat**, the lead's and every member's: what you say there is read there, and needs
-no report. Beside it there is one room of the whole team, and the groups that its members make among themselves (`vibespace-msg
-groups` lists yours). What more than one should read goes there, and what the person did not ask you for:
+**The person reads what is said, not what is done.** One talk shows what the person wrote, to whichever of you, and the LAST WORDS
+of each turn they began; so say there what came of it, whole and in plain words, for nothing you wrote on the way stands beside it. The last
+words of a turn they did not begin are folded into one line, «Progress». Commands, tool calls and your messages to each other are not
+in it. The person names whom they write to; a message to all of you begins with @ and a word for everybody: answer that in one or
+two lines, and only if it asks something of you. What you say to each other they can read in a place of its own, under
+«Among the members». For what they did not ask you for there is `report`:
 
 ```
 vibespace-team report team "The page is up. The prices wait for your word on one thing."
@@ -161,9 +164,10 @@ vibespace-team report user "The price list has one mistake that is mine. I am pu
 vibespace-team report g-1a2b3c4d --text-file notes.md --file out/preview.png
 ```
 
-- `team` is the room of the whole team; `user` is the user alone: it stands over your chat and is marked as new, so use it for
-  what the user should see without having asked, and your lead can read it; anything else is a group of yours, by its id or its name. A report brings the person
-  into a group where the person is not.
+- `user` is the user: it stands in the talk with you and in the one talk of the team, and is marked as new, so use it for what the
+  user should see without having asked; your lead can read it. `team` is the room of the whole team: each of you reads it, and the user
+  where they read what you say to each other, with no mark. Anything else is a group of yours, by its id or its name (`vibespace-msg
+  groups`); a report brings the person into a group where the person is not.
 - It wakes nobody, and a name with @ in it calls nobody. `--file` names a file for the person by its path, up to ten of them in one report;
   nobody here reads it.
 - Say what came of it, not each step. One report at the end is worth more than five on the way.

@@ -571,7 +571,7 @@ try {
       'the first page of a conversation that is resumed, and a fork\'s preview: neither names a place': ['session-lifecycle.js createSession ×2'],
     }],
     'jumps to a place': [/(?<!async )\b_?jumpToIndex\s*(?:\(|: \()/g, {
-      'hands on its second road (`older`)': ['chat-view.js constructor', 'chat-view.js jumpToPendingAsk', 'chat-needs-card.js land ×2', 'chat-search.js _jumpToSearchResult ×2'],   // (the second: the Retry of a hit whose list of hits is another one now)
+      'hands on its second road (`older`)': ['chat-said.js talkWhole', 'chat-view.js constructor', 'chat-view.js jumpToPendingAsk', 'chat-needs-card.js land ×2', 'chat-search.js _jumpToSearchResult ×2'],   // (the second: the Retry of a hit whose list of hits is another one now)
       'its own Retry, which keeps that road': ['chat-view.js jumpToIndex'],
       'names its card: a list that let go of it answers null, and the map of the file is asked': ['chat-view-seek.js _jumpToFileTime'],
       'lays a page that is home: nothing is asked': ['chat-picture.js _pageOverSlab'],

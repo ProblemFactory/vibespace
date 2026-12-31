@@ -318,6 +318,78 @@
    "count": 1,
    "verdict": "record",
    "why": "the RECORD's id, handed to the row's opener in the very turn the row is laid (layRow), as a visit does"
+  },
+  {
+   "key": "team-talk.js · local-fn:headOf · sits · null",
+   "count": 1,
+   "verdict": "live",
+   "why": "who sits in the seat now: the group says it anew at each change (tab-group.js, _seat.shown), a window that goes on under another id among them, and it is read as the act runs"
+  },
+  {
+   "key": "team-talk.js · local-fn:switcher · sits · null",
+   "count": 1,
+   "verdict": "live",
+   "why": "who sits in the seat now: the group says it anew at each change (tab-group.js, _seat.shown), a window that goes on under another id among them, and it is read as the act runs"
+  },
+  {
+   "key": "team-talk.js · local-fn:about · sits · null",
+   "count": 1,
+   "verdict": "live",
+   "why": "who sits in the seat now: the group says it anew at each change (tab-group.js, _seat.shown), a window that goes on under another id among them, and it is read as the act runs"
+  },
+  {
+   "key": "team-talk.js · cb:btn · sits · null",
+   "count": 1,
+   "verdict": "live",
+   "why": "who sits in the seat now: the group says it anew at each change (tab-group.js, _seat.shown), a window that goes on under another id among them, and it is read as the act runs"
+  },
+  {
+   "key": "team-talk.js · setTimeout · sits · null",
+   "count": 1,
+   "verdict": "live",
+   "why": "who sits in the seat now: the group says it anew at each change (tab-group.js, _seat.shown), a window that goes on under another id among them, and it is read as the act runs"
+  },
+  {
+   "key": "team-talk.js · setTimeout · v · app.sessions.get(w.id)",
+   "count": 1,
+   "verdict": "not-a-window-id",
+   "why": "the chat's own view, held as it is; no id is read from it"
+  },
+  {
+   "key": "team-talk.js · prop:send · v · app.sessions.get(w.id)",
+   "count": 1,
+   "verdict": "not-a-window-id",
+   "why": "the chat's own view, held as it is; no id is read from it"
+  },
+  {
+   "key": "team-talk.js · queueMicrotask · sits · null",
+   "count": 1,
+   "verdict": "live",
+   "why": "who sits in the seat now: the group says it anew at each change (tab-group.js, _seat.shown), a window that goes on under another id among them, and it is read as the act runs"
+  },
+  {
+   "key": "team-talk.js · prop:keeps · stays · ",
+   "count": 1,
+   "verdict": "live",
+   "why": "whom this page showed in the seat: the group says it anew at each change of who sits there, a window that goes on under another id among them, and it is asked for in the same step in which the group is built again"
+  },
+  {
+   "key": "team-talk.js · local-fn:go · sits · null",
+   "count": 1,
+   "verdict": "live",
+   "why": "who sits in the seat now: the group says it anew at each change (tab-group.js, _seat.shown), a window that goes on under another id among them, and it is read as the act runs"
+  },
+  {
+   "key": "team-talk.js · local-fn:show · sits · null",
+   "count": 1,
+   "verdict": "live",
+   "why": "who sits in the seat now: the group says it anew at each change (tab-group.js, _seat.shown), a window that goes on under another id among them, and it is read as the act runs"
+  },
+  {
+   "key": "team-talk.js · local-fn:draw · sits · null",
+   "count": 1,
+   "verdict": "live",
+   "why": "who sits in the seat now: the group says it anew at each change (tab-group.js, _seat.shown), a window that goes on under another id among them, and it is read as the act runs"
   }
  ]
 }

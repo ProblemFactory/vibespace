@@ -422,6 +422,10 @@ console.log("THE ZOOM UNITS' DOOR CENSUS — every scrollTop / scrollLeft write 
     ['chat-view.js', 'this._messageList.scrollBy({ top: dir * Math.max(40, Math.round(this._messageList.clientHeight * 0.9)) });', 'a page: the clientHeight', 1],
     ['chat-view.js', "this._traceExpect('rerender:reader'); this._messageList.scrollTop += d;", "the reader's card after a redraw: d is its offsetTop less scrollTop, less its saved offset (both layout)", 1],
     ['chat-view.js', 'this._messageList.scrollTop = this._messageList.scrollHeight;', 'the scrollHeight: the end, kept in the frame its box changed (B-7b3d, _keepAtEnd)', 1],
+    ['chat-said.js', 'pinned = true; list.scrollTop = list.scrollHeight;', "the talk's own list, to its end: the scrollHeight", 1],
+    ['chat-said.js', 'list.scrollTop = e.offsetTop - list.offsetTop - Math.max(', "the talk's own list, to a question: offsetTops and heights, all layout", 1],
+    ['chat-said.js', 'if (this._talk) this._talk.list.scrollTop = top;', "the talk's own scrollTop, read as it gave way to the chat's list", 1],
+    ['chat-said.js', 'this._messageList.scrollTop = e.offsetTop - 6;', 'an offsetTop', 1],
     ['chat-minimap.js', 'list.scrollTop = list.scrollHeight;', 'the scrollHeight', 1],
     ['chat-minimap.js', 'list.scrollTop = list.scrollHeight - below;', "the outline's own list, a page of older rows put in above the reader: its scrollHeight less what lay below", 1],
   ];
