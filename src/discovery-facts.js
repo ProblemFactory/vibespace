@@ -844,8 +844,8 @@ function frontAnswer(wrapper, holders, { at = Date.now() } = {}) {
   if (v.unread) return say('unread');
   if (!r) return say(v.ambiguous || v.threadId ? 'no-front' : 'none');   // (by its open file alone: nothing says when it was taken up)
   const born = madeAt(r.threadId), made = born === null ? null : Math.abs(r.lockAt - born) <= BEGUN_MS ? 'now' : 'before';
-  const its = holders.filter((h) => h && h.pid === r.pid && h.start === r.start);
-  return { ...say('own'), cid: r.threadId, since: r.lockAt, made, firstAt: made === 'now' ? r.lockAt : born, bornAt: born, parent: r.from || null, answered: r.silent !== true, spoke: v.held.filter((id) => its.some((h) => h.threadId === id && h.path && h.kind === 'primary')), dir: r.lockDir || null,
+  const its = holders.filter((h) => h && h.pid === r.pid && h.start === r.start).sort((a, b) => (b.lockAt || 0) - (a.lockAt || 0));   // (the newest first: a paired machine names no more than FRONT_IDS_MAX of them)
+  return { ...say('own'), cid: r.threadId, since: r.lockAt, made, firstAt: made === 'now' ? r.lockAt : born, bornAt: born, parent: r.from || null, answered: r.silent !== true, spoke: [...new Set(its.filter((h) => h.kind === 'primary' && v.held.includes(h.threadId)).map((h) => h.threadId))], dir: r.lockDir || null,
     beside: r.silent === true && its.some((h) => h.wroteAt > r.lockAt && !(h.lockAt > r.lockAt)), aside: [...new Set(its.filter((h) => (h.kind === 'subagent' || h.kind === 'review') && h.lockAt > r.lockAt).map((h) => h.threadId))] };
 }
 /** B-7e2d (主开发 r14696): THE DEVICE's ANSWER for a terminal conversation it opened — `birth` is the root as the device recorded it at
@@ -878,39 +878,64 @@ function ownThreadAnswerOf(a) {
   return typeof a.threadId === 'string' && OWN_TID_RE.test(a.threadId) ? { state: 'own', threadId: a.threadId, kind: 'primary', openedAt } : { state: 'unread', openedAt };
 }
 /** B-7e2d (主开发 r14710 (4)): ONE HOLDER ROW AS THE JUDGE NEEDS IT — the thread's id, the holder's pid, start and boot, its chain
- *  (at most 8 hops of { pid, start }), its kind, and when its lock was taken (row B-9a0f; `silent`, `young`); NO path. → the row | null (a row of another shape). PURE. */
-const HOLDER_START_RE = /^l\d+$/;
+ *  (at most 8 hops of { pid, start }), its kind, and when its lock was taken (row B-9a0f; `silent`, `young`, and what frontAnswer reads beside them: `wroteAt`, `from`); no path of a conversation. The folder of its locks goes along to that machine's
+ *  own agent, which watches it, and no further (frontPartOf). → the row | null (a row of another shape). PURE. */
+const HOLDER_START_RE = /^l\d+$/, LOCK_DIR_MAX = 256;
 function holderRowOf(h) {
   if (!h || typeof h !== 'object' || typeof h.threadId !== 'string' || !OWN_TID_RE.test(h.threadId) || !Number.isInteger(h.pid) || h.pid <= 1 || !HOLDER_START_RE.test(String(h.start || ''))) return null;
   const chain = (Array.isArray(h.chain) ? h.chain : []).slice(0, 8).filter((a) => a && Number.isInteger(a.pid) && HOLDER_START_RE.test(String(a.start || ''))).map((a) => ({ pid: a.pid, start: a.start }));
-  const lock = Number(h.lockAt) > 0 ? { lockAt: Number(h.lockAt), ...(h.silent === true ? { silent: true } : {}), ...(h.young === true ? { young: true } : {}) } : {};
+  const lock = Number(h.lockAt) > 0 ? { lockAt: Number(h.lockAt), ...(h.silent === true ? { silent: true } : {}), ...(h.young === true ? { young: true } : {}), ...(Number(h.wroteAt) > 0 ? { wroteAt: Number(h.wroteAt) } : {}), ...(isCodexId(h.from) ? { from: h.from } : {}),
+    ...(typeof h.lockDir === 'string' && h.lockDir.length <= LOCK_DIR_MAX && path.isAbsolute(h.lockDir) ? { lockDir: h.lockDir } : {}) } : {};
   return { threadId: h.threadId, pid: h.pid, start: h.start, boot: typeof h.boot === 'string' ? h.boot.slice(0, 64) : '', chain, kind: ['primary', 'subagent', 'review'].includes(h.kind) ? h.kind : null, ...lock };
 }
 /** …the device's walk CHILD's answer (agentd --codex-holders-child): { procfs: false } (no process file system) · { procfs: true,
  *  holders: null } (a walk not known, or a list past DISCOVERY_CODEX_OPEN_MAX: never a part of it) · { procfs: true, holders: rows }.
- *  Its bytes: at most 1000 rows of at most ~600 bytes each (an id, a pid, a start, a boot id, 8 hops, a kind) — the agent reads it
- *  under OWN_HOLDERS_CHILD_MAX_BYTES (1 MiB). */
-function holdersForJudge({ sessionsDir = null, listHolders = listOpenCodexRolloutHolders, procfs = null } = {}) {
+ *  Its bytes: at most 1000 rows of at most ~1000 bytes each (an id, a pid, a start, a boot id, 8 hops, a kind, its lock's facts) — the agent reads it
+ *  under OWN_HOLDERS_CHILD_MAX_BYTES (2 MiB). `readAt` (row B-9a0f): when this walk began, by this machine's clock: whatever it names was so then or later. */
+function holdersForJudge({ sessionsDir = null, listHolders = listOpenCodexRolloutHolders, procfs = null, now = Date.now } = {}) {
   const readable = procfs !== null ? procfs === true : (process.platform === 'linux' && require('./proc-identity').hasProc());
   if (!readable) return { procfs: false, holders: null };
-  let rows = null; try { rows = listHolders(sessionsDir ? { sessionsDir } : {}); } catch { rows = null; }
+  const readAt = now(); let rows = null; try { rows = listHolders(sessionsDir ? { sessionsDir } : {}); } catch { rows = null; }
   if (!Array.isArray(rows) || rows.length > DISCOVERY_CODEX_OPEN_MAX) return { procfs: true, holders: null };
-  return { procfs: true, holders: rows.map(holderRowOf).filter(Boolean) };
+  return { procfs: true, holders: rows.map(holderRowOf).filter(Boolean), readAt };
 }
 /** …and the agent's read of that answer (whatever the child printed): the same shape, every row passed through holderRowOf. PURE. */
 function holdersAnswerOf(v) {
   if (!v || typeof v !== 'object' || (v.procfs !== true && v.procfs !== false)) return { procfs: null, holders: null };
   if (v.procfs === false) return { procfs: false, holders: null };
   if (!Array.isArray(v.holders) || v.holders.length > DISCOVERY_CODEX_OPEN_MAX) return { procfs: true, holders: null };
-  return { procfs: true, holders: v.holders.map(holderRowOf).filter(Boolean) };
+  return { procfs: true, holders: v.holders.map(holderRowOf).filter(Boolean), ...(whenOf(v.readAt) ? { readAt: whenOf(v.readAt) } : {}) };
+}
+/** row B-9a0f, step three: WHO IS IN FRONT, AS IT CROSSES THE LINK, whatever stands behind it: frontAnswer's words in one closed form, on both sides (the agent's before it goes out, the hub's as it comes) → { state } (not «own»: it names no conversation) ·
+ *  { state: 'own', cid, readAt, since, made, firstAt, bornAt, parent, answered, spoke, aside, beside, told }. IDS ALONE of any other conversation, and those of the same program; no path: `told` stands in the folder's place: did a watch of the folder of its locks stand there before this look began,
+ *  so that the machine rings for the next change. Every moment by that machine's clock, in whole ms. PURE */
+const FRONT_STATES = new Set(['own', 'none', 'unread', 'no-front', 'no-procfs', 'not-held']), FRONT_IDS_MAX = 64;
+const whenOf = (v) => (Number.isFinite(v) && v >= 1 && v < 8.64e15 ? Math.round(v) : null);
+function frontPartOf(a) {
+  const state = a && typeof a === 'object' && FRONT_STATES.has(a.state) ? a.state : 'unread'; if (state !== 'own') return { state };
+  const readAt = whenOf(a.readAt), since = whenOf(a.since), ids = (list) => (Array.isArray(list) ? list : []).filter(isCodexId).slice(0, FRONT_IDS_MAX); if (!isCodexId(a.cid) || !readAt || !since) return { state: 'unread' };
+  return { state, cid: a.cid, readAt, since, made: a.made === 'now' || a.made === 'before' ? a.made : null, firstAt: whenOf(a.firstAt), bornAt: whenOf(a.bornAt), parent: isCodexId(a.parent) ? a.parent : null, answered: a.answered === true, spoke: ids(a.spoke), aside: ids(a.aside), beside: a.beside === true, told: a.told === true };
+}
+/** THE AGENT'S ANSWER TO codex-own-thread for one terminal: `rec` = its record of it, held for the hub that asks (null: none), `rootOf(rec)` = its program's root → { birth } · { state } (claude-lock-rule rootOf: one that came back to a program this machine held is found by its holder's mark), `walk(after, begun)` =
+ *  the one walk of this machine. `front`: the hub asks who stands in front as well: then a way back is told too, the look is no older than `after`, and `watched(dir)` watches the folder that this program's locks lie in and says since when (0: nobody does). A hub from before that asks neither, and is answered as ever */
+async function codexAnswerFor(rec, { front = false, after = 0, rootOf, walk, watched = () => 0 }) {
+  const answer = (a, f = a) => ({ ...(a.state === 'not-held' ? { state: 'not-held', openedAt: null } : ownThreadAnswerOf({ ...a, openedAt: rec ? rec.openedAt : null })), ...(front ? { front: frontPartOf(f) } : {}) });
+  if (!rec || (rec.kept && !front)) return answer({ state: 'not-held' });
+  const { birth, state } = await rootOf(rec); if (!birth) return answer({ state });
+  const w = front ? await walk(after, true) : await walk(); if (w.procfs === false) return answer({ state: 'no-procfs' });
+  if (!Array.isArray(w.holders)) return answer({ state: 'unread' });
+  const own = ownCodexThread({ birth, listHolders: () => w.holders, procfs: true }); if (!front) return answer(own);
+  const f = frontAnswer(birth, w.holders, { at: w.readAt }), stood = f.dir ? watched(f.dir) : 0; return answer(own, { ...f, told: stood > 0 && stood <= f.readAt });
 }
 /** B-7e2d (主开发 r14710 (4)): THE DEVICE PAYS ONE WALK AT A TIME — one walk child in flight, its answer kept `keepMs`; every sid asked
  *  meanwhile is judged (ownThreadOf, in the agent) against that ONE list. `runChild(cb)` starts the walk child (cb(err, stdout)); a
  *  child that fails answers { procfs: null, holders: null } (not known). → walk(): Promise<{ procfs, holders }>
- *  `read(line, or null for a child that failed)` = another walk's own reading of its child's answer (row B-8656: the locks of Claude) · walk(after): a kept answer whose walk began no later than that moment is none (a hub that has it already, and asks what is so since) */
+ *  `read(line, or null for a child that failed)` = another walk's own reading of its child's answer (row B-8656: the locks of Claude) · walk(after): a kept answer whose walk began no later than that moment is none (a hub that has it already, and asks what is so since) · walk(after, true): nor is one that is out and began before it: that one is waited for, and then
+ *  there is another (row B-9a0f: what rang came behind its beginning) */
 function ownWalkKeeper({ runChild, keepMs = 5000, now = Date.now, read = holdersAnswerOf } = {}) {
   let cur = null;
-  return function walk(after = 0) {
+  return function walk(after = 0, begun = false) {
+    if (cur && !cur.done && begun && after > cur.began) { const again = () => walk(after, true); return cur.p.then(again, again); }
     if (cur && !cur.done) return cur.p;
     if (cur && after > 0 && after >= cur.began) cur = null;
     const age = cur && cur.done ? now() - cur.at : -1; if (age >= 0 && age < keepMs) return Promise.resolve(cur.r);   // (one that this clock says is still to come is none: it was set back meanwhile)
@@ -1472,7 +1497,7 @@ module.exports = {
   // S3 (codex facts + zstd rollouts)
   deriveCodexSessionName, nameFromCodexUserLine,
   // codex thread classification (2026-09-24): ONE rule for local/daemon/ssh
-  classifyCodexThread, formatCodexRoleLabel, deriveCodexAgentName, codexAgentFieldsFromScTokens, codexMetaFromAgentFields, codexScTokensFromHead, SC_KEYS, listOpenCodexRolloutPaths, listOpenRolloutPathsViaLsof, listOpenCodexRolloutHolders, ownThreadOf, frontAnswer, ownCodexThread, ownThreadAnswerOf, rootBirthAsync, holderRowOf, holdersForJudge, holdersAnswerOf, ownWalkKeeper, ownRootsTable, LSOF_BUDGET_MS, isCliProcess, CODEX_TID_RE, CODEX_ROLLOUT_RE, codexThreadIdOf, codexTakenBack, codexFileIdOf, isCodexId, codexLaterFile,
+  classifyCodexThread, formatCodexRoleLabel, deriveCodexAgentName, codexAgentFieldsFromScTokens, codexMetaFromAgentFields, codexScTokensFromHead, SC_KEYS, listOpenCodexRolloutPaths, listOpenRolloutPathsViaLsof, listOpenCodexRolloutHolders, ownThreadOf, frontAnswer, frontPartOf, FRONT_IDS_MAX, codexAnswerFor, ownCodexThread, ownThreadAnswerOf, rootBirthAsync, holderRowOf, holdersForJudge, holdersAnswerOf, ownWalkKeeper, ownRootsTable, LSOF_BUDGET_MS, isCliProcess, CODEX_TID_RE, CODEX_ROLLOUT_RE, codexThreadIdOf, codexTakenBack, codexFileIdOf, isCodexId, codexLaterFile,
   ZSTD_SUPPORTED, ZSTD_MAGIC, isZstPath, isZstBuffer, zstdDecompressFrames, zstdDecompressHead, readHeadText,
   ZSTD_CUT_OK, isSkippableFrame, // the walk over a record's frames (src/zst-plain.js)
 };

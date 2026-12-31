@@ -25,7 +25,7 @@ import { applyRescues } from './rescue-marks.js';   // 主开发 r10125 (iii): t
 import { patchSays, TERMINAL_STATE_META } from './terminal-says-view.js'; // row B-1c52: a terminal's own word on its card, patched in place too
 import { paintStateChip } from './session-card.js';
 import { patchStashHints } from './stash-strip.js'; // 2026-09-27: the card's "N waiting" hint (the stash fact), patched in place
-import { standRowsOf } from './window-standing-view.js'; // row B-0848: the live rows whose program went on, or that let a conversation go
+import { standRowsOf, opensBehind } from './window-standing-view.js'; // row B-0848: the live rows whose program went on, or that let a conversation go
 import { noteWarmthAnswer } from './warmth-chrome.js'; // lane cache-warmth-band (q-059 r1b): the poll tick's ONE warmth pass
 import { rerenderVerdict, noteAskOnce } from './mounts-live.js'; // B-a31a cure: what a re-render does to the Remote panel (keep a healthy one, refresh a slow one)
 
@@ -100,6 +100,7 @@ const LIVE_SESSION_FACTS = Object.freeze({
   // 主开发 r15104 (b): the threads this terminal's ended programs ran ([id] | undefined). CARRIED-ONLY: no card draws it — a saved window
   // that still names one is judged by it (desktop-manager.js threadLetGo, off the list as it arrived)
   letGo: { digest: null },
+  opens: { digest: (v) => (v ? [...v].sort().join(' ') : '') },   // row B-9a0f: the conversations that a Codex terminal of a paired machine has open beside the one in front: the cards of that machine's list are drawn by it (window-standing-view.js statusThere), so it GATES; it moves once a going-on
   // row B-8656 (主开发 r18488): [{ id, n, name? }], the newest first: what waits for the conversations that this window went on from. CARRIED-ONLY: that conversation's own row says it on its card
   // (`waiting`); the window's quiet line is drawn at every merge (window-standing-view.js paintStandings)
   waitsBefore: { digest: null },
@@ -1442,6 +1443,7 @@ class Sidebar {
   _mergeAndRender() {
     this._merge();
     this.app?.layoutManager?.paintOfferDoors?.({ judge: true }); // the resume-all door's count follows the list; its merges alone judge a door off the page (B-6352)
+    this._opensThere = opensBehind(this._allSessions);   // row B-9a0f
     this._standRows = standRowsOf(this._allSessions);   // row B-0848: the few live rows another card's line asks about
     for (const v of this.app?.sessions?.values?.() || []) { try { v?._refreshResumeNote?.(); } catch { } }   // B-882d (主开发 r7701 (3)): an ended window's bar says its row's sentence once the row arrives
     for (const fn of this._listHears || []) { try { fn(); } catch { } }

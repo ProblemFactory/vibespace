@@ -100,6 +100,10 @@ export function waitsLine(waits, { chat = false, nameOf = () => '' } = {}) {
   return { text, go: list.slice(0, WAITS_NAMED).map((w) => ({ id: w.id, label: n ? named(w) : `${named(w)} · ${w.n}` })), more: more > 0 ? t('and {n} more', { n: more }) : '' };
 }
 export const standRowsOf = (rows) => (rows || []).filter((s) => s && s.webuiId && (s.standing || s.wentOn));
+/** WHAT THE TERMINALS OF PAIRED MACHINES HAVE OPEN BESIDE THE ONE IN FRONT (row B-9a0f: Codex lets go of none before it ends; `opens` of a live row) → a Set of «machine id». Their machine's own list says of each that it runs there, which would read as «outside VibeSpace»: it runs in that very terminal, which a start of it names */
+export const opensBehind = (rows) => new Set((rows || []).flatMap((s) => (s && s.host && Array.isArray(s.opens) ? s.opens.map((id) => `${s.host} ${id}`) : [])));
+/** …and so the status that a row of that machine's list has as a card */
+export const statusThere = (s, opens) => (!s.keeperSid && s.status === 'remote-running' && !(opens && opens.has(`${s.host} ${s.sessionId}`)) ? 'external' : 'stopped');
 
 function barEl(words, labels, onPress) {
   const bar = document.createElement('div'), text = document.createElement('span');
@@ -285,7 +289,7 @@ export function installWindowStanding(App) {
     /** «RESTART» OF SUCH A WINDOW: its program ends, and a new conversation begins in its place, started as that window was. A Codex one is not begun where what the person left the one before out of cannot be saved for it (row B-9a0f): the hub is asked before anything ends (`asked`: it was, by whoever comes here) */
     async restartAnew(webuiId, { asked = null } = {}) {
       const s = this._rowOfWindow(webuiId), openAt = this._openStartNow?.(), win = this._winOfSession(webuiId); if (!s || this._standOnce(webuiId, s.webuiName || s.name)) return;
-      const held = (asked || (capsOf(s.backend).threadLocks === true && !onOf(s) ? await this.askStanding(webuiId, { anew: true }) : {})).held;
+      const held = (asked || (capsOf(s.backend).threadLocks === true ? await this.askStanding(webuiId, { anew: true }) : {})).held;
       if (held) { this._standActs.delete(webuiId); showToast(t(held.key, i18nParams(held)), { type: 'warn', duration: 12000 }); return; }
       showToast(t('Restarting the session…'));
       const over = await this._endForGood(webuiId);

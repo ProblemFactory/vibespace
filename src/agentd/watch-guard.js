@@ -171,4 +171,20 @@ function endWatches(ctx, list) {
   if (list.sweep) { try { (ctx.clearInterval || clearInterval)(list.sweep); } catch { } list.sweep = null; }
   for (const w of list.splice(0)) { try { w.close(); } catch { } }
 }
-module.exports = { armWatch, armWatches, endWatches, SWEEP_MS, WALK_CAP };
+/** A BELL OVER FOLDERS THAT ARE NAMED ONE BY ONE, as somebody asks about them (row B-9a0f, step three: the folder in which a Codex keeps its locks; it is not there before the first Codex ran, and an account's home may have one of its own):
+ *  `on(dir)` → since when it is watched, by this machine's clock; 0: not till now. It is armed then, where it can be: whoever asked looks once more, for what changed before that rang nobody. `ring()` comes `waitMs` behind the first change, once for all of
+ *  that time, and says of no folder. A watch that is lost falls back to the sweep, as every one of this file. At most `max` folders a link; one that went (its folder was set aside) is armed anew as it is named again */
+function bellOver(ctx, { ring, what, waitMs = 100, max = 8, now = Date.now, later = setTimeout, drop = clearTimeout }) {
+  const list = [], since = new Map(); let timer = null;
+  const changed = () => { if (timer || list.ended) return; timer = later(() => { timer = null; try { ring(); } catch { } }, waitMs); if (timer && timer.unref) timer.unref(); };
+  return {
+    on(dir) {
+      for (const d of [...since.keys()]) if (!list.some((w) => w.folder === d)) since.delete(d);
+      if (since.has(dir)) return since.get(dir);
+      if (!list.ended && since.size < max && armWatches(ctx, list, [dir], changed, what)[0]) since.set(dir, now());
+      return 0;
+    },
+    end() { drop(timer); timer = null; endWatches(ctx, list); since.clear(); },
+  };
+}
+module.exports = { armWatch, armWatches, endWatches, bellOver, SWEEP_MS, WALK_CAP };

@@ -654,7 +654,7 @@ const BACKEND_CAPS = {
     // DECLARED (row B-9a0f): in a terminal, it keeps one lock file for each conversation it has open, `thread-writer-locks/<id>.lock` in its home, taken anew at each beginning and each bringing back, so the newest
     // one is the conversation in front (discovery-facts frontOf; measured of 0.177.3). It lets none of them go before it ends. Carried only where a row says so: a missing key = nothing says that nobody has spoken there yet
     threadLocks: true,
-    terminalGoesOn: true,   // …so a terminal of this computer is followed as one of Claude is (row B-0848), by those locks (src/server/codex-here.js); one of a paired machine is not yet: its agent does not read them
+    terminalGoesOn: true,   // …so a terminal is followed as one of Claude is (row B-0848), by those locks (src/server/codex-here.js); one of a paired machine by its agent, once that one knows the question (window-reach byLocks)
   },
   shell: {
     // RESUME CONTINUES (the manager design's piece 4, 主开发 2026-11-17): may a resume with NOTHING sent start a turn by itself?

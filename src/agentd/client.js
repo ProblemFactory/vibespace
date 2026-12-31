@@ -940,6 +940,7 @@ class DeviceManager {
                 if (m.op === 'tcp-close' && sessions.get(m.chan)?.onFarClose) { sessions.get(m.chan).onFarClose(); return; }   // row B-54e3: a forward takes what its far side still holds for it first (tcpForward)
                 if (m.op === 'tcp-close') { const h = sessions.get(m.chan); sessions.delete(m.chan); try { mux.forget(m.chan); } catch { } h?.onClose?.(); return; }   // cs M1: the channel's send state goes with it
                 if (m.op === 'discovery-dirty') { this._onDiscoveryDirty?.(); return; }
+                if (m.op === 'codex-locks-moved') { this._onCodexLocks?.(); return; }   // row B-9a0f: a Codex there may have another conversation in front now (unsolicited push branch)
                 if (m.op === 'usage-events') { this._onUsageEvents?.(m, this._clockLead(m.ts)); return; }
                 if (m.op === 'session-events') { this._onSessionEvents?.(m); return; } // step-2 dark stream (unsolicited push branch — the three-touch rule)
                 if (m.op === 'window-rect') { this._windowWatches?.get(m.wid)?.push(m.result); return; } // lane machine-app-crop: a followed window's change (unsolicited push branch)
@@ -1815,11 +1816,14 @@ class DeviceManager {
    *  ALONE; the agent answers only for a terminal it opened under that id. Capability-gated: an older agent is NEVER asked (an unknown op
    *  hangs it) — `host_needs_daemon` by name. → { state: 'own', threadId, kind, openedAt? } | { state: 'ambiguous' | 'unread' | 'none' |
    *  'no-procfs' | 'not-held' } */
-  async codexOwnThread(sid) {
+  async codexOwnThread(sid, { front = false, age = 0 } = {}) {   // `front` (row B-9a0f): who stands in front as well, by a look no older than `age` ms; sent to an agent whose hello says `codex-front` alone, and its caller asks no other (src/server/codex-here.js)
     const conn = await this.connect();
     if (!conn.info?.capabilities?.includes?.('codex-own-thread')) { const e = new Error('daemon lacks codex-own-thread (capabilities gate)'); e.code = 'host_needs_daemon'; throw e; }
-    return this._request({ op: 'codex-own-thread', sid: String(sid), timeoutMs: 40000 });
+    const said = front && conn.info.capabilities.includes('codex-front') ? { front: true, age: Math.max(0, Math.round(Number(age) || 0)) } : {};
+    return this._request({ op: 'codex-own-thread', sid: String(sid), ...said, timeoutMs: 40000 });
   }
+  /** row B-9a0f: …and who hears that a folder of Codex's locks changed there. Nothing is sent: that machine watches a folder once it was asked about a terminal whose program keeps its locks in it, and over the next link once it is asked again */
+  onCodexLocks(fn) { this._onCodexLocks = typeof fn === 'function' ? fn : null; }
   /** row B-8656: THE CONVERSATION a Claude terminal's own program runs on this machine, by the lock file that program writes: asked by the terminal's name ALONE, answered only for one this agent opened under that name. Gated as the one
    *  above. → { state: 'own', cid, since, began, bornAt?, why?, at?, openedAt } | { state: 'ambiguous' | 'unread' | 'none' | 'no-procfs' | 'not-held', openedAt } (src/claude-lock-rule.js answerOf) */
   async claudeOwnConversation(sid, { after = 0 } = {}) {   // `after`: an answer of a look that began no later than that (its own `readAt`) is none: that machine looks again

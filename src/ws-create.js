@@ -1822,6 +1822,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           };
           session._beforePlan = OPS.planAtStart(data, { ended, from, birth: session._picks.permission === 'plan', at: session.createdAt });   // row B-4e07: what it was in before the plan it starts in
           session._startGave = sessionMode === 'terminal' && !session._picks.saved ? STATED.startGaveOf(session._picks) : null; session._nextWaits = false;   // row B-0848: what a next conversation of this window is owed too; it is «before its first id», never nobody
+          STANDING.current().knowsThere(id, session, { kept: false });   // row B-9a0f, step three: a Codex terminal of a paired machine whose agent can say what stands in front is followed, and so noted, from its start on (its record, below, has the mark)
           const anew = over && WINDOWS.byRecord(session) && !session._begunNot; session._nobody = anew ? STANDING.current().begins(over.ran) : null;   // …but where a Restart began it and what ran before is left out of something: nobody until its first conversation is left out there too
           if (anew && session._poolPin) session._picks = { ...session._picks, poolPin: { ...session._poolPin, poolId: data._poolPinPool } };   // …and the member a person pinned that window to is saved with the new one, as at a clear
           session._startAs = WINDOWS.standsFor(session) ? { ...WINDOWS.startAsNew(startRan, !data.fork && typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs)), ...(data._pickNotServed || (startRan.model && !data._pickedAs) ? { model: '' } : {}), ...(session._argsLeftOut ? { argsLeft: true } : {}) } : null;   // …and how this window was started: a Restart of it, once it is nobody, begins the next conversation so ('': a picked model that this start left behind, or that its provider does not serve, is not asked for again: the account's own default, as it ran)
@@ -2820,7 +2821,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             agentToken: session.agentToken || null,
             taskId: session._initialGroupId || null, // group spawned into (meta key kept for back-compat)
             taskIds: session._initialGroupIds && session._initialGroupIds.length ? session._initialGroupIds : undefined, // lane new-session-form: every group, in selection order
-            startOwes: session._birthBind || null, begunNot: session._begunNot || undefined, begunId: session._begunId || undefined, unsaid: session._unsaid || undefined, openedThere: session._openedThere || undefined,   // row B-16eb: what the start still owes its groups, and what is known of whose conversation it shows (boot-restore reads them back; conversation-ops keepStart writes them after)
+            startOwes: session._birthBind || null, begunNot: session._begunNot || undefined, begunId: session._begunId || undefined, unsaid: session._unsaid || undefined, openedThere: session._openedThere || undefined, frontThere: session._frontThere || undefined,   // row B-16eb: what the start still owes its groups, and what is known of whose conversation it shows (boot-restore reads them back; conversation-ops keepStart writes them after) · row B-9a0f
             ticked: session._ticked || undefined, ticksHere: session._ticksHere || undefined,   // row B-604a: …and what a person ticked for its conversation and is not given yet, and for each its window begins (src/server/start-ticks.js keeps both after)
             toolPick: session._toolPick || undefined, // lane new-session-form: the 「可用工具」 pick survives a restart (Session Properties / a resume re-passes it)
             accountId: session._accountId || null, // billing identity (badge restore across server restarts)
@@ -2902,7 +2903,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               },
             });
           }
-          require('./server/window-standing.js').current().follows(id, session);   // row B-9a0f: a Codex terminal of this computer opened on a conversation: from here on its program's locks say which one is in front (one with no id yet: as it has its first, below)
+          require('./server/window-standing.js').current().follows(id, session);   // row B-9a0f: a Codex terminal opened on a conversation (here, or on a paired machine whose agent can tell): from here on its program's locks say which one is in front (one with no id yet: as it has its first, below)
           OPS.askedThere.arm(id, session);   // row B-8656: a Claude terminal on a paired machine: that machine is asked which conversation its program runs (src/server/claude-there.js; a no for any other)
 
           // B-7e2d (主开发 r11456): A LOCAL TERMINAL codex conversation learns its thread BY ITS OWN PROCESS — the rollout its CLI (a

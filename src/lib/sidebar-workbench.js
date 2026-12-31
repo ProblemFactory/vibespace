@@ -13,6 +13,7 @@ import { folderKeyOf, folderGroupOf, recentFolderOf } from '../user-state-ops.js
 import { staleZoneText, errorZoneText, errorChipText, failedRowText } from './stale-words.js'; // B-5278 (r951): a machine that replied is never called unreachable
 import { agoText, escHtml, hostStateChip, showConfirmDialog, showToast, stripCwdHostLabel, sessionMatchesFilter } from './utils.js';
 import { passesAgentKindFilter } from './agent-meta.js';
+import { statusThere } from './window-standing-view.js'; // row B-9a0f: a conversation that a terminal of ours over there holds open
 import { windowOf } from './resume-pacer.js'; // row B-8c35: the window that a conversation runs in
 
 const RECENT_MS = 7 * 86400e3;
@@ -502,7 +503,7 @@ export function installSidebarWorkbench(Sidebar) {
         // keeper-managed remote claude (B-4058): the remote daemon+claude
         // survived a pod rebuild/local loss — present as resumable; Resume
         // ADOPTS the live process via keeper-attach instead of respawning.
-        status: s.keeperSid ? 'stopped' : (s.status === 'remote-running' ? 'external' : 'stopped'),
+        status: statusThere(s, this._opensThere),   // (row B-9a0f: one that an open terminal of ours there holds behind the one in front is no program of somebody else's)
         keeperSid: s.keeperSid || undefined,
         // B-fb3d: a terminal's program its paired machine still holds — the card stays EXTERNAL with its Terminate, and gains the way back
         heldSid: s.heldSid || undefined, chatSid: s.chatSid || undefined,   // …or a chat's, on any machine

@@ -216,6 +216,11 @@ console.log('— B-fb3d: a held terminal outlives the link and the agent; its st
     const b = await open(dmB, { ...HOLD.againSpec({ sid }), kept: HOLD.HELD_WORD });
     const keys = await typed(b, 'a', '61') && await typed(b, '\x1c', '1c') && await typed(b, '\x1a', '1a'), later = await dmB.codexOwnThread(conv);
     check('the way back answers `existing` at the holder\'s own word, and the agent holds nothing under the conversation\'s id for it: «not held», never «none»', b.ready.existing === true && !!later && later.state === 'not-held', JSON.stringify({ ready: b.ready, later }));
+    // row B-9a0f, step three: a hub that asks who stands in front is told of it as well, for its way back names the holder, whose mark names the program (this stand-in keeps no lock, so which one is in front nobody can tell; that it is ITS program is what counts here)
+    // (the agent looks for that mark in its own home, which is the one its terminals run in; the program of this scene was given another)
+    const holds = path.join(os.homedir(), '.vibespace/hold'); fs.mkdirSync(holds, { recursive: true }); fs.symlinkSync(mark, path.join(holds, sid));
+    const named = await open(dmB, { ...HOLD.againSpec({ sid }), kept: HOLD.HELD_WORD, holder: sid }), knows = await dmB.codexOwnThread(conv, { front: true }), plainly = await dmB.codexOwnThread(conv);
+    check('…and with its holder named, a hub that asks for the one in front hears of the held program\'s own conversation, a hub from before «not held» still', named.ready.existing === true && knows.state === 'own' && knows.threadId === TID && !!knows.front && knows.front.state === 'no-front' && knows.openedAt > 0 && plainly.state === 'not-held' && !('front' in plainly), JSON.stringify({ knows, plainly }));
     const c = await open(dmB, HOLD.startSpec({ sid, conversationId: '', command }));
     const second = await typed(c, 'b', '62');
     check('a new agent, the way back: what is typed reaches it, Ctrl+\\ and Ctrl+Z too, and the start line sent a second time attaches — the program was started ONCE', keys && second && ranOf().length === 1 && b.code === null, JSON.stringify({ b: b.out.slice(-200), c: c.out.slice(-200), ran: ranOf() }));

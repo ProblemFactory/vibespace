@@ -413,11 +413,32 @@ const doorRequires = (reqs) => reqs.filter((r) => /(^|\/)watch-door(\.js)?$/.tes
 ok(!doorRequires(closure.requires).length, 'the hub\'s watch door (src/watch-door.js) is required by no module of the closure: the bundle carries the plain listener only', doorRequires(closure.requires));
 ok(doorRequires(walk((rel) => rel === 'src/agentd/agentd.js' ? AD + "\nconst WD = require('../watch-door.js');\n" : rd(rel)).requires).length === 1, 'CONTROL: a planted require of the watch door in agentd.js is named');
 
+console.log('§4b a bell over folders named one by one (row B-9a0f, step three: where a Codex keeps its locks)');
+{
+  const scene = (M, { tree = { h: { locks: {}, own: {} } }, max } = {}) => {
+    const F = treeFs(tree), T = fakeTimers(), lines = [], due = []; let t = 100, rings = 0;
+    const b = M.bellOver(ctxOf(F, T, lines, { platform: 'linux' }), { what: 'codex-locks-watch', ring: () => { rings++; }, now: () => t, later: (fn, ms) => { const h = { fn, ms }; due.push(h); return h; }, drop: (h) => { const i = due.indexOf(h); if (i >= 0) due.splice(i, 1); }, ...(max ? { max } : {}) });
+    return { b, F, T, lines, due, at: (v) => { t = v; }, fire: () => { for (const h of due.splice(0)) h.fn(); }, rings: () => rings };
+  };
+  const s = scene(WG), none = s.b.on('/h/gone'), first = s.b.on('/h/locks'); s.at(250); const then = s.b.on('/h/locks'), w = s.F.made[0];
+  ok(none === 0 && first === 0 && then === 100 && s.F.made.length === 1 && w.dir === '/h/locks' && w.listenerCount('error') === 1, 'the first question about a folder arms its watch and is told that none stood; the next hears since when; a folder that is not there arms nothing, and is no error', { none, first, then });
+  for (let i = 0; i < 5; i++) w.cb('change', 'x.lock'); const waits = [s.due.length, s.due[0] && s.due[0].ms, s.rings()]; s.fire(); w.cb('change', 'y.lock'); const after = s.due.length; s.fire();
+  ok(JSON.stringify(waits) === '[1,100,0]' && after === 1 && s.rings() === 2, 'five changes in one moment are one ring, 100 ms behind the first; a later one rings again', { waits, rings: s.rings() });
+  s.b.on('/h/own'); delete s.F.tree.h.locks; w.cb('rename', 'locks'); s.fire(); s.F.tree.h.locks = {}; s.F.remake('/h/locks'); s.at(900); const anew = [s.b.on('/h/locks'), s.b.on('/h/locks')];
+  ok(w.closed === true && JSON.stringify(anew) === '[0,900]' && s.F.made.filter((x) => x.dir === '/h/locks').length === 2 && s.F.made.some((x) => x.dir === '/h/own' && !x.closed), 'a folder that was set aside: its watch goes, and it is armed anew as it is named again; the others stay', { anew });
+  const l = scene(WG); l.b.on('/h/locks'); emitSafely(l.F.made[0], ENOSPC()); const swept = [...l.T.live].length; l.T.tick(); l.fire();
+  ok(swept === 1 && l.rings() === 1 && l.lines.length === 1 && l.lines[0].startsWith('codex-locks-watch: ') && l.b.on('/h/locks') === 0, 'a watch that is lost rings by the sweep, once a minute, and is said once', { lines: l.lines, rings: l.rings() });
+  const few = scene(WG, { tree: { h: { a: {}, b: {}, c: {} } }, max: 2 }); for (const d of ['a', 'b', 'c', 'c']) few.b.on('/h/' + d); ok(few.F.made.length === 2 && few.b.on('/h/c') === 0, 'no more folders than its bound');
+  const e = scene(WG); e.b.on('/h/locks'); e.F.made[0].cb('change', 'x.lock'); e.b.end(); e.fire(); const open = [e.F.made[0].closed, e.rings(), e.b.on('/h/locks'), e.F.made.length], red = scene(modOf(anchored(GUARD_SRC, 'end() { drop(timer); timer = null; endWatches(ctx, list); since.clear(); },', 'end() { },', 'the link ends and its watch stays'))); red.b.on('/h/locks'); red.F.made[0].cb('change', 'x.lock'); red.b.end(); red.fire();
+  ok(JSON.stringify(open) === '[true,0,0,1]' && red.F.made[0].closed === false && red.rings() === 1, 'the end of its link ends the watch and the ring that was due, and arms nothing more (RED: without it, a watch that rings for nobody)', { open, red: red.rings() });
+}
+
 console.log('§5 the wiring');
 ok(!watchSites(AD).length, 'agentd.js arms no watch of its own (no fs binding\'s watch among its tokens)');
-ok(/const \{ armWatches, endWatches \} = require\('\.\/watch-guard\.js'\);/.test(AD) && /const WATCH = \{ fs, log: \(m\) => log\(m\), said: new Set\(\) \};/.test(AD), 'the guard is required once, with the agent\'s own log and ONE said-set for the process');
+ok(/const \{ armWatches, endWatches, bellOver \} = require\('\.\/watch-guard\.js'\);/.test(AD) && /const WATCH = \{ fs, log: \(m\) => log\(m\), said: new Set\(\) \};/.test(AD), 'the guard is required once, with the agent\'s own log and ONE said-set for the process');
 ok(AD.includes("armWatches(WATCH, watches, [path.join(home, '.claude', 'sessions'), path.join(home, '.claude', 'projects'),   // every root at once: one budget, one walk\n              path.join(process.env.CODEX_HOME || path.join(home, '.codex'), 'sessions')], kick, 'discovery-watch');") && AD.includes("armWatches(WATCH, st.watches, [path.join(home, '.claude', 'projects'),   // every root at once: one budget, one walk\n              path.join(process.env.CODEX_HOME || path.join(home, '.codex'), 'sessions')], kick, 'usage-events-watch');") && !/\barmWatch\(WATCH/.test(AD), 'both feeds arm every root at once through it (one budget, one walk), each with its own kick as the sweep: discovery-watch and usage-events-watch');
 ok(AD.includes('watches.sees = (dir) => watches.some((w) => w.folder === dir);'), 'row B-1c52: whether a change in a folder is told is asked of the watches that stand now, by the folder each one is of');
+ok(AD.split('bellOver(WATCH, { what: \'codex-locks-watch\'').length === 2 && AD.includes('if (this._codexBell) { this._codexBell.end(); this._codexBell = null; }'), 'the bell over the folders of locks is made once a link, and ends with it');
 ok(AD.includes('endWatches(WATCH, this._discoWatch);') && AD.includes('endWatches(WATCH, st.watches);'), 'the link\'s end ends both feeds through endWatches (their sweeps stop with the link)');
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

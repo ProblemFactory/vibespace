@@ -469,6 +469,7 @@ function sessionFromMeta(meta, transportFacts) {
     // B-460d: the CPU priority the process STARTED with (src/server/spawn-priority.js factOf, spelled inline: this body is
     // compiled alone by test-oat-identity) — the running process keeps it across the hub's restart, so its properties do
     _cpuNice: meta.cpuNice && typeof meta.cpuNice === 'object' && Number.isInteger(meta.cpuNice.by) && meta.cpuNice.by >= 0 && meta.cpuNice.by <= 19 && (meta.cpuNice.by > 0 || ['off', 'no-nice', 'remote'].includes(meta.cpuNice.why)) ? (meta.cpuNice.by > 0 ? { by: meta.cpuNice.by, ...(meta.cpuNice.of === 'login' ? { of: 'login', ...(meta.cpuNice.join === true ? { join: true } : {}) } : {}) } : { by: 0, why: meta.cpuNice.why, ...(meta.cpuNice.join === true ? { join: true } : {}) }) : null,   // B-460d follow: an ssh road's `of` / `join` kept across a restart — spawn-priority factOf's rule, inline (this function is evaluated on its own by suites: no require here; test-session-spawn-line holds the two equal)
+    _frontThere: meta.frontThere === true,   // row B-9a0f, step three: before standingBack, which reads whether this window is followed
     _copyOwn: meta.copyOwn === true,   // row B-f7b2: the conversation its own start began is the one that the program of a copy started with (src/server/claude-there.js)
     // lane auto-resume-bulk: WHY it stopped (a usage wall / an overloaded model) survives a restart — the card keeps its
     // mark until the session runs again — and so does a per-session auto-resume choice (the bulk «turn it on for every
@@ -648,6 +649,7 @@ const recaptureIds = idRecapture();
 const letGoPatchOf = (s) => ({ backendSessionId: null, claudeSessionId: null, letGoThreads: s._letGoThreads, letGoAt: s._letGoAt, letGoOlder: s._letGoOlder, startOwes: s._birthBind || null, begunNot: null, openedThere: null, ticked: require('./conversation-ops.js').ticksKept(s) });   // row B-16eb: what its start owes stands in the record with the rest (row B-604a: what was ticked for its conversation too)
 function letGoThread(id, s, program) {
   const threadId = s && s.mode !== 'chat' ? s.backendSessionId || s.claudeSessionId : null;
+  if (threadId && require('../window-reach.js').byLocks(s)) return false;   // row B-9a0f, step three: its machine says which conversation that program has in front (dialProgramOpened asks), as for a Claude there: nothing is let go before
   if (!threadId || !program || typeof spawnOf(s.backend || 'claude').threadBaseline !== 'function') return false;
   if ([program.cmd, ...(Array.isArray(program.args) ? program.args : [])].some((w) => String(w).includes(threadId))) return false;
   const not = begunNotOf(s); s._letGoOlder = !!not && not.is === 'older'; s._begunNot = null; s._openedThere = null;   // row B-16eb: a thread that was there before this window was taken by no group of its start: none is asked whether it still takes the next
@@ -680,10 +682,10 @@ function dialProgramOpened(id, program) {
   require('../codex-session-store').noteProgramOpened(s);   // an answer still out about the program before it is not adopted
   forgetOpened(s, program);
   require('./conversation-ops.js').askedThere.programOpened(id, s);   // row B-8656: …and a Claude terminal's machine is asked of this one from its start
-  if (letGoThread(id, s, program)) broadcastActiveSessions();
+  if (letGoThread(id, s, program)) broadcastActiveSessions(); else require('./window-standing.js').current().isBack(id, s, { opened: true });
 }
 /** …and that a terminal is back on the program its machine held meanwhile (DialSessionBridge onBack), or is in the list of a hub that was started again: row B-8656, its machine is asked which conversation that one runs now */
-function dialProgramBack(id) { const s = activeSessions.get(id); if (s) require('./conversation-ops.js').askedThere.programBack(id, s); }
+function dialProgramBack(id) { const s = activeSessions.get(id); if (s) { require('./conversation-ops.js').askedThere.programBack(id, s); require('./window-standing.js').current().isBack(id, s); } }
 
 // THE RESTORE'S PROBES, OFF THE LOOP (B-1319, measured 2026-10-13: one `fuser` per socket = 93 ms each in a lane and
 // 120–470 ms per session on production — 13–18 sessions held the listen tick 1.2–8 s; the live-conversation fd scan

@@ -5,6 +5,7 @@
 // except inside terminals (.xterm owns its keys).
 import { escHtml } from './utils.js';
 import { registerCommand, runCommand } from './contributions.js';
+import { statusThere } from './window-standing-view.js'; // row B-9a0f
 import { t } from './i18n.js';
 import { enterSubmits } from './chat-enter-keys.js';
 import { pathSuggest } from './path-field.js'; // lane path-field: a typed /path gets THE path field's candidates
@@ -140,7 +141,7 @@ export function installSessionPalette(app) {
       const rmap = app.sidebar?._wbRemoteHosts;
       if (rmap) for (const [hostId, st] of rmap) for (const s of (st?.sessions || [])) {
         if (liveIds.has(s.sessionId)) continue;
-        remote.push({ ...s, host: s.host || hostId, backendSessionId: s.sessionId, status: s.keeperSid ? 'stopped' : (s.status === 'remote-running' ? 'external' : 'stopped') });
+        remote.push({ ...s, host: s.host || hostId, backendSessionId: s.sessionId, status: statusThere({ ...s, host: s.host || hostId }, app.sidebar._opensThere) });
       }
       const all = remote.length ? local.concat(remote) : local;
       const scored = [];

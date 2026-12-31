@@ -89,10 +89,11 @@ function create({ D, openedSince, begunTold, standing = () => require('./window-
   }
   /** ONE QUESTION, for whoever has one → the answer, in its closed form (a «not-held»: `believed`) · { state: 'no-procfs' | 'agent-older' } by that machine's hello alone · { state: 'away' }: it has no link now, or lost it over this question · null: it is there and no answer came, or the
    *  window ended or had a new program opened in it meanwhile: this answer is about the one before */
-  async function once(id, s, { dm = linkOf(s.host), after = 0 } = {}) {   // `after`: when that machine looked last, where an answer from that look is none (src/server/window-standing.js farLook)
-    const no = dm && cannot(dm); if (!dm || no) return { state: no || 'away' };
+  async function once(id, s, { dm = linkOf(s.host), after = 0, by = null } = {}) {   // `after`: when that machine looked last, where an answer from that look is none (src/server/window-standing.js farLook) · `by` (row B-9a0f): another program's question, by the same rules (src/server/codex-here.js):
+    // { cannot(its hello) → a state, or null: it can be asked · ask(dm, id) → its answer, in its closed form }
+    const no = dm && (by ? by.cannot(helloOf(dm)) : cannot(dm)); if (!dm || no) return { state: no || 'away' };
     const opened = programsOpened(s), heard = openedSince(id, s), link = helloOf(dm); let a = null;
-    try { a = await askThere(dm, id, after); } catch (e) { return e && e.code === 'host_needs_daemon' && live(id, s) ? { state: 'agent-older' } : (e && LINK_ENDS.has(e.code)) || !linkOf(s.host) ? { state: 'away' } : null; }   // (a link that went away: the next step)
+    try { a = await (by ? by.ask(dm, id) : askThere(dm, id, after)); } catch (e) { return e && e.code === 'host_needs_daemon' && live(id, s) ? { state: 'agent-older' } : (e && LINK_ENDS.has(e.code)) || !linkOf(s.host) ? { state: 'away' } : null; }   // (a link that went away: the next step)
     if (!a || !live(id, s) || programsOpened(s) !== opened) return null;
     if (a.openedAt) heard(a.openedAt);
     return believed(s, a, link);
@@ -151,7 +152,9 @@ function create({ D, openedSince, begunTold, standing = () => require('./window-
     unheld.delete(s);
     if (looks(s)) lookOnce(id, s, true); else if (wants(s) && s._idThere === 'not-held') programOpened(id, s); else { arm(id, s); if (LOOKED.has(s._idThere)) soon(s.host); }
   }
-  return { arm, once, programOpened, programBack, waiting: () => [...machines].map(([host, m]) => [host, m.waits.size, m.n]) };
+  /** what that machine's agent said of itself as its link came up, or null: it has none now */
+  const helloAt = (host) => { const dm = host ? linkOf(host) : null; return dm ? helloOf(dm) : null; };
+  return { arm, once, helloAt, programOpened, programBack, waiting: () => [...machines].map(([host, m]) => [host, m.waits.size, m.n]) };
 }
 
 module.exports = { create, wants, looks, waitDelay, beganBy, shownOf, whyNoId, cannotOf, ENDS, UNHELD_MS };

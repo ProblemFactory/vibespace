@@ -337,7 +337,7 @@ function deviceOwnThreadAsk({ deviceOf, sid, now = Date.now, opening = null }) {
     let dm = null; try { dm = deviceOf(); } catch { dm = null; }
     if (!dm || typeof dm.codexOwnThread !== 'function') return counted();   // no link up: counted
     inFlight = true; lastAt = now(); const opened = typeof opening === 'function' ? opening() : null;
-    return Promise.resolve().then(() => dm.codexOwnThread(sid)).then((a) => {
+    return Promise.resolve().then(() => dm.codexOwnThread(sid, { front: true, age: ASK_GAP_MS })).then((a) => {   // (`front`, row B-9a0f: an agent that knows the word answers of a terminal that came back to its program as well: a link lost before the first message ends no asking)
       const st = a && a.state; if (typeof opened === 'function' && Number(a && a.openedAt) > 0) opened(Number(a.openedAt));
       if (st === 'own' && typeof a.threadId === 'string' && THREAD_ID_RE.test(a.threadId)) return { threadId: a.threadId };
       if (st === 'no-procfs') return { noRoad: true };
@@ -455,7 +455,7 @@ function collectCodexThreadMetas() {
 /** row B-9a0f: THE CONVERSATIONS AN OPEN TERMINAL OF THIS COMPUTER HAS OPEN THOUGH ITS WINDOW GOES BY ANOTHER, OR BY NONE: Codex lets go of none before it ends. They run inside VibeSpace, so none of them is «external»: the card says which terminal, and a start of one is asked there (window-standing refusedBy) */
 function openInTerminals(activeSessions) {
   const W = require('./window-reach.js'), ids = new Set();
-  for (const [, s] of activeSessions || []) if (W.byLocks(s)) { const n = W.nobodyOf(s); for (const x of [...W.openIn(s), ...(n ? [n.was, n.named] : [])]) if (x) ids.add(x); }
+  for (const [, s] of activeSessions || []) if (W.byLocks(s) && !s.host) { const n = W.nobodyOf(s); for (const x of [...W.openIn(s), ...(n ? [n.was, n.named] : [])]) if (x) ids.add(x); }
   return ids;
 }
 /** Pass 2: metas + live sessions + open rollouts → the session-list entries

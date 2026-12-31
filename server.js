@@ -1198,6 +1198,7 @@ hosts.onUsageEvents = (hostId, text, lead = 0) => {   // lead: how far that mach
       }
     }, 400));
   };
+  hosts.onCodexLocks = (hostId) => { require('./src/server/window-standing.js').current().locksMoved(hostId); };   // row B-9a0f: the Codex terminals there are asked which conversation stands in front
   hosts.onDeviceDirty = (hostId) => {
     require('./src/server/terminal-says.js').moved(hostId);   // row B-1c52: a terminal there may wait for the person now
     if (dirtyTimers.has(hostId)) return; // trailing-debounce per host
@@ -1499,7 +1500,7 @@ function activeSessionsPayload() {
       backend: s.backend || 'claude',
       backendSessionId: s.backendSessionId || s.claudeSessionId || null,
       sessionKey: getSessionKey(s),
-      claudeSessionId: s.claudeSessionId || null, runs: wentOnIn(s) || undefined, /* row B-8c35: the conversation its program went on in, where that is another one than the window holds */ idThere: idThereOf(s), /* row B-8656 */ early: earlyOf(s, id), start: startOf(s, id), standing: standingOf(s), wentOn: wentOnOf(s), /* row B-0848 */ unspoken: require('./src/codex-session-store').restsCodex(s) || undefined, /* row B-9a0f */ /* row B-34bd: no id of its own yet — a fork that still shows its source's, the groups it was started in */ letGo: s._letGoThreads || undefined, // 主开发 r15104 (b): the threads its ended programs ran — a saved window of it that still names one is no window of that conversation
+      claudeSessionId: s.claudeSessionId || null, runs: wentOnIn(s) || undefined, /* row B-8c35: the conversation its program went on in, where that is another one than the window holds */ idThere: idThereOf(s), /* row B-8656 */ early: earlyOf(s, id), start: startOf(s, id), standing: standingOf(s), wentOn: wentOnOf(s), /* row B-0848 */ unspoken: require('./src/codex-session-store').restsCodex(s) || undefined, /* row B-9a0f */ /* row B-34bd: no id of its own yet — a fork that still shows its source's, the groups it was started in */ letGo: s._letGoThreads || undefined, opens: require('./src/window-reach.js').opensThere(s), /* row B-9a0f */ // 主开发 r15104 (b): the threads its ended programs ran — a saved window of it that still names one is no window of that conversation
       sourceKind: s.sourceKind || null,
       agentKind: s.agentKind || 'primary',
       agentRole: s.agentRole || '',

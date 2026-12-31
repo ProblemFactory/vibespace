@@ -54,7 +54,7 @@ say('⑦ the card of a program that still runs there leads back into it');
   ok(kept[0].heldSid === 'h-7' && !('heldSid' in bare[0]) && read('src/hosts.js').split('waysOnRoad(h, ').length === 3, 'only on a machine paired by its own link: the same machine listed over ssh names none, on both roads of the listing', { kept, bare });
 
   // …THE CARD
-  const toCard = new Function(`return ({${piece('src/lib/sidebar-workbench.js', '    _remoteToCardSession(s) {', '\n    },\n')}})._remoteToCardSession;`)();
+  const statusThere = new Function(`${piece('src/lib/window-standing-view.js', 'export const statusThere = ', ');\n').replace('export ', '')} return statusThere;`)(), toCard = new Function('statusThere', `return ({${piece('src/lib/sidebar-workbench.js', '    _remoteToCardSession(s) {', '\n    },\n')}})._remoteToCardSession;`)(statusThere);
   const optsOf = new Function('wayBackOf', `${piece('src/lib/session-card.js', 'function agentOptsOf(s) {', '\n}\n')} return agentOptsOf;`)(RP.wayBackOf);
   const cmds = {}, menu = []; new Function('registerCommand', 'registerMenuItem', 'tr', 'backendFeatureCaps', 'copyText', 'showConfirmDialog', 'forkCannotBeMade', 'windowOf', 'windowRowOf', 'enterRow', `${piece('src/lib/session-card.js', 'function registerSessionCardMenu() {', '\n}\n')} registerSessionCardMenu();`)((c) => { cmds[c.id] = c; }, (m) => menu.push(m), (x) => x, () => ({}), () => { }, async () => false, () => true, RP.windowOf, RP.windowRowOf, RP.enterRow);
   const card = toCard(row), dumb = toCard(not[5]), shows = (s) => ['session.resumeChat', 'session.resumeTerminal', 'session.terminate'].filter((id) => menu.some((m) => m.command === id && m.when({ s, agentOpts: optsOf(s) }))).map((id) => id.slice(8)).join(' ');

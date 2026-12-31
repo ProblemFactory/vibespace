@@ -315,4 +315,4 @@ async function saysThere(sids, { recOf, walk, mark = null, watched = () => false
   return rows;
 }
 
-module.exports = { pickClaudeLock, wrapperDepthOf, lockWrittenByItsPid, lockRowsOf, ownLockOf, answersOf, answersRead, agentWalk, answerOf, answerFor, saysThere, stillThere, headIn, markRoot, heldName, LOCKS_MAX, HOPS_MAX, HEAD_BYTES, BEGAN_MS, SAYS_MAX, SEEK_MS, SEEK_WAIT_MS, READ_MS };
+module.exports = { pickClaudeLock, wrapperDepthOf, lockWrittenByItsPid, lockRowsOf, ownLockOf, answersOf, answersRead, agentWalk, answerOf, answerFor, saysThere, stillThere, headIn, markRoot, rootOf, heldName, LOCKS_MAX, HOPS_MAX, HEAD_BYTES, BEGAN_MS, SAYS_MAX, SEEK_MS, SEEK_WAIT_MS, READ_MS };

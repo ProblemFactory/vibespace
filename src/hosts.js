@@ -2668,6 +2668,7 @@ class HostManager {
         try { this.invalidateDiscovery(id); } catch { }
         try { this.onDeviceDirty?.(id); } catch { }
       }).catch(() => { });
+      dm.onCodexLocks?.(() => { try { this.onCodexLocks?.(id); } catch { } });   // row B-9a0f: a folder of Codex's locks changed there (nothing is sent for it)
     // session-brain step 2 (DARK): device-side normalizer stream — consumer
     // only COMPARES until parity earns the switch. Failure harmless.
     try { dm.watchSessionEvents?.((m) => { try { this.onSessionEvents?.(id, m); } catch { } }).catch(() => { }); } catch { }

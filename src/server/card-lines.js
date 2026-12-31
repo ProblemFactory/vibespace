@@ -444,6 +444,7 @@ const SESSION_NO_CARD = [
   ["_letGoOlder", "a yes or no"],
   ["_openedThere", "a time in ms"],
   ["_copyOwn", "a yes or no"],
+  ["_frontThere", "a yes or no"],
   ["_letGoThreads", "conversation ids of programs that ended"],
   ["_listCuts", "a count"],
   ["_loadedAt", "a time in ms"],
