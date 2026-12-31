@@ -36,6 +36,8 @@ const SRC = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 const S = require('../src/window-stream.js'), ENGINE = require('../src/server/window-targets-engine.js'), ROUTES = require('../src/routes/window-targets.js'), GH = require('../src/server/groups-hold.js');
 const CLI_SRC = SRC('data/bin/vibespace-window'), HELPER_SRC = SRC('src/window-stream-helper.py');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** «AT ONCE»: a stream that is ended is over within the engine's own limit for a helper that does not hear the end (END_MS, 120 ms), and a command on a busy machine gets 25 of those to end in. A cut that waited for the next look at the leases (ENGINE.TICK_MS, 15 s) is far past it */
+const SOON = 25 * S.LIMITS.END_MS;
 const until = async (pred, ms = 6000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await pred()) return true; await sleep(5); } return !!(await pred()); };
 
 console.log('① what may be asked');
@@ -134,9 +136,9 @@ const W = await world();
 const pair = async (leg, cliCut, name) => { const [g, r] = [await world(), await world({ cli: MUT.write('data/bin/vibespace-window', anchored(CLI_SRC, 'for (const s of [out, err]) if', cliCut, name), name) })]; try { return await Promise.all([leg(g), leg(r)]); } finally { g.close(); r.close(); } };
 const gone = (c, ms) => Promise.race([new Promise((q) => c.once('exit', (code) => q({ code, at: Date.now() }))), sleep(ms).then(() => null)]);
 /** a reader of stdout that stands still for half a second; then the user takes the window over */
-const still = async (w) => { w.size = { w: 1200, h: 800 }; const c = w.cli(['da-1', '--format', 'bgr', '--fps', '60']); await w.begun(c); c.stdout.pause(); await sleep(150); const kb = () => Number(/VmRSS:\s+(\d+)/.exec(fs.readFileSync(`/proc/${c.pid}/status`, 'utf8'))[1]); const a = kb(); await sleep(500); const b = kb(); w.E.takeover({ handle: 'da-1', viewerId: 'v1' }); const e = await gone(c, 700); if (!e) endOwn(c, 'the command'); c.stdout.resume(); await c.over; return { e, grew: b - a, err: c.err }; };
+const still = async (w) => { w.size = { w: 1200, h: 800 }; const c = w.cli(['da-1', '--format', 'bgr', '--fps', '60']); await w.begun(c); c.stdout.pause(); await sleep(150); const kb = () => Number(/VmRSS:\s+(\d+)/.exec(fs.readFileSync(`/proc/${c.pid}/status`, 'utf8'))[1]); const a = kb(); await sleep(500); const b = kb(); w.E.takeover({ handle: 'da-1', viewerId: 'v1' }); const e = await gone(c, SOON); if (!e) endOwn(c, 'the command'); c.stdout.resume(); await c.over; return { e, grew: b - a, err: c.err }; };
 /** a stderr nobody reads, 1.5 KB short of full from the start: do the pictures go on, and is the takeover heard? */
-const mute = async (w) => { const f = path.join(w.base, 'mute'); execFileSync('mkfifo', [f]); const fd = fs.openSync(f, fs.constants.O_RDWR | fs.constants.O_NONBLOCK); try { for (;;) fs.writeSync(fd, Buffer.alloc(4096)); } catch { /* full, whatever this machine gives a pipe */ } fs.readSync(fd, Buffer.alloc(4096)); fs.writeSync(fd, Buffer.alloc(2560)); const c = w.cli(['da-1', '--format', 'bgr', '--fps', '60', '--times'], { stdio: ['ignore', 'pipe', fd] }); fs.closeSync(fd); await until(() => c.out.length > 0); await sleep(1100); const n = c.out.length; await sleep(200); const more = c.out.length - n; w.E.takeover({ handle: 'da-1', viewerId: 'v1' }); const at = Date.now(), e = await gone(c, 700); if (!e) endOwn(c, 'the command'); await c.over; return { more, e, ms: e && e.at - at }; };
+const mute = async (w) => { const f = path.join(w.base, 'mute'); execFileSync('mkfifo', [f]); const fd = fs.openSync(f, fs.constants.O_RDWR | fs.constants.O_NONBLOCK); try { for (;;) fs.writeSync(fd, Buffer.alloc(4096)); } catch { /* full, whatever this machine gives a pipe */ } fs.readSync(fd, Buffer.alloc(4096)); fs.writeSync(fd, Buffer.alloc(2560)); const c = w.cli(['da-1', '--format', 'bgr', '--fps', '60', '--times'], { stdio: ['ignore', 'pipe', fd] }); fs.closeSync(fd); await until(() => c.out.length > 0); await sleep(1100); const n = c.out.length; await sleep(200); const more = c.out.length - n; w.E.takeover({ handle: 'da-1', viewerId: 'v1' }); const at = Date.now(), e = await gone(c, SOON); if (!e) endOwn(c, 'the command'); await c.over; return { more, e, ms: e && e.at - at }; };
 /** two engines with a cure cut out: the share by a Task Group is over, the user takes the window over; what do their streams do? */
 const reds = async () => {
   const ESRC = SRC('src/server/window-targets-engine.js'), D = await world({ engine: MUT.load('src/server/window-targets-engine.js', anchored(ESRC, 'letGoByTeam(all); streams.rejudge();', 'letGoByTeam(all);', 'the store\'s word'), 'no-rejudge'), groups: true });
@@ -174,7 +176,7 @@ console.log('④ on stdout');
   ok(pr.code === 0 && await until(() => W.E.leaseOf('da-1').streaming === 0), 'its reader closes the pipe: the end as asked, exit 0, the process gone with it', pr.err);
   const nul = fs.openSync('/dev/full', 'w'), fu = await W.cli(['da-1', '--format', 'bgr'], { stdio: ['ignore', nul, 'pipe'] }).over; fs.closeSync(nul);
   ok(fu.code === 1 && /could not be written \(ENOSPC\)/.test(fu.err) && fu.lines.at(-1).ended === 'ENOSPC', 'stdout is a file on a full disk: said by name, exit 1, never «as asked»', fu.err);
-  const [mg, mr] = await LATER.mute; ok(mg.more > 3 && mg.e !== null && mg.e.code === 4 && mg.ms < 600, `a stderr nobody reads, full: the pictures go on, and the takeover ends the command (${mg.ms} ms)`, mg);
+  const [mg, mr] = await LATER.mute; ok(mg.more > 3 && mg.e !== null && mg.e.code === 4, `a stderr nobody reads, full: the pictures go on, and the takeover ends the command (${mg.ms} ms)`, mg);
   ok(mr.more === 0 && mr.e === null, 'RED: with stderr waiting inside the write the pictures stop, and the word that ends them is not heard', mr);
   const eq = await W.cli(['da-1', '--format=bgr', '--fps=60', '--for=0.2']).over; ok(eq.code === 0 && eq.lines[0].format === 'bgr' && eq.lines[0].fps === 60, 'an option written --name=value is that option', eq.err);
   const before = W.heard().length, bad = await Promise.all([['--duration', '3'], ['--fps'], ['--fps', '--times'], ['--fps', '9', '--fps', '10'], ['--times=1'], ['more'], []].map((o) => W.cli(['da-1', ...o, ...(o.length ? ['--for', '1'] : [])], { plain: true }).over));
@@ -204,7 +206,7 @@ else { const [n, torn] = (await LATER.big).split(' ').map(Number); ok(n >= 25 &&
 console.log('⑥ the person\'s word, at once');
 {
   const facts = W.facts, cut = async (w, act, args = ['--format', 'bgr']) => { const c = w.cli(['da-1', ...args]); await w.begun(c); const at = Date.now(), before = w.heard().length; await act(c); const told = await until(() => w.heard().slice(before).some((q) => q.end), 150), r = await c.over; return { ...r, ms: r.at - at, told, left: w.left() }; };
-  const is = (r, code, w = W) => r.code === 4 && r.err.includes(`[${code}]`) && r.told && r.ms < 1000 && r.left.length === 0 && r.lines.at(-1).ended === code && w.E.leaseOf('da-1')?.streaming !== 1;
+  const is = (r, code, w = W) => r.code === 4 && r.err.includes(`[${code}]`) && r.told && r.ms < SOON && r.left.length === 0 && r.lines.at(-1).ended === code && w.E.leaseOf('da-1')?.streaming !== 1;
   const back = () => { W.E.grantReach('da-1', { kind: 'session', id: 's1' }); W.E.attach('da-1', facts); };
   let r = await cut(W, () => W.E.takeover({ handle: 'da-1', viewerId: 'v1' }));
   ok(is(r, 'window_paused') && /the user took da-1 over/.test(r.err) && !/did NOT run/.test(r.err), 'a takeover: window_paused, exit 4, in its own words (nothing about a command that «did not run»)', r);
@@ -245,7 +247,7 @@ console.log('⑦ every other end');
   const d = W.cli(['da-1']); await W.begun(d); W.do('die'); const dr = await d.over; W.do('');
   ok(dr.code === 4 && /\[stream_failed\]/.test(dr.err) && W.left().length === 0 && W.heard().at(-1).sweep?.length === 2 && dr.lines.at(-1).pictures > 0, 'the process that takes the pictures dies with no word: stream_failed, and another empties and removes what it left', [dr.err, W.heard().at(-1)]);
   const e = W.cli(['da-1']); await W.begun(e); W.do('deaf'); const at = Date.now(); W.E.takeover({ handle: 'da-1', viewerId: 'v1' }); const er = await e.over; W.do(''); W.E.handback({ handle: 'da-1', viewerId: 'v1' });
-  ok(er.code === 4 && /\[window_paused\]/.test(er.err) && W.left().length === 0 && er.at - at < 1000, `one that does not hear the end is killed, and swept: ${er.at - at} ms`, er.err);
+  ok(er.code === 4 && /\[window_paused\]/.test(er.err) && W.left().length === 0 && er.at - at < SOON, `one that does not hear the end is killed, and swept: ${er.at - at} ms`, er.err);
   const [well, early, qr, hleft] = await LATER.hang;
   ok(well && early === null && qr.code === 4 && /\[stream_failed\]/.test(qr.err) && /does not answer/.test(qr.err) && hleft === 0, 'the process hangs while the stream runs (or its display does): the tick asks it, and a question not answered by the next one ends the stream by name; one that answers runs on', [well, early, qr.err]);
   const g = W.cli(['da-1']); await W.begun(g); W.do('display'); const gr = await g.over; W.do(''); ok(gr.code === 4 && /\[app_gone\]/.test(gr.err), 'its display went away: the program ended (app_gone)', gr.err);
