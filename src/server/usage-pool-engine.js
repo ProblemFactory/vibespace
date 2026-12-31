@@ -11989,7 +11989,7 @@ async function executeFallbackMove(e, now = Date.now()) {
   const onWait = (whyWait) => { clearFallbackRecord(s3); _fbMovedRecently.delete(String(e.sid)); const w = _fbLanding.get(String(s3.claudeSessionId || s3.backendSessionId || '')); if (w) w.done('unseen'); if (endPress(e, { why: whyWait, told: waitSaidSince(e.sid, ep) })) pumpFallbackMoves(); };
   const ep = askedAnew(e), r = applyCrossMove(e.poolId, e.sid, s3, j2.curFor, j2.d, Date.now(), { why: 'fallback', record, quiet: true, onWait, own: e.own === true, pastRest: underPress(e) });
   if (!r.moved) { clearFallbackRecord(s3); r.told = waitSaidSince(e.sid, ep); }   // (r2939 (1)) no record left on a conversation that did not move (no client)
-  else { moveAsked(e, s3); endFallbackEpisode(e.sid); noteFallbackMoveMade(e.sid, e.to); if (e.by === 'person') r.landing = awaitFallbackLanding(s3.claudeSessionId || s3.backendSessionId, e.sid); }   // (r3041 MUST) a press's slot waits for the LANDING
+  else { tellFallbackSoon(e.poolId); moveAsked(e, s3); endFallbackEpisode(e.sid); noteFallbackMoveMade(e.sid, e.to); if (e.by === 'person') r.landing = awaitFallbackLanding(s3.claudeSessionId || s3.backendSessionId, e.sid); }   // (r3041 MUST) a press's slot waits for the LANDING
   return r;
 }
 // (r3148 (1)) a conversation's line is a STORED string — never translated (it stays English): plain strings, no dictionary rows
@@ -12242,7 +12242,7 @@ async function executeFallbackBack(e, now = Date.now()) {
   const onWait = (whyWait) => { const told = waitSaidSince(e.sid, ep); s3._poolFallback = rec; Promise.resolve().then(() => writeFallbackRecord(s3, rec)).catch(() => { }).then(() => { if (endPress(e, { why: whyWait, told })) pumpFallbackMoves(); }); _fbMovedRecently.delete(String(e.sid)); const w = _fbLanding.get(String(s3.claudeSessionId || s3.backendSessionId || '')); if (w) w.done('unseen'); };
   const ep = askedAnew(e), r = applyCrossMove(e.poolId, e.sid, s3, held, d, Date.now(), { why: 'fallback-back', quiet: true, onWait, own: e.own === true, pastRest: underPress(e) });
   if (!r.moved) { r.told = waitSaidSince(e.sid, ep); s3._poolFallback = rec; try { await writeFallbackRecord(s3, rec); } catch { } }   // a restart that could not be made (no page open): the record as it was — never half-moved
-  if (r.moved) { moveAsked(e, s3); noteFallbackMoveMade(e.sid, to); }   // (r4204) a move BACK is a move made too: a stale page's «Move to» on it is never «already»
+  if (r.moved) { tellFallbackSoon(e.poolId); moveAsked(e, s3); noteFallbackMoveMade(e.sid, to); }   // (r4204) a move BACK is a move made too: a stale page's «Move to» on it is never «already»
   if (r.moved && e.by === 'person') r.landing = awaitFallbackLanding(s3.claudeSessionId || s3.backendSessionId, e.sid);   // a press's slot waits for the LANDING (its resumed conversation is seen)
   return r;
 }
@@ -12256,6 +12256,13 @@ function tellFallbackStatus(poolId) {
   _fbStatusSig.set(poolId, sig);
   if (prev === undefined && sig === '[]') return;   // (r3886 small) a pool's FIRST status with nothing on a fallback pushes nothing
   try { if (typeof accounts.noteFallbackStatus === 'function') accounts.noteFallbackStatus(); } catch { }
+}
+/** …and a move that was made is looked at a few times in the next seconds, not first at the pool's next pass (row B-6631): its conversation is back within a second or two, and for up to half a minute the pool's row still said
+ *  «1 conversation runs on X», with the press that had just been made. One round for a pool at a time (a second move begins it anew); a look that finds nothing changed tells nobody anything */
+const _fbTellSoon = new Map(), FB_TELL_SOON_MS = Object.freeze([1500, 3000, 6000]);   // pool id → its round's timer
+function tellFallbackSoon(poolId, steps = FB_TELL_SOON_MS) {
+  clearTimeout(_fbTellSoon.get(poolId)); if (!steps.length) { _fbTellSoon.delete(poolId); return; }
+  const t = setTimeout(() => { tellFallbackStatus(poolId); tellFallbackSoon(poolId, steps.slice(1)); }, steps[0]); t.unref?.(); _fbTellSoon.set(poolId, t);
 }
 /** (r3918 (e)) THE STRIP's FACTS REACH EVERY PAGE BY THE PAYLOAD's OWN PUSH: a pool's conversations' facts (fallbackFactOf) as one
  *  signature; when it moves — an ask filed or answered, a member able to take one back again or no longer, a move made — the session
@@ -14990,7 +14997,7 @@ function maybeStopOnFallback(session, id, from, to) {
     providerIn, memberProvider, memberWord, applyCrossMove, fileCrossProviderAsk, answerCrossProviderAsk, crossMoveNow, _crossAsks, _crossLinesOwed, _crossPlacementOwed, crossCarryFor, dropCrossCarry, CROSS_ASK_TYPE, // THE PROVIDER (q-053 P0b): the inputs, the cold cross move, the owner's card
     queueFallbackMove, pumpFallbackMoves, fallbackJudge, fallbackRows, syncFallbackAsks, answerFallbackAsk, _fbQueue, _fbMovedAt, _fbAsks, FALLBACK_MOVES_PER_MIN,
     purgePoolMadeMoves, fallbackRefusal, _fbInFlight, PRESS_MOVES_AT_ONCE, _fbLanding, _fbBackoff, convBackend, noteFallbackLanded, endFallbackEpisode, // F2 cure (r2939) + cure 2 (r3041) // B-d578 F2: the fallback member's moves (the hub queue, the record first, scene 1's item)
-    judgeFallbackReturns, fallbackBackTarget, fallbackBackVerdict, fallbackMoveBack, fallbackStatus, fallbackFactOf, tellFallbackFacts, _fbFactSig, fallbackMoveOf, _fbMovedRecently, FALLBACK_DWELL_MS, _fbDwell, sweepFallbackDwell, stampFallbackDwell, tellFallbackStatus, _fbStatusSig, // B-d578 F3a: coming back; F3b: the row's counts
+    judgeFallbackReturns, fallbackBackTarget, fallbackBackVerdict, fallbackMoveBack, fallbackStatus, fallbackFactOf, tellFallbackFacts, _fbFactSig, fallbackMoveOf, _fbMovedRecently, FALLBACK_DWELL_MS, _fbDwell, sweepFallbackDwell, stampFallbackDwell, tellFallbackStatus, tellFallbackSoon, _fbStatusSig, // B-d578 F3a: coming back; F3b: the row's counts
     placeUnplaced, fileUnplacedAsk, pushSealedOrders, // (lane pool-provider-latents, q-055 M2 / M1) an UNPLACED conversation's one decision + card; the device's orders
     whenMoved, editLands, turnsNow, linkOutFor, // (row B-f8f8, 主开发 r18220 (7)) what a person's press, edit or message waits for where a link is on its way: 5 s at most
     setConversationPin, poolPinOf, // THE CONVERSATION'S PIN (2026-09-28): the ONE writer (behind POST /api/accounts/:poolId/pin) and the reader

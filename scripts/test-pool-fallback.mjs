@@ -1069,6 +1069,15 @@ console.log('— §4 the move there (unit F2): every member out, the switch, the
   wTl.eng.tellFallbackStatus(wTl.P);
   ok(toldOnce === 1 && toldTl === 2 && JSON.stringify(wTl.eng.fallbackStatus(wTl.P).map((r) => r.running)) === '[2]',
     '(F3b) the pool row\'s fallback counts tell the clients only when they CHANGE: the same counts twice push once, a second conversation on the fallback pushes again', { toldOnce, toldTl });
+  { // (row B-6631) A MOVE THAT WAS MADE IS TOLD IN SECONDS: the row's count is looked at again by itself a few times after it, not first at the pool's next pass; one round at a time, and nothing changed tells nobody
+    const wSo = world(); wSo.client(); onFb(wSo, 'so1'); wSo.eng.tellFallbackStatus(wSo.P);
+    let toldSo = 0; const realSo = wSo.am.noteFallbackStatus.bind(wSo.am); wSo.am.noteFallbackStatus = () => { toldSo++; return realSo(); };
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    wSo.eng.tellFallbackSoon(wSo.P, [20, 20, 20]); wSo.eng.tellFallbackSoon(wSo.P, [30, 30, 30]); await wait(45); const early = toldSo; wSo.sessions.delete('so1'); await wait(220);
+    ok(early === 0 && toldSo === 1 && wSo.eng.fallbackStatus(wSo.P).length === 0, '(B-6631) a conversation that has left the fallback is off the pool\'s row seconds after its move, told once', { early, toldSo });
+    const ENGs = read('src/server/usage-pool-engine.js');
+    ok((ENGs.match(/tellFallbackSoon\(e\.poolId\)/g) || []).length === 2 && /if \(r\.moved\) \{ tellFallbackSoon\(e\.poolId\);/.test(ENGs), '(B-6631) …after a move onto the fallback and after one back, each only where it was made');
+  }
   { // (r3886 small) a pool's FIRST status with nothing on a fallback pushes NOTHING (a hub start no longer pushes every pool's list once)
     const wF0 = world(); wF0.client();
     let told0 = 0; const real0 = wF0.am.noteFallbackStatus.bind(wF0.am); wF0.am.noteFallbackStatus = () => { told0++; return real0(); };
