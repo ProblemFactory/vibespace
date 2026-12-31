@@ -385,6 +385,7 @@ export async function makeHub({ backend = 'claude', pooled = true, hot = true, u
   E.harnessSetting = accs.harnessSetting; E.harnessDeclares = accs.harnessDeclares;
   // the list of the conversations' changed ids (row B-f2a0): the hub's own over this root's data, made and installed before the first store that follows it, as server.js does
   const ids = require(path.join(REPO, 'src/server/id-changes-store.js')); E.idChanges = ids.install(ids.create(ev(wiring('create', './src/server/id-changes-store.js'))));
+  E.reloginAsks = require(path.join(REPO, 'src/server/relogin-ask.js')).create({ todos: () => E.userTodos });   // the hub's own: every change of the accounts list goes to it (server.js onChange)
   for (const [name, as] of [['UserTodoManager', 'userTodos'], ['SessionStatusManager', 'sessionStatus'], ['AccountManager', 'accounts']]) E[as] = new MADE[name](ev(wiring('made', name)));
   const am = E.accounts, members = [], nowS = Math.floor(Date.now() / 1000);
   const words = [[folderOf(WORKS_IN), '<its folder>']];
