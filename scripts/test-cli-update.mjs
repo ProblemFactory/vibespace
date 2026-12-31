@@ -43,7 +43,9 @@ const { createCliCmds } = require(path.join(REPO, 'src/server/cli-cmd.js'));
 const { serviceEnv } = require(path.join(REPO, 'src/agent-env.js'));
 const { SECRET_NAME } = require(path.join(REPO, 'src/server/child-starter.js'));
 const M = mutantCopies('cli-update', REPO);
-const CU_SRC = read('src/server/cli-update.js');
+const CU_SRC = read('src/server/cli-update.js'), RUN_REL = 'src/cli-update-run.js', RUN_SRC = read(RUN_REL);
+/** the door over a changed copy of what plans and starts (row B-6631: src/cli-update-run.js, shared with a paired machine's agent) */
+const doorOver = (src, name) => { const run = M.load(RUN_REL, src, name); return { ...CU, create: (o) => CU.create({ ...o, run }) }; };
 const PKG = '@openai/codex';
 
 console.log('— ① THE PLAN AND THE ANSWER (PURE)');
@@ -294,7 +296,7 @@ console.log('— ⑤a THE FOLLOW (主开发 r5907): a refusal answered by the pr
   let asked = 0; const shellNpm = async () => { asked++; return '/usr/bin/npm'; };
   const { door, st } = doorOf(link, { shellNpm });
   const a = await door.update('codex');
-  const relOrder = M.load('src/server/cli-update.js', anchored(CU_SRC, '    let plan = planUpdate({ known: true, ownUpdate: row.ownUpdate, cmdPath, real, facts });\n', '    if (own && !facts.npmUsable) facts.shellNpm = await shellNpm();\n    let plan = planUpdate({ known: true, ownUpdate: row.ownUpdate, cmdPath, real, facts });\n', 'the cure\'s order (the shell first)'), 'order');
+  const relOrder = doorOver(anchored(RUN_SRC, '    let plan = planUpdate({ known: true, ownUpdate: row.ownUpdate, cmdPath, real, facts });\n', '    if (own && !facts.npmUsable) facts.shellNpm = await shellNpm();\n    let plan = planUpdate({ known: true, ownUpdate: row.ownUpdate, cmdPath, real, facts });\n', 'the cure\'s order (the shell first)'), 'order');
   let asked2 = 0; const { door: d2 } = doorOf(link, { shellNpm: async () => { asked2++; return '/usr/bin/npm'; } }, relOrder);
   const a2 = await d2.update('codex');
   ok(a.code === 'package-name' && asked === 0 && st.runs.length === 0 && a2.code === 'package-name' && asked2 === 1,
@@ -355,7 +357,7 @@ console.log('— ⑤b THE ROUND\'S LEGS (r5855): the own updater through the doo
   ok(a.outcome === 'updated' && saw === PROXY && st.runs[0].env.NO_PROXY === 'localhost' && st.runs[0].env.NODE_EXTRA_CA_CERTS === '/etc/ssl/stand-in-root.pem' && !Object.keys(st.runs[0].env).some((k) => /^VIBESPACE_/.test(k)),
     'r5855\'s MUST: the update\'s child gets its WHOLE env from the lawful builder with the egress names — a planted HTTPS_PROXY reaches the stand-in npm, NO_PROXY with it; none of the hub\'s own names', { saw });
   const link2 = fresh();
-  const relEnv = M.load('src/server/cli-update.js', anchored(CU_SRC, 'capture: true, wholeEnv: true, env, onLateExit', 'capture: true, envAdd: { PATH: env.PATH }, onLateExit', 'b05b576b0\'s env road'), 'env');
+  const relEnv = doorOver(anchored(RUN_SRC, 'capture: true, wholeEnv: true, env, onLateExit', 'capture: true, envAdd: { PATH: env.PATH }, onLateExit', 'b05b576b0\'s env road'), 'env');
   const { door: rd } = doorOf(link2, { baseEnv: base }, relEnv);
   const ra = await rd.update('codex');
   const saw2 = fs.readFileSync(path.join(prefixA, 'proxy.txt'), 'utf8').trim();
@@ -458,7 +460,8 @@ console.log('— ⑥ THE PAGE AND THE WIRING');
   const body = s0 >= 0 && s1 > s0 ? ma.slice(s0 + 1, s1 + 2) : '';
   const tt = (s, v = {}) => String(s).replace(/\{(\w+)\}/g, (m, k) => (k in v ? String(v[k]) : m));
   let W = null; try { W = new Function('t', `${body}\nreturn cliUpdateWords;`)(tt); } catch (e) { W = null; }
-  const say = (r) => (W ? W(r, { cli: 'Codex', host: 'box-2' }) : '');
+  const say = (r) => (W ? W(r, { cli: 'Codex', host: r.code === 'remote' ? 'box-2' : '' }) : ''), there = (r) => (W ? W(r, { cli: 'Codex', host: 'box-2' }) : '');
+  ok(there({ outcome: 'newest', after: '0.99.0' }) === `box-2: ${say({ outcome: 'newest', after: '0.99.0' })}` && /^box-2: .*too old for this/.test(there({ code: 'host_needs_daemon' })), 'another machine\'s answer (row B-6631): the same words behind its name; an agent there that cannot do it yet says what to do meanwhile', [there({ outcome: 'newest', after: '0.99.0' }), there({ code: 'host_needs_daemon' })]);
   const all = ['updated', 'reads', 'same', 'newest', 'elsewhere', 'failed', 'unread', ...P.REFUSALS, 'update-running', 'remote', 'started', 'not-the-page'].map((k) => [k, say(P.OUTCOMES.includes(k) ? { outcome: k, after: '0.99.0', before: '0.50.0', copy: '/h/.local/bin/codex', newCopy: '/h/b/lib/node_modules/@openai/codex', newVersion: '0.99.0', why: 'exit 1', last: 'npm error code EACCES' } : { ok: false, code: k, path: '/h/x', command: 'npm install -g @openai/codex@latest' })]);
   ok(!!W && all.every(([, s]) => s && !/\{\w+\}/.test(s)) && /^Codex updated to 0\.99\.0 — the copy your shell runs \(\/h\/\.local\/bin\/codex\)\.$/.test(all[0][1]) && all.filter(([, s]) => /updated to/.test(s)).length === 1
       && all.filter(([k]) => P.REFUSALS.includes(k)).every(([, s]) => /nothing was installed/.test(s)) && /box-2/.test(all.find(([k]) => k === 'remote')[1]) && /npm install -g @openai\/codex@latest$/.test(all.find(([k]) => k === 'remote')[1]) && /nothing is claimed/.test(say({ error: 'offline' }))
@@ -491,12 +494,12 @@ console.log('— ⑥ THE PAGE AND THE WIRING');
   ok(!!PEND && sc[0] === null && sc[1] === 'running' && sc[2] && sc[2].show && sc[2].show.outcome === 'updated' && sc[3] === 'unknown' && sc[4] === 'unknown' && !!RELP && rc[4] === 'running' && pendSrc !== pendSrc.replace("  return 'unknown';\n", "  return 'running';\n"),
     'r5907 (2): the page that pressed reads the door at its next draw — the door\'s answer newer than the press is shown; «running» only while the door says so; neither (the hub restarted mid-run) is «not known», never «Updating»; RED CONTROL: a reconcile that trusts the press alone says «running» after a restart', { sc, rc4: rc[4] });
   ok(/this\._cliUpdatePressed = \{ \.\.\.\(this\._cliUpdatePressed \|\| \{\}\), \[b\.key\]: r\.since \}/.test(ma) && /const pend = cliUpdatePending\(\(this\._cliUpdatePressed \|\| \{\}\)\[b\.key\], factsOf\(\{ id: '' \}\)\.door \|\| \{\}, b\.key\);/.test(ma) && /if \(pend === 'unknown'\) \{[^]*?rb\.textContent = t\('Re-check'\);/.test(ma)
-      && /_cliUpdateDone\(msg\) \{\n    const here = [^\n]*\n    if \(msg && msg\.backend && this\._cliUpdatePressed\)/.test(ma) && /_cliUpdateLinkBack\(\) \{/.test(ma) && /this\.ws\.onStateChange\(\(connected\) => \{ if \(connected\) this\._cliUpdateLinkBack\?\.\(\); \}\)/.test(read('src/lib/app.js')),
+      && /_cliUpdateDone\(msg\) \{\n    const here = [^\n]*\n    if \(msg && msg\.backend && !msg\.host && this\._cliUpdatePressed\)/.test(ma) && /_cliUpdateLinkBack\(\) \{/.test(ma) && /this\.ws\.onStateChange\(\(connected\) => \{ if \(connected\) this\._cliUpdateLinkBack\?\.\(\); \}\)/.test(read('src/lib/app.js')),
     'the wiring: a press marks its time; the draw reconciles it (the door\'s answer shown, or «not known» with the Re-check door); the push clears the mark; the link\'s return draws again', null);
-  ok(/The \{cli\} update did not finish within its time, and the program said nothing more/.test(ma) && /lateTimer = setTimeout\(resolve, lateMs\); \}\)\]\); clearTimeout\(lateTimer\);/.test(CU_SRC),
+  ok(/The \{cli\} update did not finish within its time, and the program said nothing more/.test(ma) && /lateTimer = setTimeout\(resolve, lateMs\); \}\)\]\); clearTimeout\(lateTimer\);/.test(RUN_SRC),
     'r5907 (3): a timed-out update says the program said nothing more; the wait for its end clears its own timer');
   const sv = read('server.js');
-  ok(/require\('\.\/src\/server\/cli-update\.js'\)\.create\(\{ app, cliCmds, starter: require\('\.\/src\/server\/child-starter'\)\.childStarter\(\), broadcast: \(m\) => bcastAll\(m\) \}\)/.test(sv),
+  ok(/require\('\.\/src\/server\/cli-update\.js'\)\.create\(\{ app, cliCmds, starter: require\('\.\/src\/server\/child-starter'\)\.childStarter\(\), broadcast: \(m\) => bcastAll\(m\), refuse: \(id, p\) => machineProbes\.realCliRefusal\(id, \{ cmd: p \}\), machines: require\('\.\/src\/server\/machine-programs\.js'\)\.install\(/.test(sv),
     'server.js wires the door: the one resolution (cliCmds), the hub\'s starter, the hub\'s push to every page; its version read is the door\'s own default (versionLineOf)');
   // THE VERSION READ: the first line of the copy's own --version, as the rows read it — «codex-cli X» kept whole (the rows' cliVersion
   // read it as «unparsed», so every codex answer would have been «not read»); under VS_NO_REAL_CLI only the named stand-in runs
@@ -959,7 +962,7 @@ console.log('— ⑮ AN UPDATE THAT SURVIVES A REBUILD (row B-e243, second half)
   };
   const npmRan = () => { try { return fs.readFileSync(LOG, 'utf8').trim().split('\n'); } catch { return []; } };
   const ASKED = "    if (own && facts.npmUsable && (plan.ok || plan.code === 'not-writable')) {";
-  const neverAsks = M.load(DOOR_REL, anchored(CU_SRC, ASKED, "    if (false) {", 'the first half\'s door (no question)'), 'door-never-asks');
+  const neverAsks = doorOver(anchored(RUN_SRC, ASKED, "    if (false) {", 'the first half\'s door (no question)'), 'door-never-asks');
 
   // THE HOLE: the update of the image's copy, and a rebuild after it
   const p1 = pod(), a1 = await p1.door.update('codex'), v1 = await p1.reads(), imageAfter = versionAtDir(IMAGE), r1 = p1.st.runs.map((r) => r.args.join(' ')); p1.rebuild(); const k1 = await p1.reads();
@@ -973,7 +976,7 @@ console.log('— ⑮ AN UPDATE THAT SURVIVES A REBUILD (row B-e243, second half)
   ok(b1.outcome === 'updated' && b1.prefix === IMAGE && !('left' in b1) && bv === '0.99.0' && bk === '0.50.0' && !fs.existsSync(LOCAL) && h1.st.runs.length === 1, 'RED (the door that never asks): the same press lands in the pod\'s own layer, says «updated», and a rebuild brings the old version back', { b1: b1.outcome, bv, bk });
 
   // NOTHING NEWER (r15497): the press installs nothing, no second copy is left, and the shell goes on with the image's
-  const neverLooks = M.load(DOOR_REL, anchored(CU_SRC, 'const newest = plan.leaves && before ? await newestOf(plan) : null,', 'const newest = null,', 'the registry not asked'), 'door-registry-not-asked');
+  const neverLooks = doorOver(anchored(RUN_SRC, 'const newest = plan.leaves && before ? await newestOf(plan) : null,', 'const newest = null,', 'the registry not asked'), 'door-registry-not-asked');
   const evens = []; for (const [what, o, code, copyLeft, n] of [
     ['the newest is what the shell runs', {}, 'newest', false, 2],
     ['the question fails', { npm: npmOfImage({ newest: 'echo 0.99.0; exit 1' }) }, 'same', true, 3], ['the answer is no version', { npm: npmOfImage({ newest: 'echo undefined' }) }, 'same', true, 3],
@@ -984,7 +987,7 @@ console.log('— ⑮ AN UPDATE THAT SURVIVES A REBUILD (row B-e243, second half)
   ok(evens.length === 5 && evens.every((e) => e.good) && !fs.existsSync(hung.kept) && hung.kept.startsWith(KEPT) && aHung.outcome === 'same' && aHung.left === IMAGE && fs.existsSync(pkgDirOf(LOCAL)),
     'nothing newer than what the shell runs: nothing is installed and no copy is left in the home; a question that fails, hangs or answers no version is today\'s road (RED: a door that does not ask leaves a whole second copy)', evens.filter((e) => !e.good));
   // an ask that outlived its bound may write its cache again: the folder goes at its end, and where its end can no longer be heard (the starter lost)
-  const deaf = await hangs(M.load(DOOR_REL, anchored(CU_SRC, 'onLateExit: drop, onLost: drop }', 'onLateExit: drop }', 'a lost starter not heard'), 'door-deaf-to-a-lost-starter'));
+  const deaf = await hangs(doorOver(anchored(RUN_SRC, 'onLateExit: drop, onLost: drop }', 'onLateExit: drop }', 'a lost starter not heard'), 'door-deaf-to-a-lost-starter'));
   const stays = []; for (const [h, word] of [[hung, 'onLateExit'], [hung, 'onLost'], [deaf, 'onLateExit'], [deaf, 'onLost']]) { fs.mkdirSync(path.join(h.kept, '_cacache'), { recursive: true }); await h.ask[word]?.('the starter failed'); stays.push(fs.existsSync(h.kept)); fs.rmSync(h.kept, { recursive: true, force: true }); }
   ok(JSON.stringify(stays) === '[false,false,false,true]', 'the ask\'s cache folder is removed again at a late end, and where the starter that held it is lost (RED: a door deaf to that leaves it for good)', stays);
   // A RELEASE TAKEN BACK (r15528): the registry's newest is older than what the shell runs; going back is the vendor's own cure
@@ -1022,10 +1025,10 @@ console.log('— ⑮ AN UPDATE THAT SURVIVES A REBUILD (row B-e243, second half)
   ok(a10.half === pkgDirOf(LOCAL) && a10.halfRuns === false && b10.outcome === 'same' && b10.left === IMAGE && b10.prefix === LOCAL && !('anew' in b10), 'an ended run put right by one that leaves a second copy of the same version: both folders are named, not «installed anew»', { a10, b10 });
   let space = 50 * GIB; const p11 = pod({ npm: npmOfImage({ install: KILLED }), extra: { freeAt: async () => ({ free: space }) } }), a11 = await p11.door.update('codex'); space = 0; setNpm({}); const b11 = await p11.door.update('codex'); space = 50 * GIB; image(npmOfImage({ install: REFUSE })); const c11 = await p11.door.update('codex');
   ok(a11.half === pkgDirOf(LOCAL) && b11.outcome === 'updated' && b11.prefix === IMAGE && !('left' in b11) && c11.outcome === 'failed' && c11.half === pkgDirOf(LOCAL), 'a good run elsewhere (no room in the home) does not make the unfinished folder a whole one: the next press into the home that fails names it', { a11, b11, c11 });
-  const CUT_FILE = `${CUT_RUN}\nprintf '{"name":"@open' > "$prefix/lib/node_modules/@openai/codex/package.json"`, forgets = M.load(DOOR_REL, anchored(CU_SRC, '|| (await cutCopy(backend, own.pkgDir) ? own.pkg : null)', '|| null', 'the cut copy forgotten'), 'door-forgets-the-cut');
+  const CUT_FILE = `${CUT_RUN}\nprintf '{"name":"@open' > "$prefix/lib/node_modules/@openai/codex/package.json"`, forgets = doorOver(anchored(RUN_SRC, '|| (await cutCopy(backend, own.pkgDir) ? own.pkg : null)', '|| null', 'the cut copy forgotten'), 'door-forgets-the-cut');
   const p8 = pod({ npm: npmOfImage({ install: CUT_FILE }), extra: byShell }), a8 = await p8.door.update('codex'); setNpm({}); const b8 = await p8.door.update('codex'), p9 = pod({ npm: npmOfImage({ install: CUT_FILE }), extra: byShell, mod: forgets }); await p9.door.update('codex'); setNpm({}); const b9 = await p9.door.update('codex');
   ok(a8.half === pkgDirOf(LOCAL) && a8.after === null && b8.ok === true && b8.outcome === 'reads' && b8.after === '0.99.0' && b9.ok === false && b9.code === 'not-a-package', 'the file cut short may be the package file itself: the next press knows its own unfinished copy (RED: a door that forgets says it was not installed by npm)', { a8, b8, b9 });
-  const NAMES = '&& (ans.why === P.NO_SPACE || !stood) ?', namesAny = M.load(DOOR_REL, anchored(CU_SRC, NAMES, '?', 'what stood before not asked'), 'door-half-is-any-folder'), newOnly = M.load(DOOR_REL, anchored(CU_SRC, NAMES, '&& !stood ?', 'a full disk not asked'), 'door-half-is-new-only');
+  const NAMES = '&& (ans.why === P.NO_SPACE || !stood) ?', namesAny = doorOver(anchored(RUN_SRC, NAMES, '?', 'what stood before not asked'), 'door-half-is-any-folder'), newOnly = doorOver(anchored(RUN_SRC, NAMES, '&& !stood ?', 'a full disk not asked'), 'door-half-is-new-only');
   const over = async (o) => { const p = pod(o), a = await p.door.update('codex'); return { half: a.half || null, runs: a.halfRuns, why: a.why, n: p.st.runs.length, there: versionAtDir(LOCAL) }; }, inOwn = { npm: npmOfImage({ says: `echo "${IMAGE}"`, install: CUT_RUN }) };
   const o1 = await over({ npm: npmOfImage({ install: REFUSE }), before: wholeThere }), o2 = await over({ npm: npmOfImage({ install: REFUSE }), before: wholeThere, mod: namesAny }), o3 = await over({ npm: npmOfImage({ install: CUT_RUN }), before: wholeThere }), o4 = await over({ npm: npmOfImage({ install: CUT_RUN }), before: wholeThere, mod: newOnly }), o5 = await over(inOwn);
   ok(o1.half === null && o1.why === 'exit 1' && o1.n === 3 && o1.there === '0.60.0' && o2.half === pkgDirOf(LOCAL), 'a run npm refused before it wrote, over a package that stood there whole: nothing is called unfinished (RED: a door that names any folder it finds there does)', { o1, o2 });
@@ -1062,17 +1065,17 @@ console.log('— ⑮ AN UPDATE THAT SURVIVES A REBUILD (row B-e243, second half)
     'the door\'s own reader of the disk answers for a folder that is not there yet (the update goes by what it read); one that throws at once is a disk not read', { room, aReal: aReal.prefix, aBang: aBang.prefix });
   // the home reached through a link: the shell's path names npm's folder by another name
   const LINKED = { dirs: [path.join(HOME, 'way', '.local', 'bin'), path.join(IMAGE, 'bin'), '/usr/bin'], before: () => { fs.symlinkSync('.', path.join(HOME, 'way')); fs.mkdirSync(path.join(LOCAL, 'bin'), { recursive: true }); } };
-  const viaLink = pod(LINKED), aLink = await viaLink.door.update('codex'), byName = pod({ ...LINKED, mod: M.load(DOOR_REL, anchored(CU_SRC, ' || (!!binReal && (await Promise.all(before.map(realOf))).includes(binReal));', ';', 'folders compared by name alone'), 'door-folders-by-name') }), aName = await byName.door.update('codex');
+  const viaLink = pod(LINKED), aLink = await viaLink.door.update('codex'), byName = pod({ ...LINKED, mod: doorOver(anchored(RUN_SRC, ' || (!!binReal && (await Promise.all(before.map(realOf))).includes(binReal));', ';', 'folders compared by name alone'), 'door-folders-by-name') }), aName = await byName.door.update('codex');
   ok(aLink.outcome === 'updated' && aLink.prefix === LOCAL && aLink.after === '0.99.0' && aName.prefix === IMAGE, 'a home reached through a link: npm\'s folder is the one the shell searches first, by its real path; RED: compared by name alone the update goes into the image', { aLink: aLink.prefix, aName: aName.prefix });
   const cured = [['fits = !!room && room.free >= ROOM_BYTES;', 'fits = true;', 'the room not asked', cases[11][1]], ["!P.pathDecides(seen.wrapper, path.basename(cmdPath)) || ", '', 'an alias not told apart', cases[9][1]], [' && (await makeable(path.dirname(to.pkgDir)))', '', 'the scope folder not asked', cases[13][1]], ['if (x === path.dirname(x) || (await lstatOf(x))) return false;', 'if (x === path.dirname(x)) return false;', 'a dead link climbed past', cases[14][1]]];
-  const reds = []; for (const [a, b, name, o] of cured) { const p = pod({ ...o, mod: M.load(DOOR_REL, anchored(CU_SRC, a, b, name), `door-${name.replace(/ /g, '-')}`) }), r = await p.door.update('codex'); reds.push({ name, home: r.prefix === LOCAL || p.st.runs.some((x) => x.args[0] === 'install' && x.args[3] === LOCAL) }); }
+  const reds = []; for (const [a, b, name, o] of cured) { const p = pod({ ...o, mod: doorOver(anchored(RUN_SRC, a, b, name), `door-${name.replace(/ /g, '-')}`) }), r = await p.door.update('codex'); reds.push({ name, home: r.prefix === LOCAL || p.st.runs.some((x) => x.args[0] === 'install' && x.args[3] === LOCAL) }); }
   ok(reds.length === 4 && reds.every((r) => r.home), 'RED: a door that does not ask for room, does not tell an alias apart, does not ask the scope folder, or climbs past a dead link sends the update into the home in each of those scenes', reds);
   const late = pod(), lateRun = late.st.run; late.st.run = async (cmd, args, o) => { if (args[0] !== 'prefix') return lateRun(cmd, args, o); late.st.runs.push({ cmd, args }); return { code: null, timedOut: true, stdout: `${LOCAL}\n`, stderr: '' }; };
   const aLate = await late.door.update('codex');
   ok(aLate.outcome === 'updated' && aLate.prefix === IMAGE && late.said.some((l) => /did not say where it installs/.test(l)), 'a question that passes its bound is no answer, whatever it had printed: the copy\'s own folder', aLate);
-  const takes = M.load(DOOR_REL, anchored(CU_SRC, 'npmPrefixReady: free && fits && (await makeable(to.nodeModules))', 'npmPrefixReady: fits && (await makeable(to.nodeModules))', 'the name not looked at'), 'door-name-not-looked-at'), t1 = pod({ mod: takes, before: mine }), at1 = await t1.door.update('codex');
+  const takes = doorOver(anchored(RUN_SRC, 'npmPrefixReady: free && fits && (await makeable(to.nodeModules))', 'npmPrefixReady: fits && (await makeable(to.nodeModules))', 'the name not looked at'), 'door-name-not-looked-at'), t1 = pod({ mod: takes, before: mine }), at1 = await t1.door.update('codex');
   ok(at1.outcome === 'failed' && at1.last === 'npm error code EEXIST' && at1.after === '0.50.0', 'RED: a door that does not look at the name sends npm into a folder where it refuses — an update that worked before fails at every press', at1);
-  const anyFolder = M.load(DOOR_REL, anchored(CU_SRC, "|| (await realOf(dir)) !== (await realOf(own.bin))) return null;", ') return null;', 'the person\'s link not told apart'), 'door-any-link'), t2 = pod({ mod: anyFolder, ...cases[8][1] }), at2 = await t2.door.update('codex');
+  const anyFolder = doorOver(anchored(RUN_SRC, "|| (await realOf(dir)) !== (await realOf(own.bin))) return null;", ') return null;', 'the person\'s link not told apart'), 'door-any-link'), t2 = pod({ mod: anyFolder, ...cases[8][1] }), at2 = await t2.door.update('codex');
   ok(at2.prefix === LOCAL && versionAtDir(IMAGE) === '0.50.0', 'RED: a door that does not tell a person\'s link apart puts a second copy before the one that link names');
   // a copy in a folder this account may not write was refused; its npm's own place takes the update now
   const shut = { fsp: { ...fs.promises, access: async (f, m) => { if ((m & fs.constants.W_OK) && String(f).startsWith(IMAGE)) throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); return fs.promises.access(f, m); } } };

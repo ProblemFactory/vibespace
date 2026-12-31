@@ -169,6 +169,7 @@ console.log('— §6c every kill door is declared: an actor marked before the ki
     'src/server/provider-test.js': [3, 'not a conversation: the provider Test\'s own probe child (B-d578 U4) — its group on a timeout or after its exit, the child alone when its group cannot be signalled'],
     'src/agentd/agentd.js': [4, "device: the daemon's own pipe sessions + the posixShells probe's 3 s stop of a shell that never answered (windows-device-fs r2); its terminals' two ends moved to attach-roads.js (B-fb3d)"],
     'src/agentd/attach-roads.js': [1, "device: the ONE end of a terminal the daemon holds, by its own node-pty handle (B-fb3d: a link's drop, the hub's word, the daemon's own exit)"],
+    'src/agentd/program-act.js': [2, "device: the npm, or a program's own updater, that a person's press started there (row B-6631) — our spawn handle: SIGTERM at its bound, then SIGKILL; never a conversation"],
     'src/agentd/stream-end.js': [2, "device: the hub's end of ONE run-stream it started (r10878 (2)) — the agent's OWN child, through its handle: SIGTERM, then SIGKILL at the grace; never a conversation"],
     'src/agentd/attach-cli.js': [1, 'device: an attach client'],
     'src/agentd/client.js': [1, 'device: an attach client'],

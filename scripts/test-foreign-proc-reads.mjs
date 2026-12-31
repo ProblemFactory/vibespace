@@ -103,6 +103,7 @@ const TABLE = [
   ['src/proc-identity.js', 'read', 3, 'every', 'child', "membersOf's and hubShapedIn's reading: run in marked-walk-child.js and mark-carriers-child.js alone"],
   ['src/proc-listen.js', 'fd', 3, 'one', 'pool', "the ports of a conversation's own processes, and of a picture server just started; the third is the name of one that could not be read, no read"],
   ['src/routes/sessions.js', 'ask', 2, 'one', 'loop', 'the process a person asks to end: is it a coding agent at all'],
+  ['src/program-facts.js', 'read', 1, 'named', 'shell', "of the processes that began a terminal (their stat line says so), which one carries the name of the terminal a person installs an agent program in: has that install ended (row B-6631)"],
   ['src/push-place.js', 'read', 1, 'every', 'shell', "a paired machine's own shell, where it has no ps: does a mount program run there that was given this mount's cache folder, or, where that machine's table names no mark, this very mount point (row B-b8a3, r19316); asked at a press on that mount"],
   ['src/server/boot-restore.js', 'read', 2, 'own', 'loop', "a conversation's own child: which key it was started with, and one mark of an older release"],
   ['src/server/bridge-watch.js', 'read', 1, 'named', 'loop', "a dtach by its short name first, then its command line"],

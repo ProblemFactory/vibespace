@@ -36,17 +36,11 @@ const path = require('path');
 const P = require('../cli-update-plan.js');
 const C = require('../cli-copies.js');
 const { pressBearer, ownerPageWhy } = require('../write-origin.js');
-const { serviceEnv } = require('../agent-env.js');
+const DAU = require('../device-audit.js');
 
-const RUN_MS = 10 * 60 * 1000;
-const ASK_MS = 10 * 1000;   // one question to an npm: where it installs (it reads its own settings; its look for a newer npm on the network is told off), or the registry's newest version of a package
-const ROOM_BYTES = 1024 ** 3;   // free on the disk of npm's own place, or the update stays in the copy's folder (Codex unpacks to about 410 MB, its download lies beside it)
-const LATE_MS = 60 * 1000;   // after the bound: how long the slot waits for the child's known end (SIGTERM, then the starter's kill)
+const runner = require('../cli-update-run.js');
+const { RUN_MS, ASK_MS, LATE_MS } = runner;
 const USE_MS = 15 * 1000;   // the choice's press: its own ceiling (every read inside it is bounded at 3 s; r5956 M3)
-const TAIL_BYTES = 4000;
-/** beyond the egress names, what a node program (npm, the CLIs) reads to trust its registry: an extra trust root (a registry
- *  mirror rides npm's own configuration file, ~/.npmrc — the npm_config_* names have a secret's shape and never pass) */
-const NODE_NET_KEEP = Object.freeze(['NODE_EXTRA_CA_CERTS']);
 
 /** the npm the person's login shell resolves (r5855 (2): a prefix with no npm of its own) → its path | null */
 async function shellNpmOf() {
@@ -77,6 +71,9 @@ function versionLineOf(id, p, { env = process.env, via = null, PATH = '', cwd = 
 
 /** @param {object} o
  *  @param {object} [o.app] the express app (the route is mounted when handed)
+ *  @param {object|null} [o.machines] the same acts on a paired machine (src/server/machine-programs.js)
+ *  @param {Function} [o.refuse] (id, path) → why that program is never started here, or null (src/machine-probes.js realCliRefusal)
+ *  @param {{create: Function}} [o.run] what plans and starts (src/cli-update-run.js; a suite's seam)
  *  @param {{check: Function}} o.cliCmds the one resolution (check(backend, {reask}) → the shell's path | null)
  *  @param {(backend: string, cmdPath: string) => Promise<string|null>} [o.versionOf] the version line of that path (versionLineOf)
  *  @param {{run: Function}} o.starter the hub's starter (src/server/child-starter.js)
@@ -91,7 +88,7 @@ function versionLineOf(id, p, { env = process.env, via = null, PATH = '', cwd = 
  *  @param {string} [o.nodePath] the node that runs the hub (its prefix is read for a copy too — r5805)
  *  @param {(dir: string) => Promise<{free: number}|null>} [o.freeAt] the room on a folder's disk (src/disk-free.js; null: not read)
  *  @param {number} [o.uid] the person's account id (the link and its folder must be theirs — r5854 (3)) */
-function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (id) => require('../harnesses').get(id), starter, fsp = fs.promises, hubPath = process.env.PATH || '', planUpdate = P.planUpdate,
+function create({ app = null, machines = null, run = runner, refuse = () => null, cliCmds, versionOf = versionLineOf, harnessOf = (id) => require('../harnesses').get(id), starter, fsp = fs.promises, hubPath = process.env.PATH || '', planUpdate = P.planUpdate,
   shellNpm = shellNpmOf, broadcast = () => { }, baseEnv = process.env, home = os.homedir(), lateMs = LATE_MS, now = Date.now, log = (l) => console.log(l),
   nodePath = process.execPath, uid = typeof process.getuid === 'function' ? process.getuid() : -1, useMs = USE_MS, readMs = C.READ_MS, freeAt = (d) => require('../disk-free.js').diskFree(d),
   // B-27e2: the CLI whose update the self-measure holds — read off its harness's own declared row: a harness that declares the
@@ -99,113 +96,10 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
   // self-measure's global: the accounts' answer and the last check's time; null where none is wired)
   holdsOn = (backend) => { let h = null; try { h = harnessOf(backend); } catch { h = null; } return !!(h && typeof h.expirySweep === 'function'); }, holdPreview = () => (typeof global.__vsUpdateHoldPreview === 'function' ? global.__vsUpdateHoldPreview() : null) } = {}) {
   const running = new Map(), last = new Map();
-  /** backend → the package folder a run of this door left unfinished (its path, inode and time of birth: another folder there is not that one) */
-  const cutAt = new Map(), folderKey = (d, st) => `${d}|${st.ino}|${st.birthtimeMs}`;
-  const tilde = (x) => (home && home.length > 1 ? String(x).split(home).join('~') : String(x));
-  const readJson = async (f) => { try { return JSON.parse(await fsp.readFile(f, 'utf8')); } catch { return null; } };
-  const can = async (f, mode) => { try { await fsp.access(f, mode); return true; } catch { return false; } };
-  const realOf = async (f) => { try { return await fsp.realpath(f); } catch { return null; } };
-  const statOf = async (f) => { try { return await fsp.stat(f); } catch { return null; } };
-  const lstatOf = async (f) => { try { return await fsp.lstat(f); } catch { return null; } };
-  const listOf = async (d) => { try { return await fsp.readdir(d); } catch { return null; } };
-  const readlinkOf = async (f) => { try { return await fsp.readlink(f); } catch { return null; } };
   const choosing = new Set();   // the choice's own slot (r5956 (d))
-  const versionAt = async (backend, p) => { if (!p) return null; try { return (await versionOf(backend, p)) || null; } catch { return null; } };
-
-  /** the door serves a CLI the hub resolves (a registered harness CLI) → its descriptor's own updater, or false (not one) */
-  const served = (backend) => {
-    let h = null; try { h = harnessOf(String(backend)); } catch { h = null; }
-    let ids = []; try { ids = typeof cliCmds.ids === 'function' ? cliCmds.ids() : []; } catch { ids = []; }
-    if (!h || !ids.includes(String(backend))) return false;
-    return { ownUpdate: Array.isArray(h.ownUpdate) ? h.ownUpdate : null };
-  };
-  /** a child's WHOLE env: the lawful builder with the egress names, the npm's folder first on its PATH (r5855's must) — the
-   *  question and the update get the same one, so both read the same npm settings */
-  const envFor = (first) => serviceEnv(baseEnv, { egress: true, keep: NODE_NET_KEEP, add: first ? { PATH: [first, hubPath].filter(Boolean).join(':') } : {} });
-  /** may a folder that may not be there yet be made and written: its nearest folder that stands answers; a dead link on the way: no */
-  const makeable = async (d) => { for (let x = d; ; x = path.dirname(x)) { const st = await statOf(x); if (st) return st.isDirectory() && can(x, fs.constants.W_OK | fs.constants.X_OK); if (x === path.dirname(x) || (await lstatOf(x))) return false; } };
-  /** WHERE THE COPY'S OWN NPM INSTALLS (row B-e243) — asked only where another folder could come first: the shell found the copy
-   *  among that folder's OWN programs (a link of the person's elsewhere, an alias or a function names one copy: theirs to change), and
-   *  some folder is searched before it. One bounded start of that npm; nothing is stored. → the plan's three facts | null (not asked,
-   *  the same folder, or no answer: the copy's own folder, as ever) */
-  async function npmPlaceOf(backend, { cmdPath, own }) {
-    let shellPath = null, seen = null; try { shellPath = cliCmds.spawnPath(backend); seen = cliCmds.census(backend) || {}; } catch { return null; }
-    const dir = path.dirname(cmdPath), before = P.dirsBefore(dir, shellPath);
-    if (!before.length || seen.via === 'alias' || !P.pathDecides(seen.wrapper, path.basename(cmdPath)) || (await realOf(dir)) !== (await realOf(own.bin))) return null;
-    let r = null;
-    try { r = await starter.run(own.npm, ['prefix', '-g', '--no-update-notifier'], { timeoutMs: ASK_MS, termFirst: 2000, maxBuffer: 64 * 1024, capture: true, wholeEnv: true, env: envFor(own.bin) }); } catch { r = null; }
-    const npmPrefix = r && r.code === 0 && !r.timedOut && !r.unknown ? P.prefixSaid(r.stdout) : null;
-    if (!npmPrefix) { log(`[cli-update] ${backend}: ${tilde(own.npm)} did not say where it installs — the copy's own folder`); return null; }
-    if (npmPrefix === own.prefix || (await realOf(npmPrefix)) === (await realOf(own.prefix))) return null;
-    const to = P.placesOf(npmPrefix, own.pkg), binReal = await realOf(to.bin);
-    const npmPrefixFirst = before.includes(to.bin) || (!!binReal && (await Promise.all(before.map(realOf))).includes(binReal));
-    // the name in that folder: free, or that package's own link (one a stopped run left); another program's is not npm's to replace
-    const at = path.join(to.bin, path.basename(cmdPath)), there = await lstatOf(at), points = there && there.isSymbolicLink() ? await readlinkOf(at) : null;
-    const free = !there || (!!points && C.inside(path.resolve(to.bin, points), to.pkgDir));
-    const room = await Promise.resolve().then(() => freeAt(to.nodeModules)).catch(() => null), fits = !!room && room.free >= ROOM_BYTES;
-    if (npmPrefixFirst && !fits) log(`[cli-update] ${backend}: ${tilde(npmPrefix)} has ${room ? 'no room for the program' : 'a disk that could not be read'} — the copy's own folder`);
-    return { npmPrefix, npmPrefixFirst, npmPrefixReady: free && fits && (await makeable(to.nodeModules)) && (await makeable(path.dirname(to.pkgDir))) && (await makeable(to.bin)) };   // the scope's folder too: another account may own it
-  }
-  /** the registry's newest version of the plan's package, asked of the npm that would install it, in the same environment → text | null.
-   *  `-g` and the install's own prefix: the very settings files the install reads. AN EMPTY CACHE of its own, gone with the answer: npm
-   *  falls back to what it kept when the registry does not answer, and an old «newest» would keep an update from a person. */
-  async function newestOf(plan) {
-    let r = null, kept = null; const drop = () => (kept ? fsp.rm(kept, { recursive: true, force: true }).catch(() => { }) : null);
-    try {
-      kept = await fsp.mkdtemp(path.join(os.tmpdir(), 'vs-npm-ask-'));
-      r = await starter.run(plan.start[0], ['view', '-g', '--prefix', plan.prefix, '--cache', kept, '--json=false', '--no-update-notifier', '--', `${plan.pkg}@latest`, 'version'], { timeoutMs: ASK_MS, termFirst: 2000, maxBuffer: 64 * 1024, capture: true, wholeEnv: true, env: envFor(plan.pathFirst), onLateExit: drop, onLost: drop });
-    } catch { r = null; }
-    await drop();
-    return r && r.code === 0 && !r.timedOut && !r.unknown ? P.newestSaid(r.stdout) : null;
-  }
-  /** is what stands in this package folder the copy a run of this door left unfinished */
-  const cutCopy = async (backend, dir) => { const st = cutAt.has(backend) ? await lstatOf(dir) : null; return !!st && cutAt.get(backend) === folderKey(dir, st); };
-  /** THE PLAN, made before anything starts (r5907 (1): the press makes it and answers a refusal itself) → {ok: true, plan,
-   *  cmdPath} | a refusal by name. The package's name is judged BEFORE the shell is asked for anything (r5855 (6), r5907): the
-   *  login shell is asked for npm only when the plan lacks nothing else but an npm. */
-  async function prepare(backend) {
-    const row = served(backend);
-    if (!row) return { ok: false, code: 'no-cli' };
-    let cmdPath = null; try { cmdPath = await cliCmds.check(backend, { reask: true }); } catch { cmdPath = null; }
-    const real = cmdPath ? await realOf(cmdPath) : null;
-    const own = real ? P.npmOwnerOf(real) : null;   // the package READ from the copy's own folder (its path, then its package file)
-    const facts = own ? {
-      pkgName: ((await readJson(`${own.pkgDir}/package.json`)) || {}).name || (await cutCopy(backend, own.pkgDir) ? own.pkg : null),   // a run of this door may have cut that very file short
-      npmUsable: await can(own.npm, fs.constants.X_OK),
-      writable: await can(own.nodeModules, fs.constants.W_OK),
-    } : {};
-    let plan = planUpdate({ known: true, ownUpdate: row.ownUpdate, cmdPath, real, facts });
-    if (!plan.ok && plan.code === 'no-npm' && own) { facts.shellNpm = await shellNpm(); plan = planUpdate({ known: true, ownUpdate: row.ownUpdate, cmdPath, real, facts }); }   // the npm the login shell resolves, with THIS copy's prefix named
-    if (own && facts.npmUsable && (plan.ok || plan.code === 'not-writable')) { const place = await npmPlaceOf(backend, { cmdPath, own }); if (place) plan = planUpdate({ known: true, ownUpdate: row.ownUpdate, cmdPath, real, facts: { ...facts, ...place } }); }   // row B-e243
-    if (!plan.ok) { log(`[cli-update] ${backend}: refused ${plan.code}${plan.path ? ` (${tilde(plan.path)})` : ''} — nothing started`); return plan; }
-    return { ok: true, plan, cmdPath };
-  }
-  async function update(backend) {
-    const pr = await prepare(backend);
-    return pr.ok ? runPrepared(backend, pr) : pr;
-  }
-  async function runPrepared(backend, { plan, cmdPath }) {
-    const before = await versionAt(backend, cmdPath);
-    const newest = plan.leaves && before ? await newestOf(plan) : null, nothing = P.newestAnswer({ plan, before, newest, path: cmdPath });   // only where a second copy would be left
-    if (nothing) { log(`[cli-update] ${backend}: nothing newer (the registry's newest is ${newest}) — the shell's copy ${tilde(cmdPath)} reads ${nothing.after}; nothing started`); return { ...nothing, by: plan.kind }; }
-    log(`[cli-update] ${backend}: ${plan.kind}${plan.npmBy ? ` (${plan.npmBy}'s npm)` : ''} — ${tilde(plan.start.join(' '))}${plan.leaves ? ` (that npm's own place; the copy in ${tilde(plan.leaves)} stays)` : ''}`);
-    const env = envFor(plan.pathFirst), again = !!plan.pkgDir && (await cutCopy(backend, plan.pkgDir)), stood = !again && !!plan.pkgDir && !!(await lstatOf(plan.pkgDir));   // a whole copy that stood there before is not this run's
-    let ended = () => { }; const endKnown = new Promise((resolve) => { ended = resolve; });
-    let r = null;
-    try { r = await starter.run(plan.start[0], plan.start.slice(1), { timeoutMs: RUN_MS, termFirst: 5000, maxBuffer: 4 * 1024 * 1024, capture: true, wholeEnv: true, env, onLateExit: () => ended() }); } catch (e) { r = { code: null, error: (e && e.message) || String(e) }; }
-    if (r && r.timedOut) { let lateTimer = null; await Promise.race([endKnown, new Promise((resolve) => { lateTimer = setTimeout(resolve, lateMs); })]); clearTimeout(lateTimer); }   // the slot frees at the child's known end; the wait clears its own timer (r5907 (3))
-    const tail = `${String((r && r.stdout) || '')}${String((r && r.stderr) || '')}`.slice(-TAIL_BYTES);
-    let afterPath = null; try { afterPath = await cliCmds.check(backend, { reask: true }); } catch { afterPath = null; }
-    const after = await versionAt(backend, afterPath);
-    const pkgVersion = plan.pkgDir ? ((await readJson(`${plan.pkgDir}/package.json`)) || {}).version || null : null;
-    const ans = P.updateAnswer({ plan, before, run: { code: r ? r.code : null, signal: (r && r.signal) || null, timedOut: !!(r && r.timedOut), unknown: !r || !!r.unknown, error: r && r.error, tail }, afterPath, after, pkgVersion });
-    log(`[cli-update] ${backend}: ${ans.outcome} — the shell's copy ${ans.copy ? tilde(ans.copy) : '(none)'} reads ${ans.after || '(not read)'}${ans.newCopy ? `; the package folder ${tilde(ans.newCopy)} reads ${ans.newVersion || '(not read)'}` : ''}`);
-    // what a run that did not finish left: a full disk named (npm wrote there), a folder that was not there before, or the one an earlier run left
-    const cut = ans.outcome === 'failed' && plan.pkgDir && (ans.why === P.NO_SPACE || !stood) ? await lstatOf(plan.pkgDir) : null, half = cut ? plan.pkgDir : null;
-    const halfRuns = !!half && !!ans.copy && C.inside(await realOf(ans.copy), await realOf(half));
-    if (half) cutAt.set(backend, folderKey(half, cut)); else if (ans.ok && String(cutAt.get(backend)).startsWith(`${plan.pkgDir}|`)) cutAt.delete(backend);   // put right there, not by a run elsewhere
-    return { ...ans, by: plan.kind, ...(plan.prefix ? { prefix: plan.prefix } : {}), ...(plan.leaves ? { left: plan.leaves } : {}), ...(half ? { half, halfRuns } : {}), ...(again && !plan.leaves && ans.outcome === 'same' ? { anew: true } : {}) };
-  }
+  // the plan and the one start stand in src/cli-update-run.js, for a paired machine's agent runs the same ones there (row B-6631)
+  const acts = run.create({ cliCmds, versionOf, harnessOf, starter, fsp, hubPath, planUpdate, shellNpm, baseEnv, home, lateMs, now, log, freeAt, uid, refuse });
+  const { served, prepare, update, runPrepared, prepareRemove, previewOf, runRemove, versionAt, tilde, readJson, can, realOf, statOf, lstatOf, listOf, readlinkOf } = acts;
 
   /** the version a program says of itself, asked ONCE for as long as its file is the same one: the listing is read at every draw of the
    *  page, and each ask is a start (two at once share it; an answer that did not come is not kept) */
@@ -349,10 +243,14 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
   });
   /** a press: started at once; the answer is pushed to every open page when it is known (r5855 (4)) */
   function start(backend, prepared = null, since = now()) {
-    const p = (prepared ? runPrepared(backend, prepared) : update(backend)).catch((e) => ({ ok: false, outcome: 'failed', why: (e && e.message) || String(e) })).then((answer) => {
+    return begun(backend, prepared ? runPrepared(backend, prepared) : update(backend), since);
+  }
+  /** …and one taken off (`act`): the slot is held until its end, which every open page hears */
+  function begun(backend, its, since, act = null) {
+    const p = its.catch((e) => ({ ok: false, outcome: 'failed', why: (e && e.message) || String(e) })).then((answer) => {
       last.set(backend, { ...answer, at: now() });
       running.delete(backend);
-      try { broadcast({ type: 'cli-update', backend, answer }); } catch { }
+      try { broadcast({ type: 'cli-update', backend, ...(act ? { act } : {}), answer }); } catch { }
       return answer;
     });
     running.set(backend, { since, p });
@@ -368,13 +266,17 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
 
   if (app) app.get('/api/cli-update', (req, res) => {
     if (pressBearer(req.headers)) return res.status(403).json({ error: 'the person\'s page only', code: 'agent_forbidden' });
-    res.json(state());
+    const host = String((req.query && req.query.host) || '');   // row B-6631: a paired machine's alone; without one, this computer's, and every machine's beside it
+    res.json(host ? { ok: true, own: state().own, ...(machines ? machines.stateOf(host) : { running: [], since: {}, last: {} }) } : { ...state(), ...(machines ? { hosts: machines.state() } : {}) });
   });
+  /** row B-6631: the act is asked of a paired machine → its answer by the hub's half of it; an id that the list does not hold says so, and nothing is done here in its place */
+  const there = async (req, res, f) => { let a = null; try { a = machines ? await f(DAU.byOfReq(req)) : { ok: false, code: 'no-machines' }; } catch (e) { a = { ok: false, code: (e && e.code) || 'not-asked', error: String((e && e.message) || e).slice(0, 300) }; } res.status(a.code === 'host_not_found' ? 404 : 200).json(a); };
   if (app) app.post('/api/cli-update', async (req, res) => {
     const why = ownerPageWhy(req);   // the tree's ONE verdict of a person's press (a bearer, no page, another site: refused)
     if (why) return res.status(403).json({ ok: false, error: 'the person\'s page only — an update is a person\'s act', code: 'not-the-page', why });
-    const backend = String((req.body && req.body.backend) || '');
+    const backend = String((req.body && req.body.backend) || ''), host = String((req.body && req.body.host) || '');
     if (!served(backend)) return res.status(400).json({ ok: false, error: 'no-cli', code: 'no-cli' });
+    if (host) return there(req, res, (by) => machines.start(host, backend, 'update', { by }));   // (nobody's accounts here wait for a program there: the question below is this computer's alone)
     if (running.has(backend)) return res.status(409).json({ ok: false, error: 'update-running', code: 'update-running' });
     if (choosing.has(backend)) return res.status(409).json({ ok: false, error: 'choice-running', code: 'choice-running' });
     const since = now();
@@ -393,6 +295,29 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
       }
     }
     start(backend, pr, since);
+    res.json({ ok: true, started: true, since });
+  });
+  // ── row B-6631: AN AGENT PROGRAM TAKEN OFF, here or on a paired machine (`host`): what goes is shown first (`…/read`), the press takes that alone (`from`) ──
+  if (app) app.post('/api/cli-remove/read', async (req, res) => {
+    const why = ownerPageWhy(req); if (why) return res.status(403).json({ ok: false, error: 'the person\'s page only', code: 'not-the-page', why });
+    const backend = String((req.body && req.body.backend) || ''), host = String((req.body && req.body.host) || '');
+    if (!served(backend)) return res.status(400).json({ ok: false, error: 'no-cli', code: 'no-cli' });
+    if (host) return there(req, res, (by) => machines.preview(host, backend, { by }));
+    let pr = null; try { pr = await prepareRemove(backend); } catch (e) { pr = { ok: false, outcome: 'failed', why: (e && e.message) || String(e) }; }
+    res.json(pr.ok ? previewOf(pr) : pr);
+  });
+  if (app) app.post('/api/cli-remove', async (req, res) => {
+    const why = ownerPageWhy(req); if (why) return res.status(403).json({ ok: false, error: 'the person\'s page only: taking a program off is a person\'s act', code: 'not-the-page', why });
+    const b = req.body || {}, backend = String(b.backend || ''), host = String(b.host || ''), from = String(b.from || '');
+    if (!served(backend)) return res.status(400).json({ ok: false, error: 'no-cli', code: 'no-cli' });
+    if (host) return there(req, res, (by) => machines.start(host, backend, 'remove', { by, from }));
+    if (running.has(backend)) return res.status(409).json({ ok: false, error: 'update-running', code: 'update-running' });
+    if (choosing.has(backend)) return res.status(409).json({ ok: false, error: 'choice-running', code: 'choice-running' });
+    const since = now(); running.set(backend, { since, p: null });
+    let pr = null; try { pr = await prepareRemove(backend); } catch (e) { pr = { ok: false, outcome: 'failed', why: (e && e.message) || String(e) }; }
+    if (pr.ok && from !== pr.plan.from) pr = { ok: false, code: 'changed' };
+    if (!pr.ok) { running.delete(backend); return res.json(pr); }
+    begun(backend, runRemove(backend, pr, { from }), since, 'remove');
     res.json({ ok: true, started: true, since });
   });
   return { update, prepare, start, state, running, copies, use };

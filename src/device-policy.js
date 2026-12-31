@@ -54,6 +54,7 @@ const FLAG_OF = Object.freeze({
   'input-events': 'input', 'desktop-grab': 'input', 'desktop-input': 'input',
   'serve-socks': 'socks',
   'tcp-connect': 'lan',           // another host of the device's network (its own loopback is a read — device-acts keyOf)
+  'program-act:start': 'run',   // row B-6631: an agent program updated there, or taken off
   'desktop-serve:app-install': 'run', 'desktop-serve:app-remove': 'run', 'desktop-serve:app-fetch': 'run',
   'browser-serve:start': 'run', 'browser-serve:remove': 'run',
   'settings-open': 'run', 'window-pin': 'run',
@@ -70,7 +71,7 @@ const ALWAYS = Object.freeze({
   'browser-serve:stop': 'a stop', 'browser-serve:end-daemon': 'a stop',
   'run-stream-end': 'a stop — only the program this hub started on that link, by the handle its agent holds',
 });
-const FAMILY = Object.freeze({ 'fs-op': 'files', 'design-fs': 'files', 'desktop-serve': 'run', 'browser-serve': 'run' });
+const FAMILY = Object.freeze({ 'fs-op': 'files', 'design-fs': 'files', 'desktop-serve': 'run', 'browser-serve': 'run', 'program-act': 'run' });
 
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 /** A list in FLAGS order, IMPLIES applied, unknown words dropped. */

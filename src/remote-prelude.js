@@ -2,6 +2,7 @@
 /**
  * THE PATH OF A REMOTE COMMAND, THE TEXT ALONE (row B-6631: moved out of src/remote-shell.js, word for word, so that the device agent may carry it without the builders of the starts beside it). PURE: it
  * asks for nothing. src/remote-shell.js hands every name of it on; why there is one of it, and what drifted before, stands at the head of that file.
+ *   who asks here: src/program-facts.js (which agent programs stand on a machine, run by that machine's own agent too). Everybody else asks src/remote-shell.js.
  */
 
 /** PATH + nvm — the base every remote command needs. */

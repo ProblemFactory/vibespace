@@ -2340,21 +2340,24 @@ class HostManager {
     return lv && typeof lv === 'object' && typeof lv.state === 'string' ? lv : null;
   }
 
+  /** whose sign-in the two programs have there by themselves, as that machine's agent said it (probe-cli's facts) */
+  static signInsOf(f) {
+    return {
+      claude: { loggedIn: !!f.claude.loggedIn, ...(f.claude.loginMethod ? { loginMethod: f.claude.loginMethod } : {}), ...(f.claude.keyHelper ? { keyHelper: true } : {}), ...(f.claude.keyHelperUnread === true ? { keyHelperUnread: true } : {}), ...(typeof f.claude.startHelper === 'string' ? { startHelper: f.claude.startHelper } : {}) }, codex: { loggedIn: !!(f.codex || {}).loggedIn },
+    };
+  }
   /** Backend status on a host (mirrors local /api/backend-status shape). */
-  async backendStatus(id, { helper = null, by } = {}) {   // B-77ed: `helper` = a start's { cwd, ownFile } — its files read by the one rule
+  async backendStatus(id, { helper = null, by, programs = null, noAgent = false } = {}) {   // B-77ed: `helper` = a start's { cwd, ownFile } — its files read by the one rule
     const h = this.get(id);
+    if (programs) return this._programStatus(h, { by, programs });
     // R1: op-first (shared machine-probes via probe-cli); ssh script fallback.
-    try {
+    if (!noAgent) try {   // (`noAgent`: its agent was asked for just now, and did not come)
       const dm = await this.deviceBounded(id, 6000, { by });
       const r = await dm.probeCli(helper);
       const f = r?.facts;
       if (f?.claude && (!helper || typeof f.claude.startHelper === 'string')) {   // B-77ed: an agent older than the start's answer falls to the shell rung below
-        return {
-          claude: { installed: !!f.claude.installed, ...(f.claude.version ? { version: f.claude.version } : {}),
-            loggedIn: !!f.claude.loggedIn, ...(f.claude.loginMethod ? { loginMethod: f.claude.loginMethod } : {}),
-            ...(f.claude.keyHelper ? { keyHelper: true } : {}), ...(f.claude.keyHelperUnread === true ? { keyHelperUnread: true } : {}), ...(typeof f.claude.startHelper === 'string' ? { startHelper: f.claude.startHelper } : {}) },
-          codex: { installed: !!f.codex.installed, ...(f.codex.version ? { version: f.codex.version } : {}), loggedIn: !!f.codex.loggedIn },
-        };
+        const ins = HostManager.signInsOf(f);
+        return { claude: { installed: !!f.claude.installed, ...(f.claude.version ? { version: f.claude.version } : {}), ...ins.claude }, codex: { installed: !!f.codex.installed, ...(f.codex.version ? { version: f.codex.version } : {}), ...ins.codex } };
       }
     } catch { }
     const probe = REMOTE_PRELUDE
@@ -2389,6 +2392,33 @@ class HostManager {
     }
     if (helper && !out.split('\n').some((l) => l.startsWith('claude-helper|'))) st.claude.keyHelperUnread = true;   // B-77ed: the start's rung always answers — no line (a cut answer) cannot be read
     return st;
+  }
+
+  /** …and WITH EVERY AGENT PROGRAM THERE (row B-6631; `programs` = { names: { <harness>: its word }, force, finder, fronts }: src/program-facts.js), as Manage agents asks: where that machine's login shell finds
+   *  each, its version, Antigravity's and OpenCode's too. The machine's own agent answers where it knows the word (`probe-programs`); an older one is asked what it always was, and the hub runs the same
+   *  texts there. What no road could say is left out, never «not installed». `acts`: that machine's agent can update a program, and take it off (`program-act`) */
+  async _programStatus(h, { by, programs }) {
+    const PF = require('./program-facts.js'), H = require('./harnesses');
+    let info = null; try { const dm = await this.deviceBounded(h.id, 6000, { by }); info = typeof dm.helloInfo === 'function' ? dm.helloInfo() : dm.status().info; } catch { }
+    const can = (word) => !!info && Array.isArray(info.capabilities) && info.capabilities.includes(word);
+    let st = null, rows = null, fronts = null;
+    if (can('probe-programs')) {
+      const dm = await this.deviceBounded(h.id, 6000, { by }), f = (await dm.probeCli(null, { programs }))?.facts;
+      if (f && f.claude) { st = HostManager.signInsOf(f); rows = f; fronts = f.fronts || null; }
+    }
+    if (!st) {
+      st = await this.backendStatus(h.id, { by, noAgent: !info });
+      const road = PF.create({ sh: (script, ms) => this._hostShell(h, RC.remoteCommand(RC.ARGV_SCRIPT, ['sh', '-c', script]), { timeoutMs: ms + 3000, by }) });
+      rows = await road.look(PF.rowsFor(programs.names, H), { finder: programs.finder !== false }).catch(() => null);
+      if (Array.isArray(programs.fronts) && programs.fronts.length) fronts = await road.fronts(programs.fronts).catch(() => null);
+    }
+    const where = {};
+    for (const id of Object.keys(programs.names || {})) {
+      const x = rows && rows[id]; if (!x || typeof x !== 'object') continue;
+      const w = x.where && typeof x.where === 'object' ? x.where : null, said = !!w && w.answer !== 'unanswered'; if (w) where[id] = w;
+      if (said || (!st[id] && w) || (st[id] && st[id].installed === undefined)) st[id] = { ...(st[id] || {}), installed: !!x.installed, ...(x.version ? { version: String(x.version) } : {}), ...(x.cmdPath ? { cmdPath: x.cmdPath } : {}), ...(x.real ? { real: x.real, dirReal: x.dirReal || null } : {}), ...(x.loggedIn !== undefined ? { loggedIn: x.loggedIn } : {}), ...(w ? { answer: w.answer, shell: w.shell || null } : {}) };
+    }
+    return { ...st, cliWhere: where, ...(fronts ? { fronts } : {}), acts: can('program-act') };
   }
 
   // ── VibeSpace integration on the host (2.129.0, backlog B-34bb) ─────────

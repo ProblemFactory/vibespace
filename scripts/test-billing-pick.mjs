@@ -1048,7 +1048,7 @@ console.log('— ⑨b B-77ed: a paired machine reads the START\'s files — the 
   const dmS = Object.create(DeviceManager.prototype); let sentOp = null; dmS._request = (pl) => { sentOp = pl; return Promise.resolve({}); };
   await dmS.probeCli({ cwd: '/home/u/proj', ownFile: 'own.json' });
   ok(sentOp && sentOp.op === 'probe-cli' && sentOp.helper && sentOp.helper.cwd === '/home/u/proj' && sentOp.helper.ownFile === 'own.json', 'the client\'s probe-cli carries the start (its cwd and own file)', sentOp);
-  ok(read('src/agentd/agentd.js').includes("machineProbes.cliFacts({ helper: msg.helper && typeof msg.helper === 'object' ? { cwd: msg.helper.cwd, ownFile: msg.helper.ownFile } : null })"), 'the agent hands the op\'s start to the probe');
+  ok(read('src/agentd/agentd.js').includes("machineProbes.cliFacts({ helper: msg.helper && typeof msg.helper === 'object' ? { cwd: msg.helper.cwd, ownFile: msg.helper.ownFile } : null,"), 'the agent hands the op\'s start to the probe');
   const hs = hostsStub({ helper: false }); fs.writeFileSync(projFile, NAMES); await makeCreate(remoteCreate, { hosts: hs }).create(R({ accountId: 'sub-a1', extraArgs: FILE }));
   ok(hs.helpers.length === 1 && hs.helpers[0] && hs.helpers[0].cwd === '/home/u/proj' && hs.helpers[0].ownFile === FILE[1], 'a remote create asks its machine about THIS start: the cwd and the person\'s own file ride the backend-status ask', hs.helpers);
   // RED CONTROLS (anchored, each proving its plant)

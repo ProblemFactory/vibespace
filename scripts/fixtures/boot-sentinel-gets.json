@@ -264,6 +264,7 @@
   "/api/hosts/:id/recent-cwds",
   "/api/hosts/:id/sessions",
   "/api/hosts/bootstrap-steps",
+  "/api/hosts/looks",
   "/api/hub-acts/asks",
   "/api/incidents",
   "/api/instance-url",

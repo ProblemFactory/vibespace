@@ -484,6 +484,7 @@ async function removeOnce(h, { by = null } = {}) {
   // records become invisible, undeletable orphans (review finding)
   else { try { await portForwards.onMachineUnpaired(h.id, { now: true }); } catch { } }   // r5036: a person's removal lands at once (port-forwards.json held: at its lift, on the writer); S-ports: awaited, never the loop held
   try { require('../routes/account-tails.js').forgetHostCliTail(h.id); } catch { }   // B-ee0a's take: its CLI key's kept tail leaves with it
+  try { MP.current()?.forget(h.id); } catch { }   // …and what it said last (row B-6631)
   try {
     try { exitProxy.onMachineUnpaired(h.id); } catch { }
     hosts.remove(h.id);
@@ -556,8 +557,13 @@ app.get('/api/hosts/:id/dir-complete', async (req, res) => {
 // "path list" the New Session dialog offers as chips for a remote host.
 // Backend (CLI) status on a host — Manage Agents dialog when a host is chosen.
 // a machine that refused the look BY NAME (its Hub automation) answers with that name: the page says so, never «unreachable» (row B-0577)
-const lookFailed = (res, e) => res.status(400).json({ error: e.message, ...(DA.refusedByName(e) ? { code: e.code } : {}) });
+// …and what it said last goes with the refusal, with its time (row B-6631, src/server/machine-looks.js)
+const lookFailed = (res, e, last = null) => res.status(400).json({ error: e.message, ...(DA.refusedByName(e) ? { code: e.code } : {}), ...(last ? { last } : {}) });
+const MP = require('./machine-programs.js');
+const looked = (req, res, what, ask) => { const m = MP.current(); return m ? m.look(req, res, what, ask, lookFailed) : ask().then((r) => res.json(r), (e) => lookFailed(res, e)); };
+app.get('/api/hosts/looks', (req, res) => res.json({ machines: MP.current() ? MP.current().lastLooks() : {} }));   // what each of them said last, from the hub's memory: no machine is asked
 app.get('/api/hosts/:id/backend-status', async (req, res) => {
+  if (MP.current()) return looked(req, res, 'status', () => MP.current().status(req.params.id, { by: pressOfReq(req), force: String((req.query && req.query.recheck) || '') === '1' }));   // row B-6631: every agent program there (`recheck`: a person asks, its shell is asked now)
   try { const st = await hosts.backendStatus(req.params.id, { by: pressOfReq(req) }); const rc = require('./remote-cli.js').remoteCliOf(hosts); res.json(rc ? { ...st, cliWhere: rc.census(req.params.id) } : st); } // B-69ec: where THAT machine's login shell found each CLI (the creates' answers, no ask)
   catch (e) { lookFailed(res, e); }
 });
@@ -566,8 +572,7 @@ app.get('/api/hosts/:id/backend-status', async (req, res) => {
 // the LOCAL copies by sha256 (`current`), remote hook registration, node
 // availability, keeper session files — plus explicit install/refresh + remove.
 // (A future remote session spawn re-installs by design; the UI says so.)
-app.get('/api/hosts/:id/agent-tools', async (req, res) => {
-  try {
+app.get('/api/hosts/:id/agent-tools', (req, res) => looked(req, res, 'tools', async () => {
     const st = await hosts.agentToolsStatus(req.params.id, { by: pressOfReq(req) });
     const toolDir = AGENT_BIN_DIR;
     const crypto = require('crypto');
@@ -577,9 +582,8 @@ app.get('/api/hosts/:id/agent-tools', async (req, res) => {
       t.current = !!(t.present && local && t.sha256 === local);
       delete t.sha256;
     }
-    res.json(st);
-  } catch (e) { lookFailed(res, e); }
-});
+    return st;
+}));
 app.post('/api/hosts/:id/agent-tools/install', async (req, res) => {
   // Same master-switch guard as the local /api/agent-hooks/install — the
   // remote twin must not silently contradict a pristine-CLI state either.

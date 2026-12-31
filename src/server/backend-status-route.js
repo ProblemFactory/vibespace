@@ -64,12 +64,12 @@ function create({ app, machineProbes, accounts, activeSessions = null, refreshPi
       if (out.codex) { out.codex.namedUnread = count('codex', 'unread'); out.codex.namedUnreadable = count('codex', 'unreadable'); }
     } catch {}
     // A harness whose DESCRIPTOR answers its own machine facts (creds.machineStatus — antigravity, lane
-    // antigravity-harness): a stat only, never a spawn; its named-login count rides the same row.
+    // antigravity-harness): a stat only; its named-login count rides the same row. Its version is the program's own word, asked once a file (row B-6631; `agy --version` asks no network: B-2063's record), beside the others
     try {
-      const l = accounts.list();
+      const l = accounts.list(), its = require('../harnesses').list().filter((h) => h.creds && typeof h.creds.machineStatus === 'function' && !out[h.id]), said = Object.fromEntries(await Promise.all(its.map(async (h) => [h.id, setup.versionHere ? await setup.versionHere(h.id, cmdOf(h.id), force).catch(() => null) : null])));
       for (const h of require('../harnesses').list()) {
         if (!h.creds || typeof h.creds.machineStatus !== 'function' || out[h.id]) continue;
-        out[h.id] = { ...h.creds.machineStatus({ cmd: cmdOf(h.id) }), namedLoggedIn: (l.accounts || []).filter((a) => a.backend === h.id && a.loggedIn).length, namedUnread: (l.accounts || []).filter((a) => a.backend === h.id && a.facts && a.facts.state === 'unread').length, namedUnreadable: (l.accounts || []).filter((a) => a.backend === h.id && a.facts && a.facts.state === 'unreadable').length }; // the CHECKED path (null = not installed now)
+        out[h.id] = { ...h.creds.machineStatus({ cmd: cmdOf(h.id) }), ...(said[h.id] ? { version: said[h.id] } : {}), namedLoggedIn: (l.accounts || []).filter((a) => a.backend === h.id && a.loggedIn).length, namedUnread: (l.accounts || []).filter((a) => a.backend === h.id && a.facts && a.facts.state === 'unread').length, namedUnreadable: (l.accounts || []).filter((a) => a.backend === h.id && a.facts && a.facts.state === 'unreadable').length }; // the CHECKED path (null = not installed now)
       }
     } catch {}
     // A PROGRAM THAT KEEPS ITS OWN SIGN-INS (row B-6631; OpenCode): its row is made by src/server/harness-setup.js, with what a person needs to get it and an install that stands

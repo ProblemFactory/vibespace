@@ -53,7 +53,7 @@ const ACT_WORDS = {
   'browser-serve:stop': 'Stop a browser', 'browser-serve:end-daemon': 'Stop a browser', 'run-cmd': 'Run a command', 'run-stream': 'Run a command', 'run-stream-end': 'Stop a command it started', 'place-secret': 'Place a secret', 'settings-merge': 'Merge your settings file for a conversation',
   'input-events': 'Type and click', 'tcp-connect': 'Connect to a port', 'serve-socks': 'Forward a port', 'serve-folder': 'Share a folder', 'fs-op:write': 'Write a file',
   'fs-op:rm': 'Delete a file', 'fs-op:rename': 'Move a file', 'fs-op:mkdir': 'Make a folder', 'fs-op:copy': 'Copy a file', 'fs-op:move': 'Move a file', 'fs-op:write-stream': 'Write a file',
-  'design-fs:write-user': 'Write a file', 'desktop-serve:app-install': 'Install an app', 'desktop-serve:app-remove': 'Remove an app', 'desktop-serve:app-fetch': 'Download an app',
+  'design-fs:write-user': 'Write a file', 'program-act:preview': 'Look for a program', 'program-act:wait': 'Look for a program', 'program-act:start': 'Update or remove a program', 'desktop-serve:app-install': 'Install an app', 'desktop-serve:app-remove': 'Remove an app', 'desktop-serve:app-fetch': 'Download an app',
   'browser-serve:start': 'Start a browser', 'browser-serve:remove': 'Remove a browser', 'peer-post': 'Send to another VibeSpace', 'pool-orders': 'Manage accounts',
   'settings-open': 'Open settings', 'window-pin': 'Pin a window', 'desktop-grab': 'Take a screenshot', 'desktop-input': 'Type and click', 'stream-mic:default': 'Change the default microphone',
   'upgrade': 'Update VibeSpace on it', 'link-token': 'Give a conversation access to it',

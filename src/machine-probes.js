@@ -276,10 +276,15 @@ function finishLoginLadder(r) {
  * @param {object} [o] {claudeCmd, codexCmd} resolved command overrides (the
  *   server passes its boot-resolved absolute paths; the daemon resolves PATH).
  */
-async function cliFacts({ claudeCmd = 'claude', codexCmd = 'codex', helper = null, level = false, version = null } = {}) {
+async function cliFacts({ claudeCmd = 'claude', codexCmd = 'codex', helper = null, level = false, version = null, programs = null } = {}) {
   const out = { platform: process.platform, claude: {}, codex: {} };
+  // row B-6631: asked for the agent programs of this machine by name ⇒ each is where the person's login shell finds it (src/program-facts.js), Antigravity's and OpenCode's too; the sign-ins below are the same
+  const there = programs && typeof programs === 'object' ? await programsHere(programs).catch(() => null) : null;
+  if (there && Array.isArray(programs.fronts) && programs.fronts.length) out.fronts = await programKeeper().fronts(programs.fronts);   // the terminals in which one of them is being installed
   const startP = helper && typeof helper === 'object' ? startHelperFact(helper) : null;   // B-77ed: begun at once, beside the --version runs (the hub's bound is 8 s)
+  for (const [id, x] of Object.entries(there || {})) { const { where, real, dirReal, userLocal, ...row } = x; out[id] = { ...row, where, ...(real ? { real, dirReal, install: { binPath: real, userLocal: userLocal === true } } : {}) }; if (x.notRun) sayNotRun(`${id} --version`, x.notRun); }
   for (const [key, cmd] of [['claude', claudeCmd], ['codex', codexCmd]]) {
+    if (there && there[key] && there[key].where.answer !== 'unanswered') continue;   // (its shell did not answer: this machine's PATH says it, as before)
     const p = which(cmd);
     const b = out[key];
     b.cmdPath = p;
@@ -298,6 +303,15 @@ async function cliFacts({ claudeCmd = 'claude', codexCmd = 'codex', helper = nul
   if (level === true) out.claude.level = await cliLevel(claudeCmd, { version: typeof version === 'string' && /^\d{1,4}\.\d{1,4}\.\d{1,6}$/.test(version) ? version : null });   // B-24e2: the CONVERSATION's build (asked only above the hub's span)
   out.codex.loggedIn = fs.existsSync(path.join(os.homedir(), '.codex', 'auth.json'));
   return out;
+}
+
+/** THE AGENT PROGRAMS OF THIS MACHINE (row B-6631, src/program-facts.js): one keeper a process, for its memory spares the person's shell a start at every look. `rows` = [{ id, name, file }]: each
+ *  program, the word that starts it and the one file that says it is signed in, where there is one (`rowsFor`, by whoever holds the registry: this file loads none); `finder`: a start here gets VibeSpace's own tools; `env`: what such a start inherits */
+let _programs = null, _programsEnv = null;
+const programKeeper = () => (_programs = _programs || require('./program-facts.js').create({ here: true, refuse: (id, p) => realCliRefusal(id, { cmd: p }), sh: (script, ms) => exec('sh', ['-c', script], ms, _programsEnv), env: process.env }));
+function programsHere({ rows = [], force = false, finder = true, env = null } = {}) {
+  if (env) _programsEnv = env;
+  return programKeeper().look(rows, { force: force === true, finder: finder !== false });
 }
 
 /** B-fb3d (主开发 r15441 3 a): can THIS machine keep a terminal's program when its link drops — dtach found the way a terminal's own start finds
@@ -588,4 +602,4 @@ function runNested(bin, argv, ms) {
 /** Suites only: forget the machine's fact, its pause and the arm (a «restart» of a process nobody armed). */
 function _nestedProcReset() { _nestedProc = null; _nestedSettled = null; _nestedPaused = null; _sandboxArmed = false; }
 
-module.exports = { nestedProcFact, nestedProcPeek, nestedProcVerdict, armSandboxCheck, sandboxArmFor, nextSandboxPause, SANDBOX_RETRY_MS, SANDBOX_RETRY_MAX_MS, NESTED_PROC_ARGV, _nestedProcReset, useStarter, settingsMergeOp, sweepMergedSettings, SETTINGS_KEEP_MS, SUBS_MAX, EMAIL_MAX, cliFacts, dtachFact, credsFacts, classifyInstall, which, cliVersion, cliBinary, cliBinaryIdentity, cliLevel, _levelReset, _levelInFlight, realCliRefusal, sayNotRun, startHelperFact, loginConfigDir, forgetLoginDir, useShellsSaid };
+module.exports = { nestedProcFact, nestedProcPeek, nestedProcVerdict, armSandboxCheck, sandboxArmFor, nextSandboxPause, SANDBOX_RETRY_MS, SANDBOX_RETRY_MAX_MS, NESTED_PROC_ARGV, _nestedProcReset, useStarter, programsHere, programKeeper, settingsMergeOp, sweepMergedSettings, SETTINGS_KEEP_MS, SUBS_MAX, EMAIL_MAX, cliFacts, dtachFact, credsFacts, classifyInstall, which, cliVersion, cliBinary, cliBinaryIdentity, cliLevel, _levelReset, _levelInFlight, realCliRefusal, sayNotRun, startHelperFact, loginConfigDir, forgetLoginDir, useShellsSaid };

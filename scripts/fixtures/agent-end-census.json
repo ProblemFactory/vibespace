@@ -414,6 +414,11 @@
    "kind": "not-a-start",
    "why": "its root-handed start runs the agent once in its one-shot --write-policy mode (spawnSync), which writes the list and returns"
   },
+  "scripts/test-machine-programs-chrome.mjs": {
+   "kind": "meets",
+   "ender": "endDaemonsAndWait",
+   "start": "const p = await W.pairDevice(id, { start: false }), begin = () => { const c = spawn(NODE, [bundle, '--dial', p.dialUrl, '--dial-token', p.dialToken], { stdio: 'ignore', env: { HOME: s.home, SHELL: s.shell, PATH: PATH_, LANG: 'C.UTF-8', VIBESPACE_AGENTD_ROOT: p.root, VIBESPACE_DEVICE_ROOT: p.root, VIBESPACE_NODE_MODULES: path.join(REPO, 'node_modules'), VS_NO_REAL_CLI: '1', ...s.cmds } }); kids.push(c); return c; };"
+  },
   "scripts/test-path-field-chrome.mjs": {
    "kind": "meets",
    "ender": "endDaemonsAndWait",

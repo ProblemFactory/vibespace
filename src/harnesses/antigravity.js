@@ -325,6 +325,7 @@ const creds = {
   parseAuth: parseAgyAuthDir,
   displayFiles: (dir) => [{ path: path.join(dir, TOKEN_REL), stat: true }],   // the file parseAuth stats — its STAT alone, off the loop (B-360d): never read, as at the release (it is the account's secret)
   parseAuthFile: (file) => parseAgyAuthDir(path.resolve(path.dirname(file), '..', '..')),
+  machineFile: TOKEN_REL,   // …and the same file under a paired machine's home (row B-6631, src/program-facts.js): does it hold something, never what
   /** The machine's own login for the Agents panel (GET /api/backend-status) — a stat, never a spawn, never a read.
    *  No file may still mean signed in: with a session bus agy keeps the machine login in the OS keyring (unknown). */
   machineStatus({ cmd } = {}) {

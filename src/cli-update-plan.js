@@ -160,4 +160,44 @@ function updateAnswer({ plan, before = null, run = {}, afterPath = null, after =
   return a !== b ? { ok: true, outcome: 'updated', ...base } : { ok: true, outcome: 'same', ...base };
 }
 
-module.exports = { REFUSALS, OUTCOMES, NO_SPACE, PKG_NAME, npmOwnerOf, versionIn, dirsBefore, prefixSaid, placesOf, pathDecides, planUpdate, newestSaid, newestAnswer, updateAnswer, lastLineOf };
+/** folders of managers that lay a package with npm, or a file, into a place of their own: theirs to update and to take off, never npm's (Homebrew, mise, asdf, Nix) */
+const MANAGED = /\/(?:Cellar|mise|\.?asdf|nix)\//;
+const inside = (p, dir) => !!p && !!dir && p !== dir && p.startsWith(dir === '/' ? '/' : `${dir}/`);
+/** TAKING A COPY OFF (row B-6631) — {cmdPath, real: as in planUpdate; facts: {homeReal: the home, followed; of an npm folder: pkgName, npmUsable, shellNpm, writable, as there; of any other copy: file: it is
+ *  one file, mine: it and its word belong to this account, entryDir: the folder of its word, followed, writable: both folders, versions: the names beside it where its folder is called `versions`}}
+ *  → {ok: true, kind: 'folder', start, pathFirst, prefix, pkg, takes} | {ok: true, kind: 'own', takes, folder?} | {ok: false, code, path?}. `takes` = every path that goes, the word that starts it first */
+function planRemove({ known = false, cmdPath, real, facts = {} } = {}) {
+  if (known !== true) return { ok: false, code: 'no-cli' };
+  if (typeof cmdPath !== 'string' || !cmdPath) return { ok: false, code: 'cli-missing' };
+  if (typeof real !== 'string' || !real) return { ok: false, code: 'link-unfollowed', path: cmdPath };
+  if (!real.startsWith('/')) return { ok: false, code: 'by-hand', path: real };   // (a Windows machine: its installers have an uninstall of their own)
+  if (MANAGED.test(real)) return { ok: false, code: 'managed', path: real };
+  const own = npmOwnerOf(real);
+  if (own) {
+    if (facts.pkgName !== own.pkg) return { ok: false, code: 'not-a-package', path: real };
+    if (!PKG_NAME.test(own.pkg)) return { ok: false, code: 'package-name', path: own.pkgDir };
+    const npm = facts.npmUsable === true ? own.npm : typeof facts.shellNpm === 'string' && facts.shellNpm.startsWith('/') ? facts.shellNpm : null;
+    if (!npm) return { ok: false, code: 'no-npm', path: own.prefix };
+    if (facts.writable !== true) return { ok: false, code: 'not-writable', path: own.nodeModules };
+    return { ok: true, kind: 'folder', start: [npm, 'uninstall', '-g', '--prefix', own.prefix, '--', own.pkg], pathFirst: npm.slice(0, npm.lastIndexOf('/')) || '/', prefix: own.prefix, pkg: own.pkg, takes: [own.pkgDir] };   // (its word beside it is npm's own link: npm takes it away)
+  }
+  const entry = facts.entryDir ? `${facts.entryDir === '/' ? '' : facts.entryDir}/${cmdPath.split('/').pop()}` : null, home = facts.homeReal;
+  if (!home || home === '/' || !inside(real, home) || !inside(entry, home)) return { ok: false, code: 'outside-home', path: real };
+  if (facts.file !== true || real.includes('/node_modules/')) return { ok: false, code: 'not-a-package', path: real };   // (a folder of packages that npm keeps for something else)
+  if (facts.mine !== true) return { ok: false, code: 'not-yours', path: real };
+  if (facts.writable !== true) return { ok: false, code: 'not-writable', path: real.slice(0, real.lastIndexOf('/')) || '/' };
+  const dir = real.slice(0, real.lastIndexOf('/')), all = Array.isArray(facts.versions) && facts.versions.length > 0 && facts.versions.every((n) => /^\d+\.\d+\.\d+(?:[-+.][0-9A-Za-z.+-]+)?$/.test(n));   // every version of it, and nothing but versions
+  return { ok: true, kind: 'own', takes: [...new Set([entry, all ? dir : real])], ...(all ? { folder: dir } : {}) };
+}
+/** THE ANSWER AFTER — {plan, before, run, left: what still stands of `takes`, asked: did the shell answer, afterPath, after: the copy it finds now} → {ok, outcome: 'removed' | 'another' | 'failed' | 'unread', …} */
+function removeAnswer({ plan, before = null, run = {}, left = [], asked = true, afterPath = null, after = null } = {}) {
+  const base = { act: 'remove', before: versionIn(before), copy: afterPath || null, after: versionIn(after), kind: plan && plan.kind, ...(left.length ? { left } : {}) };
+  if (!run || run.unknown || run.timedOut || run.code !== 0 || left.length) {
+    const why = !run ? 'no answer' : run.unknown ? 'the starter gave no answer' : run.timedOut ? 'timed out' : run.error ? String(run.error) : run.signal ? String(run.signal) : run.code === 0 ? 'files are left' : `exit ${run.code}`;
+    return { ok: false, outcome: 'failed', ...base, why, last: lastLineOf(run && run.tail) };
+  }
+  if (!asked) return { ok: true, outcome: 'unread', ...base };
+  return { ok: true, outcome: afterPath ? 'another' : 'removed', ...base };
+}
+
+module.exports = { MANAGED, planRemove, removeAnswer, REFUSALS, OUTCOMES, NO_SPACE, PKG_NAME, npmOwnerOf, versionIn, dirsBefore, prefixSaid, placesOf, pathDecides, planUpdate, newestSaid, newestAnswer, updateAnswer, lastLineOf };

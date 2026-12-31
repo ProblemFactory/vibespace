@@ -75,6 +75,7 @@ const TABLE = Object.freeze({
   'desktop-serve:app-status': 'read', 'desktop-serve:app-plan': 'read', 'desktop-serve:app-refresh': 'read',
   'browser-serve:version': 'read', 'browser-serve:status': 'read', 'browser-serve:cdp-url': 'read', 'browser-serve:builds': 'read',
   'stream-mic:facts': 'read', // lane stream-mic-road: the machine's microphone facts (a Mac's `prepare` builds + STAGES its plug-in under ~/.vibespace — installs nothing)
+  'program-act:preview': 'read', 'program-act:wait': 'read',   // row B-6631: what taking a program off would take; has the act ended
   // ── session ──
   'hello': 'session', 'open-session': 'session', 'resize-session': 'session', 'kill-session': 'session',
   'open-pipe-session': 'session', 'attach-pipe-session': 'session', 'kill-pipe-session': 'session',
@@ -93,6 +94,7 @@ const TABLE = Object.freeze({
   'tcp-connect': 'act', 'serve-socks': 'act', 'serve-folder': 'act',
   'fs-op:write': 'act', 'fs-op:rm': 'act', 'fs-op:rename': 'act', 'fs-op:mkdir': 'act', 'fs-op:copy': 'act', 'fs-op:move': 'act', 'fs-op:write-stream': 'act',
   'design-fs:write-user': 'act',
+  'program-act:start': 'act',   // row B-6631: an agent program updated there, or taken off
   'desktop-serve:app-install': 'act', 'desktop-serve:app-remove': 'act', 'desktop-serve:app-fetch': 'act',
   'browser-serve:start': 'act', 'browser-serve:remove': 'act',
   'peer-post': 'act', 'pool-orders': 'act', 'settings-open': 'act', 'window-pin': 'act',
@@ -101,7 +103,7 @@ const TABLE = Object.freeze({
   // ── code ──
   'upgrade': 'code',
 });
-const ACTION_OPS = Object.freeze(['fs-op', 'design-fs', 'desktop-serve', 'browser-serve', 'stream-mic']);
+const ACTION_OPS = Object.freeze(['fs-op', 'design-fs', 'desktop-serve', 'browser-serve', 'stream-mic', 'program-act']);
 const LOOPBACK_RE = /^(?:127\.\d{1,3}\.\d{1,3}\.\d{1,3}|::1|localhost|::ffff:127\.\d{1,3}\.\d{1,3}\.\d{1,3})$/i;
 
 /** The client methods that can send an act / code op — THE census list (test-architecture: every call passes `by`;
@@ -109,7 +111,7 @@ const LOOPBACK_RE = /^(?:127\.\d{1,3}\.\d{1,3}\.\d{1,3}|::1|localhost|::ffff:127
 const CLIENT_ACT_METHODS = Object.freeze(['runCmd', 'runShell', 'runStream', 'fsWrite', 'fsRename', 'fsMkdir', 'fsRm', 'fsCopy', 'fsMove', 'fsWriteStream',
   'placeSecret', 'inputEvents', 'tcpForward', 'serveSocks', 'serveFolder', 'desktopServe', 'browserServe', 'designFs', 'peerPost', 'poolOrders', 'settingsOpen', 'windowPin',
   'desktopGrab', 'desktopInput', // int315: lane desktop-handover's two (.313)
-  'streamMic', 'settingsMerge', 'leftBehindEnd']); // B-e7c0: the person's settings file merged on the device (an act) · B-69a7 (b): a press on a paired machine's left-behind line · lane stream-mic-road: its `default` action changes the machine's default microphone
+  'streamMic', 'programAct', 'settingsMerge', 'leftBehindEnd']); // B-e7c0: the person's settings file merged on the device (an act) · B-69a7 (b): a press on a paired machine's left-behind line · lane stream-mic-road: its `default` action changes the machine's default microphone
 const HOST_ARG_METHODS = Object.freeze({ tcpForward: 1 }); // method → the index of the argument that makes it an act
 
 /** The table key of a request payload. */
@@ -193,6 +195,7 @@ function summaryOf(p) {
     case 'pool-orders': return x.orders && typeof x.orders === 'object' && x.orders.clearPool ? clean(`clear pool ${x.orders.clearPool}`) : `sealed pool orders · ${Array.isArray(x.orders) ? x.orders.length : (x.orders && Array.isArray(x.orders.orders) ? x.orders.orders.length : 0)}`;
     case 'settings-open': return clean(`Settings → ${x.pane}${x.reveal === 'helper' ? ' + the screen helper in Finder' : ''}`); // B-cef0 U1
     case 'stream-mic:default': return clean(`default microphone → ${x.to === 'restore' ? 'the one it replaced' : 'the virtual microphone'}`);
+    case 'program-act:start': return clean(`${x.act === 'remove' ? 'take off' : 'update'} ${x.program || '?'}`);
     case 'window-pin': return clean(`window ${x.wid} ${x.on ? 'on top' : 'not on top'}`);
     case 'link-token': return clean(`the link token of ${x.hostKey || '?'} → session ${x.sid || '?'} · ${Number(x.status) || 0}`); // never the token
     case 'upgrade': return clean(`agent ${x.from || '?'} → ${x.version || x.to || '?'}`) + (x.size ? ` · ${size(Number(x.size) || 0)}` : '');

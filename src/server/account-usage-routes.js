@@ -53,7 +53,7 @@ function answerAfterLanding(accounts, res, ctx = null) {
 
 // 主开发 r3977 (1): A FAILED LANDING IS SAID AS WHAT IT IS — 503 not-durable by its code (the page's own «not on disk» words), never a plain refusal
 const notDurable = (res, e, extra = {}) => res.status(503).json({ error: e.forPerson || e.message, code: 'not-durable', notOnDisk: true, ...(e.landingOwed ? { success: true, kept: true } : { notKept: true }), ...extra });   // (`success`: the act is done, and its caller goes on by it)   // r14791 (A): the person reads the writer's message (forPerson, bounded) where it gave one
-const failAcct = (res, e) => (e && (e.code === 'accounts_unread' || e.code === 'providers_unread' || e.code === 'providers_damaged') ? res.status(503).json({ error: e.message, code: e.code }) : e && e.code === 'pool_changed_elsewhere' ? res.status(409).json({ error: e.message, code: e.code, ...(e.field ? { field: e.field } : {}) }) : e && e.code === 'not-durable' ? notDurable(res, e) : res.status(400).json({ error: e.message, ...(refusedByName(e) ? { code: e.code } : {}) }));   // (r3886 (B), r3908) a list change while the provider store cannot be read, and a stale dialog's edit, answer their codes
+const failAcct = (res, e, more = {}) => (e && (e.code === 'accounts_unread' || e.code === 'providers_unread' || e.code === 'providers_damaged') ? res.status(503).json({ error: e.message, code: e.code }) : e && e.code === 'pool_changed_elsewhere' ? res.status(409).json({ error: e.message, code: e.code, ...(e.field ? { field: e.field } : {}) }) : e && e.code === 'not-durable' ? notDurable(res, e) : res.status(400).json({ error: e.message, ...(refusedByName(e) ? { code: e.code } : {}), ...more }));   // (r3886 (B), r3908) a list change while the provider store cannot be read, and a stale dialog's edit, answer their codes
 
 function create({ app, rootDir, HOST, CLAUDE_CMD, cliCmds = null, NODE_CMD,
   CLAUDE_SUBSCRIPTION_LOGIN_HELPER, activeSessions, auth, engine,
@@ -394,6 +394,7 @@ app.post('/api/accounts/import-cli', (req, res) => asAct(res, function* () { res
 // Anthropic login state ON a remote host (subscription OAuth? console key?) —
 // powers the Manage Agents accounts section when a host is selected.
 app.get('/api/hosts/:id/accounts-status', async (req, res) => {
+  const seen = require('./machine-programs.js').current(); if (seen && String(req.query?.last || '') === '1') return seen.look(req, res, 'accounts');   // row B-6631: what it said last, at once
   try {
     const r = AT.keepHostCliTail(req.params.id, await hosts.accountsStatus(req.params.id, { by: pressOfReq(req) }));   // B-ee0a: its CLI-key tail is the person's read only
     // Same-account auto-recognition on the HOST side (2.205.0): a host dir
@@ -479,9 +480,10 @@ app.get('/api/hosts/:id/accounts-status', async (req, res) => {
     try { r.ownLogins = Object.fromEntries(require('../harnesses').list().filter((h) => h.creds?.hostFactsKey).map((h) => [h.id, machineLoginOf(r, h.creds.hostFactsKey)])); } catch { }
     // (.469) which organization a sign-in there is of was compared here and goes no further: no id of one is ever shown or sent to a page
     delete r.hostSubOrgs; for (const v of Object.values(r)) if (v && typeof v === 'object' && !Array.isArray(v)) delete v.orgId;
+    seen?.looks.note(req.params.id, 'accounts', r);
     res.json(r);
   }
-  catch (e) { failAcct(res, e); }
+  catch (e) { const last = seen && seen.looks.last(req.params.id, 'accounts'); failAcct(res, e, last ? { last } : {}); }
 });
 // Import the console-login key minted on a REMOTE host into the central store
 // (the store is host-agnostic — keys are pushed per-session wherever needed).

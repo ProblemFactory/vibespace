@@ -18,6 +18,7 @@ function cliConfigChipLines(cc, { where, remote = false }) {
 import { t } from './i18n.js';
 import { keyFileWords } from './key-file-words.js';   // round 973: an API key's row says it when the key file is gone
 import { ago, dateOf, dayAndTime, stampAt as when } from './page-time.js';
+import { agentUpdateAction, isAgentOld } from './agent-update-door.js';
 import { needLine, pairDoor, settingsDoor } from './need-line.js'; // lane ui-needs-a-button (agents-accounts-6): a need + its doors
 import { techFold, techFoldHtml } from './plain-words.js'; // lane ui-plain-words: where a CLI was found folds when nothing is wrong
 import { SETTINGS_SCHEMA } from './settings-schema.js';
@@ -152,6 +153,7 @@ export function cliHoldWords(r, { cli = 'CLI' } = {}) {
  *  types nothing there and gives the recipe in words (r5855 (1)) */
 function cliUpdateWords(r, { cli = 'CLI', host = '' } = {}) {
   const c = r && typeof r === 'object' ? r : {};
+  if (host && c.code !== 'remote') return c.code === 'host_needs_daemon' ? t('{host}: the VibeSpace agent there is too old for this. Until it is updated, use a terminal there.', { host }) : `${host}: ${cliUpdateWords(c, { cli })}`;   // (row B-6631: another machine's, in the same words, behind its name)
   const at = c.copy || c.path || '';
   // row B-e243: the update went into another folder than the copy's (that copy's npm installs there): both are named
   const went = c.left && c.prefix ? ' ' + t('It went into {where}; the copy in {left} stays as it was.', { where: c.prefix, left: c.left }) : '';
@@ -181,6 +183,27 @@ function cliUpdateWords(r, { cli = 'CLI', host = '' } = {}) {
     case 'no-cli': return t('{cli} is not a program this hub updates — nothing was installed.', { cli });
     case 'remote': return t('On {host} the hub cannot read which folder {cli}’s copy belongs to, so it types nothing there. In the terminal that opens, update it with the npm of the node version that copy is in: {command}', { cli, host, command: c.command || '?' });
     default: return t('The {cli} update could not be asked ({why}) — nothing is claimed.', { cli, why: String(c.error || '?') });
+  }
+}
+/** row B-6631: the answer of taking a program off (src/cli-update-run.js runRemove), or why nothing was touched */
+export function cliRemoveWords(r, { cli = 'CLI', host = '' } = {}) {
+  const c = r && typeof r === 'object' ? r : {}, at = c.copy || c.path || '', o = { cli, host, path: at };
+  switch (c.code || c.outcome) {
+    case 'removed': return t('{cli} is off {host}. Its conversations, settings and sign-ins are still there.', o);
+    case 'another': return t('That copy is off {host}, and its shell finds another one now: {cli} {v} at {path}.', { ...o, v: c.after || '?' });
+    case 'unread': return t('Whether {cli} is off {host} is not known: the answer did not come. Re-check looks again.', o);
+    case 'failed': return t('{cli} was not taken off {host} whole ({why}).', { ...o, why: [c.why, c.last].filter(Boolean).join(': ') || '?' }) + (Array.isArray(c.left) && c.left.length ? ' ' + t('Still there: {paths}', { paths: c.left.join(', ') }) : '');
+    case 'cli-missing': return t('The login shell of {host} finds no {cli}: nothing was removed.', o);
+    case 'changed': return t('{cli} on {host} is another one than the question said: nothing was removed. Open the question again.', o);
+    case 'managed': return t('{path} belongs to a package manager of {host}. Remove {cli} with that one: nothing was removed here.', o);
+    case 'outside-home': return t('{path} is outside your home folder, so it is not removed here. Remove {cli} the way it was installed.', o);
+    case 'not-yours': return t('{path} belongs to another account, so nothing was removed.', o);
+    case 'not-writable': return t('{path} is a folder this account may not write: nothing was removed.', o);
+    case 'no-npm': return t('No npm could be found for {path}: nothing was removed. Remove {cli} in a terminal with the npm that installed it.', o);
+    case 'not-a-package': case 'package-name': case 'link-unfollowed': case 'by-hand': return t('It cannot be told how {path} was installed, so nothing was removed. Remove {cli} the way it was installed.', o);
+    case 'update-running': case 'choice-running': return t('{cli} on {host} is being changed right now: try again when that is over.', o);
+    case 'host_needs_daemon': return cliUpdateWords(c, o);
+    default: return t('{cli} could not be removed from {host}: {why}', { ...o, why: String(c.error || c.why || c.code || '?') });
   }
 }
 /** row B-e243: A COPY A REBUILD OF THE CONTAINER TAKES AWAY — the line a row draws for it, or null. Only this machine's row, only a
@@ -2181,11 +2204,11 @@ export function installManageAgents(App, ctx = {}) {
   },
   /** r5855 (4): the update door's outcome, pushed by the hub to every open page — its words in a notice, the rows read again */
   _cliUpdateDone(msg) {
-    const here = !!(msg && msg.backend && Object.hasOwn(this._cliUpdatePressed || {}, msg.backend));   // the press this page made, answered: its rows are read as that press's (row B-0577)
-    if (msg && msg.backend && this._cliUpdatePressed) { const { [msg.backend]: _was, ...rest } = this._cliUpdatePressed; this._cliUpdatePressed = rest; }
-    const label = (getBackendMeta(msg && msg.backend) || {}).label || String((msg && msg.backend) || '');
-    showToast(cliUpdateWords(msg && msg.answer, { cli: label }), { duration: 15000 });
-    this._cliRecheckDue = true; this._agentsRefreshHook?.({ byItself: !here });
+    const here = !!(msg && msg.backend && !msg.host && Object.hasOwn(this._cliUpdatePressed || {}, msg.backend));   // the press this page made, answered: its rows are read as that press's (row B-0577)
+    if (msg && msg.backend && !msg.host && this._cliUpdatePressed) { const { [msg.backend]: _was, ...rest } = this._cliUpdatePressed; this._cliUpdatePressed = rest; }
+    const label = (getBackendMeta(msg && msg.backend) || {}).label || String((msg && msg.backend) || ''), hostId = (msg && msg.host) || '', host = hostId ? this._hostLabel?.(hostId) || hostId : this._selfName || t('This computer'), ok = !!(msg && msg.answer && msg.answer.ok);   // `host`: a paired machine's (row B-6631)
+    showToast(msg && msg.act === 'remove' ? cliRemoveWords(msg.answer, { cli: label, host }) : cliUpdateWords(msg && msg.answer, { cli: label, host: hostId ? host : '' }), { duration: 15000, ...(msg && msg.act === 'remove' && !ok ? { type: 'error' } : {}) });
+    if (hostId) { if (this._agentsLooks?.[hostId]) this._agentsLooks[hostId].at = 0; } else this._cliRecheckDue = true; this._agentsRefreshHook?.({ byItself: !here });
   },
   /** A PRESS THAT PUTS A PROGRAM ON A MACHINE, OR A NEWER ONE OF IT, IS ANSWERED WHEN IT IS THERE (in ten runs of readers none heard that it was done; two opened the list again to be sure): that machine is asked
    *  every six seconds while the terminal of it stands, a quarter of an hour at most. `was`: the version before, for an update · `lasts`: the copy that a rebuilt container keeps. A terminal that ends with nothing there ends the watch, and the page says what stands */
@@ -2196,7 +2219,7 @@ export function installManageAgents(App, ctx = {}) {
     let asking = false;
     const iv = all[key] = setInterval(async () => {
       if (asking) return; asking = true; const last = !stands() || Date.now() - begun > 15 * 60e3;
-      const r = await fetchJson(hostId ? `/api/hosts/${encodeURIComponent(hostId)}/backend-status` : '/api/backend-status' + (last ? '?recheck=1' : '')).catch(() => null); asking = false; if (all[key] !== iv) return;
+      const r = await fetchJson((hostId ? `/api/hosts/${encodeURIComponent(hostId)}/backend-status` : '/api/backend-status') + (last ? '?recheck=1' : '')).catch(() => null); asking = false; if (all[key] !== iv) return;
       const x = r && !r.error ? r[program] : null, v = versionOf(x), there = !!(x && x.installed) && (was === null || (v && v !== was)) && (!lasts || !!(x.install && x.install.userLocal));
       if (!there && !last) return;
       clearInterval(iv); delete all[key];
@@ -3279,11 +3302,11 @@ export function installManageAgents(App, ctx = {}) {
         // row B-e243: the copy a container's rebuild keeps — the same package into the home's own folder. The update door takes it
         // from there as it is (that folder named, the login shell's npm): nothing here is remembered about it
         homeCopyCmd: 'npm install -g --prefix "$HOME/.local" @openai/codex@latest' },
-      // Antigravity CLI (lane antigravity-harness): this machine only (no remote probe reports it; a named account's login
-      // never leaves it). The machine login = agy's own sign-in in its TUI (a link + a pasted code); `agy update` is its
+      // Antigravity CLI (lane antigravity-harness): its named accounts are this machine's only (a login never leaves it); the program itself stands
+      // on every machine that has it (row B-6631). The machine login = agy's own sign-in in its TUI (a link + a pasted code); `agy update` is its
       // own updater (it also updates itself in the background); the installer is Google's documented one (user-local).
       { key: 'antigravity', label: 'Antigravity CLI', cliName: 'agy', localOnly: true, homeRoster: true, loginCmd: 'agy', installCmd: 'curl -fsSL https://antigravity.google/cli/install.sh | bash' },
-      // OpenCode (row B-6631): this machine only. What installs it, its vendor's page and its own sign-in command come with its row from the hub (src/server/harness-setup.js), the
+      // OpenCode (row B-6631), on every machine that has it. What installs it, its vendor's page and its own sign-in command come with its row from the hub (src/server/harness-setup.js), the
       // words of its states from own-program-row.js. `ownSignIns`: it keeps its sign-ins itself, so no roster stands under it and nothing says «not logged in»
       { key: 'opencode', label: 'OpenCode', cliName: 'opencode', ownSignIns: true, localOnly: true },
     ];
@@ -3301,25 +3324,31 @@ export function installManageAgents(App, ctx = {}) {
 
     // ── WHAT EACH MACHINE SAYS OF ITSELF (row B-6631): the programs there, whose sign-ins, VibeSpace's own tools. The one VibeSpace runs on is asked by the same three questions as the others and is one of
     // the list. A look is kept for a minute; «Re-check», an act on that machine and a sign-in that ended there look anew. What the last look read stays drawn where this one is refused (row B-0577).
+    // THE LAST LOOK OF ALL IS THE HUB'S (src/server/machine-looks.js): a page that has none of a machine asks for it first, and draws it as what it is, an old one (`old`), while the machine is asked.
     const looks = (this._agentsLooks ||= {}), factsOf = (m) => (looks[m.id] || {}).facts || {}, LOOK_KEEP_MS = 60e3;
     const lookAt = (m, { anew = false, byItself = false } = {}) => {
       const at = looks[m.id] ||= { facts: {}, read: {}, at: 0, busy: null }, was = JSON.stringify(at.facts); if (at.busy) return at.busy;
       if (!m.home && !anew && Date.now() - at.at < LOOK_KEEP_MS) return Promise.resolve(false);
       const get = (url, how) => fetchJson(url, how).then((r) => r || { error: t('server unreachable') }, (e) => ({ error: e?.message || t('server unreachable'), code: e?.code })), id = encodeURIComponent(m.id);   // (each of them says who asks: `byItself`, row B-0577)
       const take = (what, r) => {
-        const refused = byItself && refusedByName(r), had = at.facts[what];
-        if (refused && had && !had.error) { at.facts[what] = { ...had, kept: at.read[what] }; return; }
-        if (r.error && !refused && had && !had.error) { at.facts[what] = { ...had, away: r.error, awayAt: at.read[what] }; return; }   // (it does not answer now: what it said last stays, and is said to be old)
+        const refused = byItself && refusedByName(r), { old, ...had } = at.facts[what] || (r.last && r.last.facts ? (at.read[what] = r.last.at, r.last.facts) : { error: true });
+        if (refused && !had.error) { at.facts[what] = { ...had, kept: at.read[what] }; return; }
+        if (r.error && !refused && !had.error) { at.facts[what] = { ...had, away: r.error, awayAt: at.read[what] }; return; }   // (it does not answer now: what it said last stays, and is said to be old)
         at.facts[what] = refused ? { ...r, unasked: true } : r; if (!r.error) at.read[what] = Date.now();
       };
-      const recheck = m.home && !!this._cliRecheckDue; if (recheck) this._cliRecheckDue = false;   // a person's Install / Re-check asked for a fresh look at this machine's CLIs (cliCmds.check's `force`)
+      const shell = !!at.shell; at.shell = false; const recheck = m.home && !!this._cliRecheckDue; if (recheck) this._cliRecheckDue = false;   // a person's Install / Re-check asked for a fresh look at this machine's CLIs (cliCmds.check's `force`)
       const asks = m.home ? [get(`/api/backend-status${recheck ? '?recheck=1' : ''}`, { byItself }).then(async (r) => { take('status', r); const copies = {}; await Promise.all(BACKENDS.filter((b) => (r[b.key] || {}).installed).map(async (b) => { const c = await readCopies(b.key); if (c) copies[b.key] = c; })); at.facts.copies = copies; }), get('/api/agent-hooks', { byItself }).then((r) => take('hooks', r)), get('/api/cli-update', { byItself }).then((r) => take('door', r)), get('/api/backend-status?only=installs', { byItself }).then((r) => take('installs', r))]
-        : [get(`/api/hosts/${id}/backend-status`, { byItself }).then((r) => take('status', r)), get(`/api/hosts/${id}/accounts-status`, { byItself }).then((r) => withHostKeyTail(m.id, r)).then((r) => { take('accounts', r || {}); this._takeHostFacts(m.id, at.facts.accounts); }), get(`/api/hosts/${id}/agent-tools`, { byItself }).then((r) => take('tools', r))];
+        : [get(`/api/hosts/${id}/backend-status${shell ? '?recheck=1' : ''}`, { byItself }).then((r) => take('status', r)), get(`/api/hosts/${id}/accounts-status`, { byItself }).then((r) => withHostKeyTail(m.id, r)).then((r) => { take('accounts', r || {}); this._takeHostFacts(m.id, at.facts.accounts); }), get(`/api/hosts/${id}/agent-tools`, { byItself }).then((r) => take('tools', r))];
       at.busy = Promise.allSettled(asks).then(() => { at.at = Date.now(); at.busy = null; return JSON.stringify(at.facts) !== was; });
       return at.busy;
     };
-    /** something was done on that machine: its next look is a new one */
-    const lookAgain = (m) => { if (looks[m.id]) looks[m.id].at = 0; if (m.home) this._cliRecheckDue = true; refresh(); };
+    /** …and before the first of them, what the hub kept of the last one: one answer for all of them, from its memory (`old`: since when) */
+    const seed = (list) => { const first = list.filter((m) => !m.home && !(looks[m.id] || {}).seeded); if (!first.length) return; for (const m of first) (looks[m.id] ||= { facts: {}, read: {}, at: 0, busy: null }).seeded = true;
+      fetchJson('/api/hosts/looks', { byItself: true }).catch(() => null).then((r) => { for (const m of first) for (const [what, l] of Object.entries(((r && r.machines) || {})[m.id] || {})) { const at = looks[m.id]; if (at.facts[what] || !Number(l.at)) continue; at.facts[what] = { ...l.facts, old: l.at }; at.read[what] = l.at; } }); };
+    /** its next look is a new one, and its shell is asked now, never what was kept: a person asks */
+    const askAnew = (m) => { if (looks[m.id]) Object.assign(looks[m.id], { at: 0, shell: true }); if (m.home) this._cliRecheckDue = true; };
+    /** something was done on that machine */
+    const lookAgain = (m) => { askAnew(m); refresh(); };
     const absCmd = (b, cmd) => {   // helper terminals are LOGIN shells — /etc/profile resets PATH, and a computer without ~/.local/bin in ~/.profile made a bare `claude update` die «command not found» (him188): here a command that starts with the CLI's name uses the path the hub found
       const path = ((factsOf({ id: '' }).status || {})[b.key] || {}).cmdPath, name = b.cliName || b.key; return path && (cmd === name || cmd.startsWith(name + ' ')) ? `"${path}"` + cmd.slice(name.length) : cmd;
     };
@@ -3332,7 +3361,7 @@ export function installManageAgents(App, ctx = {}) {
     /** THE TERMINAL THAT PUTS A PROGRAM ON A MACHINE RIGHT NOW (it carries its mark, `install:<program>`: day-one.js), whatever page began it → { sid, name, cwd, runs: true | false: it is over | null: nobody can tell } | null */
     const installOn = (b, m, info = {}) => {
       const s = (this.sidebar?._webuiSessions || []).filter((x) => x && installOf(x.purpose) === b.key && (x.host || '') === m.id).pop(); if (!s) return null;
-      const each = m.home ? { ...(((factsOf(m).installs || {})[b.key] || {}).each || {}), ...((info.installing || {}).each || {}) } : {}; return { sid: s.id, name: s.name || b.label, cwd: s.cwd || '', runs: s.id in each ? each[s.id] : null };
+      const each = { ...(((factsOf(m).installs || {})[b.key] || {}).each || {}), ...((info.installing || {}).each || {}) }; return { sid: s.id, name: s.name || b.label, cwd: s.cwd || '', runs: s.id in each ? each[s.id] : null };
     };
     const showInstall = (run) => { this._agentsYield(true); this.attachSession(run.sid, run.name, run.cwd, { mode: 'terminal', backend: 'shell' }); };
     const stopInstall = async (b, run) => { document.querySelectorAll('.prog-pop').forEach((x) => x.remove()); if (!(await showConfirmDialog({ ...stopInstallWords(b.label, run.runs === true) }))) return; this.endConversation(run.sid, undefined, { endTree: true }); for (const [wid, term] of [...(this.sessions || [])]) { const w = term && term.sessionId === run.sid && this.wm.windows.get(wid); if (w) { w._closeEnds = () => false; this.wm.closeWindow(wid); } } };   // (its window too, as the press says: it stood there, frozen at «61/214»)
@@ -3351,12 +3380,21 @@ export function installManageAgents(App, ctx = {}) {
       else if (!info.installed && own && own.state === 'absent' && (info.setup || {}).page) out.page = { icon: UI_ICONS.download, word: t('How to install'), tip: t('How to install {program}: opens the page of its vendor', on), act: () => { try { window.open(info.setup.page, '_blank', 'noopener'); } catch { } } };   // (no install line of its own yet: the same arrow leads to its maker's)
       if (!info.installed) return out;
       const mine = own ? null : this._ownSignIn({ factsOf }, b.key, m); out.mine = mine;
-      if (mine && !mine.in) out.signIn = { icon: UI_ICONS.signIn, word: t('Sign in'), tone: 'warn', tip: t('{what}: sign in', { what: t('{program} is not signed in on {host}, and no account can start there', on) }), act: () => this._ownLogin({ backends: BACKENDS, runOn }, b.key, m, mine) };
+      if (mine && !mine.in && !(info.loggedIn === null && !m.home)) out.signIn = { icon: UI_ICONS.signIn, word: t('Sign in'), tone: 'warn', tip: t('{what}: sign in', { what: t('{program} is not signed in on {host}, and no account can start there', on) }), act: () => this._ownLogin({ backends: BACKENDS, runOn }, b.key, m, mine) };
       const c = m.home ? (factsOf(m).copies || {})[b.key] : null; if (c && c.copies.length > 1) out.copies = c; out.newerCopy = c ? cliNewerCopyWords(c, { cli: b.label }) : null;   // (said for a program whose list of copies is empty, too: one with an installer of its own)
       out.newer = newest && ver && versionCmp(ver, newest) < 0 ? newest : '';
       if (!(own && !own.update)) { const u = updateOf(b, m); out.update = { icon: u.busy ? UI_ICONS.refresh : UI_ICONS.update, word: t('Update'), tone: 'new', tip: out.newer ? t('Update {program} on {host}: {v} is known', { ...on, v: out.newer }) : t('Update {program} on {host}', on), ...u }; }
       out.hook = hookOf(b, m);
+      if (m.home || st.acts) out.remove = { label: t('Remove it from {host}…', { host: m.name }), title: t('Takes {program} off {host}; its conversations, settings and sign-ins stay', on), action: () => takeOff(b, m) };
       return out;
+    };
+    /** A PROGRAM TAKEN OFF A MACHINE (row B-6631): the hub, or that machine's own agent, says first what goes; the question names it, and the press takes that alone */
+    const takeOff = async (b, m) => {
+      document.querySelectorAll('.prog-pop').forEach((x) => x.remove()); const on = { program: b.label, host: m.name }, at = { backend: b.key, ...(m.home ? {} : { host: m.id }) }, r = await askHub('/api/cli-remove/read', at);
+      if (!r.ok) { showToast(cliRemoveWords(r, { cli: b.label, host: m.name }), { type: 'error', duration: 15000, ...oldAgent(r, m) }); return; }
+      const live = (this.sidebar?._webuiSessions || []).filter((s) => s && s.backend === b.key && (s.host || '') === m.id).length;
+      if (!(await showConfirmDialog({ title: t('Remove {program} from {host}?', on), confirmText: t('Remove'), danger: true, items: r.takes, message: [t('This is deleted there. The conversations, the settings and the sign-ins stay.'), live === 1 ? t('One conversation runs on it there now and may stop.') : live ? t('{n} conversations run on it there now and may stop.', { n: live }) : ''] }))) return;
+      const a = await askHub('/api/cli-remove', { ...at, from: r.from }); if (!a.started) showToast(cliRemoveWords(a, { cli: b.label, host: m.name }), { type: 'error', duration: 15000, ...oldAgent(a, m) }); lookAgain(m);
     };
     /** the checks of that program that are not offered: one quiet line, its reasons where the pointer rests and by a press */
     const notOffered = (key, at) => { const its = this._rulesAndChecksItems(key).filter((x) => x.off != null); return its.length ? [{ label: its.length === 1 ? t('1 check is not offered') : t('{n} checks are not offered', { n: its.length }), style: 'color: var(--text-dim)', title: its.map((x) => `${x.label}: ${x.off}`).join('\n'), action: () => pageMenu(at, [{ captionHtml: its.map((x) => `<span class="row-head-line">${escHtml(`${x.label}: ${x.off}`)}</span>`).join('') }]) }] : []; };
@@ -3366,15 +3404,23 @@ export function installManageAgents(App, ctx = {}) {
       const rows = x.copies ? x.copies.copies.map((c) => `<span class="row-head-line row-head-copy">${c.shell ? UI_ICONS.check : '<i></i>'}<b>${escHtml(c.version || '?')}</b><span title="${escHtml(c.pkgDir || '')}"><bdi dir="ltr">${escHtml(c.pkgDir || c.folder || '')}</bdi></span></span>`) : [];
       const ctx = { backends: BACKENDS, runOn, refresh }, items = [...(x.update ? [{ label: x.newer ? t('Update to {version}', { version: x.newer }) : t('Update if there is a newer one'), title: x.update.tip, leaves: !m.home, action: () => x.update.act(at) }] : []), ...(o ? this._ownItems(ctx, b.key, m, o).map((i) => ({ ...i, leaves: true })) : []), ...own.filter((a) => a.act !== 'install').map((a) => ({ ...a, leaves: true })),
         ...(x.copies && x.copies.copies.length ? [{ copies: true, label: t('Copies of {cli}…', { cli: b.label }), title: t('{n} copies of {cli} on this machine', { n: x.copies.copies.length, cli: b.label }), action: () => { const pop = createPopover(at, 'copies-pop prog-pop'), el = copiesEl(x.copies, b, () => lookAgain(m)); if (el && !pop._closedByAnchor) pop.append(el); } }] : []),
-        ...(x.hook ? [{ label: t('VibeSpace integration…'), action: () => x.hook.act(at) }] : [])];
-      return { head: [w && w.text ? `<span class="row-head-line">${escHtml(w.text)}</span>` : '', ...rows, x.newerCopy ? `<span class="row-head-line">${escHtml(x.newerCopy)}</span>` : '', i.installed && o ? `<span class="row-head-line">${escHtml(who ? t('signed in as {who}', { who }) : t('not logged in'))}</span>` : '', x.hook && x.hook.tone ? `<span class="row-head-line"><span class="is-hot">${escHtml(x.hook.tip)}</span></span>` : ''].filter(Boolean), items };
+        ...(x.hook ? [{ label: t('VibeSpace integration…'), action: () => x.hook.act(at) }] : []), ...(x.remove ? [{ separator: true }, { ...x.remove, leaves: true }] : [])];
+      return { head: [w && w.text ? `<span class="row-head-line">${escHtml(w.text)}</span>` : '', ...rows, x.newerCopy ? `<span class="row-head-line">${escHtml(x.newerCopy)}</span>` : '', i.installed && o ? `<span class="row-head-line">${escHtml(who ? t('signed in as {who}', { who }) : i.loggedIn === null && !m.home ? t('whether it is signed in cannot be seen here') : t('not logged in'))}</span>` : '', x.hook && x.hook.tone ? `<span class="row-head-line"><span class="is-hot">${escHtml(x.hook.tip)}</span></span>` : ''].filter(Boolean), items };
     };
     // 主开发 r5800 / r5855 (THE CLI LOCATION LAW, applied to an update): on the computer VibeSpace runs on, the hub's door updates THE COPY THE PERSON'S SHELL RUNS — its folder's npm, into that folder or the one
     // that npm names (row B-e243; or the npm the shell resolves, that copy's prefix named), or the CLI's own updater — and reads the version again: the press answers at once, the outcome comes by the hub's push
     // (every open page: _cliUpdateDone), never the package manager's own words; a page opened mid-run sees it turn. On another machine a CLI with its own updater is updated there AS AT THE RELEASE (that updater
     // typed into that machine's login-shell terminal: its shell updates its own copy); one with none types nothing, says why, and gives the recipe.
+    /** the way out of «that machine's agent is too old for it»: its own door, on the words that say so */
+    const oldAgent = (r, m) => (r && isAgentOld(r.code) ? { action: agentUpdateAction(m.id) } : {});
+    const askHub = async (url, body) => { try { return await fetchJson(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined) || { error: t('server unreachable') }; } catch (e) { return { error: String((e && e.message) || e) }; } };
     const updateOf = (b, m) => {
       const door = factsOf({ id: '' }).door || {}, ownUpdate = (door.own || {})[b.key] || null;
+      const there = (door.hosts || {})[m.id];   // row B-6631: that machine's own agent updates the copy its shell runs, as the hub's door does here; one that cannot yet (`acts`) keeps the terminal
+      if (!m.home && (factsOf(m).status || {}).acts) return { busy: !!there && there.running.includes(b.key), act: async (btn) => {
+        if (btn.classList.contains('is-busy')) return; btn.classList.add('is-busy'); const r = await askHub('/api/cli-update', { backend: b.key, host: m.id });
+        showToast(cliUpdateWords(r && r.started ? { code: 'started' } : r, { cli: b.label, host: m.name }), { duration: r && r.started ? 8000 : 15000, ...oldAgent(r, m) }); if (r && r.started) refresh(); else lookAgain(m);
+      } };
       if (!m.home) return { act: () => { if (looks[m.id]) looks[m.id].at = 0; if (ownUpdate) { const was = versionOf((factsOf(m).status || {})[b.key]); runOn(m, `${b.cliName || b.key} ${ownUpdate.join(' ')}`, { purpose: installPurpose(b.key) }); if (was) this._watchProgram({ hostId: m.id, host: m.name, program: b.key, label: b.label, was }); } else { showToast(cliUpdateWords({ code: 'remote', command: b.installCmd }, { cli: b.label, host: m.name }), { duration: 15000 }); runOn(m, undefined); } } };
       return { busy: (door.running || []).includes(b.key), act: async (btn) => {
         if (btn.classList.contains('is-busy')) return; btn.classList.add('is-busy');
@@ -3466,8 +3512,9 @@ export function installManageAgents(App, ctx = {}) {
       if (one && !one.home) {
         const kept = Math.min(...['status', 'accounts', 'tools'].map((x) => (facts[x] || {}).kept || Infinity)); if (kept < Infinity) said(t('Not looked at now: this machine’s Hub automation did not let VibeSpace look by itself, so what is shown here is from {when}. Re-check looks now.', { when: when(kept, { words: true }) }), ' agents-kept');
         // one that does not answer: said, with the press that asks again; under it what its last look, or the hub, knows of it. (It is never one without programs)
-        if (st.error || st.away) { said(st.unasked ? t('not looked at: this machine’s Hub automation did not let VibeSpace look by itself — press Re-check to look now') : st.away ? t('{host} does not answer. This is from {when}.', { host: one.name, when: ago(st.awayAt) }) : t('{host} does not answer: {why}', { host: one.name, why: one.say || st.error })); body.lastChild.append(iconButton({ icon: UI_ICONS.refresh, tip: t('Re-check'), act: () => { looks[one.id].at = 0; refresh(); } })); if (st.error && !(this._hostOwnUsage?.[one.id] || {}).orgEmail) return; }
+        if (st.error || st.away) { said(st.unasked ? t('not looked at: this machine’s Hub automation did not let VibeSpace look by itself — press Re-check to look now') : st.away ? t('{host} does not answer. This is from {when}.', { host: one.name, when: ago(st.awayAt) }) : t('{host} does not answer: {why}', { host: one.name, why: one.say || st.error })); body.lastChild.append(iconButton({ icon: UI_ICONS.refresh, tip: t('Re-check'), act: () => { askAnew(one); refresh(); } })); if (st.error && !(this._hostOwnUsage?.[one.id] || {}).orgEmail) return; }
         else if (one.say) said(one.say);   // (it answers, and something of its link is refused)
+        else if (st.old) said(t('{host} is being asked. This is from {when}.', { host: one.name, when: ago(st.old) }), ' agents-kept');   // (it takes its time: what it said last, until it answers)
         if (one.runtime) { const fix = runtimeFixEl(one.runtime, { onReinstall: one.transport === 'dial' && one.h.deviceId ? () => { done(); this.sidebar?._showDevicePairDialog?.(one.h); } : null }); if (fix) body.appendChild(fix); }   // …and the pairing sheet, whose command run again is the re-install
       }
       await this.refreshAccounts().catch(() => null); if (stale()) return;   // (whose sign-in is whose, before the first head is drawn)
@@ -3564,7 +3611,7 @@ export function installManageAgents(App, ctx = {}) {
           const p = it && (it.info || {}).installed ? thereOf(b, it, btn, ownActs(it)) : { head: [], items: several ? [...(on.some((x) => x.update) ? [ask(t('Update…'), 'update')] : []), ...(on.some(signInOn) ? [ask(t('Sign in…'), 'signin')] : []), ...(copied ? [thereOf(b, copied, btn).items.find((i) => i.copies)] : []), ...(on.some((x) => x.hook) ? [ask(t('VibeSpace integration…'), 'hook')] : [])].filter(Boolean) : [] }, head = [...[money.title, ...(own ? own.lines : [])].filter(Boolean).map((x) => `<span class="row-head-line">${escHtml(x)}</span>`), ...(it && it.ver ? [`<span class="row-head-line">${escHtml(it === solo ? it.ver : `${it.ver} · ${it.m.name}`)}</span>`] : []), ...p.head];
           pageMenu(btn.getBoundingClientRect(), [...(head.length ? [{ captionHtml: head.join('') }, { separator: true }] : []), ...allLinesItems(card), ...(folded && add ? [{ label: t('Add account…'), action: () => add.open(btn.getBoundingClientRect()) }] : []), ...p.items,
             ...(withHub && !b.ownSignIns && programs.find((x) => x.key === b.key).installed ? this._rulesAndChecksItems(b.key).filter((x) => !x.separator && x.off == null) : []), ...(withHub && !b.ownSignIns ? notOffered(b.key, btn.getBoundingClientRect()) : []), ...(SETTINGS_SCHEMA[`${b.key}.defaultModel`] && !absent && this._settingsUI ? [{ label: t('Default settings…'), title: t('Settings of {program}: its model, and how much it may do without asking', { program: b.label }), action: () => { done(); this._settingsUI.open({ focusKey: `${b.key}.defaultModel` }); } }] : []),
-            { label: own ? own.recheck : t('Re-check'), title: t('Look for the {cli} command on this machine again', { cli: b.cliName || b.key }), action: () => { for (const m of view) if (looks[m.id]) looks[m.id].at = 0; this._cliRecheckDue = true; refresh(); } }]);
+            { label: own ? own.recheck : t('Re-check'), title: t('Look for the {cli} command on this machine again', { cli: b.cliName || b.key }), action: () => { for (const m of view) askAnew(m); this._cliRecheckDue = true; refresh(); } }]);
         } });
         // ONE ⟳ (HUMAN-CLICK-initiated only, §ban-safety: never wire this to any timer), at the figures that it asks for: over the page it looked as if it asked for all of them
         if (billingRow(b.key).usage === 'accounts' && (its.some((x) => x.mine && x.mine.in) || accountsOf(b.key).some((a) => a.type === 'subscription' && !a.pooled))) left.append(iconButton({ icon: UI_ICONS.refresh, cls: 'agents-refresh-all', tip: t('Refresh Claude usage') + ' · ' + t('Asks Anthropic once for each Claude sign-in on this page, only when you press it. No other program is asked.'), act: (btn) => this._refreshAllQuota(btn, page, { view }) }));
@@ -3631,15 +3678,16 @@ export function installManageAgents(App, ctx = {}) {
       const kept = localStorage.getItem('vibespace.agentsMachine') || 'all', pick = kept === 'all' ? null : kept === 'local' ? '' : kept, chosen = machines.length > 1 && pick !== null ? machines.find((m) => m.id === pick) || null : null;
       let late = null;
       if (tab === 'accounts' && !redraw) {   // each machine is asked; one that takes its time is drawn with what its last look said, and once more when it has answered
+        seed(machines);   // (first in the line; the page waits for it no longer than for the machines)
         const asks = machines.map((m) => lookAt(m, { byItself })), all = Promise.all(asks), first = await Promise.race([Promise.all([asks[machines.findIndex((m) => m.home)], Promise.race([all, new Promise((r) => setTimeout(r, 900, 'late'))])])]);
         if (first[1] === 'late') late = all;
         if (stale() || surface.signal.aborted) return;
       }
       for (const m of machines) {   // its state, its system, its address, and what is older there than one that is known: the same facts of each, in the same order
-        const f = factsOf(m), s = f.status; if (!m.home) m.up = s && (s.error || s.away) ? false : m.drs ? m.drs.state === 'connected' : s ? true : null;
+        const f = factsOf(m), s = f.status; if (!m.home) m.up = s && (s.error || s.away) ? false : m.drs ? m.drs.state === 'connected' : s && !s.old ? true : null; m.since = s && (s.old || (s.away && s.awayAt)) || 0;
         m.say = m.drs && m.drs.state !== 'connected' ? dialStateText(m.drs) + (m.drs.state === 'key-refused' ? ' ' + t('(Its doors are in Remote → {machine}.)', { machine: m.name }) : '') : '';   // the ONE dial state's own sentence: refused, never connected, offline since when
         const rt = m.h && m.h.runtime ? runtimeWords(m.h.runtime, { dial: m.transport === 'dial' && !!m.h.deviceId }) : null; m.runtime = rt && rt.old ? rt : null;
-        m.tip = [m.say || (m.up === true ? t('online') : m.up === false ? t('offline') : ''), platformLabel(m.platform || (f.accounts || {}).platform), m.address].filter(Boolean).join(' · ');
+        m.tip = [m.say || (m.up === true ? t('online') : m.up === false ? t('offline') : ''), platformLabel(m.platform || (f.accounts || {}).platform), m.address, m.since ? t('from {when}', { when: ago(m.since) }) : ''].filter(Boolean).join(' · ');
         m.old = m.up === false ? [] : BACKENDS.map((b) => { const v = versionOf((s || {})[b.key]), n = newestOf(b, machines); return v && n && versionCmp(v, n) < 0 ? t('{program} {v}, {newer} is known', { program: b.label, v, newer: n }) : ''; }).filter(Boolean); if (m.runtime) m.old.unshift(`${t('Runtime too old')}: ${m.runtime.text}`);
       }
       this._machineOwn = machines.filter((m) => !m.home).flatMap((m) => ['claude', 'codex'].map((k) => { const o = this._ownSignIn({ factsOf }, k, m); return o && o.in && o.sub && !o.same ? { host: m.id, name: o.email || m.name, backend: k } : null; }).filter(Boolean));
@@ -3661,7 +3709,7 @@ export function installManageAgents(App, ctx = {}) {
       const fills = [];
       if (tab === 'accounts') {
         const view = chosen ? [chosen] : machines, remote = () => { done(); this.sidebar?.toggle?.(true); this.sidebar?._railShow?.('mounts'); }, tools = document.createElement('span'); tools.className = 'agents-tools';
-        const recheck = () => { for (const m of view) if (looks[m.id]) looks[m.id].at = 0; this._cliRecheckDue = true; refresh(); };
+        const recheck = () => { for (const m of view) askAnew(m); this._cliRecheckDue = true; refresh(); };
         const more = iconButton({ icon: ROSTER_ICONS.DOTS, cls: 'agents-more', pops: 'menu', tip: t('More actions'), act: (btn) => pageMenu(btn.getBoundingClientRect(), [
           { label: t('Re-check the programs'), title: t('Looks at each machine again: which programs are there, and who is signed in'), action: recheck },
           { label: t('All usage…'), action: () => { done(); this.openUsage(); } }, { separator: true }, { label: t('Machines, in Remote…'), title: t('Add a machine, or see its link and who may use it'), action: remote }]) });

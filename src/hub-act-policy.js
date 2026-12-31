@@ -50,7 +50,7 @@ const KIND_OF = Object.freeze({
   'stream-mic:default': 'input', // lane stream-mic-road: 「设为默认麦克风」 / 「改回」 — the machine's default microphone, like a Settings pane
   'tcp-connect': 'forward', 'serve-socks': 'forward',
   'serve-folder': 'serve', 'browser-serve:start': 'serve', 'browser-serve:remove': 'serve',
-  'desktop-serve:app-install': 'install', 'desktop-serve:app-remove': 'install', 'desktop-serve:app-fetch': 'install',
+  'program-act:start': 'install' /* row B-6631 */, 'desktop-serve:app-install': 'install', 'desktop-serve:app-remove': 'install', 'desktop-serve:app-fetch': 'install',
   'upgrade': 'upgrade',
 });
 /** The kind of an act's table key (device-acts keyOf). */

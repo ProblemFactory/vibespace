@@ -26,7 +26,8 @@
 const fs = require('fs');
 const path = require('path');
 const { installOf } = require('../day-one.js');
-const { npmOwnerOf } = require('../cli-update-plan.js');
+const { npmOwnerOf, MANAGED } = require('../cli-update-plan.js');
+const { frontOf } = require('../program-facts.js');
 
 // NO INSTALL COMMAND STANDS HERE UNTIL IT WAS READ AT THE VENDOR'S PAGE AND RUN ONCE (主开发 r19485): a wrong package name installs a stranger's program. Until then it is
 // null, and the page opens the vendor's page in the button's place. OPENCODE'S: read at opencode.ai/docs and at the npm registry on 2026-12-29 (r19490), with its install script
@@ -45,15 +46,12 @@ function signInOf(need, { version = null, copy = null } = {}) {
 const YOUNG_MS = 15 * 1000;
 const READ_MS = 2000;
 const DUMB_MS = 30 * 1000;
-/** folders of managers that lay a package with npm into a prefix of their own: theirs to update and to take off, never npm's */
-const MANAGED = /\/(?:Cellar|mise|\.?asdf|nix)\//;
-const SHELLS = new Set(['sh', 'bash', 'zsh', 'fish', 'dash', 'ash', 'ksh', 'mksh', 'csh', 'tcsh', 'nu', 'xonsh', 'elvish', 'pwsh']);
 
 /** who has the front of a terminal, read off its shell's own stat line (its name; fields 5 and 8, counted behind the name, which may hold a parenthesis) → true: a command · false: the shell itself · null: not known */
 function frontIsACommand(text) {
   const t = String(text || ''), end = t.lastIndexOf(')'), name = t.slice(t.indexOf('(') + 1, Math.max(end, 0)); if (end < 0) return null;
-  const f = t.slice(end + 2).split(' '), own = Number(f[2]), front = Number(f[5]);
-  return !(own > 0 && front > 0) ? null : own !== front ? true : SHELLS.has(name) ? false : null;
+  const f = t.slice(end + 2).split(' ');
+  return frontOf(Number(f[2]), Number(f[5]), name);
 }
 
 /** @param {object} o
@@ -78,7 +76,7 @@ function create({ sessions = () => new Map(), versionOf = (id, p, o) => require(
   async function lookAt(id, cmd, force) {
     if (force) { said.delete(id); dumb.delete(id); }
     const d = dumb.get(id); if (d && d.cmd === cmd && now() < d.until && !(said.get(id) || {}).text) return { version: null, which: d.which };
-    const [version, which] = await Promise.all([bounded(() => versionAt(id, cmd, force), lookMs), copyOf(id, cmd)]);
+    const [version, which] = await Promise.all([bounded(() => versionAt(id, cmd, force), lookMs), table[id] ? copyOf(id, cmd) : {}]);
     if (version) dumb.delete(id); else dumb.set(id, { cmd, until: now() + DUMB_MS, which });
     return { version, which };
   }
@@ -86,21 +84,29 @@ function create({ sessions = () => new Map(), versionOf = (id, p, o) => require(
    *  shell's own npm may be another one's) ·
    *  'other', it came another way than npm · {}: its folder was not read, and nobody guesses */
   async function copyOf(id, p) {
-    const [real, dir] = await bounded(() => Promise.all([realOf(p), realOf(path.dirname(p))])) || [], need = table[id]; if (!real) return {};
+    const [real, dir] = await bounded(() => Promise.all([realOf(p), realOf(path.dirname(p))])) || [];
+    return whichCopy(table[id], real, dir);
+  }
+  /** …PURE, by the real path of the program and of the folder its word stands in: another machine says both itself (src/program-facts.js) */
+  function whichCopy(need, real, dir) {
+    if (!real) return {};
     const npm = npmOwnerOf(real), own = npm && npm.bin === dir && !MANAGED.test(real) ? npm : null;   // npm lays its link into the bin of the folder it lays the package into; Homebrew's stands in another one
     if (own && (need.old || []).includes(own.pkg)) return { copy: 'old', takeOff: `npm uninstall -g --prefix ${/^[\w./@+-]+$/.test(own.prefix) ? own.prefix : `'${own.prefix.replace(/'/g, "'\\''")}'`} ${own.pkg}` };
     return { copy: own && own.pkg === need.pkg ? 'new' : 'other' };
   }
   const seenOver = new WeakSet();   // the terminals whose end was followed by a look of the shell
   const over = new WeakSet();   // those whose install was once seen to be over
-  /** of each program that a person installs here right now, one of these rows or any other of the hub's (Claude Code, Codex, …: its terminal carries the same mark) → { at: when it was begun, runs: does its command still run (null: not known), each: the same of every terminal of it, by its id } */
-  async function installs() {
-    const all = [], out = {};
-    for (const [sid, s] of sessions()) { const id = s && !s.host && !s.isTmuxView ? installOf(s._purpose) : null; if (id) all.push([id, sid, s]); }
-    if (all.some(([, , s]) => !(Number(s._childPid) > 1) && now() - (Number(s.createdAt) || 0) >= YOUNG_MS)) await bounded(pids);
+  const marked = (host) => [...sessions()].filter(([, s]) => s && !s.isTmuxView && String(s.host || '') === host).map(([sid, s]) => [installOf(s._purpose), sid, s]).filter(([id]) => id);
+  /** the terminals on another machine of which nobody knows yet that their install is over: their names there, for its look (src/program-facts.js `fronts`) */
+  const asksThere = (host) => marked(host).filter(([, , s]) => !over.has(s) && now() - (Number(s.createdAt) || 0) >= YOUNG_MS).map(([, sid, s]) => s.keeperSid || sid);
+  /** of each program that a person installs on one machine right now, one of these rows or any other of the hub's (Claude Code, Codex, …: its terminal carries the same mark) → { at: when it was begun, runs: does its command still run (null: not known), each: the same of every terminal of it, by its id }.
+   *  `host`: another machine than the hub's own, and what it said of their fronts (`fronts`) */
+  async function installs({ host = '', fronts = null } = {}) {
+    const all = marked(host), out = {};
+    if (!host && all.some(([, , s]) => !(Number(s._childPid) > 1) && now() - (Number(s.createdAt) || 0) >= YOUNG_MS)) await bounded(pids);
     for (const [id, sid, s] of all) {
-      const at = Number(s.createdAt) || 0, pid = Number(s._childPid);
-      const runs = over.has(s) ? false : now() - at < YOUNG_MS ? true : pid > 1 ? frontIsACommand(await bounded(() => readStat(pid))) : null, had = out[id], each = { ...(had ? had.each : {}), [sid]: runs };
+      const at = Number(s.createdAt) || 0, pid = Number(s._childPid), there = fronts && fronts[s.keeperSid || sid];
+      const runs = over.has(s) ? false : now() - at < YOUNG_MS ? true : host ? (typeof there === 'boolean' ? there : null) : pid > 1 ? frontIsACommand(await bounded(() => readStat(pid))) : null, had = out[id], each = { ...(had ? had.each : {}), [sid]: runs };
       if (runs === false) over.add(s);
       // two of them: one that runs counts before one that is over, and of two alike the later one
       out[id] = !had || (runs !== false && had.runs === false) || (at > had.at && (runs === false) === (had.runs === false)) ? { at, runs, each } : { ...had, each };
@@ -109,9 +115,9 @@ function create({ sessions = () => new Map(), versionOf = (id, p, o) => require(
   }
   /** the programs of which an install was seen to be over, until the shell was asked anew for them (`seen`, once it has answered: a second page that reads meanwhile waits for the same answer): for
    *  what it said while the command ran is kept for a while */
-  async function ended() {
+  async function ended(begun = null) {
     const ids = new Set(), fresh = [], live = sessions();
-    for (const [id, x] of Object.entries(await installs())) for (const [sid, runs] of Object.entries(x.each)) { const s = live.get(sid); if (runs === false && s && !seenOver.has(s)) { fresh.push(s); ids.add(id); } }
+    for (const [id, x] of Object.entries(begun || await installs())) for (const [sid, runs] of Object.entries(x.each)) { const s = live.get(sid); if (runs === false && s && !seenOver.has(s)) { fresh.push(s); ids.add(id); } }
     return { ids, seen: () => { for (const s of fresh) seenOver.add(s); } };
   }
   /** `cmdOf(id)` = the path that the login shell's look gave, or null · `force`: a person pressed «Re-check» */
@@ -124,7 +130,15 @@ function create({ sessions = () => new Map(), versionOf = (id, p, o) => require(
     }));
     return out;
   }
-  return { rows, installs, ended };
+  /** THE SAME ROW OF ANOTHER MACHINE: `row` = what it said of that program (src/hosts.js _programStatus) → with what a person needs to get it there, which copy it is, and an install that stands */
+  function thereRow(id, row, begun = {}) {
+    const need = table[id], b = begun[id] ? { installing: begun[id] } : {}; if (!need || !row) return row && begun[id] ? { ...row, ...b } : row;
+    const which = row.installed ? whichCopy(need, row.real, row.dirReal) : {}, { ways, ...rest } = need;
+    return { ...row, version: row.version || null, loggedIn: null, setup: { ...rest, ...signInOf(need, { version: row.version, ...which }) }, ...which, ...b };
+  }
+  /** the version of a program that has a row elsewhere (Antigravity's, src/server/backend-status-route.js), under the same bounds: one start for as long as its file is the same one */
+  const versionHere = async (id, cmd, force = false) => (typeof cmd === 'string' && cmd.startsWith('/') ? (await lookAt(id, cmd, force)).version : null);
+  return { rows, thereRow, versionHere, asksThere, installs, ended };
 }
 
 module.exports = { create, frontIsACommand, signInOf, ROWS, YOUNG_MS };
