@@ -397,7 +397,7 @@ let MA = null, MA_AFTER = null;
   try {
     const esbuild = require(path.join(REPO, 'node_modules/esbuild'));
     const stub = { name: 'stub', setup(b) { b.onResolve({ filter: /build-version\.js$/ }, () => ({ path: 'bv', namespace: 'stub' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: "export const BUILD_VERSION = 'test';", loader: 'js' })); } };
-    const out = await esbuild.build({ entryPoints: [path.join(REPO, 'src/lib/manage-agents.js')], bundle: true, write: false, format: 'iife', globalName: 'MA', platform: 'browser', target: 'es2022', logLevel: 'silent', loader: { '.css': 'text' }, plugins: [stub] });
+    const out = await esbuild.build({ stdin: { contents: "export * from './manage-agents.js'; export { shapeLabel } from './oat-shape-dialog.js';", resolveDir: path.join(REPO, 'src/lib') }, bundle: true, write: false, format: 'iife', globalName: 'MA', platform: 'browser', target: 'es2022', logLevel: 'silent', loader: { '.css': 'text' }, plugins: [stub] });
     const vm = require('node:vm');
     const el = () => new Proxy(function () { }, { get: (t, k) => (k === Symbol.toPrimitive ? () => '' : el()), apply: () => el(), construct: () => el(), set: () => true });
     const g = { console, setTimeout, clearTimeout, setInterval, clearInterval, queueMicrotask, URL, URLSearchParams, TextEncoder, TextDecoder, Intl, Date, Math, JSON, Promise, Map, Set, WeakMap, WeakSet, Symbol, Proxy, Reflect, Error, TypeError, RangeError, Array, Object, String, Number, Boolean, RegExp, parseInt, parseFloat, isNaN, isFinite, encodeURIComponent, decodeURIComponent, structuredClone, localStorage: { getItem: () => null, setItem: () => { }, removeItem: () => { } }, navigator: { userAgent: 'node', language: 'en' }, location: { origin: 'http://x', href: 'http://x/', search: '' }, matchMedia: () => ({ matches: false, addEventListener() { }, removeEventListener() { } }), requestAnimationFrame: (f) => setTimeout(f, 0), fetch: async () => ({ ok: false, json: async () => ({}) }) };
@@ -416,6 +416,9 @@ let MA = null, MA_AFTER = null;
     ok(gateOf(/Ultra \(formerly Max 20x\)/.test(ultra)) && !/· max\b/.test(ultra) && !/logged in/.test(ultra), `a chosen Ultra reads «${ultra}» — the table's name, never «max» (now the other plan's name)`);
     ok(!/logged in/.test(unsure), `a typeless token row never reads «logged in» («${unsure}»)`);
     ok(verdictOf(/Max \(formerly Max 5x\)/.test(signed)), `a SIGNED-IN row with its tier reads the table's name too («${signed}»)`);
+    const asked = MA.shapeLabel({ source: 'login', type: 'max', tier: 'default_claude_max_20x' }, []), other = MA.shapeLabel({ type: 'team', tier: null }, []);   // (row B-6631: where no list of types can be offered, the guide said the CLI's own word)
+    ok(asked === 'Ultra (formerly Max 20x)' && !/^[a-z]/.test(other), `the guide says the same name as the row, also where it has no types to offer («${asked}», «${other}»), never «max»`);
+    ok(fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8').includes(`if (!/${MA.OAT_SHAPE.source}/.test(token)) throw new Error(`), 'what the page takes for a long-lived token is what the hub takes for one: a wrong paste is said in the form, before it closes', MA.OAT_SHAPE.source);
     const rep = said(MA, { ...tokenRow({ source: 'login', type: 'pro', tier: null }), oatShapeReplaced: { at: now, type: 'max', tier: 'default_claude_max_20x' } }, { email: '' });
     ok(verdictOf(/a sign-in replaced your choice \(Ultra \(formerly Max 20x\)\)/.test(rep)), `a choice a sign-in replaced is said on the row itself («${rep}»), not only inside the guide`);
     {   // r13456 (5): the AFTER side — a day past the product's bound the same rows read the bare names; and the RED: the before

@@ -8,6 +8,7 @@
 // SIGN-IN stated is shown, never re-chosen here (a sign-in again states it). Never «re-login» as the only word.
 import { t } from './i18n.js';
 import { createModalShell, escHtml, fetchJson, showToast } from './utils.js';
+import { shapeName } from '../plan-names.js';
 import { showUnlock } from './vault-unlock.js'; // a locked vault's own door (acceptance r1 MUST 2)
 
 /** the words a choice is read by: «Ultra (formerly Max 20x)», «Pro», a type no row names by its own id, «Not sure — choose later» */
@@ -22,7 +23,9 @@ export function shapeLabel(shape, choices = []) {
   if (!shape) return '';
   if (shape.typeless) return t('no subscription type — Sonnet by default');
   const c = (choices || []).find((x) => x.type === shape.type && (x.tier || null) === (shape.tier || null));
-  return c ? choiceLabel(c) : String(shape.type || '');
+  if (c) return choiceLabel(c);
+  // (row B-6631) no list of types to choose from here (a Claude Code that was not checked yet): the plan table's own names, as on the row. The CLI's word stood here, «max», which is the OTHER plan's name today
+  const n = shapeName(shape); return n ? choiceLabel({ choice: 'said', name: String(n.name).replace(/^[a-z]/, (x) => x.toUpperCase()), formerly: n.formerly }) : '';
 }
 const WHY = {
   'mint-unmeasured': () => t('This Claude Code version has not been checked for this yet, so only a sign-in can state the type.'),

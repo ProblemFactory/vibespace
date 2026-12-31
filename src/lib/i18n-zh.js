@@ -4064,6 +4064,7 @@ export default {
   "Long-lived token — {name}": "长期 token — {name}",
   "Long-lived token…": "长期 token…",
   "Paste the sk-ant-oat01-… token first": "请先粘贴 sk-ant-oat01-… token",
+  "That is not a long-lived token: one begins with sk-ant-oat01-": "这不是长期 token：它以 sk-ant-oat01- 开头",
   "Remove the long-lived token from “{name}”? Machines relying on it lose access at their next spawn (running sessions keep working).": "从“{name}”移除长期 token？依赖它的机器在下次启动会话时将无法使用（运行中的会话不受影响）。",
   "The long-lived token EXPIRED — sessions using it fail until you re-mint one («Use on every machine (long-lived token, expired)…»).": "长期 token 已过期——使用它的会话会报错，需重新生成（「在每台机器上使用（长期 token 已过期）…」）。",
   "long-lived token only": "仅长期 token",
@@ -11870,9 +11871,9 @@ export default {
   "skipped — subscription inactive": "已跳过 — 订阅已失效",
   "subscription inactive": "订阅已失效",
   "subscription inactive since {when}": "订阅自 {when} 起已失效",
-  "{name} answered — it is back in its pools": "{name} 已应答 — 已回到它所在的池",
   "{name} answered, but nothing in the answer shows its subscription active again — the pool keeps skipping it": "{name} 已应答，但看不出订阅已经恢复 — 池会继续跳过它",
   "{name} answered, but nothing in the answer shows its subscription active again": "{name} 已应答，但看不出订阅已经恢复",
+  "{name} answered — it is back in its pools": "{name} 已应答 — 已回到它所在的池",
   "{name} still does not answer — the pool keeps skipping it": "{name} 仍未应答 — 池会继续跳过它",
   "{name} still does not answer — the pool keeps skipping it.": "{name} 仍未应答 — 池会继续跳过它。",   // lane bl-accounts, the refresh words' notes (主开发 r8280)
   "Pool \"{pool}\": conversation \"{title}\" — {member}'s subscription is inactive — running on {target} until it answers again (pin kept).": "池「{pool}」：对话「{title}」— {member} 的订阅已失效 — 在它重新应答之前先在 {target} 上运行（固定保留）。",

@@ -204,6 +204,16 @@ console.log('⑦ an install that began or ended is read again');
   const a = { id: 'a', purpose: 'install:opencode' }, s = { id: 's', purpose: 'sign-in' }, x = { id: 'x' }, steps = [[x], [x, s], [x, s, a], [a, x], [x, { id: 'b', purpose: 'install:opencode' }], [x]].map((l) => { const n = app.drawn.length; app.moved(l); return app.drawn.slice(n)[0] || null; });
   ok(J(steps) === J([null, null, [true, false], null, [true, true], [true, true]]), 'the first list draws nothing; one that began: the row is read; one that is gone: the shell is asked anew; other terminals and the order move nothing', steps);
   ok(read('src/lib/app.js').split("if (msg.type === 'active-sessions') this._installsMoved?.(msg.sessions);").length === 2, 'each live list of the hub goes there');
+  // the press that began it is watched by the page: what it brought is said; an install that ends and brings nothing is drawn as over by itself, once
+  const watch = async (text, looks) => { const app = { drawn: 0, said: 0, _agentsRefreshHook() { this.drawn++; }, sidebar: { _webuiSessions: [a] } }, out = []; let tick = null; const f = new Function('setInterval', 'clearInterval', 'fetchJson', 'installOf', 'versionOf', 'showToast', 't', `return { ${cut(text, '  _watchProgram({ hostId', '\n  },')}\n  } }._watchProgram;`)((g) => { tick = g; return 1; }, () => { tick = null; }, async () => looks.shift(), D.installOf, (x) => (x || {}).version, () => { app.said++; }, (s2) => s2);
+    f.call(app, { host: 'here', program: 'opencode', label: 'OpenCode' }); while (looks.length && tick) { await tick(); out.push([app.drawn, app.said]); } return out; };
+  const at = (runs, installed = false) => ({ opencode: { installed, version: installed ? '2.7.0' : null, installing: { runs } } }), OVER = 'x.installing.runs === false) { over = true; again(); }', failed = () => [at(true), at(false), at(false), at(false, true)];
+  const seen = [await watch(MA, failed()), await watch(anchored(MA, OVER, 'x.installing.runs === false) { over = true; }', 'an end that nobody draws'), failed())];
+  ok(J(seen[0]) === J([[0, 0], [1, 0], [1, 0], [2, 1]]), 'its command ends and nothing is there: the card is drawn anew by itself, once; helped along in that terminal, it is said when it stands', seen[0]); ok(J(seen[1][1]) === J([0, 0]), 'RED (the end drawn by nobody): the card goes on saying that it is being installed', seen[1]);
+  // a program's own sign-in on this computer, made in a terminal: the card is drawn anew once it is there, and nobody is asked after that
+  { const app = { drawn: 0, _agentsRefreshHook() { this.drawn++; } }, looks = [false, false, true, true].map((loggedIn) => ({ antigravity: { loggedIn: loggedIn || null } })), out = []; let tick = null;
+    new Function('setInterval', 'clearInterval', 'fetchJson', `return { ${cut(MA, '  _watchOwnSignIn(program) {', '\n  },')}\n  } }._watchOwnSignIn;`)((g) => { tick = g; return 1; }, () => { tick = null; }, async () => looks.shift()).call(app, 'antigravity'); for (let i = 0; i < 4 && tick; i++) { await tick(); out.push(app.drawn); }
+    ok(J(out) === J([0, 0, 1]) && looks.length === 1 && MA.includes('else if (!o.in) this._watchOwnSignIn(key);'), 'a sign-in made in a terminal of this computer is seen by itself, and its card drawn once', [out, looks.length]); }
 }
 
 console.log('⑧ who pays');

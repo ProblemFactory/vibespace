@@ -86,6 +86,9 @@ async function openMachineApps(app, m) {
   const r = await fetchJson('/api/desktop/machines').catch(() => null), row = ((r && r.machines) || []).find((x) => x && x.hostId === m.id); if (!row) { showToast(t('{host} does not answer: {why}', { host: m.name, why: (r && r.error) || t('server unreachable') }), { type: 'error' }); return; }
   const { showMachineDesktopDialog } = await import('./machine-desktop.js'); showMachineDesktopDialog(app, row, {});
 }
+/** what the hub takes for a long-lived token (src/accounts.js setOat): asked before the form closes, so that a wrong paste is said there, in the person's language, and nothing typed is lost */
+export const OAT_SHAPE = /^sk-ant-oat\d{2}-[\w-]{20,600}$/;
+const notAToken = () => t('That is not a long-lived token: one begins with sk-ant-oat01-');
 /** a new subscription by its long-lived token → { token: '' for «sign in and make one», name, tick } | null */
 function askOldToken(tick) {
   return new Promise((resolve) => {
@@ -99,7 +102,7 @@ function askOldToken(tick) {
       ${tick ? `<label class="dialog-tick"><input type="checkbox"> <span>${escHtml(tick.label)}</span></label>` : ''}
       <div class="dialog-buttons"><button type="button" class="btn-cancel oat-add-make" title="${escHtml(t('Claude makes one, valid for a year, after a sign-in in the browser'))}">${escHtml(t('No token yet: sign in to make one…'))}</button><button type="button" class="btn-create oat-add-save">${escHtml(t('Save'))}</button></div>`;
     const read = (token) => { if (tick) tick.checked = !!body.querySelector('.dialog-tick input')?.checked; return { token, name: val('.oat-add-name'), tick }; };
-    const go = () => { const token = val('.oat-add-token'); if (!token) { showToast(t('Paste the sk-ant-oat01-… token first'), { type: 'error' }); body.querySelector('.oat-add-token').focus(); return false; } end(read(token)); return true; };
+    const go = () => { const token = val('.oat-add-token'); if (!token) { showToast(t('Paste the sk-ant-oat01-… token first'), { type: 'error' }); body.querySelector('.oat-add-token').focus(); return false; } if (!OAT_SHAPE.test(token)) { showToast(notAToken(), { type: 'error' }); body.querySelector('.oat-add-token').select(); return false; } end(read(token)); return true; };
     body.querySelector('.oat-add-save').onclick = () => { if (go()) close(); };
     body.querySelector('.oat-add-make').onclick = () => { end(read('')); close(); };
     for (const x of body.querySelectorAll('input[type=text]')) x.onkeydown = (e) => { if (enterSubmits(e)) { e.preventDefault(); if (go()) close(); } };
@@ -1376,8 +1379,8 @@ export function installManageAgents(App, ctx = {}) {
     showToast(words, action ? { ...o, action, duration: 30000 } : o);
   },
   async _joinPool(poolId, id) {
-    const x = await this.refreshAccounts?.(), all = (x && x.accounts) || [], p = all.find((y) => y.id === poolId), a = all.find((y) => y.id === id), name = a?.name || '', pool = p?.name || '', ids = (p && p.members) || [];
-    let r = null; if (p && ids.length && !ids.includes(id)) r = await fetchJson('/api/accounts/pool/' + encodeURIComponent(poolId), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ members: [...ids, id], membersOpened: { all: false, ids } }) }).catch(() => null);
+    const x = await this.refreshAccounts?.(), all = (x && x.accounts) || [], p = all.find((y) => y.id === poolId), a = all.find((y) => y.id === id), name = a?.name || '', pool = p?.name || '', ids = p && p.members;   // (a list, and an empty one means that nobody is in it yet; no list: all of them, this one too)
+    let r = null; if (p && a && Array.isArray(ids) && !ids.includes(id)) r = await fetchJson('/api/accounts/pool/' + encodeURIComponent(poolId), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ members: [...ids, id], membersOpened: { all: false, ids } }) }).catch(() => null);
     else if (p && a) r = { success: true };   // (it is in already)
     if (!r || r.error) showToast(t('Not put into the pool: {why}', { why: r?.error || t('server unreachable') }), { type: 'error', action: { label: t('Try again'), run: () => this._joinPool(poolId, id) } });
     else showToast(t('“{name}” is in “{pool}” now', { name, pool }), { type: 'success' });
@@ -1847,6 +1850,7 @@ export function installManageAgents(App, ctx = {}) {
     const savePasted = async () => {
       const tok = body.querySelector('#oat-paste').value.trim();
       if (!tok) { showToast(t('Paste the sk-ant-oat01-… token first'), { type: 'error' }); return false; }
+      if (!OAT_SHAPE.test(tok)) { showToast(notAToken(), { type: 'error' }); return false; }
       try {
         const r = await fetchJson(`/api/accounts/${enc}/oat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: tok }) });
         if (!r?.success) { showToast(r?.error || t('Save failed'), { type: 'error' }); return false; }
@@ -2230,16 +2234,26 @@ export function installManageAgents(App, ctx = {}) {
     const all = (this._programWatches ||= {}), key = `${hostId}|${program}`, begun = Date.now(); clearInterval(all[key]);
     const stands = () => Date.now() - begun < 12e3 || (this.sidebar?._webuiSessions || []).some((s) => s && (s.host || '') === hostId && installOf(s.purpose) === program);
     const again = () => { if (this._agentsLooks?.[hostId]) this._agentsLooks[hostId].at = 0; if (!hostId) this._cliRecheckDue = true; this._agentsRefreshHook?.({ byItself: true }); };
-    let asking = false;
+    let asking = false, over = false;
     const iv = all[key] = setInterval(async () => {
       if (asking) return; asking = true; const last = !stands() || Date.now() - begun > 15 * 60e3;
       const r = await fetchJson((hostId ? `/api/hosts/${encodeURIComponent(hostId)}/backend-status` : '/api/backend-status') + (last ? '?recheck=1' : '')).catch(() => null); asking = false; if (all[key] !== iv) return;
       const x = r && !r.error ? r[program] : null, v = versionOf(x), there = !!(x && x.installed) && (was === null || (v && v !== was)) && (!lasts || !!(x.install && x.install.userLocal));
-      if (!there && !last) return;
+      if (!there && !last) { if (!over && x && !x.installed && x.installing && x.installing.runs === false) { over = true; again(); } return; }   // (its command has ended and brought nothing: the card says so once. It went on saying «being installed» until somebody drew the page anew. The watch goes on: a person may help it along in that terminal)
       clearInterval(iv); delete all[key];
       if (there) showToast(lasts ? t('✓ {program} is on {host} now, and a rebuilt container keeps it', { program: [label, v].filter(Boolean).join(' '), host }) : was === null ? t('✓ {program} is on {host} now', { program: [label, v].filter(Boolean).join(' '), host }) : t('✓ {program} on {host} is {v} now', { program: label, host, v }), { duration: 8000 });
       if (there || last) again();
     }, 6000);
+  },
+  /** …AND THIS COMPUTER'S OWN SIGN-IN, MADE IN A TERMINAL: the hub tells the pages of Claude's and of Codex's; Antigravity's was seen by nobody, and the card asked for a sign-in until somebody opened the page anew. Asked every
+   *  four seconds, a quarter of an hour at most; one look costs the hub a stat */
+  _watchOwnSignIn(program) {
+    const all = (this._programWatches ||= {}), key = `sign-in|${program}`, begun = Date.now(); clearInterval(all[key]); let asking = false;
+    const iv = all[key] = setInterval(async () => {
+      if (asking) return; asking = true; const r = await fetchJson('/api/backend-status').catch(() => null); asking = false; if (all[key] !== iv) return;
+      const there = !!(r && !r.error && (r[program] || {}).loggedIn); if (!there && Date.now() - begun < 15 * 60e3) return;
+      clearInterval(iv); delete all[key]; if (there) this._agentsRefreshHook?.({ byItself: true });
+    }, 4000);
   },
   /** …until the hub has none of these terminals any more, two seconds at most: what begins behind them may write into the folder they wrote into */
   async _terminalsGone(sids) {
@@ -2995,7 +3009,7 @@ export function installManageAgents(App, ctx = {}) {
     if (o.in && !(await showConfirmDialog({ title: t('Switch {host}’s own login?', { host: m.name }), confirmText: t('Open login terminal'),
       message: t('This opens the sign-in of {program} on {host} and REPLACES the login that stands there. The accounts of the list are untouched: to add one, press the plus.', { program: b.label, host: m.name }) + (hasKey ? ' ' + t('The Console API key currently on it will be imported into VibeSpace first so it isn’t lost.') : '') }))) return;
     if (hasKey) await this._ownKeyImport(m);
-    if (!m.home) this._watchHostLogin(m.id, m.name);
+    if (!m.home) this._watchHostLogin(m.id, m.name); else if (!o.in) this._watchOwnSignIn(key);
     ctx.runOn(m, ownOf(key).command && (o.in || !m.home) ? ownOf(key).command : b.loginCmd, { signIn: true, b });
   },
   /** the key that Claude Code bills on a machine, copied into the list */
@@ -3392,7 +3406,7 @@ export function installManageAgents(App, ctx = {}) {
       if (out.away) return out;
       if (!info.installed) { out.run = installOn(b, m, info); if (out.run && out.run.runs !== false) return out; }
       const cmd = b.installCmd || (info.setup || {}).install;
-      if (!info.installed && cmd && (!own || own.state === 'absent')) out.install = { icon: UI_ICONS.download, word: t('Install'), tip: t('Install {program} on {host}', on), act: () => { if (m.home) this._cliRecheckDue = true; else if (looks[m.id]) looks[m.id].at = 0; runOn(m, cmd, { purpose: installPurpose(b.key) }); this._watchProgram({ hostId: m.id, host: m.name, program: b.key, label: b.label }); } };   // (the next look is a person's: the shell is asked now, never the read-time bound's last answer)
+      if (!info.installed && cmd && (!own || own.state === 'absent' || own.state === 'not-found')) out.install = { icon: UI_ICONS.download, word: t('Install'), tip: t('Install {program} on {host}', on), act: () => { if (m.home) this._cliRecheckDue = true; else if (looks[m.id]) looks[m.id].at = 0; runOn(m, cmd, { purpose: installPurpose(b.key) }); this._watchProgram({ hostId: m.id, host: m.name, program: b.key, label: b.label }); } };   // (the next look is a person's: the shell is asked now, never the read-time bound's last answer)
       else if (!info.installed && own && own.state === 'absent' && (info.setup || {}).page) out.page = { icon: UI_ICONS.download, word: t('How to install'), tip: t('How to install {program}: opens the page of its vendor', on), act: () => { try { window.open(info.setup.page, '_blank', 'noopener'); } catch { } } };   // (no install line of its own yet: the same arrow leads to its maker's)
       if (!info.installed) return out;
       const mine = own ? null : this._ownSignIn({ factsOf }, b.key, m); out.mine = mine;
@@ -3556,7 +3570,7 @@ export function installManageAgents(App, ctx = {}) {
       for (const b of BACKENDS) {
         if (one && st.error && !ownOf(b.key).keys) continue;   // (of a machine that has not answered since this page opened the hub knows one thing: what it read of its Claude sign-in)
         const known = view.filter((m) => { const s = factsOf(m).status; return s && (s.error || s[b.key]); }); if (!known.length) continue;   // (a machine that says nothing of a program is no machine without it)
-        const newest = newestOf(b, machines), its = known.map((m) => ({ m, ...actsOf(b, m, newest) })), here = its.filter((x) => (x.info && x.info.installed) || (x.away && (factsOf(x.m).status || {}).error && !b.localOnly)), solo = its.length === 1 ? its[0] : null, absent = !here.length && its.every((x) => x.away || !x.own || x.own.state === 'absent');
+        const newest = newestOf(b, machines), its = known.map((m) => ({ m, ...actsOf(b, m, newest) })), here = its.filter((x) => (x.info && x.info.installed) || (x.away && (factsOf(x.m).status || {}).error && !b.localOnly)), solo = its.length === 1 ? its[0] : null, absent = !here.length && its.every((x) => x.away || !x.own || x.own.state === 'absent' || (!solo && x.own.state === 'not-found'));   // (an install that is over and brought nothing: with several machines on show the card keeps its «Install», beside the terminal that says why; it stood there with a «0» and no way to begin anew)
         const card = programCard(body, b.key), row = document.createElement('div'), left = document.createElement('div'), acts = document.createElement('span'), money = document.createElement('span'), notes = document.createElement('div'), starts = b.ownSignIns ? null : this._startsWith(base, b.key);
         row.className = 'prog-head'; left.className = 'prog-id'; acts.className = 'prog-acts'; money.className = 'prog-money'; notes.className = 'prog-notes'; card.classList.toggle('is-absent', absent);
         const on = here.filter((x) => !x.away && (x.info || {}).installed), run = its.find((x) => x.run && x.run.runs !== false) || null, ended = its.find((x) => x.run && x.run.runs === false) || null;
@@ -4012,11 +4026,15 @@ export function installManageAgents(App, ctx = {}) {
       // account runs on the host's own login (its quota IS the host quota); a
       // host-held one has its own snapshot ('<host>:<id>', ⟳ Refresh all);
       // ship/local read the local passive cache, dead-reckoned like any other row.
+      // (row B-6631) signed in there itself, and nobody read it there yet: the same address is the same subscription, so its own reading stands, as with all machines on show; it gave an empty line
+      const heldThere = !!selectedHost && v?.how === 'host-held' && !(v.heldVerified && !this._hostAccountUsage?.[selectedHost + ':' + a.id] && this._accountUsage?.[a.id]);
+      // …and one that is signed in on another machine alone, seen with all of them: what was read there, or the dashed rings of one that nobody read (its line was empty)
+      const heldKey = heldThere ? selectedHost + ':' + a.id : !selectedHost && away ? elsewhere.map((h) => h + ':' + a.id).sort((x, y) => !!this._hostAccountUsage?.[y] - !!this._hostAccountUsage?.[x])[0] || null : null;
       const rowSnap = (() => {
         if (!isSub) return null;
         let u = null, estKey = null;
         if (selectedHost && v?.how === 'host-login') u = hostOwnReading(this._hostOwnUsage?.[selectedHost]);
-        else if (selectedHost && v?.how === 'host-held') u = this._hostAccountUsage?.[selectedHost + ':' + a.id] || null;
+        else if (heldKey) u = this._hostAccountUsage?.[heldKey] || null;
         else if (a.loggedIn || a.oat || signinUnread(a)) { u = this._accountUsage?.[a.id]; estKey = a.id; }
         return u ? { u, est: estKey ? this._usageEstimates?.[estKey] : null } : null;
       })();
@@ -4025,7 +4043,7 @@ export function installManageAgents(App, ctx = {}) {
       // 实时更新") — the same decision the snapshot above made, as data.
       const usageStamp = !isSub ? null
         : (selectedHost && v?.how === 'host-login') ? { src: 'host-own', key: selectedHost }
-        : (selectedHost && v?.how === 'host-held') ? { src: 'host-account', key: selectedHost + ':' + a.id }
+        : heldKey ? { src: 'host-account', key: heldKey }
         : (a.loggedIn || a.oat || signinUnread(a)) ? { src: 'accounts', key: a.id } : null;
       // …and the PROBE NOTE (lane auto-cli-oat-unprobeable) rides the same stamp: this machine's own row only (a host's reading
       // is not this hub's probe)
@@ -4055,7 +4073,7 @@ export function installManageAgents(App, ctx = {}) {
       return { a, facts: { head: isSub ? [aEmail, plan] : ['API …' + (a.tail || '')], also: [mine.words || how, isSub ? '' : t('paid by use'), ...(isSub ? who.filter((w) => !(tokenSaid && w === t('long-lived token only'))) : []), a.originHost ? t('from {host}', { host: a.originHost }) : '', tokenSaid, !heldNames && sameNames.length ? t('the same account as {names}: one usage for both', { names: sameNames.join(', ') }) : ''].filter(Boolean), ownOn: mine.ownOn, where: where && where.names ? where : null, signIn: away && !elsewhere.length ? t('not logged in') : '', signInNow: () => this._reloginSubscription(a.id, a, refresh), tokenNow: () => this._oatDialog(a.id, a, refresh),
         snap: () => { const x = usageStamp && rosterUsageSnapshot({ usageSrc: usageStamp.src, usageKey: usageStamp.key }, { accounts: this._accountUsage, hostOwn: this._hostOwnUsage, hostAccounts: this._hostAccountUsage, estimates: this._usageEstimates }); return x ? { u: x.u, est: x.est } : null; } },
         html: rowHtml({ id: a.id, cls: (isDef ? 'is-default' : '') + (blocked ? ' acct-row-blocked' : '') + (reloginMade(a.id) ? ' acct-row-found' : ''), data: ` data-sub="${isSub ? '1' : ''}"${blocked ? ' data-blocked="1"' : ''}${hostSub ? ' data-hostsub="1"' : ''}${linked ? ' data-linked="1"' : ''} data-out="${!selectedHost && (signInOut(a) || a.serve?.state === 'lapsed') ? 1 : 0}"`, icon: isSub ? ROSTER_ICONS.CROWN : ROSTER_ICONS.KEY, kind: isSub ? t('Subscription') : t('API key'), name: a.name || aEmail, tip: [a.name, ...(isSub ? [aEmail, plan] : ['API …' + (a.tail || ''), t('paid by use'), a.originHost ? t('from {host}', { host: a.originHost }) : '']), mine.words, where && where.short].filter(Boolean).join(' · '), note: a.note || '', more: poolMarksHtml(a, pools, accts.accounts, hues, ROSTER_ICONS), convs: convsHtml(a.id), words,
-          asks: reloginAskHtml(a) + reloginDoneHtml(a), cell: rowSnap ? usageHtml(rowSnap.u, rowSnap.est, probeNote) : usageStamp && usageStamp.src === 'accounts' && !away ? unreadUsageHtml() : '', cellAttrs: usageStampAttrs, star, menu: moreHtml(a.name || aEmail) }) };
+          asks: reloginAskHtml(a) + reloginDoneHtml(a), cell: rowSnap ? usageHtml(rowSnap.u, rowSnap.est, probeNote) : usageStamp && (heldKey || (usageStamp.src === 'accounts' && !away)) ? unreadUsageHtml() : '', cellAttrs: usageStampAttrs, star, menu: moreHtml(a.name || aEmail) }) };
     });
     this._placeRows(left, ctx, { rows, own: this._ownRows(ctx, 'claude') });
     if (!selectedHost) this._drawKeptFolders(left, accts, 'claude', refresh);   // B-e381 (r4680): a kept sign-in folder's line, only while one is owed

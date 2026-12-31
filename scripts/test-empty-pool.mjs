@@ -5,13 +5,16 @@
 //   ③ «NOBODY» IS A NAME ON THE RECORD, never an empty list: the release's own reader of the same file finds nobody either (RED: a record that says `[]` would let every subscription pay there)
 //   ④ EVERY CHOOSER REFUSES IT, by its own words: a start, a resume, the star, the page's own judge of an account (the Resume bar, the Fork dialog)
 //   ⑤ THE FIRST MEMBER makes it a pool like any other: it takes the default link, a conversation starts on that member; a stale form over it is refused; its last member cannot be taken out
+//   ⑥ «PUT IT INTO…» ON THE ACCOUNT'S OWN LINE puts the first one in, on the page's real code over the real route (it said «is in now» and sent nothing: an empty list read as «all of them»)
 // Run: node scripts/test-empty-pool.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { installPageDom } from './lib/page-dom.mjs';
 import { keyWorld, serve, require, REPO } from './lib/key-world.mjs';
 
 const { ok, report } = checker(), J = JSON.stringify, read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8'), M = mutantCopies('empty-pool', REPO);
@@ -69,6 +72,13 @@ console.log('⑤ its first member');
   await S.call('PATCH', `/api/accounts/pool/${id}`, { withoutMember: out }); const last = await S.call('PATCH', `/api/accounts/pool/${id}`, { withoutMember: a2 }), wipe = await S.call('PATCH', `/api/accounts/pool/${id}`, { members: [], membersOpened: { all: false, ids: [a2] } });
   ok(last.status === 409 && last.body.code === 'last_member' && wipe.status !== 200 && J(am.poolMembership(id)) === J([a2]), 'a pool that serves is never emptied by a save: its conversations would have nobody', [last.body, wipe.body]);
   const star = await S.call('POST', '/api/accounts/default', { id, backend: 'claude' }); ok(star.status === 200 && am.list().defaultAccountId === id, 'and now it may carry the star');
+}
+console.log('⑥ «Put it into…» on the account\'s own line');
+{
+  const dom = installPageDom(), real = globalThis.fetch, file = 'src/lib/manage-agents.js', IF_EMPTY = 'Array.isArray(ids) && !ids.includes(id)'; globalThis.fetch = async (u, o = {}) => { const r = await S.call(o.method || 'GET', String(u), o.body ? JSON.parse(o.body) : undefined); return { ok: r.status < 400, status: r.status, json: async () => r.body }; };
+  const press = async (url, name) => { const { installManageAgents } = await import(url); class App { } installManageAgents(App, {}); const at = (await S.call('POST', '/api/accounts/pool', { name, members: [] })).body.id; await App.prototype._joinPool.call({ refreshAccounts: async () => am.list(), _agentsRefreshHook() { } }, at, a1); return J(rowOf(at).members); };
+  const put = await press(pathToFileURL(path.join(REPO, file)).href, 'By a press'), red = await press(pathToFileURL(M.write(file, anchored(read(file), IF_EMPTY, 'ids && ids.length && !ids.includes(id)', 'an empty list taken for «it is in already»'), 'joined')).href, 'By a press, red'); globalThis.fetch = real; dom.restore();
+  ok(put === J([a1]), 'its first account is really put in', put); ok(red === '[]', 'RED (an empty list taken for «it is in already»): the page said so, and nothing was sent', red);
 }
 await S.close();
 report();

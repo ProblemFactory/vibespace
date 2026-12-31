@@ -4595,6 +4595,7 @@ body.taskbar-top #taskbar-hotzone { bottom: auto; top: 0; }
 .prog-card:not(:has(.acct-key-row, .prog-notes > *)) > .prog-head { border-bottom: 0; }
 .prog-notes { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 6px 6px 2px 28px; min-width: 0; font-size: 11px; }
 .prog-notes:empty, .prog-notes:not(:has(> :not([hidden]))) { display: none; }
+.ob-cli-unregistered { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
 .prog-pop .ob-cli-copies > summary { display: none; }
 .prog-pop .tech-fold { margin: 0; max-width: 100%; }
 .copies-pop { max-width: min(440px, calc(100vw - 16px)) !important; padding: 10px 12px !important; font-size: 11px; }
@@ -4973,6 +4974,7 @@ button.pool-mark:hover > i { transform: scale(1.2); }
   .acct-key-row:not(.is-open) > .acct-key-main > * { flex: none; }
   /* the name, cut where it has to be: it keeps its last word where that is short, for a series is told apart by it */
   .acct-key-row:not(.is-open) > .acct-key-main > .acct-key-name { flex: 1000 1 68px; min-width: 20px; max-width: max-content; margin-left: var(--sp); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 18px; }
+  .acct-key-row.usage-acct-soon:not(.is-open) > .acct-key-main > .acct-key-name { margin-left: max(var(--sp), 4px); }   /* (the thin line has its own two pixels: at the narrowest it lay on the name's first letter) */
   .acct-key-row:not(.is-open) > .acct-key-main > .acct-key-name:has(> span) { flex-basis: 78px; display: flex; } .acct-key-row:is(.is-plain, .acct-pool-row):not(.is-open) > .acct-key-main > .acct-key-name { flex-basis: 140px; } .acct-key-row:not(.is-open) .acct-key-name > span { min-width: 10px; overflow: hidden; text-overflow: ellipsis; white-space: pre; } .acct-key-row:not(.is-open) .acct-key-name > b { flex: none; }
   .acct-key-row:not(.is-open) > .acct-key-main > .acct-more { flex: 1 1 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: 5px; min-width: 0; height: 18px; overflow: hidden; } .acct-key-row:not(.is-open) .acct-more > * { flex: none; margin: 0; }
   /* (what gives way first: a piece that finds no room beside the one before it goes under the line's edge. The first piece of each is an empty one, so that the last can go too) */
