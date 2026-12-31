@@ -41,8 +41,8 @@
  *       facts that do not decide) — unless `known`, the same BEFORE completed by what was proved of the row's own sign-in, says same (completedBefore)
  *   R3  A WORD CHECKS A READ: BEFORE's only fact is the row's word ⇒ equal to AFTER's read address (case-folded) ⇒ same; else ⇒ ask —
  *       never a split on a word alone (a word can be a typo) — and never same where `known` says another account (one address, two organisations),
- *       nor where the person has answered «another account» about one that bears this very word (`shared`): the word then fits two accounts
- *       and vouches for neither, for good; only a `known` that is the same account does
+ *       nor where the person has answered «another account» on this row (`shared`): its word may fit two accounts, or be given the refused
+ *       one's address later, and vouches for neither, for good; only a `known` that is the same account does
  *   R4  BEFORE names nothing AND THE HUB KNOWS WHOSE ROW IT IS (`known`, rememberedBefore below) ⇒ sameAccount(known, AFTER) same ⇒ same;
  *       else ask, never a split. The row whose new sign-in was moved out to its own row is the likeliest one: it stays signed out, the
  *       person presses again, and the browser is still on the other account

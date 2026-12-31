@@ -162,11 +162,11 @@ const plantedModule = (anchor, to, name) => { const src = fs.readFileSync(path.j
     ['nothing is known, but the person answered «another account» about this very one', { known: null, after: stranger, not: stranger }, 'nothing', 'ask', R5],
     ['…and a third one names the row', { known: null, after: own, not: stranger }, 'nothing', 'same'],
     ['…about this very one, which is known to be the row\'s own', { after: own, not: own }, null, 'ask', R5],
-    ['the word fits two accounts by the person\'s answer, an address alone is known', { known: known({ orgId: null }), word: ADDR, shared: true, after: otherOrg }, null, 'ask', R3S],
+    ['«another account» was answered on this row, an address alone is known', { known: known({ orgId: null }), word: ADDR, shared: true, after: otherOrg }, null, 'ask', R3S],
     ['…nothing is known', { known: null, word: ADDR, shared: true, after: otherOrg }, 'nothing', 'ask', R3S],
     ['…and what is known says the row\'s own account', { word: ADDR, shared: true, after: own }, null, 'same'],
     ['…but not where what the row was is lost', { word: ADDR, shared: true, lost: true, after: own }, null, 'ask', R3S],
-    ['…and it goes for no other word', { known: null, word: ADDR, after: own }, 'nothing', 'same'],
+    ['…and without that answer the word vouches', { known: null, word: ADDR, after: own }, 'nothing', 'same'],
   ];
   const run = (mod, o) => { const h = { known: known(), login: L, word: null, lost: false, not: null, shared: false, ...o }, c2 = mod.rememberedBefore({ harness: 'claude', known: h.known, login: h.login, word: h.word }); return { why: c2.why, verdict: mod.beforeAfterVerdict({ before: null, after: h.after, word: h.word, lost: h.lost, known: c2.record, not: h.not, shared: h.shared }) }; };
   const off = TABLE.filter(([, o, why, verdict]) => { const g = run(M, o); return g.why !== why || g.verdict !== verdict; }).map(([what, o]) => ({ what, got: run(M, o) }));

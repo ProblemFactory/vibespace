@@ -1578,10 +1578,10 @@ class AccountManager {
     // WHAT WAS ANSWERED STAYS ON THE ROW (2.369.468: pressed by chance, the question went, and nobody could say what had been done): written with the answer, for a day, with the question it answered —
     // takingBackRelogin asks it again. With it: `login`, the mark of the sign-in that was answered about (a deadline, no identity: the way back never takes another one), and `tie`, the row's own before it
     const login = this._loginOf(at === 'row' ? this.subDir(id) : held), tie = a.loginTie || null, beside = answer === 'another' && at === 'hold' && this._ownSignIn(id) ? this._loginOf(this.subDir(id)) : null;   // `beside`: the row's own one, where «the same account» about an earlier one had left it: no newer sign-in
-    // «ANOTHER ACCOUNT» ABOUT ONE THAT BEARS THE ROW's OWN WORD (its typed address, or its name): the word fits two accounts, and would take that very one in at the next press, without a question. So it
-    // vouches for nobody any more (account-identity.js R3): a mark with no identity in it, in the same write as the answer. It outlives the day of `reloginDone`, the row that was made and a restart, and nothing
-    // takes it off, the way back neither: all it ever does is ask
-    const asked = a.reloginAsk, word = reloginWordOf(a), shared = answer === 'another' && !!word && !!asked.now && word.toLowerCase() === asked.now.address, answered = (list) => { const row = rowIn(list, id); if (row) { row.reloginDone = { at: Date.now(), answer, ...(login ? { login } : {}), ...(tie ? { tie } : {}), ...(beside ? { beside } : {}), asked: { ...asked }, ...(answer === 'another' && list.accounts.length ? { into: list.accounts[list.accounts.length - 1].id } : {}) }; if (shared) row.wordShared = true; delete row.reloginAsk; } };
+    // AFTER «ANOTHER ACCOUNT» THE ROW's OWN WORD (its typed address, or its name) VOUCHES FOR NOBODY (account-identity.js R3): where the refused account bears it, it would take that very one in at the next press,
+    // without a question; and where it bears another word, or none, it can be given that address any day. A mark with no identity in it, in the same write as the answer. It outlives the day of `reloginDone`, the
+    // row that was made, a new name and a restart, and nothing takes it off, the way back neither: all it ever does is ask
+    const asked = a.reloginAsk, answered = (list) => { const row = rowIn(list, id); if (row) { row.reloginDone = { at: Date.now(), answer, ...(login ? { login } : {}), ...(tie ? { tie } : {}), ...(beside ? { beside } : {}), asked: { ...asked }, ...(answer === 'another' && list.accounts.length ? { into: list.accounts[list.accounts.length - 1].id } : {}) }; if (answer === 'another') row.wordShared = true; delete row.reloginAsk; } };
     if (answer === 'same') {
       // r3782 (主开发 r4177): the question comes off ON DISK before the sign-in moves back — a stop after the move never finds the
       // question again and sets the answered sign-in aside once more; a landing that fails keeps the question, said by name
@@ -2077,7 +2077,7 @@ class AccountManager {
     }
     if (from.hostLogins) into.hostLogins = { ...(from.hostLogins), ...(into.hostLogins || {}) };
     if (!into.email && from.email) into.email = from.email;
-    if (from.wordShared) into.wordShared = true;   // (.468: a word that fits two accounts, by the person's answer, does so on the survivor too)
+    if (from.wordShared) into.wordShared = true;   // (.468: after «another account» no word vouches, on the survivor neither, which may have taken that word)
     // long-lived token survives the fold (B-211a) — and is CHECKED on the survivor like a re-bind (lane oat-identity-fix-r3,
     // verify r3 L-R1): its post-check armed with the token's generation, the survivor's first-token instant kept; the folded
     // row's check goes with the row, what it filed resolved (below, once saved)
