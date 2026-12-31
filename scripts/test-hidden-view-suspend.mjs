@@ -1467,5 +1467,21 @@ console.log('— C2: the page\'s view-shown word');
   else { const R2 = shownView(RCV2.prototype); R2.setHidden('minimized', true); ok(`⑧ C2 RED control (a suspend that says nothing): the hub would hold a hidden window as shown (${words(R2).filter((w) => w === false).length} «not shown» said)`, !words(R2).includes(false)); }
 }
 
+// ── ⑨ an unseen chat's clock rests ──
+console.log('— ⑨ what is left of a wait: said each second where it is seen, and at once as it is shown');
+{
+  /** a chat with one waiting card (or none), its second struck three times: hidden, shown, and once more in the same second */
+  const ticks = (proto, { waits = true } = {}) => {
+    let asked = 0, written = 0; const el = { dataset: { sleepUntil: String(Date.now() + 90_500) }, _t: 'as it was drawn', get textContent() { return this._t; }, set textContent(x) { written++; this._t = x; } };
+    const box = { querySelector: () => { asked++; return waits ? el : null; }, querySelectorAll: (sel) => { asked++; return waits && sel.includes('data-sleep-until') ? [el] : []; } }, v = mkView({ proto }); v._container = box; v._applySuspend(true);
+    v._sayTicking(); const hidden = [asked, written]; v._applySuspend(false); const shown = [asked, written, el._t !== 'as it was drawn']; v._sayTicking(); return { hidden, shown, again: written - shown[1] };
+  };
+  const t = ticks(ChatView.prototype), none = ticks(ChatView.prototype, { waits: false });
+  ok('⑨ hidden: nothing is looked for and nothing written; shown: its words are said at once; the same words are not written twice', JSON.stringify(t) === JSON.stringify({ hidden: [0, 0], shown: [5, 1, true], again: 0 }), JSON.stringify(t));
+  ok('⑨ a shown chat that waits for nothing is looked through once', none.shown[0] === 1 && none.shown[1] === 0, JSON.stringify(none));
+  const M = mutantCopies('unseen-clock', REPO), src = read('src/lib/chat-view.js'), { ChatView: Never } = await import(M.write('src/lib/chat-view.js', anchored(src, "if (this._suspended || !this._container?.querySelector?.('[data-sub-since]", "if (!this._container?.querySelector?.('[data-sub-since]", 'it goes on unseen'), 'goes-on', { esm: true })), { ChatView: Late } = await import(M.write('src/lib/chat-view.js', anchored(src, '      this._sayTicking?.();   // …and what is left of a wait\n', '', 'not said at the show'), 'late', { esm: true }));
+  const red = [ticks(Never.prototype), ticks(Late.prototype)]; ok('⑨ RED: a clock that goes on unseen; and one that leaves the old words standing as the chat is shown', red[0].hidden[0] === 5 && red[1].shown[2] === false, JSON.stringify(red));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

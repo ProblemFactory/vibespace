@@ -1562,20 +1562,7 @@ class ChatView {
     // spinner. It touches nothing when no such card exists (the usual case),
     // and a COMPLETED sleep card has no such element at all — the row freezes
     // by construction, not by clearing a timer.
-    this._sleepTicker = setInterval(() => {
-      try {
-        const now = Date.now();
-        // lane agy-subagent-cards: a RUNNING subagent card's elapsed time counts the same way (a finished card has no data-sub-since)
-        for (const el of this._container?.querySelectorAll?.('.chat-sub-elapsed[data-sub-since]') || []) el.textContent = fmtElapsed(now - (Number(el.dataset.subSince) || now));
-        // lane claude-steer-inject r5: a held message's «settling» chip counts down to the window's backstop
-        for (const el of this._container?.querySelectorAll?.('.chat-settle-remaining[data-settle-until]') || []) el.textContent = formatSettleRemaining((Number(el.dataset.settleUntil) || 0) - now);
-        // B-f3d9 U2b (主开发 r10243 (2)): a wait's age — the queued chip's title and the strip's head (src/lib/wait-words.js, ONE writer)
-        for (const el of this._container?.querySelectorAll?.('[data-wait-since]') || []) sayWait(el, now);
-        const els = this._container?.querySelectorAll?.('.chat-sleep-remaining[data-sleep-until]');
-        if (!els || !els.length) return;
-        for (const el of els) el.textContent = formatSleepRemaining((Number(el.dataset.sleepUntil) || 0) - now);
-      } catch { }
-    }, 1000);
+    this._sleepTicker = setInterval(() => this._sayTicking(), 1000);
 
     this._stallWatch = setInterval(() => this._stallTick(sessionId), 15000);
 
@@ -4080,6 +4067,7 @@ class ChatView {
       this._lastStructuralAt = Date.now();
       this._scheduleRunBar();
       this._tickCollab(); // the ages went stale while hidden — repaint on the first frame back
+      this._sayTicking?.();   // …and what is left of a wait
       this._scheduleAxSync('resume'); // the band is re-derived once the geometry is real again (a suspended view skips the pass)
       this._askOwedChips(); // B-360d: the chip reads owed while it was hidden are asked now, one per name
       this._showAsks();   // STAGE B: its one ask (r8028: any cause owed)
@@ -7954,6 +7942,23 @@ class ChatView {
 
   _stopCollabTick() {
     if (this._collabTimer) { clearInterval(this._collabTimer); this._collabTimer = null; }
+  }
+
+  /** What is left of a wait, said anew each second. A chat nobody sees says nothing (its words are said as it is shown: _applySuspend), and one
+   *  that holds none of them is looked through once, not once for each kind: with thirty windows open that search ran a hundred and twenty times a second */
+  _sayTicking() {
+    if (this._suspended || !this._container?.querySelector?.('[data-sub-since], [data-settle-until], [data-wait-since], [data-sleep-until]')) return;
+    const put = (el, words) => { if (el.textContent !== words) el.textContent = words; };   // (the same words written again would lay the line out anew)
+    try {
+      const now = Date.now();
+      // lane agy-subagent-cards: a RUNNING subagent card's elapsed time counts the same way (a finished card has no data-sub-since)
+      for (const el of this._container?.querySelectorAll?.('.chat-sub-elapsed[data-sub-since]') || []) put(el, fmtElapsed(now - (Number(el.dataset.subSince) || now)));
+      // lane claude-steer-inject r5: a held message's «settling» chip counts down to the window's backstop
+      for (const el of this._container?.querySelectorAll?.('.chat-settle-remaining[data-settle-until]') || []) put(el, formatSettleRemaining((Number(el.dataset.settleUntil) || 0) - now));
+      // B-f3d9 U2b (主开发 r10243 (2)): a wait's age — the queued chip's title and the strip's head (src/lib/wait-words.js, ONE writer)
+      for (const el of this._container?.querySelectorAll?.('[data-wait-since]') || []) sayWait(el, now);
+      for (const el of this._container?.querySelectorAll?.('.chat-sleep-remaining[data-sleep-until]') || []) put(el, formatSleepRemaining((Number(el.dataset.sleepUntil) || 0) - now));
+    } catch { }
   }
 
   /**

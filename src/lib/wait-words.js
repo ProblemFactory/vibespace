@@ -40,6 +40,6 @@ export function sayWait(el, now = Date.now()) {
   const since = Number(d.waitSince);
   if (!(since > 0)) return;
   const wait = { since, subs: Number(d.waitSubs) || 0, working: d.waitWorking === undefined || d.waitWorking === '' ? null : Number(d.waitWorking) };   // B-f3d9 W4: the wrapper's «working», when its record gave one
-  if (d.waitSays === 'chip') el.title = waitChipTitle(wait, { press: d.waitPress || '' }, now);
-  else el.textContent = waitHeadWords(Number(d.waitN) || 0, wait, now);
+  const [at, words] = d.waitSays === 'chip' ? ['title', waitChipTitle(wait, { press: d.waitPress || '' }, now)] : ['textContent', waitHeadWords(Number(d.waitN) || 0, wait, now)];
+  if (el[at] !== words) el[at] = words;   // (its age moves by the minute: the same words written each second laid the line out anew)
 }
