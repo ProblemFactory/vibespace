@@ -99,7 +99,7 @@ try {
   ok(am.poolCurrent(pool2.id) === null, 'last member deleted → pool target honestly absent (no dangling link)');
   let msg2 = '';
   try { am.resolveForSpawn(pool2.id); } catch (e) { msg2 = e.message; }
-  ok(verdictOf(/signed out|Manage Agents/.test(msg2)), 'resolve on a memberless pool fails with the actionable message', msg2);
+  ok(verdictOf(/nobody is in the pool/i.test(msg2) && /Manage agents/.test(msg2)), 'resolve on a memberless pool says that nobody is in it, and where to put an account into it', msg2);
 } finally {
   console.warn = warn;
   fs.rmSync(tmp, { recursive: true, force: true });

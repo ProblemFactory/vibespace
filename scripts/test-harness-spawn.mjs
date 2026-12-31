@@ -882,7 +882,7 @@ console.log('— ⑤ a third-party provider account through the real ws-create h
     'a third-party provider is never a pool member: a pool whose member list NAMES it lists, offers, targets and links a conversation to only its subscriptions (the provider is no account of the accounts store) — no conversation billed through a pool runs on a provider',
     { membership: pq.a.poolMembership('pool-t1'), pqTarget, pqPri, pqLink });
   const ACC = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
-  const TRUST = '    const own = listedOf(a), wanted = own ? all.filter((x) => own.includes(x.id)) : all;\n    return wanted.map((x) => x.id);';
+  const TRUST = '    const own = this._listedOf(a), wanted = own ? all.filter((x) => own.includes(x.id)) : all;\n    return wanted.map((x) => x.id);';
   if (ACC.split(TRUST).length !== 2) throw new Error('the anchor of the control «a pool trusts its member list» is not in the source once');
   const px = poolOf(M.load('src/accounts.js', anchored(ACC, TRUST, '    return Array.isArray(a.members) && a.members.length ? a.members.slice() : all.map((x) => x.id);', 'a pool trusts its member list'), 'pool-trusts-list').AccountManager, 'mut');
   ok(verdictOf(px.a.poolMembership('pool-t1').includes(ds.id)), 'CONTROL: a pool that trusts its member list as given counts the provider a member ⇒ the leg above goes RED', px.a.poolMembership('pool-t1'));

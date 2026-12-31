@@ -293,7 +293,7 @@ try {
   ];
   const LISTEN = [
     { pin: 'restoreSessions(); hub.turn(() => { bootBrowserKeeper(); bootWindowLeases();', what: 'THE BROWSER KEEPER\'s and THE WINDOW LEASES\' boot drops', answer: 'roads' },
-    { pin: 'whenRoadsKnown().then((f) => { if (!f.done) return; try { const n = accounts.sweepSessionPoolLinks(new Set(activeSessions.keys()), { open: (k) => !!roadOf(k) });', what: 'THE PER-SESSION POOL LINKS\' sweep', answer: 'roads' },
+    { pin: 'whenRoadsKnown().then((f) => { if (!f.done) return; try { const n = accounts.sweepSessionPoolLinks(new Set(activeSessions.keys()), { open: (k) => !!roadOf(k), on: new Set([...activeSessions.values()].map((x) => x && x._accountId)) });', what: 'THE PER-SESSION POOL LINKS\' sweep', answer: 'roads' },
     { pin: 'require(\'./src/server/local-index.js\').configure({', what: 'the person\'s CLI index (data/bin/vibespace)', answer: 'a derived view written from the live set: a survivor not live yet is a row that comes back as it joins; nothing of the conversation is removed' },
   ];
   const MODULE = [   // the removers inside modules, armed by their own create or boot (each read in its file)

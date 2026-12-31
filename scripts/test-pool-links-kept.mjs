@@ -511,7 +511,8 @@ console.log('⑪ THE SHAPES, WHO ASKS, AND THE WRITERS');
   const n = (k) => sites.filter((s) => s.kind === k).length;
   ok(n('re-point') === 4 && n('removal') === 3 && n('handed') === 1 && n('word') === 1 && sites.every((s) => s.step), 'nine writers, each IN THE STEP that writes: four re-points, three removals, a device\'s word, and a conversation\'s end, which hands its removal off the loop and says so before it asks — a tenth is judged here first', sites);
   const strayUnlinks = L.map((l, i) => [i + 1, l]).filter(([, l]) => /unlinkSync\(/.test(l) && /_poolLinkDir|sessionPoolLinkPath|poolLinksDir|\bl\.path\b/.test(l));
-  ok(strayUnlinks.length === 1 && /this\._acctType\(a\) === 'pooled'/.test(strayUnlinks[0][1]) && /this\._links\.drop\(id\)/.test(L.slice(strayUnlinks[0][0] - 12, strayUnlinks[0][0] + 12).join('\n')) && /_takeLink\(poolId, sessKey, at\) \{\n    this\._overtakes\(poolId, sessKey, null\);\n    let err = null; try \{ fs\.unlinkSync\(at\); \}/.test(SRC.am), 'beside that door only a whole pool\'s removal takes links away, and what was kept of them goes in the same step', strayUnlinks);
+  const takes = L.map((l, i) => [i + 1, l]).filter(([, l]) => /this\._takePoolLinks\(/.test(l));   // (row B-6631: a whole pool's removal; the links of what runs on it stay until each has ended)
+  ok(strayUnlinks.length === 0 && takes.length === 1 && /this\._acctType\(a\) === 'pooled'/.test(takes[0][1]) && /this\._links\.drop\(id\)/.test(L.slice(takes[0][0] - 12, takes[0][0]).join('\n')) && /_takeLink\(poolId, sessKey, at\) \{\n    this\._overtakes\(poolId, sessKey, null\);\n    let err = null; try \{ fs\.unlinkSync\(at\); \}/.test(SRC.am), 'beside that door only a whole pool\'s removal takes links away, and what was kept of them goes in the same step', { strayUnlinks, takes });
 }
 
 console.log('⑫ THE FILE DOOR\'S TWO CALLS, AND THE NOTICE OF A DEVICE\'S WORD');

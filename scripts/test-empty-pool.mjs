@@ -5,6 +5,7 @@
 //   ③ «NOBODY» IS A NAME ON THE RECORD, never an empty list: the release's own reader of the same file finds nobody either (RED: a record that says `[]` would let every subscription pay there)
 //   ④ EVERY CHOOSER REFUSES IT, by its own words: a start, a resume, the star, the page's own judge of an account (the Resume bar, the Fork dialog)
 //   ⑤ THE FIRST MEMBER makes it a pool like any other: it takes the default link, a conversation starts on that member; a stale form over it is refused; its last member cannot be taken out
+//   ⑦ ITS LAST ACCOUNT IS REMOVED: it is empty like one that began so, the page says so before the press, and it is no default any more; the record keeps the name, so the account that an import brings back is in it again
 //   ⑥ «PUT IT INTO…» ON THE ACCOUNT'S OWN LINE puts the first one in, on the page's real code over the real route (it said «is in now» and sent nothing: an empty list read as «all of them»)
 // Run: node scripts/test-empty-pool.mjs
 import fs from 'node:fs';
@@ -20,7 +21,7 @@ import { keyWorld, serve, require, REPO } from './lib/key-world.mjs';
 const { ok, report } = checker(), J = JSON.stringify, read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8'), M = mutantCopies('empty-pool', REPO);
 const W = await keyWorld('emptypool'), { am } = W, a1 = W.sub('First'), a2 = W.sub('Second'), out = W.sub('Out', { signed: false }), rowOf = (id) => am.list().accounts.find((a) => a.id === id);
 const ENGINE = { clearSealedOrders() { }, turnsNow: () => null };
-const S = await serve((app) => require(path.join(REPO, 'src/server/account-usage-routes.js')).create({ app, rootDir: W.DATA, HOST: '127.0.0.1', CLAUDE_CMD: 'claude-must-not-run', NODE_CMD: process.execPath, activeSessions: new Map(), auth: { requireAuth: (q, r, n) => n() }, engine: ENGINE, serverSetting: () => undefined, recordUsageAttribution() { }, liveAccountIdSet: () => new Set(), buildClaudeSubscriptionLoginCommand: () => '', getAccounts: () => am, getHosts: () => null, getMounts: () => null, getTelemetry: () => null, getUsageHistory: () => null, getLoginExpiryWatch: () => null }));
+const S = await serve((app) => require(path.join(REPO, 'src/server/account-usage-routes.js')).create({ app, rootDir: W.DATA, HOST: '127.0.0.1', CLAUDE_CMD: 'claude-must-not-run', NODE_CMD: process.execPath, activeSessions: new Map(), auth: { requireAuth: (q, r, n) => n() }, engine: ENGINE, serverSetting: () => undefined, recordUsageAttribution() { }, liveAccountIdSet: () => new Set(), buildClaudeSubscriptionLoginCommand: () => '', getAccounts: () => am, getHosts: () => ({ list: () => [] }), getMounts: () => null, getTelemetry: () => null, getUsageHistory: () => null, getLoginExpiryWatch: () => null }));
 
 console.log('① it begins empty');
 const made = (await S.call('POST', '/api/accounts/pool', { name: 'Weekend', members: [] })).body, id = made.id;
@@ -77,8 +78,20 @@ console.log('⑥ «Put it into…» on the account\'s own line');
 {
   const dom = installPageDom(), real = globalThis.fetch, file = 'src/lib/manage-agents.js', IF_EMPTY = 'Array.isArray(ids) && !ids.includes(id)'; globalThis.fetch = async (u, o = {}) => { const r = await S.call(o.method || 'GET', String(u), o.body ? JSON.parse(o.body) : undefined); return { ok: r.status < 400, status: r.status, json: async () => r.body }; };
   const press = async (url, name) => { const { installManageAgents } = await import(url); class App { } installManageAgents(App, {}); const at = (await S.call('POST', '/api/accounts/pool', { name, members: [] })).body.id; await App.prototype._joinPool.call({ refreshAccounts: async () => am.list(), _agentsRefreshHook() { } }, at, a1); return J(rowOf(at).members); };
-  const put = await press(pathToFileURL(path.join(REPO, file)).href, 'By a press'), red = await press(pathToFileURL(M.write(file, anchored(read(file), IF_EMPTY, 'ids && ids.length && !ids.includes(id)', 'an empty list taken for «it is in already»'), 'joined')).href, 'By a press, red'); globalThis.fetch = real; dom.restore();
+  const put = await press(pathToFileURL(path.join(REPO, file)).href, 'By a press'), red = await press(pathToFileURL(M.write(file, anchored(read(file), IF_EMPTY, 'ids && ids.length && !ids.includes(id)', 'an empty list taken for «it is in already»'), 'joined')).href, 'By a press, red'); globalThis.fetch = real; await new Promise((r) => setTimeout(r, 80)); dom.restore();   // (its toast is placed a moment later)
   ok(put === J([a1]), 'its first account is really put in', put); ok(red === '[]', 'RED (an empty list taken for «it is in already»): the page said so, and nothing was sent', red);
+}
+console.log('⑦ its last account is removed');
+{
+  const lone = W.sub('Lone'), p = (await S.call('POST', '/api/accounts/pool', { name: 'Solo', members: [lone] })).body.id; await S.call('POST', '/api/accounts/default', { id: p, backend: 'claude' });
+  const dom = installPageDom(), { installManageAgents } = await import(pathToFileURL(path.join(REPO, 'src/lib/manage-agents.js')).href); class App { } installManageAgents(App, {}); const page = Object.assign(new App(), { _accounts: am.list() }), before = page._afterWords(lone), other = page._afterWords(W.sub('Elsewhere')); dom.restore();
+  ok(/The pool “Solo” has nobody in it then\..*New conversations of Claude.* start on it now/.test(before) && other === '', 'the question before that press says that the pool will have nobody, and what becomes of the new conversations that start on it', [before, other]);
+  const gone = await S.call('DELETE', `/api/accounts/${lone}`), x = await W.start({ accountId: p }), star = await S.call('POST', '/api/accounts/default', { id: p, backend: 'claude' }), next = await W.start({});
+  ok(gone.status === 200 && am.nobodyIn(p) && J(rowOf(p).members) === '[]' && x.spawned.length === 0 && x.err.code === 'pool_empty' && star.body.code === 'pool_empty', 'it is empty like one that began so: a start says so by its name, and no star stands on it', [gone, rowOf(p).members, x.err && x.err.code, star.body.code]);
+  ok(am.list().defaultAccountId === null && next.spawned.length === 1 && !next.session._accountId, '…and it is no default any more: the next conversation starts on what the machine is signed in as, as the page said', [am.list().defaultAccountId, next.err]);
+  const kept = am.get(p).members, saved = await S.call('PATCH', `/api/accounts/pool/${p}`, { members: [a1], membersOpened: { all: false, ids: [] } }); ok(kept.includes(lone) && saved.status === 200 && J(rowOf(p).members) === J([a1]), 'its record keeps the name (an import of that account finds its pool); a form that was opened on the empty list is no stale one, and puts the first one in', [kept, saved.body]);
+  const Raw = M.load('src/accounts.js', anchored(read('src/accounts.js'), 'return own && own.filter((m) => this._state.accounts.some((x) => x.id === m)); }', 'return own; }', 'a list that counts who is gone'), 'raw'), W4 = await keyWorld('emptypool-raw', { Mods: { accounts: Raw } }), o4 = W4.sub('Only'), p4 = W4.am.createPool({ name: 'P', members: [o4] }).id; W4.am.remove(o4); const z = await W4.start({ accountId: p4 });
+  ok(!W4.am.nobodyIn(p4) && z.spawned.length === 0 && /signed out/.test(z.err.message), 'RED (the removed one is counted): not empty, and the person is sent to sign in a member that is not there', z.err);
 }
 await S.close();
 report();

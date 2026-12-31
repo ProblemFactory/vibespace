@@ -1140,6 +1140,7 @@ function registerWsHandler(wss, ctx) {
       // what the session held goes with it, then its row — after the answer (B-318f: a conversation NOT PROVEN GONE runs this at its later look)
       const finish = () => {
         try { if (session._accountId && accounts?.get?.(session._accountId)?.type === 'pooled') accounts.dropSessionPoolLink(session._accountId, data.sessionId, (f) => removeOffLoop(f, `${data.sessionId}: its pool link`)); } catch { }   // 主开发 r15881: its file off the loop too, the start's sweep takes one that stays
+        try { if (session._accountId && accounts?.get?.(session._accountId)?.type !== 'pooled') accounts?.leftGonePool?.(session._accountId, data.sessionId, [...activeSessions].filter(([k, x]) => x !== session && k !== data.sessionId && x && x._accountId === session._accountId).map(([k]) => k), (f) => removeOffLoop(f, `${data.sessionId}: the link of a pool that is gone`)); } catch { }   // row B-6631: it ran on a pool that was taken apart under it — its link goes now, the pool's folder with the last one
         try { require('./server/window-standing.js').current().ended(data.sessionId, session); } catch { }   // row B-0848: a conversation it was not proven to have left is let go first
         try { require('./server/helper-asks').forget(session); } catch { } // lane S1 verify r1: a killed parent's helper asks wait for nobody — timers cleared, For-you items resolved
         try { require('./server/main-asks').forget(session); } catch { } // lane parked-ask-inbox: a killed conversation's own asks — items resolved

@@ -561,6 +561,7 @@ app.delete('/api/accounts/:id', (req, res) => asAct(res, function* () {
     try { removed = yield* accounts.removing(req.params.id, {
       chooseDefault: (poolId, from) => (typeof engine.decideDefaultTarget === 'function' ? engine.decideDefaultTarget(poolId, from) : null) || (typeof engine.fallbackDefaultTarget === 'function' ? engine.fallbackDefaultTarget(poolId, from) : null),
       chooseLink: (poolId, from, sid) => (typeof engine.removalTargetFor === 'function' ? engine.removalTargetFor(poolId, from, sid) : null),
+      runningOn: (poolId) => [...activeSessions].filter(([, s]) => s && s._accountId === poolId && !s.host).map(([k]) => k),   // (row B-6631) a pool is taken apart under them: each keeps its sign-in until it ends
       retryKept: AT.keptRetryAsked(req),   // B-e381 (r5260 / r5296): a PERSON's removal retries the other owed sign-in folders — this route alone asks it, and only for a person (a script's removal stays bare)
     }); } catch (e) { if (e && e.code === 'not-durable' && e.landingOwed) unlanded = e; else throw e; } // throws for unknown ids → only real (shape-safe) ids continue
     try { modelsDoor.forget(req.params.id); } catch { } // the models its CLI reported go with it (lane agy-models-report, E2)

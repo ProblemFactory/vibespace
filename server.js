@@ -1786,7 +1786,7 @@ probeSockets().finally(() => hubForm.then((d) => { hubPort = require('./src/serv
   poolLinksBeat.start(); // B-54e3 U1c: the pools' links read off the loop, now and every 30 s — the conversations are registered; it waits for no machine's road
   // Plan C boot reconciliation: a per-session pool link whose session did not
   // survive the restart is a billing pointer nobody can see or move — unlink.
-  whenRoadsKnown().then((f) => { if (!f.done) return; try { const n = accounts.sweepSessionPoolLinks(new Set(activeSessions.keys()), { open: (k) => !!roadOf(k) }); if (n) console.log(`[pool] swept ${n} orphaned per-session link(s)`); } catch { } });   // r10918: on the roads' fact — a conversation whose road is open is kept; not known: nothing removed (said by the restore)
+  whenRoadsKnown().then((f) => { if (!f.done) return; try { const n = accounts.sweepSessionPoolLinks(new Set(activeSessions.keys()), { open: (k) => !!roadOf(k), on: new Set([...activeSessions.values()].map((x) => x && x._accountId)) }); if (n) console.log(`[pool] swept ${n} orphaned per-session link(s)`); } catch { } });   // r10918: on the roads' fact — a conversation whose road is open is kept; not known: nothing removed (said by the restore)
   // B-1525 second half: consume the .orphan metas the dead-socket cleanup
   // preserved — remote keeper sessions whose claude is STILL ALIVE on its
   // host come back LIVE by themselves (no manual surgery). Runs even on a
