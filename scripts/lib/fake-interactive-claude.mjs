@@ -68,14 +68,16 @@ export function wrapRows(text, cols, { tail = false } = {}) {
   return out.map((r, i) => (tail && own.has(i) ? r : r.replace(/ +$/, '')));
 }
 
-/** the few marks of a reply whose plain form was recorded: headings, strong, code, a fenced block, a table of one header row */
-export function plainOf(markdown) {
-  const out = []; let fence = false, head = null, justClosed = false;
+/** the few marks of a reply whose plain form was recorded: headings, strong, code, a fenced block, a table of one header row. A fenced block has its language above it (letters-marks), but for one that is closed and holds a single line (start). `open`: the
+ *  reply is being written, and its last part stands right below the one before it; the empty row between them comes with the part that follows, or with the end (start, letters-none, letters-marks) */
+export function plainOf(markdown, open = false) {
+  const out = []; let fence = false, head = null, justClosed = false, at = 0, gap = -1;
   const inline = (s) => s.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1');
   for (const l of String(markdown).replace(/\n+$/, '').split('\n')) {
-    if (/^```/.test(l)) { justClosed = fence; fence = !fence; continue; }
+    if (/^```/.test(l)) { justClosed = fence; fence = !fence; if (fence) { at = out.length; if (l.slice(3).trim()) out.push(l.slice(3).trim()); else at = -1; } else if (at >= 0 && out.length === at + 2) out.splice(at, 1); continue; }
     if (fence) { out.push(l); continue; }
-    if (justClosed && l === '') { justClosed = false; continue; }
+    if ((justClosed || head) && l === '') { justClosed = false; head = null; gap = -1; continue; }   // (no empty row behind a block of code, nor behind a table)
+    if (l === '') gap = out.length;
     justClosed = false;
     const cellsOf = /^\|(.+)\|$/.exec(l);
     if (cellsOf) { const c = cellsOf[1].split('|').map((x) => x.trim()); if (c.every((x) => /^:?-+:?$/.test(x))) continue; if (!head) { head = c; continue; } out.push(c.map((x, i) => `${head[i] || ''}: ${inline(x)}.`).join(' ')); continue; }
@@ -83,6 +85,7 @@ export function plainOf(markdown) {
     const h = /^(#{1,6}) (.*)$/.exec(l);
     out.push(h ? `heading level ${h[1].length}: ${inline(h[2])}` : inline(l));
   }
+  if (open && gap >= 0) out.splice(gap, 1);
   return out;
 }
 
@@ -564,7 +567,7 @@ export function runFake({ argv = process.argv.slice(2), env = process.env, stdin
    *  whole line as well (with motion reduced: whole lines). Somebody asks: a line stands once its call is answered, and not a word of one before that; the end of the turn waits for no answer (whether a line whose answer comes behind it stands
    *  then, no recording says: it does here). The last piece goes out as the next part of the reply begins, or the reply ends. A reply that breaks off: what had come of the open line goes out as its last piece, and all of it is gone from the screen */
   function textItem(messageId, t) {
-    const it = { shown: null, rows: () => (it.shown === null ? [] : plainOf(it.shown).flatMap((l, i) => wrapRows((i ? '' : 'claude: ') + l, COLS))) }, asks = (HOOKS.MessageDisplay || []).length > 0; let told = 0, index = 0, left = null, whole = false, gone = false;
+    const it = { shown: null, rows: () => (it.shown === null ? [] : plainOf(it.shown, !it.done).flatMap((l, i) => wrapRows((i ? '' : 'claude: ') + l, COLS))) }, asks = (HOOKS.MessageDisplay || []).length > 0; let told = 0, index = 0, left = null, whole = false, gone = false;
     S.items.push(it);
     const stands = (text, all, line) => { if (gone || (it.shown !== null && text.length < it.shown.length)) return; it.shown = text; t.spoke = true; it.done = all; if (line && !whole) S.status = ''; paint(); };   // (`line`: a whole one is there; until then the word that it works stands below)
     const tells = (text, upTo, final) => { const delta = text.slice(told, upTo), up = text.slice(0, final ? upTo : upTo - 1); told = upTo; hook('MessageDisplay', { turn_id: t.id, message_id: messageId, index: index++, final, delta }, { shown: false }).then(() => { if (asks) stands(up, final, true); }); };

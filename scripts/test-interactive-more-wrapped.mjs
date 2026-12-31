@@ -13,7 +13,8 @@ import { amid, begun, maybe } from './lib/interactive-wanted.mjs';
 import { wrapped } from './lib/interactive-wrapped.mjs';
 import { MORE, playScene } from './interactive-scenes.mjs';
 const { create } = createRequire(import.meta.url)('../src/server/interactive-session.js'), { ok, report } = checker({ whole: true }), ROOT = scratchDir('interactive-more-wrapped'), T0 = Date.now(); endScratchAtExit(ROOT);
-const NOT = { 'exit-held': 'the last call of a conversation is told only: the wrapper answers it at once, and no end waits for anybody' }, names = MORE.filter((n) => !NOT[n]);
+const NOT = { 'exit-held': 'the last call of a conversation is told only: the wrapper answers it at once, and no end waits for anybody',
+  'letters-late': 'the wrapper answers the call of a finished line at once, so none of them is late', 'letters-wrapper': 'it is the wrapper already, one that stands alone beside the bench’s terminal and hears this call' }, names = MORE.filter((n) => !NOT[n]);
 
 console.log(`① ${names.length} scenes through the wrapper`);
 // a start as a loaded machine makes it, longer than eight seconds of the stand-in's own clock (0.8 s): beside the others, for it only waits

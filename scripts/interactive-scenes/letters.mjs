@@ -88,8 +88,8 @@ export const broken = {
   model: ({ n }) => (n === 1 ? [{ text: ['A line of the first try.\n', 'Its second one begins, ', { hold: 'cut' }, { cut: true }] }] : [{ hold: 'again' }, { text: ['A line of the second try.\n', { hold: 'more' }, 'It ends well.'] }]),
   async drive(a) {
     const old = () => a.has(/A line of the first try/);
-    await begin(a); await maybe(a, () => a.came(SHOWS).length > 0, 2500); await seen(a, 'first-try'); a.release('cut'); await a.pause(300); a.snap('broken-off'); a.verdict('the words of the first try stand as it breaks off', old());
-    a.verdict('it asks again by itself', await maybe(a, () => a.asked().length > 1, 12000)); await a.pause(500); a.snap('asked-again'); a.verdict('they stand till the second one begins', old());
+    await begin(a); await maybe(a, () => a.came(SHOWS).length > 0, 2500); await seen(a, 'first-try'); a.release('cut'); await maybe(a, () => a.has(/^API error/), 1000); a.snap('broken-off'); a.verdict('the words of the first try stand as it breaks off', old());
+    a.verdict('it asks again by itself', await maybe(a, () => a.asked().length > 1, 12000)); await a.pause(500); await seen(a, 'asked-again'); a.verdict('they stand till the second one begins', old());
     a.release('again'); await maybe(a, () => a.has(/A line of the second try/), 2500); await seen(a, 'second-try'); a.verdict('they are gone behind its first line', !old()); a.release('more'); await idle(a, 12000); await a.pause(500); await seen(a, 'end');
     a.verdict('the words of the first try are gone from the screen', !old()); a.verdict('the record holds none of them', !kept(a).some((t) => /first try/.test(t))); a.verdict('the second try has a number of its own', idsOf(a).length === 2); a.verdict('the turn ends well', a.came('Stop').length === 1);
   },
@@ -98,7 +98,7 @@ export const broken = {
 export const late = {
   model: ({ n }) => (n === 1 ? [{ gap: 300, text: ['The first line.\n', 'The second line.\n', 'The third one.'] }] : null),
   async drive(a) {
-    await begin(a, (c) => { setTimeout(() => { a.say('SHOW', `${c.body.index} is answered`); c.reply(); }, 3000 * a.pace); return a.HOLD; }); await maybe(a, () => a.came(SHOWS).length > 0, 2500); await a.pause(1400); a.snap('held');
+    await begin(a, (c) => { setTimeout(() => { a.say('SHOW', `${c.body.index} is answered`); c.reply(); }, 3000 * a.pace); return a.HOLD; }); await maybe(a, () => a.came(SHOWS).length > 0, 2500); await maybe(a, () => a.has(/ · done /), 1400); a.snap('held');
     a.verdict('a line is there while its call waits', a.has(/The first line\./)); a.verdict('the calls do not wait for each other', a.came(SHOWS).length > 1); await maybe(a, () => a.came('Stop').length > 0, 20000); await idle(a); await a.pause(500); await seen(a, 'end');
     const last = a.came(SHOWS).at(-1), stop = a.came('Stop')[0]; a.verdict('the turn ends', !!stop); a.verdict('its end waits for the last answer', !!stop && !!last && stop.t - last.t > 2900 * a.pace); a.say('TIME', `the turn's end ${ms(stop && last ? stop.t - last.t : null)} behind the last call`); a.verdict('all of it is there at the end', a.has(/The third one\./));
   },
