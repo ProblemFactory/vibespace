@@ -2772,6 +2772,7 @@ console.log('⑯ the urgent and rank-0 writers by class (主开发 r13209 / r132
   ["src/server/otel-ingest.js", "otel-truth.write", "act", "a reading kept: urgent, at once"],
   ["src/server/pod-update-engine.js", "(name passed in)", "act", "a press's update flag"],
   ["src/server/provider-store.js", "providers.write", "act", "a provider a person set"],
+  ["src/server/provider-store.js", "providers-said.write", "act", "what that person said of it, a second time beside it (row B-6631): written with the first, where it changed"],
   ["src/server/session-stdout.js", "session-meta.write", "act", "a binding or a person's act on a conversation"],
   ["src/server/spend-guard.js", "spend-budget.write", "act", "the record of turns nobody typed: billing, never made again; urgent when half the booked slots are used or a turn waits (B-574d, 主开发 r15568)"],
   ["src/server/spend-guard.js", "spend-budget-born.write", "act", "that record's marker, asked by its own landing (B-574d, r15568)"],

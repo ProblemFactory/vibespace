@@ -31,10 +31,19 @@ const vaultCode = (code) => (/vault_locked/.test(String(code || '')) ? 'vault_lo
 // return; their callers await `durable()` before they answer.
 function create({ dataDir, catalogOf = () => null, log = (m) => console.warn(m), vault = () => SB.vaultForDir(dataDir), now = () => Date.now(), writer = null, onLift = null } = {}) {
   const file = path.join(dataDir, 'providers.json');
+  // WHAT THE PERSON SAID OF A KEY STANDS TWICE (row B-6631): its note and which agents may use it are fields that release 467 does not know, and that release writes every record anew at its first change: the note was gone, and the key open to
+  // every agent again. So both stand in a file beside it too, which that release never touches, and a record that has NEITHER FIELD (this store writes both, null too) was written by it: it gets them back from there. A record that has them is
+  // what counts. A copy that cannot be read gives nothing back, said once, and is not written over in this life
+  const saidFile = path.join(dataDir, 'providers-said.json');
+  let said = {}, saidHeld = false;
+  try { const v = JSON.parse(fs.readFileSync(saidFile, 'utf-8')); if (v && v.said && typeof v.said === 'object' && !Array.isArray(v.said)) said = v.said; } catch (e) { saidHeld = !!(e && e.code && e.code !== 'ENOENT'); if (!e || e.code !== 'ENOENT') log(`[providers] providers-said.json could not be read (${(e && e.code) || 'its text is not JSON'}): a note or a choice of agents that an older release dropped is not given back`); }
+  const older = (r) => !!r && typeof r === 'object' && !('note' in r) && !('programs' in r) && Object.hasOwn(said, String(r.id)) ? { ...r, ...said[String(r.id)] } : r;
+  const saidOf = () => Object.fromEntries(records.filter((r) => r.note || r.programs).map((r) => [r.id, { note: r.note, programs: r.programs }]));
+  let saidAt = JSON.stringify(said);
   /** a read value's records — each normalized and validated (a record that fails is skipped BY NAME, never half-read) */
   const load = (raw) => {
     const out = [];
-    for (const r of Array.isArray(raw && raw.providers) ? raw.providers : []) {
+    for (const r of (Array.isArray(raw && raw.providers) ? raw.providers : []).map(older)) {
       const p = MP.normalizeProvider(r);
       const errors = MP.presetOf(p.id) ? [{ code: 'built-in-id' }] : MP.validateProvider(r);
       if (errors.length) { log(`[providers] skipped record ${JSON.stringify(String(p.id).slice(0, 80))}: ${errors.map((e) => e.code).join(', ')}`); continue; }
@@ -64,7 +73,8 @@ function create({ dataDir, catalogOf = () => null, log = (m) => console.warn(m),
   /** a door's refusal while held → { ok: false, code, error } | null (it reads) */
   const heldNo = (what) => (hold.held() ? { ok: false, code: 'providers_unread', error: hold.refusal(what).message } : null);
   const W = () => writer || require('../store-writer.js').storeWriter();
-  function save() { if (!hold.writable('a provider change')) return; W().dirty(file, { name: 'providers.write', produce: () => JSON.stringify({ v: 1, providers: records }), mode: 0o600, rank: 0 }); }   // store-timing's row (src/timed-sync.js); held: nothing written over the file
+  function save() { if (!hold.writable('a provider change')) return; W().dirty(file, { name: 'providers.write', produce: () => JSON.stringify({ v: 1, providers: records }), mode: 0o600, rank: 0 });   // store-timing's row (src/timed-sync.js); held: nothing written over the file
+    const now1 = JSON.stringify(saidOf()); if (now1 !== saidAt && !saidHeld) { saidAt = now1; W().dirty(saidFile, { name: 'providers-said.write', produce: () => JSON.stringify({ v: 1, said: saidOf() }), mode: 0o600, rank: 0 }); } }   // (its copy of what the person said: written where that changed)
   /** the file as memory holds it, on disk — true when written, false when the writer's write failed (it stays owed) */
   const durable = async () => { try { return !!(await W().durable(file)); } catch { return false; } };
   // a harness-listed record's rows = that harness's catalog NOW (the built-ins; never stored)

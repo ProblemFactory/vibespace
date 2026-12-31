@@ -72,5 +72,16 @@ console.log('④ the conversation that is saved with it');
   ok(v.ok === false && v.why === 'not-for-agent' && v.account.name === 'DeepSeek' && /DeepSeek.*is not for this agent/.test(w.sentence) && w.relogin === 'Open DeepSeek in Manage agents' && !ways.includes(ds.id) && ways.length > 0, 'the bar says what was chosen, leads to the place where it is changed, and offers the accounts that can', [w, ways]);
   const red = verdict([...l.accounts, ...l.providerRows]); ok(red.why === 'missing-account', 'RED (a page without those rows): it would say that the account was removed', red.why);
 }
+console.log('⑤ a hub that was taken back, and comes again');
+{
+  // release 467 writes each record anew at its first change (a rename is enough), with the fields it knows: neither of these two is one of them
+  const file = path.join(W.DATA, 'providers.json'), said = path.join(W.DATA, 'providers-said.json'), writer = require(path.join(REPO, 'src/store-writer.js')).storeWriter(), PS = require(path.join(REPO, 'src/server/provider-store.js'));
+  await store.patch(ds.id, { note: 'ask finance', programs: [] }); await writer.durable(file); await writer.durable(said);
+  const older = () => { const v = JSON.parse(fs.readFileSync(file, 'utf8')); v.providers = v.providers.map(({ note, programs, ...r }) => ({ ...r, label: r.id === ds.id ? 'Renamed there' : r.label })); fs.writeFileSync(file, JSON.stringify(v)); }, open = () => PS.create({ dataDir: W.DATA, vault: () => W.vault, log: () => { } }).get(ds.id);
+  const was = fs.readFileSync(file, 'utf8'); older(); const back = open(); ok(back.label === 'Renamed there' && back.note === 'ask finance' && J(back.programs) === '[]' && (fs.statSync(said).mode & 0o777) === 0o600, 'what the person said of the key stands in a file of its own as well, and comes back; what was changed there stays changed', back);
+  fs.writeFileSync(file, was); await store.patch(ds.id, { note: '', programs: null }); await writer.durable(file); await writer.durable(said); const cleared = open(); ok(cleared.note === null && cleared.programs === null, 'a record that this hub wrote is what counts: a note taken away does not come back', cleared);
+  await store.patch(ds.id, { note: 'ask finance', programs: [] }); await writer.durable(file); await writer.durable(said); older(); fs.writeFileSync(said, '{torn'); const lines = [], torn = PS.create({ dataDir: W.DATA, vault: () => W.vault, log: (l) => lines.push(l) }).get(ds.id); ok(torn.note === null && lines.some((l) => /providers-said\.json could not be read/.test(l)), 'a copy that cannot be read gives nothing back, and that is said', lines);
+  fs.rmSync(said); const red = open(); ok(red.note === null && red.programs === null, 'RED (no such file): the note is gone, and the key is open to every agent again', red);
+}
 await S.close();
 report();
