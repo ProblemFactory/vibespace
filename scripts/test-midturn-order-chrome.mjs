@@ -868,6 +868,8 @@ else {
   ok(verdictOf(await until(async () => u2At(await u2Rows(), 'U2K') >= 0 && (await streaming()), 15000)), '⑪ its turn runs (held)', u2Tags(await u2Rows()));
   await typeSend('U2Q a message left waiting');
   ok(verdictOf(await until(async () => (await chipOf('U2Q a message')) === 'queued', 20000)), '⑪ the wrapper holds the message («Queued»)', u2Tags(await u2Rows()));
+  // this suite's open() names no conversation, so the window has its id from the next list of conversations alone. One that ends before that list has nothing to resume, and its words name no road
+  ok(verdictOf(await until(() => ev(`!!((window.__mto.winInfo || {})._openSpec || {}).backendSessionId`), 60000)), '⑪ the window has heard which conversation it shows (the words at its end go by that)');
   // the wrapper is signalled ONLY by its own birth record (its sidecar's pid + start + boot, written at its start — the kill law in a
   // suite: scripts/lib/ends-by-identity.mjs endId), never by a bare pid
   let side = null; try { side = JSON.parse(fs.readFileSync(path.join(wt, 'data', 'session-buffers', created6.sessionId + '.json'), 'utf8')); } catch { side = null; }
@@ -875,7 +877,9 @@ else {
   ok(gateOf(killed && killed.ok), '⑪ the wrapper is killed outright (SIGKILL), proven by its own birth record', { killed, pid: side && side.pid });
   ok(verdictOf(await until(async () => (await ev('!!window.__mto._readOnly')) && (await chipOf('U2Q a message')) === 'undelivered', 60000)),
     '⑪ the window learns the session ended (read-only) and the bubble still «Queued» becomes «Not delivered», where it stood (RED at 9d272c0a0: «Queued» for good)', { ro: await ev('!!window.__mto._readOnly'), chip: await chipOf('U2Q a message') });
-  const stoppedChip = await ev(`(() => { const el = ${bubbleOf('U2Q a message')}; const c = el && el.querySelector('[data-queue-state]'); return c ? { text: c.textContent.trim(), title: c.title } : null; })()`);
+  const chipDrawn = () => ev(`(() => { const el = ${bubbleOf('U2Q a message')}; const c = el && el.querySelector('[data-queue-state]'); return c ? { state: c.dataset.queueState, text: c.textContent.trim(), title: c.title } : null; })()`);
+  await until(async () => ((await chipDrawn()) || {}).state === 'undelivered', 60000);   // (the message has its state at once, its chip is drawn a frame later)
+  const stoppedChip = await chipDrawn();
   ok(!!stoppedChip && stoppedChip.text === 'Not delivered' && stoppedChip.title === 'The conversation ended before the agent read this message — resume the conversation, then send it again',
     '⑪ …its words are this harness\'s true stopped words: «resume the conversation, then send it again» — no «dismiss it» (its wrapper serves no undelivered door) (RED at 9d272c0a0: «…or dismiss it»)', stoppedChip);
   // its follow (主开发 r10403 (2)): THE NEXT STEP IN WORDS A TOUCH SCREEN SHOWS — beside the chip, in the open (a phone has no hover), no button

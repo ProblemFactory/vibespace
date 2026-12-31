@@ -164,7 +164,8 @@ const presses = async (S) => { const f = {}; S.raw(said('m0')); f.goes = await S
 const endsFirst = (green = true) => async (S) => { const f = {}; S.raw(said('m0')); f.goes = await S.has('in', 'm0'); S.raw(STOP()); f.over = await S.says(RESULT); S.note = { answered: await until(() => answers(S, 'person') === 1, green ? undefined : HOLD) }; S.raw(said('b1')); f.next = await S.has('in', 'b1'); f.begins = await S.says(...as(cutAt('inHook', starts)[0], U('b1'))); await sleep(HOLD); return f; };
 /** a background agent works on, so the program does not rest, and no turn runs: a jump goes as the wake it is. A person stops that turn in its hook */
 const jumpAtRest = (green = true) => async (S) => {
-  const [a, b] = cutAt('inHook', hookRuns), f = await running(S); f.over = await S.says(RESULT); S.raw(FRAME); f.goes = await until(() => S.text('in').includes(WORDS)); S.note = { did: (S.recs.findLast((r) => r.type === 'peer_result') || {}).mode };
+  const [a, b] = cutAt('inHook', hookRuns), f = await running(S); f.over = await S.says(RESULT); S.raw(FRAME); f.goes = await until(() => S.text('in').includes(WORDS));
+  f.taken = await until(() => S.recs.some((r) => r.type === 'peer_result')); S.note = { did: (S.recs.findLast((r) => r.type === 'peer_result') || {}).mode };   // (what the program was given is a file, the wrapper's answer comes by its pipe, a moment behind it)
   f.hook = await S.says(...as(a, 'no stamp')); S.raw(STOP()); f.stop = await S.has('in', 'person'); f.ends = await S.says(...as(b, 'no stamp')); await until(() => S.back().length > 0, green ? undefined : HOLD); return f;
 };
 /** «kill», as the hub sends it (with its own ask rules), comes while the hook on the person's message runs. This stand-in cannot be started a second time: that is test-claude-jump-restart's */
