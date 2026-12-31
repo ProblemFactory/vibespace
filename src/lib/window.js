@@ -268,17 +268,20 @@ class WindowManager {
     // integers, so the whole-px box round-trips through _captureGridBounds without drift)
     this._placeWindow(win, wholePx({ left: b.left * r.width, top: b.top * r.height, width: b.width * r.width, height: b.height * r.height }), 4);
     // a MINIMIZED window (display:none) is placed but measures nothing — restore() tells its view (its onResize)
-    if (win.onResize && !win.isMinimized) win.onResize();
+    if (this._go) this._go.resized.add(win); else this._tellResized(win);   // a view measures itself: inside one act behind its last write, all of them together
   }
+
+  _tellResized(win) { if (win.onResize && !win.isMinimized) win.onResize(); }
 
   _reflowWindows() {
     if (this._suppressReflow) return;
     // Skip on the phone paths (compact + regular) — the stylesheet places the window on show (lane duo-build-1: one rule)
     if (this._mobileLayout()) return;
-    // THE SIZES ARE READ BEFORE THE FIRST WRITE (the page follows the hand): the workspace's (oneGo) and each title bar's border. Read window by window, each behind the box written just before, they laid the page
-    // out anew twice a window at every step of the sidebar's edge and of the browser's own
-    const over = this.oneGo(), go = this._go, bars = go.bars ||= new Map();
+    // THE SIZES ARE READ TOGETHER (the page follows the hand): the workspace's (oneGo) and each title bar's border before the first write, every window's width when all of them are placed. Read window by
+    // window, each behind the box written just before, they laid the page out anew twice a window at every step of the sidebar's edge and of the browser's own
+    const over = this.oneGo(), go = this._go || {}, bars = go.bars ||= new Map();
     for (const win of this.windows.values()) if (!win._hiddenByDesktop && !bars.has(win)) bars.set(win, this._barKeep(win));
+    const reach = []; go.placed = new Map();
     try {
     for (const win of this.windows.values()) {
       // Skip grouped guests — they share the host's element
@@ -291,9 +294,10 @@ class WindowManager {
       if (win.fixedSize && this._placeFixed(win)) continue; // lane app-window-fit-topleft: larger than THIS workspace ⇒ its top-left, this client's (never captured)
       if (win.gridBounds && !win.isMaximized) this._applyGridBounds(win);
       if (win.minWidth || win.minHeight) this._applyOwnMin(win); // the workspace cap follows the workspace (r2)
-      this._keepReachable(win); // a narrower / shorter workspace (the sidebar, the browser window) never buries a title bar — this client's fit, never captured (lane desktop-small P2-1)
+      reach.push(win);
     }
-    } finally { over(); }
+    for (const win of reach) this._keepReachable(win); // a narrower / shorter workspace (the sidebar, the browser window) never buries a title bar — this client's fit, never captured (lane desktop-small P2-1)
+    } finally { go.placed = null; over(); }
   }
 
   /** A VIEWPORT CLASS SWITCH (lane duo-build-1 — a fold / unfold / rotation across the phone line; src/lib/viewport-switch.js):
@@ -1249,8 +1253,8 @@ class WindowManager {
    *  click, once for every window that is placed; and each «windows changed» drew the task bar anew. From here till the answer is called the size is the one read now, and that word is said once, there */
   oneGo() {
     if (this._go) return () => { };
-    const go = this._go = { size: this._sizeNow(), marked: this._markedNow(), told: false };
-    return () => { if (this._go !== go) return; this._go = null; if (go.told) this._notify(); };
+    const go = this._go = { size: this._sizeNow(), marked: this._markedNow(), resized: new Set(), told: false };
+    return () => { if (this._go !== go) return; this._go = null; for (const win of go.resized) this._tellResized(win); if (go.told) this._notify(); };
   }
   /** The workspace box (layout px) a window's own minimum is capped at; null while the workspace is not laid out. */
   _workspaceBox() {
@@ -1319,6 +1323,7 @@ class WindowManager {
     }
     const box = ws && !this._mobileLayout() ? zoneBox(zone, this._ownMinOf(win), ws, gap) : { ...zone };
     el.style.left = box.left + 'px'; el.style.top = box.top + 'px'; el.style.width = box.width + 'px'; el.style.height = box.height + 'px';
+    this._go?.placed?.set(win, box);
     return box;
   }
 
@@ -1332,7 +1337,7 @@ class WindowManager {
     const el = win.element, own = !!(win.minWidth || win.minHeight), min = this._ownMinOf(win);
     // measured BEFORE the inline min (which would already report the raised box); a window that is not rendered
     // (minimized = display:none ⇒ offset 0) is judged by its inline size — never "raised" from a zero measurement
-    let before = { width: el.offsetWidth, height: el.offsetHeight };
+    let before = this._go?.placed?.get(win) || { width: el.offsetWidth, height: el.offsetHeight };   // (placed a moment ago in this very act: the box it was given)
     if (!(before.width > 0) || !(before.height > 0)) before = { width: parseFloat(el.style.width) || Infinity, height: parseFloat(el.style.height) || Infinity };
     const mw = win.minWidth ? `${min.w}px` : '', mh = win.minHeight ? `${min.h}px` : '';
     if (el.style.minWidth !== mw) el.style.minWidth = mw;

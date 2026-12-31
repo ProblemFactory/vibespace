@@ -440,17 +440,19 @@ console.log('§4d the workspace changes its size: every window is placed, the pa
 {
   // a page that knows when a size is read behind a write: the browser lays everything out for it, there and then
   const reads = async (WM, n) => {
-    const wm = mkWm(WM); let dirty = false, forced = 0; const look = (v) => { if (dirty) { forced++; dirty = false; } return v; }, room = { w: 1600, h: 1000 };
+    const wm = mkWm(WM), told = []; let dirty = false, forced = 0; const look = (v) => { if (dirty) { forced++; dirty = false; } return v; }, room = { w: 1600, h: 1000 };
     wm.workspace = { get offsetWidth() { return look(room.w); }, get offsetHeight() { return look(room.h); } };
     for (let i = 0; i < n; i++) { const el = mkEl(400, 300, 10 * i, 10 * i), style = {}; for (const k of ['left', 'top', 'width', 'height', 'minWidth', 'minHeight']) { let v = el.style[k] || ''; Object.defineProperty(style, k, { enumerable: true, get: () => v, set: (x) => { if (x !== v) { v = x; dirty = true; } } }); }
       el.style = style; for (const [k, v] of [['offsetWidth', 'width'], ['offsetHeight', 'height'], ['offsetLeft', 'left'], ['offsetTop', 'top']]) Object.defineProperty(el, k, { configurable: true, get: () => look(Math.round(parseFloat(style[v]) || 0)) }); for (const k of ['clientLeft', 'clientTop']) Object.defineProperty(el, k, { configurable: true, get: () => look(1) });
-      wm.windows.set('w' + i, { id: 'w' + i, element: el, onResize: null, gridBounds: { left: 0.02 * i, top: 0.03 * i, width: 0.3, height: 0.4 }, _tabChain: null, isMaximized: false, isMinimized: false }); }
+      wm.windows.set('w' + i, { id: 'w' + i, element: el, onResize: () => { told.push(i); return el.offsetWidth; }, ...(i % 3 ? {} : { minWidth: 300, minHeight: 200 }), gridBounds: { left: 0.02 * i, top: 0.03 * i, width: 0.3, height: 0.4 }, _tabChain: null, isMaximized: false, isMinimized: false }); }
     const step = (w, h) => { Object.assign(room, { w, h }); forced = 0; wm._reflowWindows(); return forced; }, boxes = () => [...wm.windows.values()].map((w) => ['left', 'top', 'width', 'height'].map((k) => w.element.style[k]).join(' ')).join(' | ');
-    step(1500, 1000); const steps = [step(1400, 1000), step(1300, 900)]; return { steps, boxes: boxes(), go: wm._go || null };
+    step(1500, 1000); const steps = [step(1400, 1000), step(1300, 900)]; return { steps, boxes: boxes(), told: told.length, go: wm._go || null };
   };
   const { WindowManager } = await import('../src/lib/window.js'), now = await reads(WindowManager, 12), few = await reads(WindowManager, 3);
   const red = await reads((await import(MUTW.write('src/lib/window.js', editAnchor(editAnchor(read('src/lib/window.js'), '    const read = this._go?.bars?.get(win); if (read) return read;', '    const read = null; if (read) return read;', 'src/lib/window.js'), "_sizeNow() { return this._go?.size || {", '_sizeNow() { return null || {', 'src/lib/window.js'), 'reflow'))).WindowManager, 12);
-  ok(now.steps.every((x) => x <= 1) && same(now.steps, few.steps) && now.go === null, 'a step of the sidebar\'s edge asks the browser for one layout at the most, with twelve windows as with three, and nothing of that look is kept behind it', { now: now.steps, few: few.steps });
+  const alone = async (from, to, tag) => reads((await import(MUTW.write('src/lib/window.js', editAnchor(read('src/lib/window.js'), from, to, 'src/lib/window.js'), tag))).WindowManager, 12), each = [await alone('      reach.push(win);\n', '      this._keepReachable(win);\n', 'widths'), await alone('if (this._go) this._go.resized.add(win); else this._tellResized(win);', 'this._tellResized(win);', 'views'), await alone('this._go?.placed?.get(win) || {', 'null || {', 'mins')];
+  ok(each.every((r) => r.steps.every((x) => x >= 4) && r.boxes === now.boxes), 'RED, each look by itself: the widths, the views that measure themselves, the windows with a minimum of their own', each.map((r) => r.steps));
+  ok(now.steps.every((x) => x <= 1) && same(now.steps, few.steps) && now.told === 36 && now.go === null, 'a step of the sidebar\'s edge asks the browser for one layout at the most, with twelve windows as with three, and nothing of that look is kept behind it', { now: now.steps, few: few.steps, told: now.told });
   ok(red.steps.every((x) => x >= 12) && red.boxes === now.boxes && /px/.test(now.boxes), 'RED (each window measured behind the one written before): one and more a window, for the very same places', { red: red.steps });
 }
 
@@ -468,7 +470,7 @@ console.log('§4c a snapped window has the box it glides to (row B-1c81)');
     wm.grid = null; wm.snapToHalf('g', 'right'); wm.workspace = { offsetWidth: 390, offsetHeight: 700 }; wm._hideMq = { matches: true }; for (const [k, v] of [['offsetWidth', 390], ['offsetHeight', 700], ['offsetLeft', 0], ['offsetTop', 0]]) Object.defineProperty(el, k, { configurable: true, get: () => v }); wm._captureGridBounds(win); out.narrow = { ...win.gridBounds }; return out;   // moved by the hand since: read as it is laid out
   };
   const { WindowManager } = await import('../src/lib/window.js'), now = await glides(WindowManager);
-  const red = await glides((await import(MUTW.write('src/lib/window.js', editAnchor(read('src/lib/window.js'), 'const to = !this._mobileLayout() && el._glidesTo; if (to && ', 'const to = !this._mobileLayout() && el._glidesTo; if (!to && ', 'src/lib/window.js'), 'glide'))).WindowManager);
+  const red = await glides((await import(MUTW.write('src/lib/window.js', editAnchor(read('src/lib/window.js'), 'const to = !this._mobileLayout() && el._glidesTo; if (to && ', 'const to = null; if (to && ', 'src/lib/window.js'), 'glide'))).WindowManager);
   ok(same([now.half, now.zone, now.cell, now.range], [[802, 4, 794, 992], [4, 4, 794, 992], [802, 502, 794, 494], [4, 4, 1592, 494]]), 'a half, an edge, a cell and a range of cells: the place each was sent to is what is kept, whatever the picture shows', now);
   const wide = await glides((await import(MUTW.write('src/lib/window.js', editAnchor(read('src/lib/window.js'), 'const to = !this._mobileLayout() && el._glidesTo;', 'const to = el._glidesTo;', 'src/lib/window.js'), 'glide-narrow'))).WindowManager);
   ok(same(now.narrow, { left: 0, top: 0, width: 1, height: 1 }) && wide.narrow.left > 2 && wide.narrow.width > 2, 'snapped on a wide page that is a phone\'s now: it is read as the stylesheet lays it, the whole screen. RED (the place it was sent to): twice the screen, and beside it', { now: now.narrow, red: wide.narrow });

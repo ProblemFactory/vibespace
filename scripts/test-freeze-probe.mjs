@@ -230,7 +230,7 @@ console.log(JSON.stringify(out));`;
   ok(verdictOf(/window\.__vsInputs \|\|= recentInputs/.test(src)), 'WIRING: the input ring is exposed as window.__vsInputs (like the sibling rings)');
   // lane window-close-stall: the lazy doc editor bundle carries a SECOND copy of telemetry-client.js — every ring accessor is set
   // only when unset, so that copy never re-points the recorder at its own empty rings (test-incident «rings» drives it in Chrome)
-  ok(!/window\.__vs\w+ = /.test(src) && (src.match(/window\.__vs\w+ \|\|= /g) || []).length === 6, 'WIRING: every window.__vs* ring accessor in telemetry-client.js is set ONLY WHEN UNSET (||=) — six, none assigned bare', (src.match(/window\.__vs\w+ \|?\|?= /g) || []));
+  ok(!/window\.__vs\w+ = /.test(src) && (src.match(/window\.__vs\w+ \|\|= /g) || []).length === 7, 'WIRING: every window.__vs* ring accessor in telemetry-client.js is set ONLY WHEN UNSET (||=) — seven, none assigned bare', (src.match(/window\.__vs\w+ \|?\|?= /g) || []));
   ok(verdictOf(/out\.inputs = window\.__vsInputs/.test(rec)), 'WIRING: the snapshot carries the input ring (the paint-gap verdict\'s present-person evidence)');
 }
 // ── THE PAGE'S LAST REQUESTS (lane vault-slow-load): a resource-timing entry ⇒ { at, route, ms } for the page's own
