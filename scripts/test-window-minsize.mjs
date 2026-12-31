@@ -436,6 +436,24 @@ console.log('§4b r2 — a box the window manager kept ITSELF, on a workspace th
   ok(!C.capped.boundsKept && C.capped.notified === 1, `CONTROL: pre-r2, the capped raise re-captures the shared bounds and announces them (kept ${C.capped.boundsKept}, notify ×${C.capped.notified})`, C.capped);
 }
 
+console.log('§4d the workspace changes its size: every window is placed, the page is laid out once');
+{
+  // a page that knows when a size is read behind a write: the browser lays everything out for it, there and then
+  const reads = async (WM, n) => {
+    const wm = mkWm(WM); let dirty = false, forced = 0; const look = (v) => { if (dirty) { forced++; dirty = false; } return v; }, room = { w: 1600, h: 1000 };
+    wm.workspace = { get offsetWidth() { return look(room.w); }, get offsetHeight() { return look(room.h); } };
+    for (let i = 0; i < n; i++) { const el = mkEl(400, 300, 10 * i, 10 * i), style = {}; for (const k of ['left', 'top', 'width', 'height', 'minWidth', 'minHeight']) { let v = el.style[k] || ''; Object.defineProperty(style, k, { enumerable: true, get: () => v, set: (x) => { if (x !== v) { v = x; dirty = true; } } }); }
+      el.style = style; for (const [k, v] of [['offsetWidth', 'width'], ['offsetHeight', 'height'], ['offsetLeft', 'left'], ['offsetTop', 'top']]) Object.defineProperty(el, k, { configurable: true, get: () => look(Math.round(parseFloat(style[v]) || 0)) }); for (const k of ['clientLeft', 'clientTop']) Object.defineProperty(el, k, { configurable: true, get: () => look(1) });
+      wm.windows.set('w' + i, { id: 'w' + i, element: el, onResize: null, gridBounds: { left: 0.02 * i, top: 0.03 * i, width: 0.3, height: 0.4 }, _tabChain: null, isMaximized: false, isMinimized: false }); }
+    const step = (w, h) => { Object.assign(room, { w, h }); forced = 0; wm._reflowWindows(); return forced; }, boxes = () => [...wm.windows.values()].map((w) => ['left', 'top', 'width', 'height'].map((k) => w.element.style[k]).join(' ')).join(' | ');
+    step(1500, 1000); const steps = [step(1400, 1000), step(1300, 900)]; return { steps, boxes: boxes(), go: wm._go || null };
+  };
+  const { WindowManager } = await import('../src/lib/window.js'), now = await reads(WindowManager, 12), few = await reads(WindowManager, 3);
+  const red = await reads((await import(MUTW.write('src/lib/window.js', editAnchor(editAnchor(read('src/lib/window.js'), '    const read = this._go?.bars?.get(win); if (read) return read;', '    const read = null; if (read) return read;', 'src/lib/window.js'), "_sizeNow() { return this._go?.size || {", '_sizeNow() { return null || {', 'src/lib/window.js'), 'reflow'))).WindowManager, 12);
+  ok(now.steps.every((x) => x <= 1) && same(now.steps, few.steps) && now.go === null, 'a step of the sidebar\'s edge asks the browser for one layout at the most, with twelve windows as with three, and nothing of that look is kept behind it', { now: now.steps, few: few.steps });
+  ok(red.steps.every((x) => x >= 12) && red.boxes === now.boxes && /px/.test(now.boxes), 'RED (each window measured behind the one written before): one and more a window, for the very same places', { red: red.steps });
+}
+
 console.log('§4c a snapped window has the box it glides to (row B-1c81)');
 {
   // the picture of the glide has hardly begun (7 % of the way), however long after the snap it is asked: a busy page. What is kept of each snap, in the workspace's px

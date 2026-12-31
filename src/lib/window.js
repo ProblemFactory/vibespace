@@ -275,6 +275,11 @@ class WindowManager {
     if (this._suppressReflow) return;
     // Skip on the phone paths (compact + regular) — the stylesheet places the window on show (lane duo-build-1: one rule)
     if (this._mobileLayout()) return;
+    // THE SIZES ARE READ BEFORE THE FIRST WRITE (the page follows the hand): the workspace's (oneGo) and each title bar's border. Read window by window, each behind the box written just before, they laid the page
+    // out anew twice a window at every step of the sidebar's edge and of the browser's own
+    const over = this.oneGo(), go = this._go, bars = go.bars ||= new Map();
+    for (const win of this.windows.values()) if (!win._hiddenByDesktop && !bars.has(win)) bars.set(win, this._barKeep(win));
+    try {
     for (const win of this.windows.values()) {
       // Skip grouped guests — they share the host's element
       if (win._tabChain && win._tabChain.tabs[0] !== win.id) continue;
@@ -288,6 +293,7 @@ class WindowManager {
       if (win.minWidth || win.minHeight) this._applyOwnMin(win); // the workspace cap follows the workspace (r2)
       this._keepReachable(win); // a narrower / shorter workspace (the sidebar, the browser window) never buries a title bar — this client's fit, never captured (lane desktop-small P2-1)
     }
+    } finally { over(); }
   }
 
   /** A VIEWPORT CLASS SWITCH (lane duo-build-1 — a fold / unfold / rotation across the phone line; src/lib/viewport-switch.js):
@@ -1607,6 +1613,7 @@ class WindowManager {
   }
   /** RELEASE_KEEP of the TITLE BAR, as the window's box must keep it: the bar sits inside the window's border. */
   _barKeep(win) {
+    const read = this._go?.bars?.get(win); if (read) return read;   // …read before the first write of this act
     const el = win.element, bx = el.clientLeft || 0, by = el.clientTop || 0;
     return { w: RELEASE_KEEP.w + 2 * bx, h: RELEASE_KEEP.h + by };
   }
