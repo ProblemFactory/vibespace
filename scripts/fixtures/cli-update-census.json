@@ -63,6 +63,16 @@
    "sites": 2
   },
   {
+   "id": "team-room-family",
+   "file": "src/server/spend-room-read.js",
+   "keyedOn": "model",
+   "needsReleaseOnOrdinaryUpdate": false,
+   "road": "whose use a model's own week is, by src/model-family.js; a week of a family that file does not know yet goes by the name the reading gives it, found in the model's own id",
+   "suite": "test-spend-room-read",
+   "match": "family-of",
+   "sites": 3
+  },
+  {
    "id": "team-opening-family",
    "file": "src/team-opening.js",
    "keyedOn": "model",

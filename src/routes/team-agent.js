@@ -19,6 +19,7 @@ const TAKES = Object.freeze({
   report: Object.freeze({ to: 'text', text: 'message', files: 'files' }),
   history: Object.freeze({ room: 'text', before: 'text', limit: 'text' }),
   uses: Object.freeze({ member: 'text' }),
+  room: Object.freeze({}),
   give: Object.freeze({ member: 'text', what: 'text', sharing: 'yes', over: 'text', pass: 'yes' }),
   take: Object.freeze({ member: 'text', what: 'text', not: 'yes', 'no-sharing': 'yes', over: 'text', pass: 'yes' }),
 });

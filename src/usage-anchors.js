@@ -39,6 +39,7 @@ function identityKeyFor({ accountId, cache, email }) {
 // and the kept lines are read again, off the loop. No other process writes these files.
 const _storesByDir = new Map();   // anchors folder → the stores over it (noteAnchorsRewritten reaches each)
 const TAIL_FIRST_BYTES = 64 * 1024;
+const SINCE_FIRST_BYTES = 256 * 1024;   // `since`: a few days of an ordinary account
 /** A file's last record as lastAnchor's whole read answers it (the last line after the newline before the final character;
  *  a partial or unreadable last line ⇒ null; no file ⇒ null), from its TAIL, off the loop: the tail grows until it holds that
  *  newline or reaches the head. */
@@ -223,6 +224,21 @@ class UsageAnchors {
   _queuedLast(name) { const p = this._queue(name).pending(); return p.length ? JSON.parse(p[p.length - 1]) : null; }
   /** the lines of `key` not known on disk yet, oldest first (a reader of the file adds the ones it does not hold) */
   owedLines(key) { return this._queue(this._name(key)).pending(); }
+  /** THE READINGS OF `key` SINCE `fromMs`, the oldest first (what is left in the accounts of a team: src/server/spend-room-read.js). Off the loop, and from the file's END alone, which grows until its first whole line is older than
+   *  that: these files are kept for good. The lines that no landing answered yet are in it (`owedLines`). No file: none. A read that failed, or came back short, is thrown: never «none» */
+  async since(key, fromMs, { firstBytes = SINCE_FIRST_BYTES } = {}) {
+    const owed = this.owedLines(key), byAt = new Map(), parse = (l) => { try { return JSON.parse(l); } catch { return null; } }; let text = '', fh = null;
+    try {
+      fh = await fs.promises.open(this._file(key), 'r'); const size = (await fh.stat()).size;
+      for (let want = Math.min(size, firstBytes); want > 0; want = Math.min(size, want * 4)) {
+        const buf = Buffer.alloc(want), got = await readExact(fh, buf, 0, want, size - want); if (got < want) throw Object.assign(new Error(`${got} of ${want} bytes read`), { code: 'ESHORTREAD' });
+        const at = want < size ? buf.indexOf(10) + 1 : 0, end = buf.indexOf(10, at); text = buf.toString('utf-8', at);   // (cut at a line's end: the first piece of a tail is no line)
+        if (want === size) break; const head = at > 0 && end > 0 ? parse(buf.toString('utf-8', at, end)) : null; if (head && head.fetchedAt < fromMs) break;
+      }
+    } catch (e) { if (!e || e.code !== 'ENOENT') throw e; } finally { if (fh) { try { await fh.close(); } catch (e) { console.warn(`[usage-anchors] the past readings of an account: their file's close failed (${(e && e.code) || 'an error'})`); } } }
+    let n = 0; for (const line of [...text.split('\n'), ...owed]) { if (++n % 400 === 0) await new Promise((r) => setImmediate(r)); const l = line ? parse(line) : null; if (l && l.fetchedAt >= fromMs) byAt.set(l.fetchedAt, l); }
+    return [...byAt.values()].sort((a, b) => a.fetchedAt - b.fetchedAt);
+  }
   /** every identity with a file here (its last record's own name), once the one read landed */
   async identities() { if (!this._ready) await this.prime(); return [...this._kept].filter(([name, r]) => r && r.identityKey && this._name(r.identityKey) === name).map(([, r]) => r.identityKey); }
   /** every record of `key` queued before this call on disk (true), or one is still owed (false) — before its file is moved away */

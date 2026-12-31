@@ -438,6 +438,7 @@ const I_RECV = {
   'src/message-manager.js|e': ['error', 'row B-1c52 (lane bl-storage): a row of a followed transcript whose conversion threw is passed over — the journal line names the error by its CODE, else its class NAME, never its message or the row'],
   'src/server/terminal-cards.js|e': ['error', 'row B-1c52 (lane bl-storage): a history that could not be drawn, a page\'s ask that broke, a conversation that was not judged — each journal line names the error by its CODE, else its class NAME'],
   'src/server/browser-helpers.js|e': ['error', '主开发 r14958 (C): a helper\'s end the keeper refused — the journal names the error by its CODE, else its class NAME, else «error», never its message (the parent rule ends the handle with its conversation)'],
+  'src/server/spend-room-read.js|e': ['error', 'the room of a team\'s accounts: past readings or the ledger that could not be read — the error by its code or name'],
   'src/server/usage-pool-engine.js|e': ['error','r13008\'s law beside its lines: the take-back write, the lane write and the banner mark catches — the writer\'s storage error by its code'],
   'src/server/usage-pool-engine.js|err': ['error','B-574d (主开发 r15568): a person\'s fallback press asked again at the spend ledger\'s landing, it threw — the error by its code or name'],
   'src/server/auto-resume.js|err': ['error','B-574d (主开发 r16628 (a)): a batch\'s first ask planned again at the spend ledger\'s landing, it threw — the error by its code or name'],

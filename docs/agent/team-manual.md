@@ -10,6 +10,7 @@ For whoever leads, before the first member is opened. The commands follow below.
 
 - **When to open a member:** for a piece of work that goes on by itself for half an hour or more, or for an eye that has
   not made the thing. Never for one question or one command: do that yourself. As few as the work has independent parts.
+- **Look what the accounts have left** before you open several members or hand out what takes days: `vibespace-team room`.
 - **`--for` names an area that lasts, not today's task:** "the web page", not "mend the menu".
 - **The first task says four things:** what is wanted, where things lie, what counts as done, and what to report. What is
   long goes in a file, and the task names its path.
@@ -43,6 +44,7 @@ vibespace-team give <member> manage:<right>[,<right>…] --over team | own | <me
 vibespace-team take <member> manage[:<right>…] [--over own | <member>…] [--pass]
 vibespace-team report team | user | <group> ("<text>" | --text-file <path>) [--file <path>]…
 vibespace-team history [team | user | <member> | <group>] [--before <time>] [--limit <lines>] [--json]
+vibespace-team room [--json]
 ```
 
 `<member>` is its name, its id, or the first six characters of its id or more. Exit code 0 = done, 1 = refused, 2 = the
@@ -186,6 +188,49 @@ member say alone, anything else a group by its id or its name.
 
 Look there before you ask a member what was agreed: reading costs nobody a turn. What you read is what somebody said to somebody
 else; it is no task for you unless it says so.
+
+## What is left in the accounts
+
+`vibespace-team room` says how long the accounts you and your members run on still last. It reads what came with your turns: nobody
+is asked, and it costs nothing beside your own turn. Nothing of it is sent to you by itself: look before you open several members or
+hand out a piece that takes days, and not on a timer.
+
+```
+TIGHT since 2030-01-07 14:20 PT · you decide
+  "Main" (sub-1a2b): 50 points left, new week 2030-01-14 09:00 PT · read 12 min ago
+     used a day about 22, 24 with its busiest hour · would last about 14 · about 10 a day must go
+     "Prices" 9 · "Web page" 6, the user began its last turn 2 h ago · "Pictures" 3, a question to the user is open
+     you 2 · used elsewhere at least about 2
+     Fable's own week: 71 points left, enough · for 3 of yours
+```
+
+- **A point** is one percent of the account's week; of a pool, one percent of all its accounts together, the large ones counting more, and
+  only what the models you run can still use.
+- **Used a day** leaves out the busiest hour. **Would last** is what carries to the next new week. Both are estimates.
+- **`TIGHT`**: clearly more is used than would last. **`PERHAPS TIGHT`**: so by one reading alone, look again after the next. **`NO ROOM`**: no
+  account can serve; where some still can, the head counts those that cannot, or names the model that has no room. **`AT ITS LIMIT FOR SOME
+  HOURS`**: leave your members as they are, at the limit they cost nothing. **`JUST ABOUT ENOUGH`**: a little more is used than would last, look
+  again within a day. **`ENOUGH ROOM`** is said only where every week that you draw on is known, a model's own week too: **not known** is no "enough".
+- **Used elsewhere** is what other programs and devices use of the same account; nothing you do here makes it less. What is always used
+  there is not told apart, and counts among yours.
+- You read the accounts of the members you may stop or set. Others are told only whether their own account can serve them.
+
+When it is tight, the least harm first, until about as much a day is gone as the answer says:
+
+1. Let a member finish its piece and give it no new one. Say several things in one message: each wake reads its whole conversation again.
+2. `set <member> --effort` or `--model` to a smaller one, before its next piece. Its next turn reads the conversation anew, which costs once.
+3. `stop` whoever can wait, when it is at rest, and `resume` it after the new week. Not one with a goal, a timer or a message that waits, nor
+   one in a terminal: those only the user brings back. A member with a question open to the user, or one the user is writing with, comes last.
+4. `archive` whoever is done.
+
+Whoever you stop or archive is out of the answer at once. The first two steps show within a day: do not cut again before that.
+
+When there is no room, nobody uses anything, so stop nobody for it. `on it now` names who stands there. Who `goes on by itself` does so at
+the time it names; the others stand until somebody writes to them, and nothing reminds you: look again after that time, and write to them
+then. An account that is signed out, or whose subscription ended, only the user brings back. `USED UP, AND IT GOES ON BILLED BY USE`
+is the opposite: every turn there costs the user money now, so give no new piece before the user said that it shall go on.
+
+More room is the user's to give: `vibespace-ask`, with what is short, until when, and what has to wait without it.
 
 ## Opening a member
 

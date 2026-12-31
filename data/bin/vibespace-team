@@ -8,6 +8,7 @@
 //   vibespace-team give | take <member> manage:<right>    lets it do that to others of the team, and takes that back
 //   vibespace-team report team | user | <group> "<text>"   something for the person, said where the person reads
 //   vibespace-team history [team | user | <member> | <group>]   what was said in the team, read back
+//   vibespace-team room                                    what the team's accounts have left, and how long it lasts
 // THE FIRST TASK IS A MESSAGE LIKE ANY OTHER: sent behind the opening through the door of `vibespace-msg send --wake`, so its pace and the spend ceiling hold for it. The member stands also where that message does not go out, and both
 // are said.
 const CC = (() => {
@@ -37,6 +38,7 @@ const USAGE = `usage: this conversation's team (the person says who leads it; vi
         the rights: open (open members) · end (stop, resume, archive) · set (model, effort, mode) · words (its name and what it is for) · give (rights to use a thing)
         · context (what it is told automatically) · counts (who writes to whom) · report (speak first to the user); open and report need no --over
   vibespace-team take <member> manage[:<right>…] [--over own | <member>…] [--pass]   takes it back, or over some alone, or only that it may be passed on
+  vibespace-team room [--json]                        what the accounts you and your members run on have left, how much a day is used and how much would last. It asks nobody and costs nothing
   vibespace-team report team | user | <group> "<text>" [--file <path>]…   says it to the user: in the room of the whole team, to the user alone, or in a group of its members
         --text-file <path>: its words stand in a file · --file: a file for the user, named by its path; nobody here reads it
   vibespace-team history [team | user | <member> | <group>] [--before <time>] [--limit <lines>] [--json]
@@ -57,6 +59,7 @@ const VERBS = Object.freeze({
   take: { words: ['member', 'what'], need: 1, flags: { not: 'yes', 'no-sharing': 'yes', over: 'text', pass: 'yes' } },
   report: { words: ['to', 'text'], need: 1, flags: { 'text-file': 'file', file: 'path' } },
   history: { words: ['room'], need: 0, flags: { before: 'text', limit: 'text', json: 'yes' } },
+  room: { words: [], need: 0, flags: { json: 'yes' } },
 });
 /** a command line → { verb, args, say, json } | { error } | { help: true }: nothing was sent before this is whole */
 function parse(argv, { read = (p) => require('node:fs').readFileSync(p, 'utf8'), there = (p) => require('node:fs').existsSync(p) } = {}) {
@@ -147,6 +150,47 @@ function historyWords(r) {
   const lines = list(r.lines).map((l) => (l.kind ? `- [${min(l.at)}] (${l.kind}) ${inside(l.text)}` : `- [${min(l.at)}] ${l.user ? 'the user' : `"${l.from}"`}${l.said === 'last-words' ? ' [the last words of a turn, no report]' : l.said === 'to-user' ? ' [to the user]' : ''}: ${l.quote ? `[to the question: ${inside(l.quote)}] ` : ''}${inside(l.text)}${[l.pictures && ` [${l.pictures} picture${l.pictures === 1 ? '' : 's'}]`, l.cut && ' [cut: the whole of it stands in its chat]', l.stopped && ' [the turn was stopped]', list(l.files).length && ` [files: ${l.files.join(' · ')}]`].filter(Boolean).join('')}`));
   return [`${nameOf(x)} (${x.id})${x.archived ? ', put away' : ''}, the oldest line first:`, older, ...(lines.length ? lines : [r.more ? '  nothing on this page' : '  nothing was said there']), r.unread ? `NOT ALL OF IT: what was said in the chat itself could not be read (${WHY[r.unread] || r.unread})` : null].filter(Boolean).join('\n');
 }
+/** …and why nobody can say how much a day: the names are src/spend-room.js NOT_KNOWN */
+const PACE_UNKNOWN = Object.freeze({ out: 'it cannot serve', no_reading: 'nothing was read of it here so far: a figure comes with a turn on it', since_reset: 'how much a day is not known: a figure comes with the next turn on it', no_reset: 'how much would last is not known: what was read last names no new week', at_limit: 'at its limit',
+  not_kept: 'how much a day is not known: VibeSpace keeps no past readings of this sign-in', past_not_read: 'how much a day is not known: its past readings could not be read now, ask again in a moment', old_reading: 'how much a day is not known: nothing was read for 12 hours', young_week: 'how much a day is not known yet: its week is younger than a day',
+  not_a_day: 'how much a day is not known yet: it has been read for less than a day', little_use: 'hardly used: under 3 points in the last 24 hours', no_size: 'how much a week of these accounts holds is not known yet: VibeSpace learns that from what they use here' });
+/** what `room` answers. A point is one percent of an account's week, or of a pool's as a whole */
+function roomWords(r) {
+  const now = Date.parse(r.at), ago = (iso) => { const m = Math.max(0, Math.round((now - Date.parse(iso)) / 60e3)); return m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; }, n = (x) => (x > 0 && x < 1 ? 'under 1' : String(Math.round(x))), q = (s) => `"${s}"`;
+  const word = (x) => (x.name ? `${q(x.name)} (${x.id})` : x.unknown ? `an account that VibeSpace has no record of (${x.id})` : `${[x.program, x.plan].filter(Boolean).join(' ')}${x.on ? `, the sign-in of ${q(x.on)} itself` : x.own ? ', this computer\'s own sign-in' : ''} (${x.id})`), words = (l) => l.map(word).join(', ');
+  const rows = list(r.rows), full = rows.filter((x) => !x.yours), stands = (x) => x.state === 'gone' || x.state === 'limit', dead = full.filter(stands), stuck = [...new Set(full.flatMap((x) => list(x.stuck).map((s) => s.model || 'a model that is not known')))], top = ['paid', 'tight', 'unknown', 'wide'].map((s) => full.find((x) => x.state === s)).find(Boolean), since = top && top.state === 'tight' && list(top.weeks)[0].since;
+  // THE HEAD SAYS WHAT IS TRUE OF ALL OF IT: «no room» only where nothing serves, and «enough» only where everything does, by every week that is told: `row.state` says that each is known; whoever runs a model that is not known has another one that nobody can name
+  const open = full.filter((x) => x.state === 'wide').flatMap((x) => list(x.weeks).filter((w) => !w.shut)), just = (w) => w.known === true && w.lasts !== null && w.used - (w.stopped || 0) > w.lasts;
+  const none = full.length > 0 && dead.length === full.length, HEAD = { paid: 'USED UP, AND IT GOES ON BILLED BY USE', tight: `TIGHT${since ? ` since ${since.said}` : ''}`, unknown: 'HOW LONG IT LASTS IS NOT KNOWN NOW', wide: open.some((w) => w.once) ? 'PERHAPS TIGHT' : dead.length || stuck.length ? null : open.some(just) ? 'JUST ABOUT ENOUGH' : full.some((x) => list(x.blind).length) ? 'ENOUGH OF THE WHOLE PLAN\'S WEEK' : 'ENOUGH ROOM' };
+  const out = [[none ? (dead.every((x) => x.state === 'limit') ? 'AT ITS LIMIT FOR SOME HOURS' : 'NO ROOM') : dead.length ? `${dead.length} OF ${full.length} ACCOUNTS CANNOT SERVE` : null, stuck.length ? `NO ROOM FOR ${stuck.join(', ')}` : null, top ? HEAD[top.state] : null, r.decides ? (r.decides.you ? 'you decide' : `${q(r.decides.name)} decides`) : 'nobody leads this team now'].filter(Boolean).join(' · ')];
+  const left = (w) => ('had' in w ? `a new week began and nothing was read of it since (before it ${n(w.had)} points left, read ${ago(w.read)})` : w.left === null ? 'what is left is not known' : `${n(w.left)} points left${w.limit ? `, at its limit since ${w.limit.said}` : ''}`);
+  const goes = (w) => { const by = Math.round(w.whole) - Math.round(w.stopped || 0) - Math.round(w.lasts); return Math.max(1, by > 0 && Math.abs(by - w.must) <= 1 ? by : Math.round(w.must)); };   // (the difference of the figures that stand before it, where that is it)
+  const pace = (w) => (w.known !== true ? PACE_UNKNOWN[w.known] || 'how much a day is not known' : [`used a day about ${n(w.used)}${w.tight && Math.round(w.whole) > Math.round(w.used) ? `, ${n(w.whole)} with its busiest hour` : ''}${w.stopped ? `, about ${n(w.stopped)} of it by those who are stopped now` : ''}`, `would last ${w.lasts === null || w.lasts >= 100 ? 'more than 100' : `about ${n(w.lasts)}`}`, w.tight ? `about ${goes(w)} a day must go` : w.once ? 'too much by the last reading alone: look again after the next one' : just(w) ? 'just about enough' : w.stopped ? 'enough now' : 'enough'].join(' · '));
+  const beside = (m) => [m.asks && 'a question to the user is open', m.goesOn && 'goes on by itself', m.user && `the user began its last turn ${ago(m.user)}`, m.stopped && 'stopped'].filter(Boolean).map((t) => `, ${t}`).join('');
+  for (const x of rows) {
+    if (x.yours) { out.push(`  ${x.serves === null ? 'whether the account you run on can serve is not known: nothing was read of it' : `the account you run on ${x.serves ? `can serve${x.paid ? ', billed by use: its own week is used up' : ''}` : x.model ? `cannot serve your model${x.until ? ` until ${x.until.said}` : ' now'}` : x.until ? `is at its limit until ${x.until.said}` : 'cannot serve now'}`}`); continue; }
+    const [w, ...more] = list(x.weeks), add = (t) => out.push(`     ${t}`), ends = stands(x) || x.state === 'paid', alone = !x.pool && list(x.out)[0], names = [...list(x.members).map((m) => `${m.you ? 'you' : q(m.name)}${beside(m)}`), x.others && `${x.others} more of the team`].filter(Boolean).join(' · ');
+    if (x.state === 'by_use') { out.push(`  ${word(x)}: billed by use, it has no week that runs out · ${names}`); continue; }
+    out.push(`  ${word(x)}${x.pool ? `, a pool: ${x.serve} of ${x.accounts} accounts can serve` : ''}: ${[alone ? `cannot serve: ${alone.why}` : ends ? `cannot serve${x.state === 'paid' ? ' by its own weeks' : ''}${x.until ? ` until ${x.until.said}` : ''}` : null, ...(alone ? [] : [w ? `${left(w)}${w.model ? ` of ${w.model}'s own week` : ''}${w.new ? `, ${x.pool ? 'the next new week' : 'new week'} ${w.new.said}` : w.known === 'no_reset' ? ', when its new week begins is not known' : ''}` : 'nothing was read of its week', w && w.read && !('had' in w) ? `${x.pool ? 'the oldest reading' : 'read'} ${ago(w.read)}` : null])].filter(Boolean).join(' · ')}`);
+    if (ends) { add(`on it now: ${names}`); if (x.state === 'limit' && list(x.weeks).some((o) => o.tight)) add('its week is tight too: ask again once it serves'); } else if (w) add(pace(w)); if (x.heldUnread) add('a usage reading of it could not be read');
+    const by = list(x.by), unit = x.parts ? ' %' : ''; if (!ends && x.by === null) add('who used it could not be read now: ask again in a moment'); if (w && w.stoppedIn) add('whoever is stopped is still counted in it');
+    if (x.parts && by.length) add('how much a week of it holds is not known yet, so this is the part of what was used here:');
+    if (by.some((m) => !m.you)) add(by.filter((m) => !m.you).map((m) => `${q(m.name)} ${n(m.n)}${unit}${beside(m)}`).join(' · ')); else if (!ends) add(`on it: ${names}`); const mine = by.find((m) => m.you);
+    const rest = [mine && `you ${n(mine.n)}${unit}`, x.team && `the rest of the team ${n(x.team)}${unit}`, x.here && `other conversations here ${n(x.here)}${unit}`, x.elsewhere >= 1 && `used elsewhere at least about ${n(x.elsewhere)}`].filter(Boolean); if (rest.length) add(rest.join(' · '));
+    if (x.also) add(`it is in ${word(x.also)} too: the same points, so what goes in one row goes in the other`);
+    if (!ends) for (const o of more) add(`${o.model ? `${o.model}'s own week` : 'the whole plan\'s week'}: ${left(o)}${o.shut ? '' : o.known !== true ? `${'had' in o || !o.read ? '' : `, read ${ago(o.read)}`}: ${pace(o)}` : !o.tight && !o.once ? (just(o) ? ', just about enough' : ', enough') : `${o.tight ? ', tight' : ''}: ${pace(o)}`}${o.on ? ` · for ${o.on} of yours` : ''}`);
+    for (const s of list(x.stuck)) add(`nothing in it can serve ${s.model || 'a model that is not known'}${s.until ? ` until ${s.until.said}` : ''}${list(s.on).length ? `: ${s.on.map((m) => (m === 'you' ? m : q(m))).join(', ')}` : ''}`);
+    if (list(x.blind).length) add(`which model they run is not known, so only the whole plan's week is told for them: ${x.blind.map((m) => (m === 'you' ? m : q(m))).join(', ')}`);
+    if (x.pool) for (const o of list(x.out)) add(`not in it: ${word(o)}, ${o.why}`); const at = w || {};
+    for (const o of list(at.old)) add('had' in o ? `counted as full: ${word(o)}, a new week began there and nothing was read of it since (before it ${n(o.had)} points left, read ${ago(o.read)})` : `last read ${ago(o.read)}: ${word(o)}`);
+    if (at.undated) add(`when their new week begins is not known, and is taken as late as it can be: ${words(at.undated)}`); if (at.counted) add(`counted like the smallest of the others, for too little of it was used here to know its size: ${words(at.counted)}`); if (at.unread) add(`not counted, ${at.model ? `${at.model}'s own week` : 'nothing'} was ${at.model ? 'not ' : ''}read ${at.model ? 'there' : 'of it'}: ${words(at.unread)}`);
+    if (x.after && (ends ? x.after.how !== 'waits' || x.until : w && w.tight)) add(`${ends ? 'now' : 'once it is used up'} ${{ extra: `it goes on with the extra use of ${word(x.after)}, billed by its maker`, by_use: `it goes on with ${word(x.after)}, billed by use`, asks: `the user is asked whether it goes on with ${word(x.after)}, billed by use`, waits: ends ? 'it waits until then' : 'it waits for a new week' }[x.after.how]}`);
+    if (x.away) add(`usage of these machines does not arrive now: ${x.away.map(q).join(', ')}`);
+  }
+  if (!rows.length) out.push('  nobody of the team runs now'); if (list(r.unpaid).length) out.push(`  on which account they run cannot be told now: ${r.unpaid.map(q).join(', ')}`);
+  if ((dead.some((x) => x.state === 'gone') || stuck.length || (top && ['paid', 'tight'].includes(top.state))) && r.decides && r.decides.you) out.push('what you can do: vibespace-docs team, "What is left in the accounts". More room is the user\'s to give: vibespace-ask "…"');
+  return out.join('\n');
+}
 /** what became of the first task: the answer of the message door, in one line */
 function sayWords(r) {
   const why = list(r.refused).map((x) => x.reason).filter(Boolean).join('; ');
@@ -159,10 +203,10 @@ function sayWords(r) {
 /** THE WHOLE RUN. `call(method, route, body, opts)` → { ok, data } | { ok: false, unanswered } ; → the exit code */
 async function run(argv, { call, out, err, read, there }) {
   const c = parse(argv, { ...(read ? { read } : {}), ...(there ? { there } : {}) }); if (c.help) { out(USAGE); return argv.length ? 0 : 1; } if (c.error) { err(`${TOOL}: ${c.error}; nothing was sent\n${USAGE}`); return 2; }
-  const slow = ['open', 'resume', 'stop', 'archive'].includes(c.verb), r = await call('POST', `/api/agent/team/${c.verb}`, c.args, slow ? { cls: 'wake' } : ['history', 'uses'].includes(c.verb) ? { cls: 'read', ms: 30000 } : {});
-  if (r.unanswered) { err(`${TOOL}: the hub did not answer (${r.unanswered}); ${['show', 'history', 'uses'].includes(c.verb) ? 'ask again' : c.verb === 'report' ? 'whether it was said is not known: look with vibespace-msg read <the group> before you say it again' : 'whether it was done is not known: look with vibespace-team show before you ask again'}`); return r.expired ? 124 : 3; }
+  const slow = ['open', 'resume', 'stop', 'archive'].includes(c.verb), r = await call('POST', `/api/agent/team/${c.verb}`, c.args, slow ? { cls: 'wake' } : ['history', 'uses', 'room'].includes(c.verb) ? { cls: 'read', ms: 30000 } : {});
+  if (r.unanswered) { err(`${TOOL}: the hub did not answer (${r.unanswered}); ${['show', 'history', 'uses', 'room'].includes(c.verb) ? 'ask again' : c.verb === 'report' ? 'whether it was said is not known: look with vibespace-msg read <the group> before you say it again' : 'whether it was done is not known: look with vibespace-team show before you ask again'}`); return r.expired ? 124 : 3; }
   const d = r.data || {}; if (!d.ok) { err(`${TOOL}: refused [${d.code || 'failed'}]: ${d.error || 'no reason was given'}${d.did ? `\n  done before that: ${Object.entries(d.did).map(([k, v]) => `${k} ${v}`).join('; ')}` : ''}`); return 1; }
-  if (['show', 'history', 'uses'].includes(c.verb)) { out(c.json ? JSON.stringify(d, null, 2) : { show: showWords, history: historyWords, uses: useWords }[c.verb](d)); return 0; }
+  if (['show', 'history', 'uses', 'room'].includes(c.verb)) { out(c.json ? JSON.stringify(d, null, 2) : { show: showWords, history: historyWords, uses: useWords, room: roomWords }[c.verb](d)); return 0; }
   out(doneWords[c.verb](d)); if (d.notOnDisk) out('  it stands, and is not on the disk yet: VibeSpace writes it by itself');
   if (c.verb !== 'open') return 0;
   if (c.say === null) { out(`  it waits for its first task: vibespace-msg send ${d.sessionKey ? idOf(d.sessionKey) : `"${d.name}"`} "…" --wake`); return 0; }
@@ -187,4 +231,4 @@ if (require.main === module) {
   };
   run(process.argv.slice(2), { call, out: (t) => console.log(t), err: (t) => console.error(t) }).then((code) => process.exit(code), (e) => { console.error(`${TOOL}: ${(e && e.message) || e}`); process.exit(1); });
 }
-module.exports = { parse, run, showWords, useWords, historyWords, sayWords, VERBS, USAGE };
+module.exports = { parse, run, showWords, useWords, historyWords, roomWords, sayWords, VERBS, USAGE };

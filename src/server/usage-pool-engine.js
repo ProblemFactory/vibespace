@@ -1913,6 +1913,14 @@ app.locals.usageIdentityAccountIds = usageIdentityAccountIds;
 app.locals.memberServeLapsed = memberServeLapsed; // the ⟳ route: a lapsed member skips the token ladder; a verified panel is evidence
 app.locals.reanchorLapsedMember = reanchorLapsedMember; // the panel's renewal rung (verify r1 ③)
 app.locals.liftHeldWindow = liftHeldWindow; // B-6a92 r5: a held row's own ⟳ read is its door
+// WHAT `vibespace-team room` READS OF THE ACCOUNTS (src/server/spend-room-read.js): what the hub keeps, and nothing that asks a maker. Its files are read in the pools' own lane, off the loop
+/** the accounts of a pool, or one alone → [{ id, why?: what keeps it from serving that no reset heals }] */
+const roomRosterOf = (scope) => { if (isPoolId(scope)) return evaluationRoster(scope)(); const why = accounts.placeWallOf(scope) || (signInStillRefused(scope) ? { code: 'signin-refused' } : memberServeLapsed(scope) ? { code: 'lapsed' } : null); return [{ id: scope, ...(why ? { why } : {}) }]; };
+/** WHAT FOLLOWS ONCE NOTHING OF IT CAN SERVE, by the pool's own settings → { how: 'extra' (an account whose extra use its maker bills), id } | { how: 'by_use', id } a provider that stands in | { how: 'asks', id } the person is asked for that one | { how: 'waits' }; null: no pool */
+const roomAfterOf = (scope) => { const a = isPoolId(scope) ? accounts.get(scope) : null; if (!a) return null; const members = poolBillingOf(a) === 'never' ? [] : accounts.poolMembers(scope) || [], bills = [creditsMemberIds(members), overageInUseIds(members)], extra = members.find((m) => bills.some((s) => s && s.has(m.id))); if (extra) return { how: 'extra', id: extra.id }; const pv = fallbackRows(a)[0]; return pv ? { how: poolCrossProvider(a) === 'allow' ? 'by_use' : 'asks', id: pv.id } : { how: 'waits' }; };
+app.locals.roomSeams = { ahead: (fn) => poolReads.ahead(fn), verdictFor: quotaVerdictFor, rosterOf: roomRosterOf, afterOf: roomAfterOf, labelOf: usageReadingLabelOf, readingOf: poolReadReading, poolOf: sessionPoolOf, usageCacheKeyFor, modelOf: sessionModelFor, anchors: usageAnchors, estimator: usageEstimator, sumsOf: (o) => usageHistory.aggregateAsync(o),
+  /** the machines that ran one of these accounts lately and whose usage does not arrive now, by their names */
+  darkOf: (ids) => darkSources().filter((d) => [...usageHistory.hostAccountsIn([d.host], Date.now() - 7 * 86400e3, Date.now()).accts].some((a) => ids.includes(a))).map((d) => usageReadingLabelOf('host-' + d.host)) };
 app.locals.noteMemberServeFailure = (id, info) => noteMemberServeFailure(id, info, { source: 'a usage check' }); // the panel probe's failed answer (usage-routes refreshViaCliPanel)
 // THE LONG-LIVED TOKEN'S IDENTITY POST-CHECK (lane oat-identity-postcheck, B-3102 (b)): ONE orchestrator over the PURE
 // verdict (src/oat-identity-model.js), handed each claude reading's SLOT + window by the producer below — read-only

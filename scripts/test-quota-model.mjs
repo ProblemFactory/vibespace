@@ -449,6 +449,8 @@ console.log('\n⑨ backend shape detection is by FIELDS, never by key name');
       // accessor") rather than assumed here.
       ['src/account-pool-auto.js', ['view-only', 'bucketRemaining/weeklyDeadline call bucketCounts, so no empty window can become a constraint or a deadline — but they read the projected view, so ⑯c drives the projection`s own invariant']],
       ['src/usage-anchors.js', ['migrated', 'an empty bucket anchors as no-bucket, like the fabricated status:unknown one']],
+      ['src/spend-room.js', ['migrated', 'the room of a team\'s accounts: the past readings\' weekly figures alone, a week with no reset or no figure left out — it reads, and writes none']],
+      ['src/server/spend-room-read.js', ['migrated', 'the standing weeks through applicableLimits + windowStatesSpend (a week that has not begun has no reset); the learned rate\'s key names a bucket, none is read']],
       ['src/usage-predict.js', ['migrated', 'gateEstimate only DROPS an estimated bucket by its lane\'s verdict (usage-predict) — it never writes, invents or re-reads a bucket']],
       ['src/harnesses/claude-predict.js', ['migrated', 'Claude\'s prior table names its lanes (fiveHour, sevenDay, scoped:fable) as DATA — it reads no bucket (usage-predict pick 3)']],
       ['src/usage-estimator.js', ['migrated', 'overlayCache never replaces a bucket the raw reading marks empty']],

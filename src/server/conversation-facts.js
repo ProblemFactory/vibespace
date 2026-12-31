@@ -48,7 +48,7 @@ function create({
   heldOf = () => undefined,     // session → n held in the wrapper's queue | undefined (no wrapper fact)
   asksOf = () => undefined,     // key → the open For-you asks it asked | undefined
   goalOf = () => undefined,     // session → 'active' | 'none'
-  continueOf = () => undefined, // session → {armed, resetsAt}
+  continueOf = () => undefined, // session → {armed, resetsAt, watch?: it goes on only where a reading of a new week comes, never by the clock}
   jobsOf = () => undefined,     // key → {running, schedules, nextFireAt, items} · {why} (unknown, said) · undefined
   waitingOf = () => undefined,  // session → {notices, notResumedWhy}
   handoverOf = () => undefined, // session → true | false (a hand-over to it in flight)
@@ -91,7 +91,7 @@ function create({
     const asks = own ? call(asksOf, own) : undefined;
     if (Array.isArray(asks)) r.asks = asks.length; else { r.asks = null; r.asksWhy = own ? WHY.notCollected : 'the conversation has not reported its id yet'; }
     const goal = call(goalOf, s, id); if (goal === 'active' || goal === 'none') r.goal = goal;
-    const cont = call(continueOf, s, id); if (cont && typeof cont === 'object' && typeof cont.armed === 'boolean') r.continue = { armed: cont.armed, resetsAt: cont.resetsAt || null };
+    const cont = call(continueOf, s, id); if (cont && typeof cont === 'object' && typeof cont.armed === 'boolean') r.continue = { armed: cont.armed, resetsAt: cont.resetsAt || null, ...(cont.watch ? { watch: true } : {}) };
     const jobs = own ? call(jobsOf, own) : undefined;
     if (jobs && isCount(jobs.running) && isCount(jobs.schedules)) r.jobs = { running: jobs.running, schedules: jobs.schedules, nextFireAt: jobs.nextFireAt || null, items: Array.isArray(jobs.items) ? jobs.items : null };
     else if (jobs && typeof jobs.why === 'string' && jobs.why) { r.jobs = null; r.jobsWhy = jobs.why; }
@@ -272,7 +272,7 @@ function sourcesFrom({ hosts = null, getJobs = () => null, userTodos = null, per
     },
     asksOf: (key) => { if (!userTodos) return undefined; if (typeof userTodos.isHeldUnread === 'function' && userTodos.isHeldUnread()) return undefined; /* B-44f3: For you held unread — its asks are UNKNOWN, never «none» */ const all = userTodos.forSession([key]); return Array.isArray(all) ? all.filter((i) => i && i.by === 'agent' && i.kind !== 'notice' && i.kind !== 'page' && !onScreen(i)) /* row B-1c52: that one is VibeSpace's own reminder: the conversation asked nothing by it */ : undefined; },
     goalOf: (s) => { if (!s) return undefined; if (!s._goal) return 'none'; const st = String(s._goalStatus || '').toLowerCase(); return st === 'complete' ? 'none' : st ? 'active' : undefined; },
-    continueOf: (s, id) => { const ar = autoResume(); if (!ar || typeof ar.statusFor !== 'function') return undefined; const st = ar.statusFor(id); return st ? { armed: !!st.armed, resetsAt: st.resetsAt || null } : undefined; },
+    continueOf: (s, id) => { const ar = autoResume(); if (!ar || typeof ar.statusFor !== 'function') return undefined; const st = ar.statusFor(id); return st ? { armed: !!st.armed, resetsAt: st.resetsAt || null, ...(st.watch ? { watch: true } : {}) } : undefined; },
     jobsOf: (key) => { const by = jobsIndex(); if (!by) return undefined; if (by.held) return { why: 'the job records cannot be read right now — which jobs are running is unknown' }; /* B-f276 (r3230's table): jobs.json held, never «0 jobs» */ if (by.ownerless) return { why: `${by.ownerless} job${by.ownerless === 1 ? '' : 's'} recovered from the store with no owner — whose they are is unknown` }; return by.get(cidOfKey(key)) || { running: 0, schedules: 0, nextFireAt: null, items: [] }; },
     handoverOf: (s) => { if (liveForkPending(s)) return false; /* a hand-over goes by a conversation's id: a waiting fork has none */ const cid = idOf(s); const sv = stashView(), dv = deliver(); if (!cid || !sv || typeof sv.inFlight !== 'function') return undefined; return !!(sv.inFlight(cid) || (dv && typeof dv.handoverArmed === 'function' && dv.handoverArmed(cid))); },
     browserOf: (s, id) => {
