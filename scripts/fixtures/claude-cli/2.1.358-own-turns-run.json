@@ -1,0 +1,384 @@
+{
+ "_note": "RECORDED from made-up scenes against a stand-in service (scripts/stream-scenes.mjs), the stream alone, by the functions of scripts/claude-cli-kinds.mjs — names only, never edited by hand.",
+ "cli": "2.1.358",
+ "played": [
+  "goal-cleared",
+  "goal-cut",
+  "goal-cut-cleared",
+  "goal-held",
+  "goal-met",
+  "goal-not-met",
+  "helper-cut",
+  "helper-held",
+  "helper-hooked",
+  "helper-rests",
+  "hook-refuses",
+  "loop",
+  "loop-cut",
+  "loop-held",
+  "timer-busy",
+  "timer-cut",
+  "timer-cut-hooked",
+  "timer-held",
+  "timer-held-hooked",
+  "timer-rests",
+  "timer-searched"
+ ],
+ "stdout": {
+  "system/session_state_changed": {
+   "times": 86,
+   "always": [
+    "session_id",
+    "state",
+    "subtype",
+    "type",
+    "uuid",
+    "written_at"
+   ],
+   "sometimes": []
+  },
+  "command_lifecycle": {
+   "times": 109,
+   "always": [
+    "command_uuid",
+    "session_id",
+    "state",
+    "type",
+    "uuid",
+    "written_at"
+   ],
+   "sometimes": [
+    "idle",
+    "scheduled_for",
+    "wakeup_source"
+   ]
+  },
+  "system/init": {
+   "times": 48,
+   "always": [
+    "additional_directories",
+    "agents",
+    "analytics_disabled",
+    "apiKeySource",
+    "capabilities",
+    "claude_code_version",
+    "cwd",
+    "fast_mode_disabled_reason",
+    "fast_mode_state",
+    "mcp_servers",
+    "memory_paths",
+    "messaging_socket_path",
+    "model",
+    "original_cwd",
+    "output_style",
+    "per_turn_effort_active",
+    "permissionMode",
+    "plugins",
+    "product_feedback_disabled",
+    "sandbox_enabled",
+    "served_by_anthropic",
+    "session_id",
+    "skills",
+    "slash_commands",
+    "subtype",
+    "terminal_slash_commands",
+    "tools",
+    "type",
+    "ultrathink_available",
+    "ultrathink_typed_raises",
+    "uuid",
+    "view_mode",
+    "written_at"
+   ],
+   "sometimes": [
+    "user_message_uuids"
+   ]
+  },
+  "assistant": {
+   "times": 74,
+   "always": [
+    "message",
+    "parent_tool_use_id",
+    "session_id",
+    "timestamp",
+    "type",
+    "uuid"
+   ],
+   "sometimes": [
+    "agent_id",
+    "local_command_run",
+    "local_command_source",
+    "request_id",
+    "subagent_type",
+    "task_description",
+    "user_message_uuid",
+    "user_message_uuids"
+   ],
+   "blocks": [
+    "text",
+    "tool_use"
+   ]
+  },
+  "system/status": {
+   "times": 70,
+   "always": [
+    "session_id",
+    "status",
+    "subtype",
+    "type",
+    "uuid",
+    "written_at"
+   ],
+   "sometimes": [
+    "user_message_uuids"
+   ]
+  },
+  "stream_event": {
+   "times": 354,
+   "always": [
+    "api_message_id",
+    "event",
+    "parent_tool_use_id",
+    "session_id",
+    "type",
+    "uuid"
+   ],
+   "sometimes": [
+    "owed_rows",
+    "thinking_display",
+    "ttft_ms",
+    "user_message_uuid",
+    "user_message_uuids"
+   ]
+  },
+  "user": {
+   "times": 36,
+   "always": [
+    "message",
+    "parent_tool_use_id",
+    "session_id",
+    "timestamp",
+    "type",
+    "uuid"
+   ],
+   "sometimes": [
+    "goal_not_met",
+    "hook_feedback",
+    "isSynthetic",
+    "tool_result_meta",
+    "tool_use_result"
+   ],
+   "blocks": [
+    "text",
+    "tool_result"
+   ]
+  },
+  "result/success": {
+   "times": 40,
+   "always": [
+    "duration_api_ms",
+    "duration_ms",
+    "fast_mode_disabled_reason",
+    "fast_mode_state",
+    "is_error",
+    "modelUsage",
+    "model_usage_since_last_result",
+    "num_turns",
+    "permission_denials",
+    "queued_turn_count",
+    "result",
+    "result_index",
+    "safety_stops",
+    "session_id",
+    "stop_reason",
+    "subagent_stats",
+    "subtype",
+    "total_cost_usd",
+    "type",
+    "usage",
+    "uuid",
+    "written_at"
+   ],
+   "sometimes": [
+    "api_error_status",
+    "begun_message_ids",
+    "first_content_frame_ms",
+    "first_request_cache_read_input_tokens",
+    "first_request_input_tokens",
+    "local_command",
+    "origin",
+    "request_sent_wall_ms",
+    "terminal_reason",
+    "time_to_request_ms",
+    "ttft_ms",
+    "ttft_stream_ms",
+    "user_message_uuid",
+    "user_message_uuids"
+   ]
+  },
+  "control_response": {
+   "times": 11,
+   "always": [
+    "response",
+    "type"
+   ],
+   "sometimes": []
+  },
+  "system/background_tasks_changed": {
+   "times": 8,
+   "always": [
+    "session_id",
+    "subtype",
+    "tasks",
+    "type",
+    "uuid",
+    "written_at"
+   ],
+   "sometimes": []
+  },
+  "system/task_started": {
+   "times": 4,
+   "always": [
+    "description",
+    "is_backgrounded",
+    "prompt",
+    "run_id",
+    "session_id",
+    "spawn_depth",
+    "subagent_type",
+    "subtype",
+    "task_id",
+    "task_type",
+    "tool_use_id",
+    "type",
+    "uuid",
+    "written_at"
+   ],
+   "sometimes": []
+  },
+  "system/task_updated": {
+   "times": 4,
+   "always": [
+    "patch",
+    "run_id",
+    "session_id",
+    "subtype",
+    "task_id",
+    "type",
+    "uuid",
+    "written_at"
+   ],
+   "sometimes": []
+  },
+  "system/task_notification": {
+   "times": 4,
+   "always": [
+    "output_file",
+    "report_message_uuids",
+    "run_id",
+    "session_id",
+    "status",
+    "subtype",
+    "summary",
+    "summary_is_report",
+    "task_id",
+    "tool_use_id",
+    "type",
+    "usage",
+    "uuid",
+    "written_at"
+   ],
+   "sometimes": [],
+   "inside": {
+    "usage": {
+     "times": 4,
+     "always": [
+      "duration_ms",
+      "tool_uses",
+      "total_tokens"
+     ],
+     "sometimes": []
+    }
+   }
+  },
+  "result/error_during_execution": {
+   "times": 8,
+   "always": [
+    "begun_message_ids",
+    "duration_api_ms",
+    "duration_ms",
+    "errors",
+    "fast_mode_disabled_reason",
+    "fast_mode_state",
+    "is_error",
+    "modelUsage",
+    "model_usage_since_last_result",
+    "num_turns",
+    "permission_denials",
+    "queued_turn_count",
+    "result_index",
+    "safety_stops",
+    "session_id",
+    "stop_reason",
+    "subagent_stats",
+    "subtype",
+    "terminal_reason",
+    "total_cost_usd",
+    "type",
+    "usage",
+    "uuid",
+    "written_at"
+   ],
+   "sometimes": [
+    "origin"
+   ]
+  },
+  "system/hook_started": {
+   "times": 7,
+   "always": [
+    "hook_event",
+    "hook_id",
+    "hook_name",
+    "session_id",
+    "subtype",
+    "type",
+    "uuid",
+    "written_at"
+   ],
+   "sometimes": []
+  },
+  "system/hook_response": {
+   "times": 7,
+   "always": [
+    "exit_code",
+    "hook_event",
+    "hook_id",
+    "hook_name",
+    "outcome",
+    "output",
+    "session_id",
+    "stderr",
+    "stdout",
+    "subtype",
+    "type",
+    "uuid",
+    "written_at"
+   ],
+   "sometimes": []
+  },
+  "system/notification": {
+   "times": 1,
+   "always": [
+    "key",
+    "priority",
+    "session_id",
+    "subtype",
+    "text",
+    "type",
+    "uuid",
+    "written_at"
+   ],
+   "sometimes": []
+  }
+ }
+}

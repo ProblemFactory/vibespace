@@ -684,6 +684,10 @@ const FIELDS_RUN_358 = Object.freeze({
     'request.auto_mode_offered': RUN_358('on a permission request, by its bare name alone; what it means is not known (it is not in 2.1.335\'s source) — the permission card is made from the tool, its input and the suggestions'),
     'request.server_policy_ask_only': RUN_358('on a permission request; 2.1.335\'s source: true = nothing but the default prompt asked for a person on this call, for a host that answers such a request by itself — VibeSpace answers none by it'),
   },
+  // (a second run, 21 scenes of what the program starts by itself: 2.1.358-own-turns-run.json. The two names it has beyond the row of `claude:stream:user`, `goal_not_met` and `hook_feedback`, stand in no table: a user record is judged by its blocks)
+  'claude:stream:system/status': {
+    user_message_uuids: RUN_358('beside «requesting»: the messages this request answers, by the ids they were sent with, as init names them; absent on a turn the program began by itself — the spinner reads the status'),
+  },
   'claude:stream:system/task_notification': {
     report_message_uuids: RUN_358('by its name: the messages that hold the helper\'s report — the task card reads status and the summary'),
   },

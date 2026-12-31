@@ -1855,7 +1855,8 @@ console.log('§4f the build a RECORDED RUN made known (2.1.358): every kind and 
   const cases = new Set([...route.matchAll(/case '([a-z_-]+)':/g)].map((m) => m[1]));
   const run = JSON.parse(read('scripts/fixtures/claude-cli/2.1.358-kinds-run.json'));
   /** PURE: every name of a recorded run that this table (or the lists) does not hold — kinds, fields, members of a judged object, block types */
-  const judgeRun = (Rx, types) => ['stdout', 'transcript'].flatMap((road) => Object.entries(run[road]).flatMap(([kind, row]) => {
+  const own = JSON.parse(read('scripts/fixtures/claude-cli/2.1.358-own-turns-run.json'));   // …and of a second one, 21 scenes of what the program starts by itself: the stream alone
+  const judgeRun = (Rx, types, runs = [run, own]) => [...new Set(runs.flatMap((one) => ['stdout', 'transcript'].flatMap((road) => Object.entries(one[road] || {}).flatMap(([kind, row]) => {
     const carrier = road === 'stdout' ? 'stream' : 'transcript', [type, sub] = kind.split('/'), out = [];
     if (type === 'system' ? !HANDLED.has(sub) && !IGN.has(sub) && !(sub in Rx.DECLARED_UPSTREAM_UNSEEN.system) : !cases.has(type) && !types.has(type) && !(type in Rx.DECLARED_UPSTREAM_UNSEEN.types)) out.push('UNLISTED ' + road + ' ' + kind);
     const key = 'claude:' + carrier + ':' + (type === 'system' ? kind : type), spec = Rx.SHAPES[key];
@@ -1865,11 +1866,12 @@ console.log('§4f the build a RECORDED RUN made known (2.1.358): every kind and 
     for (const f of names(row)) if (f !== 'type' && f !== 'subtype' && !Rx.ENVELOPES['claude:' + carrier].has(f) && !Rx.isOurs(f) && !spec.known.has(f) && !spec.ignored.has(f)) out.push('UNDECLARED ' + key + '.' + f);
     for (const [at, r] of Object.entries(row.inside || {})) { const s = at.split('.').reduce((x, k) => x && x.nested[k], spec); if (s) for (const f of names(r)) if (!s.known.has(f) && !s.ignored.has(f)) out.push('UNDECLARED ' + key + '.' + at + '.' + f); }
     return out;
-  })).sort();
+  }))))].sort();
   const every = (o) => (Array.isArray(o) ? o.flatMap(every) : o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => [k, ...every(v)]) : typeof o === 'string' ? [o] : []);
   const words58 = [...every(run.stdout), ...every(run.transcript)];
   ok(`the recorded run: ${Object.keys(run.stdout).length} kinds on the stream and ${Object.keys(run.transcript).length} in the transcript, NAMES ONLY (no value, no path, no address), the build and the scenes said`,
     run.cli === '2.1.358' && Object.keys(run).join() === '_note,cli,played,notPlayed,stdout,transcript' && Object.keys(run.stdout).length === 17 && Object.keys(run.transcript).length >= 30 && run.played.length === 19 && words58.length > 500 && words58.every((w) => /^[A-Za-z_][A-Za-z0-9_./-]{0,99}$/.test(w)) && run.played.every((s) => /^[A-Za-z ]+$/.test(s)), [...words58.filter((w) => !/^[A-Za-z_][A-Za-z0-9_./-]{0,99}$/.test(w)), ...run.played.filter((s) => !/^[A-Za-z ]+$/.test(s))]);
+  const wordsOwn = every(own.stdout); ok(`the second run: ${Object.keys(own.stdout).length} kinds on the stream, ${own.played.length} scenes, names only`, own.cli === run.cli && Object.keys(own).join() === '_note,cli,played,stdout' && own.played.length === 21 && own.played.every((x) => /^[a-z-]+$/.test(x)) && wordsOwn.length > 200 && wordsOwn.every((w) => /^[A-Za-z_][A-Za-z0-9_./-]{0,99}$/.test(w)), wordsOwn.filter((w) => !/^[A-Za-z_][A-Za-z0-9_./-]{0,99}$/.test(w)));
   const clean58 = judgeRun(R, IGNT);
   ok('every kind of the run is routed or on a list, every field and block of it is declared', clean58.length === 0, clean58);
   const codes58 = R.RUN_CLI_VERSIONS['2.1.358'] || [];
@@ -1879,7 +1881,7 @@ console.log('§4f the build a RECORDED RUN made known (2.1.358): every kind and 
   const F58 = R.FIELDS_RUN_358, FN58 = Object.entries(F58).flatMap(([k, m]) => Object.keys(m).map((at) => k + '.' + at)).sort();
   const drop58 = (spec, ats) => { const own = new Set(ats.filter((a) => !a.includes('.'))), deep = ats.filter((a) => a.includes('.')).map((a) => a.split('.')); return { ...spec, ignored: new Map([...spec.ignored].filter(([f]) => !own.has(f))), nested: Object.fromEntries(Object.entries(spec.nested).map(([k, s]) => [k, { ...s, ignored: new Map([...s.ignored].filter(([f]) => !deep.some(([a, b]) => a === k && b === f))) }])) }; };
   const no58 = { ...R, SHAPES: Object.fromEntries(Object.entries(R.SHAPES).map(([k, s]) => [k, F58[k] ? drop58(s, Object.keys(F58[k])) : s])) };
-  ok(`FIELDS_RUN_358: ${FN58.length} fields, each with its reason (seen in a run, by its name) — and the CONTROL: a copy without them is red on the run's file with exactly these`, FN58.length === 5 && Object.values(F58).every((m) => Object.values(m).every((v) => /\(2\.1\.358, seen in a recorded run\)/.test(v))) && JSON.stringify(judgeRun(no58, IGNT)) === JSON.stringify(FN58.map((f) => 'UNDECLARED ' + f)), judgeRun(no58, IGNT));
+  ok(`FIELDS_RUN_358: ${FN58.length} fields, each with its reason (seen in a run, by its name) — and the CONTROL: a copy without them is red on the runs' files with exactly these`, FN58.length === 6 && Object.values(F58).every((m) => Object.values(m).every((v) => /\(2\.1\.358, seen in a recorded run\)/.test(v))) && JSON.stringify(judgeRun(no58, IGNT)) === JSON.stringify(FN58.map((f) => 'UNDECLARED ' + f)), judgeRun(no58, IGNT));
   const RK = Object.keys(R.RUN_KINDS).sort(), d335 = JSON.parse(read('scripts/fixtures/claude-cli/2.1.335.json')).transcript;
   ok('RUN_KINDS: the two kinds the run wrote that 2.1.335\'s own tables do not have — and the CONTROL: a list without them names exactly these', RK.join() === 'api-request-route,call-started' && RK.every((k) => !d335.kinds.includes(k) && !d335.beside.includes(k) && R.RUN_KINDS[k].startsWith('passed by — (2.1.358, seen in a recorded run) {')) && judgeRun(R, new Set([...IGNT].filter((k) => !RK.includes(k)))).join() === RK.map((k) => 'UNLISTED transcript ' + k).join());
   // what the person sees: nothing of it
@@ -1887,6 +1889,7 @@ console.log('§4f the build a RECORDED RUN made known (2.1.358): every kind and 
   const recs58 = [
     { type: 'api-request-route', sessionId: conv58, provider: W58, credential: W58 }, { type: 'call-started', sessionId: conv58, name: 'Bash', toolUseId: 'toolu_358', input: { command: W58 }, lastRowUuid: 'u-1', promptUuid: 'u-0' },
     { type: 'system', subtype: 'task_notification', session_id: conv58, uuid: 'u-358-t', task_id: 't-358', status: 'completed', summary: 'Done', output_file: '', report_message_uuids: [W58] },
+    { type: 'system', subtype: 'status', session_id: conv58, uuid: 'u-358-s', status: 'requesting', user_message_uuids: [W58] },
     { type: 'control_request', request_id: 'r-358', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'ls' }, tool_use_id: 'toolu_359', server_policy_ask_only: true, auto_mode_offered: true } },
     { type: 'system', subtype: 'local_command', sessionId: conv58, uuid: 'u-358-l', parentUuid: null, content: '<local-command-stdout>ok</local-command-stdout>', commandRun: { command: 'cost', args: W58 } },
     { type: 'system', subtype: 'compact_boundary', sessionId: conv58, uuid: 'u-358-c', parentUuid: null, content: 'Conversation compacted', compactMetadata: { trigger: 'manual', preTokens: 10, preCompactOrganizationsCoverStart: true } },
@@ -1897,7 +1900,7 @@ console.log('§4f the build a RECORDED RUN made known (2.1.358): every kind and 
   const rs58 = M58.write('src/record-shape.js', anchored(rsSrc, FILL58, '', 'fill-run-358'), 'no-run-358');
   const red58 = live58(require(M58.write('src/message-manager.js', anchored(anchored(mmSrc, "require('./record-shape.js')", 'require(' + JSON.stringify(rs58) + ')', 'req-358'), mmSrc.split('\n').find((l) => l.startsWith('  ...Object.keys(RUN_KINDS),')) + '\n', '', 'kinds-358'), 'mm-no-run-358')));
   ok('the REAL normalizer over the two rows and one record of each shape with its new field ⇒ no unknown-record notice, no drift card', real58.unknown === '' && real58.drift === 0, real58);
-  ok('RED CONTROL: the same records on a copy without the run\'s two rows and five fields ⇒ exactly those two notices and a drift card for each of the four shapes, naming the fields', red58.unknown === RK.join() && red58.drift === 4 && red58.fields === FN58.map((f) => f.replace(/^claude:[a-z]+:(?:system\/)?[a-z_]+\./, '')).sort().join() && M58.files.every((f) => !f.startsWith(REPO)), red58);
+  ok('RED CONTROL: the same records on a copy without the runs\' two rows and six fields ⇒ exactly those two notices and a drift card for each of the five shapes, naming the fields', red58.unknown === RK.join() && red58.drift === 5 && red58.fields === FN58.map((f) => f.replace(/^claude:[a-z]+:(?:system\/)?[a-z_]+\./, '')).sort().join() && M58.files.every((f) => !f.startsWith(REPO)), red58);
 
   // THE SCRIPT THAT READS SUCH A RUN (scripts/claude-cli-kinds.mjs): names only; it starts nothing, and says no to a person's own store
   const K = await import('./claude-cli-kinds.mjs'), at58 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-record-shape-run-'));
