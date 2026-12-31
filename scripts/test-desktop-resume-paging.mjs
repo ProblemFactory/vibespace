@@ -125,6 +125,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 //      no bug). Fat tool outputs so the rendered 50-message tail is much
 //      TALLER than the viewport: the sentinel must NOT already be intersecting
 //      at load, or the "before" state is contaminated by an ordinary fill.
+//      MANY CARDS A MEGABYTE: a long file is opened from its newest eight (src/server/short-load.js), and the control below, whose
+//      gates are out, walks back through the list all the while before its scene begins: of 1256 cards none were left above it.
 const MIN_BYTES = 36 * 1024 * 1024;
 {
   fs.mkdirSync(PROJ, { recursive: true });
@@ -143,7 +145,7 @@ const MIN_BYTES = 36 * 1024 * 1024;
     for (let b = 0; b < 4; b++) {
       const tid = `toolu_${turn}_${b}`;
       push({ type: 'assistant', message: { id: `msg_${n}`, role: 'assistant', model: 'claude-fable-5', content: [{ type: 'tool_use', id: tid, name: 'Bash', input: { command: `echo step ${turn}.${b}` } }], usage: {} }, uuid: `tu-${n++}`, timestamp: ts() });
-      push({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: tid, content: `output ${turn}.${b}\n` + FAT.repeat(16 + ((turn + b) % 5) * 70) }] }, uuid: `tr-${n++}`, timestamp: ts() });
+      push({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: tid, content: `output ${turn}.${b}\n` + FAT.repeat(6 + ((turn + b) % 5) * 5) }] }, uuid: `tr-${n++}`, timestamp: ts() });
     }
     push({ type: 'assistant', message: { id: `msg_${n}`, role: 'assistant', model: 'claude-fable-5', content: [{ type: 'text', text: `turn ${turn} done.` }], usage: { input_tokens: 10, output_tokens: 5 } }, uuid: `af-${n++}`, timestamp: ts() });
     turn++;
@@ -1055,7 +1057,7 @@ check('NEGATIVE CONTROL: …and the rendered window MOVES with zero user input',
 check('NEGATIVE CONTROL: the sentinel probe pages through the gap door',
   gateOf(bad?.ok) && (verdictOf(bad.probeTraces.includes('extendTop:done')) || verdictOf(bad.probeTraces.includes('gapUp:done'))), JSON.stringify(bad?.probeTraces));
 check('NEGATIVE CONTROL: …and the re-tail-gap injection strands the window (unpinned / away from the tail)',
-  gateOf(bad?.ok) && (bad.retail.pinned === false || bad.retail.fromBottom > 8), JSON.stringify(bad?.retail).slice(0, 500));
+  gateOf(bad?.ok) && (bad.retail.pinned === false || bad.retail.fromBottom > 8), JSON.stringify(bad?.retail || null).slice(0, 500));
 
 // THE REAL HOME IS UNTOUCHED (see test-chat-paging.mjs §5 for the rule).
 {

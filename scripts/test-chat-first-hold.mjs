@@ -905,7 +905,9 @@ const ZOOM_SCENE = `(async () => {
   if (v._gapSettleRO) v._stopGapSettle('leg: the zoom units');
   await painted();
   const mid = () => { const lr = list.getBoundingClientRect(); return lr.top + lr.height / 2; };
-  const rowBelow = (px) => { const st = list.scrollTop; for (const c of list.children) { const cl = c.classList; if (cl && cl.contains('chat-msg') && !cl.contains('chat-run-header') && c.offsetParent !== null && c.offsetHeight >= 20 && c.offsetTop > st + px) return c; } return null; };
+  // …and with half a view of cards under it: a row at the list's very end cannot be brought to the middle
+  const room = (c) => list.scrollHeight - c.offsetTop > list.clientHeight / 2 + 40;
+  const rowBelow = (px) => { const st = list.scrollTop; for (const c of list.children) { const cl = c.classList; if (cl && cl.contains('chat-msg') && !cl.contains('chat-run-header') && c.offsetParent !== null && c.offsetHeight >= 20 && c.offsetTop > st + px) return room(c) ? c : null; } return null; };
   // the reveal's row ABOVE the view when none stands 1800 px below it (the red-first 58d2f3522 at chat font 16 and UI 125 %: after the
   // jump's 1900 px the window held no row that far below — the scene did not form); the last row ending above (view top − px)
   const rowAbove = (px) => { const st = list.scrollTop; let pick = null; for (const c of list.children) { const cl = c.classList; if (cl && cl.contains('chat-msg') && !cl.contains('chat-run-header') && c.offsetParent !== null && c.offsetHeight >= 20 && c.offsetTop + c.offsetHeight < st - px) pick = c; } return pick; };
@@ -926,7 +928,7 @@ const ZOOM_SCENE = `(async () => {
       { const fl = s._flashEl; if (!fl || !fl.isConnected || fl.style.display === 'none') out.flashWhy = !fl || !fl.isConnected ? 'no flash drawn' : 'the flash hidden';
         else { const f = fl.getBoundingClientRect(), h = rg.getBoundingClientRect(); out.flashD = Math.round(Math.max(Math.abs((f.left + f.width / 2) - (h.left + h.width / 2)), Math.abs((f.top + f.height / 2) - (h.top + h.height / 2))));
           out.flashFit = f.left <= h.left + 1 && f.right >= h.right - 1 && f.top <= h.top + 1 && f.bottom >= h.bottom - 1; } }
-      await new Promise((r) => setTimeout(r, 900)); await painted(); out.revealEnd = Math.round(rg.getBoundingClientRect().top - mid()); } }
+      await new Promise((r) => setTimeout(r, 900)); await painted(); out.revealEnd = Math.round(rg.getBoundingClientRect().top - mid()); out.revealUnder = Math.round(list.scrollHeight - list.clientHeight - list.scrollTop); } }
   // (e) A REVEAL ACROSS A NESTED BOX (主开发 r5808 A, the search's horizontal axis): a code line in an assistant's row in the view (a hook's
   //     message wraps every pre, chat.css: under folded pages it was the first row met at UI 80 %, and the line overflowed nothing, r17688) — the
   //     product's own tool-card box (.chat-tool-use pre: one line, no wrap, overflow auto) planted at the row's end — and the hit
