@@ -250,6 +250,7 @@ const forAWhile = async (H, grown = false) => {
   Object.assign(r, { said: G.historyNotLoaded || null, name: typeof G.inList === 'string' ? G.inList.replace(String(ino), 'its-file') : null, mark: typeof G.residentMark, total: G.totalCount, want: T.length, drawn: same(faces(G.messages), T.slice(-G.messages.length)) });
   const page = async () => { const d = await H.get('m', w, { offset: 0, limit: 20, ...q }); return [...told(d), same(faces(d.messages || []).map((c) => c.replace(/^\S*?:/, '')), T.slice(0, 20).map((c) => c.replace(/^\S*?:/, '')))]; };
   r.away = [await page(), told(await H.get('m', w, { turnmap: 1, ...q }))];
+  const loaded = { in: `${ino}.${byte}.s` }; r.theirs = [told(await H.get('m', w, { offset: 0, limit: 20, ...loaded }))[0], told(await H.get('m', w, { turnmap: 1, ...loaded }))[0]];   // …and one whose program ended asks by the name of the loaded list it was drawn from
   X.standIn = null; for (const t = performance.now(); (r.back = await page())[0] === 'transcript_reader_restarting' && performance.now() - t < 5000;) await new Promise((res) => setTimeout(res, 40));
   end(w, F, G);
   return r;
@@ -265,6 +266,8 @@ const forAWhile = async (H, grown = false) => {
   const was = await red('as-it-was', { [WS]: [GOES, NAMELESS] }, forAWhile), other = await red('kept-with-no-name', { [WS]: [NAMELESS] }, (H) => forAWhile(H, true));
   ok(!was.threw && was.said === NOT && was.name === null && was.back[0] === null && was.back[1] === 20 && was.back[2] > was.total && was.back[3] === false, 'RED (as it was): «not loaded», no name, and the file read again its page by position is one of the whole tail\'s, without a word', was);
   ok(!other.threw && other.name === null && other.back[0] === null && other.back[3] === false, 'RED (the kept copy says no name): the same, of a file that grew', other);
+  const moved = await red('kept-is-another', { 'src/transcript-service.js': [['const name = r.inList && !v.notLoaded ?', 'const name = r.inList ?']] }, (H) => forAWhile(H, true));
+  ok(J(h.theirs) === J([NOT, NOT]) && J(g.theirs) === '[null,null]' && !moved.threw && J(moved.theirs) === '["resident-moved","resident-moved"]', 'a window drawn from a loaded list asks while the kept copy alone can be had: «not loaded», so it keeps its cards and asks again; RED (a kept copy taken for another list): it is drawn anew over that copy, and its reader thrown to the end', { theirs: h.theirs, red: moved.theirs });
   const lost = await red('refused-is-not-loaded', { [WS]: [GOES] }, forAWhile);
   ok(!lost.threw && lost.said === NOT && lost.back[0] === 'resident-moved', 'RED (the part let go for a read that was refused): a window that had its cards is told they are not loaded, and is drawn a third time', lost);
   const SEAM = mod('src/history-seam.js'), at = { ino: 5, byte: 70, short: true }, kept = { ...at, kept: true };

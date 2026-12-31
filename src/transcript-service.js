@@ -1076,7 +1076,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   // A window that a Resume opened, and one whose program ended, ask of a conversation whose list the hub does not hold, or holds as another page's attach loaded it. Read whole in one place and from its newest part in the
   // other, the same position is a card thousands of cards away, and it was laid above the window's own without a word. Judged in the step that slices the list, on the list that answers
   const startOf = (v) => (v.session && v.session._normalizer === v.mm ? v.session._residentStart : v.start) || null;
-  const otherList = (r, v) => { const name = r.inList ? SEAM.nameIn(SEAM.listName(startOf(v))) : null; return !!name && name.at !== r.inList.at; };
+  // …A HISTORY THAT IS NOT LOADED IS NO OTHER LIST: what answers is a kept copy, or nothing, until the file is read again, and the answer says so. The window keeps its cards and asks again (「审查」, 12-31)
+  const otherList = (r, v) => { const name = r.inList && !v.notLoaded ? SEAM.nameIn(SEAM.listName(startOf(v))) : null; return !!name && name.at !== r.inList.at; };
   const named = (r, v) => { const name = r.names && !r.host ? SEAM.listName(startOf(v)) : null; return name ? { inList: name } : {}; };
   // ── AN ASK BY POSITION, WHERE THE LIST BEGINS AT A FLOOR (E8 cut (ii), unit 11; 主开发 r16307) ⇒ kb-file-structure «A FLOOR» ──
   // Judged on the list `view()` handed on, in the step that slices it: a floor may rise in any wait before. ONE WINDOW, ONE NUMBERING: what the list holds
