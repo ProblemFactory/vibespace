@@ -299,7 +299,8 @@ await (async () => {
   const f1 = await fitted(L1, 'd1');
   // lane browser-resume C: the TAB ROW (between the strip and the bar) shows whenever the browser has tabs — its height comes off
   // the pane's (2.369.199 integration: 856 px measured beside the ~29 px row); the bound is on the pane plus that row
-  const tabRowH = await L1(`const r = L.el().querySelector('.browser-live-tabrow'); return r && getComputedStyle(r).display !== 'none' ? Math.round(r.getBoundingClientRect().height) : 0;`);
+  const TAB_ROW_H = `const r = L.el().querySelector('.browser-live-tabrow'); return r && getComputedStyle(r).display !== 'none' ? Math.round(r.getBoundingClientRect().height) : 0;`;
+  const tabRowH = await L1(TAB_ROW_H);
   ok(gateOf(f1.good) && f1.last.cw >= 690 && f1.last.cw <= 710 && f1.last.ch + tabRowH >= 880 && f1.last.ch + tabRowH <= 920, `the split pane is ${f1.last && f1.last.cw}×${f1.last && f1.last.ch} (+ the tab row's ${tabRowH} px): the frame is ${f1.last && f1.last.picW}×${f1.last && f1.last.picH} and the page's own viewport ${f1.page && f1.page.w}×${f1.page && f1.page.h} (±2 px) — the picture IS the pane`, JSON.stringify(f1));
   ok(gateOf(f1.last) && gateOf(f1.last.fit) && f1.last.fit.state === 'fitted' && !f1.last.chip, 'the bridge says "fitted" for THIS pane — and a fitted page needs no chip', JSON.stringify(f1.last && f1.last.fit));
   const c1 = await census(Dk, canvasSel(s1.sessionId), 'desktop-fitted');
@@ -336,13 +337,16 @@ await (async () => {
   // so the guard's false branch IS the pre-fix code — keeps voting from the other desktop: visible stays true, no restore
   const reopenView = (noMO) => Dk.evaluate(`(() => { const sid = ${JSON.stringify(s1.sessionId)}; const L0 = [...window.app.wm.windows.values()].find((x) => x.type === 'browser-live' && x._browserLive && x._browserLive.state().sessionId === sid); const cw = [...window.app.wm.windows.values()].find((x) => x.type === 'chat' && window.app.sessions.get(x.id) && window.app.sessions.get(x.id).sessionId === sid); const syncId = L0 ? L0.id : 'win-blive-' + sid; if (L0) window.app.wm.closeWindow(L0.id); const hostId = cw._tabChain ? cw._tabChain.tabs[0] : cw.id; const MO = window.MutationObserver; if (${noMO}) window.MutationObserver = undefined; try { window.app.openBrowserLive({ sessionId: sid, syncId, intoChain: { hostId, split: true, side: 'right' } }); } finally { window.MutationObserver = MO; } return true; })()`);
   await reopenView(true);
+  // the rebuilt view's TAB ROW stands before it is left: a row that comes behind the switch moves the pane's size, the pre-fix client looks
+  // again for THAT and says hidden too, and the control has lost its scene (2.369.468: its last fit was 695 px high, 654 with the row)
+  const rowC = await until(async () => (await L1(TAB_ROW_H)) > 0, 10000, 100);
   const fc = await fitted(L1, 'd1');
   await Dk.evaluate(`window.app.desktopManager.switchTo(${JSON.stringify(deskB)})`);
   await sleep(3000);
   const visC = await L1('return { fitSent: L.state().fitSent, onScreen: L.el().querySelector(".browser-live-canvas").checkVisibility({ visibilityProperty: true }) };');
   await sleep(FIT.RESTORE_AFTER_MS + 2500);
   const pageC = vps.get('d1') && [vps.get('d1').w, vps.get('d1').h];
-  ok(gateOf(fc.good) && gateOf(visC) && gateOf(visC.fitSent) && visC.fitSent.visible === true && visC.onScreen === false && gateOf(pageC) && pageC[0] !== 1280, `CONTROL: the view built without the hider observer (the pre-fix client) keeps reporting visible:true from the other desktop (${JSON.stringify(visC)}) and the page is never restored (still ${JSON.stringify(pageC)} after ${FIT.RESTORE_AFTER_MS + 2500} ms)`, JSON.stringify({ fc: fc.good, visC, pageC }));
+  ok(gateOf(rowC) && gateOf(fc.good) && gateOf(visC) && gateOf(visC.fitSent) && visC.fitSent.visible === true && visC.onScreen === false && gateOf(pageC) && pageC[0] !== 1280, `CONTROL: the view built without the hider observer (the pre-fix client) keeps reporting visible:true from the other desktop (${JSON.stringify(visC)}) and the page is never restored (still ${JSON.stringify(pageC)} after ${FIT.RESTORE_AFTER_MS + 2500} ms)`, JSON.stringify({ rowC, fc: fc.good, last: fc.last && [fc.last.cw, fc.last.ch], visC, pageC }));
   await Dk.evaluate(`window.app.desktopManager.switchTo(${JSON.stringify(deskA)})`);
   await reopenView(false);
   const f1e = await fitted(L1, 'd1');
