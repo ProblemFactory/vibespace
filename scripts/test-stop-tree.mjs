@@ -453,6 +453,7 @@ console.log('§9 B-cac2 (batch 8): a START during a stop is remembered and done 
 // ONE real service a scene (its stop takes a moment — its own cleanup on SIGTERM: the window a second press lands in); the presses
 // run on it one after another. `press` → its answer, then a NEW live run once the stop ended (`comeback`); `settle` (the control)
 // reads the job AT THE RUN'S END instead — the release's comeback, if any, is the crash policy's timer (5 s on), never the start
+const A_MINUTE = 60000;   // what must come is waited for as long as it takes, a minute at the most: at a load of 94 the store alone took longer than the 20 s that stood here, and the service came back behind them
 const svcScene = async (Mod, tag) => {
   const dd = path.join(D, tag); fs.mkdirSync(path.join(dd, 'bin'), { recursive: true });
   fs.writeFileSync(path.join(dd, 'bin', 'job-wrapper.js'), WRAP);
@@ -467,11 +468,11 @@ const svcScene = async (Mod, tag) => {
   const job = J.jobs.get(r.job.id);
   const live = () => { const st = J._readStamp(job); return !!st && J._verifyAlive(st); };
   const keep = () => { const st = J._readStamp(job); if (st) mine.push(st, ...PI.treeOf([Number(st.pid)])); };
-  const up = await until(async () => { await J._sweep(); return live() && fs.existsSync(ready); }, 8000);
+  const up = await until(async () => { await J._sweep(); return live() && fs.existsSync(ready); }, A_MINUTE);
   keep();
   const fails = () => (job.supervise && job.supervise.consecutiveFails) || 0;
   const press = async (how, { settle = false } = {}) => {
-    await until(async () => fs.existsSync(ready), 8000); fs.rmSync(ready, { force: true });   // its trap is set: the stop's window is the trap's
+    await until(async () => fs.existsSync(ready), A_MINUTE); fs.rmSync(ready, { force: true });   // its trap is set: the stop's window is the trap's
     const first = job.runs.length, run = job.runs[first - 1];
     let answer;
     let flagAfter;
@@ -488,11 +489,11 @@ const svcScene = async (Mod, tag) => {
     }
     if (how === 'start-stop' && !settle) return { answer, flagAfter };
     if (settle) {
-      const ended = await until(async () => { await J._sweep(); return !!run.endedAt; }, 20000);
+      const ended = await until(async () => { await J._sweep(); return !!run.endedAt; }, A_MINUTE);
       await new Promise((r) => setImmediate(r)); await J._sweep();   // a start the run's end scheduled has had its turn
       return { answer, ended, flagAfter, state: job.state, newRuns: job.runs.length - first, fails: fails() };
     }
-    const comeback = await until(async () => { await J._sweep(); return job.runs.length === first + 1 && live() && fs.existsSync(ready); }, 20000);
+    const comeback = await until(async () => { await J._sweep(); return job.runs.length === first + 1 && live() && fs.existsSync(ready); }, A_MINUTE);
     keep();
     return { answer, comeback, flagAfter, newRuns: job.runs.length - first, fails: fails(), state: job.state };
   };
