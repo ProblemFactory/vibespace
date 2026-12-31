@@ -17,8 +17,8 @@ const errWord = (e) => String((e && (e.code || e.name)) || 'an error');
 
 /** `i18nKey` = the extractor's marker for a declared human-visible string */
 const i18nKey = (s) => s;
-/** what the page says to the answer */
-const SAY = Object.freeze({ folder: i18nKey('Allowed. You are not asked about this folder again.'), settings: i18nKey('Allowed. You are asked again if these settings change.'), denied: i18nKey('Not allowed. The agent is told at its next turn.') });
+/** what the page says to the answer. A press starts no turn, so the one who asked may stand still until somebody writes to it: that is said to a yes as well, for a person waits for what comes of it */
+const SAY = Object.freeze({ folder: i18nKey('Allowed. You are not asked about this folder again. The agent hears it at its next turn: write to it if it waits.'), settings: i18nKey('Allowed. You are asked again if these settings change. The agent hears it at its next turn: write to it if it waits.'), denied: i18nKey('Not allowed. The agent is told at its next turn.') });
 const TYPE = 'team-ask', FROM_NAME = 'VibeSpace teams';   // src/notification-senders.js lists it (the stash's sender prefix law)
 const SAID_NO_MS = 60 * 60 * 1000;
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });

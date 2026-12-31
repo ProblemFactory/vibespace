@@ -530,15 +530,17 @@ module.exports = {
     // names in this file of the CLI's config dir (homeEnvVar, else ~/.claude, on the machine the CLI runs on) bills every turn,
     // whatever login the CLI holds — a subscription pick sets it aside at spawn (buildSessionArgs neutralizeKeyHelper)
     keyHelper: { setting: 'apiKeyHelper', file: 'settings.json' },
-    // HOW THE MACHINE'S OWN SIGN-IN IS PAID, for whoever judges a start that names no account (row B-5418, the limits of a team): `read(file)` → what its JSON holds, null where the file is not there → 'subscription' | 'billed' | null, not known.
+    // HOW A START IS PAID, for whoever judges one before it is made (row B-5418, the limits of a team): on the machine's own sign-in, or on that of an account of VibeSpace's (`at` = its folder, where the sign-in lies then). `read(file)` → what its JSON holds, null where the file is not there
+    // → 'subscription' | 'billed' | 'beside', it bills by use too, and not by its sign-in: what stands in the person's settings of the program, or where the hub runs, pays for every start | null, not known | 'none', no sign-in is seen here (of the machine's own alone: on an account without one nothing starts, and its record's word stands).
     // In the program's own order: a token of the environment (the other key names reach no agent, src/harness-env.js), a switch that sends its turns to a cloud, on in the environment or in its settings, whatever login lies beside it, the key
     // helper, a key in its settings, the login. Behind an address of the person's own nobody here can say who pays. An account that says of itself that it bills by use does, whatever holds its login. A Mac keeps the login in the keychain: there the settings file names the account, and it is known only where the account's
-    // own field says how it is billed (the program asks that very field; how a console login stands there was not measured)
-    async ownPays(read, env = process.env) {
+    // own field says how it is billed (the program asks that very field; how a console login stands there was not measured).
+    // ON AN ACCOUNT all of that is asked as well, for the person's settings and the environment are read by the program all the same, and an account's folder says itself how it is billed. But for the key helper: a pick sets it aside (src/billing-pick.js)
+    async ownPays(read, env = process.env, at = null) {
       const { ENV_SWITCHES, switchedOff } = require('../claude-route-names.js'), dir = env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), set = (await read(path.join(dir, this.keyHelper.file))) || {}, own = set.env && typeof set.env === 'object' ? set.env : {};
-      const cloud = [env, own].some((e) => Object.entries(e).some(([k, v]) => ENV_SWITCHES.has(k.toUpperCase()) && !switchedOff(v))); if (env.ANTHROPIC_AUTH_TOKEN || cloud || set[this.keyHelper.setting] || own.ANTHROPIC_API_KEY || own.ANTHROPIC_AUTH_TOKEN) return 'billed';
-      if (env.ANTHROPIC_BASE_URL || own.ANTHROPIC_BASE_URL) return null; const login = await read(path.join(dir, '.credentials.json')), said = (await read(path.join(env.CLAUDE_CONFIG_DIR ? dir : os.homedir(), '.claude.json'))) || {}, how = String((said.oauthAccount || {}).billingType || ''); if (how === 'usage_based') return 'billed';
-      if (login && login.claudeAiOauth && login.claudeAiOauth.accessToken) return 'subscription'; return said.primaryApiKey ? 'billed' : how.includes('subscription') ? 'subscription' : null;
+      const cloud = [env, own].some((e) => Object.entries(e).some(([k, v]) => ENV_SWITCHES.has(k.toUpperCase()) && !switchedOff(v))); if (env.ANTHROPIC_AUTH_TOKEN || cloud || (!at && set[this.keyHelper.setting]) || own.ANTHROPIC_API_KEY || own.ANTHROPIC_AUTH_TOKEN) return 'beside';
+      if (env.ANTHROPIC_BASE_URL || own.ANTHROPIC_BASE_URL) return null; const said = (await read(path.join(at || (env.CLAUDE_CONFIG_DIR ? dir : os.homedir()), '.claude.json'))) || {}, how = String((said.oauthAccount || {}).billingType || ''); if (how === 'usage_based') return 'billed'; if (at) return 'subscription';
+      const login = await read(path.join(dir, '.credentials.json')); if (login && login.claudeAiOauth && login.claudeAiOauth.accessToken) return 'subscription'; return said.primaryApiKey ? 'billed' : how.includes('subscription') ? 'subscription' : said.oauthAccount ? null : 'none';
     },
     spawnForm: 'securestorage',                // accounts.resolveForSpawn: subscription (pool link / oat) or API key; spawnEnvVar relocates the secret store
     legacyGlobalKey: '__global__',             // the pre-registry harness: its machine login's usage key; its records may omit `backend`

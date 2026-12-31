@@ -69,7 +69,7 @@ const hears = (caps) => ['cli-inbox', 'rpc-queue'].includes(caps.peerDelivery);
  * @param {(key: string) => string|null} o.nameOf    an ended conversation's name
  * @param {(team: string) => Promise<object[]>} o.wider     who runs in it and does more unasked than its lead may now, or may do more: `unknown` (src/server/team-acts.js)
  * @param {(team: string) => string[]} o.picked     …and in a mode that the person picked for it by hand
- * @param {(agent: string) => Promise<string|null>} o.accountOf   what kind the account is that the settings give a new conversation of that program: 'subscription' | 'billed' | null, not known
+ * @param {(agent: string) => Promise<string|null>} o.accountOf   what kind the account is that the settings give a new conversation of that program: 'subscription' | 'billed' | 'beside' | null, not known | 'unread' | 'none' (src/server/team-acts.js accountType)
  * @param {(team: string) => Promise<string[]>} o.beside    who runs in it and asks before each step, for its lead's own check is not its program's
  * @param {(team: string) => void} o.tighten        …and is put under it
  * @param {() => boolean} o.open   may a person make a team here (src/team-record.js teamsOpen)

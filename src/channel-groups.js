@@ -170,6 +170,7 @@ const ERROR_CODES = Object.freeze([
   'self',             // an agent inviting/kicking itself
   'not-found',
   'unreachable',      // (engine) outside the actor's msg-acl reach — uniform with not-found
+  'member-stopped',   // (engine, row B-5418) a member of the caller's own team that does not run: named as that, for its team's list shows it
   'ambiguous',        // (engine) a name that matches more than one session / group — the answer carries `candidates`
   'ended',            // (engine) the addressee's conversation was archived / is gone — nothing can read it (lane pair-group-fate)
   'job-token',        // (routes) a Background Work job token may list, read and post — never create a group or change membership

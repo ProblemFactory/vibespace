@@ -198,6 +198,12 @@ function specTables() {
   return { backends: ids, chatBackends: Array.isArray(chat) ? chat : null, byBackend, effortPair };
 }
 
+/** …the same tables for whoever asks: A MEMBER OF A TEAM STARTS IN EVERY MODE THAT ITS CEILING PICKS (row B-5418; src/team-ceiling.js, which has judged it by then), one that no form offers a person too: Claude's «dontAsk», the widest under a lead that never asks */
+function tablesFor(by, spec, T) {
+  const backend = spec && spec.backend || 'claude', row = by && by.kind === 'team' && T && T.byBackend ? T.byBackend[backend] : null; if (!row) return T;
+  return { ...T, byBackend: { ...T.byBackend, [backend]: { ...row, permissionModes: [...new Set([...(row.permissionModes || []), ...require('../team-ceiling.js').handedOver(backend)])] } } };
+}
+
 /** LANE AUTOMATION-OPEN-LIMITS (the q-048 verify's M2) — what an open that names NONE would use, so a key's limits judge
  *  the EFFECTIVE open (src/server/automation-engine.js `openFacts.defaults`): the default account THIS backend bills (the
  *  store's `creds.defaultIdField`, as src/ws-create.js resolves an open with no account) and the instance's default model
@@ -293,13 +299,13 @@ function opsOver(getDeps) {
    *  handler's very first refusal carries no reqId); the sink leaves the new session's clients the moment it answers, so
    *  nothing the session prints is ever queued for it. Defined as an arrow (`= async (`) so the spend census counts its
    *  ONE call site (below, under the authorizer), never its definition. */
-  const createHeadless = async (spec, by, birthBy = null, { unattended = false, modeNamed = true, pick = null, mayFolder = false, asksEach = false } = {}) => {   // B-4373 unit C (主开发 r7362, unit B's should): the CALLER says nobody pressed — never this helper for every caller
+  const createHeadless = async (spec, by, birthBy = null, { unattended = false, modeNamed = true, pick = null, mayFolder = false, asksEach = false, judgedOn = null } = {}) => {   // B-4373 unit C (主开发 r7362, unit B's should): the CALLER says nobody pressed — never this helper for every caller
     const reqId = 'auto-' + crypto.randomBytes(6).toString('hex');
     let answer = null, settle = null;
     const answered = new Promise((res) => { settle = res; });
     const sink = {
       readyState: D().WS_OPEN === undefined ? 1 : D().WS_OPEN,
-      _actBy: SPEC.actByOf(by), _headless: true, ...(by && by.kind === 'team' ? { _ofTeam: true } : {}), _byKey: !!(by && SPEC.UNPRESSED.includes(by.kind)), ...(mayFolder ? { _mayFolder: true } : {}), ...(asksEach ? { _asksEach: true } : {}),   // 主开发 r16359: a key's run says so for its restarts (ws-create), and so does one a team opened (row B-5418)
+      _actBy: SPEC.actByOf(by), _headless: true, ...(by && by.kind === 'team' ? { _ofTeam: true } : {}), _byKey: !!(by && SPEC.UNPRESSED.includes(by.kind)), ...(mayFolder ? { _mayFolder: true } : {}), ...(asksEach ? { _asksEach: true } : {}), ...(typeof judgedOn === 'string' ? { _judgedOn: judgedOn } : {}),   // 主开发 r16359: a key's run says so for its restarts (ws-create), and so does one a team opened (row B-5418)
       send(frame) {
         if (answer) return;
         let m = null;
@@ -343,12 +349,12 @@ function opsOver(getDeps) {
   }
   /** OPEN A CONVERSATION. A ws caller: its own create, byte-identical. No ws: only an automation (a person opens from a
    *  window), its spec judged, the spend guard asked before anything spawns. */
-  async function openConversation(spec, by, { ws = null, attachedSessions = null, birthBy = null, modeNamed = true, pick = null, mayFolder = false, asksEach = false } = {}) {   // `pick` (row B-5418): the sandbox and the approval that a mode of a team's member is picked with (src/team-ceiling.js), never an argument of a verb
+  async function openConversation(spec, by, { ws = null, attachedSessions = null, birthBy = null, modeNamed = true, pick = null, mayFolder = false, asksEach = false, judgedOn = null } = {}) {   // `pick` (row B-5418): the sandbox and the approval that a mode of a team's member is picked with (src/team-ceiling.js), never an argument of a verb; nor is `judgedOn`: the account that the limits of a team were asked about ('' = the program's own sign-in), and the only one its member may start on
     if (ws) return D().handleCreate(ws, spec, attachedSessions);
     const b = SPEC.byVerdict(by);
     if (!b.ok) return b;
     if (!SPEC.UNPRESSED.includes(b.by.kind)) return refusal('needs_a_window', 'a person or an agent opens a conversation from a window (the New session dialog); this door is an automation key\'s, and a team\'s');
-    const v = SPEC.openSpecVerdict(spec, typeof D().specTables === 'function' ? D().specTables() : specTables()); // a provider may hand its own tables (the gate's fakes)
+    const v = SPEC.openSpecVerdict(spec, tablesFor(b.by, spec, typeof D().specTables === 'function' ? D().specTables() : specTables())); // a provider may hand its own tables (the gate's fakes)
     if (!v.ok) return v;
     if (typeof D().handleCreate !== 'function') return refusal('not_ready', 'the server has not wired its create path yet');
     const identity = SPEC.spendIdentityOf(b.by);
@@ -360,7 +366,7 @@ function opsOver(getDeps) {
     const g = await require('./spend-guard.js').askAtLandings(askSpend);
     if (!g || !g.ok) return refusal('spend_refused', agentSpendWords(g) || 'the spend guard refused', { bucket: (g && g.why) || 'unknown', retryAfter: (g && g.retryAfter) || 0 });
     let r;
-    try { r = await createHeadless(v.spec, b.by, birthBy, { unattended: true, modeNamed, pick, mayFolder, asksEach }); }   // B-4373 unit C (r7362): an automation key's open, or a team's — NOBODY PRESSED, named here at its caller
+    try { r = await createHeadless(v.spec, b.by, birthBy, { unattended: true, modeNamed, pick, mayFolder, asksEach, judgedOn }); }   // B-4373 unit C (r7362): an automation key's open, or a team's — NOBODY PRESSED, named here at its caller
     catch (e) { try { spendGuard.release({ hold: g.hold }); } catch { } throw e; }
     const settled = (opened) => { try { if (opened) spendGuard.note({ reason: OPEN_REASON, identity, hold: g.hold }); else spendGuard.release({ hold: g.hold }); } catch { } };
     // B-574d (主开发 r16329): NOT ANSWERED IN TIME IS NOT «NOT OPENED» — the create is still out, and what it opens is a turn: its place in the
@@ -1525,7 +1531,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
     return { ok: true, s, id, by: (v && v.by) || null };   // lane end-obeys-verdict: how the key reached it (`opener` = it opened it)
   }
   return {
-    'conversations.open': async (args, { caller, keyId, team = null, says = null, pick = null, opened = null, modeNamed = true, keeps = null, over = null, mayFolder = false, asksEach = false }) => {   // `says`, `pick` (row B-5418): what a team's record says of its new member; the sandbox and the approval its mode is picked with
+    'conversations.open': async (args, { caller, keyId, team = null, says = null, pick = null, opened = null, modeNamed = true, keeps = null, over = null, mayFolder = false, asksEach = false, judgedOn = null }) => {   // `says`, `pick` (row B-5418): what a team's record says of its new member; the sandbox and the approval its mode is picked with
       const spec = { cwd: args.cwd };
       for (const [from, to] of [['backend', 'backend'], ['mode', 'mode'], ['name', 'name'], ['model', 'model'], ['effort', 'effort'], ['permission', 'permissionMode'], ['task', 'taskId'], ['pool', 'accountId']]) if (args[from] != null) spec[to] = args[from];
       // --task: the Task Group is one the CALLER belongs to — conversations.bind's own rule (lane open-task-binds: the open now
@@ -1533,7 +1539,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       if (spec.taskId) { const held = O().tasksUnread ? O().tasksUnread('opening a conversation in a Task Group') : null; if (held) return { ok: false, code: 'TASK_GROUPS_UNREAD', why: held }; }   // THE STORE HELD UNREAD (lane bl-windows): by its name, never «not in that Task Group»
       if (spec.taskId && !livingOf(caller.groups).includes(spec.taskId)) return { ok: false, code: 'not_granted', reach: 'member', callerMistake: true, why: 'the calling conversation is not in that Task Group' };   // B-3190 follow-up r2: its own cause on the For-you card (no grant cures it)
       const birthBy = spec.taskId ? { name: caller.name || caller.sessionKey || caller.conversationId, key: keyId, session: caller.sessionKey || null, ...(team ? { says: says || {} } : {}) } : null;
-      const r = await O().openConversation(spec, byOf(caller, keyId, team), { birthBy, modeNamed, pick: team ? pick : null, mayFolder, asksEach });
+      const r = await O().openConversation(spec, byOf(caller, keyId, team), { birthBy, modeNamed, pick: team ? pick : null, mayFolder, asksEach, judgedOn: team ? judgedOn : null });
       if (r && !r.ok && r.later) {   // row B-5418: no answer in time, and its create goes on: its place is its own until that has ended, and what it opened after all has its opener's row
         if (typeof keeps === 'function') keeps();
         r.later.then((late) => { const wid = late && late.type === 'created' && late.sessionId; if (wid && typeof opened === 'function') opened(wid); }).finally(() => { if (typeof over === 'function') over(); }).catch((e) => console.warn(`[automation] an opening that answered late could not be written down: ${(e && e.code) || 'an error'}`));
@@ -2123,5 +2129,5 @@ function keyOpened(id, conversationId) {
 
 module.exports = {
   OPEN_REASON, OPEN_TIMEOUT_MS, catalogRows, typedRun, noteRun, noteOwed, noteTicks, ticksLeft, ticksMoved, ticksKept, oldForm, oldPageGives, stillOwed, ticksAsked, leadsAsked, leadBegins, lastRunOf, heard, unsaidIn, refusedAnew, beginsAgain, teamTold, teamResumes, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, takesOf, startAsOf, marksUnread, outAlong, nameEnds, keyOpened,
-  OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, openDefaults, limitChoices, catalogLevels, ...sharedOps,
+  OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, tablesFor, openDefaults, limitChoices, catalogLevels, ...sharedOps,
 };

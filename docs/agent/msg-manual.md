@@ -103,7 +103,9 @@ vibespace-msg group notify <group> <next-turn|mention|always|mute>
 - A refusal prints `vibespace-msg: refused [<code>] — <why>` and the remedy on
   the next line, and exits 1 (2 = not inside a session, 3 = server
   unreachable). The codes: `unreachable` (not found or outside your reach —
-  one answer for both), `not-found` (no such group of yours), `ambiguous`,
+  one answer for both), `member-stopped` (a member of your own team that does not
+  run: `vibespace-team resume` brings it back), `not-found` (no such group of
+  yours), `ambiguous`,
   `not-member`, `not-allowed` (creator-only), `archived`, `pair-group`,
   `job-token`, `bad-notify`, `bad-name`, `too-few-members`, `self`,
   `unknown-mention` / `ambiguous-mention` (an @ that names no member, or two),
@@ -250,7 +252,7 @@ Both at once = still ONE wake. A second reply, a reply after 2 h, a reply you we
 
 ## When the other conversation ended
 
-A message to a conversation that was archived (or is gone) is never "waiting": `read` says `not delivered — <name>'s conversation was archived`; a STOPPED one still waits (`<name> is stopped — delivered when it resumes`). A direct group whose other side ended is CLOSED (`group list` shows `(closed)`, `read` still works), and `send` to that agent is refused `ended`.
+A message to a conversation that was archived (or is gone) is never "waiting": `read` says `not delivered — <name>'s conversation was archived`; a STOPPED one still waits (`<name> is stopped — delivered when it resumes`). A stopped member of your own team takes no new one by its name or id (`member-stopped`): bring it back first, or write into a group it is in. A direct group whose other side ended is CLOSED (`group list` shows `(closed)`, `read` still works), and `send` to that agent is refused `ended`.
 
 A `--wake` that names ONE stopped conversation (`send <agent> --wake`, `dispatch`, an @name of one member) is OWED a resume:
 the wake line says `held (not billed yet) — <name>: ` and what holds for that conversation: `a restart ended the conversation — it is

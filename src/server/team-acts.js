@@ -172,8 +172,8 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   // ── THE ACTS ──
   /** WHAT A MEMBER IS FOR, AS ITS LEAD SAYS IT, in one line. It goes to the disk and onto every page of the person's, so a secret in it is masked here, before any of that: the one entry of these words */
   const partOf = (said) => mask(String(said == null ? '' : said).replace(/\s+/g, ' ').trim());
-  /** `reach` of the verbs: who may do `act` to that member, asked again as they ask, which may be behind a wait of theirs */
-  const ctxOf = (caller, w, act, on, more = {}) => ({ caller: { ...caller, groups: [w.T], teamTitle: w.raw.title }, keyId: null, team: w.T, scopes: [], reach: () => { const a = allowed(caller, act, { on, T: w.T }); return a.ok ? { ok: true, by: 'opener' } : a; }, ...more });
+  /** `reach` of the verbs: who may do `act` to that member, asked again as they ask, which may be behind a wait of theirs. No `scopes`: they are a key's, and a refusal that hears of an empty list says which verb the owner shall add to it */
+  const ctxOf = (caller, w, act, on, more = {}) => ({ caller: { ...caller, groups: [w.T], teamTitle: w.raw.title }, keyId: null, team: w.T, reach: () => { const a = allowed(caller, act, { on, T: w.T }); return a.ok ? { ok: true, by: 'opener' } : a; }, ...more });
   /** DID ITS PROGRAM TAKE THAT MODE? It says so a moment after the press (src/server/press-road.js pressMode) → 'runs' | 'refused' | 'waits': no word yet, it takes it later or not at all */
   async function took(s, mode) {
     let asked = false, gone = 0;
@@ -201,16 +201,16 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     // does (the program's place, its settings, the account): a lead that may do less by then is met behind it, by `tighten`
     w = allowed(caller, 'open', { T: w.T }); if (!w.ok) return w; const bounds = await boundsFor(w); w = allowed(caller, 'open', { T: w.T }); if (!w.ok) return w;
     if (!account && (agentFacts(program) || G).accountId !== G.accountId) return no('not_ready', 'the account that the settings give was changed at this moment: nothing was opened, ask again');
-    const runsOn = model || G.model || null, v = OPENING.opening({ limits: w.team.limits, agent: program, model: runsOn, effort, account: { named: !!account, type: paid }, members: taken(w), rows: G.rows, takes: G.takesOf(runsOn), fixed: G.fixedOf(runsOn) });
+    const runsOn = model || G.model || null, v = OPENING.opening({ limits: w.team.limits, agent: program, model: runsOn, effort, account: { named: !!account, type: paid, pool: !!G.isPool && G.isPool(account || G.accountId) }, members: taken(w), rows: G.rows, takes: G.takesOf(runsOn), fixed: G.fixedOf(runsOn) });
     if (!v.ok) return v;
     const c = CEILING.ceiling({ agent: program, want: mode, bounds, alone: w.team.limits.alone, fence: fenced }); if (!c.ok) return c;
     // …the person is asked last, for what no other limit stands against, and for both at once. (Where another one leads by now the folder of the one before is nobody's leave)
     const by = { key: w.me, name: nameNow(w.me) }, asked = [OPENING.folderFits({ cwd: real, home: sameConversation(w.team.lead, led) ? homeReal : null, allowed: w.team.folders, free: !!bounds && bounds.every((s) => s.free.includes('all')) }) ? null : ask({ T: w.T, team: w.raw.title, by, what: 'folder', folder: real }), settled(w.T, program, found, by)].filter(Boolean);
     if (asked.length) return { ...asked[0], ...(asked[1] ? { why: `${asked[0].why}. Beside that: ${asked[1].why}`, also: asked[1].code } : {}) };
-    const mine = { T: w.T, webuiId: null }; coming.add(mine); let stays = false;
+    const mine = { T: w.T, webuiId: null }, on = account || G.accountId || ''; coming.add(mine); let stays = false;   // (`on`: the account that was judged. The create reads the settings once more, behind waits of its own, and starts nobody on another one)
     try {
       const r = await verbs['conversations.open']({ cwd: real, backend: program, mode: 'chat', name: String(name).trim(), ...(model ? { model } : {}), ...(v.effort ? { effort: v.effort } : {}), permission: c.mode, task: w.T, ...(account ? { pool: account } : {}) },
-        ctxOf(caller, w, 'open', null, { says: { for: words, mode: c.word }, pick: c.pick, modeNamed: false, mayFolder: !!found, opened: (id) => { mine.webuiId = id; }, keeps: () => { stays = true; }, over: () => { coming.delete(mine); } }));
+        ctxOf(caller, w, 'open', null, { says: { for: words, mode: c.word }, pick: c.pick, modeNamed: false, mayFolder: !!found, judgedOn: on === 'subscription' ? '' : on, opened: (id) => { mine.webuiId = id; }, keeps: () => { stays = true; }, over: () => { coming.delete(mine); } }));
       if (!r || !r.ok) return r || no('failed', 'the opening gave no answer');
       log(`${w.T}: ${w.me} opened ${r.sessionKey || `webui:${r.sessionId}`} (${program}, ${c.word})`);
       const left = folderOf(r.sessionId);   // row B-d4c0: nobody has said yes to what its folder brings
@@ -453,24 +453,26 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   return { show, open, set, stop, resume, archive, report, history, uses, give, take, sharesFollow, told, atStart, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
 }
 
-/** WHAT IS KNOWN OF AN AGENT PROGRAM, as the limits ask it → (agent) => { chat, model, rows, takesOf(model), fixedOf(model), accountId, accountType(id): awaited } | null: no such program. `defaults(agent)`: what an opening
+/** WHAT IS KNOWN OF AN AGENT PROGRAM, as the limits ask it → (agent) => { chat, model, rows, takesOf(model), fixedOf(model), accountId, accountType(id): awaited, isPool(id) } | null: no such program. `defaults(agent)`: what an opening
  *  that names none runs on ({ accountId, model }); `catalog(agent)`: its models as the menus read them, null while they are not read; `readOwn(file)`: what the JSON of a file of the program itself holds, off the loop, null where it is not there */
 const factsOver = ({ accounts, defaults, catalog, readOwn = async () => { throw new Error('not read here'); } }) => (agent) => {
   const H = require('../harnesses'), EV = require('../effort-verdict.js'); if (!H.has(agent)) return null;
   const h = H.get(agent), ui = h.ui, rows = catalog(agent), d = defaults(agent) || {};
   const effortOf = (model) => EV.effortVerdict({ ui, levels: EV.declaredLevelsOf(ui), model: model || '', row: (rows || []).find((r) => r.id === model) || null });
-  /** the sign-in of the program itself on this machine, which a start with no account runs on: what its own files say (`creds.ownPays`), a subscription where it knows no other, else nobody can say; 'unread': they could not be read now, which says nothing of who pays. A file that no second look reads either (it is no JSON, too large, closed to the hub) is one of which nobody can say it */
-  const ownPays = async () => { if (!h.creds) return null; if (typeof h.creds.ownPays !== 'function') return 'subscription'; try { return (await h.creds.ownPays(readOwn)) || null; } catch (e) { return e instanceof SyntaxError || (e && (e.size || ['EACCES', 'EPERM', 'EISDIR'].includes(e.code))) ? null : 'unread'; } };
-  /** 'subscription' | 'billed' | null: not known | 'unread'. No id: the program's own sign-in. A pool is a subscription where all of its accounts are, and none that is paid by use stands in for them.
-   *  Whose an account is, the store of accounts says, and the program's own by the same road (src/accounts.js firstPartyProviderOf). A model provider's own record is paid by its key; while the list of them is not read, nobody says who pays */
+  /** how a start is paid by what the program will find: on its own sign-in on this machine, or on an account's (`at` = its folder), and beside either in the person's own settings of it (`creds.ownPays`); a subscription where it knows no other. 'none': no sign-in of its own is seen here; 'unread': the files could not be read now, which says nothing of who pays. A file that no second look reads either (it is no JSON, too large, closed to the hub) is one of which nobody can say it */
+  const pays = async (read = readOwn, at = null) => { if (!h.creds) return null; if (typeof h.creds.ownPays !== 'function') return 'subscription'; try { return (await h.creds.ownPays(read, process.env, at)) || null; } catch (e) { return e instanceof SyntaxError || (e && (e.size || ['EACCES', 'EPERM', 'EISDIR'].includes(e.code))) ? null : 'unread'; } };
+  /** 'subscription' | 'billed' | 'beside': billed by what stands beside every account | null: not known | 'unread' | 'none'. No id: the settings give no account, so it is the program's own sign-in. A pool is a subscription where all of its accounts are, and none that is paid by use stands in for them.
+   *  FIRST WHOSE AN ACCOUNT IS: the store of accounts says it, and the program's own by the same road (src/accounts.js firstPartyProviderOf). A model provider's own record is paid by its key. While the accounts or the list of providers are not read, nobody says who pays.
+   *  THEN, OF ONE THAT IS THE PROGRAM'S OWN, WHAT ITS SIGN-IN IS (`pays`): a record calls every sign-in a subscription, and one may be billed by use, or be a key; and a key or a cloud in the person's settings pays whatever account is picked. Each file is read once an ask, those of a pool beside one another */
   const accountType = async (id) => {
-    if (!id) return ownPays(); const A = accounts(), a = A && A.get(id); if (!a && !(A && A.memberProviderOf(id))) return null; if (!A.providersRead()) return 'unread';
-    const own = A.firstPartyProviderOf(agent).id, pays = (x) => { const r = A.get(x), p = A.memberProviderOf(x); return !p || p.known === false ? null : (!r || A._acctType(r) === 'subscription') && p.id === own ? 'subscription' : 'billed'; };
-    if (!a || A._acctType(a) !== 'pooled') return pays(id);
-    const all = [...A.poolMembership(id).map(pays), ...A.fallbackListRowsOf(id).filter((f) => f.fits !== false).map((f) => (f.known === false ? null : 'billed'))];
-    return all.includes('billed') ? 'billed' : all.length && !all.includes(null) ? 'subscription' : null;
+    const A = accounts(); if (h.creds && A && A.held()) return 'unread'; if (!id) return pays(); const a = A && A.get(id); if (!a && !(A && A.memberProviderOf(id))) return null; if (!A.providersRead()) return 'unread';
+    const own = A.firstPartyProviderOf(agent).id, said = (x) => { const r = A.get(x), p = A.memberProviderOf(x); return !p || p.known === false ? null : (!r || A._acctType(r) === 'subscription') && p.id === own ? 'subscription' : 'billed'; };
+    const pool = !!a && A._acctType(a) === 'pooled', who = pool ? A.poolMembership(id) : [id], all = [...who.map(said), ...(pool ? A.fallbackListRowsOf(id) : []).filter((f) => f.fits !== false).map((f) => (f.known === false ? null : 'billed'))];
+    if (all.includes('billed')) return 'billed'; if (!all.length || all.includes(null)) return null;
+    const seen = new Map(), once = (file) => { if (!seen.has(file)) seen.set(file, readOwn(file)); return seen.get(file); }, there = await Promise.all(who.map((x) => pays(once, A._acctDir(agent, x))));
+    for (const k of ['beside', 'billed', 'unread', null]) if (there.includes(k)) return k; return 'subscription';
   };
-  return { chat: H.chatHarnessIds().includes(agent), model: d.model || null, rows, accountId: d.accountId || null, accountType, fixedOf: (model) => { const v = effortOf(model); return v.kind === 'fixed' ? v.fixed : null; }, takesOf: (model) => { const v = effortOf(model); return v.kind === 'none' ? [] : v.kind === 'fixed' ? [v.fixed] : v.offer; } };
+  return { chat: H.chatHarnessIds().includes(agent), model: d.model || null, rows, accountId: d.accountId || null, accountType, isPool: (id) => { const A = accounts(), a = A && id ? A.get(id) : null; return !!a && A._acctType(a) === 'pooled'; }, fixedOf: (model) => { const v = effortOf(model); return v.kind === 'fixed' ? v.fixed : null; }, takesOf: (model) => { const v = effortOf(model); return v.kind === 'none' ? [] : v.kind === 'fixed' ? [v.fixed] : v.offer; } };
 };
 
 module.exports = { create, factsOver };

@@ -1276,6 +1276,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 try { spawnAccount = await accounts.resolveForStart(data.accountId, backend, whoPays); } finally { clearTimeout(sayAt); if (told) say({ done: true }); }
                 if (spawnAccount && spawnAccount.sessionLink) { const on = spawnAccount.id; held.linkBack = () => accounts.takeStartLink(on, id); }   // until something runs, a refusal below takes the link away again
               } else spawnAccount = accounts.resolveForSpawn(data.accountId, backend, whoPays);
+              // row B-5418: a member of a team starts on the account that its limits were asked about (conversation-ops `judgedOn`), or not at all: the settings may give another by now, one that bills by use
+              if (typeof ws._judgedOn === 'string' && String((spawnAccount && ((spawnAccount.pool && spawnAccount.pool.id) || spawnAccount.id)) || '') !== ws._judgedOn) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'not_ready', message: 'the account that the settings give was changed at this moment: nothing was opened, ask again' })); return; }
               // row B-22bb: a fork of nobody's account goes on the default its dialog named: its folder and its settings were looked at since that was compared, and another default by now starts nothing
               if (data.fork && data.forkTold && !data.accountId && String((spawnAccount && spawnAccount.id) || '') !== data.forkTold.on) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'fork_pays_another', resumeId: data.resumeId, i18n: { key: FORK_PAYS_ANOTHER }, message: FORK_PAYS_ANOTHER })); return; }
             }

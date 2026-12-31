@@ -119,6 +119,16 @@ await scene(async () => {
   const mute = await hub({ E: cut(GF, 'const calledNow = (cid) => {', 'const calledNow = () => null, unused = (cid) => {', 'no-name-is-kept') }); await mute.settle(); mute.stop(ONE); const seen = mute.eng.list().find((g) => g.id === mute.room().id).members.find((m) => m.member === ONE).name; ok(seen === ONE.slice(0, 8), 'RED (the room keeps no name): the person reads eight signs of an id where a name stood', seen); x.store.close(); mute.store.close();
 });
 
+await scene(async () => {
+  // one of the team that does not run takes no new message by its name or id: it is said to be stopped, not a stranger
+  const x = await hub(); await x.settle(); x.stop(ONE); x.saved[ONE] = 'the pumps'; const groups = Object.keys(x.store.groups.live().groups).length, to = (E, from, ref) => E.sendToAgent({ from, to: ref, text: 'the next task' }), code = (r) => (r.ok ? 'sent' : r.code);
+  const byId = await to(x.eng, LEAD, ONE), byName = await to(x.eng, LEAD, 'the pumps'), out = [await to(x.eng, OUT, ONE), await to(x.eng, LEAD, 'nobody at all'), x.eng.resolveMember(ONE, OWNER)];
+  ok([byId, byName].every((r) => code(r) === 'member-stopped' && r.conversationId === ONE && /"the pumps" is a member of your team and is stopped/.test(r.error) && /vibespace-team resume/.test(r.error)) && G.ERROR_CODES.includes('member-stopped') && Object.keys(x.store.groups.live().groups).length === groups, 'a stopped member is written to by whoever leads it: the refusal says that it is stopped and what brings it back, and nothing is written', { byId, byName });
+  ok(same(out.map(code), ['unreachable', 'unreachable', 'sent']), 'somebody who is not of the team hears what everybody hears of a stranger, and so does a name nobody has; the person takes it into a group as before', out);
+  delete x.saved[ONE]; const roomName = code(await to(x.eng, LEAD, 'name-b')); x.unread = true; const blind = code(await to(x.eng, LEAD, ONE)); x.unread = false; await x.eng.onConversationEnded(ONE); const put = code(await to(x.eng, LEAD, ONE)); ok(roomName === 'member-stopped' && blind === 'unreachable' && put === 'ended', 'one that the person never named is known by the name it has in the team\'s room; while the teams are not read nobody says it; one that was archived is said to have ended', { roomName, blind, put }); x.store.close();
+  const y = await hub({ E: cut(GF, '(!hits.length && stoppedOfTeam(r, by)) || uniform(r)', 'uniform(r)', 'a-member-is-a-stranger') }); await y.settle(); y.stop(ONE); const red = await to(y.eng, LEAD, ONE); ok(red.code === 'unreachable' && !/resume/.test(red.error), 'RED (nobody asks whether it is of the team): its lead is told of a stranger that nobody can find', red); y.store.close();
+});
+
 say('③ the doors that say no');
 await scene(async () => {
   const x = await hub(); await x.settle(); const gid = x.room().id, was = J(x.room()), E = x.eng;

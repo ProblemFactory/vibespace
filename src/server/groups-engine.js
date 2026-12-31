@@ -296,6 +296,13 @@ function create({
   };
   const uniform = (ref) => ({ ok: false, code: 'unreachable', error: `no agent session "${ref}" you can message (not found, not live, or outside your reach — vibespace-msg list shows it)` });
 
+  /** row B-5418: A MEMBER OF THE CALLER'S OWN TEAM THAT DOES NOT RUN is no stranger to it (`vibespace-team show` names it there): the refusal says that it is stopped and what brings it back → null: it is none of these */
+  const stoppedOfTeam = (r, by) => {
+    const team = by === G.OWNER ? null : teamAt(by), t = team ? (teamsNow() || []).find((x) => x.id === team) : null, room = t ? Object.values(all()).find((g) => g.team === team) : null, called = (cid) => G.cleanName(calledNow(cid) || ((room && G.memberOf(room, cid)) || {}).name || '');
+    const cid = t && t.members.find((m) => m !== by && !sessionOf(m) && !endedOf(m) && (m === r || called(m) === r)); if (!cid) return null;
+    return { ok: false, code: 'member-stopped', conversationId: cid, error: `"${called(cid) || cid.slice(0, 8)}" is a member of your team and is stopped, so nothing was sent to it: vibespace-team resume brings it back` };
+  };
+
   /** A member reference — a conversation id or a LIVE session's name — resolved
    *  among the sessions `by` can MESSAGE. One uniform refusal for all misses;
    *  a name several reachable sessions share is refused `ambiguous` WITH the
@@ -308,7 +315,7 @@ function create({
     if (!hits.length && by === G.OWNER && G.isCid(r) && teamAt(r)) return { ok: true, cid: r, name: calledNow(r) || null };   // row B-5418: the person takes a stopped member of a team into a group too; what is written there starts it
     const ok = hits.filter((s) => s.cid !== by && msgAcl.canMessage(reach(by, s.cid)));
     if (hits.some((s) => s.cid === by) && !ok.length) return { ok: false, code: 'self', error: 'that is this session' };
-    if (!ok.length) return uniform(r);
+    if (!ok.length) return (!hits.length && stoppedOfTeam(r, by)) || uniform(r);
     if (ok.length > 1) {
       const candidates = ok.map((s) => ({ name: s.name || null, conversationId: s.cid }));
       return { ok: false, code: 'ambiguous', candidates, error: `ambiguous name "${r}" — ${ok.length} sessions you can message are called that: ${candidates.map((c) => c.conversationId).join(', ')}; name one by its conversation id` };

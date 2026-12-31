@@ -107,6 +107,7 @@ if (TX && typeof TX.flagLaw === 'function' && args[0] !== '--help' && args[0] !=
 // printed first and already names the specifics).
 const REMEDY = {
   unreachable: 'vibespace-msg list shows every session you can message; ask the user to open a scope if the one you need is not there',
+  'member-stopped': 'bring it back first (vibespace-team resume <member>: its lead may, and whoever was given that), then send it again',
   'not-found': 'vibespace-msg group list shows the groups you are in (a group you are not in answers the same way)',
   ambiguous: 'repeat the command with one of the ids above',
   'not-member': 'only a member can do that — vibespace-msg group list shows yours',

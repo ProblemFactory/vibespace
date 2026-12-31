@@ -229,7 +229,7 @@ account. A refusal says what is open instead:
 | `model_left_out`, `model_not_placed`, `no_model_allowed` | name a model that is allowed |
 | `model_not_said` | name the model: the person limits them, and which one the settings give is not known |
 | `effort_too_high` | name less |
-| `account_not_allowed` | leave `--account` out, or name one that is allowed. Where you named none, the account that the settings give bills by use, or nobody can say whether it does, and the person has not allowed that: tell the person |
+| `account_not_allowed` | leave `--account` out, or name one that is allowed. Where you named none, the account that the settings give bills by use, or nobody can say whether it does, and the person has not allowed that: tell the person. An account counts by what pays in the end: a sign-in that is billed by use, one made with a key, and a key or a cloud in the person's own settings of that program all bill by use, whatever the account is called |
 | `account_unread` | how that program is signed in could not be read just now: ask again in a moment; tell the person only where it stays so |
 | `bad_cwd` | name the folder by its full path, one that begins with `/` |
 

@@ -108,6 +108,8 @@ const heldBy = (bounds, alone) => (alone === 'lead' ? bounds : [ASK, ...bounds])
 const stays = (step, bounds, alone = 'lead') => !!step && Array.isArray(bounds) && !!bounds.length && bounds.every(Boolean) && fits(step, heldBy(bounds, alone));
 
 const startsOf = (agent) => (tableOf(agent) || { starts: [] }).starts;
+/** …the modes that are handed over to the program at one, in its own words: what an opening of a team has to take (src/server/conversation-ops.js tablesFor) */
+const handedOver = (agent) => [...new Set(startsOf(agent).map(([, mode]) => mode))];
 /** an opening's word as it is started → { word, mode, pick, step } | null: no such word */
 const startOf = (agent, word, fence = true) => { const t = tableOf(agent), r = t && own(t.rows, word) ? t.rows[word] : null, s = startsOf(agent).find(([w]) => w === (r && r.alias ? r.alias : word)); return s ? { word: s[0], mode: s[1], pick: s[2] || null, step: stepOf({ agent, mode: s[1], pick: s[2] || null, fence }) } : null; };
 /** THE WIDEST MODE OF THIS PROGRAM WITHIN ALL OF THESE → { word, mode, pick, step } | null: none. Where two let the same run: the one that asks as the first of the bounds does */
@@ -136,4 +138,4 @@ function ceiling({ agent, want = null, bounds, alone = 'lead', fence = true } = 
 /** WHY A MEMBER ASKS WHERE ITS LEAD DOES NOT: the lead's program checks its steps by itself, and no other program has that check (so Codex under a lead in Claude's Auto reads, and asks for the rest: 主开发 r18288, 1) */
 const asksBeside = (own, bounds) => own.every((s) => s.asks && !s.free.length) && bounds.some((b) => b.agent !== own[0].agent && b.free.some((x) => x.startsWith(judged(''))));
 
-module.exports = { MODES, ASKS_FIRST, ASK, startOf, stepOf, inPlan, stepsOfSession, within, fits, stays, widest, ceiling, asksBeside };
+module.exports = { MODES, ASKS_FIRST, ASK, handedOver, startOf, stepOf, inPlan, stepsOfSession, within, fits, stays, widest, ceiling, asksBeside };
