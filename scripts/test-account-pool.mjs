@@ -479,7 +479,7 @@ var P2X; P2X = am.createPool({ name: 'P2' }).id; // the earlier block removed it
     for (const x of [a1, a2]) fs.writeFileSync(path.join(amP.subDir(x), '.credentials.json'), CR(x), { mode: 0o600 });
     const pp = amP.createPool({ name: 'Prov' }).id;
     const ms = amP.poolMembers(pp);
-    ck('provider: every member names its provider — a claude subscription = the first-party subscription read off its harness\'s creds row — Claude subscription {id, kind, label}', ms.length === 2 && verdictOf(ms.every((m) => m.provider && m.provider.kind === 'subscription' && m.provider.label === 'Claude subscription' && m.provider.id === 'pv-claude-subscription')));
+    ck('provider: every member names its provider — a claude subscription = the first-party subscription read off its harness\'s creds row — Claude subscription {id, kind, label}', ms.length === 2 && verdictOf(ms.every((m) => m.provider && m.provider.kind === 'subscription' && m.provider.label === 'Claude subscription' && m.provider.id === 'pv-anthropic-subscription')));
     ck('provider: with no provider store wired every account answers its harness\'s own subscription — never null for a known account', amP.memberProviderOf(a2).label === 'Claude subscription' && amP.memberProviderOf('nope') === null);
     amP.setProviderLookup((acct) => (acct.id === a2 ? { id: 'pv-other', kind: 'openrouter', label: 'OpenRouter', models: [{ id: 'x/y' }] } : null));
     ck('provider: …with the provider store\'s lookup it is that record (models included — the decisions read them)', amP.memberProviderOf(a2).label === 'OpenRouter' && amP.memberProviderOf(a2).models.length === 1 && amP.poolMembers(pp).find((m) => m.id === a2).provider.label === 'OpenRouter');
@@ -493,6 +493,18 @@ var P2X; P2X = am.createPool({ name: 'P2' }).id; // the earlier block removed it
     ck('provider: anything but never / allow is refused by name — the setting unchanged', err === "crossProvider must be 'never' or 'allow'" && amP.get(pp).crossProvider === 'allow');
     amP.updatePool(pp, { hot: true });
     ck('provider: an update that does not name it leaves it alone', amP.get(pp).crossProvider === 'allow');
+    // ONE NAME FOR A PROGRAM'S OWN SUBSCRIPTION (kb-bugfix-invariants «TWO NAMES FOR ONE SUBSCRIPTION»): what an account of each program answers is
+    // what the program's own answers, with no provider store, with the real one, and while its file cannot be read; a program that comes is asked by itself
+    const PST = require('../src/server/provider-store.js'), programs = require('../src/harnesses').list().filter((h) => h.creds && h.creds.subsDirName).map((h) => h.id);
+    const ones = (AM, how) => { const d = fs.mkdtempSync(path.join(D2, 'own-')); fs.writeFileSync(path.join(d, 'accounts.json'), JSON.stringify({ version: 1, accounts: [...programs.map((be) => ({ id: 'a-' + be, name: be, type: 'subscription', backend: be, createdAt: 1 })), { id: 'names', name: 'names', type: 'subscription', backend: 'claude', providerId: 'pv-not-there', createdAt: 1 }] })); if (how === 'held') fs.mkdirSync(path.join(d, 'providers.json'));
+      const m = new AM({ dataDir: d }); if (how !== 'none') { const ps = PST.create({ dataDir: d, vault: () => null, log: () => { } }); m.setProviderLookup((x) => ps.forAccount(x), { clean: () => ps.readClean(), unread: () => ps.unread() }); }
+      return { read: m.providersRead(), names: programs.map((be) => [be, m.firstPartyProviderOf(be).id, m.memberProviderOf('a-' + be).id]), other: m.memberProviderOf('names') }; };
+    const seen = ['none', 'real', 'held'].map((how) => ones(AccountManager, how)), oneName = (r) => r.names.every(([, own, its]) => own === its);
+    ck('provider: the own subscription of every program that has accounts is what its accounts answer, by one name whether the provider store is there, reads or is held', programs.length >= 3 && verdictOf(seen.every(oneName)) && JSON.stringify(seen[0].names) === JSON.stringify(seen[1].names) && JSON.stringify(seen[1].names) === JSON.stringify(seen[2].names), JSON.stringify(seen.map((r) => r.names)));
+    ck('provider: …and the store of accounts says whether the list of providers has been read: not before it is handed in, not while it is held', JSON.stringify(seen.map((r) => r.read)) === '[false,true,false]');
+    ck('provider: an account that names a provider\'s record which is not there is that provider\'s, not known — never its program\'s own subscription', verdictOf(seen.every((r) => r.other.id === 'pv-not-there' && r.other.known === false)), JSON.stringify(seen.map((r) => r.other)));
+    const { mutantCopies: ownCopies } = await import('./mutant-copy.mjs'), ownSrc = fs.readFileSync(path.resolve('src/accounts.js'), 'utf8'), own1 = editAnchor(ownSrc, 'const own = { backend: be }, p = this._providerRead(own); if (p) return p;', '', 'src/accounts.js'), OwnName = ownCopies('pool-own-name', path.resolve('.')).load('src/accounts.js', editAnchor(own1, "id: accountProviderId(own) || 'pv-'", "id: 'pv-'", 'src/accounts.js'), 'a-name-of-its-own').AccountManager;
+    ck('provider: RED — a name of its own (2.369.467): with the store wired Claude and Codex answer two', JSON.stringify(ones(OwnName, 'real').names.filter(([, own, its]) => own !== its).map(([be]) => be).sort()) === '["claude","codex"]');
   } else ck('provider SKIP — pools unsupported on this platform', true);
   fs.rmSync(D2, { recursive: true, force: true });
 }

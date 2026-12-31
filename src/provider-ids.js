@@ -22,7 +22,7 @@ function isThirdPartyAccount(id) {
 }
 
 // SAID (adversarial read, MINOR 15): the shape is trusted for any `pv-` id that is not a built-in. accounts.js
-// firstPartyProviderOf mints `pv-<harness>-subscription` for a roster row (no record) — no ledger row carries it (an
+// firstPartyProviderOf mints `pv-<harness>-subscription` for a harness that has no built-in record — no ledger row carries it (an
 // account's id is acct-/sub-/cxs-/pool-…); and an account RECORD that names a provider (`providerId`, accountProviderId's
 // second leg) has no writer today. A writer of either must come here first.
 /** DOES A THIRD PARTY ANSWER THIS CONVERSATION (r16017 (a)): its account is a provider's record, or it is a pool's conversation whose

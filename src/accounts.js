@@ -73,7 +73,7 @@ const RR = require('./run-reads.js'); // B-403e: one ask per file of the mount p
 const { get: harnessOf, list: listHarnesses } = require('./harnesses'); // S2: per-harness credential mechanics live on the descriptor (creds)
 const path = require('path');
 const PinRecord = require('./pool-pin-record.js'); // lane lg-group-parents B-526c unit 2: the person's pin records leave with the links' boot sweep
-const { presetOf: builtInProviderOf, fitsHarness: providerFitsHarness } = require('./model-providers.js'); // PURE: a built-in record's id (pv-anthropic-…) is never a third-party account (lane lg-providers U2); a pool's fallback provider serves its harness (B-d578)
+const { presetOf: builtInProviderOf, fitsHarness: providerFitsHarness, accountProviderId } = require('./model-providers.js'); // PURE: a built-in record's id (pv-anthropic-…) is never a third-party account (lane lg-providers U2); a pool's fallback provider serves its harness (B-d578)
 const os = require('os');
 const crypto = require('crypto');
 const { capsOf } = require('./backend-caps.js'); // PURE registry: per-backend hot-switch verdict rides list() so the UI never offers a dead toggle
@@ -3409,15 +3409,14 @@ class AccountManager {
   }
   /** THE PROVIDER of an account (q-053 P0b) — the whole record (models, aliases, fallbackOnly) the pool decisions read:
    *  the provider store's answer for the account when it has one, else its harness's own subscription. Never null for a
-   *  known account (a provider is a LABEL every member wears); null for an unknown id. */
+   *  known account (a provider is a LABEL every member wears); null for an unknown id. An account that NAMES a provider's
+   *  record which the store does not hold (held, removed) is that provider's, `known: false` — never its harness's own. */
   memberProviderOf(id) {
     const x = this.get(id);
     if (!x) return this._providerMemberOf(id);
-    if (this._providerLookup) {
-      try { const p = this._providerLookup(x); if (p && typeof p === 'object' && (p.id || p.kind)) return p; } catch { }
-    }
-    return this.firstPartyProviderOf(this._acctBackend(x) || 'claude');
+    return this._providerRead(x) || (x.providerId ? this._providerMemberOf(x.providerId) : null) || this.firstPartyProviderOf(this._acctBackend(x) || 'claude');
   }
+  _providerRead(acct) { try { const p = this._providerLookup ? this._providerLookup(acct) : null; return p && typeof p === 'object' && (p.id || p.kind) ? p : null; } catch { return null; } }
   /** A THIRD-PARTY PROVIDER's RECORD as a pool member (row B-d578, the pool's fallback unit (b), ruling r1516): a `pv-…` id is
    *  no account — the provider store's own record names it (providerRecordOf: its registered lookup asked with the id). A record the store does not hold (deleted, or no store wired) still names a provider
    *  of ITS OWN that lists no model (it serves nothing) — never null, which the pool reads as ITS OWN first-party provider
@@ -3428,12 +3427,19 @@ class AccountManager {
     if (p && typeof p === 'object' && (p.id || p.kind)) return p;
     return { id: String(id), kind: 'unknown', label: String(id), models: [], modelsSource: 'none', known: false };
   }
-  /** A harness's OWN subscription as a provider (its creds row's `loginLabel`) — what every same-backend subscription
-   *  member answers, and what the engine reads for a member the store no longer knows (a deleted pool member was one). */
+  /** A harness's OWN subscription as a provider — what every same-backend subscription member answers, and what the engine reads
+   *  for a member the store no longer knows (a deleted pool member was one). ONE NAME, BY ONE ROAD (kb-bugfix-invariants «TWO NAMES
+   *  FOR ONE SUBSCRIPTION»): the lookup its members are read by, asked for the program's own sign-in (a row with no id), so what is
+   *  compared with a member's is a member's; with no store, or a harness that has no built-in record, the creds row's `loginLabel`
+   *  under the name that the table of accounts gives it (src/model-providers.js accountProviderId). */
   firstPartyProviderOf(be) {
+    const own = { backend: be }, p = this._providerRead(own); if (p) return p;
     let label = null; try { label = (this._credsOf(be) || {}).loginLabel || null; } catch { }
-    return { id: 'pv-' + be + '-subscription', kind: 'subscription', label: (label || be) + ' subscription', firstParty: true, harness: be };
+    return { id: accountProviderId(own) || 'pv-' + be + '-subscription', kind: 'subscription', label: (label || be) + ' subscription', firstParty: true, harness: be };
   }
+  /** Has the list of model providers been read? Not before the hub hands it in, and not while providers.json is held: whose an account is
+   *  hangs on it, so who asks who pays (src/server/team-acts.js accountType) is told that it is not known now */
+  providersRead() { try { return !!this._providerLookup && !(this._providerUnread && this._providerUnread()); } catch { return false; } }
   /** B-87fd (3), 主开发 r9268 (ii): the brief of a member's provider (a subscription's own first party included) — the pool chip's
    *  `poolTargetProvider`, which the pin submenu compares with each member's own to say a cross move's restart before the press */
   providerBriefOf(id) { try { return id ? this._providerBrief(this.memberProviderOf(id)) : null; } catch { return null; } }

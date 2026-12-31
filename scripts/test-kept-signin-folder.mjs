@@ -375,11 +375,13 @@ console.log('\nB-e381 (kept) a kept sign-in folder is owed in the removal\'s own
     const r = m2.retryKeptWipe(A);
     const at = (p) => { try { return path.basename(fs.readlinkSync(p)); } catch { return null; } };
     const role = (x) => (x === C ? 'C (X)' : x === B ? 'B (Y)' : x === A ? 'A' : String(x));
-    const fp = m2._providerOfCode('pv-claude-subscription', 'claude') || {};
-    return { r, def: role(at(path.join(d, 'subs', P))), conv: role(at(link)), labelX: (m2._providerOfCode('pv-kept-x', 'claude') || {}).label || null, labelFp: fp.label || null };
+    // …the program's own, of which nobody is left: with the REAL provider store, wired as the hub wires it
+    const m3 = new AM({ dataDir: e381Tmp('vs-kept-own-' + tag + '-') }), ps = require('../src/server/provider-store.js').create({ dataDir: m3._dataDir, vault: () => null, log: () => { } }); m3.setProviderLookup((acct) => ps.forAccount(acct));
+    const own = m3.memberProviderOf(m3.createSubscription({ name: 'ClKo' }).id).id; m3._state.accounts.length = 0; const fp = m3._providerOfCode(own, 'claude') || {};
+    return { r, def: role(at(path.join(d, 'subs', P))), conv: role(at(link)), labelX: (m2._providerOfCode('pv-kept-x', 'claude') || {}).label || null, own, labelFp: fp.label || null };
   };
   const mx = await mixed(AccountManager, 'mixed');
-  ok('B-e381 (kept) THE PROVIDER, LIVED: two providers in one pool, a member removed, the hub restarted — the person\'s retry moves the default AND the conversation to the member of the SAME provider (C), never across (B); the provider is handed with its label', JSON.stringify(mx.r) === JSON.stringify({ cleared: true }) && mx.def === 'C (X)' && mx.conv === 'C (X)' && mx.labelX === 'Provider X' && typeof mx.labelFp === 'string' && mx.labelFp.length > 0 && mx.labelFp !== 'pv-claude-subscription', JSON.stringify(mx));
+  ok('B-e381 (kept) THE PROVIDER, LIVED: two providers in one pool, a member removed, the hub restarted — the person\'s retry moves the default AND the conversation to the member of the SAME provider (C), never across (B); the provider is handed with its label', JSON.stringify(mx.r) === JSON.stringify({ cleared: true }) && mx.def === 'C (X)' && mx.conv === 'C (X)' && mx.labelX === 'Provider X' && typeof mx.labelFp === 'string' && mx.labelFp.length > 0 && mx.labelFp !== mx.own, JSON.stringify(mx));
   if (!provPlant) console.log('  ⊘ SKIP B-e381 (kept) THE PROVIDER RED — the plant was not in force in its copy');
   else { const mxx = await mixed(ProvAM, 'mixed-red'); ok('B-e381 (kept) THE PROVIDER RED — the retry\'s heal handed no provider (planted, witnessed): the default and the conversation CROSS to the other provider\'s member', mxx.def === 'B (Y)' && mxx.conv === 'B (Y)', JSON.stringify(mxx)); }
   // THE KEEP's JOURNAL WORDS (the round's should): a folder kept because a link still names it or cannot be read says so — never «()»

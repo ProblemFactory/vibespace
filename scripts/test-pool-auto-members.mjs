@@ -204,10 +204,10 @@ import { require, waitEverySave, decidePoolSwitch, poolBlockedNotice, pass, fail
   const { scratch } = await import('./scratch.mjs');
   const scr = scratch('poolprov'); fsx.rmSync(scr, { recursive: true, force: true }); fsx.mkdirSync(scr, { recursive: true });
   const CREDS = (id) => JSON.stringify({ claudeAiOauth: { accessToken: 'tok-' + id, refreshToken: 'r-' + id, expiresAt: Date.now() + 36e5, refreshTokenExpiresAt: Date.now() + 30 * 86400e3, subscriptionType: 'max' } });
-  const pworld = ({ cross = null, engMod = null, road = null } = {}) => {   // road: B-87fd r6083 (f) — a restart road for the hub (else none, as before)
+  const pworld = ({ cross = null, engMod = null, road = null, AM = AccountManager } = {}) => {   // road: B-87fd r6083 (f) — a restart road for the hub (else none, as before)
     const root = fsx.mkdtempSync(path.join(scr, 'w-'));
     const dataDir = path.join(root, 'data');
-    const am = new AccountManager({ dataDir });
+    const am = new AM({ dataDir });
     if (!am.poolSupported()) return null;
     const A = am.createSubscription({ name: 'Member A' }).id, B = am.createSubscription({ name: 'Member B' }).id;
     for (const x of [A, B]) fsx.writeFileSync(path.join(am.subDir(x), '.credentials.json'), CREDS(x), { mode: 0o600 });
@@ -481,6 +481,23 @@ import { require, waitEverySave, decidePoolSwitch, poolBlockedNotice, pass, fail
       const p0 = am0.memberProviderOf(R.id);
       ck('engine: CONTROL — the release\'s accounts answer null for the provider\'s id, and the pool\'s reader agrees it with ITS OWN provider (a hot, unasked move): red', p0 === null && verdictOf(sameProvider(p0, own)), J({ p0 }));
     }
+    // THE POOL'S OWN PROVIDER IS ITS MEMBERS' (kb-bugfix-invariants «TWO NAMES FOR ONE SUBSCRIPTION»), with the REAL provider store, wired as the
+    // hub wires it: a default that names nobody is decided from the pool's own provider, and two names for it made every member another
+    // provider's, so the engine placed nobody and the store set the default onto the first on its list. A is at its limit, B has room.
+    {
+      const PST = require(path.resolve('src/server/provider-store.js')), AF = 'src/accounts.js', asrc = fsx.readFileSync(path.resolve(AF), 'utf8');
+      const { mutantCopies: mcO } = await import('./mutant-copy.mjs'), { anchored: anchoredO } = await import('./scratch.mjs');
+      const place = (AM) => {
+        const w = pworld(AM ? { AM } : {}), ps = PST.create({ dataDir: path.dirname(w.cacheDir), vault: () => null, log: () => { }, catalogOf: (h) => (h === 'claude' ? [{ id: 'sonnet' }] : null) });
+        w.am.setProviderLookup((acct) => ps.forAccount(acct), { clean: () => ps.readClean(), unread: () => ps.unread() });
+        fsx.rmSync(w.am._poolLinkDir(w.am.get(w.Pl)), { recursive: true, force: true });
+        const of = w.eng.providerIn(w.am.get(w.Pl)).providerOf, r = w.quiet(() => { const w2 = console.warn; console.warn = () => { }; try { return w.am.resolveForSpawn(w.Pl, 'claude', { chooseMember: (id, how) => w.eng.poolChooserForModel(id, { model: 'sonnet', ...how }) }); } finally { console.warn = w2; } });
+        return { own: of(null).id, gone: of('sub-nobody-knows').id, members: [of(w.A).id, of(w.B).id], on: r.poolTarget === w.B ? 'B' : r.poolTarget === w.A ? 'A' : String(r.poolTarget) };
+      };
+      const now = place(null), red = place(waitEverySave(mcO('pool-own-name', path.resolve('.')).load(AF, anchoredO(anchoredO(asrc, 'const own = { backend: be }, p = this._providerRead(own); if (p) return p;', '', 'the road of its members'), "id: accountProviderId(own) || 'pv-'", "id: 'pv-'", 'the table of accounts'), 'a-name-of-its-own').AccountManager));
+      ck('engine: with the real provider store the pool\'s own provider is its members\' — of nobody, and of a member nobody knows — and a default that names nobody is set onto the one with room', now.members.every((x) => x === now.own) && now.gone === now.own && now.on === 'B', J(now));
+      ck('engine: RED — the program\'s own subscription by a name of its own (2.369.467): each member is another provider\'s, and the new conversation starts on the one at its limit', red.members.every((x) => x !== red.own) && red.on === 'A', J(red));
+    }
     // POOL UNIT (c) (row B-d578, ruling r1516): a conversation held by a PROVIDER member bills THAT provider — its usage is
     // attributed to the provider's id (priced as the provider's: its own row, or «unknown»), never the credential link's member.
     // ws-create stamps a pooled spawn that landed on a provider (its process HOLDS it: the key rides the env, no link); usage
@@ -555,7 +572,7 @@ import { require, waitEverySave, decidePoolSwitch, poolBlockedNotice, pass, fail
   //   deleted member: its own provider, the pool's 'allow', or the owner's card 「账号已删，<对话> 需要你选一个 <provider> 账号」.
   {
     const SO = require(path.resolve('src/sealed-orders.js'));
-    const PK = 'pv-claude-subscription', QK = 'pv-deepseek';
+    const PK = 'pv-anthropic-subscription', QK = 'pv-deepseek';
     const ranked = [{ id: 'a', dir: '/s/a', creds: '/s/a/c', provider: PK }, { id: 'c', dir: '/s/c', creds: '/s/c/c', provider: PK }];
     const order = { poolId: 'p', linkPath: '/s/p', ranked, currentId: 'a', provider: PK, linkPaths: ['/l/p/s1'], links: [{ path: '/l/p/s1', provider: PK }, { path: '/l/p/s2', provider: QK }], members: { a: PK, b: QK, c: PK } };
     const pickIn = (S, o, link, cur) => S.deviceFallback({ orders: o, link, currentDir: cur ? '/s/' + cur : null, currentId: cur });
@@ -643,9 +660,9 @@ import { require, waitEverySave, decidePoolSwitch, poolBlockedNotice, pass, fail
       const o1 = w1.orders[w1.orders.length - 1] || {};
       const lt = w1.am.sessionPoolLinkPath(w1.Pl, 't'), ls = w1.am.sessionPoolLinkPath(w1.Pl, 's');
       ck('M1 hub: the pushed order names its providers — ranked = the default\'s provider only (A, C), each path tagged; the members table names B DeepSeek',
-        (o1.ranked || []).length === 2 && gateOf(o1.ranked.every((r) => r.provider === 'pv-claude-subscription')) && gateOf(o1.members) && o1.members[B1] === 'pv-deepseek' && o1.provider === 'pv-claude-subscription', J(o1));
+        (o1.ranked || []).length === 2 && gateOf(o1.ranked.every((r) => r.provider === 'pv-anthropic-subscription')) && gateOf(o1.members) && o1.members[B1] === 'pv-deepseek' && o1.provider === 'pv-anthropic-subscription', J(o1));
       ck('M1 hub: …every link with its conversation\'s provider, and linkPaths (an OLDER daemon\'s only field) WITHOUT the DeepSeek conversation\'s link — an older daemon can never match it',
-        gateOf((o1.links || []).some((l) => l.path === lt && l.provider === 'pv-deepseek')) && gateOf((o1.links || []).some((l) => l.path === ls && l.provider === 'pv-claude-subscription')) && gateOf(o1.linkPaths.includes(ls)) && !o1.linkPaths.includes(lt), J({ links: o1.links, linkPaths: o1.linkPaths }));
+        gateOf((o1.links || []).some((l) => l.path === lt && l.provider === 'pv-deepseek')) && gateOf((o1.links || []).some((l) => l.path === ls && l.provider === 'pv-anthropic-subscription')) && gateOf(o1.linkPaths.includes(ls)) && !o1.linkPaths.includes(lt), J({ links: o1.links, linkPaths: o1.linkPaths }));
       const dv = SO.deviceFallback({ orders: o1, link: lt, currentDir: w1.am.subDir(B1), currentId: B1 });
       const ds2 = SO.deviceFallback({ orders: o1, link: ls, currentDir: w1.am.subDir(A1), currentId: A1 });
       ck('M1 hub → device: the pushed order, judged by the device\'s rule — the DeepSeek conversation stays (no-same-provider), the Claude one falls back to C', dv.next === null && dv.why === 'no-same-provider' && gateOf(ds2.next) && ds2.next.id === C1, J({ dv, ds2 }));
@@ -654,7 +671,7 @@ import { require, waitEverySave, decidePoolSwitch, poolBlockedNotice, pass, fail
       w0.mk('s', w0.ids[0]); w0.mk('t', w0.ids[1]);
       await w0.eng.pushSealedOrders(w0.Pl); await tick();
       const o0 = w0.orders[w0.orders.length - 1] || {};
-      ck('M1 hub: a ONE-provider pool\'s order keeps every link in linkPaths (as before) and the old ranked rows (+ the provider tag)', gateOf(o0.linkPaths) && o0.linkPaths.length === 2 && o0.ranked.length === 2 && verdictOf(o0.ranked.every((r) => r.id && r.dir && r.creds && r.provider === 'pv-claude-subscription')), J(o0));
+      ck('M1 hub: a ONE-provider pool\'s order keeps every link in linkPaths (as before) and the old ranked rows (+ the provider tag)', gateOf(o0.linkPaths) && o0.linkPaths.length === 2 && o0.ranked.length === 2 && verdictOf(o0.ranked.every((r) => r.id && r.dir && r.creds && r.provider === 'pv-anthropic-subscription')), J(o0));
       // the cold cross move pushes the order at once (the moved link leaves linkPaths before a server-down window opens)
       const wx = lworld({ members: [['Member A', null], ['Member B', Q]], cross: 'allow' });
       fsx.writeFileSync(path.join(wx.cacheDir, wx.ids[0] + '.json'), JSON.stringify({ ...live(), fiveHour: { utilization: 1, resetsAt: Math.floor(Date.now() / 1000) + 7200 } }));

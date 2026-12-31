@@ -461,12 +461,14 @@ const factsOver = ({ accounts, defaults, catalog, readOwn = async () => { throw 
   const effortOf = (model) => EV.effortVerdict({ ui, levels: EV.declaredLevelsOf(ui), model: model || '', row: (rows || []).find((r) => r.id === model) || null });
   /** the sign-in of the program itself on this machine, which a start with no account runs on: what its own files say (`creds.ownPays`), a subscription where it knows no other, else nobody can say; 'unread': they could not be read now, which says nothing of who pays. A file that no second look reads either (it is no JSON, too large, closed to the hub) is one of which nobody can say it */
   const ownPays = async () => { if (!h.creds) return null; if (typeof h.creds.ownPays !== 'function') return 'subscription'; try { return (await h.creds.ownPays(readOwn)) || null; } catch (e) { return e instanceof SyntaxError || (e && (e.size || ['EACCES', 'EPERM', 'EISDIR'].includes(e.code))) ? null : 'unread'; } };
-  /** 'subscription' | 'billed' | null: not known | 'unread'. No id: the program's own sign-in. A pool is a subscription where all of its accounts are, and none that is paid by use stands in for them */
+  /** 'subscription' | 'billed' | null: not known | 'unread'. No id: the program's own sign-in. A pool is a subscription where all of its accounts are, and none that is paid by use stands in for them.
+   *  Whose an account is, the store of accounts says, and the program's own by the same road (src/accounts.js firstPartyProviderOf). A model provider's own record is paid by its key; while the list of them is not read, nobody says who pays */
   const accountType = async (id) => {
-    if (!id) return ownPays(); const A = accounts(), a = A && A.get(id); if (!a) return null;
-    const type = A._acctType(a), own = A.firstPartyProviderOf(agent), first = (x) => { const p = A.memberProviderOf(x); return !!p && !!own && p.id === own.id; };
-    if (type === 'pooled') { const m = A.poolMembership(id); return m.length && m.every(first) && !A.poolFallbacksOf(id).length ? 'subscription' : 'billed'; }
-    return type === 'subscription' && first(id) ? 'subscription' : 'billed';
+    if (!id) return ownPays(); const A = accounts(), a = A && A.get(id); if (!a && !(A && A.memberProviderOf(id))) return null; if (!A.providersRead()) return 'unread';
+    const own = A.firstPartyProviderOf(agent).id, pays = (x) => { const r = A.get(x), p = A.memberProviderOf(x); return !p || p.known === false ? null : (!r || A._acctType(r) === 'subscription') && p.id === own ? 'subscription' : 'billed'; };
+    if (!a || A._acctType(a) !== 'pooled') return pays(id);
+    const all = [...A.poolMembership(id).map(pays), ...A.fallbackListRowsOf(id).filter((f) => f.fits !== false).map((f) => (f.known === false ? null : 'billed'))];
+    return all.includes('billed') ? 'billed' : all.length && !all.includes(null) ? 'subscription' : null;
   };
   return { chat: H.chatHarnessIds().includes(agent), model: d.model || null, rows, accountId: d.accountId || null, accountType, fixedOf: (model) => { const v = effortOf(model); return v.kind === 'fixed' ? v.fixed : null; }, takesOf: (model) => { const v = effortOf(model); return v.kind === 'none' ? [] : v.kind === 'fixed' ? [v.fixed] : v.offer; } };
 };
