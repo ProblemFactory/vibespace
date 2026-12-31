@@ -17,7 +17,8 @@
 //   ⑨ WHO RUNS HAS NOT ENDED (an agent's report, 2026-12-30: resumed, listed live, and every message to it refused «ended»):
 //     the archive's mark stays through a resume, so each door asks whether the conversation runs behind the ledger's row; a start
 //     and an end move that verdict with no write of the user state; one that is started while its end waits for its turn at the
-//     store has not ended; of one that may run still where nobody has answered since the hub's start nothing is said;
+//     store has not ended; of one whose window this start of the hub may still bring back nothing is said; a Restart is no end (a
+//     minute passes before a stop under the mark is one); what a closed direct group's sender was told is lost is never handed later;
 //   ⑧ THE BENCH at the owner's shape (358 groups, 724 member rows, 561 ended ids): ms per user-state write, before / after.
 // ⑥ and ⑦ are green on master (every write swept there); their red controls are PATCHES THIS SUITE CARRIES on this tree's
 // channels-wiring.js — the members out of the signature, the ledger out of it, the ten-minute bound out — never a lane branch.
@@ -104,8 +105,9 @@ async function world(T, { groups, ended = {}, live = [], transcripts = [], gone 
   const casts = [], clock = { skew: 0 };   // the wiring's virtual clock: real time + skew (the ten-minute bound)
   const rowOf = (c) => ({ cid: c, name: 'live ' + c.slice(-2), groups: tg, webuiId: 'w-' + c.slice(-2) }), roster = live.map(rowOf);
   const R = real ? realRoster(T, req, dataDir, live) : null;
+  const rests = [];   // the minute that a stop under the archive's mark waits for: this drill's own to end
   const w = W.create({
-    app: req('express')(), dataDir, liveSessions: R ? R.build : () => roster, rosterFingerprint: R ? R.fingerprint : null, readUserState: () => st.userState, groupSetting: () => [], now: () => Date.now() + clock.skew, sweepGapMs: 0,
+    app: req('express')(), dataDir, restartTimer: (fn, ms) => { rests.push({ fn, ms }); return {}; }, liveSessions: R ? R.build : () => roster, rosterFingerprint: R ? R.fingerprint : null, readUserState: () => st.userState, groupSetting: () => [], now: () => Date.now() + clock.skew, sweepGapMs: 0,
     transcriptIndex: { claude: { projectsRoot: proj, remoteRoot: remote }, codex: { sessionsDir: cx, remoteRoot: remote } },
     bcastAll: (m) => { if (m && m.type === 'channel-groups-updated') casts.push(m); },
     ...(road ? { mayRun: (cid) => !!road.unread || road.of.has(cid) } : {}),
@@ -123,7 +125,8 @@ async function world(T, { groups, ended = {}, live = [], transcripts = [], gone 
   const reset = () => { sweeps = 0; writes = 0; casts.length = 0; };
   const told = () => { w.rosterChanged(); w.groups.noteRoster(); };   // server.js broadcastActiveSessions, where a start and an end are told
   const start = (c) => { roster.push(rowOf(c)); told(); }, stop = (c) => { roster.splice(roster.findIndex((s) => s.cid === c), 1); told(); };
-  return { w, st, casts, clock, root, proj, write, settle, reset, start, stop, told, row: (c) => (w.channels.store.groups.live().ended || {})[c] || null, counts: () => ({ sweeps, writes, casts: casts.length }) };
+  const minute = async () => { for (const r of rests.splice(0)) r.fn(); await settle(); };
+  return { w, st, casts, clock, root, proj, write, settle, reset, start, stop, told, roster, rests, minute, row: (c) => (w.channels.store.groups.live().ended || {})[c] || null, counts: () => ({ sweeps, writes, casts: casts.length }) };
 }
 // THE OWNER'S SHAPE (the roster drill's): 358 groups (356 pairs + 2 of three), 724 member rows, 561 ended ids, 36 live
 function ownerShape() {
@@ -281,10 +284,10 @@ const LEGS = {
     await x.write(); await x.settle();
     await x.write((s) => ({ ...s, archivedSessions: ['claude:' + X] })); await x.settle();
     const marked = await doors(), open = !g.get(pair.id).archivedAt;
-    x.reset(); x.stop(X); await x.settle(); const stopped = await doors(), sweeps = x.counts().sweeps, end1 = (x.row(X) || {}).at || 0, told = x.casts.flatMap((c) => c.messages || []).find((r) => r.raw && r.raw.kind === 'closed' && r.raw.member === X);
+    x.reset(); x.stop(X); await x.minute(); const stopped = await doors(), sweeps = x.counts().sweeps, end1 = (x.row(X) || {}).at || 0, told = x.casts.flatMap((c) => c.messages || []).find((r) => r.raw && r.raw.kind === 'closed' && r.raw.member === X);
     x.start(X); const sent = g.sendToAgent({ from: L1, to: X, text: 'at once' }), once = [x.row(X) ? 'row' : 'no row', g.endedOf(X) ? 'ended' : 'no end', g.resolveTarget(X, L1).ok ? 'found' : 'not found', (await sent).ok ? 'sent' : (await sent).code].join(' '); await x.settle(); const back = await doors();   // `once`: in the turn of the start, the row still there
     x.reset(); for (let i = 0; i < 20; i++) { x.told(); await sleep(0); } await x.settle(); const quiet = x.counts().sweeps;   // the session list is told all day; nobody started or stopped
-    await sleep(3); x.stop(X); await x.settle(); const again = await doors(), end2 = (x.row(X) || {}).at || 0;
+    await sleep(3); x.stop(X); await x.minute(); const again = await doors(), end2 = (x.row(X) || {}).at || 0;
     const all = { marked, open, stopped, sweeps, lost: told ? told.raw.lost : null, once, back, quiet, again, later: end2 > end1 };
     return { ok: marked === RUNS && open && stopped === ENDED && sweeps === 1 && all.lost === 1 && once === 'row no end found sent' && back === RUNS && quiet === 0 && again === ENDED && all.later, detail: `archived while it runs, stopped, resumed with the mark still on, stopped again: ${JSON.stringify(all)}` };
   },
@@ -296,6 +299,40 @@ const LEGS = {
     await x.write(); await x.settle(); const before = (await g.sendToAgent({ from: L1, to: X, text: 'nobody there' })).code;
     x.start(X); await x.settle(); const on = [(await g.sendToAgent({ from: L1, to: X, text: 'it runs' })).ok, !!x.row(X)].join(); x.stop(X); await x.settle();
     return { ok: before === 'ended' && on === 'true,false' && !x.row(X), detail: `gone, then it runs: a send ${before} / (sent, a row) ${on}; stopped again, not archived, its file there: a row ${!!x.row(X)}` };
+  },
+  // ⑨ A RESTART (or another mode, another account) of one that is archived and runs is a stop and a start: nobody is told of an end, also where the person's list is written in between, or it stops under a running
+  //   sweep, its stop not told yet. A stop that lasts is an end a minute later, told or not; an archive pressed on one that has stopped is one at once
+  async 'a-restart-is-no-end'(T) {
+    gidN = 0;
+    const L1 = U(103), X = U(104), M = U(105), Y = U(106), G = createRequire(path.join(T, 'package.json'))('./src/channel-groups.js'), pair = group([L1, X]), multi = group([L1, X, M]), other = group([L1, Y]);
+    const x = await world(T, { groups: [pair, multi, other], live: [L1, M, Y, X], archived: [X], transcripts: [L1, X, M, Y], tg: ['T'] }), g = x.w.groups;
+    await x.write(); await x.settle(); const order = await g.sendToAgent({ from: L1, to: X, text: 'ORDER ONE' });
+    const said = () => [g.reportsForTurn(L1), g.reportsForTurn(M)].map((r) => (/ended|archived/.test(r.text) ? 'told' : 'not told')).join(), how = () => [x.row(X) ? 'row' : 'no row', g.get(pair.id).archivedAt ? 'closed' : 'open', G.deliveryOf(g.get(pair.id), order.message)[0].state, said()].join(' '), was = [];
+    x.stop(X); await x.settle(); const ms = x.rests.map((r) => r.ms).join(); await x.write((s) => ({ ...s, archivedSessions: [...s.archivedSessions, 'claude:' + U(107)] })); await x.settle(); was.push(how());   // a stop, and a write of the list behind it
+    x.start(X); await x.minute(); was.push(how());
+    const gone = () => x.roster.splice(x.roster.findIndex((s) => s.cid === X), 1)[0], sweep = g.noteUserState({ force: true }), row = gone(); await sweep; await x.settle(); was.push(how()); x.roster.push(row); x.told(); await x.minute(); was.push(how());   // it stops under a sweep, its stop not told yet
+    const reads = (g.reportsForTurn(X).text.match(/ORDER ONE/g) || []).length;
+    x.stop(Y); await x.write((s) => ({ ...s, archivedSessions: [...s.archivedSessions, 'claude:' + Y] })); await x.settle(); const atOnce = !!x.row(Y) && !!g.get(other.id).archivedAt;
+    gone(); await g.noteUserState({ force: true }); await x.settle(); const before = !!x.row(X); await x.minute(); const lasts = how();   // …and one that nobody ever tells
+    x.start(X); x.stop(X); await x.settle(); const at1 = [!!x.row(X), !!g.endedOf(X)].join(); x.reset(); await x.minute(); const at2 = [!!x.row(X), !!g.endedOf(X), x.casts.some((c) => c.changed.includes(multi.id)), x.casts.flatMap((c) => c.messages || []).length].join();   // started and stopped before a sweep took its row off: no end while it rests, then the one it was, said once
+    const NO = 'no row open waiting not told,not told', ok = was.every((h) => h === NO) && ms === '60000' && reads === 1 && atOnce && !before && lasts === 'row closed undeliverable told,told' && at1 === 'true,false' && at2 === 'true,true,true,0';
+    return { ok, detail: `restarted under the mark, with a write in between, then under a sweep, the stop not told yet: ${JSON.stringify(was)}, looked at again after ${ms} ms; its next turn reads the order ${reads} time(s); stopped, then archived: an end at once ${atOnce}; a stop that lasts: before the minute ${before}, then ${lasts}; started and stopped at once (its row, an end): ${at1}, then with the pages told and new lines ${at2}` };
+  },
+  // ⑨ WHAT ITS SENDER WAS TOLD IS LOST STAYS LOST: a direct group that closed gives its messages to nobody who runs again (the mark on, or taken back), or the order that was sent once more is read twice. A larger group goes on:
+  //   what waits there is read at the next turn, and its line does not say «not delivered»
+  async 'lost-stays-lost'(T) {
+    const G = createRequire(path.join(T, 'package.json'))('./src/channel-groups.js'), out = [];
+    for (const lifted of [false, true]) {
+      gidN = 0; const L1 = U(108), X = U(109), M = U(110), pair = group([L1, X]), multi = group([L1, X, M]), x = await world(T, { groups: [pair, multi], live: [L1, M, X], transcripts: [L1, X, M], tg: ['T'] }), g = x.w.groups;
+      await x.write(); await x.settle(); await g.commitReports(X, g.reportsForTurn(X).marks); const one = await g.sendToAgent({ from: L1, to: X, text: 'THE ORDER' }), all = await g.post({ group: multi.id, from: L1, text: 'TO ALL' });
+      x.stop(X); await x.write((s) => ({ ...s, archivedSessions: ['claude:' + X] })); await x.settle(); const told = g.reportsForTurn(L1); await g.commitReports(L1, told.marks);
+      x.start(X); if (lifted) await x.write((s) => ({ ...s, archivedSessions: [] })); await x.settle();
+      const line = (r, id) => { const d = G.deliveryOf(g.get(id), r.message).find((y) => y.member === X); return d.state + (d.why ? ' ' + d.why : ''); }, back = line(one, pair.id), unread = g.listFor(X).find((y) => y.id === pair.id).unread, again = await g.sendToAgent({ from: L1, to: X, text: 'THE ORDER' });
+      const r = g.reportsForTurn(X), n = (w) => (r.text.match(w) || []).length, strip = (g.reportsForTurn(X, { preview: true }).pending || []).length, waits = (await g.readWaiting(X)).groups.reduce((s, q) => s + q.n, 0); await g.commitReports(X, r.marks);
+      out.push([/your 1 message was not delivered/.test(told.text) && /1 message waits for it and is read only if it runs again/.test(told.text) ? 'told' : 'not told', back, `unread ${unread}`, again.ok && again.pairCreated ? 'a new pair' : again.code, `the order ${n(/THE ORDER/g)}`, `to all ${n(/: TO ALL/g)}`, `waits ${strip} ${waits}`, line(one, pair.id), line(all, multi.id)].join(' · '));
+    }
+    const want = 'told · undeliverable archived · unread 0 · a new pair · the order 1 · to all 1 · waits 2 2 · undeliverable archived · handed';
+    return { ok: out.every((o) => o === want), detail: `ended with an order unread, its sender told; it runs again (the mark on / taken back), and the order is sent once more: ${JSON.stringify(out)}` };
   },
   // ⑨ the start lands while the end waits for its turn at the store: nothing is said of it, and its direct group stays the one it was
   async 'starts-meanwhile'(T) {
@@ -309,7 +346,7 @@ const LEGS = {
     const s = await x.w.groups.sendToAgent({ from: L1, to: X, text: 'in the seconds of the start' }), waits = s.ok && (await x.w.groups.readWaiting(X)).groups.some((q) => q.gid === pair.id);
     return { ok: fired && !x.row(X) && !x.w.groups.get(pair.id).archivedAt && s.ok && !s.pairCreated && waits, detail: `started while its end was on its way to the file: a row ${!!x.row(X)}, its direct group closed ${!!x.w.groups.get(pair.id).archivedAt}; the message sent then: ${s.ok ? 'kept' : s.code}, waits for it there: ${waits}` };
   },
-  // ⑨ a start of the hub: what runs is not read yet (nothing is judged) · one on a machine that has not answered (nothing is said of it) · it answers
+  // ⑨ a start of the hub: what runs is not read yet (nothing is judged) · one whose window may still come back (nothing is said of it, and a row that stands from before is no end) · it does not
   async 'may-run-still'(T) {
     gidN = 0;
     const L1 = U(96), X = U(97), Y = U(98), pair = group([L1, X]), other = group([L1, Y]), road = { unread: true, of: new Set([X]) };
@@ -318,7 +355,11 @@ const LEGS = {
     road.unread = false; road.closes(); await x.settle(); const known = [!!x.row(X), !!x.row(Y), !!g.get(pair.id).archivedAt, !!g.get(other.id).archivedAt].join();
     const p = await g.post({ group: pair.id, from: L1, text: 'while its machine is away' });
     road.of.delete(X); road.closes(); await x.settle(); const said = [!!x.row(X), !!g.get(pair.id).archivedAt].join();
-    return { ok: early === 0 && known === 'false,true,false,true' && p.ok && said === 'true,true', detail: `before the hub knows what runs: ${early} sweeps; then the one that may run still / the one that does not: ${known} (rows, closed); a message to the first: ${p.ok ? 'kept' : p.code}; its machine says that it ended: ${said}` };
+    const O = U(111), M = U(112), old = group([L1, O, M]), r2 = { unread: false, of: new Set([O]) }, y = await world(T, { groups: [old], live: [L1, M], transcripts: [L1, O, M], archived: [O], ended: { [O]: { why: 'archived', at: T0 - 60000 } }, tg: ['T'], road: r2 }), h = y.w.groups;
+    await y.write(); await y.settle(); const row = async () => `${h.endedOf(O) ? 'ended' : 'no end'} ${(await h.sendToAgent({ from: L1, to: O, text: 'x' })).code} ${h.get(old.id).members.find((m) => m.member === O).ended ? 'ended' : 'no end'}`, held = await row(); y.reset();
+    r2.of.delete(O); r2.closes(); await y.settle(); const free = await row(), heard = y.casts.some((c) => c.changed.includes(old.id) && c.groups.find((q) => q.id === old.id).members.find((m) => m.member === O).ended), lines = y.casts.flatMap((c) => c.messages || []).length;
+    const stands = held === 'no end unreachable no end' && free === 'ended ended ended' && heard && lines === 0;
+    return { ok: early === 0 && known === 'false,true,false,true' && p.ok && said === 'true,true' && stands, detail: `a row from before of one that is awaited: ${held}; it does not come back: ${free}, the pages told ${heard}, ${lines} new lines; ` + `before the hub knows what runs: ${early} sweeps; then the one that may run still / the one that does not: ${known} (rows, closed); a message to the first: ${p.ok ? 'kept' : p.code}; its machine says that it ended: ${said}` };
   },
 };
 
@@ -353,15 +394,25 @@ const PATCHES = {   // tag → [from, to, the file (the wiring where none is nam
   'no-members-hash': ["h.update(mem.sort().join('\\n')); ", ''],   // 主开发's mutant: the members out of the hash, `mem.length` kept in the prefix
   'no-ledger': ["h.update('\\u0000'); h.update(Object.keys(gr.ended || {}).sort().join('\\n'));", ''],
   'no-bound': [' && now() - lastEnd <= SWEEP_STALE_MS', ''],
-  'row-alone': ['return e && !sessionOf(cid) ? e : null; };', 'return e; };', ENGINE],   // the release before: every door asked the row alone
+  'row-alone': ['if (!e || sessionOf(cid)) return null; if (!awaited(cid)) return e; inDoubt.add(cid); return null; };', 'return e; };', ENGINE],   // the release before: every door asked the row alone
   'mark-first': ["  if (live) return { state: 'running' };\n  if (archived) return { state: 'archived' };\n", "  if (archived) return { state: 'archived' };\n  if (live) return { state: 'running' };\n", MODEL],
   'row-stays': ["(st === 'running' || (e.why === 'archived' && st === 'stopped'))", "(e.why === 'archived' && st === 'stopped')", ENGINE],
   'gone-for-good': ["return !!e && (e.why === 'archived' || !!sessionOf(cid)); };", "return !!e && e.why === 'archived'; };", ENGINE],
-  'not-told': ['const r = told(); runsMoved(); return r;', 'return told();'],
-  'by-signature': ["r !== ran) groups.noteUserState({ force: true });", 'r !== ran) groups.noteUserState();'],
-  'every-telling': [' ran = runsNow();', ''],
+  'not-told': ['groups.noteRoster = () => runsMoved(told);', 'groups.noteRoster = () => told();'],
+  'by-signature': ["if (arch()) groups.noteUserState({ force: true });", 'groups.noteUserState();'],
+  'every-telling': ['counts.sweeps && begun.some(putAside)', 'counts.sweeps'],
+  'no-rest': ['if (!a || a.has(c)) rest(c);', ';'],
+  'untold': [' || !!(ran && ran.has(cid));', ';'],
+  'never-told': ['look(); startSig = judgedSig();', 'startSig = judgedSig();'],
+  'row-of-one-that-rests': ['awaited: (cid) => resting.has(cid) || (mayRun(cid)', 'awaited: (cid) => (mayRun(cid)'],
+  'all-rest': ['if (!a || a.has(c)) rest(c);', 'rest(c);'],
+  'lost-handed': [" || m.notify === 'mute' || G.lostTo(g, cid)) continue;", " || m.notify === 'mute') continue;", ENGINE],
+  'lost-counted': ['G.lostTo(g, cid) ? 0 : unreadFor(', 'unreadFor(', ENGINE],
+  'lost-waits': ['lostTo(group, m.member) ? { state: group.closed.why, at: group.closed.at } : livenessOf(', 'livenessOf(', MODEL],
+  'row-of-one-awaited': ['if (!awaited(cid)) return e;', 'return e;', ENGINE],
+  'known-unsaid': ['sayAgain(known.filter((cid) => endedOf(cid)));', '', ENGINE],
   'judged-once': ['started = () => !ran && !!sessionOf(cid)', 'started = () => false', ENGINE],
-  'may-run-unasked': ['return !live && mayRun(cid) ? null : live', 'return live'],
+  'may-run-unasked': ['!live && (mayRun(cid) || (archived && justStopped(cid)))', '!live && archived && justStopped(cid)'],
   'too-early': ["    if (mayRun('')) return Promise.resolve(null);", ''],
 };
 const COPIED = ['src/server/channels-wiring.js', ENGINE, MODEL];   // files of their own in the scratch tree, so that the wiring there loads the engine there
@@ -377,7 +428,10 @@ function patched(tag) {
 }
 say('RED CONTROLS — patches this suite carries on this tree (each leg RED with its part out)');
 for (const [tag, leg, what] of [['no-members', 'member-joins-sweeps', 'the members of the unarchived groups out of the signature'], ['no-members-hash', 'member-swap-sweeps', 'the members out of the hash, their count kept'], ['no-ledger', 'ledger-row-sweeps', 'the ended ledger out of the signature'], ['no-bound', 'gone-within-minutes', 'the ten-minute bound out'],
-  ['row-alone', 'who-runs-is-told', 'the row alone asked, not whether it runs'], ['mark-first', 'who-runs-is-told', 'the archive\'s mark asked before the roster'], ['row-stays', 'who-runs-is-told', 'the row of one that runs left standing'], ['gone-for-good', 'gone-and-runs', 'only an archive\'s row lifted'], ['not-told', 'who-runs-is-told', 'a start and an end start no sweep'], ['by-signature', 'who-runs-is-told', 'who runs judged by the signature of a write'], ['every-telling', 'who-runs-is-told', 'what the last sweep began with not kept'],
+  ['row-alone', 'who-runs-is-told', 'the row alone asked, not whether it runs'], ['mark-first', 'who-runs-is-told', 'the archive\'s mark asked before the roster'], ['row-stays', 'who-runs-is-told', 'the row of one that runs left standing'], ['gone-for-good', 'gone-and-runs', 'only an archive\'s row lifted'], ['not-told', 'who-runs-is-told', 'a start and an end start no sweep'], ['by-signature', 'who-runs-is-told', 'a stop that lasts judged by the signature of a write'], ['every-telling', 'who-runs-is-told', 'a sweep at every telling of the list'],
+  ['no-rest', 'a-restart-is-no-end', 'a stop is an end at once'], ['untold', 'a-restart-is-no-end', 'a stop that is not told yet is an end'], ['never-told', 'a-restart-is-no-end', 'who runs not looked at as a sweep begins'], ['row-of-one-that-rests', 'a-restart-is-no-end', 'the row of one that rests is an end'], ['all-rest', 'a-restart-is-no-end', 'an archive pressed on a stopped one waits, too'],
+  ['lost-handed', 'lost-stays-lost', 'the next turn is handed what a closed direct group holds'], ['lost-counted', 'lost-stays-lost', 'it counts as unread'], ['lost-waits', 'lost-stays-lost', 'its line goes by whether the member runs'],
+  ['row-of-one-awaited', 'may-run-still', 'a row from before is an end while its window may come back'], ['known-unsaid', 'may-run-still', 'the pages do not hear that it is one after all'],
   ['judged-once', 'starts-meanwhile', 'no second look in the write'], ['may-run-unasked', 'may-run-still', 'one that may run still judged by the mark'], ['too-early', 'may-run-still', 'judged before the hub knows what runs']]) {
   const M = patched(tag);
   if (!ok(!!M, `the patch «${tag}» applies to this tree's ${PATCHES[tag][2] || 'src/server/channels-wiring.js'} (its anchor is there once)`)) continue;

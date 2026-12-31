@@ -41,7 +41,7 @@ async function writesElsewhere({ env = process.env, home = require('os').homedir
 // session-meta of this machine: no `host` ⇒ local) and whether the transcript directory was readable. PURE
 // channel-groups `livenessFrom` judges: a remote / unknown-owner / unreadable-store conversation is never gone, and
 // one that runs has not ended, whether the person archived it or not.
-function livenessReader({ liveSessions = () => [], readUserState = () => ({}), convIndex = () => null, metaDir = null, transcriptDirs = null, findTranscript = null, transcriptIndex = null, elsewhere = writesElsewhere, mayRun = () => false, now = () => Date.now() } = {}) {
+function livenessReader({ liveSessions = () => [], readUserState = () => ({}), convIndex = () => null, metaDir = null, transcriptDirs = null, findTranscript = null, transcriptIndex = null, elsewhere = writesElsewhere, mayRun = () => false, justStopped = () => false, now = () => Date.now() } = {}) {
   const fs = require('fs'), path = require('path'), os = require('os'), G = require('../channel-groups.js');
   const dirs = transcriptDirs || (() => [path.join(os.homedir(), '.claude', 'projects')]);
   const found = findTranscript || ((cid) => { if (require('../session-store.js').findSessionJsonlPath(cid)) return true; const cx = require('../adapters/codex.js').codexRolloutLookup(cid); return !!cx.fp || !cx.known; });   // B-a60e remainder: a codex rollout «not known yet» is never «gone» (this reader's rule for a store it cannot read)
@@ -70,9 +70,9 @@ function livenessReader({ liveSessions = () => [], readUserState = () => ({}), c
     const m = metaOf(cid);
     return m ? (m.host ? 'remote' : 'local') : 'unknown';
   };
-  /** what is known before any file is asked: it runs, or it is archived · null = nobody can say, and nothing is done: it may run still on a machine that has not answered since the hub's start, or
-   *  behind files not read yet (boot-restore mayRunYet) · undefined: the files say */
-  const standing = (cid, arch) => { const live = (liveSessions() || []).some((s) => s && s.cid === cid), archived = arch.has(cid); return !live && mayRun(cid) ? null : live || archived ? G.livenessFrom({ live, archived }) : undefined; };
+  /** what is known before any file is asked: it runs, or it is archived · null = nobody can say, and nothing is done: this start of the hub may still bring its window back (boot-restore mayReturn),
+   *  or it is archived, stopped a moment ago and may be a Restart (create, `resting`) · undefined: the files say */
+  const standing = (cid, arch) => { const live = (liveSessions() || []).some((s) => s && s.cid === cid), archived = arch.has(cid); return !live && (mayRun(cid) || (archived && justStopped(cid))) ? null : live || archived ? G.livenessFrom({ live, archived }) : undefined; };
   const reader = (cid, arch = archivedCids()) => {
     const known = standing(cid, arch); if (known !== undefined) return known;
     const transcript = transcriptOf(cid);
@@ -130,7 +130,7 @@ function livenessReader({ liveSessions = () => [], readUserState = () => ({}), c
   return reader;
 }
 
-function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow = null, bcastAll = () => {}, now = () => Date.now(), env = process.env, integrations = null, userTodos = null, deliver = null, serverSetting = () => undefined, liveSessions = () => [], rosterFingerprint = null, rosterRead = null, teamOf = () => null, teamsNow = () => [], leadNow = () => null, memberKey = () => null, speaksFirst = () => null, startMember = null, sweepGapMs = 5000, transcriptIndex = null, readUserState = () => ({}), convIndex = () => null, groupSetting = () => 'none', mayRun = () => false, authEnabled = () => false, publicUrl = () => null, getMounts = () => null, sessions = () => null, transcriptsOf = () => null, chatPlaceOf = async () => null, typedIn = () => null, reopenAsReply = null, sessionMeta = () => null, onGroupsPending = () => {}, decisionEngine = null, serverNotice = null, bootStep = null } = {}) {   // serverNotice: r5809 — a call under the hour is shown
+function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow = null, bcastAll = () => {}, now = () => Date.now(), env = process.env, integrations = null, userTodos = null, deliver = null, serverSetting = () => undefined, liveSessions = () => [], rosterFingerprint = null, rosterRead = null, teamOf = () => null, teamsNow = () => [], leadNow = () => null, memberKey = () => null, speaksFirst = () => null, startMember = null, sweepGapMs = 5000, restartMs = Number(env.VIBESPACE_GROUPS_REST_MS) || 60000, restartTimer = setTimeout, transcriptIndex = null, readUserState = () => ({}), convIndex = () => null, groupSetting = () => 'none', mayRun = () => false, authEnabled = () => false, publicUrl = () => null, getMounts = () => null, sessions = () => null, transcriptsOf = () => null, chatPlaceOf = async () => null, typedIn = () => null, reopenAsReply = null, sessionMeta = () => null, onGroupsPending = () => {}, decisionEngine = null, serverNotice = null, bootStep = null } = {}) {   // serverNotice: r5809 — a call under the hour is shown
   if (!app) throw new Error('channels-wiring: app is required');
   if (!dataDir) throw new Error('channels-wiring: dataDir is required');
   // lane roster-per-pass: THE live roster, built ONCE per pass for every reader below — the channels engine (access,
@@ -198,9 +198,12 @@ function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow 
     const RCm = require('../record-clear.js');
     for (const s of live.values()) { try { N.redactGroupCards(s, keys, RCm.CLEARED_TEXT); } catch (e) { console.warn('[groups] a group card was not re-worded:', e && e.message); } }
   };
-  const liveness = livenessReader({ liveSessions, readUserState, convIndex, metaDir: require('path').join(dataDir, 'session-meta'), transcriptIndex, mayRun });   // transcriptIndex: a drill's own trees (null = the hub's)
+  const resting = new Map();   // conversation id → { timer }: it stopped a moment ago with the archive's mark on, and may be a Restart (below, WHO RUNS HAS NOT ENDED)
+  let ran = null;   // who ran as the session list was last told, or as the last sweep began
+  const justStopped = (cid) => resting.has(cid) || !!(ran && ran.has(cid));   // (asked of one that is not live: one that `ran` holds has stopped just now, and its end is not told yet)
+  const liveness = livenessReader({ liveSessions, readUserState, convIndex, metaDir: require('path').join(dataDir, 'session-meta'), transcriptIndex, mayRun, justStopped });   // transcriptIndex: a drill's own trees (null = the hub's)
   const savedName = (cid) => { const k = memberKey(cid); if (!k) return null; try { const l = (readUserState() || {}).customNames || {}; return l[k] || l[cid] || null; } catch { return null; } };   // row B-5418
-  const groups = createGroups({ store: channels.store, dataDir, deliver, idChanges: require('./id-changes-store.js').installed(), broadcast: (msg) => bcastAll(msg), now, roster: liveSessions, groupSetting, teamOf, teamsNow, leadNow, memberKey, speaksFirst, savedName, startMember, sessionAt: (id) => { const m = typeof sessions === 'function' ? sessions() : null; return (m && m.get(id)) || null; }, onPending: onGroupsPending, onCleared: onGroupCardsCleared, liveness, userTodos });
+  const groups = createGroups({ store: channels.store, dataDir, deliver, idChanges: require('./id-changes-store.js').installed(), broadcast: (msg) => bcastAll(msg), now, roster: liveSessions, groupSetting, teamOf, teamsNow, leadNow, memberKey, speaksFirst, savedName, startMember, sessionAt: (id) => { const m = typeof sessions === 'function' ? sessions() : null; return (m && m.get(id)) || null; }, awaited: (cid) => resting.has(cid) || (mayRun(cid) && !mayRun('')), onPending: onGroupsPending, onCleared: onGroupCardsCleared, liveness, userTodos });   // awaited: while the hub does not know yet what runs at all, a row of the ledger stands as it was written
   SEARCH.setClearedSource((gid, o) => groups.clearedCopies(gid, o), () => groups.clearedCopiesAsync());   // B-b291: what a starting index worker is handed (store-backed: the log + the cleared index; at a start, read off the loop)
   // the archive / boot door: ONE sweep at a time, a write during a sweep re-runs it once after — and (lane roster-per-pass)
   // WRITES DO NOT QUEUE SWEEPS: a sweep starts no sooner than `sweepGapMs` (5 s) after the last one ENDED. A write after a
@@ -220,13 +223,25 @@ function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow 
   // judges it at the next write or the next boot, as on master.
   const SWEEP_STALE_MS = 10 * 60 * 1000;
   const crypto = require('crypto');
-  // WHO RUNS HAS NOT ENDED: of those the person archived, or the ledger names, who runs now. A start and an end move that verdict
-  // with no write of the user state, so both start a sweep (runsMoved, at the session list's ONE notify point): the row of one that
-  // was resumed goes, and one that stops again with its mark still on has ended again — its senders are told, with that day.
-  const asideRuns = () => { const arch = liveness.archived(), led = (channels.store.groups.live() || {}).ended || {}; return (liveSessions() || []).filter((s) => s && s.cid && (arch.has(s.cid) || Object.hasOwn(led, s.cid))).map((s) => s.cid).sort().join('\n'); };
-  const runsNow = () => { try { readUserState(); return asideRuns(); } catch { return null; } };   // null: nobody can say (a list held unread names nobody as archived)
-  let ran = null;   // …as it was where the last sweep began: what moved since, that sweep may have judged before
-  const runsMoved = () => { const r = counts.sweeps ? runsNow() : null; if (r !== null && r !== ran) groups.noteUserState({ force: true }); };   // (no sweep yet: the hub's start asks first)
+  // WHO RUNS HAS NOT ENDED: a start and an end of one that the person archived, or that the ledger names, move that verdict with no
+  // write of the user state (runsMoved, at the session list's ONE notify point). One that runs anew starts a sweep: its row goes. ONE
+  // THAT STOPS WITH THE ARCHIVE'S MARK ON IS NO END YET: a Restart, another mode or account, a move of the pool are a stop and a start,
+  // and its direct groups would close under it, their senders told of a loss, while it reads those very messages a second later. For
+  // `restartMs` (a minute; VIBESPACE_GROUPS_REST_MS for the gates) nothing is said of it (`resting`); behind that it has ended again, with that day, and its senders are told. An archive
+  // pressed on one that has stopped is the person's word, and is taken at once.
+  const isBack = (cid) => { const r = resting.get(cid); if (r) { clearTimeout(r.timer); resting.delete(cid); } };
+  const rest = (cid) => { if (resting.has(cid)) return; const r = {}; r.timer = restartTimer(() => { if (resting.get(cid) !== r) return; resting.delete(cid); if (arch()) groups.noteUserState({ force: true }); }, restartMs); if (r.timer && r.timer.unref) r.timer.unref(); resting.set(cid, r); };
+  const arch = () => { try { readUserState(); return liveness.archived(); } catch { return null; } };   // null: nobody can say (a list held unread names nobody as archived)
+  const putAside = (cid) => { const a = arch(); return (!!a && a.has(cid)) || Object.hasOwn((channels.store.groups.live() || {}).ended || {}, cid); };
+  /** what moved since: those that stopped rest, those that run anew are given back → these */
+  const look = () => {
+    let is = null; try { is = new Set((liveSessions() || []).filter((s) => s && s.cid).map((s) => s.cid)); } catch { return []; }
+    const was = ran; ran = is; if (!was) return [];
+    const begun = [...is].filter((c) => !was.has(c)), stopped = [...was].filter((c) => !is.has(c)), a = stopped.length ? arch() : null;
+    for (const c of begun) isBack(c);
+    for (const c of stopped) if (!a || a.has(c)) rest(c);
+    return begun;
+  };
   const judgedSig = () => {
     try {
       const st = readUserState() || {}, arch = Array.isArray(st.archivedSessions) ? st.archivedSessions : [];
@@ -241,10 +256,12 @@ function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow 
   const counts = { sweeps: 0, skipped: 0 };
   const runSweep = () => {
     gapWait = null;
-    startSig = judgedSig(); ran = runsNow(); counts.sweeps++;
+    look(); startSig = judgedSig(); counts.sweeps++;
     sweeping = groups.sweepEnded().catch((e) => console.warn('[groups] ended sweep failed:', e && e.message)).finally(() => { sweeping = null; lastEnd = now(); lastSig = judgedSig(); if (sweepAgain) { sweepAgain = false; groups.noteUserState({ force: true }); } });
     return sweeping;
   };
+  /** the session list is told: those that stopped rest before the pages hear of them, and one that runs anew and was put away starts a sweep behind that */
+  const runsMoved = (tell) => { const begun = look(), r = tell(); if (counts.sweeps && begun.some(putAside)) groups.noteUserState({ force: true }); return r; };   // (no sweep yet: the hub's start asks first)
   groups.sweepCounts = () => ({ ...counts });   // the drill's count (sweeps run, writes that changed nothing it judges)
   groups.noteUserState = ({ force = false } = {}) => {
     if (mayRun('')) return Promise.resolve(null);   // (asked of nobody: which of them run is not read yet at a start of the hub) an archived one that runs would be told as ended: the hub asks as its roads into the live set are known, and as each of them closes (server.js, the restore's line)
@@ -260,7 +277,7 @@ function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow 
     if (gapWait.t && gapWait.t.unref) gapWait.t.unref();
     return p;
   };
-  { const told = groups.noteRoster; groups.noteRoster = () => { const r = told(); runsMoved(); return r; }; }   // where a start and an end are told to the pages, in the same reading of the roster
+  { const told = groups.noteRoster; groups.noteRoster = () => runsMoved(told); }   // where a start and an end are told to the pages, in the same reading of the roster
   // THE GROUP CARDS' RING (lane group-report-card): the card door (src/normalizers.js feedGroupCard) keeps it on the live
   // session; its meta write is HERE, beside the meta store — ONE write per session per burst (a report's N cards are
   // emitted in one synchronous pass), on a MICROTASK: commitReports emits its cards before it asks the groups door for
@@ -305,7 +322,7 @@ function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow 
   const readIndex = () => (channels && channels.store && channels.store.index && typeof channels.store.index.read === 'function' ? channels.store.index.read() : Promise.resolve(null));
   // r12642: the start's step that asks the read failed — the reading family says so by name (index.notRead), with its act
   const notRead = (why) => (channels && channels.store && channels.store.index && typeof channels.store.index.notRead === 'function' ? channels.store.index.notRead(why) : false);
-  return { channels, groups, touches, flushGroupCards, liveness, roster: liveSessions, rosterChanged: () => { rosterPass.invalidate(); roomsFollow(); try { if (channels && typeof channels.membershipChanged === 'function') channels.membershipChanged(); } catch { } try { if (deliver && typeof deliver.rejudgeKept === 'function') deliver.rejudgeKept(); } catch { } }, rosterBuilds: () => rosterPass.builds(), shutdown: () => { try { channels.apiCards.stop(); } catch {} try { touches.flush(); } catch (e) { console.warn('[channel-touches] flush:', e && e.message); } try { flushGroupCards(); } catch (e) { console.warn('[groups] card flush:', e && e.message); } try { channels.stop(); } catch (e) { console.warn('[channels] shutdown:', e && e.message); } }, readIndex, notRead, rooms: { roomsFor: groups.roomsFor, pageFor: privateRooms.pageFor } };
+  return { channels, groups, touches, flushGroupCards, liveness, roster: liveSessions, rosterChanged: () => { rosterPass.invalidate(); roomsFollow(); try { if (channels && typeof channels.membershipChanged === 'function') channels.membershipChanged(); } catch { } try { if (deliver && typeof deliver.rejudgeKept === 'function') deliver.rejudgeKept(); } catch { } }, rosterBuilds: () => rosterPass.builds(), shutdown: () => { for (const c of [...resting.keys()]) isBack(c); try { channels.apiCards.stop(); } catch {} try { touches.flush(); } catch (e) { console.warn('[channel-touches] flush:', e && e.message); } try { flushGroupCards(); } catch (e) { console.warn('[groups] card flush:', e && e.message); } try { channels.stop(); } catch (e) { console.warn('[channels] shutdown:', e && e.message); } }, readIndex, notRead, rooms: { roomsFor: groups.roomsFor, pageFor: privateRooms.pageFor } };
 }
 
 module.exports = { create, livenessReader, writesElsewhere };

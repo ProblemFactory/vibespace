@@ -306,7 +306,7 @@ let liveKeepExitedAfterError = null;
 let liveWindowStands = null;   // row B-1137
 let liveMarkAfterErrorStart = null;
 let bootMetaReadsOnLoop = 0;   // r10118: records the last restore read on the loop (none in hand) — said in its line   // r7701 (2): the live instance's start mark (the wake road reaches it here)
-let liveFollowHolder = null, liveKeptRecordOf = null, liveKeptUnreadOf = null, liveKeptPlaceOf = null, liveMayRunYet = null, liveMayRunAt = null, liveAskAwaited = null, liveAwaitedSince = null, liveAskAnew = null;   // B-4373 slice 1a (r10995 (b)): the live instance's kept-record follow (the move's judge reaches it here)
+let liveFollowHolder = null, liveKeptRecordOf = null, liveKeptUnreadOf = null, liveKeptPlaceOf = null, liveMayRunYet = null, liveMayReturn = null, liveMayRunAt = null, liveAskAwaited = null, liveAwaitedSince = null, liveAskAnew = null;   // B-4373 slice 1a (r10995 (b)): the live instance's kept-record follow (the move's judge reaches it here)
 let liveLeftRecordOf = null;   // row B-8604: the live instance's read of a record its start kept as an orphan (leftRunOf)
 /** r12958's named cure (lane lg-providers): a Codex resume still loading when the hub went down, from the wrapper's META (its
  *  `resumeLoading`, kept there while the load stands) → the session's `_resumeLoad` fact, or null. PURE.
@@ -2365,7 +2365,7 @@ const restoreFenceOf = (rb0, cu) => (rb0 && rb0.fence && !(cu && cu.skipped) && 
 // old window comes back no more in this process (the re-adoption, too, closes on that fact and asks no machine): its road closes as the new one enters the live set (`windowStands`), once the re-adoption is done with its record. Not where the old window has a browser key that
 // the new one does not carry: that word does not end that key's browser (the re-adoption itself does not ask the key: where it finds the conversation live, in this start or the next, it closes the road whichever it is; a Resume on its way as that pass met its record closed it whichever key, too, until this row: its window is asked for the key now, like any other). Not known (the restore did not reach its last batch, the orphan records not listed): every
 // road open — the removers remove nothing.
-const roads = { done: false, listed: false, bound: null, late: new Map(), orphans: new Map(), convs: new Map(), orphanSock: new Map(), closed: new Set(), hear: [], listing: null, unlisted: null, notKnown: null, readoptRead: false, passed: false, at: null, over: new Map(), stays: new Set(), unkept: new Set(),
+const roads = { done: false, listed: false, bound: null, late: new Map(), orphans: new Map(), convs: new Map(), orphanSock: new Map(), closed: new Set(), hear: [], hearPass: [], listing: null, unlisted: null, notKnown: null, readoptRead: false, passed: false, at: null, over: new Map(), stays: new Set(), unkept: new Set(),
   pays: new Map(), whose: new Map(), left: new Set(), mute: new Map() };   // pays: the account its record names; whose: of which conversation and run its record is (what `windowOn` asks, row B-1137); left: those of a paired machine that the re-adoption is done with and left open; mute: a machine that did not answer the last ask of a run → {at: when that was given up, link: the link it was on then, or null}; late / orphans: conversation id → its browser key (or null); convs: → the id its agent gave it, as its record names it, the machine it ran on ('' = here), and when a start of this hub laid that record by, its window gone (0 = it does not say); closed: whose road was closed while that read was still out; listed: every record was read, also after the bound of that read (`bound` = its words, once it passed); over (row B-7c5e): → when the ask was sent whose answer said that this run has ended; stays: of `late`, whose files were read and whose socket could not be looked at (it stays listed until a person stops it or this hub starts again); unkept: of `orphans`, a terminal's records, which no road brings back
 /** the conversation that a chat's program went on in, as its window's record names it */
 const wentOnTo = (m) => (m.wentOn && typeof m.wentOn.id === 'string' && m.wentOn.id) || null;
@@ -2386,6 +2386,9 @@ function openRoads() { return { done: roads.done, ids: new Set([...roads.late.ke
  *  nobody, nor does a fork that waits for its first message.) The records read only after their bound: a remover stays off for this hub's life, and a judge goes by them from then on */
 const roadsRead = () => roads.done || (roads.listed && !!roads.bound && roads.notKnown === roads.bound);   // (never where the restore itself failed)
 function mayRunYet(cid) { return !roadsRead() || [...roads.convs.values()].some((r) => r.conv === String(cid)); }
+/** …AND MAY THIS START STILL BRING ITS WINDOW BACK? Only then does it pay to wait for it: the roads are not read yet, its files here are still read, or the one pass that asks the paired machines has not come to its record. Behind that pass no window comes back by itself any more: not
+ *  of a machine that is no longer in VibeSpace or on a dial link, nor of one that did not answer, for this hub's life, though that run may stand there all the same (`mayRunYet`). Whoever holds something back until that window is there goes by this one, and hears of the pass's end by `onPassDone` */
+function mayReturn(cid) { return !roadsRead() || ((roads.late.size > 0 || !roads.passed) && [...roads.convs].some(([id, r]) => r.conv === String(cid) && ((roads.late.has(id) && !roads.stays.has(id)) || (!roads.passed && roads.orphans.has(id) && !roads.left.has(id))))); }
 /** …and on another machine than the one a start of it would be on (`hostId`; none = here)? Any that its records name: one of two that are awaited may be that very machine (row B-7c5e) → { host ('' = here), why } | null: on none that is still to answer; where one names a machine, that one. While this start is still reading its records nobody knows (`unread`); where they were never read, for this
  *  hub's life, a start goes on as ever. The start's own machine is asked by that start */
 function mayRunAt(cid, hostId = null) {
@@ -2432,7 +2435,9 @@ const endedThere = (id, at) => { roads.over.set(id, at); for (const [f, x] of ro
 function awaitedSince(cid, { dated = false } = {}) { const at = roadsRead() ? [...roads.convs.values()].filter((r) => r.conv === String(cid)).map((r) => r.since) : []; return at.length && (dated || at.every((n) => n > 0)) ? Math.max(...at) : 0; }
 /** (`may`: it may run still, `awaited` above: closed for the removers alone) · fn(ids): roads closed — `ids` the conversations, null = the restore's own (every road but the open ones) */
 function onRoadClosed(fn) { if (typeof fn === 'function') roads.hear.push(fn); }
-const tellClosed = (ids) => { for (const fn of roads.hear) { try { fn(ids); } catch (e) { console.warn(`[boot-restore] a remover waiting on a road failed: ${(e && e.message) || e}`); } } };
+/** …fn(): the one pass that asks the paired machines is over, whichever way: a road that is open still stays open for the removers, and no window comes back over it by itself */
+function onPassDone(fn) { if (typeof fn === 'function') roads.hearPass.push(fn); }
+const tellClosed = (ids, hear = roads.hear) => { for (const fn of hear) { try { fn(ids); } catch (e) { console.warn(`[boot-restore] a remover waiting on a road failed: ${(e && e.message) || e}`); } } };
 function closeRoad(id, may = null) { if (!id) return; if (roads.notKnown) roads.closed.add(id); if (may && !roads.over.has(id)) await1(id, may); else roads.convs.delete(id); roads.whose.delete(id); roads.pays.delete(id); const a = roads.late.delete(id), b = roads.orphans.delete(id); if ((a || b) && roads.done) tellClosed([id]); }
 /** is window `s` on the very run that record `meta` is of? */
 const onThatRun = (meta, s) => !!(s.keeperSid && s.keeperSid === meta.keeperSid && s.host === meta.host);
@@ -3244,7 +3249,7 @@ async function readoptOrphanKeeperSessions() {
   }
   if (adopted) { refreshWebuiPids(); broadcastActiveSessions(); }
   } finally {   // r11273 G3 (a): a pass that ended before its listener was ready (or on any throw) brings no record back either · row B-1137: …nor those behind its cap
-    roads.readoptRead = roads.passed = true; for (const id of roads.unkept) if (roads.orphans.has(id)) closeRoad(id); leave(); for (const id of [...roads.orphans.keys()]) leftOpen(id);   // (row B-7c5e: a terminal's record that this pass did not reach, its cap met or ended early: no road brings it back either, and no machine is needed to say so)
+    roads.readoptRead = roads.passed = true; for (const id of roads.unkept) if (roads.orphans.has(id)) closeRoad(id); leave(); for (const id of [...roads.orphans.keys()]) leftOpen(id); tellClosed(null, roads.hearPass);   // (row B-7c5e: a terminal's record that this pass did not reach, its cap met or ended early: no road brings it back either, and no machine is needed to say so)
   }
 }
 
@@ -3252,11 +3257,11 @@ async function readoptOrphanKeeperSessions() {
   liveKeepExitedAfterError = keepExitedAfterError;   // B-882d: this hub's instance (session-stdout's teardown reaches it through the module)
   liveMarkAfterErrorStart = markAfterErrorStart;   // r7701 (2): the wake road's start mark, the same way
   liveKeptUnreadOf = (sock) => keptUnread.get(sock) || keepsUnsettled.has(sock);   // 主开发 r16359: a record that stands and could not be read is said as that, never as none
-  liveFollowHolder = followHolder; liveKeptRecordOf = keptRecordOf; liveKeptPlaceOf = keptPlaceOf; liveMayRunYet = mayRunYet; liveMayRunAt = mayRunAt; liveAskAwaited = askAwaited; liveAwaitedSince = awaitedSince; liveAskAnew = askAnew;   // B-4373 slice 1a (r10995 (b)): a moved conversation's kept record, the same way
+  liveFollowHolder = followHolder; liveKeptRecordOf = keptRecordOf; liveKeptPlaceOf = keptPlaceOf; liveMayRunYet = mayRunYet; liveMayReturn = mayReturn; liveMayRunAt = mayRunAt; liveAskAwaited = askAwaited; liveAwaitedSince = awaitedSince; liveAskAnew = askAnew;   // B-4373 slice 1a (r10995 (b)): a moved conversation's kept record, the same way
   liveLeftRecordOf = async (sock) => JSON.parse(await fs.promises.readFile(path.join(META_DIR, sock + '.json.orphan'), 'utf-8'));   // row B-8604: one file, by its name, off the loop
   liveKept = { keepMayRun, dropMayRunOf, keepEndOnOlder, holds: keptHolds, ready: loadKept };   // row B-0848: + what the kept records name · B-0bd4 U2: the teardown's road to the may-run record (session-stdout, keepMayRunNow)
   return { migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions, reopenPipeSession,
-    roadOf, openRoads, onRoadClosed, whenRoadsKnown, dialProgramOpened, dialProgramBack,   // 主开发 r10918: the roads into the live set (each remover's fact) · r15077: the dial bridge's word of a new program
+    roadOf, openRoads, onRoadClosed, onPassDone, whenRoadsKnown, dialProgramOpened, dialProgramBack,   // 主开发 r10918: the roads into the live set (each remover's fact) · r15077: the dial bridge's word of a new program
     orphansSettled: () => orphanTurn,   // a test's wait: no act on a paired run's record is still out
     readoptOrphanKeeperSessions, probeSockets, probeFacts, reprobePending, probePending: () => new Map([...pendingProbes].map(([f, p]) => [f, [...p.q]])),
     stoppedSettled: () => Promise.all([...settling, endedSettle]), // the kept metas' transcript answers (settleStopped, a later start's) — a test's wait
@@ -3377,6 +3382,7 @@ module.exports = { create, resumeLoadingOf, lastResumeStateOf, restoreScript, la
   awaitedSince: (cid, o) => (liveAwaitedSince ? liveAwaitedSince(cid, o) : 0),
   askAnew: (run) => { if (liveAskAnew) liveAskAnew(run); },
   mayRunYet: (cid) => (liveMayRunYet ? liveMayRunYet(cid) : false),   // row B-0b2c: …and may it run still, for the same judge
+  mayReturn: (cid) => (liveMayReturn ? liveMayReturn(cid) : false),   // …and may this start still bring its window back (the message groups say nothing of its end till then)
   windowStands: (s) => { if (liveWindowStands) liveWindowStands(s); },   // row B-1137: a window entered the live set (src/ws-create.js): the road of the one it takes the place of closes
   keptRecordOf: (...a) => (liveKeptRecordOf ? liveKeptRecordOf(...a) : Promise.resolve(null)) };   // B-4373 slice 1a: the move's judge reads the last wrapper's id from it // r5; poolFallbackOf (B-d578 F2): the two held-origin helpers are PURE over a meta + store (test-codex-pool §R17b)
 // B-0bd4 U2: the may-run reason, its PURE record, and the running hub's writer of it (null before a create, or when none ran)

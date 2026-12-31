@@ -543,13 +543,18 @@ function closePair(group, { member, why, at } = {}) {
   g.closed = { member, why, at };
   return { group: g, event: { kind: 'closed', member, why } };
 }
+/** WHAT A CLOSED PAIR'S ENDED MEMBER HAD NOT READ IS LOST TO IT: the `closed` line told their sender so, and he may write them again, in a new
+ *  pair. It may run anew (a resume, the archive's mark on or taken back): no report hands them to it, they count as unread for nobody, and
+ *  the line under each says «not delivered» for good. What the ended one wrote is the other one's to read, as ever. */
+const lostTo = (group, member) => !!(group && group.closed && group.closed.member === member);
 /** The words of the record an ended addressee leaves (agent-facing English, the name through the belt): a pair's
- *  `closed` line, a multi-member group's `ended` line; `n` = the messages to it that were not delivered. */
+ *  `closed` line, a multi-member group's `ended` line; `n` = the messages to it that it has not read. In a pair they are
+ *  lost (`lostTo`); a larger group goes on, and they wait there for one that runs again: its line never says «not delivered». */
 function endedText({ name, why, n = 0, closed = false } = {}) {
   const nm = cleanName(name) || 'the other agent';
   const how = why === 'gone' ? 'is gone' : 'was archived';
   const k = Math.max(0, Number(n) || 0);
-  const lost = k ? `; ${closed ? 'your' : ''}${closed ? ' ' : ''}${k} message${k === 1 ? '' : 's'}${closed ? '' : ' waiting for it'} ${k === 1 ? 'was' : 'were'} not delivered` : '';
+  const lost = !k ? '' : closed ? `; your ${k} message${k === 1 ? '' : 's'} ${k === 1 ? 'was' : 'were'} not delivered` : `; ${k} message${k === 1 ? ' waits for it and is' : 's wait for it and are'} read only if it runs again`;
   return closed ? `${nm}'s conversation ended — the group is closed (it ${how}${lost})` : `${nm}'s conversation ${how}${lost}`;
 }
 
@@ -1129,7 +1134,7 @@ function deliveryOf(group, rec, { log = [], liveness = null } = {}) {
     const handed = !q && Number.isFinite(m.reportedUpTo) && m.reportedUpTo >= at;
     // lane pair-group-fate: a record's state is a fact about its ADDRESSEE — archived / gone ⇒ undeliverable (`at` =
     // when it ended), stopped ⇒ still waiting (a resume delivers it), said by `stopped`
-    const lv = handed ? null : livenessOf(group, m.member, liveness);
+    const lv = handed ? null : lostTo(group, m.member) ? { state: group.closed.why, at: group.closed.at } : livenessOf(group, m.member, liveness);   // (of a closed pair for good, also when it runs again)
     const ended = !!(lv && ENDED_WHYS.includes(lv.state));
     const dropped = !!(q && q.state === 'dropped');   // round 4: its words left before a turn read them — not delivered (send it again)
     const state = handed ? 'handed' : ended ? 'undeliverable' : m.notify === 'mute' ? 'muted' : q && q.state === 'queued' && !(lv && lv.state === 'stopped') ? 'queued' : dropped ? 'undeliverable' : 'waiting';   // a STOPPED addressee is checked before the queue (round 2): «waiting — <name> is stopped»   // a mute member is never woken, so never queued
@@ -1338,7 +1343,7 @@ function awaitLead(at, why) {
 }
 
 module.exports = {
-  LIVENESS_STATES, ENDED_WHYS, OWNERS, livenessFrom, AWAIT_MS, closePair, endedText, livenessOf, awaitVerdict, awaitState, awaitLead, awaitNote,
+  LIVENESS_STATES, ENDED_WHYS, OWNERS, livenessFrom, AWAIT_MS, closePair, lostTo, endedText, livenessOf, awaitVerdict, awaitState, awaitLead, awaitNote,
   sentInS, pacedWords, pacedReason, LOG_LATE, lateReason, unparkedReason, liftReason, capReason, blockedReason, AWAIT_FELL, LIVE_FALLS, FALL_WHY, fallWhy, RESEND_HELPS, owedOutcome,
   NOTIFY_MODES, DEFAULT_NOTIFY, DELIVERY_STATES, QUEUED_MAX, queuedFor, OWNER, GROUP_ADAPTER_ID, ERROR_CODES, NAME_MAX, CONTEXT_MAX, MEMBER_MAX, REPORT_BUDGET, LINE_MAX,
   WAKE_CONFIRM_ABOVE, WAKE_FLOOR_MS, SENDER_WAKES, SENDER_WINDOW_MS, PACE_SKEW_MS, JUMP_LEVELS,

@@ -150,7 +150,7 @@ const bootServer = () => spawn(process.execPath, ['server.js'], {
   // has to wait out the 30 s per-target floor (it slept 30 s here before)
   // R3 (§23): 15 synthetic rooms per fake account (the NAMED seam) — the first screen's attention list is
   // judged among ~50 conversations, most of which nothing touched
-  env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: PASSWORD, VIBESPACE_CHANNELS_FAKE: '1', VIBESPACE_CHANNELS_FAKE_CONVS: '15' },
+  env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: PASSWORD, VIBESPACE_CHANNELS_FAKE: '1', VIBESPACE_CHANNELS_FAKE_CONVS: '15', VIBESPACE_GROUPS_REST_MS: '6000' /* ⑬: a stop under the archive's mark rests, a minute at a person's */ },
 });
 srv = bootServer();
 // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
@@ -1036,8 +1036,8 @@ ok(watcher === false, 'CONTROL: the Message watcher section (never folded) is op
 
 // ── ⑬ (last: beta is stopped for it) lane pair-group-fate (+ r2): a message to a conversation that ENDED — alpha `send beta` makes
 // their pair, the sidebar archives beta (THE user-state write) while it runs: who runs has not ended, a message to it goes (2026-12-30);
-// it is stopped, and the pair CLOSES; a zh page draws the line under alpha's message as not
-// delivered (archived, with when), never 等待, and lists the pair under the archived groups ──
+// it is stopped, which may be a Restart: nothing is said for as long as it rests, and what is sent to the pair waits there; then the pair
+// CLOSES; a zh page draws the line under alpha's message as not delivered (archived, with when), never 等待, and lists the pair under the archived groups ──
 {
   const ALPHA = AGENTS[0], BETA = AGENTS[1];
   const tg = await api('POST', '/api/tasks', { title: 'pair fate', sessions: AGENTS.map((a) => 'claude:' + a.cid) });
@@ -1053,9 +1053,13 @@ ok(watcher === false, 'CONTROL: the Message watcher section (never folded) is op
   await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', 'zh'); } catch {}` });
   ok(verdictOf(await p.load()), '⑬ zh: a page in zh loaded');
   await p.evaljs(`(() => { window.app.ws.send({ type: 'kill', sessionId: 'sess-grp-${BETA.key}' }); return 1; })()`);
+  const pairNow = async () => (((await api('GET', '/api/channel-groups')).body || {}).groups || []).find((g) => g.id === pid) || null, runsYet = (g) => !g || g.members.find((m) => m.member === BETA.cid).live;
+  let rests = null; for (let i = 0; i < 80 && runsYet(rests); i++) { rests = await pairNow(); if (runsYet(rests)) await sleep(100); }
+  const meanwhile = await api('POST', '/api/agent/msg/send', { to: pid, text: 'in the seconds of a restart' }, { Authorization: 'Bearer ' + ALPHA.token });
+  ok(gateOf(rests) && !runsYet(rests) && !rests.archivedAt && meanwhile.status === 200, '⑬ …it is stopped, and that may be a Restart: the pair stands open, and a message to it is taken', JSON.stringify([rests && rests.archivedAt, meanwhile.status, meanwhile.body]).slice(0, 300));
   let closed = null;
-  for (let i = 0; i < 80 && !closed; i++) { const l = await api('GET', '/api/channel-groups'); closed = ((l.body && l.body.groups) || []).find((g) => g.id === pid && g.archivedAt) || null; if (!closed) await sleep(250); }
-  ok(gateOf(closed) && gateOf(closed.closed) && closed.closed.why === 'archived', '⑬ …and once it is stopped the pair CLOSES (archived), with no further write of the sidebar\'s', JSON.stringify(closed).slice(0, 400));
+  for (let i = 0; i < 100 && !closed; i++) { const l = await api('GET', '/api/channel-groups'); closed = ((l.body && l.body.groups) || []).find((g) => g.id === pid && g.archivedAt) || null; if (!closed) await sleep(250); }
+  ok(gateOf(closed) && gateOf(closed.closed) && closed.closed.why === 'archived', '⑬ …and as it does not come back the pair CLOSES (archived), with no further write of the sidebar\'s', JSON.stringify(closed).slice(0, 400));
   const again = await api('POST', '/api/agent/msg/send', { to: BETA.cid, text: 'still there?' }, { Authorization: 'Bearer ' + ALPHA.token });
   ok(gateOf(again.body) && again.body.code === 'ended', '⑬ send beta is now refused `ended`, by name', JSON.stringify(again.body).slice(0, 300));
   await p.evaljs(`(() => { window.app.openChannel('groups', '${pid}'); return 1; })()`);

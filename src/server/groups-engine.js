@@ -177,6 +177,7 @@ function create({
   // lane pair-group-fate: `(cid) → {state: running|stopped|archived|gone}` — the wiring's ONE liveness reader (the live
   // roster, the sidebar's archived list, the transcript on disk); asked by `sweepEnded` only, never per view
   liveness = () => null,
+  awaited = () => false,   // …and of one that does not run: may it be back in a moment (a Restart), or as this start of the hub meets its record? Then its row in the ledger is no end
   // lane paced-wake-retry (P12): the For-you door. Sign-in off, the owner holds «sent when the window ends» too, and has no conversation to be told in
   userTodos = null,
   idChanges = null,   // row B-f2a0: the list of the conversations' changed ids (src/server/id-changes-store.js)
@@ -233,7 +234,8 @@ function create({
   const endWritten = (cid) => { const e = (store.groups.live().ended || {})[cid]; return e && G.ENDED_WHYS.includes(e.why) ? { why: e.why, at: Number(e.at) || null } : null; };
   /** HAS IT ENDED — THE ONE QUESTION OF EVERY DOOR: a row in the ledger, of one that does not run. A resume does not take the archive's mark back (the person's own on the page neither), and the row
    *  stands until a sweep takes it off: whoever asked the row alone refused every message to a conversation that read them (B-7d1e's fate, turned on one that lives) */
-  const endedOf = (cid) => { const e = endWritten(cid); return e && !sessionOf(cid) ? e : null; };
+  const endedOf = (cid) => { const e = endWritten(cid); if (!e || sessionOf(cid)) return null; if (!awaited(cid)) return e; inDoubt.add(cid); return null; };
+  const inDoubt = new Set();   // …whose row was read as no end while it may be back: the pages hear of it again once it is known (sweepEnded)
   // the liveness the PURE rules read in the engine (the await table): live roster ⇒ running, the ledger ⇒ ended, else stopped
   const livenessNow = (cid) => { if (sessionOf(cid)) return { state: 'running' }; const e = endedOf(cid); return e ? { state: e.why, at: e.at } : { state: 'stopped' }; };
 
@@ -2127,15 +2129,17 @@ function create({
   let roomsOwed = false;   // …and what changed while a file of theirs was not read follows at the read
   const roomsAtLift = () => { if (roomsOwed || !store.whenRead) return; roomsOwed = true; store.whenRead(GROUP_FAMILIES, () => { roomsOwed = false; doors.settleRooms().catch((e) => (log.warn || log.log || (() => {})).call(log, `[groups] the teams' rooms were not settled at the read (${(e && (e.code || e.name)) || 'error'})`)); }); };
   /** The archive was LIFTED (the owner un-archived it), or IT RUNS, whatever its row says: the ledger row goes — its rows
-   *  wait again (a closed pair stays closed: a new `send` makes a new pair), and its next end is said anew, with its own day. */
+   *  wait again (a closed pair stays closed, and what was lost in it stays lost: a new `send` makes a new pair), and its next end is said anew, with its own day. */
   async function onConversationRevived(cid) {
     let moved = false;
     const lifts = (st) => { const e = st.ended && st.ended[cid]; return !!e && (e.why === 'archived' || !!sessionOf(cid)); };
     if (!lifts(store.groups.live() || {})) return false;   // nothing to lift: nothing written
     await store.groups.update((gr) => { if (!lifts(gr)) return store.groups.unchanged; delete gr.ended[cid]; moved = true; return undefined; });
-    if (moved) { const touched = Object.values(all()).filter((g) => !g.archivedAt && G.memberOf(g, cid)).map((g) => g.id); if (touched.length) announce(touched, null, null, { pending: false }); }   // the groups it is in, never the full list for nothing
+    if (moved) sayAgain([cid]);
     return moved;
   }
+  /** the pages hear again of the open groups these are in: never the full list for nothing */
+  const sayAgain = (cids) => { const touched = cids.length ? Object.values(all()).filter((g) => !g.archivedAt && cids.some((cid) => G.memberOf(g, cid))).map((g) => g.id) : []; if (touched.length) announce(touched, null, null, { pending: false }); };
   /** BOTH IDS IN ONE GROUP, one of them there for what names it alone: its place passes the lines it was never handed, and the other one may wait for them still. → the stretches
    *  that wait for one of the two and that neither was handed, as the log and the two rows say it before the move (a log not read: none, the two places decide). Past 50 the two
    *  oldest become one: what lies between them is handed over once more, nothing is lost */
@@ -2283,6 +2287,7 @@ function create({
       if (act.end) { const r = await onConversationEnded(act.cid, act.end); out.closed.push(...r.closed); out.marked.push(...r.marked); }
       else if (await onConversationRevived(act.cid)) out.revived.push(act.cid);
     }
+    { const known = [...inDoubt].filter((cid) => !awaited(cid)); for (const cid of known) inDoubt.delete(cid); sayAgain(known.filter((cid) => endedOf(cid))); }   // …that did not come back: its row, which stood all the time, is an end again
     return out;
   }
 
@@ -2972,7 +2977,7 @@ function create({
     for (const g of Object.values(all())) {
       const m = G.memberOf(g, cid);
       if (!m || g.alone) continue;
-      const unread = unreadFor(g, cid, memberSince(m));
+      const unread = G.lostTo(g, cid) ? 0 : unreadFor(g, cid, memberSince(m));
       out.push({ ...view(g), unread, notify: m.notify });
     }
     return out.sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0));
@@ -3074,7 +3079,7 @@ function create({
     const cands = [];
     for (const g of Object.values(all())) {
       const m = G.memberOf(g, cid);
-      if (!m || m.notify === 'mute') continue;
+      if (!m || m.notify === 'mute' || G.lostTo(g, cid)) continue;   // a direct group that closed as it ended: their sender was told that these were not delivered, and may have written them again
       if (flights.has(g.id + '|' + cid)) continue;   // its wake's frame carries them (lane stash-any-turn)
       if (G.wasOf(m).some(([id]) => flights.has(g.id + '|' + id))) continue;   // …one that went out under the id it had (B-3a0a)
       const since = Number.isFinite(m.reportedUpTo) ? m.reportedUpTo : m.joinedAt - 1;
