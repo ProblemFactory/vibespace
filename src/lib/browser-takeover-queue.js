@@ -18,6 +18,7 @@ import { techFold } from './plain-words.js';   // r3261: where a damaged queue's
 import { fetchJson, showToast, showInputDialog, keptHereWords } from './utils.js';
 import { agoText } from './user-todos-row.js';
 import { waitingCount } from '../browser-takeover-request.js';
+import { openedAs } from './resume-pacer.js'; // row B-8374: what an open says of its conversation
 
 const EPHEMERAL_REF = '~ephemeral'; // src/browser-stream.js EPHEMERAL_REF — the conversation's own browser (the live view's `profile=`)
 const clock = (ms) => { const d = new Date(Number(ms) || 0); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
@@ -65,7 +66,7 @@ export function revealTakeoverConversation(app, req) {
   if (!s) { showToast(t('That conversation is not running here any more'), { type: 'error' }); return; }
   const hasWindow = [...(app.sessions ? app.sessions.values() : [])].some((term) => term && term.sessionId === s.webuiId);
   if (hasWindow) app.goToWindow(s.webuiId);
-  else app.attachSession(s.webuiId, s.webuiName || s.name || s.webuiId, s.cwd, { mode: s.webuiMode });
+  else app.attachSession(s.webuiId, s.webuiName || s.name || s.webuiId, s.cwd, { mode: s.webuiMode, ...openedAs(s) });
 }
 
 /** The section's words for one row (PURE over the request + now): state line, page line. */

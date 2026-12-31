@@ -8,6 +8,7 @@
 - (2026-12-31) THE LEAD OF A TEAM COULD OPEN NOBODY on a subscription: «bills by use»; the first cure then opened paid ones. 不变量 = two things held against each other are asked by one road; who pays is asked of the sign-in and the settings, never of a record's name ⇒ «TWO NAMES FOR ONE SUBSCRIPTION»
 - (2026-12-31) A CALL THE PERSON HAD REFUSED READ «Error» once it came from the file (row B-e711): the No stood on the request alone. 不变量 = what a card says of a call must be in the call's own record; a sentence a Stop leaves too proves no No ⇒ kb-file-structure «A REFUSAL READ FROM THE FILE»
 - (2026-12-31) A CODEX GOAL THAT THE PROGRAM REFUSED STOOD IN THE BAR AS SET, and one it would not clear as gone (row B-97a6, by reading). 不变量 = what is refused changes nothing: the one that stands is said again, and why the other was refused ⇒ «A goal that the program refuses»
+- (2026-12-31) A WINDOW OPENED BY A BUTTON DID NOT KNOW ITS CONVERSATION till the page's next list (row B-8374): one that ended first could not be resumed there. 不变量 = who opens a running conversation says which one it is ⇒ «OPENED WITHOUT ITS NAME»
 - (2026-12-29) AN ALARM OF 06:09 WAS HEARD AT 08:01 (row B-8c64): others had used the day's turns, and a full limit had no lift. 不变量 = what a limit holds is kept and goes by itself in one turn, quiet conversations first; what cannot wait says so ⇒ kb-file-structure «### src/spend-packets.js»
 - (2026-12-30) A TERMINAL'S NEWEST LINES STOOD ABOVE ITS OLDEST in a window opened while its program wrote: the history was written 0.3 s late, what came meanwhile at once. 不变量 = a history is written first, what is new waits behind it ⇒ «NEWEST LINES ABOVE ITS OLDEST»
 - (2026-12-29) A DESKTOP's WINDOWS STOOD ELSEWHERE FIRST, at every first visit, for some seconds (row B-b8f0, the owner). 不变量 = a window is born in its place: the place goes in with the making, never by a clock; a content on its way has a frame, and moves nothing ⇒ «STOOD ELSEWHERE FIRST»
@@ -15792,6 +15793,13 @@ A window that joins a running terminal is handed its history (`attached`, field 
 - `TerminalSession.replayHistory(buf)` holds what comes meanwhile and writes it behind the history (`_writeHistory`), and so does the window's own word that the conversation is over.
 - A history that comes anew before that (the socket dropped, a re-attach) takes the place of the one that was still to be written: it holds those lines already.
 - GATE: scripts/test-terminal-errors.mjs ⑧, RED: the window that writes at once what it hears.
+
+## A CONVERSATION'S WINDOW WAS OPENED WITHOUT ITS NAME (row B-8374, area «pages and desktops», 2026-12-31; found behind the first try of a browser suite, read in the code)
+
+- **What a person met.** They opened a running conversation from For you, from the name beside a browser that was taken over, from «Open …» in a browser's own window or by a saved layout, and it ended within the first seconds. «Resume this session» answered «session identity is incomplete», a message that still waited said «Not delivered» and no way on, and nothing mended it later.
+- **Why.** The window's own record has the conversation's id only if the door hands it over; those five calls handed over the mode alone. The page's next list of conversations (5 s) wrote it in. At the end that row is gone from the list, and the record is all there is. The program was not said either: a Codex conversation stood as a Claude one till that list.
+- **不变量.** Whoever opens a running conversation says which one it is: `...openedAs(row)` (src/lib/resume-pacer.js), its id, its program, its machine. A conversation that has no id yet stands in the list under its window's own number, and a fork that waits for its first message under its source's id. Neither is its id: `openedAs` says none, for a Resume of a window's number finds nothing, and one of the source's id would wake another conversation.
+- **Held by** test-resume-all-paced (the rule; the browser's door and the two of a saved layout, for real; EVERY call of `attachSession` under src/lib read for an id, a plain shell excepted) and test-card-grammar ⑥ (the For-you jump), a red copy each.
 
 ## AN EMPTY CHAT HAD AN ID AND NO FILE (row B-853f, 主开发 r19376 / r19410, lane bl-tests-chrome, 2026-12-29; found by a round over a joined copy, in «Restart with them»)
 

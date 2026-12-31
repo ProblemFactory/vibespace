@@ -412,5 +412,35 @@ console.log('— ⑦ B-f64b cure (主开发 11:47Z): NOTHING AUTOMATIC STARTS A 
   ok(pr0.creates === 2 && !pr0.said.some((x) => /still checking/.test(x)), 'CONTROL: a preset without its words leaves the row in silence (RED for the leg above)', pr0);
 }
 
+console.log('— AN OPEN SAYS WHICH CONVERSATION IT OPENS (row B-8374): a window whose conversation ends before the page\'s next list knows it by this alone');
+{
+  const load = async (rel, tag, ...edits) => import(pathToFileURL(edits.length ? M.write(rel, edits.reduce((x, [a, b, mode]) => editAnchor(x, a, b, rel, mode), read(rel)), tag, { esm: true }) : path.join(REPO, rel)).href);
+  const { openedAs } = await load('src/lib/resume-pacer.js'), WIN = 'sess-9-1', ROW = { status: 'live', webuiId: WIN, webuiMode: 'chat', webuiName: 'Tides', cwd: '/srv/q9', backend: 'codex', backendSessionId: CID(9), sessionId: CID(9), host: 'host-9', agentRole: 'reader' };
+  // ① what is said, and what is no conversation's id
+  const says = (o) => { const r = openedAs(o); return [r.backend, r.backendSessionId ?? null, r.hostId ?? null]; }, facts = { row: says(ROW), hub: says({ id: WIN, claudeSessionId: CID(9) }), noId: says({ ...ROW, backendSessionId: WIN, sessionId: WIN }), hubNoId: says({ id: WIN, backendSessionId: WIN }), fork: says({ ...ROW, early: { fork: true } }) };
+  ok(J(facts.row) === J(['codex', CID(9), 'host-9']) && J(facts.hub) === J(['claude', CID(9), null]) && openedAs(ROW).agentRole === 'reader', 'a row of the page\'s list, and one of the hub\'s running ones: its id, its program, its machine', facts);
+  ok(facts.noId[1] === null && facts.hubNoId[1] === null && facts.fork[1] === null, 'a conversation with no id yet stands under its window\'s number, a waiting fork under its source\'s id: neither is said as its id', facts);
+  // ② the doors, for real: the name of a conversation whose browser was taken over; a preset's running terminal and chat
+  const reveal = async (mod) => { const went = [], app = { sessions: new Map(), sidebar: { _allSessions: [ROW] }, attachSession: (id, name, cwd, o) => went.push([id, o.mode, o.backend, o.backendSessionId ?? null, o.hostId ?? null]) }; mod.revealTakeoverConversation(app, { sessionId: WIN }); return J(went); };
+  const TQ = 'src/lib/browser-takeover-queue.js', now = await reveal(await load(TQ)), was = await reveal(await load(TQ, 'reveal-as-was', [', ...openedAs(s) });', ' });']));
+  ok(now === J([[WIN, 'chat', 'codex', CID(9), 'host-9']]) && was !== now && !was.includes(CID(9)), 'a press on the name of a conversation whose browser was taken over hands its id, its program and its machine to the window. RED (as it was): none of them', { now, was });
+  const preset = async (LMx) => {
+    const P = page(install, { delay: 30, ...(LMx ? { LM: LMx } : {}) }), went = [], keep = globalThis.fetch, live = [['sess-7-1', CID(7), 'terminal'], ['sess-8-1', CID(8), 'chat']].map(([id, cid, mode]) => ({ id, name: 'Conv ' + id, cwd: '/srv/q', mode, backend: 'codex', backendSessionId: cid, host: 'host-9' }));
+    P.app.sidebar.getCustomName = () => null; P.app.attachSession = (id, name, cwd, o) => { went.push([id, o.mode, o.backend, o.backendSessionId ?? null, o.hostId ?? null, o.machine === true]); return null; };
+    globalThis.fetch = async (u) => ({ ok: true, json: async () => ({ sessions: String(u) === '/api/active' ? live : [] }) });
+    P.lm._savedPresets = { p: { windows: live.map((x) => ({ type: x.mode, backend: 'codex', serverSessionId: x.id, backendSessionId: x.backendSessionId })) } };
+    try { await P.lm.loadPreset('p'); await tick(40); } finally { globalThis.fetch = keep; }
+    return J(went);
+  };
+  const p1 = await preset(), p0 = await preset((await load('src/lib/layout.js', 'preset-as-was', ['{ ...openedAs(activeMatch), ', '{ ', 'all'])).LayoutManager);
+  ok(p1 === J([['sess-7-1', 'terminal', 'codex', CID(7), 'host-9', true], ['sess-8-1', 'chat', 'codex', CID(8), 'host-9', true]]) && p0 !== p1 && !p0.includes(CID(7)) && !p0.includes(CID(8)), 'a preset\'s running terminal and chat, likewise. RED (as it was): none of them', { p1, p0 });
+  // ③ EVERY door of the page: a call of attachSession that names no conversation is a door that forgot it. A plain shell has none
+  const LIBS = path.join(REPO, 'src/lib'), callsIn = (src) => { const out = []; for (const m of src.matchAll(/\battachSession\(/g)) { const line = src.slice(src.lastIndexOf('\n', m.index) + 1, m.index); if (/^\s*(\/\/|\*|\/\*)/.test(line) || /\/\/[^'"`]*$/.test(line)) continue; let i = m.index + m[0].length, d = 1; while (i < src.length && d) { const c = src[i++]; if ('([{'.includes(c)) d++; else if (')]}'.includes(c)) d--; } const args = src.slice(m.index + m[0].length, i - 1); if (/^serverId, name, cwd, \{ mode, syncId/.test(args)) continue; out.push({ line: src.slice(0, m.index).split('\n').length, args }); } return out; };
+  const forgot = (files) => Object.entries(files).flatMap(([f, src]) => callsIn(src).filter((c) => !/backendSessionId|\.\.\.(openedAs\(|agentOptsOf\(|(c\.)?agentOpts\b)|, opts$|\.\.\.opts\b|backend: 'shell'/.test(c.args)).map((c) => `${f}:${c.line} ${c.args.slice(0, 120)}`));
+  const files = Object.fromEntries(fs.readdirSync(LIBS).filter((f) => f.endsWith('.js')).map((f) => [f, fs.readFileSync(path.join(LIBS, f), 'utf8')])), calls = Object.values(files).reduce((n, src) => n + callsIn(src).length, 0), out = forgot(files);
+  const planted = forgot({ 'planted.js': 'export const go = (app, s) => app.attachSession(s.webuiId, s.name, s.cwd, { mode: s.webuiMode });\n' });
+  ok(calls >= 15 && out.length === 0 && planted.length === 1, `every door that opens a running conversation says which one it is (${calls} calls read). RED: one planted without it is named`, { out, planted });
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

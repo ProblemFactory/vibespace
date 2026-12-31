@@ -13,7 +13,7 @@ import { writerClass, deferKey, deferKeysOf, releaseNext, noteApplied, recordSta
 import { becomesPersons, typedWindow, caretBack, lendHeight, ownHeight } from './late-focus.js'; // 主开发 r18941: a window that a person's own press makes is never handed back; r19159: the one a person types in stays in front
 import { conversationOf, hostOf, sessionOf, liveSessionOf, isSession, doorSessionOf } from './desktop-record.js'; // PURE (lane layout-stopped-window): the conversation a session entry names — a placeholder's door
 import { noteStoppedRows, stoppedWhyFor, stoppedReasonFor, stoppedByPoolFor } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a kept stopped session says why — the tile, the resume-all offer
-import { resumePaced, unknownRowOf } from './resume-pacer.js'; // lane resume-all-paced (L1): a bulk resume never floods the hub — one create in flight
+import { resumePaced, unknownRowOf, openedAs } from './resume-pacer.js'; // lane resume-all-paced (L1): a bulk resume never floods the hub — one create in flight; row B-8374: what an open says of its conversation
 import { placeOfRow, placeOfWindow, layIn, sayInFrame, isFrame } from './window-frame.js'; // row B-b8f0: a window is born in its place; a row whose content is on its way stands as a frame
 import { sessionGivenName } from '../session-name.js'; // THE name ladder's given rungs, for a window laid again (nameRead)
 import { restoredHidden } from './view-visibility.js'; // STAGE B (r7043): a saved window held off-screen at its restore says `shown: false` on its first attach (PURE)
@@ -2365,7 +2365,7 @@ class LayoutManager {
           if (activeMatch) {
             // Active but no window — attach (use custom name if available)
             const customName = this.app.sidebar?.getCustomName(backendSessionId);
-            const winInfo = this.app.attachSession(activeMatch.id, customName || activeMatch.name, activeMatch.cwd, { backend: activeMatch.backend || backend, mode: activeMatch.mode || ws.type, machine: true, openAt: presetAt });
+            const winInfo = this.app.attachSession(activeMatch.id, customName || activeMatch.name, activeMatch.cwd, { ...openedAs(activeMatch), backend: activeMatch.backend || backend, mode: activeMatch.mode || ws.type, machine: true, openAt: presetAt });
             if (winInfo) {
               matchedWinIds.add(winInfo.id);
               applyPosition(winInfo, ws);
@@ -2416,7 +2416,7 @@ class LayoutManager {
           const activeMatch = liveSessionOf(ws, activeSessions); // the restore's ladder (see the terminal branch — r10)
           if (activeMatch) {
             const customName = this.app.sidebar?.getCustomName(backendSessionId);
-            const winInfo = this.app.attachSession(activeMatch.id, customName || activeMatch.name, activeMatch.cwd, { mode: 'chat', backend: activeMatch.backend || backend, machine: true, openAt: presetAt });
+            const winInfo = this.app.attachSession(activeMatch.id, customName || activeMatch.name, activeMatch.cwd, { ...openedAs(activeMatch), mode: 'chat', backend: activeMatch.backend || backend, machine: true, openAt: presetAt });
             if (winInfo) { matchedWinIds.add(winInfo.id); applyPosition(winInfo, ws); }
             else placeStanding(activeMatch.id, ws);   // B-b7c3 (c)
           } else {   // B-b7c3 (b): a chat the preset never resumes — stopped here, running outside VibeSpace, away, or named by nothing

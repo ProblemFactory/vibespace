@@ -36,6 +36,16 @@ export const windowOf = (s) => (s && (s.webuiId || s.runsIn)) || null;
 /** …and the row that window goes by: whoever opens it takes the name, the folder and the id from there */
 export const windowRowOf = (app, s) => (s && !s.webuiId && s.runsIn && (app?.sidebar?._allSessions || []).find((x) => x.webuiId === s.runsIn)) || s;
 
+/** WHAT AN OPEN SAYS OF THE CONVERSATION WHOSE WINDOW IT OPENS (row B-8374): its id, its program, its machine. A window opened without them learns them from the page's
+ *  next list of conversations, seconds later; one whose conversation ended first never did: Resume was refused there, and a message that was not delivered named no way on.
+ *  `s`: a row of that list, or one of the hub's running ones. A conversation with no id yet stands there under its window's own number, a fork that waits for its first
+ *  message under its source's id: neither is its id, so none is said */
+export function openedAs(s) {
+  const id = s.early?.fork ? null : s.backendSessionId || s.claudeSessionId || s.sessionId || null;
+  return { backend: s.backend || 'claude', backendSessionId: id && id !== (s.webuiId || s.id) ? id : undefined, hostId: s.host || undefined,
+    agentKind: s.agentKind || 'primary', agentRole: s.agentRole || '', agentNickname: s.agentNickname || '', sourceKind: s.sourceKind || '', parentThreadId: s.parentThreadId || null };
+}
+
 /** ENTER ON A ROW OF THE Ctrl+K PALETTE, by what the row is (主开发 r16717). A RUNNING PROGRAM IS NEVER STARTED BESIDE: that start's writer sweep would end
  *  it. A session of this hub or a tmux pane is opened; a program that its paired machine still holds is gone back to; one that runs elsewhere, or
  *  whose machine did not tell (an older agent), is said and nothing starts; only a stopped one is resumed */

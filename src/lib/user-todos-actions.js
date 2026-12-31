@@ -61,7 +61,7 @@ import { isPointer, hidWordsOf, clockWords, headWordOf, wayOf, arrivalWords, onS
 import { PROPOSABLE, isSettingChange } from '../ask-setting.js';
 import { clockOf } from './page-time.js'; // lane ui-language: THE one formatter of a time a person reads — the agent's reply says the owner's clock through it (lane setting-doors pick 2) // PURE (CJS, lane setting-doors pick 2): a held row's default (a hold's `before` null)
 import { askOptions } from '../ask-options.js'; // PURE (lane foryou-honest): an ask's chips — the explicit options, else its detail's «A …；B …» / «是 / 否» parsed
-import { windowRowOf } from './resume-pacer.js'; // row B-8c35: the window that a conversation runs in
+import { windowRowOf, openedAs } from './resume-pacer.js'; // row B-8c35: the window that a conversation runs in; row B-8374: what its open says of it
 import { answerRelogin } from './relogin-ask.js';   // a held sign-in's two answers: one door for the row, its menu and this item
 import { answerPluginNews } from './plugin-news-ui.js'; // row B-44c1: a plugin's new version — See what changed… / Skip this version
 import { oneAfterAnother } from '../pool-terminal-move.js'; // B-ca30 (主开发 r13588 small 2): a press's handed restarts, one after another
@@ -277,7 +277,7 @@ export function inboxModel(app) {
       const hasWindow = [...app.sessions.values()].some((term) => term.sessionId === w.webuiId);
       if (item?.action && onScreen(item)) app.landOnTerminal?.(w.webuiId, item.action.call);   // row B-1c52: its cards would cover what is asked (`call`: the very ask, in a conversation of the third mode). Before the window is gone to: the face on show gets the keys
       if (hasWindow) app.goToWindow(w.webuiId);
-      else app.attachSession(w.webuiId, w.webuiName || displayName(w), w.cwd, { mode: w.webuiMode });
+      else app.attachSession(w.webuiId, w.webuiName || displayName(w), w.cwd, { mode: w.webuiMode, ...openedAs(w) });
       // A HELPER's ask (lane S1): land ON the card that waits, not just in its conversation.
       // A window opened just now learns its asks from the attach — retried for a few seconds.
       if ((item?.action?.type === 'helper-ask' || item?.action?.type === 'main-ask') && item.action.requestId) { // lane parked-ask-inbox: a conversation's own ask too

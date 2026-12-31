@@ -188,6 +188,7 @@ import { deskDoorOf, deskDoorStuck, settlesOnClear } from '../browser-picture.js
 import { createXpraView, keyInputOf, workerUrlFor, streamUrl as xStreamUrl } from './xpra-view.js'; // lane browser-x-in-window: the desktop app window's view draws the browser's OWN window
 import { bufferRefresh as xBufferRefresh, focusPacket as xFocusPacket } from './xpra-proto.js'; // lane browser-x-in-window: a repaint after a resize, the window's focus at a takeover
 import { byAgent } from './late-focus.js'; // 主开发 r18848: a view that opens as an agent's browser starts is nobody's own
+import { openedAs } from './resume-pacer.js'; // row B-8374: what an open says of its conversation
 
 const CONSOLE_CAP = 200;
 const RECONNECT_MAX = 5;
@@ -1937,7 +1938,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
   /** No window of the session on this client: the refusal names WHICH session and how to open it (its card's own act). */
   function refuseNoWindow() {
     const r = row(), name = sessionName();
-    if (r && name && r.status === 'live') showToast(t('{name} has no window open here — open it, then press Snap beside again', { name }), { type: 'warn', action: { label: t('Open {name}', { name }), run: () => app.attachSession(r.webuiId, r.webuiName || r.name, r.cwd, { mode: r.webuiMode }) } });
+    if (r && name && r.status === 'live') showToast(t('{name} has no window open here — open it, then press Snap beside again', { name }), { type: 'warn', action: { label: t('Open {name}', { name }), run: () => app.attachSession(r.webuiId, r.webuiName || r.name, r.cwd, { mode: r.webuiMode, ...openedAs(r) }) } });
     else showToast(t('This browser’s conversation has no window here — open the conversation from the sidebar, then press Snap beside again'), { type: 'warn' });
   }
   function toggleBind() {
