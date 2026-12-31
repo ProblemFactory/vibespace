@@ -117,7 +117,7 @@ await (async () => {
   /** the person presses the desktop's preview; a press that hits nothing is said here, by name, and not by what is missing later */
   const NO = `(() => { const d = [...document.querySelectorAll('.dialog')].find((x) => /Resume interrupted sessions/.test(x.textContent)); return d ? [...d.querySelectorAll('button')].find((x) => !/Resume all/.test(x.textContent) && x.textContent.trim().length > 1) || null : null; })()`;
   /** …and a page that starts with stopped conversations asks whether they shall go on: the person says no first, for the question lies over every press */
-  const goes = async (X) => { if (await until(() => X.ev(`!!${NO}`), 2500)) { await X.press(NO); await until(async () => !(await X.ev(`!!document.querySelector('.dialog-overlay')`)), 4000); }
+  const goes = async (X) => { if (await until(() => X.ev(`!!${NO}`), 2500)) { await X.press(NO); await until(async () => !(await X.ev(`!!${NO}`)), 4000); }
     if (!(await X.press('.desktop-preview[data-desktop-id="desk-b"]'))) throw new Error('the preview of the desktop was not pressed: ' + J(X.press.lastMiss)); };
 
   // ── ⓪ the desktop is laid out by the page itself, and saved ──
