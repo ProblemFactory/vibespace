@@ -580,6 +580,7 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
       for (const [id, s] of activeSessions) {
         if (!s.host) continue;
         let h; try { h = hosts().get(s.host); } catch (e) { if (e && e.code === 'hosts-unread') whole = false; continue; }
+        if (typeof hosts().toolsKeptOff === 'function' && hosts().toolsKeptOff(s.host)) continue;   // row B-6631: nothing of VibeSpace's is laid there
         for (const g of ctxGroupsOf(s, id, { unread: () => { whole = false; } })) {
           const k = s.host + ':' + g.id;
           if (seen.has(k)) continue;

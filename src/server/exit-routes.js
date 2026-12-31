@@ -582,8 +582,11 @@ app.get('/api/hosts/:id/agent-tools', (req, res) => looked(req, res, 'tools', as
       t.current = !!(t.present && local && t.sha256 === local);
       delete t.sha256;
     }
-    return st;
+    return { ...st, keptOff: hosts.toolsKeptOff ? hosts.toolsKeptOff(req.params.id) : null };
 }));
+// A COMPUTER THAT STAYS FREE OF THEM (row B-6631; the owner, 2026-12-30: one that others use too): the tick beside «Remove» keeps it so (`keepOff`, once they are off: no conversation installs them there again); an install by a
+// person's hand ends it. On disk before the answer, and every page is told → true when it answered
+const toolsMark = async (res, id, off) => { if (!off && !(hosts.toolsKeptOff && hosts.toolsKeptOff(id))) return false; hosts.keepToolsOff(id, off); bcastAll({ type: 'hosts-updated' }); return notDurable(res); };
 app.post('/api/hosts/:id/agent-tools/install', async (req, res) => {
   // Same master-switch guard as the local /api/agent-hooks/install — the
   // remote twin must not silently contradict a pristine-CLI state either.
@@ -592,12 +595,12 @@ app.post('/api/hosts/:id/agent-tools/install', async (req, res) => {
   // bound nothing is sent, refused by name (code tools-landing, the page words it)
   if (typeof toolsLanded === 'function') { const tl = await toolsLanded({ why: 'the tools install on a paired machine' }); if (tl && tl.ok === false && tl.held) return res.status(503).json({ error: tl.why, code: 'tools-held' }); if (tl && tl.ok === false) return res.status(503).json({ error: tl.why, code: 'tools-landing' }); }
   // r3064 (4): success = no refused or error receipt; else what did not land, by name
-  try { const r = await hosts.installAgentTools(req.params.id, AGENT_BIN_DIR), bad = (r && r.notLanded) || []; res.json({ success: !bad.length, ...r, ...(bad.length ? { error: `not everything landed on that machine: ${bad.join('; ')}` } : {}) }); }
+  try { const r = await hosts.installAgentTools(req.params.id, AGENT_BIN_DIR, { by: DAU.byOfReq(req) }), bad = (r && r.notLanded) || []; if (await toolsMark(res, req.params.id, false)) return; res.json({ success: !bad.length, ...r, ...(bad.length ? { error: `not everything landed on that machine: ${bad.join('; ')}` } : {}) }); }
   catch (e) { res.status(e && e.status === 503 ? 503 : 400).json({ error: e.message, ...(e && e.status === 503 && e.code ? { code: e.code } : {}) }); }   // a held machines list keeps its 503 and its name
 });
 app.post('/api/hosts/:id/agent-tools/uninstall', async (req, res) => {
   // r3064: a strip that did not land answers so, by name (the tools are kept on that machine)
-  try { const r = await hosts.uninstallAgentTools(req.params.id); res.json({ success: !(r && r.ok === false), ...r }); }
+  try { const r = await hosts.uninstallAgentTools(req.params.id, { by: DAU.byOfReq(req) }), off = !(r && r.ok === false), keep = off && !!(req.body && req.body.keepOff === true); if (keep && await toolsMark(res, req.params.id, true)) return; res.json({ success: off, ...r, ...(keep ? { keptOff: true } : {}) }); }
   catch (e) { res.status(e && e.status === 503 ? 503 : 400).json({ error: e.message, ...(e && e.status === 503 && e.code ? { code: e.code } : {}) }); }   // a held machines list keeps its 503 and its name
 });
 app.get('/api/hosts/:id/recent-cwds', async (req, res) => {

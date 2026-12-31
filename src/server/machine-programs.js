@@ -22,7 +22,7 @@ function create({ hosts, cliCmds = null, dataDir, activeSessions = new Map(), in
   const begunAt = new Map();   // …and the installs seen there: one that is gone from the list has ended
 
   async function status(id, { by, force = false } = {}) {
-    const ask = (again) => hosts.backendStatus(id, { by, programs: { names: names(), force: again, finder: integrationEnabled(), fronts: rows.asksThere(id) } });
+    const ask = (again) => hosts.backendStatus(id, { by, programs: { names: names(), force: again, finder: integrationEnabled() && !(hosts.toolsKeptOff && hosts.toolsKeptOff(id)), fronts: rows.asksThere(id) } });
     let st = await ask(force), begun = await rows.installs({ host: id, fronts: st.fronts }); const over = await rows.ended(begun);
     if (over.ids.size) { if (!force) st = await ask(true); over.seen(); }
     const { fronts, cliWhere = {}, acts = false, ...said } = st, out = {};

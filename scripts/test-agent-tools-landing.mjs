@@ -318,7 +318,7 @@ console.log('① LAW 1 beyond the generator: every start\'s ladder and the paire
     const sent = [];
     const hosts = { installAgentTools: async (id, dir) => { sent.push({ id, dir }); return { notLanded: [] }; } };
     // eslint-disable-next-line no-new-func
-    const h = new Function('hosts', 'integrationEnabled', 'AGENT_BIN_DIR', 'toolsLanded', `return (${src.slice(i + HEAD.length, j + 2)});`)(hosts, () => true, '/x/bin', async () => landed);
+    const h = new Function('hosts', 'integrationEnabled', 'AGENT_BIN_DIR', 'toolsLanded', 'DAU', 'toolsMark', `return (${src.slice(i + HEAD.length, j + 2)});`)(hosts, () => true, '/x/bin', async () => landed, { byOfReq: () => 'human:me' }, async () => false);
     let out = null; const res = { status(c) { this.code = c; return this; }, json(b) { out = { status: this.code || 200, ...b }; return this; } };
     await h({ params: { id: 'h-0001' }, body: {}, headers: {} }, res);
     return { ...out, sent: sent.length };

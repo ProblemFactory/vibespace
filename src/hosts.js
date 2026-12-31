@@ -839,6 +839,14 @@ class HostManager {
     this._reachChanged('exit-access');
     return h;
   }
+  /** A COMPUTER THAT STAYS WITHOUT VIBESPACE'S OWN TOOLS (row B-6631; the owner, 2026-12-30: one that others use too): a person took them off and said so. `toolsOff` = when, on its record; read at each start of a
+   *  conversation there (src/ws-create.js: as with the master switch off, for this machine alone) and by the shared folders' round; ended by an install by hand. → when, or null (a held list: not known, null) */
+  toolsKeptOff(id) { const h = this._unread ? null : this._state.hosts.find((x) => x.id === id); return (h && h.toolsOff && Number(h.toolsOff.at)) || null; }
+  keepToolsOff(id, on) {
+    this._refuseIfUnread('changing whether VibeSpace installs its tools on a machine');
+    const h = this.get(id); if (on) h.toolsOff = { at: Date.now() }; else delete h.toolsOff;
+    this._save(); return h;
+  }
   /** The row's "last run" — throttled like the dial facts (one write per machine per 60 s; a crash loses ≤ 60 s of
    *  last-run stamps, never a grant). A record from before the migration is lifted through the ONE PURE rule. */
   setLastRun(id, rec) {
@@ -2559,12 +2567,13 @@ class HostManager {
     return plan && Array.isArray(plan.files) ? [...new Set(plan.files.filter((f) => f && f.format === 'json' && f.hooks && (uninstall || Array.isArray(f.hooks.events))).map((f) => f.harness))] : [];
   }
 
-  async installAgentTools(id, toolDir) {
+  async installAgentTools(id, toolDir, { by = 'system:hosts' } = {}) {
     if (typeof this.rootFactsNow === 'function') await this.rootFactsNow();   // B-1425: the verdict on the root's true facts (server.js sets hosts.rootFactsNow)
     const refused = this._ownerWriteRefusal();
     const h = this.get(id);
     const present = HostManager.agentTools().filter((n) => { try { return fs.statSync(path.join(toolDir, n)).isFile(); } catch { return false; } });
     if (!present.length) throw new Error('no agent tools found locally');
+    if (h.transport === 'dial') return this._installToolsOverLink(h, toolDir, present, { by, refused });
     // 主开发 r18183 (1): packed BESIDE the loop (a synchronous start until then: the hub stood still for the whole run, 15 s at the most);
     // its bound and its 8 MiB as before. A press's own start, as the ssh right behind it
     const tar = await new Promise((resolve, reject) => execFile('tar', ['-c', '-C', toolDir, ...present], { env: serviceEnv(process.env), encoding: 'buffer', timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
@@ -2591,6 +2600,22 @@ class HostManager {
         });
       const fed = feedStdin(child, tar);
     });
+  }
+
+  /** …on a device that dialed in (row B-6631): the same files over its link, as each start of a conversation there lays them (src/spawn/dial.js deviceAgentSetup), then the same registration. A file that did not land
+   *  is said by its name; a start there lays it again */
+  async _installToolsOverLink(h, toolDir, present, { by, refused }) {
+    const dm = await this.deviceBounded(h.id, 15000, { by }), hello = typeof dm.helloInfo === 'function' ? dm.helloInfo() : dm.status().info;
+    const home = windowsHomeOf(hello) || String((await dm.runCmd('sh', ['-c', 'printf %s "$HOME"'], { timeoutMs: 8000, by, consent: true }))?.stdout || '').trim(); if (!home) throw new Error('its home folder could not be read');
+    const bin = `${home}/.vibespace/bin`, missed = []; await dm.fsMkdir(bin, { by });
+    for (const n of present) { try { await dm.fsWrite(`${bin}/${n}`, await fs.promises.readFile(path.join(toolDir, n)), { by }); } catch (e) { if (require('./device-acts.js').refusedByName(e)) throw e; missed.push(`${n}: ${String((e && e.code) || 'not written')}`); } }
+    const agentNode = await this._agentNodeOf(h);
+    const register = (refused ? '' : `[ -n "$VS_NODE" ] && "$VS_NODE" "${bin}/vibespace-hook-register.mjs" 2>/dev/null; `);   // (the verdict on the checkout: installAgentTools asked it)
+    const out = String((await dm.runCmd('sh', ['-c', `chmod +x "${bin}"/vibespace-* "${bin}/agent-browser" 2>/dev/null; ${nodeFinder({ agentNode: !!agentNode })}${register}echo VS-INSTALLED`],
+      { env: { VIBESPACE_CLI_CONFIG: this._cliConfigPlanB64(), ...(agentNode ? { VS_AGENT_NODE: agentNode } : {}) }, timeoutMs: 20000, by, consent: true }))?.stdout || '');
+    if (!out.includes('VS-INSTALLED')) throw new Error('unexpected response');
+    const cliConfig = parseReceiptLines(out);
+    return { installed: present.filter((n) => !missed.some((m) => m.startsWith(`${n}:`))), cliConfig, notLanded: [...missed, ...HostManager.installNotLanded(cliConfig, { refused, hooks: HostManager.hooksOfPlan(this._cliConfigPlanB64()) })], ...(refused ? { refused } : {}) };
   }
 
   /** ── CS data-plane (2.146.0): per-host DeviceManager over the ssh stdio
@@ -2888,12 +2913,13 @@ class HostManager {
    *  exactly our tool files. Per-session token files (.tok-*) and account key
    *  files are left alone (running sessions own them); NOTE a future remote
    *  session spawn re-installs everything by design (per-spawn distribution). */
-  async uninstallAgentTools(id) {
+  async uninstallAgentTools(id, { by = 'system:hosts' } = {}) {
     if (typeof this.rootFactsNow === 'function') await this.rootFactsNow();   // B-1425 (r827): the root's true facts first
     // an UNKNOWN root (unread, or a read that never answered) is refused BY NAME — never a half uninstall that removes the tools
     // (the register helper with them) and skips the machine's hook strip, so every hook call there would fail
     { const r = this._ownerWriteRefusal(); if (r && r.kind === 'unknown') throw Object.assign(new Error(`the agent tools were not removed: ${r.why}`), { code: 'root_unknown' }); }
     const h = this.get(id);
+    const sh = (script, o) => (h.transport === 'dial' ? this._hostShell(h, script, { ...o, by, consent: true }) : this._ssh(h, script, o));   // (row B-6631: a device that dialed in, over its link, as this person's act)
     const rms = HostManager.agentTools().map((n) => `"$HOME/.vibespace/bin/${n}"`).join(' ');
     // plugin shims of plugins disabled/uninstalled since the last ship are not
     // in the live list any more — the glob sweeps every generated shim
@@ -2909,7 +2935,7 @@ class HostManager {
     // its cause; a reply that does not answer for every CLI (empty, garbage, cut) removes nothing and names its door
     const look = async (clis, cause) => {
       let out = '';
-      try { out = String(await this._ssh(h, REMOTE_PRELUDE + HostManager.hookLeftProbe(clis), { timeoutMs: 15000 })); }
+      try { out = String(await sh(REMOTE_PRELUDE + HostManager.hookLeftProbe(clis), { timeoutMs: 15000 })); }
       catch (e) { return { ok: false, code: 'look-no-reply', notLanded: [HostManager.LOOK_NO_REPLY], error: `${HostManager.LOOK_NO_REPLY} (the tools kept): ${cause} — ${String((e && e.message) || e).split('\n')[0].slice(0, 160)}` }; }   // its read's S8: a look that hung or failed over ssh names the same door
       const said = new Map(out.split('\n').map((l) => /^HOOK\|(.+?)\|(yes|no|err)(?:\|([a-z-]+))?$/.exec(l.trim())).filter(Boolean).map((m) => [m[1], m[2] === 'err' ? 'err|' + (m[3] && Object.hasOwn(HostManager.LOOK_ERR_WORDS, m[3]) ? m[3] : m[3] ? 'unknown' : 'unreadable') : m[2]]));
       if (!clis.every((c) => said.has(c))) return { ok: false, code: 'look-no-reply', notLanded: [HostManager.LOOK_NO_REPLY], error: `${HostManager.LOOK_NO_REPLY} (the tools kept): ${cause}` };
@@ -2921,7 +2947,7 @@ class HostManager {
     };
     const refusal = this._ownerWriteRefusal();
     if (!refusal) {
-      const sOut = String(await this._ssh(h, REMOTE_PRELUDE + nodeFinder() + 'if [ -n "$VS_NODE" ] && [ -f "$HOME/.vibespace/bin/vibespace-hook-register.mjs" ]; then echo VS-HELPER-RAN; "$VS_NODE" "$HOME/.vibespace/bin/vibespace-hook-register.mjs" --uninstall 2>/dev/null || true; fi; echo VS-STRIPPED', { timeoutMs: 15000 }));
+      const sOut = String(await sh(REMOTE_PRELUDE + nodeFinder() + 'if [ -n "$VS_NODE" ] && [ -f "$HOME/.vibespace/bin/vibespace-hook-register.mjs" ]; then echo VS-HELPER-RAN; "$VS_NODE" "$HOME/.vibespace/bin/vibespace-hook-register.mjs" --uninstall 2>/dev/null || true; fi; echo VS-STRIPPED', { timeoutMs: 15000 }));
       if (!sOut.includes('VS-STRIPPED')) throw new Error('unexpected response');
       stripRan = sOut.includes('VS-HELPER-RAN');
       const sRecs = parseReceiptLines(sOut);
@@ -2938,7 +2964,7 @@ class HostManager {
     // r3784: the removal's OWN failure is said (the hooks are gone, the tools could not be removed), never «removed»
     // no glob: a login shell's «no match» (zsh) would drop the whole line — the shims are found by find (POSIX)
     const cmd = REMOTE_PRELUDE + `rm -f ${rms} 2>/dev/null && { [ ! -d "$HOME/.vibespace/bin" ] || find "$HOME/.vibespace/bin" -maxdepth 1 -name 'vibespace-tool-*' -exec rm -f {} + 2>/dev/null; } && echo VS-REMOVED || echo VS-NOT-REMOVED`;
-    const out = String(await this._ssh(h, cmd, { timeoutMs: 15000 }));
+    const out = String(await sh(cmd, { timeoutMs: 15000 }));
     if (out.includes('VS-NOT-REMOVED')) return { ok: false, notLanded: [stripRan ? 'the tools: could not be removed (the hooks were removed)' : 'the tools: could not be removed'], error: stripRan ? 'the hooks were removed on that machine, but its tools could not be removed' : 'the tools on that machine could not be removed' };
     if (!out.includes('VS-REMOVED')) throw new Error('unexpected response');
     return { ok: true };

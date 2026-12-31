@@ -172,21 +172,7 @@
   },
   {
    "file": "src/hosts.js",
-   "at": "try { out = String(await this._ssh(h, REMOTE_PRELUDE + HostManager.hookLeftProbe(clis), { timeoutMs: 15000 })); }",
-   "n": 1,
-   "cls": "debt",
-   "asks": "person"
-  },
-  {
-   "file": "src/hosts.js",
-   "at": "const sOut = String(await this._ssh(h, REMOTE_PRELUDE + nodeFinder() + 'if [ -n \"$VS_NODE\" ] && [ -f \"$HOME/.vibespace/bin/vibespace-hook-register.mjs\" ]; then echo VS-HELPER-RAN; \"$VS_NODE\" \"$HOME/.v",
-   "n": 1,
-   "cls": "debt",
-   "asks": "person"
-  },
-  {
-   "file": "src/hosts.js",
-   "at": "const out = String(await this._ssh(h, cmd, { timeoutMs: 15000 }));",
+   "at": "const sh = (script, o) => (h.transport === 'dial' ? this._hostShell(h, script, { ...o, by, consent: true }) : this._ssh(h, script, o));   // (row B-6631: a device that dialed in, over its link, as thi",
    "n": 1,
    "cls": "debt",
    "asks": "person"

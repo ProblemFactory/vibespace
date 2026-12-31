@@ -1948,6 +1948,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // VIBESPACE_SESSION_TOKEN (Ctrl+G editor auth; inert without the
           // api var — every consumer guards on both). Read per spawn = live.
           let integrationOn = integrationEnabled ? integrationEnabled() : true;
+          if (data.hostId && hosts && typeof hosts.toolsKeptOff === 'function' && hosts.toolsKeptOff(data.hostId)) integrationOn = false;   // row B-6631: a computer that a person keeps free of VibeSpace's tools: the same start, there alone
 
           // ── AGENT BROWSER, P0 (docs/design-agent-browser-v2 §3.2) ────────
           // Four variables at spawn, and that is the whole feature: no new

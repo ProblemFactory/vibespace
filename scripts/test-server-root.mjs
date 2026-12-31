@@ -157,6 +157,7 @@ const SITES = [
   { file: 'src/server/agent-tool-generators.js', re: /applyThisMachine\(\{ reason: ifOptedOut \? 'hooks removed \(a start: still opted out\)' : 'hooks removed', strip: true,/, what: 'stripAgentHookEntries — strip them (Integration OFF / Remove; the helper\'s --uninstall)' },
   { file: 'src/server/harness-config-sync.js', re: /return applyThisMachine\(\{ reason \}\)/, what: 'syncCliConfig — the managed keys at boot and on every settings write (onSettingsWrite; through the shipped helper)' },
   { file: 'src/hosts.js', re: /VIBESPACE_CLI_CONFIG=\$\{this\._cliConfigPlanB64\(\)\} "\$VS_NODE" "\$HOME\/\.vibespace\/bin\/vibespace-hook-register\.mjs" 2>/, what: 'hosts.installAgentTools — the remote register' },
+  { file: 'src/hosts.js', re: /const register = \(refused \? '' : `\[ -n "\$VS_NODE" \] && "\$VS_NODE" "\$\{bin\}\/vibespace-hook-register\.mjs" 2>/, what: 'hosts._installToolsOverLink — the same on a device that dialed in (row B-6631)' },
   { file: 'src/hosts.js', re: /vibespace-hook-register\.mjs" --uninstall/, what: 'hosts.uninstallAgentTools — the remote strip' },
   { file: 'src/spawn/ssh.js', re: /VIBESPACE_CLI_CONFIG=\$\{cliConfigPlanB64\(\)\} "\$VS_NODE" "\$HOME\/\.vibespace\/bin\/vibespace-hook-register\.mjs"/, what: 'the ssh per-spawn prelude' },
   { file: 'src/spawn/dial.js', re: /"\$\{bin\}\/vibespace-hook-register\.mjs" 2>\/dev\/null \|\| true/, what: 'the dial device setup (the device-side register)' },
@@ -435,7 +436,7 @@ console.log('— ⑧ B-1425: the root facts are read off the loop — one read i
     ['the Apply route (hooks-late)', /app\.post\('\/api\/cli-config\/apply', async \(req, res\) => \{ try \{[^\n]*\n\s*if \(typeof rootFactsNow === 'function'\) await rootFactsNow\(\);/.test(late8) && /hookRegistrationSafe, rootFactsNow \}\);/.test(srv8)],
     ['a paired machine\'s conversation start (spawn/dial.js)', /if \(typeof rootFactsNow === 'function'\) await rootFactsNow\(\);[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*session\._noticeThere = await require\('\.\.\/server\/sign-in-notice\.js'\)\.registerBounded\(\(\) => dm\.runCmd\('sh', \['-c',/.test(dial8)],   // B-1bdf unit 2a's follow: the register's run, bounded
     ['an ssh machine\'s conversation start (spawn/ssh.js)', /if \(integrationOn\) \{ if \(typeof rootFactsNow === 'function'\) await rootFactsNow\(\); registerHere = !ownerWriteRefusal\(\); \}[^\n]*\n\s*if \(integrationOn\) session\._noticeThere = registerHere\n\s*\? await require\('\.\.\/server\/sign-in-notice\.js'\)\.registerBounded\(\(\) => execFileAsync\('ssh',/.test(ssh8)],   // B-1bdf unit 2a's follow: the register in a bounded call of its own
-    ['a machine\'s agent-tools install (hosts.js)', /async installAgentTools\(id, toolDir\) \{\n\s*if \(typeof this\.rootFactsNow === 'function'\) await this\.rootFactsNow\(\);/.test(hosts8) && /hosts\.rootFactsNow = rootFactsNow;/.test(srv8)],
+    ['a machine\'s agent-tools install (hosts.js)', /async installAgentTools\(id, toolDir, \{ by = 'system:hosts' \} = \{\}\) \{\n\s*if \(typeof this\.rootFactsNow === 'function'\) await this\.rootFactsNow\(\);/.test(hosts8) && /hosts\.rootFactsNow = rootFactsNow;/.test(srv8)],
     ['the watch\'s re-judge timer', /if \(typeof factsNow === 'function'\) Promise\.resolve\(\)\.then\(factsNow\)\.then\(run, run\);/.test(watch8) && /factsNow: rootFactsNow,/.test(srv8)],
   ];
   console.log(`  (the roads that wait: ${waits.map(([n, k]) => `${n} ${k ? '✓' : '✗'}`).join(' · ')})`);
@@ -443,7 +444,7 @@ console.log('— ⑧ B-1425: the root facts are read off the loop — one read i
   const gen8 = read('src/server/agent-tool-generators.js'), body8 = gen8.slice(gen8.indexOf('const realOr = async'), gen8.indexOf('function rootRecovery()'));
   ok(body8.length > 500 && !/fs\.(statSync|readFileSync|realpathSync|existsSync|readdirSync)\(/.test(body8) && verdictOf(/if \(_rootRead\) return _rootRead;/.test(body8)), 'B-1425: the root reader and the verdict hold NO synchronous file call, and the read is single-flight at its one door', body8.length);
   // r827: the hosts' status and uninstall await the facts; an UNKNOWN root's uninstall is refused BY NAME (never a half uninstall)
-  waits.push(['a machine\'s agent-tools status / uninstall (hosts.js)', /async agentToolsStatus\(id, \{ by \} = \{\}\) \{\n\s*if \(typeof this\.rootFactsNow === 'function'\) await this\.rootFactsNow\(\);/.test(hosts8) && /async uninstallAgentTools\(id\) \{\n\s*if \(typeof this\.rootFactsNow === 'function'\) await this\.rootFactsNow\(\);/.test(hosts8)]);
+  waits.push(['a machine\'s agent-tools status / uninstall (hosts.js)', /async agentToolsStatus\(id, \{ by \} = \{\}\) \{\n\s*if \(typeof this\.rootFactsNow === 'function'\) await this\.rootFactsNow\(\);/.test(hosts8) && /async uninstallAgentTools\(id, \{ by = 'system:hosts' \} = \{\}\) \{\n\s*if \(typeof this\.rootFactsNow === 'function'\) await this\.rootFactsNow\(\);/.test(hosts8)]);
   ok(verdictOf(waits[waits.length - 1][1]), 'B-1425 r827: a machine\'s agent-tools status and uninstall await the facts too (the list of the roads that wait)');
   {
     const { HostManager: HM8 } = require(path.join(REPO, 'src/hosts.js'));
