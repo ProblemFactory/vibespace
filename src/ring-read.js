@@ -92,7 +92,7 @@ const numberOf = (rec) => { const m = rec && typeof rec.n === 'string' ? NUMBER.
  *  WHERE IT IS LAID: right behind the line that has the number before it. What stands between that one and the next numbered line is the hub's own (a message as it was sent, an answer to a question), and a gap is seen, as a rule, at the
  *  agent's own record of the NEXT message: laid in front of that record, the end of the last answer stood under the new message. Only what is older by its time than the first line laid stays above it.
  *  A LINE THAT CAME BEHIND A HIGHER ONE and fills a gap seen before it (a head with a hole that has the missing stretch further down) is in hand: it is used where the files bring none.
- *  `whole` false: the read began inside the run (its bound), and nothing before its first line is missing. `clock`: the read's own slices.
+ *  `whole` false: the read began inside the run (its bound), and nothing before its first line is missing: older ones stand there, and it says how many. `clock`: the read's own slices.
  *  WHERE LINES DID NOT COME A PERSON IS TOLD: `word(n, past, near)` → the record that says so, laid where they would stand, one for a stretch of them (null: none). `past`: they stand in a file, past what one read takes (`more(…).past`, their names);
  *  `near`: the record above that place, or the one below it → { records, lost } (`lost`: how many did not come) */
 const timeOf = (r) => { const t = r && r.ts; return typeof t === 'number' ? t : Date.parse(t); };
@@ -109,8 +109,9 @@ async function inOrder(list, { more = null, whole = true, clock = null, word = n
     if (out) out.push(list[i]);
     await turnDue();
   }
-  const has = out || list;
-  if (!gaps.length) return { records: has, lost };
+  const has = out || list, first = whole || !word ? null : list.map(numberOf).find(Boolean);
+  const above = first && first.n > 1 ? word(first.n - 1, true, list[0]) : null, topped = (rs) => (above ? [above, ...rs] : rs);   // (the read began inside the run: its first number says how many stand above it, in a file that one opening does not read so far)
+  if (!gaps.length) return { records: topped(has), lost };
   const files = more ? await more(gaps) : new Map(), of = (g, n) => files.get(`${g.run}.${n}`) || inHand.get(`${g.run}.${n}`) || null, full = [];
   let from = 0, away = 0, past = false;   // away: the lines of one stretch that did not come
   const said = () => { const r = away && word ? word(away, past, full[full.length - 1] || has[from] || null) : null; away = 0; if (r) full.push(r); };
@@ -125,7 +126,7 @@ async function inOrder(list, { more = null, whole = true, clock = null, word = n
     said();
   }
   for (; from < has.length; from++) { full.push(has[from]); await turnDue(); }
-  return { records: full, lost };
+  return { records: topped(full), lost };
 }
 
 const TAIL_ROUNDS = 8;   // joins (or whole re-reads) at most; a stream that writes faster than a join yields is read again at the next ask

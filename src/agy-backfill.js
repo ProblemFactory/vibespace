@@ -719,6 +719,20 @@ function withHistory(session, records, { say = (l) => console.warn(l) } = {}) {
   return got.records;
 }
 
+/** WHERE THE BASE READER SAID THAT LINES ARE MISSING, OR THAT OLDER ONES ARE NOT SHOWN (`lines_missing`: src/ring-read.js inOrder), and agy's own record has what stood there (`fillHoles`, `withHistory`): nothing is missing, and the word goes. It stays where that
+ *  record does not reach so far back, or has an answer there that was not put in. Older ones that are in no part of it are said above all that is drawn. PURE over the kept steps */
+function filledWords(session, records) {
+  const e = historyOf(session); if (!e || !e.steps.length || !records.some((r) => r && r.kind === 'lines_missing')) return records;
+  const at = records.map(stepIn(convIdOf(session))), named = new Set(at), from = e.steps[0].idx, below = []; let next = Infinity, above = -1, older = null; for (let i = at.length - 1; i >= 0; i--) { below[i] = next; if (at[i] >= 0) next = at[i]; }
+  const kept = records.filter((r, i) => {
+    if (at[i] > above) above = at[i]; if (!r || r.kind !== 'lines_missing') return true;
+    if (above + 1 < from && !(above < 0 && !e.capped)) return true;   // (the kept steps begin behind that place, or inside it)
+    if (r.past && e.capped) { older = older || r; return false; }
+    return e.steps.some((s) => s.idx > above && s.idx < below[i] && s.type === 'PLANNER_RESPONSE' && s.content && !named.has(s.idx));
+  });
+  return older ? [older, ...kept] : kept;
+}
+
 /** The antigravity conversation's reader (the descriptor's store.SessionMessages): the ACP journal reader whose records
  *  begin at the conversation's first step (the kept transcript before the ring — lane agy-harness-fixes) and carry the
  *  cards of subs that already ran.
@@ -745,6 +759,7 @@ class AgySessionMessages extends AcpSessionMessages {
     await yieldTurn(); try { this._all = withHistory(this._session, this._all, this.notLoaded ? { say: null } : {}); } catch { /* the same */ }
     await yieldTurn(); try { askUnseen(this._session, this._all); } catch { /* the cards kept so far */ }
     await yieldTurn(); try { this._all = withCards(this._session, this._all); } catch { /* the plain journal */ }
+    await yieldTurn(); try { this._all = filledWords(this._session, this._all); } catch { /* the words as they were laid */ }
     this._helpersOwed = !this.notLoaded;
     return this._all;
   }
@@ -775,4 +790,4 @@ async function stopReached({ id, accountId = null, since = 0 } = {}, { dataDir =
 
 module.exports = { homeOf, stopReached, STOP_TAIL_BYTES, refresh, refreshAsync, warmCards, lateCards, cardsFor, readInPlace, withCards, afterTurn, spawnsOf, AgySessionMessages, REREAD_MS, LIVE_AFTER_MS, MAX_SPAWNS,
   CARD_CHUNK, CARDS_ONCE_WAIT_MS, CARDS_ONCE_LIVE_MS, CARDS_RETRY_MS, NOT_FOUND_MS, CARDS_RUN_MS, CARDS_QUEUE_MS, CARD_CACHE_MAX,
-  warmHistory, historyOf, withHistory, fillHoles, landDropped, HISTORY_MAX_BYTES, HISTORY_CACHE_MAX, _setWarmHeadMsForTest, _historyCache: historyCache, _cardCache: cardCache, _cardsInflight: cardsInflight, _cardsFailed: cardsFailed, _cardsPool: cardsPool };
+  warmHistory, historyOf, withHistory, fillHoles, filledWords, landDropped, HISTORY_MAX_BYTES, HISTORY_CACHE_MAX, _setWarmHeadMsForTest, _historyCache: historyCache, _cardCache: cardCache, _cardsInflight: cardsInflight, _cardsFailed: cardsFailed, _cardsPool: cardsPool };

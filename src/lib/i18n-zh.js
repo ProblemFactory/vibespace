@@ -20538,7 +20538,7 @@ export default {
   "{word} was not sent: Antigravity answers its slash commands itself and would end this conversation if one arrived in its stream. Use the model / effort / mode menus here, or run {word} in an Antigravity terminal session.": "{word} 没有发出：Antigravity 自己处理它的斜杠命令，如果从数据流里收到一条，就会结束这个对话。请用这里的模型 / 推理强度 / 模式菜单，或在 Antigravity 终端会话里运行 {word}。",
   "This conversation has grown past what VibeSpace keeps of one run (64 MB). What was said up to here is kept; what comes after stands in this window alone.": "这个对话已经超过 VibeSpace 为一次运行保存的上限（64 MB）。到这里为止的内容会保存下来；之后的内容只在这个窗口里。",
   "The disk took nothing for a while: some of what was said here is not kept.": "磁盘有一段时间无法写入：这里说过的内容有一部分没有保存。",
-  "Missing here: {n} record(s) of what the agent said. VibeSpace did not get them, and no file has them.": "这里缺少 {n} 条智能体说过的记录：VibeSpace 没有收到，也没有文件保存着。",
+  "Missing here: {n} record(s) of this conversation. VibeSpace did not get them.": "这里缺少这个对话的 {n} 条记录：VibeSpace 没有收到。",
   "Not shown here: {n} older record(s) of this conversation. Opening it shows its newest part.": "这里还有 {n} 条更早的记录没有显示：打开对话时只显示最新的部分。",
   "Resumed in this conversation's own mode: {mode} (no mode was asked for this start).": "已按这个对话自己的模式恢复：{mode}（这次启动没有指定模式）。",
   "Allowed {rule} for this Google account (its own Antigravity settings) — Antigravity restarts on this conversation and retries {tool}.": "已为这个 Google 账号允许 {rule}（写在它自己的 Antigravity 设置里）—— Antigravity 会在这个对话上重启，并重试 {tool}。",

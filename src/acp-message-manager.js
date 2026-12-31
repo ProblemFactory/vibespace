@@ -881,7 +881,7 @@ class AcpMessageManager extends MessageWindow {
     const n = Math.floor(Number(rec.lines)), past = rec.past === true;
     if (!(n > 0)) return;
     this._closeStreams('', emit);
-    const text = past ? `Not shown here: ${n} older record(s) of this conversation. Opening it shows its newest part.` : `Missing here: ${n} record(s) of what the agent said. VibeSpace did not get them, and no file has them.`;
+    const text = past ? `Not shown here: ${n} older record(s) of this conversation. Opening it shows its newest part.` : `Missing here: ${n} record(s) of this conversation. VibeSpace did not get them.`;
     const msg = this._create({ role: 'system', content: [{ type: 'system_info', text, says: { code: past ? 'own-lines-past' : 'own-lines-missing', n: String(n) } }], noticeKind: 'own-lines' });
     if (emit) this._emit({ op: 'create', message: msg });
   }

@@ -20537,7 +20537,7 @@ export default {
   "{word} was not sent: Antigravity answers its slash commands itself and would end this conversation if one arrived in its stream. Use the model / effort / mode menus here, or run {word} in an Antigravity terminal session.": "{word} は送信されませんでした。Antigravity はスラッシュコマンドを自分で処理し、ストリームで受け取るとこの会話を終了してしまいます。ここのモデル / 推論強度 / モードのメニューを使うか、Antigravity のターミナルセッションで {word} を実行してください。",
   "This conversation has grown past what VibeSpace keeps of one run (64 MB). What was said up to here is kept; what comes after stands in this window alone.": "この会話は、VibeSpace が 1 回の実行について保存する上限（64 MB）を超えました。ここまでの内容は保存されます。これ以降の内容はこのウィンドウにだけ残ります。",
   "The disk took nothing for a while: some of what was said here is not kept.": "ディスクにしばらく書き込めませんでした：ここでの会話の一部は保存されていません。",
-  "Missing here: {n} record(s) of what the agent said. VibeSpace did not get them, and no file has them.": "ここにはエージェントの発言の記録が {n} 件ありません：VibeSpace は受け取っておらず、どのファイルにも残っていません。",
+  "Missing here: {n} record(s) of this conversation. VibeSpace did not get them.": "ここにはこの会話の記録が {n} 件ありません：VibeSpace は受け取っていません。",
   "Not shown here: {n} older record(s) of this conversation. Opening it shows its newest part.": "ここにはこの会話の古い記録がまだ {n} 件あり、表示されていません：開いたときに表示されるのは最新の部分です。",
   "Resumed in this conversation's own mode: {mode} (no mode was asked for this start).": "この会話自身のモードで再開しました：{mode}（この起動ではモードが指定されていませんでした）。",
   "Allowed {rule} for this Google account (its own Antigravity settings) — Antigravity restarts on this conversation and retries {tool}.": "この Google アカウントに {rule} を許可しました（アカウント自身の Antigravity 設定）。Antigravity はこの会話のまま再起動し、{tool} を再試行します。",
