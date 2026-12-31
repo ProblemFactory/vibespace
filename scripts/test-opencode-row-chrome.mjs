@@ -44,7 +44,7 @@ fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 fs.writeFileSync(path.join(wt, 'src/lib/build-version.js'), `export const BUILD_VERSION = ${J(require(path.join(repo, 'package.json')).version)};\n`);
 // the copy's two words: a shorter youth of a terminal, and the version by the stand-in's own word (the real reader starts no program under the suites' belt)
 { const f = path.join(wt, 'src/server/harness-setup.js'); let s = fs.readFileSync(f, 'utf8');
-  s = anchored(s, 'const YOUNG_MS = 15 * 1000;', 'const YOUNG_MS = 4 * 1000;', 'a shorter youth'); s = anchored(s, "versionOf = (id, p) => require('./cli-update.js').versionLineOf(id, p),", "versionOf = async () => '9.9.1',", 'the stand-in\'s version'); fs.writeFileSync(f, s); }
+  s = anchored(s, 'const YOUNG_MS = 15 * 1000;', 'const YOUNG_MS = 4 * 1000;', 'a shorter youth'); s = anchored(s, "versionOf = (id, p, o) => require('./program-version.js').lineOf(id, p, o),", "versionOf = async () => '9.9.1',", 'the stand-in\'s version'); fs.writeFileSync(f, s); }
 const env = { ...strippedEnv(), ...VNC_ENV, HOME: home, SHELL: LOGIN, PATH: [BIN, path.join(wt, 'data/bin'), path.dirname(process.execPath), '/usr/bin', '/bin'].join(':'), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' };
 for (const k of ['CLAUDE_CMD', 'CODEX_CMD', 'OPENCODE_CMD']) delete env[k];
 standInsOnly({ names: ['opencode'], searchPath: env.PATH, roots: [ROOT] });   // before anything is started: no real program of that name in reach, else red by name and the end

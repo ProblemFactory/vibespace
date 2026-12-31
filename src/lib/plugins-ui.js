@@ -355,6 +355,7 @@ export function installPluginsUI(App) {
             x.onclick = () => act(() => api('config', { body: JSON.stringify({ dismiss: 'record-notice' }) }));
             fact.append(words, x);
           }
+          else if (running && p.leavesFor) fact = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: t('OpenCode {version} is installed now. This service of the version before ends as soon as nobody uses it, and VibeSpace asks the new one from then on.', { version: p.leavesFor }) });
           else if (running && p.open) fact = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: p.openBefore ? (p.openAgain ? t('This service was started by an older VibeSpace, without a password of its own. It is started again with one as soon as nobody uses it.') : t('This service was started by an older VibeSpace, without a password of its own. VibeSpace does not start it again by itself. Stop it, or turn the switch off and on.')) : t('This OpenCode does not ask for the password that VibeSpace gave its service. Update OpenCode.') });
           else if (p.reads) fact = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: p.reason || t('VibeSpace asks OpenCode {version} itself for its stopped conversations. Nothing runs in the background.', { version: p.reads }) });
           swDisabled = (p.envForced !== null && p.envForced !== undefined) || !p.installed;

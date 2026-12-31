@@ -58,19 +58,19 @@ function frontIsACommand(text) {
 
 /** @param {object} o
  *  @param {() => Map<string, object>} [o.sessions] the hub's live conversations and terminals
- *  @param {(id: string, path: string) => Promise<string|null>} [o.versionOf] what a program says of itself (src/server/cli-update.js versionLineOf)
+ *  @param {(id: string, path: string) => Promise<string|null>} [o.versionOf] what a program says of itself (src/server/program-version.js lineOf, the hub's one look: asked with the program's own folder first in its search path; `fresh`: nothing kept counts)
  *  @param {() => Promise<void>} [o.pids] a fresh look at the numbers of the terminals' programs (server.js refreshWebuiPids): asked where one is not known
  *  @param {object} [o.table] the rows (a suite may hand its own)
  *  @param {number} [o.lookMs] how long a look may wait for a version */
-function create({ sessions = () => new Map(), versionOf = (id, p) => require('./cli-update.js').versionLineOf(id, p), table = ROWS, pids = async () => { }, now = Date.now, lookMs = READ_MS,
+function create({ sessions = () => new Map(), versionOf = (id, p, o) => require('./program-version.js').lineOf(id, p, o), table = ROWS, pids = async () => { }, now = Date.now, lookMs = READ_MS,
   realOf = (p) => fs.promises.realpath(p), readStat = (pid) => fs.promises.readFile(`/proc/${pid}/stat`, 'utf8'), fileOf = async (p) => { const real = await realOf(p), st = await fs.promises.stat(real); return `${real}|${st.ino}|${st.size}|${st.mtimeMs}`; } } = {}) {
   /** → its answer, or null where it does not come in time: the storage of a home may stand still */
   const bounded = (p, ms = READ_MS) => { let t = null; return Promise.race([Promise.resolve().then(p).catch(() => null), new Promise((r) => { t = setTimeout(() => r(null), ms); if (t.unref) t.unref(); })]).finally(() => clearTimeout(t)); };
   const said = new Map();   // program → { key, v, text }: two readers at once share one ask
   const dumb = new Map();   // program → { cmd, until, which }: it gave no version, and holds no look again until then
-  async function versionAt(id, p) {
+  async function versionAt(id, p, fresh = false) {
     const key = await bounded(() => fileOf(p)), kept = said.get(id); if (key && kept && kept.key === key) return kept.v;
-    const v = Promise.resolve().then(() => versionOf(id, p)).catch(() => null), mine = { key, v, text: null }; if (key) said.set(id, mine);
+    const v = Promise.resolve().then(() => versionOf(id, p, { fresh })).catch(() => null), mine = { key, v, text: null }; if (key) said.set(id, mine);
     mine.text = (await v) || null; if (!mine.text && said.get(id) === mine) said.delete(id);
     return mine.text;
   }
@@ -78,7 +78,7 @@ function create({ sessions = () => new Map(), versionOf = (id, p) => require('./
   async function lookAt(id, cmd, force) {
     if (force) { said.delete(id); dumb.delete(id); }
     const d = dumb.get(id); if (d && d.cmd === cmd && now() < d.until && !(said.get(id) || {}).text) return { version: null, which: d.which };
-    const [version, which] = await Promise.all([bounded(() => versionAt(id, cmd), lookMs), copyOf(id, cmd)]);
+    const [version, which] = await Promise.all([bounded(() => versionAt(id, cmd, force), lookMs), copyOf(id, cmd)]);
     if (version) dumb.delete(id); else dumb.set(id, { cmd, until: now() + DUMB_MS, which });
     return { version, which };
   }

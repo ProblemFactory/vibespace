@@ -208,6 +208,7 @@ const RG = require('./runaway-guard'); // the ONE runaway verdict (2026-09-25 �
  *  one that is filled), and the first version whose own ACP client sends it. A person's own word, by either name, stands */
 const OWN_WORD = Object.freeze({ names: Object.freeze(['OPENCODE_SERVER_PASSWORD', 'OPENCODE_PASSWORD']), since: '1.14.34' });
 const personsWord = (e) => OWN_WORD.names.map((n) => e && e[n]).find(Boolean) || null;
+const GROWN_LOOK_MS = 5 * 60 * 1000;   // how often the program is asked what it is while a service of version 1 stands: another generation may be installed under it
 const OPEN_LOOK_MS = 60 * 1000;   // how often a service of an older release, which has no word, is looked at again: in use, or may it be replaced
 // ── the RECORDED-SERVE settlement (round 10) ──
 /** A recorded serve that missed the 1.5s budget gets ONE longer probe before
@@ -916,7 +917,7 @@ function createServeLocator({
   personStart = true,
   two = null,   // OpenCode 2's own reader stands in for a service of version 1 (createFacts): what an older release left running may be ended for it
   versionOf = null,   // (cmd) → what that program says of itself, or null: not known (the hub's one look: src/server/program-version.js); none handed: nothing is asked, and it is tried as ever
-  inUse: usedElse = null, openLookMs = OPEN_LOOK_MS,   // `inUse()` → true while a terminal of this service is being opened (createFacts knows it): a service of an older release is not replaced under it
+  inUse: usedElse = null, openLookMs = OPEN_LOOK_MS, grownLookMs = GROWN_LOOK_MS,   // `inUse()` → true while a terminal of this service is being opened (createFacts knows it): a service of an older release is not replaced under it
 } = {}) {
   if (!dataDir) throw new Error('createServeLocator: dataDir is required (the record lives at data/opencode-serve.json)');
   const recordPath = path.join(dataDir, 'opencode-serve.json');
@@ -974,6 +975,25 @@ function createServeLocator({
     }, openLookMs);
     if (openTimer.unref) openTimer.unref();
   }
+  /** THE PROGRAM BECAME ONE OF ANOTHER GENERATION UNDER A SERVICE THAT STANDS (OpenCode 2 installed while a service of version 1 runs): where that one is asked by its own words (`two`) the service ends as soon as nobody uses it, and
+   *  from then on the program that stands there answers. Before, every list and every opening went on to version 1 until the hub was restarted. One that we did not start, and whose record does not prove which process it is, stays.
+   *  Asked as somebody looks at the service (lookVersion), and by the clock below while one stands */
+  const outgrown = () => !!two && !!state.client && !!state.otherVersion && !state.stopping && (!!state.child || PI.tokenVerdict(state.pid, state.start, state.bootId) === 'same');
+  let grownTimer = null, going = false;
+  async function letGoOutgrown() {
+    const c = state.client; if (going || !outgrown()) return;
+    going = true;
+    try {
+      if (await inUse(c) || state.client !== c || !outgrown()) return;
+      log?.log?.(`[opencode-serve] pid ${state.pid || '?'} on 127.0.0.1:${state.port} is let go: the program is OpenCode ${state.otherVersion} by now, and nobody uses the service of the one before`);
+      stop({ killRecorded: true }); state.stopping = false; notify();
+    } finally { going = false; }
+  }
+  function lookGrown() {
+    clearTimeout(grownTimer); grownTimer = null; if (!two || typeof versionOf !== 'function' || !state.client) return;
+    grownTimer = setTimeout(async () => { grownTimer = null; if (!state.client || state.stopping) return; await lookVersion(); lookGrown(); }, grownLookMs);
+    if (grownTimer.unref) grownTimer.unref();
+  }
   const notify = () => { try { onState?.(snapshot()); } catch { } };
   /** WHICH GENERATION STANDS THERE NOW → the number of one this module cannot serve, else null. Asked before each start, and by whoever would offer the service. Kept as a fact of the state, never as a park: another program at that path is met by the next look */
   let told = true;   // …and did it say anything of itself at the last look (one that is not asked at all is taken for one that did)
@@ -982,6 +1002,7 @@ function createServeLocator({
     const cmd = commandOf(), line = cmd && typeof versionOf === 'function' ? await Promise.resolve().then(() => versionOf(cmd)).catch(() => null) : null, v = otherVersion(line);
     told = !!line || typeof versionOf !== 'function' || !cmd;
     if (v !== state.otherVersion) { state.otherVersion = v; if (v) { if (!state.parked) state.lastError = null; log?.log?.(`[opencode-serve] the program is OpenCode ${v}: its background service is another one, and is not started`); } notify(); }
+    if (v) letGoOutgrown().catch(() => { });
     return v;
   }
   // r3334 (主开发; lane bl-chat-b — the store family's law r3019 / r3104 / r3122 / r3168, the GO r3341): THE RECORD UNDER THE STORE-READ
@@ -1177,7 +1198,7 @@ function createServeLocator({
     if (birth) { state.start = birth.start || null; state.bootId = birth.bootId || null; }
     state.port = port; state.pid = pid; state.source = source; state.startedAt = Date.now(); state.lastError = null;
     state.cpuNice = source === 'spawned' ? (state.startFact || null) : null;   // B-460d's remainder: a serve ADOPTED from another life claims nothing
-    guard.prev = null; guard.hotSince = 0; armGuard();
+    guard.prev = null; guard.hotSince = 0; armGuard(); lookGrown();
     notify();
     const [open] = await Promise.all([answersAnyone(port), probeCaps(state.client)]);
     if (state.client === mine && open !== null) {
@@ -1670,7 +1691,7 @@ function createServeLocator({
     // now resolves null — an Enable that silently did nothing).
     state.stopEpoch++;
     ensuring = null;
-    clearTimeout(respawnTimer); respawnTimer = null; clearTimeout(openTimer); openTimer = null;
+    clearTimeout(respawnTimer); respawnTimer = null; clearTimeout(openTimer); openTimer = null; clearTimeout(grownTimer); grownTimer = null;
     if (guard.timer) { clearInterval(guard.timer); guard.timer = null; }
     const ch = state.child;
     const livePid = state.pid, liveBirth = { start: state.start, bootId: state.bootId };
@@ -1727,7 +1748,7 @@ function createServeLocator({
     notify();
   }
   function snapshot() {
-    return { port: state.port, pid: state.pid, cpuNice: state.pid ? (state.cpuNice || null) : null, startedAt: state.startedAt, source: state.source, crashes: state.crashes, parked: state.parked, parkedKind: state.parkedKind, runawayUntil: state.runawayUntil, lastError: state.lastError, caps: state.caps ? { ...state.caps } : null, version: state.version, otherVersion: state.otherVersion, otherStands: !!state.otherVersion && !state.client && !(state.parked && state.parkedKind !== 'crash') /* …and it is why nothing runs: not a service we talk to, nor one that was stopped or could not be told, which has its own reason */, capsProbed: state.capsProbed, installed: !!commandOf(), autostart: autostartOn(), envForced: serveEnvOverride(), stopped: !!state.stopping, cwd: state.cwd, cwdIsolated: state.cwdIsolated, cpuPct: state.cpuPct, memBytes: state.memBytes, memMetric: state.memMetric, rssBytes: state.rssBytes /* deprecated — a fact, never judged */, sampledAt: state.sampledAt, recordPath, ready: !!state.client, open: !!state.client && state.open === true, openBefore: !!state.client && state.open === true && !!state.before, openAgain: !!state.client && !!state.again && (!!two || !state.otherVersion), recordNotice: torn && torn.notice ? { copy: torn.copy || null, at: torn.at, ...(torn.undecidable ? { undecidable: true } : {}) } : null };
+    return { port: state.port, pid: state.pid, cpuNice: state.pid ? (state.cpuNice || null) : null, startedAt: state.startedAt, source: state.source, crashes: state.crashes, parked: state.parked, parkedKind: state.parkedKind, runawayUntil: state.runawayUntil, lastError: state.lastError, caps: state.caps ? { ...state.caps } : null, version: state.version, otherVersion: state.otherVersion, outgrown: outgrown(), otherStands: !!state.otherVersion && !state.client && !(state.parked && state.parkedKind !== 'crash') /* …and it is why nothing runs: not a service we talk to, nor one that was stopped or could not be told, which has its own reason */, capsProbed: state.capsProbed, installed: !!commandOf(), autostart: autostartOn(), envForced: serveEnvOverride(), stopped: !!state.stopping, cwd: state.cwd, cwdIsolated: state.cwdIsolated, cpuPct: state.cpuPct, memBytes: state.memBytes, memMetric: state.memMetric, rssBytes: state.rssBytes /* deprecated — a fact, never judged */, sampledAt: state.sampledAt, recordPath, ready: !!state.client, open: !!state.client && state.open === true, openBefore: !!state.client && state.open === true && !!state.before, openAgain: !!state.client && !!state.again && (!!two || !state.otherVersion), recordNotice: torn && torn.notice ? { copy: torn.copy || null, at: torn.at, ...(torn.undecidable ? { undecidable: true } : {}) } : null };
   }
   if (stopOnExit) process.once('exit', () => { try { stop(); } catch { } });
   /** r3334: a person's Start / Disable while the record is HELD (a read that failed) → the refusal BY NAME (503 serve_record_unread),

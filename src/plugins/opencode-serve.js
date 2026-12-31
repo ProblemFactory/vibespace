@@ -129,6 +129,7 @@ module.exports = {
           rssMb: st.rssBytes ? Math.round(st.rssBytes / 1048576) : null,
           lastError: st.lastError || null,
           open: !!st.open, openBefore: !!st.openBefore, openAgain: !!st.openAgain,   // it answers without the word it was given (this OpenCode does not keep to it), or it is of a release before it had one, and is started anew by itself or not
+          leavesFor: (st.outgrown && st.otherVersion) || null,   // a service of version 1 that ends as soon as nobody uses it: the program is another generation by now
           recordNotice: st.recordNotice || null,   // r3334: a serve from before a damaged record may still run — the card's line until dismissed
           reason: running ? null : reads ? st.listError || null : (() => { try { return ocFacts()?.reasonUnavailable?.() || null; } catch { return null; } })(),
         };

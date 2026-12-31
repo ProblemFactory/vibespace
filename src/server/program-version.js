@@ -26,9 +26,9 @@ function create({ ask = (id, p, o) => require('./cli-update.js').versionLineOf(i
   /** which file stands there, or null where the storage does not answer in time */
   const fileNow = (p) => { let t = null; return Promise.race([Promise.resolve().then(() => fileOf(p)).catch(() => null), new Promise((r) => { t = setTimeout(() => r(null), READ_MS); if (t.unref) t.unref(); })]).finally(() => clearTimeout(t)); };
   const pathOf = (p, PATH) => [...(p.includes('/') ? [path.dirname(p)] : []), PATH || hubPath()].join(':');
-  async function lineOf(id, p, { PATH = '' } = {}) {
+  async function lineOf(id, p, { PATH = '', fresh = false } = {}) {   // `fresh`: a person asks to look again, so what is kept does not count
     if (!p) return null;
-    const at = `${id}\0${p}`, key = await fileNow(p), had = kept.get(at); if (key && had && had.key === key && now() - had.at < KEEP_MS) return had.v;
+    const at = `${id}\0${p}`, key = await fileNow(p), had = kept.get(at); if (!fresh && key && had && had.key === key && now() - had.at < KEEP_MS) return had.v;
     const v = Promise.resolve().then(() => ask(id, p, { PATH: pathOf(p, PATH) })).then((l) => l || null, () => null);
     if (key) { kept.delete(at); kept.set(at, { key, v, at: now() }); if (kept.size > KEPT_MAX) kept.delete(kept.keys().next().value); }
     const line = await v; if (!line && (kept.get(at) || {}).v === v) kept.delete(at); said(at, key, line);

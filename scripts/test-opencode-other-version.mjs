@@ -33,10 +33,10 @@ setInterval(() => { if (!fs.existsSync(D)) process.exit(0); }, 100);
 `, { mode: 0o755 }); };
 const execImpl = (cmd, args, o, cb) => { try { fs.mkdirSync(path.join(o.cwd, '.git'), { recursive: true }); fs.writeFileSync(path.join(o.cwd, '.git', 'HEAD'), 'ref: refs/heads/main\n'); cb(null, '', ''); } catch (e) { cb(e); } };
 let nth = 0;
-const world = (line, { mod = REAL, on = true, two = null } = {}) => {
+const world = (line, { mod = REAL, on = true, two = null, more = {} } = {}) => {
   const d = path.join(ROOT, `w${++nth}`), file = path.join(d, 'opencode'), text = (f) => { try { return fs.readFileSync(path.join(d, f), 'utf8'); } catch { return ''; } }; fs.mkdirSync(path.join(d, 'data'), { recursive: true }); put(file, line);
   const env = { PATH: process.env.PATH, HOME: d, OC_DIR: d }, w = { d, on, env, file, logs: [], said: [], starts: () => text('starts').split('\n').filter(Boolean), asked: () => text('asked').length }, log = (l) => w.logs.push(String(l));
-  w.loc = mod.createServeLocator({ dataDir: path.join(d, 'data'), command: file, env: () => env, autostart: () => w.on, versionOf: (cmd) => mod.versionLineThere(cmd, env), execImpl, guardSampleMs: 0, openLookMs: 60, backoffBaseMs: 10, maxCrashes: 2, bootTimeoutMs: 6000, killWaitMs: 3000, onState: (s) => w.said.push(s), two, log: { log, warn: log, error: log } });
+  w.loc = mod.createServeLocator({ dataDir: path.join(d, 'data'), command: file, env: () => env, autostart: () => w.on, versionOf: (cmd) => mod.versionLineThere(cmd, env), execImpl, guardSampleMs: 0, openLookMs: 60, backoffBaseMs: 10, maxCrashes: 2, bootTimeoutMs: 6000, killWaitMs: 3000, onState: (s) => w.said.push(s), two, ...more, log: { log, warn: log, error: log } });
   w.facts = mod.createFacts(w.loc, { log: { log, warn: log, error: log } }); return w;
 };
 
@@ -68,6 +68,25 @@ console.log('② the service');
   const pid = on.pid; w.loc.stop({ killRecorded: true }); await until(() => { try { process.kill(pid, 0); return false; } catch { return true; } });
   const n = world(null), nc = await n.loc.ensure(), ns = n.loc.state(); ok(!!nc && ns.ready && ns.otherVersion === null, 'a program that does not say its version is tried as ever', { ns: ns.ready }); n.loc.stop({ killRecorded: true }); await until(() => !n.loc.state().ready);
   const off = world('opencode v2.7.0', { on: false }); await off.loc.ensure(); const before = [off.asked(), off.loc.state().otherVersion]; await off.loc.lookVersion(); ok(same(before, [0, null]) && off.loc.state().otherVersion === '2.7.0' && off.starts().length === 0, 'with the service off nobody asks the program, until somebody would offer the service', { before });
+}
+
+{
+  // OpenCode 2 is installed while a service of version 1 runs, with a word of ours: it goes as soon as nobody uses it, and the program that stands there answers
+  const reader = () => { const r = { n: 0, list: async () => { r.n++; return [{ id: 'ses_two', title: 'Of two', directory: '/w', updated: 1 }]; }, read: async () => null, fork: async () => null }; return r; };
+  const run = async ({ mod = REAL, by = 'look', busy = () => false, two = reader() } = {}) => {
+    const w = world('1.19.6', { mod, two, more: { inUse: busy, grownLookMs: by === 'clock' ? 60 : 3600e3 } }); await w.loc.ensure(); const pid = w.loc.state().pid, record = path.join(w.d, 'data', 'opencode-serve.json'), there = fs.existsSync(record);
+    put(w.file, 'opencode v2.7.0'); const facts = mod.createFacts(w.loc, { two, log: { log() { }, warn() { }, error() { } } }); if (by === 'look') await w.loc.lookVersion();
+    const runs = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    return { w, pid, runs, there, facts, record, two };
+  };
+  const over = async (x) => { await until(() => !x.runs(), 4000).catch(() => { }); const s = x.w.loc.state(); return { runs: x.runs(), ready: s.ready, stands: s.otherStands, stopped: s.stopped, crashes: s.crashes, error: s.lastError, record: fs.existsSync(x.record), list: (await x.facts.discover({ budgetMs: 2000 })).map((r) => r.backendSessionId), starts: x.w.starts().length }; };
+  const [a, c] = await Promise.all([run(), run({ by: 'clock' })]), ends = await Promise.all([over(a), over(c)]), WANT = { runs: false, ready: false, stands: true, stopped: false, crashes: 0, error: null, record: false, list: ['ses_two'], starts: 1 };
+  ok(a.there && ends.every((e) => same(e, WANT)), 'OpenCode 2 is installed under a service of version 1 that nobody uses: it ends, no crash and no word of an error is left, and the next list is the new program\'s; as somebody looks at the service, and by the clock where nobody does', ends);
+  let used = true; const u = await run({ busy: () => used, by: 'clock' }); await until(() => u.w.said.some((s) => s.outgrown)); await sleep(200); const held = [u.runs(), u.w.loc.state().ready, u.w.loc.state().outgrown]; used = false; const then = await over(u);
+  ok(same(held, [true, true, true]) && same(then, WANT), 'while a terminal or a turn runs in it, it stays and its card can say so; behind that it goes', { held, then });
+  const [kept, r] = await Promise.all([run({ two: null, by: 'clock' }), run({ mod: redOf('outgrown', '    if (v) letGoOutgrown().catch(() => { });\n', '') })]); await sleep(300); const stay = [kept, r].map((x) => [x.runs(), x.w.loc.state().ready, x.w.loc.state().outgrown]);
+  ok(same(stay[0], [true, true, false]) && same(stay[1], [true, true, true]), 'where nothing else would answer for the ended conversations it stays. RED (nobody lets it go): it answers on, though another program stands there', stay);
+  for (const x of [kept, r]) { x.w.loc.stop({ killRecorded: true }); await until(() => !x.runs()); }
 }
 
 /** a service of version 1 that a release before the word started, and which a run of VibeSpace meets where the program is version 2 by now */

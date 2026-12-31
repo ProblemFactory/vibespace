@@ -264,7 +264,7 @@ const opencodeServe = opencodeServeModule.install({
     // the READINESS transition matters too (the first-use prompt waits for
     // "starting → running"), so the dedupe key carries it — a bare reason
     // compare would swallow every state change that has no error text
-    const key = `${reason || ''}|${st.ready ? 1 : 0}|${st.parkedKind || ''}|${st.otherVersion || ''}|${st.open ? 1 : 0}${st.openAgain ? 1 : 0}`;   // (…and whether it answers without its word, learnt after the first word that it is up)
+    const key = `${reason || ''}|${st.ready ? 1 : 0}|${st.parkedKind || ''}|${st.otherVersion || ''}|${st.open ? 1 : 0}${st.openAgain ? 1 : 0}${st.outgrown ? 1 : 0}`;   // (…and whether it answers without its word, learnt after the first word that it is up)
     if (key === _opencodeStoreReason) return;
     _opencodeStoreReason = key;
     let service = null;
