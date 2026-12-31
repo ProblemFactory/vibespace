@@ -53,7 +53,7 @@ function answerAfterLanding(accounts, res, ctx = null) {
 
 // 主开发 r3977 (1): A FAILED LANDING IS SAID AS WHAT IT IS — 503 not-durable by its code (the page's own «not on disk» words), never a plain refusal
 const notDurable = (res, e, extra = {}) => res.status(503).json({ error: e.forPerson || e.message, code: 'not-durable', notOnDisk: true, ...(e.landingOwed ? { success: true, kept: true } : { notKept: true }), ...extra });   // (`success`: the act is done, and its caller goes on by it)   // r14791 (A): the person reads the writer's message (forPerson, bounded) where it gave one
-const failAcct = (res, e, more = {}) => (e && e.i18n && ['pool_empty'].includes(e.code) ? res.status(409).json({ error: e.message, code: e.code, i18n: e.i18n }) : e && (e.code === 'accounts_unread' || e.code === 'providers_unread' || e.code === 'providers_damaged') ? res.status(503).json({ error: e.message, code: e.code }) : e && e.code === 'pool_changed_elsewhere' ? res.status(409).json({ error: e.message, code: e.code, ...(e.field ? { field: e.field } : {}) }) : e && e.code === 'not-durable' ? notDurable(res, e) : res.status(400).json({ error: e.message, ...(refusedByName(e) ? { code: e.code } : {}), ...more }));   // (r3886 (B), r3908) a list change while the provider store cannot be read, and a stale dialog's edit, answer their codes
+const failAcct = (res, e, more = {}) => (e && e.i18n && ['pool_empty', 'default_unfit', 'provider-unknown'].includes(e.code) ? res.status(409).json({ error: e.message, code: e.code, i18n: e.i18n }) : e && (e.code === 'accounts_unread' || e.code === 'providers_unread' || e.code === 'providers_damaged') ? res.status(503).json({ error: e.message, code: e.code }) : e && e.code === 'pool_changed_elsewhere' ? res.status(409).json({ error: e.message, code: e.code, ...(e.field ? { field: e.field } : {}) }) : e && e.code === 'not-durable' ? notDurable(res, e) : res.status(400).json({ error: e.message, ...(refusedByName(e) ? { code: e.code } : {}), ...more }));   // (r3886 (B), r3908) a list change while the provider store cannot be read, and a stale dialog's edit, answer their codes
 
 function create({ app, rootDir, HOST, CLAUDE_CMD, cliCmds = null, NODE_CMD,
   CLAUDE_SUBSCRIPTION_LOGIN_HELPER, activeSessions, auth, engine,
@@ -102,7 +102,7 @@ function create({ app, rootDir, HOST, CLAUDE_CMD, cliCmds = null, NODE_CMD,
   // in the vault first), a new key, rename / address / default, remove; each write re-announces the account lists
   // THE PROVIDER TEST (lane lg-providers U4): the harness's own CLI, once, at a person's press — empty homes, a third party only
   const tester = require('./provider-test.js').create({ providers, cliFor: async (be) => { const c = getCliCmds(); if (c && typeof c.check === 'function') return c.check(be, { force: true }); return c && typeof c.current === 'function' ? c.current(be) : null; }, agentEnv: () => require('../ws-handler').agentEnv() });   // cliFor: the CLI the login shell finds now (as the usage door)
-  require('../routes/providers.js').registerProviderRoutes(app, { providers, tester, onChange: ({ what, id }) => { try { broadcastAll({ type: 'providers-changed', what, id }); } catch { } try { if (typeof accounts.providersChanged === 'function') accounts.providersChanged(); } catch { } } });
+  require('../routes/providers.js').registerProviderRoutes(app, { providers, tester, onChange: ({ what, id }) => { try { broadcastAll({ type: 'providers-changed', what, id }); } catch { } try { return typeof accounts.providersChanged === 'function' ? accounts.providersChanged() : null; } catch { return null; } } });
   // MODELS AT A SESSION (q-053 §3, lane models-at-session): a new / running conversation's menu = its account's provider's rows
   // (GET /api/available-models?session= | ?backend=&account=), and the listed-provider refresh — a person's press, the vault
   // open, once a minute, cached on the record (src/server/provider-models.js: THE one new vendor request)
@@ -498,6 +498,8 @@ app.post('/api/accounts/import-cli-host', async (req, res) => {
 app.post('/api/accounts/default', (req, res) => {
   // backend needed only when CLEARING (id null) — otherwise it's derived from
   // the account. Each backend (claude/codex) keeps its own default.
+  // (row B-6631, the owner 2026-12-30) A THIRD PARTY'S KEY, paid by use, becomes the default by a PERSON's press on this page alone (the page says what it costs before it asks): never an agent's, a job's, a key's or a script's
+  if (/^pv-/.test(String(req.body?.id || ''))) { const who = require('../routes/vault.js').personVerdict(req); if (!who.ok) return res.status(403).json({ code: who.code || 'human_only', error: 'only a person on this page starts new conversations on a key that is paid by use' }); }
   try { accounts.setDefault(req.body?.id || null, req.body?.backend || 'claude'); res.json({ success: true }); }
   catch (e) { failAcct(res, e); }
 });

@@ -215,7 +215,10 @@ function openDefaults(backend, { accounts = null, harnessSetting = null, harness
   const st = accounts && accounts._state ? accounts._state : {};
   let model = null;
   try { model = typeof harnessDeclares === 'function' && harnessDeclares(backend, 'defaultModel') ? String(harnessSetting(backend, 'defaultModel') ?? '') || null : null; } catch { model = null; }
-  return { accountId: (field && typeof st[field] === 'string' && st[field]) || null, model };
+  const accountId = (field && typeof st[field] === 'string' && st[field]) || null;
+  // (row B-6631) a third party's key as the default serves its own models alone: the instance's where it has it, else its own default, as src/ws-create.js resolves it (pvModelOf)
+  if (/^pv-/.test(String(accountId || '')) && typeof accounts.providerModelFor === 'function') { const one = accounts.providerModelFor(accountId, backend, model || ''), own = one && !one.ok && one.code === 'model-not-served' ? accounts.providerModelFor(accountId, backend, '') : one; model = own && own.ok ? own.model || null : null; }
+  return { accountId, model };
 }
 /** A permission mode in the words of the limits form, where a person ticks it: a t() key — the form's own row for it (one row a mode, in the words of the first harness that has
  *  it: src/lib/vault-automation.js choiceRows). null = the form does not offer that mode, so no tick cures its lack (Claude's «dontAsk») */

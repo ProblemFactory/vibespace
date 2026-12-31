@@ -33,7 +33,7 @@ import { installOf, installPurpose } from '../day-one.js';
 import { placeKeeper } from './redraw-place.js'; // row B-6631: drawn anew, the page keeps its place
 import { track } from './telemetry-client.js';
 import { openPermissionRulesDialog, runLocalOracle } from './permission-rules-view.js';
-import { accountUsageStore, permissionRulesCaps, resetCreditCapable, scopedCapsReadOnDemand, billingRow, getBackendMeta, memberBound, poolCapable, poolIsEmpty } from './agent-meta.js';
+import { accountUsageStore, permissionRulesCaps, resetCreditCapable, scopedCapsReadOnDemand, billingRow, getBackendMeta, memberBound, poolCapable, poolIsEmpty, backendFeatureCaps, BACKEND_META } from './agent-meta.js';
 import { oatExpiredBy } from '../login-expiry.js'; // B-8703 follow: ONE last day — 0 days left still serves (the server's)
 import { allLinesItems, applyFolds, linePress, turnBlock, wireHeadFold } from './account-folds.js';
 import { keepNoteField, notePress, noteWriter } from './account-note.js';
@@ -2058,7 +2058,7 @@ export function installManageAgents(App, ctx = {}) {
     const q = a?.pooled ? { title: t('Take the pool “{name}” apart?', { name }), confirmText: t('Take it apart'), message: (n === 0 ? t('Nobody is in it.') : n === 1 ? t('Its one account stays, as it is.') : t('Its {n} accounts stay, as they are.', { n })) + ' ' + t('Conversations that run on the pool keep working.') }
       : a?.type === 'subscription' ? { title: t('Remove account'), confirmText: t('Remove'), message: t('Remove "{name}" from VibeSpace? Conversations that run on it keep working. The subscription itself goes on: it is not cancelled here.', { name }) }
         : { title: t('Remove account'), confirmText: t('Remove'), message: t('Remove "{name}"? The roster is one shared list — this deletes the MASTER key copy held by VibeSpace (it disappears from every machine’s view) and sweeps the per-session working copies it placed on hosts. The Anthropic Console cannot re-show an existing key’s value, so make sure it’s saved elsewhere first. Running sessions keep working.', { name }) };
-    if (!(await showConfirmDialog({ title: q.title, message: q.message, confirmText: q.confirmText }))) return;
+    if (!(await showConfirmDialog({ title: q.title, message: q.message + this._afterWords(id), confirmText: q.confirmText }))) return;
     try { const r = await api(`/api/accounts/${encodeURIComponent(id)}`, { method: 'DELETE' }); showToast(a?.pooled ? t('The pool “{name}” is taken apart; its accounts are still in the list', { name }) : r && r.keptFolder ? t('Removed “{name}” — its sign-in folder is kept: a pool could not be moved off it', { name }) : t('Removed “{name}”', { name })); }   // B-e381: a kept folder is said
     catch (err) { showToast(t('Could not remove the account — {reason}', { reason: err?.message || t('server unreachable') }), { type: 'error' }); }
     refresh?.();
@@ -2080,13 +2080,24 @@ export function installManageAgents(App, ctx = {}) {
     catch (err) { showToast(t('Could not save the note — {reason}', { reason: err?.message || t('server unreachable') }), { type: 'error' }); return false; }
     const a = (this._accounts?.accounts || []).find((x) => x.id === id); if (a) a.note = note || null; return true;   // (the other pages hear of it by the hub's own word, accounts-updated)
   },
+  /** A THIRD PARTY'S KEY AS WHAT NEW CONVERSATIONS START ON (row B-6631, the owner 2026-12-30: by the person's own press alone, and the page says at that press that it costs by use) */
+  async _startOnKey(be, p, refresh, opts = {}) {
+    const program = getBackendMeta(be).label;
+    if (!(await showConfirmDialog({ title: t('Start new conversations of {program} on “{name}”?', { program, name: p.label }), confirmText: t('Start them there'),
+      message: t('“{name}” is paid by use: each new conversation of {program} costs money from now on, those that an agent, an automation or the phone opens too. Conversations that exist stay on the account they have, and no pool ever goes there by itself. Press the star again to take it back.', { program, name: p.label }) }))) return;
+    await this._setDefaultRow(be, p.id, refresh, opts);
+  },
+  /** the programs whose new conversations start on `id` now → [{ key, label }] */
+  _startsOn(id) { const x = this._accounts || {}; return id ? Object.keys(BACKEND_META).filter((be) => backendFeatureCaps(be).accounts && x[billingRow(be).defaultIdField] === id && (x.accounts || []).some((a) => a.id === id && (a.backend || 'claude') === be)).map((be) => ({ key: be, label: getBackendMeta(be).label })) : []; },
+  /** …and what becomes of them when it goes: said before the press that takes it away ('' = none start there) */
+  _afterWords(id) { const its = this._startsOn(id); return its.length ? ' ' + t('New conversations of {programs} start on it now: from then on they start on what each machine is signed in as, until you choose again.', { programs: its.map((b) => b.label).join(' / ') }) : ''; },
   /** ONE WAY TO CHOOSE WHAT NEW CONVERSATIONS START ON. One touch on a star does it, so what holds now is said, with the way back; `where`: the machines it can start on (none: all) · `ctx`: the page it was pressed on */
   async _setDefaultRow(be, id, refresh, { ctx = null, where = '' } = {}) {
     const field = billingRow(be).defaultIdField, was = (this._accounts || {})[field] || null, program = getBackendMeta(be).label;
     try { await api('/api/accounts/default', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, backend: be }) }); }
     catch (err) { showToast(t('Could not change the default account — {reason}', { reason: err?.message || t('server unreachable') }), { type: 'error' }); refresh?.(); return; }
     const x = await this.refreshAccounts?.().catch(() => null), a = ((x && x.accounts) || this._accounts?.accounts || []).find((y) => y.id === id), own = !id && ctx ? this._ownSignIn(ctx, be, ctx.home) : null, who = own && own.in ? (own.same && own.same.name) || own.email || own.head[0] || '' : '';
-    const words = id ? t('New conversations of {program} start on “{name}” now', { program, name: (a && a.name) || '' }) + (where ? ' · ' + where : ctx && ctx.many ? ' · ' + t('on every machine') : '') : who ? t('No default any more: new conversations of {program} start on “{name}”, as {host} is signed in', { program, name: who, host: ctx.home.name }) : t('No default any more: new conversations of {program} start on what each machine is signed in as', { program });
+    const words = id ? t('New conversations of {program} start on “{name}” now', { program, name: (a && a.name) || '' }) + (a && (a.type === 'provider' || a.type === 'api') ? ' · ' + t('paid by use') : '') + (where ? ' · ' + where : ctx && ctx.many ? ' · ' + t('on every machine') : '') : who ? t('No default any more: new conversations of {program} start on “{name}”, as {host} is signed in', { program, name: who, host: ctx.home.name }) : t('No default any more: new conversations of {program} start on what each machine is signed in as', { program });
     showToast(words, { duration: 9000, action: { label: t('Undo'), run: () => this._setDefaultRow(be, was, refresh, { ctx }) } });
     refresh?.();
   },
@@ -3628,7 +3639,7 @@ export function installManageAgents(App, ctx = {}) {
         acts.append(more);
       }
       const runs = this._homeAlone(base).where ? { name: hub.name } : null;
-      if (withHub) await renderSharedKeys(body, { list: shared, refresh, done, sessions: () => namedLiveRows(this), programs, runs, draw: () => this._drawPrograms() }).catch((e) => { console.error('[agents] the keys of third parties could not be drawn', e); });   // the keys that no one program owns
+      if (withHub) await renderSharedKeys(body, { list: shared, refresh, done, sessions: () => namedLiveRows(this), programs, runs, starts: { on: (id) => this._startsOn(id).map((b) => b.key), take: (be, p) => this._startOnKey(be, p, refresh, { ctx: base, where: runs ? t('runs on {names} alone', { names: runs.name }) : '' }), leave: (be) => this._setDefaultRow(be, null, refresh, { ctx: base }), after: (id) => this._afterWords(id) }, draw: () => this._drawPrograms() }).catch((e) => { console.error('[agents] the keys of third parties could not be drawn', e); });   // the keys that no one program owns
     };
     /** what is wrong with a program on the hub's own computer, and what is lost there: rare, and said in words with its press */
     const hubNotes = async (b, info, notes, stale) => {

@@ -324,6 +324,7 @@ export const EXCUSES = {
   'popover:program-cards:machineLine>one.onclick': 'needs so many machines that their line would take more than two rows (row B-6631); test-account-lines-chrome opens it on a phone',
   'popover:program-cards:openMachines': 'needs a program on several machines (row B-6631) — the press on its versions; test-account-lines-chrome opens it on a phone',
   'dialog:provider-programs': 'needs a key of a third party — opened by «Which agents may use it…» or by a program\'s icon on its row (row B-6631); test-account-lines-chrome draws it',
+  'menu:provider-roster:renderSharedKeys>star.onclick': 'needs a key of a third party that several programs can use — its star then asks which of them (row B-6631); test-default-by-use ⑦ opens it',
   'menu:provider-roster:renderSharedKeys>onclick': 'needs a key of a third party — its row\'s «…» (row B-6631); test-account-lines-chrome opens it',
   'dialog:dial-history-dialog': 'needs a paired device that has dialled — opened by «Dial history…» of its row in Remote, and answered by the device itself (row B-6631: it stood on that machine\'s card in Manage agents)',
   'dialog:resumed-sheet': 'needs a conversation that a delivery resumed (row B-ae0a) — the seeded hub resumes none; opened by a press on the line above its box; test-resumed-line-chrome ① draws it on a phone (its shots)',

@@ -65,7 +65,8 @@ function registerProviderRoutes(app, { providers, tester = null, onChange = () =
     res.status(403).json({ ok: false, code: who.code, error: 'only a person on this page adds or changes a model provider' });
     return false;
   };
-  const changed = (what, id) => { try { onChange({ what, id }); } catch { } };
+  /** → what went with the change: `defaultsOff`, the programs whose new conversations started on this key and do no longer (row B-6631); the answer says so, and the page */
+  const changed = (what, id) => { try { const r = onChange({ what, id }), off = r && Array.isArray(r.defaultsOff) ? r.defaultsOff.filter((x) => x.id === id).map((x) => x.backend) : []; return off.length ? { defaultsOff: off } : {}; } catch { return {}; } };
   // an async door's throw answers 500 with words — Express 4 never answers a rejected handler (the request would hang)
   const door = (fn) => (req, res) => Promise.resolve().then(() => fn(req, res)).catch(() => { if (!res.headersSent) res.status(500).json({ ok: false, code: 'failed', error: 'the provider could not be changed' }); });
   app.use('/api/providers', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
@@ -95,8 +96,7 @@ function registerProviderRoutes(app, { providers, tester = null, onChange = () =
     const b = req.body || {};
     const r = await providers.patch(String(req.params.id), { label: b.label, baseUrl: b.baseUrl, defaultModel: b.defaultModel, wire: b.wire, key: b.key, note: b.note, programs: b.programs });
     if (!r.ok) { if (r.code === 'write-failed') changed('patch', String(req.params.id || '')); return refuse(res, r); }   // B-ee0a (its delta read): a failed write touched the records (undone, or a new key kept) — the lists move
-    changed('patch', r.provider.id);
-    res.json({ ok: true, provider: pub(r.provider) });
+    res.json({ ok: true, provider: pub(r.provider), ...changed('patch', r.provider.id) });
   }));
   app.post('/api/providers/:id/test', door(async (req, res) => {
     if (!person(req, res)) return;
@@ -113,8 +113,7 @@ function registerProviderRoutes(app, { providers, tester = null, onChange = () =
     if (!person(req, res)) return;
     const r = await providers.remove(String(req.params.id), { keptCopyOk: req.query && req.query.kept === 'remove' });   // (r3106 (1)) ?kept=remove: the person CONFIRMED the old key's removal
     if (!r.ok) { if (r.code === 'write-failed') changed('remove', String(req.params.id || '')); return refuse(res, r); }   // B-ee0a (its delta read): a failed write touched the records (undone, or a new key kept) — the lists move
-    changed('remove', r.id);
-    res.json({ ok: true, id: r.id, keyDropped: r.keyDropped, ...(r.orphan ? { orphan: true } : {}) });
+    res.json({ ok: true, ...changed('remove', r.id), id: r.id, keyDropped: r.keyDropped, ...(r.orphan ? { orphan: true } : {}) });
   }));
 }
 

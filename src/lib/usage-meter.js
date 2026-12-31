@@ -364,6 +364,7 @@ export function installUsageMeter(App, ctx = {}) {
       claudeUsageLabel = defAcct ? defAcct.name : 'Claude';
       // B-2d35 (round wfm9rn69h): a POOL as the default names its CURRENT member — the note says that, never «Default account»
       if (defAcct) usageNote = claudeDefRow && claudeDefRow.type === 'pooled' ? t('The pool\'s current member · refreshes when you run it in a terminal session') : t('Default account · refreshes when you run it in a terminal session');
+      else if (claudeDefRow && claudeDefRow.type === 'provider') { claudeUsageLabel = claudeDefRow.name; usageNote = t('Your default is paid by use: it has no limit to read'); }   // (a third party's key: row B-6631)
     } else if (sel === '__global__') {
       rl = this._rateLimit;
       // Prefer the token-derived identity (actualEmail, captured by ⟳) over
@@ -414,6 +415,7 @@ export function installUsageMeter(App, ctx = {}) {
       codex = codexDefId ? ((codexDefKey && cBuckets[codexDefKey]) || null) : this._codexRateLimit;
       codexLabel = defAcct ? defAcct.name : 'Codex';
       if (defAcct) codexNote = codexDefRow && codexDefRow.type === 'pooled' ? t('The pool\'s current member · refreshes as its sessions run') : t('Default account · refreshes as its sessions run');
+      else if (codexDefRow && codexDefRow.type === 'provider') { codexLabel = codexDefRow.name; codexNote = t('Your default is paid by use: it has no limit to read'); }
     } else if (cSel === '__global_codex__') {
       codex = cBuckets['__global_codex__'] || null;
       codexLabel = t('Codex CLI login') + (cgl.email ? ` · ${cgl.email}` : '');

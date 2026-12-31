@@ -281,7 +281,7 @@ console.log('⑤b the accounts\' own read');
   const VW = read('src/lib/vault-window.js');
   const RS0 = read('src/lib/provider-roster.js');
   ok('the Vault window\'s provider Remove IS that function over the page\'s named rows (its one line), its confirm asked with the app and handed on to the words (every hop), and the roster\'s dialog shows the words it was given',
-    gateOf(VW.includes('  provider: (row, app) => providerRemoveWords(row, namedLiveRows(app)),')) && gateOf(VW.includes('const w = confirmWords(d.confirm, row, app);')) && gateOf(VW.includes('  return w ? w(row, app) : {'))
+    gateOf(VW.includes('  provider: (row, app) => providerRemoveWords(row, namedLiveRows(app), (id) => (app._afterWords ? app._afterWords(id) : \'\')),')) && gateOf(VW.includes('const w = confirmWords(d.confirm, row, app);')) && gateOf(VW.includes('  return w ? w(row, app) : {'))
     && verdictOf(RS0.includes('const yes = await showConfirmDialog({ title: w.title, message: w.message, confirmText: w.confirm, danger: true });')));
   const PM = mutantCopies('manage-agents-pv', REPO);
   const RS = read('src/lib/provider-roster.js');

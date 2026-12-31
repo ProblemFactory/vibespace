@@ -1,4 +1,5 @@
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it) — the B-f276 remainder's held refusals
+const BY_USE_ASKS = i18nKey('Your default, “{name}”, is paid by use, and only a new conversation starts on it by itself. Pick what this one runs on.');   // row B-6631 (`byUse`)
 /**
  * WS 'create' handler (拆分P2): the session-CREATE case family — new session /
  * resume / fork, local + remote (ssh/dial/daemon pipe), account resolution,
@@ -1169,7 +1170,15 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // A NEW conversation's pick is refused by name too: the person is there to pick another
           const pickedHere = data._modelOrigin === 'chosen' && !data.modelLock && !(data.restartOf && (data.restartOf.modelOf || data.restartOf.modelKept) && !(carry && /^(saved|picked)$/.test(carry.from.model || '')));
           const pvModelHere = (id) => { const r = pvModelOf(id); if (!(r && !r.ok && r.code === 'model-not-served' && pickedHere && data.resume && data.resumeId)) return r; const own = accounts.providerModelFor(id, backend, ''); if (!own || !own.ok) return r; data._pickNotServed = { id, picked: String(data.model || ''), runs: String(own.model || '') }; data._modelOrigin = 'harness'; return own; };
-          const pvModel = pvModelHere(data.accountId);   // (the same rule for a pooled create the store places on a provider member: pool unit (d), below)
+          // A START THAT NAMES NOBODY GOES ON THE PERSON'S DEFAULT, AND THAT MAY BE A THIRD PARTY'S KEY, PAID BY USE (row B-6631, the owner 2026-12-30). What the person put there is where NEW CONVERSATIONS start: so a new one goes there, by
+          // every door alike (New Session, the phone, an agent or an automation that opens one, a member of a team: all of them come through here). NOTHING THAT EXISTS MOVES THERE BY ITSELF: a conversation that is resumed or forked while nobody can say
+          // who paid for it is refused by name, and the page asks; New Session's form beside a typed one names who pays before the press (`formPays`)
+          const byUse = !data.accountId && !data.heldSid && accounts && typeof accounts.defaultByUse === 'function' ? accounts.defaultByUse(backend) : null, payer = data.accountId || (data.hostId ? '' : byUse) || '';
+          if (byUse && !data.hostId && data.resumeId && !data.keeperSid && !formPays) {
+            const params = { name: (() => { try { return accounts.providerRecordOf(byUse)?.label || byUse; } catch { return byUse; } })() };
+            ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'default_by_use', resumeId: data.resumeId, i18n: { key: BY_USE_ASKS, params }, message: BY_USE_ASKS.replace('{name}', () => params.name) })); break;
+          }
+          const pvModel = pvModelHere(payer);   // (the same rule for a pooled create the store places on a provider member: pool unit (d), below)
           if (pvModel && !pvModel.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, scope: 'action', code: pvModel.code, message: pvModel.message, ...(pvModel.i18n ? { i18n: pvModel.i18n } : {}) })); break; }
           if (pvModel) data.model = pvModel.model;
           // A MACHINE WHOSE MANAGED CLAUDE SETTINGS SET A KEY HELPER, OR AN ANTHROPIC CREDENTIAL OR ADDRESS (主开发 23:45Z, as if a must —
@@ -1180,7 +1189,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           if (!data.hostId && pvModel && harness && harness.creds && harness.creds.keyHelper) {
             const mh = await MANAGED.managedHelperFact({ dir: typeof managedClaudeDir === 'string' ? managedClaudeDir : null });
             if (mh.named !== false) {
-              const said = MANAGED.refusalOf(mh, (() => { try { return accounts?.providerRecordOf?.(data.accountId)?.label || data.accountId; } catch { return data.accountId; } })());
+              const said = MANAGED.refusalOf(mh, (() => { try { return accounts?.providerRecordOf?.(payer)?.label || payer; } catch { return payer; } })());
               ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, scope: 'action', code: said.code, message: said.message, i18n: said.i18n }));
               break;
             }
@@ -1273,14 +1282,19 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 chooseMember: (poolId, how = {}) => poolChooser?.(poolId, { model: data.model || data._placementModelHint || null, hinted: !data.model, forDefault: !!how.forDefault, ...(how.fallbackOnly ? { fallbackOnly: true } : {}), ...(data._poolPin && !how.forDefault ? { pin: data._poolPin.memberId } : {}), ...(data.resumeId && !data.fork ? { resumeOf: String(data.resumeId) } : {}), startProofId: data._startProofId || (data._startProofId = 'sp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8)) }),
                 pinned: !!data._poolPin, // a codex pool spawns straight onto the chooser's answer only for a pinned conversation
               };
+              // (row B-6631) that key runs on this machine alone. On another one a start goes on that machine's own login where the page named it before the press (`named`, and it is still that one: below), as a pool's does; every other start says why not
+              if (byUse && data.hostId) {
+                if (!named && !data.keeperSid) { let h = null; try { h = hosts?.get(data.hostId) || null; } catch { } ws.send(JSON.stringify(defaultThereCard({ reqId: data.reqId, h: h || { name: String(data.hostId) }, account: { name: accounts.providerRecordOf(byUse)?.label || byUse }, resumeId: data.resumeId }))); return; }
+                spawnAccount = { id: byUse, notThere: true };   // (which account the page named is compared first; then it is that machine's own login)
+              } else
               // row B-04b2 (主开发 r18354): the choice reads its files, and lays the conversation's link, beside the loop; the start waits for both, and says so after 3 s. Not there in 30 s:
               // refused by name below, nothing started and nothing left. (Absent in a rig whose accounts are a stub: the same choice in this step)
               if (typeof accounts.resolveForStart === 'function') {
                 const say = (o) => { try { ws.send(JSON.stringify({ type: 'create-waiting', reqId: data.reqId, cwd, what: 'account', ...o })); } catch { } };
                 let told = false; const sayAt = setTimeout(() => { told = true; say({ ms: accounts.startWaitMs - 3000 }); }, 3000);
-                try { spawnAccount = await accounts.resolveForStart(data.accountId, backend, whoPays); } finally { clearTimeout(sayAt); if (told) say({ done: true }); }
+                try { spawnAccount = await accounts.resolveForStart(payer || data.accountId, backend, whoPays); } finally { clearTimeout(sayAt); if (told) say({ done: true }); }
                 if (spawnAccount && spawnAccount.sessionLink) { const on = spawnAccount.id; held.linkBack = () => accounts.takeStartLink(on, id); }   // until something runs, a refusal below takes the link away again
-              } else spawnAccount = accounts.resolveForSpawn(data.accountId, backend, whoPays);
+              } else spawnAccount = accounts.resolveForSpawn(payer || data.accountId, backend, whoPays);
               // row B-5418: a member of a team starts on the account that its limits were asked about (conversation-ops `judgedOn`), or not at all: the settings may give another by now, one that bills by use
               if (typeof ws._judgedOn === 'string' && String((spawnAccount && ((spawnAccount.pool && spawnAccount.pool.id) || spawnAccount.id)) || '') !== ws._judgedOn) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'not_ready', message: 'the account that the settings give was changed at this moment: nothing was opened, ask again' })); return; }
               // row B-22bb: a fork of nobody's account goes on the default its dialog named: its folder and its settings were looked at since that was compared, and another default by now starts nothing
@@ -1382,6 +1396,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // An EXPLICITLY chosen subscription still errors with guidance,
             // and an opted-in shipSubscriptionToRemote still ships.
             // B-a69b: known by the STORE's type — a ChatGPT pool's spawn row carries no `pooled`, so it went on to the ship as an account with nothing to send
+            if (spawnAccount && spawnAccount.notThere) spawnAccount = null;   // = the host's own login
             if (data.hostId && spawnAccount && (spawnAccount.pooled || accounts.get(spawnAccount.id)?.type === 'pooled')) {
               // Pools are LOCAL-ONLY (the symlink dir lives on this machine;
               // its path in a remote spawn env is meaningless — the session

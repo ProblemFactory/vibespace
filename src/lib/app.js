@@ -2429,7 +2429,7 @@ class App {
       const bill = billingRow(be); // the declared billing row: words + fields, never an id
       const defId = this._accounts?.[bill.defaultIdField];
       const globalLabel = t(bill.globalLogin);
-      const defName = defId ? (list.find(a => a.id === defId)?.name || t('API key')) : globalLabel;
+      const defRow = defId ? list.find(a => a.id === defId) : null, defName = !defId ? globalLabel : defRow?.type === 'provider' ? t('{name}, paid by use', { name: defRow.name }) : defRow?.name || t('API key');   // (row B-6631: a third party's key may be it, and says what it costs)
       const hostRec = hostId ? (this._nsHosts || this.sidebar?._hostsData?.hosts || []).find(h => h.id === hostId) : null;
       const hostName = hostRec?.name || hostId;
       const cliLoginLabel = !onHost ? t(bill.pickLogin)

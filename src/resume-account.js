@@ -20,7 +20,7 @@
 const { loginUsable, oatDeadFor, oatExpiredBy } = require('./login-expiry.js');
 
 /** Every reason a pinned account cannot serve a resume — each has a sentence below. */
-const RESUME_ACCOUNT_WHYS = Object.freeze(['wiped', 'never-logged-in', 'expired', 'oat-expired', 'missing-account', 'remote-cannot-ship', 'pool-no-target', 'default-not-there', 'run-gone', 'not-for-agent', 'pool-empty']);
+const RESUME_ACCOUNT_WHYS = Object.freeze(['wiped', 'never-logged-in', 'expired', 'oat-expired', 'missing-account', 'remote-cannot-ship', 'pool-no-target', 'default-not-there', 'run-gone', 'not-for-agent', 'pool-empty', 'default-by-use']);
 /** The per-session config's word for the machine's (or host's) own CLI login — session-props / the billing switcher. */
 const MACHINE_LOGIN = 'subscription';
 
@@ -73,8 +73,8 @@ function rowServes(a, { host = null, verdicts = null, logins = null } = {}) {
  * default's own lines), for the resume bar and for New Session's line under the account:
  *   'itself'  the default goes there — an API key, a live long-lived token, a sign-in where logins are sent — or that machine's own login IS it (`there`:
  *             true only as long as its last answer is)
- *   'machine' that machine's own login: a pool, a sign-in that is not sent there (one kept in its folder THERE is used only when it is picked)
- *   'refused' + `why`: gone, signed out here, an account that never leaves this machine, a third party's, a pool nobody can serve, a sign-in on a
+ *   'machine' that machine's own login: a pool, a third party's key, a sign-in that is not sent there (one kept in its folder THERE is used only when it is picked)
+ *   'refused' + `why`: gone, signed out here, an account that never leaves this machine, a pool nobody can serve, a sign-in on a
  *             PAIRED machine where logins are sent ('paired': never moved to another login), one whose folder there holds another's ('held'), one
  *             whose folder HERE holds only our long-lived token, run out ('oat-expired')
  *   null      a sign-in that would be sent, not read yet: the start judges it
@@ -84,7 +84,8 @@ function rowServes(a, { host = null, verdicts = null, logins = null } = {}) {
  */
 function defaultOnHost(row, { verdict = null, ships = false, paired = false, logins = null, login = null } = {}) {
   if (!row) return { on: 'refused', why: 'missing-account' };
-  if (row.hereOnly || row.type === 'provider') return { on: 'refused', why: 'here-only' };
+  if (row.type === 'provider') return { on: 'machine' };   // a third party's key runs on this machine alone (row B-6631): as a pool's, a start there is that machine's own login, named before the press
+  if (row.hereOnly) return { on: 'refused', why: 'here-only' };
   if (isPool(row)) { const r = rowServes(row); return r.ok ? { on: 'machine' } : { on: 'refused', why: r.why }; }
   if (row.type !== 'subscription' || (row.oat && !oatExpiredBy(row))) return { on: 'itself' };
   const unread = !!(row.facts && row.facts.state !== 'read');
@@ -170,9 +171,11 @@ function resumeAccountVerdict({ pinned = {}, accounts = [], loginStates = null, 
     const goes = !!row && row.type === 'subscription' && !row.hereOnly && !row.localOnly && !!defaults.ships && !defaults.paired;
     judged = { why: !row ? 'missing-account' : !goes ? 'default-not-there' : d.why === 'held' ? 'remote-cannot-ship' : d.why, since: d.since ?? null };
   } else {
-    judged = rowServes(row, facts);
+    // THE DEFAULT IS A KEY PAID BY USE (row B-6631, the owner 2026-12-30: nothing ever moves there by itself): new conversations start on it; one that exists, and of which nobody can say who paid for it, asks once. The hub refuses it too (src/ws-create.js `byUse`)
+    judged = viaDefault && !gone && row && row.type === 'provider' ? { ok: false, why: 'default-by-use', since: null } : rowServes(row, facts);
     if (judged.ok) return judged.unjudged ? { ok: true, unjudged: true } : { ok: true };
   }
+  const byUse = judged.why === 'default-by-use';
   const pools = poolAvailable !== false && !host;
   // a switch target must SERVE, not merely be unjudged: a row the host has not answered for is read by its local facts — or, where the person is asked what
   // it runs on THERE (byDefault), offered only if it goes to any machine (a key, a live long-lived token): the bar is drawn again on that machine's answer
@@ -197,17 +200,18 @@ function resumeAccountVerdict({ pinned = {}, accounts = [], loginStates = null, 
   const out = !!defaults.machineLogin && defaults.machineLogin.loggedIn === false, mine = { id: MACHINE_LOGIN, name: null, kind: 'machine', ...(gone && out ? { out } : {}) };
   if (gone && id) { if (row && rowServes(row, facts).ok && (pools || !isPool(row))) to.push({ id: row.id, name: row.name || row.id, kind: 'default' }); } else if (gone && !out) to.push(mine);
   for (const a of rows.filter(isPool).sort(byRoster)) add(a, 'pool');
-  add(rows.find((a) => a.id === defaults.defaultAccountId), 'default');
+  if (!byUse) add(rows.find((a) => a.id === defaults.defaultAccountId), 'default');
   for (const a of rows.filter((x) => !isPool(x)).sort(byRoster)) add(a, 'account');
   if (unseen) to.push(own);
   if (!host && ((defaults.machineLogin && defaults.machineLogin.loggedIn) || (gone && !id)) && (!heldBy || heldBy === MACHINE_LOGIN) && !to.some((x) => x.id === MACHINE_LOGIN)) to.push(mine);
+  if (byUse && canTake(row)) to.push({ id: row.id, name: row.name || row.id, kind: 'default' });   // (it may be picked, like any other; the last one, never the one that stands there filled in)
   // an account that never leaves this machine: the one that runs THERE is that machine's own login (nothing in Manage agents would help, so no such door)
   const away = !!(host && !byDefault && row && row.hereOnly);
   if (away) to.push({ id: MACHINE_LOGIN, name: null, kind: 'machine' });
   const doors = [];
   if (judged.why === 'default-not-there') { if (unseen) doors.push({ kind: 'relogin', accountId: row.id, via: 'manage' }); }   // where a sign-in there is made; logging the default in again would change nothing
   else if (row && gone) { if (!rowServes(row, facts).ok) doors.push({ kind: 'relogin', accountId: row.id, name: row.name || row.id, via: isPool(row) ? 'manage' : 'login' }); }   // the default, which would pay but cannot serve now: its own door, by its name
-  else if (row && !away) doors.push({ kind: 'relogin', accountId: row.id, via: isPool(row) || judged.why === 'remote-cannot-ship' || judged.why === 'not-for-agent' ? 'manage' : 'login' });
+  else if (row && !away && !byUse) doors.push({ kind: 'relogin', accountId: row.id, via: isPool(row) || judged.why === 'remote-cannot-ship' || judged.why === 'not-for-agent' ? 'manage' : 'login' });
   doors.push({ kind: 'switch', to });
   return { ok: false, why: judged.why, account: gone ? { id: null, name: null } : { id, name: row ? row.name || id : null }, since: judged.since ?? null, viaDefault, ...(unheard ? { unheard } : {}), ...(host ? { host } : {}), ...(heldBy && heldBy === id ? { held: true } : {}), doors };   // cure 3: held = the pinned account IS the holder (a stale pick is not)
 }
@@ -249,6 +253,7 @@ function resumeAccountWords(v, { t = fill, date = isoDay, hostName = '' } = {}) 
       : t('Your default, “{name}”, is not used on {host}. Choose what this conversation runs on there.', { name, host: hostName || t('that machine') }); break;
     case 'run-gone': sentence = t('The account this conversation last ran on was removed. Choose what it runs on now.'); break;
     case 'not-for-agent': sentence = t('“{name}” is not for this agent (chosen in Manage agents), so this conversation can’t resume on it.', { name }); break;
+    case 'default-by-use': sentence = t('Your default, “{name}”, is paid by use, and only a new conversation starts on it by itself. Pick what this one runs on.', { name }); break;
     case 'pool-empty': sentence = t('Nobody is in the pool “{name}” yet, so this conversation can’t resume on it.', { name }); break;
     case 'pool-no-target': sentence = t('The pool “{name}” has no member that can serve right now, so this conversation can’t resume on it.', { name }); break;
     default: sentence = t('“{name}” can’t serve right now, so this conversation can’t resume on it.', { name });

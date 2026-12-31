@@ -126,7 +126,7 @@ const CONFIRM_WORDS = {
   'proxy-login': (row) => ({ title: t('Delete the proxy login "{name}"?', { name: row.label }), message: t('Its password leaves the vault. A browser profile whose proxy uses it is refused at its next start until you choose a login again.'), confirm: t('Delete') }),   // B-8b87
   keyfile: (row) => ({ title: t('Delete the file "{name}"?', { name: row.label }), message: t('The file leaves the vault and its sealed copy is overwritten. A conversation that uses it in a command loses it at its next run.'), confirm: t('Delete') }),   // lane lg-vault-file
   totp: (row) => ({ title: t('Delete the two-step code "{name}"?', { name: row.label }), message: t('Its seed leaves the vault and every grant of its code stops. A site that asks for this code needs it set up again.'), confirm: t('Delete') }),
-  provider: (row, app) => providerRemoveWords(row, namedLiveRows(app)),   // lane lg-providers (B-d578): ONE wording with the roster's Remove… — the provider by its name, the conversations on it as the sidebar names them
+  provider: (row, app) => providerRemoveWords(row, namedLiveRows(app), (id) => (app._afterWords ? app._afterWords(id) : '')),   // lane lg-providers (B-d578): ONE wording with the roster's Remove… — the provider by its name, the conversations on it as the sidebar names them
 };
 function confirmWords(key, row, app = null) {
   const w = Object.prototype.hasOwnProperty.call(CONFIRM_WORDS, key) ? CONFIRM_WORDS[key] : null;

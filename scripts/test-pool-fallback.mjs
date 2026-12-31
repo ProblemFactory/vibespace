@@ -186,11 +186,11 @@ console.log('— §2 a provider removed leaves every pool\'s list in the same ac
   ok(cut === undefined, 'CONTROL (r4262, placed): the same held landing let go AFTER the scene\'s writes (the wait cut) — the stale manager\'s whole-state save lands over the scene\'s file and the next start reads NO list: the box zone\'s red, made on demand', { cut });
   am.updatePool(P, { fallbackProviders: [ds.id] });
   const AUR = read('src/server/account-usage-routes.js'), PR = read('src/routes/providers.js');
-  ok(AUR.includes("if (typeof accounts.providersChanged === 'function') accounts.providersChanged();") && PR.includes("const r = await providers.remove(String(req.params.id)") && PR.includes("    changed('remove', r.id);")
+  ok(AUR.includes("return typeof accounts.providersChanged === 'function' ? accounts.providersChanged() : null;") && PR.includes("const r = await providers.remove(String(req.params.id)") && PR.includes("res.json({ ok: true, ...changed('remove', r.id), id: r.id,")
     && AUR.includes('fallbackProviders: req.body?.fallbackProviders, crossProviderOpened: req.body?.crossProviderOpened, fallbackProvidersOpened: req.body?.fallbackProvidersOpened, boundMove: req.body?.boundMove, boundMoveOpened: req.body?.boundMoveOpened }, { chooseMember: decide });'),
     'the hub\'s wiring: the remove door\'s every outcome calls the routes\' onChange, which asks the store to prune; the pool PATCH hands the list to the store');
-  const NOPRUNE = '  providersChanged() { this.pruneFallbackProviders(); this._notify(); }';
-  const ctl = wireAm(M.load('src/accounts.js', anchored(ACC, NOPRUNE, '  providersChanged() { this._notify(); }', 'a removal that prunes no pool'), 'no-prune').AccountManager, scratchDir('pool-fallback-noprune'));
+  const NOPRUNE = '  providersChanged() { this.pruneFallbackProviders(); const off';
+  const ctl = wireAm(M.load('src/accounts.js', anchored(ACC, NOPRUNE, '  providersChanged() { const off', 'a removal that prunes no pool'), 'no-prune').AccountManager, scratchDir('pool-fallback-noprune'));
   const cA = ctl.createSubscription({ name: 'C' }).id; login(ctl, cA);
   const cP = ctl.createPool({ name: 'C', members: [cA] }).id;
   const gone = (await store.add({ preset: 'deepseek', key: KEY, label: 'Gone soon' })).provider;

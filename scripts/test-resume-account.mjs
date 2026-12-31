@@ -96,10 +96,11 @@ const loginsOf = (rows) => Object.fromEntries(rows.filter((a) => a.type === 'sub
   .map((a) => { const st = accountLoginState(accounts.subCredsPath(a.id), { backend: 'claude', oatMintedAt: a.oat ? (a.oatMintedAt || null) : null, rd: accounts.displayReaderOf(a.id) }); return [a.id, { state: st.state, usable: st.usable, since: st.since || null }]; }));
 const L = list();
 const NOTFOR = { id: 'pv-0a1b2c3d4e5f', name: 'Router', type: 'provider', backend: 'claude', notFor: true };   // a third party's key that this agent may not use (row B-6631), as the page hands it beside its list
+const BYUSE = { id: 'pv-1a2b3c4d5e6f', name: 'Router', type: 'provider', backend: 'claude', loggedIn: true };   // …and one that it may
 const LOGINS = loginsOf(L.accounts);
 const nameOf = (id) => L.accounts.find((a) => a.id === id)?.name;
 const verdict = (account, { host = null, hostVerdicts = null, ran = null, poolAvailable, defaultAccountId = L.defaultAccountId, machineLogin = { loggedIn: true }, fn = RA.resumeAccountVerdict } = {}) =>
-  fn({ pinned: { account, backend: 'claude', host, ran }, accounts: [...L.accounts, NOTFOR], loginStates: LOGINS, poolAvailable, defaults: { defaultAccountId, machineLogin, hostVerdicts } });
+  fn({ pinned: { account, backend: 'claude', host, ran }, accounts: [...L.accounts, NOTFOR, ...(defaultAccountId === BYUSE.id ? [BYUSE] : [])], loginStates: LOGINS, poolAvailable, defaults: { defaultAccountId, machineLogin, hostVerdicts } });
 
 console.log('── ① the verdict table (a real AccountManager, its list() rows, the usage route\'s logins) ──');
 ok('fixtures read as the real readers read them: B wiped (login-state) / logged-out (login-expiry), E expired, T\'s token ended, O\'s lives',
@@ -118,6 +119,7 @@ const TABLE = [
   ['pool with no member that can serve', Q, {}, { why: 'pool-no-target', name: 'Pool Q' }],
   ['a third party\'s key that this agent may not use (row B-6631)', NOTFOR.id, {}, { why: 'not-for-agent', name: 'Router', since: null }],
   ['a pool that nobody is in yet (row B-6631)', Z, {}, { why: 'pool-empty', name: 'Pool Z', since: null }],
+  ['nothing picked, and the default is a third party\'s key, paid by use (row B-6631)', '', { defaultAccountId: BYUSE.id }, { why: 'default-by-use', name: 'Router', since: null }],
   ['remote, nothing picked: the default is not used there', '', { host: HOST, hostVerdicts: {}, defaultAccountId: P }, { why: 'default-not-there', name: 'Pool P' }],
   ['nothing picked, the account of its last run was removed (row B-a2bc)', '', { ran: { id: '', gone: true } }, { why: 'run-gone', name: null, since: null }],
 ];

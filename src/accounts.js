@@ -132,6 +132,10 @@ const refuseNoMembers = (members) => { if (members !== undefined && members !== 
 const NOBODY = 'nobody', listedOf = (a) => (a && Array.isArray(a.members) && a.members.length ? a.members.filter((m) => m !== NOBODY) : null);
 const EMPTY_POOL = i18nKey('Nobody is in the pool “{pool}” yet, so nothing can run on it. Put an account into it in Manage agents.');
 const emptyPool = (a) => { const pool = publicNameOf(a); return Object.assign(new Error(EMPTY_POOL.replace('{pool}', () => pool)), { code: 'pool_empty', i18n: { key: EMPTY_POOL, params: { pool } } }); };
+// row B-6631: a third party's key as a program's default
+const isThirdParty = (id) => /^pv-[a-z0-9][a-z0-9-]{0,63}$/.test(String(id || '')) && !builtInProviderOf(String(id)), harnessExists = (be) => { try { return !!harnessOf(be); } catch { return false; } };
+const NOT_ITS_KEY = i18nKey('“{key}” cannot be used by {program}, so new conversations of {program} cannot start on it. Nothing was changed.'), NO_KEY = i18nKey('That key is not in the list any more. Nothing was changed.');
+const byUseRefusal = (key, program, gone) => { const k = gone ? NO_KEY : NOT_ITS_KEY, params = gone ? {} : { key, program }; return Object.assign(new Error(k.replace(/\{(\w+)\}/g, (m, w) => params[w])), { code: gone ? 'provider-unknown' : 'default_unfit', i18n: { key: k, params } }); };
 // B-87fd item (1), THE OWNER's SETTING (主开发 r5465 / r5472, «甲，但是这个行为应该是可以调整的»): a pool's billedLastResort — 'allow' (absent: the
 // built behaviour, a member that bills is the last resort) or 'never' (the pool never lands on a member that bills by itself; it waits)
 const BILLED_LAST_RESORT_VALUES = Object.freeze(['allow', 'never']);
@@ -2636,10 +2640,16 @@ class AccountManager {
   // null = the CLI's own global login is the default for new sessions. Each
   // backend has its OWN default (claude vs codex). When id is given the backend
   // is derived from the account; when clearing (id null) the caller passes it.
+  // A THIRD PARTY'S KEY MAY BE THE DEFAULT (row B-6631, the owner 2026-12-30: «ONLY by the person's own press; it costs by use; nothing ever moves there by itself, a pool never falls onto it»). It is a program's default by its
+  // provider's id, so `backend` says whose (one key may serve several). The route takes it from a person alone (src/server/account-usage-routes.js); what it means for a start is src/ws-create.js's (`byUse`).
   setDefault(id, backend = 'claude') {
     this._refuseWhileHeld();   // r2947 (2) / r3043: an adding or changing act over a list that could not be read is refused by name
     let be = backend;
-    if (id != null) {
+    if (id != null && isThirdParty(id)) {
+      const lock = this._providersLockOf(); if (lock.providersUnread) throw Object.assign(new Error(lock.providersUnread), { code: 'providers_unread' });
+      const p = this.providerRecordOf(id), field = harnessExists(be) ? (this._credsOf(be) || {}).defaultIdField : null;
+      if (!field || !p || p.known === false || !providerServesHarness(p, be)) throw byUseRefusal(p && p.known !== false ? p.label || id : id, harnessExists(be) ? harnessOf(be).label || be : String(be).slice(0, 40), !p || p.known === false);
+    } else if (id != null) {
       const a = this.get(id);
       if (!a) throw new Error('account not found');
       if (this.nobodyIn(id)) throw emptyPool(a);   // (row B-6631) no new conversation could start
@@ -2648,6 +2658,22 @@ class AccountManager {
     this._state[this._credsOf(be).defaultIdField] = id || null; // per-harness default-account field (S2)
     this._save();
     this._notify();
+  }
+
+  /** the default of `backend` where it is a third party's key, paid by use → its id, or null: none, or an account */
+  defaultByUse(backend) { const id = this._state[(this._credsOf(backend) || {}).defaultIdField] || null; return isThirdParty(id) ? id : null; }
+  /** …AND IT ENDS WITH THE KEY: one that was removed, or that this program may use no longer (the person's choice, or another interface), is no default any more, in the same act → [{ backend, id }]. Never while the list of
+   *  providers cannot be read: then a start is refused by name, and nothing is taken for removed */
+  dropByUseDefaults() {
+    if (!this._providerLookup || (typeof this._providerStoreClean === 'function' && this._providerStoreClean() === false)) return [];
+    const out = [];
+    for (const h of listHarnesses()) {
+      const id = h.creds && h.creds.defaultIdField ? this.defaultByUse(h.id) : null; if (!id) continue;
+      const p = this.providerRecordOf(id); if (p && p.known !== false && providerServesHarness(p, h.id)) continue;
+      this._state[h.creds.defaultIdField] = null; out.push({ backend: h.id, id });
+    }
+    if (out.length) { this._save(); for (const x of out) console.log(`[accounts] ${x.backend}: its default ${x.id} is gone or no longer for it — new conversations start on what each machine is signed in as`); }
+    return out;
   }
 
   get(id) { return this._state.accounts.find((a) => a.id === id) || null; }
@@ -3271,7 +3297,7 @@ class AccountManager {
   /** The provider store's lookup (P0a): `(account) → record | null`. Unset ⇒ every account answers its harness's own subscription. */
   setProviderLookup(fn, { clean = true, unread = null, damaged = null } = {}) { this._providerLookup = typeof fn === 'function' ? fn : null; this._providerStoreClean = typeof clean === 'function' ? clean : () => clean !== false; this._providerUnread = typeof unread === 'function' ? unread : null; this._providerDamaged = typeof damaged === 'function' ? damaged : null; if (this._providerLookup) { try { this.pruneFallbackProviders(); } catch { } } }   // (B-d578 F2, round wokm0ktwv) ONE prune at a start: a removal's two files with a crash between them still end in the same act
   /** (lane lg-providers) a third-party provider was added / changed / removed: every page re-reads the account lists */
-  providersChanged() { this.pruneFallbackProviders(); this._notify(); }
+  providersChanged() { this.pruneFallbackProviders(); const off = this.dropByUseDefaults(); this._notify(); return { defaultsOff: off }; }
   /** THE POOL'S FALLBACK PROVIDERS (row B-d578, the fallback member — ruling r1516 / the scene page r2733): third-party providers
    *  a CLAUDE pool may use only when EVERY member is out — never in `members`, never ranked with them (account-pool-auto's
    *  `fallbackOnly`, held apart and chosen last). The LIVE list: the ids the pool names whose record the provider store still
