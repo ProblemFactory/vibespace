@@ -24,22 +24,24 @@ const { boundRead } = require('./opencode-remote.js');   // (PURE: the one bound
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}), list_ = (v) => (Array.isArray(v) ? v : []), str = (v) => (typeof v === 'string' ? v : '');
 const isoOf = (ms) => new Date(Number.isFinite(ms) && ms > 0 ? ms : Date.now()).toISOString();
 const modelOf = (m) => (m && m.providerID && m.id ? `${m.providerID}/${m.id}` : '');
+const lastLine = (text) => text.trim().split('\n').pop().trim().slice(0, 300);   // what a program said of its end
 class OpencodeTwoError extends Error { constructor(message, { code = 'opencode' } = {}) { super(message); this.name = 'OpencodeTwoError'; this.code = code; } }
 
 /** A CHILD THAT IS TALKED TO: `play(ask)` with ask(method, params) → its result. What it asks of us is refused by the protocol's own word; it goes once we close its stdin, and is ended by its handle where it does not */
 function talk({ command, env, cwd = null, spawnImpl = spawn, ms }, play) {
   return new Promise((done, fail) => {
-    let c; try { c = spawnImpl(command, ['acp'], { env, cwd: cwd || undefined, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }); } catch (e) { fail(new OpencodeTwoError(`opencode acp did not start (${(e && e.code) || 'an error'})`, { code: 'spawn' })); return; }
+    let c; try { c = spawnImpl(command, ['acp'], { env, cwd: cwd || undefined, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }); } catch (e) { fail(new OpencodeTwoError(`opencode acp did not start (${(e && e.code) || 'an error'})`, { code: 'spawn' })); return; }
     if (c.stdin) c.stdin.on('error', () => { });   // (it may be gone before we have written)
-    const waits = new Map(); let next = 1, buf = '', over = false, out = false, last = null;
-    const release = () => { if (over && out) try { c.stdout.destroy(); } catch { } };   // (what it began may hold its stdout open: nobody stands for that)
+    const waits = new Map(); let next = 1, buf = '', err = '', over = false, out = false, last = null;
+    const release = () => { if (over && out) for (const s of [c.stdout, c.stderr]) try { s.destroy(); } catch { } };   // (what it began may hold them open: nobody stands for that)
+    if (c.stderr) c.stderr.on('data', (x) => { err = (err + x).slice(-2000); });   // …of which the last line is said where it ends without an answer
     const end = (f, v) => { if (over) return; over = true; clearTimeout(t); for (const w of waits.values()) w.no(new OpencodeTwoError('opencode acp ended', { code: 'ended' })); waits.clear(); try { c.stdin.end(); } catch { } if (!out) { last = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } }, 2000); if (last.unref) last.unref(); } release(); f(v); };
     const t = setTimeout(() => end(fail, new OpencodeTwoError(`opencode did not answer within ${Math.round(ms / 1000)} s`, { code: 'timeout' })), ms);
     const put = (o) => { try { c.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n'); } catch { } };
     const ask = (method, params) => new Promise((yes, no) => { const id = next++; waits.set(id, { yes, no, method }); put({ id, method, params }); });
     c.on('error', (e) => end(fail, new OpencodeTwoError(`opencode acp did not start (${(e && e.code) || 'an error'})`, { code: 'spawn' })));
     c.once('exit', () => { out = true; clearTimeout(last); release(); });
-    c.on('close', (code) => { clearTimeout(last); end(fail, new OpencodeTwoError(`opencode acp ended before it had answered (${code == null ? 'a signal' : `code ${code}`})`, { code: 'ended' })); });
+    c.on('close', (code) => { clearTimeout(last); end(fail, new OpencodeTwoError(`opencode acp ended before it had answered (${code == null ? 'a signal' : `code ${code}`})${lastLine(err) ? `: ${lastLine(err)}` : ''}`, { code: 'ended' })); });
     c.stdout.setEncoding('utf8');
     c.stdout.on('data', (x) => {
       buf += x; if (buf.length > LINE_MAX) { end(fail, new OpencodeTwoError('an answer of opencode is too long', { code: 'too-long' })); return; }
@@ -75,7 +77,7 @@ function printed({ command, env, cwd = null, spawnImpl = spawn, ms, max = READ_M
     c.on('error', (e) => end(fail, new OpencodeTwoError(`opencode did not start (${(e && e.code) || 'an error'})`, { code: 'spawn' })));
     c.stdout.on('data', (x) => { n += x.length; if (n > max) { stop(new OpencodeTwoError(`this conversation is longer than ${max >> 20} MB`, { code: 'too-long' })); return; } out.push(x); });
     c.stderr.on('data', (x) => { err = (err + x).slice(-2000); });
-    c.on('close', (code) => (code === 0 ? end(done, Buffer.concat(out).toString('utf8')) : end(fail, new OpencodeTwoError(err.trim().split('\n').pop().slice(0, 300) || `opencode ended with ${code == null ? 'a signal' : `code ${code}`}`, { code: 'refused' }))));
+    c.on('close', (code) => (code === 0 ? end(done, Buffer.concat(out).toString('utf8')) : end(fail, new OpencodeTwoError(lastLine(err) || `opencode ended with ${code == null ? 'a signal' : `code ${code}`}`, { code: 'refused' }))));
   });
 }
 

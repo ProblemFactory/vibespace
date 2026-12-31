@@ -128,10 +128,23 @@ const OTHER_VERSION_WORDS = 'This is OpenCode {version}. VibeSpace cannot list, 
 const otherVersionSays = (version) => ({ text: OTHER_VERSION_WORDS.replace('{version}', version), i18n: { key: OTHER_VERSION_WORDS, params: { version: String(version) } } });
 /** …and the one of a machine that reads such a program's conversations by its own words (`two`, src/opencode-two.js), for what that program does not offer there */
 const TWO_NOT_WORDS = 'This is OpenCode {version}. Rolling a conversation back, the questions and terminals of its service, and its permission rules are not to be had from it here.';
+/** THE OTHER REASONS that a list, an opening or a fork cannot be had and that a person can do something about, each a key of the page's dictionary too */
+const REASON_WORDS = Object.freeze({
+  absent: 'OpenCode is not installed on this machine: there is no `opencode` command. Install it, or name it by OPENCODE_CMD.',
+  off: 'The OpenCode background service is off. Turn it on in ⚙ → Plugins to list, open, resume and fork stopped OpenCode conversations.',
+  forced: 'The OpenCode background service is held off on this instance (VIBESPACE_OPENCODE_SERVE=0): stopped OpenCode conversations cannot be listed or opened.',
+  starting: 'The OpenCode background service is still starting. Try again in a moment.',
+});
 /** …read off a text again: a paired machine hands its refusal on as text alone → { key, params } | null */
-const otherVersionIn = (text) => { const t = String(text || ''); for (const key of [OTHER_VERSION_WORDS, TWO_NOT_WORDS]) { const [a, b] = key.split('{version}'), i = t.indexOf(a), j = i < 0 ? -1 : t.indexOf(b, i + a.length), v = j < 0 ? '' : t.slice(i + a.length, j); if (/^[\w.-]{1,40}$/.test(v)) return { key, params: { version: v } }; } return null; };
+const otherVersionIn = (text) => {
+  const t = String(text || '');
+  for (const key of [OTHER_VERSION_WORDS, TWO_NOT_WORDS]) { const [a, b] = key.split('{version}'), i = t.indexOf(a), j = i < 0 ? -1 : t.indexOf(b, i + a.length), v = j < 0 ? '' : t.slice(i + a.length, j); if (/^[\w.-]{1,40}$/.test(v)) return { key, params: { version: v } }; }
+  const key = Object.values(REASON_WORDS).find((k) => t.includes(k)); return key ? { key, params: {} } : null;
+};
+/** the line that is a version, with the program's name before it or a word in brackets behind it: a start file of the person's may say something first («Now using node v22.11.0 (npm v10.9.0)»), and its number is not the program's. (Twins: src/server/cli-update.js, data/bin/vibespace-opencode-op) */
+const OWN_LINE = /^(?:[\w-]+ )?v?\d+\.\d+\.\d+\S*(?: \([^)]*\))?$/;
 /** what the program at `cmd` says of itself, asked by whoever has no look of its own (the device agent): bounded, off the loop → its line | null */
-const versionLineThere = (cmd, env) => new Promise((done) => { try { execFile(cmd, ['--version'], { env, timeout: 5000, maxBuffer: 64 * 1024, windowsHide: true }, (e, out) => done(e ? null : String(out || '').trim().split('\n')[0] || null)); } catch { done(null); } });
+const versionLineThere = (cmd, env) => new Promise((done) => { try { execFile(cmd, ['--version'], { env, timeout: 5000, maxBuffer: 64 * 1024, windowsHide: true }, (e, out) => { const lines = String(out || '').trim().split('\n').map((l) => l.trim()); done(e ? null : lines.find((l) => OWN_LINE.test(l)) || lines[0] || null); }); } catch { done(null); } });
 /** …and kept for as long as the program's file is the same one, ten minutes at the most (a file that only leads to another program stays what it is): whoever looks again each minute starts no program each time. The hub has its
  *  own such look (src/server/program-version.js). An answer that did not come is not kept */
 const KEPT_LOOK = new Map(), KEPT_LOOK_MS = 10 * 60 * 1000;   // the program as it is called → { key: its file, line, at }
@@ -152,7 +165,7 @@ const READ_TIMEOUT_MS = 8000;      // user actions (open a stopped conversation,
  *  machine, that is well past the 8s read budget. It is an explicit user
  *  action with a spinner, so it gets a spawn-sized one. */
 const PTY_TIMEOUT_MS = 45000;
-const TWO_LIST_MS = 30000, TWO_AGAIN_MS = 5000;   // the list of a program of version 2 is one start of it: asked anew after so long while somebody looks, sooner once something of ours changed it
+const TWO_LIST_MS = 30000, TWO_REST_MS = 120000, TWO_AGAIN_MS = 5000;   // the list of a program of version 2 is one start of it: asked anew after so long while somebody looks, up to two minutes where it comes the same time after time (twoStep), sooner once something of ours changed it
 const LIST_CACHE_MS = 10000;
 const NEGATIVE_CACHE_MS = 10000;
 const NAME_RETRY_MS = 60000;       // a session with no user message yet is re-checked at most this often
@@ -1532,7 +1545,7 @@ function createServeLocator({
     }
     // 2) start one — only when the CLI is installed and autostart is allowed
     if (!cmd) { state.lastError = 'opencode CLI is not installed'; return null; }
-    if (!autostartOn()) { state.lastError = serveEnvOverride() === false ? 'the OpenCode background service is forced OFF by VIBESPACE_OPENCODE_SERVE=0 on this instance' : 'the OpenCode background service is off — enable the "OpenCode background service" plugin (⚙ → Plugins) to start it'; return null; }
+    if (!autostartOn()) { state.lastError = serveEnvOverride() === false ? REASON_WORDS.forced : REASON_WORDS.off; return null; }
     const other = await lookVersion(); if (other || cancelled(epoch)) return null;   // no start, so no crash and no wait
     const port = await freePort();
     if (cancelled(epoch)) return null;   // never START a third-party daemon for a service that was turned off mid-ladder
@@ -1733,7 +1746,7 @@ function createFacts(locator, { now = Date.now, nameBatch = NAME_BATCH, listCach
   /** …the version it reads now: of the program that stands there, while the person has the switch on; else null */
   const twoNow = () => { if (!two) return null; const st = locator.state(); return st.otherStands && st.autostart !== false && !st.stopped ? st.otherVersion : null; };
   const rowOfTwo = (s) => ({ id: s.id, title: s.title || '', directory: s.directory || '', parentID: s.parentID || null, time: { updated: s.updated || null, created: s.created || null } });
-  const cache = { list: null, at: 0, negativeUntil: 0, lastError: null, skippedWorktrees: [], dirty: true };
+  const cache = { list: null, at: 0, negativeUntil: 0, lastError: null, skippedWorktrees: [], dirty: true, same: 0, asked: 0 };   // `same`: how often in a row version 2's list came as it was; `asked`: when somebody wanted it last
   const names = new Map();      // id → { name, at }
   const naming = new Set();
   const convo = new Map();      // id → { at, session, messages, records }
@@ -1782,7 +1795,7 @@ function createFacts(locator, { now = Date.now, nameBatch = NAME_BATCH, listCach
   function unavailable() { const why = reasonUnavailable(); return new OpencodeServeError(why, { code: 'unavailable', i18n: otherVersionIn(why) }); }
   function reasonUnavailable() {
     const st = locator.state();
-    if (!st.installed) return 'OpenCode is not installed on this machine (no `opencode` on PATH — install it or set OPENCODE_CMD)';
+    if (!st.installed) return REASON_WORDS.absent;
     if (st.otherStands && (!two || twoNow())) return two ? TWO_NOT_WORDS.replace('{version}', st.otherVersion) : otherVersionSays(st.otherVersion).text;   // …before the switch and the crashes: neither the one nor another try would help
     // the runaway must SPEAK: the owner's instance burned for two hours with
     // nothing in the product saying so (2.369.42)
@@ -1793,10 +1806,8 @@ function createFacts(locator, { now = Date.now, nameBatch = NAME_BATCH, listCach
     // r3334: the record withheld (a read that failed, torn bytes) or a Start after torn bytes that did not answer: its own sentence
     if (st.parked && (st.parkedKind === 'held' || st.parkedKind === 'torn' || st.parkedKind === 'torn-start')) return st.lastError || 'the record of the OpenCode background service could not be read — nothing was started';
     if (st.parked) return `OpenCode serve is parked after ${st.crashes} crashes (${st.lastError || 'unknown error'}) — start it again from ⚙ → Plugins → OpenCode background service`;
-    if (st.autostart === false) return st.envForced === false
-      ? 'the OpenCode background service is forced OFF by VIBESPACE_OPENCODE_SERVE=0 on this instance — stopped OpenCode conversations cannot be listed or opened'
-      : 'the OpenCode background service is off — enable the "OpenCode background service" plugin (⚙ → Plugins) to list, open, resume and fork STOPPED OpenCode conversations';
-    return `OpenCode serve is unreachable (${st.lastError || 'still starting'})`;
+    if (st.autostart === false) return st.envForced === false ? REASON_WORDS.forced : REASON_WORDS.off;
+    return st.lastError ? `OpenCode serve is unreachable (${st.lastError})` : REASON_WORDS.starting;
   }
   /** THE HONEST LIVENESS VERDICT (piece (f) of B-eac2).
    *   • 'live'     — one of OUR live sessions holds this conversation id.
@@ -1987,14 +1998,17 @@ function createFacts(locator, { now = Date.now, nameBatch = NAME_BATCH, listCach
    *  FRESHNESS is the lane's answer when the lane is up (B-eac2 piece (d)): only
    *  an event marks the list dirty, so the 10s timer is GONE — and a lane that
    *  is down falls back to it STRUCTURALLY. */
+  /** HOW LONG VERSION 2's LIST IS GOOD FOR: twice as long each time that it came as it was, for a page that is left open would start the program 2 880 times a day. Half a minute again once it brought something new, and for whoever
+   *  comes back: a hidden page asks for nothing, so where nobody had wanted the list for so long, somebody has just opened one */
+  const twoStep = (t) => (cache.dirty ? TWO_AGAIN_MS : t - cache.asked >= TWO_LIST_MS ? TWO_LIST_MS : Math.min(TWO_LIST_MS * 2 ** cache.same, TWO_REST_MS));
   async function listNow(budgetMs) {
-    const t = now(), byTwo = !!twoNow();
-    const fresh = byTwo ? t - cache.at < (cache.dirty ? TWO_AGAIN_MS : TWO_LIST_MS) : laneHealthy() ? (!cache.dirty || t - cache.at < MIN_REFRESH_MS) : (t - cache.at < listCacheMs);
+    const t = now(), byTwo = !!twoNow(), step = byTwo ? twoStep(t) : 0; cache.asked = t;
+    const fresh = byTwo ? t - cache.at < step : laneHealthy() ? (!cache.dirty || t - cache.at < MIN_REFRESH_MS) : (t - cache.at < listCacheMs);
     if (cache.list && fresh) return cache.list;
     if (t < cache.negativeUntil) return cache.list || [];
     if (!listing) {
       const was = cache.list;
-      listing = refreshList(budgetMs).then((l) => { if (twoNow() && JSON.stringify(l) !== JSON.stringify(was)) { try { onChange?.({ reason: 'store' }); } catch { } } }, (e) => {
+      listing = refreshList(budgetMs).then((l) => { if (!twoNow()) return; if (JSON.stringify(l) === JSON.stringify(was)) { cache.same++; return; } cache.same = 0; try { onChange?.({ reason: 'store' }); } catch { } }, (e) => {
         cache.negativeUntil = now() + negativeCacheMs;
         cache.lastError = e.message;
         if (isConnErr(e)) locator.invalidate(e.message);
@@ -2581,7 +2595,7 @@ function uninstall() { const f = installed; installed = null; try { f?.stopLive?
 module.exports = {
   OpencodeServeClient, OpencodeServeError, createServeLocator, createFacts, OpencodeServeSessionMessages, setReaderThere, versionKeptThere,
   messagesToAcpRecords, acpKindOfTool, acpStatusOfState, sessionTitle, install, facts, uninstall,
-  OWN_WORD, otherVersion, OTHER_VERSION_WORDS, TWO_NOT_WORDS, otherVersionIn, versionLineThere, bootstrappableWorktree, unsafeWorktreeReason, ensureServeCwd, serveCwdPath, readProcUsage,
+  OWN_WORD, otherVersion, OTHER_VERSION_WORDS, TWO_NOT_WORDS, REASON_WORDS, OWN_LINE, otherVersionIn, versionLineThere, bootstrappableWorktree, unsafeWorktreeReason, ensureServeCwd, serveCwdPath, readProcUsage,
   classifyRecordedPid, readProcCmdline, readProcUid, readPsIdentity, RECORD_CONFIRM_TIMEOUT_MS, RECORD_KILL_WAIT_MS, RECORD_KILL_POLL_MS, BLOCKED_RETRY_MS,
   normalizeAskQuestions, askAnswerMap, askAnswersToPositional, revertNoticeText, EXTERNAL_WINDOW_MS, OWN_WRITE_WINDOW_MS,
   serveEnvOverride, decideAutostart, SERVICE_PLUGIN_ID: 'opencode-serve',

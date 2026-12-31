@@ -2960,6 +2960,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           // pane (blank windows read as bugs; real user report).
           chatView._sayEmpty(msg);   // …or why it could not be opened
         }
+        if (msg.messages?.length && msg.historyRefused && !msg.historyNotLoaded) chatView._sayEmpty(msg);   // …which a window with nothing but its browser cards says as well
         if (msg.historyNotLoaded) chatView._sayHistoryNotLoaded?.(msg.historyNotLoaded, { info: msg.historyNotLoadedInfo || null });   // row B-422c: never «no messages» for a history the reader refused
         else chatView._noteCopyStands?.(msg);   // B-1309 step A: drawn from a copy that stands still
         return true;
