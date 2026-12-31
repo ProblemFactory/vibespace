@@ -976,10 +976,12 @@ class UserTodoManager {
     // with a flat 15, "Mark all seen" on a 30-ask group made 15 struck rows
     // vanish from under the pointer (test-inbox-reply-ui ⑮ caught it).
     const now = this._now();
-    const resolved = this._state.items.filter((i) => i.status !== 'open')
+    const tailOf = (is) => this._state.items.filter((i) => i.status !== 'open' && is(i))
       .sort((a, b) => (b.resolvedAt || 0) - (a.resolvedAt || 0))
       .filter((i, k) => k < RESOLVED_TAIL || (now - (i.resolvedAt || 0)) < RESOLVED_RECENT_MS)
       .slice(0, RESOLVED_SNAPSHOT_MAX).map(rowOf);
+    const resolved = tailOf((i) => !TQ.withLead(i)), overThere = tailOf(TQ.withLead);
+    if (overThere.length) withLead.resolvedWithLead = overThere.map(previewOf);   // row B-5418: …and the ones that ended there: the person never had them, so they are no «Recently resolved» of theirs
     // a resolved item's detail rides as a PREVIEW (previewOf): the tail is history, and
     // 250 × 8 000 chars per broadcast is not a price every client pays for it
     // lane inbox-decision-group: the LLM plugin's tray sections ride the snapshot ONLY while its switch is on

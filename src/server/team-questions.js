@@ -32,11 +32,12 @@ const own = (key) => typeof key === 'string' && !!key && !key.startsWith('webui:
  * @param {() => Iterable<[string, object]>} o.sessions   the live conversations
  * @param {(s: object, id: string) => string|null} o.keyOf  a live one's key
  * @param {(key: string) => string|null} o.nameOf   one that does not run, by its name
- * @param {(what: object) => Promise<object>} o.send   a message from one agent to another (src/server/groups-engine.js sendToAgent, with the pace of its sender)
+ * @param {(key: string) => boolean|null} o.putAway   did the person archive that conversation; null: nobody can say
+ * @param {(what: object) => Promise<object>} o.send  a message from one agent to another (src/server/groups-engine.js sendToAgent, with the pace of its sender)
  * @param {object} o.deliver                the stash of an agent's next turn
  * @param {() => Promise} o.begun           once all that ran is back on the list: before that a lead that is not there says nothing
  */
-function create({ tasks, userTodos, statuses, sessions, keyOf, nameOf = () => null, send, deliver = null, begun = () => Promise.resolve(), now = Date.now, log = () => { } }) {
+function create({ tasks, userTodos, statuses, sessions, keyOf, nameOf = () => null, putAway = () => null, send, deliver = null, begun = () => Promise.resolve(), now = Date.now, log = () => { } }) {
   let ready = false, from = now(), timer = null;
   const worked = new Map(), odd = new Map(), busy = new Set();   // lead → when it was last seen at work · question → { why, at }: since when something is wrong · the ones an answer is on its way for
   const todos = () => { const u = userTodos(); return u && !u.isHeldUnread?.() ? u : null; };
@@ -158,6 +159,7 @@ function create({ tasks, userTodos, statuses, sessions, keyOf, nameOf = () => nu
       if (!v) { odd.delete(it.id); if (!it.lies.told && t - it.lies.since > UNTOLD_MS) tell(it.id).catch(() => { }); continue; }   // (a stop of VibeSpace between the filing and the message)
       if (v.lead) { odd.delete(it.id); u.setLies(it.id, { ...it.lies, lead: v.lead, since: t, told: null }); log(`${T}: ${it.id} goes to whoever leads now`); tell(it.id).catch(() => { }); continue; }
       const had = odd.get(it.id); if (v.why !== 'lead_rests' && (!had || had.why !== v.why)) { odd.set(it.id, { why: v.why, at: t }); continue; }
+      if (v.why === 'left_team' && putAway(it.sessionKey) === true) { odd.delete(it.id); u.resolveAnswered([it.id], 'ask-over'); log(`${T}: ${it.id} is over, for the person put its member away`); continue; }   // (nobody waits for that answer any more, and an old member's question is what the person did not want to find)
       if (v.why === 'lead_rests' || t - had.at >= GRACE_MS) { odd.delete(it.id); toPerson(it.id, v.why); }
     }
     arm();
