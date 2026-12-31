@@ -2,13 +2,13 @@
 // WHOM DOES A MEMBER'S QUESTION GO TO (row B-5418, the person's word of 2026-12-31: whoever leads says which member may put a question before them). PURE.
 //
 // Without the right `ask` (src/team-record.js ACTS) a question of a member goes to whoever leads its team, who answers it or passes it on. It stays the one record it always was (src/user-todos.js), and `lies` on it says with whom:
-//   { team, with: 'lead' | 'person', lead: who led as it was put, since, told?: { at, urgent, mark }: the lead has it, and in which words, why?: how it came to the person, passed?: { by, name, at, said } }
+//   { team, with: 'lead' | 'person', lead: who led as it was put, since, told?: { at, urgent, mark }: the lead has it, and in which words, why?: how it came to the person, passed?: { by, name, at, note } }
 //   IT GOES ONE WAY: from the lead to the person, never back. A card that came and went as a lead stops and starts would be answered by nobody.
 //   WHERE NOBODY CAN HEAR IT, IT IS THE PERSON'S: nobody leads, the lead does not run or stands at its limit, or it is urgent and the lead is in a terminal, where nothing starts a turn. In doubt too: a question is never kept from the person by something that is not known.
 //   ONLY WHAT WORDS CAN ANSWER GOES TO A LEAD. An ask that carries an act (a grant, a change of a setting) is a button of the person's own, and so is every card of the program, the vault, a browser, a machine: those never come here.
 const RIGHTS = require('./team-rights.js');
 const { clip } = require('./inbox-reply-text.js');   // PURE: the one cut mark
-const ANSWER_MAX = 4000, SAID_MAX = 1000;
+const ANSWER_MAX = 4000, NOTE_MAX = 1000;
 
 /** why a question of a member lies with the person */
 const WHYS = Object.freeze(['passed', 'nobody_leads', 'lead_stopped', 'lead_at_limit', 'lead_in_terminal', 'lead_rests', 'not_told', 'left_team']);
@@ -21,7 +21,7 @@ const text = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 
 /** `lies` as it is kept, or null: a field that cannot be read keeps no question from the person */
 function normalizeLies(x) {
   if (!x || typeof x !== 'object' || Array.isArray(x) || !text(x.team, 200) || !['lead', 'person'].includes(x.with)) return null;
-  const p = x.passed && typeof x.passed === 'object' && text(x.passed.by, 200) ? { by: text(x.passed.by, 200), name: text(x.passed.name, 200), at: Number(x.passed.at) || 0, said: typeof x.passed.said === 'string' && x.passed.said.trim() ? clip(x.passed.said.trim(), SAID_MAX) : null } : null;
+  const p = x.passed && typeof x.passed === 'object' && text(x.passed.by, 200) ? { by: text(x.passed.by, 200), name: text(x.passed.name, 200), at: Number(x.passed.at) || 0, note: typeof x.passed.note === 'string' && x.passed.note.trim() ? clip(x.passed.note.trim(), NOTE_MAX) : null } : null;
   if (x.with === 'lead' && !text(x.lead, 200)) return null;
   const t = x.with === 'lead' && x.told && typeof x.told === 'object' && Number(x.told.at) > 0 ? { at: Number(x.told.at), urgent: x.told.urgent === true, mark: text(x.told.mark, 40) } : null;
   return { team: text(x.team, 200), with: x.with, lead: text(x.lead, 200), since: Number(x.since) || 0, ...(x.with === 'person' ? { why: WHYS.includes(x.why) ? x.why : 'not_told' } : {}), ...(t ? { told: t } : {}), ...(p ? { passed: p } : {}) };

@@ -167,7 +167,7 @@ const printOne = (i) => {
   // batch 20 cure: a reply can carry pictures (B-51dd) — they reached the conversation as its message; the listing counts them, so
   // a reply made only of pictures is not an item «done by reply» with nothing said
   const pics = i.reply ? Number(i.reply.pictures) || 0 : 0, picWords = pics ? `${pics} picture${pics === 1 ? '' : 's'} (in the conversation)` : '';
-  if (i.answer && i.answer.text) console.log('      your lead answered: ' + i.answer.text.split('\n').join('\n        '));
+  if (i.leadAnswer && i.leadAnswer.text) console.log('      your lead answered: ' + i.leadAnswer.text.split('\n').join('\n        '));
   if (i.lies && i.status === 'open') console.log('      it lies with ' + (i.lies.with === 'lead' ? 'your lead' : 'the user'));
   if (i.reply && (i.reply.text || pics)) console.log('      the user replied: ' + (i.reply.text ? i.reply.text.split('\n').join('\n        ') + (pics ? '\n        + ' + picWords : '') : picWords));
 };

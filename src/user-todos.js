@@ -1017,15 +1017,15 @@ class UserTodoManager {
   setLies(id, lies) {
     this._refuseUnread('moving a question');
     const it = this.get(id), next = TQ.normalizeLies(lies); if (!it || it.status !== 'open' || !next) return null;
-    if (next.passed && next.passed.said) next.passed.said = belt.maskForSink(next.passed.said, { dataDir: path.dirname(this._file), message: true });   // (an agent's words, as its own ask's are)
+    if (next.passed && next.passed.note) next.passed.note = belt.maskForSink(next.passed.note, { dataDir: path.dirname(this._file), message: true });   // (an agent's words, as its own ask's are)
     it.lies = next; this._save(); this._notify(); return it;
   }
-  /** …and it is answered by whoever leads: `answer` = { by, name, text }, kept on it as a person's reply is → the item, or null: it is over already */
+  /** …and it is answered by whoever leads: { by, name, text } is kept on it as `leadAnswer`, as a person's reply is → the item, or null: it is over already */
   resolveByLead(id, { by, name, text }) {
     this._refuseUnread('answering a question');
     const it = this.get(id); if (!it || it.status !== 'open' || !it.lies) return null;
     const at = this._now(); it.status = 'done'; it.resolvedAt = at; it.resolvedBy = 'lead';
-    it.answer = TQ.answerOf({ by, name, at, text: belt.maskForSink(String(text), { dataDir: path.dirname(this._file), message: true }) });
+    it.leadAnswer = TQ.answerOf({ by, name, at, text: belt.maskForSink(String(text), { dataDir: path.dirname(this._file), message: true }) });
     this._save(); this._notify(); this._emitStatus([it], 'lead'); return it;
   }
   setJudged(id, judged) {
@@ -1256,7 +1256,7 @@ class UserTodoManager {
         // (the old one is past — kept, it would expire the item on the next sweep)
         existing.expiresAt = expiresAt;
         existing.reply = null; // a re-filed ask is a NEW question: the last reply answered the old filing
-        delete existing.answer; if (lies) existing.lies = lies; else delete existing.lies; // row B-5418: …and so did its lead's answer; whom it goes to is judged anew
+        delete existing.leadAnswer; if (lies) existing.lies = lies; else delete existing.lies; // row B-5418: …and so did its lead's answer; whom it goes to is judged anew
         delete existing.judged; // inbox-verify F2: …and the judge's verdict judged the old filing
         delete existing.reasks; delete existing.reaskedAt; // lane decision-inbox-rank: a new filing has no re-asks yet
         changed = true;

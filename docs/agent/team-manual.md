@@ -173,7 +173,7 @@ vibespace-team pass ut-3f9a1c2b7d "I would say yes: it is the last thing before 
   member, and you are told of it at your next turn.
 - Only whoever leads does either (`no_right`). `question_over`: it was answered, or taken back; nothing was sent. `question_unclear`:
   write its number whole.
-- A member with an open question is not put away (`asks_open`): the refusal names the question.
+- A member with an open question is not put away (`asks_open`): the refusal names the question by its id, `vibespace-team show` has its words.
 
 For a member:
 

@@ -129,8 +129,8 @@ function create({ tasks, userTodos, statuses, sessions, keyOf, nameOf = () => nu
   async function pass(T, me, { question, text = null }) {
     const f = find(T, question); if (!f.ok) return f; const { u, it } = f; if (busy.has(it.id)) return no('not_ready', 'an answer to it is on its way: nothing was done');
     const said = String(text || '').trim() || null, was = it.lies;
-    if (was.with === 'person' && was.passed && (!said || said === was.passed.said)) return { ok: true, question: it.id, member: it.sessionKey, name: line(nameNow(it.sessionKey), 80), already: true };
-    if (!u.setLies(it.id, { ...was, with: 'person', why: 'passed', since: was.with === 'person' ? was.since : now(), passed: { by: me, name: nameNow(me), at: now(), said } })) return no('question_over', `${it.id} is over already: nothing was done`);
+    if (was.with === 'person' && was.passed && (!said || said === was.passed.note)) return { ok: true, question: it.id, member: it.sessionKey, name: line(nameNow(it.sessionKey), 80), already: true };
+    if (!u.setLies(it.id, { ...was, with: 'person', why: 'passed', since: was.with === 'person' ? was.since : now(), passed: { by: me, name: nameNow(me), at: now(), note: said } })) return no('question_over', `${it.id} is over already: nothing was done`);
     boardFollows(it.sessionKey); log(`${T}: ${me} passed ${it.id} on to the person`);
     const r = own(it.sessionKey) ? await go({ key: me, to: it.sessionKey, text: `Your question ${it.id} («${it.text.slice(0, 200)}») is before the user now. The answer comes to you from the user.` }) : no('no_id', '');
     return { ok: true, question: it.id, member: it.sessionKey, name: line(nameNow(it.sessionKey), 80), ...(r.ok ? {} : { untold: true }), ...(await landed(u)) };

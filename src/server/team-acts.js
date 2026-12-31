@@ -321,10 +321,10 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   const asLead = (caller) => { const w = where(caller); return !w.ok || w.me === w.team.lead ? w : no(w.team.lead ? 'no_right' : 'nobody_leads', w.team.lead ? `the questions of a member are its lead's to answer: ${called(w.team.lead)}` : 'nobody leads this team now: its questions are before the person', { ask: w.team.lead }); };
   async function answer({ question = '', text = '', 'no-wake': quiet = false } = {}, caller) { const w = asLead(caller); return w.ok ? questions().answer(w.T, w.me, { question, text, quiet }) : w; }
   async function pass({ question = '', text = null } = {}, caller) { const w = asLead(caller); return w.ok ? questions().pass(w.T, w.me, { question, text }) : w; }
-  /** …and what keeps a member from being ended or put away: a question of it that lies with whoever leads, by its name and the command that answers it */
+  /** …and what keeps a member from being ended or put away: a question of it that lies with whoever leads, by its id and the command that answers it. Its words are not in the sentence: a refusal stays in a conversation after the member's chat is cleared */
   function owesAnswer(r, w, key) {
     if (!r || r.ok || !['asks_open', 'subject_busy'].includes(r.code)) return r; const its = (questions().open(w.T, key, false) || []).filter((q) => q.with === 'lead'); if (!its.length) return r;
-    const first = its[0]; return { ...r, why: `${r.why}. ${its.length === 1 ? 'A question of it waits' : `${its.length} questions of it wait`} for whoever leads: ${its.map((q) => `${q.id} ("${belt(q.text, 120)}")`).join(', ')}. Answer it first: vibespace-team answer ${first.id} "..."` };
+    const first = its[0]; return { ...r, why: `${r.why}. ${its.length === 1 ? 'A question of it waits' : `${its.length} questions of it wait`} for whoever leads: ${its.map((q) => q.id).join(', ')} (vibespace-team show has the words). Answer it first: vibespace-team answer ${first.id} "..."` };
   }
   /** a refusal of the message groups, as this door says one */
   const theirNo = (r) => no(String(r.code || 'failed').replace(/-/g, '_'), belt(r.error || 'the message groups gave no reason', 700));

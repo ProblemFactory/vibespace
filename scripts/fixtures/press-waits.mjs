@@ -41,6 +41,7 @@ export const KEEPS = {
   'src/server/team-acts.js': 'an agent\'s command in a team, as the others',
   'src/server/team-room-watch.js': 'that a turn is begun for a team\'s lead lies there before it is asked for: one that no record tells of could be begun again',
   'src/server/member-holds.js': 'a hold is told to its program once it lies there, and its end waits for the record before what waited goes in: one that came back with a start would stop what nobody stops',
+  'src/server/team-questions.js': 'the acts of an agent that leads: a member\'s question answered, or passed on to the person',
   'src/server/csp-reports.js': 'a line of a journal, written behind its reader',
   'src/server/decision-engine.js': 'a paid question is booked before it is asked',
   'src/server/vault-run-door.js': 'a use of a secret is counted before it runs',
