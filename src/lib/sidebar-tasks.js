@@ -744,7 +744,7 @@ export function installSidebarTasks(SidebarClass) {
       if (seen) { if (seen.has(name)) continue; seen.add(name); }
       if (waitingKeys.has(name)) { waiting++; loud = loud || !hushed(m, name); }
       if (saysNeeds(m.s)) continue;   // row B-1c52: a terminal that waits is counted once, whatever its agent declared before
-      if ((m.s ? this.getSessionStatus(m.s) : statuses[name])?.state === 'blocked') { blocked++; loud = loud || !hushed(m, name); } // agent/user-declared blocked feeds the task badge
+      if ((m.s ? this.getSessionStatus(m.s) : asListed(statuses[name]))?.state === 'blocked') { blocked++; loud = loud || !hushed(m, name); } // agent/user-declared blocked feeds the task badge
     }
     return { waiting, blocked, declared: task.attention || null, ...(!loud && (waiting || blocked || task.attention) ? { still: true } : {}) };
   };
