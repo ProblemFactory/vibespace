@@ -776,7 +776,7 @@ const laterAnswer = async (w, tag) => { w.send({ type: 'permission-response', se
     ok('Keep skipped: answered (reject_once), nothing restarts, nothing is sent', w.find('permission_resolved', (r) => r.requestId === c2.requestId).optionKind === 'reject_once' && streamStarts(w).length === n0 && w.all('prompt_end').length === 4);
     w.send({ type: 'permission-response', sessionId: 's', requestId: c2.requestId, approved: true, optionId: 'retry' });
     const st = await w.until(() => w.find('notice', (r) => r.noticeKind === 'stale'), 5000, 'stale');
-    ok('a second answer to the same card is refused by name (stale) — no restart', gateOf(/unknown\/expired/.test(st.text)) && streamStarts(w).length === n0);
+    ok('a second answer to the same card is refused by name (stale) — no restart', gateOf(/^Not sent: this question is over\./.test(st.text)) && !!st.says && st.says.code === 'acp-ask-late' && streamStarts(w).length === n0);
   } finally { await w.stop(); }
   const src = fs.readFileSync(WRAPPER, 'utf8');
   const line = "  if (SOFT_DENY_RE.test(line)) {";   // B-bba6: the line's head (its body now also words a skip said as agy ends)

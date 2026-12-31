@@ -1198,7 +1198,7 @@ function softDenyCard(line) {
 function resolveSoftDeny(msg) {
   const key = String(msg.requestId ?? '');
   const d = pendingDenies.get(key);
-  if (!d) { notice('error', `permission-response for an unknown/expired request (${msg.requestId}) — ignored (Antigravity never asks in its stream; only a skipped-tool card takes an answer, while this process lives).`, 'stale'); return; }
+  if (!d) { log(`an answer to a card that is not open: ${msg.requestId} (Antigravity never asks in its stream; only the card of a skipped tool takes an answer, while this process lives)`); notice('error', 'Not sent: this question is over. It was answered elsewhere, or the agent went on.', 'stale', { says: { code: 'acp-ask-late' } }); return; }
   pendingDenies.delete(key);
   if (meta.pendingRequests) delete meta.pendingRequests[key];
   const pick = msg.abort ? 'skip' : msg.optionId === 'rule' && d.rule ? 'rule' : msg.optionId === 'retry' || (!msg.optionId && msg.approved) ? 'retry' : 'skip';

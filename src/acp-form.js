@@ -33,7 +33,7 @@ function formOf(params) {
   const ownText = (n) => { const base = n.endsWith('_custom') ? n.slice(0, -7) : '', b = base && obj(props[base]); return !!b && obj(props[n]) && props[n].type === 'string' && !choicesOf(props[n]) && (!!choicesOf(b) || (b.type === 'array' && !!choicesOf(obj(b.items) || {}))); };
   for (const n of names) {
     if (ownText(n)) continue;
-    const p = obj(props[n]) || {}, many = p.type === 'array', choices = p.type === 'boolean' ? [{ value: true, label: 'Yes', description: '' }, { value: false, label: 'No', description: '' }] : choicesOf(many ? obj(p.items) || {} : p), shown = many && choices ? apart(choices) : choices;
+    const p = obj(props[n]) || {}, many = p.type === 'array', choices = p.type === 'boolean' ? [{ value: true, label: 'Yes', description: '' }, { value: false, label: 'No', description: '' }] : choicesOf(many ? obj(p.items) || {} : p), shown = many && choices ? apart(choices) : choices;   // ui-words: the two words of a yes or no as they travel to and fro; the card says them in its page's language (`yesNo`)
     if (choices === false || (many && !choices) || (!choices && !['string', 'number', 'integer'].includes(p.type))) return { no: `the field «${(text(p.title) || n).slice(0, 80)}»` };
     const custom = choices && ownText(`${n}_custom`) ? `${n}_custom` : null; let q = text(p.description) || text(p.title) || n; for (let i = 2, one = q; used.has(q); i++) q = `${one} (${i})`; used.add(q);
     const header = text(p.description) && text(p.title) && text(p.title) !== text(p.description) ? text(p.title).slice(0, 60) : '';
