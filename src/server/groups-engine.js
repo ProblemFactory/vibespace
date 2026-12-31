@@ -178,6 +178,7 @@ function create({
   // roster, the sidebar's archived list, the transcript on disk); asked by `sweepEnded` only, never per view
   liveness = () => null,
   awaited = () => false,   // …and of one that does not run: may it be back in a moment (a Restart), or as this start of the hub meets its record? Then its row in the ledger is no end
+  putAway = () => false,   // …and has the person archived it, by their list's own mark? Asked by `startsFor` alone: in the minute after its stop it reads as stopped, and what is written to it starts nobody
   // lane paced-wake-retry (P12): the For-you door. Sign-in off, the owner holds «sent when the window ends» too, and has no conversation to be told in
   userTodos = null,
   idChanges = null,   // row B-f2a0: the list of the conversations' changed ids (src/server/id-changes-store.js)
@@ -1652,9 +1653,9 @@ function create({
     return { woke, refused, later, queued, ...(starting.length ? { starting } : {}), ...(jumped ? { jump: jumped } : {}) };
   }
   /** ROW B-5418: WHO IS STOPPED IS STARTED BY WHAT THE PERSON WRITES TO IT in a group of its team (src/server/room-starts.js) → true: its start is under way, and this message goes to it then. A message alone: whoever is taken into a group is not started
-   *  by it. An archived one is not, nor one whose conversation is gone, nor one that is of another team by now. `joins`: only where a start of it is under way in this group */
+   *  by it. An archived one is not (`putAway`: its end is not told in the minute after its stop), nor one whose conversation is gone, nor one that is of another team by now. `joins`: only where a start of it is under way in this group */
   function startsFor(gid, member, rec, why, { pressed = null, joins = false } = {}) {
-    const g = getGroup(gid), its = g && (g.team || g.of); if (!G.ofOneTeam(g) || (its && teamAt(member) !== its) || (rec && rec.raw && rec.raw.kind && rec.raw.kind !== 'message') || !rec || !(rec.author && rec.author.id === G.OWNER) || !isPress(pressed) || (joins ? !roomStarts.starting(gid, member) : livenessNow(member).state !== 'stopped')) return false;
+    const g = getGroup(gid), its = g && (g.team || g.of); if (!G.ofOneTeam(g) || (its && teamAt(member) !== its) || (rec && rec.raw && rec.raw.kind && rec.raw.kind !== 'message') || !rec || !(rec.author && rec.author.id === G.OWNER) || !isPress(pressed) || (joins ? !roomStarts.starting(gid, member) : livenessNow(member).state !== 'stopped' || putAway(member))) return false;
     return roomStarts.ask({ gid, member, key: memberKey(member), name: displayName(g, member) }, async () => { const is = getGroup(gid), m = G.memberNow(is, member, rec.at), row = G.deliveryOf(is, rec, { liveness: livenessNow }).find((d) => d.member === m); if (!row || row.state !== 'waiting') return { ok: true }; const r = await wakeOrPark(gid, m, rec, why, null, { pressed }); return r.parked ? { ok: true } : r; });   // (carried by the turn of the one before, or it left: nothing is owed; kept for a moment, as any wake may be: it is on its way)
   }
 
