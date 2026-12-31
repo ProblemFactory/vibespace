@@ -60,15 +60,15 @@ export const stage = (tag) => {
     const w = spawn(process.execPath, [wrapper, at('s.buf'), at('s.json'), process.execPath, LINK_FILE, here ? '0' : '__VS_OFFSET__'], { env: { ...CLEAN, ...(here ? {} : { VIBESPACE_REMOTE_SID: 'jt-' + seq }), LD_DIR: d, ...(again || stands ? { CLAUDE_CONFIG_DIR: path.join(d, 'cfg') } : {}), LD_WORD: here ? '' : word, CLAUDE_WEBUI_JUMP_STOP_MS: String(bound) }, stdio: ['pipe', 'pipe', 'pipe'] });
     kids.add(w); const recs = []; let part = '', marks = 0, kept = null;
     const hears = (l) => { if (kept) { kept.push(l); return; } try { recs.push(JSON.parse(l)); } catch { return; } if (late && recs.at(-1).jump?.unsure) { kept = []; late = false; } };
-    const ended = new Promise((r) => w.on('close', () => { const rest = kept || []; kept = null; rest.forEach(hears); r(); }));   // (its pipe is read to the end by then)
+    let heard = false; const ended = new Promise((r) => w.on('close', () => { const rest = kept || []; kept = null; rest.forEach(hears); heard = true; r(); }));   // (its pipe is read to the end by then)
     w.stdout.on('data', (x) => { part += x; for (let i; (i = part.indexOf('\n')) >= 0; part = part.slice(i + 1)) hears(part.slice(0, i)); }); w.stderr.on('data', () => { }); w.stdin.on('error', () => { });
     const lines = (file) => text(file).split('\n').slice(0, -1).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
     const kind = (o) => (o.webui_msg_id ? o.webui_msg_id : o.webui_origin === 'jump' ? ({ [WORDS]: 'message', [OTHER]: 'other', '/goal clear': 'clear' }[o.message.content[0].text] || 'MESSAGE') : /^vs-jump-\d/.test(o.request_id) ? 'stop' : o.request_id);   // `MESSAGE`: with the line that says that a turn was stopped for it
     const over = () => w.exitCode !== null || w.signalCode !== null;
-    const S = {
+    const S = {   // `ended`: it has gone AND its last words are read (its going is heard of by itself, its pipe may still hold them)
       /** WHAT MUST COME IS WAITED FOR as long as it takes, in the wrapper itself; a copy with a fault, where it never comes, is given a moment. (`itself`: which of the two this scene has) */
       itself: wrapper === CW, soon: (ms) => (wrapper === CW ? LONG : ms),
-      recs, text, journal: () => text('chat-wrapper.log'), tells: (l) => fs.appendFileSync(at('err'), l + '\n'), mark: (n) => fs.writeFileSync(at(n), ''), clear: (n) => fs.unlinkSync(at(n)), ended: () => until(over), signal: (s) => w.kill(s),
+      recs, text, journal: () => text('chat-wrapper.log'), tells: (l) => fs.appendFileSync(at('err'), l + '\n'), mark: (n) => fs.writeFileSync(at(n), ''), clear: (n) => fs.unlinkSync(at(n)), ended: () => until(() => over() && heard), signal: (s) => w.kill(s),
       raw: (o) => w.stdin.write((typeof o === 'string' ? o : J(o)) + '\n'), of: (file, k) => lines(file).filter((o) => kind(o) === k), has: (file, k, ms) => until(() => S.of(file, k).length > 0, ms), kinds: (file) => lines(file).map(kind),
       says: async (...xs) => { const m = 'jt-' + ++marks; fs.appendFileSync(at('out'), xs.concat({ type: 'system', subtype: 'status', ld: m }).map((x) => J(x) + '\n').join('')); return until(() => recs.some((r) => r.ld === m)); },
       /** its last words, which come behind its end */
