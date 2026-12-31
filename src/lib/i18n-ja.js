@@ -2098,6 +2098,8 @@ export default {
   "The sign-in could not be set aside again. Nothing was changed.": "サインインをもう一度脇に置けませんでした。何も変わっていません。",
   "This answer can no longer be taken back.": "この回答はもう取り消せません。",
   "it is not asked any more": "もうたずねていません",
+  "What was answered on “{name}” is another answer by now. Read it again.": "「{name}」の回答はもう別のものです。もう一度読んでください。",
+  "“{name}” has been signed in again since, so the answer stays.": "「{name}」はその後またサインインしたので、回答はそのままです。",
   "The question on “{name}” is another one by now. Read it again.": "「{name}」の質問はもう別のものです。もう一度読んでください。",
   "The new sign-in could not be moved, so “{name}” still asks. Answer again.": "新しいサインインを移せなかったので、「{name}」はまだたずねています。もう一度答えてください。",
   "This row says {typed}, but its last sign-in and the new one are both {now}. The same account?": "この行には {typed} と書いてありますが、前のサインインも新しいサインインも {now} です。同じアカウントですか？",

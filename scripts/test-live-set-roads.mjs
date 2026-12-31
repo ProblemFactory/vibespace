@@ -62,9 +62,9 @@ try {
   console.log('② A PAIRED MACHINE\'s CONVERSATION BEFORE ITS RE-ADOPTION: its road open, its link and lease kept; a gone one judged');
   await quietly(async () => { process.env.PATH = sc.bin + ':' + p0; try { sc.api.restoreSessions(); } finally { process.env.PATH = p0; } });
   const known = await within(sc.api.whenRoadsKnown(), 5000);
-  const roads = { known: known && known.done, local: sc.ids.map((id) => sc.api.roadOf(id)), orphan: sc.api.roadOf(ORPHAN.id), gone: sc.api.roadOf(GONE), keys: [...sc.api.openRoads().keys], live: [...sc.active.keys()].sort() };
-  ok(roads.known === true && roads.local.every((r) => r === null) && roads.orphan === 'machine' && roads.gone === null && roads.keys.includes(ORPHAN.key) && sc.ids.every((id) => sc.active.has(id)),
-    `once the restore's last batch ran: the survivors live, their roads closed; the paired machine's conversation's road OPEN («${roads.orphan}» — its machine not asked yet), its browser key open; the gone one's closed`, roads);
+  const roads = { known: known && known.done, local: sc.ids.map((id) => sc.api.roadOf(id)), orphan: sc.api.roadOf(ORPHAN.id), gone: sc.api.roadOf(GONE), keys: [...sc.api.openRoads().keys], pays: [...sc.api.openRoads().accounts], live: [...sc.active.keys()].sort() };
+  ok(roads.known === true && roads.local.every((r) => r === null) && roads.orphan === 'machine' && roads.gone === null && roads.keys.includes(ORPHAN.key) && roads.pays.join() === ORPHAN.pays && sc.ids.every((id) => sc.active.has(id)),
+    `once the restore's last batch ran: the survivors live, their roads closed; the paired machine's conversation's road OPEN («${roads.orphan}» — its machine not asked yet), its browser key and the account it was started on open; the gone one's closed`, roads);
   const L2 = linksOf(path.join(sc.d, 'cure2'), sc.all), L2r = linksOf(path.join(sc.d, 'red2'), sc.all);
   const n2 = L2.am.sweepSessionPoolLinks(new Set(sc.active.keys()), { open: (k) => !!sc.api.roadOf(k) }), n2r = L2r.am.sweepSessionPoolLinks(new Set(sc.active.keys()));
   ok(n2 === 1 && L2.left().includes(ORPHAN.id) && !L2.left().includes(GONE) && sc.ids.every((id) => L2.left().includes(id)), `the pool links' sweep on the roads: the gone one's link unlinked (${n2}), the paired machine's conversation's kept with the survivors'`, L2.left());

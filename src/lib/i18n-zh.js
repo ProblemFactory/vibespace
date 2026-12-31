@@ -2099,6 +2099,8 @@ export default {
   "The sign-in could not be set aside again. Nothing was changed.": "没能把这个登录重新放到一边。什么都没有改。",
   "This answer can no longer be taken back.": "这个回答已经不能收回了。",
   "it is not asked any more": "已经不问了",
+  "What was answered on “{name}” is another answer by now. Read it again.": "“{name}”上的回答已经换了，请重新看一下。",
+  "“{name}” has been signed in again since, so the answer stays.": "“{name}”之后又登录过，回答保持不变。",
   "The question on “{name}” is another one by now. Read it again.": "“{name}”上问的已经是另一个问题了，请重新看一下。",
   "The new sign-in could not be moved, so “{name}” still asks. Answer again.": "没能移动新登录，所以“{name}”还在问。请再回答一次。",
   "This row says {typed}, but its last sign-in and the new one are both {now}. The same account?": "这一行写的是 {typed}，但它上次的登录和新登录都是 {now}。是同一个账号吗？",

@@ -140,6 +140,33 @@ const plantedModule = (anchor, to, name) => { const src = fs.readFileSync(path.j
   const V = (x) => M.beforeAfterVerdict({ before: rec(), ...x }), known = M.completedBefore({ before: rec(), own: own(), login: L, pressedAt: T0 }).record;
   ok(V({ after: rec({ org: 'O2', seat: 'S2' }), known }) === 'ask' && V({ after: rec({ email: 'q@example.invalid', org: 'O1' }), known }) === 'different' && V({ after, known, lost: true }) === 'ask' && V({ after }) === 'ask',
     'what is proved never splits a row: a new sign-in in another organisation ASKS; it is not heard where the folder decided (another address is another account), nor where what the row was is lost; without it the row asks (the release)'); }
+// ── THE ROW WHOSE FOLDER NAMES NOBODY (rememberedBefore, R4 and R5): another account's new sign-in was moved out of it, the person pressed once more and the browser was still on that account ──
+{ const ADDR = 'p@example.invalid', L = 77_000, M = require(path.join(REPO, 'src/account-identity.js')), rec = (o = {}) => R({ harness: 'claude', declared: null, auth: { email: o.email === undefined ? ADDR : o.email, orgId: o.org || null, seat: o.seat || null } });
+  const known = (o = {}) => ({ login: L, email: ADDR, orgId: 'O1', seat: 'S1', ...o }), own = rec({ org: 'O1', seat: 'S1' }), otherOrg = rec({ org: 'O2', seat: 'S1' }), stranger = rec({ email: 'q@example.invalid', org: 'O2', seat: 'S2' });
+  // each: what is known, the row's word, the new sign-in, lost, whose it is not → why nothing is remembered (null: it is), the verdict — and the rule whose loss makes it a wrong «same»
+  const R4 = ["  if (k) return k === 'same' && !lost ? 'same' : 'ask';\n", ''], R3K = [" && k !== 'different' ? 'same'", " ? 'same'"], R5 = ["  if (not && sameAccount(not, after) === 'same') return 'ask';\n", ''];
+  const TABLE = [
+    ['the row\'s own account again', { after: own }, null, 'same'],
+    ['another person\'s', { after: stranger }, null, 'ask', R4],
+    ['the same address in another organisation', { after: otherOrg }, null, 'ask', R4],
+    ['the new sign-in names no organisation', { after: rec() }, null, 'ask', R4],
+    ['an address alone is known, the same address', { known: known({ orgId: null }), after: own }, null, 'ask', R4],
+    ['an address alone is known, another address', { known: known({ orgId: null }), after: stranger }, null, 'ask', R4],
+    ['nothing is known: a first sign-in names the row', { known: null, after: stranger }, 'nothing', 'same'],
+    ['it is known of another sign-in than the row\'s tie names', { known: known({ login: L + 1 }), after: stranger }, 'sign-in', 'same'],
+    ['the row\'s word is the address of both, the organisations are two', { word: ADDR, after: otherOrg }, null, 'ask', R3K],
+    ['the row\'s word is the address of both, the organisation is not said', { word: ADDR, after: rec() }, null, 'same'],
+    ['the row\'s word says another address than is known: the person\'s word stands', { word: 'q@example.invalid', after: stranger }, 'word', 'same'],
+    ['lost, no word: known or not, it asks', { lost: true, after: own }, null, 'ask', ["  if (k) return k === 'same' && !lost ? 'same' : 'ask';", "  if (k) return k === 'same' ? 'same' : 'ask';"]],
+    ['lost, the word is the address, the organisations are two', { lost: true, word: ADDR, after: otherOrg }, null, 'ask', R3K],
+    ['nothing is known, but the person answered «another account» about this very one', { known: null, after: stranger, not: stranger }, 'nothing', 'ask', R5],
+    ['…and a third one names the row', { known: null, after: own, not: stranger }, 'nothing', 'same'],
+  ];
+  const run = (mod, o) => { const h = { known: known(), login: L, word: null, lost: false, not: null, ...o }, c2 = mod.rememberedBefore({ harness: 'claude', known: h.known, login: h.login, word: h.word }); return { why: c2.why, verdict: mod.beforeAfterVerdict({ before: null, after: h.after, word: h.word, lost: h.lost, known: c2.record, not: h.not }) }; };
+  const off = TABLE.filter(([, o, why, verdict]) => { const g = run(M, o); return g.why !== why || g.verdict !== verdict; }).map(([what, o]) => ({ what, got: run(M, o) }));
+  ok(off.length === 0, `a folder that names nobody, whose row it is known to be (${TABLE.length} cases): the row's own account goes on, any other one is asked about, never split`, off);
+  const reds = TABLE.filter((x) => x[4]).map(([what, o, , , [cut, put]]) => [what, run(plantedModule(cut, put, what), o).verdict]);
+  ok(reds.length === 9 && reds.every(([, v]) => v === 'same'), 'RED CONTROL, a rule at a time: without it that very case is a wrong «same»', reds); }
 
 // ── WHO A SIGN-IN FOLDER IS SIGNED IN AS: the harnesses' own readers over folders written as their CLIs write them ──
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-acid-'));

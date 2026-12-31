@@ -147,7 +147,10 @@ try {
   { const g = asking(am2);
     ok(g.r0 === 'ask' && g.again === 'ask-open' && g.r1 === 'ask' && gateOf(g.asks) && g.heldIs === 'at-b33@example.invalid', 'MUST 2: on an asking row a sign-in press is REFUSED by name (ask-open), a resolve answers the SAME question and moves nothing — C is not adopted, the mark and the held sign-in stay', JSON.stringify(g));
     const ans = am2.reloginAnswer(g.s, 'same'), held = path.join(am2.subDir(g.s), '.vibespace-relogin-held', '.credentials.json');
-    ok(ans.outcome === 'same' && !fs.existsSync(held), '…every road that clears the mark gives the held sign-in back (or a new row takes it): no held sign-in outlives its question', ans.outcome); }
+    // (.468) …and C, whom nobody judged and who lies in the row's folder behind the question, is asked about next: neither adopted nor written over, and B's stands in the row
+    const at2 = JSON.parse(fs.readFileSync(held, 'utf8')).claudeAiOauth.accessToken, inRow = JSON.parse(fs.readFileSync(path.join(am2.subDir(g.s), '.credentials.json'), 'utf8')).claudeAiOauth.accessToken, q2 = am2.get(g.s).reloginAsk;
+    const an2 = am2.reloginAnswer(g.s, 'another'), after2 = JSON.parse(fs.readFileSync(path.join(am2.subDir(g.s), '.credentials.json'), 'utf8')).claudeAiOauth.accessToken;
+    ok(ans.outcome === 'same' && inRow === 'at-b33@example.invalid' && at2 === 'at-c33@example.invalid' && !!q2 && q2.now.address === 'c33@example.invalid' && an2.outcome === 'split' && !fs.existsSync(held) && after2 === inRow && !am2.get(g.s).reloginAsk, '…every road that clears the mark gives the held sign-in back (or a new row takes it): no held sign-in outlives its question; a second one that nobody judged is the next question', JSON.stringify({ ans: ans.outcome, inRow, at2, an2: an2.outcome, after2 })); }
   { const Old = copyAMs([["    if (a.reloginAsk) return { outcome: 'ask', keptName: a.name, ...(a.reloginAsk.lost ? { lost: true } : {}) };\n", ''], ['  _signInAnswer(a, read) { return a && a.reloginAsk ? { loggedIn: false } : read(); }', '  _signInAnswer(a, read) { return read(); }']], 'an asking row whose resolve moves on (RED) — and reads signed in: r4177\'s signed-out read is the check\'s second guard'); // stale-pins: kept — the RED takes the one-open-question check out
     const Old2 = !Old.err ? copyAM("    if (a.reloginAsk) return 'ask-open';\n", '', 'an asking row whose press is taken (RED)') : Old; // stale-pins: kept
     ok(!Old.err && !Old2.err, 'RED CONTROLS built: no ask check in the resolve; no ask check at the press', (Old.err || Old2.err) || '');
@@ -185,7 +188,7 @@ try {
   };
   { const g = mergeTie(am2);
     ok(!g.err && gateOf(g.carried) && gateOf(g.hadFrom) && verdictOf(g.fromGone), 'r2915: the MERGE carries the tie onto the survivor (its folder now holds the folded sign-in: its deadline on the row); r2972 5: the folded row\'s fingerprint leaves with it', JSON.stringify(g));
-    const NoCarry = copyAMs([["    this._noteLoginTie(intoId, { fresh: true });   // the MERGE carries the tie onto the survivor: its folder now holds the folded sign-in (r2915)\n", ''], ["      if (seed) { try { this._seedTieAt(id, o); } catch { } }   // a row's own landing seeds a row with no tie (r3022 (2))\n", '']], 'the merge carries no tie, nor does the landing (RED)'); // stale-pins: kept — unit 4: the landing seeds too
+    const NoCarry = copyAMs([["    if (brought || !this._hasTie(intoId)) this._noteLoginTie(intoId, { fresh: true, proves: false });\n", ''], ["      if (seed) { try { this._seedTieAt(id, o); } catch { } }   // a row's own landing seeds a row with no tie (r3022 (2))\n", '']], 'the merge carries no tie, nor does the landing (RED)'); // stale-pins: kept — unit 4: the landing seeds too
     if (!NoCarry.err) { const r = mergeTie(new NoCarry({ dataDir: path.join(tmp, 'red-merge') })); ok(!r.carried, 'r2972 2 RED: in a copy without the carry the survivor holds NO tie of its folded sign-in', JSON.stringify(r)); } else ok(false, 'RED CONTROL built: the merge without the carry', NoCarry.err); }
   // r2915 (a): a second press JOINS the run still out; an errored run starts afresh
   const joins = (M) => {

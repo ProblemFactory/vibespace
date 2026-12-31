@@ -22,7 +22,7 @@ export function editAnchor(text, from, to, file, mode = 'one') {
 export const quietly = async (fn) => { const l0 = console.log, w0 = console.warn; console.log = console.warn = () => { }; try { return await fn(); } finally { console.log = l0; console.warn = w0; } };
 
 // ── a restore's folders: two local survivors, one paired machine's conversation kept as `.json.orphan`; its fuser held by the scene's own hand ──
-export const ORPHAN = { sock: 'cw-9-1793300009000', id: 'sess-9-1793300009000', key: 'bk-0000abcd' }, GONE = 'sess-77-1793300077000';
+export const ORPHAN = { sock: 'cw-9-1793300009000', id: 'sess-9-1793300009000', key: 'bk-0000abcd', pays: 'sub-0000abcd' }, GONE = 'sess-77-1793300077000';
 export function sceneOf(tag) {
   const d = path.join(DIR, tag), bin = path.join(d, 'bin'), SOCK = path.join(d, 'sockets'), META = path.join(d, 'meta'), BUF = path.join(d, 'buffers');
   for (const x of [bin, SOCK, META, BUF]) fs.mkdirSync(x, { recursive: true });
@@ -35,7 +35,7 @@ export function sceneOf(tag) {
     fs.writeFileSync(path.join(BUF, id + '.json'), JSON.stringify({ pid: 4242, childPid: 4243 })); fs.writeFileSync(path.join(BUF, id + '.buf'), '$ ');
     return id;
   });
-  fs.writeFileSync(path.join(META, ORPHAN.sock + '.json.orphan'), JSON.stringify({ webuiSessionId: ORPHAN.id, host: 'h-paired', keeperSid: 'k9', mode: 'chat', backend: 'claude', name: 'on the paired machine', browserKey: ORPHAN.key, orphanedAt: 1793300009500 }));
+  fs.writeFileSync(path.join(META, ORPHAN.sock + '.json.orphan'), JSON.stringify({ webuiSessionId: ORPHAN.id, host: 'h-paired', keeperSid: 'k9', mode: 'chat', backend: 'claude', name: 'on the paired machine', browserKey: ORPHAN.key, accountId: ORPHAN.pays, orphanedAt: 1793300009500 }));
   const active = new Map();
   const api = BR.create({ rootDir: d, PORT: 0, BUFFERS_DIR: BUF, META_DIR: META, SOCKETS_DIR: SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '',
     activeSessions: active, sessionCounterRef: { value: 0 }, attachToDtach: () => { }, setupSessionPty: () => { },

@@ -81,6 +81,8 @@ const BACK_REFUSALS = Object.freeze({
   relogin_back_used: i18nKey('“{name}” is in use by now: it is a default, a pool lists it, or it holds a long-lived token. The answer stays.'),
   relogin_back_named: TAKE_BACK_SURE.asks,
   relogin_back_moved: i18nKey('The sign-in on “{name}” is not shown to be the one you answered about, so the answer stays.'),
+  relogin_back_changed: i18nKey('What was answered on “{name}” is another answer by now. Read it again.'),
+  relogin_back_newer: i18nKey('“{name}” has been signed in again since, so the answer stays.'),
   relogin_back_failed: i18nKey('The sign-in could not be set aside again. Nothing was changed.'),
 });
 /** …and why an answer was not taken */

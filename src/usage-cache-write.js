@@ -130,6 +130,7 @@ function aheadOf(file) { const h = holderOf(file); return h ? h.ahead() : null; 
  *  the start, then hourly), a migration, and the stamp's writer — whose judgement is of the file. Throws as readCacheJson does.
  *  Another file beside them (`.slot-`, `.window-refused`) is never kept. */
 const KEPT_SIDE_RE = /^\.(?:window|apiwin|signin)-(?!refused)/;   // `signin` (.468): who the row's own sign-in is, src/relogin-known.js, asked at a person's «sign in again»
+const modeOfSide = (name) => (/^\.signin-/.test(String(name)) ? 0o600 : undefined);   // …and it names a person: its owner's alone to read, here and where the hub's writer lands it (src/usage-cache-folder.js hand)
 const _sideWhole = new Set();   // B-574d U2b: the folders whose window files were all read at the start: one that is not kept is not there
 const KEPT_SIDE_MAX = 8192;   // two small files an account: far past any roster; the oldest is dropped, and read again when asked
 const _keptSide = new Map();  // the file (resolved) → its text · null = not there
@@ -504,7 +505,7 @@ function atomicWrite(file, text, { replace = false, made = false } = {}) {
   const h = holderOf(file);
   if (h && h.writes) { noteWritten(file, text, { replace, held: true }); return; }   // B-574d U2b: the hub's landing is its store writer's, on its thread: the holder hands it over, and every hearer is told when the hub knows it
   if (h && h.elsewhere()) throw Object.assign(new Error('not the folder the hub read'), { code: 'EFOLDER' });
-  try { fs.writeFileSync(file + '.tmp', text); } catch (e) {
+  try { fs.writeFileSync(file + '.tmp', text, { mode: modeOfSide(path.basename(file)) || 0o666 }); } catch (e) {
     // THE FOLDER IS MADE WHERE A WRITE FINDS IT GONE (B-574d U2a, 主开发 r18497), not asked for before each: every call here is one the hub's loop waits for
     // …and never where the share it was on went away
     if (made || !e || e.code !== 'ENOENT' || (h && !h.mayMake())) throw e;
@@ -1205,6 +1206,6 @@ module.exports = {
   writeCacheObject, writeReading, writeSidecar, readSidecar, refusalWords,
   readingUnread, readingsWait, readingsWaiting, readReading, shownReading, UNREAD_READING, restartUnknowns, onUnreadLifted, onUnreadMarked, setAsideReading, unreadKeys, onStartedAgain, cacheFileName, // r3136: unknown, never «no reading»; after torn bytes, each fact until stated
   carryUnmeasuredLimits, retireUnnamedScopes, markPlanAbsent, windowChangeOf, onWindowChange, PASSIVE_WITNESSES, onReading, onVendorReset, noteVendorResets, noteDirectWrite, onLanesRead, lanesReadAt,
-  onWritten, noteWritten, heldBy, landHeld, handText, keepSidecars, isWindowFile: (n) => KEPT_SIDE_RE.test(String(n)), TORN_MARK,
+  onWritten, noteWritten, heldBy, landHeld, handText, keepSidecars, isWindowFile: (n) => KEPT_SIDE_RE.test(String(n)), modeOfSide, TORN_MARK,
   DERIVED_KEYS,
 };

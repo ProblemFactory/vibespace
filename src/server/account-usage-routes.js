@@ -56,7 +56,7 @@ const failAcct = (res, e) => (e && (e.code === 'accounts_unread' || e.code === '
 
 function create({ app, rootDir, HOST, CLAUDE_CMD, cliCmds = null, NODE_CMD,
   CLAUDE_SUBSCRIPTION_LOGIN_HELPER, activeSessions, auth, engine,
-  serverSetting, recordUsageAttribution, liveAccountIdSet, roadOf = null, serverNotice = () => 0, openPages = () => 0, broadcastActiveSessions = () => { }, broadcastAll = () => { },
+  serverSetting, recordUsageAttribution, liveAccountIdSet, roadOf = null, openRoads = null, serverNotice = () => 0, openPages = () => 0, broadcastActiveSessions = () => { }, broadcastAll = () => { },
   buildClaudeSubscriptionLoginCommand, getAccounts, getHosts, getMounts, getModels = () => ({}), refreshModels = () => { }, getIntegrations = () => null,
   getTelemetry, getUsageHistory, getLoginExpiryWatch, getCliCmds = () => null, harnessSetting = null }) {
   const { clearSealedOrders } = engine;
@@ -1157,17 +1157,20 @@ app.post('/api/accounts/:id/relogin-answer', (req, res) => asAct(res, function* 
 }));
 
 // …AND TAKEN BACK (2.369.468): the question stands again, its sign-in out of the row it went into (src/accounts.js takingBackRelogin says where that is refused). A pool that had put conversations on that
-// row decides for them at once, for a row that asks reads signed out: where it moves a running conversation and has somebody else for each. Else such a conversation would be left on a folder with no sign-in, so the
-// answer stays until it has ended
+// row decides for them at once, for a row that asks reads signed out: where it moves a running conversation and has somebody else for each (the engine's own verdict, asked with this member out). Else such a conversation
+// would be left on a folder with no sign-in, so the answer stays until it has ended. WHICH POOLS is asked by who LISTS the row, before the act: a pool «with» a member is one that may place on it, and a row that asks is in none
 app.post('/api/accounts/:id/relogin-back', (req, res) => asAct(res, function* () {
     if (isAgentBearer(req)) return res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' });
     const chooseLink = (poolId, from, sid) => (typeof engine.removalTargetFor === 'function' ? engine.removalTargetFor(poolId, from, sid) : null);
-    const runs = (from) => accounts.mayRunOn(from, { direct: liveAccountIdSet(), live: (k) => activeSessions.has(k), notBack: (k) => !!(roadOf && roadOf(k)), elsewhere: chooseLink });
-    const r = yield* accounts.takingBackRelogin(req.params.id, { runs, drop: (req.body && req.body.drop) || null, chooseLink,
+    const awaited = (acct) => { if (typeof openRoads !== 'function') return false; const o = openRoads(); return !o.done || o.accounts.has(acct); };   // started on that very account, and not brought back yet by a start (or nobody knows): it may run
+    const elsewhere = (poolId, from, sid) => (typeof engine.wouldCarry === 'function' ? engine.wouldCarry(poolId, from, sid) : null);
+    const runs = (from) => accounts.mayRunOn(from, { direct: liveAccountIdSet(), live: (k) => activeSessions.has(k), notBack: (k) => !!(roadOf && roadOf(k)), awaited, elsewhere });
+    const listing = accounts.poolsListing(req.params.id);
+    const r = yield* accounts.takingBackRelogin(req.params.id, { at: req.body && req.body.at, runs, drop: (req.body && req.body.drop) || null, chooseLink,
       chooseDefault: (poolId, from) => (typeof engine.decideDefaultTarget === 'function' ? engine.decideDefaultTarget(poolId, from) : null) || (typeof engine.fallbackDefaultTarget === 'function' ? engine.fallbackDefaultTarget(poolId, from) : null) });
     if (r.outcome === 'refused') return res.status(409).json({ success: false, ...r });
     lastLoginFingerprint.delete(req.params.id); lastWakeFingerprint.delete(req.params.id);   // the next answer is a sign-in landing anew, whatever it is
-    if (r.outcome === 'ask' && typeof engine.maybePoolAutoSwitchForPool === 'function') for (const p of accounts.poolsWithMember(req.params.id)) { try { engine.maybePoolAutoSwitchForPool(p && p.id ? p.id : p, { force: true }); } catch { } }
+    if (r.outcome === 'ask' && typeof engine.maybePoolAutoSwitchForPool === 'function') for (const p of listing) { try { engine.maybePoolAutoSwitchForPool(p, { force: true }); } catch { } }
     res.json({ success: true, ...r });
 }));
 

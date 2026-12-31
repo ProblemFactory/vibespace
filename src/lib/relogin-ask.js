@@ -26,7 +26,7 @@ export function reloginDoneHtml(a) {
   const d = a && !a.reloginAsk && a.reloginDone;
   if (!d) return '';
   stands(a);
-  return `<div class="acct-row-ask acct-relogin-done"><span class="acct-row-said">${say(doneWords(d))}</span><span class="acct-row-presses"><button type="button" class="agent-btn acct-row-press acct-relogin-back" data-relogin-back="${escHtml(a.id)}" title="${escHtml(backTitle(d))}">${escHtml(t(TAKE_BACK.label))}</button></span></div>`;
+  return `<div class="acct-row-ask acct-relogin-done"><span class="acct-row-said">${say(doneWords(d))}</span><span class="acct-row-presses"><button type="button" class="agent-btn acct-row-press acct-relogin-back" data-relogin-back="${escHtml(a.id)}" data-done="${escHtml(String(d.at || ''))}" title="${escHtml(backTitle(d))}">${escHtml(t(TAKE_BACK.label))}</button></span></div>`;
 }
 /** what «Take it back» does, said on it: after «another account» the row that was made goes */
 const backTitle = (d) => (d && d.into ? t(TAKE_BACK_MADE.title, { into: d.into.name }) : t(TAKE_BACK.title));
@@ -44,12 +44,13 @@ export const answerRelogin = (id, answer, { name = '', at = null } = {}) => once
   return !!(r && r.success);
 });
 /** the answer taken back: the row asks again, or says why it does not. A row that was made and bears what the person gave it goes only with the person's word (`drop`) */
-export const takeBackRelogin = (id, { name = '' } = {}) => once(id, async () => {
-  let r = await post(id, 'relogin-back');
+export const takeBackRelogin = (id, { name = '', at = null } = {}) => once(id, async () => {   // `at`: the answer the press stood on
+  const which = at ? { at: Number(at) } : {};
+  let r = await post(id, 'relogin-back', which);
   if (r && r.code === 'relogin_back_named' && r.into) {
     const into = r.into.name;
     if (!(await showConfirmDialog({ title: t(TAKE_BACK_SURE.title), message: t(TAKE_BACK_SURE.asks, { into }), confirmText: t(TAKE_BACK_SURE.yes), danger: true }))) return false;
-    r = await post(id, 'relogin-back', { drop: r.into.id });
+    r = await post(id, 'relogin-back', { ...which, drop: r.into.id });
   }
   if (r && r.success && r.outcome === 'ask') { if (r.gone) showToast(t(TAKE_BACK_MADE.done, { into: r.gone })); return true; }   // the question stands on the row again: that is the answer
   const why = r && BACK_REFUSALS[r.code], what = r?.into?.name || r?.keptName || name;
@@ -59,13 +60,13 @@ export const takeBackRelogin = (id, { name = '' } = {}) => once(id, async () => 
 /** the row's ⋯ menu while it asks: the same two answers first; while it says what was answered: the way back */
 export function reloginMenuItems(a, refresh) {
   if (a && a.reloginAsk) return ANSWERS.map((p) => ({ label: t(p.label), title: t(p.title), action: () => answerRelogin(a.id, p.answer, { name: a.name, at: a.reloginAsk.at }).then(() => refresh?.()) }));
-  return a && a.reloginDone ? [{ label: t('Take back the last answer'), title: backTitle(a.reloginDone), action: () => takeBackRelogin(a.id, { name: a.name }).then(() => refresh?.()) }] : [];
+  return a && a.reloginDone ? [{ label: t('Take back the last answer'), title: backTitle(a.reloginDone), action: () => takeBackRelogin(a.id, { name: a.name, at: a.reloginDone.at }).then(() => refresh?.()) }] : [];
 }
 /** a click inside a row: true when it was one of these presses */
 export function reloginPress(e, a, refresh) {
   const answer = e.target.closest?.('[data-relogin-answer]'), back = e.target.closest?.('[data-relogin-back]');
   if ((answer || back) && !settled(a && (a.reloginAsk || a.reloginDone) ? blockOf(a) : null)) return true;
   if (answer) { answerRelogin(answer.dataset.reloginAsk || a?.id, answer.dataset.reloginAnswer, { name: a?.name || '', at: answer.dataset.asked }).then(() => refresh?.()); return true; }
-  if (back) { takeBackRelogin(back.dataset.reloginBack || a?.id, { name: a?.name || '' }).then(() => refresh?.()); return true; }
+  if (back) { takeBackRelogin(back.dataset.reloginBack || a?.id, { name: a?.name || '', at: back.dataset.done }).then(() => refresh?.()); return true; }
   return false;
 }

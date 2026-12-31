@@ -32,16 +32,22 @@
  *      row does not name ⇒ unproven — r1477 [1]'s weighing: a false merge moves the owner's money, a missed one costs one turn
  *   5. anything else — an organisation alone (two seats of one Team look exactly like this), or nothing ⇒ unproven: never merged
  *
- * beforeAfterVerdict({ before, after, word, lost, known }) → 'same' | 'different' | 'ask' — A DOOR THAT COMPARES ONE ROW BEFORE AND AFTER
+ * beforeAfterVerdict({ before, after, word, lost, known, not }) → 'same' | 'different' | 'ask' — A DOOR THAT COMPARES ONE ROW BEFORE AND AFTER
  * a sign-in into its folder (the relogin's resolve, identity unit 3 — 主开发 r2533 / r2536). `before` / `after` are records (or null),
  * `word` the row's own word (its typed address, or a name that is an address), `lost` = the kept BEFORE is gone (a restart, its time):
  *   R1  NOTHING TO DISAGREE WITH ⇒ same (in place, nothing asked): AFTER names nothing read (no seat, no address), or BEFORE names
- *       nothing and the row has no word — a first sign-in is what names a row
+ *       nothing, the row has no word and nobody knows whose it is (R4) — a first sign-in is what names a row
  *   R2  BEFORE names something read ⇒ sameAccount: same ⇒ same; different ⇒ different (moved / a new row); unproven ⇒ ask (read
  *       facts that do not decide) — unless `known`, the same BEFORE completed by what was proved of the row's own sign-in, says same (completedBefore)
  *   R3  A WORD CHECKS A READ: BEFORE's only fact is the row's word ⇒ equal to AFTER's read address (case-folded) ⇒ same; else ⇒ ask —
- *       never a split on a word alone (a word can be a typo)
- *   a LOST before with no word ⇒ ask (the row says the sign-in finished across a restart): unknown is not nothing
+ *       never a split on a word alone (a word can be a typo) — and never same where `known` says another account (one address, two organisations)
+ *   R4  BEFORE names nothing AND THE HUB KNOWS WHOSE ROW IT IS (`known`, rememberedBefore below) ⇒ sameAccount(known, AFTER) same ⇒ same;
+ *       else ask, never a split. The row whose new sign-in was moved out to its own row is the likeliest one: it stays signed out, the
+ *       person presses again, and the browser is still on the other account
+ *   R5  …OR WHOSE IT IS NOT: BEFORE names nothing, and AFTER is the account that the person answered «another account» about on this row
+ *       (`not`, the record of the row that was made for it) ⇒ ask, whatever R1 or R3 would say
+ *   a LOST before with no word ⇒ ask (the row says the sign-in finished across a restart): unknown is not nothing. There `known` only
+ *       gainsays (R3): the config beside a sign-in that no press vouches for may be the row's old one, and would always say «same»
  *
  * completedBefore({ before, own, login, folder, token, pressedAt }) → { record, why } — WHAT IS KNOWN IS USED (2.369.468): a person was
  * asked «is the new sign-in the same account as this row?» while the hub knew the address AND the organisation of both. Where the folder's
@@ -61,15 +67,21 @@
  *   K3 'late'          its time is not known, or not before the press
  *   K4 'token'         the folder held a long-lived token: its figures are that token's account's, whoever that is
  *   K5 'word'          the person's typed address and the folder's differ (`conflict`): only the person ends that
- *   K6 'no-address'    BEFORE names no address (nothing to check it by), or it is LOST: R1 and R3 stand
+ *   K6 'no-address'    BEFORE names no address (nothing to check it by), or it is LOST: R1, R3 and R4 stand
  *   K7 'address'       the folder names another address
  *   K8 'organisation'  the folder names another organisation, tied or not … 'person' … or another person in that organisation
  *   K9 null            the record: the folder's address with the organisation that was proved, and the person where either names one
  * (Until its second round this table heard the row's usage READING, its `orgEmail` / `orgUuid`, and asked who else COULD have lent it those:
  * a stranger's sign-in that nobody had judged, a lender gone since, a row folded before the update each went through, without a question.
  * A reading does not say whose sign-in its names are; what is proved is kept with the sign-in it was proved of.)
- * beforeAfterVerdict takes that record as `known`, asks it ONLY where R2 is «unproven», and hears ONLY its «same»: it never splits a row
+ * beforeAfterVerdict takes that record as `known`, asks it where R2 is «unproven», and hears ONLY its «same»: it never splits a row
  * (its «different» asks: a new row is the person's to make)
+ *
+ * rememberedBefore({ harness, known, login, word }) → { record, why } — THE FOLDER NAMES NOBODY, AND THE HUB KNOWS WHOSE ROW IT IS (R4's
+ * `known`): what is known of the sign-in the row's tie names, proved or kept as that sign-in left the row (src/relogin-known.js knownOf).
+ * An address alone is enough here, for it decides nothing by itself: another address asks, and the same one with no organisation asks
+ *   E1 'nothing'   nothing is known, or it names no address      E2 'sign-in'  it is of another sign-in than the row's tie names
+ *   E3 'word'      the person's word on the row says another address: only the person's word stands (R3)      E4 null  the record
  */
 const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const addressOf = (v) => { const s = str(v); return s ? s.toLowerCase() : null; };
@@ -120,13 +132,23 @@ function completedBefore({ before = null, own = null, login = null, folder = nul
   return { record: { ...before, org, seat: seat || there }, why: null };
 }
 
-function beforeAfterVerdict({ before = null, after = null, word = null, lost = false, known = null } = {}) {
+function rememberedBefore({ harness = null, known = null, login = null, word = null } = {}) {
+  const k = known && typeof known === 'object' ? known : {}, address = addressOf(k.email), org = str(k.orgId), w = addressOf(word);
+  if (!address) return { record: null, why: 'nothing' };
+  if (!Number.isFinite(login) || k.login !== login) return { record: null, why: 'sign-in' };
+  if (w && w !== address) return { record: null, why: 'word' };
+  return { record: { harness: str(harness), seat: org ? str(k.seat) : null, address, org, conflict: false }, why: null };
+}
+
+function beforeAfterVerdict({ before = null, after = null, word = null, lost = false, known = null, not = null } = {}) {
   const readNames = (r) => !!(r && typeof r === 'object' && (r.seat || r.address));
   if (!readNames(after)) return 'same';
   if (readNames(before)) { const v = sameAccount(before, after); return v !== 'unproven' ? v : known && !lost && sameAccount(known, after) === 'same' ? 'same' : 'ask'; }
-  const w = addressOf(word);
-  if (w) return after.address && w === after.address ? 'same' : 'ask';
+  if (not && sameAccount(not, after) === 'same') return 'ask';
+  const w = addressOf(word), k = known ? sameAccount(known, after) : null;
+  if (w) return after.address && w === after.address && k !== 'different' ? 'same' : 'ask';
+  if (k) return k === 'same' && !lost ? 'same' : 'ask';
   return lost ? 'ask' : 'same';
 }
 
-module.exports = { identityRecordOf, sameAccount, completedBefore, beforeAfterVerdict };
+module.exports = { identityRecordOf, sameAccount, completedBefore, rememberedBefore, beforeAfterVerdict };

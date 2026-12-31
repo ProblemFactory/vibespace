@@ -13963,12 +13963,13 @@ function holdRemoved(poolId, sid, s, fromId, d, now = Date.now(), why = 'removed
  *  on `fromId`, judged WITH the membership fact — the one decision the removal
  *  paths share (the store's default re-point asks it through updatePool's
  *  chooser, memberRemoved for every linked conversation). */
-function removalVerdict(poolId, fromId, session = null, sid = null, now = Date.now(), roster = null) {
+function removalVerdict(poolId, fromId, session = null, sid = null, now = Date.now(), roster = null, { out = false } = {}) {   // `out` (.468): the member is still listed, and is asked about as one that has left (wouldCarry)
   const a = accounts.get(poolId);
   // `hot` sets the bars the verdict NAMES; never `proactive` — a removed member is a
   // hard wall, so the move is the exhausted branch's and no voluntary tier runs here
   const hot = !!a?.hot && capsOf(a?.backend).hotSwitch === 'verified';
-  const members = othersFirst(switchCandidates(poolId));   // row B-8764
+  const members = othersFirst(switchCandidates(poolId)).filter((m) => !out || m.id !== fromId);   // row B-8764
+  const membership = out ? (poolMembershipOf(poolId) || []).filter((x) => x !== fromId) : poolMembershipOf(poolId);
   const base = poolReadCache(poolId);
   const fam = session ? projectionFamilyFor(session, sessionModelFor(session)) : null;
   const readCache = (id) => projectCacheForFamily(base(id), fam);
@@ -13978,11 +13979,11 @@ function removalVerdict(poolId, fromId, session = null, sid = null, now = Date.n
   // provider is the per-session pass's cold move (or the owner's card) at its next tick
   const pinRec = session ? poolPinOf(session, poolId) : null;
   if (pinRec) {
-    const dp = decidePinnedPlacement({ explicit: true, pin: pinRec.memberId, currentId: fromId, members, readCache, nowSec: nowSecOf(now), proactive: false, hot, ...providerIn(a, session), crossProvider: 'never', pessimism: darkTaintedAccounts(now), exclude: sid ? [...sessionWalledMembers(sid, now)] : null, readLogin: poolReadLogin(), priority: poolPriorityOf(a), reserveFloorPct: reserveFloorPct(), overageIds: overageMemberIds(members), creditsIds: creditsMemberIds(members), payingIds: overageInUseIds(members), membership: poolMembershipOf(poolId) });
+    const dp = decidePinnedPlacement({ explicit: true, pin: pinRec.memberId, currentId: fromId, members, readCache, nowSec: nowSecOf(now), proactive: false, hot, ...providerIn(a, session), crossProvider: 'never', pessimism: darkTaintedAccounts(now), exclude: sid ? [...sessionWalledMembers(sid, now)] : null, readLogin: poolReadLogin(), priority: poolPriorityOf(a), reserveFloorPct: reserveFloorPct(), overageIds: overageMemberIds(members), creditsIds: creditsMemberIds(members), payingIds: overageInUseIds(members), membership });
     if (dp && dp.reason === 'pin' && dp.to && !dp.cross) return dp; // (q-053 P0b) never a pin on another provider here: this re-point is hot
     if (dp && dp.reason === 'pin-exhausted') return { ...dp, reason: dp.autoReason };
   }
-  return decidePoolSwitch({ currentId: fromId, members, readCache, nowSec: nowSecOf(now), proactive: false, hot, ...providerIn(a, session), crossProvider: 'never', pessimism: darkTaintedAccounts(now), exclude: sid ? [...sessionWalledMembers(sid, now)] : null, readLogin: poolReadLogin(), priority: poolPriorityOf(a), reserveFloorPct: reserveFloorPct(), overageIds: overageMemberIds(members), creditsIds: creditsMemberIds(members), payingIds: overageInUseIds(members), membership: poolMembershipOf(poolId), explain: true, roster: roster || evaluationRoster(poolId) }); // R2: every listed member named when blocked (read only then, once — per sweep, r3)
+  return decidePoolSwitch({ currentId: fromId, members, readCache, nowSec: nowSecOf(now), proactive: false, hot, ...providerIn(a, session), crossProvider: 'never', pessimism: darkTaintedAccounts(now), exclude: sid ? [...sessionWalledMembers(sid, now)] : null, readLogin: poolReadLogin(), priority: poolPriorityOf(a), reserveFloorPct: reserveFloorPct(), overageIds: overageMemberIds(members), creditsIds: creditsMemberIds(members), payingIds: overageInUseIds(members), membership, explain: true, roster: roster || evaluationRoster(poolId) }); // R2: every listed member named when blocked (read only then, once — per sweep, r3)
 }
 /** Where the pool DEFAULT goes when the member it sits on left the pool — a
  *  DECISION (never the first member in the list). null = nobody can take it. */
@@ -13994,6 +13995,17 @@ function decideDefaultTarget(poolId, fromId) {
  *  walls). null = nobody can take it — the store then falls back to the pool default. */
 function removalTargetFor(poolId, fromId, sid) {
   try { const s = sid ? activeSessions.get(sid) : null; const d = removalVerdict(poolId, fromId, s || null, s ? sid : null); return d && d.to ? d.to : null; } catch (e) { console.warn('[pool] link re-decide failed:', e.message); return null; }
+}
+/** WHERE A RUNNING CONVERSATION WOULD BE CARRIED, WERE THIS MEMBER OUT (.468: a person takes an answer about its sign-in back, and a row that asks reads signed out). `removalTargetFor` answers for a member that
+ *  has left the pool already: asked about one that is listed and has quota, it says «stay», so beside a healthy pool the way back was always refused. null = the pool's next pass would leave the conversation where it is:
+ *  nobody can take it, or the pass does not move it at all (the pool moves nothing by itself, a reset mark's proof stands on it, it follows the default) */
+function wouldCarry(poolId, fromId, sid, now = Date.now()) {
+  try {
+    const a = accounts.get(poolId), s = sid ? activeSessions.get(sid) : null;
+    if (!s || s.host || !a || a.type !== 'pooled' || !a.auto || !a.hot || capsOf(a.backend).hotSwitch !== 'verified' || memberBoundPool(a) || markProofHeld(sid) || !hasOwnPoolLink(poolId, sid)) return null;
+    const d = removalVerdict(poolId, fromId, s, sid, now, null, { out: true });
+    return d && d.to && !d.cross ? d.to : null;
+  } catch (e) { console.warn('[pool] where a conversation would go was not decided:', (e && (e.code || e.name)) || 'error'); return null; }
 }
 /** …and when NOBODY can take it over (decideDefaultTarget answered null): the default still has to name a
  *  member the pool LISTS — it is where a NEW conversation starts, and a new conversation never starts on a
@@ -14978,7 +14990,7 @@ function maybeStopOnFallback(session, id, from, to) {
     setConversationPoolMark, // B-4373 unit B: the pool mark's own person-only road (its home: src/server/pool-marks.js)
     gatherPlan, // "Move every conversation here now", judged per conversation before anything moves (verify r1)
     pinAllPlan, pinAll, clearPinsTo, // B-2083 unit B: the member row's one press (a pin per conversation through the one writer)
-    memberRemoved, decideDefaultTarget, fallbackDefaultTarget, removalTargetFor, sweepNonMemberLinks, holdRemoved, _removedHoldOwed, // THE REMOVED-MEMBER WALL (2026-09-28): the one entry point, the default's decision (updatePool's chooser), the stale-link sweep every pool tick runs first
+    memberRemoved, decideDefaultTarget, fallbackDefaultTarget, removalTargetFor, wouldCarry, sweepNonMemberLinks, holdRemoved, _removedHoldOwed, // THE REMOVED-MEMBER WALL (2026-09-28): the one entry point, the default's decision (updatePool's chooser), the stale-link sweep every pool tick runs first
     memberServeLapsed, noteMemberServeFailure, // a LAPSED subscription (2026-10-08): the auto-cli loop's pacing + the probe's answer
     onMemberReadingFresh, claimPressTest, markTryRowFor, markTryWithdrawn, markTryRecover, markTryRecoverOnRoads, markTryHeldEnd, MARK_TRY_ROAD_MS, onMemberLoginSuccess, readingForeignForWake, memberPoolsOf, autoCliReady, lastMemberReadAt, projectionRereadFor, projectionBillingIndex, // THE NEW-MEMBER WAKE (2026-09-08): the one edge every producer of a fresh reading takes, its login half, and the two facts the auto-cli loop asks before it spends a spawn
     _memberWakeAt, _loginReadAt, MEMBER_WAKE_FLOOR_MS, MEMBER_READING_FRESH_MS, LOGIN_READ_FLOOR_MS, // the wake's floors are WALL-CLOCK: a suite winds them back instead of sleeping through them (same seam as _poolAutoLast)

@@ -173,7 +173,7 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   const another = (n, landing = true) => RR.dropRun([fileOf(n)], { read: landing });
   function hand(n) {
     if (!W) return; const at = fileOf(n); another(n, false);
-    W.dirty(at, { name: 'usage-readings.write', debounceMs: 0, makeDir: folder === null, onWritten: (good, e) => landed(n, good, e),
+    W.dirty(at, { name: 'usage-readings.write', debounceMs: 0, mode: usageWrite.modeOfSide(n), makeDir: folder === null, onWritten: (good, e) => landed(n, good, e),
       produce: (o) => { const w = owing.get(n); if (!w) return null; if (skipped.has(n) && !(o && o.sync && isReading(n))) return o && o.sync ? null : LATER; w.out = w.text; return w.text; },   // a file that cannot be read waits for a pass that can; a stop waits for none: it tries, and the thread's look goes over nothing it cannot read
       ...(isReading(n) ? { look: { was: () => diskOf(n), found: (f) => foundAt(n, f), aside: usageWrite.TORN_MARK } } : {}) });
   }
