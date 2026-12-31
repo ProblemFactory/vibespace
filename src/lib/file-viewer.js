@@ -49,7 +49,7 @@ class FileViewer {
     // opened from a DERIVED temp file (archive entry) records the recipe so a
     // replay can re-derive it when the temp file is gone (docs/design-
     // dynamic-desktop.md §4b — the zip-PDF case).
-    const openSpec = { action: 'openFile', path: filePath, name: fileName, ...(host ? { host } : {}), ...(opts.via ? { via: opts.via } : {}) };
+    const openSpec = { action: 'openFile', path: filePath, name: fileName, ...(host ? { host } : {}), ...(opts.via ? { via: opts.via } : {}), ...(opts.hex ? { hex: true } : {}) };   // row B-7d58: «Open as Hex» is part of what was opened, or the window comes back as a text
     // Remote files show a "<host>: " title prefix so it's clear they're not
     // local. open() is async — resolve the real host NAME (not the raw id).
     if (host) { try { await app._ensureHostNames?.(); } catch {} }
@@ -1014,7 +1014,7 @@ export { FileViewer };
 registerWindowType({
   type: 'viewer', label: 'File viewer',
   icon: svgIcon16('<path d="M4 1h6l4 4v9H4V1z"/><path d="M10 1v4h4"/>'),
-  action: 'openFile', replay: (app, spec, { syncId } = {}) => (spec.rawUrl ? app.openFile({ rawUrl: spec.rawUrl, fileName: spec.name, title: spec.title, mime: spec.mime, syncId }) : app.openFile(spec.path, spec.name, { syncId, host: spec.host })),
+  action: 'openFile', replay: (app, spec, { syncId } = {}) => (spec.rawUrl ? app.openFile({ rawUrl: spec.rawUrl, fileName: spec.name, title: spec.title, mime: spec.mime, syncId }) : app.openFile(spec.path, spec.name, { syncId, host: spec.host, ...(spec.hex ? { hex: true } : {}) })),
   ...LAYOUT_ROWS.viewer,   // B-cfe6: its layout rows (src/lib/window-layout-rows.js)
 });
 // lane chat-mermaid: 「放大」's window — a `viewer` over a diagram's source (openSpec {action:'openDiagram', code, title})

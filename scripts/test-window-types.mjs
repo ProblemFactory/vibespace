@@ -528,6 +528,12 @@ console.log('the layout rows of a window kind (B-cfe6)');
   const v1 = LAYOUT_ROWS.viewer.restore(vApp, { type: 'viewer', filePath: '/d/e.txt', winId: 'r7' }), v2 = LAYOUT_ROWS['hex-viewer'].restore(vApp, { type: 'hex-viewer', filePath: '/d/f.bin', fileName: 'f.bin', winId: 'r8' });
   ok(v1 === true && v2 === true && vOpen.length === 2 && vOpen[0][1] === 'e.txt' && vOpen[0][2].syncId === 'r7' && vOpen[0][2].hex === false && vOpen[1][2].hex === true && vOpen[1][2].syncId === 'r8',
     'the viewer and hex viewer rows reopen through openFile under the row\'s id', JSON.stringify(vOpen.map((x) => [x[0], x[1], x[2]])));
+  { // row B-7d58: a text opened as bytes is laid again as bytes by its recipe alone (a desktop's first visit): the recipe that the viewer writes, through the replay it registers, both as they ship
+    const FV = read('src/lib/file-viewer.js'), lit = /\n    const openSpec = (\{ action: 'openFile', path: filePath, .*\});/.exec(FV)?.[1] || 'null', rep = /\n  action: 'openFile', replay: (\(app, spec.*\)),\n/.exec(FV)?.[1] || 'null';
+    const again = (L, R, opts) => { const spec = new Function('filePath', 'fileName', 'host', 'opts', `return (${L});`)('/d/notes.txt', 'notes.txt', '', opts), out = []; new Function(`return (${R});`)()({ openFile: (p, n, o) => out.push([p, n, !!o.hex, o.syncId]) }, spec, { syncId: 'w-1' }); return JSON.stringify(out); };
+    const cut = (x) => x.replace(/, \.\.\.\((?:opts|spec)\.hex \? \{ hex: true \} : \{\}\)/, ''), hex = again(lit, rep, { hex: true }), text = again(lit, rep, {}), red = [again(cut(lit), rep, { hex: true }), again(lit, cut(rep), { hex: true })];
+    ok(hex === '[["/d/notes.txt","notes.txt",true,"w-1"]]' && text === '[["/d/notes.txt","notes.txt",false,"w-1"]]' && red.every((r) => r === text), 'a file opened as bytes comes back as bytes, one opened as a text as a text; RED (either half left out): it comes back as a text', JSON.stringify({ hex, text, red }));
+  }
   // r6396 (1): A LEG A KIND — each capture row against the release's own saved shape (the keys, their order, a missing name dropped)
   const RELEASE_SHAPE = [
     ['files', { _explorerPath: '/x/a', _explorerHost: 'h1' }, '{"explorerPath":"/x/a","explorerHost":"h1"}'], ['files', { _explorerPath: '/x/a' }, '{"explorerPath":"/x/a"}'], ['files', {}, 'null'],
