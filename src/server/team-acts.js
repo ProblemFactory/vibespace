@@ -210,7 +210,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     w = allowed(caller, 'open', { T: w.T }); if (!w.ok) return w; const bounds = await boundsFor(w); w = allowed(caller, 'open', { T: w.T }); if (!w.ok) return w;
     if (!account && (agentFacts(program) || G).accountId !== G.accountId) return no('not_ready', 'the account that the settings give was changed at this moment: nothing was opened, ask again');
     const runsOn = model || G.model || null, v = OPENING.opening({ limits: w.team.limits, agent: program, model: runsOn, effort, account: { named: !!account, type: paid, pool: !!G.isPool && G.isPool(account || G.accountId) }, members: taken(w), rows: G.rows, takes: G.takesOf(runsOn), fixed: G.fixedOf(runsOn) });
-    if (!v.ok) return v;
+    if (!v.ok) return OPENING.withDoor(v, w.T, program);   // (…with the address of the setting that said no)
     const c = CEILING.ceiling({ agent: program, want: mode, bounds, alone: w.team.limits.alone, fence: fenced }); if (!c.ok) return c;
     // …the person is asked last, for what no other limit stands against, and for both at once. (Where another one leads by now the folder of the one before is nobody's leave)
     const by = { key: w.me, name: nameNow(w.me) }, asked = [OPENING.folderFits({ cwd: real, home: sameConversation(w.team.lead, led) ? homeReal : null, allowed: w.team.folders, free: !!bounds && bounds.every((s) => s.free.includes('all')) }) ? null : ask({ T: w.T, team: w.raw.title, by, what: 'folder', folder: real }), settled(w.T, program, found, by)].filter(Boolean);
@@ -288,7 +288,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     const locked = () => (!model || hit.s._modelLocked !== true ? null : no('set_by_person', `the person locked the model of ${called(key)} in its window${hit.s._lockedModel ? ` (${belt(hit.s._lockedModel, 80)})` : ''}, and that stands: ask the person`)); const lock = locked(); if (lock) return part(lock);
     const F = model || effort ? agentFacts(agent) : null, runsOn = F && (model || modelOf(hit.s)), takes = F && F.takesOf(runsOn), fixed = F && F.fixedOf(runsOn), asked = F && (effort || hit.s._effort || null);
     const fits = () => (!F ? { ok: true } : model ? OPENING.opening({ limits: w.team.limits, agent, model, effort: asked, rows: F.rows, takes, fixed }) : OPENING.effortFits(TR.agentLimits(w.team.limits, agent), agent, asked, { takes, fixed }));
-    let v = fits(); if (!v.ok) return v; const again = () => { w = still(); if (!w.ok) return w; v = fits(); return v.ok ? locked() : v; };   // (…and the person may have locked it since)
+    let v = fits(); if (!v.ok) return OPENING.withDoor(v, w.T, agent); const again = () => { w = still(); if (!w.ok) return w; v = fits(); return v.ok ? locked() : v; };   // (…and the person may have locked it since)
     // …it may have waited behind a message, and its lead may do less by then, or the person picked one there
     const holds = async () => { const n = still(); if (!n.ok) return n; const b = await boundsFor(n), m = still(); if (!m.ok) return m; const x = CEILING.ceiling({ agent, want: mode, bounds: b, alone: m.team.limits.alone, fence: fenced }); return byPerson() || (!x.ok ? x : x.mode !== c.mode ? no('mode_moved', 'it would run in another permission mode than when this was asked for: ask again') : null); };
     if (material) did.context = tells.choose(w, key, material);
@@ -412,7 +412,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   // ── A MEMBER IS STARTED AND NOBODY PRESSED ──
   /** …may it come back, and in which mode. `cwd`: its folder; `by`: who asked, else whoever leads is told; `askedBy`: who of the team wrote the message that wakes it; `pressed`: the person starts it from its own window and sees what it does, so nothing is asked of its folder */
   async function started(key, { cwd = null, by = null, askedBy = [], pressed = false, ...o }) {
-    const { T } = o, asked = by ? [by] : askedBy, led = pressed || o.hostId ? null : tasks().ledOf(T), agent = agentOf(key); if (led && !TR.agentLimits(led.limits, agent).on) return no('agent_off', `the person does not allow ${agent} in this team any more: only the person starts that member`);
+    const { T } = o, asked = by ? [by] : askedBy, led = pressed || o.hostId ? null : tasks().ledOf(T), agent = agentOf(key); if (led && !TR.agentLimits(led.limits, agent).on) return ((r) => (by ? OPENING.withDoor(r, T, agent) : r))(no('agent_off', `the person does not allow ${agent} in this team any more: only the person starts that member`));
     const found = led && cwd ? await brings(T, agent, cwd, led.lead ? await stepsNow(led.lead).catch(() => null) : null) : null;
     const r = await comesBackIn(key, { ...o, asked, verb: !!by }); if (!r.ok || !found) return r; const who = by || tasks().ledOf(T).lead || key; return settled(T, agent, found, { key: who, name: nameNow(who) }) || r;
   }

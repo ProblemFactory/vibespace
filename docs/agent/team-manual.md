@@ -364,6 +364,8 @@ account. A refusal says what is open instead:
 | `bad_cwd` | name the folder by its full path, one that begins with `/` |
 
 You cannot change these limits, and there is no need to work around one: tell the person what you need and why.
+The refusal ends with an address (`vibespace://team/<id>:settings.<which>`). Write it as a link, `[the setting](vibespace://team/…)`:
+a press on it opens the team's settings at that very choice. The person decides; nothing is changed by the press.
 
 ## Its other messages
 

@@ -33,10 +33,10 @@ export function pressOwnCard(href, at = {}) {
 }
 export function internalLinkMenu(kind, ref, at = {}, flash = null) { try { if (door && door.menu) door.menu(kind, ref, at, flash); } catch (e) { console.warn('[internal-link] menu failed:', e); } }
 
-const ICON = { conversation: () => UI_ICONS.chat, desktop: () => UI_ICONS.monitor };
-const TITLE = { conversation: () => t('Go to this conversation'), desktop: () => t('Go to this desktop') };
-const UNKNOWN = { conversation: () => t('unknown conversation'), desktop: () => t('unknown desktop') };
-const WHAT = { conversation: () => t('conversation'), desktop: () => t('Desktop') };   // a bare link to a target the page has not read yet: what it is, never its address
+const ICON = { conversation: () => UI_ICONS.chat, desktop: () => UI_ICONS.monitor, team: () => UI_ICONS.users };
+const TITLE = { conversation: () => t('Go to this conversation'), desktop: () => t('Go to this desktop'), team: () => t('Open the team') };
+const UNKNOWN = { conversation: () => t('unknown conversation'), desktop: () => t('unknown desktop'), team: () => t('unknown team') };
+const WHAT = { conversation: () => t('conversation'), desktop: () => t('Desktop'), team: () => t('Team') };   // a bare link to a target the page has not read yet: what it is, never its address
 const textOf = (html) => String(html || '').replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 
 /** THE DRAWING of a conversation / desktop link. `innerHtml` = the label as the surface already escaped it; `cls` + `attrs` = the
@@ -54,12 +54,12 @@ export function vsLinkHtml(kind, ref, innerHtml, { cls, attrs = '', target = lin
   return `<span class="${cls}"${attrs} title="${escHtml(TITLE[kind]())}">${icon}${innerHtml}${named}</span>`;
 }
 
-/** A right-click / long-press on a For-you link of the scheme (`.fy-link[data-fy=conversation|desktop|setting]`) → «Go» · «Copy link»;
+/** A right-click / long-press on a For-you link of the scheme (`.fy-link[data-fy=conversation|desktop|team|setting]`) → «Go» · «Copy link»;
  *  true = handled (the row's own menu steps aside). */
 export function fyLinkMenu(e) {
   const fy = e && e.target && typeof e.target.closest === 'function' ? e.target.closest('.fy-link[data-ref]') : null;
   const kind = fy && fy.dataset ? fy.dataset.fy : '';
-  if (kind !== 'conversation' && kind !== 'desktop' && kind !== 'setting') return false;
+  if (kind !== 'conversation' && kind !== 'desktop' && kind !== 'team' && kind !== 'setting') return false;
   e.preventDefault(); e.stopPropagation();
   internalLinkMenu(kind, fy.dataset.ref, { x: e.clientX, y: e.clientY });
   return true;

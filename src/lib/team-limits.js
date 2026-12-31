@@ -6,6 +6,7 @@ import { t, tc } from './i18n.js';
 import { uiName } from './team-words.js';
 import { MOST, mostFrom, modelChoices, modelName, sumOf } from './team-model.js';
 
+const HERE_MS = 2400;
 const names = (l) => l.join(t(', '));
 /** a number of members that cannot be one */
 export const mostWords = () => t('At most how many members: a whole number from {least} to {most}', MOST);
@@ -66,7 +67,9 @@ export function limitsEditor({ form, agents, modelsOf, accountOf = () => undefin
     e.preventDefault(); changed();
   });
   draw();
+  /** THE ONE CHOICE THAT A LINK NAMED (`most`, `alone`, a program), marked for a moment → its element, or null; who asked brings it into view */
+  function mark(row) { const b = row === 'most' || row === 'alone' ? el.querySelector(`[data-${row}]`).closest('.ns-row') : box(row); if (!b) return null; b.classList.remove('team-lim-here'); void b.offsetWidth; b.classList.add('team-lim-here'); setTimeout(() => b.classList.remove('team-lim-here'), HERE_MS); return b; }
   /** is a number being written there: nothing is drawn over it, and what changed meanwhile comes as the hand leaves the box */
   const typing = () => { const b = el.querySelector('[data-most]'); return !!b && document.activeElement === b && b.value !== String(f.most); };
-  return { el, draw, typing, notes, most: () => most, set(next) { f = next; most = String(f.most); draw(); } };
+  return { el, draw, typing, notes, mark, most: () => most, set(next) { f = next; most = String(f.most); draw(); } };
 }

@@ -44,5 +44,5 @@ export function settingLinkOf(target) {
 export function vsLinkOf(target) {
   if (!target || typeof target.closest !== 'function') return null;
   const link = target.closest('.chat-vs-link[data-vs-ref]');
-  return link && link.dataset && (link.dataset.vsKind === 'conversation' || link.dataset.vsKind === 'desktop') && link.dataset.vsRef ? link : null;
+  return link && link.dataset && (link.dataset.vsKind === 'conversation' || link.dataset.vsKind === 'desktop' || link.dataset.vsKind === 'team') && link.dataset.vsRef ? link : null;
 }

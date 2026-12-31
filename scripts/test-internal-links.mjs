@@ -46,7 +46,10 @@ console.log('① THE GRAMMAR (src/internal-link.js, PURE): two new targets and t
     ['vibespace://conversation/Claude:abc', [], 'a backend in capitals is no key (the sidebar\'s keys are lower-case)'],
     ['vibespace://desktop/-x', [], 'a desktop id that starts with a dash is no door'],
     [`${D}?name=x`, [`desktop|${DESK}|${D}`], 'NO VALUE PART — `?…` stays words outside the link'],
-    ['vibespace://window/w1 vibespace://foo', [], 'no third target: a target word not in the table is no door'],
+    ['give it to them: vibespace://team/T-261231-crew-86bed6a8:settings.most.', ['team|T-261231-crew-86bed6a8:settings.most|vibespace://team/T-261231-crew-86bed6a8:settings.most'], 'a team, at one of its settings; the full stop stays outside'],
+    ['vibespace://team/T-1 vibespace://team/T-1:members vibespace://team/T-1:settings.codex', ['team|T-1|vibespace://team/T-1', 'team|T-1:members|vibespace://team/T-1:members', 'team|T-1:settings.codex|vibespace://team/T-1:settings.codex'], 'a team, a part of its window, a program of its settings'],
+    ['vibespace://team/x vibespace://team/T-1:secrets vibespace://team/T-1:members.most', [], 'no group, no part of its window, no such setting: no door'],
+    ['vibespace://window/w1 vibespace://foo', [], 'no other target: a target word not in the table is no door'],
     [`vibespace://settings/${SETK}.`, [`setting|${SETK}|vibespace://settings/${SETK}`], 'the settings row: a known key (the longest, cut back at a dot)'],   // stale-pins: kept — the scheme's link text as this suite's input — src/setting-links.js was created and folded into src/internal-link.js inside this range; not a pin
     ['vibespace://settings/spend.nope', [], 'the settings row: an unknown key is words'],
     ['conversation://0e0e0e0e-1111-4222-8333-444455556666', [], 'the vendor\'s own conversation:// is another scheme — untouched'],
@@ -78,7 +81,7 @@ console.log('② THE TABLE OF PRESSES (PURE pressPlan): a press only navigates')
     [{}, 'unknown', 'a key the page has no row for'],
   ];
   for (const [f, want, name] of T) ok(P(f) === want, `conversation: ${name}`, P(f));
-  ok(L.pressPlan('desktop', { has: true }) === 'switch' && L.pressPlan('desktop', { has: false }) === 'unknown' && L.pressPlan('setting', {}) === 'settings' && L.pressPlan('window', {}) === 'unknown', 'desktop: switch / unknown; a setting: Settings on its row; no third target');
+  ok(L.pressPlan('desktop', { has: true }) === 'switch' && L.pressPlan('desktop', { has: false }) === 'unknown' && L.pressPlan('setting', {}) === 'settings' && L.pressPlan('team', { has: true }) === 'team' && L.pressPlan('team', {}) === 'unknown' && JSON.stringify(L.teamRef('T-1:settings.most')) === JSON.stringify({ id: 'T-1', tab: 'settings', row: 'most' }) && L.pressPlan('window', {}) === 'unknown', 'a team: its window, at the part it names; desktop: switch / unknown; a setting: Settings on its row; no third target');
   const src = read('src/internal-link.js');
   const mut = editAnchor(src, "  if (row.ended) return 'menu';", "  if (row.ended) return 'resume';", "src/internal-link.js");
   const M = {}; new Function('module', 'require', mut)(M, createRequire(path.join(REPO, 'src/internal-link.js')));   // the mutant reads its own imports from src/
@@ -222,7 +225,7 @@ console.log('⑤ FOR YOU: the same grammar — its option (`has`), its drawing, 
   ok(JSON.stringify(FY.linkTarget('conversation', KEY)) === JSON.stringify({ open: 'conversation', key: KEY }) && JSON.stringify(FY.linkTarget('desktop', DESK)) === JSON.stringify({ open: 'desktop', id: DESK }) && FY.linkTarget('conversation', 'nope') === null,
     'its target: the key / the id (a misshapen one is no target)');
   const act = read('src/lib/user-todos-actions.js');
-  ok(gateOf(/if \(tg\.open === 'conversation' \|\| tg\.open === 'desktop'\) \{ pressInternalLink\(tg\.open, tg\.key \|\| tg\.id, at\); return true; \}/.test(act)) && verdictOf(/model\.openLink\(it, fy\.dataset\.fy, fy\.dataset\.ref, \{ x: e\.clientX, y: e\.clientY, el: fy \}\)/.test(read('src/lib/user-todos-panel.js'))),
+  ok(gateOf(/if \(tg\.open === 'conversation' \|\| tg\.open === 'desktop' \|\| tg\.open === 'team'\) \{ pressInternalLink\(tg\.open, tg\.key \|\| tg\.id \|\| tg\.ref, at\); return true; \}/.test(act)) && verdictOf(/model\.openLink\(it, fy\.dataset\.fy, fy\.dataset\.ref, \{ x: e\.clientX, y: e\.clientY, el: fy \}\)/.test(read('src/lib/user-todos-panel.js'))),
     'a press in the tray goes through the SAME door (the point of the press rides along for the menu)');
   const fyEl = { dataset: { fy: 'desktop', ref: DESK } };
   const handled = DOOR.fyLinkMenu({ target: { closest: () => fyEl }, clientX: 3, clientY: 4, preventDefault() { }, stopPropagation() { } });
@@ -284,6 +287,7 @@ console.log('⑥ THE PRESS (src/lib/internal-link-ui.js) over a recorded page �
   p = page(); ok(JSON.stringify(go(p, 'desktop', 'desk-gone')) === JSON.stringify([['toast', 'unknown desktop']]), 'a desktop the page lacks ⇒ «unknown desktop»', p.log);
   p = page(); ok(JSON.stringify(go(p, 'setting', SETK)) === JSON.stringify([['openSettingAt', SETK]]), 'a setting ⇒ Settings on its row', p.log);
   p = page();
+  { const team = { id: 'T-1', title: 'The crew', led: { lead: 'claude:x', members: [] } }; p = page(); p.app.sidebar._tasksLoaded = true; p.app.sidebar._taskById = (id) => (id === 'T-1' ? team : null); p.app.openTeam = (...a) => p.log.push(['openTeam', ...a]); ok(JSON.stringify(go(p, 'team', 'T-1:settings.most')) === JSON.stringify([['openTeam', 'T-1', { tab: 'settings', row: 'most' }]]) && UI.targetOf(p.app, 'team', 'T-1').name === 'The crew' && UI.targetOf(p.app, 'team', 'T-2').state === 'unknown', 'a team ⇒ its window, at the setting that was named', p.log); p.log.length = 0; ok(JSON.stringify(go(p, 'team', 'T-2')) === JSON.stringify([['toast', 'unknown team']]), 'a team the page lacks ⇒ «unknown team»', p.log); p = page(); }
   UI.linkMenu(p.app, 'desktop', DESK, { x: 1, y: 2 }, null, p.io);
   await p.io.items[1].action();
   ok(JSON.stringify(p.log) === JSON.stringify([['menu', ['Go', 'Copy link']], ['copy', `vibespace://desktop/${DESK}`]]), 'right-click / long-press: «Go» · «Copy link» — the copy is the link as the list prints it', p.log);

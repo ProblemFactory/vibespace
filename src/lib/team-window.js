@@ -82,13 +82,13 @@ export function goesFar(app, id, then) {
 const SIZE = { width: 1100, height: 780 };
 
 /** THE WINDOW. One a team: asked for again it comes to the front, with the part that was asked for. `room`: whom the talk is asked for with · `laid`: a layout brings it back, no press asked for anybody · `comes`: the window of that one is on its way into the talk (./team-talk.js seatFor) · `takes`: a conversation of the team, by its key or as the window that shows it, that is taken into the talk; where this one is made for it, it stands where that one stood */
-export function openTeam(app, id, { syncId, tab, room = null, laid = false, comes = false, takes = null } = {}) {
+export function openTeam(app, id, { syncId, tab, row = null, room = null, laid = false, comes = false, takes = null } = {}) {
   const guest = takes && typeof takes === 'object' && app.wm.windows.get(takes.id) === takes ? takes : null, key = typeof takes === 'string' ? takes : null;
   const sidebar = app.sidebar, had = windowIs(app, id); if (!had && !syncId && !laid && !comes) { const asked = arguments[2]; if (goesFar(app, id, () => openTeam(app, id, asked))) return null; }
   if (had) {
     if (comes) { const c = had._tabChain; if (c && c.tabs[0] !== had.id) app.wm._detachFromChain(c, had.id); if (had.isMinimized) { app.wm.witnessGeometry(had.id); app.wm.restore(had.id); } had._teamTalk.go(room, { comes }); had._teamTab('talk'); return had; }   // (it comes to the front with whoever comes)
     // CHOSEN FIRST, REVEALED LAST: a reveal shows whoever sits there as it is asked, also behind a change of the desktop, so what is chosen after it would be lost
-    let away = false; if (guest || key) { had._teamTab('talk'); if (guest) had._teamTalk.take(guest); else away = had._teamTalk.go(key, { takes: true }); } else { if (TABS.includes(tab)) had._teamTab(tab); if (room && !laid) { had._teamTab('talk'); away = had._teamTalk.go(room); } }
+    let away = false; if (guest || key) { had._teamTab('talk'); if (guest) had._teamTalk.take(guest); else away = had._teamTalk.go(key, { takes: true }); } else { if (TABS.includes(tab)) had._teamTab(tab, row); if (room && !laid) { had._teamTab('talk'); away = had._teamTalk.go(room); } }
     if (!away) app.wm.revealWindow(had.id, { replay: !!syncId }); return had;   // (…and not over the chat of one who has no room here: that one was opened by itself)
   }
   const task = () => { const g = sidebar._taskById(id); return g && isTeam(g) ? g : null; };
@@ -99,7 +99,7 @@ export function openTeam(app, id, { syncId, tab, room = null, laid = false, come
   const root = document.createElement('div'); root.className = 'team-w';
   root.innerHTML = '<div class="team-w-top"><div class="sidebar-subtabs team-w-tabs" role="tablist"></div><div class="team-w-head"></div></div><div class="team-w-body"></div>'; win.content.appendChild(root);
   const head = root.querySelector('.team-w-head'), tabs = root.querySelector('.team-w-tabs'), body = root.querySelector('.team-w-body');
-  let facts = null, no = null, known = false, turn = 0, closed = false, timer = null, sheet = null, chart = null;   // `facts`: the hub's answer; `no`: why there is none; `known`: it stood on this page's list, which hears of a new one a moment after the hub's answer; `sheet`: the settings as they are drawn, kept while something else stands there, with what was typed in them; `chart`: the picture, kept likewise
+  let named = at === 'settings' ? row : null, facts = null, no = null, known = false, turn = 0, closed = false, timer = null, sheet = null, chart = null;   // `facts`: the hub's answer; `no`: why there is none; `known`: it stood on this page's list, which hears of a new one a moment after the hub's answer; `sheet`: the settings as they are drawn, kept while something else stands there, with what was typed in them; `chart`: the picture, kept likewise; `named`: the one of the settings that a link asked for (src/internal-link.js), till it is shown
 
   // what each may use (./team-uses.js), under its line where it was asked for; where it was given by name is that conversation's Properties
   const uses = usesOf(id, { press, leadOf: () => facts && facts.lead, drawn: (anew) => { if (anew) { if (at === 'members') body._html = null; else chart?.anew(); } draw(); }, props: (key) => { const s = rowOf(sidebar, key); if (s) return app.openSessionProps(s, { section: 'may-use' }); return openChatOf(app, key, nameOf(app, facts.members.find((m) => m.key === key) || { key })); } });
@@ -213,7 +213,7 @@ export function openTeam(app, id, { syncId, tab, room = null, laid = false, come
       const row = (folder, agent) => `<li data-folder="${escHtml(folder)}" data-key="${escHtml(folder + '|' + (agent || ''))}"${agent ? ` data-agent="${escHtml(agent)}"` : ''}><span>${escHtml(agent ? t('The settings that stand in {folder}, for {agent}', { folder, agent: uiName(agent) }) : t('Working in {folder}', { folder }))}</span>${press('back', t('Take back'))}</li>`;
       f('allowed-row').hidden = !(facts.folders.length || facts.seen.length); put(f('allowed'), [...facts.folders.map((x) => row(x, null)), ...facts.seen.map((x) => row(x.folder, x.agent))].join(''));
     }
-    return { el, follow, resend: (k) => SEND[k]() };
+    return { el, follow, resend: (k) => SEND[k](), mark: (row) => (ed ? ed.mark(row) : null) };
   }
 
   function draw() {
@@ -230,11 +230,11 @@ export function openTeam(app, id, { syncId, tab, room = null, laid = false, come
     if (wait) { put(body, `<div class="empty-hint" role="status">${escHtml(wait)}${no && v === 'show' ? ` ${press('again', t('Try again'))}` : ''}</div>`); return; }
     if (at === 'members') { put(body, `<div class="team-w-members">${membersHtml()}</div>`); finer(); return; }
     if (pic) { chart = chart || picture(); if (chart.el.parentNode !== body) { body._html = null; body.replaceChildren(chart.el); } chart.follow(); chart.shown(true); return; }
-    sheet = sheet || settings(); if (sheet.el.parentNode !== body) { body._html = null; body.replaceChildren(sheet.el); } sheet.follow();
+    sheet = sheet || settings(); if (sheet.el.parentNode !== body) { body._html = null; body.replaceChildren(sheet.el); } sheet.follow(); if (named && facts) { const k = named; named = null; requestAnimationFrame(() => { const b = closed ? null : sheet.mark(k); if (!b) return; const c = body.getBoundingClientRect(), r = b.getBoundingClientRect(); body.scrollTop += r.top - c.top - Math.max(0, (body.clientHeight - r.height) / 2); }); }   // (a frame later: it may have been put away till now. The page behind the window never scrolls by it)
   }
 
   // ── what a press does ──
-  const setTab = (k) => { at = k; if (k === TABS[0]) delete openSpec.tab; else openSpec.tab = k; draw(); talk.shown(k === 'talk'); };
+  const setTab = (k, one = null) => { at = k; named = one; if (k === TABS[0]) delete openSpec.tab; else openSpec.tab = k; draw(); talk.shown(k === 'talk'); };
   let asks = false; const once = async (fn) => { if (asks) return; asks = true; try { if (await fn()) read(); } finally { asks = false; } };   // (who leads: one question at a time, the hub is asked before it opens)
   const COMMAND = { stop: 'session.terminate', archive: 'session.toggleArchive', restart: 'session.restart' };
   async function act(name, el) {

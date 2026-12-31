@@ -892,7 +892,7 @@ export function linkifyInto(el) {
         frag.append(w, ' ', n); continue;
       }
       if (g.t !== 'link') { frag.append(document.createTextNode(g.s)); continue; }
-      if (g.kind === 'conversation' || g.kind === 'desktop') {   // lane login-request-card piece 1: THE drawing — every string in it escaped (vsLinkHtml)
+      if (g.kind === 'conversation' || g.kind === 'desktop' || g.kind === 'team') {   // lane login-request-card piece 1: THE drawing — every string in it escaped (vsLinkHtml)
         const box = document.createElement('span');
         box.innerHTML = fyDraw(g, escHtml(g.s), ` role="link" tabindex="0" data-fy="${escHtml(g.kind)}" data-ref="${escHtml(g.ref)}"`);
         frag.append(...box.childNodes); made++; continue;

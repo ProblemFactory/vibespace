@@ -5501,6 +5501,7 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
 .team-lim { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .team-lim-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 10px; }
 .team-lim-agent { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); min-width: 0; }
+.team-lim-here { border-radius: var(--radius-sm); animation: highlight-flash 1.6s ease-out; }
 .team-lim-on { display: flex; flex-direction: row; align-items: center; gap: 7px; font-size: 12px; color: var(--text); cursor: pointer; }
 .team-lim-on input { accent-color: var(--accent); width: 14px; height: 14px; margin: 0; flex: none; }
 .team-lim-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 12px; align-items: start; font-size: 11px; color: var(--text-secondary); }

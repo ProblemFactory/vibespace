@@ -57,6 +57,7 @@ export default {
   "Go to this desktop": "このデスクトップへ移動",
   "unknown conversation": "不明な会話",
   "unknown desktop": "不明なデスクトップ",
+  "unknown team": "不明なチーム",
   "link::Resume here": "ここで再開",
   "Read its history": "履歴を読む",
   "Opened on {desktop} — it had no window.": "{desktop} で開きました。ウィンドウがありませんでした。",

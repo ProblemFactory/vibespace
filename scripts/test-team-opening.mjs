@@ -6,6 +6,7 @@
 //   ④ the effort: the bound, a level the model's own name carries, a program that takes none
 //   ⑤ whose account: the settings' own, subscriptions alone, any
 //   ⑥ how many, whether the program may be used at all, limits that cannot be read; each refusal says what is allowed
+//   ⑧ which of the team's settings said no: its address, a press for the person
 //   ⑦ a member that ended: whom only the person brings back; and the codes by which one is not started, each with words for the person
 // Run: node scripts/test-team-opening.mjs
 import './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
@@ -92,4 +93,12 @@ const code = (M, o) => { const r = M.opening({ rows: o.agent === 'codex' ? CODEX
   const { TEAM_SAYS } = require('../src/server/inbox-reopen.js'), ZH = text('src/lib/i18n-zh.js'), JA = text('src/lib/i18n-ja.js'); ok(TEAM_SAYS && same(Object.keys(TEAM_SAYS).sort(), [...T.START_CODES].sort()) && Object.values(TEAM_SAYS).every((w) => ZH.includes(w) && JA.includes(w)), '⑦ each reason why a member is not started has its own words for the person, in all three languages', TEAM_SAYS && Object.keys(TEAM_SAYS));
   ok(T.elsewhere(null, 'a machine') === null && T.elsewhere({ _lineHere: false }, 'a machine') === null && T.elsewhere({ _lineHere: true }, 'a machine').code === 'team_here_only', '⑦ a start that was judged for this machine does not go to another one; every other start may');
 }
+// ── ⑧ where the person changes it ─────────────────────────────────────────────────────────────────────────────────────
+{
+  const L = require('../src/internal-link.js'), refused = (c, agent = 'codex') => T.withDoor({ ok: false, code: c, why: 'no' }, 'T-1', agent), doors = Object.keys(T.SETTING_OF).map((c) => refused(c).door);
+  ok(refused('team_full').door === 'vibespace://team/T-1:settings.most' && refused('agent_off').door === 'vibespace://team/T-1:settings.codex' && refused('agent_off').why.endsWith(': vibespace://team/T-1:settings.codex') && doors.every((d) => L.linkHits(d, null).length === 1), 'a refusal whose cause is one of the team\'s settings ends with the address of that very one, which is a press for the person', doors);
+  const r = { ok: false, code: 'account_unread', why: 'x' }; ok(T.withDoor(r, 'T-1', 'codex') === r && T.withDoor({ ok: true }, 'T-1', 'codex').door === undefined && T.withDoor(refused('team_full'), null, 'x').code === 'team_full', 'one that no setting caused has none');
+  const codes = [...text(OPENING).matchAll(/no\((?:place \? )?'(\w+)'(?: : '(\w+)')?/g)].flatMap((m) => [m[1], m[2]]).filter(Boolean), OTHER = ['account_unread', 'ended_by_person']; ok(codes.length > 6 && codes.every((c) => OTHER.includes(c) || Object.hasOwn(T.SETTING_OF, c)), 'each refusal of these limits is one of the two', codes.filter((c) => !OTHER.includes(c) && !Object.hasOwn(T.SETTING_OF, c)));
+}
+
 report();

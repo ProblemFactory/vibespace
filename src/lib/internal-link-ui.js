@@ -4,16 +4,17 @@
 // the flash — the sidebar's, the window list's and For-you's go-to); a row on a desktop not built → desktopManager.switchTo + the same
 // go-to; running with no window → app.attachSession, then a toast naming the desktop on show; ENDED with no window → the two-item menu
 // («Resume here» = app.resumeSession with the row's own options, no first message · «Read its history» = app.viewSession); archived → a
-// toast naming the door; a desktop → switchTo; a setting → app.openSettingAt. A PRESS ONLY NAVIGATES: nothing here sends, ends,
+// toast naming the door; a desktop → switchTo; a setting → app.openSettingAt; a team → app.openTeam. A PRESS ONLY NAVIGATES: nothing here sends, ends,
 // archives or grants. Right-click / long-press = «Go» · «Copy link».
 import { t, tc } from './i18n.js';
 import { showToast, showContextMenu, copyText } from './utils.js';
-import { pressPlan, linkOf } from '../internal-link.js'; // PURE (CJS): THE grammar + THE table of presses
+import { pressPlan, linkOf, teamRef } from '../internal-link.js'; // PURE (CJS): THE grammar + THE table of presses
 import { sessionRowOf } from './user-todos-actions.js'; // THE row a conversation key names (the sidebar's own key derivation, exported once)
 import { agentOptsOf } from './session-card.js'; // a row's resume / view options (ONE definition)
 import { enterRow, windowOf } from './resume-pacer.js'; // row B-8c35: the window a row's conversation runs in
 import { cardPressPlan } from '../card-address.js'; // PURE (CJS): r12613 B — what a press on this hub's own card does, by kind
 import { currentRows as outboxRows } from './outbox-feed.js'; // r12613 B: the Outbox drafts the page holds
+import { isTeam } from './team-model.js';
 import { startNow } from './late-focus.js'; // B-c87d: the other-desktop go-to lands after the switch: it asks the late-focus door from the press's start
 
 const backendOf = (key) => { const i = String(key || '').indexOf(':'); return i > 0 ? String(key).slice(0, i) : ''; };
@@ -31,6 +32,9 @@ export function builtWindowOf(app, key, row = null) {
   return null;
 }
 
+/** the Task Group of a team's link, where it is one that somebody leads */
+const teamOf = (app, ref) => { const g = app?.sidebar?._taskById?.(teamRef(ref).id); return g && isTeam(g) ? g : null; };
+
 /** What this page knows of a target → { state: 'known' | 'unknown' | 'unsure', name }. `unsure` = the page has not read its list
  *  yet (a link drawn before the sidebar's first answer): drawn as a link with no name; the press asks again. */
 export function targetOf(app, kind, ref) {
@@ -46,12 +50,14 @@ export function targetOf(app, kind, ref) {
     const d = desks.find((x) => x && x.id === ref);
     return d ? { state: 'known', name: d.name || '' } : { state: desks.length ? 'unknown' : 'unsure', name: '' };
   }
+  if (kind === 'team') { const g = teamOf(app, ref); return g ? { state: 'known', name: g.title || '' } : { state: app?.sidebar?._tasksLoaded ? 'unknown' : 'unsure', name: '' }; }
   return { state: 'known', name: '' };
 }
 
 /** The page's facts for a press on `kind`/`ref` (pressPlan's input). */
 export function pressFacts(app, kind, ref, opens = null) {   // `opens`: the line of a cleared chat, whose conversation lies on that chat's machine
   if (kind === 'desktop') return { has: (app?.desktopManager?.desktops || []).some((x) => x && x.id === ref) };
+  if (kind === 'team') return { has: !!teamOf(app, ref) };
   if (kind !== 'conversation') return {};
   const listed = sessionRowOf(app, ref), s = listed && opens && (listed.host || null) !== (opens.host || null) ? null : listed;   // (a copy of the same id on another machine is not the one that was cleared)
   const win = builtWindowOf(app, ref, s);
@@ -98,7 +104,8 @@ export function pressLink(app, kind, ref, at = {}, io = IO) {
   else if (plan === 'outside') io.toast(t('This session is running outside VibeSpace'), { type: 'error' });
   else if (plan === 'switch') dm.switchTo(ref);
   else if (plan === 'settings') app.openSettingAt?.(ref);
-  else io.toast(kind === 'desktop' ? t('unknown desktop') : t('unknown conversation'), { type: 'error' });
+  else if (plan === 'team') { const { id, tab, row } = teamRef(ref); app.openTeam(id, { tab: tab || 'talk', row }); }
+  else io.toast(kind === 'desktop' ? t('unknown desktop') : kind === 'team' ? t('unknown team') : t('unknown conversation'), { type: 'error' });
   return plan;
 }
 

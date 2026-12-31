@@ -57,6 +57,7 @@ export default {
   "Go to this desktop": "前往这个桌面",
   "unknown conversation": "未知对话",
   "unknown desktop": "未知桌面",
+  "unknown team": "未知小组",
   "link::Resume here": "在这里恢复",
   "Read its history": "查看历史记录",
   "Opened on {desktop} — it had no window.": "已在 {desktop} 打开——它之前没有窗口。",

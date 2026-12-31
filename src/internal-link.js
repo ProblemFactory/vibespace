@@ -5,10 +5,11 @@
  * does»). The owner, 2026-11-16: chat may carry VibeSpace-internal links that open a conversation or jump to a desktop; earlier
  * (2026-11-14) a link straight to one setting. Lane setting-doors pick 1's own parser (src/setting-links.js) is folded in here.
  *
- * THE TABLE (one row per target; no fourth without a row here):
+ * THE TABLE (one row per target; no fifth without a row here):
  *   conversation  vibespace://conversation/<backend>:<conversation id>   the row's key, exactly as the list prints it
  *   desktop       vibespace://desktop/<desktop id>                        the stored id (names are not unique)
  *   settings      vibespace://settings/<key>                              the schema's dotted key, exactly as the Settings row prints it
+ *   team          vibespace://team/<group id>[:<part>]                    a team's window; `<part>` = talk, members, chart, settings, or one of its settings: settings.most, settings.alone, settings.<program> (row B-5418: a refusal that names a setting of a team opens it)
  *
  * THE LAWS:
  *  - a link is written as a markdown link with a label (`[Research](vibespace://conversation/claude:…)`) or bare; a bare one is a DOOR
@@ -36,12 +37,15 @@ const TARGETS = Object.freeze({
   conversation: Object.freeze({ word: 'conversation', kind: 'conversation', ch: 'A-Za-z0-9_.:~\\-', mark: '#vs-to-conversation-', shape: new RegExp(`^${BACKEND_SRC}:[A-Za-z0-9][A-Za-z0-9_.~-]{0,199}$`), byRow: false }),
   desktop: Object.freeze({ word: 'desktop', kind: 'desktop', ch: 'A-Za-z0-9_.\\-', mark: '#vs-to-desktop-', shape: /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/, byRow: false }),
   settings: Object.freeze({ word: 'settings', kind: 'setting', ch: 'A-Za-z0-9_.\\-', mark: '#vs-setting-', shape: /^[A-Za-z0-9_.-]{1,200}$/, byRow: true }),
+  team: Object.freeze({ word: 'team', kind: 'team', ch: 'A-Za-z0-9_.:\\-', mark: '#vs-to-team-', shape: /^T-[A-Za-z0-9][A-Za-z0-9-]{0,95}(?::(?:talk|members|chart|settings(?:\.[a-z][a-z0-9_-]{0,31})?))?$/, byRow: false }),
 });
 const ROWS = Object.values(TARGETS);
 const BY_KIND = Object.freeze(Object.fromEntries(ROWS.map((r) => [r.kind, r])));
 const WORDS = ROWS.map((r) => r.word).join('|');
 const ALL_CH = 'A-Za-z0-9_.:~\\-';
 
+/** A team's reference in its pieces → { id, tab, row }: the group, the part of its window or null, the one setting or null. */
+function teamRef(ref) { const [id, part = ''] = String(ref || '').split(':'), [tab, row = null] = part.split('.'); return { id, tab: tab || null, row }; }
 /** The text of a link — what the list verb prints and the product's own sentences carry. `kind` = a row's kind (or its word). */
 function linkOf(kind, ref) { const r = BY_KIND[kind] || TARGETS[kind]; return r ? `${PREFIX}${r.word}/${String(ref || '')}` : ''; }
 
@@ -151,13 +155,14 @@ function conversationPlan({ win = null, heldDesk = null, row = null } = {}) {
 function pressPlan(kind, facts = {}) {
   if (kind === 'conversation') return conversationPlan(facts);
   if (kind === 'desktop') return facts.has ? 'switch' : 'unknown';
+  if (kind === 'team') return facts.has ? 'team' : 'unknown';
   if (kind === 'setting') return 'settings';
   return 'unknown';
 }
-const PLANS = Object.freeze(['win', 'desk', 'archived', 'attach', 'tmux', 'outside', 'menu', 'unknown', 'switch', 'settings']);
+const PLANS = Object.freeze(['win', 'desk', 'archived', 'attach', 'tmux', 'outside', 'menu', 'unknown', 'switch', 'settings', 'team']);
 
 module.exports = {
   conversationPlan, pressPlan, PLANS,
-  PREFIX, TARGETS, linkOf, doorRe, runRe, runFloor, hasScheme, linkHits, splitLinks, hrefTarget, markOf, targetOfMark, MARK_PREFIXES,
+  PREFIX, TARGETS, linkOf, teamRef, doorRe, runRe, runFloor, hasScheme, linkHits, splitLinks, hrefTarget, markOf, targetOfMark, MARK_PREFIXES,
   SCHEME, KEY_CH, settingLink, knownKeyOf, settingLinkHits, splitSettingLinks, keyOfAnchor,
 };

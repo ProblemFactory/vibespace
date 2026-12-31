@@ -139,7 +139,7 @@ console.log('⑥ THE ⚠ OF THE GROUPS');
 
 console.log('⑦ WHOEVER GOES BY STATUS SAYS SO');
 {
-  const OWN = { 'src/lib/sidebar-team.js': { 'this._sortSessions(rows);': 'the block that draws them says it, with this very order (_teamBlock, _teamSort)', 'this._sortSessions(own);': 'both boards say it where they draw them' }, 'src/lib/sidebar-column.js': { 'this._sortSessions?.(live);': 'the next lines: the questions first, and then said' } };
+  const OWN = { 'src/lib/sidebar-team.js': { 'this._sortSessions(own);': 'both boards say it where they draw them' }, 'src/lib/sidebar-column.js': { 'this._sortSessions?.(live);': 'the next lines: the questions first, and then said' } };
   const open = (files) => files.flatMap(([f, t]) => t.split('\n').filter((l) => /this\._sortSessions(\?\.)?\((?!a\))/.test(l) && !/this\._ordered(\?\.)?\(/.test(l) && !Object.keys(OWN[f] || {}).some((k) => l.includes(k))).map((l) => `${f}: ${l.trim().slice(0, 90)}`));
   const files = fs.readdirSync(path.join(REPO, 'src/lib')).filter((f) => /^sidebar.*\.js$/.test(f)).map((f) => [`src/lib/${f}`, text(`src/lib/${f}`)]), now = open(files);
   ok(now.length === 0, 'each list that is put in the order of the status is said to be, so that a word moves its card there', now);

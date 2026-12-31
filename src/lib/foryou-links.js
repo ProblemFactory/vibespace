@@ -66,7 +66,7 @@ const CODE_RE = /`([^`\n]+)`/g;
 const VAULT_RE = /\bvault:\/\/[^\s<>"'`]+/g;   // lane vault-standing-request r2: a vault reference is NEVER a link (the phone linkified «://secrets/secret:7…» out of one) — a span no other hit may start inside
 const LEAD = /^[([{"'“‘「『（]+/;
 const FILE_TAIL = /\.[A-Za-z0-9]{1,8}$/;
-const RANK = { vault: -1, setting: -1, conversation: -1, desktop: -1, words: -1, masked: 0, url: 0, mail: 1, page: 2, path: 3 };
+const RANK = { vault: -1, setting: -1, conversation: -1, desktop: -1, team: -1, words: -1, masked: 0, url: 0, mail: 1, page: 2, path: 3 };
 const SETTING_KEY_RE = new RegExp('^[' + SETTING_KEY_CH + ']+$');
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);
@@ -107,7 +107,7 @@ function proseHits(s, has) {
     hits.push(mk && mk.mask ? { start: m.index, end: mk.end, kind: 'masked', mask: mk.mask } : { start: m.index, end: m.index + ref.length, kind: 'path', ref });
   }
   {   // l1: a PATH never takes a run of the scheme — one that reaches into a run ends where the run begins, one starting inside it goes
-    const runs = hits.filter((h) => h.kind === 'setting' || h.kind === 'conversation' || h.kind === 'desktop' || h.kind === 'words');
+    const runs = hits.filter((h) => h.kind === 'setting' || h.kind === 'conversation' || h.kind === 'desktop' || h.kind === 'team' || h.kind === 'words');
     for (let i = hits.length - 1; i >= 0; i--) {
       const h = hits[i]; if (h.kind !== 'path') continue;
       const r = runs.find((x) => h.start < x.end && h.end > x.start); if (!r) continue;
@@ -278,7 +278,7 @@ function uncutLinks(src, segs, caps = null, has = null) {
  *  masked link = its words + the note (`note(g)` — the caller's translated words, maskedLinkNote) — no ref, no role. */
 export function linkedHtml(text, { escape = esc, note = (g) => maskedLinkNote(g), whole = false, has = null, draw = null } = {}) {   // `draw(g, inner, attrs)`: a conversation / desktop link's drawing (internal-link-door vsLinkHtml)
   return segmentText(text, { whole, has }).map((g) => (g.t === 'link'
-    ? (draw && (g.kind === 'conversation' || g.kind === 'desktop')
+    ? (draw && (g.kind === 'conversation' || g.kind === 'desktop' || g.kind === 'team')
       ? draw(g, escape(g.s), ` role="link" tabindex="0" data-fy="${escape(g.kind)}" data-ref="${escape(g.ref)}"`)
       : `<span class="fy-link" role="link" tabindex="0" data-fy="${escape(g.kind)}" data-ref="${escape(g.ref)}">${escape(g.s)}</span>`)
     : g.t === 'masked' ? `<span class="fy-masked">${escape(g.s)}</span> <span class="masked-link-note">${escape(note(g))}</span>`
@@ -308,17 +308,18 @@ export function pathMask(token) {
   const k = t.search(MARK_HINT_RE);
   return k >= 0 && t.lastIndexOf('/', k) >= 0 ? mask : null;
 }
-const KINDS = new Set(['url', 'mail', 'page', 'path', 'rel', 'setting', 'conversation', 'desktop']);
+const KINDS = new Set(['url', 'mail', 'page', 'path', 'rel', 'setting', 'conversation', 'desktop', 'team']);
 /** What a link opens, resolved against the ASKING conversation (`cwd` + `host` the store stamped): {open:'url', href} |
  *  {open:'mail', href} | {open:'page', path} | {open:'file', cands, line, host} (probed in order on `host`) |
  *  {open:'setting', key} (lane setting-doors pick 1: Settings on that row — app.openSettingAt) | {open:'conversation', key} |
- *  {open:'desktop', id} (lane login-request-card piece 1: the page's door — it only navigates), or null. */
+ *  {open:'desktop', id} | {open:'team', ref} (lane login-request-card piece 1: the page's door — it only navigates), or null. */
 export function linkTarget(kind, ref, { cwd = '', host = '' } = {}) {
   const r = String(ref || '');
   if (!KINDS.has(kind) || !r) return null;
   if (kind === 'setting') return SETTING_KEY_RE.test(r) ? { open: 'setting', key: r } : null;   // a key, never a value
   if (kind === 'conversation') return VS_TARGETS.conversation.shape.test(r) ? { open: 'conversation', key: r } : null;
   if (kind === 'desktop') return VS_TARGETS.desktop.shape.test(r) ? { open: 'desktop', id: r } : null;
+  if (kind === 'team') return VS_TARGETS.team.shape.test(r) ? { open: 'team', ref: r } : null;
   if (kind === 'url') return /^https?:\/\//i.test(r) ? { open: 'url', href: r } : null;
   if (kind === 'mail') return { open: 'mail', href: r.startsWith('mailto:') ? r : 'mailto:' + r };
   if (kind === 'page') return { open: 'page', path: r };

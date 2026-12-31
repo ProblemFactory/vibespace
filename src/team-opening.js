@@ -11,6 +11,7 @@
 // Below it, what is asked of a member that ended: who may bring it back, and why one is not started by itself.
 const { agentLimits } = require('./team-record.js');
 const { familyOfModel } = require('./model-family.js');
+const { linkOf } = require('./internal-link.js');
 
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
 /** a model's name without what does not tell models apart */
@@ -99,6 +100,11 @@ const folderFits = ({ cwd, home = null, allowed = [], free = false }) => !!cwd &
 /** the limits as an agent is told them, one line an agent program. `agents`: the ones this VibeSpace can start */
 const limitsSaid = (limits, agents) => [`at most ${limits.most} members`, ...(limits.alone === 'ask' ? ['every member asks the person before each step'] : []), ...agents.map((a) => { const r = agentLimits(limits, a); return !r.on ? `${a}: not allowed` : `${a}: models ${modelsSaid(r)}${r.effort ? `; effort at most ${r.effort}` : ''}; account: ${accountsSaid(r)}`; })];
 
+/** WHICH OF THE TEAM'S SETTINGS SAID NO, by a refusal's code: `most`, or the part of the program that was asked for. (A model that nobody can place, one that has to be named: the person can change that there as well) */
+const SETTING_OF = Object.freeze({ team_full: 'most', ...Object.fromEntries(['agent_off', 'no_model_allowed', 'model_not_said', 'model_left_out', 'model_not_placed', 'effort_too_high', 'account_not_allowed'].map((c) => [c, null])) });
+/** …and the refusal with the address of it, which is a press for the person (src/internal-link.js): «the person has to change something somewhere» left them to look for it */
+function withDoor(r, team, agent) { if (!r || r.ok || !team || !Object.prototype.hasOwnProperty.call(SETTING_OF, r.code)) return r; const door = linkOf('team', `${team}:settings.${SETTING_OF[r.code] || agent}`); return { ...r, door, why: `${r.why}. If the work needs it, tell the person what for and give them this address, which opens that very setting: ${door}` }; }
+
 // ── A MEMBER THAT ENDED, AND THE STARTS NOBODY PRESSED ──
 /** WHAT A PERSON ENDED ONLY THE PERSON BRINGS BACK (row B-5418) → null: whoever may in the team may bring it back | a refusal. `how`: src/server/delivery-wake.js endedHow. How it ended is not known: it may have
  *  been the person. A terminal that ended by itself without a fault was left by its own exit, which a person may have typed */
@@ -115,4 +121,4 @@ const elsewhere = (creator, machine) => (creator && creator._lineHere === true ?
 
 /** …and what a wake says besides: whoever wrote may not carry on the mode that the person picked by hand. A person's reply never meets it */
 const WAKE_CODES = Object.freeze([...START_CODES, 'set_by_person']);
-module.exports = { UNDER, placeOf, names, modelFits, effortFits, accountFits, opening, folderFits, limitsSaid, broughtBack, START_CODES, WAKE_CODES, elsewhere };
+module.exports = { UNDER, placeOf, names, modelFits, effortFits, accountFits, opening, folderFits, limitsSaid, broughtBack, SETTING_OF, withDoor, START_CODES, WAKE_CODES, elsewhere };

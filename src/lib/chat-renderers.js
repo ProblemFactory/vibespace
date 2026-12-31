@@ -72,7 +72,7 @@ const SANITIZED_ANCHOR_OPEN_RE = /^<a\x20href="([^"]*)"(?:\x20title="[^"]*")?(?:
 const VS_ANCHOR_RE = new RegExp('<a\\x20href="((?:' + VS_MARKS.map((m) => m.replace(/[-#]/g, (c) => '\\' + c)).join('|') + ')[^"]*)">([\\s\\S]*?)<\\/a>', 'g');   // the exact-tag law, every target's mark
 // the bare pass's PLACEHOLDER for a conversation / desktop door (text only, so every later pass skips it — _linkifyBareText); the
 // after-pass draws it (vsLinkHtml: the icon, the real name, the unknown chip)
-const VS_BARE_RE = /<span class="chat-link-vs" data-vs-kind="(conversation|desktop)" data-vs-ref="([^"]*)">([^<]*)<\/span>/g;
+const VS_BARE_RE = /<span class="chat-link-vs" data-vs-kind="(conversation|desktop|team)" data-vs-ref="([^"]*)">([^<]*)<\/span>/g;
 /** THE STREAMING FRAME's tail (主开发 12:21Z): the LAST bare door's placeholder, when the raw text ends with that very run (nothing after
  *  it yet), goes back to words — the next frame draws it once a character follows. Labelled links need their `)` to be links at all. */
 function streamTailWords(html, text) {
