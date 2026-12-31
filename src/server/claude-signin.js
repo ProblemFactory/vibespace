@@ -215,6 +215,14 @@ function create({ accounts, claudeCmd = 'claude', nodeCmd = process.execPath, he
     return { ok: true, signin: publicSignin(m) };
   }
 
+  /** THE CARD WAS CLOSED (row B-6631): the run ends, and the line that this card made goes with it, for nobody ever signed in on it. It stood among the accounts as «Subscription», asked for a sign-in and was counted, until the
+   *  sweep. (One that landed meanwhile, or that a pool, a default or a token holds, is left alone: discardPendingSignin looks again) */
+  function giveUp(accountId) {
+    const r = cancel(accountId); if (!r.ok) return r;
+    try { if (typeof accounts.discardPendingSignin === 'function' && accounts.discardPendingSignin(accountId)) runs.delete(accountId); } catch (e) { log(`[claude-signin] ${accountId}: its line could not be taken away: ${(e && e.message) || e}`); }
+    return r;
+  }
+
   function get(accountId) { const m = runs.get(accountId); return m ? publicSignin(m) : null; }
   // the raw screen since `from` (the card's «原始画面») — the run's own memory, null when there is no run
   function screen(accountId, from) { const m = runs.get(accountId); return m ? { id: m.id, ...rawSince(m.screen, from, { mask: m.typed }) } : null; }
@@ -265,7 +273,7 @@ function create({ accounts, claudeCmd = 'claude', nodeCmd = process.execPath, he
   sweepPending();
   if (exitHook) process.on('exit', stopAll);
 
-  const api = { start, sendCode, cancel, get, screen, forAccount: (aid) => publicSignin(forAccount(aid)), isLive: (aid) => live(runs.get(aid)), hold, releaseSocket, stopAll, sweep, sweepPending, _runs: runs };
+  const api = { start, sendCode, cancel, giveUp, get, screen, forAccount: (aid) => publicSignin(forAccount(aid)), isLive: (aid) => live(runs.get(aid)), hold, releaseSocket, stopAll, sweep, sweepPending, _runs: runs };
   if (hub) HUB = api;
   return api;
 }
@@ -287,7 +295,7 @@ function registerSigninRoutes(app, { signin, isAgentBearer }) {
   // the raw screen (lane signin-card-real-screen): answered to the asking page only — never broadcast, logged or stored
   app.get('/api/accounts/:id/signin/screen', (req, res) => { if (refuse(req, res)) return; res.set('Cache-Control', 'no-store'); res.json({ screen: signin.screen(req.params.id, req.query && req.query.from) }); });
   app.post('/api/accounts/:id/signin/code', (req, res) => { if (refuse(req, res)) return; answer(res, signin.sendCode(req.params.id, req.body && req.body.code)); });
-  app.delete('/api/accounts/:id/signin', (req, res) => { if (refuse(req, res)) return; answer(res, signin.cancel(req.params.id)); });
+  app.delete('/api/accounts/:id/signin', (req, res) => { if (refuse(req, res)) return; answer(res, signin.giveUp(req.params.id)); });
 }
 
 module.exports = { create, registerSigninRoutes, socketHold, socketClosed, SIGNIN_TTL_MS, SIGNIN_ORPHAN_MS, SCRATCH_PREFIX, OPENER, LOGIN_STATUS_FILE };

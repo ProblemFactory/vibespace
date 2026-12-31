@@ -11871,6 +11871,8 @@ export default {
   "subscription inactive": "订阅已失效",
   "subscription inactive since {when}": "订阅自 {when} 起已失效",
   "{name} answered — it is back in its pools": "{name} 已应答 — 已回到它所在的池",
+  "{name} answered, but nothing in the answer shows its subscription active again — the pool keeps skipping it": "{name} 已应答，但看不出订阅已经恢复 — 池会继续跳过它",
+  "{name} answered, but nothing in the answer shows its subscription active again": "{name} 已应答，但看不出订阅已经恢复",
   "{name} still does not answer — the pool keeps skipping it": "{name} 仍未应答 — 池会继续跳过它",
   "{name} still does not answer — the pool keeps skipping it.": "{name} 仍未应答 — 池会继续跳过它。",   // lane bl-accounts, the refresh words' notes (主开发 r8280)
   "Pool \"{pool}\": conversation \"{title}\" — {member}'s subscription is inactive — running on {target} until it answers again (pin kept).": "池「{pool}」：对话「{title}」— {member} 的订阅已失效 — 在它重新应答之前先在 {target} 上运行（固定保留）。",

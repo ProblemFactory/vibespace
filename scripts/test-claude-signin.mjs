@@ -312,12 +312,18 @@ await leg('⑬', async () => {
   ok(am.pendingSignins().filter((p) => p.id !== liveRow).length === 0, '⑬ the next start sweeps every marked never-signed-in row past the TTL', am.pendingSignins());
   ok(gateOf(left.has(busyId)) && gateOf(left.has(termRow)) && verdictOf(left.has(liveRow)), '⑬ … never the signed-in row, the terminal-Add row or the row with a live run', [...left]);
   orch.cancel(liveRow);
+  // row B-6631: the card closed = nothing left of it; what landed meanwhile stays
+  const given = am.pendingSignin({ busy: () => false }).id; orch.start({ accountId: given }); fake.emit(S_URL); const gone = orch.giveUp(given), stood = !!am.get(given);
+  const landed = am.createSubscription({ signinPending: true }).id; orch.start({ accountId: landed }); fake.emit(S_URL); fs.writeFileSync(path.join(am.subDir(landed), '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'at-y', refreshToken: 'rt', expiresAt: Date.now() + 3600e3 } })); orch.giveUp(landed);
+  ok(gone.ok && gone.signin.phase === 'cancelled' && !stood && !am.pendingSignins().some((p) => p.id === given), '⑬ the card closed: its run ends and the line it made goes with it', { gone, stood }); ok(!!am.get(landed), '⑬ … never one whose sign-in landed meanwhile');
+  { const left = am.createSubscription({ signinPending: true }).id; orch.start({ accountId: left }); fake.emit(S_URL); orch.cancel(left); ok(!!am.get(left), '⑬ RED (the run ended alone, as before): a line that nobody signed in on stays among the accounts'); am.discardPendingSignin(left); }
   // at boot: a marked row past the TTL goes when the ORCH is created
   const old = am.createSubscription({ signinPending: true }).id;
   clock += 11 * 60e3;
   mk();
   ok(!am.get(old), '⑬ at boot (the ORCH’s creation) a marked row past the TTL is swept');
   const routeSrc = fs.readFileSync(path.join(ROOT, 'src/server/account-usage-routes.js'), 'utf8');
+  ok(/app\.delete\('\/api\/accounts\/:id\/signin'[^\n]*signin\.giveUp\(req\.params\.id\)/.test(fs.readFileSync(path.join(ROOT, 'src/server/claude-signin.js'), 'utf8')), '⑬ wiring: the card\'s DELETE gives up, it does not only stop the run');
   ok(verdictOf(/req\.body\.signin === true[\s\S]{0,120}yield\* accounts\.signingIn\(\{ busy: \(aid\) => claudeSignin\.isLive\(aid\) \}\)/.test(routeSrc)), '⑬ wiring: POST /api/accounts/subscription {signin:true} → accounts.signingIn (busy = a live run)');
 });
 

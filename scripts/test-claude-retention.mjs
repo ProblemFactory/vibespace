@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { scratch, scratchDir, handedHome } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { receiptLine } from '../src/lib/cli-config-chips.js';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -244,6 +245,9 @@ function ruleHolds(M, base) {
     && rr(plan, mkHome('rp-a', ['.claude'])).reason === 'will-create' && rr(plan, mkHome('rp-b')).reason === 'no-dir' && rr(planF, mkHome('rp-c', ['.claude'])).reason === 'not-ours');
   const lines = HC.parseReceiptLines(HC.formatReceiptLines([rr(plan, mkHome('rp-d', ['.claude']))]));
   ok("…and the reason survives a remote helper's CFG line (the chip reads it there)", lines[0].state === 'missing' && lines[0].reason === 'will-create', lines);
+  // row B-6631: such a line carries the key alone; the hub, whose plan it answers, says which file and row it speaks of (the pages said «✓ gpu-box:  = 36500»)
+  const [bare] = HC.parseReceiptLines('CFG|claude|transcriptRetentionDays|applied|36500|36500|'), [named, other] = createRequire(import.meta.url)('../src/hosts.js').HostManager.namedByPlan([bare, { harness: null, key: null, state: 'unknown' }], HC.encodePlan(plan)), word = (r) => receiptLine(r, { t: (x) => x, where: 'gpu-box', remote: true }).text;
+  ok('a line of another machine names its file and its row', word(named) === '✓ gpu-box: ~/.claude/settings.json → cleanupPeriodDays = 36500' && !other.rel, word(named)); ok('RED: the answer as it comes names neither', word(bare) === '✓ gpu-box:  = 36500', word(bare));
   const ap = HC.applyConfigPlan(plan, { home: mkHome('ap-a', ['.claude']) });
   ok('applyConfigPlan: the boot plan alone (cleanupPeriodDays) creates the file when ~/.claude exists and says created', ap.files[0].created === true && ap.receipts[0].state === 'applied', ap);
   const apn = HC.applyConfigPlan(plan, { home: mkHome('ap-b') });

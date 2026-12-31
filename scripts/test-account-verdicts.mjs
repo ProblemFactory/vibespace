@@ -108,6 +108,10 @@ check('oat on an API-key account refused', verdictOf((() => { try { accounts.set
 check('oat-only sub local → usable via oat', verdictOf((() => { const v = evalV(subOut, null); return v.usable && v.how === 'oat'; })()));
 check('oat-only sub on ssh host → usable via oat', verdictOf((() => { const v = evalV(subOut, F()); return v.usable && v.how === 'oat'; })()));
 check('oat sub on DIAL host → usable via oat (no dial-no-ship)', verdictOf((() => { const v = evalV(subOut, F({ transport: 'dial' })); return v.usable && v.how === 'oat'; })()));
+// row B-6631: a machine's own answer (GET /api/hosts/:id/accounts-status) is made from the ROWS of list(), which never carry the token: they say `oat`
+{ const row = accounts.list().accounts.find((x) => x.id === subOut.id), same = (f, t) => JSON.stringify(accounts.evaluateOnHost(t(row), f, {})) === JSON.stringify(evalV(subOut, f)), at = [null, F(), F({ transport: 'dial' })];
+  check('a row of the list is judged as its record is, here, over ssh and on a paired machine (premise: the row carries no token)', !row.oatEnc && row.oat === true && at.every((f) => same(f, (r) => r)));
+  check('RED CONTROL: a row that does not say so reads as one that nothing signs in there', !same(F({ transport: 'dial' }), ({ oat, ...r }) => r)); }
 check('host-held still beats oat', verdictOf((() => { const v = evalV(subOut, F({ hostSubs: [subOut.id], hostSubEmails: { [subOut.id]: 'bob@example.com' } })); return v.usable && v.how === 'host-held'; })()));
 check('linked still beats oat', verdictOf((() => { const v = evalV(subOut, F({ subscription: { email: 'bob@example.com' } })); return v.usable && v.how === 'host-login'; })()));
 

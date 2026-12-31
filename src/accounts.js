@@ -2757,8 +2757,9 @@ class AccountManager {
     // the host login the day it expires). Expired gets its own 'oat-expired'
     // reason below so every surface can say re-mint instead of the §ban-safety
     // ship explanation.
-    const hasOat = this._credsOf(backend).longLivedToken && !!a.oatEnc && (a.oatMintedAt || 0) + this.OAT_TTL_MS > Date.now();
-    const oatExpired = this._credsOf(backend).longLivedToken && !!a.oatEnc && !hasOat;
+    const oatKept = this._credsOf(backend).longLivedToken && !!(a.oatEnc || a.oat);   // (row B-6631: a row of list() says it by `oat`, a record by the token itself. The machine's own answer is made from rows: each token account read as unusable there, though a start runs on it)
+    const hasOat = oatKept && (a.oatMintedAt || 0) + this.OAT_TTL_MS > Date.now();
+    const oatExpired = oatKept && !hasOat;
     // A DEAD dir login (refresh deadline passed — the tokens are only blanked at
     // the CLI's next failed refresh, so it still parses loggedIn) with a VALID
     // token spawns on the token, exactly like a wiped one (resolveForSpawn).

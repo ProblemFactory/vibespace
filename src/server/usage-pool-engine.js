@@ -9622,6 +9622,8 @@ function handleResetCreditResult(session, payload, now = Date.now()) { // `now` 
   const triedAtOf = () => (tryRec && (tryRec.sentAt || tryRec.at)) || Number(session && session._codexResetTriedAt) || 0;
   if (out === 'reset') {
     serverNotice(`codex-reset-ok-${sid}-${Date.now()}`, session ? `Codex reset credit consumed — the limit was reset, continuing on the same account.` : `Codex reset credit used on ${nameOf(tKey)} — the limit was reset.`, { journal: `reset, acct ${journalWordOf(tKey)}`, i18n: session ? { key: i18nKey('Codex reset credit consumed — the limit was reset, continuing on the same account.'), params: {} } : { key: i18nKey('Codex reset credit used on {account} — the limit was reset.'), params: { account: nameOf(tKey) } } });
+    // …and what every page shows of it is read anew NOW: the summary kept for half a minute is dropped, the pages are told (measured: the row kept its spent figures and its stored reset 25 s beside «the limit was reset»)
+    try { app.locals.codexReadingLanded?.(); accounts._notify?.(); } catch { }
     // worked:false — codex says the LIMIT was reset on this identity; the
     // conversation itself has produced nothing yet. Nothing on this path
     // fires a continue either (this very call disarms first, so the

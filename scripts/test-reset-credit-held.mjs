@@ -1043,6 +1043,7 @@ const twinRun = async (engine, { left = 1, dead = false } = {}) => {
     const ids = w.locals.usageIdentityAccountIds(w.A); out.one = ids.includes(w.A) && ids.includes(w.T);   // the two rows ARE one sign-in here
     D.read(); H.go(1000); await w.call('POST', PRESS); const t = w.eng._resetCreditTries.get(w.A); H.go(1000); D.push(keysOf(w)[0]); silence(H); H.go(RC.RESET_CREDIT_FLOOR_MS);
     w.sessions.delete('cx1'); const n = w.notices.length;   // its conversation is ended: the helper carries the next press
+    out.anew = 0; out.pages = 0; w.locals.codexReadingLanded = () => { out.anew++; }; { const nt = w.wam._notify; w.wam._notify = function () { if (out.anew) out.pages++; return nt.apply(this, arguments); }; }
     out.press = said14(await w.call('POST', PRESS, w.T)); await quietly(async () => { for (let i = 0; i < 6; i++) await tick(); });
     out.sent = sent; out.landed = w.notices.slice(n).filter((x) => /had already landed/.test(x)).length; out.first = t.settled ? t.settled.how : t.outcome;
     const seen = async () => { const g = await w.call('GET', {}, w.T); return (g.body && g.body.code) || (g.body && g.body.unsettled ? 'unsettled' : 'free'); };
@@ -1059,6 +1060,10 @@ console.log(`    facts: ${JSON.stringify(t27)}`);
 ok(t27.landed.one && t27.landed.press[0] === 200 && t27.landed.sent === 0 && t27.landed.first === 'landed' && t27.landed.landed === 1, 'the first request DID land (one credit is left): the read before the twin\'s press judges it, and the press sends nothing — «had already landed»', t27.landed);
 ok(t27.dead.one && t27.dead.sent === 0 && t27.dead.after === 'unsettled,unsettled', 'a helper that never started leaves the first request unanswered, and it still holds BOTH records', t27.dead);
 ok(t27.dead.named === 'not-landed,not-landed', '…across a restart too: the attempt the file names twice is ONE again, settled by one reading', t27.dead);
+const ANEW = '    try { app.locals.codexReadingLanded?.(); accounts._notify?.(); } catch { }\n';
+const used = await twinRun(engMod, { left: 2 }), blind = await twinRun(MUT.load(ENG, anchored(ESRC, ANEW, '', 'nothing read anew'), 'rct-27-anew'), { left: 2 });
+ok(used.sent === 1 && used.anew === 1 && used.pages >= 1 && t27.landed.anew === 0, 'a stored reset that WAS used: the kept summary of the figures is dropped and every page is told, once; a press that sent nothing does neither', used);
+ok(blind.sent === 1 && blind.anew === 0 && blind.pages === 0, 'RED CONTROL (nothing read anew): the row keeps its spent figures beside «the limit was reset» until the half minute is over', blind);
 const engOwn = MUT.load(ENG, anchored(ESRC, 'prior: resetCredit.priorForPress(resetCreditTriesOf(key), clockOpts(now)) };', 'prior: resetCredit.priorForPress(prev, clockOpts(now)) };', 'its own record alone'), 'rct-27-own');
 const x27 = { landed: await twinRun(engOwn), dead: await twinRun(engOwn, { dead: true }) };
 ok(x27.landed.one && x27.landed.sent === 1 && x27.dead.after === 'free,free', 'RED CONTROL (its own record alone, as before): the twin\'s press sends a SECOND request to the same vendor account, and a helper that never started frees both — red', x27);

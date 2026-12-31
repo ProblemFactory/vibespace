@@ -11870,6 +11870,8 @@ export default {
   "subscription inactive": "サブスクリプション無効",
   "subscription inactive since {when}": "{when} からサブスクリプション無効",
   "{name} answered — it is back in its pools": "{name} が応答しました — プールに戻りました",
+  "{name} answered, but nothing in the answer shows its subscription active again — the pool keeps skipping it": "{name} は応答しましたが、サブスクリプションが再び有効になったとは読み取れません — プールは引き続きスキップします",
+  "{name} answered, but nothing in the answer shows its subscription active again": "{name} は応答しましたが、サブスクリプションが再び有効になったとは読み取れません",
   "{name} still does not answer — the pool keeps skipping it": "{name} はまだ応答しません — プールは引き続きスキップします",
   "{name} still does not answer — the pool keeps skipping it.": "{name} はまだ応答しません — プールは引き続きスキップします。",   // lane bl-accounts, the refresh words' notes (主开发 r8280)
   "Pool \"{pool}\": conversation \"{title}\" — {member}'s subscription is inactive — running on {target} until it answers again (pin kept).": "プール「{pool}」：会話「{title}」— {member} のサブスクリプションが無効です — 再び応答するまで {target} で実行します（固定は保持）。",

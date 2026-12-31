@@ -229,6 +229,7 @@ function writeUsageCache({ evenNone = false } = {}) {
 let _rateLimitCache = readUsageCache();
 let _codexRateLimitCache = null;
 let _codexRateLimitCacheAt = 0;
+app.locals.codexReadingLanded = () => { _codexRateLimitCacheAt = 0; };   // the engine, at a stored reset that was used: the next answer reads the figures anew (never at each push: a conversation makes hundreds)
 let _codexTailsUsed = null;   // the rollouts' rows the kept summary was made of
 
 
@@ -1494,6 +1495,8 @@ app.post('/api/usage/refresh', async (req, res) => {
   // engine would not vouch for (OTel-divergent / inside a re-point's lag
   // shadow) is skipped and listed, and the ⟳ falls to the isolated panel.
   let skipped = [];
+  // …and a success says when the subscription still counts as LAPSED: this reading named nobody and moved no number (account-pool-auto lapseCleared), so the row keeps its sign and the pool keeps skipping it — a page that said «it is active again» would be wrong
+  const stillLapsed = () => { try { return app.locals.memberServeLapsed?.(key) ? { lapsed: true } : {}; } catch { return {}; } };
   // AN OLD ANSWER ENDS THE PRESS, AND THE NEXT ONE BEGINS AT THE PANEL (主开发 r18193 (4)): the likeliest cause is the vendor's wait, which the
   // program keeps in its own memory — a second program would ask straight into it. A panel that brought none either
   // gives the turn on (`last`) to the chat, which keeps that wait and asks nobody in it
@@ -1542,7 +1545,7 @@ app.post('/api/usage/refresh', async (req, res) => {
         if (viaSession.wrote && !viaSession.wrote.ok) { notRecorded('control', viaSession.wrote.why || 'the reading could not be written', viaSession.wrote.unread); return true; }
         endOldWord(key);
         wakePool(key, 'manual refresh (session)');
-        res.json({ success: true, via: 'session', rung: 'control', identityVerified: !!viaSession.identityVerified, why: viaSession.why || null, sessionId: viaSession.sessionId || null, skipped });
+        res.json({ success: true, via: 'session', rung: 'control', identityVerified: !!viaSession.identityVerified, why: viaSession.why || null, sessionId: viaSession.sessionId || null, skipped, ...stillLapsed() });
         return true;
       }
       if (parsedVia) skipped.push({ sessionId: (viaSession && viaSession.sessionId) || null, why: `answered, but ${viaSession && viaSession.unplaced ? viaSession.why : `the window guard archived the reading (${(viaSession && viaSession.why) || 'window mismatch'})`} — falling to the isolated panel` });
@@ -1614,7 +1617,7 @@ app.post('/api/usage/refresh', async (req, res) => {
     const refused = !!(pv && pv.outcome === 'write-refused' && pv.code === 'identity' && pv.at >= t0);
     return res.json({ error: refused ? `answered, but refused as another window — ${pv.why}` : 'not recorded — the subscription still does not answer (the pool keeps skipping it)', code: refused ? 'refused-window' : 'lapsed', rung: 'panel', lapsed: true, refused, identityVerified: false, why: (pv && pv.why) || null, skipped });
   }
-  if (cliOk) { wakePool(key, 'manual refresh (cli-panel)'); return res.json({ success: true, via: 'cli-panel', rung: 'panel', identityVerified: !!(pv && pv.identityVerified), why: (pv && pv.why) || null, skipped }); }
+  if (cliOk) { wakePool(key, 'manual refresh (cli-panel)'); return res.json({ success: true, via: 'cli-panel', rung: 'panel', identityVerified: !!(pv && pv.identityVerified), why: (pv && pv.why) || null, skipped, ...stillLapsed() }); }
   // AN IDENTITY REFUSAL ENDS THE LADDER (B-855a): the vendor already answered
   // once, for somebody else — a second vendor request on the token ladder
   // would be the pattern §ban-safety exists to stop, and it could not verify
@@ -1719,7 +1722,7 @@ app.post('/api/usage/refresh', async (req, res) => {
       else _accountUsage[key] = { ...u, name: acctMeta.name, email: acctMeta.email };
       try { ingestPassiveUsage(); } catch {} // re-run the global↔named same-account merge
       wakePool(key, 'manual refresh (token)');
-      res.json({ success: true });
+      res.json({ success: true, ...stillLapsed() });
     });
   });
 });

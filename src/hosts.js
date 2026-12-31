@@ -2488,7 +2488,7 @@ class HostManager {
       + `if [ -n "$VS_NODE" ]; then VIBESPACE_CLI_CONFIG=${this._cliConfigPlanB64()} "$VS_NODE" "$HOME/.vibespace/bin/vibespace-hook-register.mjs" --status 2>/dev/null; else echo "CFG|*|*|no-node"; fi; `
       + 'else echo "CFG|*|*|unknown"; fi';
     const out = await this._hostShell(h, probe, { timeoutMs: 12000, by, ...(agentNode ? { env: { VS_AGENT_NODE: agentNode } } : {}) });
-    const st = { tools: {}, node: false, hooks: {}, keeperSessions: 0, cliConfig: parseReceiptLines(out), refused: this._ownerWriteRefusal() };
+    const st = { tools: {}, node: false, hooks: {}, keeperSessions: 0, cliConfig: HostManager.namedByPlan(parseReceiptLines(out), this._cliConfigPlanB64()), refused: this._ownerWriteRefusal() };
     for (const line of out.split('\n')) {
       const p = line.trim().split('|');
       if (p[0] === 'T') st.tools[p[1]] = { present: !!p[2], sha256: p[2] || null };
@@ -2560,6 +2560,11 @@ class HostManager {
     const out = [...by.values()].map((g) => (g.harness ? `${g.harness} (${g.keys.join(', ')}): ${g.why}` : `the helper: ${g.why}`));
     if (!rs.some((x) => x && !x.harness && x.state !== 'unknown')) for (const h of hooks) if (!rs.some((x) => x && x.harness === h && x.key === 'hooks')) out.push(`${h} (hooks): not known — the helper printed nothing of them (no node on that machine, or it stopped before its first receipt)`);
     return out;
+  }
+  /** The lines of another machine, each with the file and the row it speaks of (row B-6631): its answer carries the key alone, and the pages said «✓ gpu-box:  = 36500». The plan that this hub sent there knows both */
+  static namedByPlan(receipts, planB64) {
+    const at = new Map(), plan = decodePlan(planB64); for (const f of plan && Array.isArray(plan.files) ? plan.files : []) for (const s of Array.isArray(f.set) ? f.set : []) at.set(`${f.harness}|${s.key}`, { rel: [].concat(f.rel || []).join('/'), path: [].concat(s.path || []).join('.') });
+    return (receipts || []).map((r) => ({ ...(at.get(`${r.harness}|${r.key}`) || {}), ...r }));
   }
   /** the harnesses whose hook entries a plan touches (the runner's own rule): a JSON file with hook events (a strip: with hooks named) */
   static hooksOfPlan(planB64, { uninstall = false } = {}) {
