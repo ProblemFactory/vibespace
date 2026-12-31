@@ -1256,9 +1256,10 @@ class WindowManager {
   /**
    * A window element's box (layout px) as laid out; for one that is NOT rendered (a minimized window is display:none —
    * every offset reads 0) its inline px, which the placement wrote (inc-muhmqvzf-jodk r2); null when neither is known —
-   * never a box of zeros.
+   * never a box of zeros. One that glides to its place (a snap, _glideTo) has the box it glides to.
    */
   _layoutBoxOf(el) {
+    const to = el._glidesTo; if (to && ['left', 'top', 'width', 'height'].every((k) => el.style[k] === to.style[k])) return { ...to.box };
     if (el.offsetWidth > 0 && el.offsetHeight > 0) return { left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight };
     const px = (v) => (/^-?\d+(\.\d+)?(e-?\d+)?px$/.test(String(v || '')) ? parseFloat(v) : NaN);
     const b = { left: px(el.style.left), top: px(el.style.top), width: px(el.style.width), height: px(el.style.height) };
@@ -1373,11 +1374,16 @@ class WindowManager {
     const z = this._getSnapZones(6)[zone]; const si = this.snapIndicator;
     si.style.display = 'block'; si.style.left = z.left+'px'; si.style.top = z.top+'px'; si.style.width = z.width+'px'; si.style.height = z.height+'px';
   }
+  /** A PLACEMENT THE WINDOW GLIDES TO (0.2 s, style.css .snap-animating): its box is the one it goes to, from the first moment and for as long as its own style says so, whoever asks (row B-1c81). It was read off the
+   *  picture by a clock, 220 ms later: on a busy page the glide had hardly begun, the box on the way was saved, and after a reload the window stood about where it had been before the snap */
+  _glideTo(win, zone, gap) {
+    const el = win.element; el.classList.add('snap-animating');
+    const box = this._placeWindow(win, zone, gap), { left, top, width, height } = el.style; el._glidesTo = { box: wholePx(box), style: { left, top, width, height } }; return box;
+  }
   _applySnap(winId, zone) {
     const win = this.windows.get(winId); if (!win) return;
     const z = this._getSnapZones(4)[zone], el = win.element;
-    el.classList.add('snap-animating');
-    this._placeWindow(win, z, 4); // a zone smaller than the window's minimum: slid inside (inc-muhmqvzf-jodk)
+    this._glideTo(win, z, 4); // a zone smaller than the window's minimum: slid inside (inc-muhmqvzf-jodk)
     win.isMaximized = false;
     setTimeout(() => { el.classList.remove('snap-animating'); if (win.onResize) win.onResize(); this._captureGridBounds(win); if (win._tabChain) this._syncChainBounds(win._tabChain); }, 220);
   }
@@ -1447,8 +1453,7 @@ class WindowManager {
       bottom: { left: g, top: r.height / 2 + g / 2, width: r.width - g * 2, height: r.height / 2 - g * 1.5 },
     };
     const z = zones[side]; if (!z) return;
-    el.classList.add('snap-animating');
-    this._placeWindow(win, z, g); // a half smaller than the window's minimum: slid inside (inc-muhmqvzf-jodk)
+    this._glideTo(win, z, g); // a half smaller than the window's minimum: slid inside (inc-muhmqvzf-jodk)
     win.isMaximized = false;
     setTimeout(() => { el.classList.remove('snap-animating'); if (win.onResize) win.onResize(); this._captureGridBounds(win); if (win._tabChain) this._syncChainBounds(win._tabChain); }, 220);
   }
@@ -1478,8 +1483,7 @@ class WindowManager {
     const ch = (r.height - g * (rows + 1)) / rows;
 
     const el = win.element;
-    el.classList.add('snap-animating');
-    this._placeWindow(win, { left: g + minC * (cw + g), top: g + minR * (ch + g), width: (maxC - minC + 1) * (cw + g) - g, height: (maxR - minR + 1) * (ch + g) - g }, g); // slid inside (inc-muhmqvzf-jodk)
+    this._glideTo(win, { left: g + minC * (cw + g), top: g + minR * (ch + g), width: (maxC - minC + 1) * (cw + g) - g, height: (maxR - minR + 1) * (ch + g) - g }, g); // slid inside (inc-muhmqvzf-jodk)
     win.isMaximized = false;
     setTimeout(() => { el.classList.remove('snap-animating'); if (win.onResize) win.onResize(); this._captureGridBounds(win); if (win._tabChain) this._syncChainBounds(win._tabChain); }, 220);
   }
@@ -1491,10 +1495,9 @@ class WindowManager {
     const row = Math.floor(idx / cols), col = idx % cols;
     const cw = (r.width - g * (cols + 1)) / cols, ch = (r.height - g * (rows + 1)) / rows;
     const el = win.element;
-    if (animate) el.classList.add('snap-animating');
     // a cell smaller than the window's minimum: the window overlaps its neighbour and, in the last column / row, slides
     // back inside — the owner's Chrome in the right third of a 1×3 grid (inc-muhmqvzf-jodk)
-    this._placeWindow(win, { left: g + col * (cw + g), top: g + row * (ch + g), width: cw, height: ch }, g);
+    this[animate ? '_glideTo' : '_placeWindow'](win, { left: g + col * (cw + g), top: g + row * (ch + g), width: cw, height: ch }, g);
     win.isMaximized = false;
     if (animate) setTimeout(() => { el.classList.remove('snap-animating'); if (win.onResize) win.onResize(); }, 220);
     else if (win.onResize) win.onResize();

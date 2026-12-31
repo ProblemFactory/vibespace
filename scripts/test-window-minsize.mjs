@@ -436,6 +436,23 @@ console.log('§4b r2 — a box the window manager kept ITSELF, on a workspace th
   ok(!C.capped.boundsKept && C.capped.notified === 1, `CONTROL: pre-r2, the capped raise re-captures the shared bounds and announces them (kept ${C.capped.boundsKept}, notify ×${C.capped.notified})`, C.capped);
 }
 
+console.log('§4c a snapped window has the box it glides to (row B-1c81)');
+{
+  // the picture of the glide has hardly begun (7 % of the way), however long after the snap it is asked: a busy page. What is kept of each snap, in the workspace's px
+  const FROM = { left: 100, top: 100, width: 500, height: 400 }, px = (g) => g && [g.left * 1600, g.top * 1000, g.width * 1600, g.height * 1000].map(Math.round);
+  const glides = async (WM) => {
+    const wm = mkWm(WM), el = mkEl(500, 400, 100, 100), win = { id: 'g', element: el, onResize() { }, gridBounds: null, _tabChain: null, isMaximized: false }; delete wm._captureGridBounds; wm.windows.set('g', win);
+    for (const [k, v] of [['offsetWidth', 'width'], ['offsetHeight', 'height'], ['offsetLeft', 'left'], ['offsetTop', 'top']]) Object.defineProperty(el, k, { configurable: true, get: () => Math.round(FROM[v] + 0.07 * (parseFloat(el.style[v]) - FROM[v])) });
+    const out = {}; wm.snapToHalf('g', 'right'); await sleep(260); out.half = px(win.gridBounds); wm._applySnap('g', 'left'); await sleep(260); out.zone = px(win.gridBounds);
+    wm.grid = { rows: 2, cols: 2 }; wm._positionToCell(win, 3, true); wm._captureGridBounds(win); out.cell = px(win.gridBounds); wm._snapToGridRange?.('g', 0, 1); await sleep(260); out.range = px(win.gridBounds);
+    Object.assign(el.style, { left: '300px', top: '200px' }); wm._captureGridBounds(win); out.moved = px(win.gridBounds); return out;   // moved by the hand since: read as it is laid out
+  };
+  const { WindowManager } = await import('../src/lib/window.js'), now = await glides(WindowManager);
+  const red = await glides((await import(MUTW.write('src/lib/window.js', editAnchor(read('src/lib/window.js'), 'const to = el._glidesTo; if (to && ', 'const to = el._glidesTo; if (!to && ', 'src/lib/window.js'), 'glide'))).WindowManager);
+  ok(same([now.half, now.zone, now.cell, now.range], [[802, 4, 794, 992], [4, 4, 794, 992], [802, 502, 794, 494], [4, 4, 1592, 494]]), 'a half, an edge, a cell and a range of cells: the place each was sent to is what is kept, whatever the picture shows', now);
+  ok(red.half[0] < 200 && red.cell[1] < 200 && same(now.moved, red.moved), 'RED (read off the picture): a place 7 % of the way, where a reload puts the window; one moved since is read as it is laid out', red);
+}
+
 console.log('§5 lane app-fit-fixed — a window whose app FIXES its size takes that size and is not resizable (the owner: 「对于自己定死尺寸的窗口我们应该遵循他们的尺寸并且禁止缩放」)');
 {
   // the measured cases (real xpra 6.5.4, DPR 2, desktop.appScale 2, 2026-10-03): WeChat's login = a 280×380 CSS pane in a
