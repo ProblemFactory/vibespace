@@ -660,6 +660,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     const hostLinked = (x) => { const v = vOf(x); if (v) return v.usable && v.how === 'host-login'; return bill.hostLogin && !!hostOwnEmail && acctEmailOf(x) === hostOwnEmail; };
     const hostSubHeld = (x) => { const v = vOf(x); if (v) return v.usable && v.how === 'host-held'; return bill.hostLogin && (app._hostSubsKnown?.[rHost] || []).includes(x.id); };
     const subBlocked = (x) => {
+      if (x.pooled && Array.isArray(x.members) && !x.members.length) return true;   // (row B-6631) nobody is in it yet: a resume there is refused by name
       if (x.type === 'provider') return !!rHost;   // a third-party provider runs on this machine only (lane lg-providers U5 r1)
       if (rHost && x.hereOnly) return true;   // its harness sends no sign-in to another machine (antigravity)
       const v = vOf(x);
@@ -676,7 +677,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     // Suffix + tooltip for a blocked row: verbatim from the verdict when we
     // have one, honest about being a GUESS while the probe is out.
     const blockedNote = (x) => {
-      const v = vOf(x);
+      const v = vOf(x); if (x.pooled && Array.isArray(x.members) && !x.members.length) return [t('nobody is in it yet'), t('Put an account into it in Manage agents first.')];
       if (rHost && x.hereOnly) return [t('this machine only'), t('“{name}” runs on this machine only. On another machine, pick that machine’s own login.', { name: x.name || '?' })];
       if (v?.reason === 'held-identity-mismatch') return [t('host login belongs to {email}', { email: heldWho(v, t) }), t('The login held on this machine for this account belongs to someone else — in Manage agents, use “Log in on {host} as “{name}”…”.', { host: s.hostName || (sidebar._hostsData?.hosts || []).find((h) => h && h.id === rHost)?.name || t('this machine'), name: x.name || '?' })];
       if (v?.reason === 'not-on-this-host') return [t('not logged in on this machine'), t('This account is signed in elsewhere — log it in on this machine, or run the session where it is signed in.')];

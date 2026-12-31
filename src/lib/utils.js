@@ -2551,6 +2551,7 @@ export async function api(url, opts) {
   try { ({ body, stands } = heardAnswer(await res.json())); } catch { body = null; }
   const named = body && typeof body === 'object' && typeof body.code === 'string' ? { code: body.code } : {};   // the refusal's own name goes with its words (a caller tells a machine's «no» from a machine that did not answer)
   if (stands) return body;   // made, and not on the disk yet: said, and the caller goes on (row B-574d (c))
+  if (body && body.error && body.i18n && body.i18n.key) throw Object.assign(new Error(t(body.i18n.key, body.i18n.params || {})), named);   // a refusal that brings its sentence is said in the reader's language
   if (!res.ok) throw Object.assign(new Error(body?.error || `${res.status} ${res.statusText || 'request failed'}`), named);
   if (body && typeof body === 'object' && body.error) throw Object.assign(new Error(String(body.error)), named);
   sayNotOnDisk(body);

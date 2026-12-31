@@ -22063,4 +22063,13 @@ export default {
   "“{name}” is not for this agent (chosen in Manage agents), so this conversation can’t resume on it.": "「{name}」はこのエージェントでは使えないため（「エージェント管理」で選んだ設定です）、この会話はこのアカウントで再開できません。",
   "“{key}” is not for {program}: in Manage agents the person chose which agents may use it. Nothing was started.": "「{key}」は {program} では使えません（「エージェント管理」で選んだ設定です）。何も起動していません。",
   "“{name}” is not for this agent (chosen in Manage agents), so the fork can’t start on it.": "「{name}」はこのエージェントでは使えないため（「エージェント管理」で選んだ設定です）、このフォークはこのアカウントで開始できません。",
+  "Nobody is in the pool “{pool}” yet, so nothing can run on it. Put an account into it in Manage agents.": "プール「{pool}」にはまだ誰もいないため、何も実行できません。「エージェント管理」でアカウントを入れてください。",
+  "nobody is in it yet": "まだ誰もいません",
+  "Nobody is in the pool “{name}” yet, so the fork can’t start on it.": "プール「{name}」にはまだ誰もいないため、このフォークはこのプールで開始できません。",
+  "nobody is in it yet, so nothing can run on it": "まだ誰もいないため、いまは使えません",
+  "Choose its accounts…": "アカウントを選ぶ…",
+  "Nobody is in it.": "中には誰もいません。",
+  "Nobody is in this pool yet — put an account into it in Manage agents": "このプールにはまだ誰もいません — 「エージェント管理」でアカウントを入れてください",
+  "Put an account into it in Manage agents first.": "先に「エージェント管理」でアカウントを入れてください。",
+  "Nobody is in the pool “{name}” yet, so this conversation can’t resume on it.": "プール「{name}」にはまだ誰もいないため、この会話はこのプールで再開できません。",
 };

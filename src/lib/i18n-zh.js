@@ -22064,4 +22064,13 @@ export default {
   "“{name}” is not for this agent (chosen in Manage agents), so this conversation can’t resume on it.": "「{name}」不给这个 agent 用（在「管理 agent」里选的），所以这个对话无法用它恢复。",
   "“{key}” is not for {program}: in Manage agents the person chose which agents may use it. Nothing was started.": "「{key}」不给 {program} 用（在「管理 agent」里选的）。什么也没有启动。",
   "“{name}” is not for this agent (chosen in Manage agents), so the fork can’t start on it.": "「{name}」不给这个 agent 用（在「管理 agent」里选的），所以这个分叉无法用它启动。",
+  "Nobody is in the pool “{pool}” yet, so nothing can run on it. Put an account into it in Manage agents.": "池「{pool}」里还没有人，没法用它跑任何东西。先在「管理 agent」里放一个账号进去。",
+  "nobody is in it yet": "还没有人",
+  "Nobody is in the pool “{name}” yet, so the fork can’t start on it.": "池「{name}」里还没有人，所以这个分叉无法用它启动。",
+  "nobody is in it yet, so nothing can run on it": "还没有人，现在用不了",
+  "Choose its accounts…": "选它的账号…",
+  "Nobody is in it.": "里面没有人。",
+  "Nobody is in this pool yet — put an account into it in Manage agents": "这个池里还没有人——先在「管理 agent」里放一个账号进去",
+  "Put an account into it in Manage agents first.": "先在「管理 agent」里放一个账号进去。",
+  "Nobody is in the pool “{name}” yet, so this conversation can’t resume on it.": "池「{name}」里还没有人，所以这个对话无法用它恢复。",
 };

@@ -79,6 +79,7 @@ const C = sub('Account C'); live(C);               // healthy
 const D = sub('Account D'); live(D);               // healthy until its pool's last member goes
 const K = accounts.add({ name: 'Account K', key: 'sk-ant-api03-' + 'z'.repeat(80) }).id; // an API key
 const P = accounts.createPool({ name: 'Pool P', members: [C] }).id;   // serves through C
+const Z = accounts.createPool({ name: 'Pool Z', members: [] }).id;    // nobody is in it yet (row B-6631)
 const Q = accounts.createPool({ name: 'Pool Q', members: [D] }).id;   // …then D is wiped: no member can serve
 creds(D, { accessToken: '', refreshToken: '', expiresAt: 0, refreshTokenExpiresAt: NOW + 9 * DAY, scopes: ['user:inference'] });
 const GONE = 'sub-' + 'f0e1d2c3b4a5';                                 // a removed account's id
@@ -116,6 +117,7 @@ const TABLE = [
   ['remote: a pool never runs on a host', P, { host: HOST, hostVerdicts: {} }, { why: 'remote-cannot-ship', name: 'Pool P' }],
   ['pool with no member that can serve', Q, {}, { why: 'pool-no-target', name: 'Pool Q' }],
   ['a third party\'s key that this agent may not use (row B-6631)', NOTFOR.id, {}, { why: 'not-for-agent', name: 'Router', since: null }],
+  ['a pool that nobody is in yet (row B-6631)', Z, {}, { why: 'pool-empty', name: 'Pool Z', since: null }],
   ['remote, nothing picked: the default is not used there', '', { host: HOST, hostVerdicts: {}, defaultAccountId: P }, { why: 'default-not-there', name: 'Pool P' }],
   ['nothing picked, the account of its last run was removed (row B-a2bc)', '', { ran: { id: '', gone: true } }, { why: 'run-gone', name: null, since: null }],
 ];

@@ -20,7 +20,7 @@
 const { loginUsable, oatDeadFor, oatExpiredBy } = require('./login-expiry.js');
 
 /** Every reason a pinned account cannot serve a resume — each has a sentence below. */
-const RESUME_ACCOUNT_WHYS = Object.freeze(['wiped', 'never-logged-in', 'expired', 'oat-expired', 'missing-account', 'remote-cannot-ship', 'pool-no-target', 'default-not-there', 'run-gone', 'not-for-agent']);
+const RESUME_ACCOUNT_WHYS = Object.freeze(['wiped', 'never-logged-in', 'expired', 'oat-expired', 'missing-account', 'remote-cannot-ship', 'pool-no-target', 'default-not-there', 'run-gone', 'not-for-agent', 'pool-empty']);
 /** The per-session config's word for the machine's (or host's) own CLI login — session-props / the billing switcher. */
 const MACHINE_LOGIN = 'subscription';
 
@@ -49,6 +49,7 @@ function rowServes(a, { host = null, verdicts = null, logins = null } = {}) {
   // self-heal) — `memberOptions` is the list of members with a valid login (poolMembers)
   // B-360d: a row whose sign-in is not read yet (or could not be read) is no claim — the resume's own spawn reads it fresh
   if (a.facts && a.facts.state !== 'read') return { ok: true, unjudged: true };
+  if (isPool(a) && Array.isArray(a.members) && !a.members.length) return { ok: false, why: 'pool-empty', since: null };   // nobody is in it yet (row B-6631)
   if (isPool(a)) return (a.current && a.loggedIn) || (Array.isArray(a.memberOptions) && a.memberOptions.length) ? { ok: true } : { ok: false, why: 'pool-no-target', since: null };
   if (a.type !== 'subscription') return { ok: true }; // an API key always serves on this machine
   const ls = a.loginState && typeof a.loginState === 'object' ? a.loginState : null;
@@ -248,6 +249,7 @@ function resumeAccountWords(v, { t = fill, date = isoDay, hostName = '' } = {}) 
       : t('Your default, “{name}”, is not used on {host}. Choose what this conversation runs on there.', { name, host: hostName || t('that machine') }); break;
     case 'run-gone': sentence = t('The account this conversation last ran on was removed. Choose what it runs on now.'); break;
     case 'not-for-agent': sentence = t('“{name}” is not for this agent (chosen in Manage agents), so this conversation can’t resume on it.', { name }); break;
+    case 'pool-empty': sentence = t('Nobody is in the pool “{name}” yet, so this conversation can’t resume on it.', { name }); break;
     case 'pool-no-target': sentence = t('The pool “{name}” has no member that can serve right now, so this conversation can’t resume on it.', { name }); break;
     default: sentence = t('“{name}” can’t serve right now, so this conversation can’t resume on it.', { name });
   }

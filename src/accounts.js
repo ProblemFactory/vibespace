@@ -126,6 +126,12 @@ const CROSS_PROVIDER_VALUES = Object.freeze(['never', 'allow']); // a pool's cro
 /** a pool's members as a caller hands them in (B-6f71, r17233): null is the ONE word for «all of them»; an empty list, or what is no list, is refused by
  *  name, never kept as «all» */
 const refuseNoMembers = (members) => { if (members !== undefined && members !== null && !(Array.isArray(members) && members.length)) throw new Error('members must be a list of at least one account id, or null for all of them'); };
+/** WHO A POOL'S LIST NAMES (row B-6631, the owner 2026-12-30: a new pool begins empty) → null: no list, every account of its program, those to come too · the ids, `[]` where nobody is in it yet.
+ *  THE ONE READER of a pool's `members`: on the record «nobody» stands as a name that is no account's, never as an empty list. An empty list has read as «all» in every release, and may stand in a file from then: a hub that reads one, or one that
+ *  is taken back to an older release, would let every subscription pay. */
+const NOBODY = 'nobody', listedOf = (a) => (a && Array.isArray(a.members) && a.members.length ? a.members.filter((m) => m !== NOBODY) : null);
+const EMPTY_POOL = i18nKey('Nobody is in the pool “{pool}” yet, so nothing can run on it. Put an account into it in Manage agents.');
+const emptyPool = (a) => { const pool = publicNameOf(a); return Object.assign(new Error(EMPTY_POOL.replace('{pool}', () => pool)), { code: 'pool_empty', i18n: { key: EMPTY_POOL, params: { pool } } }); };
 // B-87fd item (1), THE OWNER's SETTING (主开发 r5465 / r5472, «甲，但是这个行为应该是可以调整的»): a pool's billedLastResort — 'allow' (absent: the
 // built behaviour, a member that bills is the last resort) or 'never' (the pool never lands on a member that bills by itself; it waits)
 const BILLED_LAST_RESORT_VALUES = Object.freeze(['allow', 'never']);
@@ -460,7 +466,7 @@ class AccountManager {
    *  which definition of membership brought it there. */
   _poolLoginCandidates(poolId) {
     const a = this.get(poolId);
-    const explicit = Array.isArray(a?.members) && a.members.length ? a.members : null;
+    const explicit = listedOf(a);
     const out = new Map();
     if (explicit) {
       const be = this._acctBackend(a);
@@ -823,7 +829,7 @@ class AccountManager {
         if (type === 'pooled' && this.memberBoundPool(a)) {
           // B-4373 unit A: a member-bound pool has no folder and no current member — its row says whether any member is signed in
           const signed = (this.poolMembers(a.id) || []).length > 0;
-          return { ...base, pooled: true, memberBound: true, facts: null, loggedIn: signed, email: null, subscriptionType: null, current: null, currentName: null, members: a.members || null, memberOptions: this.poolMembersShown(a.id), auto: true, priority: [], hot: false, boundMove: a.boundMove === 'allow' ? 'allow' : 'ask' };   // B-4373 step 2 R1 (r13962): the row carries the pool's «When a conversation reaches its limit», so the dialog opens on it
+          return { ...base, pooled: true, memberBound: true, facts: null, loggedIn: signed, email: null, subscriptionType: null, current: null, currentName: null, members: listedOf(a), memberOptions: this.poolMembersShown(a.id), auto: true, priority: [], hot: false, boundMove: a.boundMove === 'allow' ? 'allow' : 'ask' };   // B-4373 step 2 R1 (r13962): the row carries the pool's «When a conversation reaches its limit», so the dialog opens on it
         }
         if (type === 'pooled') {
           // B-360d: the KEPT facts of the pool's folder (its link and its current member's files, read off the loop) — no file here
@@ -834,7 +840,7 @@ class AccountManager {
           // loginState on a pool = its MEMBERS' worst (a pool has no login of
           // its own); the row names the member that earned it so the user can
           // act without opening the pool's Members dialog.
-          return { ...base, pooled: true, facts: this._factsOf(d), loggedIn: d.state === 'read' ? !!info.loggedIn : null, email: info.email || null, subscriptionType: info.subscriptionType || null, current: cur, currentName: curAcct?.name || null, members: a.members || null, memberOptions: this.poolMembersShown(a.id), auto: true, priority: Array.isArray(a.priority) ? a.priority.slice() : [], placement: Array.isArray(a.priority) && a.priority.length ? 'priority' : 'automatic', hot: !!a.hot, crossProvider: a.crossProvider === 'allow' ? 'allow' : 'never', billedLastResort: a.billedLastResort === 'never' ? 'never' : 'allow', fallbackProviders: this.fallbackListRowsOf(a.id), fallbackStatus: (() => { try { const r = this._fallbackStatusOf ? this._fallbackStatusOf(a.id) : null; return Array.isArray(r) && r.length ? r : null; } catch { return null; } })(), currentProvider: cur ? this._providerBrief(this.memberProviderOf(cur)) : null, hotSupported: capsOf(backend).hotSwitch === 'verified', supported: !this._credsOf(backend).keychainSensitive || this.poolSupported(), loginState: this.poolLoginStateShown(a.id) };
+          return { ...base, pooled: true, facts: this._factsOf(d), loggedIn: d.state === 'read' ? !!info.loggedIn : null, email: info.email || null, subscriptionType: info.subscriptionType || null, current: cur, currentName: curAcct?.name || null, members: listedOf(a), memberOptions: this.poolMembersShown(a.id), auto: true, priority: Array.isArray(a.priority) ? a.priority.slice() : [], placement: Array.isArray(a.priority) && a.priority.length ? 'priority' : 'automatic', hot: !!a.hot, crossProvider: a.crossProvider === 'allow' ? 'allow' : 'never', billedLastResort: a.billedLastResort === 'never' ? 'never' : 'allow', fallbackProviders: this.fallbackListRowsOf(a.id), fallbackStatus: (() => { try { const r = this._fallbackStatusOf ? this._fallbackStatusOf(a.id) : null; return Array.isArray(r) && r.length ? r : null; } catch { return null; } })(), currentProvider: cur ? this._providerBrief(this.memberProviderOf(cur)) : null, hotSupported: capsOf(backend).hotSwitch === 'verified', supported: !this._credsOf(backend).keychainSensitive || this.poolSupported(), loginState: this.poolLoginStateShown(a.id) };
         }
         if (type === 'subscription') {
           // ONE branch for every harness (S2): the descriptor's parseAuth reads
@@ -1136,7 +1142,7 @@ class AccountManager {
     const a = this.get(id);
     const be = this._acctBackend(a) || 'claude';
     const all = this._state.accounts.filter((x) => this._acctBackend(x) === be && this._acctType(x) === 'subscription');
-    const wanted = Array.isArray(a?.members) && a.members.length ? all.filter((x) => a.members.includes(x.id)) : all;
+    const own = listedOf(a), wanted = own ? all.filter((x) => own.includes(x.id)) : all;
     return wanted.filter((x) => this._placeableShown(x)).map((x) => ({ id: x.id, name: x.name, provider: this._providerBrief(this.memberProviderOf(x.id)), facts: this._factsOf(this._displayOf(x)) }));
   }
   /** poolCurrent's display twin: the pool's default link as this hub knows it (the links' keeper), before anything told it the pool folder's kept facts */
@@ -1151,7 +1157,7 @@ class AccountManager {
   /** _poolLoginCandidates' display twin */
   _poolLoginCandidatesShown(poolId) {
     const a = this.get(poolId);
-    const explicit = Array.isArray(a?.members) && a.members.length ? a.members : null;
+    const explicit = listedOf(a);
     const out = new Map();
     if (explicit) {
       const be = this._acctBackend(a);
@@ -2636,6 +2642,7 @@ class AccountManager {
     if (id != null) {
       const a = this.get(id);
       if (!a) throw new Error('account not found');
+      if (this.nobodyIn(id)) throw emptyPool(a);   // (row B-6631) no new conversation could start
       be = this._acctBackend(a);
     }
     this._state[this._credsOf(be).defaultIdField] = id || null; // per-harness default-account field (S2)
@@ -3256,7 +3263,7 @@ class AccountManager {
     const a = this.get(id);
     const be = this._acctBackend(a) || 'claude';
     const all = this._state.accounts.filter((x) => this._acctBackend(x) === be && this._acctType(x) === 'subscription');
-    const wanted = Array.isArray(a?.members) && a.members.length ? all.filter((x) => a.members.includes(x.id)) : all;
+    const own = listedOf(a), wanted = own ? all.filter((x) => own.includes(x.id)) : all;
     const loggedIn = (x) => this._placeable(be, x.id);
     // (q-053 P0b) each member names its provider — {id, kind, label}; the whole record is memberProviderOf's
     return wanted.filter(loggedIn).map((x) => ({ id: x.id, name: x.name, provider: this._providerBrief(this.memberProviderOf(x.id)) }));
@@ -3529,7 +3536,7 @@ class AccountManager {
     const a = this.get(id);
     const be = this._acctBackend(a) || 'claude';
     const all = this._state.accounts.filter((x) => this._acctBackend(x) === be && this._acctType(x) === 'subscription');
-    const wanted = Array.isArray(a?.members) && a.members.length ? all.filter((x) => a.members.includes(x.id)) : all;
+    const own = listedOf(a), wanted = own ? all.filter((x) => own.includes(x.id)) : all;
     if (!wanted.some((x) => x.id === memberId)) { if (wanted.length) this._acctDir(be, wanted[0].id); return false; }
     return this._placeable(be, memberId);
   }
@@ -3572,9 +3579,13 @@ class AccountManager {
     if (!a || this._acctType(a) !== 'pooled') return [];
     const be = this._acctBackend(a) || 'claude';
     const all = this._state.accounts.filter((x) => this._acctBackend(x) === be && this._acctType(x) === 'subscription');
-    const wanted = Array.isArray(a.members) && a.members.length ? all.filter((x) => a.members.includes(x.id)) : all;
+    const own = listedOf(a), wanted = own ? all.filter((x) => own.includes(x.id)) : all;
     return wanted.map((x) => x.id);
   }
+  /** the pool's own list as the page sees it: null (all), or its ids */
+  poolList(id) { const a = this.get(id); return a && this._acctType(a) === 'pooled' ? listedOf(a) : null; }
+  /** is nobody in it yet (row B-6631): it began empty, and no account was put in */
+  nobodyIn(id) { const own = this.poolList(id); return !!own && !own.length; }
   /** THE POOL'S ROSTER (lane pool-silent-members R2, inc-mvsjhna7): EVERY member the pool lists — the Usage window shows
    *  each one — with whether a NEW placement may land on it and, when not, WHY in the store's own facts. poolMembers stays
    *  the CANDIDATE list; the pool's verdict and its notice name every roster member the candidates lack (12:56 PT: the
@@ -4484,14 +4495,16 @@ class AccountManager {
     // of the env string) — codex auth.json is a plain file, pools work anywhere
     // directory symlinks do.
     if (this._credsOf(be).keychainSensitive && !this.poolSupported()) throw new Error('pooled accounts need a platform with directory symlinks and no keychain-backed credentials (Linux)');
-    refuseNoMembers(members);
+    const begins = Array.isArray(members) && !members.length;   // (row B-6631) nobody is in it yet: it is no use to anyone until somebody is
+    if (!begins) refuseNoMembers(members);
     if (Array.isArray(members) && members.some((m) => /^pv-/.test(String(m || '')))) throw new Error('a provider is never a pool member — list it as a fallback provider'); // (B-d578)
     const id = 'pool-' + crypto.randomBytes(6).toString('hex');
     // auto:true ALWAYS (2026-09-28): the whole-pool manual switch is retired — a pool is
     // placed automatically or by its manual `priority` list (empty = automatic)
-    const a = { id, name: String(name || '').trim().slice(0, 60) || 'Pool', type: 'pooled', backend: be, members: members ? members.slice(0, 40) : null, auto: true, priority: [], hot: false, createdAt: Date.now() };
+    const a = { id, name: String(name || '').trim().slice(0, 60) || 'Pool', type: 'pooled', backend: be, members: begins ? [NOBODY] : members ? members.slice(0, 40) : null, auto: true, priority: [], hot: false, createdAt: Date.now() };
     this._state.accounts.push(a);
     this._save();
+    if (begins) { this._notify(); return { id, current: null }; }   // …so no link is made: its first member's save makes it (updatePool)
     const first = this.poolMembers(id)[0];
     if (!first) { this._state.accounts = this._state.accounts.filter((x) => x.id !== id); this._save(); throw new Error(`no logged-in ${this._credsOf(be).loginLabel} subscription to pool`); }
     if (this.memberBoundPool(a)) { this._notify(); return { id, current: null }; }   // B-4373 unit A: a member-bound pool makes NO link
@@ -4521,7 +4534,8 @@ class AccountManager {
     // (a provider id ALREADY on the record — a save an older hub took — is dropped by this save, never refused: «Exclude from pool»
     // writes the list as it stands less one member; round wokm0ktwv)
     // …and a list of nothing but such ids is refused too (B-6f71): dropped, it would be an EMPTY list, which is «all»
-    const isPv = (m) => /^pv-/.test(String(m || ''));
+    const isPv = (m) => /^pv-/.test(String(m || '')), own = listedOf(a);
+    if (own && !own.length && Array.isArray(members) && !members.length) members = undefined;   // (row B-6631) nobody was in it and nobody is put in: what stands stays
     refuseNoMembers(members);
     if (Array.isArray(members) && (members.some((m) => isPv(m) && !(Array.isArray(a.members) && a.members.includes(m))) || members.every(isPv))) throw new Error('a provider is never a pool member — list it as a fallback provider');
     // (r3886 (B)) THE LAW ON THE HUB: while the provider store cannot be read (held, or lifted EMPTY over torn bytes — the prune's own
@@ -4549,9 +4563,9 @@ class AccountManager {
     }
     // B-6f71: WHO IS IN THE POOL AND IN WHICH ORDER IT USES THEM (who pays), the fifth question, ONE for both. `membersOpened` = {all, ids} as the
     // dialog read them; a pool of all accounts is told by every id it showed: one added since was never seen, so no list picked without it is taken
-    const setOf = (x) => idsOf(Array.isArray(x) ? x.map(String).sort() : []), listed = Array.isArray(a.members) && a.members.length > 0;
-    const kept = Array.isArray(members) ? members.filter((m) => !isPv(m)).slice(0, 40) : null, asStands = kept ? listed && setOf(kept) === setOf(a.members) : !listed;   // the list as this save would keep it (null = all)
-    const membersMoved = (read) => !read || !!read.all === listed || (setOf(read.ids) !== setOf(listed ? a.members : this.poolMembership(id)) && (listed || !!kept));
+    const setOf = (x) => idsOf(Array.isArray(x) ? x.map(String).sort() : []), listed = !!own;
+    const kept = Array.isArray(members) ? members.filter((m) => !isPv(m)).slice(0, 40) : null, asStands = kept ? listed && setOf(kept) === setOf(own) : !listed;   // the list as this save would keep it (null = all)
+    const membersMoved = (read) => !read || !!read.all === listed || (setOf(read.ids) !== setOf(listed ? own : this.poolMembership(id)) && (listed || !!kept));
     if ((members !== undefined && membersOpened !== undefined && !asStands && membersMoved(membersOpened)) || (priority !== undefined && priorityOpened !== undefined && idsOf(priority) !== idsOf(a.priority) && idsOf(a.priority) !== idsOf(priorityOpened))) {
       const e = new Error('the pool\'s members or their order were changed on another page — nothing was saved; the dialog shows them as they are now'); e.code = 'pool_changed_elsewhere'; e.field = 'members'; throw e;
     }
@@ -4615,7 +4629,7 @@ class AccountManager {
     if (list.length && !list.some((m) => m.id === cur)) {
       let pick = null;
       try { const c = chooseMember ? chooseMember(cur, list) : null; if (list.some((m) => m.id === c)) pick = c; } catch { }
-      this.setPoolTarget(id, pick || list[0].id, { why: 'removed-from-pool' });
+      this.setPoolTarget(id, pick || list[0].id, { why: own && !own.length ? 'first-member' : 'removed-from-pool' });
     }
     if (changed) this._notify();
     return this.get(id);
@@ -4765,6 +4779,7 @@ class AccountManager {
     if (leavingHow(this, id)) throw leavingRefusal(leavingHow(this, id));
     if (this._credsOf(this._acctBackend(a)).spawnForm !== 'securestorage') throw new Error('not a Claude account: ' + a.name);
     if (this._acctType(a) === 'pooled') {
+      if (this.nobodyIn(id)) throw emptyPool(a);   // (row B-6631) refused by its own words, before any road that would look for somebody else to pay
       // THE FALLBACK PROVIDER (row B-d578, the fallback member): the chooser placed this conversation on a third-party provider
       // the pool lists as its fallback (poolFallbacksOf) — its own road (the provider's key from the vault, its own empty home;
       // refused by name like any provider spawn), the pool's id kept: billed to the pool, attributed to the provider (ws-create
@@ -4990,6 +5005,7 @@ class AccountManager {
     // to the first healthy member, exactly like the claude resolve branch.
     if (this._acctType(a) === 'pooled') {
       if (this._acctBackend(a) !== backend) throw new Error('not a ' + harnessOf(backend).label + ' account: ' + a.name);
+      if (this.nobodyIn(id)) throw emptyPool(a);   // (row B-6631)
       if (this.memberBoundPool(a)) return this._resolveMemberBoundSpawn(a, backend, opts);   // B-4373 unit A: the member, never a link
       RR.forget(this._poolLinkDir(a)); // B-403e: the self-heal looks again before it re-points the pool default
       const told = {};

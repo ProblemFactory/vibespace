@@ -21,7 +21,7 @@ import { chipWords as stoppedChipWords } from '../stopped-by.js'; // lane auto-r
 import { savedMode as startsIn, byHandOf } from '../saved-mode.js'; // PURE CJS (row B-4e07): the mode a conversation starts in, a plan that stands beside the saved one first
 import { stashHintChip } from './stash-strip.js'; // 2026-09-27: "N waiting" — what waits for this agent's next turn (the stash fact)
 import { stoppedWhyOf, keptAccountOf } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a stopped row says WHY (its process ended while the server was down)
-import { createBackendIcon, createAgentKindIcon, createModeBackendIcon, getBackendMeta, getAgentKindMeta, getAgentRoleLabel, getAgentRoleShortLabel, getSessionKey, backendFeatureCaps, forkCannotBeMade, settingsPrefixFor, billingRow, effortDoorViewFor, effortPopoverRow, effortLabel, uiRow, accountBound } from './agent-meta.js';
+import { createBackendIcon, createAgentKindIcon, createModeBackendIcon, getBackendMeta, getAgentKindMeta, getAgentRoleLabel, getAgentRoleShortLabel, getSessionKey, backendFeatureCaps, forkCannotBeMade, settingsPrefixFor, billingRow, effortDoorViewFor, effortPopoverRow, effortLabel, uiRow, accountBound, poolIsEmpty } from './agent-meta.js';
 import { wayBackOf, windowOf, windowRowOf, enterRow } from './resume-pacer.js';   // B-fb3d (r16717): the way back into a terminal's program that a paired machine still holds
 import { heldAccountNote, modelStaysNote } from './resume-account-bar.js'; // r11177 K1: THE note of a conversation that lives under one account · row B-206b: …of a model that does not go along
 import { badgeTail } from './account-tails.js'; // B-ba7d: the badge carries no key tail — the person's read does (by account id)
@@ -1121,7 +1121,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
       // different account = the quota-escape hatch: subscription limit hit →
       // switch to an API key here and Resume, the conversation continues on
       // API billing.
-      const acctList = (app._accounts?.accounts || []).filter(a => (a.backend || 'claude') === backend);
+      const acctList = (app._accounts?.accounts || []).filter(a => (a.backend || 'claude') === backend && (!poolIsEmpty(a) || a.id === overrides.account));   // (a pool that nobody is in yet is no choice: row B-6631)
       if (backendFeatureCaps(backend).accounts && acctList.length) {
         // the ONE exception to «left out» below: the conversation's OWN saved pick is that provider — its row stays, by its name
         // (never the raw pv- id in «Custom…»), and one line under it says why a resume there is refused (the resume path refuses

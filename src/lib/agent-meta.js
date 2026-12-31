@@ -621,6 +621,8 @@ export function accountRowsOf(answer) {
 }
 /** a third party's key that this agent could use and may not, by the person's choice (row B-6631: src/model-providers.js rowsNotFor), out of the page's account list → its row, or null */
 export const notForRow = (list, backend, id) => ((list && list.notFor) || []).find((a) => a && a.id === id && a.backend === backend) || null;
+/** a pool that nobody is in yet (row B-6631: a new one begins so; the hub's row says `members: []`, where `null` is «all of them»): nothing can start on it, so no list offers it as a choice */
+export const poolIsEmpty = (a) => !!a && (a.pooled === true || a.type === 'pooled') && Array.isArray(a.members) && !a.members.length;
 export function accountDefaultsOf(answer) {
   return Object.fromEntries(defaultIdFields().map((f) => [f, (answer && answer[f]) || null]));
 }

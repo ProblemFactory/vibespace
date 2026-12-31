@@ -53,7 +53,7 @@ function answerAfterLanding(accounts, res, ctx = null) {
 
 // 主开发 r3977 (1): A FAILED LANDING IS SAID AS WHAT IT IS — 503 not-durable by its code (the page's own «not on disk» words), never a plain refusal
 const notDurable = (res, e, extra = {}) => res.status(503).json({ error: e.forPerson || e.message, code: 'not-durable', notOnDisk: true, ...(e.landingOwed ? { success: true, kept: true } : { notKept: true }), ...extra });   // (`success`: the act is done, and its caller goes on by it)   // r14791 (A): the person reads the writer's message (forPerson, bounded) where it gave one
-const failAcct = (res, e, more = {}) => (e && (e.code === 'accounts_unread' || e.code === 'providers_unread' || e.code === 'providers_damaged') ? res.status(503).json({ error: e.message, code: e.code }) : e && e.code === 'pool_changed_elsewhere' ? res.status(409).json({ error: e.message, code: e.code, ...(e.field ? { field: e.field } : {}) }) : e && e.code === 'not-durable' ? notDurable(res, e) : res.status(400).json({ error: e.message, ...(refusedByName(e) ? { code: e.code } : {}), ...more }));   // (r3886 (B), r3908) a list change while the provider store cannot be read, and a stale dialog's edit, answer their codes
+const failAcct = (res, e, more = {}) => (e && e.i18n && ['pool_empty'].includes(e.code) ? res.status(409).json({ error: e.message, code: e.code, i18n: e.i18n }) : e && (e.code === 'accounts_unread' || e.code === 'providers_unread' || e.code === 'providers_damaged') ? res.status(503).json({ error: e.message, code: e.code }) : e && e.code === 'pool_changed_elsewhere' ? res.status(409).json({ error: e.message, code: e.code, ...(e.field ? { field: e.field } : {}) }) : e && e.code === 'not-durable' ? notDurable(res, e) : res.status(400).json({ error: e.message, ...(refusedByName(e) ? { code: e.code } : {}), ...more }));   // (r3886 (B), r3908) a list change while the provider store cannot be read, and a stale dialog's edit, answer their codes
 
 function create({ app, rootDir, HOST, CLAUDE_CMD, cliCmds = null, NODE_CMD,
   CLAUDE_SUBSCRIPTION_LOGIN_HELPER, activeSessions, auth, engine,
@@ -585,7 +585,8 @@ app.post('/api/accounts/pool', (req, res) => {
   // backend is refused here — it used to be coerced, silently, into a claude pool
   const b = req.body?.backend || 'claude';
   if (!require('../harnesses').has(b) || !require('../backend-caps.js').capsOf(b).pool) return res.status(400).json({ error: 'pooling is not supported for backend ' + String(b).slice(0, 40) });
-  try { res.json({ success: true, ...accounts.createPool({ name: req.body?.name, members: req.body?.members, backend: b }) }); }
+  // (row B-6631, the owner 2026-12-30) A NEW POOL BEGINS EMPTY: who is in it, and so who pays, is the person's word alone. `null` says «all of them, those to come too»; a body that says nothing says nobody
+  try { res.json({ success: true, ...accounts.createPool({ name: req.body?.name, members: req.body?.members === undefined ? [] : req.body.members, backend: b }) }); }
   catch (e) { failAcct(res, e); }
 });
 const isAgentBearer = (req) => /^Bearer\s+(vsst_|jbt_)/i.test(String((req.headers && req.headers.authorization) || '')); // the pool's placement is the owner's to set — an agent's session/job token is refused
@@ -612,7 +613,7 @@ app.patch('/api/accounts/pool/:id', async (req, res) => {
     // B-6f71 (主开发 r16975): ONLY A PAGE THAT SAYS WHAT IT READ PUTS A MEMBER IN (`membersOpened`, asked by the store). A body that does not (a page
     // older than this, a script) may take members out; one that would put any in is refused by name, never trimmed. «Exclude from pool»
     // names ONE member (`withoutMember`): taken out of what stands NOW, whatever else moved since that page read the list
-    const rec = accounts.get(id), listed = rec && Array.isArray(rec.members) && rec.members.length ? rec.members : null, gone = req.body?.withoutMember;
+    const rec = accounts.get(id), listed = accounts.poolList(id), gone = req.body?.withoutMember;
     let members = req.body?.members;
     if (gone !== undefined) {
       // the ACCOUNTS it has now: a removed account's or a provider's id left on the record is no member to stay. Out already: the list is left alone

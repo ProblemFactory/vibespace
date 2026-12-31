@@ -33,7 +33,7 @@ import { installOf, installPurpose } from '../day-one.js';
 import { placeKeeper } from './redraw-place.js'; // row B-6631: drawn anew, the page keeps its place
 import { track } from './telemetry-client.js';
 import { openPermissionRulesDialog, runLocalOracle } from './permission-rules-view.js';
-import { accountUsageStore, permissionRulesCaps, resetCreditCapable, scopedCapsReadOnDemand, billingRow, getBackendMeta, memberBound, poolCapable } from './agent-meta.js';
+import { accountUsageStore, permissionRulesCaps, resetCreditCapable, scopedCapsReadOnDemand, billingRow, getBackendMeta, memberBound, poolCapable, poolIsEmpty } from './agent-meta.js';
 import { oatExpiredBy } from '../login-expiry.js'; // B-8703 follow: ONE last day — 0 days left still serves (the server's)
 import { allLinesItems, applyFolds, linePress, turnBlock, wireHeadFold } from './account-folds.js';
 import { keepNoteField, notePress, noteWriter } from './account-note.js';
@@ -593,8 +593,10 @@ export function accountIdRows(id) {
  *  data-pooled: never one of the two rows closest to a reset (markSoonRows). PURE → the row's HTML */
 export function boundPoolRowHtml(a, { isDef = false, login = '', hue = '', star = '', where = '' } = {}) {
   const members = Array.isArray(a && a.memberOptions) ? a.memberOptions : [];
-  return poolRowHtml(a, { isDef, hue, star, where, kind: t('Pooled account — each conversation starts on one of your {login} accounts and stays on it until it reaches a limit there', { login }), words: members.length ? '' : `<span class="acct-warn">${escHtml(t('no account of the pool is signed in — it can start no conversation'))}</span>` });
+  return poolRowHtml(a, { isDef, hue, star, where, kind: t('Pooled account — each conversation starts on one of your {login} accounts and stays on it until it reaches a limit there', { login }), words: poolWarnHtml(a, members.length ? '' : t('no account of the pool is signed in — it can start no conversation')) });
 }
+/** what a pool's line says while nobody can take a conversation of it: one that nobody is in yet says that, with the way in (`_placeRows` wires it); `else_`: its program's own words where it has members */
+const poolWarnHtml = (a, else_) => (poolIsEmpty(a) ? `<span class="acct-warn">${escHtml(t('nobody is in it yet, so nothing can run on it'))} <button type="button" class="agent-btn pool-fill" data-pool="${escHtml(a.id)}">${escHtml(t('Choose its accounts…'))}</button></span>` : else_ ? `<span class="acct-warn">${escHtml(else_)}</span>` : '');
 /** A POOL IN ONE LINE (row B-6631): its icon in its colour, its name, how many can serve, a mark a member, what was spent through it. Its members stand in the list below it, whole */
 function poolRowHtml(a, { isDef = false, hue = '', kind = '', words = '', star = '', where = '' } = {}) {
   return rowHtml({ id: a.id, cls: 'acct-pool-row' + (isDef ? ' is-default' : ''), data: ` data-pooled="1" role="button" tabindex="0" aria-pressed="false" style="--hue:${hue}"`, icon: ROSTER_ICONS.POOL_F, kind, name: a.name, tip: [a.name, where, t('press: only its accounts stay bright')].filter(Boolean).join(' · '), note: a.note || '', after: poolCanHtml(), words, cell: poolMarksSlot(), star, menu: moreHtml(a.name) });
@@ -2053,7 +2055,7 @@ export function installManageAgents(App, ctx = {}) {
   /** ONE «REMOVE» FOR EVERY ROW, each said as what it is: a pool is taken apart and its accounts stay (three readers of three turned back at a question that spoke of a key), a subscription goes on being paid, of a key the only copy goes */
   async _removeRow(a, refresh) {
     const name = a?.name || '', id = a?.id, n = a?.pooled ? memberIdsOf(a, this._accounts?.accounts || []).length : 0;
-    const q = a?.pooled ? { title: t('Take the pool “{name}” apart?', { name }), confirmText: t('Take it apart'), message: (n === 1 ? t('Its one account stays, as it is.') : t('Its {n} accounts stay, as they are.', { n })) + ' ' + t('Conversations that run on the pool keep working.') }
+    const q = a?.pooled ? { title: t('Take the pool “{name}” apart?', { name }), confirmText: t('Take it apart'), message: (n === 0 ? t('Nobody is in it.') : n === 1 ? t('Its one account stays, as it is.') : t('Its {n} accounts stay, as they are.', { n })) + ' ' + t('Conversations that run on the pool keep working.') }
       : a?.type === 'subscription' ? { title: t('Remove account'), confirmText: t('Remove'), message: t('Remove "{name}" from VibeSpace? Conversations that run on it keep working. The subscription itself goes on: it is not cancelled here.', { name }) }
         : { title: t('Remove account'), confirmText: t('Remove'), message: t('Remove "{name}"? The roster is one shared list — this deletes the MASTER key copy held by VibeSpace (it disappears from every machine’s view) and sweeps the per-session working copies it placed on hosts. The Anthropic Console cannot re-show an existing key’s value, so make sure it’s saved elsewhere first. Running sessions keep working.', { name }) };
     if (!(await showConfirmDialog({ title: q.title, message: q.message, confirmText: q.confirmText }))) return;
@@ -2111,7 +2113,7 @@ export function installManageAgents(App, ctx = {}) {
     if (!a || a.type !== 'subscription' || a.pooled) return [];
     const be = a.backend || 'claude';
     const pools = (allAccts || []).filter((p) => p.pooled && (p.backend || 'claude') === be
-      && (Array.isArray(p.members) && p.members.length ? p.members.includes(a.id) : true));
+      && (Array.isArray(p.members) ? p.members.includes(a.id) : true));   // (`null` = all of them; a list, also an empty one = those)
     return pools.map((p) => ({
       label: t('Exclude from pool “{pool}”', { pool: p.name }),
       title: p.memberBound ? t('Removes “{name}” from the pool’s member list: new conversations of the pool no longer start on it; conversations already on it stay there.', { name: a.name })   // B-4373 unit C: nothing moves off a member-bound pool's account
@@ -2170,9 +2172,9 @@ export function installManageAgents(App, ctx = {}) {
     });
     if (name == null) return;
     const before = new Set((this._accounts?.accounts || []).map((x) => x.id)); let made = null;
-    try { made = await api('/api/accounts/pool', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, backend }) }); }   // B-4373 unit C: the roster's own harness, every time (the hub refuses one whose caps say no pool)
+    try { made = await api('/api/accounts/pool', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, backend, members: [] }) }); }   // (row B-6631, the owner 2026-12-30: it begins empty, and is no use until somebody is in it: who pays is picked, never taken) B-4373 unit C: the roster's own harness, every time (the hub refuses one whose caps say no pool)
     catch (e) { showToast(e?.message || t('Create failed'), { type: 'error' }); refresh?.(); return; }
-    // who is in it is asked at once: every account of the program is, and nothing said so
+    // who is in it is asked at once; closed without a pick, the pool stands there empty, and its line says so
     const x = await this.refreshAccounts?.().catch(() => null), all = (x && x.accounts) || [], p = all.find((y) => y.id === (made?.account?.id || made?.id)) || all.find((y) => y.pooled && !before.has(y.id)); refresh?.();
     if (p) await this._poolMembersDialog(p.id, p, refresh); else showToast(t('Pooled account created'));
   },
@@ -2283,7 +2285,7 @@ export function installManageAgents(App, ctx = {}) {
     const { body, close, live, raised } = createModalShell({ id: 'pool-members-dialog', key: poolId, title: t('Pool members — {name}', { name: a?.name || '' }), minWidth: '460px', escapeToClose: true,   // not the subject: a — the pool's own row as the list drew it (its id is the key)
       unsaved: { isDirty: () => JSON.stringify(st) !== st0, save: () => save() }, kind: 'form' });
     if (raised) return null;   // raised: the same subject's form, as it was
-    const explicit = Array.isArray(fresh.members) && fresh.members.length ? fresh.members : null;
+    const explicit = Array.isArray(fresh.members) ? fresh.members : null;   // (`[]`: nobody is in it yet, row B-6631)
     // the dialog's own state; nothing is saved until Save (the one act — gather — is immediate)
     const st = {
       all: !explicit,
@@ -2887,6 +2889,7 @@ export function installManageAgents(App, ctx = {}) {
     const press = (e) => { if (notePress(e, (id, note) => this._saveNote(id, note)) || flagPress(e) || poolPress(e, { members, keep: (id) => { this._agentsLit = id; } }) || linePress(e)) e.stopPropagation(); };
     list.addEventListener('click', () => { places.touched = true; }, true);   // (a press on any of them settles all: what it changes moves no row, however lately the page was opened)
     list.addEventListener('click', press);
+    for (const b of list.querySelectorAll('.pool-fill')) b.onclick = (e) => { e.stopPropagation(); this._poolMembersDialog(b.dataset.pool, all.find((a) => a.id === b.dataset.pool), ctx.refresh); };
     list.addEventListener('keydown', (e) => { if ((enterSubmits(e) || e.key === ' ') && e.target.classList?.contains('acct-pool-row')) { e.preventDefault(); press(e); } });
     queueMicrotask(keepNoteField); markSoonRows(list); return list;   // (the list stands on the page once this turn is over)
   },
@@ -2954,6 +2957,7 @@ export function installManageAgents(App, ctx = {}) {
   _hereWords(s) { return s.def ? t('New conversations on {host} start on this one: “{name}” cannot run there', { host: s.one.name, name: s.def.name }) : t('New conversations on {host} start on this one, as that machine is signed in', { host: s.one.name }); },
   /** the star of one row */
   _starOf(ctx, key, a, { where = null } = {}) {
+    if (poolIsEmpty(a)) return '';   // (nobody is in it yet: nothing could start on it)
     const s = ctx.starts ||= this._startsWith(ctx, key), isDef = !!s.def && s.def.id === a.id; if ((s.one && isDef && !s.runs) || (!isDef && where && where.none)) return '';
     if (!isDef && s.own && s.own.same && s.own.same.id === a.id) return starHere(this._hereWords(s));
     return starHtml(isDef, a.name || a.email || '', !ctx.many ? '' : where ? where.short || where.words : s.one || ctx.machines.filter((m) => ((ctx.factsOf(m).status || {})[key] || {}).installed).length < 2 ? '' : t('on every machine'));
@@ -3042,7 +3046,7 @@ export function installManageAgents(App, ctx = {}) {
     const rows = rosterCx.map(a => {
       const isDef = accts.defaultCodexAccountId === a.id, isPool = !!a.pooled, where = isPool ? alone.where || null : this._runsWhere(ctx, 'codex', a), star = this._starOf(ctx, 'codex', a, { where }), mine = isPool ? null : this._ownOn(ctx, 'codex', a);
       // Pools run on the computer VibeSpace runs on alone (the verdict is pool-local-only)
-      if (isPool) return { a, facts: { head: [t('{n} accounts', { n: memberIdsOf(a, accts.accounts).length }), a.currentName ? t('new conversations start on {name}', { name: a.currentName }) : ''], ...alone }, html: poolRowHtml(a, { isDef, hue: hues.get(a.id), star, where: (alone.where || {}).words, kind: t('Pooled account'), words: a.current ? '' : `<span class="acct-warn">${escHtml(t('no target — pick a ChatGPT account in «Members & placement…»'))}</span>` }) };
+      if (isPool) return { a, facts: { head: [t('{n} accounts', { n: memberIdsOf(a, accts.accounts).length }), a.currentName ? t('new conversations start on {name}', { name: a.currentName }) : ''], ...alone }, html: poolRowHtml(a, { isDef, hue: hues.get(a.id), star, where: (alone.where || {}).words, kind: t('Pooled account'), words: poolWarnHtml(a, a.current ? '' : t('no target — pick a ChatGPT account in «Members & placement…»')) }) };
       const linked = subBlocked && !!cxHostEmail && cxEmailOf(a) === cxHostEmail, blocked = subBlocked && !linked, away = !a.loggedIn && !signinUnread(a), u = this._codexAccountUsage?.[a.id], read = a.loggedIn || signinUnread(a);
       return { a, facts: { head: [a.email, planWordsOf({ subscriptionType: a.subscriptionType })], also: [mine.words || (linked ? t('uses {host}’s own login', { host: hostLabel }) : '')], ownOn: mine.ownOn, where: where && where.names ? where : null, signIn: away ? t('not logged in') : '', signInNow: () => this._signInCodexAgain(a.id, a), snap: () => (this._codexAccountUsage?.[a.id] ? { u: this._codexAccountUsage[a.id] } : null) },
         html: rowHtml({ id: a.id, cls: (isDef ? 'is-default' : '') + (blocked ? ' acct-row-blocked' : ''), data: `${blocked ? ' data-blocked="1"' : ''} data-out="${signInOut(a, { local: !selectedHost }) ? 1 : 0}"`, icon: ROSTER_ICONS.CROWN, kind: t('ChatGPT account'), name: a.name || a.email, tip: [a.name, a.email, planWordsOf({ subscriptionType: a.subscriptionType }), mine.words, where && where.short].filter(Boolean).join(' · '), note: a.note || '', more: poolMarksHtml(a, pools, accts.accounts, hues, ROSTER_ICONS), convs: convsHtml(a.id),
@@ -3959,7 +3963,7 @@ export function installManageAgents(App, ctx = {}) {
     const rows = rosterAccts.map(a => {
       const isDef = accts.defaultAccountId === a.id;
       if (a.pooled) return { a, facts: { head: [t('{n} accounts', { n: memberIdsOf(a, accts.accounts).length }), a.currentName ? t('new conversations start on {name}', { name: a.currentName }) : ''], ...alone }, html: poolRowHtml(a, { isDef, hue: hues.get(a.id), star: this._starOf(ctx, 'claude', a, { where: alone.where || null }), where: (alone.where || {}).words, kind: t('Pooled account'),
-        words: (a.supported === false ? `<span class="acct-warn">${escHtml(t('not supported on this platform'))}</span>` : a.current ? '' : `<span class="acct-warn">${escHtml(t('no target — pick a subscription in «Members & placement…»'))}</span>`) + fallbackRowHtml(a, t, escHtml) }) };
+        words: (a.supported === false ? `<span class="acct-warn">${escHtml(t('not supported on this platform'))}</span>` : poolWarnHtml(a, a.current ? '' : t('no target — pick a subscription in «Members & placement…»'))) + fallbackRowHtml(a, t, escHtml) }) };
       const isSub = a.type === 'subscription';
       // Verdict-driven when the probe answered (B-f531): the SAME
       // evaluateOnHost the spawn uses; legacy email/dir checks as fallback.

@@ -1359,7 +1359,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               if (!rescued) {
                 // the last resort (lane resume-account-door): a refusal the resume bar's verdict did not foresee names the doors too
                 // a THIRD-PARTY provider's refusal says itself, with its code (an unlock door for vault_locked — lane lg-providers r1)
-                if (/^(provider-|providers_|vault_|key-unreadable|no-key)/.test(String(e && e.code || ''))) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: e.code, message: e.message, ...(e.i18n ? { i18n: e.i18n } : {}) })); return; }
+                if (/^(provider-|providers_|vault_|key-unreadable|no-key|pool_empty)/.test(String(e && e.code || ''))) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: e.code, message: e.message, ...(e.i18n ? { i18n: e.i18n } : {}) })); return; }
                 // row B-04b2 (主开发 r18701): a sign-in the disk would not give is no signed-out account: nobody is sent to log in again
                 if (e && e.signInUnread) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: `Account error: ${e.message} — start it again in a moment, or pick another account.` })); return; }
                 // a NEW conversation has no Session Properties, and an account that is gone has no name here (only its id): the form is where another is picked. A create

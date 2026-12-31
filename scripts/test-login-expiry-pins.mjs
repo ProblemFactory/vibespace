@@ -28,7 +28,7 @@ console.log('— §5 wiring');
   // was never a member at all. Round 1 used one over-broad set for both and
   // put a permanent red chip on a healthy pool. §3c is the functional half.
   ck("the pool's login summary asks the EXPLICIT-list question and the IMPLICIT one separately", /_poolLoginCandidates\(poolId\)/.test(acc)
-    && /const explicit = Array\.isArray\(a\?\.members\)/.test(acc)
+    && /const explicit = listedOf\(a\);/.test(acc)
     && /for \(const m of this\.poolMembers\(poolId\)\)/.test(acc));
   ck('...and the CURRENT link target is always in the set, whichever question was asked', /const cur = this\.poolCurrent\(poolId\);[\s\S]{0,240}out\.set\(cur,/.test(acc));
 

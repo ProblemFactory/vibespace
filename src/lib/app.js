@@ -111,7 +111,7 @@ import { installBrowserTrace } from './browser-trace-view.js'; // agent browser 
 import { installBrowserReplay } from './browser-replay-window.js'; // 2026-09-27: a browser session's replay (window type browser-replay)
 import { permissionModeOptions } from './permission-mode-labels.js'; // lane L: permission modes in plain words, the raw value as a hint
 import { landedAway } from './agent-meta.js';   // 主开发 r13622 P2: the one reader of a fork that landed while the page was away
-import { BACKEND_META, createBackendIconHtml, getSessionKey, pickAgentIdentity, settingsPrefixFor, effortLabel, effortOptions, hasEffortMenu, effortDoorViewFor, uiRow, noteModelCatalog, worktreeCapsFor, backendFeatureCaps, billingRow, terminalOnly, accountDefaultsOf, accountRowsOf, notForRow } from './agent-meta.js';
+import { BACKEND_META, createBackendIconHtml, getSessionKey, pickAgentIdentity, settingsPrefixFor, effortLabel, effortOptions, hasEffortMenu, effortDoorViewFor, uiRow, noteModelCatalog, worktreeCapsFor, backendFeatureCaps, billingRow, terminalOnly, accountDefaultsOf, accountRowsOf, notForRow, poolIsEmpty } from './agent-meta.js';
 import { sessionGivenName } from '../session-name.js'; // lane session-title-record: THE name ladder's given rungs (the window title)
 import { noteVoicePlugins, followFocus } from './voice-input.js'; // lane voice-everywhere: every microphone follows the voice plugin (absent when off); lane voice-follows-focus: dictation follows the focus
 import { wireForkDialog } from './fork-dialog.js';   // row B-a545: the Fork dialog says what the fork starts in, and is judged before it closes
@@ -2480,6 +2480,7 @@ class App {
         // labeled it "— API key …undefined") nor a plain subscription.
         // Local-only by design (directory-symlink mechanics).
         if (a.pooled || a.type === 'pooled') {
+          if (!onHost && poolIsEmpty(a)) { opts.push([a.id, a.name + ' — ' + t('nobody is in it yet'), true]); continue; }   // (row B-6631) it is no use until somebody is: the start refuses it by name
           if (onHost) opts.push([a.id, a.name + ' — ' + t('pool (this machine only)'), true]);
           else if (a.memberBound) opts.push([a.id, t('{pool} — the account with the most room', { pool: a.name })]);   // B-4373 unit C (r7362): a member-bound pool picks a member at Create — the option says what Create will do
           else opts.push([a.id, a.name + (a.currentName ? ` → ${a.currentName}` : ' · ' + t('pool'))]);

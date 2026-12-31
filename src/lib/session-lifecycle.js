@@ -2491,6 +2491,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       // config. Say the real reason instead of the ship explanation.
       if (a.pooled) { // pooled = local-only; loggedIn reads through the symlink
         if (rHostId) return t('Pooled accounts run on this machine only');
+        if (Array.isArray(a.members) && !a.members.length) return t('Nobody is in this pool yet — put an account into it in Manage agents');
         if (a.facts && a.facts.state !== 'read') return null;   // B-360d: its sign-in not read yet — no claim; the spawn reads it fresh
         return a.loggedIn ? null : t('This pooled account has no target — pick a subscription in Manage agents');
       }
