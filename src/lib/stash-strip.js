@@ -133,7 +133,7 @@ export function createStashStrip({ sessionId, keys = null }) {
   };
   more.addEventListener('click', (ev) => { ev.stopPropagation(); det.open = !det.open; drawMore(); if (det.open) seenDrops(true); });
   /** r10701: THE STRIP IN FRONT OF A PERSON — drawn (no hidden or invisible ancestor), this page visible and focused */
-  const inFront = () => { try { return el.isConnected && !el.hidden && document.visibilityState === 'visible' && (typeof document.hasFocus !== 'function' || document.hasFocus()) && el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible'; } catch { return false; } };
+  const inFront = () => { try { return el.isConnected && !el.hidden && document.visibilityState === 'visible' && (typeof document.hasFocus !== 'function' || document.hasFocus()) && el.getClientRects().length > 0 && (typeof el.checkVisibility === 'function' ? el.checkVisibility({ visibilityProperty: true }) : getComputedStyle(el).visibility === 'visible'); } catch { return false; } };
   const drawList = (summary) => {
     const key = previewDigest(summary);
     if (key === det.key) return;

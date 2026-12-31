@@ -1026,6 +1026,10 @@ console.log('— §5 wiring');
   ok(gateOf(/for \(const m of this\._frameOf\(win\)\) this\.app\.wm\.setWindowHidden\(m, \{ desktop: false, stage: false \}\);/.test(SM)) && (SM.match(/this\._returnFrame\(hero\);/g) || []).length === 2, '§5 the borrow clears the whole frame; leave and a hero switch return it through _returnFrame (symmetric)');
   ok(!/setSuspended/.test(SM.replace(/\/\/.*$/gm, '')) && !/setSuspended/.test(D.replace(/\/\/.*$/gm, '')) && !/setSuspended/.test(TG.replace(/\/\/.*$/gm, '')), '§5 no hider module suspends a view by hand (the derivation\'s per-reason setHidden does)');
   ok(verdictOf(/if \(promoted\) this\._matchFrameVisibility\(promoted, hostWin\);/.test(TG)), '§5 a promoted host carries its frame\'s reasons');
+  // …and what is inside an undrawn chat says «visible» of itself (style.css, data-undrawn): a reader that asks the computed visibility alone would take a conversation on another desktop for one on show
+  const readers = (over = {}) => fs.readdirSync(path.join(REPO, 'src/lib')).filter((f) => f.endsWith('.js')).flatMap((f) => { const L = (over[f] || read(`src/lib/${f}`)).split('\n'); return L.flatMap((l, i) => (/getComputedStyle\([^)]*\)\.visibility/.test(l) && !/checkVisibility/.test(L.slice(Math.max(0, i - 1), i + 1).join('\n')) ? [`${f}:${i + 1}`] : [])); });
+  const bare = readers(), bareRed = readers({ 'stash-strip.js': read('src/lib/stash-strip.js').replace("typeof el.checkVisibility === 'function' ? el.checkVisibility({ visibilityProperty: true }) : ", '') });
+  ok(J(bare) === '[]' && bareRed.length === 1 && bareRed[0].startsWith('stash-strip.js:'), '§5 whoever asks whether something shows asks checkVisibility before the computed visibility; RED: the strip that marked dropped notices as seen', J({ bare, bareRed }));
   ok(gateOf(/inc-munl8jkl-gaih/.test(read('src/lib/view-visibility.js'))) && gateOf(/inc-munl8jkl-gaih/.test(W)) && verdictOf(/inc-munl8jkl-gaih/.test(SM)), '§5 the incident is named at the rule, the door and the Stage');
   ok(verdictOf(/name: 'test-stage-visibility', tier: 'fast'/.test(read('scripts/ci.mjs'))), '§5 ci.mjs runs this suite in the fast tier');
   // verify r1 wiring
