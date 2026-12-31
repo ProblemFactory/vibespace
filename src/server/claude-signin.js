@@ -219,7 +219,7 @@ function create({ accounts, claudeCmd = 'claude', nodeCmd = process.execPath, he
    *  sweep. (One that landed meanwhile, or that a pool, a default or a token holds, is left alone: discardPendingSignin looks again) */
   function giveUp(accountId) {
     const r = cancel(accountId); if (!r.ok) return r;
-    try { if (typeof accounts.discardPendingSignin === 'function' && accounts.discardPendingSignin(accountId)) runs.delete(accountId); } catch (e) { log(`[claude-signin] ${accountId}: its line could not be taken away: ${(e && e.message) || e}`); }
+    try { if (typeof accounts.discardPendingSignin === 'function' && accounts.discardPendingSignin(accountId)) runs.delete(accountId); } catch (e) { log(`[claude-signin] ${accountId}: its line could not be taken away: ${(e && (e.code || e.name)) || 'an error'}`); }
     return r;
   }
 
