@@ -1170,7 +1170,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           const pickedHere = data._modelOrigin === 'chosen' && !data.modelLock && !(data.restartOf && (data.restartOf.modelOf || data.restartOf.modelKept) && !(carry && /^(saved|picked)$/.test(carry.from.model || '')));
           const pvModelHere = (id) => { const r = pvModelOf(id); if (!(r && !r.ok && r.code === 'model-not-served' && pickedHere && data.resume && data.resumeId)) return r; const own = accounts.providerModelFor(id, backend, ''); if (!own || !own.ok) return r; data._pickNotServed = { id, picked: String(data.model || ''), runs: String(own.model || '') }; data._modelOrigin = 'harness'; return own; };
           const pvModel = pvModelHere(data.accountId);   // (the same rule for a pooled create the store places on a provider member: pool unit (d), below)
-          if (pvModel && !pvModel.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, scope: 'action', code: pvModel.code, message: pvModel.message })); break; }
+          if (pvModel && !pvModel.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, scope: 'action', code: pvModel.code, message: pvModel.message, ...(pvModel.i18n ? { i18n: pvModel.i18n } : {}) })); break; }
           if (pvModel) data.model = pvModel.model;
           // A MACHINE WHOSE MANAGED CLAUDE SETTINGS SET A KEY HELPER, OR AN ANTHROPIC CREDENTIAL OR ADDRESS (主开发 23:45Z, as if a must —
           // read from the CLI itself, src/managed-claude-settings.js): the CLI applies the managed source over the inline override and
@@ -1359,7 +1359,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               if (!rescued) {
                 // the last resort (lane resume-account-door): a refusal the resume bar's verdict did not foresee names the doors too
                 // a THIRD-PARTY provider's refusal says itself, with its code (an unlock door for vault_locked — lane lg-providers r1)
-                if (/^(provider-|providers_|vault_|key-unreadable|no-key)/.test(String(e && e.code || ''))) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: e.code, message: e.message })); return; }
+                if (/^(provider-|providers_|vault_|key-unreadable|no-key)/.test(String(e && e.code || ''))) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: e.code, message: e.message, ...(e.i18n ? { i18n: e.i18n } : {}) })); return; }
                 // row B-04b2 (主开发 r18701): a sign-in the disk would not give is no signed-out account: nobody is sent to log in again
                 if (e && e.signInUnread) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: `Account error: ${e.message} — start it again in a moment, or pick another account.` })); return; }
                 // a NEW conversation has no Session Properties, and an account that is gone has no name here (only its id): the form is where another is picked. A create
@@ -1422,7 +1422,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               // (row B-a545: the pick that a login would not take may be this member's own row: it is the command then, and nothing is said. It is not saved with the fork: the pool goes back to its logins)
               if (data._pickLeft) { const has = accounts.providerModelFor(pooledPv, backend, data._pickLeft); if (has && has.ok) { data.model = data._pickLeft; data._modelOrigin = 'chosen'; data._pickLeft = null; data._wordOf = ''; } }
               const pm = pvModelHere(pooledPv);
-              if (pm && !pm.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, scope: 'action', code: pm.code, message: pm.message })); return; }
+              if (pm && !pm.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, scope: 'action', code: pm.code, message: pm.message, ...(pm.i18n ? { i18n: pm.i18n } : {}) })); return; }
               if (pm) {   // the member's own row is what the spawn COMMANDS (the command was fixed before the member was known)
                 data.model = pm.model;
                 const cmdPool = LOCKCTX.commandOf(data.model, data._lockContext, catalog);

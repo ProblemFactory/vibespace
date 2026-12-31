@@ -10,7 +10,7 @@ import { t } from './i18n.js';
 import { escHtml } from './utils.js';
 import { UI_ICONS } from './icons.js';
 
-/** as many characters as the hub keeps (src/accounts.js setNote) */
+/** as many characters as the hub keeps (src/accounts.js setNote, src/model-providers.js NOTE_MAX) */
 export const NOTE_MOST = 120;
 /** PURE. One line, whatever was put in */
 export const noteLine = (s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, NOTE_MOST);
@@ -20,7 +20,8 @@ export const noteHtml = (note) => { const s = noteLine(note); return s ? `<butto
 export const noteDoorHtml = () => `<button type="button" class="acct-note-door" tabindex="-1" title="${escHtml(t('Set note…'))}" aria-label="${escHtml(t('Set note…'))}">${UI_ICONS.pencil}</button>`;
 
 let now = null, left = null;   // the one that is being written: { page, id, was, text, at: [from, to], save, el } · the one that a press has just left: { page, id, at }
-const rowOf = (page, id) => [...page.querySelectorAll('.acct-key-row')].find((r) => r.dataset.id === id && r.dataset.machine === undefined);
+const idOf = (row) => row.dataset.id || row.dataset.provider;   // (a third party's key stands on a record of its own: provider-roster.js)
+const rowOf = (page, id) => [...page.querySelectorAll('.acct-key-row')].find((r) => idOf(r) === id && r.dataset.machine === undefined);
 const put = (row, html) => { const main = row && row.querySelector('.acct-key-main'); if (!main) return null; for (const x of main.querySelectorAll('.acct-note, .acct-note-field, .acct-note-keep')) x.remove(); main.insertAdjacentHTML('beforeend', html); row.classList.toggle('is-noted', !!html); return main.querySelector('.acct-note-field'); };
 const fit = (el) => { el.style.height = '0'; el.style.height = el.scrollHeight + 'px'; };
 const idle = () => !document.activeElement || document.activeElement === document.body;   // (the person is nowhere else: the caret may go back to the field)
@@ -48,16 +49,16 @@ function field(row, n, enter = true) {
 const pageOf = (row) => row.closest('.agents-dialog-body, .rail-panel') || row.parentElement;
 /** `row`: whose · `save(id, text)` → true once the hub has it */
 export function writeNote(row, save) {
-  const page = pageOf(row), id = row.dataset.id, was = row.querySelector('.acct-note > span')?.textContent || ''; if (now && now.page === page && now.id === id) { now.el?.focus(); return; }
+  const page = pageOf(row), id = idOf(row), was = row.querySelector('.acct-note > span')?.textContent || ''; if (now && now.page === page && now.id === id) { now.el?.focus(); return; }
   if (now) keep(now);   // (a finger goes from one to the next before the first one hears that it was left)
   now = { page, id, was, text: was, at: [was.length, was.length], save, el: null }; field(row, now); row.scrollIntoView({ block: 'nearest' });
 }
 /** …from a menu, which may stand open while the page draws itself anew: the row that is there when it is chosen */
-export function noteWriter(row, save) { const page = pageOf(row), id = row.dataset.id; return () => { const now_ = rowOf(page, id); if (now_) writeNote(now_, save); }; }
+export function noteWriter(row, save) { const page = pageOf(row), id = idOf(row); return () => { const now_ = rowOf(page, id); if (now_) writeNote(now_, save); }; }
 /** a press on a note, or in the field that stands in its place → true: it was one */
 export function notePress(e, save) {
   const row = e.target.closest?.('.acct-key-row'), note = e.target.closest?.('.acct-note, .acct-note-door'); if (note && row) { writeNote(row, save); return true; }
-  const just = !!left && !!row && left.id === row.dataset.id && left.page === pageOf(row) && Date.now() - left.at < 700; left = null;   // (the hub had it before the finger was up again: the press that left the field is still that press)
+  const just = !!left && !!row && left.id === idOf(row) && left.page === pageOf(row) && Date.now() - left.at < 700; left = null;   // (the hub had it before the finger was up again: the press that left the field is still that press)
   return !!row && (just || !!row.querySelector('.acct-note-field')) && !e.target.closest('button, a');   // (…and one beside it, in its own line, only leaves the field)
 }
 /** the rows of a list were placed anew: is one of them being written? Its field comes back */

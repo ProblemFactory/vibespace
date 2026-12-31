@@ -80,6 +80,7 @@ export function forkAccountRefusal(v, hostName = '') {
     : v.why === 'expired' ? t('“{name}”’s login has expired, so the fork can’t start on it.', { name })
     : v.why === 'oat-expired' ? t('“{name}”’s long-lived token has ended and it has no working login, so the fork can’t start on it.', { name })
     : v.why === 'pool-no-target' ? t('The pool “{name}” has no member that can serve right now, so the fork can’t start on it.', { name })
+    : v.why === 'not-for-agent' ? t('“{name}” is not for this agent (chosen in Manage agents), so the fork can’t start on it.', { name })
     : v.why === 'remote-cannot-ship' ? t('“{name}” can’t run on {host}, so the fork can’t start there.', { name, host })
     : t('“{name}” can’t serve right now, so the fork can’t start on it.', { name });
 }

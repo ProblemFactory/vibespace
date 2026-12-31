@@ -619,6 +619,8 @@ export function defaultIdFields() {
 export function accountRowsOf(answer) {
   return [...((answer && Array.isArray(answer.accounts)) ? answer.accounts : []), ...((answer && Array.isArray(answer.providerRows)) ? answer.providerRows : [])];
 }
+/** a third party's key that this agent could use and may not, by the person's choice (row B-6631: src/model-providers.js rowsNotFor), out of the page's account list → its row, or null */
+export const notForRow = (list, backend, id) => ((list && list.notFor) || []).find((a) => a && a.id === id && a.backend === backend) || null;
 export function accountDefaultsOf(answer) {
   return Object.fromEntries(defaultIdFields().map((f) => [f, (answer && answer[f]) || null]));
 }

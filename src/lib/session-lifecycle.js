@@ -1980,7 +1980,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // B-a5a4 follow-up: a conversation that lives in ONE account's own store is offered that account alone (the server refuses
         // every other; a host's resume is not judged there — ws-create's seam skips it)
         ran: its ? null : ran, heldBy: accountBound(backend) && !hostId ? keptAccountOf(this.sidebar?._allSessions, backend, backendSessionId) : undefined },
-      accounts: acc.accounts,
+      accounts: [...(acc.accounts || []), ...(acc.notFor || [])],   // (…and the keys this agent may not use: the bar says that, never «removed»)
       loginStates: this._usageLogins || null,
       defaults: {
         defaultAccountId: acc[bill.defaultIdField] || null,

@@ -723,7 +723,7 @@ console.log('§5b the door\'s page half (B-8703, 主开发 r4586): «gone» only
   // the page's wiring: the opener hands the door ITS list, ITS refresh, the row's dialog, the toast; both of the list's answers say it answered
   const APP = read('src/lib/app.js');
   ok(APP.includes("return openOatDoor({ id, getList: () => this._accounts, ask: () => this.refreshAccounts(), open: (a) => this._oatDialog?.(id, a), say: (w) => showToast(w),") && APP.includes("heldWords: () => heldWordsOf({ code: 'accounts_unread' }) });")
-    && APP.includes("cliKey: d.cliKey || {}, held: d.held || null, answered: true };") && APP.includes("held: msg.held || null, answered: true };"),
+    && APP.includes("cliKey: d.cliKey || {}, held: d.held || null, notFor: Array.isArray(d.providersNotFor) ? d.providersNotFor : [], answered: true };") && APP.includes("held: msg.held || null, notFor: Array.isArray(msg.providersNotFor) ? msg.providersNotFor : [], answered: true };"),
     'the page\'s opener runs the door over its own list, refresh, dialog and toast; the refresh\'s answer and the push both mark the list answered');
 }
 

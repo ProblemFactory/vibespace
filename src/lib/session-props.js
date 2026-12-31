@@ -389,7 +389,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
         // r11432 (the move's meeting in this file: slice 1a's «On resume» read three things no signature named): the system conversations
         // list's arrival, the account the conversation's HOLDER row names (another row of the list), the accounts list's answered/held facts
         Array.isArray(sidebar._systemSessions), keptAccountOf(sidebar._allSessions, s.backend || 'claude', s.backendSessionId || s.sessionId) ?? null,
-        app._accounts?.answered === true, !!app._accounts?.held]);
+        app._accounts?.answered === true, !!app._accounts?.held, app._accounts?.notFor || []]);
     } catch { return `unread ${Date.now()}`; }
   };
   /** r11438 (lane bl-tests-chrome): the «Agent steps» list fetched into `stepList` — a whole draw's, and the settle's alone when only the
@@ -714,7 +714,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     const heldBy = accountBound(sbe) && !rHost ? keptAccountOf(sidebar._allSessions, sbe, s.backendSessionId || s.sessionId) : undefined;
     const heldOpt = heldBy ? [...acctSel.options].find(o => o.value === heldBy) : null;
     // row B-8604: an account saved with this conversation that the list does not have is shown for what it is: «Default» in its place would say what is not saved, and pressing that would change nothing (a select tells no change on the row it stands on)
-    if (savedCfg.account && !heldBy && acctSel.value !== savedCfg.account) { const o = document.createElement('option'), gone = app._accounts?.answered === true && !app._accounts.held; o.value = savedCfg.account; o.disabled = true; o.textContent = gone ? t('That account no longer exists') : t('checking…'); acctSel.prepend(o); acctSel.value = savedCfg.account; if (!gone) watchArrival(); }
+    if (savedCfg.account && !heldBy && acctSel.value !== savedCfg.account) { const o = document.createElement('option'), gone = app._accounts?.answered === true && !app._accounts.held, off = (app._accounts?.notFor || []).find((x) => x.id === savedCfg.account && x.backend === sbe); o.value = savedCfg.account; o.disabled = true; o.textContent = off ? `${off.name} · ${t('not for this agent')}` : gone ? t('That account no longer exists') : t('checking…'); acctSel.prepend(o); acctSel.value = savedCfg.account; if (!gone) watchArrival(); }
     // r11205 N1: the holder names an account this page does not know — it was REMOVED (the conversation stays in that account's own
     // store): the resume's own words, as text; and before the list has answered, an account-bound conversation draws no choice either
     // r11214 P1: «REMOVED» ONLY ONCE THE ACCOUNTS LIST HAS ANSWERED, WITH A LIST, WITHOUT THAT ACCOUNT (the house rule, src/lib/oat-door.js,

@@ -111,7 +111,7 @@ import { installBrowserTrace } from './browser-trace-view.js'; // agent browser 
 import { installBrowserReplay } from './browser-replay-window.js'; // 2026-09-27: a browser session's replay (window type browser-replay)
 import { permissionModeOptions } from './permission-mode-labels.js'; // lane L: permission modes in plain words, the raw value as a hint
 import { landedAway } from './agent-meta.js';   // 主开发 r13622 P2: the one reader of a fork that landed while the page was away
-import { BACKEND_META, createBackendIconHtml, getSessionKey, pickAgentIdentity, settingsPrefixFor, effortLabel, effortOptions, hasEffortMenu, effortDoorViewFor, uiRow, noteModelCatalog, worktreeCapsFor, backendFeatureCaps, billingRow, terminalOnly, accountDefaultsOf, accountRowsOf } from './agent-meta.js';
+import { BACKEND_META, createBackendIconHtml, getSessionKey, pickAgentIdentity, settingsPrefixFor, effortLabel, effortOptions, hasEffortMenu, effortDoorViewFor, uiRow, noteModelCatalog, worktreeCapsFor, backendFeatureCaps, billingRow, terminalOnly, accountDefaultsOf, accountRowsOf, notForRow } from './agent-meta.js';
 import { sessionGivenName } from '../session-name.js'; // lane session-title-record: THE name ladder's given rungs (the window title)
 import { noteVoicePlugins, followFocus } from './voice-input.js'; // lane voice-everywhere: every microphone follows the voice plugin (absent when off); lane voice-follows-focus: dictation follows the focus
 import { wireForkDialog } from './fork-dialog.js';   // row B-a545: the Fork dialog says what the fork starts in, and is judged before it closes
@@ -430,7 +430,7 @@ class App {
       }
       if (msg.type === 'setting-holds' && Array.isArray(msg.holds)) this._setSettingHolds(msg.holds);   // lane setting-doors pick 2: a press, an «End now», a return
       if (msg.type === 'accounts-updated' && Array.isArray(msg.accounts)) {
-        this._accounts = { ...(this._accounts || {}), accounts: accountRowsOf(withTails(msg)), ...accountDefaultsOf(msg), keptSignIns: Array.isArray(msg.keptSignIns) ? msg.keptSignIns : [], homeStorage: msg.homeStorage || {}, gen: msg.tailsGen || null, providersUnread: !!(msg.providersUnread || msg.providersDamaged), held: msg.held || null, answered: true };   // r3129 (2): the push's `held` — the lift ends the banner on every open page, and a page that never fetched during the hold learns it
+        this._accounts = { ...(this._accounts || {}), accounts: accountRowsOf(withTails(msg)), ...accountDefaultsOf(msg), keptSignIns: Array.isArray(msg.keptSignIns) ? msg.keptSignIns : [], homeStorage: msg.homeStorage || {}, gen: msg.tailsGen || null, providersUnread: !!(msg.providersUnread || msg.providersDamaged), held: msg.held || null, notFor: Array.isArray(msg.providersNotFor) ? msg.providersNotFor : [], answered: true };   // r3129 (2): the push's `held` — the lift ends the banner on every open page, and a page that never fetched during the hold learns it
         // B-ba7d: the push carries no key tail — the person's last read is laid on, and asked again (coalesced: one ask in flight) — a
         // key added, a key replaced, a provider re-keyed: the next draw reads the new tail, never the old one. ONE ask a tails
         // generation: the push carries its word; the roster's refresh below takes this read (B-ee0a smalls)
@@ -2525,7 +2525,7 @@ class App {
         } else opts.push([a.id, a.tail ? t('{name} — API key …{tail}', { name: a.name, tail: a.tail }) : a.name]);   // B-ba7d: no tail known yet (the person's read not answered) ⇒ the name alone
       }
       const unsure = !!this._accounts?.providersUnread && prev.startsWith('pv-');   // a provider whose own list the hub cannot read: nobody knows, and the hub answers at the press
-      if (removed) opts.push([prev, (names[prev] || prev) + (unsure ? '' : ' — ' + t('account removed')), unsure ? 'asked' : true]);   // picked, and removed elsewhere
+      if (removed) opts.push([prev, (names[prev] || prev) + (unsure ? '' : ' — ' + (notForRow(this._accounts, be, prev) ? t('not for this agent') : t('account removed'))), unsure ? 'asked' : true]);   // picked, and removed elsewhere
       const drawn = JSON.stringify(opts); if (same && acctSel._drawn === drawn) return;   // the same rows: the person may be holding the field open
       acctSel._drawn = drawn; acctSel.innerHTML = '';
       for (const [v, label, disabled] of opts) {
@@ -2940,7 +2940,7 @@ class App {
     const late = setTimeout(none, 15000);
     if (this._accounts?.answered === false) this._accounts = { ...this._accounts, answered: null };   // asked again
     const lay = (d) => {
-      if (d) this._accounts = { accounts: accountRowsOf(d), ...accountDefaultsOf(d), subscription: d.subscription || {}, keptSignIns: Array.isArray(d.keptSignIns) ? d.keptSignIns : [], homeStorage: d.homeStorage || {}, gen: d.tailsGen || null, providersUnread: !!(d.providersUnread || d.providersDamaged), cliKey: d.cliKey || {}, held: d.held || null, answered: true };   // answered: the list was asked and said (B-8703 r4586: its door's «gone» waits for it) // every harness's default field (agent-meta); `held`: the B-f276 family (r2947)
+      if (d) this._accounts = { accounts: accountRowsOf(d), ...accountDefaultsOf(d), subscription: d.subscription || {}, keptSignIns: Array.isArray(d.keptSignIns) ? d.keptSignIns : [], homeStorage: d.homeStorage || {}, gen: d.tailsGen || null, providersUnread: !!(d.providersUnread || d.providersDamaged), cliKey: d.cliKey || {}, held: d.held || null, notFor: Array.isArray(d.providersNotFor) ? d.providersNotFor : [], answered: true };   // answered: the list was asked and said (B-8703 r4586: its door's «gone» waits for it) // every harness's default field (agent-meta); `held`: the B-f276 family (r2947)
       this._nsFollowAccounts?.();
       return this._accounts;
     };

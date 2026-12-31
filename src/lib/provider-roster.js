@@ -14,6 +14,7 @@ import { UI_ICONS } from './icons.js';
 import { enterSubmits } from './chat-enter-keys.js';
 import { linePress, wireHeadFold } from './account-folds.js';
 import { byName, convsHtml, flagPress, iconButton, rowHeadHtml, rowHtml, wireHead } from './program-cards.js';
+import { keepNoteField, notePress, noteWriter } from './account-note.js';
 import { techFold } from './plain-words.js';   // (r3106 (2)) the damaged list's kept bytes, named in the one fold door   // the name a conversation wears in the sidebar (the remove confirm names it so)
 
 /** the page's live conversations with the names the SIDEBAR shows them by → [{ accountId, name }] (the remove confirms read it) */
@@ -51,6 +52,12 @@ const DOTS = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"
 const KEY = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="9" r="2.6"/><path d="M7.4 8.2 14 3M11.5 5.2l1.6 1.6M13 3.7l1.6 1.6"/></svg>';   // (a key, as the keys of the programs' own cards)
 const send = (url, method, body) => fetchJson(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
 const words = (r) => (r && Array.isArray(r.errors) && r.errors.length ? r.errors.map((e) => t(KEY_ERRORS[e.code] || e.code)).join(' · ') : t((r && r.error) || 'Something went wrong'));
+
+/** the person's own note on a third party's key: kept on the key's record, as an account's is on its own → true once the hub has it */
+async function saveNote(id, note) {
+  const x = await send(`/api/providers/${encodeURIComponent(id)}`, 'PATCH', { note }).catch(() => null); if (x && x.ok) return true;
+  showToast(t('Could not save the note — {reason}', { reason: x ? words(x) : t('server unreachable') }), { type: 'error' }); return false;
+}
 
 /** what left the row: the key's end, that it is paid by use, and its newest test, whichever agent that was with (also one that may not use the key now) → { line: [words], failed: [words]: a test that failed is an icon on the row } */
 function rowFacts(p, nameOf) {
@@ -123,13 +130,13 @@ export async function renderSharedKeys(body, { list, refresh = () => { }, done =
   if (!head.parentElement) sec.append(head);
   const nameOf = Object.fromEntries(programs.map((p) => [p.key, p.label])), takers = programs.filter((b) => ['claude', 'codex'].includes(b.key)), first = (takers.find((b) => b.installed) || takers[0] || {}).key;
   head.querySelector('.acct-add').onclick = () => { done(); openProviderWizard({ backend: first, programs, onDone: refresh }); };   // (whom it is for is asked in the dialog itself)
-  const box = document.createElement('div'); box.className = 'acct-list'; sec.append(box); box.addEventListener('click', (e) => { if (flagPress(e) || linePress(e)) e.stopPropagation(); });
+  const box = document.createElement('div'); box.className = 'acct-list'; sec.append(box); box.addEventListener('click', (e) => { if (notePress(e, saveNote) || flagPress(e) || linePress(e)) e.stopPropagation(); });
   for (const p of rows) {
     const its = programs.filter((b) => canUse(p, b.key)), here = programs.filter((b) => b.installed && canTake(p, b.key)).map((b) => b.key), open = programs.filter((b) => canTake(p, b.key) && !canUse(p, b.key));
     const facts = rowFacts(p, nameOf), warn = [...facts.failed, ...(its.length ? [] : [open.length ? t('no agent may use it now') : t('no program here can use it')])], where = runs && { name: runs.name, words: t('runs on {names} alone', { names: runs.name }) }, may = () => askPrograms(p, programs, { shares: (b) => { const w = [...document.querySelectorAll(`[data-shared-on="${b}"][data-shared-of="${CSS.escape(p.id)}"]`)].map((x) => x.dataset.usd).find(Boolean); return w ? t('7 days {usd}', { usd: w }) : ''; }, onSaved: refresh });
     // the icon of each program that uses it, and is here; what that one spent is its title (account-money-view.js); a press asks which may
     const who = `<span class="acct-takers">${its.filter((b) => b.installed).map((b) => { const w = t('{program} can use it: a press asks which agents may', { program: b.label }), MARK = createBackendIconHtml(b.key).replace(/ title="[^"]*" aria-label="[^"]*"/, ' aria-hidden="true"'); return `<button type="button" class="acct-taker" data-shared-on="${escHtml(b.key)}" data-shared-of="${escHtml(p.id)}" data-words="${escHtml(w)}" title="${escHtml(w)}" aria-label="${escHtml(w)}">${MARK}</button>`; }).join('')}</span>`;
-    const tmp = document.createElement('div'); tmp.innerHTML = rowHtml({ id: '', icon: KEY, kind: t('A key of a third party — paid by use'), name: p.label, tip: [p.label, p.defaultModel, ...facts.line].filter(Boolean).join(' · '), after: p.defaultModel ? `<small class="acct-model" title="${escHtml(p.defaultModel)}">${escHtml(p.defaultModel)}</small>` : '', convs: convsHtml(p.id),
+    const tmp = document.createElement('div'); tmp.innerHTML = rowHtml({ id: '', icon: KEY, kind: t('A key of a third party — paid by use'), name: p.label, tip: [p.label, p.defaultModel, ...facts.line].filter(Boolean).join(' · '), note: p.note || '', after: p.defaultModel ? `<small class="acct-model" title="${escHtml(p.defaultModel)}">${escHtml(p.defaultModel)}</small>` : '', convs: convsHtml(p.id),
       words: warn.map((w) => `<span class="acct-warn">${escHtml(w)}</span>`).join(''), cell: who, menu: `<button type="button" class="acct-icon acct-menu" aria-label="${escHtml(t('{name}: more actions', { name: p.label }))}" title="${escHtml(t('More actions'))}" aria-haspopup="menu">${DOTS}</button>` });
     const el = tmp.firstElementChild; el.classList.add('acct-provider-row'); el.dataset.provider = p.id; delete el.dataset.id; el.__facts = { a: p, head: [p.defaultModel, ...facts.line], also: its.length ? [t('for {names}', { names: its.map((b) => b.label).join(' / ') })] : [], ...(where ? { where } : {}) };
     for (const b of el.querySelectorAll('.acct-taker')) b.onclick = may;
@@ -142,6 +149,7 @@ export async function renderSharedKeys(body, { list, refresh = () => { }, done =
         { separator: true },
         ...here.map((h) => ({ label: here.length > 1 ? t('Test with {program}', { program: nameOf[h] }) : t('Test'), action: () => test(h) })),
         { label: t('Models…'), action: () => openAccountModelsDialog({ accountId: p.id, name: p.label }) },
+        { label: p.note ? t('Edit note…') : t('Set note…'), action: noteWriter(el, saveNote) },
         { label: t('Rename…'), action: async () => { const n = await showInputDialog({ title: t('Rename'), label: t('Name'), value: p.label, confirmText: t('Rename') }); if (n == null) return; const x = await send(`/api/providers/${encodeURIComponent(p.id)}`, 'PATCH', { label: n }); if (!x || !x.ok) showToast(words(x), { type: 'error' }); refresh(); } },
         { label: t('New key…'), action: async () => { const k = await askKey(p.id, p.label); if (!k) return; const x = await send(`/api/providers/${encodeURIComponent(p.id)}/key`, 'POST', { key: k }); showToast(x && x.ok ? t('The new key is kept in the vault') : words(x), { type: x && x.ok ? 'info' : 'error' }); refresh(); } },
         { separator: true },
@@ -158,5 +166,5 @@ export async function renderSharedKeys(body, { list, refresh = () => { }, done =
     };
     box.append(el);
   }
-  body.appendChild(sec); wireHeadFold(sec); draw();
+  body.appendChild(sec); wireHeadFold(sec); queueMicrotask(keepNoteField); draw();   // (a note that is being written while the page draws itself anew: its field comes back)
 }

@@ -22057,4 +22057,10 @@ export default {
   "Back to automatic ({n} on “{name}”)": "自動に戻す（「{name}」に {n} 件）",
   "Change its account without a restart": "アカウント切替時に会話を再起動しない",
   "in the pool “{pool}”: its new conversations start here": "プール「{pool}」のメンバーで、新しい会話はここで始まります",
+  "not for this agent": "このエージェントでは使えません",
+  "You chose that Claude Code may not use this key — it stays on this list until you uncheck it": "Claude Code がこのキーを使わないように設定しています — チェックを外すまでこの一覧に残ります",
+  "That agent cannot use this key": "そのエージェントはこのキーを使えません",
+  "“{name}” is not for this agent (chosen in Manage agents), so this conversation can’t resume on it.": "「{name}」はこのエージェントでは使えないため（「エージェント管理」で選んだ設定です）、この会話はこのアカウントで再開できません。",
+  "“{key}” is not for {program}: in Manage agents the person chose which agents may use it. Nothing was started.": "「{key}」は {program} では使えません（「エージェント管理」で選んだ設定です）。何も起動していません。",
+  "“{name}” is not for this agent (chosen in Manage agents), so the fork can’t start on it.": "「{name}」はこのエージェントでは使えないため（「エージェント管理」で選んだ設定です）、このフォークはこのアカウントで開始できません。",
 };

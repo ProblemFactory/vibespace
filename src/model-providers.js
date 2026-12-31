@@ -65,7 +65,11 @@ const CAP_WORDS = Object.freeze({ tools: i18nKey('Tools'), vision: i18nKey('Imag
 // `tail` = the key's last four characters (the roster's ••••1234, as an API-key account shows it); `createdAt` = when it was added
 // `wire` = the interface a SELF-HOSTED one speaks, as the person said (null for every other kind: its kind says it)
 // `tested` (lane lg-providers U4) = the last Test's verdict per harness { <harness>: { verdict, at } }
-const PROVIDER_FIELDS = Object.freeze(['id', 'kind', 'label', 'preset', 'baseUrl', 'auth', 'keyRef', 'models', 'defaultModel', 'aliases', 'modelsSource', 'listedBy', 'fetchedAt', 'lastTestAt', 'tail', 'createdAt', 'wire', 'tested']);
+// `note` (row B-6631) = what the PERSON wrote beside it, one line; `programs` = which agents may use this key, as the person chose it: null = nobody chose,
+// every agent it fits; a list, also an empty one = those alone (what a provider CAN serve stays the interface's word, `fits`)
+const PROVIDER_FIELDS = Object.freeze(['id', 'kind', 'label', 'preset', 'baseUrl', 'auth', 'keyRef', 'models', 'defaultModel', 'aliases', 'modelsSource', 'listedBy', 'fetchedAt', 'lastTestAt', 'tail', 'createdAt', 'wire', 'tested', 'note', 'programs']);
+const NOTE_MAX = 120;   // as an account's own (src/accounts.js setNote)
+const noteOf = (s) => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX).trim() : '') || null;
 const MODEL_FIELDS = Object.freeze(['id', 'label', 'context', 'caps']);
 
 // ── THE BUILT-IN RECORDS: the two first-party subscription presets §1 names (anthropic-subscription = claude's OAuth,
@@ -197,9 +201,11 @@ function normalizeProvider(raw) {
     fetchedAt: when(r.fetchedAt), lastTestAt: when(r.lastTestAt),
     tail: typeof r.tail === 'string' && TAIL_RE.test(r.tail) ? r.tail : null, createdAt: when(r.createdAt),
     wire: WIRES.includes(r.wire) ? r.wire : null,
-    tested: testedOf(r.tested),
+    tested: testedOf(r.tested), note: noteOf(r.note), programs: programsOf(r.programs),
   };
 }
+/** the chosen agents, each once, in the order of FIT_HARNESSES (a name nobody knows is dropped); anything that is no list = nobody chose */
+const programsOf = (xs) => (Array.isArray(xs) ? FIT_HARNESSES.filter((h) => xs.includes(h)) : null);
 /** the kept Test verdicts: harness id → { verdict, at } — a verdict word, an instant; anything else dropped */
 function testedOf(t) {
   const out = {};
@@ -528,6 +534,14 @@ function fits(p) {
   return out;
 }
 const fitsHarness = (p, harness) => !!(fits(p)[harness] || {}).ok;
+/** MAY THIS AGENT USE THE KEY, as the person chose it (`programs`)? It says nothing of whether it can: `servesHarness` asks both, for every list a conversation's account is picked from */
+const mayUse = (p, harness) => !!p && (!Array.isArray(p.programs) || p.programs.includes(harness));
+const servesHarness = (p, harness) => fitsHarness(p, harness) && mayUse(p, harness);
+/** a choice of agents as it is asked for → its errors: a list of agents that this key can serve (none of them at all is a choice too) */
+function validatePrograms(p, xs) {
+  if (xs === null) return [];
+  return Array.isArray(xs) && xs.every((h) => typeof h === 'string' && fitsHarness(p, h)) ? [] : [{ field: 'programs', code: 'program-unfit' }];
+}
 const FIT_WORDS = Object.freeze({
   wire: i18nKey('This provider does not offer what {harness} needs'),
   later: i18nKey('{harness} cannot use a third-party provider yet'),
@@ -594,13 +608,16 @@ function rosterRowsOf(records, { usable = true, whyNot = null } = {}) {   // why
     const f = fits(p);
     const ready = !!can(p);
     for (const h of FIT_HARNESSES) {
-      if (!f[h] || !f[h].ok) continue;
+      if (!f[h] || !f[h].ok || !mayUse(p, h)) continue;
       out.push({ id: p.id, name: p.label, type: 'provider', backend: h, provenance: 'third-party', loggedIn: ready, ...(!ready && typeof whyNot === 'function' ? { notReady: whyNot(p) || null } : {}), localOnly: true,   // NO key tail (B-ba7d: the accounts list and its push reach every agent-readable mirror — the person's roster reads it through POST /api/providers/list)
         model: resolveModel(p, '') || '', preset: p.preset || null, kind: p.kind, providerId: p.id, tested: (p.tested && p.tested[h]) || null, lastTestAt: p.lastTestAt || null, createdAt: p.createdAt || null });
     }
   }
   return out;
 }
+
+/** …and the agents that could use a key and may not: not offered anywhere, yet a conversation that is saved with it is told why it cannot start, never «removed» → [{ id, name, type: 'provider', backend, notFor: true }] */
+const rowsNotFor = (records) => (Array.isArray(records) ? records : []).filter((p) => p && !presetOf(p.id)).flatMap((p) => FIT_HARNESSES.filter((h) => fitsHarness(p, h) && !mayUse(p, h)).map((h) => ({ id: p.id, name: p.label, type: 'provider', backend: h, notFor: true })));
 
 const KEY_ERRORS = Object.freeze({
   'key-empty': i18nKey('Paste the key'),
@@ -618,6 +635,7 @@ const KEY_ERRORS = Object.freeze({
   'base-url-chars': i18nKey('Type the address plainly — no spaces, no % sign, no backslash, no full-width or non-English characters'),
   'base-url-credentials': i18nKey('Put the key in the key field — not in the address'),
   'preset-unknown': i18nKey('Unknown provider'),
+  'program-unfit': i18nKey('That agent cannot use this key'),
 });
 
 const MODEL_ERRORS = Object.freeze({
@@ -648,6 +666,6 @@ module.exports = {
   kindOf, presetOf, accountProviderId, listerOf, parseContext, formatContext, validateModelRow, normalizeModelRow, validateModels,
   normalizeProvider, validateProvider, listedRows, withListed, sameModel, namedModel, MODEL_NAME_MAX, resolveModel, servesModel, goesAlong, listHas, modelsOf, sourceOf,
   MENU_EMPTY, menuOf, resolvePick, REFRESH, LISTABLE_KINDS, REFRESH_WORDS, modelsEndpointOf, refreshable, refreshVerdict, authHeaders, parseListed,
-  SHIPPED, SHIPPED_AT, shippedOf, REGIONS, REGION_WORDS, FIT_HARNESSES, fits, fitsHarness, FIT_WORDS, WIRES,
-  keyEntryOf, keyRefOf, providerOfKeyRef, validateKey, tailOf, draftOf, KEY_ERRORS, rosterRowsOf, ownNetworkUrl, SPAWN_HARNESSES, conversationsOn,
+  SHIPPED, SHIPPED_AT, shippedOf, REGIONS, REGION_WORDS, FIT_HARNESSES, fits, fitsHarness, mayUse, servesHarness, validatePrograms, FIT_WORDS, WIRES, NOTE_MAX, noteOf,
+  keyEntryOf, keyRefOf, providerOfKeyRef, validateKey, tailOf, draftOf, KEY_ERRORS, rosterRowsOf, rowsNotFor, ownNetworkUrl, SPAWN_HARNESSES, conversationsOn,
 };

@@ -20,7 +20,7 @@
 const { loginUsable, oatDeadFor, oatExpiredBy } = require('./login-expiry.js');
 
 /** Every reason a pinned account cannot serve a resume — each has a sentence below. */
-const RESUME_ACCOUNT_WHYS = Object.freeze(['wiped', 'never-logged-in', 'expired', 'oat-expired', 'missing-account', 'remote-cannot-ship', 'pool-no-target', 'default-not-there', 'run-gone']);
+const RESUME_ACCOUNT_WHYS = Object.freeze(['wiped', 'never-logged-in', 'expired', 'oat-expired', 'missing-account', 'remote-cannot-ship', 'pool-no-target', 'default-not-there', 'run-gone', 'not-for-agent']);
 /** The per-session config's word for the machine's (or host's) own CLI login — session-props / the billing switcher. */
 const MACHINE_LOGIN = 'subscription';
 
@@ -32,6 +32,7 @@ const byRoster = (a, b) => typeRank(a) - typeRank(b) || String(a.name || '').loc
 /** Can this account row run a conversation HERE? → { ok } | { ok: false, why, since }. */
 function rowServes(a, { host = null, verdicts = null, logins = null } = {}) {
   if (!a) return { ok: false, why: 'missing-account', since: null };
+  if (a.notFor) return { ok: false, why: 'not-for-agent', since: null };   // a third party's key that this agent may not use, by the person's choice (row B-6631)
   if (host) {
     // a pool switches a credentials dir on THIS machine — it never runs on a host (evaluateOnHost 'pool-local-only')
     if (isPool(a)) return { ok: false, why: 'remote-cannot-ship', since: null };
@@ -205,7 +206,7 @@ function resumeAccountVerdict({ pinned = {}, accounts = [], loginStates = null, 
   const doors = [];
   if (judged.why === 'default-not-there') { if (unseen) doors.push({ kind: 'relogin', accountId: row.id, via: 'manage' }); }   // where a sign-in there is made; logging the default in again would change nothing
   else if (row && gone) { if (!rowServes(row, facts).ok) doors.push({ kind: 'relogin', accountId: row.id, name: row.name || row.id, via: isPool(row) ? 'manage' : 'login' }); }   // the default, which would pay but cannot serve now: its own door, by its name
-  else if (row && !away) doors.push({ kind: 'relogin', accountId: row.id, via: isPool(row) || judged.why === 'remote-cannot-ship' ? 'manage' : 'login' });
+  else if (row && !away) doors.push({ kind: 'relogin', accountId: row.id, via: isPool(row) || judged.why === 'remote-cannot-ship' || judged.why === 'not-for-agent' ? 'manage' : 'login' });
   doors.push({ kind: 'switch', to });
   return { ok: false, why: judged.why, account: gone ? { id: null, name: null } : { id, name: row ? row.name || id : null }, since: judged.since ?? null, viaDefault, ...(unheard ? { unheard } : {}), ...(host ? { host } : {}), ...(heldBy && heldBy === id ? { held: true } : {}), doors };   // cure 3: held = the pinned account IS the holder (a stale pick is not)
 }
@@ -246,6 +247,7 @@ function resumeAccountWords(v, { t = fill, date = isoDay, hostName = '' } = {}) 
     case 'default-not-there': sentence = v.unheard ? t('{host} has not answered just now, so whose login is there is not known. Choose what this conversation runs on there.', { host: hostName || t('that machine') })
       : t('Your default, “{name}”, is not used on {host}. Choose what this conversation runs on there.', { name, host: hostName || t('that machine') }); break;
     case 'run-gone': sentence = t('The account this conversation last ran on was removed. Choose what it runs on now.'); break;
+    case 'not-for-agent': sentence = t('“{name}” is not for this agent (chosen in Manage agents), so this conversation can’t resume on it.', { name }); break;
     case 'pool-no-target': sentence = t('The pool “{name}” has no member that can serve right now, so this conversation can’t resume on it.', { name }); break;
     default: sentence = t('“{name}” can’t serve right now, so this conversation can’t resume on it.', { name });
   }

@@ -925,7 +925,7 @@ console.log('— ⑤ a third-party provider account through the real ws-create h
   ok(src.split(argvLine).length === 2, 'control: the argv line is one identifiable line of ws-create');
   const k3 = await drive(M.load('src/ws-create.js', anchored(src, argvLine, '', 'the create without the argv line'), 'pv-noargv'), { backend: 'codex', mode: 'chat', accountId: lab.id }, { accounts: am });
   ok(k3.spawned.length === 1 && !k3.spawned[0].args.some((a) => /^model_provider=/.test(String(a))), 'CONTROL: the create without the argv line spawns codex with NO provider table (it would talk to its own vendor with the key in a variable it never reads) ⇒ the -c leg goes RED');
-  const fenceLine = "          if (pvModel && !pvModel.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, scope: 'action', code: pvModel.code, message: pvModel.message })); break; }\n          if (pvModel) data.model = pvModel.model;\n";
+  const fenceLine = "          if (pvModel && !pvModel.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, scope: 'action', code: pvModel.code, message: pvModel.message, ...(pvModel.i18n ? { i18n: pvModel.i18n } : {}) })); break; }\n          if (pvModel) data.model = pvModel.model;\n";
   ok(src.split(fenceLine).length === 2, 'control: the model fence is two identifiable lines of ws-create');
   const k4 = await drive(M.load('src/ws-create.js', anchored(src, fenceLine, '', 'the create without the model fence'), 'pv-nofence'), { backend: 'claude', accountId: ds.id, model: 'gpt-5.5' }, { accounts: am });
   ok(k4.spawned.length === 1 && modelOf(k4) === 'gpt-5.5', 'CONTROL: the create without the model fence sends gpt-5.5 to DeepSeek ⇒ the not-served leg goes RED');

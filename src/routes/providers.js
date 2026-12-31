@@ -9,11 +9,12 @@
  *         offers and the records kept; a record never carries its key, nor where the vault keeps it (only `tail` — the
  *         last four characters of a key of 20 or more); THE PERSON'S read, through personVerdict like every write (U1 cure
  *         (B): on an instance nobody signs in to, any other caller would read the labels, addresses and tails); never cached
- *   POST   /api/providers          { preset, key, region?, baseUrl?, label?, model?, wire? }
+ *   POST   /api/providers          { preset, key, region?, baseUrl?, label?, model?, wire?, note?, programs? }
  *       → 201 { ok, provider } | 400 { code: 'invalid', errors: [{ field, code }] } | 423 vault_locked | 409 vault_not_set_up
  *   POST   /api/providers/:id/key  { key }           → { ok, provider } (a new key sealed over the old) | 400 · 404 · 423 · 409
- *   PATCH  /api/providers/:id      { label?, defaultModel?, baseUrl? + wire? + key } → { ok, provider } | 400 · 404 — a new
- *         address (a self-hosted one only) is taken only with the key pasted again (`base-url-fixed` elsewhere)
+ *   PATCH  /api/providers/:id      { label?, defaultModel?, note?, programs?, baseUrl? + wire? + key } → { ok, provider } | 400 · 404 — a new
+ *         address (a self-hosted one only) is taken only with the key pasted again (`base-url-fixed` elsewhere); `programs` = the
+ *         agents that may use it (a list, also an empty one; null = all it fits), one it cannot serve is refused (`program-unfit`)
  *   POST   /api/providers/:id/test { harness } → { ok, harness, verdict, detail, at } — THE TEST (lane lg-providers U4,
  *         src/server/provider-test.js): the harness's own CLI says «ok» to the third party, once, in a child with empty homes;
  *         refused by name before anything spawns (403 human_only / cross_site · 404 unknown · 409 built-in / no-address /
@@ -77,7 +78,7 @@ function registerProviderRoutes(app, { providers, tester = null, onChange = () =
   app.post('/api/providers', door(async (req, res) => {
     if (!person(req, res)) return;
     const b = req.body || {};
-    const r = await providers.add({ preset: b.preset, key: b.key, region: b.region, baseUrl: b.baseUrl, label: b.label, model: b.model, wire: b.wire });
+    const r = await providers.add({ preset: b.preset, key: b.key, region: b.region, baseUrl: b.baseUrl, label: b.label, model: b.model, wire: b.wire, note: b.note, programs: b.programs });
     if (!r.ok) { if (r.code === 'write-failed') changed('add', String(req.params.id || '')); return refuse(res, r); }   // B-ee0a (its delta read): a failed write touched the records (undone, or a new key kept) — the lists move
     changed('add', r.provider.id);
     res.status(201).json({ ok: true, provider: pub(r.provider) });
@@ -92,7 +93,7 @@ function registerProviderRoutes(app, { providers, tester = null, onChange = () =
   app.patch('/api/providers/:id', door(async (req, res) => {
     if (!person(req, res)) return;
     const b = req.body || {};
-    const r = await providers.patch(String(req.params.id), { label: b.label, baseUrl: b.baseUrl, defaultModel: b.defaultModel, wire: b.wire, key: b.key });
+    const r = await providers.patch(String(req.params.id), { label: b.label, baseUrl: b.baseUrl, defaultModel: b.defaultModel, wire: b.wire, key: b.key, note: b.note, programs: b.programs });
     if (!r.ok) { if (r.code === 'write-failed') changed('patch', String(req.params.id || '')); return refuse(res, r); }   // B-ee0a (its delta read): a failed write touched the records (undone, or a new key kept) — the lists move
     changed('patch', r.provider.id);
     res.json({ ok: true, provider: pub(r.provider) });

@@ -16,7 +16,11 @@ const fs = require('fs');
 const path = require('path');
 const MP = require('../model-providers.js');
 
-const named = (code, message) => Object.assign(new Error(message), { code });
+const i18nKey = (s) => s;   // marks a dictionary key (the page translates it)
+const named = (code, message, i18n = null) => Object.assign(new Error(message), { code }, i18n ? { i18n } : {});
+// WHICH AGENTS MAY USE A KEY IS THE PERSON'S CHOICE (row B-6631, the record's `programs`): one that may not is refused by name, at a new start and at a restart alike, and never started on another account
+const NOT_FOR = i18nKey('“{key}” is not for {program}: in Manage agents the person chose which agents may use it. Nothing was started.');
+const notFor = (p, program) => { const params = { key: p.label, program }; return { code: 'provider-not-for', message: NOT_FOR.replace(/\{(\w+)\}/g, (m, k) => params[k]), i18n: { key: NOT_FOR, params } }; };
 const PROBE_ROADS = Object.freeze(['opencode']);   // the harnesses `probeRoads` may open — by name (r1159), nothing else
 // A PLAN'S FILE (B-d578 P1-a: OpenCode's one config, src/opencode-provider-config.js): under the provider's own home only,
 // 0600, written whole (tmp + rename); the plan puts no value in it (the key's NAME only — its value rides the env)
@@ -36,7 +40,7 @@ const homeOf = (dataDir, id, backend) => path.join(dataDir, 'provider-homes', id
 // today only test-harness-spawn's «P1-a OpenCode» leg hands it.
 function create({ providers, dataDir, harnessOf = (id) => require('../harnesses').get(id), probeRoads = null } = {}) {
   /** → the spawn account | throws a named Error (code: provider-unknown · provider-unfit · provider-remote ·
-   *  provider-no-address · vault_locked · vault_not_set_up · key-unreadable · no-key) */
+   *  provider-not-for · provider-no-address · vault_locked · vault_not_set_up · key-unreadable · no-key) */
   return function providerSpawnFor(id, backend, opts = {}) {
     if (typeof providers.unread === 'function' && providers.unread()) throw named('providers_unread', `VibeSpace cannot read its list of model providers right now, so this conversation on ${id} waits — nothing was started; try again in a few minutes (it reads the list again by itself)`);   // (B-f276 family, r3000) providers.json HELD: the provider is unread, never «removed» — refused BY NAME, never started on another one nor on no provider's settings
     const p = providers.thirdParty().find((r) => r.id === id) || null;
@@ -47,6 +51,7 @@ function create({ providers, dataDir, harnessOf = (id) => require('../harnesses'
     const label = (h && h.label) || backend;
     const probe = probeRoads && PROBE_ROADS.includes(backend) && typeof probeRoads[backend] === 'function' && (MP.fits(p)[backend] || {}).code === 'later' ? probeRoads[backend] : null;
     if (!probe && (!MP.fitsHarness(p, backend) || !h || !h.creds || typeof h.creds.providerSpawn !== 'function')) throw named('provider-unfit', `${p.label} does not offer what ${label} needs`);
+    if (!MP.mayUse(p, backend)) { const no = notFor(p, label); throw named(no.code, no.message, no.i18n); }
     if (opts.remote) throw named('provider-remote', `${p.label} runs on this machine only for now — start the conversation on this machine`);
     if (!p.baseUrl) throw named('provider-no-address', `${p.label} has no address — set it in Manage agents`);
     const k = providers.keyOf(p.id);
@@ -80,6 +85,7 @@ function modelFor(providers, id, model, backend = null, harnessOf = (b) => requi
   if (!p && typeof providers.damaged === 'function' && providers.damaged()) return { ok: false, code: 'providers_damaged', message: `the list of model providers was damaged (VibeSpace kept its damaged bytes aside) and this conversation's provider is not in it any more — nothing was started; add the provider again in the account dialog, then pick it for this conversation` };   // (r3106 (2))
   if (!p) return { ok: false, code: 'provider-unknown', message: `unknown model provider ${id} — it was removed; pick another account for this conversation` };
   if (backend && !MP.fitsHarness(p, backend)) { let label = backend; try { label = (harnessOf(backend) || {}).label || backend; } catch { } return { ok: false, code: 'provider-unfit', message: `${p.label} does not offer what ${label} needs` }; }
+  if (backend && !MP.mayUse(p, backend)) { let label = backend; try { label = (harnessOf(backend) || {}).label || backend; } catch { } return { ok: false, ...notFor(p, label) }; }
   const want = typeof model === 'string' ? model.trim() : '';
   const m = MP.resolveModel(p, want);
   if (m) return { ok: true, model: m };

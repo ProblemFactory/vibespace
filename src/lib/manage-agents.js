@@ -341,7 +341,7 @@ export function fallbackChoicesWithListed(providerRows, backend, listed) {
   const out = fallbackChoices(providerRows, backend);
   for (const x of Array.isArray(listed) ? listed : []) {
     if (!x || !x.id || out.some((c) => c.id === x.id)) continue;
-    out.push({ id: x.id, name: x.label || x.id, ready: false, notReady: x.fits === false ? 'no-fit' : 'unknown', preset: null, tail: null });   // (r3908 small) a held record that no longer serves this vendor, said as that
+    out.push({ id: x.id, name: x.label || x.id, ready: false, notReady: x.notFor ? 'not-for' : x.fits === false ? 'no-fit' : 'unknown', preset: null, tail: null });   // (r3908 small) a held record that no longer serves this vendor, said as that
   }
   return out;
 }
@@ -471,6 +471,7 @@ export function fallbackNotReadyWords(code, t) {
   return code === 'vault-locked' ? t('The vault is locked — this key can take conversations once you unlock it')
     : code === 'no-key' ? t('This key\'s value is not stored yet — add it in the account dialog first')
     : code === 'unknown' ? t('VibeSpace does not find this key now (removed, or its list cannot be read) — it stays on this list until you uncheck it')
+    : code === 'not-for' ? t('You chose that Claude Code may not use this key — it stays on this list until you uncheck it')
     : code === 'no-fit' ? t('This key no longer serves Claude Code — it stays on this list until you uncheck it') : null;
 }
 /** (r3908 (2)) the words of the list's lock, from the hub's ONE fact: the store's own words while it is held; after a torn lift the

@@ -22058,4 +22058,10 @@ export default {
   "Back to automatic ({n} on “{name}”)": "恢复自动（{n} 个留在「{name}」）",
   "Change its account without a restart": "换账号时不重启会话",
   "in the pool “{pool}”: its new conversations start here": "在「{pool}」里，池的新对话从这里开始",
+  "not for this agent": "不给这个 agent 用",
+  "You chose that Claude Code may not use this key — it stays on this list until you uncheck it": "你设的是 Claude Code 不能用这个密钥——它会留在列表里，直到你取消勾选",
+  "That agent cannot use this key": "那个 agent 用不了这个密钥",
+  "“{name}” is not for this agent (chosen in Manage agents), so this conversation can’t resume on it.": "「{name}」不给这个 agent 用（在「管理 agent」里选的），所以这个对话无法用它恢复。",
+  "“{key}” is not for {program}: in Manage agents the person chose which agents may use it. Nothing was started.": "「{key}」不给 {program} 用（在「管理 agent」里选的）。什么也没有启动。",
+  "“{name}” is not for this agent (chosen in Manage agents), so the fork can’t start on it.": "「{name}」不给这个 agent 用（在「管理 agent」里选的），所以这个分叉无法用它启动。",
 };

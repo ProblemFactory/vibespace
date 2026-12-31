@@ -73,7 +73,7 @@ const RR = require('./run-reads.js'); // B-403e: one ask per file of the mount p
 const { get: harnessOf, list: listHarnesses } = require('./harnesses'); // S2: per-harness credential mechanics live on the descriptor (creds)
 const path = require('path');
 const PinRecord = require('./pool-pin-record.js'); // lane lg-group-parents B-526c unit 2: the person's pin records leave with the links' boot sweep
-const { presetOf: builtInProviderOf, fitsHarness: providerFitsHarness, accountProviderId } = require('./model-providers.js'); // PURE: a built-in record's id (pv-anthropic-…) is never a third-party account (lane lg-providers U2); a pool's fallback provider serves its harness (B-d578)
+const { presetOf: builtInProviderOf, fitsHarness: providerFitsHarness, accountProviderId, servesHarness: providerServesHarness } = require('./model-providers.js'); // PURE: a built-in record's id (pv-anthropic-…) is never a third-party account (lane lg-providers U2); a pool's fallback provider serves its harness (B-d578)
 const os = require('os');
 const crypto = require('crypto');
 const { capsOf } = require('./backend-caps.js'); // PURE registry: per-backend hot-switch verdict rides list() so the UI never offers a dead toggle
@@ -790,9 +790,12 @@ class AccountManager {
   // read-only identity probe (email/plan/loggedIn) from their creds dir.
   list() {
     let providerRows = [];
+    let providersNotFor = [];
     try { providerRows = this._providerRows ? this._providerRows() || [] : []; } catch { providerRows = []; }
+    try { providersNotFor = this._providersNotFor ? this._providersNotFor() || [] : []; } catch { providersNotFor = []; }
     return {
       providerRows,   // lane lg-providers U5: BESIDE `accounts`, never in it (the hub's account readers see records only)
+      providersNotFor,   // row B-6631: the agents that could use such a key and may not, by the person's choice: a conversation saved with it is told why it cannot start
       keptSignIns: this.keptSignIns(),   // B-e381 (r4680): the kept sign-in folders still owed a wipe (id, harness, since, pools — no name)
       ...this._providersLockOf(),   // (r3886 (B), r3908 (2)) providersUnread (the store's words while HELD) or providersDamaged ({copy}: lifted EMPTY over torn bytes) — from the SAME fact the hub's refusal reads
       ...Object.fromEntries(this._defaultIdFields().map((f) => [f, this._state[f] || null])), // defaultAccountId, defaultCodexAccountId, defaultAntigravityAccountId …
@@ -3270,7 +3273,7 @@ class AccountManager {
     const a = this.get(id);
     if (!a || this._acctType(a) !== 'pooled' || !Array.isArray(a.fallbackProviders) || !a.fallbackProviders.length) return [];
     const be = this._acctBackend(a) || 'claude';
-    return a.fallbackProviders.filter((pv) => { const p = this.providerRecordOf(pv); return !!p && p.known !== false && providerFitsHarness(p, be); });
+    return a.fallbackProviders.filter((pv) => { const p = this.providerRecordOf(pv); return !!p && p.known !== false && providerServesHarness(p, be); });
   }
   /** (r3886 (C)) the pool's SAVED fallback list for its row — every id on the record, a live one with its label, one the provider store
    *  does not know or that does not fit now (removed, skipped, the list unreadable) marked `known: false`: the page LISTS it with its
@@ -3282,7 +3285,7 @@ class AccountManager {
     return a.fallbackProviders.map((pv) => {
       if (live.has(pv)) return { id: pv, label: (this.providerRecordOf(pv) || {}).label || pv };
       const p = this.providerRecordOf(pv);   // (r3908 small) a record the store still HOLDS that no longer serves this pool's vendor: said as that, by its label
-      return p && p.known !== false ? { id: pv, label: p.label || pv, fits: false } : { id: pv, label: pv, known: false };
+      return p && p.known !== false ? { id: pv, label: p.label || pv, fits: false, ...(providerFitsHarness(p, this._acctBackend(a) || 'claude') ? { notFor: true } : {}) } : { id: pv, label: pv, known: false };   // (`notFor`: it could, and may not, by the person's choice)
     });
   }
   /** (r3908 (2)) ONE FACT for the page's note and the hub's refusal: the lookup's clean flag (held, or lifted EMPTY over torn bytes) →
@@ -3312,6 +3315,7 @@ class AccountManager {
       // (r3886 (C)) an id ALREADY on the pool's list that the store does not know now stays as the person left it — never refused, never dropped
       if (!p || p.known === false) { if (listed) { if (!out.includes(pv)) out.push(pv); continue; } throw new Error('no such provider on this hub: ' + pv); }
       if (!providerFitsHarness(p, be)) { if (listed) { if (!out.includes(pv)) out.push(pv); continue; } throw new Error(`${p.label || pv} does not serve Claude Code — it cannot be this pool's fallback`); }
+      if (!providerServesHarness(p, be) && !listed) throw Object.assign(new Error(`“${p.label || pv}” is not for ${(harnessOf(be) || {}).label || be}: which agents may use it is chosen on its own line in Manage agents`), { code: 'provider-not-for' });
       if (!out.includes(pv)) out.push(pv);
     }
     if (out.length > FALLBACK_PROVIDERS_MAX) throw new Error(`a pool lists at most ${FALLBACK_PROVIDERS_MAX} fallback providers`);
@@ -3336,7 +3340,7 @@ class AccountManager {
     return out;
   }
   /** (lane lg-providers U5) the third-party providers' roster rows (model-providers rosterRowsOf) — list().providerRows */
-  setProviderRows(fn) { this._providerRows = typeof fn === 'function' ? fn : null; }
+  setProviderRows(fn, notFor = null) { this._providerRows = typeof fn === 'function' ? fn : null; this._providersNotFor = typeof notFor === 'function' ? notFor : null; }
   /** (B-d578 F3b, r3316 (2)) the pool engine's fallback counts for a pool's row — `(poolId) → [{provider, label, running, canReturn, waiting}]` */
   setFallbackStatusLookup(fn) { this._fallbackStatusOf = typeof fn === 'function' ? fn : null; }
   /** (F3b) the counts changed: every client is told the list again (no store change — the tails generation does not move) */

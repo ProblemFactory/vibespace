@@ -192,7 +192,7 @@ function create({ dataDir, catalogOf = () => null, log = (m) => console.warn(m),
       save();
       return { ok: true, provider: next, droppedAliases: dropped };
     },
-    /** THE WIZARD'S ADD: a shipped preset + the person's choices ({ preset, region?, baseUrl?, label?, model? }) + the pasted
+    /** THE WIZARD'S ADD: a shipped preset + the person's choices ({ preset, region?, baseUrl?, label?, model?, programs?, note? }) + the pasted
      *  key → the key sealed in the vault FIRST, then the record written. Refused whole, by field, before anything is kept:
      *  an unknown preset, a bad key (an Anthropic subscription login by name), a preset that needs an address and has none,
      *  any record error; a locked / absent vault ⇒ its code, nothing written. */
@@ -207,8 +207,8 @@ function create({ dataDir, catalogOf = () => null, log = (m) => console.warn(m),
       // a preset's address is VibeSpace's, at the add as at the patch (the region picks among its own)
       if (!shipped.baseRequired && typeof i.baseUrl === 'string' && i.baseUrl.trim()) errors.push({ field: 'baseUrl', code: 'base-url-fixed' });
       const id = `pv-${crypto.randomBytes(6).toString('hex')}`;
-      const raw = { ...draft, id, keyRef: MP.keyRefOf(id), tail: MP.tailOf(i.key), createdAt: now() };
-      errors.push(...MP.validateProvider(raw));
+      const raw = { ...draft, id, keyRef: MP.keyRefOf(id), tail: MP.tailOf(i.key), createdAt: now(), note: i.note, ...(i.programs === undefined ? {} : { programs: i.programs }) };
+      errors.push(...MP.validateProvider(raw), ...MP.validatePrograms(raw, i.programs === undefined ? null : i.programs));
       if (errors.length) return { ok: false, code: 'invalid', errors };
       const sealed = seal(id, i.key);
       if (!sealed.ok) return sealed;
@@ -233,7 +233,7 @@ function create({ dataDir, catalogOf = () => null, log = (m) => console.warn(m),
       if (!w.ok) { bump(id); restoreKey(id, old, undoOf(id, next, p)); return w; }   // the old key back: a Test pressed meanwhile tested the new one (the delta read, D3)
       return { ok: true, provider: filled(next) };
     }); },
-    /** the roster's rename / the default model / a SELF-HOSTED one's address or interface — validated whole like put.
+    /** the roster's rename / its note / which agents may use it / the default model / a SELF-HOSTED one's address or interface — validated whole like put.
      *  A new address sends the sealed key somewhere new: it is taken only WITH the key pasted again (`key` — the person
      *  shows they hold it, as an add does), and only where the preset lets the person name an address (adversarial read r1). */
     patch(id, change = {}) { return one(async () => {
@@ -246,8 +246,8 @@ function create({ dataDir, catalogOf = () => null, log = (m) => console.warn(m),
       const errors = [];
       if (moves && !(shipped && shipped.baseRequired)) errors.push({ field: typeof c.baseUrl === 'string' ? 'baseUrl' : 'wire', code: 'base-url-fixed' });
       if (moves && shipped && shipped.baseRequired) errors.push(...MP.validateKey(c.key));
-      const raw = { ...p, ...(typeof c.label === 'string' ? { label: c.label } : {}), ...(typeof c.baseUrl === 'string' ? { baseUrl: c.baseUrl.trim() || null } : {}), ...(typeof c.defaultModel === 'string' ? { defaultModel: c.defaultModel } : {}), ...(typeof c.wire === 'string' ? { wire: c.wire } : {}) };
-      errors.push(...MP.validateProvider(raw));
+      const raw = { ...p, ...(typeof c.label === 'string' ? { label: c.label } : {}), ...(typeof c.baseUrl === 'string' ? { baseUrl: c.baseUrl.trim() || null } : {}), ...(typeof c.defaultModel === 'string' ? { defaultModel: c.defaultModel } : {}), ...(typeof c.wire === 'string' ? { wire: c.wire } : {}), ...(c.note === undefined ? {} : { note: c.note }), ...(c.programs === undefined ? {} : { programs: c.programs }) };
+      errors.push(...MP.validateProvider(raw), ...(c.programs === undefined ? [] : MP.validatePrograms(raw, c.programs)));
       if (shipped && shipped.baseRequired && !raw.baseUrl) errors.push({ field: 'baseUrl', code: 'base-url' });
       if (errors.length) return { ok: false, code: 'invalid', errors };
       const next = MP.normalizeProvider(moves ? { ...raw, tail: MP.tailOf(c.key), tested: {}, lastTestAt: null } : raw);   // a new address (and its key) was never tested
