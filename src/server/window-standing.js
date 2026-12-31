@@ -39,6 +39,7 @@ const { sameToken } = require('../pairing-token.js');
 const { endedIsZ } = require('../proc-identity.js');
 const { headIn: readHead, HEAD_BYTES } = require('../claude-lock-rule.js'), CANNOT = require('./claude-there.js').ENDS;   // (row B-8656: what a paired machine's agent reads for its terminals, and the ends of asking it)
 const { wentOnIn } = require('../window-conversation.js');   // row B-8c35: a chat runs another conversation than it holds after its own /clear
+const TURNS = require('./turn-log.js');   // what a conversation spent until its clear goes on with the next one, in the sums of a member
 const { helperWaits } = require('../conversation-facts.js'), { waitingOf } = require('../notice-ring.js');   // row B-939e: a helper told as ended that only waits
 
 const LOCK_BYTES = 64 * 1024;   // a lock is some 400 bytes
@@ -345,6 +346,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   }
   function neverLeft(id, s, { ids, steps, n, name, had, sides }) {
     const k = of(s), it = W.nobodyOf(s), patch = !it.left && it.waits ? { ...ops.ticksOf(s) } : {};   // (what was ticked at the start is owed to no helper)
+    for (const y of ids) TURNS.moved(s, y, n.was);
     // NOT THE LET-GO OF THE LAW: what the window has borrowed or asked since is the one's that runs on. What was staged for the helper's, and that its id was reported, is taken back
     if (!it.left) for (const fn of [() => require('../turn-carry.js').leave(s), () => require('./sent-record.js').letGo(s)]) try { fn(); } catch (e) { log.warn(`[standing] ${id}: what was noted for a helper's conversation did not go as it should (${(e && e.code) || 'an error'})`); }
     const went = require('../browser-goes-on.js').wentOf(s._browserWent).filter((w) => !ids.includes(w.to)); k.took = steps; k.name = name || { name: s.name, explicit: s._nameExplicit === true };
@@ -481,7 +483,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     if (k.told && k.told !== x) untell(id, s);
     const step = W.byLocks(s) && was && !answered ? { x, n: { ...n }, name: k.name, had: Object.fromEntries(HAD.map((f) => [f, s[f] ?? null])), sides: k.sides } : null, on = !!step && n.waits === true && k.took.length > 0 && k.took[k.took.length - 1].x === was;   // (`on`: nobody had spoken in the one before it either)
     k.took = step ? [...(on ? k.took : []), step].slice(-W.RAN_MAX) : [];
-    k.told = null; s._nobody = null;
+    k.told = null; s._nobody = null; if (kind === 'clear' && n.first !== true && !W.saysFor(s)) TURNS.moved(s, was, x);   // (a terminal's clear, or a new one in Codex; a chat's: goesTo)
     s._bornHere = !parent; s._forkSourceId = parent; s.forkedFrom = parent ? [parent] : null;   // (before its id is reported: the report links it to its parent)
     if (s._nameExplicit !== true && n.name) { s.name = n.name; s._nameExplicit = true; }   // (given by hand to the one before it; a name typed since goes before it. Its own saved name from its first word on, as the others)
     const { yes } = s._savedAtStart || {}; if (pressedOf(s)) answered = true;   // (a yes that a person gave in this run is the run's, which goes on · a press by hand while it was nobody is a word to this one)
@@ -556,7 +558,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   function goesTo(id, s, x, { spoken = false, had = null, late = false } = {}) {
     if (s._normalizer && s._normalizer._headCut > 0) late = true;   // (a list whose oldest cards went, src/server/history-floor.js: the rows and the places of those are the one before's, so none of it goes on and it is drawn anew as well)
     let n = W.nobodyOf(s); const before = { id: n ? n.named : W.heldIdOf(s), name: s._nameExplicit !== true && n && n.name ? n.name : s.name, spoken: n ? !!(waiting(s, n.named) || {}).spoken : s._nextWaits !== true };
-    let sides = {};
+    let sides = {}; TURNS.moved(s, before.id, x);
     if (!n) { enter(id, s, x, { noted: false }); n = W.nobodyOf(s); letGo(id, s); if (had) { n.gives = null; delete n.stood; } } else { onFrom(id, s, n, x, true, waiting(s, n.named)); sides = passedBy(id, s, n.named); W.runsNow(n, x); n.why = null; }
     s._cliSaidId = x; s._sawFirstId = true;   // (its next line is no first one of a resume)
     keepMeta(id, s, { ...sides, nobody: n, ...(s._resumeSpawn ? { sawFirstId: true } : {}), ...(s._picks ? { picks: s._picks, savedAtStart: s._savedAtStart || null } : {}) });

@@ -14,6 +14,7 @@ const { refusalBy, refusalLine } = require('../../model-refusal.js'); // B-e243:
 const { codexRefusalOf } = require('../../harnesses/model-refusals.js'); // B-e243: Codex's OWN measured reader (the one its descriptor declares)
 const { codexErrorEnum } = require('../../harnesses/codex-quota.js'); // lane auto-resume-bulk: THE reader of codexErrorInfo's two shapes (never a second one)
 const { acked, linkStateOf, withAge } = require('../../server/input-road.js'); // the wrapper's word that it read a line (主开发 r15374: a press counts from it)
+const TURNS = require('../../server/turn-log.js');   // the turn log: a turn's start, the message it began with, its end, each by its record's own stamp: a backlog's too, told when it happened
 const { opensLate } = require('../../server/turn-facts.js');   // PURE (row B-5418): a turn whose beginning came out of a backlog
 const { notSaved } = require('../../server/press-road.js');   // the words beside a mode's yes when its record is not on disk (主开发 r15762)
 const { activityCode } = require('../../turn-state.js');   // PURE: which sentence the line over the input box is (r18136)
@@ -31,6 +32,7 @@ function sayHandBackNotOnDisk(deliverRef, id, cid, n) {
 function create({ engine, deliverRef, permissionRulesRef }) {
   const { noteTurnEnd, recordCodexQuotaSignal, catchUpResetCreditFromBuffer, noteTurnRunning, noteTurnStart, noteTurnError, recordIsLate } = engine;
   function attach(session, id, ptyProcess, { feedLive, broadcastToSession, broadcastActiveSessions, readSessionMeta, writeSessionMeta, patchSessionMeta, updateSessionTodos }) {
+    TURNS.lost(session);   // a bridge that is there again: whose turn runs is not known until the next one begins
     const compactionSaid = (() => { try { return require('../../harnesses').get(session.backend || '').compactionSaid; } catch { return null; } })();   // how its program says that what it was told may be gone, or null
     // THE WORD A RESTART LOSES (lane reset-path verify r10): before this bridge's first live byte, the keyed reset-credit
     // records the wrapper wrote to its own buffer file while no server was attached (a press that straddled the restart:
@@ -256,6 +258,7 @@ function create({ engine, deliverRef, permissionRulesRef }) {
               const evType = payload.type;
               if (evType === 'task_started' && payload.turn_id) {
                 session._isStreaming = true; newLabel = 'thinking...'; try { if (!recordIsLate?.(session, msg)) noteTurnRunning?.(session); } catch { } // lane auto-resume-bulk: a turn that starts ends the stop — never a backlog's (a replay after a restart)
+                try { TURNS.opened(session, { at: Date.parse(msg.timestamp), turn: payload.turn_id, late: !!recordIsLate?.(session, msg) }); } catch { }
                 try { if (!recordIsLate?.(session, msg)) noteTurnStart?.(session); } catch { }   // B-f276 (主开发 r5188 (1)): the turn's start ends the turn before's held mark (a turn the wrapper's death ended has no task_complete) — never a backlog's
                 if (session._turnPersonStop && !recordIsLate?.(session, msg)) session._turnPersonStop = false;   // B-60a0 U4 follow (r14198 F5): the next turn's start ends a person's Stop mark
                 // lane queued-is-not-woke (law 1): the turn's start (said as «running since»), the edge a queued frame waits for
@@ -266,6 +269,7 @@ function create({ engine, deliverRef, permissionRulesRef }) {
               }
               else if (evType === 'task_complete' || evType === 'turn_aborted' || evType === 'task_failed') {
                 session._isStreaming = false; newLabel = '';
+                try { if ((evType !== 'task_failed' || payload.turn_id) && payload.willRetry !== true && payload.will_retry !== true) TURNS.ended(session, TURNS.codexEnd(evType, /limit|quota|overload/i.test(codexErrorEnum(payload.codexErrorInfo ?? payload.codex_error_info).name) || !!refusalBy(codexRefusalOf, payload)), { at: Date.parse(msg.timestamp), turn: payload.turn_id || null }); } catch { }   // (a failure that names no turn ended none: a /compact that was refused, an error in the middle)
                 delete session._turnOpenSaidAt;   // the cut (D): the opening said is the turn running NOW — cleared at its end record
                 try { const qc = session.backendSessionId || session.claudeSessionId; if (qc) deliverRef?.noteTurnEnded?.(qc); } catch (e) { console.warn(`[deliver] ${id}: turn-end note failed: ${e.message}`); }
               }
@@ -283,19 +287,25 @@ function create({ engine, deliverRef, permissionRulesRef }) {
               if (evType === 'queue_changed') { try { const qc = session.backendSessionId || session.claudeSessionId; if (qc) deliverRef?.noteQueueItems?.(qc, payload.items, { fresh: payload.fresh === true, read: payload.read === true, keeps: true, session }); } catch (e) { console.warn(`[deliver] ${id}: queue note failed: ${e.message}`); } }
               // B-0ec4: the wrapper's own answer to a queue edit — a frame its sender takes back is taken, or had already started, by THIS word
               else if (evType === 'queue_op_result') { try { const qc = session.backendSessionId || session.claudeSessionId; if (qc) deliverRef?.noteQueueOp?.(qc, payload); } catch (e) { console.warn(`[deliver] ${id}: queue answer note failed: ${(e && (e.code || e.name)) || 'an error'}`); } }
+              else if (evType === 'user_turn') TURNS.carried(session, payload.msg_id, { turn: payload.turn_id || null, began: payload.began === true });   // the wrapper's word for which message a turn began with (B-437e)
+              else if (evType === 'reminder_turn') TURNS.begun(session, { turn: payload.turn_id, by: { kind: 'hub' }, w: TURNS.REMINDER });   // …and for the two that hold none: VibeSpace's own reminder,
+              else if ((evType === 'review_started' && payload.delivery === 'detached') || (evType === 'wrapper_says' && payload.code === 'review-not-started')) TURNS.dropped(session, TURNS.REVIEW_DOOR);   // a review that is no turn of this conversation
+              else if (evType === 'review_started') TURNS.begun(session, { msgId: TURNS.REVIEW_DOOR });   // …and a review a person asked for at the page's door (a typed one is named above)
               else if (evType === 'rewind_answer') { if (!session.host && payload.result && payload.result.path) noteCodexTakenBack([payload.result.path]); }   // B-437e unit 3a: the file the conversation goes on in, known at once (a paired machine's comes with its fetch)
               else if (evType === 'goal_updated' && payload.goal) {
                 session._goal = payload.goal.objective || null;
                 session._goalElapsed = (payload.goal.timeUsedSeconds || payload.goal.time_used_seconds || 0) * 1000;
-                session._goalStatus = payload.goal.status || null;
+                session._goalStatus = payload.goal.status || null; if (payload.unchanged) TURNS.dropped(session, TURNS.GOAL_DOOR);   // the goal that ran runs on: the one that was asked for was not set, and its mark is none of this one's
                 broadcastToSession(session, id, { type: 'goal-updated', sessionId: id, goal: session._goal, goalElapsed: session._goalElapsed, goalStatus: session._goalStatus });
               } else if (evType === 'goal_cleared') {
                 if (session._goal) session._prevGoal = session._goal;
-                session._goal = null; session._goalElapsed = 0; session._goalStatus = null;
+                session._goal = null; session._goalElapsed = 0; session._goalStatus = null; TURNS.dropped(session, TURNS.GOAL_DOOR);
                 broadcastToSession(session, id, { type: 'goal-updated', sessionId: id, goal: null, ...(payload.unchanged ? {} : { statusMsg: 'Goal cleared' }) });   // `unchanged` (B-a134): what was asked for was not done, which its own sentence says (`wrapper_says`)
               }
             } else if (msg.type === 'response_item') {
               const itemType = payload.type;
+              if (itemType === 'message' && payload.webui_peer && payload.webui_queue_id) TURNS.names(session, payload.webui_queue_id, { name: payload.webui_peer.name || null, text: (Array.isArray(payload.content) ? payload.content : []).map((c) => (c && c.text) || '').join('\n') });   // whose words that id is
+              if (itemType === 'reasoning' || itemType === 'function_call' || (itemType === 'message' && payload.role === 'assistant')) TURNS.answers(session);   // …and whoever wrote stands in front of its answer
               if (itemType === 'message' && payload.role === 'assistant') newLabel = 'responding';
               else if (itemType === 'function_call') newLabel = `running ${payload.name || 'tool'}`;
               else if (itemType === 'reasoning') newLabel = 'thinking...';
@@ -305,6 +315,7 @@ function create({ engine, deliverRef, permissionRulesRef }) {
               broadcastToSession(session, id, { type: 'streaming-label', sessionId: id, label: newLabel, kind: session._streamingKind || null, says: activityCode(newLabel) });
             }
           }
+          if (msg.timestamp) TURNS.said(session, Date.parse(msg.timestamp));   // the turn log's clock, behind what the record itself says of a turn
           // Codex quota signals → pool/auto-resume engine (P2): readings +
           // typed exhaustion, relayed by the wrapper (older wrappers simply
           // never emit these — additive, no capability gate needed)

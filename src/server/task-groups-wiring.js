@@ -205,6 +205,7 @@ function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks =
   const forkWaits = v.go && !!require('../claude-lock-capture.js').forkWaitingOn(activeSessions, e.oldId);   // row B-3a0a: whoever is left out by the old id stays out by a fork of it that has no id of its own yet
   const paidNow = () => { try { return pays ? pays(e.session) : null; } catch { return null; } };   // which account that run was started on, for what a person saved with it (7)
   const notedNow = () => { try { return noted ? noted(e.session, e.oldId, changes) : null; } catch (err) { notMoved.push(`an account that waits for its next start (${codeOf(err)})`); return null; } };   // …and what its note says of that: an account picked since, or put off, goes along too (row B-4e07)
+  if (v.go) require('./turn-log.js').moved(e.session, e.oldId, e.newId);   // the turn log's own line: what a member spent goes on under its new id, for good
   const c = v.go && changes ? changes.add({ from: String(e.oldId), to: String(e.newId), program: from && from.endsWith(`:${e.oldId}`) ? from.slice(0, -String(e.oldId).length - 1) : null, at, forks: forks(), forkWaits, noted: notedNow(), pays: paidNow() }) : null;
   if (c && !changes.lasts()) notMoved.push('the list of changed ids (held: what a store that is held keeps under the old id is lost if this hub ends before the list reads)');
   /** a keeper follows the list → what its step answered for this change, thrown where it failed; `alone`: its own move, where there is no list */

@@ -10674,7 +10674,7 @@ function armWorkflowUsageWatcher(session, sessionId, runId) {
         const acctKey = liveCostKeyFor(session, { requestOutAt: at });
         if (acctKey == null) return;   // r12937: a key of nothing notes nothing — it leaves BEFORE any cost is computed, never booked as the machine's own
         const acct = acctKey === '__global__' ? null : acctKey;
-        const model = r.message?.model;
+        const model = require('../fast-mode.js').ledgerModelOf(r.message);
         const whole = (u.input_tokens || 0) + (cc.ephemeral_5m_input_tokens || 0) + (cc.ephemeral_1h_input_tokens || 0) + (u.cache_read_input_tokens || 0); // parts of ONE request: the long-context rule is the request's
         const cost = (o) => usageHistory._cost({ acct, model, i: 0, o: 0, cw5: 0, cw1: 0, cr: 0, ...o }, whole);
         const usd = cost({ i: u.input_tokens || 0, o: u.output_tokens || 0, cw5: cc.ephemeral_5m_input_tokens || 0, cw1: cc.ephemeral_1h_input_tokens || 0, cr: u.cache_read_input_tokens || 0 });

@@ -44,6 +44,28 @@ function isFixtureProjectDir(name, tmpRoots = TMP_ROOTS) {
   return false;
 }
 const isFixtureSid = (sid) => typeof sid === 'string' && sid.toLowerCase().startsWith(FIXTURE_SID_PREFIX);
+// FAST MODE AND A CODEX HELPER — INLINE COPIES (this file ships alone; test-usage-walk-parity runs both spellings): `ledgerModelOf` of
+// src/fast-mode.js (a request answered in fast mode is booked under its model's name with «-fast»: it has its own price), `codexParentOf` +
+// `parOfHead` of src/usage-walker.js (a helper's rollout is booked under the conversation it works for, `agent` = its own thread).
+const ledgerModelOf = (message) => { const m = message && message.model; return typeof m === 'string' && message.usage && message.usage.speed === 'fast' && /^claude-/i.test(m) && !/^claude-.+-fast$/i.test(m) ? m + '-fast' : m; };
+const THREAD_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function codexParentOf(meta) {
+  const p = meta && typeof meta === 'object' ? meta : {}, s = p.source && typeof p.source === 'object' ? p.source : null, sub = s && (s.subagent || s.subAgent || s.sub_agent), spawn = (sub && typeof sub === 'object' && (sub.thread_spawn || sub.threadSpawn)) || (s && s.thread_spawn) || null;
+  if (!(p.thread_source === 'subagent' || sub || spawn || (s && (s.review || s.review_mode)))) return null;
+  const own = String(p.id || '').toLowerCase(), id = [p.session_id, spawn && spawn.parent_thread_id, p.parent_thread_id].map((x) => String(x || '').toLowerCase()).find((x) => THREAD_RE.test(x) && x !== own);
+  return id || null;
+}
+const HEAD_BYTES = 1024 * 1024;
+function parOfHead(buf, cur) {
+  const nl = buf.indexOf(10); if (nl < 0) return;
+  let r; try { r = JSON.parse(buf.subarray(0, nl).toString('utf8')); } catch { r = null; }
+  cur.par = r && r.type === 'session_meta' ? codexParentOf(r.payload) : null;
+}
+function headPar(fd, cur) {   // off the walk's own open file, before its new lines
+  const buf = Buffer.alloc(HEAD_BYTES); let n = 0;
+  while (n < HEAD_BYTES) { const got = fs.readSync(fd, buf, n, HEAD_BYTES - n, n); if (got <= 0) break; n += got; }
+  parOfHead(buf.subarray(0, n), cur);
+}
 
 const out = [];
 // THE RUN'S BOUND (B-6ded, list 1). One run's output stays below what the hub takes from it. The hub passes its own limits
@@ -137,10 +159,11 @@ function uuid7Ms(id) {
   const s = String(id || '');
   return /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-/i.test(s) ? parseInt(s.slice(0, 8) + s.slice(9, 13), 16) : null;
 }
-function scanFileWith(fp, cur, size, onLine) {
+function scanFileWith(fp, cur, size, onLine, head = null) {
   let fd;
   try { fd = fs.openSync(fp, 'r'); } catch { return; }
   try {
+    if (head) head(fd);
     let pos = cur.offset;
     const push = lineCarry(lineBound);   // row B-54e3: a line past the bound is passed over, never decoded
     const CHUNK = 8 * 1024 * 1024;
@@ -253,7 +276,7 @@ function handleLine(line, cur, info) {
     mid: (msg.id && msg.id !== rid) ? msg.id : undefined,
     ts: Date.parse(r.timestamp) || Date.now(),
     sid: cur.sid,
-    model: msg.model || null,
+    model: ledgerModelOf(msg) || null,
     cwd: par || own,
     wcwd: (par && own && own !== par) ? own : undefined, // the agent's OWN dir, only when it differs
     origin: (info && info.origin) || 'main',
@@ -405,9 +428,10 @@ for (const rel of rollouts) {
   else { if (st.size < cur.offset) { cur.offset = 0; cur.lastRid = null; } if (st.size === cur.offset) { cursors[fp] = cur; continue; } }
   const sid = m[1].toLowerCase();
   const scanRollout = (onLine) => {
-    if (!zst) return scanFileWith(fp, cur, st.size, onLine);
+    if (!zst) return scanFileWith(fp, cur, st.size, onLine, cur.forkTs !== undefined && cur.par === undefined ? (fd) => headPar(fd, cur) : null);   // a cursor of before `par` was kept: the head once
     let plain; try { plain = zstdPlain(fs.readFileSync(fp)); } catch { return; }
     if (plain.length < cur.offset) { cur.offset = 0; cur.lastRid = null; }
+    if (cur.forkTs !== undefined && cur.par === undefined) parOfHead(plain.subarray(0, HEAD_BYTES), cur);
     const whole = scanBufferWith(plain, cur, onLine);
     cur.zsize = st.size;
     if (whole || cur.offset >= plain.length) delete cur.zpart; else cur.zpart = 1; // read part-way (the run's bound): the next run goes on from its offset (a stop on the last line is the end)
@@ -432,9 +456,10 @@ for (const rel of rollouts) {
     // turn inside the 2 s still counts (verify r1). `forkOwn` (the fork id's
     // ms) persists with forkTs; ids of another shape leave the window alone.
     if (cur.forkTs === undefined) {
-      cur.forkTs = 0;
+      cur.forkTs = 0; cur.par = null;
       if (line.indexOf('"session_meta"') >= 0) {
         let r; try { r = JSON.parse(line); } catch { r = null; }
+        if (r && r.type === 'session_meta') cur.par = codexParentOf(r.payload);
         if (r && r.type === 'session_meta' && r.payload && r.payload.forked_from_id) {
           cur.forkTs = Date.parse(r.payload.timestamp || r.timestamp) || 0;
           cur.forkOwn = uuid7Ms(r.payload.id);
@@ -488,12 +513,11 @@ for (const rel of rollouts) {
     const cached = last.cached_input_tokens || 0;
     const mid = pendMid && (pendTotal == null || typeof last.total_tokens !== 'number' || pendTotal === last.total_tokens) ? pendMid : undefined;
     emitEv({
-      rid, mid, be: 'codex', ts, sid,
+      rid, mid, be: 'codex', ts, sid: cur.par || sid,
       model: cur.model || null,
       cwd: cur.cwd || null,
-      // ALWAYS 'main' (mirror): a codex sub-agent's rollout is merged into the
-      // parent thread by the store itself, so there is no second kind of file.
-      origin: 'main',
+      origin: cur.par ? 'subagent' : 'main',   // (mirror) a helper's rollout: its conversation's
+      agent: cur.par ? sid : undefined,
       effort: cur.effort || undefined,
       i: Math.max(0, (last.input_tokens || 0) - cached),
       cw5: 0, cw1: 0,

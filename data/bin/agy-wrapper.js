@@ -1662,7 +1662,7 @@ async function runPrompt(text, opts = {}) {
   if (!fits(needOf(opts))) { activePrompt = null; meta.streaming = false; meta.activePromptId = null; return first('a narrower mode, picked before the message began'); }
   const ids = { queueId: opts.qid || null, msgId: opts.msgId || null, promptId };
   mine.since = Date.now();   // B-f3d9 W4: the turn's start, the wait's T (waitsFor)
-  record('prompt_start', { promptId, blocks: 1, queueId: ids.queueId, msgId: ids.msgId });
+  record('prompt_start', { promptId, blocks: 1, queueId: ids.queueId, msgId: ids.msgId, ...(opts.nudge ? { begunBy: 'reminder' } : {}) });
   mine.dispatched = true;
   mine.tools = new Map(); lastTurn = mine;
   openSteps.clear(); closedSteps.clear();   // B-60a0 U2: the ledger is THIS turn's

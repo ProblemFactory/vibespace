@@ -1088,6 +1088,11 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     return { ok: true, at: stampOf(cid), d, jm, text, n, held, passed, why, pm, shownStashed, shownParked, parkClaim, jobs, jobsText, releases, words: wordsOf({ shownStashed, shownParked, jobs }) };
   }
   /** the words and the sender names of what a claim holds, AS THEY STAND in their stores (a clear rewrites these very entries in place) */
+  /** whose words the turn starts with, for the turn log: of several, the oldest one's sender (a job's notice: that job) */
+  function starterIn({ shownStashed = [], shownParked = [], jobs = [] }) {
+    const l = [...shownStashed.map((e) => ({ at: e.ts, by: e.starter })), ...shownParked.map((v) => { const e = v._retry || v; return { at: e.saidAt || e.firstAt, by: e.starter }; }), ...jobs.map((x) => ({ at: x.at || x.ts, by: { kind: 'job', id: x.jobId || null, name: x.jobName || null } }))].filter((x) => x.by).sort((a, b) => (Number(a.at) || 0) - (Number(b.at) || 0));
+    return l.length ? { starter: l[0].by } : {};
+  }
   function wordsOf({ shownStashed, shownParked, jobs }) { return JSON.stringify([...shownStashed, ...shownParked.map((v) => v._retry || v)].map((e) => [e.text, e.fromName]).concat(jobs.map((n) => [n.text, n.jobName]))); }
   const wordsMoved = (prep) => typeof prep.words === 'string' && wordsOf(prep) !== prep.words;
   /** the places whose lift a refusal waits for (B-b189) ride the answer for the hub's own roads alone (what is owed here, a wake's line): not
@@ -1260,11 +1265,11 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
         sends();
         const urgent = [...prep.shownParked.map((v) => v._retry || v), ...(prep.jobs || [])].find((x) => callsUrgent(x) && require('./urgent-watch.js').may(x.urgent).ok !== false) || null;   // row B-8c64: one its sender called urgent, and that waited, in the jobs' store or in the ladder's park: it starts the turn, and the others ride in it
         r = urgent && auto
-          ? await d.deliverToConversation(cid, frame, { kind: 'notification', letIn: letInOf(prep), spendReason: 'urgent', urgentBy: urgent.urgent, fromName: FROM_NAME, cardText, atLanding: false })
+          ? await d.deliverToConversation(cid, frame, { kind: 'notification', letIn: letInOf(prep), spendReason: 'urgent', urgentBy: urgent.urgent, fromName: FROM_NAME, cardText, atLanding: false, ...starterIn(prep) })
           : auto === 'reachable' || auto === LIFTED   // B-6721: the wake of a conversation that can take its notices now — its own declared reason
-          ? await d.deliverToConversation(cid, frame, { kind: 'notification', letIn: letInOf(prep), spendReason: 'stash-reachable', fromName: FROM_NAME, cardText, atLanding: false })
+          ? await d.deliverToConversation(cid, frame, { kind: 'notification', letIn: letInOf(prep), spendReason: 'stash-reachable', fromName: FROM_NAME, cardText, atLanding: false, ...starterIn(prep) })
           : !isPress(pressed)
-          ? await d.deliverToConversation(cid, frame, { kind: 'notification', letIn: letInOf(prep), spendReason: 'stash-retry', fromName: FROM_NAME, cardText, atLanding: false })
+          ? await d.deliverToConversation(cid, frame, { kind: 'notification', letIn: letInOf(prep), spendReason: 'stash-retry', fromName: FROM_NAME, cardText, atLanding: false, ...starterIn(prep) })
           : await d.deliverToConversation(cid, frame, { kind: 'notification', spendReason: 'stash-handover', fromName: FROM_NAME, cardText });
       } catch (e) { r = { ok: false, reason: (e && e.message) || String(e) }; }
       return await finishHandOver(cid, id, prep, frame, r);   // awaited INSIDE the try: the claims are released only after the drain's landing wait
@@ -1351,7 +1356,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       const cardText = prep.bare ? String(card || lead || '') : S.handoverCardText(prep.n, prep.text, { why: prep.why });
       const fromName = (prep.bare && from) || FROM_NAME;   // a bare wake's card is the message that woke it (the design: «shows the … message card that woke it»)
       try {
-        const wait = { ...(Number.isFinite(inboxWaitMs) && inboxWaitMs > 0 ? { inboxWaitMs } : {}), ...(heldMeans ? { heldMeans } : {}), ...(letInOf(prep) ? { letIn: letInOf(prep) } : {}) };   // B-95fc U2: a conversation resumed on a paired machine — that machine waits for its inbox
+        const wait = { ...starterIn(prep), ...(Number.isFinite(inboxWaitMs) && inboxWaitMs > 0 ? { inboxWaitMs } : {}), ...(heldMeans ? { heldMeans } : {}), ...(letInOf(prep) ? { letIn: letInOf(prep) } : {}) };   // B-95fc U2: a conversation resumed on a paired machine — that machine waits for its inbox
         r = urgentBy
           ? await d.deliverToConversation(to, frame, { kind: 'notification', spendReason: 'urgent', urgentBy, fromName, cardText, atLanding: false, ...wait })
           : reason === 'peer-message'

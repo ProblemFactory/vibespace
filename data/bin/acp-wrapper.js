@@ -27,7 +27,7 @@
 //   config              {configOptions, modes, models, model, mode, source}       — set_config_option/set_mode
 //                        results and agent-side config_option_update/current_mode_update
 //   user                {msgId, content:[{type:'text',text}|{type:'image',mediaType,data}], peer:{name,body}|null}
-//   prompt_start        {promptId}                                               — session/prompt sent (streaming on)
+//   prompt_start        {promptId, begunBy}                                      — session/prompt sent (streaming on); begunBy = its message's id, a peer's `frame`, or 'reminder'
 //   prompt_end          {promptId, stopReason, error:{message}|null}             — reply/error (streaming off)
 //   update              {sessionId, update:<raw ACP SessionUpdate>, replay?:true} — every session/update verbatim
 //   permission_request  {requestId, toolCall, options:[{optionId,name,kind}]}
@@ -571,7 +571,7 @@ async function maybeStopNudge() {
 // queue strip and the bubble chips read `queue_changed`, exactly as they do for
 // codex — the difference between the harnesses is a capability row, never a
 // different client path.
-let queueSeq = 0;
+let queueSeq = 0, frameSeq = 0;
 function acpQueuePreview(blocks) {
   const parts = [];
   for (const b of asArray(blocks)) {
@@ -793,7 +793,7 @@ async function runPrompt(blocks, opts = {}) {
   if (mine.cancelled) { peerBack(mine, 'stopped before it was delivered'); endPrompt(mine, 'cancelled', null, opts); return false; }
   const fits = await standAs(opts.nudge ? stands : opts.as, mine);   // the last wait before it goes: nothing is asked between this and the prompt itself
   if (mine.cancelled || !fits) { if (mine.cancelled) peerBack(mine, 'stopped before it was delivered'); else { notRun(mine); mine.began = false; } endPrompt(mine, 'cancelled', null, opts); return false; }
-  record('prompt_start', { promptId, blocks: prompt.length });
+  record('prompt_start', { promptId, blocks: prompt.length, begunBy: opts.nudge ? 'reminder' : opts.msgId || opts.frame || null });   // `begunBy`: which message it is, for the hub's turn log (the page places its bubbles by `msgId`, which this wrapper does not say)
   let stopReason = 'end_turn', error = null;
   try {
     mine.dispatched = true;
@@ -1074,11 +1074,12 @@ async function handleInput(msg) {
       const peerChannel = msg.channel && typeof msg.channel === 'object' ? { adapterId: msg.channel.adapterId == null ? null : String(msg.channel.adapterId), convId: String(msg.channel.convId || ''), name: String(msg.channel.name || ''), account: msg.channel.account == null ? null : String(msg.channel.account), vendor: msg.channel.vendor == null ? null : String(msg.channel.vendor) } : null;
       const body = `Message from ${fromName || 'another session'}:\n${text}`;
       try {
-        record('user', { msgId: '', content: [{ type: 'text', text }], peer: { name: fromName, body: cardText, kind: peerKind, ...(peerChannel ? { channel: peerChannel } : {}) } }); // kind = the PATH (S3 verify F3); channel = B-c127
+        const frame = `frame-${process.pid}-${++frameSeq}`;
+        record('user', { msgId: '', frame, content: [{ type: 'text', text }], peer: { name: fromName, body: cardText, kind: peerKind, ...(peerChannel ? { channel: peerChannel } : {}) } }); // kind = the PATH (S3 verify F3); channel = B-c127
         const queued = !!activePrompt;
         // peerText/peerFrom ride the queue entry so a Stop that drops it can
         // hand the message back to the delivery ladder instead of losing it.
-        if (await runPrompt([{ type: 'text', text: body }], { peer: true, silentQueue: true, peerText: text, peerFrom: fromName, peerKind, as }) === false) return;   // handed back already
+        if (await runPrompt([{ type: 'text', text: body }], { peer: true, silentQueue: true, peerText: text, peerFrom: fromName, peerKind, frame, as }) === false) return;   // handed back already
         record('peer_result', { ok: true, mode: queued ? 'queued' : 'turn', ...(peerKind === 'notification' && queued ? { steer: 'unsupported' } : {}) });
       } catch (e) {
         record('peer_result', { ok: false, reason: e.message, text, fromName, peerKind }); // peerKind = the PATH (never `kind`: that is the record's own type), so the re-stash drains it as what it was (S3 verify F3)

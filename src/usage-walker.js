@@ -42,10 +42,8 @@
  *   · `cwd` is the PARENT PROJECT's cwd for an agent event, and the
  *     transcript's own path rides along as `wcwd` — present ONLY when it
  *     DIFFERS (an equal copy on every row is bytes carrying no information)
- * Codex rollouts are always 'main': the codex store MERGES a sub-agent
- * rollout's records into the parent thread's read (src/codex-session-store.js
- * tags each record with its own file), so there is no second kind of file here
- * to separate.
+ * A Codex rollout is 'main', or a helper's: 'subagent', under the conversation
+ * the helper works for, `agent` = the helper's own thread (codexParentOf).
  */
 const fs = require('fs');
 const { readWholeSync, readExactSync, readWhole, readExact } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
@@ -64,6 +62,17 @@ const DOOR = require('./mount-door.js'); // B-afc4: the blocked-path door — as
 // host cannot require src/ — scripts/test-usage-walk-parity.mjs drives both
 // spellings over the same table, so a one-sided edit fails there.
 const { isFixtureProjectDir, isFixtureSid } = require('./fixture-guard.js');
+const { ledgerModelOf } = require('./fast-mode.js');   // PURE: fast mode is part of the model's name in the ledger
+/** the conversation a Codex helper works for, off its rollout's own first line (its session_meta); null: the thread is a conversation of its own.
+ *  The classification is discovery-facts' classifyCodexThread, asked for the one thing a walk needs; the shipped scanner mirrors it */
+const THREAD_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function codexParentOf(meta) {
+  const p = meta && typeof meta === 'object' ? meta : {}, s = p.source && typeof p.source === 'object' ? p.source : null, sub = s && (s.subagent || s.subAgent || s.sub_agent), spawn = (sub && typeof sub === 'object' && (sub.thread_spawn || sub.threadSpawn)) || (s && s.thread_spawn) || null;
+  if (!(p.thread_source === 'subagent' || sub || spawn || (s && (s.review || s.review_mode)))) return null;
+  const own = String(p.id || '').toLowerCase(), id = [p.session_id, spawn && spawn.parent_thread_id, p.parent_thread_id].map((x) => String(x || '').toLowerCase()).find((x) => THREAD_RE.test(x) && x !== own);
+  return id || null;
+}
+const HEAD_BYTES = 1024 * 1024;   // a rollout's first line (it carries the program's instructions): past it the helper is not known, asked again at the next walk
 const _saidBlocked = new Set();   // B-afc4: blocked project folders already said
 // ── B-5278 (lane lg-remote-hardening; the coordinator's r442) ──
 // (L1) THE RUN's BOUND, opt-in (`maxOutBytes` / `maxMs`): the shipped scanner's own B-6ded law, here too. A walk that has
@@ -450,7 +459,7 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
       mid: (msg.id && msg.id !== rid) ? msg.id : undefined,
       ts: Date.parse(r.timestamp) || Date.now(),
       sid: cur.sid,
-      model: msg.model || null,
+      model: ledgerModelOf(msg) || null,   // fast mode is part of the name: it has its own price
       cwd: par || own,
       wcwd: (par && own && own !== par) ? own : undefined, // the agent's OWN dir, only when it differs
       origin: (info && info.origin) || 'main',
@@ -510,6 +519,18 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
       }
       // incomplete trailing line stays unconsumed (offset not advanced past it) — one past the bound too: read again, said once ended
     } finally { try { yield* disk('close', fd); } catch { } }
+  }
+
+  /** a rollout's first line, read for a cursor that stands past it (one of before `par` was kept): who it works for */
+  function parOfHead(buf, cur) {
+    const nl = buf.indexOf(10); if (nl < 0) return;
+    let r; try { r = JSON.parse(buf.subarray(0, nl).toString('utf8')); } catch { r = null; }
+    cur.par = r && r.type === 'session_meta' ? codexParentOf(r.payload) : null;
+  }
+  function* headPar(dir, fp, cur) {
+    if (leave(dir)) return;
+    let fd; try { fd = yield* disk('open', fp); } catch { return; }   // (the read of its new lines says what is wrong with it)
+    try { const buf = Buffer.alloc(HEAD_BYTES); let n = 0; try { n = yield* disk('window', fd, buf, HEAD_BYTES, 0); } catch { return; } parOfHead(buf.subarray(0, n), cur); } finally { try { yield* disk('close', fd); } catch { } }
   }
 
   let projDirs = [];
@@ -618,11 +639,18 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
     else { if (st.size < cur.offset) { cur.offset = 0; cur.lastRid = null; } if (st.size === cur.offset) { cursors[fp] = cur; continue; } }
     const sid = m[1].toLowerCase();
     filesTouched++;
+    // A HELPER'S ROLLOUT IS ITS CONVERSATION'S (design «what was spent», section 1): Codex gives a helper a thread and a file of its own, and its
+    // own first line names the conversation it works for (`session_id`: the root at any depth, measured at 0.153.4; an older one has the thread above
+    // it alone). Its requests were booked under the helper's own thread, which no account, pool or person's conversation is known of. As a Claude
+    // helper's: `sid` the conversation, `origin` 'subagent', `agent` the helper's thread; `rid` keeps the helper's own (its totals are its own).
+    // Kept in the cursor (`par`: the conversation, null: no helper); a cursor of before reads the file's head once (`headPar`)
+    if (!zst && cur.forkTs !== undefined && cur.par === undefined) yield* headPar(codexDir, fp, cur);
     const scanRollout = function* (onLine) {
       if (!zst) { yield* scanFileWith(codexDir, fp, cur, st.size, onLine); return; }
       if (leave(codexDir)) return;
       let plain; try { plain = zstdPlain(yield* disk('whole', fp)); } catch (e) { missed(e, fp); return; }
       if (plain.length < cur.offset) { cur.offset = 0; cur.lastRid = null; }
+      if (cur.forkTs !== undefined && cur.par === undefined) parOfHead(plain.subarray(0, HEAD_BYTES), cur);
       const wholeRead = yield* scanBufferSteps(plain, cur, onLine, meter, () => { run.readAny = true; return spent(); }, passedOver);
       cur.zsize = st.size;
       if (wholeRead || cur.offset >= plain.length) delete cur.zpart; else cur.zpart = 1; // `zpart`: a run stopped part-way (its bound) — the next one reads on from its offset (r557: a stop on the last line is the end)
@@ -647,9 +675,10 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
       // turn inside the 2 s still counts (verify r1). `forkOwn` (the fork id's
       // ms) persists with forkTs; ids of another shape leave the window alone.
       if (cur.forkTs === undefined) {
-        cur.forkTs = 0;
+        cur.forkTs = 0; cur.par = null;
         if (line.indexOf('"session_meta"') >= 0) {
           let r; try { r = JSON.parse(line); } catch { r = null; }
+          if (r && r.type === 'session_meta') cur.par = codexParentOf(r.payload);
           if (r && r.type === 'session_meta' && r.payload && r.payload.forked_from_id) {
             cur.forkTs = Date.parse(r.payload.timestamp || r.timestamp) || 0;
             cur.forkOwn = uuid7Ms(r.payload.id);
@@ -704,13 +733,11 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
       const cached = last.cached_input_tokens || 0;
       const mid = pendMid && (pendTotal == null || typeof last.total_tokens !== 'number' || pendTotal === last.total_tokens) ? pendMid : undefined;
       emit({
-        rid, mid, be: 'codex', ts, sid,
+        rid, mid, be: 'codex', ts, sid: cur.par || sid,
         model: cur.model || null,
         cwd: cur.cwd || null,
-        // ALWAYS 'main': a codex sub-agent's rollout is merged into the parent
-        // thread by the store itself (codex-session-store tags each record
-        // with its own file), so a rollout is never a second kind of file here.
-        origin: 'main',
+        origin: cur.par ? 'subagent' : 'main',
+        agent: cur.par ? sid : undefined,
         effort: cur.effort || undefined,
         i: Math.max(0, (last.input_tokens || 0) - cached),
         cw5: 0, cw1: 0,

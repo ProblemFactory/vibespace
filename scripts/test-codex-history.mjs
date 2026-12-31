@@ -535,15 +535,15 @@ const ok = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: i
   // B-a60e remainder: this thread's finder answers from the rollout index — refreshed once the rollouts above are written (a hub's walk)
   await require(REPO + '/src/adapters/codex.js').refreshCodexRolloutIndex();
   const { runUsageWalk } = require(REPO + '/src/usage-walker.js');
-  const walkRids = new Map(); // sid → Set(rid)
+  const walkRids = new Map(), walkRoots = new Set(); // a file's thread → Set(rid) · the conversations its helpers work for
   for (const l of runUsageWalk({ home, codexSessionsDir: path.join(home, '.codex', 'sessions'), cursorFile: path.join(home, 'cursor.json') }).events) {
-    const e = JSON.parse(l);
-    if (!walkRids.has(e.sid)) walkRids.set(e.sid, new Set());
-    walkRids.get(e.sid).add(e.rid);
+    const e = JSON.parse(l), of = e.agent || e.sid;   // a helper's file: its requests stand under its conversation (`sid`), and `agent` says whose file it is
+    if (!walkRids.has(of)) walkRids.set(of, new Set());
+    walkRids.get(of).add(e.rid); if (e.agent) walkRoots.add(e.sid);
   }
   const P_RIDS = [20614, 41430, 67165, 2994636].map((n) => `cx:${PARENT}:${n}`), C_RIDS = [20674, 41391, 2989029].map((n) => `cx:${CHILD}:${n}`);
   const sorted = (a) => [...a].sort().join(',');
-  ok('walker ground truth is per FILE: 4 parent + 3 child rids (cumulative totals verbatim from the real rollouts)', sorted(walkRids.get(PARENT) || []) === sorted(P_RIDS) && sorted(walkRids.get(CHILD) || []) === sorted(C_RIDS), JSON.stringify([...walkRids].map(([k, v]) => [k, [...v]])));
+  ok('walker ground truth is per FILE: 4 parent + 3 child rids (cumulative totals verbatim from the real rollouts)', sorted(walkRids.get(PARENT) || []) === sorted(P_RIDS) && sorted(walkRids.get(CHILD) || []) === sorted(C_RIDS) && walkRoots.size === 1, JSON.stringify([...walkRids].map(([k, v]) => [k, [...v]])));
   ok('the injected boundary makes the parent a Referenced-fork ancestor cut at parent ordinal 53 (the parent\'s own sub-agent ancestry ends there: no boundary of its own)', JSON.stringify(ST.resolveCodexForkAncestry(CHILD, [])) === JSON.stringify([{ id: PARENT, untilOrdinal: 53 }]), JSON.stringify(ST.resolveCodexForkAncestry(CHILD, [])));
 
   // Drive the merged read record by record (what convertHistory does) and
@@ -619,8 +619,8 @@ const ok = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: i
     const bySid = new Map();
     for (const l of runUsageWalk({ home, codexSessionsDir: cxDir, cursorFile: path.join(home, 'cursor.json') }).events) {
       const e = JSON.parse(l);
-      if (!bySid.has(e.sid)) bySid.set(e.sid, new Map());
-      bySid.get(e.sid).set(e.rid, e.mid || null);
+      const of = e.agent || e.sid; if (!bySid.has(of)) bySid.set(of, new Map());   // (a helper's file by its own thread)
+      bySid.get(of).set(e.rid, e.mid || null);
     }
     fs.rmSync(home, { recursive: true, force: true });
     let files = 0, msgsSeen = 0, minted = 0, cardless = 0, prefixBad = [], setBad = [], midBad = [], stampedBad = [];

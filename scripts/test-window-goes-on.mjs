@@ -8,7 +8,7 @@
 //   ⑪ as the hub wires it, over its own stores · ⑫ what was ticked at its start. What a person left one out of goes along: scripts/test-window-goes-on-left-out.mjs
 // Beside a rule, a copy of the product without it, red for it.
 // Run: node scripts/test-window-goes-on.mjs
-import { anchored } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
+import { anchored, landingWriter } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -46,6 +46,13 @@ console.log('— ① A CLEAR IN A WINDOW STARTED INTO TWO GROUPS');
   const { tg, gid } = c.w, all = tg._state.tasks, walked = (fn) => { let n = 0; tg._state.tasks = new Proxy(all, { ownKeys: (o) => { n++; return Reflect.ownKeys(o); } }); const r = fn(); tg._state.tasks = all; return [n, r]; }, titles = (id) => tg.listing(`claude:${id}`).map((g) => g.title);
   tg.bind(gid.Quay, 'claude:' + cid('some-other')); const [n1, r1] = walked(() => [titles(c.A), titles(c.A), titles(c.A)]); tg.bind(gid.Quay, 'claude:' + c.X); const [n2, r2] = walked(() => [titles(c.X), titles(c.X)]);
   ok(n1 === 1 && n2 === 1 && same(r1, [GROUPS, GROUPS, GROUPS]) && same(r2, [GROUPS, GROUPS]), 'which groups name a conversation is asked by every list of every page: the groups are walked once until one of them changes, and then it is the new answer', { n1, r1, n2, r2 });
+}
+
+{
+  // what a terminal's conversation spent until its clear goes on with the next one, in the sums of a member (src/server/turn-log.js): said at the step itself
+  const TURNS = require('../src/server/turn-log.js'), spent = async (tag, o) => { const log = TURNS.install(TURNS.create({ dir: path.join(ROOT, tag, 'turns'), writer: landingWriter(), log() { } })), c = await cleared(tag, o), B = await log.book(0); TURNS.install(null); return [B.memberOf(c.A, 0) === c.X, B.memberOf(c.A, Date.now() + 9e9) === c.A]; };
+  const goes = await spent('spent'), red = await spent('spent-red', { HUBS: cutOf('src/server/window-standing.js', "if (kind === 'clear' && n.first !== true && !W.saysFor(s)) TURNS.moved(s, was, x);", '', 'spent-apart') });
+  ok(same(goes, [true, true]) && same(red, [false, true]), 'what the first conversation spent goes on with the next one in a member\'s sums, until the clear and no longer (RED, a step that does not say so: two members)', { goes, red });
 }
 
 console.log('— ② CLEARED AGAIN BEFORE A WORD');

@@ -1087,6 +1087,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) { inT
   // shipped script since r7 — an older script's call keeps today's path); a hook-originated call on a chat session
   // whose harness declares `inject.kind: 'wrapper'` answers empty and touches nothing.
   if (hookOriginated(req) && !hookOutputHonoured(hit[0])) return res.json({ success: true, context: '' });
+  if (hit[0].mode === 'terminal' && hookOriginated(req)) require('./server/turn-log.js').terminal(hit[0], 'start');   // the turn log: a terminal's turn begins with its prompt hook, typed or woken there
   // Integration master switch (see task-context): no reminders, no group
   // context, no override notices — the turn reaches the CLI untouched.
   // Pending status-override notices are consumed AND DROPPED here: deferring
@@ -1574,6 +1575,7 @@ app.get('/api/agent/stop-check', async function stopCheckRoute(req, res) {
     // wrapper's own turn opens no pty write, so neither the hold nor the stamp would see it (an answer already on its way stays: the kb)
     if (standing().answers(req, hit[0]) !== 'own') return res.json({ block: false, why: 'not-this-window' });   // row B-0848: a program inside it, or a window that is nobody: its status tool is off
     standing().word(hit[1], hit[0]);   // …and the program itself says that a turn has ended there: this next conversation has been spoken to, though no prompt was heard (row B-8656: and its browser is its own with it)
+    if (hit[0].mode === 'terminal') require('./server/turn-log.js').terminal(hit[0], 'end');   // …and ends with its stop hook
     if (hit[0] && hit[0]._moveHold) return res.json({ block: false, why: 'moving' });
     if (hit[0].form === 'interactive') return res.json({ block: false, why: 'interactive' });   // row B-1c52, the third mode: closed until its person decides (主开发 r18540): what this answer starts is a turn nobody typed
     if (!integrationOnMaster() || !stopNudgeEnabled()) return res.json({ block: false });

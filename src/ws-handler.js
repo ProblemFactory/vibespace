@@ -1148,6 +1148,7 @@ function registerWsHandler(wss, ctx) {
         try { const qc = session.claudeSessionId || session.backendSessionId; if (qc) getDeliver()?.noteProcessGone?.(qc, 'the conversation was terminated'); } catch { }
         try { require('./server/journal-head.js').endLife(session); } catch { }   // B-54e3 round 395 R7: its kept head's life ends with it
         try { require('./server/interactive-road.js').ended(session); } catch { }   // row B-1c52: its pages hear the end, and nothing waits for its wrapper any more
+        require('./server/turn-log.js').gone(session);   // the turn that ran was cut
         try { getExitProxy()?.onSessionEnd?.(session, data.sessionId); } catch { } // verify-r2: its exit pairs are dropped with their connections, its waiting asks settled
         activeSessions.delete(data.sessionId);
         refreshWebuiPids();
@@ -2158,6 +2159,7 @@ function registerWsHandler(wss, ctx) {
         case 'review-start': {
           const session = activeSessions.get(data.sessionId);
           if (session?.pty && session.mode === 'chat' && capsOf(session.backend).review && data.target) {
+            require('./server/turn-log.js').reviewAsked(session);
             session.pty.write(JSON.stringify({
               type: 'review-start',
               target: data.target,
@@ -2239,7 +2241,7 @@ function registerWsHandler(wss, ctx) {
                 session._prevGoal = null;
                 session._goalStatus = 'active';
                 session._lastGoalStatusUuid = null; // fresh native goal → re-sync from JSONL
-                if (session.pty) session.pty.write(JSON.stringify({ type: 'set-goal', goal: prev }) + '\n');
+                if (session.pty) { require('./server/turn-log.js').goalSet(session, prev); session.pty.write(JSON.stringify({ type: 'set-goal', goal: prev }) + '\n'); }
                 broadcastToSession(session, data.sessionId, { type: 'goal-updated', sessionId: data.sessionId, goal: prev, goalStatus: 'active', statusMsg: `Goal resumed: ${prev}` });
               }
             } else {
@@ -2253,7 +2255,7 @@ function registerWsHandler(wss, ctx) {
                 // /goal resume survives restarts (2.219.0): stash in session meta
                 try { if (session.sockName) writeSessionMeta(session.sockName, { ...readSessionMeta(session.sockName), prevGoal: session._prevGoal }, { durable: true, press: true }).then((ok) => { if (ok === false) { try { ws.send(JSON.stringify({ type: 'error', code: 'not-durable', scope: 'action', sessionId: data.sessionId, ...whyNot(), error: 'Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.', message: 'Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.' })); } catch { } } }, () => { }); } catch {}
               }
-              if (session.pty) session.pty.write(JSON.stringify({ type: 'set-goal', goal: goalText }) + '\n');
+              if (session.pty) { { const TL = require('./server/turn-log.js'); if (goalText) TL.goalSet(session, goalText); else TL.dropped(session, TL.GOAL_DOOR); } session.pty.write(JSON.stringify({ type: 'set-goal', goal: goalText }) + '\n'); }
               session._goal = goalText;
               session._goalStatus = goalText ? 'active' : null;
               session._goalElapsed = 0;

@@ -104,6 +104,11 @@ const RETRY_FRAME_HEADING = '### Notices VibeSpace could not deliver at once (th
 const REPEAT_TAIL = 'VibeSpace sent this before and no answer came back, so it may have reached you already (if so, it is a repeat).';
 const REPEAT_TAIL_PARTLY = 'VibeSpace tried to send this before and no answer came back, so part of it may have reached you already.';   // a wake the pace held: its words are read anew at each try, and what came since is news
 const RETRY_FRAME_HEADING_REPEAT = '### Notices VibeSpace could not deliver at once';
+const TURNS = require('./turn-log.js'), { starterOfSend, sender } = require('../turn-lines.js');   // the turn log: each post says who it is from, before its program's record tells it by a name alone
+/** who a delivery is from · of a frame of several, the oldest one's sender */
+const starterOf = (opts, reason) => starterOfSend({ starter: opts.starter, by: opts.by, reason, attended: isAttended(reason), fromName: opts.fromName || null, channel: opts.channel || null });
+const whoseWords = (opts, reason) => (opts.starter || opts.by || opts.channel ? sender(starterOfSend({ starter: opts.starter, by: opts.by, reason: opts.channel ? 'channel-message' : reason, fromName: opts.fromName || null, channel: opts.channel || null })) : null);   // …of words that wait now: whose they are, whoever pressed to send them
+const starterIn = (entries) => { const e = [...entries].sort((a, b) => (Number(a.saidAt || a.firstAt) || 0) - (Number(b.saidAt || b.firstAt) || 0)).find((x) => x && (x.starter || (x.producer === 'groups' && x.senders && x.senders[0]))); return e ? e.starter || { kind: 'agent', id: String(e.senders[0]), name: e.fromName || null } : null; };
 const FROM_NAME = 'VibeSpace notices';   // the hand-over's sender (src/notification-senders.js lists it; stash-handover's FROM_NAME): the batch card reads like a hand-over's
 // BOUNDED, AND THE DROP IS SAID (verify r1 N1e, reproduced: 100 parks for one conversation = 100 entries, 58 KB, no cap —
 // the stash beside it caps at STASH_CAP and names an eviction). The park holds STASH_CAP per conversation: the oldest
@@ -489,10 +494,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // `about` (lane channel-threads verify r3): the producer's own description of where the words came from — the
     // stash gate below judges it at every read (opaque here; bounded)
     const about = aboutOf(envelope.about);
-    const entry = { source: envelope.source || 'agent', ...(kind ? { kind } : {}), ...(envelope.ref ? { ref: String(envelope.ref).slice(0, 200) } : {}), ...(envelope.letIn ? { letIn: String(envelope.letIn).slice(0, 160) } : {}), ...(about ? { about } : {}), ...(envelope.held && typeof envelope.held === 'object' && envelope.held.kind ? { held: { ...envelope.held } } : {}), fromName: envelope.fromName || null, text: kind ? String(envelope.text || '') : belt.maskForSink(String(envelope.text || ''), { dataDir, message: true }), ts: Number(envelope.ts) > 0 ? Number(envelope.ts) : Date.now() };   // `held` (lane notify-retry): why the producer could not deliver it — the hand-over's words read it
+    const entry = { source: envelope.source || 'agent', ...(kind ? { kind } : {}), ...(envelope.ref ? { ref: String(envelope.ref).slice(0, 200) } : {}), ...(envelope.letIn ? { letIn: String(envelope.letIn).slice(0, 160) } : {}), ...(about ? { about } : {}), ...(envelope.held && typeof envelope.held === 'object' && envelope.held.kind ? { held: { ...envelope.held } } : {}), fromName: envelope.fromName || null, ...(envelope.starter && envelope.starter.kind ? { starter: sender(envelope.starter) } : {}), text: kind ? String(envelope.text || '') : belt.maskForSink(String(envelope.text || ''), { dataDir, message: true }), ts: Number(envelope.ts) > 0 ? Number(envelope.ts) : Date.now() };   // `held` (lane notify-retry): why the producer could not deliver it — the hand-over's words read it
     // row B-8893 (主开发 r17058): `ts` is the time of the WORDS. Where the producer gave one, when the entry was FILED is said beside it (`filedAt`), or what a copy that goes on brings along (`stands`)
     if (envelope.stands) Object.assign(entry, standsOf(envelope.stands)); else { const now = Date.now(), its = follows.stamp(cid, now); if (Number(envelope.ts) > 0 || its > now) entry.filedAt = its; }
-    const tried = envelope.stands ? null : missOf(cid, 'list', (x) => x.text.endsWith(String(envelope.text || ''))); if (tried && !follows.stays(cid, tried.wall)) { entry.filedAt = tried.wall; follows.followSoon(); }   // …and what a first try did not deliver waits since that try began
+    const tried = envelope.stands ? null : missOf(cid, 'list', (x) => x.text.endsWith(String(envelope.text || ''))); if (tried && tried.starter && !entry.starter) entry.starter = tried.starter; if (tried && !follows.stays(cid, tried.wall)) { entry.filedAt = tried.wall; follows.followSoon(); }   // …and what a first try did not deliver waits since that try began
     if (envelope.stands && !envelope.parkId && !follows.stays(cid, entry.filedAt)) follows.followSoon();   // row B-f271: …so does what its producer files as of a time before a change of that id (a comment for a stopped owner: doc-engine)
     // "Clear content…" (verify r4): the stores judge the entry BEFORE it is written — a frame handed back after the clear
     // (see judgeEntry) is held as the sentence, never as the words the clear already took
@@ -605,8 +610,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // kept in mind until this turn of the loop is over, for every caller files at once: no caller hands a time about
   const liftOwedListeners = new Set(); let liftKeeper = null;   // …and who has them in mind (src/server/stash-handover.js waitsForLift)
   const justMissed = new Map();   // cid → [{ text, at (the park's clock), wall, from (whose words: its card's name), ended (its answer: the conversation runs nowhere, so a wake may be owed), lift (B-54e3 c3a: { why, places } — refused only for now, by what the hub knows of who pays or for the turn before it: owed to that lift), by: who filed after it already }]
-  function noteMiss(cid, text, at, wall, { from = null, ended = false, lift = null } = {}) {
-    const m = { text: String(text == null ? '' : text), at, wall, from: String(from || ''), ended, lift, by: new Set() }, l = justMissed.get(cid) || []; l.push(m); justMissed.set(cid, l);
+  function noteMiss(cid, text, at, wall, { from = null, ended = false, lift = null, starter = null } = {}) {   // `starter`: whose words they are, for the entry its caller files now
+    const m = { text: String(text == null ? '' : text), at, wall, from: String(from || ''), ended, lift, starter, by: new Set() }, l = justMissed.get(cid) || []; l.push(m); justMissed.set(cid, l);
     setImmediate(() => { l.splice(l.indexOf(m), 1); if (!l.length && justMissed.get(cid) === l) justMissed.delete(cid); });
   }
   /** the try that has just missed and for which `by` (the list, a wake) files now, or null: `is` says which it can be. The list: one of these words (a caller may file less than it sent: a peer's words without
@@ -1833,7 +1838,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function parkRetry(cid, text, opts, { kind, spendReason, charged, attempt, waitsLift = null, urgent = null }) {
     const now = clock.now();
     rereadRetry();   // B-f276's remainder: a HELD park's file read again at the park's own road (no-op when it reads)
-    const e = { id: `rt-${now.toString(36)}-${retryRun}-${++retrySeq}`, cid, text, fromName: opts.fromName || null, cardText: opts.cardText || null, kind, ...(opts.group ? { group: opts.group } : {}), spendReason, producer: (opts.retry && opts.retry.producer) || null, meta: (opts.retry && opts.retry.meta) || null,
+    const e = { id: `rt-${now.toString(36)}-${retryRun}-${++retrySeq}`, cid, text, fromName: opts.fromName || null, cardText: opts.cardText || null, kind, ...(opts.group ? { group: opts.group } : {}), ...(whoseWords(opts, spendReason) ? { starter: whoseWords(opts, spendReason) } : {}), spendReason, producer: (opts.retry && opts.retry.producer) || null, meta: (opts.retry && opts.retry.meta) || null,
       charged: charged ? { reason: charged.reason, identity: charged.identity ? { key: charged.identity.key, name: charged.identity.name || charged.identity.key } : null, hold: charged.hold || null, holdAt: now, ...(charged.by ? { by: charged.by } : {}) } : null,
       filedAt: Number(opts.since) || follows.stamp(cid, now), saidAt: Math.min(now, Number(opts.retry && opts.retry.meta && opts.retry.meta.ev && opts.retry.meta.ev.at) || now), firstAt: now, attempts: [attempt], nextAt: now + RETRY_STEPS_MS[0], retries: 0, ...(waitsLift ? { waitsLift } : {}), ...(urgent ? { urgent } : {}) };   // B-ef83 unit 1's cure: a held first try's mark rides the write that parks it
     if (sentUnanswered(attempt)) countUnanswered(cid, [e], e.charged);
@@ -2637,7 +2642,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const riders = [];
     let taken = emitRetry('fell', e.cid, e, extra, riders);
     if (isOwed(e) && sayOwedFall(e, extra)) taken = true;
-    if (!taken) { let st = null; try { st = stashFor(e.cid, { source: 'agent', kind: e.kind, fromName: e.fromName || null, text: e.text, ts: saidAt(e), parkId: e.id, stands: e, held: { kind: LIVE_FALLS.includes(kind) ? 'not-reachable' : kind, ...detail } }); } catch (err) { log('[deliver] the fallen entry could not be stashed:', err && err.message); } fellAnswer.set(e, st ? { stored: st.stored === true, why: st.why || null } : { stored: false, why: notOnDiskWhy() }); if (!(st && st.stored === true)) riders.push((step) => { whenStashLanded(() => step()); }); }   // U1 (r6888): not on disk yet (a failed or held write) — the park keeps its copy until the list lands
+    if (!taken) { let st = null; try { st = stashFor(e.cid, { source: 'agent', kind: e.kind, fromName: e.fromName || null, ...(starterIn([e]) ? { starter: starterIn([e]) } : {}), text: e.text, ts: saidAt(e), parkId: e.id, stands: e, held: { kind: LIVE_FALLS.includes(kind) ? 'not-reachable' : kind, ...detail } }); } catch (err) { log('[deliver] the fallen entry could not be stashed:', err && err.message); } fellAnswer.set(e, st ? { stored: st.stored === true, why: st.why || null } : { stored: false, why: notOnDiskWhy() }); if (!(st && st.stored === true)) riders.push((step) => { whenStashLanded(() => step()); }); }   // U1 (r6888): not on disk yet (a failed or held write) — the park keeps its copy until the list lands
     leaveParkWhenLanded([e], riders);
     stashChanged(e.cid);
   }
@@ -2851,7 +2856,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // THE LADDER'S ROAD: its own gate authorizes, its own rung posts + draws the card; a miss is an attempt on the backoff
     if (ladderRoad) {
       const one = shown.length === 1 ? wordsOf(shown[0]) : null;
-      const ladderOpts = one ? { kind: one.kind, spendReason: reasonOf(shown), fromName: one.fromName || null, cardText: one.cardText || (mayHaveRead(shown[0]) ? one.text : null), ...(one.group ? { group: one.group } : {}), ...(one.channel ? { channel: one.channel } : {}), ...(urgentIn(shown) && one.mark ? { wakeMark: one.mark } : {}) } : { kind: 'notification', spendReason: reasonOf(shown), fromName: FROM_NAME, parts: frame.parts, ...(urgentIn(shown) ? { wakeMarks: shown.map((e) => wordsOf(e).mark).filter(Boolean) } : {}), cardText: stashSummary.handoverCardText(shown.length, frame.body, { why: frameWhy(shown) }) };
+      const ladderOpts = one ? { starter: starterIn(shown), kind: one.kind, spendReason: reasonOf(shown), fromName: one.fromName || null, cardText: one.cardText || (mayHaveRead(shown[0]) ? one.text : null), ...(one.group ? { group: one.group } : {}), ...(one.channel ? { channel: one.channel } : {}), ...(urgentIn(shown) && one.mark ? { wakeMark: one.mark } : {}) } : { starter: starterIn(shown), kind: 'notification', spendReason: reasonOf(shown), fromName: FROM_NAME, parts: frame.parts, ...(urgentIn(shown) ? { wakeMarks: shown.map((e) => wordsOf(e).mark).filter(Boolean) } : {}), cardText: stashSummary.handoverCardText(shown.length, frame.body, { why: frameWhy(shown) }) };
       const back = await stampedFor(cid, shown, now, 'the ladder\'s post stamp');   // R4: on disk before the post; r9100 (a): not landed ⇒ not posted
       if (back) { giveBack({ attempted: false }); putBack(cid, shown, back, 'the ladder\'s post'); return; }
       let r;
@@ -2936,11 +2941,11 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       return;
     }
     const busy = busyOf(cid);
-    const undo = armTurnFor(cid), one = shown.length === 1 ? wordsOf(shown[0]) : { kind: 'notification', fromName: FROM_NAME }, notPosted = noteInboxPost(cid, { text: frame.text, kind: one.kind, fromName: one.fromName || null });
+    const undo = armTurnFor(cid), one = shown.length === 1 ? wordsOf(shown[0]) : { kind: 'notification', fromName: FROM_NAME }, notPosted = noteInboxPost(cid, { text: frame.text, kind: one.kind, fromName: one.fromName || null }), notSent = TURNS.sent(localSessionFor(cid), { by: starterIn(shown) || starterOf({}, reasonOf(shown)), w: reasonOf(shown), text: frame.text, name: one.fromName || null, joins: true });
     let r;
     try { r = await peerMsg.postToPeer(to, frame.text); } catch (err) { r = { ok: false, reason: err.message, transient: false }; }
     for (const e of shown) delete e.inflight;
-    if (!(r && r.ok)) notPosted();
+    if (!(r && r.ok)) { notPosted(); notSent(); }
     if (r && r.ok) {
       lastPostAt.set(cid, clock.now());
       machineTurnFor(cid);
@@ -3988,7 +3993,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
           const prev = s._machineInputAt;
           s._machineInputAt = Date.now();
           const at = s._machineInputAt;
-          return () => { if (s._machineInputAt === at) s._machineInputAt = prev; };
+          const notSent = TURNS.sent(s, { by: starterOf(opts, spendReason), w: spendReason, text, name: opts.fromName || null, joins: true });   // …and for the turn log: who it is from, before its program tells it by a name alone
+          return () => { notSent(); if (s._machineInputAt === at) s._machineInputAt = prev; };
         } catch { return () => { }; }
       };
       const spent = () => { machineTurn(); lastPostAt.set(cid, clock.now()); if (!charged) return; money.settled = true; if (noteSpend) { try { noteSpend(charged); } catch (e) { log('[deliver] spend accounting failed:', e.message); } } };
@@ -4114,6 +4120,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         if (written) {
           const afterWrite = (what, fn, fallback = null) => { try { return fn(); } catch (e) { log(`[deliver] rpc-queue: the ${what} after a written frame failed (${(e && (e.code || e.name)) || 'an error'}) — the frame stands, nothing is handed on`); return fallback; } };   // r13244: by its code, else its name — never its message
           sayThere();
+          afterWrite('turn log', () => TURNS.sent(rpc.s, { by: starterOf(opts, spendReason), w: spendReason, text, name: opts.fromName || null, rides: steersIntoRunningTurn }));
           afterWrite('sent record', () => { require('./sent-record.js').noteFor(rpc.s, { text, kind: rides === 'notification' ? 'notice' : 'peer' }); });   // B-9a2e: the rpc-queue road's own record (a codex rollout keeps no peer mark) — VibeSpace's own notice is a notice, never a peer's frame   // `group`: the wrapper's marker carries it (lane group-report-card) — an older wrapper ignores it and draws the fromName card
           // EVERY frame joins the settle queue, charged or not — the wrapper
           // answers in write order, so a queue holding only the predicted-free
@@ -4160,6 +4167,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
           sayThere(); machineTurn(); lastPostAt.set(cid, clock.now()); money.settled = true;
           const since = Number.isFinite(cj.s._turnOpenedAt) ? cj.s._turnOpenedAt : null;
           const sender = opts.fromName ? String(opts.fromName).slice(0, 200) : 'another session', from = opts.jumpFrom || null;   // the wrapper's own spelling of the sender; `from`: its conversation
+          afterWrite('turn log', () => TURNS.sent(cj.s, { by: starterOf(opts, spendReason), w: spendReason, text, name: opts.fromName || null }));
           afterWrite('sent record', () => { const SRD = require('./sent-record.js'); SRD.noteFor(cj.s, { text, kind: 'peer' }); SRD.noteFor(cj.s, { text: `${jumpHead(jumpServed, sender)}\n${text}`, kind: 'peer' }); });
           // r13973 J6: ONE CARD A MESSAGE — its live card is drawn when a turn CARRIES the frame (queued.onCarried, below), never at this
           // write: a jump that never runs is handed back and its words drawn once, by the drain of the turn that carries them
@@ -4322,7 +4330,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     try { r = await deliverAtLanding(cid, text, { ...opts, owesLift, since, ...(packs ? { packs } : {}) }); return r; }
     finally {
       const lift = r && r.refused === 'spend' && (SA.isPictureWhy(r.why) || (packs && SA.isCapWhy(r.why) && r.places)) && !r.parked && !r.fell && !opts.parksPicture && opts.noWake !== true && (owesLift || opts.atLanding !== false) ? { why: r.why, places: r.places || null } : null;
-      if (!(r && r.ok)) noteMiss(cid, text, since, wall, { from: opts.fromName, ended: !!(r && r.notRunning && !r.parked), lift }); postOver(cid, since);
+      if (!(r && r.ok)) noteMiss(cid, text, since, wall, { from: opts.fromName, ended: !!(r && r.notRunning && !r.parked), lift, starter: whoseWords(opts, reason) }); postOver(cid, since);
     }
   }
 

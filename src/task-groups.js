@@ -4134,6 +4134,8 @@ class TaskGroupManager {
   ledOf(id) { const t = this._has(id) ? this._state.tasks[id] : null; return TR.isTeam(t) ? TR.read(t.led, t.sessions) : null; }
   /** the living teams whose list names this conversation, by any spelling → [group id]: one that is put away holds nobody */
   teamsWith(sessionKey) { const k = String(sessionKey || ''); return k ? Object.values((this._state && this._state.tasks) || {}).filter((t) => TR.isTeam(t) && !t.archived && Array.isArray(t.sessions) && t.sessions.some((x) => sameConversation(x, k))).map((t) => t.id) : []; }
+  /** the open rows this conversation has claimed, over every living group → [{ id, group, text }] (the turn log: the task a turn was for). None while the store is held */
+  claimsOf(sessionKey) { const k = String(sessionKey || ''); if (!k || this._unread) return []; return Object.values((this._state && this._state.tasks) || {}).filter((t) => !t.archived).flatMap((t) => (t.backlog || []).filter((b) => (b.status || 'open') === 'open' && Array.isArray(b.claimedBy) && b.claimedBy.some((x) => sameConversation(x, k))).map((b) => ({ id: b.id, group: t.id, text: b.text }))); }
   /** the living teams under the group `id`, as the one question reads them (task-membership isMemberOf `below`); none where no team stands, which is asked at every prompt */
   _teamsUnder(id) { return this.teams().length ? this._descendantsOf(id).map((x) => this._state.tasks[x]).filter((t) => TR.isTeam(t) && !t.archived).map((t) => memberRowOf(t, () => [])) : []; }
   /** whom a write names that puts somebody into a team, or brings a team back: the groups above it as well, for whoever was of one of them by its folder alone is not any more (_teamsUnder) → [id, …] */

@@ -81,7 +81,7 @@ console.log('— wrapper vs mock ACP agent: new session');
     const user = await w.waitFor(() => w.find('user', (r) => r.msgId === 'u1'), 3000, 'user record');
     ok('chat-input → `user` record (msgId + content blocks) BEFORE the prompt goes out', user.content?.[0]?.text === 'please read the file' && user.peer === null);
     const ps = await w.waitFor(() => w.find('prompt_start'), 3000, 'prompt_start');
-    ok('prompt_start marks the turn (streaming on)', gateOf(/^p1-/.test(ps.promptId)) && ps.blocks === 1);
+    ok('prompt_start marks the turn (streaming on), and names the message it began with (the hub\'s turn log)', gateOf(/^p1-/.test(ps.promptId)) && ps.blocks === 1 && ps.begunBy === 'u1', ps);
     const perm = await w.waitFor(() => w.find('permission_request'), 5000, 'permission_request');
     ok('agent → session/request_permission journaled with the tool call + ORDERED options (kinds)', perm.toolCall?.toolCallId === perm.toolCall?.toolCallId && perm.options?.map((o) => o.kind).join(',') === 'allow_once,allow_always,reject_once' && perm.options.map((o) => o.optionId).join(',') === 'once,always,no', perm);
     ok('…the tool_call update preceded it (kind read, title, rawInput, locations)', w.updates('tool_call').length === 1 && w.updates('tool_call')[0].update.kind === 'read' && w.updates('tool_call')[0].update.rawInput?.path === '/repo/README.md');
@@ -171,6 +171,7 @@ console.log('— wrapper vs mock ACP agent: new session');
     await w.waitFor(() => w.findAll('prompt_end').length === 6, 5000, 'sixth prompt_end');
     const pu = w.find('user', (r) => r.peer);
     ok('peer-message → a `user` record with the peer envelope + a prompt prefixed "Message from B:" + peer_result ok', pr.ok === true && pu?.peer?.name === 'B' && pu.peer.body === 'B says hi' && verdictOf(w.mockCalls().some((c) => c.method === 'session/prompt' && /^Message from B:\nping from B/.test(c.params.prompt[0]?.text || ''))), pr);
+    ok('…and its prompt_start names that record\'s own frame', /^frame-/.test(pu.frame) && w.findAll('prompt_start').at(-1).begunBy === pu.frame, [pu.frame, w.findAll('prompt_start').map((p) => p.begunBy)]);
 
     await sleep(1200); // buffer persist debounce
     historyRecords = w.records.filter((r) => r.type === 'acp');
@@ -377,6 +378,7 @@ console.log('— the input queue: published, removable, order-preserving (no ste
     await w.waitFor(() => w.findAll('prompt_start').length === 2, 8000, 'the queued prompt ran');
     const wire = JSON.stringify(w.mockCalls().filter((c) => c.method === 'session/prompt'));
     ok('drain order: the removed entry NEVER reaches the agent, the survivor does', gateOf(wire.includes('second queued')) && !wire.includes('first queued'), wire.slice(0, 200));
+    ok('…its prompt_start names it, though another one was sent before it', w.findAll('prompt_start')[1].begunBy === 'qc', w.findAll('prompt_start').map((p) => p.begunBy));
     ok('…and the EDIT really changed what the agent would have received (the rewritten words never ran because that entry was removed, and its original text is nowhere on the wire)', !wire.includes('first queued'), wire.slice(0, 200));
     await w.waitFor(() => last().items.length === 0, 3000, 'queue empty');
     ok('…and the emptied queue is published (the strip clears)', last().items.length === 0);
@@ -480,6 +482,7 @@ console.log('— the stop-time bookkeeping nudge survives a Stop that drops it f
     ok('…Stop drops it without sending it, and puts NOTHING into the person\'s composer (the nudge is ours, not theirs — no queue_dropped when nothing of the user\'s was queued)', reminders(w).length === 0 && !w.find('queue_dropped') && !w.find('notice', (r) => r.noticeKind === 'queue-cleared'), { reminders: reminders(w).length, putBack: w.findAll('queue_dropped') });
     w.send({ type: 'chat-input', text: 'fs check', msgId: 'n3' });                // a later turn that ends end_turn
     const again = await settle(() => stopChecks === 2 && reminders(w).length === 1);
+    ok('…its prompt_start says that VibeSpace\'s reminder began it, no message', w.findAll('prompt_start').at(-1).begunBy === 'reminder', w.findAll('prompt_start').map((p) => p.begunBy));
     ok('THE FIX: the dropped queue entry takes its latch with it — the NEXT completed turn asks stop-check again and the reminder goes out (before: nudgeTurnActive stayed true for the rest of the session)', gateOf(again) && verdictOf(/vibespace-reminder>fs/.test(JSON.stringify(reminders(w)[0]?.params?.prompt || ''))), { stopChecks, reminders: reminders(w).length, ends: w.findAll('prompt_end').map((e) => e.stopReason) });
   } finally { await w.stop(); }
 

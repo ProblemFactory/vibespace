@@ -24,6 +24,7 @@
 // branch kept it; the subagent maps and every _field are on the session
 // object (src/session-schema.js rows, owner 'stdout') — boot-restore re-arms
 // watchers through session._startSubagentWatcher as before.
+const { ledgerModelOf } = require('../../fast-mode.js');   // PURE: a fast request is priced as one, live too
 const { notifyCompactionEnd } = require('../../server/compaction-watch.js');
 const { liveWallOf } = require('../../signin-model.js'); // PURE (lane signin-card-real-screen): the CLI's live login refusal, a table row   // lane worker-dispatch: endCompaction notifies the ONE observer (spelled from src/ like every require here — patched copies rebase '../../')
 const fs = require('fs');
@@ -1219,10 +1220,10 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
               const acctKey = liveCostKeyFor?.(session);   // B-87fd's remainder (主开发 r12929 (a)): the member the request went out on, by the record — never the link at pricing
               if (acctKey != null) {   // r12937: a key of nothing notes nothing — it leaves BEFORE any cost is computed, never booked as the machine's own
               const whole = (u.input_tokens || 0) + (cc.ephemeral_5m_input_tokens || 0) + (cc.ephemeral_1h_input_tokens || 0) + (u.cache_read_input_tokens || 0); // the long-context rule is the request's, not a part's
-              const usd = usageHistory._cost({ acct: acctKey === '__global__' ? null : acctKey, model: msg.message.model, i: u.input_tokens || 0, o: u.output_tokens || 0, cw5: cc.ephemeral_5m_input_tokens || 0, cw1: cc.ephemeral_1h_input_tokens || 0, cr: u.cache_read_input_tokens || 0 });
-              const cwUsd = usageHistory._cost({ acct: acctKey === '__global__' ? null : acctKey, model: msg.message.model, i: 0, o: 0, cw5: cc.ephemeral_5m_input_tokens || 0, cw1: cc.ephemeral_1h_input_tokens || 0, cr: 0 }, whole);
-              const crUsd = usageHistory._cost({ acct: acctKey === '__global__' ? null : acctKey, model: msg.message.model, i: 0, o: 0, cw5: 0, cw1: 0, cr: u.cache_read_input_tokens || 0 }, whole);
-              usageEstimator.noteLive({ rid: msg.requestId || msg.message.id, accountId: acctKey, model: msg.message.model, usd, cwUsd, crUsd });
+              const usd = usageHistory._cost({ acct: acctKey === '__global__' ? null : acctKey, model: ledgerModelOf(msg.message), i: u.input_tokens || 0, o: u.output_tokens || 0, cw5: cc.ephemeral_5m_input_tokens || 0, cw1: cc.ephemeral_1h_input_tokens || 0, cr: u.cache_read_input_tokens || 0 });
+              const cwUsd = usageHistory._cost({ acct: acctKey === '__global__' ? null : acctKey, model: ledgerModelOf(msg.message), i: 0, o: 0, cw5: cc.ephemeral_5m_input_tokens || 0, cw1: cc.ephemeral_1h_input_tokens || 0, cr: 0 }, whole);
+              const crUsd = usageHistory._cost({ acct: acctKey === '__global__' ? null : acctKey, model: ledgerModelOf(msg.message), i: 0, o: 0, cw5: 0, cw1: 0, cr: u.cache_read_input_tokens || 0 }, whole);
+              usageEstimator.noteLive({ rid: msg.requestId || msg.message.id, accountId: acctKey, model: ledgerModelOf(msg.message), usd, cwUsd, crUsd });
               }
               kickPoolEval();
             } catch { }

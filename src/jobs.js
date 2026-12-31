@@ -2499,7 +2499,7 @@ class JobManager {
     // the floor), with or without the job record still in the registry
     const retry = { producer: 'jobs', meta: { jobId: job.id, jobName: this.labelOf(job), ev: { what: (ev && ev.what) || job.state, at: (ev && ev.at) || now(), ...(ev && ev.wake ? { wake: ev.wake } : {}), ...(urgent ? { urgent } : {}), ...(!subscriber && ev && ev.wake === 'result' && ev.personTold !== true && job.state === 'failed' ? { away: M.awayFactsOf(job) } : {}) }, subscriber: !!subscriber, ...(mark ? { sub: true } : {}) } };   // the NAME belted (lane job-notify-user r3)
     const deliver = this.d.deliverToConversation
-      ? this.d.deliverToConversation(cid, text, { fromName: 'Background Work · ' + this.labelOf(job), noWake: (ev && ev.noWake === true) || undefined, kind: 'notification', spendReason: 'job-notification', ...(urgent ? { urgent } : {}), retry })   // B-8228 (r5814 MUST 2): a notice of a lost fire NEVER starts a turn — it joins a running one, else the stash keeps it for the next
+      ? this.d.deliverToConversation(cid, text, { fromName: 'Background Work · ' + this.labelOf(job), noWake: (ev && ev.noWake === true) || undefined, kind: 'notification', starter: { kind: job.kind === 'cron' ? 'timer' : 'job', id: job.id, name: this.labelOf(job) }, spendReason: 'job-notification', ...(urgent ? { urgent } : {}), retry })   // B-8228 (r5814 MUST 2): a notice of a lost fire NEVER starts a turn — it joins a running one, else the stash keeps it for the next
       : Promise.resolve({ ok: false, reason: 'no delivery lane wired' });
     const mine = this._notifyRate.get(cid); if (ev && Array.isArray(ev.tells) && !subscriber) ev.tells.push(deliver);
     Promise.resolve(deliver).then((r) => {

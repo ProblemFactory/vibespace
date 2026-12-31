@@ -10,7 +10,9 @@ const path = require('path');
 const { mk } = require('./lazy.js');
 const { titleFromRecord } = require('../discovery-facts.js'); // lane session-title-record: ONE title rule (discovery too)
 const { noteRequestSent, sendsRequest, noteSubRequestSent, sendsSubRequest } = require('../turn-state.js'); // PURE: a request's send instant (lane cache-warmth-tiles r4)
+const { ledgerModelOf } = require('../fast-mode.js'); // PURE: a fast request is priced as one, live too
 const MODEL_REFUSAL = require('../model-refusal.js'); // B-e243: the core's journal line (PURE, requires nothing)
+const TURNS = require('./turn-log.js'); // the turn log (design «what was spent»): each turn's start, what opened it, its helpers and its end are told to it here, for both feeds; no log installed = nothing
 const { claudeRefusalOf } = require('../harnesses/model-refusals.js'); // B-e243: Claude's measured reader — the one its descriptor declares (PURE)
 
 // ── B-d868 WHO STARTED THE TURN — ONE implementation for BOTH feeds (主开发's as-if-must (2), 11:37Z) ──
@@ -47,15 +49,16 @@ function setTurnBy(session, v) { const f = { ...v, at: Date.now(), step: wallSte
 function byVerdict(session, fact, v, source) {
   if (session._turnBy !== fact) return;   // a newer turn owns the fact (by identity — never by the clock)
   session._turnBy = { ...(v || { by: 'unrecorded' }), at: fact.at, ...(Number.isFinite(fact.step) ? { step: fact.step } : {}), source };
+  TURNS.told(session, v || { by: 'unrecorded' });
 }
 function byRecord(session, fact, rec, stamped) {
-  byVerdict(session, fact, require('../message-manager.js').turnOpenerOf(rec, { stamped }), stamped ? 'frame-stamp' : (rec ? 'cli-record' : 'no-record'));
+  byVerdict(session, fact, TURNS.heard(require('../message-manager.js').turnOpenerOf(rec, { stamped }), rec), stamped ? 'frame-stamp' : (rec ? 'cli-record' : 'no-record'));
 }
 function sayBackground(session, st) { session._turnByBackground = [...new Set(st.bgLive.map((k) => st.launched.get(k) || 'unknown'))]; }
 /** The parse's ONE transcript lookup hands the CLI's record of a started command here (null: it gave up) — a verdict is kept, never the record. */
 function noteTurnCmdRecord(session, cmdUuid, rec) {
   const st = turnStateOf(session);
-  const v = rec ? require('../message-manager.js').turnOpenerOf(rec) : null;
+  const v = rec ? TURNS.heard(require('../message-manager.js').turnOpenerOf(rec), rec) : null;
   st.cmdRecs.set(cmdUuid, v);
   if (st.cmdRecs.size > 32) st.cmdRecs.delete(st.cmdRecs.keys().next().value);
   if (st.waitCmd && st.waitCmd.cmd === cmdUuid) { const w = st.waitCmd; st.waitCmd = null; byVerdict(session, w.fact, v, v ? 'cli-record' : 'no-record'); }
@@ -69,7 +72,7 @@ function noteTurnAttach(session) {
   // the STREAM's facts outlive an attach (where each feed has reached, the last result, the inits that opened a turn): a
   // backlog arriving right after a re-attach is still a backlog
   if (prev) { st.feedAt = { ...(prev.feedAt || {}) }; st.resultAt = prev.resultAt || 0; if (prev.opened) st.opened = prev.opened; }
-  setTurnBy(session, { by: 'unrecorded', source: 'attach' });
+  setTurnBy(session, { by: 'unrecorded', source: 'attach' }); TURNS.lost(session);
   let live = []; try { live = (session._normalizer?.backgroundTasks?.() || []).map((t) => String(t && t.id).slice(0, 64)).filter(Boolean); } catch { live = []; }
   st.bgLive = live.slice(0, 100);
   sayBackground(session, st);
@@ -82,11 +85,12 @@ function noteTurnAttach(session) {
  *  user / assistant records; init and result carry none. When NEITHER feed ever carries a stamp the order rule is silent (both
  *  positions stay 0, nothing is behind): the two memories alone hold — the once-memory (600 keys) and the opened inits (2000). */
 function noteTurnFeed(session, msg, feed) {
-  if (!session || !msg || typeof msg !== 'object') return;
+  if (!session || !msg || typeof msg !== 'object') return null;
   const ts = typeof msg.timestamp === 'string' ? Date.parse(msg.timestamp) : NaN;
-  if (!Number.isFinite(ts)) return;
+  if (!Number.isFinite(ts)) return null;
   const st = turnStateOf(session);
   if (ts > (st.feedAt[feed] || 0)) st.feedAt[feed] = ts;
+  return ts;
 }
 /** Feed ONE record (`feed`: 'parse' | 'device'). A record without an identity is taken from the parse only. A throw inside the
  *  opener is SAID (once per session, then counted in `session._turnOpenerFaults`) — never left to its callers' empty catches. */
@@ -118,11 +122,12 @@ function parseCopyOfOpening(session, st, msg, b) {
 function takeTurnRecord(session, msg, feed) {
   if (!session || !msg || typeof msg !== 'object') return;
   const st = turnStateOf(session);
-  noteTurnFeed(session, msg, feed);   // where this feed has reached — before the once-gate (the device path notes it before ITS gate too)
+  const at = noteTurnFeed(session, msg, feed), init = msg.type === 'system' && msg.subtype === 'init';   // where this feed has reached — before the once-gate (the device path notes it before ITS gate too)
   const key = turnKeyOf(msg);
   if (key && feed === 'parse' && msg.type === 'system' && msg.subtype === 'init' && st.belted.has(key)) { parseCopyOfOpening(session, st, msg, st.belted.get(key)); return; }   // before the once-gate drops it
   if (key) { if (st.seen.has(key)) return; st.seen.add(key); if (st.seen.size > TURN_SEEN_MAX) st.seen.delete(st.seen.values().next().value); }
   else if (feed !== 'parse') return;
+  if (!init && (at !== null || msg.type === 'user' || msg.type === 'assistant')) TURNS.said(session, at);   // the turn log's clock: its program's own, at each record once
   if (msg.type === 'frame_stamp' && typeof msg.cli_uuid === 'string' && msg.cli_uuid) { st.persons.add(msg.cli_uuid); if (st.persons.size > 64) st.persons.delete(st.persons.values().next().value); return; }
   // a command started BETWEEN turns — after a result THIS machine saw (after an attach `live` is unknown: a steer inside a turn already running never counts)
   if (msg.type === 'command_lifecycle' && msg.state === 'started' && typeof msg.command_uuid === 'string' && msg.command_uuid) { if (st.live === false) st.cmd = msg.command_uuid; return; }
@@ -130,6 +135,7 @@ function takeTurnRecord(session, msg, feed) {
     const k = String(msg.task_id).slice(0, 64);
     if (!st.launched.has(k)) {
       st.launched.set(k, st.live === true ? openerKeyOf(session._turnBy) : 'unrecorded'); if (st.launched.size > 200) st.launched.delete(st.launched.keys().next().value);
+      if (st.live === true) TURNS.launched(session, k);
       if (st.live === true && st.belt) { st.belt.tasks.push({ k, afterFirst: !st.first }); if (st.belt.tasks.length > 200) st.belt.tasks.shift(); }   // keyed under the belt: the parse's copy of the init re-keys it (the newest 200, as `launched` keeps)
     }
     if (st.bgLive.includes(k)) sayBackground(session, st);
@@ -146,6 +152,7 @@ function takeTurnRecord(session, msg, feed) {
   if (msg.type === 'system' && msg.subtype === 'init' && key) { if (st.opened.has(key)) return; st.opened.add(key); if (st.opened.size > 2000) st.opened.delete(st.opened.values().next().value); }
   if (msg.type === 'system' && msg.subtype === 'init') {
     st.live = true; session._turnLive = true;   // B-02a3: the turn the CLI is running, by its own records (either feed)
+    TURNS.opened(session, { at, sid: typeof msg.session_id === 'string' ? msg.session_id : null });
     // B-f276 r5188 (1), GUARDED (主开发 r5363): the main thread's turn start ends the held mark ONLY when the PARSE takes the init first —
     // the parse runs the turn's end (noteTurnEnd), so its own init comes after the turn before's end; a device-first init (the device feed
     // ahead of the parse) never clears it: the turn before's end, or this turn's walls the device already ran, may still be waiting on it
@@ -159,7 +166,7 @@ function takeTurnRecord(session, msg, feed) {
     st.firstFromDevice = feed === 'device';
     st.belt = st.firstFromDevice && key ? { key, cmd, firstRec: null, tasks: [] } : null;   // what the parse's copy needs to decide it
     if (st.belt) { st.belted.set(key, st.belt); if (st.belted.size > 16) st.belted.delete(st.belted.keys().next().value); }
-    if (names.some((u) => st.persons.has(u)) || (cmd && st.persons.has(cmd))) { setTurnBy(session, st.firstFromDevice ? { by: 'unrecorded', source: 'device-init' } : { by: 'person', source: 'frame-stamp' }); return; }
+    if (names.some((u) => st.persons.has(u)) || (cmd && st.persons.has(cmd))) { const f = setTurnBy(session, st.firstFromDevice ? { by: 'unrecorded', source: 'device-init' } : { by: 'person', source: 'frame-stamp' }); TURNS.told(session, f); return; }
     const fact = setTurnBy(session, { by: 'unrecorded', source: 'pending' });
     if (cmd && !session.host) { if (st.cmdRecs.has(cmd)) byVerdict(session, fact, st.cmdRecs.get(cmd), st.cmdRecs.get(cmd) ? 'cli-record' : 'no-record'); else st.waitCmd = { cmd, fact }; return; }
     st.first = fact;
@@ -180,6 +187,7 @@ function takeTurnRecord(session, msg, feed) {
     st.live = false; session._turnLive = false; st.cmd = null; st.first = null; st.waitCmd = null;
     st.firstFromDevice = false; st.belt = null;   // the turn is over: a later parse copy of its init re-keys only its helpers (st.belted)
     setTurnBy(session, { by: 'unrecorded', source: 'turn-ended' });
+    TURNS.ended(session, TURNS.endOf(msg));
   }
 }
 function create({ engine, applyTaskToolUpdate, updateSessionTodos, getUsageHistory,
@@ -363,8 +371,8 @@ function claudeSideEffects(session, sid, msg) {
         const u = msg.message.usage; const cc = u.cache_creation || {};
         const acctKey = liveCostKeyFor?.(session);   // B-87fd's remainder (主开发 r12929 (a)): the record's one answer at the request's instant, as the ledger is — never the link at pricing
         const whole = (u.input_tokens || 0) + (cc.ephemeral_5m_input_tokens || 0) + (cc.ephemeral_1h_input_tokens || 0) + (u.cache_read_input_tokens || 0); // parts of ONE request: the long-context rule is the request's
-        const mkCost = (i, o, cw5, cw1, cr) => usageHistory._cost({ acct: acctKey === '__global__' ? null : acctKey, model: msg.message.model, i, o, cw5, cw1, cr }, whole);
-        if (acctKey != null) usageEstimator.noteLive({ rid: msg.requestId || msg.message.id, accountId: acctKey, model: msg.message.model,
+        const mkCost = (i, o, cw5, cw1, cr) => usageHistory._cost({ acct: acctKey === '__global__' ? null : acctKey, model: ledgerModelOf(msg.message), i, o, cw5, cw1, cr }, whole);
+        if (acctKey != null) usageEstimator.noteLive({ rid: msg.requestId || msg.message.id, accountId: acctKey, model: ledgerModelOf(msg.message),
           usd: mkCost(u.input_tokens || 0, u.output_tokens || 0, cc.ephemeral_5m_input_tokens || 0, cc.ephemeral_1h_input_tokens || 0, u.cache_read_input_tokens || 0),
           cwUsd: mkCost(0, 0, cc.ephemeral_5m_input_tokens || 0, cc.ephemeral_1h_input_tokens || 0, 0),
           crUsd: mkCost(0, 0, 0, 0, u.cache_read_input_tokens || 0) });

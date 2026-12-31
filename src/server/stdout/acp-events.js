@@ -9,6 +9,7 @@
 // (lineBuf) lives in the attach closure as before; everything else is on the
 // session object.
 const { acked } = require('../input-road.js');   // the wrapper's word that it read a line (主开发 r15374: a press counts from it)
+const TURNS = require('../turn-log.js');   // the turn log: a turn's start, the message it began with, its end, each by its record's own stamp
 const { opensLate } = require('../turn-facts.js');   // PURE (row B-5418): a turn whose beginning came out of a backlog
 const { notSaved } = require('../press-road.js');   // the words beside a mode's yes when its record is not on disk (主开发 r15762)
 const { openedSaid } = require('../../resume-line.js');   // PURE: what a conversation was opened with (r16227 (4))
@@ -62,6 +63,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
   // windowOnce) — they change the conversation's state, and enter neither the ring nor a card (its feedLive) nor a helper's steps again.
   // feedOwn (r15257): a notice this hub makes itself is in no ring, so it is drawn whatever line it was made at
   function attach(session, id, ptyProcess, { feedLive, feedOwn = feedLive, broadcastToSession, broadcastActiveSessions, readSessionMeta, writeSessionMeta, patchSessionMeta, updateSessionTodos, inRing = () => false }) {
+    TURNS.lost(session);   // a bridge that is there again: whose turn runs is not known until the next one begins
     let lineBuf = '';
     // lane queued-is-not-woke round 2: a (re)attach of a session whose wrapper holds frames of ours ASKS it for its queue
     // (queue-resync) — an entry its turn carried while the hub was down settles from the answer. Property access on the ref.
@@ -242,6 +244,10 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
             session._isStreaming = true; newLabel = 'thinking...'; try { if (!recordIsLate?.(session, msg.timestamp ? msg : { ...msg, timestamp: msg.ts })) noteTurnRunning?.(session); } catch { }   /* U1 cure 2: the ACP / agy wrappers stamp a record `ts` (ISO) — the lateness rule reads `timestamp`; judged by its OWN stamp here, the shared reader untouched */ // lane auto-resume-bulk: a prompt that starts a turn ends the stop — never a backlog's
             try { if (!recordIsLate?.(session, msg.timestamp ? msg : { ...msg, timestamp: msg.ts })) noteTurnStart?.(session); } catch { }   // B-f276 (主开发 r5188 (1)): the turn's start ends the turn before's held mark — judged by the record's own stamp, never a backlog's
             if (session._turnPersonStop && !recordIsLate?.(session, msg.timestamp ? msg : { ...msg, timestamp: msg.ts })) session._turnPersonStop = false;   // B-60a0 U4 follow (r14241): a person's Stop mark ends at the next turn's start (every reader)
+            try {
+              TURNS.opened(session, { at: Date.parse(msg.timestamp || msg.ts), turn: msg.promptId || null, late: !!recordIsLate?.(session, msg.timestamp ? msg : { ...msg, timestamp: msg.ts }) });
+              if (msg.begunBy === 'reminder') TURNS.begun(session, { by: { kind: 'hub' }, w: TURNS.REMINDER }); else TURNS.carried(session, msg.begunBy || msg.msgId || null);   // which message it began with, in its wrapper's word (an older one says none: not known)
+            } catch { }
             // lane queued-is-not-woke (law 1): the turn's start is a fact the ladder says («running since») and the edge a queued
             // frame waits for — PROPERTY ACCESS on the lazy ref, never a call
             session._turnOpenedAt = Date.now();   // not _turnStartedAt (turn-state's request-out instant, its two writers only)
@@ -254,6 +260,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
             session._isStreaming = false; newLabel = '';
             delete session._turnOpenSaidAt;   // the cut (D): the opening said is the turn running NOW — cleared at its end record
             try { if (session.backendSessionId) deliverRef?.noteTurnEnded?.(session.backendSessionId); } catch (e) { console.warn(`[deliver] ${id}: turn-end note failed: ${e.message}`); }
+            try { TURNS.ended(session, TURNS.acpEnd(msg.stopReason), { at: Date.parse(msg.timestamp || msg.ts), turn: msg.promptId || null }); } catch { }
             session._promptStopReason = msg.stopReason || null;   // B-a5a4 (2): how the turn ENDED — an 'error' / 'cancelled' end proves no resume (boot-restore turnRan)
             try { noteTurnEnd?.(session, msg.timestamp ? msg : { ...msg, timestamp: msg.ts }); } catch {}   // its OWN stamp (U1 cure 2's read): a replayed backlog's turn end settles nothing — it never clears a restored mark
             // ONE usage read after every turn (the owner's ruling of 2026-12-01): THE arming site — the account's read, or its ONE owed
@@ -294,6 +301,8 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
             // codex-events.js: these lazy refs are mk() Proxies over `{}`, so
             // `ref()` throws TypeError and the answer never lands.
             try { permissionRulesRef?.onWrapperRecord?.(id, msg); } catch (e) { console.warn(`[permission-rules] ${id}: answer handling failed: ${e.message}`); }
+          } else if (msg.kind === 'user' && msg.peer) {
+            TURNS.names(session, msg.frame || msg.msgId || null, { name: msg.peer.name || null, text: (Array.isArray(msg.content) ? msg.content : []).map((c) => (c && c.text) || '').join('\n') });   // whose words that id is
           } else if (msg.kind === 'queue_changed') {
             // lane queued-is-not-woke (law 1): the wrapper's queue as it stands — a queued frame is bound to its item and carried
             // when the item leaves and a turn starts (the client's strip reads the same record through the message manager)
@@ -331,6 +340,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
             try { if (cid) deliverRef?.settleRpcDelivery?.(cid, { ok: msg.ok !== false, mode: msg.mode || null }); }
             catch (e) { console.warn(`[deliver] ${id}: spend settle failed: ${e.message}`); }
           }
+          if (msg.timestamp || msg.ts) TURNS.said(session, Date.parse(msg.timestamp || msg.ts));   // the turn log's clock, behind what the record itself says of a turn
           if (newLabel !== null && session._streamingLabel !== newLabel) {
             session._streamingLabel = newLabel;
             broadcastToSession(session, id, { type: 'streaming-label', sessionId: id, label: newLabel, kind: session._streamingKind || null, says: activityCode(newLabel) });

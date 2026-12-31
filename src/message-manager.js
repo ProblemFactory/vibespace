@@ -241,7 +241,7 @@ function peerOriginOf(origin, text) {
  *    'peer'         a peer record naming its sender (another session, vibespace-msg — peerOriginOf's name)
  *    'notification' VibeSpace's own Background Work notice (peerOriginOf via 'notification')
  *    'group'        a group report the server posted (peerOriginOf's report)
- *    'task'         a background task's own notification (origin.kind 'task-notification')
+ *    'task'         a background task's own notification (origin.kind 'task-notification'); whose it was: src/server/turn-log.js heard, off the same record
  *    'server'       any other origin VibeSpace or the CLI wrote (its kind kept)
  *    'unrecorded'   no record, or a record nothing names — NEVER «the person» unproved (主开发, 2026-11-18 09:01Z) */
 /** B-fcd6 (主开发 r5807's first law): the wrapper's `webui_stop_hold` on the result of a turn the CLI began BY ITSELF after a Stop

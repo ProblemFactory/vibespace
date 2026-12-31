@@ -18,6 +18,8 @@ export const STORES = [
   ['src/codex-session-store.js', 'WITNESS_ARMED PROGRAMS_OPENED', 'window', "a Codex window's witness of its own program"],
   ['src/codex-session-store.js', 'BELLS waits', 'window', "…until it has its first conversation: what wakes that witness, and who waits for a change in a folder of locks (row B-9a0f)"],
   ['src/server/asks-said.js', 'told', 'chat', "what its card about the files has said already: a line is said once in a chat"],
+  ['src/server/turn-log.js', 'mem openNow', 'chat', 'whose turn runs, the last one, the sends not met yet: by the conversation, and a turn that is open is closed as the window ends'],
+  ['src/turn-lines.js', 'bySid', 'other', 'an answer being made from the log: made for one ask and dropped with it'],
   ['src/server/after-turn-read.js', 'turnOf', 'turn', 'the account the running turn started on'],
   ['src/server/auto-resume.js', 'armed fires wfOf wfNotReadSaid deferredAt flying _refuseNotified _armNotifyTimers goneHeld ledgerWaits', 'released', 'the armed continue, and what it waits for at the spend guard: left standing it types the words owed to the one that was left into the next one, billed'],
   ['src/server/auto-resume.js', 'offAt', 'window', "when a person last switched auto-continue off there: the switch is the window's, and the instant is read only against a wait that began before it"],

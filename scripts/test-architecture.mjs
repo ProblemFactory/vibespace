@@ -373,6 +373,7 @@ const PURE = new Set(['src/acp-form.js' /* 主开发 r19496: the form an agent a
   'src/helper-ask.js', // lane S1: a helper's permission ask — the record, the Agent call, the chip / card / inbox words, and (verify r3) THE ask's transition table every consumer looks up
   'src/permission-outcome.js', // lane S1 verify r5: the CENSUS of the CLI's own permission-outcome sentences — the one reader of a tool_result's word (a main card and a helper's ask); unknown is never allowed
   'src/safety-stop.js', // lane classifier-stop-card: the CENSUS of the CLI's own safety-stop sentences — the claude normalizer's one reader of a stop (the notice + its model-only nudge → ONE card)
+  'src/fast-mode.js', 'src/turn-lines.js', // design «what was spent»: fast mode in a ledger model's name and its price · the turn log's lines, the book and the sums — both import nothing
   'src/turn-state.js', // authoritative turn state: the live consumer and the attach reconciliation must decide identically
   'src/opencode-remote.js', // S9 remainder: the OpenCode-serve OP TABLE + runOpencodeOp — one definition the local rung, the agentd op and the shipped ssh script all obey
   'src/permission-rules.js', // READ-ONLY permission-rule model + DOM-free tree renderer (owner ruling 10) — shared server (readers) + browser (the view)
@@ -6864,19 +6865,20 @@ await section(async () => {
   // lands, so a reader (the owner's tray, a peer, the disk) never sees a credential in the clear. Pinned: the belt forks
   // no scrubber, its callers are a CLOSED set (a new or dropped one is RED — classify the writer), and the detached job
   // wrapper carries the shape half. (WHICH module owns each store file is test-record-clear-census §A; this is the masking.)
-  console.log('§93 the agent-output sink belt (the eight writers mask before text lands)');
+  console.log('§93 the agent-output sink belt (the nine writers mask before text lands)');
   const belt93 = read('src/agent-output-belt.js');
   ok(gateOf(/require\('\.\/secret-shapes\.js'\)/.test(belt93)) && !/function\s+redactSecrets|function\s+maskText\b/.test(belt93),
     '§93 the belt chains the existing scrubbers (secret-shapes + the guarded vault-run require) and forks neither');
   ok(verdictOf(/require\('\.\/vault-run\.js'\)/.test(belt93)), '§93 the belt reuses src/vault-run.js maskText (the P0-e seam — a guarded require)');
   // row B-5418: + src/server/team-acts.js — what a member of a team is for, as its lead wrote it, masked before the store of the Task Groups keeps it
+  // design «what was spent»: + src/server/turn-log.js — the NAMES a turn's line keeps (its sender's, its task's), masked before they are written; no words of a message are
   // lane job-notify-user r2: + src/jobs.js — a notify cron's fire belts the agent's --text before the owner message and the For-you copy
-  const EXPECTED93 = ['src/jobs.js', 'src/server/conversation-deliver.js', 'src/server/groups-engine.js', 'src/server/team-acts.js', 'src/server/urgent-watch.js', 'src/session-status.js', 'src/task-groups.js', 'src/user-todos.js'];   // row B-8c64: + src/server/urgent-watch.js — a job's words in the item that says they were not heard
+  const EXPECTED93 = ['src/jobs.js', 'src/server/conversation-deliver.js', 'src/server/groups-engine.js', 'src/server/team-acts.js', 'src/server/turn-log.js', 'src/server/urgent-watch.js', 'src/session-status.js', 'src/task-groups.js', 'src/user-todos.js'];   // row B-8c64: + src/server/urgent-watch.js — a job's words in the item that says they were not heard
   const srcFiles93 = [];
   const walk93 = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const rel = d + '/' + e.name; if (e.isDirectory()) { if (e.name !== 'node_modules') walk93(rel); } else if (/\.(c|m)?js$/.test(e.name)) srcFiles93.push(rel); } };   // r5: an .mjs / .cjs product file too (accept-r4 confirmed 1: walk93 read .js only)
   walk93('src');
   const callers93 = srcFiles93.filter((f) => /\.maskForSink\s*\(/.test(read(f))).sort();
-  ok(JSON.stringify(callers93) === JSON.stringify(EXPECTED93), `§93 the belt's callers are EXACTLY the eight sink writers${callers93.join() !== EXPECTED93.join() ? ` — got: ${callers93.join(', ') || '(none)'}` : ''}`);
+  ok(JSON.stringify(callers93) === JSON.stringify(EXPECTED93), `§93 the belt's callers are EXACTLY the nine sink writers${callers93.join() !== EXPECTED93.join() ? ` — got: ${callers93.join(', ') || '(none)'}` : ''}`);
   for (const f of EXPECTED93) ok(verdictOf(/require\('[^']*agent-output-belt\.js'\)/.test(read(f))), `§93 ${f} requires the belt`);
   const jw93 = read('data/bin/job-wrapper.js');
   // lane vault-job-road (protocol 3): a job GIVEN vault values is masked by its values first (this run's own — the run door's

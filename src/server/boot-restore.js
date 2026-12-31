@@ -2077,6 +2077,7 @@ const unadopt = (id, s) => {
   if (activeSessions.get(id) !== s) return;
   try { require('./window-standing.js').current().ended(id, s, { mayReturn: true }); } catch { }   // row B-0848: a conversation it was not proven to have left is let go first (row B-8656: its record stands, and says whose its browser is, till it is listed again or found dead)
   try { require('./journal-head.js').endLife(s); } catch { }   // B-54e3 round 395 R7: its kept head's life ends with it (the stop walks live conversations alone)
+  require('./turn-log.js').gone(s);
   try { exitProxyRef.onSessionEnd?.(s, id); } catch { } // its exit pairs + waiting asks end with it (the exit path's rule)
   activeSessions.delete(id); restoredSidecars.delete(id); broadcastActiveSessions();
   loadLeaves(s, id);

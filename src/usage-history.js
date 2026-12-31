@@ -51,6 +51,7 @@ const CELL_UNPRICED = Object.freeze({ unpriced: true });
 const ATTRIB_AGAIN_MS = 5000;    // the attribution log after a read that failed: asked again at the first ask this much later
 const SLOT_ROWS_BATCH = 20000;   // B-cdad: the cold rows of straddling slots read in one pass (one open a shard), at most   // B-d578 P1-b in the cells: a cell whose model has NO price (priceUnknown) — counted apart, never $0
 const { UsageCells, SLOT_MS: CELL_SLOT_MS, KEYS: CELL_KEYS, VALS: CELL_VALS } = require('./usage-cells.js'); // PURE (B-360d unit 1): the Usage window's facts as packed counts, built where a row is taken
+const { timesOf, isFast } = require('./fast-mode.js'); // PURE: fast mode is part of the model's name in a row, and has its own price
 const CP = require('./catalog-pricing.js'); // PURE: the price table's three sources — shipped, the installed Claude Code's catalog, the person (lane cli-update-needs-nothing)
 const EH = require('./server/exit-hook.js'); // THE exit hook: a fold worker asleep in a read is never joined (lane usage-fold-worker-exit-hook)
 
@@ -89,7 +90,7 @@ const DEFAULT_PRICING = {
   // same as CLI 2.1.321's catalog tier `tier_8_40_cache_read_0_20`. Without these keys 'claude-fable-5-2' matched
   // only `fable` (Fable 5: +25 % on input / output / cache writes, 5× on cache hits) and 'claude-mythos-5-2' only
   // `mythos`. Longest key wins: '…-5-2' and '…-5-2[1m]' land here, 5-1 and 5 keep theirs. Fast mode (2×, $16/$80)
-  // is NOT priced: the ledger keeps no `usage.speed` (the CLI writes it on every transcript usage block).
+  // needs no row: a fast request's model is booked with «-fast» behind it and costs the row twice (src/fast-mode.js).
   'fable-5-2': { input: 8, output: 40, cacheWrite5m: 10, cacheWrite1h: 16, cacheRead: 0.2 },
   // Mythos 5 / Mythos 5.1 (2026-09-22): the installed CLI 2.1.280's catalog prices
   // `claude-mythos-5` at `tier_10_50` and `claude-mythos-5-1` at
@@ -1730,8 +1731,8 @@ class UsageHistory {
     if (ov?.tiers && tier === '_default' && model != null && isThirdPartyAccount(acct)) { const k = this._acctTier(acct, model); if (k) ovRow = ov.tiers[k]; }
     const base = priceAt(ovRow || this._pricing.tiers[tier] || this._pricing.tiers._default, ts, prompt);
     const disc = ov && typeof ov.discount === 'number' ? Math.max(0, Math.min(0.99, ov.discount)) : 0;
-    if (!disc) return base;
-    const f = 1 - disc;
+    const f = (1 - disc) * timesOf(model, tier);   // fast mode: the row twice (src/fast-mode.js)
+    if (f === 1) return base;
     return { input: base.input * f, output: base.output * f, cacheWrite5m: base.cacheWrite5m * f, cacheWrite1h: base.cacheWrite1h * f, cacheRead: base.cacheRead * f };
   }
   /** The PUBLIC price row for one request of `model` (lane auto-resume-bulk: the bulk resume's cost estimate prices N
@@ -2842,6 +2843,34 @@ class UsageHistory {
     }
   }
 
+  /** EVERY ROW IN [from, to] WITH ALL ITS FIELDS, IN THE ORDER OF TIME, OFF THE LOOP (the turn log's sums, src/server/turn-log.js): a UTC day at a time, its cold rows read
+   *  at their places (_slotsColdRows, the cells' own reader), its hot ones out of memory, both as of one instant (a slide of the window between two days moves no
+   *  row of a day already taken, nor one of the next twice). `begin()` is called before the first row, and again where a rewritten shard makes it start anew */
+  async eachRow(from, to, { begin = () => { }, row }) {
+    const big = this._readerWait(); if (big) await big;
+    for (let tries = 0; ; tries++) {
+      try {
+        begin(); let n = 0;
+        for (let a = from; a <= to;) {
+          const b = Math.min(to, (Math.floor(a / 86400e3) + 1) * 86400e3 - 1);
+          this._loadEvents();
+          if (this._evCache.stale) { await this._requestRebuild(this._evCache.stale); this._loadEvents(); }
+          const c = this._evCache, hot = [...this._hotEvents(a, b)], batch = c.cold.n && a < c.cutoff ? this._slotBatch([[a, b]], 0) : null;
+          const cold = batch ? (await this._slotsColdRows(batch))[0] : [];
+          let h = 0;
+          for (let k = 0; k < cold.length || h < hot.length;) {
+            row(h < hot.length && (k >= cold.length || (hot[h].ts || 0) <= (cold[k].ts || 0)) ? hot[h++] : cold[k++]);
+            if (++n % 5000 === 0) await new Promise((r) => setImmediate(r));
+          }
+          a = b + 1;
+        }
+        return;
+      } catch (e) { if (!(e && e.code === 'STALE') || tries >= 1) throw e; await this._requestRebuild('a read of its rows met a stale place (' + e.message + ')'); }
+    }
+  }
+  /** up to when this hub's own requests are in the ledger: the start of the last walk that ended well (null: none has ended yet) */
+  bookedUpTo() { return this._walkGoodNo ? Math.round(Date.now() - this._walkAge()) : null; }
+
   _emptyBucket() { return { requests: 0, sessions: new Set(), input: 0, cacheWrite5m: 0, cacheWrite1h: 0, cacheRead: 0, output: 0, cost: 0, unpricedRequests: 0, unpricedTokens: 0 }; }
   // `priced` = the row's _priced (its cost, or null when its price is unknown) — _aggRow prices a row ONCE for every bucket it adds to
   _add(b, ev, priced = this._priced(ev)) {
@@ -3284,7 +3313,7 @@ class UsageHistory {
     const pa = per(first), la = cls(pmin);
     if (pa !== per(last) || la !== cls(pmax)) return null;
     const own = tier === '_default' && isThirdPartyAccount(acct) ? (this._acctTier(acct, model) || '') : '';   // a provider's OWN row is chosen by the model id (P1-b follow): the memo keys it
-    const key = `${acct}\x1f${tier}\x1f${own}\x1f${pa}\x1f${la}`;
+    const key = `${acct}\x1f${tier}\x1f${own}\x1f${pa}\x1f${la}${isFast(model) ? '\x1ffast' : ''}`;   // (one row prices a model and its fast mode, at two rates)
     let r = spec.rate.get(key);
     if (!r) { r = this._rateFor(acct, tier, first, pmin, model); spec.rate.set(key, r); }
     return r;

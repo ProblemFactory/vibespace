@@ -84,6 +84,7 @@ const ASKERS = Object.freeze({
  *  the wrapper keeps open longer while a user's prompt hook runs (up to the hook's own timeout) is named, not covered. */
 const STOP_SETTLE_MS = 35 * 1000;
 
+const TURNS = require('./turn-log.js'); // the turn log: who typed, by the message's own id
 const SENT = require('./sent-record.js'); // B-9a2e: what VibeSpace itself sent (instant, length, digest, kind — never the words)
 /** The words a send carries: a client-built frame (a picture beside them) is its text blocks — what the transcript keeps. */
 const framed = (text) => { try { const j = JSON.parse(text), c = j && j.type === 'user' && j.message ? j.message.content : null; return Array.isArray(c) ? c : []; } catch { return []; } };
@@ -507,6 +508,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     // conversation (never before a write that can still fail), never for a local command that sends no turn (a first message `/model …`)
     if (!wasInFlight && noteTurnSending && !session._lastSendLocal) { const tell = () => { try { noteTurnSending(session); } catch { } }; if (held) begins = tell; else tell(); }   // …and of one that still waits here (row B-b4bf) as it goes: a Stop may take it back
     SENT.noteFor(session, { text: wordsOfFrame(text), kind: handing ? 'peer' : human ? 'typed' : 'dispatch', late: handing });   // B-9a2e: the typed door's own record — a rebuild tells the person's words from a machine's (B-02a3 at the restack: a group hand-over's frame carries other sessions' words — `peer`, never the person's `typed`)
+    TURNS.sent(session, { by: human || handing ? { kind: 'person' } : { kind: 'agent', id: (by && by.cid) || null, name: (by && by.name) || null }, w: human ? null : origin, typed: human, text: wordsOfFrame(text), msgId, rides: handing || (wasInFlight && steer === true) });
     if (userMsg && !handing) {   // B-02a3: a group hand-over draws no record of its own — the groups engine's cards do, once it was handed
       // verify r1 ① (lane worker-dispatch): the live record of a frame an AGENT typed carries who typed it — the
       // owner's viewers and the buffer replay see `origin {kind:'dispatch', name}`, never a user turn of their own

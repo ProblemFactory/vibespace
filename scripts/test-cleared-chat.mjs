@@ -6,7 +6,7 @@
 //   ⑤ lines that come late · ⑥ a start of the hub, also behind a list that a page has drawn, and an attach that waits meanwhile · ⑦ the line, and what stands above it · ⑧ the same list drawn anew · ⑨ the store of the line · ⑩ a chat on a paired machine · ⑪ what its program waits for, in For you · ⑫ what others send to the one before · ⑬ its program dies, and is started again · ⑭ what still waits for the one before · ⑮ its place in a team
 // The page's half: scripts/test-cleared-chat-page.mjs. The law of a terminal: scripts/test-window-goes-on.mjs. Beside a rule, a copy of the product without it, red for it.
 // Run: node scripts/test-cleared-chat.mjs
-import { scratch, anchored } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
+import { scratch, anchored, landingWriter } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -103,6 +103,17 @@ console.log('— ① A CLEAR, STEP BY STEP');
   ok(same(hand, ['Our boat', true, 'Our boat']) && same(plain, ['Session', false, null]), 'a name typed for the window goes along and is saved with the next one at its first word; a window with none keeps its plain one', { hand, plain });
   const lost = await (async () => { const d = await chat('name-red', { win: { gave: null, name: 'Our boat' }, HUBS: cutOf(STAND, 'if (s._nameExplicit === true) n.name = s.name;', '', 'no-name-goes') }), x = cid('n'); await d.feed(says(d.A, 'a word'), clear(d.A, x)); return [d.s.name, d.s._nameExplicit]; })();
   ok(same(lost, ['Session', false]), 'RED (the name is not handed on): the window loses it', lost);
+}
+
+{
+  // WHAT IT SPENT GOES ALONG in the sums of a member (the turn log, src/server/turn-log.js): the clear's own step says so, each time
+  const TURNS = require('../src/server/turn-log.js'), spent = async (tag, o) => {
+    const log = TURNS.install(TURNS.create({ dir: path.join(ROOT, tag, 'turns'), writer: landingWriter(), log: stub })), c = await spoken(tag, o), X = cid('n'), Y = cid('n'), at = Date.now();
+    await c.feed(clear(c.A, X), init(X), asks(X, 'paint it'), says(X, 'painted'), ends(X, 3)); await c.feed(clear(X, Y)); const B = await log.book(0); TURNS.install(null);
+    return [B.memberOf(c.A, at - 60e3) === Y, B.memberOf(X, at) === Y, B.memberOf(c.A, at + 3600e3) === c.A];
+  };
+  const goes = await spent('spent'), red = await spent('spent-red', { HUBS: cutOf(STAND, 'TURNS.moved(s, before.id, x);', '', 'spent-apart') });
+  ok(same(goes, [true, true, true]) && same(red, [false, false, true]), 'cleared twice: what each conversation spent until its clear counts for the one the chat has now; the first one, taken up again later, counts for itself (RED, a step that does not say so: three members)', { goes, red });
 }
 
 console.log('— ② THE HOOK\'S CALLS');
