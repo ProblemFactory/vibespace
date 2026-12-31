@@ -52,7 +52,7 @@ export function personInput(box, kind) {
   st.act = act;
   for (const ev of ACTS) box.addEventListener(ev, act, { capture: true });
   if (box.type === 'number') {
-    for (const ev of STEP_ACTS) box.addEventListener(ev, act, { capture: true });
+    for (const ev of STEP_ACTS) box.addEventListener(ev, act, { capture: true, passive: true });   // (it forbids nothing: the wheel over the box waits for nobody)
     // a press HELD on the box (its spinner repeats its step while held): its steps are the person's until the release — a press
     // witness on the document (capture, once), nothing follows the pointer (test-window-drag's census row)
     box.addEventListener('pointerdown', (e) => {

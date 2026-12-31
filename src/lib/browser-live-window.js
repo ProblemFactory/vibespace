@@ -189,6 +189,7 @@ import { createXpraView, keyInputOf, workerUrlFor, streamUrl as xStreamUrl } fro
 import { bufferRefresh as xBufferRefresh, focusPacket as xFocusPacket } from './xpra-proto.js'; // lane browser-x-in-window: a repaint after a resize, the window's focus at a takeover
 import { byAgent } from './late-focus.js'; // 主开发 r18848: a view that opens as an agent's browser starts is nobody's own
 import { openedAs } from './resume-pacer.js'; // row B-8374: what an open says of its conversation
+import { wheelWhileIn } from './drag-feed.js'; // the wheel is listened for only while the pointer is in the pane
 
 const CONSOLE_CAP = 200;
 const RECONNECT_MAX = 5;
@@ -2978,14 +2979,14 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
   img.addEventListener('pointerup', up, sig);
   img.addEventListener('pointercancel', up, sig);
   img.addEventListener('contextmenu', (e) => { if (driving()) e.preventDefault(); }, sig);
-  img.addEventListener('wheel', (e) => {
+  wheelWhileIn(img, (e, take) => {
     if (!driving()) return;
-    e.preventDefault();
+    take();
     const p = pointerAt(e); if (!p) return;
     const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
     const rec = wheelRecord({ pt: p, deltaX: e.deltaX * k, deltaY: e.deltaY * k, modifiers: modifiersOf(e) });
     if (rec) sendInput(rec);
-  }, { ...sig, passive: false });
+  }, sig);
   // ── lane J r2: THE KEYBOARD WHILE YOU DRIVE — document level, capture phase, bound to this window's AbortController ──
   // Every listener first asks "do I own the keyboard?" (the PURE ownership, re-asked; the client's ONE owner) and
   // does nothing otherwise — a view that does not drive leaves every key exactly where it was going.

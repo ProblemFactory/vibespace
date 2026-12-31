@@ -26,6 +26,7 @@
 //     fitted to the screen; ← → Space / a click / a swipe step, Esc or × ends and the view comes back. The viewport asks
 //     for fullscreen on the user's press (a refusal leaves it filling its pane); the frames stay SHIELDED meanwhile.
 //   · Lifecycle: every listener on the caller's signal; `dispose()` aborts them and drops the DOM.
+import { wheelWhileIn } from './drag-feed.js'; // the wheel is listened for only while the pointer is in the pane
 import {
   zoomStep, zoomAt, panBy, pinchView, fitView, focusView, reflowView, declaredPrint, boundsOf, normView, toScreen, toWorld,
   pagesOf, pageOf, notesOn, launchOf, NOTE_COLOR_VARS, routeMessage, frameSrcdoc, clampZoom, frameKeyGate, frameSay,
@@ -530,15 +531,15 @@ export function createDesignCanvas(host, { signal = null, counterZoom = null, pi
 
   // ── input: wheel (pan; ctrl / ⌘ = zoom at the pointer), drag (pan), two touches (pinch) ──
   const local = (e) => { const r = vp.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-  vp.addEventListener('wheel', (e) => {
-    e.preventDefault();
+  wheelWhileIn(vp, (e, take) => {
+    take();
     if (st.present) return; // the presented view is ours
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? paneSize().h : 1;
     const dx = e.deltaX * unit, dy = e.deltaY * unit;
     if (e.ctrlKey || e.metaKey) moveView(zoomAt(st.view, st.view.z * Math.exp(-dy * WHEEL_ZOOM_RATE), local(e)));
     else if (e.shiftKey && !dx) moveView(panBy(st.view, -dy, 0));
     else moveView(panBy(st.view, -dx, -dy));
-  }, { passive: false, signal: sig });
+  }, { signal: sig });
   const ptrs = new Map(); // pointerId → {x, y, x0, y0, type, target}
   let drag = null, pinch = null;
   vp.addEventListener('pointerdown', (e) => {

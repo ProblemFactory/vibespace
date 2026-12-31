@@ -3,7 +3,7 @@ import { HexViewer } from './hex-viewer.js';
 import { CodeEditor } from './code-editor.js';
 import { ATTENDED_HEADERS } from './file-explorer-ops.js';   // B-23e5's remainder: the open's first call carries a person's press
 import { formatSize, escHtml, showConfirmDialog, showInputDialog, showToast, uiScale } from './utils.js';
-import { startPointerDrag } from './drag-feed.js'; // THE feed for every drag door (lane-drag-release verify r2 census)
+import { startPointerDrag, wheelWhileIn } from './drag-feed.js'; // THE feed for every drag door (lane-drag-release verify r2 census)
 import { hasDedicatedViewer, getViewerType, getFileIcon, urlViewerKind, parseDelimited } from './file-types.js';
 import { FILE_ICONS, UI_ICONS } from './icons.js';
 import { sanitizeHtml } from './safe-html.js';
@@ -522,12 +522,12 @@ class FileViewer {
     btnFit.onclick = () => { zoom = 100; img.style.maxWidth = '100%'; img.style.maxHeight = '100%'; applyZoom(); };
 
     // Mouse wheel zoom
-    imgWrap.addEventListener('wheel', (e) => {
-      e.preventDefault();
+    wheelWhileIn(imgWrap, (e, take) => {
+      take();
       const delta = e.deltaY < 0 ? 25 : -25;
       zoom = Math.max(10, Math.min(500, zoom + delta));
       applyZoom();
-    }, { passive: false });
+    });
 
     // Drag to pan
     let panX = 0, panY = 0, dragging = false, startX, startY;

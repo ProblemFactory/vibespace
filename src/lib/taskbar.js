@@ -12,6 +12,7 @@ import { registerCommand, registerMenuItem, menuItems as contribMenuItems } from
 import { moreHolds } from '../phone-head.js'; // PURE (主开发 2026-11-18 23:09Z): the bar's ⋯ stands only when the window's menu holds a row
 import { otherDesktopWindows, windowSign, loudest } from '../desktop-switch.js'; // lane desktop-switch-phone: the ⧉ list's «Other desktops» group (PURE)
 import { wearSign } from './mute-marks.js';
+import { wheelWhileIn } from './drag-feed.js'; // the wheel is listened for only while the pointer is in the pane
 import { warmthDrawn, warmthRows, paintTile, paintOverflowChip, paintListRow, byRowTimeLeft, tileIds } from './warmth-chrome.js'; // lane cache-warmth-band (q-059 r1b): the rings, the «+N» dot, the lists' bands
 
 /** The ⧉ list's «Other desktops» group: folded (the active desktop's windows stay the list's view) until opened; this page's. */
@@ -226,11 +227,11 @@ export function fitTaskbarStrip(app) {
   if (!strip._fitWired) {
     strip._fitWired = true;
     // a vertical wheel scrolls the strip sideways (PURE wheelScroll) — it has no height to scroll
-    strip.addEventListener('wheel', (e) => {
+    wheelWhileIn(strip, (e, take) => {
       strip._bringIn = null;   // B-b13c: the person's own scroll ends a «+N» row's bring-in (it never pulls the strip back)
       const v = wheelScroll({ scrollLeft: strip.scrollLeft, max: strip.scrollWidth - strip.clientWidth, deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, width: strip.clientWidth });
-      if (v.used) { strip.scrollLeft = v.left; e.preventDefault(); }
-    }, { passive: false });
+      if (v.used) { strip.scrollLeft = v.left; take(); }
+    });
     strip.addEventListener('pointerdown', () => { strip._bringIn = null; }, { passive: true });   // …and so does a press / a drag on it
     const again = () => fitSoon(app);
     strip.addEventListener('scroll', again, { passive: true });

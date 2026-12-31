@@ -95,3 +95,15 @@ export function startPointerDrag(el, e, { onMove, onEnd, signal = null, shield =
   feed = attachDragFeed({ el: pid != null ? el : null, pointerId: pid, onMove: move, onEnd: end, signal });
   return { captured: feed.captured, stop: () => finish(null, 'stopped') };
 }
+
+/** A PANE THAT TAKES THE WHEEL FOR ITSELF listens for it only while the pointer is in it («the page follows the hand»). A listener that may forbid the browser's own scroll makes the browser ask our thread first, at every
+ *  turn of the wheel over that place of the screen, also when another window covers the pane: a chat over an application waited for whatever the page was doing. So the listener that may forbid comes with the pointer and
+ *  goes with it. A turn that comes before the browser has said that the pointer is in (a pane born or scrolled under a still hand) is heard all the same, by one that forbids nothing.
+ *  `on(e, take)`: take() keeps this turn from the browser. A standing listener that is not passive is refused by test-wheel-panes. */
+export function wheelWhileIn(el, on, { signal, capture = false } = {}) {
+  let may = false; const nothing = () => { };
+  const own = (e) => on(e, () => e.preventDefault()), how = { capture, passive: false };
+  const put = () => { if (may || signal?.aborted) return; may = true; el.addEventListener('wheel', own, how); }, off = () => { may = false; el.removeEventListener('wheel', own, how); };
+  el.addEventListener('wheel', (e) => { if (may) return; put(); on(e, nothing); }, { capture, passive: true, signal });
+  el.addEventListener('pointerenter', put, { signal }); el.addEventListener('pointerleave', off, { signal }); signal?.addEventListener('abort', off, { once: true });
+}

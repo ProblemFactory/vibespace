@@ -43,6 +43,7 @@ import { fetchJson } from './utils.js';
 import { STREAM_LIMITS, streamStep, fallbackVerdict, stallStep, statsOf, relayPathOf, relayDropsOf, streamRoadOf, legFallStep, firewallRuleCommand } from '../stream-model.js';
 import { viewerPlatform, keyMapFor, keyMessage, pointerMessage, wheelMessage } from './stream-input.js';
 import { hdrStallStep } from '../hdr-viewer.js';
+import { wheelWhileIn } from './drag-feed.js'; // the wheel is listened for only while the pointer is in the pane
 
 const post = (url, body, byItself = false) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), byItself });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -263,7 +264,7 @@ export function createStreamView(host, opts = {}) {
     moveQueued = msg; // one move a frame: the newest
   });
   video.addEventListener('pointerup', (e) => { if (moveQueued) { send(moveQueued); moveQueued = null; } send(pointerMessage('mu', e, box(), size(), origin)); });
-  video.addEventListener('wheel', (e) => { e.preventDefault(); send(wheelMessage(e, box(), size(), origin)); }, { passive: false });
+  wheelWhileIn(video, (e, take) => { take(); send(wheelMessage(e, box(), size(), origin)); });
   video.addEventListener('contextmenu', (e) => e.preventDefault());
   let pasteWait = null;
   video.addEventListener('keydown', (e) => {

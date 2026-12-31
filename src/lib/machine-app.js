@@ -25,6 +25,7 @@
 //     shown ONLY while minimized) · covered and not drawing
 //   • lane stream-window-fixes: THE STATS ROW of the whole screen's window (src/lib/stream-stats.js), 「停止串流」 (the window
 //     stays, 「重新串流」), × ends it on the machine too; the picker marks a window a stream shows now, with 「停止」
+import { wheelWhileIn } from './drag-feed.js'; // the wheel is listened for only while the pointer is in the pane
 import { t } from './i18n.js';
 import { clockOf } from './page-time.js'; // lane ui-language: the ONE formatter of a time a person reads (the lock's «since»)
 import { fetchJson, createModalShell, showToast, uiScale } from './utils.js';
@@ -136,11 +137,11 @@ export function openMachineApp(app, m, { cmd = '', name = '', track = {}, view: 
 
   // POINTER RULE (the crop's edge): only the canvas' captured drags reach here from outside the box (the box clips the rest)
   const rel = (ev) => { const r = pane.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
-  const guard = (ev) => {
+  const guard = (ev, take) => {
     if (ev._vsClamped || !layout || ev.target !== canvasOf()) return; // only noVNC's own (captured) events: the rest never reach it
     const p = rel(ev);
     if (paneToMachine(layout, p.x, p.y)) return;
-    ev.stopPropagation(); ev.preventDefault();
+    ev.stopPropagation(); if (ev.type === 'wheel') take?.(); else ev.preventDefault();
     if (ev.type === 'mousemove' && !ev.buttons) return; // a hover outside: nothing to send
     if (ev.type === 'mousedown' || ev.type === 'wheel') return; // a press / a wheel outside the app: dropped
     const q = clampToBox(layout, p.x, p.y), r = pane.getBoundingClientRect();
@@ -148,7 +149,8 @@ export function openMachineApp(app, m, { cmd = '', name = '', track = {}, view: 
     clone._vsClamped = true;
     canvasOf()?.dispatchEvent(clone);
   };
-  for (const type of ['mousedown', 'mousemove', 'mouseup', 'wheel']) pane.addEventListener(type, guard, { capture: true, passive: false });
+  for (const type of ['mousedown', 'mousemove', 'mouseup']) pane.addEventListener(type, guard, { capture: true, passive: false });
+  wheelWhileIn(pane, guard, { capture: true });
   // a Mac: the app comes to the front before the person's input (a press / the focus after a pause)
   const activate = () => { if (!key || closed || m.setup !== 'darwin' || Date.now() - lastActivate < ACTIVATE_GAP_MS) return; lastActivate = Date.now(); post('/api/desktop/machine-app/on-top', { key, on: true }).catch(() => { }); };
   pane.addEventListener('pointerdown', activate, { capture: true });

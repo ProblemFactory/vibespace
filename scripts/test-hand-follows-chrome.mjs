@@ -153,6 +153,17 @@ try {
   await fresh(); await stands(HAND, 10); const drag = await dragged(HAND); console.log('  measured ' + J(drag));
   ok(drag.hit && drag.came > 60 && drag.inside > 1000 && drag.styled <= STYLED_MAX, `each step reckons the style of ${drag.styled} elements, at most ${STYLED_MAX}, of a window that holds ${drag.inside}, and it comes along`, drag);
 
+  console.log('⑦ the wheel over a chat that covers a pane which takes the wheel for itself');
+  const PIC = path.join(CWD, 'dot.png'); fs.writeFileSync(PIC, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+  await fresh(); await ev(`app.openFile(${J(PIC)}, 'dot.png'), 1`); const WIN = `[...app.wm.windows.values()].find((w) => w.content.querySelector('img[src*="dot.png"], img[src^="blob:"]'))`, PANE = `${WIN}.content.querySelector('img[src*="dot.png"], img[src^="blob:"]').parentElement`; if (!await until(`!!(${WIN})`, 20000)) throw new Error('NOT FORMED: the picture never stood');
+  await ev(`(() => { Object.assign(${WIN}.element.style, { left: '10px', top: '20px', width: '660px', height: '760px' }); })(), 1`); await stands(HAND, 10); const over = await middle(HAND); await mouse(over.x, over.y); await sleep(800);
+  const covers = await ev(`(() => { const [x, y] = [${over.x}, ${over.y}], p = (${PANE}).getBoundingClientRect(), e = document.elementFromPoint(x, y); return x > p.left && x < p.right && y > p.top && y < p.bottom && ${view(HAND)}._messageList.contains(e); })()`);
+  /** the page's thread is held, the wheel turns meanwhile → how far the list stood from its place in the first picture behind the hold, in px */
+  const turned = async (dy) => { const says = ev(`new Promise((r) => { const l = ${view(HAND)}._messageList, was = l.scrollTop; setTimeout(() => { const t = performance.now(); while (performance.now() - t < 700) { /* held */ } requestAnimationFrame(() => { const first = Math.abs(l.scrollTop - was); setTimeout(() => r({ first: Math.round(first), end: Math.round(Math.abs(l.scrollTop - was)) }), 900); }); }, 60); })`); await sleep(260); P.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: over.x, y: over.y, deltaX: 0, deltaY: dy }); return says; };
+  const free = [], waits = []; for (const dy of [-400, 300, -300]) free.push(await turned(dy)); await ev(`(${PANE}).addEventListener('wheel', () => { }, { passive: false }), 1`); await sleep(600); for (const dy of [300, -300, 300]) waits.push(await turned(dy));
+  console.log('  measured ' + J({ free, waits }));
+  ok(covers && free.every((t) => t.end > 100 && t.first > 50), 'the list goes with the wheel while the page is busy for 700 ms: it has moved in the first picture behind it', free); ok(waits.every((t) => t.end > 100 && t.first === 0), 'RED (a listener that stands on the covered pane): each turn waits till the page is free', waits);
+
   console.log('③ RED: an element for each turn');
   hiddenAtEachStep(); anElementATurn(); const old = await scene(), was = judged(old); console.log('  measured ' + J(old));
   const olds = await (async () => { await fresh(); await stands(HAND, 10); return dragged(HAND); })(); ok(olds.hit && olds.came > 60 && olds.styled > olds.inside, `a window hidden at each step of its drag: the style of ${olds.styled} elements a step, of a window that holds ${olds.inside}`, olds);

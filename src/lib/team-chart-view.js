@@ -16,6 +16,7 @@ import { teamNo } from './team-words.js';
 import { managesSome, rightName, rightsList } from './team-managing.js';
 import { W, H, inView, firstLook, few, asker } from '../team-chart.js';
 import { sameConversation } from '../task-membership.js';
+import { wheelWhileIn } from './drag-feed.js'; // the wheel is listened for only while the pointer is in the pane
 
 const HEARD_MS = 700, MOVE_MS = 420, MOST = 2, WHEEL = 0.0015;   // a burst of messages is one look; how long a new picture is gone to; as large as a hand may make it, and how much a turn of the wheel does
 const SVG = 'http://www.w3.org/2000/svg', PARTS = ['head', 'says', 'tells', 'acts', 'uses'];
@@ -74,11 +75,11 @@ export function chartOf({ teamId, facts, nameOf, stateOf, whereOf, actsOf, saysO
     if (!moved && (Math.abs(scroll.scrollLeft - left.x) > 1 || Math.abs(scroll.scrollTop - left.y) > 1)) { moved = true; word(); } for (const [x, , , by] of AXES) pos[x] = off[x] - scroll[by] - chart.box[x] * zoom;
   });
   /** what a hand makes larger or smaller: what is under it stays there. Never smaller than all of it, or than the first look has it */
-  scroll.addEventListener('wheel', (e) => {
-    if (!(e.ctrlKey || e.metaKey) || !chart || !pos || !scroll.clientWidth) return; e.preventDefault(); const r = scroll.getBoundingClientRect(), ui = r.width / scroll.offsetWidth || 1, at = { x: (e.clientX - r.left) / ui, y: (e.clientY - r.top) / ui };
+  wheelWhileIn(scroll, (e, take) => {
+    if (!(e.ctrlKey || e.metaKey) || !chart || !pos || !scroll.clientWidth) return; take(); const r = scroll.getBoundingClientRect(), ui = r.width / scroll.offsetWidth || 1, at = { x: (e.clientX - r.left) / ui, y: (e.clientY - r.top) / ui };
     const least = Math.min(looks().zoom, scroll.offsetWidth / chart.box.w, scroll.offsetHeight / chart.box.h), to = Math.max(Math.min(least, zoom), Math.min(MOST, zoom * Math.exp(-e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? scroll.clientHeight : 1) * WHEEL))); if (to === zoom) return;
     for (const [x] of AXES) pos[x] = at[x] - ((at[x] - pos[x]) / zoom) * to; zoom = to; moved = true; settle(); cancelAnimationFrame(raf); go(null);
-  }, { passive: false });
+  });
   /** the conversation `k` has an id of its own from now on, `n`: the same card, the same lines, and what is told of it stays open */
   function called(k, n) {
     const c = cards.get(k); cards.delete(k); cards.set(n, c); c.dataset.key = n; if (now.has(k)) { now.set(n, now.get(k)); now.delete(k); } const of = (x) => (x === k ? n : x);

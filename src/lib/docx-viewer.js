@@ -39,6 +39,7 @@ import { parseAsync, renderDocument } from 'docx-preview';
 import { t } from './i18n.js';
 import { writeFrame, hostAddress } from './frame-host.js'; // lane frame-host-preview: the altChunk's frame
 import { uiScale } from './utils.js';
+import { wheelWhileIn } from './drag-feed.js'; // the wheel is listened for only while the pointer is in the pane
 import { UI_ICONS } from './icons.js';
 import {
   fitWidthScale, zoomStep, wheelScale, pageIndexAt, sniffVerdict, refusalText,
@@ -442,13 +443,13 @@ async function renderDocxViewerInner(container, rawUrl, signal, office) {
     if (raf) return;
     raf = requestAnimationFrame(() => { raf = 0; updatePage(); });
   }, opt);
-  scroll.addEventListener('wheel', (e) => {
+  wheelWhileIn(scroll, (e, take) => {
     if (!(e.ctrlKey || e.metaKey)) return;
-    e.preventDefault();
+    take();
     const r = scroll.getBoundingClientRect();
     const zz = uiScale() || 1;
     setScale(wheelScale(state.scale, e.deltaY), { x: (e.clientX - r.left) / zz, y: (e.clientY - r.top) / zz });
-  }, signal ? { signal, passive: false } : { passive: false });
+  }, { signal });
   shadow.addEventListener('click', (e) => {
     const a = e.target?.closest?.('a');
     if (!a) return;

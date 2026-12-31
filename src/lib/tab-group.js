@@ -9,7 +9,7 @@ import { inboxCountText } from './title-chips.js'; // lane G: the inbox chip nev
 import { showWindowContextMenu } from './taskbar.js';
 import { dragEndVerdict } from './drag-end.js';
 import { paintTab } from './warmth-chrome.js'; // lane cache-warmth-band (q-059 r1b): a tab's own prompt-cache band
-import { captureOn, setDragShield, attachDragFeed, startPointerDrag, underPointer } from './drag-feed.js'; // ONE feed for every drag door (lane-drag-release verify r1)
+import { captureOn, setDragShield, attachDragFeed, startPointerDrag, underPointer, wheelWhileIn } from './drag-feed.js'; // ONE feed for every drag door (lane-drag-release verify r1)
 import { normalizeChain, displayedPanes, clampRatio, splitColumns, paneMinPx, visualTabOrder, splitPartner, splitSideFor, chainFocusOf, ownerColor, chainSyncKey, showTab, enterSplit, insertTab, moveTab, removeTab, swapSides, SPLIT_RATIO_DEFAULT, holdRatio, heldRatio, releaseRatio, ratioDiffers, followFor, foldBackTarget, tabDragMode, closeAsks, groupCloseList } from './chain-layout.js';
 import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the phone paths' ONE media list (compact ∪ regular)
 import { windowTitle } from './window-types.js';
@@ -1124,12 +1124,12 @@ const tabGroupMethods = {
    *  the next redraw. */
   _wireStripScroll(tb, bar) {
     for (const box of [bar, ...bar.querySelectorAll(':scope > .tab-strip-half')]) {
-      box.addEventListener('wheel', (e) => {
+      wheelWhileIn(box, (e, take) => {
         if (e.ctrlKey || e.metaKey) return; // r13487 (2): a pinch or a zoom is the browser's
         if (getComputedStyle(box).flexWrap !== 'nowrap') return; // r13487 (2): only a strip that does not wrap, by its own mode (the phone's never does)
         const v = wheelScroll({ scrollLeft: box.scrollLeft, max: box.scrollWidth - box.clientWidth, deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, width: box.clientWidth });
-        if (v.used) { box.scrollLeft = v.left; e.preventDefault(); e.stopPropagation(); }
-      }, { passive: false });
+        if (v.used) { box.scrollLeft = v.left; take(); e.stopPropagation(); }
+      });
       box.addEventListener('scroll', () => this._fitStripMarksSoon(tb), { passive: true });
     }
   },

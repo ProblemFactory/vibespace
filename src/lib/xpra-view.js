@@ -79,6 +79,7 @@ import { dragEndVerdict } from './drag-end.js'; // the hand-over's hold ends as 
 import { showToast } from './utils.js';
 import { createPictureShell, streamUrl, copyViaSelection } from './picture-shell.js';
 import { createXpraClient, defaultDecode } from './xpra-client.js';
+import { wheelWhileIn } from './drag-feed.js'; // the wheel is listened for only while the pointer is in the pane
 import { fitForPin } from '../desktop-pin.js'; // lane e2b (§E2.2): a pinned window's picture — contain-fit, upscaling allowed
 import { minPaneCss, pixelRatioOf, backingSize, fixedSizeOf, sizeHintsOf, stackRank } from './xpra-proto.js';
 import { platformOf, primaryModifierMap, applyModifierMap, modifierKeyOf } from './modifier-map.js'; // lane xpra-mac-modifiers (PURE, one table): the viewer's primary modifier becomes the host's — ⌘ on a Mac is Ctrl in the app
@@ -479,7 +480,7 @@ export function createXpraView(host, { url, workerUrl, before = null, labels = {
       if (ptr.raf) return;
       ptr.raf = requestAnimationFrame(() => { ptr.raf = 0; const ev = ptr.last; ptr.last = null; if (!ev || !client) return; const [x, y] = ptr.xy(ev); client.pointerMove(x, y, pointerMods(ev, modMap())); });
     });
-    pane.addEventListener('wheel', (e) => { e.preventDefault(); if (!client) return; const [x, y] = ptr.xy(e); client.wheel(x, y, e.deltaX, e.deltaY, e.deltaMode, pointerMods(e, modMap())); }, { passive: false });
+    wheelWhileIn(pane, (e, take) => { take(); if (!client) return; const [x, y] = ptr.xy(e); client.wheel(x, y, e.deltaX, e.deltaY, e.deltaMode, pointerMods(e, modMap())); });
     pane.addEventListener('contextmenu', (e) => e.preventDefault());
   };
   pane.addEventListener('pointerenter', () => { if (client) fitStage(); }); // the window may have moved: back onto the device grid
