@@ -28,6 +28,7 @@
  *   a message (each is told at its function)
  * `send.framesReady(sessionId)` (B-51dd) → may a big frame go now: true unless this LOCAL session's wrapper has not
  *   reported its capabilities YET (a fresh start: no sidecar) — one sidecar read, the reopen road's wait before its ONE send
+ *       cleared_since  — it was typed in the conversation this chat has let go since (`typedIn`, row B-f5dc); `now` = the one that runs
  *       send_failed    — no adapter for the backend, or the pty write threw
  *
  * Mid-turn is NOT a refusal: the frame is written and the session's own send
@@ -68,7 +69,7 @@ const { requestInFlight, noteTurnFlight, noteRequestSent, localCommandText, acti
 const { watchStdin, nthAct, whenReads, leaves, isStarting, handWaits } = require('./input-road.js');   // the broken-stdin detector, one function for a typed message and an answer
 const { dropStop, narrows, undone, notReached, BY_A_CARD } = require('./press-road.js');
 const { droppedRecordFor } = require('../queue-putback.js');
-const { addressableId } = require('../claude-lock-capture.js'), { endsIn } = require('../window-standing.js');
+const { addressableId } = require('../claude-lock-capture.js'), { endsIn, hasLeft, heldIdOf, nobodyOf } = require('../window-standing.js');
 /** WHO TYPES THROUGH THIS DOOR, and what each does with a line that a Stop took back before any connection had it (row B-b4bf, `heldBack` below; pinned: scripts/test-stop-held-askers.mjs). `box`: a person's words, they go back into the
  *  conversation's input box, as what waits in a wrapper does. Else its asker is told (`told.back`), does no more of what it asked for, and wakes the conversation by itself for nothing of it. */
 const ASKERS = Object.freeze({
@@ -324,7 +325,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     if (alone && alone.opened === (Number(session._turnOpenedAt) || 0)) { session._isStreaming = false; noteTurnFlight(session, Date.now()); return true; }   // …and no turn has opened since
     return false;
   }
-  function send(sessionId, text, { msgId: givenMsgId = null, origin = 'ws', by = null, steer = false, door = null, told = null } = {}) {
+  function send(sessionId, text, { msgId: givenMsgId = null, origin = 'ws', by = null, steer = false, door = null, told = null, typedIn = null } = {}) {
     const session = activeSessions.get(sessionId);
     if (!session) return { ok: false, code: 'no_session', error: 'no live session ' + sessionId };
     // B-318f (主开发 r9058 (1)): AN ENDED ROW TAKES NO WORDS — while its end runs, and once it was ended and is not proven gone (a person ended
@@ -345,6 +346,9 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
       return { ok: false, code: 'reconnecting', error: 'this conversation is being reconnected — this message was not sent; send it again once it answers' };
     }
     if (!(session.pty && session.mode === 'chat')) return { ok: false, code: 'not_chat', error: 'not a live chat session' };
+    // row B-f5dc: TYPED IN THE CONVERSATION BEFORE A CLEAR, on a page that had not heard of it (`typedIn`: the one that page shows). It was meant for that one, and this window has let it go: the words go back, with the one that runs now, so that the
+    // next press reaches it. Who typed the clear says no `typedIn` behind it (src/lib/chat-input.js), and a page of before this says none at all
+    if (typedIn && hasLeft(session, typedIn)) return { ok: false, code: 'cleared_since', now: heldIdOf(session) || (nobodyOf(session) || {}).named || null, i18n: { key: 'This chat was cleared just before your message arrived, and goes on as a new conversation.', params: {} }, error: 'this chat was cleared just before this message arrived: it was not sent to the new conversation' };
     // B-437e: a rewind is out — the CLI would run it FIRST and this message after it: the person's words wait, refused by
     // name with their door (the answer, at most the seconds left of the stated expiry) — never past the expiry;
     // nothing written; an agent's dispatch is not the person's mistake

@@ -5630,6 +5630,7 @@ export default {
   "Nothing was done.": "何も実行していません。",
   "This conversation takes no messages now. The hub said: «{cause}»": "この会話は今メッセージを受け付けていません。ハブの説明：「{cause}」",
   "The conversation did not take your message ({cause}).": "会話はあなたのメッセージを受け取りませんでした（{cause}）。",
+  "This chat was cleared just before your message arrived, and goes on as a new conversation.": "メッセージが届く直前にこの会話はクリアされ、今は新しい会話になっています。",
   "This was stopped before it went out.": "送られる前に停止されました。",   // B-574d «big message» (lane bl-accounts)
   "This message is too large to send without storing it first, and the storage did not take it.": "このメッセージは大きいため先に保存しないと送れませんが、ストレージが受け付けませんでした。",
   "The conversation refused your message.": "会話はあなたのメッセージを拒否しました。",

@@ -1919,7 +1919,7 @@ function registerWsHandler(wss, ctx) {
           // refusal, never an attach failure: inc-mt2arppw); since row B-437e's
           // follow every refusal that was silent answers it too, by name (below).
           // `steer` = the person's door (.361): hand it to the running turn — only `true` counts
-          const r = sendUserInput(data.sessionId, data.text, { msgId: data.msgId, origin: 'ws', steer: data.steer === true });
+          const r = sendUserInput(data.sessionId, data.text, { msgId: data.msgId, origin: 'ws', steer: data.steer === true, typedIn: typeof data.typedIn === 'string' ? data.typedIn : null });
           if (!r.ok && (r.code === 'input_rejected' || r.code === 'too_large')) {
             try { ws.send(JSON.stringify({ type: 'error', code: 'input-rejected', sessionId: data.sessionId, msgId: data.msgId ?? null, error: r.error, message: r.error })); } catch { }   // row B-437e (r6527): with THAT send's id — its words come back
           }
@@ -1932,9 +1932,9 @@ function registerWsHandler(wss, ctx) {
           // neither is red (scripts/test-checkpoints.mjs §9 reads send()'s returns against both) — and is answered here all the same
           // conversation_moving (r11718 U2; the idle-move chain's train form): the held door refuses a moved conversation's words by name
           // before this case (refusedMoving, above handleMessage); a hold set while this case awaits is answered here, on this socket
-          const SEND_ANSWERS = { input_rejected: 'input-rejected', too_large: 'input-rejected', rewind_out: 'rewind-out', no_session: 'send-refused', not_chat: 'send-refused', attach_failed: 'send-refused', reconnecting: 'send-refused', send_failed: 'send-refused', conversation_moving: 'send-refused', stopped_first: 'send-refused', not_stored: 'send-refused' };
+          const SEND_ANSWERS = { input_rejected: 'input-rejected', too_large: 'input-rejected', rewind_out: 'rewind-out', no_session: 'send-refused', not_chat: 'send-refused', attach_failed: 'send-refused', reconnecting: 'send-refused', send_failed: 'send-refused', conversation_moving: 'send-refused', stopped_first: 'send-refused', not_stored: 'send-refused', cleared_since: 'send-refused' };
           const NOT_THIS_ROAD = { not_mid_turn: 'a group hand-over\'s own (origin group-handover): this road never hands over', stopping: 'a group hand-over\'s own', not_steerable: 'a group hand-over\'s own' };
-          if (!r.ok && (SEND_ANSWERS[r.code] === 'send-refused' || (!SEND_ANSWERS[r.code] && !NOT_THIS_ROAD[r.code]))) { try { ws.send(JSON.stringify({ type: 'error', code: 'send-refused', scope: 'action', reason: r.code, sessionId: data.sessionId, msgId: data.msgId ?? null, error: r.error, message: r.error })); } catch { } }
+          if (!r.ok && (SEND_ANSWERS[r.code] === 'send-refused' || (!SEND_ANSWERS[r.code] && !NOT_THIS_ROAD[r.code]))) { try { ws.send(JSON.stringify({ type: 'error', code: 'send-refused', scope: 'action', reason: r.code, sessionId: data.sessionId, msgId: data.msgId ?? null, error: r.error, message: r.error, ...(r.code === 'cleared_since' ? { typedIn: data.typedIn, now: r.now } : {}) })); } catch { } }
           if (r.ok && ws._personPage === true) require('./server/delivery-wake-line.js').current()?.spoke(data.sessionId);   // row B-ae0a: who writes there has seen what stands above the box
           if (r.ok && Array.isArray(data.draftPictures)) require('./server/draft-pictures.js').current()?.takeOut(data.draftPictures);   // row B-1e68: the pictures that had come back into the box went with it: their rows are over, on every page
           data.answered = r;   // a message the hub held (above): its answer reaches its page on whatever socket it stands now

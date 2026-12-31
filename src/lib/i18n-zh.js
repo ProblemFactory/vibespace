@@ -5631,6 +5631,7 @@ export default {
   "Nothing was done.": "什么也没有做。",
   "This conversation takes no messages now. The hub said: «{cause}»": "这个对话现在不接收消息。hub 的原话：「{cause}」",
   "The conversation did not take your message ({cause}).": "对话没有接收你的消息（{cause}）。",
+  "This chat was cleared just before your message arrived, and goes on as a new conversation.": "你的消息到达之前，这个对话刚被清空，现在是一个新对话。",
   "This was stopped before it went out.": "还没发出就被停止了。",   // B-574d «big message» (lane bl-accounts)
   "This message is too large to send without storing it first, and the storage did not take it.": "这条消息太大，必须先存到磁盘才能发送，但存储没有接受它。",
   "The conversation refused your message.": "对话拒绝了你的消息。",

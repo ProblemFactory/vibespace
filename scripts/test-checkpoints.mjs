@@ -1664,7 +1664,7 @@ say('— §9 the page\'s door');
     const e1 = endToEnd(onErr(CVT), true), e2 = endToEnd(onErr(CVT), false);
     ok(e1.box === 'R words' && e1.said === 1 && e1.lines === 0 && e1.rescues === 0 && e1.hides === 1 && !e1.readOnly && e2.said === 0 && e2.lines === 0 && e2.rescues === 0 && e2.hides === 0 && !e2.readOnly,
       '§9 r11186 F5/F6: the frame through the REAL _onSessionError — in the window that sent it: the words back, ONE toast, no second line, no rescue, no read-only, its typing line hidden; in another window of the conversation: nothing at all, its typing line kept', J([e1, e2]));
-    const e0 = endToEnd(onErr(anchored(CVT, "      if (msg.code === 'send-refused') { if (this._giveRefusedBack(msg)) this._hideTyping(); return; }", "      if (msg.code === 'send-refused') { if (this._giveRefusedBack(msg)) this._hideTyping(); return; }".replace(' return; }', ' }'), 'the route without its return')), true);
+    const e0 = endToEnd(onErr(anchored(CVT, "      if (msg.code === 'send-refused') { if (msg.reason === 'cleared_since') this._clearedMeanwhile(msg); if (this._giveRefusedBack(msg)) this._hideTyping(); return; }", "      if (msg.code === 'send-refused') { if (msg.reason === 'cleared_since') this._clearedMeanwhile(msg); if (this._giveRefusedBack(msg)) this._hideTyping(); return; }".replace(' return; }', ' }'), 'the route without its return')), true);
     ok(e0.lines === 1, `RED (the route's return removed): a second line under the toast (${J(e0)})`);
     // B-574d «big message»: a HELD send's refusal reaches the conversation's other pages by its id (session-broadcast.js sendHeldEnds) — a
     // rewind's fence as well: in a page that did not send it nothing moves, its typing line and its Stop stay

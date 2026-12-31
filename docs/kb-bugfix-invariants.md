@@ -1,6 +1,7 @@
 # KB: Bug-fix invariants (incident essays)
 
 ## INDEX (one line per incident; essays below)
+- (2026-12-31) WORDS TYPED IN A CHAT JUST AS IT WAS CLEARED ELSEWHERE WENT INTO THE NEW CONVERSATION (row B-f5dc). 不变量 = a message says which conversation its page shows; one meant for what this window has let go comes back to its writer ⇒ kb-file-structure «COME BEHIND IT»
 - (2026-12-29) AN AGENT SAW NOTHING OF A PROGRAM BEFORE A PERSON HAD LOOKED AT IT, and one picture took 0.7 s. 不变量 = what a viewer's coming does to a window, the holder's verb does too; a click is not «done» where the window does not reach ⇒ «BEFORE ANYBODY HAD LOOKED»
 - (2026-12-30) A PICTURE OF A FIXED SIZE STOOD FAR RIGHT AND FAR DOWN at every visit of who only watched. 不变量 = a window is moved by asking the program that manages it, never behind it: what it keeps in mind is what the next visitor is shown ⇒ «WHERE THE PROGRAM ONCE ASKED TO STAND»
 - (2026-12-30) A ROW ASKED WHOSE ITS NEW SIGN-IN IS, AND NOBODY COULD ANSWER: its presses stood behind the question in a cut line. 不变量 = a question and its presses stand whole, naming both sides and the reason; what is PROVED of a sign-in is not asked ⇒ «ASKED, WITH NO PRESS TO BE SEEN»

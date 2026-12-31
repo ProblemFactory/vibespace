@@ -303,4 +303,20 @@ console.log('— ⑧ what still waits for the conversation before');
   // the page takes the fact off the hub's list with the others of a live window (src/lib/sidebar.js), for a window that nothing else changed in
   ok(/\n {2}waitsBefore: \{ digest: null \},\n/.test(read('src/lib/sidebar.js')), '(by the text) and the list of live windows brings it to the page');
 }
+
+console.log('— ⑨ a message says where it was typed (row B-f5dc), and one that comes back brings the page into step');
+{
+  const INPUT = 'src/lib/chat-input.js', { ChatInput } = await load(INPUT), hub = read('src/ws-handler.js');
+  const boxOf = (shows, Input = ChatInput) => { const sent = [], box = Object.assign(Object.create(Input.prototype), { _sessionId: SID, _textarea: { value: '', style: {} }, _attachments: [], _renderAttachments() { }, _slashCommands: ['/clear'], _queueCaps: {}, _disconnected: false, _editingQueueId: null, _heldDraft: null, _judgeHeldDraft() { }, _expanded: false, _isStreaming: false, _onSend() { }, showTyping() { }, _getConversation: () => shows.id, _ws: { send: (f) => sent.push(f) } });
+    return { box, says: (text, picture = false) => { box._textarea.value = text; if (picture) box._attachments = [{ mediaType: 'image/png', base64: 'AA' }]; box._send(); const f = sent.at(-1); return 'typedIn' in f ? f.typedIn : null; } }; };
+  const shows = { id: WAS }, b = boxOf(shows), said = [b.says('go on'), b.says('with a picture', true), b.says('/clear'), b.says('the first word of the new one'), b.says('and one more')]; shows.id = NOW; said.push(b.says('now it is there')); shows.id = null; said.push(b.says('no id yet'));
+  ok(J(said) === J([WAS, WAS, WAS, null, null, NOW, null]), 'each message says which conversation the page shows, one with a picture too; whoever typed the clear here means the new one behind it, and nothing is said until the page shows that one', said);
+  const every = (await copyOf(INPUT, 'every', [[' || id === this._clearTyped', '']])).ChatInput, e = boxOf({ id: WAS }, every); e.says('/clear'); const red = e.says('the first word'); ok(red === WAS, 'RED (their own clear not remembered): the first word behind it would come back', red);
+  // the page that had not heard of the clear: its message comes back, and the next press reaches the new one
+  const w = windowed(View), back = []; w.v._chatInput = { refusedSend: (id) => { back.push(id); return 'restored'; } }; w.v._waits = null; toasts.length = 0; const idBefore = w.v._getSessionIds().backendSessionId;
+  const frame = { type: 'error', code: 'send-refused', scope: 'action', reason: 'cleared_since', sessionId: SID, msgId: 'm1', typedIn: WAS, now: NOW, error: 'x' }; w.v._clearedMeanwhile(frame); w.v._giveRefusedBack(frame); await soon();
+  ok(idBefore === WAS && w.v._getSessionIds().backendSessionId === NOW && w.spec.backendSessionId === NOW && w.seenBy.anew === 1 && J(back) === '["m1"]' && J(toasts) === J(['This chat was cleared just before your message arrived, and goes on as a new conversation. Your message was not sent; it is back in the box.']), 'the words are back in the box with the reason, the window is the new conversation\'s and is drawn anew', { id: w.v._getSessionIds(), anew: w.seenBy.anew, toasts });
+  w.v._clearedMeanwhile(frame); await soon(); ok(w.seenBy.anew === 1, '…once: a second one that comes back draws nothing again', w.seenBy.anew);
+  ok(/if \(msg\.reason === 'cleared_since'\) this\._clearedMeanwhile\(msg\);/.test(read(VIEW)) && read(VIEW).includes('getConversation: () => (this._readOnly ? null') && hub.includes("cleared_since: 'send-refused'") && hub.includes("r.code === 'cleared_since' ? { typedIn: data.typedIn, now: r.now }"), '(by the text) the window hands its box the question and hears the answer, and the hub\'s door sends it');
+}
 report();

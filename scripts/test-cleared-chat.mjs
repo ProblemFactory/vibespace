@@ -610,5 +610,19 @@ console.log('— ⑮ ITS PLACE IN A TEAM GOES ALONG');
   const r = await inTeam('team-red', { O: cutOf(OPSF, "if (word === 'own') try { if (tasks.placeMovesOn(from, key, { clearedAt: Number(s._letGoAt) || 0 }).length)", 'if (false) try { if (tasks.placeMovesOn(from, key, { clearedAt: Number(s._letGoAt) || 0 }).length)', 'the-place-stays') }), Q = cid('r'); await r.feed(clear(r.A, Q)); await r.w.prompt('sess-1', Q);
   ok(r.at()[0] === r.A2, 'RED (the place stays with the conversation): the team is led by one that no window shows', r.at()); OPS.provide({ teamActs: null });
 }
+
+console.log('— ⑯ WORDS THAT WERE TYPED BEFORE THE CLEAR, AND COME BEHIND IT (row B-f5dc)');
+{
+  const INPUT = 'src/server/user-input.js', ad = new (require('../src/adapters/claude-code.js').ClaudeCodeAdapter)();
+  /** a page's message to this window → [what became of it, its code, the conversation that runs now, what reached the program] */
+  const sends = (c, { createUserInputSender }) => { const wrote = []; Object.assign(c.s, { pty: {}, backend: 'claude' }); const send = createUserInputSender({ activeSessions: c.w.active, adapterRegistry: { get: () => ad }, BUFFERS_DIR: path.join(ROOT, 'typed', 'data', 'buffers'), broadcastToSession: stub, feedLive: stub, autoResume: null, reattachLocalPty: stub, ptyQuietSince: () => false, writeSessionInput: (_s, l) => { wrote.push(l); }, log: stub }).send;
+    return (typedIn, text = 'and the pier') => { const n = wrote.length, r = send('sess-1', text, { msgId: uid(), origin: 'ws', typedIn }); return [r.ok, r.code || null, r.now || null, wrote.length - n]; }; };
+  const REAL = require('../' + INPUT), run = async (tag, M) => { const c = await spoken(tag), say = sends(c, M), X = cid('typed-' + tag), before = say(c.A), A = c.A; await c.feed(clear(A, X)); return { c, X, A, before, late: say(A), none: say(null), again: say(X), other: say(cid('elsewhere')) }; };
+  const r = await run('typed-in', REAL);
+  ok(same(r.before, [true, null, null, 1]) && same(r.late, [false, 'cleared_since', r.X, 0]), 'a message from a page that still shows the one before the clear goes back, with the one that runs now; nothing of it reaches the program', { before: r.before, late: r.late });
+  ok(same([r.none, r.again, r.other], [[true, null, null, 1], [true, null, null, 1], [true, null, null, 1]]), 'one that says the new one goes, and so does one that says nothing (a page of before this, a reply from For you) or an id this window never had', [r.none, r.again, r.other]);
+  await r.c.w.start('sess-1', r.X, 'clear'); const say2 = sends(r.c, REAL), Y = cid('typed-twice'); await r.c.w.prompt('sess-1', r.X); await r.c.feed(clear(r.X, Y)); ok(same([say2(r.A), say2(r.X)], [[false, 'cleared_since', Y, 0], [false, 'cleared_since', Y, 0]]), 'cleared twice: whichever of the two it was typed in', [say2(r.A), say2(r.X)]);
+  const red = await run('typed-in-red', cutOf(INPUT, 'if (typedIn && hasLeft(session, typedIn)) return', 'if (false) return', 'goes-all-the-same')); ok(same(red.late, [true, null, null, 1]), 'RED (nobody asks where it was typed): the words go into the new conversation', red.late);
+}
 LINE.install(null);
 report();

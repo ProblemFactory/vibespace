@@ -112,7 +112,7 @@ export class ChatInput {
    * @param {function} opts.getStateSync - returns StateSync instance
    * @param {function} opts.onInterrupt - called when user clicks Stop
    */
-  constructor(ws, sessionId, { onSend, onInterrupt, getCwd, getHost, getVoiceFacts, openPlugins, getUploadDir, isTouch, getBackend, getTouchEnterSends, getEnterSends, onQueueOp, onSteerChord, onHoldChord, onSteerSend, onPageKey, onLogin, onClear, getWindowSignal = null }) {
+  constructor(ws, sessionId, { onSend, onInterrupt, getCwd, getHost, getVoiceFacts, openPlugins, getUploadDir, isTouch, getBackend, getConversation, getTouchEnterSends, getEnterSends, onQueueOp, onSteerChord, onHoldChord, onSteerSend, onPageKey, onLogin, onClear, getWindowSignal = null }) {
     this._ws = ws;
     this._getWindowSignal = getWindowSignal; // B-bf17 (r8047 (3)): the window's own abort signal, read at each upload — an upload line's tick stops at the window's close
     this._onLogin = onLogin || null; // lane signin-card-real-screen: a typed «/login» opens the sign-in card (the CLI answers «isn't available»)
@@ -127,6 +127,7 @@ export class ChatInput {
     this._getHost = getHost || (() => null);
     this._getUploadDir = getUploadDir || (() => '');
     this._isTouch = isTouch || (() => false);
+    this._getConversation = getConversation || (() => null);   // row B-f5dc: which conversation this window shows, as far as the page knows
     this._getBackend = getBackend || (() => null);   // batch 20 cure: the conversation's harness — its row's picture limits
     this._getTouchEnterSends = getTouchEnterSends || (() => false);
     this._getEnterSends = getEnterSends || (() => true);   // chat.enterSends (desktop): off ⇒ Cmd/Ctrl+Enter sends
@@ -1388,6 +1389,14 @@ export class ChatInput {
     return 'restored';
   }
 
+  /** WHERE THIS WAS TYPED (row B-f5dc): a message says which conversation its page showed. A chat may have been cleared since, on another page or by a plan's fresh start, before this one hears of it: the hub sends such words back in place of
+   *  handing them to the new conversation. Who types the clear here means what follows for the new one, so nothing is said behind it, till the page shows another → { typedIn } or {} */
+  _typedIn(text) {
+    const id = this._getConversation?.() || null; if (!id || id === this._clearTyped) return {};
+    this._clearTyped = /^\/(?:clear|reset|new)(?:\s|$)/i.test(String(text || '').trim()) ? id : null;
+    return { typedIn: id };
+  }
+
   /** The hub refused this send by name while a rewind is out (B-437e `rewind-out`): THAT send's own words (matched by its
    *  msgId) come back into an EMPTY box, its pictures into an empty tray. Answers like putBack. */
   refusedSend(msgId) {
@@ -2173,7 +2182,7 @@ export class ChatInput {
     // THE HAND-OVER STAMP (lane claude-steer-inject): where Enter's door is «hand it to the running turn», every send
     // through it says so — streaming or not (a stamped frame with no turn running is a plain send, so a lagging
     // streaming flag can never turn the person's Enter into a hold); the hold door (Alt+Enter, the button) never does
-    const steer = !hold && this._sendModes().steerOnEnter ? { steer: true } : {};
+    const steer = !hold && this._sendModes().steerOnEnter ? { steer: true } : {}, typedIn = this._typedIn(text);
     if (hasAttachments) {
       const content = [];
       for (const a of this._attachments) {
@@ -2182,12 +2191,12 @@ export class ChatInput {
       if (text) content.push({ type: 'text', text });
       const msg = JSON.stringify({ type: 'user', message: { role: 'user', content } });
       const rows = this._attachments.map((a) => a.rowId).filter(Boolean);   // row B-1e68: the hub's own rows among them: over once it took this message
-      this._ws.send({ type: 'chat-input', sessionId: this._sessionId, text: msg, msgId, ...steer, ...(rows.length ? { draftPictures: rows } : {}), pictures: this._attachments.map((a) => String(a.name || '').slice(0, 200)) });   // …by their names: one that has to come back, and cannot, is said by its own
+      this._ws.send({ type: 'chat-input', sessionId: this._sessionId, text: msg, msgId, ...steer, ...typedIn, ...(rows.length ? { draftPictures: rows } : {}), pictures: this._attachments.map((a) => String(a.name || '').slice(0, 200)) });   // …by their names: one that has to come back, and cannot, is said by its own
       this._given?.sent(rows);
       this._attachments = [];
       this._renderAttachments();
     } else {
-      this._ws.send({ type: 'chat-input', sessionId: this._sessionId, text, msgId, ...steer });
+      this._ws.send({ type: 'chat-input', sessionId: this._sessionId, text, msgId, ...steer, ...typedIn });
     }
 
     const stayed = this._given ? this._given.behind() : 0;

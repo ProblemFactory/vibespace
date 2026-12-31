@@ -55,6 +55,13 @@ export function installChatCleared(ChatView) {
       const spec = this.winInfo?._openSpec; if (!to) return;
       this._clearedTo = { from, to }; if (spec) { spec.backendSessionId = to; spec.sessionKey = `${spec.backend || 'claude'}:${to}`; }
     },
+    /** A MESSAGE CAME BACK, FOR IT WAS TYPED IN THE CONVERSATION BEFORE A CLEAR THAT THIS PAGE HAD NOT HEARD OF (row B-f5dc; `typedIn`, `now`: the hub's word). This window is the new one's from here on, so the next press reaches it, and it is drawn
+     *  anew with its line. Where nobody had spoken to the one before there is no line, and only this says it */
+    _clearedMeanwhile(msg) {
+      if (!msg.now || this._clearedTo?.to === msg.now) return;
+      this._clearedIs(msg.typedIn, msg.now); if (this._readOnly) return;
+      setTimeout(() => { if (!this._disposed && !this._disconnected) this._reattach(); }, 0);
+    },
     /** WHAT THE BAR SAYS IS THIS CONVERSATION'S ALONE: the goal, the context and the cost of the one before go, once for each clear. A page that was away as the line came hears it of the hub's answer (`begunAtClear`: which conversation this window's is, begun at a clear, and which one was before it; the
      *  line itself may lie above what that answer brings), else finds the line in the list it is handed (`msgs`), and asks here before what the answer says of the new one is laid → true: a clear this page had not heard of, so the cards that stand are another conversation's */
     _clearedAway(msgs, answer = null) {

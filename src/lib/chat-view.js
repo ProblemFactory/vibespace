@@ -263,6 +263,7 @@ function sendRefusedWords(m) {
     case 'not_chat': return t('This conversation takes no messages now. The hub said: «{cause}»', { cause });   // not a live chat — or ended / being ended (B-318f, 主开发 r9058, rides the same code since 12-05): the hub's words say which
     case 'send_failed': return t('The conversation did not take your message ({cause}).', { cause });
     case 'stopped_first': return t('This was stopped before it went out.');   // «big message» (B-574d): it was still being stored, or stood behind such a one
+    case 'cleared_since': return t('This chat was cleared just before your message arrived, and goes on as a new conversation.');   // row B-f5dc
     case 'not_stored': return t('This message is too large to send without storing it first, and the storage did not take it.');
     case 'conversation_moving': return t('It is being moved to another account — this was not sent to it. Send it again once it runs there.');   // r11718 U2: a held send whose conversation began to move meanwhile
     default: return t('The conversation refused your message.');
@@ -279,6 +280,7 @@ function pressRefusedWords(m) {
     case 'reconnecting': return t('This conversation is being reconnected — press it again once it answers.');
     case 'send_failed': return t('The conversation did not take it ({cause}).', { cause });
     case 'stopped_first': return t('This was stopped before it went out.');
+    case 'cleared_since': return t('This chat was cleared just before your message arrived, and goes on as a new conversation.');
     case 'conversation_moving': return t('It is being moved to another account — this was not sent to it. Send it again once it runs there.');
     default: return t('The conversation refused it.');
   }
@@ -1447,6 +1449,7 @@ class ChatView {
       // (2.234.0, real report). Send = the button. chat.touchEnterSends
       // restores enter-to-send for those who prefer it.
       isTouch: () => !!this.app?.isTouch,
+      getConversation: () => (this._readOnly ? null : (this._getSessionIds() || {}).backendSessionId || null),   // row B-f5dc
       getBackend: () => (this._getSessionIds() || {}).backend || null,   // batch 20 cure: the picture door judges with THIS harness's limits
       getTouchEnterSends: () => !!this.app?.settings?.get('chat.touchEnterSends'),
       // chat.enterSends (desktop, default on): off ⇒ Enter inserts a newline and Ctrl/Cmd+Enter sends
@@ -10236,7 +10239,7 @@ class ChatView {
       // row B-437e's follow (r6573 (4); 主开发 r11186 F6): a refused send — its words back, said ONCE by the box that sent it (no ✗
       // line); the typing line hides only in the window that sent it (another window of the conversation keeps its own)
       if (msg.code === 'send-refused' && msg.reason === 'no_session') this._waits?.lost(msg.msgId);
-      if (msg.code === 'send-refused') { if (this._giveRefusedBack(msg)) this._hideTyping(); return; }
+      if (msg.code === 'send-refused') { if (msg.reason === 'cleared_since') this._clearedMeanwhile(msg); if (this._giveRefusedBack(msg)) this._hideTyping(); return; }
       if (msg.code === 'rewind-out' && msg.scope === 'action' && msg.msgId && this._chatInput?.keepsSend?.(msg.msgId) === false) return;   // B-574d «big message»: a held send's refusal reaches the conversation's other pages too — nothing of theirs, their typing line and Stop stay
       this._hideTyping();
       // B-437e: a send the hub refused while a rewind is out — the words back in the box, said once (no ✗ line)
