@@ -176,4 +176,16 @@ console.log('⑨ an agent that takes no picture, or opens no conversation again'
 const two2 = [['a picture', { code: 'acp-no-pictures' }], ['a conversation', { code: 'acp-no-load', id: 'ses_7' }]].map(([what, facts]) => { const c = card('opencode', { ...(lostAcp.notes?.[0] || {}), noticeKind: 'unsupported', webui_torn: undefined, text: 'its English', says: facts }).says; return { what, said: T.map((t) => (c ? wrapperWords(c, t) : null)) }; });
 ok(two2.every((r) => r.said.every(Boolean) && new Set(r.said).size === 3 && r.said.slice(1).every((x) => !x.replace(/ses_7|\bagent\b/g, '').match(/!!|[a-z]{2,}/i))) && srcs[1][1].includes("was not sent, the text was.', 'unsupported', { says: { code: 'acp-no-pictures' } }") && srcs[1][1].includes(two2[0].said[0]), `in the language of the page: ${two2.map((r) => r.said[1]).join(' · ')}`, show(two2));
 
+console.log('⑩ a conversation of OpenCode, read back from its own store');
+{
+  const S = require('../src/opencode-serve.js'), T2 = require('../src/opencode-two.js'), at = Date.UTC(2026, 11, 31);
+  const user = (id, text) => ({ info: { id, role: 'user', time: { created: at } }, parts: [{ id: 'p' + id, type: 'text', text }] });
+  const one = S.messagesToAcpRecords([user('m1', 'go'), { info: { id: 'm2', role: 'assistant', time: { created: at, completed: at + 1 } }, parts: [{ id: 'c1', type: 'compaction', auto: true }, { id: 'r1', type: 'retry', attempt: 2, error: { data: { message: 'busy' } } }] }, user('m3', 'more')], { id: 's', revert: { messageID: 'm3', files: ['a', 'b'] } });
+  const two = T2.conversationOf({ info: { id: 's', time: {}, revert: { messageID: 'u2' } }, messages: [{ type: 'user', id: 'u1', text: 'go', time: { created: at } }, { type: 'assistant', id: 'a1', content: [{ type: 'text', text: 'word '.repeat(400) }], retry: { attempt: 1, error: {} }, time: { created: at, completed: at + 1 } }, { type: 'compaction', status: 'completed', reason: 'asked', time: { created: at } }, { type: 'user', id: 'u2', text: 'more', time: { created: at } }] });
+  const long = T2.conversationOf({ info: { id: 's', time: {} }, messages: Array.from({ length: 40 }, (_, i) => ({ type: 'user', id: 'u' + i, text: 'x'.repeat(200), time: { created: at } })) }, 1500);
+  const said = [one, two.records, long.records].flatMap((l) => l.filter((r) => r.kind === 'notice')).map((r) => { const c = card('opencode', r).says; return { code: c && c.code, text: r.text, said: T.map((t) => (c ? wrapperWords(c, t) : null)) }; });
+  ok(said.map((x) => x.code).join() === 'oc-compacted,oc-retry,oc-reverted,oc-retry,oc-compacted,oc-rolled-back,oc-older-left' && said.every((x) => x.said.every(Boolean) && new Set(x.said).size === 3 && !x.said.slice(1).some((y) => /[a-z]{2,}/i.test(y.replace('busy', '')))), `each notice of both versions has a code, and its words in the language of the page: ${said.map((x) => x.said[1]).join(' · ')}`, show(said));
+  ok(said[2].said[0].includes('2 files were restored.') && said[6].said[0] === said[6].text && said[5].said[0] === said[5].text, 'with the facts of its record: how many files came back, how much is left out', show([said[2], said[6]]));
+}
+
 report();

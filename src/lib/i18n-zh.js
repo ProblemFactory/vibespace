@@ -20526,6 +20526,16 @@ export default {
   "Allowed {rule} for this Google account (its own Antigravity settings) — Antigravity restarts on this conversation and retries {tool}.": "已为这个 Google 账号允许 {rule}（写在它自己的 Antigravity 设置里）—— Antigravity 会在这个对话上重启，并重试 {tool}。",
   "Allowed once — Antigravity restarts on this conversation with every tool approved for one turn and retries {tool}.": "已允许一次 —— Antigravity 会在这个对话上重启，在一轮里批准所有工具，并重试 {tool}。",
   "It begins once what runs or waits now is done.": "等现在正在运行和等待的都结束后开始。",
+  // a conversation of OpenCode read back from its own store: `says` of its notices (notice-words.js, the codes oc-…)
+  "Rolled back to here: everything below is staged for removal.": "已回滚到这里：下面的内容全部标记为待删除。",
+  "1 file was restored.": "1 个文件已恢复。",
+  "{n} files were restored.": "{n} 个文件已恢复。",
+  "“{button}” undoes it; the next prompt makes it permanent.": "点「{button}」可以撤销；下一条提示会让它永久生效。",
+  "Rolled back to here: everything below is set aside, and the next message makes that final.": "已回滚到这里：下面的内容都已搁置，下一条消息会让它最终生效。",
+  "This conversation is too long to be shown whole here: its older part is left out ({left} of {total} steps).": "这个对话太长，这里无法完整显示：较早的部分没有显示（共 {total} 步，略去 {left} 步）。",
+  "Context compacted (automatic)": "上下文已自动压缩",
+  "Retry {n}: {why}": "第 {n} 次重试：{why}",
+  "an error of the provider": "服务商出错",
   "Antigravity exited ({exit})": "Antigravity 已退出（{exit}）",   // a row of a turn's end (notice-words.js rowWords)
   "Antigravity is not signed in": "Antigravity 没有登录",
   "Antigravity is not running": "Antigravity 没有在运行",

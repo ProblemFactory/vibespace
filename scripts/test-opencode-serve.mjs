@@ -291,7 +291,7 @@ console.log('— ④ locator / keeper');
   const dir5b = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-oc-loc-'));
   let allow = false;
   const loc5b = serve.createServeLocator({ dataDir: dir5b, command: 'opencode', log: null, autostart: () => allow, spawnImpl: spawnMock, env: () => ({}), bootTimeoutMs: 15000 });
-  ok('autostart accepts a FUNCTION (the plugin record, read live): false → no spawn and the reason names the plugin', (await loc5b.client()) === null && loc5b.state().autostart === false && verdictOf(/"OpenCode background service" plugin/.test(loc5b.state().lastError)));
+  ok('autostart accepts a FUNCTION (the plugin record, read live): false → no spawn and the reason names the plugin', (await loc5b.client()) === null && loc5b.state().autostart === false && verdictOf(/OpenCode background service is off\. Turn it on in ⚙ → Plugins/.test(loc5b.state().lastError)));
   allow = true;
   ok('…enabling the plugin lets the very next ensure() start it (no restart)', !!(await loc5b.ensure()) && loc5b.state().source === 'spawned' && loc5b.state().autostart === true, loc5b.state());
   loc5b.stop();

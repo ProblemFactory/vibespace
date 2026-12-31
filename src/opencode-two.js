@@ -97,7 +97,7 @@ function exportToAcpRecords(data) {
   for (const m of messages) {
     if (!m || typeof m !== 'object') continue;
     const at = obj(m.time).created, id = str(m.id);
-    if (back && !backSaid && id === back) { backSaid = true; push({ ts: isoOf(at), kind: 'notice', level: 'warn', noticeKind: 'revert', text: 'Rolled back to here: everything below is set aside, and the next message makes that final.' }); }
+    if (back && !backSaid && id === back) { backSaid = true; push({ ts: isoOf(at), kind: 'notice', level: 'warn', noticeKind: 'revert', text: 'Rolled back to here: everything below is set aside, and the next message makes that final.', says: { code: 'oc-rolled-back' } }); }
     if (m.type === 'user') {
       closeAsItStands(); open = null; asked = id;
       const text = [str(m.text), ...list_(m.files).map((f) => `[file: ${str(f && f.name) || str(obj(f && f.source).uri) || str(f && f.mime) || 'attachment'}]`)].filter(Boolean).join('\n').trim();
@@ -109,10 +109,10 @@ function exportToAcpRecords(data) {
         if (p.type === 'text' || p.type === 'reasoning') { if (str(p.text)) update(obj(p.time).created || at, { sessionUpdate: p.type === 'text' ? 'agent_message_chunk' : 'agent_thought_chunk', messageId: `${id}:${nth}`, content: { type: 'text', text: p.text } }); }
         else if (p.type === 'tool') tool(p, at);
       }
-      if (m.retry) push({ ts: isoOf(at), kind: 'notice', level: 'info', noticeKind: 'retry', text: `Retry #${m.retry.attempt ?? '?'}: ${str(obj(m.retry.error).message) || 'provider error'}` });
+      if (m.retry) push({ ts: isoOf(at), kind: 'notice', level: 'info', noticeKind: 'retry', text: `Retry #${m.retry.attempt ?? '?'}: ${str(obj(m.retry.error).message) || 'provider error'}`, says: { code: 'oc-retry', nth: String(m.retry.attempt ?? '?'), why: str(obj(m.retry.error).message) } });
       open = { id, at, completed: obj(m.time).completed || null, error: m.error ? str(m.error.message) || str(m.error.type) || 'the turn failed' : null };
     } else if (m.type === 'idle') { if (open || asked) close(at, m.outcome === 'interrupted' ? 'cancelled' : m.outcome === 'failed' ? 'error' : 'end_turn', str(obj(m.error).message)); }   // (also a turn that failed before a word of an answer)
-    else if (m.type === 'compaction') { if (m.status === 'completed') push({ ts: isoOf(at), kind: 'notice', level: 'info', noticeKind: 'compaction', text: `Context compacted${m.reason === 'auto' ? ' (automatic)' : ''}` }); }
+    else if (m.type === 'compaction') { if (m.status === 'completed') push({ ts: isoOf(at), kind: 'notice', level: 'info', noticeKind: 'compaction', text: `Context compacted${m.reason === 'auto' ? ' (automatic)' : ''}`, says: { code: 'oc-compacted', auto: m.reason === 'auto' } }); }
     else if (m.type === 'model-switched') config(at, modelOf(m.model), '');
     else if (m.type === 'agent-switched') config(at, '', str(m.agent));
     else if (str(m.shellID)) {   // a command that the person ran there
@@ -144,7 +144,7 @@ function exportToAcpRecords(data) {
 function conversationOf(d, shown = SHOWN_MAX) {
   if (!d || !d.info || !Array.isArray(d.messages)) throw new OpencodeTwoError('opencode exported something that is no conversation', { code: 'shape' });
   const i = d.info, time = obj(i.time), b = boundRead(null, exportToAcpRecords(d), shown);
-  if (b.truncated) b.records.splice(1, 0, { ts: b.records[0].ts, type: 'acp', replay: true, kind: 'notice', level: 'warn', noticeKind: 'older-left', text: `This conversation is too long to be shown whole here: its older part is left out (${b.total - b.kept} of ${b.total} steps).` });
+  if (b.truncated) b.records.splice(1, 0, { ts: b.records[0].ts, type: 'acp', replay: true, kind: 'notice', level: 'warn', noticeKind: 'older-left', text: `This conversation is too long to be shown whole here: its older part is left out (${b.total - b.kept} of ${b.total} steps).`, says: { code: 'oc-older-left', left: String(b.total - b.kept), total: String(b.total) } });
   return { session: { id: str(i.id), title: str(i.title), directory: str(obj(i.location).directory), model: modelOf(i.model), created: time.created || null, updated: time.updated || null, parentID: str(i.parentID) || null }, records: b.records };
 }
 

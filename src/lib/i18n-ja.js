@@ -20525,6 +20525,16 @@ export default {
   "Allowed {rule} for this Google account (its own Antigravity settings) — Antigravity restarts on this conversation and retries {tool}.": "この Google アカウントに {rule} を許可しました（アカウント自身の Antigravity 設定）。Antigravity はこの会話のまま再起動し、{tool} を再試行します。",
   "Allowed once — Antigravity restarts on this conversation with every tool approved for one turn and retries {tool}.": "一度だけ許可しました。Antigravity はこの会話のまま再起動し、1 ターンの間すべてのツールを承認した状態で {tool} を再試行します。",
   "It begins once what runs or waits now is done.": "今実行中または待機中のものが終わってから始まります。",
+  // a conversation of OpenCode read back from its own store: `says` of its notices (notice-words.js, the codes oc-…)
+  "Rolled back to here: everything below is staged for removal.": "ここまで戻しました：以下はすべて削除待ちです。",
+  "1 file was restored.": "1 個のファイルを元に戻しました。",
+  "{n} files were restored.": "{n} 個のファイルを元に戻しました。",
+  "“{button}” undoes it; the next prompt makes it permanent.": "「{button}」で取り消せます。次のプロンプトを送ると確定します。",
+  "Rolled back to here: everything below is set aside, and the next message makes that final.": "ここまで戻しました：以下はすべて保留されていて、次のメッセージで確定します。",
+  "This conversation is too long to be shown whole here: its older part is left out ({left} of {total} steps).": "この会話は長すぎて、ここでは全体を表示できません：古い部分は省かれています（{total} ステップ中 {left} ステップ）。",
+  "Context compacted (automatic)": "コンテキストを自動で圧縮しました",
+  "Retry {n}: {why}": "再試行 {n} 回目：{why}",
+  "an error of the provider": "プロバイダーのエラー",
   "Antigravity exited ({exit})": "Antigravity が終了しました（{exit}）",   // a row of a turn's end (notice-words.js rowWords)
   "Antigravity is not signed in": "Antigravity はサインインしていません",
   "Antigravity is not running": "Antigravity は実行されていません",

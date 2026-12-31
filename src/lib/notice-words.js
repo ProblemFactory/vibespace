@@ -195,6 +195,12 @@ function wrapperFactWords(s, t, tc, backend) {
     case 'agy-not-signed-in': return t('Antigravity is not signed in');
     case 'agy-not-running': return t('Antigravity is not running');
     case 'acp-exited': return t('agent exited ({exit})', { exit: x('exit') });
+    // a conversation of OpenCode, read back from its own store
+    case 'oc-reverted': { const n = x('files'); return joinSentences([t('Rolled back to here: everything below is staged for removal.'), n === '1' ? t('1 file was restored.') : n ? t('{n} files were restored.', { n }) : '', t('“{button}” undoes it; the next prompt makes it permanent.', { button: t('Restore rolled-back messages') })]); }
+    case 'oc-rolled-back': return t('Rolled back to here: everything below is set aside, and the next message makes that final.');
+    case 'oc-older-left': return t('This conversation is too long to be shown whole here: its older part is left out ({left} of {total} steps).', { left: x('left'), total: x('total') });
+    case 'oc-compacted': return s.auto ? t('Context compacted (automatic)') : t('Context compacted');
+    case 'oc-retry': return t('Retry {n}: {why}', { n: x('nth'), why: x('why') || t('an error of the provider') });
     case 'agy-stopped': return t('Stopped — Antigravity has no cancel in its stream, so its process was restarted on the same conversation; what the turn already did stays.');
     case 'agy-steered': return t('Steered — Antigravity takes no new message mid-turn, so the running turn was stopped (what it already did stays) and the steered message runs now on the same conversation.');
     case 'agy-slash': return t('{word} was not sent: Antigravity answers its slash commands itself and would end this conversation if one arrived in its stream. Use the model / effort / mode menus here, or run {word} in an Antigravity terminal session.', { word: x('word') });

@@ -961,7 +961,7 @@ const stalledChild = () => { const c = new EventEmitter(); c.pid = null; c.unref
     const base = inotifyWdsOn(storeDir);
     let externals = 0;
     const lane = mod.createLiveLane({
-      locator: { client: async () => null, state: () => ({ lastError: 'the OpenCode background service is off' }) },
+      locator: { client: async () => null, state: () => ({ lastError: 'The OpenCode background service is off. Turn it on in ⚙ → Plugins to list, open, resume and fork stopped OpenCode conversations.' }) },
       storeDirs: [storeDir], log: { warn() { } }, fetchImpl: async () => { throw new Error('no serve'); },
       onExternal: () => { externals++; },
     });

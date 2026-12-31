@@ -260,6 +260,7 @@ const SAID = {
   'agy-signed-out': { of: 20 }, 'agy-ended': { exit: 20 }, 'agy-refused-a-line': {}, 'agy-says': { words: 640 }, 'acp-pick': { what: 20, value: 120 }, 'acp-effort-kept': {}, 'acp-own-word': { name: 60, version: 40, since: 20 },
   'acp-no-pictures': {}, 'acp-no-load': { id: 120 }, 'acp-ask-not-shown': { what: 120 }, 'acp-ask-wrong': { what: 200 }, 'acp-ask-empty': {}, 'own-lines-full': {}, 'own-lines-part': {},   // (the last two: what of a run is kept, src/said-journal.js createNumbers)
   'agy-exited': { exit: 20 }, 'agy-not-signed-in': {}, 'agy-not-running': {}, 'acp-exited': { exit: 20 },   // why a turn ended (`error.says` of its `prompt_end`)
+  'oc-reverted': { files: 10 }, 'oc-rolled-back': {}, 'oc-older-left': { left: 12, total: 12 }, 'oc-compacted': { auto: true }, 'oc-retry': { nth: 10, why: 300 },   // …and those of a conversation of OpenCode as it is read back (src/opencode-serve.js, src/opencode-two.js)
 };
 function saysOfFacts(x) {
   const lost = MessageWindow.lostSays(x); if (lost) return lost;

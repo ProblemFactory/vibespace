@@ -759,10 +759,13 @@ function askAnswersToPositional(questions, answerMap) {
   });
 }
 /** The one sentence a staged revert says wherever a conversation is rendered. */
-function revertNoticeText(session) {
+function revertedFiles(session) {
   const files = Array.isArray(session?.revert?.files) ? session.revert.files.length : 0;
   const diff = typeof session?.revert?.diff === 'string' && session.revert.diff ? session.revert.diff : '';
-  const changed = files || (diff ? (diff.match(/^diff --git /gm) || []).length : 0);
+  return files || (diff ? (diff.match(/^diff --git /gm) || []).length : 0);
+}
+function revertNoticeText(session) {
+  const changed = revertedFiles(session);
   return `Reverted to here — everything below is staged for removal${changed ? ` and ${changed} file${changed === 1 ? '' : 's'} were restored` : ''}. "Restore reverted messages" undoes it; the next prompt makes it permanent.`;
 }
 
@@ -793,7 +796,7 @@ function messagesToAcpRecords(messages, session = {}) {
     const ts = isoOf(info?.time?.created);
     if (revertAt && !revertAnnounced && String(info.id || '') === revertAt) {
       revertAnnounced = true;
-      push({ ts, type: 'acp', kind: 'notice', level: 'warn', noticeKind: 'revert', text: revertNoticeText(session) });
+      push({ ts, type: 'acp', kind: 'notice', level: 'warn', noticeKind: 'revert', text: revertNoticeText(session), says: { code: 'oc-reverted', ...(revertedFiles(session) ? { files: String(revertedFiles(session)) } : {}) } });
     }
     if (info.role === 'user') {
       const texts = parts.filter((p) => p && p.type === 'text' && p.text && !p.ignored);
@@ -866,9 +869,9 @@ function messagesToAcpRecords(messages, session = {}) {
         const toolCallId = String(p.id || '');
         upd(pts, { sessionUpdate: 'tool_call', toolCallId, title: `Task: ${p.description || p.agent || 'subtask'}`, kind: 'other', status: 'completed', rawInput: { tool: 'task', prompt: String(p.prompt || ''), agent: p.agent || null, model: p.model ? modelLabel(p.model.providerID, p.model.modelID) : null }, content: [] });
       } else if (p.type === 'compaction') {
-        push({ ts: pts, type: 'acp', kind: 'notice', level: 'info', text: `Context compacted${p.auto ? ' (automatic)' : ''}`, noticeKind: 'compaction' });
+        push({ ts: pts, type: 'acp', kind: 'notice', level: 'info', text: `Context compacted${p.auto ? ' (automatic)' : ''}`, noticeKind: 'compaction', says: { code: 'oc-compacted', auto: !!p.auto } });
       } else if (p.type === 'retry') {
-        push({ ts: pts, type: 'acp', kind: 'notice', level: 'info', text: `Retry #${p.attempt ?? '?'}: ${p.error?.data?.message || p.error?.name || 'provider error'}`, noticeKind: 'retry' });
+        push({ ts: pts, type: 'acp', kind: 'notice', level: 'info', text: `Retry #${p.attempt ?? '?'}: ${p.error?.data?.message || p.error?.name || 'provider error'}`, noticeKind: 'retry', says: { code: 'oc-retry', nth: String(p.attempt ?? '?'), why: String(p.error?.data?.message || p.error?.name || '') } });
       }
       // step-start / step-finish / snapshot / patch / agent: bookkeeping, nothing to render
     }
