@@ -141,6 +141,7 @@ export function openTeam(app, id, { syncId, tab, room = null, laid = false, come
     if (m.picked) says.push(`<div class="team-w-says">${escHtml(t('You picked its permission mode by hand, and that stands, whatever its lead may do.'))}</div>`);
     if (m.asks) says.push(`<div class="team-w-says">${escHtml(t('It asks you before each step: the mode of its lead is not one its agent has. A mode you pick for it in its chat stands.'))}</div>`);
     if (toldWords(m.told)) says.push(`<div class="team-w-says">${escHtml(toldWords(m.told))}</div>`);
+    for (const q of app.sessionAsks?.withLead?.(m.key) || []) says.push(`<div class="team-w-says team-w-asks">${escHtml(t('Asks the lead: {question}', { question: q }))}</div>`);   // (…none of the person's, who may read all of it here)
     if (m.goneOn) says.push(`<div class="team-w-says">${escHtml(t('Its window was cleared and goes on as another conversation of this team.'))}</div>`);
     return says.join('');
   };

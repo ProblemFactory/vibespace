@@ -892,6 +892,8 @@ export function installUserTodos(app) {
     count: (s) => markOf(s).n,
     /** The newest of them in one line of TEXT, '' where there is none (row B-5418: a team's card says who waits, and for what). */
     line: (s) => { const m = markOf(s); return m.newest ? firstLine(wordsOf(m.newest)) : ''; },
+    /** What the conversation `key` asked its LEAD, and nobody has answered yet (src/team-question.js): no part of the count, for it does not wait for the person → a line of TEXT each */
+    withLead: (key) => (todos.withLead || []).filter((i) => i && i.sessionKey === key).map((i) => firstLine(wordsOf(i))),
     /** THE PRESS THAT LEADS TO THEM: the For-you window at the newest one → false: there is none. */
     show: (s) => {
       const m = markOf(s); if (!m.newest) return false;

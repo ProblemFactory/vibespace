@@ -41,6 +41,8 @@ export function doesNow({ runs = false, turn = 'idle', state = null, asks = 0 } 
   if (asks > 0) return 'waits'; if (!runs) return null;
   return turn === 'waiting' || state === 'needs-input' || state === 'blocked' ? 'waits' : turn === 'running' || (!turn && state === 'working') ? 'works' : turn === null ? 'runs' : !turn ? 'on' : 'rests';
 }
+/** A MEMBER'S WORD ON THE BOARD THAT WAITS FOR ITS LEAD (`lies`, src/team-question.js) waits for nobody else: as the page's lists read it (sidebar-tasks.js getSessionStatus, the one door) it is a state of its own, of no urgency */
+export const asListed = (status) => (status && status.lies && status.lies.with === 'lead' ? { ...status, state: 'asks-lead', urgency: null } : status);
 /** …the turn of a row of what runs, as the hub's list has it: a terminal's says «idle» there whatever it does, for nobody follows it (src/server/turn-facts.js turnKnown). A row that is not on this page's list yet says nothing */
 export const turnOf = (w) => (!w ? '' : w.mode === 'chat' ? w.turn || 'idle' : null);
 /** WHAT ONE OF A TEAM IS CALLED (the person's words of 2026-12-31): by the name it was given or gave itself, else the one it had (`said`: what the hub calls it), else what it is here for. NEVER BY ITS FOLDER, which it has in common with the others: a card that is

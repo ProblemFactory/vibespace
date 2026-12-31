@@ -10,7 +10,7 @@ import { deleteAsker, deleteRefusedText } from './task-delete-words.js'; // row 
 import { openMachinesTab } from './agent-update-door.js'; // B-06de: Manage agents › Machines (its tab key's one writer)
 import { folderOf, insideFolder, membershipCwds, memberFolders, folderOnHost, onOtherMachine, isRootRow, leftOutOf, askedAs, liveIdOf, isMemberOf, startAnswer } from '../task-membership.js'; // PURE (lane open-task-binds): THE folder rule, the server's groupsForSession asks the same one
 import { applyTasksDelta, applyStatusDelta, frameStep, fetchVerdict, metaChanged, clears, listVerdict } from '../task-delta.js'; // PURE (lane task-group-fanout): a broadcast is a DELTA in the hub's order
-import { blocksOf, isMaking, isTeam } from './team-model.js'; // PURE (row B-5418): where a team stands in the list
+import { asListed, blocksOf, isMaking, isTeam } from './team-model.js'; // PURE (row B-5418): where a team stands in the list
 import { knowsNo, teamNo } from './team-words.js';
 import { tickBack } from './person-input.js'; // row B-5418: a tick that the hub refused goes back
 import { pressResumeGroup } from './resume-pacer.js'; // lane resume-all-paced (L1): the group's button paces its resumes
@@ -41,6 +41,7 @@ export const SESSION_STATE_META = {
   'needs-input': { label: valueWord('session-state', 'needs-input', tr), color: 'var(--yellow, #e5c07b)', icon: _si('<path d="M6 6a2 2 0 113 1.7c-.6.5-1 .9-1 1.8"/><circle cx="8" cy="12" r=".7" fill="currentColor" stroke="none"/>') },
   blocked: { label: valueWord('session-state', 'blocked', tr), color: 'var(--red, #e55)', icon: _si('<circle cx="8" cy="8" r="6"/><path d="M4 4l8 8"/>') },
   review: { label: valueWord('session-state', 'review', tr), color: 'var(--blue, #61afef)', icon: _si('<path d="M1.5 8s2.5-4 6.5-4 6.5 4 6.5 4-2.5 4-6.5 4-6.5-4-6.5-4z"/><circle cx="8" cy="8" r="1.7"/>') },
+  'asks-lead': { label: tr('asks its lead'), color: 'var(--text-secondary)', icon: _si('<path d="M6 6a2 2 0 113 1.7c-.6.5-1 .9-1 1.8"/><circle cx="8" cy="12" r=".7" fill="currentColor" stroke="none"/>') },   // row B-5418: a member's question that lies with whoever leads, none of the person's
   done: { label: valueWord('session-state', 'done', tr), color: 'var(--text-dim)', icon: _si('<path d="M2.5 8.5l3.5 3.5 7.5-9"/>') },
 };
 export const SESSION_URGENCY_META = {
@@ -210,9 +211,9 @@ export function installSidebarTasks(SidebarClass) {
   proto.getSessionStatus = function(sessionOrKey) {
     const sts = this._sessionStatuses || {};
     const key = this._statusKeyOf(sessionOrKey);
-    if (key && sts[key]) return sts[key];
+    if (key && sts[key]) return asListed(sts[key]);
     const webuiId = sessionOrKey && typeof sessionOrKey === 'object' ? (sessionOrKey.webuiId || sessionOrKey.id) : null;
-    return (webuiId && sts['webui:' + webuiId]) || null;
+    return (webuiId && asListed(sts['webui:' + webuiId])) || null;
   };
 
   proto.setSessionStatusUser = async function(sessionOrKey, fields) {

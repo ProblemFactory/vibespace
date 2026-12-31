@@ -20,6 +20,7 @@ const RIGHT = {
   words: [() => t('Rewrite the name and the line you read about them')],
   counts: [() => t('See how much they write to each other'), () => t('only how many messages, no words of them')],
   report: [() => t('Speak to you first'), () => t('without it, it can still answer you')],
+  ask: [() => t('Put questions to you'), () => t('without it, what it asks goes to whoever leads')],
 };
 export const rightName = (act) => (Object.hasOwn(RIGHT, act) ? RIGHT[act][0]() : act);
 /** over whom a row says it is, in words */
