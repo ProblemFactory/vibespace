@@ -1340,8 +1340,9 @@ console.log('\n— the long tail\'s declared rows (terminalOnly / oauthUsage / g
     const real = seen(WR);
     ok(!real.includes('sess-acme-term-1') && verdictOf(real.includes('sess-claude-1')), 'PROOF: window reach drops a register()ed TERMINAL harness\'s session (its kind alone) and keeps a chat one', real.slice(0, 300));
     const UIM = require(path.join(REPO, 'src/usage-index-model.js'));
-    ok(UIM.keysOf({ be: 'acme-chat' }).account === '__global_acme__' && UIM.keysOf({ be: 'codex' }).account === '__global_codex__' && UIM.keysOf({}).account === '__global__',
-      'PROOF: the usage index books a register()ed harness\'s machine login under ITS declared key (claude / codex unchanged)');
+    ok(UIM.keysOf({ be: 'acme-chat' }).account === '__global_acme__' && UIM.keysOf({ be: 'codex' }).account === '__global_codex__' && UIM.keysOf({}).account === '__global__'
+      && UIM.keysOf({ be: 'acme-chat', acct: 'host-9', atype: 'host' }).account === 'host-9.acme-chat' && UIM.keysOf({ be: 'claude', acct: 'host-9', atype: 'host' }).account === 'host-9' && UIM.keysOf({ be: 'acme-chat', acct: 'sub-9', atype: 'subscription' }).account === 'sub-9',
+      'PROOF: the usage index books a register()ed harness\'s machine login under ITS declared key (claude / codex unchanged), and its own sign-in on another machine under its own name there');
     ok(verdictOf(oauthUsageAccount({ type: 'subscription', backend: 'acme-chat' })), 'PROOF: a register()ed harness that declares oauthUsage joins the OAuth usage-poll accounts');
     // CONTROLS: the old branch restored in a patched copy cannot see the fakes
     const wrSrc = fs.readFileSync(path.join(REPO, 'src/window-reach.js'), 'utf8');
@@ -1349,7 +1350,7 @@ console.log('\n— the long tail\'s declared rows (terminalOnly / oauthUsage / g
     ok(wrMut !== wrSrc && verdictOf(seen(MUTH.load('src/window-reach.js', wrMut, 'tail-shell')).includes('sess-acme-term-1')),
       'CONTROL: window-reach with `s.backend === \'shell\'` restored offers the fake terminal session (the declared row is what drops it)');
     const uimSrc = fs.readFileSync(path.join(REPO, 'src/usage-index-model.js'), 'utf8');
-    const uimMut = editAnchor(uimSrc, 'r.acct || globalUsageKeyOf(r.be)', "r.acct || (r.be === 'codex' ? '__global_codex__' : '__global__')", "src/usage-index-model.js");
+    const uimMut = editAnchor(uimSrc, 'ledgerKeyOf(r)', "r.acct || (r.be === 'codex' ? '__global_codex__' : '__global__')", "src/usage-index-model.js");
     ok(uimMut !== uimSrc && MUTH.load('src/usage-index-model.js', uimMut, 'tail-key').keysOf({ be: 'acme-chat' }).account === '__global__',
       'CONTROL: usage-index-model with the codex ternary restored books the fake under __global__ (the declared key is what routes it)');
   } finally { H.unregister('acme-term'); H.unregister('acme-chat'); }

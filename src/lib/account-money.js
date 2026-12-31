@@ -17,18 +17,25 @@ const DAY = 86400e3;
 /** the four spans, as the hub knows them, and what each is called here */
 const SPANS = Object.freeze({ today: 'today', week: 'week', yesterday: 'yesterday', before: 'week-before' });
 
+/** the one ask for the four: `host`, only what ran on that machine ('local' | a paired one's id) · `split`, with what each program used of each account */
+export const spansUrl = ({ host = null, split = false } = {}) => `/api/usage-stats/spans?names=${Object.values(SPANS).join(',')}${host ? `&host=${encodeURIComponent(host)}` : ''}${split ? '&split=1' : ''}`;
+/** its answer, each span under its name here and with what the answer says of itself → { clock, got } | null */
+export function spansOf(a) {
+  const keys = Object.keys(SPANS); if (!a || a.error || !Array.isArray(a.spans) || a.spans.length !== keys.length || !a.clock) return null;
+  const { spans: got, clock, ...of } = a; return { clock, got: Object.fromEntries(keys.map((k, i) => [k, { ...of, ...got[i] }])) };
+}
 /** Asks them, in one ask: first what the hub holds (`early`), then, where that left something out, once more and whole.
  *  `step(state)` after each answer · state: { at, clock: the hub's ({ today: { from, until } }), got: { [key]: its span of the answer, with what the answer says of itself }, whole: the hub gave all it has,
  *  reading: and its newest is still on its way, cut: null | why the second look failed (what `got` holds is then the first one's), loading: null | { nextTryAt }, failed: null | words }
  *  → the last state, or null when the page went away */
 export async function readMoney({ ask, at = Date.now(), alive = () => true, step = () => { } }) {
-  const st = { at, clock: null, got: {}, whole: false, reading: false, cut: null, loading: null, failed: null }, keys = Object.keys(SPANS), url = `/api/usage-stats/spans?names=${Object.values(SPANS).join(',')}`;
+  const st = { at, clock: null, got: {}, whole: false, reading: false, cut: null, loading: null, failed: null }, url = spansUrl();
   for (const early of [true, false]) {
     const a = await ask(url + (early ? '&early=1' : '')); if (!alive()) return null;
-    const bad = !a || a.error || !Array.isArray(a.spans) || a.spans.length !== keys.length || !a.clock, why = () => (a && a.error) || t('the server did not answer');
+    const its = spansOf(a), bad = !its, why = () => (a && a.error) || t('the server did not answer');
     if (bad && !early) { st.cut = why(); break; }
     st.loading = ledgerLoadingOf(a); if (bad) { if (!st.loading) st.failed = why(); step(st); return st; }
-    const { spans: got, clock, ...of } = a, lack = lackOf(a); st.clock = clock; st.got = Object.fromEntries(keys.map((k, i) => [k, { ...of, ...got[i] }]));
+    const lack = lackOf(a); Object.assign(st, its);
     if (lack && early) { step(st); continue; }
     st.whole = true; st.reading = lack === 'reading'; break;
   }
@@ -68,14 +75,14 @@ export function rowFigures(m, st, now = Date.now()) {
 /** several accounts' together: one program's */
 export function moneyOfAll(got, ids, own) { const all = ids.map((id) => moneyOf(got, id, own)).filter(Boolean); return all.length ? { today: add(all.map((m) => m.today)), week: add(all.map((m) => m.week)) } : null; }
 
-/** THE LAST FOURTEEN DAYS, a figure a day and account, by the ledger's own days, cut at midnight UTC (GET /api/usage-stats, its cross of day and account) → { days: ['YYYY-MM-DD' × 14, the last is today], all: [money], by: { [ledger key]: [money] } }, or null: then no bar is drawn */
+/** THE LAST FOURTEEN DAYS, a figure a day and account, by the ledger's own days, cut at midnight of the instance's zone as «today» is (GET /api/usage-stats, its cross of day and account) → { days: ['YYYY-MM-DD' × 14, the last is today], all: [money], by: { [ledger key]: [money] } }, or null: then no bar is drawn */
 export function daysOf(a, today) {
   if (!a || a.error || !Array.isArray(a.series)) return null;
   const days = Array.from({ length: 14 }, (_, i) => new Date(Date.parse(`${today}T12:00:00Z`) - (13 - i) * DAY).toISOString().slice(0, 10)), at = new Map(days.map((x, i) => [x, i])), none = () => new Array(14).fill(0), all = none(), cross = (dim) => { const by = {}; for (const x of (a.pivots || {})[dim] || []) if (at.has(x.key)) for (const [k, c] of Object.entries(x.cells || {})) (by[k] ||= none())[at.get(x.key)] = Number(c && c.cost) || 0; return by; };
   for (const x of a.series) if (at.has(x.key)) all[at.get(x.key)] = Number(x.cost) || 0;
   return { days, all, by: cross('day:account') };
 }
-/** WHAT EACH PROGRAM USED OF EACH ACCOUNT, KEY AND SIGN-IN in one span (the same route's cross of program and account) → { [program]: { [ledger key]: row } }, or null: the hub has no such cross */
+/** WHAT EACH PROGRAM USED OF EACH ACCOUNT, KEY AND SIGN-IN in one span (its cross of program and account) → { [program]: { [ledger key]: row } }, or null: the answer has none */
 export function splitOf(a) {
   const rows = a && !a.error && (a.pivots || {})['backend:account']; if (!Array.isArray(rows)) return null;
   return Object.fromEntries(rows.map((r) => [r.key, Object.fromEntries(Object.entries(r.cells || {}).filter(([, c]) => c && c.requests))]));

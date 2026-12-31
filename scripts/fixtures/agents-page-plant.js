@@ -160,20 +160,22 @@
   const midnight = (n) => { const d = new Date(now); return new RealDate(d.getFullYear(), d.getMonth(), d.getDate() - n).getTime(); };
   const spent = (id, name) => { const d = P.days[id] || [], part = (now - midnight(0)) / D1, sum = (a) => a.reduce((n, x) => n + x, 0); return name === 'today' ? d[13] : name === 'yesterday' ? d[12] * part : name === 'week' ? sum(d.slice(7)) : sum(d.slice(0, 6)) + d[6] * part; };
   const row = (key, usd) => ({ key, cost: usd, requests: usd ? Math.max(3, Math.round(usd * 7.4)) : 0, sessions: usd ? Math.max(1, Math.round(usd / 9)) : 0, inputTokens: 0, outputTokens: 0, totalTokens: P.tokens(usd), unpricedRequests: 0, unpricedTokens: 0 });
-  P.span = (name) => {
-    const B = { today: [midnight(0), now], yesterday: [midnight(1), now - D1], week: [midnight(6), now], 'week-before': [midnight(13), now - 7 * D1] }[name], part = (ids) => ids.map((id) => row(id, spent(id, name) || 0)).filter((r) => r.requests && (r.key === 'h-mini' || P.accounts.some((a) => a.id === r.key) || P.providers.some((p) => p.id === r.key))).map((r) => (r.key === 'h-mini' ? { ...r, type: 'host' } : r));
+  /** which program used a key: a third party's by its shares, an account its own, a machine's own sign-in as `shares0` says */
+  const programsOf = (id) => { const p = P.providers.find((x) => x.id === id); return P.shares0[id] ? P.shares0[id] : p ? P.shares[id] || { claude: 1 } : { [(P.accounts.find((a) => a.id === id) || {}).backend]: 1 }; };
+  P.span = (name, host = '', split = false) => {
+    const B = { today: [midnight(0), now], yesterday: [midnight(1), now - D1], week: [midnight(6), now], 'week-before': [midnight(13), now - 7 * D1] }[name], part = (ids) => ids.map((id) => row(id, (spent(id, name) || 0) * on(host, id))).filter((r) => r.requests && (r.key === 'h-mini' || P.accounts.some((a) => a.id === r.key) || P.providers.some((p) => p.id === r.key))).map((r) => (r.key === 'h-mini' ? { ...r, type: 'host' } : r));
     const account = part(Object.keys(P.days).filter((id) => !LEDGER_POOLS[id])), sum = (k) => account.reduce((n, r) => n + r[k], 0);
-    return { name, from: B[0], to: B[1] - 1, totals: { ...row('', sum('cost')), requests: sum('requests'), sessions: sum('sessions'), totalTokens: sum('totalTokens') }, range: { from: B[0] + 1000, to: B[1] - 1000 }, groups: { account, pool: part(Object.keys(LEDGER_POOLS)) } };
+    return { name, from: B[0], to: B[1] - 1, totals: { ...row('', sum('cost')), requests: sum('requests'), sessions: sum('sessions'), totalTokens: sum('totalTokens') }, range: { from: B[0] + 1000, to: B[1] - 1000 }, groups: { account, pool: part(Object.keys(LEDGER_POOLS)) },
+      ...(split ? { pivots: { 'backend:account': ['claude', 'codex'].map((key) => ({ key, cells: Object.fromEntries(account.map((r) => [r.key, row(r.key, r.cost * (programsOf(r.key)[key] || 0))]).filter(([, r]) => r.cost > 0)) })) } } : {}) };
   };
-  const spansAnswer = (url) => ({ since: midnight(75), clock: { zone: 'UTC', now, today: { day: new RealDate(midnight(0) + 12 * H).toISOString().slice(0, 10), from: midnight(0), until: midnight(-1) } }, spans: new URLSearchParams(url.split('?')[1]).get('names').split(',').map(P.span) });
+  const spansAnswer = (url) => ({ since: midnight(75), clock: { zone: 'UTC', now, today: { day: new RealDate(midnight(0) + 12 * H).toISOString().slice(0, 10), from: midnight(0), until: midnight(-1) } }, spans: ((Q) => Q.get('names').split(',').map((n) => P.span(n, Q.get('host') || '', Q.get('split') === '1')))(new URLSearchParams(url.split('?')[1])) });
 
-  // the crosses of the ledger: GET /api/usage-stats?from&to&pivot=… (the cross of program and account is what the hub cannot give yet)
+  // the days of the ledger: GET /api/usage-stats?from&to&pivot=… (what each program used of each account rides the spans)
   const daysAnswer = (url) => {
-    const Q = new URLSearchParams(url.split('?')[1]), host = Q.get('host') || '', span = Number(Q.get('from')) >= midnight(0) ? 'today' : 'week', want = (Q.get('pivot') || '').split(','), ids = Object.keys(P.days).filter((id) => !LEDGER_POOLS[id] && (id === 'h-mini' || P.accounts.some((a) => a.id === id) || P.providers.some((p) => p.id === id))), days = Array.from({ length: 14 }, (_, i) => { const x = new RealDate(midnight(13 - i) + 12 * H); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; });
-    const cells = (xs, f) => Object.fromEntries(xs.map((id) => [id, f(id)]).filter(([, n]) => n > 0).map(([id, n]) => [id, row(id, n)])), of = (id) => { const p = P.providers.find((x) => x.id === id); return P.shares0[id] ? P.shares0[id] : p ? P.shares[id] || { claude: 1 } : { [(P.accounts.find((a) => a.id === id) || {}).backend]: 1 }; }, pivots = {};
+    const Q = new URLSearchParams(url.split('?')[1]), host = Q.get('host') || '', want = (Q.get('pivot') || '').split(','), ids = Object.keys(P.days).filter((id) => !LEDGER_POOLS[id] && (id === 'h-mini' || P.accounts.some((a) => a.id === id) || P.providers.some((p) => p.id === id))), days = Array.from({ length: 14 }, (_, i) => { const x = new RealDate(midnight(13 - i) + 12 * H); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; });
+    const cells = (xs, f) => Object.fromEntries(xs.map((id) => [id, f(id)]).filter(([, n]) => n > 0).map(([id, n]) => [id, row(id, n)])), pivots = {};
     if (want.includes('day:account')) pivots['day:account'] = days.map((key, i) => ({ key, cells: cells(ids, (id) => P.days[id][i] * on(host, id)) }));
     if (want.includes('day:pool')) pivots['day:pool'] = days.map((key, i) => ({ key, cells: cells(Object.keys(LEDGER_POOLS).filter((id) => P.accounts.some((a) => a.id === id)), (id) => P.days[id][i]) }));
-    if (want.includes('backend:account')) pivots['backend:account'] = ['claude', 'codex'].map((key) => ({ key, cells: cells(ids, (id) => (of(id)[key] || 0) * spent(id, span) * on(host, id)) }));
     return { totals: row('', 1), series: days.map((key, i) => row(key, ids.reduce((n, id) => n + P.days[id][i] * on(host, id), 0))), groups: {}, pivots };
   };
 

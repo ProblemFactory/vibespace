@@ -6,6 +6,8 @@
 //   ② ONE WALK OVER THE CELLS for all of them, in slices that let the hub go on; a ledger rebuilt under it is asked once more; without cells each span goes the row road, with the same answer.
 //     RED: the copy that never lets go, the one whose second loop does not, the one that reads a cell for each span, the one that does not look whether the ledger is still the same
 //   ③ EARLY: what the hub holds is answered, and what it leaves out is counted; whole behind it
+//   ⑤ ONE MACHINE, AND WHICH PROGRAM (host, split): each span is what aggregate() answers for that machine alone, its beginning is that machine's own, and the cross of program and account rides along;
+//     by the cells and by the rows. RED: the copy that folds every machine
 //   ④ THE ROUTE: the page names its spans and the hub cuts them by the instance's own zone (src/zone-days.js), each up to the end of the quarter-hour that runs; one wait for the walk; a wrong
 //     name is refused and folds nothing; the answer holds the accounts and the pools alone, no conversation and no folder; a slow one is one line in
 //     the journal, its time and how much there was to go through, no name and no sum, once a minute
@@ -76,6 +78,18 @@ console.log('③ early');
   ok(c.cold.n > 0 && !!early.early && early.early.rowsUnread > 0 && !whole.early && J(parted(whole, CUT.slice(0, 3), cold)) === '[]', 'the older rows of a slot are left out and counted; whole behind it', { cold: c.cold.n, early: early.early, parted: parted(whole, CUT.slice(0, 3), cold) });
 }
 
+console.log('⑤ one machine, and which program');
+{
+  const X = [['backend', 'account']], want = (host, of = uh) => SPANS.map((s) => of.aggregate({ from: s.from, to: s.to, hostFilter: host, pivots: X })), same = (got, host, of = uh) => want(host, of).every((one, i) => sameRow(got.spans[i].totals, one.totals) && sameGroup(got.spans[i].groups.account, one.groups.account) && J(got.spans[i].pivots['backend:account'].map((r) => [r.key, Object.keys(r.cells), Object.values(r.cells).map((c) => c.requests)])) === J(one.pivots['backend:account'].map((r) => [r.key, Object.keys(r.cells), Object.values(r.cells).map((c) => c.requests)])));
+  const at = NOW - 9 * DAY; for (const [i, r] of [[0, {}], [1, { be: 'codex', model: 'gpt-5.5' }], [2, {}]].map(([i, r]) => [i, row(at + i * 6 * DAY / 2 + 60e3, { acct: 'host-far', atype: 'host', aname: 'Far', host: 'host-far', ...r })])) fs.appendFileSync(path.join(uh.dir, shardOf(r.ts)), `${J(r)}\n`);
+  uh._evCache.checkedAt = 0; uh._loadEvents();
+  const far = await uh.spansAsync(SPANS, { host: 'host-far', split: true }), here = await uh.spansAsync(SPANS, { host: 'local', split: true }), all = await uh.spansAsync(SPANS, { split: true }), bare = await uh.spansAsync(SPANS);
+  ok(same(far, 'host-far') && far.spans[1].totals.requests === 2 && J(Object.keys(Object.fromEntries(far.spans[1].groups.account.map((a) => [a.key, 1]))).sort()) === J(['host-far', 'host-far.codex']) && same(here, 'local') && same(all, null) && here.spans[1].totals.requests + far.spans[1].totals.requests <= all.spans[1].totals.requests, 'that machine alone, this one alone, and all: totals, accounts, and what each program used of each', { far: far.spans.map((s) => s.totals.requests), here: here.spans.map((s) => s.totals.requests), all: all.spans.map((s) => s.totals.requests) });
+  ok(far.since === Math.floor((at + 60e3) / Q) * Q && here.since === bare.since && all.since === bare.since && !('pivots' in bare.spans[0]), 'its own beginning, so that nothing is compared with days before it; the cross only where it is asked for', [far.since, bare.since]);
+  const cells0 = uh._evCache.cells; uh._evCache.cells = null; let rows; try { rows = await uh.spansAsync(SPANS, { host: 'host-far', split: true }); } finally { uh._evCache.cells = cells0; } ok(same(rows, 'host-far') && rows.fold.cells === 0, 'and by the rows, where there are no cells');
+  const Any = M.load(HIST, anchored(src, 'const st = this._aggBegin(of); st.dims', 'const st = this._aggBegin({ ...of, hostFilter: null }); st.dims', 'every machine'), 'every-machine').UsageHistory, any = ledger('any', { Mod: Any }); ok((await any.spansAsync(SPANS, { host: 'host-far', split: true })).spans[1].totals.requests > 100, 'RED (every machine): one that nothing ran on shows the sum of all');
+}
+
 console.log('④ the route');
 {
   const mount = (h) => { const map = {}; require(path.join(REPO, ROUTES)).create({ app: new Proxy({}, { get: (_t, verb) => (p, ...fns) => { map[`${String(verb).toUpperCase()} ${p}`] = fns[fns.length - 1]; } }), rootDir: REPO, engine: {}, serverSetting: () => undefined, getUsageHistory: () => h, getAccounts: () => ({}), getHosts: () => ({}), getMounts: () => ({}), getTelemetry: () => ({}), getLoginExpiryWatch: () => null });
@@ -87,6 +101,7 @@ console.log('④ the route');
   ok(got.code === 200 && scans === 1 && folds === 1 && J(got.body.spans.map((x) => x.name)) === J(NAMES) && J(parted(got.body, meant)) === '[]', 'four names: the hub cuts them, one wait for the walk, one fold', { code: got.code, scans, folds, got: got.body.spans && got.body.spans.map((x) => [x.name, x.from, x.to]), meant });
   ok(clock.zone === ZONE && got.body.spans[0].from === clock.today.from && got.body.spans.every((x) => (x.to + 1) % Q === 0) && clock.now >= clock.today.from && clock.now < clock.today.until && [23, 24, 25].includes((clock.today.until - clock.today.from) / 36e5) && !got.body.early, 'by the instance\'s own zone; each ends with a quarter-hour, so that no old row is read for an edge; and it says when its today is over', clock);
   ok(J([...new Set(got.body.spans.flatMap((s) => Object.keys(s.groups)))]) === J(['account', 'pool']) && !J(got.body).includes('/home/u/') && !J(got.body).includes('"session"'), 'no conversation and no folder in the answer', J(got.body).length);
+  { const one = await ask({ names: 'today,week', host: 'host-far', split: '1' }), w = one.body.spans[1]; ok(one.code === 200 && w.totals.requests === 2 && w.pivots['backend:account'].map((r) => r.key).join() === 'claude,codex' && !('pivots' in got.body.spans[0]), 'the machine and the split are asked for in the address', w.totals); folds--; scans--; }
   const bad = []; for (const q of ['', 'tomorrow', 'today,1-2', Array.from({ length: 9 }, () => 'today').join(','), 'today']) bad.push((await ask({ names: q })).code); ok(J(bad) === J([400, 400, 400, 400, 200]) && folds === 2, 'a wrong ask is refused and folds nothing', bad);
   const said = [], log = console.log; let ahead = 0; const now = performance.now.bind(performance); uh.spansAsync = async (...a) => { ahead += 1500; return spansAsync(...a); }; performance.now = () => now() + ahead;
   console.log = (...a) => { const l = a.join(' '); if (l.startsWith('[usage] the accounts')) said.push(l); else log(...a); }; try { await ask({ names: 'today,week' }); await ask({ names: 'today,week' }); } finally { console.log = log; performance.now = now; }

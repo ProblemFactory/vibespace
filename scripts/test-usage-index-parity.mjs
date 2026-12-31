@@ -36,6 +36,10 @@ function writeLedger(dir) {
     ev({ ts: ts + 40e3, sid: 's-x', model: 'gpt-6-astra', acct: 'api-beta', atype: 'api', aname: 'Beta key', be: 'codex', cwd: '/w/x', i: 100, o: 300, cr: 230000 + j * 9000 });   // codex: no cache-write counts (ABSENT) · prompts across 272 000
   }
   ev({ ts: T(2026, 2, 2, 12, 7), sid: 's-r', model: 'claude-opus-5-5', acct: null, atype: 'host', aname: 'Workstation', host: 'host-ws', cwd: '/r', i: 3, o: 4, cw5: 5, cr: 6 });   // a remote device named only by aname
+  // row B-6631: ANOTHER MACHINE'S OWN SIGN-INS as the ingest writes them (the machine's id in `acct`): two programs there, two sign-ins; and ONE third party's key that two programs use
+  ev({ ts: T(2026, 2, 2, 12, 21), sid: 's-h1', model: 'claude-opus-5-5', acct: 'host-two', atype: 'host', aname: 'Laptop', host: 'host-two', cwd: '/h', i: 30, o: 40, cw5: 0, cr: 60 });
+  ev({ ts: T(2026, 2, 2, 12, 22), sid: 's-h2', model: 'gpt-6-astra', be: 'codex', acct: 'host-two', atype: 'host', aname: 'Laptop', host: 'host-two', cwd: '/h', i: 70, o: 80, cr: 90 });
+  ev({ ts: T(2026, 2, 2, 12, 23), sid: 's-k1', model: 'claude-sonnet-5', acct: 'api-beta', atype: 'api', aname: 'Beta key', cwd: '/k', i: 11, o: 12, cw5: 0, cr: 13 });
   ev({ ts: T(2026, 2, 3, 9, 1), sid: 's-n', acct: 'sub-alice', atype: 'subscription', aname: 'Alice', cwd: '/w/n', i: 1, o: 2, cw5: 3, cr: 4 });   // a row with NO model
   ev({ ts: T(2026, 2, 4, 10, 2), sid: 's-p', model: 'claude-fable-5-1', acct: 'sub-alice', pool: 'pool-team', atype: 'subscription', aname: 'Alice', cwd: '/w/p', i: 7, o: 8, cw5: 9, cr: 10 });   // a pool row
   ev({ ts: T(2026, 2, 4, 10, 3), sid: 's-p', model: 'claude-fable-5-1', acct: 'sub-alice', pool: 'pool-team', atype: 'subscription', aname: 'Alice renamed', cwd: '/w/p', i: 7, o: 8, cr: 10 });   // a later aname (the label stays the earliest) + an absent cw5
@@ -59,7 +63,7 @@ const labels = (ans) => {
   return out;
 };
 const sameLabels = (a, b) => { const A = labels(a), B = labels(b), d = []; for (const k of new Set([...Object.keys(A), ...Object.keys(B)])) if (JSON.stringify(A[k]) !== JSON.stringify(B[k])) d.push([k, A[k], B[k]]); return d; };
-const PIVOTS = [['day', 'account'], ['day', 'model'], ['session', 'origin'], ['project', 'origin'], ['hour', 'account'], ['weekday', 'model'], ['day', 'pool'], ['account', 'host']];
+const PIVOTS = [['day', 'account'], ['day', 'model'], ['session', 'origin'], ['project', 'origin'], ['hour', 'account'], ['weekday', 'model'], ['day', 'pool'], ['account', 'host'], ['backend', 'account']];
 async function zoneLegs(zone) {
   if (zone) process.env.TZ = zone;
   const dir = scratchDir('uidx-cells-' + (zone || 'gate').toLowerCase().replace(/[^a-z0-9]+/g, '-'));
@@ -76,6 +80,7 @@ async function zoneLegs(zone) {
     'backend codex': { backend: 'codex' },
     'the deleted account only': { accounts: new Set(['sub-gone']) },
     'the remote device': { hostFilter: 'host-ws' },
+    'one of two programs of a machine': { accounts: new Set(['host-two.codex']), pivots: PIVOTS },
   };
   for (const [name, q0] of Object.entries(QUERIES)) {
     const q = { ...q0, zone: zone || Intl.DateTimeFormat().resolvedOptions().timeZone };   // row B-6631 unit 4: the zone is asked for by name (what each day holds by the calendar: test-usage-days)
@@ -91,6 +96,18 @@ async function zoneLegs(zone) {
 const gate = await zoneLegs(null);
 await zoneLegs('Asia/Kathmandu');
 { process.env.TZ = 'America/Los_Angeles'; const dst = await zoneLegs('America/Los_Angeles'); const q = { from: T(2026, 3, 8, 8), to: T(2026, 3, 9, 8) - 1, pivots: [['hour', 'account']], zone: 'America/Los_Angeles' }; const a = dst.uh.aggregate(q), b = await dst.uh.aggregateCells(q); ok(M.compareAggregates(a, b).same, '[America/Los_Angeles] the DST day (2026-03-08): the local hours equal the row fold'); }
+// ── row B-6631: WHAT EACH PROGRAM USED OF EACH ACCOUNT. A key that two programs use is split by the cross; two programs' own sign-ins on ONE paired machine are two rows of the ledger, told from
+// what the rows have always held (`be`), Claude Code's under the machine's id as before
+{
+  const split = async (uh) => { const a = await uh.aggregateCells({ pivots: [['backend', 'account']] }), x = Object.fromEntries((a.pivots['backend:account'] || []).map((r) => [r.key, r.cells])); return { a, x, names: Object.fromEntries(a.groups.account.filter((r) => r.type === 'host').map((r) => [r.key, [r.name, r.be, r.requests]])) }; };
+  const { a, x, names } = await split(gate.uh), beta = a.groups.account.find((r) => r.key === 'api-beta');
+  ok(x.claude['api-beta'].requests === 1 && x.codex['api-beta'].requests === beta.requests - 1 && x.claude['api-beta'].input === 11 && a.groups.backend.map((r) => r.key).sort().join() === 'claude,codex', 'one key of two programs: what each of them used of it, and each program by itself', [x.claude['api-beta'], x.codex['api-beta'], beta]);
+  ok(JSON.stringify([names['host-two'], names['host-two.codex']]) === JSON.stringify([['Laptop', 'claude', 1], ['Laptop (Codex)', 'codex', 1]]), 'two programs\' own sign-ins on one machine: two rows, each by its name', names);
+  const CAPS = fs.readFileSync(path.join(REPO, 'src/backend-caps.js'), 'utf8'), HIST = fs.readFileSync(path.join(REPO, 'src/usage-history.js'), 'utf8'), MC = mutantCopies('uidx-own-key', REPO);
+  const caps = MC.write('src/backend-caps.js', anchored(CAPS, 'return ev.atype === \'host\' && globalUsageKeyOf(ev.be) !== \'__global__\' ? `${ev.acct}.${ev.be}` : ev.acct;', 'return ev.acct;', 'one key for a machine'), 'one-key');
+  const { UsageHistory: One } = MC.load('src/usage-history.js', anchored(HIST, "require('./backend-caps.js'); // PURE: whose row", `require(${JSON.stringify(caps)}); // PURE: whose row`, 'the copy with one key'), 'one-key'), one = new One({ dataDir: gate.dir, homeDir: gate.dir, resolveAccount: () => null });
+  one._loadEvents(); const red = await split(one); ok(!red.names['host-two.codex'] && red.names['host-two'][2] === 2, 'CONTROL: one key for the whole machine, and the two programs\' money is one sum', red.names);
+}
 // ── LAW 3: a changed rate reads NO shard byte; a new threshold inside one cell reads only that slot
 {
   const { uh, dir } = gate;

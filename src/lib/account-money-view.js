@@ -9,7 +9,8 @@ import { escHtml, fetchJson } from './utils.js';
 import { billingRow } from './agent-meta.js';
 import { UI_ICONS } from './icons.js';
 import { canServe } from './account-lines.js';
-import { addRows, dayGone, dayWords, daysOf, figure, ledgerKeys, money, moneyFacts, moneyOf, readMoney, rowFigures, splitOf, sumSplit } from './account-money.js';
+import { addRows, dayGone, dayWords, daysOf, figure, ledgerKeys, money, moneyFacts, moneyOf, readMoney, rowFigures, spansOf, spansUrl, splitOf, sumSplit } from './account-money.js';
+import { ledgerKeyOf } from '../backend-caps.js';   // PURE: whose row of the ledger is what
 
 const KEEP_MS = 60e3;
 const accountsOf = (app) => ((app._accounts || {}).accounts) || [];
@@ -31,14 +32,14 @@ export function askMoney(app, { byItself = false, press = false, alive = () => t
   return m.busy;
 }
 
-/** …and with each count of the money, by one machine or by all (`machine`: null = all, '' = the one VibeSpace runs on): the days of fourteen days, and what each program used of each account in seven days and today.
- *  An answer that lacks one of them leaves its bars, or its figure, out */
+/** …and with each count of the money, by one machine or by all (`machine`: null = all, '' = the one VibeSpace runs on): the days of fourteen days, and the four spans once more, only what ran there and with what each program used of each account.
+ *  An answer that lacks one of them leaves its bars, or its figures, out */
 const machineKey = (machine) => (machine === null ? 'all' : machine || 'local');
 export function askDays(app, { machine = null, alive = () => true, draw = () => { }, ask = fetchJson } = {}) {
   const st = (app._acctMoney || {}).st, all = app._acctDays || (app._acctDays = {}), k = machineKey(machine), d = all[k] || {}; if (!st || !st.clock || !st.got.before || !st.got.today || d.of === st.at || d.busy === st.at) return;
   all[k] = { ...d, busy: st.at };
-  const of = (from, cross) => ask(`/api/usage-stats?from=${from}&to=${st.got.today.to}&pivot=${cross}${machine === null ? '' : `&host=${encodeURIComponent(k)}`}&early=1`).catch(() => null);
-  Promise.all([of(st.got.before.from, 'day:account'), of(st.got.week.from, 'backend:account'), of(st.got.today.from, 'backend:account')]).then(([days, week, today]) => { if (!alive()) return; all[k] = { of: st.at, days: daysOf(days, st.clock.today.day), week: splitOf(week), today: splitOf(today) }; draw(); });
+  const host = machine === null ? null : k, of = (url) => ask(url + '&early=1').catch(() => null);
+  Promise.all([of(`/api/usage-stats?from=${st.got.before.from}&to=${st.got.today.to}&pivot=day:account${host ? `&host=${encodeURIComponent(host)}` : ''}`), of(spansUrl({ host, split: true }))]).then(([days, a]) => { if (!alive()) return; const four = spansOf(a); all[k] = { of: st.at, days: daysOf(days, st.clock.today.day), ...(four || {}), week: four && splitOf(four.got.week), today: four && splitOf(four.got.today) }; draw(); });
 }
 
 /** days as bars: the last one is today, `pale` of them stand before the seven that are summed up; a day without use is a thin line, so a row always shows its seven */
@@ -46,7 +47,8 @@ const barsHtml = (values, days, top, pale = 0) => values.map((v, i) => `<i${i < 
 /** what a person reads of the money: the facts, and what is said where there are none */
 function moneyNow(app, now) {
   const st = (app._acctMoney || {}).st, all = accountsOf(app); if (!st) return { f: null, said: (app._acctMoney || {}).busy ? t('Reading what was used…') : '' };
-  return { st, f: moneyFacts(st, { now, own: ownOf(app), keys: [...new Map(all.filter((a) => a && a.type !== 'subscription' && !a.pooled).map((a) => [a.id, a])).values()] }),
+  const o = { now, own: ownOf(app), keys: [...new Map(all.filter((a) => a && a.type !== 'subscription' && !a.pooled).map((a) => [a.id, a])).values()] };
+  return { st, f: moneyFacts(st, o), at: (d) => (d && d.got ? moneyFacts({ ...st, clock: d.clock, got: d.got }, o) : null),   // (`at`: the same facts of one machine alone)
     said: st.loading ? t('The records of what was used are still being loaded. The figures come by themselves.') : st.failed ? t('What was used could not be read: {why}', { why: st.failed }) : '' };
 }
 const OPENS = 'data-opens type="button" tabindex="-1"';   // (each sum is a press of its own for a finger, which else lands on the nearest one; for the keys the arrow is the one stop)
@@ -56,18 +58,18 @@ const about = (usd) => (/^\$(?!0$)/.test(usd || '') ? '≈' + usd : usd || '');
 /** THE STRIP over the cards, '' where there is nothing to tell. `lines`: the facts of the subscriptions on this page · `crown`, `key`: the icons of a subscription and of a key · `asks`: how many lines the first figure leads to, `out` of them those that cannot serve now: then it is a press that goes to them, one after the other (`data-need`).
  *  «≈» before the seven days: an estimate at list prices, no bill (the sign that an estimate has in the rings); what the keys were billed is exact, and stands in brackets behind the sum that it is a part of */
 export function headHtml(app, lines, { now = Date.now(), machine = null, crown = '', key = '', name = '', away = false, asks = 0, out = 0 } = {}) {
-  const { st, f, said } = moneyNow(app, now), n = lines.length, by = (s) => lines.filter((l) => l.state === s).length, full = by('full'), gone = by('signin'), none = by('unread'), ok = lines.filter(canServe).length, blind = lines.filter((l) => l.state === 'unread' && canServe(l)).length, d = (app._acctDays || {})[machineKey(machine)], parts = [], where = name ? `${name} · ` : '';
+  const { st, f, said, at } = moneyNow(app, now), n = lines.length, by = (s) => lines.filter((l) => l.state === s).length, full = by('full'), gone = by('signin'), none = by('unread'), ok = lines.filter(canServe).length, blind = lines.filter((l) => l.state === 'unread' && canServe(l)).length, d = (app._acctDays || {})[machineKey(machine)], parts = [], where = name ? `${name} · ` : '';
   const ran = lines.filter((l) => l.state === 'signin' && l.code === 'lapsed').length;   // (a subscription that has run out is no sign-in that is over)
   if (n) parts.push(fig(asks ? 'is-subs is-press' : 'is-subs', where + [blind ? t('{ok} of {n} subscriptions can serve now, {none} of them not read yet', { ok, n, none: blind }) : t('{ok} of {n} subscriptions can serve now', { ok, n }), full ? t('{n} used up', { n: full }) : '', gone - ran ? t('{n} to sign in', { n: gone - ran }) : '', ran ? t('{n} not active', { n: ran }) : '', none - blind ? t('{n} of doubtful usage', { n: none - blind }) : '', !asks ? '' : !out ? t('a press shows the next of these lines ({n})', { n: asks }) : asks > out ? t('a press goes from one to the next: the {n} that cannot, then the {m} that wait for you', { n: out, m: asks - out }) : t('a press goes from one to the next of the {n} that cannot', { n: out })].filter(Boolean).join(' · '), `${crown}<b>${ok}</b><small>/${n}</small>`, asks ? 'data-need type="button"' : ''));
-  const sum = machine === null ? null : d && d.week ? { week: figure(sumSplit(d.week, Object.values(d.week).flatMap((c) => Object.keys(c)).filter((k, i, x) => x.indexOf(k) === i)), st.got.week), today: figure(sumSplit(d.today, Object.values(d.today || {}).flatMap((c) => Object.keys(c)).filter((k, i, x) => x.indexOf(k) === i)), st.got.today) } : { week: '', today: '' };
+  const sum = machine === null ? null : d && d.got ? { week: figure(d.got.week.totals, d.got.week), today: figure(d.got.today.totals, d.got.today) } : { week: '', today: '' }, here = machine === null ? f : at(d);
   if (f && !f.empty && (!sum || (sum.week && !(away && sum.week === '$0')))) {   // (nothing is known of a machine that does not answer and of which nothing was counted: no «$0»)
     const est = t('an estimate at list prices, not a bill'), when = f.notes.slice(f.lacks).join(' ');
-    parts.push(fig('is-week', where + [f.day ? t('7 days until {day}', { day: f.day }) : t('Last 7 days'), sum ? '' : f.week.than, est, when].filter(Boolean).join(' · '), `<i>${escHtml(t('7 days'))}</i><b>${escHtml(about(sum ? sum.week : f.week.usd))}</b>`, OPENS));
+    parts.push(fig('is-week', where + [f.day ? t('7 days until {day}', { day: f.day }) : t('Last 7 days'), here && here.week.than, est, when].filter(Boolean).join(' · '), `<i>${escHtml(t('7 days'))}</i><b>${escHtml(about(sum ? sum.week : f.week.usd))}</b>`, OPENS));
     // WHAT KEYS WERE BILLED in the same seven days, a part of the sum before it, right behind it and with the icon that a key has in the rows. THE COIN is another thing: what an account spends past its plan, in its own row, for its vendor's month
-    const ids = accountsOf(app).filter((a) => a && a.type !== 'subscription' && !a.pooled).map((a) => a.id), keys = machine === null ? f.billed : d && d.week ? ((k) => (k.requests ? { cost: k.cost, n: ids.filter((id) => sumSplit(d.week, [id]).requests).length } : null))(sumSplit(d.week, [...new Set(ids)])) : null;
+    const keys = here && here.billed;
     if (keys && keys.cost > 0) parts.push(fig('is-paid', where + t('of it {n} keys, paid by use: {usd}', { n: keys.n, usd: money(keys.cost) }), `<i>(</i>${key}<b>${escHtml(money(keys.cost))}</b><i>)</i>`, OPENS));
     if (d && d.days) parts.push(`<span class="acct-days is-big">${barsHtml(d.days.all, d.days.days, Math.max(1, ...d.days.all), 7)}</span>`);
-    parts.push(fig('is-today', where + [sum ? '' : f.today.than, est].filter(Boolean).join(' · '), `<i>${escHtml(f.day || t('Today'))}</i><b>${escHtml(sum ? sum.today : f.today.usd)}</b>`, OPENS));
+    parts.push(fig('is-today', where + [here && here.today.than, est].filter(Boolean).join(' · '), `<i>${escHtml(f.day || t('Today'))}</i><b>${escHtml(sum ? sum.today : f.today.usd)}</b>`, OPENS));
   }
   const lacks = [said, ...(f ? f.notes.slice(0, f.lacks) : [])].filter(Boolean).join(' '); if (lacks) parts.push(fig('is-lack', lacks, UI_ICONS.alert));
   const heard = parts.filter((p) => /^<(span|button) class="fig/.test(p)).map((p) => (/fig is-(week|today)/.test(p) ? p.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() : p.match(/ title="([^"]*)"/)[1].split(' · ')[name ? 1 : 0])).join('; ');   // (what a reader hears of the strip: its figures, then where the press goes)
@@ -80,19 +82,21 @@ const put = (el, html) => { if (el && el.__html !== html) { el.__html = html; el
 export function drawMoney(box, app, { now = Date.now(), rows = [], cards = [], lines = [], machine = null, crown = '', key: keyIcon = '', at: place = '', away = false, asks = 0, out = 0 } = {}) {
   const html = headHtml(app, lines, { now, machine, crown, key: keyIcon, name: place, away, asks, out }); box.hidden = !html; put(box, html);
   const st = (app._acctMoney || {}).st, d = (app._acctDays || {})[machineKey(machine)] || {}, byId = new Map(accountsOf(app).map((a) => [a.id, a])), own = ownOf(app);
+  /** the ledger's key of what a program ran on another machine's own sign-in */
+  const thereOf = (m, program) => ledgerKeyOf({ acct: m, atype: 'host', be: program });
   /** whose keys of the ledger a row is */
-  const keysOf = (row) => { const m = row.dataset.machine, k = row.closest('.prog-card')?.dataset.program, its = billingRow(k).globalUsageKey || '__global__'; return m === undefined ? ledgerKeys(row.dataset.id || row.dataset.provider, machine === null || machine === '' ? own : {}) : m ? [m] : { __global__: own.claudeIs, __global_codex__: own.codexIs }[its] ? [] : [its]; };
+  const keysOf = (row) => { const m = row.dataset.machine, k = row.closest('.prog-card')?.dataset.program, its = billingRow(k).globalUsageKey || '__global__'; return m === undefined ? ledgerKeys(row.dataset.id || row.dataset.provider, machine === null || machine === '' ? own : {}) : m ? [thereOf(m, k)] : { __global__: own.claudeIs, __global_codex__: own.codexIs }[its] ? [] : [its]; };
   const used = (row) => {
     if (row.__facts && row.__facts.own && (!row.__facts.own.in || row.__facts.own.same)) return null;   // (nobody signed in there · the figures stand on the row of the account that it is)
     const id = row.dataset.id || row.dataset.provider, key = row.closest('.prog-card')?.dataset.program || null; if (!st || !st.got.today || (key && !billingRow(key).usage)) return null;
     if (row.dataset.pooled) return machine ? null : moneyOf(st.got, id, { pooled: true });
-    if (machine === null && row.dataset.machine === undefined) {   // …and what ran on it as the sign-in of another machine, where the ledger can tell the programs of that machine apart
-      const m = moneyOf(st.got, id, own), there = ((row.__facts && row.__facts.ownOn) || []).filter(Boolean); return m && there.length && d.week && d.today ? { week: addRows([m.week, sumSplit(d.week, there, key)]), today: addRows([m.today, sumSplit(d.today, there, key)]) } : m;
+    if (machine === null && row.dataset.machine === undefined) {   // …and what ran on it as the sign-in of another machine
+      const m = moneyOf(st.got, id, own), there = ((row.__facts && row.__facts.ownOn) || []).filter(Boolean).map((x) => thereOf(x, key)); return m && there.length && d.week && d.today ? { week: addRows([m.week, sumSplit(d.week, there, key)]), today: addRows([m.today, sumSplit(d.today, there, key)]) } : m;
     }
-    const ks = [...keysOf(row), ...((row.__facts && row.__facts.ownOn) || []).filter((x) => x && (machine === null || x === machine))]; return ks.length && d.week && d.today ? { week: sumSplit(d.week, ks, key), today: sumSplit(d.today, ks, key) } : null;
+    const ks = [...keysOf(row), ...((row.__facts && row.__facts.ownOn) || []).filter((x) => x && (machine === null || x === machine)).map((x) => thereOf(x, key))]; return ks.length && d.week && d.today ? { week: sumSplit(d.week, ks, key), today: sumSplit(d.today, ks, key) } : null;
   };
   const its = rows.map((row) => ({ row, own: !(row.__facts && row.__facts.own && (!row.__facts.own.in || row.__facts.own.same)), m: used(row), card: row.closest('.prog-card') })), tops = new Map();   // the bars of all accounts of one card share one scale
-  for (const x of its) { const by = (d.days || {}).by || {}, got = !x.own || x.row.dataset.pooled || (x.row.dataset.machine && its.filter((y) => y.row.dataset.machine === x.row.dataset.machine && y.m && y.m.week.requests).length > 1) ? [] : keysOf(x.row).map((k) => by[k]).filter(Boolean); x.days = got.length ? got.reduce((s, y) => s.map((n, i) => n + y[i + 7]), new Array(7).fill(0)) : null; if (x.days) tops.set(x.card, Math.max(tops.get(x.card) || 0, ...x.days)); }   // (two programs of one machine's own sign-ins share a key of the ledger: their days cannot be told apart)
+  for (const x of its) { const by = (d.days || {}).by || {}, got = !x.own || x.row.dataset.pooled ? [] : [...keysOf(x.row), ...((x.row.__facts && x.row.__facts.ownOn) || []).filter((m) => m && (machine === null || m === machine)).map((m) => thereOf(m, x.card.dataset.program))].map((k) => by[k]).filter(Boolean); x.days = got.length ? got.reduce((s, y) => s.map((n, i) => n + y[i + 7]), new Array(7).fill(0)) : null; if (x.days) tops.set(x.card, Math.max(tops.get(x.card) || 0, ...x.days)); }
   for (const { row, m, card, days } of its) {
     const at = row.querySelector('.acct-money-cell'), bars = row.querySelector('.acct-days'); if (!at) continue;
     const v = m && m.week.requests ? rowFigures(m, st, now) : null, pool = !!row.dataset.pooled; row.__money = !v ? '' : pool ? t('through this pool: {usd}', { usd: v.title }) : v.title;   // (a row that used nothing has no figure)

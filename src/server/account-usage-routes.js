@@ -340,7 +340,8 @@ app.get('/api/usage-stats', async (req, res) => {
 // SEVERAL SPANS IN ONE ASK (row B-6631, 主开发 r19538): what each account used today and in seven days, each beside a span of the same length (Manage agents). As four asks of the route above it was
 // four waits for the walk, four folds and every group sent four times. THE PAGE NAMES THEM (r19523: it computes neither a midnight nor «yesterday until now»): names=today,yesterday,week,week-before
 // (src/zone-days.js spanOf, by the instance's own zone). Each ends with the quarter-hour that runs, so that the cells answer it and no old row is read for an edge · early=1 as above: what the
-// hub holds now, and what it leaves out is said · the answer: { spans: [{ name, from, to, totals, range, groups: { account, pool } }], clock: { zone, words, now, today: { day, from, until } }, since?: when the ledger begins,
+// hub holds now, and what it leaves out is said · host=<'local' | a paired machine's id>: only what ran there · split=1: and what each program used of each account, as the cross `backend:account` of the
+// route above · the answer: { spans: [{ name, from, to, totals, range, groups: { account, pool }, pivots? }], clock: { zone, words, now, today: { day, from, until } }, since?: when the ledger begins,
 // early?, walk?, partial?, asOf?, ingestPaused?, ingestWaiting?, prices? }
 const spansSlow = { at: 0, held: 0 };   // the journal's line: once a minute at most, with how many it held back
 app.get('/api/usage-stats/spans', async (req, res) => {
@@ -353,7 +354,7 @@ app.get('/api/usage-stats/spans', async (req, res) => {
     else walking = !!(await usageHistory.figuresSettled())?.walking;
     const told = usageHistory.walkTold(walking, 0), waited = performance.now() - t0, ac = new AbortController(); req.on?.('close', () => { if (!res.writableEnded) ac.abort(); });
     let got;
-    try { got = await usageHistory.spansAsync(spans, { early, signal: ac.signal, note: told }); } catch (e) {
+    try { got = await usageHistory.spansAsync(spans, { early, host: req.query.host ? String(req.query.host) : null, split: req.query.split === '1', signal: ac.signal, note: told }); } catch (e) {
       if (e && e.code === 'LOADING') return res.status(503).json({ error: String(e.message || e), code: 'LOADING', nextTryAt: Number.isFinite(e.nextTryAt) ? e.nextTryAt : null, running: !!e.running });
       return res.status(e && e.code === 'BUSY' ? 429 : 503).json({ error: 'usage summary failed — ' + ((e && e.message) || e), code: (e && e.code) || null });
     }

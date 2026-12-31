@@ -656,7 +656,7 @@ function renderPricingEditor(state, rerender, reload) {
   // Accounts from the UNFILTERED union — the editor must list every account,
   // not just whatever the currently-active backend/account filter left visible
   // (a codex-filtered dashboard used to shrink this to one row).
-  const accounts = (state.acctOptions || (state.data?.groups?.account) || []).filter(a => a.key !== '__global__' && a.key !== '__global_codex__');
+  const accounts = (state.acctOptions || (state.data?.groups?.account) || []).filter(a => a.key !== '__global__' && a.key !== '__global_codex__' && !(a.type === 'host' && a.key.includes('.')));   // (a paired machine is ONE row here, whichever of its programs ran: a price is looked up by the machine's id)
   const TIERS = Object.keys(pricing.tiers || {}).filter(k => k !== '_default');
   const FIELDS = [['input', t('Input')], ['output', t('Output')], ['cacheWrite5m', t('Cache write 5m')], ['cacheWrite1h', t('Cache write 1h')], ['cacheRead', t('Cache read')]];
   const edited = { tiers: {}, accounts: {} };

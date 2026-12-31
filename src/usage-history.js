@@ -19,7 +19,7 @@ const path = require('path');
 const { renameSynced, renameSyncedAsync } = require('./fd-close.js');   // B-574d «usage-ledger-repairs» (lane nl-migrations): the one synced replace
 const os = require('os');
 const crypto = require('crypto');
-const { globalUsageKeyOf } = require('./backend-caps.js'); // PURE: the machine login's ledger key per harness
+const { ledgerKeyOf } = require('./backend-caps.js'); // PURE: whose row of the ledger an event is (an account, or a program's own sign-in on one machine)
 const { maskDefaultKeyName } = require('./key-names.js'); // PURE (B-ba7d): a stored name in the old default «API key …<tail>» shape → «API key»
 const { runUsageWalk } = require('./usage-walker.js');
 const { timedSync } = require('./timed-sync.js'); // PURE: the store-write clock (design 011 lane 1, store-timing)
@@ -46,6 +46,8 @@ const { isThirdPartyAccount } = require('./provider-ids.js'); // PURE (B-d578 P1
 // (B-360d unit 1: the cells must give the row fold's labels; test-architecture §78 counts the harness branches)
 const billingKeyOf = (x) => (isThirdPartyAccount(x.acct) ? 'provider' /* B-d578 P1-b: a provider's record — its own billing row, whatever the row stored */ : x.atype === 'api' ? 'api-key' : x.atype === 'subscription' ? 'subscription' : x.atype === 'codex-subscription' ? 'chatgpt' : x.atype === 'host' ? 'remote-host' : (x.acct ? 'unknown-account' : (x.be === 'codex' ? 'codex-cli-login' : 'cli-global-login')));
 const loginNameOf = (x) => (x.be === 'codex' ? 'Codex CLI login' : 'Claude CLI login');
+// (two programs' own sign-ins on one paired machine are two rows of the ledger, row B-6631: the second one's name says the program)
+const ownThere = (x, name) => (ledgerKeyOf(x) === x.acct ? name : `${name} (${x.be[0].toUpperCase()}${x.be.slice(1)})`);
 const CELLS_MAX_BYTES = 160 * 1048576, REMOTE_ID_BYTES = 72, REMOTE_IDS_MAX_BYTES = 360 * 1048576;   // B-360d unit 1 (law 11): the census ceilings of the cells and the remote id sets
 const CELL_UNPRICED = Object.freeze({ unpriced: true });
 const ATTRIB_AGAIN_MS = 5000;    // the attribution log after a read that failed: asked again at the first ask this much later
@@ -377,7 +379,7 @@ function _logArrival(c, ev) {
   L.ts[j] = ev.ts || 0;
   const t = [ev.i, ev.o, ev.cw5, ev.cw1, ev.cr];
   for (let k = 0; k < 5; k++) L.tok[k][j] = t[k] === undefined ? NaN : t[k] === null ? 0 : t[k]; // an absent count prices as NaN, a null as 0 — as the walk's row does
-  L.key[j] = id('key', ev.acct || globalUsageKeyOf(ev.be)); L.acct[j] = id('acct', ev.acct === undefined ? undefined : ev.acct); L.be[j] = id('be', ev.be); L.model[j] = id('model', ev.model);
+  L.key[j] = id('key', ledgerKeyOf(ev)); L.acct[j] = id('acct', ev.acct === undefined ? undefined : ev.acct); L.be[j] = id('be', ev.be); L.model[j] = id('model', ev.model);
   L.seq++;
 }
 
@@ -3010,7 +3012,8 @@ class UsageHistory {
     // answer for a transcript that is gone, and a remote scanner too old to
     // stamp it). It is a FIRST-CLASS dimension, so `session:origin` is an
     // ordinary pivot and the Usage window's session table is a pivot read.
-    const dims = { day: {}, model: {}, account: {}, billing: {}, project: {}, mode: {}, host: {}, hour: {}, weekday: {}, session: {}, pool: {}, origin: {} };
+    // `backend` (row B-6631) = the program that made the request: `backend:account` tells what each of two programs used of ONE key.
+    const dims = { day: {}, model: {}, backend: {}, account: {}, billing: {}, project: {}, mode: {}, host: {}, hour: {}, weekday: {}, session: {}, pool: {}, origin: {} };
     const dimMeta = {}; // dim → key → {name,type,...} extra labels
     // pivots = [[dimA, dimB], …] — 2-D crosses for the dashboard's split-series
     // panels (e.g. day×account = per-account daily token stacks). Cells carry
@@ -3028,7 +3031,7 @@ class UsageHistory {
       // The two CLIs' machine logins are DIFFERENT identities — separate buckets
       // ('__global__' = claude, '__global_codex__' = codex), else the account
       // dimension/filter conflates them.
-      const acctKey = ev.acct || globalUsageKeyOf(ev.be);
+      const acctKey = ledgerKeyOf(ev);
       // accounts = Set of bucket keys (account ids / globals); the UI can pass
       // several at once (e.g. a named sub + its global when the machine login
       // IS that account) — the whole dashboard then shows one account.
@@ -3045,6 +3048,7 @@ class UsageHistory {
       const keyOf = {
         day: d.day,
         model: ev.model || 'unknown',
+        backend: ev.be || 'claude',
         account: acctKey,
         // billing = the coarse category, so subscription $ and API $ never merge
         billing: billingKeyOf(ev),
@@ -3081,7 +3085,7 @@ class UsageHistory {
       if (!dimMeta.account[acctKey]) {
         const live = ev.acct ? this._resolveAccount(ev.acct) : null;
         dimMeta.account[acctKey] = {
-          name: ev.acct ? maskDefaultKeyName(live?.name || ev.aname || ev.acct) : loginNameOf(ev),   // B-ba7d: an event stored under the old default name «API key …<tail>» never answers it
+          name: ev.acct ? ownThere(ev, maskDefaultKeyName(live?.name || ev.aname || ev.acct)) : loginNameOf(ev),   // B-ba7d: an event stored under the old default name «API key …<tail>» never answers it
           type: thirdParty ? 'provider' : ev.atype || (ev.acct ? 'unknown' : 'global'),
           be: ev.be || 'claude',
           tail: null,   // B-ba7d: no key tail in a usage row (the page lays the person's read on)
@@ -3137,6 +3141,17 @@ class UsageHistory {
         .sort(SEQ_SORT[dim] || ((a, b) => (Math.abs(b.cost - a.cost) <= 1e-9 * Math.max(1, Math.abs(a.cost), Math.abs(b.cost)) ? 0 : b.cost - a.cost) || b.totalTokens - a.totalTokens || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)));   // costs equal to 1e-9 tie (B-360d unit 1: the cells and the rows sum in another order), then tokens, then the key — one order for both folds
     }
     const series = groupOut.day.slice().sort((a, b) => a.key < b.key ? -1 : 1);
+    const pivotOut = this._pivotsOut({ pivotPairs, pivotAcc });
+    return {
+      totals: this._finalize(totals),
+      range: { from: firstTs, to: lastTs },
+      pricing: this._pricing,
+      series,
+      groups: groupOut,
+      ...(pivotPairs.length ? { pivots: pivotOut } : {}),
+    };
+  }
+  _pivotsOut({ pivotPairs, pivotAcc }) {
     const pivotOut = {};
     pivotPairs.forEach((pair, i) => {
       pivotOut[pair.join(':')] = Object.entries(pivotAcc[i])
@@ -3146,14 +3161,7 @@ class UsageHistory {
         }))
         .sort((a, b) => (a.key < b.key ? -1 : 1)); // lexicographic; client re-orders seq dims
     });
-    return {
-      totals: this._finalize(totals),
-      range: { from: firstTs, to: lastTs },
-      pricing: this._pricing,
-      series,
-      groups: groupOut,
-      ...(pivotPairs.length ? { pivots: pivotOut } : {}),
-    };
+    return pivotOut;
   }
 
   // ── THE CELLS' FOLD (row B-360d unit 1; the design read w0r2kz4cb, laws 2–4): aggregate()'s answer from the cells — every
@@ -3253,30 +3261,31 @@ class UsageHistory {
   // ── SEVERAL SPANS IN ONE FOLD (row B-6631, 主开发 r19538: Manage agents shows today and seven days, each beside a span of the same length): the cells are walked ONCE, each priced once, into a
   // bucket for every span that holds it. Of the groups the page reads two, the accounts and the pools, so no other is made and none is sent. The same buckets, labels and prices as aggregate()'s:
   // _aggCell and _finalize as they are. Its slices are short: it is asked while a person looks at the page.
-  /** → { spans: [{ from, to, totals, range, groups: { account, pool } }] in the order they were asked, since: when the whole ledger begins (to its quarter-hour; none where the cells are not there), early?, partial?, asOf? }; `fold` (never in the JSON): { cells, rows, rowSlots }, what it had to go
+  /** `host`: only what ran on that machine ('local' | a paired one's id) · `split`: each span says too what each program used of each account (`pivots['backend:account']`, as aggregate() gives it).
+   *  → { spans: [{ from, to, totals, range, groups: { account, pool }, pivots? }] in the order they were asked, since: when the whole ledger, or that machine's part of it, begins (to its quarter-hour; none where the cells are not there), early?, partial?, asOf? }; `fold` (never in the JSON): { cells, rows, rowSlots }, what it had to go
    *  through. Without cells (a boot, a rebuild) each span is asked of the row road, one after the other */
-  async spansAsync(spans, { early = false, signal = null, note = null, sliceMs = 12 } = {}) {
+  async spansAsync(spans, { early = false, host = null, split = false, signal = null, note = null, sliceMs = 12 } = {}) {
     const w = {}; for (let owed = this._readerWait(w); owed; owed = this._readerWait(w)) await owed;   // (as aggregateAsync waits: for a big warm, and for this hub's own rows on their way in)
     this._loadEvents(); if (note) this._noteOwed(note);
-    const slim = (a, s) => ({ from: s.from, to: s.to, totals: a.totals, range: a.range, groups: { account: a.groups.account || [], pool: a.groups.pool || [] } }), rows = () => { const c = this._evCache; return c ? c.events.length + ((c.cold && c.cold.n) || 0) : 0; };
+    const of = { hostFilter: host, pivots: split ? [['backend', 'account']] : null }, slim = (a, s) => ({ from: s.from, to: s.to, totals: a.totals, range: a.range, groups: { account: a.groups.account || [], pool: a.groups.pool || [] }, ...(split ? { pivots: a.pivots } : {}) }), rows = () => { const c = this._evCache; return c ? c.events.length + ((c.cold && c.cold.n) || 0) : 0; };
     for (let tries = 0; tries < 2; tries++) {
       const c = this._evCache; if (!(c && c.cells && !c.booting && !c.pending && !c.stale)) break;
-      try { const got = await this._cellsSpans(c, spans, { early, signal, sliceMs }); return Object.defineProperty({ spans: got.sts.map((st, i) => slim(this._spanEnd(st), spans[i])), since: got.since, ...(got.early ? { early: got.early } : {}) }, 'fold', { value: { cells: got.cells, rows: rows(), rowSlots: got.rowSlots }, enumerable: false }); }
+      try { const got = await this._cellsSpans(c, spans, { early, of, signal, sliceMs }); return Object.defineProperty({ spans: got.sts.map((st, i) => slim(this._spanEnd(st), spans[i])), since: got.since, ...(got.early ? { early: got.early } : {}) }, 'fold', { value: { cells: got.cells, rows: rows(), rowSlots: got.rowSlots }, enumerable: false }); }
       catch (e) { if (!(e && e.code === 'STALE')) throw e; this._loadEvents(); }   // the cache was swapped under it: once more on the new one, then the row road
     }
     const out = { spans: [] };
     for (const s of spans) {
-      const a = await this.aggregateAsync({ from: s.from, to: s.to, ...(early ? { early: true } : {}) }, { signal }); out.spans.push(slim(a, s));
+      const a = await this.aggregateAsync({ from: s.from, to: s.to, ...of, ...(early ? { early: true } : {}) }, { signal }); out.spans.push(slim(a, s));
       if (a.early) out.early = { ...(out.early || {}), ...a.early }; if (a.partial) out.partial = a.partial; if (Number.isFinite(a.asOf)) out.asOf = Math.min(out.asOf || Infinity, a.asOf);
     }
     return Object.defineProperty(out, 'fold', { value: { cells: 0, rows: rows(), rowSlots: 0 }, enumerable: false });
   }
   _spanEnd(st) {
     const group = (dim) => Object.entries(st.dims[dim]).map(([key, b]) => ({ key, ...((st.dimMeta[dim] || {})[key] || {}), ...this._finalize(b) })).sort((a, b) => b.cost - a.cost || b.totalTokens - a.totalTokens || (a.key < b.key ? -1 : 1));
-    return { totals: this._finalize(st.totals), range: { from: st.firstTs, to: st.lastTs }, groups: { account: group('account'), pool: group('pool') } };
+    return { totals: this._finalize(st.totals), range: { from: st.firstTs, to: st.lastTs }, groups: { account: group('account'), pool: group('pool') }, pivots: this._pivotsOut(st) };
   }
-  async _cellsSpans(c, spans, { early, signal, sliceMs }) {
-    const U = c.cells, Q = CELL_SLOT_MS, NKEY = CELL_KEYS.length, n = U.n, spec = this._cellSpec(), rates = new Array(n), byRows = new Set();
+  async _cellsSpans(c, spans, { early, of, signal, sliceMs }) {
+    const U = c.cells, Q = CELL_SLOT_MS, NKEY = CELL_KEYS.length, n = U.n, spec = this._cellSpec(), rates = new Array(n), byRows = new Set(), HOST = CELL_KEYS.indexOf('host');
     const at = spans.map((s) => { if (s.from % Q) byRows.add(Math.floor(s.from / Q)); if ((s.to + 1) % Q) byRows.add(Math.floor(s.to / Q)); return { ...s, lo: Math.floor(s.from / Q), hi: Math.floor(s.to / Q) }; }), lo = Math.min(...at.map((s) => s.lo)), hi = Math.max(...at.map((s) => s.hi));
     let t0 = Date.now(), first = Infinity;   // (`first`: the quarter-hour of the oldest row that has a time)
     const breathe = async () => {
@@ -3285,10 +3294,10 @@ class UsageHistory {
     };
     for (let i = 0; i < n; i++) {
       if ((i & 1023) === 0) await breathe();
-      const slot = U.k[i * NKEY]; if (slot > 0 && slot < first) first = slot; if (slot < lo || slot > hi || byRows.has(slot) || !at.some((s) => slot >= s.lo && slot <= s.hi)) continue;
+      const slot = U.k[i * NKEY]; if (slot > 0 && slot < first && (!of.hostFilter || (U.name(U.k[i * NKEY + HOST]) || 'local') === of.hostFilter)) first = slot; if (slot < lo || slot > hi || byRows.has(slot) || !at.some((s) => slot >= s.lo && slot <= s.hi)) continue;
       const r = this._cellRate(U, i, spec); if (r === null) byRows.add(slot); else rates[i] = r;   // (a slot that straddles a price boundary is folded from its rows, as aggregateCells does)
     }
-    const sts = spans.map(() => { const st = this._aggBegin({}); st.dims = { account: {}, pool: {} }; st.labelTs = new Map(); return st; });
+    const sts = spans.map(() => { const st = this._aggBegin(of); st.dims = { account: {}, pool: {} }; st.labelTs = new Map(); return st; });
     for (let i = 0; i < n; i++) {
       if ((i & 1023) === 0) await breathe();
       const slot = U.k[i * NKEY]; if (rates[i] === undefined || byRows.has(slot)) continue;
@@ -3385,7 +3394,7 @@ class UsageHistory {
   _aggCell(st, cv, rate) {
     const { backend, accounts, hostFilter, dims, dimMeta, pivotPairs, pivotAcc, totals } = st;
     if (backend && cv.be !== backend) return;
-    const acctKey = cv.acct || globalUsageKeyOf(cv.be);
+    const acctKey = ledgerKeyOf(cv);
     if (accounts && !accounts.has(acctKey)) return;
     if (hostFilter && (cv.host || 'local') !== hostFilter) return;
     const unpriced = rate === CELL_UNPRICED;   // B-d578 P1-b: counted apart, as _add counts the row — never $0
@@ -3397,7 +3406,7 @@ class UsageHistory {
     if (st.lastTs == null || cv.last > st.lastTs) st.lastTs = cv.last;
     const d = st.days.at(cv.slot * CELL_SLOT_MS);   // (each zone's distance from UTC is a multiple of the slot: its rows stand on one side of each midnight)
     const keyOf = {
-      day: d.day, model: cv.model || 'unknown', account: acctKey,
+      day: d.day, model: cv.model || 'unknown', backend: cv.be || 'claude', account: acctKey,
       billing: billingKeyOf(cv),
       project: cv.cwd || 'unknown', mode: cv.mode || 'unknown', host: cv.host || 'local', hour: d.hour, weekday: d.weekday,
       session: cv.sid, pool: cv.pool || null, origin: cv.origin || 'unknown',
@@ -3418,7 +3427,7 @@ class UsageHistory {
     if (!dimMeta.account) dimMeta.account = {};
     if (earliest('a\x1f' + acctKey)) {
       const live = cv.acct ? this._resolveAccount(cv.acct) : null;
-      dimMeta.account[acctKey] = { name: cv.acct ? maskDefaultKeyName(live?.name || cv.aname || cv.acct) : loginNameOf(cv), type: isThirdPartyAccount(cv.acct) ? 'provider' : cv.atype || (cv.acct ? 'unknown' : 'global'), be: cv.be || 'claude', tail: null, deleted: cv.acct ? !live : false };
+      dimMeta.account[acctKey] = { name: cv.acct ? ownThere(cv, maskDefaultKeyName(live?.name || cv.aname || cv.acct)) : loginNameOf(cv), type: isThirdPartyAccount(cv.acct) ? 'provider' : cv.atype || (cv.acct ? 'unknown' : 'global'), be: cv.be || 'claude', tail: null, deleted: cv.acct ? !live : false };
     }
     if (!dimMeta.host) dimMeta.host = { local: { name: 'local' } };
     const hostKey = cv.host || 'local';

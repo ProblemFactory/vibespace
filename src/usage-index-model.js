@@ -6,10 +6,10 @@
 // (two answers, every bucket and pivot cell), and priceSpec (a table's dated cuts and long-prompt thresholds — what the cells'
 // price classes are judged against). No SQL, no database, no worker: imports one PURE module.
 
-const { globalUsageKeyOf } = require('./backend-caps.js'); // PURE → PURE: the machine login's ledger key per harness
+const { ledgerKeyOf } = require('./backend-caps.js'); // PURE → PURE: whose row of the ledger an event is
 const { isThirdPartyAccount } = require('./provider-ids.js'); // PURE → PURE (B-d578 P1-b): aggregate's own test for a provider's record
 // The Usage window's dimensions, in usage-history.js aggregate's order.
-const DIMS = ['day', 'model', 'account', 'billing', 'project', 'mode', 'host', 'hour', 'weekday', 'session', 'pool', 'origin'];
+const DIMS = ['day', 'model', 'backend', 'account', 'billing', 'project', 'mode', 'host', 'hour', 'weekday', 'session', 'pool', 'origin'];
 const FIELDS = ['requests', 'sessions', 'input', 'cacheWrite5m', 'cacheWrite1h', 'cacheRead', 'output', 'cost', 'unpricedRequests', 'unpricedTokens'];
 // B-d578 P1-b: the unknown-price part — a bucket carries it only when it has one (absent = 0 on both sides)
 const OPTIONAL_FIELDS = new Set(['unpricedRequests', 'unpricedTokens']);
@@ -43,7 +43,8 @@ function keysOf(r) {
   return {
     day: r.day,
     model: r.model || 'unknown',
-    account: r.acct || globalUsageKeyOf(r.be),
+    backend: r.be || 'claude',
+    account: ledgerKeyOf(r),
     billing: isThirdPartyAccount(r.acct) ? 'provider' : r.atype === 'api' ? 'api-key' : r.atype === 'subscription' ? 'subscription' : r.atype === 'codex-subscription' ? 'chatgpt' : r.atype === 'host' ? 'remote-host' : (r.acct ? 'unknown-account' : (r.be === 'codex' ? 'codex-cli-login' : 'cli-global-login')),
     project: r.cwd || 'unknown',
     mode: r.mode || 'unknown',
