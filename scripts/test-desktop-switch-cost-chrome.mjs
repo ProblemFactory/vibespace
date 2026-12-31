@@ -83,7 +83,7 @@ await (async () => {
   await sleep(2500); red = true; if (!ok(await start({ width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false }), 'the page is up with the older lines')) return;
   // the start of a page with stopped conversations asks whether they shall go on: the person says no, or the question lies over every press
   const no = `(() => { const d = [...document.querySelectorAll('.dialog')].find((x) => /Resume interrupted sessions/.test(x.textContent)); return d ? [...d.querySelectorAll('button')].find((x) => !/Resume all/.test(x.textContent) && x.textContent.trim().length > 1) || null : null; })()`;
-  if (await until(() => ev(`!!${no}`), 8000)) { await still('JS:' + no, { click: 'any' }); if (!ok(await until(async () => !(await ev(`!!document.querySelector('.dialog-overlay')`)), 4000), 'its question about the stopped conversations is answered with no')) return; }
+  if (await until(() => ev(`!!${no}`), 8000)) { await still('JS:' + no, { click: 'any' }); if (!ok(await until(async () => !(await ev(`!!${no}`)), 4000), 'its question about the stopped conversations is answered with no')) return; }
   const was = await measure('older lines, ');
   const forced = (m) => m.trips.map((t) => t.forced.length); ok(was.went && forced(was).every((n, i) => n > forced(now)[i]) && was.pressed.every((n) => n > 0), 'RED: with the older lines each switch forces more, and a press on another window some too', { ...seen(was), now: forced(now), styles: was.styles, pressed: was.pressed });
 })().catch((e) => ok(false, 'the suite threw', String((e && e.stack) || e).slice(0, 900)));

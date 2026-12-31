@@ -1238,11 +1238,17 @@ class WindowManager {
 
   /** The workspace in layout px (F1). Inside one act (oneGo) it is the size read before that act's first write */
   _sizeNow() { return this._go?.size || { width: this.workspace.offsetWidth, height: this.workspace.offsetHeight }; }
+  /** The two ends of what is marked on the page, or null. Looking at it lays the page out as reading a size does, so inside one act it is the look before that act's first write (and what _marksOf made of it since) */
+  _markedNow() {
+    if (this._go) return this._go.marked;
+    const sel = typeof document !== 'undefined' && typeof document.getSelection === 'function' ? document.getSelection() : null;
+    return sel && sel.rangeCount && !sel.isCollapsed ? [sel.anchorNode, sel.anchorOffset, sel.focusNode, sel.focusOffset] : null;
+  }
   /** ONE ACT, ONE LOOK AT THE SIZE, ONE WORD (lane bl-storage, «the page follows the hand»: a switch of desktops). A size read behind a write makes the browser lay the whole page out in the middle of the
    *  click, once for every window that is placed; and each «windows changed» drew the task bar anew. From here till the answer is called the size is the one read now, and that word is said once, there */
   oneGo() {
     if (this._go) return () => { };
-    const go = this._go = { size: this._sizeNow(), told: false };
+    const go = this._go = { size: this._sizeNow(), marked: this._markedNow(), told: false };
     return () => { if (this._go !== go) return; this._go = null; if (go.told) this._notify(); };
   }
   /** The workspace box (layout px) a window's own minimum is capped at; null while the workspace is not laid out. */
@@ -1795,10 +1801,13 @@ class WindowManager {
     const boxed = (n) => !!(n && (n.nodeType === 1 ? n : n.parentElement)?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])'));
     if (shown) {
       w._marksKept = null;
-      if (kept && (!sel.rangeCount || sel.isCollapsed) && !boxed(document.activeElement) && kept[0].isConnected && kept[2].isConnected) try { sel.setBaseAndExtent(...kept); } catch { /* its text is a shorter one now */ }
-    } else if (sel.rangeCount && !sel.isCollapsed && w.content?.contains?.(sel.anchorNode) && w.content.contains(sel.focusNode) && !boxed(sel.anchorNode) && !(w.content.contains(document.activeElement) && boxed(document.activeElement))) {
-      w._marksKept = [sel.anchorNode, sel.anchorOffset, sel.focusNode, sel.focusOffset];
-      sel.removeAllRanges();
+      if (kept && !this._markedNow() && !boxed(document.activeElement) && kept[0].isConnected && kept[2].isConnected) try { sel.setBaseAndExtent(...kept); if (this._go) this._go.marked = kept; } catch { /* its text is a shorter one now */ }
+      return;
+    }
+    const marked = this._markedNow();
+    if (marked && w.content?.contains?.(marked[0]) && w.content.contains(marked[2]) && !boxed(marked[0]) && !(w.content.contains(document.activeElement) && boxed(document.activeElement))) {
+      w._marksKept = marked;
+      sel.removeAllRanges(); if (this._go) this._go.marked = null;
     }
   }
 
