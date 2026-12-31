@@ -1953,7 +1953,8 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     if (d.act === 'open-session') { refuseNoWindow(); return false; }
     if (d.act !== 'split' && d.act !== 'bind') return false;
     // 'split' (the session's window is in THIS group: bindSplit enters the split on the same chain) and 'bind' (beside it, wherever it is) — one call
-    app.wm.bindSplit(sessionWindowFor(app, sessionId), winInfo, { side: 'right', announce: true }); // a user's explicit act ⇒ the 5 s Undo toast (split UX R5); the auto-bind (createWindow({intoChain})) stays silent
+    const beside = sessionWindowFor(app, sessionId); if (app.wm.seated?.(beside)) app.wm._seatOf(beside._tabChain).out(beside, { hand: false });   // (in a team's window there are no halves: the chat stands by itself again, and this beside it)
+    app.wm.bindSplit(beside, winInfo, { side: 'right', announce: true }); // a user's explicit act ⇒ the 5 s Undo toast (split UX R5); the auto-bind (createWindow({intoChain})) stays silent
     renderBind();
     return true;
   }

@@ -1200,7 +1200,7 @@ class LayoutManager {
     // tab in front — read off the desktop, never off this entry (a relay of the desktop re-queues its entries without it)
     const fd = entry.desk || dm?.activeDesktopId || null, front = this._fronts?.get(fd);
     // …A PHONE KEEPS THE TAB IT SHOWS (§6b guard 10): a window of another device that joins its group comes behind it
-    const own = this.app.isMobile && fd === (dm?.activeDesktopId || null) ? String(wm.activeWindowId ?? '') : '', tab = [front, own].find((x) => x && v.chain.tabs.includes(x));
+    const own = this.app.isMobile && fd === (dm?.activeDesktopId || null) ? String(wm.activeWindowId ?? '') : '', seat = wm.windows.get(String(v.chain.tabs[0]))?._seat, tab = [front, own, seat?.keeps?.()].find((x) => x && v.chain.tabs.includes(x));   // (…and a team's window whom this page showed in it)
     const tc = tab ? { ...v.chain, active: v.chain.tabs.indexOf(tab) } : v.chain;
     // a member still grouped locally (a chain the record does not name) leaves it first — never two chains claiming one window
     for (const id of tc.tabs) { const w = wm.windows.get(id); if (w && w._tabChain) wm._detachFromChain(w._tabChain, id); }

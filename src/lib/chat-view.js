@@ -1461,7 +1461,7 @@ class ChatView {
     if (this._stashFact) this._chatInput.setStash(this._stashFact.stash, { turn: this._stashFact.turn });
     if (this._todosOffFact) this._chatInput.setTodosOff(true);   // row B-5e94: put away already, on another page or before a reload
     if (this._resumedFact) this._chatInput.setResumedBy(this._resumedFact);   // piece 7 rule 3: what resumed it, read before the composer existed
-    this._chatInput.setTeam?.(this.app?.sidebar?._teamAtBox?.(this.sessionId) || null);   // row B-5418
+    this.noteTeam();   // row B-5418
 
     // THE CHORD'S KEYBINDING. Per view (its `when` scopes it to this window,
     // and the binding leaves with the view), bound to the window's
@@ -8124,6 +8124,9 @@ class ChatView {
   /** lane S2 (naive study 2 — three answers to "which browser"): the Browser chip prints THE browser fact the
    *  server publishes on `active-sessions` (`browserFact`, src/browser-fact.js) in ITS words — which browser this
    *  conversation uses now, its pin and why they differ. No surface derives its own answer from the raw fields. */
+  /** row B-5418: what the box says of the team it is of, by where its window stands now (./sidebar-team.js _teamAtBox) */
+  holdsPictures() { return (this._chatInput?._attachments?.length || 0) > 0; }   // pictures laid in its box and not sent (./team-talk.js: such a chat is not put away by itself)
+  noteTeam() { this._chatInput?.setTeam?.(this.app?.sidebar?._teamAtBox?.(this.sessionId, this.winInfo) || null); }
   _onActiveSessions(list) {
     const row = Array.isArray(list) ? list.find((s) => s && s.id === this.sessionId) : null;
     if (!row) return;
@@ -8131,7 +8134,7 @@ class ChatView {
     this._stashFact = { stash: row.stash || null, turn: row.turn || null };
     this._chatInput?.setStash?.(this._stashFact.stash, { turn: this._stashFact.turn });
     this._resumedFact = row.resumedBy || null;   // piece 7 rule 3: a delivery resumed it — the line says what and when
-    this._chatInput?.setResumedBy?.(this._resumedFact); this._chatInput?.setTeam?.(this.app?.sidebar?._teamAtBox?.(this.sessionId) || null);   // (row B-5418: of a team, or not any more)
+    this._chatInput?.setResumedBy?.(this._resumedFact); this.noteTeam();   // (row B-5418: of a team, or not any more)
     this._todosOffFact = row.todoOff === true;   // row B-5e94: the open step of the agent's list is not to be drawn
     if (this._chatInput) this._chatInput.setTodosOff?.(this._todosOffFact); else this._updateTodoDisplay();
     this._statusBar?.setPoolFallback?.(row.poolFallback || null);   // (B-d578 r3918) the conversation's own fallback fact: its strip's words and its one press

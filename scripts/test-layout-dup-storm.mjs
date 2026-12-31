@@ -1194,7 +1194,7 @@ const CLOSE_FENCE = {
   'tab-group.js::removeFromTabChain': [1, 'the close itself, chained: THE ONE RETIREMENT of a tab leaving its group'],
   // ── the person's close doors — each through requestClose (r4 N5: the census counts it too; a window in a resume's turn is refused there) ──
   'tab-group.js::makeTab': [1, 'a tab\'s ✕ (requestClose)'],
-  'tab-group.js::requestCloseGroup': [2, 'a group\'s Close, asked first: each member through requestClose'],
+  'tab-group.js::requestCloseGroup': [3, 'a group\'s Close, asked first: each member through requestClose; a seat\'s frame (row B-5418), one window to who closes it: the host alone'],
   'taskbar.js::run': [1, 'the window menu\'s Close (requestClose)'],
   'command-mode.js::run': [1, 'the command «Close window» on the active window (requestClose)'],
   'mobile-nav.js::constructor': [1, 'the phone\'s close of the window on show (requestClose)'],
@@ -1236,7 +1236,7 @@ const CLOSE_FENCE = {
   'task-log.js::onGone': [1, 'a task log whose task is gone'],
   'team-window.js::read': [1, 'row B-5418: the window of a team that the hub does not have (any more)'],
   'team-window.js::draw': [1, 'row B-5418: a team deleted elsewhere: its window'],
-  'team-talk.js::draw': [2, 'row B-5418: …and the window of its talk; and one that a press opened before the rooms were read, for one member that has no room there: that member\'s own chat is opened instead'],
+  'team-talk.js::leave': [1, 'row B-5418: the team\'s window closes, and a chat that was opened in its seat is put away with it; nobody is ended (`_closeEnds`)'],
   // ── not a VibeSpace window: xpra\'s protocol (an X window of a desktop app) ──
   'xpra-client.js::closeMain': [1, 'xpra\'s close packet for an X window'],
   'xpra-client.js::closeFront': [1, 'xpra\'s close packet for an X window'],

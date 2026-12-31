@@ -120,7 +120,7 @@ const tabGroupMethods = {
     for (const [id, w] of this.windows) {
       if (id === sourceWinId) continue;
       if (w._tabChain && w._tabChain.tabs[0] !== w.id) continue; // skip guests
-      if (w._hiddenByDesktop || w.isMinimized) continue;
+      if (w._hiddenByDesktop || w.isMinimized || w._seat) continue;
       if (w.element === hitWinEl) return w;
     }
     return null;
@@ -173,7 +173,7 @@ const tabGroupMethods = {
       ghost.style.left = (e.clientX / uiScale() + 12) + 'px';
       ghost.style.top = (e.clientY / uiScale() + 12) + 'px';
 
-      targetWin = this._detectTabMergeTarget(e.clientX, e.clientY, winInfo.id, [ghost]);
+      targetWin = winInfo._seat ? null : this._detectTabMergeTarget(e.clientX, e.clientY, winInfo.id, [ghost]);
       for (const [, w] of this.windows) {
         w.element.classList.toggle('tab-drop-target', w === targetWin);
       }
@@ -237,6 +237,19 @@ const tabGroupMethods = {
     for (const id of [...((chain && chain.tabs) || []), ...extra]) { const w = this.windows.get(id); if (w) w._chainAt = t; }
   },
 
+  /** A FRAME WITH A PLACE OF ITS OWN FOR ITS GUESTS (the talk with one of a team is that conversation's own window: ./team-talk.js). Its host names an element of its content, `win._seat = { el, shown(id | null), front(), keeps(), leave(win) }`, and the guests are drawn in there, one at a time,
+   *  beside what the host shows always. In every record it is an ordinary group of tabs, so it is saved, told to other pages, moved between desktops and built again as each of them is. Only its drawing is another: no strip, no halves, and nobody comes in by a drag.
+   *  → the seat of this group | null */
+  _seatOf(chain) { const host = chain && this.windows.get(chain.tabs[0]); return (host && host._seat) || null; },
+  /** the window that a person sees `id` in: the frame, where it sits in one (who closes the window in front closes that), else itself → an id */
+  frameOf(id) { const w = this.windows.get(id); return this.seated(w) ? w._tabChain.tabs[0] : id; },
+  /** does this window sit in such a place */
+  seated(win) { return !!(win && win._tabChain && win._tabChain.tabs[0] !== win.id && this._seatOf(win._tabChain)); },
+  /** where a guest's content is drawn */
+  _holdIn(hostWin, guestWin) { (hostWin._seat ? hostWin._seat.el : hostWin.element).appendChild(guestWin.content); },
+  /** …and taken out of */
+  _letGo(hostWin, guestWin) { (hostWin._seat ? hostWin._seat.el : hostWin.element).removeChild(guestWin.content); },
+
   createTabChain(hostWin, guestWin, { show = true } = {}) {
     // `recent` (most recent first) = the default side-by-side partner — LOCAL state: never persisted, never in the sync key
     // `show: false` (lane artifacts-auto-open-quiet — an automatic open): the HOST stays the shown, active tab; the guest pulses
@@ -248,7 +261,7 @@ const tabGroupMethods = {
     if (hostWin._desktopId) guestWin._desktopId = hostWin._desktopId;
     // Host content hidden, guest content visible (guest = newly dragged in = active)
     (show ? hostWin : guestWin).content.classList.add('tab-hidden');
-    hostWin.element.appendChild(guestWin.content);
+    this._holdIn(hostWin, guestWin);
     guestWin.element.style.display = 'none';
     guestWin.gridBounds = hostWin.gridBounds ? { ...hostWin.gridBounds } : null;
     if (show) this.activeWindowId = guestWin.id;
@@ -274,7 +287,7 @@ const tabGroupMethods = {
     insertTab(chain, guestWin.id, where);
     this.witnessChain(chain); // this page's act (verify r5 ②)
     guestWin.content.classList.add('tab-hidden');
-    hostWin.element.appendChild(guestWin.content);
+    this._holdIn(hostWin, guestWin);
     guestWin.element.style.display = 'none';
     guestWin.gridBounds = hostWin.gridBounds ? { ...hostWin.gridBounds } : null;
     this._normalizeChain(chain);
@@ -304,9 +317,10 @@ const tabGroupMethods = {
   _applyChainLayout(chain) {
     if (!chain) return;
     const host = this.windows.get(chain.tabs[0]); if (!host) return;
+    const seat = host._seat || null; if (seat && chain.layout === 'split') { chain.layout = 'tabs'; delete chain.split; }   // (a seat has no halves, whatever a record says)
     this._normalizeChain(chain);
     const split = chain.layout === 'split' ? chain.split : null;
-    const shown = new Set(displayedPanes(chain));
+    const shown = new Set(displayedPanes(chain)); if (seat) shown.add(host.id);
     for (const id of chain.tabs) {
       const w = this.windows.get(id); if (!w) continue;
       const c = w.content;
@@ -334,6 +348,7 @@ const tabGroupMethods = {
       el.style.gridTemplateColumns = '';
     }
     this.syncHiddenViews?.(); // a pane's display just changed (inc-mu6bfv1t-4drq: every hider suspends)
+    seat?.shown(chain.active > 0 ? chain.tabs[chain.active] : null);
   },
 
   /** Strip every split mark off a window that is leaving a chain / a host that is no longer one. */
@@ -457,6 +472,7 @@ const tabGroupMethods = {
   bindSplit(anchorWin, guestWin, { side = 'right', announce = false, focus = 'guest', freeRect = null, unsplitAction = false, unsplitOrder = null, quiet = false } = {}) {
     if (!anchorWin || !guestWin || anchorWin.id === guestWin.id) return null;
     if (anchorWin.type === 'form' || guestWin.type === 'form') return null; // lane dialog-yield: a form is never a pane
+    if (anchorWin._seat || guestWin._seat || this.seated(anchorWin)) return null;   // …nor is a frame with a seat, and in a seat there are no halves
     let snap = null;
     if (announce) {
       // the element that SHOWS a window right now: a chain guest is drawn by its host
@@ -575,7 +591,7 @@ const tabGroupMethods = {
    *  left" put the owner's right tab in the left pane); the focus stays on the
    *  active tab. */
   splitActive(chain, { announce = false } = {}) {
-    if (!chain || chain.layout === 'split' || !Array.isArray(chain.tabs) || chain.tabs.length < 2) return null;
+    if (!chain || chain.layout === 'split' || !Array.isArray(chain.tabs) || chain.tabs.length < 2 || this._seatOf(chain)) return null;
     const anchor = this.windows.get(chain.tabs[chain.active]);
     const guest = this.windows.get(splitPartner(chain, chain.recent));
     if (!anchor || !guest) return null;
@@ -815,6 +831,7 @@ const tabGroupMethods = {
     if (!hostWin) return;
     this._normalizeChain(chain); // the halves read the side lists (a pre-v2 record is repaired by rule — idempotent)
     this._notifyChainChange([...chain.tabs]);
+    if (hostWin._seat) return;   // (what stands in a seat is told by the host's own list: its title bar stays its own)
     // Rebuilding the tab DOM destroys per-tab auth badges — re-apply them
     // after this render instead of waiting for the next identity broadcast.
     queueMicrotask(() => {
@@ -1203,7 +1220,7 @@ const tabGroupMethods = {
     // as it is left (./blur-commit.js) was not left. The caret is let go while its pane still stands; in a pane that stays shown (a split's other side) it stays.
     if (pressed) { const at = document.activeElement; if (at && chain.tabs.some((id) => !displayedPanes(chain).includes(id) && this.windows.get(id)?.content?.contains?.(at))) at.blur(); }
     const prevWin = this.windows.get(prevId);
-    if (prevWin && prevId !== targetId && !displayedPanes(chain).includes(prevId)) prevWin.content.classList.add('tab-hidden'); // a pane that stays shown never flaps hidden (its view would suspend)
+    if (prevWin && !prevWin._seat && prevId !== targetId && !displayedPanes(chain).includes(prevId)) prevWin.content.classList.add('tab-hidden'); // a pane that stays shown never flaps hidden (its view would suspend)
     // the recent tabs (most recent first) = the default side-by-side partner (local, never persisted)
     chain.recent = [targetId, ...(prevId && prevId !== targetId ? [prevId] : []), ...(Array.isArray(chain.recent) ? chain.recent : []).filter((x) => x !== targetId && x !== prevId && chain.tabs.includes(x))].slice(0, 16);
     chain.active = index;
@@ -1583,8 +1600,8 @@ const tabGroupMethods = {
       for (let i = 1; i < chain.tabs.length; i++) {
         const gw = this.windows.get(chain.tabs[i]);
         if (gw && gw.id !== winId) {
-          hostWin.element.removeChild(gw.content);
-          newHost.element.appendChild(gw.content);
+          this._letGo(hostWin, gw);
+          if (gw === newHost) newHost.element.appendChild(gw.content); else this._holdIn(newHost, gw);   // (a team's window that was one tab of an older group: the others come into its seat)
         }
       }
       newHost.element.style.left = hostWin.element.style.left;
@@ -1598,7 +1615,7 @@ const tabGroupMethods = {
       newHost.prevBounds = hostWin.prevBounds;
       promoted = newHost;
     } else if (hostWin && hostWin.element.contains(win.content)) {
-      hostWin.element.removeChild(win.content);
+      this._letGo(hostWin, win);
       win.element.appendChild(win.content);
     }
     // PURE removeTab (split tabs v2): tabs[1] becomes the host when the host
@@ -1713,7 +1730,8 @@ const tabGroupMethods = {
   requestCloseGroup(id) {
     const win = this.windows.get(id);
     if (!win) return Promise.resolve(false);
-    const chain = win._tabChain && Array.isArray(win._tabChain.tabs) ? win._tabChain : null;
+    const chain = win._tabChain && Array.isArray(win._tabChain.tabs) ? win._tabChain : null, seat = chain && this._seatOf(chain);
+    if (seat) { const host = chain.tabs[0]; for (const tid of chain.tabs.slice(1).reverse()) { const w = this.windows.get(tid); if (w) seat.leave(w); } return Promise.resolve(this.requestClose(host, { asked: true })); }   // (a seat's frame is one window to who closes it: whoever sits in it is put away and runs on, so nobody is asked)
     const list = chain ? groupCloseList(chain, (tid) => this.windows.get(tid)?.title, (tid) => this.windows.has(tid)) : { ids: [id], names: [] };
     if (!chain || !closeAsks({ scope: 'group', members: list.ids.length, user: true })) return Promise.resolve(this.requestClose(id));
     const open = _groupCloseAsks.get(chain);
@@ -1751,7 +1769,7 @@ const tabGroupMethods = {
     lastWin._tabChain = null;
     this._notifyChainChange([lastWin.id]);
     this._clearSplitDom(lastWin);
-    lastWin.content.classList.remove('tab-hidden');
+    lastWin.content.classList.remove('tab-hidden'); lastWin._seat?.shown(null);   // (the last one left a seat: its place says so)
     // its tab just came on show: the ONE derivation re-reads it (verify r2 of inc-munl8jkl-gaih — the survivor of a
     // 2-tab group whose tab was not the shown one kept its view SUSPENDED by a stale `tab` reason until some later
     // focus / tab switch derived again: drawn, but paging and pinning off)
@@ -1835,7 +1853,7 @@ const tabGroupMethods = {
       // detach copied the FRAME's desktop reason onto a window living on the desktop on show — hidden there for good)
       if (hostWin._desktopId && guestWin._desktopId !== hostWin._desktopId) guestWin._desktopId = hostWin._desktopId;
       guestWin.content.classList.add('tab-hidden');
-      hostWin.element.appendChild(guestWin.content);
+      this._holdIn(hostWin, guestWin);
       guestWin.element.style.display = 'none';
       guestWin.gridBounds = hostWin.gridBounds ? { ...hostWin.gridBounds } : null;
     }

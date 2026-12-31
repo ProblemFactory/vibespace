@@ -151,8 +151,8 @@ export function installNewSessionTeam(App) {
     if (no) { showToast(t('Cannot create yet: {why}', { why: no.text }), { type: 'error' }); this._nsReveal(no.row); return true; }
     const ns = this._ns, turn = this._nsTurn || 0, title = $('input-session-name').value.trim();
     this._nsTeamMake(team.lead).then((r) => {   // (the form may have been closed meanwhile, and another one begun or this one opened again: what stands is let be)
-      if (!r) return; const shut = $('dialog-new-session').classList.contains('hidden'), mine = this._ns === ns; if (mine && shut) this._nsKept = null; if (mine && !shut && turn === (this._nsTurn || 0)) { this.hideDialogs(); this.openTeam(r.team); return; }
-      showToast(t('The team “{team}” is made', { team: title }), { duration: 9000, action: { label: t('Open the team'), run: () => this.openTeam(r.team) } });
+      if (!r) return; const shut = $('dialog-new-session').classList.contains('hidden'), mine = this._ns === ns; if (mine && shut) this._nsKept = null; if (mine && !shut && turn === (this._nsTurn || 0)) { this.hideDialogs(); this.openTeam(r.team, { takes: team.lead }); return; }   // (its talk stands open, with its lead's chat in it)
+      showToast(t('The team “{team}” is made', { team: title }), { duration: 9000, action: { label: t('Open the team'), run: () => this.openTeam(r.team, { takes: team.lead }) } });
     });
     return true;
   };
@@ -173,10 +173,10 @@ export function installNewSessionTeam(App) {
   /** the start of a new lead, `send` as every start is sent → true: it is on its way */
   App.prototype._nsTeamStart = async function (send) {
     const ns = this._ns, title = send.name, r = await this._nsTeamMake(null); if (!r) return false; const id = r.team;
-    this.createSession({ ...send, ticked: { channels: [], keys: [] }, taskId: id, taskIds: [id], leads: id, onCreateEnd: (how, msg) => {
+    this.createSession({ ...send, ticked: { channels: [], keys: [] }, taskId: id, taskIds: [id], leads: id, onCreateEnd: (how, msg, win) => {
       if (how === 'closed' && msg && msg.asksFirst) { this._nsTeamDrop(id); return; }   // (its window was closed over the question about its folder: nothing has run, and nothing will)
       if (how === 'refused') { this._nsTeamDrop(id); this._nsLeadRefused(ns, t('The team “{team}” was not made: its lead could not be started.', { team: title })); return; }
-      if (how !== 'created') return; this.sidebar?._teamFold?.(id, true);
+      if (how !== 'created') return; this.sidebar?._teamFold?.(id, true); if (msg && msg.leads === id && win && this.wm.windows.get(win.id) === win) this.openTeam(id, { takes: win });   // (the window it began in becomes the team's, with its chat in it)
       this._nsLedSaid(id, title, msg);
     } });
     return true;

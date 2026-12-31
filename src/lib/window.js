@@ -116,7 +116,8 @@ class WindowManager {
     // BORN IN A CHAIN (agent browser P7, §4.6): `intoChain: { hostId, split, side, quiet }`
     // — the window is never painted standalone (no visible jump, no
     // created-then-merged autosave churn); it joins the host's chain below.
-    const born = intoChain && intoChain.hostId && intoChain.hostId !== id ? (this.windows.get(intoChain.hostId) || null) : null;
+    const from = intoChain && intoChain.hostId && intoChain.hostId !== id ? (this.windows.get(intoChain.hostId) || null) : null;
+    const born = from && !intoChain.seat && (from._seat || this.seated(from)) ? null : from;   // (what is opened from a window that sits in a frame's seat stands by itself: ./tab-group.js _seatOf)
 
     const el = document.createElement('div');
     el.className = 'window';
@@ -564,7 +565,7 @@ class WindowManager {
       // into another (the merge re-parented the host alone and orphaned every
       // other tab inside its hidden element; merge a group tab by tab)
       const under = underPointer(e.clientX, e.clientY, [element]);   // ONE look a picture, for the merge and for the desktops' squares below
-      tabMergeTarget = win._tabChain ? null : this._detectTabMergeTarget(e.clientX, e.clientY, win.id, [element], under);
+      tabMergeTarget = win._tabChain || win._seat ? null : this._detectTabMergeTarget(e.clientX, e.clientY, win.id, [element], under);
       for (const [, w] of this.windows) w.element.classList.toggle('tab-drop-target', w === tabMergeTarget);
       // split UX R1 (docs/design-split-ux.zh.md): NO split zone — a window drag is move / snap / grid; the merge above is the one exception
 
@@ -1553,8 +1554,11 @@ class WindowManager {
    *  tab only (Locate — a window found on ANOTHER desktop: its group shows it when the user goes there,
    *  the user is never moved). The census in test-architecture §62 holds every user-named call site
    *  (and every singleton's re-open, §62c) to this door. */
+  /** WHO IS SHOWN IN A FRAME WITH A SEAT (./tab-group.js _seatOf): the frame named by itself is that one window with whoever sits in it, and showing it moves nobody out of the seat → the id of the one who sits there now, else `id` */
+  _whoSits(id) { const w = this.windows.get(id), c = w && w._seat && w._tabChain; return c && c.tabs[0] === id && c.active > 0 ? c.tabs[c.active] : id; }
   revealWindow(id, { replay = false, raise = true, press = raise && !replay, _switched = false } = {}) {   // `press`: false where a reveal is no person's (the pages follow a resume) — row B-0577
-    const win = this.windows.get(id); if (!win) return false;
+    id = this._whoSits(id); const win = this.windows.get(id); if (!win) return false;
+    if (press && this.seated?.(win)) this._seatOf(win._tabChain).front?.();   // …who sits in a team's window comes on show there, whichever part of it stood in front (row B-5418); a record's reveal turns nothing
     if (press) becomesPersons(win);   // …the person named it: what it asks from here on is theirs, and what it asked before is asked again
     // A REPLAY RAISES ONLY WHAT IS ON SHOW (B-2dbe — the storm r8 acceptance: a replay's raise of a window its desktop hides left
     // activeWindowId on it, and Ctrl+\ x acted on a window nobody saw); a PERSON's reveal goes there first (below) — the raise of a
@@ -2106,6 +2110,7 @@ class WindowManager {
    *  ask the same question does not ask again. Returns true when the window closed. */
   requestClose(id, opts = {}) {
     const win = this.windows.get(id); if (!win) return false;
+    if (win._seat && win._tabChain?.tabs[0] === id && !opts.asked) return this.requestCloseGroup(id);   // (a frame with a seat is closed in one way, from every door: whoever sits in it is put away, ./tab-group.js)
     if (this._app?._closeFenced?.(id, 'requestClose')) return false; // THE FENCE's dynamic half (lane phone-resume-keeps-layout r4 N5): a window in a resume's turn — refused, said
     if (typeof win.onCloseRequest === 'function') {
       let go = true;

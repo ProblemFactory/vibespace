@@ -1696,7 +1696,7 @@ router.get('/api/channel-groups/:id/messages', async (req, res) => {
   try {
     forHost(req);
     const before = req.query.before !== undefined && req.query.before !== '' ? Number(req.query.before) : null;
-    const own = ctx.getPrivateRooms ? await ctx.getPrivateRooms().read({ group: req.params.id, before, limit: Number(req.query.limit) || 50, by: pressOfReq(req), press: req.query.press === '1' }) : null; if (own) return groupReply(res, own);   // row B-5418: where a member of a team reports to the person alone, the talk in its chat stands beside it
+    const own = ctx.getPrivateRooms && req.query.reports !== '1' ? await ctx.getPrivateRooms().read({ group: req.params.id, before, limit: Number(req.query.limit) || 50, by: pressOfReq(req), press: req.query.press === '1' }) : null; if (own) return groupReply(res, own);   // row B-5418: where a member of a team reports to the person alone, the talk in its chat stands beside it
     groupReply(res, await groupsEngine().readPage({ by: OWNER, group: req.params.id, before, limit: Number(req.query.limit) || 50 }));
   } catch (e) { fail(res, e); }
 });

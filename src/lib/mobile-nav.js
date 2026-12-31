@@ -121,7 +121,7 @@ export class MobileNav {
 
     document.getElementById('mobile-nav-close').onclick = () => {
       const activeId = app.wm.activeWindowId;
-      if (activeId) app.wm.requestClose(activeId);
+      if (activeId) app.wm.requestClose(app.wm.frameOf?.(activeId) ?? activeId);   // (row B-5418: a chat that sits in its team's window is no window by itself)
     };
 
     // the title = the window switcher with its desktop tabs — in the regular class too (lane desktop-switch-phone: SPEC-v3

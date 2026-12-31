@@ -225,7 +225,7 @@ export function installSidebarRender(SidebarClass) {
     });
     // lane foryou-honest (P2-4 — the owner's B): «needs you · N · <the newest question>» when the conversation holds open
     // For-you items (user-todos-panel.js app.sessionAsks — the row marks, the For-you window answers)
-    this.app.sessionAsks?.markIn?.(card, s);
+    this.app.sessionAsks?.markIn?.(card, s); if (!opts.group) this._saysLeads?.(card, s);   // row B-5418 (in the team's own block it is said on the team's line)
     if (this._doorFound && s.sessionId === this._doorFound) card.classList.add('door-found'); // the tile door's one match (r4)
     paintSessionCard(this.app, card); // lane cache-warmth-band: a phone row's warmth band + «N min left» (phone classes only)
     return card;

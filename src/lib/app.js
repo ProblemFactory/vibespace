@@ -2695,7 +2695,7 @@ class App {
     const mode = this.settings?.get('window.openLinkPlacement') ?? 'split';
     if (mode !== 'split' && mode !== 'tab') return undefined;
     const src = fromId ? this.wm.windows.get(fromId) : null;
-    if (!src || this.isMobile || this.stage?.isActive) return undefined;
+    if (!src || this.isMobile || this.stage?.isActive || this.wm.seated?.(src)) return undefined;   // (in a team's window there are no halves: it opens in a window of its own)
     const host = src._tabChain ? this.wm.windows.get(src._tabChain.tabs[0]) : src;
     if (!host || host.isMinimized || host._hiddenByDesktop || src._hiddenByDesktop) return undefined;
     return { hostId: src.id, split: mode === 'split', side: 'right' };

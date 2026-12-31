@@ -193,6 +193,11 @@ const formOn = (M, groups = []) => {
   return { app, el, log, shut, isOpen: () => !dlg.classList.contains('hidden'), again: () => { app._nsTurn++; dlg.classList.remove('hidden'); }, begin: (title, { lead = null, team = true } = {}) => { app._nsTurn++; dlg.classList.remove('hidden'); el['input-session-name'].value = title; app._ns = { taskIds: [], folder: null, team: team ? { about: '', lead, form: TM.formOf(null, ['claude']), who: null } : null }; } };
 };
 const FM = await stand(FORM, HUB, 'the-form-as-it-is'), said = (x) => x.log.said.map((s) => s.words), posts = (x) => x.log.asked.filter((a) => a.what === 'POST /api/teams');
+{
+  const { inPlaceOf } = await import(pathToFileURL(path.join(REPO, MODEL)).href), own = { width: 1100, height: 780 }, at = (x, y, width, height, desk) => Object.values(inPlaceOf({ x, y, width, height }, own, desk)), desk = { w: 1340, h: 772 };
+  ok(same([at(40, 30, 700, 450, desk), at(600, 300, 700, 450, desk), at(0, 0, 1300, 760, desk), at(10, 10, 300, 400, { w: 900, h: 600 }), at(40, 30, 700, 450, null)], [[40, 0, 1100, 772], [240, 0, 1100, 772], [0, 0, 1300, 772], [0, 0, 900, 600], [40, 30, 1100, 780]]), 'a team\'s window that is made where its lead\'s chat stood is as large as it is by itself, and within the desktop', at(600, 300, 700, 450, desk));
+}
+
 console.log('⑪ the form\'s press');
 {
   const late = async (M, other) => { const x = formOn(M); x.begin('Harbour', { lead: 'claude:l' }); x.app._nsTeamPress(); if (other) { x.shut(); x.begin('Quay'); } x.log.asked[0].answer({ ok: true, team: 'T1', lead: 'claude:l' }); await turn(); return x; };

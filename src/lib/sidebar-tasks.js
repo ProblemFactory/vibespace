@@ -858,7 +858,7 @@ export function installSidebarTasks(SidebarClass) {
     const t = this._taskById(taskId);
     if (!t) return;
     const team = isTeam(t), items = [
-      ...(team ? [{ label: tr('Open the team'), action: () => this.app.openTeam?.(taskId) }] : []),
+      ...(team ? [{ label: tr('Open the team'), action: () => this.app.openTeam?.(taskId) }, { label: tr('Team settings…'), action: () => this.app.openTeam?.(taskId, { tab: 'settings' }) }] : []),
       { label: tr('Details…'), action: () => this.app.openTaskDetail(taskId) },
       { label: tr('Backlog & activity…'), action: () => this.app.openTaskLog(taskId, { tab: 'activity' }) },
       { label: team ? tr('New member…') : tr('New session in this task…'), action: () => this._openGroupSession(t) },   // B-06de cure: a gone machine refused by name

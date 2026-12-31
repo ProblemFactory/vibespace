@@ -1091,6 +1091,16 @@ export class DesktopManager {
     return false;
   }
 
+  /** …and of a window that is the one of its kind (row B-5418: a team's): a row of another desktop that `test` says yes to and this page has not built → { desk, id } | null */
+  heldElsewhere(test) {
+    if (this.app.stage?.isActive) return null;
+    for (const [desk, st] of this._savedStates) {
+      if (desk === '__stage__' || desk === this._activeId || !this._desktops.some((x) => x.id === desk)) continue;
+      const e = (st?.windows || []).find((w) => w && test(w) && !this.app.wm.windows.has(String(w.winId || w.id))); if (e) return { desk, id: String(e.winId || e.id) };
+    }
+    return null;
+  }
+
   /** THE FOCUS STANDS ON THE DESKTOP SHOWN (B-2dbe — the storm r8 acceptance: the active window could be one nobody sees, and
    *  Ctrl+\ x acted on it): called when the active window may have just been hidden — a switch (step 6), the Stage leaving, a move
    *  of a window to a desktop not on show, a late retag. A shown active window keeps the focus (a reveal that raised a window whose

@@ -151,8 +151,9 @@ vibespace-team take "Web page" manage:end --over "Prices"
 
 ## Talking to the person
 
-**The person reads the team's rooms, not your chat.** There is one room of the whole team, and the groups that its members make
-among themselves (`vibespace-msg groups` lists yours). What the person should know goes there:
+**The person talks with each of you in your own chat**, the lead's and every member's: what you say there is read there, and needs
+no report. Beside it there is one room of the whole team, and the groups that its members make among themselves (`vibespace-msg
+groups` lists yours). What more than one should read goes there, and what the person did not ask you for:
 
 ```
 vibespace-team report team "The page is up. The prices wait for your word on one thing."
@@ -160,8 +161,8 @@ vibespace-team report user "The price list has one mistake that is mine. I am pu
 vibespace-team report g-1a2b3c4d --text-file notes.md --file out/preview.png
 ```
 
-- `team` is the room of the whole team; `user` is the user alone, beside what the two of you say in your own chat, and your lead
-  can read it; anything else is a group of yours, by its id or its name. A report brings the person
+- `team` is the room of the whole team; `user` is the user alone: it stands over your chat and is marked as new, so use it for
+  what the user should see without having asked, and your lead can read it; anything else is a group of yours, by its id or its name. A report brings the person
   into a group where the person is not.
 - It wakes nobody, and a name with @ in it calls nobody. `--file` names a file for the person by its path, up to ten of them in one report;
   nobody here reads it.

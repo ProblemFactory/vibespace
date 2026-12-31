@@ -134,6 +134,7 @@ function fakeWm(helper, { titles = {}, answer = true, veto = [] } = {}) {
     return true;
   };
   wm.confirmCloseGroup = (list) => { wm.log.push('ask'); wm.asked.push(J(list)); return typeof wm.answer === 'function' ? wm.answer(list) : Promise.resolve(wm.answer); };
+  wm._seatOf = () => null;   // (a frame with a seat has a way of its own: test-team-seat ③)
   wm.requestCloseGroup = helper;
   return wm;
 }
@@ -280,6 +281,7 @@ function closeAllSites(texts) {
 const DOORS = [
   { file: 'src/lib/window.js', re: /\.win-close'\)\.onclick = \(e\) => \{ e\.stopPropagation\(\); this\.requestCloseGroup\(winInfo\.id\); \}/, scope: 'group', door: "the FRAME's ✕ (a lone window's own ✕: requestCloseGroup is requestClose there)" },
   { file: 'src/lib/window.js', re: /showWindowContextMenu\(this\._app, winInfo\.id, e\.clientX, e\.clientY, grouped \? \{ switchSubmenu: true, group: true, closeLabel: '\\u2715 ' \+ t\('Close group'\) \} : \{ switchSubmenu: true \}\)/, scope: 'group', door: "the FRAME's own menu (title bar outside a tab): Close group when chained" },
+  { file: 'src/lib/window.js', re: /if \(win\._seat && win\._tabChain\?\.tabs\[0\] === id && !opts\.asked\) return this\.requestCloseGroup\(id\);/, scope: 'gate', door: 'the gate: a frame with a seat goes one way from every door, and nobody is asked (row B-5418, test-team-seat ③)' },
   { file: 'src/lib/taskbar.js', re: /run: \(c\) => \(c\.group \? c\.app\.wm\.requestCloseGroup\(c\.id\) : c\.app\.wm\.requestClose\(c\.id\)\)/, scope: 'group', door: 'the window menu\'s Close: ctx.group ⇒ the group gate, else one window' },
   { file: 'src/lib/taskbar.js', re: /showWindowContextMenu\(app, hostId, e\.clientX, e\.clientY, \{ closeLabel: '\\u2715 ' \+ t\('Close group'\), group: true \}\)/, scope: 'group', door: "the taskbar GROUP button's menu (Close group)" },
   { file: 'src/lib/taskbar.js', re: /showWindowContextMenu\(app, id, e\.clientX, e\.clientY\);/, scope: 'tab', door: 'a single taskbar button (a lone window)' },
@@ -289,13 +291,14 @@ const DOORS = [
   { file: 'src/lib/tab-group.js', re: /closeBtn\.addEventListener\('click', \(e\) => \{ e\.stopPropagation\(\); this\.requestClose\(tabWinId\); \}\)/, scope: 'tab', door: "a TAB's own ✕" },
   { file: 'src/lib/tab-group.js', re: /showWindowContextMenu\(this\._app, tabWinId, e\.clientX, e\.clientY, \{ switchSubmenu: true \}\)/, scope: 'tab', door: "a TAB's own menu" },
   { file: 'src/lib/tab-group.js', re: /return Promise\.resolve\(this\.requestClose\(id\)\);/, scope: 'gate', door: 'the gate: a lone window is its own close' },
+  { file: 'src/lib/tab-group.js', re: /return Promise\.resolve\(this\.requestClose\(host, \{ asked: true \}\)\);/, scope: 'gate', door: 'the gate: a frame with a seat is one window to who closes it; whoever sat in it was put away before, and runs on (row B-5418, test-team-seat ③)' },
   { file: 'src/lib/tab-group.js', re: /for \(const tid of doomed\) if \(this\.windows\.has\(tid\)\) this\.requestClose\(tid, \{ asked: true \}\);/, scope: 'gate', door: 'the gate: each named member through the veto point, after the confirm (`asked`: the question named it — lane layout-stopped-window r4)' },
   { file: 'src/lib/code-editor.js', re: /if \(ok && wm\) wm\.requestClose\(this\.winInfo\.id, \{ discardAsked: true \}\);/, scope: 'tab', door: 'B-23e5: the code editor\'s own close after the person\'s Discard (it asked first: unsaved text)' },
   { file: 'src/lib/doc-window.js', re: /\.then\(\(ok\) => \{ if \(ok\) app\.wm\.requestClose\(winInfo\.id, \{ discardAsked: true \}\); \}\);/, scope: 'tab', door: 'B-23e5: the document window\'s own close after the person\'s Discard (it asked first: unsaved text)' },
   { file: 'src/lib/external-editor.js', re: /\.then\(\(ok\) => \{ if \(ok\) app\.wm\.requestClose\(targetWinInfo\.id, \{ \.\.\.\(o \|\| \{\}\), discardAsked: true \}\); \}\);/, scope: 'tab', door: 'B-23e5: the terminal window\'s close after the person\'s Discard of its Ctrl+G pane\'s unsaved text' },
   { file: 'src/lib/session-lifecycle.js', re: /close: \(o\) => \{ if \(this\._winIs\(winInfo\)\) this\.wm\.requestClose\(winInfo\.id, o\); \},/, scope: 'tab', door: 'row B-6631: the window of an install that still runs, after the person\'s yes to its question (itself, with what that press had answered already)' },
-  { file: 'src/lib/command-mode.js', re: /wm\.requestClose\(wm\.activeWindowId\)/, scope: 'tab', door: 'Ctrl+\\ x / command mode w (the active TAB)' },
-  { file: 'src/lib/mobile-nav.js', re: /if \(activeId\) app\.wm\.requestClose\(activeId\);/, scope: 'tab', door: "the phone nav's ✕ (the active tab)" },
+  { file: 'src/lib/command-mode.js', re: /wm\.requestClose\(wm\.frameOf\?\.\(wm\.activeWindowId\) \?\? wm\.activeWindowId\)/, scope: 'tab', door: 'Ctrl+\\ x / command mode w (the active TAB; of a chat in its team\'s window that window, row B-5418)' },
+  { file: 'src/lib/mobile-nav.js', re: /if \(activeId\) app\.wm\.requestClose\(app\.wm\.frameOf\?\.\(activeId\) \?\? activeId\);/, scope: 'tab', door: "the phone nav's ✕ (the active tab)" },
   { file: 'src/lib/chat-status-bar.js', re: /act\('chat-status-col-close', t\('Close window'\), \(\) => this\._app\.wm\.requestClose\(held\.id\)\);/, scope: 'tab', door: "the outer display's «Close window» row of the strip's «Conversation settings» (B-78db r4115: the phone nav's ✕, moved to the bottom with its conversation — that window)" },
   { file: 'src/lib/mobile-nav.js', re: /if \(wm\.requestClose\(win\.id\)\) item\.remove\(\);/, scope: 'tab', door: "a phone switcher row's ✕ (that window)" },
   { file: 'src/lib/mobile-nav.js', re: /showWindowContextMenu\(this\.app, win\.id, e\.clientX, e\.clientY, \{ onAction:/, scope: 'tab', door: "a phone switcher row's long-press menu (that window)" },

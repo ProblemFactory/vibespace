@@ -29,6 +29,11 @@ export function oneTeam(ids, picked, teamIs, leads = null) {
   if (!ids.includes(picked) || !teamIs(picked)) return { ids, out: null };
   const stays = leads && ids.includes(leads) ? leads : picked, out = ids.filter((id) => id !== stays && teamIs(id)); return { ids: ids.filter((id) => !out.includes(id)), out: out[0] || null };
 }
+/** THE PLACE OF A TEAM'S WINDOW THAT IS MADE WHERE ITS LEAD'S CHAT STOOD: there, and never smaller than it is by itself (`own`: a chat's window is too narrow for the rooms and a talk beside them), as far as the desktop goes (`desk`: { w, h } | null) */
+export function inPlaceOf(stood, own, desk) {
+  const side = (at, size, usual, all) => { const n = Math.max(size, Math.min(usual, all || usual)); return [all ? Math.max(0, Math.min(at, all - n)) : at, n]; };
+  const [x, width] = side(stood.x, stood.width, own.width, desk && desk.w), [y, height] = side(stood.y, stood.height, own.height, desk && desk.h); return { x, y, width, height };
+}
 /** WHAT A MEMBER DOES NOW → 'waits' for the person | 'works' | 'rests' | 'runs' in a terminal, where nobody can say more | 'on': it runs, and what it does is not here yet | null: it does not run. `turn`: the hub's word of its turn
  *  ('running' | 'waiting' | 'idle'; null: a terminal, which has none; '': not known yet, `turnOf`), `state`: what it declared of itself, which an end leaves behind and which is all there is to go by without a turn, `asks`: its open questions in For you, which stand without it too */
 export function doesNow({ runs = false, turn = 'idle', state = null, asks = 0 } = {}) {

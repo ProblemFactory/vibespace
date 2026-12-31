@@ -4046,6 +4046,8 @@ await section(async () => {
     'src/lib/browser-live-window.js': [1, 0, 'the fallback for an app without goToWinId (a stub app in a suite) — goToWinId IS the door'],
     'src/lib/taskbar.js': [0, 1, 'the window menu\'s Restore — a frame\'s own menu restores the frame'],
     'src/lib/session-lifecycle.js': [0, 1, '_focusExistingSession\'s REPLAY branch (a layout replay found the window already open)'],
+    'src/lib/team-window.js': [0, 1, 'a chat that was put away in the task bar comes into its team\'s window (row B-5418): it is whole before it is taken in, and the door that opened it brings it to the front'],
+    'src/lib/team-talk.js': [0, 1, '…the same, taken in by a press on its room; the seat shows it'],
     'src/lib/form-window.js': [1, 0, 'a FORM that closes gives the active window back to the one it was opened over (lane dialog-yield — the opener\'s focus restored, never a window the person names)'],
   };
   // THE DOORS: [revealWindow calls, where]
@@ -4055,7 +4057,8 @@ await section(async () => {
     'src/lib/taskbar.js': [4, 'activateWindow (every taskbar button), the grouped chooser\'s row, the window list\'s row, the window list\'s «Other desktops» row (a built window — lane desktop-switch-phone; a held one is the desktop\'s deferred reveal, desktop-manager revealHeld, whose `wm.revealWindow?.(id)` reveals it once its switch built it — r8 of userW inc-mw1ogdno-5jny)'],
     'src/lib/window.js': [3, 'the overlap switcher\'s row + the door\'s own second pass after a desktop switch (inc-muv3qfo7-96tm: resolved / refused)'],
     'src/lib/app.js': [5, 'goToWinId (go-to / Switch window / inbox / live view), flashWindow here + on another desktop, moveSessionWindow, _focusOpenInChain'],
-    'src/lib/session-lifecycle.js': [4, '_focusExistingSession (sidebar card, palette, For-you / explorer / chat links, resume-already-open) + the tmux view + _focusPendingAttach (B-0cc8: a second click while the attach is in flight raises its window) + _followResumed\'s give-the-focus-back (the manager design\'s piece 4: the ended row WAS the active window — it gets the focus back as itself, everything else stays quiet)'],
+    'src/lib/session-lifecycle.js': [5, '_focusExistingSession (sidebar card, palette, For-you / explorer / chat links, resume-already-open) + the tmux view + _focusPendingAttach (B-0cc8: a second click while the attach is in flight raises its window) + _followResumed\'s give-the-focus-back (the manager design\'s piece 4: the ended row WAS the active window — it gets the focus back as itself, everything else stays quiet) + viewSession: the history of one of a team whose chat stands on this page goes to that window (row B-5418)'],
+    'src/lib/team-talk.js': [2, 'a chat that a press puts out of its team\'s window, into one of its own + the team\'s window on another desktop, once whoever a person opened sits in it (row B-5418)'],
     'src/lib/layout.js': [1, 'revealFrame (row B-b8f0): a person opens a conversation whose frame a record laid here — the frame is its window (attachSession)'],
     'src/lib/chat-view.js': [2, 'the two sub-agent viewer dedupes'],
     'src/lib/workflow-detail.js': [2, 'the workflow window + its agent-log dedupe'],
@@ -4068,7 +4071,7 @@ await section(async () => {
     'src/lib/folder-ask.js': [1, 'a file named in the question about a folder, pressed again: its editor, still open, is raised (row B-d4c0)'],
     'src/lib/form-window.js': [2, 'a Tab the person pressed into a FORM standing behind brings it in front (lane dialog-yield — the person named it with the key) + the same form opened again by the person is raised, never replaced (lane dialog-yield r2)'],
     'src/lib/desktop-app-window.js': [3, 'the singleton re-open (a replay passes { replay }) + a satellite the app just opened, in front — design 016 S2 + the person\'s click on an app notification\'s toast raises its window (lane app-display-notify-sink)'],
-    ...Object.fromEntries(['settings-ui', 'usage-window', 'task-log', 'task-detail', 'session-props', 'channel-window', 'channel-outbox', 'channels-panel', 'jobs-panel', 'integrations-window', 'sidebar-rail', 'browser-trace-view', 'desktop-window', 'browser-live-window', 'inbox-window', 'vault-window', 'team-window', 'team-talk']
+    ...Object.fromEntries(['settings-ui', 'usage-window', 'task-log', 'task-detail', 'session-props', 'channel-window', 'channel-outbox', 'channels-panel', 'jobs-panel', 'integrations-window', 'sidebar-rail', 'browser-trace-view', 'desktop-window', 'browser-live-window', 'inbox-window', 'vault-window', 'team-window']
       .map((n) => ['src/lib/' + n + '.js', [1, n === 'browser-live-window' ? 'the fold-back (D3)' : 'the singleton re-open (a replay passes { replay })']])),
   };
   const judge = (srcs) => {

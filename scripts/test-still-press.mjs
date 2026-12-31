@@ -178,6 +178,8 @@ console.log('⑤ THE CENSUS — heavy suites, and the local helper modules they 
   // 2.369.468: no aimed press — the SECOND of two presses at one place, by the mouse and by a finger, lands on whatever has come there by then, and what it does there is the
   // question asked; a door that waits for its target would ask another one. The first of the two, and every other press, goes through stillPresser
   'test-signin-again-chrome': 2,
+  // row B-5418: no press either — the right edge of a team's window drawn by the mouse in twelve steps, begun where the edge stands. Its presses on controls go through realClicker
+  'test-team-rooms-chrome': 1,
   // 主开发 r11913: A PRESS IS COUNTED WHERE IT STANDS — a local helper module a heavy suite imports is a row under its own name (its
   // path under scripts/), counted once. These two presses ALWAYS STOOD UNSEEN: the ratchet read only the suites' own files (measured
   // at 213e46a56 with the census's own two patterns: gutter-drag.mjs imported by two heavy suites, xpra-window-boot.mjs by seven)

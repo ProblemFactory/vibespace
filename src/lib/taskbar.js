@@ -158,7 +158,7 @@ function _stripEntries(app) {
     if (win._tabChain && win._tabChain.tabs[0] === id) {
       const chain = win._tabChain;
       const tabWins = chain.tabs.map(tid => ({ id: tid, win: app.wm.windows.get(tid) })).filter(t => t.win);
-      if (tabWins.length > 1) group = { chain, tabWins, active: Math.min(chain.active, tabWins.length - 1) };
+      if (tabWins.length > 1 && !win._seat) group = { chain, tabWins, active: Math.min(chain.active, tabWins.length - 1) };
     }
     entries.push({ id, win, starPrefix, group });
   }
@@ -420,9 +420,9 @@ function _rebuildTaskbarItems(app, container, entries) {
     item.dataset.winId = id;
     // Tab group → render a stacked entry (Windows-style) instead of a single icon
     if (group) { _buildGroupItem(app, container, item, win, starPrefix, group); continue; }
-    if (id === app.wm.activeWindowId && !win.isMinimized) item.classList.add('active');
+    if (_idsOf(win, id).includes(app.wm.activeWindowId) && !win.isMinimized) item.classList.add('active');
     if (win.isMinimized) item.classList.add('minimized');
-    wearSign(item, windowSign(win)); // THE ONE decision of what a wait shows (desktop-switch.js waitSign — the phone's doors ask it too)
+    wearSign(item, loudest(_idsOf(win, id).map((x) => windowSign(app.wm.windows.get(x))))); // THE ONE decision of what a wait shows (desktop-switch.js waitSign — the phone's doors ask it too)
     if (win.element.classList.contains('window-arrived')) item.classList.add('arrived'); // an agent placed it (window.js markArrived)
     // Icon (the window's backend+mode icon, else its type icon) and the text column (title + subtitle): drawn by THE ONE
     // painter below (B-6cf9) — the same call paints them IN PLACE when only a title or a star changes later
@@ -451,7 +451,7 @@ function _rebuildTaskbarItems(app, container, entries) {
       const w = app.wm.windows.get(id);
       if (!w) return;
       // the focused window's tile minimizes it — unless its title bar is out of reach: then the click brings it back (lane desktop-small P2-1)
-      if (!w.isMinimized && id === app.wm.activeWindowId && app.wm.isReachable?.(id) !== false) { app.wm.witnessGeometry?.(id); app.wm.minimize(id); } // the user's act: witnessed (verify r4 ③)
+      if (!w.isMinimized && _idsOf(w, id).includes(app.wm.activeWindowId) && app.wm.isReachable?.(id) !== false) { app.wm.witnessGeometry?.(id); app.wm.minimize(id); } // the user's act: witnessed (verify r4 ③)
       else activateWindow(app, id); // restore a minimized one, else focus + raise (the grouped button's activation too)
     });
     // Right-click context menu for window recovery
@@ -543,7 +543,7 @@ export function registerWindowMenu() {
   // never on a phone (one pane shown, R6). A split chain offers its two verbs
   // instead. Every entry is announced ⇒ undoable for 5 s (bindSplit's toast).
   const chainOf = (c) => (c.win && c.win._tabChain && Array.isArray(c.win._tabChain.tabs) ? c.win._tabChain : null);
-  const inTabsGroup = (c) => { const ch = chainOf(c); return !!(ch && ch.layout !== 'split' && ch.tabs.length >= 2 && ch.tabs.includes(c.id) && !c.app.isMobile); };
+  const inTabsGroup = (c) => { const ch = chainOf(c); return !!(ch && ch.layout !== 'split' && ch.tabs.length >= 2 && ch.tabs.includes(c.id) && !c.app.isMobile && !c.app.wm._seatOf?.(ch)); };
   const inSplit = (c) => { const ch = chainOf(c); return !!(ch && ch.layout === 'split' && ch.split); };
   const nameOfWin = (w) => windowWords(w);
   registerCommand({ id: 'window.unsplit', title: () => t('Unsplit'), run: (c) => c.app.wm.unbindSplit(chainOf(c)) });
@@ -635,11 +635,13 @@ export function showWindowContextMenu(app, id, x, y, { closeLabel = null, onActi
 // Group-aware item state: a tab-group item is active/waiting if ANY of its tabs
 // is, minimized if the host (which all tabs share) is. Stored tab ids let the
 // in-place update path (no rebuild) stay correct without re-reading the chain.
+/** the windows a tile or a line of the list speaks for: a tab group's, and of a frame with a seat (tab-group.js _seatOf), which is one window here, whoever sits in it */
+const _idsOf = (win, id) => (win && win._seat && win._tabChain && win._tabChain.tabs[0] === id ? win._tabChain.tabs : [id]);
 function _applyTaskbarItemState(app, el) {
   const hostId = el.dataset.winId;
   const win = app.wm.windows.get(hostId);
   if (!win) return;
-  const ids = el.dataset.groupTabs ? el.dataset.groupTabs.split(',') : [hostId];
+  const ids = el.dataset.groupTabs ? el.dataset.groupTabs.split(',') : _idsOf(win, hostId);
   el.classList.toggle('active', ids.includes(app.wm.activeWindowId) && !win.isMinimized);
   el.classList.toggle('minimized', win.isMinimized);
   wearSign(el, loudest(ids.map((tid) => windowSign(app.wm.windows.get(tid)))));
@@ -701,7 +703,7 @@ export function activateWindow(app, id) {
   const win = app.wm.windows.get(id);
   if (!win) return;
   app.wm.revealWindow(id); // THE door for a named window (inc-muiq348r-jwb5): its own tab, the group restored, raised
-  const session = app.sessions.get(id); if (session) session.focus();
+  const session = app.sessions.get(app.wm._whoSits?.(id) ?? id); if (session) session.focus();
 }
 
 // ── THE GROUPED BUTTON (lane K, 2026-09-25 — the owner: every click on a grouped
@@ -1086,7 +1088,7 @@ export function showWindowList(app, anchor, opts = {}) {
       count++;
       const item = document.createElement('div');
       item.className = 'overlap-switcher-item';
-      if (id === app.wm.activeWindowId && !win.isMinimized) item.classList.add('active');
+      if (_idsOf(win, id).includes(app.wm.activeWindowId) && !win.isMinimized) item.classList.add('active');
       // waiting blink — for a tab-group host, aggregate over ALL its tabs
       // (guests are skipped from this list, so the host row speaks for them)
       const tabIds = win._tabChain ? win._tabChain.tabs : [id];

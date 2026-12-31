@@ -54,6 +54,7 @@ import { inTurn } from './resume-pacer.js'; // B-864f: ONE lane with the bulk re
 import { openCliMissingDialog, cliMissingWords } from './cli-missing-dialog.js'; // lane cli-shell-truth: a CLI the person's login shell cannot find is refused by name — a dialog
 import { oneAfterAnother } from '../pool-terminal-move.js'; // B-ca30 (主开发 r13588 small 2): a press's handed restarts, one after another
 import { savedMode, modeBeneath, byHandOf } from '../saved-mode.js'; // PURE CJS (row B-4e07): the mode a conversation starts in, a plan that stands beside the saved one first
+import { farFirst, seatFor, standsFor } from './team-talk.js';   // where a conversation of a team opens
 
 // lane mirror-green-228: a window's focus on the server's answer never takes the keys from an open app dialog (the Rename
 // dialog a double-click on its own sidebar row opened while the attach was in flight)
@@ -214,7 +215,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     const sessionKey = backendSessionId || resumeId ? `${backend}:${backendSessionId || resumeId}` : '';
     const winType = sessionMode === 'chat' ? 'chat' : 'terminal';
     const titleMeta = this._buildTitleMeta({ backend, agentKind, agentRole, agentNickname, sourceKind, parentThreadId });
-    const winInfo = this.wm.createWindow({ title: sessionName, type: winType, syncId, titleMeta, ...(quiet ? { quiet: true } : {}), byItself: byItself && !personsRow }); // `quiet`: drawn, never focused (r4) · `byItself`: nobody pressed it (row B-0577) — a person's «Resume all» is quiet and theirs; `personsRow`: it takes the place of a window its person worked in and stays theirs, though this start of it is nobody's
+    const winInfo = this.wm.createWindow({ title: sessionName, type: winType, syncId, titleMeta, ...this._seatAgain(winBounds, resumeId && !fork ? { backend, backendSessionId: backendSessionId || resumeId, agentKind } : null, { syncId, quiet, byItself }), ...(quiet ? { quiet: true } : {}), byItself: byItself && !personsRow }); // `quiet`: drawn, never focused (r4) · `byItself`: nobody pressed it (row B-0577) — a person's «Resume all» is quiet and theirs; `personsRow`: it takes the place of a window its person worked in and stays theirs, though this start of it is nobody's
     // THE WINDOW KNOWS ITS CONVERSATION FROM BIRTH (lane layout-stopped-window — the owner's 个人, 2026-10-30 09:18:22): a create
     // that CONTINUES a conversation (a resume; never a fork, which mints its own) names it before 'created' answers — resume
     // placement captures the window into its desktop's record at once (moveWindowToDesktop `replaces`), and before this it
@@ -1323,6 +1324,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     // this page BUILT; a conversation whose window waits in the record of a desktop not visited since the page loaded got a SECOND
     // window here (three desktops listed one conversation). A person's open goes to that desktop instead — its switch builds it.
     if (!(syncId || machine) && this.desktopManager?.revealHeldSession?.(serverId)) return null;
+    if (!syncId && !machine && !quiet && !byItself && (agentKind || 'primary') === 'primary') { const asked = arguments; if (farFirst(this, { backend, backendSessionId }, () => this.attachSession(...asked))) return null; }   // …nor a second window of its team (row B-5418)
 
     this._hideWelcome();
     const isChat = mode === 'chat';
@@ -1348,6 +1350,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       syncId,
       openSpec,
       titleMeta: this._buildTitleMeta(openSpec),
+      ...this._seatAgain(null, openSpec, { syncId, quiet, byItself, machine }),
       ...(quiet ? { quiet: true } : {}),   // the manager design, piece 4: a page following a resume nobody pressed — drawn, never focused (no apostrophe here: the window-types census reads this body)
       byItself,
     });
@@ -1528,7 +1531,7 @@ export function installSessionLifecycle(App, ctx = {}) {
    *  the live session lands exactly where its create would have): the box, z, maximize and desktop window `winInfo` takes from the
    *  window it replaces. */
   _placeCarried(winInfo, winBounds) {
-    if (!winInfo || !winBounds) return;
+    if (!winInfo || !winBounds || this.wm.seated?.(winInfo)) return;   // (one that sits in a frame has the frame's place)
     // Geometry carried over from a window this session replaces (billing
     // switch kill+resume, resume of a terminated read-only window) — without
     // it the conversation "moves" into a default-sized centered window.
@@ -2129,6 +2132,12 @@ export function installSessionLifecycle(App, ctx = {}) {
     }, { keepAccount: () => { const by = Math.max(hubAt, byHub()); return { age: since(), ...(by ? { at: by } : {}) }; } });
   },
 
+  /** WHERE THE WINDOW OF A CONVERSATION OF A TEAM IS BORN → { intoChain } for createWindow | {}. One that takes over from a window in the team's window sits where that one sat; else, where a person opens it and it has no window yet, it opens in its team's
+   *  (./team-talk.js seatFor, the one rule). A record, another page and an open that nobody pressed place their windows themselves */
+  _seatAgain(was, spec, { syncId, quiet = false, byItself = false, machine = false } = {}) {
+    const host = was && was.seat && this.wm.windows.get(was.seat); if (host && host._seat) return { intoChain: { hostId: host.id, seat: true } };
+    const at = spec && !syncId && !quiet && !byItself && !machine && (spec.agentKind || 'primary') === 'primary' ? seatFor(this, spec) : null; return at ? { intoChain: at } : {};
+  },
   _snapshotWinBounds(win) {
     if (!win) return undefined;
     // PURE stage-rules carriedGeometry (verify r1 of inc-munl8jkl-gaih): a window BORROWED by the Stage sits at the
@@ -2146,7 +2155,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     // (createTabChain / addToTabChain / _syncChainBounds copy it) — so a guest of a BORROWED frame carries the slot by
     // construction; what it keeps on the desktop is the FRAME's home. The desktop is the window's own.
     const frame = (win._tabChain && Array.isArray(win._tabChain.tabs) && this.wm.windows.get(win._tabChain.tabs[0])) || win;
-    return carriedGeometry({ gridBounds: frame.gridBounds, preSnapBounds: frame.preSnapBounds, isMaximized: frame.isMaximized, desktopId: win._desktopId, onStage: frame._onStage, stageHomeBounds: frame._stageHomeBounds, stageHomeMax: frame._stageHomeMax });
+    return { ...carriedGeometry({ gridBounds: frame.gridBounds, preSnapBounds: frame.preSnapBounds, isMaximized: frame.isMaximized, desktopId: win._desktopId, onStage: frame._onStage, stageHomeBounds: frame._stageHomeBounds, stageHomeMax: frame._stageHomeMax }), ...(this.wm.seated?.(win) ? { seat: frame.id } : {}) };
   },
 
   // "Hot-switch" a session's billing account (title-bar badge click). A true
@@ -2841,12 +2850,14 @@ export function installSessionLifecycle(App, ctx = {}) {
   },
 
   // Open a stopped session as view-only (load JSONL, no claude --resume)
-  viewSession(sessionId, cwd, sessionName, { syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, offerService = true } = {}) {
+  viewSession(sessionId, cwd, sessionName, { syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, offerService = true, seat = null } = {}) {   // `seat`: the place of the window it takes over (_snapshotWinBounds)
     const openAt = openStart(this);
     cwd = stripCwdHostLabel(cwd);
     this._closeSidebarOnMobile();
     this._hideWelcome();
     const resolvedSessionId = backendSessionId || sessionId;
+    const stands = !syncId && (agentKind || 'primary') === 'primary' ? standsFor(this, { backend, backendSessionId: resolvedSessionId }) : null; if (stands) { this.wm.revealWindow(stands.id); return stands; }
+    if (!syncId && (agentKind || 'primary') === 'primary' && !seat) { const asked = arguments; if (farFirst(this, { backend, backendSessionId: resolvedSessionId }, () => this.viewSession(...asked))) return null; }
     const viewId = viewIdFor(backend, resolvedSessionId);
     const openSpec = {
       action: 'viewSession',
@@ -2869,6 +2880,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       syncId,
       openSpec,
       titleMeta: this._buildTitleMeta(openSpec),
+      ...this._seatAgain(seat, openSpec, { syncId }),
     });
     this._viewIntoWindow(winInfo, { backend, backendSessionId: resolvedSessionId, cwd, name: sessionName, hostId, openAt,
       // A sub-agent's own conversation (claude Task viewer, codex collab child
@@ -2888,9 +2900,9 @@ export function installSessionLifecycle(App, ctx = {}) {
           // "moves" to whatever desktop happens to be active (2.295.0 class)
           const re = this._reopenWin(winInfo.id), bounds = re?.place; // the row, re-opened under its own id (r2 N1)
           if (re) syncId = re.id;
-          const again = this.viewSession(sessionId, cwd, sessionName, { syncId, backend, backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, offerService: false });
+          const again = this.viewSession(sessionId, cwd, sessionName, { syncId, backend, backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, offerService: false, seat: bounds });
           if (!again) return;
-          if (bounds?.gridBounds) { again.gridBounds = { ...bounds.gridBounds }; this.wm._applyGridBounds(again); }
+          if (bounds?.gridBounds && !this.wm.seated?.(again)) { again.gridBounds = { ...bounds.gridBounds }; this.wm._applyGridBounds(again); }
           const dm = this.desktopManager, home = bounds?.desktopId;
           if (home && home !== '__stage__' && home !== again._desktopId && (dm?._desktops || []).some((d) => d.id === home)) {
             try { dm.moveWindowToDesktop(again.id, home); } catch {}

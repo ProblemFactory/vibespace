@@ -1,4 +1,4 @@
-// A TEAM'S OWN PAGE (row B-5418; 主开发 r18278 / r18281 / r18288 after the owner's picture, lane bl-design): a window beside the chats, one a team. Three tabs: its chart (./team-chart-view.js), its members, and its settings,
+// A TEAM'S WINDOW (row B-5418; 主开发 r18278 / r18281 / r18288 after the owner's picture, lane bl-design; the owner's words of 2026-12-31): the one place of a team, one window each. Four parts, by name at its head: the talk (./team-talk.js), its members, its chart (./team-chart-view.js), and its settings,
 // which hold from the moment they are changed. What the group is (its name, where it belongs, what it is about) is read from the page's own list and written by the group's own door; who is in it, the limits and what the person allowed is asked of
 // GET /api/teams/:id, at the opening and whenever the group or one of its conversations moved.
 // WHAT THE PERSON DOES WITH A MEMBER is what a conversation's card does, by the same doors (./session-card.js): open, stop, resume, archive. WHO LEADS is changed here alone, over the one this page showed.
@@ -11,7 +11,7 @@ import { enterRow } from './resume-pacer.js';
 import { personChange, personPut, holdFill, PROSE } from './person-input.js';
 import { touches, metaChanged, windowVerdict } from '../task-delta.js';
 import { sameConversation, liveIdOf } from '../task-membership.js';
-import { doesNow, formOf, isTeam, limitsFrom, mostFrom, parentsFor, placeNow, turnOf } from './team-model.js';
+import { doesNow, formOf, inPlaceOf, isTeam, limitsFrom, mostFrom, parentsFor, placeNow, turnOf } from './team-model.js';
 import { limitsEditor, mostWords } from './team-limits.js';
 import { cannotLead, teamNo, uiName } from './team-words.js';
 import { usesOf } from './team-uses.js';
@@ -19,16 +19,16 @@ import { askRights, managesSome, rightChips, speaksFirst } from './team-managing
 import { askTold, toldWords } from './team-telling.js';
 import { chartOf } from './team-chart-view.js';
 import { teamFeed } from './team-feed.js';
-import { roomBy, roomsOf } from './team-rooms.js';
+import { talkOf, windowOf } from './team-talk.js';
 
-const TABS = ['chart', 'members', 'settings'];   // (the first is where a page opens that nobody asked a tab of)
+const TABS = ['talk', 'members', 'chart', 'settings'];   // (the first is where a page opens that nobody asked a tab of)
 const LIST_MS = 300;   // a burst of lists is one look
 const url = (id, tail = '') => `/api/teams/${encodeURIComponent(id)}${tail}`;
 const ask = (id, tail, body, method = 'POST') => fetchJson(url(id, tail), { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const option = (value, words, { on = false, off = false } = {}) => `<option value="${escHtml(value)}"${on ? ' selected' : ''}${off ? ' disabled' : ''}>${escHtml(words)}</option>`;
 const press = (act, words, cls = '') => `<button type="button" class="agent-btn ${cls}" data-act="${act}">${escHtml(words)}</button>`;
 /** a conversation of this page's list by its key, and how the list calls it */
-const rowOf = (sidebar, key) => (sidebar._allSessions || []).find((s) => sameConversation(sidebar._memberKey(s), key)) || null;
+export const rowOf = (sidebar, key) => (sidebar._allSessions || []).find((s) => sameConversation(sidebar._memberKey(s), key)) || null;
 export const nameOf = (app, m) => { const s = rowOf(app.sidebar, m.key); return (s && rowContext(app, s).displayName) || m.name || m.key; };
 
 /** WHAT THE PAGE'S LIST SAYS OF THE CONVERSATION `key` NOW → { does (./team-model.js doesNow), turns: its turn runs, asks: its open questions, at: 'live' | 'terminal' | 'stopped' | '' where this page does not have it, webuiId } */
@@ -69,21 +69,42 @@ export async function setLead(app, facts, key) {
   showToast(t('“{name}” leads the team now', { name: nameOf(app, { key: r.lead || key }) })); return true;
 }
 
-/** THE WINDOW. One a team: asked for again it comes to the front, on the tab that was asked for */
-export function openTeam(app, id, { syncId, tab } = {}) {
-  const sidebar = app.sidebar, had = [...app.wm.windows.values()].find((w) => w._teamId === id);
-  if (had) { app.wm.revealWindow(had.id, { replay: !!syncId }); if (TABS.includes(tab)) had._teamTab(tab); return had; }
+const windowIs = (app, id) => [...app.wm.windows.values()].find((w) => w._teamId === id) || null, FAR_MS = 100, FAR_TRIES = 30;
+/** ITS WINDOW WAITS ON A DESKTOP THAT THIS PAGE HAS NOT BUILT (a page just loaded has built the one on show alone) → where, or null. A second window here would part the team from the chats that sit in the first */
+export const waitsFar = (app, id) => (windowIs(app, id) ? null : app.desktopManager?.heldElsewhere?.((w) => (w.openSpec?.action === 'openTeam' || w.openSpec?.action === 'openTeamTalk') && w.openSpec.teamId === id) || null);
+/** …the person is taken there, as to a chat that waits so (desktop-manager.js revealHeldSession), and `then` runs once it stands → true | false: it waits nowhere */
+export function goesFar(app, id, then) {
+  const far = waitsFar(app, id); if (!far) return false; let tries = 0;
+  const stands = () => { if (windowIs(app, id) || ++tries > FAR_TRIES) then(); else setTimeout(stands, FAR_MS); }; Promise.resolve(app.desktopManager.switchTo(far.desk)).then(stands, stands); return true;
+}
+
+const SIZE = { width: 1100, height: 780 };
+
+/** THE WINDOW. One a team: asked for again it comes to the front, with the part that was asked for. `room`: whom the talk is asked for with · `laid`: a layout brings it back, no press asked for anybody · `comes`: the window of that one is on its way into the talk (./team-talk.js seatFor) · `takes`: a conversation of the team, by its key or as the window that shows it, that is taken into the talk; where this one is made for it, it stands where that one stood */
+export function openTeam(app, id, { syncId, tab, room = null, laid = false, comes = false, takes = null } = {}) {
+  const guest = takes && typeof takes === 'object' && app.wm.windows.get(takes.id) === takes ? takes : null, key = typeof takes === 'string' ? takes : null;
+  const sidebar = app.sidebar, had = windowIs(app, id); if (!had && !syncId && !laid && !comes) { const asked = arguments[2]; if (goesFar(app, id, () => openTeam(app, id, asked))) return null; }
+  if (had) {
+    if (comes) { const c = had._tabChain; if (c && c.tabs[0] !== had.id) app.wm._detachFromChain(c, had.id); if (had.isMinimized) app.wm.restore(had.id); had._teamTalk.go(room, { comes }); had._teamTab('talk'); return had; }   // (it comes to the front with whoever comes)
+    // CHOSEN FIRST, REVEALED LAST: a reveal shows whoever sits there as it is asked, also behind a change of the desktop, so what is chosen after it would be lost
+    let away = false; if (guest || key) { had._teamTab('talk'); if (guest) had._teamTalk.take(guest); else away = had._teamTalk.go(key, { takes: true }); } else { if (TABS.includes(tab)) had._teamTab(tab); if (room && !laid) { had._teamTab('talk'); away = had._teamTalk.go(room); } }
+    if (!away) app.wm.revealWindow(had.id, { replay: !!syncId }); return had;   // (…and not over the chat of one who has no room here: that one was opened by itself)
+  }
   const task = () => { const g = sidebar._taskById(id); return g && isTeam(g) ? g : null; };
 
-  const openSpec = { action: 'openTeam', teamId: id }; let at = TABS.includes(tab) ? tab : TABS[0]; if (at !== TABS[0]) openSpec.tab = at;
-  const win = app.wm.createWindow({ title: task()?.title || t('Team'), type: 'team', syncId, openSpec, width: 900, height: 760 }); win._teamId = id;
+  const openSpec = { action: 'openTeam', teamId: id }; let at = TABS.includes(tab) ? tab : TABS[0]; if (at !== TABS[0]) openSpec.tab = at; if (room) openSpec.room = room;
+  const stood = guest || (key && windowOf(app, key)), box = stood && !stood._tabChain && !stood.isMinimized && !stood._hiddenByDesktop ? stood.element : null, whole = !!box && stood.isMaximized; if (key) room = key.slice(key.indexOf(':') + 1);
+  const win = app.wm.createWindow({ title: task()?.title || t('Team'), type: 'team', syncId, openSpec, ...(box && !whole ? inPlaceOf({ x: box.offsetLeft, y: box.offsetTop, width: box.offsetWidth, height: box.offsetHeight }, SIZE, app.wm._workspaceBox?.()) : SIZE) }); if (whole) app.wm.toggleMaximize(win.id); win._teamId = id;
   const root = document.createElement('div'); root.className = 'team-w';
-  root.innerHTML = '<div class="team-w-head"></div><div class="sidebar-subtabs team-w-tabs" role="tablist"></div><div class="team-w-body"></div>'; win.content.appendChild(root);
+  root.innerHTML = '<div class="team-w-top"><div class="sidebar-subtabs team-w-tabs" role="tablist"></div><div class="team-w-head"></div></div><div class="team-w-body"></div>'; win.content.appendChild(root);
   const head = root.querySelector('.team-w-head'), tabs = root.querySelector('.team-w-tabs'), body = root.querySelector('.team-w-body');
   let facts = null, no = null, known = false, turn = 0, closed = false, timer = null, sheet = null, chart = null;   // `facts`: the hub's answer; `no`: why there is none; `known`: it stood on this page's list, which hears of a new one a moment after the hub's answer; `sheet`: the settings as they are drawn, kept while something else stands there, with what was typed in them; `chart`: the picture, kept likewise
 
   // what each may use (./team-uses.js), under its line where it was asked for; where it was given by name is that conversation's Properties
   const uses = usesOf(id, { press, leadOf: () => facts && facts.lead, drawn: (anew) => { if (anew) { if (at === 'members') body._html = null; else chart?.anew(); } draw(); }, props: (key) => { const s = rowOf(sidebar, key); if (s) return app.openSessionProps(s, { section: 'may-use' }); return openChatOf(app, key, nameOf(app, facts.members.find((m) => m.key === key) || { key })); } });
+
+  // the talk stands from the window's beginning to its end, whichever part is shown: whoever sits in it is a window (./team-talk.js)
+  const talk = talkOf(app, win, id, { room, laid, comes, takes: !!key, guest, spec: openSpec, shows: at === 'talk' }); root.appendChild(talk.el); win._teamTalk = talk;
 
   // ── what is known ──
   async function read() {
@@ -139,11 +160,11 @@ export function openTeam(app, id, { syncId, tab } = {}) {
     return `${top}${rest.length ? `<ul class="team-w-list">${rest.map((m) => memberHtml(m, on)).join('')}</ul>` : `<div class="empty-hint">${escHtml(t('No members yet'))}</div>`}<p class="team-w-hint">${escHtml(t('The lead sees to them, and you can do it yourself any time. At most {n} members; archived ones do not count.', { n: facts.limits.most }))}</p>`;
   }
 
-  /** the chart: made at its first showing. Beside a card stand its presses: the talk with it, where it is no terminal and has a room (a chat that was cleared has none, nor has a team that is put away); its own chat; and what the members' tab does */
+  /** the chart: made at its first showing. Beside a card stand its presses: the talk with it, and what the members' part does */
   const picture = () => {
     const stateOf = (m) => { const s = rowOf(sidebar, m.key), does = doing(m, live()), away = !!s && sidebar.isArchived(s); return { does: away ? null : does, words: wordsOf(does, away, m.runs) }; };
-    const whereOf = (key) => { const s = rowOf(sidebar, key); return s ? [uiName(s.backend || 'claude'), s.cwd].filter(Boolean) : []; }, talks = (m) => app.openTeamTalk && !m.key.startsWith('webui:') && stands(app, m.key).at !== 'terminal' && hasRoom(m.key), hasRoom = (key) => { const d = teamFeed(app).now(); return !d || !!roomBy(roomsOf(d, task()), key); }, isNow = (was, is) => was.startsWith('webui:') && (sidebar._webuiSessions || []).some((w) => w.id === was.slice(6) && (w.backendSessionId || w.claudeSessionId) === is.slice(is.indexOf(':') + 1));
-    const actsOf = (m) => `${talks(m) ? press('talk', t('Private talk')) : ''}${press('open', t('Its own chat'))}${m.lead ? `${!m.runs && rowOf(sidebar, m.key) ? press('resume', t('Resume')) : ''}${press('swap', t('Change the lead…'))}` : doesTo(m)}`;
+    const whereOf = (key) => { const s = rowOf(sidebar, key); return s ? [uiName(s.backend || 'claude'), s.cwd].filter(Boolean) : []; }, isNow = (was, is) => was.startsWith('webui:') && (sidebar._webuiSessions || []).some((w) => w.id === was.slice(6) && (w.backendSessionId || w.claudeSessionId) === is.slice(is.indexOf(':') + 1));
+    const actsOf = (m) => `${press('open', tc('team', 'Talk'))}${m.lead ? `${!m.runs && rowOf(sidebar, m.key) ? press('resume', t('Resume')) : ''}${press('swap', t('Change the lead…'))}` : doesTo(m)}`;
     const note = () => { const lead = facts.members.find((m) => m.lead); return !lead ? `<span>${escHtml(NOBODY_LEADS())}</span> ${press('swap', t('Choose a lead…'))}` : lead.runs && !lead.terminal ? '' : `<span>${escHtml(lead.runs ? leadTyped() : leadStops())}</span>`; };
     const c = chartOf({ teamId: id, facts: () => facts, nameOf: called, stateOf, whereOf, actsOf, saysOf, isNow, note, uses, press, put }); teamFeed(app).on(c.heard, win._listenerCtl.signal); return c;
   };
@@ -193,14 +214,15 @@ export function openTeam(app, id, { syncId, tab } = {}) {
 
   function draw() {
     if (closed) return; const g = task(), v = windowVerdict(g, { loaded: sidebar._tasksLoaded, unread: sidebar._tasksUnread }); known = known || !!g; if (v === 'gone' && known) { app.wm.closeWindow(win.id); return; }
-    const wait = v !== 'show' ? (v === 'held' ? t('Task Groups cannot be read right now — this window stays and fills in when they read again') : t('Loading…')) : facts ? null : no || t('Loading…'); root.classList.toggle('team-w-wait', !!wait);
+    const wait = v !== 'show' ? (v === 'held' ? t('Task Groups cannot be read right now — this window stays and fills in when they read again') : t('Loading…')) : facts ? null : no || t('Loading…'); root.classList.toggle('team-w-wait', !!wait); const said = at === 'talk' && !!g; root.classList.toggle('in-talk', said); body.hidden = said; talk.el.hidden = !said;
     if (g) {
       app.wm.setTitle(win.id, g.title); const up = (g.parents || []).map((p) => sidebar._taskById(p)?.title).filter(Boolean);
-      put(head, `<span class="team-w-of">${escHtml(up.length ? t('belongs to “{groups}”', { groups: up.join(t(', ')) }) : t('a Task Group by itself'))}</span>${g.archived ? `<span class="team-w-nobody" role="note">${escHtml(t('This team is archived.'))} ${press('unarchive', t('Unarchive'))}</span>` : ''}${facts && no ? `<span class="team-w-nobody" role="status">${escHtml(t('It could not be read again just now: this is how it stood before.'))} ${press('again', t('Try again'))}</span>` : ''}`);
+      put(head, `${up.length ? `<span class="team-w-of">${escHtml(t('belongs to “{groups}”', { groups: up.join(t(', ')) }))}</span>` : ''}${g.archived ? `<span class="team-w-nobody" role="note">${escHtml(t('This team is archived.'))} ${press('unarchive', t('Unarchive'))}</span>` : ''}${facts && no ? `<span class="team-w-nobody" role="status">${escHtml(t('It could not be read again just now: this is how it stood before.'))} ${press('again', t('Try again'))}</span>` : ''}`);
     }
     const n = facts ? facts.members.filter((m) => !m.lead).length : 0; was = seen();
-    put(tabs, TABS.map((k) => `<button type="button" class="sidebar-subtab${k === at ? ' active' : ''}" role="tab" aria-selected="${k === at}" data-act="tab-${k}">${escHtml(k === 'chart' ? tc('team', 'Chart') : k === 'members' ? tc('team', 'Members') : t('Settings'))}${k === 'members' && facts ? ` <span class="task-log-count">(${n})</span>` : ''}</button>`).join(''));
+    put(tabs, TABS.map((k) => `<button type="button" class="sidebar-subtab${k === at ? ' active' : ''}" role="tab" aria-selected="${k === at}" data-act="tab-${k}">${escHtml(k === 'talk' ? tc('team', 'Talk') : k === 'chart' ? tc('team', 'Chart') : k === 'members' ? tc('team', 'Members') : t('Settings'))}${k === 'members' && facts ? ` <span class="task-log-count">(${n})</span>` : ''}</button>`).join(''));
     const pic = !wait && at === 'chart'; body.classList.toggle('team-w-pic', pic); if (!pic) chart?.shown(false);
+    if (said) return void talk.follow();
     if (wait) { put(body, `<div class="empty-hint" role="status">${escHtml(wait)}${no && v === 'show' ? ` ${press('again', t('Try again'))}` : ''}</div>`); return; }
     if (at === 'members') { put(body, `<div class="team-w-members">${membersHtml()}</div>`); return; }
     if (pic) { chart = chart || picture(); if (chart.el.parentNode !== body) { body._html = null; body.replaceChildren(chart.el); } chart.follow(); chart.shown(true); return; }
@@ -208,14 +230,14 @@ export function openTeam(app, id, { syncId, tab } = {}) {
   }
 
   // ── what a press does ──
-  const setTab = (k) => { at = k; if (k === TABS[0]) delete openSpec.tab; else openSpec.tab = k; draw(); };
+  const setTab = (k) => { at = k; if (k === TABS[0]) delete openSpec.tab; else openSpec.tab = k; draw(); talk.shown(k === 'talk'); };
   let asks = false; const once = async (fn) => { if (asks) return; asks = true; try { if (await fn()) read(); } finally { asks = false; } };   // (who leads: one question at a time, the hub is asked before it opens)
   const COMMAND = { stop: 'session.terminate', archive: 'session.toggleArchive', restart: 'session.restart' };
   async function act(name, el) {
-    if (name.startsWith('tab-')) return setTab(name.slice(4)); if (name === 'again') return read(); if (name === 'unarchive') return void sidebar._taskUpdate(id, { archived: false }).then(() => read()); if (!facts) return undefined;
+    if (name.startsWith('tab-')) { setTab(name.slice(4)); return at === 'talk' ? talk.pressed() : undefined; } if (name === 'again') return read(); if (name === 'unarchive') return void sidebar._taskUpdate(id, { archived: false }).then(() => read()); if (!facts) return undefined;
     const holds = el.closest('[data-key]'), key = holds && holds.dataset.key;
     if (name === 'back') { const r = await ask(id, '/folders', { folder: holds.dataset.folder, ...(holds.dataset.agent ? { agent: holds.dataset.agent } : {}) }, 'DELETE'); if (!r || !r.ok) showToast(teamNo(r), { type: 'error' }); return read(); }
-    if (name.startsWith('c-')) return chart.act(name, el); if (name === 'uses' || name.startsWith('use-')) return uses.act(name, el); if (name === 'talk') return app.openTeamTalk(id, { room: key.slice(key.indexOf(':') + 1) });
+    if (name.startsWith('c-')) return chart.act(name, el); if (name === 'uses' || name.startsWith('use-')) return uses.act(name, el);
     if (['swap', 'lead', 'rights', 'told'].includes(name) && task()?.archived) return void showToast(teamNo({ code: 'team_away' }), { type: 'error' });
     if (name === 'rights') { const m = facts.members.find((x) => x.key === key); return m && !m.lead ? askRights({ teamId: id, member: m, name: nameOf(app, m), others: facts.members.filter((x) => !x.lead && x !== m).map((x) => ({ key: x.key, name: nameOf(app, x) })), nameOf: called, moved: read }) : undefined; }
     if (name === 'told') { const m = facts.members.find((x) => x.key === key); return m && !m.lead ? askTold({ teamId: id, member: key, name: nameOf(app, m), moved: read }) : undefined; }
@@ -234,12 +256,12 @@ export function openTeam(app, id, { syncId, tab } = {}) {
   const heard = (msg) => { if (msg.type === 'tasks-updated') { if (touches(msg, id)) read(); else if (metaChanged(msg)) draw(); } else if (msg.type === 'accounts-updated') { stale = true; look(); } else if (['active-sessions', 'user-todos-updated', 'session-status-updated', 'user-state-updated'].includes(msg.type)) look(); };
   app.ws.onGlobal(heard); win._teamTab = setTab; const unhear = sidebar.hearList(look);   // (whoever stops leaves the running ones at once, and comes back as a stopped one with a later list)
   const before = win.onClose; win.onClose = () => { closed = true; clearTimeout(timer); chart?.drop(); uses.drop(); app.ws.offGlobal(heard); unhear(); before?.(); };
-  draw(); read(); return win;
+  draw(); read(); talk.begin(); return win;   // (whoever the talk opens comes by the one rule, which asks this window for its parts: it is whole by now)
 }
 
 registerWindowType({
   // ui-words: the name of the type, worded where it is drawn (window-types.js windowKindWords)
   type: 'team', label: 'Team',
   icon: svgIcon16('<circle cx="8" cy="4" r="2.2"/><circle cx="3.6" cy="12" r="1.8"/><circle cx="12.4" cy="12" r="1.8"/><path d="M8 6.2v2.6M3.6 10.2V8.8h8.8v1.4"/>'),
-  action: 'openTeam', replay: (app, spec, { syncId } = {}) => app.openTeam(spec.teamId, { syncId, tab: spec.tab }),
+  action: 'openTeam', replay: (app, spec, { syncId } = {}) => app.openTeam(spec.teamId, { syncId, tab: spec.tab, room: spec.room || null, laid: true }),
 });
