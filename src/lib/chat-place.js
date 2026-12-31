@@ -350,8 +350,10 @@ export function installChatPlace(ChatView) {
       this._placeUnsaid = true;
       if (this._disposed || this._suspended) return;   // its show asks again
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
-        if (this._placeAwaitsPage) return; this._placeAwaitsPage = true;
-        document.addEventListener('visibilitychange', () => { this._placeAwaitsPage = false; if (this._placeUnsaid) this._sayPlaceLost(); }, { once: true, signal: this.winInfo?._listenerCtl?.signal });
+        if (this._placeAwaitsPage) return;
+        const seen = () => { this._placeAwaitsPage = null; if (this._placeUnsaid) this._sayPlaceLost(); };
+        document.addEventListener('visibilitychange', seen, { once: true, signal: this.winInfo?._listenerCtl?.signal });
+        this._placeAwaitsPage = () => { this._placeAwaitsPage = null; document.removeEventListener('visibilitychange', seen); };   // …its end: the view's (chat-view.js dispose), which may be replaced while its window lives on (row B-448c)
         return;
       }
       this._placeUnsaid = false;

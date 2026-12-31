@@ -11530,7 +11530,7 @@ class ChatView {
     this._endForkHoldListeners();   // 主开发 r13622 P1: a held window's two listeners end with it
     this._endKeptView?.(); // B-437e U3 (r2372 (2)): «Checking the files…» and the strip's size watcher end with the view
     clearTimeout(this._followOwed);
-    clearTimeout(this._placeTimer); this._reloadWord?.();   // no place is written of a closed view, and no row
+    clearTimeout(this._placeTimer); this._reloadWord?.(); this._placeAwaitsPage?.();   // no place is written of a closed view, and no row; nor does it wait for the page to be looked at
     clearTimeout(this._historyReaskTimer); this._historyReaskTimer = null; try { this._historyAskCancel?.(); this._historyReloadCancel?.(); this._historyReadyOff?.(); } catch { }   // row B-422c: a closed view asks nothing again
     try { this._outboxOff?.(); } catch { } // lane outbox-session-chip: the chip stops hearing the outbox feed
     try { this._needsCards?.stop(); } catch { } // lane chat-needs-you-card
