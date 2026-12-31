@@ -660,6 +660,12 @@ async function sceneLegs({ StageMgr, DeskMgr = DesktopManager, WinMgr = WindowMa
   leg(sm._heroWinId === 'hk2' && gateOf(drawn(hk2)) && verdictOf(hidden(hk4)), '§2 X21 …and the live follow adopts that pick (the other device\'s operations win)', J({ hero: sm._heroWinId }));
   store.delete('hero'); sm._applyingRemoteHero = false;
   await switchTo('fin');
+  // L — however many windows a desktop has, the Stage's way in looks at what is marked on the page once (asked behind each window's marks, the browser styles the page anew for each)
+  const many = ['fl1', 'fl2', 'fl3', 'fl4'].map((id) => mkWin(id, 'files', 'fin')), doc0 = globalThis.document; let looks = 0;
+  globalThis.document = { activeElement: null, getSelection: () => ({ get rangeCount() { looks++; return 0; } }), getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] };
+  try { await switchTo(STAGE_ID); } finally { globalThis.document = doc0; }
+  leg(gateOf(sm.isActive) && gateOf(many.every(hidden)) && looks >= 1 && looks < 3, '§2 L a desktop of many windows is hidden behind the Stage with one look at the marked words', J({ looks, active: sm.isActive, hidden: many.filter(hidden).length }));
+  await switchTo('fin');
 
   for (const v of sessions.values()) { try { v._clearResumeRetail(); } catch { } }
   return failed;
@@ -972,6 +978,12 @@ console.log('— §4 negative controls (patched copies, scripts/mutant-copy.mjs)
     const f = M.write('src/lib/stage-manager.js', mut, 'landing-on-stage-only');
     const failed = await sceneLegs({ StageMgr: (await import(f)).StageManager, quiet: true });
     ok(verdictOf(failed.some((n) => /X21 an id that lands AFTER leave\(\)/.test(n))), `control landing-on-stage-only: a landing gated on the Stage turns §2 X21's off-Stage landing RED (${failed.length}: ${failed.slice(0, 2).join(' | ').slice(0, 200)})`);
+  }
+  // (22) the way in as it was: every window it hides asks for the marked words again
+  {
+    const mut = editAnchor(editAnchor(SMSRC, "const over = this.app.wm.oneGo?.();", 'const over = null;', "src/lib/stage-manager.js"), /\nregisterWindowType\(\{\n  type: 'stage-placeholder'[\s\S]*?\n\}\);\n/, '\n', "src/lib/stage-manager.js");
+    const failed = await sceneLegs({ StageMgr: (await import(M.write('src/lib/stage-manager.js', mut, 'a-look-a-window'))).StageManager, quiet: true });
+    ok(J(failed.map((n) => n.slice(0, 6))) === J(['§2 L a']), `control a-look-a-window: without the one act only §2 L turns RED (${failed.length}: ${failed.slice(0, 2).join(' | ').slice(0, 200)})`);
   }
   for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 12 })) ok(verdictOf(r.pass), r.name, r.detail);
 }

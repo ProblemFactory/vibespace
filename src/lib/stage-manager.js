@@ -293,9 +293,11 @@ export class StageManager {
       // the desktop's held record merged with what the page built there (the ONE record door — userW
       // inc-mun7qjmw-iksh; a window still being built stays in it, as switchTo's capture keeps it)
       dm._setRecord(this._prevDesktopId, dm.recordFor(this._prevDesktopId));
+      const over = this.app.wm.oneGo?.();   // as in a switch: what is marked on the page is looked at once, before the first window is hidden
       for (const [, win] of this.app.wm.windows) {
         if (win._desktopId === dm.activeDesktopId && !win._hiddenByDesktop) dm._hideWin(win);
       }
+      over?.();
       // The stage takes over the active-desktop pointer so windows created on
       // it are tagged STAGE_ID; desktop autosave is SUPPRESSED while active
       // (layout.js gate) — the stage persists through its own SyncStore.
