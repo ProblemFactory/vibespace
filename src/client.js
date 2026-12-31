@@ -4,7 +4,7 @@ import { applyUiPrefs, getStateSync } from './lib/utils.js';
 import { applyI18nToDom, t } from './lib/i18n.js';
 import { showToast } from './lib/utils.js';
 import { installIncidentRecorder } from './lib/incident-recorder.js';
-import { installTelemetry, track, metric, reportBootTime, installLongTaskWatch, installFetchTimingWatch, recentLongTasks, gpuRenderer, installCompositorStallWatch, installScreenWatch, installInputStamp, recentCompositorStalls } from './lib/telemetry-client.js';
+import { installTelemetry, track, metric, reportBootTime, installLongTaskWatch, installFetchTimingWatch, recentLongTasks, gpuRenderer, installCompositorStallWatch, installScreenWatch, installInputStamp, installHandWatch, recentCompositorStalls } from './lib/telemetry-client.js';
 import { continueExit } from './lib/mobile-back.js';
 import { restoreSheetOrder } from './lib/sheet-order.js'; // B-78db line 914's cure: the release's stylesheet order back at the bundle's start
 import { installSideColumn } from './lib/side-column.js'; // B-78db: the home-screen copy draws under the system's side column (viewport-fit=cover) and reads it
@@ -24,6 +24,7 @@ installLongTaskWatch(); // main-thread stall ring — feeds the suspend-vs-block
 installFetchTimingWatch(); // the page's last 20 requests (route, ms) — an incident snapshot carries them (lane vault-slow-load)
 installCompositorStallWatch(); // rAF-vs-timer discriminator — measures GPU/compositor freezes from inside the page
 installScreenWatch(); // DPR changes + screen moves (the owner's two freeze triggers), into the ring the freeze capture carries
+installHandWatch(); // the page's own reading: how long a hover, a key, a click waits for its picture
 installInputStamp(); // pointer/key timestamps — the paint-gap verdict's "a person was there" signal (2.369.339)
 window.__vsCompStalls = recentCompositorStalls; // incident snapshots read the ring
 setTimeout(() => { try { const g = gpuRenderer(); window.__vsGpu = g; if (g) track('event', 'gpu-renderer', g.slice(0, 120)); } catch { } }, 4000);

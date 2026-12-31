@@ -308,6 +308,45 @@ const _tickLags = [];    // {t, gap, hidden, visibleAgo} for every 1 s tick ≥ 
 export function recentFrameGaps() { return _frameGaps.slice(); }
 export function recentTickLags() { return _tickLags.slice(); }
 try { window.__vsFrameGaps ||= recentFrameGaps; window.__vsTickLags ||= recentTickLags; } catch { }
+// ── WHOSE CODE A LONG STOP RAN (row B-7cb3): the captured scene had the length of each stop and nothing else, so what to cure was guessed ──
+/** PURE: the browser's own record of a long frame (Long Animation Frames) → { ms, script, layout, top }: its length, all scripts together, the style and layout behind them, and the three scripts that took longest, each
+ *  { ms, forced, fn, pos, from, by }: `forced` = how much of it went into laying the page out in its middle, `fn` at `pos` = the function and the character of the built file, which the build's map turns into a line, `by` = who
+ *  called it. Names of functions and numbers alone: no address, no element's id, no word of a page */
+export function frameStory(e, origin = '') {
+  const ms = (x) => Math.max(0, Math.round(Number(x) || 0)), end = (Number(e.startTime) || 0) + (Number(e.duration) || 0), scripts = [...(e.scripts || [])];
+  const from = (u) => { const s = String(u || ''); return !s ? '' : /^[a-z]+(-[a-z]+)*-extension:/i.test(s) ? 'an extension' : origin && s.startsWith(origin + '/') ? s.slice(origin.length).split(/[?#]/)[0].split('/').pop().slice(0, 40) : 'elsewhere'; };
+  const by = (s) => { const w = String(s.invoker || ''), on = /^([A-Za-z][\w-]*)[\s\S]*\.(on[a-z]+)$/.exec(w); return on ? `${on[1]}.${on[2]}` : /^[\w.:]{1,40}$/.test(w) ? w : String(s.invokerType || ''); };
+  return { ms: ms(e.duration), script: ms(scripts.reduce((n, s) => n + (Number(s.duration) || 0), 0)), layout: Number(e.styleAndLayoutStart) > 0 ? ms(end - e.styleAndLayoutStart) : 0,
+    top: scripts.sort((a, b) => (b.duration || 0) - (a.duration || 0)).slice(0, 3).map((s) => ({ ms: ms(s.duration), forced: ms(s.forcedStyleAndLayoutDuration), fn: String(s.sourceFunctionName || '').slice(0, 60), pos: Number(s.sourceCharPosition) >= 0 ? Number(s.sourceCharPosition) : null, from: from(s.sourceURL), by: by(s) })) };
+}
+/** …in one line, for the report's note and the telemetry */
+export const stopWords = (s) => `${s.ms} ms: script ${s.script}, layout ${s.layout}${s.top.map((x) => ` · ${x.fn || 'no name'}@${x.from}:${x.pos ?? '?'} ${x.ms} (forced ${x.forced}, ${x.by})`).join('')}`;
+let _stopsTold = 0;      // (ten a page at the most: errors share the page's sixty events)
+const _longStops = [];   // { at: its end, …frameStory } of the last 20 frames of 200 ms and more while the page was looked at
+export function recentLongStops() { return _longStops.slice(); }
+try { window.__vsLongStops ||= recentLongStops; } catch { }
+function noteLongStop(e, at) {
+  if (!(e.duration >= 200) || document.hidden) return;
+  const s = { at, ...frameStory(e, location.origin) }; _longStops.push(s); if (_longStops.length > 20) _longStops.shift();
+  if (s.ms >= 1000 && _stopsTold++ < 10) track('event', 'client-long-stop', stopWords(s));
+}
+
+// ── HOW LONG THE HAND WAITS FOR ITS PICTURE (the page follows the hand): the page's own reading, so that two releases can be held against each other without a recording ──
+const HAND = { pointerover: 'hover', keydown: 'key', click: 'click' };
+/** PURE: of `all` such events the browser names those that took 16 ms and more (`slow`, in steps of 8 ms); the others were quicker and stand as 16 → { n, p50, p90 } */
+export function handTimes(slow, all) {
+  const s = slow.slice().sort((a, b) => a - b), n = Math.max(Number(all) || 0, s.length), quick = n - s.length, at = (q) => { const i = Math.min(n - 1, Math.floor(n * q)); return i < quick ? 16 : s[i - quick]; };
+  return n ? { n, p50: at(0.5), p90: at(0.9) } : null;
+}
+/** a quarter of an hour at a time, and only where there was a hand (`least` events) */
+export function installHandWatch({ everyMs = 900000, least = 20 } = {}) {
+  try {
+    if (typeof PerformanceObserver !== 'function' || !(PerformanceObserver.supportedEntryTypes || []).includes('event') || !performance.eventCounts) return;
+    const slow = { hover: [], key: [], click: [] }, was = {};
+    new PerformanceObserver((list) => { for (const e of list.getEntries()) { const k = HAND[e.name]; if (k && slow[k].length < 5000) slow[k].push(e.duration); } }).observe({ type: 'event', durationThreshold: 16 });
+    setInterval(() => { for (const [name, k] of Object.entries(HAND)) { const count = performance.eventCounts.get(name) || 0, n = count - (was[k] || 0); if (n < least) continue; const r = handTimes(slow[k], n); was[k] = count; slow[k] = []; metric(`hand-${k}-p50-ms`, r.p50); metric(`hand-${k}-p90-ms`, r.p90); } }, everyMs);
+  } catch { }
+}
 export function selfGapIsFreeze({ tickGap, prevTick, now, hiddenNow, visibleSince, hiddenAt, minGapMs = 4000 }) {
   if (!(tickGap > minGapMs) || hiddenNow) return false;
   if (prevTick < visibleSince) return false;           // the gap started before the page came back
@@ -346,6 +385,7 @@ export function installCompositorStallWatch() {
         for (const e of list.getEntries()) {
           const end = Math.round(performance.timeOrigin + e.startTime + e.duration), gap = Math.round(e.duration);
           longFrames.push({ start: end - gap, end }); if (longFrames.length > 40) longFrames.shift();
+          noteLongStop(e, end);
           pushGap(end, gap);
         }
       }).observe({ type: 'long-animation-frame' });

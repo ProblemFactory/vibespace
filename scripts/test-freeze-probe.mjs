@@ -315,5 +315,25 @@ console.log(JSON.stringify(out));`;
   const red = await summarize(M);
   ok(red === '3:' + [CHROME, 'x is not a function'].sort((a, b) => (a === CHROME ? -1 : 1)).join('|') || verdictOf(red.startsWith('3:')), 'B-402f RED CONTROL: the summary without the filter counts the two stored notes as errors (the red badge)', red);
 }
+
+// ── WHOSE CODE A LONG STOP RAN (row B-7cb3) ──
+{
+  const O = 'http://127.0.0.1:3000', run = (o) => ({ duration: 10, sourceURL: O + '/bundle.js?v=1', sourceFunctionName: 'draw', sourceCharPosition: 7, invokerType: 'user-callback', invoker: 'TimerHandler:setTimeout', ...o });
+  const E = { startTime: 1000, duration: 3400.4, styleAndLayoutStart: 4000, scripts: [run({ duration: 90, sourceFunctionName: 'small' }), run({ duration: 2500.6, forcedStyleAndLayoutDuration: 1800.2, sourceFunctionName: '_render', sourceCharPosition: 123456 }), run({ duration: 200, invokerType: 'event-listener', invoker: 'BUTTON#conv-c0ffee.b.onclick', sourceFunctionName: 'press' }), run({ duration: 150, sourceURL: 'chrome-extension://abcdef/content.js', invokerType: 'classic-script', invoker: 'chrome-extension://abcdef/content.js', sourceFunctionName: '', sourceCharPosition: -1 })] };
+  const s = tc.frameStory(E, O), said = JSON.stringify(s);
+  ok(said === JSON.stringify({ ms: 3400, script: 2941, layout: 400, top: [{ ms: 2501, forced: 1800, fn: '_render', pos: 123456, from: 'bundle.js', by: 'TimerHandler:setTimeout' }, { ms: 200, forced: 0, fn: 'press', pos: 7, from: 'bundle.js', by: 'BUTTON.onclick' }, { ms: 150, forced: 0, fn: '', pos: null, from: 'an extension', by: 'classic-script' }] }), 'a long frame says what its scripts took, what the style and layout behind them took, and the three that took longest: the function, its place in the built file, how much of it laid the page out, who called it', s);
+  const words = tc.stopWords(s); ok(words.startsWith('3400 ms: script 2941, layout 400 · _render@bundle.js:123456 2501 (forced 1800, TimerHandler:setTimeout) · press@') && words.length < 400, 'and in one line for the report', words);
+  const odd = [tc.frameStory({ startTime: 5, duration: 60 }), tc.frameStory({ startTime: 5, duration: 60, scripts: [run({ sourceURL: 'https://user:pw@elsewhere.example/a?key=1', invoker: 'IMG[src=https://elsewhere.example/a?key=1].onload', invokerType: 'event-listener' }), run({ invoker: 'https://elsewhere.example/x.js', invokerType: 'module-script', sourceURL: O + '/plugins/p/client.js#k' })] }, O)];
+  ok(odd[0].script === 0 && odd[0].layout === 0 && odd[0].top.length === 0 && JSON.stringify(odd[1].top.map((x) => [x.from, x.by])) === '[["elsewhere","IMG.onload"],["client.js","module-script"]]' && !/c0ffee|abcdef|elsewhere\.example|key=1|pw@/.test(said + JSON.stringify(odd)), 'names of functions and numbers alone: no address, no element\'s id, no key of a link, whatever the browser hands over; a frame without a script says so', odd);
+  // the ring, by the observer the page installs: 200 ms and more, while it is looked at; an older browser has none
+  const src = fs.readFileSync(new URL('../src/lib/telemetry-client.js', import.meta.url), 'utf8'), rec = fs.readFileSync(new URL('../src/lib/incident-recorder.js', import.meta.url), 'utf8');
+  ok(verdictOf(/longFrames\.shift\(\);\n          noteLongStop\(e, end\);\n          pushGap\(end, gap\);/.test(src)) && verdictOf(/if \(!\(e\.duration >= 200\) \|\| document\.hidden\) return;/.test(src)) && verdictOf(/out\.longStops = window\.__vsLongStops \? window\.__vsLongStops\(\)\.slice\(-20\) : null;/.test(rec)) && verdictOf(/\$\{longestOf\(f\)\}\)`\); \}\); \} catch \{ \}/.test(rec)), 'WIRING: the one observer of long frames keeps them, the captured scene carries them, and the note of an automatic one names the longest');
+}
+// ── HOW LONG THE HAND WAITS (the page follows the hand) ──
+{
+  const h = tc.handTimes([24, 32, 120, 48], 10), few = tc.handTimes([24], 0), J = JSON.stringify;
+  ok(J(h) === J({ n: 10, p50: 16, p90: 120 }) && J(few) === J({ n: 1, p50: 24, p90: 24 }) && tc.handTimes([], 0) === null, 'of ten moves the browser named the four that took 16 ms and more: the others were quicker, and count', { h, few });
+  ok(J(tc.handTimes([24, 32, 120, 48], 4)) === J({ n: 4, p50: 48, p90: 120 }), 'RED CONTROL: read off the slow ones alone, the half stands at 48 and not at 16');
+}
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

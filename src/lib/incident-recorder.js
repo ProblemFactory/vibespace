@@ -30,7 +30,7 @@ export const CAPTURE_WORDS = Object.freeze({
   auto: i18nKey('It kept the last part of your conversations and terminals on this machine, and a list of the programs running for them; the copy stays on this VibeSpace.'),
 });
 import { techFoldHtml } from './plain-words.js'; // lane ui-plain-words (gear-and-system-16): the face first, what it captures folded
-import { onRendererFreeze } from './telemetry-client.js';
+import { onRendererFreeze, recentLongStops, stopWords } from './telemetry-client.js';
 import { BUILD_VERSION } from './build-version.js';
 import { actionKeyWords, actionKeyUpWords, imeMarker } from './chat-enter-keys.js';
 import { showToast, fetchJson, copyText, createModalShell, escHtml, uiScale } from './utils.js';
@@ -188,6 +188,7 @@ export function installIncidentRecorder(app) {
       };
     } catch (e) { out.inventory = 'failed: ' + e.message; }
     try { out.longTasks = window.__vsLongTasks ? window.__vsLongTasks().slice(-20) : null; } catch { }
+    try { out.longStops = window.__vsLongStops ? window.__vsLongStops().slice(-20) : null; } catch { }   // row B-7cb3: …and whose code each long stop ran
     try { out.frameGaps = window.__vsFrameGaps ? window.__vsFrameGaps().slice(-60) : null; } catch { }
     try { out.tickLags = window.__vsTickLags ? window.__vsTickLags().slice(-40) : null; } catch { }
     try { out.screenEvents = window.__vsScreenEvents ? window.__vsScreenEvents().slice(-40) : null; } catch { }
@@ -282,7 +283,9 @@ export function installIncidentRecorder(app) {
     else showToast(t('Freeze capture failed ({err})', { err: r?.error || 'no answer' }), { type: 'error' });
     return r?.id || null;
   };
-  try { onRendererFreeze((f) => { if (f && f.s >= 5) app.autoCaptureIncident(f.kind === 'compositor' ? 'compositor stall' : f.kind === 'jank' ? 'jank storm' : 'renderer freeze', `${f.s}s (${f.kind}; ${f.longTasks && f.longTasks.length ? 'long tasks beside it' : 'no long task — GPU/OS side'}${f.frames ? `; ${f.frames.slowFrames} slow frames, worst ${Math.round(f.frames.worstMs)} ms` : ''})`); }); } catch { }
+  /** the longest stop since the freeze began, whose code it ran (row B-7cb3) */
+  const longestOf = (f) => { const s = recentLongStops().filter((x) => x.at >= f.at - 1000).sort((a, b) => b.ms - a.ms)[0]; return s ? `; longest ${stopWords(s)}` : ''; };
+  try { onRendererFreeze((f) => { if (f && f.s >= 5) app.autoCaptureIncident(f.kind === 'compositor' ? 'compositor stall' : f.kind === 'jank' ? 'jank storm' : 'renderer freeze', `${f.s}s (${f.kind}; ${f.longTasks && f.longTasks.length ? 'long tasks beside it' : 'no long task — GPU/OS side'}${f.frames ? `; ${f.frames.slowFrames} slow frames, worst ${Math.round(f.frames.worstMs)} ms` : ''}${longestOf(f)})`); }); } catch { }
 
   // ── the capture flow ──
   app.captureIncident = async () => {
