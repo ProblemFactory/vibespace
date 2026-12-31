@@ -14,7 +14,9 @@
 //   ⑥ A RESTART: the store keeps enough of a helper's result for the table to know it — a stopped call is no refusal
 //   ⑦ THE ONE QUESTION: the card for a person (SendUserMessage, SendUserFile), the copied text and the run bar's count ask it; no reader of
 //      the chat's files compares the bare error mark for itself
-// RED CONTROLS: ① to ⑤ again on a copy of the product with one edit each; ⑥ on the bound that stood before.
+//   ⑧ A REFUSAL READ FROM THE FILE (row B-e711): where the result itself carries the answer, the card says «Denied» with no request on it; the
+//      bare refusal, which a Stop leaves as well, does not, and beside a request the line under the card says it
+// RED CONTROLS: ① to ⑤ and ⑧ again on a copy of the product with one edit each; ⑥ on the bound that stood before.
 import { anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -215,6 +217,31 @@ console.log('⑦ the one question');
   ok(sites() === WANT, 'no other reader of the chat compares the bare error mark for itself', sites());
   const VIEW = 'src/lib/chat-view.js', COUNT = 'members.filter((el, i) => isCallError(el._rawMsg) && !machineCards[i]).length', old = anchored(read(VIEW), COUNT, "members.filter((el, i) => el._rawMsg?.toolStatus === 'error' && !machineCards[i]).length", 'the count');
   ok(read(VIEW).includes('nErr = ' + COUNT) && sites((f) => (f === VIEW ? old : read(f))) !== WANT, '…the run bar\'s «n ✗» asks the one question; RED: with the count that stood before, the list names it');
+}
+
+console.log('⑧ a refusal, on a page that was read from the file');
+{
+  const { staleDenyText } = require(path.join(REPO, 'src/browser-stale.js'));
+  const head = (html) => (/<details class="chat-diff" open><summary class="chat-diff-summary chat-tool-error-label">\u2717 ([^<]*)<\/summary><pre class="chat-tool-error-text">/.exec(html) || [])[1] || null;
+  const both = (text, { name = 'Bash', MM = MessageManager, between = () => [] } = {}) => { const id = 'toolu_no', records = [use(id, name), ...between(id), res(id, text)]; return [live(records, MM), readAgain(records, MM)].map((mm) => cardOf(mm, id)); };
+  const heads = (cards) => cards.map((m) => head(drawn(m))).join(' | '), twice = (w) => `${w} | ${w}`;
+  const OURS = 'User denied this action', SAID = ['Dx', 'v6'].map((id) => rowOf(id).text + '\n' + OURS);
+  const no = SAID.map((text) => both(text));
+  ok(no.every((c) => heads(c) === twice('Denied') && c.every((m) => m.content[0].refused === true && H.isCallError(m) === true && drawn(m).includes(OURS))), 'a No that the result carries, the main agent\'s and a helper\'s: «Denied» over the program\'s words, and it counts as before', no.map(heads));
+  const bare = ['ww', 'hL', 'm9t', 'rHn', 'p4n'].map((id) => ({ id, cards: both(rowOf(id).text) }));
+  ok(bare.every((x) => x.cards.every((m) => m.content[0].refused === undefined && head(drawn(m)) !== 'Denied')) && heads(bare[0].cards) === twice('Error'), 'the bare refusal, which a Stop leaves too, a stopped call\'s and a deadline\'s do not claim that somebody said No', bare.map((x) => [x.id, heads(x.cards)]));
+  const asked = both(SAID[0], { between: (id) => [ask(id), answer(id, 'deny')] }), waits = both(SAID[0], { between: (id) => [ask(id)] });
+  ok([asked, waits].every((c) => c.every((m) => m.permission.resolved === 'denied') && heads(c) === twice('Error')), 'with the request on the card the line under it says «Denied», once', [heads(asked), heads(waits)]);
+  const stale = ['takeover', 'handback'].map((moment) => heads(both(rowOf('Dx').text + '\n' + staleDenyText({ moment }))));
+  ok(stale[0] === twice('Not run — you took over the browser, so this step went stale. The agent re-plans after you hand back.') && stale[1] === twice('Not run — it waited while you drove the browser and the page changed. The agent re-plans from the handback.'), 'a browser step that VibeSpace refused by itself says why, never that somebody denied it', stale);
+  ok(heads(both(SAID[0], { name: 'AskUserQuestion' })) === twice('Cancelled'), 'a question that was cancelled reads «Cancelled», as its request\'s line does');
+  ok(heads(both('Exit code 1\n+ ' + SAID[0])) === twice('Error') && PO.refusalAnswer(SAID[0], false) === null && PO.refusalAnswer(null) === null, 'a failure whose output quotes the sentence is a failure, and a result that is no error is no refusal');
+  const away = new MessageManager('ends-far-no'), said = []; away._farResults = true; away._emit = (op) => said.push(op); away.processLive(res('toolu_older', SAID[0]));
+  ok(said.some((o) => o.fields && o.fields.farResult && o.fields.farResult.refused === true), 'a result whose call is on an older page takes the mark along', said);
+  const without = M.load(MANAGER, anchored(read(MANAGER), '        ...refusalMark(resultText, tr.is_error), //', '        //', 'the refusal\'s mark'), 'no-refusal-mark').MessageManager;
+  ok(heads(both(SAID[0], { MM: without })) === twice('Error'), 'RED: on a copy without the mark it is an «Error» like any other');
+  const wide = M.load(TABLE, anchored(read(TABLE), "Object.freeze(['Dx', 'v6'])", "Object.freeze(['Dx', 'v6', 'ww'])", 'the bare refusal'), 'bare-refusal');
+  ok(wide.refusalAnswer(rowOf('ww').text) === '' && PO.refusalAnswer(rowOf('ww').text) === null, 'RED: a table that takes the bare refusal for an answer would call a Stop «Denied»');
 }
 ok(M.files.every((f) => !f.startsWith(REPO)), 'the copies live outside the tree');
 report();

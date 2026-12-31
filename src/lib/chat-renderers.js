@@ -131,6 +131,15 @@ import { askTarget, askSubject, askState, isWaiting, helperAskHead, helperAskSet
 /** THE END OF A CALL WITHOUT A RESULT OF ITS OWN, in this page's language (B-1b6a — src/helper-ask.js callEndOf, the one question): null = an
  *  ordinary result, or an error. «Not run» here is a call of the agent's; the Outbox's «Not run» is another thing with words of its own. */
 const callEnd = (block, permission) => { const e = callEndOf(block, permission || null, t); return e && e.why === 'not-run' ? { ...e, text: tc('call', 'Not run') } : e; };
+/** A browser step that VibeSpace refused by itself, because the person drove that browser (lane J r2's words, on the request's line and on the card) */
+const staleStepText = (staleBy) => (staleBy.moment === 'handback'
+  ? t('Not run — it waited while you drove the browser and the page changed. The agent re-plans from the handback.')
+  : t('Not run — you took over the browser, so this step went stale. The agent re-plans after you hand back.'));
+/** THE HEAD OF AN ERROR (row B-e711): a call that somebody refused says so where no request on the card does, as on every page read from the
+ *  conversation's file: in the words that the request's line has for it, a question's too. With a request that line says it, and any other
+ *  failure is an «Error». */
+const errorHead = (block, permission) => (!block.refused || (permission && permission.resolved) ? t('Error')
+  : block.staleBy ? staleStepText(block.staleBy) : block.toolName === 'AskUserQuestion' ? t('Cancelled') : t('Denied'));
 /** The css class of a settled permission's words (verify r5): green for allowed, red for a refusal, grey for unknown. */
 const permissionClassOf = (w) => (w && w.cls === 'allowed' ? 'chat-permission-allowed' : w && w.cls === 'unknown' ? 'chat-permission-unknown' : w && w.cls === 'stopped' ? 'chat-permission-stopped' : 'chat-permission-denied');
 // THE one reset-credit confirm dialog (design-reset-credits p2): the wall card /
@@ -2340,14 +2349,14 @@ class ChatRenderers {
       const body = end && (block.agentCutOff === true || isStopRejection(resultText))
         ? `<div class="chat-diff-summary chat-agent-stopped">${end.icon} ${escHtml(end.text)}</div>`
         : end ? endFold
-        : `<details class="chat-diff" open><summary class="chat-diff-summary chat-tool-error-label">\u2717 ${t('Error')}</summary><pre class="chat-tool-error-text">${this.linkifyText(resultText)}</pre></details>`;
+        : `<details class="chat-diff" open><summary class="chat-diff-summary chat-tool-error-label">\u2717 ${escHtml(errorHead(block, msg?.permission))}</summary><pre class="chat-tool-error-text">${this.linkifyText(resultText)}</pre></details>`;
       return `<div class="chat-tool-use"><span class="chat-tool-label">${UI_ICONS.robot} Agent${desc ? ': ' + escHtml(desc) : ''}${agentModelChip(block.input?.model)}</span><details class="chat-diff"><summary class="chat-diff-summary">${t('Input')}</summary><pre>${this.linkifyText(inputStr)}</pre></details>${body}</div>`;
     }
     if (block.status === 'error') {
       // lane cli-2-1-314-records: a call STOPPED WHILE IT RAN (2.1.314's correction after the canned «rejected» words — the normalizer
       // reads it off the census and marks the block) says so; the CLI's own words stay behind the expander, never a red «Error» —
       // r2: nor in the error red inside the fold (the canned «rejected» head is not the verdict; the correction after it is)
-      const body = end ? endFold : `<details class="chat-diff" open><summary class="chat-diff-summary chat-tool-error-label">\u2717 ${t('Error')}</summary><pre class="chat-tool-error-text">${this.linkifyText(resultText)}</pre></details>`;
+      const body = end ? endFold : `<details class="chat-diff" open><summary class="chat-diff-summary chat-tool-error-label">\u2717 ${escHtml(errorHead(block, msg?.permission))}</summary><pre class="chat-tool-error-text">${this.linkifyText(resultText)}</pre></details>`;
       return `<div class="chat-tool-use"><span class="chat-tool-label" title="${escHtml(block.toolName)}">${acDone?.browser ? agentBrowserHeadHtml(acDone) : `${toolCardIcon(block.toolName)} ${toolHeaderHtml(block.toolName)}${searchQueryChipHtml(block, msg)}${toolSummaryChipHtml(block)}`} ${this.clickablePath(fp)}</span><details class="chat-diff"><summary class="chat-diff-summary">${t('Input')}</summary><pre>${this.linkifyText(inputStr)}</pre></details>${body}${browserTraceHolderHtml(block, msg)}${channelTouchHolderHtml(block)}</div>`;
     }
     if (block.toolName === 'Patch') {
@@ -3088,9 +3097,7 @@ class ChatRenderers {
       // left to run a step planned on a page that has since changed. The card says so in plain words, no buttons.
       const line = document.createElement('div');
       line.className = 'chat-permission-resolved chat-permission-denied chat-permission-stale';
-      line.textContent = '\u2717 ' + (msg.permission.staleBy.moment === 'handback'
-        ? t('Not run — it waited while you drove the browser and the page changed. The agent re-plans from the handback.')
-        : t('Not run — you took over the browser, so this step went stale. The agent re-plans after you hand back.'));
+      line.textContent = '\u2717 ' + staleStepText(msg.permission.staleBy);
       section.appendChild(line);
     } else if (msg.permission.resolved || msg.permission.late) {
       // verify r5: the ONE speller of a settled main card (allowed · denied · cancelled · unknown — a word outside

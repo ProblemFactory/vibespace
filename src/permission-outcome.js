@@ -260,8 +260,17 @@ const isAgentCutOff = (text, isError = true) => { const r = permissionOutcome(te
 
 /** The name of the end this result says (ROW_ENDS), or null: a result that is no error, a sentence on no row, a refusal, a call stopped while it ran. */
 const callEndWhy = (text, isError = true) => { const r = permissionOutcome(text, isError).row; return (r && ROW_ENDS[r.id]) || null; };
+/** THE ANSWER BEHIND A REFUSAL (row B-e711): what whoever refused this call said, as the sentence carries it, or null where the sentence carries
+ *  no answer. Only that proves a No from the text alone: the bare refusal (ww, hL) is also what a person's Stop leaves on a call that waited its
+ *  turn or, before 2.1.314, on one that ran, and the record's own word for both is the same (toolDenialKind user-rejected). */
+const ANSWERED = Object.freeze(['Dx', 'v6']);
+function refusalAnswer(text, isError = true) {
+  const r = permissionOutcome(text, isError).row;
+  if (!r || !ANSWERED.includes(r.id)) return null;
+  return text.slice(text.indexOf(r.text) + r.text.length).trim();
+}
 
 /** Is this word one the table may write onto a card? (a consumer never compares a literal) */
 const isPermissionOutcome = (w) => PERMISSION_OUTCOMES.includes(w);
 
-module.exports = { PERMISSION_OUTCOMES, PERMISSION_OUTCOME_CLI_VERSION, PERMISSION_OUTCOME_ROWS, permissionOutcome, outcomeHead, isPermissionOutcome, isStoppedRun, isAgentCutOff, ROW_ENDS, CALL_ENDS, OUTCOME_TEXT_MAX, callEndWhy };
+module.exports = { PERMISSION_OUTCOMES, PERMISSION_OUTCOME_CLI_VERSION, PERMISSION_OUTCOME_ROWS, permissionOutcome, outcomeHead, isPermissionOutcome, isStoppedRun, isAgentCutOff, ROW_ENDS, CALL_ENDS, OUTCOME_TEXT_MAX, callEndWhy, refusalAnswer };

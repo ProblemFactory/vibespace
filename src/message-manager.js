@@ -30,7 +30,7 @@ const { staleFromDenyMessage } = require('./browser-stale.js'); // PURE (lane J 
 const { unknownFields: shapeUnknownFields, carrierOf: shapeCarrierOf, unknownFieldsSample, SCHEMA_CLI_VERSIONS, TRANSCRIPT_KINDS, RUN_KINDS } = require('./record-shape.js'); // §3 schema drift (2026-09-21); B-f1a2: the record table
 const { helperAskOf, askRecordOf, askState, pendingAsksOf, asksSignature, askTransition, isWaiting, ASK_INITIAL, ASK_RECORD_EVENTS, RESULT_EVENT_OF, isUnknownOutcome, putAsk, capHeld, letByOf, noteLetRun } = require('./helper-ask.js'); // PURE (lane S1): a helper's permission ask — the parent's card, its view, the waiting chip
 const { helperWaits, noticeOf } = require('./conversation-facts.js'); // PURE (B-939e): does a record say that a helper waits for its own helpers? what does a task's notice say?
-const { permissionOutcome, outcomeHead, isStoppedRun, isAgentCutOff, callEndWhy } = require('./permission-outcome.js'); // PURE (lane S1 verify r5): the CENSUS of the CLI's own permission-outcome sentences — the ONE reader of a tool_result's word
+const { permissionOutcome, outcomeHead, isStoppedRun, isAgentCutOff, callEndWhy, refusalAnswer } = require('./permission-outcome.js'); // PURE (lane S1 verify r5): the CENSUS of the CLI's own permission-outcome sentences — the ONE reader of a tool_result's word
 const { safetyStopOf } = require('./safety-stop.js'); // PURE (lane classifier-stop-card): the CENSUS of the CLI's own safety-stop sentences — the stop card's one reader
 
 // The program's own words that an answer it was writing is given up and made anew (row B-f955: _writingMeets)
@@ -2813,7 +2813,7 @@ class MessageManager extends MessageWindow {
       ...(split.images.length ? { images: split.images } : {}),
       ...(tr.is_error && isStoppedRun(out) ? { stoppedWhileRunning: true } : {}),
       ...(tr.is_error && isAgentCutOff(out) ? { agentCutOff: true } : {}),
-      ...endMark(out, tr.is_error) } } });
+      ...endMark(out, tr.is_error), ...refusalMark(out, tr.is_error) } } });
   }
   _processUser(raw, emit) {
     this._finalizeStreaming(emit);
@@ -2888,6 +2888,7 @@ class MessageManager extends MessageWindow {
         ...(tr.is_error && isStoppedRun(resultText) ? { stoppedWhileRunning: true } : {}), // lane cli-2-1-314-records: the census's word, for the tool card
         ...(tr.is_error && isAgentCutOff(resultText) ? { agentCutOff: true } : {}), // lane cli-2-1-319-records: the process ended under this agent — the Agent card's words
         ...endMark(resultText, tr.is_error), // B-1b6a: it ended without a result of its own, and why — the card's words (src/helper-ask.js callEndOf)
+        ...refusalMark(resultText, tr.is_error), // B-e711: somebody said No, by the result itself — a card read from the file has no request to say it
       }];
       if (existing.permission && this._lateSettle(existing)) permResolved = true;   // B-9ff2's remainder: the result is the program's word on a late Allow
       if (emit) this._emit({ op: 'edit', id: existing.id, fields: { status: existing.status, toolStatus: existing.toolStatus, content: existing.content, ...(permResolved ? { permission: existing.permission } : {}) } });
@@ -3587,6 +3588,9 @@ class MessageManager extends MessageWindow {
 /** What a tool block carries when its result is one of the program's own sentences for a call that ended without a result (row B-1b6a): the name of
  *  that end, `endedWhy` (src/permission-outcome.js ROW_ENDS), and nothing for any other result. */
 const endMark = (text, isError) => { const why = callEndWhy(text, isError); return why ? { endedWhy: why } : {}; };
+/** …and what it carries when the result itself proves a No (row B-e711): `refused`, and `staleBy` where that No was VibeSpace's own to a step that
+ *  went stale while the person drove the browser. The request on a card says the same and more, but a conversation's file holds no request. */
+const refusalMark = (text, isError) => { const said = refusalAnswer(text, isError), staleBy = said === null ? null : staleFromDenyMessage(said); return said === null ? {} : { refused: true, ...(staleBy ? { staleBy } : {}) }; };
 /** …and what a request carries whose outcome reads `unknown`: the sentence's head (the drift card's lookup) and, where the table knows it, why */
 const unknownMarks = (text) => ({ unknownHead: outcomeHead(text), ...endMark(text, true) });
 
