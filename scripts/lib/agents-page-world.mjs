@@ -63,12 +63,13 @@ export async function stand(name, { claude = '2.1.335', flags = [], env = {}, lo
   const running = () => fs.readdirSync('/proc').filter((n) => /^\d+$/.test(n)).map((n) => { try { return fs.readFileSync(`/proc/${n}/cmdline`, 'utf8').split('\0'); } catch { return []; } }).filter((c) => c.includes(AG)).map((c) => c.slice(c.indexOf(AG) + 2).join(' ').slice(0, 160));
   /** what runs on a machine outlives that machine's agent: the hub ends each of them, as a person closes it; then the agents, by their handles. → what still runs (none) */
   const end = async () => {
+    let left = ['the hub was not asked'];
     try {
       const ws = new WebSocket(W.BASE.replace('http', 'ws') + '/ws'); await new Promise((r, no) => { ws.on('open', r); ws.on('error', no); setTimeout(no, 3000); });
       for (const x of (await api('GET', '/api/active')).sessions || []) ws.send(J({ type: 'kill', sessionId: x.id }));
-      await until(() => (running().length ? null : 1), 15000); ws.close();
+      left = await until(() => (running().length ? null : []), 15000) || running(); ws.close();   // (one moment with none is the answer: the hub may ask a program its version once more after it)
     } catch { }
-    const left = running(); for (const c of kids) { try { c.kill('SIGCONT'); c.kill('SIGTERM'); } catch { } } W.cleanup(); return left;
+    for (const c of kids) { try { c.kill('SIGCONT'); c.kill('SIGTERM'); } catch { } } W.cleanup(); return left;
   };
   Object.assign(out, { running, end, converse: (o, how) => converse(out, o, how), hands: (o) => hands(out, o) });
   // ── the accounts ──
@@ -127,8 +128,16 @@ async function hands(X, { width = 1440, height = 1000, theme = null, side = null
   Q.IN = (row, sel) => `(${row})?.querySelector(${J(sel)})`; Q.CARD = (k) => `${seen(`.prog-card[data-program="${k}"]`)}[0]`; Q.PAGE = `${seen('.agents-dialog-body')}[0]`;
   Q.ITEM = (w) => `${seen('.context-menu .context-menu-item, .context-menu [role=menuitem]')}.filter((e) => e.textContent.includes(${J(w)})).at(-1)`;
   Q.BTN = (w) => `${seen('button, .dialog [role=button]')}.filter((e) => e.textContent.trim().replace(/\\s+/g, ' ')${w instanceof RegExp ? `.search(${w}) >= 0` : ` === ${J(w)}`} && !e.closest('.taskbar')).at(-1)`;
-  Q.press = async (sel, ms = 6000) => { await P.waitFor(`!!(${sel})`, 5000).catch(() => { }); await ev(`(() => { (${sel})?.scrollIntoView?.({ block: 'center' }); return 1; })()`); if (!await P.realClick(`(${sel})`, ms)) throw new Error(`not pressed: ${sel.slice(0, 220)} · ${J((P.realClick.lastGiveUp || {}).why || '')}`); await sleep(250); return true; };
-  Q.text = (sel, n = 1500) => ev(`(${sel})?.innerText?.replace(/\\s+/g, ' ').trim().slice(0, ${n}) ?? null`); Q.menu = () => ev(`${seen('.context-menu')}.at(-1)?.innerText.replace(/\\n+/g, ' | ') || null`);
+  // (the page draws itself anew when the hub says that something changed: a target that left the page before the press was MADE is looked for again; a press that was made is never made twice)
+  Q.press = async (sel, ms = 6000) => {
+    const at = `(() => { try { return ${sel}; } catch { return null; } })()`;   // (its card may be away for that moment too)
+    for (const t = Date.now(); ;) {
+      await P.waitFor(`!!${at}`, 5000).catch(() => { }); await ev(`(${at}?.scrollIntoView?.({ block: 'center' }), 1)`); if (await P.realClick(`(${at})`, ms)) break;
+      const g = P.realClick.lastGiveUp || {}; if (g.made || Date.now() - t > 2 * ms) throw new Error(`not pressed: ${sel.slice(0, 220)} · ${J(g.why || '')}`); await sleep(300);
+    }
+    await sleep(250); return true;
+  };
+  Q.text = (sel, n = 1500) => ev(`(() => { try { return ${sel}; } catch { return null; } })()?.innerText?.replace(/\\s+/g, ' ').trim().slice(0, ${n}) ?? null`); Q.menu = () => ev(`${seen('.context-menu')}.at(-1)?.innerText.replace(/\\n+/g, ' | ') || null`);
   Q.toast = (re, ms = 10000) => X.until(() => ev(`[...document.querySelectorAll('.global-toast')].map((e) => e.innerText.replace(/\\s+/g, ' ')).find((x) => ${re}.test(x)) || null`), ms);
   Q.asked = () => ev(`${seen('.dialog, .form-window')}.filter((e) => !e.classList.contains('agents-dialog')).map((d) => d.innerText.replace(/\\s+/g, ' ').slice(0, 1500)).at(-1) || null`);
   /** whatever lies over the page is put away: menus, small lists, toasts, a question (by its no) */
