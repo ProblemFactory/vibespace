@@ -785,9 +785,9 @@ const teamShares = {
 const spendRoom = require('./spend-room-read.js').create({ seams: () => (app.locals && app.locals.roomSeams) || null, accounts: () => getAccounts(), programName: (a) => { const H = require('../harnesses'); return (H.has(a) && H.get(a).label) || a; }, log: (m) => console.warn(`[team] room: ${m}`) });
 // …WHO OF A TEAM IS ON HOLD (src/server/member-holds.js, the one keeper; the gate asks it before every turn nobody typed). It begins as the Task Groups are read, and looks again at each change of them: whoever left a team is held no more
 const memberHolds = require('./member-holds.js').configure({ tasks: () => getTasks && getTasks(), keyOf: (s) => { const c = require('../claude-lock-capture.js').addressableId(s); return c ? `${s.backend || 'claude'}:${c}` : null; }, log: (m) => console.log(m) });
-// …and in its program's own hands (src/server/hold-wrappers.js): what a program begins by itself never comes by that gate. A key of a member that ended has no wrapper: its next start is told (src/ws-create.js)
 // (what VibeSpace says to a member of a team waits for its next turn; with `lift`, for the end of the hold it names. An agent's words can stand in it)
 const teamSays = (key, text, more = {}) => { if (deliver) deliver.stashFor(key.slice(key.indexOf(':') + 1), { source: 'agent', kind: 'notification', fromName: 'VibeSpace teams', text: require('../peer-text.js').toAgentText(text), ts: Date.now(), ...more }); };
+// …and in its program's own hands (src/server/hold-wrappers.js): what a program begins by itself never comes by that gate. A key of a member that ended has no wrapper: its next start is told (src/ws-create.js)
 const holdWrappers = (() => {
   const LOCK = require('../claude-lock-capture.js'), WF = require('./wrapper-files.js');
   return require('./hold-wrappers.js').create({ holds: () => memberHolds, sessions: () => activeSessions, keyOf: (s) => { const c = LOCK.addressableId(s); return c ? `${s.backend || 'claude'}:${c}` : null; },
@@ -819,6 +819,11 @@ memberHolds.onEnd(async (h) => { const sum = await holdWrappers.over(h).catch(()
 const holdCard = require('./hold-card.js').create({ holds: () => memberHolds, tasks: () => getTasks && getTasks(), userTodos: () => userTodos, nameOf: (key) => { try { return teamActs.nameOf(key) || key; } catch { return key; } }, log: (m) => console.warn(`[hold] ${m}`) });
 memberHolds.onChange((T) => holdCard.draw(T)); holdCard.look();
 memberHolds.onChange(() => { holdWrappers.settle().catch(() => { }); });   // …and the wrappers of the conversations hear what changed: a hold goes along where one goes on under another id
+// …and its lead hears once that room turns tight, by the ends of its members' turns (src/server/team-room-watch.js): the line waits for its next turn, a newer one in the place of the one before
+if (deliver) {
+  const RW = require('./team-room-watch.js'), roomWatch = RW.create({ tasks: () => getTasks && getTasks(), keyOf: (s) => { const c = require('../claude-lock-capture.js').addressableId(s); return c ? `${s.backend || 'claude'}:${c}` : null; }, roomOf: (lead) => teamActs.room({}, { sessionKey: lead }), ...RW.roadsOver(deliver), log: (m) => console.warn(`[team] room: ${m}`) });
+  deliver.onTurnEnd((_cid, s) => { roomWatch.turnEnded(s); }); deliver.onTurnFailed((_cid, s) => { roomWatch.turnEnded(s, { refused: true }); });
+}
 vault.onUnlock(() => { teamActs.sharesFollow({ opened: true }).catch(() => { }); });   // (a chat of a team that was cleared while the vault was locked: what it had in there by others of the team follows now)
 // …and what the person does with one: makes it, sets its limits, says who leads (src/server/team-press.js)
 const teamPress = (() => {

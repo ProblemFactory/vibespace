@@ -163,6 +163,15 @@ function heldOf(raw, sessions, keys, now = 0) {
 }
 /** every hold that stands in the record, its hour passed or not → [{ key, …heldRow }] */
 const holds = (raw) => rows(over(raw).members, memberRow).filter((r) => r.held).map((r) => ({ key: r.key, ...r.held }));
+/** WHAT THE LEAD WAS TOLD OF THE ROOM THAT IS LEFT, without asking (src/server/team-room-watch.js): `room` = { to: whom it was said to, rows: { an account's key: { step, reset, at } }, open: the keys of the line that was last put there for the lead to read, woke: when a turn was last begun for it, whoever led then } → the same, whole | null. This computer's own: it is in no answer of `read`, and goes with no export */
+const ROOM_STEPS = Object.freeze(['tight', 'low', 'gone', 'paid']), ROOM_MOST = 60;
+function roomSaid(raw) {
+  const r = isObj(raw) && isObj(raw.room) ? raw.room : null; if (!r || !keyOk(r.to)) return null;
+  const ok = Object.entries(isObj(r.rows) ? r.rows : {}).filter(([k, x]) => k.length <= 200 && isObj(x) && ROOM_STEPS.includes(x.step) && Number(x.at) > 0).sort((a, b) => Number(b[1].at) - Number(a[1].at)).slice(0, ROOM_MOST);
+  return { to: r.to, rows: Object.fromEntries(ok.map(([k, x]) => [k, { step: x.step, reset: Number(x.reset) > 0 ? Number(x.reset) : 0, at: Number(x.at) }])), open: (Array.isArray(r.open) ? r.open : []).filter((k) => typeof k === 'string' && k.length <= 200).slice(0, ROOM_MOST), woke: Number(r.woke) > 0 ? Number(r.woke) : 0 };
+}
+/** …written anew; the very same record where nothing in it is another */
+function withRoomSaid(raw, said) { const next = roomSaid({ room: said }), had = roomSaid(raw); return !next || JSON.stringify(next) === JSON.stringify(had) ? raw : { ...over(raw), room: next }; }
 /** …put on one (over the one that stands), or taken off (`held` null) */
 function withHeld(raw, key, held, at = 0) {
   const next = held === null ? null : heldRow(held), list = over(raw).members, had = Array.isArray(list) ? list.find((r) => isObj(r) && keyOk(r.key) && sameConversation(r.key, key)) : null; if (!keyOk(key) || (held !== null && !next) || JSON.stringify(heldRow(had && had.held)) === JSON.stringify(next)) return raw;
@@ -264,7 +273,7 @@ const NAMED = Object.freeze({ members: ['key', 'by', 'goneOn'], manage: ['to', '
 function renamed(raw, from, to) {
   if (!isObj(raw) || !from || !to || from === to) return raw;
   const is = (v) => (Array.isArray(v) ? v.some((x) => x === from) : v === from), now = (v) => (Array.isArray(v) ? [...new Set(v.map((x) => (x === from ? to : x)))] : v === from ? to : v);
-  let next = raw.lead === from ? { ...raw, lead: to } : raw;
+  let next = raw.lead === from ? { ...raw, lead: to } : raw; if (isObj(next.room) && next.room.to === from) next = { ...next, room: { ...next.room, to } };
   for (const [field, names] of Object.entries(NAMED)) {
     const list = raw[field]; if (!Array.isArray(list) || !list.some((r) => isObj(r) && names.some((n) => is(r[n])))) continue;
     let out = list.map((r) => (isObj(r) ? { ...r, ...Object.fromEntries(names.filter((n) => r[n] !== undefined).map((n) => [n, now(r[n])])) } : r));
@@ -372,4 +381,4 @@ const REFUSALS = Object.freeze({
   team_no_parent: '«{team}» is a team: nothing is put under it. Put the team into a Task Group instead',
 });
 
-module.exports = { MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, ACTS, TO_NOBODY, OWN, ROWS_MAX, WORDS_MAX, NAMED, REFUSALS, teamsOpen, NOTS_MAX, MANAGE_MAX, isTeam, read, toldRow, toldOf, withTold, keysOf, toldFacts, thingsKept, mayShare, notsFull, withNot, withoutNot, manageRoom, passClash, withManage, withoutManage, withRights, rightsFacts, manageRow, agentRow, agentLimits, limitsOf, limitsPlan, limitsFacts, fresh, withLead, withLimits, whole, withFolder, withoutFolder, sawSettings, withSettings, withoutSettings, withMember, HOLD_ENDS, GOAL_MAX, heldRow, heldOf, holds, withHeld, renamed, thingRenamed, sharesLeft, followed, movedOn, managesNoMore, takesPlace, kept, fromOutside, fromOld, hasOld, laid };
+module.exports = { roomSaid, withRoomSaid, MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, ACTS, TO_NOBODY, OWN, ROWS_MAX, WORDS_MAX, NAMED, REFUSALS, teamsOpen, NOTS_MAX, MANAGE_MAX, isTeam, read, toldRow, toldOf, withTold, keysOf, toldFacts, thingsKept, mayShare, notsFull, withNot, withoutNot, manageRoom, passClash, withManage, withoutManage, withRights, rightsFacts, manageRow, agentRow, agentLimits, limitsOf, limitsPlan, limitsFacts, fresh, withLead, withLimits, whole, withFolder, withoutFolder, sawSettings, withSettings, withoutSettings, withMember, HOLD_ENDS, GOAL_MAX, heldRow, heldOf, holds, withHeld, renamed, thingRenamed, sharesLeft, followed, movedOn, managesNoMore, takesPlace, kept, fromOutside, fromOld, hasOld, laid };

@@ -15905,6 +15905,7 @@ export default {
   "a held channel digest the user chose to deliver now": "你选择立即送达的暂扣渠道摘要",
   "the resume of every conversation a usage limit or an overloaded model stopped": "恢复所有因用量上限或模型过载而停下的会话",   // lane auto-resume-bulk (lg-recovery U2): the bulk resume's producer words — a refusal of the batch names it
   "the waiting conversations the user's sign-in press counted, woken once the sign-in was approved": "用户按下登录时计入的等待会话，在登录获批后被唤醒",   // row B-2565 U5 (lane bl-windows): the attended wake's producer words — a refusal names it
+  "the lead of a team told that somebody has to be put on hold for want of room": "告诉小组组长：余量不够，要让某个组员先停下",
   "a waiting conversation woken after a connection's sign-in nobody pressed for it": "在一次无人按下的连接登录之后被唤醒的等待会话",   // row B-2565 U5: its gated twin's words
   "Not handed over — turns nobody typed are switched off for {account}. The notices keep waiting.": "没有交出去——{account} 的无人输入轮次已关闭。这些通知继续等待。",
   "Not handed over — turns nobody typed are switched off for this instance. The notices keep waiting.": "没有交出去——此实例的无人输入轮次已关闭。这些通知继续等待。",

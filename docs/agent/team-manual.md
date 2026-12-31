@@ -194,8 +194,11 @@ else; it is no task for you unless it says so.
 ## What is left in the accounts
 
 `vibespace-team room` says how long the accounts you and your members run on still last. It reads what came with your turns: nobody
-is asked, and it costs nothing beside your own turn. Nothing of it is sent to you by itself: look before you open several members or
-hand out a piece that takes days, and not on a timer.
+is asked, and it costs nothing beside your own turn. Look before you open several members or hand out a piece that takes days.
+
+**You need no timer for it.** If you lead the team, VibeSpace tells you once when an account turns tight, when under 15 points of it are
+left, when nothing in it can serve any more or it goes on billed by use, and when it serves again. The line comes with your next turn. A turn
+is begun for it only where somebody has to be put on hold now or stands already, you can go on yourself, and at most once in six hours.
 
 ```
 TIGHT since 2030-01-07 14:20 PT · you decide

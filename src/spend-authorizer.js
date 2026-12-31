@@ -157,6 +157,7 @@ const SPEND_REASONS = Object.freeze({
   // as done. Its gated twin: every other wake (a conversation that began to wait after the press, a hub restart in the middle, a
   // sign-in another road confirmed). Producer: src/server/connection-engine.js wakeOne, through the delivery ladder.
   'connection-approved': { turn: true, attended: true, what: 'the waiting conversations the user\'s sign-in press counted, woken once the sign-in was approved' },
+  'team-room': { turn: true, what: 'the lead of a team told that somebody has to be put on hold for want of room' },
   'connection-approved-auto': { turn: true, what: 'a waiting conversation woken after a connection\'s sign-in nobody pressed for it' },
 });
 /** Is this reason ATTENDED (see the header of SPEND_REASONS)? Read off the table — never a second list. */
@@ -815,7 +816,7 @@ function spendControlState(cache, { now = Date.now(), staleMs = OVERAGE_STALE_MS
 const PAYER_WAITS = Object.freeze({
   'auto-resume': 'lift', 'peer-compact': 'lift', 'stash-retry': 'live', 'stash-reachable': 'live', 'pool-restart': 'lift',
   'urgent': 'lift',   // row B-8c64: on the disk before it is asked, and asked again at every lift
-  'job-notification': 'turn', 'peer-message': 'turn', 'channel-message': 'turn', 'channel-receipt': 'turn', 'browser-handback-idle': 'turn', 'connection-approved-auto': 'turn',
+  'job-notification': 'turn', 'peer-message': 'turn', 'channel-message': 'turn', 'channel-receipt': 'turn', 'browser-handback-idle': 'turn', 'connection-approved-auto': 'turn', 'team-room': 'turn',
   'connection-approved': 'turn', 'outbox-wake-now': 'turn', 'owner-group-wake': 'turn', 'browser-handback': 'turn', 'window-share-request': 'turn', 'held-deliver': 'turn',   // a press whose words are kept for the next turn: pressed again, it would send them twice
   'pool-restart-press': 'press', 'owner-channel-send': 'press', 'stash-handover': 'press', 'group-handover': 'press', 'bulk-resume': 'press',
   'stop-nudge': 'skipped', 'codex-reset-credit': 'skipped', 'automation-open': 'skipped',
