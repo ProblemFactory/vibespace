@@ -356,6 +356,24 @@ class AccountManager {
     for (const h of listHarnesses()) { const f = h.creds && h.creds.defaultIdField; if (typeof f === 'string' && f && !out.includes(f)) out.push(f); }
     return out;
   }
+  /** WHAT NEW CONVERSATIONS OF `backend` START ON → an account's id, a third party's key's, or null: the machine's own login. THE ONE READER for a start and for a list.
+   *  A KEY PAID BY USE STANDS IN A FIELD OF ITS OWN (`defaultsByUse`, by program), and that program's own field is then not there at all: a hub taken back to a release that knows no such default reads «none» and starts on the machine's own
+   *  login. In its old field that release would have sent conversations there that exist, unasked. Whatever is chosen on the older hub, «none» too, writes the old field: it is the later press, and it holds here again */
+  defaultOf(backend) {
+    const f = (this._credsOf(backend) || {}).defaultIdField; if (!f) return null;
+    return this._state[f] === undefined ? this._byUse()[backend] || null : this._state[f] || null;
+  }
+  _byUse(list = this._state) { const x = list.defaultsByUse; return x && typeof x === 'object' && !Array.isArray(x) ? x : {}; }
+  /** the fields of the programs whose default is such a key now */
+  _keyedFields(list = this._state) { return listHarnesses().filter((h) => h.creds && h.creds.defaultIdField && list[h.creds.defaultIdField] === undefined && this._byUse(list)[h.id]).map((h) => h.creds.defaultIdField); }
+  /** …and its one writer (`list`: the list a removal is about to land) */
+  _setDefaultOf(backend, id, list = this._state) {
+    const f = this._credsOf(backend).defaultIdField, { [backend]: was, ...rest } = this._byUse(list); void was;
+    if (isThirdParty(id)) { delete list[f]; list.defaultsByUse = { ...rest, [backend]: id }; return; }
+    list[f] = id || null; if (Object.keys(rest).length) list.defaultsByUse = rest; else delete list.defaultsByUse;
+  }
+  /** every program's, by the field a page reads it under */
+  _defaultsShown() { const out = {}; for (const h of listHarnesses()) { const f = h.creds && h.creds.defaultIdField; if (typeof f === 'string' && f && !(f in out)) out[f] = this.defaultOf(h.id); } return out; }
   /** LOGIN LIFETIME of an account (2026-09-07, src/login-expiry.js): when does
    *  the LOGIN SESSION itself end, as opposed to "is there a token right now".
    *  The verdict comes from the harness descriptor's optional creds.loginState
@@ -808,7 +826,7 @@ class AccountManager {
       providersNotFor,   // row B-6631: the agents that could use such a key and may not, by the person's choice: a conversation saved with it is told why it cannot start
       keptSignIns: this.keptSignIns(),   // B-e381 (r4680): the kept sign-in folders still owed a wipe (id, harness, since, pools — no name)
       ...this._providersLockOf(),   // (r3886 (B), r3908 (2)) providersUnread (the store's words while HELD) or providersDamaged ({copy}: lifted EMPTY over torn bytes) — from the SAME fact the hub's refusal reads
-      ...Object.fromEntries(this._defaultIdFields().map((f) => [f, this._state[f] || null])), // defaultAccountId, defaultCodexAccountId, defaultAntigravityAccountId …
+      ...this._defaultsShown(), // defaultAccountId, defaultCodexAccountId, defaultAntigravityAccountId …
       accounts: this._rowsOf(this._state.accounts),
       homeStorage: this.homeStorage(),   // slice 1b (r11393 (a)): per account-bound harness, one storage for the machine's own login and the named homes?
       tailsGen: this.tailsGen(),   // B-ee0a: the page reuses its read of the tails only for the same word
@@ -2006,7 +2024,7 @@ class AccountManager {
         for (const a of rows) list.accounts.push({ ...a });
         // Defaults only when the referenced account actually landed and none is set
         // locally — an import must not silently re-route existing sessions' billing.
-        for (const [k, v] of this._defaultIdFields().map((f) => [f, bundle[f]])) if (v && !list[k] && list.accounts.some((a) => a.id === v)) list[k] = v;
+        for (const [k, v] of this._defaultIdFields().map((f) => [f, bundle[f]])) if (v && !list[k] && !this._keyedFields(list).includes(k) && list.accounts.some((a) => a.id === v)) list[k] = v;   // (`_keyedFields`: a key paid by use is set there)
       } };
       for (const { id } of rows) {
         const a = this.get(id); if (!a) continue;
@@ -2655,13 +2673,13 @@ class AccountManager {
       if (this.nobodyIn(id)) throw emptyPool(a);   // (row B-6631) no new conversation could start
       be = this._acctBackend(a);
     }
-    this._state[this._credsOf(be).defaultIdField] = id || null; // per-harness default-account field (S2)
+    this._setDefaultOf(be, id || null); // per-harness default-account field (S2)
     this._save();
     this._notify();
   }
 
   /** the default of `backend` where it is a third party's key, paid by use → its id, or null: none, or an account */
-  defaultByUse(backend) { const id = this._state[(this._credsOf(backend) || {}).defaultIdField] || null; return isThirdParty(id) ? id : null; }
+  defaultByUse(backend) { const id = this.defaultOf(backend); return isThirdParty(id) ? id : null; }
   /** …AND IT ENDS WITH THE KEY: one that was removed, or that this program may use no longer (the person's choice, or another interface), is no default any more, in the same act → [{ backend, id }]. Never while the list of
    *  providers cannot be read: then a start is refused by name, and nothing is taken for removed */
   dropByUseDefaults() {
@@ -2670,7 +2688,7 @@ class AccountManager {
     for (const h of listHarnesses()) {
       const id = h.creds && h.creds.defaultIdField ? this.defaultByUse(h.id) : null; if (!id) continue;
       const p = this.providerRecordOf(id); if (p && p.known !== false && providerServesHarness(p, h.id)) continue;
-      this._state[h.creds.defaultIdField] = null; out.push({ backend: h.id, id });
+      this._setDefaultOf(h.id, null); out.push({ backend: h.id, id });
     }
     if (out.length) { this._save(); for (const x of out) console.log(`[accounts] ${x.backend}: its default ${x.id} is gone or no longer for it — new conversations start on what each machine is signed in as`); }
     return out;
@@ -4775,7 +4793,7 @@ class AccountManager {
   /** WHAT THE CHOICE WILL ASK, asked for its names alone, from memory and then on what was read (RR.wouldAsk: nothing is done) */
   _startAsks(requested, backend, opts) {
     const of = (fn) => { try { return fn(); } catch { return null; } };
-    const id = requested === 'subscription' ? null : requested || this._state[(this._credsOf(backend) || {}).defaultIdField], a = id && !/^pv-/.test(String(id)) ? this.get(id) : null;
+    const id = requested === 'subscription' ? null : requested || this._startsOn(backend, opts), a = id && !/^pv-/.test(String(id)) ? this.get(id) : null;
     if (!a) return;
     const be = this._acctBackend(a), signIn = (m) => { of(() => this._readAuthFor(be, m)); of(() => this.loginStateOf(m, Date.now(), { slot: true })); };
     if (this._acctType(a) !== 'pooled') return signIn(id);
@@ -4786,10 +4804,14 @@ class AccountManager {
     if (this._startAsksOf) of(() => this._startAsksOf(id));
   }
 
+  /** THE DEFAULT IS READ ONCE A START (row B-6631): `opts.dflt` = the one that start was judged by (src/ws-create.js), which its choice, up to 30 s later over a slow disk, goes by too: a star pressed in between sends nothing onto a key
+   *  that nobody was asked about. A caller that names none is judged by what stands now */
+  _startsOn(backend, opts) { return opts && opts.dflt !== undefined ? opts.dflt : this.defaultOf(backend); }
+
   resolveForSpawn(requested, backend = 'claude', opts = {}) {
     // A THIRD-PARTY PROVIDER (lane lg-providers, B-d578 U2): `pv-<id>` — asked for, or this harness's default — names a provider
     // RECORD, not an account: its own road (src/server/provider-spawn.js through setProviderSpawn), refused by name when unwired
-    const pvWant = requested === 'subscription' ? null : (requested || this._state[(this._credsOf(backend) || {}).defaultIdField] || null);
+    const pvWant = requested === 'subscription' ? null : (requested || this._startsOn(backend, opts) || null);
     if (pvWant && /^pv-[a-z0-9][a-z0-9-]{0,63}$/.test(String(pvWant)) && !builtInProviderOf(String(pvWant))) {
       if (!this._providerSpawn) throw Object.assign(new Error('third-party model providers are not available on this hub'), { code: 'provider-unwired' });
       return this._providerSpawn(String(pvWant), backend, opts);
@@ -4799,7 +4821,7 @@ class AccountManager {
     if (requested !== 'subscription' && this.held()) throw this._heldRefusal('starting a conversation on an account');
     if (this._credsOf(backend)?.spawnForm === 'isolated-home') return this._resolveHomeSpawn(backend, requested, opts); // the descriptor's creds row picks the form (rv-harnesses H3)
     if (requested === 'subscription') return null; // the CLI's own global login
-    const id = requested || this._state.defaultAccountId;
+    const id = requested || this._startsOn('claude', opts);
     if (!id) return null;
     const a = this.get(id);
     if (!a) throw new Error('unknown account: ' + id);
@@ -5018,7 +5040,7 @@ class AccountManager {
   // login (default) or its shared home when none; an account id → that account's own dir as spawnEnvVar.
   _resolveHomeSpawn(backend, requested, opts = {}) {
     if (requested === 'subscription') return null; // codex's own global login
-    const id = requested || this._state[this._credsOf(backend).defaultIdField];
+    const id = requested || this._startsOn(backend, opts);
     if (!id) return null;
     const a = this.get(id);
     if (!a) throw new Error('unknown account: ' + id);

@@ -45,7 +45,7 @@ import { deviceLocale } from './i18n.js';
 import { SIGN_IN, installOf, knownPurpose } from '../day-one.js'; // lane door-day-one-landing: a sign-in terminal is not a session row; row B-6631: one that installs a program
 import { holdInstallWindow, stopInstallWords } from './own-program-row.js';
 import { resumeAccountOf, keptAccountOf, i18nParams } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a resume nobody gave an account goes to the one its row names
-import { resumeAccountVerdict, machineLoginWords, machineLoginKey, heldWho } from '../resume-account.js'; // lane resume-account-door: the pinned account is asked FIRST at the Resume press
+import { resumeAccountVerdict, machineLoginWords, machineLoginKey, heldWho, picksFirst } from '../resume-account.js'; // lane resume-account-door: the pinned account is asked FIRST at the Resume press
 import { apartStorageText, resumeAccountBar, barStands, redrawBar } from './resume-account-bar.js'; // slice 1b (r11393 (a)): the ONE storage sentence the switcher's line says
 import { hubNow, hubClock } from './user-todos-row.js'; // row B-a2bc: the moment of a press by the hub's clock
 import { onVaultFacts, vaultFacts } from './vault-unlock.js'; // B-864f: a conversation whose folder waits for the vault resumes once it is unlocked
@@ -963,7 +963,7 @@ export function installSessionLifecycle(App, ctx = {}) {
   },
 
   /** A TERMINAL WINDOW'S OWN RESUME: nothing picked, and on another machine the default is not used there (row B-a69b, 主开发 r16701 (A)), or the account its last run was on
-   *  was removed (row B-a2bc) ⇒ the same question as the chat's bar asks, in the ended window's overlay — never another login in silence. Every other answer starts as before (the create judges). */
+   *  was removed (row B-a2bc), or that default is a key paid by use, a pool with nobody in it, or one that this agent may not use (row B-6631) ⇒ the same question as the chat's bar asks, in the ended window's overlay — never another login in silence. Every other answer starts as before (the create judges). */
   _terminalResume(term, ids, go) {
     const ask = (v) => {
       const bar = resumeAccountBar(v, { backend: ids.backend, hostName: this._hostLabel(ids.hostId), relogin: (door) => this.openResumeAccountDoor(door), resume: (id) => go(id), closed: () => again() });
@@ -973,13 +973,13 @@ export function installSessionLifecycle(App, ctx = {}) {
         if (!bar.isConnected) { off(); return; }
         if ((host && host !== ids.hostId) || barStands(bar)) return;
         const n = this._resumeAccountVerdict(ids);
-        if (n.ok) { off(); term.exitAsks(null); } else if (/^(default-not-there|run-gone)$/.test(n.why) && JSON.stringify(n) !== JSON.stringify(v)) { off(); redrawBar(bar, () => ask(n)); }
+        if (n.ok) { off(); term.exitAsks(null); } else if (picksFirst(n) && JSON.stringify(n) !== JSON.stringify(v)) { off(); redrawBar(bar, () => ask(n)); }
       };
       this.ws?.onGlobal?.(onAccounts);   // an account added, or another default, on this page or another
       return bar;
     };
     const lives = term.exitWaits?.();
-    this.resumeAccountCheck(ids).catch(() => null).then((v) => { if (this.wm.windows.get(term.winInfo?.id) !== term.winInfo) return; /* closed meanwhile: nothing to resume here */ if (lives?.() === false) return; /* dismissed meanwhile: the person's later word */ if (v && !v.ok && /^(default-not-there|run-gone)$/.test(v.why)) ask(v); else go(); });
+    this.resumeAccountCheck(ids).catch(() => null).then((v) => { if (this.wm.windows.get(term.winInfo?.id) !== term.winInfo) return; /* closed meanwhile: nothing to resume here */ if (lives?.() === false) return; /* dismissed meanwhile: the person's later word */ if (picksFirst(v)) ask(v); else go(); });
   },
 
   // RELIABLE KILL (2.369.16, userW inc-mtndq0vb "没法 terminate"): a kill

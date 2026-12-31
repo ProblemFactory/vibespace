@@ -184,13 +184,16 @@ function resumeAccountVerdict({ pinned = {}, accounts = [], loginStates = null, 
     return r.ok && (!r.unjudged || (!isPool(a) && (byDefault ? a.type !== 'subscription' || (!!a.oat && !oatExpiredBy(a)) : rowServes(a, { ...facts, host: null }).ok)));
   };
   const to = [];
+  // (row B-6631) A THIRD PARTY'S KEY IS PAID BY USE, AND NOTHING THAT EXISTS MOVES THERE BY ITSELF: such a one stands LAST in every list, the default too, is never the one filled in while anything else can run it, never a button of its own (firstWay),
+  // and its label says that it is paid by use; an API key of the list keeps its place, and says it too
+  const isKey = (a) => !!a && a.type === 'provider', bills = (a) => (isKey(a) ? { bills: true, thirdParty: true } : a && a.type === 'api' ? { bills: true } : {}), dflt = rows.find((a) => a.id === defaults.defaultAccountId) || null;
   // B-a5a4 follow-up: a conversation that lives in ONE account's own store (`pinned.heldBy`, an account-bound harness's row) is
   // offered only that account — the server refuses every other (resume-account-bound): a door that always refuses is no door
   const heldBy = typeof pinned.heldBy === 'string' && pinned.heldBy ? pinned.heldBy : null;
   const add = (a, kind) => {
     if (!a || (a.id === id && !byDefault && !gone) || (heldBy && a.id !== heldBy) || to.some((x) => x.id === a.id) || (isPool(a) && !pools) || !canTake(a)) return;
     const v = host && facts.verdicts ? facts.verdicts[a.id] : null;
-    to.push({ id: a.id, name: a.name || a.id, kind, ...(v && v.how === 'host-held' && v.dirEmail && (!defaults.ships || defaults.paired) ? { as: v.dirEmail } : {}) });   // `as`: its login here names nobody, the one kept there does — said before a press, where nothing is sent over it
+    to.push({ id: a.id, name: a.name || a.id, kind, ...bills(a), ...(v && v.how === 'host-held' && v.dirEmail && (!defaults.ships || defaults.paired) ? { as: v.dirEmail } : {}) });   // `as`: its login here names nobody, the one kept there does — said before a press, where nothing is sent over it
   };
   // that machine's own login FIRST, named as far as the page knows it — LAST where no sign-in was found there
   const own = byDefault ? { id: MACHINE_LOGIN, name: null, kind: 'machine', login: defaults.hostLogin || null } : null, unseen = !!own && noneFound(own.login);
@@ -198,13 +201,14 @@ function resumeAccountVerdict({ pinned = {}, accounts = [], loginStates = null, 
   // …where its account was removed, what a New Session takes today comes first: the default, or with none set this machine's own login, of every program (last where its sign-in is known to be gone)
   // (a default whose facts are not read yet too: a New Session takes it, and the start judges)
   const out = !!defaults.machineLogin && defaults.machineLogin.loggedIn === false, mine = { id: MACHINE_LOGIN, name: null, kind: 'machine', ...(gone && out ? { out } : {}) };
-  if (gone && id) { if (row && rowServes(row, facts).ok && (pools || !isPool(row))) to.push({ id: row.id, name: row.name || row.id, kind: 'default' }); } else if (gone && !out) to.push(mine);
+  if (gone && id) { if (row && !isKey(row) && rowServes(row, facts).ok && (pools || !isPool(row))) to.push({ id: row.id, name: row.name || row.id, kind: 'default', ...bills(row) }); } else if (gone && !out) to.push(mine);
   for (const a of rows.filter(isPool).sort(byRoster)) add(a, 'pool');
-  if (!byUse) add(rows.find((a) => a.id === defaults.defaultAccountId), 'default');
-  for (const a of rows.filter((x) => !isPool(x)).sort(byRoster)) add(a, 'account');
+  if (!isKey(dflt)) add(dflt, 'default');
+  for (const a of rows.filter((x) => !isPool(x) && !isKey(x)).sort(byRoster)) add(a, 'account');
   if (unseen) to.push(own);
-  if (!host && ((defaults.machineLogin && defaults.machineLogin.loggedIn) || (gone && !id)) && (!heldBy || heldBy === MACHINE_LOGIN) && !to.some((x) => x.id === MACHINE_LOGIN)) to.push(mine);
-  if (byUse && canTake(row)) to.push({ id: row.id, name: row.name || row.id, kind: 'default' });   // (it may be picked, like any other; the last one, never the one that stands there filled in)
+  if (!host && ((defaults.machineLogin && defaults.machineLogin.loggedIn) || (gone && (!id || isKey(row)))) && (!heldBy || heldBy === MACHINE_LOGIN) && !to.some((x) => x.id === MACHINE_LOGIN)) to.push(mine);
+  if (byUse && canTake(row)) to.push({ id: row.id, name: row.name || row.id, kind: 'default', ...bills(row) }); else if (isKey(dflt)) add(dflt, 'default');   // (it may be picked, like any other)
+  for (const a of rows.filter(isKey).sort(byRoster)) add(a, 'account');
   // an account that never leaves this machine: the one that runs THERE is that machine's own login (nothing in Manage agents would help, so no such door)
   const away = !!(host && !byDefault && row && row.hereOnly);
   if (away) to.push({ id: MACHINE_LOGIN, name: null, kind: 'machine' });
@@ -216,9 +220,11 @@ function resumeAccountVerdict({ pinned = {}, accounts = [], loginStates = null, 
   return { ok: false, why: judged.why, account: gone ? { id: null, name: null } : { id, name: row ? row.name || id : null }, since: judged.since ?? null, viaDefault, ...(unheard ? { unheard } : {}), ...(host ? { host } : {}), ...(heldBy && heldBy === id ? { held: true } : {}), doors };   // cure 3: held = the pinned account IS the holder (a stale pick is not)
 }
 
+/** A PERSON HAS TO PICK FIRST: a start as it stands would run on another login than the one named, or the hub refuses it by name and has nothing to pick from (a terminal's own Resume asks these; every other answer it leaves to the start) */
+const picksFirst = (v) => !!v && v.ok === false && /^(default-not-there|run-gone|default-by-use|pool-empty|not-for-agent)$/.test(v.why || '');
 /** THE WAY ON THAT IS A BUTTON OF ITS OWN (row B-a69b): the first one offered — none where all there is is a machine on which no sign-in was found (its door
- *  is Manage agents; the way itself stands behind «Use another account») → a candidate | null */
-const firstWay = (v) => { const sw = v && /^(default-not-there|run-gone)$/.test(v.why) && (v.doors || []).find((d) => d.kind === 'switch'), c = sw ? sw.to[0] : null; return c && !noneFound(c.login) && !c.out ? c : null; };
+ *  is Manage agents; the way itself stands behind «Use another account»), or a third party's key (row B-6631) → a candidate | null */
+const firstWay = (v) => { const sw = v && /^(default-not-there|run-gone)$/.test(v.why) && (v.doors || []).find((d) => d.kind === 'switch'), c = sw ? sw.to[0] : null; return c && !noneFound(c.login) && !c.out && !c.thirdParty ? c : null; };
 
 const fill = (s, p) => (p ? String(s).replace(/\{(\w+)\}/g, (m, k) => (p[k] !== undefined ? String(p[k]) : m)) : String(s));
 const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -283,8 +289,8 @@ function candidateLabel(c, { t = fill, machine = 'CLI login', hostName = '' } = 
   if (c.kind === 'machine') return t(machine);
   if (c.as) return t('{name} (signed in there as {email})', { name: c.name, email: c.as });
   if (c.kind === 'pool') return t('{name} (pool)', { name: c.name });
-  if (c.kind === 'default') return t('{name} (default account)', { name: c.name });
-  return c.name;
+  if (c.kind === 'default') return c.bills ? t('{name} (default account, paid by use)', { name: c.name }) : t('{name} (default account)', { name: c.name });
+  return c.bills ? t('{name} (paid by use)', { name: c.name }) : c.name;
 }
 
-module.exports = { RESUME_ACCOUNT_WHYS, MACHINE_LOGIN, rowServes, defaultOnHost, machineLoginOf, machineLoginKey, machineLoginWords, heldWho, resumeAccountVerdict, resumeAccountWords, candidateLabel, firstWay };
+module.exports = { RESUME_ACCOUNT_WHYS, MACHINE_LOGIN, rowServes, defaultOnHost, machineLoginOf, machineLoginKey, machineLoginWords, heldWho, resumeAccountVerdict, resumeAccountWords, candidateLabel, firstWay, picksFirst };

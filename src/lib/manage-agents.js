@@ -2087,14 +2087,25 @@ export function installManageAgents(App, ctx = {}) {
   _startsOn(id) { const x = this._accounts || {}; return id ? Object.keys(BACKEND_META).filter((be) => backendFeatureCaps(be).accounts && x[billingRow(be).defaultIdField] === id && (x.accounts || []).some((a) => a.id === id && (a.backend || 'claude') === be)).map((be) => ({ key: be, label: getBackendMeta(be).label })) : []; },
   /** …and what becomes of them when it goes: said before the press that takes it away ('' = none start there) */
   _afterWords(id) { const its = this._startsOn(id); return its.length ? ' ' + t('New conversations of {programs} start on it now: from then on they start on what each machine is signed in as, until you choose again.', { programs: its.map((b) => b.label).join(' / ') }) : ''; },
-  /** ONE WAY TO CHOOSE WHAT NEW CONVERSATIONS START ON. One touch on a star does it, so what holds now is said, with the way back; `where`: the machines it can start on (none: all) · `ctx`: the page it was pressed on */
-  async _setDefaultRow(be, id, refresh, { ctx = null, where = '' } = {}) {
+  /** …and on which machines they start on it, for the page `ctx`, whichever machine is chosen there: a pool and a third party's key on the computer VibeSpace runs on alone */
+  _startsWhere(ctx, be, a) {
+    if (!ctx || !ctx.many || !a) return ''; const all = { ...ctx, chosen: null }, w = a.pooled || a.type === 'provider' ? this._homeAlone(all).where : this._runsWhere(all, be, a);
+    return w ? w.short || (w.none ? '' : w.words) || '' : t('on every machine');
+  },
+  /** ONE WAY TO CHOOSE WHAT NEW CONVERSATIONS START ON. One touch on a star does it, so what holds now is said, with the way back · `ctx`: the page it was pressed on · `undoes`: the choice that this press takes back. Where another one was made since, on another
+   *  device, nothing is taken back (the hub judges it, in one step), and what holds is said */
+  async _setDefaultRow(be, id, refresh, { ctx = null, undoes } = {}) {
     const field = billingRow(be).defaultIdField, was = (this._accounts || {})[field] || null, program = getBackendMeta(be).label;
-    try { await api('/api/accounts/default', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, backend: be }) }); }
-    catch (err) { showToast(t('Could not change the default account — {reason}', { reason: err?.message || t('server unreachable') }), { type: 'error' }); refresh?.(); return; }
+    try { await api('/api/accounts/default', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, backend: be, ...(undoes !== undefined ? { ifNow: undoes } : {}) }) }); }
+    catch (err) {
+      if (err?.code === 'default_moved') {
+        const x = await this.refreshAccounts?.().catch(() => null), now = x && x[field], a = now && (x.accounts || []).find((y) => y.id === now);
+        showToast(a ? t('Nothing was taken back: another choice was made since. New conversations of {program} start on “{name}”', { program, name: a.name || '' }) : t('Nothing was taken back: another choice was made since. New conversations of {program} start on what each machine is signed in as', { program }), { duration: 9000 }); refresh?.(); return;
+      }
+      showToast(t('Could not change the default account — {reason}', { reason: err?.message || t('server unreachable') }), { type: 'error' }); refresh?.(); return; }
     const x = await this.refreshAccounts?.().catch(() => null), a = ((x && x.accounts) || this._accounts?.accounts || []).find((y) => y.id === id), own = !id && ctx ? this._ownSignIn(ctx, be, ctx.home) : null, who = own && own.in ? (own.same && own.same.name) || own.email || own.head[0] || '' : '';
-    const words = id ? t('New conversations of {program} start on “{name}” now', { program, name: (a && a.name) || '' }) + (a && (a.type === 'provider' || a.type === 'api') ? ' · ' + t('paid by use') : '') + (where ? ' · ' + where : ctx && ctx.many ? ' · ' + t('on every machine') : '') : who ? t('No default any more: new conversations of {program} start on “{name}”, as {host} is signed in', { program, name: who, host: ctx.home.name }) : t('No default any more: new conversations of {program} start on what each machine is signed in as', { program });
-    showToast(words, { duration: 9000, action: { label: t('Undo'), run: () => this._setDefaultRow(be, was, refresh, { ctx }) } });
+    const where = id ? this._startsWhere(ctx, be, a) : '', words = id ? t('New conversations of {program} start on “{name}” now', { program, name: (a && a.name) || '' }) + (a && (a.type === 'provider' || a.type === 'api') ? ' · ' + t('paid by use') : '') + (where ? ' · ' + where : '') : who ? t('No default any more: new conversations of {program} start on “{name}”, as {host} is signed in', { program, name: who, host: ctx.home.name }) : t('No default any more: new conversations of {program} start on what each machine is signed in as', { program });
+    showToast(words, { duration: 9000, action: { label: t('Undo'), run: () => this._setDefaultRow(be, was, refresh, { ctx, undoes: id || null }) } });
     refresh?.();
   },
   /** THE TWINS OF «EXCLUDE», on the account's own «…»: into a pool it is not in; the conversations of a pool it is in, all to this one. One pool: the line names it; several: the line asks which. `at`: where the menu stands */
@@ -3124,7 +3135,7 @@ export function installManageAgents(App, ctx = {}) {
           showToast(t('The default is global, and “{name}” can’t run on {host} — new sessions there keep using its own login.', { name: a?.name, host: escHtml(hostLabel) }) + ' ' + t('Already logged in as this account ON {host}? Then pick “CLI login @ {host}” when switching the session’s billing — that uses the host’s own login.', { host: escHtml(hostLabel) }), { type: 'error', duration: 8000 });
           return;
         }
-        const w = a?.pooled ? this._homeAlone(ctx).where : this._runsWhere(ctx, 'codex', a); await this._setDefaultRow('codex', isDef ? null : id, refresh, { ctx, where: (w && (w.short || w.words)) || '' });
+        await this._setDefaultRow('codex', isDef ? null : id, refresh, { ctx });
       } else if (e.target.closest('.acct-menu')) {
         const r = e.target.closest('.acct-menu').getBoundingClientRect();
         const items = [
@@ -3197,7 +3208,7 @@ export function installManageAgents(App, ctx = {}) {
       const id = keyRow.dataset.id;
       if (id === '__home_global__') { this._ownPress(e, ctx, be, keyRow); return; }
       const a = list.find((x) => x.id === id);
-      if (e.target.closest('.acct-def')) { const w = this._runsWhere(ctx, be, a); await this._setDefaultRow(be, defId === id ? null : id, refresh, { ctx, where: (w && w.short) || '' }); return; }
+      if (e.target.closest('.acct-def')) { await this._setDefaultRow(be, defId === id ? null : id, refresh, { ctx }); return; }
       if (!e.target.closest('.acct-menu')) return;
       const doRecheck = async () => {
         let r = null, u = null;
@@ -3645,7 +3656,7 @@ export function installManageAgents(App, ctx = {}) {
         acts.append(more);
       }
       const runs = this._homeAlone(base).where ? { name: hub.name } : null;
-      if (withHub) await renderSharedKeys(body, { list: shared, refresh, done, sessions: () => namedLiveRows(this), programs, runs, starts: { on: (id) => this._startsOn(id).map((b) => b.key), take: (be, p) => this._startOnKey(be, p, refresh, { ctx: base, where: runs ? t('runs on {names} alone', { names: runs.name }) : '' }), leave: (be) => this._setDefaultRow(be, null, refresh, { ctx: base }), after: (id) => this._afterWords(id) }, draw: () => this._drawPrograms() }).catch((e) => { console.error('[agents] the keys of third parties could not be drawn', e); });   // the keys that no one program owns
+      if (withHub) await renderSharedKeys(body, { list: shared, refresh, done, sessions: () => namedLiveRows(this), programs, runs, starts: { on: (id) => this._startsOn(id).map((b) => b.key), take: (be, p) => this._startOnKey(be, p, refresh, { ctx: base }), leave: (be) => this._setDefaultRow(be, null, refresh, { ctx: base }), after: (id) => this._afterWords(id) }, draw: () => this._drawPrograms() }).catch((e) => { console.error('[agents] the keys of third parties could not be drawn', e); });   // the keys that no one program owns
     };
     /** what is wrong with a program on the hub's own computer, and what is lost there: rare, and said in words with its press */
     const hubNotes = async (b, info, notes, stale) => {
@@ -4326,7 +4337,7 @@ export function installManageAgents(App, ctx = {}) {
           showToast(t('The default is global, and “{name}” can’t run on {host} — new sessions there keep using its own login.', { name: a?.name, host: escHtml(hostLabel) }) + ' ' + t('Already logged in as this account ON {host}? Then pick “CLI login @ {host}” when switching the session’s billing — that uses the host’s own login.', { host: escHtml(hostLabel) }), { type: 'error', duration: 8000 });
           return;
         }
-        const w = a?.pooled ? this._homeAlone(ctx).where : this._runsWhere(ctx, 'claude', a); await this._setDefaultRow('claude', isDef ? null : id, refresh, { ctx, where: (w && (w.short || w.words)) || '' });
+        await this._setDefaultRow('claude', isDef ? null : id, refresh, { ctx });
       } else if (e.target.closest('.acct-menu')) {
         // Redesign (2.178.0): Test/Rename/email/Remove live behind ⋯
         const r = e.target.closest('.acct-menu').getBoundingClientRect();

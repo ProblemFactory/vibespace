@@ -113,6 +113,7 @@ export function refusalWords(code, x = null) {   // `x` = the answer's own facts
       : code === 'stopped_again' ? t('it stopped again before any turn of it ended well, after the vendor\'s error had stopped it — resume it yourself')   // B-882d
       : code === 'after_error_started' ? t('it may have been started once after the vendor\'s error — nothing waiting starts it again; resume it yourself if it is not running')   // B-882d r7701
     : code === 'may_run' ? t('it was not stopped: its agent CLI may still be running on its machine — it waits until a Resume there is admitted')   // B-0bd4 U2 (r7574 (b))
+      : code === 'default_by_use' ? t('the account it ran on was removed, and your default is paid by use — resume it and pick one')   // row B-6631
       : code === 'spend' ? t('the spend ceiling refused')
         : code === 'identity' ? t('the account it would bill cannot be named')
           : code === 'limit_unread' ? t('its account\u2019s limit could not be read')

@@ -2756,10 +2756,10 @@ await (async () => {
     ck('r2 resume: …and with the member back the same carrier pins as it always did', verdictOf(got(rp({ accountId: P3, poolPin: { memberId: B, at: 5, poolId: P3 } }), P3, B)));
     // control: the accept lines as they were (the claude default for every backend, no pool on the pin)
     const wsrc = fs.readFileSync(path.resolve('src/ws-create.js'), 'utf8');
-    const l1 = "const poolId = data.accountId || (defaultIdField ? st[defaultIdField] : null) || null;", l2 = "if (typeof p.poolId === 'string' && p.poolId && p.poolId !== poolId) return null;";
+    const l1 = "const poolId = data.accountId || require('./server/conversation-ops.js').defaultIdOf(backend, accounts);", l2 = "if (typeof p.poolId === 'string' && p.poolId && p.poolId !== poolId) return null;";
     ck('r1 resume control: the patch (the two clauses as they were) hits', wsrc.split(l1).length === 2 && wsrc.split(l2).length === 2);
     const MRP = mutantCopies('poolpin-r1resume', path.resolve('.'));
-    const old = MRP.load('src/ws-create.js', editAnchor(editAnchor(wsrc, l1, 'const poolId = data.accountId || st.defaultAccountId || null;', "src/ws-create.js"), l2, '', "src/ws-create.js"), 'claudedefault');
+    const old = MRP.load('src/ws-create.js', editAnchor(editAnchor(wsrc, l1, 'const poolId = data.accountId || (accounts._state || {}).defaultAccountId || null;', "src/ws-create.js"), l2, '', "src/ws-create.js"), 'claudedefault');
     ck('r1 resume control: as it was, the codex pin on the default pool is DROPPED and the pin made on 全部 is accepted on 工作 (what verify r1 measured)', old.resumePoolPin({ poolPin: { memberId: XB, at: 5, poolId: CP } }, ram, 'codex') === null && verdictOf(got(old.resumePoolPin({ accountId: P2, poolPin: { memberId: B, at: 5, poolId: P1 } }, ram, 'claude'), P2, B)));
     // the client's carrier names the pool
     const sl2 = fs.readFileSync(path.resolve('src/lib/session-lifecycle.js'), 'utf8').split('\n').map((l) => l.replace(/(^|\s)\/\/.*$/, '')).join('\n');

@@ -114,10 +114,8 @@ function resumePoolPin(data, accounts, backend = 'claude') {
     const p = data.poolPin;
     if (!p || typeof p !== 'object' || typeof p.memberId !== 'string' || !p.memberId) return null;
     if (data.accountId === 'subscription') return null; // the CLI's own login — no pool
-    const st = accounts._state || {};
     // the default THIS backend bills — the descriptor's creds.defaultIdField (codex: defaultCodexAccountId)
-    const defaultIdField = (() => { try { return harnessOf(backend).creds?.defaultIdField || null; } catch { return null; } })();
-    const poolId = data.accountId || (defaultIdField ? st[defaultIdField] : null) || null;
+    const poolId = data.accountId || require('./server/conversation-ops.js').defaultIdOf(backend, accounts);
     if (!poolId || accounts.get(poolId)?.type !== 'pooled') return null;
     if (typeof p.poolId === 'string' && p.poolId && p.poolId !== poolId) return null;
     // a pin that NAMES this pool is the owner's choice FOR it: kept while its member is out of the pool — placed
@@ -1173,7 +1171,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // A START THAT NAMES NOBODY GOES ON THE PERSON'S DEFAULT, AND THAT MAY BE A THIRD PARTY'S KEY, PAID BY USE (row B-6631, the owner 2026-12-30). What the person put there is where NEW CONVERSATIONS start: so a new one goes there, by
           // every door alike (New Session, the phone, an agent or an automation that opens one, a member of a team: all of them come through here). NOTHING THAT EXISTS MOVES THERE BY ITSELF: a conversation that is resumed or forked while nobody can say
           // who paid for it is refused by name, and the page asks; New Session's form beside a typed one names who pays before the press (`formPays`)
-          const byUse = !data.accountId && !data.heldSid && accounts && typeof accounts.defaultByUse === 'function' ? accounts.defaultByUse(backend) : null, payer = data.accountId || (data.hostId ? '' : byUse) || '';
+          // …ONE READING OF THE DEFAULT SETTLES IT (`dflt`): the choice of the account below waits for the disk, and goes by this one, whatever star is pressed meanwhile
+          const dflt = accounts ? OPS.defaultIdOf(backend, accounts) : null, byUse = !data.accountId && !data.heldSid && require('./provider-ids.js').isThirdPartyAccount(dflt) ? dflt : null, payer = data.accountId || (data.hostId ? '' : byUse) || '';
           if (byUse && !data.hostId && data.resumeId && !data.keeperSid && !formPays) {
             const params = { name: (() => { try { return accounts.providerRecordOf(byUse)?.label || byUse; } catch { return byUse; } })() };
             ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'default_by_use', resumeId: data.resumeId, i18n: { key: BY_USE_ASKS, params }, message: BY_USE_ASKS.replace('{name}', () => params.name) })); break;
@@ -1268,7 +1267,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               data._poolPin = rp ? rp.pin : null;
               data._poolPinPool = rp ? rp.poolId : null;
               // a REMOTE spawn says so (`remote`): a localOnly creds row (antigravity) refuses it by name
-              const whoPays = data.hostId ? { remote: true } : {
+              const whoPays = data.hostId ? { remote: true, dflt } : {
+                dflt,
                 ...(capsOf(backend).planC ? { sessionKey: id } : {}), // a per-session pool link only where the harness DECLARES plan C (caps.planC — claude)
                 // the store hands the chooser THE POOL IT RESOLVED for this spawn (per backend: a codex conversation on
                 // the default bills the CODEX default) — the caller never re-derives it (verify r2: a re-derivation here

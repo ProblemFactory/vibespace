@@ -204,18 +204,21 @@ function tablesFor(by, spec, T) {
   return { ...T, byBackend: { ...T.byBackend, [backend]: { ...row, permissionModes: [...new Set([...(row.permissionModes || []), ...require('../team-ceiling.js').handedOver(backend)])] } } };
 }
 
+const harnessRow = (backend) => { try { return require('../harnesses').harnessOf(backend); } catch { return null; } };
+/** WHAT A START THAT NAMES NOBODY GOES ON, now → an account's id, a third party's key's, or null (the machine's own login). The store answers (src/accounts.js defaultOf: a key paid by use stands in a field of its own); a stand-in store by its state */
+function defaultIdOf(backend, accounts, h = harnessRow(backend)) {
+  if (accounts && typeof accounts.defaultOf === 'function') return accounts.defaultOf(backend);
+  const id = accounts && accounts._state && h && h.creds && h.creds.defaultIdField ? accounts._state[h.creds.defaultIdField] : null; return typeof id === 'string' && id ? id : null;
+}
 /** LANE AUTOMATION-OPEN-LIMITS (the q-048 verify's M2) — what an open that names NONE would use, so a key's limits judge
  *  the EFFECTIVE open (src/server/automation-engine.js `openFacts.defaults`): the default account THIS backend bills (the
  *  store's `creds.defaultIdField`, as src/ws-create.js resolves an open with no account) and the instance's default model
  *  (`<prefix>.defaultModel` — the new-session rung of ws-create's ladder). null = none (the CLI's own login / model). */
 function openDefaults(backend, { accounts = null, harnessSetting = null, harnessDeclares = null } = {}) {
-  let h = null;
-  try { h = require('../harnesses').harnessOf(backend); } catch { h = null; }
-  const field = h && h.creds ? h.creds.defaultIdField : null;
-  const st = accounts && accounts._state ? accounts._state : {};
+  const h = harnessRow(backend);
   let model = null;
   try { model = typeof harnessDeclares === 'function' && harnessDeclares(backend, 'defaultModel') ? String(harnessSetting(backend, 'defaultModel') ?? '') || null : null; } catch { model = null; }
-  const accountId = (field && typeof st[field] === 'string' && st[field]) || null;
+  const accountId = defaultIdOf(backend, accounts, h);
   // (row B-6631) a third party's key as the default serves its own models alone: the instance's where it has it, else its own default, as src/ws-create.js resolves it (pvModelOf)
   if (/^pv-/.test(String(accountId || '')) && typeof accounts.providerModelFor === 'function') { const one = accounts.providerModelFor(accountId, backend, model || ''), own = one && !one.ok && one.code === 'model-not-served' ? accounts.providerModelFor(accountId, backend, '') : one; model = own && own.ok ? own.model || null : null; }
   return { accountId, model };
@@ -2150,5 +2153,5 @@ function keyOpened(id, conversationId) {
 
 module.exports = {
   OPEN_REASON, OPEN_TIMEOUT_MS, catalogRows, typedRun, noteRun, noteOwed, noteTicks, ticksLeft, ticksMoved, ticksKept, oldForm, oldPageGives, stillOwed, ticksAsked, leadsAsked, leadBegins, lastRunOf, heard, unsaidIn, refusedAnew, beginsAgain, teamTold, teamResumes, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, takesOf, startAsOf, marksUnread, outAlong, nameEnds, keyOpened,
-  OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, tablesFor, openDefaults, limitChoices, catalogLevels, ...sharedOps,
+  OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, tablesFor, openDefaults, defaultIdOf, limitChoices, catalogLevels, ...sharedOps,
 };

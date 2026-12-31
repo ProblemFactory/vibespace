@@ -237,7 +237,7 @@ try {
   // 「改用别的账号」 ⇒ the picker, PRE-FILLED with the pool ⇒ confirm ⇒ the resume proceeds on it
   await press(D.S, D.ev, '.chat-account-switch');
   const picker = await until(() => D.ev(`(() => { const f = ${barFacts(SID_DESK)}; return f && f.pickOpen ? f : null; })()`), 5000, 100);
-  check(`desk: 「改用别的账号」 opens the picker pre-filled with the pool — ${JSON.stringify(picker?.options)}`, !!picker && picker.picked === P && picker.options[0] === 'Pool P（池）' && gateOf(picker.options.includes('Account K（默认账号）')) && !picker.options.some((o) => /Account B/.test(o)), picker);
+  check(`desk: 「改用别的账号」 opens the picker pre-filled with the pool — ${JSON.stringify(picker?.options)}`, !!picker && picker.picked === P && picker.options[0] === 'Pool P（池）' && gateOf(picker.options.includes('Account K（默认账号，按量付费）')) && !picker.options.some((o) => /Account B/.test(o)), picker);
   const pDeskPick = await shot(D.S, 'desk-picker.png', await winRect());
   const fakeBefore = fs.existsSync(FAKE_LOG) ? fs.readFileSync(FAKE_LOG, 'utf8') : '';
   await press(D.S, D.ev, '.chat-account-go');
@@ -338,10 +338,10 @@ try {
   check(`another machine, desk: the default pool is not used there ⇒ the press asks IN THE BAR — 「${asks?.note}」, that machine's own login first, the accounts behind the second button, nothing sent, the machine asked once`,
     away0 === true && !!plain && !!asks && verdictOf(asks.note.includes(ASKS)) && asks.btns.map((b) => b.text).join('|') === `${ON('这里不知道是哪个账号')}|改用别的账号` && (await D.ev('window.__creates.length')) === 0 && (await D.ev('window.__asked')) === 1, { away0, asks });
   const bars1 = await answers(D.ev, SID_RED, THERE_C, { email: 'w@example.invalid' }), told = await awayBar(D.ev, SID_RED);
-  check('another machine, desk: its answer lands ⇒ the same bar names whose login it is and offers the account signed in there, one bar', bars1 === 1 && !!told && told.btns[0]?.text === ON('w@example.invalid') && told.options.join('|') === 'Account C|Account K', { bars1, told });
+  check('another machine, desk: its answer lands ⇒ the same bar names whose login it is and offers the account signed in there, one bar', bars1 === 1 && !!told && told.btns[0]?.text === ON('w@example.invalid') && told.options.join('|') === 'Account C|Account K（按量付费）', { bars1, told });
   await press(D.S, D.ev, '.chat-account-switch'); await answers(D.ev, SID_RED, {}, null);
   const under = await awayBar(D.ev, SID_RED);
-  check('another machine, desk: an answer never redraws the bar under an open picker', !!under && under.pickOpen && under.options.join('|') === 'Account C|Account K', under);
+  check('another machine, desk: an answer never redraws the bar under an open picker', !!under && under.pickOpen && under.options.join('|') === 'Account C|Account K（按量付费）', under);
   await press(D.S, D.ev, '.chat-account-cancel'); await answers(D.ev, SID_RED, THERE_C, { email: LONG });
   const pAway = await shot(D.S, 'away-desk.png');
   // the create carries that machine, as the page sends it; the scratch hub knows no other machine, so its answer is played here first («its own run still stands there», 主开发 r16770), and the start a person asks for then runs on this one

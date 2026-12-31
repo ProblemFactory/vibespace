@@ -1443,7 +1443,7 @@ async function heldAccountOfNow(backend, id, { holders = null, ...opts } = {}) {
 }
 /** B-a5a4 (3): the seam's question before the first /api/sessions sweep (an automation's create at boot): the kept copies
  *  themselves (boot-restore stoppedSessions) — never «no row» because no page asked yet. */
-async function heldRowNow(backend, id, { rows, merged, stopped = _stoppedOf, boundMs = 2000 } = {}) {
+async function heldRowNow(backend, id, { rows, merged, stopped = _stoppedOf, boundMs = 2000, accounts = null } = {}) {
   // r1 (the lane's read): ALWAYS the kept copies as they stand now, over the last sweep's rows — a hub no page asks keeps its
   // boot sweep's rows for hours (a copy the re-probe kept later, a conversation stopped since, unseen); bounded, never a hang
   const swept = rows === undefined ? _sweptStopped : rows;
@@ -1465,7 +1465,13 @@ async function heldRowNow(backend, id, { rows, merged, stopped = _stoppedOf, bou
   // B-891e (the sweep hands the held keys' rows): only the ASKED key's copies are merged — the answer is the same (a copy fills
   // its own key's row alone) and a resume builds no row (a realpath each) for every other kept copy
   if (Array.isArray(kept)) { const ask = `${backend || 'claude'}:${id}`; kept = kept.filter((k) => k && `${k.backend || 'claude'}:${k.backendSessionId || k.sessionId}` === ask); }
-  return heldAccountOf(backend, id, mergeKeptStopped(stoppedRows, Array.isArray(kept) ? kept : []));
+  return heldAccountOf(backend, id, mergeKeptStopped(stoppedRows, Array.isArray(kept) ? kept : [])) || ownLoginOf(backend, Array.isArray(kept) ? kept : [], accounts);
+}
+/** (row B-6631) IT RAN ON THIS MACHINE'S OWN SIGN-IN: its kept record stands and names no account. Such a conversation goes where a new one goes, as ever; where new ones go on a KEY PAID BY USE it stays on that sign-in, for nothing that exists
+ *  is moved there. One of another machine, or one of which no record is kept, says nothing: its Resume asks */
+function ownLoginOf(backend, kept, accounts) {
+  if (!accounts || typeof accounts.defaultByUse !== 'function' || !accounts.defaultByUse(backend || 'claude')) return null;
+  return kept.some((k) => k && k.kept && !k.host && !k.forkPending && !k.accountId) ? { accountId: 'subscription' } : null;
 }
 // B-a5a4 r1 (1): an account-bound harness's conversation lives in ONE account's store — an account the door STATES that is not
 // the one its row names is refused by name (the Resume bar's switch door offered every other account: agy started on a store

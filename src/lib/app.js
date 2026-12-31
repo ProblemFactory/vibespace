@@ -121,6 +121,7 @@ import { initVault, listenVaultDoor, maybeNagVault, unlockFirst, placeVaultChip 
 import { initHeldLists, applyHeldLists, placeHeldChip, refreshHeldLists } from './held-lists.js'; // B-f276 family unit B: THE ONE NOTICE of the held lists (the chip; the system panel's section)
 import { insideFolder, membershipCwds } from '../task-membership.js'; // PURE (lane open-task-binds): THE Task Group folder rule (a folder includes itself); B-df5f: the page's cwds of a row
 import { heldWho } from '../resume-account.js';
+import { isThirdPartyAccount } from '../provider-ids.js';
 import { oatDeadFor, oatExpiredBy } from '../login-expiry.js'; // B-8703 follow: the New Session list reads the ONE verdict + the server's last day
 
 const BACKEND_SESSION_OPTIONS = {
@@ -2089,8 +2090,9 @@ class App {
     const acctSel = document.getElementById('input-account');
     const rowShown = !!acctSel && document.getElementById('row-account')?.style.display !== 'none';
     const picked = rowShown ? acctSel.value : '';
-    const id = picked === 'subscription' ? '' : (picked || (rowShown ? this._accounts?.[billingRow(be).defaultIdField] || '' : ''));
     const hostId = document.getElementById('input-host')?.value || ''; // another machine ⇒ its menu is the plain shipped rows (lane cli-update-needs-nothing)
+    const dflt = rowShown ? this._accounts?.[billingRow(be).defaultIdField] || '' : '';
+    const id = picked === 'subscription' ? '' : picked || (hostId && isThirdPartyAccount(dflt) ? '' : dflt);   // (row B-6631: a third party's key runs here alone, so «Default» on another machine is that machine's own login, whose models are the plain ones)
     return { id, hostId, picked, key: JSON.stringify([be, id, hostId]) };
   }
 

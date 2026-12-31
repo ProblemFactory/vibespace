@@ -516,7 +516,9 @@ app.post('/api/accounts/default', (req, res) => {
   // the account. Each backend (claude/codex) keeps its own default.
   // (row B-6631, the owner 2026-12-30) A THIRD PARTY'S KEY, paid by use, becomes the default by a PERSON's press on this page alone (the page says what it costs before it asks): never an agent's, a job's, a key's or a script's
   if (/^pv-/.test(String(req.body?.id || ''))) { const who = require('../routes/vault.js').personVerdict(req); if (!who.ok) return res.status(403).json({ code: who.code || 'human_only', error: 'only a person on this page starts new conversations on a key that is paid by use' }); }
-  try { accounts.setDefault(req.body?.id || null, req.body?.backend || 'claude'); res.json({ success: true }); }
+  // `ifNow` (the «Undo» of a press): it takes back that press alone. Another choice made since, on another device, stands
+  const be = req.body?.backend || 'claude'; if (req.body?.ifNow !== undefined && !accounts.held?.() && (req.body.ifNow || null) !== accounts.defaultOf(be)) return res.status(409).json({ code: 'default_moved', error: 'another choice was made since: nothing was changed' });
+  try { accounts.setDefault(req.body?.id || null, be); res.json({ success: true }); }
   catch (e) { failAcct(res, e); }
 });
 // reveal the decrypted key on request (the door: src/routes/account-tails.js revealKeyDoorOf — a set-up vault's window, else B-ee0a's

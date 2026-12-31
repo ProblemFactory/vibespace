@@ -158,6 +158,7 @@ export function installUsageMeter(App, ctx = {}) {
       ? (defKey && claudeSubs.some(a => a.id === defKey) ? defKey : '__global__')
       : sel;
     if (target !== '__global__' && gl.accountId === target) target = '__global__';
+    if (sel === 'auto' && defRow && defRow.type === 'provider') target = null;   // (row B-6631) the default is a key paid by use: there is nothing to ask, and no other account is asked in its place
     // the account whose reading `rl` IS (r3, MUST 4): a claim is that account's, never the refresh's '__global__' key (none drawn: none)
     const drawnKey = sel === 'auto' ? ((defKey && this._accountUsage?.[defKey]) ? defKey : (rl ? '__global__' : null)) : sel;
     return { sel, rl, target, drawnKey };
@@ -290,7 +291,7 @@ export function installUsageMeter(App, ctx = {}) {
         try { localStorage.setItem('vibespace.quotaRefreshAck', '1'); } catch {}
       }
     }
-    const { target } = this._claudeSelResolved();
+    const { target } = this._claudeSelResolved(); if (!target) return;
     if (btn) btn.classList.add('usage-refresh-spin');
     const r = await fetchJson('/api/usage/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ account: target, ...(silent ? { silent: true } : {}) }) });   // `silent`: the page's own ask — after an old answer the route paces it as after a true one
     // the pool's own cause, in this person's words, with its door (lane account-reset-door) — never the server's English
@@ -312,7 +313,7 @@ export function installUsageMeter(App, ctx = {}) {
   // /usage-command frequency, never a background cadence.
   _maybeAutoRefreshQuota() {
     if ((this.settings.get('accounts.onDemandQuotaRefresh') || 'manual') !== 'auto') return;
-    const { rl, target } = this._claudeSelResolved();
+    const { rl, target } = this._claudeSelResolved(); if (!target) return;
     this._quotaAutoPace = this._quotaAutoPace || {};
     if (Date.now() - (this._quotaAutoPace[target] || 0) < 60000) return;
     if (rl && Date.now() - (rl.scopedFetchedAt || 0) < 30 * 60 * 1000) return;
@@ -741,7 +742,8 @@ export function installUsageMeter(App, ctx = {}) {
       // The signed-out warning concerns the GLOBAL login's data — only shown
       // when that's what's displayed (directly or via the linked account).
       const showingGlobal = sel === '__global__' || (gl.accountId && sel === gl.accountId) || (sel === 'auto' && rl === this._rateLimit);
-      const body = noData
+      const byUse = sel === 'auto' && !!claudeDefRow && claudeDefRow.type === 'provider';   // (row B-6631) a key paid by use has no limit: its note says so, and there is nothing to refresh
+      const body = byUse ? '' : noData
         ? `<div class="usage-note">${t('No usage captured yet — quota data arrives passively from terminal sessions (chat sessions don’t report it), or use ⟳ to fetch it on demand.')}</div>`
         : `${has5h ? `<div class="usage-session">
         <div class="usage-session-name">${t('5-hour limit')}</div>
@@ -778,7 +780,7 @@ export function installUsageMeter(App, ctx = {}) {
       ${gl.identityMismatch && showingGlobal ? `<div class="usage-note">${t('The CLI config file records {cfg} — residue of the most recent account login (relocated logins still write their identity into the global config). The active token belongs to {actual}, whose quota is shown. No action needed.', { cfg: gl.email || '?', actual: gl.actualEmail || '?' })}</div>` : ''}
       ${sourceLine(rl, sel === 'auto' ? claudeDefId : (sel === '__global__' ? gl.accountId : sel))}`;
       const odMode = this.settings.get('accounts.onDemandQuotaRefresh') || 'manual';
-      const refreshBtn = odMode === 'off' ? '' : `<button class="usage-refresh-btn" title="${escHtml(t('Refresh from Anthropic now (also fetches model-scoped limits like Fable) — user-initiated, min 60s apart'))}"><span class="uref-glyph">⟳</span></button>`;
+      const refreshBtn = odMode === 'off' ? '' : byUse ? '' : `<button class="usage-refresh-btn" title="${escHtml(t('Refresh from Anthropic now (also fetches model-scoped limits like Fable) — user-initiated, min 60s apart'))}"><span class="uref-glyph">⟳</span></button>`;
       sections.push(`${renderSectionTitle('claude', escHtml(claudeUsageLabel), refreshBtn)}${switcher}
       ${usageNote ? `<div class="usage-note">${usageNote}</div>` : ''}
       ${body}`);
@@ -821,7 +823,8 @@ export function installUsageMeter(App, ctx = {}) {
       // plan limit's. Saying "run a session on it" about that is wrong twice —
       // a session HAS run, and the rows below prove it.
       const cOtherLimits = extraLimitRows(codex, 'codex');
-      const cBody = cNoData
+      const cByUse = cSel === 'auto' && !!codexDefRow && codexDefRow.type === 'provider';
+      const cBody = cByUse ? '' : cNoData
         ? (cOtherLimits
           ? `<div class="usage-note">${t('No reading for the plan limit yet — the limits below are what this account has reported.')}</div>${cOtherLimits}`
           : `<div class="usage-note">${t('No usage captured yet for this account — run a session on it.')}</div>`)
@@ -847,7 +850,7 @@ export function installUsageMeter(App, ctx = {}) {
       </div>
       ${cOtherLimits}
       ${sourceLine(codex, null)}`;
-      const cxRefreshBtn = backendFeatureCaps('codex').quotaRefresh === 'session-rpc'
+      const cxRefreshBtn = !cByUse && backendFeatureCaps('codex').quotaRefresh === 'session-rpc'
         ? `<button class="usage-refresh-btn usage-refresh-codex-btn" title="${escHtml(t('Read current limits + stored reset credits from a running Codex session (its own app-server makes the call)'))}"><span class="uref-glyph">⟳</span></button>` : '';
       sections.push(`${renderSectionTitle('codex', escHtml(codexLabel), cxRefreshBtn)}${cSwitcher}
       ${codexNote ? `<div class="usage-note">${codexNote}</div>` : ''}

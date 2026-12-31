@@ -862,7 +862,7 @@ await section('§11 B-a5a4 follow-up (主开发\'s reading of b4e2af305): one pr
   RS._noteSweptRows(null);
   const s2 = await seamOf(RS, [ka('agy-bbbbbbbbbbbb', { status: 'live', kept: undefined })]);
   ok(gateOf(s2) && s2.accountId === 'agy-aaaaaaaaaaaa', '§11 (1) …a stale snapshot\'s LIVE row is no fact about now: the kept copy answers (the page shows the conversation live — no Resume there)', s2);
-  const MERGE = '  return heldAccountOf(backend, id, mergeKeptStopped(stoppedRows, Array.isArray(kept) ? kept : []));';
+  const MERGE = '  return heldAccountOf(backend, id, mergeKeptStopped(stoppedRows, Array.isArray(kept) ? kept : [])) || ownLoginOf(backend, Array.isArray(kept) ? kept : [], accounts);';
   ok(RSRC.split(MERGE).length === 2, 'ANCHOR: the seam\'s merge, spelled once');
   const m1 = await seamOf(M.load('src/routes/sessions.js', editAnchor(RSRC, MERGE, '  return heldAccountOf(backend, id, [...(Array.isArray(kept) ? kept : []), ...(rows || [])]);', "src/routes/sessions.js"), 'kept-first'), sweep);
   ok(gateOf(m1) && m1.accountId === 'agy-aaaaaaaaaaaa', 'MUTANT RED: the kept rows first (the tip\'s) ⇒ the seam bills A while the page names B', m1);
