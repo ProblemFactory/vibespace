@@ -5,7 +5,8 @@
 // between the two pages (scripts/lib/two-pages.mjs). No browser: an element knows whether it is drawn (a pane out of show, a minimized frame), and a caret in one that is moved or not drawn is lost.
 //   ① one that arrives, at once, by a slow opener, two of them in one turn; one that is raised there. RED: the release's lines
 //   ② a window that stood higher before (nobody typed as it came) is maximized, moved or restored there over the box. RED: what lay above before let through
-//   ③ a tab group forms around it there, as its host and as its guest; a tab is torn off it. RED: the pane left out of show; an equal height let through; the other half of a side-by-side group asked to go along
+//   ③ a tab group forms around it there, as its host and as its guest; a tab is torn off it. RED: the pane left out of show; an equal height let through; the other half of a side-by-side group asked to go along;
+//     and a chat that sits in its team's window (row B-5418) is still the one on show there behind any record. RED: the window around it named as the one typed in
 //   ④ told to nobody: this page's next save lays the other window behind nothing there, nor in the record that a reload reads, and leaves the typed one as high as the other person has just raised it. RED: the front
 //     given back with a raise, the height as it is shown, the height from before the record. The person's own act on that window is saved as ever; a desktop that is left ends the loan. RED: a window kept at it
 //   ⑤ where nobody types it takes the front as ever; an embedded page counts only while the browser window has the keys; a throw in it leaves the page out of the apply
@@ -77,6 +78,11 @@ part('③ A TAB GROUP');
   ok([host, hostNew, hostSlow, guest, third].every((r) => is(r)), 'a window dropped onto the one the person types in, a new one too, its window dropped onto another, a third tab beside it: its own tab is the one on show, in front, with the caret in it', { host, hostNew, hostSlow, guest, third });
   ok(!redHost.shown && !redHost.caret, 'RED (a host is only raised): the other tab is on show, and the letters go nowhere', redHost); ok(is(off), 'a tab torn off its group there lands here at the very height of the group: behind it', off); ok(redOff.over.join() === 'x-2', 'RED (an equal height let through): over the box', redOff);
   ok(guest.follows === 0 && along.follows > 0, 'the other half of a side-by-side group is not asked to go along with it. RED (the guest itself focused)', { guest, along });
+  // …a frame with a seat (src/lib/tab-group.js _seatOf), older than the one that sits in it: every page meets it first, and the field lies in both
+  const seats = (A, B) => { const [x1, x2] = ['x-1', 'x-2'].map((id) => A.wins.get(id)), el = dress(doc.createElement('div')); A.wins.delete('x-1'); A.wins.set('x-1', x1); x2._seat = { el, shown: () => { } }; x2.content.append(el); for (const P of [A, B]) P.app.wm.restoreTabChain(['x-2', 'x-1'], 1); x2.content.classList.remove('tab-hidden'); A.app.wm.activeWindowId = 'x-1'; };
+  const list = (A) => { const row = dress(doc.createElement('button')); A.wins.get('x-2').content.append(row); acts(row); }, news = (B) => { const w = B.wins.get('x-2'); w.gridBounds = { ...w.gridBounds, left: w.gridBounds.left + 0.05 }; }, named = await load('frame-named', [TYPED, '_typed() { const typed = this.app.isMobile ? null : typedWindow(this.app.wm), c = typed && typed.win._tabChain; return typed && { ...typed, win: (c && this.app.wm.windows.get(c.tabs[0])) || typed.win }; }']);
+  const seated = { any: await types(news, { sets: seats }), opened: await types(opens, { sets: seats }), listed: await types(opens, { sets: seats, hand: list }) }, redSeat = await types(news, { sets: seats, LM: named });
+  ok(Object.values(seated).every((r) => is(r)), 'a chat that sits in its team\'s window: behind any record, and behind a window that is opened there, it is still the one on show, with the caret in it; also where the person\'s last press fell on the list beside it', seated); ok(!redSeat.shown && !redSeat.caret, 'RED (the window around it named): the seat is empty, and the letters go nowhere', redSeat);
 }
 part('④ TOLD TO NOBODY');
 {
