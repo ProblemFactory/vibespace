@@ -2640,7 +2640,7 @@ console.log('§21 lane pinned-place — a window with a FIXED picture size stand
       const xenv = k.x11EnvFor(r0.id);
       const X = () => { try { const rows = D.parseWininfoTree(execFileSync('xwininfo', ['-root', '-tree'], { env: xenv, encoding: 'utf8', timeout: 5000 })); const w = rows.find((r) => r.name === 'own-place'), f = w && rows.find((r) => r.id === w.frame); return f ? { at: `${f.w}x${f.h}+${f.x}+${f.y}`, off: w.x !== f.x || w.y !== f.y } : null; } catch { return null; } };
       const rests = await until(() => { const x = X(); return rec.state === 'ready' && k.get(r0.id).fit && k.get(r0.id).fit.ok && x && x.at === '1920x1080+0+0' ? x : null; }, 20000);
-      /** a person who only watches maps the window where xpra tells him it is; `at`: a driver maps it there → what he is told, live */
+      /** a person who only watches maps the window where xpra says that it is; `at`: a driver maps it there → what that viewer is told, live */
       const visit = async (at = null) => {
         const ws = new WebSocket(`ws://127.0.0.1:${port}/api/desktop/${r0.id}/stream`, ['binary']), told = [], last = new Map(); // last: window → its geometry as this viewer was last told it
         const read = S.xpraWindowWatch((f) => { if (f[0] === 'new-window' || f[0] === 'window-create' || f[0] === 'window-move-resize') last.set(f[1], f.slice(2, 6)); if (f[0] === 'new-window' || f[0] === 'window-create') { told.push(['new', ...f.slice(2, 6)]); ws.send(frame21(P21.mapWindow(f[1], { x: f[2], y: f[3], w: f[4], h: f[5], ...(at || {}) }))); } else if (f[0] === 'window-move-resize') told.push(['moved', ...f.slice(2, 6)]); });
@@ -2660,11 +2660,11 @@ console.log('§21 lane pinned-place — a window with a FIXED picture size stand
       const a = await scene(K, 'cure');
       const still = a.rests && await until(() => { const x = a.X(); return x && x.at === '1920x1080+0+0' && !x.off ? x : null; }, 15000); // asked behind the first fit (a slow start): the next look has it
       ok(a.rec.state === 'ready' && a.rec.backend === 'xpra' && !!still, `pinned, nobody watching: the program asked for +1448+752 and X has it at ${still && still.at}, its own window at its frame's corner`, { rec: a.rec.lastError, x: a.X(), said: a.said });
-      { // the FIRST visitor drives, and the program asked a moment before him: its window hangs off a frame that stands at 0,0 already
+      { // the FIRST visitor drives, and the program asked a moment before that: its window hangs off a frame that stands at 0,0 already
         a.asks(1448, 752); await until(() => { const x = a.X(); return x && x.off ? x : null; }, 3000, 50);
         const d = await a.visit({ x: 0, y: 0 }), t0 = Date.now(); await sleep(100); const hung = (a.X() || {}).off === true; const ok1 = await until(() => { const x = a.X(); return x && x.at === '1920x1080+0+0' && !x.off ? x : null; }, 15000, 50), ms = Date.now() - t0; await sleep(300);
         const hit0 = await a.press(100, 80);
-        ok(!!ok1 && ms < 2000 && hit0 === 'own-place 100 80 100 80', `the first visitor drives while the window hangs off its frame's corner (${hung ? 'it still hung behind his map' : 'it was set in place before his map'}): in place ${ms} ms behind his visit — his visit starts the look, no tick — and a press at 100,80 reaches the program there ("${hit0}")`, { x: a.X(), told: d.told, said: a.said.slice(-4) });
+        ok(!!ok1 && ms < 2000 && hit0 === 'own-place 100 80 100 80', `the first visitor drives while the window hangs off its frame's corner (${hung ? 'it still hung behind the first map' : 'it was set in place before the first map'}): in place ${ms} ms behind the visit — the visit starts the look, no tick — and a press at 100,80 reaches the program there ("${hit0}")`, { x: a.X(), told: d.told, said: a.said.slice(-4) });
         await d.close();
       }
       const v1 = await a.visit(); await sleep(400);

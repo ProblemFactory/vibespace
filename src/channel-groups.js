@@ -543,7 +543,7 @@ function closePair(group, { member, why, at } = {}) {
   g.closed = { member, why, at };
   return { group: g, event: { kind: 'closed', member, why } };
 }
-/** WHAT A CLOSED PAIR'S ENDED MEMBER HAD NOT READ IS LOST TO IT: the `closed` line told their sender so, and he may write them again, in a new
+/** WHAT A CLOSED PAIR'S ENDED MEMBER HAD NOT READ IS LOST TO IT: the `closed` line told their sender so, who may write them again, in a new
  *  pair. It may run anew (a resume, the archive's mark on or taken back): no report hands them to it, they count as unread for nobody, and
  *  the line under each says «not delivered» for good. What the ended one wrote is the other one's to read, as ever. */
 const lostTo = (group, member) => !!(group && group.closed && group.closed.member === member);

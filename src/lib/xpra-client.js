@@ -468,7 +468,7 @@ export function createXpraClient({ url, workerUrl, screen, dpi = 96, ratio = 1, 
     win.srv = { x: x != null ? x : was.x, y: x != null ? y : was.y, w: win.w, h: win.h };
     if (watch) Object.assign(win, watched(win));
     emit('window', 'geometry', win);
-    if (moved && watch && !viewOnly && seatWids && seatWids.has(wid) && win.mapped) send(P.mapWindow(wid, win.srv)); // r3: his input seat — xpra re-reads where this client draws his moved window (its own geometry: nothing sized), so his pointer lands where he points
+    if (moved && watch && !viewOnly && seatWids && seatWids.has(wid) && win.mapped) send(P.mapWindow(wid, win.srv)); // r3: the person's input seat — xpra re-reads where this client draws the moved window (its own geometry: nothing sized), so the pointer lands where the person points
     if (slotRects.has(wid) && !slotPanes.has(wid)) { syncDisplay(); beltOthers('slot resized'); } // S2: a slot follows its own window until a satellite holds it
     belt(win, 'server geometry'); // the app moved/resized itself (or X snapped our fit): back to the fit, bounded
   };
@@ -665,8 +665,8 @@ export function createXpraClient({ url, workerUrl, screen, dpi = 96, ratio = 1, 
   function setWatch(v) {
     const was = watch; watch = !!v;
     if (was === watch || state !== 'connected') return;
-    if (watch) { if (pinNow) drawWatched(); return; } // he hands the wheel back: a second window he had beside the picture is drawn in it again
-    if (pinNow) for (const win of windows.values()) if (win.kind !== 'popup' && (win.srv.x !== win.x || win.srv.y !== win.y)) { win.srv = { ...win.srv, x: win.x, y: win.y }; send(P.mapWindow(win.wid, win.srv)); } // drawn elsewhere than the server has it: mapped where he sees it, so it stands there in X at once (his configure-window never passes a pin)
+    if (watch) { if (pinNow) drawWatched(); return; } // the wheel is handed back: a second window the person had beside the picture is drawn in it again
+    if (pinNow) for (const win of windows.values()) if (win.kind !== 'popup' && (win.srv.x !== win.x || win.srv.y !== win.y)) { win.srv = { ...win.srv, x: win.x, y: win.y }; send(P.mapWindow(win.wid, win.srv)); } // drawn elsewhere than the server has it: mapped where the person sees it, so it stands there in X at once (a person's configure-window never passes a pin)
     if (slotsOn()) for (const win of windows.values()) if (win.kind === 'main' && win.wid !== mainWid && !slotOrder.includes(win.wid) && !noSlot.has(win.wid)) slotOrder.push(win.wid); // S2: what mapped during Watch gets its slot now
     syncDisplay(true); // the watched viewer set the display — this pane's is asked for again, whatever it last sent
     for (const win of windows.values()) resetBelt(win);
@@ -764,7 +764,7 @@ export function createXpraClient({ url, workerUrl, screen, dpi = 96, ratio = 1, 
     else if (keyWid.has(k.keyname)) { const at = keyWid.get(k.keyname); keyWid.delete(k.keyname); if (seatWids && !seatWids.has(wid)) wid = at; }
     return P.keyAction(wid, k, pressed);
   };
-  /** Where his act is, in the display's own pixels: the point of the window he sees, at the place the SERVER has that window (a fixed
+  /** Where the person's act is, in the display's own pixels: the point of the window as it is seen, at the place the SERVER has that window (a fixed
    *  picture size draws it elsewhere, `watched`; a satellite's slot lies beside it). xpra moves the pointer to its own record of the
    *  window plus the point inside it, and not at all when the pointer already stands at the display point it is told (6.5.4,
    *  server/subsystem/pointer.py) — so the two must name one point. */

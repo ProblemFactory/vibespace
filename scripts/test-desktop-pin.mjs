@@ -387,7 +387,7 @@ function pretendedXpra() {
       if (verb === 'windowmove') { if (o) X.asks(o, a, b); else if (f) { f.frame.x = a; f.frame.y = b; } } // the frame alone: X, never the record, and nobody tells the program
       else if (o) { if (o.only) { a = o.only.w; b = o.only.h; } if (o.rec.w !== a || o.rec.h !== b) changed(o); o.rec.w = a; o.rec.h = b; o.size = { w: a, h: b }; settle(o); } else if (f) { f.frame.w = a; f.frame.h = b; }
     },
-    /** a viewer connects: xpra announces its RECORD (send_initial_windows) and puts the frame where he maps it — there, or at the place he fits it to (`at`: a driver) */
+    /** a viewer connects: xpra announces its RECORD (send_initial_windows) and puts the frame where the viewer maps it — there, or at the place it is fitted to (`at`: a driver) */
     visit(at = null) { return wins.map((o) => { const said = [o.name, o.rec.x, o.rec.y, o.rec.w, o.rec.h], g = { ...o.rec, ...(at || {}) }; o.shown = true; o.rec = { ...g }; if (!same(o.frame, g)) { o.frame = { ...g }; o.off = { x: 0, y: 0 }; o.size = { w: g.w, h: g.h }; } o.heard = { x: o.frame.x + o.off.x, y: o.frame.y + o.off.y }; return said; }); }, // a frame that is there already: nothing is set to its corner
     /** the display's tree as desktop-display parseWininfoTree reads it */
     rows() { return wins.flatMap((o) => [{ id: o.fid, name: `Xpra-CorralWindow-0x${o.id.toString(16)}`, cls: null, instance: null, x: o.frame.x, y: o.frame.y, w: o.frame.w, h: o.frame.h, depth: 1 }, { id: o.id, name: o.name, cls: 'P', instance: 'p', x: o.frame.x + o.off.x, y: o.frame.y + o.off.y, w: o.size.w, h: o.size.h, depth: 2, frame: o.fid }]).concat([{ id: 0x200004, name: 'Xpra', cls: null, instance: null, x: -1, y: -1, w: 1, h: 1, depth: 1 }]); },
@@ -431,7 +431,7 @@ function placeChecks(F) {
   const F = require(path.join(REPO, FIT_REL)), r = placeChecks(F);
   ok(gateOf(r.rest) && gateOf(r.visit1) && verdictOf(r.visit2), 'a program that asked for +1448+752: fitted in ONE look before anybody watches, and every visit is announced it at 0,0, whole', r);
   ok(gateOf(r.again) && verdictOf(r.oneAxisMain), 'it asks for a place again while watched: put back, the viewer TOLD of it, the next visit whole too', r);
-  ok(verdictOf(r.hung), 'the first visitor drives while the window hangs off its frame\'s corner (his map leaves it there, and no press reaches the program): two looks set it in place', r);
+  ok(verdictOf(r.hung), 'the first visitor drives while the window hangs off its frame\'s corner (the first map leaves it there, and no press reaches the program): two looks set it in place', r);
   ok(gateOf(r.second) && gateOf(r.oneAxis) && gateOf(r.larger) && verdictOf(r.unseen), 'a second window: moved inside the pin and announced there (both axes, one axis alone, larger than the pin, opened with nobody watching)', r);
   ok(gateOf(r.word) && verdictOf(r.wordPin), 'two windows acted on while somebody watches (both just opened; Pin size… pressed): the viewer is told the MAIN\'s new size, and the second one\'s', r);
   ok(verdictOf(r.turns), 'a main that takes no other size: the second window has its turn all the same', r);
@@ -600,7 +600,7 @@ async function outsideChecks(S, XR) {
   for (let t = 0; t < 100; t++) out.storm.push(await says([['window-move-resize', 1, 1448, 752, 1920, 1080, 0]], t ? 1000 : 60000)); // it goes there again every second, for a hundred of them
   v.close();
   pin = null; const u = await visit(); out.unpinned = await says([['new-window', 1, 1448, 752, 1920, 1080, {}]], 60000);
-  pin = { w: 1920, h: 1080 }; u.send(XR.rencodePlus(['ping', 1])); await breathe(40); await says([['ping', 7]]); out.late = await says([['window-move-resize', 1, 700, 300, 1920, 1080, 0]], 60000); u.close(); // pinned while he watches: a window announced before that
+  pin = { w: 1920, h: 1080 }; u.send(XR.rencodePlus(['ping', 1])); await breathe(40); await says([['ping', 7]]); out.late = await says([['window-move-resize', 1, 700, 300, 1920, 1080, 0]], 60000); u.close(); // pinned while somebody watches: a window announced before that
   await breathe(20); srv.close(); fake.close();
   return out;
 }
@@ -610,7 +610,7 @@ async function outsideChecks(S, XR) {
   ok(gateOf(r.inside === 0) && gateOf(r.menu === 0) && verdictOf(r.unpinned === 0), 'a window inside the pin, a menu past its edge, a window with no pin: nothing is asked', r);
   const at = r.storm.map((n, t) => (n ? t : -1)).filter((t) => t >= 0);
   ok(verdictOf(same(at, [0, 1, 3, 7, 15, 31, 63])), `a program that insists every second for 100 s: asked at ${at.join(', ')} s, never a storm (the tick goes on as ever)`, r.storm);
-  ok(verdictOf(r.late === 1), 'pinned while he watches: read from then on, a window announced before it too', r);
+  ok(verdictOf(r.late === 1), 'pinned while somebody watches: read from then on, a window announced before it too', r);
 }
 
 console.log('CONTROLS (patched copies)');

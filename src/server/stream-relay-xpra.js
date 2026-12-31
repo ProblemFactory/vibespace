@@ -551,7 +551,7 @@ function bridgeOf(ctx) {
         else if (buf.length >= 11 && buf.length <= 512 && buf.subarray(0, 11).toString('latin1') === 'disconnect ') closedBy = closedBy || `the xpra server disconnected: ${buf.toString('utf8', 11).replace(/[\r\n\0]+/g, ' ').trim().slice(0, 200)}`;
         if (pinSent && buf.length >= XPRA_HEADER + 2 && buf.length < 4096 && buf[2] === 0 && xpraPacketType(buf.subarray(XPRA_HEADER)) === 'desktop_size') { assertPin('xpra answered'); const p = pinOfNow(); if (p) { try { onDesktopSize?.(id, p.w, p.h, viewerId); } catch { /* the keeper's belt still runs */ } } } // r3: xpra moved the root — ask again; the keeper re-fits the main window (an app may re-grow itself)
         if (!reading && pinSeen && buf[0] === 0x50) reading = true; // a pinned window's too — pinned later: from the next packet on
-        if (reading) watchDown(buf); // lane desktop-x-seat-browser r3: xpra's window announcements, read on their way (his reach is told BEFORE the window reaches the client)
+        if (reading) watchDown(buf); // lane desktop-x-seat-browser r3: xpra's window announcements, read on their way (the viewer's reach is told BEFORE the window reaches the client)
         if (q) q.down.send(buf.length, () => sendDown(buf)); else sendDown(buf);
         if (first) { if (q) q.down.send(0, tellSeat); else tellSeat(); } // r2: after xpra's own first word (its hello), the socket hears its seat
       });
