@@ -10,6 +10,7 @@ import { track } from './telemetry-client.js';
 import { sameConversation, liveIdOf } from '../task-membership.js';
 import { blocksOf, calledOf, doesNow, isMaking, isTeam, lineOf, turnOf, waitsFirst } from './team-model.js';
 import { newsOf, oneTalk, roomsOf } from './team-rooms.js';
+import { nowOfTeam } from './team-now.js';
 
 const foldKey = (id) => 'team:' + id;
 /** a row by the name the list highlights it by (sidebar.js highlightSession) */
@@ -76,6 +77,7 @@ export function installSidebarTeam(Sidebar) {
     const waiting = () => { const live = this._liveById(); return [...members, ...hidden].filter((s) => this._memberDoes(s, live) === 'waits'); }, saysOf = (s) => `${this._teamCalls(team, s)}: ${this.app.sessionAsks?.line?.(s) || tr('it waits in its chat')}`;
     const toWaits = (e) => { const who = waiting(); if (who.length < 2) return void (who[0] && this._toItsQuestion(team, who[0])); const at = e?.currentTarget?.getBoundingClientRect?.() || { left: 0, bottom: 0 }; showContextMenu(at.left, at.bottom + 4, who.map((s) => ({ label: saysOf(s), action: () => this._toItsQuestion(team, s) }))); };
     let first = ''; el._teamNow = () => {
+      if (open) this._teamDoes(team.id, el);
       const line = this._teamLine([...members, ...hidden]), who = line.waits ? waiting() : [], now = who.map((s) => nameOfRow(s)).join(' ');
       if (now !== first) { const was = first.split(' '), is = now.split(' '); first = now; if (el._teamDrawn) for (const o of this._orders || []) if (o.rows === members) this._inOrder(o, (s) => was.includes(nameOfRow(s)) !== is.includes(nameOfRow(s))); }
       const of = !line.n ? tr('No members yet') : line.busy ? tr('Members: {n}, at work: {m}', { n: line.n, m: line.busy }) : tr('Members: {n}', { n: line.n }), words = hidden.length ? `${of} · ${tr('hidden by the filter: {n}', { n: hidden.length })}` : of, told = newsOf(roomsOf(this._teamTalks() || {}, team));
@@ -84,7 +86,13 @@ export function installSidebarTeam(Sidebar) {
     fold.setAttribute('aria-expanded', String(open)); row.append(fold, button('team-go', tc('team', 'Chart'), () => this.app.openTeam?.(team.id, { tab: 'chart' }))); lines?.appendChild(row); el._teamNow();
     row.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); this._showTaskContextMenu(e.clientX, e.clientY, team.id); });
     const kids = open ? this._teamMembers(faces) : null; this._ordered?.(kids || el, members, { sort: (a) => this._teamSort(a), then: () => { if (faces.all !== members) faces.all.splice(1, members.length, ...members); then?.(); } });
-    el._teamDrawn = true; el.appendChild(card); if (kids) el.appendChild(kids); if (drop) drop(el, team.id, card); return el;
+    el._teamDrawn = true; el.appendChild(card); if (kids) { el.appendChild(kids); this._teamDoes(team.id, el); } if (drop) drop(el, team.id, card); return el;
+  };
+  /** WHICH WORK IT IS, on the line under each member that works, before what it is here for (./team-now.js: the hub's own reading, as in the team's talk and on its page). Asked for while a block of that team stands open on this page */
+  proto._teamDoes = function (id, el) {
+    const subs = [...(el.querySelectorAll?.('.team-for') || [])].filter((x) => x._says); if (!subs.length || typeof this.app.ws?.onGlobal !== 'function') return; const now = nowOfTeam(this.app, id), live = this._liveById(), looks = this._teamLooks || (this._teamLooks = new Map());
+    if (!looks.has(id)) { const ctl = new AbortController(); looks.set(id, ctl); now.on(() => { const open = [...(this.listEl?.querySelectorAll('.team-block') || [])].filter((x) => x._teamOf === id && x.querySelector('.team-kids')); if (!open.length) { looks.delete(id); ctl.abort(); } else for (const x of open) this._teamDoes(id, x); }, ctl.signal); }
+    for (const x of subs) { const [key, s, what] = x._says, words = [now.say(key, this._memberDoes(s, live)), what].filter(Boolean).join(' · '); if (x.textContent !== words) x.textContent = words; if (x.hidden !== !words) x.hidden = !words; }
   };
   /** what the page knows of the teams' talks (./team-feed.js), or null; whatever is new there is said on the cards at once */
   proto._teamTalks = function () { const feed = this.app.teamTalks; if (!feed) return null; if (this._heardTalks !== feed) { this._heardTalks = feed; feed.on(() => this._teamsNow()); } return feed.now(); };
@@ -95,7 +103,7 @@ export function installSidebarTeam(Sidebar) {
     const box = div('team-kids'), said = team.led.members || [];
     for (const s of members) {
       const m = said.find((x) => sameConversation(x.key, this._memberKey(s))), words = m && m.for, called = this._teamCalls(team, s);
-      try { const card = this._buildSessionCard(s, { showCwd: !words, group: team.id, called }); if (words && words !== called) { const sub = div('session-card-sub team-for', words); sub.dataset.tip = words; card.querySelector('.session-card-lines')?.appendChild(sub); } box.appendChild(card); }
+      try { const card = this._buildSessionCard(s, { showCwd: !words, group: team.id, called }), what = words && words !== called ? words : '', sub = div('session-card-sub team-for', what); if (what) sub.dataset.tip = what; sub._says = [this._memberKey(s), s, what]; sub.hidden = !what; card.querySelector('.session-card-lines')?.appendChild(sub); box.appendChild(card); }
       catch (e) { try { track('error', 'sidebar-team-card', String((e && e.name) || 'an error')); } catch { /* one card, not the list */ } }
     }
     if (!members.length) box.appendChild(div('empty-hint', hidden.length ? tr('Its members are hidden by the filter above this list.') : lead ? tr('Say the first word to the lead and it sets to work.') : tr('No members yet')));

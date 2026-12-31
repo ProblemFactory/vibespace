@@ -3247,7 +3247,7 @@ function registerWsHandler(wss, ctx) {
           break;
         }
 
-        case 'team-said-watch': { if (ws._personPage === true) require('./server/team-said.js').current()?.watch(ws, String(data.team || ''), data.on === true); break; }   // row B-5418: this page shows the talk of a team, or does not any more
+        case 'team-said-watch': { if (ws._personPage === true) require('./server/team-said.js').current()?.watch(ws, String(data.team || ''), data.on === true, data.now === true); break; }   // row B-5418: this page shows the talk of a team, or does not any more
         case 'desktop-mute': {   // 主开发 r19459 (the owner's wish): nothing on a muted desktop blinks or pops up; the mark stands in its record, for every screen
           const layoutData = layoutsOrHeld(ws, data); if (!layoutData) break;   // B-225b: held ⇒ `layout-held` by name
           const meta = (layoutData.desktopMeta || []).find(d => d.id === data.desktopId);

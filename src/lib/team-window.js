@@ -20,6 +20,7 @@ import { askTold, toldWords } from './team-telling.js';
 import { chartOf } from './team-chart-view.js';
 import { teamFeed } from './team-feed.js';
 import { talkOf, windowOf } from './team-talk.js';
+import { nowOfTeam } from './team-now.js';
 
 const TABS = ['talk', 'members', 'chart', 'settings'];   // (the first is where a page opens that nobody asked a tab of)
 const LIST_MS = 300;   // a burst of lists is one look
@@ -129,6 +130,8 @@ export function openTeam(app, id, { syncId, tab, room = null, laid = false, come
   /** how one stands, in a word; of one that is stopped both: that it is, and that it asked something. Of one that is archived and runs both, too: it runs on under that mark, which a resume does not take back either. (Its dot stays quiet) */
   const wordsOf = (does, away, runs) => [away ? t('archived') : runs ? null : t('stopped'), does && (runs || !away) ? DOES[does]() : null].filter(Boolean).join(' · ') || t('Running');
   const inWord = (does, away, runs) => `<span class="team-w-does">${escHtml(wordsOf(does, away, runs))}</span>`;
+  /** WHICH WORK IT IS, of whoever works (./team-now.js): laid over the words that stand, in place, for it moves by the second and nothing else of the list does */
+  const nowOf = nowOfTeam(app, id), finer = () => { if (at !== 'members' || !facts || body.hidden) return; const on = live(); for (const e of body.querySelectorAll('[data-key] .team-w-does')) { const key = e.closest('[data-key]').dataset.key, m = facts.members.find((x) => x.key === key); if (!m) continue; e._usual = e._usual ?? e.textContent; const words = nowOf.say(key, doing(m, on)) || e._usual; if (e.textContent !== words) e.textContent = words; } };
   /** one of this team by its key, as the page calls it */
   const called = (key) => nameOf(app, facts.members.find((m) => sameConversation(m.key, key)) || { key });
   const byName = (m) => `<button type="button" class="team-w-name" data-act="open">${escHtml(nameOf(app, m))}</button>`;
@@ -225,7 +228,7 @@ export function openTeam(app, id, { syncId, tab, room = null, laid = false, come
     const pic = !wait && at === 'chart'; body.classList.toggle('team-w-pic', pic); if (!pic) chart?.shown(false);
     if (said) return void talk.follow();
     if (wait) { put(body, `<div class="empty-hint" role="status">${escHtml(wait)}${no && v === 'show' ? ` ${press('again', t('Try again'))}` : ''}</div>`); return; }
-    if (at === 'members') { put(body, `<div class="team-w-members">${membersHtml()}</div>`); return; }
+    if (at === 'members') { put(body, `<div class="team-w-members">${membersHtml()}</div>`); finer(); return; }
     if (pic) { chart = chart || picture(); if (chart.el.parentNode !== body) { body._html = null; body.replaceChildren(chart.el); } chart.follow(); chart.shown(true); return; }
     sheet = sheet || settings(); if (sheet.el.parentNode !== body) { body._html = null; body.replaceChildren(sheet.el); } sheet.follow();
   }
@@ -255,7 +258,7 @@ export function openTeam(app, id, { syncId, tab, room = null, laid = false, come
   // ── what moves it ──
   const look = () => { if (!timer) timer = setTimeout(() => { timer = null; if (closed) return; if (stale || seen() !== was) { stale = false; read(); } draw(); }, LIST_MS); };
   const heard = (msg) => { if (msg.type === 'tasks-updated') { if (touches(msg, id)) read(); else if (metaChanged(msg)) draw(); } else if (msg.type === 'accounts-updated') { stale = true; look(); } else if (['active-sessions', 'user-todos-updated', 'session-status-updated', 'user-state-updated'].includes(msg.type)) look(); };
-  app.ws.onGlobal(heard); win._teamTab = setTab; const unhear = sidebar.hearList(look);   // (whoever stops leaves the running ones at once, and comes back as a stopped one with a later list)
+  app.ws.onGlobal(heard); nowOf.on(finer, win._listenerCtl.signal); win._teamTab = setTab; const unhear = sidebar.hearList(look);   // (whoever stops leaves the running ones at once, and comes back as a stopped one with a later list)
   const before = win.onClose; win.onClose = () => { closed = true; clearTimeout(timer); chart?.drop(); uses.drop(); app.ws.offGlobal(heard); unhear(); before?.(); };
   draw(); read(); talk.begin(); return win;   // (whoever the talk opens comes by the one rule, which asks this window for its parts: it is whole by now)
 }
