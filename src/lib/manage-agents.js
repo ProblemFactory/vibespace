@@ -47,8 +47,7 @@ import { renderSharedKeys, namedLiveRows } from './provider-roster.js'; // lane 
 import { openProviderWizard } from './provider-wizard.js'; // lane lg-providers U5: Add a third-party model… (four screens)
 import { shippedOf } from '../model-providers.js'; // (r3945) a pay-as-you-go key's vendor: the preset the person chose in the wizard
 import { openAccountModelsDialog } from './account-models.js'; // lane provider-record (q-053 §3): ⋯ → 模型… — the account's provider and the models it may use
-import { openOatShapeDialog } from './oat-shape-dialog.js';
-import { shapeName } from '../plan-names.js'; // PURE (lane oat-add-door, acceptance r1): a plan by the table's CURRENT names on the row's line // lane oat-add-door: the guided door — sign in once, or choose the subscription type
+import { openOatShapeDialog, planWordsOf } from './oat-shape-dialog.js'; // lane oat-add-door: the guided door — sign in once, or choose the subscription type; planWordsOf: a plan by the table's CURRENT names on the row's line
 import { openResetCreditDialog } from './reset-credit-dialog.js'; // THE one confirm dialog (three entry points: this roster, the chat wall card, the For-you item)
 // The oracle registry + its measured PROOFS and the measured-and-REJECTED
 // candidates are PURE and shared with the server (CJS pulled into the bundle
@@ -838,13 +837,6 @@ const probeNoteAttrs = (n) => (n && n.text ? ` data-probe-note="${escHtml(n.text
 
 /** A subscription row's ident (the tail beside the name). `email` = the best-known address,
  *  `hostTag` = the "· logged in on {host}" tag ('' when no machine holds its login). */
-/** A plan in the row's words (lane oat-add-door, acceptance r1 item 5): the table's CURRENT name («Ultra (formerly Max 20x)» —
- *  never «max», now the other plan's name), a value no row names by the CLI's own id, '' when nothing is stated */
-export function planWordsOf(shape) {
-  const n = shapeName(shape);
-  // ui-words: a plan's name (a brand), which the CLI writes small
-  const name = n && String(n.name).replace(/^[a-z]/, (c) => c.toUpperCase()); return !n ? '' : n.formerly ? t('{name} (formerly {old})', { name, old: n.formerly }) : name;
-}
 /** B-360d (主开发 r1217): a row whose sign-in facts are not read yet — the hub reads them OFF its loop — or could not be read (a
  *  share that did not answer: the reason by name) — never «not logged in»; '' when they are read */
 export const signinUnread = (a) => !!(a && a.facts && a.facts.state !== 'read');
