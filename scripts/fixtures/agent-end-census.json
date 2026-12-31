@@ -23,10 +23,15 @@
    "witness": "  const rest = endRooted(root, { signal, procRoot, kill, graceMs, done: new Set([`${pid}:${starttime}`]) });",
    "why": "every hub a suite boots through this helper starts its own device agent under the hub's minted root; endHub ends the hub, then endRooted ends what is rooted there (its agent too)"
   },
+  "scripts/lib/agents-page-world.mjs": {
+   "kind": "meets",
+   "ender": "endDaemonsAndWait",
+   "start": "const c = spawn(NODE, [W.bundle, '--dial', p.dialUrl, '--dial-token', p.dialToken], { stdio: 'ignore', env: { ...fence, HOME: s.home, SHELL: s.shell, PATH: HUBPATH, LANG: 'C.UTF-8', VIBESPACE_AGENTD_ROOT: p.root, VIBESPACE_DEVICE_ROOT: p.root, VIBESPACE_NODE_MODULES: path.join(REPO, 'node_modules'), VS_NO_REAL_CLI: '1', ...s.cmds } });"
+  },
   "scripts/pairing-ui-harness.mjs": {
    "kind": "meets",
    "ender": "endDaemonsOf",
-   "start": "execFileSync('npx', ['esbuild', 'src/agentd/agentd.js', '--bundle', '--platform=node', '--external:node-pty', `--outfile=${bundle}`, '--log-level=warning'], { cwd: wt });"
+   "start": "execFileSync(path.join(REPO, 'node_modules/.bin/esbuild'), ['src/agentd/agentd.js', '--bundle', '--platform=node', '--external:node-pty', `--outfile=${bundle}`, '--log-level=warning'], { cwd: wt });"
   },
   "scripts/spawn-env-census.mjs": {
    "kind": "not-a-start",
