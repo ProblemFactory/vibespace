@@ -13,6 +13,7 @@ import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
 import { livesOf, poolsOf, signInsOf } from './lib/accounts-lives.mjs';
+import { installPageDom, rowSigns } from './lib/page-dom.mjs';
 const require = createRequire(import.meta.url);
 const { ok, report } = checker();
 const kit = livesOf('accounts-refused-row'), { REPO, F0, mutant, AccountManager, hush, held, stop } = kit;
@@ -57,6 +58,7 @@ console.log('A. what the list says of the row, and when every open page is told'
 }
 console.log('B. the row\'s line');
 {
+  const dom = installPageDom(), PC = await import(path.join(REPO, 'src/lib/program-cards.js'));   // (row B-6631: the row's words stand behind its signs, by the real template)
   const { unplaceableSaid } = require(path.join(REPO, 'src/account-pool-auto.js')), esbuild = require(path.join(REPO, 'node_modules/esbuild'));
   const FILE = 'src/lib/manage-agents.js', SRC = fs.readFileSync(path.join(REPO, FILE), 'utf8'), keyOf = (how) => unplaceableSaid({ code: 'leaving', how }).key;
   const stub = { name: 'stub', setup(b) { b.onResolve({ filter: /build-version\.js$/ }, () => ({ path: 'bv', namespace: 'stub' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: "export const BUILD_VERSION = 'test';", loader: 'js' })); } };
@@ -73,9 +75,9 @@ console.log('B. the row\'s line');
   const D = 864e5, row = (over) => ({ id: 'sub-made-up', type: 'subscription', loggedIn: true, loginState: { state: 'ok', msLeft: 20 * D, refreshExpiresAt: Date.now() + 20 * D }, ...over }), ended = { state: 'expired', msLeft: -D, refreshExpiresAt: Date.now() - D };
   const said = {}, HOWS = ['elsewhere', 'unproven'];
   for (const lang of ['en', 'zh', 'ja']) { const MA = pageIn(code, lang), T = lang === 'en' ? null : (await import(path.join(REPO, `src/lib/i18n-${lang}.js`))), dict = T ? T.default || T[lang] || Object.values(T)[0] : {};
-    for (const how of HOWS) { const want = lang === 'en' ? keyOf(how) : dict[keyOf(how)], h = MA.loginExpiryChipHtml(row({ leaving: how })), over = MA.loginExpiryChipHtml(row({ leaving: how, loginState: ended })), extra = MA.acctExtrasHtml({ login: h, oat: '', oatWarn: false, prov: '', note: ' <span class="acct-blocked-hint">· a note</span>' });
+    for (const how of HOWS) { const want = lang === 'en' ? keyOf(how) : dict[keyOf(how)], h = MA.loginExpiryChipHtml(row({ leaving: how })), over = MA.loginExpiryChipHtml(row({ leaving: how, loginState: ended })), extra = rowSigns(PC, { a: row({ leaving: how }), words: '<span class="acct-credits-slot"><span class="credits-chip" data-credits="inUse"></span></span>' + h, note: 'a note of the person' });
       said[`${lang} ${how}`] = words(h);
-      ok(typeof want === 'string' && want.length > 5 && words(h) === want && presses(h) === 1 && h.includes('data-relogin="sub-made-up"') && /class="[^"]*\bacct-login-chip\b/.test(h) && extra.indexOf(want) > 0 && extra.indexOf(want) < extra.indexOf('acct-extra-soft'), `B ${lang}, ${how}: one line in the pool's own words, whole in front of the note, and it is the press that signs in again on this row`, { said: words(h), want });
+      ok(typeof want === 'string' && want.length > 5 && words(h) === want && presses(h) === 1 && h.includes('data-relogin="sub-made-up"') && /class="[^"]*\bacct-login-chip\b/.test(h) && extra[0]?.f === 'signin' && extra[0].tip.startsWith(want) && extra.el.querySelector('.acct-note')?.textContent.trim() === 'a note of the person', `B ${lang}, ${how}: one word in the pool's own words, behind the row's first sign, with the note on a line of its own, and it is the press that signs in again on this row`, { said: words(h), want, extra });
       ok(words(over) === want && presses(over) === 1, `B ${lang}, ${how}: in place of the word on that sign-in's own end, never beside it`, words(over)); }
     ok(MA.loginExpiryChipHtml(row({})) === '' && MA.loginExpiryChipHtml(row({ leaving: 'unproven', reloginAsk: { at: 1 } })) === '' && MA.loginExpiryChipHtml(row({ leaving: 'unproven' }), { local: false }) === '', `B ${lang}: nothing on a sound row, nothing beside the question that stands on it, nothing in another machine's list`); }
   // row B-8764: the vendor refused this account's sign-in in a turn: the same line, its own words
@@ -86,6 +88,7 @@ console.log('B. the row\'s line');
   ok(new Set(Object.values(said)).size === 6, 'B …and the six are six: two causes, each in its own words in each language', said);
   const x = pageIn(bare, 'en');
   ok(HOWS.every((how) => x.loginExpiryChipHtml(row({ leaving: how })) === '') && /expired/.test(words(x.loginExpiryChipHtml(row({ leaving: 'unproven', loginState: ended })))), 'RED CONTROL (as it was): the refused row says nothing, or speaks of how long a sign-in lasts that is not known to be its own');
+  dom.restore();
 }
 stop();
 report('test-accounts-refused-row');

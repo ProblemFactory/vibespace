@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // lane bl-design (row B-6631, 主开发 r19485): WHAT MANAGE AGENTS SAYS AND WHAT ITS BUTTONS DO, WHERE THE TWO PARTED. In-process: each piece of the page's own source is cut out and run
 // over stand-ins; nothing is asked of a vendor and no page is drawn.
-//   ① the refresh asks for what stands on the page: this computer's Claude accounts, or the machines' · ② on another machine's card no button adds an account on this computer ·
+//   ① the refresh asks for what stands on the page: every machine's Claude accounts, or those of the one that is chosen · ② with another machine chosen no button adds an account on this computer ·
 //   ③ a pool of ChatGPT accounts that was just made is drawn · ④ removing the integration asks first here too · ⑤ each «Accounts & pool…» of the first start opens · ⑥ a third party's
-//   key is called by its name in Session Properties · ⑦ «Re-check» at the foot asks this computer's shell · ⑧ no sentence names a tab that is drawn nowhere
+//   key is called by its name in Session Properties · ⑦ «Re-check» asks this computer's shell · ⑧ no sentence names a tab that is drawn nowhere · ⑨ drawn anew, the page keeps its place
 //   ③b ③c a ChatGPT account's first sign-in: gone on with, and opened as every later one. Each but ③b ③c with the release's line, or a planted one, beside it as its RED. Run: node scripts/test-agents-page-words.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,6 +11,9 @@ import { fileURLToPath } from 'node:url';
 import { anchored } from './scratch.mjs';
 import { stripComments } from './ci.mjs';
 import { checker } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import { pathToFileURL } from 'node:url';
+import { addOffers, installPageDom, pageCtx } from './lib/page-dom.mjs';
 import zh from '../src/lib/i18n-zh.js';
 import ja from '../src/lib/i18n-ja.js';
 
@@ -25,43 +28,50 @@ const El = () => ({ kids: [], append(...k) { this.kids.push(...k); }, getBoundin
 
 console.log('① whom the refresh asks');
 {
-  const asks = async (text, there) => {
-    const sent = [], page = { settings: { get: () => 'manual' }, _accounts: { accounts: [{ id: 'a1', backend: 'claude', type: 'subscription', loggedIn: true }, { id: 'a2', backend: 'claude', type: 'subscription', loggedIn: false }, { id: 'c1', backend: 'codex', type: 'subscription', loggedIn: true }] }, _usageGlobal: { loggedIn: true }, _agentsHostsList: [{ id: 'h1', name: 'one' }, { id: 'h2', name: 'two' }], _hostVerdicts: { h1: { kept: { usable: true, how: 'host-held' }, no: { usable: false }, a1: { usable: true, how: 'oat' }, a2: { usable: true, how: 'oat' } }, h2: { a1: { usable: true, how: 'ship' } } } };
+  const hub = { id: '', name: 'hub', home: true }, h1 = { id: 'h1', name: 'one' }, h2 = { id: 'h2', name: 'two' };
+  const asks = async (text, view) => {
+    const sent = [], page = { settings: { get: () => 'manual' }, _accounts: { accounts: [{ id: 'a1', backend: 'claude', type: 'subscription', loggedIn: true }, { id: 'a2', backend: 'claude', type: 'subscription', loggedIn: false }, { id: 'c1', backend: 'codex', type: 'subscription', loggedIn: true }] }, _usageGlobal: { loggedIn: true }, _ownSignIn: (_c, _k, m) => ({ sub: m.id !== 'h2' }), _hostVerdicts: { h1: { kept: { usable: true, how: 'host-held' }, no: { usable: false }, a1: { usable: true, how: 'oat' }, a2: { usable: true, how: 'oat' } }, h2: { a1: { usable: true, how: 'ship' } } } };
     const names = { t, localStorage: { getItem: () => '1' }, billingRow: (b) => ({ usage: (b || 'claude') === 'claude' ? 'accounts' : 'store' }), signinUnread: () => false, fetchJson: async (_u, o) => { sent.push(JSON.parse(o.body)); return {}; }, refreshUnsavedWords: () => null, broughtNothingNew: () => false, groupWalls: () => [], showToast: () => { }, setTimeout: (f) => f() };
-    const method = run(page, names, `return ({ ${cut(text, '  async _refreshAllQuota(', '\n  },')}\n  } })._refreshAllQuota;`); await method.call(page, { classList: { add() { }, remove() { } } }, { querySelector: () => null }, { there }); return sent;
+    const method = run(page, names, `return ({ ${cut(text, '  async _refreshAllQuota(', '\n  },')}\n  } })._refreshAllQuota;`); await method.call(page, { classList: { add() { }, remove() { } } }, { querySelectorAll: () => [] }, { view }); return sent;
   };
-  const here = await asks(MA, false), machines = await asks(MA, true);
-  ok(J(here) === J([{ account: '__global__' }, { account: 'a1' }]) && J(machines) === J([{ host: 'h1' }, { host: 'h1', account: 'kept' }, { account: 'a1' }, { host: 'h2' }]), 'on the accounts\' tab this computer\'s own Claude accounts; on the machines\' tab each machine\'s sign-in, the accounts kept there, and once each account of this computer that a card lists because it runs there', { here, machines });
-  const red = await asks(anchored(MA, 'for (const h of there ? this._agentsHostsList || [] : []) {', 'for (const h of this._agentsHostsList || []) {', 'every machine too'), false);
-  ok(red.filter((x) => x.host).length === 3, 'RED (the release): a press on the accounts\' tab asks with every machine\'s sign-in as well', red);
-  ok(MA.includes("refreshAll.onclick = () => this._refreshAllQuota(refreshAll, body, { there });") && MA.includes("const there = tab === 'machines', head") && MA.includes('...(there && !hostsList.length ? [] : [refreshAll])') && zh['Refresh Claude usage'].includes('Claude') && ja['Refresh Claude usage'].includes('Claude'), 'its words name Claude in each language, and it does not stand where there is no machine to ask');
+  const here = await asks(MA, [hub]), one = await asks(MA, [h1]), all = await asks(MA, [hub, h1, h2]);
+  ok(J(here) === J([{ account: '__global__' }, { account: 'a1' }]) && J(one) === J([{ host: 'h1' }, { host: 'h1', account: 'kept' }, { account: 'a1' }]) && J(all) === J([{ account: '__global__' }, { account: 'a1' }, { host: 'h1' }, { host: 'h1', account: 'kept' }]), 'with one machine chosen its own Claude accounts: its sign-in, the ones kept there, and once each account of this computer that stands there because it runs there; over all machines each of them once, and none of a machine whose Claude Code is not signed in', { here, one, all });
+  const red = await asks(anchored(MA, "for (const h of view) {\n        if (h.home) continue;", "for (const h of [{ id: 'h1' }, { id: 'h2' }]) {", 'every machine too'), [hub]);
+  ok(red.filter((x) => x.host).length === 2, 'RED (the release): a press on this computer\'s page asks with every machine\'s sign-in as well', red);
+  ok(/act: \(btn\) => this\._refreshAllQuota\(btn, page, \{ view \}\)/.test(MA) && /if \(billingRow\(b\.key\)\.usage === 'accounts' && \(its\.some\(\(x\) => x\.mine && x\.mine\.in\) \|\| accountsOf\(b\.key\)\.some\(/.test(MA) && zh['Refresh Claude usage'].includes('Claude') && ja['Refresh Claude usage'].includes('Claude'), 'its words name Claude in each language, it stands at Claude Code\'s own figures, and it does not stand where nobody is signed in');
 }
 
 console.log('② ③ the buttons that add an account');
 {
-  const menu = (text, selectedHost) => { let shown = null; const addAcctBtn = El(), acct = { id: 's1', name: 'Work', type: 'subscription', loggedIn: true };
-    run({}, { addAcctBtn, selectedHost, importable: false, acct: {}, t, fetchJson: null, showToast: null, refresh: null, claudeAccts: [acct], racct: { verdicts: {} }, hostSubIds: [], hostOwnEmail: '', acctEmailOf: () => 'x', done: () => { }, hostLabel: 'one', addApiKey: () => { }, openProviderWizard: null, signinUnread: () => false, st: null, run: null, showContextMenu: (_x, _y, items) => { shown = items; } }, cut(text, 'addAcctBtn.onclick = () => {', '    head.append(title, addAcctBtn);'));
-    addAcctBtn.onclick(); return shown.filter((x) => x.label).map((x) => x.label); };
-  const there = menu(MA, 'h1'), here = menu(MA, ''), HERE = ['Add Console account…', 'Add API key…', 'Add a third-party model…'];
-  ok(J(there) === J(['Log in on one as “Work”…', 'New subscription — log in on one…']) && HERE.every((w) => here.includes(w)), '② Claude\'s: on a machine\'s card only what signs in there; what adds an account here stands on this computer\'s list', { there, here });
-  const red = menu(anchored(MA, '      if (!selectedHost) items.push(\n        { label: t(\'Add Console account…\')', '      items.push(\n        { label: t(\'Add Console account…\')', 'on every card'), 'h1'); ok(red.includes('Add API key…'), 'RED (the release): «Add API key…» on another machine\'s card, and the key lands here', red);
-  const head = (text, selectedHost) => { const page = { pools: [], _createPoolDialog(b, then) { this.pools.push([b, then]); }, _addCodexSubscription() { } }, refresh = () => 'drawn', head2 = run(page, { document: { createElement: El }, t, codexAccts: [{ type: 'subscription', loggedIn: true }], selectedHost, done: () => { }, openProviderWizard: null, refresh, signinUnread: () => false }, cut(text, "    const head = document.createElement('div'); head.className = 'acct-roster-head btn-bar';\n    const title = document.createElement('b'); title.className = 'btn-bar-text'; title.textContent = t('ChatGPT / OpenAI accounts');", '    if (ctx.stale?.()) return;'), 'return head;');
-    const pool = head2.kids.find((k) => /pooled/.test(k.textContent)); if (pool) pool.onclick(); return { words: head2.kids.map((k) => k.textContent), redraws: page.pools.length ? page.pools[0][1]() === 'drawn' : null }; };
-  const cHere = head(MA, ''), cThere = head(MA, 'h1');
-  ok(J(cThere.words) === J(['ChatGPT / OpenAI accounts']) && cHere.words.length === 4 && cHere.words[1] === '+ Add ChatGPT account…', '② ChatGPT\'s: no button on a machine\'s card, for each of them acts here', { cHere, cThere });
-  ok(cHere.redraws === true && !/this\._refreshAgents\b/.test(MA), '③ behind a new pool of ChatGPT accounts the list is drawn anew', cHere);
-  ok(head(anchored(MA, "this._createPoolDialog('codex', refresh);", "this._createPoolDialog('codex', () => this._refreshAgents?.());", 'a name that is nowhere'), '').redraws === false, 'RED (the release): it calls a function that exists nowhere, and the new pool is not seen');
+  const dom = installPageDom(), M = mutantCopies('agents-page-words', REPO), real = await import(path.join(REPO, 'src/lib/manage-agents.js'));
+  const ACCTS = [{ id: 's1', name: 'Work', type: 'subscription', loggedIn: true }, { id: 'c1', backend: 'codex', name: 'Chat', type: 'subscription', loggedIn: true }], wasFetch = globalThis.fetch;
+  globalThis.fetch = async (u) => ({ ok: true, status: 200, json: async () => (String(u) === '/api/accounts' ? { accounts: ACCTS, subscription: {}, cliKey: {} } : {}) });
+  /** what the «add» of a program offers with this machine chosen, over the real rosters */
+  const adds = async (mod, key, chosen, press = null) => {
+    class App { } mod.installManageAgents(App, {}); const page = new App(), pools = []; let drawn = 0; Object.assign(page, { refreshAccounts: async () => (page._accounts = { accounts: ACCTS }), settings: { get: () => null }, _createPoolDialog: (b, then) => { pools.push(b); then?.(); } });
+    const st = { [key]: { installed: true, loggedIn: true } }, ctx = pageCtx({ key, chosen, hosts: [{ id: 'h1', name: 'one' }], facts: { '': { status: st }, h1: { status: st, accounts: { verdicts: {}, subscription: { loggedIn: true } } } }, st, refresh: () => { drawn++; } });
+    await (key === 'codex' ? page._renderCodexAccounts(ctx) : page._renderClaudeAccounts(ctx)); return { words: addOffers(ctx, press), pools, drawn };
+  };
+  const there = (await adds(real, 'claude', 'h1')).words, here = (await adds(real, 'claude', '')).words, HERE = ['Add a pay-as-you-go account (Console)…', 'Add API key…', 'Add a third-party model…'];
+  ok(J(there) === J(['New subscription — log in on one…', 'Log in on one as “Work”…']) && HERE.every((w) => here.includes(w)), '② Claude\'s: with another machine chosen only what signs in there; what adds an account here stands on this computer\'s page', { there, here });
+  const red = await import(pathToFileURL(M.write('src/lib/manage-agents.js', anchored(MA, '      if (!selectedHost) items.push(\n        { label: t(\'Add a pay-as-you-go account (Console)…\')', '      items.push(\n        { label: t(\'Add a pay-as-you-go account (Console)…\')', 'on every card'), 'on-every-page')).href), redWords = (await adds(red, 'claude', 'h1')).words; ok(redWords.includes('Add API key…'), 'RED (the release): «Add API key…» with another machine chosen, and the key lands here', redWords);
+  const cHere = await adds(real, 'codex', '', 'New pool of accounts…'), cThere = await adds(real, 'codex', 'h1');
+  ok(J(cThere.words) === J(['Log in on one…']) && J(cHere.words) === J(['Add ChatGPT account…', 'Add a third-party model…', 'New pool of accounts…']), '② ChatGPT\'s: with another machine chosen the one that signs in there, for each of the others acts here', { cHere, cThere });
+  ok(J(cHere.pools) === '["codex"]' && cHere.drawn === 1 && !/this\._refreshAgents\b/.test(MA), '③ behind a new pool of ChatGPT accounts the list is drawn anew', cHere);
+  const mute = await import(pathToFileURL(M.write('src/lib/manage-agents.js', anchored(MA, "this._createPoolDialog('codex', refresh);", "this._createPoolDialog('codex', () => this._refreshAgents?.());", 'a name that is nowhere'), 'a-name-that-is-nowhere')).href), dumb = await adds(mute, 'codex', '', 'New pool of accounts…');
+  ok(dumb.pools.length === 1 && dumb.drawn === 0, 'RED (the release): it calls a function that exists nowhere, and the new pool is not seen', dumb);
+  globalThis.fetch = wasFetch; dom.restore();
 }
 
 console.log('③b a ChatGPT account whose first sign-in was never finished');
 {
-  const offers = (a) => { const items = [{ label: 'check' }]; run({}, { a, items, selectedHost: '', signinUnread: (x) => !!x.unread, t, doSignIn: null }, cut(MA, "        if (!a?.pooled && !selectedHost && (a?.loggedIn || a?.signInRefused || signinUnread(a))) items.splice(", '        if (!a?.pooled && a?.loggedIn && (!a.email')); return items.map((x) => x.label).join(); };
+  const offers = (a) => { const items = [{ label: 'check' }]; run({}, { a, id: 'c1', items, selectedHost: '', signinUnread: (x) => !!x.unread, t, doSignIn: null }, cut(MA, "        if (!a?.pooled && !selectedHost && (a?.loggedIn || a?.signInRefused || signinUnread(a))) items.splice(", '        if (!a?.pooled && a?.loggedIn && (!a.email')); return items.map((x) => x.label).filter((x) => x !== 'Refresh usage').join(); };
   const got = [{ neverSignedIn: true }, { loggedIn: true }, { signInRefused: true }, { unread: true }, {}, { pooled: true }].map(offers);
   ok(J(got) === J(['Finish the sign-in…,check', 'check,Sign in again', 'check,Sign in again', 'check,Sign in again', 'check', 'check']), 'its menu goes on with it; one that is signed in, refused, or not read yet is signed in again; one that somebody signed out of, and a pool, have neither', got);
 }
 
 { // «+ Add ChatGPT account…»: the record first, then the road of every later sign-in; no line that writes into the account's own folder
-  const adds = async (text, { answers = {} } = {}) => { const did = [], page = { openSignInTerminal: (_h, o) => did.push(`terminal: ${o.initialCommand}`), _watchSignInAgain: (id, n) => did.push(`watches ${id} ${n}`) };
+  const adds = async (text, { answers = {} } = {}) => { const did = [], page = { _joinTick: () => null, openSignInTerminal: (_h, o) => did.push(`terminal: ${o.initialCommand}`), _watchSignInAgain: (id, n) => did.push(`watches ${id} ${n}`) };
     const names = { t, showInputDialog: async () => ' Work ', showConfirmDialog: async (o) => { did.push(`asks: ${o.title}`); return false; }, showToast: (m) => did.push(`says: ${m.slice(0, 40)}`), fetchJson: async (u, o) => { did.push(`${u} ${o.body}`); return u in answers ? answers[u] : u.endsWith('/signin-again') ? { success: true, attempt: 'n1', loginCmd: 'the line' } : { success: true, id: 'c1', attempt: 'n0', loginCmd: 'the first line' }; } };
     Object.assign(page, run(page, names, `return ({ ${cut(text, '  async _addCodexSubscription() {', '\n  },')}\n  },\n${cut(text, '  async _signInCodexAgain(', '\n  },')}\n  } });`)); await page._addCodexSubscription(); return did; };
   const MADE = '/api/accounts/codex-subscription', bare = { [MADE]: { success: true, id: 'c1' } }, got = await adds(MA), later = await adds(MA, { answers: bare }), open = await adds(MA, { answers: { ...bare, '/api/accounts/c1/signin-again': { code: 'signin_open', attempt: 'n0' } } }), none = await adds(MA, { answers: { [MADE]: { error: 'held' } } }), SAYS = `says: ${'A terminal opened — sign in with the ChatGPT account'.slice(0, 40)}`;
@@ -71,9 +81,9 @@ console.log('③b a ChatGPT account whose first sign-in was never finished');
 
 console.log('④ removing the integration');
 {
-  const press = async (text, yes) => { const rmBtn = {}, sent = [], asked = []; run({}, { rmBtn, t, showConfirmDialog: async (o) => { asked.push(o); return yes; }, fetchJson: async (u) => { sent.push(u); return { success: true }; }, showToast: () => { }, refresh: () => { } }, cut(text, '              rmBtn.onclick = async () => {\n                ', '              actions.appendChild(rmBtn);')); await rmBtn.onclick(); return [asked.length, sent.length, asked.length ? !!asked[0].message && asked[0].danger === true : null]; };
-  const got = [await press(MA, false), await press(MA, true)], line = cut(MA, "                if (!(await showConfirmDialog({ title: t('Remove the VibeSpace integration from this computer?')", '                rmBtn.disabled = true;');
-  ok(J(got) === J([[1, 0, true], [1, 1, true]]), 'it asks first, says what goes, and a no removes nothing', got); const red = await press(anchored(MA, line, '', 'no question'), false); ok(red[0] === 0 && red[1] === 1, 'RED (the release): the press removes it at once', red);
+  const press = async (text, yes, m = { home: true, name: 'hub', id: '' }) => { const sent = [], asked = [], body = cut(text, '    const hookRemove = async (m) => {', '\n    };\n'); await run({}, { t, m, document: { querySelectorAll: () => [] }, showConfirmDialog: async (o) => { asked.push(o); return yes; }, fetchJson: async (u) => { sent.push(u); return { success: true }; }, showToast: () => { }, lookAgain: () => { } }, `${body}\n    };`, 'return hookRemove(m);'); return [asked.length, sent.length, asked.length ? !!asked[0].message && asked[0].danger === true : null]; };
+  const far = { home: false, name: 'one', id: 'h1' }, got = [await press(MA, false), await press(MA, true), await press(MA, false, far), await press(MA, true, far)], line = cut(MA, "        if (!(await showConfirmDialog({ title: t('Remove the VibeSpace integration from this computer?')", '        const r = await fetchJson(\'/api/agent-hooks/uninstall\'');
+  ok(J(got) === J([[1, 0, true], [1, 1, true], [1, 0, true], [1, 1, true]]), 'on this computer as on another it asks first, says what goes, and a no removes nothing', got); const red = await press(anchored(MA, line, '', 'no question'), false); ok(red[0] === 0 && red[1] === 1, 'RED (the release): the press removes it at once', red);
 }
 
 console.log('⑤ the first start');
@@ -92,11 +102,27 @@ console.log('⑥ a key\'s own name');
 
 console.log('⑦ ⑧ the foot, and what the notes name');
 {
-  const foot = (tab, text = MA) => { const recheck = {}, page = {}; let drawn = 0; run(page, { recheck, tab, refresh: () => { drawn++; } }, cut(text, '        recheck.onclick = () =>', '        foot.append(note, recheck);')); recheck.onclick(); return [page._cliRecheckDue === true, drawn]; };
-  ok(J([foot('accounts'), foot('machines')]) === J([[true, 1], [false, 1]]), '⑦ on the accounts\' tab it asks this computer\'s shell anew; on the machines\' tab it is a look at each open one');
-  ok(J(foot('accounts', anchored(MA, "recheck.onclick = () => { if (tab === 'accounts') this._cliRecheckDue = true; refresh(); };", 'recheck.onclick = () => refresh();', 'a redraw alone'))) === J([false, 1]), 'RED (the release): the page is drawn again, and no shell is asked');
-  const code = stripComments(MA), told = Object.keys(zh).filter((k) => /“Accounts” tab/.test(k) && code.includes(k)), tabs = code.includes("['accounts', t('Accounts')]");
-  const nowhere = (text) => /“This machine”/.test(text); ok(nowhere(code + "t('… lives under “This machine”.')"), 'RED: such a sentence planted is found');
-  ok(!nowhere(code) && tabs && told.length === 3 && told.every((k) => zh[k].includes(zh.Accounts) && ja[k].includes(ja.Accounts)), '⑧ no sentence of the page names a «This machine» that is drawn nowhere: the tab «Accounts» is named, by its own word in each language', { told, zh: told.map((k) => zh[k]) });
+  const looks = { '': { at: 5 }, h1: { at: 5 }, h2: { at: 5 } }, again = (view, text = MA) => { const page = {}, l = JSON.parse(J(looks)); let drawn = 0; run(page, { view, looks: l, refresh: () => { drawn++; } }, cut(text, '        const recheck = () =>', '        const more = iconButton('), 'recheck();'); return [page._cliRecheckDue === true, Object.keys(l).filter((k) => !l[k].at), drawn]; };
+  ok(J([again([{ id: '' }, { id: 'h1' }, { id: 'h2' }]), again([{ id: 'h1' }])]) === J([[true, ['', 'h1', 'h2'], 1], [true, ['h1'], 1]]), '⑦ it asks this computer\'s shell anew and looks at each machine on the page again, or at the one that is chosen');
+  ok(J(again([{ id: '' }], anchored(MA, 'const recheck = () => { for (const m of view) if (looks[m.id]) looks[m.id].at = 0; this._cliRecheckDue = true; refresh(); };', 'const recheck = () => refresh();', 'a redraw alone'))) === J([false, [], 1]), 'RED (the release): the page is drawn again, and no shell is asked');
+  const code = stripComments(MA), told = Object.keys(zh).filter((k) => /“Accounts” tab/.test(k) && code.includes(k)), tabs = code.includes("['accounts', t('Accounts')]");   // stale-pins: kept — a rule about sentences that must stand nowhere
+  const nowhere = (text) => /“This machine”/.test(text); ok(nowhere(code + "t('… lives under “This machine”.')"), 'RED: such a sentence planted is found');   // stale-pins: kept — a rule about sentences that must stand nowhere, its red planted
+  ok(!nowhere(code) && tabs && told.length === 0, '⑧ no sentence of the page names a «This machine» that is drawn nowhere, and none sends a person to the tab «Accounts»: every account stands on the page they read it on', { told });
+}
+
+console.log('⑨ the page keeps its place');
+{ // the numbers of src/lib/redraw-place.js; the page itself, with its focus and its scroll, is test-agents-place-chrome
+  const PLACE = read('src/lib/redraw-place.js'), of = (text) => new Function(`${text.replace(/^export /gm, '')}\nreturn { standing, wayBack, sameControl };`)(), P = of(PLACE);
+  const rows = (...l) => l.map(([key, top, h, inside = -1]) => ({ key, top, bottom: top + h, of: inside })), down = (l, from, by) => l.map((r) => (r.top >= from ? { ...r, top: r.top + by, bottom: r.bottom + by } : r));
+  // two rosters with their accounts in them, a foot; the top of the view lies in the account b
+  const was = rows(['tabs', -300, 30], ['one', -260, 200], ['a', -240, 40, 1], ['two', -50, 300], ['b', -30, 40, 3], ['c', 20, 40, 3], ['foot', 260, 30]), stood = P.standing(was, 0), keys = stood.map((r) => r.key);
+  ok(J(keys) === J(['b', 'c', 'foot']) && stood[0].off === -30 && J(P.standing(was, 10).map((r) => r.key)) === J(['c', 'foot']) && P.standing(was, 900).length === 0, '⑨ who stands at the top of the view: the innermost row there, and all behind it', { keys, off: stood[0].off });
+  const grown = down(was, -50, 85), gone = grown.filter((r) => r.key !== 'b');
+  ok(P.wayBack(stood, was, 0, false) === 0 && P.wayBack(stood, grown, 0, false) === 85 && P.wayBack(stood, gone, 0, false) === null && P.wayBack(stood, gone, 0, true) === 85 && P.wayBack(stood, rows(['tabs', 0, 30]), 0, true) === null, '⑨ a row above has grown: the page goes that far, and the row stands where it stood; not back yet: it waits; gone for good: the next one below it', [P.wayBack(stood, grown, 0, false), P.wayBack(stood, gone, 0, false), P.wayBack(stood, gone, 0, true)]);
+  const outer = of(anchored(PLACE, '(at < 0 || r.of === at)', 'at < 0', 'the outer row alone')).standing(was, 0), inner = grown.map((r) => (r.key === 'two' ? was[3] : r)); ok(outer[0].key === 'two' && P.wayBack(outer, inner, 0, true) === 0 && P.wayBack(stood, inner, 0, true) === 85, 'RED: held by the roster around it, an account that came above inside that roster pushes the row away unseen', { outer: outer[0], way: P.wayBack(outer, inner, 0, true) });
+  const btn = (name, n) => ({ name, n }), one = ['BUTTON Log in', 'BUTTON Re-check'], two = ['BUTTON Update', 'BUTTON Rules', 'BUTTON Re-check'], stars = ['BUTTON .acct-icon.acct-def', 'BUTTON .acct-icon.acct-menu'];
+  ok(P.sameControl(btn('BUTTON Re-check', 1), one) === 1 && P.sameControl(btn('BUTTON Re-check', 1), two) === 2 && P.sameControl(btn('BUTTON Log in', 0), two) === -1 && P.sameControl(btn(stars[0], 0), stars) === 0 && P.sameControl(btn('BUTTON Re-check', 1), ['BUTTON Re-check', 'BUTTON Re-check']) === 1, '⑨ the button that was pressed is found by its name; one that is gone gives the focus to no other act');
+  const near = of(anchored(PLACE, 'names.indexOf(was.name)', 'was.n', 'the place in the row')); ok(near.sameControl(btn('BUTTON Log in', 0), two) === 0, 'RED: by its place in the row, Enter behind «Log in» would press «Update»');
+  ok(MA.includes('const release = place.redraw({ keep: tab === drawnTab, stays }); drawnTab = tab;') && MA.indexOf('this._agentsFill.then(() => { if (!stale()) release(); })') > MA.indexOf('this._agentsFill = Promise.allSettled(fills)') && MA.includes('this._agentsFill = Promise.allSettled(fills)') && MA.includes("surface.signal.addEventListener('abort', place.stop, { once: true });") && /\.agents-strut \{ order: 1;/.test(read('public/style.css')), '⑨ …the page does so at each pass, lets go once every row has come (a pass that a newer one overtook lets go of nothing), and with the surface');
 }
 report();

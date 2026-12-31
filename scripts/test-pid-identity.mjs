@@ -1372,7 +1372,7 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     K.holdVncRecord(hd, KR, [path.join(KR, 'vnc')], { display: ':4998', port: '45998', ...q });
     K.holdSessionMetas(hd, KR, [path.join(KR, 'meta')], q);
     const kindOf = (pid) => (hd.ids.get(pid) || {}).kind;
-    ok(kindOf(dx.pid) === 'desktop x' && kindOf(vx.pid) === 'Xvnc' && kindOf(wr.pid) === 'session wrapper' && kindOf(ch.pid) === 'session child' && kindOf(keep.pid) === 'session keeper' && !hd.ids.has(oldKeep.pid) && !hd.ids.has(n(37)) && !hd.ids.has(n(38)),
+    ok(kindOf(dx.pid) === 'desktop x' && kindOf(vx.pid) === 'Xvnc' && kindOf(wr.pid) === 'session wrapper' && kindOf(ch.pid) === 'session child' && kindOf(keep.pid) === 'session keeper' && !hd.ids.has(oldKeep.pid) && !hd.ids.has(n(37)) && !hd.ids.has(n(38)),   // stale-pins: kept — the kinds the reader itself answers, no words of a dictionary
       'r8222 (1) + r8285 (d): the desktop keeper\'s record, the VNC keeper\'s (its display and port the run\'s own) and a conversation\'s meta are HELD — and THE SESSION\'s KEEPER as a kind of its own: the parent read from the wrapper\'s own stat while it stands, born since the run');
     const L = hd.left.map((x) => x.why).join(' | ');
     ok(/own app folder .* is gone/.test(L) && /another machine's \(dev-a\)/.test(L) && /its x has no start/.test(L) && /not this run's own \(:4998, 45998\)/.test(L) && /older than this run/.test(L) && /cw-0000000a03\.json: its wrapper's start "p12345" is of an older form or unread/.test(L) && /cw-0000000a04\.json: its wrapper's start "" is of an older form or unread/.test(L) && /cw-0000000a05\.json: written on another boot/.test(L),

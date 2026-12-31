@@ -15,7 +15,7 @@
 // At boot the registration runs BEFORE the restore (server.js order), so a
 // creation is held until `ready()` — called right after restoreSessions — and
 // told against the restored set. It also owns the human-triggered
-// POST /api/cli-config/apply (the Settings chip / Machines card "Apply"): the
+// POST /api/cli-config/apply (the Settings chip / Manage agents' «VibeSpace integration…» "Apply"): the
 // hook registration (honouring the master switch and the Remove opt-out) + the
 // CLI-config plan, i.e. the boot path on demand.
 const HL = require('../hooks-late.js');

@@ -132,6 +132,7 @@ console.log('⑤ THE CENSUS — heavy suites, and the local helper modules they 
   // each a named debt (its own press helper, no still gate, no landing check); a suite that moves its presses onto
   // stillPresser / realClicker lowers its row (to nothing). The shared doors in scripts/scratch.mjs are no suite.
   const LEDGER = {
+  'test-account-lines-chrome': 1,   // row B-6631: a finger that RESTS on a ring until it is told the words (no press: the door makes none that lasts)
   'test-agent-window-chrome': 1, 'test-agy-status-bar-chrome': 1, 'test-agy-subagent-chrome': 2,
   'test-artifacts-chrome': 2, 'test-automation-keys-chrome': 2,
   'test-billing-badge-live': 1, 'test-boot-reload-ready': 2, 'test-browser-human': 2, 'test-browser-human-ui': 1,

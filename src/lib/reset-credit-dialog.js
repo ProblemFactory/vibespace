@@ -52,8 +52,8 @@ export async function openResetCreditDialog(app, { accountKey, sessionId = null,
   return new Promise((resolve) => {
     let settled = false;
     const settle = (v) => { if (!settled) { settled = true; resolve(v); } };
-    const { dialog, body, close } = createModalShell({ id: 'reset-credit-dialog', title: t('Use a reset credit'), bodyClass: 'reset-credit-body', minWidth: 'min(460px, 92vw)', escapeToClose: true, onClose: () => settle('closed'), kind: 'decision' }); // decision: a destructive confirm — the credit resets
-    for (const l of m.lines) {
+    const { dialog, body, close } = createModalShell({ id: 'reset-credit-dialog', title: t('Use a stored reset'), bodyClass: 'reset-credit-body', minWidth: 'min(460px, 92vw)', escapeToClose: true, onClose: () => settle('closed'), kind: 'decision' }); // decision: a destructive confirm — the credit resets
+    for (const l of m.lines.filter((x) => !x.quiet)) {
       const el = document.createElement('div');
       el.className = 'reset-credit-line';
       el.textContent = words(l);
@@ -76,9 +76,9 @@ export async function openResetCreditDialog(app, { accountKey, sessionId = null,
     }
     const cancel = document.createElement('button'); cancel.className = 'btn-cancel'; cancel.textContent = t('Cancel');
     cancel.onclick = () => close();
-    const ok = document.createElement('button'); ok.className = 'btn-create reset-credit-confirm'; ok.textContent = t('Use a reset credit');
+    const ok = document.createElement('button'); ok.className = 'btn-create reset-credit-confirm'; ok.textContent = t('Use it');
     ok.disabled = !m.canConfirm;
-    if (m.refusal) ok.title = words(m.refusal);
+    ok.title = m.refusal ? words(m.refusal) : m.lines.filter((x) => x.quiet).map(words).join(' ');
     ok.onclick = async () => {
       ok.disabled = true;
       // verify-r6 R1: the POST names the window this dialog SHOWED — one that reset while it stayed open is refused, nothing spent

@@ -162,7 +162,7 @@ function sshLadder(c) {
             //       shell. No hook-register, token, tools PATH, or VIBESPACE_API
             //       reverse tunnel. A hook a PREVIOUS spawn registered on the
             //       host stays inert (it guards on env we no longer pass) —
-            //       Manage Agents → host → Remove strips it.
+            //       «Remove» of that machine's «VibeSpace integration» (Manage agents) strips it.
             // + the fake `code` editor helper (remote Ctrl+G, B-2de8) — moved
             // OUT of the PATH dir after extract: its basename must be `code`
             // (claude's GUI-editor check) but shadowing a real vscode `code`

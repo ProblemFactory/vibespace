@@ -1,4 +1,4 @@
-// WHAT THIS VIBESPACE DID ON A MACHINE (lane device-act-audit, design q-042 D4, 2026-10-19). "Activity…" on the Machines card
+// WHAT THIS VIBESPACE DID ON A MACHINE (lane device-act-audit, design q-042 D4, 2026-10-19). "Activity on {machine}" in the machine's row in Remote
 // lists the last 50 acts the hub took on that machine — a command, a file written, a secret placed, keys typed, a socket to
 // another host, an agent update — each with WHO asked (a person's sign-in, a conversation, a job, VibeSpace itself), what
 // (a bounded, secret-free summary), the verdict and the duration; a row opens its output head (≤ 200 bytes, redacted).

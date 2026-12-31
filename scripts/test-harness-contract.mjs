@@ -621,7 +621,7 @@ const SITES = [
   // …and its CLIENT half (the rename lesson: a server ready to serve and a
   // client that never asks). The ⟳ picked its session by the literal id; it
   // now picks through the client mirror row `quotaRefresh === 'session-rpc'`.
-  ['src/lib/usage-meter.js', '_refreshCodexQuota(btn) {', 6, 'client codex ⟳ trigger'],
+  ['src/lib/usage-meter.js', '_refreshCodexQuota(btn, { key: asked = null } = {}) {', 6, 'client codex ⟳ trigger'],
 ];
 ok(verdictOf(hasBackendIdGate("const live = all.find((s) => (s.backend || 'claude') === 'codex' && s.status === 'live');")), 'NEGATIVE CONTROL: the checker catches the DEFAULTED spelling `(s.backend || \'claude\') === \'codex\'` (the pre-fix codex ⟳ trigger)');
 ok(!hasBackendIdGate("const live = all.find((s) => backendFeatureCaps(s.backend || 'claude').quotaRefresh === 'session-rpc');"), '…and reads a caps read with a defaulted id as clean');
@@ -647,7 +647,7 @@ for (const [file, marker, lines, label] of SITES) {
 // would send the verb to a claude session the server then refuses).
 {
   const READS_QUOTA_MIRROR = /backendFeatureCaps\(s\.backend \|\| 'claude'\)\.quotaRefresh === 'session-rpc'/;
-  const cBlock = blockOf(fs.readFileSync(path.join(REPO, 'src/lib/usage-meter.js'), 'utf8'), '_refreshCodexQuota(btn) {', 6) || '';
+  const cBlock = blockOf(fs.readFileSync(path.join(REPO, 'src/lib/usage-meter.js'), 'utf8'), '_refreshCodexQuota(btn, { key: asked = null } = {}) {', 6) || '';
   ok(verdictOf(READS_QUOTA_MIRROR.test(cBlock)), 'client codex ⟳ trigger: picks its session by the mirror row quotaRefresh === session-rpc');
   ok(!READS_QUOTA_MIRROR.test("const live = (this.sidebar?._allSessions || []).find((s) => (s.backend || 'claude') === 'codex' && s.status === 'live' && s.webuiId && !s.host);"), '…NEGATIVE CONTROL: that checker reads FALSE on the pre-fix id line');
   ok(backendFeatureCaps('codex').quotaRefresh === 'session-rpc' && backendFeatureCaps('claude').quotaRefresh === undefined && backendFeatureCaps('shell').quotaRefresh === undefined && backendFeatureCaps('nope').quotaRefresh === undefined,

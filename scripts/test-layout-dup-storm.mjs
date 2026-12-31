@@ -1188,6 +1188,7 @@ const CLOSE_FENCE = {
   'session-lifecycle.js::_closeSecondView': [1, 'a SECOND view of a conversation beside the one a resume shows (its row re-opened, or this page\'s live window of it) — a real close: one conversation, one window'],
   // ── a window that asked first ──
   'session-lifecycle.js::close': [1, 'row B-6631: the window of an install that runs, closed by the door it came from after the person said yes to its question'],
+  'manage-agents.js::stopInstall': [1, 'row B-6631: «Stop» on an install that runs, in its program\'s head, after its question: the install ends, and the terminal it ran in, which this page shows, goes with it'],
   // ── the window manager's own doors ──
   'window.js::requestClose': [1, 'THE PERSON\'S CLOSE: the one user-close door (a window may answer first)'],
   'window.js::closeWindow': [2, 'the close itself: THE ONE RETIREMENT (the free branch; a record-only id)'],

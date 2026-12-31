@@ -189,7 +189,7 @@ const says = (got, want) => Object.entries(want).every(([l, re]) => re.test(got[
   const US = await import(pathToFileURL(path.join(REPO, 'src/lib/usage-source.js')).href), RC = require(path.join(REPO, 'src/reset-credit.js')), line = RC.refusalLine(use.body.code);
   const toast = each((t) => US.codexRefreshToast(now.body, { t }).text), credit = each((t) => t(line.key, line.params));
   ok(US.codexRefreshToast(now.body).error === true && says(toast, { en: /pool-made-up cannot say right now which account it is on, so nothing was read/, zh: /pool-made-up 现在说不出它在哪个账号上，所以什么都没有读/, ja: /pool-made-up がいまどのアカウントにいるのかを示せないため、何も読み取っていません/ }), '§4 …the first says so in a toast, with the pool\'s name, in the three languages', toast);
-  ok(says(credit, { en: /cannot say right now which of its accounts it is on, so no reset credit is used/, zh: /现在说不出它在哪个账号上，所以不使用 reset credit/, ja: /いまどのアカウントにいるのかを示せないため、リセットクレジットは使いません/ }), '§4 …the second in its own line', credit);
+  ok(says(credit, { en: /cannot say right now which of its accounts it is on, so no reset credit is used/, zh: /现在说不出它在哪个账号上，所以不使用重置/, ja: /いまどのアカウントにいるのかを示せないため、リセットクレジットは使いません/ }), '§4 …the second in its own line', credit);
   await sc.heal();
 }
 { // a start whose pool cannot say who pays names the account it chose — never where a person pinned that very account

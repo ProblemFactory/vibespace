@@ -313,7 +313,7 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
   }
 
   const unjudged = new Map();   // holder → a program nobody can judge: { n: such answers in a row, at: the first one's time, hostId, still: the clock asks no more for it }
-  const INBOX_KEY = 'machines', itemOf = (sid) => `held-unjudged:${sid}`;   // the tray's jump lands on Manage Agents → Machines, as a machine's other notices
+  const INBOX_KEY = 'machines', itemOf = (sid) => `held-unjudged:${sid}`;   // the tray's jump lands on the machines, in Remote, as a machine's other notices
   /** said ONCE a program: the tray's own list knows whether it was ever filed (a person's ✕ stays final, a hub restart changes nothing) → is it said now */
   function tell(sid, h, pid) {
     const t = userTodos; if (!t || typeof t.add !== 'function') return true;

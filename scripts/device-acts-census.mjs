@@ -385,6 +385,7 @@ export const OPEN_BEFORE = [
   ['src/lib/sidebar-rail.js', '/api/sysinfo', 'the System panel on the machine the person picked there: only while it is open and the page is in front'],
   ['src/lib/sidebar-rail.js', '/api/sysinfo/procs', 'the same panel\'s table of programs'],
   ['src/lib/manage-agents.js', '/api/hosts/:/accounts-status', 'the wait for the sign-in the person just started there: five minutes at most, then it says that it stopped'],
+  ['src/lib/manage-agents.js', '/api/hosts/:/backend-status', 'the wait for the program that the person\'s press just put there, or its newer version: while its terminal stands, a quarter of an hour at most, then it says what stands (row B-6631)'],
   ['src/lib/chat-search.js', '/api/session-history-gap', 'the words the person typed into the search box, asked for a quarter of a second after the last key'],
   ['src/lib/design-tweaks.js', '/api/design/tweaks', 'the knob the person moved, written a moment after it stopped'],
   ['src/lib/setup-flows.js', 'frame attach', 'the sign-in\'s own terminal in the dialog the person opened, attached again when the connection came back'],

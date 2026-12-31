@@ -110,18 +110,18 @@ console.log('⑤ EVERY NEED HAS ITS DOOR OR ITS WHY — and the old agent\'s doo
     ok(keyed.length >= 8 && missing(D).length === 0, `every code an «agent too old» sentence is keyed on opens the door (${[...new Set(keyed.map(([, c]) => c))].sort().join(', ')} — ${keyed.length} sites)`, missing(D));
     ok(!D.isAgentOld('no_codename') && verdictOf((sources.get('src/app-system-serve.js') || '').includes("no(kind, 'no_codename', 'this machine does not name its release")), 'a machine that does not name its release has its OWN code (an OS fact) — the old agent\'s door is not drawn for it');
   ok(!/regEl\.firstElementChild\.append\(' ', agentUpdateDoor/.test(sources.get('src/lib/desktop-app-launcher.js') || ''), 'no door under the guess «may be too old» (an empty office list: the words say what is known)'); // stale-pins: kept — the deliberate absence check: no door under «may be too old»
-  ok(['pairing', 'machines', 'machines', 'machines'].join() === [{ id: 'd1', transport: 'dial', deviceId: 'dev-1' }, { id: 's1', transport: 'ssh' }, { id: 'd2', transport: 'dial' }, null].map(D.agentDoorTarget).join(), 'the door leads to the machine\'s PAIRING SHEET for a paired dial device (its command, run again, installs the agent anew), to Manage agents › Machines for any other machine or none');
+  ok(['pairing', 'machines', 'machines', 'machines'].join() === [{ id: 'd1', transport: 'dial', deviceId: 'dev-1' }, { id: 's1', transport: 'ssh' }, { id: 'd2', transport: 'dial' }, null].map(D.agentDoorTarget).join(), 'the door leads to the machine\'s PAIRING SHEET for a paired dial device (its command, run again, installs the agent anew), to the machines, in Remote, for any other machine or none');
     const HOSTS = [{ id: 'd1', name: 'WIN-DESK1', transport: 'dial', deviceId: 'dev-1' }, { id: 's1', name: 'box', transport: 'ssh' }];
     ok(D.hostRowOf('d1', HOSTS) === HOSTS[0] && D.hostRowOf({ hostId: 's1' }, HOSTS) === HOSTS[1] && D.hostRowOf('WIN-DESK1', HOSTS) === null && D.hostRowOf(HOSTS[1], []) === HOSTS[1] && D.hostRowOf('nope', HOSTS) === null && D.hostRowOf(null, HOSTS) === null, 'a surface names its machine as it holds it — an id, {hostId}, the row — and the door finds THAT row by id; never «the first with that name» (two machines may share one)');
     const opened = [], store = {};
-    const app = { sidebar: { _hostsData: { hosts: HOSTS }, _showDevicePairDialog: (h) => opened.push(['pairing', h && h.id]) }, _showAgentsDialog: () => opened.push(['machines', store['vibespace.agentsTab']]) };
+    const app = { sidebar: { _hostsData: { hosts: HOSTS }, _showDevicePairDialog: (h) => opened.push(['pairing', h && h.id]), toggle: () => { }, _railShow: (id) => opened.push(['machines', id]) }, _showAgentsDialog: () => opened.push(['agents']) };
     const hadLS = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
     Object.defineProperty(globalThis, 'localStorage', { value: { setItem: (k, v) => { store[k] = v; } }, configurable: true, writable: true });
     const hadDoc = globalThis.document;
     globalThis.document = { createElement: (tag) => ({ tagName: String(tag).toUpperCase(), dataset: {}, className: '', textContent: '', title: '', type: '', onclick: null }) };
     try {
       const r1 = D.openAgentUpdate({ hostId: 'd1' }, { app }), r2 = D.openAgentUpdate('s1', { app }), r3 = D.openAgentUpdate('d1', { app: null });
-      ok(r1 === 'pairing' && r2 === 'machines' && r3 === 'machines' && JSON.stringify(opened) === JSON.stringify([['pairing', 'd1'], ['machines', 'machines']]), 'opening it: the dial device\'s pairing sheet with ITS row; an ssh host ⇒ Manage agents on the Machines tab; no page app ⇒ nothing thrown', opened);
+      ok(r1 === 'pairing' && r2 === 'machines' && r3 === 'machines' && JSON.stringify(opened) === JSON.stringify([['pairing', 'd1'], ['machines', 'mounts']]), 'opening it: the dial device\'s pairing sheet with ITS row; an ssh host ⇒ the machines, in Remote (row B-6631); no page app ⇒ nothing thrown', opened);
       opened.length = 0;
       const order = [];
       const b = D.agentUpdateDoor('d1', { app, before: () => order.push('before') });
@@ -130,7 +130,7 @@ console.log('⑤ EVERY NEED HAS ITS DOOR OR ITS WHY — and the old agent\'s doo
       opened.length = 0;
       const a = D.agentUpdateAction('s1', { app });
       a.run();
-      ok(a.label === 'Update its agent…' && JSON.stringify(opened) === JSON.stringify([['machines', 'machines']]), 'the same door as a toast\'s action (a refusal said in a toast)', opened);
+      ok(a.label === 'Update its agent…' && JSON.stringify(opened) === JSON.stringify([['machines', 'mounts']]), 'the same door as a toast\'s action (a refusal said in a toast)', opened);
     } finally {
       if (hadLS) Object.defineProperty(globalThis, 'localStorage', hadLS); else delete globalThis.localStorage;
       if (hadDoc === undefined) delete globalThis.document; else globalThis.document = hadDoc;

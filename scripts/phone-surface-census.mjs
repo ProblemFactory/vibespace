@@ -314,6 +314,18 @@ export const EXCUSE_BY_FILE = {
 };
 /** Keys whose words are their own (more precise than their file's). */
 export const EXCUSES = {
+  'dialog:oat-add': 'opened by «Add by a long-lived token…» behind Claude Code\'s plus on Manage agents, which needs that program on the hub (row B-6631) — test-oat-add-door-chrome draws it, on a phone too',
+  'menu:manage-agents:pageMenu': 'the ONE menu of Manage agents: it needs a row, a program or a machine whose «…» was pressed (row B-6631) — test-account-lines-chrome opens each of them on a phone',
+  'popover:manage-agents:installManageAgents>_showAgentsDialog>thereOf>action': 'needs a program with two copies on the hub\'s computer (row B-6631) — opened by «Copies of …» in that program\'s «…»; test-copy-stands-chrome draws it',
+  'menu:manage-agents:installManageAgents>_showAgentsDialog>showHook': 'needs a program on a computer that VibeSpace\'s own tools are laid into (row B-6631) — opened by its sign; test-account-lines-chrome opens it',
+  'menu:program-cards:convsMenu': 'needs an account that conversations run on (row B-6631) — the press on their number names them; test-account-lines-chrome opens it on a phone',
+  'menu:program-cards:flagPress': 'needs a row with a sign that has an answer of its own (row B-6631) — a press on it; test-account-lines-chrome opens it on a phone',
+  'menu:program-cards:wordsOnHold>(on contextmenu)': 'needs a finger held on a sign or a ring of Manage agents (row B-6631): its words, and no press of theirs; test-account-lines-chrome holds one',
+  'popover:program-cards:machineLine>one.onclick': 'needs so many machines that their line would take more than two rows (row B-6631); test-account-lines-chrome opens it on a phone',
+  'popover:program-cards:openMachines': 'needs a program on several machines (row B-6631) — the press on its versions; test-account-lines-chrome opens it on a phone',
+  'dialog:provider-programs': 'needs a key of a third party — opened by «Which agents may use it…» or by a program\'s icon on its row (row B-6631); test-account-lines-chrome draws it',
+  'menu:provider-roster:renderSharedKeys>onclick': 'needs a key of a third party — its row\'s «…» (row B-6631); test-account-lines-chrome opens it',
+  'dialog:dial-history-dialog': 'needs a paired device that has dialled — opened by «Dial history…» of its row in Remote, and answered by the device itself (row B-6631: it stood on that machine\'s card in Manage agents)',
   'dialog:resumed-sheet': 'needs a conversation that a delivery resumed (row B-ae0a) — the seeded hub resumes none; opened by a press on the line above its box; test-resumed-line-chrome ① draws it on a phone (its shots)',
   'dialog:held-ask-dialog': 'needs a live conversation whose helper asks with no card in its list (row B-54e3 unit 6) — opened by the waiting chip or that question\'s For-you item; test-helper-ask-ui C9 draws it',
   'dialog:pool-terminal-move-dialog': 'needs a pool whose terminal conversation keeps billing paid overage and its For-you notice — opened by «Move now…» on that item (B-ca30 unit 2); test-pool-pin-all-chrome draws it (§P2–§P4), on a phone too',
@@ -371,7 +383,7 @@ export function drawsOf(s) {
  *  gone) must leave the list; a NEW key excused only by its file's words is red. The way up is a named excuse in EXCUSES. */
 /** ITS LENGTH MAY ONLY FALL (unit 2's read: appending a key to the list cleared its red with no words): a longer list is red,
  *  a shorter one asks this number down to it. The way up is a named excuse in EXCUSES. */
-export const EXCUSED_BY_FILE_WORDS_MAX = 218;
+export const EXCUSED_BY_FILE_WORDS_MAX = 208;
 export const EXCUSED_BY_FILE_WORDS = Object.freeze([
   "dialog:app-deb-dialog",
   "dialog:app-help-dialog",
@@ -515,18 +527,8 @@ export const EXCUSED_BY_FILE_WORDS = Object.freeze([
   "menu:jobs-panel:renderCard>el.oncontextmenu",
   "menu:machine-desktop:openMachineDesktop>(cb of btn)",
   "menu:machine-desktop:openMachineDesktop>drawStreamSeg>(cb of btn)",
-  "menu:manage-agents:foldRowByTier>layout>more.onclick",
-  "menu:manage-agents:installManageAgents>_poolMembersDialog>wire>b.onclick",
-  "menu:manage-agents:installManageAgents>_renderClaudeAccounts>addAcctBtn.onclick",
-  "menu:manage-agents:installManageAgents>_renderClaudeAccounts>left.onclick",
-  "menu:manage-agents:installManageAgents>_renderClaudeAccounts>left.onclick#2",
-  "menu:manage-agents:installManageAgents>_renderCodexAccounts>left.onclick",
-  "menu:manage-agents:installManageAgents>_renderCodexAccounts>left.onclick#2",
-  "menu:manage-agents:installManageAgents>_renderHomeAccounts>left.onclick",
-  "menu:manage-agents:installManageAgents>_showAgentsDialog>renderMachine>chkBtn.onclick",
   "menu:mobile-nav:_showWindowSwitcher>renderContent>(on contextmenu)",
   "menu:plugins-ui:installPluginsUI>openPluginsDialog>renderManifestPlugins>onChip",
-  "menu:provider-roster:renderProviderRows>onclick",
   "menu:rail-row:railRow>more.onclick",
   "menu:reply-pictures:replyPictures>btn.onclick",
   "menu:session-lifecycle:installSessionLifecycle>showBillingSwitcher",

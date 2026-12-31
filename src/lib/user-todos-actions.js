@@ -261,8 +261,8 @@ export function inboxModel(app) {
     // opensOf — a machine whose ssh host key changed) opens THAT machine's Host key… dialog; its 'machines' key alone would land
     // on Manage Agents, which has no host-key control
     { const op = opensOf(item); if (op && op.dialog === 'host-key-dialog') { close(); app.sidebar?._showHostKeyDialog?.({ id: op.hostId, name: op.name }); return; } }
-    // lane device-upgrade-stuck: a machine-level item (a device agent whose update failed) lands on Manage Agents → Machines
-    if (key === 'machines') { close(); try { localStorage.setItem('vibespace.agentsTab', 'machines'); } catch { } app._showAgentsDialog?.(); return; }
+    // lane device-upgrade-stuck: a machine-level item (a device agent whose update failed) lands on the machines in Remote
+    if (key === 'machines') { close(); app.sidebar?.toggle?.(true); app.sidebar?._railShow?.('mounts'); return; }
     // row B-1c52: a terminal that a start of the hub has not read yet runs under another name in the list: its own window, which waits there till it is read, never another row of its conversation (that one says
     // «outside VibeSpace», or resumes it)
     const own = item?.action && onScreen(item) ? String(item.action.sessionId) : '', unread = own && !sessionFor(`webui:${own}`) ? (app.sidebar?._allSessions || []).find((x) => x.standsFor === own) : null;

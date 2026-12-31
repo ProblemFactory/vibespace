@@ -6,7 +6,7 @@
  * its consequence: ONE urgent For-you item per (machine, fingerprint shown) — the For-you items themselves are the ledger
  * (a restart reads them: never a second item for the same episode). The item carries `action` {type: 'host-key', hostId, kind}:
  * the machine by its record's id (a rename never strands it: a pin, an unpin or a removal finds it by the id), and a DECLARED door (src/foryou-actions.js `opens`) — pressing
- * it opens THAT machine's Host key… dialog (主开发's verdict of 2026-11-18: Manage Agents → Machines has no key control). The
+ * it opens THAT machine's Host key… dialog (主开发's verdict of 2026-11-18: the page of the agents has no key control). The
  * item is retracted (`system`) when the person pins again or removes the pin, removes the machine, or an import drops it
  * (hosts.onHostKeyPinned(h, kind)) — the episode is then theirs, decided.
  * Kind `device` (lane lg-remote-hardening, D3): a machine's AGENT did not prove the device key its record pins (another key,

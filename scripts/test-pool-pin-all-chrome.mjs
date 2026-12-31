@@ -8,7 +8,7 @@
 //   §1 the row's menu: the press on every member; «Back to automatic (1 pinned here)» only on the member a conversation is pinned to
 //   §2 a member that cannot serve (C, out of quota): the confirm SAYS first — 6 wait, by its plain why; 2 were pinned elsewhere — no code
 //      name; Cancel writes nothing (the plan's read reached the hub, no press did)
-//   §3 B: the confirm's counts (5 now · 1 pinned elsewhere · 1 already here) → «Pin them here» → every conversation pinned to B through the
+//   §3 B: the confirm's counts (5 now · 1 pinned elsewhere · 1 already here) → «Move them» → every conversation pinned to B through the
 //      one writer, ONE notice, the toast says the same counts
 //   §4 «Back to automatic (6 pinned here)» → every pin to B cleared, the toast says so; B's menu has no «Back to automatic» after it
 //   §5 zh: the menu, the confirm and the toast in the page's language — the zh dictionary's own rows
@@ -354,7 +354,7 @@ try {
   };
   const W = {
     press: 'Move every conversation of this pool here now', back: (n) => fill('Back to automatic ({n} pinned here)', { n }),
-    title: (name) => fill('Pin every conversation of “{pool}” to “{name}”?', { pool: 'Team', name }),
+    title: (name) => fill('Move every conversation of “{pool}” to “{name}”?', { pool: 'Team', name }),
   };
 
   console.log('§0 THE PAINTED START — the dialog on screen, each member row\'s ⋯ where it is drawn');
@@ -393,7 +393,7 @@ try {
   await sleep(300);
   ok(pins() === pins0 && notices.length === n0 && hits.press === h0.press && hits.clear === h0.clear, '§2 Cancel: no press reached the hub, every pin as it was, no notice', { before: pins0, after: pins(), hits });
 
-  console.log('§3 B — the counts, then «Pin them here»');
+  console.log('§3 B — the counts, then «Move them»');
   await open();
   const n3 = notices.length, h3 = { ...hits };
   await clickEl(menuBtn(B), 'B ⋯');
@@ -402,14 +402,14 @@ try {
   await waitFor(`!!(${DLG(W.title('Member B'))})`);
   const cB = await confirmOf(W.title('Member B'));
   await shot('3-confirm-b-en.png');
-  ok(!!cB && cB.shown === true && cB.hint.startsWith('It is not known yet whether Member B bills past its quota — these conversations may be billed there.') && cB.hint.includes('5 move there now.') && cB.hint.includes('1 of them were pinned to another member — «Back to automatic» will not bring that pin back.') && cB.hint.includes('1 already pinned here.') && cB.ok === 'Pin them here',
-    '§3 the confirm: the money FIRST (B\'s reading says nothing of overage: not known yet) · 5 move there now · 1 was pinned to another member (said apart) · 1 already here; its button «Pin them here»', cB);
-  await clickEl(`(${DLG(W.title('Member B'))}).querySelector('.btn-create')`, 'Pin them here');
-  const toast3 = await waitToast('5 conversation(s) of “Team” pinned to Member B.');
+  ok(!!cB && cB.shown === true && cB.hint.startsWith('It is not known yet whether Member B bills past its quota — these conversations may be billed there.') && cB.hint.includes('5 move there now.') && cB.hint.endsWith('From then on they stay with it; another account steps in only while it is used up.') && cB.hint.includes('1 of them were pinned to another member — «Back to automatic» will not bring that pin back.') && cB.hint.includes('1 already pinned here.') && cB.ok === 'Move them',
+    '§3 the confirm: the money FIRST (B\'s reading says nothing of overage: not known yet) · 5 move there now · 1 was pinned to another member (said apart) · 1 already here; its button «Move them»', cB);
+  await clickEl(`(${DLG(W.title('Member B'))}).querySelector('.btn-create')`, 'Move them');
+  const toast3 = await waitToast('5 conversation(s) of “Team” moved to “Member B”.');
   await shot('3-pinned-b-en.png');
   ok(SIDS.every((sid) => pinOf(sid) === B) && hits.press === h3.press + 1 && writes.length === 0, '§3 every conversation of the pool is pinned to B, by ONE press through the hub; nothing written to or killed', { pins: pins(), hits, writes });
   ok(notices.length - n3 === 1 && /5 conversation\(s\) pinned to Member B by one press/.test(notices[notices.length - 1] || ''), '§3 ONE notice for the press', notices.slice(n3));
-  ok(typeof toast3 === 'string' && toast3.startsWith('5 conversation(s) of “Team” pinned to Member B. 5 move there now.') && toast3.includes('1 of them were pinned to another member'), '§3 the toast says what was done, in the same counts', toast3);
+  ok(typeof toast3 === 'string' && toast3.startsWith('5 conversation(s) of “Team” moved to “Member B”.') && !toast3.includes('move there now') && toast3.includes('1 of them were pinned to another member'), '§3 the toast says what was done, in the same counts', toast3);
 
   console.log('§4 «Back to automatic»');
   await open();
@@ -432,23 +432,23 @@ try {
 
   console.log('§5 zh — the page\'s language');
   earlierPins();
-  const zhOk = ['Move every conversation of this pool here now', 'Back to automatic ({n} pinned here)', 'Pin every conversation of “{pool}” to “{name}”?', '{n} move there now.', 'Pin them here', '{n} conversation(s) of “{pool}” pinned to {name}.'].every((k) => typeof ZH[k] === 'string' && ZH[k] !== k);
+  const zhOk = ['Move every conversation of this pool here now', 'Back to automatic ({n} pinned here)', 'Move every conversation of “{pool}” to “{name}”?', '{n} move there now.', 'Move them', '{n} conversation(s) of “{pool}” moved to “{name}”.'].every((k) => typeof ZH[k] === 'string' && ZH[k] !== k);
   await open('/?lang=zh');
   await clickEl(menuBtn(B), 'B ⋯');
   await waitFor(`!!(${menuItem(ZH['Move every conversation of this pool here now'])})`);
   const itemsZh = await menuItems();
   await shot('5-menu-b-zh.png');
   await clickEl(menuItem(ZH['Move every conversation of this pool here now']), 'the press (zh)');
-  const titleZh = fill(ZH['Pin every conversation of “{pool}” to “{name}”?'], { pool: 'Team', name: 'Member B' });
+  const titleZh = fill(ZH['Move every conversation of “{pool}” to “{name}”?'], { pool: 'Team', name: 'Member B' });
   await waitFor(`!!(${DLG(titleZh)})`);
   const cZh = await confirmOf(titleZh);
   await shot('5-confirm-b-zh.png');
   await clickEl(`(${DLG(titleZh)}).querySelector('.btn-create')`, 'the confirm (zh)');
-  const toastZh = await waitToast(fill(ZH['{n} conversation(s) of “{pool}” pinned to {name}.'], { n: 5, pool: 'Team', name: 'Member B' }));
+  const toastZh = await waitToast(fill(ZH['{n} conversation(s) of “{pool}” moved to “{name}”.'], { n: 5, pool: 'Team', name: 'Member B' }));
   await shot('5-pinned-b-zh.png');
   ok(zhOk && itemsZh.includes(ZH['Move every conversation of this pool here now']) && itemsZh.includes(fill(ZH['Back to automatic ({n} pinned here)'], { n: 1 }))
-    && !!cZh && cZh.hint.includes(fill(ZH['{n} move there now.'], { n: 5 })) && cZh.ok === ZH['Pin them here']
-    && typeof toastZh === 'string' && toastZh.startsWith(fill(ZH['{n} conversation(s) of “{pool}” pinned to {name}.'], { n: 5, pool: 'Team', name: 'Member B' })),
+    && !!cZh && cZh.hint.includes(fill(ZH['{n} move there now.'], { n: 5 })) && cZh.ok === ZH['Move them']
+    && typeof toastZh === 'string' && toastZh.startsWith(fill(ZH['{n} conversation(s) of “{pool}” moved to “{name}”.'], { n: 5, pool: 'Team', name: 'Member B' })),
   '§5 zh: the menu, the confirm and the toast are the zh dictionary\'s own rows', { itemsZh, cZh, toastZh });
 
   console.log('§6 a bearer\'s read is refused by name; the page\'s own read answers');
@@ -491,7 +491,7 @@ try {
     await waitFor(`!!(${menuItem(W.press)})`);
     await clickEl(menuItem(W.press), 'the press ' + tag);
     await waitFor(`!!(${DLG(W.title('Member B'))})`);
-    await clickEl(`(${DLG(W.title('Member B'))}).querySelector('.btn-create')`, 'Pin them here ' + tag);
+    await clickEl(`(${DLG(W.title('Member B'))}).querySelector('.btn-create')`, 'Move them ' + tag);
   };
   const toastsOf = (evf) => evf(`[...document.querySelectorAll('.global-toast .global-toast-body')].map((e) => e.textContent || '')`);
   resetPins();
@@ -500,7 +500,7 @@ try {
   await cdp2('Page.navigate', { url: ORIGIN + '/?lang=en' }); await waitFor2('window.ready === true');
   const c2 = await ev2('connectNotices()');
   await pressB('(§8)');
-  const reply8 = await waitToast('5 conversation(s) of “Team” pinned to Member B.');
+  const reply8 = await waitToast('5 conversation(s) of “Team” moved to “Member B”.');
   const heard2 = await waitFor2(`[...document.querySelectorAll('.global-toast .global-toast-body')].some((e) => (e.textContent || '').startsWith('Pool "Team": 5 conversation(s) pinned to Member B by one press.'))`, 10000);
   await sleep(800);   // a notice that would come late has had its time (the frame went out before the reply)
   const t1 = await toastsOf(ev), t2s = await toastsOf(ev2), keys1 = await ev('window.__noticeKeys || []');
@@ -517,7 +517,7 @@ try {
   await open('/red-mark.html?lang=en');
   await ev('connectNotices()');
   await pressB('(§9 red copy)');
-  await waitToast('5 conversation(s) of “Team” pinned to Member B.');
+  await waitToast('5 conversation(s) of “Team” moved to “Member B”.');
   await waitFor(`[...document.querySelectorAll('.global-toast .global-toast-body')].some((e) => (e.textContent || '').startsWith('Pool "Team":'))`, 5000);
   const red9 = await ev(`({ plant: window.__plantNoMark || 0, toasts: [...document.querySelectorAll('.global-toast .global-toast-body')].map((e) => e.textContent || '').filter((x) => x.includes('Member B')) })`);
   if (red9.plant !== 1) { skipped++; console.log('  ⊘ SKIP §9 — the copy\'s line never ran at the press (witness ' + J(red9) + '): no red judged'); }

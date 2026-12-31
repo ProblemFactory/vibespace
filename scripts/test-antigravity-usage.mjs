@@ -45,6 +45,7 @@ import { pathToFileURL } from 'node:url';
 import { scratch } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { installPageDom, pageCtx } from './lib/page-dom.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
@@ -202,7 +203,7 @@ const MA = await import(path.join(REPO, 'src/lib/manage-agents.js'));
   const c = usageCache.readCacheObject(CACHE, acct.id);
   const reading = { limits: c.limits, fetchedAt: c.fetchedAt, source: c.source, windowNames: c.windowNames }; // /api/usage homeAccounts' row (usage-routes onDemandReadings)
   const v = MA.onDemandUsageView(reading);
-  ok('onDemandUsageView: four windows, each group 5h then 7d, agy\'s words and number in the tooltip', gateOf(v) && v.windows.map((w) => w.label).join(',') === '5h,7d,5h,7d' && v.windows[0].tip === 'Gemini Models · Five Hour Limit Remaining 100%' && v.windows[3].tip === 'Claude and GPT models · Weekly Limit Remaining 100%', JSON.stringify(v?.windows));
+  ok('onDemandUsageView: four windows, each group 5h then 7d, the group and its window in the page\'s words, agy\'s own number turned to «used» (it says 100 % remaining)', gateOf(v) && v.windows.map((w) => w.label).join(',') === '5h,7d,5h,7d' && v.windows[0].tip === 'Gemini · 5 hours: 0% used' && v.windows[3].tip === 'Claude / GPT · 7 days: 0% used' && v.windows[0].group === 'Gemini Models' && v.windows[3].group === 'Claude and GPT models', JSON.stringify(v?.windows));
   ok('…legacy-shaped buckets the shared renderer reads (utilization 0..1, resetsAt in seconds, the empty state kept)', verdictOf(v.windows.every((w) => w.utilization === 0 && w.resetsAt > 1e9 && w.resetsAt < 1e11 && w.state === 'empty')));
   ok('no reading / no limits ⇒ null (the cell draws nothing — never a fake 0 %)', MA.onDemandUsageView(null) === null && MA.onDemandUsageView({ limits: [] }) === null);
   class App { }
@@ -210,23 +211,20 @@ const MA = await import(path.join(REPO, 'src/lib/manage-agents.js'));
   const app = new App();
   const html = app._acctUsageHtml(v);
   const titles = [...html.matchAll(/class="acct-usage-donut[^"]*" title="([^"]*)"/g)].map((m) => m[1]);
-  ok('the SHARED renderer draws exactly those four donuts, titled in agy\'s words (no 5h/7d from an absent legacy view)', titles.length === 4 && titles[1] === 'Gemini Models · Weekly Limit Remaining 100%', JSON.stringify(titles));
+  ok('the SHARED renderer draws exactly those four donuts, titled by group and window (no 5h/7d from an absent legacy view), a line for each group with its name beside it', titles.length === 4 && titles[1] === 'Gemini · 7 days: 0% used' && [...html.matchAll(/<span class="acct-ring-group" title="([^"]*)">([^<]*)</g)].map((m) => m[1] + '=' + m[2]).join() === 'Gemini Models=Gemini,Claude and GPT models=Claude / GPT', JSON.stringify([titles, html.slice(0, 300)]));
   const snap = MA.rosterUsageSnapshot({ usageSrc: 'home', usageKey: acct.id }, { home: { [acct.id]: reading } });
   ok('the \'home\' stamp resolves through rosterUsageSnapshot (the 8 s poll repaints the cell)', gateOf(snap) && snap.u.windows.length === 4 && MA.rosterUsageSnapshot({ usageSrc: 'home', usageKey: 'nope' }, { home: {} }) === null);
   // the roster row itself
-  const el = (tag) => ({ tagName: tag, className: '', style: {}, innerHTML: '', textContent: '', title: '', children: [], isConnected: true, onclick: null, append(...k) { this.children.push(...k); }, appendChild(k) { this.children.push(k); return k; } });
-  const prevDoc = globalThis.document; globalThis.document = { createElement: el, querySelectorAll: () => [] };
+  const dom = installPageDom();
   try {
-    app.refreshAccounts = async () => ({ accounts: am.list().accounts, defaultAntigravityAccountId: null });
+    app.refreshAccounts = async () => (app._accounts = { accounts: am.list().accounts, defaultAntigravityAccountId: null });
     app._homeAccountUsage = { [acct.id]: reading };
-    const body = el('div');
-    await app._renderHomeAccounts({ body, selectedHost: null, done() { }, refresh() { }, st: { antigravity: { loggedIn: false } }, stale: () => false }, 'antigravity');
-    const left = body.children[0]?.children?.find((k) => /acct-key-row/.test(k.innerHTML || ''));
-    const cell = new RegExp(`data-id="${acct.id}"[\\s\\S]*?<span class="acct-usage-cell" data-usage-src="home" data-usage-key="${acct.id}"(?: title="[^"]*")?>([\\s\\S]*?)</span>\\s*<span class="acct-key-actions">`).exec(left?.innerHTML || '');
-    ok('THE REPORT: the Personal Ultra row\'s usage cell (stamped home) carries the four donuts', gateOf(cell) && (cell[1].match(/acct-usage-donut/g) || []).length === 4, (left?.innerHTML || '').slice(0, 200));
-    const offCell = new RegExp(`data-id="${off.id}"[\\s\\S]*?<span class="acct-usage-cell" data-usage-src="home" data-usage-key="${off.id}"(?: title="[^"]*")?>([\\s\\S]*?)</span>`).exec(left?.innerHTML || '');
-    ok('…an account never read draws an empty cell', gateOf(offCell) && offCell[1] === '');
-  } finally { globalThis.document = prevDoc; }
+    const ctx = pageCtx({ key: 'antigravity', st: { antigravity: { installed: true, loggedIn: false } } });
+    await app._renderHomeAccounts(ctx, 'antigravity');
+    const cellOf = (id) => ctx.body.querySelector(`.acct-key-row[data-id="${id}"] > .acct-usage-cell[data-usage-src="home"][data-usage-key="${id}"]`), cell = cellOf(acct.id), offCell = cellOf(off.id);
+    ok('THE REPORT: the Personal Ultra row\'s usage cell (stamped home) carries the four donuts', !!cell && cell.querySelectorAll('.acct-usage-donut').length === 4, ctx.body.innerHTML.slice(0, 200));
+    ok('…an account never read claims nothing: no reading, no figure (signed in: two empty dashed rings that say so)', !!offCell && offCell.querySelectorAll('.acct-usage-donut:not(.acct-donut-unconfirmed)').length === 0 && !/\d ?%/.test(offCell.textContent), offCell && offCell.innerHTML.slice(0, 300));
+  } finally { dom.restore(); }
 }
 
 // ── ⑥ NEVER A TIMER ─────────────────────────────────────────────────────────
@@ -244,7 +242,7 @@ console.log('⑥ never a timer, one door, no vendor call');
   ok(`ONE door, made once (account-usage-routes), read by ONE route (a person's press) + handed to the wall road (src/server/stream-wall.js — test-agy-wall-signal ⑧) and the after-turn road (src/server/after-turn-read.js — test-agy-after-turn-read) (${makers.join(', ')})`, makers.length === 1 && makers[0] === 'src/server/account-usage-routes.js' && (routes.match(/usageDoor\.read\(/g) || []).length === 1 && gateOf(/app\.post\('\/api\/accounts\/home-subscription\/:id\/usage'/.test(routes)) && gateOf(/usageDoor\.read\(req\.params\.id, \{ person: !isAgentBearer\(req\) \}\)/.test(routes)) && (routes.match(/door: usageDoor/g) || []).length === 2 && gateOf(/require\('\.\/stream-wall\.js'\)\.configure\(/.test(routes)) && gateOf(/require\('\.\/after-turn-read\.js'\)\.configure\(/.test(routes)) && gateOf(/door\.read\(key, \{ afterTurn: true \}\)/.test(read('src/server/after-turn-read.js'))) && (read('src/server/stream-wall.js').match(/door\.read\(/g) || []).length === 1 && verdictOf(/door\.read\(key, \{ wall: true \}\)/.test(read('src/server/stream-wall.js'))));
   ok('the reading is a local CLI spawn, not a vendor HTTP call: the door names no host and makes no request', !/https?:\/\/|https\.request|fetch\(|googleapis|google\.com/.test(door));
   ok('/api/usage carries the readings as homeAccounts (what the last press left — no estimate, no poll)', gateOf(/homeAccounts: onDemandReadings\(\)/.test(read('src/usage-routes.js'))) && verdictOf(/this\._homeAccountUsage = data\?\.homeAccounts \|\| \{\};/.test(read('src/lib/usage-meter.js'))));
-  ok('the ⋯ Re-check reads usage only when the login check says signed in, then re-reads /api/usage', verdictOf(/if \(r\?\.loggedIn\) \{\n\s*try \{ u = await fetchJson\(`\/api\/accounts\/home-subscription\/\$\{encodeURIComponent\(id\)\}\/usage`, \{ method: 'POST' \}\);/.test(read('src/lib/manage-agents.js'))));
+  ok('the ⋯ «Refresh usage» reads usage only when the login check says signed in, then re-reads /api/usage', verdictOf(/if \(r\?\.loggedIn\) \{\n\s*try \{ u = await fetchJson\(`\/api\/accounts\/home-subscription\/\$\{encodeURIComponent\(id\)\}\/usage`, \{ method: 'POST' \}\);/.test(read('src/lib/manage-agents.js'))));
 }
 
 // ── ⑧ agy 1.5.19: A GROUP WHOLLY UNUSED; AN ANSWER NOT UNDERSTOOD (主开发 r5799) ──────────────
@@ -383,7 +381,7 @@ async function unreadLegs(DoorMod, tag, { cap = 'capture2', ver = '1.5.19', judg
   leg('LAW 2: an automatic read answered in a shape not understood ⇒ unparsed, nothing written; the next after-turn read and the next wall read are REFUSED (stopped) — agy ran ONCE, not three times', r1.code === 'unparsed' && r2.code === 'stopped' && r3.code === 'stopped' && mine() === 1 && !fs.existsSync(path.join(CACHE, a2.id + '.json')), JSON.stringify({ r1: r1.code, r2: r2.code, r3: r3.code, runs: mine() }));
   leg('…said ONCE in the journal (the stop names the account and «until the hub restarts»), and the door marks it as said (stopSaid: the roads add no line)', said() === 1 && logs.some((l) => l.includes(a2.id) && /until the hub restarts/.test(l)) && door.stopSaid(a2.id) === true, logs.filter((l) => l.includes(a2.id)).join(' | ').slice(0, 300));
   step(); const p1 = await door.read(a2.id, { person: true });
-  leg('…A PERSON\'S PRESS still reads once and is TOLD THE SAME: unparsed with the stop, its toast the row\'s own sentence for that cause and the wait, still said once', p1.code === 'unparsed' && p1.stopped === true && mine() === 2 && MA.usageNotReadReason(p1) === `${MA.readFailureWords('unparsed')[1]} Its automatic usage reads wait until an answer is understood (⋯ Re-check reads once) or the hub restarts.` && said() === 1, JSON.stringify(p1));
+  leg('…A PERSON\'S PRESS still reads once and is TOLD THE SAME: unparsed with the stop, its toast the row\'s own sentence for that cause and the wait, still said once', p1.code === 'unparsed' && p1.stopped === true && mine() === 2 && MA.usageNotReadReason(p1) === `${MA.readFailureWords('unparsed')[1]} Its automatic usage reads wait until an answer is understood (⋯ Refresh usage reads once) or the hub restarts.` && said() === 1, JSON.stringify(p1));
   const rec = DR.todayOf(DR.readDoorReads(CACHE, a2.id), clock.t);
   const row = DR.homeAccountEntry(W.readCacheObject(CACHE, a2.id), rec);
   leg('LAW 3: the account\'s read record keeps the FIRST answer not understood (unreadAt) — and /api/usage serves the row with it', rec.unreadAt === firstAt && row && row.reads.unreadAt === firstAt, JSON.stringify({ rec, row }));
@@ -413,26 +411,27 @@ for (const r of await unreadLegs(DOOR, 'real-1530', { cap: 'capture3', ver: '1.5
   class App2 { }
   MA.installManageAgents(App2, {});
   const html = new App2()._acctUsageHtml(v);
-  const words = /<span class="acct-usage-notread" title="([^"]*)">([^<]*)<\/span><span class="acct-usage-age"/.exec(html);
-  ok('LAW 3 — THE ROW: a reading whose later answers were not understood carries the mark (onDemandUsageView unreadAt), and the cell says «not understood» BESIDE the age, the sentence as its title (every placeholder filled)', gateOf(v) && v.unreadAt === reading.reads.unreadAt && gateOf(words) && words[2] === 'not understood' && gateOf(/^The CLI answered in a shape VibeSpace cannot read yet — nothing was written or guessed\. No read has written anything since .+; these numbers are from .+\.$/.test(words[1].replace(/&#39;|&apos;/g, "'"))) && !/[{}]/.test(words[1]), html.slice(0, 400));
-  const mini = /<span class="acct-usage-mini[^"]*"[^>]* title="([^"]*)">([^<]*)<\/span>/.exec(html);
-  ok('…THE NARROW PILL (the cluster and its age hidden below 340 px) says it too: visible words and the sentence in its title', gateOf(mini) && gateOf(/ · not understood$/.test(mini[2])) && verdictOf(/cannot read yet/.test(mini[1])), mini && mini[0]);
+  const said = (h) => { const m = /^<span class="acct-usage" data-old="([^"]*)" data-old-tone="([a-z]*)"/.exec(h); return m ? { title: m[1].replace(/&#39;|&apos;/g, "'"), tone: m[2] } : null; }, words = said(html);   // the words of the row's «…» (program-cards.js flagsOf 'old')
+  ok('LAW 3 — THE ROW: a reading whose later answers were not understood carries the mark (onDemandUsageView unreadAt), and the cell carries the whole sentence for the head of the «…», as a warning (every placeholder filled)', gateOf(v) && v.unreadAt === reading.reads.unreadAt && gateOf(words) && words.tone === 'warn' && gateOf(/^The CLI answered in a shape VibeSpace cannot read yet — nothing was written or guessed\. No read has written anything since .+; these numbers are from .+\.$/.test(words.title)) && !/[{}]/.test(words.title), html.slice(0, 400));
+  { const dom = installPageDom(), PC = await import(path.join(REPO, 'src/lib/program-cards.js'));
+    try { const app = new App2(), of = (r) => { const host = dom.document.createElement('div'); dom.document.body.append(host); host.innerHTML = `<div class="prog-card" data-program="antigravity"><div class="acct-list">${PC.rowHtml({ id: 'a', icon: '', name: 'A', cell: app._acctUsageHtml(MA.onDemandUsageView(r)) })}</div></div>`; app._accounts = { accounts: [] }; PC.drawProgramFacts(app, { unread: () => false, held: () => null, root: host }); const row = host.querySelector('.acct-key-row'); return PC.rowHeadHtml(row); };
+      const bad = of(reading), good = of({ ...reading, reads: { total: 1 } });
+      ok('…and a press on the «…» says it, in the warning\'s colour, at every width; a reading that nothing failed after says no such thing', /<span class="is-hot">The CLI answered in a shape VibeSpace cannot read yet/.test(bad) && !/is-hot/.test(good), bad.slice(0, 600)); } finally { dom.restore(); } }
   const noReading = { limits: [], fetchedAt: null, reads: { total: 1, person: 0, wall: 0, afterTurn: 1, unreadAt: c.fetchedAt } };
-  ok('…an account with NO reading says it on its identity line (its cell has nothing to draw); one with a reading leaves it to the cell', MA.doorReadsNote(noReading.reads, { reading: false }) === 'usage read 1× today · not understood' && MA.doorReadsNote(noReading.reads, { reading: true }) === 'usage read 1× today' && MA.doorReadsNote({ total: 0, unreadAt: 5, unreadCode: 'timeout' }, { reading: false }) === 'no answer in time' && MA.doorReadsNote(noReading.reads) === 'usage read 1× today');
+  ok('…an account with NO reading says it in the same head, beside the day\'s reads (its cell has nothing to draw); one with a reading leaves it to the cell', MA.doorReadsNote(noReading.reads, { reading: false }) === 'Usage read 1× today: 0 by you · 0 after a usage wall · 1 after a turn · not understood' && MA.doorReadsNote(noReading.reads, { reading: true }) === MA.doorReadsLine(noReading.reads) && MA.doorReadsNote({ total: 0, unreadAt: 5, unreadCode: 'timeout' }, { reading: false }) === 'no answer in time' && MA.doorReadsNote(noReading.reads) === MA.doorReadsLine(noReading.reads));
   const MAsrc = read('src/lib/manage-agents.js');
-  ok('…both of the identity line\'s writers (the roster and the 8 s poll) hand whether the account holds a reading', (MAsrc.match(/doorReadsNote\(r, \{ reading: !!\(h && Array\.isArray\(h\.limits\) && h\.limits\.length\) \}\)/g) || []).length === 2);
-  ok('…its class has its own rule (acct-usage-unread stays «no reading yet»)', verdictOf(/\.acct-usage-notread \{[^}]*font-size: 9px/.test(read('public/style.css'))));
+  ok('…and hands whether the account holds a reading, as it stands when the «…» is pressed', gateOf(/const readsNow = \(\) => \{ const h = this\._homeAccountUsage\?\.\[a\.id\]; return doorReadsNote\(h\?\.reads, \{ reading: !!\(h && Array\.isArray\(h\.limits\) && h\.limits\.length\) \}\); \};/.test(MAsrc)) && verdictOf(/also: \[readsNow\]/.test(MAsrc)));
   const fresh = MA.onDemandUsageView({ ...reading, reads: { ...reading.reads, unreadAt: c.fetchedAt - 1000 } });
-  ok('…an answer not understood OLDER than the reading says nothing (the reading answered it)', gateOf(fresh) && !('unreadAt' in fresh) && !/acct-usage-notread/.test(new App2()._acctUsageHtml(fresh)) && verdictOf(/acct-usage-notread/.test(html)));   // r5868 (3): the class the page draws
+  ok('…an answer not understood OLDER than the reading says nothing (the reading answered it)', gateOf(fresh) && !('unreadAt' in fresh) && !/CLI answered in a shape/.test(new App2()._acctUsageHtml(fresh)) && verdictOf(/CLI answered in a shape/.test(html)));
   const set2 = judge(U, FIX2.envelope, AT2).reading;
   const v2 = MA.onDemandUsageView({ limits: set2.limits, fetchedAt: set2.fetchedAt, windowNames: set2.extra.windowNames });
-  const notStarted = v2 && v2.windows.filter((x) => /Claude and GPT models/.test(x.tip));
+  const notStarted = v2 && v2.windows.filter((x) => /^Claude \/ GPT · /.test(x.tip));
   ok('LAW 1 — THE ROW: the unused group draws at 0 % with NO countdown, its tooltip «not started — no reset yet»; the used group keeps its resets', gateOf(notStarted) && notStarted.length === 2 && gateOf(notStarted.every((x) => x.utilization === 0 && !('resetsAt' in x) && / · not started — no reset yet$/.test(x.tip))) && verdictOf(v2.windows.filter((x) => /Gemini/.test(x.tip)).every((x) => x.resetsAt > 1e9 && !/not started/.test(x.tip))), JSON.stringify(v2 && v2.windows));
   const ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
-  const keys = [...Object.values(MA.READ_FAILURE).flat(), 'read wrote nothing', 'The last usage read wrote nothing.', 'not started — no reset yet', 'No read has written anything since {when}; these numbers are from {age}.', 'Its automatic usage reads wait until an answer is understood (⋯ Re-check reads once) or the hub restarts.', 'Its automatic usage reads stay stopped until the hub restarts.'];
+  const keys = [...Object.values(MA.READ_FAILURE).flat(), 'read wrote nothing', 'The last usage read wrote nothing.', 'not started — no reset yet', 'No read has written anything since {when}; these numbers are from {age}.', 'Its automatic usage reads wait until an answer is understood (⋯ Refresh usage reads once) or the hub restarts.', 'Its automatic usage reads stay stopped until the hub restarts.'];
   ok(`…every sentence has its zh and ja rows (${keys.length}: each cause's two — the day's fence's too (主开发 r7315) — the fallback, the tooltip, the title's tail, the two stops)`, keys.length === 26 && keys.every((k) => ZH.includes(JSON.stringify(k) + ':') && JA.includes(JSON.stringify(k) + ':')), keys.filter((k) => !(ZH.includes(JSON.stringify(k) + ':') && JA.includes(JSON.stringify(k) + ':'))).join(' | '));
   const MAs = read('src/lib/manage-agents.js');
-  ok('…the ⋯ Re-check toast says the row\'s own words for the cause (usageNotReadReason), and a read that wrote nothing repaints the row now', gateOf(MAs.includes("reason: usageNotReadReason(u) || t('server unreachable') })")) && verdictOf(MAs.includes("if (u?.ok || (u && READ_FAILURE[u.code])) { try { const d = await fetchJson('/api/usage');")));
+  ok('…the ⋯ «Refresh usage» toast says the row\'s own words for the cause (usageNotReadReason), and a read that wrote nothing repaints the row now', gateOf(MAs.includes("reason: usageNotReadReason(u) || t('server unreachable') })")) && verdictOf(MAs.includes("if (u?.ok || (u && READ_FAILURE[u.code])) { try { const d = await fetchJson('/api/usage');")));
 }
 
 // ── ⑧b THE FOLLOW (主开发 r5868): every cause the door names, the lift, a turn's stop, a failed write ─────────
@@ -450,7 +449,7 @@ async function causeLegs(DoorMod, tag) {
   const c = W.readCacheObject(CACHE, acct.id);
   class App3 { }
   MA.installManageAgents(App3, {});
-  const drawn = (code) => { const html = new App3()._acctUsageHtml(MA.onDemandUsageView({ limits: c.limits, fetchedAt: c.fetchedAt, windowNames: c.windowNames, reads: { total: 1, unreadAt: c.fetchedAt + 60e3, unreadCode: code } })); const m = /<span class="acct-usage-notread" title="([^"]*)">([^<]*)<\/span><span class="acct-usage-age"/.exec(html); return m ? { title: m[1].replace(/&#39;|&apos;/g, "'"), words: m[2] } : null; };
+  const drawn = (code) => { const html = new App3()._acctUsageHtml(MA.onDemandUsageView({ limits: c.limits, fetchedAt: c.fetchedAt, windowNames: c.windowNames, reads: { total: 1, unreadAt: c.fetchedAt + 60e3, unreadCode: code } })); const m = /^<span class="acct-usage" data-old="([^"]*)" data-old-tone="warn"/.exec(html); return m ? { title: m[1].replace(/&#39;|&apos;/g, "'") } : null; };
   const owed = new Map();
   const writer = { dirty(f, o) { owed.set(f, o); }, durable(f) { const o = owed.get(f); if (!o) return Promise.resolve(false); fs.writeFileSync(f, o.produce()); return Promise.resolve(true); } };
   const cases = [
@@ -484,8 +483,8 @@ async function causeLegs(DoorMod, tag) {
     const p = await door.read(a.id, { person: true });
     const rec = DR.todayOf(DR.readDoorReads(CACHE, a.id), clock.t);
     const words = MA.readFailureWords(cause), d = drawn(cause);
-    leg(`CAUSE ${cause}: the press answers it, the record keeps it (unreadCode), the cell says its own words beside the age with its sentence as the title, and the press's toast says that SAME sentence`,
-      p.ok === false && p.code === cause && rec.unreadCode === cause && rec.unreadAt === AT2 && !!d && d.words === words[0] && d.title.startsWith(words[1] + ' No read has written anything since ') && MA.usageNotReadReason(p) === words[1] + (cause === 'turn-started' ? ' Its automatic usage reads stay stopped until the hub restarts.' : '') && (cause === 'turn-started') === (p.stopped === true) && words[0] !== MA.readFailureWords('unparsed')[0] && !/[{}]/.test(d.title),
+    leg(`CAUSE ${cause}: the press answers it, the record keeps it (unreadCode), the row says its own sentence as a warning, and the press's toast says that SAME sentence`,
+      p.ok === false && p.code === cause && rec.unreadCode === cause && rec.unreadAt === AT2 && !!d && d.title.startsWith(words[1] + ' No read has written anything since ') && MA.usageNotReadReason(p) === words[1] + (cause === 'turn-started' ? ' Its automatic usage reads stay stopped until the hub restarts.' : '') && (cause === 'turn-started') === (p.stopped === true) && words[0] !== MA.readFailureWords('unparsed')[0] && !/[{}]/.test(d.title),
       JSON.stringify({ code: p.code, rec, d, words }));
     if (cause === 'write-refused') {   // 主开发 r12994 / r12999: the person's page keeps what it has; the journal gets the door's words
       const SEEN = /example\.test|someone[@_]/;

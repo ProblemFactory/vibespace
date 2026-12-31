@@ -16,16 +16,19 @@ import { dialRowState, pairNameVerdict, pairNameShown, deviceIdOf, commandOsOf, 
 /** lane lg-remote-hardening (主开发 00:36Z smalls 4–5): the machine's dial link is IN but refused (its token, its greeting, a key) —
  *  the one row state read where a surface would otherwise call it live. */
 const dialLinkRefused = (h) => { const r = dialRowState(h); return !!(r && /^(?:auth-fail|greeting-refused|key-refused)$/.test(r.state)); };
-import { dialAddressPicker, dialStateText, dialHistoryText, dialStateShort, generateConsequenceText, relayNoSignInText } from './dial-address-picker.js'; // lane-pairing ①③: the address choice + the state's words
-import { openExitAccessDialog, exitSummaryText, exitGranted, lastRunText, agentUpgradeText, agentUpdateNow, unitCureSteps, hubHeldText } from './exit-access-dialog.js'; // lane-pairing ⑥: "Who can use it" 
+import { dialAddressPicker, dialStateText, dialHistoryLine, dialHistoryText, dialStateShort, generateConsequenceText, relayNoSignInText } from './dial-address-picker.js'; // lane-pairing ①③: the address choice + the state's words
+import { openExitAccessDialog, exitCodeWords, exitSummaryText, exitGranted, lastRunText, agentUpgradeText, agentUpdateNow, unitCureSteps, hubHeldText } from './exit-access-dialog.js'; // lane-pairing ⑥: "Who can use it" 
 import { openExitRunsDialog } from './exit-runs-dialog.js'; // lane exit-see-whole: the machine's command list, ONE click from its row (the icon + the last-run line)
 import { UI_ICONS } from './icons.js';
+import { byName } from './program-cards.js'; // row B-6631: the machines in one order here and on Manage agents, the one VibeSpace runs on in its place by name
+import { openDeviceActsDialog } from './device-acts-dialog.js'; // …and what stood on that page's old tab of machines: what the hub did there,
+import { runtimeWords, runtimeFixEl } from './machine-runtime-line.js'; // the Node its agent runs on, when that is too old (and the way to mend it)
 import { pushRowState, driveFateText, awayTerminalsText, terminalsEndText, askingText, unpairedText, remountToastText, remountRefusalText, waitsThereText, leftThereText, leftLineText, keptLineText } from './mount-page-verdicts.js'; // B-1754's follow (r5954 (a)): a push row's state, PURE
 import { needLine, needDoorButton, pairDoor, settingsDoor } from './need-line.js'; // lane ui-needs-a-button: a need sentence carries its door on its line // lane host-stale-dialer: the second-dialer line's warning glyph
 import { keyFileWords } from './key-file-words.js'; // lane key-file-law-stores: .mounts-key cannot open a row's secret ⇒ the row says restore
 import { platformLabel } from '../exit-shell.js'; // lane-exit-run-output E1: the device's stated platform on its row (its shell follows it: Windows ⇒ cmd.exe)
 import { enterSubmits } from './chat-enter-keys.js';
-import { FLAGS, SHOWN, IMPLIES, normalize, allowWord, allowArgOf } from './device-allow-words.js'; // lane device-allow-flags: the device's own allow list, ticked here
+import { FLAGS, SHOWN, IMPLIES, normalize, allowWord, allowArgOf, allowLineText, allowRemedyText } from './device-allow-words.js'; // lane device-allow-flags: the device's own allow list, ticked here
 import * as FFI from '../ffmpeg-install.js'; // lane machine-needs-at-pairing pick 3: step ②'s ffmpeg row (the pinned build's facts)
 import * as MDM from '../machine-desktop-model.js'; // lane machine-needs-at-pairing pick 3: step ②'s TightVNC row
 import * as MN from '../machine-name.js'; // the machine rename's follow (主开发 r11541 G2 / G3 / G7): THE one rule of a machine's name (PURE CJS, shared with src/hosts.js)
@@ -136,6 +139,7 @@ const MI = {
   // folderPush = send OUR folder TO the machine (arrow leaving the folder up),
   // folderPull = bring the DEVICE's folder HERE (arrow coming down into it),
   // folderOpen = just open it in Files.
+  clock: '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.6V8l2.4 1.6"/></svg>',
   folderPush: '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h4l2 2h6v3M2 3v10h5"/><path d="M11.5 14v-4M9.5 12l2-2 2 2"/></svg>',
   folderPull: '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h4l2 2h6v3M2 3v10h5"/><path d="M11.5 8v4M9.5 10l2 2 2-2"/></svg>',
   retry: '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8a5 5 0 1 1-1.5-3.5"/><path d="M13 2v3h-3"/></svg>',
@@ -191,7 +195,7 @@ function secondDialerLine(dh) {
   const words = document.createElement('span');
   words.textContent = [tr('Another VibeSpace agent is also dialing in from {from} with an old token (refused every {every} s since {since}) — stop the extra agent on that machine (launchd / scheduled task / a second install), or pair again', { from: dh.from || '?', every: dh.every || 30, since }),
     dh.live ? tr('The live install on that machine is {live}; stop the others — the stop command stops its launch item and the agent itself.', { live: dh.live }) : '',
-    tr('Re-pairing this machine from its Machines card retires the older installs of this hub for you (an install too old to know this hub is listed with its stop command).')].filter(Boolean).join(' ');
+    tr('Pairing this machine again (its row in Remote) retires the older installs of this hub for you (an install too old to know this hub is listed with its stop command).')].filter(Boolean).join(' ');
   const glyph = document.createElement('span');
   glyph.className = 'mounts-second-dialer-glyph';
   glyph.innerHTML = UI_ICONS.alert;
@@ -511,7 +515,6 @@ export function installSidebarMounts(Sidebar) {
       {
         const hlist = document.createElement('div');
         hlist.className = 'mounts-list';
-        hlist.appendChild(this._buildLocalMachineRow());
         if (hd && typeof hd.torn === 'string' && hd.torn) hlist.appendChild(Object.assign(document.createElement('div'), { className: 'empty-hint empty-hint-inline mounts-torn-hint', textContent: tr('VibeSpace could not use its list of machines (the file was damaged), so it started empty. The old bytes are kept beside it as {name}. The mounts below are kept and their records are not removed. A device that pairs again gets its mounts back; an ssh machine added again counts as a new machine, so its old mounts stay below until you unmount them.', { name: hd.torn }) }));   // the MOVE: hosts.json's torn lift
         if (mm && typeof mm.torn === 'string' && mm.torn) hlist.appendChild(Object.assign(document.createElement('div'), { className: 'empty-hint empty-hint-inline mounts-torn-hint', textContent: tr('VibeSpace could not use its list of machine mounts (the file was damaged), so it started empty. The old bytes are kept beside it as {name}. The machines’ folder links stay valid: a paired machine’s end when you remove it; any other ends by its Revoke under Bridge tokens.', { name: mm.torn }) }));   // B-f276 family unit 2 (r3081)
         if (hostsHeld || mountsHeld) hlist.appendChild(Object.assign(document.createElement('div'), { className: 'empty-hint empty-hint-inline mounts-held-hint',
@@ -520,7 +523,9 @@ export function installSidebarMounts(Sidebar) {
         // ONE machine model (B-f3e8): every machine — ssh host or dial-out
         // device — is a host record rendered by the SAME builder; its mounts
         // (both directions) are children keyed by hostId.
-        for (const h of hd.hosts) {
+        const self = { self: true, name: (hd.self && hd.self.name) || tr('This machine') };   // (the computer VibeSpace runs on is one of them, by its own name, where the names put it: a small house tells it)
+        for (const h of [...hd.hosts, self].sort((a, b) => byName(a.name || a.id, b.name || b.id))) {
+          if (h.self) { hlist.appendChild(this._buildLocalMachineRow(h.name)); continue; }
           hlist.appendChild(this._buildHostRow(h));
           for (const m of this._machineMountsData.filter((m) => m.hostId === h.id)) {
             hlist.appendChild(this._buildMachineMountRow(h, m));
@@ -1340,26 +1345,30 @@ export function installSidebarMounts(Sidebar) {
     // architecture as every other machine (its sessions run in the local
     // daemon since the CS graduation) — the list says so. Presentation-level;
     // sessions/files paths keep their local fast paths.
-    _buildLocalMachineRow() {
+    _buildLocalMachineRow(name) {
       const row = document.createElement('div');
       row.className = 'mounts-row';
       const top = document.createElement('div');
       top.className = 'mounts-row-top';
       top.innerHTML = `
         <span class="mounts-dot mounts-dot-ok" title="${escHtml(tr('This VibeSpace instance'))}"></span>
-        <b class="mounts-name">${escHtml(tr('This machine'))}</b>
-        <span class="mounts-badge" title="${escHtml(tr('The machine VibeSpace itself runs on — sessions and files here need no transport'))}">${escHtml(tr('LOCAL'))}</span>`;
+        <b class="mounts-name">${escHtml(name)} <span class="mach-home" role="img" title="${escHtml(tr('The machine VibeSpace itself runs on — sessions and files here need no transport'))}" aria-label="${escHtml(tr('VibeSpace runs here'))}">${UI_ICONS.home}</span></b>`;
+      row.dataset.hostId = 'local';
       const actions = document.createElement('span');
       actions.className = 'mounts-row-actions';
       const pb = document.createElement('button');
       pb.className = 'mounts-icon-btn';
       pb.innerHTML = MI.ports; pb.title = tr('Ports on this instance (open via the app, publish to the internet)');
-      pb.onclick = (e) => { e.stopPropagation(); this._showPortsDialog({ id: '__local__', name: tr('This machine'), transport: 'local' }); };
+      pb.onclick = (e) => { e.stopPropagation(); this._showPortsDialog({ id: '__local__', name, transport: 'local' }); };
       const nb = document.createElement('button');
       nb.className = 'mounts-icon-btn';
       nb.innerHTML = MI.termNew; nb.title = tr('New session on this machine');
       nb.onclick = (e) => { e.stopPropagation(); this.app.showNewSessionDialog?.({}); };
-      actions.append(pb, nb);
+      const ab = document.createElement('button');
+      ab.className = 'mounts-icon-btn';
+      ab.innerHTML = MI.clock; ab.title = tr('Activity on {machine}', { machine: name });
+      ab.onclick = (e) => { e.stopPropagation(); openDeviceActsDialog(this.app, { hostId: 'local', name }); };
+      actions.append(pb, ab, nb);
       top.appendChild(actions);
       const sub = document.createElement('div');
       sub.className = 'mounts-path';
@@ -1537,6 +1546,7 @@ export function installSidebarMounts(Sidebar) {
         // may use the machine IS its door (below, after the sub line)
         // lane exit-see-whole (design 013 piece 1c): the machine's command list ONE click from its row (it was two deep, under the exit door)
         ibtn(MI.list, tr('Commands run on {machine}', { machine: h.name }) + '…', async () => { openExitRunsDialog(this.app, { hostId: h.id, name: h.name }); }),
+        ibtn(MI.clock, tr('Activity on {machine}', { machine: h.name }), async () => { openDeviceActsDialog(this.app, { hostId: h.id, name: h.name }); }),   // (design q-042 D4: every act the hub took there, and who asked)
         ibtn(MI.termNew, isDial ? tr('New session on this device') : 'New session on this host', () => { this.app.showNewSessionDialog?.({ hostId: h.id, hostName: h.name }); }),
         ibtn(MI.pencil, isDial ? tr('Rename this device') : tr('Rename machine'), () => { this._renameHost(h); }),   // the machine rename (主开发 r11346 U2): the house dialog, one store act
         ibtn(MI.cross, isDial ? tr('Unpair (the device can no longer dial in)') : 'Remove host', async () => {
@@ -1574,7 +1584,8 @@ export function installSidebarMounts(Sidebar) {
           const tx = document.createElement('div'); tx.textContent = dialWords;
           fold.append(sm, tx); sub.append(fold);
         } else sub.textContent = (rs.state === 'connected' ? `${tr('dial-out device')} · ${dialWords}` : dialWords) + (plat ? ` · ${plat}` : '');
-        sub.title = dotTip;
+        sub.title = [dotTip, runtimeWords(h.runtime, { dial: true }).text, h.devicePolicy ? `${allowLineText(h.devicePolicy)} · ${allowRemedyText(h.name || h.id)}` : ''].filter(Boolean).join(' · ');   // (its Node, and what the machine itself allows, and who alone changes that)
+        if (h.deviceId) { const hist = document.createElement('button'); hist.type = 'button'; hist.className = 'mounts-dial-hist'; hist.textContent = tr('Dial history…'); hist.onclick = (e) => { e.stopPropagation(); this._showDialHistory(h, dialWords); }; sub.append(' ', hist); }
         sub.classList.add('mounts-dial-state');
         sub.dataset.dialState = rs.state;
       } else {
@@ -1615,6 +1626,7 @@ export function installSidebarMounts(Sidebar) {
         { const now = agentUpdateNow(h, { cls: 'mounts-btn agent-update-door' }); if (now) { const nl = document.createElement('div'); nl.className = 'mounts-path mounts-exit-line'; nl.appendChild(now); row.appendChild(nl); } }   // row B-0577
         // B-43ba road (i) (r10421 (5)(a)): the unit's steps one press away, in the house fold (plain-words techFold, «Details»)
         { const cs = unitCureSteps(h); const more = cs ? techFold(cs.split('\n'), { summary: 'details', mono: true }) : null; if (more) row.appendChild(more); }
+        { const old = runtimeFixEl(runtimeWords(h.runtime, { dial: isDial && !!h.deviceId }), { onReinstall: isDial && h.deviceId ? () => this._showDevicePairDialog(h) : null }); if (old) row.appendChild(old); }   // lane device-node-version: a Node too old, said with its way out
         if (h.dialHealth) row.appendChild(secondDialerLine(h.dialHealth)); // lane host-stale-dialer (B-6136)
         { const te = terminalsEndLine(h.terminalsEnd); if (te) row.appendChild(te); }   // B-fb3d: what its agent said of dtach there, kept while it is away
       }
@@ -1632,6 +1644,17 @@ export function installSidebarMounts(Sidebar) {
         if (kept) place(kept);
       }
       return row;
+    },
+
+    /** the device's own record of its dials (its `dial-status` op; a person's press, never at a render) */
+    async _showDialHistory(h, dialWords = '') {
+      const { body, raised } = createModalShell({ id: 'dial-history-dialog', key: h.id, title: tr('Dial history of {machine}', { machine: h.name || h.id }), minWidth: 'min(420px, 92vw)', kind: 'form', escapeToClose: true });
+      if (raised) return;
+      const say = (w) => { body.textContent = ''; body.appendChild(Object.assign(document.createElement('p'), { className: 'agents-note', textContent: w })); }; say(tr('Loading…'));
+      const r = await fetchJson(`/api/hosts/${encodeURIComponent(h.id)}/dial-status`).catch(() => null); if (!body.isConnected) return;
+      if (!r || r.error) { say(r && r.code === 'offline' ? dialWords : exitCodeWords(r && r.code, { error: (r && r.error) || tr('server unreachable') })); return; }
+      const list = (r.status && Array.isArray(r.status.history) ? r.status.history : []).slice().reverse(); if (!list.length) { say(tr('No dial recorded on the device yet')); return; }
+      body.textContent = ''; for (const ev of list) body.appendChild(Object.assign(document.createElement('div'), { className: 'agents-mach-hist-row', textContent: dialHistoryLine(ev) }));
     },
 
     // A machine-mount child row (B-f3e8 — BOTH directions, one builder):

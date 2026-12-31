@@ -20,7 +20,7 @@ console.log('\n§2 the roster chip');
 {
   const ma = read('src/lib/manage-agents.js');
   ok('the claude roster passes the CAPABILITY (resetCreditCapable), and the reason only where it cannot spend — never a harness-id branch on the rows', /const claudeCanReset = resetCreditCapable\('claude'\);/.test(ma) && /disabledWhy: claudeCanReset \? '' : CLAUDE_RESET_WHY\(\)/.test(ma));
-  ok('the codex roster renders the slot only for local, logged-in, non-pool rows + the machine login, gated on resetCreditCapable', /const canReset = !selectedHost && resetCreditCapable\('codex'\);/.test(ma) && /\$\{!isPool && a\.loggedIn \? resetSlot\(a\.id\) : ''\}/.test(ma) && /resetSlot\('__global_codex__'\)/.test(ma));
+  ok('the codex roster renders the slot only for local, logged-in, non-pool rows + the machine login, gated on resetCreditCapable', /const canReset = !selectedHost && resetCreditCapable\('codex'\);/.test(ma) && /words: \(a\.loggedIn \? creditsSlotHtml\(u\) \+ resetSlot\(a\.id\) : ''\)/.test(ma) && ma.indexOf('if (isPool) return { a, facts:') < ma.indexOf('creditsSlotHtml(u) + resetSlot(a.id)') && /const canReset = m\.home && !!o\.src && resetCreditCapable\(key\),/.test(ma) && /canReset \? `<span class="acct-reset-slot" data-reset-src="\$\{o\.src\}" data-reset-key="\$\{o\.srcKey\}">/.test(ma));
   ok('the 8 s poll repaints the chip from the same maps (_repaintRosterUsage second pass)', /document\.querySelectorAll\('\.acct-reset-slot\[data-reset-src\]'\)/.test(ma) && /resetChipHtml\(rosterResetOffer\(snap\.u, \{ capable: true \}\), \{ key: slot\.dataset\.resetKey \}\)/.test(ma));
   ok('agent-meta reads the SERVER caps row (no client mirror to drift)', /export function resetCreditCapable\(backend\) \{\s*\n\s*return serverCapsOf\(backend\)\.resetCredit === true;/.test(read('src/lib/agent-meta.js')));
 }
@@ -36,7 +36,7 @@ console.log('\n§3 the route over the real engine');
 
     // the CLIENT: the press posts the route, toasts the PURE sentence, repaints at the round trip
     const um = read('src/lib/usage-meter.js');
-    const fn = um.slice(um.indexOf('async _refreshCodexQuota(btn) {'), um.indexOf('async _refreshQuotaOnDemand('));
+    const fn = um.slice(um.indexOf('async _refreshCodexQuota(btn'), um.indexOf('async _refreshQuotaOnDemand('));
     const answered = (src) => /fetchJson\('\/api\/usage\/codex-refresh'/.test(src) && /codexRefreshToast\(r, /.test(src) && /showToast\(toast\.text/.test(src) && /if \(r\) \{ clearTimeout\(fallback\); this\.refreshUsage\?\.\(\); \}/.test(src);
     ok('R4 client: the press POSTs the route, toasts the PURE sentence, repaints at the round trip (the 2.5 s refresh only as the fallback)', answered(fn) && !/this\.ws\.send\(\{ type: 'codex-read-limits'/.test(fn));
     const preFix = "  _refreshCodexQuota(btn) {\n    const live = (this.sidebar?._allSessions || []).find((s) => backendFeatureCaps(s.backend || 'claude').quotaRefresh === 'session-rpc' && s.status === 'live' && s.webuiId && !s.host);\n    if (!live) { showToast(t('Needs a running Codex chat session (the read rides its own app-server)'), { type: 'error' }); return; }\n    try { this.ws.send({ type: 'codex-read-limits', sessionId: live.webuiId }); } catch { }\n    if (btn) { btn.classList.add('spin'); setTimeout(() => btn.classList.remove('spin'), 1500); }\n    setTimeout(() => this.refreshUsage?.(), 2500);\n  },";

@@ -11,7 +11,7 @@
  *   ③ `dialFailureOf` — the daemon's classifier of a failed dial (a CLOSED code set); `parseDialHeaders` —
  *      the server's reader of the daemon's per-attempt hints (untrusted: closed codes, ≤ 80 bytes);
  *      `nextDialStatus` — the reducer of the device's `state/dial-status.json`; `dialLogLine` — its one log line;
- *      `dialRowState` — THE one state the machine row, the Machines card and the pairing sheet all read.
+ *      `dialRowState` — THE one state the machine row, its chip on Manage agents and the pairing sheet all read.
  *   ⑤ `dialCheckLines` — what `vibespace-device.js --dial-check` prints and exits with, per class.
  * Nothing here ever carries a token: a URL is reduced to host:port (`hostOf`) before it is written anywhere.
  *
@@ -650,7 +650,7 @@ function duplicateDialVerdict({ current = null, incoming = {} } = {}) {
 }
 
 /**
- * THE one state of a dial machine's link (the row's sub-line + tooltip, the Machines card, the pairing sheet's
+ * THE one state of a dial machine's link (the row's sub-line + tooltip, its chip on Manage agents, the pairing sheet's
  * head). `h` = a /api/hosts row (`online` for a dial record, `dialLive` for a graduated ssh one; `dial` facts).
  * → `{state, at, n, reason, host, dup}` (+ `mintedAt` on `refused` — the current command's instant) — words are the client's; `dup` = `{at, from}` when another device was
  * refused as a duplicate of this one within the last 10 min (null otherwise). First match wins:

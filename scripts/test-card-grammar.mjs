@@ -832,7 +832,7 @@ if (B) {
   HKW.refused({ id: 'host-cg1', name: 'build box' }, { fp: 'SHA256:cg1', pinned: true });
   HKW.refused({ id: 'host-cg2', name: 'lab box' }, { kind: 'device', fp: 'SHA256:cg2', code: 'device-key-mismatch' });
   const itemOf = (id) => todos._state.items.find((i) => i.status === 'open' && i.action && i.action.hostId === id);
-  const press = (item) => { const asked = [], agents = []; const app = { ws: { onGlobal() {}, on() {} }, sidebar: { _showHostKeyDialog: (h) => asked.push(h) }, _showAgentsDialog: () => agents.push(1) }; B.en.inboxModel(app).jump(item.sessionKey, item, { close() {} }); return { asked, agents: agents.length }; };
+  const press = (item) => { const asked = [], agents = [], remote = []; const app = { ws: { onGlobal() {}, on() {} }, sidebar: { _showHostKeyDialog: (h) => asked.push(h), _railShow: (id) => remote.push(id) }, _showAgentsDialog: () => agents.push(1) }; B.en.inboxModel(app).jump(item.sessionKey, item, { close() {} }); return { asked, agents: agents.length, remote: remote.join() }; };
   { // row B-8c64 (主开发 r19590): an item that a JOB filed about a conversation names it on its one button, and that is where the press goes, a stopped Codex one too; a job's own question still opens the job
     const S = { sessionId: 'made-up-1', backend: 'codex', status: 'stopped', name: 'The harbour', cwd: '/made-up' }, to = (M, item) => { const went = [], app = { ws: { onGlobal() {}, on() {} }, sessions: new Map(), sidebar: { _allSessions: [S], getCustomName: () => null }, openJobInteract: (id) => went.push('job ' + id), resumeSession: (id, cwd, name, o) => went.push(`conversation ${id} ${o.backend}`) }; M.inboxModel(app).jump(item.sessionKey, item, { close() {} }); return went.join(); };
     const alarm = { id: 'ut-u', sessionKey: 'codex:made-up-1', jobId: 'jb-1', action: { type: 'urgent-unheard', cid: 'made-up-1' } }, ask = { id: 'ut-q', sessionKey: 'codex:made-up-1', jobId: 'jb-1' }, X = await cardBundle('job-first', { [CARD_FILES.actions]: ['if (item?.jobId && !namesConversation(item)) {', 'if (item?.jobId) {'] });
@@ -848,7 +848,7 @@ if (B) {
   ok(!!r2 && r2.asked.length === 1 && r2.asked[0].id === 'host-cg2' && r2.agents === 0 && d1.action.kind === 'device', 'a device-kind item (unit 3) opens the same dialog of its machine by its id (the dialog reads the WHOLE record, so it shows the device-key section — pinned in test-host-key-pin)', r2);
   const rel = s1 ? (() => { const x = { ...s1 }; delete x.action; return x; })() : null;
   const rr = rel ? press(rel) : null;
-  ok(!!rr && rr.asked.length === 0 && rr.agents === 1, 'RED CONTROL: the release\'s item (its \'machines\' key alone, no action) lands on Manage Agents — the legs above open the dialog instead', rr);
+  ok(!!rr && rr.asked.length === 0 && rr.agents === 0 && rr.remote === 'mounts' && r1.remote === '', 'RED CONTROL: an item with its \'machines\' key alone (no action) lands on the machines, in Remote (row B-6631) — the legs above open the dialog instead', rr);
 }
 for (const [k, d] of Object.entries(saved)) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; }
 

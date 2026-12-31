@@ -502,11 +502,11 @@ console.log('⑫ RED CONTROLS of the door: the shared row put back; the count no
 console.log('⑬ the account row says the day\'s reads — as text, for every account the door serves');
 {
   const MA = await import(path.join(REPO, 'src/lib/manage-agents.js'));
-  const KEY = 'Usage read {n}× today: {person} by you · {wall} after a usage wall · {after} after a turn', NOTE = 'usage read {n}× today';
-  ok('three reads today ⇒ the line «usage read 3× today», its title «Usage read 3× today: 1 by you · 0 after a usage wall · 2 after a turn»', MA.doorReadsNote({ total: 3 }) === 'usage read 3× today' && MA.doorReadsLine({ total: 3, person: 1, wall: 0, afterTurn: 2 }) === 'Usage read 3× today: 1 by you · 0 after a usage wall · 2 after a turn');
+  const KEY = 'Usage read {n}× today: {person} by you · {wall} after a usage wall · {after} after a turn', one = { total: 3, person: 1, wall: 0, afterTurn: 2 }, says = 'Usage read 3× today: 1 by you · 0 after a usage wall · 2 after a turn';
+  ok('three reads today ⇒ the one line «Usage read 3× today: 1 by you · 0 after a usage wall · 2 after a turn»', MA.doorReadsNote(one) === says && MA.doorReadsLine(one) === says);
   ok('…none today, or no count ⇒ no words', MA.doorReadsNote({ total: 0 }) === '' && MA.doorReadsLine(null) === '' && MA.doorReadsNote(undefined) === '');
   const zh = (await import(path.join(REPO, 'src/lib/i18n-zh.js'))).default, ja = (await import(path.join(REPO, 'src/lib/i18n-ja.js'))).default;
-  ok('…zh and ja say both, every placeholder kept', gateOf([zh[KEY], ja[KEY]].every((s) => typeof s === 'string' && ['{n}', '{person}', '{wall}', '{after}'].every((p) => s.includes(p)))) && verdictOf([zh[NOTE], ja[NOTE]].every((s) => typeof s === 'string' && s.includes('{n}'))), JSON.stringify([zh[NOTE], ja[NOTE]]));
+  ok('…zh and ja say it, every placeholder kept', gateOf([zh[KEY], ja[KEY]].every((s) => typeof s === 'string' && ['{n}', '{person}', '{wall}', '{after}'].every((p) => s.includes(p)))) , JSON.stringify([zh[KEY], ja[KEY]]));
   const UR = read('src/usage-routes.js'), MAs = read('src/lib/manage-agents.js');
   // THE FAILED-ONLY ACCOUNT, DRIVEN (the closure check's S5): four reads that all fail, through the real door — no reading on disk,
   // the count on disk; the row /api/usage serves (homeAccountEntry, the route's own call) and the row's words
@@ -515,11 +515,11 @@ console.log('⑬ the account row says the day\'s reads — as text, for every ac
   for (let i = 0; i < 4; i++) { clock.t += 2 * 60e3; clock.m += 2 * 60e3; await dF.read(J10.id, { person: true }); }
   usageMode = 'reading';
   const readsF = DR.todayOf(DR.readDoorReads(CACHE, J10.id), clock.t), rowF = DR.homeAccountEntry(W.readCacheObject(CACHE, J10.id), readsF);
-  ok('an account whose four reads all FAILED: no reading on disk, its count is (4), and /api/usage serves it a row — limits [], the count — that says «usage read 4× today»',
-    !W.readCacheObject(CACHE, J10.id) && readsF.total === 4 && readsF.person === 4 && gateOf(rowF) && gateOf(Array.isArray(rowF.limits)) && rowF.limits.length === 0 && rowF.reads.total === 4 && MA.doorReadsNote(rowF.reads) === 'usage read 4× today' && verdictOf(/4 by you/.test(MA.doorReadsLine(rowF.reads))), { readsF, rowF });
+  ok('an account whose four reads all FAILED: no reading on disk, its count is (4), and /api/usage serves it a row — limits [], the count — that says «Usage read 4× today: 4 by you …»',
+    !W.readCacheObject(CACHE, J10.id) && readsF.total === 4 && readsF.person === 4 && gateOf(rowF) && gateOf(Array.isArray(rowF.limits)) && rowF.limits.length === 0 && rowF.reads.total === 4 && MA.doorReadsNote(rowF.reads, { reading: false }).startsWith(MA.doorReadsLine(rowF.reads) + ' · ') && verdictOf(/4 by you/.test(MA.doorReadsLine(rowF.reads))), { readsF, rowF });
   ok('…an account neither read nor counted today gets no row; one with a reading gets its limits', DR.homeAccountEntry(null, DR.todayOf(null, clock.t)) === null && DR.homeAccountEntry({ limits: [{ limitId: 'x' }], fetchedAt: 5 }, DR.todayOf(null, clock.t)).limits.length === 1);
   ok('/api/usage builds each on-demand account\'s row through that one helper (doorReads.homeAccountEntry)', gateOf(/const row = doorReads\.homeAccountEntry\(c, reads\);/.test(UR)) && verdictOf(/if \(row\) out\[a\.id\] = row;/.test(UR)));
-  ok('…the roster draws the count as TEXT on the identity line (no badge, no colour), its title the split, patched at every poll', gateOf(MAs.includes('<span class="acct-key-tail">${ident}${readsNote(a.id)}</span>')) && gateOf(MAs.includes("document.querySelectorAll('.acct-reads[data-reads-key]')")) && !/acct-reads[^\n]*(badge|color)/.test(MAs));
+  ok('…the count is TEXT in the head of the account\'s «…» (no badge, no colour), read when that is pressed', gateOf(/also: \[readsNow\]/.test(MAs)) && verdictOf(/f\.also \|\| \[\]\)\.map\(\(x\) => \(typeof x === 'function' \? x\(\) : x\)\)/.test(read('src/lib/program-cards.js'))));
 }
 
 console.log('⑭ ONE ROW PER VENDOR (the owner 2026-11-16: «fable是antigravity吗？») — the door asks the row of the vendor whose account it is');

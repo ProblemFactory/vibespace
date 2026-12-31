@@ -46,7 +46,7 @@ import { createHandover } from './machine-desktop-handover.js'; // lane desktop-
 import { createMicToggle, createMicCard, createSoundToggle, createSoundCard } from './stream-mic-strip.js'; // lane stream-mic-road: 「麦克风」 — the viewer's voice to the machine's apps; lane speaker-passthrough-v1: 「声音」 — the machine's sound here
 import { agentUpdateDoor, isAgentOld } from './agent-update-door.js'; // B-bd27 X1: «Update its agent…» where the list needs a newer agent
 import { ffmpegDoor, ffmpegNeedCode } from './ffmpeg-door.js'; // lane machine-needs-at-pairing pick 2: 「取得 FFmpeg …」 on the line that states the need
-import { micDefaultDoors, micRoadWords } from '../mic-model.js'; // lane stream-mic-road: the Machines card's microphone row
+import { micDefaultDoors, micRoadWords } from '../mic-model.js'; // lane stream-mic-road: the microphone's row
 import { HDR_DECODE_QUERY, DYNAMIC_RANGE_QUERY, hdrViewerVerdict, hdrMachineVerdict, HDR_KEY, hdrRemembered, rememberHdr } from '../hdr-viewer.js'; // lane stream-hdr-passthrough: 「HDR 直通」
 import { settingsDoor, sayOpened, sayRevealRefused } from './machine-settings-door.js'; // lane machine-needs-at-pairing pick 2: the settings page's door on the line that states the need
 

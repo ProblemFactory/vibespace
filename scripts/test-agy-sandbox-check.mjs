@@ -307,7 +307,7 @@ console.log('⑤ where the harness is listed, a refused machine says so — in t
   ok(['ok', 'userns-closed', 'unknown', 'n/a', 'checking'].every((s) => MA.sandboxNoteHtml({ state: s, why: 'x' }, 'X') === '') && MA.sandboxNoteHtml(null, 'X') === '', '…and nothing for any other answer — the first step refused («userns-closed») included: no roster alarm (r6244)');
   const K = "This machine cannot hold {cli}'s command sandbox: a nested process namespace cannot mount its own /proc ({why}).";
   ok([read('src/lib/i18n-zh.js'), read('src/lib/i18n-ja.js')].every((d) => d.includes(JSON.stringify(K) + ':')), '…in zh and ja too');
-  ok(read('src/lib/manage-agents.js').includes("${sandboxNoteHtml(st.sandbox, label)}`;"), '…drawn under the roster of the harness, from its own row of /api/backend-status');
+  ok(read('src/lib/manage-agents.js').includes('own: this._ownRows(ctx, be), kept: sandboxNoteHtml(st.sandbox, label) });') && /left\.innerHTML = `<div class="acct-list">[^\n]*<\/div>\$\{kept\}`;/.test(read('src/lib/manage-agents.js')), '…drawn under the roster of the harness, from its own row of /api/backend-status');
 }
 
 console.log('⑦ the card: the CLI\'s own words on a FAILED command, once a conversation (the real wrapper, the stand-in agy)');

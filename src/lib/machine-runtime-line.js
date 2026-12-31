@@ -1,4 +1,4 @@
-// lane device-node-version (the Node.js security releases of 2026-10-21): the Machines card's RUNTIME line — the node a
+// lane device-node-version (the Node.js security releases of 2026-10-21): a machine's RUNTIME (its row in Remote, its line on Manage agents) — the node a
 // machine's device agent runs on (its hello-ack, kept on the record; the /api/hosts row's `runtime` is the hub's verdict
 // over the floor table, src/device-runtime.js). Below its line's floor ⇒ 「运行时过旧」 + the recipe: run the pairing
 // command again (the installer replaces its OWN node — the agent's self-upgrade never changes node), or, for a node the
@@ -20,24 +20,7 @@ export function runtimeWords(rt, { dial = false } = {}) {
   return { text, old: true, tip, fix, line: rt.fix === 'system' && rt.line ? rt.line : '' };
 }
 
-/** The summary's runtime line: the words + the 「运行时过旧」 chip (its title = why + the recipe) when below the floor. */
-export function runtimeLineEl(rt, { dial = false } = {}) {
-  const w = runtimeWords(rt, { dial });
-  const el = document.createElement('span');
-  el.className = 'agents-machine-sub agents-mach-runtime';
-  el.dataset.runtime = (rt && rt.state) || 'unknown';
-  el.append(document.createTextNode(w.text));
-  if (w.old) {
-    const chip = document.createElement('span');
-    chip.className = 'agents-mach-chip agents-mach-runtime-old';
-    chip.textContent = t('Runtime too old');
-    chip.title = [w.tip, w.fix, w.line].filter(Boolean).join(' ');
-    el.append(' ', chip);
-  }
-  return { el, words: w };
-}
-
-/** The open card's recipe: the sentence, a system node's upgrade line, and — on a dial device — the 「重新安装…」 door
+/** The recipe where that machine stands: the sentence, a system node's upgrade line, and — on a dial device — the 「重新安装…」 door
  *  (the pairing sheet: its command, run again on the machine, is the re-install). null when nothing is old. */
 export function runtimeFixEl(words, { onReinstall = null } = {}) {
   if (!words || !words.old) return null;

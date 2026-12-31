@@ -110,7 +110,7 @@ console.log('— the words: every key the line / item uses, in zh and ja —');
   const it = HW.itemOf({ machine: 'Macbook', from: '100.101.102.103', since: NOW - 15 * 3600e3, every: 30, live: 'device@hub.example.invalid' });
   const keys = [it.i18n.text.key, ...it.i18n.detail.map((d) => d.key), 'Copy the stop command', 'Copied — run it on that machine'];
   const itNo = HW.itemOf({ machine: 'Macbook', from: '100.101.102.103', since: NOW - 15 * 3600e3, every: 30 });
-  ok(it.i18n.detail.length === 4 && gateOf(/The live install on that machine is device@hub\.example\.invalid; stop the others — the stop command stops its launch item and the agent itself\./.test(it.detail)) && gateOf(/Re-pairing this machine from its Machines card retires the older installs of this hub for you/.test(it.detail)) && itNo.i18n.detail.length === 3 && !/live install/.test(itNo.detail) && verdictOf(/Re-pairing this machine/.test(itNo.detail)), 'W-0 (lane mac-repair-retires-stale): the item names the live install when the record knows it, and always says the door — a re-pair retires them', [it.detail, itNo.detail]);
+  ok(it.i18n.detail.length === 4 && gateOf(/The live install on that machine is device@hub\.example\.invalid; stop the others — the stop command stops its launch item and the agent itself\./.test(it.detail)) && gateOf(/Pairing this machine again \(its row in Remote\) retires the older installs of this hub for you/.test(it.detail)) && itNo.i18n.detail.length === 3 && !/live install/.test(itNo.detail) && verdictOf(/Pairing this machine again/.test(itNo.detail)), 'W-0 (lane mac-repair-retires-stale): the item names the live install when the record knows it, and always says the door — a re-pair retires them', [it.detail, itNo.detail]);
   const miss = keys.filter((k) => !zh[k] || !ja[k]);
   ok(!miss.length, `W-1: ${keys.length} keys in both dictionaries`, miss);
   ok(verdictOf(zh[it.i18n.detail[0].key].startsWith('另一个 VibeSpace agent 也在从 {from} 用旧的 token 拨入（每 {every} 秒被拒，自 {since}）')), 'W-2: the zh line is the brief\'s sentence');
@@ -268,15 +268,15 @@ console.log('— lane device-node-version: the node a machine\'s agent runs on (
   const LINE = fs.readFileSync(path.join(REPO, 'src/lib/machine-runtime-line.js'), 'utf8');
   const keys = [...LINE.matchAll(/\bt\('((?:[^'\\]|\\.)+)'/g)].map((m) => m[1]);
   const miss = keys.filter((k) => !zh[k] || !ja[k]);
-  ok(keys.length === 7 && !miss.length && zh['Runtime too old'] === '运行时过旧' && zh['Install again…'] === '重新安装…', `W-RT1: the card's ${keys.length} keys are in both dictionaries; the chip says 「运行时过旧」, the door 「重新安装…」`, miss);
+  ok(keys.length === 6 && !miss.length && zh['Runtime too old'] === '运行时过旧' && zh['Install again…'] === '重新安装…', `W-RT1: the card's ${keys.length} keys are in both dictionaries; the chip says 「运行时过旧」, the door 「重新安装…」`, miss);   // stale-pins: kept — a row of the dictionaries
   const css = fs.readFileSync(path.join(REPO, 'public/style.css'), 'utf8').split('\n').filter((l) => l.startsWith('.agents-mach-runtime'));
   const sheet = fs.readFileSync(path.join(REPO, 'public/style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const defined = new Set([...sheet.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
   const dead = css.flatMap((l) => [...l.matchAll(/var\(\s*(--[\w-]+)\s*(,)?/g)].filter((u) => !u[2] && !defined.has(u[1])).map((u) => u[1]));
-  ok(css.length === 4 && gateOf(css.every((l) => !/#[0-9a-f]{3,8}\b|rgba?\(/i.test(l))) && !dead.length, `W-RT2: the runtime line's CSS (${css.length} rules) uses theme vars only — each one the theme defines (a var nothing defines paints nothing)`, dead);
+  ok(css.length === 2 && gateOf(css.every((l) => !/#[0-9a-f]{3,8}\b|rgba?\(/i.test(l))) && !dead.length, `W-RT2: the runtime line's CSS (${css.length} rules) uses theme vars only — each one the theme defines (a var nothing defines paints nothing)`, dead);
   const MA = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8');
-  ok(gateOf(MA.includes('const rtl = runtimeLineEl(h.runtime, { dial: isDialDev });')) && verdictOf(MA.includes("runtimeFixEl(rtl.words, { onReinstall: isDialDev ? () => this.sidebar?._showDevicePairDialog?.(h) : null })")),
-    'W-RT3: the Machines card draws the line in every machine\'s summary and the recipe under its tools — the door (a dial device) opens the pairing sheet');
+ok(gateOf(MA.includes("m.runtime = rt && rt.old ? rt : null;")) && gateOf(MA.includes("if (m.runtime) m.old.unshift(`${t('Runtime too old')}: ${m.runtime.text}`);")) && verdictOf(MA.includes("runtimeFixEl(one.runtime, { onReinstall: one.transport === 'dial' && one.h.deviceId ? () => { done(); this.sidebar?._showDevicePairDialog?.(one.h); } : null })")),
+    'W-RT3: Manage agents says it at the machine (its chip\'s words) and draws the recipe where that machine is chosen — the door (a dial device) opens the pairing sheet');
 
   // controls: patched copies of the table's compare
   const M2 = mutantCopies('dhlrt', REPO);

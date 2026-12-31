@@ -230,9 +230,9 @@ const HARNESS_SETTINGS_WORDS = {
       },
       autoUsageReads: {
         label: t("Antigravity usage reads"),
-        description: t("Automatically: an account's usage is read once each time one of its conversations hits a usage wall, and after each turn of its conversations — at most once in five minutes per account, never during a turn, never for an idle account. Only when I press Re-check: nothing is read by itself. Either way, Re-check in the account's menu reads it: this row decides only the reads that happen by themselves."),
+        description: t("Automatically: an account's usage is read once each time one of its conversations hits a usage wall, and after each turn of its conversations — at most once in five minutes per account, never during a turn, never for an idle account. Only when I press Refresh usage: nothing is read by itself. Either way, Refresh usage in the account's menu reads it: this row decides only the reads that happen by themselves."),
         how: t("when a conversation hits a usage wall, and after each turn"),
-        options: { ["on"]: t("Automatically"), ["off"]: t("Only when I press Re-check") },
+        options: { ["on"]: t("Automatically"), ["off"]: t("Only when I press Refresh usage") },
       },
       defaultEffort: {
         label: t("Default effort"),

@@ -32,6 +32,10 @@ export const BACKEND_META = {
     // unreachable — per-backend so a codex/gemini session never lists claude
     // models (Track B, design-backend-parity.md §5).
     fallbackModels: ['fable', 'opus', 'sonnet', 'haiku'],
+    // row B-6631: THE SIGN-IN THAT THE PROGRAM HAS BY ITSELF ON A MACHINE, as Manage agents reads it. `row`: the name of its line · `here` / `there`: the source of its reading on the hub's computer / on another machine
+    // (manage-agents.js rosterUsageSnapshot; `part`: under which name of that machine's reading) · `facts`: its field in GET /api/hosts/:id/accounts-status · `keys`: an API key may stand there in its place · `command`: what
+    // replaces a sign-in that stands · `startsBy`: the ways (the hub's word, evaluateOnHost) by which an account of the list can start there
+    ownSignIn: { row: '__global__', here: 'global', there: 'host-own', facts: 'subscription', keys: true, command: 'claude /login', startsBy: ['oat', 'host-login', 'ship'] },
     // FEATURE capabilities (P4 client descriptor): chrome gates on THESE, not
     // on backend ids — a new backend declares its features here once.
     // inputModes MIRRORS the server's backend-caps row (test-harness-contract
@@ -120,6 +124,7 @@ export const BACKEND_META = {
     },
     // an account's own sign-in on another machine: its folder there (~/.vibespace/<folder>/<id>), the variable that names it, and the
     // command — --device-auth, always: a plain `codex login` opens a localhost page on that machine (row B-9f45)
+    ownSignIn: { row: '__codex_global__', here: 'codex', there: 'host-codex', part: 'codex', facts: 'codex', startsBy: ['host-login', 'ship'] },   // (as claude's, above)
     hostSignIn: { folder: 'codex-subs', envVar: 'CODEX_HOME', command: 'codex login --device-auth' },
     settingsPrefix: 'codex',
     permissionModes: ['default', 'read-only', 'safe-yolo', 'yolo'],

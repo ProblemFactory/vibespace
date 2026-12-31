@@ -4795,8 +4795,8 @@ class AccountManager {
           const held = this._poolLoginCandidates(id).filter((m) => this.readSubCreds(m.id).oatFile).length;
           // …or every such token is ANOTHER account's (the identity post-check, lane oat-identity-postcheck): said by name
           const foreignM = this._poolLoginCandidates(id).filter((m) => this.readSubCreds(m.id).oatFile && this.oatCheckOf(m.id)?.state === 'mismatch'), foreign = foreignM.map((m) => m.name || m.id);
-          // B-8703 (r4586): each member's row named as its menu shows it — «Long-lived token (expired)…» once the token's lifetime ran out, else «(active)…»
-          const rowOf = (m) => `«Long-lived token (${m.oatEnc && (m.oatMintedAt || 0) + this.OAT_TTL_MS < Date.now() ? 'expired' : 'active'})…»`;
+          // B-8703 (r4586): each member's row named as its menu shows it — «Use on every machine (long-lived token, expired)…» once the token's lifetime ran out, else «(active)…»
+          const rowOf = (m) => `«Use on every machine (long-lived token${m.oatEnc && (m.oatMintedAt || 0) + this.OAT_TTL_MS < Date.now() ? ', expired' : ''})…»`;
           const rows = foreignM.length === 1 ? `${rowOf(foreignM[0])} on its row` : foreignM.map((m) => `${m.name || m.id}: ${rowOf(m)}`).join('; ');
           if (held && foreign.length === held) throw Object.assign(new Error(`pool "${a.name}" can't start a conversation: the long-lived token${foreign.length === 1 ? '' : 's'} its member${foreign.length === 1 ? '' : 's'} ${foreign.join(', ')} ${foreign.length === 1 ? 'holds belongs' : 'hold belong'} to another account — conversations already running continue; re-mint or re-bind ${foreignM.length === 1 ? 'it' : 'each'} in Manage agents (${rows})`), { code: 'oat-identity-mismatch' });   // B-8703 (r4450 / r4586): the live labels, each row as its menu shows it
           if (held) throw Object.assign(new Error(cliCaps.cliHeldSpawnText({ pool: a.name, cli: this.oatFileCaps().cli, local: localFacetOf(this.oatFileCaps()).local })), { code: 'oat-cli-unmeasured' });
@@ -4943,7 +4943,7 @@ class AccountManager {
       // the CLI 401 opaquely mid-session (a long-lived 401 has no self-heal).
       // loggedIn + expired-oat just drops the secret — the dir login works
       // locally and the remote paths give their normal actionable errors.
-      if (!loginInDir && a.oatEnc && oatExpired) throw new Error(`the long-lived token for ${a.name} has expired — re-mint it in Manage agents with «Long-lived token (expired)…» on its row`);
+      if (!loginInDir && a.oatEnc && oatExpired) throw new Error(`the long-lived token for ${a.name} has expired — re-mint it in Manage agents with «Use on every machine (long-lived token, expired)…» on its row`);
       if (!loginInDir) throw new Error('subscription not logged in: ' + a.name);
       return {
         id: a.id, name: a.name, kind: 'subscription', oatExpired: oatExpired || undefined, ...(oatSecret ? { oatGen: a.oatMintedAt || null } : {}),

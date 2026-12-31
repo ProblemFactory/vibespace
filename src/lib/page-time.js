@@ -138,6 +138,13 @@ export function stampSpan(from, to, { seconds = false, full = false, words = fal
 }
 // the caches' sizes and bounds, for test-ui-language §1b's walk (a property of the stamp, never an export of its own)
 stampAt.cacheSizes = () => ({ formats: CACHE.size, formatsMax: CACHE_MAX, memo: MEMO.size, memoMax: MEMO_MAX, names: NAMES.size, namesMax: 256 });
+/** A COMING INSTANT AS A PERSON SAYS IT, inside a sentence (row B-6631): today the time alone, within the next six days the weekday and the time («周四 09:00», «Thu 9:00 AM»), else the date and the time. */
+export function dayAndTime(ms, { now = Date.now() } = {}) {
+  const n = valid(ms); if (n == null) return '';
+  const a = dayParts(n), b = dayParts(now), days = (n - now) / 86400e3;
+  return !(a.y === b.y && a.m === b.m && a.d === b.d) && days > 0 && days < 6 ? `${fmt(WEEKDAY).format(new Date(n))} ${clockOf(n)}` : stampAt(n, { words: true, now });
+}
+const WEEKDAY = Object.freeze({ weekday: 'short' });
 /** The date only, the same near rule (today is still a date here: «11/12»). */
 export function dateOf(ms, { full = false, words = false, now = Date.now() } = {}) {
   const n = valid(ms);

@@ -8,7 +8,7 @@
 //    it, then "Custom…" with a live verdict (PURE src/dial-facts.js dialBaseVerdict — the route re-runs it). The
 //    dialog never probes: the DEVICE checks the chosen address before it installs anything (--dial-check).
 //  · `dialStateText(rs)` / `dialReasonText(code)` — THE words of the one dial state (PURE dialRowState) the
-//    machine row, its tooltip, the Machines card and the pairing sheet's head all print.
+//    machine row, its tooltip, its chip on Manage agents and the pairing sheet's head all print.
 // Every server-provided string goes through textContent; theme vars only (public/style.css `.dap-*`).
 import { t, deviceLocale } from './i18n.js';
 import { stampAt as when } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
@@ -273,7 +273,7 @@ export function generateConsequenceText(h) {
   }
   return t('This device is offline. Generating replaces the command it holds: when it comes back it is refused until you run the new command on it.');
 }
-/** One line of the device's dial history (the Machines card's "Dial history…"). */
+/** One line of the device's dial history (the machine's row in Remote, "Dial history…"). */
 export function dialHistoryLine(e) {
   const time = e && e.at ? hhmm(e.at) : '';
   if (e && e.outcome === 'connected') return t('{time} · connected', { time });

@@ -223,7 +223,7 @@ ok(gateOf(/'cliConfigPlanB64', 'cliConfigGate', 'ownerWriteRefusal',/.test(read(
 ok(verdictOf(/if \(results\.refused\) return res\.status\(409\)\.json\(\{ error: results\.refused\.line, refused: results\.refused/.test(srv)), 'the explicit Install route refuses by name (409 + the sentence), never "installed"');
 ok(verdictOf(/refused: this\._ownerWriteRefusal\(\) \};/.test(read('src/hosts.js'))), "a host's agent-tools status carries the refusal too");
 const ma = read('src/lib/manage-agents.js'), su = read('src/lib/settings-ui.js');
-ok(gateOf(/\} else if \(hs\.refused\) \{[\s\S]{0,600}refusalLine\(hs\.refused, \{ t \}\)\.text[\s\S]{0,300}row\.append\(left\);/.test(ma)) && !/\} else if \(hs\.refused\) \{[\s\S]{0,700}installBtn/.test(ma),
+ok(gateOf(/\n\s+if \(hs\.refused\) return menu\('warn', \[refusalLine\(hs\.refused, \{ t \}\)\.text, [^\n]*\], \[\]\);/.test(ma)) && ma.indexOf('if (hs.refused) return menu(') < ma.indexOf('action: () => hookInstall(m, create)'),
   'Manage Agents: a refused root shows the refusal and NO Install / Remove (no ✓ read off the owner\'s file)');
 ok(gateOf(/if \(cc\.refused\) lines\.push\(refusalLine\(cc\.refused, \{ t, remote \}\)\)/.test(ma)) && verdictOf(/refused: rs\.refused \|\| null/.test(ma)), 'the chips lead with the refusal, on this machine and on a host row');
 ok(gateOf(/if \(cc\.refused\) addLine\(refusalLine\(cc\.refused, \{ t \}\)\)/.test(su)) && verdictOf(/if \(own && own\.cliConfig && own\.cliConfig\.refused\) addLine\(refusalLine\(own\.cliConfig\.refused, \{ t, remote: true \}\)\)/.test(su)),

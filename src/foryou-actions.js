@@ -175,11 +175,11 @@ const ROWS = Object.freeze([
   // row B-5418: what a TEAM asks for, once: a folder that is not its lead's, or the settings a folder brings along. Allow is remembered in the team's record; the asker is told at its next turn
   { type: 'team-ask', identity: 'askId', producer: 'src/server/team-asks.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'conversation', decide: 'person', ends: ['allowed', 'denied', 'ask-over'], stamp: 'allow', answers: '/api/teams/asks/', picks: Object.freeze(['allow', 'deny']), whole: Object.freeze(['folder']) },
   // lane ledger-dedup-law F3 / r9: a background subject's ONE standing item — a NOTICE: no answer drawn (`answer: 'reply'`,
-  // `card: 'none'` — ✓ ✕ and its door to Manage Agents → Machines), no `decide`; its 60 s cards stay hub-act-ask
+  // `card: 'none'` — ✓ ✕ and its door to the machines, in Remote), no `decide`; its 60 s cards stay hub-act-ask
   { type: 'hub-act-standing', identity: 'askId', producer: 'src/server/hub-act-ask.js', waits: false, answer: 'reply', card: 'none', handled: false, chat: true, kind: 'check', scope: 'group' },
   // lane lg-remote-hardening (B-7f0b, q-042 D6): a machine whose ssh host key changed — ONE urgent notice per machine and key
   // shown; its door is DECLARED (`opens`): the item opens THAT machine's Host key… dialog (主开发's verdict of 2026-11-18 —
-  // the key control is the sidebar's Remote row, Manage Agents → Machines has none)
+  // the key control is that machine's own row in Remote)
   // identity `hostId` (主开发's ruling of 2026-11-18): two machines' items with the same words never merge (a rename never strands
   // one: a pin, an unpin or a removal finds it by the record's id).
   // Unit 3 (D3) files its DEVICE-kind item under the same type (action.kind 'device'): it opens the same dialog, which holds
@@ -411,6 +411,11 @@ const AGENT_UPDATE_PRESS_WORDS = Object.freeze({
 // list is not kept by hand: test-needs-doors ⑩ reads every producer's stored words in this tree and in the last release (git) — a
 // release-stored sentence keeps its rows or is named here.
 const STORED_WORDS_LEGACY = Object.freeze({
+  // row B-6631 (Manage agents, made anew): the machines' own doors went to Remote and an account's «Re-login» is «Log in again on …»; the sentences of before,
+  // on the items a hub up to 2.369.467 filed, stay drawable (their zh / ja rows say today's places)
+  'agents-anew-repair': Object.freeze({ left: '2.369.467', filedBy: 'src/server/dial-health-watch.js', key: 'Re-pairing this machine from its Machines card retires the older installs of this hub for you (an install too old to know this hub is listed with its stop command).' }),
+  'agents-anew-token': Object.freeze({ left: '2.369.467', filedBy: 'src/server/login-expiry-watch.js', key: 'This account\'s OAuth login and its long-lived token are two separate facts. Its own sessions start on the token, so they keep running; the usage refresh (⟳) reads the usage panel, which needs the OAuth login (the token is inference-only), and a POOL cannot use the token (a pooled session reads the login file). Re-login from Manage Agents → the account\'s ⋯ menu → Re-login on this machine.' }),
+  'agents-anew-login': Object.freeze({ left: '2.369.467', filedBy: 'src/server/login-expiry-watch.js', key: 'A Claude subscription login has its own absolute lifetime — refreshing the access token does NOT extend it. When it runs out the CLI cannot refresh, every turn on this account fails, and VibeSpace can only route around it (pooled sessions) or stop (everything else). Re-login from Manage Agents → the account\'s ⋯ menu → Re-login on this machine.' }),
   // rows B-a2bc / B-206b: a start that left out the model of an account the conversation had run on. 2.369.460 says it of a moved conversation too, in other words;
   // the detail of the items a hub up to 2.369.459 filed stays drawable (B-50cc: until then it stood as a constant of src/stated-picks.js)
   'acct-gone-model': Object.freeze({ left: '2.369.459', filedBy: 'src/ws-create.js', key: '{name}: an account used earlier in this conversation was removed, so it was started without asking for that account’s model, {picked}. To use another one, pick it for this conversation.' }),

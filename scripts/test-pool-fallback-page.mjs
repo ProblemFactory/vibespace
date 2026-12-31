@@ -614,7 +614,7 @@ console.log('— RED COPIES (each LOADED, its leg RUN on it — r3886 (E))');
   ok(!hostileOk(noEsc.fallbackSectionHtml({ cross: 'never', picked: ['pv-demo-hostile'], choices: noEsc.fallbackChoices([HOSTILE], 'claude') }, T, ESC)), 'CONTROL (loaded, run): a copy whose vendor-and-tail span drops its escape puts the hostile tail on the page raw ⇒ ⑪\'s escape leg goes RED');
   const noBill = await loadMA(anchored(S, BILL, "t('The pool moves a conversation to one of these keys by itself.')", 'the bill cut'), 'no-bill');
   ok(!/BILLED THERE/.test(noBill.fallbackSectionHtml({ cross: 'allow', picked: [], choices: [] }, T, ESC)), 'CONTROL (loaded, run): a copy whose «Move without asking» says no bill draws the section WITHOUT the bill ⇒ ①\'s bill leg goes RED');
-  const BACK = "${back ? `<span class=\"acct-row-presses\"><button class=\"agent-btn acct-row-press pool-fb-back\"";
+  const BACK = "${back ? ` <button class=\"agent-btn pool-fb-back\"";
   const always = await loadMA(anchored(S, BACK, BACK.replace('${back ?', '${true ?'), 'the press always offered'), 'always-press');
   ok(/Move them back/.test(always.fallbackRowHtml({ id: 'pool-demo', fallbackStatus: [{ provider: 'pv-demo-router', label: 'Router', running: 1, canReturn: 0, waiting: 26 }] }, T, ESC)), 'CONTROL (loaded, run): a copy that always offers the press draws it with nothing to bring back ⇒ ②\'s press leg goes RED');
   const SAVE = "  if (crossTouched || cross !== cross0) { body.crossProvider = cross; body.crossProviderOpened = cross0; }\n  if (fbTouched || !sameIds(fb, fb0)) { body.fallbackProviders = (Array.isArray(fb) ? fb : []).slice(); body.fallbackProvidersOpened = (Array.isArray(fb0) ? fb0 : []).slice(); }\n";

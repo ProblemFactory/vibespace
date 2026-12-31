@@ -66,19 +66,25 @@ function trayWords(ask, name) {
   const [c, params] = caseOf(ask), row = String(name || ''), beside = NO_ADDRESS.has(c) && params.now && !row.toLowerCase().includes(params.now);
   return { key: TRAY_WORDS[c], params: { ...params, name: beside ? `${row} · ${params.now}` : row, row } };
 }
+/** THE QUESTION READ BY ITS TWO SIDES, where they say by themselves why it is asked: two addresses, or one address in two organizations → { was, now } | null: the sentence says it (one address twice, a side that is not known,
+ *  another address on the row) */
+function sidesWords(ask) {
+  const [c, p] = caseOf(ask);
+  return c === 'two' ? { was: p.was, now: p.now } : c === 'orgs' ? { was: `${p.now} (${p.was})`, now: `${p.now} (${p.org})` } : null;
+}
 /** the row meanwhile (accounts.js _signInAnswer: it reads signed out, so nothing starts on it and no pool places anything on it) */
 const UNUSED_WORDS = i18nKey('Paused until you answer.');
-/** THE TWO ANSWERS, each named by what it does: on the row and on the tray's item (src/foryou-actions.js relogin-ask); `menu`: in the row's ⋯ menu, where no question stands above them */
+/** THE TWO ANSWERS, each named by what it does: on the tray's item, under its question (src/foryou-actions.js relogin-ask); `short`: under the two sides, on the row; `menu`: in the row's ⋯ menu, where no question stands above them */
 const ANSWERS = Object.freeze([
-  Object.freeze({ answer: 'same', label: i18nKey('Yes, keep this row'), menu: i18nKey('The same account: keep this row'), title: i18nKey('The new sign-in goes into this row, which is used again') }),
-  Object.freeze({ answer: 'another', label: i18nKey('No, make a new row'), menu: i18nKey('Another account: make a new row'), title: i18nKey('The new sign-in gets a row of its own; this row stays signed out') }),
+  Object.freeze({ answer: 'same', label: i18nKey('Yes, keep this row'), short: i18nKey('The same account'), menu: i18nKey('The same account: keep this row'), title: i18nKey('The new sign-in goes into this row, which is used again') }),
+  Object.freeze({ answer: 'another', label: i18nKey('No, make a new row'), short: i18nKey('Another account'), menu: i18nKey('Another account: make a new row'), title: i18nKey('The new sign-in gets a row of its own; this row stays signed out') }),
 ]);
 /** what was answered, as the row says it for a day (accounts.js _reloginDoneOf); done = { answer, was, now, into?: { id, name } } */
 function doneWords(done) {
   const into = (done && done.into && done.into.name) || '';
-  return done && done.answer === 'another' ? { key: i18nKey('Answered: no. It is in “{into}”.'), params: { into } } : { key: i18nKey('Answered: the same account.'), params: {} };
+  return done && done.answer === 'another' ? { key: i18nKey('Taken as another account, now “{into}”'), params: { into } } : { key: i18nKey('Taken as the same account'), params: {} };
 }
-const TAKE_BACK = Object.freeze({ label: i18nKey('Take it back'), title: i18nKey('Ask again: the sign-in is set aside, and this row is not used until you answer') });
+const TAKE_BACK = Object.freeze({ label: i18nKey('Undo'), title: i18nKey('Ask again: the sign-in is set aside, and this row is not used until you answer') });
 /** …after «another account», where a row was made: that row goes, and the press says so (its title; once done, a line) */
 const TAKE_BACK_MADE = Object.freeze({ title: i18nKey('Ask again: the new row “{into}” is removed, its sign-in is set aside, and this row is not used until you answer'), done: i18nKey('The row “{into}” is removed. Its sign-in waits for your answer.') });
 /** …and where the person has given that row a name, a note or an address since: asked first, for they go with it */
@@ -99,4 +105,4 @@ const ANSWER_REFUSALS = Object.freeze({
   relogin_move_failed: i18nKey('The new sign-in could not be moved, so “{name}” still asks. Answer again.'),
 });
 const NOTHING_BACK = i18nKey('This answer can no longer be taken back.');
-module.exports = { askWords, trayWords, doneWords, UNUSED_WORDS, ANSWERS, TAKE_BACK, TAKE_BACK_MADE, TAKE_BACK_SURE, BACK_REFUSALS, ANSWER_REFUSALS, NOTHING_BACK };
+module.exports = { askWords, sidesWords, trayWords, doneWords, UNUSED_WORDS, ANSWERS, TAKE_BACK, TAKE_BACK_MADE, TAKE_BACK_SURE, BACK_REFUSALS, ANSWER_REFUSALS, NOTHING_BACK };

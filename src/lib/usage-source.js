@@ -293,18 +293,19 @@ export const NO5H_RINGS = ['7d', 'cap'];
 /** A cap's estimate by its name (case-insensitive) — the lookup the roster has always made. */
 const scopedEstOf = (estSel, name) => (estSel?.scopedWeekly || []).find((x) => String(x?.name || '').toLowerCase() === String(name || '').toLowerCase()) || null;
 
+/** the one word that tells a model from its kin: «Fable», «Opus», «Spark» of «GPT-5.3-Codex-Spark» (its first letters are those of every model of that account: three readers took «GP» for all of them) */
+export const capWord = (name) => { const xs = String(name || '').trim().split(/[\s-]+/).filter(Boolean), own = xs.filter((w) => /[a-z]/i.test(w) && !/^(gpt|codex|claude|gemini)$/i.test(w)); return own[own.length - 1] || xs[0] || ''; };
+
 /** A READING'S OWN CAPS (lane usage-two-rings r5): every model-scoped cap the reading CARRIES — `scopedWeekly[]`, in its
- *  order — as the roster has always drawn them, whatever the harness: two letters in the hole, the cap's name in the
- *  donut's tooltip, the two letters on the narrow pill (`words` null ⇒ «GP 97%»), the row's reading instant (no `readAt`).
- *  A Codex account's Spark limit (codex-quota scope 'model', projected here by quota-model `toLegacyView`) is drawn from
- *  this list exactly as the base drew it — its donut, its pill bucket, its «GP is spent» countdown. capRing builds on the
- *  same list for a harness whose not-read cap only the ⟳ read can answer (Claude): its words, its lead, its not-read
- *  placeholder.
- *  → [{ state: 'read', label, name, tipName, words, bucket, est }] */
+ *  order — whatever the harness: two letters in the hole, the cap's name in the donut's tooltip, the row's reading instant
+ *  (no `readAt`). A Codex account's Spark limit (codex-quota scope 'model', projected here by quota-model `toLegacyView`) is
+ *  drawn from this list. capRing builds on the same list for a harness whose not-read cap only the ⟳ read can answer
+ *  (Claude): its words, its lead, its not-read placeholder.
+ *  → [{ state: 'read', label, name, tipName, bucket, est }] */
 export function readingCaps(reading, estSel) {
   return (Array.isArray(reading?.scopedWeekly) ? reading.scopedWeekly : []).filter((sc) => sc && typeof sc === 'object').map((sc) => {
     const name = String(sc.name || '?');
-    return { state: 'read', label: name.slice(0, 2), name, tipName: name, words: null, bucket: sc, est: scopedEstOf(estSel, sc.name) };
+    return { state: 'read', label: (capWord(name) || name).slice(0, 2), name, tipName: name, bucket: sc, est: scopedEstOf(estSel, sc.name) };
   });
 }
 
@@ -317,7 +318,7 @@ export function readingCaps(reading, estSel) {
  *   - 'read'   the reading names a cap — several ⇒ the one that EXHAUSTS FIRST leads (the popup's phone-chip rule: the
  *              highest effective %, a window not started never leads); `rest` = the others, worst-first order kept stable;
  *              `all` = every cap in the READING's order (a row WITH a 5h window draws them so, in these words);
- *              the full name rides the tooltip and the pills (`tipName` = `words`: «Fable weekly limit: 42% · resets …»),
+ *              the full name rides the tooltip (`tipName`: «Fable weekly limit: 42% · resets …»),
  *              two letters sit in the hole
  *   - 'unread' no cap in the reading — an EMPTY track that says the FACT of the last read, never an absence: no ⟳ read of
  *              the set ⇒ «model-scoped weekly cap (e.g. Fable): no data yet — press ⟳»; a ⟳ read that named no cap
@@ -337,7 +338,7 @@ export function capRing(model, reading, estSel, nowMs, { pair, t = fillParams, r
     const p = pair(view.reading, view.est);
     const pct = Math.round((view.reading?.utilization || 0) * 100);
     const tipName = t('{name} weekly limit', { name: c.name });
-    return { ...c, tipName, words: tipName, readAt, view, pair: p, pct, eff: windowNotStarted(c.bucket) ? -1 : (p.estPct ?? pct) };
+    return { ...c, tipName, readAt, view, pair: p, pct, eff: windowNotStarted(c.bucket) ? -1 : (p.estPct ?? pct) };
   });
   if (caps.length) {
     const lead = caps.reduce((a, b) => (b.eff > a.eff ? b : a));
@@ -346,7 +347,7 @@ export function capRing(model, reading, estSel, nowMs, { pair, t = fillParams, r
   const known = (estSel?.scopedWeekly || []).find((x) => x && x.name)?.name;
   const what = known ? t('{name} weekly limit', { name: String(known) }) : t('model-scoped weekly cap (e.g. Fable)');
   const lastReadAt = Number(reading?.scopedFetchedAt) > 0 ? Number(reading.scopedFetchedAt) : null; // a ⟳ read that named no cap: a FACT, never a verdict
-  return { state: 'unread', label: known ? String(known).slice(0, 2) : t('cap'), name: known || null, readAt, lastReadAt, rest: [], all: [],
+  return { state: 'unread', label: known ? capWord(known).slice(0, 2) : t('cap'), name: known || null, readAt, lastReadAt, rest: [], all: [],
     tip: refreshOff ? t('Model-scoped weekly limits (e.g. Fable) aren’t in the passive feed — on-demand refresh is off')
       : `${what}: ${lastReadAt ? t('the last ⟳ ({when}) returned no cap figure — press ⟳ to read again', { when: resetInstantText(lastReadAt, nowMs) }) : t('no data yet — press ⟳')}` };
 }

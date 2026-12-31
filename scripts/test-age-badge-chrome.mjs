@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 // A RING'S AGE BADGE IS ONE LINE AND NEVER OVER ITS RING'S LABEL (K3 badge cure, .401 — 主开发 21:57Z after the K3 look: in zh / ja
 // the roster donut's badge read «47小 / 时» on two lines over the ring's «Fa», and the taskbar pie's stacked «47 / 小 / 时» over its ring).
+// SINCE ROW B-6631 the roster's rings wear no badge: an old figure stands beside its ring as «≈42%» and how old it is stands in the
+// ring's tooltip (five readers took a mark with «2d» for something that ends). The badge is the taskbar's alone; the roster's leg
+// asks for the figure: one line, over no ring, an estimate, its age in the interface's words.
 // HEAVY (a browser). The REAL renderers, bundled by esbuild: the taskbar row by usage-meter `_renderUsage` (the cap ring of a reading
 // with no 5h window — the 7d ring and the model cap, test-usage-two-rings' shape) and the roster cell by manage-agents
 // `_acctUsageHtml`, over a reading whose model cap was read 47 h before its siblings (the widest value staleLaneAge draws in hours:
@@ -40,8 +43,8 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-agebadge-'));
 const PNG = process.env.K3_PNG_DIR || dir;
 const CSS = fs.readFileSync(path.join(REPO, 'public/style.css'), 'utf8');
 // the cure as the tree has it, and the shipped rule it replaced (the control's text — written here, never read from history)
-const CURE = /\.usage-age-badge, \.acct-donut-age \{ position: absolute; right: -7px;([^}]*)white-space: nowrap; \}\n(?:\/\*[\s\S]*?\*\/\n)?\.acct-donut-age \{ top: -7px; \}\n\.usage-age-badge \{ top: -9px; \}/;
-const SHIPPED = '.usage-age-badge, .acct-donut-age { position: absolute; top: -5px; right: -7px; font-size: 8px; line-height: 10px; padding: 0 2px; border-radius: var(--radius-sm); background: var(--bg-input); color: var(--yellow); border: 1px solid currentColor; pointer-events: none; }';
+const CURE = /\.usage-age-badge \{ position: absolute; right: -7px;([^}]*)white-space: nowrap; \}\n(?:\/\*[\s\S]*?\*\/\n)?\.usage-age-badge \{ top: -9px; \}/;
+const SHIPPED = '.usage-age-badge { position: absolute; top: -5px; right: -7px; font-size: 8px; line-height: 10px; padding: 0 2px; border-radius: var(--radius-sm); background: var(--bg-input); color: var(--yellow); border: 1px solid currentColor; pointer-events: none; }';
 const MARK = '${escHtml(c.staleMark || c.staleAge)}';
 let chromes = [], srv = null;
 try {
@@ -67,7 +70,7 @@ window.ready = true;`;
   await bundle('before.js', [stub, fullWords]);
   const html = (js, css, lang) => `<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><link rel="stylesheet" href="/${css}"><style>body{background:var(--bg-window);padding:16px;margin:0}</style></head><body>
 <footer id="taskbar"><div id="taskbar-items"></div><div id="taskbar-tray"><div id="taskbar-usage" class="taskbar-usage"></div></div></footer><div id="usage-popup" class="usage-popup hidden"></div>
-<div style="height:24px"></div><div class="acct-list" style="width:341px;background:var(--bg-dialog)"><div class="acct-key-row" id="rrow"><div class="acct-key-line"><span class="acct-key-name">Work Max</span></div><span class="acct-usage-cell" id="rcell"></span></div></div>
+<div style="height:24px"></div><section class="prog-card" data-program="claude" style="width:341px"><div class="acct-list"><div class="acct-key-row" id="rrow"><span class="acct-type-icon"></span><span class="acct-key-main"><span class="acct-key-name">Work Max</span></span><span class="acct-flags"></span><span class="acct-usage-cell" id="rcell"></span><span class="acct-days"></span><span class="acct-money-cell"></span><span class="acct-key-actions"></span></div></div></section>
 <script>localStorage.setItem("vibespace.lang", ${JSON.stringify(lang)})</` + `script><script src="/${js}"></` + `script></body></html>`;
   fs.writeFileSync(path.join(dir, 'www/after.css'), CSS);
   fs.writeFileSync(path.join(dir, 'www/before.css'), CSS.replace(CURE, SHIPPED));
@@ -112,13 +115,13 @@ window.ready = true;`;
   // one look: each badge on the page — its lines, and whether it crosses its own ring's label or the neighbouring ring's
   const MEASURE = `(() => { const R = (e) => e.getBoundingClientRect(); const cross = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
     const out = [];
-    for (const [where, scope, badgeSel, ringSel, labelSel] of [['taskbar', '#taskbar-usage', '.usage-age-badge', '.usage-pie', '.usage-donut-label'], ['roster', '#rcell', '.acct-donut-age', '.acct-usage-donut', '.acct-usage-donut > span']]) {
+    for (const [where, scope, badgeSel, ringSel, labelSel] of [['taskbar', '#taskbar-usage', '.usage-age-badge', '.usage-pie', '.usage-donut-label'], ['roster', '#rcell', '.acct-donut-aged .acct-donut-pct', '.acct-usage-donut', '.acct-usage-donut']]) {
       const root = document.querySelector(scope), rings = [...root.querySelectorAll(ringSel)];
       for (const b of root.querySelectorAll(badgeSel)) {
-        const ring = b.parentElement.querySelector(ringSel), own = b.parentElement.querySelector(labelSel);
+        const at = b.closest('.acct-donut-col') || b.parentElement, ring = at.querySelector(ringSel), own = at.querySelector(labelSel);
         const cs = getComputedStyle(b), lh = parseFloat(cs.lineHeight) || 10, bt = parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
         const rb = R(b);
-        out.push({ where, text: b.textContent, title: b.title || (ring && ring.title) || '', lines: Math.round((rb.height - bt) / lh), overOwn: own ? Math.round(cross(rb, R(own))) : -1, overOther: Math.round(rings.filter((x) => x !== ring).reduce((s, x) => s + cross(rb, R(x)), 0)) });
+        out.push({ where, text: b.textContent, title: b.title || (ring && ring.title) || '', lines: where === 'roster' ? (() => { const q = document.createRange(); q.selectNodeContents(b); return new Set([...q.getClientRects()].map((x) => Math.round(x.top / 4))).size; })() : Math.round((rb.height - bt) / lh), overOwn: own ? Math.round(cross(rb, R(own))) : -1, overOther: Math.round(rings.filter((x) => x !== ring).reduce((s, x) => s + cross(rb, R(x)), 0)) });
       } }
     return out; })()`;
   const looks = {};
@@ -147,15 +150,15 @@ window.ready = true;`;
   const fine = (m) => m.length === 3 && ['taskbar', 'roster', 'roster@390'].every((w) => m.some((x) => x.where === w)) && m.every((x) => x.lines === 1 && x.overOwn === 0 && x.overOther === 0);
   for (const face of ['box', 'runner']) for (const lang of ['en', 'zh', 'ja']) {
     const m = looks[`${face}/after/${lang}`];
-    ok(verdictOf(fine(m)), `${face} face, ${lang}: every badge ONE line, over neither its own ring's label nor a neighbouring ring — ${m.map((x) => `${x.where} «${x.text}» ${x.lines} line(s), own ${x.overOwn} px², other ${x.overOther} px²`).join(' · ')}`, m);
+    ok(verdictOf(fine(m)), `${face} face, ${lang}: the badge, and the roster's old figure, each ONE line, over neither its own ring's label nor a neighbouring ring — ${m.map((x) => `${x.where} «${x.text}» ${x.lines} line(s), own ${x.overOwn} px², other ${x.overOther} px²`).join(' · ')}`, m);
   }
   // THE OWNER'S WORD (2026-11-13, «不如还是继续用 h/d»): a badge is a MARK — m / h / d in every language, like the counts under the
   // rings; the sentence stays in the interface's words in the tooltip (the taskbar badge's own, the roster ring's)
   for (const lang of ['zh', 'ja']) {
     const m = looks[`box/after/${lang}`], tb = m.find((x) => x.where === 'taskbar'), ro = m.find((x) => x.where === 'roster');
-    ok(gateOf(tb) && gateOf(/^47h$/.test(tb.text)) && gateOf(/47 ?(小时|時間)/.test(tb.title)) && gateOf(ro) && gateOf(/^47h$/.test(ro.text)) && verdictOf(/47 ?(小时|時間)/.test(ro.title)), `${lang}: both badges carry the mark «${tb && tb.text}» / «${ro && ro.text}»; their tooltips the words «${tb && tb.title}» / «…${ro && ro.title.slice(-14)}»`, { tb, ro });
+    ok(gateOf(tb) && gateOf(/^47h$/.test(tb.text)) && gateOf(/47 ?(小时|時間)/.test(tb.title)) && gateOf(ro) && ro.text === '≈42%' && verdictOf(/47 ?(小时|時間)/.test(ro.title)), `${lang}: the taskbar's badge carries the mark «${tb && tb.text}», the roster's figure is an estimate «${ro && ro.text}»; their tooltips the words «${tb && tb.title}» / «…${ro && ro.title.slice(-14)}»`, { tb, ro });
   }
-  const red = ['zh', 'ja'].filter((lang) => !fine(looks[`box/before/${lang}`]));
+  const red = ['zh', 'ja'].filter((lang) => looks[`box/before/${lang}`].some((x) => x.where === 'taskbar' && (x.lines !== 1 || x.overOwn > 0)));
   ok(red.length === 2, `RED CONTROL: the shipped rule and full words (4d63ec1b4's drawing) fail the same measure in zh AND ja — ${['zh', 'ja'].map((l) => looks[`box/before/${l}`].map((x) => `${l} ${x.where} «${x.text}» ${x.lines} line(s), own ${x.overOwn} px²`).join(' · ')).join(' · ')}`, red);
 } catch (e) { fail++; console.log('  ✗ ' + ((e && e.stack) || e)); }
 finally {

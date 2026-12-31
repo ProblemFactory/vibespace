@@ -28,12 +28,16 @@
 // The REAL renderers over a fake document (the taskbar, the popup, the Claude roster, the REAL Codex roster
 // `_renderCodexAccounts` and the 8 s repaint), the real parsers for the drift fixtures, the has5h + scopedWeekly censuses
 // over src/lib, and a mutant per law that reds its leg BY NAME in a copy outside the tree.
+// Row B-6631 (Manage agents, made anew): each limit has ITS PLACE in a row of the roster, 5h, then NO5H_RINGS' order; where an account has no 5h window that place is EMPTY and says so («this account has no 5-hour limit» where the
+// vendor's answer named none, «no 5-hour limit was read» else), a ring nobody has read is dashed and has no figure, and a pool's row has no rings. There is one drawing for every width (the narrow pill is gone), and a machine is no
+// account (its quota pill too): what those two said wrong once is asked of the one drawing. The Codex roster runs over scripts/lib/page-dom.mjs.
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { installPageDom, pageCtx } from './lib/page-dom.mjs';
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const require = createRequire(import.meta.url);
 let pass = 0, fail = 0;
@@ -141,34 +145,32 @@ const meter = (UM, u, { est = null, refresh, cx = CX } = {}) => {
     .map((m) => ({ cls: m[1], tip: unesc(m[2]), style: m[3], label: m[4] }));
   return { err, bar, pop, chip, cRow, xRow, cPop, xPop, donuts };
 };
-const donutsOf = (html) => [...html.matchAll(/<span class="(acct-usage-donut[^"]*)" title="([^"]*)" style="([^"]*)"><span>([^<]*)<\/span><\/span>/g)]
-  .map((m) => ({ cls: m[1], tip: unesc(m[2]), style: m[3], label: m[4] }));
+const donutsOf = (html) => [...html.matchAll(/<span class="(acct-usage-donut[^"]*)" title="([^"]*)" style="([^"]*)"><span>([^<]*)<\/span><\/span><span class="acct-donut-fig"(?: title="[^"]*")?>(?:<b class="acct-donut-pct"[^>]*>([^<]*)<\/b>)?/g)]
+  .map((m) => ({ cls: m[1], tip: unesc(m[2]), style: m[3], label: m[4], fig: m[5] || '' }));
+const gapOf = (html) => unesc((/<span class="acct-donut-col acct-donut-gap" data-w="5h" role="img" title="([^"]*)" aria-label="\1"><\/span><span class="acct-donut-col[^"]*" data-w="7d">/.exec(html) || [])[1] || '');   // (the 5h's own place, before the 7d ring)
 const appOf = (MA) => { class AppM { } MA.installManageAgents(AppM, {}); return new AppM(); };
-// THE ROSTER: manage-agents `_acctUsageHtml`, the real method (donuts + the narrow pill)
+// THE ROSTER: manage-agents `_acctUsageHtml`, the real method (its rings, their figures and countdowns)
 const roster = (MA, u, { est = null, refresh, backend } = {}) => {
   const app = appOf(MA);
   app.settings = { get: (k) => (k === 'accounts.onDemandQuotaRefresh' ? refresh : undefined) };
   let html = '', err = null;
   try { html = backend === undefined ? app._acctUsageHtml(u, est) : app._acctUsageHtml(u, est, null, backend); } catch (e) { err = e.message; }
-  const pill = html.match(/<span class="acct-usage-mini[^"]*"[^>]*title="([^"]*)"/);
-  return { err, html, donuts: donutsOf(html), pillTip: pill ? unesc(pill[1]) : '' };
+  return { err, html, donuts: donutsOf(html), gap: gapOf(html) };
 };
-// THE CODEX ROSTER: manage-agents `_renderCodexAccounts`, the real method — the global login row, a named ChatGPT row and a
-// pool row whose target is that account, each cell through the shared renderer as the product calls it
+// THE CODEX ROSTER: manage-agents `_renderCodexAccounts`, the real method — this computer's own sign-in, a named ChatGPT row, each cell through the shared renderer as the product calls it, and a pool's row (whose rings
+// are its members': it has none of its own since row B-6631)
 const codexRoster = async (MA, u) => {
-  const app = appOf(MA);
+  const dom = installPageDom(), app = appOf(MA);
   app.settings = { get: () => undefined };
   const accts = { accounts: [{ id: 'cxs-a', backend: 'codex', type: 'subscription', name: 'userL', loggedIn: true },
-    { id: 'cxp-a', backend: 'codex', type: 'subscription', pooled: true, name: 'userQ', current: 'cxs-a', currentName: 'userL' }], defaultCodexAccountId: 'cxs-a' };
-  app.refreshAccounts = async () => accts;
-  app._codexAccountUsage = { 'cxs-a': u, __global_codex__: u }; app._usageEstimates = {};
-  const made = [], mk0 = globalThis.document.createElement;
-  globalThis.document.createElement = () => { const e = { dataset: {}, style: {}, className: '', textContent: '', title: '', innerHTML: '', kids: [], classList: { add() { }, toggle() { }, remove() { } }, append(...k) { this.kids.push(...k); }, appendChild(k) { this.kids.push(k); }, querySelector: () => null, querySelectorAll: () => [], setAttribute() { }, addEventListener() { } }; made.push(e); return e; };
-  let err = null;
-  try { await app._renderCodexAccounts({ body: { appendChild() { } }, selectedHost: null, done() { }, run() { }, refresh() { }, st: { codex: { loggedIn: true } }, stale: () => false }); } catch (e) { err = e.message; } finally { globalThis.document.createElement = mk0; }
-  const html = (made.find((e) => String(e.innerHTML).includes('acct-list')) || {}).innerHTML || '';
-  const cells = html.split('<span class="acct-usage-cell').slice(1).map((c) => c.slice(0, c.indexOf('<span class="acct-key-actions">')));
-  return { err, html, cells, donuts: donutsOf(html) };
+    { id: 'cxp-a', backend: 'codex', type: 'subscription', pooled: true, name: 'userQ', current: 'cxs-a', currentName: 'userL', members: ['cxs-a'] }], defaultCodexAccountId: 'cxs-a' };
+  app.refreshAccounts = async () => accts; app._accounts = accts;
+  app._codexAccountUsage = { 'cxs-a': u, __global_codex__: u }; app._usageEstimates = {}; app._usageCodexGlobal = { loggedIn: true };
+  let err = null, cells = [], pool = null;
+  try { const st = { codex: { installed: true, loggedIn: true } }, ctx = pageCtx({ key: 'codex', st, facts: { '': { status: st } } }); await app._renderCodexAccounts(ctx);
+    cells = ctx.body.querySelectorAll('.acct-key-row:not([data-pooled])').map((r) => r.querySelector('.acct-usage-cell').innerHTML); pool = ctx.body.querySelectorAll('.acct-key-row[data-pooled="1"]').map((r) => r.querySelectorAll('.acct-usage-donut').length).join(); } catch (e) { err = e.message; } finally { dom.restore(); }
+  const html = cells.join('\n');
+  return { err, html, cells, pool, donuts: donutsOf(html) };
 };
 // THE 8 s REPAINT: `_repaintRosterUsage` over one stamped cell (the real method, the real `rosterUsageSnapshot`)
 const repaint = (MA, src, key, maps) => {
@@ -184,8 +186,8 @@ const repaint = (MA, src, key, maps) => {
 
 // ── THE LEGS (one per twin and fixture; a mutant reds its leg BY NAME) ─────────────────────────────────────────────
 const labels = (ds) => ds.map((d) => d.label).join(',');
-const EMPTY = 'background:var(--bg-input)';
-const capState = (d, twin) => !d ? '?' : new RegExp(`\\b${twin}-none\\b`).test(d.cls) ? 'none' : d.style === EMPTY ? 'unread' : /^conic-gradient\(/.test(d.style.replace(/^background:/, '')) ? 'read' : '?';
+const EMPTY = { 'usage-donut': 'background:var(--bg-input)', 'acct-donut': 'background:var(--ring-track, var(--bg-input))' };
+const capState = (d, twin) => !d ? '?' : new RegExp(`\\b${twin}-none\\b`).test(d.cls) ? 'none' : d.style === EMPTY[twin] ? 'unread' : /^conic-gradient\(/.test(d.style.replace(/^background:/, '')) ? 'read' : '?';
 const meterLegs = (UM) => {
   const S = meter(UM, FIX.scoped), N = meter(UM, FIX.unread), O = meter(UM, FIX.fetched), X = meter(UM, FIX.multi), R = meter(UM, FIX.read), Z = meter(UM, null);
   const K = meter(UM, FIX.unread, { est: EST_KNOWN }), F = meter(UM, FIX.unread, { refresh: 'off' });
@@ -214,7 +216,7 @@ const meterLegs = (UM) => {
     { name: 'THE POPUP SAYS THE RING\'S SENTENCE: after a ⟳ read that named no cap the scoped note is the ring\'s own «… the last ⟳ (<when>) returned no cap figure — press ⟳ to read again» (with or without a 5h window) — never «no model-scoped cap on this account», never «⟳ fetches them on demand»; refresh off ⇒ the off sentence; no ⟳ read yet keeps the passive-feed sentence',
       pass: [O, O5].every((Y) => !Y.err && Y.cPop.includes(note(W.fetched)) && !Y.cPop.includes('aren’t in the passive feed')) && OK.cPop.includes(note(W.knownFetched)) && OF.cPop.includes(note(W.off)) && N.cPop.includes(note(W.passive)) && F.cPop.includes(note(W.off))
         && ![O, O5, OF, OK, N, F].some((Y) => Y.pop.includes(W.absent)), detail: [O, O5, OF, N].map((Y) => (Y.cPop.match(/<div class="usage-note">[^<]*<\/div>/g) || []).join(' ')).join(' | ') },
-    { name: 'THE RING AND THE POPUP NAME THE CAP ALIKE: the ring\'s tooltip opens with the popup\'s own section title («Fable weekly limit»)', pass: sc?.tip?.startsWith('Fable weekly limit: ') && S.cPop.includes('<div class="usage-session-name">Fable weekly limit</div>') },
+    { name: 'THE RING AND THE POPUP NAME THE CAP ALIKE: the ring\'s tooltip opens with the popup\'s own section title («Fable weekly limit»)', pass: sc?.tip?.startsWith('Fable weekly limit: ') && S.cPop.includes('<div class="usage-session-name">Fable weekly limit</div>') },   // stale-pins: kept — what both draw by running, not a line of either
     { name: 'the PHONE chip keeps the base\'s count (worst of 5h-if-present, 7d and every running cap): 42 with the Fable reading, 37 without, 80 for Opus',
       pass: />42<\/span>/.test(S.chip) && [N, O].every((Y) => />37<\/span>/.test(Y.chip)) && />80<\/span>/.test(X.chip), detail: [S.chip, N.chip, X.chip].join(' | ') },
     { name: 'the CODEX row is untouched: 5h + 7d (23 % / 31 %) beside every Claude state', pass: [S, N, O, X, R].every((Y) => /title="5h: 23%"/.test(Y.xRow) && /title="7d: 31%"/.test(Y.xRow) && !/cap|Fable|no data yet/.test(Y.xRow)) },
@@ -223,67 +225,65 @@ const meterLegs = (UM) => {
 // THE DRIFT FIXTURES through every twin: a cap the parser could not read is NEVER called absent
 const driftLegs = (UM, MA) => ['panel', 'oauth'].map((k) => {
   const u = DRIFT[k], m = meter(UM, u), r = roster(MA, u);
-  return { name: k === 'panel' ? 'THE DRIFTED PANEL (the acceptance\'s fixture through the real parseCliUsageText, stored as the ⟳ route stores it): a «Current week (Fable): 42 % used» line the parser cannot read ⇒ the taskbar ring, the roster donut, the narrow pill and the popup note say «… the last ⟳ (<when>) returned no cap figure — press ⟳ to read again» — never «no cap»'
+  return { name: k === 'panel' ? 'THE DRIFTED PANEL (the acceptance\'s fixture through the real parseCliUsageText, stored as the ⟳ route stores it): a «Current week (Fable): 42 % used» line the parser cannot read ⇒ the taskbar ring, the roster donut and the popup note say «… the last ⟳ (<when>) returned no cap figure — press ⟳ to read again» — never «no cap»'
     : 'THE NAMELESS LIMIT (an OAuth weekly_scoped limit with no name through the real parseOAuthUsage — «a model cap we cannot NAME is a cap we lost»): the same words in every twin — never «no cap»',
     pass: Array.isArray(u.scopedWeekly) && !u.scopedWeekly.length && !m.err && !r.err && labels(m.donuts) === '7d,cap' && m.donuts[1]?.tip === W.fetched && labels(r.donuts) === '7d,cap' && r.donuts[1]?.tip === W.fetched
-      && r.pillTip.startsWith(W.fetched) && m.cPop.includes(note(W.fetched)) && !(m.bar + m.pop + r.html).includes(W.absent) && !/donut-none/.test(m.bar + r.html),
+      && r.donuts[1]?.fig === '' && m.cPop.includes(note(W.fetched)) && !(m.bar + m.pop + r.html).includes(W.absent) && !/donut-none/.test(m.bar + r.html),
     detail: m.err || r.err || JSON.stringify([u.scopedWeekly, m.donuts, r.donuts]) };
 });
 const rosterLegs = (MA) => {
   const S = roster(MA, FIX.scoped), N = roster(MA, FIX.unread), O = roster(MA, FIX.fetched), X = roster(MA, FIX.multi), R = roster(MA, FIX.read), K = roster(MA, FIX.unread, { est: EST_KNOWN });
   const R2 = roster(MA, FIX.multiFive), OK = roster(MA, FIX.fetched, { est: EST_KNOWN });
-  const host = typeof MA.hostQuotaPillHtml === 'function' ? MA.hostQuotaPillHtml(FIX.scoped) : '', hostTip = unesc((host.match(/title="([^"]*)"/) || [])[1] || '');
   const [s7, sc] = S.donuts, [, nc] = N.donuts, [, oc] = O.donuts;
   return [
-    { name: 'roster NO 5h + a scoped reading: TWO donuts [7d, Fa] — no 5h donut, the cap\'s arc + «Fable weekly limit: 42% · resets in …»',
-      pass: !S.err && labels(S.donuts) === '7d,Fa' && /^7d: 37%/.test(s7?.tip || '') && capState(sc, 'acct-donut') === 'read' && /^Fable weekly limit: 42% · resets in /.test(sc?.tip || ''), detail: S.err || JSON.stringify(S.donuts) },
-    { name: 'roster NO 5h + no scoped reading: [7d, cap] — the cap donut «no data yet» (an EMPTY track, an empty countdown slot so the columns stay aligned)',
-      pass: !N.err && labels(N.donuts) === '7d,cap' && capState(nc, 'acct-donut') === 'unread' && nc?.cls === 'acct-usage-donut' && nc?.tip === W.unread && /<span>cap<\/span><\/span><span class="acct-donut-eta-slot" aria-hidden="true"><\/span>/.test(N.html),
+    { name: 'roster NO 5h + a scoped reading: TWO donuts [7d, Fa] — no 5h donut, the cap\'s arc + «Fable weekly limit: 42% · resets …»',
+      pass: !S.err && labels(S.donuts) === '7d,Fa' && /^7d: 37%/.test(s7?.tip || '') && capState(sc, 'acct-donut') === 'read' && /^Fable weekly limit: 42% · resets .+ · resets in \S+$/.test(sc?.tip || '') && sc?.fig === '42%', detail: S.err || JSON.stringify(S.donuts) },
+    { name: 'roster NO 5h + no scoped reading: [7d, cap] — the cap donut «no data yet» (dashed and EMPTY: nobody has read it, and no figure beside it)',
+      pass: !N.err && labels(N.donuts) === '7d,cap' && capState(nc, 'acct-donut') === 'unread' && nc?.cls === 'acct-usage-donut acct-donut-unconfirmed' && nc?.tip === W.unread && nc?.fig === '',
       detail: N.err || JSON.stringify(N.donuts) },
     { name: 'roster NO 5h + an older reading names the cap: «Fa», «Fable weekly limit: no data yet — press ⟳»', pass: !K.err && labels(K.donuts) === '7d,Fa' && K.donuts[1]?.tip === W.known, detail: JSON.stringify(K.donuts) },
-    { name: 'A ⟳ READ THAT NAMED NO CAP PROVES NOTHING (roster): [7d, cap] — the plain empty track (no slash), «… the last ⟳ (<when>) returned no cap figure — press ⟳ to read again» (an older estimate\'s name labels it), never «no model-scoped cap on this account»',
-      pass: !O.err && labels(O.donuts) === '7d,cap' && capState(oc, 'acct-donut') === 'unread' && oc?.cls === 'acct-usage-donut' && oc?.tip === W.fetched && OK.donuts[1]?.tip === W.knownFetched && ![O, OK].some((Y) => Y.html.includes(W.absent) || /donut-none/.test(Y.html)),
+    { name: 'A ⟳ READ THAT NAMED NO CAP PROVES NOTHING (roster): [7d, cap] — the same empty dashed ring (no slash), «… the last ⟳ (<when>) returned no cap figure — press ⟳ to read again» (an older estimate\'s name labels it), never «no model-scoped cap on this account»',
+      pass: !O.err && labels(O.donuts) === '7d,cap' && capState(oc, 'acct-donut') === 'unread' && oc?.cls === 'acct-usage-donut acct-donut-unconfirmed' && oc?.tip === W.fetched && OK.donuts[1]?.tip === W.knownFetched && ![O, OK].some((Y) => Y.html.includes(W.absent) || /donut-none/.test(Y.html)),
       detail: O.err || JSON.stringify([O.donuts, OK.donuts]) },
     { name: 'roster NO 5h + SEVERAL caps: 7d, then every cap the roster has always drawn — the one that exhausts first leading (7d, Op, Fa)', pass: !X.err && labels(X.donuts) === '7d,Op,Fa', detail: JSON.stringify(X.donuts) },
-    { name: 'roster: the narrow pill\'s tooltip says the cap ring\'s words when it has no figure (no data yet / the last ⟳ returned no cap figure); the pill shows the week', pass: N.pillTip.startsWith(W.unread + ' · 7d 37%') && O.pillTip.startsWith(W.fetched + ' · 7d 37%') && /acct-usage-mini[^>]*>7d 37%/.test(N.html), detail: N.pillTip + ' | ' + O.pillTip },
+    { name: 'roster NO 5h: THE 5h\'S OWN PLACE IS EMPTY AND SAYS WHY — «this account has no 5-hour limit» only where the vendor\'s answer named none (the tombstone), «no 5-hour limit was read» else; it is no ring and has no figure, and no pill of a narrow page says it another way',
+      pass: S.gap === 'this account has no 5-hour limit' && N.gap === S.gap && O.gap === 'no 5-hour limit was read' && X.gap === O.gap && R.gap === '' && ![S, N, O, X, R].some((Y) => /acct-usage-mini|acct-mini/.test(Y.html)), detail: JSON.stringify([S.gap, N.gap, O.gap, X.gap, R.gap]) },
     { name: 'roster WITH a 5h window: its three donuts as before (5h, 7d, Fa); several caps keep the reading\'s order after the 7d (5h, 7d, Fa, Op)',
       pass: !R.err && labels(R.donuts) === '5h,7d,Fa' && /^5h: 42%/.test(R.donuts[0]?.tip || '') && !/donut-none/.test(R.html) && !R2.err && labels(R2.donuts) === '5h,7d,Fa,Op', detail: JSON.stringify([R.donuts, labels(R2.donuts)]) },
     { name: 'ONE SENTENCE PER CAP: the roster\'s cap donut in a 5h row says capRing\'s words («Fable weekly limit: 42% · resets in …» — the no-5h row\'s very sentence), never the base\'s bare «Fable: 42%»',
-      pass: !R.err && /^Fable weekly limit: 42% · resets in \S+$/.test(R.donuts[2]?.tip || '') && R.donuts[2]?.tip === S.donuts[1]?.tip && /^Fable weekly limit: 12% · /.test(R2.donuts[2]?.tip || '') && /^Opus weekly limit: 80% · /.test(R2.donuts[3]?.tip || '') && !/title="(Fable|Opus): /.test(R.html + R2.html),
+      pass: !R.err && /^Fable weekly limit: 42% · resets .+ · resets in \S+$/.test(R.donuts[2]?.tip || '') && R.donuts[2]?.tip === S.donuts[1]?.tip && /^Fable weekly limit: 12% · /.test(R2.donuts[2]?.tip || '') && /^Opus weekly limit: 80% · /.test(R2.donuts[3]?.tip || '') && !/title="(Fable|Opus): /.test(R.html + R2.html),
       detail: JSON.stringify([R.donuts[2], R2.donuts.slice(2)]) },
-    { name: 'ONE SENTENCE PER CAP — THE PILLS TOO: the roster\'s narrow pill and the machine row\'s host pill name a READ cap in capRing\'s words in their tooltips («Fable weekly limit: 42%», «Fable weekly limit resets in …», «next reset in … (Fable weekly limit)» — never «Fa 42%» / «(Fa)»), each pill keeping its two letters («Fa 42% · …»)',
-      pass: S.pillTip.includes('Fable weekly limit: 42%') && /Fable weekly limit resets in \S+/.test(S.pillTip) && /\(Fable weekly limit\)/.test(S.pillTip) && !/(^| · )Fa 42%|\(Fa\)/.test(S.pillTip) && /acct-usage-mini[^>]*>Fa 42% · /.test(S.html)
-        && R.pillTip.includes('Fable weekly limit: 42%') && !/(^| · )Fa \d+%/.test(R.pillTip) && R2.pillTip.includes('Fable weekly limit: 12%') && R2.pillTip.includes('Opus weekly limit: 80%') && /acct-usage-mini[^>]*>Op 80%/.test(R2.html)
-        && hostTip.includes('Fable weekly limit: 42%') && !/(^| · )Fa 42%/.test(hostTip) && />Fa 42%/.test(host),
-      detail: [S.pillTip, R2.pillTip, hostTip].join(' | ') },
+    { name: 'ONE SENTENCE PER CAP — THE FIGURE TOO: the figure beside a cap\'s ring has the ring\'s very words in its tooltip, and the two letters stand in the hole alone, never in a tooltip («Fa 42%», «(Fa)»)',
+      pass: [S, R, R2, X].every((Y) => { const tips = [...Y.html.matchAll(/ title="([^"]*)"/g)].map((m) => unesc(m[1])); return tips.filter((x) => /^(Fable|Opus) weekly limit: /.test(x)).length === 2 * Y.donuts.filter((d) => /^(Fa|Op)$/.test(d.label)).length && !tips.some((x) => /\b(Fa|Op)\b/.test(x)); }), detail: S.html.slice(0, 200) },
+    { name: 'THE ROW\'S OWN COUNTDOWN waits for the earliest of its limits, its caps among them (Fable\'s, in 2 d 5 h, before the week\'s)', pass: S.html.includes(` data-next-ms="${FABLE.resetsAt * 1000}"`) && N.html.includes(` data-next-ms="${WEEK.resetsAt * 1000}"`), detail: (/data-next-ms="\d+"/.exec(S.html) || [''])[0] },
   ];
 };
 // THE SHAPE BELONGS TO THE LIMIT SET'S KIND (r4 q1): the Codex roster through the REAL `_renderCodexAccounts` + the repaint
 const codexLegs = async (MA) => {
   const C = await codexRoster(MA, CX_WEEK), C5 = await codexRoster(MA, CX), S = await codexRoster(MA, CX_SPARK), SW = await codexRoster(MA, CX_SPARK_WEEK);
-  const wk = (ds) => ds.length > 0 && ds.every((d) => d.label === '7d' && /^7d: 31% · resets in /.test(d.tip));
+  const wk = (ds) => ds.length > 0 && ds.every((d) => d.label === '7d' && /^7d: 31% · resets .+ · resets in \S+$/.test(d.tip));
   const P = repaint(MA, 'codex', 'cxs-a', { _codexAccountUsage: { 'cxs-a': CX_WEEK }, _usageEstimates: {} });
   const PS = repaint(MA, 'codex', 'cxs-a', { _codexAccountUsage: { 'cxs-a': CX_SPARK }, _usageEstimates: {} });
-  // the Spark donut as the base drew it (the cap's own name, 97 %, red), the pill on it and the row's countdown blocked on it
-  const gp = (ds) => { const d = ds.find((x) => x.label === 'GP'); return !!d && /^GPT-5\.3-Codex-Spark: 97% · resets in \S+$/.test(d.tip) && d.style === 'background:conic-gradient(var(--red,#e55) 349deg, var(--bg-input) 349deg)'; };
-  const spent = (html) => /<span class="acct-usage-mini[^"]*" style="color:var\(--red,#e55\)" title="[^"]*\bGP 97% · [^"]*usable again in [^"]+ — GP is spent">GP 97% · /.test(html) && /class="acct-usage-next" data-next-ms="\d+" data-bucket="GP" data-blocked="1"/.test(html);
-  const cellsOk = (R, want) => !R.err && R.cells.length === 3 && R.cells.every((c) => labels(donutsOf(c)) === want && gp(donutsOf(c)) && spent(c));
+  // the Spark donut (the cap's own name, 97 %; amber since row B-6631, for the account goes on with its other models), and the row's countdown waiting for it: it is spent
+  const gp = (ds) => { const d = ds.find((x) => x.label === 'Sp'); return !!d && /^GPT-5\.3-Codex-Spark: 97% · resets .+ · resets in \S+$/.test(d.tip) && d.style === 'background:conic-gradient(var(--yellow,#e5c07b) 349deg, var(--ring-track, var(--bg-input)) 349deg)' && d.fig === '97%'; };
+  const spent = (html) => html.includes(` data-next-ms="${(nowS + 2 * D) * 1000}"`);
+  const cellsOk = (R, want) => !R.err && R.cells.length === 2 && R.pool === '0' && R.cells.every((c) => labels(donutsOf(c)) === want && gp(donutsOf(c)) && spent(c));
   const PC = repaint(MA, 'accounts', 'sub-a', { _accountUsage: { 'sub-a': FIX.fetched }, _usageEstimates: {} });
   return [
-    { name: 'THE CAP RING IS CLAUDE\'S LIMIT SET: a Codex week-only push (the real codex-quota normalize — fiveHour null, its 7d alone) draws its 7d ALONE in every row of the real Codex roster (the global login, the named ChatGPT row, the pool row) — no cap ring, no «Fable», no «press ⟳», as the base drew it; with its 5h, 5h + 7d',
-      pass: CX_WEEK && CX_WEEK.fiveHour === null && !C.err && C.cells.length === 3 && C.cells.every((c) => wk(donutsOf(c))) && wk(C.donuts) && C.donuts.length === 3 && !/model-scoped|Fable|press ⟳|>cap</.test(C.html)
-        && !C5.err && C5.cells.length === 3 && C5.cells.every((c) => labels(donutsOf(c)) === '5h,7d'),
+    { name: 'THE CAP RING IS CLAUDE\'S LIMIT SET: a Codex week-only push (the real codex-quota normalize — fiveHour null, its 7d alone) draws its 7d ALONE in every row of the real Codex roster (this computer\'s own sign-in, the named ChatGPT row; a pool\'s row has no rings) — no cap ring, no «Fable», no «press ⟳»; with its 5h, 5h + 7d',
+      pass: CX_WEEK && CX_WEEK.fiveHour === null && !C.err && C.cells.length === 2 && C.pool === '0' && C.cells.every((c) => wk(donutsOf(c)) && gapOf(c) === 'no 5-hour limit was read') && wk(C.donuts) && C.donuts.length === 2 && !/model-scoped|Fable|press ⟳|>cap</.test(C.html)
+        && !C5.err && C5.cells.length === 2 && C5.cells.every((c) => labels(donutsOf(c)) === '5h,7d'),
       detail: C.err || JSON.stringify(C.donuts) },
     { name: 'THE 8 s REPAINT KEEPS EACH LIMIT SET: a stamped Codex cell repaints its 7d alone (the snapshot names its harness), a Claude cell its [7d, cap]',
       pass: !P.err && wk(P.donuts) && P.donuts.length === 1 && !/model-scoped|Fable|press ⟳/.test(P.html) && !PC.err && labels(PC.donuts) === '7d,cap' && PC.donuts[1]?.tip === W.fetched,
       detail: P.err || PC.err || JSON.stringify([P.donuts, PC.donuts]) },
-    { name: 'A READING\'S OWN CAPS ARE DRAWN FOR EVERY HARNESS: a Codex reading that carries the Spark limit (usage-routes summarizeCodexRateLimits keep() over the real modules — plan 7d 33 % + Spark 5h 90 % / 7d 97 %) draws [5h, 7d, GP] in every row of the real Codex roster (the global login, the named row, the pool row) — «GPT-5.3-Codex-Spark: 97% · resets in …», the pill «GP 97% · …» whose tooltip ends «usable again in … — GP is spent», the row\'s countdown blocked on GP — as the base drew it; with no 5h anywhere, [7d, GP]; never capRing\'s words or its placeholder',
-      pass: CX_SPARK.scopedWeekly?.[0]?.name === SPARK && cellsOk(S, '5h,7d,GP') && cellsOk(SW, '7d,GP') && !/weekly limit|model-scoped|press ⟳|>cap</.test(S.html + SW.html),
-      detail: S.err || SW.err || JSON.stringify([S.cells.map((c) => labels(donutsOf(c))), SW.cells.map((c) => labels(donutsOf(c))), (S.html.match(/acct-usage-mini[^>]*>/) || [''])[0]]) },
-    { name: 'THE 8 s REPAINT KEEPS A READING\'S OWN CAPS: a stamped Codex cell carrying the Spark limit repaints [5h, 7d, GP], the pill on GP and the countdown blocked on it',
-      pass: !PS.err && labels(PS.donuts) === '5h,7d,GP' && gp(PS.donuts) && spent(PS.html), detail: PS.err || JSON.stringify(PS.donuts) },
+    { name: 'A READING\'S OWN CAPS ARE DRAWN FOR EVERY HARNESS: a Codex reading that carries the Spark limit (usage-routes summarizeCodexRateLimits keep() over the real modules — plan 7d 33 % + Spark 5h 90 % / 7d 97 %) draws [5h, 7d, Sp] in every row of the real Codex roster (this computer\'s own sign-in, the named row) — «GPT-5.3-Codex-Spark: 97% · resets …», two letters of the word that tells it from its kin (every model there begins with GP), the row\'s countdown waiting for it; with no 5h anywhere, [7d, Sp]; never capRing\'s words or its placeholder',
+      pass: CX_SPARK.scopedWeekly?.[0]?.name === SPARK && cellsOk(S, '5h,7d,Sp') && cellsOk(SW, '7d,Sp') && !/weekly limit|model-scoped|press ⟳|>cap</.test(S.html + SW.html),
+      detail: S.err || SW.err || JSON.stringify([S.pool, S.cells.map((c) => donutsOf(c)), SW.cells.map((c) => labels(donutsOf(c))), (S.html.match(/data-next-ms="\d+"/) || [''])[0]]) },
+    { name: 'THE 8 s REPAINT KEEPS A READING\'S OWN CAPS: a stamped Codex cell carrying the Spark limit repaints [5h, 7d, Sp] and the countdown waiting for it',
+      pass: !PS.err && labels(PS.donuts) === '5h,7d,Sp' && gp(PS.donuts) && spent(PS.html), detail: PS.err || JSON.stringify(PS.donuts) },
     { name: 'THE ROSTER AND THE CODEX POPUP NAME THE SAME CAP: the popup lists the Spark limit (extraLimitRows) and every Codex roster row draws it — the two twins never disagree on a cap the reading carries',
-      pass: (() => { const m = meter(UM, FIX.read, { cx: CX_SPARK }); return !m.err && m.pop.includes(SPARK) && S.cells.length === 3 && S.cells.every((c) => c.includes(`title="${SPARK}: 97%`)); })(), detail: S.err || '' },
+      pass: (() => { const m = meter(UM, FIX.read, { cx: CX_SPARK }); return !m.err && m.pop.includes(SPARK) && S.cells.length === 2 && S.cells.every((c) => c.includes(`title="${SPARK}: 97%`)); })(), detail: S.err || '' },
   ];
 };
 // THE TWINS AGREE: the same rings in the same order (NO5H_RINGS) and the same cap state for every no-5h fixture
@@ -304,7 +304,7 @@ const UM = await import(pathToFileURL(path.join(REPO, 'src/lib/usage-meter.js'))
 const MA = await import(pathToFileURL(path.join(REPO, 'src/lib/manage-agents.js')).href);
 console.log('— the taskbar row, the popup and the phone chip (usage-meter `_renderUsage`)');
 for (const r of meterLegs(UM)) ok(r.name, verdictOf(r.pass), r.detail);
-console.log('— the Agents roster (manage-agents `_acctUsageHtml` + the host pill)');
+console.log('— the Agents roster (manage-agents `_acctUsageHtml`)');
 for (const r of rosterLegs(MA)) ok(r.name, verdictOf(r.pass), r.detail);
 console.log('— an empty read proves nothing (the drift fixtures through the real parsers, every twin)');
 for (const r of driftLegs(UM, MA)) ok(r.name, verdictOf(r.pass), r.detail);
@@ -331,9 +331,9 @@ console.log('— the capability (backend-caps `scopedCapsOnDemand`, agent-meta `
     gateOf(KEEP_LINES.every((l) => UR.includes(l))) && CX_SPARK.scopedWeekly?.length === 1 && CX_SPARK.scopedWeekly[0].name === SPARK && Math.round(CX_SPARK.scopedWeekly[0].utilization * 100) === 97 && CX_SPARK.fiveHour?.usedPercent === 90 && CX_SPARK.sevenDay?.usedPercent === 33
       && CX_SPARK_WEEK.fiveHour == null && CX_SPARK_WEEK.scopedWeekly?.[0]?.name === SPARK, JSON.stringify([KEEP_LINES.filter((l) => !UR.includes(l)), CX_SPARK.scopedWeekly, CX_SPARK_WEEK.fiveHour]));
   const src = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8'), a = src.indexOf('  _acctUsageHtml(u, est, probeNote = null'), body = a > 0 ? src.slice(a, src.indexOf('\n  },', a)) : '';
-  ok('…the renderer never names a harness: `_acctUsageHtml` compares no backend id and asks `scopedCapsReadOnDemand(backend)` for capRing alone — every other harness\'s caps through `readingCaps`; the Codex roster\'s rows (named + global via usageHtml, the pool row) and the repaint hand their harness',
+  ok('…the renderer never names a harness: `_acctUsageHtml` compares no backend id and asks `scopedCapsReadOnDemand(backend)` for capRing alone — every other harness\'s caps through `readingCaps`; the Codex roster\'s rows (named, and this computer\'s own sign-in) and the repaint hand their harness',
     body.length > 2000 && !/[!=]==?\s*'(?:claude|codex|antigravity|opencode|shell)'|'(?:claude|codex|antigravity|opencode|shell)'\s*[!=]==?/.test(body) && gateOf(body.includes('!scopedCapsReadOnDemand(backend) ? null : capRing(')) && gateOf(body.includes('acctCap ? acctCap.all : readingCaps(u, est);'))
-      && gateOf(src.includes("const usageHtml = (u) => this._acctUsageHtml(u, null, null, 'codex');")) && gateOf(src.includes("this._usageEstimates?.[a.current], null, 'codex')")) && verdictOf(src.includes('probeNoteOfCell(cell.dataset), snap.backend);')));
+      && gateOf(src.includes("const usageHtml = (u) => this._acctUsageHtml(u, null, null, 'codex');")) && gateOf(src.includes("this._acctUsageHtml(u, est, null, snap.backend)")) && verdictOf(src.includes('probeNoteOfCell(cell.dataset), snap.backend);')));
 }
 
 // ── capRing, the ONE builder (pure) ──────────────────────────────────────────────────────────────────────────────
@@ -344,13 +344,13 @@ console.log('— capRing (usage-source, PURE)');
   const c = (u, est = null, o = {}) => US.capRing(QM, u, est, Date.now(), { pair, ...o });
   ok('NO5H_RINGS is ONE constant: [\'7d\', \'cap\'] — 7d first, as the owner listed it', JSON.stringify(US.NO5H_RINGS) === '["7d","cap"]');
   ok('capRing is usage-source\'s ONE cap-ring builder (exported, PURE)', typeof US.capRing === 'function');
-  ok('readingCaps — A READING\'S OWN CAPS (u1): every cap the reading carries, in its order, as the base drew them — two letters, the cap\'s own name for the donut\'s tooltip, no pill words, no reading instant of its own (a malformed list ⇒ none); capRing builds on the same list (its caps = these, in capRing\'s words)',
+  ok('readingCaps — A READING\'S OWN CAPS (u1): every cap the reading carries, in its order — two letters of the word that tells it from its kin, the cap\'s own name for the donut\'s tooltip, no reading instant of its own (a malformed list ⇒ none); capRing builds on the same list (its caps = these, in capRing\'s words)',
     typeof US.readingCaps === 'function' && typeof US.capRing === 'function' && verdictOf((() => { const sp = US.readingCaps(CX_SPARK), m2 = US.readingCaps(FIX.multi), all = c(FIX.multi).all;
-      return sp.length === 1 && sp[0].label === 'GP' && sp[0].tipName === SPARK && sp[0].words === null && sp[0].bucket === CX_SPARK.scopedWeekly[0] && !('readAt' in sp[0]) && m2.map((x) => x.label).join() === 'Fa,Op'
-        && all.map((x) => x.name).join() === m2.map((x) => x.name).join() && all.every((x) => x.words === x.tipName && / weekly limit$/.test(x.words)) && !US.readingCaps(null).length && !US.readingCaps({ scopedWeekly: 'x' }).length; })()));
+      return sp.length === 1 && sp[0].label === 'Sp' && sp[0].tipName === SPARK && sp[0].bucket === CX_SPARK.scopedWeekly[0] && !('readAt' in sp[0]) && m2.map((x) => x.label).join() === 'Fa,Op'
+        && all.map((x) => x.name).join() === m2.map((x) => x.name).join() && all.every((x) => / weekly limit$/.test(x.tipName)) && !US.readingCaps(null).length && !US.readingCaps({ scopedWeekly: 'x' }).length; })()));
   if (typeof US.capRing === 'function') {
   const r = c(FIX.scoped), m = c(FIX.multi);
-  ok('read: the cap\'s own reading, aged by scopedFetchedAt (the popup\'s readAt), two letters + the popup\'s section title', r.state === 'read' && r.label === 'Fa' && r.tipName === 'Fable weekly limit' && r.pct === 42 && r.readAt === FIX.scoped.scopedFetchedAt && r.bucket === FABLE && !r.rest.length);
+  ok('read: the cap\'s own reading, aged by scopedFetchedAt (the popup\'s readAt), two letters + the popup\'s section title', r.state === 'read' && r.label === 'Fa' && r.tipName === 'Fable weekly limit' && r.pct === 42 && r.readAt === FIX.scoped.scopedFetchedAt && r.bucket === FABLE && !r.rest.length);   // stale-pins: kept — what the reader answers by running
   ok('several caps: the one that exhausts first leads, the others follow (rest)', m.label === 'Op' && m.rest.map((x) => x.label).join() === 'Fa');
   ok('all: every cap in the READING\'s order (a row with a 5h window draws them so); not read ⇒ []', m.all?.map((x) => x.label).join() === 'Fa,Op' && r.all?.length === 1 && r.all[0] === r.all.find((x) => x.label === 'Fa') && c(FIX.fetched).all?.length === 0 && c(FIX.unread).all?.length === 0);
   const ns = c({ ...FIX.multi, scopedWeekly: [{ name: 'Fable', utilization: 0.12, resetsAt: nowS + D }, { name: 'Opus', utilization: 0.9, state: 'empty' }] });
@@ -380,29 +380,25 @@ const UM_BASE = [[UM_ROW, `rows.push(renderRow('claude', has5h || noData ? '5h' 
   ['      renderPie(primaryLabel, primaryPct, noData, pairs?.[0], views?.[0]), renderPie(', "      ...(primaryLabel == null ? [] : [renderPie(primaryLabel, primaryPct, noData, pairs?.[0], views?.[0])]), renderPie("],
   [UM_NOTE, '${odOff'],
   ['      </div>` : `<div class="usage-session usage-session-unread" data-window="5h">\n        <div class="usage-session-name">${t(\'5-hour limit\')}</div>\n        <div class="usage-session-stats"><span class="usage-stat">${escHtml(t(\'no data yet\'))}</span></div>\n      </div>`}', "      </div>` : ''}"]];
-const MA_PARTS = ": ring ? NO5H_RINGS.flatMap((k) => ring[k]) : [...(has5h ? [donut('5h', u.fiveHour, null, est?.fiveHour)] : []), donut('7d'";
+const MA_GAP = "[has5h ? donut('5h', u.fiveHour, null, est?.fiveHour) : heldRing || ", MA_ORDER = '...NO5H_RINGS.flatMap((k) =>';
 const MA_GATE = 'const acctCap = wins || !scopedCapsReadOnDemand(backend) ? null : capRing(';
-const MA_5H_CAPS = 'if (!cap) parts.push(...caps.map(capDonut));', MA_CAPS = 'const caps = wins ? [] : acctCap ? acctCap.all : readingCaps(u, est);';
-const MA_PILL_CAPS = "...caps.map((c) => [c.label, c.bucket, c.est, 'weekly', c.words])", MA_BASE_PILL_CAPS = "...(u.scopedWeekly || []).map((sc) => [String(sc.name || '?').slice(0, 2), sc, scEst(sc.name), 'weekly'])";
-const MA_BASE_CAPS = "const scEst = (name) => (est?.scopedWeekly || []).find((x) => String(x?.name || '').toLowerCase() === String(name || '').toLowerCase()) || null; if (!wins) for (const sc of (u.scopedWeekly || [])) parts.push(donut(String(sc.name || '?').slice(0, 2), sc, sc.name, scEst(sc.name)));";
-const MA_PILL_WORDS = '${words ? `${words}:` : l} ${isE ?', MA_HOST_WORDS = '${words ? `${words}:` : l} ${pctOf(x)}%';
-const MA_BASE = [['const cap = has5h ? null : acctCap;', 'const cap = null;'], [MA_5H_CAPS, MA_BASE_CAPS], [MA_PILL_CAPS, MA_BASE_PILL_CAPS],
-  [MA_PILL_WORDS, '${l} ${isE ?'], ['if (wEta) etaTitle = `${wWords || wl} ', 'if (wEta) etaTitle = `${wl} '], ['label: words || label, spentPct', 'label, spentPct'], [MA_HOST_WORDS, '${l} ${pctOf(x)}%']];
+const MA_CAPS = 'const caps = wins ? [] : acctCap ? acctCap.all : readingCaps(u, est);', MA_BARE_CAPS = 'const caps = wins ? [] : readingCaps(u, est);';
+const MA_BASE = [['const cap = has5h ? null : acctCap;', 'const cap = null;'], [MA_CAPS, MA_BARE_CAPS]];
 console.log('— THE CONTROL: the base\'s rule restored in a copy draws every 5h-present case byte-identical (the cap\'s words aside)');
 {
   const UB = await patched('src/lib/usage-meter.js', 'base-rule', UM_BASE), MB = await patched('src/lib/manage-agents.js', 'base-rule', MA_BASE);
-  ok('control: the base\'s rule is found in the current source (usage-meter 4 swaps, manage-agents 7)', !!UB && !!MB);
+  ok('control: the base\'s rule is found in the current source (usage-meter 4 swaps, manage-agents 2)', !!UB && !!MB);
   if (UB && MB) {
     const live = meter(UM, FIX.read), base = meter(UB, FIX.read);
     ok('CONTROL 5h PRESENT (+ a Fable reading): the taskbar row + the popup + the phone chip are BYTE-IDENTICAL to the base rule\'s', live.bar === base.bar && live.pop === base.pop && live.chip === base.chip && live.bar.length > 200, `${live.bar.length}/${base.bar.length} · ${live.pop.length}/${base.pop.length}`);
     const n5 = meter(UM, FIX.fetchedFive), n5b = meter(UB, FIX.fetchedFive);
     ok('CONTROL 5h PRESENT + a ⟳ read that named no cap: the taskbar row + the phone chip BYTE-IDENTICAL; the popup IDENTICAL EXCEPT ITS SCOPED NOTE\'S WORDS (the ring\'s «… the last ⟳ (<when>) returned no cap figure — press ⟳ to read again» where the base said «⟳ fetches them on demand»)',
       n5.bar === n5b.bar && n5.chip === n5b.chip && n5.pop !== n5b.pop && n5.pop.replace(W.fetched, W.passive) === n5b.pop, `${n5.pop.length}/${n5b.pop.length}`);
-    // the cap's words back to the base's: a donut's «Fable weekly limit: » ⇒ «Fable: », a pill's ⇒ its two letters
-    const words = (h) => h.replace(/title="(Fable|Opus) weekly limit: /g, 'title="$1: ').replace(/(Fable|Opus) weekly limit:? ?/g, (x, n) => n.slice(0, 2) + (x.endsWith(' ') ? ' ' : ''));
+    // the cap's words back to the base's: «Fable weekly limit: » ⇒ «Fable: », on the ring and on its figure
+    const words = (h) => h.replace(/title="(Fable|Opus) weekly limit: /g, 'title="$1: ');
     const lv = roster(MA, FIX.read).html, bv = roster(MB, FIX.read).html, lm = roster(MA, FIX.multiFive).html, bm = roster(MB, FIX.multiFive).html;
-    ok('CONTROL 5h PRESENT: the roster cell — its THREE donuts (5h, 7d, Fa), the pill, the countdowns — is IDENTICAL to the base rule\'s EXCEPT THE CAP TOOLTIP\'S WORDS («Fable weekly limit: 42% · …» where the base said «Fable: 42% · …», «Fable weekly limit: 42%» where its pill said «Fa 42%»; several caps: each one, the reading\'s order kept)',
-      lv !== bv && words(lv) === bv && (lv.match(/ weekly limit: /g) || []).length === 2 && lm !== bm && words(lm) === bm && roster(MB, FIX.read).donuts.length === 3, `${lv.length}/${bv.length} · ${lm.length}/${bm.length}`);
+    ok('CONTROL 5h PRESENT: the roster cell — its THREE donuts (5h, 7d, Fa), their figures, the countdowns — is IDENTICAL to the base rule\'s EXCEPT THE CAP\'S WORDS («Fable weekly limit: 42% · …» where the base said «Fable: 42% · …», on the ring and on its figure; several caps: each one, the reading\'s order kept)',
+      lv !== bv && words(lv) === bv && (lv.match(/ weekly limit: /g) || []).length === 2 && lm !== bm && words(lm) === bm && roster(MB, FIX.read).donuts.length === 3, `${lv.length}/${bv.length} · ${lm.length}/${bm.length}`);   // stale-pins: kept — what the roster draws by running
     const z = meter(UM, null), zb = meter(UB, null);
     ok('CONTROL NO READING: [5h, 7d] «no data yet» byte-identical to the base rule\'s', z.bar === zb.bar && z.chip === zb.chip);
     const bs = meter(UB, FIX.scoped);
@@ -414,12 +410,12 @@ console.log('— THE CONTROL: the base\'s rule restored in a copy draws every 5h
       return !!a && JSON.stringify(a) === JSON.stringify(b) && !!ra && JSON.stringify(ra) === JSON.stringify(rb);
     })));
     const cw = await codexRoster(MA, CX_WEEK), cwb = await codexRoster(MB, CX_WEEK), c5 = await codexRoster(MA, CX), c5b = await codexRoster(MB, CX);
-    ok('CONTROL CODEX: the real Codex roster (the global login, the named row, the pool row) is BYTE-IDENTICAL to the base rule\'s — for a week-only push and for a 5h + 7d one',
+    ok('CONTROL CODEX: the real Codex roster (its own sign-in, the named row) is BYTE-IDENTICAL to the base rule\'s — for a week-only push and for a 5h + 7d one',
       !cw.err && cw.html.length > 1000 && cw.html === cwb.html && c5.html === c5b.html, `${cw.html.length}/${cwb.html.length} · ${c5.html.length}/${c5b.html.length}`);
     const sp = await codexRoster(MA, CX_SPARK), spb = await codexRoster(MB, CX_SPARK), sw = await codexRoster(MA, CX_SPARK_WEEK), swb = await codexRoster(MB, CX_SPARK_WEEK);
     const rp = repaint(MA, 'codex', 'cxs-a', { _codexAccountUsage: { 'cxs-a': CX_SPARK }, _usageEstimates: {} }), rpb = repaint(MB, 'codex', 'cxs-a', { _codexAccountUsage: { 'cxs-a': CX_SPARK }, _usageEstimates: {} });
-    ok('CONTROL CODEX SPARK: a Codex reading that CARRIES the Spark limit draws the real Codex roster (global, named, pool) and the 8 s repaint BYTE-IDENTICAL to the base rule\'s — its three donuts, the pill, the countdown; week-only (7d + GP) too',
-      !sp.err && sp.html.length > 1000 && sp.html === spb.html && gateOf(/data-bucket="GP" data-blocked="1"/.test(sp.html)) && sw.html === swb.html && !rp.err && rp.html === rpb.html && rp.html.length > 500, `${sp.html.length}/${spb.html.length} · ${sw.html.length}/${swb.html.length} · ${rp.html.length}/${rpb.html.length}`);
+    ok('CONTROL CODEX SPARK: a Codex reading that CARRIES the Spark limit draws the real Codex roster (its own sign-in, the named row) and the 8 s repaint BYTE-IDENTICAL to the base rule\'s — its three donuts, the countdown; week-only (7d + Sp) too',
+      !sp.err && sp.html.length > 1000 && sp.html === spb.html && sp.html.includes('GPT-5.3-Codex-Spark: 97%') && sw.html === swb.html && !rp.err && rp.html === rpb.html && rp.html.length > 500, `${sp.html.length}/${spb.html.length} · ${sw.html.length}/${swb.html.length} · ${rp.html.length}/${rpb.html.length}`);
   }
 }
 
@@ -461,8 +457,8 @@ const SITES = {
     ['const has5h = !!(u.fiveHour', 'the presence test the roster reads'],
     ['const heldRing = !wins && !has5h && heldFiveHourOf(u, now)', '主开发 r8606 (the five-hour hotfix): the held figure\'s EMPTY dashed ring, drawn only where the member has no five-hour figure of its own — no held figure ⇒ the drivers\' [7d, cap] unchanged ⇒ test-roster-badges-chrome ⑤'],
     ['const cap = has5h ? null : acctCap;', 'the roster\'s [7d, cap] ⇒ «roster NO 5h …» legs (with a 5h: acctCap.all ⇒ «ONE SENTENCE PER CAP»)'],
-    ["[...(has5h ? [donut('5h', u.fiveHour", 'the base\'s [5h?, 7d] (+ the caps the reading carries, r5) for a harness whose caps ride its pushes (a Codex week-only push: its 7d alone, r4; a Spark reading: 7d + GP) ⇒ «THE CAP RING IS CLAUDE\'S LIMIT SET» / «A READING\'S OWN CAPS …»'],
-    ["[...(has5h ? [['5h', u.fiveHour", 'the narrow pill\'s bucket list (no 5h figure; its tooltip says the cap ring\'s words) ⇒ «roster: the narrow pill»'],
+    ["[has5h ? donut('5h', u.fiveHour", 'the 5h\'s own place (row B-6631): its ring, the held figure\'s, or empty and saying so, then the 7d and the caps in NO5H_RINGS\' order ⇒ «roster NO 5h: THE 5h\'S OWN PLACE …», «THE CAP RING IS CLAUDE\'S LIMIT SET», «A READING\'S OWN CAPS …»'],
+    ["[...(has5h ? [[u.fiveHour", 'the row\'s own countdown, of the limits that it has ⇒ «THE ROW\'S OWN COUNTDOWN»'],
   ],
 };
 const DRIVERS = {
@@ -494,13 +490,14 @@ console.log('— THE has5h CENSUS over src/lib');
   const r1 = census({ ...TEXTS, 'usage-source.js': TEXTS['usage-source.js'] + '\nconst has5h = !!(x && x.fiveHour);\n' });
   ok('census RED: a has5h in a THIRD file is named by file:line (a twin nobody drives)', r1.unregistered.length === 1 && verdictOf(/^usage-source\.js:\d+: const has5h/.test(r1.unregistered[0])), JSON.stringify(r1.unregistered));
 }
-// ── THE CAP-RING CENSUS: ONE builder — `capRing` is called by the twins (and the host pill), and every other scopedWeekly
+// ── THE CAP-RING CENSUS: ONE builder — `capRing` is called by the twins, and every other scopedWeekly
 // reader in src/lib is a registered NON-ring surface (a second copy of the cap ring would be a new, unregistered reader) ────
 const SCOPED = {
   'usage-source.js': [['const scopedEstOf = (estSel, name) => (estSel?.scopedWeekly', 'a cap\'s estimate (readingCaps, capRing)'], ['return (Array.isArray(reading?.scopedWeekly)', 'readingCaps — THE reading of the caps (the roster for every harness, capRing on top)'], ['const known = (estSel?.scopedWeekly', 'capRing — the not-read ring\'s name']],
   'usage-meter.js': [['for (const sc of rl?.scopedWeekly', 'the popup\'s scoped sections (a bar per cap, not a ring)'], ['const scEst = (estSel?.scopedWeekly', '…their estimate lookup'],
     ['const named = new Set((e.scopedWeekly', 'usage-predict law B4: popupEst merges the ON and the provisional ESTIMATE views (not a ring)'], ['scopedWeekly: [...(e.scopedWeekly', '…the provisional scoped lanes the ON view does not hold'],
     ['const scPop = (estPop?.scopedWeekly', '…the popup\'s own cap estimate (a bar, not a ring)']],
+  'account-lines.js': [['const plain = u && !home && Array.isArray(u.scopedWeekly)', 'row B-6631: the reading as the pool\'s own verdict is asked, without the limits of one family of models (nothing is drawn of it)']],
   'session-lifecycle.js': [['const scoped = (u.scopedWeekly', 'the billing switcher\'s text segments (not a ring)'], ['const e = (est?.scopedWeekly', '…their estimate lookup']],
 };
 const scopedCensus = censusOf('scopedWeekly', SCOPED);
@@ -508,11 +505,11 @@ console.log('— THE CAP-RING CENSUS over src/lib (ONE builder, never a second c
 {
   const c = scopedCensus(TEXTS);
   ok(`cap census: every scopedWeekly reader in src/lib is registered (${c.sites.length} lines) and none is dead`, !c.unregistered.length && !c.dead.length && c.sites.length >= 7, JSON.stringify([c.unregistered, c.dead]));
-  ok('cap census: the roster reads no scopedWeekly itself — every cap it draws (the ring, a 5h row\'s donuts, the narrow pill, the host pill) comes from capRing or, for a harness whose caps ride its pushes, readingCaps', !/\bscopedWeekly\b/.test(code(TEXTS['manage-agents.js'])));
+  ok('cap census: the roster reads no scopedWeekly itself — every cap it draws (the ring, a 5h row\'s donuts) comes from capRing or, for a harness whose caps ride its pushes, readingCaps', !/\bscopedWeekly\b/.test(code(TEXTS['manage-agents.js'])));
   const rc = Object.entries(TEXTS).filter(([, src]) => src.includes('readingCaps(')).flatMap(([f, src]) => (code(src).match(/(?<!function )\breadingCaps\(/g) || []).map(() => f)).sort().join();
-  ok('cap census: readingCaps(…) — a reading\'s own caps — is called by capRing and the roster renderer alone (usage-source ×1, manage-agents ×1)', rc === 'manage-agents.js,usage-source.js', rc);
+  ok('cap census: readingCaps(…) — a reading\'s own caps — is called by capRing, the roster renderer and the subscriptions\' lines (usage-source ×1, manage-agents ×1, account-lines ×1: a line, not a ring, row B-6631)', rc === 'account-lines.js,manage-agents.js,usage-source.js', rc);
   const calls = Object.entries(TEXTS).flatMap(([f, src]) => (src.match(/\bcapRing\(quotaModel,/g) || []).map(() => f)).sort().join();
-  ok('cap census: capRing(quotaModel, …) is called by the two twins and the machine row\'s host pill (manage-agents ×2, usage-meter ×1) — never a second builder', calls === 'manage-agents.js,manage-agents.js,usage-meter.js', calls);
+  ok('cap census: capRing(quotaModel, …) is called by the two twins (manage-agents ×1, usage-meter ×1) — never a second builder', calls === 'manage-agents.js,usage-meter.js', calls);
   const r2 = scopedCensus({ ...TEXTS, 'usage-meter.js': TEXTS['usage-meter.js'] + '\nconst fable = (rl?.scopedWeekly || [])[0];\n' });
   ok('cap census RED: a second copy of the cap ring (a new scopedWeekly reader in a twin) is named by file:line', r2.unregistered.length === 1 && verdictOf(/^usage-meter\.js:\d+: const fable/.test(r2.unregistered[0])), JSON.stringify(r2.unregistered));
 }
@@ -536,13 +533,14 @@ console.log('— mutants (each reds its own leg by name)');
   const muts = [
     ['src/lib/usage-meter.js', 'um-r1-slash', 'r1\'s slashed 5h ring back beside the 7d', [[UM_ROW, `rows.push(ring ? ringRow('claude', [capPie({ state: 'none', label: '5h', tip: '5h: no 5-hour limit on this account' }), ring['7d']]) : renderRow('claude', '5h', pct5h, '7d', pct7d, noData, [p5, p7], [v5, v7]));`]], meterLegs, 'taskbar NO 5h + a scoped reading: TWO rings [7d, Fa]'],
     ['src/lib/usage-meter.js', 'um-cap-dropped', 'the cap ring dropped (one ring)', [['ringRow(\'claude\', NO5H_RINGS.map((k) => ring[k]))', 'ringRow(\'claude\', [ring[\'7d\']])']], meterLegs, 'taskbar NO 5h + a scoped reading: TWO rings [7d, Fa]'],
-    ['src/lib/manage-agents.js', 'ma-third-donut', 'the roster keeping a third donut beside an empty 5h', [[MA_PARTS, ": ring ? [capDonut({ state: 'unread', label: '5h', tip: '5h: no data yet' }), ...NO5H_RINGS.flatMap((k) => ring[k])] : [...(has5h ? [donut('5h', u.fiveHour, null, est?.fiveHour)] : []), donut('7d'"]], rosterLegs, 'roster NO 5h + a scoped reading: TWO donuts [7d, Fa]'],
-    ['src/lib/manage-agents.js', 'ma-week-alone', 'the base\'s week-alone roster when no cap is read', [['const ring = cap && {', 'const ring = cap && cap.state === \'read\' && {']], rosterLegs, 'roster NO 5h + no scoped reading: [7d, cap]'],
-    ['src/lib/manage-agents.js', 'ma-5h-bare-tip', 'the 5h row\'s cap donut back in the base\'s bare words', [[MA_5H_CAPS, MA_BASE_CAPS.replace('if (!wins)', 'if (!wins && !cap)')]], rosterLegs, 'ONE SENTENCE PER CAP: the roster'],
-    ['src/lib/manage-agents.js', 'ma-5h-lead-first', 'the 5h row\'s caps reordered worst-first (never the base\'s order)', [['parts.push(...caps.map(capDonut))', 'parts.push(...(acctCap ? [acctCap, ...acctCap.rest] : caps).map(capDonut))']], rosterLegs, 'roster WITH a 5h window'],
+    ['src/lib/manage-agents.js', 'ma-third-donut', 'the roster drawing a 5h ring nobody measured in the empty place', [[MA_GAP, MA_GAP + "capDonut({ state: 'unread', label: '5h', tip: '5h: no data yet' }) || "]], rosterLegs, 'roster NO 5h + a scoped reading: TWO donuts [7d, Fa]'],
+    ['src/lib/manage-agents.js', 'ma-gap-silent', 'the empty place claiming that the account has no such limit where nobody read one', [["${escHtml(u.fiveHourAbsent ? t('this account has no 5-hour limit') : t('no 5-hour limit was read'))}\" aria-label=\"${escHtml(u.fiveHourAbsent ? t('this account has no 5-hour limit') : t('no 5-hour limit was read'))}", "${escHtml(t('this account has no 5-hour limit'))}\" aria-label=\"${escHtml(t('this account has no 5-hour limit'))}"]], rosterLegs, 'roster NO 5h: THE 5h\'S OWN PLACE IS EMPTY AND SAYS WHY'],
+    ['src/lib/manage-agents.js', 'ma-week-alone', 'the base\'s week-alone roster when no cap is read', [['(cap ? [cap, ...cap.rest] : caps).map(capDonut)', '(cap && cap.state === \'read\' ? [cap, ...cap.rest] : caps).map(capDonut)']], rosterLegs, 'roster NO 5h + no scoped reading: [7d, cap]'],
+    ['src/lib/manage-agents.js', 'ma-5h-bare-tip', 'the 5h row\'s cap donut back in the base\'s bare words', [[MA_CAPS, MA_BARE_CAPS]], rosterLegs, 'ONE SENTENCE PER CAP: the roster'],
+    ['src/lib/manage-agents.js', 'ma-5h-lead-first', 'the 5h row\'s caps reordered worst-first (never the base\'s order)', [[MA_CAPS, 'const caps = wins ? [] : acctCap ? [acctCap, ...acctCap.rest] : readingCaps(u, est);']], rosterLegs, 'roster WITH a 5h window'],
     ['src/lib/usage-meter.js', 'um-popup-passive', 'the popup still saying «⟳ fetches them on demand» after a ⟳ read named no cap', [[UM_NOTE, '${odOff']], meterLegs, 'THE POPUP SAYS THE RING\'S SENTENCE'],
-    ['src/lib/manage-agents.js', 'ma-pill-two-letters', 'the narrow pill naming a read cap by two letters («Fa 42%»)', [[MA_PILL_WORDS, '${l} ${isE ?']], rosterLegs, 'ONE SENTENCE PER CAP — THE PILLS TOO'],
-    ['src/lib/manage-agents.js', 'ma-host-two-letters', 'the host pill naming a read cap by two letters', [[MA_HOST_WORDS, '${l} ${pctOf(x)}%']], rosterLegs, 'ONE SENTENCE PER CAP — THE PILLS TOO'],
+    ['src/lib/manage-agents.js', 'ma-fig-two-letters', 'the figure beside a cap\'s ring naming it by two letters («Fa 42%»)', [['<span class="acct-donut-fig" title="${words}">', '<span class="acct-donut-fig" title="${escHtml(label)} ${fig}">']], rosterLegs, 'ONE SENTENCE PER CAP — THE FIGURE TOO'],
+    ['src/lib/manage-agents.js', 'ma-next-no-caps', 'the row\'s countdown that knows no cap', [["[u.sevenDay, est?.sevenDay, 'weekly'], ...caps.map((c) => [c.bucket, c.est, 'weekly'])]", "[u.sevenDay, est?.sevenDay, 'weekly']]"]], rosterLegs, 'THE ROW\'S OWN COUNTDOWN'],
   ];
   for (const [rel, tag, what, swaps, legsOf, needle] of muts) {
     const Mod = await patched(rel, tag, swaps);
@@ -555,7 +553,7 @@ console.log('— mutants (each reds its own leg by name)');
     ['ma-repaint-no-backend', 'the 8 s repaint dropping the snapshot\'s harness', [['probeNoteOfCell(cell.dataset), snap.backend);', 'probeNoteOfCell(cell.dataset));']], 'THE 8 s REPAINT KEEPS EACH LIMIT SET'],
     ['ma-codex-row-unnamed', 'the Codex roster\'s rows not naming their harness', [["const usageHtml = (u) => this._acctUsageHtml(u, null, null, 'codex');", 'const usageHtml = (u) => this._acctUsageHtml(u);']], 'THE CAP RING IS CLAUDE\'S LIMIT SET'],
     // u1: r4's gate (the caps row skipping EVERY cap — Spark gone from the Codex roster) and the Codex caps in capRing's words
-    ['ma-skip-every-cap', 'r4\'s gate: a harness whose caps ride its pushes draws none of them (the Spark donut, pill bucket and countdown gone)', [[MA_CAPS, 'const caps = acctCap ? acctCap.all : [];']], ['A READING\'S OWN CAPS ARE DRAWN FOR EVERY HARNESS', 'THE 8 s REPAINT KEEPS A READING\'S OWN CAPS', 'THE ROSTER AND THE CODEX POPUP NAME THE SAME CAP']],
+    ['ma-skip-every-cap', 'r4\'s gate: a harness whose caps ride its pushes draws none of them (the Spark donut and its part in the countdown gone)', [[MA_CAPS, 'const caps = acctCap ? acctCap.all : [];']], ['A READING\'S OWN CAPS ARE DRAWN FOR EVERY HARNESS', 'THE 8 s REPAINT KEEPS A READING\'S OWN CAPS', 'THE ROSTER AND THE CODEX POPUP NAME THE SAME CAP']],
     ['ma-codex-caps-in-capring-words', 'a Codex cap drawn in capRing\'s words (never the base\'s)', [[MA_CAPS, 'const caps = wins ? [] : acctCap ? acctCap.all : capRing(quotaModel, u, est, now, { pair: estDisplayPair, t }).all;']], 'A READING\'S OWN CAPS ARE DRAWN FOR EVERY HARNESS'],
   ];
   for (const [tag, what, swaps, needles] of cxMuts) {
@@ -565,7 +563,7 @@ console.log('— mutants (each reds its own leg by name)');
     for (const needle of [needles].flat()) red(`${tag} (${what})`, legs, needle);
   }
   // the twins disagreeing on the order: the roster hard-codes its own
-  const MO = await patched('src/lib/manage-agents.js', 'ma-own-order', [['ring ? NO5H_RINGS.flatMap((k) => ring[k])', "ring ? ['cap', '7d'].flatMap((k) => ring[k])"]]);
+  const MO = await patched('src/lib/manage-agents.js', 'ma-own-order', [[MA_ORDER, "...['cap', '7d'].flatMap((k) =>"]]);
   if (MO) red('ma-own-order (the taskbar and the roster disagreeing on the order)', twinLegs(UM, MO), 'THE TWINS AGREE ON THE ORDER'); else ok('mutant ma-own-order: the patched line exists', false);
   // the cap's «no data yet» drawn as read (0 %): capRing hands the twins a read ring with nothing read
   const U0 = await viaSource('us-unread-as-read', [["return { state: 'unread', label:", "return { state: 'read', pct: 0, pair: { darkPct: 0, estPct: null, rolled: false }, view: { reading: {}, unconfirmed: false }, bucket: {}, tipName: 'cap', label:"]]);

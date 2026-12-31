@@ -27,6 +27,7 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gitEnvFrom } from './git-env.mjs';
+import { installPageDom, rowSigns } from './lib/page-dom.mjs';
 
 const require = createRequire(import.meta.url);
 const { waitEverySave } = require('./lib/accounts-landed.cjs');   // B-574d unit 1 (a): accounts.json is the store writer's — each save waited for (the suite's thread)
@@ -614,11 +615,11 @@ console.log('§5 the roster words');
   ok(zh[HINT] === '这枚 token 看起来属于 {other}——确认或改绑' && zh[UNV] === '身份未验证', 'zh says the fix brief\'s words: 这枚 token 看起来属于 <row>——确认或改绑 · 身份未验证', [zh[HINT], zh[UNV]]);
   const KS = [DOOR, HINT, UNV, 'Its usage matches {other}.', 'Re-bind to', 'Re-bind', 'Re-bind failed', 'Token moved to {name}', 'No other subscription row can take it — add the account it belongs to first, or re-mint it below.',
     'This token’s usage window differs from the one confirmed for {name} — not saved. Remove {name}’s token first to confirm another account.',
-    'Its first usage reading carried another account’s weekly window, so it bills that account, not this one. Conversations already running on it continue; pools place nothing new on it. Fix it in «Long-lived token (active)…».',
+    'Its first usage reading carried another account’s weekly window, so it bills that account, not this one. Conversations already running on it continue; pools place nothing new on it. Fix it in «Use on every machine (long-lived token)…».',
     'Its usage window moved away from the one this token was confirmed with — confirm or re-bind it',
-    'This row has no usage window of its own, and the token’s first reading carried {other}’s weekly window. Two accounts can share a reset hour by chance, so nothing was marked and pools keep using it. Answer in «Long-lived token (active)…».',
-    'The account’s usage window moved by this token’s own readings, so the move cannot vouch for the token. Nothing was marked and pools keep using it. Answer in «Long-lived token (active)…».',
-    'No usage reading has checked this long-lived token against the account since it was saved over a day ago. Re-bind it, or re-mint it while signed in as this account, in «Long-lived token (active)…».',
+    'This row has no usage window of its own, and the token’s first reading carried {other}’s weekly window. Two accounts can share a reset hour by chance, so nothing was marked and pools keep using it. Answer in «Use on every machine (long-lived token)…».',
+    'The account’s usage window moved by this token’s own readings, so the move cannot vouch for the token. Nothing was marked and pools keep using it. Answer in «Use on every machine (long-lived token)…».',
+    'No usage reading has checked this long-lived token against the account since it was saved over a day ago. Re-bind it, or re-mint it while signed in as this account, in «Use on every machine (long-lived token)…».',
     // B-8703 unit 2's read: inside the token's own dialog the sentence names the dialog's own controls, never the menu that opened it
     'No usage reading has checked this long-lived token against the account since it was saved over a day ago. Re-bind it with «Re-bind», or re-mint it in this dialog while signed in as this account.',
     'No usage reading has checked this long-lived token against the account since it was saved over a day ago. Re-mint it in this dialog while signed in as this account.',
@@ -627,7 +628,7 @@ console.log('§5 the roster words');
     'This conversation’s token road is unknown — it takes no part in the identity check',
     'A conversation restored after a restart from a record older than this version cannot say whether it runs on this long-lived token or on the sign-in, so its usage readings never judge the token. Its next start (a resume or a new conversation) records the road.',
     'Identity unverified — the usage window can no longer say whose this token is: confirm or re-bind it',
-    'This row’s usage window was last written by a step that could not tell this account’s sign-in from its long-lived token, so nothing proves whose the token is. Nothing was marked and pools keep using it. Answer in «Long-lived token (active)…».',
+    'This row’s usage window was last written by a step that could not tell this account’s sign-in from its long-lived token, so nothing proves whose the token is. Nothing was marked and pools keep using it. Answer in «Use on every machine (long-lived token)…».',
     // B-8703 (主开发 r4450): the four For-you items' words (no account named, no road: the item's door opens the place)
     'A long-lived token belongs to another account and bills that account — re-mint it or re-bind it', 'A long-lived token is unverified: its usage window can no longer say whose it is — confirm or re-bind it',
     'A long-lived token looks like another account’s — confirm whose it is, or re-bind it', 'An account’s usage window moved away from the one its long-lived token was confirmed with — confirm the token is still its own, or re-bind it',
@@ -644,7 +645,7 @@ console.log('§5 the roster words');
   const namedIn = (text) => [...text.matchAll(/t\('([^']*«([^»]*…)»[^']*)'/g)].map((m) => ({ s: m[1], item: m[2] }));
   const named = namedIn(MAS), missing = named.filter((n) => !MAS.includes(`t('${n.item}')`)).map((n) => n.item);
   const apartL = named.filter((n) => ![zh, ja].every((D) => typeof D[n.s] === 'string' && typeof D[n.item] === 'string' && D[n.s].includes(`「${D[n.item]}」`))).map((n) => n.s);
-  ok(named.length >= 10 && missing.length === 0 && apartL.length === 0, `every menu item a Manage Agents sentence names exists under those words (${[...new Set(named.map((n) => n.item))].join(' · ')}; ${named.length} sentences), and its zh / ja values quote the item's own words`, { missing, apart: apartL });
+  ok(named.length >= 9 && missing.length === 0 && apartL.length === 0, `every menu item a Manage Agents sentence names exists under those words (${[...new Set(named.map((n) => n.item))].join(' · ')}; ${named.length} sentences), and its zh / ja values quote the item's own words`, { missing, apart: apartL });
   const ghost = namedIn(MAS + "\nt('Re-mint it in «Token settings…».')").filter((n) => !MAS.includes(`t('${n.item}')`)).map((n) => n.item);
   ok(ghost.length === 1 && ghost[0] === 'Token settings…', 'CONTROL: a sentence naming a menu item the file does not hold («Token settings…») is named', ghost);
   let MA = null, why = null;
@@ -665,7 +666,7 @@ console.log('§5 the roster words');
     const rowOf = (x) => ({ type: 'subscription', oat: true, oatDaysLeft: 300, ...x });
     const tag = MA.oatTagHtml(rowOf({ oatIdentity: 'mismatch', oatIdentityOther: 'Work <b>Max</b>' }));
     ok(tag.includes(DOOR) && /color:var\(--red/.test(tag) && /acct-oat-foreign/.test(tag) && /Work &lt;b&gt;Max&lt;\/b&gt;/.test(tag) && !/<b>Max/.test(tag), 'a foreign token\'s row says it in the owner\'s words with the door, red, the matched row named (escaped)', tag);
-    ok(/«Long-lived token \(active\)…»/.test(tag) && !/⋯ →/.test(tag), '…its tooltip names the row menu\'s own item, the door («Long-lived token (active)…»; B-8703: no «⋯ →» path)');
+    ok(/«Use on every machine \(long-lived token\)…»/.test(tag) && !/⋯ →/.test(tag), '…its tooltip names the row menu\'s own item, the door («Use on every machine (long-lived token)…»; B-8703: no «⋯ →» path)');
     const hint = MA.oatTagHtml(rowOf({ oatIdentity: 'hint', oatIdentityOther: 'Held <i>x</i>' }));
     ok(/acct-oat-ask/.test(hint) && /This long-lived token looks like Held &lt;i&gt;x&lt;\/i&gt;’s — confirm or re-bind it/.test(hint) && /color:var\(--warn-text\)/.test(hint) && !/--red/.test(hint) && /nothing was marked/.test(hint), 'F4: a hint\'s row says it in amber (no red — nothing is marked), naming the row (escaped), its tooltip says why', hint);
     const anc = MA.oatTagHtml(rowOf({ oatIdentity: 'anchor' }));
@@ -685,11 +686,12 @@ console.log('§5 the roster words');
     const roadRow = MA.oatTagHtml(rowOf({ oatIdentity: 'unknown-road' }));
     ok(/acct-oat-unknown-road/.test(roadRow) && /This conversation’s token road is unknown — it takes no part in the identity check/.test(roadRow) && /records the road/.test(roadRow) && MA.oatUnknownRoad(rowOf({ oatIdentity: 'unknown-road' })) && !MA.oatIdentityAsk(rowOf({ oatIdentity: 'unknown-road' })),
       'fix r3 F-R1: a token read only by a conversation whose road is unknown says so on its row (its next start records the road) — no ask, no answer door', roadRow);
-    const ex = MA.acctExtrasHtml({ login: '', oat: tag, oatWarn: true });
-    ok(/^<span class="acct-key-extra"> <span class="acct-blocked-hint acct-oat-foreign"/.test(ex), 'it rides the row\'s HARD extras bucket (beside the login chip, never folded with the soft tags)', ex.slice(0, 120));
+    const dom = installPageDom(), PC = await import(path.join(REPO, 'src/lib/program-cards.js'));   // (row B-6631: a row's words stand behind signs; the REAL template and the REAL signs)
+    try { const its = rowSigns(PC, { a: { oat: true, oatDaysLeft: 200 }, note: 'a long note of the person', words: '<span class="acct-credits-slot"><span class="credits-chip" data-credits="inUse"></span></span><span data-oat="1" style="color:var(--red)">' + tag + '</span>' }), none = rowSigns(PC, { a: { oat: true, oatDaysLeft: 200 }, note: 'a long note of the person' });
+      ok(its[0]?.f === 'token' && its[0].tone === 'bad' && /another account/.test(its[0].tip) && its.el.querySelector('.acct-note')?.textContent.trim() === 'a long note of the person' && none.length === 0, 'it is a red sign of the row, before the one for money, and the person\'s note has a line of its own: nothing can push it out of sight', JSON.stringify([its, none])); } finally { dom.restore(); }
   }
   const ma = read('src/lib/manage-agents.js');
-  ok(/oatWarn: !!oatTag && \(a\.oatDaysLeft <= 30 \|\| oatForeign\(a\) \|\| oatIdentityAsk\(a\)\)/.test(ma), 'WIRING: the roster render puts a foreign token AND an open ask in the hard bucket (unverified stays soft)');
+  ok(/const oatWarns = isSub && !!a\.oat && \(oatExpiredBy\(a\) \|\| oatForeign\(a\) \|\| oatIdentityAsk\(a\) \|\| oatUnverified\(a\) \|\| a\.oatDaysLeft <= 30\), oatTag = oatWarns \? `<span data-oat="1"\$\{oatExpiredBy\(a\) \|\| oatForeign\(a\) \? ' style="color:var\(--red\)"' : ''\}>/.test(ma), 'WIRING: the row says a foreign token AND an open ask (its sign stands at every width; a foreign one is red), and an unverified token too');
   ok(/body\.querySelector\('#oat-rebind'\)/.test(ma) && /`\/api\/accounts\/\$\{enc\}\/oat\/rebind`, \{ method: 'POST'/.test(ma) && /id="oat-rebind-pick"/.test(ma) && /mint\.reason === 'anchor_mismatch'/.test(ma), 'WIRING: the token dialog\'s re-bind door posts /oat/rebind with the picked row; the mint\'s anchor_mismatch has its words');
   ok(/const rebindTo = \(oatForeign\(a\) \|\| oatIdentityAsk\(a\) \|\| oatUnverified\(a\)\) \?/.test(ma) && /id="oat-mine"/.test(ma) && /id="oat-not-mine"/.test(ma) && /`\/api\/accounts\/\$\{enc\}\/oat\/identity`, \{ method: 'POST'[^\n]*JSON\.stringify\(\{ answer \}\)/.test(ma),
     'WIRING: an ask / an unverified token gets the re-bind picker; an ask gets the owner\'s two answers (mine / not mine), posted to /oat/identity');

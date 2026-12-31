@@ -75,10 +75,11 @@ export function installSessionLifecycle(App, ctx = {}) {
   Object.assign(App.prototype, {
   // management. Optional initialCommand is typed for the user once the shell
   // is up (e.g. the in-product "Log in to Claude" helper).
-  openShellTerminal(cwd, { initialCommand, hostId, purpose } = {}) {
+  // `name`: what the window is called; without one, the first word of the command.
+  openShellTerminal(cwd, { initialCommand, hostId, purpose, name = '' } = {}) {
     this.createSession({
       backend: 'shell', mode: 'terminal', cwd: cwd || undefined, hostId,
-      name: initialCommand ? initialCommand.split(' ')[0] : 'Terminal',
+      name: initialCommand ? initialCommand.split(' ')[0] : 'Terminal', ...(name ? { name } : {}),
       model: null, permission: null, effort: null, extraArgs: '',
       initialCommand, purpose,
     });
@@ -86,7 +87,7 @@ export function installSessionLifecycle(App, ctx = {}) {
   /** A terminal a SIGN-IN opens (lane door-day-one-landing — the naive-user studies: the login terminal and the claude it ran
    *  showed as two ACTIVE sessions the person never made): the server marks it (`purpose: 'sign-in'`), the sidebar lists no
    *  row for it and the claude it runs is no discovered row. It is still a window the person sees and closes. */
-  openSignInTerminal(cwd, opts = {}) { this.openShellTerminal(cwd, { ...opts, purpose: SIGN_IN }); },
+  openSignInTerminal(cwd, opts = {}) { this._agentsYield?.(true); this.openShellTerminal(cwd, { ...opts, purpose: SIGN_IN }); },
 
   /** "Open terminal in this session" (S9 remainder piece (c), B-eac2): a shell
    *  the OpenCode SERVE owns, in the conversation's own directory, opened as a
@@ -2700,10 +2701,10 @@ export function installSessionLifecycle(App, ctx = {}) {
       if (block && verdictsCold) block += ' ' + t('(unconfirmed — {host} hasn’t answered the availability check yet)', { host: rHostName });
       // lane ui-controls-and-bugs (the walk: two accounts greyed, no reason): the why ON the row, and the door where sign-in lives
       // B-8703 unit 2 (主开发 r700): an account whose long-lived token EXPIRED — the door on this line is that account's own
-      // «Long-lived token (expired)…» dialog (the door wears the Manage Agents row menu's own item for it), never a path to it; every
+      // «Use on every machine (long-lived token, expired)…» dialog (the door wears the Manage Agents row menu's own item for it), never a path to it; every
       // other block keeps «Manage agents…»
       const oatDead = !!block && block.startsWith(t('“{name}”’s long-lived token has expired — re-mint it', { name: a.name }));
-      if (block && !cur) { items.push({ label: a.name + suffix, off: block, offDoor: oatDead ? { label: t('Long-lived token (expired)…'), action: () => this._oatDialog?.(a.id, a) } : { label: t('Manage agents…'), action: () => this._showAgentsDialog?.({ opener: 'billing' }) } }); continue; }
+      if (block && !cur) { items.push({ label: a.name + suffix, off: block, offDoor: oatDead ? { label: t('Use on every machine (long-lived token, expired)…'), action: () => this._oatDialog?.(a.id, a) } : { label: t('Manage agents…'), action: () => this._showAgentsDialog?.({ opener: 'billing' }) } }); continue; }
       // LINKED pick sends the REAL account id (2.241.0): the server's
       // email-linked rescue (ws-handler create, 2.240.2) maps it onto the
       // host's own login — zero creds ship — while session._accountId keeps

@@ -93,10 +93,10 @@ function create({ sessions = () => new Map(), versionOf = (id, p, o) => require(
   }
   const seenOver = new WeakSet();   // the terminals whose end was followed by a look of the shell
   const over = new WeakSet();   // those whose install was once seen to be over
-  /** of each program that a person installs here right now → { at: when it was begun, runs: does its command still run (null: not known), each: the same of every terminal of it, by its id } */
+  /** of each program that a person installs here right now, one of these rows or any other of the hub's (Claude Code, Codex, …: its terminal carries the same mark) → { at: when it was begun, runs: does its command still run (null: not known), each: the same of every terminal of it, by its id } */
   async function installs() {
     const all = [], out = {};
-    for (const [sid, s] of sessions()) { const id = s && !s.host && !s.isTmuxView ? installOf(s._purpose) : null; if (id && table[id]) all.push([id, sid, s]); }
+    for (const [sid, s] of sessions()) { const id = s && !s.host && !s.isTmuxView ? installOf(s._purpose) : null; if (id) all.push([id, sid, s]); }
     if (all.some(([, , s]) => !(Number(s._childPid) > 1) && now() - (Number(s.createdAt) || 0) >= YOUNG_MS)) await bounded(pids);
     for (const [id, sid, s] of all) {
       const at = Number(s.createdAt) || 0, pid = Number(s._childPid);

@@ -3616,7 +3616,7 @@ class ChatRenderers {
     // 主开发 r13471 B2: the help line follows the title's machine (this machine, or the paired machine by its name), said again when
     // the page's machine names load
     const helpFor = (machine) => (hostId ? t('Update the CLI on {machine}, or choose a model this sign-in lists.', { machine }) : t('Update the CLI on this machine, or choose a model this sign-in lists.'));
-    const updTitleFor = (machine) => (hostId ? t('Opens {machine} in Manage agents › Machines — its CLI’s Update door is on its card', { machine }) : t('Opens Manage agents — this machine’s CLI and its Update door are there'));
+    const updTitleFor = (machine) => (hostId ? t('Opens Manage agents for {machine}: its CLI and the update of it are there', { machine }) : t('Opens Manage agents — this machine’s CLI and its Update door are there'));
     const said = sayFor(machineOf());
     el.innerHTML = `<div class="chat-system chat-model-refused">`
       + `<div class="chat-refused-title">${escHtml(said)}</div>`

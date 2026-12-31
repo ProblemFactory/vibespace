@@ -12,7 +12,7 @@
  *   • THE STRIP'S TOGGLE (micStep — the verdict table): muted until pressed; a press asks the browser (its own prompt) and puts
  *     the track on the stream's audio m-line (replaceTrack — no renegotiation); live = the red dot; it stops with the window, a
  *     lock (the page hidden), a press, the stream's end or the track's own end; a RESTORED window never re-opens it by itself
- *   • THE WORDS the strip and the Machines card say (micRoadWords) — English keys the page passes through t()
+ *   • THE WORDS the strip and the machine's window say (micRoadWords) — English keys the page passes through t()
  *   • THE HELPERS: the build plans (Windows: the in-box C# 5 compiler, the window helper's way; Mac: swiftc for the helper,
  *     clang for the plug-in — the screen helper's way, a SEPARATE binary: the screen helper's version, identity and its
  *     Screen Recording grant never change) and how each is spawned (every name rides the env, never argv)

@@ -5,7 +5,7 @@
  * CVE-2026-105483 + CVE-2026-106069 TLS hostname-check bypasses; fixed in 22.23.4 / 24.22.1 / 26.12.1). A paired
  * machine's agent runs the node its installer PROVISIONED (<root>/node — the installer's pin) or FOUND (a system node
  * ≥ 18); its hello-ack always said `nodeVersion`, and the hub kept none of it. PURE (imports only the PURE floor table; the hub judges,
- * the Machines card says it):
+ * its row in Remote says it):
  *   NODE_FLOORS     THE FACT TABLE — per supported major line, the first release carrying every fix of the advisory
  *                   that set it (ADVISORIES names it): src/runtime-floor.js's, re-exported (lane runtime-floor). A future
  *                   advisory lands THERE (the rows it moves + its entry), never in a vendor call.

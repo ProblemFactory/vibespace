@@ -460,6 +460,7 @@ console.log('\n⑨ backend shape detection is by FIELDS, never by key name');
       ['src/server/oat-identity.js', ['migrated', 'the identity post-check\'s orchestrator (lane oat-identity-fix) carries WEEKLY windows the PURE oat-identity-model took through reading-lag windowOf (empty windows skipped) into the check record / the anchor — it reads no usage bucket']],
       ['src/server/usage-answer.js', ['migrated', 'the judge of a usage answer (主开发 r18190): compares two tellings of one reading figure by figure, asks whose it is through reading-lag windowOf / compareWindows (empty windows skipped), and writes an old one through the one path, each window with its own time']],
       ['src/server/oat-mint.js', ['migrated', 'the token mint\'s second look (oat-verify F1) reads the /usage panel only through reading-lag windowOf / compareWindows, which skip empty windows']],
+      ['src/lib/account-lines.js', ['migrated', 'row B-6631: each limit goes through usage-source bucketView and windowNotStarted before it is said: an empty window says «starts on first use», one that was not read says so, never 0 %']],
       ['src/lib/usage-meter.js', ['migrated', 'renders every limit, and an empty window says "starts on first use" instead of a reset']],
       ['src/rate-limit-capture.js', ['migrated', 'produces the bucket, writes through the one path']],
       ['src/usage-routes.js', ['migrated', 'every writer goes through the write path; the codex summariser accumulates PER limitId']],
@@ -2829,15 +2830,12 @@ console.log('\n㉑ a plan WITHOUT a 5-hour window (lane no-5h-window)');
   const MA = fs.readFileSync(path.join(ROOT, 'src/lib/manage-agents.js'), 'utf8');
   // (r4/r5: only a harness whose not-read cap only the ⟳ read can answer — the caps row, `scopedCapsReadOnDemand` — runs
   // capRing; any other reading without a 5h window keeps .367's week (+ the caps it carries, as the base drew them — a Codex
-  // Spark limit): the `[...(has5h ? …` form below is it)
-  ok(gateOf(/const acctCap = wins \|\| !scopedCapsReadOnDemand\(backend\) \? null : capRing\(quotaModel, u, est, now,/.test(MA)) && gateOf(/const cap = has5h \? null : acctCap;/.test(MA)) && gateOf(/: ring \? NO5H_RINGS\.flatMap\(\(k\) => ring\[k\]\) : \[\.\.\.\(has5h \? \[donut\('5h', u\.fiveHour, null, est\?\.fiveHour\)\] : \[\]\), donut\('7d'/.test(MA)) && gateOf(/\[\.\.\.\(has5h \? \[\['5h', u\.fiveHour, est\?\.fiveHour, 'fiveHour'\]\] : \[\]\), \['7d',/.test(MA)) && (MA.match(/hostOwnReading\(/g) || []).length === 6,
-    '㉑6c the roster draws a reading without a 5h window as 7d + the cap ring (no 0 % 5h donut — lane usage-two-rings moved this from «the week alone»), no 5h figure in the narrow pill, and a weekly-only machine login is a reading (5 gates + the helper)');
-  ok(gateOf(/creditsSlotHtml\(hostOwnReading\(this\._hostOwnUsage\?\.\[selectedHost\]\)\)/.test(MA)) && !/_hostOwnUsage\?\.\[[^\]]+\]\?\.fiveHour \?/.test(MA),
-    '㉑3g the FIFTH machine-login gate (the credits-slot chip on the same row) reads hostOwnReading too — no gate asks `fiveHour` alone');
-  const zh = fs.readFileSync(path.join(ROOT, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(ROOT, 'src/lib/i18n-ja.js'), 'utf8');
-  ok(gateOf(zh.includes('"5-hour limit lifted ({when})": "5 小时限额已取消（{when}）"')) && verdictOf(ja.includes('"5-hour limit lifted ({when})": "5 時間制限は解除されました（{when}）"')),
-    '㉑6d «5 小时限额已取消（<time>）» — zh + ja');
-
+  // Spark limit). Since row B-6631 each limit has ITS PLACE in the row, 5h then 7d then the models' own, one under the other
+  // down a card: where a plan has no 5h window that place is EMPTY and says so (`acct-donut-gap`), never a 0 % ring
+  ok(gateOf(/const acctCap = wins \|\| !scopedCapsReadOnDemand\(backend\) \? null : capRing\(quotaModel, u, est, now,/.test(MA)) && gateOf(/const cap = has5h \? null : acctCap;/.test(MA)) && gateOf(/: \[has5h \? donut\('5h', u\.fiveHour, null, est\?\.fiveHour\) : heldRing \|\| `<span class="acct-donut-col acct-donut-gap" data-w="5h"[^\n]*, \.\.\.NO5H_RINGS\.flatMap\(\(k\) => \(k === '7d' \? donut\('7d', u\.sevenDay, null, est\?\.sevenDay\) : \(cap \? \[cap, \.\.\.cap\.rest\] : caps\)\.map\(capDonut\)\)\)\];/.test(MA)) && gateOf(/\[\.\.\.\(has5h \? \[\[u\.fiveHour, est\?\.fiveHour, 'fiveHour'\]\] : \[\]\), \[u\.sevenDay,/.test(MA)) && (MA.match(/hostOwnReading\(/g) || []).length === 4,
+    '㉑6c the roster draws a reading without a 5h window as an empty place that says so + 7d + the cap ring (no 0 % 5h donut), no 5h figure in the row\'s own countdown, and a weekly-only machine login is a reading (4 gates + the helper)');
+  ok(gateOf(/snap = o\.src \? rosterUsageSnapshot\(\{ usageSrc: o\.src, usageKey: o\.srcKey \}, maps\) : null, u = snap && snap\.u,/.test(MA)) && gateOf(/else if \(src === 'host-own'\) \{ const h = m\.hostOwn\?\.\[key\]; u = hostOwnReading\(h\); \}/.test(MA)) && gateOf(/\$\{o\.src \? creditsSlotHtml\(u\) : ''\}/.test(MA)) && !/_hostOwnUsage\?\.\[[^\]]+\]\?\.fiveHour \?/.test(MA),
+    '㉑3g the machine login\'s own row: its rings AND its credits slot ask one reading, hostOwnReading\'s — no gate asks `fiveHour` alone');
   // ── rule 2: the NOTICE — one per member and change, by its label, never an email ────────────────────────────
   const a0 = ENG.indexOf('const WINDOW_REMOVED_TEXT'), a1 = ENG.indexOf('usageWrite.onWindowChange(noteWindowChange);');
   const NSLICE = a0 > 0 && a1 > a0 ? ENG.slice(a0, a1) : '';
@@ -2899,8 +2897,10 @@ console.log('\n㉑ a plan WITHOUT a 5-hour window (lane no-5h-window)');
         ['src/harnesses/antigravity-wall.js', 'antigravity\'s wall signal NAMES the window its stated reset can be (≤ 5 h ⇒ the 5h one) — a producer of ONE window; it reads no stored 5h window (lane agy-wall-signal)'],
         ['src/auto-resume-signal.js', 'statedBuckets skips a missing bucket; an arm on a bucket the snapshot does not state waits its own timer'],
         ['src/server/auto-resume.js', 'B-9a24 U2 noteLanesOffered spells a wait\'s OWN lane from its bucket (fiveHour → plan:5h); a reading that measured no 5h row opens no 5h wait (offerSnapshot: lane-not-measured) — the wait keeps its own reset'],
+        ['src/lib/account-lines.js', 'put() lays nothing for a bucket that is no object: an account without a 5h window has no 5h limit among its limits'],
         ['src/lib/usage-meter.js', 'has5h / fiveHourAbsent: no 5h donut or row without a 5h window; «5-hour limit lifted (<time>)» for a tombstoned one; codex keeps its own pair'],
-        ['src/lib/manage-agents.js', 'has5h: no 5h donut/pill without one; hostOwnReading for the 4 machine-login gates; onDemandUsageView maps a stated 5h only'],
+        ['src/lib/manage-agents.js', 'has5h: no 5h donut without one, its place says so; hostOwnReading for the 4 machine-login gates; onDemandUsageView maps a stated 5h only'],
+        ['src/lib/program-cards.js', 'noRings: the two empty dashed rings of an account that nobody has read (no figure), and the short names of the limits that limitsRead stated; it reads no window itself'],
         ['src/lib/session-lifecycle.js', 'the picker chip: pctOf(undefined) = null ⇒ seg() renders nothing'],
         ['src/lib/usage-source.js', 'codexRefreshToast skips a window with no usedPercent'],
         ['src/routes/reset-credit.js', 'a doc comment names the answer\'s fields; no read'],
@@ -3386,6 +3386,13 @@ console.log('\n㉒ a reset that LANDED is shown reset (unconfirmed); a member on
   const RAW22 = /\b(?:utilization|usedPercent|usedPct|remainingPct|fiveHour|sevenDay|scopedWeekly)\b|conic-gradient\(|% used|% left/;
   const VIA22 = /\bbucketView\(|\bwindowDisplay\(|\b(?:v|v5|v7|vSc|cv5|cv7)\.reading\b/;
   const ALLOW22 = {
+    'account-lines.js': [   // row B-6631: every subscription in one line
+      ['const rawOf = (b) =>', 'the percent OF A VIEW (put() takes the bucket through bucketView first)'],
+      ["if (w && w.usedPct != null && w.usedPct !== '') put(", 'a CLI\'s own typed windows, handed to put() (bucketView inside)'],
+      ["put('5h', u.fiveHour", 'hands the bucket to put() (bucketView inside)'],
+      ["put('7d', u.sevenDay", 'hands the bucket to put() (bucketView inside)'],
+      ['const plain = u && !home && Array.isArray(u.scopedWeekly)', 'the reading as the pool\'s own verdict is asked, without the limits of one family of models: nothing is drawn of it'],
+    ],
     'account-wall-words.js': [["return group ? t('Started on {member}: {pct} % left for {group} (read {age} ago).'", 'B-4373 unit C (r7362): the line after a create — the PICK\'s own percent (memberBoundPick over the readings held), its age said beside it; never a stored bucket drawn'],
       ["if (!age) return group ? t('Started on {member}: {pct} % left for {group} (when it was read is not known).'", 'B-4373 unit C (主开发 r9926): the same pick\'s own percent where its reading\'s hour is not known — said so, never a stored bucket drawn'],
       ["case 'tightest': return age ? t('Started on {member}: {pct} % left by its tightest limit (read {age} ago).'", 'B-4373 unit C (主开发 r9926): the pick\'s own percent by its tightest limit (the model\'s group not known), its age said beside it or said not known; never a stored bucket drawn'],
@@ -3402,18 +3409,17 @@ console.log('\n㉒ a reset that LANDED is shown reset (unconfirmed); a member on
       ["const laneOfDonut = (x0) => (x0 && x0 === u.fiveHour ? 'plan:5h'", 'lane account-reset-door r2: WHICH lane a donut draws (an identity test on the bucket the row hands bucketView) — for its age (L3), draws nothing'],
       ['const w = h.sevenDay;', 'hostOwnReading: is there a reading at all (a presence gate, draws nothing)'],
       ['return h.fiveHour || (w && typeof w', 'hostOwnReading (presence)'],
-      ['const pctOf = (x) => Math.min(100', 'the host pill\'s percent OF A VIEW (applied to bucketView\'s reading)'],
-      ["const bs = hu ? [['5h', hu.fiveHour]", 'the host pill picks the buckets it hands to bucketView on the next line'],
       ['Number.isFinite(Number(w.usedPct))', 'a CLI\'s own typed windows → donut buckets (donut() puts each through bucketView)'],
       ['const used = Math.max(0, Math.min(100, Number(w.usedPct)));', '…the same conversion'],
       ["kind: w.kind === '5h' ? 'fiveHour' : 'weekly'", '…the same conversion'],
       ['utilization: used / 100,', '…the same conversion'],
       ['const pct = (x) => Math.min(100', 'the donut\'s percent OF A VIEW (donut() calls bucketView first)'],
-      ['conic-gradient(${c} ${Math.round(p * 3.6)}deg', 'the donut draws p, the view\'s percent'],
+      ['conic-gradient(${c} ${Math.round(eff * 3.6)}deg', 'the donut draws eff: the view\'s percent, or where it stands by now (estDisplayPair over the view)'],
+      ["tip: `${groupWords(l.name || l.limitId)} · ${w.kind === '5h'", 'onDemandUsageView: the words of a CLI\'s own typed window; donut() puts it through bucketView'],
+      ['const readPct = (x) => Number(x?.usedPercent', 'row B-6631: does this limit hold the WHOLE account (its red): asked of the VIEW\'s reading, never of one whose reset has come (`holdsAll`)'],
       ['const has5h = !!(u.fiveHour && typeof u.fiveHour', 'presence of a 5h window (lane no-5h-window)'],
       ["donut('5h', u.fiveHour", 'hands each bucket to donut() (bucketView inside)'],
-      ["{ '7d': [donut('7d', u.sevenDay", 'a reading without a 5h window hands its 7d to donut() beside the cap ring (lane usage-two-rings)'],
-      ['const buckets = (wins ? wins.map((w) => [w.label, w, null, w.kind])', 'the narrow pill\'s bucket list, bucketView\'d on the next line'],
+      ['next = accountResetEta((wins ? wins.map((w) => [w, null, w.kind])', 'the row\'s one countdown (the reset that comes first) goes over the same windows, bucketView\'d on the next line'],
     ],
     'session-lifecycle.js': [
       ['const pctOf = (x) => (x == null ? null', 'the billing switcher\'s percent OF A VIEW (eff() calls bucketView first)'],
@@ -3463,7 +3469,7 @@ console.log('\n㉒ a reset that LANDED is shown reset (unconfirmed); a member on
       ['const eRaw = estBucket ?', 'estDisplayPair (the estimate)'],
     ],
   };
-  const VIEWS22 = { 'usage-meter.js': 10, 'manage-agents.js': 3, 'session-lifecycle.js': 1 }; // v5 v7 vSc cv5 cv7 + the popup's own pv5 pv7 vScP cpv5 cpv7 (usage-predict law B4: a provisional lane in the popup alone) · donut, narrow pill, host pill · eff
+  const VIEWS22 = { 'usage-meter.js': 10, 'manage-agents.js': 2, 'session-lifecycle.js': 1, 'account-lines.js': 1 }; // v5 v7 vSc cv5 cv7 + the popup's own pv5 pv7 vScP cpv5 cpv7 (usage-predict law B4: a provisional lane in the popup alone) · donut, the row's own countdown · eff
   const strip22 = (l) => (/^\s*(\*|\/\*)/.test(l) ? '' : l.replace(/(^|\s)\/\/.*$/, ''));
   const census22 = (texts) => {
     const offenders = [], used = new Set(), counts = {};
@@ -3485,7 +3491,7 @@ console.log('\n㉒ a reset that LANDED is shown reset (unconfirmed); a member on
   const c22 = census22(TEXTS22);
   ok(!c22.offenders.length, `㉒g every client line that names a bucket goes through the display verdict or is allowlisted with why (outside: ${JSON.stringify(c22.offenders)})`);
   ok(!c22.dead.length, `㉒g …no dead allowlist row (${JSON.stringify(c22.dead)})`);
-  ok(!c22.short.length, `㉒g …the renderers call bucketView where the census names them (usage-meter 5, manage-agents 3, session-lifecycle 1): ${JSON.stringify(c22.short)}`);
+  ok(!c22.short.length, `㉒g …the renderers call bucketView where the census names them (usage-meter 10, manage-agents 2, session-lifecycle 1, account-lines 1): ${JSON.stringify(c22.short)}`);
   // RED: the acceptance's bypass shape at each of its three sites (+ the codex pair) ⇒ the census names it
   const swap22 = (f, a, b) => ({ ...TEXTS22, [f]: TEXTS22[f].split(a).length === 2 ? TEXTS22[f].replace(a, b) : '/* the patched line is gone */' });
   const r1 = census22(swap22('usage-meter.js', 'const v5 = bucketView(quotaModel, rl?.fiveHour, estSel?.fiveHour, Date.now(), { readAt: rl?.fetchedAt });', 'const v5 = { reading: rl?.fiveHour, est: estSel?.fiveHour };'));
@@ -3494,8 +3500,8 @@ console.log('\n㉒ a reset that LANDED is shown reset (unconfirmed); a member on
   ok(verdictOf(r2.short.some((x) => x.startsWith('usage-meter.js: 9 '))), `㉒g RED: the scoped (Fable) bar read raw drops usage-meter's count: ${JSON.stringify(r2.short)}`);
   const r3 = census22(swap22('session-lifecycle.js', 'const v = bucketView(quotaModel, raw0, e0, Date.now(), { readAt: u.fetchedAt });', 'const v = { reading: raw0, est: e0 };'));
   ok(verdictOf(r3.short.some((x) => x.startsWith('session-lifecycle.js: 0 '))), `㉒g RED: the billing switcher's eff read raw is NAMED: ${JSON.stringify(r3.short)}`);
-  const r4 = census22(swap22('manage-agents.js', 'const v = bucketView(quotaModel, x, null, nowMs, { readAt: hu.fetchedAt });', 'const v = { reading: x };'));
-  ok(verdictOf(r4.short.some((x) => x.startsWith('manage-agents.js: 2 '))), `㉒g RED: the host pill read raw is NAMED: ${JSON.stringify(r4.short)}`);
+  const r4 = census22(swap22('account-lines.js', 'v = bucketView(quotaModel, bucket, estimate || null, now, { readAt });', 'v = { reading: bucket, display: {} };'));
+  ok(verdictOf(r4.short.some((x) => x.startsWith('account-lines.js: 0 '))), `㉒g RED: an account's own limits read raw (what it lasts, the pool's marks, the figures of another machine's own sign-in ride them) are NAMED: ${JSON.stringify(r4.short)}`);
   const r5 = census22({ ...TEXTS22, 'usage-meter.js': TEXTS22['usage-meter.js'] + '\nconst late = `${Math.round(rl.sevenDay.utilization * 100)}% used`;\n' });
   ok(r5.offenders.length === 1 && verdictOf(/usage-meter\.js:\d+: const late/.test(r5.offenders[0])), `㉒g RED: a NEW raw reader outside the allowlist is named by file:line: ${JSON.stringify(r5.offenders)}`);
 }

@@ -165,7 +165,7 @@ function soundRefusalKey(code) {
   switch (code) {
     case 'no_mline': return 'This stream carries no sound — the agent on that machine is too old (reconnect it to upgrade)';
     case 'sound_unsupported': return 'This machine cannot send its sound (only a Windows or macOS machine can)';
-    case 'helper_missing': return 'The sound helper did not build on that machine — see the Machines card';
+    case 'helper_missing': return 'The sound helper did not build on that machine';
     case 'no_ffmpeg': return 'That machine has no ffmpeg with an Opus encoder for its sound';
     case 'screen_permission': return 'The Mac needs “Screen & System Audio Recording” for vibespace-screen — the same switch as the picture';
     case 'helper_changed_regrant': return 'The Mac’s screen helper was updated — in “Screen & System Audio Recording”, remove vibespace-screen, add it again and switch it on';
@@ -174,7 +174,7 @@ function soundRefusalKey(code) {
     default: return 'The machine could not start its sound — press again';
   }
 }
-/** What the Machines card and the toggle's title say about consent, by the machine's platform. → [key, …] */
+/** What the machine's window and the toggle's title say about consent, by the machine's platform. → [key, …] */
 function soundConsentKeys(platform) {
   if (platform === 'darwin') return ['Sound uses the same “Screen & System Audio Recording” permission', 'After the screen helper updates, vibespace-screen is removed from that list and added again']; // B-cef0 U1: the recipe that works
   if (platform === 'win32') return ['Sound: Windows asks for no permission'];

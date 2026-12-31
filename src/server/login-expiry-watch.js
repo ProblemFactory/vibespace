@@ -109,8 +109,8 @@ function detailWordsFor(a, info) {
     ...(info.state === OAT_ONLY ? [{ key: i18nKey('Long-lived token valid until: {until}'), params: { until: atOf(info.oatValidUntil) } }] : []),
     { key: i18nKey('State: {state}'), params: { state: state ? { key: state } : String(info.state || '') } },
     info.state === OAT_ONLY
-      ? { key: i18nKey('This account\'s OAuth login and its long-lived token are two separate facts. Its own sessions start on the token, so they keep running; the usage refresh (⟳) reads the usage panel, which needs the OAuth login (the token is inference-only), and a POOL cannot use the token (a pooled session reads the login file). Re-login from Manage Agents → the account\'s ⋯ menu → Re-login on this machine.') }
-      : { key: i18nKey('A Claude subscription login has its own absolute lifetime — refreshing the access token does NOT extend it. When it runs out the CLI cannot refresh, every turn on this account fails, and VibeSpace can only route around it (pooled sessions) or stop (everything else). Re-login from Manage Agents → the account\'s ⋯ menu → Re-login on this machine.') },
+      ? { key: i18nKey('This account\'s OAuth login and its long-lived token are two separate facts. Its own sessions start on the token, so they keep running; the usage refresh (⟳) reads the usage panel, which needs the OAuth login (the token is inference-only), and a POOL cannot use the token (a pooled session reads the login file). Re-login from Manage Agents → the account\'s ⋯ menu → «Log in again on …».') }
+      : { key: i18nKey('A Claude subscription login has its own absolute lifetime — refreshing the access token does NOT extend it. When it runs out the CLI cannot refresh, every turn on this account fails, and VibeSpace can only route around it (pooled sessions) or stop (everything else). Re-login from Manage Agents → the account\'s ⋯ menu → «Log in again on …».') },
   ];
 }
 
@@ -427,11 +427,11 @@ function create({ accounts, userTodos, dataDir, log = () => {}, now = () => Date
             ? `Account: ${a.name || a.id}\nLogin session ended: ${fmtWhen(info.refreshExpiresAt)}\nLong-lived token valid until: ${fmtWhen(info.oatValidUntil)}\nState: ${info.state}\n\n`
               + 'This account\'s OAuth login and its long-lived token are two separate facts. Its own sessions start on the token, so they keep running; '
               + 'the usage refresh (⟳) reads the usage panel, which needs the OAuth login (the token is inference-only), and a POOL cannot use the token '
-              + '(a pooled session reads the login file). Re-login from Manage Agents → the account\'s ⋯ menu → Re-login on this machine.'
+              + '(a pooled session reads the login file). Re-login from Manage Agents → the account\'s ⋯ menu → «Log in again on …».'
             : `Account: ${a.name || a.id}\nLogin session ${typeof info.msLeft === 'number' && info.msLeft <= 0 ? 'ended' : 'ends'}: ${fmtWhen(info.refreshExpiresAt)}\nState: ${info.state}\n\n`
             + 'A Claude subscription login has its own absolute lifetime — refreshing the access token does NOT extend it. '
             + 'When it runs out the CLI cannot refresh, every turn on this account fails, and VibeSpace can only route around it '
-            + '(pooled sessions) or stop (everything else). Re-login from Manage Agents → the account\'s ⋯ menu → Re-login on this machine.',
+            + '(pooled sessions) or stop (everything else). Re-login from Manage Agents → the account\'s ⋯ menu → «Log in again on …».',
         });
         // Remember WHICH item, so a re-login can retract exactly this one.
         if (filedItem?.id && ledger[a.id]) ledger[a.id].items = [...(ledger[a.id].items || []).filter((r) => r && r.id !== filedItem.id), { id: filedItem.id, text: filedItem.text || text }];

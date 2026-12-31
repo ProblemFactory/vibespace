@@ -427,7 +427,7 @@ function _modalShell(title, { kind = 'decision', onClose = null, opener = 'perso
   return { overlay, body, okBtn, cancelBtn, closeBtn, close };
 }
 
-export function showInputDialog({ title = t('Input'), label = '', value = '', placeholder = '', confirmText = t('OK'), multiline = false, decorate = null, validate = null, note = null, kind = 'form', opener = 'person', from = null, rows = null } = {}) {
+export function showInputDialog({ title = t('Input'), label = '', value = '', placeholder = '', confirmText = t('OK'), multiline = false, decorate = null, validate = null, note = null, kind = 'form', opener = 'person', from = null, rows = null, tick = null } = {}) {
   return new Promise((resolve) => {
     let deco = null, settled = false;
     const finish = (result) => { if (settled) return; settled = true; try { deco && deco.destroy && deco.destroy(); } catch { } resolve(result); };
@@ -443,6 +443,12 @@ export function showInputDialog({ title = t('Input'), label = '', value = '', pl
     input.placeholder = placeholder;
     wrap.appendChild(input);
     body.appendChild(wrap);
+    // `tick` = { label, checked }: one yes-or-no that belongs to the same answer, under the box; it holds what stood there at the OK
+    let tickBox = null;
+    if (tick && tick.label) {
+      const l = document.createElement('label'); l.className = 'dialog-tick'; tickBox = document.createElement('input'); tickBox.type = 'checkbox'; tickBox.checked = !!tick.checked;
+      const s = document.createElement('span'); s.textContent = String(tick.label); l.append(tickBox, s); body.appendChild(l);
+    }
     // B-ae8c (主开发 r11922 (a)): `rows` — read-only lines under the box ({label, value}: a thing's id a person can copy, as the profile's
     // Rename… shows its id), each with the copy control Session Properties uses (its class, its words, its copy); nothing else
     for (const rw of Array.isArray(rows) ? rows : []) {
@@ -471,6 +477,7 @@ export function showInputDialog({ title = t('Input'), label = '', value = '', pl
     const submit = () => {
       const why = typeof validate === 'function' ? validate(input.value) : '';
       if (why) { err.textContent = String(why); err.classList.remove('hidden'); input.focus(); return; }
+      if (tickBox) tick.checked = tickBox.checked;
       done(input.value);
     };
     okBtn.onclick = submit;

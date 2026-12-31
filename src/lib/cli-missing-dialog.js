@@ -25,7 +25,7 @@ export function whyWords(why) {
   return t('it exited ({code})', { code: w.replace(/^exit:/, '') || '?' });
 }
 
-/** THE CENSUS LINE (Manage agents › This machine): { tone: 'dim' | 'warn', text } or null (nothing observed). */
+/** THE CENSUS LINE (Manage agents, this computer): { tone: 'dim' | 'warn', text } or null (nothing observed). */
 export function cliWhereWords(info) {
   if (!info || !info.answer) return null;
   const shell = info.shell || 'sh';
@@ -153,16 +153,15 @@ export function openCliMissingDialog(app, msg) {
   const docs = document.createElement('button'); docs.className = 'btn-cancel cli-missing-docs'; docs.textContent = t('How to install');
   docs.onclick = () => { try { window.open(INSTALL_DOCS_URL, '_blank', 'noopener'); } catch { } };
   const manage = document.createElement('button'); manage.className = 'btn-create cli-missing-manage'; manage.textContent = t('Open Manage agents');
-  // B-3d6a: a PAIRED machine's refusal opens Manage agents › Machines › THAT machine (its card open and in view), and the title
+  // B-3d6a: a PAIRED machine's refusal opens Manage agents with THAT machine chosen, and the title
   // names it — its own login shell is the one asked again at the next create; this machine's opens Manage agents as before
   const remote = !!(msg && msg.remote && msg.machine && msg.hostId);
-  manage.title = remote ? t('Opens {machine} in Manage agents › Machines — the next create asks the {shell} of {machine} again once {cli} is installed there', { machine: String(msg.machine), shell: msg.shell || 'sh', cli: w.cli })
+  manage.title = remote ? t('Opens Manage agents for {machine}. Once {cli} is installed there, the next create asks its {shell} again', { machine: String(msg.machine), shell: msg.shell || 'sh', cli: w.cli })
     : t('Re-check there asks your shell again once {cli} is installed', { cli: w.cli });
   manage.onclick = () => {
     close();
     try {
-      // a paired machine: Manage agents › Machines › THAT machine; this machine: Manage agents on Accounts, where its Re-check lives
-      // (its read: a remote door left the tab on Machines)
+      // a paired machine: Manage agents with that machine chosen; this machine: the page over all of them (its read: a remote door left the other machine chosen)
       if (typeof app?._showAgentsFor === 'function') app._showAgentsFor(remote ? String(msg.hostId) : null);
       else app?._showAgentsDialog?.();
     } catch { }

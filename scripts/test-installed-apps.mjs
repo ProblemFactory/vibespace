@@ -344,7 +344,7 @@ console.log('§8 the dialog: installed list + filter + keyed rows + Examples / R
   const openers = [];
   const walkSrc = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walkSrc(p); else if (/\.js$/.test(e.name)) for (const line of fs.readFileSync(path.join(REPO, p), 'utf8').split('\n')) { const mm = /showMachineDesktopDialog\(\w+, \w+, \{(.*)$/.exec(line); if (mm && !/^\s*export function/.test(line)) openers.push({ file: p, text: mm[1], keys: optNames.filter((k) => new RegExp(`\\b${k}:`).test(mm[1])) }); } } };
   walkSrc('src/lib');
-  ok(J(openers.map((o) => o.file).sort()) === J(['src/lib/desktop-app-launcher.js', 'src/lib/desktop-picker.js']) && gateOf(optNames.length) && !optNames.includes('install'), `THE OPENERS (derived): ${openers.map((o) => `${o.file} {${o.keys.join(', ')}}`).join(' · ')} — the dialog takes no install door (its options: ${optNames.join(', ')})`, { openers, optNames });
+  ok(J(openers.map((o) => o.file).sort()) === J(['src/lib/desktop-app-launcher.js', 'src/lib/desktop-picker.js', 'src/lib/manage-agents.js']) && gateOf(optNames.length) && !optNames.includes('install'), `THE OPENERS (derived): ${openers.map((o) => `${o.file} {${o.keys.join(', ')}}`).join(' · ')} — the dialog takes no install door (its options: ${optNames.join(', ')})`, { openers, optNames });
   ok(verdictOf(openers.every((o) => !/\binstall:/.test(o.text))), 'no opener hands the dialog an install door — the door is the dialog\'s own');
   for (const o of openers) {
     const opts = Object.fromEntries(o.keys.map((k) => [k, k === 'recheck' ? async () => m : () => { }]));

@@ -1,5 +1,5 @@
 // THE MACHINE'S COMMAND LIST (lane-exit-run-output E4, 2026-10-01 — the owner: "侧边栏也看不到指令和结果历史"). "Commands…"
-// on a machine (the "Who can use it" dialog's button, the Machines card's button) lists the last 50 commands agents ran
+// on a machine (the "Who can use it" dialog's button, its row in Remote) lists the last 50 commands agents ran
 // there — the time, the conversation, the command's head (the WHOLE command, copyable, opens the row: lane exit-see-whole), the verdict (exit N / could not start — why / timed out /
 // refused), the duration — and a row opens its output: the first 4 KiB of stdout and stderr the audit line keeps (cut
 // SAID). Drawn from a FRESH `GET /api/hosts/:id/exit-runs` (never a broadcast copy), then KEYED ROWS PATCHED IN PLACE

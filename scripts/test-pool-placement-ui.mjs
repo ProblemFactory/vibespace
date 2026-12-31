@@ -107,16 +107,18 @@ console.log('B-2083 unit B — THE MEMBER ROW\'s ONE PRESS «Move every conversa
     'the press and its clear in en and zh');
   const plan = { ok: true, now: 2, restart: 1, waits: { 'pin-exhausted': 1, 'pin-login-dead': 1 }, here: 1, provider: 1, remote: 0, elsewhere: 2, refused: {} };
   const c = M.pinAllConfirmWords(plan, tEn, { poolName: 'Team', memberName: 'Member U' });
-  ok(c.ask === true && c.title === 'Pin every conversation of “Team” to “Member U”?' && gateOf(c.message.includes('2 move there now.')) && gateOf(c.message.includes('1 move at their next restart')) && gateOf(c.message.includes('1 wait until it can serve them: out of quota.')) && gateOf(c.message.includes('1 wait until it can serve them: cannot sign in.'))
+  ok(c.ask === true && c.title === 'Move every conversation of “Team” to “Member U”?' && c.confirmText === 'Move them' && gateOf(c.message.endsWith('From then on they stay with it; another account steps in only while it is used up.')) && gateOf(c.message.includes('2 move there now.')) && gateOf(c.message.includes('1 move at their next restart')) && gateOf(c.message.includes('1 wait until it can serve them: out of quota.')) && gateOf(c.message.includes('1 wait until it can serve them: cannot sign in.'))
     && gateOf(c.message.includes('2 of them were pinned to another member')) && gateOf(c.message.includes('1 already pinned here.')) && gateOf(c.message.includes('1 stay: they run on another provider')) && !/pin-|_unread|code/.test(c.message),
     'THE CONFIRM SAYS FIRST, in plain words: now · at the next restart · waiting and why · pinned elsewhere (the clear will not bring it back) · here · stays — no verdict code name', c);
   const cz = M.pinAllConfirmWords(plan, tZh, { poolName: 'Team', memberName: 'Member U' });
-  ok(cz.title === '把「Team」的所有对话固定到「Member U」？' && gateOf(cz.message.includes('2 个现在就移过去。')) && gateOf(cz.message.includes('个等到它能服务时再移')) && verdictOf(cz.message.includes('「恢复自动」不会恢复那个固定')), 'the confirm in zh (every part a dictionary row)', cz);
+  ok(cz.title === '把「Team」的所有对话移到「Member U」？' && gateOf(cz.message.endsWith('以后也一直用它，用完了才临时换别的。')) && gateOf(cz.message.includes('2 个现在就移过去。')) && gateOf(cz.message.includes('个等到它能服务时再移')) && verdictOf(cz.message.includes('「恢复自动」不会恢复那个固定')), 'the confirm in zh (every part a dictionary row)', cz);
   const none = M.pinAllConfirmWords({ ok: true, now: 0, restart: 0, waits: {}, here: 2, provider: 0, remote: 1, elsewhere: 0 }, tEn, { poolName: 'Team', memberName: 'Member U' });
   ok(none.ask === false && verdictOf(/^No conversation of “Team” to move to “Member U”\. 2 already pinned here\. 1 stay: they run on another machine\.$/.test(none.text)), 'nothing to pin: no confirm, the sentence says why', none);
   const done = M.pinAllWords({ ok: true, now: 3, restart: 0, waits: { 'pin-recovering': 1 }, here: 0, provider: 0, remote: 0, elsewhere: 1, refused: { pin_not_saved: 1 } }, tEn, { poolName: 'Team', memberName: 'Member U' });
   ok(done.type === 'error' && gateOf(done.text.startsWith('4 conversation(s) of “Team” pinned to Member U.')) && gateOf(done.text.includes('1 wait until it can serve them: its quota is not back yet.')) && gateOf(done.text.includes('1 could not be pinned: its record could not be saved — try again.')) && !/pin_not_saved/.test(done.text),
     'the answer in the same plain counts; one that could not be pinned is said with its plain why, never its code (r5294 should)', done);
+  ok(M.pinAllWords({ ok: true, now: 6, restart: 0, waits: {}, elsewhere: 0, refused: {} }, tEn, { poolName: 'Team', memberName: 'Member U' }).text === '6 conversation(s) of “Team” moved to “Member U”.'
+    && M.pinAllWords({ ok: true, now: 6, refused: {} }, tZh, { poolName: 'Team', memberName: 'Member U' }).text === '「Team」的 6 个对话已移到「Member U」。', 'every one of them is there: one sentence, in the word of the menu (en, zh)');
   ok(M.pinClearWords({ ok: true, cleared: 3, refused: {} }, tEn, { poolName: 'Team', memberName: 'Member U' }).text === '3 conversation(s) of “Team” are placed automatically again.'
     && M.pinClearWords({ ok: true, cleared: 0, refused: {} }, tZh, { poolName: 'Team', memberName: 'Member U' }).text === '「Team」没有固定在 Member U 上的对话。', 'the clear\'s answer (en, zh)');
 
@@ -132,7 +134,7 @@ console.log('B-2083 unit B — THE MEMBER ROW\'s ONE PRESS «Move every conversa
     ok(gateOf(sayOf(M, pays, tEn).startsWith(en + ' 44 move there now.')) && gateOf(sayOf(M, pays, tZh).startsWith(zhs)) && verdictOf(sayOf(M, pays, tJa).startsWith(jas)),
       `«${pays}»: the confirm says the money FIRST, in one plain sentence, in en / zh / ja — then the counts`, [sayOf(M, pays, tEn), sayOf(M, pays, tZh), sayOf(M, pays, tJa)]);
   }
-  ok(sayOf(M, null, tEn) === '44 move there now.', 'a member that bills nothing past its quota: no money sentence', sayOf(M, null, tEn));
+  ok(sayOf(M, null, tEn) === '44 move there now. From then on they stay with it; another account steps in only while it is used up.', 'a member that bills nothing past its quota: no money sentence', sayOf(M, null, tEn));
   ok(verdictOf(M.pinAllConfirmWords({ ...P0, now: 1, unread: 2 }, tEn, { poolName: 'Team', memberName: 'Member U' }).message.includes('2 stay: their member could not be read — pin each by itself.')), 'a conversation whose member cannot be read is said apart (r5294 should)');
   const endedSaid = M.pinAllWords({ ok: true, now: 4, restart: 0, waits: {}, ended: 1, refused: {} }, tEn, { poolName: 'Team', memberName: 'Member U' });
   ok(endedSaid.type === undefined && gateOf(endedSaid.text.includes('1 ended or left the pool meanwhile — nothing was changed for them.')) && !/try again/.test(endedSaid.text)
@@ -148,7 +150,7 @@ console.log('B-2083 unit B — THE MEMBER ROW\'s ONE PRESS «Move every conversa
     ok(NW.noticeWords(frame, tEn) === 'Pool "Team": 6 conversation(s) pinned to Member B by one press. 5 move there now. 1 wait until it can serve them: out of quota.'
       && NW.noticeWords(frame, tZh) === '账号池「Team」：一次操作把 6 个对话固定到 Member B。5 个现在就移过去。1 个等到它能服务时再移：额度用完。',   // r8329: no space after 。
       'the pool press\'s notice in the page\'s words: the head, then ONLY its parts (a list of `then` sentences, a why said as words) — en, zh', [NW.noticeWords(frame, tEn), NW.noticeWords(frame, tZh)]);
-    ok(NW.noticeWords({ text: 'plain English', i18n: null }, tZh) === 'plain English' && NW.noticeWords({ text: 'x', i18n: { key: 'it was refused', then: { key: 'Pin them here' } } }, tEn) === 'it was refused Pin them here',
+    ok(NW.noticeWords({ text: 'plain English', i18n: null }, tZh) === 'plain English' && NW.noticeWords({ text: 'x', i18n: { key: 'it was refused', then: { key: 'Move them' } } }, tEn) === 'it was refused Move them',
       'a notice with no key says its English; a single `then` object (the older form) is still one sentence after the head');
     ok(NW.markOwnNotice('pool-pin-all-pamark1') === true && NW.takeOwnNotice('pool-pin-all-pamark1') === true && NW.takeOwnNotice('pool-pin-all-pamark1') === false && NW.takeOwnNotice('pool-pin-all-other') === false,
       'THE PRESS\'s OWN MARK: marked before the press, taken ONCE when its notice arrives (that page says the press by its reply); another key is never taken');
@@ -175,7 +177,7 @@ console.log('B-2083 unit B — THE MEMBER ROW\'s ONE PRESS «Move every conversa
     const MCp = mutantCopies('pin-all-words', path.resolve('.'));
     const SRCm = require('node:fs').readFileSync(path.resolve('src/lib/pool-priority-model.js'), 'utf8');
     const RED = await import(MCp.write('src/lib/pool-priority-model.js', editAnchor(SRCm, '  const money = pinPaysWords(p.pays, t, memberName);   // FIRST: what it may cost is said before the counts\n', '  const money = null;\n', 'src/lib/pool-priority-model.js'), 'money-silent', { esm: true }));
-    ok(sayOf(RED, 'credits', tEn) === '44 move there now.', 'RED: a confirm with the money sentence cut reads «44 move there now.» alone onto a member that bills', sayOf(RED, 'credits', tEn));
+    ok(sayOf(RED, 'credits', tEn) === '44 move there now. From then on they stay with it; another account steps in only while it is used up.', 'RED: a confirm with the money sentence cut reads «44 move there now.» alone onto a member that bills', sayOf(RED, 'credits', tEn));
   }
 }
 

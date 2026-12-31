@@ -4291,9 +4291,10 @@ await section(async () => {
   ok(capOf(read('src/agentd/agentd.js').replace('|| 10000, 30000)', '|| 10000, 120000)')) !== E.EXIT_RUN_TIMEOUT_MS, '§66c NEGATIVE CONTROL: the daemon cap raised to 120 000 without the constant is caught');
   // (d)
   const hostRow = (src) => { const i = src.indexOf('    _buildHostRow(h) {'); const e = src.indexOf('\n    },\n', i); return i < 0 ? null : strip(src.slice(i, e)); };
-  const card = (src) => { const i = src.indexOf('for (const h of hostsList) {'); const e = src.indexOf('body.appendChild(det);', i); return i < 0 ? null : strip(src.slice(i, e)); };
+  // (row B-6631: Manage agents has no card of a machine any more: its chip says the state, in the ONE dial state's own sentence. `online` is what the hub says of a machine that has no dial, and never read for one that has)
+  const card = (src) => { const i = src.indexOf("const machines = [{ id: '', name: self?.name"), e = src.indexOf('m.tip = [', i); return i < 0 || e < 0 ? null : strip(src.slice(i, src.indexOf('\n', e))); };
   const hr = hostRow(sm), mc = card(read('src/lib/manage-agents.js'));
-  ok(gateOf(hr) && gateOf(mc) && !/\bh\.online\b/.test(hr) && !/\bh\.online\b/.test(mc) && gateOf(/dialRowState\(h\)/.test(hr)) && verdictOf(/dialRowState\(h\)/.test(mc)), '§66d the machine row and the Machines card read the dial words from dialRowState, never `online` alone');
+  ok(gateOf(hr) && gateOf(mc) && !/\bh\.online\b/.test(hr) && !/\bh\.online\b/.test(mc) && gateOf(/dialRowState\(h\)/.test(hr)) && gateOf(/dialRowState\(h\)/.test(mc)) && verdictOf(/dialStateText\(m\.drs\)/.test(mc)), '§66d the machine row and its chip on Manage agents read the dial words from dialRowState, never `online` alone');
   ok(verdictOf(/\bh\.online\b/.test(hostRow(sm.replace("const dot = isDial ? (rs.state === 'connected'", "const dot = isDial ? (h.online")))), '§66d NEGATIVE CONTROL: the pre-lane `h.online ?` words planted back into the row are caught');
 });
 

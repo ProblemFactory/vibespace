@@ -11,7 +11,6 @@
   "src/lib/chat-view.js": 4,
   "src/lib/manage-agents.js": 7,
   "src/lib/session-card.js": 1,
-  "src/lib/session-lifecycle.js": 0,
   "src/login-state.js": 1,
   "src/machine-probes.js": 1,
   "src/opencode-serve.js": 1,

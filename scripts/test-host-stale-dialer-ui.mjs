@@ -11,7 +11,7 @@
 //   lane mac-repair-retires-stale (B-06e9): the REAL daemon learns the hub's id at its accepted dial (dial.json `hub` = the
 //   server's data/agentd/hub-id); the row names the LIVE install (device@<the host the command was minted for>) + the door,
 //   and Copy copies the recipe that lists only the OTHER installs and stops the agent itself by its lock pid
-//   ③ lane device-node-version (the Node.js security releases of 2026-10-21): the Machines card says which Node each
+//   ③ lane device-node-version (the Node.js security releases of 2026-10-21): the machine's row in Remote says which Node each
 //   machine's agent runs — three REAL paired devices: one on its install's OWN node (<root>/node/bin/node) at v22.22.0,
 //   one on a node the machine had at v24.12.0, one that never dialed in. The version is the FIXTURE's (a --require
 //   preload pins process.version, so the leg reads the same on any box; the hello's real value is test-agentd-session's).
@@ -96,7 +96,7 @@ try {
     const facts = await P.evalJs(`(() => { const l = ${ROW(HID)}?.querySelector('.mounts-second-dialer'); if (!l) return null; const b = l.querySelector('.mounts-second-dialer-copy'); const g = l.querySelector('.mounts-second-dialer-glyph svg'); const r = l.getBoundingClientRect(), rr = ${ROW(HID)}.getBoundingClientRect(); return { text: l.textContent, btn: b && b.textContent, title: b && b.title, glyph: !!g && g.getBoundingClientRect().width > 0, inRow: r.left >= rr.left - 1 && r.right <= rr.right + 1 && r.height > 0, color: getComputedStyle(l).color }; })()`);
     ok(gateOf(drawn) && gateOf(facts) && gateOf(facts.glyph) && gateOf(facts.inRow) && gateOf(facts.text.includes('127.0.0.1')) && verdictOf(/30/.test(facts.text)), `${lang}: the line under the machine — glyph, the address, every 30 s, inside the row`, facts);
     const liveW = lang === 'zh' ? '那台机器上正在用的安装是 device@127.0.0.1；把其余的停掉' : 'The live install on that machine is device@127.0.0.1; stop the others';
-    const doorW = lang === 'zh' ? '在这台机器的「机器」卡片上重新配对，会替你停用这个 hub 的旧安装' : 'Re-pairing this machine from its Machines card retires the older installs of this hub for you';
+    const doorW = lang === 'zh' ? '把这台机器重新配对一次（在「远程」里它那一行），会替你停用这个 hub 的旧安装' : 'Pairing this machine again (its row in Remote) retires the older installs of this hub for you';
     ok(gateOf(facts) && gateOf(facts.text.includes(liveW)) && verdictOf(facts.text.includes(doorW)), `${lang}: the line names the live install and the door (a re-pair retires the older installs of this hub)`, facts && facts.text);
     ok(gateOf(facts) && facts.btn === (lang === 'zh' ? '复制停止命令' : 'Copy the stop command') && facts.title === row.dialHealth.recipe, `${lang}: the Copy button carries the ${process.platform} recipe (WORDS, never run)`, facts && [facts.btn, facts.title]);
     await P.evalJs(`(() => { window.__copied = null; if (navigator.clipboard) navigator.clipboard.writeText = (t) => { window.__copied = t; return Promise.resolve(); }; return true; })()`);
@@ -115,7 +115,7 @@ try {
     await P.cdp('Page.close').catch(() => {});
   }
 
-  console.log('── ③ the Machines card: which Node each agent runs + 「运行时过旧」 (lane device-node-version)');
+  console.log('── ③ the machine\'s row in Remote (and its chip on Manage agents): which Node each agent runs + 「运行时过旧」 (lane device-node-version)');
   const PRE = path.join(W.devDir, 'fake-node-version.cjs');
   fs.writeFileSync(PRE, "Object.defineProperty(process, 'version', { value: process.env.VS_FAKE_NODE_VERSION, configurable: true, enumerable: true });\n");
   const startOn = (p, nodeBin, version) => {
@@ -143,33 +143,32 @@ try {
   ok(gateOf(rows.sys) && rows.sys.runtime.state === 'old' && rows.sys.runtime.fix === 'system' && rows.sys.runtime.own === false && rows.sys.runtime.line === line && rows.sys.runtime.floor === '24.22.1',
     `③ …the device on a node the machine had: old · system, its platform's upgrade line (${line})`, rows.sys && rows.sys.runtime);
   ok(gateOf(rows.newm) && gateOf(rows.newm.runtime) && rows.newm.runtime.state === 'unknown', '③ …the device that never dialed in: unknown', rows.newm && rows.newm.runtime);
-  const ACC = (id) => `[...document.querySelectorAll('.agents-mach-acc')].find((d) => d.dataset.host === ${JSON.stringify(id)})`;
-  const openMachines = async (P) => P.evalJs(`(() => { localStorage.setItem('vibespace.agentsTab', 'machines'); app._showAgentsDialog({ forceModal: true }); return true; })()`);
-  const cardOf = (P, id) => P.evalJs(`(() => { const d = ${ACC(id)}; if (!d) return null; const l = d.querySelector('.agents-mach-runtime'); const c = l && l.querySelector('.agents-mach-runtime-old'); const f = d.querySelector('.agents-mach-runtime-fix'); return { text: l ? l.textContent : null, state: l ? l.dataset.runtime : null, chip: c ? c.textContent : null, tip: c ? c.title : null, fix: f ? f.querySelector('span').textContent : null, line: f && f.querySelector('.agents-mach-runtime-line') ? f.querySelector('.agents-mach-runtime-line').textContent : null, door: f && f.querySelector('.agents-mach-reinstall') ? f.querySelector('.agents-mach-reinstall').textContent : null }; })()`);
+  // (row B-6631: what is wrong with a machine itself stands in its row in Remote: its Node in the tooltip of its state, one that is too old in words with the way to mend it; its chip on Manage agents says it in its tooltip)
+  const cardOf = (P, id) => P.evalJs(`(() => { const d = ${ROW(id)}; if (!d) return null; const f = d.querySelector('.agents-mach-runtime-fix'), l = f && f.querySelector('.agents-mach-runtime-line'), b = f && f.querySelector('.agents-mach-reinstall'), c = document.querySelector('#agents-dialog-overlay .mach-pick[data-m=' + JSON.stringify(${JSON.stringify(id)}) + ']'); return { state: d.querySelector('.mounts-dial-state')?.title || '', chip: c ? c.title : null, fix: f ? f.querySelector('span').textContent : null, line: l ? l.textContent : null, door: b ? b.textContent : null }; })()`);
+  const openMachines = async (P) => { await P.evalJs(`(() => { localStorage.setItem('vibespace.agentsTab', 'accounts'); localStorage.setItem('vibespace.agentsMachine', 'all'); app._showAgentsDialog({ forceModal: true }); return true; })()`); await P.waitFor(`['host-dial-ownmac', 'host-dial-nodemac', 'host-dial-newmac'].every((id) => !!document.querySelector('#agents-dialog-overlay .mach-pick[data-m="' + id + '"]'))`, 15000); await openRemote(P); await P.waitFor(`['host-dial-ownmac', 'host-dial-nodemac', 'host-dial-newmac'].every((id) => !![...document.querySelectorAll('.mounts-row')].find((x) => x._hostId === id)?.querySelector('.mounts-dial-state'))`, 15000); };
   for (const lang of ['zh', 'en']) {
     const P = await W.openPage({ width: 1280, height: 860, lang });
-    await openMachines(P);
-    await P.waitFor(`['host-dial-ownmac', 'host-dial-nodemac', 'host-dial-newmac'].every((id) => !![...document.querySelectorAll('.agents-mach-acc')].find((d) => d.dataset.host === id)?.querySelector('.agents-mach-runtime'))`, 15000);
+    await openMachines(P); await P.waitFor(`!!${ROW('host-dial-ownmac')}?.querySelector('.agents-mach-runtime-fix')`, 15000);
     const o = await cardOf(P, 'host-dial-ownmac'), s = await cardOf(P, 'host-dial-nodemac'), n = await cardOf(P, 'host-dial-newmac');
     const CHIP = lang === 'zh' ? '运行时过旧' : 'Runtime too old';
-    ok(gateOf(o) && o.text === `Node v22.22.0 · OpenSSL ${process.versions.openssl} ${CHIP}` && o.chip === CHIP && gateOf(s) && s.chip === CHIP && verdictOf(s.text.startsWith('Node v24.12.0 · OpenSSL ')),
-      `${lang}: the card's line says which Node each agent runs, 「${CHIP}」 on the two below their floor`, { o, s });
-    ok(gateOf(o) && gateOf(o.tip.includes('2026-10-21')) && gateOf(o.tip.includes('CVE-2026-111497')) && gateOf(o.tip.includes('22.23.4')) && verdictOf(s.tip.includes('24.22.1')), `${lang}: the chip's title names the floor, the advisory's date and its ids`, o && o.tip);
-    ok(gateOf(n) && n.text === (lang === 'zh' ? 'Node：未知' : 'Node: unknown') && n.chip === null && n.fix === null && n.state === 'unknown', `${lang}: the device whose agent never said reads «${lang === 'zh' ? 'Node：未知' : 'Node: unknown'}» — no chip, no recipe`, n);
+    ok(gateOf(o) && o.state.includes(`Node v22.22.0 · OpenSSL ${process.versions.openssl}`) && gateOf(s) && verdictOf(s.state.includes('Node v24.12.0 · OpenSSL ')) && o.chip.includes(`${CHIP}: Node v22.22.0`) && s.chip.includes(`${CHIP}: Node v24.12.0`),
+      `${lang}: the row's state says which Node each agent runs (its tooltip), and 「${CHIP}」 is said by the chips of the two below their floor on Manage agents`, { o, s });
+    ok(gateOf(o) && gateOf(o.fix.includes('2026-10-21')) && gateOf(o.fix.includes('CVE-2026-111497')) && gateOf(o.fix.includes('22.23.4')) && verdictOf(s.fix.includes('24.22.1')), `${lang}: the row's own words name the floor, the advisory's date and its ids`, o && o.fix);
+    ok(gateOf(n) && n.state.includes(lang === 'zh' ? 'Node：未知' : 'Node: unknown') && !n.chip.includes(CHIP) && n.fix === null, `${lang}: the device whose agent never said reads «${lang === 'zh' ? 'Node：未知' : 'Node: unknown'}» — no warning, no recipe`, n);
     const OWNW = lang === 'zh' ? '它的 agent 运行的是安装器自带的 Node：在那台机器上再运行一次配对命令' : 'Its agent runs the Node its installer provisioned: run the pairing command again on the machine';
     const SYSW = lang === 'zh' ? '它的 agent 运行的是这台机器原有的 Node，安装器从不替换它：请在那台机器上把它升级到 24.22.1 或更新' : 'Its agent runs a Node this machine already had, which the installer never replaces: upgrade it to 24.22.1 or newer on the machine';
     const DOOR = lang === 'zh' ? '重新安装…' : 'Install again…';
     ok(gateOf(o) && gateOf(o.fix.includes(OWNW)) && o.door === DOOR && o.line === null, `${lang}: the own node's recipe — run the pairing command again (the installer replaces it), the 「${DOOR}」 door`, o && o.fix);
     ok(gateOf(s) && gateOf(s.fix.includes(SYSW)) && s.line === line && s.door === DOOR, `${lang}: the system node's recipe — upgrade it (its line), then the pairing command`, s && [s.fix, s.line]);
     if (lang === 'zh') {
-      await P.evalJs(`(() => { const d = ${ACC('host-dial-ownmac')}; d.open = true; d.scrollIntoView({ block: 'center' }); return true; })()`);
+      await P.evalJs(`(() => { document.querySelector('#agents-dialog-overlay .dialog-close')?.click(); const d = ${ROW('host-dial-ownmac')}; d.scrollIntoView({ block: 'center' }); return true; })()`);
       await sleep(300);
-      if (SHOT) {   // the open card (its line, the chip, the recipe and the door) before the door is pressed
+      if (SHOT) {   // the row (the recipe and the door) before the door is pressed
         const shot = await P.cdp('Page.captureScreenshot', { format: 'png' });
         fs.writeFileSync(SHOT.replace(/\.png$/, '') + '-runtime.png', Buffer.from(shot.data, 'base64'));
         console.log('  · PNG ' + SHOT.replace(/\.png$/, '') + '-runtime.png');
       }
-      const clicked = await P.realClick(`(${ACC('host-dial-ownmac')}.querySelector('.agents-mach-reinstall'))`);
+      const clicked = await P.realClick(`(${ROW('host-dial-ownmac')}.querySelector('.agents-mach-reinstall'))`);
       const sheet = clicked && await P.waitFor(`(() => { const d = document.getElementById('device-pair-dialog'); return !!d && d.textContent.includes('ownmac'); })()`, 8000);
       ok(verdictOf(sheet), '③ 「重新安装…」 opens THAT device\'s pairing sheet (its command, run again on the machine, is the re-install)', await P.evalJs(`document.getElementById('device-pair-dialog')?.textContent.slice(0, 160) || null`));
     }
@@ -177,15 +176,13 @@ try {
   }
   {
     const M3 = mutantCopies('hsdrt', REPO);
-    const MSRC = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8');
-    const RPAINT = '          sum.appendChild(rtl.el);\n';
-    const mp = MSRC.replace(RPAINT, '');
+    const MSRC = fs.readFileSync(path.join(REPO, 'src/lib/sidebar-mounts.js'), 'utf8');
+    const mp = MSRC.replace("if (old) row.appendChild(old); }   // lane device-node-version", "} // lane device-node-version");
     ok(mp !== MSRC, '③ the control patch applies');
-    const P = await W.openPage({ width: 1280, height: 860, lang: 'zh', bundleText: await buildPatchedBundle(M3, 'src/lib/manage-agents.js', mp, 'nort') });
-    await openMachines(P);
-    await P.waitFor(`!!${ACC('host-dial-ownmac')}`, 15000); await sleep(800);
+    const P = await W.openPage({ width: 1280, height: 860, lang: 'zh', bundleText: await buildPatchedBundle(M3, 'src/lib/sidebar-mounts.js', mp, 'nort') });
+    await openMachines(P); await sleep(800);
     const pre = await cardOf(P, 'host-dial-ownmac');
-    ok(gateOf(pre) && pre.text === null && pre.chip === null, 'CONTROL ③: without the paint the card says nothing of its Node — the old runtime is nowhere on screen', pre);
+    ok(gateOf(pre) && pre.fix === null && pre.door === null, 'CONTROL ③: without the paint the row says nothing in words of its old Node, and has no way to mend it', pre);
     await P.cdp('Page.close').catch(() => {});
   }
 

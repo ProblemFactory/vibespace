@@ -383,6 +383,7 @@ class App {
       this.layoutManager.scheduleAutoSave();
       this._notifySidebarFocus();
       this._updateMobileNavTitle();
+      this._agentsComeBack?.(); // a phone: Manage agents made room for a terminal, and that one is closed
       this._syncInboxBadges?.(); // a window opened/closed/re-tabbed ⇒ its title-bar mini inbox badge (design-user-inbox-reply §3; coalesced)
     };
     this.sidebar = new Sidebar(this);

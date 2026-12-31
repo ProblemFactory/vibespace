@@ -34,7 +34,7 @@ ok(verdictOf(/id="ob-signin-warn"/.test(step1)), '② the step has a warning ele
 ok(verdictOf(/!this\._obSignedIn && !this\._obReady && !this\._obWarnedOnce/.test(step1)), '② Continue gates on not-signed-in + not-ready + not-yet-warned', step1.match(/if \(!this\._obSignedIn[^\n]*/)?.[0]);
 ok(gateOf(/obNext\.textContent = t\('Continue anyway'\)/.test(step1)) && step1.indexOf("obNext.textContent = t('Continue anyway')") < step1.indexOf('step = 2; render();', step1.indexOf('obNext.onclick')), '② the warn + relabel happens BEFORE the advance (not silent)');
 
-ok(gateOf(/this\._obReady =/.test(step1)) && verdictOf(/namedLoggedIn/.test(step1)), '③ _obReady is computed from backend-status (login or named/pool)', step1.match(/this\._obReady =[^\n]*/)?.[0]);
+ok(gateOf(/this\._obReady =/.test(step1)) && verdictOf(/namedLoggedIn/.test(step1)), '③ _obReady is computed from backend-status (login or named/pool)', step1.match(/this\._obReady =[^\n]*/)?.[0]);   // stale-pins: kept — asked of the first start's own page (src/lib/setup-flows.js), never of Manage agents
 
 ok(gateOf(/class="ob-advanced"/.test(step1)) && gateOf(/<summary>/.test(step1)) && verdictOf(/id="ob-backends"/.test(step1)), '④ the terminal/backends road is kept, folded under Advanced');
 

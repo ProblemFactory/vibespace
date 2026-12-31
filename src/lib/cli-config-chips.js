@@ -1,6 +1,6 @@
 // PURE (DOM-free, `t` injected — the usage-source.js precedent) — THE WORDING
 // of a CLI-config receipt (docs/design-harness-settings.zh.md §4.3): what the
-// Settings window's apply chip, the Machines card and the remote-host row say
+// Settings window's apply chip and Manage agents' «VibeSpace integration…», here and on a machine, say
 // about ONE managed key on ONE machine. One function so the three surfaces
 // cannot drift, and so scripts/test-harness-settings.mjs can drive every
 // state without a browser. A receipt is the server's fresh read (D2: never a
@@ -61,7 +61,7 @@ export function receiptLine(r, { t, where, lastWriteAt = null, now = Date.now(),
   }
 }
 /** What a REFUSED server root says wherever it would otherwise report what it
- *  wrote (lane hook-root-guard, src/server-root.js): the Machines card, the
+ *  wrote (lane hook-root-guard, src/server-root.js): Manage agents, the
  *  Settings chip and "Check machines…" — never "registered". `refused` =
  *  {kind, checkout?} off /api/agent-hooks or a host's agent-tools status. */
 export function refusalLine(refused, { t, remote = false } = {}) {

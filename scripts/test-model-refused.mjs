@@ -275,7 +275,7 @@ console.log('⑥ THE CARD — one sentence, two existing doors, the raw words un
   ok(card.length > 400 && gateOf(card.includes("app.hostName(hostId)")) && gateOf(card.includes('app._ensureHostNames()')) && !card.includes('_hostsData'), 'the machine is named through App\'s own accessor (hostName), said again once App has the names — never a list read behind App');
   ok(verdictOf(cr.includes("t('There is no model picker in this window — nothing opened.')")) && cr.includes("if (opened || el.querySelector('.chat-refused-nopicker')) return;"), 'r12743 NO SILENT PRESS: a «Choose a model» that opened nothing says so, once (its drawing: test-turn-truth-ui)');
   const ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
-  const keys = [...cr.matchAll(/t\('([^']*(?:vendor answered|Update the CLI|Choose a model|Update door|no model picker)[^']*)'/g)].map((m) => m[1]);
+  const keys = [...cr.matchAll(/t\('([^']*(?:vendor answered|Update the CLI|Choose a model|Update door|the update of it|no model picker)[^']*)'/g)].map((m) => m[1]);
   const missing = keys.filter((k) => !ZH.includes(JSON.stringify(k) + ':') || !JA.includes(JSON.stringify(k) + ':'));
   ok(keys.length === 8 && missing.length === 0, `the card's ${keys.length} sentences each have their zh and ja (three languages)`, missing);
   ok(keys.every((k) => !/version|newer|older/i.test(k)), 'the words say what the vendor answered — never that it gates a model by the CLI\'s version', keys.filter((k) => /version|newer|older/i.test(k)));

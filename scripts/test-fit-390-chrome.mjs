@@ -9,11 +9,11 @@
 //     chip rule (margin-left only) — the long card's chip stands two lines (one character a line)
 //   ② THE AGENTS DIALOG'S BODY NEVER RUNS PAST THE DIALOG (public/style.css `.dialog.agents-dialog .agents-dialog-body`): the
 //     dialog's own classes (the modal 95vw wide at 390 — the phone's width for every dialog: since ef10f5db9 the four edges' cap,
-//     `.dialog-overlay > .dialog { max-width: 100% !important; }`, outranks this dialog's own 92vw; it was 359 px, it is 371 — its
-//     head «本机账号与配额 · 全部刷新», its cards) — the body, «全部刷新» and every card inside the dialog's right edge, the head as far
-//     off that edge as off the left one, nothing scrolls sideways. CONTROL: the old 380 px floor — the body runs past the dialog's
-//     right edge, its right padding cut (in the 371 px dialog the head stands ~4 px off that edge, ~15 off the left; in the 359 px
-//     one «全部刷新» itself ran past — the control states what the floor does to the dialog as it is)
+//     `.dialog-overlay > .dialog { max-width: 100% !important; }`, outranks this dialog's own 92vw; it was 359 px, it is 371) with the page
+//     of row B-6631 in it, by the REAL templates (src/lib/program-cards.js programCard, rowHtml, iconButton): its tabs with their ⟳ and «…», a
+//     program's card with its head and an account with a long name — the body, the ⟳, the «…» and every card inside the dialog's right edge, the
+//     tabs' line as far off that edge as off the left one, nothing scrolls sideways; and a card's list spans its card. CONTROL: the old 380 px
+//     floor — the body runs past the dialog's right edge, its right padding cut
 //   ③ A POP-UP IS BOUNDED BY THE SCREEN WITH THE USUAL MARGIN (src/lib/utils.js showContextMenu over menu-place.js menuPlace,
 //     MENU_PAD): the Agents dialog's «+ 添加账号…» rows opened from a button at x 205 (where the 11-13 picture had it) keep their
 //     natural width, every row on one line, 4 px off the screen's right edge; a menu wider than the screen is capped at the
@@ -57,18 +57,16 @@ const read = (p) => fs.readFileSync(path.join(repo, p), 'utf8');
 const STYLE = read('public/style.css'), CHAT = read('public/chat.css'), UTILS_PATH = path.join(repo, 'src/lib/utils.js'), UTILS = fs.readFileSync(UTILS_PATH, 'utf8');
 const KIND_NOW = '.chat-artifact-kind { margin-left: auto; font-size: 0.85em; flex: none; white-space: nowrap; }';
 const BODY_NOW = '.dialog.agents-dialog .agents-dialog-body { min-width: min(380px, 100%); }';
-const ROSTER_NOW = '.dialog.agents-dialog .ob-backend.acct-roster { align-items: stretch; }';
 const MEASURE_NOW = "    pop.style.left = (MENU_PAD / Z) + 'px';\n";
 const CAP_NOW = "    if (at.maxW != null) pop.style.maxWidth = (at.maxW / Z) + 'px';\n";
 // ④'s anchor: createPopover's hold, from its first line to its last (the control takes the whole hold out)
 const HOLD_FROM = "    if (pop._heldW) { pop.style.maxWidth = pop._ownMaxW || ''; pop.style.overflowX = pop._ownOverflowX || ''; pop._heldW = false; }", HOLD_TO = "    pop.style.left = at; pop.style.right = atR;\n";
 const holdAt = UTILS.indexOf(HOLD_FROM), HOLD_NOW = holdAt >= 0 && UTILS.indexOf(HOLD_TO, holdAt) > holdAt ? UTILS.slice(holdAt, UTILS.indexOf(HOLD_TO, holdAt) + HOLD_TO.length) : null;
-ok(CHAT.split(KIND_NOW).length === 2 && STYLE.split(BODY_NOW).length === 2 && STYLE.split(ROSTER_NOW).length === 2 && UTILS.split(MEASURE_NOW).length === 2 && UTILS.split(CAP_NOW).length === 2 && !!HOLD_NOW && UTILS.split(HOLD_NOW).length === 2,
-  'the rules stand in the tree once each (chat.css\'s kind chip, style.css\'s dialog body and roster column, utils.js\'s measure + cap, createPopover\'s hold) — the controls take them out');
+ok(CHAT.split(KIND_NOW).length === 2 && STYLE.split(BODY_NOW).length === 2 && UTILS.split(MEASURE_NOW).length === 2 && UTILS.split(CAP_NOW).length === 2 && !!HOLD_NOW && UTILS.split(HOLD_NOW).length === 2,
+  'the rules stand in the tree once each (chat.css\'s kind chip, style.css\'s dialog body, utils.js\'s measure + cap, createPopover\'s hold) — the controls take them out');
 const CHAT_OLD = CHAT.replace(KIND_NOW, '.chat-artifact-kind { margin-left: auto; font-size: 0.85em; }');   // stale-pins: kept — the CONTROL plants the old rule back (its anchor, the rule now, is checked once above)
 const STYLE_OLD = STYLE.replace(BODY_NOW, '.dialog.agents-dialog .agents-dialog-body { min-width: 380px; }');   // stale-pins: kept — the CONTROL plants the old rule back (its anchor, the rule now, is checked once above)
 const UTILS_OLD = UTILS.replace(MEASURE_NOW, '').replace(CAP_NOW, '').replace(HOLD_NOW || '\u0000', '');   // ③'s measure + cap and ④'s hold taken out
-const STYLE_NOROSTER = STYLE.replace(ROSTER_NOW, '');   // ②b's control: ONLY the roster's rule out (the body floor stays the cure's)
 
 // ── the page bundles: the real modules (a built tree; an unbuilt one gets a stub build-version.js) ──
 const root = scratch('fit-390-chrome'), dir = path.join(root, 'web'), fontsDir = path.join(root, 'fonts');
@@ -78,6 +76,8 @@ const stubVersion = fs.existsSync(path.join(repo, 'src/lib/build-version.js')) ?
 const oldUtils = { name: 'old-utils', setup(b) { b.onLoad({ filter: /src[\\/]lib[\\/]utils\.js$/ }, () => ({ contents: UTILS_OLD, loader: 'js', resolveDir: path.dirname(UTILS_PATH) })); } };
 const ENTRY = `import { renderArtifactCard } from ${JSON.stringify(path.join(repo, 'src/lib/artifact-card.js'))};
 import { showContextMenu, createPopover } from ${JSON.stringify(UTILS_PATH)};
+import { programCard, programMark, iconButton, rowHtml } from ${JSON.stringify(path.join(repo, 'src/lib/program-cards.js'))};
+window.__page = { programCard, programMark, iconButton, rowHtml };
 window.__card = renderArtifactCard; window.__menu = showContextMenu; window.__pop = createPopover; window.__ready = true;`;
 const build = (name, plugins = []) => esbuild.build({ stdin: { contents: ENTRY, resolveDir: repo, loader: 'js' }, bundle: true, format: 'iife', platform: 'browser', target: 'es2020', outfile: path.join(dir, name), loader: { '.css': 'empty' }, logLevel: 'error', plugins: [...stubVersion, ...plugins] });
 await build('now.js');
@@ -95,11 +95,11 @@ const UTILS_VWALL = UTILS.split(PADS_NOW).length === 2 ? UTILS.replace(PADS_NOW,
 if (UTILS_VWALL) await build('vwall.js', [{ name: 'vwall-utils', setup(b) { b.onLoad({ filter: /src[\\/]lib[\\/]utils\.js$/ }, () => ({ contents: UTILS_VWALL, loader: 'js', resolveDir: path.dirname(UTILS_PATH) })); } }]);
 
 const web = express();
-web.get('/style.css', (q, s) => s.type('css').send(q.query.old === '1' ? STYLE_OLD : q.query.old === 'roster' ? STYLE_NOROSTER : STYLE));
+web.get('/style.css', (q, s) => s.type('css').send(q.query.old === '1' ? STYLE_OLD : STYLE));
 web.get('/chat.css', (q, s) => s.type('css').send(q.query.old === '1' ? CHAT_OLD : CHAT));
 web.get('/:b.js', (q, s) => s.type('js').send(fs.readFileSync(path.join(dir, q.params.b + '.js'))));
 web.get('/', (q, s) => {
-  const old = q.query.old === '1' ? '1' : q.query.old === 'roster' ? 'roster' : q.query.old === 'right' ? 'right' : q.query.old === 'pads' ? 'pads' : q.query.old === 'vwall' ? 'vwall' : '0';
+  const old = q.query.old === '1' ? '1' : q.query.old === 'right' ? 'right' : q.query.old === 'pads' ? 'pads' : q.query.old === 'vwall' ? 'vwall' : '0';
   s.type('html').send(`<!doctype html><html data-theme="dark" lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/style.css?old=${old}"><link rel="stylesheet" href="/chat.css?old=${old}"><script>try{localStorage.setItem('vibespace.lang','zh')}catch{}</script></head><body><div id="stage"></div><script src="/${old === '1' ? 'old' : old === 'right' ? 'right' : old === 'pads' ? 'pads' : old === 'vwall' ? 'vwall' : 'now'}.js"></script></body></html>`);
 });
 const [PORT, CDP_PORT] = await freePorts(2);
@@ -129,7 +129,7 @@ async function page({ old = false } = {}) {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   const ev = async (expr) => { if (!FS.front || FS.front.key !== tg.id) { await bring(); becameFront(FS, tg.id, bring); } const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error('page threw: ' + JSON.stringify(r.exceptionDetails).slice(0, 600)); return r.result?.value; };
-  await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/?old=${old === 'roster' ? 'roster' : old === 'right' ? 'right' : old === 'pads' ? 'pads' : old === 'vwall' ? 'vwall' : old ? 1 : 0}` });
+  await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/?old=${old === 'right' ? 'right' : old === 'pads' ? 'pads' : old === 'vwall' ? 'vwall' : old ? 1 : 0}` });
   let ready = false;
   for (let i = 0; i < 200 && !ready; i++) { ready = await ev('window.__ready === true').catch(() => false); if (!ready) await sleep(50); }
   await ev('document.fonts.ready.then(() => true)');
@@ -169,40 +169,34 @@ console.log(`① the deliverable card's kind chip at 390 (zh, ${FONT === 'dejavu
   now.close(); was.close();
 }
 
-// ② the Agents dialog's body: the modal with its own classes, its head and two cards
+// ② the Agents dialog's body: the modal with its own classes, its tabs and a card by the page's own templates
 const AGENTS = `(() => {
-  const ov = document.createElement('div'); ov.className = 'dialog-overlay';
-  ov.innerHTML = '<div class="dialog agents-dialog"><div class="dialog-header"><h3>Agents</h3><button class="dialog-close">×</button></div>'
-    + '<div class="dialog-body agents-dialog-body"><div class="agents-tabs btn-bar"><button class="agents-tab active">账号</button><button class="agents-tab">机器</button><button class="agents-tab">指令</button></div>'
-    + '<div class="agents-overview-head btn-bar"><span class="agents-note btn-bar-text">本机账号与配额</span><button class="agent-btn agents-refresh-all"><svg viewBox="0 0 16 16"></svg><span>全部刷新</span></button></div>'
-    + '<div class="agents-machine-sec"><div class="ob-backend"><b>Claude Code</b> 2.1.321 未登录<div class="btn-bar"><button class="agent-btn">重新检查</button><button class="agent-btn">更新</button></div></div>'
-    + '<div class="ob-backend acct-section acct-roster"><div class="acct-roster-head btn-bar"><b class="btn-bar-text">Anthropic 账号</b><button class="agent-btn acct-add">+ 添加账号…</button></div>'
-    + '<div class="acct-list"><div class="acct-row"><span class="acct-name">Work Max</span></div></div></div></div></div></div>';
+  const ov = document.createElement('div'), P = window.__page, dot = '<svg viewBox="0 0 16 16" width="14" height="14"></svg>'; ov.className = 'dialog-overlay';
+  ov.innerHTML = '<div class="dialog agents-dialog"><div class="dialog-header"><h3>Agents</h3><button class="dialog-close">×</button></div><div class="dialog-body agents-dialog-body"><div class="agents-tabs"><button class="agents-tab active">账号</button><button class="agents-tab">守则</button><span class="agents-tools"></span></div><div class="agents-machine-sec"></div></div></div>';
+  ov.querySelector('.agents-tools').append(P.iconButton({ icon: dot, cls: 'agents-more', tip: '更多操作' }));
+  const card = P.programCard(ov.querySelector('.agents-machine-sec'), 'claude'), head = document.createElement('div'), acts = document.createElement('span'); head.className = 'prog-head'; acts.className = 'prog-acts';
+  head.innerHTML = '<div class="prog-id">' + P.programMark('claude') + '<b>Claude Code</b><span class="prog-can">4/6</span></div><span class="prog-money"></span>'; head.querySelector('.prog-id').append(P.iconButton({ icon: dot, cls: 'agents-refresh-all', tip: '刷新 Claude 用量' }));
+  acts.append(P.iconButton({ icon: dot, cls: 'acct-add', tip: '添加账号…' }), P.iconButton({ icon: dot, cls: 'prog-more', tip: '更多操作' })); head.append(acts); card.append(head);
+  const left = document.createElement('div'); left.className = 'acct-roster'; left.innerHTML = '<div class="acct-list">' + [['a1', 'Work Max'], ['a2', '一个名字很长很长很长的订阅账号，在手机上也不会把别的挤出去']].map(([id, name]) => P.rowHtml({ id, icon: dot, name, menu: '<button class="acct-icon acct-menu">' + dot + '</button>' })).join('') + '</div>'; card.append(left);
   document.body.appendChild(ov);
-  const R = (e) => e.getBoundingClientRect(), d = R(ov.querySelector('.dialog')), body = ov.querySelector('.agents-dialog-body'), b = R(body), ra = R(ov.querySelector('.agents-refresh-all'));
+  const R = (e) => e.getBoundingClientRect(), d = R(ov.querySelector('.dialog')), body = ov.querySelector('.agents-dialog-body'), b = R(body), ra = R(ov.querySelector('.agents-more')), at = R(ov.querySelector('.agents-refresh-all'));
   const past = [...ov.querySelectorAll('.dialog *')].filter((e) => e.getClientRects().length && R(e).right > d.right + 0.5).map((e) => String(e.className || e.tagName).slice(0, 40));
-  const oh = R(ov.querySelector('.agents-overview-head')), gapL = Math.round((oh.left - d.left) * 10) / 10, gapR = Math.round((d.right - oh.right) * 10) / 10;
-  const ro = ov.querySelector('.acct-roster'), rc = getComputedStyle(ro), rr = R(ro), cl = rr.left + parseFloat(rc.borderLeftWidth) + parseFloat(rc.paddingLeft), cr = rr.right - parseFloat(rc.borderRightWidth) - parseFloat(rc.paddingRight);
-  const hd = R(ro.querySelector('.acct-roster-head')), ti = R(ro.querySelector('.acct-roster-head b')), li = R(ro.querySelector('.acct-list'));
-  const roster = { contentLeft: Math.round(cl), contentRight: Math.round(cr), headLeft: Math.round(hd.left), headRight: Math.round(hd.right), titleLeft: Math.round(ti.left), listLeft: Math.round(li.left), listRight: Math.round(li.right), alignItems: rc.alignItems };
-  return { dialog: Math.round(d.width), dialogRight: Math.round(d.right), body: Math.round(b.width), bodyRight: Math.round(b.right), refreshRight: Math.round(ra.right), gapL, gapR, sideways: body.scrollWidth - body.clientWidth, past, roster };
+  const oh = R(ov.querySelector('.agents-tabs')), gapL = Math.round((oh.left - d.left) * 10) / 10, gapR = Math.round((d.right - oh.right) * 10) / 10;
+  const c = R(card), li = R(card.querySelector('.acct-list')), roster = { cardLeft: Math.round(c.left), cardRight: Math.round(c.right), listLeft: Math.round(li.left), listRight: Math.round(li.right), headRight: Math.round(R(head).right), menus: [...card.querySelectorAll('.acct-menu, .prog-more')].map((b) => Math.round(R(b).right)) };
+  return { dialog: Math.round(d.width), dialogRight: Math.round(d.right), body: Math.round(b.width), bodyRight: Math.round(b.right), refreshRight: Math.round(Math.max(ra.right, at.right)), gapL, gapR, sideways: body.scrollWidth - body.clientWidth, past, roster };
 })()`;
 console.log('② the Agents dialog at 390 — its body never runs past it');
 {
   const now = await page(), was = await page({ old: true });
   const A = await now.ev(AGENTS), B = await was.ev(AGENTS);
-  console.log(`      now: dialog ${A.dialog} px (right ${A.dialogRight}), body ${A.body} px (right ${A.bodyRight}), «全部刷新» right ${A.refreshRight}, the head ${A.gapL} / ${A.gapR} px off the dialog's left / right edge, ${A.past.length} past · the old floor: body ${B.body} px (right ${B.bodyRight}), «全部刷新» right ${B.refreshRight}, the head ${B.gapL} / ${B.gapR} px off, ${B.past.length} past`);
-  ok(A.dialog < 380 && A.bodyRight <= A.dialogRight + 0.5 && A.refreshRight <= A.dialogRight + 0.5 && !A.past.length && A.sideways <= 1 && Math.abs(A.gapL - A.gapR) <= 1, `the body (${A.body} px), «全部刷新» and every card inside the ${A.dialog} px dialog — nothing past its right edge, the head as far off it as off the left one (${A.gapR} / ${A.gapL} px)`, A);
-  // the CONTROL states what the floor does to the dialog AS IT IS (ef10f5db9 made it 371 px at 390, it was 359 — there «全部刷新» itself ran
+  console.log(`      now: dialog ${A.dialog} px (right ${A.dialogRight}), body ${A.body} px (right ${A.bodyRight}), the ⟳ and the «…» right ${A.refreshRight}, the head ${A.gapL} / ${A.gapR} px off the dialog's left / right edge, ${A.past.length} past · the old floor: body ${B.body} px (right ${B.bodyRight}), the ⟳ and the «…» right ${B.refreshRight}, the head ${B.gapL} / ${B.gapR} px off, ${B.past.length} past`);
+  ok(A.dialog < 380 && A.bodyRight <= A.dialogRight + 0.5 && A.refreshRight <= A.dialogRight + 0.5 && !A.past.length && A.sideways <= 1 && Math.abs(A.gapL - A.gapR) <= 1, `the body (${A.body} px), the ⟳ and the «…» and every card inside the ${A.dialog} px dialog — nothing past its right edge, the head as far off it as off the left one (${A.gapR} / ${A.gapL} px)`, A);
+  // the CONTROL states what the floor does to the dialog AS IT IS (ef10f5db9 made it 371 px at 390, it was 359 — there the ⟳ and the «…» itself ran
   // past): the 380 px body runs past the dialog's right edge and the edge cuts its right padding, the head pressed toward that edge
-  ok(B.dialog === A.dialog && B.bodyRight > B.dialogRight + 0.5 && B.past.length > 0 && B.gapL - B.gapR > 5, `CONTROL: the old 380 px floor — the body ends at ${B.bodyRight}, past the dialog's ${B.dialogRight}: its right padding cut, the head ${B.gapR} px off that edge, ${B.gapL} off the left («全部刷新» at ${B.refreshRight})`, B);
-  // ②b the roster's head spans the roster (主开发 r531: «Anthropic 账号» and its button stood ~50 px in — the column centred them)
-  const nr = await page({ old: 'roster' }), C = (await nr.ev(AGENTS)).roster, H = A.roster;
-  console.log(`      the roster now: content ${H.contentLeft}–${H.contentRight}, head ${H.headLeft}–${H.headRight}, title at ${H.titleLeft}, list ${H.listLeft}–${H.listRight} (align-items ${H.alignItems}) · without its rule: head ${C.headLeft}–${C.headRight}, title at ${C.titleLeft}, list ${C.listLeft}–${C.listRight} (align-items ${C.alignItems})`);
-  ok(Math.abs(H.headLeft - H.contentLeft) <= 1 && Math.abs(H.headRight - H.contentRight) <= 1 && Math.abs(H.titleLeft - H.contentLeft) <= 1 && Math.abs(H.listLeft - H.contentLeft) <= 1 && Math.abs(H.listRight - H.contentRight) <= 1,
-    `②b the roster's head and list span the roster: the title at its left edge (${H.titleLeft} vs ${H.contentLeft}), the head and the list to its right edge (${H.headRight} / ${H.listRight} vs ${H.contentRight})`, H);
-  ok(C.headLeft - C.contentLeft > 10 && C.listLeft - C.contentLeft > 10, `CONTROL: without the roster's rule the column CENTRES its head (${C.headLeft - C.contentLeft} px in) and its short list (${C.listLeft - C.contentLeft} px in) — .ob-backend's later centre wins`, C);
-  now.close(); was.close(); nr.close();
+  ok(B.dialog === A.dialog && B.bodyRight > B.dialogRight + 0.5 && B.past.length > 0 && B.gapL - B.gapR > 5, `CONTROL: the old 380 px floor — the body ends at ${B.bodyRight}, past the dialog's ${B.dialogRight}: its right padding cut, the head ${B.gapR} px off that edge, ${B.gapL} off the left (the ⟳ and the «…» at ${B.refreshRight})`, B);
+  // ②b a card's list spans its card, and its «…» stand inside it, at the end of their lines
+  const H = A.roster; const inset = H.listLeft - H.cardLeft; ok(inset >= 0 && inset <= 12 && Math.abs(H.cardRight - H.listRight - inset) <= 1 && Math.abs(H.cardRight - H.headRight - inset) <= 1 && H.menus.length === 3 && H.menus.every((x) => x <= H.cardRight && x >= H.cardRight - 24), `②b a program's head and list span its card, as far off its right edge as off its left one (${H.listLeft}–${H.listRight} in ${H.cardLeft}–${H.cardRight}), each «…» inside it at the end of its line (${H.menus.join(', ')})`, H);
+  now.close(); was.close();
 }
 
 // ③ the popover helper: the add-account menu's own rows opened from x 205; a menu wider than the screen

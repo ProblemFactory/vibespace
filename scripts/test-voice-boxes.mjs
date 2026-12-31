@@ -52,6 +52,7 @@ const ROWS = [
   ['refresh-live.js', 'refresh-live-note', A, 1, 'the note every live session reads on its next turn (lane refresh-live-sessions)'],
   ['jobs-panel.js', "b.type === 'input' ? 'input' : 'textarea'", A, 1, 'a job\'s question answered in its panel (the textarea block)'],
   ['channel-filter-editor.js', 'chan-dec-cond', 'a notification rule\'s condition — a setting the judge reads, not a message', 1],
+  ['account-note.js', 'acct-note-field', 'row B-6631: the person\'s own note on an account, one short line written where it stands on Manage agents (often a phone\'s last digits) — a label, not a message', 1],
   ['mounts-dialog.js', "el = document.createElement('textarea')", 'a mount form\'s field (configuration)', 1],
   ['browser-environment-dialog.js', "const sites = document.createElement('textarea')", 'B-9584 U3: the web addresses that may read a profile\'s place, one a line — a setting, not a message', 1],
   ['integrations-window.js', 'integ-input-multiline', 'a several-line SECRET field of an integration card (an ssh deploy key pasted whole) — a key paste, not a message; a secret never goes to a dictation vendor', 1], // lane engine-distribution

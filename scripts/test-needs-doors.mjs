@@ -570,6 +570,8 @@ function shapeReader({ follow = null, read = null } = {}) {
     chip(f, S, sh) { const R = fileOf(f); const as = R.asg.get(sh.chip) || []; if (!as.length || !as.every((a) => liveRun(a.right))) return { ok: false, why: `the chip's handler ${sh.chip} is missing or empty` }; for (const a of as) { const fn = fnsAround(a)[0]; if (!fn) continue; const said = [...R.asg.values()].flat().filter((x) => x.start >= fn.start && x.end <= fn.end && x.left.type === 'Identifier' && x.left.name !== sh.chip); if (said.some((x) => hits(x.right, S, sh.words))) return { ok: true }; } return { ok: false, why: `the chip's handler ${sh.chip} is not given where its words are said` }; },
     // the door named by its id is live and is built in a function around a place that says the sentence
     beside(f, S, sh) { const ds = doorsById(f, sh.beside); if (!ds.length) return { ok: false, why: `no door ${sh.beside}` }; if (!ds.every((d) => d.live)) return { ok: false, why: `the door ${sh.beside} has an empty handler` }; for (const site of carriers(f, S, sh.words)) for (const fn of fnsAround(site)) if (ds.some((d) => d.node.start >= fn.start && d.node.end <= fn.end)) return { ok: true }; return { ok: false, why: `the door ${sh.beside} is not built where the sentence is said` }; },
+    // an icon that IS the door: the sentence is its tip (and what a reader hears), and its press calls something (row B-6631)
+    icon(f, S, sh) { const R = fileOf(f); const at = R.nodes.filter((n) => n.type === 'ObjectExpression' && propOf(n, 'tip') && propOf(n, 'act') && hits(propOf(n, 'tip').value, S, sh.words)); return at.length && at.every((n) => liveRun(propOf(n, 'act').value)) ? { ok: true } : { ok: false, why: at.length ? 'the icon that says it does nothing when pressed' : 'no icon has the sentence as its tip' }; },
     // words said only under a condition (no door: the need is WHERE they are said)
     // a For-you item (the hub filed its words): its door is the item's own — the registry row's (`opens`) or its bucket's
     item(f, S, sh) { const A = fileOf('src/lib/user-todos-actions.js'); if (!A) return { ok: false, why: 'no user-todos-actions.js' }; if (sh.opens) { const rd = A.nodes.find((n) => n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && n.id.name === 'ROW_DOORS' && n.init && n.init.type === 'ObjectExpression'); const q = rd && propOf(rd.init, sh.opens); if (!q || !liveRun(q.value)) return { ok: false, why: `ROW_DOORS.${sh.opens} is missing or empty` }; const R = fileOf(f); return (R.byCallee.get('doorOf') || []).length ? { ok: true } : { ok: false, why: 'the surface never draws the row\'s declared door (doorOf)' }; } if (sh.bucket) { const ifs = A.nodes.filter((n) => n.type === 'IfStatement' && new RegExp(`^key === '${sh.bucket}'$`).test(srcOf(n.test))); return ifs.length && ifs.every((n) => n.consequent.type === 'BlockStatement' ? n.consequent.body.length && containsCall(n.consequent) : containsCall(n.consequent)) ? { ok: true } : { ok: false, why: `the «${sh.bucket}» bucket has no live door` }; } return { ok: false, why: 'an item shape names its door (opens / bucket)' }; },
@@ -980,7 +982,7 @@ try {
 const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
 const fn = (m, k) => !!(CL && CL[m] && typeof CL[m][k] === 'function');
 // B-8703 unit 2 (主开发 r700): THE TWO LINES AWAY FROM THE MANAGE AGENTS ROW GAIN A DOOR — each lifted from its own source by its text and
-// PRESSED: the billing menu's expired-token row offers «Long-lived token (expired)…» (its act opens that account's own dialog, _oatDialog); the
+// PRESSED: the billing menu's expired-token row offers «Use on every machine (long-lived token, expired)…» (its act opens that account's own dialog, _oatDialog); the
 // session properties' account line gains «Re-mint “{name}”’s long-lived token…» for an account whose token expired (pressed: the same
 // dialog). RED CONTROLS: a block that is not the expired token keeps «Manage agents…»; an account that has not expired gains no button
 {
@@ -988,7 +990,7 @@ const fn = (m, k) => !!(CL && CL[m] && typeof CL[m][k] === 'function');
   // the read's catch: the predicate itself is LIFTED too (a leg handed oatDead stays green if the source's own test never matches)
   const deadM = /\n      (const oatDead = !!block && block\.startsWith\(t\('“\{name\}”’s long-lived token has expired — re-mint it', \{ name: a\.name \}\)\);)\n/.exec(SLS);
   const deadKeys = [...SLS.matchAll(/t\('(“\{name\}”’s long-lived token has expired[^']*)'/g)].map((m) => m[1]);   // the two block sites + the predicate (B-8703 follow: both sites ask oatDeadFor)
-  const doorM = /offDoor: (oatDead \? \{ label: t\('Long-lived token \(expired\)…'\), action: \(\) => this\._oatDialog\?\.\(a\.id, a\) \} : \{ label: t\('Manage agents…'\), action: \(\) => this\._showAgentsDialog\?\.\(\{ opener: 'billing' \}\) \})/.exec(SLS);
+  const doorM = /offDoor: (oatDead \? \{ label: t\('Use on every machine \(long-lived token, expired\)…'\), action: \(\) => this\._oatDialog\?\.\(a\.id, a\) \} : \{ label: t\('Manage agents…'\), action: \(\) => this\._showAgentsDialog\?\.\(\{ opener: 'billing' \}\) \})/.exec(SLS);
   const loopM = /\n(    for \(const x of accts\) if \(oatDeadFor\(x, vOf\(x\)\)\) \{[^\n]*\}\n)/.exec(SPS);
   // B-8703 follow (主开发 r919 / r976): THE ONE VERDICT is the real module's (src/login-expiry.js, PURE, imports nothing)
   const { oatDeadFor } = require(path.join(REPO, 'src/login-expiry.js'));
@@ -1008,8 +1010,8 @@ const fn = (m, k) => !!(CL && CL[m] && typeof CL[m][k] === 'function');
   if (b && typeof b.onclick === 'function') b.onclick();
   const L0 = lineOf([{ id: 'acct-y', name: 'Home' }], () => 'not-on-this-host');
   console.log('    B-8703 unit 2, the facts judged: ' + JSON.stringify({ lifted: { dead: !!deadM, door: !!doorM, loop: !!loopM }, deadKeys: deadKeys.length, deadKeysOne: new Set(deadKeys).size === 1, dead: dD && dD.label, cold: dU && dU.label, other: dM && dM.label, line: L1.children.map((c) => [c.tagName, c.textContent, c.dataset && c.dataset.door]), none: L0.children.length, opened, agents }));
-  ok(!!deadM && !!doorM && deadKeys.length === 3 && new Set(deadKeys).size === 1 && !!dD && dD.label === 'Long-lived token (expired)…' && !!dU && dU.label === 'Long-lived token (expired)…' && opened.some(([id, n]) => id === 'acct-x' && n === 'Work Max'),
-    'B-8703 unit 2: the billing menu\'s EXPIRED-token row offers «Long-lived token (expired)…» (the row menu\'s own item) — the block sentence its two sites write, alone or with the cold «unconfirmed» suffix, decided by the source\'s own oatDead; PRESSED, that account\'s own dialog (_oatDialog)', { door: dD && dD.label, cold: dU && dU.label, deadKeys, opened });
+  ok(!!deadM && !!doorM && deadKeys.length === 3 && new Set(deadKeys).size === 1 && !!dD && dD.label === 'Use on every machine (long-lived token, expired)…' && !!dU && dU.label === 'Use on every machine (long-lived token, expired)…' && opened.some(([id, n]) => id === 'acct-x' && n === 'Work Max'),
+    'B-8703 unit 2: the billing menu\'s EXPIRED-token row offers «Use on every machine (long-lived token, expired)…» (the row menu\'s own item) — the block sentence its two sites write, alone or with the cold «unconfirmed» suffix, decided by the source\'s own oatDead; PRESSED, that account\'s own dialog (_oatDialog)', { door: dD && dD.label, cold: dU && dU.label, deadKeys, opened });
   ok(!!loopM && L1.children.length === 1 && b && b.tagName === 'BUTTON' && b.textContent === 'Re-mint “Work Max”’s long-lived token…' && b.dataset.door === 'oat-remint' && opened.filter(([id]) => id === 'acct-x').length === 2,
     'B-8703 unit 2: the session properties\' account line gains «Re-mint “{name}”’s long-lived token…» for the account whose token expired — PRESSED, the same dialog for that account', { line: L1.children.map((c) => c.textContent), opened });
   ok(!!dM && dM.label === 'Manage agents…' && agents.length === 1 && L0.children.length === 0, 'CONTROL B-8703 unit 2: any other block keeps «Manage agents…» (pressed: Manage agents), and a line with no expired token gains no button', { other: dM && dM.label, agents, none: L0.children.length });
@@ -1808,7 +1810,7 @@ if (CL) {
   // answer is an error (fetchJson: null = unreachable, {error}) puts the words on the no-machine line, never a silent press
   {
     const say = typeof NL.sayOnLine === 'function' ? NL.sayOnLine : null;
-    const line = NL.needLine({ words: 'No machines yet — add an SSH machine or pair a device.', doors: [{ label: 'x', run: () => {} }] });
+    const line = NL.needLine({ words: 'A line with a door.', doors: [{ label: 'x', run: () => {} }] });
     const kids = (n) => n.children.filter((c) => c.classList.contains('need-said'));
     const a1 = say ? say(line, 'Could not open it: Could not reach the server') : null, n1 = kids(line).length;
     const a2 = say ? say(line, 'Could not open it: forbidden') : null, n2 = kids(line).length;
@@ -1816,9 +1818,9 @@ if (CL) {
     const n3 = kids(line).length;
     const MA = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8');
     ok(!!a1 && a1 === a2 && n1 === 1 && n2 === 1 && n3 === 0 && a2.textContent === 'Could not open it: forbidden' && a2.getAttribute('role') === 'alert' && a2.parentNode === null
-      && /door: 'add-ssh-host', run: async \(\) => \{ const hd = await fetchJson\('\/api\/hosts'\); if \(hd && hd\.key\) \{[^}]*\} sayOnLine\(noneLine, t\('Could not open it: \{why\}', \{ why: hd && hd\.error \? String\(hd\.error\) : t\('Could not reach the server'\) \}\)\);/.test(MA)
-      && /const noneLine = body\.appendChild\(!hostsHeld \? needLine\(\{ words: t\('No machines yet/.test(MA),   // the B-f276 remainder's meeting: this line unless the list is HELD (then why none are listed, no door)
-      'agents-accounts-6 (verifier #6, picks 3–6): «Add an SSH machine…» that cannot open the form SAYS why on its line (sayOnLine: one .need-said, role=alert, replaced, taken away) — the hub\'s error, or «Could not reach the server»', { n1, n2, n3, said: a2 && a2.textContent });
+      && /label: t\('Add a machine over SSH…'\), action: async \(\) => \{ const hd = await fetchJson\('\/api\/hosts'\)\.catch\(\(\) => null\); if \(!hd \|\| !hd\.key\) \{ showToast\(t\('Could not open it: \{why\}', \{ why: hd && hd\.error \? String\(hd\.error\) : t\('Could not reach the server'\) \}\), \{ type: 'error' \}\); return; \}/.test(MA)
+      && /if \(hostsHeld\) body\.append\(needLine\(/.test(MA),   // the B-f276 remainder's meeting: a list that is HELD says why none are listed (no door)
+      'agents-accounts-6 (verifier #6, picks 3–6): «Add a machine over SSH…» that cannot open the form SAYS why — the hub\'s error, or «Could not reach the server» — never a silent press; and a line whose door failed says it on itself (sayOnLine: one .need-said, role=alert, replaced, taken away)', { n1, n2, n3, said: a2 && a2.textContent });
   }
   // THE CENSUS of this section's stand-ins (A LEG LEAVES NOTHING IN FLIGHT): no call landed outside its own leg's addresses.
   // ITS CONTROL first, the hosted run's shape made: a panel like machines-1 (verifier #2)'s fires ONE broadcast and is torn down at
@@ -2018,10 +2020,10 @@ console.log('⑥ WINDOWS, DIALOGS AND MACHINE ROWS (lane ui-needs-a-button pick 
     'machines-12: a name already taken (ui-language\'s code host-name-taken) carries «Open that machine» on the error line');
   // agents-accounts-6 / -8
   const MA = src('src/lib/manage-agents.js');
-  ok(/needLine\(\{ words: t\('No machines yet — add an SSH machine or pair a device\.'\)[\s\S]{0,80}doors: \[addSsh, pairDoor\(this, null/.test(MA) && !/t\('No machines yet — add an SSH host or pair a device in the Remote tab\.'\)/.test(MA),   // stale-pins: kept — a «gone» check: the old words must stay out
-    'agents-accounts-6: no machine yet — «Add an SSH machine…» and «Pair a device…» on the line, never «in the Remote tab»');
-  ok(/if \(info\.installed && !info\.loggedIn && !own\) \{[\s\S]{0,200}quietLogin \? t\('Log in on this machine…'\)/.test(MA) && !/claude \/login\)…'\)/.test(MA),   // stale-pins: kept — a «gone» check: the old words must stay out
-    'agents-accounts-8: the machine login stays a door on its row (quiet beside the named accounts); the menu item names no command');
+  ok(/add: \(btn\) => pageMenu\(btn\.getBoundingClientRect\(\), \[\{ label: t\('Add a machine over SSH…'\)[^\n]*\{ label: t\('Pair a device…'\), action: \(\) => \{ done\(\); pairDoor\(this\)\?\.run\(\); \} \}\]\)/.test(MA) && /\{ label: t\('Machines, in Remote…'\), [^\n]*action: remote \}/.test(MA) && !/t\('No machines yet — add an SSH host or pair a device in the Remote tab\.'\)/.test(MA),   // stale-pins: kept — a «gone» check: the old words must stay out
+    'agents-accounts-6: both ways to add a machine behind the plus of the machines\' line, and Remote, where they are added, one press from the page\'s menu; never a sentence that sends a person «in the Remote tab»');
+  ok(/if \(mine && !mine\.in\) out\.signIn = \{/.test(MA) && /if \(x\.signIn && works\(b, x\.m\)\) x\.signIn = null;/.test(MA) && /const items = \[\{ label: o\.in \? t\('Log in again on \{host\}…', \{ host: m\.name \}\) : t\('Log in on \{host\}…', \{ host: m\.name \}\)/.test(MA) && !/claude \/login\)…'\)/.test(MA),   // stale-pins: kept — a «gone» check: the old words must stay out
+    'agents-accounts-8: the machine login is a door of its own where nobody can start there, and a line of the «…» beside the named accounts; it names no command');
   // gear-and-system-12
   const AP = src('src/lib/app.js');
   ok(/\]\.filter\(Boolean\);\n\s*if \(sensRows\.length\) sensWrap\.append\(\.\.\.sensRows\);/.test(AP) && /door: 'set-password', run: \(\) => this\._showPasswordDialog\(\)/.test(AP) && !/disabled: !info\.sensitive\./.test(AP),   // stale-pins: kept — a «gone» check: the old words must stay out

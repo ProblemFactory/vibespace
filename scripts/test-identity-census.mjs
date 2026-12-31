@@ -291,7 +291,7 @@ const DOOR_MARKS = {
   'otel-ingest resolveOrg': { 'resolveOrg(': { 'src/server/otel-ingest.js': 2 } },
   'account-usage-routes duplicate → mergeSubscription': { 'merging(': { 'src/accounts.js': 2, 'src/server/account-usage-routes.js': 2 } },
   'usage-routes panelIdentityVerdict': { 'panelIdentityVerdict(': { 'src/usage-routes.js': 2 } },
-  'client emailOf / manage-agents inline link': { 'machineLoginLinkHint(': { 'src/lib/manage-agents.js': 3 }, 'emailOf(': { 'src/lib/app.js': 1 } },
+  'client emailOf / manage-agents inline link': { 'emailOf(': { 'src/lib/app.js': 1 } },
   // THE ONE LOGIN READER by a name (B-6a92 r7) — not a door: every identity site that reads a login by a name asks it
   'usage-probe-log loginOfAccount (the reader)': { 'loginOfAccount(': { 'src/server/usage-probe-log.js': 1, 'src/server/oat-mint.js': 1, 'src/usage-routes.js': 1, 'src/server/usage-pool-engine.js': 1 } },
 };

@@ -329,7 +329,7 @@ function dialogModel(p, { nowSec = Math.floor(Date.now() / 1000), fmtTime = isoM
   // THE READ BEFORE EVERY PRESS (verify r8 T0, the owner's YES on ut-cdaa01aff0): a press reads the account first and
   // spends a credit on what it just read — said when the carrier does it (`preview.readsFirst`) and no unsettled
   // line already says so
-  if (!ul && pv.readsFirst === true && !pv.code) lines.push({ key: i18nKey('Use reads the account first, then uses one credit — a credit granted a moment ago is never counted as unused.'), params: {} });
+  if (!ul && pv.readsFirst === true && !pv.code) lines.push({ key: i18nKey('Use reads the account first, then uses one credit — a credit granted a moment ago is never counted as unused.'), params: {}, quiet: true });   // (quiet: how it is done, not what it does. The dialog keeps it as the words of its button: five readers of five could not make sense of it)
   // THE LAPSED ATTEMPT (verify r2): an earlier request was never settled by a reading and the wall it was for is
   // gone by itself — the press is free, and the count shown may be one high; said, never a greyed button
   const ll = lapsedLine(pv, { fmtTime });

@@ -187,7 +187,7 @@ export function installFormHost(app) {
         // never taller than the workspace: the dialog is capped at its height less the title bar, its body scrolls (round 2: at
         // 900 × 480 the dialog at its 80vh max stood 23 px past the workspace's foot)
         const cap = formMaxDialog({ ws, chrome });
-        const want = cap ? `min(calc(80vh / var(--ui-scale, 1)), ${cap}px)` : '';   // the stylesheet's 80vh stays the cap where the workspace is taller
+        const want = cap ? `min(calc(var(--form-cap, 80vh) / var(--ui-scale, 1)), ${cap}px)` : '';   // the stylesheet's 80vh stays the cap where the workspace is taller (a page of its own may ask for more: --form-cap)
         if (dlg.style.maxHeight !== want) dlg.style.maxHeight = want;
         const box = formBox({ dialog: { w: dlg.offsetWidth, h: dlg.offsetHeight }, chrome, ws });
         if (!box) return;

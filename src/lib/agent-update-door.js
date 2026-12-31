@@ -3,8 +3,8 @@
 // always lands: the hub sends the agent its signed update at every connection (src/agentd/client.js), and where that cannot
 // land (a Windows self-upgrade, a refused or stuck update) the pairing command, run again on the machine, installs the agent
 // anew. So the door opens THAT MACHINE'S PAIRING SHEET (a paired dial device: its dial state, its command — the sidebar's
-// `_showDevicePairDialog`, the door the Machines card's runtime line uses); any other machine (an ssh host, a row this page
-// has not loaded) opens Manage agents › Machines, where its row shows the agent's version and its own doors. Words that
+// `_showDevicePairDialog`, the door that Manage agents' runtime line uses); any other machine (an ssh host, a row this page
+// has not loaded) opens Remote, where its row shows the agent's version and its own doors. Words that
 // come from a toast carry the same door as the toast's action (`agentUpdateAction`).
 import { t } from './i18n.js';
 
@@ -26,12 +26,11 @@ export function hostRowOf(ref, hosts = []) {
   const list = Array.isArray(hosts) ? hosts : [];
   return list.find((h) => h && h.id === key) || null;
 }
-/** Manage agents › Machines — the ONE page-side write of the dialog's tab key outside the dialog (B-06de's doors call it too). */
+/** The machines' own place, Remote (row B-6631: Manage agents has no tab of machines any more; a machine's agent, its link and who may use it stand there). (B-06de's doors call it too.) */
 export function openMachinesTab({ app = globalThis.app } = {}) {
-  try { localStorage.setItem('vibespace.agentsTab', 'machines'); } catch { /* the tab falls back to Accounts */ }
-  if (app && typeof app._showAgentsDialog === 'function') app._showAgentsDialog();
+  if (app && app.sidebar && typeof app.sidebar._railShow === 'function') { app.sidebar.toggle?.(true); app.sidebar._railShow('mounts'); }
 }
-/** Open the door: the pairing sheet of that machine, or Manage agents › Machines. → the target opened. */
+/** Open the door: the pairing sheet of that machine, or the machines in Remote. → the target opened. */
 export function openAgentUpdate(ref, { app = globalThis.app } = {}) {
   const row = hostRowOf(ref, app && app.sidebar && app.sidebar._hostsData && app.sidebar._hostsData.hosts);
   if (agentDoorTarget(row) === 'pairing' && app && app.sidebar && typeof app.sidebar._showDevicePairDialog === 'function') { app.sidebar._showDevicePairDialog(row); return 'pairing'; }

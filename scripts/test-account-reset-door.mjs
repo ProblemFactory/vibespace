@@ -1847,7 +1847,7 @@ const LEGS = {
     // age) says m / h / d in every language through markT — the English key filled, no dictionary
     const markAge = typeof AW.markT === 'function' ? AW.staleLaneAge(NOW - 5 * H, NOW, NOW, { t: AW.markT }) : null;
     rows.push({ ok: U[1][0] === '{n}小时' && U[1][1] === '{n}時間' && U.every(([z, j]) => z && j && !/^\{n\}[mhd]$/.test(z) && !/^\{n\}[mhd]$/.test(j)) && markAge === '5h', text: `the SENTENCE units in zh / ja: ${U.map(([z, j]) => `${z} / ${j}`).join(' · ')} — none left as the English letter; a MARK: «${markAge}» in every language (markT)` });
-    const css = fs.readFileSync(path.join(T, 'public/style.css'), 'utf8').split('\n').filter((l) => /\.usage-claim-btn \{|\.usage-stat-stale \{|\.usage-age-badge, \.acct-donut-age \{/.test(l));
+    const css = fs.readFileSync(path.join(T, 'public/style.css'), 'utf8').split('\n').filter((l) => /\.usage-claim-btn \{|\.usage-stat-stale \{|\.usage-age-badge \{ position/.test(l));
     const literal = css.filter((l) => /#[0-9a-fA-F]{3,6}\b|border-radius: \d/.test(l));
     rows.push({ ok: css.length === 3 && !literal.length, text: `the door's CSS: ${css.length} rules, ${literal.length} with a literal colour or radius` });
     const lines = (src) => ['re-login these {n} accounts, or a VibeSpace update places them', 're-login {name}, or a VibeSpace update places it', 'those accounts wait until you update VibeSpace', 'to a release that has measured the version. Linux hubs; the check needs strace.'].map((k) => { const i = src.indexOf(k + '": "'); return i < 0 ? '' : src.slice(i, src.indexOf('\n', i)); });

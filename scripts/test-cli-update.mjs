@@ -445,8 +445,8 @@ console.log('— ⑤c B-27e2 (主开发 r8274, the owner\'s word «A»): an upda
     const missing = keys.filter((k) => !zh.includes(JSON.stringify(k) + ':') || !ja.includes(JSON.stringify(k) + ':'));
     ok(keys.length === 8 && missing.length === 0, `every sentence of the hold's words has its zh and ja entry (${keys.length})`, missing);
     const p0 = ma.indexOf("if (r && r.code === 'would-empty-pool') {"), press = p0 >= 0 ? ma.slice(p0, ma.indexOf('r = await press(true);', p0) + 22) : '';
-    ok(/await showConfirmDialog\(\{ title: w\.title, message: w\.message, items: w\.items, extra: tail, confirmText: w\.confirmText \}\)/.test(press) && /if \(!go\) \{ updBtn\.disabled = false; updBtn\.textContent = t\('Update'\); return; \}/.test(press) && !/\bconfirm\(|window\.confirm/.test(press)
-        && /const tail = document\.createElement\('p'\); tail\.className = 'dialog-hint'; tail\.textContent = w\.tail;/.test(press) && !/tail\.style\./.test(press),
+    ok(/await showConfirmDialog\(\{ title: w\.title, message: w\.message, items: w\.items, extra: tail, confirmText: w\.confirmText \}\)/.test(press) && /if \(!\(await showConfirmDialog\([^\n]*\)\)\) \{ btn\.classList\.remove\('is-busy'\); return; \}/.test(press) && !/\bconfirm\(|window\.confirm/.test(press)
+        && /const w = cliHoldWords\(r, \{ cli: b\.label \}\), tail = document\.createElement\('p'\); tail\.className = 'dialog-hint'; tail\.textContent = w\.tail;/.test(press) && !/tail\.style\./.test(press),
       'the page: the door\'s first answer opens the tree\'s OWN dialog (never a native one); its tail in the dialog\'s own hint style (no size of its own, r8293 (b)); its confirm is the second press (confirmHold); its cancel leaves the button as it was — nothing greyed, nothing refused for good');
   }
 }
@@ -468,9 +468,9 @@ console.log('— ⑥ THE PAGE AND THE WIRING');
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
   const missing = keys.filter((k) => !zh.includes(JSON.stringify(k) + ':') || !ja.includes(JSON.stringify(k) + ':'));
   ok(keys.length >= 15 && missing.length === 0, `every sentence of the words has its zh and ja entry (${keys.length})`, missing);
-  const btn = ma.slice(ma.indexOf("updBtn.textContent = t('Update');"), ma.indexOf('actions.appendChild(updBtn);'));
-  ok(/fetchJson\('\/api\/cli-update', \{ method: 'POST'/.test(btn) && /if \(selectedHost && ownUpdate\) \{/.test(btn) && /run\(`\$\{b\.cliName \|\| b\.key\} \$\{ownUpdate\.join\(' '\)\}`\)/.test(btn) && /\} else if \(selectedHost\) \{[^]*run\(undefined\)/.test(btn)
-      && /if \(r && r\.started\) \{ this\._cliUpdatePressed = [^;]+; showToast\(cliUpdateWords\(\{ code: 'started' \}/.test(btn) && /\(doorState\.running \|\| \[\]\)\.includes\(b\.key\)/.test(btn) && !/updateCmd|absCmd\(/.test(btn) && !/updateCmd/.test(ma)
+  const btn = ma.slice(ma.indexOf('    const updateOf = (b, m) => {'), ma.indexOf('\n    };\n', ma.indexOf('    const updateOf = (b, m) => {')));
+  ok(/fetchJson\('\/api\/cli-update', \{ method: 'POST'/.test(btn) && /if \(!m\.home\) return \{ act: \(\) => \{ [^\n]*if \(ownUpdate\) \{ [^\n]*runOn\(m, `\$\{b\.cliName \|\| b\.key\} \$\{ownUpdate\.join\(' '\)\}`, \{ purpose: installPurpose\(b\.key\) \}\);[^\n]*\} else \{ showToast\(cliUpdateWords\(\{ code: 'remote', command: b\.installCmd \}[^\n]*runOn\(m, undefined\); \}/.test(btn)
+      && /if \(r && r\.started\) \{ this\._cliUpdatePressed = [^;]+; showToast\(cliUpdateWords\(\{ code: 'started' \}/.test(btn) && /busy: \(door\.running \|\| \[\]\)\.includes\(b\.key\)/.test(btn) && !/updateCmd|absCmd\(/.test(btn) && !/updateCmd/.test(ma)
       && /_cliUpdateDone\(msg\) \{/.test(ma) && /msg\.type === 'cli-update'\) this\._cliUpdateDone\?\.\(msg\)/.test(read('src/lib/app.js')),
     'the button: this machine posts the door (the answer «started», the outcome by the hub\'s push to every page, «Updating…» on a page opened mid-run); another machine\'s row with an own updater types THAT updater into its login-shell terminal (as at the release, r5855 (1)), one with none opens a terminal with nothing typed; no row keeps an update command of its own', btn.slice(0, 300));
   // THE OWN UPDATER IS DECLARED BY ITS HARNESS (no table keyed by a harness in the door): claude and antigravity declare
@@ -490,7 +490,7 @@ console.log('— ⑥ THE PAGE AND THE WIRING');
   const sc = scenes(PEND), rc = scenes(RELP);
   ok(!!PEND && sc[0] === null && sc[1] === 'running' && sc[2] && sc[2].show && sc[2].show.outcome === 'updated' && sc[3] === 'unknown' && sc[4] === 'unknown' && !!RELP && rc[4] === 'running' && pendSrc !== pendSrc.replace("  return 'unknown';\n", "  return 'running';\n"),
     'r5907 (2): the page that pressed reads the door at its next draw — the door\'s answer newer than the press is shown; «running» only while the door says so; neither (the hub restarted mid-run) is «not known», never «Updating»; RED CONTROL: a reconcile that trusts the press alone says «running» after a restart', { sc, rc4: rc[4] });
-  ok(/this\._cliUpdatePressed = \{ \.\.\.\(this\._cliUpdatePressed \|\| \{\}\), \[b\.key\]: r\.since \}/.test(ma) && /const pend = cliUpdatePending\(\(this\._cliUpdatePressed \|\| \{\}\)\[b\.key\], doorState, b\.key\);/.test(ma) && /if \(pend === 'unknown'\) \{[^]*?rb\.textContent = t\('Re-check'\);/.test(ma)
+  ok(/this\._cliUpdatePressed = \{ \.\.\.\(this\._cliUpdatePressed \|\| \{\}\), \[b\.key\]: r\.since \}/.test(ma) && /const pend = cliUpdatePending\(\(this\._cliUpdatePressed \|\| \{\}\)\[b\.key\], factsOf\(\{ id: '' \}\)\.door \|\| \{\}, b\.key\);/.test(ma) && /if \(pend === 'unknown'\) \{[^]*?rb\.textContent = t\('Re-check'\);/.test(ma)
       && /_cliUpdateDone\(msg\) \{\n    const here = [^\n]*\n    if \(msg && msg\.backend && this\._cliUpdatePressed\)/.test(ma) && /_cliUpdateLinkBack\(\) \{/.test(ma) && /this\.ws\.onStateChange\(\(connected\) => \{ if \(connected\) this\._cliUpdateLinkBack\?\.\(\); \}\)/.test(read('src/lib/app.js')),
     'the wiring: a press marks its time; the draw reconciles it (the door\'s answer shown, or «not known» with the Re-check door); the push clears the mark; the link\'s return draws again', null);
   ok(/The \{cli\} update did not finish within its time, and the program said nothing more/.test(ma) && /lateTimer = setTimeout\(resolve, lateMs\); \}\)\]\); clearTimeout\(lateTimer\);/.test(CU_SRC),
@@ -636,7 +636,7 @@ console.log('— ⑩ RED CONTROLS: a press planted to touch more than the one li
 console.log('— ⑪ THE PAGE: the copies\' lines and words, compiled from the page');
 {
   const ma = read('src/lib/manage-agents.js');
-  const i0 = ma.indexOf('\nfunction cliCopiesLines('), i1 = ma.indexOf('\nasync function fillCliCopies(');
+  const i0 = ma.indexOf('\nfunction cliCopiesLines('), i1 = ma.indexOf('\n/** row B-e243 (主开发 r15442): THE COPY THE SHELL RUNS', i0);
   const tt = (s, v = {}) => String(s).replace(/\{(\w+)\}/g, (m, k) => (k in v ? String(v[k]) : m));
   let F = null; try { F = new Function('t', `${ma.slice(i0, i1)}\nreturn { cliCopiesLines, cliCopiesWords };`)(tt); } catch (e) { F = null; }
   const A = { id: '/h/a', version: '0.50.0', folder: 'v20.11.1', shell: true, use: false }, B = { id: '/h/b', version: '0.99.0', folder: 'v24.22.1', hub: true, use: true };
@@ -652,14 +652,14 @@ console.log('— ⑪ THE PAGE: the copies\' lines and words, compiled from the p
       && F.cliCopiesWords({ code: 'confirm', link: '/h/.local/bin/codex', points: '/h/.npm-global/bin/codex', from: '/a', v0: '0.50.0', to: '/b', v1: '0.99.0' }) === '/h/.local/bin/codex now points at /h/.npm-global/bin/codex and runs /a (0.50.0). It will point at /b (0.99.0). Nothing else changes.'
       && said.filter(([k]) => C.USE_REFUSALS.includes(k) && !C.LINK_REFUSALS.includes(k) && k !== 'swap-failed').every(([, w]) => /nothing was changed/.test(w)) && /nothing else was touched/.test(said.find(([k]) => k === 'swap-failed')[1]),
     'the words: the confirm sentence shows the exact change first; every refusal by its cause, «nothing was changed»', said);
-  const keys = [...ma.slice(i0, ma.indexOf('\nconst acctTypeRank')).matchAll(/(?<![\w.])t\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1].replace(/\\'/g, "'"));
+  const keys = [...ma.slice(i0, ma.indexOf('\n/** «2.1.355» of what a program answered', i0)).matchAll(/(?<![\w.])t\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1].replace(/\\'/g, "'"));
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
   const missing = keys.filter((k) => !zh.includes(JSON.stringify(k) + ':') || !ja.includes(JSON.stringify(k) + ':'));
   ok(keys.length >= 28 && missing.length === 0, `every sentence of the copies' words has its zh and ja entry (${keys.length})`, missing);
-  const fill = ma.slice(i1, ma.indexOf('\nconst acctTypeRank'));
-  ok(/r\.copies\.length < 2\) return;/.test(fill) && fill.indexOf('showConfirmDialog(') > 0 && fill.indexOf('showConfirmDialog(') < fill.indexOf("fetchJson('/api/cli-copies/use'") && /techFold\(/.test(fill)
-      && /if \(!selectedHost && info\.installed\) fillCliCopies\(left, b,/.test(ma),
-    'the page: nothing shows when one copy stands; the fold stays folded (techFold); the confirm comes BEFORE the press; this machine\'s rows only');
+  const fill = ma.slice(i1, ma.indexOf('\n/** «2.1.355» of what a program answered', i1));
+  ok(/const lines = r && r\.copies\.length > 1 \? [^\n]* : \[\]/.test(fill) && /if \(!fold\) return null;/.test(fill) && fill.indexOf('showConfirmDialog(') > 0 && fill.indexOf('showConfirmDialog(') < fill.indexOf("fetchJson('/api/cli-copies/use'") && /techFold\(/.test(fill)
+      && /\.\.\.\(x\.copies && x\.copies\.copies\.length \? \[\{ copies: true, label: t\('Copies of \{cli\}…'/.test(ma) && /const c = m\.home \? \(factsOf\(m\)\.copies \|\| \{\}\)\[b\.key\] : null; if \(c && c\.copies\.length > 1\) out\.copies = c;/.test(ma),
+    'the page: nothing shows when one copy stands; the copies open from the program\'s «…», in the one fold (techFold); the confirm comes BEFORE the press; this machine\'s rows only');
 }
 
 console.log('— ⑫ THE ROUND\'S CURE (主开发 r5956): resolved paths, the way back, every read bounded, the swap\'s own name, the slot, the push');
@@ -868,9 +868,9 @@ console.log('— ⑭ A COPY THAT GOES WITH THE IMAGE (row B-e243): the fact, the
     'the row: the words, the path on hover (escaped), ONE button that says the very command it types; no «after the next restart» (a Re-check takes the new copy at once), no promise about a rebuild (a home may be no volume of its own)', { html: drawn.innerHTML, title: btn.title });
   const rawOf = new Function('t', 'document', 'escHtml', `${anchored(rowSrc, "escHtml(path || '')", "path || ''", 'the path as it is')}\nreturn homeCopyRow;`)(tt, { createElement: el }, (s) => String(s));
   ok(rawOf({ path: '/x/"<b>', ...onPod, press: () => {} }).innerHTML.includes('title="/x/"<b>"'), 'RED: the path laid in as it is breaks out of its title (the law above bites)');
-  const wired = (src) => src.split('left.appendChild(homeCopyRow({').length === 3 && src.includes('const homeCopy = homeCopyOf(b, info, { remote: !!selectedHost });') && src.includes('...homeCopy, press: () => { this._cliRecheckDue = true; run(homeCopy.cmd); } }));') && src.includes('cmd: b.installCmd, press: () => { this._cliRecheckDue = true; run(b.installCmd); } }));');
+  const wired = (src) => src.split('notes.appendChild(homeCopyRow({').length === 3 && src.includes('homeCopy = homeCopyOf(b, info, { remote: false }), lay = (cmd) => { this._cliRecheckDue = true; runOn(hub, cmd, { purpose: installPurpose(b.key) });') && src.includes('if (withHub) await hubNotes(b, factsOf(hub).status[b.key] || {}, notes, stale);') && src.includes('...homeCopy, press: () => lay(homeCopy.cmd) }));') && src.includes('cmd: b.installCmd, press: () => lay(b.installCmd) }));');
   ok(wired(MA), 'the wiring: both rows draw through the one row; a press marks this machine for a person\'s Re-check at the next draw and types the command it showed');
-  ok(!wired(anchored(MA, 'homeCopyOf(b, info, { remote: !!selectedHost })', 'homeCopyOf(b, info)', 'a paired machine not told')) && !wired(anchored(MA, 'run(homeCopy.cmd)', 'run(b.installCmd)', 'another command typed')), 'RED: a page that does not say the row is a paired machine\'s, or types another command than it showed, is seen (the law above bites)');
+  ok(!wired(anchored(MA, 'if (withHub) await hubNotes(b, factsOf(hub).status[b.key]', 'await hubNotes(b, factsOf(one || hub).status[b.key]', 'a paired machine\'s copy told as this one\'s')) && !wired(anchored(MA, 'lay(homeCopy.cmd)', 'lay(b.installCmd)', 'another command typed')), 'RED: a page that says it of a paired machine\'s copy, or types another command than it showed, is seen (the law above bites)');
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js'), keysOf = (src) => [...src.matchAll(/(?<![\w.])t\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1].replace(/\\'/g, "'"));
   const keys = keysOf(ofSrc + rowSrc), missing = (z, j) => keys.filter((k) => !z.includes(`${JSON.stringify(k)}:`) || !j.includes(`${JSON.stringify(k)}:`));
   ok(keys.length === 3 && missing(zh, ja).length === 0 && missing(zh, ja.split(JSON.stringify(keys[0])).join('""')).length === 1, 'each of its sentences has its zh and ja entry (three); RED: one entry taken out of ja is named', missing(zh, ja));
@@ -1118,24 +1118,22 @@ console.log('— ⑮ AN UPDATE THAT SURVIVES A REBUILD (row B-e243, second half)
   ok(first === 1 && once === 1 && two.every((l) => l.newer && l.newer.version === '2.1.332') && again === 2 && mute.L.newer === null && heard.newer !== null && mute.asked.length === 2 && every.asked.length === 2,
     'three listings of one file start the program once, the first two asked at the same time; another file, or an answer that did not come, is asked again; RED: without that memory each listing is a start', { first, once, again, mute: mute.asked.length, every: every.asked.length });
 
-  // THE SENTENCE ON THE PAGE (compiled from it): beside Update, out of the fold, drawn for one copy or many
-  const MA = read('src/lib/manage-agents.js'), from = MA.indexOf('\nfunction cliCopiesLines('), upTo = MA.indexOf('\nconst acctTypeRank'), tt = (s, v = {}) => String(s).replace(/\{(\w+)\}/g, (m, k) => (k in v ? String(v[k]) : m));
-  const draw = async (src, answer) => {
-    const node = (tag) => ({ tag, className: '', textContent: '', isConnected: true, kids: [], appendChild(k) { this.kids.push(k); }, querySelectorAll: () => [] }), left = node('div');
-    const fill = new Function('t', 'document', 'fetchJson', 'techFold', 'showConfirmDialog', 'showToast', `${src}\nreturn fillCliCopies;`)(tt, { createElement: node }, async () => answer, () => node('fold'), async () => false, () => { });
-    await fill(left, { key: 'codex', label: 'Codex' }); return left.kids.map((k) => (k.tag === 'fold' ? 'fold' : `${k.className}: ${k.textContent}`));
-  };
-  const SRC = MA.slice(from, upTo), one = { version: '0.60.0', pkgDir: '/h/x' }, NEW = { version: '0.99.0', pkgDir: '/usr/local/lib/node_modules/@openai/codex', than: '0.60.0' }, LINE = 'ob-cli-where: Your shell runs Codex 0.60.0; a newer copy, 0.99.0, is in /usr/local/lib/node_modules/@openai/codex.';
-  const many = await draw(SRC, { ok: true, copies: [one, one], newer: NEW }), none = await draw(SRC, { ok: true, copies: [], newer: NEW }), quiet = await draw(SRC, { ok: true, copies: [one, one], newer: null }), silent = await draw(SRC, { ok: true, copies: [one] });
-  ok(many[0] === LINE && many.includes('fold') && JSON.stringify(none) === JSON.stringify([LINE]) && !quiet.some((k) => /newer/.test(k)) && quiet.includes('fold') && silent.length === 0,
-    'the page: one sentence that names the version the shell runs, the newer one and its place — before the fold, and for a CLI whose list is empty; nothing where there is no newer copy', { many, none, quiet, silent });
+  // THE SENTENCE ON THE PAGE (compiled from it): the arrow names the newer version, the head of the program's «…» says where that copy is, for one copy or many or an empty list
+  const MA = read('src/lib/manage-agents.js'), tt = (s, v = {}) => String(s).replace(/\{(\w+)\}/g, (m, k) => (k in v ? String(v[k]) : m)), cut = (from, to) => { const a = MA.indexOf(from), b = MA.indexOf(to, a); if (a < 0 || b < a) throw new Error('ANCHOR GONE: ' + from); return MA.slice(a, b); };
+  const newestSrc = cut('    const newestOf = (b, machines) =>', '\n'), cmpSrc = cut('const versionOf = (info) =>', '\nconst acctTypeRank'), saysSrc = cut('function cliNewerCopyWords(', '\n/** every copy of a program');
+  const draw = (src, copies) => { const facts = { copies: { codex: copies }, status: { codex: { version: 'codex-cli 0.60.0' } } }; return new Function('t', 'factsOf', `${cmpSrc}\n${saysSrc}\n${src}\nreturn [newestOf({ key: 'codex' }, [{ id: '' }]), cliNewerCopyWords(factsOf().copies.codex, { cli: 'Codex' })];`)(tt, () => facts); };
+  const one = { version: '0.60.0', pkgDir: '/h/x' }, NEW = { version: '0.99.0', pkgDir: '/usr/local/lib/node_modules/@openai/codex', than: '0.60.0' }, LINE = 'Your shell runs Codex 0.60.0; a newer copy, 0.99.0, is in /usr/local/lib/node_modules/@openai/codex.';
+  const many = draw(newestSrc, { copies: [one, one], newer: NEW }), none = draw(newestSrc, { copies: [], newer: NEW }), quiet = draw(newestSrc, { copies: [one, one], newer: null }), silent = draw(newestSrc, null);
+  ok(JSON.stringify(many) === JSON.stringify(['0.99.0', LINE]) && JSON.stringify(none) === JSON.stringify(['0.99.0', LINE]) && JSON.stringify(quiet) === '["0.60.0",null]' && JSON.stringify(silent) === '["0.60.0",null]'
+      && /out\.newerCopy = c \? cliNewerCopyWords\(c, \{ cli: b\.label \}\) : null;/.test(MA) && /\.\.\.rows, x\.newerCopy \? `<span class="row-head-line">\$\{escHtml\(x\.newerCopy\)\}<\/span>` : ''/.test(MA),
+    'the page: the arrow of the update names the newer version, and one sentence in the program\'s «…» names the version the shell runs, the newer one and its place — for a CLI whose list is empty too; nothing where there is no newer copy', { many, none, quiet, silent });
   const w0 = MA.indexOf('\nfunction cliUpdateWords('), words = new Function('t', `${MA.slice(w0, MA.indexOf('\n}\n', w0) + 2)}\nreturn cliUpdateWords;`)(tt), W = (o) => words({ copy: '/h/.local/bin/codex', after: '0.99.0', ...o }, { cli: 'Codex' }), went = { prefix: '/h/.local', left: '/usr/local' };
   ok(W({ outcome: 'updated', ...went }) === 'Codex updated to 0.99.0 — the copy your shell runs (/h/.local/bin/codex). It went into /h/.local; the copy in /usr/local stays as it was.' && W({ outcome: 'updated', prefix: '/usr/local' }) === 'Codex updated to 0.99.0 — the copy your shell runs (/h/.local/bin/codex).'
       && W({ outcome: 'same', ...went }) === 'Codex 0.99.0 is the newest already. A copy of it now stands in /h/.local, before the one in /usr/local; it stays, and gets no newer by itself.' && W({ outcome: 'same', prefix: '/usr/local' }) === 'Codex still reads 0.99.0 — nothing newer was installed.'
       && W({ outcome: 'newest' }) === 'Codex 0.99.0 is the newest already.' && W({ outcome: 'failed', why: 'no space left', last: 'ENOSPC', half: '/h/.local/x', ...went }) === 'The Codex update did not finish (no space left): «ENOSPC». The copy your shell runs reads 0.99.0. The unfinished copy is in /h/.local/x.' && W({ outcome: 'same', anew: true, prefix: '/h/.local' }) === 'Codex 0.99.0 was installed anew — the copy your shell runs (/h/.local/bin/codex).' && W({ outcome: 'failed', why: 'no space left', half: '/h/x', halfRuns: true }).endsWith('reads 0.99.0. The unfinished copy is in /h/x, and your shell runs it now. Press Update again to install it anew.') && W({ outcome: 'failed', why: 'timed out', after: null, half: '/h/x' }).endsWith('nothing is claimed. The unfinished copy is in /h/x.') && W({ outcome: 'failed', why: 'exit 1', half: '/h/x' }).endsWith('reads 0.99.0. The unfinished copy is in /h/x.') && !/unfinished/.test(W({ outcome: 'failed', why: 'exit 1' })),
     'the notice of an update that went into another folder names both; one that installed the same version says that a copy stands there now, stays and gets no newer by itself; nothing newer, nothing installed: «is the newest already»; a run that did not finish names the folder of its half copy, and says where the shell runs that one; the press that puts it right says «installed anew»; an update in its own folder reads as before', [W({ outcome: 'updated', ...went }), W({ outcome: 'same', ...went })]);
-  const inFold = anchored(SRC, 'if (stale() || !left.isConnected || !r || !r.ok || !Array.isArray(r.copies)) return;', 'if (stale() || !left.isConnected || !r || !r.ok || !Array.isArray(r.copies) || r.copies.length < 2) return;', 'the release\'s first return');
-  ok((await draw(inFold, { ok: true, copies: [], newer: NEW })).length === 0, 'RED: the release\'s first return (fewer than two copies: nothing) hides the sentence from a CLI with its own installer');
+  const listOnly = anchored(newestSrc, '(its.newer || {}).version, ', '', 'the copies of the list alone');
+  ok(draw(listOnly, { copies: [], newer: NEW })[0] === '0.60.0', 'RED: a page that looks at the copies of the list alone says nothing newer of a CLI with its own installer');
 }
 
 fs.rmSync(HOME, { recursive: true, force: true });

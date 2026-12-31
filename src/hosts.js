@@ -894,7 +894,7 @@ class HostManager {
     try { return this.deviceAudit.append({ ...line, hostId: String(hostId), machine }); } catch { return null; }
   }
   /** lane device-allow-flags: the allow list a machine's agent STATES (every hello-ack — src/device-policy.js reportOf) kept on
-   *  its record as `devicePolicy` (the Machines card shows it, offline too). Persisted only when it moved. → true = moved. */
+   *  its record as `devicePolicy` (its row in Remote says it, offline too). Persisted only when it moved. → true = moved. */
   notePolicy(hostId, policy) {
     const DPx = require('./device-policy.js');
     const p = DPx.reportOf(policy);
@@ -907,7 +907,7 @@ class HostManager {
     return true;
   }
   /** lane win-input-elevated: whether a machine's device agent STATES it runs elevated (every hello-ack `elevated`) — kept on
-   *  its record as `deviceElevated` (the Machines card shows the badge / the Run-as-administrator door, offline too). → true = moved. */
+   *  its record as `deviceElevated` (its row in Remote shows the badge / the Run-as-administrator door, offline too). → true = moved. */
   noteElevated(hostId, elevated) {
     const e = elevated === true;
     let h = null; try { h = this.get(hostId); } catch { return false; }
@@ -922,7 +922,7 @@ class HostManager {
    *  the row's `runtime` judges it (runtimeRow — the floor table), offline too. Persisted only when it moved. → true = moved. */
   /** lane lg-remote-hardening (B-7f0b — q-042 D3): THE DEVICE KEY of a machine's record. `learned` (the first proof its
    *  token admitted) ⇒ pinned (`deviceKey` {pub, fp, at}); `refused` (another key, a bad signature, no proof) ⇒ the row's
-   *  `deviceKeyRefused` {code, fp, at} and the For-you watch — the Machines card says it with its door (pair again /
+   *  `deviceKeyRefused` {code, fp, at} and the For-you watch — its row in Remote says it with its door (pair again /
    *  forget the key). → true when the record moved. */
   noteDeviceKey(hostId, event, facts = {}) {
     let h = null; try { h = this.get(hostId); } catch { return false; }
@@ -2765,7 +2765,7 @@ class HostManager {
       onUpgradeRefused: (from, to, info) => this.onAgentUpgrade?.('refused', { ...(info || {}), hostKey: id, machine: h.name || id, from, to }), // lane device-bundle-signing
       onUpgradeTrusted: (from, to, info) => this.onAgentUpgrade?.('trusted', { ...(info || {}), hostKey: id, machine: h.name || id, from, to }), // fix r2: a first trust (TOFU)
       onPolicy: (p) => this.notePolicy(id, p), onElevated: (e) => this.noteElevated(id, e), machine: () => h.name || id, // lane device-allow-flags: its stated allow list; lane win-input-elevated: its own token elevation; its name in a refusal
-      onRuntime: (rt) => this.noteRuntime(id, rt), // lane device-node-version: the node its agent runs on (the Machines card judges it)
+      onRuntime: (rt) => this.noteRuntime(id, rt), // lane device-node-version: the node its agent runs on (its row in Remote says it)
       actGate: this.actGateFor(id), // lane hub-act-ask: an act nobody clicked follows the machine's Hub automation list (asks on a cluster instance)
       devicePin: () => { try { const k = this.get(id).deviceKey; return k == null ? null : (k && typeof k.pub === 'string' ? k.pub : ''); } catch { return null; } }, onDeviceKey: (ev, f) => this.noteDeviceKey(id, ev, { ...(f || {}), road: 'ssh' }), deviceProofRequired: () => { try { return !!this.get(id).deviceKeyForgotAt; } catch { return false; } }, deviceJudged: () => { try { return require('./dial-facts.js').pairingDoorOf(this.get(id)) !== 'dial-out'; } catch { return true; } }, // unit 3's cure: a machine upgraded to dial-out is judged on its dial road only // lane lg-remote-hardening (D3)
       hubIdentity: this.agentdDeps.hubIdentity || null, // D3 half b: this hub's identity (the vault's entry; a lost one said by name)

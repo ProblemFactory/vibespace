@@ -210,17 +210,43 @@ console.log('— wiring pins');
 {
   const ma = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8');
   const um = fs.readFileSync(path.join(REPO, 'src/lib/usage-meter.js'), 'utf8');
-  ok('every usage cell the rosters render is stamped (claude row via usageStampAttrs, claude global + host-own, codex row pool/loggedIn, codex global, an isolated-home account\'s on-demand reading — lane antigravity-card-fixes; a member-bound pool\'s row, each member\'s cell — B-4373 unit C; another machine\'s own Codex login — r19564)', (ma.match(/data-usage-src=/g) || []).length === 9 && gateOf(/acct-usage-cell"\$\{usageStampAttrs\}/.test(ma)) && verdictOf(/<span class="acct-usage-cell" data-usage-src="home" data-usage-key="\$\{escHtml\(a\.id\)\}">\$\{usageOf\(a\.id\)\}<\/span>/.test(ma)));
-  ok('the claude row\'s stamp is the SAME decision as its snapshot (pool → current target; host-login → host-own; host-held → host:account; local → the account)', gateOf(/const usageStamp = isPool \? \(a\.current \? \{ src: 'accounts', key: a\.current \} : null\)/.test(ma)) && gateOf(/\{ src: 'host-own', key: selectedHost \}/.test(ma)) && gateOf(/\{ src: 'host-account', key: selectedHost \+ ':' \+ a\.id \}/.test(ma)) && verdictOf(/\(a\.loggedIn \|\| a\.oat \|\| signinUnread\(a\)\) \? \{ src: 'accounts', key: a\.id \} : null/.test(ma)));   // B-360d: a sign-in not read yet keeps its reading's cell
+  // EVERY CELL THAT DRAWS A READING IS STAMPED, AND WITH THE SAME DECISION THE DRAWING MADE: the three rosters by their real renderers (scripts/lib/page-dom.mjs), each reading with a figure of its own, on the page of all
+  // machines, of this one and of another. What the poll would paint from the stamp is what stands there; a row that draws a reading and says not where it is from would stand on its first figures (the owner's report)
+  const { installPageDom, pageCtx } = await import('./lib/page-dom.mjs'), dom = installPageDom(), NOW = Date.now(), nowS = Math.floor(NOW / 1000);
+  const R = (p, more = {}) => ({ fetchedAt: NOW - 60e3, fiveHour: { utilization: p / 100, resetsAt: nowS + 7200 }, sevenDay: { utilization: p / 100, resetsAt: nowS + 3 * 86400 }, ...more });
+  const S = (id, name, o = {}) => ({ id, name, type: 'subscription', backend: 'claude', loggedIn: true, email: `${name.toLowerCase()}@example.invalid`, ...o });
+  const drive = async (Mod) => {
+    class App { } Mod.installManageAgents(App, {}); const app = Object.assign(new App(), { settings: { get: () => null }, refreshAccounts: async () => app._accounts, _agentAccessNow: () => null });
+    Object.assign(app, { _accounts: { accounts: [S('sub-000000000201', 'Ada'), S('sub-000000000202', 'Bee'), S('sub-000000000203', 'Cid', { loggedIn: false, oat: true, oatDaysLeft: 200 }), S('sub-000000000204', 'Dee'), S('cxs-000000000201', 'Eve', { backend: 'codex' }), S('g-000000000201', 'Fay', { backend: 'antigravity' })], subscription: { loggedIn: true, email: 'own@example.invalid' }, cliKey: {} },
+      _accountUsage: { 'sub-000000000201': R(11), 'sub-000000000202': R(12), 'sub-000000000203': R(13), 'sub-000000000204': R(14) }, _usageEstimates: {}, _rateLimit: R(21), _usageGlobal: {}, _usageCodexGlobal: { email: 'own@example.invalid' },
+      _hostOwnUsage: { h1: { ...R(31), orgEmail: 'there@example.invalid', codex: R(32) } }, _hostAccountUsage: { 'h1:sub-000000000202': R(33) }, _codexAccountUsage: { 'cxs-000000000201': R(41), __global_codex__: R(42) }, _homeAccountUsage: { 'g-000000000201': { fetchedAt: NOW - 60e3, limits: [{ limitId: 'gemini', name: 'Gemini', windows: [{ kind: '5h', minutes: 300, usedPct: 51, resetsAt: nowS + 7200 }] }] } } });
+    app._usageCodexGlobal = { loggedIn: true, email: 'own@example.invalid' }; app._accounts.accounts.forEach((a) => { a.inPools = false; }); const KEYS = [...new Set(app._accounts.accounts.map((a) => a.backend))];   // (each program that an account of the list belongs to)
+    const st = Object.fromEntries(KEYS.map((k) => [k, { installed: true, loggedIn: true, email: 'own@example.invalid' }]));
+    const facts = { '': { status: st }, h1: { status: st, accounts: { subscription: { loggedIn: true, email: 'there@example.invalid' }, codex: { email: 'there@example.invalid' }, cliKey: {}, verdicts: { 'sub-000000000201': { usable: true, how: 'host-login' }, 'sub-000000000202': { usable: true, how: 'host-held' }, 'sub-000000000203': { usable: true, how: 'oat' }, 'sub-000000000204': { usable: true, how: 'ship' }, 'cxs-000000000201': { usable: true, how: 'host-login' } } } } };
+    globalThis.fetch = async (url) => ({ ok: true, status: 200, json: async () => (String(url) === '/api/usage' ? { accounts: app._accountUsage, hosts: app._hostOwnUsage, hostAccounts: app._hostAccountUsage, globalLogin: null, rateLimit: app._rateLimit } : app._accounts) });
+    const maps = { accounts: app._accountUsage, hostOwn: app._hostOwnUsage, hostAccounts: app._hostAccountUsage, codex: app._codexAccountUsage, home: app._homeAccountUsage, rateLimit: app._rateLimit, estimates: app._usageEstimates }, box = document.createElement('div'), seen = [];
+    for (const [page, hosts, chosen] of [['all', [{ id: 'h1', name: 'one' }], null], ['h1', [{ id: 'h1', name: 'one' }], 'h1'], ['this', [], null]]) for (const key of KEYS) {
+      const ctx = pageCtx({ key, st, hosts, chosen, facts }); ctx.acct = app._accounts;
+      if (key === 'claude') await app._renderClaudeAccounts(ctx); else if (key === 'codex') await app._renderCodexAccounts(ctx); else await app._renderHomeAccounts(ctx, key);
+      for (const row of ctx.body.querySelectorAll('.acct-key-row')) { const cell = row.querySelector('.acct-usage-cell'), fig = (/(\d+)%/.exec(cell.textContent) || [])[1]; if (!fig) continue;
+        const snap = Mod.rosterUsageSnapshot(cell.dataset, maps); box.innerHTML = snap ? app._acctUsageHtml(snap.u, snap.est, null, snap.backend) : ''; seen.push({ at: `${page}/${key}/${row.dataset.id}${row.dataset.machine ? ':' + row.dataset.machine : ''}`, fig: Number(fig), src: cell.dataset.usageSrc || '', slot: !!row.querySelector('.acct-credits-slot') || key === 'antigravity', same: !!snap && box.textContent === cell.textContent }); }
+    }
+    return seen;
+  };
+  const drawn = await drive(await import(pathToFileURL(path.join(REPO, 'src/lib/manage-agents.js')).href)), figOf = (at) => (drawn.find((x) => x.at === at) || {}).fig ?? null, bad = drawn.filter((x) => !x.same).map((x) => x.at);
+  ok('every row that draws a reading is stamped with where it is from, and the poll would paint the same figures from it: the three programs, on all machines, on another one, on this one alone', drawn.length >= 20 && bad.length === 0 && [...new Set(drawn.map((x) => x.src))].sort().join() === 'accounts,codex,global,home,host-account,host-codex,host-own', JSON.stringify([drawn.length, bad, [...new Set(drawn.map((x) => x.src))]]));
+  ok('…each by its own reading: an account its own; on another machine the one that runs by that machine\'s sign-in draws that sign-in\'s, one that is signed in there itself what was read there, one that is sent there its own; the machines\' own sign-ins theirs, Claude\'s and Codex\'s', JSON.stringify([figOf('all/claude/sub-000000000201'), figOf('all/claude/sub-000000000203'), figOf('h1/claude/sub-000000000201'), figOf('h1/claude/sub-000000000202'), figOf('h1/claude/sub-000000000204'), figOf('all/claude/__global__'), figOf('all/claude/__global__:h1'), figOf('all/codex/cxs-000000000201'), figOf('all/codex/__codex_global__'), figOf('all/codex/__codex_global__:h1'), figOf('all/antigravity/g-000000000201')]) === JSON.stringify([11, 13, 31, 33, 14, 21, 31, 41, 42, 32, 51]), JSON.stringify(drawn.map((x) => [x.at, x.fig])));
+  ok('…and every such row of Claude and of Codex has the place for the word «Credits» among its words, so that the poll can fill it later', drawn.every((x) => x.slot), drawn.filter((x) => !x.slot).map((x) => x.at).join());
+  const Mst = mutantCopies('roster-stamps', REPO);
+  for (const [tag, from, to, at] of [['held-as-own', "{ src: 'host-account', key: selectedHost + ':' + a.id }", "{ src: 'accounts', key: a.id }", 'h1/claude/sub-000000000202'], ['own-row-unstamped', "cellAttrs: cell && o.src ? ` data-usage-src=\"${o.src}\" data-usage-key=\"${escHtml(o.srcKey)}\"` : ''", "cellAttrs: ''", 'all/codex/__codex_global__:h1'], ['codex-row-unstamped', "cellAttrs: read ? ` data-usage-src=\"codex\" data-usage-key=\"${escHtml(a.id)}\"` : ''", "cellAttrs: ''", 'all/codex/cxs-000000000201']]) {
+    const its = await drive(await import(pathToFileURL(Mst.write('src/lib/manage-agents.js', editAnchor(ma, from, to, 'src/lib/manage-agents.js'), tag)).href)), wrong = its.filter((x) => !x.same).map((x) => x.at); ok(`RED (${tag}): a row whose stamp says something else, or nothing, is found by name`, wrong.includes(at), wrong.join());
+  }
+  for (const r of copiesCensus(Mst.files, Mst.dir, REPO, { minCopies: 3 })) ok(r.name, verdictOf(r.pass), r.detail);
+  dom.restore();
   ok('_renderUsage (every poll, every popup refresh) calls the repaint first', verdictOf(/_renderUsage\(\) \{\s*\n(\s*\/\/[^\n]*\n)*\s*try \{ this\._repaintRosterUsage\?\.\(\); \} catch \{ \}/.test(um)));
   ok('the repaint re-derives the two-soonest highlight per list it touched', verdictOf(/for \(const list of lists\) markSoonRows\(list\);/.test(ma)));
-  ok('the per-row ⟳ path still repaints its own row — and patches its credits chip from the same snapshot', verdictOf(/if \(u\) \{ cell\.innerHTML = this\._acctUsageHtml\(u, est\); markSoonRows\(cell\.closest\('\.acct-list'\)\); patchCreditsSlot\(row\.querySelector\('\.acct-credits-slot'\), creditsChipFor\(u\)\); \}/.test(ma)));
-  // THE CREDITS CHIP's wiring (2.369.189): every row that renders a usage cell renders its slot beside the name
-  ok('every roster row template renders the credits slot on its identity line (claude global + member, codex global + member)',
-    gateOf(/<span class="acct-key-tail">\$\{gIdent\}<\/span>\$\{!selectedHost && sub\.loggedIn \? creditsSlotHtml\(this\._rateLimit\)/.test(ma))
-    && gateOf(/\$\{ident\}\$\{hint\}<\/span>\$\{creditsTag\}/.test(ma)) && gateOf(/const creditsTag = \(rowSnap \|\| usageStamp\) \? creditsSlotHtml\(rowSnap \? rowSnap\.u : null\) : '';/.test(ma))
-    && gateOf(/creditsSlotHtml\(this\._codexAccountUsage\?\.\['__global_codex__'\]\) \+ resetSlot\('__global_codex__'\)/.test(ma))
-    && verdictOf(/creditsSlotHtml\(this\._codexAccountUsage\?\.\[isPool \? a\.current : a\.id\]\)/.test(ma)));
+  ok('the per-row ⟳ path still repaints its own row — its credits chip from the same snapshot, and what the cards say beside their rings', verdictOf(ma.includes("if (u) { cell.innerHTML = this._acctUsageHtml(u, est); markSoonRows(cell.closest('.acct-list')); patchCreditsSlot(row.querySelector('.acct-credits-slot'), creditsChipFor(u)); this._drawPrograms(); }")));
+  // THE CREDITS CHIP's wiring (2.369.189): every row that renders a usage cell renders its slot among its words (asked of the drawn rows above); the sign beside the name is made of it (program-cards.js flagsOf)
   ok('the usage CELL no longer draws either credits state (the in-use sentence pushed the next-usable column)', !/ovc\.kind !== 'credits'/.test(ma) && !/acct-usage-credits/.test(ma));
   ok('the usage popup draws the SAME chip (creditsChipHtml + UI_ICONS.money)', verdictOf(/if \(ovc\) parts\.push\(creditsChipHtml\(ovc, \{ esc: escHtml, icon: UI_ICONS\.money \}\)(?: \+ \(ovc\.kind === 'inUse' && !turnsAllowed \? ` <button [^`]*data-door=\"settings:spend\.allowOverageTurns\"[^`]*` : ''\))?\);/.test(um)));
   ok('ci.mjs runs this suite', verdictOf(/'test-roster-live-usage'/.test(fs.readFileSync(path.join(REPO, 'scripts/ci.mjs'), 'utf8'))));
@@ -230,22 +256,33 @@ console.log('— B-ce1c: the machine login and a named account of the same ident
   // Owner, 2026-09-07: ~/.claude/.credentials.json (owner@example.com, alive to 09-10) and the pool's
   // copy sub-00000000013f (same account, expired 09-02) — the CLI-login row read "= “Account P”" and
   // the owner took the live machine login for Account P. One account ⇒ one quota (merged), two sign-ins.
-  const hint = typeof MA.machineLoginLinkHint === 'function' ? MA.machineLoginLinkHint : null;
-  const h = hint ? hint('Account P') : null;
-  ok('B-ce1c: the CLI-login row names the account AND says it is a separate sign-in (not "= “Account P”")', !!h && gateOf(/“Account P”/.test(h.label)) && gateOf(/separate sign-in/.test(h.label)) && !/^=/.test(h.label), JSON.stringify(h));
-  ok('B-ce1c: …its tooltip says one Anthropic account, one quota, two sign-ins that each expire and renew on their own', !!h && gateOf(/same Anthropic account/.test(h.tip)) && gateOf(/one quota/.test(h.tip)) && gateOf(/two separate sign-ins/.test(h.tip)) && verdictOf(/expires and is renewed on its own/.test(h.tip)), h && h.tip);
-  const hc = hint ? hint('Account C Pro', 'ChatGPT') : null;
-  ok('B-ce1c: the codex twin says the same about a ChatGPT account', !!hc && gateOf(/same ChatGPT account/.test(hc.tip)) && verdictOf(/“Account C Pro”/.test(hc.label)));
+  // SINCE ROW B-6631 a machine's own sign-in that is an account of the list has no row of its own: that account's row says it, for a machine is no account. The two sign-ins are said there, and the copy that VibeSpace keeps
+  // goes on saying ITS state, whatever the machine's own one is worth: it is that copy the owner took for alive
+  const { installPageDom, pageCtx } = await import('./lib/page-dom.mjs'), dom = installPageDom();
+  const twoSignIns = async (Mod) => {
+    class App { } Mod.installManageAgents(App, {}); const app = Object.assign(new App(), { settings: { get: () => null }, refreshAccounts: async () => app._accounts, _acctUsageHtml: () => '' });
+    app._accounts = { accounts: [{ id: 'sub-000000000211', name: 'Account P', type: 'subscription', backend: 'claude', loggedIn: true, email: 'owner@example.invalid', loginState: { state: 'expired', at: Date.now() - 5 * 86400e3 } }, { id: 'sub-000000000212', name: 'Account Q', type: 'subscription', backend: 'claude', loggedIn: true, email: 'other@example.invalid' }, { id: 'cxs-000000000211', name: 'Account C', type: 'subscription', backend: 'codex', loggedIn: true, email: 'owner@example.invalid' }], subscription: { loggedIn: true, email: 'owner@example.invalid' }, cliKey: {} };
+    app._usageCodexGlobal = { loggedIn: true, email: 'owner@example.invalid' }; globalThis.fetch = async (url) => ({ ok: true, status: 200, json: async () => (String(url) === '/api/usage' ? { accounts: {} } : app._accounts) });
+    const st = { claude: { installed: true, loggedIn: true }, codex: { installed: true, loggedIn: true } }, out = {};
+    for (const key of ['claude', 'codex']) { const ctx = pageCtx({ key, st, facts: { '': { status: st } } }); ctx.acct = app._accounts; if (key === 'claude') await app._renderClaudeAccounts(ctx); else await app._renderCodexAccounts(ctx);
+      out[key] = ctx.body.querySelectorAll('.acct-key-row').map((r) => ({ id: r.dataset.id, tip: r.querySelector('.acct-key-name')?.getAttribute('title') || r.querySelector('[title*="separate"]')?.getAttribute('title') || '', also: (r.__facts?.also || []).join(' | '), says: r.querySelector('.acct-words')?.textContent || '' })); }
+    return out;
+  };
+  const two = await twoSignIns(MA), of = (o, key, id) => o[key].find((x) => x.id === id) || {}, SAID = 'hub: signed in as this one too, a separate sign-in';
+  ok('B-ce1c: the account that this computer is signed in as says so, and that it is a separate sign-in: in its name\'s tip and at the head of its «…»; the other account says nothing; no second row stands for the same account', of(two, 'claude', 'sub-000000000211').tip.includes(SAID) && of(two, 'claude', 'sub-000000000211').also.includes(SAID) && !JSON.stringify(of(two, 'claude', 'sub-000000000212')).includes('separate') && two.claude.length === 2, JSON.stringify(two.claude));
+  ok('B-ce1c: …and the copy that VibeSpace keeps says that ITS sign-in is over, beside that word: one account, two sign-ins, each with its own end', /login expired/i.test(of(two, 'claude', 'sub-000000000211').says), JSON.stringify(of(two, 'claude', 'sub-000000000211')));
+  ok('B-ce1c: the codex twin says the same of a ChatGPT account', of(two, 'codex', 'cxs-000000000211').tip.includes(SAID) && of(two, 'codex', 'cxs-000000000211').also.includes(SAID) && two.codex.length === 1, JSON.stringify(two.codex));
   const maSrc = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8');
-  ok('B-ce1c WIRING: both machine-login rows (claude + codex) render machineLoginLinkHint, escaped; none writes the bare "= “{name}”"',
-    (maSrc.match(/const h = machineLoginLinkHint\(linked(Sub|Cx)\.name[^\n]*title="\$\{escHtml\(h\.tip\)\}">\$\{escHtml\(h\.label\)\}/g) || []).length === 2 && !maSrc.includes("t('= “{name}”'"));
+  { const M2 = mutantCopies('roster-two-signins', REPO), bare = await twoSignIns(await import(pathToFileURL(M2.write('src/lib/manage-agents.js', editAnchor(maSrc, "t('{names}: signed in as this one too, a separate sign-in', { names: its.map((m) => m.name).join(' / ') })", "'= “' + a.name + '”'", 'src/lib/manage-agents.js'), 'bare-equals')).href));
+    ok('B-ce1c RED: a copy that writes the old «= “Account P”» again says one thing where there are two', !of(bare, 'claude', 'sub-000000000211').also.includes('separate') && of(bare, 'claude', 'sub-000000000211').also.includes('= “Account P”') && !maSrc.includes("t('= “{name}”'"), JSON.stringify(bare.claude));
+    for (const r of copiesCensus(M2.files, M2.dir, REPO, { minCopies: 1 })) ok(r.name, verdictOf(r.pass), r.detail); }
+  dom.restore();
   const umSrc = fs.readFileSync(path.join(REPO, 'src/lib/usage-meter.js'), 'utf8');
   ok('B-ce1c WIRING: the usage popup\'s merged chip (claude + codex) says one quota, two separate sign-ins — never "also the CLI login"',
     (umSrc.match(/t\('same account as this machine’s CLI login — one quota, two separate sign-ins'\)/g) || []).length === 2 && !umSrc.includes('also the CLI login on this machine'));
-  const keys = ['same account as “{name}” · a separate sign-in', 'same account as this machine’s CLI login — one quota, two separate sign-ins'];
+  const keys = ['{names}: signed in as this one too, a separate sign-in', 'same account as this machine’s CLI login — one quota, two separate sign-ins'];
   const zh = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
-  ok('B-ce1c: the new words are in zh and ja (and the tooltip keeps {name} + {vendor} in both)', gateOf(keys.every((k) => zh.includes(JSON.stringify(k) + ':') && ja.includes(JSON.stringify(k) + ':')))
-    && verdictOf([zh, ja].every((d) => { const m = d.match(/^  "This machine’s CLI login and “\{name\}” are the same \{vendor\} account[^\n]*": "([^\n]*)",$/m); return !!m && m[1].includes('{name}') && m[1].includes('{vendor}'); })));
+  ok('B-ce1c: the words are in zh and ja (and the machines\' names stay in both)', keys.every((k) => zh.includes(JSON.stringify(k) + ':') && ja.includes(JSON.stringify(k) + ':')) && [DICT.zh, DICT.ja].every((d) => String(d[keys[0]]).includes('{names}')));
 }
 console.log('— a reset nobody confirmed is drawn RESET; a member never read says so (lane reset-unproven)');
 {
@@ -253,19 +290,20 @@ console.log('— a reset nobody confirmed is drawn RESET; a member never read sa
   installManageAgents(AppR, {});
   const app = new AppR();
   const nowS = Math.floor(Date.now() / 1000);
-  const ur = typeof MA.unreadUsageHtml === 'function' ? MA.unreadUsageHtml() : 'no unreadUsageHtml';
+  const ur = typeof MA.unreadUsageHtml === 'function' ? MA.unreadUsageHtml() : 'no unreadUsageHtml', roster0 = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8');
   const reset = app._acctUsageHtml({ fetchedAt: Date.now() - 4 * 86400e3, fiveHour: { utilization: 0.84, resetsAt: nowS - 3 * 86400 }, sevenDay: { utilization: 0.95, resetsAt: nowS - 86400 }, scopedWeekly: [{ name: 'Fable', utilization: 1, resetsAt: nowS - 86400 }] }, null);
-  ok('every bucket whose reset landed is drawn RESET — three dashed empty rings + the reset glyph, never the stale 84 / 95 / 100 %', (reset.match(/acct-donut-unconfirmed/g) || []).length === 3 && (reset.match(/acct-donut-reset/g) || []).length === 3 && !/(84|95|100)%/.test(reset), reset.slice(0, 300));
-  ok('…its words ride the tooltip and the narrow pill says «reset · unconfirmed»', gateOf(/unconfirmed — confirms when a session uses it/.test(reset)) && verdictOf(/acct-mini-unconfirmed[^>]*>reset · unconfirmed</.test(reset)));
+  // (row B-6631: a dashed ring has ONE meaning on this page, nobody has read it; a limit that began again is an empty whole ring with «≈0%» beside it, and it is said in its tooltip. No second drawing stands for a narrow page)
+  const began = (h) => (h.match(/<span class="acct-usage-donut acct-donut-about" title="[^"]*unconfirmed — confirms when a session uses it[^"]*" style="background:var\(--ring-track, var\(--bg-input\)\)">/g) || []).length;
+  ok('every bucket whose reset landed is drawn RESET — three empty rings with «≈0%», never the stale 84 / 95 / 100 %', began(reset) === 3 && (reset.match(/<b class="acct-donut-pct">≈0%<\/b>/g) || []).length === 3 && !/(84|95|100)%/.test(reset) && !/acct-donut-unconfirmed/.test(reset), reset.slice(0, 300));
+  ok('…its words ride the tooltip of the ring and of the figure, and one drawing serves every width: no pill beside the rings', (reset.match(/unconfirmed — confirms when a session uses it/g) || []).length === 6 && !/acct-mini/.test(reset + roster0));
   const half = app._acctUsageHtml({ fetchedAt: Date.now() - 5 * 3600e3, fiveHour: { utilization: 0.97, resetsAt: nowS - 2400 }, sevenDay: { utilization: 0.7, resetsAt: nowS + 4 * 86400 } }, null);
-  ok('PER BUCKET: the 5h that reset is drawn reset, the week inside its window keeps its reading (70 %)', (half.match(/acct-donut-unconfirmed/g) || []).length === 1 && gateOf(/7d: 70%/.test(half)) && !/97%/.test(half), half.slice(0, 300));
+  ok('PER BUCKET: the 5h that reset is drawn reset, the week inside its window keeps its reading (70 %)', began(half) === 1 && (half.match(/>≈0%</g) || []).length === 1 && gateOf(/7d: 70%/.test(half)) && />70%</.test(half) && !/97%/.test(half), half.slice(0, 300));
   const none = app._acctUsageHtml({ fetchedAt: Date.now() }, null);
-  ok('a reading that states no window is NO READING — «no reading yet — confirms when a session uses it», never a 0 % donut', none === ur && gateOf(/no reading yet — confirms when a session uses it/.test(none)) && !/acct-usage-donut/.test(none), none);
+  ok('a reading that states no window is NO READING — two dashed rings, «no reading yet — confirms when a session uses it», and no figure', none === ur && (none.match(/acct-donut-unconfirmed" title="no reading yet — confirms when a session uses it"/g) || []).length === 2 && !/%|acct-donut-about/.test(none), none);
   const fresh = app._acctUsageHtml({ fetchedAt: Date.now(), fiveHour: { utilization: 0.42, resetsAt: nowS + 7200 }, sevenDay: { utilization: 0.55, resetsAt: nowS + 2 * 86400 } }, null);
   ok('a reading inside its windows is drawn as before (no reset mark, 42 % / 55 %)', !/unconfirmed/.test(fresh) && gateOf(/5h: 42%/.test(fresh)) && verdictOf(/7d: 55%/.test(fresh)));
-  const roster = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8');
-  ok('the never-read SUBSCRIPTION row (no file at all) puts the same words in its bucket slot', verdictOf(/rowSnap \? usageHtml\(rowSnap\.u, rowSnap\.est, probeNote\) : isSub && !isPool && usageStamp && usageStamp\.src === 'accounts' \? unreadUsageHtml\(\) : ''/.test(roster)));
-  const k = ['reset {time} · unconfirmed — confirms when a session uses it', 'reset · unconfirmed', 'no reading yet — confirms when a session uses it'];
+  ok('the never-read SUBSCRIPTION row (no file at all) puts the same rings in its place; one that is signed in nowhere has none, for it says that instead', roster0.includes("cell: rowSnap ? usageHtml(rowSnap.u, rowSnap.est, probeNote) : usageStamp && usageStamp.src === 'accounts' && !away ? unreadUsageHtml() : ''") && roster0.includes("cell: read ? usageHtml(u) || unreadUsageHtml() : ''"));
+  const k = ['reset {time} · unconfirmed — confirms when a session uses it', 'reset · unconfirmed', 'no reading yet — confirms when a session uses it'];   // stale-pins: kept — rows of the dictionaries
   ok('zh + ja carry the three new phrases', verdictOf(k.every((x) => typeof DICT.zh[x] === 'string' && typeof DICT.ja[x] === 'string')), k.filter((x) => !DICT.zh[x] || !DICT.ja[x]).join(' | '));
 }
 console.log('— THE DISPLAY CENSUS: every quota renderer draws a landed reset RESET, never the pre-reset number (lane reset-unproven r3)');
@@ -306,7 +344,7 @@ console.log('— THE DISPLAY CENSUS: every quota renderer draws a landed reset R
     const bar = el('taskbar-usage').innerHTML, pop = el('usage-popup').innerHTML, chip = el('mobile-nav-usage').innerHTML;
     const [cBar = '', xBar = ''] = bar.split('<div class="taskbar-usage-row">').slice(1);
     const [cPop = '', xPop = ''] = pop.split('<div class="usage-section-title">').slice(1);
-    const scoped = (cPop.split('Fable weekly limit')[1] || '');
+    const scoped = (cPop.split('Fable weekly limit')[1] || '');   // stale-pins: kept — a title of the usage popup (src/lib/usage-meter.js)
     return [
       { name: 'usage popup: the CLAUDE taskbar pies (5h + 7d) are drawn reset — dashed, empty, the unconfirmed words in the tooltip, never 84 / 95', pass: !err && (cBar.match(/usage-donut-unconfirmed/g) || []).length === 2 && !PRE.test(cBar) && /unconfirmed — confirms when a session uses it/.test(cBar), detail: err || cBar.slice(0, 260) },
       { name: 'usage popup: …its 5h + 7d bars say «0% used» and the unconfirmed reset, never «84% used» / «95% used»', pass: !err && (cPop.match(/>0% used</g) || []).length >= 2 && !/(?:84|95)% used/.test(cPop) && (cPop.match(/usage-stat-unconfirmed/g) || []).length >= 2 },
@@ -338,17 +376,20 @@ console.log('— THE DISPLAY CENSUS: every quota renderer draws a landed reset R
   const SL = srcOf('src/lib/session-lifecycle.js');
   ok('billing switcher: its usageHint is found in session-lifecycle.js (the census judges the current source)', !!hintOf(SL));
   for (const r of hintLegs(hintOf(SL))) ok(r.name, verdictOf(r.pass), r.detail);
-  // (3) THE MACHINES' HOST PILL + (4) the roster donuts and the narrow pill (manage-agents, the real module)
+  // (3) WHAT AN ACCOUNT CAN DO NOW (account-lines.js: the figure of a pool, a member's small ring, «13/17» beside a program; the machines' quota pill, which stood here, went with row B-6631: a machine is no account) + (4) the rings
+  const AL = await import(pathToFileURL(path.join(REPO, 'src/lib/account-lines.js')).href);
+  const lineLegs = (L) => {
+    const now = Date.now(), one = L.accountLine({ id: 'sub-000000000104', name: 'A', type: 'subscription', loggedIn: true }, { u: STALE, est: null, now, pair: U.estDisplayPair }), figs = one.all.map((l) => L.figureWords(l, now));
+    return [{ name: 'what an account can do now: every limit of it that began again stands at «≈0%», and it can take a conversation, never 84 / 95 / 93', pass: figs.length === 3 && figs.every((x) => x === '≈0%') && one.state === 'serves' && L.stands(one.limit) === 0, detail: JSON.stringify([one.state, figs]) }];
+  };
+  for (const r of lineLegs(AL)) ok(r.name, verdictOf(r.pass), r.detail);
   const maLegs = (Mod) => {
-    const pill = typeof Mod.hostQuotaPillHtml === 'function' ? Mod.hostQuotaPillHtml(STALE) : '';
     class AppM { }
     Mod.installManageAgents(AppM, {});
     const roster = new AppM()._acctUsageHtml(STALE, null);
-    const narrow = (roster.match(/<span class="acct-mini[^"]*"[^>]*>[^<]*<\/span>/g) || []).join(' ');
     return [
-      { name: 'machines overview: a host\'s quota pill draws its tightest bucket at 0 % with «reset · unconfirmed» per bucket, never 95', pass: /agents-mach-quota/.test(pill) && /> ?\S+ 0%/.test(pill) && !PRE.test(pill) && (pill.match(/reset · unconfirmed/g) || []).length === 3, detail: pill.slice(0, 260) },
-      { name: 'roster: the donuts are three dashed empty rings, never 84 / 95 / 93', pass: (roster.match(/acct-donut-unconfirmed/g) || []).length === 3 && !PRE.test(roster), detail: roster.slice(0, 200) },
-      { name: 'roster: the narrow pill says «reset · unconfirmed», never a pre-reset number', pass: /acct-mini-unconfirmed[^>]*>reset · unconfirmed</.test(roster) && !PRE.test(narrow), detail: narrow },
+      { name: 'roster: the donuts are three empty rings with «≈0%», never 84 / 95 / 93', pass: (roster.match(/>≈0%</g) || []).length === 3 && (roster.match(/unconfirmed — confirms when a session uses it/g) || []).length === 6 && !PRE.test(roster), detail: roster.slice(0, 200) },
+      { name: 'roster: the row counts to nothing (its resets are behind it), and no second drawing of it carries a pre-reset number', pass: !/data-next-ms/.test(roster) && !/acct-mini/.test(roster), detail: roster.slice(0, 80) },
     ];
   };
   for (const r of maLegs(MA)) ok(r.name, verdictOf(r.pass), r.detail);
@@ -370,14 +411,13 @@ console.log('— THE DISPLAY CENSUS: every quota renderer draws a landed reset R
   const slRaw = ['const v = bucketView(quotaModel, raw0, e0, Date.now(), { readAt: u.fetchedAt });', 'const v = { reading: raw0, est: e0 }; /* PATCHED */'];
   ok('census RED session-lifecycle eff: the patched line exists', SL.split(slRaw[0]).length === 2);
   await red('session-lifecycle eff', hintLegs(hintOf(SL.replace(slRaw[0], slRaw[1]))), 'billing switcher: a member row');
-  const ma1 = await patchedImport('src/lib/manage-agents.js', 'ma-host', [['const v = bucketView(quotaModel, x, null, nowMs, { readAt: hu.fetchedAt });', 'const v = { reading: x }; /* PATCHED */']]);
-  if (ma1) await red('manage-agents host pill', maLegs(ma1), 'host\'s quota pill'); else ok('census RED manage-agents host pill: the patched line exists', false);
+  const al1 = await patchedImport('src/lib/account-lines.js', 'al-line', [['v = bucketView(quotaModel, bucket, estimate || null, now, { readAt });', 'v = { reading: bucket, est: estimate || null, display: { state: "read", resetAt: null } }; /* PATCHED */']]);
+  if (al1) await red('account-lines limitsRead', lineLegs(al1), 'what an account can do now'); else ok('census RED account-lines limitsRead: the patched line exists', false);
   // the donut takes its bucket's reading instant since lane usage-two-rings (the cap ring hands `scopedFetchedAt || fetchedAt`) — same bypass
   const ma2 = await patchedImport('src/lib/manage-agents.js', 'ma-donut', [['const v = bucketView(quotaModel, x0, est0, now, { readAt });', 'const v = { reading: x0, est: est0 }; /* PATCHED */']]);
   if (ma2) await red('manage-agents donut', maLegs(ma2), 'donuts are three'); else ok('census RED manage-agents donut: the patched line exists', false);
-  // the pill's bucket carries capRing's words since lane usage-two-rings r4 (ONE sentence per cap) — same bypass
-  const ma3 = await patchedImport('src/lib/manage-agents.js', 'ma-pill', [['.map(([label, x0, e0, kind, words]) => { const v = bucketView(quotaModel, x0, e0, now, { readAt: u.fetchedAt });', '.map(([label, x0, e0, kind, words]) => { const v = { reading: x0, est: e0 }; /* PATCHED */']]);
-  if (ma3) await red('manage-agents narrow pill', maLegs(ma3), 'narrow pill'); else ok('census RED manage-agents narrow pill: the patched line exists', false);
+  // the row's own countdown never waits for an instant that is behind it (usage-eta.js accountResetEta drops those; its own suite is test-usage-eta)
+  { class AppM { } MA.installManageAgents(AppM, {}); const h = new AppM()._acctUsageHtml({ fetchedAt: OLD, fiveHour: { utilization: 0.99, resetsAt: nowS - 3 * 86400 }, sevenDay: { utilization: 0.95, resetsAt: nowS + 2 * 86400 } }, null); ok('roster: the row counts to the week\'s end, not to a five-hour limit that began again days ago', h.includes(`data-next-ms="${(nowS + 2 * 86400) * 1000}"`), h.slice(0, 80)); }
   // (3) B-2d35 (主开发's ruling 2026-11-19 22:23Z, B-87fd codexkey's law): THE CLAUDE AUTO VIEW NAMES THE ACCOUNT IT SHOWS — a
   // default set (an account, or a pool: its current member) ⇒ that account's OWN reading or «no reading yet», under its name;
   // NO default ⇒ the machine CLI login's reading under the plain label (Auto means the CLI login then). Five worlds, drawn by the

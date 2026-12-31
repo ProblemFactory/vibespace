@@ -46,7 +46,7 @@
  * law never applies to it, and a re-file after the owner's Deny meets the Deny (`decided`), never a second item.
  * r9: IT IS A NOTICE, AND IT RENDERS AS ONE — filed `kind: 'notice'`, its type in no answer list (the For-you row, the Inbox
  * window, the reply verdict): no Allow once / Always / Deny on it (r8 gave it the type and kept the buttons — rendered, it
- * drew the 60 s card's three answers). Its one verb is its door: the row opens Manage Agents → Machines, where the
+ * drew the 60 s card's three answers). Its one verb is its door: the row opens the machines, in Remote, where the
  * machine's Hub automation is set; its words say so (hub-act-policy `standingOf`). The answer route still settles a
  * standing ask id (a Deny from before r9 is read back at boot, r3/r5) — no control draws it.
  */
@@ -60,7 +60,7 @@ const RC = require('../remote-command.js');   // PURE
 const ACTION_TYPE = 'hub-act-ask';
 const STANDING_TYPE = 'hub-act-standing'; // r8: a background subject's ONE standing item (never a card — no decision row)
 const OPEN_CAP = 500;   // B-a824's law 1 (src/server/device-alerts.js): one card a machine, a kind and an asker, and other notices stand under the same key: a question is never refused by the limit of twenty meant for an agent that loops
-const INBOX_KEY = 'machines'; // the tray's jump lands on Manage Agents → Machines (device-alerts' key)
+const INBOX_KEY = 'machines'; // the tray's jump lands on the machines, in Remote (device-alerts' key)
 const RECENT_MAX = 512, SETTLED_MAX = 256;
 const STANDING_WRITE_MS = 60e3;            // a standing item's count is re-worded at most this often (the exact count lives here)
 const STANDING_REMIND_MS = 24 * 3600e3;    // an item the owner closed with its ✓ comes back after this, if still refused

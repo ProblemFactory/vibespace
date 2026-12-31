@@ -10,35 +10,34 @@
 //     B-db5d (the owner on a manifest plugin's row: «更新 卸载应该收进...里»): an item's `always` field — the «…» menu's at every
 //     width, uncounted, opening the «…» like a count fold; primary + always refused by name. Three more patched copies RED by
 //     name: the field ignored, an always item counted toward the maximum, the refusal dropped.
-//   ② THE RENDERER'S WIRING — src/lib/manage-agents.js: every status row that holds buttons is handed to foldRowByTier with
-//     the tier's reader (r2: the fold follows the CURRENT tier — the Agents form outlives a phone ↔ desktop crossing, so ONE
-//     verdict reads app.isMobile on every pass, on the row's width change and on viewport-switch's vs-viewport-class; the
-//     desktop tier is the base's inline bar, byte for byte); a button is measured in layout px (rect / uiScale); the «…» is
-//     the row's own agent-btn with the dots glyph, named «More actions» (zh + ja), opening ONE context menu (one class + its
-//     modifier); the fold's class is bar-fold.js's FOLDED and style.css hides it in a strip; «Rules & checks» opens its menu
-//     from the «…» while folded. r3 — A RENDER'S LISTENERS DIE WITH IT: the row's window listener is bound to the signal of
-//     the render that drew it and its ResizeObserver is disconnected by that abort; the surface owns ONE controller (its end:
-//     the form's onClose, the rail panel's dispose) and each render its own, aborted by the next render before it draws. THE
-//     LEAK PROBE runs foldRowByTier's own text over a stub page whose rows never get a resize callback (a display:none
-//     surface): five renders stay flat, the end ⇒ 0; r2's teardown inside layout() is the planted control, RED by name.
+//   ② THE ACTS OF THE PAGE (row B-6631: Manage agents, made anew). The fold stood on the strips of buttons beside a program;
+//     there are none any more, on a phone or on a desk: what there is to do with a program, a machine or an account is a line
+//     of its ONE «…», the same lines at every width and tier — so the row can never be 362 px wide in 352 again. The «…» says
+//     what it is and that a menu follows (zh + ja), it opens ONE context menu (one class + its modifiers), whose lines are
+//     44 px high on a phone. A DRAWING'S LISTENERS DIE WITH IT (r3) stands: the surface owns ONE controller (its end: the
+//     form's onClose, the rail panel's dispose), each drawing its own, aborted by the next one before it draws. THE LEAK PROBE
+//     runs the real machineLine over a page that is never told of a width (a display:none surface): five drawings stay flat,
+//     the end ⇒ 0; the teardown that waits inside a resize callback is the planted control, RED by name. (The verdict of ①
+//     serves the side panel's rows, src/lib/rail-row.js.)
 //   ③ THE CLI-PRESENCE CENSUS (the twin-sets law; r2: its universe is DERIVED FROM THE PRODUCT, never a selector's spelling):
 //     THE DOORS — every call of the Agents renderer (_showAgentsDialog) in src/ is a door, named here with the names a suite
 //     reaches it by (each must stand in the product's text); a call the table does not name reds the census. THE SUITES —
 //     every suite that boots a hub (test-architecture §57's spawn spelling, or a harness that does) and whose code reaches
 //     any door is a row naming its doors, and either INJECTS the CLI shape (its mark is in its text) or says why its verdict
-//     cannot depend on it (a Machines-tab-only open is checked line by line; any other «why not» suite reads no CLI row
+//     cannot depend on it (a «why not» suite reads no CLI row
 //     selector). CONTROLS: a new product door, a planted suite with no row (the dialog's and the rail panel's), a row whose
-//     doors are not its code's, a «Machines only» suite that opens the Accounts tab, a «why not» suite that reads
+//     doors are not its code's, a «why not» suite that reads
 //     .agent-actions — each named; the r1 predicate (a selector's spelling) misses the rail / re-login / overview suites, RED
 //     by name.
-// The chrome legs (both shapes ×2 at 352 and a 320 px section, the «…» menu, the desktop modal, en + zh; r2: a rotation both
-// ways on the open dialog, a crossing out of a zoomed desktop, a row the WIDTH folds) are scripts/test-roster-reset-eta.mjs
-// §3 + §6.
+// The chrome legs (the rows and the «…» at a phone's width, the side panel's and a desk's, a rotation on the open dialog) are
+// scripts/test-account-lines-chrome.mjs and scripts/test-roster-reset-eta.mjs.
+import { anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { installPageDom } from './lib/page-dom.mjs';
 // B-1279 (主开发 r9481, lane bl-ci): a PLANT's start is BUILT AT RUN TIME FROM PIECES, so this file's text holds no start
 // (scripts/test-start-scrub-debt.mjs); every planted text passes plantText(), and their digest is printed at the end — the same
 // before and after the rebuild (a plant that lost a character by it is seen)
@@ -115,64 +114,48 @@ for (const [name, from, to] of MUTANTS) {
   ok(bad.length > 0, `CONTROL: ${name} — RED by name (${bad.length} wrong: ${bad.map((b) => b.split(':')[0]).join(' | ').slice(0, 300)})`);
 }
 
-// ── ② the renderer's wiring ──
-console.log('② manage-agents.js — the fold follows the CURRENT tier: a phone row folds, a desktop row is the base\'s');
-const MA = read('src/lib/manage-agents.js'), CSS = read('public/style.css'), VS = read('src/lib/viewport-switch.js');
-const fn = (() => { const i = MA.indexOf('function foldRowByTier('); if (i < 0) return ''; const j = MA.indexOf('\n}\n', i); return MA.slice(i, j + 2); })();
-const sites = (MA.match(/actions\.className = 'agent-actions'/g) || []).length;
-const calls = [...MA.matchAll(/^.*\bfoldRowByTier\(.*$/gm)].map((m) => m[0].trim()).filter((l) => !l.startsWith('function foldRowByTier('));
-ok(sites === 3 && calls.length === 3 && gateOf(calls.every((l) => l.startsWith('foldRowByTier(row, actions, () => this.isMobile, renderCtl.signal);'))) && !/\bfoldPhoneRow\b/.test(MA), `every status row that holds buttons is handed to the fold WITH THE TIER'S READER (never decided once at render) and THE SIGNAL OF THE RENDER THAT DREW IT — ${calls.length} calls for ${sites} strips (the dial row's strip holds a note, no button, and shares its strip with the remote row)`, calls);
-ok(verdictOf(/const phone = !!isPhone\(\);\n    if \(phone !== tier\) \{ tier = phone; px = new WeakMap\(\); lastW = -1; if \(more\) \{ more\.remove\(\); more = null; \} \}\n    if \(!phone\) \{ for \(const b of actions\.querySelectorAll\(':scope > \.' \+ FOLDED\)\) b\.classList\.remove\(FOLDED\); return; \}/.test(fn)),
-  'ONE verdict reads the tier on EVERY pass: a tier change forgets the widths measured on the other side; the desktop tier takes every folded class off and the «…» away (the base\'s inline bar, byte for byte)');
-ok(gateOf(/const ro = new ResizeObserver\(\(\) => layout\(\)\);/.test(fn)) && gateOf(/window\.addEventListener\('vs-viewport-class', layout, \{ signal \}\);/.test(fn)) && verdictOf(/width === lastW\) return;/.test(fn)),
-  'the verdict runs on the row\'s WIDTH change (its ResizeObserver) and on the tier\'s signal (vs-viewport-class)');
-ok(gateOf(/^function foldRowByTier\(row, actions, isPhone, signal\) \{\n  if \(signal\.aborted\) return;/.test(fn)) && gateOf(/signal\.addEventListener\('abort', \(\) => ro\.disconnect\(\), \{ once: true \}\);/.test(fn)) && !/removeEventListener|\bstop\(|row\.isConnected/.test(fn),
-  'A RENDER\'S LISTENERS DIE WITH IT (r3): the window listener is bound to the render\'s signal, the ResizeObserver is disconnected by its abort, a row drawn under a dead signal attaches nothing — and no teardown waits inside layout() for a callback a hidden row never gets');
-{ const iRen = MA.indexOf("      if (stale() || surface.signal.aborted) return;\n      renderCtl?.abort(); renderCtl = new AbortController();"), iDraw = MA.indexOf("for (const n of [...body.childNodes]) if (n !== stays) n.remove();", iRen);   // (r18451: what is typed in the instructions stays)
+// ── ② the acts of the page ──
+console.log('② the acts of a program, a machine and an account are the lines of ONE «…», the same at every width and tier');
+const MA = read('src/lib/manage-agents.js'), PC = read('src/lib/program-cards.js'), CSS = read('public/style.css'), VS = read('src/lib/viewport-switch.js'), noComments = (s) => s.split('\n').filter((l) => !/^\s*(?:\/\/|\*|\/\*)/.test(l)).join('\n');
+ok(!/agent-actions|foldRowByTier|\bROW_MORE\b/.test(noComments(MA) + noComments(PC) + CSS) && !/bar-fold/.test(noComments(MA) + noComments(PC)), 'no strip of buttons stands beside a program: neither the drawing nor the style sheet knows one, so nothing has to fold away at a phone\'s width');
+const block = (from, to) => { const i = MA.indexOf(from); return i < 0 ? '' : MA.slice(i, MA.indexOf(to, i) + to.length); };
+const progMore = block("const more = iconButton({ icon: ROSTER_ICONS.DOTS, tip: t('{name}: more actions', { name: b.label })", '\n        } });'), pageMore = block("const more = iconButton({ icon: ROSTER_ICONS.DOTS, cls: 'agents-more'", '}]) });');
+ok(progMore.length > 1000 && pageMore.length > 300 && !/isMobile|isTouch|matchMedia|clientWidth/.test(progMore + pageMore) && /pageMenu\(btn\.getBoundingClientRect\(\), \[/.test(progMore) && /pageMenu\(btn\.getBoundingClientRect\(\), \[/.test(pageMore), 'the «…» of a program and of the page build their lines without asking for a width or a tier: what a desk offers a phone offers', [progMore.length, pageMore.length]);
+ok(/const pageMenu = \(r, items, row = null\) => \{[^\n]*showContextMenu\(r\.left, r\.bottom \+ 4, \[[^\n]*\], 'context-menu', \{ extraClass: 'row-more-menu row-head-menu' \}\)/.test(MA), 'it opens ONE context menu — one class name, its modifiers as extraClass (Esc closes it: the global [data-popover] door)');
+ok(verdictOf(/@media \(max-width: 768px\), \(pointer: coarse\) and \(max-width: 1023px\) \{ (?:\.row-more-menu \.row-head-talk \{[^}]*\} )?\.row-more-menu \.context-menu-item \{ min-height: 44px; font-size: 16px;/.test(CSS)), 'on a phone the «…» menu\'s rows are 44 px with 16 px words (the touch scale)');
+{ const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js'); ok(['More actions', '{name}: more actions'].every((k) => [zh, ja].every((d) => new RegExp('^\\s*"' + k.replace(/[{}]/g, '\\$&') + '": "[^"]+",', 'm').test(d))), '«More actions» and «{name}: more actions» have their zh + ja words'); }   // stale-pins: kept — two rows of the dictionaries
+ok(/\.\.\.\(withHub && !b\.ownSignIns && programs\.find\([^\n]*\? this\._rulesAndChecksItems\(b\.key\)\.filter\(/.test(progMore) && !/chkBtn/.test(MA), '«Rules & checks» are lines of that menu, no button that opens a menu of its own');
+const dom = installPageDom(), realRO = globalThis.ResizeObserver;
+try {
+  const Cards = await import(pathToFileURL(path.join(repo, 'src/lib/program-cards.js')).href), LIST = [{ id: '', name: 'hub', home: true, up: true }, { id: 'h1', name: 'one', up: true }, { id: 'h2', name: 'two', up: false }], line = (Mod, o = {}) => Mod.machineLine({ list: LIST, chosen: 'h1', pick() { }, more() { }, add() { }, ...o });
+  { let said = null; const b = Cards.iconButton({ icon: '<svg></svg>', tip: 'one: more actions', cls: 'x', pops: 'menu', act: (x) => { said = x; } }), bar = line(Cards, { more: (m) => { said = m.id; } }), dots = bar.querySelectorAll('.mach-more');
+    ok(b.localName === 'button' && b.getAttribute('aria-label') === 'one: more actions' && b.title === 'one: more actions' && b.getAttribute('aria-haspopup') === 'menu' && !!b.querySelector('svg') && b.textContent === '' && dots.length > 0 && dots.every((x) => x.getAttribute('aria-haspopup') === 'menu' && x.getAttribute('aria-label') === 'one: more actions'), 'the «…» is a button with the dots, an SVG; it is named after what it acts on and announces its menu; the chosen machine\'s in the line of machines too', dots.map((x) => x.outerHTML));
+    ok((MA.match(/icon: ROSTER_ICONS\.DOTS, /g) || []).length === (MA.match(/icon: ROSTER_ICONS\.DOTS, [^\n]*?pops: 'menu'/g) || []).length && /class="acct-icon acct-menu" title="\$\{escHtml\(t\('More actions'\)\)\}"[^\n]*aria-haspopup="menu"/.test(MA), '…and so is every «…» of the page');
+    b.click(); const first = said; dots[0].click(); ok(first === b && said === 'h1', 'a press on it calls its act, with the button (the menu stands beside it); the machine\'s with that machine', [!!first, said]); }
+  // THE LEAK PROBE (r3): observers that count what they watch, on a page that is NEVER told of a width (a display:none surface: 0×0 → 0×0). Five drawings, each aborting the last before it draws, then the surface's end, then a
+  // drawing under a dead signal
+  const leakProbe = (Mod) => {
+    const obs = new Set(); globalThis.ResizeObserver = class { observe() { obs.add(this); } unobserve() { obs.delete(this); } disconnect() { obs.delete(this); } };
+    const counts = [], page = document.createElement('div'); document.body.append(page); let ctl = null;
+    for (let k = 0; k < 5; k++) { ctl?.abort(); ctl = new AbortController(); page.replaceChildren(line(Mod, { signal: ctl.signal })); counts.push(obs.size); }
+    ctl.abort(); counts.push(obs.size); const dead = new AbortController(); dead.abort(); page.replaceChildren(line(Mod, { signal: dead.signal })); counts.push(obs.size); page.remove(); return counts;
+  };
+  const got = leakProbe(Cards);
+  ok(same(got, [2, 2, 2, 2, 2, 0, 0]), `THE LEAK PROBE: a hidden page drawn five times keeps the observers of its line of machines FLAT (${got.slice(0, 5).join(' → ')}), its end ⇒ ${got[5]}, a drawing under a dead signal attaches nothing`, got);
+  // CONTROL — a teardown that waits for the callback (as this line had at first, and r2's before it): RED by name
+  const from = "if (typeof ResizeObserver !== 'function' || signal?.aborted) return; const see = new ResizeObserver(f); see.observe(bar); signal?.addEventListener('abort', () => see.disconnect(), { once: true });";
+  const bad = leakProbe(await import(pathToFileURL(MUT.write('src/lib/program-cards.js', anchored(PC, from, "if (typeof ResizeObserver !== 'function') return; const see = new ResizeObserver(() => (bar.isConnected ? f() : see.disconnect())); see.observe(bar);", 'the teardown inside the callback'), 'm')).href));
+  ok(bad[4] === 10 && bad[5] === 10, `CONTROL (the teardown inside the callback): the probe is RED by name — ${bad.join(' → ')} (every drawing left its observers behind; the end freed none)`, bad);
+} finally { if (realRO === undefined) delete globalThis.ResizeObserver; else globalThis.ResizeObserver = realRO; dom.restore(); }
+{ const iRen = MA.indexOf('      renderCtl?.abort(); renderCtl = new AbortController();'), iDraw = MA.indexOf('const release = place.redraw({ keep: tab === drawnTab, stays });', iRen), iLine = MA.indexOf('body.append(machineLine({ signal: renderCtl.signal, ', iDraw), stale = MA.lastIndexOf('if (stale() || surface.signal.aborted) return;', iRen);   // (r18451: what is typed in the instructions stays)
   const RAIL = read('src/lib/sidebar-rail.js');
   ok(gateOf(/const surface = new AbortController\(\);\n    const shell = container \?/.test(MA)) && gateOf(/escapeToClose: true, onClose: \(\) => \{ surface\.abort\(\); onClose\?\.\(\); \}, opener,/.test(MA))
-    && gateOf(/let renderCtl = null;\n    surface\.signal\.addEventListener\('abort', \(\) => renderCtl\?\.abort\(\), \{ once: true \}\);/.test(MA)) && iRen > 0 && iDraw > iRen && iDraw - iRen < 1000
-    && gateOf(/refresh\(\{ byItself \}\);\n    if \(container\) return \(\) => surface\.abort\(\);/.test(MA))
+    && gateOf(/let renderCtl = null;\n    surface\.signal\.addEventListener\('abort', \(\) => renderCtl\?\.abort\(\), \{ once: true \}\);/.test(MA)) && iRen > 0 && iDraw > iRen && iDraw - iRen < 1000 && iLine > iDraw && stale > 0
+    && gateOf(/draw\(\{ byItself \}\);\n    if \(container\) return \(\) => surface\.abort\(\);/.test(MA))
     && verdictOf(/else if \(this\._activeTab === 'agents'\) \{ const d = this\.app\._showAgentsDialog\?\.\(\{ container: c, byItself: this\._panelPress !== true \}\); this\._panelDispose = typeof d === 'function' \? d : null; \}/.test(RAIL)),
-  'THE OWNER: one controller per drawn surface, aborted by its end (every door of the form runs onClose; the rail panel takes the returned dispose as its _panelDispose) — each render holds its own, aborted by the NEXT render right before it draws (a surface that ended draws nothing)', { iRen, iDraw }); }
-// THE LEAK PROBE (r3): foldRowByTier's own text over a stub page — a window that honours { signal }, observers that count
-// what they watch, rows that NEVER get a resize callback (a display:none surface: 0×0 → 0×0). Five renders, each aborting
-// the last before it draws four rows, then the surface's end, then a row drawn under a dead signal
-const leakProbe = (src) => {
-  const live = new Set(), obs = new Set();
-  const win = {
-    addEventListener(type, f, o) { if (o?.signal?.aborted) return; const e = { type, f }; live.add(e); o?.signal?.addEventListener('abort', () => live.delete(e), { once: true }); },
-    removeEventListener(type, f) { for (const e of live) if (e.type === type && e.f === f) live.delete(e); },
-  };
-  class RO { observe() { obs.add(this); } unobserve() { obs.delete(this); } disconnect() { obs.delete(this); } }
-  const fold = new Function('window', 'ResizeObserver', 'uiScale', `${src}\nreturn foldRowByTier;`)(win, RO, () => 1);
-  const at = () => live.size + '+' + obs.size, counts = [];
-  let ctl = null;
-  for (let k = 0; k < 5; k++) { ctl?.abort(); ctl = new AbortController(); for (let i = 0; i < 4; i++) fold({ isConnected: true }, { children: [] }, () => false, ctl.signal); counts.push(at()); }
-  ctl.abort(); counts.push(at());
-  const dead = new AbortController(); dead.abort(); fold({ isConnected: true }, { children: [] }, () => false, dead.signal); counts.push(at());
-  return counts;
-};
-{ let got = null; try { got = leakProbe(fn); } catch (e) { got = 'threw: ' + e.message; }
-  ok(verdictOf(same(got, ['4+4', '4+4', '4+4', '4+4', '4+4', '0+0', '0+0'])), `THE LEAK PROBE: a hidden surface re-rendered five times keeps its four rows' listeners + observers FLAT (${Array.isArray(got) ? got.slice(0, 5).join(' → ') : got}), its end ⇒ ${Array.isArray(got) ? got[5] : '?'}, a row drawn under a dead signal attaches nothing`, got);
-  // CONTROL — r2's teardown (inside layout(), on a resize callback or a tier signal a hidden row never gets): RED by name
-  const R2 = [["  if (signal.aborted) return;\n", ''], ["  const layout = () => {\n", "  const layout = () => {\n    if (!row.isConnected) { stop(); return; }\n"],
-    ["window.addEventListener('vs-viewport-class', layout, { signal });", "window.addEventListener('vs-viewport-class', layout);"],
-    ["signal.addEventListener('abort', () => ro.disconnect(), { once: true });", "const stop = () => { ro.disconnect(); window.removeEventListener('vs-viewport-class', layout); };"]];
-  const gone = R2.filter(([a]) => !fn.includes(a));
-  let bad = null; if (!gone.length) { try { bad = leakProbe(R2.reduce((x, [a, b]) => x.replace(a, b), fn)); } catch (e) { bad = 'threw: ' + e.message; } }
-  ok(!gone.length && gateOf(Array.isArray(bad)) && bad[4] === '20+20' && bad[5] === '20+20', `CONTROL (r2's teardown inside layout()): the probe is RED by name — ${Array.isArray(bad) ? bad.join(' → ') : bad || 'patch site gone: ' + gone.map(([a]) => a.trim()).join(' | ')} (every render left its rows' listeners behind; the end freed none)`); }
+  'THE OWNER: one controller per drawn surface, aborted by its end (every door of the form runs onClose; the rail panel takes the returned dispose as its _panelDispose) — each drawing holds its own, aborted by the NEXT one right before it draws, and hands it to what it draws (a surface that ended draws nothing)', { iRen, iDraw, iLine }); }
 { const iMob = VS.indexOf('app.isMobile = isPhoneClass(next);'), iTier = VS.indexOf('(v.phone ? enterPhone : enterDesktop)(app);'), iSig = VS.indexOf("window.dispatchEvent(new CustomEvent('vs-viewport-class'");
   ok(iMob > 0 && iTier > iMob && iSig > iTier, 'viewport-switch signals vs-viewport-class AFTER app.isMobile is the new tier and the forms are re-hosted (the verdict reads the tier it signals, on the host it lands in)', { iMob, iTier, iSig }); }
-ok(gateOf(/const layoutPx = \(el\) => el\.getBoundingClientRect\(\)\.width \/ \(uiScale\(\) \|\| 1\);/.test(fn)) && verdictOf(/const width = row\.clientWidth - /.test(fn)), 'a button is measured in LAYOUT px (its rect ÷ uiScale — the row\'s clientWidth is layout px; a crossing out of a zoomed desktop is measured under the zoom the page still wears)');
-ok(gateOf(/import \{ rowActionsFold \} from '\.\/row-fold-model\.js'/.test(MA)) && verdictOf(/rowActionsFold\(\{ items: btns\.map/.test(fn)), 'the fold decides through the PURE rowActionsFold, over the buttons the row actually holds');
-ok(verdictOf(/showContextMenu\(r\.left, r\.bottom \+ 4, items, 'context-menu', \{ extraClass: 'row-more-menu' \}\)/.test(fn)), 'the «…» opens ONE context menu — one class name, its modifier as extraClass (Esc closes it: the global [data-popover] door)');
-ok(gateOf(/more\.innerHTML = UI_ICONS\.more;/.test(fn)) && gateOf(/t\('More actions'\)/.test(fn)) && gateOf(/aria-haspopup', 'menu'/.test(fn)) && verdictOf(/'agent-btn ' \+ ROW_MORE/.test(fn)), 'the «…» is the row\'s own agent-btn wearing the SVG dots glyph, named «More actions», announcing its menu');
-{ const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js'); ok(gateOf(/^\s*"More actions": "[^"]+",/m.test(zh)) && verdictOf(/^\s*"More actions": "[^"]+",/m.test(ja)), '«More actions» has its zh + ja words'); }
-ok(verdictOf(/label: b\.textContent, title: b\.title \|\| '', disabled: b\.disabled, action: \(\) => b\.click\(\)/.test(fn)), 'each menu item is a folded button by its own words, its own title and its own click (a disabled button stays disabled)');
-{ const BF = read('src/lib/bar-fold.js'); ok(gateOf(/import \{ FOLDED \} from '\.\/bar-fold\.js'/.test(MA)) && gateOf(/export const FOLDED = 'bar-folded';/.test(BF)) && verdictOf(/^\.agent-actions > \.bar-folded \{ display: none !important; \}$/m.test(CSS)), 'the fold\'s ONE class is bar-fold.js FOLDED (the chrome bars wear it too); style.css takes a folded button out of the strip'); }
-ok(verdictOf(/chkBtn\.onclick = \(\) => \{ const rect = foldAnchor\(chkBtn\)\.getBoundingClientRect\(\);/.test(MA)), '«Rules & checks» opens its menu from the «…» while it is folded (a folded button has no box)');
-ok(verdictOf(/@media \(max-width: 768px\), \(pointer: coarse\) and \(max-width: 1023px\) \{ \.row-more-menu \.context-menu-item \{ min-height: 44px; font-size: 16px;/.test(CSS)), 'on a phone the «…» menu\'s rows are 44 px with 16 px words (the touch scale)');
 
 // ── ③ the CLI-presence census ──
 console.log('③ every door into Manage Agents\' CLI rows is named from the product; every suite that boots a hub and reaches one injects the CLI shape — or says why its verdict cannot depend on it');
@@ -187,8 +170,8 @@ const codeOf = (src) => src.split('\n').filter((l) => !/^\s*(?:\/\/|\*|\/\*)/.te
 // spells); `reach` — a suite's CODE reaches the door by those names (any one; an inner array = all of them)
 const DOORS = {
   renderer: { door: 'the Agents manager itself — the renderer called, or its modal / its own sections and rows read', at: [],
-    names: { [RENDERER]: ['_showAgentsDialog({ container', 'agents-dialog-overlay', 'agents-machine-sec', "'ob-backend", 'agent-actions'] },
-    reach: [/_showAgentsDialog\s*(?:\?\.)?\s*\(/, /agents-dialog-overlay/, /\.ob-backend\b|agent-actions|ob-backends|agents-machine-sec/] },
+    names: { [RENDERER]: ['_showAgentsDialog({ container', 'agents-dialog-overlay', 'agents-machine-sec', "'.prog-card'", 'prog-more'] },
+    reach: [/_showAgentsDialog\s*(?:\?\.)?\s*\(/, /agents-dialog-overlay/, /\.ob-backend\b|ob-backends|agents-machine-sec|\.prog-(?:card|head|acts|more|notes)\b/] },
   rail: { door: 'the Agents rail panel (the desktop\'s door: the renderer drawn into the panel)', at: ['src/lib/sidebar-rail.js'],
     names: { 'src/lib/sidebar-rail.js': ['_railGo(id, ', "item('agents'", 'b.dataset.rail', "'rail-panel-'", "this._activeTab === 'agents'"] },
     reach: [/_railGo\(\s*['"`]agents/, /data-rail=\\?["']agents/, /rail-panel-agents/, [/_railGo\(\s*(?!['"`])/, /['"`]agents['"`]/]] },
@@ -200,7 +183,7 @@ const DOORS = {
   gear: { door: 'the gear menu\'s «Manage agents…»', at: ['src/lib/gear-menu.js'],
     names: { 'src/lib/gear-menu.js': ["t('Manage agents…')", 'gs-menu-item'] },
     reach: [[/Manage agents/, /gs-menu|btn-global-settings|_pressGlobalSettings/]] },
-  refusedmodel: { door: 'the refused model\'s card «Open Manage agents» (主开发 r13471 B1) opens Manage agents FOR that machine (B-e243, lane lg-providers: _showAgentsFor — a paired machine\'s card on Machines, this machine\'s Accounts)', at: ['src/lib/chat-renderers.js'],
+  refusedmodel: { door: 'the refused model\'s card «Open Manage agents» (主开发 r13471 B1) opens Manage agents FOR that machine (B-e243, lane lg-providers: _showAgentsFor — that machine chosen)', at: ['src/lib/chat-renderers.js'],
     names: { 'src/lib/chat-renderers.js': ['app._showAgentsFor(hostId)'] }, reach: [/appendModelRefusedCard/, /errorKind: 'model-refused'/] },   // r12808 F5: a MARKED message drawn through the error branch reaches it too
   climissing: { door: 'the «{cli} was not found» dialog\'s «Open Manage agents»', at: ['src/lib/cli-missing-dialog.js'],
     names: { 'src/lib/cli-missing-dialog.js': ["'btn-create cli-missing-manage'"] }, reach: [/cli-missing-manage/] },
@@ -208,21 +191,21 @@ const DOORS = {
     names: { 'src/lib/setup-flows.js': ["'.ob-accounts'"] }, reach: [/ob-accounts/] },
   usage: { door: 'the usage popup\'s «Full overview»', at: ['src/lib/usage-meter.js'],
     names: { 'src/lib/usage-meter.js': ["'.usage-overview-link'"] }, reach: [/usage-overview-link/] },
-  todos: { door: 'a For-you item KEYED «accounts» / «machines» (its jump)', at: ['src/lib/user-todos-actions.js', 'src/lib/user-todos-actions.js'],
-    names: { 'src/lib/user-todos-actions.js': ["key === 'accounts'", "key === 'machines'", 'const jump = (key, item'] },
+  todos: { door: 'a For-you item KEYED «accounts» (its jump: Manage agents) or «machines» (since row B-6631 the machines, in Remote); one that names its account opens at that row (openAccountRow)', at: ['src/lib/user-todos-actions.js'],
+    names: { 'src/lib/user-todos-actions.js': ["key === 'accounts'", "key === 'machines'", 'const jump = (key, item'], [RENDERER]: ['openAccountRow(id) { this._agentsFocusAccount ='] },
     // the item's KEY (its sessionKey, or the key a seed hands between the id and the item's fields) — an item's origin, a tab, a
     // filter, a check's word are no key
-    reach: [[/sessionKey\s*:\s*['"`](?:accounts|machines)['"`]|,\s*['"`](?:accounts|machines)['"`]\s*,\s*\{/, /\.ut-item\b|\bjump\(/]] },
+    reach: [[/sessionKey\s*:\s*['"`](?:accounts|machines)['"`]|,\s*['"`](?:accounts|machines)['"`]\s*,\s*\{/, /\.ut-item\b|\bjump\(/], /\bopenAccountRow\(/] },
   vault: { door: 'the Vault window\'s Add… → «Account…»', at: ['src/lib/vault-window.js'],
     names: { 'src/lib/vault-window.js': ["t('Account…')", "'vw-add vw-primary'"] }, reach: [[/vw-add\b/, /Account…/]] },
   recheck: { door: 'the Settings «not in use here» chip of a harness whose CLI is not found here: «Re-check» (B-544d r2 — Manage agents, its next status read re-asks the shell)', at: ['src/lib/settings-ui.js'],
     names: { 'src/lib/settings-ui.js': ["'btn-cancel settings-chip-recheck'", 'a._cliRecheckDue = true'] }, reach: [/settings-chip-recheck/] },
-  agentold: { door: 'the old agent\'s «Update its agent…» on a machine with no pairing sheet (B-bd27: Manage agents on its Machines tab)', at: ['src/lib/agent-update-door.js'],
-    names: { 'src/lib/agent-update-door.js': ["agentDoorTarget(row) === 'pairing'", "'vibespace.agentsTab', 'machines'", "t('Update its agent…')"] }, reach: [/agent-update-door|agentUpdateDoor|Update its agent/] },
-  agentsfor: { door: 'the «{cli} was not found» dialog opens Manage agents FOR a machine (B-3d6a: _showAgentsFor — a paired machine\'s card on Machines, this machine\'s Accounts)', at: [RENDERER],
-    names: { [RENDERER]: ['_showAgentsFor(hostId = null, opts = {})', 'this._agentsFocusHost = String(hostId);'], 'src/lib/cli-missing-dialog.js': ['app._showAgentsFor(remote ? String(msg.hostId) : null)'], 'src/lib/chat-renderers.js': ['app._showAgentsFor(hostId)'] /* r12916 R3 (lane lg-providers): a Codex resume's too-large notice where excludeTurns was not asked — «Open Manage agents» at that machine */ }, reach: [/_showAgentsFor/] },
+  agentsfor: { door: 'the «{cli} was not found» dialog opens Manage agents FOR a machine (B-3d6a: _showAgentsFor — that machine is chosen in the line of machines, so its programs and its sign-ins stand there)', at: [RENDERER],
+    names: { [RENDERER]: ['_showAgentsFor(hostId = null, opts = {})', "localStorage.setItem('vibespace.agentsMachine', hostId ? String(hostId) : 'all')"], 'src/lib/cli-missing-dialog.js': ['app._showAgentsFor(remote ? String(msg.hostId) : null)'], 'src/lib/chat-renderers.js': ['app._showAgentsFor(hostId)'] /* r12916 R3 (lane lg-providers): a Codex resume's too-large notice where excludeTurns was not asked — «Open Manage agents» at that machine */ }, reach: [/_showAgentsFor/] },
   loginwatch: { door: 'a machine login the watch noticed re-opens the manager', at: [RENDERER],
     names: { [RENDERER]: ['_watchHostLogin(hostId'] }, reach: [/_watchHostLogin|_hostLoginWatch/] },
+  comesback: { door: 'on a phone the page made room for a terminal: it comes back once that terminal is closed (row B-6631)', at: [RENDERER],
+    names: { [RENDERER]: ['_agentsComeBack() {'] }, reach: [/_agentsComeBack|_agentsLeft/] },
 };
 function doorsCensus(prod, doors) {
   const sites = {};
@@ -235,27 +218,26 @@ function doorsCensus(prod, doors) {
   for (const [k, d] of Object.entries(doors)) for (const [f, ws] of Object.entries(d.names)) for (const w of ws) if (!(prod[f] || '').includes(w)) bad.push(`door «${k}»: «${w}» is not in ${f} — a door is reached by the product's own names`);
   return { sites, bad };
 }
-const READS_ROWS = /\.ob-backend\b|agent-actions|ob-backends/;
-const MACHINES_TAB = "localStorage.setItem('vibespace.agentsTab', 'machines')";
-const WHY_MACHINES = 'opens the Machines tab only — the local CLI rows are never drawn (checked: every _showAgentsDialog line sets the tab)';
+const READS_ROWS = /\.ob-backend\b|ob-backends|\.prog-(?:head|acts|more|chip|many|notes)\b/;
 const NO_ROW = 'no verdict reads a CLI row, a button or a width';
 const CLI_PRESENCE = {
   'test-roster-reset-eta.mjs': { doors: ['renderer', 'rail'], injects: 'both shapes: a scratch login shell + claude / codex stand-ins minted in its own HOME; §6 re-boots with neither', mark: /SHELL: path\.join\(SHAPE\[shape\], 'login-shell'\)/ },
   'test-roster-badges-chrome.mjs': { doors: ['renderer', 'rail'], injects: 'the INSTALLED shape: a scratch login shell + claude / codex stand-ins minted in its own HOME (hotfix .401 — the owner\'s four rows)', mark: /SHELL: path\.join\(SHAPE, 'login-shell'\)/ },
   'test-cli-missing-chrome.mjs': { doors: ['renderer', 'climissing'], injects: 'a scratch login shell (a codex, no claude) + the hub\'s own PATH (a claude the shell cannot see); CLAUDE_CMD / CODEX_CMD deleted', mark: /SHELL: LOGIN_SH/ },
+  'test-agents-place-chrome.mjs': { doors: ['renderer', 'agentsfor'], injects: 'a scratch login shell that finds no agent program: each program\'s row stands as «not installed», and the suite reads where the rows stand (row B-6631)', mark: /SHELL: LOGIN,/ },
+  'test-account-lines-chrome.mjs': { doors: ['renderer', 'agentsfor'], injects: 'what the page is told of the programs, here and on two other machines, is the suite\'s own answer (the contents of the accepted sample, row B-6631)', mark: /scripts\/fixtures\/agents-page-plant\.js/ },
   'test-cli-update-hold-chrome.mjs': { doors: ['renderer', 'agentsfor'], injects: 'the INSTALLED shape: a scratch login shell whose PATH is a fake-bin with a claude stand-in (--version «2.1.335 (Claude Code)») and a codex — the one condition of the row\'s «Update»; the update door\'s answer is the browser\'s own (CDP Fetch), the hold\'s confirm dialog the subject; CLAUDE_CMD / CODEX_CMD deleted', mark: /SHELL: LOGIN_SH/ },
   'test-opencode-row-chrome.mjs': { doors: ['renderer', 'agentsfor'], injects: 'a scratch login shell whose PATH is a scratch npm folder: no program at first, then a stand-in opencode that the suite\'s own «install» lays there (row B-6631); CLAUDE_CMD / CODEX_CMD / OPENCODE_CMD deleted', mark: /SHELL: LOGIN,/ },
   'test-ui-fit-chrome.mjs': { doors: ['renderer'], injects: 'the owner\'s layout: a claude and a codex stand-in in the scratch HOME\'s ~/.local/bin behind a scratch login shell — the Agents column\'s widest rows, read at 260 / 200 px', mark: /SHELL: path\.join\(SHAPE_DIR, 'login-shell'\)/ },
   'test-phone-surface-fit-chrome.mjs': { doors: ['renderer'], injects: 'the owner\'s layout (test-ui-fit-chrome\'s): a claude and a codex stand-in in the scratch HOME\'s ~/.local/bin behind a scratch login shell — the Agents dialog\'s widest rows, measured at 390 × 844 (the 390 census)', mark: /SHELL: path\.join\(SHAPE_DIR, 'login-shell'\)/ },
   'test-turn-truth-ui.mjs': { doors: ['agentsfor', 'refusedmodel'], whyNot: `its B-e243 leg draws a marked message through the error branch, stubs app._showAgentsFor and reads only the machine the refused model's card hands it — the manager never opens — ${NO_ROW}` },
-  'test-copy-stands-chrome.mjs': { doors: ['agentold'], whyNot: `an agent too old to give lines: presses the row's «Update its agent…» and reads only that Manage agents opened on its Machines tab with that machine named — ${NO_ROW}` },
   'test-dialog-yield-chrome.mjs': { doors: ['renderer'], whyNot: `㉓ counts the Agents manager's roots and reads its refresh hook — ${NO_ROW}` },
   'test-codex-waits-chrome.mjs': { doors: ['renderer'], whyNot: `closes the Manage agents window that a card's button opened on the phone, so that the Stop button is not under it — ${NO_ROW}` },
   'test-ssh-hub-acts-chrome.mjs': { doors: ['agentsfor'], whyNot: 'opens the accounts of a machine whose answer is given to the page, and reads the one line under two account rows that were not joined there, whole and not cut: no verdict reads a CLI row or a button' },
   'test-vault-window-chrome.mjs': { doors: ['renderer', 'vault'], whyNot: `reads one API-key account row's ⋯ menu (Show key…) and the Vault's Add… list (Account… among its doors, never pressed) — ${NO_ROW}` },
-  'test-exit-access-ui.mjs': { doors: ['renderer'], whyNot: WHY_MACHINES, machinesOnly: true },
-  'test-host-stale-dialer-ui.mjs': { doors: ['renderer'], whyNot: WHY_MACHINES, machinesOnly: true },
-  'test-pair-dialog-ui.mjs': { doors: ['renderer'], whyNot: WHY_MACHINES, machinesOnly: true },
+  'test-exit-access-ui.mjs': { doors: ['renderer'], whyNot: `goes from a machine's chip and its «…» to its row in Remote (scripts/pairing-ui-harness.mjs rowByAgents) and reads the chip's tooltip — ${NO_ROW}` },
+  'test-host-stale-dialer-ui.mjs': { doors: ['renderer'], whyNot: `reads the tooltips of the machines' chips (which Node each agent runs) — ${NO_ROW}` },
+  'test-pair-dialog-ui.mjs': { doors: ['renderer'], whyNot: `goes from a machine's chip and its «…» to its row in Remote, and reads the chip's tooltip — ${NO_ROW}` },
   'test-sidebar-rail.mjs': { doors: ['rail'], whyNot: `the rail panel: reads that it renders, the roster head's + and the account rows' ⋯ (acct-key-row) — ${NO_ROW}` },
   'test-agents-overview.mjs': { doors: ['renderer', 'rail', 'usage'], whyNot: `the rail panel and the usage popup's Full overview: reads the machine sections, the tabs, the account rows (acct-key-row) and their refresh errors — ${NO_ROW}` },
   'test-agy-pool-pages-chrome.mjs': { doors: ['renderer'], injects: 'the Antigravity CLI shape: the fake agy (scripts/fixtures/antigravity-agy) handed as ANTIGRAVITY_CMD, claude a version-only stand-in (CLAUDE_CMD) — B-4373 unit C\'s pictures read the Antigravity roster under its CLI row', mark: /ANTIGRAVITY_CMD: AGY/ },
@@ -327,12 +309,7 @@ function census(srcs, table, doors, { reach = null } = {}) {
     if (!row) { bad.push(`${f}: boots a hub and reaches the door(s) ${ds.join(' + ') || '?'} — and has no row (inject the CLI shape, or say why not)`); continue; }
     if (JSON.stringify([...(row.doors || [])].sort()) !== JSON.stringify([...ds].sort())) bad.push(`${f}: its row names the door(s) ${(row.doors || []).join(' + ') || 'none'}, its code reaches ${ds.join(' + ') || 'none'}`);
     if (row.injects && !(row.mark && row.mark.test(src))) bad.push(`${f}: says it injects (${row.injects}) and its mark is not in its text`);
-    if (row.whyNot && row.machinesOnly) {
-      const opens = src.split('\n').filter((l) => /_showAgentsDialog\s*\(/.test(l));
-      if (!opens.length || opens.some((l) => !l.includes(MACHINES_TAB))) bad.push(`${f}: «Machines only» — and an open draws another tab: ${opens.find((l) => !l.includes(MACHINES_TAB))?.trim().slice(0, 140)}`);
-      if (ds.some((d) => d !== 'renderer')) bad.push(`${f}: «Machines only» is checked on the renderer's own opens — and it reaches another door (${ds.filter((d) => d !== 'renderer').join(', ')})`);
-    }
-    if (row.whyNot && !row.machinesOnly && READS_ROWS.test(src)) bad.push(`${f}: says its verdict cannot depend on the CLI shape — and it reads a CLI row selector (${src.match(READS_ROWS)[0]})`);
+    if (row.whyNot && READS_ROWS.test(src)) bad.push(`${f}: says its verdict cannot depend on the CLI shape — and it reads a CLI row selector (${src.match(READS_ROWS)[0]})`);
     if (!row.injects && !row.whyNot) bad.push(`${f}: its row neither injects nor says why not`);
   }
   const stale = Object.keys(table).filter((f) => !universe.includes(f));
@@ -370,7 +347,7 @@ const srcs = Object.fromEntries(fs.readdirSync(SCRIPTS).filter((f) => /^test-.*\
 const c = census(srcs, CLI_PRESENCE, DOORS);
 console.log(`  · the suites (${c.universe.length} boot a hub and reach a door; harnesses that boot a hub: ${c.harnesses.join(', ') || 'none'}):`);
 for (const f of c.universe) { const r = CLI_PRESENCE[f]; console.log(`      ${f} [${c.doorsOf(f).join(' + ')}] — ${r ? (r.injects ? 'INJECTS: ' + r.injects : 'WHY NOT: ' + r.whyNot) : 'NO ROW'}`); }
-ok(c.universe.length >= 12 && verdictOf(['test-roster-reset-eta.mjs', 'test-exit-access-ui.mjs'].every((f) => c.universe.includes(f))), `the census scope is non-vacuous (${c.universe.length} suites — a harness's boot counts for the suites that import it)`, c.universe);
+ok(c.universe.length >= 12 && verdictOf(['test-roster-reset-eta.mjs', 'test-cli-missing-chrome.mjs'].every((f) => c.universe.includes(f))), `the census scope is non-vacuous (${c.universe.length} suites — a harness's boot counts for the suites that import it)`, c.universe);
 { const want = { 'test-sidebar-rail.mjs': ['rail'], 'test-agents-overview.mjs': ['renderer', 'rail', 'usage'], 'test-resume-account-chrome.mjs': ['renderer', 'relogin'] };
   const got = Object.fromEntries(Object.keys(want).map((f) => [f, c.universe.includes(f) ? c.doorsOf(f) : null]));
   ok(verdictOf(Object.entries(want).every(([f, ds]) => JSON.stringify(got[f]) === JSON.stringify(ds) && !!CLI_PRESENCE[f])), 'the suites a selector\'s spelling missed are rows by their doors: test-sidebar-rail (the rail panel), test-agents-overview (the rail panel + the usage popup\'s Full overview), test-resume-account-chrome (the resume bar\'s 「重新登录」)', got); }
@@ -378,23 +355,22 @@ ok(c.bad.length === 0, `every suite that reaches a door names its doors and inje
 ok(c.stale.length === 0, `no row names a suite outside the census (${c.stale.length} stale)`, c.stale);
 {
   const boot = plantText(`const srv = ${PLANT_SPAWN}(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env } });\n`);
-  const planted = census({ ...srcs, 'test-zz-planted.mjs': boot + "await evalJs(`app._showAgentsDialog(); document.querySelector('.ob-backend .agent-actions')`);\n" }, CLI_PRESENCE, DOORS);
+  const planted = census({ ...srcs, 'test-zz-planted.mjs': boot + "await evalJs(`app._showAgentsDialog(); document.querySelector('.prog-head .prog-acts')`);\n" }, CLI_PRESENCE, DOORS);
   const railOnly = census({ ...srcs, 'test-zz-planted.mjs': boot + "await evalJs(`app.sidebar._railGo('agents'); document.querySelector('.rail-panel').scrollWidth`);\n" }, CLI_PRESENCE, DOORS);
   const wrongDoors = census({ ...srcs, 'test-zz-planted.mjs': boot + "await evalJs(`app.sidebar._railGo('agents')`);\n" }, { ...CLI_PRESENCE, 'test-zz-planted.mjs': { doors: ['renderer'], whyNot: 'reads nothing about the CLI' } }, DOORS);
-  const tabbed = census({ ...srcs, 'test-zz-planted.mjs': boot + "await evalJs(`localStorage.setItem('vibespace.agentsTab', 'machines'); app._showAgentsDialog()`);\nawait evalJs(`app._showAgentsDialog()`);\n" }, { ...CLI_PRESENCE, 'test-zz-planted.mjs': { doors: ['renderer'], whyNot: WHY_MACHINES, machinesOnly: true } }, DOORS);
-  const reads = census({ ...srcs, 'test-zz-planted.mjs': boot + "await evalJs(`app._showAgentsDialog(); document.querySelectorAll('.agent-actions button').length`);\n" }, { ...CLI_PRESENCE, 'test-zz-planted.mjs': { doors: ['renderer'], whyNot: 'reads nothing about the CLI' } }, DOORS);
+  const reads = census({ ...srcs, 'test-zz-planted.mjs': boot + "await evalJs(`app._showAgentsDialog(); document.querySelectorAll('.prog-acts button').length`);\n" }, { ...CLI_PRESENCE, 'test-zz-planted.mjs': { doors: ['renderer'], whyNot: 'reads nothing about the CLI' } }, DOORS);
   const pick = (r, re) => r.bad.some((b) => re.test(b));
   // the ONE boot counts as a boot: a planted suite that starts its hub through hub-boot.mjs and reaches the dialog with no row is named;
   // RED: the census's spawn-only spelling (the form before) lets it pass unseen
   const viaHelper = "import { mintRoot, startHub } from './hub-boot.mjs';\nconst hub = startHub({ root, tree: wt, port: PORT, env });\n";
-  const plantedH = census({ ...srcs, 'test-zz-planted.mjs': viaHelper + "await evalJs(`app._showAgentsDialog(); document.querySelector('.ob-backend .agent-actions')`);\n" }, CLI_PRESENCE, DOORS);
+  const plantedH = census({ ...srcs, 'test-zz-planted.mjs': viaHelper + "await evalJs(`app._showAgentsDialog(); document.querySelector('.prog-head .prog-acts')`);\n" }, CLI_PRESENCE, DOORS);
   ok(gateOf(pick(plantedH, /^test-zz-planted\.mjs: boots a hub and reaches the door\(s\) renderer — and has no row/)) && !SPAWN_HUB.test(viaHelper),
     'CONTROL: a planted suite that boots through hub-boot.mjs startHub (no spawn of its own) and reaches the dialog with no row is named — the spawn-only spelling alone would miss it', plantedH.bad.slice(-1));
-  ok(gateOf(pick(planted, /^test-zz-planted\.mjs: boots a hub and reaches the door\(s\) renderer — and has no row/)) && gateOf(pick(railOnly, /^test-zz-planted\.mjs: boots a hub and reaches the door\(s\) rail — and has no row/)) && gateOf(pick(wrongDoors, /^test-zz-planted\.mjs: its row names the door\(s\) renderer, its code reaches rail/)) && gateOf(pick(tabbed, /^test-zz-planted\.mjs: «Machines only» — and an open draws another tab/)) && verdictOf(pick(reads, /^test-zz-planted\.mjs: says its verdict cannot depend/)),
-    'CONTROL: a planted suite with no row (through the dialog, and through the rail panel alone), a row whose doors are not its code\'s, a «Machines only» suite that also opens the Accounts tab and a «why not» suite that reads .agent-actions are each named',
-    { planted: planted.bad.slice(-1), railOnly: railOnly.bad.slice(-1), wrongDoors: wrongDoors.bad.slice(-1), tabbed: tabbed.bad.slice(-1), reads: reads.bad.slice(-1) });
+  ok(gateOf(pick(planted, /^test-zz-planted\.mjs: boots a hub and reaches the door\(s\) renderer — and has no row/)) && gateOf(pick(railOnly, /^test-zz-planted\.mjs: boots a hub and reaches the door\(s\) rail — and has no row/)) && gateOf(pick(wrongDoors, /^test-zz-planted\.mjs: its row names the door\(s\) renderer, its code reaches rail/)) && verdictOf(pick(reads, /^test-zz-planted\.mjs: says its verdict cannot depend/)),
+    'CONTROL: a planted suite with no row (through the dialog, and through the rail panel alone), a row whose doors are not its code\'s and a «why not» suite that reads a program\'s acts are each named',
+    { planted: planted.bad.slice(-1), railOnly: railOnly.bad.slice(-1), wrongDoors: wrongDoors.bad.slice(-1), reads: reads.bad.slice(-1) });
   // MUTANT (r1's predicate — a selector's spelling): the rail / re-login / overview suites fall outside it, their rows stale, RED by name
-  const R1_DRAWS = /_showAgentsDialog\s*\(|\.ob-backend\b|agent-actions|ob-backends/;
+  const R1_DRAWS = /_showAgentsDialog\s*\(|\.ob-backend\b|ob-backends|\.prog-(?:head|acts)\b/;
   const r1 = census(srcs, CLI_PRESENCE, DOORS, { reach: (f) => R1_DRAWS.test(srcs[f]) });
   const missed = ['test-sidebar-rail.mjs', 'test-agents-overview.mjs', 'test-resume-account-chrome.mjs'];
   ok(verdictOf(missed.every((f) => r1.stale.includes(f) && !r1.universe.includes(f))), `MUTANT (r1's predicate, a selector's spelling): ${r1.universe.length} suites — ${missed.join(', ')} fall outside it, RED by name (${r1.stale.length} rows stale: ${r1.stale.join(', ')})`, { universe: r1.universe, stale: r1.stale });

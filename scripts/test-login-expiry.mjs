@@ -1256,349 +1256,136 @@ console.log('— §5c the immediate sweep RETRACTS, end to end');
 
 // (§6 ban-safety: MOVED to the fast scripts/test-login-expiry-pins.mjs — lane text-legs, B-94d3: a leg that reads only source text runs in every lane's gate)
 
-// ── §7 the chip, measured in a real browser at 375×667 ───────────────────
-// The chip is built by the REAL exported helper (esbuild → a classic script)
-// and dropped into a real .acct-key-row under the REAL stylesheet, because
-// "it looks fine" from reading HTML is exactly the claim this project has been
-// wrong about twice (an unsized inline SVG that ate a whole mobile row; a
-// measurement that counted offsetHeight instead of looking).
-console.log('— §7 the chip at 375x667 (headless chrome)');
-{
-  const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
-  if (!CHROME) {
-    // SKIP WITH A REASON, never a silent green.
-    console.log('  SKIP: no chrome binary on this machine (looked in /usr/bin/google-chrome{,-stable}, /usr/bin/chromium{,-browser})');
-  } else {
-    const { spawn } = await import('node:child_process');
-    const esbuild = require(path.join(REPO, 'node_modules/esbuild'));
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-lchip-'));
-    const stubBuildVersion = { name: 'stub-build-version', setup(b) { b.onResolve({ filter: /build-version\.js$/ }, () => ({ path: 'build-version', namespace: 'stub' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: "export const BUILD_VERSION = 'test';", loader: 'js' })); } };
-    await esbuild.build({ entryPoints: [path.join(REPO, 'src/lib/manage-agents.js')], bundle: true, format: 'iife', globalName: 'MA', platform: 'browser', target: 'es2022', outfile: path.join(dir, 'ma.js'), logLevel: 'silent', loader: { '.css': 'text' }, plugins: [stubBuildVersion] });
-    fs.copyFileSync(path.join(REPO, 'public/style.css'), path.join(dir, 'style.css'));
-    const row = (name, ident, chipVar) => '<div class="acct-key-row"><span class="acct-type-icon"></span>'
-      + '<span class="acct-key-main"><span class="acct-key-name">' + name + '</span><span class="acct-key-tail">' + ident + '</span>'
-      + '<span class="acct-key-extra">\' + ' + chipVar + ' + \'</span></span>'
-      + '<span class="acct-key-actions"><button class="acct-icon"></button><button class="acct-icon"></button></span></div>';
-    const html = '<!doctype html><html data-theme="dark"><head><meta charset="utf-8">'
-      // WITHOUT this meta, a mobile emulation lays the page out at Chrome's
-      // 980px legacy fallback and every "375px" number below would be a lie —
-      // index.html carries the same tag, so this fixture matches the product.
-      + '<meta name="viewport" content="width=device-width, initial-scale=1">'
-      + '<link rel="stylesheet" href="./style.css"></head>\n'
-      + '<body><div id="mount" class="acct-list" style="width:100%"></div><script src="./ma.js"></script><script>\n'
-      + 'const H = 3600e3, NOW = Date.now();\n'
-      + "const A = (id, name, ls) => ({ id, name, type: 'subscription', loginState: ls });\n"
-      + 'window.chips = {\n'
-      + "  ok: MA.loginExpiryChipHtml(A('sub-00000000012b', 'Account K', { state: 'ok', msLeft: 9 * 24 * H, refreshExpiresAt: NOW + 9 * 24 * H })),\n"
-      + "  unknown: MA.loginExpiryChipHtml(A('sub-00000000012c', 'No claim', { state: 'unknown', msLeft: null, refreshExpiresAt: null })),\n"
-      + "  none: MA.loginExpiryChipHtml({ id: 's2b', name: 'Account N1', type: 'subscription' }),\n"
-      + "  expiring: MA.loginExpiryChipHtml(A('sub-00000000012d', 'Account P-01', { state: 'expiring', msLeft: 17 * H, refreshExpiresAt: NOW + 17 * H })),\n"
-      + "  expired: MA.loginExpiryChipHtml(A('sub-00000000012e', 'Account O', { state: 'expired', msLeft: -4 * H, refreshExpiresAt: NOW - 4 * H })),\n"
-      + "  out: MA.loginExpiryChipHtml(A('sub-00000000012f', 'Wiped', { state: 'logged-out', msLeft: -9 * H, refreshExpiresAt: NOW - 9 * H })),\n"
-      + "  pool: MA.loginExpiryChipHtml({ id: 'pool-000000000100', name: 'Pool one', type: 'pooled', pooled: true, loginState: { state: 'expiring', msLeft: 40 * 60e3, refreshExpiresAt: NOW + 40 * 60e3, worstId: 'sub-00000000012d', worstName: 'Account P-01' } }),\n"
-      + "  host: MA.loginExpiryChipHtml(A('sub-00000000012d', 'Account P-01', { state: 'expiring', msLeft: 17 * H, refreshExpiresAt: NOW + 17 * H }), { local: false }),\n"
-      + "  hostDead: MA.loginExpiryChipHtml(A('sub-00000000012e', 'Account O', { state: 'expired', msLeft: -4 * H, refreshExpiresAt: NOW - 4 * H }), { local: false }),\n"
-      + "  xss: MA.loginExpiryChipHtml({ id: '\"><img src=x onerror=alert(1)>', name: 'x', type: 'subscription', loginState: { state: 'expiring', msLeft: 2 * H, refreshExpiresAt: NOW + 2 * H, worstName: '<b>evil</b>' } }),\n"
-      + '};\n'
-      + "document.getElementById('mount').innerHTML =\n"
-      + "  '" + row('Account P-01', 'you@example.com &middot; max', 'window.chips.expiring') + "' +\n"
-      + "  '" + row('Account O', 'old@example.com &middot; max', 'window.chips.expired') + "' +\n"
-      + "  '" + row('Pool one', '&rarr; Account P-01', 'window.chips.pool') + "';\n"
-      + '<' + '/script></body></html>'; // split so THIS file's own parser never sees a close tag; the fixture gets the real one
-    fs.writeFileSync(path.join(dir, 'fixture.html'), html);
-    const CDP_PORT = await freePort(); // per-process (scripts/scratch.mjs)
-    const profile = path.join(dir, 'chrome');
-    const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=' + CDP_PORT, '--no-first-run', '--disable-gpu', '--window-size=375,667', '--user-data-dir=' + profile, 'about:blank'], { stdio: 'ignore', env: CHROME_ENV });
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    try {
-      const WS = require(path.join(REPO, 'node_modules/ws'));
-      // EVERY browser interaction is time-boxed. A gate suite that can hang
-      // forever on a loaded machine is worse than one that fails: this leg
-      // shares the box with dozens of other headless chromes here, and the
-      // first version of it sat at 198s with nothing printed.
-      const race = (pr, ms, what) => Promise.race([pr, new Promise((_, rej) => { const t = setTimeout(() => rej(new Error(what + ' timed out after ' + ms + 'ms')), ms); if (t.unref) t.unref(); })]);
-      let target = null;
-      target = await waitPageTarget(CDP_PORT, { polls: 60, everyMs: 200 }); // B-fcae: the one waiter (a miss always waits)
-      if (!target) throw new Error('chrome never came up on the devtools port');
-      const sock = new WS(target.webSocketDebuggerUrl);
-      await race(new Promise((res, rej) => { sock.on('open', res); sock.on('error', rej); }), 15000, 'devtools socket');
-      let seq = 0; const pend = new Map(); const jsErrors = [];
-      sock.on('message', (d) => { const m = JSON.parse(d);
-        if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); return; }
-        if (m.method === 'Runtime.exceptionThrown') jsErrors.push(m.params?.exceptionDetails?.exception?.description || 'exception'); });
-      const cdp = (method, params = {}) => race(new Promise((res, rej) => { const id = ++seq; pend.set(id, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))); sock.send(JSON.stringify({ id, method, params })); }), 30000, 'CDP ' + method);
-      const evalJs = async (e) => { const rr = await cdp('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); if (rr.exceptionDetails) throw new Error(rr.exceptionDetails.exception?.description || 'threw'); return rr.result.value; };
-      await cdp('Page.enable'); await cdp('Runtime.enable');
-      await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE }); await cdp('Page.navigate', { url: 'file://' + path.join(dir, 'fixture.html') });
-      await sleep(1200);
-      // AFTER the navigation: an override set on about:blank does not survive
-      // it, and a measurement taken at the window's real width would be a
-      // "375x667" assert that never saw 375 px (the vw assert below is what
-      // makes that impossible to ship again).
-      await cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 667, deviceScaleFactor: 2, mobile: true });
-      await sleep(400);
-      const chips = await evalJs('window.chips');
-      if (!chips) throw new Error('the fixture never produced window.chips (esbuild bundle failed to run?)');
-      ck('BROWSER: an ok / unknown / absent login draws NO chip (only a real deadline speaks)', chips.ok === '' && chips.unknown === '' && chips.none === '');
-      ck('BROWSER: expiring / expired / logged-out each draw one', gateOf(/login expires in 17 h/.test(chips.expiring)) && gateOf(/login expired/.test(chips.expired)) && verdictOf(/login signed out/.test(chips.out)));
-      ck('BROWSER: a host section shows only the DEAD state (an expiry warning about this machine there would be noise)', chips.host === '' && chips.hostDead !== '');
-      ck("BROWSER: a pool's chip names the member that earned it and re-logs THAT member in", gateOf(/Account P-01/.test(chips.pool)) && verdictOf(/data-relogin="sub-00000000012d"/.test(chips.pool)));
-      ck('BROWSER: XSS - the account id and the member name are escaped in the attribute and the text', !/<img src=x/.test(chips.xss) && gateOf(/data-relogin="&quot;&gt;&lt;img/.test(chips.xss)) && verdictOf(/&lt;b&gt;evil/.test(chips.xss)));
-      const m = await evalJs(`(() => {
-        const rows = [...document.querySelectorAll('.acct-key-row')];
-        const chip = rows[0].querySelector('.acct-login-chip');
-        if (!chip) return { err: 'no chip in the first row' };
-        const svg = chip.querySelector('svg');
-        const cr = chip.getBoundingClientRect(), sr = svg.getBoundingClientRect();
-        const extra = rows[0].querySelector('.acct-key-extra').getBoundingClientRect();
-        return { vw: innerWidth, chip: { w: cr.width, h: cr.height, right: cr.right, top: cr.top },
-          svg: { w: sr.width, h: sr.height }, extraH: extra.height,
-          rowsH: rows.map((r) => r.getBoundingClientRect().height),
-          cursor: getComputedStyle(chip).cursor,
-          colorDead: getComputedStyle(rows[1].querySelector('.acct-login-chip')).color,
-          colorWarn: getComputedStyle(chip).color,
-          hit: document.elementFromPoint(cr.left + cr.width / 2, cr.top + cr.height / 2)?.closest('.acct-login-chip') != null };
-      })()`);
-      if (m.err) throw new Error(m.err);
-      ck('BROWSER: viewport is really 375 CSS px (' + m.vw + ')', m.vw === 375);
-      ck('BROWSER: the SVG is 10x10, not viewBox-sized (' + Math.round(m.svg.w) + 'x' + Math.round(m.svg.h) + ') - the row-eating shape', Math.round(m.svg.w) === 10 && Math.round(m.svg.h) === 10);
-      ck('BROWSER: the chip stays inside the viewport at 375px (right edge ' + Math.round(m.chip.right) + ')', m.chip.right <= 375);
-      ck('BROWSER: it is one line, not a stack (chip ' + Math.round(m.chip.h) + 'px inside a ' + Math.round(m.extraH) + 'px extras line)', m.chip.h <= 20 && m.extraH <= 22);
-      ck('BROWSER: rows stay row-sized with the chip present (' + m.rowsH.map((h) => Math.round(h)).join('/') + 'px)', verdictOf(m.rowsH.every((h) => h > 20 && h < 90)));
-      ck('BROWSER: it reads as clickable and the centre of it actually hits the chip', m.cursor === 'pointer' && m.hit === true);
-      ck('BROWSER: theme colours only - dead is the red var, expiring the warn var, and they differ (' + m.colorDead + ' vs ' + m.colorWarn + ')', gateOf(/^rgb/.test(m.colorDead)) && gateOf(/^rgb/.test(m.colorWarn)) && m.colorDead !== m.colorWarn);
-      ck('BROWSER: no JS error while rendering', jsErrors.length === 0);
-      try { sock.close(); } catch { }
-    } catch (e) {
-      fail++; console.error('  ✗ BROWSER: the 375x667 measurement could not run - ' + e.message);
-    } finally {
-      try { chrome.kill('SIGKILL'); } catch { }
-      try { fs.rmSync(dir, { recursive: true, force: true }); } catch { }
-    }
+// ── THE ROWS AS THE PAGE DRAWS THEM (row B-6631) ─────────────────────────
+// §7 to §12 draw their accounts by the REAL roster of Manage agents (src/lib/manage-agents.js _renderClaudeAccounts over src/lib/program-cards.js, the ONE template of a row), under the REAL
+// stylesheet, in headless Chrome: a row's words are SIGNS (an icon, its words in the tooltip and a press away) and the lines at the head of its «…». Each control is a copy of a module with
+// ONE line changed (served from the same stage), or a rule of the sheet taken out.
+const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
+const MA_SRC = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8'), CSS_SRC = fs.readFileSync(path.join(REPO, 'public/style.css'), 'utf8');
+const STAGE_PAGE = `import * as MA from './manage-agents.js'; import * as Cards from './program-cards.js'; import { pageCtx } from '../../scripts/lib/page-dom.mjs';
+window.MA = MA; class App { } MA.installManageAgents(App, {});
+const app = window.app = Object.assign(new App(), { settings: { get: () => null }, sidebar: { _webuiSessions: [] }, _agentAccessNow: () => null, _usageEstimates: {}, _rateLimit: null, _hostOwnUsage: {}, _hostAccountUsage: {}, _codexAccountUsage: {}, _homeAccountUsage: {}, _usageGlobal: {} });
+window.fetch = async (u, o) => (o && o.method === 'POST' && String(u) === '/api/usage/refresh' && window.pressed.push('asked:' + u + ':' + o.body), { ok: true, status: 200, json: async () => (String(u) === '/api/usage' ? { accounts: app._accountUsage, hosts: {}, hostAccounts: {}, globalLogin: null, rateLimit: null } : String(u) === '/api/accounts' ? app._accounts : {}) });
+window.pressed = []; app._reloginSubscription = (id) => { window.pressed.push('relogin:' + id); }; app._oatDialog = (id) => { window.pressed.push('token:' + id); };
+/** the accounts drawn, \`width\` wide. \`on\`: another machine that is chosen → { facts of its accounts } */
+window.draw = async ({ accts, usage = {}, width = 520, own = null, on = null }) => {
+  document.querySelectorAll('.prog-card, .context-menu').forEach((x) => x.remove()); const card = document.createElement('section'); card.className = 'prog-card'; card.dataset.program = 'claude'; card.style.width = width + 'px'; card.innerHTML = '<div class="prog-head"><div class="prog-id"><b>Claude Code</b><span class="prog-can"></span></div></div>'; document.body.append(card);
+  app._accounts = { answered: true, accounts: accts.map((a) => ({ type: 'subscription', backend: 'claude', ...a })), subscription: own || { loggedIn: false }, cliKey: {}, facts: { state: 'read' } }; app._accountUsage = usage; app.refreshAccounts = async () => app._accounts;
+  const st = { claude: { installed: true, loggedIn: !!own } }, there = on ? { h1: { status: st, accounts: { subscription: { loggedIn: false }, cliKey: {}, verdicts: on } } } : {};
+  await app._renderClaudeAccounts(pageCtx({ key: 'claude', body: card, st, hosts: on ? [{ id: 'h1', name: 'one' }] : [], chosen: on ? 'h1' : null, facts: { '': { status: st }, ...there } })); app._drawPrograms(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return window.rows();
+};
+const R = (e) => e.getBoundingClientRect(), seen = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden' && R(e).width > 0;
+window.rows = () => Object.fromEntries([...document.querySelectorAll('.prog-card .acct-key-row')].map((row) => {
+  const rr = R(row), head = document.createElement('div'), nm = row.querySelector('.acct-key-name'); head.innerHTML = Cards.rowHeadHtml(row); let shown = 0; { const w = document.createTreeWalker(nm, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) for (let i = 0; i < n.length; i++) { const g = document.createRange(); g.setStart(n, i); g.setEnd(n, i + 1); const b = g.getBoundingClientRect(); if (b.width > 0 && b.left >= rr.left - 0.5 && b.right <= Math.min(rr.right, R(nm).right) + 0.5) shown++; } }
+  const mid = (e) => { if (!seen(e)) return null; const b = R(e); return [b.left + b.width / 2, b.top + b.height / 2]; };
+  return [row.dataset.id, { name: nm.textContent, shown, nameW: R(nm).width, h: rr.height, folds: getComputedStyle(row).getPropertyValue('--folds').trim() === '1', line: [...row.childNodes].filter((n) => !(n.classList && n.classList.contains('acct-words'))).map((n) => n.textContent).join(' ').replace(/\\s+/g, ' ').trim(), note: (row.querySelector('.acct-note') || {}).textContent || '', words: row.querySelector('.acct-words').textContent.trim(), chip: ((c) => c && { text: c.textContent.trim(), title: c.title, relogin: c.dataset.relogin, quiet: c.classList.contains('acct-login-quiet'), aria: c.getAttribute('aria-label') })(row.querySelector('.acct-words .acct-login-chip')),
+    signs: [...row.querySelectorAll('.acct-flags .acct-flag')].map((b) => { const q = R(b), s = b.querySelector('svg'), tops = new Set(); for (const n of b.childNodes) if (n.nodeType === 3 || n.nodeName !== 'svg') { const g = document.createRange(); g.selectNodeContents(n); for (const c of g.getClientRects()) if (c.width > 0.5) tops.add(Math.round(c.top)); } const at = [q.left + q.width / 2, q.top + q.height / 2];
+      return { f: b.dataset.f, text: b.textContent.trim(), tip: b.title, tone: (/\\bis-(warn|bad)\\b/.exec(b.className) || [])[1] || '', color: getComputedStyle(b).color, cursor: getComputedStyle(b).cursor, drawn: seen(b), w: q.width, h: q.height, svg: s ? [R(s).width, R(s).height] : null, lines: tops.size, inRow: q.left >= rr.left - 0.5 && q.right <= rr.right + 0.5 && q.top >= rr.top - 0.5 && q.bottom <= rr.bottom + 0.5, right: q.right, hit: !!document.elementFromPoint(at[0], at[1])?.closest('.acct-flag') && document.elementFromPoint(at[0], at[1]).closest('.acct-flag') === b, at }; }),
+    icon: ((s) => s && [R(s).width, R(s).height])(row.querySelector('.acct-type-icon svg')), head: [...head.querySelectorAll('.row-head-line')].map((x) => x.textContent), at: { star: mid(row.querySelector('.acct-def')), menu: mid(row.querySelector('.acct-menu')) }, imgs: row.querySelectorAll('img').length, old: (row.querySelector('.acct-usage') || { dataset: {} }).dataset.old || '' }];
+}));
+window.wide = () => { const c = document.querySelector('.prog-card'); return { scrollW: c.scrollWidth, clientW: c.clientWidth, card: Math.round(R(c).width) }; };
+window.ready = true;`;
+/** a stage: `variants` = { name: { ma?: the module's text, css?: the sheet's text } }, 'now' is the tree's own → { page(name, { lang, width, height, mobile }), ev, cdp, press, shot, errors, end } */
+async function rowsStage(tag, variants = {}) {
+  const { spawn } = await import('node:child_process'), esbuild = require(path.join(REPO, 'node_modules/esbuild')), WS = require(path.join(REPO, 'node_modules/ws')), dir = fs.mkdtempSync(path.join(os.tmpdir(), `vs-rows-${tag}-`)), all = { now: {}, ...variants };
+  for (const [name, v] of Object.entries(all)) {
+    await esbuild.build({ stdin: { contents: STAGE_PAGE, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'stage.js' }, bundle: true, format: 'iife', platform: 'browser', target: 'es2022', outfile: path.join(dir, name + '.js'), logLevel: 'silent', loader: { '.css': 'text' }, plugins: [{ name: 'stage', setup(b) {
+      b.onResolve({ filter: /build-version\.js$/ }, () => ({ path: 'bv', namespace: 'stub' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: "export const BUILD_VERSION = 'test';", loader: 'js' })); if (v.ma) b.onLoad({ filter: /src\/lib\/manage-agents\.js$/ }, () => ({ contents: v.ma, loader: 'js' })); } }] });
+    fs.writeFileSync(path.join(dir, name + '.css'), v.css || CSS_SRC);
+    for (const lang of ['en', 'zh', 'ja']) fs.writeFileSync(path.join(dir, `${name}-${lang}.html`), `<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="./${name}.css"></head><body style="margin:0"><script>localStorage.setItem('vibespace.lang', '${lang}');</` + `script><script src="./${name}.js"></` + 'script></body></html>');
   }
+  const port = await freePort(), chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=' + port, '--no-first-run', '--disable-gpu', '--hide-scrollbars', '--window-size=1100,760', '--user-data-dir=' + path.join(dir, 'chrome'), 'about:blank'], { stdio: 'ignore', env: CHROME_ENV });
+  const end = () => { try { chrome.kill('SIGKILL'); } catch { } try { fs.rmSync(dir, { recursive: true, force: true }); } catch { } };
+  try {
+    // EVERY browser interaction is time-boxed: a gate suite that can hang forever on a loaded machine is worse than one that fails
+    const race = (pr, ms, what) => Promise.race([pr, new Promise((_, rej) => { const t = setTimeout(() => rej(new Error(what + ' timed out after ' + ms + 'ms')), ms); if (t.unref) t.unref(); })]);
+    const target = await waitPageTarget(port, { polls: 60, everyMs: 200 }); if (!target) throw new Error('chrome never came up on the devtools port');   // B-fcae: the one waiter
+    const sock = new WS(target.webSocketDebuggerUrl); await race(new Promise((res, rej) => { sock.on('open', res); sock.on('error', rej); }), 15000, 'devtools socket');
+    let seq = 0; const pend = new Map(), errors = []; sock.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); return; } if (m.method === 'Runtime.exceptionThrown') errors.push(m.params?.exceptionDetails?.exception?.description || 'exception'); });
+    const cdp = (method, params = {}) => race(new Promise((res, rej) => { const id = ++seq; pend.set(id, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))); sock.send(JSON.stringify({ id, method, params })); }), 30000, 'CDP ' + method);
+    const ev = async (e) => { const r = await cdp('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || 'threw'); return r.result.value; };
+    await cdp('Page.enable'); await cdp('Runtime.enable'); await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
+    const page = async (name, { lang = 'en', width = 1100, height = 760, mobile = false } = {}) => { await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile }); await cdp('Page.navigate', { url: 'file://' + path.join(dir, `${name}-${lang}.html`) }); for (let i = 0; i < 100 && !(await ev('window.ready === true').catch(() => false)); i++) await new Promise((r) => setTimeout(r, 50)); };
+    return { page, ev, cdp, errors, end: () => { try { sock.close(); } catch { } end(); }, draw: (o) => ev(`window.draw(${JSON.stringify(o)})`), shot: async () => (await cdp('Page.captureScreenshot', { format: 'png' })).data,
+      press: async ([x, y]) => { for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); } };
+  } catch (e) { end(); throw e; }
 }
+/** a section over a stage: skipped by name without a browser, red by name where it could not run */
+async function onStage(tag, variants, run) { if (!CHROME) { console.log('  SKIP: no chrome binary on this machine (looked in /usr/bin/google-chrome{,-stable}, /usr/bin/chromium{,-browser})'); return; } let S = null; try { S = await rowsStage(tag, variants); await run(S); ck(`BROWSER ${tag}: no page exception`, S.errors.length === 0 || verdictOf(console.error('    ' + S.errors.slice(0, 3).join('\n    ')))); } catch (e) { fail++; console.error('  ✗ BROWSER ' + tag + ': its stage could not run - ' + e.message); } finally { S?.end(); } }
+const cutOnce = (src, from, to, what) => { ck(`the control's place is there once: ${what}`, src.split(from).length === 2); return src.replace(from, () => to); };
+const signOf = (r, f) => (r ? r.signs : []).find((x) => x.f === f) || null;
 
-console.log('— §8 the LAPSED chip at the owner\'s width (1000 px panel, zh, headless chrome; lane lapsed-chip-size 2026-10-09)');
-{
-  // The owner's screenshot: a ~190 px red clock above "订阅自 … 起已失效 · 重新检查". Three real rows (a login-expiring
-  // account, a LAPSED subscription, a pool) drawn by the REAL renderers + style.css; the CONTROL draws the same rows
-  // with the BASE shape (rosterSvg without width/height, no .acct-serve-chip rule) and must see the column-wide clock.
-  // LAPSED_CHIP_SHOTS=<dir> also writes after.png / before.png of the panel. The column gets a definite width:
-  // .acct-list is an inline-size container, so a fit-content parent would size it to 0.
-  const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
-  if (!CHROME) {
-    console.log('  SKIP: no chrome binary on this machine (looked in /usr/bin/google-chrome{,-stable}, /usr/bin/chromium{,-browser})');
-  } else {
-    const { spawn } = await import('node:child_process');
-    const esbuild = require(path.join(REPO, 'node_modules/esbuild'));
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-lapsed-'));
-    const stubBuildVersion = { name: 'stub-build-version', setup(b) { b.onResolve({ filter: /build-version\.js$/ }, () => ({ path: 'build-version', namespace: 'stub' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: "export const BUILD_VERSION = 'test';", loader: 'js' })); } };
-    const maSrc = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8'), cssSrc = fs.readFileSync(path.join(REPO, 'public/style.css'), 'utf8');
-    const maBase = maSrc.replace(/(const rosterSvg = [^\n]*?)<svg width="14" height="14" /, '$1<svg '), cssBase = cssSrc.replace(/\n\.acct-serve-chip[^\n]*/g, '');
-    const opts = { bundle: true, format: 'iife', globalName: 'MA', platform: 'browser', target: 'es2022', logLevel: 'silent', loader: { '.css': 'text' }, plugins: [stubBuildVersion] };
-    await esbuild.build({ ...opts, entryPoints: [path.join(REPO, 'src/lib/manage-agents.js')], outfile: path.join(dir, 'ma-after.js') });
-    await esbuild.build({ ...opts, stdin: { contents: maBase, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'manage-agents.js' }, outfile: path.join(dir, 'ma-before.js') });
-    fs.writeFileSync(path.join(dir, 'style-after.css'), cssSrc); fs.writeFileSync(path.join(dir, 'style-before.css'), cssBase);
-    function pageMain() { // runs IN the page
-      const H = 3600e3, NOW = Date.now(), I = MA.ROSTER_ICONS;
-      const row = (a, icon, ident, login) => '<div class="acct-key-row" data-id="' + a.id + '"><span class="acct-type-icon">' + icon + '</span>'
-        + '<span class="acct-key-main"><span class="acct-key-line"><span class="acct-key-name">' + a.name + '</span><span class="acct-key-tail">' + ident + '</span></span>'
-        + MA.acctExtrasHtml({ login }) + '</span><span class="acct-usage-cell"></span>'
-        + '<span class="acct-key-actions"><button class="acct-icon acct-def">' + I.STAR_O + '</button><button class="acct-icon acct-menu">' + I.DOTS + '</button></span></div>';
-      const exp = { id: 'sub-00000000012d', name: 'Account P-01', type: 'subscription', loginState: { state: 'expiring', msLeft: 17 * H, refreshExpiresAt: NOW + 17 * H } };
-      const lap = { id: 'sub-000000000130', name: 'Account U', type: 'subscription', serve: { state: 'lapsed', since: NOW - 15 * H, why: 'Canceled' } };
-      const pool = { id: 'pool-000000000100', name: 'Pool two', type: 'pooled', pooled: true };
-      document.getElementById('mount').innerHTML = row(pool, I.POOL, '→ Account U', '')
-        + row(exp, I.CROWN, 'you@example.com · max', MA.loginExpiryChipHtml(exp))
-        + row(lap, I.CROWN, 'account-u@example.com · max', MA.serveLapsedChipHtml(lap, { mode: 'manual', pooled: true }));
-    }
-    for (const k of ['after', 'before']) fs.writeFileSync(path.join(dir, k + '.html'), '<!doctype html><html data-theme="dark"><head><meta charset="utf-8">'
-      + '<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="./style-' + k + '.css"></head>\n'
-      + '<body><div id="panel" class="ob-backend acct-section acct-roster" style="width:1000px"><div style="flex:1; width:100%"><div id="mount" class="acct-list"></div></div></div>'
-      + '<script src="./ma-' + k + '.js"></script><script>(' + pageMain + ')();<' + '/script></body></html>');
-    const CDP_PORT = await freePort();
-    const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=' + CDP_PORT, '--no-first-run', '--disable-gpu', '--window-size=1100,760', '--user-data-dir=' + path.join(dir, 'chrome'), 'about:blank'], { stdio: 'ignore', env: CHROME_ENV });
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    try {
-      const WS = require(path.join(REPO, 'node_modules/ws'));
-      const race = (pr, ms, what) => Promise.race([pr, new Promise((_, rej) => { const t = setTimeout(() => rej(new Error(what + ' timed out after ' + ms + 'ms')), ms); if (t.unref) t.unref(); })]);
-      let target = null;
-      target = await waitPageTarget(CDP_PORT, { polls: 60, everyMs: 200 }); // B-fcae: the one waiter (a miss always waits)
-      if (!target) throw new Error('chrome never came up on the devtools port');
-      const sock = new WS(target.webSocketDebuggerUrl);
-      await race(new Promise((res, rej) => { sock.on('open', res); sock.on('error', rej); }), 15000, 'devtools socket');
-      let seq = 0; const pend = new Map(); const jsErrors = [];
-      sock.on('message', (d) => { const m = JSON.parse(d);
-        if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); return; }
-        if (m.method === 'Runtime.exceptionThrown') jsErrors.push(m.params?.exceptionDetails?.exception?.description || 'exception'); });
-      const cdp = (method, params = {}) => race(new Promise((res, rej) => { const id = ++seq; pend.set(id, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))); sock.send(JSON.stringify({ id, method, params })); }), 30000, 'CDP ' + method);
-      const evalJs = async (e) => { const rr = await cdp('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); if (rr.exceptionDetails) throw new Error(rr.exceptionDetails.exception?.description || 'threw'); return rr.result.value; };
-      await cdp('Page.enable'); await cdp('Runtime.enable');
-      await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
-      await cdp('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('vibespace.lang', 'zh'); } catch {}" });
-      const measure = async (k) => {
-        await cdp('Page.navigate', { url: 'file://' + path.join(dir, k + '.html') });
-        await sleep(1200);
-        await cdp('Emulation.setDeviceMetricsOverride', { width: 1100, height: 760, deviceScaleFactor: 1, mobile: false });
-        await sleep(300);
-        const m = await evalJs(`(() => {
-          const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { w: r.width, h: r.height, top: r.top, left: r.left, right: r.right, bottom: r.bottom }; };
-          const lap = document.querySelector('[data-id="sub-000000000130"] .acct-serve-chip'), login = document.querySelector('[data-id="sub-00000000012d"] .acct-login-chip');
-          const tops = new Set(); // the chip's TEXT line boxes (the svg is not a line of text)
-          for (const n of lap ? lap.childNodes : []) if (n.nodeType === 3 && n.textContent.trim()) { const range = document.createRange(); range.selectNodeContents(n); for (const r of range.getClientRects()) if (r.width > 0) tops.add(Math.round(r.top)); }
-          const lines = tops.size;
-          return { lap: box(lap), lapSvg: box(lap?.querySelector('svg')), lapText: lap?.textContent || '', lapLines: lines,
-            loginSvg: box(login?.querySelector('svg')), poolSvg: box(document.querySelector('[data-id="pool-000000000100"] .acct-type-icon svg')),
-            rowsH: [...document.querySelectorAll('.acct-key-row')].map((r) => r.getBoundingClientRect().height), panel: box(document.getElementById('panel')),
-            recheck: lap?.getAttribute('data-serve-recheck') };
-        })()`);
-        if (process.env.LAPSED_CHIP_SHOTS && m.panel) {
-          const shot = await cdp('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 1020, height: Math.ceil(m.panel.bottom) + 12, scale: 1 } });
-          fs.writeFileSync(path.join(process.env.LAPSED_CHIP_SHOTS, k + '.png'), Buffer.from(shot.data, 'base64'));
-        }
-        return m;
-      };
-      const a = await measure('after'), b = await measure('before');
-      const r = (x) => x ? Math.round(x.w) + 'x' + Math.round(x.h) : 'none';
-      ck('BROWSER §8: the rows rendered in zh (' + JSON.stringify(a.lapText.slice(0, 40)) + ') with the Re-check verb kept on the account', gateOf(/订阅/.test(a.lapText)) && a.recheck === 'sub-000000000130');
-      ck('BROWSER §8: the lapsed chip\'s clock is a small icon (' + r(a.lapSvg) + ' ≤ 12x12), not the column', !!a.lapSvg && a.lapSvg.w <= 12 && a.lapSvg.h <= 12 && a.lapSvg.w >= 8);
-      ck('BROWSER §8: its text sits on ONE line beside the clock (' + a.lapLines + ' line, chip ' + r(a.lap) + ')', a.lapLines === 1 && a.lap.h <= 20 && a.lapSvg.top >= a.lap.top - 1 && a.lapSvg.bottom <= a.lap.bottom + 1);
-      ck('BROWSER §8: the login chip is unchanged (10x10: ' + r(a.loginSvg) + ') and the pool row\'s icon keeps 14 px (' + r(a.poolSvg) + ')', r(a.loginSvg) === '10x10' && r(a.poolSvg) === '14x14');
-      ck('BROWSER §8: every row stays row-sized (' + a.rowsH.map((h) => Math.round(h)).join('/') + ' px)', a.rowsH.length === 3 && verdictOf(a.rowsH.every((h) => h > 20 && h < 60)));
-      ck('BROWSER §8 CONTROL: the BASE shape draws the owner\'s column-wide clock (' + r(b.lapSvg) + ' > 100 px) and a tall row (' + b.rowsH.map((h) => Math.round(h)).join('/') + ' px)', !!b.lapSvg && b.lapSvg.w > 100 && Math.max(...b.rowsH) > 100);
-      ck('BROWSER §8: no JS error while rendering', jsErrors.length === 0);
-      try { sock.close(); } catch { }
-    } catch (e) {
-      fail++; console.error('  ✗ BROWSER §8: the lapsed-chip measurement could not run - ' + e.message);
-    } finally {
-      try { chrome.kill('SIGKILL'); } catch { }
-      try { fs.rmSync(dir, { recursive: true, force: true }); } catch { }
-    }
-  }
-}
+// ── §7 the sign-in's sign, measured in a real browser at 375×667 ───────────
+// "it looks fine" from reading HTML is exactly the claim this project has been wrong about twice (an unsized inline SVG that ate a whole mobile row; a measurement that counted
+// offsetHeight instead of looking).
+console.log('— §7 the sign-in\'s words and its sign at 375x667 (headless chrome)');
+await onStage('§7', {}, async (S) => {
+  await S.page('now', { width: 375, height: 667, mobile: true });
+  const chips = await S.ev(`(() => { const H = 3600e3, NOW = Date.now(), A = (id, name, ls) => ({ id, name, type: 'subscription', loginState: ls }), W = (a, o) => MA.loginExpiryChipHtml(a, o); return {
+    ok: W(A('s', 'Account K', { state: 'ok', msLeft: 9 * 24 * H, refreshExpiresAt: NOW + 9 * 24 * H })), unknown: W(A('s', 'No claim', { state: 'unknown', msLeft: null, refreshExpiresAt: null })), none: W({ id: 's2b', name: 'Account N1', type: 'subscription' }),
+    expiring: W(A('sub-00000000012d', 'Account P-01', { state: 'expiring', msLeft: 17 * H, refreshExpiresAt: NOW + 17 * H })), expired: W(A('sub-00000000012e', 'Account O', { state: 'expired', msLeft: -4 * H, refreshExpiresAt: NOW - 4 * H })), out: W(A('sub-00000000012f', 'Wiped', { state: 'logged-out', msLeft: -9 * H, refreshExpiresAt: NOW - 9 * H })),
+    pool: W({ id: 'pool-000000000100', name: 'Pool one', type: 'pooled', pooled: true, loginState: { state: 'expiring', msLeft: 40 * 60e3, refreshExpiresAt: NOW + 40 * 60e3, worstId: 'sub-00000000012d', worstName: 'Account P-01' } }),
+    host: W(A('sub-00000000012d', 'Account P-01', { state: 'expiring', msLeft: 17 * H, refreshExpiresAt: NOW + 17 * H }), { local: false }), hostDead: W(A('sub-00000000012e', 'Account O', { state: 'expired', msLeft: -4 * H, refreshExpiresAt: NOW - 4 * H }), { local: false }),
+    xss: W({ id: '"><img src=x onerror=alert(1)>', name: 'x', type: 'subscription', loginState: { state: 'expiring', msLeft: 2 * H, refreshExpiresAt: NOW + 2 * H, worstName: '<b>evil</b>' } }) }; })()`);
+  ck('BROWSER: an ok / unknown / absent login says NOTHING (only a real deadline speaks)', chips.ok === '' && chips.unknown === '' && chips.none === '');
+  ck('BROWSER: expiring / expired / logged-out each say so', gateOf(/login expires in 17 h/.test(chips.expiring)) && gateOf(/login expired/.test(chips.expired)) && verdictOf(/login signed out/.test(chips.out)));
+  ck('BROWSER: on another machine only the DEAD state is said (an expiry warning about this machine there would be noise)', chips.host === '' && chips.hostDead !== '');
+  ck("BROWSER: a pool's words name the member that earned them and sign THAT member in", gateOf(/Account P-01/.test(chips.pool)) && verdictOf(/data-relogin="sub-00000000012d"/.test(chips.pool)));
+  ck('BROWSER: XSS - the account id and the member name are escaped in the attribute and the text', !/<img src=x/.test(chips.xss) && gateOf(/data-relogin="&quot;&gt;&lt;img/.test(chips.xss)) && verdictOf(/&lt;b&gt;evil/.test(chips.xss)));
+  const N = Date.now(), dead = { state: 'expired', msLeft: -4 * H, refreshExpiresAt: N - 4 * H };
+  const rows = await S.draw({ width: 351, accts: [{ id: 'exp', name: 'Account P-01', email: 'you@example.com', loggedIn: true, loginState: { state: 'expiring', msLeft: 17 * H, refreshExpiresAt: N + 17 * H } }, { id: 'dead', name: 'Account O', email: 'old@example.com', loggedIn: true, loginState: dead }, { id: 'pool', type: 'pooled', pooled: true, name: 'Pool one', members: ['dead'], current: 'dead', loginState: { ...dead, worstId: 'dead', worstName: 'Account O' } }] });
+  const e = signOf(rows.exp, 'signin'), d = signOf(rows.dead, 'signin'), vw = await S.ev('innerWidth');
+  ck(`BROWSER: viewport is really 375 CSS px (${vw})`, vw === 375);
+  ck(`BROWSER: the sign's icon is small, not viewBox-sized (${e && e.svg}) - the row-eating shape`, !!e && !!e.svg && e.svg.every((x) => x >= 8 && x <= 16));
+  ck(`BROWSER: each sign stands inside its row and the viewport, on one line (${e && e.right.toFixed(0)}, ${e && e.h.toFixed(0)} px high)`, [e, d].every((x) => !!x && x.inRow && x.right <= 375 && x.h <= 34 && x.lines <= 1));
+  ck(`BROWSER: rows stay row-sized with it (${Object.values(rows).map((r) => Math.round(r.h)).join('/')}px)`, Object.values(rows).every((r) => r.h > 20 && r.h < 90));
+  ck('BROWSER: it reads as clickable and its centre actually hits it', [e, d].every((x) => x.cursor === 'pointer' && x.hit));
+  ck(`BROWSER: what has ended is the bad tone, what will end the warning one, and they differ (${d && d.color} vs ${e && e.color})`, d.tone === 'bad' && e.tone === 'warn' && d.color !== e.color);
+  ck('BROWSER: the one that will end says when beside its icon, the one that has ended says what to do («Sign in»)', e.text === '17h' && /ends in 17h/.test(e.tip) && d.text === 'Sign in' && /has ended/.test(d.tip));
+  ck('BROWSER: a pool never says it a second time: its member\'s row below it does, and the pool\'s count is short by it', rows.pool.signs.length === 0 && /0\/1/.test(rows.pool.line), );
+  await S.press(e.at); await S.press(d.at); const did = await S.ev('window.pressed'); ck(`BROWSER: a press on each signs THAT account in (${did.join(', ')})`, did.join() === 'relogin:exp,relogin:dead');
+});
 
+// §8 the owner's screenshot: a ~190 px red clock above "订阅自 … 起已失效 · 重新检查". The account of a lapsed subscription, one whose sign-in ends, and a pool, at the owner's width; the CONTROL takes the
+// sizes off the icons, as they were, and must see the wide clock.
+console.log('— §8 a LAPSED subscription at the owner\'s width (zh, headless chrome; lane lapsed-chip-size 2026-10-09)');
+await onStage('§8', {}, async (S) => {
+  await S.page('now', { lang: 'zh' }); const N = Date.now();
+  const rows = await S.draw({ width: 1000, accts: [{ id: 'lap', name: 'Account U', email: 'account-u@example.com', loggedIn: true, subscriptionType: 'max', serve: { state: 'lapsed', since: N - 15 * H, why: 'Canceled' } }, { id: 'exp', name: 'Account P-01', loggedIn: true, loginState: { state: 'expiring', msLeft: 17 * H, refreshExpiresAt: N + 17 * H } }, { id: 'pool', type: 'pooled', pooled: true, name: 'Pool two', members: ['lap'], current: 'lap' }] }), lap = signOf(rows.lap, 'serve');
+  ck(`BROWSER §8: the row says it by a sign, in zh in its tooltip and at the head of its «…» («${lap && lap.tip.slice(0, 40)}»), with the way to look again`, !!lap && /订阅/.test(lap.tip) && /重新检查/.test(lap.tip) && rows.lap.head.some((x) => /订阅/.test(x)) && lap.tone === 'bad');
+  ck(`BROWSER §8: its icon is small (${lap && lap.svg} ≤ 16x16), not the column`, !!lap && lap.svg.every((x) => x >= 8 && x <= 16));
+  ck(`BROWSER §8: the pool row's icon keeps 14 px (${rows.pool.icon})`, rows.pool.icon.every((x) => Math.round(x) === 14));
+  ck(`BROWSER §8: every row stays row-sized (${Object.values(rows).map((r) => Math.round(r.h)).join('/')} px)`, Object.keys(rows).length === 3 && Object.values(rows).every((r) => r.h > 20 && r.h < 66));
+  await S.press(lap.at); ck('BROWSER §8: a press on it looks at THAT account again', (await S.ev('window.pressed')).join() === 'asked:/api/usage/refresh:{"account":"lap"}', await S.ev('window.pressed'));
+  const base = await S.ev(`(() => { const st = document.createElement('style'); st.textContent = '.acct-flag { width: auto !important; max-width: none !important; } .acct-flag svg { width: auto !important; height: auto !important; max-width: none !important; }'; document.head.append(st); for (const s of document.querySelectorAll('.acct-flag svg')) { s.removeAttribute('width'); s.removeAttribute('height'); } const r = window.rows(); st.remove(); return r; })()`), was = signOf(base.lap, 'serve');
+  ck(`BROWSER §8 CONTROL: with the sizes off the icon it draws the owner's wide clock (${was && was.svg})`, !!was && was.svg[0] > 16);
+});
+
+// §9 the owner's phone: a ~215 px list drew every name as ONE character and the sign-in's words one character a line. Below 320 px each account is a folded LINE (style.css `--folds`, src/lib/account-folds.js):
+// the name, its signs, tiny rings, its «…»; a press opens it. The CONTROL is the same page with that rung cut out of the sheet.
 console.log('— §9 the account rows at the owner\'s PHONE width (215 / 180 px, headless chrome; lane accounts-rows-narrow 2026-10-13)');
 {
-  // The owner's phone: a ~215 px rail panel drew every name as ONE character and the login chip one character per line
-  // (the fixed cells kept their width, .acct-key-main {flex: 1 1 0} shrank to ~7 px). Below the 280 px rung the row
-  // STACKS (style.css "BELOW THE PILL RUNG THE ROW STACKS"). Seven rows built from the REAL helpers (usage pill, credits
-  // chip, reset chip, login chips incl. a pool's dead member) + the real style.css; the CONTROL is the same page with the
-  // rung's block cut out (the base). ≥ 340 px must stay pixel-identical (screenshots compared byte for byte).
-  // ACCT_ROWS_SHOTS=<dir> writes before-/after-<w>.png at 180/215/260/340/420.
-  const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
-  if (!CHROME) {
-    console.log('  SKIP: no chrome binary on this machine (looked in /usr/bin/google-chrome{,-stable}, /usr/bin/chromium{,-browser})');
-  } else {
-    const { spawn } = await import('node:child_process');
-    const esbuild = require(path.join(REPO, 'node_modules/esbuild'));
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-acctrows-'));
-    const stubBuildVersion = { name: 'stub-build-version', setup(b) { b.onResolve({ filter: /build-version\.js$/ }, () => ({ path: 'build-version', namespace: 'stub' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: "export const BUILD_VERSION = 'test';", loader: 'js' })); } };
-    await esbuild.build({ entryPoints: [path.join(REPO, 'src/lib/manage-agents.js')], bundle: true, format: 'iife', globalName: 'MA', platform: 'browser', target: 'es2022', outfile: path.join(dir, 'ma.js'), logLevel: 'silent', loader: { '.css': 'text' }, plugins: [stubBuildVersion] });
-    const cssSrc = fs.readFileSync(path.join(REPO, 'public/style.css'), 'utf8');
-    const cssBase = cssSrc.replace(/\n\/\* BELOW THE PILL RUNG THE ROW STACKS[\s\S]*?\n@container \(max-width: 280px\) \{[\s\S]*?\n\}\n/, '\n');
-    ck('§9 the control cut the stacked-row rung out of style.css (' + (cssSrc.length - cssBase.length) + ' chars)', cssBase.length < cssSrc.length - 1000 && !/@container \(max-width: 280px\)/.test(cssBase));
-    fs.writeFileSync(path.join(dir, 'style-after.css'), cssSrc); fs.writeFileSync(path.join(dir, 'style-before.css'), cssBase);
-    function pageMain() { // runs IN the page (Date.now frozen by an earlier script: the pill's countdown token is stable)
-      const H = 3600e3, NOW = Date.now(), I = MA.ROSTER_ICONS;
-      class Host {} MA.installManageAgents(Host); const app = new Host();
-      const u = (a, b) => ({ fetchedAt: NOW, fiveHour: { utilization: a, resetsAt: Math.round((NOW + 2 * H) / 1000) }, sevenDay: { utilization: b, resetsAt: Math.round((NOW + 50 * H) / 1000) } });
-      const slot = (uu) => { const s = document.createElement('span'); s.className = 'acct-credits-slot'; MA.patchCreditsSlot(s, MA.creditsChipFor(uu)); return s.outerHTML; };
-      const row = (o) => '<div class="acct-key-row" data-id="' + o.id + '"><span class="acct-type-icon">' + o.icon + '</span>'
-        + '<span class="acct-key-main"><span class="acct-key-line"><span class="acct-key-name">' + o.name + '</span><span class="acct-key-tail">' + o.ident + '</span>'
-        + (o.usage ? slot(o.usage) : '') + (o.reset ? '<span class="acct-reset-slot">' + o.reset + '</span>' : '') + '</span>' + (o.extras || '') + '</span>'
-        + '<span class="acct-usage-cell">' + (o.usage ? app._acctUsageHtml(o.usage) : '') + '</span>'
-        + '<span class="acct-key-actions"><button class="acct-icon acct-def">' + I.STAR_O + '</button><button class="acct-icon acct-menu">' + I.DOTS + '</button></span></div>';
-      const pool = { id: 'pool-000000000100', loginState: { state: 'logged-out', worstId: 'sub-000000000131', worstName: 'Account X' } };
-      const exp = { id: 'sub-00000000012d', loginState: { state: 'expiring', msLeft: 12 * H, refreshExpiresAt: NOW + 12 * H } };
-      const credit = { ...u(0.62, 0.4), overage: { inUse: true, asOf: NOW } };
-      const rows = [ // every name is 12 characters
-        { id: '__global__', icon: I.GLOBE, name: 'Account G-01', ident: 'owner@example.com', usage: u(0.2, 0.1) },
-        { id: 'pool-000000000100', icon: I.POOL, name: 'Pool one 001', ident: '→ Account P-01', usage: u(0.45, 0.3), extras: MA.acctExtrasHtml({ login: MA.loginExpiryChipHtml(pool) }) },
-        { id: 'sub-00000000012d', icon: I.CROWN, name: 'Account P-01', ident: 'account-p01@example.com · max', usage: credit, reset: MA.resetChipHtml({ count: 2, canUse: false }, { key: 'sub-00000000012d', disabledWhy: 'only /limit-reset' }), extras: MA.acctExtrasHtml({ login: MA.loginExpiryChipHtml(exp) }) },
-        { id: 'sub-00000000012e', icon: I.CROWN, name: 'Account T-01', ident: 'account-t01@example.com · team', usage: { ...u(0.5, 1), sevenDay: { utilization: 1, resetsAt: Math.round((NOW + 167 * H) / 1000) } }, reset: MA.resetChipHtml({ count: 1, canUse: true }, { key: 'sub-00000000012e' }) },
-        { id: 'sub-00000000012f', icon: I.CROWN, name: 'Account B-02', ident: 'account-b02@example.com · pro', usage: { ...u(0.05, 0.02), fiveHour: { utilization: 1, resetsAt: Math.round((NOW + 119 * 60e3) / 1000) } } },
-        { id: 'sub-000000000131', icon: I.CROWN, name: 'Account X-01', ident: 'account-x@example.com · max', extras: MA.acctExtrasHtml({ login: MA.loginExpiryChipHtml({ id: 'sub-000000000131', loginState: { state: 'logged-out' } }) }) },
-        { id: 'acct-000000000109', icon: I.KEY, name: 'Account K-01', ident: 'sk-ant-…a1b2' },
-      ];
-      document.getElementById('mount').innerHTML = rows.map(row).join('');
-      window.clicks = [];
-      document.addEventListener('click', (e) => { const hit = e.target.closest('.acct-def, .acct-menu, [data-relogin]'); window.clicks.push((e.target.closest('.acct-key-row')?.dataset.id || '-') + ':' + (hit ? (hit.dataset.relogin ? 'relogin=' + hit.dataset.relogin : hit.classList.contains('acct-def') ? 'star' : 'menu') : '-')); });
+  const RUNG = '@container prog (max-width: 319.98px) {', noRung = CSS_SRC.split(RUNG).join('@container prog (max-width: 0px) {');
+  ck(`§9 the control cut the folded line's rung out of style.css (${CSS_SRC.split(RUNG).length - 1} places)`, CSS_SRC.split(RUNG).length > 1 && !noRung.includes(RUNG));
+  await onStage('§9', { before: { css: noRung } }, async (S) => {
+    const N = Date.now(), u = (a, b, o = {}) => ({ fetchedAt: N, fiveHour: { utilization: a, resetsAt: Math.round((N + 2 * H) / 1000) }, sevenDay: { utilization: b, resetsAt: Math.round((N + 50 * H) / 1000) }, ...o }), sub = (id, name, o) => ({ id, name, loggedIn: true, subscriptionType: 'max', ...o });
+    const accts = [{ id: 'pool-000000000100', type: 'pooled', pooled: true, name: 'Pool one 001', members: ['sub-00000000012d', 'sub-000000000131'], current: 'sub-00000000012d' }, sub('sub-00000000012d', 'Account P-01', { email: 'account-p01@example.com', loginState: { state: 'expiring', msLeft: 12 * H, refreshExpiresAt: N + 12 * H } }), sub('sub-00000000012e', 'Account T-01', { email: 'account-t01@example.com' }), sub('sub-00000000012f', 'Account B-02', { email: 'account-b02@example.com' }), sub('sub-000000000131', 'Account X-01', { email: 'account-x@example.com', loginState: { state: 'logged-out', msLeft: -H, refreshExpiresAt: N - H } }), { id: 'acct-000000000109', type: 'api', name: 'Account K-01', tail: 'a1b2', loggedIn: true }];
+    const usage = { 'sub-00000000012d': u(0.62, 0.4, { overage: { inUse: true, asOf: N } }), 'sub-00000000012e': u(0.5, 1), 'sub-00000000012f': u(1, 0.02) };
+    const at = async (name, width) => { await S.page(name, { width: 700, height: 1000 }); const rows = await S.draw({ accts, usage, width }); return { rows, list: Object.entries(rows), wide: await S.ev('window.wide()') }; }, sum = (m) => m.list.map(([id, r]) => `${id.slice(-3)} ${Math.round(r.nameW)}px/${r.shown}ch`).join(', ');
+    for (const w of [215, 180]) {
+      const a = await at('now', w);
+      ck(`BROWSER §9 @${w}: every name keeps ≥ 6 of its 12 characters (${sum(a)})`, a.list.length === 6 && a.list.every(([, r]) => r.name.replace(/\s+/g, ' ').trim().length === 12 && r.shown >= 6 && r.folds));
+      ck(`BROWSER §9 @${w}: each account is ONE line (${a.list.map(([, r]) => Math.round(r.h)).join('/')} px)`, a.list.every(([, r]) => r.h <= 46));
+      const signs = a.list.filter(([, r]) => r.signs.length), said = (r, x) => r.head.some((h) => h && x.tip.includes(h.slice(0, 12)));
+      ck(`BROWSER §9 @${w}: the first sign of a row stands whole on its line and can be pressed; one there is no room for is said at the head of the «…»`, signs.length >= 2 && signs.every(([, r]) => r.signs[0].lines <= 1 && r.signs[0].inRow && r.signs[0].hit && r.signs.slice(1).every((x) => (x.hit && x.inRow) || said(r, x))) || verdictOf(console.error('    ' + JSON.stringify(signs.map(([id, r]) => [id, r.signs.map((x) => [x.f, x.hit, x.tip]), r.head])))));
+      ck(`BROWSER §9 @${w}: nothing runs sideways out of the card (${a.wide.scrollW} ≤ ${a.wide.clientW})`, a.wide.scrollW <= a.wide.clientW && a.wide.card === w);
+      await S.ev(`(() => { window.clicks = []; document.addEventListener('click', (e) => { if (!e.isTrusted) return; const row = e.target.closest('.acct-key-row'), hit = e.target.closest('.acct-menu, .acct-flag'); window.clicks.push((row ? row.dataset.id : '-') + ':' + (hit ? (hit.dataset.f || 'menu') : '-')); }, true); return 1; })()`);
+      const want = []; for (const [id, r] of a.list) { await S.press(r.at.menu); want.push(id + ':menu'); await S.ev(`document.querySelectorAll('.context-menu').forEach((x) => x.remove())`); for (const x of r.signs.filter((q) => q.drawn && q.f === 'signin')) { await S.press(x.at); want.push(id + ':signin'); } }
+      const got = await S.ev('window.clicks'); ck(`BROWSER §9 @${w}: the presses on the «…» and on the signs land on their own row (${got.length} presses)`, JSON.stringify(got) === JSON.stringify(want) || verdictOf(console.error('    got ' + JSON.stringify(got) + '\n    want ' + JSON.stringify(want))));
+      const b = await at('before', w); ck(`BROWSER §9 CONTROL @${w}: without the rung an account takes several lines there, or its name is squeezed (${sum(b)}; ${b.list.map(([, r]) => Math.round(r.h)).join('/')} px)`, b.list.every(([, r]) => !r.folds) && b.list.some(([, r]) => r.h > 46 || r.shown < 6));
     }
-    const page = (k, w) => '<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><link rel="stylesheet" href="./style-' + k + '.css"></head>'
-      + '<body style="margin:0"><div class="rail-panel"><div id="panel" class="ob-backend acct-section acct-roster" style="width:max-content"><div style="flex:1; width:' + w + 'px"><div id="mount" class="acct-list"></div></div></div></div>'
-      + '<script>Date.now = () => 1791860000000;</' + 'script><script src="./ma.js"></script><script>(' + pageMain + ')();</' + 'script></body></html>';
-    const CDP_PORT = await freePort();
-    const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=' + CDP_PORT, '--no-first-run', '--disable-gpu', '--hide-scrollbars', '--user-data-dir=' + path.join(dir, 'chrome'), 'about:blank'], { stdio: 'ignore', env: CHROME_ENV });
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    try {
-      const WS = require(path.join(REPO, 'node_modules/ws'));
-      const race = (pr, ms, what) => Promise.race([pr, new Promise((_, rej) => { const t = setTimeout(() => rej(new Error(what + ' timed out after ' + ms + 'ms')), ms); if (t.unref) t.unref(); })]);
-      let target = null;
-      target = await waitPageTarget(CDP_PORT, { polls: 60, everyMs: 200 }); // B-fcae: the one waiter (a miss always waits)
-      if (!target) throw new Error('chrome never came up on the devtools port');
-      const sock = new WS(target.webSocketDebuggerUrl);
-      await race(new Promise((res, rej) => { sock.on('open', res); sock.on('error', rej); }), 15000, 'devtools socket');
-      let seq = 0; const pend = new Map(); const jsErrors = [];
-      sock.on('message', (d) => { const m = JSON.parse(d);
-        if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); return; }
-        if (m.method === 'Runtime.exceptionThrown') jsErrors.push(m.params?.exceptionDetails?.exception?.description || 'exception'); });
-      const cdp = (method, params = {}) => race(new Promise((res, rej) => { const id = ++seq; pend.set(id, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))); sock.send(JSON.stringify({ id, method, params })); }), 30000, 'CDP ' + method);
-      const evalJs = async (e) => { const rr = await cdp('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); if (rr.exceptionDetails) throw new Error(rr.exceptionDetails.exception?.description || 'threw'); return rr.result.value; };
-      await cdp('Page.enable'); await cdp('Runtime.enable');
-      await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
-      await cdp('Emulation.setDeviceMetricsOverride', { width: 600, height: 1700, deviceScaleFactor: 2, mobile: false });
-      const render = async (k, w) => {
-        fs.writeFileSync(path.join(dir, 'p.html'), page(k, w));
-        await cdp('Page.navigate', { url: 'file://' + path.join(dir, 'p.html') });
-        for (let i = 0; i < 50 && !(await evalJs('!!window.clicks').catch(() => false)); i++) await sleep(100);
-        await sleep(150);
-        const m = await evalJs(`(() => {
-          const list = document.querySelector('.acct-list'), p = document.getElementById('panel').getBoundingClientRect();
-          const rows = [...document.querySelectorAll('.acct-key-row')].map((r) => {
-            const nm = r.querySelector('.acct-key-name'), tn = nm.firstChild, lim = nm.getBoundingClientRect().left + nm.clientWidth; let vis = 0;
-            for (let i = 0; i < tn.length; i++) { const rg = document.createRange(); rg.setStart(tn, i); rg.setEnd(tn, i + 1); if (rg.getBoundingClientRect().right <= lim + 0.5) vis++; }
-            const chip = r.querySelector('.acct-login-chip'); let lineH = 0;
-            if (chip) for (const n of chip.childNodes) if (n.nodeType === 3 && n.textContent.trim()) { const rg = document.createRange(); rg.selectNodeContents(n); lineH = Math.max(lineH, rg.getClientRects()[0]?.height || 0); }
-            const c = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; };
-            return { id: r.dataset.id, nameW: nm.clientWidth, vis, len: tn.length, chipH: chip ? chip.getBoundingClientRect().height : null, lineH,
-              star: c(r.querySelector('.acct-def')), menu: c(r.querySelector('.acct-menu')), chip: c(chip), relogin: chip?.dataset.relogin || null };
-          });
-          return { listW: list.clientWidth, scrollW: list.scrollWidth, rows, clip: { x: 0, y: 0, width: Math.ceil(p.right), height: Math.ceil(p.bottom) } };
-        })()`);
-        const shot = (await cdp('Page.captureScreenshot', { format: 'png', clip: { ...m.clip, scale: 1 } })).data;
-        if (process.env.ACCT_ROWS_SHOTS) fs.writeFileSync(path.join(process.env.ACCT_ROWS_SHOTS, k + '-' + w + '.png'), Buffer.from(shot, 'base64'));
-        return { ...m, shot };
-      };
-      const click = async ([x, y]) => { for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); };
-      const sum = (m) => m.rows.map((r) => r.id + ' ' + r.nameW + 'px/' + r.vis + 'ch' + (r.chipH != null ? ' chip ' + Math.round(r.chipH) + 'px' : '')).join(', ');
-      for (const w of [215, 180]) {
-        const a = await render('after', w);
-        ck('BROWSER §9 @' + w + ': every name keeps ≥ 60 px and ≥ 6 of its 12 characters (' + sum(a) + ')', a.rows.length === 7 && verdictOf(a.rows.every((r) => r.len === 12 && r.nameW >= 60 && r.vis >= 6)));
-        const chips = a.rows.filter((r) => r.chipH != null);
-        ck('BROWSER §9 @' + w + ': each login chip wraps at words — ≤ 2 lines tall (' + chips.map((r) => Math.round(r.chipH) + '/' + Math.round(r.lineH)).join(', ') + ' px chip/line)', chips.length === 3 && verdictOf(chips.every((r) => r.lineH > 0 && r.chipH <= 2 * r.lineH + 1)));
-        ck('BROWSER §9 @' + w + ': no horizontal overflow (.acct-list scroll ' + a.scrollW + ' ≤ client ' + a.listW + ')', a.scrollW <= a.listW && a.listW === w);
-        await evalJs('window.clicks = []');
-        const want = [];
-        for (const r of a.rows) { await click(r.star); want.push(r.id + ':star'); await click(r.menu); want.push(r.id + ':menu'); if (r.chip) { await click(r.chip); want.push(r.id + ':relogin=' + r.relogin); } }
-        const got = await evalJs('window.clicks');
-        ck('BROWSER §9 @' + w + ': the star / ⋯ / re-login chip clicks land on their own row (' + got.length + ' clicks)', JSON.stringify(got) === JSON.stringify(want) || verdictOf(console.error('    got ' + JSON.stringify(got) + '\n    want ' + JSON.stringify(want))));
-        const b = await render('before', w);
-        ck('BROWSER §9 CONTROL @' + w + ': the BASE squeezes the name column (min ' + Math.min(...b.rows.map((r) => r.nameW)) + ' px, ' + Math.min(...b.rows.map((r) => r.vis)) + ' ch) and draws a chip per character (max ' + Math.round(Math.max(...b.rows.map((r) => r.chipH || 0))) + ' px) — ' + sum(b), gateOf(b.rows.some((r) => r.nameW < 60 || r.vis < 6)) && verdictOf(b.rows.some((r) => (r.chipH || 0) > 2 * (r.lineH || 99))));
-      }
-      for (const w of [420, 340]) {
-        const a = await render('after', w), b = await render('before', w);
-        ck('BROWSER §9 @' + w + ': at/above the pill rung the panel is PIXEL-IDENTICAL to the base (' + a.clip.width + 'x' + a.clip.height + ' png, ' + a.shot.length + ' b64 chars)', a.shot === b.shot && a.clip.height === b.clip.height);
-      }
-      if (process.env.ACCT_ROWS_SHOTS) for (const w of [260]) { await render('after', w); await render('before', w); }
-      ck('BROWSER §9: no JS error while rendering', jsErrors.length === 0 || verdictOf(console.error('    ' + jsErrors.join('\n    '))));
-      try { sock.close(); } catch { }
-    } catch (e) {
-      fail++; console.error('  ✗ BROWSER §9: the narrow-row measurement could not run - ' + e.message);
-    } finally {
-      try { chrome.kill('SIGKILL'); } catch { }
-      try { fs.rmSync(dir, { recursive: true, force: true }); } catch { }
-    }
-  }
+    for (const w of [420, 340]) { const shots = []; for (const name of ['now', 'before']) { await at(name, w); shots.push(await S.shot()); } ck(`BROWSER §9 @${w}: at and above 320 px that rung changes nothing (pixel for pixel, ${shots[0].length} b64 chars)`, shots[0] === shots[1]); }
+  });
 }
 
 // §10 LOGIN × LONG-LIVED TOKEN — two facts (2026-10-13, owner: "都绑定长期token了，怎么还提示过期").
@@ -1699,397 +1486,90 @@ console.log('— §10 login × long-lived token (oat-only)');
   ck('both dead ⇒ urgent "both ended" (not suppressed as pre-existing — the token died now)', filed.length === 5 && filed[4].urgency === 'urgent' && verdictOf(/both ended/.test(filed[4].text)));
   ck('the oat-only item\'s detail says the two facts and that a pool cannot use the token', gateOf(/Long-lived token valid until/.test(filed[1].detail)) && verdictOf(/a POOL cannot use the token/.test(filed[1].detail)));
 
-  // THE CHIP (real manage-agents.js, real style.css) — words, colour, the pool line; PNGs
-  const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
-  if (!CHROME) console.log('  SKIP: no chrome binary on this machine (the chip legs need headless chrome)');
-  else {
-    const { spawn } = await import('node:child_process');
-    const esbuild = require(path.join(REPO, 'node_modules/esbuild'));
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-loat-'));
-    const stubBV = { name: 'stub-bv', setup(b) { b.onResolve({ filter: /build-version\.js$/ }, () => ({ path: 'bv', namespace: 'stub' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: "export const BUILD_VERSION = 'test';", loader: 'js' })); } };
-    await esbuild.build({ entryPoints: [path.join(REPO, 'src/lib/manage-agents.js')], bundle: true, format: 'iife', globalName: 'MA', platform: 'browser', target: 'es2022', outfile: path.join(dir, 'ma.js'), logLevel: 'silent', loader: { '.css': 'text' }, plugins: [stubBV] });
-    // THE ONE WORD (2026-10-14, owner: "这些提示有些多余，直接说仅长期 token 就行了" / "这里为啥没有仅长期 token 的提示了"):
-    // RED control = this file with the chip's base sentence back and the fold off — the base's three hints.
-    const maSrc = src('src/lib/manage-agents.js');
-    const CUT_FOLD = ["export const oatOnlyChipShown = (a, { local = true } = {}) => !!(local && a && a.loginState && a.loginState.state === 'oat-only');", 'export const oatOnlyChipShown = () => false;'];
-    const CUT_WORD = ["const label = near ? t('long-lived token only · ends in {left}', { left: escHtml(loginLeftText(ls.msLeft)) })\n      : t('long-lived token only');",
-      "const label = near ? t('login expired · long-lived token ends in {left}', { left: escHtml(loginLeftText(ls.msLeft)) })\n      : t('login expired · sessions use the long-lived token; usage refresh needs re-login');"];
-    // lane oat-chip-icon (2026-11-12, owner: «让这个长期 token 不要占据备注的空间，变成一个小 icon 或者放到别处。»): a QUIET token
-    // (not in its last day, no refusal) is the chip's clock alone — its words are the screen reader's name. CUT_QUIET = the
-    // not-in-folder quiet return, cut: the base control draws the base words, the WORDS control draws today's words
-    const CUT_QUIET = maSrc.split('\n').find((l) => l.startsWith('    if (!near && !refused) return ') && l.includes('acct-login-quiet')) || '@none@';
-    const maBase = maSrc.replace(CUT_FOLD[0], CUT_FOLD[1]).replace(CUT_WORD[0], CUT_WORD[1]).replace(CUT_QUIET + '\n', '');
-    const maWords = maSrc.replace(CUT_QUIET + '\n', '');
-    ck('the icon control cut the quiet return out of manage-agents.js (its words back on the chip)', CUT_QUIET !== '@none@' && maSrc.split(CUT_QUIET).length === 2 && !maWords.includes(CUT_QUIET));
-    ck('the one-word control cut both changes out of manage-agents.js (the fold + the chip word)', gateOf(maSrc.includes(CUT_FOLD[0])) && gateOf(maSrc.includes(CUT_WORD[0])) && !maBase.includes(CUT_FOLD[0]) && !maBase.includes(CUT_WORD[0]));
-    await esbuild.build({ stdin: { contents: maBase, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'manage-agents.js', loader: 'js' }, bundle: true, format: 'iife', globalName: 'MA', platform: 'browser', target: 'es2022', outfile: path.join(dir, 'ma-base.js'), logLevel: 'silent', loader: { '.css': 'text' }, plugins: [stubBV] });
-    // WIRING: the roster row composes exactly these helpers, and the word has exactly two doors (the chip; the ident of a token row with no chip)
-    const keyAt = maSrc.indexOf('const keyLines = rosterAccts.map(a => {'), keyEnd = maSrc.indexOf('<div class="acct-key-row', keyAt);
-    const keySrc = keyAt > 0 && keyEnd > keyAt ? maSrc.slice(keyAt, keyEnd) : '';
-    ck('WIRING: the roster row\'s ident, token tag and chip come from subIdentHtml / oatTagHtml / loginExpiryChipHtml, all with { local: !selectedHost }',
-      gateOf(keySrc.includes("? subIdentHtml(a, { email: aEmail || '', hostSub, hostTag: hlTag, local: !selectedHost })")) && gateOf(keySrc.includes('const oatTag = oatTagHtml(a, { local: !selectedHost });')) && gateOf(keySrc.includes('loginExpiryChipHtml(a, { local: !selectedHost })')) && !keySrc.includes("t('long-lived token only") && !keySrc.includes("t('· long-lived token')"));
-    ck('CENSUS: t(\'long-lived token only\' has exactly 2 doors in manage-agents.js (the chip; a chipless token row\'s ident) + the chip\'s last-day key once', (maSrc.match(/t\('long-lived token only'\)/g) || []).length === 2 && (maSrc.match(/t\('long-lived token only · ends in \{left\}'/g) || []).length === 1);
-    fs.copyFileSync(path.join(REPO, 'public/style.css'), path.join(dir, 'style.css'));
-    const NOWB = Date.now();
-    const lsRow = JSON.stringify({ ...loginState(OWNER, NOW, { oat: oatOf(5 * D) }), refreshExpiresAt: NOWB - 3 * D, oatValidUntil: NOWB - 5 * D + TTL });
-    const lsNear = JSON.stringify({ state: 'oat-only', msLeft: 20 * H, refreshExpiresAt: NOWB - 3 * D, oatValidUntil: NOWB + 20 * H });
-    const lsPool = JSON.stringify({ state: 'logged-out', msLeft: -9 * H, refreshExpiresAt: NOWB - 9 * H, worstId: 'sub-00000000011f', worstName: 'Account X', worstOatValidUntil: NOWB + 300 * D });
-    const lsOld = JSON.stringify(loginState(OWNER, NOW)); // what the BASE verdict gave the owner's row
-    const rowH = (name, chip) => '<div class="acct-key-row"><span class="acct-type-icon"></span><span class="acct-key-main"><span class="acct-key-name">' + name + '</span><span class="acct-key-tail">you@example.com &middot; max</span><span class="acct-key-extra">\' + ' + chip + ' + \'</span></span><span class="acct-key-actions"><button class="acct-icon"></button></span></div>';
-      // ROWS A / B (the owner's two screenshots) + the shapes around them, composed like the roster row does
-    const fullRows = "const F = (o) => Object.assign({ type: 'subscription', oat: true, oatDaysLeft: 360 }, o); const LS = " + lsRow + ";\n"
-      + "const FULL = [['A', F({ id: 'sub-000000000104', name: 'Account W1', loggedIn: false, loginState: LS }), '', true], ['B', F({ id: 'sub-000000000108', name: 'Account H1', loggedIn: true, subscriptionType: 'max', loginState: LS }), 'you@example.com', true],"
-      + " ['Ae', F({ id: 'sub-00000000010a', name: 'Account I1', loggedIn: false, loginState: LS }), 'you@example.com', true], ['amber', F({ id: 'sub-00000000010e', name: 'Account O1', loggedIn: true, subscriptionType: 'max', oatDaysLeft: 12, loginState: LS }), 'you@example.com', true],"
-      + " ['hostA', F({ id: 'sub-000000000104', name: 'Account W1', loggedIn: false, loginState: LS }), '', false], ['bare', F({ id: 'sub-000000000110', name: 'Account T1', loggedIn: false, loginState: { state: 'unknown' } }), '', true],"
-      // lane oat-chip-icon r2: a quiet row with a note (no orphan «·»), a row in the token's LAST DAY (said once)
-      + " ['noted', F({ id: 'sub-00000000011b', name: 'Account N2', loggedIn: true, subscriptionType: 'max', loginState: LS, note: '3548 09' }), 'you@example.com', true],"
-      + " ['last', F({ id: 'sub-000000000118', name: 'Account L2', loggedIn: true, subscriptionType: 'max', oatDaysLeft: 0.8, loginState: " + lsNear + ", note: '3548 09' }), 'you@example.com', true]];\n"
-      + "document.getElementById('full').innerHTML = FULL.map(([k, a, email, local]) => { const chip = MA.loginExpiryChipHtml(a, { local }), oat = MA.oatTagHtml(a, { local });\n"
-      + "  return '<div class=\"acct-key-row\" data-k=\"' + k + '\"><span class=\"acct-type-icon\"></span><span class=\"acct-key-main\"><span class=\"acct-key-line\"><span class=\"acct-key-name\">' + a.name + '</span><span class=\"acct-key-tail\">' + MA.subIdentHtml(a, { email, local })"
-      + " + '</span></span>' + MA.acctExtrasHtml({ login: chip, oat, oatWarn: !!oat && a.oatDaysLeft <= 30, note: a.note ? ' <span class=\"acct-blocked-hint\" title=\"' + a.note + '\">· ' + a.note + '</span>' : '' }) + '</span><span class=\"acct-key-actions\"><button class=\"acct-icon\"></button></span></div>'; }).join('');\n";
-    const page = (lang, bundle = './ma.js') => '<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="./style.css"></head>\n'
-      + '<body><script>' + "localStorage.setItem('vibespace.lang','" + (lang || 'en') + "');" + '<' + '/script><div id="mount" class="acct-list" style="width:420px"></div><div id="full" class="acct-list" style="width:420px"></div><script src="' + bundle + '"></script><script>\n'
-      + "const A = (id, name, ls, type) => ({ id, name, type: type || 'subscription', loginState: ls });\n"
-      + 'window.chips = { row: MA.loginExpiryChipHtml(A("sub-00000000011f", "Account X", ' + lsRow + ')), near: MA.loginExpiryChipHtml(A("sub-00000000011f", "Account X", ' + lsNear + ')), host: MA.loginExpiryChipHtml(A("sub-00000000011f", "Account X", ' + lsRow + '), { local: false }),'
-      + ' pool: MA.loginExpiryChipHtml(A("pool-000000000100", "Pool one", ' + lsPool + ', "pooled")), old: MA.loginExpiryChipHtml(A("sub-00000000011f", "Account X", ' + lsOld + ')) };\n'
-      + "document.getElementById('mount').innerHTML = '" + rowH('Account X', 'window.chips.row') + "' + '" + rowH('Pool one', 'window.chips.pool') + "' + '" + rowH('Account X (base verdict)', 'window.chips.old') + "';\n" + fullRows
-      + '<' + '/script></body></html>';
-      fs.writeFileSync(path.join(dir, 'en.html'), page('')); fs.writeFileSync(path.join(dir, 'zh.html'), page('zh')); fs.writeFileSync(path.join(dir, 'base-en.html'), page('', './ma-base.js'));
-    await esbuild.build({ stdin: { contents: maWords, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'manage-agents.js', loader: 'js' }, bundle: true, format: 'iife', globalName: 'MA', platform: 'browser', target: 'es2022', outfile: path.join(dir, 'ma-words.js'), logLevel: 'silent', loader: { '.css': 'text' }, plugins: [stubBV] });
-    fs.writeFileSync(path.join(dir, 'words-en.html'), page('', './ma-words.js'));
-    const TWICE = ['(oatEndOnChip(a, { local }) ? \'\' : ` <span', '(false ? \'\' : ` <span'];
-    ck('the last-day control cut the countdown\'s step-aside out of manage-agents.js', maSrc.split(TWICE[0]).length === 2);
-    await esbuild.build({ stdin: { contents: maSrc.replace(TWICE[0], TWICE[1]), resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'manage-agents.js', loader: 'js' }, bundle: true, format: 'iife', globalName: 'MA', platform: 'browser', target: 'es2022', outfile: path.join(dir, 'ma-twice.js'), logLevel: 'silent', loader: { '.css': 'text' }, plugins: [stubBV] });
-    fs.writeFileSync(path.join(dir, 'twice-en.html'), page('', './ma-twice.js'));
-    const CDP_PORT = await freePort();
-    const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=' + CDP_PORT, '--no-first-run', '--disable-gpu', '--window-size=900,700', '--user-data-dir=' + path.join(dir, 'chrome'), 'about:blank'], { stdio: 'ignore', env: CHROME_ENV });
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    try {
-      const WS = require(path.join(REPO, 'node_modules/ws'));
-      const race = (pr, ms, what) => Promise.race([pr, new Promise((_, rej) => { const t = setTimeout(() => rej(new Error(what + ' timed out')), ms); if (t.unref) t.unref(); })]);
-      let target = null;
-      target = await waitPageTarget(CDP_PORT, { polls: 60, everyMs: 200 }); // B-fcae: the one waiter (a miss always waits)
-      if (!target) throw new Error('chrome never came up');
-      const sock = new WS(target.webSocketDebuggerUrl);
-      await race(new Promise((res, rej) => { sock.on('open', res); sock.on('error', rej); }), 15000, 'devtools socket');
-      let sq = 0; const pend = new Map();
-      sock.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } });
-      const cdp = (method, params = {}) => race(new Promise((res, rej) => { const id = ++sq; pend.set(id, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))); sock.send(JSON.stringify({ id, method, params })); }), 30000, 'CDP ' + method);
-      const ev = async (e) => { const rr = await cdp('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); if (rr.exceptionDetails) throw new Error(rr.exceptionDetails.exception?.description || 'threw'); return rr.result.value; };
-      await cdp('Page.enable'); await cdp('Runtime.enable');
-      await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
-      const look = async (lang) => {
-        await cdp('Page.navigate', { url: 'file://' + path.join(dir, lang + '.html') }); await sleep(1200);
-        return ev(`(() => { const sp = [...document.querySelectorAll('.acct-login-chip')]; const r = document.getElementById('mount').getBoundingClientRect();
-          const ref = document.createElement('span'); ref.className = 'acct-blocked-hint'; document.body.appendChild(ref);
-            const full = Object.fromEntries([...document.querySelectorAll('#full .acct-key-row')].map((row) => { const c = row.querySelector('.acct-login-chip');
-            return [row.dataset.k, { text: row.textContent, tail: row.querySelector('.acct-key-tail').textContent, chip: c ? c.textContent : null, chipColor: c ? getComputedStyle(c).color : null, chipTitle: c ? c.title : null,
-              chipAria: c ? c.getAttribute('aria-label') : null, soft: row.querySelector('.acct-extra-soft') ? row.querySelector('.acct-extra-soft').textContent : null, chipRole: c ? c.getAttribute('role') + '/' + c.getAttribute('tabindex') : null, chipW: c ? c.getBoundingClientRect().width : null, chipSvgW: c && c.querySelector('svg') ? c.querySelector('svg').getBoundingClientRect().width : null,
-              notLoggedIn: !!row.querySelector('.ob-warn'), green: [...row.querySelectorAll('.acct-linked-hint')].map((x) => x.textContent), amber: [...row.querySelectorAll('.acct-blocked-hint:not(.acct-login-chip)')].map((x) => x.textContent) }]; }));
-          return { yellow: getComputedStyle(ref).color, chips: window.chips, full, rows: sp.map((s) => ({ text: s.textContent, color: getComputedStyle(s).color, title: s.title, relogin: s.dataset.relogin, aria: s.getAttribute('aria-label'), role: s.getAttribute('role') + '/' + s.getAttribute('tabindex'), w: s.getBoundingClientRect().width, svgW: s.querySelector('svg') ? s.querySelector('svg').getBoundingClientRect().width : 0 })), clip: { x: 0, y: 0, width: Math.ceil(r.right) + 8, height: Math.ceil(r.bottom) + 8 } }; })()`);
-      };
-      const en = await look('en');
-      const [rowC, poolC, oldC] = en.rows;
-      const YELLOW = en.yellow; // the class default = the theme's warning colour
-      console.log('    en row: ' + rowC.text + ' | ' + rowC.color + '\n    en pool: ' + poolC.text + ' | ' + poolC.color + '\n    base verdict row: ' + oldC.text + ' | ' + oldC.color);
-      const quietOk = (c, name) => !!c && c.text.trim() === '' && c.aria === name && c.svgW > 0 && c.w <= c.svgW + 7 && c.role === 'button/0';
-        ck('BROWSER: the owner\'s row (a QUIET token: not in its last day, no refusal) draws the chip as its CLOCK ALONE — no words, «long-lived token only» its screen-reader name, the warning colour, the tooltip keeps the two facts, the re-login door (role button, tabindex 0), its box the icon + its padding (' + (rowC.w || 0).toFixed(1) + ' px for a ' + (rowC.svgW || 0).toFixed(1) + ' px icon)',
-          gateOf(quietOk(rowC, 'long-lived token only')) && rowC.color === YELLOW && rowC.relogin === 'sub-00000000011f' && gateOf(/sessions keep running on its long-lived token \(valid until/.test(rowC.title)) && verdictOf(/only the quota refresh/.test(rowC.title)));
-      ck('BROWSER: RED control — the BASE verdict for the same row draws the red "login expired … — re-login" chip', gateOf(/login expired .* — re-login/.test(oldC.text)) && oldC.color !== YELLOW && verdictOf(/every session on this account fails/.test(oldC.title)));
-      ck('BROWSER: the token\'s last day counts the TOKEN down; a host section hides an oat-only row', gateOf(/>long-lived token only · ends in 20 h</.test(en.chips.near)) && en.chips.host === '');
-      ck('BROWSER: the pool row keeps the slot truth (red) and says the pool cannot use the member\'s token', gateOf(/Account X: login signed out — re-login · the pool can’t use its long-lived token/.test(poolC.text)) && poolC.color !== YELLOW && verdictOf(/a pooled session reads the login file/.test(poolC.title)));
-      const zh = await look('zh');
-      console.log('    zh row: ' + zh.rows[0].text + '\n    zh pool: ' + zh.rows[1].text);
-        ck('BROWSER zh: the quiet chip is the clock alone, «仅长期 token» its screen-reader name (warning colour) + the pool line keeps its words', gateOf(quietOk(zh.rows[0], '仅长期 token')) && zh.rows[0].color === YELLOW && verdictOf(zh.rows[1].text.includes('池用不了它的长期 token')));
-      // THE WHOLE ROWS: the word once; row A's line 2 is the e-mail or empty (never "not logged in"); row B keeps e-mail · plan
-      const once = (r, w) => (r.text.split(w).length - 1) === 1;
-      const { A, B, Ae, amber, hostA, bare } = en.full;
-      console.log('    en row A: [' + A.tail + '] ' + A.text.trim() + '\n    en row B: [' + B.tail + '] ' + B.text.trim());
-      // lane oat-chip-icon: a QUIET row says the token by its clock alone — the words are its name, never on the line
-      const quietRow = (r, name) => r.chip.trim() === '' && r.chipAria === name && r.chipSvgW > 0 && r.chipW <= r.chipSvgW + 7 && r.chipRole === 'button/0' && !r.text.includes(name);
-      ck('BROWSER row A (login gone, token valid, no e-mail): line 2 EMPTY, the chip its clock alone («long-lived token only» its name, not on the line), no green token tag, never "not logged in"',
-        A.tail === '' && gateOf(quietRow(A, 'long-lived token only')) && A.chipColor === YELLOW && A.green.length === 0 && A.amber.length === 0 && !A.notLoggedIn && !/not logged in/.test(A.text));
-      ck('BROWSER row A with a known e-mail: line 2 = the e-mail alone', Ae.tail === 'you@example.com' && gateOf(quietRow(Ae, 'long-lived token only')) && Ae.green.length === 0);
-      ck('BROWSER row B (expired login still parses loggedIn + valid token): line 2 = e-mail · plan, the chip its clock alone, no green token tag',
-        B.tail === 'you@example.com · max' && gateOf(quietRow(B, 'long-lived token only')) && B.chipColor === YELLOW && B.green.length === 0 && !/· long-lived token(?! only)/.test(B.text));
-      ck('BROWSER: a token in its last 30 days keeps the amber countdown tag beside the quiet chip (another fact, its words)', gateOf(quietRow(amber, 'long-lived token only')) && amber.amber.map((x) => x.trim()).join('|') === '· long-lived token · 12d left' && amber.green.length === 0);
-      ck('BROWSER: a host section is unchanged (no chip there; the ident says the word, no healthy tag)', hostA.chip === null && hostA.green.join('|') === 'long-lived token only' && verdictOf(once(hostA, 'long-lived token only')));
-      ck('BROWSER: a token row with no chip (no login file at all) says the word in its ident, as before', bare.chip === null && bare.green[0] === 'long-lived token only' && !bare.notLoggedIn);
-      const zA = zh.full.A, zB = zh.full.B;
-      console.log('    zh row A: [' + zA.tail + '] ' + zA.text.trim() + '\n    zh row B: [' + zB.tail + '] ' + zB.text.trim());
-      ck('BROWSER zh rows A / B: the chip its clock alone («仅长期 token» its name), no 「· 长期 token」, no 未登录', zA.tail === '' && gateOf(quietRow(zA, '仅长期 token')) && zA.green.length === 0 && !zA.notLoggedIn
-        && zB.tail === 'you@example.com · max' && gateOf(quietRow(zB, '仅长期 token')) && zB.green.length === 0);
-      // lane oat-chip-icon r2: the note after a quiet chip starts at once; the token's last day is said ONCE (the chip's
-      // «ends in»; the countdown tag steps aside, its hover sentence on the chip's hover; the chip keeps its re-login door)
-      const { noted, last } = en.full;
-      const tokenTags = (r) => r.amber.map((x) => x.trim()).filter((x) => /long-lived token/.test(x));   // the note is a hint too
-      console.log('    en noted: [' + noted.soft + ']\n    en last: chip [' + last.chip.trim() + '] token tags [' + tokenTags(last).join('|') + ']');
-      ck('BROWSER r2: a quiet row\'s note starts at once — no orphan «·» after the clock («' + (noted.soft || '').trim() + '»)', gateOf(quietRow(noted, 'long-lived token only')) && (noted.soft || '').trim() === '3548 09');
-      ck('BROWSER r2: the token\'s LAST DAY is said once — the chip «long-lived token only · ends in 20 h» (its re-login door), no countdown tag beside it, the countdown\'s sentence at the end of the chip\'s hover, the note behind it',
-        last.chip.trim() === 'long-lived token only · ends in 20 h' && tokenTags(last).length === 0 && last.chipRole === 'button/0' && gateOf(/expires in 0\.8 days — re-mint it in «Long-lived token \(active\)…»\.$/.test(last.chipTitle)) && (last.soft || '').trim() === '· 3548 09');
-      const twice = await look('twice-en');
-      ck('BROWSER r2: RED control — with the step-aside cut, the last day is said twice (the countdown tag beside the chip)', tokenTags(twice.full.last).join('|') === '· long-lived token · 0.8d left');
-      // RED control (lane oat-chip-icon): the quiet return cut — the same rows draw today's words on the line
-      const words = await look('words-en');
-      ck('BROWSER: RED control — with the quiet return cut, the owner\'s row and row A draw the words «long-lived token only» on the line (the icon checks fail)',
-        !quietOk(words.rows[0], 'long-lived token only') && words.rows[0].text.trim() === 'long-lived token only' && !quietRow(words.full.A, 'long-lived token only') && verdictOf(once(words.full.A, 'long-lived token only')));
-      const base = await look('base-en');
-      const bA = base.full.A, bB = base.full.B;
-      console.log('    base row A: [' + bA.tail + '] ' + bA.text.trim() + '\n    base row B: [' + bB.tail + '] ' + bB.text.trim());
-      ck('BROWSER: RED control — the base words draw THREE hints on row A (ident word + the chip sentence + the green tag) and none of the word on row B',
-        bA.green.map((x) => x.trim()).join('|') === 'long-lived token only|· long-lived token' && gateOf(/login expired · sessions use the long-lived token/.test(bA.chip))
-        && !/long-lived token only/.test(bB.text) && bB.green.map((x) => x.trim()).join('|') === '· long-lived token' && verdictOf(/login expired · sessions use the long-lived token/.test(bB.chip)));
-        // LOGIN_OAT_SHOTS=<dir> writes row-oat-only-<lang>.png (the owner's row) and pool-row-<lang>.png,
-      // + row-a-<lang>.png / row-b-<lang>.png (the two whole rows; lang base-en = the RED control's words)
-      if (process.env.LOGIN_OAT_SHOTS) {
-        for (const lang of ['en', 'zh', 'base-en']) {
-          await look(lang);
-          const rects = await ev(`[...document.querySelectorAll('#mount .acct-key-row')].slice(0, 2).concat(['A', 'B'].map((k) => document.querySelector('#full .acct-key-row[data-k="' + k + '"]'))).map((r) => { const b = r.getBoundingClientRect(); return { x: b.x, y: b.y, width: Math.ceil(b.width), height: Math.ceil(b.height) + 2 }; })`);
-          for (const [i, name] of [[0, 'row-oat-only'], [1, 'pool-row'], [2, 'row-a'], [3, 'row-b']]) {
-            if (lang === 'base-en' && i < 2) continue;
-            const shot = await cdp('Page.captureScreenshot', { format: 'png', clip: { ...rects[i], scale: 2 } });
-            fs.writeFileSync(path.join(process.env.LOGIN_OAT_SHOTS, name + '-' + lang + '.png'), Buffer.from(shot.data, 'base64'));
-          }
-        }
-      }
-      sock.close();
-    } catch (e) { ck('BROWSER §10 ran: ' + e.message, false); }
-    finally { try { chrome.kill('SIGKILL'); } catch { } }
-  }
+  // THE ROW (the real roster, the real sheet): a token in the place of a sign-in. RED controls: the first verdict on the owner's row (a dead login), and the token's last day said twice
+  const maSrc = MA_SRC;
+  ck('CENSUS: t(\'long-lived token only\') has its two makers in manage-agents.js (the chip; the words of a token row with no chip), the last day\'s key once, and the line at the head of the «…» once', (maSrc.match(/\? t\('long-lived token only'\)|: t\('long-lived token only'\)/g) || []).length === 2 && (maSrc.match(/t\('long-lived token only · ends in \{left\}'/g) || []).length === 1 && (maSrc.match(/t\('long-lived token only, \{n\} days left'/g) || []).length === 1);
+  ck('WIRING: the row\'s words come from identWords / oatTagHtml / loginExpiryChipHtml, all with { local: !selectedHost }', gateOf(/identWords\(a, \{ email: [^\n]*, local: !selectedHost \}\)/.test(maSrc)) && gateOf(maSrc.includes('oatTagHtml(a, { local: !selectedHost })')) && verdictOf(/loginExpiryChipHtml\(a, \{ local: !selectedHost \}\)/.test(maSrc)));
+  await onStage('§10', { twice: { ma: cutOnce(maSrc, "(oatEndOnChip(a, { local }) ? '' : ` <span", "(false ? '' : ` <span", 'the countdown\'s step-aside') } }, async (S) => {
+    const NOWB = Date.now(), LS = { ...loginState(OWNER, NOW, { oat: oatOf(5 * D) }), refreshExpiresAt: NOWB - 3 * D, oatValidUntil: NOWB - 5 * D + TTL }, LS_NEAR = { state: 'oat-only', msLeft: 20 * H, refreshExpiresAt: NOWB - 3 * D, oatValidUntil: NOWB + 20 * H };
+    const F = (o) => ({ oat: true, oatDaysLeft: 360, loginState: LS, ...o }), LIST = [F({ id: 'A', name: 'Account W1', loggedIn: false }), F({ id: 'B', name: 'Account H1', loggedIn: true, subscriptionType: 'max', email: 'you@example.com' }), F({ id: 'Ae', name: 'Account I1', loggedIn: false, email: 'you@example.com' }), F({ id: 'amber', name: 'Account O1', loggedIn: true, subscriptionType: 'max', oatDaysLeft: 12, email: 'you@example.com' }),
+      F({ id: 'bare', name: 'Account T1', loggedIn: false, loginState: { state: 'unknown' } }), F({ id: 'noted', name: 'Account N2', loggedIn: true, subscriptionType: 'max', email: 'you@example.com', note: '3548 09' }), F({ id: 'last', name: 'Account L2', loggedIn: true, subscriptionType: 'max', oatDaysLeft: 0.8, loginState: LS_NEAR, email: 'you@example.com', note: '3548 09' }),
+      { id: 'old', name: 'Account X (base verdict)', loggedIn: true, loginState: { ...loginState(OWNER, NOW), refreshExpiresAt: NOWB - 3 * D } }, { id: 'pool', type: 'pooled', pooled: true, name: 'Pool one', members: ['old'], current: 'old' }];
+    const said = (r) => [r.line, ...r.signs.map((x) => x.tip), ...r.head].join(' | '), once = (r, w) => r.head.join(' | ').split(w).length - 1 === 1;
+    await S.page('now'); const en = await S.draw({ width: 520, accts: LIST }); for (const k of ['A', 'B', 'last']) console.log(`    en ${k}: line «${en[k].line}» · signs ${JSON.stringify(en[k].signs.map((x) => [x.f, x.text, x.tone]))} · head ${JSON.stringify(en[k].head)}`);
+    ck('BROWSER row A (login gone, token valid, no e-mail): NOTHING on its line — no sign, no «not logged in», no word of the token; at the head of its «…» the token is said once, with its days', en.A.signs.length === 0 && !/token|not logged in/i.test(en.A.line) && once(en.A, 'long-lived token only, 360 days left') && !/not logged in/i.test(said(en.A)));
+    ck('BROWSER row A with a known e-mail: the e-mail at the head, the rest the same', en.Ae.head[0] === 'you@example.com' && en.Ae.signs.length === 0 && once(en.Ae, 'long-lived token'));
+    ck('BROWSER row B (an expired login that still parses + a valid token): e-mail · plan at the head, the token once, no sign', /^you@example\.com · Max/.test(en.B.head[0]) && en.B.signs.length === 0 && once(en.B, 'long-lived token only, 360 days left'));
+    ck('BROWSER: its quiet words keep the two facts for who asks (the screen reader\'s name, the tooltip: until when, and what alone needs a sign-in)', !!en.A.chip && en.A.chip.quiet && en.A.chip.text === '' && en.A.chip.aria === 'long-lived token only' && /sessions keep running on its long-lived token \(valid until/.test(en.A.chip.title) && /only the quota refresh/.test(en.A.chip.title) && en.A.chip.relogin === 'A');
+    ck('BROWSER: a token in its last 30 days is a sign with its days («12d»), in the warning tone; a press opens the account\'s token', signOf(en.amber, 'token')?.text === '12d' && signOf(en.amber, 'token').tone === 'warn' && /ends in 12 days/.test(signOf(en.amber, 'token').tip) && (await S.press(signOf(en.amber, 'token').at), (await S.ev('window.pressed')).join() === 'token:amber'));
+    ck('BROWSER: a token row with no sign-in file at all says the word once, as before', en.bare.signs.length === 0 && once(en.bare, 'long-lived token only') && en.bare.chip === null);
+    ck('BROWSER r2: the note of a quiet row stands alone under the name', en.noted.signs.length === 0 && en.noted.note === '3548 09');
+    const last = signOf(en.last, 'signin');
+    ck('BROWSER r2: the token\'s LAST DAY is said once — ONE sign with the time left («20h»), its tooltip saying what ends and how to make a new one, no second sign for the days, the note under the name', en.last.signs.length === 1 && last?.text === '20h' && last.tone === 'warn' && /long-lived token only · ends in 20 h/.test(last.tip) && /expires in 0\.8 days — re-mint it/.test(last.tip) && en.last.note === '3548 09');
+    ck('BROWSER: RED control — the first verdict on the same row is the bad sign «Sign in» (a login that has ended), and its pool can serve nobody', signOf(en.old, 'signin')?.text === 'Sign in' && signOf(en.old, 'signin').tone === 'bad' && /0\/1/.test(en.pool.line));
+    const host = await S.draw({ width: 520, accts: LIST.slice(0, 2), on: { A: { usable: true, how: 'oat' }, B: { usable: true, how: 'oat' } } });
+    ck('BROWSER: with another machine chosen the same accounts run there on the token: no sign, the token once', ['A', 'B'].every((k) => host[k] && host[k].signs.length === 0 && once(host[k], 'by its long-lived token')));
+    await S.page('now', { lang: 'zh' }); const zh = await S.draw({ width: 520, accts: LIST });
+    ck('BROWSER zh rows A / B: 「仅长期 token」 once at the head, nothing on the line, no 未登录', ['A', 'B'].every((k) => zh[k].signs.length === 0 && once(zh[k], '仅长期 token') && !/未登录|token/.test(zh[k].line) && !/未登录/.test(said(zh[k]))) && zh.A.chip.aria === '仅长期 token');
+    await S.page('twice'); const twice = await S.draw({ width: 520, accts: LIST }); ck('BROWSER r2: RED control — with the step-aside cut, the last day is said twice (a second sign)', twice.last.signs.length === 2 && !!signOf(twice.last, 'token'));
+    if (process.env.LOGIN_OAT_SHOTS) for (const lang of ['en', 'zh']) { await S.page('now', { lang }); await S.draw({ width: 520, accts: LIST }); fs.writeFileSync(path.join(process.env.LOGIN_OAT_SHOTS, `rows-${lang}.png`), Buffer.from(await S.shot(), 'base64')); }
+  });
 }
-// §11 THE TOKEN IN THE FOLDER IS A NOUN (lane oat-chip-words, 2026-10-15, owner: "哪有人在这种提示的地方写这么长的废话的，
-// 就写长期token不就行了？"). A member whose long-lived token was written into its credential folder drew the chip
-// 「长期 token 已写入此账号目录（CLI 2.1.296 已验）」 — three lines in a 260 px sidebar. The chip is now the noun
-// 「长期 token」 / "Long-lived token" / 「長期トークン」 (a HELD file's too); the sentence leads its hover. Real
-// manage-agents.js + style.css in headless Chrome: the desk sidebar (260 px − padding, and its 200 px minimum) and a
-// 360 px phone (the sidebar is the whole screen there). RED control = this file with the base sentence back on the chip.
-console.log('— §11 the token-in-folder chip is one noun (desk + phone)');
-{
-  const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
-  if (!CHROME) console.log('  SKIP: no chrome binary on this machine (the chip legs need headless chrome)');
-  else {
-    const { spawn } = await import('node:child_process');
-    const esbuild = require(path.join(REPO, 'node_modules/esbuild'));
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-loat11-'));
-    const stubBV = { name: 'stub-bv', setup(b) { b.onResolve({ filter: /build-version\.js$/ }, () => ({ path: 'bv', namespace: 'stub' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: "export const BUILD_VERSION = 'test';", loader: 'js' })); } };
-    const bundle = (opts, out) => esbuild.build({ ...opts, bundle: true, format: 'iife', globalName: 'MA', platform: 'browser', target: 'es2022', outfile: path.join(dir, out), logLevel: 'silent', loader: { '.css': 'text' }, plugins: [stubBV] });
-    await bundle({ entryPoints: [path.join(REPO, 'src/lib/manage-agents.js')] }, 'ma.js');
-    const maSrc = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8');
-    const CUT = [": t('Long-lived token');\n",
-      ": held ? t('this CLI version is not measured: running sessions continue, no new ones are placed here')\n        : t('long-lived token written to this account’s folder (CLI {cli} verified)', { cli });\n"];
-    // lane oat-chip-icon: a token in the folder, verified, not in its last day, not held is QUIET — the chip's clock alone, the
-    // noun its screen-reader name; a HELD file keeps the noun. CUT_QUIET = that return, cut (the base and the WORDS controls)
-    const CUT_QUIET = maSrc.split('\n').find((l) => l.startsWith('      if (quiet) return ') && l.includes('acct-login-quiet')) || '@none@';
-    const maBase = maSrc.replace(CUT[0], CUT[1]).replace(CUT_QUIET + '\n', '');
-    ck('the noun control cut the chip word out of manage-agents.js (the base sentence back on the chip)', maSrc.split(CUT[0]).length === 2 && !maBase.includes(CUT[0]));
-    ck('the icon control cut the in-folder quiet return out of manage-agents.js (the noun back on the chip)', CUT_QUIET !== '@none@' && maSrc.split(CUT_QUIET).length === 2);
-    await bundle({ stdin: { contents: maBase, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'manage-agents.js', loader: 'js' } }, 'ma-base.js');
-    await bundle({ stdin: { contents: maSrc.replace(CUT_QUIET + '\n', ''), resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'manage-agents.js', loader: 'js' } }, 'ma-words.js');
-    fs.copyFileSync(path.join(REPO, 'public/style.css'), path.join(dir, 'style.css'));
-    const D = 86400e3, NOWB = Date.now();
-    const ls = { state: 'oat-only', login: 'logged-out', msLeft: 300 * D, refreshExpiresAt: NOWB - 9 * H, oatValidUntil: NOWB + 300 * D, oatFile: true };
-    const ROWS = JSON.stringify([
-      ['W', { id: 'sub-000000000137', name: 'Account M', type: 'subscription', oat: true, oatDaysLeft: 300, loggedIn: false, oatFile: { state: 'written', cli: '2.1.296' }, loginState: ls }, 'account-m@example.com'],
-      ['Hd', { id: 'sub-000000000115', name: 'Account K', type: 'subscription', oat: true, oatDaysLeft: 300, loggedIn: false, oatFile: { state: 'held', reason: 'cli-unmeasured', cli: '2.1.301' }, loginState: ls }, 'account-k@example.com'],
-      // row B-f892: the newest sign-in in the row's folder is not known to be its own, or is another account's: the pool's own words are the row's line
-      ...['unproven', 'elsewhere'].map((leaving, i) => [leaving, { id: 'sub-00000000014' + i, name: 'Account ' + 'NP'[i], type: 'subscription', loggedIn: true, loginState: { state: 'ok', msLeft: 20 * D, refreshExpiresAt: NOWB + 20 * D }, leaving }, `account-${'np'[i]}@example.com`])]);
-    // composed like the roster row (keyLines): ident from subIdentHtml, the extras from acctExtrasHtml (same as §10)
-    const rowsJs = "const ROWS = " + ROWS + ";\nfor (const id of ['desk', 'min', 'phone']) document.getElementById(id).innerHTML = ROWS.map(([k, a, email]) => { const chip = MA.loginExpiryChipHtml(a), oat = MA.oatTagHtml(a);\n"
-      + "  return '<div class=\"acct-key-row\" data-k=\"' + k + '\"><span class=\"acct-type-icon\"></span><span class=\"acct-key-main\"><span class=\"acct-key-line\"><span class=\"acct-key-name\">' + a.name + '</span><span class=\"acct-key-tail\">' + MA.subIdentHtml(a, { email })"
-      + " + '</span></span>' + MA.acctExtrasHtml({ login: chip, oat, oatWarn: false }) + '</span><span class=\"acct-key-actions\"><button class=\"acct-icon\"></button></span></div>'; }).join('');\n";
-    const page = (lang, js) => '<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="./style.css"></head>\n'
-      + "<body style=\"margin:12px\"><script>localStorage.setItem('vibespace.lang','" + lang + "');<" + "/script>"
-      + '<div id="desk" class="acct-list" style="width:236px"></div><div id="min" class="acct-list" style="width:176px"></div><div id="phone" class="acct-list" style="width:calc(100vw - 24px)"></div>'
-      + '<script src="./' + js + '"></script><script>\n' + rowsJs + '<' + '/script></body></html>';
-    for (const lang of ['en', 'zh', 'ja']) fs.writeFileSync(path.join(dir, lang + '.html'), page(lang, 'ma.js'));
-    fs.writeFileSync(path.join(dir, 'base-en.html'), page('en', 'ma-base.js'));
-    fs.writeFileSync(path.join(dir, 'words-en.html'), page('en', 'ma-words.js'));
-    const CDP_PORT = await freePort();
-    const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=' + CDP_PORT, '--no-first-run', '--disable-gpu', '--window-size=900,700', '--user-data-dir=' + path.join(dir, 'chrome'), 'about:blank'], { stdio: 'ignore', env: CHROME_ENV });
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    try {
-      const WS = require(path.join(REPO, 'node_modules/ws'));
-      const race = (pr, ms, what) => Promise.race([pr, new Promise((_, rej) => { const t = setTimeout(() => rej(new Error(what + ' timed out')), ms); if (t.unref) t.unref(); })]);
-      let target = null;
-      target = await waitPageTarget(CDP_PORT, { polls: 60, everyMs: 200 }); // B-fcae: the one waiter (a miss always waits)
-      if (!target) throw new Error('chrome never came up');
-      const sock = new WS(target.webSocketDebuggerUrl);
-      await race(new Promise((res, rej) => { sock.on('open', res); sock.on('error', rej); }), 15000, 'devtools socket');
-      let sq = 0; const pend = new Map();
-      sock.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } });
-      const cdp = (method, params = {}) => race(new Promise((res, rej) => { const id = ++sq; pend.set(id, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))); sock.send(JSON.stringify({ id, method, params })); }), 30000, 'CDP ' + method);
-      const ev = async (e) => { const rr = await cdp('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); if (rr.exceptionDetails) throw new Error(rr.exceptionDetails.exception?.description || 'threw'); return rr.result.value; };
-      await cdp('Page.enable'); await cdp('Runtime.enable');
-      await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
-      // per list: each row's chip words, hover, LINES (distinct tops of its TEXT nodes — the svg's own rect is not a line),
-      // and whether it overflows its box or the row
-      const look = async (lang, phone) => {
-        if (phone) await cdp('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 2, mobile: true });
-        else await cdp('Emulation.clearDeviceMetricsOverride');
-        await cdp('Page.navigate', { url: 'file://' + path.join(dir, lang + '.html') }); await sleep(900);
-        return ev(`(() => { const lines = (el) => { const tops = new Set(), w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n;
-            while ((n = w.nextNode())) { if (!n.textContent.trim()) continue; const r = document.createRange(); r.selectNodeContents(n); for (const b of r.getClientRects()) if (b.width > 0) tops.add(Math.round(b.top)); } return tops.size; };
-          const out = {}; for (const id of ${phone ? "['phone']" : "['desk', 'min']"}) { const list = document.getElementById(id);
-            out[id] = { width: Math.round(list.getBoundingClientRect().width), rows: Object.fromEntries([...list.querySelectorAll('.acct-key-row')].map((row) => { const c = row.querySelector('.acct-login-chip'), cr = c.getBoundingClientRect(), rr = row.getBoundingClientRect();
-              const sv = c.querySelector('svg');
-              return [row.dataset.k, { chip: c.textContent.trim(), title: c.title, lines: lines(c), fits: c.scrollWidth <= c.clientWidth + 1 && cr.right <= rr.right + 0.5, relogin: c.dataset.relogin,
-                aria: c.getAttribute('aria-label'), role: c.getAttribute('role') + '/' + c.getAttribute('tabindex'), w: cr.width, svgW: sv ? sv.getBoundingClientRect().width : 0 }]; })) }; }
-          return out; })()`);
-      };
-      const NOUN = { en: 'Long-lived token', zh: '长期 token', ja: '長期トークン' };
-      const LEAD = { en: ['Written to this account’s folder; CLI 2.1.296 verified.', 'Written to this account’s folder, but Claude Code 2.1.301 is not in this VibeSpace’s records yet'], zh: ['已写入此账号目录；CLI 2.1.296 已验。', '已写入这个账号的文件夹，但 Claude Code 2.1.301 还不在这个 VibeSpace 的记录里'], ja: ['このアカウントのフォルダーに書き込み済み；CLI 2.1.296 で検証済み。', 'このアカウントのフォルダに書き込み済みですが、Claude Code 2.1.301 はまだこの VibeSpace の記録にありません'] }; // lane cli-self-measure: never «unmeasured»
-      // a QUIET token (W: in the folder, verified) is the clock alone — the noun its screen-reader name, its box the icon + its
-      // padding, so the note behind it has the line; a HELD file (Hd) keeps the noun on one line
-      const REFUSED = { unproven: { en: 'newest sign-in could not be matched to the account — sign in again', zh: '最近一次登录无法对应到这个账号——请重新登录', ja: '直近のログインがこのアカウントのものか確認できません——もう一度ログインしてください' },
-        elsewhere: { en: 'signed in to another account a moment ago — if this stays, sign in again', zh: '刚刚登录成了另一个账号——如果一直这样，请重新登录', ja: '少し前に別のアカウントでログインされました——このままの場合は、もう一度ログインしてください' } };
-      const refusedOk = (lang, rows) => ['unproven', 'elsewhere'].every((how, i) => { const c = rows[how]; return !!c && c.chip === REFUSED[how][lang] && c.fits && c.relogin === 'sub-00000000014' + i && c.role === 'button/0' && c.svgW === 10; });
-      const quietOk = (lang, c) => c.chip === '' && c.aria === NOUN[lang] && c.svgW > 0 && c.w <= c.svgW + 7 && c.role === 'button/0' && c.fits;
-      const nounOk = (lang, r) => quietOk(lang, r.W) && r.Hd.chip === NOUN[lang] && r.Hd.lines === 1 && r.Hd.fits;
-      for (const lang of ['en', 'zh', 'ja']) {
-        const desk = await look(lang, false), phone = await look(lang, true);
-        for (const [where, l] of [['desk sidebar', desk.desk], ['200 px sidebar', desk.min], ['phone', phone.phone]]) {
-          console.log('    ' + lang + ' ' + where + ' (' + l.width + ' px): [' + l.rows.W.chip + '] ' + l.rows.W.lines + ' line · [' + l.rows.Hd.chip + '] ' + l.rows.Hd.lines + ' line');
-          ck('BROWSER ' + lang + ' ' + where + ' (' + l.width + ' px): a quiet token\'s chip is its clock alone («' + NOUN[lang] + '» its name, ' + l.rows.W.w.toFixed(1) + ' px for a ' + l.rows.W.svgW.toFixed(1) + ' px icon); a HELD file\'s says only 「' + NOUN[lang] + '」, ONE line, inside its row', verdictOf(nounOk(lang, l.rows)));
-          ck('BROWSER ' + lang + ' ' + where + ' (' + l.width + ' px): a row whose newest sign-in is refused says why, whole and inside its row (' + l.rows.unproven.lines + ' and ' + l.rows.elsewhere.lines + ' lines), and the line is the press that signs in again (B-f892)', verdictOf(refusedOk(lang, l.rows)));
-        }
-        const W = desk.desk.rows.W, Hd = desk.desk.rows.Hd;
-        ck('BROWSER ' + lang + ': the hover leads with the facts the chip used to say (「' + LEAD[lang][0] + '」) and keeps the rest; the re-login door stays',
-          gateOf(W.title.startsWith(LEAD[lang][0])) && W.title.length > LEAD[lang][0].length + 20 && W.relogin === 'sub-000000000137');
-        ck('BROWSER ' + lang + ': a HELD file\'s hover names the hub\'s CLI as not in the records yet (lane cli-self-measure: never «unmeasured», never "verified")', gateOf(Hd.title.startsWith(LEAD[lang][1])) && !Hd.title.includes('2.1.296') && Hd.relogin === 'sub-000000000115');
-      }
-      const base = await look('base-en', false);
-      console.log('    base desk: [' + base.desk.rows.W.chip + '] ' + base.desk.rows.W.lines + ' lines');
-      ck('BROWSER: RED control — the base sentence on the chip fails the same check at the desk sidebar (' + base.desk.rows.W.lines + ' lines)',
-        !nounOk('en', base.desk.rows) && base.desk.rows.W.chip === 'long-lived token written to this account’s folder (CLI 2.1.296 verified)' && base.desk.rows.W.lines > 1);
-      const words = await look('words-en', false);
-      ck('BROWSER: RED control — with the quiet return cut, the in-folder chip says «Long-lived token» on the line again (the icon check fails)', !quietOk('en', words.desk.rows.W) && words.desk.rows.W.chip === 'Long-lived token');
-      // LOGIN_OAT_SHOTS=<dir>, or the kit's --shots (VS_UI_SHOTS_DIR), writes oat-folder-<lang>-desk.png / oat-folder-<lang>-phone.png (lang base-en = the control's words)
-      const shotsDir = process.env.LOGIN_OAT_SHOTS || process.env.VS_UI_SHOTS_DIR;
-      if (shotsDir) {
-        for (const [lang, phone] of [['en', false], ['zh', false], ['ja', false], ['base-en', false], ['en', true], ['zh', true], ['ja', true]]) {
-          await look(lang, phone);
-          const r = await ev(`(() => { const b = document.getElementById('${phone ? 'phone' : 'desk'}').getBoundingClientRect(); return { x: Math.floor(b.x) - 4, y: Math.floor(b.y) - 4, width: Math.ceil(b.width) + 8, height: Math.ceil(b.height) + 8 }; })()`);
-          const shot = await cdp('Page.captureScreenshot', { format: 'png', clip: { ...r, scale: phone ? 1 : 2 } });
-          fs.writeFileSync(path.join(shotsDir, 'oat-folder-' + lang + '-' + (phone ? 'phone' : 'desk') + '.png'), Buffer.from(shot.data, 'base64'));
-        }
-      }
-      sock.close();
-    } catch (e) { ck('BROWSER §11 ran: ' + e.message, false); }
-    finally { try { chrome.kill('SIGKILL'); } catch { } }
+// §11 A TOKEN THAT WAS WRITTEN INTO THE ACCOUNT'S FOLDER (lane oat-chip-words, 2026-10-15, owner: "哪有人在这种提示的地方写这么长的废话的，就写长期token不就行了？"). Verified, it asks nothing of the person: no sign, its
+// days at the head of the «…». HELD (this Claude Code is not cleared for it yet) it is one sign whose tooltip says what holds it. RED control = the same file with the quiet verdict cut. The side panel at 236 and 176 px, a phone at 360.
+console.log('— §11 a token in the account\'s folder, and a sign-in that is refused (desk + phone)');
+await onStage('§11', { loud: { ma: cutOnce(MA_SRC, "      const quiet = !near && !held;\n", "      const quiet = false;\n", 'the in-folder quiet verdict') } }, async (S) => {
+  const D = 86400e3, N = Date.now(), ls = { state: 'oat-only', login: 'logged-out', msLeft: 300 * D, refreshExpiresAt: N - 9 * H, oatValidUntil: N + 300 * D, oatFile: true };
+  const accts = [{ id: 'W', name: 'Account M', oat: true, oatDaysLeft: 300, loggedIn: false, oatFile: { state: 'written', cli: '2.1.296' }, loginState: ls, email: 'account-m@example.com' }, { id: 'Hd', name: 'Account K', oat: true, oatDaysLeft: 300, loggedIn: false, oatFile: { state: 'held', reason: 'cli-unmeasured', cli: '2.1.301' }, loginState: ls, email: 'account-k@example.com' },
+    // row B-f892: the newest sign-in in the row's folder is not known to be its own, or is another account's: the pool's own words are the row's
+    ...['unproven', 'elsewhere'].map((leaving, i) => ({ id: leaving, name: 'Account ' + 'NP'[i], loggedIn: true, loginState: { state: 'ok', msLeft: 20 * D, refreshExpiresAt: N + 20 * D }, leaving, email: `account-${'np'[i]}@example.com` }))];
+  const NOUN = { en: 'Long-lived token', zh: '长期 token', ja: '長期トークン' }, LEAD = { en: ['Written to this account’s folder; CLI 2.1.296 verified', 'Written to this account’s folder, but Claude Code 2.1.301 is not in this VibeSpace’s records yet'], zh: ['已写入此账号目录；CLI 2.1.296 已验', '已写入这个账号的文件夹，但 Claude Code 2.1.301 还不在'], ja: ['このアカウントのフォルダ', 'このアカウントのフォルダに書き込み済みですが、Claude Code 2.1.301 はまだ'] };
+  const fits = (r, f) => { const x = signOf(r, f); return !!x && x.lines <= 1 && x.inRow && x.hit; };
+  for (const lang of ['en', 'zh', 'ja']) for (const [where, width, o] of [['the side panel', 236, {}], ['the narrowest side panel', 176, {}], ['a phone', 336, { width: 360, height: 760, mobile: true }]]) {
+    await S.page('now', { lang, ...o }); const r = await S.draw({ accts, width }), hd = signOf(r.Hd, 'signin');
+    if (where === 'the side panel') console.log(`    ${lang}: W ${JSON.stringify(r.W.head)} · Hd «${hd && hd.tip.slice(0, 130)}» · unproven «${(signOf(r.unproven, 'signin') || {}).tip}»`);
+    ck(`BROWSER ${lang}, ${where} (${width} px): a verified token is no sign at all, its days said at the head of the «…»; its quiet words keep the facts`, r.W.signs.length === 0 && r.W.head.some((x) => x.includes('300')) && !!r.W.chip && r.W.chip.quiet && r.W.chip.title.startsWith(LEAD[lang][0]));
+    ck(`BROWSER ${lang}, ${where}: a HELD one is one sign, whole in its row, its words 「${NOUN[lang]}」 first and what holds it behind (never «unmeasured», never «verified»)`, fits(r.Hd, 'signin') && hd.tip.startsWith(NOUN[lang] + ' · ' + LEAD[lang][1]) && !hd.tip.includes('2.1.296') && r.Hd.chip.relogin === 'Hd');
+    ck(`BROWSER ${lang}, ${where}: a row whose newest sign-in is refused is a sign that says why, whole, and its press signs in again (B-f892; the bad tone where it cannot be matched, the warning one where it may still settle by itself)`, [['unproven', 'bad'], ['elsewhere', 'warn']].every(([k, tone]) => fits(r[k], 'signin') && signOf(r[k], 'signin').tone === tone && signOf(r[k], 'signin').tip.length > 12 && r[k].head.some((x) => x === signOf(r[k], 'signin').tip)) && (await S.press(signOf(r.unproven, 'signin').at), (await S.ev('window.pressed')).join() === 'relogin:unproven'));
   }
-}
+  await S.page('loud'); const loud = await S.draw({ accts, width: 236 }); ck('BROWSER: RED control — with the quiet verdict cut, the verified token is a sign on the line again', loud.W.signs.length === 1);
+});
 console.log('— §12 the row says why its reading ages: never probed / the last probe failed (lane auto-cli-oat-unprobeable)');
+// The owner (2026-10-22): «为什么现在开始出现很多长时间没刷新过用量信息的账户 因为一直没用到过吗？» — six token-only rows read 35–48 h old and the row said only the age. An account that the probe cannot prove says so at the
+// head of its «…» (row B-6631: an old figure on the line is «≈64%» and nothing else) and in its quiet words; a probeable account whose last probe failed says why, until a reading newer than that failure lands.
+// RED CONTROL = the module with the note's helper cut back to nothing.
 {
-  // The owner (2026-10-22): «为什么现在开始出现很多长时间没刷新过用量信息的账户 因为一直没用到过吗？» — six oat-only rows read
-  // 35–48 h old and the row said only the age. Now: an account the probe cannot prove says so on its age chip's tooltip and
-  // on its 「仅长期 token」 chip's (the chip's ONE word stays — the owner's 2026-10-14 ruling); a probeable account whose last
-  // probe failed says why on the age chip's tooltip, until a reading newer than that failure lands. The age stays (a fact).
-  // Rows composed from the REAL helpers (loginExpiryChipHtml, acctProbeNote, _acctUsageHtml, _repaintRosterUsage) + the
-  // real style.css; RED CONTROL = manage-agents.js with the note helper cut back to nothing (the base's row).
-  const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
-  const maSrc = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8');
-  const keyAt = maSrc.indexOf('const keyLines = rosterAccts.map(a => {'), keyEnd = maSrc.indexOf('}).join(', keyAt);
-  const keySrc = keyAt > 0 && keyEnd > keyAt ? maSrc.slice(keyAt, keyEnd) : '';
-  ck('§12 WIRING: the claude row stamps the note on its usage cell and renders the cell with it; the poll\'s repaint hands the stamp back',
-    gateOf(keySrc.includes("const probeNote = !selectedHost && usageStamp && usageStamp.src === 'accounts' && usageStamp.key === a.id ? acctProbeNote(a) : null;")) && gateOf(keySrc.includes('${probeNoteAttrs(probeNote)}')) && gateOf(keySrc.includes('usageHtml(rowSnap.u, rowSnap.est, probeNote)'))
-    && gateOf(maSrc.includes('const html = this._acctUsageHtml(snap.u, snap.est, probeNoteOfCell(cell.dataset), snap.backend);')) && verdictOf(maSrc.includes('const usageHtml = (u, est, probeNote = null) => this._acctUsageHtml(u, est, probeNote);')));
-  if (!CHROME) console.log('  SKIP: no chrome binary on this machine (the §12 legs need headless chrome)');
-  else {
-    const { spawn } = await import('node:child_process');
-    const esbuild = require(path.join(REPO, 'node_modules/esbuild'));
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-loat12-'));
-    const stubBV = { name: 'stub-bv', setup(b) { b.onResolve({ filter: /build-version\.js$/ }, () => ({ path: 'bv', namespace: 'stub' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: "export const BUILD_VERSION = 'test';", loader: 'js' })); } };
-    const bundle = (opts, out) => esbuild.build({ ...opts, bundle: true, format: 'iife', globalName: 'MA', platform: 'browser', target: 'es2022', outfile: path.join(dir, out), logLevel: 'silent', loader: { '.css': 'text' }, plugins: [stubBV] });
-    await bundle({ entryPoints: [path.join(REPO, 'src/lib/manage-agents.js')] }, 'ma.js');
-    const CUT = ["export function acctProbeNote(a) {\n  if (!a || typeof a !== 'object') return null;", 'export function acctProbeNote(a) {\n  return null;'];
-    const maBase = maSrc.replace(CUT[0], CUT[1]);
-    ck('§12 the control cut the note helper back to nothing (the base row: the age alone)', maSrc.split(CUT[0]).length === 2 && !maBase.includes(CUT[0]));
-    await bundle({ stdin: { contents: maBase, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'manage-agents.js', loader: 'js' } }, 'ma-base.js');
-    fs.copyFileSync(path.join(REPO, 'public/style.css'), path.join(dir, 'style.css'));
-    function pageMain() { // runs IN the page
-      const H = 3600e3, D = 86400e3, NOW = Date.now();
-      class Host {} MA.installManageAgents(Host); const app = new Host();
-      const u = (ageMs) => ({ fetchedAt: NOW - ageMs, fiveHour: { utilization: 0.2, resetsAt: Math.round((NOW + 2 * H) / 1000) }, sevenDay: { utilization: 0.4, resetsAt: Math.round((NOW + 50 * H) / 1000) } });
-      const LS_OAT = { state: 'oat-only', login: 'expired', msLeft: 300 * D, refreshExpiresAt: NOW - 3 * D, oatValidUntil: NOW + 300 * D };
-      const LS_OK = { state: 'ok', msLeft: 20 * D, refreshExpiresAt: NOW + 20 * D };
-      const ROWS = [
-        ['O', { id: 'sub-00000000011f', name: 'Account I', type: 'subscription', oat: true, oatDaysLeft: 300, loggedIn: true, loginState: LS_OAT, oatCli: { cli: '2.1.308', measured: false }, probeEligibility: 'unprobeable:cli-unmeasured' }, u(35 * H)],
-        ['N', { id: 'sub-00000000011b', name: 'Account J', type: 'subscription', oat: true, oatDaysLeft: 300, loggedIn: true, loginState: LS_OAT, probeEligibility: 'unprobeable:oat-no-profile' }, u(40 * H)],
-        ['Q', { id: 'sub-000000000129', name: 'Account V', type: 'subscription', oat: true, oatDaysLeft: 300, loggedIn: true, loginState: { ...LS_OAT, login: 'none', oatFile: true }, oatFile: { state: 'written', cli: '2.1.306' }, oatCli: { cli: '2.1.306', measured: true }, probeEligibility: 'probeable' }, u(20 * 60e3)],
-        ['F', { id: 'sub-000000000111', name: 'Account K', type: 'subscription', loggedIn: true, loginState: LS_OK, probeEligibility: 'probeable', probe: { at: NOW - H, ok: false, why: 'exit 1: Not logged in · Please run /login' } }, u(3 * H)],
-        ['X', { id: 'sub-000000000139', name: 'Account D', type: 'subscription', loggedIn: true, loginState: LS_OK, probeEligibility: 'probeable', probe: { at: NOW - H, ok: false, why: 'exit 1: <img src=x onerror="window.__xss=1">' } }, u(3 * H)],
-        ['S', { id: 'sub-00000000012a', name: 'Account L', type: 'subscription', loggedIn: true, loginState: LS_OK, probeEligibility: 'probeable', probe: { at: NOW - 5 * H, ok: false, why: 'exit 1: older than the reading' } }, u(1 * H)],
-        ['K', { id: 'sub-000000000117', name: 'Account Y', type: 'subscription', loggedIn: true, loginState: LS_OK, probeEligibility: 'probeable' }, u(2 * H)],
-      ];
-      document.getElementById('rows').innerHTML = ROWS.map(([k, a, uu]) => '<div class="acct-key-row" data-k="' + k + '"><span class="acct-type-icon"></span><span class="acct-key-main"><span class="acct-key-line"><span class="acct-key-name">' + a.name + '</span>'
-        + '<span class="acct-key-tail">' + MA.subIdentHtml(a, { email: '' }) + '</span></span>' + MA.acctExtrasHtml({ login: MA.loginExpiryChipHtml(a), oat: MA.oatTagHtml(a), oatWarn: false }) + '</span>'
-        + '<span class="acct-usage-cell">' + app._acctUsageHtml(uu, null, MA.acctProbeNote ? MA.acctProbeNote(a) : null) + '</span><span class="acct-key-actions"><button class="acct-icon"></button></span></div>').join('');
-      // THE POLL'S REPAINT: a stamped cell (as the row template stamps it — probeNoteAttrs) repainted from the maps
-      const n = MA.acctProbeNote ? MA.acctProbeNote(ROWS[0][1]) : null;
-      const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-      document.getElementById('poll').innerHTML = '<div class="acct-key-row" data-k="P"><span class="acct-usage-cell" data-usage-src="accounts" data-usage-key="sub-00000000011f"' + (n ? ' data-probe-note="' + esc(n.text) + '" data-probe-at="0"' : '') + '></span></div>';
-      app._accountUsage = { 'sub-00000000011f': ROWS[0][2] }; app._usageEstimates = {};
-      window.repainted = app._repaintRosterUsage();
+  const PROBE_CUT = cutOnce(MA_SRC, "export function acctProbeNote(a) {\n  if (!a || typeof a !== 'object') return null;", 'export function acctProbeNote(a) {\n  return null;', 'the probe note\'s helper');
+  ck('§12 WIRING: the row stamps the note on its usage cell and draws the cell with it; the poll\'s repaint hands the stamp back',
+    gateOf(MA_SRC.includes("const probeNote = !selectedHost && usageStamp && usageStamp.src === 'accounts' && usageStamp.key === a.id ? acctProbeNote(a) : null;")) && gateOf(MA_SRC.includes('${probeNoteAttrs(probeNote)}')) && gateOf(MA_SRC.includes('usageHtml(rowSnap.u, rowSnap.est, probeNote)'))
+    && gateOf(MA_SRC.includes('const html = this._acctUsageHtml(snap.u, snap.est, probeNoteOfCell(cell.dataset), snap.backend);')) && verdictOf(MA_SRC.includes('const usageHtml = (u, est, probeNote = null) => this._acctUsageHtml(u, est, probeNote);')));
+  await onStage('§12', { mute: { ma: PROBE_CUT } }, async (S) => {
+    const D = 86400e3, N = Date.now(), u = (ageMs) => ({ fetchedAt: N - ageMs, fiveHour: { utilization: 0.2, resetsAt: Math.round((N + 2 * H) / 1000) }, sevenDay: { utilization: 0.4, resetsAt: Math.round((N + 50 * H) / 1000) } });
+    const LS_OAT = { state: 'oat-only', login: 'expired', msLeft: 300 * D, refreshExpiresAt: N - 3 * D, oatValidUntil: N + 300 * D }, LS_OK = { state: 'ok', msLeft: 20 * D, refreshExpiresAt: N + 20 * D }, T = (o) => ({ oat: true, oatDaysLeft: 300, loggedIn: true, loginState: LS_OAT, ...o }), P = (o) => ({ loggedIn: true, loginState: LS_OK, probeEligibility: 'probeable', ...o });
+    const accts = [T({ id: 'O', name: 'Account I', oatCli: { cli: '2.1.308', measured: false }, probeEligibility: 'unprobeable:cli-unmeasured' }), T({ id: 'N', name: 'Account J', probeEligibility: 'unprobeable:oat-no-profile' }), T({ id: 'Q', name: 'Account V', loginState: { ...LS_OAT, login: 'none', oatFile: true }, oatFile: { state: 'written', cli: '2.1.306' }, oatCli: { cli: '2.1.306', measured: true }, probeEligibility: 'probeable' }),
+      P({ id: 'F', name: 'Account K', probe: { at: N - H, ok: false, why: 'exit 1: Not logged in · Please run /login' } }), P({ id: 'X', name: 'Account D', probe: { at: N - H, ok: false, why: 'exit 1: <img src=x onerror="window.__xss=1">' } }), P({ id: 'S', name: 'Account L', probe: { at: N - 5 * H, ok: false, why: 'exit 1: older than the reading' } }), P({ id: 'K', name: 'Account Y' })];
+    const usage = { O: u(35 * H), N: u(40 * H), Q: u(20 * 60e3), F: u(3 * H), X: u(3 * H), S: u(1.5 * H), K: u(2 * H) };
+    const W = {
+      en: { never: 'Long-lived token only, and Claude Code 2.1.308 isn’t cleared for it on this machine yet: can’t be probed — refreshes when a session uses it', noProfile: 'Long-lived token only, without the profile scope: can’t be probed — refreshes when a session uses it', failed: 'Last probe failed: ' },
+      zh: { never: '只有长期 token，而 Claude Code 2.1.308 还没有在本机为它确认通过：无法探测——会话使用它时会刷新', noProfile: '仅长期 token（无 profile 权限）：无法主动探测，用到时才刷新', failed: '上次探测失败：' },
+      ja: { never: '長期トークンのみで、Claude Code 2.1.308 はまだこのマシンでその確認が通っていません：調べられません——セッションが使うときに更新されます', noProfile: '長期トークンのみ（profile 権限なし）：自動では確認できません。セッションで使われたときに更新されます', failed: '前回の確認に失敗しました：' },
+    };
+    const has = (r, w) => r.head.some((x) => x.includes(w)), read = (r) => r.head.length > 0;
+    for (const lang of ['en', 'zh', 'ja']) {
+      const w = W[lang]; await S.page('now', { lang }); const R = await S.draw({ accts, usage, width: 520 }); console.log(`    ${lang} O head ${JSON.stringify(R.O.head)}\n    ${lang} F head ${JSON.stringify(R.F.head)}`);
+      ck(`§12 BROWSER ${lang}: a token-only row's old figures say at the head of its «…» that it is not probed and why (Claude Code 2.1.308 not cleared on this machine yet), refreshed by use; its line has no sign for it`, has(R.O, w.never) && R.O.signs.length === 0 && !R.O.line.includes(w.never));
+      ck(`§12 BROWSER ${lang}: …its quiet words END with the same sentence (after the facts that lead them)`, R.O.chip.title.endsWith(' · ' + w.never) && R.O.chip.title.length > w.never.length + 30 && R.O.chip.relogin === 'O');
+      ck(`§12 BROWSER ${lang}: a probeable row whose last probe failed says why («${w.failed}<why>»)`, has(R.F, w.failed + 'exit 1: Not logged in · Please run /login'));
+      ck(`§12 BROWSER ${lang}: a markup-shaped why is TEXT (escHtml) — no element, no script ran`, has(R.X, w.failed + 'exit 1: <img src=x onerror="window.__xss=1">') && R.X.imgs === 0 && (await S.ev('window.__xss')) !== 1);
+      ck(`§12 BROWSER ${lang}: a failure OLDER than the reading is not said; a row with no failure says nothing new`, read(R.S) && !has(R.S, w.failed) && read(R.K) && !has(R.K, w.failed) && !has(R.K, w.never));
+      ck(`§12 BROWSER ${lang}: a token without the profile scope says THAT, in both places`, has(R.N, w.noProfile) && R.N.chip.title.endsWith(' · ' + w.noProfile));
+      ck(`§12 BROWSER ${lang}: THE ADDENDUM — a token-only row the probe CAN prove (profile, measured CLI, written in its folder) says nothing new`, read(R.Q) && !has(R.Q, w.noProfile) && !has(R.Q, w.never) && !/can’t be probed|无法主动探测|自動では確認できません/.test(R.Q.head.join(' ') + ' ' + (R.Q.chip || {}).title));
+      const again = await S.ev(`(async () => { app._accountUsage = ${JSON.stringify({ ...usage, O: { ...usage.O, fiveHour: { ...usage.O.fiveHour, utilization: 0.31 } } })}; const n = app._repaintRosterUsage(); app._drawPrograms(); return { n, rows: window.rows() }; })()`);
+      ck(`§12 BROWSER ${lang}: the poll's repaint (_repaintRosterUsage) keeps the note`, again.n >= 1 && has(again.rows.O, w.never) && /31%/.test(again.rows.O.line));
     }
-    const page = (lang, js) => '<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><link rel="stylesheet" href="./style.css"></head>\n'
-      + "<body style=\"margin:12px\"><script>localStorage.setItem('vibespace.lang','" + lang + "');<" + "/script>"
-      + '<div id="rows" class="acct-list" style="width:520px"></div><div id="poll" class="acct-list" style="width:520px"></div>'
-      + '<script src="./' + js + '"></script><script>\n(' + pageMain.toString() + ')();\n<' + '/script></body></html>';
-    for (const lang of ['en', 'zh', 'ja']) fs.writeFileSync(path.join(dir, lang + '.html'), page(lang, 'ma.js'));
-    fs.writeFileSync(path.join(dir, 'base-en.html'), page('en', 'ma-base.js'));
-    const CDP_PORT = await freePort();
-    const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=' + CDP_PORT, '--no-first-run', '--disable-gpu', '--window-size=900,700', '--user-data-dir=' + path.join(dir, 'chrome'), 'about:blank'], { stdio: 'ignore', env: CHROME_ENV });
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    try {
-      const WS = require(path.join(REPO, 'node_modules/ws'));
-      const race = (pr, ms, what) => Promise.race([pr, new Promise((_, rej) => { const t = setTimeout(() => rej(new Error(what + ' timed out')), ms); if (t.unref) t.unref(); })]);
-      let target = null;
-      target = await waitPageTarget(CDP_PORT, { polls: 60, everyMs: 200 }); // B-fcae: the one waiter (a miss always waits)
-      if (!target) throw new Error('chrome never came up');
-      const sock = new WS(target.webSocketDebuggerUrl);
-      await race(new Promise((res, rej) => { sock.on('open', res); sock.on('error', rej); }), 15000, 'devtools socket');
-      let sq = 0; const pend = new Map();
-      sock.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } });
-      const cdp = (method, params = {}) => race(new Promise((res, rej) => { const id = ++sq; pend.set(id, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))); sock.send(JSON.stringify({ id, method, params })); }), 30000, 'CDP ' + method);
-      const ev = async (e) => { const rr = await cdp('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); if (rr.exceptionDetails) throw new Error(rr.exceptionDetails.exception?.description || 'threw'); return rr.result.value; };
-      await cdp('Page.enable'); await cdp('Runtime.enable');
-      await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
-      const look = async (lang) => {
-        await cdp('Page.navigate', { url: 'file://' + path.join(dir, lang + '.html') }); await sleep(900);
-        return ev(`(() => { const out = {}; for (const row of document.querySelectorAll('.acct-key-row')) { const age = row.querySelector('.acct-usage-age'), chip = row.querySelector('.acct-login-chip');
-            out[row.dataset.k] = { age: age ? age.textContent.trim() : null, ageTitle: age ? age.title : null, chip: chip ? chip.textContent.trim() : null, chipAria: chip ? chip.getAttribute('aria-label') : null, chipTitle: chip ? chip.title : null, relogin: chip ? chip.dataset.relogin : null, imgs: row.querySelectorAll('img').length, text: row.textContent }; }
-          return { rows: out, xss: window.__xss === 1, repainted: window.repainted }; })()`);
-      };
-      const W = {
-        // `age`: the row's 2100 minutes as a MARK — the same letters in every language (hotfix 2.369.401, the owner's «不如还是继续用
-        // h/d»: .399's «35小时» / «35時間» went back to «35h»); its tooltip `ago` is a SENTENCE and keeps the interface's words
-        en: { age: '35h', never: 'Long-lived token only, and Claude Code 2.1.308 isn’t cleared for it on this machine yet: can’t be probed — refreshes when a session uses it', noProfile: 'Long-lived token only, without the profile scope: can’t be probed — refreshes when a session uses it', failed: 'Last probe failed: ', chip: 'long-lived token only', ago: 'Last refreshed 2100 min ago' },
-        zh: { age: '35h', never: '只有长期 token，而 Claude Code 2.1.308 还没有在本机为它确认通过：无法探测——会话使用它时会刷新', noProfile: '仅长期 token（无 profile 权限）：无法主动探测，用到时才刷新', failed: '上次探测失败：', chip: '仅长期 token', ago: '2100 分钟前刷新' },
-        ja: { age: '35h', never: '長期トークンのみで、Claude Code 2.1.308 はまだこのマシンでその確認が通っていません：調べられません——セッションが使うときに更新されます', noProfile: '長期トークンのみ（profile 権限なし）：自動では確認できません。セッションで使われたときに更新されます', failed: '前回の確認に失敗しました：', chip: '長期トークンのみ', ago: '2100 分前に更新' },
-      };
-      const base = await look('base-en');
-      for (const lang of ['en', 'zh', 'ja']) {
-        const { rows: R, xss, repainted } = await look(lang), w = W[lang];
-        console.log('    ' + lang + ' O age [' + R.O.age + '] «' + R.O.ageTitle + '» · chip «' + R.O.chipTitle.slice(0, 80) + '…»\n    ' + lang + ' F age «' + R.F.ageTitle + '»');
-        ck('§12 BROWSER ' + lang + ': an oat-only row keeps its age («' + R.O.age + '» — the base\'s «' + base.rows.O.age + '»: a mark, the same letters in every language) and its age chip\'s tooltip says it is not probed and why (Claude Code 2.1.308 not cleared on this machine yet), refreshed by use',
-          base.rows.O.age === W.en.age && R.O.age === w.age && gateOf(R.O.ageTitle.startsWith(w.ago)) && verdictOf(R.O.ageTitle.endsWith(w.never)));
-        ck('§12 BROWSER ' + lang + ': …its quiet chip (lane oat-chip-icon: the clock alone, 「仅长期 token」 its screen-reader name) — its tooltip ENDS with the same sentence (after the facts that lead it), the 登录 door stays (no new control)',
-          R.O.chip === '' && R.O.chipAria === w.chip && gateOf(R.O.chipTitle.endsWith(' · ' + w.never)) && R.O.chipTitle.length > w.never.length + 30 && R.O.relogin === 'sub-00000000011f' && !R.O.text.includes(w.never));
-        ck('§12 BROWSER ' + lang + ': a probeable row whose last probe failed says why on its age chip («' + w.failed + '<why>»)', gateOf(R.F.ageTitle.endsWith(w.failed + 'exit 1: Not logged in · Please run /login')) && !R.F.chip);
-        ck('§12 BROWSER ' + lang + ': a markup-shaped why is TEXT in the tooltip (escHtml) — no element, no script ran', gateOf(R.X.ageTitle.endsWith(w.failed + 'exit 1: <img src=x onerror="window.__xss=1">')) && R.X.imgs === 0 && !xss);
-        ck('§12 BROWSER ' + lang + ': a failure OLDER than the reading is not said; a row with no failure says nothing new', !R.S.ageTitle.includes(w.failed) && !R.K.ageTitle.includes(w.failed) && !R.K.ageTitle.includes(w.never));
-        ck('§12 BROWSER ' + lang + ': the poll\'s repaint (_repaintRosterUsage) keeps the stamped note on the age chip', repainted === 1 && gateOf(R.P) && verdictOf(R.P.ageTitle.endsWith(w.never)));
-        ck('§12 BROWSER ' + lang + ': a profile-less token says THAT on both tooltips (the fact that failed, named)', gateOf(R.N.ageTitle.endsWith(w.noProfile)) && gateOf(R.N.chipTitle.endsWith(' · ' + w.noProfile)) && R.N.chip === '' && R.N.chipAria === w.chip);
-        ck('§12 BROWSER ' + lang + ': THE ADDENDUM — an oat-only row the probe CAN prove (profile, measured CLI, written in its folder) says nothing new: no note on its age chip, its chip\'s hover as before',
-          !R.Q.ageTitle.includes(w.noProfile) && !R.Q.ageTitle.includes(w.never) && !/can’t be probed|无法主动探测|自動では確認できません/.test(R.Q.ageTitle + ' ' + (R.Q.chipTitle || '')) && R.Q.ageTitle !== '');
-      }
-      console.log('    base O age «' + base.rows.O.ageTitle + '» · F «' + base.rows.F.ageTitle + '»');
-      ck('§12 BROWSER: RED control — the base row says only the age: no «never probed» on the age chip or the chip, no «last probe failed»',
-        gateOf(base.rows.O.ageTitle.startsWith(W.en.ago)) && !base.rows.O.ageTitle.includes(W.en.never) && !base.rows.O.chipTitle.includes(W.en.never) && !base.rows.F.ageTitle.includes(W.en.failed) && gateOf(base.rows.P.ageTitle.startsWith(W.en.ago)) && !base.rows.P.ageTitle.includes(W.en.never));
-      sock.close();
-    } catch (e) { ck('BROWSER §12 ran: ' + e.message, false); }
-    finally { try { chrome.kill('SIGKILL'); } catch { } }
-  }
+    await S.page('mute'); const base = await S.draw({ accts, usage, width: 520 });
+    ck('§12 BROWSER: RED control — without the helper neither the head nor the quiet words say it, nor «last probe failed»', read(base.O) && !has(base.O, W.en.never) && !base.O.chip.title.includes(W.en.never) && !has(base.F, W.en.failed));
+  });
 }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

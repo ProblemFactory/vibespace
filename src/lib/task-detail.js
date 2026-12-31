@@ -8,7 +8,7 @@ import { blurCommits, afterPointerUp, left } from './blur-commit.js'; // a box s
 import { isTeam } from './team-model.js'; // PURE (row B-5418)
 import { isRootRow } from '../task-membership.js'; // PURE: B-06de — a machine's whole disk is never a discover row (one linear test)
 import { overlayLastRuns } from './mounts-live.js'; // B-06de: a fresh machines list keeps the pushed last runs
-import { openMachinesTab } from './agent-update-door.js'; // B-06de: Manage agents › Machines (its tab key's one writer)
+import { openMachinesTab } from './agent-update-door.js'; // B-06de: the machines, in Remote
 import { pathField } from './path-field.js'; // lane path-field's component — the Context table's path cells, the export file
 import { personChange, personPut, fillHeld, holdFill, PROSE } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
 import { boundLine, cutWords } from './too-long.js'; // r19123: words past their bound are not sent, said under their box

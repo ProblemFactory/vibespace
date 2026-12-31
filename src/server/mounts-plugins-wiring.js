@@ -1290,7 +1290,7 @@ app.post(['/api/device/dial-pair', '/api/agentd/dial-pair'], async (req, res) =>
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
 // ③ the DEVICE's own record of its dials (the `dial-status` agentd op — THREE-TOUCH, capability-gated: an old
-//    daemon is never asked). Human-triggered (the Machines card's "Dial history…"), never on render.
+//    daemon is never asked). Human-triggered (the machine's row in Remote, "Dial history…"), never on render.
 app.get('/api/hosts/:id/dial-status', async (req, res) => {
   let h;
   try { h = hosts.get(req.params.id); } catch (e) { return e && e.code === 'hosts-unread' ? res.status(503).json({ error: `the machine's dial history: ${e.message}`, code: e.code }) : res.status(404).json({ error: 'no such machine', code: 'not-found' }); }   // the B-f276 remainder (H19): unknown, never «no such machine»

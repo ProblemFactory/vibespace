@@ -261,7 +261,8 @@ console.log('② the owners cover the hub — every file the hub can load in exa
   // fence's PURE address verdict into src/address-verdict.js so a PURE table may require it — the fence's own half, holding no state
   // and belonging to nobody, not a new helper's road; 17 since. A later helper raises it only with its own named line.
   // 18 since the hand loops unit (主开发 r7700): the short-read law's ONE counted reader (src/read-exact.js), shared by every owner, holds no state.
-  const HELPERS_MAX = 18;
+  // 19 since row B-6631: the days of one zone (src/zone-days.js), PURE, asked by the usage ledger and by whoever cuts a day; its maps keep Intl formatters, no fact.
+  const HELPERS_MAX = 19;
   ok(OWNERS.map((o) => o.id).join() === ORDER && OWNERS.every((o) => by[o.id] > 0) && !dead.length && !strayHelpers.length && HELPERS.length && HELPERS.length <= HELPERS_MAX && HELPERS.every((h) => h.why && fs.existsSync(path.join(REPO, h.path))),
     `the seven owners in their order, each takes files; no rule matches nothing; the helpers' list is short (${HELPERS.length}), each a real hub-side file with its why`, { by, dead, strayHelpers });
   ok(gateOf(OWNERS.length) && OWNERS.reduce((s, o) => s + by[o.id], 0) + SPLIT.length + HELPERS.length === hubSide.length, 'the owners\' counts, the split files and the helpers add up to the files the hub loads', { by, split: SPLIT.length, helpers: HELPERS.length });

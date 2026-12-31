@@ -1,7 +1,6 @@
 {
  "why": "THE SUITES OWN KNOBS (B-ba47, test-architecture §113): every name a test-* / dbg-* file reads from the environment in its own code that is neither a row of src/home-verdict.js ENV_ROWS / ENV_NOT nor set first in that file — derived by scripts/hub-home-census.mjs envCensus and held equal to it both ways. A re-homed suite carries none of them (to carry one, name it under VS_); the line names any that was set.",
  "knobs": [
-  "ACCT_ROWS_SHOTS",
   "AGENT_LOCK_REDS",
   "AGENT_TOOLS_LANDING_REDS",
   "AK_FONT",
@@ -103,7 +102,6 @@
   "K3_PNG_DIR",
   "KEEP_BADGE",
   "KEEP_TMP",
-  "LAPSED_CHIP_SHOTS",
   "LARK_MENTIONS_SEEDS",
   "LCC_SHOTS",
   "LGD_SHOTS_DIR",

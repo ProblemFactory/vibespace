@@ -25,6 +25,8 @@ import { fileURLToPath } from 'node:url';
 import { clientSources, checkLabelSites, stackingRules, railPanels } from './ui-fit-census.mjs';
 import { linesGrew } from './lib/fit-ladder.mjs';
 import { cssRules, selectorList, lastCompound } from './lib/css-rules.mjs';
+import { createRequire } from 'node:module';
+import { installPageDom } from './lib/page-dom.mjs';
 
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => fs.readFileSync(path.join(repo, p), 'utf8');
@@ -39,7 +41,7 @@ const RAIL = read('src/lib/sidebar-rail.js'), PLUG = read('src/lib/plugins-ui.js
 const LEDGER = {
   plugins: { how: 'railRow', pin: () => /const row = railRow\(\{ className: 'plugin-row'/.test(PLUG) },
   jobs: { how: 'railRow + btn-bar', pin: () => /railRow\(\{ row: l1, lead: dot, main: \[name, st\]/.test(JOBS) && /bar\.className = 'jobs-rail-bar btn-bar'/.test(JOBS) && /bar\.className = 'jobs-toolbar btn-bar'/.test(JOBS) },
-  agents: { how: 'btn-bar (heads, tabs, status rows by selector)', pin: () => (AGENTS.match(/head\.className = 'acct-roster-head btn-bar';/g) || []).length === 3 && /tabs\.className = 'agents-tabs btn-bar'/.test(AGENTS) && /head\.className = 'agents-overview-head btn-bar'/.test(AGENTS) },
+  agents: { how: 'the programs\' cards: one line a row, two, or folded, by the width of the card itself (container rules: test-account-folds, and drawn at each width in test-account-lines-chrome)', pin: () => /const card = programCard\(body, b\.key\)/.test(AGENTS) && ['789.98px', '319.98px'].every((w) => STYLE.includes(`@container prog (max-width: ${w}) {`)) && /\.rail-panel\.agents-dialog-body > \.agents-tabs:has\(\.prog-marks\[hidden\]\) \{ flex-wrap: wrap; \}/.test(STYLE) },
   ports: { how: 'reason: a row is a mono port, its process and icon buttons — no worded control; drawn whole at 200', pin: () => /_renderPortsPanel\(c\)/.test(RAIL) },
   channels: { how: 'reason: its rows are the channels list (ellipsized names, a count) — no worded control in a row; drawn whole at 200', pin: () => /renderChannelsPanel\(this\.app, c\)/.test(RAIL) },
   system: { how: 'reason: charts and stat lines; its process rows are icon buttons — drawn at 200', pin: () => /_renderSystemPanel\(c\)/.test(RAIL) },
@@ -60,8 +62,8 @@ check('② …a control keeps its whole width and never cuts its words (text-ove
 check('② the rail row\'s main keeps its parts apart: a wrapping flex with a gap (a job\'s name and its state never run together — the reader\'s must-fix «dev-serverdown»), a block part on its own line',
   has('.rail-row > .rail-row-main', 'display: flex', 'flex-wrap: wrap', 'column-gap: 0.5em') && has('.rail-row > .rail-row-main > div', 'flex: 1 1 100%'));
 check('② CONTROL: the shape the reader caught (the main a plain block — 419127b57) is red', !(() => { const r = cssRules('.rail-row > .rail-row-main { flex: 1 1 9em; min-width: 0; }').find((x) => x.sel === '.rail-row > .rail-row-main'); return !!r && /display: flex/.test(r.body) && /column-gap/.test(r.body); })());
-check('② the button bar: words take 12 em, buttons wrap WHOLE to the next line — and the Agents panel\'s status rows wear it by selector',
-  has('.btn-bar, .rail-panel .agent-actions', 'flex-wrap: wrap') && has('.btn-bar > .btn-bar-text', 'flex: 1 1 12em') && has('.btn-bar > :is(button, .btn-bar-group), .rail-panel .agent-actions > button', 'flex: 0 0 auto', 'white-space: nowrap'));
+check('② the button bar: words take 12 em, buttons wrap WHOLE to the next line',
+  has('.btn-bar', 'flex-wrap: wrap') && has('.btn-bar > .btn-bar-text', 'flex: 1 1 12em') && has('.btn-bar > :is(button, .btn-bar-group)', 'flex: 0 0 auto', 'white-space: nowrap'));
 const offRows = (src) => /const menuRows = rest\.flatMap\(\(c\) => \(c\.tagName === 'BUTTON' \? \[c\] : \[\.\.\.c\.querySelectorAll\('button'\)\]\)\);/.test(src) && /const rows = menuRows;/.test(src) && /rows\.map\(\(c\) => \(c\.disabled \? \{ label: labelOf\(c\), off: c\.title \|\| t\('not available'\) \} : \{ label: labelOf\(c\), title: c\.title \|\| '', action: \(\) => c\.click\(\) \}\)\)/.test(src) && !/showToast|disabled: false/.test(src);
 check('② the «⋯» of a rail row lists a folded GROUP as its buttons; a control that cannot act is an OFF row that says why ON the row (ui-controls\' rule, 2.369.402) — never a toast, never a silent nothing', offRows(ROW));
 check('② CONTROL: the toast form (a live row whose press toasts its tip, dd3b18e0a\'s) is refused', !offRows(ROW.replace(/rows\.map\(\(c\) => \(c\.disabled \? [^\n]*\)\)\);/, "rows.map((c) => ({ label: labelOf(c), title: c.title || '', disabled: false, action: () => { if (c.disabled) showToast(c.title); else c.click(); } })));")));
@@ -123,15 +125,16 @@ const doorsNamed = (srcs) => { const found = lockDoors(srcs); return { found, un
   const planted = doorsNamed({ ...SRC, 'src/lib/zz-new-door.js': "const p = principalPicker({ items, multi: true, locked });\n" });
   check('② CONTROL: a new door passing locked rows with no fit suite named is caught', planted.unnamed.includes('src/lib/zz-new-door.js'), planted); }
 check('② railRow folds more than ROW_INLINE_MAX controls into ONE «⋯» (the PURE rowActionsFold) whose rows are their own words',
-  /import \{ rowActionsFold, ROW_INLINE_MAX \} from '\.\/row-fold-model\.js'/.test(ROW) && /rowActionsFold\(/.test(ROW) && /showContextMenu\(/.test(ROW) && /max = ROW_INLINE_MAX/.test(ROW));
+  /import \{ rowActionsFold, ROW_INLINE_MAX \} from '\.\/row-fold-model\.js'/.test(ROW) && /rowActionsFold\(/.test(ROW) && /showContextMenu\(/.test(ROW) && /max = ROW_INLINE_MAX/.test(ROW));   // stale-pins: kept — asked of the side panel's rows (src/lib/rail-row.js)
 // the census: the classes rail renderers give a BUTTON, and the rules that would cut its words
-const RAIL_FILES = { 'src/lib/plugins-ui.js': PLUG, 'src/lib/jobs-panel.js': JOBS, 'src/lib/manage-agents.js': AGENTS, 'src/lib/sidebar-rail.js': RAIL, 'src/lib/rail-row.js': ROW };
+const RAIL_FILES = { 'src/lib/plugins-ui.js': PLUG, 'src/lib/jobs-panel.js': JOBS, 'src/lib/manage-agents.js': AGENTS, 'src/lib/program-cards.js': read('src/lib/program-cards.js'), 'src/lib/sidebar-rail.js': RAIL, 'src/lib/rail-row.js': ROW };
 const buttonClasses = (files) => {
   const out = new Set(); const add = (c) => String(c || '').split(/\s+/).forEach((x) => /^[a-z][\w-]+$/.test(x) && out.add(x));
   for (const s of Object.values(files)) {
     for (const m of s.matchAll(/(\w+)\s*=\s*document\.createElement\('button'\)/g)) add((new RegExp(`\\b${m[1]}\\.className\\s*=\\s*'([^']*)'`).exec(s.slice(m.index, m.index + 400)) || [])[1]);
     for (const m of s.matchAll(/\bmk\(\s*'button'\s*,\s*'([^']*)'/g)) add(m[1]);
     for (const m of s.matchAll(/<button[^>]*class="([^"$]*)/g)) add(m[1]);
+    for (const m of s.matchAll(/iconButton\(\{[^\n]*?\bcls: '([^']*)'/g)) add(m[1]);   // (row B-6631: the ONE maker of an icon that is pressed)
   }
   for (const x of ['primary', 'danger']) out.delete(x);   // state classes, not controls of their own
   return out;
@@ -256,12 +259,13 @@ for (const [f, re] of [['src/lib/vault-paste-box.js', /mk\('label', 'ut-login-al
 check('⑥ the webhook pick row (#1): its «why» sits under the words in the row\'s grid, never in the box\'s column', has('.chan-wh-why', 'grid-column: 2') && !/flex-basis: 100%/.test(rule('.chan-wh-why').body));
 
 // ⑦ test-ui-fit-chrome's FIRST CLAIM (e4404e6d1) — each a pin, each with the shape it caught refused
-const footOk = (src) => /foot\.className = 'btn-bar agents-foot';/.test(src) && /note\.className = 'agents-note btn-bar-text';/.test(src) && !/foot\.style\.cssText = 'display:flex;justify-content:space-between/.test(src);
-check('⑦ the Agents panel\'s footer is a BUTTON BAR: the note takes its 12 em, «Re-check» keeps its words and wraps whole (it was squeezed to 48 px, one glyph a line)', footOk(AGENTS));
-check('⑦ CONTROL: the inline flex footer (e4404e6d1\'s) is refused', !footOk(AGENTS.replace("foot.className = 'btn-bar agents-foot';", "foot.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:10px;';")));
-const namesTipped = (src) => (src.match(/<span class="acct-key-name" title="\$\{escHtml\(a\.name\)\}">/g) || []).length === 4 && !/<span class="acct-key-name">\$\{escHtml\(a\.name\)\}<\/span>/.test(src);
-check('⑦ an account\'s name cut to one line carries its WHOLE name as its tip (all four roster rows: Claude, Codex, an isolated-home account, a member-bound pool — B-4373 unit C)', namesTipped(AGENTS));
-check('⑦ CONTROL: a name without its tip is refused', !namesTipped(AGENTS.replace('<span class="acct-key-name" title="${escHtml(a.name)}">', '<span class="acct-key-name">')));
+// (row B-6631: the page has no foot any more: what it said is a machine's line with its press, at the head)
+const awayOk = (src) => /const said = \(w, cls = ''\) => \{ const el = document\.createElement\('div'\); el\.className = 'ob-backend usage-warn' \+ cls; el\.textContent = w; body\.appendChild\(el\); \};/.test(src) && /if \(st\.error \|\| st\.away\) \{ said\([^\n]*body\.lastChild\.append\(iconButton\(\{ icon: UI_ICONS\.refresh, tip: t\('Re-check'\)/.test(src);
+check('⑦ a machine that does not answer is a line of words, wrapped whole, with the press that asks again behind them (it was a foot whose button was squeezed to 48 px, one glyph a line)', awayOk(AGENTS) && !/agents-foot/.test(AGENTS));
+check('⑦ CONTROL: the line without its press is refused', !awayOk(AGENTS.replace("body.lastChild.append(iconButton({ icon: UI_ICONS.refresh, tip: t('Re-check')", "void (iconButton({ icon: UI_ICONS.refresh, tip: t('Re-check')")));
+const CARDS = read('src/lib/program-cards.js'), namesTipped = (src) => /<span class="acct-key-name" title="\$\{escHtml\(tip \|\| name\)\}">\$\{nameHtml\(name\)\}<\/span>/.test(src);
+check('⑦ an account\'s name cut to one line carries its WHOLE name as its tip: every roster row is of the one template', namesTipped(CARDS) && !/class="acct-key-name"/.test(AGENTS));
+check('⑦ CONTROL: a name without its tip is refused', !namesTipped(CARDS.replace(' title="${escHtml(tip || name)}">', '>')));
 check('⑦ the System panel in the rail: a row\'s figure takes its own line under the name and wraps whole (it was cut to «已用 8…» at the 200 px floor)', has('.rail-panel .sys-mem-row > .sys-mem-sub', 'grid-column: 1 / -1', 'white-space: normal', 'text-overflow: clip') && has('.rail-panel .sys-mem-row', 'grid-template-columns: minmax(0, 1fr) auto'));
 check('⑦ the System panel in the rail: a row\'s NAME wraps whole too (it was «usage ledger cold col…» past the 200 px floor, an ellipsis with no tip)', has('.rail-panel .sys-mem-row > .sys-mem-name', 'white-space: normal', 'overflow: visible', 'text-overflow: clip'));
 check('⑦ the Jobs panel: a crontab or unit line never runs past the column (it ran past the 200 px floor)', has('.jobs-esc-line', 'overflow-wrap: anywhere'));
@@ -272,27 +276,23 @@ check('⑦ CONTROL: the line drawn as one text (332d8a6c2\'s) is refused', !escJ
 const LADDER_SRC = read('scripts/lib/fit-ladder.mjs');
 check('⑦ the column facts: an ellipsis inside its OWN box whose tip holds the whole words is a preview, not a cut — one without the tip still is', /const tipped = cs\(el\)\.textOverflow === 'ellipsis' && el\.getBoundingClientRect\(\)\.right <= pr\.right \+ 1 && \[el, el\.parentElement, el\.parentElement\?\.parentElement\]\.some/.test(LADDER_SRC) && /if \(!tipped && Math\.max\(/.test(LADDER_SRC));
 
-// ⑧ A ROW's QUESTION AND ITS PRESSES — read off the source: which functions draw a press, and what each row template puts into the cut line
-{ const REL = read('src/lib/relogin-ask.js'), PRESS = /<button|role="button"/;
-  // the functions of the two files that draw a press, directly or through another of them (a body = up to the next one at the margin)
-  const bodies = (src) => new Map([...src.matchAll(/^(?:export )?(?:const (\w+) = |(?:async )?function (\w+)\()/gm)].map((m, k, all) => [m[1] || m[2], src.slice(m.index, all[k + 1] ? all[k + 1].index : src.length)]));
-  const makersOf = (agents) => { const b = new Map([...bodies(agents), ...bodies(REL)].filter(([n]) => n !== 'installManageAgents')), out = new Set([...b].filter(([, t]) => PRESS.test(t)).map(([n]) => n)); for (let grew = true; grew;) { grew = false; for (const [n, t] of b) if (!out.has(n) && [...out].some((m) => new RegExp(`\\b${m}\\(`).test(t.slice(t.indexOf('(') + 1)))) { out.add(n); grew = true; } } return out; };
-  // the markup of each name's line: from its opening tag to the </span> that ends it
-  const linesOf = (src) => [...src.matchAll(/<span class="acct-key-line">/g)].map((m) => { let d = 0, at = m.index; for (const x of src.slice(m.index).matchAll(/<span\b|<\/span>/g)) { d += x[0] === '</span>' ? -1 : 1; at = m.index + x.index + 7; if (!d) break; } return { text: src.slice(m.index, at), before: src.slice(Math.max(0, m.index - 14000), m.index) }; });
-  // THE ONE EXCEPTION: the reset credit's «Use…» has a slot of its own beside the name, a line of its own in a narrow list, whole at every width (test-signin-again-chrome §7)
-  const OWN_SLOT = new Set(['resetTag', 'resetSlot']);
-  const found = (agents) => { const makers = makersOf(agents), bad = [];
-    for (const { text, before } of linesOf(agents)) { if (PRESS.test(text)) bad.push('a press written into the line');
-      for (const m of new Set([...text.matchAll(/\b([a-zA-Z]\w*)\b/g)].map((x) => x[1]))) { if (OWN_SLOT.has(m)) continue; if (makers.has(m)) { bad.push(m + ' in the line'); continue; }
-        const defs = [...before.matchAll(new RegExp(`(?:const|let) ${m} = ([\\s\\S]*?);\\n`, 'g'))], def = defs.length ? defs[defs.length - 1][1] : ''; for (const n of makers) if (new RegExp(`\\b${n}\\(`).test(def)) bad.push(`${n} by «${m}»`); } }
-    return bad; };
-  const makers = makersOf(AGENTS), lines = linesOf(AGENTS), now = found(AGENTS);
-  check(`⑧ the name's lines of the account rows (${lines.length}) hold no press and no question: each stands under the row (${[...makers].filter((x) => /Html$/.test(x)).length} functions that draw one)`, lines.length >= 7 && ['reloginAskHtml', 'reloginDoneHtml', 'fallbackRowHtml', 'loginExpiryChipHtml', 'markTryHtml', 'oatTagHtml'].every((x) => makers.has(x)) && now.length === 0, now);
+// ⑧ A ROW's QUESTION AND ITS PRESSES — the row as it is drawn, and what each call of the one template puts where
+{ const acorn = createRequire(import.meta.url)('acorn'), dom = installPageDom(), PC = await import('../src/lib/program-cards.js'), RA = await import('../src/lib/relogin-ask.js');
+  const asks = RA.reloginAskHtml({ id: 'a', reloginAsk: { at: 1, was: { address: 'a@example.invalid' }, now: { address: 'b@example.invalid' } } }), drawn = (html) => { const list = dom.el(`<div class="acct-list">${html}</div>`), row = list.firstElementChild, q = row.querySelector('.acct-asks'); return !!q && q.parentElement === row && !!q.previousElementSibling && q.previousElementSibling.matches('.acct-key-actions') && q.querySelectorAll('button').length === 2 && !row.querySelector('.acct-key-name button') && row.querySelector('.acct-words').hasAttribute('hidden'); };
+  const html = PC.rowHtml({ id: 'a', icon: '', name: 'A', words: '<button>x</button>', asks });
+  check('⑧ a question stands under its row, a child of the row itself behind its two buttons, with both presses; the name holds no press, and the words behind the signs are drawn nowhere', drawn(html));
+  check('⑧ CONTROL: a question in the name\'s line is refused', !drawn(PC.rowHtml({ id: 'a', icon: '', name: 'A', after: asks })));
+  dom.restore();
+  // what draws words with a press goes into `asks` (a line of its own) or `words` (behind a sign, whose press opens them), in every call of the template
+  const PRESSED = ['reloginAskHtml', 'reloginDoneHtml', 'fallbackRowHtml', 'loginExpiryChipHtml', 'markTryHtml', 'oatTagHtml', 'resetChipHtml', 'windowUnknownHtml', 'heldFiveHourHtml'], OWN = new Set(['words', 'asks']);
+  const found = (src) => { const bad = [], calls = [], walk = (n, up) => { if (!n || typeof n !== 'object') return; if (Array.isArray(n)) { for (const x of n) walk(x, up); return; } if (typeof n.type !== 'string') return; if (n.type === 'CallExpression' && n.callee.type === 'Identifier' && ['rowHtml', 'poolRowHtml'].includes(n.callee.name)) calls.push(n); for (const k in n) if (k !== 'type') walk(n[k], n); }; walk(acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'module' }));
+    for (const c of calls) for (const p of (c.arguments.find((x) => x.type === 'ObjectExpression') || { properties: [] }).properties) { const text = src.slice(p.start, p.end), name = p.key && p.key.name; for (const m of PRESSED) if (new RegExp(`\\b${m}\\(`).test(text) && !OWN.has(name)) bad.push(`${m} in ${name}`); } return { calls: calls.length, bad }; };
+  const now = found(AGENTS); check(`⑧ in each of the ${now.calls} calls of the template what draws words with a press stands in the question's line or behind a sign`, now.calls >= 7 && now.bad.length === 0 && PRESSED.every((x) => AGENTS.includes(x + '(')), now);
   const once = (s, a, b) => { if (s.split(a).length !== 2) throw new Error('⑧ the control\'s anchor: ' + a.slice(0, 80)); return s.replace(a, b); };
-  const was = { 'the question in the row\'s tail (the release)': once(AGENTS, "  if (a && a.reloginAsk && local) return escHtml(", "  if (a && a.reloginAsk && local) return reloginAskHtml(a) + escHtml("), 'the pool\'s «Move them back» beside its name (the release)': once(AGENTS, '${creditsTag}${resetTag ?', "${creditsTag}${isPool ? fallbackRowHtml(a, t, escHtml) : ''}${resetTag ?") };
-  for (const [k, src] of Object.entries(was)) check(`⑧ CONTROL: ${k} is red by name`, found(src).length > 0, found(src));
+  const was = { 'the question behind the name (the release)': once(AGENTS, 'asks: reloginAskHtml(a) + reloginDoneHtml(a), cell:', "after: reloginAskHtml(a), asks: reloginDoneHtml(a), cell:") };
+  for (const [k, src] of Object.entries(was)) check(`⑧ CONTROL: ${k} is red by name`, found(src).bad.length > 0, found(src));
   const css = (sel) => (RULES.find((r) => r.sel === sel) || { body: '' }).body.replace(/\s+/g, ' ');
-  check('⑧ the block takes the row\'s whole width and wraps, its presses break inside themselves', /flex: 1 0 100%/.test(css('.acct-row-ask')) && /grid-column: 1 \/ -1/.test(css('.acct-row-ask')) && /white-space: normal/.test(css('.acct-row-ask')) && !/overflow: hidden|ellipsis/.test(css('.acct-row-ask')) && /white-space: normal/.test(css('.acct-row-ask .agent-btn.acct-row-press')) && /max-width: 100%/.test(css('.acct-row-ask .agent-btn.acct-row-press')) && /flex-wrap: wrap/.test(css('.acct-row-presses'))); }
+  check('⑧ the block takes the row\'s whole width and wraps, its presses break inside themselves', /grid-column: 2 \/ -1/.test(css('.acct-asks, .acct-answered')) && /flex-wrap: wrap/.test(css('.acct-relogin-ask, .acct-answers')) && /flex-wrap: wrap/.test(css('.acct-sides')) && /overflow-wrap: anywhere/.test(css('.acct-sides')) && /white-space: normal/.test(css('.acct-asks .btn-create')) && /max-width: 100%/.test(css('.acct-asks .btn-create')) && !RULES.some((r) => selectorList(r.sel).some((x) => !/:has\(/.test(lastCompound(x)) && /\.acct-asks|\.acct-answers|\.acct-sides/.test(lastCompound(x))) && /text-overflow|overflow: hidden|line-clamp|display: none/.test(r.body))); }
 
 console.log(`\n${fail ? `${fail} FAILED` : 'ALL PASS'} (${pass}${fail ? ' passed, ' + fail + ' failed' : ''})`);
 process.exit(fail ? 1 : 0);

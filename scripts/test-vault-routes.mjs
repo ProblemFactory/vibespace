@@ -981,7 +981,7 @@ console.log('⑮ (lane vault-standing-request r11, MINOR 2) THE «谁可以用�
     { file: 'src/server/migrations.js', at: "g.set('vault-use', raw.resource,", n: 1, stamp: null, why: 'EXCEPTION — the boot migration reshapes each row to per-scope members IN PLACE, beneath the one writer (the same meaning, the same marks; at boot, before any page)' },
   ];
   const ONE_MEMBER = ['addMember', 'revoke', 'revokeWindow', 'pruneWindows', 'drop'];   // never judged: each moves the stamp
-  const WRITE_RE = /\b(setRow|saveRow|rawSetRow|restoreRow|carryWildcards)\(|\.carry\(|\/api\/vault\/use-grants['"`]|\.(set|remove)\((U\.DOOR|['"]vault-use['"])/;   // + a grants-store write of the door anywhere but the one writer itself
+  const WRITE_RE = /\b(setRow|saveRow|rawSetRow|restoreRow|carryWildcards)\(|(?<!\breloginKnown)\.carry\(|\/api\/vault\/use-grants['"`]|\.(set|remove)\((U\.DOOR|['"]vault-use['"])/;   // + a grants-store write of the door anywhere but the one writer itself (reloginKnown.carry, src/accounts.js: what a person answered about a new sign-in, no grant and nothing of the vault)
   const wrFiles = (() => { const out = []; const walk = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const r = `${d}/${e.name}`; if (e.isDirectory()) walk(r); else if (e.isFile()) out.push(r); } }; walk('src'); walk('data/bin'); return out.concat(['server.js']).sort(); })();
   // r1563 (B-7e49 slice 1, lane bl-tests-e): THE TREE ONCE A RUN — the census and its two RED controls read every file of
   // wrFiles through this suite's own memo (each read it from disk again); a control still plants its ONE file over it

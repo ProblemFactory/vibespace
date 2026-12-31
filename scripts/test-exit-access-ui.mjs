@@ -30,7 +30,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { bootWorld, CHROME, sleep, rectCensusJs, REPO, labelRowCensusJs, LABEL_FIX_REVERT, swapStyleJs, machineRowCensusJs, ROW_FIX_REVERT, buildPatchedBundle, sceneWords } from './pairing-ui-harness.mjs';
+import { bootWorld, CHROME, sleep, rectCensusJs, REPO, labelRowCensusJs, LABEL_FIX_REVERT, swapStyleJs, machineRowCensusJs, rowByAgents, ROW_FIX_REVERT, buildPatchedBundle, sceneWords } from './pairing-ui-harness.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { parse as acornParse } from 'acorn';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -305,20 +305,24 @@ try {
   await P2.cdp('Page.bringToFront'); // lane dialog-yield: P back behind P2, as the suite ran before the census
   await sleep(300);
   await P.cdp('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 1, mobile: true });
+  // (the page stands behind P2: a page that nobody sees is told of its new width once it is in front, and the change itself shuts the side panel)
+  await P.cdp('Page.bringToFront'); await P.waitFor(`app.isMobile && app.sidebar._mobileMode`, 6000);
   await sleep(300);
-  // open it on the phone the way the Machines card's button does (the same component)
-  await P.evalJs(`(() => { localStorage.setItem('vibespace.agentsTab', 'machines'); app._showAgentsDialog({ forceModal: true }); return true; })()`);
-  ok(verdictOf(await P.waitFor(`!!document.querySelector('.agents-mach-acc[data-host=${JSON.stringify(HOST)}] .agents-mach-who')`, 10000)), 'the Machines card has 谁能使用它…');
-  await P.evalJs(`document.querySelector('.agents-mach-acc[data-host=${JSON.stringify(HOST)}] .agents-mach-who').click(); true`);
+  // on the phone by the road of Manage agents (row B-6631): that machine chosen, its «…», its page in Remote, the row's own door
+  const way = await rowByAgents(P, HOST);
+  ok(way === '' && verdictOf(await P.waitFor(`!!${exitIcon} && !document.getElementById('agents-dialog-overlay')`, 6000)), 'Manage agents leads to the machine\'s row in Remote, where the line that says who may use it is the door; the page has made room for it', way);
+  ok(verdictOf(await P.realClick(exitIcon)), 'a tap on that line');
   await P.waitFor(`!!document.querySelector('${sec('run')}')`, 8000);
   const r360 = await P.evalJs(rectCensusJs('#exit-access-dialog .dialog', '.exit-access-mode', 44));
   const pick360 = await P.evalJs(`[...document.querySelectorAll('${sec('run')} .pp-row')].filter((e) => e.offsetParent).map((e) => Math.round(e.getBoundingClientRect().height))`);
   const tier360 = await P.evalJs(`({ isMobile: !!app.isMobile, mobileLayout: !!app.wm._mobileLayout(), vw: innerWidth, exit: document.getElementById('exit-access-dialog')?.className || null, agents: document.getElementById('agents-dialog-overlay')?.className || null, forms: [...app.wm.windows.values()].filter((w) => w.type === 'form').length })`); // (the tier the forms were drawn on)
   ok(gateOf(r360.ok) && pick360.length > 0 && verdictOf(pick360.every((h) => h >= 40)), 'RECT CENSUS 360 px: radios ≥ 44 px, picker rows ≥ 40 px, no horizontal overflow', { r360, pick360, tier360 });
   ok(verdictOf((await P.evalJs(labelRowCensusJs('#exit-access-dialog'))).ok), 'N-radio: on the phone every radio sits beside its words (not centred above them)', await P.evalJs(labelRowCensusJs('#exit-access-dialog')));
-  await P.evalJs(`document.querySelector('#exit-access-dialog .dialog-close').click(); document.querySelector('#agents-dialog-overlay .dialog-close')?.click(); true`);
+  await P.evalJs(`document.querySelector('#exit-access-dialog .dialog-close').click(); true`);
   await P.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
-  await sleep(300);
+  // (wide again: the class has changed back and shut the side panel, as below at ⑩; the person opens Remote from its rail)
+  await P.waitFor(`app._vc === 'desktop'`, 5000); await sleep(300);
+  await P.realClick('#sidebar-rail .rail-item[data-rail="mounts"]'); await P.waitFor(`!!${exitIcon}?.getClientRects().length`, 5000);
   // lane hub-act-ask: the third list written from the dialog, drawn back from the server — then cleared (the legs below run
   // vibespace-exit, which never asks the Hub automation list, but the device's own upkeep would)
   console.log('⑤ (lane hub-act-ask) Hub 自动化: 每次都问我 ⇒ the PATCH carries it; the dialog draws it back');
@@ -601,13 +605,14 @@ try {
     const kept = await P.evalJs(`(() => { const rows = [...document.querySelectorAll('#exit-runs-dialog .exit-runs-row')]; const k = rows.find((r) => r._mark === 'kept'); return { kept: !!k, open: k && k.open, second: rows[0].querySelector('.exit-runs-verdict').textContent, stdout: (rows[0].querySelector('.exit-runs-pre') || {}).textContent || '', n: rows.length }; })()`);
     ok(gateOf(kept.kept) && kept.open === true && kept.second === '退出码 0' && verdictOf(/second-run/.test(kept.stdout)), 'the opened row is the SAME node and still open; the new row carries its stdout head', kept);
     await P.evalJs(`document.querySelector('#exit-runs-dialog .dialog-close')?.click(); document.querySelector('#exit-access-dialog .dialog-close')?.click(); true`);
-    // the Machines card's 命令… opens the same list
-    await P.evalJs(`(() => { localStorage.setItem('vibespace.agentsTab', 'machines'); app._showAgentsDialog({ forceModal: true }); return true; })()`);
-    ok(verdictOf(await P.waitFor(`!!document.querySelector('.agents-mach-acc[data-host=${JSON.stringify(HOST)}] .agents-mach-runs')`, 10000)), 'the Machines card has 命令…');
-    ok(verdictOf(await P.evalJs(`/Linux/.test(document.querySelector('.agents-mach-acc[data-host=${JSON.stringify(HOST)}] .agents-mach-line2')?.textContent || '')`)), '…and its second line names the platform');
-    await P.evalJs(`document.querySelector('.agents-mach-acc[data-host=${JSON.stringify(HOST)}] .agents-mach-runs').click(); true`);
-    ok(verdictOf(await P.waitFor(`document.querySelectorAll('#exit-runs-dialog .exit-runs-row').length >= 3`, 8000)), '命令… opens the list from the Machines card too');
-    await P.evalJs(`document.querySelector('#exit-runs-dialog .dialog-close')?.click(); document.querySelector('#agents-dialog-overlay .dialog-close')?.click(); true`);
+    // the machine's own row in Remote opens the same list, and Manage agents leads there; its chip says which system it is
+    const way5 = await rowByAgents(P, HOST);
+    ok(way5 === '' && verdictOf(await P.evalJs(`/Linux/.test(${rowOf}?.querySelector('.mounts-dial-state')?.textContent || '')`)), 'Manage agents → the machine\'s row in Remote, which names the platform', way5);
+    ok(verdictOf(await P.evalJs(`/Linux/.test(document.querySelector('#agents-dialog-overlay .mach-pick[data-m=${JSON.stringify(HOST)}]')?.title || '')`)), '…and so does its chip on Manage agents');
+    await P.evalJs(`document.querySelector('#agents-dialog-overlay .dialog-close')?.click(); true`);
+    ok(verdictOf(await P.realClick(`(${rowOf}?.querySelector('.mounts-row-actions button[title^="在 exmac 上运行过的命令"]') || null)`)), 'a click on the row\'s list of commands');
+    ok(verdictOf(await P.waitFor(`document.querySelectorAll('#exit-runs-dialog .exit-runs-row').length >= 3`, 8000)), 'it opens the same list');
+    await P.evalJs(`document.querySelector('#exit-runs-dialog .dialog-close')?.click(); true`);
     // the CLI's `runs`: the conversation's OWN runs, the same heads
     const cliR = spawn(process.execPath, [path.join(REPO, 'data/bin/vibespace-exit'), 'runs', 'exmac'], { env: { ...process.env, VIBESPACE_API: api2 || W.BASE, VIBESPACE_SESSION_TOKEN: S[1].token } });
     const cliROut = []; cliR.stdout.on('data', (d) => cliROut.push(d)); cliR.stderr.on('data', (d) => cliROut.push(d));

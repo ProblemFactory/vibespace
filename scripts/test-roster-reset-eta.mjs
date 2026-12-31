@@ -239,7 +239,7 @@ const ROWS = (root) => `(() => {
     const age = row.querySelector('.acct-usage-age'), cluster = row.querySelector('.acct-usage'), mini = row.querySelector('.acct-usage-mini');
     return {
       id: row.dataset.id, name: row.querySelector('.acct-key-name')?.textContent || '',
-      rowH: R(row).height, clusterVisible: vis(cluster), clusterRight: vis(cluster) ? R(cluster).right : null,
+      rowH: R(row).height, noted: row.classList.contains('is-noted'), clusterVisible: vis(cluster), clusterRight: vis(cluster) ? R(cluster).right : null,
       miniVisible: vis(mini), miniText: mini ? mini.textContent : null, miniTitle: mini ? mini.title : null,
       next: (() => { const n = row.querySelector('.acct-usage-next'); return n ? { present: true, text: n.textContent.trim(), ms: n.dataset.nextMs ? Number(n.dataset.nextMs) : null, blocked: n.dataset.blocked === '1', title: n.title || '', visible: vis(n), minW: getComputedStyle(n).minWidth, right: R(n).right, hasIcon: !!n.querySelector('svg'), font: getComputedStyle(n).fontSize } : null; })(),
       soon: row.classList.contains('usage-acct-soon'), rowBg: getComputedStyle(row).backgroundColor,
@@ -293,13 +293,15 @@ try {
   check('the row-level tightest-bucket countdown line (.acct-reset-eta) is GONE from every row', verdictOf(rows.every((r) => !r.resetLine)));
   check('the data-age cell is one line again and keeps its fixed min-width (6.5ch ≈ 32px; the donut columns stay right-anchored)', verdictOf(usageRows.every((r) => r.ageLines === 1 && parseFloat(r.ageMinW) >= 20)), usageRows.map((r) => [r.ageLines, r.ageMinW]));
   check('a label-less column is exactly as tall as a labelled one (the min-height belt keeps rows aligned)', Math.abs(a.cols[0].colH - b.cols[0].colH) < 0.5 && Math.abs(a.cols[0].colH - c.cols[0].colH) < 0.5, [a.cols[0].colH, b.cols[0].colH, c.cols[0].colH]);
-  check(`row heights are equal across labelled and label-less rows (${usageRows.map((r) => r.rowH.toFixed(1)).join(' / ')})`, Math.max(...usageRows.map((r) => r.rowH)) - Math.min(...usageRows.map((r) => r.rowH)) < 0.5);
+  // (row B-6631, the owner, 2026-12-30: «这个备注没了»: a person's own note has a line of its own under the name. A row that carries one is higher by no more than that line, and every row without one is as high as it was)
+  const bare = usageRows.filter((r) => !r.noted), noted = usageRows.filter((r) => r.noted);
+  check(`row heights are equal across labelled and label-less rows (${bare.map((r) => r.rowH.toFixed(1)).join(' / ')}); one with a note is one small line higher (${noted.map((r) => r.rowH.toFixed(1)).join(' / ')})`, bare.length >= 6 && Math.max(...bare.map((r) => r.rowH)) - Math.min(...bare.map((r) => r.rowH)) < 0.5 && noted.length === 1 && noted[0].rowH > bare[0].rowH && noted[0].rowH <= bare[0].rowH + 14);
   check(`the row grew by at most the label's height: ≤ 45 px (donut 22 + gap 1 + label 10 + padding 8; got ${a.rowH.toFixed(1)})`, a.rowH <= 45);
   const edges = rows.filter((r) => r.clusterRight != null).map((r) => r.clusterRight);
   check(`2.245.2 invariant kept: every visible cluster's right edge is aligned ±1px (spread ${(Math.max(...edges) - Math.min(...edges)).toFixed(1)}px over ${edges.length} rows)`, edges.length >= 3 && Math.max(...edges) - Math.min(...edges) <= 1);
   check('donut mode: the narrow-width pill is hidden', verdictOf(rows.every((r) => !r.miniVisible)));
   // ── 2026-09-16 (owner: 排版非常歪) — three geometry pins over rows WITH and WITHOUT labels, short and 6-day tokens ──
-  const tops = usageRows.flatMap((r) => r.donutTops);
+  const tops = bare.flatMap((r) => r.donutTops);
   check(`every donut sits at the same y inside its row, labelled or not (spread ${(Math.max(...tops) - Math.min(...tops)).toFixed(1)}px over ${tops.length} donuts) — a label-less column carries a 10px slot`, Math.max(...tops) - Math.min(...tops) <= 1 && verdictOf(usageRows.every((r) => r.cols.every((x) => x.eta != null || x.slotH === 10))), usageRows.map((r) => [r.name, r.donutTops, r.cols.map((x) => x.slotH)]));
   const f = byId(rows, AF.id);
   check(`Member F (7d spent, resets in 6 d 14 h): the widest token the roster prints ("${f.next.text}")`, gateOf(/^6d1[34]h\d+m$/.test(f.next.text)) && f.next.blocked === true, f.next);

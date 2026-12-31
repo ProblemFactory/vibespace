@@ -537,7 +537,7 @@ for (const [mod, red] of [[null, false], ...(RByAccount.err ? [] : [[RByAccount,
   ok(typeof before.accountsAnswer === 'function' && !('sameAccount' in before.accountsAnswer({ accounts: W.am, identityGroups: memo })), 'RED: the list before (d) names nobody, the same memo handed', before.err || '');
   const AUR = fs.readFileSync(path.join(REPO, 'src/server/account-usage-routes.js'), 'utf8'), MAG = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8');
   ok(AUR.includes('accountsAnswer({ accounts, hosts, machine, identityGroups: engine.usageIdentityGroupsMemo ? engine.usageIdentityGroupsMemo() : null })') && !/accountsAnswer\([^\n]*usageIdentityGroupsCached/.test(AUR)
-    && /const sameIds = \(accts\.sameAccount && accts\.sameAccount\[a\.id\]\) \|\| \[\];/.test(MAG) && MAG.includes('prov: sameTag + provTag'),
+    && /const sameIds = \(accts\.sameAccount && accts\.sameAccount\[a\.id\]\) \|\| \[\];/.test(MAG) && MAG.includes("!heldNames && sameNames.length ? t('the same account as {names}: one usage for both', { names: sameNames.join(', ') }) : ''"),
     "10. the route hands the hub's memo (never a build on a request) and the roster's row draws the list's own field (never a comparison of the page's)");
   await W.close(); }
 

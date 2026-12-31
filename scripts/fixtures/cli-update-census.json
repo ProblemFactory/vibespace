@@ -53,6 +53,26 @@
    "sites": 1
   },
   {
+   "id": "account-lines-family",
+   "file": "src/lib/account-lines.js",
+   "keyedOn": "model",
+   "needsReleaseOnOrdinaryUpdate": false,
+   "road": "a limit that concerns one family of models is told from one that all models share by src/model-family.js: a limit of a family that file does not know yet counts as one that all models share (the line says the fuller of them, by its own name)",
+   "suite": "test-account-lines",
+   "match": "family-of",
+   "sites": 2
+  },
+  {
+   "id": "agents-rings-family",
+   "file": "src/lib/manage-agents.js",
+   "keyedOn": "model",
+   "needsReleaseOnOrdinaryUpdate": false,
+   "road": "which used-up limit of a row holds the whole account and which one model alone, by src/model-family.js: a limit of a family that file does not know yet counts as one that all models share (its ring is red, and its own name is said)",
+   "suite": "test-roster-live-usage",
+   "match": "family-of",
+   "sites": 2
+  },
+  {
    "id": "team-page-family",
    "file": "src/lib/team-model.js",
    "keyedOn": "model",

@@ -8,7 +8,7 @@ import { valueWord } from './value-words.js'; // lane ui-language: the board's s
 import { filterHas } from './terminal-says-view.js'; // row B-1c52: what a saved filter names
 import { busy, remarkOf } from './conv-now.js'; // row B-5418: what it does now, and what is said of it
 import { deleteAsker, deleteRefusedText } from './task-delete-words.js'; // row B-96a4: what a delete says
-import { openMachinesTab } from './agent-update-door.js'; // B-06de: Manage agents › Machines (its tab key's one writer)
+import { openMachinesTab } from './agent-update-door.js'; // B-06de: the machines, in Remote
 import { folderOf, insideFolder, membershipCwds, memberFolders, folderOnHost, onOtherMachine, isRootRow, leftOutOf, askedAs, liveIdOf, isMemberOf, startAnswer } from '../task-membership.js'; // PURE (lane open-task-binds): THE folder rule, the server's groupsForSession asks the same one
 import { applyTasksDelta, applyStatusDelta, frameStep, fetchVerdict, metaChanged, clears, listVerdict } from '../task-delta.js'; // PURE (lane task-group-fanout): a broadcast is a DELTA in the hub's order
 import { asListed, blocksOf, isMaking, isTeam } from './team-model.js'; // PURE (row B-5418): where a team stands in the list

@@ -43,7 +43,7 @@ const path = require('path');
 const SR = require('../store-read.js'); // the store-read law: a ledger that cannot be read is HELD, never read as «first run»
 const DA = require('../device-acts.js');
 
-const INBOX_KEY = 'machines'; // the tray's jump lands on Manage Agents → Machines (the card's 「活动…」 is one click away)
+const INBOX_KEY = 'machines'; // the tray's jump lands on the machines, in Remote (the card's 「活动…」 is one click away)
 const LEDGER_MAX = 500;
 const OPEN_CAP = LEDGER_MAX;   // B-a824 law 1: the hub's own alerts are bounded by their own domain — never by the list's twenty a key
 const RESOLVED_BY = 'system';   // B-a824 laws 2 + 4: a notice the hub settles itself (device-upgrade-watch's word for its own retracts)

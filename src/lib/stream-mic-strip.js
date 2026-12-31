@@ -16,7 +16,7 @@
 //     capture started (`view.setSound` — one op); a RESTORED window (a reload, a layout replay) never unmutes by itself: it says
 //     「点一下开声音」 until a press
 //   • its title says nothing is recorded or stored (and on a Mac: the same 「屏幕与系统录音」 permission as the picture); the
-//     Machines card says the consent per platform (createSoundCard)
+//     machine's window says the consent per platform (createSoundCard)
 import { t } from './i18n.js';
 import { fetchJson, showToast } from './utils.js';
 import { micStep, micAskCode, micRoadWords, micDefaultDoors, MIC_CONSTRAINTS } from '../mic-model.js';

@@ -308,6 +308,16 @@ export const machineRowCensusJs = (hostId) => `(() => {
   const panelX = p ? p.scrollWidth - p.clientWidth : 0;
   return { ok: nameShown && btnsInside && lines.length > 0 && lines.every((l) => !l.cut) && panelX <= 1, rowW: Math.round(rr.width), name: name.textContent, nameW: Math.round(nr.width), btns: btns.length, btnsInside, lines, panelX, icons };
 })()`;
+/** THE ROAD FROM «Manage agents» TO A MACHINE'S OWN ROW (row B-6631: what there is to do with a machine itself, and what is wrong with it, stands in Remote): the page with that machine chosen, its «…», «Its page in Remote…»
+ *  → '' once its row stands in view, or the step that was not there */
+export async function rowByAgents(P, hostId) {
+  await P.evalJs(`(() => { localStorage.setItem('vibespace.agentsTab', 'accounts'); localStorage.setItem('vibespace.agentsMachine', ${JSON.stringify(hostId)}); app._showAgentsDialog({ forceModal: true }); return true; })()`);
+  const dots = `[...document.querySelectorAll('#agents-dialog-overlay .mach-line .mach-more')].find((b) => b.offsetParent)`, line = `[...document.querySelectorAll('.context-menu.row-more-menu .context-menu-item')].find((x) => /Its page in Remote|「远程」里看它|リモート/.test(x.textContent))`;
+  if (!await P.waitFor(`!!(${dots})`, 12000)) return 'that machine has no «…» in the line of machines';
+  await sleep(300); if (!await P.realClick(`(${dots})`)) return 'its «…» could not be pressed';
+  if (!await P.waitFor(`!!(${line})`, 4000)) return 'the «…» has no way to Remote'; await P.realClick(`(${line})`);
+  return await P.waitFor(`(() => { const r = [...document.querySelectorAll('.mounts-row')].find((x) => x._hostId === ${JSON.stringify(hostId)}); const b = r && r.offsetParent && r.getBoundingClientRect(); return !!b && b.bottom > 0 && b.top < innerHeight; })()`, 8000) ? '' : 'its row does not stand in view';
+}
 /** The N-row fix and its pre-fix spelling — a control's patched copy of public/style.css reverts it. */
 export const ROW_FIX_REVERT = [
   ['.mounts-row-top.mounts-host-top { flex-wrap: wrap; row-gap: 2px; }\n', ''],

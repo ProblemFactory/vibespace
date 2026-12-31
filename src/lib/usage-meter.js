@@ -257,12 +257,13 @@ export function installUsageMeter(App, ctx = {}) {
   // the session's own app-server — and waits for that round trip: one toast naming the reading (or the
   // refusal / the timeout / the missing session), the popup + the roster repainted at once. The fixed
   // 2.5 s refresh is only the fallback for an answer that never comes.
-  async _refreshCodexQuota(btn) {
+  /** `key`: the account of a row that asks for itself (Manage agents' «…»); none: the one that the popup shows */
+  async _refreshCodexQuota(btn, { key: asked = null } = {}) {
     const live = (this.sidebar?._allSessions || []).find((s) => backendFeatureCaps(s.backend || 'claude').quotaRefresh === 'session-rpc' && s.status === 'live' && s.webuiId && !s.host);
     const cgl = this._usageCodexGlobal || {};
     let sel = this._usageAcctSelCodex || 'auto';
     if (sel === '__global_codex__' && cgl.accountId) sel = cgl.accountId;
-    const key = sel === 'auto' ? (this._accounts?.defaultCodexAccountId || '__global_codex__') : sel;
+    const key = asked || (sel === 'auto' ? (this._accounts?.defaultCodexAccountId || '__global_codex__') : sel);
     if (btn) btn.classList.add('spin');
     const fallback = setTimeout(() => this.refreshUsage?.(), 2500);
     const r = await fetchJson('/api/usage/codex-refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, sessionId: live ? live.webuiId : null }) });

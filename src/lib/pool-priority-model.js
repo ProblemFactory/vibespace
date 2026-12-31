@@ -264,16 +264,18 @@ export function pinAllConfirmWords(plan, t, { poolName = '', memberName = '' } =
   const parts = pinCountParts(p, t);
   if (!(pins > 0)) return { ask: false, text: [t(i18nKey('No conversation of “{pool}” to move to “{name}”.'), { pool: poolName, name: memberName }), ...parts].join(' ') };
   const money = pinPaysWords(p.pays, t, memberName);   // FIRST: what it may cost is said before the counts
-  return { ask: true, title: t(i18nKey('Pin every conversation of “{pool}” to “{name}”?'), { pool: poolName, name: memberName }), message: [money, ...parts].filter(Boolean).join(' '), confirmText: t(i18nKey('Pin them here')) };
+  // (the menu says «move», so the question, its button and the answer do too; and that it lasts is said before the press: two readers of two could not tell whether the pool may still change their account later)
+  return { ask: true, title: t(i18nKey('Move every conversation of “{pool}” to “{name}”?'), { pool: poolName, name: memberName }), message: [money, ...parts, t(i18nKey('From then on they stay with it; another account steps in only while it is used up.'))].filter(Boolean).join(' '), confirmText: t(i18nKey('Move them')) };
 }
 /** The answer of the press (POST …/pin-all), in the same plain counts → {text, type} */
 export function pinAllWords(r, t, { poolName = '', memberName = '' } = {}) {
   if (!r || r.ok === false || r.error) return { type: 'error', text: pinBusy(r, t) || (r && r.error) || t(i18nKey('Nothing was pinned — try again.')) };
   const pinned = (Number(r.now) || 0) + (Number(r.moving) || 0) + (Number(r.restart) || 0) + pinWaitTotal(r);
-  const head = t(i18nKey('{n} conversation(s) of “{pool}” pinned to {name}.'), { n: pinned, pool: poolName, name: memberName });
+  const all = pinned > 0 && Number(r.now) === pinned;   // (each of them is there: one sentence, never «done» and «now» in one breath)
+  const head = t(all ? i18nKey('{n} conversation(s) of “{pool}” moved to “{name}”.') : i18nKey('{n} conversation(s) of “{pool}” pinned to {name}.'), { n: pinned, pool: poolName, name: memberName });
   const refused = Object.values(r.refused || {}).reduce((x, y) => x + (Number(y) || 0), 0);
   const tail = Object.entries(r.refused || {}).filter(([, n]) => Number(n) > 0).map(([code, n]) => t(i18nKey('{n} could not be pinned: {why} — try again.'), { n, why: pinRefusedWhy(code, t) }));
-  return { type: refused > 0 ? 'error' : undefined, text: [head, ...pinCountParts({ ...r, here: 0, provider: 0, remote: 0 }, t), ...pinEndedWords(r, t), ...tail].join(' ') };
+  return { type: refused > 0 ? 'error' : undefined, text: [head, ...pinCountParts({ ...r, ...(all ? { now: 0 } : {}), here: 0, provider: 0, remote: 0 }, t), ...pinEndedWords(r, t), ...tail].join(' ') };
 }
 /** The answer of «Back to automatic» (POST …/pin-all {clear:true}) → {text, type} */
 export function pinClearWords(r, t, { poolName = '', memberName = '' } = {}) {

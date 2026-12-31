@@ -7,7 +7,7 @@
 // pins BY NAME (src/accounts.js, src/server/usage-pool-engine.js, src/account-pool-auto.js, server.js, src/usage-routes.js, …), so
 // ci.mjs's affected rule selects this suite on any change of one of them; the negative controls moved with their legs.
 // Run: node scripts/test-login-expiry-pins.mjs
-import './scratch.mjs';   // FIRST (B-ba47): a suite that reads a home or loads a module that does takes the re-home before any of its code (§113 THE ROW: a NEW one takes the import)
+import { anchored } from './scratch.mjs';   // FIRST (B-ba47): a suite that reads a home or loads a module that does takes the re-home before any of its code (§113 THE ROW: a NEW one takes the import)
 import fs from 'node:fs';
 import path from 'node:path';
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -131,47 +131,22 @@ console.log('— §5 wiring');
   })());
 
   const ma = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8');
-  ck('the roster row renders the chip', /loginExpiryChipHtml\(a, \{ local: !selectedHost \}\)/.test(ma) && /<span class="acct-key-main">[^\n]*\$\{extrasTag\}(?:\$\{rowSnap && rowSnap\.u && rowSnap\.u\.windowUnknown \? windowUnknownHtml\(rowSnap\.u\.windowUnknown\) : ''\})?(?:\$\{rowSnap && rowSnap\.u \? heldFiveHourHtml\(rowSnap\.u, [^\n]*?\) : ''\})?<\/span>/.test(ma));   // 主开发 r8606: the held five-hour line may follow too   // B-6a92: the row's «own window unknown» line may follow the extras inside the main cell
-  // §5x THE EXTRAS ORDER (2.369.212, owner: "这个登陆过期提示会被备注抢占位置导致看不到" — the
-  // extras line was ONE nowrap ellipsis line with the note first and the chip LAST,
-  // so a note ate the warning and its re-login button). DOM-free: the REAL helper
-  // (sliced out of the source and run) on a row with provenance + a note + an
-  // expiring login, through the REAL call site's argument mapping.
-  const extrasOrder = (src) => {
-    const i = src.indexOf('export function acctExtrasHtml('); if (i < 0) return { ok: false, why: 'no acctExtrasHtml' };
-    const body = src.slice(i, src.indexOf('\n}\n', i) + 2).replace(/^export /, '');
-    const call = /const extrasTag = acctExtrasHtml\(\{ login: loginTag, oat: oatTag, oatWarn: [^}]*prov: sameTag \+ provTag, note: noteTag \}\);/.test(src);   // B-87fd (d): the same-account words ride the provenance slot
-    const fn = new Function(body + '\nreturn acctExtrasHtml;')();
-    const chip = ' <span class="acct-blocked-hint acct-login-chip" role="button" data-relogin="s1">login expires in 13 h</span>';
-    const note = ' <span class="acct-blocked-hint" title="0248 08">· 0248 08</span>', prov = ' <span class="acct-linked-hint">· from box</span>';
-    const warn = ' <span class="acct-blocked-hint" style="color:var(--red,#e55)">· long-lived token expired</span>';
-    const h = fn({ login: chip, oat: '', prov, note }), w = fn({ login: chip, oat: warn, oatWarn: true, prov, note });
-    const soft = (x) => (x.match(/<span class="acct-extra-soft">([\s\S]*)<\/span><\/span>$/) || [])[1] || '';
-    return { ok: call && h.indexOf('acct-login-chip') >= 0 && h.indexOf('acct-login-chip') < h.indexOf('0248 08')
-      && !soft(h).includes('acct-login-chip') && soft(h).endsWith(note) && soft(h).indexOf('from box') < soft(h).indexOf('0248 08')
-      && w.indexOf('long-lived token expired') < w.indexOf('from box') && !soft(w).includes('long-lived token expired'), call, h };
-  };
-  const eo = extrasOrder(ma);
-  ck('§5x the login chip PRECEDES the note, outside the ellipsis box; provenance then the note LAST inside it; an expiring token warning sits whole beside the chip', eo.ok);
-  const oldOrder = ma.replace(/(export function acctExtrasHtml\([^)]*\) \{)[\s\S]*?\n\}\n/, '$1\n  if (!(login || oat || prov || note)) return \'\';\n  return `<span class="acct-key-extra">${prov}${note}${oat}${login}</span>`;\n}\n');
-  ck('§5x CONTROL: a patched copy with the OLD order (prov, note, oat, chip on one ellipsis line) goes red', oldOrder !== ma && extrasOrder(oldOrder).ok === false);
-  // lane oat-chip-icon r2 — A SEPARATOR STANDS BETWEEN WORDS: after a chip that is its clock alone (or no chip at all) the
-  // soft box's first part starts at once; after a WORDED chip its «·» stays. CONTROL: the strip line cut.
-  const sepLaw = (src) => {
-    const i = src.indexOf('export function acctExtrasHtml('); if (i < 0) return { ok: false };
-    const fn = new Function(src.slice(i, src.indexOf('\n}\n', i) + 2).replace(/^export /, '') + '\nreturn acctExtrasHtml;')();
-    const quietChip = ' <span class="acct-blocked-hint acct-login-chip acct-login-oat acct-login-quiet" role="button" aria-label="long-lived token only"><svg width="14" height="14"><circle/></svg></span>';
-    const worded = ' <span class="acct-blocked-hint acct-login-chip" role="button">login expires in 13 h</span>';
-    const note = ' <span class="acct-blocked-hint" title="3548 09">· 3548 09</span>', prov = ' <span class="acct-linked-hint">・box から</span>';
-    const soft = (x) => (x.match(/<span class="acct-extra-soft">([\s\S]*)<\/span><\/span>$/) || [])[1] || '';
-    const q = soft(fn({ login: quietChip, note })), qp = soft(fn({ login: quietChip, prov, note })), none = soft(fn({ note })), w = soft(fn({ login: worded, prov, note }));
-    return { ok: q === ' <span class="acct-blocked-hint" title="3548 09">3548 09</span>' && qp.startsWith(' <span class="acct-linked-hint">box から</span>') && qp.endsWith(note)
-      && none === ' <span class="acct-blocked-hint" title="3548 09">3548 09</span>' && w === prov + note, q, qp, none, w };
-  };
-  const sl = sepLaw(ma);
-  ck('§5x r2 (lane oat-chip-icon): after a quiet chip (its clock alone) or no chip, the soft box starts without its «·» (the note «3548 09»; provenance «box から», the note behind it keeps its «·»); after a worded chip every «·» stays', sl.ok, sl);
-  const noStrip = ma.replace(/\n  if \(soft && !hard\.replace\([^\n]*\n/, '\n');
-  ck('§5x r2 CONTROL: a copy without the strip line keeps the orphan «·» after the quiet chip (red)', noStrip !== ma && sepLaw(noStrip).ok === false);
+  ck('the roster row renders the chip: its words stand behind the row\'s signs (program-cards.js flagsOf), never in the name\'s line', /const loginTag = [^\n]*loginExpiryChipHtml\(a, \{ local: !selectedHost \}\)/.test(ma) && /const words = loginTag \+ /.test(ma) && /loginExpiryChipHtml\(a, \{ local: !selectedHost \}\), cell: read/.test(ma));
+  // §5x THE ORDER OF THE SIGNS (2.369.212, owner: "这个登陆过期提示会被备注抢占位置导致看不到" — the row's extras were ONE nowrap ellipsis line with the note first and the chip LAST, so a note ate the
+  // warning and its re-login button). Since row B-6631 the words stand behind signs: the sign-in's is the first of them but for a question that waits, the token's follows, and the person's note has a line of its own
+  // under the name, so it can push none of them out. The REAL template and the REAL signs, over a row with a note, an address, an ending login and an ending token.
+  const { installPageDom } = await import('./lib/page-dom.mjs'), dom = installPageDom();
+  try {
+    const PC = await import(path.join(REPO, 'src/lib/program-cards.js')), cards = fs.readFileSync(path.join(REPO, 'src/lib/program-cards.js'), 'utf8'), { mutantCopies } = await import('./mutant-copy.mjs'), M = mutantCopies('login-expiry-pins', REPO);
+    const chip = ' <span class="acct-blocked-hint acct-login-chip" role="button" data-relogin="s1" title="x">login expires in 13 h</span>', quiet = ' <span class="acct-blocked-hint acct-login-chip acct-login-oat acct-login-quiet" role="button" aria-label="long-lived token only"></span>', oat = '<span data-oat="1"> <span class="acct-blocked-hint">· long-lived token 9 d</span></span>', coin = '<span class="acct-credits-slot"><span class="credits-chip" data-credits="inUse"></span></span>';
+    const signs = (Mod, words, a = { loginState: { state: 'expiring', msLeft: 13 * 3600e3 }, oatDaysLeft: 9 }) => { const root = dom.document.createElement('div'); dom.document.body.append(root); root.innerHTML = `<div class="prog-card" data-program="claude"><div class="prog-head"><span class="prog-can"></span></div><div class="acct-list">${Mod.rowHtml({ id: 's1', icon: '', name: 'A', note: '0248 08 and a good many words more', words })}</div></div>`; const row = root.querySelector('.acct-key-row'); row.__facts = { a: { id: 's1', type: 'subscription', ...a } }; Mod.drawProgramFacts({ _accounts: { accounts: [] } }, { unread: () => false, held: () => null, root }); const its = row.querySelectorAll('.acct-flags .acct-flag'); return { its: its.map((x) => x.dataset.f), said: its.map((x) => x.textContent.trim()), note: row.querySelector('.acct-note')?.textContent.trim() || '', apart: !row.querySelector('.acct-note').contains(row.querySelector('.acct-flags')) && !row.querySelector('.acct-flags').contains(row.querySelector('.acct-note')) }; };
+    const got = signs(PC, coin + oat + chip), still = signs(PC, quiet, { loginState: { state: 'oat-only', msLeft: 300 * 86400e3 }, oatDaysLeft: 300 });
+    ck('§5x the sign-in\'s sign PRECEDES every other one, whatever order the words came in, then the ending token\'s, then money; the note has a line of its own beside them', got.its.join() === 'signin,token,coin' && got.said[0] === '13h' && got.note === '0248 08 and a good many words more' && got.apart, got);
+    ck('§5x r2 (lane oat-chip-icon): a token that is well asks nothing of anybody: no sign', still.its.length === 0, still);
+    const late = anchored(anchored(cards, "out.push({ f: 'signin', icon: UI_ICONS.signIn, n: left, w: t('{what}: sign in again', { what: h }), h, tone: 'warn' }); }", "queueMicrotask(() => { }), setLate(out, { f: 'signin', icon: UI_ICONS.signIn, n: left, w: t('{what}: sign in again', { what: h }), h, tone: 'warn' }); }", 'the sign put last'), '  return out;\n}\n/** A MENU NEVER LIES', '  if (out.late) out.push(out.late);\n  return out;\n}\nconst setLate = (out, x) => { out.late = x; };\n/** A MENU NEVER LIES', 'the end of the signs');
+    const Late = late.split('setLate').length === 3 ? await import((await import('node:url')).pathToFileURL(M.write('src/lib/program-cards.js', late, 'sign-in-last')).href) : null;
+    ck('§5x CONTROL: a copy that puts the sign-in\'s sign last (the old order) goes red', !!Late && signs(Late, coin + oat + chip).its.join() === 'token,coin,signin');
+  } finally { dom.restore(); }
   ck('the chip ACTION is the existing re-login flow (no second login path)', /acct-login-chip'\)/.test(ma) && /this\._reloginSubscription\(target, targetAcct, refresh\)/.test(ma));
   ck('the chip is an SVG icon, never emoji, and never a literal colour', /ROSTER_ICONS\.CLOCK/.test(ma) && /var\(--red/.test(ma) && !/[\u{1F300}-\u{1FAFF}]/u.test(ma.slice(ma.indexOf('loginExpiryChipHtml'), ma.indexOf('loginExpiryChipHtml') + 3000)));
   const css = fs.readFileSync(path.join(REPO, 'public/style.css'), 'utf8');
@@ -194,7 +169,7 @@ console.log('— §5 wiring');
     const rows = []; let tokens = 0, placed = 0;
     for (const [rel, src] of files) {
       const lines = src.split('\n');
-      const names = new Set([...src.matchAll(/const \{([^}]*)\} = ROSTER_ICONS;/g)].flatMap((m) => m[1].split(',').map((x) => x.trim()).filter(Boolean)));
+      const names = new Set([...src.matchAll(/const \{([^}]*)\} = ROSTER_ICONS;/g)].flatMap((m) => m[1].split(',').map((x) => x.trim()).filter(Boolean)));   // stale-pins: kept — the other way to take an icon: a file that names them so is read too
       const iconRe = new RegExp('ROSTER_ICONS\\.[A-Z_]+' + (names.size ? '|\\b(?:' + [...names].join('|') + ')\\b' : ''), 'g');
       lines.forEach((line, i) => {
         if (/^\s+[A-Z_]+: rosterSvg\(|= ROSTER_ICONS;|^\s*\/\/|^\s*\*/.test(line)) return;
@@ -210,6 +185,11 @@ console.log('— §5 wiring');
             rows.push({ at: rel + ':' + st.line, icons: [...new Set(icons.map((x) => x.replace('ROSTER_ICONS.', '')))].join('|'), via: st.via || '',
               wrapper: st.w ? '<' + st.w.tag + ' class="' + st.w.cls.join(' ') + '">' : '(none)', css, own, sized: !!st.w && (!!css || own) });
           }
+        }
+        // …and one HANDED to the maker of a row, of an icon that is pressed, or of the strip over the cards (row B-6631): it lands in that maker's own wrapper
+        for (const ex of line.matchAll(/\b(?:icon|crown|key): ([^,{}]*ROSTER_ICONS\.[A-Z_]+[^,{}]*)/g)) {
+          const icons = ex[1].match(iconRe); placed += icons.length; const cls = /iconButton\(\{ icon: ROSTER/.test(line) ? 'acct-icon' : /drawMoney\(/.test(line) ? 'figs' : 'acct-type-icon', css = ruleFor(cls);
+          rows.push({ at: rel + ':' + (i + 1), icons: icons.map((x) => x.replace('ROSTER_ICONS.', '')).join('|'), via: 'handed', wrapper: '<span class="' + cls + '">', css, own, sized: !!css || own });
         }
       });
     }
@@ -230,7 +210,7 @@ console.log('— §5 wiring');
   const rcNoOwn = rosterCensus(unsizedSvg, css), rcBase = rosterCensus(unsizedSvg, baseCss);
   ck('roster-icon census CONTROL: a rosterSvg WITHOUT width/height reds the own-size check', unsizedSvg.some(([, s2], k) => s2 !== libFiles[k][1]) && rcNoOwn.own === false);
   ck('roster-icon census CONTROL: the BASE shape (no own size, no serve-chip rule) is RED for exactly the lapsed chip\'s two wrappers (' + rcBase.rows.filter((r) => !r.sized).map((r) => r.at).join(', ') + ')',
-    baseCss !== css && rcBase.rows.filter((r) => !r.sized).length === 2 && rcBase.rows.filter((r) => !r.sized).every((r) => /acct-serve-chip/.test(r.wrapper)));
+    baseCss !== css && rcBase.rows.filter((r) => !r.sized && r.via !== 'handed').length === 2 && rcBase.rows.filter((r) => !r.sized && r.via !== 'handed').every((r) => /acct-serve-chip/.test(r.wrapper)));
   const panel = fs.readFileSync(path.join(REPO, 'src/lib/user-todos-panel.js'), 'utf8');
   const inboxModelSrc = fs.readFileSync(path.join(REPO, 'src/lib/user-todos-actions.js'), 'utf8'); // §9 (2026-09-27): jump moved VERBATIM into THE client model the panel calls
   ck("the inbox item's click lands on Manage Agents instead of a dead end", /if \(key === 'accounts'\) \{ close\(\); app\._showAgentsDialog\?\.\(\); return; \}/.test(inboxModelSrc) && /model\.jump\(key, item, \{ close: \(\) => \{ hidePopup\('jump'\); hideHome\(\); \} \}\)/.test(panel)); // lane phone-first-screen: the close steps the phone's page aside too

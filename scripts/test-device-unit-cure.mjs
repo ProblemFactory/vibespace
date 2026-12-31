@@ -505,8 +505,8 @@ console.log('⑤ the row: the hold counted, the hub\'s act kept with its time; t
   ok(c3(KB) && !c3(KB.replace(/^- \*\*The supervised exit trusts the unit's Restart=\*\*.*$/m, "- **The supervised exit trusts the unit's Restart=**: a person who changed it (Restart=on-failure, say) is left with no agent after an update's exit 0 — named, not built for.")),
     'r10969 C3: the kb says what is built for the supervised exit\'s Restart (the hold «restart», a drop-in too); RED: the earlier «named, not built for» — the leg is red on it');
   const sbm = read('src/lib/sidebar-mounts.js'), mag = read('src/lib/manage-agents.js');
-  const FOLD = "const cs = unitCureSteps(h); const more = cs ? techFold(cs.split('\\n'), { summary: 'details', mono: true }) : null;";
-  ok(gateOf(sbm.includes(FOLD)) && gateOf(mag.includes(FOLD)), 'the steps live one press away, in the house fold (plain-words techFold, «Details»), on the sidebar row and in Manage Agents (no new control)');
+  const FOLD = "const cs = unitCureSteps(h); const more = cs ? techFold(cs.split('\\n'), { summary: 'details', mono: true }) : null;";   // stale-pins: kept — asked of the machine's row in Remote (src/lib/sidebar-mounts.js)
+  ok(gateOf(sbm.includes(FOLD)) && gateOf(/label: t\('Its page in Remote…'\)[^\n]*_focusHostRow\?\.\(m\.home \? 'local' : m\.id\)/.test(mag)), 'the steps live one press away, in the house fold (plain-words techFold, «Details»), on that machine\'s row in Remote, which Manage Agents opens at that row (no new control)');
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
   const keys = [...fn.matchAll(/t\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1].replace(/\\'/g, "'")).concat(["Before it updates, the hub checks and fixes the agent's service setting so that the update does not end the machine's conversations."]);
   const missing = keys.filter((k) => !zh.includes(JSON.stringify(k)) || !ja.includes(JSON.stringify(k)));

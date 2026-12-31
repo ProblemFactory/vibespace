@@ -446,14 +446,14 @@ const HOLD = (() => { const rows = rd('src/lib/may-use-rows.js'), at = rows.inde
   const old = anchored(body, "verdictsCold || (onHost && !!this._hostAcctWarmErr?.[hostId]) ? 'asked' : true;", "verdictsCold ? 'asked' : true;", 'the newest ask that failed');
   ok(eq(three(true, old), [EXP + 'refused', OWN + 'refused', NO + 'refused']), '⑦ RED (the rule without that mark): the answer from before holds all three', three(true, old));
   // Manage agents reads the same machine into the same places: its answer ends the mark of an ask that failed before; a reply that carries an error is no reading, and marks nothing as read
-  const ma = rd('src/lib/manage-agents.js'), lay = ma.slice(ma.indexOf("    const hostSubIds = selectedHost ? (racct?.hostSubs || []) : [];\n"), ma.indexOf('    // Machine sections (2.245.0)'));
-  const reads = (racct, state, text = lay) => { const self = { ...state }; new Function('selectedHost', 'racct', 'hostOwnEmail', text).call(self, 'h1', racct, ''); return self; };
+  const ma = rd('src/lib/manage-agents.js'), lay = ma.slice(ma.indexOf('  _takeHostFacts(hostId, racct) {\n') + '  _takeHostFacts(hostId, racct) {\n'.length, ma.indexOf('    if (racct.ownLogins) delete this._hostUnheard?.[hostId]'));
+  const reads = (racct, state, text = lay) => { const self = { ...state }; new Function('hostId', 'racct', 'sayHostFoldUnjudged', text).call(self, 'h1', racct, () => { }); return self; };
   const back = { verdicts: { a1: NOT }, hostSubs: [] }, lost = () => ({ ...said(NOT, true), _hostAcctWarmState: { h1: 'error' } }), after = (text) => row(HERE, { host: 'h1', state: reads(back, lost(), text) });
   ok(row(HERE, { host: 'h1', state: lost() }) === NO + '-' && after() === NO + 'refused', '⑦ the form\'s ask failed, then Manage agents reads that machine: the row is refused again, and holds Create', [row(HERE, { host: 'h1', state: lost() }), after()]);
-  const keeps = anchored(lay, '      if (this._hostAcctWarmErr) delete this._hostAcctWarmErr[selectedHost];', '      ', 'the mark ended by a fresh answer');
+  const keeps = anchored(lay, '    if (this._hostAcctWarmErr) delete this._hostAcctWarmErr[hostId];', '    ', 'the mark ended by a fresh answer');
   ok(after(keeps) === NO + '-', '⑦ RED (the mark left standing): the fresh answer holds nothing', after(keeps));
   const none = (racct, text) => { const s = reads(racct, { _hostAcctWarmState: {}, _hostAcctWarmErr: {}, _hostVerdicts: {}, _hostSubsKnown: { h1: ['a1'] } }, text); return [s._hostAcctWarmState.h1 || '-', JSON.stringify(s._hostSubsKnown.h1)].join(' '); };
-  const taken = anchored(lay, '!!racct && !racct.error && !racct.kept;', '!!racct;', 'the reply that carries an error');
+  const taken = anchored(lay, 'if (!racct || racct.error || racct.kept || racct.away) return;', 'if (!racct) return;', 'the reply that carries an error');
   ok(none({ error: 'not reached' }) === '- ["a1"]' && none(null) === '- ["a1"]' && none(back) === 'done []' && none({ error: 'not reached' }, taken) === 'done []', '⑦ a machine that Manage agents could not reach is not written down as read; RED (the reply taken all the same): «done», with nothing known of it', [none({ error: 'not reached' }), none(null), none(back), none({ error: 'not reached' }, taken)]);
 }
 

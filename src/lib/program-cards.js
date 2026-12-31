@@ -1,0 +1,376 @@
+// MANAGE AGENTS IN NAMES, FIGURES AND ICONS (row B-6631, the fourth sample: «文字过度密集了，能用图标表达的尽量不要用文字»). One card a program: its head, its pools, its accounts. What is no name and no figure is an icon with
+// a tooltip, and stands in words at the head of its row's «…» menu (a phone has no pointer). It asks the hub nothing: every figure is one the page has already (account-lines.js).
+//
+//   AN ACCOUNT STANDS ONCE, ALWAYS, with everything it has, whether it is in no pool, in one or in three. A POOL IS A REFERENCE: one line with a small ring for each member. Nothing here folds an account away.
+//     a mark of a pool → that account's row, lit up once · a press on the pool's line, or on its icon after a name → its members stay bright, the others go paler, until the next press · an account's row wears the
+//     pool's icon in the pool's colour, filled where the pool stands on it now, whatever machine is chosen: whose member it is, is a fact of the account
+//   A MACHINE IS NO ACCOUNT. The sign-in that a program has by itself on a machine is an account like the others, by its address; where it is one of the list, that one's row says so and counts what runs on it. The
+//     computer VibeSpace runs on is one of the machines: a small house in the line of machines, and nothing else.
+//   WHAT FIVE READERS WHO DID NOT KNOW THE PAGE COULD NOT READ stands otherwise since: an old or estimated figure is «≈64%» and no clock, dashed is no reading and nothing else, a stored reset is said in a word («重置 1»), the coin was money beyond a
+//     subscription and nothing else, a pool's line names the account it uses and has no sums, a machine's chip only filters.
+//   ICONS ARE FOR WHAT ASKS SOMETHING, or is a figure. What only explains (on which machines it runs, that a key is paid by use, where it came from, when it was read) stands at the head of the «…».
+//   THE WORDS ARE STILL IN THE ROW (`.acct-words`, not drawn): the chips that the page has always made, with their presses. `flagsOf` says them as icons; a press on an icon is the press on its words. So what a
+//   chip means, and what it does, is written in one place, and the poll that patches a chip needs to know nothing of icons.
+//   WHAT ELEVEN MORE READERS STUMBLED OVER stands otherwise since: with one machine chosen, what cannot run there (a pool, a third party's key) is not on the page; money paid beyond a subscription is «已付 $37.40» and no coin; a limit whose reset has come is «≈0%» and no dashed ring; a press on
+//   their number names the conversations; the id of an account stands at the head of its «…»; the fullest comes first in each group; and a finger that rests on an icon is told its words.
+import * as I18N from './i18n.js';
+import { copyText, createPopover, escHtml, showContextMenu, uiScale } from './utils.js';
+import { UI_ICONS } from './icons.js';
+import { createBackendIconHtml, getBackendMeta } from './agent-meta.js';
+import { linesOf } from './account-lines-view.js';
+import { canServe, figureWords, limitWords, limitsRead, memberIdsOf, stands } from './account-lines.js';
+import { money, monthFrom, spendNow } from './account-money.js';
+import { ago, dayAndTime, durationMark } from './page-time.js';
+import { openHtml, turnBlock, turnLine } from './account-folds.js';
+import { noteDoorHtml, noteHtml, noteLine } from './account-note.js';
+const t = (s, p) => I18N.t(s, p);
+
+/** THE ORDER OF NAMES on this page, the same in every browser: those in Latin letters first, then by the page's language (Chinese by its sounds) */
+const latin = (s) => /^[\x00-\x7f]/.test(s);
+export const byName = (a, b) => { const x = String(a || ''), y = String(b || ''); return latin(y) - latin(x) || x.localeCompare(y, typeof I18N.resolveLang === 'function' ? I18N.resolveLang() : undefined, { numeric: true, sensitivity: 'base' }); };
+
+/** the card of a program, empty, at its place in the page */
+export function programCard(body, key) {
+  const card = document.createElement('section'); card.className = 'prog-card'; card.dataset.program = key;
+  body.appendChild(card); return card;
+}
+export const programMark = (key) => createBackendIconHtml(key, { className: 'prog-mark', title: getBackendMeta(key).label });
+
+/** an icon that is an act → its button. `n`: a small figure beside it · `word`: said beside it where there is no pointer to ask (the popover on a phone) · `tone`: 'warn' | 'bad' | 'new' */
+export function iconButton({ icon, tip, n = '', word = '', cls = '', tone = '', pops = '', act = null }) {
+  const b = document.createElement('button'); b.type = 'button'; b.className = ['acct-icon', cls, tone && 'is-' + tone].filter(Boolean).join(' ');
+  b.innerHTML = icon + (n === '' ? '' : `<b>${escHtml(String(n))}</b>`) + (word ? `<span class="acct-icon-word">${escHtml(word)}</span>` : ''); b.title = tip; b.setAttribute('aria-label', tip); if (pops) b.setAttribute('aria-haspopup', pops); if (act) b.onclick = (e) => { e.stopPropagation(); act(b); };
+  return b;
+}
+
+// ── the rows ──
+/** a name whose last word is short keeps that word where the name is cut («Chat… 主号», «Chat… 二号»): it is what tells one of a series from the next */
+const nameHtml = (name) => { const m = /^(\S.{2,}\s)(\S{1,4})$/u.exec(name || ''); return m ? `<span>${escHtml(m[1])}</span><b>${escHtml(m[2])}</b>` : escHtml(name); };
+/** ONE ROW, whatever it is: icon · name, and under it the person's own note (`note`: null where it can carry none) · conversations and pools, behind the name at every width (`more`: what a folded line leaves out first) · flags · rings · seven days in bars · money · star and «…». `after`: what belongs to the name; `words`: what is said by icons, `asks`: a question to the person with its answers */
+export function rowHtml({ id, cls = '', data = '', icon, kind = '', name, tip = '', note = null, after = '', more = '', convs = '', words = '', asks = '', cell = '', cellAttrs = '', star = '', menu = '' }) {
+  return `<div class="acct-key-row${cls ? ' ' + cls : ''}${noteLine(note) ? ' is-noted' : ''}" data-id="${escHtml(id)}"${data}>
+      <span class="acct-type-icon" title="${escHtml(kind)}">${icon}</span>${openHtml(name)}
+      <span class="acct-key-main"><span class="acct-key-name" title="${escHtml(tip || name)}">${nameHtml(name)}</span>${after}<span class="acct-more">${convs}${more}${note === null ? '' : noteDoorHtml()}</span>${noteHtml(note)}</span><span class="acct-flags"></span>
+      <span class="acct-usage-cell"${cellAttrs}>${cell}</span><span class="acct-days"></span><span class="acct-money-cell" role="img"></span>
+      <span class="acct-key-actions">${star}${menu}</span>${asks}<span class="acct-words" hidden>${words}</span></div>`;
+}
+/** the figures beside a ring that has none: nothing, for the empty dashed ring says it */
+const NO_FIG = '<span class="acct-donut-fig"></span>';
+/** how many conversations run on it: a press names them (brought up to date by drawProgramFacts) */
+export const convsHtml = (id) => `<button type="button" class="acct-convs" data-convs="${escHtml(id)}" hidden></button>`;
+/** two empty rings: nobody has read it */
+export const noRings = (tip) => `<span class="acct-usage"><span class="acct-rings">${['5h', '7d'].map((w) => `<span class="acct-donut-col" data-w="${w}"><span class="acct-usage-donut acct-donut-unconfirmed" title="${escHtml(tip)}"><span>${w}</span></span>${NO_FIG}</span>`).join('')}</span></span>`;
+
+/** the colours that tell the pools of one card apart: the theme's own, none that says how full a limit is; the reddish one last. By the pools' order in the list, so a star or a name changes none */
+const HUES = ['var(--blue)', 'var(--magenta)', 'color-mix(in srgb, var(--green) 45%, var(--blue))', 'color-mix(in srgb, var(--magenta) 40%, var(--blue))', 'var(--text-secondary)', 'color-mix(in srgb, var(--yellow) 42%, var(--magenta))'];
+export const poolHues = (pools) => new Map(pools.map((p, i) => [p.id, i < HUES.length ? HUES[i] : `color-mix(in srgb, ${HUES[i % 5]} ${Math.max(35, 75 - 12 * Math.floor(i / 5))}%, var(--text))`]));
+/** the pools of an account, after its name: a press lights that pool up, as one on the pool's line does */
+export const poolMarksHtml = (a, pools, all, hues, icons) => { const its = pools.filter((p) => memberIdsOf(p, all).includes(a.id)); return its.length ? `<span class="acct-in">${its.map((p) => { const now = p.current === a.id, w = now ? t('in the pool “{pool}”: its new conversations start here', { pool: p.name }) : t('in the pool “{pool}”', { pool: p.name }); return `<button type="button" class="acct-in-pool${now ? ' is-now' : ''}" data-of="${escHtml(p.id)}" style="--hue:${hues.get(p.id)}" title="${escHtml(w)}" aria-label="${escHtml(w)}">${now ? icons.POOL_F : icons.POOL}</button>`; }).join('')}</span>` : ''; };
+/** what stands after a pool's name, and in its rings' place: filled by drawProgramFacts */
+export const poolCanHtml = () => '<span class="acct-pool-can"></span>', poolMarksSlot = () => '<span class="acct-pool-marks"></span>';
+
+/** the rows of one program in their places: its pools, then ALL its accounts. `rows` = [{ a, html }] in the list's order, `own` = the machines' own sign-ins that are no account of the list */
+export function rosterHtml(rows, { own = [] } = {}) {
+  const isPool = (r) => !!(r.a.pooled || r.a.type === 'pooled'), group = (xs, cls) => (xs.length ? `<div class="acct-group ${cls}">${xs.map((r) => r.html).join('')}</div>` : ''), key = (r) => (r.a.own ? !!r.a.key : r.a.type !== 'subscription');
+  const its = [...rows.filter((r) => !isPool(r)), ...own].sort((x, y) => byName(x.a.name, y.a.name));
+  return group(rows.filter(isPool), 'is-pools') + group(its.filter((r) => !key(r)), 'is-subs') + group(its.filter(key), 'is-keys');
+}
+
+// ── a pool and its members ──
+/** which rows of the list are the pool's: the others go paler, and can still be read. A second press lets go */
+export function lightPool(list, id, members) {
+  const on = list.dataset.lit === id ? '' : id; if (on) list.dataset.lit = on; else delete list.dataset.lit;
+  for (const r of list.querySelectorAll('.acct-key-row')) { const its = r.dataset.id === on || members.includes(r.dataset.id); r.classList.toggle('is-pale', !!on && !its); r.classList.toggle('is-lit', !!on && its); if (r.dataset.pooled) r.setAttribute('aria-pressed', String(r.dataset.id === on)); }
+  return on;
+}
+/** what scrolls around an element of the page */
+const viewOf = (el) => { let v = el.parentElement; while (v && !(v.scrollHeight > v.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(v).overflowY))) v = v.parentElement; return v; };
+/** …and its first member comes into view, under the pool's own line where there is room for both */
+function showLit(list, id) {
+  const pool = list.querySelector(`.acct-key-row[data-id="${CSS.escape(id)}"]`), first = [...list.querySelectorAll('.acct-key-row.is-lit')].find((r) => r !== pool); if (!pool || !first) return;
+  const view = viewOf(list); if (!view) return;
+  const v = view.getBoundingClientRect(), head = (list.closest('.prog-card')?.querySelector('.prog-head')?.getBoundingClientRect().height || 0) + 4, r = first.getBoundingClientRect(); if (r.top >= v.top + head && r.bottom <= v.bottom) return;
+  const up = pool.getBoundingClientRect().top - v.top - head; view.scrollBy({ top: (r.bottom - up <= v.bottom ? up : r.top - v.top - head) / uiScale(), behavior: 'smooth' });
+}
+/** «here it is»: lit up once */
+const light = (el) => { el.classList.remove('acct-row-found'); void el.offsetWidth; el.classList.add('acct-row-found'); };
+export function landOn(row) { if (!row) return; row.scrollIntoView({ block: 'nearest' }); light(row); }
+/** a press on a pool's line (not on one of its buttons), on its icon after a name, or on one of its marks → true: it was one */
+export function poolPress(e, { members = () => [], keep = () => { } } = {}) {
+  const list = e.target.closest?.('.acct-list'), mark = e.target.closest?.('.pool-mark'), of = e.target.closest?.('.acct-in-pool'), row = e.target.closest?.('.acct-pool-row'); if (!list || !(row || of)) return false;
+  if (mark) { landOn(list.querySelector(`.acct-key-row[data-id="${CSS.escape(mark.dataset.go || '')}"]`)); return true; }
+  if (!of && e.target.closest('button:not(.acct-open), a, [role="button"]:not(.acct-pool-row)')) return false;
+  const id = of ? of.dataset.of : row.dataset.id, open = of ? null : turnLine(row); if (open !== null && (list.dataset.lit === id) === open) return true;   // (where lines fold it opens, and its members are lit up as long as it stands open)
+  const on = lightPool(list, id, members(id)); keep(on); if (on && !of) showLit(list, on); return true;
+}
+
+const set = (el, html) => { if (el && el.__html !== html) { el.__html = html; el.innerHTML = html; } }, say = (el, words) => { if (el && el.textContent !== words) el.textContent = words; }, tip = (el, words) => { if (el && el.title !== words) { el.title = words; if (el.getAttribute('role') === 'img') el.setAttribute('aria-label', words); } };
+/** what a member's mark says of it: the fullest of the limits that stop the WHOLE account. Red is one that cannot serve, so the red ones are always as many as the figure after the pool's name leaves out; a model's own limit
+ *  that is used up stands in the words, and in the account's row. The one the pool stands on now has its name behind it. `here`: that row is on this page */
+function markHtml(l, current, here, now) {
+  const x = l.state === 'signin' || l.doubt === 'whole' ? null : l.state === 'full' ? l.limit : l.room, read = x || null, pct = read && !read.over ? stands(read) : 0, on = l.id === current;
+  const why = l.state === 'signin' ? (l.code === 'lapsed' ? t('the subscription is not active') : t('sign in')) : l.doubt === 'whole' ? t('its usage is in doubt') : (l.all || []).length ? l.all.map((y) => `${limitWords(y)} ${y.over ? t('reset · unconfirmed') : figureWords(y, now)}`).join(' · ') : t('not read yet');
+  const w = [l.name, why, on ? t('new conversations start here') : ''].filter(Boolean).join(' · '), c = `class="pool-mark${read ? '' : ' is-none'}${on ? ' is-now' : ''}" title="${escHtml(w)}" aria-label="${escHtml(w)}"${read ? ` style="--p:${read.over ? 0 : Math.max(4, pct)};--c:${l.state === 'full' ? 'var(--red)' : pct > 80 ? 'var(--yellow)' : 'var(--green)'}"` : ''}`;
+  const inside = `<i></i>${on ? `<span class="pool-now">${escHtml(l.name)}</span>` : ''}`; return here ? `<button type="button" ${c} data-go="${escHtml(l.id)}">${inside}</button>` : `<span role="img" ${c}>${inside}</span>`;
+}
+
+// ── the icons of a row ──
+/** a sign's words, `core` in a piece of its own: where a folded line has no room for all of them it keeps that one («$37.40» of «已付 $37.40», at the narrowest «$37»; «重置» of «重置 1») */
+const wordsHtml = (n, core) => { const s = String(n), at = core ? s.indexOf(core) : -1; if (at < 0) return `<b>${escHtml(s)}</b>`; const a = s.slice(0, at).trim(), z = s.slice(at + core.length).trim(); return `<b class="is-cut${a ? ' is-tail' : ''}">${a ? `<i>${escHtml(a)}</i> ` : ''}<span>${escHtml(core).replace(/(\d)([.,]\d\d)$/, '$1<small>$2</small>')}</span>${z ? ` <i>${escHtml(z)}</i>` : ''}</b>`; };
+const flagHtml = ({ f, icon = '', n = '', core = '', w, tone = '' }) => `<button type="button" class="acct-flag${tone ? ' is-' + tone : ''}${icon ? '' : ' is-word'}" data-f="${f}" title="${escHtml(w)}" aria-label="${escHtml(w)}">${icon}${n === '' ? '' : wordsHtml(n, core)}</button>`;
+/** WHEN A USED-UP LIMIT STARTS OVER, for a folded line, beside its rings: five readers of five asked that first of a red ring. The words of the ring itself, so that the clock that moves them moves these too: of the limits that stop the whole account the last to come back, else that of one model */
+const backHtml = (row) => {
+  if (row.dataset.out === '1' || row.matches('.is-away')) return ''; const of = (c) => [...row.querySelectorAll(`.acct-usage-cell .acct-donut-col.${c} .acct-donut-eta[data-at]`)].sort((x, y) => Number(y.dataset.at) - Number(x.dataset.at)), el = of('is-out')[0] || of('is-spent').at(-1); if (!el || !el.textContent) return '';
+  return `<span class="acct-back${el.closest('.is-out') ? ' is-bad' : ''}" title="${escHtml(el.closest('.acct-donut-fig')?.title || '')}">${el.outerHTML}</span>`;
+};
+const clean = (s) => String(s || '').replace(/\s+/g, ' ').replace(/^[\s·・]+|[\s·・]+$/g, '');
+/** what the row's words say, as icons, those that ask something of the person first → [{ f, icon (none: `n` is a word), n: the figure beside it, w: its tooltip, h: what the head of the «…» says of it, tone, quiet: said there alone }] */
+function flagsOf(row, now, month = null) {
+  const f = row.__facts || {}, a = f.a || {}, box = row.querySelector('.acct-words'), out = []; if (!box) return out;
+  const red = (el) => /--red/.test(el.getAttribute('style') || '') || el.classList.contains('acct-login-refused'), both = (el) => [clean(el.textContent), el.title].filter(Boolean).join(' · '), q = (s) => box.querySelector(s), ls = a.loginState || {}, snap = f.snap && f.snap(), u = snap && snap.u;
+  // a question that waits for the person's word (it stands under the line, whole: a press lights it up)
+  const asks = row.querySelector('.acct-asks'); if (asks) { const said = clean(asks.title); out.push({ f: 'asks', icon: UI_ICONS.ask, w: said, h: said, tone: 'warn' }); }
+  // the sign-in first: over or refused, ends soon, a token. One icon, the door, for all of them: a press signs in
+  for (const c of box.querySelectorAll('.acct-login-chip:not(.acct-login-quiet)')) {
+    const ends = ['expiring', 'oat-only'].includes(ls.state) && ls.msLeft > 0 && !red(c), over = ['expired', 'logged-out'].includes(ls.state) && !a.leaving && !a.signInRefused, left = ends ? durationMark(ls.msLeft, { hoursFrom: 90, daysFrom: 2160 }) : '';
+    if (ends && ls.state === 'expiring') { const h = t('the sign-in ends in {left} ({when})', { left, when: dayAndTime(now + ls.msLeft, { now }) }); out.push({ f: 'signin', icon: UI_ICONS.signIn, n: left, w: t('{what}: sign in again', { what: h }), h, tone: 'warn' }); }
+    else if (over) { const h = [t('login has ended'), ls.refreshExpiresAt > 0 && ls.refreshExpiresAt < now ? dayAndTime(ls.refreshExpiresAt, { now }) : ''].filter(Boolean).join(' · '); out.push({ f: 'signin', icon: UI_ICONS.signIn, n: t('Sign in'), w: t('{what}: sign in again', { what: h }), h, tone: 'bad' }); }   // (the one row that serves nobody until the person acts: its door says what it is, where a line has the room)
+    else out.push({ f: 'signin', icon: UI_ICONS.signIn, n: left, w: both(c), h: clean(c.textContent), tone: red(c) ? 'bad' : 'warn' });
+  }
+  if (f.signIn && !out.some((x) => x.f === 'signin')) out.push({ f: 'signin', icon: UI_ICONS.signIn, w: t('{what}: sign in', { what: f.signIn }), h: f.signIn, tone: 'warn' });
+  for (const c of box.querySelectorAll('.acct-serve-chip, .acct-serve-chip-off')) out.push({ f: 'serve', icon: UI_ICONS.alert, w: both(c), h: clean(c.textContent), tone: 'bad' });
+  const oat = q('[data-oat]'); if (oat) out.push({ f: 'token', icon: UI_ICONS.signIn, n: a.oatDaysLeft > 0 && a.oatDaysLeft <= 30 ? durationMark(a.oatDaysLeft * 86400e3) : '', w: a.oatDaysLeft > 0 && a.oatDaysLeft <= 30 ? t('its long-lived token ends in {n} days: a new one', { n: a.oatDaysLeft }) : both(oat), h: clean(oat.textContent), tone: red(oat) ? 'bad' : 'warn' });
+  // money: only where it is billed NOW; that it may be, once it is used up, and that a key always is, are words
+  const coin = q('.credits-chip'), spend = spendNow(u, now, month), spent = spend ? `${money(spend.used)}${spend.limit ? ' / ' + money(spend.limit) : ''}` : '';
+  if (coin && coin.dataset.credits !== 'allowed') { const now_ = [t('billed per use now'), spent].filter(Boolean).join(' · '), h = spend ? t('{what} this month', { what: now_ }) : now_; out.push({ f: 'coin', ...(spend ? { n: t('paid {usd}', { usd: money(spend.used) }), core: money(spend.used) } : { icon: UI_ICONS.money, n: '' }), w: h, h, tone: 'warn' }); }   // (in a word: of the coin nobody could tell whether it is spent or left)
+  else if (coin) out.push({ f: 'coin', quiet: true, h: t('goes on paid by use once it is used up') });
+  const lent = q('.acct-fb-line'), lentN = (a.fallbackStatus || []).reduce((n, x) => n + (Number(x && x.running) || 0), 0); if (lent) { const w = clean([...lent.childNodes].filter((x) => x.nodeName !== 'BUTTON').map((x) => x.textContent).join(' ')); out.push({ f: 'lent', icon: UI_ICONS.plug, n: lentN || '', w: [w, q('.pool-fb-back') ? clean(q('.pool-fb-back').textContent) : ''].filter(Boolean).join(' · '), h: w, tone: 'warn' }); }
+  const reset = q('.acct-reset-use'); if (reset) { const h = clean(q('.acct-reset-chip').textContent), n = Number((h.match(/\d+/) || [])[0]) || 1; const said = n === 1 ? t('Reset') : t('{n} resets', { n }); out.push({ f: 'reset', n: said, core: said.replace(String(n), '').trim(), w: reset.disabled ? h : [n === 1 ? t('1 stored reset: a used-up limit starts over at once. A press asks first') : t('{n} stored resets: a used-up limit starts over at once. A press asks first', { n }), h.split(' · ')[1]].filter(Boolean).join(' · '), h }); }   // (in a word: nobody would press the ticket that stood here)
+  // …what stands in the way of a figure, and what a try did
+  for (const c of box.querySelectorAll('.acct-key-foreign, .acct-refresh-err, .acct-warn')) { const does = c.matches('.acct-mark-try-trying') ? 'run' : c.matches('.acct-mark-try-served') ? 'done' : '', w = clean([...c.childNodes].filter((x) => x.nodeName !== 'BUTTON').map((x) => x.textContent).join(' ')).replace(/^⚠\s*/, ''); out.push({ f: 'alert', icon: does ? UI_ICONS[does === 'run' ? 'refresh' : 'check'] : UI_ICONS.alert, w, h: w, tone: does || (c.classList.contains('acct-refresh-told') && !c.classList.contains('usage-warn') ? '' : 'warn'), from: c }); }   // (a try that runs turns, one that was served is ticked: two readers of two took the standing «!» for a press that had done nothing)
+  if (row.__soon) out.push({ f: 'soon', quiet: true, h: row.__soon });   // (the thin green line left of the name, manage-agents.js markSoonRows: in words)
+  // one limit much older than the others, or a read that failed: its figure on the row is «≈64%», the words are at the head of the «…»
+  const old = row.querySelector('.acct-usage'); if (old && old.dataset.old && row.dataset.out !== '1') out.push({ f: 'old', quiet: true, h: old.dataset.old, tone: old.dataset.oldTone === 'warn' ? 'warn' : '' });
+  return out;
+}
+/** A MENU NEVER LIES OVER THE BUTTON THAT OPENED IT, where there is room beside it: near the lower edge it was moved up, and stood with «put it into a pool» right under the pointer that had just pressed. `r`: the button's place */
+export function besideButton(pop, r) {
+  const q = pop.getBoundingClientRect(); if (!(q.top < r.bottom && q.bottom > r.top && q.left < r.right && q.right > r.left)) return pop;
+  const x = r.right + 6 + q.width <= innerWidth - 4 ? r.right + 6 : r.left - 6 - q.width; if (x >= 4) pop.style.left = x / uiScale() + 'px';
+  return pop;
+}
+/** the way from a conversation's name to its chat */
+const talkOpen = (app, s) => () => { const x = ((app.sidebar || {})._allSessions || []).find((y) => y && y.webuiId === s.id) || {}; app._agentsYield?.(); app.attachSession(s.id, s.name || '', s.cwd, { mode: s.mode || 'chat', backend: s.backend || 'claude', backendSessionId: s.backendSessionId || x.backendSessionId || x.sessionId }); };
+/** the conversations of a row, one a line; a name leads to its chat */
+function convsMenu(app, el, its) {
+  const r = el.getBoundingClientRect();
+  besideButton(showContextMenu(r.left, r.bottom + 4, its.map((s) => ({ label: s.name || t('Conversation'), title: [s.hostName, s.cwd].filter(Boolean).join(' · '), action: talkOpen(app, s) })), 'context-menu', { extraClass: 'row-more-menu row-convs-menu' }), r);
+}
+/** a press on an icon is the press on the words it stands for; one that is no act, or that has several answers, says its words in a small menu (a phone has no tooltip) → true: it was one */
+export function flagPress(e) {
+  const talks = e.target.closest?.('.acct-convs'); if (talks) { talks.__open?.(); return true; }
+  const b = e.target.closest?.('.acct-flag'), row = b && b.closest('.acct-key-row'), box = row && row.querySelector('.acct-words'); if (!box) return false;
+  const f = row.__facts || {}, its = (row.__flags || []).filter((x) => !x.quiet)[[...row.querySelectorAll('.acct-flag')].indexOf(b)] || {}, go = (s) => { const el = box.querySelector(s); if (el) el.click(); return !!el; }, r = b.getBoundingClientRect();
+  if (b.dataset.f === 'asks') { landOn(row.querySelector('.acct-asks')); return true; }
+  if (b.dataset.f === 'signin' && (go('.acct-login-chip:not(.acct-login-quiet)') || (f.signInNow && (f.signInNow(), true)))) return true;
+  if (b.dataset.f === 'token' && f.tokenNow) { f.tokenNow(); return true; }
+  if (b.dataset.f === 'serve' && go('.acct-serve-chip, .acct-serve-chip-off')) return true;
+  if (b.dataset.f === 'reset' && !box.querySelector('.acct-reset-use').disabled && go('.acct-reset-use')) return true;
+  const answers = b.dataset.f === 'lent' ? [...box.querySelectorAll('.pool-fb-back')] : its.from ? [...its.from.querySelectorAll('button')] : [];
+  besideButton(showContextMenu(r.left, r.bottom + 4, [{ caption: its.h || its.w || b.title }, ...answers.map((x) => ({ label: clean(x.textContent), title: x.title, action: () => x.click() }))], 'context-menu', { extraClass: 'row-more-menu row-head-menu' }), r);
+  return true;
+}
+
+/** the conversations that run on it, by their names, each a press to its chat (a folded line has no room for their number); of many the first five */
+const talksHtml = (row) => { const its = row.__talks || [], some = its.length > 6 ? its.slice(0, 5) : its; return its.length ? `<span class="row-head-talks">${UI_ICONS.robot}${some.map((x, i) => `<button type="button" class="row-head-talk" data-talk="${i}">${escHtml(x.name)}</button>`).join('')}${some.length < its.length ? `<button type="button" class="row-head-talk" data-talk="all">+${its.length - some.length}</button>` : ''}</span>` : ''; };
+/** WHAT LEFT THE ROW, IN WORDS: the head of its «…» menu, a few short lines (address and plan · its pools and where it runs · its conversations · when each limit is back · how old that is, and what asks something · money) → html */
+export function rowHeadHtml(row, now = Date.now()) {
+  const f = row.__facts || {}, snap = f.snap && f.snap(), u = snap && snap.u, line = (xs) => xs.filter(Boolean).join(' · '), esc = (s) => escHtml(s);
+  const ls = u ? limitsRead(snap.home ? snap.raw : u, snap.est || null, now, { home: !!snap.home, pair: f.pair }) : [], by = new Map();
+  for (const l of ls) { const m = (l.group ? l.group.replace(/\s+models$/i, '').replace(/\s+and\s+/i, ' / ') + ' ' : '') + (l.kind === '5h' ? '5h' : l.kind === '7d' ? '7d' : l.name || ''), w = l.over ? t('reset · unconfirmed') : l.resetAt ? dayAndTime(l.resetAt, { now }) : ''; if (w) by.set(w, [...(by.get(w) || []), m]); }
+  const resets = [...by].map(([w, ms]) => `${ms.join(' / ')} ${w}`), at = u && Number(u.fetchedAt), all = row.__flags || [], hot = all.filter((x) => x.h && (x.tone === 'warn' || x.tone === 'bad')), soft = all.filter((x) => x.h && !hot.includes(x));
+  const pools = [...row.querySelectorAll('.acct-in-pool')].map((x) => `<span class="row-head-pool" style="${escHtml(x.getAttribute('style'))}">${x.innerHTML}${esc((f.poolName || (() => ''))(x.dataset.of))}</span>`), where = f.where, id = f.a && !f.a.own ? String(f.a.id || '') : '';
+  return [esc(line(f.head || [])), [...pools, where ? `<span class="row-head-pool" title="${esc(where.words)}">${UI_ICONS.monitor}${esc(where.names || where.name)}</span>` : ''].filter(Boolean).join(''), esc(line((f.also || []).map((x) => (typeof x === 'function' ? x() : x)))),
+    talksHtml(row), resets.length ? esc(t('resets {when}', { when: resets.join(' · ') })) : '', at ? esc(t('read {when}', { when: ago(at, { now }) })) : row.querySelector('.acct-rings') && !hot.length ? esc(t('not read yet')) : '',
+    ...hot.map((x) => `<span class="is-hot">${esc(x.h)}</span>`), ...soft.map((x) => esc(x.h)), row.__money ? esc(row.__money) : '', id ? `<button type="button" class="row-head-id" data-copy="${esc(id)}" title="${esc(t('Copy its ID'))}" aria-label="${esc(`${t('Copy its ID')}: ${id}`)}"><small>ID</small>${esc(id)}${UI_ICONS.copy}</button>` : '']
+    .filter(Boolean).map((x) => `<span class="row-head-line">${x}</span>`).join('');
+}
+
+/** the live conversations that run on a row's account: its pool stands on it, or it was picked, or it is what the machine they run on is signed in as. `at`: that machine alone (null: all) */
+function runsOn(row, live, at) {
+  const el = row.querySelector('.acct-convs'), program = row.closest('.prog-card')?.dataset.program || row.__program; if (!el) return [];
+  const id = el.dataset.convs, m = row.dataset.machine, on = m !== undefined ? [m] : (row.__facts && row.__facts.ownOn) || [], own = (s) => !s.accountId && (s.backend || 'claude') === program && on.includes(s.host || '');
+  return live.filter((s) => s && (at === null || (s.host || '') === at) && (own(s) || (m === undefined && ((s.auth && s.auth.poolTargetId) || s.accountId) === id)));
+}
+/** how full an account is, for its place in the list: the fullest of the limits that hold the whole of it (of several groups of models, the one with most room); -1: nobody has read it */
+function fullOf(row, now) {
+  const f = row.__facts || {}, snap = f.snap && f.snap(), u = snap && snap.u; if (!u || !f.pair) return -1;
+  const ls = limitsRead(snap.home ? snap.raw : u, snap.est || null, now, { home: !!snap.home, pair: f.pair }), top = (xs) => Math.max(-1, ...xs.map(stands));
+  return snap.home ? Math.min(...[...new Set(ls.map((l) => l.group))].map((g) => top(ls.filter((l) => l.group === g))).concat(ls.length ? [] : [-1])) : top(ls.filter((l) => !l.part));
+}
+/** WHERE THE PRESS ON «13/17» LEADS, one line after the other: first those that the figure leaves out, as many as it says (two readers of two asked it for these, and were led to others), then what needs the person besides → true: there is one */
+const needs = (row) => !!row.querySelector('.acct-asks') || (row.__flags || []).some((x) => !x.quiet && (x.tone === 'bad' || ['signin', 'serve', 'token', 'coin', 'lent'].includes(x.f) || (x.f === 'alert' && x.tone === 'warn')));
+export const needRows = (page) => { const all = [...page.querySelectorAll('.prog-card .acct-key-row')], out = all.filter((r) => r.__out); return Object.assign([...out, ...all.filter((r) => !r.__out && needs(r))], { out: out.length }); };
+/** …and THE STRIP STAYS IN VIEW while it goes on, over the heads: its figure is the next press, and at the fourth line of four it had gone out of sight (two readers of two). It is let go where it stands by itself, at the top of the page: so nothing jumps */
+function holdStrip(page) {
+  const strip = () => page.querySelector('.acct-money'), view = strip() && viewOf(strip()); if (!view || page.classList.contains('is-walk')) return;
+  let left = false; const tall = new ResizeObserver(() => page.style.setProperty('--figs-h', Math.floor((strip()?.getBoundingClientRect().height || 0) / uiScale()) + 'px'));   // (rounded down: no line of a row looks out between the two)
+  const see = () => { const el = strip(), px = (x, k) => parseFloat(getComputedStyle(x)[k]) || 0, held = !!el && el.getBoundingClientRect().top - view.getBoundingClientRect().top <= (px(view, 'paddingTop') + px(el, 'top') + view.clientTop) * uiScale() + 1; if (held) left = true; if (page.isConnected && el && (held || !left)) return; view.removeEventListener('scroll', see); tall.disconnect(); page.classList.remove('is-walk'); page.style.removeProperty('--figs-h'); };
+  page.classList.add('is-walk'); tall.observe(page); view.addEventListener('scroll', see, { passive: true });
+}
+export function nextNeed(page) {
+  const its = needRows(page), of = (r) => [r.closest('.prog-card')?.dataset.program, r.dataset.machine, r.dataset.id].join('|'); if (!its.length) return false;
+  const row = its[(its.findIndex((r) => of(r) === page.__need) + 1) % its.length]; page.__need = of(row); holdStrip(page);   // (by its name: the page may be drawn anew between two presses)
+  if (row.closest('.is-shut')) turnBlock(row.closest('.prog-card'));   // (one in a block that is folded away: it comes out)
+  row.scrollIntoView({ block: 'center', behavior: 'smooth' }); light(row); return true;
+}
+/** what a press inside a menu's head does (the id is copied; a conversation of `row` opens) */
+export function wireHead(pop, row = null) {
+  pop?.addEventListener?.('click', (e) => { const talk = e.target.closest?.('[data-talk]'), k = talk && talk.dataset.talk; if (talk && row) { e.stopPropagation(); const at = talk.getBoundingClientRect(), its = row.__talks || []; pop.remove(); if (k === 'all') row.querySelector('.acct-convs')?.__open?.({ getBoundingClientRect: () => at }); else its[Number(k)]?.open(); return; } const b = e.target.closest?.('[data-copy]'); if (!b) return; e.stopPropagation(); copyText(b.dataset.copy); b.classList.add('is-copied'); const icon = b.querySelector('svg'); if (icon) icon.outerHTML = UI_ICONS.check; });
+  return pop;
+}
+/** A FINGER HAS NO POINTER TO REST: held on an icon, a ring, a figure or a name, it is told the words that a mouse gets (utils.js makes a long press a `contextmenu`) */
+export function wordsOnHold(body, { touch = () => false, signal } = {}) {
+  body.addEventListener('contextmenu', (e) => {
+    if (!touch()) return; const el = e.target.closest?.('[title]'), w = el && body.contains(el) && !el.matches('.acct-note') ? el.title : ''; if (!w) return;
+    e.preventDefault(); e.stopPropagation(); showContextMenu(e.clientX, e.clientY + 8, [{ captionHtml: w.split(/ · |\n/).map((x) => `<span class="row-head-line">${escHtml(x)}</span>`).join('') }], 'context-menu', { extraClass: 'row-more-menu row-head-menu' });
+  }, { signal });
+}
+/** THE ORDER OF THE ACCOUNTS (four readers of five looked for what needs them first): what wants the person (signed out, a sign-in that ends, money beyond the plan), by name; then what is in use now, then the others, the fullest first (five readers of five compared a dozen rows by eye for the one nearest to its end). No gap between the three: without a word it was taken for a fault (three readers of three).
+ *  IT IS SET WHEN THE PAGE OPENS and does not move under the hand: `kept` holds the place each row was given ({ at: when the page was opened, live: the list of conversations was here, places }), a new row gets its own when it comes. In the first
+ *  seconds of the product's own start that list is not here yet: so long the places are asked again */
+export function settleRows(list, kept, { live = [], at = null, program = '', home = true, now = Date.now() } = {}) {
+  const box = list.querySelector('.acct-group.is-subs'); if (!box) return;
+  const early = now - kept.at < 15e3, again = !kept.live && early; if (live.length) kept.live = true;
+  const place = (row) => {
+    row.__program = program; const asks = flagsOf(row, now).filter((x) => !x.quiet), has = (...fs) => asks.some((x) => fs.includes(x.f));
+    if (asks.some((x) => x.f === 'signin' && x.tone === 'bad') || has('serve')) return 0;
+    if (has('signin', 'token') || row.querySelector('.acct-asks')) return 1;
+    if (has('coin')) return 2;
+    return runsOn(row, live, at).length || (home && row.querySelector('.acct-in-pool.is-now')) ? 3 : 4;
+  };
+  const rows = [...box.children].map((row) => { const k = `${row.dataset.id}|${row.dataset.machine ?? ''}`, had = kept.places.get(k); if (again || !had || (had.full < 0 && early)) kept.places.set(k, { n: again || !had ? place(row) : had.n, full: fullOf(row, now) }); return { row, name: row.querySelector('.acct-key-name').textContent, ...kept.places.get(k) }; });
+  const by = [...rows].sort((x, y) => x.n - y.n || (x.n > 2 ? y.full - x.full : 0) || byName(x.name, y.name)); if (by.some((x, i) => x !== rows[i])) box.append(...by.map((x) => x.row));
+}
+
+/** what the cards say beside their rings, from what the page has read: at each poll, patched in place */
+export function drawProgramFacts(app, { unread, held, now = Date.now(), root = document } = {}) {
+  const list = app._accounts || {}, blind = list.held || (list.answered !== true && !(list.accounts || []).length), lines = blind ? [] : linesOf(app, now, unread, held), by = new Map(lines.map((l) => [l.id, l])), live = ((app.sidebar || {})._webuiSessions) || [];
+  for (const card of root.querySelectorAll('.prog-card')) {
+    const at = card.closest('.agents-machine-sec')?.__machine ?? null;   // the machine that is chosen: its conversations alone
+    card.querySelector('.acct-list')?.__settle?.();
+    for (const row of card.querySelectorAll('.acct-key-row')) {
+      const l = row.dataset.pooled ? null : by.get(row.dataset.machine ? `${row.dataset.machine}:${card.dataset.program}` : row.dataset.id); row.__out = !!l && l.backend === card.dataset.program && !canServe(l);
+      row.__flags = flagsOf(row, now, monthFrom((app._acctMoney || {}).st)); const signs = row.__flags.filter((x) => !x.quiet), box = row.querySelector('.acct-flags'); set(box, (signs.length ? `<span class="acct-signs">${signs.map(flagHtml).join('')}</span>` : '') + backHtml(row)); box.style.setProperty('--signs', `${signs.reduce((n, x) => n + (x.icon ? 20 : 6 + Math.ceil([...(x.core || String(x.n)).replace(/(\d)[.,]\d\d$/, '$1')].reduce((w, c) => w + (c > '\u2e7f' ? 11 : 6.2), 0))), 0)}px`); row.classList.toggle('is-plain', !row.querySelector('.acct-rings, .pool-mark'));   // (--signs: what they take at the least, for the folded line)
+      const its = runsOn(row, live, at);
+      const w = its.length ? t('Conversations: {names}', { names: its.map((s) => s.name).filter(Boolean).join(' · ') }) : ''; row.__talks = its.map((s) => ({ name: s.name || t('Conversation'), open: talkOpen(app, s) }));
+      for (const el of row.querySelectorAll('.acct-convs')) { set(el, its.length ? `${UI_ICONS.robot}<b>${its.length}</b>` : ''); tip(el, w); el.setAttribute('aria-label', w); el.setAttribute('aria-haspopup', 'menu'); el.hidden = !its.length; el.__open = (at = el) => convsMenu(app, at, its); }   // (the sign of an agent, as in the rail. A speech bubble over a line of the person's own words was read as the number of the notes: three readers of three)
+    }
+    const its = [...card.querySelectorAll('.acct-key-row:not([data-pooled])')].map((r) => by.get(r.dataset.machine ? `${r.dataset.machine}:${card.dataset.program}` : r.dataset.id)).filter((l) => l && l.backend === card.dataset.program), can = card.querySelector('.prog-can'), n = its.length, ok = its.filter(canServe).length;
+    say(can, n ? `${ok}/${n}` : ''); tip(can, n ? t('{ok} of {n} subscriptions can serve now', { ok, n }) : '');
+    for (const row of card.querySelectorAll('.acct-pool-row')) {
+      const p = (list.accounts || []).find((a) => a.id === row.dataset.id); if (!p) continue;
+      const here = [...row.closest('.acct-list').querySelectorAll('.acct-key-row:not([data-pooled])')].map((r) => r.dataset.id), its = memberIdsOf(p, list.accounts).map((id) => by.get(id)).filter(Boolean).sort((x, y) => byName(x.name, y.name)), ok = its.filter(canServe).length;
+      const can = row.querySelector('.acct-pool-can'); say(can, its.length ? `${ok}/${its.length}` : '0'); tip(can, its.length ? [t('{ok} of its {n} accounts can serve now', { ok, n: its.length }), its.some((l) => l.state === 'unread') ? t('{n} not read yet', { n: its.filter((l) => l.state === 'unread').length }) : ''].filter(Boolean).join(' · ') : t('no member'));
+      const marks = row.querySelector('.acct-pool-marks'), of = (l) => markHtml(l, p.current, here.includes(l.id), now), on = its.find((l) => l.id === p.current), rest = its.filter((l) => l !== on);
+      set(marks, (rest.length ? `<span class="pool-rest">${rest.map(of).join('')}</span>` : '') + (on ? of(on) : '')); marks.classList.toggle('is-many', its.length > 8);
+      row.classList.toggle('is-plain', !its.length);
+    }
+  }
+}
+
+// ── the marks of the programs ──
+/** a program's card comes to the top of the view, under the line of the machine that is chosen; its head is lit up once (the last cards of the page cannot come that far) */
+function goToCard(card) {
+  const view = card && viewOf(card); if (!card) return;
+  if (view) view.scrollBy({ top: (card.getBoundingClientRect().top - view.getBoundingClientRect().top) / uiScale() - ['--mach-h', '--figs-h'].reduce((n, k) => n + (parseFloat(getComputedStyle(card).getPropertyValue(k)) || 0), 0), behavior: 'smooth' });
+  light(card.querySelector('.prog-head'));
+}
+/** THE MARK OF EACH PROGRAM THAT STANDS ON THE PAGE, in the row of the tabs: in the narrow list the second one stands some fifteen lines below the first, and nothing at the top said that it is there. The cards' own marks in the
+ *  cards' order; a press goes to that card. ALL OF THEM OR NONE: where the row has no room for all, none is there, and never a second line; nor where the whole page is in view, for there a press would lead nowhere.
+ *  One for a surface, kept while the page draws itself anew, so that nothing blinks
+ *  → { el, read(): the cards are there } */
+export function programMarks(page, { signal } = {}) {
+  const el = document.createElement('span'); el.className = 'prog-marks'; el.hidden = true; let had = '';
+  const fit = () => {
+    const row = el.closest('.agents-tabs'); if (!row || !row.clientWidth) return;
+    el.hidden = el.childElementCount < 2 || !viewOf(row); if (!el.hidden) el.hidden = [row, ...row.querySelectorAll('.agents-tab')].some((x) => x.scrollWidth > x.clientWidth);   // (a tab gives way before the row does: its word would be cut)
+  };
+  const read = () => {
+    const its = [...page.querySelectorAll('.prog-card')].map((card) => ({ key: card.dataset.program, name: card.querySelector('.prog-id > b').textContent, mark: card.querySelector('.prog-mark') })), now = JSON.stringify(its.map((x) => [x.key, x.name]));
+    if (now !== had) { had = now; el.replaceChildren(...its.map(({ key, name, mark }) => {
+      const m = mark.cloneNode(true); for (const a of ['title', 'aria-label']) m.removeAttribute(a); m.setAttribute('aria-hidden', 'true');
+      return iconButton({ icon: m.outerHTML, tip: t('Go to {program}', { program: name }), cls: 'prog-go', act: () => goToCard(page.querySelector(`.prog-card[data-program="${key}"]`)) });
+    })); }
+    fit();
+  };
+  if (typeof ResizeObserver === 'function') { const see = new ResizeObserver(fit); see.observe(page); signal?.addEventListener('abort', () => see.disconnect(), { once: true }); }
+  window.addEventListener('resize', fit, { signal });   // (the side panel's page keeps its size while what it scrolls in grows)
+  return { el, read };
+}
+
+// ── the machines ──
+export const dotHtml = (m) => `<i class="mach-dot${m.up === true ? ' is-up' : m.up === false ? ' is-off' : ''}"></i>`;
+const HOME = () => `<span class="mach-home" role="img" title="${escHtml(t('VibeSpace runs here'))}" aria-label="${escHtml(t('VibeSpace runs here'))}">${UI_ICONS.home}</span>`;
+/** the line of machines over the cards: all of them, then each by its name. A CHIP ONLY FILTERS: that a program there is older than one that is known stands at the program's name, and in the chip's tooltip. `list` = [{ id, name, home, up, tip, old: [words: such a
+ *  program] }] · `chosen` = the id, or null for all · `more(m, button)`: the «…» of the one that is chosen, what there is to do with that machine itself. Where the line would take more than two rows, one button says which is chosen and opens them.
+ *  `signal`: of the drawing that holds this line. What watches its width ends with that drawing: a page that is hidden is told of no width any more, so nothing here can wait for one to let go */
+export function machineLine({ list, chosen, pick, more, add = null, signal = null }) {
+  const watch = (f) => { if (typeof ResizeObserver !== 'function' || signal?.aborted) return; const see = new ResizeObserver(f); see.observe(bar); signal?.addEventListener('abort', () => see.disconnect(), { once: true }); };
+  const bar = document.createElement('div'); bar.className = 'mach-line'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', t('Machines'));
+  const inside = (m) => (m ? `${dotHtml(m)}<span>${escHtml(m.name)}</span>${m.home ? HOME() : ''}` : `<span>${escHtml(t('All'))}</span>`), words = (m) => (m ? [m.name, m.tip, ...(m.old || []), m.home ? t('VibeSpace runs here') : ''].filter(Boolean).join(' · ') : t('All machines together'));
+  const press = (m, then = () => { }) => { const b = document.createElement('button'), on = chosen === (m ? m.id : null); b.type = 'button'; b.className = 'mach-pick' + (on ? ' is-on' : ''); b.dataset.m = m ? m.id : 'all'; b.innerHTML = inside(m); b.title = words(m); b.setAttribute('aria-pressed', String(on)); b.onclick = () => { then(); pick(on || !m ? null : m.id); }; return b; };
+  bar.append(press(null));
+  const dots = (m) => iconButton({ icon: UI_ICONS.more, tip: t('{name}: more actions', { name: m.name }), cls: 'mach-more', pops: 'menu', act: (b) => more(m, b) }), now = list.find((m) => m.id === chosen) || null;
+  const plus = () => iconButton({ icon: UI_ICONS.plus, tip: t('Add a machine…'), cls: 'mach-add', pops: 'menu', act: add });
+  for (const m of list) {   // (the plus goes with the last of them, never alone on a line)
+    const at = press(m), its = [at, ...(m === now && more ? [dots(m)] : []), ...(add && m === list[list.length - 1] ? [plus()] : [])]; if (its.length === 1) { bar.append(at); continue; }
+    const box = document.createElement('span'); box.className = 'mach-unit' + (m === now ? ' mach-on' : ''); box.append(...its); bar.append(box);
+  }
+  if (list.length > 2) {
+    const one = document.createElement('button'), box = document.createElement('span'); one.type = 'button'; one.className = 'mach-pick mach-fold is-on'; one.innerHTML = `${inside(now)}${now ? '' : `<small>${list.length}</small>`}${UI_ICONS.chevronDown}`; one.title = words(now); one.setAttribute('aria-haspopup', 'dialog');
+    one.onclick = () => { const pop = createPopover(one, 'prog-pop mach-pop'); if (pop._closedByAnchor) return; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', t('Machines')); pop.append(press(null, () => pop.remove()), ...[...list].sort((x, y) => (x.up === false) - (y.up === false)).map((m) => press(m, () => pop.remove()))); };
+    box.className = 'mach-one'; box.append(one); if (now && more) box.append(dots(now)); if (add) box.append(plus()); bar.append(box);
+    let wide = -1; const fold = () => { const w = bar.clientWidth; if (!w || w === wide) return; wide = w; bar.classList.remove('is-folded'); const rows = new Set([...bar.children].filter((x) => x !== box).map((x) => Math.round(x.getBoundingClientRect().top))); bar.classList.toggle('is-folded', rows.size > 2); };
+    watch(fold);
+  }
+  // one chosen: the line stays at the top while its rows go by, so that it is always said whose they are; a program's head stops under it (--mach-h, on the page's body)
+  bar.classList.toggle('is-one', !!now);
+  watch(() => bar.parentElement?.style.setProperty('--mach-h', (now ? bar.offsetHeight : 0) + 'px'));
+  return bar;
+}
+
+/** ONE PROGRAM ON EACH MACHINE THAT HAS IT, small and alike, in the program's head: `its` = [{ m, ver, newer, away, signIn, hook }], each a press to `open`; then one quiet press for the machines that lack it (`lack`: their names). Where they do not
+ *  fit, one chip counts them (the same press) */
+export function machineChips(its, { open, lack = [], label = '', busy = '' }) {
+  const box = document.createElement('span'); box.className = 'prog-chips'; box.dataset.n = its.length;
+  const words = (x) => [x.m.name, x.away || x.ver || t('version not read'), x.newer ? t('a newer version is known: {v}', { v: x.newer }) : '', x.signIn ? t('not logged in') : '', x.hook || ''].filter(Boolean).join(' · '), up = (x) => `<em class="is-new">${UI_ICONS.update}</em>`;
+  for (const x of its) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'prog-chip'; b.dataset.m = x.m.id; b.style.flexShrink = Math.max(0, String(x.m.name).length - 5); b.title = words(x); b.setAttribute('aria-label', words(x)); b.setAttribute('aria-haspopup', 'dialog');
+    b.innerHTML = `${x.away ? dotHtml({ up: false }) : ''}<span>${escHtml(x.m.name)}</span>${x.ver || !x.away ? `<small>${escHtml(x.ver || '?')}</small>` : ''}${x.newer ? up(x) : ''}${x.signIn ? `<em>${UI_ICONS.signIn}</em>` : ''}${x.hook ? `<em>${UI_ICONS.layers}</em>` : ''}`; b.onclick = () => open(b); box.append(b);
+  }
+  const turns = busy ? `<em class="is-run" title="${escHtml(busy)}">${UI_ICONS.refresh}</em>` : '';
+  if (lack.length) box.append(iconButton({ icon: UI_ICONS.download, tip: t('Install {program} on another machine: {names}', { program: label, names: lack.join(' / ') }), cls: 'prog-lack', act: open }));
+  const vers = [...new Set(its.map((x) => x.ver || '?'))], one = document.createElement('button'), any = its.find((x) => x.newer), all = [...its.map(words), ...(busy ? [busy] : []), ...(lack.length ? [t('not on {names}', { names: lack.join(' / ') })] : [])];
+  one.type = 'button'; one.className = 'prog-many'; one.title = all.join('\n'); one.setAttribute('aria-label', all.join(', ')); one.setAttribute('aria-haspopup', 'dialog');
+  one.innerHTML = (vers.length === 1 && !lack.length ? `<small>${escHtml(vers[0])}</small>` : `${UI_ICONS.monitor}<b>${its.length}</b>`) + (any ? up(any) : '') + (its.some((x) => x.signIn) ? `<em>${UI_ICONS.signIn}</em>` : '') + (its.some((x) => x.hook) ? `<em>${UI_ICONS.layers}</em>` : '') + turns; one.onclick = () => open(one);
+  box.append(one); return box;
+}
+/** …and the small popover a press on one opens: a row a machine, its version, and what there is to do. `its` = [{ m, ver, absent, away, where, acts: [element | null] }] */
+export function openMachines(anchor, { key, label }) {
+  const pop = createPopover(anchor, 'prog-pop'); if (pop._closedByAnchor) return pop;
+  pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', label); pop.dataset.program = key;
+  return pop;
+}
+/** its rows, and the same rows anew WHILE IT STANDS OPEN: an act of one of them is answered where it was pressed (three readers of three closed the list and opened it again to believe a repair) */
+export function fillMachines(pop, its) {
+  const f = document.activeElement, row = f && pop.contains(f) ? f.closest('.prog-pop-row') : null, at = row && { m: row.dataset.m, i: [...row.querySelectorAll('button')].indexOf(f) };
+  pop.replaceChildren();
+  for (const x of its) {
+    const r = document.createElement('div'); r.className = 'prog-pop-row' + (x.absent ? ' is-absent' : '') + (x.away ? ' is-away' : ''); r.dataset.m = x.m.id;
+    r.innerHTML = `${dotHtml(x.m)}<span class="prog-pop-name" title="${escHtml(x.m.name)}">${escHtml(x.m.name)}${x.m.home ? HOME() : ''}</span><small${x.where ? ` title="${escHtml(x.where)}"` : ''}>${escHtml(x.away || x.say || (x.absent ? '–' : x.ver || '?'))}</small>`;
+    const acts = document.createElement('span'); acts.className = 'prog-pop-acts'; acts.append(...x.acts.filter(Boolean)); r.append(acts); pop.append(r);
+  }
+  if (at) pop.querySelector(`.prog-pop-row[data-m="${CSS.escape(at.m)}"]`)?.querySelectorAll('button')[at.i]?.focus({ preventScroll: true });
+  return pop;
+}

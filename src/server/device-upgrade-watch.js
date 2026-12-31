@@ -51,7 +51,7 @@ const HOLD = require('../store-read-hold.js');   // …and its hold: a failed re
 const XS = require('../exit-shell.js');
 const UC = require('../device-unit-cure.js');   // B-43ba road (i): the hand lines and the restart, served with the row (the client never loads the module)
 
-const INBOX_KEY = 'machines'; // the panel's jump lands on Manage Agents → Machines (src/lib/user-todos-actions.js)
+const INBOX_KEY = 'machines'; // the panel's jump lands on the machines, in Remote (src/lib/user-todos-actions.js)
 const RESOLVED_BY = 'system';
 const i18nKey = (s) => s;
 // a healthy device re-dials within seconds of its re-exec (the Linux box: 17 s); 5 min of silence is a dead agent

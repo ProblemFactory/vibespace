@@ -202,5 +202,12 @@ export const UI_ICONS = {
   unlink:    _s('<path d="M6.75 9.25a3 3 0 004.25.25l2-2a3 3 0 00-4.25-4.25l-1 1"/><path d="M9.25 6.75A3 3 0 005 6.5l-2 2a3 3 0 004.25 4.25l1-1"/><path d="M2.5 2.5l11 11"/>'), // lane doc-link-bubble: the link bar's Remove
   raw:       _s('<path d="M4 1.5h5.5L13 5v9.5H4z"/><path d="M9.5 1.5V5H13M6.5 8.5l-.5 4M8.5 8.5l-.5 4M5.75 9.75h3.5M5.5 11.25h3.5"/>', { sw: 1.2 }),
   rewind:    _s('<path d="M2 8a6 6 0 1 0 6-6 6.5 6.5 0 0 0-4.49 1.83L2 5.33"/><path d="M2 2v3.33h3.33"/>'), // B-437e «Rewind to here»
+  // MANAGE AGENTS IN PICTURES (row B-6631, the fourth sample): what stood there in words
+  signIn:    _s('<path d="M9.5 2.5H12a1.5 1.5 0 011.5 1.5v8a1.5 1.5 0 01-1.5 1.5H9.5"/><path d="M2.5 8h7M6.8 5.2L9.6 8l-2.8 2.8"/>'),
+  ask:       _s('<circle cx="8" cy="8" r="6.2"/><path d="M6.1 6.4a1.95 1.95 0 113 1.6c-.7.45-1.1.8-1.1 1.5"/><circle cx="8" cy="11.6" r=".9" fill="currentColor" stroke="none"/>'),   // a line that waits for the person's word
+  update:    _s('<path d="M8 13V3.4M4 7.4l4-4 4 4"/>', { sw: 1.8 }),   // a newer version is known: beside the one that is there
+  home:      _s('<path d="M2.5 7.6L8 3l5.5 4.6"/><path d="M4 6.6V13h8V6.6"/>'),
+  plug:      _s('<path d="M6 1.5v4M10 1.5v4M4 5.5h8V8a4 4 0 01-8 0zM8 12v2.7"/>', { sw: 1.4 }),   // a third party's key
+  layers:    _s('<path d="M8 2.4l5.6 2.9L8 8.2 2.4 5.3z"/><path d="M2.4 8L8 10.9 13.6 8M2.4 10.7L8 13.6l5.6-2.9"/>', { sw: 1.3 }),   // VibeSpace's own tools in a program (its mark, in lines)
   forkBranch: _s('<path d="M5 5.372v.878c0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75v-.878a2.25 2.25 0 1 1 1.5 0v.878a2.25 2.25 0 0 1-2.25 2.25h-1.5v2.128a2.251 2.251 0 1 1-1.5 0V8.5h-1.5A2.25 2.25 0 0 1 3.5 6.25v-.878a2.25 2.25 0 1 1 1.5 0ZM5 3.25a.75.75 0 1 0-1.5 0 .75.75 0 0 0 1.5 0Zm6.75.75a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Zm-3 8.75a.75.75 0 1 0-1.5 0 .75.75 0 0 0 1.5 0Z"/>', { fill: true }),
 };

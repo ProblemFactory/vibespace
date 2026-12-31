@@ -19,7 +19,7 @@ const DH = require('../dial-health.js');
 const SR = require('../store-read.js');   // B-f276 (lane lg-remote-hardening, 主开发 r4718): dial-health.json under the store-read law…
 const HOLD = require('../store-read-hold.js');   // …and its hold: a failed read held, never read as a first run
 
-const INBOX_KEY = 'machines'; // the panel's jump lands on Manage Agents → Machines (src/lib/user-todos-actions.js)
+const INBOX_KEY = 'machines'; // the panel's jump lands on the machines, in Remote (src/lib/user-todos-actions.js)
 const RESOLVED_BY = 'system';
 const i18nKey = (s) => s;
 const nameOf = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, 80) || 'a machine';
@@ -33,7 +33,7 @@ function itemOf({ machine, from, since, every, live = null }) {
   const D1 = i18nKey('Another VibeSpace agent is also dialing in from {from} with an old token (refused every {every} s since {since}) — stop the extra agent on that machine (launchd / scheduled task / a second install), or pair again');
   const D2 = i18nKey('The machine’s row (Remote → {machine}) has the command to find and stop it. This item resolves itself 10 minutes after the knocking stops.');
   const D3 = i18nKey('The live install on that machine is {live}; stop the others — the stop command stops its launch item and the agent itself.');
-  const D4 = i18nKey('Re-pairing this machine from its Machines card retires the older installs of this hub for you (an install too old to know this hub is listed with its stop command).');
+  const D4 = i18nKey('Pairing this machine again (its row in Remote) retires the older installs of this hub for you (an install too old to know this hub is listed with its stop command).');
   const fill = (s) => s.replace(/\{(\w+)\}/g, (m, k) => (k in p ? p[k] : m));
   const ds = [D1, D2, ...(p.live ? [D3] : []), D4];
   return { text: fill(T), detail: ds.map(fill).join('\n'), i18n: { text: { key: T, params: p }, detail: ds.map((key) => ({ key, params: p })) } };

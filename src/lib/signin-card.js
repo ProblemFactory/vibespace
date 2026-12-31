@@ -157,7 +157,7 @@ export class SignInCard {
     this._finalizing = true; this._render();
     fetchJson(`/api/accounts/subscription/${this._accountId}/finalize`, { method: 'POST' }).then((fin) => {
       if (fin && fin.loggedIn) {
-        this._finalizing = false; this._finalized = { email: fin.email || null, madeDefault: fin.madeDefault === true };
+        this._finalizing = false; this._finalized = { id: this._accountId, email: fin.email || null, madeDefault: fin.madeDefault === true };
         this._render();
         try { this.onConnected(this._finalized); } catch { }
         return;

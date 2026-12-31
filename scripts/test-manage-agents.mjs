@@ -25,6 +25,7 @@ import { pathToFileURL } from 'node:url';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { addOffers, installPageDom, pageCtx } from './lib/page-dom.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
@@ -44,14 +45,10 @@ if (!fs.existsSync(path.join(REPO, 'src/lib/build-version.js'))) { console.error
 const AM = await import(path.join(REPO, 'src/lib/agent-meta.js'));
 const MA = await import(path.join(REPO, 'src/lib/manage-agents.js'));
 
-// ── the fake document: just what the roster renderers touch ──
-const el = (tag) => ({ tagName: tag, className: '', style: {}, innerHTML: '', textContent: '', title: '', children: [], isConnected: true, onclick: null,
-  append(...c) { this.children.push(...c); }, appendChild(c) { this.children.push(c); return c; },
-  querySelector() { return { querySelectorAll: () => [] }; }, querySelectorAll() { return []; } });
-globalThis.document = { createElement: el, querySelectorAll: () => [] };
-/** The roster's rows as data: [{ id, def }] — `def` = the row is the default AND its star button is on. */
-const rowsOf = (html) => [...String(html).matchAll(/<div class="acct-key-row( is-default)?[^"]*" data-id="([^"]+)"[\s\S]*?<button class="acct-icon acct-def ([^"]*)"/g)]
-  .map((m) => ({ id: m[2], def: !!m[1] && /\bon\b/.test(m[3]), half: !!m[1] !== /\bon\b/.test(m[3]) }));
+// ── the document: a small one that the real renderers write into (scripts/lib/page-dom.mjs) ──
+const { document: doc } = installPageDom();
+/** The roster's rows as data: [{ id, def }] — `def` = the row's star is on: the one that a person chose (then the row is the default too), or, where nobody chose, the sign-in that new conversations start on (`is-here`, a mark and no press). */
+const rowsOf = (left) => (left ? left.querySelectorAll('.acct-key-row') : []).map((r) => { const s = r.querySelector('.acct-key-actions > .acct-def'), on = !!s && s.classList.contains('on'), here = !!s && s.classList.contains('is-here'); return { id: r.dataset.id, def: on, here, half: r.classList.contains('is-default') !== (on && !here) }; });
 
 // ── the REAL accounts store in a scratch data dir (HOME = a scratch machine home) ──
 const ROOT = scratch('manage-agents');
@@ -111,22 +108,20 @@ async function starLegs(Mod, raBody) {
   app.settings = { get: () => null };
   let refreshes = 0;
   const render = async (be) => {
-    const body = el('div');
-    const ctx = { body, selectedHost: null, done() { }, run() { }, refresh: () => { refreshes++; }, st: { [be]: { loggedIn: false } }, stale: () => false, racct: null };
+    const st = { [be]: { installed: true, loggedIn: true, email: 'own@example.invalid' } }, ctx = pageCtx({ key: be, st, refresh: () => { refreshes++; } });   // (the CLI is signed in by itself too: its own sign-in is a row like the others)
     if (be === 'codex') await app._renderCodexAccounts(ctx); else await app._renderHomeAccounts(ctx, be);
-    const row = body.children[0];
-    const left = row?.children?.find((c) => /acct-key-row/.test(c.innerHTML || ''));
-    return { rows: rowsOf(left?.innerHTML || ''), left };
+    const left = ctx.body.querySelector('.acct-list')?.parentElement || null;
+    return { rows: rowsOf(left), left };
   };
-  const click = async (left, id) => left.onclick({ target: { closest: (sel) => (sel === '.acct-key-row' ? { dataset: { id } } : sel === '.acct-def' ? {} : null) } });
+  const click = async (left, id) => { left.querySelector(`.acct-key-row[data-id="${id}"] .acct-def`).click(); for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); };
   // antigravity
   let r = await render('antigravity');
   const defs = (rows) => rows.filter((x) => x.def).map((x) => x.id).join(',');
-  leg('antigravity, no default: the machine login is ★ and both Google accounts ☆', defs(r.rows) === '__home_global__' && r.rows.length === 3 && !r.rows.some((x) => x.half), JSON.stringify(r.rows));
+  leg('antigravity, no default: the machine login wears the ★ (a mark: what new conversations start on here) and both Google accounts ☆', defs(r.rows) === '__home_global__' && r.rows.find((x) => x.def).here && r.rows.length === 3 && !r.rows.some((x) => x.half), JSON.stringify(r.rows));
   await click(r.left, g1.id);
   leg('a click on Personal Ultra\'s ☆ posts {id, backend: antigravity} and the store keeps defaultAntigravityAccountId', posted.at(-1)?.id === g1.id && posted.at(-1)?.backend === 'antigravity' && am.list().defaultAntigravityAccountId === g1.id && refreshes === 1, JSON.stringify(posted.at(-1)));
   r = await render('antigravity');
-  leg('THE REPORT: the refresh draws Personal Ultra ★ and the machine login ☆ (the star moved)', defs(r.rows) === g1.id && !r.rows.some((x) => x.half), JSON.stringify(r.rows));
+  leg('THE REPORT: the refresh draws Personal Ultra ★ and the machine login none (the star moved)', defs(r.rows) === g1.id && !r.rows.some((x) => x.here) && !r.rows.some((x) => x.half), JSON.stringify(r.rows));
   await click(r.left, g2.id);
   r = await render('antigravity');
   leg('a click on Work moves the ★ there (one ★ at a time)', defs(r.rows) === g2.id, JSON.stringify(r.rows));
@@ -392,8 +387,8 @@ console.log('⑤b the accounts\' own read');
   const accts = [{ id: 'sub-1', type: 'subscription' }, { id: 'acct-1', type: 'api', tail: 'Kc4mR8vn' }];
   const unknown = MA0.hostKeyImported(accts, { present: true }), known = MA0.hostKeyImported(accts, { present: true, tail: 'Kc4mR8vn' }), other = MA0.hostKeyImported(accts, { present: true, tail: 'Zz9yX8wv' });
   const MAs2 = read('src/lib/manage-agents.js');
-  ok('a paired machine\'s key with an UNKNOWN tail is never «already imported» (its import offered — idempotent); a known tail matching an account is; another is not; both roster doors ask this one predicate',
-    unknown === false && known === true && other === false && gateOf(MAs2.includes('    const hostKeyIn = (k) => hostKeyImported(claudeAccts, k);')) && MAs2.split('!hostKeyIn(racct.cliKey)').length === 3, { unknown, known, other });
+  ok('a paired machine\'s key with an UNKNOWN tail is never «already imported» (its import offered — idempotent); a known tail matching an account is; another is not; both doors (the menu\'s «Import its key», a login that would replace it) ask this one predicate',
+    unknown === false && known === true && other === false && verdictOf(MAs2.split('!hostKeyImported(this._accounts?.accounts || [], o.cliKey)').length === 3), { unknown, known, other });
   const OLDP = "  return !!(cliKey && typeof cliKey.tail === 'string' && cliKey.tail && tails.has(cliKey.tail));";
   const HM = mutantCopies('manage-agents-hostkey', REPO);
   const MAx = await import(pathToFileURL(HM.write('src/lib/manage-agents.js', anchored(MAs2, OLDP, '  return new Set((accts || []).map((a) => a && a.tail)).has(cliKey && cliKey.tail);', 'the old Set predicate'), 'old-set')).href);   // every tail-less row put undefined in it
@@ -413,16 +408,16 @@ console.log('⑤b the accounts\' own read');
   globalThis.__tailsRefused = true; const refused = await T.withHostKeyTail('host-1', st); globalThis.__tailsRefused = false;
   globalThis.__hostTail = undefined;
   const MA = read('src/lib/manage-agents.js');
-  ok('a paired machine\'s CLI-key tail: the person\'s read lays it on the machine\'s answer (a copy — the answer itself untouched); none asked for no key; a refused read lays nothing; the host roster reads through it',
+  ok('a paired machine\'s CLI-key tail: the person\'s read lays it on the machine\'s answer (a copy — the answer itself untouched); none asked for no key; a refused read lays nothing; every look at another machine reads through it',
     laid.cliKey.tail === HT && !('tail' in st.cliKey) && !('tail' in none.cliKey) && !('tail' in refused.cliKey)
-    && verdictOf(MA.includes("racct = look('accounts', await withHostKeyTail(selectedHost, await fetchJson(`/api/hosts/${encodeURIComponent(selectedHost)}/accounts-status`, { byItself })));")), { laid: laid.cliKey, refused: refused.cliKey });
+    && verdictOf(MA.includes("get(`/api/hosts/${id}/accounts-status`, { byItself }).then((r) => withHostKeyTail(m.id, r)).then((r) => { take('accounts', r || {});")), { laid: laid.cliKey, refused: refused.cliKey });
 }
 
 // ── ⑥ B-4373 UNIT C: THE POOL's PAGES (lane bl-accounts, 主开发 r7362). An Antigravity pool on the REAL store and the REAL
 // isolated-home roster over the fake document. The section sets the harness's `pool` (and the derived memberBound) BOTH WAYS in this
-// process — off for the «no add control» leg, on for the rest — and puts the row back after: the page reads the served row, never
-// the name, and the legs hold on either side of unit C's last commit (the flip). Legs: the add control where the caps say pool (none where they do not); the pool's row by its own
-// branch (what it does, never «no target», each member's reading in its cell); the pools' ⋯ block without a hot item; «Exclude
+// process — off for the «no pool is offered» leg, on for the rest — and puts the row back after: the page reads the served row, never
+// the name, and the legs hold on either side of unit C's last commit (the flip). Legs: a pool is offered where the caps say pool (none where they do not); the pool's row by its own
+// branch (what it does, never «no target», its members lit by a press); the pools' ⋯ block without a hot item; «Exclude
 // from pool» on an account's ⋯ in the member-bound words; the Members dialog's parts; the create line and body. Each with its RED.
 console.log('⑥ B-4373 unit C: an Antigravity pool on the roster');
 {
@@ -433,24 +428,22 @@ console.log('⑥ B-4373 unit C: an Antigravity pool on the roster');
     class App { }
     Mod.installManageAgents(App, {});
     const app = new App();
-    app.refreshAccounts = async () => ({ accounts: am.list().accounts, defaultAntigravityAccountId: null });
+    app.refreshAccounts = async () => (app._accounts = { accounts: am.list().accounts, defaultAntigravityAccountId: null });
     app._acctUsageHtml = (v) => `<i data-u="${v.windows.length}"></i>`;
     app._homeAccountUsage = { [g1.id]: READING };
     app.settings = { get: () => null };
-    const body = el('div');
-    await app._renderHomeAccounts({ body, selectedHost: null, done() { }, refresh() { }, st: { antigravity: { loggedIn: false } }, stale: () => false }, 'antigravity');
-    const row = body.children[0], head = row?.children?.[0], left = row?.children?.[1];
-    return { app, html: left?.innerHTML || '', buttons: (head?.children || []).filter((c) => c.tagName === 'button').map((c) => c.textContent) };
+    const ctx = pageCtx({ key: 'antigravity', st: { antigravity: { installed: true, loggedIn: false } } });
+    await app._renderHomeAccounts(ctx, 'antigravity');
+    return { app, body: ctx.body, adds: ctx.adds };
   };
-  const ADD = '+ Add pooled account…';
-  const rowOf = (html, id) => (new RegExp(`<div class="acct-key-row[^"]*" data-id="${id}"[^>]*>[\\s\\S]*?</span></div>`).exec(html) || [''])[0];
+  const offered = (d) => addOffers(d);
+  const ADD = 'New pool of accounts…', FIRST = 'Add Google account…';
   const poolLegs = async (Mod, poolId) => {
-    const d = await draw(Mod), r = rowOf(d.html, poolId);
+    const d = await draw(Mod), row = d.body.querySelector(`.acct-key-row[data-id="${poolId}"]`), cellOf = (id) => { const c = d.body.querySelector(`.acct-key-row[data-id="${id}"] > .acct-usage-cell`); return c ? [c.dataset.usageKey, !!c.querySelector('i[data-u="1"]')] : null; }, r = row ? row.outerHTML : '', lights = (() => { if (!row) return []; row.click(); return d.body.querySelectorAll('.acct-list .acct-key-row').filter((x) => x.classList.contains('is-lit')).map((x) => x.dataset.id); })();
     return {
-      add: d.buttons.includes(ADD),
-      row: /data-pooled="1"/.test(r) && r.includes('starts each conversation on the account with the most room') && !/no target/.test(r) && !/not logged in|logged in/.test(r),
-      cells: new RegExp(`data-usage-key="${g1.id}"><i data-u="1"></i></span>`).test(r) && new RegExp(`data-usage-key="${g2.id}"></span>`).test(r) && r.includes('acct-pool-mem-name" title="Personal Ultra">Personal Ultra<'),
-      under: /<span class="acct-key-main">[\s\S]*?<span class="acct-key-extra acct-pool-members">[\s\S]*?<\/span><\/span>\s*<span class="acct-key-actions">/.test(r) && !/acct-pool-usage/.test(r),
+      add: offered(d), lights,
+      row: !!row && row.dataset.pooled === '1' && row.querySelector('.acct-type-icon').title === 'Pooled account — each conversation starts on one of your Google accounts and stays on it until it reaches a limit there' && row.__facts.also.includes('starts each conversation on the account with the most room') && !/no target/.test(r) && !/logged in|signed in/.test(row.querySelector('.acct-words').textContent),
+      cells: JSON.stringify([cellOf(g1.id), cellOf(g2.id)]) === JSON.stringify([[g1.id, true], [g2.id, false]]) && !!row && !row.querySelector('[data-usage-key]'),
       menu: d.app._poolMenuItems(poolId, am.list().accounts.find((x) => x.id === poolId), () => { }).map((x) => x.label || x.caption),
       exclude: d.app._excludeFromPoolItems(am.list().accounts.find((x) => x.id === g1.id), am.list().accounts.filter((x) => x.backend === 'antigravity'), () => { }),
       r,
@@ -460,23 +453,23 @@ console.log('⑥ B-4373 unit C: an Antigravity pool on the roster');
   try {
     cap.pool = false; cap.memberBound = false;
     const off = await draw(MA);
-    ok('caps say NO pool: no «+ Add pooled account…» on its roster', !off.buttons.includes(ADD) && off.buttons.length === 1, off.buttons.join(' | '));
+    ok('caps say NO pool: its one «add» is «Add Google account…» by itself, no pool is offered', offered(off).join() === FIRST, offered(off).join(' | '));
     cap.pool = true; cap.memberBound = true;
     pool = am.createPool({ name: 'Team', backend: 'antigravity' });
     const L = await poolLegs(MA, pool.id);
-    ok('caps say pool: the roster draws «+ Add pooled account…» beside «+ Add Google account…» (the served row, never the name)', L.add, String(L.add));
-    ok('the pool\'s row by its own branch: the pool glyph\'s data-pooled, «starts each conversation on the account with the most room» — never «no target», never a login\'s words', L.row, L.r.slice(0, 400));
-    ok('…its usage cell lists EACH member\'s own reading as the member\'s row draws it, each a cell the poll repaints by the member\'s key (Personal Ultra read, Work not read: empty)', L.cells, L.r.slice(0, 600));
-    ok('r10031 (the round\'s must): the members\' readings sit UNDER the pool\'s name line, inside the row\'s main column — never on the row\'s line beside its actions (the ⋯ keeps its place)', L.under, L.r.slice(0, 900));
+    ok('caps say pool: the same «add» offers both, «Add Google account…» and «New pool of accounts…» (the served row, never the name)', L.add.join() === `${FIRST},${ADD}`, L.add.join(' | '));
+    ok('the pool\'s row by its own branch: data-pooled, what it does as its icon\'s tip and at the head of its «…» («starts each conversation on the account with the most room») — never «no target», never a login\'s words', L.row, L.r.slice(0, 400));
+    ok('…EACH member\'s own reading stands on the member\'s own row, a cell the poll repaints by its key (Personal Ultra read, Work not read), and the pool\'s row says none twice', L.cells, L.r.slice(0, 600));
+    ok('…and a press on the pool lights up its own row and its members\', so whose readings those are is one press away (r10031: the ⋯ keeps its place)', [...L.lights].sort().join() === [pool.id, g1.id, g2.id].sort().join() && /<\/button><\/span><span class="acct-words"/.test(L.r), JSON.stringify([L.lights, L.r.slice(-300)]));
     ok('the pool\'s ⋯: the pools\' ONE block — «Members & placement…» alone (a member-bound pool has no link: no hot item, no caption)', L.menu.join() === 'Members & placement…', L.menu.join(' | '));
     ok('an account\'s ⋯ gains «Exclude from pool “Team”», in the member-bound words (nothing moves off it; new conversations no longer start there)',
       L.exclude.length === 1 && L.exclude[0].label === 'Exclude from pool “Team”' && /new conversations of the pool no longer start on it; conversations already on it stay there/.test(L.exclude[0].title), JSON.stringify(L.exclude.map((x) => [x.label, x.title])));
     const MAs = read('src/lib/manage-agents.js');
     ok('the home roster\'s ⋯ is wired to both blocks (a pool: _poolMenuItems + Rename + Remove; an account: + _excludeFromPoolItems)',
-      MAs.includes('      showContextMenu(r.left, r.bottom + 4, a?.pooled ? [\n        ...this._poolMenuItems(id, a, refresh),') && MAs.includes('        ...this._excludeFromPoolItems(a, list, refresh),   // one click off a pool (B-ad05)'));
+      MAs.includes('      pageMenu(r, a?.pooled ? [\n        ...this._starItems(keyRow), ...this._poolMenuItems(id, a, refresh, r),') && MAs.includes('        ...this._intoPoolItems(a, list, refresh, r), ...this._excludeFromPoolItems(a, list, refresh),   // one click into a pool, or off it (B-ad05)'));
     const line = MA.boundPoolLine('antigravity');
     ok('the create dialog\'s line says how the pool behaves, in the billing row\'s account word (r7362 (a): no rule about pooling)', line === 'A new conversation starts on whichever of your Google accounts has the most room; each conversation stays on the account it started on until it reaches a limit there.' && MA.boundPoolLine('claude') === null && MA.boundPoolLine('codex') === null, line);
-    ok('…and the create sends the roster\'s own harness every time (a Claude call too): body {name, backend}', MAs.includes("body: JSON.stringify({ name, backend }) }); showToast(t('Pooled account created')); }") && !MAs.includes("codex ? { name, backend: 'codex' } : { name }"));   // stale-pins: kept — an absence check: the Codex-only body is gone
+    ok('…and the create sends the roster\'s own harness every time (a Claude call too): body {name, backend}', MAs.includes("made = await api('/api/accounts/pool', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, backend }) }); }") && !MAs.includes("codex ? { name, backend: 'codex' } : { name }"));   // stale-pins: kept — an absence check: the Codex-only body is gone
     const P0 = MA.poolDialogParts({ bound: true }), P1 = MA.poolDialogParts({ bound: false });
     ok('«Members & placement…» of a member-bound pool: its members alone — no placement radio, no keys section, no per-member gather / pin item; a Claude / Codex pool keeps all three',
       !P0.placement && !P0.keys && !P0.memberActs && P1.placement && P1.keys && P1.memberActs, JSON.stringify([P0, P1]));
@@ -487,12 +480,12 @@ console.log('⑥ B-4373 unit C: an Antigravity pool on the roster');
     const SRC = read('src/lib/manage-agents.js');
     const RM = mutantCopies('manage-agents-unitc', REPO);
     const imp = async (text, tag) => import(pathToFileURL(RM.write('src/lib/manage-agents.js', text, tag)).href);
-    const noBranch = await poolLegs(await imp(editAnchor(SRC, "      if (a.type === 'pooled') return boundPoolRowHtml(a, { isDef, usageOf, login });", '', 'src/lib/manage-agents.js'), 'no-pool-branch'), pool.id);
-    ok('RED: the roster without the pool\'s branch draws it as an account row (a login\'s words, no members\' cells) ⇒ the row leg is red', !noBranch.row && !noBranch.cells, noBranch.r.slice(0, 300));
-    const besideCopy = await poolLegs(await imp(editAnchor(SRC, "</span>${uses ? `<span class=\"acct-key-extra acct-pool-members\">${uses}</span>` : ''}</span>\n        <span class=\"acct-key-actions\">", "</span></span>\n        <span class=\"acct-usage-cell acct-pool-usage\">${uses}</span>\n        <span class=\"acct-key-actions\">", 'src/lib/manage-agents.js'), 'r10031-members-beside'), pool.id);   // stale-pins: kept — the red's copy rebuilds unit C's first cut (r10031)
-    ok('RED (r10031): the pool row of unit C\'s first cut (the members\' cell on the row\'s line beside its actions) ⇒ the «under the name line» leg is red', !besideCopy.under && besideCopy.cells, besideCopy.r.slice(0, 600));
+    const noBranch = await poolLegs(await imp(editAnchor(SRC, "      if (a.type === 'pooled') return { a, facts: { head: [t('{n} accounts'", "      if (a.type === 'none') return { a, facts: { head: [t('{n} accounts'", 'src/lib/manage-agents.js'), 'no-pool-branch'), pool.id);
+    ok('RED: the roster without the pool\'s branch draws it as an account row (a crown, a reading of its own) ⇒ the row leg is red', !noBranch.row && !noBranch.cells, noBranch.r.slice(0, 300));
+    const dull = await poolLegs(await imp(editAnchor(SRC, "poolPress(e, { members, keep: (id) => { this._agentsLit = id; } })", 'false', 'src/lib/manage-agents.js'), 'r10031-no-light'), pool.id);
+    ok('RED (r10031): a page whose pool answers no press lights up nobody ⇒ the «one press away» leg is red', dull.lights.length === 0 && dull.cells, dull.lights.join(' | '));
     const hot = await poolLegs(await imp(editAnchor(SRC, '    if (a.memberBound) return items;', '', 'src/lib/manage-agents.js'), 'hot-item'), pool.id);
-    ok('RED: the pools\' block without the member-bound return draws a hot switch for a pool with no link ⇒ the ⋯ leg is red', hot.menu.join() !== 'Members & placement…' && /Hot switch/.test(hot.menu.join()), hot.menu.join(' | '));
+    ok('RED: the pools\' block without the member-bound return draws a hot switch for a pool with no link ⇒ the ⋯ leg is red', hot.menu.join() !== 'Members & placement…' && /without a restart/.test(hot.menu.join()), hot.menu.join(' | '));
     const partsAll = await imp(editAnchor(SRC, '  return bound ? { placement: false, keys: false, memberActs: false } : { placement: true, keys: true, memberActs: true };', '  return { placement: true, keys: true, memberActs: true };', 'src/lib/manage-agents.js'), 'parts-all');
     ok('RED: parts that ignore the served row draw the placement radio and the keys section for a member-bound pool ⇒ the dialog leg is red', partsAll.poolDialogParts({ bound: true }).placement && partsAll.poolDialogParts({ bound: true }).keys);
     // r15289 (b): «Move without asking» says what happens there with Auto-continue on and off, in each language; the row under «Ask me first» promises nothing
@@ -505,8 +498,8 @@ console.log('⑥ B-4373 unit C: an Antigravity pool on the roster');
     ok('RED: the row with the sentence of the release before says nothing is sent whatever the switch says ⇒ that leg is red', !OLD_WORDS.en && !OLD_WORDS.zh && !OLD_WORDS.ja, JSON.stringify(OLD_WORDS));
     am.remove(pool.id); pool = null;   // removed while its caps still say pool (the store's own road), then the caps say no pool
     cap.pool = false; cap.memberBound = false;
-    const gateless = await draw(await imp(editAnchor(SRC, '    if (poolCapable(be) && list.some(', '    if (list.some(', 'src/lib/manage-agents.js'), 'no-caps-gate'));
-    ok('RED: the add control without its caps gate is drawn where the caps say no pool ⇒ the «no add control» leg is red', gateless.buttons.includes(ADD), gateless.buttons.join(' | '));
+    const gateless = await draw(await imp(editAnchor(SRC, '      ...(poolCapable(be) && list.some(', '      ...(list.some(', 'src/lib/manage-agents.js'), 'no-caps-gate'));
+    ok('RED: the add control without its caps gate is drawn where the caps say no pool ⇒ the «no pool is offered» leg is red', offered(gateless).includes(ADD), offered(gateless).join(' | '));
     for (const r of copiesCensus(RM.files, RM.dir, REPO, { minCopies: 4 })) ok(r.name, r.pass, r.detail);
   } finally {
     if (pool) { try { am.remove(pool.id); } catch { } }
@@ -581,11 +574,11 @@ console.log('⑧ B-ae8c: an account\'s ID in its Rename dialog');
   const helper = typeof MA.accountIdRows === 'function'
     && JSON.stringify(MA.accountIdRows(g1.id)) === JSON.stringify([{ label: 'ID', value: g1.id }]) && JSON.stringify(MA.accountIdRows('__home_global__')) === '[]' && JSON.stringify(MA.accountIdRows(undefined)) === '[]';
   const UT = read('src/lib/utils.js'), MAs = read('src/lib/manage-agents.js');
-  const renames = (MAs.match(/showInputDialog\(\{ title: t\('Rename account'\)[^\n]*/g) || []);
-  const handed = renames.filter((l) => l.includes("confirmText: t('Save'), rows: accountIdRows(id) })")).length;
-  const draws = /from = null, rows = null \} = \{\}\) \{/.test(UT) && UT.includes('for (const rw of Array.isArray(rows) ? rows : []) {') && UT.includes("v.className = 'session-detail-value session-detail-copyable'");
-  ok('B-ae8c: every «Rename account» dialog hands the account\'s ID (the id the journal prints — the row\'s own; none for a login\'s row) through the shared input dialog\'s read-only rows, drawn with Session Properties\' copy control',
-    helper && renames.length === 3 && handed === 3 && draws, JSON.stringify({ helper, renames: renames.length, handed, draws }));
+  const renames = (MAs.match(/showInputDialog\(\{ title: a\?\.pooled \? t\('Rename pool'\) : t\('Rename account'\)[^\n]*/g) || []);
+  const handed = renames.filter((l) => l.includes("confirmText: t('Save'), rows: accountIdRows(a?.id) })")).length;
+  const draws = /from = null, rows = null, tick = null \} = \{\}\) \{/.test(UT) && UT.includes('for (const rw of Array.isArray(rows) ? rows : []) {') && UT.includes("v.className = 'session-detail-value session-detail-copyable'");
+  ok('B-ae8c: the ONE «Rename» dialog (of each roster, for a pool too) hands the account\'s ID (the id the journal prints — the row\'s own; none for a login\'s row) through the shared input dialog\'s read-only rows, drawn with Session Properties\' copy control',
+    helper && renames.length === 1 && handed === 1 && (MAs.match(/this\._renameItem\(a, refresh\)/g) || []).length === 4 && !/title: t\('Rename account'\)/.test(MAs) && draws, JSON.stringify({ helper, renames: renames.length, handed, draws }));
 }
 
 console.log(`\n${fail ? fail + ' FAILED (' + pass + ' passed)' : 'ALL PASS (' + pass + ')'}`);

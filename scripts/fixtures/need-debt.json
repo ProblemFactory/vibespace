@@ -303,7 +303,6 @@
     "needs {scopes}",
     "node missing on the host — agent tools cannot run",
     "pairing failed",
-    "probe failed",
     "push off (available — turn it on under Push…)",
     "relay not configured on this instance",
     "required",

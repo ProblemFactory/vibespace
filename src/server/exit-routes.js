@@ -220,7 +220,7 @@ app.get('/api/hosts/:id/exit-runs', (req, res) => {
   res.json({ machine: { id: h.id, name: h.name || h.id, platform, interpreter: platform ? E.interpreterOf(platform) : null }, runs: exitProxy.runsOf(h.id, { limit: Number(req.query.limit) || undefined }), ...(lostE && lostE.total > 0 ? { lost: lostE } : {}) });
 });
 // lane device-act-audit (design q-042 D4): WHAT THE HUB DID ON A MACHINE — every act / code op it sent there, with who asked
-// (src/device-audit.js — data/device-audit.jsonl). The OWNER's list of one machine (the Machines card's 「活动…」): cookie
+// (src/device-audit.js — data/device-audit.jsonl). The OWNER's list of one machine (its row in Remote, 「活动」): cookie
 // only, every subject's lines; an agent token is refused by name (an agent reads its OWN acts — vibespace-remote audit).
 const DA = require('../device-acts.js');
 const sinceOf = (q) => { if (q == null || q === '') return { at: null }; const ms = DAU.durationMs(q); return ms == null || ms <= 0 ? { bad: true } : { at: Date.now() - ms }; };
@@ -320,7 +320,8 @@ app.get('/api/hosts', (req, res) => {
   // lane grants-unify: a machine's `exit` as the page reads it — its two lists from the ONE grants store (the record's
   // own `exit` keeps only ask / hub / lastRun; its pre-unify lists are never served)
   const list = hosts.list().map((h) => { if (!h || typeof h !== 'object') return h; let exit; try { exit = exitProxy.publicExit(h); } catch { exit = { mode: 'unknown' }; } const hubHeld = heldThere(hosts, h.id); return { ...h, exit, ...(hubHeld ? { hubHeld } : {}) }; });   // row B-0577: hubHeld
-  res.json({ hosts: list, key: { exists: k.exists, path: k.path, publicKey: k.publicKey }, ...(hosts.unreadWords && hosts.unreadWords() ? { unread: hosts.unreadWords() } : {}), ...(typeof hosts.tornCopy === 'function' && hosts.tornCopy() ? { torn: hosts.tornCopy() } : {}) });   // remainder of B-f276: why the list is empty while hosts.json is held; the MOVE: its torn lift's copy
+  // `self`: the computer this hub runs on, by its own name and system — one of the machines of Manage agents, beside the others (row B-6631)
+  res.json({ hosts: list, self: { name: require('os').hostname(), platform: process.platform }, key: { exists: k.exists, path: k.path, publicKey: k.publicKey }, ...(hosts.unreadWords && hosts.unreadWords() ? { unread: hosts.unreadWords() } : {}), ...(typeof hosts.tornCopy === 'function' && hosts.tornCopy() ? { torn: hosts.tornCopy() } : {}) });   // remainder of B-f276: why the list is empty while hosts.json is held; the MOVE: its torn lift's copy
 });
 app.post('/api/hosts', async (req, res) => {
   // A pasted key may be passphrase-protected: unlock it HERE (ssh-keygen -p,

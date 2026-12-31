@@ -73,7 +73,9 @@ const pivotMap = (d, key) => {
 };
 
 const DAY = 86400000;
+const startOfToday = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
 const RANGES = [
+  { key: 'today', label: () => t('Today'), from: startOfToday },   // (five readers of five came from the strip of Manage agents to look at today, and found no such range)
   { key: '7d', label: () => t('7 days'), ms: 7 * DAY },
   { key: '30d', label: () => t('30 days'), ms: 30 * DAY },
   { key: '90d', label: () => t('90 days'), ms: 90 * DAY },
@@ -103,9 +105,10 @@ const barVal = (r, metric) => (r ? (metric === 'cost' && !PRICES_HELD ? r.cost :
 const tokensFirst = (rows) => [...(rows || [])].sort((a, b) => (Number(b && b.totalTokens) || 0) - (Number(a && a.totalTokens) || 0));
 const fmtPct = (r) => (Math.round((r || 0) * 1000) / 10) + '%';
 
+/** `opts.range`: a key of RANGES, the one that a press came for (Manage agents' strip) */
 export function openUsageWindow(app, opts = {}) {
-  const existing = [...app.wm.windows.values()].find(w => w.type === 'usage');
-  if (existing) { app.wm.revealWindow(existing.id, { replay: !!opts.syncId }); return existing; }
+  const existing = [...app.wm.windows.values()].find(w => w.type === 'usage'), asked = RANGES.some((r) => r.key === opts.range) ? opts.range : null;
+  if (existing) { app.wm.revealWindow(existing.id, { replay: !!opts.syncId }); if (asked) existing._usageRange?.(asked); return existing; }
   const winInfo = app.wm.createWindow({
     title: t('Usage'), type: 'usage', width: 860, height: 640,
     // Always set openSpec — even when replayed with a syncId. Dropping it on
@@ -124,7 +127,7 @@ export function openUsageWindow(app, opts = {}) {
   let closed = false;
   const alive = () => !closed;
   const state = {
-    range: '30d', backend: '', account: '', metric: 'cost', data: null, loading: false, view: 'dash',
+    range: asked || '30d', backend: '', account: '', metric: 'cost', data: null, loading: false, view: 'dash',
     loadError: null,   // a FAILED load must never render as "no usage recorded"
     harvestErrors: [], // per-machine ledger-harvest failures — stale remote data must SAY it's stale
     harvestUnread: [], // …and what a machine's last walk could not read (B-41bc unit 3): its other usage is in
@@ -176,7 +179,8 @@ export function openUsageWindow(app, opts = {}) {
       const r = RANGES.find(x => x.key === state.range);
       // B-360d unit 1 (law 4): a rolling preset asks from a QUARTER-HOUR boundary — the ledger's cells answer it with no row
       // read; the load's own `from` is kept so its pivots ask describes the SAME range (it was now − N days to the ms, twice)
-      if (r && r.ms) qs.set('from', String(state.loadFrom != null && state.loadFromKey === state.range ? state.loadFrom : Math.floor((Date.now() - r.ms) / QUARTER_MS) * QUARTER_MS));
+      if (r && r.from) qs.set('from', String(r.from()));   // (a day begins on a quarter hour too)
+      else if (r && r.ms) qs.set('from', String(state.loadFrom != null && state.loadFromKey === state.range ? state.loadFrom : Math.floor((Date.now() - r.ms) / QUARTER_MS) * QUARTER_MS));
     }
     if (state.backend) qs.set('backend', state.backend);
     if (state.account) qs.set('account', state.account);
@@ -201,6 +205,7 @@ export function openUsageWindow(app, opts = {}) {
     }
   };
 
+  winInfo._usageRange = (key) => { if (state.range === key || !alive()) return; state.range = key; load(); };
   const load = async () => {
     if (!alive()) return; // a closed window asks nothing (the re-ask, the harvest's reply, a late Retry)
     state.loading = true; state.gen++;
@@ -548,7 +553,7 @@ function renderControls(app, state, load, rerender) {
   if (devRows.length) {
     const dopts = [
       { key: '', label: t('All') },
-      { key: 'local', label: t('This machine') },
+      { key: 'local', label: app._selfName || t('This machine') },
       ...devRows.map(r => ({ key: r.key, label: r.name || r.key })),
     ];
     bar.appendChild(labelled(t('Device'), seg(dopts, state.device, k => {

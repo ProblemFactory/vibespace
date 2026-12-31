@@ -40,7 +40,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
 import os from 'node:os';
-import { bootWorld, CHROME, sleep, rectCensusJs, labelRowCensusJs, LABEL_FIX_REVERT, swapStyleJs, REPO, buildPatchedBundle } from './pairing-ui-harness.mjs';
+import { bootWorld, CHROME, sleep, rectCensusJs, labelRowCensusJs, LABEL_FIX_REVERT, swapStyleJs, REPO, buildPatchedBundle, rowByAgents } from './pairing-ui-harness.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -254,10 +254,10 @@ try {
   // retired the command he had just made)
   const mintHhmm = await P.evalJs(`new Date(${(await W.hostRow('uimac')).dial.tokenMintedAt}).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })`); // the words' own clock (dial-address-picker.js hhmm: the DEVICE's locale — L-time)
   ok(gateOf(await P.evalJs(`(() => { const t = ${rowOf('host-dial-uimac')}.querySelector('.mounts-dial-state').textContent; return t.includes('设备上仍是比 ${mintHhmm} 生成的那条更旧的命令：请在设备上运行那一条（已经找不到了再重新生成）') && !/请重新生成$/.test(t); })()`)) && verdictOf(await P.evalJs(`${rowOf('host-dial-uimac')}.querySelector('.mounts-badge').textContent === '被拒绝'`)), `N-refused: the row names the current command (generated at ${mintHhmm}) and says to run THAT one — never a bare "请重新生成"; the badge reads 被拒绝`, await P.evalJs(`${rowOf('host-dial-uimac')}.querySelector('.mounts-dial-state').textContent`));
-  // the Machines card (Manage agents → Machines) reads the same state
-  await P.evalJs(`(() => { localStorage.setItem('vibespace.agentsTab', 'machines'); app._showAgentsDialog({ forceModal: true }); return true; })()`);
-  const cardOk = await P.waitFor(`[...document.querySelectorAll('.agents-mach-acc')].some((d) => d.dataset.host === 'host-dial-uimac' && /^最近一次拨号：被拒绝（令牌不匹配）/.test(d.querySelector('.agents-mach-line2')?.textContent || ''))`, 15000);
-  ok(verdictOf(cardOk), 'the Machines card\'s second line reads the same refused state', await P.evalJs(`[...document.querySelectorAll('.agents-mach-acc')].map((d) => d.dataset.host + ': ' + (d.querySelector('.agents-mach-line2')?.textContent || '')).join(' | ')`));
+  // the machine's chip on Manage agents reads the same state (row B-6631), and its «…» leads to that row
+  const way = await rowByAgents(P, 'host-dial-uimac'), chip = `document.querySelector('#agents-dialog-overlay .mach-pick[data-m="host-dial-uimac"]')`;
+  ok(way === '' && verdictOf(await P.evalJs(`/^uimac · 最近一次拨号：被拒绝（令牌不匹配）/.test(${chip}?.title || '') && !!${chip}.querySelector('.mach-dot.is-off')`)), 'the machine\'s chip on Manage agents says the same refused state, with the dot of a machine that is not there, and its «…» leads to its row in Remote', way || await P.evalJs(`${chip}?.outerHTML || null`));
+  await P.evalJs(`document.querySelector('#agents-dialog-overlay .dialog-close')?.click(); true`);
   // the English page says it in English
   const E = await W.openPage({ width: 1280, height: 820, lang: 'en' });
   await openRemote(E);
@@ -603,9 +603,9 @@ try {
     await Q8.cdp('Page.close').catch(() => {});
   }
   // ── lane device-allow-flags (design q-042 D5, owner ③): the device's OWN allow list — the dialog's boxes compose the
-  // command's --allow / -Allow (default: the device's own list, else the instance kind's); a paired device's list is on
-  // the Machines card in zh / en / ja ──
-  console.log('device-allow-flags: the boxes compose --allow; the Machines card says the device\'s own list (zh / en / ja)');
+  // command's --allow / -Allow (default: the device's own list, else the instance kind's); a paired device's list is in
+  // the tooltip of its row's state in Remote, in zh / en / ja ──
+  console.log('device-allow-flags: the boxes compose --allow; the machine\'s row says the device\'s own list (zh / en / ja)');
   {
     const { spawnSync } = await import('node:child_process');
     const fresh = await W.api('POST', '/api/device/dial-pair', { deviceId: 'allownew', base: W.BASE });
@@ -618,9 +618,10 @@ try {
     ok(!!row && gateOf(row.online) && !!row.devicePolicy && row.devicePolicy.allow.join() === 'run,files,sessions,upgrade' && row.devicePolicy.source === 'install', 'it dials in; the list its hello-ack states is on its record (devicePolicy)', row && row.devicePolicy);
     const cardLine = async (lang) => {
       const Q = await W.openPage({ width: 1280, height: 820, lang });
-      await Q.evalJs(`(() => { localStorage.setItem('vibespace.agentsTab', 'machines'); app._showAgentsDialog({ forceModal: true }); return true; })()`);
-      await Q.waitFor(`[...document.querySelectorAll('.agents-mach-acc')].some((d) => d.dataset.host === 'host-dial-allowmac' && !!d.querySelector('.agents-mach-allow'))`, 15000);
-      const r = await Q.evalJs(`(() => { const d = [...document.querySelectorAll('.agents-mach-acc')].find((x) => x.dataset.host === 'host-dial-allowmac'); const l = d && d.querySelector('.agents-mach-allow'); return l ? { text: l.textContent, title: l.title } : null; })()`);
+      await openRemote(Q);
+      const at = `${rowOf('host-dial-allowmac')}?.querySelector('.mounts-dial-state')`;
+      await Q.waitFor(`/${{ zh: '允许：', en: 'Allows: ', ja: '許可：' }[lang]}/.test(${at}?.title || '')`, 15000);
+      const said = await Q.evalJs(`${at}?.title || ''`), i = said.search(/允许：|Allows: |許可：/), r = i < 0 ? null : { text: said.slice(i).split(/ · (?=只有在|Only re-running|この)/)[0], title: said.slice(i).split(/ · (?=只有在|Only re-running|この)/).slice(1).join(' · '), all: said };
       return { Q, r };
     };
     const zh = await cardLine('zh');

@@ -405,23 +405,24 @@ let MA = null, MA_AFTER = null;
     const ctx = (at) => { const c = { ...g, Date: pinnedDate(at) }; c.window = c; c.self = c; c.globalThis = c; vm.createContext(c); vm.runInContext(out.outputFiles[0].text, c, { timeout: 5000 }); return c.MA; };
     MA = ctx(BEFORE); MA_AFTER = ctx(AFTER);
   } catch (e) { why = String((e && e.message) || e).slice(0, 200); }
-  if (!MA || typeof MA.subIdentHtml !== 'function') ok(false, 'the real manage-agents renders under a fake DOM', why);
+  if (!MA || typeof MA.identWords !== 'function') ok(false, 'the real manage-agents renders under a fake DOM', why);
   else {
+    const said = (M, a, o) => { const w = M.identWords(a, o); return [w.mail, w.plan, ...w.also].filter(Boolean).join(' · '); };   // who a row is, as its name's tip and the head of its «…» say it
     const now = BEFORE;   // the replaced choice's instant: the before side's own clock
     const tokenRow = (shape) => ({ loggedIn: true, oat: true, loginState: { state: 'oat-only', oatFile: true }, subscriptionType: shape && shape.type, oatShape: shape });
-    const ultra = MA.subIdentHtml(tokenRow({ source: 'person', type: 'max', tier: 'default_claude_max_20x' }), { email: 'a@example.invalid' });
-    const unsure = MA.subIdentHtml(tokenRow({ source: 'person', typeless: true }), { email: '' });
-    const signed = MA.subIdentHtml({ loggedIn: true, subscriptionType: 'max', rateLimitTier: 'default_claude_max_5x', loginState: { state: 'ok' } }, { email: 'b@example.invalid' });
+    const ultra = said(MA, tokenRow({ source: 'person', type: 'max', tier: 'default_claude_max_20x' }), { email: 'a@example.invalid' });
+    const unsure = said(MA, tokenRow({ source: 'person', typeless: true }), { email: '' });
+    const signed = said(MA, { loggedIn: true, subscriptionType: 'max', rateLimitTier: 'default_claude_max_5x', loginState: { state: 'ok' } }, { email: 'b@example.invalid' });
     ok(gateOf(/Ultra \(formerly Max 20x\)/.test(ultra)) && !/· max\b/.test(ultra) && !/logged in/.test(ultra), `a chosen Ultra reads «${ultra}» — the table's name, never «max» (now the other plan's name)`);
     ok(!/logged in/.test(unsure), `a typeless token row never reads «logged in» («${unsure}»)`);
     ok(verdictOf(/Max \(formerly Max 5x\)/.test(signed)), `a SIGNED-IN row with its tier reads the table's name too («${signed}»)`);
-    const rep = MA.subIdentHtml({ ...tokenRow({ source: 'login', type: 'pro', tier: null }), oatShapeReplaced: { at: now, type: 'max', tier: 'default_claude_max_20x' } }, { email: '' });
+    const rep = said(MA, { ...tokenRow({ source: 'login', type: 'pro', tier: null }), oatShapeReplaced: { at: now, type: 'max', tier: 'default_claude_max_20x' } }, { email: '' });
     ok(verdictOf(/a sign-in replaced your choice \(Ultra \(formerly Max 20x\)\)/.test(rep)), `a choice a sign-in replaced is said on the row itself («${rep}»), not only inside the guide`);
     {   // r13456 (5): the AFTER side — a day past the product's bound the same rows read the bare names; and the RED: the before
       // side's words (the three legs above) read against the after side's rows match none of them
-      const ultraA = MA_AFTER.subIdentHtml(tokenRow({ source: 'person', type: 'max', tier: 'default_claude_max_20x' }), { email: 'a@example.invalid' });
-      const signedA = MA_AFTER.subIdentHtml({ loggedIn: true, subscriptionType: 'max', rateLimitTier: 'default_claude_max_5x', loginState: { state: 'ok' } }, { email: 'b@example.invalid' });
-      const repA = MA_AFTER.subIdentHtml({ ...tokenRow({ source: 'login', type: 'pro', tier: null }), oatShapeReplaced: { at: AFTER, type: 'max', tier: 'default_claude_max_20x' } }, { email: '' });
+      const ultraA = said(MA_AFTER, tokenRow({ source: 'person', type: 'max', tier: 'default_claude_max_20x' }), { email: 'a@example.invalid' });
+      const signedA = said(MA_AFTER, { loggedIn: true, subscriptionType: 'max', rateLimitTier: 'default_claude_max_5x', loginState: { state: 'ok' } }, { email: 'b@example.invalid' });
+      const repA = said(MA_AFTER, { ...tokenRow({ source: 'login', type: 'pro', tier: null }), oatShapeReplaced: { at: AFTER, type: 'max', tier: 'default_claude_max_20x' } }, { email: '' });
       ok(gateOf(/\bUltra\b/.test(ultraA)) && /\bMax\b/.test(signedA) && /a sign-in replaced your choice \(Ultra\)/.test(repA) && ![ultraA, signedA, repA].some((x) => /formerly/.test(x)),
         `a day past the bound (2027-11-14, the product's FORMER_NAMES_UNTIL + 1 day) the rows read the bare names: «${ultraA}» · «${signedA}» · «${repA}»`);
       ok(!/Ultra \(formerly Max 20x\)/.test(ultraA) && !/Max \(formerly Max 5x\)/.test(signedA) && !/\(Ultra \(formerly Max 20x\)\)/.test(repA), 'RED: the before side\'s words (the three legs above) read against the after side\'s rows match none of them — those legs on the host\'s clock read red from 2027-11-13');

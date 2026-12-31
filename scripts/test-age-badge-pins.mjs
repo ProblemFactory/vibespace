@@ -10,11 +10,11 @@ const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 let pass = 0, fail = 0;
 const ok = (c, msg, extra) => { if (typeof msg !== 'string') throw new TypeError('a leg\'s name is not a string — its arguments are swapped (test-ci-gate-tiers §7b)'); if (c) { pass++; console.log('  ✓ ' + msg); } else { fail++; console.log('  ✗ ' + msg + (extra !== undefined ? ' — ' + JSON.stringify(extra).slice(0, 500) : '')); } };
 const CSS = fs.readFileSync(path.join(REPO, 'public/style.css'), 'utf8');
-const CURE = /\.usage-age-badge, \.acct-donut-age \{ position: absolute; right: -7px;([^}]*)white-space: nowrap; \}\n(?:\/\*[\s\S]*?\*\/\n)?\.acct-donut-age \{ top: -7px; \}\n\.usage-age-badge \{ top: -9px; \}/;
+const CURE = /\.usage-age-badge \{ position: absolute; right: -7px;([^}]*)white-space: nowrap; \}\n(?:\/\*[\s\S]*?\*\/\n)?\.usage-age-badge \{ top: -9px; \}/;   // (the roster's rings wear no such mark since row B-6631: an old figure there is written «≈64%», its age in the ring's tip)
 const MARK = '${escHtml(c.staleMark || c.staleAge)}';
 
 console.log('— the cure and the mark (source pins)');
-ok(CURE.test(CSS), 'the tree carries the cure: one line (nowrap), each badge placed clear of its ring\'s label');
+ok(CURE.test(CSS), 'the tree carries the cure: one line (nowrap), the badge placed clear of its ring\'s label');
 const UM_SRC = fs.readFileSync(path.join(REPO, 'src/lib/usage-meter.js'), 'utf8');
 ok(UM_SRC.includes(MARK), 'the taskbar badge draws the compact mark (its words stay in the tooltip)');
 
