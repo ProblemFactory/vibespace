@@ -42,7 +42,8 @@ const PERMISSION_MODE_WORDS = {
     // B-2063: the vendor's 1.5.7 made Auto the mode of a start with none SAVED in agy's own settings (a saved one wins), where Auto is available (scripts/fixtures/antigravity-changes-1.6.1.json `unpickedMode`). We still send no --mode for
     // this row (what none saved means is said by OWN_MODE below). `default` = the bar's word for none picked, none named yet
     '': [t("Antigravity’s own setting")], default: [t("Default: Antigravity’s own setting"), 'Default'],
-    'accept-edits': EDITS, auto: AUTO, plan: PLAN, bypassPermissions: ALL,
+    // its headless chat cannot wait for a yes: a command is left out, and the person is asked behind it; in its terminal it asks first. The sentence is true of both (主开发 r19992), «ask before a command» was not
+    'accept-edits': [t("Edit files without asking; a command needs your yes"), 'Command needs your yes'], auto: AUTO, plan: PLAN, bypassPermissions: ALL,
     'request-review': [null, 'Request review'], 'always-proceed': [null, 'All allowed'],   // (the two names that its init says at a start with none picked, B-2063 A)
   },
 };
