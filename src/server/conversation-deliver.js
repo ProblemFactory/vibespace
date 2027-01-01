@@ -1983,10 +1983,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const name = (e.meta && (e.meta.name || e.meta.memberName)) || e.fromName || null;
     sayToSenders(e, `${name ? `Your wake of ${name}` : 'A wake you asked for'} is not sent yet: ${SA.isPictureWhy(why) ? 'who would pay for its conversation could not be read lately (picture-old).' : String(why) === 'payer-unknown' ? 'which account its conversation would be billed to cannot be told just now (payer-unknown).' : SA.isHoldWhy(why) ? 'it is on hold in its team: nothing starts there that the user did not type (on-hold).' : `the spend gate could not judge just now (${why} — its record of turns nobody typed is ${why === 'ledger-unwritten' ? 'not on disk yet' : 'held, a restart\'s seconds or another VibeSpace process'}).`} It is asked again once, by itself, when that hold lifts. The message is in the group and reaches them on their next turn (free).`, at, { held: { kind: 'spend-cap', why: SA.isPictureWhy(why) ? 'picture-old' : String(why), lift: true } });
   }
-  /** …each of them that is at work (`owes`: and is not left out), in its own stash → who took it */
+  /** …each of them that is at work (`owes`: and is not left out; `e.away`: also one that does not run just now, as the notice of a fall is filed for its next turn), in its own stash → who took it */
   function sayToSenders(e, text, at, more = {}, owes = () => true) {
     const took = [];
-    for (const to of (e.senders || []).filter((x) => x && localSessionFor(x) && owes(x))) { try { stashFor(to, { source: 'agent', kind: 'notification', fromName: FROM_NAME, text, ts: at, ...more }); took.push(to); } catch (err) { log(`[deliver] the held notice could not reach ${String(to).slice(0, 8)}: ${err && err.message}`); } }
+    for (const to of (e.senders || []).filter((x) => x && (e.away === true || localSessionFor(x)) && owes(x))) { try { stashFor(to, { source: 'agent', kind: 'notification', fromName: FROM_NAME, text, ts: at, ...more }); took.push(to); } catch (err) { log(`[deliver] the held notice could not reach ${String(to).slice(0, 8)}: ${err && err.message}`); } }
     return took;
   }
   /** B-574d (主开发 r16329): the ledger's write FAILED, or hangs, after a wake was marked for its landing — the senders nothing was said to
@@ -2672,7 +2672,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const outcome = owedOutcome(extra);
     const n = (said && said.notice) || (said ? null : { to: (Array.isArray(e.senders) ? e.senders : []).filter((s) => s && localSessionFor(s)), why: outcome === 'paced-out' ? outcome : `paced-${outcome}`, outcome, said: extra.reason });
     if (n) for (const to of Array.isArray(n.to) ? n.to : []) { try { fileOwedNotice(to, n); } catch (err) { log(`[deliver] the notice of a fallen wake could not reach ${String(to).slice(0, 8)}: ${err && err.message}`); } }
-    const t = said && said.tells; if (t && t.text) sayToSenders(e, t.text, clock.now(), {}, (s) => t.to.includes(s));   // (row B-5418: whose message is owed a resume reads that, and never «NOT sent»)
+    const t = said && said.tells; if (t && t.text) sayToSenders({ senders: t.to, away: true }, t.text, clock.now());   // (row B-5418: whose message is owed a resume reads that, and never «NOT sent»; `to`: by the ids they have now, where the entry has those of the day they wrote)
     return said === true || !!(said && said.taken === true);
   }
   /** THE SENDERS A FRAME WILL NOT CARRY (acceptance r8, F1, measured: one entry, two senders, the member's mode changed —

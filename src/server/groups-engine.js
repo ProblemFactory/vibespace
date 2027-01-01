@@ -1464,7 +1464,7 @@ function create({
     return r ? { id: r.raw.member, name: r.raw.name } : null;
   }
   /** ROW B-5418: A WAKE THAT WAITED FOR THE END OF A HOLD AND WAS NEVER TRIED, and its member's program ended meanwhile (the machine went down): «not running» is its first answer, as at a send, so a member that it names alone is
-   *  owed a resume by that same road (endedWakeOf; how it ended is judged at the resume line). Each message of the entry for itself → the senders whose message is owed one. They had read that it goes in at the end of the hold: now they read, free, what a send to it says (`tells`, filed by the park) */
+   *  owed a resume by that same road (endedWakeOf; how it ended is judged at the resume line). Each message of the entry for itself → the senders whose message is owed one, each by the id that it has now (a hold lasts for days: it may have been cleared, or resumed as another one, meanwhile). They had read that it goes in at the end of the hold: now they read, free, what a send to it says (`tells`, filed by the park) */
   function owedAtLift(g, cid, e) {
     const to = Number(e.meta && e.meta.at), from = e.meta && e.meta.fromAt != null && Number.isFinite(Number(e.meta.fromAt)) ? Number(e.meta.fromAt) : to, by = new Set((Array.isArray(e.senders) ? e.senders : []).map((s) => nowOf(g.id, s, to))), since = memberSince(G.memberOf(g, cid)), reach = reachFor(g, cid), owed = new Set();
     let recs = []; try { recs = readLog(g.id); } catch { return owed; }   // (not read: said as before)
@@ -1491,9 +1491,9 @@ function create({
     const asked = its && cid !== parkedAs ? askedUnder(gid, cid, e, extra) : null; if (asked === true) return { taken: true };
     if (asked) extra = { ...extra, kind: asked.cause, why: asked.cause, reason: asked.why };   // …never what whoever answers at the old id now can take
     const outcome = G.owedOutcome(extra);
-    const owed = its && extra.first === true && outcome === 'not-running' ? owedAtLift(g, cid, e) : null, owes = (s) => !!owed && owed.has(nowOf(gid, s, e.meta && e.meta.at));
+    const owed = its && extra.first === true && outcome === 'not-running' ? owedAtLift(g, cid, e) : null;
     const senders = [...new Set((Array.isArray(e.senders) ? e.senders : []).map((s) => nowOf(gid, s, e.meta && e.meta.at)))].filter((s) => !(owed && owed.has(s)));   // B-3a0a: the promise is told to the conversation that holds it
-    const tells = owed && owed.size ? { tells: { to: (Array.isArray(e.senders) ? e.senders : []).filter((s) => s !== G.OWNER && owes(s)), text: `Your message that wakes ${clipName(inertFrames(displayName(g, cid)))} (group "${clipName(inertFrames(g.name))}") waited for the end of a hold, and by then ${DW.senderWords('owed')}.` } } : {};
+    const tells = owed && owed.size ? { tells: { to: [...owed].filter((s) => s !== G.OWNER), text: `Your message that wakes ${clipName(inertFrames(displayName(g, cid)))} (group "${clipName(inertFrames(g.name))}") waited for the end of a hold, and by then ${DW.senderWords('owed')}.` } } : {};
     const said = String(extra.reason || 'not sent'), all = !!tells.tells && !senders.length;   // (`all`: each message of it is owed a resume, so nothing of it fell)
     // what happens to the message is said as it IS: a member who left, muted, or whose mode no longer takes it reads nothing next turn (a log that cannot be read says the usual: its marker never moved)
     // …through the ONE reading (r7, P25), PER SENDER AND PAST THE MARKER (r8, F2, measured: another sender's handed @ in the same span told the fallen sender «reaches them on their next turn» about a line the marker had passed): only the fallen senders' OWN records the marker has not passed, as the member's next report would hand them
