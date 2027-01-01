@@ -20,7 +20,7 @@ const { MessageWindow } = require('./message-window.js'); // the ordered card li
 const { agentName, collabSummaryText } = require('./collab-row');
 const { rewoundByTurns, applyRewound, rewoundOp } = require('./rewind-ops.js');
 const { drawnSidesOfBase64 } = require('./image-attach-rule.js'); // PURE (row B-f15b): the sides a lifted picture is drawn with
-const { noteKindOfText } = require('./assistant-note.js');
+const { noteKindOfText, HELD_ROW } = require('./assistant-note.js');
 const { isPersonPrompt } = require('./rewind-cut.js');
 const { turnOfItem, cutOff, saidTooEarly, programsNote, programsOwn, opensTurn, beganAfter, takenBack } = require('./codex-turns.js'); // PURE (B-437e unit 3a): the turn a record names, and which turns a take-back took
 const { offerOf, offerResolution } = require('./reset-credit.js'); // PURE: the reset-credit offer a peer card may carry (design-reset-credits §5) + its resolution (lane reset-path R3)
@@ -2561,10 +2561,11 @@ class CodexMessageManager extends MessageWindow {
           if (emit) this._emit({ op: 'create', message: msg });
         }
       } else if (type === 'turn_aborted' && !(event.jump && typeof event.jump === 'object')) {   // B-60a0 U4 (r14080 (ii)): a turn a JUMP stopped draws no «Interrupted» (the person's own cancel's row) — the jump's notice is that stop's one line
+        const held = !!event.hold && typeof event.hold === 'object';   // its team has it on hold: the wrapper cut what the program began by itself, and nobody pressed Stop
         const msg = this._create({
           role: 'system',
           status: 'interrupted',
-          content: [{ type: 'system_info', text: 'Interrupted', row: { code: 'interrupted' }, ...(this._cmdOpen.size ? { commandRunning: true } : {}) }],   // r14303 (the owner's word): a command the turn began had not ended at the Stop — the page says it may still run
+          content: [{ type: 'system_info', text: held ? HELD_ROW : 'Interrupted', row: { code: held ? 'held' : 'interrupted' }, ...(this._cmdOpen.size ? { commandRunning: true } : {}) }],   // r14303 (the owner's word): a command the turn began had not ended at the Stop — the page says it may still run
         });
         if (emit) this._emit({ op: 'create', message: msg });
       }

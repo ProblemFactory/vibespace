@@ -399,7 +399,7 @@ through its lead.
   urgent ones too are kept (up to 300 of them; past that the oldest fall, and it reads how many), and go in together as it ends, in one turn;
   what one message cannot hold follows by itself behind that turn, from the oldest on, and each part says how many newer ones are still to
   come. Whoever writes to it hears that and until when.
-  It ends at its hour, by your `resume`, or as the user writes to it by its name: the user's words go in at once (what the user writes to everybody passes it over, in the team's talk and in any group; it reads that with its next turn). `--until`: `reset` (when its account's
+  It ends at its hour, by your `resume`, or as the user writes to it by its name: the user's words go in at once (what the user writes to everybody passes it over: in any group it reads that with its next turn; what stands in the team's talk it does not get, so tell it yourself if it matters). `--until`: `reset` (when its account's
   week begins anew, or it serves again: `no_reset` where nobody knows when, and nothing was done), a time (`22:00`, `90m`, `6h`, `3d`, a moment),
   or `resume`, which is also what stands where you say none. The same member again changes the hour. You read one line with your next turn when
   it ended without you, and when a goal of its program could not be set aside and goes on there all the same (`stop` ends that). A brief with a compaction first is kept without the compaction.

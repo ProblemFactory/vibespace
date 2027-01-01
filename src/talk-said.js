@@ -59,7 +59,7 @@ function take(s, c) {
       t.typed.push({ at, card: c.id || null, idx: s.n - 1, ...(rides && c.midTurn === true && st === undefined ? { rode: true } : {}), ...typed, ...quoteOf(typed) }); t.seen = at; s.shut = false; s.fresh = true; return true;
     }
     const how = endOf(c); if (how === 'rode') return false; if (how === 'no') return goesOn(s); if (how === 'words') { if (s.open && last(s).said) s.shut = true; return false; }
-    if (how === 'stopped') { const was = s.open; ends(s, at, true); return was; }
+    if (how === 'stopped' || how === 'held') { const was = s.open; ends(s, at, how === 'stopped'); return was; }
     if (s.open && (rides || s.fresh)) return false; ends(s, at); const t = begins(s, turnOf(c, at, false, s.n - 1)), by = beganBy(c); if (by) t.by = by; return true;
   }
   if (c.role === 'system') { const f = failedOn(c); if (f) return fails(s, f); const b = Array.isArray(c.content) ? c.content[0] : null, t = s.open ? last(s) : null; if (!b || b.type !== 'artifact' || b.kind === 'code' || !t) return false; t.hands = [...(t.hands || []).filter((x) => x.key !== b.key), handOf(b)]; return true; }
@@ -124,7 +124,7 @@ function over(s, at) { if (!s.open) return false; ends(s, at); return true; }
 /** words that begin with a quote of what somebody said (a press on a message among the members puts it there) → { quote, text } | {}. ONE WAY TO READ A LINE: with «> ?» in front of «.*» the space belonged to either, and a paste of thirty quoted lines with no empty line behind them was tried a thousand million ways, on the hub */
 function quoteOf({ text, quote }) { const m = !quote && /^((?:>.*\n)+)\n([\s\S]+)$/.exec(text || ''); return m ? { quote: m[1].replace(/^> ?/gm, '').trim(), text: m[2].trim() } : {}; }
 /** DOES A TURN OF ITS OWN BEGIN WITH THIS CARD, whatever ran before it? There a list may be taken up, and every turn from it on is whole. In doubt it does not: one further back is as good */
-function beginsOn(c) { return !!c && c.role === 'user' && !c.rewound && !!c.content && !isResult(c) && Number.isFinite(Number(c.ts)) && c.queueState === undefined && c.midTurn !== true && c.turnStart !== false && (!!typedOn(c) || !['no', 'rode', 'words', 'stopped'].includes(endOf(c))); }
+function beginsOn(c) { return !!c && c.role === 'user' && !c.rewound && !!c.content && !isResult(c) && Number.isFinite(Number(c.ts)) && c.queueState === undefined && c.midTurn !== true && c.turnStart !== false && (!!typedOn(c) || !['no', 'rode', 'words', 'stopped', 'held'].includes(endOf(c))); }
 /** …the place of the nearest such card at or before `i` (none: the list's beginning), and of the nearest at or behind it (none: its end) */
 function startOf(cards, i) { for (; i > 0; i--) if (beginsOn(cards[i])) return i; return 0; }
 function nextOf(cards, i) { while (i < cards.length && !beginsOn(cards[i])) i++; return i; }

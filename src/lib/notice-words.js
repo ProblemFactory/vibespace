@@ -282,6 +282,7 @@ export function wrapperWords(says, t, tc = null, backend = '') {
 export function rowWords(block, t) {
   const { row, text: said } = block || {}, code = row && typeof row === 'object' ? row.code : null, text = String(said || '');
   if (code === 'refused') return t('The agent refused to continue (this prompt and everything after it is dropped from its context)');
+  if (code === 'held') return t('A turn that it began by itself was stopped: its team has it on hold');
   if (code === 'max-tokens') return t('Stopped: the agent hit its token limit for this turn');
   if (code === 'max-requests') return t('Stopped: the agent hit its per-turn request limit');
   if (code === 'failed') return t('Error: the turn failed, and no reason was given');

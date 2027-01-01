@@ -37,7 +37,7 @@ function typedOn(m) {
 const saysOn = (c) => c.role === 'assistant' && c.status !== 'streaming' && isTextCard(c);
 /** will it stand in the room, as it is typed now? */
 const isTalk = (text) => !!typedOn({ role: 'user', typed: true, content: [{ type: 'text', text }] });
-/** a card in a person's place that nobody typed: does it end what was open? 'no' (it is passed over, and what ran goes on), 'rode' (it came along with what ran, and says nothing of it), 'words' (it ends the words where there are some), 'stopped', 'yes' */
+/** a card in a person's place that nobody typed: does it end what was open? 'no' (it is passed over, and what ran goes on), 'rode' (it came along with what ran, and says nothing of it), 'words' (it ends the words where there are some), 'stopped', 'held' (a hold cut what the program began by itself: what stands before it was over), 'yes' */
 function endsBy(why, own = false) { return why === 'note' ? 'words' : why === 'interrupt' ? 'stopped' : ['auto-resume', 'compact', 'attachment'].includes(why) || (why === 'notification' && own) ? 'no' : 'yes'; }
 /** what a hook of the person's own says as the agent stops: a note like VibeSpace's, whatever it asks for */
 const HOOK_RE = /^\s*Stop hook feedback:/, hookSaid = (c) => HOOK_RE.test(textOf(c)) && personRow(c).why === 'notification';
@@ -46,7 +46,7 @@ const LOCAL_RE = /^\s*(?:<local-command-|(?:<command-message>[^<]*<\/command-mes
 /** ONLY A CARD THAT BEGAN A TURN OF ITS OWN ENDS THE PERSON'S, and where nothing says that it did, it did not (row B-c171: the answers of a lead were laid under no question, for the messages of its groups that came along with the person's own words passed for the next turn). These begin none:
  *  the messages of a group that a turn's hook brought in (their card's name says so: src/group-card.js cardId; one that woke the conversation has another), what VibeSpace says there by itself, and a line of the program's own that names nobody (`LOCAL_RE`; what a line in its shell printed, by the list's word `startsTurn`). Where the list says that a turn begins with it (`turnStart`), it does */
 const rodeIn = (m) => ownLine(m) || (m.turnStart !== true && ((!!m.peerGroup && /:gm:/.test(m.id || '')) || m.ownNotice === true || (!m.originKind && (m.synthetic === true || (m.typed !== true && (m.startsTurn === false || LOCAL_RE.test(textOf(m))))))));
-const endOf = (m) => { if (m.summary === true) return 'no'; if (userNoteOf(m) || hookSaid(m)) return 'words'; if (m.synthetic && m.startsTurn === false) return 'no';   // (the program's line beside a picture, a skill's text)
+const endOf = (m) => { if (m.summary === true) return 'no'; if (userNoteOf(m) || hookSaid(m)) return 'words'; if (m.heldCut) return 'held'; if (m.synthetic && m.startsTurn === false) return 'no';   // (the program's line beside a picture, a skill's text)
   if (rodeIn(m)) return personRow({ ...m, synthetic: false }).why === 'interrupt' ? 'stopped' : 'rode'; const who = personRow(m); return who.person ? 'yes' : endsBy(who.why, m.originKind === 'program-note'); };
 
 /** A CHAT'S LIST, as all four programs fill it → its turns that the person began, the oldest first: [{ at, card, text, quote?, pictures?, said: { text, at, card } | null, until: when something else began (Infinity: nothing yet), stopped? }]. `late`: the head */
@@ -59,7 +59,7 @@ function turnsOf(cards, { late = false } = {}) {
     if (c.role === 'user') {
       if (!c.content || (Array.isArray(c.content) && c.content.some((b) => b && b.type === 'tool_result'))) continue;
       const t = typedOn(c); if (t) { end(at); out.push(open = { at, card: c.id || null, ...t, said: null, until: Infinity }); fresh = true; continue; }
-      const how = endOf(c); if (how === 'yes' && (fresh || c.turnStart === false)) rode = true; else if (how === 'yes' && c.midTurn === true && c.turnStart !== true) rode = true; else if (how === 'no' && c.midTurn === true) goesOn = true; else if (how === 'yes' || how === 'stopped') end(at, how === 'stopped'); else if (how === 'words' && open && open.said) shut = true;
+      const how = endOf(c); if (how === 'yes' && (fresh || c.turnStart === false)) rode = true; else if (how === 'yes' && c.midTurn === true && c.turnStart !== true) rode = true; else if (how === 'no' && c.midTurn === true) goesOn = true; else if (how === 'yes' || how === 'stopped' || how === 'held') end(at, how === 'stopped'); else if (how === 'words' && open && open.said) shut = true;
     } else { if (c.role !== 'system' || (Array.isArray(c.content) && c.content[0] && c.content[0].row)) fresh = false; if (open && !shut && saysOn(c)) { const w = wordsOn(c); if (w.text) open.said = { ...w, at, card: c.id || null }; } }
   }
   return out;
