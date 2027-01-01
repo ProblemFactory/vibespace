@@ -8,7 +8,7 @@
 // REAL harness registry, the claude CLI's parsed five). Each leg clicks the «推理强度» chip and reads the rows:
 //   ① antigravity — RESTATED by lane lg-providers (主开发 r5749, law 9: the owner's report — a «-high» model beside a free effort
 //      choice; the CLI refused «max» and ended the conversation): on gemini-4-argon-high the model's slug FIXES its effort, so the
-//      menu offers NO second choice (one row, the model's level as a fact) and nothing is sent; the chip shows «高» titled «由模型
+//      menu offers NO second choice (one row, the model's level as a fact) and nothing is sent; the chip shows «推理 高» titled «由模型
 //      决定». agy's own default model (no slug): the chip shows the COMMANDED effort «as asked at start», «推理强度：未报告» only when
 //      nothing was asked (lane ui-language: was «推理强度：?»).
 //   ② claude: 默认（重置） + low … max + ultracode (claude's own extra — unchanged).
@@ -141,12 +141,12 @@ try {
   const n0 = asked.length;
   const a = await probe('antigravity', { model: 'gemini-4-argon-high', effort: 'max' }, 'max');
   ok(J(a.rows) === J(['高 — 由模型决定']) && J(a.sent) === '[]', 'the menu offers NO second effort: ONE row, the model\'s own level as a fact («高 — 由模型决定»); «max» cannot be picked, nothing is sent (r5749)', [a.rows, a.sent]);
-  ok(a.chip === '高' && a.raw === 'high' && verdictOf(a.title.startsWith('由模型决定：gemini-4-argon-high 自带推理强度（high），无需另选')), 'the chip is the MODEL\'s level «高» (raw high), titled «由模型决定» — never the asked «max»', [a.chip, a.title]);
+  ok(a.chip === '推理 高' && a.raw === 'high' && verdictOf(a.title.startsWith('由模型决定：gemini-4-argon-high 自带推理强度（high），无需另选')), 'the chip is the MODEL\'s level «推理 高» (raw high), which says of what it is, titled «由模型决定» — never the asked «max»', [a.chip, a.title]);
   // agy's OWN default model (no level in a slug — 主开发 r5979 (a): the release's road): the menu offers agy's five, NO ultracode; the
   // chip shows the COMMANDED effort «as asked at start»; «推理强度：未报告» only when nothing was asked
   const a0 = await probe('antigravity', { model: '', effort: 'high' }, 'max');
   ok(J(words(a0.rows)) === J(['默认（重置）', ...FIVE]) && verdictOf(asked.slice(n0).includes('?backend=antigravity')), 'agy\'s default model: the menu = 默认（重置） + low … max — agy\'s five, NO ultracode — asked of /api/session-options for ITS backend (r5979 (a))', [a0.rows, asked.slice(n0)]);
-  ok(a0.chip === '高' && a0.raw === 'high' && gateOf(a0.title.startsWith('high — 推理强度（启动时指定的值 — 该 CLI 不报告每轮的强度）')) && J(a0.sent) === '["max"]' && a0.chipAfter === 'max', '…the chip shows the COMMANDED effort «高» (raw high), «as asked at start»; picking max sends set-effort max', [a0.chip, a0.raw, a0.title, a0.sent, a0.chipAfter]);
+  ok(a0.chip === '推理 高' && a0.raw === 'high' && gateOf(a0.title.startsWith('high — 推理强度（启动时指定的值 — 该 CLI 不报告每轮的强度）')) && J(a0.sent) === '["max"]' && a0.chipAfter === 'max', '…the chip shows the COMMANDED effort «推理 高» (raw high), «as asked at start»; picking max sends set-effort max', [a0.chip, a0.raw, a0.title, a0.sent, a0.chipAfter]);
   const q = await probe('antigravity', { model: '' });
   ok(q.chip === '推理强度：未报告' && verdictOf(q.title.startsWith('启动时未指定推理强度，CLI 也不报告')), '…nothing asked: «推理强度：未报告» — agy\'s own default applies', [q.chip, q.title]);
   console.log('— ② claude');
