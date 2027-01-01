@@ -171,7 +171,7 @@ const NOW = censusOf(), TWINS = NOW.reads.filter((r) => r.beside === 'read').map
     'a POST at its own path that went': [said(AC, "app.post('/api/accounts/:id/key', revealKeyDoor);", '', 'the key by GET alone'), 'and has none'],
     'a picture that asks the strict form': [said(CH, 'const who = lookVerdict(req); if (!who.ok)', 'const who = personVerdict(req); if (!who.ok)', 'the picture asked strictly'), 'and asks another'],
     'a wrapper of looks that asks the strict form': [said('src/routes/teams.js', 'const v = lookVerdict(req); return v.ok ?', 'const v = personVerdict(req); return v.ok ?', 'the looks asked strictly'), '/api/teams/:id/chart is on the list for the second form, and asks another'],
-    'a read on the list that got its POST': [said('src/routes/teams.js', "  app.get('/api/teams/:id/chart', look((id) => teams.chart(id)));", "  app.get('/api/teams/:id/chart', look((id) => teams.chart(id)));\n  app.post('/api/teams/:id/chart/read', look((id) => teams.chart(id)));", 'a team\'s chart by POST'), 'it leaves the list'],
+    'a read on the list that got its POST': [said('src/routes/teams.js', "  app.get('/api/teams/:id', look((id) => teams.state(id)));", "  app.get('/api/teams/:id', look((id) => teams.state(id)));\n  app.post('/api/teams/:id/read', look((id) => teams.state(id)));", 'a team\'s page by POST'), 'it leaves the list'],
     'a row of the list whose GET went': [said('src/routes/teams.js', "app.get('/api/teams/:id', look(", "app.get('/api/teams-of/:id', ((x) => x)(", 'the team\'s read unguarded'), 'no GET of that path comes'],
     'a write at «…/read»': [said(AU, AT, `${AT}  app.post('/api/automation/made-up/read', person((req) => engine.revoke(req)));\n`, 'a write under a read\'s name'), 'is no such read'],
   };
