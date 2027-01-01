@@ -22015,6 +22015,8 @@ export default {
   "{name} (paid by use)": "{name}（按量付费）",
   "{name}: something waits for this conversation. The account it last ran on was removed, and your default, “{account}”, is paid by use, so it does not go there by itself. Resume it and pick what it runs on.": "「{name}」：有东西在等这个对话。它上次用的账号已移除，而你的默认「{account}」按量付费，所以不会自动改用它。请恢复这个对话，并选它用哪个账号。",
   "{name}: something waits for this conversation. Which account it last ran on is not known here, and your default, “{account}”, is paid by use, so it does not go there by itself. Resume it and pick what it runs on.": "「{name}」：有东西在等这个对话。这里不知道它上次用的是哪个账号，而你的默认「{account}」按量付费，所以不会自动用它。请恢复这个对话，并选它用哪个账号。",
+  "{name}: something waits for this conversation. It last ran on this machine’s own sign-in, which is gone, and your default, “{account}”, is paid by use, so it does not go there by itself. Resume it and pick what it runs on.": "「{name}」：有东西在等这个对话。它上次用的是这台电脑自己的登录，现在已经退出了，而你的默认「{account}」按量付费，所以不会自动用它。请恢复这个对话，并选它用哪个账号。",
+  "{name} (signed out)": "{name}（已退出登录）",
   "{host}: the VibeSpace agent there is too old for this. Until it is updated, use a terminal there.": "{host}：那里的 VibeSpace agent 版本太旧，还做不了这件事。更新之前，请在那边开终端来做。",
   "{cli} is off {host}. Its conversations, settings and sign-ins are still there.": "{cli} 已从 {host} 卸载。会话、设置和登录都还在。",
   "That copy is off {host}, and its shell finds another one now: {cli} {v} at {path}.": "那一份已从 {host} 卸载，那里的 shell 现在找到的是另一份：{path} 的 {cli} {v}。",

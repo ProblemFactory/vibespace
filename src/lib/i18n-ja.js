@@ -22014,6 +22014,8 @@ export default {
   "{name} (paid by use)": "{name}（従量課金）",
   "{name}: something waits for this conversation. The account it last ran on was removed, and your default, “{account}”, is paid by use, so it does not go there by itself. Resume it and pick what it runs on.": "「{name}」：この会話を待っているものがあります。前回使ったアカウントは削除され、既定の「{account}」は従量課金なので、自動では切り替わりません。会話を再開して、使うアカウントを選んでください。",
   "{name}: something waits for this conversation. Which account it last ran on is not known here, and your default, “{account}”, is paid by use, so it does not go there by itself. Resume it and pick what it runs on.": "「{name}」：この会話を待っているものがあります。前回どのアカウントを使ったかはここでは分からず、既定の「{account}」は従量課金なので、自動では使いません。会話を再開して、使うアカウントを選んでください。",
+  "{name}: something waits for this conversation. It last ran on this machine’s own sign-in, which is gone, and your default, “{account}”, is paid by use, so it does not go there by itself. Resume it and pick what it runs on.": "「{name}」：この会話を待っているものがあります。前回はこのマシン自身のログインを使いましたが、今はログアウトされています。既定の「{account}」は従量課金なので、自動では使いません。会話を再開して、使うアカウントを選んでください。",
+  "{name} (signed out)": "{name}（ログアウト済み）",
   "{host}: the VibeSpace agent there is too old for this. Until it is updated, use a terminal there.": "{host}：そこの VibeSpace エージェントが古く、まだできません。更新されるまでは、そこのターミナルで行ってください。",
   "{cli} is off {host}. Its conversations, settings and sign-ins are still there.": "{cli} を {host} から削除しました。会話、設定、サインインは残っています。",
   "That copy is off {host}, and its shell finds another one now: {cli} {v} at {path}.": "そのコピーは {host} から削除しました。そこのシェルは今、別のものを見つけます：{path} の {cli} {v}。",

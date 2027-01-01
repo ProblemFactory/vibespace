@@ -2746,6 +2746,12 @@ class AccountManager {
   paidName(id) { try { const r = isThirdParty(id) ? this.providerRecordOf(id) : this.get(id); return String((r && (r.label || r.name)) || id); } catch { return String(id); } }
   /** the default of `backend` where it is paid by use → its id, or null: none, or a subscription, or a pool */
   defaultByUse(backend) { const id = this.defaultOf(backend); return this.paidByUse(id) ? id : null; }
+  /** …AND IS THE MACHINE'S OWN SIGN-IN OF `backend` GONE, so that a conversation which ran on it has nothing left to stay on: true only where that program is seen to have none here, by the question that the limits of a team ask of it (its descriptor's `ownPays`:
+   *  'none'). A Mac's keychain, a file that cannot be read now, a program that does not say: not known, and then it counts as there */
+  async ownSignInGone(backend, { mostMs = 4000 } = {}) {
+    const there = async (file) => { try { const r = await this._door().call('readText', { path: file, maxSize: 8 * 1024 * 1024 }, { timeoutMs: mostMs }); return JSON.parse(typeof r === 'string' ? r : (r && r.content) || 'null'); } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; } };
+    try { const creds = this._credsOf(backend); return !!creds && typeof creds.ownPays === 'function' && (await creds.ownPays(there)) === 'none'; } catch { return false; }
+  }
   /** …AND IT ENDS WITH THE KEY: one that was removed, or that this program may use no longer (the person's choice, or another interface), is no default any more, in the same act → [{ backend, id }]. Never while the list of
    *  providers cannot be read: then a start is refused by name, and nothing is taken for removed */
   dropByUseDefaults() {

@@ -1468,10 +1468,11 @@ async function heldRowNow(backend, id, { rows, merged, stopped = _stoppedOf, bou
   return heldAccountOf(backend, id, mergeKeptStopped(stoppedRows, Array.isArray(kept) ? kept : [])) || ownLoginOf(backend, Array.isArray(kept) ? kept : [], accounts);
 }
 /** (row B-6631) IT RAN ON THIS MACHINE'S OWN SIGN-IN: its kept record stands and names no account. Such a conversation goes where a new one goes, as ever; where new ones go on a KEY PAID BY USE it stays on that sign-in, for nothing that exists
- *  is moved there. One of another machine, or one of which no record is kept, says nothing: its Resume asks */
-function ownLoginOf(backend, kept, accounts) {
+ *  is moved there. Is that sign-in gone by now (accounts.ownSignInGone), there is nothing to stay on, and it is nobody's: its Resume asks, as that of one of another machine, or of which no record is kept */
+async function ownLoginOf(backend, kept, accounts) {
   if (!accounts || typeof accounts.defaultByUse !== 'function' || !accounts.defaultByUse(backend || 'claude')) return null;
-  return kept.some((k) => k && k.kept && !k.host && !k.forkPending && !k.accountId) ? { accountId: 'subscription' } : null;
+  if (!kept.some((k) => k && k.kept && !k.host && !k.forkPending && !k.accountId)) return null;
+  return typeof accounts.ownSignInGone === 'function' && await accounts.ownSignInGone(backend || 'claude') ? null : { accountId: 'subscription' };
 }
 // B-a5a4 r1 (1): an account-bound harness's conversation lives in ONE account's store — an account the door STATES that is not
 // the one its row names is refused by name (the Resume bar's switch door offered every other account: agy started on a store
