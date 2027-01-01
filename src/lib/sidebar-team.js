@@ -10,7 +10,7 @@ import { track } from './telemetry-client.js';
 import { sameConversation, liveIdOf } from '../task-membership.js';
 import { heldOf } from '../team-record.js';
 import { blocksOf, calledOf, isMaking, isTeam, turnOf } from './team-model.js';
-import { busy, convNow, doesOf, waits } from './conv-now.js';
+import { busy, convNow, doesOf, notReached, waits } from './conv-now.js';
 import { newsOf, oneTalk, roomsOf } from './team-rooms.js';
 
 const foldKey = (id) => 'team:' + id;
@@ -51,15 +51,17 @@ export function installSidebarTeam(Sidebar) {
   /** WHAT A ROW OF THE LIST DOES NOW → { does, at, until? } (PURE ../conv-now.js doesOf): the one reading for its card, for its team's line, for what a filter keeps. By the hub's word where it has one (./conv-now.js), else by what the list knows itself */
   proto._nowOf = function (s) {
     if (this._liveAs !== this._webuiSessions) { this._liveAs = this._webuiSessions; this._liveBy = this._liveById(); } const w = this._liveBy.get(liveIdOf(s)), mode = w ? w.mode : s.webuiMode, turn = turnOf(w);
-    const n = doesOf({ status: s.status, terminal: s.status === 'tmux' || mode === 'terminal', says: s.says || null, turn: turn || '', hub: convNow(this.app).hub(this._memberKey(s)), hold: this._heldOf(this._memberKey(s)), limit: s.stoppedBy && typeof s.stoppedBy === 'object' ? s.stoppedBy : null, asks: this.app.sessionAsks?.count?.(s) || 0, askedAt: this.app.sessionAsks?.since?.(s) || null, away: s.remoteState === 'unreachable' || s.remoteState === 'agent-held', endedAt: s.startedAt || null });
+    const n = doesOf({ status: s.status, terminal: s.status === 'tmux' || mode === 'terminal', says: s.says || null, turn: turn || '', hub: convNow(this.app).hub(this._memberKey(s)), hold: this._heldOf(this._memberKey(s)), limit: s.stoppedBy && typeof s.stoppedBy === 'object' ? s.stoppedBy : null, asks: this.app.sessionAsks?.count?.(s) || 0, askedAt: this.app.sessionAsks?.since?.(s) || null, lead: this.app.sessionAsks?.leadSince?.(this._memberKey(s)) || null, away: notReached(s.remoteState), endedAt: s.startedAt || null });
     return n.at || n.does !== 'rests' ? n : { ...n, at: Number(s.startedAt) || null };   // (at rest since before the hub began: by the time of its record)
   };
   /** its team's hold on it now (the team's own record, which every page has) → { at, until } | null */
   proto._heldOf = function (key) { const team = this._teamOf(key); return team ? heldOf(team.led, team.sessions, [key], Date.now()) : null; };
   /** …and what it waits for, which is one press away: its question in For you, else its own chat, where a step waits to be allowed */
   proto._toWhatWaits = function (s) { const team = this._teamOf(this._memberKey(s)); if (this.app.sessionAsks?.show?.(s)) return; if (team) this.app.openTeamTalk?.(team.id, { room: this._memberKey(s) }); else [...(this.listEl?.querySelectorAll('.session-item-card') || [])].find((c) => c._row === s)?.click(); };
+  /** does this row wait for the person: by what it does now. Of a terminal of which nobody can say more, by its window, which blinks for them (`waiting`: app getWaitingSessionKeys) */
+  proto._needsPerson = function (s, waiting) { const n = this._nowOf(s); return waits(n) || (n.does === 'terminal' && !!waiting && waiting.has(this._waitKeyOf(s))); };
   /** the states moved, or a while went by: every card that is drawn says its own anew, and the lines that count them */
-  proto._nowMoved = function () { if (document.hidden) return; for (const c of this.listEl?.querySelectorAll('.session-item-card') || []) if (c._row && c._stateNow) c._stateNow(); this._teamsNow(); this._busyNow(); this.app._mobileNav?.bar?.onList?.(); };   // (…and the head of a phone, which says it of the one on show)
+  proto._nowMoved = function () { if (document.hidden) return; if (this._filterMoved?.()) return; for (const c of this.listEl?.querySelectorAll('.session-item-card') || []) if (c._row && c._stateNow) c._stateNow(); this._teamsNow(); this._busyNow(); this.app._mobileNav?.bar?.onList?.(); };   // (…and the head of a phone, which says it of the one on show)
   /** …asked of the hub from the first draw on */
   proto._nowHeard = function () { if (this._nowCtl || typeof this.app.ws?.onGlobal !== 'function') return; this._nowCtl = new AbortController(); convNow(this.app).on(() => this._nowMoved(), this._nowCtl.signal); };
   proto._teamLine = function (members) { const all = members.map((s) => this._nowOf(s)); return { n: all.length, busy: all.filter((n) => busy(n.does)).length, waits: all.filter(waits).length }; };
@@ -117,7 +119,7 @@ export function installSidebarTeam(Sidebar) {
   /** what the page knows of the teams' talks (./team-feed.js), or null; whatever is new there is said on the cards at once */
   proto._teamTalks = function () { const feed = this.app.teamTalks; if (!feed) return null; if (this._heardTalks !== feed) { this._heardTalks = feed; feed.on(() => this._teamsNow()); } return feed.now(); };
   /** WHAT THE LEADS' CARDS SAY, as it is now: asked for at each list of what runs and each change of For you (sidebar.js, user-todos-panel.js), for neither draws the list again */
-  proto._teamsNow = function () { for (const el of this.listEl?.querySelectorAll('.team-block') || []) el._teamNow?.(); };
+  proto._teamsNow = function () { for (const el of this.listEl?.querySelectorAll('.team-block') || []) el._teamNow?.(); for (const g of this.listEl?.querySelectorAll('.task-board-item') || []) g._attnNow?.(); this._attnTab?.(); };
   /** …its members below the lead's card, each with what it is here for */
   proto._teamMembers = function ({ team, members, lead, hidden = [] }) {
     const box = div('team-kids'), said = team.led.members || [];

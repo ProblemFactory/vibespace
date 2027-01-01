@@ -213,6 +213,13 @@ class SessionStatusManager {
     rec.lies = next; this._save(); this._notify([key]); return true;
   }
 
+  /** row B-5418: A TURN ENDED THAT BEGAN AT `began`: what the agent had said of itself before that is over (`past`), for it was asked on, or went on, and said nothing anew. Held against the turn's BEGINNING: a word of the very turn that ends stands. What the person set stands till they change it.
+   *  The record stays as it was, with its hour; the pages show it no more (src/lib/team-model.js asListed) → whether it is over now */
+  turnOver(key, began) {
+    if (this._hold.held()) return false; const rec = this._state.statuses[key]; if (!rec || rec.past || rec.setBy !== 'agent' || !(rec.state || rec.reason) || !(Number(began) > 0) || !(Number(rec.at) < began)) return false;
+    rec.past = true; this._save(); this._notify([key]); return true;
+  }
+
   setByAgent(key, fields) {
     this._hold.refuse('setting this status');
     const v = this._validate(fields);

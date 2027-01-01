@@ -391,7 +391,7 @@ export function installSidebarState(SidebarClass) {
     // blocked/needs-input declaration describes a process that no longer runs.
     if (isLive && st?.state === 'blocked') r = Math.max(r, 2);
     else if (isLive && st?.state === 'needs-input') r = Math.max(r, 1);
-    if (waiting.has(this._waitKeyOf(s))) r = Math.max(r, 1);
+    if (this._needsPerson ? this._needsPerson(s, waiting) : waiting.has(this._waitKeyOf(s))) r = Math.max(r, 1);
     return r;
   };
 
@@ -404,7 +404,7 @@ export function installSidebarState(SidebarClass) {
     const st = this.getSessionStatus?.(s);
     const isLive = s.status === 'live' || s.status === 'tmux';
     const key = `${s.backend || 'claude'}:${s.backendSessionId || s.claudeSessionId || ''}`;
-    const row = sessionRowOf(st, { key, live: isLive, waiting: waiting.has(this._waitKeyOf(s)), now });
+    const row = sessionRowOf(st, { key, live: isLive, waiting: this._needsPerson ? this._needsPerson(s, waiting) : waiting.has(this._waitKeyOf(s)), now });
     const p = row ? placeOf(row, now, policy) : 0;
     return p > 0 ? p : 7; // 1–5, 6 = 搁置; 7 = not in the list
   };

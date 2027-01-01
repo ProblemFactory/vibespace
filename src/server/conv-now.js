@@ -27,7 +27,8 @@ function create({ sessions, keyOf, now = () => Date.now(), later = setTimeout, w
   function look(id, s) { try { const key = keyOf(s); return key ? [key, read(id, s)] : null; } catch (e) { warn(`[conv-now] what a conversation does was not read (${(e && (e.code || e.name)) || 'an error'})`); return null; } }
   const send = (ws, msg) => { if (ws.readyState === 1) try { ws.send(JSON.stringify({ type: 'conv-now', ...msg })); } catch { /* (its close takes it off) */ } };
   /** all of them, some at a time */
-  async function all() { const out = {}; let n = 0; for (const [id, s] of sessions()) { if (++n % AT_ONCE === 0) await new Promise(setImmediate); const x = look(id, s); if (x && x[1]) { out[x[0]] = x[1]; said.set(x[0], JSON.stringify(x[1])); } } return out; }
+  async function all() { const out = {}; let n = 0; for (const [id, s] of sessions()) { if (++n % AT_ONCE === 0) await new Promise(setImmediate); const x = look(id, s); if (x && x[1]) { out[x[0]] = x[1]; if (!moved.has(id)) said.set(x[0], JSON.stringify(x[1])); } }   // (one that moved a moment ago is told to the other pages yet: written down here, they never would be)
+    return out; }
   async function watch(ws, on) {
     if (!on) { looks.delete(ws); if (!looks.size) { said.clear(); moved.clear(); } return; }
     if (!looks.has(ws)) { looks.add(ws); ws.once('close', () => { void watch(ws, false); }); } send(ws, { whole: true, states: await all() });

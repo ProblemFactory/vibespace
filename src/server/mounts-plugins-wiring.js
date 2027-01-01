@@ -823,6 +823,8 @@ memberHolds.onChange(() => { holdWrappers.settle().catch(() => { }); });   // �
 // …and its lead hears once that room turns tight, by the ends of its members' turns (src/server/team-room-watch.js): the line waits for its next turn, a newer one in the place of the one before
 if (deliver) {
   const RW = require('./team-room-watch.js'), roomWatch = RW.create({ tasks: () => getTasks && getTasks(), keyOf: (s) => { const c = require('../claude-lock-capture.js').addressableId(s); return c ? `${s.backend || 'claude'}:${c}` : null; }, roomOf: (lead) => teamActs.room({}, { sessionKey: lead }), ...RW.roadsOver(deliver), log: (m) => console.warn(`[team] room: ${m}`) });
+  const overIn = (s, facts) => { const st = getSessionStatus ? getSessionStatus() : null; if (st && facts && facts.opened) for (const [id, x] of activeSessions) if (x === s) { st.turnOver(sessionStatusKey(s, id), facts.opened); break; } };   // (what its agent said of itself before this turn is over)
+  deliver.onTurnEnd((_cid, s, _rec, facts) => { overIn(s, facts); }); deliver.onTurnFailed((_cid, s, _rec, facts) => { overIn(s, facts); });
   deliver.onTurnEnd((_cid, s) => { roomWatch.turnEnded(s); }); deliver.onTurnFailed((_cid, s) => { roomWatch.turnEnded(s, { refused: true }); });
 }
 // …and the questions of its members, which lie with whoever leads until it answers them or passes them on (src/server/team-questions.js; the doors of vibespace-ask and vibespace-status ask it, src/agent-routes/status.js)

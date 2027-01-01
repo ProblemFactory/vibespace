@@ -37,9 +37,9 @@ export function inPlaceOf(stood, own, desk) {
   const [x, width] = side(stood.x, stood.width, own.width, desk && desk.w), [y, height] = side(stood.y, stood.height, own.height, desk && desk.h); return { x, y, width, height };
 }
 /** THE KIND OF A STATE (../conv-now.js), by which a team's places sort and colour its members: 'waits' for the person | 'works' | 'rests', held back too | 'runs' in a terminal, where nobody can say more | null: it does not run, or its machine is not reached. The word itself is the one of every place (./conv-now.js nowWords) */
-export const kindOfNow = (does) => (busy(does) ? 'works' : { you: 'waits', rests: 'rests', queue: 'rests', terminal: 'runs' }[does] || null);
+export const kindOfNow = (does) => (busy(does) ? 'works' : { you: 'waits', rests: 'rests', lead: 'rests', queue: 'rests', terminal: 'runs' }[does] || null);
 /** A MEMBER'S WORD ON THE BOARD THAT WAITS FOR ITS LEAD (`lies`, src/team-question.js) waits for nobody else: as the page's lists read it (sidebar-tasks.js getSessionStatus, the one door) it is a state of its own, of no urgency */
-export const asListed = (status) => (status && status.lies && status.lies.with === 'lead' ? { ...status, state: 'asks-lead', urgency: null } : status);
+export const asListed = (status) => (status && status.past ? null : status && status.lies && status.lies.with === 'lead' ? { ...status, state: 'asks-lead', urgency: null } : status);
 /** …the turn of a row of what runs, as the hub's list has it: a terminal's says «idle» there whatever it does, for nobody follows it (src/server/turn-facts.js turnKnown). A row that is not on this page's list yet says nothing */
 export const turnOf = (w) => (!w ? '' : w.mode === 'chat' ? w.turn || 'idle' : null);
 /** WHAT ONE OF A TEAM IS CALLED (the person's words of 2026-12-31): by the name it was given or gave itself, else the one it had (`said`: what the hub calls it), else what it is here for. NEVER BY ITS FOLDER, which it has in common with the others: a card that is

@@ -29,7 +29,7 @@
 import { t, tc } from './i18n.js';
 import { SHEET_ROOTS, DIALOG_ROOTS, personDialogOf } from './form-yield.js'; // PURE (lane dialog-yield r2): the ONE dialog predicate set
 import { rowOf as attentionRow, toastWorthy, PARKED, FOLD_HEAD, settingsPolicy, bandKey, BANDS, CAP_KEY } from '../attention-model.js'; // PURE: THE attention list (lane foryou-folds) — an arrival's band (the toast rule), the 搁置 band, the fold's words; the owner's switches + cap (lane attention-predicate-shared, settingsPolicy — their ONE reader)
-import { sortGroups, openLayout, nextLayout, entriesFor, splitNotices, badgeOf, bandLayout, bandEntries, inboxBadgeFor, miniInboxEntries, noticeGroups, noticeChips, noticeFilterFor, tabCounts, NOTICE_FILTER_KEY, HISTORY_SEEN_KEY, noticeReadAll, openCount, sessionMark, firstLine } from './user-todos-layout.js'; // PURE: the append-only order while the popup is open (inc-mtw02kbq-kj96) — the notices' groups and the bands' slots (lane foryou-folds); notices split (2.369.118); notices by origin + the tab counts (B-328d)
+import { sortGroups, openLayout, nextLayout, entriesFor, splitNotices, badgeOf, bandLayout, bandEntries, inboxBadgeFor, miniInboxEntries, noticeGroups, noticeChips, noticeFilterFor, tabCounts, NOTICE_FILTER_KEY, HISTORY_SEEN_KEY, noticeReadAll, openCount, sessionMark, firstAsked, firstLine } from './user-todos-layout.js'; // PURE: the append-only order while the popup is open (inc-mtw02kbq-kj96) — the notices' groups and the bands' slots (lane foryou-folds); notices split (2.369.118); notices by origin + the tab counts (B-328d)
 import { inboxModel, tierCounts, actionWords, mountProposalRows, proposalPressOf, heldWords } from './user-todos-actions.js'; // THE client model (§9): the store, the live facts (the running dot + the reply verdict, D1.5/D1.7), the words, every verb — shared with the For-you window
 import { trayWhere } from './user-todos-layout.js'; // lane S3: the new-item toast names the corner the tray sits in on this device
 import { renderRow, patchRow, applyLive, replyBoxEl, reconcileKeyed, agoText as agoTextOf, reachFor, pickReach, forgetReachPicks, controlKey } from './user-todos-row.js'; // THE row renderer (one spelling of a row; keyed patching keeps a reply box alive)
@@ -890,6 +890,10 @@ export function installUserTodos(app) {
   app.sessionAsks = {
     /** How many open items this sidebar row's session holds (THE honest count — the column ranks those rows first). */
     count: (s) => markOf(s).n,
+    /** Since when the first of them waits, or null. */
+    since: (s) => { const keys = keysForRow(s); return keys ? firstAsked(todos.open, keys) : null; },
+    /** …and the first that the conversation `key` put before its LEAD, which waits for that one and not for the person → { at } | null */
+    leadSince: (key) => { const at = firstAsked(todos.withLead, [key]); return at === null ? null : { at }; },
     /** The newest of them in one line of TEXT, '' where there is none (row B-5418: a team's card says who waits, and for what). */
     line: (s) => { const m = markOf(s); return m.newest ? firstLine(wordsOf(m.newest)) : ''; },
     /** What the conversation `key` asked its LEAD, and nobody has answered yet (src/team-question.js): no part of the count, for it does not wait for the person → a line of TEXT each */

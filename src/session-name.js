@@ -24,10 +24,10 @@ function sessionDisplayName(s, customName) {
   return s.name || s.webuiName || cwdFolder || (s.sessionId ? String(s.sessionId).substring(0, 12) + '...' : '');
 }
 /** WHAT A ROW OF THE LIST IS CALLED WHEREVER ITS NAME STANDS (For you, a toast, a search, the tasks, a window of its browser): in a team as the team calls it, else by the ladder above; '' where it has no name, and the caller says what it says
- *  then. Each place had a reading of its own, and one whose name was given was called by the first words of its chat there: after a compaction by «This session is being continued…» */
-function rowName(sidebar, s) {
+ *  then. `own`: the name that goes along with a START (a resume, a window opened anew) and is written down there as one that was given: never what its team calls it, which may be only what it is here for. Each place had a reading of its own, and one whose name was given was called by the first words of its chat there: after a compaction by «This session is being continued…» */
+function rowName(sidebar, s, { own = false } = {}) {
   if (!s) return ''; let team = '', custom = '';
-  try { team = (sidebar && sidebar._nameInTeam && sidebar._nameInTeam(s)) || ''; custom = (!team && sidebar && sidebar.getCustomName && sidebar.getCustomName(s)) || ''; } catch { /* a list that is not up yet: the row's own names */ }
+  try { team = (!own && sidebar && sidebar._nameInTeam && sidebar._nameInTeam(s)) || ''; custom = (!team && sidebar && sidebar.getCustomName && sidebar.getCustomName(s)) || ''; } catch { /* a list that is not up yet: the row's own names */ }
   return team || sessionGivenName(s, custom) || s.name || s.webuiName || '';
 }
 module.exports = { sessionDisplayName, sessionGivenName, rowName };

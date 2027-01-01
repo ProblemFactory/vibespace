@@ -191,6 +191,7 @@ const BY_THE_LIST = {
   'src/server/mounts-plugins-wiring.js': [1, 'which program a bare id belongs to: the name a list holds it by'],
   'src/server/team-acts.js': [3, 'whom a team has: its places, the ones it still owes among them, and in whose window the person picked the mode by hand. Who is in a team is on its list, and nobody is by a folder; one opened there and not on it yet is counted beside'],
   'src/server/team-facts.js': [2, 'whom a team has, for its rooms and for what its members may use: who is in a team is on its list, and nobody is by a folder; one without an id yet is told apart on the same line'],
+  'src/server/team-questions.js': [1, 'the verdict where a question of a member goes, now and as it waits: who is in a team is on its list, and nobody is by a folder'],
   'src/task-delta.js': [2, 'the page\'s copy of the list, one change taken over'],
   'src/team-record.js': [1, 'whether a conversation is on hold in any team, for a word to everybody: who is in a team is on its list, and nobody is by a folder'],
 };
@@ -950,7 +951,7 @@ function badge() {
   const seen = (src2, app2, statuses, ...ids) => { const p = pageOf(src2); Object.assign(p, { _sessionStatuses: statuses, _allSessions: rows, app: { getWaitingSessionKeys: () => blinking(app2, ...ids) } }); const a = p._taskAttention(g, rows); return [a.waiting, a.blocked]; };
   const S = { 'claude:c-sa': { state: 'blocked' } }, F = { 'webui:sess-fa': { state: 'blocked' } }, now = [seen(pageSrc, app, S, 'sa'), seen(pageSrc, app, F, 'sess-fa')];
   const red = [seen(anchored(pageSrc, 's && s.early && s.early.fork && liveIdOf(s) ? null : ', '', 'its source\'s status'), app, S, 'sa'), seen(pageSrc, anchored(app, "if (live?.early) { keys.add('webui:' + live.id); continue; }", '', 'its source\'s key'), F, 'sess-fa')];
-  ok(JSON.stringify(now) === '[[0,0],[1,1]]' && red[0][1] === 1 && red[1][0] === 0, '⑮ the source taken out, its waiting fork in: the group\'s badge is the fork\'s alone, its window\'s blink and its own status (RED: by the key they share, the source\'s status counts and the fork\'s blink does not)', { now, red });
+  ok(JSON.stringify(now) === '[[0,0],[1,0]]' && red[0][1] === 1 && red[1][0] === 0, '⑮ the source taken out, its waiting fork in: the group\'s badge is the fork\'s alone, which waits and is counted once, whatever it said of itself (RED: by the key they share, the source\'s status counts and the fork\'s blink does not)', { now, red });
 }
 /** the group's own window: who is in it can change with the session list alone */
 function windowFollows() {

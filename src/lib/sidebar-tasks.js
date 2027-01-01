@@ -5,7 +5,8 @@ import { track } from './telemetry-client.js';
 import { t as tr } from './i18n.js';
 import { overWords, refusedLong, cutWords } from './too-long.js'; // r19123: words past their bound are said, never cut in silence
 import { valueWord } from './value-words.js'; // lane ui-language: the board's state / urgency words live in the ONE door
-import { shownStateOf, filterHas, saysNeeds } from './terminal-says-view.js'; // row B-1c52: what a row shows, a terminal's own word included
+import { filterHas } from './terminal-says-view.js'; // row B-1c52: what a saved filter names
+import { busy, remarkOf } from './conv-now.js'; // row B-5418: what it does now, and what is said of it
 import { deleteAsker, deleteRefusedText } from './task-delete-words.js'; // row B-96a4: what a delete says
 import { openMachinesTab } from './agent-update-door.js'; // B-06de: Manage agents › Machines (its tab key's one writer)
 import { folderOf, insideFolder, membershipCwds, memberFolders, folderOnHost, onOtherMachine, isRootRow, leftOutOf, askedAs, liveIdOf, isMemberOf, startAnswer } from '../task-membership.js'; // PURE (lane open-task-binds): THE folder rule, the server's groupsForSession asks the same one
@@ -737,14 +738,13 @@ export function installSidebarTasks(SidebarClass) {
     const waitingKeys = this.app.getWaitingSessionKeys?.() || new Set();
     const statuses = this._sessionStatuses || {};
     const anyStatus = Object.keys(statuses).length > 0;
-    if (!waitingKeys.size && !task.attention && !anyStatus) return { waiting: 0, blocked: 0, declared: null };
+    if (!waitingKeys.size && !task.attention && !anyStatus && !(this.app._inboxModel?.todos?.open || []).length && !(this._webuiSessions || []).some((w) => w.turn === 'waiting')) return { waiting: 0, blocked: 0, declared: null };
     let waiting = 0, blocked = 0; const mutes = this.app.mutes, hushed = (m, name) => (m.s ? mutes?.quiet(m.s) : mutes?.arrives(name)); let loud = !!task.attention && !mutes?.group(task);   // 主开发 r19459: whoever is muted raises no pulse
     // row B-34bd: each member by ITS OWN name (_memberKey: the one a window's blink is told by, app getWaitingSessionKeys) and its own status record, as its card
     // reads it — a brand-new conversation's is under webui:<id>; a source that was taken out never raises the badge for its fork, nor the other way round
     for (const [name, m] of this._membersOf(task, allSessions || this._allSessions || [])) {
       if (seen) { if (seen.has(name)) continue; seen.add(name); }
-      if (waitingKeys.has(name)) { waiting++; loud = loud || !hushed(m, name); }
-      if (saysNeeds(m.s)) continue;   // row B-1c52: a terminal that waits is counted once, whatever its agent declared before
+      if (m.s && this._needsPerson ? this._needsPerson(m.s, waitingKeys) : waitingKeys.has(name)) { waiting++; loud = loud || !hushed(m, name); continue; }   // (it is counted once, whatever its agent said of itself)
       if ((m.s ? this.getSessionStatus(m.s) : asListed(statuses[name]))?.state === 'blocked') { blocked++; loud = loud || !hushed(m, name); } // agent/user-declared blocked feeds the task badge
     }
     return { waiting, blocked, declared: task.attention || null, ...(!loud && (waiting || blocked || task.attention) ? { still: true } : {}) };
@@ -771,10 +771,17 @@ export function installSidebarTasks(SidebarClass) {
   proto.refreshTaskAttention = function() {
     const on = this._attnOn(), sig = on.rest + '|' + on.states;
     if (sig === this._lastAttnSig) return;
-    this._lastAttnSig = sig;
-    const tab = this.el?.querySelector('.sidebar-tab[data-tab="tasks"]');
+    this._lastAttnSig = sig; this._attnTab?.();
+    // …and the board, where it was drawn from something else than this (`_attnDrawn`: what the last whole draw stood on, its states brought along by each word written on a card;
+    // words that wait for the next picture of the screen are written there: sidebar-status.js)
+    const was = this._attnDrawn; if (this._activeTab === 'tasks' && !(was && was.rest === on.rest && (was.states === on.states || this._statusOwed))) this._render();
+    // …on any other list the card of a window that began or ceased to blink is written in place, as a status word is (it waited for the next whole draw there)
+    else if (was && this._activeTab !== 'tasks') { const had = new Set(was.waits), has = new Set(on.waits), moved = [...on.waits.filter((k) => !had.has(k)), ...was.waits.filter((k) => !has.has(k))]; was.waits = on.waits; if (moved.length) this._statusWords(moved); }
+  };
+  /** the ⚠ of the tab and of the rail */
+  proto._attnTab = function() {
+    const tab = this.el?.querySelector('.sidebar-tab[data-tab="tasks"]'), has = this.anyTaskAttention();
     if (tab) {
-      const has = this.anyTaskAttention();
       let badge = tab.querySelector('.task-attn-badge');
       if (has && !badge) {
         badge = document.createElement('span');
@@ -784,18 +791,13 @@ export function installSidebarTasks(SidebarClass) {
       } else if (!has && badge) badge.remove();
       if (has) badge.classList.toggle('still', !this.anyTaskAttention(true));
     }
-    this._railSetBadge?.('tasks', this.anyTaskAttention() ? '\u26a0' : '');
-    // …and the board, where it was drawn from something else than this (`_attnDrawn`: what the last whole draw stood on, its states brought along by each word written on a card;
-    // words that wait for the next picture of the screen are written there: sidebar-status.js)
-    const was = this._attnDrawn; if (this._activeTab === 'tasks' && !(was && was.rest === on.rest && (was.states === on.states || this._statusOwed))) this._render();
-    // …on any other list the card of a window that began or ceased to blink is written in place, as a status word is (it waited for the next whole draw there)
-    else if (was && this._activeTab !== 'tasks') { const had = new Set(was.waits), has = new Set(on.waits), moved = [...on.waits.filter((k) => !had.has(k)), ...was.waits.filter((k) => !has.has(k))]; was.waits = on.waits; if (moved.length) this._statusWords(moved); }
+    this._railSetBadge?.('tasks', has ? '\u26a0' : '');
   };
   /** WHAT THE GROUPS' ATTENTION IS DERIVED FROM, beside the groups themselves → { rest: the waiting windows and the session list (blocked-key resolution and folder auto-include both
    *  depend on it: the initial status fetch races the first session poll, so a session-list change must re-evaluate), states: what each conversation declared, waits: whose windows blink for the person } */
   proto._attnOn = function() {
     const waiting = this.app?.getWaitingSessionKeys?.() || new Set();
-    return { waits: [...waiting], rest: [...waiting].sort().join(',') + '|' + (this._sessionDigest || ''), states: Object.entries(this._sessionStatuses || {}).map(([k, v]) => k + ':' + v.state).sort().join(',') };
+    return { waits: [...waiting], rest: [...waiting].sort().join(',') + '|' + (this._sessionDigest || ''), states: Object.entries(this._sessionStatuses || {}).map(([k, v]) => k + ':' + (v.past ? '' : v.state)).sort().join(',') };
   };
 
   // ── Popovers / menus (shared by board, session cards, file explorer) ──
@@ -917,24 +919,20 @@ export function installSidebarTasks(SidebarClass) {
     return wrap;
   };
 
-  // Synthesized display state — declared (agent/user) > OSC-idle ⇒ needs-input
-  // > live ⇒ working; null for a non-live session with nothing declared.
-  // STALE DECAY: a stopped session's declared working/needs-input describes a
-  // process that no longer runs — drop it (a dead card advertising "working"
-  // is misinformation). Result-like states (done/review/blocked) persist.
-  // Row B-1c52: a terminal shows its program's own word (terminal-says-view shownStateOf: «waits for you» stands over a declared state).
+  // What the flat list sorts and filters a row by, in the words of its filter: what its card says it does now (row B-5418, sidebar-team.js _nowOf), and beside it what is said of it, where the card shows that
   proto._synthSessionState = function(s, waiting) {
-    return shownStateOf(s, { status: this.getSessionStatus(s), blinks: waiting.has(this._waitKeyOf(s)) })?.state || null;
+    const n = this._nowOf(s); return this._needsPerson(s, waiting) ? 'waits' : busy(n.does) ? 'working' : n.does === 'terminal' ? (s.status === 'external' ? null : 'running') : ['rests', 'queue', 'lead'].includes(n.does) ? 'idle' : null;
   };
+  proto._saidOfIt = function(s) { const st = this.getSessionStatus(s), r = remarkOf(st, this._nowOf(s)); return r && r.sign ? st.state : null; };
 
   // Task View sort rank: urgency dominates (mode 'urgency'), or status dominates
   // (mode 'status'). The status weight floats blocked/needs-input up, sinks done.
   proto._taskViewRank = function(s, waiting, mode) {
     const st = this.getSessionStatus(s) || {};
-    const dstate = this._synthSessionState(s, waiting);
-    const urgency = st.urgency || (dstate ? 'normal' : null); // default normal (#4)
+    const dstate = this._synthSessionState(s, waiting), said = this._saidOfIt(s);
+    const urgency = st.urgency || (dstate || said ? 'normal' : null); // default normal (#4)
     const urg = { urgent: 4, high: 3, normal: 2, low: 1 }[urgency] || 0;
-    const stateW = { blocked: 5, 'needs-input': 5, waits: 5, review: 3, working: 2, idle: 2, running: 2, done: 1 }[dstate] || 0;
+    const W = { blocked: 5, 'needs-input': 5, waits: 5, review: 3, working: 2, idle: 2, running: 2, done: 1 }, own = W[dstate] || 0, stateW = said === 'done' && dstate !== 'waits' ? 1 : Math.max(own, W[said] || 0);
     return mode === 'status' ? stateW * 10 + urg : urg * 10 + stateW;
   };
 
@@ -955,7 +953,12 @@ export function installSidebarTasks(SidebarClass) {
   proto._taskViewMatch = function(s, waiting) {
     const f = this._taskViewStatusFilter;
     if (!f || !f.length) return true;
-    return filterHas(f, this._synthSessionState(s, waiting), this.getSessionStatus(s)?.state);
+    return filterHas(f, this._synthSessionState(s, waiting), this._saidOfIt(s));
+  };
+  /** the states moved (sidebar-team.js _nowMoved): with a filter on, the flat list is drawn anew where a row comes or goes by it → whether it was */
+  proto._filterMoved = function() {
+    if (!(this._activeTab === 'tasks' && this._boardView === 'tasks' && this._taskViewStatusFilter?.length)) return false;
+    const flat = this._flatRows, waiting = this._waitingSet(); if (!flat || !flat.box.isConnected || !flat.rows.some((s) => flat.on.has(s) !== this._taskViewMatch(s, waiting))) return false; this._render(); return true;
   };
 
   proto._taskViewRow = function(s, withGroups) {
@@ -1180,7 +1183,7 @@ export function installSidebarTasks(SidebarClass) {
         // lane resume-all-paced (L1): the live members attached and the tmux ones opened at once; the STOPPED ones resumed ONE AT A
         // TIME, each when the previous one's create has ended — never every create in one synchronous loop (resume-pacer.js); the first as the
         // press, every later one quiet (M2: it takes neither the focus nor the desktop on show)
-        pressResumeGroup(this.app, taskSessions, { nameOf: (s) => rowName(this, s) });   // a throw inside the pace is said, never an unhandled rejection
+        pressResumeGroup(this.app, taskSessions, { nameOf: (s) => rowName(this, s, { own: true }) });   // a throw inside the pace is said, never an unhandled rejection
       };
       header.appendChild(resumeAllBtn);
 

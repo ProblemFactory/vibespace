@@ -20,7 +20,7 @@ import { rowName } from '../session-name.js';   // what a conversation is called
 
 const backendOf = (key) => { const i = String(key || '').indexOf(':'); return i > 0 ? String(key).slice(0, i) : ''; };
 const idOf = (key) => { const i = String(key || '').indexOf(':'); return i > 0 ? String(key).slice(i + 1) : ''; };
-const nameOfRow = (app, s) => rowName(app.sidebar, s);
+const nameOfRow = (app, s) => rowName(app.sidebar, s, { own: true });   // (it goes along with what is opened)
 
 /** The window of conversation `key` built on this page (live or history) → its window id, or null. */
 export function builtWindowOf(app, key, row = null) {
@@ -42,7 +42,7 @@ export function targetOf(app, kind, ref) {
   if (kind === 'conversation') {
     const list = app?.sidebar?._allSessions;
     const row = sessionRowOf(app, ref);
-    if (row) return { state: 'known', name: nameOfRow(app, row) };
+    if (row) return { state: 'known', name: rowName(app.sidebar, row) };
     if (builtWindowOf(app, ref)) return { state: 'known', name: '' };
     return { state: list && list.length ? 'unknown' : 'unsure', name: '' };
   }

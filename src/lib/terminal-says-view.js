@@ -31,8 +31,8 @@ export function waitKeyOf(s) {
 }
 /** does a live row need the person by its program's own word? A menu that they opened themselves raises nothing, nor does a wait for what is not known */
 export const saysNeeds = (s) => !!(s && s.says && s.says.is === 'waiting' && s.says.kind && s.says.kind !== 'dialog');
-/** a state filter that was saved names what a row shows, or what its agent declared under a wait. One box stands for whoever needs the person, and «working» for whatever runs and is not known to rest */
-export const filterHas = (picked, shown, declared = null) => picked.includes(shown === 'waits' ? 'needs-input' : shown) || (shown === 'running' && picked.includes('working')) || (shown === 'waits' && !!declared && picked.includes(declared));
+/** a state filter that was saved names what a row shows it does, or what is said of it beside that (`declared`). One box stands for whoever needs the person, and «working» for whatever runs and is not known to rest */
+export const filterHas = (picked, shown, declared = null) => picked.includes(shown === 'waits' ? 'needs-input' : shown) || (shown === 'running' && picked.includes('working')) || (!!declared && picked.includes(declared));
 
 /** the second half of the mark's hover: what is seen of it. null = the sentences of before stand */
 export function activityOf(shown) {

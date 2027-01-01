@@ -289,6 +289,8 @@ export function badgeWords(action, total, t) {
     .filter(Boolean).join(' · ') + ' — ' + t('waiting on you') + (quiet ? ' · ' + t('{n} more, none pressing', { n: quiet }) : '');
 }
 const askedAt = (i) => Math.max(Number(i && i.createdAt) || 0, Number(i && i.reaskedAt) || 0);
+/** since when the first of `keys`' items waits → epoch, or null: there is none */
+export function firstAsked(items, keys) { const ks = new Set(keys || []), at = (items || []).filter((i) => i && !isNotice(i) && ks.has(i.sessionKey)).map((i) => Number(i.createdAt) || 0); return at.length ? Math.min(...at) : null; }
 /** «needs you · N» ON A SESSION ROW (P2-4 — the Duo's list column, the phone's drawer, the desktop's sidebar; the owner's
  *  B: the row MARKS, the For-you pane answers): `n` = the honest count of the open action items whose sessionKey is one
  *  of `keys`, `newest` = the one asked last (its first line is the marker's words; its ⤢ road opens the pane on it). */
