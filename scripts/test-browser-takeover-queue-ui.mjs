@@ -29,7 +29,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, deadPort, endRootedProcesses, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
@@ -112,10 +111,10 @@ else await (async () => {
   // ── fakes on PATH: a fake claude (a live chat session) and a fake agent-browser whose `stream status` names a fake upstream ──
   const BIN = path.join(ROOT, 'bin'); fs.mkdirSync(BIN, { recursive: true });
   const AB_STATE = path.join(ROOT, 'ab-state'); fs.mkdirSync(AB_STATE, { recursive: true });
-  const SID = crypto.randomUUID();
+  const SID = '@SID@', own = (l) => l.replace(SID, `'"$ID"'`);   // each start of the program makes its own: a name belongs to the id, and two with one id have one name
   const hookLine = JSON.stringify({ type: 'system', subtype: 'hook_started', session_id: SID, hook_name: 'SessionStart' });
   const initLine = JSON.stringify({ type: 'system', subtype: 'init', session_id: SID, cwd: ROOT, model: 'claude-fable-5', apiKeySource: 'none', tools: [], mcp_servers: [] });
-  fs.writeFileSync(path.join(BIN, 'claude'), `#!/bin/sh\ncase " $* " in *" --output-format "*) sleep 1; printf '%s\\n%s\\n' '${hookLine}' '${initLine}';; esac\necho "$CLAUDE_WEBUI_SESSION_ID $$" >> '${path.join(ROOT, 'fake-claude.pids')}'\nexec sleep 1800\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(BIN, 'claude'), `#!/bin/sh\nID=$(cat /proc/sys/kernel/random/uuid)\ncase " $* " in *" --output-format "*) sleep 1; printf '%s\\n%s\\n' '${own(hookLine)}' '${own(initLine)}';; esac\necho "$CLAUDE_WEBUI_SESSION_ID $$" >> '${path.join(ROOT, 'fake-claude.pids')}'\nexec sleep 1800\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(BIN, 'agent-browser'), `#!${process.execPath}
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
 ${BORN.src}
