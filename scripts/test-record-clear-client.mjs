@@ -338,8 +338,8 @@ const jobMeasured = async (P, r, { under = false, label = '' } = {}) => {
   const as = under ? await P.waitFor(`${COVERS}.hidden`, 6000) : true;
   check(`${label}(the title that names the job was measured while its window covered another${under ? ', and the window covers none as the clear comes' : ', as it goes on doing'})`, gateOf(measured) && gateOf(as), [measured, as, await P.evalJs(`(() => { const w = ${JOBT}, b = ${COVERS}; return { bar: w.titleBar.offsetWidth, cls: w.titleBar.className, hidden: b.hidden, sign: b.offsetWidth, n: b._n, fit: w.titleSpan._fitT ? w.titleSpan._fitT.full : null }; })()`)]);
 };
-/** how many titles (a window's, a tab's) keep the round's word in what was measured of them */
-const keptMeasure = (P, r) => P.evalJs(`((parts) => { const w = parts.join('-'); return [...document.querySelectorAll('.window-title, .tab-label')].filter((e) => JSON.stringify(e._fitT || null).includes(w)).length; })(${J(PARTS[r])})`);
+/** how many titles (a window's, a tab's) keep the round's word in what was measured of them; `alone`: the title of this round's job window and no other (the control asks for the very one it made) */
+const keptMeasure = (P, r, alone = false) => P.evalJs(`((parts) => { const w = parts.join('-'); return ${alone ? `[(${jobWin(r)} || {}).titleSpan].filter(Boolean)` : `[...document.querySelectorAll('.window-title, .tab-label')]`}.filter((e) => JSON.stringify(e._fitT || null).includes(w)).length; })(${J(PARTS[r])})`);
 const layoutsHave = (r) => { try { return fs.readFileSync(path.join(DATA, 'layouts.json'), 'utf8').includes(S[r]); } catch { return false; } };
 const userStateHas = (r) => { try { return fs.readFileSync(path.join(DATA, 'user-state.json'), 'utf8').includes(S[r]); } catch { return false; } };
 /** a V8 heap snapshot of the page (the snapshot takes a full GC first): does any REACHABLE string hold the sentinel? */
@@ -660,7 +660,7 @@ try {
   // the job window's listener is cut in this bundle: its own job's word makes it draw the cleared title, and what was measured of the old one stands
   await P1.evalJs(`${relayBroadcastJs(`{ type: 'jobs-updated', id: ${J(JOB.B)} }`, "app.ws.globalHandlers")}; true`);
   const named = await P1.waitFor(`!${jobWin('B')}.title.includes(${J(PARTS.B[1])})`, 8000);
-  check('CONTROL (row B-5418): a title that names the job no more, and what was measured of it still does: the look at the measures sees it', gateOf(named) && await keptMeasure(P1, 'B') >= 1, [named, await keptMeasure(P1, 'B'), await P1.evalJs(`[...app.wm.windows.values()].filter((w) => w._openSpec && w._openSpec.action === 'openJobInteract').map((w) => ({ job: w._openSpec.jobId, covers: !w.element.querySelector('.win-overlap-btn').hidden, fit: w.titleSpan._fitT || null }))`)]);
+  check('CONTROL (row B-5418): a title that names the job no more, and what was measured of it still does: the look at the measures sees it', gateOf(named) && await keptMeasure(P1, 'B', true) === 1, [named, await keptMeasure(P1, 'B', true), await P1.evalJs(`[...app.wm.windows.values()].filter((w) => w._openSpec && w._openSpec.action === 'openJobInteract').map((w) => ({ job: w._openSpec.jobId, covers: !w.element.querySelector('.win-overlap-btn').hidden, fit: w.titleSpan._fitT || null }))`)]);
   console.log('⑦ 2.369.204 — client 2 (zh): the Task log scrolled past the live 500 into the archive; a clear of an archived entry');
   await front(P2, t2.id);
   const LOGW = `[...app.wm.windows.values()].find((w) => w._taskLogId === ${J(W_ARC)})`;
