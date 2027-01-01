@@ -149,7 +149,7 @@ class ChatSearch {
    * @param {(hit: {line: number, id?: string, ts?: number}) => Promise<Element|null>} callbacks.jumpToFileMatch - E5: a hit past what the hub holds, by line
    * @param {() => string|null} callbacks.jumpMissOf - r9484 MUST 2: why the last jump drew no card ('read' | 'empty'), when the view knows
    */
-  constructor(messageList, { getSessionIds, getSessionId, jumpToIndex, getWindowBounds, jumpToFileMatch, jumpMissOf, onNav, onOpen, onReveal, fileMark, listMark, byAgent, listSid, listMoved, listName }) {
+  constructor(messageList, { getSessionIds, getSessionId, jumpToIndex, getWindowBounds, jumpToFileMatch, jumpMissOf, onNav, onOpen, onReveal, fileMark, listMark, byAgent, listSid, listMoved, listName, behind }) {
     this._messageList = messageList;
     this._getSessionIds = getSessionIds;
     this._getSessionId = getSessionId;
@@ -159,6 +159,7 @@ class ChatSearch {
     this._jumpMissOf = jumpMissOf || null;
     this._byAgent = byAgent || null;     // B-1309 step A: was the window drawn by its machine's agent, past a copy of another file
     this._listMark = listMark || null;   // E8 unit 11 (主开发 r16307): a View History's mark of its own list, or null: its hits are placed in that list. B-1309 step A3: or that of the paired machine's copy it was drawn from
+    this._behind = behind || null;   // does this line of that conversation's file stand behind the point this window was forked at: no hit of its is one here (chat-view.js _behindFork)
     this._listSid = listSid || null; this._listMoved = listMoved || null;   // …the id that list is kept under; what is done where the hub cannot have it again
     this._listName = listName || null;   // …and with no mark, the name of the list the window counts in (主开发 r19488; src/history-seam.js listName): a hit's place is a place in that one
     this._fileMark = fileMark || null;   // 主开发 r10702 (c): the view's road's mark of the file its lines belong to (law 1), or null
@@ -365,6 +366,7 @@ class ChatSearch {
         // page was answered from (the answer names it) and sends it with every later page
         if (!S.file && data && typeof data.file === 'string' && data.file) S.file = data.file;
         for (const h of Array.isArray(data && data.hits) ? data.hits : []) {
+          if (h && this._behind?.(backendSessionId, h.line)) continue;
           const name = h && h.id ? cardKeyOf(h.id) || String(h.id) : null, k = name && !data.oldWay && !Number.isFinite(h.index) && Number.isFinite(h.line) ? `${name}@${h.line}` : name;   // 主开发 r16180: one name at two lines of the file is two places, both found
           if (!h || (k && seen.has(k))) {   // a card whose words span an ask's edge comes again: the first is kept, with the name its record in the file has
             const kept = h && h.nameInFile ? this._serverSearchResults.find((x) => cardKeyOf(x.id) === name) : null; if (kept && !kept.nameInFile) kept.nameInFile = h.nameInFile;
