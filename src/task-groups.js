@@ -3434,6 +3434,9 @@ class TaskGroupManager {
   /** B-f276 unit B (主开发 r3212): a listener told at EVERY lift of a held store (the family's one notice) → its off. One that carries `first` changes the record itself:
    *  it runs before the lift is told, takes itself off, and tells nobody (the lift's own telling covers it) */
   onLift(fn) { if (typeof fn !== 'function') return () => { }; (this._liftHooks ||= new Set()).add(fn); return () => this._liftHooks.delete(fn); }
+  /** told of whoever comes into a team, once the record has them: fn(team, [keys], { by: the member that opened it | null }) → its off (src/server/team-values.js cameIn) */
+  onCameIn(fn) { (this._cameHooks ||= new Set()).add(fn); return () => this._cameHooks.delete(fn); }
+  _saidCame(t, keys, more = {}) { if (!keys.length || !this._cameHooks || !TR.isTeam(t)) return; for (const fn of this._cameHooks) try { fn(t.id, keys, more); } catch (e) { console.warn(`[tasks] ${t.id}: who came into it was not heard (${(e && (e.code || e.name)) || 'an error'})`); } }
   /** something that belongs to this group and lies elsewhere changed (the tasks of a team, src/server/team-tasks.js): its pages hear of it, and nothing is written here. They are sent what moved in the group alone, so it has a number of this hub's life that moves (`beside`) */
   touched(id) { if (!this._has(id)) return; const all = (this._moves ||= new Map()); all.set(id, (all.get(id) || 0) + 1); this._notify(id); }
   _notify(ids = null) { this._rev = (this._rev || 0) + 1; this._primeMemberRows(); try { this._onChange({ ids: ids == null ? null : [].concat(ids) }); } catch { } }
@@ -3956,7 +3959,7 @@ class TaskGroupManager {
     if (patch.externalVisibility !== undefined || patch.externalVisibilityExcept !== undefined) this._setVisibility(id, patch, bearer ? 'agent' : 'user');
     // …and nothing can refuse any more: all of it is laid in
     for (const [f, v] of Object.entries(next)) if (v === undefined) delete t[f]; else t[f] = v;
-    if (members && TR.isTeam(t)) t.led = this._comeIn(t, t.led, members.filter((k) => !before.some((x) => sameConversation(x, k))));
+    const came = members && TR.isTeam(t) ? members.filter((k) => !before.some((x) => sameConversation(x, k))) : []; if (members && TR.isTeam(t)) t.led = this._comeIn(t, t.led, came);
     if (members) { t.sessions = members; this._setLeft(t, membersLeft); this._archRebound(t.sessions); }
     const ancBefore = parents !== undefined ? this.ancestorsOf([t.id]) : [];   // the chain's cure (E, its read): the ancestors before the move
     if (parents !== undefined) { if (parents.length) t.parents = parents; else delete t.parents; }
@@ -3976,7 +3979,7 @@ class TaskGroupManager {
     // child's gate could read)
     const touched = (parents !== undefined || patch.archived !== undefined || patch.objective !== undefined || patch.title !== undefined || ctxChanged) ? this._touchDescendants(t.id, t.updatedAt) : [];
     if (ctxChanged) t.ctxUpdatedAt = t.updatedAt;
-    this._save();
+    this._save(); this._saidCame(t, came);
     const noticeIds = [...new Set([...touched, ...ancMoved, ...(patch.archived === false ? this._withAbove(t).slice(1) : [])])];
     if (out.length) this._sharesEnd(id, out, bearer ? 'agent' : 'user');
     this._notify(noticeIds.length ? [id, ...noticeIds] : id);   // the chain's cure (E, the U4 should + its read): every descendant touched, and the old and new ancestors, named in the notice
@@ -4168,10 +4171,10 @@ class TaskGroupManager {
     this._archRebound([key]);
     const come = TR.isTeam(t) && back ? this._comeIn(t, t.led, [key]) : t.led, led = TR.isTeam(t) && says ? TR.withMember(come, key, says, Date.now()) : come;   // (whoever put it there, its row says since when it is in the team: what it did before is not the team's)
     if (back || led !== t.led) {
-      if (back) { t.sessions = [...t.sessions.filter((k) => !sameConversation(k, key)), key]; this._setLeft(t, back); }   // an older spelling of the same conversation gives way to its name
+      if (back) { const rest = t.sessions.filter((k) => !sameConversation(k, key)), at = TR.isTeam(t) ? this._placeOf(t, rest, key) : rest.length; t.sessions = [...rest.slice(0, at), key, ...rest.slice(at)]; this._setLeft(t, back); }   // an older spelling of the same conversation gives way to its name
       if (led !== t.led) t.led = led;
       t.updatedAt = Date.now();
-      this._save();
+      this._save(); if (back) this._saidCame(t, [key], { by: (says && says.by) || null });
       this._notify(this._withAbove(t));
     }
     return { ...t, left: leftOutOf(t.left) };
@@ -4405,6 +4408,8 @@ class TaskGroupManager {
     const lost = (r.dropped || []).filter((m) => m.by !== 'archive').length;
     if (lost) console.warn(`[tasks] ${t.id}: ${lost} of the conversations taken out of it longest ago are not kept in mind any more (at most ${LEFT_MAX})`);
   }
+  /** where a member that comes back stands: where it stood, by the rows of the team's record, which are in the order they came and stay while one is away; at the end where it was never there */
+  _placeOf(t, rest, key) { const rows = Array.isArray(t.led && t.led.members) ? t.led.members : [], n = (k) => rows.findIndex((r) => r && r.key && sameConversation(r.key, k)), was = n(key), at = was < 0 ? -1 : rest.findIndex((k) => n(k) > was); return at < 0 ? rest.length : at; }
   /** WHO COMES ONTO THE LIST OF A TEAM NOW (`keys`), said in their rows BEFORE the marks of who left are lifted: one that was of it before and left is in it anew from now on, and was until then (team-record cameBack), also where it had no row: since when it was there nobody knows then → the record */
   _comeIn(t, led, keys) {
     const marks = leftMarks(t.left), at = Date.now();

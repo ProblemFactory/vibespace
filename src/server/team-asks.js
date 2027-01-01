@@ -3,7 +3,7 @@
  * WHAT A TEAM ASKS THE PERSON FOR, ONCE (row B-5418; 主开发 r18278 / r18279, lane bl-design). ORCH.
  *   folder    a member shall work in a folder that is not the lead's own and that nobody allowed yet (src/team-opening.js folderFits)
  *   settings  the folder brings settings of its own to the program that is opened there, and somebody of ANOTHER program in the team can change those files with nobody asked (src/server/team-line-read.js)
- *   member    a conversation that exists outside the team shall come into it (`vibespace-team take-in`): with one press it is a member, and goes on as it is
+ *   member    a conversation that exists outside the team shall come into it (`vibespace-team take-in`): with one press it is a member, goes on with its work, and keeps what the person picked for it
  * One card each in For you, filed under the conversation that asked, so its chat draws it too. A second ask for the same thing meets the card that is open. THE ANSWER IS THE PERSON'S (src/routes/teams.js). «Allow» is
  * written into the team's record and not asked again: a folder for good, settings as they stood when the card was drawn. «Deny» holds for an hour, then the same may be asked anew. Whoever asked is told at its next turn, at
  * no cost: a press starts no turn. The card is the only record of an open ask, so a restart of VibeSpace loses none.
@@ -30,9 +30,9 @@ const clean = (v, max = 600) => PT.toAgentText(String(v), { kind: 'line', max })
 const fill = (l) => l.key.replace(/\{(\w+)\}/g, (m, k) => (l.params && l.params[k] !== undefined ? String(l.params[k]) : m));
 
 /** the card of an ask → its lines as { key, params } */
-function wordsOf({ what, folder: path, team, agent, line, others, memberName = '', labelName = '', why = '' }) {
+function wordsOf({ what, folder: path, team, agent, line, others, memberName = '', memberIs = null, labelName = '', why = '' }) {
   if (what === 'member') return { text: { key: i18nKey('Wants to take “{name}” into the team {team}'), params: { name: clean(memberName, 120), team } },
-    detail: [...(why ? [{ key: i18nKey('Why: {why}'), params: { why: clean(why, 300) } }] : []), ...(labelName ? [{ key: i18nKey('It would stand under the label “{label}”.'), params: { label: clean(labelName, 80) } }] : []), { key: i18nKey('It goes on as it is. From then on whoever leads the team may give it work, change its settings, stop it and put it away.') }] };
+    detail: [...(memberIs && memberIs.cwd ? [{ key: i18nKey('{agent}, in {folder}'), params: { agent: memberIs.agent, folder: clean(memberIs.cwd) } }] : []), ...(why ? [{ key: i18nKey('Why: {why}'), params: { why: clean(why, 300) } }] : []), ...(labelName ? [{ key: i18nKey('It would stand under the label “{label}”.'), params: { label: clean(labelName, 80) } }] : []), { key: i18nKey('It goes on with its work, and what you picked for it yourself stays. For the rest it follows what is set for the team and its label. From then on whoever leads the team may give it work, change its settings, stop it and put it away.') }] };
   const folder = clean(path);
   const T = { key: i18nKey('Team: {team}'), params: { team } };
   if (what === 'folder') return { text: { key: i18nKey('Wants to open members in {folder}'), params: { folder } }, detail: [T, { key: i18nKey('The lead does not work in this folder itself. If you allow it, members may work there and in every folder inside it, and you are not asked again.') }] };
@@ -56,7 +56,7 @@ function create({ tasks, userTodos, deliver = null, namesNow = null, labelOf = (
 
   /** ASK FOR IT, or say how the ask for it stands → always a refusal of what was wanted: { ok: false, code, why, asked: 'now' | 'open' | 'refused' | 'not' }.
    *  `by`: { key, name } the conversation it is filed under; `line`, `others`: of settings (src/server/team-line-read.js, and the programs that can change them) */
-  function ask({ T, team, by, what, folder = '', agent = '', line = null, others = [], member = '', memberName = '', lid = null, labelName = '', why: because = '' }) {
+  function ask({ T, team, by, what, folder = '', agent = '', line = null, others = [], member = '', memberName = '', memberIs = null, lid = null, labelName = '', why: because = '' }) {
     const askId = idOf({ T, what, folder: what === 'member' ? member : folder, agent, is: line ? line.is : '' }), u = todos(), at = PT.toAgentText(String(folder), { kind: 'line', max: 300 });
     const why = what === 'member' ? `only the person takes a conversation into a team` : what === 'folder' ? `${at} is not the lead's own folder nor below it, and the person has not allowed it for this team` : `${at} has settings of its own that give ${labelOf(agent)} more than this team does, and ${others.map(labelOf).join(', ')} in this team can change them without asking`;
     const say = (asked, then) => no(what === 'member' ? 'person_asked' : what === 'folder' ? 'folder_not_allowed' : 'settings_not_allowed', `${why}. ${then}`, { ...(what === 'member' ? { member } : { folder }), asked, ...(asked === 'not' ? {} : { askId }) });
@@ -64,7 +64,7 @@ function create({ tasks, userTodos, deliver = null, namesNow = null, labelOf = (
     const of = u.idsWhere((it) => mine(it) && it.action.askId === askId).map((id) => u.get(id)), open = of.find((it) => it.status === 'open'), refused = of.find((it) => it.resolvedBy === 'denied' && now() - (it.resolvedAt || 0) < SAID_NO_MS);
     if (open) return say('open', 'The person was asked and has not answered yet. You are told at your next turn: do not ask again before that');
     if (refused) return say('refused', 'The person said no to it within the last hour, so it is not asked again now. Work where the team may, or say in your own words what it is needed for');
-    const w = wordsOf({ memberName, labelName, why: because, what, folder, team: String(team || '').slice(0, 200), agent: labelOf(agent), line, others: others.map(labelOf).join(', ') });
+    const w = wordsOf({ memberName, memberIs: memberIs && { ...memberIs, agent: labelOf(memberIs.agent) }, labelName, why: because, what, folder, team: String(team || '').slice(0, 200), agent: labelOf(agent), line, others: others.map(labelOf).join(', ') });
     try {
       const it = u.add(by.key, { origin: 'agent', by: 'agent', kind: 'action', urgency: 'high', sessionName: by.name || null, text: fill(w.text), detail: w.detail.map(fill).join('\n'), i18n: w, action: { type: TYPE, askId, team: T, what, ...(what === 'member' ? { member, asked: now(), ...(lid ? { lid } : {}) } : { folder }), ...(agent ? { agent } : {}), ...(line ? { is: line.is } : {}) } });
       log(`${T}: ${by.key} asks the person for ${what === 'member' ? 'a conversation to come into it' : what === 'folder' ? 'a folder' : `the settings of a folder (${agent})`}`);

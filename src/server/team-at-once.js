@@ -25,7 +25,7 @@ const placeOf = (key) => `${PLACE}${key}`, keyOfPlace = (p) => (String(p).starts
  * @param {(s: object) => string} o.turnOf   does its turn run (src/server/turn-facts.js)
  */
 function create({ tasks, sessions = () => [], keyOf = () => null, turnOf = () => 'idle', steady = () => performance.now(), callMs = CALL_MS, outMs = OUT_MS, lookMs = LOOK_MS, log = () => { }, gateFree = (places) => require('./spend-guard.js').noteGateFree(['team-busy'], Date.now(), places), onLine = () => { } }) {
-  const line = new Map(), out = new Map(); let clock = null, closed = false;   // key → { called: since when | null }, in the order they came · key → { hold, at }
+  const line = new Map(), out = new Map(); let clock = null, closed = false;   // key → { called: since when | null }, in the order they came (who goes first: src/team-at-once.js inOrder) · key → { hold, at }
   const store = () => { const tk = tasks(); return tk && !tk.isHeldUnread() ? tk : null; };
   const names = (s, cid) => [cid, s && keyOf(s), s && s._webuiId ? `webui:${s._webuiId}` : null].filter(Boolean).map(String);
   /** the team of one that a layer binds → { T, key, tree } | null */
@@ -33,13 +33,13 @@ function create({ tasks, sessions = () => [], keyOf = () => null, turnOf = () =>
   /** who runs now, by the name its team has for it */
   function atWork(tree) { const on = []; for (const [id, s] of sessions()) if (turnOf(s) === 'running') { const mine = names(s, null).concat(`webui:${id}`), m = tree.ones.find((x) => mine.some((k) => sameConversation(x.key, k))); if (m) { on.push(m.key); out.delete(m.key); } } const t = steady(); for (const [k, x] of out) if (t - x.at > outMs) out.delete(k); return new Set([...on, ...tree.ones.map((x) => x.key).filter((k) => out.has(k))]); }
   const told = (keys) => { const tk = store(); if (!tk) return; for (const T of new Set(keys.flatMap((k) => tk.teamsWith(k)))) onLine(T); };   // (the pages show who waits)
-  const inLine = (tree) => [...line.keys()].filter((k) => tree.ones.some((x) => x.key === k));
+  const inLine = (tree, more = null) => A1.inOrder(tree, [...line.keys(), ...(more && !line.has(more) ? [more] : [])].filter((k) => tree.ones.some((x) => x.key === k)));
 
   /** MAY A TURN THAT NOBODY TYPED BEGIN THERE NOW → null, or { place, n, works, where: the layer that is full, in words, ahead: how many wait before it } */
   function heldNow(session, cid) {
     const t = teamOf(names(session, cid)); if (!t) return null; const works = atWork(t.tree); if (works.has(t.key)) return null;   // (its own turn runs: nothing begins there)
-    const l = inLine(t.tree), { goes, full } = A1.whoGoes(t.tree, { works, line: l.includes(t.key) ? l : [...l, t.key] }); if (goes.has(t.key)) return null;
-    const x = full.get(t.key), at = l.indexOf(t.key); return { place: placeOf(t.key), n: x.n, works: x.works, where: A1.layerName(t.tree, x.id), ahead: at < 0 ? l.length : at };
+    const l = inLine(t.tree, t.key), { goes, full } = A1.whoGoes(t.tree, { works, line: l }); if (goes.has(t.key)) return null;
+    const x = full.get(t.key); return { place: placeOf(t.key), n: x.n, works: x.works, where: A1.layerName(t.tree, x.id), ahead: l.indexOf(t.key) };
   }
   /** its words are kept for that room: now it stands in the line */
   function waits(places) { const its = []; for (const p of [].concat(places || [])) { const k = keyOfPlace(p); if (k === null || closed) continue; const had = line.get(k); if (had) had.called = null; else { line.set(k, { called: null }); its.push(k); } } soon(); if (its.length) told(its); }
@@ -69,7 +69,7 @@ function create({ tasks, sessions = () => [], keyOf = () => null, turnOf = () =>
   function arm() { if (clock) { clearTimeout(clock); clock = null; } if (closed || !line.size) return; const now = steady(), calls = [...line.values()].filter((x) => x.called !== null).map((x) => x.called + callMs - now); clock = setTimeout(() => { clock = null; look(); }, Math.max(5, Math.min(lookMs, ...calls))); clock.unref?.(); }
 
   /** who waits in a team, in order → [key]; who counts as at work there is the page's own to see */
-  function lineOf(T) { const tk = store(), t = tk && tk.get(T); if (!t || !line.size) return []; const here = t.sessions || []; return [...line.keys()].map((k) => here.find((x) => sameConversation(x, k))).filter(Boolean); }
+  function lineOf(T) { const tk = store(), t = tk && tk.get(T); if (!t || !line.size) return []; const here = t.sessions || [], its = [...line.keys()].map((k) => here.find((x) => sameConversation(x, k))).filter(Boolean); return its.length > 1 ? A1.inOrder(A1.treeOf(tk.ledOf(T), here, sameConversation), its) : its; }
   function stop() { closed = true; if (clock) clearTimeout(clock); clock = null; line.clear(); out.clear(); }
   return { heldNow, waits, went, leaves, noted, back, ended, moved: soon, look, lineOf, stop };
 }

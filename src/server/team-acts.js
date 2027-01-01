@@ -62,7 +62,7 @@ const TOOK_STEP_MS = 100;
  * @param {(p: string) => Promise<string|null>} o.realpath  off the hub's loop, bounded
  * @param {() => Promise<boolean>} o.fence   did Codex's sandbox answer that it works on this machine (src/server/cli-env.js)
  * @param {(key: string) => Promise<object|null>} o.kept    an ended conversation's kept facts (src/resume-line.js keptFacts)
- * @param {(key: string) => object} o.picks  what is saved for its next start → { mode, byHand, tools, beneath: the mode beside a plan that stands }; a list that cannot be read throws
+ * @param {(key: string) => object} o.picks  what is saved for its next start → { mode, byHand, tools, beneath: the mode beside a plan that stands, model, effort }; a list that cannot be read throws
  * @param {(key: string) => string|null} o.nameOf  an ended conversation's name
  * @param {(id: string) => object|null} o.rowOf    a live conversation's row of facts (src/server/conversation-facts.js)
  * @param {(frame: object) => Promise<object>} o.press   a model, an effort, a mode or a stop on one that runs (src/ws-handler.js hubPress) → { ok: true } | a refusal
@@ -84,7 +84,7 @@ const TOOK_STEP_MS = 100;
  * @param {() => object|null} o.holds   the one keeper of who is on hold (src/server/member-holds.js) · `zoneMin`, `keepsStill`, `note`: as src/server/team-hold.js takes them · `zone`: the owner's zone by its name (src/server/team-spent.js)
  * @param {number} o.tookMs   how long a running program may take to answer that it runs in another mode now (`took`)
  */
-function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = async () => false, kept = async () => null, picks = () => ({}), nameOf = () => null, rowOf = () => null, press = async () => no('not_ready', 'the hub is still starting: nothing was changed'), modelOf = (s) => s._pickedModel || s._spawnModel || null, lineOf = async () => null, folderOf = () => null, talk = () => null, dataDir = undefined, named = () => null, say = async () => no('not_ready', 'the message groups are not up yet: nothing was sent'), ask = () => no('not_ready', 'the hub is still starting: nothing was done'), rooms = () => null, questions = () => QUESTIONS.current(), work = () => WORK.current(), shares = {}, room: roomOf = async () => no('not_ready', 'the hub is still starting: ask again in a moment'), when = (ms) => require('./owner-facts.js').when(ms), belt = (t) => String(t), block = (t) => String(t), holds = () => null, turnLog = () => require('./turn-log.js').installed(), zoneMin = () => 0, zone = () => require('./owner-facts.js').zone().zone, keepsStill = () => false, tell = () => false, note = () => { }, tookMs = 4000, log = () => { } } = {}) {
+function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => require('../harnesses').chatHarnessIds(), realpath, fence = async () => false, kept = async () => null, picks = () => ({}), nameOf = () => null, rowOf = () => null, press = async () => no('not_ready', 'the hub is still starting: nothing was changed'), modelOf = (s) => s._pickedModel || s._spawnModel || null, lineOf = async () => null, folderOf = () => null, talk = () => null, dataDir = undefined, named = () => null, say = async () => no('not_ready', 'the message groups are not up yet: nothing was sent'), ask = () => no('not_ready', 'the hub is still starting: nothing was done'), rooms = () => null, questions = () => QUESTIONS.current(), work = () => WORK.current(), shares = {}, room: roomOf = async () => no('not_ready', 'the hub is still starting: ask again in a moment'), when = (ms) => require('./owner-facts.js').when(ms), belt = (t) => String(t), block = (t) => String(t), holds = () => null, turnLog = () => require('./turn-log.js').installed(), zoneMin = () => 0, zone = () => require('./owner-facts.js').zone().zone, keepsStill = () => false, tell = () => false, note = () => { }, tookMs = 4000, log = () => { } } = {}) {
   const mask = (text) => require('../agent-output-belt.js').maskForSink(text, { dataDir, message: true });   // agent-output-sinks: BEFORE it lands
   let fenced = false;   // (the machine's answer, read again before each time the steps are)
   const askFence = async () => { fenced = (await fence()) === true; };
@@ -128,7 +128,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   // ── THE LABELS (src/server/team-labels.js) ──
   const labels = LABELS.create({ tasks, called: (key) => belt(nameNow(key) || key, 80), mask, log });
   /** what each layer sets (src/server/team-values.js), and its mode as one more step that holds whoever stands there */
-  const values = VALUES.create({ tasks, liveOf, facts: agentFacts, modelOf, press, mask, log });
+  const values = VALUES.create({ tasks, liveOf, facts: agentFacts, programs, modelOf, saved: (key) => { try { const p = picks(key) || {}; return { model: p.model || null, effort: p.effort || null }; } catch { return null; } }, press, mask, log });
   /** …of Claude's own modes by their order there, in which a plan is the least (what it lets run is not all in Accept edits, and it is less all the same: src/team-ceiling.js says so of that one place): such a word adds no step. `word`: the mode that is asked about, null: none was named */
   const layerSteps = (L, agent = null, word = null) => (!L.mode || (agent === MODES_OF && word && VAL_MODES.includes(word) && VAL_MODES.indexOf(word) <= VAL_MODES.indexOf(L.mode.v)) ? [] : [CEILING.stepOf({ agent: MODES_OF, mode: L.mode.v, bound: true })].filter(Boolean));
   /** …and the verdict of a mode under both: the lead's as ever, then the layer's, each with its own words */
@@ -433,7 +433,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     const t = named(word, conversationOf(w.me)) || {}, hit = t.ok && t.kind === 'agent' ? [...sessions()].map(([id, s]) => keyOf(s, id)).find((k) => k && conversationOf(k) === t.cid) : null, key = hit || null; if (!key) return no('no_such_conversation', `there is no running conversation "${belt(word, 80)}" that you can write to: vibespace-msg peers lists them`);
     if (w.here.some((k) => sameConversation(k, key))) return no('in_it_already', `${called(key)} is in this team already`); const other = tasks().teamsWith(key)[0]; if (other) return no('in_another_team', `${belt(nameNow(key) || key, 80)} is in another team, and one conversation is in one team`);
     if (taken(w) >= w.team.limits.most) return OPENING.withDoor(no('team_full', `the person allows at most ${w.team.limits.most} members in this team, and ${taken(w)} are there: archive one first`), w.T, agentOf(key));
-    return ask({ T: w.T, team: w.raw.title, by: { key: w.me, name: nameNow(w.me) }, what: 'member', member: key, memberName: nameNow(key) || '', lid: place.lid, labelName: place.lid ? ((labels.shown(w.T) || []).find((x) => x.id === place.lid) || {}).name || '' : '', why: reason(why).why || '' });
+    return ask({ T: w.T, team: w.raw.title, by: { key: w.me, name: nameNow(w.me) }, what: 'member', member: key, memberName: nameNow(key) || '', memberIs: ((h) => ({ agent: agentOf(key), cwd: (h && h.s.cwd) || '' }))(liveOf(key)), lid: place.lid, labelName: place.lid ? ((labels.shown(w.T) || []).find((x) => x.id === place.lid) || {}).name || '' : '', why: reason(why).why || '' });
   }
   // ── ITS TASKS (src/server/team-tasks.js) ──
   /** what is told of a task to an agent: its words by whoever wrote them, in their own lines */
@@ -595,11 +595,12 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   function over(T) {
     const tk = tasks(), team = tk.ledOf(T), raw = team ? tk.get(T) : null; if (!team || raw.archived) return [];
     const lead = team.lead ? liveOf(team.lead) : null, alone = team.limits.alone, leads = lead && !CEILING.inPlan(lead.s) ? CEILING.stepsOfSession(lead.s, { fence: fenced }) : null, bounds0 = leads || (alone === 'ask' ? [CEILING.ASK] : null); if (!bounds0 && !(team.values || []).some((v) => v.k === 'mode')) return [];
+    const its = values.layers(T);
     // …whoever was opened in it and has no id yet is one of them: its lead may have changed between the verdict and its start
     return [...(raw.sessions || []).map((key) => [key, liveOf(key)]), ...owes(T).map((m) => [`webui:${m.id}`, m])].filter(([key]) => key !== team.lead).flatMap(([key, hit]) => {
-      const bounds = [...(bounds0 || []), ...(hit ? layerSteps(values.layer(T, { key }), hit.s.backend || 'claude', hit.s._permissionMode || 'default') : [])]; if (!hit || !bounds.length) return []; const own = memberSteps(hit.s, alone); if (own && own.every((s) => CEILING.stays(s, bounds, alone))) return [];
+      const L = hit ? its({ key }) : {}, bounds = [...(bounds0 || []), ...(hit ? layerSteps(L, hit.s.backend || 'claude', hit.s._permissionMode || 'default') : [])]; if (!hit || !bounds.length) return []; const own = memberSteps(hit.s, alone); if (own && own.every((s) => CEILING.stays(s, bounds, alone))) return [];
       if (byHandOf(key, hit)) return []; if (!own) return [{ key, id: hit.id, s: hit.s, to: null, unknown: true }];
-      const c = CEILING.ceiling({ agent: hit.s.backend || 'claude', bounds: [...bounds, ...own], alone, fence: fenced }); return [{ key, id: hit.id, s: hit.s, to: c.ok ? c : null, layer: !bounds0 || own.every((s) => CEILING.stays(s, bounds0, alone)) /* (its lead lets it: its label does not) */ }];
+      const c = CEILING.ceiling({ agent: hit.s.backend || 'claude', bounds: [...bounds, ...own], alone, fence: fenced }); return [{ key, id: hit.id, s: hit.s, to: c.ok ? c : null, layer: !bounds0 || own.every((s) => CEILING.stays(s, bounds0, alone)) /* (its lead lets it: its label does not) */ ? (L.mode || {}).k || true : false }];
     });
   }
   /** …named, for the team's page → [{ key, unknown? }] */
@@ -620,7 +621,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
       const now = over(id); for (const key of tk.get(id).sessions || []) { const hit = liveOf(key); if (hit && !now.some((m) => m.key === key)) putIn.delete(hit.s); }
       for (const m of now) {
         if (!m.to || putIn.get(m.s) === m.to.word || (m.to.pick && JSON.stringify(m.to.pick) !== JSON.stringify(m.s._toolPick || null))) continue;   // (a sandbox and an approval go with a start alone)
-        putIn.set(m.s, m.to.word); const led = (tk.ledOf(id) || {}).lead, r = await WHO.as(WHO.hub(m.layer ? 'team-layer' : 'team-ceiling'), () => TRAIL.saying({ under: led && !m.layer ? [K.mode(conversationOf(led))] : [] }, () => press({ type: 'set-permission-mode', sessionId: m.id, mode: m.to.mode })), 'team'); if (!r.ok) { putIn.delete(m.s); continue; }
+        putIn.set(m.s, m.to.word); const led = (tk.ledOf(id) || {}).lead, r = await WHO.as(WHO.hub(m.layer ? 'team-layer' : 'team-ceiling'), () => TRAIL.saying({ under: m.layer ? (m.layer === true ? [] : [m.layer]) : led ? [K.mode(conversationOf(led))] : [] }, () => press({ type: 'set-permission-mode', sessionId: m.id, mode: m.to.mode })), 'team'); if (!r.ok) { putIn.delete(m.s); continue; }
         done.push({ key: m.key, mode: m.to.word }); log(`${id}: ${m.key} runs in "${m.to.word}" from here on: it did more without asking than ${m.layer ? 'its label lets it' : 'its lead may'}`);
       }
     }

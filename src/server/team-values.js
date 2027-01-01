@@ -4,8 +4,9 @@
  * (`--label`, `--team`) and by the person's door (src/routes/teams.js).
  *   AN OPENING, A MOVE AND A CHANGE ARE JUDGED BY IT (src/server/team-acts.js asks `layer`); nothing that runs is stopped for it.
  *   WHOEVER RUNS IS PUT UNDER IT where its program takes that while it runs (`follow`): its effort, and its model where it stands in no list any more. The mode is src/server/team-acts.js `tighten`, as under a lead that may do less. No turn is begun for it, and whoever does not take it has it from its next start on.
+ *   THE PERSON'S LIMITS OF THE TEAM STAND OVER ALL OF IT: what a layer's word comes to for one that runs is asked of them as a change by hand is, and what they do not allow is pressed on nobody. A list of models of which they allow none is refused as it is set.
  *   WHAT IT RAN IN BEFORE COMES BACK when that layer lets it again: the record keeps it (`eased`), as long as nobody picked another one since.
- *   WHAT THE PERSON PICKED in a conversation's own window stands, whatever its label says: it is written down as the person's own pick for that one (`handPicked`).
+ *   WHAT THE PERSON PICKED in a conversation's own window stands, whatever its label says: it is written down as the person's own pick for that one (`handPicked`), also what they picked before it came into the team (`cameIn`).
  */
 const TREE = require('../team-tree.js');
 const LAB = require('../team-labels.js');
@@ -17,6 +18,7 @@ const CEILING = require('../team-ceiling.js');
 const { K } = require('../trail.js');
 const { sameConversation } = require('../task-membership.js');
 const TRAIL = require('./trail.js');
+const { linkOf } = require('../internal-link.js');
 const WHO = require('./who-acts.js');
 
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more }), WHY_MAX = 300;
@@ -25,10 +27,12 @@ const no = (code, why, more = {}) => ({ ok: false, code, why, ...more }), WHY_MA
  * @param {() => object|null} o.tasks       the Task Group store
  * @param {(key: string) => {id: string, s: object}|null} o.liveOf   the running conversation of a member
  * @param {(agent: string) => object|null} o.facts   what is known of an agent program (src/server/team-acts.js factsOver)
- * @param {(s: object) => string|null} o.modelOf     which model it runs on
+ * @param {() => string[]} o.programs   the agent programs that a team may have
+ * @param {(s: object) => string|null} o.modelOf     which model it was told to run on, null: nobody named one
+ * @param {(key: string) => object|null} o.saved   what is saved for the next start of one that does not run: { model, effort }
  * @param {(frame: object, o?: object) => Promise<object>} o.press   the one press that changes a running conversation
  */
-function create({ tasks, liveOf = () => null, facts = () => null, modelOf = () => null, press = async () => no('not_ready', 'the hub is still starting: nothing was changed'), mask = (t) => t, now = () => Date.now(), log = () => { } }) {
+function create({ tasks, liveOf = () => null, facts = () => null, programs = () => [], modelOf = () => null, saved = () => null, press = async () => no('not_ready', 'the hub is still starting: nothing was changed'), mask = (t) => t, now = () => Date.now(), log = () => { } }) {
   function at(T) { const tk = tasks(); if (!tk || tk.isHeldUnread()) return no('not_ready', 'the Task Groups are not read yet: nothing was done, ask again in a moment'); const team = tk.ledOf(T); if (!team) return no('no_team', 'that Task Group is no team'); const raw = tk.get(T); if (raw.archived) return no('team_put_away', 'this team is put away: bring it back first'); const here = raw.sessions || []; return { ok: true, tk, T, team, here, tree: LAB.treeOf(team, here, sameConversation) }; }
   const treeIn = (T) => { const tk = tasks(), team = tk && !tk.isHeldUnread() ? tk.ledOf(T) : null; return team ? LAB.treeOf(team, tk.get(T).sessions || [], sameConversation) : null; };
   const oneOf = (tree, key) => tree.ones.find((m) => sameConversation(m.key, key)) || null;
@@ -43,14 +47,29 @@ function create({ tasks, liveOf = () => null, facts = () => null, modelOf = () =
     const w = at(T); if (!w.ok) return w; let id = TREE.TOP; if (label !== null) { const l = LAB.named(w.tree, label); if (!l.ok) return l; id = l.id; } const where = id === TREE.TOP ? TREE.TOP : LAB.placeOf(id), keys = Object.keys(values); if (!keys.length) return no('nothing_to_set', `say what to set there: ${VAL.LAYER.join(', ')}`);
     const t = now(), rows = []; for (const k of keys) { const p = VAL.plan(w.tree, by, { at: where, k, v: values[k], now: t }); if (!p.ok) { if (p.code === 'set_already' && keys.length > 1) continue; return p; } rows.push(p.row); }
     if (!rows.length) return no('set_already', 'all of that is set there already'); if (rows.some((r) => r.v !== null) && !VAL.roomIn(w.tk.get(T).led)) return no('too_many', 'this team has as many values as it can hold: take some back first');
+    const list = rows.find((r) => r.k === 'models' && r.v !== null), none = list ? noneOf(w, list.v, by) : null; if (none) return none;
     write(w, rows, 'what a layer sets', { under: underOf(w, by), why }); log(`${T}: ${by === TREE.YOU ? 'the person' : by}: ${rows.map((r) => `${r.k} ${r.v === null ? 'taken back' : 'set'}`).join(', ')} at ${where}`);
     const disk = await landed(w), moved = await follow(T), is = treeIn(T); return { ok: true, label: id === TREE.TOP ? null : { id, name: TREE.byId(w.tree, id).name }, said: rows.map((r) => ({ k: r.k, v: r.v, holds: is ? VAL.holdsAt(is, id, r.k) : null })), ...(moved.length ? { moved } : {}), ...disk };
   }
 
-  /** WHAT ITS LAYER LETS ONE HAVE → { mode, models, effort, told }, each { v, at: where that stands, in words } where a word was said. `lid`: of a label, null: of the team itself; `key`: of a member, by where it stands and by what was picked for it */
-  function layer(T, { lid = null, key = null } = {}) {
-    const tree = treeIn(T); if (!tree) return {}; const m = key ? oneOf(tree, key) : null, id = m ? m.lid : lid, out = {}; if (key && m && m.key === tree.lead) return out;
-    for (const k of ['mode', 'models', 'effort', 'told']) { const x = VAL.atLayer(tree, id, k); if (x) out[k] = { v: x.v, at: VAL.layerName(tree, x.word.at0) }; } return out;
+  /** HAS THE PERSON LEFT ANY OF THESE MODELS TO THIS TEAM → null: there is one, or no program here is known to have any of them | a refusal, as an opening gets it */
+  function noneOf(w, models, by) {
+    let first = null; for (const agent of programs()) {
+      const F = facts(agent); if (!F || !F.chat) continue; const its = models.filter((m) => OPENING.layerModel([m], null, F.rows).ok); if (!its.length) continue;
+      const row = TR.agentLimits(w.team.limits, agent), said = its.map((m) => (row.on ? OPENING.modelFits(row, agent, m, F.rows) : no('agent_off', `the person does not allow ${agent} in this team`))); if (said.some((r) => r.ok)) return null; first = first || { r: said[0], agent };
+    }
+    return first && (by === TREE.YOU ? { ...first.r, door: linkOf('team', `${w.T}:settings.${first.agent}`) } : OPENING.withDoor(first.r, w.T, first.agent));
+  }
+
+  /** WHAT ITS LAYER LETS ONE HAVE → { mode, models, effort, told }, each { v, at: where that stands, in words, k: that word's key in the book of decisions } where a word was said. `lid`: of a label, null: of the team itself; `key`: of a member, by where it stands. A team in which no value is set asks nothing of its labels */
+  const layer = (T, o = {}) => layers(T)(o);
+  /** …of all of them in one pass: the team is laid out once → ({ lid, key }) => the same */
+  function layers(T) {
+    const tk = tasks(), team = tk && !tk.isHeldUnread() ? tk.ledOf(T) : null, tree = team && team.values ? LAB.treeOf(team, tk.get(T).sessions || [], sameConversation) : null, place = (p) => (p === TREE.YOU || p === TREE.TOP ? p : LAB.placeOf(p)); if (!tree) return () => ({});
+    return ({ lid = null, key = null } = {}) => {
+      const m = key ? oneOf(tree, key) : null, id = m ? m.lid : lid, out = {}; if (key && m && m.key === tree.lead) return out;
+      for (const k of ['mode', 'models', 'effort', 'told']) { const x = VAL.atLayer(tree, id, k); if (x) out[k] = { v: x.v, at: VAL.layerName(tree, x.word.at0), k: TT.valueKey(T, { at: x.word.at0 === TREE.TOP ? TREE.TOP : LAB.placeOf(x.word.at0), k, place: place(x.word.place) }) }; } return out;
+    };
   }
   /** WHAT IS SET AT EACH LAYER, in words, for `show` → { team: [[k, words]], <label's id>: […] }: a layer at which nothing was said is not in it */
   function shownAt(T) { const tree = treeIn(T), out = {}; if (!tree) return out; for (const l of [{ id: TREE.TOP, set: tree.set }, ...tree.labels.filter((x) => !x.away)]) { const its = VAL.LAYER.filter((k) => (l.set[k] || []).length).map((k) => [k, VAL.valueSaid(k, l.set[k].reduce((v, w) => TREE.less(k, v, w.v), null))]); if (its.length) out[l.id] = its; } return out; }
@@ -63,35 +82,57 @@ function create({ tasks, liveOf = () => null, facts = () => null, modelOf = () =
   function easedBy(led, key, picks, was, person) { const row = ((led && led.members) || []).find((r) => r && sameConversation(r.key, key)) || {}, next = { ...(row.eased || {}) }; for (const k of ['model', 'effort']) if (picks[k] !== undefined && person) delete next[k]; else if (picks[k] && next[k] === undefined && was[k] !== undefined) next[k] = was[k]; return JSON.stringify(next) === JSON.stringify(row.eased || {}) ? led : TR.withEased(led, key, Object.keys(next).length ? next : null); }
 
   // ── whoever runs ──
-  /** in which effort and on which model it is to run by its layer, where that is another one than it runs in → { effort?, model? } | null. What the person picked for it stands */
-  function due(tree, m, hit) {
-    const s = hit.s, agent = s.backend || 'claude', F = facts(agent), own = m.own || {}, kept = m.eased || {}, out = {}; if (!F || s.mode !== 'chat') return null; const runs = modelOf(s), top = VAL.atLayer(tree, m.lid, 'effort'), list = VAL.atLayer(tree, m.lid, 'models');
-    if (!(own.model && own.model.by === TREE.YOU) && s._modelLocked !== true) { const want = own.model ? own.model.v : kept.model || null, fits = (x) => !list || OPENING.layerModel(list.v, x, F.rows).ok; if (!fits(runs) || (want && want !== runs && fits(want))) { const to = want && fits(want) ? want : OPENING.layerModel(list ? list.v : [], null, F.rows).model; if (to && to !== runs) out.model = to; } }
-    if (!(own.effort && own.effort.by === TREE.YOU)) { const on = out.model || runs, has = s._effort || '', want = own.effort ? own.effort.v : kept.effort !== undefined ? kept.effort : has, to = OPENING.layerEffort(top && top.v, want, { takes: F.takesOf(on), fixed: F.fixedOf(on) }).effort; if (to !== null && to !== has && !(top && !want && !['low', 'medium'].includes(top.v))) out.effort = to; }   // (one that runs as its program begins is not named a level for a bound that lies at «high» or above)
+  /** on which model one runs: the one it was told, else the one its program served, else the one the settings give | null: nobody can say. One that was started with none named runs in some model all the same, and a list of models is for it too */
+  const runsOn = (s, F) => modelOf(s) || s._servedModel || F.model || null;
+  /** in which effort and on which model it is to run by its layer, where that is another one than it runs in → { effort?, model? } | null. What the person picked for it stands. WHAT THE PERSON'S LIMITS OF THE TEAM DO NOT ALLOW IS PRESSED ON NOBODY: of a list the first model that they allow, and of the efforts the
+   *  highest under both. By the limits alone nobody who runs is changed: that is an opening's, and a change's, to ask */
+  function due(limits, tree, m, hit) {
+    const s = hit.s, agent = s.backend || 'claude', F = facts(agent), own = m.own || {}, kept = m.eased || {}, out = {}; if (!F || s.mode !== 'chat') return null; const row = TR.agentLimits(limits, agent), runs = runsOn(s, F), top = VAL.atLayer(tree, m.lid, 'effort'), list = VAL.atLayer(tree, m.lid, 'models');
+    if (!(own.model && own.model.by === TREE.YOU) && s._modelLocked !== true) {
+      const want = own.model ? own.model.v : kept.model || null, has = (x) => OPENING.layerModel([x], null, F.rows).ok, fits = (x) => !list || OPENING.layerModel(list.v, x, F.rows).ok, may = (x) => row.on && OPENING.modelFits(row, agent, x, F.rows).ok, stays = runs ? fits(runs) : !list;
+      const to = want && want !== runs && fits(want) && may(want) ? want : stays ? null : list.v.find((x) => has(x) && may(x)) || null; if (to && to !== runs) out.model = to;
+    }
+    if (!(own.effort && own.effort.by === TREE.YOU)) {
+      const on = out.model || runs, has = s._effort || '', want = own.effort ? own.effort.v : kept.effort !== undefined ? kept.effort : has, of = { takes: F.takesOf(on), fixed: F.fixedOf(on) }, bound = top ? top.v : null, under = (b) => OPENING.layerEffort(b, want, of).effort;
+      let to = under(bound); if (to !== null && !want && bound && !['low', 'medium'].includes(bound)) to = '';   // (one that runs as its program begins is not named a level for a bound that lies at «high» or above)
+      if (to !== null && to !== has && row.effort) to = under(TREE.less('effort', bound, row.effort)); if (to !== null && to !== has) out.effort = to;
+    }
     return Object.keys(out).length ? out : null;
   }
-  const trying = new Map();   // (one is asked once for the same: a program that does not take it goes on, and has it from its next start on)
+  const trying = new WeakMap();   // (one is asked once for the same: a program that does not take it goes on, and has it from its next start on)
   /** EVERYBODY OF A TEAM WHO RUNS IS PUT UNDER WHAT ITS LAYER SAYS → [{ key, effort?, model?, waits? }] */
   async function follow(T = null) {
     const tk = tasks(), done = []; if (!tk || tk.isHeldUnread()) return done;
     for (const id of T ? [T] : tk.teams()) {
-      const team = tk.ledOf(id); if (!team || !(team.values || (team.members || []).some((m) => m.eased))) continue;
+      let team = tk.ledOf(id), tree = null; if (!team || !(team.values || (team.members || []).some((m) => m.eased))) continue;
       for (const key of [...(tk.get(id).sessions || [])]) {
-        const tree = treeIn(id), m = tree && oneOf(tree, key), hit = m && m.key !== tree.lead ? liveOf(key) : null; if (!hit) continue; const row = ((tk.ledOf(id) || {}).members || []).find((r) => sameConversation(r.key, key)) || {}, want = due(tree, { ...m, eased: row.eased }, hit); if (!want) { trying.delete(hit.s); continue; }
-        const mark = JSON.stringify(want); if (trying.get(hit.s) === mark) continue; trying.set(hit.s, mark); const was = { ...(want.model ? { model: modelOf(hit.s) } : {}), ...(want.effort !== undefined ? { effort: hit.s._effort || '' } : {}) }, got = {}; let waits = false;
+        const hit = liveOf(key); if (!hit) continue; if (!tree) { team = tk.ledOf(id); tree = team ? treeIn(id) : null; if (!tree) break; }   // (laid out once, and anew behind each press: the record may be another one by then)
+        const m = oneOf(tree, key); if (!m || m.key === tree.lead) continue; const row = (team.members || []).find((r) => sameConversation(r.key, key)) || {}, want = due(team.limits, tree, { ...m, eased: row.eased }, hit); if (!want) { trying.delete(hit.s); continue; }
+        const mark = JSON.stringify(want); if (trying.get(hit.s) === mark) continue; trying.set(hit.s, mark); const on = runsOn(hit.s, facts(hit.s.backend || 'claude') || {}), was = { ...(want.model && on ? { model: on } : {}), ...(want.effort !== undefined ? { effort: hit.s._effort || '' } : {}) }, got = {}; let waits = false;
         for (const [k, type] of [['model', 'set-model'], ['effort', 'set-effort']]) if (want[k] !== undefined) { const r = await WHO.as(WHO.hub('team-layer'), () => press({ type, sessionId: hit.id, [k]: want[k] }), 'team'); if (r.ok) got[k] = want[k]; else waits = true; }
         // (what it ran in before is kept the first time it is made smaller, and is gone once it has that again)
         const next = { ...(row.eased || {}) }; for (const k of Object.keys(got)) { if (next[k] === undefined && was[k] !== undefined) next[k] = was[k]; if (next[k] === got[k]) delete next[k]; }
         if (JSON.stringify(next) !== JSON.stringify(row.eased || {}) && Object.keys(got).length) tk.writeLed(id, 'what one ran in before its label said less', (led) => TR.withEased(led, key, Object.keys(next).length ? next : null));
-        done.push({ key, ...got, ...(waits ? { waits: true } : {}) }); log(`${id}: ${key} follows its label: ${Object.entries(got).map(([k, v]) => `${k} ${v}`).join(', ') || 'from its next start on'}`);
+        done.push({ key, ...got, ...(waits ? { waits: true } : {}) }); log(`${id}: ${key} follows its label: ${Object.entries(got).map(([k, v]) => `${k} ${v}`).join(', ') || 'from its next start on'}`); tree = null;
       }
     }
     return done;
   }
-  /** THE PERSON PICKED IT IN THE WINDOW OF THAT CONVERSATION (src/server/conversation-ops.js handPick, for an act of the person alone): its own word for that one, which stands whatever its label says. `patch`: { effort } | { model } */
-  function handPicked(key, patch) {
+  const picker = new WeakMap();   // whose press it was that a running one has its model, or its effort, from: 'person' | 'other'. What was pressed before this run of VibeSpace is not in it
+  /** SOMEBODY PICKED IT IN THE WINDOW OF THAT CONVERSATION, or by a word typed there (src/server/conversation-ops.js handPick). The person: its own word for that one, which stands whatever its label says. Another one's press is that one's own to write down. `patch`: { effort } | { model } */
+  function handPicked(key, patch, { s = null, person = true } = {}) {
+    if (s) picker.set(s, { ...picker.get(s), ...Object.fromEntries(['effort', 'model'].filter((k) => patch[k] !== undefined).map((k) => [k, person ? 'person' : 'other'])) }); if (!person) return false;
     const tk = tasks(); if (!key || !tk || tk.isHeldUnread()) return false; const T = (tk.teamsWith(key) || [])[0], team = T && tk.ledOf(T); if (!team || (team.lead && sameConversation(team.lead, key))) return false;   // (also where no layer says anything yet: one that does later does not go over it)
     const own = ownOf(T, key, 'effort'), ownModel = ownOf(T, key, 'model'), stood = { effort: own, model: ownModel }, picks = Object.fromEntries(['effort', 'model'].filter((k) => patch[k] !== undefined).map((k) => [k, VAL.form(k, patch[k]) === undefined ? null : patch[k]]).filter(([k, v]) => (v === null ? !!stood[k] : !(stood[k] && stood[k].by === TREE.YOU && stood[k].v === v)))); return Object.keys(picks).length ? pick(T, TREE.YOU, key, picks).ok : false;
+  }
+  /** ONE THAT WAS THERE BEFORE COMES INTO THE TEAM: what the person had picked for it is written down as their own word for that one, as if it had been picked here, and stands whatever its label says. One that a member opened (`by`) has what that one picked. Of one that does not run it is what is saved for its next start */
+  function cameIn(T, keys, { by = null } = {}) {
+    if (by) return 0; let n = 0;
+    for (const key of keys) {
+      const hit = liveOf(key), s = hit && hit.s, who = (s && picker.get(s)) || {}, of = s ? { model: modelOf(s), effort: s._effort || null } : saved(key) || {}, theirs = (k, origin) => !s || (who[k] ? who[k] === 'person' : origin === 'chosen' && !(s._openedMode && s._openedMode.ofTeam === true)); if (s && s.mode !== 'chat') continue;
+      const patch = { ...(of.model && theirs('model', s && s._modelOrigin) ? { model: of.model } : {}), ...(of.effort && theirs('effort', s && s._effortOrigin) ? { effort: of.effort } : {}) }; if (Object.keys(patch).length && handPicked(key, patch)) { n++; log(`${T}: what the person picked for ${key} before it came in stands: ${Object.keys(patch).join(', ')}`); }
+    }
+    return n;
   }
   /** THE PERSON SETS IT FOR ONE CONVERSATION, on the team's page: as if it had been picked in that one's own window, and it stands whatever its label says. `v` null: it follows its label again */
   async function setOne(T, key, k, v, why = '') {
@@ -102,6 +143,6 @@ function create({ tasks, liveOf = () => null, facts = () => null, modelOf = () =
     }
     if (v !== null && hit) { const r = await press({ type: k === 'model' ? 'set-model' : 'set-effort', sessionId: hit.id, [k]: v }); if (!r.ok) return r; } const r = pick(T, TREE.YOU, one, { [k]: v }, { why }); if (!r.ok) return r; await follow(T); return { ok: true, ...(hit ? {} : { next: true }), ...(await landed(w)) };
   }
-  return { set, setOne, shownAt, layer, belowFits, ownOf, pick, follow, handPicked };
+  return { set, setOne, shownAt, layer, layers, belowFits, ownOf, pick, follow, handPicked, cameIn };
 }
 module.exports = { create };
