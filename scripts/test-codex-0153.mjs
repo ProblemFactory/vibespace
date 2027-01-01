@@ -476,7 +476,7 @@ console.log("— ⑥ multi-agent v2: sub-agent chatter is ATTRIBUTED, never a ro
   ok(collabMsgs.length < rows.length && verdictOf(collabMsgs.every((m) => m.collapseKind === 'agent' && m.role === 'tool')), `consecutive one-line rows COALESCE (${rows.length - 1} rows in ${collabMsgs.length} messages), all 'agent'-kind`, collabMsgs.map((m) => m.content[0].output));
   ok(mm.status().subagents['/root/water_research'] === CHILD, 'status().subagents exposes the agentPath → threadId map the client clicks through', mm.status().subagents);
   const tools = mm.messages.filter((m) => m.role === 'tool' && !m.collab);
-  ok(tools.length === 0, 'the item_completed TWINS (AgentMessage/Reasoning/CommandExecution/UserMessage) render NOTHING extra', tools.map((m) => m.toolName));
+  ok(tools.length === 1 && tools[0].toolCallId === 'exec-e7475734' && tools[0].content[0].output === 'status set: working\n', 'the item_completed TWINS (AgentMessage/Reasoning/UserMessage) render NOTHING extra; a command that a script ran is its card, by that line alone (src/codex-code-mode.js)', tools.map((m) => m.toolName));
 
   // ── LIVE twin vs ROLLOUT twin: ONE message ──
   // The wrapper records a child's item/completed agentMessage as an

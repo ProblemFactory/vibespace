@@ -26,6 +26,7 @@ const { turnOfItem, cutOff, saidTooEarly, programsNote, programsOwn, opensTurn, 
 const { offerOf, offerResolution } = require('./reset-credit.js'); // PURE: the reset-credit offer a peer card may carry (design-reset-credits §5) + its resolution (lane reset-path R3)
 const { refOf: channelRefOf } = require('./channel-ref.js'); // PURE (B-c127): a channel notice's conversation — `peerChannel`
 const { groupOf: groupCardOf } = require('./group-card.js'); // PURE (lane group-report-card): a group message's card facts — `peerGroup`
+const CODE = require('./codex-code-mode.js'); // PURE: what a script of Codex's did, and when its own card says nothing more
 
 function safeJsonParse(text, fallback = null) {
   try { return JSON.parse(text); } catch { return fallback; }
@@ -504,6 +505,7 @@ class CodexMessageManager extends MessageWindow {
     this._queueVerbs = null;              // the verb list that publication named (null = a pre-verb-table wrapper)
     this.pendingToolCalls = new Map();
     this._cmdOpen = new Set();            // r14303: this turn's command calls with no output yet (a command still running at a Stop)
+    this._scripts = new CODE.Scripts();   // the scripts of the turn that is read, and what each did (src/codex-code-mode.js); empty between two turns
     this._errorLine = null;               // the program's own `error` line, read a moment ago: { error, n: the cards drawn by then } (_failureOnEnd)
     this.toolCallMessageIds = new Map();
     this.pendingApprovals = new Map();
@@ -671,9 +673,13 @@ class CodexMessageManager extends MessageWindow {
     return this.messages;
   }
 
+  /** the turn is over: what is known of a script whose end never came, and then nothing of any */
+  _scriptsRest(emit) { if (!emit) this._scriptsGo(this._scripts.rest()); this._scripts.over(); }
+
   /** A rebuild closes reasoning streams too, and — if auto-continue
    *  messages were found — leaves the goal active. */
   _finishHistory() {
+    this._scriptsGo(this._scripts.rest());   // (a turn may be running still: its commands have their cards, and the chat is told of the next ones)
     // (closed, and not forgotten: who writes one may be writing still, the hub alone started again. Its next letters, and its end, go on in that card: row B-f955)
     const said = [...this.streamingAgentMessages], thought = [...this.streamingReasoningMessages];
     this._finalizeStreaming(false, { includeReasoning: true });
@@ -977,6 +983,7 @@ class CodexMessageManager extends MessageWindow {
     for (let i = this._usageMark; i < this.messages.length; i++) {
       const m = this.messages[i];
       if (m.role !== 'assistant' && m.role !== 'tool') continue; // user / peer / system records carry no response usage
+      if (m.meta) continue;   // (a command that took the place of its script has the usage of the answer that wrote that: _scriptsGo)
       m.meta = meta;
       stamped++;
       if (emit) this._emit({ op: 'edit', id: m.id, fields: { meta } });
@@ -1670,7 +1677,9 @@ class CodexMessageManager extends MessageWindow {
     return true;
   }
 
-  _processFunctionCall(item, emit) {
+  /** `own`: drawn from a line that says more of it than its call (`_drawInner`) */
+  _processFunctionCall(item, emit, own = false) {
+    if (!emit && item.name === 'wait') this._scripts.looksAt(item.call_id || item.callId, (safeJsonParse(item.arguments, null) || {}).cell_id);
     if (this._processCollabToolCall(item, item.arguments, emit)) return;
     const toolCallId = item.call_id || item.callId || this._nextId();
     const parsedInput = parseToolInput(item.name, item.arguments);
@@ -1689,11 +1698,13 @@ class CodexMessageManager extends MessageWindow {
     if (collapseKindOf(item.name) === 'bash') this._cmdOpen.add(toolCallId);   // r14303: a command call (exec_command, shell, write_stdin …)
     this.toolCallMessageIds.set(toolCallId, msg.id);
     if (emit) this._emit({ op: 'create', message: msg });
+    else if (CODE.isInner(toolCallId) && !own) this._scriptDid(toolCallId, { at: this._currentTs, live: true });   // (as the chat was told of it)
   }
 
   _processCustomToolCall(item, emit) {
     const rawInput0 = item.input ?? item.arguments ?? '';
     if (this._processCollabToolCall(item, rawInput0, emit)) return;
+    if (this._scripts.went(item.call_id)) return;   // (told again by a file that went on from another one)
     const toolCallId = item.call_id || item.callId || this._nextId();
     const rawInput = item.input ?? item.arguments ?? '';
     const parsedInput = parseToolInput(item.name, rawInput);
@@ -1712,6 +1723,7 @@ class CodexMessageManager extends MessageWindow {
     if (collapseKindOf(item.name) === 'bash') this._cmdOpen.add(toolCallId);   // r14303: a command call (exec_command, shell, write_stdin …)
     this.toolCallMessageIds.set(toolCallId, msg.id);
     if (emit) this._emit({ op: 'create', message: msg });
+    else if (item.name === 'exec' && typeof rawInput === 'string') this._scripts.begins(toolCallId, msg, rawInput, this._currentTs);
   }
 
   _finalizeToolCall(toolCallId, { output, isError, extraInput = null, rawName = 'tool', images = null }, emit) {
@@ -1784,6 +1796,7 @@ class CodexMessageManager extends MessageWindow {
     const toolCallId = item.call_id || item.callId;
     if (!toolCallId) return;
     this._cmdOpen.delete(toolCallId);   // r14303: its command ended
+    const script = emit ? null : this._scripts.says(toolCallId, item.output, this._currentTs); if (script) { this._scriptsGo(script.gone); if (script.its.id === toolCallId && script.its.gone) return; }
     // A collab call's output is either empty (send_message / followup_task) or
     // the spawned agent's PATH ({"task_name":"/root/water_research"}) — never
     // a message body. It enriches the row; it never becomes a card, and the
@@ -1849,6 +1862,7 @@ class CodexMessageManager extends MessageWindow {
     }
     const isError = !!item.is_error || !!item.error;
     this._finalizeToolCall(toolCallId, { output, isError, images }, emit);
+    if (!emit && CODE.isInner(toolCallId)) this._scriptsGo(this._scripts.again(toolCallId));
   }
   /** 主开发 r13978 C1: A LOOK's PLACE in its record — its conversation and the look's OWN id (the record reader answers a direct look by
    *  its output line and a look inside a call by that call's pictures, src/transcript-picture.js), picture 0; null when either is
@@ -1984,7 +1998,7 @@ class CodexMessageManager extends MessageWindow {
         }
         return;
       }
-      this._processFunctionCall({ call_id: callId, name: 'web_search', arguments: JSON.stringify({ query, action }) }, emit);
+      this._processFunctionCall({ call_id: callId, name: 'web_search', arguments: JSON.stringify({ query, action }) }, emit, true);
       return;
     }
     const key = searchActionKey(action, query);
@@ -2042,10 +2056,12 @@ class CodexMessageManager extends MessageWindow {
   //   Reasoning 1480 · AgentMessage 84 — the item id IS a response_item id
   //     (1480/1480, 84/84).
   //   CollabAgentToolCall 5 — the id is the function_call's call_id (5/5).
-  //   CommandExecution 588 · FileChange 135 — no id twin: the item is the RESULT
-  //     of the `exec` custom_tool_call in front of it (876 exec calls, the only
-  //     shell tool name in the corpus), whose card already shows the command and
-  //     its output. 0.153.4 has NO standalone apply_patch tool call AT ALL (0 in
+  //   CommandExecution 588 · FileChange 135 — what a script did (the `exec`
+  //     custom_tool_call in front of it: 876 of those, the only shell tool name in
+  //     the corpus). Its id, `exec-<uuid>`, is the one the chat was told of it by,
+  //     so it IS the card, and the script's own goes where it says nothing more
+  //     (2027-01-01: _drawInner, src/codex-code-mode.js). One of another id has its
+  //     call in the file, and is skipped. 0.153.4 has NO standalone apply_patch tool call AT ALL (0 in
   //     the corpus — the earlier "the apply_patch execs match the FileChange
   //     count" claim was false): a patch rides the SAME `exec` call, whose input
   //     text carries the '*** Begin Patch' payload; 135/135 FileChange items
@@ -2083,9 +2099,38 @@ class CodexMessageManager extends MessageWindow {
   _processItemCompleted(event, emit) {
     const it = event.item && typeof event.item === 'object' && !Array.isArray(event.item) ? event.item : null;
     if (!it) return;
-    this._routeItemCompleted(event, it, emit);
+    const known = emit || !CODE.isInner(it.id) ? null : this.toolCallMessageIds.has(it.id);   // null: none of a script's
+    if (known === null || !this._drawInner(it, known)) this._routeItemCompleted(event, it, emit);
+    if (known !== null) this._scriptDid(it.id, { at: Number(event.started_at_ms) || this._currentTs, proc: it.process_id, words: Array.isArray(it.command) ? String(it.command[it.command.length - 1] || '') : '', fresh: !known });
     if (this._unknownCarded === event) return; // an unknown item type/kind is the fall-back card by name — the whole event is on it (the event hook clears the mark)
     this._noteShapeDrift(it, 'item', emit); // AFTER routing (§3): the item judged as item/<type>
+  }
+
+  /** A COMMAND OR A CHANGE THAT A SCRIPT MADE (src/codex-code-mode.js), by its own line in the program's file → was it one. As the chat was told of it: the same number, the same words. One that the chat was told of has its card, and its end too, unless that never came */
+  _drawInner(it, known) {
+    const d = it.type === 'CommandExecution' ? CODE.commandOf(it) : it.type === 'FileChange' ? CODE.changeOf(it) : null; if (!d) return false;
+    if (d.input.cwd) d.input.cwd = fileUrlToPath(d.input.cwd);
+    if (!known) this._processFunctionCall({ call_id: it.id, name: d.name, arguments: JSON.stringify(d.input) }, false, true);
+    if (!known || this.pendingToolCalls.has(it.id)) { this._cmdOpen.delete(it.id); this._finalizeToolCall(it.id, { output: d.output, isError: d.isError, rawName: d.name }, false); }
+    return true;
+  }
+  /** something that a script did has its card; `fresh`: made just now, of the line that the file has of its end: it stands where it began, behind its script's card */
+  _scriptDid(toolCallId, { fresh = false, ...how }) {
+    const card = this.messageIndex.get(this.toolCallMessageIds.get(toolCallId)); if (!card) return;
+    const { behind, gone } = this._scripts.did(toolCallId, card, how);
+    if (fresh && behind) this._standBehind(card, behind);
+    this._scriptsGo(gone);
+  }
+  /** THE CARDS OF SCRIPTS WHOSE DOINGS ALL HAVE THEIR OWN go from the list. Only while a list is read (nobody was handed them, no op says it), and only in the turn that is read; what stood on one and is of the turn, not of the script, goes on to the card behind it */
+  _scriptsGo(gone) {
+    for (const { id, card, did } of gone) {
+      const i = this._indexNearEnd(card); if (i < 0) continue;
+      this.messages.splice(i, 1); if (i < this._usageMark) this._usageMark--; const next = this.messages[i] || null;
+      this.messageIndex.delete(card.id); this.toolCallMessageIds.delete(id); this.pendingToolCalls.delete(id); this._cmdOpen.delete(id);
+      if (card.turnStart) { if (next && next.role !== 'user') next.turnStart = true; else this._turnStartPending = true; }
+      if (card.meta && did[0] && !did[0].card.meta) did[0].card.meta = card.meta;   // (the answer of the model that wrote the script)
+      for (const x of this._floatFacts.values()) if (x.rideBefore === card.id) x.rideBefore = next ? next.id : null;
+    }
   }
 
   _routeItemCompleted(event, it, emit) {
@@ -2132,7 +2177,7 @@ class CodexMessageManager extends MessageWindow {
       const server = typeof it.server === 'string' ? it.server : 'mcp';
       const tool = typeof it.tool === 'string' ? it.tool : 'tool';
       const args = it.arguments && typeof it.arguments === 'object' ? it.arguments : (typeof it.arguments === 'string' ? safeJsonParse(it.arguments, { input: it.arguments }) : {});
-      this._processFunctionCall({ call_id: id, name: `mcp__${server}__${tool}`, arguments: JSON.stringify(args) }, emit);
+      this._processFunctionCall({ call_id: id, name: `mcp__${server}__${tool}`, arguments: JSON.stringify(args) }, emit, true);
       const res = it.result && typeof it.result === 'object' ? it.result : null;
       const parts = Array.isArray(res?.content) ? res.content.map((b) => (b && typeof b === 'object' ? (typeof b.text === 'string' ? b.text : (b.type ? `[${b.type}]` : '')) : String(b ?? ''))).filter(Boolean) : [];
       const output = parts.length ? parts.join('\n') : (res ? JSON.stringify(res.structuredContent ?? res).slice(0, 20000) : (typeof it.result === 'string' ? it.result : ''));
@@ -2488,7 +2533,7 @@ class CodexMessageManager extends MessageWindow {
     if (type === 'thread_reverted') return this._processThreadReverted(event, emit);
 
     if (type === 'task_started') {
-      this._cmdOpen.clear(); this._errorLine = null;   // r14303: a new turn's commands are its own, and so is why it ends
+      this._scriptsRest(emit); this._cmdOpen.clear(); this._errorLine = null;   // r14303: a new turn's commands are its own, and so is why it ends
       this._refusedTurn = null;   // r13471 B3 / r13556: a new turn is a new attempt — its refusal is its own card
       if (event.turn_id || event.turnId) {
         // (the wrapper says a turn's settings, `turn_context`, in front of its begin, so its id is the one of now already: the turn's own row says whether this is its first begin)
@@ -2541,7 +2586,7 @@ class CodexMessageManager extends MessageWindow {
       // (a failure that names no turn is a report in the middle of one, a line that could not be queued, a word of the server's: what the agent writes goes on, and the turn's own end comes)
       // (…and an end that names a turn begun before the one that runs is that one's, read late: the program's file and the wrapper's stream each tell it)
       const named = String(event.turn_id || ''), before = named && named !== this._turnNow && this._placeOf(named) < this._placeOf(this._turnNow), over = !this._turnRunning || (named ? !before : type !== 'task_failed');
-      if (over) { this._turnRunning = false; this._reasons = false; } // lane touch-chip-cause r3: the turn ended (codex's own fact)
+      if (over) { this._turnRunning = false; this._reasons = false; this._scriptsRest(emit); } // lane touch-chip-cause r3: the turn ended (codex's own fact)
       this._turnNamed(this._itemTurn = String(event.turn_id || ''));   // B-437e unit 3a: the line of its end is its own
       if (over || event.will_retry === true) this._finalizeStreaming(emit, { includeReasoning: true });   // (what the program tries again it writes anew, under another id: the half it had is not gone on with)
       const fails = type === 'task_failed' ? event : type === 'task_complete' ? this._failureOnEnd(event) : null, end = fails && named ? this._turnRow(named) : null;

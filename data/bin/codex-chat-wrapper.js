@@ -1333,7 +1333,7 @@ function _handleItemCompletedInner(item, itemId) {
       type: 'function_call_output',
       call_id: itemId,
       output,
-      is_error: item.success === false || !!item.error,
+      is_error: item.success === false || !!item.error || (!!item.status && item.status !== 'completed'),   // (a change that failed or was declined says it by its status alone)
     });
     emitTaskEvent('patch_apply_end', {
       call_id: itemId,

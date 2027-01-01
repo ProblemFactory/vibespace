@@ -8,6 +8,7 @@ const bytesOf = (s) => (typeof s === 'string' ? Buffer.byteLength(s) : null);
 // lane pages-chip-groups: a page link in a TEXT block (never a tool call / result) witnesses a page shown here —
 // src/artifacts.js pageLinksIn / presentOp turn the text into `present` ops (the registry resolves them at read)
 const { pageLinksIn, presentOp } = require('../artifacts.js');
+const { isInner } = require('../codex-code-mode.js'); // PURE: the number that Codex gives to what a script did
 const { agyFilePath } = require('../agy-tool-args.js'); // lane agy-card-details: decode a store value + percent-decode a file: URI (shared with the store)
 // lane artifacts-by-intent: a link in the PERSON's own message is tagged `by: 'user'` (theirs — never «for you»)
 const presentOps = (texts, by = '') => { const out = []; for (const s of texts) for (const l of pageLinksIn(s)) { const o = presentOp(l); if (o) out.push(by === 'user' ? { ...o, by } : o); } return out; };
@@ -83,10 +84,13 @@ function claude(record) {
 }
 
 /** codex: apply_patch — the custom_tool_call envelope ("*** Add File: / *** Update File:") or the live function_call's
- *  JSON {changes:[{path, kind:{type}}]}. A FileChange item is the RESULT of the same call — never counted twice. */
+ *  JSON {changes:[{path, kind:{type}}]}. A FileChange item is the RESULT of the same call — never counted twice; but one that a
+ *  script made (src/codex-code-mode.js) has no other line in the program's file, and the chat was told of it by the same id. */
 const PATCH_LINE = /^\*\*\* (Add|Update) File: (.+)$/gm;
 const CHANGE_OP = { add: 'write', update: 'edit' };
 function codex(record) {
+  const it = record && record.type === 'event_msg' && record.payload && record.payload.type === 'item_completed' && record.payload.item;
+  if (it && it.type === 'FileChange' && isInner(it.id) && it.changes && typeof it.changes === 'object' && (!it.status || it.status === 'completed')) return Object.keys(it.changes).sort().map((path) => ({ path, op: CHANGE_OP[(it.changes[path] || {}).type], bytes: null, id: it.id })).filter((x) => x.path && x.op);
   const p = record && record.type === 'response_item' && record.payload;
   if (p && p.type === 'message') { const texts = textBlocks(p.content, ['output_text', 'input_text']); return p.role === 'user' && texts.some((s) => pageLinksIn(s).length) ? said(codexAuthor(p), ownWords(p, texts)) : presentOps(texts); } // a reply / a user-role message by its provenance
   if (!p || p.name !== 'apply_patch' || (p.type !== 'custom_tool_call' && p.type !== 'function_call')) return [];

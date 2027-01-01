@@ -2,6 +2,7 @@
 
 ## INDEX (one line per incident; essays below)
 - (2026-12-31) THE PERSON ASKED THE LEAD AND SAW NO ANSWER (row B-c171): a group's message that came along with the question, or a picture's line, passed for the next turn. 不变量 = a card nobody typed ends the person's turn only where it began one ⇒ kb-file-structure «ONLY WHERE IT BEGAN ONE»
+- (2027-01-01) ONE COMMAND OF CODEX's WAS TWO CARDS once its list was read again: itself, and the script around it. 不变量 = what two writers number in two ways is joined by the line that has both; a card goes only where all on it stands elsewhere ⇒ kb-file-structure «WHAT A SCRIPT OF CODEX's DID»
 - (2026-12-31) A MEMBER ON HOLD DID NOT COME BACK WHEN THE HOLD ENDED, where its machine had gone down meanwhile: what waited met no program and lay there. 不变量 = a first try that finds it ended is a first answer, whoever kept the message ⇒ kb-file-structure «WHAT WAITS GOES IN ONE PACKET»
 - (2026-12-31) A TURN THAT A HOLD CUT READ AS THE PERSON'S OWN STOP in the member's chat: the wrappers wrote who cut it, and no reader of the chat read it. 不变量 = a mark that is written for a page has its reader in the same change, and a test from the writer's own lines to the row
 - (2026-12-31) AFTER A START OF THE HUB A RUNNING CODEX TURN WAS TAKEN FOR IDLE: a message that was to stop it waited behind it. 不变量 = not known is not idle; a turn is asked by its name in the wrapper's file, never by a flag ⇒ kb-file-structure «NOT KNOWN IS NOT IDLE»
