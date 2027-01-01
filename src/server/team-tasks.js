@@ -69,7 +69,7 @@ function create({ dataDir, tasks, sessions = () => [], keyOf = () => null, turnO
   /** LINES, AS THEY WERE JUDGED, IN THIS VERY TURN: numbered, laid, and handed to the writer */
   function write(b, lines) {
     const at = now(); for (const l of lines) { const x = { n: b.B.n + 1, at, ...l }; BOOK.lay(b.B, x); b.q.append((b.torn ? '\n' : '') + JSON.stringify(x) + '\n', { keep: true, act: true }); b.torn = false; }
-    if (lines.length) { changed.forEach((fn) => { try { fn(b.T); } catch (e) { log(`${b.T}: its page was not told (${(e && (e.code || e.name)) || 'an error'})`); } }); }
+    if (lines.length) { changed.forEach((fn) => { try { fn(b.T); } catch (e) { log(`${b.T}: its page was not told (${(e && e.code) || 'an error'})`); } }); }
   }
   const changed = new Set();
   const landed = async (b) => ((await b.q.whenWritten().catch(() => false)) ? {} : { notOnDisk: true });
@@ -85,11 +85,11 @@ function create({ dataDir, tasks, sessions = () => [], keyOf = () => null, turnO
   /** …it is done once its task is taken by whoever leads, or by the person. One that somebody closed or reopened meanwhile stays as that one left it */
   function rowsDone(T, its, by) {
     const out = []; for (const x of its) { const hit = x.row && x.state === 'done' ? rowAt(T, x.row) : null; if (!hit || (hit.row.status || 'open') !== 'open') continue;
-      try { store().update(hit.group, { backlogRow: { id: x.row, expect: { status: 'open' }, set: { status: 'done', resolvedBy: by === BOOK.YOU ? 'user' : by, resolvedAt: now() } } }); out.push(x.row); } catch (e) { log(`${T}: the row ${x.row} was not marked done with its task (${(e && (e.code || e.name)) || 'an error'})`); } }
+      try { store().update(hit.group, { backlogRow: { id: x.row, expect: { status: 'open' }, set: { status: 'done', resolvedBy: by === BOOK.YOU ? 'user' : by, resolvedAt: now() } } }); out.push(x.row); } catch (e) { log(`${T}: the row ${x.row} was not marked done with its task (${(e && e.code) || 'an error'})`); } }
     return out;
   }
   /** …and a task that was taken and is sent back has its row open again, where nobody touched that row since */
-  function rowsBack(T, its, was) { for (const x of its) { const hit = x.row && was.has(x.id) ? rowAt(T, x.row) : null; if (!hit || hit.row.status !== 'done' || hit.row.resolvedBy !== was.get(x.id)) continue; try { store().update(hit.group, { backlogRow: { id: x.row, expect: { status: 'done' }, set: { status: 'open', resolvedBy: null, resolvedAt: null } } }); } catch (e) { log(`${T}: the row ${x.row} was not opened again with its task (${(e && (e.code || e.name)) || 'an error'})`); } } }
+  function rowsBack(T, its, was) { for (const x of its) { const hit = x.row && was.has(x.id) ? rowAt(T, x.row) : null; if (!hit || hit.row.status !== 'done' || hit.row.resolvedBy !== was.get(x.id)) continue; try { store().update(hit.group, { backlogRow: { id: x.row, expect: { status: 'done' }, set: { status: 'open', resolvedBy: null, resolvedAt: null } } }); } catch (e) { log(`${T}: the row ${x.row} was not opened again with its task (${(e && e.code) || 'an error'})`); } } }
   const liveOf = (key) => { for (const [id, s] of sessions()) { const k = keyOf(s, id); if (k && sameConversation(k, key)) return s; } return null; };
   const runs = (key) => { const s = liveOf(key); return !!s && turnOf(s) === 'running'; };
 
@@ -119,7 +119,7 @@ function create({ dataDir, tasks, sessions = () => [], keyOf = () => null, turnO
     const b = books.get(T), team = b && b.state === 'data' ? teamOf(T) : null; if (!team || !roads) return; const had = filed.get(T) || new Map(); filed.set(T, had);
     for (const key of new Set([...team.here.filter((k) => BOOK.waitsFor(b.B, k, team).length), ...had.keys()])) {
       const set = team.here.includes(key) ? marksOf(T, BOOK.waitsFor(b.B, key, team)) : [], is = set.join(' '); if ((had.get(key) || '') === is) continue;
-      try { if (roads.waits(key, set.length ? judgeText(b.B, key, team) : null, set.length ? set : (had.get(key) || '').split(' ')) !== false) { if (is) had.set(key, is); else had.delete(key); } } catch (e) { log(`${T}: what was handed in was not left for ${key} (${(e && (e.code || e.name)) || 'an error'})`); }
+      try { if (roads.waits(key, set.length ? judgeText(b.B, key, team) : null, set.length ? set : (had.get(key) || '').split(' ')) !== false) { if (is) had.set(key, is); else had.delete(key); } } catch (e) { log(`${T}: what was handed in was not left for ${key} (${(e && e.code) || 'an error'})`); }
     }
   }
   /** ONE TURN FOR ALL THAT WAITS, where nobody works any more (the head of this file) → what was done (for the suites) */
@@ -134,19 +134,19 @@ function create({ dataDir, tasks, sessions = () => [], keyOf = () => null, turnO
       write(b, [{ did: 'told', by: 'hub', to: key, t: ids, woke: true }]); const none = (why, places = null) => { write(b, [{ did: 'untold', by: 'hub', to: key, why, ...(Array.isArray(places) && places.length ? { places: places.map(String).slice(0, 4) } : {}) }]); again(T, wakeMs); return { to: key, turn: false, why }; };
       if ((await landed(b)).notOnDisk) return none('not_on_disk');   // (a turn that no record tells of could be begun again)
       const still = teamOf(T); if (!still || !roads.unread(key)) return { to: key, turn: false }; if (still.here.some((k) => runs(k))) { write(b, [{ did: 'untold', by: 'hub', to: key, why: 'works' }]); return { to: key, turn: false, why: 'works' }; }
-      const set = marksOf(T, BOOK.waitsFor(b.B, key, still)); roads.waits(key, null, set); let went = null, threw = false; try { went = await roads.wakes(key, text); } catch (e) { threw = true; log(`${T}: the turn for what was handed in was not begun (${(e && (e.code || e.name)) || 'an error'})`); }
+      const set = marksOf(T, BOOK.waitsFor(b.B, key, still)); roads.waits(key, null, set); let went = null, threw = false; try { went = await roads.wakes(key, text); } catch (e) { threw = true; log(`${T}: the turn for what was handed in was not begun (${(e && e.code) || 'an error'})`); }
       if (!went || !went.ok) { roads.waits(key, text, set); return threw || sentUnanswered(went) ? { to: key, turn: false } : none(String((went && (went.why || went.code || went.refused)) || 'no answer').slice(0, 80), went && went.places); }   // (sent, and nobody can say whether it was read: that one may have been a turn, and is not asked for again)
       const tk = store(); if (tk) tk.addProgress(T, { note: `[team] VibeSpace began a turn of "${line(name(key) || key, 80)}" for what was handed in and waited: ${ids.length === 1 ? 'task' : 'tasks'} ${ids.join(', ')}` }); return { to: key, turn: true, ids };
     } finally { busy.delete(T); }
   }
   /** a later look: one clock a team, never a loop */
-  function again(T, ms) { if (stopped || looks.has(T)) return; const t = setTimeout(() => { looks.delete(T); look(T).catch((e) => log(`${T}: ${(e && (e.code || e.name)) || 'an error'}`)); }, Math.max(1000, ms)); t.unref?.(); looks.set(T, t); }
+  function again(T, ms) { if (stopped || looks.has(T)) return; const t = setTimeout(() => { looks.delete(T); look(T).catch((e) => log(`${T}: ${(e && e.code) || 'an error'}`)); }, Math.max(1000, ms)); t.unref?.(); looks.set(T, t); }
   /** LOOKED AT A MOMENT LATER, once for all that moved meanwhile: a message that was just handed over begins its turn first */
   const resting = new Map(), rested = new Map(), steady = () => performance.now();   // team → its clock · since when nobody works there
   function restsNow(T, team) { if (team.here.some((k) => runs(k))) { rested.delete(T); return false; } return true; }
   function soon(T, { over = null, ms = restMs } = {}) {
     const b = books.get(T); if (stopped || !b || b.state !== 'data' || !BOOK.open(b.B).some((x) => x.state === 'waits')) return; const team = teamOf(T); if (team && restsNow(T, team) && !rested.has(T)) rested.set(T, steady()); const had = resting.get(T); if (had) { for (const k of over || []) had.over.add(k); return; }
-    const one = { over: new Set(over || []), t: null }; one.t = setTimeout(() => { resting.delete(T); look(T, { over: one.over }).catch((e) => log(`${T}: what was handed in could not be looked at (${(e && (e.code || e.name)) || 'an error'})`)); }, ms); one.t.unref?.(); resting.set(T, one);
+    const one = { over: new Set(over || []), t: null }; one.t = setTimeout(() => { resting.delete(T); look(T, { over: one.over }).catch((e) => log(`${T}: what was handed in could not be looked at (${(e && e.code) || 'an error'})`)); }, ms); one.t.unref?.(); resting.set(T, one);
   }
   /** SOMEBODY BEGAN OR ENDED TO WORK, by the programs' own word (server.js's one look a second at who runs, src/server/turn-facts.js): not by the end of a turn, for a program says that it rests a while behind that, and only then does nobody work any more */
   function turnsMoved() { for (const T of books.keys()) soon(T); }
