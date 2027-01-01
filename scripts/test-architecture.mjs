@@ -9199,8 +9199,8 @@ await section(async () => {
   ok(SITES109.length >= 15 && gateOf(SITES109.every((f) => read(f).length > 0)) && hits.length === 0, `§109 no file of ${SITES109.length} (the kb, CLAUDE.md, the heavy ⑩'s sites) names a number past package.json's ${CUR} in full form — write its month («2027-01»)${hits.length ? ' — ' + hits.slice(0, 8).join(' · ') : ''}`);
   const next = `${cMaj}.${cMin}.${cPat + 1}`;
   ok(futureIn(`a line about ${next} (the train)`).join() === next && futureIn(`the cure rides ${next}.`).join() === next && futureIn(`and ${cMaj}.${cMin + 1}.1 next`).join() === `${cMaj}.${cMin + 1}.1` && futureIn('since 2099.3.1, in 2099-03').join() === '2099.3.1'
-    && futureIn(`${CUR} and ${cMaj}.${cMin}.${cPat - 1}`).length === 0 && futureIn(`.${cPat + 1} · 1${next} · ${next}.1 · ${cMaj}.1.322`).length === 0,
-    `§109 NEG: ${next} in full form is named (at a sentence's end too), and a later minor; ${CUR}, an older release, a Claude Code build (${cMaj}.1.322), the «.${cPat + 1}» short form, a number inside a longer one are not`);
+    && futureIn(`${CUR} and ${cMaj}.${cMin}.${cPat - 1}`).length === 0 && futureIn(`.${cPat + 1} · 1${next} · ${next}.1 · 2.1.322`).length === 0,
+    `§109 NEG: ${next} in full form is named (at a sentence's end too), and a later minor; ${CUR}, an older release, a Claude Code build (2.1.322), the «.${cPat + 1}» short form, a number inside a longer one are not`);
 });
 
 // §110 THE HUB'S TEMP FOLDERS ARE ITS OWN (B-3767, lane bl-scratch, 2026-11-18). The hub made FIXED machine-wide folders under the

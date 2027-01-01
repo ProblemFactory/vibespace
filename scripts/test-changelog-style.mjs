@@ -245,11 +245,12 @@ console.log('— ⑦ the numbers by month for every place that compares two of o
   // from the last of the old ones on: a later month, a tenth release (not before the second), a year's last month, the year behind it
   const LINE = ['2.301.0', '2.369.99', S.LAST_OLD, '2027.1.1', '2027.1.2', '2027.1.10', '2027.2.1', '2027.10.1', '2027.12.3', '2028.1.1'];
   const rd = (f) => fs.readFileSync(path.join(REPO, f), 'utf8'), lift = (f, from, to) => { const s = rd(f), i = s.indexOf(from), j = i < 0 ? -1 : s.indexOf(to, i); if (j < 0 || s.indexOf(from, i + 1) >= 0) throw new Error(`${f}: not there once: ${from}`); return s.slice(i, j + to.length); };
-  const SIG = require(path.join(REPO, 'src/agentd-signature.js')), PM = require(path.join(REPO, 'src/plugin-manifest.js')), POD = require(path.join(REPO, 'src/pod-update-model.js')), FB = require(path.join(REPO, 'src/feedback-model.js'));
+  const SIG = require(path.join(REPO, 'src/agentd-signature.js')), PM = require(path.join(REPO, 'src/plugin-manifest.js')), POD = require(path.join(REPO, 'src/pod-update-model.js')), FB = require(path.join(REPO, 'src/feedback-model.js')), DA = require(path.join(REPO, 'src/server/device-alerts.js'));
   const newer = (f) => (a, b) => (f(a, b) ? 1 : f(b, a) ? -1 : 0);
   const PLACES = {
     'the changelog (src/changelog-style.js)': S.compareVersions, 'an update of a paired machine and its way back (src/agentd-signature.js)': SIG.compareVersions, 'the lowest version a plugin asks for (src/plugin-manifest.js)': PM.compareVersions,
     'the cluster\'s lowest version (src/pod-update-model.js)': POD.appCompare, 'the entries behind the running one (src/server/ops-routes.js)': newer(new Function(`${lift('src/server/ops-routes.js', 'function versionNewerThan(a, b) {', '\n}\n')}; return versionNewerThan;`)()),
+    'whether an update of a machine is a notice or urgent (src/server/device-alerts.js)': newer((a, b) => DA.upgradeIsNotice({ from: b, to: a })),
     'the page\'s own (src/lib/app.js)': newer(new Function(`return ({ ${lift('src/lib/app.js', '  _versionNewer(a, b) {', '\n  }\n')} })._versionNewer;`)()),
   };
   for (const [what, cmp] of Object.entries(PLACES)) { const wrong = []; if (typeof cmp === 'function') LINE.forEach((a, i) => LINE.forEach((b, j) => { if (Math.sign(cmp(a, b)) !== Math.sign(i - j)) wrong.push(`${a} : ${b}`); })); else wrong.push('no such comparison'); ok(`${what}: ${LINE.length} numbers in their order`, wrong.length === 0, wrong.slice(0, 5)); }

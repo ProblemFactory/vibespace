@@ -173,7 +173,7 @@ try {
   process.env.VIBESPACE_AGENTD_ROOT = path.join(tmp, 'hub-local-root');
   const hb = path.join(tmp, 'hub'); fs.mkdirSync(hb);
   const hubBundle = path.join(hb, 'agentd.js');
-  fs.writeFileSync(hubBundle, '/* hub bundle */ module.exports = { VERSION: "9.9.9" };\n');
+  fs.writeFileSync(hubBundle, '/* hub bundle */ module.exports = { VERSION: "9999.9.9" };\n');
   const hubManifest = path.join(hb, 'agentd.manifest.json');
   // a fake daemon over the REAL Mux: answers hello at 0.0.1, records upgrade lines, answers with `answer(m)`. B-43ba road (i): a LINUX
   // agent's update is read first, in front of the hello's ok (scripts/test-device-unit-cure-mux.mjs ④b) — this agent answers that read with
@@ -202,19 +202,19 @@ try {
   lines = [];
   const u1 = await hubRun();
   ok(u1.r === 'connected' && lines.length === 0, `an UNSIGNED build is never pushed to another machine: no upgrade line, the link kept (${u1.r}, ${lines.length} lines)`);
-  ok(u1.refused.length === 1 && u1.refused[0][0] === '0.0.1' && u1.refused[0][1] === '9.9.9' && u1.refused[0][2].code === 'unsigned-local-build' && u1.refused[0][2].by === 'system:device-upgrade', 'and the door hears it ONCE: refused(0.0.1 → 9.9.9, unsigned-local-build)', u1.refused);
+  ok(u1.refused.length === 1 && u1.refused[0][0] === '0.0.1' && u1.refused[0][1] === '9999.9.9' && u1.refused[0][2].code === 'unsigned-local-build' && u1.refused[0][2].by === 'system:device-upgrade', 'and the door hears it ONCE: refused(0.0.1 → 9999.9.9, unsigned-local-build)', u1.refused);
   const direct = await new DeviceManager({ dataDir: hb, bundlePath: hubBundle, version: '1.1.1', log: () => {}, transport: { kind: 'stream', getStream: () => null } })._upgrade({ control: () => { throw new Error('sent'); }, data: () => { }, onControl: () => { } }).then(() => 'pushed', (e) => e.code);
   ok(direct === 'unsigned-local-build', `_upgrade itself refuses an unsigned build to another machine (THE door, not only the hello path) (${direct})`);
-  const hubSigned = SIG.sign(K1.privateKeyPem, fs.readFileSync(hubBundle), '9.9.9', C);
+  const hubSigned = SIG.sign(K1.privateKeyPem, fs.readFileSync(hubBundle), '9999.9.9', C);
   fs.writeFileSync(hubManifest, JSON.stringify(hubSigned));
   lines = [];
   const u2 = await hubRun();
-  ok(lines.length === 1 && JSON.stringify(lines[0].sig) === JSON.stringify(hubSigned) && lines[0].version === '9.9.9' && !('localProof' in lines[0]), 'a SIGNED build is pushed WITH its release record (`sig` = the manifest) and no local proof', lines[0]);
-  fs.writeFileSync(hubBundle, '/* hub bundle, rebuilt */ module.exports = { VERSION: "9.9.9" };\n');
+  ok(lines.length === 1 && JSON.stringify(lines[0].sig) === JSON.stringify(hubSigned) && lines[0].version === '9999.9.9' && !('localProof' in lines[0]), 'a SIGNED build is pushed WITH its release record (`sig` = the manifest) and no local proof', lines[0]);
+  fs.writeFileSync(hubBundle, '/* hub bundle, rebuilt */ module.exports = { VERSION: "9999.9.9" };\n');
   lines = [];
   const u3 = await hubRun();
   ok(lines.length === 0 && u3.refused[0]?.[2].code === 'unsigned-local-build', 'a rebuilt bundle whose bytes are not the signed ones is not pushed (the manifest names other bytes)');
-  fs.writeFileSync(hubManifest, JSON.stringify(SIG.sign(K1.privateKeyPem, fs.readFileSync(hubBundle), '9.9.9', C)));
+  fs.writeFileSync(hubManifest, JSON.stringify(SIG.sign(K1.privateKeyPem, fs.readFileSync(hubBundle), '9999.9.9', C)));
   // a device refusal: never pushed again for this version, and the door hears the code + key
   const { create: createDP } = require('../src/server/dial-pairing.js');
   const ledger = createDP({ rootDir: hb, AGENTD_DIR: hb, agentdHostToken: () => 'x', getHosts: () => null, getMounts: () => null, getMachineMounts: () => null, getPortForwards: () => null, getExitProxy: () => null }).upgradeLedgerFor('devR');
@@ -223,7 +223,7 @@ try {
   const r1 = await hubRun({}, ledger);
   const r2 = await hubRun({}, ledger);
   ok(lines.length === 1, `a DEVICE's bad-signature refusal is never pushed again (1 push over two dial-ins, not 3) (${lines.length})`);
-  ok(r1.refused.length === 1 && r1.refused[0][2].code === 'bad-signature' && r1.refused[0][2].keyId === K1.keyId && r2.refused.length === 0 && ledger.get('9.9.9')?.gaveUp === true, 'the refusal reaches the door once with its code + key; the ledger gives up at once', { r1: r1.refused, r2: r2.refused });
+  ok(r1.refused.length === 1 && r1.refused[0][2].code === 'bad-signature' && r1.refused[0][2].keyId === K1.keyId && r2.refused.length === 0 && ledger.get('9999.9.9')?.gaveUp === true, 'the refusal reaches the door once with its code + key; the ledger gives up at once', { r1: r1.refused, r2: r2.refused });
   // device-update unit 1 (主开发 r14730): a CODED landing failure that is NOT a signature refusal keeps the release's three tries;
   // one with NO code is landing-error, the spaced kind — its first failure puts the version in the marks (one push, not three)
   answer = (m) => ({ op: 'upgrade-failed', version: m.version, code: 'bundle-not-synced', error: 'bundle-not-synced: rename' });
@@ -235,19 +235,19 @@ try {
   const ledger2b = createDP({ rootDir: hb, AGENTD_DIR: hb, agentdHostToken: () => 'x', getHosts: () => null, getMounts: () => null, getMachineMounts: () => null, getPortForwards: () => null, getExitProxy: () => null }).upgradeLedgerFor('devE2');
   lines = [];
   for (let i = 0; i < 4; i++) await hubRun({}, ledger2b);
-  ok(lines.length === 1 && ledger2b.get('9.9.9')?.spaced === true && ledger2b.get('9.9.9')?.code === 'landing-error', `a landing failure with NO code is landing-error, the spaced kind: ONE push, then the marks (${lines.length})`, ledger2b.get('9.9.9'));
+  ok(lines.length === 1 && ledger2b.get('9999.9.9')?.spaced === true && ledger2b.get('9999.9.9')?.code === 'landing-error', `a landing failure with NO code is landing-error, the spaced kind: ONE push, then the marks (${lines.length})`, ledger2b.get('9999.9.9'));
   // fix r2: a DOWNGRADE refusal is a refusal (pushed once, never again; the door hears the floor) …
-  answer = (m) => ({ op: 'upgrade-failed', version: m.version, code: 'downgrade', floor: '9.9.10', keyId: K1.keyId, error: 'downgrade: older' });
+  answer = (m) => ({ op: 'upgrade-failed', version: m.version, code: 'downgrade', floor: '9999.9.10', keyId: K1.keyId, error: 'downgrade: older' });
   const ledger3 = createDP({ rootDir: hb, AGENTD_DIR: hb, agentdHostToken: () => 'x', getHosts: () => null, getMounts: () => null, getMachineMounts: () => null, getPortForwards: () => null, getExitProxy: () => null }).upgradeLedgerFor('devD');
   lines = [];
   const dg1 = await hubRun({}, ledger3); await hubRun({}, ledger3);
-  ok(lines.length === 1 && dg1.refused[0]?.[2].code === 'downgrade' && dg1.refused[0][2].floor === '9.9.10' && ledger3.get('9.9.9')?.gaveUp === true, 'RED-1: a device\'s DOWNGRADE refusal — pushed once, never again; the door hears the code and the floor', dg1.refused);
+  ok(lines.length === 1 && dg1.refused[0]?.[2].code === 'downgrade' && dg1.refused[0][2].floor === '9999.9.10' && ledger3.get('9999.9.9')?.gaveUp === true, 'RED-1: a device\'s DOWNGRADE refusal — pushed once, never again; the door hears the code and the floor', dg1.refused);
   // … and a FIRST TRUST (upgrade-done {tofu}) reaches its own door, once, with the fingerprints
   answer = (m) => ({ op: 'upgrade-done', version: m.version, tofu: [K1.keyId, 'not-a-key'] });
   const trustedHeard = [];
   lines = [];
   await hubRun({ onUpgradeTrusted: (f, t, i) => trustedHeard.push([f, t, i]) });
-  ok(trustedHeard.length === 1 && trustedHeard[0][0] === '0.0.1' && trustedHeard[0][1] === '9.9.9' && JSON.stringify(trustedHeard[0][2].keyIds) === JSON.stringify([K1.keyId]) && trustedHeard[0][2].by === 'system:device-upgrade', 'RED-2: a device\'s FIRST TRUST (upgrade-done {tofu}) reaches the door once, with the fingerprints (junk dropped)', trustedHeard);
+  ok(trustedHeard.length === 1 && trustedHeard[0][0] === '0.0.1' && trustedHeard[0][1] === '9999.9.9' && JSON.stringify(trustedHeard[0][2].keyIds) === JSON.stringify([K1.keyId]) && trustedHeard[0][2].by === 'system:device-upgrade', 'RED-2: a device\'s FIRST TRUST (upgrade-done {tofu}) reaches the door once, with the fingerprints (junk dropped)', trustedHeard);
   answer = () => ({ op: 'upgrade-done' });
   // the hub's OWN machine (local transport) + an unsigned build: the local proof, written into the daemon's state dir
   fs.unlinkSync(hubManifest);
@@ -278,7 +278,7 @@ try {
     ok(!x.threw && x.n === 0 && x.now !== 'OLD' && verdictOf(/^[0-9a-f]{64}$/.test(x.now)), 'CONTROL (the release\'s unsynced proof, in a copy): no sync asked — the placed refusal is never met and the new proof takes its name unsynced — red', x);
     fs.writeFileSync(proofFile, before, { mode: 0o600 });
   }
-  fs.writeFileSync(hubManifest, JSON.stringify(SIG.sign(K1.privateKeyPem, fs.readFileSync(hubBundle), '9.9.9', C)));
+  fs.writeFileSync(hubManifest, JSON.stringify(SIG.sign(K1.privateKeyPem, fs.readFileSync(hubBundle), '9999.9.9', C)));
   const fm2 = { onControl: () => { }, data: () => { }, control: (m) => { if (m.op === 'upgrade') { fm2.line = m; setTimeout(() => fm2.onControl({ op: 'upgrade-done' }), 5); } } };
   await new DeviceManager({ dataDir: hb, bundlePath: hubBundle, version: '1.1.1', log: () => {} })._upgrade(fm2);
   ok(gateOf(fm2.line) && gateOf(fm2.line.sig) && fm2.line.sig.keyId === K1.keyId && verdictOf(/^[0-9a-f]{64}$/.test(fm2.line.localProof)), 'a SIGNED build to its own daemon carries the record AND the local proof (its own daemon never depends on a pin)', fm2.line && Object.keys(fm2.line));
@@ -362,12 +362,12 @@ try {
     const leftovers = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
     ok(m.op === 'upgrade-failed' && m.code === code && leftovers.length === 0 && gateOf(fs.realpathSync(path.join(A.root, 'current')).endsWith(realVersion)) && verdictOf(extra(m)), `${what} ⇒ upgrade-failed {code: ${code}}, the temp file deleted (${leftovers.length} files left), current unmoved`, m);
   };
-  const next = stub(path.join(tmp, 'never.json'), '9.9.1');
-  await refuse('UNSIGNED (no sig, no proof)', '9.9.1', next, {}, 'unsigned');
-  await refuse('a BAD signature (K1 over other bytes)', '9.9.1', next, { sig: SIG.sign(K1.privateKeyPem, Buffer.from('other'), '9.9.1', C) }, 'bad-signature', (m) => m.keyId === K1.keyId);
-  await refuse('an UNKNOWN key (a stranger\'s)', '9.9.1', next, { sig: SIG.sign(KX.privateKeyPem, next, '9.9.1', C) }, 'unknown-key');
-  await refuse('a VERSION mismatch (signed 9.9.2, offered 9.9.1)', '9.9.1', next, { sig: SIG.sign(K1.privateKeyPem, next, '9.9.2', C) }, 'version-mismatch');
-  await refuse('a MALFORMED record', '9.9.1', next, { sig: { v: 1, version: '9.9.1' } }, 'malformed');
+  const next = stub(path.join(tmp, 'never.json'), '9999.9.1');
+  await refuse('UNSIGNED (no sig, no proof)', '9999.9.1', next, {}, 'unsigned');
+  await refuse('a BAD signature (K1 over other bytes)', '9999.9.1', next, { sig: SIG.sign(K1.privateKeyPem, Buffer.from('other'), '9999.9.1', C) }, 'bad-signature', (m) => m.keyId === K1.keyId);
+  await refuse('an UNKNOWN key (a stranger\'s)', '9999.9.1', next, { sig: SIG.sign(KX.privateKeyPem, next, '9999.9.1', C) }, 'unknown-key');
+  await refuse('a VERSION mismatch (signed 9999.9.2, offered 9999.9.1)', '9999.9.1', next, { sig: SIG.sign(K1.privateKeyPem, next, '9999.9.2', C) }, 'version-mismatch');
+  await refuse('a MALFORMED record', '9999.9.1', next, { sig: { v: 1, version: '9999.9.1' } }, 'malformed');
   // fix r2 (RED-1): the replay of an OLDER validly signed release, a forged rollback, a rollback by the wrong key
   const flA = SIG.parseFloor(fs.readFileSync(path.join(A.state, 'release-floor.json'), 'utf8'));
   ok(gateOf(flA) && flA.floor === realVersion && (fs.statSync(path.join(A.state, 'release-floor.json')).mode & 0o777) === 0o600, `the daemon's start wrote its floor = the version it runs (${flA && flA.floor}, 0600)`);
@@ -375,21 +375,21 @@ try {
   await refuse(`RED-1: a VALIDLY signed OLDER release (the replay of 1.0.0 onto ${realVersion})`, '1.0.0', oldRel, { sig: SIG.sign(K1.privateKeyPem, oldRel, '1.0.0', C) }, 'downgrade', (m) => m.floor === realVersion);
   await refuse('a FORGED rollback (allowDowngradeTo added to a real old record)', '1.0.0', oldRel, { sig: { ...SIG.sign(K1.privateKeyPem, oldRel, '1.0.0', C), allowDowngradeTo: '1.0.0' } }, 'bad-signature');
   await refuse('a rollback signed by the WRONG key', '1.0.0', oldRel, { sig: SIG.sign(KX.privateKeyPem, oldRel, '1.0.0', { ...C, allowDowngradeTo: '1.0.0' }) }, 'unknown-key');
-  const m5 = await push(a.L, next, { version: '../../escape', sig: SIG.sign(K1.privateKeyPem, next, '9.9.1', C) });
+  const m5 = await push(a.L, next, { version: '../../escape', sig: SIG.sign(K1.privateKeyPem, next, '9999.9.1', C) });
   ok(m5.op === 'upgrade-failed' && m5.code === 'malformed' && !fs.existsSync(path.join(A.root, '..', '..', 'escape')) && !fs.existsSync(path.join(tmp, 'escape')), 'a version that is a PATH (../../escape) is refused before any directory is made', m5);
   fs.writeFileSync(path.join(A.state, 'upgrade-proof'), 'a'.repeat(64), { mode: 0o600 });
-  await refuse('a WRONG local proof (on the machine\'s own socket)', '9.9.1', next, { localProof: 'b'.repeat(64) }, 'unsigned', () => !fs.existsSync(path.join(A.state, 'upgrade-proof')));
+  await refuse('a WRONG local proof (on the machine\'s own socket)', '9999.9.1', next, { localProof: 'b'.repeat(64) }, 'unsigned', () => !fs.existsSync(path.join(A.state, 'upgrade-proof')));
   const ping = await (async () => { a.L.mux.control({ op: 'ping-info' }); return a.L.wait((m) => m.op === 'info', 5000); })();
   ok(ping.op === 'info' && ping.version === realVersion, 'after ten refusals the daemon still serves (ping-info answers, same version)');
-  ok(gateOf(/upgrade to 9\.9\.1 REFUSED — bad-signature: .* the bundle was deleted; still running/.test(A.log())) && verdictOf(/upgrade to 9\.9\.1 REFUSED — unknown-key/.test(A.log())), 'the device log says each refusal in one line (code + why + still running)');
+  ok(gateOf(/upgrade to 9999\.9\.1 REFUSED — bad-signature: .* the bundle was deleted; still running/.test(A.log())) && verdictOf(/upgrade to 9999\.9\.1 REFUSED — unknown-key/.test(A.log())), 'the device log says each refusal in one line (code + why + still running)');
   // the good one: K2 through the chain K1 → K2 — lands, repoints, re-execs into it (the stub records its start), pins K2
   const markA = path.join(tmp, 'reexec-a.json');
-  const relA = stub(markA, '9.9.9');
-  const mA = await push(a.L, relA, { version: '9.9.9', sig: SIG.sign(K2.privateKeyPem, relA, '9.9.9', { ...C, chain: [L12] }) });
+  const relA = stub(markA, '9999.9.9');
+  const mA = await push(a.L, relA, { version: '9999.9.9', sig: SIG.sign(K2.privateKeyPem, relA, '9999.9.9', { ...C, chain: [L12] }) });
   try { a.s.destroy(); } catch { } // the hub drops its link at upgrade-done (the hand-over's close waits for open links)
   const seenA = await until(() => readMark(markA), 10000);
-  ok(mA.op === 'upgrade-done' && gateOf(seenA) && seenA.v === '9.9.9', 'a GOOD signature (K2 through the chain K1 → K2) lands, and the daemon re-execs into it (the stub recorded its start as 9.9.9)', { mA, seenA });
-  ok(gateOf(fs.readFileSync(path.join(A.root, '9.9.9', 'agentd.js')).equals(relA)) && fs.realpathSync(path.join(A.root, 'current')) === fs.realpathSync(path.join(A.root, '9.9.9')), 'the landed bytes are the signed ones and `current` points at them');
+  ok(mA.op === 'upgrade-done' && gateOf(seenA) && seenA.v === '9999.9.9', 'a GOOD signature (K2 through the chain K1 → K2) lands, and the daemon re-execs into it (the stub recorded its start as 9999.9.9)', { mA, seenA });
+  ok(gateOf(fs.readFileSync(path.join(A.root, '9999.9.9', 'agentd.js')).equals(relA)) && fs.realpathSync(path.join(A.root, 'current')) === fs.realpathSync(path.join(A.root, '9999.9.9')), 'the landed bytes are the signed ones and `current` points at them');
   const pinA = SIG.parseTrust(fs.readFileSync(path.join(A.state, 'trusted-keys.json'), 'utf8'));
   ok(JSON.stringify(pinA) === JSON.stringify([row(K2), row(K1)]) && (fs.statSync(path.join(A.state, 'trusted-keys.json')).mode & 0o777) === 0o600, 'the successor JOINS the pin (trusted-keys.json = [K2, K1], 0600) — K1 stays until a signed retirement (fix r2)', pinA);
   ok(verdictOf(/release signature ok \(key [0-9a-f]{16}, reached through the key chain\)/.test(A.log())), 'the device log says the signature checked (through the chain)');
@@ -399,8 +399,8 @@ try {
   const tPin = await until(() => { try { return SIG.parseTrust(fs.readFileSync(path.join(T.state, 'trusted-keys.json'), 'utf8')); } catch { return null; } }, 8000);
   ok(JSON.stringify(tPin) === JSON.stringify([row(K1)]) && verdictOf(/release keys pinned: [0-9a-f]{16} \(the first start of this install\)/.test(T.log())), 'TOFU: the first start pins the release keys shipped IN the bundle', tPin);
   const t = await sockLink(T);
-  const relT = stub(path.join(tmp, 'never-t.json'), '9.9.7');
-  const mT = await push(t.L, relT, { version: '9.9.7', sig: SIG.sign(KX.privateKeyPem, relT, '9.9.7', C) });
+  const relT = stub(path.join(tmp, 'never-t.json'), '9999.9.7');
+  const mT = await push(t.L, relT, { version: '9999.9.7', sig: SIG.sign(KX.privateKeyPem, relT, '9999.9.7', C) });
   ok(mT.op === 'upgrade-failed' && mT.code === 'unknown-key', 'TOFU: … and from then on a bundle signed by any other key is refused', mT);
   try { t.s.destroy(); } catch { }
 
@@ -408,24 +408,24 @@ try {
   await sockOf(Bd);
   const markB = path.join(tmp, 'reexec-b.json');
   const hubB = path.join(tmp, 'hub-b'); fs.mkdirSync(hubB);
-  fs.writeFileSync(path.join(hubB, 'agentd.js'), stub(markB, '9.9.8'));
+  fs.writeFileSync(path.join(hubB, 'agentd.js'), stub(markB, '9999.9.8'));
   process.env.VIBESPACE_AGENTD_ROOT = Bd.root;
   const dmB = new DeviceManager({ dataDir: hubB, bundlePath: path.join(hubB, 'agentd.js'), version: '1.1.1', log: () => { } });
   dmB.connect().catch(() => { });
   const seenB = await until(() => readMark(markB), 12000);
   dmB.stop();
-  ok(gateOf(seenB) && seenB.v === '9.9.8' && gateOf(/upgrade to 9\.9\.8: accepted on this machine's own socket \(the local proof\)/.test(Bd.log())) && !fs.existsSync(path.join(Bd.state, 'upgrade-proof')), 'the hub\'s OWN daemon takes an unsigned local build with the local proof (landed, re-exec\'d, the proof deleted)', { seenB, log: Bd.log().split('\n').filter((l) => /upgrade/.test(l)).slice(-3) });
+  ok(gateOf(seenB) && seenB.v === '9999.9.8' && gateOf(/upgrade to 9999\.9\.8: accepted on this machine's own socket \(the local proof\)/.test(Bd.log())) && !fs.existsSync(path.join(Bd.state, 'upgrade-proof')), 'the hub\'s OWN daemon takes an unsigned local build with the local proof (landed, re-exec\'d, the proof deleted)', { seenB, log: Bd.log().split('\n').filter((l) => /upgrade/.test(l)).slice(-3) });
 
   // THE STUCK SCENARIO: the hub's own daemon once ran an UNSIGNED build (no baked key ⇒ no pin) — a signed release by a key
   // it does not know is refused over the socket WITHOUT the proof, and lands WITH it (the hub owns this machine)
   const n = await sockLink(N);
   const markN = path.join(tmp, 'reexec-n.json');
-  const relN = stub(markN, '9.9.4');
-  const sigN = SIG.sign(K1.privateKeyPem, relN, '9.9.4', { ...C, keys: null });
-  const mN1 = await push(n.L, relN, { version: '9.9.4', sig: sigN });
+  const relN = stub(markN, '9999.9.4');
+  const sigN = SIG.sign(K1.privateKeyPem, relN, '9999.9.4', { ...C, keys: null });
+  const mN1 = await push(n.L, relN, { version: '9999.9.4', sig: sigN });
   ok(mN1.op === 'upgrade-failed' && mN1.code === 'unknown-key' && !fs.existsSync(path.join(N.state, 'trusted-keys.json')), 'a daemon with NO pin (it ran an unsigned build) refuses a signed record that names no key set to trust — without the proof (unknown-key)', mN1);
   fs.writeFileSync(path.join(N.state, 'upgrade-proof'), 'd'.repeat(64), { mode: 0o600 });
-  const mN2 = await push(n.L, relN, { version: '9.9.4', sig: sigN, localProof: 'd'.repeat(64) });
+  const mN2 = await push(n.L, relN, { version: '9999.9.4', sig: sigN, localProof: 'd'.repeat(64) });
   try { n.s.destroy(); } catch { } // the hub drops its link at upgrade-done (the hand-over's close waits for open links)
   const seenN = await until(() => fs.existsSync(markN), 8000);
   ok(mN2.op === 'upgrade-done' && verdictOf(seenN), '…and WITH the proof on its own socket it lands (the hub\'s own daemon never sticks on a pin)', mN2);
@@ -435,13 +435,13 @@ try {
   // unsigned one, never a tampered key set — and tells the hub the fingerprint (upgrade-done {tofu})
   const nt = await sockLink(NT);
   const markNT = path.join(tmp, 'reexec-nt.json');
-  const relNT = stub(markNT, '9.9.3');
-  const mNT0 = await push(nt.L, relNT, { version: '9.9.3' });
+  const relNT = stub(markNT, '9999.9.3');
+  const mNT0 = await push(nt.L, relNT, { version: '9999.9.3' });
   ok(mNT0.op === 'upgrade-failed' && mNT0.code === 'unsigned' && !fs.existsSync(path.join(NT.state, 'trusted-keys.json')), 'RED-2: a daemon that trusts NO key still refuses an UNSIGNED bundle (trust on first use needs a valid signature)', mNT0);
-  const sigNT = SIG.sign(K1.privateKeyPem, relNT, '9.9.3', C);
-  const mNT1 = await push(nt.L, relNT, { version: '9.9.3', sig: { ...sigNT, keys: [row(K1), row(KX)] } });
+  const sigNT = SIG.sign(K1.privateKeyPem, relNT, '9999.9.3', C);
+  const mNT1 = await push(nt.L, relNT, { version: '9999.9.3', sig: { ...sigNT, keys: [row(K1), row(KX)] } });
   ok(mNT1.op === 'upgrade-failed' && mNT1.code === 'bad-signature' && !fs.existsSync(path.join(NT.state, 'trusted-keys.json')), '…and a key slipped into the signed set (bad-signature, nothing pinned)', mNT1);
-  const mNT2 = await push(nt.L, relNT, { version: '9.9.3', sig: sigNT });
+  const mNT2 = await push(nt.L, relNT, { version: '9999.9.3', sig: sigNT });
   try { nt.s.destroy(); } catch { } // the hub drops its link at upgrade-done (the hand-over's close waits for open links)
   const seenNT = await until(() => fs.existsSync(markNT), 10000);
   const pinNT = (() => { try { return JSON.parse(fs.readFileSync(path.join(NT.state, 'trusted-keys.json'), 'utf8')); } catch { return null; } })();
@@ -465,18 +465,18 @@ try {
     const L = link(st, D.token);
     const ack = await L.hello();
     fs.writeFileSync(path.join(D.state, 'upgrade-proof'), 'c'.repeat(64), { mode: 0o600 });
-    const relD = stub(path.join(tmp, 'never-d.json'), '9.9.6');
-    const mD = await push(L, relD, { version: '9.9.6', localProof: 'c'.repeat(64) });
+    const relD = stub(path.join(tmp, 'never-d.json'), '9999.9.6');
+    const mD = await push(L, relD, { version: '9999.9.6', localProof: 'c'.repeat(64) });
     ok(ack.op === 'hello-ack' && mD.op === 'upgrade-failed' && mD.code === 'unsigned' && fs.readFileSync(path.join(D.state, 'upgrade-proof'), 'utf8') === 'c'.repeat(64), 'over a DIAL link a matching local proof is IGNORED (unsigned refused; the proof file not even read)', mD);
     // r6391 PLACED AT WILL (never by load): the request sent HOLD ms after its wait began — the daemon's answer cannot come before it.
     // The release's shape — a wait shorter than the answer — reads the expiry as the leg's verdict although the daemon answers (its RED
     // CONTROL, in miniature: a bound under the hold); under WAIT_MS the same held push is answered — the refusal itself
     const HOLD = 300;
-    const relH = stub(path.join(tmp, 'never-h.json'), '9.9.7');
-    const short = await push(L, relH, { version: '9.9.7', localProof: 'c'.repeat(64) }, { ms: HOLD / 3, holdMs: HOLD });
+    const relH = stub(path.join(tmp, 'never-h.json'), '9999.9.7');
+    const short = await push(L, relH, { version: '9999.9.7', localProof: 'c'.repeat(64) }, { ms: HOLD / 3, holdMs: HOLD });
     const late = await L.wait((m) => m.op === 'upgrade-done' || m.op === 'upgrade-failed');
     ok(short.op === 'TIMEOUT' && late.op === 'upgrade-failed' && late.code === 'unsigned', `RED CONTROL (the release's shape: a wait of ${HOLD / 3} ms on an answer held ${HOLD} ms): the expiry reads as the verdict (${short.op}) while the daemon answers after it (${late.op}${late.code ? ' ' + late.code : ''}) — a clock, not the product`, { short, late });
-    const held = await push(L, stub(path.join(tmp, 'never-h2.json'), '9.9.8'), { version: '9.9.8', localProof: 'c'.repeat(64) }, { holdMs: HOLD });
+    const held = await push(L, stub(path.join(tmp, 'never-h2.json'), '9999.9.8'), { version: '9999.9.8', localProof: 'c'.repeat(64) }, { holdMs: HOLD });
     ok(held.op === 'upgrade-failed' && held.code === 'unsigned', `the same push held ${HOLD} ms is answered inside the link's bound (${WAIT_MS} ms): the refusal (unsigned), judged on the daemon's answer`, held);
   }
   hs.close();
@@ -484,8 +484,8 @@ try {
   // MUTANT: the verdict skipped (`{ ok: true }`) — the bad signature LANDS; the legs above would all go red
   const mm = await sockLink(M);
   const markM = path.join(tmp, 'reexec-m.json');
-  const relM = stub(markM, '9.9.5');
-  const mM = await push(mm.L, relM, { version: '9.9.5', sig: SIG.sign(K1.privateKeyPem, Buffer.from('other bytes'), '9.9.5', C) });
+  const relM = stub(markM, '9999.9.5');
+  const mM = await push(mm.L, relM, { version: '9999.9.5', sig: SIG.sign(K1.privateKeyPem, Buffer.from('other bytes'), '9999.9.5', C) });
   try { mm.s.destroy(); } catch { } // the hub drops its link at upgrade-done (the hand-over's close waits for open links)
   const seenM = await until(() => fs.existsSync(markM), 8000);
   ok(mM.op === 'upgrade-done' && verdictOf(seenM), 'MUTANT CONTROL: without the verdict the BAD signature lands and runs — the refusal legs above are what see it', mM);
@@ -504,11 +504,11 @@ try {
   const sshHub = (name, bytes, record) => { const d = path.join(tmp, 'sshhub-' + name); fs.mkdirSync(d); const b = path.join(d, 'vibespace-agentd.js'); fs.writeFileSync(b, bytes); if (record) fs.writeFileSync(path.join(d, 'vibespace-agentd.manifest.json'), JSON.stringify(record)); return b; };
   const ship = (host, bundlePath) => HostManager.prototype.installAgentd.call(fakeHM, host, bundlePath, '0.0.0', 'vsht_' + crypto.randomBytes(12).toString('hex')).then((r) => r, (e) => ({ error: e.message }));
   const cur = (root) => { try { return path.basename(fs.realpathSync(path.join(root, 'current'))); } catch { return null; } };
-  const relS = stub(path.join(tmp, 'never-s.json'), '9.9.2');
-  const hubU = sshHub('unsigned', relS, null), hubS = sshHub('signed', relS, SIG.sign(K1.privateKeyPem, relS, '9.9.2', C));
+  const relS = stub(path.join(tmp, 'never-s.json'), '9999.9.2');
+  const hubU = sshHub('unsigned', relS, null), hubS = sshHub('signed', relS, SIG.sign(K1.privateKeyPem, relS, '9999.9.2', C));
   const relOld = stub(path.join(tmp, 'never-sold.json'), '1.0.0'), relRb = stub(path.join(tmp, 'never-srb.json'), '1.0.2');
   const hubOld = sshHub('old', relOld, SIG.sign(K1.privateKeyPem, relOld, '1.0.0', C)), hubRb = sshHub('rollback', relRb, SIG.sign(K1.privateKeyPem, relRb, '1.0.2', { ...C, allowDowngradeTo: '1.0.2' }));
-  const hubX = sshHub('stranger', relS, SIG.sign(KX.privateKeyPem, relS, '9.9.2', C));
+  const hubX = sshHub('stranger', relS, SIG.sign(KX.privateKeyPem, relS, '9999.9.2', C));
   const rFresh = sshHost('fresh', null), rU = sshHost('pinned-u', bsrc, [row(K1)]), rS = sshHost('pinned-s', bsrc, [row(K1)]), rT = sshHost('nopin', bsrc, null);
   const rL = sshHost('legacy', '/* an agent from before the release signature */\n', null), rC = sshHost('same', relS, null), rD = sshHost('floor', bsrc, [row(K1)]), rJ = sshHost('junkpin', bsrc, null);
   fs.writeFileSync(path.join(rJ, 'state', 'trusted-keys.json'), 'junk', { mode: 0o600 });
@@ -534,7 +534,7 @@ try {
     CPm3.ChildProcess.prototype.spawn = function (o) { if (path.basename(String((o && o.file) || '')) === 'tar') tarDirect.push((o && o.args) || []); return realCpSpawn3.call(this, o); };
     const askedRed = []; CS3.setChildStarter({ run: (cmd, args, o) => { if (path.basename(String(cmd)) === 'tar') askedRed.push(args); return real3.run(cmd, args, o); }, stats: () => real3.stats(), closePipe: () => real3.closePipe() });
     let sRed; try { sRed = await OLDH.HostManager.prototype.installAgentd.call(fakeHM, 'fresh-red', hubU, '0.0.0', 'vsht_' + crypto.randomBytes(12).toString('hex')).then((r) => r, (e) => ({ error: e.message })); } finally { CPm3.ChildProcess.prototype.spawn = realCpSpawn3; CS3.setChildStarter(real3); }
-    ok(tarDirect.length - d0 === 1 && !askedRed.length && sRed.landed === 'fresh' && cur(rRed) === '9.9.2' && verdictOf(fs.readFileSync(path.join(rRed, '9.9.2', 'agentd.js')).equals(relS)),
+    ok(tarDirect.length - d0 === 1 && !askedRed.length && sRed.landed === 'fresh' && cur(rRed) === '9999.9.2' && verdictOf(fs.readFileSync(path.join(rRed, '9999.9.2', 'agentd.js')).equals(relS)),
       `RED: a copy on the release's road starts the tar from the hub's process (${tarDirect.length - d0}) — and lands the same bundle (the differential)`, sRed);
   }
   {   // r4910 (1)–(3): THE ARCHIVE ON DISK holds the host's token — its stage 0700 and the archive 0600 when it is read back; both gone on
@@ -600,16 +600,16 @@ try {
       ok(HSRC2.split("if (!tr || tr.unknown) { const late = setTimeout(() => { fs.promises.rm(stage, { recursive: true, force: true })").length === 2, 'the starter\'s NO ANSWER removes the stage once more past the tar\'s bound (read from the text: an orphaned tar\'s late write; no leg waits 19 s)');
     } finally { fs.promises.readFile = rf0; CS3.setChildStarter(real3); fake = null; }
   }
-  ok(sFresh.landed === 'fresh' && cur(rFresh) === '9.9.2' && gateOf(fs.readFileSync(path.join(rFresh, '9.9.2', 'agentd.js')).equals(relS)) && (fs.statSync(path.join(rFresh, 'state', 'token')).mode & 0o777) === 0o600, 'a FRESH host (nothing installed): the first install lands as is — the owner\'s add-host act, the installer\'s trust-on-first-use (token 0600)', sFresh);
-  ok(sU.refused === 'unsigned-local-build' && sU.from === realVersion && cur(rU) === realVersion && !fs.existsSync(path.join(rU, '9.9.2')), 'an INSTALLED host + an UNSIGNED hub build ⇒ refused before anything moves (unsigned-local-build; current unmoved)', sU);
-  ok(sS.landed === 'verified' && cur(rS) === '9.9.2' && gateOf(fs.readFileSync(path.join(rS, '9.9.2', 'agentd.js')).equals(relS)) && gateOf(/begins — staged over ssh/.test(fs.readFileSync(path.join(rS, 'state', 'agentd.log'), 'utf8'))) && verdictOf(/release signature ok \(key [0-9a-f]{16}\)/.test(fs.readFileSync(path.join(rS, 'state', 'agentd.log'), 'utf8'))), 'an INSTALLED host + the SIGNED release ⇒ its own agent verified it (--land-upgrade) and landed it', sS);
+  ok(sFresh.landed === 'fresh' && cur(rFresh) === '9999.9.2' && gateOf(fs.readFileSync(path.join(rFresh, '9999.9.2', 'agentd.js')).equals(relS)) && (fs.statSync(path.join(rFresh, 'state', 'token')).mode & 0o777) === 0o600, 'a FRESH host (nothing installed): the first install lands as is — the owner\'s add-host act, the installer\'s trust-on-first-use (token 0600)', sFresh);
+  ok(sU.refused === 'unsigned-local-build' && sU.from === realVersion && cur(rU) === realVersion && !fs.existsSync(path.join(rU, '9999.9.2')), 'an INSTALLED host + an UNSIGNED hub build ⇒ refused before anything moves (unsigned-local-build; current unmoved)', sU);
+  ok(sS.landed === 'verified' && cur(rS) === '9999.9.2' && gateOf(fs.readFileSync(path.join(rS, '9999.9.2', 'agentd.js')).equals(relS)) && gateOf(/begins — staged over ssh/.test(fs.readFileSync(path.join(rS, 'state', 'agentd.log'), 'utf8'))) && verdictOf(/release signature ok \(key [0-9a-f]{16}\)/.test(fs.readFileSync(path.join(rS, 'state', 'agentd.log'), 'utf8'))), 'an INSTALLED host + the SIGNED release ⇒ its own agent verified it (--land-upgrade) and landed it', sS);
   ok(sT.landed === 'verified' && JSON.stringify(sT.tofu) === JSON.stringify([K1.keyId]) && JSON.parse(fs.readFileSync(path.join(rT, 'state', 'trusted-keys.json'), 'utf8')).from === 'tofu', 'RED-2 over ssh: a host agent that trusts NO key takes the first signed release on first use and says so (tofu=…)', sT);
   ok(sL1.refused === 'unsigned-local-build' && cur(rL) === realVersion, 'a PRE-SIGNING agent on the host (no --land-upgrade) + an unsigned build ⇒ refused too', sL1);
   ok(sC.landed === 'current' && cur(rC) === realVersion, 'the same bytes already run there ⇒ nothing moves', sC);
   ok(sD.refused === 'downgrade' && sD.floor === realVersion && sD.from === realVersion && cur(rD) === realVersion && !fs.existsSync(path.join(rD, '1.0.0')), `RED-1 over ssh: the replay of an OLDER signed release ⇒ downgrade (floor ${realVersion}), nothing left`, sD);
-  ok(sJ.refused === 'unknown-key' && !fs.existsSync(path.join(rJ, '9.9.2')), 'a host whose pin file EXISTS but does not parse never trusts a stranger on first use (unknown-key)', sJ);
+  ok(sJ.refused === 'unknown-key' && !fs.existsSync(path.join(rJ, '9999.9.2')), 'a host whose pin file EXISTS but does not parse never trusts a stranger on first use (unknown-key)', sJ);
   const [sL2, sR1] = await Promise.all([ship('legacy', hubS), ship('floor', hubRb)]); // two hosts at once (the fast row's budget)
-  ok(sL2.landed === 'legacy' && cur(rL) === '9.9.2', 'a PRE-SIGNING agent on the host + the SIGNED release ⇒ lands unverified once (it has no verifier — like every pre-signing dial device)', sL2);
+  ok(sL2.landed === 'legacy' && cur(rL) === '9999.9.2', 'a PRE-SIGNING agent on the host + the SIGNED release ⇒ lands unverified once (it has no verifier — like every pre-signing dial device)', sL2);
   const flD = SIG.parseFloor(fs.readFileSync(path.join(rD, 'state', 'release-floor.json'), 'utf8'));
   ok(sR1.landed === 'verified' && cur(rD) === '1.0.2' && flD.floor === realVersion && flD.honoured.length === 1, 'RED-1 over ssh: the SIGNED rollback lands below the floor (honoured once, the floor stays)', { sR1, flD });
   // the host's STANDING agent (still the old code) is then streamed the same bundle: re-landing the bytes `current` already
@@ -621,15 +621,15 @@ try {
   fs.unlinkSync(path.join(rD, 'current')); fs.symlinkSync(path.join(rD, realVersion), path.join(rD, 'current')); // back on the real agent
   // a hostile hub skips the hub-side check: the host's agent is the fence (its CLI, a staged file signed over other bytes)
   const stg = path.join(rS, 'state', 'evil.js'); fs.writeFileSync(stg, relS);
-  const evilM = path.join(rS, 'state', 'evil.manifest.json'); fs.writeFileSync(evilM, JSON.stringify(SIG.sign(K1.privateKeyPem, Buffer.from('other'), '9.9.5', C)));
-  const lrP = new Promise((res) => { const c = spawn(process.execPath, [path.join(rS, realVersion, 'agentd.js'), '--land-upgrade', stg, '--version', '9.9.5', '--manifest', evilM], { env: { ...process.env, HOME: path.dirname(path.dirname(rS)), VIBESPACE_AGENTD_ROOT: '', VIBESPACE_DEVICE_ROOT: '', VIBESPACE_AGENTD_VERSION: '' } }); let out = '', err = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; }); c.on('close', (status) => res({ status, stdout: out, stderr: err })); });
+  const evilM = path.join(rS, 'state', 'evil.manifest.json'); fs.writeFileSync(evilM, JSON.stringify(SIG.sign(K1.privateKeyPem, Buffer.from('other'), '9999.9.5', C)));
+  const lrP = new Promise((res) => { const c = spawn(process.execPath, [path.join(rS, realVersion, 'agentd.js'), '--land-upgrade', stg, '--version', '9999.9.5', '--manifest', evilM], { env: { ...process.env, HOME: path.dirname(path.dirname(rS)), VIBESPACE_AGENTD_ROOT: '', VIBESPACE_DEVICE_ROOT: '', VIBESPACE_AGENTD_VERSION: '' } }); let out = '', err = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; }); c.on('close', (status) => res({ status, stdout: out, stderr: err })); });
   const [sR2, lr] = await Promise.all([ship('floor', hubRb), lrP]);
   ok(sR2.refused === 'downgrade' && gateOf(/honoured once already/.test(sR2.why)) && cur(rD) === realVersion, 'RED-1: …the same signed rollback a SECOND time ⇒ downgrade (a statement is spent once)', sR2);
   const ev = (e, host) => events.filter(([x, f]) => x === e && f.hostKey === host);
   ok(ev('refused', 'pinned-u')[0]?.[1].code === 'unsigned-local-build' && ev('refused', 'floor')[0]?.[1].code === 'downgrade' && ev('refused', 'floor')[0]?.[1].floor === realVersion && ev('refused', 'floor')[0]?.[1].machine === 'floor' && JSON.stringify(ev('trusted', 'nopin')[0]?.[1].keyIds) === JSON.stringify([K1.keyId]) && ev('refused', 'pinned-s').length === 0, 'the ssh road reaches the SAME door: refused (code, floor, machine) and trusted (the fingerprint)', events.map(([e, f]) => [e, f.hostKey, f.code || f.keyIds]));
-  ok(lr.status === 3 && gateOf(/^VS-AGENTD-REFUSED bad-signature from=\d+\.\d+\.\d+ key=[0-9a-f]{16}: /.test(lr.stdout)) && !fs.existsSync(path.join(rS, '9.9.5')) && !fs.existsSync(stg), 'a staged bundle whose signature does not check ⇒ the host\'s agent refuses it (exit 3, one line), nothing made', lr.stdout + lr.stderr);
-  const SC = installAgentdScript('9.9.2', true);
-  ok(SC.indexOf('elif [ "$SIGNED" != 1 ]') > SC.indexOf('elif [ ! -e "$D/current" ]') && SC.indexOf('--land-upgrade') > SC.indexOf('elif [ "$SIGNED" != 1 ]') && (SC.match(/ln -sfn/g) || []).length === 2 && verdictOf(/SIGNED=0;/.test(installAgentdScript('9.9.2', false))), 'the remote step moves `current` itself only for a FRESH host or a PRE-SIGNING agent; any other replacement goes through the host\'s agent (--land-upgrade)');
+  ok(lr.status === 3 && gateOf(/^VS-AGENTD-REFUSED bad-signature from=\d+\.\d+\.\d+ key=[0-9a-f]{16}: /.test(lr.stdout)) && !fs.existsSync(path.join(rS, '9999.9.5')) && !fs.existsSync(stg), 'a staged bundle whose signature does not check ⇒ the host\'s agent refuses it (exit 3, one line), nothing made', lr.stdout + lr.stderr);
+  const SC = installAgentdScript('9999.9.2', true);
+  ok(SC.indexOf('elif [ "$SIGNED" != 1 ]') > SC.indexOf('elif [ ! -e "$D/current" ]') && SC.indexOf('--land-upgrade') > SC.indexOf('elif [ "$SIGNED" != 1 ]') && (SC.match(/ln -sfn/g) || []).length === 2 && verdictOf(/SIGNED=0;/.test(installAgentdScript('9999.9.2', false))), 'the remote step moves `current` itself only for a FRESH host or a PRE-SIGNING agent; any other replacement goes through the host\'s agent (--land-upgrade)');
   const pa = installAgentdAnswer('x\nVS-AGENTD-REFUSED downgrade from=2.0.0 floor=2.0.1 key=0123456789abcdef: older\n');
   ok(pa.refused === 'downgrade' && pa.from === '2.0.0' && pa.floor === '2.0.1' && pa.keyId === '0123456789abcdef' && installAgentdAnswer('VS-AGENTD-LANDED 2.0.2 from=2.0.1 tofu=0123456789abcdef,zz').tofu.length === 1 && installAgentdAnswer('nothing') === null && installAgentdAnswer('VS-AGENTD-FAILED EACCES: x').failed === 'EACCES: x', 'the remote step\'s one line parses (refused / landed + tofu / failed / anything else = unexpected)');
 
