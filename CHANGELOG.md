@@ -2,6 +2,25 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.468 — 2026-12-31
+
+### Added
+- An agent on VibeSpace's own machine can follow a desktop app you shared with it live; the window says so, and taking over or ending the share stops it at once.
+
+### Changed
+- After you sign in to an account again, its row asks “Same account?” only when VibeSpace cannot tell, says why, and your answer can be undone for a day.
+
+### Fixed
+- A team's lead can open members on your Claude and Codex subscriptions again; an account billed by use is refused unless you allow it, and the page says why.
+- Right after a switch of desktops you can go on to another one at once; before, that press waited up to a second. Switching is also lighter on the page.
+- The question whether a new sign-in is the same account shows its Yes and No whole at every width and in For you; before, the side panel cut them off.
+- An agent can now see and use a desktop app you shared with it even before you have opened its window; each picture it takes comes in a third of the time.
+- A desktop app window with a fixed picture size now shows its whole picture each time you open it; before, it could sit far off to the right and down.
+- Agents can message a conversation again that you archived and then resumed; before, every message to it was refused because it had “ended”.
+
+### Security
+- A desktop app's picture is off the network port where a web page open on that computer could reach it (open apps: once reopened; paired machines: once updated).
+
 ## 2.369.467 — 2026-12-30
 
 ### Added
