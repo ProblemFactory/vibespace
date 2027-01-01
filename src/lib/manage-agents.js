@@ -38,7 +38,7 @@ import { oatExpiredBy } from '../login-expiry.js'; // B-8703 follow: ONE last da
 import { allLinesItems, applyFolds, linePress, turnBlock, wireHeadFold } from './account-folds.js';
 import { keepNoteField, noteBusy, notePress, noteWriter } from './account-note.js';
 import { whoPress, whoSetHtml, wireWhoSet } from './who-set.js'; // row B-6631: who set a value, and when: one sign beside it
-import { besideButton, byName, convsHtml, drawnFor, drawProgramFacts, fillMachines, flagPress, iconButton, keysInto, landOn, lightPool, machineChips, machineLine, needRows, nextNeed, noRings, openMachines, poolCanHtml, poolHues, poolMarksHtml, poolPress, poolUsesSlot, programCard, programMark, programMarks, rosterHtml, rowHeadHtml, rowHtml, settleRows, wireHead, wordsOnHold } from './program-cards.js'; // row B-6631: one card for each program, in names, figures and icons
+import { besideButton, byName, convsHtml, drawnFor, drawProgramFacts, fillMachines, flagPress, iconButton, keysInto, landOn, lightPool, machineChips, machineLine, needRows, nextNeed, noRings, openMachines, poolCanHtml, poolHues, poolMarksHtml, poolPress, poolUsesSlot, programCard, programMark, programItems, rosterHtml, rowHeadHtml, rowHtml, settleRows, wireHead, wordsOnHold } from './program-cards.js'; // row B-6631: one card for each program, in names, figures and icons
 import { askMoney, askSplit, drawMoney } from './account-money-view.js';
 import { linesOf } from './account-lines-view.js'; // row B-6631: what each account used, in money
 import { isOld, memberIdsOf, pctWords } from './account-lines.js';
@@ -2611,7 +2611,7 @@ export function installManageAgents(App, ctx = {}) {
     const undated = quotaModel.isUndated(u, 'plan');   // nobody knows since when (主开发 r18193): no age, a mark of its own. The plan's windows: the row's age is theirs, not a model cap's
     // RED SAYS THAT THE ACCOUNT CANNOT WORK, and nothing else does (row B-6631, five readers took a full model for a full account): a limit of ALL models whose reading stands over the pool's own bar of «spent»
     // (account-lines.js limitsRead: an estimate alone puts nobody out). A model's own limit that is full is amber, for its account goes on with the others; of several groups of models (Google) one with room is enough
-    const pressure = (eff, out = false) => out ? 'var(--red,#e55)' : eff > 80 ? 'var(--yellow,#e5c07b)' : 'var(--green,#3fb950)';
+    const pressure = (eff, out = false) => out || eff >= 100 ? 'var(--red,#e55)' : eff > 80 ? 'var(--yellow,#e5c07b)' : 'var(--green,#3fb950)';
     // …of the FIGURE beside the ring: the same colour drawn toward the text's own, so that ten px of it can be read in the light themes too
     const figure = (eff, out) => `color-mix(in srgb, ${pressure(eff, out)} 47%, var(--text))`;   // (as --warn-text is mixed)
     const readPct = (x) => Number(x?.usedPercent ?? ((x?.utilization || 0) * 100)), groupsOut = !!wins && wins.every((w) => wins.some((y) => (y.group || '') === (w.group || '') && readPct(y) > 99.5));
@@ -2648,7 +2648,7 @@ export function installManageAgents(App, ctx = {}) {
         : v.unconfirmed ? `${escHtml(tipName || label)}: ${escHtml(unconfirmedText(v, { t, nowMs: now }))}${pair.estPct != null ? ' · ' + fig : ''}`
         : typeof x?.tip === 'string' ? escHtml(about ? `${x.name}: ${fig}` : x.tip) // an on-demand window says itself (onDemandUsageView)
         : `${escHtml(tipName || label)}: ${fig}${!guessed ? '' : ' · ' + escHtml(pair.rolled ? t('window reset since last reading') : t('{pct}% when it was read', { pct: p }))}`)
-        // what the colour says, in words: red where the whole account stops, though it is not at 100 %; amber where one model alone is used up
+        // what the colour does not say: that the whole account stops though it is not at 100 %, and that it goes on where one model alone is used up
         + (out && eff < 100 ? ' · ' + escHtml(t('{pct}% counts as used up', { pct: eff })) : !out && eff >= 100 && !wins && familyOfScopedBucket(x0 && x0.name) ? ' · ' + escHtml(t('only {model} is used up, the other models go on', { model: capWord(x0.name) })) : '') + escHtml(etaTip(x, label === '5h'));
       const guessW = guessText(x0, { t, name: tipName || label }); if (guessW) guesses.add(guessW);   // r8321 (3): a guessed mark says so on its ring — in ONE word (主开发 r8687: its sentence is said once, at the head of the row's «…»)
       const at = resetMs(x), full = label === '5h', eta = bucketEta(x, now) && etaWords(at, full, now);
@@ -2658,7 +2658,7 @@ export function installManageAgents(App, ctx = {}) {
       // equal while the donut floated above an empty gap).
       // the figure beside the ring: how much is used. One whose reset has come and that nobody has read since stands at about nothing (dashed is «nobody has read it», and that alone); one on which something ran since has no figure yet
       const none = v.served && pair.estPct == null, fresh = v.unconfirmed && pair.estPct == null;
-      // …and where a limit is used up the word, and no «100%»: a hundred stood in red and in amber and nobody knew why, and of a red «98%» two readers of three asked whether that one is used up (it is: account-lines.js). Red: the whole account waits for it. The figure is in the tooltip
+      // …and where a limit is used up the word, and no «100%»: a hundred stood in red and in amber and nobody knew why, and of a red «98%» two readers of three asked whether that one is used up (it is: account-lines.js). Used up is red at a model too: of two colours for one word five readers of six asked what the second means; an account that cannot serve has a pale name. The figure is in the tooltip
       const spent = out || eff >= 100, figHtml = none ? '' : fresh ? `<b class="acct-donut-pct">${pctWords(0, true)}</b>` : `<b class="acct-donut-pct"${eff > 80 ? ` style="color:${figure(eff, out)}"` : ''}>${spent ? escHtml(t('used up')) : fig}</b>`;
       // ui-words: an attribute of the mark and its colour, no words
       const etaHtml = none ? '' : eta && !fresh ? `<span class="acct-donut-eta" data-at="${at || ''}"${full ? ' data-full="1"' : ''} style="color:${eff > 80 ? figure(eff, out) : 'var(--text-secondary)'}">${escHtml(eta)}</span>` : '<span class="acct-donut-eta-slot" aria-hidden="true"></span>';
@@ -2913,8 +2913,8 @@ export function installManageAgents(App, ctx = {}) {
   /** a list's rows in their places: its pools, then every account, once; and the presses that light up a pool's members */
   _placeRows(left, ctx, { rows, own = [], kept = '' }) {
     left.innerHTML = `<div class="acct-list">${rosterHtml(rows, { own })}</div>${kept}`;
-    const list = left.querySelector('.acct-list'), all = this._accounts?.accounts || [], members = (id) => memberIdsOf(all.find((a) => a.id === id) || {}, all), nameOf = (id) => (all.find((a) => a.id === id) || {}).name || '';
-    for (const r of [...own, ...rows]) { const el = [...list.querySelectorAll(`.acct-key-row[data-id="${CSS.escape(r.a.id)}"]`)].find((x) => r.a.machine === undefined || x.dataset.machine === r.a.machine); if (el) { el.__facts = { a: r.a, pair: estDisplayPair, poolName: nameOf, ...(r.facts || {}) }; for (const at of new Set([r.a.machine === undefined ? '' : r.a.machine, ...(r.a.machine === undefined && ctx.chosen ? [ctx.chosen.id] : [])])) if (this._refreshTold?.has(`${at}|${r.a.id}`)) this._refreshSaid(el, `${at}|${r.a.id}`); } }
+    const list = left.querySelector('.acct-list'), all = this._accounts?.accounts || [], members = (id) => memberIdsOf(all.find((a) => a.id === id) || {}, all);
+    for (const r of [...own, ...rows]) { const el = [...list.querySelectorAll(`.acct-key-row[data-id="${CSS.escape(r.a.id)}"]`)].find((x) => r.a.machine === undefined || x.dataset.machine === r.a.machine); if (el) { el.__facts = { a: r.a, pair: estDisplayPair, ...(r.facts || {}) }; for (const at of new Set([r.a.machine === undefined ? '' : r.a.machine, ...(r.a.machine === undefined && ctx.chosen ? [ctx.chosen.id] : [])])) if (this._refreshTold?.has(`${at}|${r.a.id}`)) this._refreshSaid(el, `${at}|${r.a.id}`); } }
     // (which place each account has was settled when the page opened: a redraw, a sign-in, a conversation that ends move none of them)
     const home = !ctx.chosen || ctx.chosen.home, view = `${ctx.chosen ? ctx.chosen.id || 'local' : 'all'}|${ctx.key}`, places = ctx.order.views[view] ||= { at: ctx.order.at, live: false, places: new Map() };
     list.__settle = () => settleRows(list, places, { live: this.sidebar?._webuiSessions || [], at: ctx.chosen ? ctx.chosen.id : null, program: ctx.key, home }); list.__settle();
@@ -3366,7 +3366,6 @@ export function installManageAgents(App, ctx = {}) {
     surface.signal.addEventListener('abort', () => renderCtl?.abort(), { once: true });
     const hand = { down: 0 };   // (since when a finger, or the pointer's button, is down on this page: 0 = none)
     body.addEventListener('pointerdown', () => { hand.down = Date.now(); }, { capture: true, signal: surface.signal }); for (const k of ['pointerup', 'pointercancel']) window.addEventListener(k, () => { setTimeout(() => { hand.down = 0; }); }, { capture: true, signal: surface.signal });   // (the click of it comes in the same step as its end)
-    const marks = programMarks(body, { signal: surface.signal });
     const refresh = (o = {}) => { this._agentsRefreshHook?.(o); };
 
     // ── WHAT EACH MACHINE SAYS OF ITSELF (row B-6631): the programs there, whose sign-ins, VibeSpace's own tools. The one VibeSpace runs on is asked by the same three questions as the others and is one of
@@ -3763,10 +3762,10 @@ export function installManageAgents(App, ctx = {}) {
       if (tab === 'accounts') {
         const view = chosen ? [chosen] : machines, remote = () => { done(); this.sidebar?.toggle?.(true); this.sidebar?._railShow?.('mounts'); }, tools = document.createElement('span'); tools.className = 'agents-tools';
         const recheck = () => { for (const m of view) askAnew(m); this._cliRecheckDue = true; refresh(); };
-        const more = iconButton({ icon: ROSTER_ICONS.DOTS, cls: 'agents-more', pops: 'menu', tip: t('More actions'), act: (btn) => pageMenu(btn.getBoundingClientRect(), [
+        const more = iconButton({ icon: ROSTER_ICONS.DOTS, cls: 'agents-more', pops: 'menu', tip: t('More actions'), act: (btn) => pageMenu(btn.getBoundingClientRect(), [...programItems(body),
           { label: t('Re-check the programs'), title: t('Looks at each machine again: which programs are there, and who is signed in'), action: recheck },
           { label: t('All usage…'), action: () => { done(); this.openUsage(); } }, { separator: true }, { label: t('Machines, in Remote…'), title: t('Add a machine, or see its link and who may use it'), action: remote }]) });
-        tools.append(marks.el, more); tabs.append(tools);
+        tools.append(more); tabs.append(tools);
         const strip = document.createElement('div'); strip.className = 'acct-strip'; strip.__machine = chosen ? chosen.id : null; strip.__name = chosen ? chosen.name : ''; strip.onclick = (e) => { if (e.target.closest('[data-need]')) nextNeed(body); else if (e.target.closest('.figs-door')) { done(); this.openUsage(); } }; stand(strip); this._accountMoney({ byItself });
         if (machines.length < 2) body.style.removeProperty('--mach-h'); else stand(machineLine({ signal: renderCtl.signal, list: machines, chosen: chosen ? chosen.id : null, pick: (id) => { localStorage.setItem('vibespace.agentsMachine', id === null ? 'all' : id || 'local'); refresh({ redraw: true }); }, more: (m, btn) => pageMenu(btn.getBoundingClientRect(), [
           ...[m.home ? null : signinWords((this._machineSignins || {})[m.id])].filter(Boolean).map((w) => ({ ...w, action: () => { done(); openMachineApps(this, m); } })),
@@ -3785,7 +3784,7 @@ export function installManageAgents(App, ctx = {}) {
         if (!before) return; for (const from = Date.now(); !stale() && ((hand.down && Date.now() - hand.down < 3000) || noteBusy()) && Date.now() - from < 60e3;) await new Promise((r) => setTimeout(r, 40));
         if (!stale() && before.parentNode === body) place.swap(() => { before.replaceWith(sec); keepNoteField(); });
       });
-      if (tab === 'accounts') placed.then(() => { if (!stale()) marks.read(); this._drawPrograms(); });   // (the cards and their rows are there now: the way to each, and their figures)
+      if (tab === 'accounts') placed.then(() => { this._drawPrograms(); });   // (the cards and their rows are there now: their figures)
       placed.then(() => { if (!stale()) release(); }).then(() => { const left = this._agentsLeft; if (!left) return; this._agentsLeft = null; if (sheet() && Date.now() - left.at < 10 * 60e3) body.scrollTop = left.top; }).then(() => {   // the account that a door named (openAccountRow): once its row is there, whatever block it is folded into
         const at = tab === 'accounts' && !stale() ? this._agentsFocusAccount : null, row = at && body.querySelector(`.acct-key-row[data-id="${CSS.escape(at)}"]`); if (!at) return; this._agentsFocusAccount = null; if (!row) return;
         if (row.closest('.is-shut')) turnBlock(row.closest('.prog-card')); row.scrollIntoView({ block: 'center' }); landOn(row);

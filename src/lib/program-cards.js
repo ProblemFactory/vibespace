@@ -67,7 +67,7 @@ export const noRings = (tip, word = t('usage not read yet')) => `<span class="ac
 const HUES = ['var(--blue)', 'var(--magenta)', 'color-mix(in srgb, var(--green) 45%, var(--blue))', 'color-mix(in srgb, var(--magenta) 40%, var(--blue))', 'var(--text-secondary)', 'color-mix(in srgb, var(--yellow) 42%, var(--magenta))'];
 export const poolHues = (pools) => new Map(pools.map((p, i) => [p.id, i < HUES.length ? HUES[i] : `color-mix(in srgb, ${HUES[i % 5]} ${Math.max(35, 75 - 12 * Math.floor(i / 5))}%, var(--text))`]));
 /** the pools of an account, after its name: a press lights that pool up, as one on the pool's line does. By its name, in its colour: its sign alone was read as a heart. Which account a pool is on stands in the pool's own line */
-export const poolMarksHtml = (a, pools, all, hues) => { const its = pools.filter((p) => memberIdsOf(p, all).includes(a.id)); return its.length ? `<span class="acct-in">${its.map((p) => { const now = p.current === a.id, w = now ? t('in the pool “{pool}”: its new conversations start here', { pool: p.name }) : t('in the pool “{pool}”', { pool: p.name }); return `<button type="button" class="acct-in-pool${now ? ' is-now' : ''}" data-of="${escHtml(p.id)}" style="--hue:${hues.get(p.id)}" title="${escHtml(w)}" aria-label="${escHtml(w)}">${escHtml(p.name)}</button>`; }).join('')}</span>` : ''; };
+export const poolMarksHtml = (a, pools, all, hues) => { const its = pools.filter((p) => memberIdsOf(p, all).includes(a.id)); return its.length ? `<span class="acct-in">${its.map((p) => { const now = p.current === a.id, w = now ? t('in the pool “{pool}”: its new conversations start here', { pool: p.name }) : t('in the pool “{pool}”', { pool: p.name }); return `<button type="button" class="acct-in-pool${now ? ' is-now' : ''}" data-of="${escHtml(p.id)}" style="--hue:${hues.get(p.id)}" title="${escHtml(w)}" aria-label="${escHtml(w)}"><span>${escHtml(p.name)}</span></button>`; }).join('')}</span>` : ''; };
 /** what stands after a pool's name, and in its rings' place: filled by drawProgramFacts */
 export const poolCanHtml = () => '<span class="acct-pool-can"></span>', poolUsesSlot = () => '<span class="acct-pool-uses"></span>';
 
@@ -127,7 +127,7 @@ const backHtml = (row) => {
   const piece = (c, cls, html) => `<span class="acct-back${cls}" title="${escHtml((c.querySelector('.acct-donut-fig') || {}).title || '')}">${html}</span>`, out = cols('is-out').filter((c) => eta(c) && eta(c).textContent).sort((x, y) => at(y) - at(x))[0];
   if (out) { const [a, z] = t('{left} to reset', { left: '\u0001' }).split('\u0001'); return piece(out, ' is-bad', escHtml(a) + eta(out).outerHTML + escHtml(z)); }
   const one = cols('is-out').length ? null : cols('is-spent').at(-1); let g = one; while (g && !g.matches('.acct-ring-group')) g = g.nextElementSibling;
-  const what = g ? g.textContent : one ? (one.querySelector('.acct-donut-name') || {}).textContent : ''; return what ? piece(one, '', escHtml(t('{what} used up', { what }))) : '';
+  const what = g ? g.textContent : one ? (one.querySelector('.acct-donut-name') || {}).textContent : ''; return what ? piece(one, ' is-bad', escHtml(t('{what} used up', { what }))) : '';
 };
 /** how many can serve, of how many: with its word, for «13/17» alone was read as thirteen that are used now. In one piece, so that a narrow head drops it whole */
 const usable = (ok, n) => t('{ok}/{n} usable', { ok, n }).replace(/ /g, '\u00a0');
@@ -154,7 +154,7 @@ function flagsOf(row, now, month = null) {
   if (coin && coin.dataset.credits !== 'allowed') { const w = t('billed per use now'), h = spend ? t('{what} this month', { what: [w, spent].join(' · ') }) : w; out.push({ f: 'coin', n: t('paying'), w, h, tone: 'warn' }); }   // (in a word: of the coin nobody could tell whether it is spent or left. How much stands in the «…»: no dollar stands at a subscription, r19869)
   else if (coin) out.push({ f: 'coin', quiet: true, h: t('goes on paid by use once it is used up') });
   const lent = q('.acct-fb-line'), lentN = (a.fallbackStatus || []).reduce((n, x) => n + (Number(x && x.running) || 0), 0); if (lent) { const w = clean([...lent.childNodes].filter((x) => x.nodeName !== 'BUTTON').map((x) => x.textContent).join(' ')); out.push({ f: 'lent', icon: UI_ICONS.plug, n: lentN || '', w: [w, q('.pool-fb-back') ? clean(q('.pool-fb-back').textContent) : ''].filter(Boolean).join(' · '), h: w, tone: 'warn' }); }
-  const reset = q('.acct-reset-use'); if (reset) { const h = clean(q('.acct-reset-chip').textContent), n = Number((h.match(/\d+/) || [])[0]) || 1; out.push({ f: 'reset', n: n === 1 ? t('Use a reset, 1 left') : t('Use a reset, {n} left', { n }), w: reset.disabled ? h : [n === 1 ? t('1 stored reset: a used-up limit starts over at once. A press asks first') : t('{n} stored resets: a used-up limit starts over at once. A press asks first', { n }), h.split(' · ')[1]].filter(Boolean).join(' · '), h }); }   // (as what a press does: «Reset» was read as a state, and as one that starts at once. How many are stored: the tip, and the head of the «…»)
+  const reset = q('.acct-reset-use'); if (reset) { const h = clean(q('.acct-reset-chip').textContent), n = Number((h.match(/\d+/) || [])[0]) || 1; out.push({ f: 'reset', n: t('Reset early, {n} left', { n }), w: reset.disabled ? h : [n === 1 ? t('1 stored reset: a used-up limit starts over at once. A press asks first') : t('{n} stored resets: a used-up limit starts over at once. A press asks first', { n }), h.split(' · ')[1]].filter(Boolean).join(' · '), h }); }   // (as what a press does: «Reset» was read as a state, and as one that starts at once. How many are stored: the tip, and the head of the «…»)
   // …what stands in the way of a figure, and what a try did
   for (const c of box.querySelectorAll('.acct-key-foreign, .acct-refresh-err, .acct-warn')) { const does = c.matches('.acct-mark-try-trying') ? 'run' : c.matches('.acct-mark-try-served') ? 'done' : '', w = clean([...c.childNodes].filter((x) => x.nodeName !== 'BUTTON').map((x) => x.textContent).join(' ')).replace(/^⚠\s*/, ''); out.push({ f: 'alert', icon: does ? UI_ICONS[does === 'run' ? 'refresh' : 'check'] : UI_ICONS.alert, w, h: w, tone: does || (c.classList.contains('acct-refresh-told') && !c.classList.contains('usage-warn') ? '' : 'warn'), from: c }); }   // (a try that runs turns, one that was served is ticked: two readers of two took the standing «!» for a press that had done nothing)
   if (row.__soon) out.push({ f: 'soon', quiet: true, h: row.__soon });   // (manage-agents.js markSoonRows)
@@ -198,7 +198,7 @@ export function rowHeadHtml(row, now = Date.now()) {
   const ls = u ? limitsRead(snap.home ? snap.raw : u, snap.est || null, now, { home: !!snap.home, pair: f.pair }) : [], by = new Map();
   for (const l of ls) { const m = (l.group ? l.group.replace(/\s+models$/i, '').replace(/\s+and\s+/i, ' / ') + ' ' : '') + (l.kind === '5h' ? '5h' : l.kind === '7d' ? '7d' : l.name || ''), w = l.over ? t('reset · unconfirmed') : l.resetAt ? dayAndTime(l.resetAt, { now }) : ''; if (w) by.set(w, [...(by.get(w) || []), m]); }
   const resets = [...by].map(([w, ms]) => `${ms.join(' / ')} ${w}`), at = u && Number(u.fetchedAt), all = row.__flags || [], hot = all.filter((x) => x.h && (x.tone === 'warn' || x.tone === 'bad')), soft = all.filter((x) => x.h && !hot.includes(x));
-  const pools = [...row.querySelectorAll('.acct-in-pool')].map((x) => `<span class="row-head-pool" style="${escHtml(x.getAttribute('style'))}">${x.innerHTML}${esc((f.poolName || (() => ''))(x.dataset.of))}</span>`), where = f.where, id = f.a && !f.a.own ? String(f.a.id || '') : '';
+  const pools = [...row.querySelectorAll('.acct-in-pool')].map((x) => `<span class="row-head-pool" style="${escHtml(x.getAttribute('style'))}">${x.innerHTML}</span>`), where = f.where, id = f.a && !f.a.own ? String(f.a.id || '') : '';
   return [esc(line(f.head || [])), [...pools, where ? `<span class="row-head-pool" title="${esc(where.words)}">${UI_ICONS.monitor}${esc(where.names || where.name)}</span>` : ''].filter(Boolean).join(''), esc(line((f.also || []).map((x) => (typeof x === 'function' ? x() : x)))),
     talksHtml(row), resets.length ? esc(t('resets {when}', { when: resets.join(' · ') })) : '', at ? esc(t('read {when}', { when: ago(at, { now }) })) : row.querySelector('.acct-rings') && !hot.length ? esc(t('not read yet')) : '',
     ...hot.map((x) => `<span class="is-hot">${esc(x.h)}</span>`), ...soft.map((x) => esc(x.h)), row.__money ? esc(row.__money) : '', id ? `<button type="button" class="row-head-id" data-copy="${esc(id)}" title="${esc(t('Copy its ID'))}" aria-label="${esc(`${t('Copy its ID')}: ${id}`)}"><small>ID</small>${esc(id)}${UI_ICONS.copy}</button>` : '']
@@ -269,7 +269,7 @@ export function drawProgramFacts(app, { unread, held, now = Date.now(), root = d
     const at = card.closest('.agents-machine-sec')?.__machine ?? null;   // the machine that is chosen: its conversations alone
     card.querySelector('.acct-list')?.__settle?.();
     for (const row of card.querySelectorAll('.acct-key-row')) {
-      const l = row.dataset.pooled ? null : by.get(row.dataset.machine ? `${row.dataset.machine}:${card.dataset.program}` : row.dataset.id); row.__out = !!l && l.backend === card.dataset.program && !canServe(l);
+      const l = row.dataset.pooled ? null : by.get(row.dataset.machine ? `${row.dataset.machine}:${card.dataset.program}` : row.dataset.id); row.__out = !!l && l.backend === card.dataset.program && !canServe(l); row.classList.toggle('is-off', row.__out);
       row.__flags = flagsOf(row, now, monthFrom((app._acctMoney || {}).st)); const signs = row.__flags.filter((x) => !x.quiet), box = row.querySelector('.acct-flags'); set(box, (signs.length ? `<span class="acct-signs">${signs.map(flagHtml).join('')}</span>` : '') + (signs.some((x) => x.f === 'coin') ? '' : backHtml(row))); for (const [v, low] of [['--signs', false], ['--signs-low', true]]) box.style.setProperty(v, `${signs.reduce((n, x) => n + (x.icon || (low && x.small) ? 20 : x.f === 'reset' ? 0 : 6 + Math.ceil([...String(x.n)].reduce((w, c) => w + (c > '\u2e7f' ? 11 : 6.2), 0))), 0)}px`); row.classList.toggle('is-plain', !row.querySelector('.acct-rings, .pool-mark'));   // (--signs: what they take at the least, for the folded line; the stored reset gives way there. --signs-low: with the icon in the place of its words, where one has both)
       const its = runsOn(row, live, at);
       const w = its.length ? t('Conversations: {names}', { names: its.map((s) => s.name).filter(Boolean).join(' · ') }) : ''; row.__talks = its.map((s) => ({ name: s.name || t('Conversation'), open: talkOpen(app, s) }));
@@ -287,35 +287,16 @@ export function drawProgramFacts(app, { unread, held, now = Date.now(), root = d
   }
 }
 
-// ── the marks of the programs ──
+// ── the way to a program ──
 /** a program's card comes to the top of the view, under the line of the machine that is chosen; its head is lit up once (the last cards of the page cannot come that far) */
 function goToCard(card) {
   const view = card && viewOf(card); if (!card) return;
   if (view) view.scrollBy({ top: (card.getBoundingClientRect().top - view.getBoundingClientRect().top) / uiScale() - ['--mach-h', '--figs-h'].reduce((n, k) => n + (parseFloat(getComputedStyle(card).getPropertyValue(k)) || 0), 0), behavior: 'smooth' });
   light(card.querySelector('.prog-head'));
 }
-/** THE MARK OF EACH PROGRAM THAT STANDS ON THE PAGE, in the row of the tabs: in the narrow list the second one stands some fifteen lines below the first, and nothing at the top said that it is there. The cards' own marks in the
- *  cards' order; a press goes to that card. ALL OF THEM OR NONE: where the row has no room for all, none is there, and never a second line; nor where the whole page is in view, for there a press would lead nowhere.
- *  One for a surface, kept while the page draws itself anew, so that nothing blinks
- *  → { el, read(): the cards are there } */
-export function programMarks(page, { signal } = {}) {
-  const el = document.createElement('span'); el.className = 'prog-marks'; el.hidden = true; let had = '';
-  const fit = () => {
-    const row = el.closest('.agents-tabs'); if (!row || !row.clientWidth) return;
-    el.hidden = el.childElementCount < 2 || !viewOf(row); if (!el.hidden) el.hidden = [row, ...row.querySelectorAll('.agents-tab')].some((x) => x.scrollWidth > x.clientWidth);   // (a tab gives way before the row does: its word would be cut)
-  };
-  const read = () => {
-    const its = [...page.querySelectorAll('.prog-card')].map((card) => ({ key: card.dataset.program, name: card.querySelector('.prog-id > b').textContent, mark: card.querySelector('.prog-mark') })), now = JSON.stringify(its.map((x) => [x.key, x.name]));
-    if (now !== had) { had = now; el.replaceChildren(...its.map(({ key, name, mark }) => {
-      const m = mark.cloneNode(true); for (const a of ['title', 'aria-label']) m.removeAttribute(a); m.setAttribute('aria-hidden', 'true');
-      return iconButton({ icon: m.outerHTML, tip: t('Go to {program}', { program: name }), cls: 'prog-go', act: () => goToCard(page.querySelector(`.prog-card[data-program="${key}"]`)) });
-    })); }
-    fit();
-  };
-  if (typeof ResizeObserver === 'function') { const see = new ResizeObserver(fit); see.observe(page); signal?.addEventListener('abort', () => see.disconnect(), { once: true }); }
-  window.addEventListener('resize', fit, { signal });   // (the side panel's page keeps its size while what it scrolls in grows)
-  return { el, read };
-}
+/** THE WAY TO EACH PROGRAM THAT STANDS ON THE PAGE, in its «…», where the page is longer than what is in view: in the narrow list the second one stands some fifteen lines below the first. (Their marks stood in the row of the tabs: two of three
+ *  took them for switches, or for what runs) → [{ label, action }] */
+export const programItems = (page) => { const cards = [...page.querySelectorAll('.prog-card')]; return cards.length < 2 || !viewOf(cards[0]) ? [] : [...cards.map((card) => ({ label: t('Go to {program}', { program: card.querySelector('.prog-id > b').textContent }), action: () => goToCard(card) })), { separator: true }]; };
 
 // ── the machines ──
 export const dotHtml = (m) => `<i class="mach-dot${m.up === true ? ' is-up' : m.up === false ? ' is-off' : ''}"></i>`;

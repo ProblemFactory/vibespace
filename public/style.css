@@ -4729,7 +4729,8 @@ body.taskbar-top #taskbar-hotzone { bottom: auto; top: 0; }
 .prog-card .acct-note-field.acct-note-field { display: block; width: calc(100% + 4px); height: 16px; min-height: 0; margin: 0 0 0 -4px; padding: 1px 20px 1px 4px; box-sizing: border-box; border: 0; border-radius: var(--radius-sm); outline: 1px solid var(--accent); background: var(--hole); color: var(--text); font: inherit; font-size: 11px; line-height: 14px; font-variant-numeric: tabular-nums; resize: none; overflow: hidden; text-wrap: wrap; }
 .acct-note-keep { position: absolute; right: -4px; bottom: 0; z-index: 2; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 16px; margin: 0; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--accent); font-size: 11px; cursor: pointer; }
 .acct-in { flex: none; display: inline-flex; gap: 3px; }
-.acct-in-pool { position: relative; max-width: 110px; padding: 0 5px; border: 0; border-radius: 3px; background: color-mix(in srgb, var(--hue, var(--text-secondary)) 13%, transparent); color: color-mix(in srgb, var(--hue, var(--text-secondary)) 55%, var(--text)); font: inherit; font-size: 10px; line-height: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.acct-in-pool { position: relative; max-width: 110px; padding: 0 5px; border: 0; border-radius: 3px; background: color-mix(in srgb, var(--hue, var(--text-secondary)) 13%, transparent); color: color-mix(in srgb, var(--hue, var(--text-secondary)) 55%, var(--text)); font: inherit; font-size: 10px; line-height: 15px; cursor: pointer; }
+.acct-in-pool > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acct-in-pool:hover { background: color-mix(in srgb, var(--hue, var(--text-secondary)) 24%, transparent); }
 .acct-convs { display: inline-flex; align-items: center; gap: 3px; height: 16px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; font: inherit; font-size: 12px; color: var(--text-dim); cursor: pointer; }
 .acct-convs[hidden] { display: none; }
@@ -4775,10 +4776,12 @@ body.taskbar-top #taskbar-hotzone { bottom: auto; top: 0; }
 .acct-donut-fig { display: grid; justify-items: start; line-height: 12px; }
 /* (the limit of one model: its name before its figure, over it where the column is narrow) */
 .acct-donut-top { display: flex; flex-wrap: wrap; column-gap: 4px; }
-.acct-donut-name { font-size: 11px; font-weight: 500; color: var(--text-secondary); white-space: nowrap; } .is-spent .acct-donut-name { color: var(--warn-text); }
+.acct-donut-name { font-size: 11px; font-weight: 500; color: var(--text-secondary); white-space: nowrap; } .is-spent .acct-donut-name { color: color-mix(in srgb, var(--red) 47%, var(--text)); }
 /* what a group of rows is, once over it; over the subscriptions what their figures are as well */
 .acct-over { display: flex; align-items: baseline; column-gap: 8px; padding: 3px 6px 1px; font-size: 10px; line-height: 14px; color: var(--text-secondary); }
 .acct-over > b { font-weight: 600; white-space: nowrap; } .acct-over-figs { margin-left: auto; text-align: right; } .acct-over-figs.is-paid { padding-right: calc(var(--c-acts) + var(--gap)); } .acct-over.is-cols:not(:has(~ .acct-key-row [data-w])) > :not(b), .acct-cols { display: none; }
+/* (one that cannot be used now: what the count leaves out) */
+.acct-key-row.is-off .acct-key-name { color: var(--text-dim); }
 /* (nobody has read it, or it is in doubt: in words, where the rings would stand) */
 .acct-unread { font-size: 11px; line-height: 16px; color: var(--text-dim); } .acct-donut-gap > small { font-size: 9px; line-height: 11px; white-space: nowrap; color: var(--text-dim); }
 .acct-donut-pct { font-size: 11px; font-weight: 600; color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -4847,8 +4850,8 @@ button.pool-now { cursor: pointer; } button.pool-now:hover { color: var(--text);
 .row-head-menu .context-menu-caption { padding: 7px 12px 5px; }
 .row-head-line { display: block; line-height: 1.5; overflow-wrap: anywhere; }
 .row-head-line .is-hot { color: var(--warn-text); }
-.row-head-pool { display: inline-flex; align-items: center; gap: 4px; margin-right: 8px; }
-.row-head-pool svg { width: 12px !important; height: 12px !important; color: var(--hue, var(--text-dim)); }
+.row-head-pool { display: inline-flex; align-items: center; gap: 4px; margin-right: 8px; } .row-head-pool[style] { color: color-mix(in srgb, var(--hue) 55%, var(--text)); }
+.row-head-pool svg { width: 12px !important; height: 12px !important; color: var(--text-dim); }
 .row-head-talks { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; } .row-head-talks > svg { width: 12px; height: 12px; margin-right: -5px; color: var(--text-dim); }
 .row-head-talk { padding: 0; border: 0; background: none; color: inherit; font: inherit; line-height: 1.5; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .row-head-talk:hover { color: var(--text); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
@@ -5035,7 +5038,6 @@ button.pool-now { cursor: pointer; } button.pool-now:hover { color: var(--text);
   :is(.acct-key-name, .acct-kind, .acct-more):active { opacity: .8; }   /* (a finger's press goes to the nearest thing that answers one: without this a press on a name wrote the note under it) */
   @container prog (max-width: 789.98px) { .acct-key-row > .acct-key-actions { margin-block: -14px; } }
   @container prog (max-width: 319.98px) { .acct-key-row:not(.is-open) > .acct-key-actions { margin-block: -10px; } .acct-key-row.is-noted.is-noted:not(.is-open) > .acct-key-actions { margin-top: calc(var(--line) / 2 - 22px); } }
-  .prog-marks { margin-right: 0; } .agents-tools .prog-go { width: 34px; } .prog-go > .prog-mark { width: 16px; height: 16px; }
   .mach-pick, .agents-tabs > .agents-tab { min-height: 44px; } .mach-line .mach-pick.is-on { position: relative; isolation: isolate; background: none; } .mach-line .mach-pick.is-on::before { content: ''; position: absolute; z-index: -1; inset: 8px 0; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--accent) 14%, transparent); }   /* (as high as a finger to hit, and no higher to see than its words need) */ .mach-line { gap: 0; } .mach-pick { padding: 0 7px; } .mach-line .mach-add { width: 34px; margin: 0 -6px 0 -4px; }
   :is(.prog-many, .prog-chip) { height: 24px; padding: 0 6px; }
   .prog-acts .agent-btn { min-height: 40px; min-width: 40px; }
@@ -5063,18 +5065,12 @@ button.pool-now { cursor: pointer; } button.pool-now:hover { color: var(--text);
 .agents-tab { white-space: nowrap; }
 :is(.agents-tab, .agents-dialog-body .agent-btn) { font-family: inherit; }
 .agents-tools { flex: none; display: inline-flex; margin-left: auto; align-self: center; }
-/* the way to each program of the page: its mark, quiet until the pointer is there */
-.prog-marks { display: inline-flex; margin-right: 4px; }
-.prog-marks[hidden] { display: none; }
-.prog-go > .prog-mark { display: inline-flex; width: 14px; height: 14px; opacity: .7; transition: opacity var(--transition); }
-.prog-go:is(:hover, :focus-visible) > .prog-mark { opacity: 1; }
 .agents-dialog-body:not(.rail-panel) > .agents-tabs { margin-bottom: 0; }
 .rail-panel.agents-dialog-body > .agents-tabs { margin-bottom: 6px; }
-.rail-panel.agents-dialog-body > .agents-tabs > .agents-tab { flex: none; padding-inline: 5px; }   /* (no word is cut: first the marks of the programs go, program-cards.js `fit`, then the line wraps) */
-.rail-panel.agents-dialog-body > .agents-tabs:has(.prog-marks[hidden]) { flex-wrap: wrap; }
+.rail-panel.agents-dialog-body > .agents-tabs > .agents-tab { flex: none; padding-inline: 5px; }   /* (no word is cut: the line wraps) */
+.rail-panel.agents-dialog-body > .agents-tabs { flex-wrap: wrap; }
 .rail-panel.agents-dialog-body > .agents-tabs { gap: 4px; }
 .rail-panel .agents-tools .acct-icon { width: 22px; }
-.rail-panel .prog-marks { margin-right: 0; } .rail-panel .agents-tools .prog-go { width: 18px; }
 .rail-panel.agents-dialog-body:not(.rail-window) { overflow: clip visible; }   /* (no scroller of its own: the list around it is, and a program's head stays at its top) */
 .rail-panel .prog-card { --hole: var(--bg-sidebar); border: 0; border-top: 1px solid var(--border); border-radius: 0; padding: 4px 0 8px; background: none; }
 .rail-panel .prog-card.is-absent { padding-bottom: 4px; }
@@ -11797,4 +11793,4 @@ html[data-standalone] #main-wrapper { position: fixed; top: 0; right: 0; bottom:
 .chanmsg-pic[data-caption]:hover::after, .chanmsg:hover > .chanmsg-bar, .desktop-display-pane:hover .desktop-display-fold,
 .chat-attach-item:hover .chat-attach-remove, .chat-pre-wrap:hover .chat-code-toolbar,
 .chat-thinking:hover > summary .chat-thinking-copy, .chat-msg:hover > .chat-open-editor-btn, .chat-view:hover .chat-minimap-toc-btn, .chat-minimap:hover .chat-minimap-compact,
-.acct-key-row:not(.is-noted):hover .acct-note-door, .acct-key-row:is(:hover, :focus-within) .acct-icon.acct-def:not(.on), .prog-go:is(:hover, :focus-visible) > .prog-mark { transition-duration: 0s; }
+.acct-key-row:not(.is-noted):hover .acct-note-door, .acct-key-row:is(:hover, :focus-within) .acct-icon.acct-def:not(.on) { transition-duration: 0s; }
