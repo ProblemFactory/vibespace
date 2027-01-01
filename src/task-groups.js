@@ -4583,7 +4583,8 @@ class TaskGroupManager {
   }
   /** WHO CHANGES THE ARCHIVE, as the change is made (src/routes/persistence.js writeUserState; the book of decisions): kept beside the keys it put in or took out till a list that has them lands (noteArchived) */
   archivePressed(was, is) {
-    const a = new Set((was || []).map(String)), b = new Set((is || []).map(String)), at = { ...WHO.now(), under: TRAIL.leans() };
+    const from = was || [], to = is || []; if (from.length === to.length && from.every((k, i) => k === to[i])) return;   // (every write of the user's state comes by here, and hardly one moves this list: no set is built and nobody is asked for a list that stands as it did)
+    const a = new Set(from.map(String)), b = new Set(to.map(String)), at = { ...WHO.now(), under: TRAIL.leans() };
     for (const key of b) if (!a.has(key)) this._archPressed.push({ key, on: true, at }); for (const key of a) if (!b.has(key)) this._archPressed.push({ key, on: false, at }); this._archPressed = this._archPressed.slice(-5000);
   }
   /** row B-5418: A LEAD THAT IS ARCHIVED WHILE IT RUNS leads no more from that moment on, for that is what the person was told before the press; it stays a member until it ends, as in every group. Once a press: whoever is put back in the lead after it keeps the place */
