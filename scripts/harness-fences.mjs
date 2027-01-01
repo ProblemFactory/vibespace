@@ -231,6 +231,7 @@ export const FENCE_EXEMPT = Object.freeze([
   { file: 'scripts/test-states-by-program.mjs', needle: 'YES { claude:', ids: ['shell'], why: "what a CHAT asks the person, a yes or a question (r19884): a terminal has no chat and asks in its own window" },
   { file: 'scripts/test-states-by-program.mjs', needle: 'ASKS { claude:', ids: ['shell'], why: "what a CHAT asks the person, a yes or a question (r19884): a terminal has no chat and asks in its own window" },
   { file: 'scripts/test-states-by-program.mjs', needle: 'own { claude:', ids: ['shell'], why: "what a CHAT asks the person, a yes or a question (r19884): a terminal has no chat and asks in its own window" },
+  { file: 'scripts/test-acp-questions.mjs', needle: "['opencode', STOPS]", ids: ['shell'], why: "the press beside Submit on a question's card, by each program that asks in a CHAT: a terminal has no chat and no such card" },
   { file: 'scripts/test-queue-steer.mjs', needle: "[['codex', 'codex']", ids: ['shell'], why: 'the queue verbs per chat harness; a terminal has no queue' },
   { file: 'scripts/test-queue-steer-pins.mjs', needle: "=== 'codex'|=== 'claude'", ids: ['shell'], why: 'the no-id-branch pin over the queue-op case and the composer: a terminal has no queue, nothing there can branch on it' },
   { file: 'scripts/test-team-room.mjs', needle: 'TURNS', ids: ['shell'], why: 'the end of a turn of each agent program, through the hub\'s own converters: a terminal is in no team and says no last words (row B-5418)' },

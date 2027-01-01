@@ -905,7 +905,7 @@ function resolveForm(msg, key, p) {
   const r = FORM.contentOf(p.form, msg.answers);
   if (r.wrong.length || !Object.keys(r.content).length) {
     const what = (r.wrong[0] || '').slice(0, 200), need = r.needs[0];
-    notice('error', what ? `Not sent: the answer to «${what}» does not fit what was asked. Wanted: ${FORM.needText(need)}.` : 'Not sent: nothing was answered. Pick or type an answer, or press Cancel.', 'ask-again', { says: { code: what ? 'acp-ask-wrong' : 'acp-ask-empty', ...(what ? { what, ...need } : {}) } });
+    notice('error', what ? `Not sent: the answer to «${what}» does not fit what was asked. Wanted: ${FORM.needText(need)}.` : 'Not sent: nothing was answered. Pick or type an answer first.', 'ask-again', { says: { code: what ? 'acp-ask-wrong' : 'acp-ask-empty', ...(what ? { what, ...need } : {}) } });
     // …under an id of its own: the hub takes a second answer to one id for a late press; with what was answered, WHOLE, so that nobody types it twice and the next Submit sends what they wrote (the record of an accepted answer holds it whole as well)
     const nth = (p.nth || 1) + 1, again = `${p.id}.${nth}`; pendingPermissions.delete(key); pendingPermissions.set(again, { ...p, nth }); meta.pendingRequests[again] = meta.pendingRequests[key]; delete meta.pendingRequests[key];
     record('permission_request', { ...p.ask, requestId: again, ...(what ? { again: { what, answers: Object.fromEntries(p.form.questions.filter((q) => typeof (msg.answers || {})[q.question] === 'string').map((q) => [q.question, msg.answers[q.question]])) } } : {}) }); scheduleMeta(); return;
@@ -917,7 +917,7 @@ function askForm(id, params) {
   const key = String(id), form = FORM.formOf(params), call = typeof params.toolCallId === 'string' && params.toolCallId ? params.toolCallId : null;
   if (form.no) {
     reply(id, { action: 'decline' });
-    const what = String(form.no).slice(0, 120); notice('error', `The agent asked something that this chat cannot show (${what}). The question was declined, and the agent goes on.`, 'ask-not-shown', { says: { code: 'acp-ask-not-shown', what } }); return;
+    const what = String(form.no).slice(0, 120); notice('error', `The agent asked something that this chat cannot show (${what}). The question was declined. If the agent has stopped, send it a message.`, 'ask-not-shown', { says: { code: 'acp-ask-not-shown', what } }); return;
   }
   const ask = { requestId: key, sessionId: params.sessionId || meta.sessionId, toolCall: call ? { toolCallId: call } : null, askId: `ask-${Date.now().toString(36)}-${key}`, message: form.message, questions: form.questions, options: [] };
   pendingPermissions.set(key, { id, form, ask }); meta.pendingRequests[key] = { id, method: 'elicitation/create', toolCallId: call, options: [] };

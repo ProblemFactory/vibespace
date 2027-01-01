@@ -924,7 +924,7 @@
 .chat-ask-option strong { font-weight: 600; }
 .chat-ask-desc { color: var(--text-dim); font-size: 11px; }
 .chat-ask-custom { font-size: 12px; padding: 6px 8px; margin-top: 2px; }
-.chat-ask-nav { display: flex; align-items: center; gap: 6px; }
+.chat-ask-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .chat-ask-nav-btn { min-width: 28px; padding: 4px 0; font-size: 14px; }
 .chat-ask-page-indicator { font-size: 11px; color: var(--text-dim); min-width: 40px; text-align: center; }
 .chat-ask-submit { margin-left: auto; }

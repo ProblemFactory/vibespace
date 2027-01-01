@@ -343,6 +343,8 @@ const AGY_MODE_REACH = Object.freeze({
 //                  'skips' = a chat of it has no way to ask for a yes: what needs one is left out (a QUESTION of its waits: src/agy-ask.js) · 'own' = it asks where its own configuration says so,
 //                  and by itself it says so nowhere. `modes`: the permission modes in which there is something to ask (null: each of them); in
 //                  any other nobody expects a question. `without`: a chat of it can start without what its folder brings (src/server/folder-door.js). Read by a key's start and by its limits (src/server/asks-said.js), never by a harness's id
+// unanswered       WHAT FOLLOWS WHERE THE PERSON DOES NOT ANSWER A QUESTION OF ITS OWN (the press beside «Submit» on its card says so): 'goes-on' = the model reads that nobody answered, and its turn goes on · 'stops' = its turn ends
+//                  there. No such row: nobody here knows, and the press says neither
 // permissionRules names WHERE this harness's permission rules can be READ from
 // and at which SCOPE — the read-only "where does this rule come from" view
 // (owner ruling 10 of design-harness-features §5.1) gates on THIS row, never
@@ -549,6 +551,7 @@ const BACKEND_CAPS = {
     // No session needed and no live verb: the files ARE the answer.
     permissionRules: { source: 'settings-files', session: true, instance: true, liveVerb: false },
     asks: Object.freeze({ by: 'files', without: true, modes: Object.freeze(['default', 'manual', 'acceptEdits', 'plan']) }),   // (src/agent-tool-rules.js ASK_RULE_MODES)
+    unanswered: 'goes-on',   // the call is refused with no word of an interrupt (src/adapters/claude-code.js buildPermissionResponse), and the model reads that
     // PLACEHOLDER — src/harnesses/index.js writes the DERIVED row from the
     // descriptor at registration (see deriveAutoResume above).
     // THE PROMPT-CACHE FACT (lane cache-warmth-tiles, 2026-11-02 — replaces the 2026-09-22 belief «5 minutes unless the
@@ -637,6 +640,7 @@ const BACKEND_CAPS = {
     // so re-enabling it without re-measuring fails the build.
     permissionRules: { source: 'config-read', session: true, instance: false, liveVerb: true },
     asks: Object.freeze({ by: 'files', without: true, modes: Object.freeze(['default', 'safe-yolo']) }),   // (src/codex-permission-table.js: whose approval is not «never») its config.toml, its rules/*.rules and its hooks (the source above is a running session's; these are read as files)
+    unanswered: 'goes-on',   // its question gets an empty list of answers, a form of a server of its tools a «decline» (data/bin/codex-chat-wrapper.js SERVER_REQUEST_SPEC)
     toolAllowlist: CODEX_TOOL_ALLOWLIST, // --sandbox + --ask-for-approval over the permission mode's default
     modeReach: CODEX_MODE_REACH,
     // DECLARED (主开发 r18488): a typed «/clear» is no command in a chat of this program. Its wrapper serves the commands of its own closed list (SLASH_COMMANDS, data/bin/codex-chat-wrapper.js) and hands every other line on as a
@@ -729,6 +733,7 @@ const BACKEND_CAPS = {
     // (it answers 'unsupported-by-protocol'; the serve is).
     permissionRules: { source: 'serve-config', session: false, instance: true, liveVerb: false },
     asks: Object.freeze({ by: 'own', modes: null }),   // its base policy allows every action, in each of its modes
+    unanswered: 'stops',   // its turn ends there, as at a Stop, whichever «no» its form gets (read in its source at 2.7.0, 1 January 2027: session/runner/step.ts, `interactions`)
     toolAllowlist: null, // the serve holds one config for every session — no per-session tool flag
     modeReach: OPENCODE_MODE_REACH,
     modeOrder: 'plan < build', // of its agent modes: «plan» reads and proposes, «build» makes changes; a mode of the person's own config is in no order
@@ -779,6 +784,7 @@ const BACKEND_CAPS = {
     worktree: NO_WORKTREE,
     permissionRules: { source: null, session: false, instance: false, liveVerb: false },
     asks: Object.freeze({ by: 'skips', modes: Object.freeze(['default', 'accept-edits', 'plan', 'auto']) }),   // «There is no interactive prompt in headless mode», a step that would ask is «soft-denied» (antigravity.google/docs/cli/headless, read 28 December 2026)
+    unanswered: 'goes-on',   // the model reads that it was closed without an answer, and goes on with what does not hang on it (src/agy-ask.js `closed`)
     toolAllowlist: null, // agy has no per-session tool flag
     modeReach: AGY_MODE_REACH,
     chatClear: 'text',   // as codex's row: «/clear» is not in its closed list (AGY_SLASH_COMMANDS, src/harnesses/antigravity-slash.js), so its wrapper hands the word on as a message

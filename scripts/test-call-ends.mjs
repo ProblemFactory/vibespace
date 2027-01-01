@@ -234,7 +234,7 @@ console.log('⑧ a refusal, on a page that was read from the file');
   ok([asked, waits].every((c) => c.every((m) => m.permission.resolved === 'denied') && heads(c) === twice('Error')), 'with the request on the card the line under it says «Denied», once', [heads(asked), heads(waits)]);
   const stale = ['takeover', 'handback'].map((moment) => heads(both(rowOf('Dx').text + '\n' + staleDenyText({ moment }))));
   ok(stale[0] === twice('Not run — you took over the browser, so this step went stale. The agent re-plans after you hand back.') && stale[1] === twice('Not run — it waited while you drove the browser and the page changed. The agent re-plans from the handback.'), 'a browser step that VibeSpace refused by itself says why, never that somebody denied it', stale);
-  ok(heads(both(SAID[0], { name: 'AskUserQuestion' })) === twice('Cancelled'), 'a question that was cancelled reads «Cancelled», as its request\'s line does');
+  ok(heads(both(SAID[0], { name: 'AskUserQuestion' })) === twice('Not answered'), 'a question that nobody answered reads «Not answered», as its request\'s line does');
   ok(heads(both('Exit code 1\n+ ' + SAID[0])) === twice('Error') && PO.refusalAnswer(SAID[0], false) === null && PO.refusalAnswer(null) === null, 'a failure whose output quotes the sentence is a failure, and a result that is no error is no refusal');
   const away = new MessageManager('ends-far-no'), said = []; away._farResults = true; away._emit = (op) => said.push(op); away.processLive(res('toolu_older', SAID[0]));
   ok(said.some((o) => o.fields && o.fields.farResult && o.fields.farResult.refused === true), 'a result whose call is on an older page takes the mark along', said);

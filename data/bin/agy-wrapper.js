@@ -1283,7 +1283,7 @@ function answerAsk(msg, key) {
   if (!msg.approved) { askOver(key, 'declined'); if (!p.late) askSays(p.conn, { reason: ASK.closed() }); return; }
   const r = FORM.contentOf(p.form, msg.answers);
   if (r.wrong.length || !Object.keys(r.content).length) {
-    notice('error', 'Not sent: nothing was answered. Pick or type an answer, or press Cancel.', 'ask-again', { says: { code: 'acp-ask-empty' } });
+    notice('error', 'Not sent: nothing was answered. Pick or type an answer first.', 'ask-again', { says: { code: 'acp-ask-empty' } });
     const nth = p.nth + 1, again = `${p.ask.requestId}.${nth}`; asks.delete(key); asks.set(again, { ...p, nth }); const { last } = (meta.pendingRequests || {})[key] || {}; delete meta.pendingRequests[key]; askNoted(again, last === true); record('permission_request', { ...p.ask, requestId: again }); scheduleMeta(); return;
   }
   askOver(key, 'answered', { answers: r.said });

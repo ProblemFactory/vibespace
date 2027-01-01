@@ -25,6 +25,7 @@ import { commandTouchesChannels } from '../channel-touch.js'; // §26 (B-099e): 
 import { describeAgentCommand, agentCommandText, vendorBypassOf, alwaysOfferFor, updatesText, rulesText, folderOfferFor, FOLDER_PROMPT_AT } from '../agent-tool-rules.js';
 import { rewindPointOf } from '../rewind-door.js'; // PURE (B-437e): where «Rewind to here» is drawn
 import { requestPhrases } from '../command-words.js'; // PURE (lane door-healthy-chat): a request in a person's words — «install python-docx · read 3 files» // lane L: VibeSpace's own tools in plain words + the widened (or narrowed / withheld) Always Allow; r6: the ONE offer the server also sends (F6) + every update in words (F5)
+import { capsOf } from '../backend-caps.js';
 import { isAgentMemoryPath, backendFeatureCaps, initHealthIssues, initHealthLabel, initFrameOf, subagentView } from './agent-meta.js';
 import { subagentCardHtml, isSubagentToolRow, markConversationLinks, conversationLinksHtml, fmtElapsed } from './subagent-card.js'; // lane agy-subagent-cards: the card an Antigravity subagent shows + conversation:// links (PURE)
 import { createBackendIconHtml, getBackendMeta } from './agent-meta.js';
@@ -140,7 +141,7 @@ const staleStepText = (staleBy) => (staleBy.moment === 'handback'
  *  conversation's file: in the words that the request's line has for it, a question's too. With a request that line says it, and any other
  *  failure is an «Error». */
 const errorHead = (block, permission) => (!block.refused || (permission && permission.resolved) ? t('Error')
-  : block.staleBy ? staleStepText(block.staleBy) : block.toolName === 'AskUserQuestion' ? t('Cancelled') : t('Denied'));
+  : block.staleBy ? staleStepText(block.staleBy) : block.toolName === 'AskUserQuestion' ? t('Not answered') : t('Denied'));
 /** The css class of a settled permission's words (verify r5): green for allowed, red for a refusal, grey for unknown. */
 const permissionClassOf = (w) => (w && w.cls === 'allowed' ? 'chat-permission-allowed' : w && w.cls === 'unknown' ? 'chat-permission-unknown' : w && w.cls === 'stopped' ? 'chat-permission-stopped' : 'chat-permission-denied');
 // THE one reset-credit confirm dialog (design-reset-credits p2): the wall card /
@@ -3048,7 +3049,7 @@ class ChatRenderers {
       };
       const cancelBtn = document.createElement('button');
       cancelBtn.className = 'chat-perm-btn chat-perm-deny';
-      cancelBtn.textContent = t('Cancel');
+      const then = capsOf(this.backend).unanswered; cancelBtn.textContent = then === 'goes-on' ? t('Don\'t answer (it goes on)') : then === 'stops' ? t('Don\'t answer (it stops and waits for you)') : t('Don\'t answer');   // (what the press does, by its program's own row: two readers who had never seen the card could not tell)
       cancelBtn.onclick = () => {
         this.ws.send({
           type: 'permission-response', sessionId: this.sessionId,
@@ -3087,12 +3088,12 @@ class ChatRenderers {
       const prompt = document.createElement('div');
       prompt.className = 'chat-permission-prompt';
       const resolved = document.createElement('div');
-      // a questionnaire the person cancelled, or one the CLI withdrew (B-9ff2 step 3: a withdrawal settles `cancelled`, never «Answered»)
+      // a questionnaire the person did not answer, or one the CLI withdrew (B-9ff2 step 3: a withdrawal settles `cancelled`, never «Answered»)
       const notAnswered = msg.permission.resolved === 'denied' || msg.permission.resolved === 'cancelled';
       const let_ = notAnswered ? null : letByWords(msg.permission, t);   // B-3082: the program went on by itself — nobody answered
       const ended = msg.permission.resolved === 'unknown' ? mainAskSettledWords('unknown', t, msg.permission) : null;   // B-1b6a: it ended and no answer is known: how it ended, never «Answered»
       resolved.className = `chat-permission-resolved ${ended ? permissionClassOf(ended) : notAnswered ? 'chat-permission-denied' : 'chat-permission-allowed'}`;
-      resolved.textContent = ended ? `${ended.icon} ${ended.text}` : notAnswered ? '\u2717 ' + t('Cancelled') : '\u2713 ' + (let_ ? let_.text : t('Answered'));
+      resolved.textContent = ended ? `${ended.icon} ${ended.text}` : notAnswered ? '\u2717 ' + t('Not answered') : '\u2713 ' + (let_ ? let_.text : t('Answered'));
       prompt.appendChild(resolved);
 
       if (!notAnswered && msg.permission.selectedAnswers) {
