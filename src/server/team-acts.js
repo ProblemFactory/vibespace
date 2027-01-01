@@ -278,7 +278,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
     const first = nameOfTask(text); if (!first) return no('text_missing', 'say what it shall do first'); if (!work()) return noTasks();
     const near = (w, at) => { const l = at && (labels.shown(T) || []).find((x) => x.id === at); return (l && l.lead) || w.team.lead || w.here.find((k) => liveOf(k)) || w.here[0] || null; };
     const r = await open({ for: first.slice(0, TR.WORDS_MAX), label: lid === null ? 'none' : lid }, { sessionKey: null, name: 'the user' }, { T, by, near }); if (!r.ok) return r;
-    const w = youIn(T), key = r.sessionKey && w.ok && w.here.some((k) => sameConversation(k, r.sessionKey)) ? r.sessionKey : null, t = await work().act(T, TREE.YOU, 'new', { text, ...(key ? { to: key } : { lid }), says });
+    const w = youIn(T), key = r.sessionKey && w.ok && w.here.some((k) => sameConversation(k, r.sessionKey)) ? r.sessionKey : null, t = await work().act(T, TREE.YOU, 'new', { text, ...(key ? { to: key } : { lid, why: `it is for "${belt(first, 60)}", which the user opened just now` }), says });
     return { ok: true, key: key || `webui:${r.sessionId}`, sessionId: r.sessionId, name: belt(first, 60), ...(r.label ? { label: r.label } : {}), ...(t.ok ? { task: t.id, ...(key ? {} : { taskWaits: true }), ...(t.told && t.told.untold ? { untold: t.told.untold } : {}) } : { taskNot: t.why }), ...(r.folder ? { folder: r.folder } : {}), ...(r.notOnDisk ? { notOnDisk: true } : {}) };
   }
 

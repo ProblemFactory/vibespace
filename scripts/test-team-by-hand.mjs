@@ -45,8 +45,8 @@ await scene(async () => {
 say('② its first task');
 const first = async (O) => { const h = await hub({ O }); await h.open({ text: 'sweep the quay' }); const t = (await h.w.one(h.T, '1')); return [h.typed.map(([k, w]) => [k, /^Task 1 is yours:\nsweep the quay/.test(w)]), t.ok && t.task.by.map((b) => b.key), t.ok && t.life[0].who.you === true]; };
 await scene(async () => {
-  const want = [[['claude:c-new0', true]], ['claude:c-new0'], true], got = await first(TA); ok(same(got, want), 'these words are its first task, made by the person, and reach it as typed in its chat', got); await red('they are for nobody', () => without(AF, '...(key ? { to: key } : { lid }), says', 'lid, says', 'for-nobody'), first, want);
-  const h = await hub({ idless: true }); await h.label(LEAD, 'new', { name: 'Web' }); const r = await h.open({ label: h.id('Web'), text: 'sweep' }); ok(r.ok && r.taskWaits === true && r.key === 'webui:w-claude:c-new0' && !h.typed.length && (await h.w.one(h.T, r.task)).ok, 'one that has no id yet: the task lies with the label and is said to wait', r);
+  const want = [[['claude:c-new0', true]], ['claude:c-new0'], true], got = await first(TA); ok(same(got, want), 'these words are its first task, made by the person, and reach it as typed in its chat', got); await red('they are for nobody', () => without(AF, '...(key ? { to: key } : { lid, why:', '...({ lid, why:', 'for-nobody'), first, want);
+  const h = await hub({ idless: true }); await h.label(LEAD, 'new', { name: 'Web' }); const r = await h.open({ label: h.id('Web'), text: 'sweep' }); ok(r.ok && r.taskWaits === true && r.key === 'webui:w-claude:c-new0' && h.typed.length === 1 && h.typed[0][0] === LEAD && /it is for "sweep", which the user opened just now/.test(h.typed[0][1]) && (await h.w.one(h.T, r.task)).ok, 'one that has no id yet: the task lies with the label, is said to wait, and whoever leads hears for whom it is', [r, h.typed]);
 });
 
 say('③ what stands against it');
