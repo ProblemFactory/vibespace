@@ -8,7 +8,7 @@
 //   §1 the PURE table: every `why`, the first-rule order, no turn start ⇒ the time rule; control = the verdict without the first rule
 //   §2 the route over a real express app with fixture sessions (claude + codex shaped); a free stop never asks the spend authorizer
 //   §3 the census: every agent bookkeeping write route stamps the witness (reads named exempt); control = a cut stamp
-import './scratch.mjs';
+import { anchored } from './scratch.mjs';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -256,6 +256,17 @@ for (const [k, why] of Object.entries(READS)) {
   const v = body.indexOf('stopNudgeVerdict({'), free = body.indexOf('if (!v.block) return res.json({ block: false, why: v.why });'), auth = body.indexOf("spendGuard.authorize({ reason: 'stop-nudge'");
   ok('stop-check: the verdict → a free answer → THEN the spend authorizer (the order a free stop charges nothing by)', v > 0 && free > v && auth > free, { v, free, auth });
   ok('stop-check: the turn start and the witness are the verdict\'s inputs', verdictOf(/turnStartedAt: turnStartOf\(s\), bookkeptAt: s\._bookkeptAt/.test(body)));
+}
+
+{ // THE SAME TURNS BY THE RULE OF BEFORE AND BY THIS ONE, each with its own first numbers: that nobody reports «working» any more must not buy a turn. Six hundred made-up turns of twelve conversations, half of them under five minutes, one in twelve
+  // over half an hour; before, `a` of ten began with that report, which freed the whole turn
+  const old = ({ now, turnStartedAt: start, bookkeptAt: kept, statusAt: status, lastNudgeAt: last, staleMin, cooldownMin }) => !(kept != null && kept >= start) && !(last != null && now - last < cooldownMin * MIN) && !(status != null && now - status < staleMin * MIN);
+  let seed = 7; const r = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }, turns = Array.from({ length: 600 }, (_, i) => ({ of: i % 12, rest: 1 + 40 * r() * r(), len: Math.min(240, 5 * Math.exp(1.3 * Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r()))), begins: 10 * r(), writes: r() }));
+  const count = (rule, a, staleMin) => { const by = {}; let n = 0; for (const x of turns) { const c = by[x.of] ||= { t: 1e12, kept: null, status: null, last: null }, start = c.t += x.rest * MIN, now = c.t += x.len * MIN; if (x.begins < a) c.kept = c.status = start + 1; if (x.writes < 0.35 * Math.sqrt(x.len / 10)) c.kept = now - 1; if (rule({ now, turnStartedAt: start, bookkeptAt: c.kept, statusAt: c.status, lastNudgeAt: c.last, nudgesUnanswered: 0, staleMin, cooldownMin: 30, maxUnanswered: 3 })) { n++; c.last = now; c.kept = c.status = now + 1; } } return n; };
+  const is = (V) => count((x) => V(x).block, 0, 30), now = is(SN.stopNudgeVerdict), before = [0, 5, 7, 9].map((a) => count(old, a, 10)), fx = path.join(tmp, 'stop-nudge-any-length.cjs'); fs.writeFileSync(fx, anchored(pureSrc, "  if (start != null && staleMin > 0 && now - start < staleMin * MIN) return { block: false, why: 'short-turn' };", '', 'a short turn is free'));
+  const first = /'agents\.stopNudgeStaleMinutes': \{\s*type: 'number', default: (\d+)/.exec(fs.readFileSync(path.join(REPO, 'src/lib/settings-schema.js'), 'utf8')), there = /'agents\.stopNudgeStaleMinutes'\)\), 1, 240, (\d+)\)/.exec(fs.readFileSync(path.join(REPO, 'src/agent-routes.js'), 'utf8'));
+  ok('the first number is thirty minutes, on the page and at the hub', !!first && !!there && first[1] === '30' && there[1] === '30', { first: first && first[1], there: there && there[1] });
+  ok('the same turns cost fewer reminders than by the rule of before, were it nine of ten that began with «working»', now > 0 && before.every((n) => n > now), { now, before }); const red = is(require(fx).stopNudgeVerdict); ok('RED (a short turn is not freed): more than before, where seven of ten began with it', red > before[2], { red, before });
 }
 
 console.log(`\n${failed ? 'FAILED' : 'ALL PASS'} (${passed} passed, ${failed} failed)`);

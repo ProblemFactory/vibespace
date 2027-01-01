@@ -1095,7 +1095,7 @@ const SETTINGS_SCHEMA = {
     category: t('Background Work'), liveApply: true,
   },
   'agents.stopNudgeStaleMinutes': {
-    type: 'number', default: 10, min: 0, max: 240, step: 1,
+    type: 'number', default: 30, min: 0, max: 240, step: 1,
     label: t('Stop nudge: shortest turn (minutes)'),
     description: t('The nudge only fires after a turn at least this long, and never after one that wrote something down (vibespace-status / vibespace-task / vibespace-ask during that turn). Lower = agents are reminded more eagerly; higher = quieter. 0 = after any turn (with cooldown 0 too, the nudge fires on every stop of a turn that wrote nothing down — at most one bookkeeping mini-turn per turn).'),
     when: [{ setting: 'agents.vibespaceIntegration', is: true }, { setting: 'agents.stopBookkeepingNudge', is: true }],
@@ -1128,7 +1128,7 @@ const SETTINGS_SCHEMA = {
   'agents.stopBookkeepingNudge': {
     type: 'boolean', default: true,
     label: t('Stop-time bookkeeping nudge for agents'),
-    description: t('When an agent ends a turn of ten minutes or more in which it wrote nothing down, it gets one short follow-up: to say so if the work is finished or waits for you, to mirror open questions with vibespace-ask, and to log finished work — then it stops. At most once per 30 minutes per session. Whether an agent works is seen without it. Claude enforces this via a blocking Stop hook; Codex via its wrapper at turn end.'),
+    description: t('When an agent ends a turn of half an hour or more in which it wrote nothing down, it gets one short follow-up: to say so if the work is finished or waits for you, to mirror open questions with vibespace-ask, and to log finished work — then it stops. At most once per 30 minutes per session. Whether an agent works is seen without it. Claude enforces this via a blocking Stop hook; Codex via its wrapper at turn end.'),
     when: { setting: 'agents.vibespaceIntegration', is: true },
     category: t('Integration'), liveApply: true,
   },

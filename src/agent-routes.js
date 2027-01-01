@@ -1601,7 +1601,7 @@ app.get('/api/agent/stop-check', async function stopCheckRoute(req, res) {
     // the nudge's own follow-up mini-turn is never re-nudged, so even 0/0 is
     // one extra mini-turn per user turn, not an infinite chain.
     const clamp0 = (v, lo, hi, dflt) => (Number.isFinite(v) ? (v <= 0 ? 0 : Math.min(hi, Math.max(lo, v))) : dflt);
-    const staleMin = clamp0(Number(serverSetting('agents.stopNudgeStaleMinutes')), 1, 240, 10);
+    const staleMin = clamp0(Number(serverSetting('agents.stopNudgeStaleMinutes')), 1, 240, 30);
     const cooldownMin = clamp0(Number(serverSetting('agents.stopNudgeCooldownMinutes')), 2, 720, 30);
     const key = sessionStatusKey(s, id);
     if (typeof sessionStatus.isHeldUnread === 'function' && sessionStatus.isHeldUnread()) return res.json({ block: false, why: 'status-unread' });   // r3104 (a): the statuses are UNREAD — never «never reported» (a billed nudge for a status the store refuses)
