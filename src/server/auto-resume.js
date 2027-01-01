@@ -997,18 +997,20 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
   /** A conversation left stopped because the press is refused on ITS account — the row names the account and the rule. */
   const accountSkip = (e, r) => ({ id: e.id, name: e.name, kind: e.kind, at: e.at, why: 'account-refused', until: null, reason: String((r && r.why) || 'refused').slice(0, 60), member: String((r && r.identity && (r.identity.name || r.identity.key)) || '').slice(0, 80) || null });
   const onHold = (id) => { try { const s = activeSessions.get(id); return s ? require('./member-holds.js').heldNow(s, null) : null; } catch { return null; } };
+  const holdSkip = (e, h) => ({ id: e.id, name: e.name, kind: e.kind, at: e.at, why: h.how === 'unread' ? 'hold-unread' : 'on-hold', until: h.until || null });
   function stoppedPlan(now = Date.now(), markTry = null) {
     const rows = stoppedRows(now, markTry);
     const plan = planBatch(rows, { now });
     const byId = new Map(rows.map((r) => [r.id, r]));
     plan.eligible = plan.eligible.map((e) => ({ ...e, identity: byId.get(e.id) ? byId.get(e.id).identity : null }));
-    // OF WHOEVER WAITS FOR USAGE: on which account it stands, and whether it goes on by itself at that hour (a wait that is set and has its hour) or asks for a press then (`auto`: its auto-continue is on): who read the dialog asked both
-    plan.skipped = plan.skipped.map((e) => { if (e.why !== 'walled') return e; const id = (byId.get(e.id) || {}).identity, st = statusFor(e.id); return { ...e, member: id ? String(id.name || id.key || '').slice(0, 80) || null : null, waits: !!st.armed && !st.watch && !st.held, auto: !!st.enabled }; });
+    // OF WHOEVER WAITS FOR USAGE: on which account it stands, and whether it goes on by itself at that hour (a wait that is set and has its hour) or asks for a press then (`auto`: its auto-continue is on): who read the dialog asked both.
+    // …and whoever is ON HOLD as well is told as that: the hold stands before the wait, and usage that is back starts nothing there
+    plan.skipped = plan.skipped.map((e) => { if (e.why !== 'walled') return e; const h = onHold(e.id); if (h) return holdSkip(e, h); const id = (byId.get(e.id) || {}).identity, st = statusFor(e.id); return { ...e, member: id ? String(id.name || id.key || '').slice(0, 80) || null : null, waits: !!st.armed && !st.watch && !st.held, auto: !!st.enabled }; });
     // THE ACCOUNT, NOT THE PRESS — SAID BEFORE IT (主开发 2026-11-18 16:20Z): an account the press would be refused on (paid
     // overage, a credential that cannot serve, the spend control) — its conversations leave the eligible set for the skipped
     // one, BY NAME, so the dialog's N, its cost and its list are what the press will do; the press asks the guard again
     // ON HOLD IN ITS TEAM: a press for all of them goes on without it, and says so before it: its hold is ended by its lead, its hour, or a word to it alone (src/server/member-holds.js)
-    for (const e of plan.eligible) { const h = onHold(e.id); if (h) { e.onHold = true; plan.skipped.push({ id: e.id, name: e.name, kind: e.kind, at: e.at, why: h.how === 'unread' ? 'hold-unread' : 'on-hold', until: h.until || null }); } }
+    for (const e of plan.eligible) { const h = onHold(e.id); if (h) { e.onHold = true; plan.skipped.push(holdSkip(e, h)); } }
     plan.eligible = plan.eligible.filter((e) => !e.onHold);
     // a conversation with no billing slot is said BEFORE the press too (the cure's should): skipped by name, never the press
     if (plan.eligible.some((e) => !(e.identity && e.identity.key))) {
