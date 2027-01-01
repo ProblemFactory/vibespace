@@ -11264,7 +11264,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     inputs.set(k, d.state);
     // verify r7: the mirrored event names the primary (`sibling`) — the announcer delivers a sibling's handback only when ITS
     // cycle has something to re-run (a billed wake of an idle agent that was doing nothing is not this click's to spend)
-    if (mirror && profileId && held) for (const sib of siblingsHeldBy(browserKey, profileId, held.viewerId)) handback({ browserKey: sib.lease.browserKey, profileId, viewerId, cause: d.cause, url: '', sessionId: sib.lease.sessionId || null, mirror: false, sibling: browserKey, pressed: sibOnHold(sib.lease) ? null : pressed });
+    if (mirror && profileId && held) for (const sib of siblingsHeldBy(browserKey, profileId, held.viewerId)) handback({ browserKey: sib.lease.browserKey, profileId, viewerId, cause: d.cause, url: '', sessionId: sib.lease.sessionId || null, mirror: false, sibling: browserKey, ...(sibOnHold(sib.lease) ? {} : { pressed }) });
     mirrorLeaseInput(browserKey, profileId, 'agent');
     // the handback CLOSES the cycle: ONE re-run reminder per takeover → handback (the owner's ruling: "交还时提醒它重新运行")
     const closed = INT.closeInterruption(cycles.get(k) || null, { at: d.state.handedBackAt });

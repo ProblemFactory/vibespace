@@ -16,6 +16,7 @@ const path = require('path');
 const P = require('./cli-update-plan.js');
 const C = require('./cli-copies.js');
 const { serviceEnv } = require('./agent-env.js');
+const { readExact } = require('./read-exact.js');
 
 const RUN_MS = 10 * 60 * 1000;
 const ASK_MS = 10 * 1000;   // one question to an npm: where it installs (it reads its own settings; its look for a newer npm on the network is told off), or the registry's newest version of a package
@@ -40,7 +41,7 @@ function create({ cliCmds, versionOf, harnessOf = (id) => require('./harnesses')
   const lstatOf = async (f) => { try { return await fsp.lstat(f); } catch { return null; } };
   const listOf = async (d) => { try { return await fsp.readdir(d); } catch { return null; } };
   /** does it begin as a script does → true | false | null: it could not be read */
-  const scriptAt = async (f) => { let h = null; try { h = await fsp.open(f, 'r'); const b = Buffer.alloc(2), { bytesRead } = await h.read(b, 0, 2, 0); return bytesRead === 2 && b.toString('latin1') === '#!'; } catch { return null; } finally { await h?.close().catch(() => { }); } };
+  const scriptAt = async (f) => { let h = null; try { h = await fsp.open(f, 'r'); const b = Buffer.alloc(2); return (await readExact(h, b, 0, 2, 0)) === 2 && b.toString('latin1') === '#!'; } catch { return null; } finally { await h?.close().catch(() => { }); } };
   const readlinkOf = async (f) => { try { return await fsp.readlink(f); } catch { return null; } };
   const versionAt = async (backend, p) => { if (!p) return null; try { return (await versionOf(backend, p)) || null; } catch { return null; } };
 
