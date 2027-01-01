@@ -13,6 +13,7 @@
  */
 const SP = require('../sent-provenance.js');
 
+const SETTLES_MS = 10e3;   // ONE DELIVERY IS STAMPED TWICE, before it is posted and once its post has answered, and the program's hook asks in between (src/server/conversation-deliver.js armTurn): the second stamp lies behind that ask, and was asked about all the same. So long a post may take here. A message that comes within it is called the program's own: it is reminded as it would be, and its card says whose it is
 const OWN_MAX = 20, NEAR_MS = 10 * 60e3;   // the program's own prompts that are remembered of a chat · how far the card of one may stand from its ask
 const HEAD = 'x-vibespace-prompt', HEAD_RE = /^(\d{1,9}):([0-9a-f]{16})(:own)?$/, asked = new WeakMap();
 
@@ -25,7 +26,7 @@ function whoBegan(s, req = null, { conv = null, now = Date.now(), rowsOf = SP.ro
   if (req && asked.has(req)) return asked.get(req); const p = promptOf(req), u = num(s && s._userInputAt), m = num(s && s._machineInputAt), was = s && s._prompted; let by = 'person';
   const row = p && !p.own && conv ? (rowsOf(conv) || []).filter((r) => r && r.n === p.n && r.h === p.h && now - r.at < SP.LATE_MS).pop() : null, chat = !!p && !!s && s.mode === 'chat', at = num(was && was.at);
   if (p && p.own) by = 'own'; else if (row) by = row.k === 'typed' ? 'person' : row.k === 'auto-resume' ? 'again' : 'hub';
-  else if (m > u && (!chat || m > at)) by = 'hub'; else if (chat && !(u > at)) by = 'own';
+  else if (m > u && (!chat || m > at + SETTLES_MS || !at)) by = 'hub'; else if (chat && !(u > at)) by = 'own';
   if (req) asked.set(req, by); if (s && p) s._prompted = { at: now, own: [...((was && was.own) || []), ...(by === 'own' && !p.own ? [{ at: now, n: p.n, h: p.h }] : [])].slice(-OWN_MAX) };
   return by;
 }
@@ -45,4 +46,4 @@ function cardOf(s, c) {
   return near.length && near.some((x) => x.h === SP.digestOf(text)) ? { ...c, originKind: 'wakeup' } : c;
 }
 
-module.exports = { HEAD, promptOf, whoBegan, intoTurn, listOf, cardOf };
+module.exports = { HEAD, SETTLES_MS, promptOf, whoBegan, intoTurn, listOf, cardOf };
