@@ -670,12 +670,15 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
       if (c.mode !== hand) WHO.as(WHO.hub('mode-in-window'), () => values.pick(T, TREE.YOU, key, { mode: null }), 'team');
     }
   }
+  /** …and the open pages of the team hear that it is another one: a mode that is picked in a window is in no row of the team, so no change of its record would tell them */
+  const toldModes = new Map();
+  function modesTold(T) { const is = JSON.stringify(yourModes(T)), was = toldModes.get(T) || '{}'; toldModes.set(T, is); if (is !== was) tasks().touched(T); }
   /** …and put under it. Asked at every change of the session list, of a mode that a person picked, of who leads and of the limits; `T`: that team alone → [{ key, mode }] */
   async function tighten(T = null) {
     const tk = tasks(); if (!tk || tk.isHeldUnread() || !(T ? tk.ledOf(T) : tk.teams().length)) return [];
     await askFence(); const done = [];
     for (const id of T ? [T] : tk.teams()) {
-      settleModes(id); const now = over(id); for (const key of tk.get(id).sessions || []) { const hit = liveOf(key); if (hit && !now.some((m) => m.key === key)) putIn.delete(hit.s); }
+      settleModes(id); modesTold(id); const now = over(id); for (const key of tk.get(id).sessions || []) { const hit = liveOf(key); if (hit && !now.some((m) => m.key === key)) putIn.delete(hit.s); }
       for (const m of now) {
         if (!m.to || putIn.get(m.s) === m.to.word || (m.to.pick && JSON.stringify(m.to.pick) !== JSON.stringify(m.s._toolPick || null))) continue;   // (a sandbox and an approval go with a start alone)
         putIn.set(m.s, m.to.word); const led = (tk.ledOf(id) || {}).lead, r = await WHO.as(WHO.hub(m.layer ? 'team-layer' : 'team-ceiling'), () => TRAIL.saying({ under: m.layer ? (m.layer === true ? [] : [m.layer]) : led ? [K.mode(conversationOf(led))] : [] }, () => press({ type: 'set-permission-mode', sessionId: m.id, mode: m.to.mode })), 'team'); if (!r.ok) { putIn.delete(m.s); continue; }
