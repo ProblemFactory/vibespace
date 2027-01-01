@@ -240,10 +240,10 @@ function requestOf(p) {
   if (at && Array.isArray(i.edits)) return join(at, i.edits.map((e) => change(e || {})), rows(i, ['file_path', 'notebook_path', 'edits'])); if (at && typeof i.content === 'string') return join(at, signed('+', i.content), rows(i, ['file_path', 'notebook_path', 'content'])); return rows(i).join('\n');
 }
 
-/** WHAT GOES ON NOW, at the talk's foot → { does: 'writes' | 'runs' a command | 'works': any other step, as reading or changing a file | 'helpers' | 'thinks' | 'on': it works, and what at cannot be seen | 'you' | 'rests', since }. `works`: does a turn run, by the hub's word · `asks`: the open questions to the person · `waits`: since when that turn stands still for them (an approval, a question of the program's own) · `streams`: does this chat show its words as they are written (true), or only once they stand whole (false; null: not known)? THINKING IS SAID WHERE IT IS SEEN: a thought that is written now, or no word and no step in a chat that would show a word. Where an answer comes whole, writing it looks the same as thinking, and then it works, no more */
-function nowOf(s, { works, asks = [], waits = 0, streams = null } = {}) {
+/** WHAT GOES ON NOW, at the talk's foot → { does: 'writes' | 'runs' a command | 'works': any other step, as reading or changing a file | 'helpers' | 'thinks' | 'on': it works, and what at cannot be seen | 'you' | 'rests', since }. `works`: does a turn run, by the hub's word · `asks`: the open questions to the person · `waits`: since when that turn stands still for them (an approval, a question of the program's own) · THINKING IS SAID WHERE IT IS SEEN: a thought that is written now. An answer that comes whole looks the same while it is written, and then it works, no more (what the program's own list sees beside that: src/server/conv-now.js nowIn) */
+function nowOf(s, { works, asks = [], waits = 0 } = {}) {
   const t = last(s), need = asks.filter((a) => a.open); if (works && waits) return { does: 'you', since: waits, at: waits }; if (!works) return need.length ? { does: 'you', since: need[need.length - 1].at } : { does: 'rests', since: t ? t.until || t.seen : null };
-  const quiet = streams === true || (t && t.thinks) ? 'thinks' : 'on'; if (!t) return { does: quiet, since: null }; const since = t.at; if (t.said && t.said.writes) return { does: 'writes', since, at: t.said.at };
+  const quiet = t && t.thinks ? 'thinks' : 'on'; if (!t) return { does: quiet, since: null }; const since = t.at; if (t.said && t.said.writes) return { does: 'writes', since, at: t.said.at };
   if (t.tool && !t.tool.done) return { does: { helper: 'helpers', command: 'runs' }[t.tool.kind] || 'works', since, at: t.tool.at }; return { does: quiet, since, at: t.seen };
 }
 
