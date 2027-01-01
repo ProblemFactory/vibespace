@@ -6632,9 +6632,12 @@ html[data-vc="compact"] .sidebar-tab .task-attn-badge { display: none; }   /* (o
 .ucl-items li + li { margin-top: 2px; }
 .ucl-para { margin: 2px 0; font-size: 11px; line-height: 1.5; color: var(--text-secondary); overflow-wrap: anywhere; }
 /* an older month of a long list: one row, its versions below it once it is open */
-.ucl-month > summary { cursor: pointer; padding: 7px 10px; font-size: 12px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: var(--radius); }
-.ucl-month > summary:hover { color: var(--text); background: var(--bg-hover); }
-.ucl-month > .ucl-entry { margin-top: 10px; }
+.ucl-month { display: flex; flex: none; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; font: inherit; font-size: 12px; text-align: left; cursor: pointer; color: var(--text-secondary); background: none; border: 1px solid var(--border); border-radius: var(--radius); }
+.ucl-month::before { content: ''; flex: none; width: 5px; height: 5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); }
+.ucl-month[aria-expanded="true"]::before { transform: rotate(45deg); }
+.ucl-month:hover { color: var(--text); background: var(--bg-hover); }
+.ucl-month-list { display: flex; flex-direction: column; gap: 10px; }
+.ucl-month-list[hidden] { display: none; }
 
 /* Inbox readability (user request): selectable text; the ⤢ opens THE For-you window (design-user-inbox-reply §9 — the viewer modal is retired) */
 .ut-text, .ut-detail, .ut-hist-msg { user-select: text; cursor: text; }

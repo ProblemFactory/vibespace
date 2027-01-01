@@ -52,9 +52,10 @@ export function changelogMonths(entries) {
 export function appendChangelog(box, entries) {
   for (const m of changelogMonths(entries)) {
     if (m.open) { for (const e of m.entries) box.append(changelogEntryEl(e)); continue; }
-    const fold = document.createElement('details'), head = document.createElement('summary'), month = monthName(m.year, m.month), n = m.entries.length;
-    fold.className = 'ucl-month'; head.textContent = n === 1 ? t('{month} · 1 version', { month }) : t('{month} · {n} versions', { month, n }); fold.append(head);
-    fold.addEventListener('toggle', () => { if (fold.open && fold.childElementCount === 1) for (const e of m.entries) fold.append(changelogEntryEl(e)); });
-    box.append(fold);
+    const row = document.createElement('button'), list = document.createElement('div'), month = monthName(m.year, m.month), n = m.entries.length;
+    row.type = 'button'; row.className = 'ucl-month'; list.className = 'ucl-month-list'; list.hidden = true; row.setAttribute('aria-expanded', 'false');
+    row.textContent = n === 1 ? t('{month} · 1 version', { month }) : t('{month} · {n} versions', { month, n });
+    row.onclick = () => { if (!list.childElementCount) for (const e of m.entries) list.append(changelogEntryEl(e)); list.hidden = !list.hidden; row.setAttribute('aria-expanded', String(!list.hidden)); };
+    box.append(row, list);
   }
 }

@@ -237,6 +237,20 @@ console.log('— ⑥ GET /api/changelog-diff serves the device\'s language, entr
   delete require.cache[path.join(root, 'package.json')];
   const at = await call('/api/changelog-diff', { lang: 'zh' });
   ok('on the latest version: the running version\'s own entry, in Chinese', at.atLatest === true && verdictOf(same(at.entries.map((e) => [e.version, e.lang]), [['9.9.3', 'zh']])), at);
+  // THE CHANGE OF THE NUMBERS' FORM, WALKED: what somebody on the last of the old ones is told, and what stands on the way back
+  const walked = async (name, running, canonical) => {
+    const c = path.join(M.dir, `walk-${name}`), r = path.join(M.dir, `walk-${name}-root`), out = {}; for (const d of [c, r]) fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(c, 'CHANGELOG.md'), ['# Changelog\n\nintro\n', ...canonical.map((v) => `## ${v} — 2027-01-01\n\n### Fixed\n- What ${v} did.\n`)].join('\n')); fs.writeFileSync(path.join(c, 'package.json'), JSON.stringify({ version: canonical[0] })); fs.writeFileSync(path.join(r, 'package.json'), JSON.stringify({ version: running }));
+    process.env.VIBESPACE_CHANGELOG_FIXTURE_DIR = c; const rt = {}; require(path.join(REPO, 'src/server/ops-routes.js')).create({ app: { get: (p, h) => { rt[p] = h; }, post() {} }, rootDir: r, wss: { clients: new Set() }, WS_OPEN: 1 });
+    const ask = (p) => new Promise((resolve) => { const res = { status() { return res; }, json: resolve }; rt[p]({ query: { fresh: '1' } }, res); }), d = await ask('/api/changelog-diff'), v = await ask('/api/version');
+    return { latest: v.latest, listed: d.entries.map((e) => e.version).join(' '), atLatest: d.atLatest };
+  };
+  const NEW1 = '2027.1.1', OLD1 = S.LAST_OLD, fwd = await walked('forward', OLD1, [NEW1, OLD1, '2.369.468']), two = await walked('two-on', OLD1, ['2027.1.2', NEW1, OLD1]), back = await walked('back', NEW1, [OLD1, '2.369.468']);
+  ok(`somebody on ${OLD1} is told of ${NEW1}, and sees what it did and nothing else; two releases behind, both`, same(fwd, { latest: NEW1, listed: NEW1, atLatest: false }) && same(two, { latest: '2027.1.2', listed: `2027.1.2 ${NEW1}`, atLatest: false }), { fwd, two });
+  ok(`on ${NEW1}, with a canonical that still says ${OLD1}, nothing is offered: no update to an older one`, back.atLatest === true && back.latest === OLD1, back);
+  { const SIG = require(path.join(REPO, 'src/agentd-signature.js')), crypto = require('node:crypto'), C = { crypto }, K = SIG.generateKeyPair(C), bytes = Buffer.from('a bundle'), to = (v, floor, more = {}) => SIG.verify([{ keyId: K.keyId, publicKey: K.publicKey }], bytes, v, SIG.sign(K.privateKeyPem, bytes, v, { ...C, ...more }), { ...C, floor });
+    const on = to(NEW1, OLD1), off = to(OLD1, NEW1), signed = to(OLD1, NEW1, { allowDowngradeTo: OLD1 });
+    ok(`a paired machine that ran ${OLD1} takes ${NEW1}; one that ran ${NEW1} refuses ${OLD1} by name, but for a rollback that the release key signed`, on.ok === true && on.rollback === false && off.ok === false && off.code === 'downgrade' && signed.ok === true && signed.rollback === true, { on: on.ok, off: off.code, signed: signed.rollback ?? signed.code }); }
   if (prev === undefined) delete process.env.VIBESPACE_CHANGELOG_FIXTURE_DIR; else process.env.VIBESPACE_CHANGELOG_FIXTURE_DIR = prev;
 }
 

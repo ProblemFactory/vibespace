@@ -115,7 +115,7 @@ export const TABLES = Object.freeze([
   ['test-record-clear-census-interp', CODE, ['whose text field reaches a sink is classified', 'I no dead row (every receiver', 'is of a class the sink allows AND shows it', 'that reach the five stores write no file']],
   ['test-record-clear-census-interp', CODE, ['every CARRIER names the door']],
   ['test-jobs-side-files', CODE, ['every caller of the engine\'s lookup', 'every not-ready gate outside']],
-  ['test-changelog-style', /^(?:CHANGELOG|docs\/changelog-engineering\.md$|package\.json$)/, ['bullets, 0 problems', 'in versions, dates, sections and bullet counts', 'each heads a section in docs/changelog-engineering.md', 'still holds every older version verbatim', 'or the next patch', 'newest entry is the same version']],
+  ['test-changelog-style', /^(?:CHANGELOG|docs\/changelog-engineering\.md$|package\.json$)/, ['bullets, 0 problems', 'in versions, dates, sections and bullet counts', 'each heads a section in docs/changelog-engineering.md', 'still holds every older version verbatim', 'or the one behind it', 'newest entry is the same version']],
   ['test-architecture', either(CODE, SCRIPTS), ['signal/alive sites', 'every row names a live site']],
   ['test-architecture', SRC, ['reader files (', 'every row names a live reader']],
   ['test-architecture', SRC, ['THE START CENSUS', 'no file branches on a member id more often']],
