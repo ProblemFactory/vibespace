@@ -156,12 +156,15 @@ export function applyPage(store, name, page, { replace = false, gen = Infinity, 
   const keepHere = !page.next && !!l.adapter && !!page.archive && Array.isArray(page.archive.accounts) && page.archive.accounts.some((x) => x && x.id === l.adapter && (x.state === 'failed' || x.state === 'pending'));
   // r10017 (R1): a page asked BEFORE the last whole digest (its generation older) never writes over that digest's state of the list — its
   // cursor, its total, its archive words; its rows still join, each by its own generation (as the first-apply's rows are)
+  // …nor does it lift the stale mark that digest set: where All (or the search) ends is not known from such a page, and a list that reads «whole» is never
+  // read on — also one whose FIRST read the digest met. An account's list has its end from the digest itself: its mark stays as that set it
   if (!(Number.isFinite(gen) && gen < (store.wholeGen || 0))) {
     l.next = page.next || (keepHere ? l.next : null);
     l.total = page.total != null ? Number(page.total) : l.total;
     l.archive = page.archive && typeof page.archive === 'object' ? page.archive : null; l.coldCode = null;   // B-f37d C4a: what the older mail behind this page is doing
-  }
-  l.loaded = true; l.stale = false; l.had = 0;
+    l.stale = false; l.had = 0;
+  } else if (!l.adapter) l.stale = true;
+  l.loaded = true;
   return l;
 }
 

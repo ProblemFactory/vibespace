@@ -1,6 +1,7 @@
 # KB: Bug-fix invariants (incident essays)
 
 ## INDEX (one line per incident; essays below)
+- (2027-01-01) ALL STOPPED AT SIXTY ROWS, older threads unread (主开发 r19953): a whole push met a read on its way. 不变量 = a page asked before a push says neither where a list ends nor that it is read; what the push asked for is asked behind it ⇒ kb-file-structure «src/lib/channel-rows.js»
 - (2026-12-31) THE PERSON ASKED THE LEAD AND SAW NO ANSWER (row B-c171): a group's message that came along with the question, or a picture's line, passed for the next turn. 不变量 = a card nobody typed ends the person's turn only where it began one ⇒ kb-file-structure «ONLY WHERE IT BEGAN ONE»
 - (2027-01-01) ONE COMMAND OF CODEX's WAS TWO CARDS once its list was read again: itself, and the script around it. 不变量 = what two writers number in two ways is joined by the line that has both; a card goes only where all on it stands elsewhere ⇒ kb-file-structure «WHAT A SCRIPT OF CODEX's DID»
 - (2026-12-31) A MEMBER ON HOLD DID NOT COME BACK WHEN THE HOLD ENDED, where its machine had gone down meanwhile: what waited met no program and lay there. 不变量 = a first try that finds it ended is a first answer, whoever kept the message ⇒ kb-file-structure «WHAT WAITS GOES IN ONE PACKET»

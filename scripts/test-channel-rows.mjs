@@ -246,6 +246,24 @@ console.log('③ the keyed store: first → pages → broadcasts → stale → a
   RS.applyFirst(s2, { partial: false, adapters: [ad('x')], counts: { all: 0, byAdapter: { x: 0 } }, attention: { total: 0, cut: 0 }, conversations: [], heads: {} }, NOW);
   RS.applyBroadcast(s2, { partial: true, adapters: [ad('x')], counts: { all: 2, byAdapter: { x: 2 } }, conversations: [row('x', 'n1', NOW), row('x', 'n2', NOW - 1)] }, NOW);
   ok(gateOf(s2.lists.get('account:x')) && RS.listRows(s2, 'account:x').map((r) => r.id).join() === 'n1,n2', '(k) an account with no row at the first read keeps a whole (empty) list — its first rows join it from the broadcast');
+  // (l) A WHOLE PUSH THAT MEETS A READ (主开发 r19953): the page on its way was asked before the push. It may not say where the list ends, so it may not say that it is read either: All stood
+  //     at sixty rows with no end, read by nobody again. Three lists: All read anew, All's first read, an account's card read past its head; and a card that only has its head, whose
+  //     end is in the push itself. RED: the page lifts the mark (the release)
+  {
+    const more = (n) => Array.from({ length: n }, (_, i) => row('x', `m${i}`, NOW - i * H)), push = (n) => { const rows = more(n), head = rows.slice(0, 3); return { partial: false, adapters: [ad('x')], counts: { all: n, byAdapter: { x: n } }, attention: { total: 0, cut: 0 }, conversations: head, heads: { x: head.map((r) => r.key) } }; };
+    const pageOf = (n, k) => { const rows = more(n).slice(0, k); return { rows, next: k < n ? FO.pageCursor(rows[k - 1]) : null, total: n }; };
+    const meets = (M, name, { read = null, n = 260, k = 60, pushes = 2 }) => {
+      const st = M.createRowStore(); M.applyFirst(st, push(6), NOW); if (read) M.applyPage(st, name, pageOf(6, read), { replace: true, gen: st.gen });
+      if (read) M.applyBroadcast(st, push(n), NOW); const at = st.gen; let asked = []; for (let i = read ? 1 : 0; i < pushes; i++) asked = M.applyBroadcast(st, push(n), NOW).refetch;   // the read goes out at the first of them
+      M.applyPage(st, name, pageOf(n, k), { replace: true, gen: at }); const l = st.lists.get(name), left = { rows: M.listRows(st, name).length, ends: !l.next, stale: l.stale };
+      M.applyPage(st, name, pageOf(n, k), { replace: true, gen: st.gen }); return { asked: asked.includes(name), ...left, then: { rows: M.listRows(st, name).length, ends: !l.next, stale: l.stale } };   // …and read again, asked behind the last push
+    };
+    const all = (M) => ({ anew: meets(M, 'all', { read: 6 }), first: meets(M, 'all', { pushes: 1 }), card: meets(M, 'account:x', { read: 6, k: 200 }) }), g = all(RS), head = meets(RS, 'account:x', { k: 200, pushes: 1 });
+    const Red = await import(pathToFileURL(mutantCopies('chan-rows-pushes', REPO).write('src/lib/channel-rows.js', editAnchor(fs.readFileSync(path.join(REPO, 'src/lib/channel-rows.js'), 'utf8'), "    l.stale = false; l.had = 0;\n  } else if (!l.adapter) l.stale = true;\n  l.loaded = true;\n", "  }\n  l.loaded = true; l.stale = false; l.had = 0;\n", 'src/lib/channel-rows.js'), 'page-lifts-the-mark')).href), r = all(Red);
+    ok(Object.values(g).every((x) => x.rows >= 60 && x.stale && x.then.rows >= 60 && !x.then.ends && !x.then.stale), '(l) a page asked before a whole push leaves the list stale, its end unknown; the next page, asked behind it, says where it ends', g);
+    ok(head.stale === false && !head.ends, '(l) …a card that only has its head has its end from the push itself: nothing more is asked for it', head);
+    ok(Object.values(r).every((x) => x.rows >= 60 && x.ends && !x.stale), 'RED (l) (that page lifts the mark): the list stands there as read whole, and nobody reads it again', r);
+  }
 }
 
 console.log('④ source census: the full-list readers');
