@@ -52,5 +52,5 @@ function search(db, { sessionId, q, laid = [] }) {
   return { matches, total: n };
 }
 /** the newest rows as the standing check lays them beside the hub's list (src/record-check.js) → { rows: [{ kind, turn, parts }] } */
-function tail(db, { n = 100, cut = false }) { const { partsOf, kindOf, hubs } = require('./record-check.js'); return { rows: db.prepare('SELECT turn, body FROM card ORDER BY ord DESC LIMIT ?').all(Math.min(PAGE_MOST, n)).reverse().map((r) => ({ turn: Number(r.turn), body: JSON.parse(r.body) })).filter((r) => !cut || !hubs(r.body, true)).map(({ turn, body }) => ({ kind: kindOf(body), turn, parts: partsOf(body, { file: cut }) })) }; }
+function tail(db, { n = 100, cut = false }) { const { partsOf, kindOf, hubs } = require('./record-check.js'); return { rows: db.prepare('SELECT turn, body FROM card ORDER BY ord DESC LIMIT ?').all(Math.min(PAGE_MOST, n)).reverse().map((r) => ({ turn: Number(r.turn), body: JSON.parse(r.body) })).filter((r) => !cut || !hubs(r.body, true)).map(({ turn, body }) => ({ kind: kindOf(body), turn, ...(cut ? { opens: body.role === 'user' } : {}), parts: partsOf(body, { file: cut }) })) }; }
 module.exports = { places, newest, page, turns, search, tail };

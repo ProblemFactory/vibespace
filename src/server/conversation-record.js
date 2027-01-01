@@ -62,10 +62,15 @@ function create({ dataDir, buffersDir, place, isGone = (id, p) => require('./del
   /** which record of it is in force by now; whoever still reads the one before lets it go */
   function noteForce(w, r) { const stem = FORM.stemOf(w), was = force.get(stem) || 0, now = r && r.made && !r.no ? r.made : 0; if (was && was !== now && opened && answerer.runs()) answerer.ask({ op: 'let-go', file: fileOf(stem, was) }).catch(() => { }); if (now) force.set(stem, now); else force.delete(stem); if (force.size > 5000) force.delete(force.keys().next().value); }
   const wentAway = (went) => { for (const x of went || []) { if (force.get(x.stem) === x.made) force.delete(x.stem); if (opened && answerer.runs()) answerer.ask({ op: 'let-go', file: fileOf(x.stem, x.made) }).catch(() => { }); } }, digestOf = (conv) => require('./deleted-list.js').digestOf(conv);
+  /** a deletion waits behind what is being made: of that very conversation it ends at once, of another's once it has run for LONG_MS, and comes again behind the deletion; GIVES times, then it is let through */
+  function wayFor(whose) {
+    if (!busy || doing.act !== 'make') return; const its1 = doing, own = whose.some((w) => its(w, busy)), end = () => { if (busy && doing === its1 && maker.runs() && (own || (its1.gave || 0) < GIVES)) { giveWay = !own; maker.stop('dropped'); } }, left = own ? 0 : LONG_MS - (clock.now() - since);
+    if (left <= 0) end(); else clock.set(end, left)?.unref?.();
+  }
   /** the line: who waits for an answer first, then the one that has waited longest */
   async function next() {
     if (busy || stopped) return; const ready = [...waits].filter(([, w]) => !w.owed).sort((a, b) => b[1].front - a[1].front || a[1].at - b[1].at)[0]; if (!ready) return;
-    const [k, w] = ready; busy = k; doing = w; since = clock.now(); giveWay = false; waits.delete(k); let out = null, window = null;
+    const [k, w] = ready; busy = k; doing = w; since = clock.now(); giveWay = false; waits.delete(k); let out = null, window = null; for (const x of waits.values()) if (x.act === 'drop' && !x.whose.some((d) => its(d, k))) wayFor(x.whose);
     try {
       if (w.act === 'drop') { const there = await has(); for (const x of w.whose) noteForce(x, null); if (!there) out = { no: no || 'stopped' }; else { const { n } = await ask({ op: 'drop', whose: w.whose }), more = await ask({ op: 'drop-who', digests: w.whose.map((x) => digestOf(x.conv)) }); wentAway(more.went); out = { n: n + (more.n || 0) }; } }
       else if (isGone(w.conv, w.program)) out = { no: 'deleted' };
@@ -113,7 +118,7 @@ function create({ dataDir, buffersDir, place, isGone = (id, p) => require('./del
       const t = clock.set(() => { bells.delete(k); api.make(w, { front: false }).then((r) => check(w, r)).catch(() => { }); }, wait); t?.unref?.(); bells.set(k, t);
     },
     /** it was deleted: its records, whatever their number → { n } | { no }: not now. A making of that very one ends; one of another's that takes longer than LONG_MS gives way and comes again behind it, GIVES times: then it is let through, and the deletion waits or is told «not now» */
-    drop(whose) { for (const w of whose) for (const [k, t] of [...bells]) if (its(w, k)) { clock.clear(t); bells.delete(k); } if (busy && maker.runs() && doing.act === 'make') { const its1 = doing, own = whose.some((w) => its(w, busy)), end = () => { if (busy && doing === its1 && maker.runs() && (own || (its1.gave || 0) < GIVES)) { giveWay = !own; maker.stop('dropped'); } }, left = own ? 0 : LONG_MS - (clock.now() - since); if (left <= 0) end(); else clock.set(end, left)?.unref?.(); } return queue(`drop\0${whose.map(keyOf).join('\0')}`, { act: 'drop', whose }, true); },
+    drop(whose) { for (const w of whose) for (const [k, t] of [...bells]) if (its(w, k)) { clock.clear(t); bells.delete(k); } const done = queue(`drop\0${whose.map(keyOf).join('\0')}`, { act: 'drop', whose }, true); wayFor(whose); return done; },
     /** a run of it was kept, or judged anew: its record, where it has one, is made of that */
     kept({ window = null, ...w }) { if (stopped) return null; if (window) { ended.delete(window); ended.set(window, clock.now()); if (ended.size > 2000) ended.delete(ended.keys().next().value); } rests.delete(keyOf(w)); return queue(keyOf(w), { act: 'make', ...w, only: true, kept: true }, false); },
     /** the record in force → { file, made } | null */

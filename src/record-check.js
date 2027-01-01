@@ -35,12 +35,12 @@ async function sideOf(cards, { all = false } = {}) {
   for (const c of cards) { out.push({ kind: kindOf(c), parts: partsOf(FORM.keptOf(c, { all }).body, { file: !all }) }); if (performance.now() - at > SLICE_MS) { await new Promise((r) => setImmediate(r)); at = performance.now(); } }
   return out;
 }
-/** the same turn in the list and in the record → each difference by its kind: [{ what, how }], none: []. `rows`: the newest rows, the oldest first (`tail`) */
+/** the same turn in the list and in the record → each difference by its kind: [{ what, how }], none: []. `rows`: the newest rows, the oldest first (`tail`). `opens` false: a row that begins no turn, whatever its number: what a press handed over counts some, in the list as it is pressed and in the file as it is taken in, and stands on neither side here */
 function differ(its, rows) {
   if (!its.length) return []; const begins = (r, whole) => r.kind === its[0].kind && (whole ? !fieldsApart(r.parts, its[0].parts).length : r.parts.content === its[0].parts.content); let i = rows.length - 1; while (i >= 0 && !begins(rows[i], true)) i--;
   if (i < 0) for (i = rows.length - 1; i >= 0 && !begins(rows[i], false);) i--;   // (by its words: what else it says is told below)
   if (i < 0) return [{ what: its[0].kind, how: 'missing' }];   // (where the turn begins: nothing behind it can be laid beside)
-  const T = rows[i].turn, there = rows.slice(i).filter((r) => r.turn === T), out = [], same = (a, b) => a.kind === b.kind && !fieldsApart(a.parts, b.parts).length, next = (list, from, x) => { const n = list.findIndex((y, m) => m > from && same(y, x)); return n < 0 ? Infinity : n - from; };
+  const end = rows.findIndex((r, n) => n > i && r.turn !== rows[n - 1].turn && r.opens !== false), there = rows.slice(i, end < 0 ? rows.length : end), out = [], same = (a, b) => a.kind === b.kind && !fieldsApart(a.parts, b.parts).length, next = (list, from, x) => { const n = list.findIndex((y, m) => m > from && same(y, x)); return n < 0 ? Infinity : n - from; };
   for (let k = 0, j = 0; k < its.length || j < there.length;) {
     const a = its[k], b = there[j]; if (a && b && same(a, b)) { k++; j++; continue; }
     const more = a ? next(there, j, a) : 0, less = b ? next(its, k, b) : 0;   // (each of them further on in the other: what stands before it there is one too many)
