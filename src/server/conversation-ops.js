@@ -901,7 +901,7 @@ function opsOver(getDeps) {
    *  before, and one the store cannot take now stays owed. `change` = {model | effort | permission}; `t` = when a mode was pressed: what somebody picked between that press and the program's yes stands (row B-4e07). A «plan» goes beside the saved mode (sayMode).
    *  `typed`: the person's `/model`, which its program confirms in a record of its own: nobody's act is running then, and `by` is whoever typed it (src/server/user-input.js). Never called for a fallback, a limit's step down, a lock's repin or any other switch the hub or the CLI made. */
   /** A MODEL THAT THE PERSON LOCKED in its window, without another one being picked: their own word for that one in its team, as a pick is (nothing saved is another by it) */
-  const handLocked = (s, model) => { if (s && model && s.mode === 'chat') teamHears(s, { model }); };
+  const handLocked = (s, model) => { if (s && model) teamHears(s, { model }); };
   /** …and what was picked by hand there, in the record of its team (src/server/team-values.js handPicked) */
   function teamHears(s, change, { typed = false, by = null } = {}) {
     if (('effort' in change || 'model' in change) && shared.teamActs && shared.teamActs.values) { try { const wrote = () => shared.teamActs.values.handPicked(ownKeyOf(s), change, { s, person: typed || WHO.now().by.kind === 'person' }), who = typed && by ? WHO.again(by) : null; if (who) WHO.as(who, wrote, 'typed'); else wrote(); } catch (e) { const cause = errWord(e); console.warn(`[team] a pick by hand was not written into the record of its team — ${cause}`); } }   // (that one's own word stands over what its label says: src/server/team-values.js)
