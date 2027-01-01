@@ -122,9 +122,9 @@ export function chartOf({ teamId, facts, nameOf, stateOf, whereOf, actsOf, saysO
   }
   /** …after the window or what stands beside it took another size, or the picture is on the screen again */
   const refit = (see = false) => { if (on && mode === 'chart' && shaped()) when.heard(); if (!on || mode !== 'chart' || !chart || !settle(see)) return; if (rests || !now.size) { cancelAnimationFrame(raf); go(null); } };
-  /** A NAME STANDS WHOLE ALSO IN A FACE THAT IS WIDER than the one the hub reckons by: the letters of that card are a little smaller, SMALLEST at the least. `list`: cards that were written anew; all are measured before any is written */
+  /** A NAME, AND THE WORDS UNDER IT, STAND WHOLE ALSO IN A FACE THAT IS WIDER than the one the hub reckons by: the letters of that card are a little smaller, SMALLEST at the least. `list`: cards that were written anew; all are measured before any is written */
   function fit(list) {
-    for (const c of list) c.style.removeProperty('--fit'); const at = list.map((c) => Math.min(1, ...[...c.querySelectorAll('.team-c-name > span')].filter((e) => e.clientWidth && e.scrollWidth > e.clientWidth).map((e) => e.clientWidth / (e.scrollWidth + 1))));
+    for (const c of list) c.style.removeProperty('--fit'); const at = list.map((c) => Math.min(1, ...[...c.querySelectorAll('.team-c-name > span, .team-c-all')].filter((e) => e.clientWidth && e.scrollWidth > e.clientWidth).map((e) => e.clientWidth / (e.scrollWidth + 1))));
     list.forEach((c, i) => { c._fits = c.clientWidth ? c._fit : null; if (at[i] < 1) c.style.setProperty('--fit', String(Math.max(SMALLEST, Math.floor(at[i] * 100) / 100))); });
   }
   function drawCards() {
