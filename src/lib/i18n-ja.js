@@ -21254,6 +21254,7 @@ export default {
   "Nobody leads this team. Its members stay as they are, and nobody opens, directs or ends them until somebody leads.": "このチームにはリーダーがいません。メンバーはそのままですが、リーダーが決まるまで、開いたり指示したり終わらせたりするものがいません。",
   "The team “{team}” is without a lead from then on: its members stay as they are, and nobody opens, directs or ends them until you choose another.": "そうすると「{team}」チームにはリーダーがいなくなります。メンバーはそのままですが、別のリーダーを選ぶまで、開いたり指示したり終わらせたりするものがいません。",
   "Which Task Groups it belongs to": "どのタスクグループに属するか",
+  "Leave this Task Group": "このタスクグループから抜ける",
   "Task Group: {groups}": "タスクグループ：{groups}",
   "Task Groups: {groups}": "タスクグループ：{groups}",
   "At most {n} Task Groups": "タスクグループは最大 {n} 個です",

@@ -247,6 +247,7 @@ export const CENSUS = [
   ['sidebar-tasks.js', 'select', 'choice', 'the bind picker'],
   ['sidebar-workbench.js', 'select', 'choice', 'the host select'],
   ['sidebar.js', 'input', 'control', 'the filter checkboxes'],
+  ['state-filter.js', 'input', 'control', 'the boxes of the flat list\'s states, in the same menu'],
   ['stream-view.js', 'tabindex', 'picture', 'the paired machine\'s WebRTC stream <video> (0; its keydown goes to the machine over the data channel — stream P1-A, the .294 integration; a keyboard surface since the .299 integration)'],
   ['new-session-team.js', 'input', 'control', 'row B-5418: the New Session form\'s press «as the lead of a new team» (a checkbox)'],
   ['new-session-team.js', 'select', 'choice', 'row B-5418: which Task Group the new team belongs to'],

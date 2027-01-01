@@ -1714,7 +1714,7 @@ class WindowManager {
       const host = this.windows.get(hostId);
       if (host) {
         this.windows.forEach(w => w.element.classList.remove('window-active', 'highlight-subtle', 'highlight-strong'));
-        host.element.style.zIndex = this.zIndex++; host.element.classList.add('window-active'); this._scheduleOverlapUpdate();
+        host.element.style.zIndex = this.zIndex++; host.element.classList.add('window-active'); this._scheduleOverlapUpdate?.();
         const intensity = this._settings?.get('window.activeHighlightIntensity') ?? 'normal';
         if (intensity === 'subtle') host.element.classList.add('highlight-subtle');
         else if (intensity === 'strong') host.element.classList.add('highlight-strong');
@@ -1724,7 +1724,7 @@ class WindowManager {
     }
     this.windows.forEach(w => w.element.classList.remove('window-active', 'highlight-subtle', 'highlight-strong'));
     if (this.zIndex > 9000) this._normalizeZIndices();
-    win.element.style.zIndex = this.zIndex++; win.element.classList.add('window-active'); this._scheduleOverlapUpdate();   // (who covers whom is another now)
+    win.element.style.zIndex = this.zIndex++; win.element.classList.add('window-active'); this._scheduleOverlapUpdate?.();   // (who covers whom is another now)
     const intensity = this._settings?.get('window.activeHighlightIntensity') ?? 'normal';
     if (intensity === 'subtle') win.element.classList.add('highlight-subtle');
     else if (intensity === 'strong') win.element.classList.add('highlight-strong');

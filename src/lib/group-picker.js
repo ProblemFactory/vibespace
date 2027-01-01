@@ -29,7 +29,7 @@ export function drawChips(box, groups, sidebar) {
     c.querySelector('.tvg-dot').style.setProperty('--g-color', color);
     c.title = calledNow(g) + ' · ' + g.id;
     c.querySelector('.ns-tg-name').textContent = calledNow(g);
-    const x = c.querySelector('.ns-tg-x'); x.dataset.tgX = g.id; x.setAttribute('aria-label', t('Remove “{name}”', { name: groupName(g) }));
+    const x = c.querySelector('.ns-tg-x'); x.dataset.tgX = g.id; x.title = t('Leave this Task Group'); x.setAttribute('aria-label', t('Remove “{name}”', { name: groupName(g) }));
     if (box.children[i] !== c) box.insertBefore(c, box.children[i] || add);
   });
   add.textContent = groups.length ? '+' : t('+ Pick Task Groups');

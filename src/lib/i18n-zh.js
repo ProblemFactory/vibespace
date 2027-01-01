@@ -21255,6 +21255,7 @@ export default {
   "Nobody leads this team. Its members stay as they are, and nobody opens, directs or ends them until somebody leads.": "这个小组没有组长。组员都还在，但没有谁来开、安排和结束他们，直到有组长为止。",
   "The team “{team}” is without a lead from then on: its members stay as they are, and nobody opens, directs or ends them until you choose another.": "这样一来，小组「{team}」就没有组长了：组员都还在，但没有谁来开、安排和结束他们，直到你另选一个。",
   "Which Task Groups it belongs to": "属于哪些任务组",
+  "Leave this Task Group": "退出这个任务组",
   "Task Group: {groups}": "任务组：{groups}",
   "Task Groups: {groups}": "任务组：{groups}",
   "At most {n} Task Groups": "最多 {n} 个任务组",
