@@ -16,6 +16,7 @@
 const crypto = require('crypto');
 const PT = require('../peer-text.js');
 const TQ = require('../team-question.js');
+const { hearing } = require('../wake-heard.js');
 const RIGHTS = require('../team-rights.js');
 const { normalizeStoppedBy } = require('../stopped-by.js');
 const { turnOf } = require('./turn-facts.js');
@@ -93,8 +94,8 @@ function create({ tasks, userTodos, statuses, sessions, keyOf, nameOf = () => nu
     if (is.kind === 'notice') { todos().setStatus(id, 'done', 'agent'); return { woke: false }; }   // (nothing is due on it: it is over once it is told)
     todos().setLies(id, { ...is.lies, told: { at: now(), urgent, mark }, first: is.lies.first || now() }); arm(); return { woke: urgent };
   }
-  /** did an urgent one reach somebody: a turn was begun for it, or is owed to it */
-  const wokeBy = (r) => !!r && !!r.ok && ([r.woke, r.queued, r.later].some((l) => Array.isArray(l) && l.length) || !!r.starting || (r.refused || []).some((x) => x && x.parked));
+  /** did an urgent one reach somebody: a turn was begun for it, or is, by itself, as what holds its wake ends (src/wake-heard.js). That is waited for as an answer is: half an hour in which the lead has no turn, and it is the person's (`sweep`) */
+  const wokeBy = (r) => hearing(r, now()).heard !== 'no';
   /** a message of `key` to another of the team. An @ in it calls nobody (`plain`) */
   async function go({ key, to, text, wake = false }) { try { return (await send({ from: conversationOf(key), to: conversationOf(to), text, wake, plain: true })) || no('failed', 'no answer'); } catch (e) { return no(errWord(e), 'the message groups gave no answer'); } }
 

@@ -994,7 +994,7 @@ function create({
     if (!owed) return { ...r, ...(blocked && blocked.cause === 'not-running' ? { notRunning: true } : {}) };
     const joined = owed.waitsLift === true, reason = joined ? G.liftReason(owed.why, packetAt(member), now()) : G.lateReason(owed.retryInMs);   // B-54e3 c3a: it joined one that waits for its account, and is said as that one's: no clock asks for it
     store.auditLater({ kind: 'group-wake', groupId: gid, member, why, ok: false, lane: null, reason, refused: 'log-late', spendWhy: null });
-    return { ok: false, reason, parked: true, ...(joined ? { refused: 'spend' } : { refused: 'log-late', retryInMs: owed.retryInMs, retryAt: owed.retryAt }) };
+    return { ok: false, reason, parked: true, ...(joined ? { refused: 'spend', waits: String(owed.why) } : { refused: 'log-late', retryInMs: owed.retryInMs, retryAt: owed.retryAt }) };
   }
   /** «REACHES», THE ONE READING (acceptance r7, P25, measured: four roads read it four ways — a wake that was not about the
    *  await moved a mention-mode asker's marker past its awaited reply and the settle counted it carried, so the reply was
@@ -1318,10 +1318,10 @@ function create({
   }
   /** …and one the spend gate refused for a moment (B-54e3 c3a, M4: the turn before it on its account, or what the hub knows of who pays), the same way: asked at that
    *  lift, once (`lift`: no clock, so no instant is named), and its turn of the pace is asked for then → {reason} | null. Joined to a wake that waits by a clock already (the
-   *  pace's, or one kept behind something else), it brings that one's instant forward: asked in a second, the two wait for that lift together (主开发 r18217) */
+   *  pace's, or one kept behind something else), it brings that one's instant forward: asked in a second, the two wait for that lift together (主开发 r18217). `waits`: what of the gate's it waits for, by its word, for whoever has to know how long that lasts (src/wake-heard.js) */
   function parkLift(gid, member, rec, why, r, more) {
     const reason = r && r.lift ? G.liftReason(r.lift.why, r.lift.packet, now()) : null, owed = reason ? parkPaced(gid, member, rec, why, { retryInMs: 1, rule: reason, lift: r.lift }, { ...more, keptFor: 'account' }) : null;
-    return owed && { reason: G.liftReason(owed.why, owed.why === r.lift.why ? r.lift.packet : packetAt(nowOf(gid, member, rec.at)), now()) };
+    return owed && { waits: String(owed.why), reason: G.liftReason(owed.why, owed.why === r.lift.why ? r.lift.packet : packetAt(nowOf(gid, member, rec.at)), now()) };
   }
   /** …and for a caller outside this engine, which keeps no wake itself (a dispatch's owed compaction) → wake's own answer, `parked` when it waits for that lift.
    *  `pace`: the sender's own pace refused it already → nothing is asked, it is kept for the end of that wait, as wakeAll keeps one */
@@ -1660,7 +1660,7 @@ function create({
         const lifts = !!owed && owed.waitsLift === true;   // B-54e3 c3a: it joined one that waits for its account: no window ends for it, and it is said as that one's
         const reason = lifts ? G.liftReason(owed.why, packetAt(m), now()) : owed ? G.pacedReason(owed.retryInMs, pace.rule) : stopped ? G.blockedReason(stopped.why, pace.rule) : pace && pace.rule ? G.unparkedReason(pace.rule) : (pace && pace.reason) || 'rate floor';
         store.auditLater({ kind: 'group-wake', groupId: gid, member: m, why: v.why, ok: false, lane: null, reason, refused: 'rate-floor', spendWhy: null });
-        refused.push({ member: m, name, why: v.why, reason, refused: lifts ? 'spend' : 'rate-floor', ...(lifts ? { parked: true } : owed ? { parked: true, retryInMs: owed.retryInMs, retryAt: owed.retryAt } : {}) });
+        refused.push({ member: m, name, why: v.why, reason, refused: lifts ? 'spend' : 'rate-floor', ...(lifts ? { parked: true, waits: String(owed.why) } : owed ? { parked: true, retryInMs: owed.retryInMs, retryAt: owed.retryAt } : {}) });
         continue;
       }
       const r = await wake(gid, m, rec, v.why, null, { pressed, since, ...(jump && m === jumpFor ? { jump } : {}) });
@@ -1681,8 +1681,8 @@ function create({
         if (typeof mayWake === 'function' && typeof mayWake.refund === 'function') { try { mayWake.refund(m); } catch { } }
         if (kept) { refused.push({ member: m, name, why: v.why, reason: kept.reason, refused: 'asking', parked: true, retryInMs: kept.retryInMs, retryAt: kept.retryAt }); continue; }
         const line = parkLift(gid, m, rec, v.why, r);   // B-54e3 c3a (M4)
-        if (line) { refused.push({ member: m, name, why: v.why, reason: line.reason, refused: 'spend', parked: true }); continue; }
-        const x = { member: m, name, why: v.why, reason: r.reason, refused: r.refused || null, ...(r.parked || stillGets(gid, m, rec) ? {} : { never: true }), ...(r.parked ? { parked: true, ...(Number(r.retryInMs) > 0 ? { retryInMs: r.retryInMs, retryAt: r.retryAt } : {}) } : {}) };
+        if (line) { refused.push({ member: m, name, why: v.why, reason: line.reason, refused: 'spend', parked: true, waits: line.waits }); continue; }
+        const x = { member: m, name, why: v.why, reason: r.reason, refused: r.refused || null, ...(r.parked || stillGets(gid, m, rec) ? {} : { never: true }), ...(r.parked ? { parked: true, ...(r.waits ? { waits: r.waits } : {}), ...(Number(r.retryInMs) > 0 ? { retryInMs: r.retryInMs, retryAt: r.retryAt } : {}) } : {}) };
         if (owe && owe.code) waitsWhy.set(x, owe.code);
         refused.push(x);
       }

@@ -1,6 +1,6 @@
 'use strict';
 // WHAT THE TEAM'S RECORD KEEPS OF ITS MEMBERS' REQUESTS FOR A PERMISSION (row B-5418, 主开发 r19889; who says yes: src/team-approval.js). PURE, CJS. One more field of the record (`led.asks`, src/team-record.js), this computer's own like `room`: it is in no answer of `read`, and goes with no export.
-//   rows   the requests that wait: with whom each lies ('answered': an answer went, and its program has not said yet that it heard it), since when, which request it is (`mark`), and since when its lead was told. Every request of a member has one, also where it is the person's at once: what the person had before their eyes does not go to a lead after a restart
+//   rows   the requests that wait: with whom each lies ('answered': an answer went, and its program has not said yet that it heard it), since when, which request it is (`mark`), and since when its lead was told, or since when the message to it stands on its way (`sent`). Every request of a member has one, also where it is the person's at once: what the person had before their eyes does not go to a lead after a restart
 //   said   WHAT A LEAD ANSWERED: who, yes or no, what it was in one line, when. It is written BEFORE the answer goes to the program. So whoever hears that program say «accepted», also after a restart that heard nothing of it, finds the number here and does not take a lead's yes for the person's
 //   no     what the person refused a member: marks of the steps, no word of them, and when the last one was. They stay as long as that conversation is of the team, and come back with it
 // A conversation's id changes, a chat is cleared, a member leaves: src/team-record.js asks renamed / movedOn / kept here.
@@ -14,7 +14,7 @@ const KINDS = Object.freeze(['step', 'file', 'words']);
 /** one that waits, or null: it names nothing. One whose place cannot be read lies with the person */
 function rowOf(r) {
   if (!isObj(r) || !idOk(r.id) || !keyOk(r.key) || !numOk(r.rid)) return null; const lead = keyOk(r.lead) ? r.lead : null, leads = r.with === 'lead' && !!lead && typeof r.mark === 'string' && !!r.mark;
-  return { id: r.id, key: r.key, rid: r.rid, call: text(r.call, 200), with: leads ? 'lead' : r.with === 'answered' ? r.with : 'person', lead, why: leads || r.with === 'answered' ? null : text(r.why, 40) || 'not_known', since: at(r.since), mark: text(r.mark, 80), told: leads ? at(r.told) : 0, ...(r.from === true ? { from: true } : {}), ...(text(r.note, NOTE_MAX) ? { note: text(r.note, NOTE_MAX) } : {}) };   // (`from`: it lay with a lead before · `note`: the lead's line for the person as it passed it on)
+  return { id: r.id, key: r.key, rid: r.rid, call: text(r.call, 200), with: leads ? 'lead' : r.with === 'answered' ? r.with : 'person', lead, why: leads || r.with === 'answered' ? null : text(r.why, 40) || 'not_known', since: at(r.since), mark: text(r.mark, 80), told: leads ? at(r.told) : 0, ...(leads && !at(r.told) && at(r.sent) ? { sent: at(r.sent), by: text(r.by, 40) || 'kept' } : {}), ...(r.from === true ? { from: true } : {}), ...(text(r.note, NOTE_MAX) ? { note: text(r.note, NOTE_MAX) } : {}) };   // (`sent`: the message to its lead stands on its way since then, held back `by` that, src/wake-heard.js · `from`: it lay with a lead before · `note`: the lead's line for the person as it passed it on)
 }
 function saidOf(r) {
   if (!isObj(r) || !idOk(r.id) || !keyOk(r.key) || !numOk(r.rid) || !keyOk(r.by)) return null;
@@ -49,8 +49,8 @@ const noFor = (led, key) => read(led).no.find((r) => same(r, key)) || { at: 0, i
 /** IS THIS YES A LEAD'S: the answer to the request `rid` of `key`, for that very call. Codex counts its requests anew with each start of its program, so the number alone says nothing */
 const gaveYes = (led, key, rid, call) => read(led).said.some((r) => r.yes && r.rid === String(rid) && r.call === (call == null ? null : String(call)) && same(r, key));
 
-/** WHAT A PAGE HEARS OF IT WITH THE TEAM, no word of any request (a lead's line for the person goes along): with whom each lies, and since when there is an answer of a lead's for a member (the answers themselves are asked for: `saidFor`) → { rows, last: { key: when } } | null: nothing */
-function forPage(led) { const a = read(led), last = {}; for (const r of a.said) last[r.key] = Math.max(last[r.key] || 0, r.at); return a.rows.length || a.said.length ? { rows: a.rows.map(({ key, rid, call, with: w, lead, why, since, note }) => ({ key, rid, call, with: w, lead, since, ...(why ? { why } : {}), ...(note ? { note } : {}) })), last } : null; }
+/** WHAT A PAGE HEARS OF IT WITH THE TEAM, no word of any request (a lead's line for the person goes along): with whom each lies, and what the message to that lead is held back by, while it is on its way (`coming`), and since when there is an answer of a lead's for a member (the answers themselves are asked for: `saidFor`) → { rows, last: { key: when } } | null: nothing */
+function forPage(led) { const a = read(led), last = {}; for (const r of a.said) last[r.key] = Math.max(last[r.key] || 0, r.at); return a.rows.length || a.said.length ? { rows: a.rows.map(({ key, rid, call, with: w, lead, why, since, note, sent, by }) => ({ key, rid, call, with: w, lead, since, ...(sent ? { coming: by } : {}), ...(why ? { why } : {}), ...(note ? { note } : {}) })), last } : null; }
 /** the answers of a lead to one member, or to all of them, the newest first */
 const saidFor = (led, key = null) => read(led).said.filter((r) => key === null || same(r, key)).reverse();
 

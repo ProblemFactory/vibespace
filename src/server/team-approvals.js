@@ -3,9 +3,9 @@
  * A MEMBER STOPS FOR A PERMISSION: IT LIES WITH ITS LEAD, OR WITH THE PERSON (主开发 r19889, row B-5418). ORCH: whom it goes to says PURE src/team-approval.js, what is kept of it PURE src/team-asks-kept.js (in the team's record), the words PURE src/team-approval-words.js. Of questions that an agent files itself: src/server/team-questions.js,
  * whose road to the lead this one takes.
  *   look     what a conversation waits for now, beside its rows: each request of a member is judged once, as it comes, and has a row with the one it lies with. A row whose request is over goes
- *   tell     what came for one lead within a breath is ONE message of that member to it, and wakes it once; its pace, its bounds and its cost are an urgent question's, and the member is who began that turn. Not heard: the person's, at once. WHAT STANDS AT A LIMIT IS NOT WAITED FOR, though the message groups would keep that wake for later: its member stands still. Only the
- *            pace between two wakes of the same two, half a minute, is waited out. A message that its lead has not read is taken back once nobody waits for its answer any more: a wake for nothing is a turn that somebody pays for
- *   sweep    what lies with a lead is judged anew every ten seconds while there is any: the lead's turn that had it is over, or it has rested for a minute, or half an hour has passed, or it may not do that itself any more: the person's. It starts no turn
+ *   tell     what came for one lead within a breath is ONE message of that member to it, and wakes it once; its pace, its bounds and its cost are an urgent question's, and the member is who began that turn. Not heard: the person's, at once. WHAT STANDS AT A LIMIT IS NOT WAITED FOR, though the message groups would keep that wake for later: its member stands still. WHAT IS HELD BACK FOR SECONDS AND GOES
+ *            BY ITSELF (src/wake-heard.js: the pace between two, the line on one account) LIES WITH THE LEAD MEANWHILE: a minute, in which the lead is in no turn, and it is the person's (not_told), once. That it came is read from the lead's next turn, whoever began that: it has the message. A message that its lead has not read is taken back once nobody waits for its answer any more: a wake for nothing is a turn that somebody pays for
+ *   sweep    what lies with a lead is judged anew every ten seconds while there is any, and as that minute is over: the lead's turn that had it is over, or it has rested for a minute, or half an hour has passed, or it may not do that itself any more: the person's. It starts no turn
  *   answer   the lead's word. ALL OF IT IS JUDGED ONCE MORE at that moment, for the request that stands there then. In this order: the answer's row is ON THE DISK, then the frame goes to the program. The other way round a hub that stops between the two would hear that program say «accepted» and take it for the person's
  *   pressed  the person answered: over for everybody. A No of theirs is kept: whatever that member asks for in that turn is the person's, and that very step for good
  *   gave     was the yes to this request a lead's? Whoever hears a program say «accepted» asks here (src/mode-reach.js noteCommand)
@@ -19,6 +19,7 @@ const KEPT = require('../team-asks-kept.js');
 const W = require('../team-approval-words.js');
 const CEILING = require('../team-ceiling.js');
 const PT = require('../peer-text.js');
+const { hearing } = require('../wake-heard.js');
 const { chipAsksOf } = require('../helper-ask.js');
 const { createMessageManager, addAsksObserver } = require('../normalizers.js');
 const { turnOf } = require('./turn-facts.js');
@@ -26,12 +27,9 @@ const HEARD = require('../harnesses/asks-heard.js');   // how each program write
 const { toolAllowlistCaps } = require('../backend-caps.js');
 const { sameConversation, conversationOf } = require('../task-membership.js');
 
-const TELL_MS = 1500, TICK_MS = 10 * 1000, REST_MS = 60 * 1000, UNTOLD_MS = 60 * 1000, GRACE_MS = 2 * 60 * 1000, JUDGED_MS = 2000;
+const TELL_MS = 1500, TICK_MS = 10 * 1000, REST_MS = 60 * 1000, UNTOLD_MS = 60 * 1000, HEAR_MS = 60 * 1000, GRACE_MS = 2 * 60 * 1000, JUDGED_MS = 2000;
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more }), errWord = (e) => String((e && (e.code || e.name)) || 'an error'), hash = (v, n) => crypto.createHash('sha256').update(typeof v === 'string' ? v : JSON.stringify(v)).digest('hex').slice(0, n);
 const newId = () => `perm-${crypto.randomBytes(4).toString('hex')}`, addressed = (key) => typeof key === 'string' && !!key && !key.startsWith('webui:');
-
-/** WHEN ITS LEAD HEARS OF IT, by the answer of the message groups → the moment | 0: it does not, or not soon. Woken, in the queue behind the turn that runs, or being started: now. Held back by the pace of these two alone: as that is over. Kept until an account is free again, or until somebody answers the lead's own program: that is no hearing */
-function heardAt(r, now) { if (!r || !r.ok) return 0; if ([r.woke, r.queued].some((l) => Array.isArray(l) && l.length) || !!r.starting) return now; const wait = (r.refused || []).filter((x) => x && x.parked && x.refused === 'rate-floor').map((x) => Number(x.retryInMs)).find((ms) => ms > 0 && ms <= REST_MS); return wait ? now + wait : 0; }
 
 /** a request that waits in a conversation whose history nobody has read since a start of VibeSpace: looked up in what its program said last → { permission } | 'over' | null: not known there */
 function fromRing(s, which) {
@@ -71,7 +69,7 @@ function waitingOf(s, rows = []) {
  */
 function create({ tasks, sessions, keyOf, nameOf = () => null, leadFacts, go, takeBack = async () => { }, fence = async () => false, asksFirst = async () => null, dataDir = null, mask = (t) => require('../agent-output-belt.js').maskForSink(t, { dataDir, message: true }), holdOf = () => null, write, beside = async () => { }, toPerson = () => { }, inTray = () => false, tray = () => { }, changed = () => { }, begun = () => Promise.resolve(), now = Date.now, log = () => { }, clock = { set: (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; }, clear: clearTimeout } }) {
   let ready = false, from = now(), timer = null, fenced = false;
-  const judging = new Map(), had = new Map(), tried = new WeakMap(), busy = new Set(), soon = new Map(), turns = new Map(), absent = new Map(), sent = new Map();   // the requests that are being judged → { at, clock } · what lies with a lead: its id → { T, row } · a conversation → those of its requests that were judged once, whatever came of it · the rows an answer is on its way for · one lead and member → the clock of their message · lead → its last turn's end { opened, at } · rows of one that does not run → since when · a row → the message that told of it { from, group, id, rows }
+  const judging = new Map(), had = new Map(), tried = new WeakMap(), busy = new Set(), soon = new Map(), turns = new Map(), absent = new Map(), sent = new Map(), behind = new Map();   // the requests that are being judged → { at, clock } · what lies with a lead: its id → { T, row } · a conversation → those of its requests that were judged once, whatever came of it · the rows an answer is on its way for · one lead and member → the clock of their message · lead → its last turn's end { opened, at } · rows of one that does not run → since when · a row → the message that told of it { from, group, id, rows } · a row whose message is held back, sent while its lead was in a turn → when that turn ended, 0: not yet
   const store = () => { const tk = tasks(); return tk && !tk.isHeldUnread() ? tk : null; };
   const liveOf = (key) => { for (const [id, s] of sessions()) { const k = keyOf(s, id); if (k && sameConversation(k, key)) return { id, s }; } return null; };
   const nameNow = (key) => { const hit = liveOf(key); return (hit && hit.s.name) || nameOf(key) || key; };
@@ -136,20 +134,29 @@ function create({ tasks, sessions, keyOf, nameOf = () => null, leadFacts, go, ta
   }
   function tellSoon(T, key, lead) { const tag = JSON.stringify([T, key, lead]); if (soon.has(tag)) return; soon.set(tag, clock.set(() => { soon.delete(tag); tell(T, key, lead).catch((e) => { const cause = errWord(e); log(`${T}: its lead could not be told (${cause})`); }); }, TELL_MS)); }
   async function tell(T, key, lead) {
-    const mine = () => rowsOf(T).filter((r) => r.with === 'lead' && !r.told && !busy.has(r.id) && sameConversation(r.key, key) && sameConversation(r.lead, lead)), hit = liveOf(key), rows = mine(); if (!rows.length) return;
+    const mine = () => rowsOf(T).filter((r) => r.with === 'lead' && !r.told && !r.sent && !busy.has(r.id) && sameConversation(r.key, key) && sameConversation(r.lead, lead)), hit = liveOf(key), rows = mine(); if (!rows.length) return;
     const waits = hit ? waitingOf(hit.s, rows) : [], asks = rows.map((r) => ({ r, w: waits.find((x) => is(x, r)) })).filter((x) => x.w && x.w.permission && markOf(hit.s, x.w) === x.r.mark);
     for (const r of rows) if (!asks.some((x) => x.r.id === r.id)) toUser(T, r, 'not_known'); if (!asks.length) return;
     const text = W.toLead(asks.map(({ r, w }) => ({ id: r.id, words: w.permission.kind === 'user_input', whole: readBy(W.wholeOf(w.permission, { cwd: hit.s.cwd || '', helper: w.helper })) })));
-    const r = addressed(lead) && addressed(key) ? await go({ key, to: lead, text, wake: true }) : no('no_id', ''), hears = heardAt(r, now()), still = mine().filter((x) => asks.some((a) => a.r.id === x.id));
-    if (r && r.ok && r.group && r.message) { const m = { from: key, group: r.group.id, id: r.message.id, rows: still.map((x) => x.id) }; for (const x of still) sent.set(x.id, m); }
-    if (!hears) { log(`${T}: its lead could not be told of ${still.map((x) => x.id).join(', ')} (${(r && r.code) || 'nobody was woken'})`); for (const x of still) toUser(T, x, 'not_told'); return; }
-    put(T, (led) => still.reduce((l, x) => KEPT.withRow(l, { ...x, told: hears }), led)); arm();
+    const at = now(), its = liveOf(lead), runs = !!its && turnOf(its.s) === 'running', r = addressed(lead) && addressed(key) ? await go({ key, to: lead, text, wake: true }) : no('no_id', ''), h = hearing(r, at), comes = h.heard === 'soon' && !(h.at !== null && h.at - at > HEAR_MS), still = mine().filter((x) => asks.some((a) => a.r.id === x.id));
+    if (r && r.ok && r.group && r.message) { /* (its name in that group's log: no other is known there) */ const m = { from: key, group: r.group.id, id: r.message.vendorId || r.message.id, rows: still.map((x) => x.id) }; for (const x of still) sent.set(x.id, m); }
+    if (h.heard !== 'now' && !comes) { log(`${T}: its lead could not be told of ${still.map((x) => x.id).join(', ')} (${h.why || h.by})`); for (const x of still) toUser(T, x, 'not_told'); return; }
+    if (comes) { log(`${T}: the word to its lead of ${still.map((x) => x.id).join(', ')} is held back for a moment (${h.by}): it goes by itself`); if (runs) for (const x of still) behind.set(x.id, 0); }
+    put(T, (led) => still.reduce((l, x) => KEPT.withRow(l, { ...x, ...(comes ? { sent: at, by: h.by } : { told: now() }) }), led)); arm();
   }
+  const turnOfLead = (key) => [...turns].filter(([k]) => sameConversation(k, key)).map(([, x]) => x).pop() || { opened: 0, at: 0 };
+  /** HELD BACK ON ITS WAY: has it come since → when | 0. By the lead's next turn, which has the message, and by no second look at the message. The turn that ran there as it was sent is not that one, also where its begin was heard only later */
+  function came(row) {
+    const t = turnOfLead(row.lead), hit = liveOf(row.lead); if (behind.get(row.id) === 0) { if (!(t.at >= row.sent)) return 0; behind.set(row.id, t.at); }
+    const opened = Math.max(t.opened, hit ? openedAt(hit.s) : 0); return opened >= row.sent && opened > (behind.get(row.id) || 0) ? opened : 0;
+  }
+  /** …and until when is it waited for → the moment | 0: its lead is in a turn, and what comes meanwhile stands behind that one */
+  const waitedTill = (row) => { const hit = liveOf(row.lead); return hit && turnOf(hit.s) === 'running' ? 0 : Math.max(row.sent, from, turnOfLead(row.lead).at) + HEAR_MS; };
   /** its lead is asked no more about `id`: the message is taken back, where the lead has not read it and is asked about nothing else in it */
-  function unsay(T, id) { const m = sent.get(id); if (!m) return; sent.delete(id); if (rowsOf(T).some((r) => r.with === 'lead' && m.rows.includes(r.id) && r.id !== id)) return; for (const x of m.rows) sent.delete(x); Promise.resolve(takeBack({ from: m.from, group: m.group, id: m.id })).catch((e) => { const cause = errWord(e); log(`${T}: a message that nobody waits for was not taken back (${cause})`); }); }
+  function unsay(T, id) { behind.delete(id); const m = sent.get(id); if (!m) return; sent.delete(id); if (rowsOf(T).some((r) => r.with === 'lead' && m.rows.includes(r.id) && r.id !== id)) return; for (const x of m.rows) sent.delete(x); Promise.resolve(takeBack({ from: m.from, group: m.group, id: m.id })).catch((e) => { const cause = errWord(e); log(`${T}: a message that nobody waits for was not taken back (${cause})`); }); }
   /** did the lead have it and end without an answer: a turn that began behind the message is over, or it has had none for a minute */
   function endedFor(row) {
-    if (!row.told) return false; const hit = liveOf(row.lead), t = [...turns].filter(([k]) => sameConversation(k, row.lead)).map(([, x]) => x).pop() || { opened: 0, at: 0 }; if (t.opened >= row.told && t.at >= row.told) return true;
+    if (!row.told) return false; const hit = liveOf(row.lead), t = turnOfLead(row.lead); if (t.opened >= row.told && t.at >= row.told) return true;
     return !!hit && turnOf(hit.s) !== 'running' && now() - Math.max(row.told, t.at, from) >= REST_MS;
   }
   /** what lies with a lead, judged anew by what is known at once */
@@ -157,15 +164,20 @@ function create({ tasks, sessions, keyOf, nameOf = () => null, leadFacts, go, ta
     const tk = store(); if (!ready || !tk) return; const t = now(), seen = new Set();
     for (const T of tk.teams()) for (const r0 of rowsOf(T)) {
       const hit = liveOf(r0.key); if (!hit) { seen.add(r0.id); if (!absent.has(r0.id)) absent.set(r0.id, t); else if (t - absent.get(r0.id) >= GRACE_MS) put(T, (led) => KEPT.withoutRows(led, [r0.id])); continue; }
-      if (r0.with === 'person' || busy.has(r0.id)) continue; look(hit.s); const r = rowsOf(T).find((x) => x.id === r0.id); if (!r || r.with === 'person') continue;
+      if (r0.with === 'person' || busy.has(r0.id)) continue; look(hit.s); let r = rowsOf(T).find((x) => x.id === r0.id); if (!r || r.with === 'person') continue;
+      if (r.sent) { const told = came(r); if (told && put(T, (led) => KEPT.withRow(led, { ...r, told }))) { behind.delete(r.id); r = rowsOf(T).find((x) => x.id === r0.id) || r; } }
       if (r.with === 'answered') { if (t - r.since >= UNTOLD_MS) toUser(T, r, 'not_told'); continue; }   // (its program never said that it heard it)
       const w = waitingOf(hit.s, [r]).find((x) => is(x, r)), p = placeOf(r.key); if (!w) continue; const why = !w.permission || markOf(hit.s, w) !== r.mark ? { why: 'not_known' } : TA.movesOn({ lies: r, now: p && p.T === T ? verdict(p, r.key, hit.s, w) : null, ended: endedFor(r), at: t, same: sameConversation });
-      if (why) { toUser(T, r, why.why); continue; } if (!r.told && t - r.since > UNTOLD_MS) tellSoon(T, r.key, r.lead);   // (a stop of VibeSpace between the row and the message)
+      if (why) { toUser(T, r, why.why); continue; } if (r.sent) { const till = waitedTill(r); if (till && t >= till) toUser(T, r, 'not_told'); continue; }
+      if (!r.told && t - r.since > UNTOLD_MS) tellSoon(T, r.key, r.lead);   // (a stop of VibeSpace between the row and the message)
     }
     for (const k of [...absent.keys()]) if (!seen.has(k)) absent.delete(k); orphans(tk); arm();
   }
   const anyLies = () => { const tk = store(); return !!tk && tk.teams().some((T) => rowsOf(T).some((r) => r.with !== 'person' || absent.has(r.id))); };
-  function arm() { if (timer || !ready || !anyLies()) return; timer = clock.set(() => { timer = null; sweep(); }, TICK_MS); }
+  function arm() {
+    if (timer || !ready || !anyLies()) return; const till = store().teams().flatMap(rowsOf).filter((r) => r.sent).map(waitedTill).filter(Boolean);
+    timer = clock.set(() => { timer = null; sweep(); }, Math.max(1000, Math.min(TICK_MS, ...till.map((x) => x - now()))));
+  }
 
   // ── WHAT WHOEVER LEADS DOES WITH IT (src/server/team-acts.js has asked that it leads) ──
   function find(T, word) {
@@ -237,4 +249,4 @@ let installed = NONE, hung = false;
 /** the observer hangs once, and asks whoever is installed then */
 const install = (one) => { installed = one || NONE; if (!hung) { hung = true; addAsksObserver((s) => installed.look(s)); } return installed; };
 const current = () => installed;
-module.exports = { create, install, current, waitingOf, fromRing, heardAt, TELL_MS, TICK_MS, REST_MS, GRACE_MS, JUDGED_MS };
+module.exports = { create, install, current, waitingOf, fromRing, TELL_MS, TICK_MS, REST_MS, HEAR_MS, GRACE_MS, JUDGED_MS };
