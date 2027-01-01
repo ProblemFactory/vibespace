@@ -84,6 +84,16 @@ const SHELL_ODD = [cmdRec('mo-command-shelltask', "<bash-input>echo '<task-notif
   cmdRec('mo-notification-shelltag', '<bash-stdout>one </bash-stdout> two</bash-stdout><bash-stderr></bash-stderr>'), cmdRec('mo-typed-shelltwice', '<bash-input>one</bash-input> and <bash-input>two</bash-input>'), cmdRec('mo-typed-shellempty', '<bash-input></bash-input>'),
   cmdRec('mo-notification-shellerrtag', '<bash-stdout></bash-stdout>\n<bash-stderr>one <bash-stderr> two</bash-stderr>')];
 RECS.push(...SHELL_RECS, ...SHELL_ODD);
+// WHAT CLAUDE CODE WRITES IN A PERSON'S PLACE, known by its beginning (B-2cab): a compaction's summary behind the mark that the newer one puts before it where words of others are in the
+// conversation (as its file has it, on its stream, with the stamp of a sent message, and by its words alone), and the line of the size of a picture its agent read (in the file, on the stream, with its flag
+// dropped). And a person's words nearest to each: both pasted into a message, and the line quoted behind words of their own
+const MARK = '<artifact-content-authored-by-others>\n', SUMMED = 'This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\nSummary:\n1. The crane was oiled.';
+const SIZED = '[Image: original 2200x1480, displayed at 2000x1345. Multiply coordinates by 1.10 to map to original image.]', OF_FILE = { isCompactSummary: true, isVisibleInTranscriptOnly: true };
+const OWN_RECS = [cmdRec('mo-compact-marked', MARK + SUMMED, OF_FILE), cmdRec('mo-compact-markedlive', MARK + SUMMED, { isCompactSummary: true, isSynthetic: true }), cmdRec('mo-compact-markedstamped', MARK + SUMMED, { ...OF_FILE, promptSource: 'sdk' }), cmdRec('mo-compact-markedbare', MARK + SUMMED),
+  cmdRec('mo-noturn-picturesize', [{ type: 'text', text: SIZED }], { isMeta: true, turnCompanion: true }), cmdRec('mo-noturn-picturesizelive', [{ type: 'text', text: SIZED }], { isSynthetic: true }), cmdRec('mo-notification-picturesizebare', [{ type: 'text', text: SIZED }]),
+  cmdRec('mo-notification-othersmark', MARK + 'Notes of somebody else.'),
+  cmdRec('mo-typed-markedpaste', [{ type: 'text', text: MARK + SUMMED + '\n\nis this the summary you meant?' }], { promptSource: 'sdk' }), cmdRec('mo-typed-picturepaste', [{ type: 'text', text: SIZED + '\nwhat does this line say?' }], { promptSource: 'sdk' }), cmdRec('mo-typed-picturequote', 'what does ' + SIZED + ' say?')];
+RECS.push(...OWN_RECS);
 const MUTC = mutantCopies('message-origin', REPO);
 const FIXTURE = path.join(MUTC.dir, 'claude-user-records.jsonl');
 fs.writeFileSync(FIXTURE, RECS.map((r) => JSON.stringify(r)).join('\n') + '\n');
@@ -201,7 +211,7 @@ ok('a TYPED message that opens with the task tag (block-list content — the sha
 ok('a TYPED paste of the compaction summary\'s head is the person\'s in both builders — their words, never «Context compacted»', gateOf(personIn('mo-typed-compactpaste')) && verdictOf(JSON.parse(twin('mo-typed-compactpaste')[0]).preview.startsWith('This session is being continued')), twin('mo-typed-compactpaste'));
 const noTurn = RECS.filter((r) => expectOf(r.uuid) === 'noturn').map((r) => r.uuid);
 const turned = noTurn.filter((id) => twin(id).some((f) => f !== 'no turn'));
-ok(`the companion lines («[Image source: …]», a skill's body, the tags that name it, «Caveat:») and the safety stop's nudge have no turn of their own in either builder (${noTurn.join(', ')})`, noTurn.length === 5 && turned.length === 0, turned.map((id) => [id, ...twin(id)]));
+ok(`the companion lines («[Image source: …]», a skill's body, the tags that name it, «Caveat:», the line of a picture's size) and the safety stop's nudge have no turn of their own in either builder (${noTurn.join(', ')})`, noTurn.length === 7 && turned.length === 0, turned.map((id) => [id, ...twin(id)]));
 const slabCx = slabTurnsOf(CodexMessageManager, CX_RECS), scanCx = scanTurnsOf(CX.scanJsonlUserTurns(CX_FIXTURE, 'codex'));
 const crossCx = disagree(slabCx, scanCx, CX_RECS, idOfCx);
 ok(`THE BUILDERS AGREE (codex): the codex normalizer's turnMap and the huge-session scan give every one of the ${CX_RECS.length} rollout items the same turn, or both none`, crossCx.length === 0, crossCx);
@@ -253,7 +263,7 @@ ok(`…and a person's words never are, however near: ${CX_THEIRS.map((r) => idOf
   const GIVEN = `${'shelf '.repeat(90)}</command-args> and the rest`, ODD = cmdRec('mo-c-odd', `<command-message>tidy</command-message>\n<command-name>/shop-tools:tidy (up)</command-name>\n<command-args>${GIVEN}</command-args>`), LIVE = cmdRec('mo-c-live', LOADED, { isSynthetic: true });
   const planBy = (Manager) => { const m = new Manager('mo-p'); for (const r of [ODD, CMD_RECS[2], LIVE]) m.processLive(r); const pressed = m.messages.find((x) => x.uuid === 'mo-c-odd') || {}, p = DOOR.rewindPlanOf(ROW, m.messages, pressed.id, { live: true }); return { ok: p.ok, goes: p.count, turns: p.turns, raw: p.prefillText, back: AN.wordsBack(pressed, p.prefillText || '') }; };
   const mgr = (from, to, tag) => MUTC.load('src/message-manager.js', anchored(read('src/message-manager.js'), from, to, tag), tag).MessageManager;
-  const plan = planBy(MessageManager), counted = planBy(mgr('      if (metaNote) msg.startsTurn = false;', '      ', 'cmd-counted')), deaf = planBy(mgr('(raw.isMeta === true || raw.isSynthetic === true) && !raw.origin && !typed && META_NOTE_RE', 'raw.isMeta === true && !raw.origin && !typed && META_NOTE_RE', 'cmd-stream'));
+  const plan = planBy(MessageManager), counted = planBy(mgr('      if (metaNote) msg.startsTurn = false;', '      ', 'cmd-counted')), deaf = planBy(mgr('(raw.isMeta === true || raw.isSynthetic === true) && !raw.origin && !typed && (META_NOTE_RE', 'raw.isMeta === true && !raw.origin && !typed && (META_NOTE_RE', 'cmd-stream'));
   ok(`going back to a command takes one turn, though two lines about a loaded skill stand behind it: ${plan.turns} (${plan.goes} records go); RED (the line not marked): ${counted.turns}; (the stream's word not read): ${deaf.turns}`, plan.ok === true && plan.goes === 3 && plan.turns === 1 && counted.turns === 3 && deaf.turns === 2, { plan, counted, deaf });
   ok('…and its words come back to the box as they were typed, the name with its space, what it was given whole; the plan holds the record as it stands: tags', plan.back.text === `/shop-tools:tidy (up) ${GIVEN}` && plan.back.command === true && plan.raw.startsWith('<command-message>'), { back: plan.back, raw: plan.raw });
   const page = read('src/lib/chat-view.js'), giveBack = (s) => (s.match(/\.\.\.wordsBack\((?:msg, \(now\.ok \? now : plan\)\.prefillText \|\| ''|m, m \? textOf\(m\) : '')\)/g) || []).length === 3 && s.includes("const own = bound.text ? bound : wordsBack(null, a.prefillText || '');") && s.includes("putBack?.((own.command ? '' : a.prefillText) || own.text)");
@@ -483,10 +493,10 @@ console.log('§3 MUTANTS — each kind taken out of a copy (in memory) reddens e
     ['auto-resume', ["  if (r.originKind === 'auto-resume') return other('auto-resume');\n"], ['auto-resume']],
     ['notice', [["isVibespaceNotice(r.peerFrom, text, r.peerVia) ? 'notice' : 'peer'", "'peer'"]], ['notice']],
     ['peer', ["  if (r.originKind === 'peer-message') return other(isVibespaceNotice(r.peerFrom, text, r.peerVia) ? 'notice' : 'peer');\n"], ['peer', 'notice']],
-    ['notification', ["  if (r.originKind === 'task-notification') return other('notification');\n", "  if (r.originKind === 'wakeup') return other('notification'); // B-3d90 (3): the CLI's scheduler's own prompt (wakeupSource: a scheduled wake-up, a /loop fire)\n", "    if (r.synthetic || CLI_TAG_RE.test(s) || STOP_HOOK_RE.test(s) || shellSaid(s) !== null) return other('notification');\n"], ['notification']],
+    ['notification', ["  if (r.originKind === 'task-notification') return other('notification');\n", "  if (r.originKind === 'wakeup') return other('notification'); // B-3d90 (3): the CLI's scheduler's own prompt (wakeupSource: a scheduled wake-up, a /loop fire)\n", "    if (r.synthetic || CLI_TAG_RE.test(s) || STOP_HOOK_RE.test(s) || shellSaid(s) !== null) return other('notification');\n", "    if (isClaudesOwnText(s)) return other('notification');\n"], ['notification']],
     ['command', ["    if (r.originKind === 'local-command' || /^<command-name\\b/.test(s) || (!r.synthetic && COMMAND_RECORD_RE.test(s)) || (!r.synthetic && shellOf(s))) return { person: true, why: 'command' };\n"], ['command']],
     ['interrupt', ["    if (INTERRUPT_RE.test(s)) return other('interrupt');\n"], ['interrupt']],
-    ['compact', ["    if (isCompactSummaryText(s)) return other('compact');\n"], ['compact']],
+    ['compact', ["  if (r.summary === true) return other('compact');   // (its record says so: src/message-manager.js userRecordOf)\n", "    if (isCompactSummaryText(s)) return other('compact');\n"], ['compact']],
     ['tray-answer', ["  if (parseReply(text)) return { person: true, why: 'tray-answer' };\n"], ['tray-answer']],
   ];
   const killed = new Set();
@@ -531,10 +541,25 @@ console.log('§3 MUTANTS — each kind taken out of a copy (in memory) reddens e
     ok(`of a message of ${long.length} characters no more than ${most[0]} are rewritten for its preview; RED (its line as before; an answer's marker looked for behind its first line's end): ${most[1]} and ${most[2]}`, most[0] > 0 && most[0] <= 480 && most[1] >= long.trim().length && most[2] === long.length, most);
   }
   // r2: the typed guard — the compaction rule read for a TYPED record again (r1's place) ⇒ the typed paste goes red, by name
-  const GUARD = "    if (isCompactSummaryText(s)) return other('compact');\n  }\n";
-  const unguarded = src.includes(GUARD) ? loadPatched(src.replace(GUARD, "  }\n  if (isCompactSummaryText(s)) return other('compact');\n")) : null;
+  const GUARD = "    if (isCompactSummaryText(s)) return other('compact');\n    if (isClaudesOwnText(s)) return other('notification');\n  }\n";
+  const unguarded = src.includes(GUARD) ? loadPatched(src.replace(GUARD, "  }\n  if (isCompactSummaryText(s)) return other('compact');\n  if (isClaudesOwnText(s)) return other('notification');\n")) : null;
   const guardRed = unguarded ? judged.filter((j) => { const v = unguarded.personRow(j.rec); return v.why !== j.want || v.person !== PERSON.has(j.want); }).map((j) => j.name) : [];
-  ok(`mutant «the compaction rule outside the typed guard»: RED on exactly the typed paste (${guardRed.join(', ') || 'none'})`, !!unguarded && guardRed.join() === 'mo-typed-compactpaste', guardRed);
+  ok(`mutant «what is known by its beginning, outside the typed guard»: RED on exactly the typed pastes (${guardRed.join(', ') || 'none'})`, !!unguarded && guardRed.join() === 'mo-typed-compactpaste,mo-typed-markedpaste,mo-typed-picturepaste', guardRed);
+  // B-2cab: the two that passed for the person's own words, as the release judged them: by the sentence at the very beginning, by the record's words alone, and the line of a picture's size not known
+  {
+    const as = (from, to) => (src.includes(from) ? loadPatched(src.replace(from, to)) : null), redIn = (X) => (X ? judged.filter((j) => { const v = X.personRow(j.rec); return v.why !== j.want || v.person !== PERSON.has(j.want); }).map((j) => j.name) : ['no anchor']);
+    const noMark = redIn(as('const mark = OTHERS_MARK_RE.exec(s);', 'const mark = null;')), noOwn = redIn(as("    if (isClaudesOwnText(s)) return other('notification');\n", ''));
+    ok(`mutant «the summary's mark not known»: RED on exactly the one that nothing but its words tells (${noMark.join(', ')})`, noMark.join() === 'mo-compact-markedbare', noMark);
+    ok(`mutant «a line of Claude Code's own not known by its beginning»: RED on exactly those whose record does not say it (${noOwn.join(', ')})`, noOwn.join() === 'mo-notification-picturesizebare,mo-notification-othersmark', noOwn);
+    const mmText = fs.readFileSync(MM_PATH, 'utf8'), by = (from, to) => { if (!mmText.includes(from)) return ['no anchor']; const mx = new (loadPatchedAt(MM_PATH, mmText.replace(from, to)).MessageManager)('mo-own'); for (const r of RECS) mx.processLive(r); const at = new Map(mx.messages.filter((m) => m.role === 'user').map((m) => [m.uuid, m])), turns = mx.turnMap().filter((e) => e.role === 'user').map((e) => mx.messages[e.startIdx].uuid);
+      return OWN_RECS.filter((r) => { const m = at.get(r.uuid), want = expectOf(r.uuid); return want === 'noturn' ? turns.includes(r.uuid) : personRow(m).why !== want; }).map((r) => r.uuid); };
+    const unread = by("    : raw.isCompactSummary === true ? { summary: true }", "    : false ? { summary: true }"), turned = by('(META_NOTE_RE.test(text) || isPictureLine(text))', 'META_NOTE_RE.test(text)');
+    ok(`mutant «the record's own word not read»: RED on the summary that is stamped as sent, and on the one on the stream (${unread.join(', ')})`, unread.join() === 'mo-compact-markedlive,mo-compact-markedstamped', unread);
+    ok(`mutant «the line of a picture's size is no companion»: it opens a turn of its own (${turned.join(', ')})`, turned.join() === 'mo-noturn-picturesize,mo-noturn-picturesizelive', turned);
+    // the third road: an older page of the conversation, which begins at any record: each of them read as the first of its page, by the same converter
+    const older = OWN_RECS.map((r) => { const m = new MessageManager('mo-page'); m.convertHistory([r]); const one = m.messages.find((x) => x.role === 'user'), t = m.turnMap().filter((e) => e.role === 'user')[0]; return [r.uuid, expectOf(r.uuid), one ? personRow(one) : null, t || null]; });
+    ok('read again and as an older page that begins with it, each is what it is live: the two are never the person\'s, and a paste of either always is', older.every(([, want, v, t]) => v && (want === 'noturn' ? !v.person && !!v.why && (!t || t.other === v.why) : v.why === want && v.person === PERSON.has(want) && !!t && (PERSON.has(want) ? !t.other : t.other === want))), older.map(([id, , v, t]) => [id, v && v.why, t ? t.other || 'listed' : 'no turn']));
+  }
   // r2, LAW A′: the scan's own ladder back ⇒ the cross-builder leg red on exactly the records it judges alone, by name
   const cxSrc = fs.readFileSync(CX_PATH, 'utf8');
   const scanMutant = (from, to) => { if (!cxSrc.includes(from)) return null; const X = loadPatchedAt(CX_PATH, cxSrc.replace(from, to)); return X.scanJsonlUserTurns; };
@@ -547,7 +572,7 @@ console.log('§3 MUTANTS — each kind taken out of a copy (in memory) reddens e
 }`;
   for (const [what, from, to, file, recs, slab, idOf, want] of [
     ['the scan\'s own task-tag test restored (r1: on text joined from block-list content)', '  const u = userRecordOf(rec);', "  const u = userRecordOf(rec); if (/^\\s*<task-notification>/.test(u.text)) u.stamps = { originKind: 'task-notification' };", FIXTURE, RECS, slabMo, idOfMo, ['mo-typed-tasktag']],
-    ['the scan blind to the companion rule and the nudge (r1)', '  if (u.companion || u.nudge) return null;', '', FIXTURE, RECS, slabMo, idOfMo, ['mo-noturn-imagesource', 'mo-noturn-skill', 'mo-noturn-caveat', 'mo-noturn-nudge', 'mo-noturn-skillloaded']],
+    ['the scan blind to the companion rule and the nudge (r1)', '  if (u.companion || u.nudge) return null;', '', FIXTURE, RECS, slabMo, idOfMo, ['mo-noturn-imagesource', 'mo-noturn-skill', 'mo-noturn-caveat', 'mo-noturn-nudge', 'mo-noturn-skillloaded', 'mo-noturn-picturesize', 'mo-noturn-picturesizelive']],
     ['r1\'s codex scan restored (the wrapper\'s marker alone)', fnBody(cxSrc, 'function _codexUserTurn(rec, line) {').trimEnd() || '\u0000', R1_CODEX, CX_FIXTURE, CX_RECS, slabCx, idOfCx, ['cx-noturn-goal', 'cx-notice-bw', 'cx-peer-frame', 'cx-peer-marker', 'cx-notice-head', 'cx-auto-resume-1', ...CX_NOTES.map(idOfCx), 'cx-typed-picturetag', 'cx-typed-picturebare']],
   ]) {
     const scanFn = scanMutant(from, to);

@@ -69,7 +69,15 @@ const COMPACT_PREVIEW = 'Context compacted';
 const COMPACT_HEAD = 'This session is being continued from a previous conversation';
 // THE compaction-summary rule: the chat draws such a user record as a system card (chat-renderers re-exports it) and
 // the voice context's never-list drops it (voice-model, voice-verify F1) — one definition, never a copy
-const isCompactSummaryText = (text) => String(text || '').trimStart().startsWith(COMPACT_HEAD);
+// (the newer Claude Code puts a mark before the sentence where words of others are in the conversation, on a line of its own: B-2cab)
+const OTHERS_MARK_RE = /^\W{0,5}artifact-content-authored-by-others\b[^>\n]*>?\s*/;
+const isCompactSummaryText = (text) => { const s = String(text || '').trimStart(); const mark = OTHERS_MARK_RE.exec(s); return s.startsWith(COMPACT_HEAD, mark ? mark[0].length : 0); };
+// TWO THINGS THAT CLAUDE CODE WRITES IN A PERSON'S PLACE, known by their beginning alone: the line beside a picture its agent read, of its size, and whatever
+// that mark stands before. ONE definition (B-2cab): the record's stamps (message-manager userRecordOf, the picture's line), the verdict below and a team's talk
+// (private-room.js) ask it, and each of them only of a record that nobody typed
+const PICTURE_LINE_RE = /^\s*\[Image: original \d+x\d+, displayed at \d+x\d+/;
+const isPictureLine = (text) => PICTURE_LINE_RE.test(String(text || ''));
+const isClaudesOwnText = (text) => isPictureLine(text) || OTHERS_MARK_RE.test(String(text || '').trimStart());
 
 // THE PERSON'S ROW (lane minimap-person-rows; the owner 2026-11-04, over the chat minimap's «筛选 12190 条消息…» list:
 // the person's own messages were buried under VibeSpace's notes, other sessions' deliveries, background-task wakes and
@@ -88,13 +96,13 @@ const isCompactSummaryText = (text) => String(text || '').trimStart().startsWith
 //   peer          another session's message or a group report (originKind 'peer-message' = the CLI's origin.kind 'peer')
 //   notification  a background-task wake (originKind 'task-notification'), the CLI's scheduler's own prompt
 //                 (wakeupSource ⇒ originKind 'wakeup', B-3d90), the context Codex adds (originKind 'program-note', B-2057); for a record nobody marked typed: a CLI
-//                 synthetic record, or one opening with a CLI / harness tag or a Stop hook's words
+//                 synthetic record, or one opening with a CLI / harness tag, a Stop hook's words or what isClaudesOwnText knows
 //   command       THE PERSON'S — a slash command they ran (the TUI's own row, in either order of its tags; drawn as the command bubble), or a line
 //                 they ran in the program's own shell (`!ls`, shellOf; what it said, a record of its own in Claude Code, is the program's: shellSaid)
 //   interrupt     the CLI's interrupt marker «[Request interrupted by user]» / «… for tool use]» (permission-outcome's
 //                 census rows Jw / Ud, the binary's user-message markers): a turn was stopped (the person's press or the
 //                 product's own stop write the same marker) — the CLI's words, nobody typed it (r2; drawn «Turn stopped», B-3d90)
-//   compact       the CLI's compaction summary (isCompactSummaryText) — never a typed paste of its head (r2)
+//   compact       the CLI's compaction summary: its record's own word (`summary`), else isCompactSummaryText — never a typed paste of its head (r2)
 //   tray-answer   THE PERSON'S — their answer from the For you tray (`[For you reply #ut-…]`, inbox-reply-text parseReply)
 //   typed         THE PERSON'S — everything else
 const PERSON_WHYS = Object.freeze(['typed', 'tray-answer', 'command']);
@@ -155,12 +163,14 @@ function personRow(m) {
   if (r.originKind === 'task-notification') return other('notification');
   if (r.originKind === 'wakeup') return other('notification'); // B-3d90 (3): the CLI's scheduler's own prompt (wakeupSource: a scheduled wake-up, a /loop fire)
   if (r.originKind === 'program-note') return other(r.programNote === 'stopped' ? 'interrupt' : 'notification'); // B-2057: a note Codex left in a person's place (codex-turns programsNote)
+  if (r.summary === true) return other('compact');   // (its record says so: src/message-manager.js userRecordOf)
   const s = text.trim();
   if (!r.typed) {
     if (r.originKind === 'local-command' || /^<command-name\b/.test(s) || (!r.synthetic && COMMAND_RECORD_RE.test(s)) || (!r.synthetic && shellOf(s))) return { person: true, why: 'command' };
     if (r.synthetic || CLI_TAG_RE.test(s) || STOP_HOOK_RE.test(s) || shellSaid(s) !== null) return other('notification');
     if (INTERRUPT_RE.test(s)) return other('interrupt');
     if (isCompactSummaryText(s)) return other('compact');
+    if (isClaudesOwnText(s)) return other('notification');
   }
   if (parseReply(text)) return { person: true, why: 'tray-answer' };
   return { person: true, why: 'typed' };
@@ -190,4 +200,4 @@ function turnPreviewOf(m, max = 60) {
   return { preview: (cut > max / 2 ? s.slice(0, cut) : s.slice(0, max)) + '…', ...other };
 }
 
-module.exports = { NOTE_MARKER, NOTE_TAGS, COMPACT_PREVIEW, PERSON_WHYS, OTHER_WHYS, noteKindOfText, userNoteOf, personRow, skillLoadedOf, commandOf, shellOf, shellSaid, typedWordsOf, wordsBack, turnPreviewOf, isCompactSummaryText };
+module.exports = { NOTE_MARKER, NOTE_TAGS, COMPACT_PREVIEW, PERSON_WHYS, OTHER_WHYS, noteKindOfText, userNoteOf, personRow, skillLoadedOf, commandOf, shellOf, shellSaid, typedWordsOf, wordsBack, turnPreviewOf, isCompactSummaryText, isPictureLine, isClaudesOwnText };

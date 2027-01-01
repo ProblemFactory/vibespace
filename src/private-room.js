@@ -7,7 +7,7 @@
 // said behind it is no answer); one that comes before any words does not, nor does a continue, a summary, or the context a program adds by itself. What somebody else wrote INTO the turn as it ran ends nothing either: the turn goes on, and says its last words behind it; where it
 // waited instead and began a turn of its own, that turn's first card says so (`turnStart`), and there it ends. `late`: a program that is handed a message, and whose card of it is drawn a moment later
 // (its peerDelivery is an inbox): there an answered line ends too where the list says nothing of what began the turn. In the others such a card stands in front of its turn, and a turn without one is the program's own: Codex goes on with a goal so, and says its last words on the person's line. Where that leaves none, none is shown: words are left out sooner than laid under the wrong line.
-const { personRow, userNoteOf } = require('./assistant-note.js');
+const { personRow, userNoteOf, isClaudesOwnText } = require('./assistant-note.js');
 const { parseReply } = require('./inbox-reply-text.js');
 const { isTextCard } = require('./text-window.js');
 const { localCommandText } = require('./turn-state.js');
@@ -22,12 +22,11 @@ const textOf = (m) => (Array.isArray(m.content) ? m.content : []).filter((b) => 
 const wordsOn = (c) => { const m = readMark(textOf(c)); return { text: m.text.trim(), ...(m.marked ? { to: true } : {}) }; };
 /** the question that an answer stands to, as the person asked for it reads it: without the lines that say when it was filed and what its parts are called, which its agent reads (src/inbox-reply.js composeReply) */
 const askedOn = (quote) => { const l = String(quote).split('\n'), i = l.indexOf('detail:'); if (/^filed .+ · urgency \w+$/.test(l[0])) l[0] = null; if (i > 0) l[i] = null; if (l.length > 1 && /^options: /.test(l[l.length - 1] || '')) l.pop(); return l.filter((x) => x !== null).join('\n').trim(); };
-/** TWO THINGS THAT CLAUDE CODE WRITES IN A PERSON'S PLACE, and that pass for the person's own words where a list or a file's map does not say that they are the program's: the line beside a picture its agent read, of its size; and the summary of a compaction, which begins with a mark of its own where somebody else's words are in it
- *  (by its first words, as the others, it is known no more). By their beginning, where nobody typed them; a summary in a list by its own word as well (`summary`, its record's) */
-const OWN_RE = /^\s*(?:\[Image: original \d+x\d+, displayed at \d+x\d+|\W{0,5}artifact-content-authored-by-others\b)/, ownLine = (m) => m.typed !== true && !m.originKind && OWN_RE.test(textOf(m));
+/** what Claude Code writes in a person's place and the record says nothing of: the line beside a picture its agent read, and what its mark for other people's words stands before (./assistant-note.js, the one definition: B-2cab) */
+const ownLine = (m) => m.typed !== true && !m.originKind && isClaudesOwnText(textOf(m));
 /** what the person typed on this card → { text, quote? (of the question it answers), pictures? } | null: none of a person's talk */
 function typedOn(m) {
-  if (!m || m.role !== 'user' || m.rewound || m.summary === true || ownLine(m)) return null;
+  if (!m || m.role !== 'user' || m.rewound) return null;
   const who = personRow(m); if (!who.person || who.why === 'command') return null;
   if (m.typed && localCommandText(textOf(m))) return null;   // (one typed from here stands in the list as its bare words until the program has written it down as a command)
   const raw = textOf(m), ans = who.why === 'tray-answer' ? parseReply(raw) : null, pictures = (Array.isArray(m.content) ? m.content : []).filter((b) => b && b.type === 'image').length, text = ans ? ans.reply.trim() : raw;
@@ -95,7 +94,7 @@ function lastMarked(cards, { until = Infinity, most = 4000 } = {}) {
 function wordsIn(cards) { for (let i = (cards || []).length - 1; i >= 0; i--) { const c = cards[i], w = c && c.role === 'assistant' && isTextCard(c) ? wordsOn(c) : null; if (w && w.text) return { ...w, at: Number(c.ts) || 0, card: c.id || null }; } return null; }
 
 /** a row of a file's map, by the same rule → endOf's words | 'typed'. (A message that a program took into its running turn has a row only where a person typed it, so any other row that is not passed over began a turn) */
-const rowHow = (r) => (r.note || (r.other === 'notification' && HOOK_RE.test(r.preview || '')) ? 'words' : r.isCompact || (!r.other && OWN_RE.test(r.preview || '')) || ((!r.other || r.other === 'notification') && LOCAL_RE.test(r.preview || '')) ? 'no' : r.other ? endsBy(r.other) : 'typed');
+const rowHow = (r) => (r.note || (r.other === 'notification' && HOOK_RE.test(r.preview || '')) ? 'words' : r.isCompact || ((!r.other || r.other === 'notification') && (isClaudesOwnText(r.preview) || LOCAL_RE.test(r.preview || ''))) ? 'no' : r.other ? endsBy(r.other) : 'typed');
 /** THE SAME OF A FILE, by its map of turns (src/transcript-service.js fullTurnmap, with what was typed into a running turn: [{ line, ts, note?, other?, isCompact?, mid?, picture? }]) → the turns a person may have typed, the newest first, between `since` and `before`: [{ line, at, until, stopped?,
  *  ends: [the lines at which words may end, in the order they are looked for] }]. `total`: the file's lines */
 function stretches(rows, { total, since = 0, before = Infinity } = {}) {

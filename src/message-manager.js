@@ -19,7 +19,7 @@ const { workflowNameFromAck, shortWorkflowName } = require('./workflow-name.js')
 const { askedOf } = require('./ask-facts.js');
 const { markRefusal, refusalBy } = require('./model-refusal.js'); // B-e243: the vendor refused the conversation's model — the card's mark
 const { drawnSidesOfBase64 } = require('./image-attach-rule.js'); // PURE (row B-f15b): the sides a lifted picture is drawn with
-const { shellSaid } = require('./assistant-note.js'); // PURE: the record of what a line run in the terminal's own shell said
+const { shellSaid, isPictureLine } = require('./assistant-note.js'); // PURE: the record of what a line run in the terminal's own shell said
 const { VIBESPACE_NOTICE_HEAD } = require('./notification-senders.js'); // PURE: the head our notifications open with (S3 verify F3: a peer record's PATH, peerOriginOf)
 const { offerOf, offerResolution } = require('./reset-credit.js'); // PURE: the reset-credit offer a peer card may carry (design-reset-credits §5) + its resolution (lane reset-path R3)
 const { refOf: channelRefOf } = require('./channel-ref.js'); // PURE (B-c127): a channel notice's conversation — `peerChannel`
@@ -419,9 +419,9 @@ const META_NOTE_RE = /^\s*(?:\[Image:? source: |Base directory for this skill: |
 // Provenance before words: the origin stamp wins, a record the person typed (promptSource / ours) is never demoted by
 // its text. → {text, stamps, synthetic, companion, nudge, peer}
 //   text       the record's text blocks, joined
-//   stamps     the message's provenance (originKind / typed / originNote), in _processUser's order
+//   stamps     the message's provenance (originKind / typed / originNote / summary: its record says that it is a compaction's), in _processUser's order
 //   synthetic  a CLI-synthesized record (isSynthetic — hook feedback on the live stream) or a companion line
-//   companion  an isMeta companion line, isSynthetic on the stream (META_NOTE_RE — «[Image source: …]», a skill's body and the tags that name it, «Caveat:»): a dim note,
+//   companion  an isMeta companion line, isSynthetic on the stream (META_NOTE_RE — «[Image source: …]», a skill's body and the tags that name it, «Caveat:» —, and the line of a picture's size, isPictureLine): a dim note,
 //              no turn of its own; never a record the person typed or one with an origin
 //   nudge      the safety stop's nudge (PURE safety-stop): it joins the stop card — no bubble, no turn
 //   peer       {po, said}: a peer delivery's name + PATH (peerOriginOf) and the words it carried (applyPeerOrigin)
@@ -445,7 +445,7 @@ function userRecordOf(raw) {
   const sentKind = raw.originKind || raw._fromWebui ? null : SP.kindFor({ conv: raw.sessionId, at: Date.parse(raw.timestamp), text });
   // B-60a0 U3: a frame VibeSpace's chat-jump rung handed the CLI (kind 'peer' in its sent record) is the PEER's, never typed
   const typed = !!((raw.promptSource && !wakeup && sentKind !== 'auto-resume' && sentKind !== 'peer') || raw._fromWebui || sentKind === 'typed');
-  const companion = (raw.isMeta === true || raw.isSynthetic === true) && !raw.origin && !typed && META_NOTE_RE.test(text);   // isSynthetic: the stream's word for isMeta
+  const companion = (raw.isMeta === true || raw.isSynthetic === true) && !raw.origin && !typed && (META_NOTE_RE.test(text) || isPictureLine(text));   // isSynthetic: the stream's word for isMeta
   // THE SAFETY STOP'S NUDGE (lane classifier-stop-card): the CLI's note to the MODEL after a classifier stop (isMeta +
   // turnCompanion in the transcript, isSynthetic on the stream). Read from the census TEXT (a transport may drop the
   // flags; the flags only widen who is asked); a sentence the user TYPED (promptSource / ours, no meta stamp), a
@@ -472,6 +472,7 @@ function userRecordOf(raw) {
     // VibeSpace's own continue prompt (auto-resume) — labelled, never a "you typed this" bubble (2.369.32)
     : raw.originKind === 'auto-resume' || sentKind === 'auto-resume' ? { originKind: 'auto-resume', typed: false, ...(typeof raw.originNote === 'string' && raw.originNote ? { originNote: raw.originNote } : {}) }
     : wakeup ? { originKind: 'wakeup' }
+    : raw.isCompactSummary === true ? { summary: true }   // a compaction's summary, by its record and not by its words: nobody typed it, whatever else it is stamped (B-2cab), and no rewind takes it (src/rewind-cut.js isSummary)
     : typed ? { typed: true } : {};
   const said = stamps.originKind === 'peer-message' ? ((raw.message && (typeof content === 'string' ? content : (content || []).map((b) => b.text || '').join('\n'))) || '') : null;
   return { text, stamps, synthetic: !!(raw.isSynthetic || companion), companion, nudge: stop && stop.kind === 'nudge' ? stop : null,
@@ -3068,7 +3069,6 @@ class MessageManager extends MessageWindow {
         this._notePeerMsgId(raw.origin?.msg_id);   // (a frame of VibeSpace's own has no origin)
       }
       if (u.synthetic) msg.synthetic = true;
-      if (raw.isCompactSummary === true) msg.summary = true;   // a compaction's summary, by its record and not by its words: no rewind takes it (src/rewind-cut.js isSummary)
       if (metaNote) msg.startsTurn = false;   // …nor for a companion line
       if (!msg.typed && shellSaid(u.text) !== null) msg.startsTurn = false;   // …nor for what a line in the terminal's shell said (the line is the turn)
       // THE BUBBLE'S IDENTITY (2.369.354): a frame the wrapper holds names this msgId in its queue row — stamped ON the
