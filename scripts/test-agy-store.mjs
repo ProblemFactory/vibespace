@@ -125,6 +125,23 @@ console.log('— ⑤ the steps → the ACP records the virtual session draws');
   ok(orphan[0].update.sessionUpdate === 'tool_call' && orphan[0].update.status === 'completed', 'a result with no open call still shows (its own completed row)');
 }
 
+console.log('— ⑤b a call that never had its result ends with its turn (主开发 r19974: seen in real transcripts)');
+{
+  const line = (idx, type, more = {}) => JSON.stringify({ step_index: idx, source: type === 'USER_INPUT' ? 'USER_EXPLICIT' : 'MODEL', type, status: 'DONE', created_at: `2027-01-01T08:00:${String(idx).padStart(2, '0')}Z`, ...more }), call = (name, args) => ({ name, args });
+  // a command that the person stopped (what came of it stands nowhere), then two turns of other tools, the last of them a helper's start
+  const lines = [line(0, 'USER_INPUT', { content: 'look at the tide' }), line(1, 'PLANNER_RESPONSE', { content: 'Looking.', tool_calls: [call('run_command', { CommandLine: '"sleep 600"' })] }), line(2, 'SYSTEM_MESSAGE', { content: 'the turn was stopped' }), line(3, 'USER_INPUT', { content: 'read the list instead' }),
+    line(4, 'PLANNER_RESPONSE', { tool_calls: [call('read_file', { Path: '"/w/list.md"' }), call('grep_search', { Query: '"tide"' })] }), line(5, 'GENERIC', { content: 'north\nsouth' }), line(6, 'GENERIC', { content: 'line 3' }), line(7, 'USER_INPUT', { content: 'ask a helper' }), line(8, 'PLANNER_RESPONSE', { tool_calls: [call('invoke_subagent', { Role: 'r', Prompt: 'count the ships' })] }), line(9, 'GENERIC', { content: 'Created subagent' }), line(9, 'GENERIC', { content: 'Created subagent' }), line(10, 'PLANNER_RESPONSE', { content: 'Done.' })];
+  const at = lines.map(AS.transcriptStepOf), CID = '0a0a0a0a-0000-4000-8000-000000000001', seen = (A) => { const r = A.conversationRecords(at.filter((x, i) => i !== 10), { convId: CID }).filter((x) => x.update), rows = r.filter((x) => x.update.sessionUpdate === 'tool_call'); return rows.map((x) => `${x.update.title} ${Object.values(x.update.rawInput || {}).join(' ')}: ${r.filter((y) => y.update.sessionUpdate === 'tool_call_update' && y.update.toolCallId === x.update.toolCallId).map((y) => y.update.content[0].content.text).join()}`); };
+  const src = fs.readFileSync(path.join(REPO, 'src/agy-store.js'), 'utf8'), LOOSE = MUTH.load('src/agy-store.js', anchored(src, "else if (step.type === 'USER_INPUT') pending.length = 0; ", '', 'carried on'), 'carried-on'), now = seen(AS), was = seen(LOOSE);
+  ok(now.length === 3 && /^read_file \/w\/list\.md.*: north\nsouth$/.test(now[0]) && /^grep_search .*tide.*: line 3$/.test(now[1]) && now[2].startsWith('invoke_subagent') && was[0].startsWith('run_command') && was[1].startsWith('read_file') && was[2].startsWith('grep_search'), 'each result has the name and the arguments of its own call. RED (the call that was stopped is carried on): every tool behind it has those of the one before', { now, was });
+  // the same at the other doors: the prompt of a helper's start, read from the same file, though a step stands there twice; and a helper's own view
+  const read = { lines: (f, off) => (off ? { lines: [], next: off } : { lines, next: 1 }) }, rowOf = (A, B2) => A.spawnPromptOf(read, CID, 9) + '|' + B2;
+  ok(rowOf(AS, '') === 'count the ships|' && rowOf(LOOSE, '') === '|', 'the prompt that a helper was begun with is found. RED: another call stands at its step', [rowOf(AS, ''), rowOf(LOOSE, '')]);
+  const view = (A) => { const st = { pending: [] }; return at.slice(0, 7).flatMap((x) => A.stepRecords(x, st, { subId: 'sub' })).filter((x) => x.update && /^tool_call/.test(x.update.sessionUpdate)).map((x) => `${x.update.sessionUpdate === 'tool_call' ? 'begins' : x.update.status} ${x.update.toolCallId}`); };
+  ok(view(AS).join() === 'begins sub:1:0,failed sub:1:0,begins sub:4:0,begins sub:4:1,completed sub:4:0,completed sub:4:1' && view(LOOSE).join().includes('completed sub:1:0'), 'in a helper\'s own view the card of such a call says that it did not end, and the next results go to their own. RED: the command that was stopped has the list in it', [view(AS), view(LOOSE)]);
+  const takes = ['src/agy-store.js', 'src/agy-backfill.js'].map((f) => fs.readFileSync(path.join(REPO, f), 'utf8')), asks = takes.map((t) => (t.match(/(?<!function )callFor\(/g) || []).length), shifts = takes.map((t) => (t.match(/\.shift\(\)/g) || []).length); ok(asks.join() === '5,2' && shifts.join() === '1,0', 'and one place pairs them, asked at all five doors: no other takes a call off a list', { asks, shifts });
+}
+
 console.log('— ⑥ THE CARD');
 {
   const row = subRows.find((r) => r.id === S);
@@ -602,7 +619,7 @@ console.log('— ⑪c B-2063 (主开发 r9720 law 3, r9724): a 1.5.25 start the 
   fs.appendFileSync(txPath, Array.from({ length: 400 }, (_, k) => JSON.stringify({ step_index: 10 + k, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', created_at: at(5), content: 'x'.repeat(2000) })).join('\n') + '\n');
   const cB = counting(storeReader(path.join(DATA, 'agy-subs', ACCT)));
   const stops = AS.snapshotOf(cB.r, { parentId: P, toolCallId: `${P}:3`, step: 3, subId: S2 });
-  const OLD_READ = editAnchor(fs.readFileSync(path.join(REPO, 'src/agy-store.js'), 'utf8'), /  let off = 0;\n  for \(let k = 0; k < 16; k\+\+\) \{\n    const t = read\.lines\(pp\.transcript, off\);\n    if \(!t \|\| !t\.lines\.length \|\| t\.next <= off\) return '';\n    for \(const line of t\.lines\) \{/, "  let off = 0;\n  { const t = { lines: read.allLines(pp.transcript) || [], next: 0 };\n    for (const line of t.lines) {", 'src/agy-store.js');
+  const OLD_READ = editAnchor(fs.readFileSync(path.join(REPO, 'src/agy-store.js'), 'utf8'), /  let off = 0, at = -1;\n  for \(let k = 0; k < 16; k\+\+\) \{\n    const t = read\.lines\(pp\.transcript, off\);\n    if \(!t \|\| !t\.lines\.length \|\| t\.next <= off\) return '';\n    for \(const line of t\.lines\) \{/, "  let off = 0, at = -1;\n  { const t = { lines: read.allLines(pp.transcript) || [], next: 0 };\n    for (const line of t.lines) {", 'src/agy-store.js');
   const cBR = counting(storeReader(path.join(DATA, 'agy-subs', ACCT)));
   let stopsR = null; try { stopsR = MUTH.load('src/agy-store.js', OLD_READ, 'f3437-old-read').snapshotOf(cBR.r, { parentId: P, toolCallId: `${P}:3`, step: 3, subId: S2 }); } catch (err) { stopsR = { threw: String(err && err.message) }; }
   fs.writeFileSync(txPath, txKeep);

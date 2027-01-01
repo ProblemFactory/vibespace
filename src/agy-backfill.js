@@ -197,9 +197,8 @@ function keptSpawns(e, conv) {
   for (; s.n < e.steps.length; s.n++) {
     const st = e.steps[s.n];
     if (!st) continue;
-    if (st.type === 'PLANNER_RESPONSE') { for (const c of st.toolCalls || []) s.pending.push(c); continue; }
-    if (st.type !== 'GENERIC') continue;
-    const c = s.pending.shift() || { name: st.verb || 'tool' };
+    const its = AS.callFor(s.pending, st); if (st.type !== 'GENERIC') continue;
+    const c = its || { name: st.verb || 'tool' };
     if (c.name === 'invoke_subagent') s.list.push({ toolCallId: `${conv}:${st.idx}`, parentId: conv, step: st.idx, ts: st.at ? new Date(st.at).toISOString() : null,
       typeName: String((c.args && c.args.TypeName) || ''), role: String((c.args && c.args.Role) || ''),   // B-2063: what the release's line names
       ...(c.args && typeof c.args.Prompt === 'string' ? { prompt: c.args.Prompt } : {}) });   // its follow of 3437 (r9982): the start's own prompt, handed in the card's ask
@@ -527,8 +526,7 @@ function fillHoles(session, records) {
   const gapOf = (above, below) => {
     const gap = [];
     for (; k < e.steps.length && e.steps[k].idx < below; k++) {
-      const s = e.steps[k], call = s.type === 'GENERIC' ? calls.shift() : null;
-      if (s.type === 'PLANNER_RESPONSE') calls.push(...s.toolCalls);
+      const s = e.steps[k], call = AS.callFor(calls, s);
       if (s.idx > above && !named.has(s.idx)) { gap.push(s); if (call) callOf.set(s, call); }
     }
     return gap;

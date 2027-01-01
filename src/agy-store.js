@@ -221,6 +221,14 @@ const clipArgs = (args, n = 400) => Object.fromEntries(Object.entries(args || {}
 const WRITE_TOOLS = /^(write_file|write_to_file|edit_file|replace_file_content|multi_replace_file_content|create_file)$/;
 const pathArg = (a) => str(decodeScalar(a && (a.Path || a.TargetFile || a.AbsolutePath || a.path || a.file_path))); // lane agy-card-details: the store road's value is a JSON-encoded string — a quoted path broke the artifacts reader
 
+/** WHICH CALL A RESULT IS OF. agy's transcript names none: a planner's answer has its calls, and each GENERIC step behind it is the result of the next one, in the calls' order (1.5.25's measured shape). But a call may have NO result: a person stops the turn, and the next line is what they
+ *  typed (seen in real transcripts, mostly with the planner's step DONE, 主开发 r19974). Such a call is over with its turn: carried on, it took the next turn's first result, and every tool's card behind it had the name and the arguments of the one before. `pending`: the calls with no result yet, in
+ *  order, the reader's own; `calls`: what stands there for this step's (none: the calls themselves) → a GENERIC step's call, or null. THE ONE PLACE that pairs them, for a chat's older steps, its helpers' starts and a helper's own view */
+function callFor(pending, step, calls = null) {
+  if (step.type === 'PLANNER_RESPONSE') pending.push(...(calls || step.toolCalls || [])); else if (step.type === 'USER_INPUT') pending.length = 0; else if (step.type === 'GENERIC') return pending.shift() || null;
+  return null;
+}
+
 /** A sub's step → the ACP journal records its virtual session draws (the SAME records the parent's chat reads, so the
  *  view is the ACP normalizer's). `st` carries the open tool calls across steps ({pending: []}); `ctx` = {subId,
  *  parentId, parentName, max, maxSide}: the journal's budget — a message's text clips at `max`, a tool's output / a
@@ -231,7 +239,9 @@ function stepRecords(step, st, ctx = {}) {
   const id = `${sub}:${step.idx}`;
   const out = [];
   const upd = (u) => out.push({ type: 'acp', kind: 'update', update: u });
+  const open = st.pending || (st.pending = []);
   if (step.type === 'SYSTEM_MESSAGE' || step.type === 'USER_INPUT') {
+    if (step.type === 'USER_INPUT') { for (const toolCallId of open) upd({ sessionUpdate: 'tool_call_update', toolCallId, status: 'failed' }); callFor(open, step); }   // (its card is there already: it never ended)
     const d = step.type === 'SYSTEM_MESSAGE' ? deliveredMessageOf(step.content) : null;
     if (d) {
       const from = d.sender === ctx.parentId ? (ctx.parentName || 'Parent Agent') : `${d.sender.slice(0, 8)}`;
@@ -243,15 +253,15 @@ function stepRecords(step, st, ctx = {}) {
   if (step.type === 'PLANNER_RESPONSE') {
     if (step.thinking) upd({ sessionUpdate: 'agent_thought_chunk', messageId: `${id}:t`, content: { type: 'text', text: clip(step.thinking, side) } });
     if (step.content) upd({ sessionUpdate: 'agent_message_chunk', messageId: id, content: { type: 'text', text: clip(step.content, max) } });
+    callFor(open, step, step.toolCalls.map((c, k) => `${id}:${k}`));
     step.toolCalls.forEach((c, k) => {
       const toolCallId = `${id}:${k}`;
-      (st.pending || (st.pending = [])).push(toolCallId);
       upd({ sessionUpdate: 'tool_call', toolCallId, title: c.name, kind: kindOfTool(c.name), status: 'in_progress', rawInput: clipArgs(normalizeAgyToolArgs(c.args)) }); // lane agy-card-details: ONE card shape (Path→file_path, StartLine→offset, CommandLine→command, toolSummary→summary)
     });
     return out;
   }
   if (step.type === 'GENERIC') {
-    const toolCallId = (st.pending && st.pending.shift()) || null;
+    const toolCallId = callFor(open, step);
     const status = step.status === 'ERROR' ? 'failed' : step.status === 'RUNNING' ? 'in_progress' : 'completed';
     const body = resultBody(step.content) || step.error;
     const content = body ? [{ type: 'content', content: { type: 'text', text: clip(body, side) } }] : undefined;
@@ -319,7 +329,7 @@ function conversationRecords(steps, { convId, max = 100000, maxSide = 20000 } = 
   const out = [], pending = [];
   for (const step of steps || []) {
     if (!step) continue;
-    const key = `${convId}:${step.idx}`, ts = step.at ? new Date(step.at).toISOString() : null;
+    const key = `${convId}:${step.idx}`, ts = step.at ? new Date(step.at).toISOString() : null, its = callFor(pending, step);
     if (step.type === 'USER_INPUT') { const text = userTextOf(step); if (text) out.push({ ts, type: 'acp', kind: 'user', msgId: key, content: [{ type: 'text', text: clip(text, max) }], peer: null, replay: true }); continue; }
     if (step.type === 'SYSTEM_MESSAGE') {
       const d = deliveredMessageOf(step.content);
@@ -328,11 +338,10 @@ function conversationRecords(steps, { convId, max = 100000, maxSide = 20000 } = 
     }
     if (step.type === 'PLANNER_RESPONSE') {
       if (step.content) out.push({ ts, type: 'acp', kind: 'update', sessionId: convId, update: { sessionUpdate: 'agent_message_chunk', messageId: key, content: { type: 'text', text: clip(step.content, max) } } });
-      for (const c of step.toolCalls) pending.push(c);
       continue;
     }
     if (step.type === 'GENERIC') {
-      const c = pending.shift() || { name: step.verb || 'tool', args: {} };
+      const c = its || { name: step.verb || 'tool', args: {} };
       const status = step.status === 'ERROR' ? 'failed' : step.status === 'RUNNING' ? 'in_progress' : 'completed';
       const body = resultBody(step.content) || step.error;
       out.push({ ts, type: 'acp', kind: 'update', sessionId: convId, update: { sessionUpdate: 'tool_call', toolCallId: key, title: c.name, kind: kindOfTool(c.name), status: 'in_progress', rawInput: clipArgs(normalizeAgyToolArgs(c.args), max) } });
@@ -559,16 +568,14 @@ function spawnPromptOf(read, parentId, step) {
   const pp = read && storePaths(parentId);
   if (!pp || !Number.isFinite(step)) return '';
   const pending = [];
-  let off = 0;
+  let off = 0, at = -1;
   for (let k = 0; k < 16; k++) {
     const t = read.lines(pp.transcript, off);
     if (!t || !t.lines.length || t.next <= off) return '';
     for (const line of t.lines) {
       const s = transcriptStepOf(line);
-      if (!s) continue;
-      if (s.type === 'PLANNER_RESPONSE') { pending.push(...s.toolCalls); continue; }
-      if (s.type !== 'GENERIC') continue;
-      const c = pending.shift();
+      if (!s || s.idx <= at) continue;   // (a step that is told twice is one: src/agy-backfill.js reads it so too)
+      at = s.idx; const c = callFor(pending, s); if (s.type !== 'GENERIC') continue;
       if (s.idx === step) return c && c.name === 'invoke_subagent' && typeof c.args.Prompt === 'string' ? c.args.Prompt : '';
       if (s.idx > step) return '';
     }
@@ -583,6 +590,6 @@ module.exports = { startedNoticeOf, noticeSpawnsOf,
   transcriptStepOf, resultBody, deliveredMessageOf, kindOfTool, stepRecords, writesOf, artifactRecordsOf,
   subagentRowOf, messageRowOf, taskOf, answersOf, createdSubagentOf, subagentInfoIds, subPhaseOf, cardOf,
   unlinkedSpawns, snapshotOf, subIdForStep, closePendingRecords, SUB_TERMINATED,
-  conversationRecords, ringStart, spliceCut, historySplice, userTextOf, lastUserInputAt,
+  callFor, spawnPromptOf, conversationRecords, ringStart, spliceCut, historySplice, userTextOf, lastUserInputAt,
   decodeScalar, normalizeAgyToolArgs,
 };
