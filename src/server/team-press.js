@@ -24,7 +24,7 @@ const MANAGE = require('./team-manage.js');
 const TELLS = require('./team-tells.js');
 const CHART = require('./team-chart.js');
 const RIGHTS = require('../team-rights.js');
-const AT_ONCE = require('./team-at-once.js');
+const AT_ONCE = require('./team-at-once.js'), DAY = require('./team-day.js');
 const { sameConversation } = require('../task-membership.js');
 
 const i18nKey = (s) => s;   // extraction marker (scripts/i18n-extract.mjs): the page words a refused start through t()
@@ -61,7 +61,7 @@ const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
 const hears = (caps) => ['cli-inbox', 'rpc-queue'].includes(caps.peerDelivery);
 
 /** WHAT THIS HUB ANSWERS OF A TEAM beside its members and limits, a word a part: the page draws a part where its word is here, for a team that has nothing of it yet looks the same as a hub that does not know it */
-const KNOWS = Object.freeze(['tasks', 'labels', 'values', 'many']);
+const KNOWS = Object.freeze(['tasks', 'labels', 'values', 'many', 'money']);
 
 /**
  * @param {object} o
@@ -175,7 +175,7 @@ function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, 
   async function state(id) {
     if (!teamIn('a team', id).ok) return teamIn('a team', id); const [more, asks, accounts] = await Promise.all([wider(id), beside(id), paidBy()]), h = teamIn('a team', id); if (!h.ok) return h; const { raw, team } = h, here = Array.isArray(raw.sessions) ? raw.sessions : [], byHand = picked(id);
     const S = RIGHTS.standing(team, here), members = here.map((key) => { const m = team.members.find((r) => sameConversation(r.key, key)) || {}, hit = liveOf(key), wide = more.find((x) => x.key === key); return { key, name: (hit && hit.s.name) || nameOf(key) || null, lead: key === team.lead, runs: !!hit, ...(m.for ? { for: m.for } : {}), ...(m.by ? { by: m.by } : {}), ...(m.goneOn ? { goneOn: m.goneOn } : {}), ...(wide ? { more: wide.unknown ? 'unknown' : true } : {}), ...(byHand.includes(key) ? { picked: true } : {}), ...(hit && hit.s.mode === 'terminal' ? { terminal: true } : {}), ...(asks.includes(key) ? { asks: true } : {}), ...(TR.toldOf(raw.led, here, [key]) ? { told: TR.toldOf(raw.led, here, [key]).off ? 'none' : 'some' } : {}), ...(key === team.lead ? {} : { rights: managing.rowsFor(S, key) }) }; });
-    return { ok: true, team: { id, title: raw.title, archived: !!raw.archived, ...(team.making ? { making: true } : {}), knows: KNOWS, lead: team.lead, limits: team.limits, stamp: stampOf(team), folders: team.folders, seen: team.seen.map(({ agent, folder, at }) => ({ agent, folder, at })), taken: TR.takesPlace(raw.led, here, (k) => !!liveOf(k)).length, accounts, members, ...((l) => (l.length ? { line: l } : {}))((AT_ONCE.current() || { lineOf: () => [] }).lineOf(id)) } };
+    return { ok: true, team: { id, title: raw.title, archived: !!raw.archived, ...(team.making ? { making: true } : {}), knows: KNOWS, lead: team.lead, limits: team.limits, stamp: stampOf(team), folders: team.folders, seen: team.seen.map(({ agent, folder, at }) => ({ agent, folder, at })), taken: TR.takesPlace(raw.led, here, (k) => !!liveOf(k)).length, accounts, members, ...((l) => (l.length ? { line: l } : {}))((AT_ONCE.current() || { lineOf: () => [] }).lineOf(id)), ...((D) => { const d = D ? D.shown(id) : null, l = D ? D.lineOf(id) : []; return { ...(d ? { day: d } : {}), ...(l.length ? { nextDay: l } : {}) }; })(DAY.current()) } };
   }
   /** `base`: the stamp of the limits the page read. Nobody who is there goes by it: it holds for what comes next */
   async function limits(id, { limits: next, base } = {}) {

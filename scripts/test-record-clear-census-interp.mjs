@@ -506,6 +506,7 @@ const I_RECV = {
   'src/server/heard-marks.js|e': ['error', 'a piece of a stream that was not noted — the Error\'s CODE, else its class NAME, else «an error», in the journal; never its message'],
   'src/server/holds-kept.js|e': ['error', 'the copy of who is on hold that could not be written — the Error\'s CODE, else its class NAME, else «an error», in the journal; never its message'],
   'src/server/press-road.js|e': ['error', 'a picked mode that could not be put on the conversation\'s record — the Error\'s CODE, else its class NAME, else «an error», in the journal; never its message'],
+  'src/server/team-day.js|e': ['error', 'what a team used today could not be summed — the Error\'s CODE, else its class NAME, else «an error», in the journal; never its message'],
   'src/server/team-at-once.js|e': ['error', 'who of a team waits for room there could not be asked — the Error\'s CODE, else its class NAME, else «an error», in the journal; never its message'],
   'src/server/member-holds.js|e': ['error', 'a team\'s hold whose end could not be written, shown or told — the Error\'s CODE, else its class NAME, else «an error», in the journal; never its message'],
   'src/server/urgent-watch.js|e': ['error', 'row B-8c64: an item that was not filed — the Error\'s CODE, else its class NAME, else «an error», in the journal; never its message'],

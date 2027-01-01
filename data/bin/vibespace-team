@@ -33,8 +33,9 @@ const USAGE = `usage: this conversation's team (the person says who leads it; vi
   vibespace-team move <member>… --to <label> | none [--why "…"]   what they did and used stays under the label it was done in
   vibespace-team set <member> [--for "…"] [--name "…"] [--model …] [--effort …] [--mode …]
   vibespace-team set <member> --model follow | --effort follow | --mode follow   what was picked for it alone is taken back: it has again what its label says, or what it ran in before
-  vibespace-team set --label <label> | --team [--mode …] [--models <model>,…] [--effort …] [--context all | none | <row>,…] [--many <n> | none] [--below yes | no] [--why "…"]
+  vibespace-team set --label <label> | --team [--mode …] [--models <model>,…] [--effort …] [--context all | none | <row>,…] [--day <percent> | none] [--many <n> | none] [--below yes | no] [--why "…"]
         how far whoever stands there may go: what nobody set follows the layer above, the smallest holds, and nobody gives more than they have. The first model is what a new one gets
+        --day: how much all in it may use a day, in percent of a week of all the accounts of this team. Once it is used nothing begins there that the user did not type, until the next day; what runs is finished
         --many: how many of all in it are at work at the same time. At that number a turn that the user did not type waits, and begins in its turn as one of them is done; nobody who works is stopped
         --below: may labels be made below it · follow in place of a value: what you set there is taken back
   vibespace-team set <member> --context all | none | <row>[,<row>]   what it is told automatically of the team's material: all of it, nothing, or these rows
@@ -87,7 +88,7 @@ const VERBS = Object.freeze({
   open: { words: ['name'], need: 1, flags: { for: 'text', label: 'text', say: 'text', 'say-file': 'file', cwd: 'text', agent: 'text', model: 'text', effort: 'text', mode: 'text', account: 'text' } },
   label: { words: ['act', 'label', 'name'], need: 1, flags: { for: 'text', under: 'text', into: 'text', why: 'text' } },
   move: { words: ['members'], need: 1, many: true, flags: { to: 'text', why: 'text' } },
-  set: { words: ['member'], need: 0, flags: { label: 'text', team: 'yes', for: 'text', name: 'text', model: 'text', models: 'text', effort: 'text', mode: 'text', below: 'text', many: 'text', context: 'text', why: 'text' } },
+  set: { words: ['member'], need: 0, flags: { label: 'text', team: 'yes', for: 'text', name: 'text', model: 'text', models: 'text', effort: 'text', mode: 'text', below: 'text', many: 'text', day: 'text', context: 'text', why: 'text' } },
   stop: { words: ['member'], need: 1, flags: { turn: 'yes', force: 'yes' } },
   hold: { words: ['member'], need: 1, flags: { until: 'text', why: 'text' } },
   resume: { words: ['member'], need: 1, flags: {} },
@@ -167,7 +168,7 @@ function showWords(r) {
   out.push('the person allows:', ...list(t.limits).map((l) => `  ${l}`), ...(list(r.sets).length ? [`set for the whole team: ${setsWords(r.sets)}`] : []), '');
   if (r.you && list(r.you.layer).length) out.push(`you go as far as: ${r.you.layer.map((x) => `${SETS[x.k] || x.k} ${x.v} (set at ${x.at})`).join(', ')}`, '');
   for (const m of list(r.members)) {
-    out.push(`${m.role === 'lead' ? '*' : '-'} "${m.name}" (${m.key})${m.you ? ', this conversation' : ''}: ${said(m.role === 'lead' ? 'leads' : null, m.label ? `${m.leadsLabel ? 'leads' : 'under'} "${m.label}"` : null, m.state, m.held ? `ON HOLD ${m.held.until ? `until ${m.held.until.said}` : 'until it is lifted'} (${m.held.why})` : null, m.inLine ? `WAITS to begin: as many of its team are at work as may be at once (${m.inLine === 1 ? 'the next one' : `${m.inLine - 1} before it`})` : null, m.goneOn ? `went on as ${m.goneOn}` : null)}`);
+    out.push(`${m.role === 'lead' ? '*' : '-'} "${m.name}" (${m.key})${m.you ? ', this conversation' : ''}: ${said(m.role === 'lead' ? 'leads' : null, m.label ? `${m.leadsLabel ? 'leads' : 'under'} "${m.label}"` : null, m.state, m.held ? `ON HOLD ${m.held.until ? `until ${m.held.until.said}` : 'until it is lifted'} (${m.held.why})` : null, m.nextDay ? 'WAITS for the next day: what may be used a day is used up' : null, m.inLine ? `WAITS to begin: as many of its team are at work as may be at once (${m.inLine === 1 ? 'the next one' : `${m.inLine - 1} before it`})` : null, m.goneOn ? `went on as ${m.goneOn}` : null)}`);
     if (m.for) out.push(`    for: ${m.for}`);
     if (m.task) out.push(`    ${said(list(m.task.hand).length ? `at task ${m.task.hand.map(taskOne).join(' and ')}` : null, m.task.line && `${m.task.line} more in line`)}`);
     if (m.told) out.push(`    ${toldWords(m.told)}`);
@@ -224,7 +225,7 @@ function tasksWords(t, lead) {
 const wentWith = (r) => [...(list(r.questions).length ? ['closed with it, and nobody answered:', ...r.questions.map((q) => `  ${q.id}, ${q.with === 'lead' ? 'which waited for you' : 'which was before the user'}, since ${String(q.at).slice(0, 16)}Z:\n${[q.text, q.detail].filter(Boolean).join('\n').split('\n').map((l) => `      ${l}`).join('\n')}`)] : []),
   ...(list(r.cards).length ? ['over with its program, and nothing was granted:', ...r.cards.map((c) => `  ${c.id}  ${c.text}`)] : [])].join('\n');
 /** what a layer sets, by the words of its flags */
-const SETS = Object.freeze({ mode: 'mode', models: 'models', effort: 'effort', many: 'at work at once, at most', told: 'told of the material', below: 'labels below it' }), setsWords = (l) => list(l).map(([k, v]) => `${SETS[k] || k} ${v}`).join(', ');
+const SETS = Object.freeze({ mode: 'mode', models: 'models', effort: 'effort', money: 'used a day, at most', many: 'at work at once, at most', told: 'told of the material', below: 'labels below it' }), setsWords = (l) => list(l).map(([k, v]) => `${SETS[k] || k} ${v}`).join(', ');
 /** …and what came of setting it: what holds there now, and who runs in less by it */
 const layerDone = (r) => [`${r.label ? `"${r.label}"` : 'the whole team'}: ${r.said.map((x) => `${SETS[x.k] || x.k} ${x.v === null ? `is not set here any more${x.holds === null ? '' : `, and follows what is above it: ${x.holds}`}` : x.holds !== null && x.holds !== x.v ? `${x.v}; what holds is ${x.holds}, which another word here or above it says` : x.v}`).join('; ')}`,
   ...list(r.moved).map((m) => `  ${quoted(m.name)}: ${said(m.model && `it runs on ${m.model} now`, m.effort !== undefined && `effort ${m.effort || 'as its program begins'}`, m.waits && 'its program did not take all of it: from its next start on')}`)].join('\n');

@@ -5737,6 +5737,7 @@ export default {
   "On hold: its program began a turn by itself, and it was stopped.": "一時停止中：プログラムが自分でターンを始めたので、止めました。",
   "On hold: its program began a turn by itself, and it was stopped. Its request had already gone to the model, so it may be billed.": "一時停止中：プログラムが自分でターンを始めたので、止めました。止める前にリクエストがモデルに送られていたため、課金されることがあります。",
   "As many of its team are at work as may be at the same time: it begins in its turn, as one of them is done, or as you write to it.": "チームで同時に作業できる数に達しています：誰かが終わると順番に始まります。あなたがメッセージを送ればすぐに始まります。",
+  "Its team has used what it may use a day: it begins with the next day, or as you write to it.": "チームが一日に使える分を使い切りました：次の日になると始まります。あなたがメッセージを送ればすぐに始まります。",
   "Put off for now: {names}": "いまは後回し：{names}",
   "Put off until {time}: {name}": "{name} は {time} まで後回し",
   "Put off until its lead lifts it: {name}": "{name} はリーダーが解除するまで後回し",
@@ -19048,6 +19049,7 @@ export default {
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: the pool waits by its own setting («When no account with quota left can take the work»).": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は行われませんでした：プールは自身の設定で待機しています（「残りの枠がある アカウントが作業を引き受けられないとき」）。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: it is on hold in its team, and nothing starts there until that ends.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は行われませんでした：チームで後回しにされていて、それが終わるまでは何も始まりません。",
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: as many of its team are at work as may be at the same time, and it waits for its turn.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は行われませんでした：チームで同時に作業できる数に達していて、順番を待っています。",
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: its team has used what it may use a day, and nothing begins there until the next day.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は行われませんでした：チームが一日に使える分を使い切ったため、次の日まで何も始まりません。",
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: what {target} bills cannot be read yet.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は行われませんでした：{target} の課金状況がまだ読めません。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: the spending ceiling refused it.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は行われませんでした：支出の上限が拒否しました。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: it runs in a terminal window, and no page has it open.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は行われませんでした：ターミナルウィンドウで動作中で、それを開いているページがありません。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)

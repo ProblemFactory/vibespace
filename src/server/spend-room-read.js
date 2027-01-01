@@ -128,6 +128,19 @@ function create({ seams, accounts, programName = (a) => a, clock = () => Date.no
     for (const [i, x] of rows.entries()) { const first = rows.slice(0, i).find((y) => (y.identities || []).some((k) => (x.identities || []).includes(k))); if (first) x.also = first.id; }   // (an account of a pool that somebody runs on by itself too: the same points in two rows)
     return { ok: true, at: now, rows, unpaid };
   }
+  /** is that account paid by use, and not by a subscription's week */
+  const byUse = (id) => { if (/^pv-/.test(id)) return true; const a = accounts().get(id); return !!a && a.type !== 'subscription' && a.type !== 'pooled'; };
+  /** WHAT A FULL WEEK OF ALL THE ACCOUNTS OF A TEAM HOLDS, in list dollars (src/server/team-day.js): of those that its members run on now, each account of a pool, and of those in `used` · `team`: as roomFor has it. An account whose size is not learned yet counts like the smallest that is, as in a pool (PURE weekOf) → { ok, full: null where
+   *  none is learned, accounts: how many, counted: how many of them like the smallest } */
+  roomFor.weekFor = async (team, used = []) => {
+    const E = seams(); if (!E) return { ok: false, code: 'not_ready' }; const scopes = uniq(team.filter((m) => m.s).map((m) => E.poolOf(m.s) || E.usageCacheKeyFor(m.s)).filter((x) => x && !byUse(x)));
+    const seen = await E.ahead(() => uniq([...scopes.flatMap((s) => E.rosterOf(s).map((r) => r.id)), ...used]).filter((id) => !byUse(id)).map((id) => (E.estimator.resolveIdentity(id) || {}).identityKey || `id:${id}`)); if (!seen || !seen.ran) return { ok: false, code: 'not_ready' };
+    const sizes = uniq(seen.value).map((ident) => { let r = null; try { r = ident.startsWith('id:') ? null : E.estimator.ratesFor(ident); } catch { r = null; } return ROOM.sizeOf((r || {}).sevenDay); }), known = sizes.filter((x) => x > 0), least = known.length ? Math.min(...known) : null;
+    return { ok: true, full: least === null ? null : sizes.reduce((n, x) => n + (x > 0 ? x : least), 0), accounts: sizes.length, counted: sizes.length - known.length };
+  };
+  /** …does this conversation run on one that is paid by use */
+  roomFor.paysByUse = (s) => { const E = seams(); if (!E || !s) return false; const scope = E.poolOf(s) || E.usageCacheKeyFor(s); return !!scope && byUse(scope); };
+  roomFor.byUse = byUse;
   /** an account in words for another reader (src/server/team-spent.js); while the engine is not up its id alone */
   roomFor.accountWord = (id) => { const E = seams(); return E ? wordOf(E, id) : { id }; };
   return roomFor;

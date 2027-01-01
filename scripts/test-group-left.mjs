@@ -192,6 +192,7 @@ const BY_THE_LIST = {
   'src/server/team-acts.js': [3, 'whom a team has: its places, the ones it still owes among them, and in whose window the person picked the mode by hand. Who is in a team is on its list, and nobody is by a folder; one opened there and not on it yet is counted beside'],
   'src/server/team-approvals.js': [1, 'by which right whoever leads a team answers for a member: its own place on the list of that team; who is in a team is on its list, and nobody is by a folder'],
   'src/server/why.js': [1, 'where a right comes from: the id of whoever shared it is known, and its team\'s list says of which agent program that conversation is; who is of a team is on its list alone'],
+  'src/server/team-day.js': [3, 'what a team used today, and who of it waits for the next day: who is in a team is on its list, and nobody is by a folder'],
   'src/server/team-at-once.js': [2, 'how many of a team are at work at the same time, and who of it waits: who is in a team is on its list, and nobody is by a folder'],
   'src/server/team-values.js': [2, 'whom a team has, for what its layers let each of them have: who is in a team is on its list, and nobody is by a folder'],
   'src/server/team-labels.js': [1, 'whom a team has, for who stands under which of its labels and who may be put there: who is in a team is on its list, and nobody is by a folder'],

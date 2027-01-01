@@ -42,7 +42,7 @@ vibespace-team open "<name>" --for "<one line>" [--label "<label>" | none] [--sa
 vibespace-team set <member> [--for "…"] [--name "…"] [--model …] [--effort …] [--mode …]
 vibespace-team set <member> --model follow | --effort follow | --mode follow
 vibespace-team set <member> --context all | none | <row>[,<row>…]
-vibespace-team set --label <label> | --team [--mode …] [--models <model>,…] [--effort …] [--context …] [--many <n> | none] [--below yes | no] [--why "…"]
+vibespace-team set --label <label> | --team [--mode …] [--models <model>,…] [--effort …] [--context …] [--day <percent> | none] [--many <n> | none] [--below yes | no] [--why "…"]
 vibespace-team stop <member> [--turn] [--force]
 vibespace-team hold <member> --why "<why>" [--until reset | <time> | resume]
 vibespace-team resume <member>
@@ -472,14 +472,15 @@ The whole team is the top layer, each label stands in the one above it, and a co
 | `--models a,b` | the models that may run there; the first is what a new one gets |
 | `--effort` | the highest effort; a new one begins at `high`, or lower where this says so |
 | `--context` | the most that is told automatically of the team's material: `all`, `none`, or rows |
+| `--day 5` | all in it together may use at most 5% a day of what a week of all the accounts of this team holds; `none`: no limit |
 | `--many 3` | at most three of all in it are at work at the same time; `none`: no limit |
 | `--below no` | no label is made below it |
 
 - **What nobody set follows the layer above, and the smallest holds.** The user's own word at a label takes the place of all that
   comes from above it; the limits of the user for the team and the mode of its lead hold over all of it.
 - **Nobody gives more than they have** (`beyond`: the words say what there is, and from where). Whoever leads a label may make its mode,
-  models, effort and material smaller for all in it, and put them back up to what was given. Whether labels are made below it, and
-  how many are at work in it, is the word of whoever leads above that label.
+  models, effort and material smaller for all in it, and put them back up to what was given. Whether labels are made below it,
+  how many are at work in it, and how much it may use a day, is the word of whoever leads above that label.
 - **It is said from a place.** It stands when another one leads there, and goes when the label stands below that place no more.
 - **Whoever runs is put under it at once** where its program takes that, without a turn; else from its next start on. When you take a
   value back (`--effort follow`), or make it larger, each has again what it ran in before. So is what you picked for one member:
@@ -497,8 +498,13 @@ turn. `show` says who waits, and how many before it. So:
 - One that waits for the user's yes or for an answer is not at work, and takes nobody's room.
 - `--many 0`: nobody there begins by itself until that is changed.
 
+**What may be used a day** (`--day`) counts all that was done in that layer and below it since the user's midnight, by the label that a turn
+was begun under. Once it is used, nothing begins there that the user did not type until the next day; what runs is finished, so a day may
+end a little over it. What was written to one that waits is kept, and goes in with the next day by itself. What is paid by use is not in it.
+While VibeSpace has not learned how much a week of these accounts holds, nobody can say a percent and nothing is held.
+
 `show` has what is set at each layer, and how far you may go yourself. Who set it, and by which right: `vibespace-why team:effort`
-(or `team:mode`, `team:models`, `team:told`, `team:many`, `team:below`).
+(or `team:mode`, `team:models`, `team:told`, `team:many`, `team:money`, `team:below`).
 
 Refusals: `beyond`, `nothing_set` (nothing of yours stands there), `set_already`, `none_below`.
 

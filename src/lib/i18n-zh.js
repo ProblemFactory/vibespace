@@ -5738,6 +5738,7 @@ export default {
   "On hold: its program began a turn by itself, and it was stopped.": "暂停着：它的程序自己开了一轮，已经停住。",
   "On hold: its program began a turn by itself, and it was stopped. Its request had already gone to the model, so it may be billed.": "暂停着：它的程序自己开了一轮，已经停住。停住之前请求已经发给模型，可能会计费。",
   "As many of its team are at work as may be at the same time: it begins in its turn, as one of them is done, or as you write to it.": "它的小组里同时在忙的已经到了上限：有一个做完就轮到它，你给它发消息也会马上开始。",
+  "Its team has used what it may use a day: it begins with the next day, or as you write to it.": "它的小组今天能用的已经用完：到明天它就开始，你给它发消息也会马上开始。",
   "Put off for now: {names}": "先放下的：{names}",
   "Put off until {time}: {name}": "{name} 放到 {time} 再继续",
   "Put off until its lead lifts it: {name}": "{name} 先放下，等组长恢复",
@@ -19049,6 +19050,7 @@ export default {
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: the pool waits by its own setting («When no account with quota left can take the work»).": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：这个池按它自己的设置等待（「当没有剩余额度的账号能接手工作时」）。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: it is on hold in its team, and nothing starts there until that ends.": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：它在小组里被放下了，结束之前那里什么都不会开始。",
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: as many of its team are at work as may be at the same time, and it waits for its turn.": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：它的小组里同时在忙的已经到了上限，它在排队。",
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: its team has used what it may use a day, and nothing begins there until the next day.": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：它的小组今天能用的已经用完，到明天之前那里什么都不会自己开始。",
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: what {target} bills cannot be read yet.": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：还读不到 {target} 的计费情况。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: the spending ceiling refused it.": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：花费上限拒绝了它。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: it runs in a terminal window, and no page has it open.": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：它运行在终端窗口里，没有页面打开着它。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
