@@ -2354,10 +2354,11 @@ function holdTakesOut(row) {
   if (row.id) emitTaskEvent('queue_op_result', { op: 'remove', id: row.id, ok: true, msg_id: row.msgId, reason: 'hold' });
   row.removed = true; rowLeaves(row); row.out.open();
 }
-/** a turn begins while it stands. Ours: a press, or what the hub let through. A row's: the person's, from before, which ends the hold, or one that came by a press since. Nobody's: the goal's, whose pause came too late or was undone, or one nobody can name */
+/** a turn begins while it stands. Ours: a press, or what the hub let through. A row's: the person's, from before, which ends the hold, or one that came by a press since. A command's that is out (`commandOut`): the person's press for a review, which ends no hold. Nobody's: the goal's, whose pause came too late or was undone, or one nobody can name */
 function holdMeets(id) {
   if (activeTurnOwned || nudgeTurnActive) return;
   if (rowsSeen) { if (rowsSeen === 'person') personWrites(); return; }
+  const asked = [...commandOut.values()].find((c) => !c.met && Date.now() < c.until); if (asked) { asked.met = true; return; }   // a review that the person pressed for, or a command typed before the hold: it runs as a turn of the program's own, and that one turn goes
   const by = meta.goal || HOLD.goal() ? 'goal' : 'other';
   if (holdCutsInVain >= HOLD_CUTS) { HOLD.runsOn({ refused: true }); return; }
   holdCutsInVain++;
