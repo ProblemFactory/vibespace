@@ -597,6 +597,9 @@ console.log('§B-ff04 the group window — mention chips by id, names not ids, p
   ok(JSON.stringify(V.pickedSpans(t1, [{ id: Cm, name: 'beta' }])) === JSON.stringify([{ id: Cm, start: 0, end: 5 }]), '① the @-picker\'s choice travels as a place BY ID — the id picked, not the name re-read');
   const t2 = 'edited: @betaz then @beta';
   ok(JSON.stringify(V.pickedSpans(t2, [{ id: Bm, name: 'beta' }])) === JSON.stringify([{ id: Bm, start: 20, end: 25 }]) && V.pickedSpans('all gone', [{ id: Bm, name: 'beta' }]).length === 0, '…a pick claims the @name that still ends at a word ("@betaz" is not it); a deleted pick claims nothing');
+  // two members of one name: the first was picked and wiped out, then the second was
+  { let kept = [{ id: Bm, name: 'beta' }]; for (const now of ['@beta ', '', '@be']) kept = V.picksStanding(now, kept); const after = V.pickedSpans('@beta hi', [...kept, { id: Cm, name: 'beta' }]), never = V.pickedSpans('@beta hi', [{ id: Bm, name: 'beta' }, { id: Cm, name: 'beta' }]);
+    ok(JSON.stringify(after) === JSON.stringify([{ id: Cm, start: 0, end: 5 }]) && verdictOf(/const preview = \(\) => \{\s*picks = picksStanding\(ta\.value, picks\);/.test(read('src/lib/channel-window.js'))), '…and one that was wiped out is over, as the words are typed: the other of the same name is the one that is called', after); ok(never[0].id === Bm, 'RED (it is kept): the message calls the one that was taken back', never); }
   const bad = V.atProblem(grp, '@delta look');
   ok(gateOf(bad) && bad.code === 'unknown-mention' && bad.token === 'delta' && V.atProblem(grp, '@beta look') === null, '① the composer says the refusal FIRST — the server\'s own scanAts + atRefusal ("@delta" is not a member)', JSON.stringify(bad));
   ok(V.wakePreview(grp, '@beta hi', { picked: [{ id: Cm, start: 0, end: 5 }] }).map((x) => x.member).join() === Cm, '…and the wake preview counts the PICKED id');

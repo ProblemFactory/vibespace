@@ -92,7 +92,7 @@ import { showReauthAccountDialog, accountEnableDoor } from './channel-account-di
 import * as chanCaps from '../channel-caps.js';
 // g3 (design §22): the composer's mode by conversation kind, the @-autocomplete,
 // the wake preview, and the group dialogs + words.
-import { composerMode, isGroupConv, mentionQuery, mentionCandidates, insertMention, wakePreview, holdsPreview, pickedSpans, atProblem, groupBodyRuns, memberName, learnNames, deliveryOf, awaitState, takenBackJoin, OWNER, GROUP_ADAPTER_ID } from './channel-groups-view.js';
+import { composerMode, isGroupConv, mentionQuery, mentionCandidates, insertMention, wakePreview, holdsPreview, pickedSpans, picksStanding, atProblem, groupBodyRuns, memberName, learnNames, deliveryOf, awaitState, takenBackJoin, OWNER, GROUP_ADAPTER_ID } from './channel-groups-view.js';
 import { showGroupDetail, showGroupMembersDialog, renameGroup, archiveGroup } from './channel-group-dialogs.js';
 import { groupErrorText, wakeEchoText, deliveryLineText, awaitLineText, holdsText } from './channel-words.js';
 import { asksByItself } from './late-focus.js';   // row B-0577: whose a window is
@@ -2378,6 +2378,7 @@ export function openGroupWindow(app, winInfo, groupId, { bar, list, foot }, room
     const spansOf = (s) => pickedSpans(s, picks);
     // the preview: who THIS text would wake — said before the click (and an @ the server would refuse, first)
     const preview = () => {
+      picks = picksStanding(ta.value, picks);
       const bad = atProblem(group, ta.value, { picked: spansOf(ta.value) });
       if (bad) { note.classList.add('chan-warn'); note.textContent = groupErrorText(bad); return; }
       const w = wakePreview(group, ta.value, { picked: spansOf(ta.value) });

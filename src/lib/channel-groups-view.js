@@ -349,7 +349,10 @@ function calledBy(group, text, { picked = [] } = {}) {
  * first still-unclaimed `@<name>` of `text` that ends at a word end. A pick whose words were deleted claims nothing.
  * Returns `[{id, start, end}]` — what the post carries; the server checks each sits on an `@` and names a member.
  */
-export function pickedSpans(text, picks) {
+export const pickedSpans = (text, picks) => claimsOf(text, picks).map(({ pick, start, end }) => ({ id: pick.id, start, end }));
+/** …and the picks whose words still stand: one that was wiped out is over, else it claims the next name that is spelled alike (two members may have one name) */
+export const picksStanding = (text, picks) => claimsOf(text, picks).map((c) => c.pick);
+function claimsOf(text, picks) {
   const s = String(text || '');
   const claimed = [];
   const out = [];
@@ -360,7 +363,7 @@ export function pickedSpans(text, picks) {
     while (i >= 0 && (claimed.some(([a, b]) => i < b && i + needle.length > a) || /[A-Za-z0-9_]/.test(s[i + needle.length] || ''))) i = s.indexOf(needle, i + 1);
     if (i < 0) continue;
     claimed.push([i, i + needle.length]);
-    out.push({ id: p.id, start: i, end: i + needle.length });
+    out.push({ pick: p, start: i, end: i + needle.length });
   }
   return out;
 }
