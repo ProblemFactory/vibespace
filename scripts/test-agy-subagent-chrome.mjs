@@ -342,9 +342,9 @@ try {
   const CARDS8 = path.join(wt, 'src/agy-cards.js'), csrc = fs.readFileSync(CARDS8, 'utf8'), DOOR8 = "const { snapshotsOf } = require('./agy-store-fs');\n";
   check('the reader of the store is where the ten seconds go in', csrc.split(DOOR8).length === 2);
   fs.writeFileSync(CARDS8, csrc.replace(DOOR8, "const { snapshotsOf: read } = require('./agy-store-fs');\nconst snapshotsOf = (x) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10000); return read(x); };\n"));
-  const anew = async () => {   // the hub forgets every card it has read
+  const anew = async (meanwhile = () => { }) => {   // the hub forgets every card it has read
     try { srv.kill('SIGKILL'); } catch {}
-    await sleep(500); startServer(); await waitServer();
+    await sleep(500); meanwhile(); startServer(); await waitServer();
     await cdp('Page.reload', { ignoreCache: true }); await waitApp(); await sleep(500);
     try { liveWs.close(); } catch {}
     await openWs();
@@ -364,7 +364,12 @@ try {
   await anew();
   await comesLate('the live chat', VIEW(sid7), () => attach(sid7, 'agy 1.5.25 old'), 'live');
   try { liveWs.send(JSON.stringify({ type: 'kill', sessionId: sid7 })); } catch {}
-  await sleep(1500); await anew();
+  await sleep(1500);
+  // agy holds a conversation by its database, and that turn is the only one of its transcript: the chat of K6, which told the same steps first, is none of it here (agy gives no step twice)
+  fs.mkdirSync(path.join(store, 'conversations'), { recursive: true }); { const db = new (require('node:sqlite').DatabaseSync)(path.join(store, 'conversations', `${P0}.db`)); db.exec('CREATE TABLE trajectory_meta (trajectory_id text)'); db.close(); }
+  const KEPT = path.join(wt, 'data/own-lines'), runs = () => fs.readdirSync(KEPT).flatMap((d) => fs.readdirSync(path.join(KEPT, d)).map((f) => path.join(KEPT, d, f))).filter((f) => f.endsWith('.jsonl') && fs.readFileSync(f, 'utf8').includes(P0)), told = (f) => fs.readFileSync(f, 'utf8').split('\n').filter((l) => l.includes('Antigravity started 1 subagent')).length; let ofK6 = [];
+  await anew(() => { ofK6 = runs().filter((f) => !told(f)); for (const f of ofK6) fs.rmSync(f); });
+  check('of the two chats that told that turn the older wrapper\'s alone is kept, its line twice a start', ofK6.length === 1 && runs().length === 1 && told(runs()[0]) === 4, { ofK6, left: runs().map(told) });
   { // row B-333c: a View History is drawn from the record that VibeSpace keeps of the conversation, and that has the cards: nobody waits for the store, and no row says that it does
     const L = `(${OF(true)})?._messageList`, t0 = Date.now(); await evalJs(`app.viewSession(${JSON.stringify(P0)}, ${JSON.stringify(CWD)}, 'agy 1.5.25 old', { backend: 'antigravity', backendSessionId: ${JSON.stringify(P0)} }); true`);
     const there = verdictOf(await waitFor(`[${JSON.stringify(S1)}, ${JSON.stringify(S2)}].every((id) => (${L})?.querySelectorAll('.chat-sub-card[data-sub-id="' + id + '"]').length === 1)`, 9000)), ms = Date.now() - t0;

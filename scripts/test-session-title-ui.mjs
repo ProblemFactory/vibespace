@@ -17,7 +17,7 @@
 //      titled, killed and its meta deleted ⇒ its discovered row reads the transcript title, never its first message
 //   b  a user rename (a real double-click on the row's name → the rename dialog, typed) wins on the row, the window and
 //      the taskbar; a SECOND title record afterwards reaches the live row and still loses; a reload keeps the rename
-//   e  NEGATIVE CONTROL — a patched copy of src/session-name.js with the cliTitle rung removed, bundled in place of
+//   e  NEGATIVE CONTROL — a patched copy of src/session-name.js with the cliTitle rung removed, and a row's name by it, bundled in place of
 //      the real module: the killed session's row falls to its first message (c's transcript check is red) and a fresh
 //      session's title record reaches its live row while the row keeps its first-message name (a's check is red)
 // SKIPs with evidence without chrome / dtach. Free ports, scratch dirs only; no real vendor CLI is ever run.
@@ -324,11 +324,12 @@ while :; do for f in "${EMIT}/$SID".*.json; do [ -f "$f" ] || continue; cat "$f"
   {
     const src = fs.readFileSync(path.join(repo, 'src/session-name.js'), 'utf8');
     const rung = "return s.cliTitle || '';";
-    if (!ok(verdictOf(src.includes(rung)), 'the ladder\'s cliTitle rung is where the control cuts')) return;
+    const row = "const namedRow = (s) => (s && s.cliTitle && s.name !== s.cliTitle ? { ...s, firstWords: s.name || '', name: s.cliTitle } : s);";   // …and the row of the list, which is called by it too (its `name`)
+    if (!ok(verdictOf(src.includes(rung) && src.includes(row)), 'the two places where a title becomes a name are where the control cuts')) return;
     // the page bundle takes an ESM rendering of the copy (a CJS copy carries mutant-copy's createRequire prologue — node only)
     const cjsTail = 'module.exports = { nobodysName, namedRow, wasGiven, handedName, goesOnGiven, sessionDisplayName, sessionGivenName, calledOf, nameOfConv };';
     if (!ok(verdictOf(src.includes(cjsTail)), 'the module ends in the export line the ESM rendering swaps')) return;
-    const mut = MUT.write(path.join(repo, 'src/session-name.js'), editAnchor(editAnchor(editAnchor(src, "'use strict';", '', "src/session-name.js"), rung, "return ''; // NEGATIVE CONTROL: no CLI-title rung", "src/session-name.js"), cjsTail, 'export { nobodysName, namedRow, wasGiven, handedName, goesOnGiven, sessionDisplayName, sessionGivenName, calledOf, nameOfConv };', "src/session-name.js"), 'no-cli-title', { esm: true });
+    const mut = MUT.write(path.join(repo, 'src/session-name.js'), editAnchor(editAnchor(editAnchor(editAnchor(src, "'use strict';", '', "src/session-name.js"), rung, "return ''; // NEGATIVE CONTROL: no CLI-title rung", "src/session-name.js"), row, 'const namedRow = (s) => s; // NEGATIVE CONTROL: nor is a row called by it', "src/session-name.js"), cjsTail, 'export { nobodysName, namedRow, wasGiven, handedName, goesOnGiven, sessionDisplayName, sessionGivenName, calledOf, nameOfConv };', "src/session-name.js"), 'no-cli-title', { esm: true });
     await bundle(mut);
     const K = await create('k', 'claude', path.join(ROOT, 'control'));
     if (!ok(gateOf(K.sid) && verdictOf(K.cli), 'a control session was created on the fake claude')) return;
