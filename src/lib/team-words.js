@@ -50,10 +50,12 @@ const NO = {
   not_shared: () => t('That lets many chats in at once. It is changed where you gave it.'),
   list_full: () => t('This team keeps as many things from its members as its record can hold. Let one of them have something again first.'),
   vault_locked: () => t('The vault is locked. Unlock it first.'),
-  text_too_long: (r) => t('That is longer than there is room for: at most {n} characters. Nothing was changed.', { n: r.most || '' }),
+  text_too_long: (r) => (r.most ? t('That is longer than there is room for: at most {n} characters. Nothing was changed.', { n: r.most }) : t('That is too long for one task. Put it into a file and name the file here.')),   // (a task's book says no number: what is longer belongs into a file)
   not_written: () => t('It could not be saved, so nothing was changed. Try again.'),
   TASK_GROUPS_UNREAD: () => t('Task Groups cannot be read right now — nothing was recorded. For you says why and what to do.'),
   // its tasks (src/team-task-book.js, src/server/team-tasks.js): what the person's own presses can meet
+  no_label: () => t('That label is not there any more'), label_missing: () => t('Say which label'), name_missing: () => t('Give it a name first'), name_taken: () => t('There is a label of that name already'), name_too_long: () => t('That name is too long'),
+  circle: () => t('A label cannot stand below itself, or below one that stands in it'), not_empty: () => t('Something is under that label still'), not_away: () => t('That label is there already'), leads_one: () => t('It is in charge of another label already, and one is in charge of one label'), stands_there: () => t('It stands there already'),
   no_task: () => t('That task is not there any more'),
   task_over: () => t('That task has ended already'),
   has_it: () => t('That one has this task already'),
@@ -63,7 +65,6 @@ const NO = {
   not_later: () => t('This task is not put off any more'),
   too_many: () => t('This team has too many open tasks. Accept some, or end some, first.'),
   text_missing: () => t('Say it in words first'),
-  text_too_long: () => t('That is too long for one task. Put it into a file and name the file here.'),
   team_put_away: () => t('This team is archived: bring it back first'),
   not_ready: () => t('VibeSpace is still starting. Try again in a moment.'),
   teams_not_open: () => t('Nobody makes a team in this version: nothing was made'),

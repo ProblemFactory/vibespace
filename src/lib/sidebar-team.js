@@ -3,6 +3,7 @@
 // Folded or not is one state of the team, for all its places.
 // The cards are the list's own cards: what a conversation shows and does there, it shows and does here. A member that waits for the person is said on the lead's card while the team is folded. A turn that begins or a question
 // that is left redraws no list: what the lead's card says of its members is written anew by itself (_teamsNow).
+// WHERE ITS MEMBERS STAND UNDER LABELS (the owner, 2026-12-31 19:27 PT: the list stays as it is) those of one label stand together, and its name is a thin line over them that folds them; whoever is in charge of it has the word for that at the beginning of the line that says what it is here for (three of three readers missed it). Nothing else of a label is here. A team without labels is drawn as ever.
 // A PRESS ON SUCH A CARD IS ANY CARD'S PRESS, and by the one rule it leads into the team's window, with that one's talk open (./team-talk.js seatFor). How much is new there stands on the lead's card.
 import { t as tr, tc } from './i18n.js';
 import { showConfirmDialog, showToast } from './utils.js';
@@ -13,8 +14,10 @@ import { heldOf } from '../team-record.js';
 import { blocksOf, calledOf, isMaking, isTeam, turnOf } from './team-model.js';
 import { busy, convNow, doesOf, notReached, waits } from './conv-now.js';
 import { newsOf, oneTalk, roomsOf } from './team-rooms.js';
+import { labelsOf, ledBy, lidOf } from './team-labels-model.js';
+import { UI_ICONS } from './icons.js';
 
-const foldKey = (id) => 'team:' + id;
+const foldKey = (id) => 'team:' + id, labelKey = (team, lid) => `team-label:${team}:${lid || ''}`;
 /** the group in whose block a team's stands: a team may stand in several */
 const placeOf = (el) => el.closest('.folder-group')?._collapseKey || '';
 /** a row by the name the list highlights it by (sidebar.js highlightSession) */
@@ -91,7 +94,19 @@ export function installSidebarTeam(Sidebar) {
   proto._liveById = function () { return new Map((this._webuiSessions || []).map((s) => [s.id, s])); };
   proto._memberDoes = function (s) { return this._nowOf(s).does; };
   /** the order of a team's members is the team's own: who came first stands first, whatever one of them does now, so that no row moves under the hand (in place) */
-  proto._teamSort = function (rows, team = null) { const at = new Map(((team && team.led.members) || []).map((m, i) => [m.key, i])), of = (s) => at.get(this._memberKey(s)) ?? 1e6; return team ? rows.sort((a, b) => of(a) - of(b)) : rows; };
+  proto._teamSort = function (rows, team = null) { const at = new Map(((team && team.led.members) || []).map((m, i) => [m.key, i])), labels = team ? this._teamLabels(team) : [], under = new Map(labels.map((l, i) => [l.id, i])), of = new Map(team ? rows.map((s) => { const k = this._memberKey(s); return [s, (at.get(k) ?? 1e6) + (labels.length ? 1e7 * (under.get(lidOf(team.led, k)) ?? labels.length) : 0)]; }) : []); return team ? rows.sort((a, b) => of.get(a) - of.get(b)) : rows; };
+  /** the labels of a team, in the order of its own page: each behind the one it stands below (./team-labels-model.js) */
+  proto._teamLabels = (team) => ((team.led.labels || []).some((l) => !l.away) ? labelsOf(team.led, []).labels : []);
+  /** THE THIN LINE over those of one label: its sign and its name, and a press folds them; folded it says in words who is behind it. `l` null: whoever has none; `cards`: theirs */
+  proto._teamLabelLine = function (team, l, cards) {
+    const key = labelKey(team.id, l && l.id), b = button('team-label', '', () => { if (this._collapsedFolders.has(key)) this._collapsedFolders.delete(key); else this._collapsedFolders.add(key); this._keepFolds(); b.closest('.team-block')?._teamNow?.(); }), name = document.createElement('span'), says = document.createElement('span'), arrow = document.createElement('span'), sign = document.createElement('span');
+    arrow.className = 'team-label-v'; arrow.innerHTML = UI_ICONS.chevronDown; sign.className = 'team-label-i'; if (l) sign.innerHTML = UI_ICONS.tag; says.className = 'team-label-n'; name.textContent = l ? l.name : tc('team', 'Without a label'); b.append(arrow, sign, name, says); sign.hidden = !l;
+    /** who of them is shown: all, none where it is folded, or (`only`) those at work alone, folded or not */
+    b._labelNow = (only) => {
+      const shut = !only && this._collapsedFolders.has(key), at = cards.filter((c) => c._row && busy(this._nowOf(c._row).does)), words = shut ? [cards.length === 1 ? tc('team', '{n} member', { n: 1 }) : tc('team', '{n} members', { n: cards.length }), at.length ? tc('team', '{n} at work', { n: at.length }) : ''].filter(Boolean).join(tc('team', ', ')) : '';
+      for (const c of cards) { const off = only ? !at.includes(c) : shut; if (c.hidden !== off) c.hidden = off; } b.hidden = !!only && !at.length; b.setAttribute('aria-expanded', String(!shut)); if (says.textContent !== words) says.textContent = words;
+    }; return b;
+  };
   /** what one of a team is called there (./team-model.js calledOf). `s`: its row on this list, or null; `name`: what somebody else calls it → '' for a lead of whom nothing is known: its card says the ordinary thing */
   proto._teamCalls = function (team, s, key = this._memberKey(s), name = '') {
     const talk = (this._teamTalks() || {}).groups, said = (Array.isArray(talk) ? talk : []).find((g) => g.team === team.id), id = key.slice(key.indexOf(':') + 1);
@@ -123,9 +138,9 @@ export function installSidebarTeam(Sidebar) {
       const words = [n.n ? tr('Members: {n}', { n: n.n }) : tr('No members yet'), ...(hidden.length ? [tr('hidden by the filter: {n}', { n: hidden.length })] : [])].join(' · '); if (fold.textContent !== words) fold.textContent = words;
       mark('team-busy', n.busy || on ? tc('team', '{n} at work', { n: n.busy }) : '', on ? tr('Show all of them') : tr('Show those alone'), toBusy); marks['team-busy']?.setAttribute('aria-pressed', String(on));
       mark('badge-team-waits', !who.length ? '' : who.length === 1 ? tr('{name} waits for you', { name: this._teamCalls(team, who[0]) }) : tr('{n} wait for you', { n: who.length }), who.slice(0, 8).map(saysOf).join(' · '), toWaits); mark('badge-team-news', told ? String(told) : '', tr('New lines in the team’s talk: {n}', { n: told }), toNews);
-      for (const c of el.querySelectorAll('.team-kids > .session-item-card')) { const off = on && !!c._row && !busy(this._nowOf(c._row).does); if (c.hidden !== off) c.hidden = off; }
+      const tags = [...el.querySelectorAll('.team-kids > .team-label')]; if (tags.length) for (const b of tags) b._labelNow?.(on); else for (const c of el.querySelectorAll('.team-kids > .session-item-card')) { const off = on && !!c._row && !busy(this._nowOf(c._row).does); if (c.hidden !== off) c.hidden = off; }
       // …and below them how many are not shown, which is the way back
-      const box = el.querySelector('.team-kids'), rest = box ? box.querySelectorAll(':scope > .session-item-card[hidden]').length : 0; let back = box && box.querySelector(':scope > .team-rest'); if (!rest) back?.remove(); else { if (!back) box.appendChild(back = button('team-go team-rest', '', toBusy)); const say = tc('team', 'Show the other {n}', { n: rest }); if (back.textContent !== say) back.textContent = say; }
+      const box = el.querySelector('.team-kids'), rest = box && on ? box.querySelectorAll(':scope > .session-item-card[hidden]').length : 0; let back = box && box.querySelector(':scope > .team-rest'); if (!rest) back?.remove(); else { if (!back) box.appendChild(back = button('team-go team-rest', '', toBusy)); const say = tc('team', 'Show the other {n}', { n: rest }); if (back.textContent !== say) back.textContent = say; }
     };
     fold.setAttribute('aria-expanded', String(open)); row.append(fold, button('team-go', tc('team', 'Chart'), () => this.app.openTeam?.(team.id, { tab: 'chart' }))); lines?.appendChild(row); el._teamNow();
     row.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); this._showTaskContextMenu(e.clientX, e.clientY, team.id); });
@@ -138,10 +153,11 @@ export function installSidebarTeam(Sidebar) {
   proto._teamsNow = function () { for (const el of this.listEl?.querySelectorAll('.team-block') || []) el._teamNow?.(); this._needsMoved(); };
   /** …its members below the lead's card, each with what it is here for */
   proto._teamMembers = function ({ team, members, lead, hidden = [] }) {
-    const box = div('team-kids'), said = team.led.members || [];
+    const box = div('team-kids'), said = team.led.members || [], labels = this._teamLabels(team), under = new Map();
     for (const s of members) {
-      const m = said.find((x) => sameConversation(x.key, this._memberKey(s))), words = m && m.for, called = this._teamCalls(team, s);
-      try { const card = this._buildSessionCard(s, { showCwd: !words, group: team.id, called }), what = words && words !== called ? words : '', sub = div('session-card-sub team-for', what); if (what) sub.dataset.tip = what; sub.hidden = !what; card.querySelector('.session-card-lines')?.appendChild(sub); box.appendChild(card); }
+      const key = this._memberKey(s), m = said.find((x) => sameConversation(x.key, key)), words = m && m.for, called = this._teamCalls(team, s), leads = labels.length && ledBy(team.led, key) ? tc('team', 'In charge') : '';
+      try { const card = this._buildSessionCard(s, { showCwd: !words, group: team.id, called }), what = [leads, words && words !== called ? words : ''].filter(Boolean).join(' · '), sub = div('session-card-sub team-for', what); if (what) sub.dataset.tip = what; sub.hidden = !what; sub.classList.toggle('leads', !!leads); card.querySelector('.session-card-lines')?.appendChild(sub);
+        if (labels.length) { const l = labels.find((x) => x.id === lidOf(team.led, key)) || null; if (!under.has(l)) { const cards = []; under.set(l, cards); box.appendChild(this._teamLabelLine(team, l, cards)); } under.get(l).push(card); } box.appendChild(card); }
       catch (e) { try { track('error', 'sidebar-team-card', String((e && e.name) || 'an error')); } catch { /* one card, not the list */ } }
     }
     if (!members.length) box.appendChild(div('empty-hint', hidden.length ? tr('Its members are hidden by the filter above this list.') : lead ? tr('Say the first word to the lead and it sets to work.') : tr('No members yet')));

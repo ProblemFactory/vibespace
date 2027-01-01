@@ -14,6 +14,8 @@ export const tip = (words) => ` data-tip="${escHtml(words)}" aria-label="${escHt
 export const row = (name, value) => `<li class="tl-v"><span>${escHtml(name)}</span><span class="tl-vv">${value}</span></li>`;
 /** …whose press tells more of it, with the arrow of every way on. `on`: it stands open below */
 export const onward = (act, name, html, on = null) => row(name, `<button type="button" class="tl-val tl-on" data-act="${act}"${on === null ? '' : ` aria-expanded="${on}"`}>${html}${on ? UI_ICONS.chevronDown : UI_ICONS.chevronRight}</button>`);
+/** …whose press changes it, with the arrow of a list that opens: with the one of a way on two of three who looked once took «In charge» for the way to that conversation */
+export const picks = (act, name, html) => row(name, `<button type="button" class="tl-val tl-on" data-act="${act}" aria-haspopup="dialog">${html}${UI_ICONS.chevronDown}</button>`);
 export const table = (rows) => (rows.length ? `<ul class="tl-vs">${rows.join('')}</ul>` : '');
 /** THE WHOLE LINE IS ITS PRESS: what was pressed in it, `sel`, or the one press at its end where the hand fell on its words or between them (three of three readers pressed the words, and nothing came) → the button | null */
 export const pressOn = (e, sel) => { const b = e.target.closest(sel), line = e.target.closest('.tl-v'); return (b && (!line || line.contains(b)) ? b : line && line.querySelector(':scope > .tl-vv > .tl-val')) || b; };

@@ -6,7 +6,7 @@ import { showConfirmDialog, showToast } from './utils.js';
 import { t } from './i18n.js';
 import { runCommand } from './contributions.js';
 
-const STOP_MS = 30e3, LOOK_MS = 250;
+const STOP_MS = 30e3, LOOK_MS = 250, ASK_MS = 1000;   // (the page's own list is looked at as often as it may move; the hub, where no list has that one, once a second)
 /** does its program run, whatever it does there (`s`: its row in the list, null: no list has it) */
 export const isOn = (s) => !!s && s.status !== 'stopped';
 /** …of a member: the hub's answer and the list have to say so both, for the list hears of an end a moment later, and one that was stopped just now was asked about as if it worked */
@@ -18,11 +18,12 @@ export const hasEnded = async (row, asks) => (row ? !isOn(row) : (await asks()) 
 /**
  * `m`: the member (./team-cast.js); `x`: the context of its card (session-card.js rowContext); `is`: what its end would cut short (`cutsShort`); `lost`: what goes with it, in words; `rowNow()`: its row as the list has it now; `hubRuns()`: does the hub say that it runs (`hasEnded`) → true: it is put away · false: it is not (no was said, or it did not stop)
  */
-export async function archiveMember({ app, m, x, is, lost = [], rowNow, hubRuns = async () => null, run = runCommand, ask = showConfirmDialog, stopMs = STOP_MS }) {
+export async function archiveMember({ app, m, x, is, lost = [], rowNow, hubRuns = async () => null, run = runCommand, ask = showConfirmDialog, stopMs = STOP_MS, askMs = ASK_MS }) {
   const sidebar = app.sidebar, on = runsNow(m), q = { title: t('Archive {name}?', { name: m.name }), message: [...(is === 'rest' ? [] : [is === 'unseen' ? t('Whether it is at work cannot be seen here. It stops first. You can bring it back any time, and it goes on then.') : t('It is at work and stops first. You can bring it back any time, and it goes on then.'), t('What it runs in the background ends too.')]), ...lost], confirmText: t('Archive'), danger: false }, still = () => { showToast(t('{name} did not stop, so it was not archived. Try again, or stop it first.', { name: m.name }), { type: 'error' }); return false; };
   if (on) {
     const sent = await run('session.terminate', { ...x, endSays: q, asks: is !== 'rest' || lost.length > 0 }); if (sent === null) return still(); if (!sent) return false;
-    for (const till = Date.now() + stopMs; !(await hasEnded(rowNow(), hubRuns)); await new Promise((r) => setTimeout(r, LOOK_MS))) if (Date.now() > till) return still();
+    let asked = -Infinity, said = null; const once = async () => { if (Date.now() - asked >= askMs) { asked = Date.now(); said = await hubRuns(); } return said; };
+    for (const till = Date.now() + stopMs; !(await hasEnded(rowNow(), once)); await new Promise((r) => setTimeout(r, LOOK_MS))) if (Date.now() > till) return still();
   } else if (lost.length && !(await ask(q))) return false;
   const now = rowNow() || m.s || m.key; if (!sidebar.isArchived(now)) sidebar._toggleArchive(now); return true;   // (it was asked already, and another page may have put it away meanwhile)
 }

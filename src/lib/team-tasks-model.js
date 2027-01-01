@@ -37,13 +37,13 @@ export function handOf(d, key) {
 
 /**
  * THE LIFE OF A TASK, EVENT BY EVENT → [{ did, at, to: till when it stayed so (null: it does still), who, from, word, till }]. `spans`: the hub's, the oldest first.
- *   did: 'made' · 'given' · 'begun' · 'on' (it went on) · 'joined' · 'off' · 'back' · 'handed' · 'left' · 'later' · 'free' (nobody has it any more) · 'taken' · 'dropped'
+ *   did: 'made' · 'given' · 'begun' · 'on' (it went on) · 'joined' · 'off' · 'back' · 'handed' · 'left' · 'came' (whoever had it is back from the archive, and has it again) · 'later' · 'free' (nobody has it any more) · 'taken' · 'dropped'
  * That a task was put down a moment before somebody had it says nothing, and neither does that one was given what it then began: one line stands for both.
  */
 export function lifeOf(spans) {
   const l = spans || [], out = [], same = (a, b) => !!a && !!b && a.key === b.key;
   l.forEach((x, i) => {
-    const was = l[i - 1], next = l[i + 1], short = x.to !== null && x.to !== undefined && next, did = x.s === 'done' ? 'taken' : x.s === 'dropped' || x.s === 'later' ? x.s : x.why === 'back' ? 'back' : x.s === 'left' ? 'left' : x.s === 'waits' ? 'handed' : x.s === 'work' ? (['joined', 'off'].includes(x.why) ? x.why : l.slice(0, i).some((y) => y.s === 'work' && same(y.who, x.who)) ? 'on' : 'begun') : x.why === 'given' ? 'given' : !i ? 'made' : was.s === 'later' ? 'on' : 'free';
+    const was = l[i - 1], next = l[i + 1], short = x.to !== null && x.to !== undefined && next, did = x.s === 'done' ? 'taken' : x.s === 'dropped' || x.s === 'later' ? x.s : x.why === 'back' ? 'back' : x.why === 'came' ? 'came' : x.s === 'left' ? 'left' : x.s === 'waits' ? 'handed' : x.s === 'work' ? (['joined', 'off'].includes(x.why) ? x.why : l.slice(0, i).some((y) => y.s === 'work' && same(y.who, x.who)) ? 'on' : 'begun') : x.why === 'given' ? 'given' : !i ? 'made' : was.s === 'later' ? 'on' : 'free';
     if (did === 'made' && short && x.to - x.at < HOUR) return; if (did === 'given' && short && x.to - x.at < MOMENT && next.s === 'work' && same(next.who, x.who)) return;
     out.push({ did, at: x.at, to: ends({ state: x.s }) || did === 'off' ? x.at : x.to ?? null, who: x.who || null, from: x.from || null, word: x.word || '', till: x.till || '' });
   });

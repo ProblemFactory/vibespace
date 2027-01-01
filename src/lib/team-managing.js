@@ -30,14 +30,14 @@ const reach = (over, nameOf) => (over === 'team' ? t('the whole team') : and(lis
 /** WHAT ONE MAY DO TO THE OTHERS → [{ name, over: whom, in words ('': a right that is over nobody), pass: it may pass it on, by: the member that gave it | null: it has it from the lead's place }] */
 export function rightsList(m, nameOf) {
   const r = m.rights || {}, one = (x, by) => ({ name: rightName(x.act), over: free(x.act) ? '' : reach(x.over, nameOf), pass: !!x.pass, by });
-  return [...list(r.rows).map((x) => one(x, null)), ...list(r.by).map((x) => one(x, nameOf(x.by)))];
+  return [...list(r.rows).map((x) => one(x, null)), ...list(r.by).map((x) => one(x, x.label || nameOf(x.by)))];   // (`label`: it was given from the place of whoever is in charge of that one)
 }
 /** WHAT ONE MAY DO TO THE OTHERS, for its panel: a line for whom, and behind it what it may do there, whose a right is where another member gave it, and whether it may be passed on; that it is nothing is said too. What it may do toward the person is a line of its own.
  *  (As chips that began with the act, «… · the whole team», three of three read them under «Whom it may direct» as what others may do to this one; and with whom before the act, that head left two of two to find out what the right half is) */
-export function rightRows(m, nameOf) {
+export function rightRows(m, nameOf, more = []) {
   const by = new Map(), you = [], says = (l) => l.map((x) => `<span class="team-w-may">${escHtml(x)}</span>`).join(''), whom = tc('team', 'What it may do to the others');
   for (const x of rightsList(m, nameOf)) { const l = x.over ? by.get(x.over) || by.set(x.over, []).get(x.over) : you; l.push([x.name, x.by ? t('from “{name}”', { name: x.by }) : '', x.pass ? t('may pass it on') : ''].filter(Boolean).join(' · ')); }
-  return (by.size ? `<h4>${escHtml(whom)}</h4>${table([...by].map(([k, l]) => row(k, says(l))))}` : table([row(whom, escHtml(tc('team', 'nothing')))])) + table(you.length ? [row(tc('team', 'Toward you'), says(you))] : []);
+  const all = [...more.map(([k, w]) => [k, [w]]), ...by]; return (all.length ? `<h4>${escHtml(whom)}</h4>${table(all.map(([k, l]) => row(k, says(l))))}` : table([row(whom, escHtml(tc('team', 'nothing')))])) + table(you.length ? [row(tc('team', 'Toward you'), says(you))] : []);
 }
 /** may it open, direct or end others by a right of its own? `acts`: one of these */
 export const managesSome = (m, acts = ['open', 'end', 'set']) => [...list((m.rights || {}).rows), ...list((m.rights || {}).by)].some((x) => acts.includes(x.act));

@@ -148,6 +148,7 @@ export const UI_ICONS = {
   chevronLeft: _s('<path d="M10 3.5L5.5 8 10 12.5"/>'), // the replay window's previous action
   expand:    _s('<path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9"/>'), // lane artifacts-list-scale: ⤢ the Artifacts popover opens as a window
   outbox:    _s('<path d="M2.5 4.5h11v8h-11z"/><path d="M2.5 4.5l5.5 4 5.5-4"/><path d="M8 2v3"/>'),
+  tag:       _s('<path d="M2.5 3.2v4.3l6.3 6.2 4.9-4.9-6.2-6.3H3.2z"/><circle cx="5.3" cy="5.3" r=".9" fill="currentColor" stroke="none"/>'),   // a label of a team (src/lib/team-cast.js tagHtml): the sign that no conversation ever has
   filter:    _s('<path d="M2.5 3h11l-4.5 5.5V13l-2-1V8.5z"/>'),
   reach:     _s('<path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8s-2.5 4.5-6.5 4.5S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>'),
   connect:   _s('<path d="M6.5 9.5l3-3M9 4.5l1-1a2.5 2.5 0 013.5 3.5l-1 1M7 11.5l-1 1A2.5 2.5 0 012.5 9l1-1"/>'),
