@@ -28,6 +28,10 @@ const T0 = Date.now();
 let pass = 0, fail = 0, skipped = 0;
 const ok = (c, m) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log(`  ✓ ${m}`); } else { fail++; console.log(`  ✗ ${m}`); } };
 const finish = () => { console.log(`\n${fail ? `${fail} FAILED` : 'ALL PASS'} (${pass}${skipped ? `, ${skipped} skipped` : ''}) in ${Math.round((Date.now() - T0) / 1000)} s`); process.exit(fail ? 1 : 0); };
+// WHAT AN EARLIER RUN LEFT (three volumes of October and November stood on a person's computer, eight hundred megabytes, seen 2027-01-01): a run that is ended in the middle takes its volume away no more. So the next one does: a volume of
+// this suite's own name whose process is gone. Any other name, a number that lives, and a volume that somebody holds (docker itself refuses it: nothing is forced) stay
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code !== 'ESRCH'; } }, leftBehind = (names, lives = alive) => names.filter((n) => { const m = /^vs-app-system-enter-([1-9]\d*)$/.exec(n); return !!m && !lives(Number(m[1])); });
+{ const names = ['vs-app-system-enter-11', 'vs-app-system-enter-12', 'vs-app-system-enter-011', 'vs-app-system-enter-11-x', 'my-vs-app-system-enter-11', 'vs-app-system-enter-', 'pgdata', '']; ok(leftBehind(names, (pid) => pid === 12).join() === 'vs-app-system-enter-11' && leftBehind([`vs-app-system-enter-${process.pid}`]).length === 0, 'of the volumes on a machine only one of this suite\'s own, whose process is gone, is what an earlier run left'); }
 const dk = spawnSync('docker', ['version', '--format', '{{.Server.Version}}'], { encoding: 'utf8' });
 if (dk.status !== 0) { skipped++; console.log(`  ⊘ SKIP docker is not usable here: ${(dk.error && dk.error.message) || (dk.stderr || '').trim().split('\n')[0]}`); finish(); }
 const img = spawnSync('docker', ['image', 'inspect', IMAGE, '--format', '{{.Id}}'], { encoding: 'utf8' });
@@ -35,6 +39,8 @@ if (img.status !== 0) { skipped++; console.log(`  ⊘ SKIP the image ${IMAGE} is
 console.log(`docker ${dk.stdout.trim()} · ${IMAGE} ${img.stdout.trim().slice(7, 19)}`);
 // the PVC stand-in is a docker VOLUME (ext4 under docker's root, like the pod's block PVC): this machine's /tmp is nodev,
 // where debootstrap refuses to build a userland — the pod's PVC is `rw,relatime` (design §1)
+const there = spawnSync('docker', ['volume', 'ls', '--format', '{{.Name}}'], { encoding: 'utf8' });
+for (const v of leftBehind(there.status === 0 ? there.stdout.split('\n') : [])) { const g = spawnSync('docker', ['volume', 'rm', v], { encoding: 'utf8' }); console.log(g.status === 0 ? `  · what an earlier run left is away: the volume ${v}` : `  · an earlier run's volume ${v} stays: ${(g.stderr || '').trim().split('\n')[0]}`); }
 const name = `vs-app-system-enter-${process.pid}`;
 const pvc = name;
 const mk = spawnSync('docker', ['volume', 'create', pvc], { encoding: 'utf8' });
