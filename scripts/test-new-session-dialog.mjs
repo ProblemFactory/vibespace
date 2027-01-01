@@ -1298,8 +1298,8 @@ try {
     await realClick(`.ns-tg-menu [data-tg="${gPay}"]`); await sleep(150);
     await realClick(`.ns-tg-menu [data-tg="${gIR}"]`); await sleep(300);
     await evalJs(`document.querySelectorAll('.ns-tg-menu, .ns-tg-scrim').forEach((m) => m.remove()); true`);
-    const tg = await evalJs(`[...document.querySelectorAll('#row-task-groups .ns-tg-chip')].map((c) => c.querySelector('.ns-tg-n').textContent + ' ' + c.querySelector('.ns-tg-name').textContent)`);
-    check('H5 real clicks pick two Task Groups (v3: on the LEFT, under the name); the chips show the order picked', tg.join(' | ') === '1 Payments | 2 Investor relations', tg);
+    const tg = await evalJs(`[...document.querySelectorAll('#row-task-groups .ns-tg-chip')].map((c) => c.querySelector('.ns-tg-name').textContent)`);
+    check('H5 real clicks pick two Task Groups (v3: on the LEFT, under the name); the chips stand in the order picked', tg.join(' | ') === 'Payments | Investor relations', tg);
     const reach = await evalJs(`[...document.querySelectorAll('#ns-right [data-row="sessions"] .ns-pv-via')].map((x) => x.textContent)`);
     check('H5 the sessions row READS the left: one sentence naming both groups (v3)', reach.length === 1 && verdictOf(/^Joined “Payments”, “Investor relations” — can see and message/.test(reach[0])), reach);
     // H6 the profiles the picked groups admit (the server's mayAttach)
@@ -1512,26 +1512,26 @@ try {
     check('K1 Agent | Terminal is in the header, at its right (just left of ×), with its icons', gateOf(sw.inHead) && gateOf(sw.titleLeft) && sw.right >= 0 && sw.right < 24 && sw.words.join() === 'Agent,Terminal' && sw.icons === 2, sw);
     check('K1 the title says «New Session» (not «New Agent Session»: Terminal is a session too)', await evalJs(`document.querySelector('#dialog-new-session .ns-head h3').textContent`) === 'New Session');
     // K2 the 任务组 row: none / one / two; the right column READS it
-    const tgFacts = `(() => { const r = document.getElementById('row-task-groups'); const why = r.querySelector('.ns-tg-reason'); return { shown: r.offsetParent !== null, chips: [...r.querySelectorAll('.ns-tg-chip')].map((c) => c.querySelector('.ns-tg-n').textContent + ' ' + c.querySelector('.ns-tg-name').textContent), why: why.textContent, dim: why.classList.contains('dim'), reach: document.querySelector('#ns-right [data-reach]')?.textContent || '', rightPicker: document.querySelectorAll('#ns-right [data-tg-add], #ns-right .ns-tg-chip, #ns-right [data-tg-x]').length }; })()`;
+    const tgFacts = `(() => { const r = document.getElementById('row-task-groups'); const why = r.querySelector('.ns-tg-reason'); return { shown: r.offsetParent !== null, chips: [...r.querySelectorAll('.ns-tg-chip')].map((c) => c.querySelector('.ns-tg-name').textContent), why: why.textContent, dim: why.classList.contains('dim'), reach: document.querySelector('#ns-right [data-reach]')?.textContent || '', rightPicker: document.querySelectorAll('#ns-right [data-tg-add], #ns-right .ns-tg-chip, #ns-right [data-tg-x]').length }; })()`;
     const n0 = await evalJs(tgFacts);
     check('K2 none picked: the row says «No Task Group: listed only under «Sessions», with its own folder and context» in grey (no warning)', gateOf(n0.shown) && n0.chips.length === 0 && gateOf(n0.dim) && n0.why === 'No Task Group: listed only under «Sessions», with its own folder and context', n0);
     check('K2 …and the right column\'s 「会话」 reads it — no picker on the right', gateOf(/^No Task Group — it only reaches the sessions it starts itself/.test(n0.reach)) && gateOf(/Pick Task Groups on the left ↖/.test(n0.reach)) && n0.rightPicker === 0, n0);
     await shot('k2-none-1280');
     await pickL(gA);
     const n1 = await evalJs(tgFacts);
-    check('K2 one picked: «It will be listed in this group and get its context; the folder below is suggested from its folders ↓»', n1.chips.join() === '1 Roadshow' && !n1.dim && verdictOf(/^It will be listed in this group/.test(n1.why)), n1);
+    check('K2 one picked: «It will be listed in this group and get its context; the folder below is suggested from its folders ↓»', n1.chips.join() === 'Roadshow' && !n1.dim && verdictOf(/^It will be listed in this group/.test(n1.why)), n1);
     check('K2 …the right column: «Joined “Roadshow” — can see and message the N session(s) in this group…» + «Change on the left ↖»', gateOf(/^Joined “Roadshow” — can see and message the \d+ session\(s\) in this group; groups it did not join only reach the sessions it starts itself/.test(n1.reach)) && verdictOf(/Change on the left ↖/.test(n1.reach)), n1.reach);
     check('K2 one group picked ⇒ the folder is its folder (the link lane\'s model, fed from the LEFT row)', verdictOf(await waitFor(`document.getElementById('input-cwd').value === ${JSON.stringify(WK)}`, 4000)), await evalJs(`document.getElementById('input-cwd').value`));
     await shot('k2-one-1280');
     await evalJs(`(() => { const c = [...document.querySelectorAll('#row-task-groups .ns-tg-chip')].find((x) => x.dataset.tgChip === ${JSON.stringify(gA)}); c.__kept = 'yes'; return true; })()`);
     await pickL(gB);
     const n2 = await evalJs(tgFacts);
-    check('K2 two picked: chips in the order picked, «…these 2 groups…»; the right column names both', n2.chips.join() === '1 Roadshow,2 Contracts' && gateOf(/^It will be listed in these 2 groups/.test(n2.why)) && verdictOf(/^Joined “Roadshow”, “Contracts” — can see and message the \d+ session\(s\) in these 2 groups/.test(n2.reach)), n2);
+    check('K2 two picked: chips in the order picked, «…these 2 groups…»; the right column names both', n2.chips.join() === 'Roadshow,Contracts' && gateOf(/^It will be listed in these 2 groups/.test(n2.why)) && verdictOf(/^Joined “Roadshow”, “Contracts” — can see and message the \d+ session\(s\) in these 2 groups/.test(n2.reach)), n2);
     await shot('k2-two-1280');
     await realClick(`#row-task-groups .ns-tg-chip[data-tg-chip="${gA}"] [data-tg-x]`); await sleep(250);
     await pickL(gA);
-    const kept = await evalJs(`(() => { const c = [...document.querySelectorAll('#row-task-groups .ns-tg-chip')]; return { order: c.map((x) => x.dataset.tgChip + ':' + x.querySelector('.ns-tg-n').textContent), keptB: c[0]?.dataset.tgChip === ${JSON.stringify(gB)} }; })()`);
-    check('K2 × «Roadshow», + «Roadshow» ⇒ Contracts 1, Roadshow 2 (renumbered in place)', gateOf(kept.keptB) && kept.order.join() === `${gB}:1,${gA}:2`, kept);
+    const kept = await evalJs(`(() => { const c = [...document.querySelectorAll('#row-task-groups .ns-tg-chip')]; return { order: c.map((x) => x.dataset.tgChip), keptB: c[0]?.dataset.tgChip === ${JSON.stringify(gB)} }; })()`);
+    check('K2 × «Roadshow», + «Roadshow» ⇒ Contracts, then Roadshow (in place)', gateOf(kept.keptB) && kept.order.join() === `${gB},${gA}`, kept);
     await realClick('#ns-right [data-goto-groups]'); await sleep(300);
     check('K2 «Change on the left ↖» takes the person to the 任务组 row (its «+» focused)', verdictOf(await evalJs(`!!document.activeElement?.matches('#row-task-groups [data-tg-add]')`)));
     // the chips are KEYED and patched in place: a group still picked keeps its node through other picks

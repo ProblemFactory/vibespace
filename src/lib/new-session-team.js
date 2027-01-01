@@ -122,8 +122,8 @@ export function installNewSessionTeam(App) {
     if (!team) return; if (name) name.placeholder = t('e.g. Website relaunch');
     const about = $('ns-team-about'); if (about && about.value !== team.about) about.value = team.about;
     const who = team.who, rows = (who && who.leaders) || [], led = team.lead && rows.find((l) => l.key === team.lead);
-    $('ns-team-how').textContent = team.lead ? t('a conversation that runs') : t('chosen like a new conversation'); $('ns-team-led').querySelector('b').textContent = team.lead ? (led && led.name) || team.lead : '';
-    fill($('ns-team-pick'), option('', who && who.error ? who.error : t('Use a conversation that runs as the lead…')) + rows.map((l) => { const why = cannotLead(l), n = l.name || l.key; return option(l.key, why ? `${n} (${why})` : n, { off: !!why }); }).join(''), '');
+    $('ns-team-how').textContent = team.lead ? t('a conversation that runs') : ''; $('ns-team-led').querySelector('b').textContent = team.lead ? (led && led.name) || team.lead : '';
+    fill($('ns-team-pick'), option('', t('A new conversation, set up below')) + (who && who.error ? option('-', who.error, { off: true }) : '') + (rows.length ? `<optgroup label="${escHtml(t('Use a conversation that runs as the lead'))}">` : '') + rows.map((l) => { const why = cannotLead(l), n = l.name || l.key; return option(l.key, why ? `${n} (${why})` : n, { off: !!why }); }).join('') + (rows.length ? '</optgroup>' : ''), '');
     const agents = this._nsAgents(), models = (a) => this.getSessionOptions(a).models || [], accountOf = (a) => { const r = ((this._nsTeam() || {}).who || {}).agents, row = (r || []).find((x) => x.id === a); return row ? row.account : undefined; }, tog = lim.querySelector('.ns-more-toggle'), body = lim.querySelector('.ns-more-body'); team.form = agents.every((a) => team.form.agents[a]) ? team.form : formOf(limitsFrom(team.form), agents);
     const says = () => { lim.querySelector('.ns-more-names').textContent = team.open ? t('unchanged means the usual') : limitsLine(team.form, agents, models, accountOf); };
     tog.setAttribute('aria-expanded', String(!!team.open)); says();

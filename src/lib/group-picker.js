@@ -23,13 +23,11 @@ export function drawChips(box, groups, sidebar) {
     let c = chips().find((x) => x.dataset.tgChip === g.id);
     if (!c) {
       c = document.createElement('span'); c.className = 'ns-tg-chip'; c.dataset.tgChip = g.id;
-      c.innerHTML = '<span class="ns-tg-n"></span><span class="tvg-dot"></span><span class="ns-tg-name"></span><button type="button" class="ns-tg-x">×</button>';
+      c.innerHTML = '<span class="tvg-dot"></span><span class="ns-tg-name"></span><button type="button" class="ns-tg-x">×</button>';
     }
     const color = sidebar?.getTaskColor?.(g) || g.color || '';
-    c.style.setProperty('--g-color', color);
     c.querySelector('.tvg-dot').style.setProperty('--g-color', color);
     c.title = calledNow(g) + ' · ' + g.id;
-    c.querySelector('.ns-tg-n').textContent = String(i + 1);
     c.querySelector('.ns-tg-name').textContent = calledNow(g);
     const x = c.querySelector('.ns-tg-x'); x.dataset.tgX = g.id; x.setAttribute('aria-label', t('Remove “{name}”', { name: groupName(g) }));
     if (box.children[i] !== c) box.insertBefore(c, box.children[i] || add);
@@ -39,7 +37,7 @@ export function drawChips(box, groups, sidebar) {
   if (held >= 0) (chips()[held]?.querySelector('.ns-tg-x') || add).focus();
 }
 
-/** THE LIST BEHIND THE «+»: every group of `choices()`, a tick and its order for the picked ones; a press picks / unpicks (`press(id)`). A popover at the «+» on the desktop; on the phone a BOTTOM SHEET (full-width 50 px rows under the
+/** THE LIST BEHIND THE «+»: every group of `choices()`, a tick at the picked ones; a press picks / unpicks (`press(id)`). A popover at the «+» on the desktop; on the phone a BOTTOM SHEET (full-width 50 px rows under the
  *  thumb, ✓, Done). `most`: no more than so many, and the others say why. Opened by a key it takes the focus, Escape gives it back. → { redraw() }: the ticks as they are now, where they were changed by another way than a press in it */
 export function groupMenu(anchor, sidebar, { picked, choices, press, most = Infinity, byKey = false }) {
   document.querySelectorAll('.ns-tg-menu, .ns-tg-scrim').forEach((m) => m.remove());
@@ -57,9 +55,9 @@ export function groupMenu(anchor, sidebar, { picked, choices, press, most = Infi
       const i = now.indexOf(g.id), shut = full && i < 0;
       const folder = sidebar?._folderLabel ? sidebar._folderLabel((sidebar?._folderPaths?.(g) || [])[0] || '') : ((sidebar?._folderPaths?.(g) || [])[0] || '');   // B-06de: another machine's row by its name
       const small = sheet ? `<small>${escHtml([folder, t('{n} session(s)', { n: members(g) })].filter(Boolean).join(' · '))}</small>` : '';
-      return `<button type="button" class="ns-tg-item${i >= 0 ? ' on' : ''}" role="option" aria-selected="${i >= 0}"${shut ? ` aria-disabled="true" title="${escHtml(t('At most {n} Task Groups', { n: most }))}"` : ''} data-tg="${escHtml(g.id)}"><span class="ns-tg-ord">${i >= 0 ? i + 1 : ''}</span><span class="tvg-dot" style="--g-color:${escHtml(sidebar?.getTaskColor?.(g) || g.color || '')}"></span><span class="ns-tg-it"><span>${escHtml(calledNow(g))}</span>${small}</span>${sheet ? `<span class="ns-tg-tick" aria-hidden="true">${i >= 0 ? '✓' : ''}</span>` : ''}</button>`;
+      return `<button type="button" class="ns-tg-item${i >= 0 ? ' on' : ''}" role="option" aria-selected="${i >= 0}"${shut ? ` aria-disabled="true" title="${escHtml(t('At most {n} Task Groups', { n: most }))}"` : ''} data-tg="${escHtml(g.id)}">${sheet ? '' : `<span class="ns-tg-ord" aria-hidden="true">${i >= 0 ? '✓' : ''}</span>`}<span class="tvg-dot" style="--g-color:${escHtml(sidebar?.getTaskColor?.(g) || g.color || '')}"></span><span class="ns-tg-it"><span>${escHtml(calledNow(g))}</span>${small}</span>${sheet ? `<span class="ns-tg-tick" aria-hidden="true">${i >= 0 ? '✓' : ''}</span>` : ''}</button>`;
     }).join('') || `<div class="ns-pv-via dim">${escHtml(sidebar?._tasksUnread ? t("Task Groups cannot be read right now — For you says why") : t('No Task Groups yet'))}</div>`;   // THE STORE HELD UNREAD: the hold, never «none»
-    const html = (sheet ? `<div class="ns-sheet-h"><span><b>${escHtml(t('Task Groups'))}</b> · ${escHtml(t('several, in the order tapped'))}</span><button type="button" data-tg-done>${escHtml(tc('sheet', 'Done'))}</button></div>` : '')
+    const html = (sheet ? `<div class="ns-sheet-h"><span><b>${escHtml(t('Task Groups'))}</b> · ${escHtml(t('several allowed'))}</span><button type="button" data-tg-done>${escHtml(tc('sheet', 'Done'))}</button></div>` : '')
       + (full ? `<div class="ns-tg-full" role="note">${escHtml(t('At most {n} Task Groups', { n: most }))}</div>` : '') + items; if (menu._html === html) return; menu._html = html; menu.innerHTML = html;
     if (on) [...menu.querySelectorAll('[data-tg]')].find((b) => b.dataset.tg === on)?.focus();
   };
@@ -91,7 +89,7 @@ export function parentsSay(groups, aside = []) {
   if (groups.length > PARENTS_MOST) says.push(t('A team belongs to at most {n} Task Groups: take some away.', { n: PARENTS_MOST }));
   else if (!groups.length) says.push(t('None: the team is a Task Group by itself'));
   else if (!live) says.push(t('An archived Task Group gives nothing until it is brought back.'));
-  else says.push(live === 1 ? t('The team may use what this Task Group may use, and is told its rules and material.') : t('The team may use what these {n} Task Groups may use, and is told the rules and material of all of them.', { n: live }));
+  else says.push(live === 1 ? t('The channels, browsers, passwords and so on that this Task Group may use, the team may use too, and it reads its rules and material.') : t('The channels, browsers, passwords and so on that these {n} Task Groups may use, the team may use too, and it reads the rules and material of all of them.', { n: live }));
   if (aside.length) says.push(t('{teams} is not taken along: there is no team in a team.', { teams: groupsNamed(aside) }));
   return says.join(' ');
 }
