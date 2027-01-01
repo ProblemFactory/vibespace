@@ -70,7 +70,7 @@ const leg = (name, play, want, reds, env = {}) => legs.push({ name, got: scene(R
 
 const NO_CUT = redOf('no-cut', ['      } else if (onHold() && !opened && !cliOwesTurn) {\n', '      } else if (false) {\n']);
 leg('② the turn that runs goes to its end, and the next one that a timer begins is cut on its first line: no request leaves, and its words are kept', async (s) => {
-  await s.turn(`SET-ONCE[${LOOP}]`); await s.long(); await s.on(); s.word('end'); await s.until(() => s.results().length === 2, 'the end of the turn that ran'); const ran = s.results()[1].terminal_reason, n = s.requests().length;
+  await s.turn(`SET-ONCE[${LOOP}]`); await s.long(); await s.on(); const rested = s.idles(); s.word('end'); await s.until(() => s.results().length === 2 && s.idles() > rested, 'the end of the turn that ran'); const ran = s.results()[1].terminal_reason, n = s.requests().length;
   const r = await s.own(`fire:${LOOP}`); await s.off(); const h = s.holds().at(-1);
   return { ran, requests: s.requests().length - n, told: r.webui_hold_cut && [r.webui_hold_cut.by, r.webui_hold_cut.timers], stop: !!r.webui_stop_hold, cut: h.cut.timer, paid: h.paid, kept: h.kept.map((k) => [k.how, k.text, k.times]) };
 }, { ran: 'completed', requests: 0, told: ['timer', [{ how: 'once', text: LOOP }]], stop: false, cut: 1, paid: 0, kept: [['once', LOOP, 1]] }, [
