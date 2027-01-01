@@ -434,7 +434,7 @@ function childArgs(run) {   // `run`: what this process is started with (needOf)
 function startChild() {
   runs = needOf(promptQueue[0]?.opts);   // B-b79a: for the first message that waits, else for what stands
   const args = childArgs(runs);
-  try { child = spawn(cmd, args, { cwd: baseCwd, env: process.env, stdio: ['pipe', 'pipe', 'pipe'] }); }
+  try { child = spawn(cmd, args, { cwd: baseCwd, env: { ...process.env, [ASK.ENV]: askDoor }, stdio: ['pipe', 'pipe', 'pipe'] }); }
   catch (err) { notice('error', `Could not start Antigravity (${cmd}): ${err.message}`, 'spawn-failed'); finalizeExit(1); return; }
   const mine = child;
   allApprovedOf.set(child, args.includes('--dangerously-skip-permissions'));   // r11401: a late line of THIS process is judged by it
@@ -493,6 +493,7 @@ function startChild() {
     finalizeExit(authFailed ? 1 : (ownSignal ? 0 : (code ?? 0)), shuttingDown ? null : { code, signal });   // r11724: on this wrapper's OWN signal road its exit code stays nought (the CLI's own end is in cliEnd)   // 主开发 r9208 (1): an end AFTER this wrapper's own signal (the handler below closed agy's input) is no end by itself — no pair (finalizeExit records the signal)
   };
   child.on('exit', (code, signal) => {
+    cancelAsks('the agent ended'); for (const c of askConns) c.destroy();   // (a hook of its own that stands on behind it would ask for nobody)
     // r11718 U1: the CLI's OWN exit and its moment, kept on EVERY end (its own, a restart's, this wrapper's signal)
     meta.cliEnd = { pid: mine.pid, code: Number.isInteger(code) ? code : null, signal: signal || null, at: Date.now() }; scheduleMeta();
     if (mine !== child) return; // an old child after a restart
@@ -899,7 +900,8 @@ function handleEvent(line, from = null) {
     const sid = meta.sessionId;
     const key = `${s.conversation_id || sid}:${s.step_index}`;
     const closes = !stoppedChild(from) && noteStep(s, key);   // B-60a0 U2: the open-step ledger (a stopped process's steps are no turn's)
-    if (s.step_type === 'agent_response') {
+    if (ASK.isAskStep(s)) askStep(s, key, from);
+    else if (s.step_type === 'agent_response') {
       if (typeof s.text_delta === 'string' && s.text_delta) { const say = (text, came) => ({ ts: came, type: 'acp', kind: 'update', sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', messageId: key, content: { type: 'text', text } } }); if (PIECES) PIECES.add(`${sid}\n${key}`, s.text_delta, say); else writeRecord(say(s.text_delta, now())); if (!openBubbles.has(key)) openBubbles.set(key, from); }   // A2: the owner as first set
       // W3: the bubble's END rides its DONE (or ERROR) step AFTER that step's own last chunk (the capture's steps 4, 6 and 12 carry
       // their final text on the DONE line), and only for a bubble that drew text
@@ -1112,6 +1114,7 @@ function handleStderr(line, from = null, { ending: endingIn = false } = {}) {
   if (m) { const j = safeJsonParse(m[1], {}); const w = String(j.short_error || j.message || m[1].slice(0, 300)).slice(0, 300); if (activePrompt) lastAgyError = w; else if (turnErrorEnd) turnErrorEnd.error = w; notice('error', `Antigravity: ${j.short_error || j.message || m[1].slice(0, 300)}`, 'agy-error', servedField()); return; }
   const nothing = NO_OUTPUT_RE.test(line) ? noOutputSkippedNothing() : null;
   if (nothing) { log(`no soft-deny card: ${nothing}`); return; }
+  if (/denied by pre-tool hook/i.test(line)) return;   // (our own «no», with what the person answered in it, or another hook's: no step that waits for a yes)
   // B-bba6: a skip said as agy ENDS gets no card — its «allow and retry» would need the process this wrapper ends with
   if (SOFT_DENY_RE.test(line)) { if (ending) notice('error', `Antigravity skipped a step that needs approval as it ended: ${clip(line.trim(), 300)}`, 'soft-deny-ended'); else softDenyCard(line); }
 }
@@ -1202,8 +1205,9 @@ function softDenyCard(line) {
 }
 function resolveSoftDeny(msg) {
   const key = String(msg.requestId ?? '');
+  if (asks.has(key)) { answerAsk(msg, key); return; }   // its question, not a step that it left out
   const d = pendingDenies.get(key);
-  if (!d) { log(`an answer to a card that is not open: ${msg.requestId} (Antigravity never asks in its stream; only the card of a skipped tool takes an answer, while this process lives)`); notice('error', 'Not sent: this question is over. It was answered elsewhere, or the agent went on.', 'stale', { says: { code: 'acp-ask-late' } }); return; }
+  if (!d) { log(`an answer to a card that is not open: ${msg.requestId} (a question of its own, or the card of a skipped tool, takes an answer while this process lives)`); notice('error', 'Not sent: this question is over. It was answered elsewhere, or the agent went on.', 'stale', { says: { code: 'acp-ask-late' } }); return; }
   pendingDenies.delete(key);
   if (meta.pendingRequests) delete meta.pendingRequests[key];
   const pick = msg.abort ? 'skip' : msg.optionId === 'rule' && d.rule ? 'rule' : msg.optionId === 'retry' || (!msg.optionId && msg.approved) ? 'retry' : 'skip';
@@ -1222,6 +1226,87 @@ function resolveSoftDeny(msg) {
   }
   notice('info', `Allowed once — Antigravity restarts on this conversation with every tool approved for one turn and retries ${d.tool}.${then}`, 'soft-deny-retry', { says: { code: 'agy-once', tool, later } });
   runPrompt(`The user allowed ${d.tool}, which you skipped because it needed approval — retry the step that needed it.`, { retry: true, silentQueue: true }).catch((e) => log('retry failed: ' + e.message));
+}
+
+// ── IT ASKS, AND IT WAITS FOR THE PERSON (r19884; src/agy-ask.js says the whole of it) ──
+// agy's question tool comes back empty in a stream, and it goes on as if somebody had chosen. Our hook in front of that tool (data/bin/vibespace-agy-ask.mjs) stands still instead and knocks here, at a socket of this wrapper's own,
+// never at the hub: a start of the hub changes nothing. The question is the card that every ACP agent's question is (`askForm` of acp-wrapper.js: the same record, answered by the same frame); the answer goes back as the reason why the tool
+// itself did not run. agy takes no step meanwhile. ITS ENDS: the person's answer or their Cancel · Stop, a steer, a restart, the end of agy or of this wrapper: cancelled, and the card says so; agy hears NOTHING till it is gone, or it would
+// take one more step · the hook ends by itself first (its bound): agy is told to end its turn, the card stays, and the answer goes as a message.
+// THE FOLDER: 0700, of a name that nobody guesses, made with this process; a wrapper lives for weeks and who sweeps a temp folder does not know it, so it is looked at as each turn begins and made again under the same name.
+const ASK = require(path.join(__dirname, '..', '..', 'src', 'agy-ask.js')), FORM = require(path.join(__dirname, '..', '..', 'src', 'acp-form.js')), net = require('net');
+const ASK_INPUT_MAX = 2 * 1024 * 1024, ASK_HELLO_MS = 10000;
+const askDir = (() => { const name = `vs-ask-${require('crypto').randomBytes(6).toString('hex')}`, own = path.join(require('os').tmpdir(), name); return Buffer.byteLength(own) <= 90 ? own : path.join('/tmp', name); })(), askDoor = path.join(askDir, 'ask');   // (a socket's path has 107 bytes)
+const asks = new Map();      // requestId → { conn, form, ask, nth, step, late }
+const askConns = new Set();  // every hook that stands here
+let askServer = null, askSeq = 0, askSteps = [];   // `askSteps`: the steps of this turn that were held here ({ step }), till the stream says them over
+function askDoorStands() {
+  try {
+    let d = null; try { d = fs.lstatSync(askDir); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    if (d && !(d.isDirectory() && (typeof process.getuid !== 'function' || d.uid === process.getuid()) && !(d.mode & 0o077))) throw Object.assign(new Error('its folder is somebody else\'s'), { code: 'ENOTOURS' });
+    if (d && askServer) { try { if (fs.lstatSync(askDoor).isSocket()) return; } catch { /* gone: made again */ } }
+    if (!d) fs.mkdirSync(askDir, { mode: 0o700 });
+    if (askServer) { try { askServer.close(); } catch { } }   // (first: its close takes the name away; who stands there already stays)
+    const srv = net.createServer(askHeard); srv.on('error', (e) => { log(`the door of its questions: ${(e && e.code) || 'an error'}`); if (askServer === srv) askServer = null; });
+    srv.listen(askDoor); srv.unref(); askServer = srv;
+  } catch (e) { log(`no door for its questions (${(e && e.code) || 'an error'}): its question tool is told that nobody can be asked`); }
+}
+function askDoorCloses() { for (const c of askConns) { try { c.destroy(); } catch { } } try { askServer?.close(); } catch { } askServer = null; try { fs.unlinkSync(askDoor); } catch { } try { fs.rmdirSync(askDir); } catch { } }
+const askSays = (conn, o) => { try { conn.write(JSON.stringify(o) + '\n'); } catch { /* it went away: its end says so */ } };
+function askHeard(conn) {
+  let b = '', here = null; askConns.add(conn); conn.setEncoding('utf8'); const t = setTimeout(() => { if (!here) conn.destroy(); }, ASK_HELLO_MS);
+  conn.on('error', () => { }); conn.on('close', () => { clearTimeout(t); askConns.delete(conn); askLost(conn); });
+  conn.on('data', (x) => {
+    b += x; if (b.length > ASK_INPUT_MAX) { conn.destroy(); return; }
+    for (let i; (i = b.indexOf('\n')) >= 0;) { const m = safeJsonParse(b.slice(0, i)); b = b.slice(i + 1); if (!m || typeof m !== 'object') { conn.destroy(); return; } if (m.own && !here) { here = m.own; askSays(conn, !foreign(m.own) && ASK.ownCall(m.own.toolCall) ? { own: true } : { allow: true }); } else if (m.ask && !here) { here = m.ask; askPerson(conn, m.ask); } else if (m.late) { const p = askOf(conn); if (p) p.late = true; } }
+  });
+}
+const askOf = (conn) => [...asks.values()].find((p) => p.conn === conn) || null;
+/** another agy, which this conversation's agent started in a command of its own, has our name in its environment too: it goes on in its own stream, as if we were not there */
+const foreign = (input) => { const root = input.rootConversationId || input.conversationId || ''; return !!root && !!meta.sessionId && root !== meta.sessionId; };
+function askPerson(conn, input) {
+  const call = input.toolCall && typeof input.toolCall === 'object' ? input.toolCall : {};
+  if ((call.name && call.name !== ASK.TOOL) || foreign(input)) { askSays(conn, { allow: true }); return; }
+  if (shuttingDown || restarting || (activePrompt && activePrompt.cancelled)) return;   // it is on its way out: no card, and no word that it would act on
+  const form = ASK.formOf(call.args), key = `agy-ask-${++askSeq}-${process.pid}`, step = { step: Number.isInteger(input.stepIdx) ? input.stepIdx : null };
+  const ask = { requestId: key, sessionId: meta.sessionId, toolCall: null, askId: `ask-${Date.now().toString(36)}-${key}`, message: form.message, questions: form.questions, options: [] };
+  asks.set(key, { conn, form, ask, nth: 1, step, late: false }); askSteps.push(step); askNoted(key);
+  if (form.odd) notice('info', 'Antigravity asked you something in a form that VibeSpace does not know. Below is what it sent, word for word: answer it in your own words.', 'ask-odd', { says: { code: 'agy-ask-odd' } });
+  record('permission_request', ask); writeMetaNow();   // (a hub that starts now reads from the file that it stands still)
+}
+const askNoted = (key) => { meta.pendingRequests = { ...(meta.pendingRequests || {}), [key]: { id: key, method: 'ask-question', toolCallId: null, options: [] } }; };
+function askOver(key, outcome, more = {}) { const p = asks.get(key); asks.delete(key); if (meta.pendingRequests) delete meta.pendingRequests[key]; record('permission_resolved', { requestId: key, outcome, optionId: null, optionKind: null, ...more }); scheduleMeta(); return p; }
+/** the person's word on it. What they answered goes to the model in the questions' own words; an empty answer sends nothing, and the card asks again (as an ACP agent's form does: `resolveForm`) */
+function answerAsk(msg, key) {
+  const p = asks.get(key);
+  if (!msg.approved) { askOver(key, 'declined'); if (!p.late) askSays(p.conn, { reason: ASK.closed() }); return; }
+  const r = FORM.contentOf(p.form, msg.answers);
+  if (r.wrong.length || !Object.keys(r.content).length) {
+    notice('error', 'Not sent: nothing was answered. Pick or type an answer, or press Cancel.', 'ask-again', { says: { code: 'acp-ask-empty' } });
+    const nth = p.nth + 1, again = `${p.ask.requestId}.${nth}`; asks.delete(key); asks.set(again, { ...p, nth }); delete meta.pendingRequests[key]; askNoted(again); record('permission_request', { ...p.ask, requestId: again }); scheduleMeta(); return;
+  }
+  askOver(key, 'answered', { answers: r.said });
+  if (!p.late) { askSays(p.conn, { reason: ASK.answered(p.form, r.said) }); return; }
+  runPrompt(ASK.later(p.form, r.said), { silentQueue: true }).catch((e) => log('the late answer was not sent: ' + ((e && e.code) || 'an error')));
+}
+/** …nobody's any more: its turn was stopped, or its program is over. agy is told nothing (above); `all`: also those whose hook had ended by itself */
+function cancelAsks(reason, { all = false } = {}) { for (const [key, p] of [...asks]) if (all || !p.late) askOver(key, 'cancelled', { reason }); }
+/** a hook that went away with no answer and no word of it: agy let it go (a shorter bound in the file, a kill), and runs its tool, empty */
+function askLost(conn) {
+  const [key, p] = [...asks].find(([, x]) => x.conn === conn) || []; if (!p || p.late) return; askOver(key, 'cancelled', { reason: 'the agent went on' });
+  askSteps = askSteps.filter((x) => x !== p.step); askSteps.push({ step: p.step.step, said: true }); askMissed(p.form.questions.map((q) => q.question).join(' · '));
+}
+/** THE NET: it asked, and nobody held it (an older agy, hooks that are off, a file by hand): the chat says what it asked and that it went on. Never nothing */
+function askMissed(what) {
+  const asked = String(what || '').slice(0, 600); let there = false; try { there = fs.readFileSync(path.join(process.env.HOME || '', '.gemini', 'config', 'hooks.json'), 'utf8').includes(ASK.SCRIPT); } catch { there = false; }
+  notice('info', `Antigravity asked you ${asked ? `“${asked}”` : 'something'} and went on without your answer. To tell it your answer, send a message.${there ? '' : ' To make it wait for you from now on, install the VibeSpace integration under Manage agents.'}`, 'ask-missed', { says: { code: 'agy-ask-missed', ...(asked ? { what: asked } : {}), ...(there ? {} : { hook: 'none' }) } });
+}
+const askStepsOver = new Set();
+/** a step of its question tool in the stream: one that our hook held is on its card already, and its end is the hook's «no»: nothing is drawn of it */
+function askStep(s, key, from) {
+  if ((s.state !== 'DONE' && s.state !== 'ERROR') || stoppedChild(from) || askStepsOver.has(key)) return; askStepsOver.add(key);
+  const at = askSteps.findIndex((x) => x.step !== null && x.step === s.step_index), i = at >= 0 ? at : askSteps.length ? 0 : -1; if (i >= 0) { askSteps.splice(i, 1); return; }
+  askMissed(ASK.askedIn(s));
 }
 
 // ── turns ──
@@ -1577,6 +1662,7 @@ function stopRunningTurn(why, steeredBy = null, { now = false, kill = null } = {
   return true;
 }
 function endPrompt(mine, stopReason, error, opts) {
+  cancelAsks('the turn is over');
   endBubbles('turn-end');   // B-f3d9 W3: a bubble still open when its turn ends (no DONE came) ends before the turn's own end record
   record('prompt_end', { promptId: mine.id, stopReason, error: error || null, ...(stopReason === 'error' ? servedField() : {}) });
   turnErrorEnd = null;   // B-882d: any end clears it — only agy's own ERROR result sets it again (the result road, after this)
@@ -1618,6 +1704,7 @@ async function runPrompt(text, opts = {}) {
   const mine = { id: promptId, cancelled: false, dispatched: false, opts, text }; // text: Stop puts an UNDISPATCHED prompt back into the composer (lane stop-refills-composer)
   waitingPrompts.add(mine);
   activePrompt = mine;
+  askDoorStands(); askSteps = [];
   lastAgyError = null;   // B-882d: this turn's own error words only
   meta.streaming = true; meta.activePromptId = promptId; writeMetaNow();   // r11875: a turn opened is in the side file at once
   let body = text;
@@ -1911,6 +1998,7 @@ function handleQueueOp(msg) {
 let ownSignal = null;   // B-882d's wider gap (主开发 r9208 (1)): THIS wrapper's own signal {sig, at} — its holder killed (SIGHUP), a stop (SIGTERM / SIGINT)
 function finalizeExit(code, childEnd = null) {   // childEnd: the CHILD's own exit {code, signal} (its 'exit' event) — B-882d's wider gap
   shuttingDown = true;
+  cancelAsks('the conversation ended', { all: true }); askDoorCloses();
   sayWaitingAtExit(activePrompt, 'the session ended before it was delivered');   // this wrapper's own end: agy's exit may never come first
   const dying = promptQueue.splice(0, promptQueue.length);
   for (const q of dying) { leave(q, 'exit'); peerBack(q, 'Antigravity ended before it was delivered'); } // the queue dies with this process: its peers' words go back
@@ -1975,6 +2063,7 @@ function boot() {
     meta.acp.agentInfo = { ...meta.acp.agentInfo, version: v }; scheduleMeta();
     record('agent_version', { version: v, ...(err ? { error: String(err.message || err).slice(0, 200) } : {}) });
   });
+  askDoorStands();
   startChild();
   if (process.stdin.isTTY) { process.stdin.setRawMode(true); try { process.stdout.write(JSON.stringify({ type: '_stdin_ack', timestamp: Date.now(), reads: true }) + '\n'); } catch { } }   // «it reads»: the hub writes nothing before this word (src/server/input-road.js starts)
   process.stdin.setEncoding('utf8');

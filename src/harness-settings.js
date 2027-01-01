@@ -425,7 +425,9 @@ const HARNESS_SETTINGS = {
   antigravity: {
     prefix: 'antigravity',
     when: { harness: 'antigravity' }, // the whole section only where that CLI is installed (settings-view.js)
-    files: {},
+    files: {
+      hooks: { rel: ['.gemini', 'config', 'hooks.json'], format: 'json' },   // its global hooks (antigravity.google/docs/hooks): our one entry, in front of its question tool (src/agy-ask.js)
+    },
     rows: [
     {
       key: "defaultModel",
@@ -766,12 +768,14 @@ function buildConfigPlan(specs) {
       }
       const local = facts.hooks && Array.isArray(facts.hooks.local) ? facts.hooks.local.filter((e) => e && typeof e.event === 'string').map((e) => ({ event: e.event, matcher: String(e.matcher || ''), prefilter: e.prefilter ? String(e.prefilter) : null })) : [];   // B-1bdf unit 1: the hub's own hooks
       const hooks = facts.hooks && Array.isArray(facts.hooks.events) && facts.hooks.events.length ? { events: [...facts.hooks.events], ...(local.length ? { local } : {}) } : null;
-      if (!set.length && !hooks) continue;
+      const named = facts.named && typeof facts.named === 'object' ? { name: String(facts.named.name || ''), event: String(facts.named.event || ''), script: String(facts.named.script || ''), groups: (facts.named.groups || []).map((g) => ({ ...g })) } : null;   // r19884: a file of named entries (src/harness-config.js registerNamedHook)
+      if (!set.length && !hooks && !named) continue;
       // the create rule rides as its closed-set value (false | 'dir-exists' — harness-config.js CREATE_RULES; the legacy
       // `true` is the same rule): an older helper reads it truthy and applies the same rule, a newer one by name
       const createIfMissing = facts.createIfMissing === 'dir-exists' || facts.createIfMissing === true ? 'dir-exists' : false;
       const entry = { harness: spec.harness || table.prefix, id, rel: [...f.rel], format: f.format, createIfMissing, set };
       if (hooks) entry.hooks = hooks;
+      if (named) entry.named = named;
       files.push(entry);
     }
   }

@@ -32,7 +32,8 @@
 // Literal harness ids are FORBIDDEN in this tier (test-architecture's census):
 // every id here arrives from a session, an account or the registry.
 const { HARNESS_SETTINGS, settingPath, rowOf, rowsOfKind, coerce, readRow, refusedValue, buildConfigPlan } = require('../harness-settings');
-const { encodePlan } = require('../harness-config');   // B-ddf3 unit 2 line 1: no applier here — this machine is written by the shipped helper
+const path = require('path');
+const { encodePlan, stableNodePath, HOOK_MARKER } = require('../harness-config'), { hookCommandOf } = require('../hook-command.js');   // B-ddf3 unit 2 line 1: no applier here — this machine is written by the shipped helper
 const STATUS_MS = 3000;   // r3462: how long a route waits for the helper's read of this machine's files (a page's look at its status)
 const STATUS_FRESH_MS = 60000;    // r3462: a read this young answers a caller whose own wait ran out (a short bound refuses no one)
 const STATUS_BACKOFF_MS = 60000;  // r3462: after a read the helper did not finish within the run's bound (or a starter that is down), no new read for this long
@@ -47,7 +48,7 @@ const SFW = require('../settings-file-words.js'); // B-8dcf item two (PURE): loa
  *  here). `valueOf(path)` reads a persisted value; `hooksOnly` drops every
  *  managed key. Which file is ALSO the hook file is decided by IDENTITY
  *  (`inject.hookFile === configFiles.<id>`), never by a second spelling. */
-function configPlanSpecs(harnessList, { valueOf = () => undefined, hooksOnly = false, localHooks = false } = {}) {   // localHooks (B-1bdf unit 1; unit 2a, 主开发 r9179): a MACHINE's plan — the hub's own and a paired one's — + a harness's localHooks; the helper's embedded default carries none
+function configPlanSpecs(harnessList, { valueOf = () => undefined, hooksOnly = false, localHooks = false, here = false } = {}) {   // `here` (r19884): the hub's OWN machine: + a harness's `askHook`, whose other end is a wrapper that runs here alone · localHooks (B-1bdf unit 1; unit 2a, 主开发 r9179): a MACHINE's plan — the hub's own and a paired one's — + a harness's localHooks; the helper's embedded default carries none
   const specs = [];
   for (const h of harnessList) {
     if (!h.settings) continue;
@@ -55,6 +56,7 @@ function configPlanSpecs(harnessList, { valueOf = () => undefined, hooksOnly = f
     for (const [id, spec] of Object.entries(h.configFiles || {})) {
       files[id] = { createIfMissing: spec.createIfMissing };   // the descriptor's create rule as declared (false | 'dir-exists')
       if (h.inject && h.inject.hookFile === spec && Array.isArray(h.inject.hookEvents)) files[id].hooks = { events: h.inject.hookEvents, ...(localHooks && Array.isArray(h.inject.localHooks) && h.inject.localHooks.length ? { local: h.inject.localHooks } : {}) };
+      if (here && h.inject && h.inject.askHook && h.inject.askHook.file === spec) files[id].named = h.inject.askHook.entry;
     }
     const values = {};
     if (!hooksOnly) for (const row of rowsOfKind(h.settings, 'cli-config')) values[row.key] = valueOf(settingPath(h.settings.prefix, row.key));
@@ -111,6 +113,8 @@ function create({ serverSetting, harnesses, adapterRegistry, activeSessions, too
   const refusalNow = () => (typeof ownerWriteRefusal === 'function' ? ownerWriteRefusal() : null)
     || (hookRegistrationSafe() ? null : { kind: 'unknown', why: 'this server never writes the owner\'s CLI config' });
   const { harnessSetting, harnessDeclares, harnessSpawnSettings } = accessorsFor({ serverSetting, harnesses });
+  let hooksAsked = null;   // r19884: are our hooks wanted, by the last run that was asked for here (null: none was); an account's own home follows it, and asks the disk nothing
+  for (const h of harnesses && typeof harnesses.list === 'function' ? harnesses.list() : []) h.inject?.askHook?.wantedBy?.(() => (hooksAsked === null || !helperPath ? null : { on: hooksAsked, cmd: hookCommandOf(stableNodePath(process.execPath), path.join(path.dirname(helperPath), HOOK_MARKER), process.platform) }));
   // THE PREDICTION ADAPTERS ARE CHECKED ON THE HUB, at its boot (lane usage-predict; 主开发 2026-11-17: the device agent carries no
   // code it never runs): a built-in descriptor NAMES its adapter, and every name must resolve to one that keeps its contract
   // (src/harnesses/predict-adapters.js checkRegistry) — a mismatch is a bug, said by name instead of a hub that starts
@@ -131,8 +135,8 @@ function create({ serverSetting, harnesses, adapterRegistry, activeSessions, too
   // B-1bdf unit 2a (主开发 r9179): EVERY machine's plan carries the local hooks (the sign-in notice's PreToolUse entry) — this
   // machine's run (planFor) and the plan a paired machine is sent at each start (the dial road's run-cmd, the ssh road's ship and the
   // host's Install: cliConfigPlanB64); only the register's embedded DEFAULT_PLAN (configPlanSpecs with none) carries none
-  function cliConfigPlan({ hooksOnly = false, localHooks = true } = {}) {
-    return buildConfigPlan(configPlanSpecs(harnesses.list(), { valueOf: serverSetting, hooksOnly, localHooks }));
+  function cliConfigPlan({ hooksOnly = false, localHooks = true, here = false } = {}) {
+    return buildConfigPlan(configPlanSpecs(harnesses.list(), { valueOf: serverSetting, hooksOnly, localHooks, here }));
   }
   const cliConfigPlanB64 = (opts) => encodePlan(cliConfigPlan(opts));
 
@@ -153,8 +157,8 @@ function create({ serverSetting, harnesses, adapterRegistry, activeSessions, too
   const cliRunner = runner || (helperPath ? require('./cli-config-runner.js').createCliConfigRunner({ starter: starter || require('./child-starter.js').childStarter(), helperPath, home, journal: log, warn }) : null);
   /** the plan for THIS machine: the managed keys, with our hook entries only when they are wanted (integration on, no opt-out) */
   function planFor({ hooks = false } = {}) {
-    const plan = cliConfigPlan();   // B-1bdf: a machine's plan carries the local hooks (the sign-in notice) — this one's, as a paired one's (unit 2a)
-    if (!hooks) for (const f of plan.files || []) delete f.hooks;
+    const plan = cliConfigPlan({ here: true });   // B-1bdf: a machine's plan carries the local hooks (the sign-in notice) — this one's, as a paired one's (unit 2a)
+    if (!hooks) for (const f of plan.files || []) { delete f.hooks; delete f.named; }
     return plan;
   }
   /** THE ONE WRITE ROAD of this machine's CLI config → Promise<landing> ({ ok, receipts, created, parts, why } | a refusal) */
@@ -163,7 +167,7 @@ function create({ serverSetting, harnesses, adapterRegistry, activeSessions, too
   function applyThisMachine({ reason = 'apply', hooks = hooksWanted(), strip = false, before = null, after = null, when = null } = {}) {
     if (!cliRunner) return Promise.resolve({ ok: false, receipts: [], created: [], why: 'no helper road on this server (no helper path given): nothing written' });
     // a STRIP keeps the plan's hook rows: the applier's --uninstall strips only the files whose plan names our hooks (never a managed key)
-    const kind = strip ? (when ? 'strip-if-still-asked' : 'strip') : hooks ? 'apply+hooks' : 'apply';   // r1813: a conditional removal is its own kind (never joins a pressed one)
+    hooksAsked = !strip && !!hooks; const kind = strip ? (when ? 'strip-if-still-asked' : 'strip') : hooks ? 'apply+hooks' : 'apply';   // r1813: a conditional removal is its own kind (never joins a pressed one)
     // r11208 S4: the helper this runs (data/bin/vibespace-hook-register.mjs) is one of the agent tools — EVERY road waits for their
     // landings (bounded; nothing in flight costs nothing): a settings change, the Apply, a start's re-sync, the registration itself
     if (typeof toolsLanded === 'function') return Promise.resolve(toolsLanded({ why: `the CLI settings run (${reason})` })).then((tl) => (tl && tl.ok === false ? { ok: false, receipts: [], created: [], why: tl.why } : runNow()));

@@ -8,7 +8,7 @@
  * What every program shares is the hub's own and has no row: whether it runs at all, whether its machine is reached, a question in For you, its team's hold, a limit it waits behind (src/conv-now.js).
  */
 const CHAT = Object.freeze({
-  begins: 'a turn begins', ends: 'the turn is over: at its end, stopped, or failed', thinks: 'it makes a thought', writes: 'it writes an answer', runs: 'a command runs', works: 'any other step runs', you: 'it stands still for a yes or an answer',
+  begins: 'a turn begins', ends: 'the turn is over: at its end, stopped, or failed', thinks: 'it makes a thought', writes: 'it writes an answer', runs: 'a command runs', works: 'any other step runs', yes: 'it stands still for your yes before it acts', asks: 'it asks you a question and waits for the answer',
   helpers: 'it waits for helpers of its own, in its turn', behind: 'helpers that work on once its turn is over',
 }), TERMINAL = 'terminal', KEYS = Object.freeze([...Object.keys(CHAT), TERMINAL]), FROM = Object.freeze(['recorded', 'format']);
 /** → what is wrong with a description's rows, [] = nothing. A program without a chat has the terminal's row alone */

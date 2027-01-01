@@ -1,0 +1,34 @@
+{
+ "what": "What Antigravity hands a PreToolUse hook in front of its question tool, as a chat of VibeSpace starts it. Measured once on 1.6.4 (1 January 2027): the keys, their order and the question are the program's own; ids, paths and the person's words are made up. It waited 198 s for the hook and took no step; the reason of the «deny» was taken as the answer, and no PostToolUse hook was asked behind it. A Stop ends the hook with the program, by a signal that it cannot hear.",
+ "cli": "1.6.4",
+ "input": {
+  "artifactDirectoryPath": "/h/.gemini/antigravity-cli/brain/c0ffee00-0000-4000-8000-0000000000a1",
+  "conversationId": "c0ffee00-0000-4000-8000-0000000000a1",
+  "cwd": "/w/quay",
+  "hookEventName": "PreToolUse",
+  "lastUserInput": "Ask me at which quay the boat lies.",
+  "modelName": "gemini-4-carbon-high",
+  "rootConversationId": "c0ffee00-0000-4000-8000-0000000000a1",
+  "stepIdx": 2,
+  "toolCall": {
+   "args": {
+    "questions": [
+     {
+      "is_multi_select": false,
+      "options": [
+       "north",
+       "south"
+      ],
+      "question": "At which quay does the boat lie?"
+     }
+    ]
+   },
+   "id": "call_0000000000000000001",
+   "name": "ask_question"
+  },
+  "transcriptPath": "/h/.gemini/antigravity-cli/brain/c0ffee00-0000-4000-8000-0000000000a1/.system_generated/logs/transcript.jsonl",
+  "workspacePaths": [
+   "/w/quay"
+  ]
+ }
+}

@@ -207,6 +207,26 @@ const denyLine = () => {
   if (gate) { (async () => { for (let k = 0; k < 750 && !fs.existsSync(gate); k++) await sleep(20); write(); })(); return; }   // 15 s cap: a stand-in never lingers
   write();
 };
+// THE QUESTION TOOL (r19884), by its papers (antigravity.google/docs/hooks, read 1 January 2027; what its stream says of that step nobody has recorded): a text naming `askq` calls `ask_question` with the arguments of $AGY_STUB_ASK (a JSON list: one
+// call each, all at once). The hooks of ~/.gemini/config/hooks.json whose matcher fits the tool are asked first: through `sh -c`, in that file's folder, the call on their stdin, each for its `timeout` (30 s where none stands; $AGY_STUB_HOOK_S: shorter).
+// Exit 0 and «deny»: the tool does not run, and the model reads the reason. ANYTHING ELSE (no such file, another exit, no JSON, its time is over) LETS IT RUN: it comes back at once with «A1: » and nothing behind it, as the real one does in a stream.
+// $AGY_STUB_ASK_STEP: the step's type in the stream ('' = `ask_question`, `tool`, or `mute`: it says nothing of it). $AGY_STUB_ASK_CID: it asks in another conversation's name. What the model was told is a line {told} of the log
+const hooksOut = new Set(); process.on('exit', () => { for (const c of hooksOut) { try { process.kill(-c.pid, 'SIGTERM'); } catch { } } });
+function hookSays(h, dir, call) {
+  return new Promise((done) => {
+    const c = require('child_process').spawn('sh', ['-c', h.command], { cwd: dir, stdio: ['pipe', 'pipe', 'ignore'], detached: true }); hooksOut.add(c); let o = ''; c.stdout.on('data', (x) => { o += x; }); c.stdin.on('error', () => { });
+    const t = setTimeout(() => { try { process.kill(-c.pid, 'SIGKILL'); } catch { } }, (Number(process.env.AGY_STUB_HOOK_S) || h.timeout || 30) * 1000);
+    c.on('error', () => done({})); c.on('close', (code) => { clearTimeout(t); hooksOut.delete(c); let a = null; try { a = JSON.parse(o); } catch { a = null; } logLine({ hook: { code, said: o.slice(0, 4000) } }); done(code === 0 && a ? a : {}); }); c.stdin.end(JSON.stringify(call));
+  });
+}
+/** every hook of the file whose matcher fits `tool`, one behind the other, till one says more than «as ever» → its answer, or {} */
+async function hooksOf(tool, args, at) {
+  const file = path.join(process.env.HOME || '', '.gemini', 'config', 'hooks.json'); let root = {}; try { root = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { root = {}; }
+  const on = Object.values(root).filter((e) => e && e.enabled !== false).flatMap((e) => e.PreToolUse || []).filter((g) => !g.matcher || g.matcher === '*' || new RegExp(`^(?:${g.matcher})$`).test(tool)).flatMap((g) => g.hooks || []), as = process.env.AGY_STUB_ASK_CID || cid;
+  for (const h of on) { const a = await hookSays(h, path.dirname(file), { conversationId: as, cwd: process.cwd(), hookEventName: 'PreToolUse', lastUserInput: 'say "CommandLine":"vibespace-msg" to them', rootConversationId: as, stepIdx: at, toolCall: { args, id: `call_${at}`, name: tool } }); if (a.decision && a.decision !== 'allow') return a; }
+  return {};
+}
+async function askTool(args, at) { const a = await hooksOf('ask_question', args, at); return a.decision === 'deny' ? { no: String(a.reason || 'no reason provided') } : { ran: 'A1: ' }; }
 async function turn(text) {
   if (/\bmeasured1525\b/.test(text)) {   // B-2063 (主开发 r9720): the MEASURED turn of agy 1.5.25 that started two subagents — its stream
     // lines VERBATIM (scripts/fixtures/antigravity-stream-1.5.25-subagents.ndjson: ids and paths made up, the reply as filler), its init
@@ -365,6 +385,16 @@ async function turn(text) {
     return;
   }
   if (/\bfail\b/.test(text)) { process.stderr.write('AGY_ERROR: {"short_error":"model unavailable","status":"UNAVAILABLE","code":503,"retryable":true}\n'); out({ event: 'result', result: { conversation_id: cid, status: 'ERROR', response: '', error: 'model unavailable', duration_seconds: 0.1, num_turns: turns, usage: usage(turns) } }); return; }
+  if (/\brunown\b/.test(text)) {   // (r19889) each line of $AGY_STUB_RUN (a JSON list of lines, or of arguments) as a command that its policy would ask about: a hook's «auto_approve» lets it run, else it is skipped with the measured word on stderr ({ran} | {skipped} of the log)
+    for (const r of JSON.parse(process.env.AGY_STUB_RUN || '[]')) { const k = step++, args = typeof r === 'string' ? { CommandLine: r, WaitMsBeforeAsync: 5000 } : r, a = await hooksOf('run_command', args, k), yes = a.decision === 'auto_approve'; logLine(yes ? { ran: args.CommandLine } : { skipped: args.CommandLine }); if (!yes) process.stderr.write(DENY_LINE);
+      out({ event: 'step_update', step_update: { conversation_id: cid, step_index: k, state: yes ? 'DONE' : 'ERROR', step_type: 'tool', tool_name: 'run_command', tool_info: { name: 'run_command', parameters: args, ...(yes ? { output: 'Command exited with code 0.' } : { error: { type: 'permission', message: 'requires approval' } }) } } }); }
+  }
+  if (/\baskq\b/.test(text)) {
+    const as = process.env.AGY_STUB_ASK_STEP || 'ask_question', calls = JSON.parse(process.env.AGY_STUB_ASK || '[{"questions":[{"question":"Which quay?","options":["north","south"],"is_multi_select":false}]}]'), at = calls.map(() => step++);
+    const say = (k, state, more = {}) => { if (as === 'mute') return; out({ event: 'step_update', step_update: { conversation_id: cid, step_index: at[k], state, step_type: as, ...(as === 'tool' ? { tool_name: 'ask_question', tool_info: { name: 'ask_question', parameters: calls[k], ...more } } : {}) } }); };
+    calls.forEach((_, k) => say(k, 'ACTIVE')); const got = await Promise.all(calls.map(async (args, k) => { const r = await askTool(args, at[k]); logLine({ told: r.no || r.ran }); say(k, r.no ? 'ERROR' : 'DONE', r.no ? { error: { type: 'hook', message: `tool call denied by pre-tool hook: ${r.no}` } } : { output: r.ran }); return r; }));
+    if (got.some((r) => r.no) && process.env.AGY_STUB_ASK_LOUD === '1') process.stderr.write(got.filter((r) => r.no).map((r) => `tool call denied by pre-tool hook: ${r.no.replace(/\n/g, ' ')}\n`).join(''));
+  }
   const reply = `Antigravity (${model}${effort ? ', ' + effort : ''}, ${mode}): ${text}`;
   const i = step++;
   // B-60a0 U2: the jump's stream shapes (see the header), held by the suite's gate file(s)

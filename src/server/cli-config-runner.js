@@ -44,7 +44,7 @@ function createCliConfigRunner({ starter, nodeBin = process.execPath, helperPath
   const filesOf = (planB64) => { const plan = decodePlan(planB64); return plan && Array.isArray(plan.files) ? plan.files.filter((f) => Array.isArray(f.rel)).map((f) => ({ rel: f.rel.join('/'), file: path.join(home || require('os').homedir(), ...f.rel), harness: f.harness })) : []; };
   const exists = async (p) => { try { await stat(p); return true; } catch { return false; } };
   // the harnesses whose hook entries a plan touches, as the helper reads it (r2844): a JSON file with hook events (a strip: with hooks named)
-  const hooksHarnessesOf = (planB64, uninstall) => { const plan = decodePlan(planB64); return plan && Array.isArray(plan.files) ? [...new Set(plan.files.filter((f) => f && f.format === 'json' && f.hooks && (uninstall || Array.isArray(f.hooks.events))).map((f) => f.harness))] : []; };
+  const hooksHarnessesOf = (planB64, uninstall) => { const plan = decodePlan(planB64); return plan && Array.isArray(plan.files) ? [...new Set(plan.files.filter((f) => f && f.format === 'json' && (f.named || (f.hooks && (uninstall || Array.isArray(f.hooks.events))))).map((f) => f.harness))] : []; };
 
   /** ONE helper run (never two at once — the queue below guarantees it). → a landing */
   async function runOnce(planB64, { reason, uninstall = false, status = false, onLateExit = null } = {}) {

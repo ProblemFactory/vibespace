@@ -340,7 +340,7 @@ const AGY_MODE_REACH = Object.freeze({
 
 // asks             HOW IT ASKS THE PERSON BEFORE IT ACTS (row B-36ef, 主开发 r18726) → { by, modes } | null: nobody is asked, or nobody here knows. `by`:
 //                  'files' = it asks, and its own files may answer in the person's place, which src/server/team-line-read.js answersOf reads ·
-//                  'skips' = a chat of it has no way to ask: what needs a yes is left out · 'own' = it asks where its own configuration says so,
+//                  'skips' = a chat of it has no way to ask for a yes: what needs one is left out (a QUESTION of its waits: src/agy-ask.js) · 'own' = it asks where its own configuration says so,
 //                  and by itself it says so nowhere. `modes`: the permission modes in which there is something to ask (null: each of them); in
 //                  any other nobody expects a question. `without`: a chat of it can start without what its folder brings (src/server/folder-door.js). Read by a key's start and by its limits (src/server/asks-said.js), never by a harness's id
 // permissionRules names WHERE this harness's permission rules can be READ from

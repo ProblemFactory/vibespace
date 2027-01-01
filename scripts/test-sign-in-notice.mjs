@@ -679,7 +679,7 @@ console.log('§4 the plan (unit 2a): EVERY machine\'s plan carries the PreToolUs
   ok(hasEntry(P.mine) && hasEntry(P.paired) && localOf(helperDefault).length === 0,
     'THIS machine\'s plan AND the plan a paired machine is sent at each start (cliConfigPlanB64: the dial road\'s run-cmd, the ssh road\'s ship, the host\'s Install) carry the PreToolUse entry; the register\'s embedded default carries none', { mine: localOf(P.mine), paired: localOf(P.paired) });
   const SYNC = read('src/server/harness-config-sync.js');
-  ok(!/thisMachine/.test(SYNC) && /function planFor\([^)]*\) \{\n {4}const plan = cliConfigPlan\(\);/.test(SYNC) && /function cliConfigPlan\(\{ hooksOnly = false, localHooks = true \} = \{\}\) \{/.test(SYNC), 'one plan for every machine: planFor and cliConfigPlanB64 both read cliConfigPlan, whose default carries the local hooks');
+  ok(!/thisMachine/.test(SYNC) && /function planFor\([^)]*\) \{\n {4}const plan = cliConfigPlan\(\{ here: true \}\);/.test(SYNC) && /function cliConfigPlan\(\{ hooksOnly = false, localHooks = true, here = false \} = \{\}\) \{/.test(SYNC), 'one plan for every machine: planFor and cliConfigPlanB64 both read cliConfigPlan, whose default carries the local hooks (`here`: the hub\'s own, with the one entry whose other end runs on it alone)');
   // the paired plan run THROUGH THE REAL REGISTER (data/bin/vibespace-hook-register.mjs, its plan in VIBESPACE_CLI_CONFIG as both roads
   // hand it, a stand-in home): our group lands, and its stdout — the CFG| rows AND the LOCALHOOKS line (r9243 (2)) — reads «on»
   const REG = path.join(REPO, 'data/bin/vibespace-hook-register.mjs');
@@ -752,7 +752,7 @@ console.log('§4 the plan (unit 2a): EVERY machine\'s plan carries the PreToolUs
     'the hook\'s sign-in rides its env into the Authorization header only — the registered command and the plan a machine is sent carry no token', { cmd });
   ok(carries('"/usr/bin/node" hook.mjs vsst_' + 'b'.repeat(8)), 'RED (a planted command carrying the token): the leg names it');
   // RED: unit 1's paired plan (the machine plan without the local hooks) — the paired machine is sent no PreToolUse entry
-  const OLD = M.load('src/server/harness-config-sync.js', anchored(SYNC, '  function cliConfigPlan({ hooksOnly = false, localHooks = true } = {}) {', '  function cliConfigPlan({ hooksOnly = false, localHooks = false } = {}) {', 'paired-none'), 'paired-none');
+  const OLD = M.load('src/server/harness-config-sync.js', anchored(SYNC, '  function cliConfigPlan({ hooksOnly = false, localHooks = true, here = false } = {}) {', '  function cliConfigPlan({ hooksOnly = false, localHooks = false, here = false } = {}) {', 'paired-none'), 'paired-none');
   ok(!hasEntry(plansOf(OLD).paired), 'RED (unit 1\'s paired plan — no local hooks in the plan a paired machine is sent): the leg above fails on it');
 }
 

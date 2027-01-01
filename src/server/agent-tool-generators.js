@@ -19,7 +19,7 @@ function create({ rootDir, port, onHookFileCreated = null, applyThisMachine = nu
 const { list: listHarnesses } = require('../harnesses');
 const { buildConfigPlan } = require('../harness-settings');                // PURE: the plan builder (the helper's embedded hooks-only DEFAULT_PLAN)
 const { configPlanSpecs } = require('./harness-config-sync');              // ORCH: descriptor facts → plan specs (ONE spelling, shared with cliConfigPlan)
-const { findOurHookIn, stableNodePath, keepsHookCommand, HOOK_MARKER } = require('../harness-config'); // SHARED: the CAS writer + the hook-entry mutators the remote helper embeds
+const { findOurHookIn, namedState, stableNodePath, keepsHookCommand, HOOK_MARKER } = require('../harness-config'); // SHARED: the CAS writer + the hook-entry mutators the remote helper embeds
 const { hookCommandOf } = require('../hook-command');                      // PURE (r9286): the hook's command per platform, the SAME text the register embeds — this machine's status and check read the spelling it writes
 // ── Create editor helper script ──
 // Communicates via HTTP (not terminal output) so Claude Code treats it as a GUI editor
@@ -651,8 +651,11 @@ trackLanding(path.join(AGENT_BIN_DIR, '(a crash\'s temps)'), sweepToolTemps([EDI
 // only — codex's app-server has no blockable Stop hook; its nudge rides the
 // wrapper's turn/completed) the bookkeeping nudge. A harness without a hook
 // file (shell, ACP agents) is simply absent here.
-const HOOK_FILES = Object.fromEntries(listHarnesses().filter((h) => h.inject && h.inject.hookFile).map((h) => [h.id, h.inject.hookFile]));
-const HOOK_EVENTS_FOR = (harness) => { const h = listHarnesses().find((x) => x.id === harness); return h?.inject?.hookEvents ? [...h.inject.hookEvents] : []; };
+const HOOK_FILES = Object.fromEntries(listHarnesses().filter((h) => h.inject && (h.inject.hookFile || h.inject.askHook)).map((h) => [h.id, h.inject.hookFile || h.inject.askHook.file]));
+// r19884: a file of NAMED entries (Antigravity's), ours a single one, in front of its question tool: the same switch, the same helper, the same checks; only where it stands in the file, and which script it runs, are its own
+const NAMED = Object.fromEntries(listHarnesses().filter((h) => h.inject && !h.inject.hookFile && h.inject.askHook).map((h) => [h.id, h.inject.askHook.entry]));
+const ourHookIn = (key, root, ev, hookCmd) => { if (!NAMED[key]) return _findOurHookIn(root && root.hooks && root.hooks[ev]); const is = namedState(root, NAMED[key], hookCmd); return is ? { command: is === 'there' ? hookCmd : 'another spelling' } : null; };   // (a named entry is compared whole: it says the register's command where it stands as the register writes it)
+const HOOK_EVENTS_FOR = (harness) => { const h = listHarnesses().find((x) => x.id === harness); return h?.inject?.askHook && !h.inject.hookFile ? [h.inject.askHook.entry.event] : h?.inject?.hookEvents ? [...h.inject.hookEvents] : []; };
 // Persisted opt-out: when the user clicks Remove in Manage Agents, we drop this
 // marker so startup does NOT silently re-register the hooks they removed.
 const HOOK_OPTOUT_FILE = path.join(rootDir, 'data', '.agent-hooks-optout');
@@ -700,7 +703,6 @@ let _statusUnreadSaid = null;   // the last «not read» said (once per cause, n
 async function agentHooksStatus() {
   // the spelling the SHIPPED HELPER writes on this machine (B-ddf3 unit 2 line 1, r1407 (e)): the stable node path (B-b83c)
   const hookCmd = hookCommandOf(stableNodePath(process.execPath), HOOK_CMD, process.platform); // absolute interpreter (2.244.2 — see the register template note); r9286: per platform, as the register writes it
-  const sameRunner = (c) => c === hookCmd || keepsHookCommand(c, hookCmd);
   const mark = await optOutMark();   // B-f276 (s1126): UNREAD answers as the start acts on it — nothing will be created — and says why
   const out = { hookPath: HOOK_CMD, optedOut: mark !== 'not', ...(mark && mark.unread ? { optOutUnread: mark.unread } : {}), refused: ownerWriteRefusal(), registeredAfterError: _registeredAfterError }; // verify r2 ①: the chip says "registered at HH:MM after an earlier read error"
   const r = typeof homeRead === 'function' ? await homeRead(hookFileFacts, STATUS_READ_MS, { cls: 'hook-status' }) : await hookFileFacts().then((value) => ({ value }), (error) => ({ error }));   // r2592 (2): one read out for every page and check that asks
@@ -717,8 +719,8 @@ async function agentHooksStatus() {
     let root = null, parseError = false;
     if (f.text !== null) { try { root = JSON.parse(f.text); } catch { parseError = true; } } else parseError = f.fileExists;   // there but unreadable, or not JSON
     let found = [];
-    const evs = HOOK_EVENTS_FOR(key);
-    try { found = evs.map(ev => root ? _findOurHookIn(root.hooks?.[ev]) : null); } catch { found = evs.map(() => null); }
+    const evs = HOOK_EVENTS_FOR(key), sameRunner = (c) => c === hookCmd || keepsHookCommand(c, hookCmd);
+    try { found = evs.map(ev => root ? ourHookIn(key, root, ev, hookCmd) : null); } catch { found = evs.map(() => null); }
     out[key] = {
       file: f.file,
       fileExists: f.fileExists,
@@ -924,7 +926,7 @@ function ensureAgentHooks({ auto = false } = {}) {
   if (typeof applyThisMachine !== 'function') return Promise.resolve(Object.fromEntries(Object.keys(HOOK_FILES).map((k) => [k, { ok: false, error: 'no helper road on this server: nothing written' }])));
   const fsp = fs.promises, hookCmd = hookCommandOf(stableNodePath(process.execPath), HOOK_CMD, process.platform);
   // our entries' commands BEFORE the run, read at its own start (r1407 (e): a rewrite journalled by name); r1518: QUEUED AT THE CALL
-  const ourCmds = async (key, file) => { try { const root = JSON.parse(await fsp.readFile(file, 'utf8')); return Object.fromEntries(HOOK_EVENTS_FOR(key).map((ev) => { const h = _findOurHookIn(root && root.hooks && root.hooks[ev]); return [ev, h ? h.command : null]; })); } catch { return null; } };
+  const ourCmds = async (key, file) => { try { const root = JSON.parse(await fsp.readFile(file, 'utf8')); return Object.fromEntries(HOOK_EVENTS_FOR(key).map((ev) => { const h = ourHookIn(key, root, ev, hookCmd); return [ev, h ? h.command : null]; })); } catch { return null; } };
   const readBefore = () => Promise.all(Object.entries(HOOK_FILES).map(([key, def]) => ourCmds(key, def.file()).then((c) => [key, c]))).then(Object.fromEntries);
   return applyThisMachine({ reason: auto ? 'hooks' : 'hooks (asked)', hooks: true, before: readBefore, after: verifyFiles }).then((landing) => {
     // r1813 (the true words): the check's own failure when it ran; else the RUN's own reason (it broke before the check)
@@ -947,9 +949,9 @@ function ensureAgentHooks({ auto = false } = {}) {
         if (!mineAnswered) { results[key] = { ok: false, error: mine.length ? mine.map((p) => p.why).join('; ') : ((landing && landing.why) || 'no landing') }; continue; }   // the runner journalled this landing once («not applied on this machine»)
       }
       let dirThere = true; try { await fsp.stat(dir); } catch { dirThere = false; }
-      if (!dirThere) { const why = `~/${path.dirname(rel)} not found — the CLI has not run on this machine; nothing is created`; console.log(`Hook registration (${key}) skipped: ${why}`); results[key] = { ok: false, error: why, missing: 'no-dir' }; continue; }
+      if (!dirThere) { const why = `~/${path.dirname(rel)} not found — the CLI has not run on this machine; nothing is created`; console.log(`Hook registration (${key}) skipped: ${why}`); results[key] = { ok: false, error: why, missing: 'no-dir', dir: `~/${path.dirname(rel)}` }; continue; }
       let root = null; try { root = JSON.parse(await fsp.readFile(file, 'utf8')); } catch (e) { const why = e && e.code === 'ENOENT' ? `~/${rel} does not exist and was not created` : `~/${rel} cannot be read as JSON`; console.log(`Hook registration (${key}) skipped: ${why}`); results[key] = { ok: false, error: why }; continue; }
-      const now = Object.fromEntries(HOOK_EVENTS_FOR(key).map((ev) => { const h = _findOurHookIn(root && root.hooks && root.hooks[ev]); return [ev, h ? h.command : null]; }));
+      const now = Object.fromEntries(HOOK_EVENTS_FOR(key).map((ev) => { const h = ourHookIn(key, root, ev, hookCmd); return [ev, h ? h.command : null]; }));
       // ours = the stable command, or a stored spelling the run left as it was (the same applier KEPT it: keepsHookCommand — the same node)
       const was = before[key], ours = Object.keys(now).every((ev) => now[ev] === hookCmd || (!!now[ev] && !!was && was[ev] === now[ev]));
       if (!ours) { const why = `our hook entries are not in ~/${rel} after the helper ran`; console.log(`Hook registration (${key}) skipped: ${why}`); results[key] = { ok: false, error: why }; continue; }
@@ -960,7 +962,7 @@ function ensureAgentHooks({ auto = false } = {}) {
         // a session already running snapshotted its hooks without ours — the caller tells them
         console.log(`created ~/${rel} (the CLI had never written one) and registered VibeSpace hooks`);
         results[key] = { ok: true, created: true };
-        if (typeof onHookFileCreated === 'function') {
+        if (typeof onHookFileCreated === 'function' && !NAMED[key]) {   // (a conversation of a program that waits by it finds the file at its next start of that program; nothing is told)
           try { onHookFileCreated({ harness: key, file, rel, at: Date.now() }); } catch (e) { console.warn(`[hooks] ${key}: the sessions that predate ~/${rel} were not told — ${e && e.message}`); }
         }
       } else results[key] = { ok: true };
@@ -995,12 +997,12 @@ function optedOutUnread(r) {
 // which hook files still hold one of OUR entries, read off the loop; a file that cannot be read or parsed is said by name
 async function ourRowsOnDisk() {
   const out = [];
-  for (const [, def] of Object.entries(HOOK_FILES)) {
+  for (const [key, def] of Object.entries(HOOK_FILES)) {
     const rel = def.rel.join('/');
     let text = null;
     try { text = await fs.promises.readFile(def.file(), 'utf8'); } catch (e) { if (!e || e.code !== 'ENOENT') out.push({ rel, why: `~/${rel} could not be read (${(e && e.code) || e})` }); continue; }
     let root = null; try { root = JSON.parse(text); } catch { out.push({ rel, why: `~/${rel} is not valid JSON — not touched` }); continue; }
-    const ours = Object.values((root && root.hooks) || {}).some((gs) => Array.isArray(gs) && gs.some((g) => g && Array.isArray(g.hooks) && g.hooks.some((h) => h && typeof h.command === 'string' && h.command.includes(HOOK_MARKER))));
+    const ours = NAMED[key] ? !!namedState(root, NAMED[key], '') : Object.values((root && root.hooks) || {}).some((gs) => Array.isArray(gs) && gs.some((g) => g && Array.isArray(g.hooks) && g.hooks.some((h) => h && typeof h.command === 'string' && h.command.includes(HOOK_MARKER))));
     if (ours) out.push({ rel, why: `our hook entries are still in ~/${rel}`, ours: true });
   }
   return out;

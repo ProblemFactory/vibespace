@@ -290,6 +290,27 @@ function registerMatchedHookEntries(root, entries, hookCmd) {
   }
   return changed;
 }
+/** A FILE OF NAMED ENTRIES (Antigravity's `~/.gemini/config/hooks.json`, r19884: { <name>: { <event>: [{ matcher, hooks: [{ type, command, timeout }] }] } }, no `hooks` above them). Ours is ONE entry, known by the script that its command
+ *  runs and never by its name alone: a person's own entry of that name is theirs, and ours then takes the next free one. `n` = the plan's { name, event, script, groups: [{ matcher, timeout, arg, env, when }] }: with `when` the shell looks first, and our script starts only where `env` is named and the input holds one of those words (`{}` else: nothing said). What a person set on ours stays (`enabled: false` is their word) */
+const namedScript = (n) => (n && typeof n.script === 'string' && /^vibespace-[a-z-]+\.mjs$/.test(n.script) && typeof n.name === 'string' && n.name && typeof n.event === 'string' && n.event ? n.script : null);
+const handlersOf = (entry) => Object.values(entry && typeof entry === 'object' && !Array.isArray(entry) ? entry : {}).filter(Array.isArray).flat().flatMap((g) => (g && Array.isArray(g.hooks) ? g.hooks : [g])).filter((h) => h && typeof h === 'object');
+const isOurNamed = (entry, script) => handlersOf(entry).some((h) => typeof h.command === 'string' && h.command.includes(script));
+/** the command of a script that lies beside our hook: the same spelling, another file */
+const besideHook = (hookCmd, script) => { const i = String(hookCmd).lastIndexOf(HOOK_MARKER); return i < 0 ? null : hookCmd.slice(0, i) + script + hookCmd.slice(i + HOOK_MARKER.length); };
+/** our entry as it is to stand there, or null: the plan's word is not one of ours */
+function namedEntry(n, hookCmd) {
+  const script = namedScript(n), base = script && besideHook(hookCmd, script), q = (x) => "'" + String(x).replace(/'/g, "'\\''") + "'"; if (!base || !Array.isArray(n.groups) || !n.groups.length) return null;
+  const of = (g) => { const cmd = g.arg && /^[a-z]+$/.test(g.arg) ? `${base} ${g.arg}` : base; return Array.isArray(g.when) && /^[A-Z_]+$/.test(g.env || '') ? `in=$(cat); [ -n "$${g.env}" ] && case "$in" in ${g.when.map((w) => `*${q(w)}*`).join('|')}) printf %s "$in" | ${cmd}; exit 0;; esac; echo '{}'` : cmd; };
+  return { [n.event]: n.groups.map((g) => ({ matcher: String(g.matcher || ''), hooks: [{ type: 'command', command: of(g), timeout: Number(g.timeout) || 30 }] })) };
+}
+/** → 'there' (as it is to stand) | 'other' (ours, but an older spelling) | null */
+function namedState(root, n, hookCmd) { const script = namedScript(n), e = script && root && typeof root === 'object' ? Object.values(root).find((x) => isOurNamed(x, script)) : null; if (!e) return null; const { enabled, ...is } = e; return JSON.stringify(is) === JSON.stringify(namedEntry(n, hookCmd)) ? 'there' : 'other'; }
+function registerNamedHook(root, n, hookCmd) {
+  const script = namedScript(n), want = namedEntry(n, hookCmd); if (!want) return false; const names = Object.keys(root).filter((k) => isOurNamed(root[k], script)), was = JSON.stringify(names.map((k) => root[k]));
+  let name = names[0] || n.name; for (let i = 2; !names.length && Object.prototype.hasOwnProperty.call(root, name); i++) name = `${n.name}-${i}`;
+  const entry = { ...(names.length && root[name].enabled === false ? { enabled: false } : {}), ...want }; for (const k of names.slice(1)) delete root[k]; root[name] = entry; return JSON.stringify([entry]) !== was;
+}
+function stripNamedHook(root, n) { const script = namedScript(n); let changed = false; for (const k of script ? Object.keys(root) : []) if (isOurNamed(root[k], script)) { delete root[k]; changed = true; } return changed; }
 /** Strip ONLY our entries from every event (a managed key is never touched). Returns changed. */
 function stripHookEntries(root, events = null) {
   if (!root.hooks || typeof root.hooks !== 'object' || Array.isArray(root.hooks)) return false;
@@ -631,7 +652,8 @@ function applyConfigPlan(plan, { home = null, hookCmd = null, uninstall = false 
     const sets = uninstall ? [] : (Array.isArray(f.set) ? f.set : []);
     const hooks = f.hooks && Array.isArray(f.hooks.events) && f.format === 'json' && hookCmd ? f.hooks.events : null;
     const localHooks = f.hooks && Array.isArray(f.hooks.local) && f.hooks.local.length && f.format === 'json' && hookCmd ? f.hooks.local : null;   // B-1bdf unit 1: the hub's own
-    const touchesHooks = !!hooks || (uninstall && f.format === 'json' && !!f.hooks);
+    const named = f.named && namedScript(f.named) && f.format === 'json' && hookCmd ? f.named : null;   // r19884: a file of named entries, the hub's own machine alone
+    const touchesHooks = !!hooks || !!named || (uninstall && f.format === 'json' && !!f.hooks);
     if (!sets.length && !touchesHooks) continue;
     const badRel = checkRel(f.rel); // the plan is trusted nowhere: a `..` here would leave $HOME
     if (badRel) {
@@ -647,7 +669,8 @@ function applyConfigPlan(plan, { home = null, hookCmd = null, uninstall = false 
         const before = {};
         const written = writeJsonManaged(file, { createIfMissing: uninstall ? false : f.createIfMissing }, (root) => {
           let changed = false;
-          if (uninstall) { if (stripHookEntries(root)) { changed = true; out.hooks = 'stripped'; } }
+          if (named) { if (uninstall ? stripNamedHook(root, named) : registerNamedHook(root, named, hookCmd)) { changed = true; out.hooks = uninstall ? 'stripped' : 'registered'; } }
+          else if (uninstall) { if (stripHookEntries(root)) { changed = true; out.hooks = 'stripped'; } }
           else if (hooks) { if (registerHookEntries(root, hooks, hookCmd)) { changed = true; out.hooks = 'registered'; } }
           if (!uninstall && localHooks && registerMatchedHookEntries(root, localHooks, hookCmd)) { changed = true; out.hooks = 'registered'; }
           for (const s of sets) {
@@ -750,7 +773,7 @@ function decodePlan(b64) {
 
 module.exports = {
   HOOK_MARKER, RECEIPT_STATES, CREATE_RULES, cliConfigFile, createRule, missingKind, checkRel,
-  getJsonPath, setJsonPath, writeJsonManaged, findOurHookIn, registerHookEntries, registerMatchedHookEntries, stripHookEntries, stableNodePath, keepsHookCommand,
+  getJsonPath, setJsonPath, writeJsonManaged, findOurHookIn, registerHookEntries, registerMatchedHookEntries, stripHookEntries, registerNamedHook, stripNamedHook, namedState, stableNodePath, keepsHookCommand,
   tomlTokenize, tomlGet, tomlSet, formatTomlValue, writeTomlManaged,
   applyConfigPlan, readConfigPlan, ensureCliConfig, formatReceiptLines, parseReceiptLines, encodePlan, decodePlan,
 };

@@ -29,6 +29,7 @@ const AS = require('../agy-store');
 const AGY_ARTIFACTS = require('./artifacts-of.js').antigravity; // lane agy-status-bar-facts: reads agy's own write_file/edit_file (abs Path), else the ACP reader
 const AGY_BACKFILL = require('../agy-backfill'); // a sub that ALREADY RAN under an older wrapper: its card from the store
 const RR = require('../run-reads.js'); // one ask per file of the mount per synchronous run
+const ASK = require('./antigravity-hook.js'), CFG = require('../harness-config.js');   // r19884: our entry in front of its question tool
 const SR = require('../store-read.js'); // B-f276 (s1126): a stat that failed is «missing» only when it says ENOENT — never «not there»
 
 /** The model slugs, each with its PROVENANCE. «measured»: `agy models` under a signed-in account on agy 1.5.5, 2026-11-10
@@ -155,6 +156,7 @@ function* seedWalk(dir, real) {
     if (tp.state === 'missing') { if (st) { try { yield ['unlink', p]; } catch { } } continue; }
     if (!st) { try { yield ['symlink', t, p]; } catch { } }
   }
+  yield* askHookHere(dir);
   const sp = path.join(cli, 'settings.json');
   const spHere = yield* presenceOf(sp);   // B-f276 (s1126): the account's OWN settings (its allow rules) — seeded ONLY when missing (a first run)
   if (spHere.state === 'unreadable') saidUnread(sp, spHere.code, "the account's own Antigravity settings");
@@ -166,13 +168,26 @@ function* seedWalk(dir, real) {
     if (machineUnread) saidUnread(path.join(realCli, 'settings.json'), machineUnread, "the machine's Antigravity settings (the account's first copy)"); else { try { yield ['writeFile', sp, seed, { mode: 0o600, flag: 'wx' }]; } catch { } }
   }
 }
+// THE HOOK IN FRONT OF ITS QUESTION TOOL (r19884), IN AN ACCOUNT'S OWN HOME. Its global hooks stand in ~/.gemini/config/hooks.json; the machine's own is written by the one writer of every CLI's file (src/harness-config.js), and an account's
+// `.gemini/config` is a link to that folder where the person has one. Where not, the program makes a folder of its own there at its first start (it keeps its projects in it), which mirrors nothing: our one entry is then put into THAT folder's
+// file, or taken out, by the same switch. `askWanted` → { on, cmd: our hook's command as the register writes it }, null: nobody here knows (a tool, a suite): the file is left as it is
+const HOOKS_FILE = CFG.cliConfigFile(HARNESS_SETTINGS.antigravity.files.hooks, { createIfMissing: 'dir-exists' });
+let askWanted = () => null;
+function* askHookHere(dir) {
+  const said = askWanted(); if (!said) return; const want = said.on === true, cfg = path.join(dir, '.gemini', 'config'), file = path.join(cfg, 'hooks.json');
+  let st = null; try { st = yield ['lstat', cfg]; } catch { st = null; } if (st && !st.isDirectory()) return; if (!st) { if (!want) return; yield* mkdir700(cfg); }
+  let raw = null; try { raw = yield ['readFile', file, 'utf8']; } catch (error) { const a = SR.storeAnswer({ error }); if (a.state !== 'missing') { saidUnread(file, a.code, 'the account\'s own Antigravity hooks'); return; } }
+  let root = {}; if (raw !== null) { try { root = JSON.parse(raw); } catch { root = null; } } if (!root || typeof root !== 'object' || Array.isArray(root)) { saidUnread(file, 'not JSON', 'the account\'s own Antigravity hooks'); return; }
+  if (!(want ? CFG.registerNamedHook(root, ASK.HOOK, said.cmd) : CFG.stripNamedHook(root, ASK.HOOK))) return;
+  const tmp = `${file}.vs-${process.pid}.tmp`; try { yield ['writeFile', tmp, JSON.stringify(root, null, 2) + '\n', { mode: 0o600 }]; yield ['rename', tmp, file]; } catch { try { yield ['unlink', tmp]; } catch { } }
+}
 // ONE WALK, RUN TWO WAYS (row B-04b2, lane hub-loop-stalls): a home is made or refreshed at every start of its account, in thirty calls and more. The walk hands each call out and is handed its
 // answer, or its failure where it stands: `NOW` makes it on the spot (a sign-in window's press, a rig), `BESIDE` off the hub's loop (a start that waits: src/accounts.js resolveForStart).
 // (`wx`: the mark and the settings are written where there is none, also when the program itself made one between the look and the write.)
 const NOW = { stat: (p) => fs.statSync(p), lstat: (p) => fs.lstatSync(p), readdir: (p) => fs.readdirSync(p), readlink: (p) => fs.readlinkSync(p), readFile: (p, o) => fs.readFileSync(p, o), mkdir: (p, o) => fs.mkdirSync(p, o),
-  chmod: (p, m) => fs.chmodSync(p, m), symlink: (to, p) => fs.symlinkSync(to, p), unlink: (p) => fs.unlinkSync(p), writeFile: (p, body, o) => fs.writeFileSync(p, body, o) };
+  chmod: (p, m) => fs.chmodSync(p, m), symlink: (to, p) => fs.symlinkSync(to, p), unlink: (p) => fs.unlinkSync(p), rename: (p, to) => fs.renameSync(p, to), writeFile: (p, body, o) => fs.writeFileSync(p, body, o) };
 const BESIDE = { stat: (p) => fs.promises.stat(p), lstat: (p) => fs.promises.lstat(p), readdir: (p) => fs.promises.readdir(p), readlink: (p) => fs.promises.readlink(p), readFile: (p, o) => fs.promises.readFile(p, o), mkdir: (p, o) => fs.promises.mkdir(p, o),
-  chmod: (p, m) => fs.promises.chmod(p, m), symlink: (to, p) => fs.promises.symlink(to, p), unlink: (p) => fs.promises.unlink(p), writeFile: (p, body, o) => fs.promises.writeFile(p, body, o) };
+  chmod: (p, m) => fs.promises.chmod(p, m), symlink: (to, p) => fs.promises.symlink(to, p), unlink: (p) => fs.promises.unlink(p), rename: (p, to) => fs.promises.rename(p, to), writeFile: (p, body, o) => fs.promises.writeFile(p, body, o) };
 function seedHomeRoot(dir, real = machineHome()) {
   const walk = seedWalk(dir, real);
   for (let r = walk.next(); !r.done;) { const [op, ...a] = r.value; let v, err = null; try { v = NOW[op](...a); } catch (e) { err = e; } r = err ? walk.throw(err) : walk.next(v); }
@@ -412,7 +427,7 @@ module.exports = {
   settingsPrefix: 'antigravity',
   settings: HARNESS_SETTINGS.antigravity,
   spawn: { permissionOrder: BACKEND_CAPS.antigravity.modeOrder },   // row B-4492: which of its modes is the stricter
-  configFiles: {},
+  configFiles: { hooks: HOOKS_FILE },   // (our one entry, in front of its question tool: `inject.askHook`)
   models,
   // the models agy reports for an account (the menu's rows once it has; `models` above = the answer before) — a person's act only
   modelsReport: AGY_MODELS_REPORT_DOOR,
@@ -424,9 +439,9 @@ module.exports = {
   // row B-5418: how each state is known (./now-from.js)
   nowFrom: (({ recorded, format, count, names }) => Object.freeze({
     begins: recorded('1.5.25', 'the prompt goes to its process'), ends: recorded('1.5.25', 'the line «result» of its stream'), thinks: null, writes: recorded('1.5.25', 'the pieces of its answer, till that step is done'),
-    runs: format('the step of a command, active till it is done'), works: recorded('1.5.25', 'any other step of a tool, active till it is done'), you: format('a step that stands still for a yes, in its store'),
+    runs: format('the step of a command, active till it is done'), works: recorded('1.5.25', 'any other step of a tool, active till it is done'), yes: format('a step that it left out for want of a yes, once its turn is over: it cannot stand still for one'), asks: recorded('1.6.4', 'our hook in front of its question tool (ask_question), held till the person answers: src/agy-ask.js'),
     helpers: recorded('1.5.25', 'the step invoke_subagent, and the helper\'s own record'), behind: format('each helper\'s own conversation in its store, till its last step is done'), terminal: null,
-    kept: (side) => ({ helpers: count(side.helpersOn) ?? count(side.subsOpen), asks: [], left: names(side.pendingRequests).filter((k) => (side.pendingRequests[k] || {}).last === true) }),   // (`subsOpen`: an older wrapper's, with those it still looks for · `last`: what its newest turn left out. A card stays open till somebody presses it, and the turns go on behind it; an older wrapper does not say which, and then nothing is said)
+    kept: (side) => ({ helpers: count(side.helpersOn) ?? count(side.subsOpen), asks: names(side.pendingRequests).filter((k) => (side.pendingRequests[k] || {}).method === 'ask-question'), left: names(side.pendingRequests).filter((k) => (side.pendingRequests[k] || {}).last === true) }),   // (`subsOpen`: an older wrapper's, with those it still looks for · `last`: what its newest turn left out. A card stays open till somebody presses it, and the turns go on behind it; an older wrapper does not say which, and then nothing is said. Its own question is the wrapper's own kind: our hook holds it)
   }))(require('./now-from.js')),
   compactionSaid: null,   // its wrapper writes no word of one
   artifactsOf: agyArtifactsOf,
@@ -434,7 +449,8 @@ module.exports = {
   // opens the sub's own timeline as the virtual session sub-<id>; a finished sub's writes reach the Artifacts chip
   helperTranscriptsOf: agyHelperTranscripts,
   helperFilesBehind: true,   // row B-512b: a history does not wait for the files its helpers wrote (their transcripts are read beside it, up to 2 s long before): they are learned behind it
-  inject: { kind: 'acp', hookFile: null, hookEvents: [], sessionStartHonoured: false },
+  // `askHook` (r19884): the entry that holds its question till the person answers, in a file of NAMED entries, for the hub's own machine alone (its other end is a wrapper, and those run here). `wantedBy`: who says whether our hooks are wanted (src/server/harness-config-sync.js)
+  inject: { kind: 'acp', hookFile: null, hookEvents: [], sessionStartHonoured: false, askHook: Object.freeze({ file: HOOKS_FILE, entry: ASK.HOOK, wantedBy: (f) => { askWanted = f; } }) },
   brand: '/brand/antigravity.svg',
 };
 module.exports.AGY_MODELS = AGY_MODELS;

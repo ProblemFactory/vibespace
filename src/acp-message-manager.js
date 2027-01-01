@@ -260,7 +260,7 @@ const saysOfPick = (p) => (p && PICKED.has(p.what) ? { code: 'agy-pick', what: p
 const SAID = {
   'agy-stopped': {}, 'agy-steered': {}, 'agy-slash': { word: 40 }, 'agy-own-mode': { mode: 80 }, 'agy-rule': { rule: 300, tool: 120, later: true }, 'agy-once': { tool: 120, later: true },
   'agy-signed-out': { of: 20 }, 'agy-ended': { exit: 20 }, 'agy-refused-a-line': {}, 'agy-says': { words: 640 }, 'acp-pick': { what: 20, value: 120 }, 'acp-effort-kept': {}, 'acp-own-word': { name: 60, version: 40, since: 20 },
-  'acp-no-pictures': {}, 'acp-no-load': { id: 120 }, 'acp-ask-not-shown': { what: 120 }, 'acp-ask-wrong': { what: 200, kind: 20, range: 40 }, 'acp-ask-empty': {}, 'acp-ask-late': {}, 'own-lines-full': {}, 'own-lines-part': {},   // (the last two: what of a run is kept, src/said-journal.js createNumbers)
+  'acp-no-pictures': {}, 'acp-no-load': { id: 120 }, 'acp-ask-not-shown': { what: 120 }, 'acp-ask-wrong': { what: 200, kind: 20, range: 40 }, 'acp-ask-empty': {}, 'acp-ask-late': {}, 'agy-ask-odd': {}, 'agy-ask-missed': { what: 600, hook: 10 }, 'own-lines-full': {}, 'own-lines-part': {},   // (the last two: what of a run is kept, src/said-journal.js createNumbers)
   'agy-exited': { exit: 20 }, 'agy-not-signed-in': {}, 'agy-not-running': {}, 'acp-exited': { exit: 20 },   // why a turn ended (`error.says` of its `prompt_end`)
   'oc-reverted': { files: 10 }, 'oc-rolled-back': {}, 'oc-older-left': { left: 12, total: 12 }, 'oc-compacted': { auto: true }, 'oc-retry': { nth: 10, why: 300 },   // …and those of a conversation of OpenCode as it is read back (src/opencode-serve.js, src/opencode-two.js)
 };

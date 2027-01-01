@@ -3695,7 +3695,8 @@ export function installManageAgents(App, ctx = {}) {
             }
             return `<span class="ob-warn">${t('{label}: not installed', { label })}</span>`;
           };
-          const allGood = hs.claude?.installed && hs.codex?.installed;
+          const agy = hs.antigravity && hs.antigravity.dirExists !== false ? hs.antigravity : null;   // r19884: the hook that makes its question wait; a machine where it never ran has no row of it
+          const allGood = hs.claude?.installed && hs.codex?.installed && (!agy || agy.installed);
           if (hs.integrationOff) {
             // Master switch (Settings → Integration) outranks this row — the
             // install route refuses and boot strips, so offer no buttons.
@@ -3713,7 +3714,7 @@ export function installManageAgents(App, ctx = {}) {
             row.append(left);
             body.appendChild(row);
           } else {
-            left.innerHTML = `<b>${t('VibeSpace integration')}</b><div>${stateOf('claude', 'Claude')} &nbsp; ${stateOf('codex', 'Codex')}</div>`
+            left.innerHTML = `<b>${t('VibeSpace integration')}</b><div>${stateOf('claude', 'Claude')} &nbsp; ${stateOf('codex', 'Codex')}${agy ? ` &nbsp; ${stateOf('antigravity', 'Antigravity')}` : ''}</div>`
               + cliConfigChipsHtml(hs.cliConfig, { where: t('this machine') })
               + `<div class="agents-note">${t("Lets sessions in a Task Group automatically receive the group's context (objective, shared files).")}</div>`;
             const actions = document.createElement('div'); actions.className = 'agent-actions';
@@ -3745,11 +3746,11 @@ export function installManageAgents(App, ctx = {}) {
               refresh();
             };
             actions.appendChild(installBtn);
-            if (hs.claude?.installed || hs.codex?.installed || hs.claude?.stale || hs.codex?.stale) {
+            if ([hs.claude, hs.codex, agy].some((x) => x?.installed || x?.stale)) {
               const rmBtn = document.createElement('button'); rmBtn.className = 'agent-btn'; rmBtn.textContent = t('Remove');
-              rmBtn.title = t('Unregister the hook from both CLIs (sessions stop receiving Task Group context)');
+              rmBtn.title = t("Take VibeSpace's hooks out of these programs (conversations stop receiving Task Group context)");
               rmBtn.onclick = async () => {
-                if (!(await showConfirmDialog({ title: t('Remove the VibeSpace integration from this computer?'), message: t('The hook is taken out of Claude Code and Codex. Claude Code conversations, and Codex ones in a terminal, then no longer get the context of their Task Groups and your instructions for agents by themselves. It can be installed again here at any time.'), confirmText: t('Remove'), danger: true }))) return;   // row B-6631: as on another machine
+                if (!(await showConfirmDialog({ title: t('Remove the VibeSpace integration from this computer?'), message: t('The hooks are taken out of Claude Code, Codex and Antigravity. Claude Code conversations, and Codex ones in a terminal, then no longer get the context of their Task Groups and your instructions for agents by themselves, and Antigravity no longer waits for your answer when it asks you something. They can be installed again here at any time.'), confirmText: t('Remove'), danger: true }))) return;   // row B-6631: as on another machine
                 rmBtn.disabled = true;
                 try { const r = await fetchJson('/api/agent-hooks/uninstall', { method: 'POST' }); if (!r || r.success === false || typeof r.error === 'string') showToast(t('The hooks were not removed — {reason}', { reason: (r && r.error) || t('server unreachable') }), { type: 'error' }); else showToast(t('Hook removed')); } catch {}   // B-ddf3 unit 2 (r1518): a removal that did not land is said
                 refresh();

@@ -496,7 +496,7 @@ module.exports = {
   // row B-5418: how each state is known (./now-from.js). Its app-server's stream was never recorded whole: its methods and items were measured one by one (0.153.4 to 0.177.3), and a turn is put together of them
   nowFrom: (({ recorded, format, count, names }) => Object.freeze({
     begins: format('the app-server\'s turn/started'), ends: format('turn/completed: completed, interrupted or failed'), thinks: format('a reasoning item begins and ends, whether it says words or not'), writes: format('item/agentMessage/delta, till that message is over'),
-    runs: format('a commandExecution item, from its begin to its end'), works: format('any other item that is a step, from its begin to its end'), you: format('a request of the app-server\'s own (an approval, a question) that nobody has answered'),
+    runs: format('a commandExecution item, from its begin to its end'), works: format('any other item that is a step, from its begin to its end'), yes: format('an approval that the app-server asks for (requestApproval), till it is answered'), asks: format('its question (item/tool/requestUserInput, or a form of a server of its tools), till it is answered'),
     helpers: format('its own call that waits for them (wait)'), behind: format('each helper is a thread: turn/started and turn/completed of that thread, and its activity (started, completed)'),
     terminal: recorded('0.177.3', 'what it tells its terminal: the title and the notification of its own'),
     kept: (side) => ({ helpers: count(side.helpersOn), asks: names(side.pendingRequests), left: [] }),

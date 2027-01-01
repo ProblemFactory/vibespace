@@ -108,7 +108,7 @@ function acpHarness({ ui, id, label, command, args = ['acp'], env = {}, store = 
     // row B-5418: how each state is known (./now-from.js). Nobody has recorded such an agent: the protocol's words, and the names that OpenCode gives its tools
     nowFrom: (({ format, names }) => Object.freeze({
       begins: format('our prompt goes to it (session/prompt)'), ends: format('its answer to that prompt, with why it stopped'), thinks: format('agent_thought_chunk, till it says another thing'), writes: format('agent_message_chunk, till it says another thing: the protocol has no word for the end of a text'),
-      runs: format('a tool call of the kind «execute», till it is completed or failed'), works: format('any other tool call, till then'), you: format('session/request_permission, or a form of its own (elicitation/create), till it is answered'),
+      runs: format('a tool call of the kind «execute», till it is completed or failed'), works: format('any other tool call, till then'), yes: format('session/request_permission, till it is answered'), asks: format('a form of its own (elicitation/create), till it is answered'),
       helpers: format('the call of its tool «task», till it is completed'), behind: null, terminal: null,
       kept: (side) => ({ helpers: null, asks: names(side.pendingRequests), left: [] }),
     }))(require('./now-from.js')),

@@ -215,7 +215,7 @@ console.log('④⑤⑥ the REAL helper on a scratch HOME — one run, created re
     const kAfter = JSON.parse(fs.readFileSync(sf, 'utf8'));
     ok(stK.installed === true && stK.stale === false && rk.claude && rk.claude.ok === true && ['SessionStart', 'UserPromptSubmit', 'Stop'].every((ev) => cmdOf(kAfter, ev) === keptCmd) && !said.some((l) => l.startsWith('Hook command rewritten')),
       '(d) a kept spelling reads installed (the check starts nothing for it), and a registration over it keeps it, rewrites nothing and reads ok', { stK, rk, said });
-    const GENM = require(MC.write('src/server/agent-tool-generators.js', anchored(src('src/server/agent-tool-generators.js'), '  const sameRunner = (c) => c === hookCmd || keepsHookCommand(c, hookCmd);', '  const sameRunner = (c) => c === hookCmd;', 'a plain string compare'), 'plain-compare')).create({ rootDir: genRoot, port: 0, applyThisMachine: (o) => SYNC.applyThisMachine(o), homeRead: (fn) => SYNC.homeRead(fn) });
+    const GENM = require(MC.write('src/server/agent-tool-generators.js', anchored(src('src/server/agent-tool-generators.js'), 'sameRunner = (c) => c === hookCmd || keepsHookCommand(c, hookCmd);', 'sameRunner = (c) => c === hookCmd;', 'a plain string compare'), 'plain-compare')).create({ rootDir: genRoot, port: 0, applyThisMachine: (o) => SYNC.applyThisMachine(o), homeRead: (fn) => SYNC.homeRead(fn) });
     const stKm = (await GENM.agentHooksStatus()).claude;
     ok(stKm.installed === false && stKm.stale === true, 'RED (a plain string compare): the kept spelling reads stale — the six-hourly check would start a run for it every time', stKm);
     // THE REMOVAL (the Integration switch off, «Remove hooks»): the helper's --uninstall strips ONLY our entries, never a managed key
@@ -279,7 +279,7 @@ console.log('④⑤⑥ the REAL helper on a scratch HOME — one run, created re
         const GEN_REL = 'src/server/agent-tool-generators.js', HELPER_P = path.join(genRoot, 'data', 'bin', 'vibespace-hook-register.mjs');
         const STRIPLESS = path.join(ROOT, 'stripless-helper', 'vibespace-hook-register.mjs');
         fs.mkdirSync(path.dirname(STRIPLESS), { recursive: true });
-        fs.writeFileSync(STRIPLESS, anchored(fs.readFileSync(HELPER_P, 'utf8'), "          if (uninstall) { if (stripHookEntries(root)) { changed = true; out.hooks = 'stripped'; } }", "          if (uninstall) { /* strips nothing */ }", 'a helper that strips nothing'));
+        fs.writeFileSync(STRIPLESS, anchored(fs.readFileSync(HELPER_P, 'utf8'), "          else if (uninstall) { if (stripHookEntries(root)) { changed = true; out.hooks = 'stripped'; } }", "          else if (uninstall) { /* strips nothing */ }", 'a helper that strips nothing'));
         const pairWith = (Gmod) => { let S2 = null; const G2 = Gmod.create({ rootDir: genRoot, port: 0, applyThisMachine: (o) => S2.applyThisMachine(o), homeRead: (fn) => S2.homeRead(fn) }); S2 = require(path.join(REPO, SYNC_REL)).create({ serverSetting: () => undefined, harnesses: require(path.join(REPO, 'src/harnesses/index.js')), adapterRegistry: { get: () => null }, activeSessions: new Map(), hookRegistrationSafe: () => true, home, helperPath: STRIPLESS, starter, hooksWanted: () => true, log: () => {}, warn: () => {} }); return G2; };
         await SYNC.applyThisMachine({ reason: 'boot', hooks: true });
         genSay.length = 0;
@@ -771,8 +771,8 @@ console.log('④⑤⑥ the REAL helper on a scratch HOME — one run, created re
         ok(!!(Array.isArray(unk) && unk.length === 0), 'PIN r3784: a receipt state the hub does not know reads «unknown» — not a failure, and a hooks row in it counts as printed (the helper here is the hub\'s own)', unk);
         // (c) ONCE PER CAUSE (r3064): a file left broken re-runs the helper at each start; the gate names the cause and the spell, the start
         //     keys its notice on both (serverNotice burns a key only when a page took it), and a landing on any road starts a new spell
-        const REFUSED = line('claude', 'hooks', 'refused', 'settings.json exists but is not valid JSON — not touching it') + '\n' + line('codex', 'hooks', 'missing', '~/.codex not found') + '\n';
-        const GOOD = line('claude', 'hooks', 'unchanged') + '\n' + line('codex', 'hooks', 'missing', '~/.codex not found') + '\n';
+        const REFUSED = line('claude', 'hooks', 'refused', 'settings.json exists but is not valid JSON — not touching it') + '\n' + line('codex', 'hooks', 'missing', '~/.codex not found') + '\n' + line('antigravity', 'hooks', 'missing', '~/.gemini/config not found') + '\n';
+        const GOOD = line('claude', 'hooks', 'unchanged') + '\n' + line('codex', 'hooks', 'missing', '~/.codex not found') + '\n' + line('antigravity', 'hooks', 'missing', '~/.gemini/config not found') + '\n';
         let outNow = REFUSED;
         const spells = async (Smod) => { outNow = REFUSED; const S4 = syncWith(Smod, fakeStarter(() => outNow)); await S4.syncCliConfig({ reason: 'boot' }); const g1 = await S4.startGate(), g2 = await S4.startGate(); outNow = GOOD; await S4.syncCliConfig({ reason: 'a fix' }); outNow = REFUSED; await S4.syncCliConfig({ reason: 'broken again' }); const g3 = await S4.startGate(); return { c1: g1 && g1.cause, c2: g2 && g2.cause, s1: g1 && g1.spell, s2: g2 && g2.spell, s3: g3 && g3.spell }; };
         const sp = await spells(require(path.join(REPO, SYNC_REL)));
@@ -804,7 +804,7 @@ console.log('④⑤⑥ the REAL helper on a scratch HOME — one run, created re
           'r3064: a link to nowhere — the hooks status reads «config unreadable», each managed row «a link to nowhere»; a folder in the file\'s place «could not be read (EISDIR)»; never «will be created»', { dl, dir });
         ok(!!(dl.stO && dl.stO.creatable === true && dl.rowsO.every((x) => x === 'missing:will-create') && dir.rowsO.every((x) => x === 'missing:will-create')), 'RED (no lstat, no read code): «will be created — or press Apply» on a link to nowhere and on a folder', { dl, dir });
         // (e) THE INSTALL PRESS NAMES A REFUSED ROW (r3064 (7)): our hooks landed, a managed row of the same run did not, codex has no folder
-        const RW = line('claude', 'hooks', 'unchanged') + '\n' + line('claude', 'transcriptRetentionDays', 'refused', 'a planted refusal of the row') + '\n' + line('codex', 'hooks', 'missing', '~/.codex not found') + '\n';
+        const RW = line('claude', 'hooks', 'unchanged') + '\n' + line('claude', 'transcriptRetentionDays', 'refused', 'a planted refusal of the row') + '\n' + line('codex', 'hooks', 'missing', '~/.codex not found') + '\n' + line('antigravity', 'hooks', 'missing', '~/.gemini/config not found') + '\n';
         const pressWith = (Gmod) => { let S5 = null; const G5 = Gmod.create({ rootDir: genRoot, port: 0, applyThisMachine: (o) => S5.applyThisMachine(o), homeRead: (fn) => S5.homeRead(fn) }); S5 = syncWith(require(path.join(REPO, SYNC_REL)), fakeStarter(RW)); return G5.ensureAgentHooks({ auto: true }); };
         const hlOf = (Hm) => Hm.create({ activeSessions: new Map(), getSessionStatus: () => null, getUserTodos: () => null, sessionStatusKey: () => null, harnesses: { list: () => [] }, log: () => { }, warn: () => { } });
         const ip = await pressWith(require(path.join(REPO, GEN_R)));
