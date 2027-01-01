@@ -39,7 +39,7 @@ const { nameOf: nameOfTask } = require('../team-task-book.js');
 const WORK = require('./team-tasks.js');
 const LABELS = require('./team-labels.js');
 const VALUES = require('./team-values.js');
-const { ASK_BACK, FOLLOW, MODES_OF, valueSaid } = require('../team-values.js');
+const { ASK_BACK, FOLLOW, MODES_OF, isLayer, valueSaid } = require('../team-values.js');
 const { MODES: VAL_MODES } = require('../team-tree.js');
 
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
@@ -414,14 +414,14 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
   const ranAs = (f) => (f && f.mode !== 'terminal' && typeof f.permission === 'string' ? f.permission : null);
   /** THE PERSON GIVES A PERMISSION MODE THAT THEY PICKED FOR ONE BY HAND BACK TO WHOEVER LEADS (主开发 r20059): it goes on at once in the one that the team had given it, else in the widest that its lead and its label let it, and that is nobody's pick by hand. One that does not run, or whose sandbox goes with a start
    *  alone, has it from its next start on */
-  async function modeBack(T, key, why = '') {
+  async function modeBack(T, key, why = '') {   // (nobody leads: its label says how far, and where that says nothing it asks before each step)
     const own = values.ownOf(T, key, 'mode'), theirs = !!own && own.by === TREE.YOU; if (!theirs && !byHandOf(key)) return no('nothing_set', `the person picked no permission mode for ${called(key)}: that is the word of whoever leads already`); await askFence();
-    const w0 = youIn(T), bounds = w0.ok ? await boundsFor(w0) : null, w = youIn(T); if (!w.ok) return w; const agent = agentOf(key), had = (w.team.members.find((m) => sameConversation(m.key, key)) || {}).mode || null, under1 = (want) => modeUnder({ agent, want, bounds, alone: w.team.limits.alone, fence: fenced }, values.layer(T, { key }));
+    const w0 = youIn(T), led = w0.ok ? await boundsFor(w0) : null, w = youIn(T); if (!w.ok) return w; const agent = agentOf(key), L0 = values.layer(T, { key }), bounds = w.team.lead ? led : L0.mode ? [CEILING.stepOf({ agent: MODES_OF, mode: L0.mode.v, bound: true })] : [CEILING.ASK], had = (w.team.members.find((m) => sameConversation(m.key, key)) || {}).mode || null, under1 = (want) => modeUnder({ agent, want, bounds, alone: w.team.limits.alone, fence: fenced }, values.layer(T, { key }));
     let c = had ? under1(had) : null; if (!c || !c.ok) c = under1(null); if (!c.ok) return c; const f = await kept(key).catch(() => null), hit = liveOf(key), now = !!hit && !(c.pick && JSON.stringify(c.pick) !== JSON.stringify(hit.s._toolPick || null));
     if (letGo(key, hit && hit.s) === false) return no('not_saved', 'that the person gives it back could not be saved just now: nothing was changed, press again'); const under = w.team.lead ? [K.mode(conversationOf(w.team.lead))] : [];
-    if (now) { const r = await TRAIL.saying({ ...reason(why), under }, () => press({ type: 'set-permission-mode', sessionId: hit.id, mode: c.mode })); if (!r.ok) return r; if (await took(hit.s, c.mode) === 'refused') return no('mode_not_taken', `the program of ${called(key)} did not take "${c.word}": it runs in "${hit.s._permissionMode || 'default'}" as before, and has the other one from its next start on`); }
-    else MODES.noteNext(conversationOf(key), c.mode, { ran: ranAs(f), under });
-    w.tk.writeLed(T, 'a member\'s permission mode', (led) => TR.withMember(led, key, { mode: c.word }, Date.now())); if (theirs) values.pick(T, TREE.YOU, key, { mode: null }, { why }); return { ok: true, mode: c.word, ...(now ? {} : { next: true }), ...((await w.tk.persisted()) ? {} : { notOnDisk: true }) };
+    let how = null; if (now) { const r = await TRAIL.saying({ ...reason(why), under }, () => press({ type: 'set-permission-mode', sessionId: hit.id, mode: c.mode })); how = r.ok ? await took(hit.s, c.mode) : 'refused'; } const runsOn1 = how === 'refused';   // (that it is given back stands by now: its program did not take it, or the press did not go, so it has that mode from its next start on, as one that does not run)
+    if (!now || runsOn1) MODES.noteNext(conversationOf(key), c.mode, { ran: runsOn1 ? hit.s._permissionMode || null : ranAs(f), under });
+    w.tk.writeLed(T, 'a member\'s permission mode', (led) => TR.withMember(led, key, { mode: c.word }, Date.now())); if (theirs) values.pick(T, TREE.YOU, key, { mode: null }, { why }); return { ok: true, mode: c.word, ...(now && !runsOn1 ? {} : { next: true }), ...(runsOn1 ? { runsIn: hit.s._permissionMode || 'default' } : how === 'waits' ? { waits: true } : {}), ...((await w.tk.persisted()) ? {} : { notOnDisk: true }) };
   }
   /** SOMETHING FOR THE PERSON, said in the room of the whole team or in a group of its members. The right to speak first is judged where the line is written; whom the person wrote to may answer without it */
   async function report({ to = null, text = '', files = [] } = {}, caller) {
@@ -658,12 +658,20 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
     const team = tk.ledOf(T), lead = team && team.lead && team.limits.alone === 'lead' ? liveOf(team.lead) : null, bounds = lead ? CEILING.stepsOfSession(lead.s, { fence: fenced }) : null; if (!bounds) return [];
     return (tk.get(T).sessions || []).filter((key) => { const hit = key === team.lead ? null : liveOf(key), own = hit && !byHandOf(key, hit) ? CEILING.stepsOfSession(hit.s, { fence: fenced }) : null; return !!own && CEILING.asksBeside(own, bounds); });
   }
+  /** WHAT THE PERSON PICKED ON THE PAGE OF THE TEAM IS THEIR WORD UNTIL THEY PICK ANOTHER MODE IN ITS WINDOW, or the plan that they put it in is over: the row of before would go on saying the old one. What it is by now is known without a row (`yourModes`, and the line of that mode in the book) */
+  function settleModes(T) {
+    const tk = tasks(), team = tk.ledOf(T); if (!team || !(team.values || []).some((v) => v.k === 'mode' && v.place === TREE.YOU && !isLayer(v.at))) return;
+    for (const key of tk.get(T).sessions || []) {
+      const own = values.ownOf(T, key, 'mode'); if (!own || own.by !== TREE.YOU) continue; let hand = ''; try { hand = byHandOf(key); } catch { continue; } const agent = agentOf(key), c = agent === MODES_OF ? { mode: own.v } : CEILING.ceiling({ agent, want: null, bounds: [CEILING.stepOf({ agent: MODES_OF, mode: own.v, bound: true })] });   // (as src/server/team-values.js setOne pressed it)
+      if (c.mode !== hand) WHO.as(WHO.hub('mode-in-window'), () => values.pick(T, TREE.YOU, key, { mode: null }), 'team');
+    }
+  }
   /** …and put under it. Asked at every change of the session list, of a mode that a person picked, of who leads and of the limits; `T`: that team alone → [{ key, mode }] */
   async function tighten(T = null) {
     const tk = tasks(); if (!tk || tk.isHeldUnread() || !(T ? tk.ledOf(T) : tk.teams().length)) return [];
     await askFence(); const done = [];
     for (const id of T ? [T] : tk.teams()) {
-      const now = over(id); for (const key of tk.get(id).sessions || []) { const hit = liveOf(key); if (hit && !now.some((m) => m.key === key)) putIn.delete(hit.s); }
+      settleModes(id); const now = over(id); for (const key of tk.get(id).sessions || []) { const hit = liveOf(key); if (hit && !now.some((m) => m.key === key)) putIn.delete(hit.s); }
       for (const m of now) {
         if (!m.to || putIn.get(m.s) === m.to.word || (m.to.pick && JSON.stringify(m.to.pick) !== JSON.stringify(m.s._toolPick || null))) continue;   // (a sandbox and an approval go with a start alone)
         putIn.set(m.s, m.to.word); const led = (tk.ledOf(id) || {}).lead, r = await WHO.as(WHO.hub(m.layer ? 'team-layer' : 'team-ceiling'), () => TRAIL.saying({ under: m.layer ? (m.layer === true ? [] : [m.layer]) : led ? [K.mode(conversationOf(led))] : [] }, () => press({ type: 'set-permission-mode', sessionId: m.id, mode: m.to.mode })), 'team'); if (!r.ok) { putIn.delete(m.s); continue; }

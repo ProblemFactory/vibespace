@@ -15,6 +15,7 @@ const T = require('../trail.js'), { K, partsOf, safeKey } = T;
 const W = require('../why-words.js');
 const GM = require('../grant-model.js');
 const RIGHTS = require('../team-rights.js');
+const { YOU: TREE_YOU } = require('../team-tree.js');
 const TR = require('../team-record.js'), TT = require('../trail-team.js'), LAB = require('../team-labels.js'), VAL = require('../team-values.js'), { TO_NOBODY } = TR;
 const { SAME } = require('./team-manage.js');
 const { modeNotRead } = require('../resume-continuity.js');
@@ -45,7 +46,7 @@ const HIDES = ['channel-reach', 'channel-api'];
  * @param {(text: string, max: number) => string} o.belt            toward an agent, one line
  * @param {(ms: number) => string} o.when                           a time, in the person's zone; `day`: its date alone
  */
-function create({ book, factsOf, lets, mayAsk, tasks, sessions, keyOf, lastMode = async () => null, nameOf = () => null, belt = (t) => String(t), when, day, steps = null }) {
+function create({ book, factsOf, lets, mayAsk, tasks, sessions, keyOf, lastMode = async () => null, nameOf = () => null, belt = (t) => String(t), when, day, steps = null, yourModes = () => ({}) }) {
   /** what whoever a line names is called now: one id may have been two conversations', so it goes by the line */
   const nowIn = (a, line) => (id) => (line && a.now[`${id} ${line.n}`]) || id;
   // ── who is who ──
@@ -247,6 +248,8 @@ function create({ book, factsOf, lets, mayAsk, tasks, sessions, keyOf, lastMode 
     if (what === 'material') { const c = TR.toldOf(raw, tk.get(id).sessions || [], [F.key]); return c ? answer1(`${me} ${are(me)} told ${c.off ? 'nothing' : 'a part'} of the material of ${own} by ${me === 'you' ? 'yourself' : 'itself'}`, [K.told(id, cid)]) : over(`${me} ${are(me)} told all of the material of ${own}`, [`told|${id}|`], 'nobody chose otherwise by this record'); }
     if (Object.hasOwn(VAL.SAID, what)) {   // (what the layers of its team let it have, or what was picked for it alone: src/team-values.js)
       const here = tk.get(id).sessions || [], tree = LAB.treeOf(team, here, sameConversation), m = tree.ones.find((x) => sameConversation(x.key, F.key)) || { lid: null }, x = ['money', 'many', 'below', 'models'].includes(what) ? VAL.atLayer(tree, m.lid, what) : VAL.hasOf(tree, m.key, what), said = VAL.SAID[what];
+      // (a mode that the person picked in its own window stands over all of these, and has no row among them: the line of that mode says who)
+      const hand = what === 'mode' ? yourModes(id)[m.key] : null; if (hand && !(x && x.word.at0 === 'own' && x.word.by === TREE_YOU)) return answer1(`${said} for ${me} in ${own}: ${belt(hand, 80)}, picked for it by hand, and that stands`, [K.mode(cid)]);
       if (!x) return over(`${said} for ${me}: nobody set anything of it in ${own}`, [`team-value|${id}|`], 'by this record nobody did'); const at0 = x.word.at0, place = (p) => (p === 'you' || p === 'team' ? p : LAB.placeOf(p));
       const keyAt = (w) => (at0 === 'own' ? K.value(id, cid, what, VAL.pickedBy(w.by)) : K.value(id, place(at0), what === 'model' ? 'models' : what, place(w.place)));
       return answer1(`${said} for ${me} in ${own}: ${belt(VAL.valueSaid(what, x.v), 300)}`, [keyAt(x.word), ...(at0 !== 'own' && at0 !== 'team' && m.lid ? [K.under(id, cid)] : [])],   // (…and who put it under that label)

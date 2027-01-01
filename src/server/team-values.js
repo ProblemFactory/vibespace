@@ -138,13 +138,13 @@ function create({ tasks, liveOf = () => null, facts = () => null, programs = () 
   }
   /** THE PERSON SETS IT FOR ONE CONVERSATION, on the team's page: as if it had been picked in that one's own window, and it stands whatever its label says. `v` null: what whoever leads had picked for it holds again, else it follows its label */
   async function setOne(T, key, k, v, why = '') {
-    const w = at(T); if (!w.ok) return w; if (k === 'mode' && v === null && oneOf(w.tree, key)) return modeBack(T, oneOf(w.tree, key).key, why); const p = VAL.pickPlan(w.tree, TREE.YOU, { key: (oneOf(w.tree, key) || {}).key, k, v, now: now() }); if (!p.ok) return p; if (!VAL.OWN.includes(k)) return no('bad_args', `${k} is nothing that is picked for one conversation here`); const one = p.row.at, hit = liveOf(one);
+    const w = at(T); if (!w.ok) return w; if (k === 'mode' && v === null && oneOf(w.tree, key)) return modeBack(T, oneOf(w.tree, key).key, why); const p = VAL.pickPlan(w.tree, TREE.YOU, { key: (oneOf(w.tree, key) || {}).key, k, v, now: now() }), lock = k === 'model' && v === null && oneOf(w.tree, key) ? liveOf(oneOf(w.tree, key).key) : null, bare = !p.ok && p.code === 'nothing_set' && !!lock && lock.s._modelLocked === true; if (!p.ok && !bare) return p; if (!VAL.OWN.includes(k)) return no('bad_args', `${k} is nothing that is picked for one conversation here`); const one = bare ? oneOf(w.tree, key).key : p.row.at, hit = liveOf(one);   // (`bare`: a lock with no pick beside it, from before such a lock was written down as one)
     if (k === 'mode') {
       if (!hit) return no('not_running', 'it does not run: its permission mode is picked as it starts'); const agent = hit.s.backend || 'claude', c = CEILING.ceiling({ agent, want: agent === VAL.MODES_OF ? v : null, bounds: [CEILING.stepOf({ agent: VAL.MODES_OF, mode: v, bound: true })] }); if (!c.ok) return c;
       const r = await press({ type: 'set-permission-mode', sessionId: hit.id, mode: c.mode, person: true }); if (!r.ok) return r; return { ...pick(T, TREE.YOU, one, { mode: v }, { why }), ...(await landed(w)) };
     }
     if (v !== null && hit) { const r = await press({ type: k === 'model' ? 'set-model' : 'set-effort', sessionId: hit.id, [k]: v }); if (!r.ok) return r; } if (v === null && k === 'model' && hit && hit.s._modelLocked === true) { const r = await press({ type: 'set-model', sessionId: hit.id, lock: false }); if (!r.ok) return r; }   // (a lock on it is the same word of the person's)
-    const r = pick(T, TREE.YOU, one, { [k]: v }, { why }); if (!r.ok) return r; await follow(T); return { ok: true, ...(hit ? {} : { next: true }), ...(await landed(w)) };
+    const r = bare ? { ok: true } : pick(T, TREE.YOU, one, { [k]: v }, { why }); if (!r.ok) return r; await follow(T); return { ok: true, ...(hit ? {} : { next: true }), ...(await landed(w)) };
   }
   return { set, setOne, shownAt, layer, layers, belowFits, ownOf, pick, follow, handPicked, cameIn };
 }
