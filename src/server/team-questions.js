@@ -97,7 +97,7 @@ function create({ tasks, userTodos, statuses, sessions, keyOf, nameOf = () => nu
   /** did an urgent one reach somebody: a turn was begun for it, or is, by itself, as what holds its wake ends (src/wake-heard.js). That is waited for as an answer is: half an hour in which the lead has no turn, and it is the person's (`sweep`) */
   const wokeBy = (r) => hearing(r, now()).heard !== 'no';
   /** a message of `key` to another of the team. An @ in it calls nobody (`plain`) */
-  async function go({ key, to, text, wake = false }) { try { return (await send({ from: conversationOf(key), to: conversationOf(to), text, wake, plain: true })) || no('failed', 'no answer'); } catch (e) { return no(errWord(e), 'the message groups gave no answer'); } }
+  async function go({ key, to, text, wake = false, set = false }) { try { return (await send({ from: conversationOf(key), to: conversationOf(to), text, wake, plain: true, ...(set ? { set: true } : {}) })) || no('failed', 'no answer'); } catch (e) { return no(errWord(e), 'the message groups gave no answer'); } }
 
   /** A QUESTION WAS FILED by the ask itself: the one that its board had put in its place is over, and whoever leads is told → { woke, item: as it stands now } */
   async function asked(item, to) {

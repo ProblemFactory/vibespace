@@ -78,7 +78,7 @@ const { inertFrames } = require('./channel-record.js');
 // lane peer-census (2026-09-29): every line and every inline piece of a REPORT takes THE belt (src/peer-text.js) —
 // the line rule included: a message ending in a dangling `<system-reminder` used to be completed by the NEXT report
 // line when that member's words began with `>` (a quote) — a live frame in the receiver's next turn.
-const { toAgentText } = require('./peer-text.js');
+const { toAgentText, toAgentLines } = require('./peer-text.js');
 const piece = (s, max = Infinity) => toAgentText(s, { kind: 'line', max });
 
 const NOTIFY_MODES = Object.freeze(['next-turn', 'mention', 'always', 'mute']);
@@ -927,8 +927,11 @@ function mentionField(r, member, group) {
 }
 /** One log record as one report line (agent-facing English, frame-inert — the line rule too: no opener dangles). */
 function lineFor(r, member = null, group = null) {
-  return linePrefix(r, member, group) + piece(clipLine(r.text)) + filesNote(r) + awaitNote(r, member, group);
+  return linePrefix(r, member, group) + (inLines(r) ? setLines(r.text) : piece(clipLine(r.text))) + filesNote(r) + awaitNote(r, member, group);
 }
+/** row B-5418 (主开发 r19986): A MESSAGE THAT VIBESPACE ITSELF SET IN LINES (`raw.set`: a member's request for a permission, as its lead reads it) keeps them, and is handed whole or not at all: one that has no room is pointed to. Every other one is a line of its own, whatever its author wrote: no line of somebody's words passes for one of this report */
+const inLines = (r) => !!(r && r.raw && r.raw.set === true);
+const setLines = (t) => ['', ...toAgentLines(t, { max: Infinity }).map((l) => (l ? '  ' + l : ''))].join('\n');
 /** row B-5418: the files a report names, by their path */
 const filesNote = (r) => { const l = (r && r.raw && Array.isArray(r.raw.filePaths) && r.raw.filePaths) || []; return l.length ? ` [files: ${piece(clipLine(l.join(' · ')))}]` : ''; };
 /** The words lineFor writes for a record's text (whitespace folded, cut at LINE_MAX, belted) — B-b291: the search index's
@@ -999,7 +1002,7 @@ const REPORT_FORMS = Object.freeze([
   Object.freeze({ name: 36, ctx: 56, lead: 48, foot: 'min', pointer: 'short', head: 'short' }),
 ]);
 /** Would lineFor cut this record's text at LINE_MAX? */
-const cutAtLine = (r) => String((r && r.text) || '').replace(/\s+/g, ' ').trim().length > LINE_MAX;
+const cutAtLine = (r) => !inLines(r) && String((r && r.text) || '').replace(/\s+/g, ' ').trim().length > LINE_MAX;
 function buildReport(group, m, recs, invite, rest, budget, lead, form, log, newest = 0) {
   const id = group.id;
   const gname = form.name === Infinity ? piece(group.name) : piece(clipBytes(piece(group.name), form.name));
@@ -1043,7 +1046,7 @@ function buildReport(group, m, recs, invite, rest, budget, lead, form, log, newe
     let isCut = cutAtLine(rest[i]);
     let room = budget - used - 1;
     if (bytes(l) > room) {
-      if (shown !== 0) break;
+      if (shown !== 0 || inLines(rest[i])) break;
       if (!cutReserved) { used += CUT_RESERVE; cutReserved = true; room = budget - used - 1; }
       if (room <= 60) break;
       l = piece(clipBytes(l, room));   // a byte cut can leave an opener dangling — the line rule again after it
@@ -1063,7 +1066,7 @@ function buildReport(group, m, recs, invite, rest, budget, lead, form, log, newe
     cutLine = cutPointer(cut.length, hi, span);
   }
   const clipped = rest.length - shown;
-  const oldestShown = shown ? rest[rest.length - shown].at : (invite ? invite.at : recs[recs.length - 1].at);
+  const oldestShown = shown ? rest[rest.length - shown].at : (invite ? invite.at : recs[recs.length - 1].at + 1);   // (none of them shown: the newest is among those that are read there)
   const out = [];
   if (leadLine) out.push(leadLine);
   out.push(head);

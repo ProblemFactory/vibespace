@@ -15,7 +15,7 @@ const RIGHTS = require('./team-rights.js');
 const TQ = require('./team-question.js');
 const { hiddenCharsOf } = require('./hidden-chars.js');
 
-const WHOLE_MAX = 6000;                      // a request that the lead would not read whole is none it can judge
+const WHOLE_MAX = 2200, ENC = new TextEncoder();   // in bytes: a request that the lead would not read whole is none it can judge, and one message has no room for more (team-approval-words.js SAID_BYTES)
 const WAIT_MS = 30 * 60 * 1000;              // so long may one lie with a lead that works on
 /** why one lies with the person */
 const WHYS = Object.freeze(['asks_each', 'by_right', 'nobody_leads', 'other_machine', 'not_listed', 'asked_always', 'ruled', 'member_plans', 'held', 'of_vibespace', 'hidden', 'secret', 'too_long', 'many_questions', 'guarded_file', 'changes_files', 'person_said_no', 'lead_stopped', 'lead_at_limit', 'lead_in_terminal', 'lead_plans', 'lead_lacks_tool', 'lead_asks_too', 'passed', 'lead_ended', 'not_answered', 'not_told', 'left_team', 'before_user', 'not_known']);
@@ -74,7 +74,7 @@ function goesTo({ team = null, here = [], asker, program = null, permission = nu
   if (!team.limits || team.limits.alone !== 'lead') return person('asks_each'); if (s.has(me, 'ask')) return person('by_right'); if (!s.lead) return person('nobody_leads');
   if (!word) return person('not_listed'); if (away !== false) return person(away === true ? 'other_machine' : 'not_known'); if (saidNo !== false) return person(saidNo === true ? 'person_said_no' : 'not_known'); if (held !== false) return person(held === true ? 'held' : 'not_known');
   if (own !== false) return person(own === true ? 'of_vibespace' : 'not_known'); if (askedAlways(program, p, word)) return person('asked_always');
-  if (unseen(p, whole, word)) return person('hidden'); if (secret !== false) return person(secret === true ? 'secret' : 'not_known'); if (!String(whole).trim() || String(whole).length > WHOLE_MAX) return person('too_long');
+  if (unseen(p, whole, word)) return person('hidden'); if (!String(whole).trim() || ENC.encode(String(whole)).length > WHOLE_MAX) return person('too_long'); if (secret !== false) return person(secret === true ? 'secret' : 'not_known');
   if (word === 'words' && ((p.questions || []).length !== 1 || p.questions.some((q) => !q || q.isSecret || q.secret))) return person('many_questions');
   if (word === 'file' && filesOf(files) !== 'none') return person(filesOf(files) === 'guarded' ? 'guarded_file' : 'changes_files');
   const deaf = TQ.cannotHear(lead, true); if (deaf) return person(deaf); if (l.limited !== false || l.terminal !== false) return person('not_known');   // (its member stands still, so it is as an urgent question: whoever is in a terminal cannot be woken for it)

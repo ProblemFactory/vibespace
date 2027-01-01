@@ -137,8 +137,11 @@ function create({ tasks, sessions, keyOf, nameOf = () => null, leadFacts, go, ta
     const mine = () => rowsOf(T).filter((r) => r.with === 'lead' && !r.told && !r.sent && !busy.has(r.id) && sameConversation(r.key, key) && sameConversation(r.lead, lead)), hit = liveOf(key), rows = mine(); if (!rows.length) return;
     const waits = hit ? waitingOf(hit.s, rows) : [], asks = rows.map((r) => ({ r, w: waits.find((x) => is(x, r)) })).filter((x) => x.w && x.w.permission && markOf(hit.s, x.w) === x.r.mark);
     for (const r of rows) if (!asks.some((x) => x.r.id === r.id)) toUser(T, r, 'not_known'); if (!asks.length) return;
-    const text = W.toLead(asks.map(({ r, w }) => ({ id: r.id, words: w.permission.kind === 'user_input', whole: readBy(W.wholeOf(w.permission, { cwd: hit.s.cwd || '', helper: w.helper })) })));
-    const at = now(), its = liveOf(lead), runs = !!its && turnOf(its.s) === 'running', r = addressed(lead) && addressed(key) ? await go({ key, to: lead, text, wake: true }) : no('no_id', ''), h = hearing(r, at), comes = h.heard === 'soon' && !(h.at !== null && h.at - at > HEAR_MS), still = mine().filter((x) => asks.some((a) => a.r.id === x.id));
+    for (const part of W.parted(asks.map(({ r, w }) => ({ id: r.id, r, words: w.permission.kind === 'user_input', whole: readBy(W.wholeOf(w.permission, { cwd: hit.s.cwd || '', helper: w.helper })) })))) await handed(T, key, lead, mine, part);
+  }
+  /** …one message of them, and what becomes of it */
+  async function handed(T, key, lead, mine, asks) {
+    const text = W.toLead(asks), at = now(), its = liveOf(lead), runs = !!its && turnOf(its.s) === 'running', r = addressed(lead) && addressed(key) ? await go({ key, to: lead, text, wake: true, set: true }) : no('no_id', ''), h = hearing(r, at), comes = h.heard === 'soon' && !(h.at !== null && h.at - at > HEAR_MS), still = mine().filter((x) => asks.some((a) => a.r.id === x.id));
     if (r && r.ok && r.group && r.message) { /* (its name in that group's log: no other is known there) */ const m = { from: key, group: r.group.id, id: r.message.vendorId || r.message.id, rows: still.map((x) => x.id) }; for (const x of still) sent.set(x.id, m); }
     if (h.heard !== 'now' && !comes) { log(`${T}: its lead could not be told of ${still.map((x) => x.id).join(', ')} (${h.why || h.by})`); for (const x of still) toUser(T, x, 'not_told'); return; }
     if (comes) { log(`${T}: the word to its lead of ${still.map((x) => x.id).join(', ')} is held back for a moment (${h.by}): it goes by itself`); if (runs) for (const x of still) behind.set(x.id, 0); }
