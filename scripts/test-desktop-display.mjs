@@ -821,7 +821,7 @@ console.log('§6 P8-2 x4 — the display\'s size, the fit act, depth in the tree
   if (!facts.bins.Xvnc || !facts.bins.xdpyinfo) skip(`the SetDesktopSize follow needs Xvnc (${!!facts.bins.Xvnc}) + xdpyinfo (${!!facts.bins.xdpyinfo})`);
   else {
     const setDesktopSize = (at, w, h) => new Promise((resolve) => {
-      const s = net.connect(PA.netOf(at)); let buf = Buffer.alloc(0), stage = 0, left = 0; const t0 = Date.now(); let ask = 0;
+      const s = net.connect(PA.netOf(at)); let buf = Buffer.alloc(0), stage = 0, left = 0, bytes = 4; const t0 = Date.now(); let ask = 0;
       const more = Buffer.alloc(10); more[0] = 3; more[1] = 1; more.writeUInt16BE(w, 6); more.writeUInt16BE(h, 8);
       const done = (v) => { try { s.destroy(); } catch {} resolve(v); }; const tm = setTimeout(() => done({ timeout: true }), 4000);
       s.on('error', (e) => { clearTimeout(tm); done({ error: e.message }); });
@@ -829,7 +829,7 @@ console.log('§6 P8-2 x4 — the display\'s size, the fit act, depth in the tree
         if (stage === 0) { if (buf.length < 12) return; s.write('RFB 003.008\n'); buf = buf.slice(12); stage = 1; }
         else if (stage === 1) { if (buf.length < 1) return; const n = buf[0]; if (buf.length < 1 + n) return; buf = buf.slice(1 + n); s.write(Buffer.from([1])); stage = 2; }
         else if (stage === 2) { if (buf.length < 4) return; buf = buf.slice(4); s.write(Buffer.from([1])); stage = 3; }
-        else if (stage === 3) { if (buf.length < 24) return; const nl = buf.readUInt32BE(20); if (buf.length < 24 + nl) return; buf = buf.slice(24 + nl);
+        else if (stage === 3) { if (buf.length < 24) return; const nl = buf.readUInt32BE(20); if (buf.length < 24 + nl) return; bytes = buf[4] / 8; buf = buf.slice(24 + nl);
           const enc = [0, -308, -223]; const se = Buffer.alloc(4 + 4 * enc.length); se[0] = 2; se.writeUInt16BE(enc.length, 2); enc.forEach((e, i) => se.writeInt32BE(e, 4 + 4 * i)); s.write(se);
           s.write(more);
           const sd = Buffer.alloc(24); sd[0] = 251; sd.writeUInt16BE(w, 2); sd.writeUInt16BE(h, 4); sd[6] = 1; sd.writeUInt16BE(w, 16); sd.writeUInt16BE(h, 18); ask = Date.now(); s.write(sd); stage = 4; }
@@ -838,6 +838,8 @@ console.log('§6 P8-2 x4 — the display\'s size, the fit act, depth in the tree
           if (!left) { if (buf.length < 4) return; if (buf[0] !== 0) { clearTimeout(tm); return done({ msg: buf[0] }); } left = buf.readUInt16BE(2); buf = buf.slice(4); if (!left) s.write(more); continue; }
           if (buf.length < 12) return; const x = buf.readUInt16BE(0), y = buf.readUInt16BE(2), rw = buf.readUInt16BE(4), rh = buf.readUInt16BE(6), et = buf.readInt32BE(8);
           if (et === -308 && x !== 1) { if (buf.length < 16) return; const n = 16 + 16 * buf[12]; if (buf.length < n) return; buf = buf.slice(n); if (!--left) s.write(more); continue; }
+          // a strip of the picture, or a bare word of its size, is the answer to an earlier request: on a quiet machine the server has it out before it reads this one
+          if (et === 0 || et === -223) { const n = 12 + (et === 0 ? rw * rh * bytes : 0); if (buf.length < n) return; buf = buf.slice(n); if (!--left) s.write(more); continue; }
           clearTimeout(tm); return done({ enc: et, reason: x, status: et === -308 ? y : undefined, w: rw, h: rh, ms: Date.now() - ask, total: Date.now() - t0 });
         } } });
     });
