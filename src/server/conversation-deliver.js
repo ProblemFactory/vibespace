@@ -507,7 +507,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // already holds that id; the copy counts as taken (the park lets it go at the list's landing). A hub of the release .436 reads `p-…` as an id
     const parkSid = envelope.parkId != null && String(envelope.parkId) ? `p-${String(envelope.parkId).slice(0, 80)}` : null;   // the journal names this id only, never the envelope
     if (parkSid) entry.sid = parkSid;
-    const until = envelope.lift || null, owes = until && until.why ? { why: String(until.why), places: until.places || null } : null; if (owes) entry.owes = owes;   // its team holds the conversation: it goes in at that end, by itself; on the entry, for the hold may outlast this hub (src/server/stash-handover.js)
+    const until = envelope.lift || (tried && tried.lift && SA.isHoldWhy(tried.lift.why) ? tried.lift : null), owes = until && until.why ? { why: String(until.why), places: until.places || null } : null; if (owes) entry.owes = owes;   // its team holds the conversation (its caller says so, or the try that has just missed knows it): it goes in at that end, by itself; on the entry, for the hold may outlast this hub (src/server/stash-handover.js)
     sidOf(entry);   // r3326: the id it is given at acceptance (the merge never adds it twice)
     // (r10072 (5): `entry` is not in the list yet — the one comparison is with what the list holds.) An owed wake merged into the same park id
     // in a later start (parkOwedWake / foldOwedTwins) that falls again is the SAME message: its words ride the list's copy (sayOwedFall takes

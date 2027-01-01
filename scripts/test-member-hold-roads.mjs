@@ -2,7 +2,7 @@
 // test-member-hold-roads — WHAT COMES FOR A MEMBER THAT IS ON HOLD IS KEPT, AND GOES IN WHEN THE HOLD ENDS, TOGETHER (piece 3 of spending; src/server/member-holds.js). The roads that keep something waiting, over the
 // one world of the packets (scripts/lib/urgent-packets-world.mjs: the real gate, ladder, hand-over, jobs, groups, a clock of the suite's own) with a real team and the real keeper of its holds:
 //   ① a job's notices, an urgent one, a message without a park of its own and a group's: none starts a turn, nobody asks again meanwhile, and the end of the hold brings them in one turn
-//   ② more than a conversation keeps, held for days: nothing is dropped; a hub that starts meanwhile keeps all of it, and the hold
+//   ② more than a conversation keeps, held for days: nothing is dropped; a hub that starts meanwhile keeps all of it, and the hold; it still hands over at the end what has no park of its own
 //   ③ the sender hears what it is and until when; the user's press goes through, and ends the hold · ④ the user's own words end it; from the one box of the team only where it is named by itself
 // FAST, in process. Run: node scripts/test-member-hold-roads.mjs
 import './scratch.mjs';
@@ -63,6 +63,19 @@ await part('② more than a conversation keeps', async () => {
   ok(r.held && r.before === 0 && r.lost === 0 && r.twice === 0, 'forty-five notices over a hold that a start of the hub lies in: the hold stands, none is dropped and none told twice', r);
   ok(r.turns <= 3, '…in no more turns than their length asks for', r);
   const u = await many({}, true, true); ok(u.blind === 0 && u.held && u.lost === 0 && u.twice === 0, 'the Task Groups cannot be read as the hub starts, for ten minutes: nobody can say who is on hold, and what waited for a hold waits on', u);
+});
+/** a word without a park of its own (a watched chat's; another agent's by the direct road), filed in the list while it is held; a hub that starts meanwhile; the hold ends by its lead or by its hour */
+const filed = async (mods = {}, { how = 'chat', ends = 'lead' } = {}) => {
+  let H = await team('filed', { mods }); await H.hold(ends === 'hour' ? 6 * HOUR : null); const text = 'the gate of dock nine is down', from = how === 'chat' ? { source: 'channel', kind: 'notification', fromName: 'Dock watch' } : { source: 'agent', kind: 'peer', fromName: 'Lead' };
+  const r = how === 'chat' ? await H.peer(text, { kind: 'notification', spendReason: 'channel-message', fromName: 'Dock watch', owesLift: true }) : await H.peer(text), st = r.ok || r.parked ? null : H.deliver.stashFor(H.cids[0], { ...from, text }); await H.quiet();
+  const dir = H.dir; over(H); C.t += 2 * HOUR; H = await team('filed', { mods, dir, at: C.t }); await H.to(C.t + 30 * MIN); await H.quiet(); const before = H.mine().length;
+  if (ends === 'lead') await H.lift(); else await H.to(C.t + 4 * HOUR); for (let i = 0; i < 6; i++) { await H.to(C.t + MIN); await H.quiet(); }
+  const out = { why: r.why, lift: !!(st && st.lift), before, turns: H.mine().length, has: count(H, text), left: H.deliver.stashPeek(H.cids[0], { memory: true }).length }; over(H); return out;
+};
+await part('…and what has no park of its own, over a start of the hub', async () => {
+  const all = []; for (const how of ['chat', 'agent']) for (const ends of ['lead', 'hour']) all.push(await filed({}, { how, ends }));
+  ok(all.every((r) => J(r) === J({ why: 'on-hold', lift: true, before: 0, turns: 1, has: 1, left: 0 })), 'a word of a watched chat and another agent\'s, each filed in the list while it is held: a hub that started meanwhile still hands it over at the end of the hold, by the lead or by the hour, once', all);
+  const red = await filed({ deliver: copyOf('src/server/conversation-deliver.js', [['(tried && tried.lift && SA.isHoldWhy(tried.lift.why) ? tried.lift : null)', 'null']], 'in-memory-alone') }); ok(red.lift && red.turns === 0 && red.left === 1, 'RED CONTROL (what it waits for is in memory alone): it lies there behind the start until somebody writes', red);
 });
 /** a frame of ours that went out before the hold, with a message in it (and, `job`, a job's notice), comes back undelivered while it stands (its program gave its queue back) */
 const cameBack = async (mods = {}, job = false) => {
