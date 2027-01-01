@@ -13621,7 +13621,7 @@ export default {
   "List its automation keys or their audit": "自動化キーまたは監査記録を一覧する", // design q-046 (lane automation-keys-core)
   "{n} with a conversation link": "会話リンク付き {n} 件", // lane run-fold-channel-compact
   "any": "任意", // lane automation-open-limits
-  "The CLI's own login": "CLI 自身のログイン", // lane automation-open-limits
+  "The program’s own sign-in": "プログラム自身のサインイン", // lane automation-open-limits
   "Permission modes": "権限モード", // lane automation-open-limits
   "Models": "モデル", // lane automation-open-limits
   "Modes": "モード", // lane automation-open-limits

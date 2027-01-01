@@ -91,7 +91,7 @@ const pickWord = (r, now, ch) => (r.value !== 'default' ? t(r.label) : now && no
 const nowTitle = (now) => (now.layer && now.layer.file ? t('Set in {file}', { file: now.layer.file }) : t('No settings file sets a permission mode — the CLI runs its built-in default'));
 /** one value of a limit, in words: the row's line and a form's «Now» line */
 const limitWords = (ch) => ({
-  accounts: (id) => (id === SUBSCRIPTION ? t("The CLI's own login") : ((ch.accounts || []).find((a) => a.id === id) || {}).name || id),
+  accounts: (id) => (id === SUBSCRIPTION ? t("The program’s own sign-in") : ((ch.accounts || []).find((a) => a.id === id) || {}).name || id),
   permissionModes: (v) => { const r = choiceRows(ch.permissionModes, [v]).find((x) => x.value === v); return r ? choiceWord(r) : v; },
   models: (x) => (x === 'default' ? t("The CLI's own setting") : x), modes: (m) => (MODE_WORDS[m] ? MODE_WORDS[m]() : m), scopes: verbWord, brings: () => t('not allowed'), asks: () => t('Yes'),
 });
@@ -199,7 +199,7 @@ function limitsEditor(initial, data, now = null, beside = {}) {   // beside: a f
   const acctAny = limitPick('any', t('Any account'), L.accounts === 'any', 'vw-ak-pick vw-ak-acct-any');
   const acctList = el('div', 'vw-ak-accts');
   const held = Array.isArray(L.accounts) ? L.accounts : [];
-  const acctRows = [{ id: SUBSCRIPTION, words: t("The CLI's own login") }, ...(ch.accounts || []).map((a) => ({ id: a.id, words: `${a.name} · ${a.id}` }))];
+  const acctRows = [{ id: SUBSCRIPTION, words: t("The program’s own sign-in") }, ...(ch.accounts || []).map((a) => ({ id: a.id, words: `${a.name} · ${a.id}` }))];
   for (const id of held) if (!acctRows.some((a) => a.id === id)) acctRows.push({ id, words: id });
   const acctBoxes = acctRows.map((a) => { const p = limitPick(a.id, a.words, held.includes(a.id)); acctList.append(p.node); return p.cb; });
   const syncAcct = () => { acctList.hidden = acctAny.cb.checked; };

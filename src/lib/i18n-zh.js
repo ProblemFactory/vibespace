@@ -13622,7 +13622,7 @@ export default {
   "List its automation keys or their audit": "列出它的自动化 key 或审计记录", // design q-046 (lane automation-keys-core)
   "{n} with a conversation link": "{n} 条带会话入口", // lane run-fold-channel-compact
   "any": "任何", // lane automation-open-limits
-  "The CLI's own login": "CLI 自己的登录", // lane automation-open-limits
+  "The program’s own sign-in": "程序自己的登录", // lane automation-open-limits
   "Permission modes": "权限模式", // lane automation-open-limits
   "Models": "模型", // lane automation-open-limits
   "Modes": "模式", // lane automation-open-limits
