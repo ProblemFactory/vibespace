@@ -37,6 +37,8 @@ function create({ tasks, keyOf = () => null, now = () => Date.now(), log = (m) =
     for (const h of ending.values()) if (mine.some((k) => sameConversation(k, h.key))) return h;   // (its fact is off, and what waited goes when its program has answered: nothing passes between the two)
     return null;
   }
+  /** whoever is held now, each by the name its team has for it: for whoever asks about many at once (the list of the groups) */
+  const heldKeys = () => (store() ? [...all().filter((h) => !(h.until !== null && now() >= h.until)), ...ending.values()].map((h) => h.key) : []);
   /** does the hold `id` stand (its hour not passed), or is it ending still? What waits for its lift asks so, set behind its end or not */
   const stands = (id) => { if (!store() && !closed) { unsure.add(id); return true; } return standsNow(id); }, standsNow = (id) => ending.has(id) || all().some((h) => h.id === id && !(h.until !== null && now() >= h.until));
 
@@ -94,17 +96,17 @@ function create({ tasks, keyOf = () => null, now = () => Date.now(), log = (m) =
   }
   const spoken = new Set();   // …of those the end was said here already
   hears.add((h) => { if (h.endedBy !== 'gone') spoken.add(h.id); });
-  return { /** it is ending: its fact is off, and its program is being asked */ isEnding: (id) => ending.has(id), heldNow, stands, all, put, lift, personWrote, goalAside, look, onEnd: (fn) => { hears.add(fn); return () => hears.delete(fn); }, onChange: (fn) => { sees.add(fn); return () => sees.delete(fn); }, start: look, stop: () => { closed = true; for (const id of [...timers.keys()]) disarm(id); } };
+  return { /** it is ending: its fact is off, and its program is being asked */ isEnding: (id) => ending.has(id), heldNow, heldKeys, stands, all, put, lift, personWrote, goalAside, look, onEnd: (fn) => { hears.add(fn); return () => hears.delete(fn); }, onChange: (fn) => { sees.add(fn); return () => sees.delete(fn); }, start: look, stop: () => { closed = true; for (const id of [...timers.keys()]) disarm(id); } };
 }
 
 // THE HUB'S ONE KEEPER, for whoever asks without having been handed it (the gate): none yet, nobody is held
 let shared = null;
 const configure = (o) => { if (shared) shared.stop(); shared = create(o); return shared; };
-const heldNow = (session, cid) => (shared ? shared.heldNow(session, cid) : null), stands = (id) => { if (shared) return shared.stands(id); unsure.add(id); return true; };
+const heldNow = (session, cid) => (shared ? shared.heldNow(session, cid) : null), heldKeys = () => (shared ? shared.heldKeys() : []), stands = (id) => { if (shared) return shared.stands(id); unsure.add(id); return true; };
 /** the Task Groups changed, by whatever hand (src/server/task-groups-wiring.js) */
 const looked = () => { try { if (shared) shared.look(); } catch (e) { console.warn(`[hold] a change of the Task Groups was not looked at (${(e && (e.code || e.name)) || 'an error'})`); } };
 
 /** THE PERSON WROTE TO IT, said by each road of the hub on which that comes (a message, a line in a terminal or in the interactive form): its hold is over, and what waited goes in behind the words. Whoever is not held costs one look */
 const wrote = (session, cid = null) => { try { const p = shared && shared.personWrote(session, cid); if (p) p.catch(() => { }); return !!p; } catch { return false; } };
 
-module.exports = { create, configure, shared: () => shared, heldNow, stands, wrote, looked, newId, LONGEST_TIMER_MS, RETRY_MS };
+module.exports = { create, configure, shared: () => shared, heldNow, heldKeys, stands, wrote, looked, newId, LONGEST_TIMER_MS, RETRY_MS };

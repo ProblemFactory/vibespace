@@ -192,6 +192,7 @@ function waitingCount(skipped) { return (Array.isArray(skipped) ? skipped : []).
 const SKIP_KEYS = Object.freeze({
   walled: 'still inside a limit',
   running: 'already running',
+  'on-hold': 'on hold in its team: a message to it ends that',
   gone: 'its process has ended',
   'no-verb': 'its harness cannot continue a turn',
   quarantined: 'a continue onto its account was just rejected',

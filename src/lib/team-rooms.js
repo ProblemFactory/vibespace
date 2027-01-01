@@ -54,7 +54,8 @@ export function chatInstead(data, team, want) {
 /** WHOM A LINE CALLS, as the box says it before it is sent. `w`: what the hub would wake for it (./channel-groups-view.js wakePreview); a member that is set to hear every message (a small group may have one) is called by each, named or not
  * → { how: 'named' | 'all' | 'taker' | 'nobody', names, off: whoever of them is stopped, and starts with the line, terminal: whoever runs in a terminal, whose last words nobody brings here } */
 export function callsFor(group, w) {
-  const all = group.members || [], named = w.filter((x) => x.why === 'mention').map((x) => all.find((m) => m.member === x.member)).filter(Boolean), takes = named.length ? null : all.find((m) => m.member === group.taker), first = takes ? [takes] : named, who = [...first, ...all.filter((m) => m.notify === 'always' && !first.includes(m))];
+  const all = group.members || [], named = w.filter((x) => x.why === 'mention').map((x) => all.find((m) => m.member === x.member)).filter(Boolean), takes = named.length ? null : all.find((m) => m.member === group.taker), first = takes ? [takes] : named; let who = [...first, ...all.filter((m) => m.notify === 'always' && !first.includes(m))];
+  who = who.filter((m) => !m.held || w.some((x) => x.member === m.member));   // (whoever is on hold is passed over by what names it not by itself: the line says so beside this, channel-words.js holdsText)
   return { how: !who.length ? 'nobody' : who.length === all.length && all.length > 1 ? 'all' : takes && who.length === 1 ? 'taker' : 'named', names: who.map((m) => m.name), off: who.filter((m) => !m.live).map((m) => m.name), terminal: who.filter((m) => m.terminal).map((m) => m.name) };
 }
 /** WHO IS WRITING NOW in it: whoever it waits for (`asked`, not ended), and in a private room its one member, whose turn runs. `runs(cid)`: does its turn run → their names */

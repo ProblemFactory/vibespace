@@ -41,7 +41,7 @@
 //                     PURE src/lib/channel-focus.js) — the first screen is the
 //                     ATTENTION list: what matters, one tag per row, the full
 //                     list one switch away.
-import { GROUP_ADAPTER_ID, NOTIFY_MODES, DEFAULT_NOTIFY, OWNER, scanAts, atRefusal, codeSpans, foldCase, deliveryOf, DELIVERY_STATES, awaitState, takenBackJoin } from '../channel-groups.js';
+import { GROUP_ADAPTER_ID, NOTIFY_MODES, DEFAULT_NOTIFY, OWNER, scanAts, namesAlone, atRefusal, codeSpans, foldCase, deliveryOf, DELIVERY_STATES, awaitState, takenBackJoin } from '../channel-groups.js';
 import { nameOf } from '../channel-ref.js'; // B-c127's name ladder (lane channel-names) — memberName climbs it (the 2.369.202 integration)
 // lane group-pending (2026-10-01): the window's line under every message judges by the model's ONE rule — re-exported, never copied
 export { deliveryOf, DELIVERY_STATES, awaitState, takenBackJoin };
@@ -214,7 +214,7 @@ export function wakeCount(r) {
   const kept = refused.filter((x) => x && x.parked), asked = kept.filter((x) => x.refused === 'asking').length;   // row B-8656: `asked`, kept until that member's machine has said which conversation its terminal runs
   const account = kept.filter((x) => x.refused === 'spend').length;   // B-54e3 c3a: `account`, kept until a turn nobody typed can start on that member's account
   const late = kept.filter((x) => x.refused === 'log-late').length, lost = refused.filter((x) => x && !x.parked && x.never).length;   // `lost`: that member's next turn does not get it either (it left, or muted the group)
-  return { woke: woke.length - into - riding, into, queued: n(r && r.queued), refused: refused.length - kept.length - lost, paced: kept.length - asked - account - late, later: n(r && r.later), ...(riding ? { riding } : {}), ...(late ? { late } : {}), ...(lost ? { lost } : {}), ...(asked ? { asked } : {}), ...(account ? { account } : {}), ...(n(r && r.starting) ? { starting: n(r.starting) } : {}) };   // `starting`: a stopped member of a team, started by it (row B-5418)
+  return { woke: woke.length - into - riding, into, queued: n(r && r.queued), refused: refused.length - kept.length - lost, paced: kept.length - asked - account - late, later: n(r && r.later), ...(riding ? { riding } : {}), ...(late ? { late } : {}), ...(lost ? { lost } : {}), ...(asked ? { asked } : {}), ...(account ? { account } : {}), ...(n(r && r.starting) ? { starting: n(r.starting) } : {}), ...(n(r && r.onHold) ? { onHold: n(r.onHold) } : {}) };   // `starting`: a stopped member of a team, started by it (row B-5418)
 }
 
 /** The panel's secondary sections, persisted in user state
@@ -324,17 +324,21 @@ export function accountsPartFold({ held = null, folds = [], stands = true } = {}
  * `taker`: the model's takerOf, asked by the hub, which knows who leads) → yes. The mention rule is the model's own
  * `mentionsIn` over the members' display names, so the preview and the server
  * cannot disagree about what an @ is. Returns `[{member, name, why}]`.
+ * Whoever its team holds is in it only where the text names it by itself (`holdsPreview`: the others that it passes over, and whose hold it ends).
  */
-export function wakePreview(group, text, { picked = [] } = {}) {
+export function wakePreview(group, text, o) { return calledBy(group, text, o).filter((x) => !x.held || x.alone).map(({ member, name, why }) => ({ member, name, why })); }
+/** of whoever this text calls and its team holds: `past` = a word to all does not reach them now, `ends` = named by itself, so it ends the hold → { past: [name], ends: [name] } */
+export function holdsPreview(group, text, o) { const held = calledBy(group, text, o).filter((x) => x.held), names = (f) => held.filter(f).map((x) => x.name); return { past: names((x) => !x.alone), ends: names((x) => x.alone) }; }
+function calledBy(group, text, { picked = [] } = {}) {
   if (!group || group.archivedAt || !String(text || '').trim()) return [];
-  const members = (group.members || []).map((m) => ({ member: m.member, name: m.name || null, notify: m.notify }));
-  const named = new Set(scanAts(text, members, { explicit: picked }).mentions.map((x) => x.id));
+  const members = (group.members || []).map((m) => ({ member: m.member, name: m.name || null, notify: m.notify })), { mentions } = scanAts(text, members, { explicit: picked });
+  const named = new Set(mentions.map((x) => x.id)), of = (m) => ({ held: (group.members || []).some((x) => x.member === m && x.held === true), alone: namesAlone(group, m, { mentions }) });
   const taker = named.size ? null : group.taker || null, out = [];
   for (const m of members) {
     if (m.member === OWNER || m.notify === 'mute') continue;
-    if (named.has(m.member)) out.push({ member: m.member, name: m.name || m.member, why: 'mention' });
-    else if (m.member === taker) out.push({ member: m.member, name: m.name || m.member, why: 'taker' });
-    else if (m.notify === 'always') out.push({ member: m.member, name: m.name || m.member, why: 'always' });
+    if (named.has(m.member)) out.push({ member: m.member, name: m.name || m.member, why: 'mention', ...of(m.member) });
+    else if (m.member === taker) out.push({ member: m.member, name: m.name || m.member, why: 'taker', ...of(m.member) });
+    else if (m.notify === 'always') out.push({ member: m.member, name: m.name || m.member, why: 'always', ...of(m.member) });
   }
   return out;
 }

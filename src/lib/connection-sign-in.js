@@ -10,6 +10,7 @@ import { t } from './i18n.js';
 import { fetchJson, showToast, createModalShell, getStateSync } from './utils.js';
 import { btn, el } from './channel-chrome.js';
 import { settingsDoor } from './need-line.js';
+import { heldIn } from '../team-record.js';
 import { wakeButtonWords, lastWakeWords } from './connections-dialog-model.js';   // U5: the button's count, the last wake's words
 
 const post = (url, data = {}) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
@@ -121,7 +122,8 @@ export async function openConnectionSignIn(app, id) {
       // r6944: «Renew…» only where a renew verb is declared and the reading does not say signed out — the engine's own rule
       const renews = !!(row.verbs && row.verbs.renew) && !(row.lastReading && row.lastReading.signedIn === false);
       // U5 (主开发 r11263 / r11266): the button carries the money word and the count it shows; the press posts the ids it counted
-      const shown = Array.isArray(row.waiterIds) ? [...row.waiterIds] : [];
+      const all = Array.isArray(row.waiterIds) ? [...row.waiterIds] : [], shown = all.filter((c) => !heldIn(app.sidebar && app.sidebar._tasks, c, Date.now()));   // (whoever is on hold in its team is told once that ends, and no press for all of them ends it)
+      if (all.length > shown.length) state.textContent = [state.textContent, t('On hold in a team, and told once that ends: {n}.', { n: all.length - shown.length })].filter(Boolean).join(' ');
       acts.appendChild(btn(wakeButtonWords(renews, shown.length, t) || (renews ? t('Renew the sign-in…') : t('Sign in…')), () => press('sign-in', { shown })));   // r7170: the card's word (its own key: the vault window's «Renew…» keeps its own)
       acts.appendChild(btn(t('Check now'), () => press('check')));
     }

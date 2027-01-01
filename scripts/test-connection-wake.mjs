@@ -108,10 +108,10 @@ function fakeTodos() {
     whenRead: (fn) => fn() };
 }
 const CHILDREN = [];
-function rig({ mod = CE, store, todos = fakeTodos(), ask = FOUND, on = true, boundMs, timers, L = ladder(), admits = () => true, putBack = true } = {}) {
+function rig({ mod = CE, store, todos = fakeTodos(), ask = FOUND, on = true, boundMs, timers, L = ladder(), admits = () => true, putBack = true, heldNow = () => null } = {}) {
   const starts = [], runs = [], shows = [], kids = [], ends = [];
   const counted = { get: (i) => store.get(i), noteReading: (i, r) => store.noteReading(i, r), showLive: (i, p) => { shows.push(i); return store.showLive(i, p); }, readable: () => (typeof store.readable === 'function' ? store.readable() : true), keptIds: () => (typeof store.keptIds === 'function' ? store.keptIds() : []), onLifted: (fn) => (typeof store.onLifted === 'function' ? store.onLifted(fn) : undefined), takeWaiter: (i, c) => store.takeWaiter(i, c), noteWaiter: (i, c) => (putBack ? store.noteWaiter(i, c) : false), noteWake: (i, r) => store.noteWake(i, r) };
-  const E = mod.create({ store: counted, userTodos: todos, getDeliver: () => L, getAdmits: () => admits, ...(timers ? { timers } : {}), serverSetting: (k) => (k === 'connections.cliLogins' ? on : undefined), env: ENV, log: quiet, graceMs: 300, ...(boundMs ? { boundMs } : {}),
+  const E = mod.create({ store: counted, userTodos: todos, getDeliver: () => L, getAdmits: () => admits, heldNow, ...(timers ? { timers } : {}), serverSetting: (k) => (k === 'connections.cliLogins' ? on : undefined), env: ENV, log: quiet, graceMs: 300, ...(boundMs ? { boundMs } : {}),
     ask: typeof ask === 'function' ? ask : async () => ask,
     starter: () => ({ run: (file, argv, o) => { runs.push({ file, argv, o }); return new Promise((res) => cp.execFile(file, argv, { env: o.env, timeout: o.timeoutMs, maxBuffer: o.maxBuffer }, (e, so, se) => { ends.push(argv[0]); res({ started: true, code: e ? (Number.isInteger(e.code) ? e.code : null) : 0, signal: (e && e.signal) || null, stdout: String(so || ''), stderr: String(se || ''), timedOut: !!(e && e.killed) }); })); } }),
     childProcess: { spawn: (...a) => { const c = cp.spawn(...a); starts.push(a); CHILDREN.push(c); kids.push(c); return c; } } });
@@ -159,6 +159,17 @@ const S1f = await set1(mutant("          if (res && (res.nextTurn || res.stays |
 ok(!!(S1f.card && S1f.card.status === 'open' && S1f.card.phase === 'woken'), 'RED CONTROL (32763b45f: the card opened on `later`, woken or not): every one woken and the card says not every one was', S1f.card);
 const S1red = await set1(mutant('    const set = (l.wakeSet || []).filter((c) => row.waiters.includes(c));', '    const set = [...row.waiters];', 'set-not-fixed'));
 ok(S1red.reasons['conv-late'] === 'connection-approved', 'RED CONTROL (a set read at the delivery, not fixed at the press): the late one is woken under the attended reason', S1red.reasons);
+
+console.log('①b A CONVERSATION THAT ITS TEAM HOLDS — a press for all that wait ends no hold, before the press or while the sign-in runs');
+const held1 = async (mod, { late = false } = {}) => {
+  W(['conv-a', 'conv-b']); const holds = new Set(late ? [] : ['conv-b']), L = ladder(), was = L.deliverToConversation;
+  L.deliverToConversation = async (c, text, o) => { if (o.spendReason !== 'connection-approved' && holds.has(c)) { L.calls.push({ cid: c, reason: o.spendReason }); return { ok: false, refused: 'spend', why: 'on-hold', places: ['hold:hold-1'] }; } if (holds.has(c)) holds.delete(c); return was(c, text, o); };   // (as the real one: the gate refuses what nobody pressed, and a press ends the hold)
+  const R = rig({ store, mod, L, heldNow: (c) => (holds.has(c) ? { id: 'hold-1' } : null) }); await approvedPress(R, ['conv-a', 'conv-b'], { before: async () => { if (late) holds.add('conv-b'); } }); await until(() => R.L.stashed.length || !holds.size, 3000);
+  const out = { reasons: reasons(R.L), held: holds.has('conv-b'), kept: R.L.stashed.map((x) => x.cid).join(), dropped: (store.get(id).lastWake || {}).dropped, waits: store.get(id).waiters.join() }; await endKids(R); return out;
+};
+const H1 = await held1(CE), H2 = await held1(CE, { late: true }), fine = (r) => r.reasons['conv-a'] === 'connection-approved' && r.reasons['conv-b'] === 'connection-approved-auto' && r.held && r.kept === 'conv-b' && r.dropped === 0 && r.waits === '';
+ok(fine(H1) && fine(H2), '①b the one that is free is woken by the press; the one on hold stays so, and its words are kept for the end of that, put on hold before the press or while the sign-in runs', { H1, H2 });
+const H3 = await held1(mutant('  const held = (c) => { try { return !!heldNow(c); } catch { return false; } };', '  const held = () => false;', 'nobody-asks-who-is-held')); ok(!H3.held && H3.reasons['conv-b'] === 'connection-approved', 'RED CONTROL (nobody asks who is on hold): the press ends that hold', H3);
 
 console.log('② THE PRESS\'s OWN CHAIN (r11263 (2)) — a hub restart in the middle, or a sign-in another road confirmed: the gated twin');
 const restart2 = async (mod) => {

@@ -6859,7 +6859,7 @@ function markTryGoes(key, sid, s, mp, { pressed, title, pool, pay }) {
   return { code: 'moved', title, pool, ...(pay ? { payingUnknown: true } : {}) };
 }
 // the batch's own reasons for not taking the try's one id → the row's «not tried» reason (src/lib/account-wall-words.js MARK_TRY_NOT_RUN)
-const MARK_TRY_SKIP = Object.freeze({ walled: 'other-limit', running: 'typed', resumed: 'typed', pending: 'typed', gone: 'gone', 'no-verb': 'gone', quarantined: 'breaker', 'account-refused': 'spend', refused: 'spend', 'moved-refused': 'spend', 'payer-unknown': 'payer-unknown', 'no-member': 'gone', 'no-slot': 'gone', 'in-flight': 'hold', held: 'hold', 'no-answer': 'hold', stopped: 'hold', lost: 'hold', 'storage-busy': 'not-durable', 'not-delivered': 'not-delivered' });
+const MARK_TRY_SKIP = Object.freeze({ walled: 'other-limit', running: 'typed', resumed: 'typed', pending: 'typed', gone: 'gone', 'no-verb': 'gone', quarantined: 'breaker', 'account-refused': 'spend', refused: 'spend', 'on-hold': 'spend', 'moved-refused': 'spend', 'payer-unknown': 'payer-unknown', 'no-member': 'gone', 'no-slot': 'gone', 'in-flight': 'hold', held: 'hold', 'no-answer': 'hold', stopped: 'hold', lost: 'hold', 'storage-busy': 'not-durable', 'not-delivered': 'not-delivered' });
 /** (主开发 r8829 (6) / r8830 A) THE BATCH HANDS THE TRY's CONTINUE NOW: the try is SENT — its record says so and every part it carries is
  *  SPENT, one act ON DISK BEFORE THE CONTINUE LEAVES (this answers once the store's write is durable). false: the try ended meanwhile (an undo,
  *  its hold) or the sending could not reach the disk (then it ends here, not sent) — the batch hands nothing */

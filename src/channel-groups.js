@@ -749,6 +749,15 @@ function wakeVerdict(group, member, msg) {
   return { wake: false, why: m.notify };
 }
 
+/** DOES THIS MESSAGE SPEAK TO THIS MEMBER BY ITSELF: an @ of it stands in the words (`pos`), or it is the only one there. A word to all (the
+ *  wake of everybody, one that every message wakes, whoever takes what names nobody) does not, nor does an invitation. What the user says ends
+ *  the hold of a member (src/server/member-holds.js) only so; anything else of theirs passes over whoever is on hold, and begins no turn there */
+function namesAlone(group, member, msg) {
+  const raw = (msg && msg.raw) || {};
+  if (raw.kind && raw.kind !== 'message') return false;
+  return ((group && group.members) || []).length === 1 || ((msg && msg.mentions) || []).some((x) => x && x.id === member && Array.isArray(x.pos) && x.pos.length > 0);
+}
+
 /** How many of `candidates` this record would wake NOW (wakeVerdict per
  *  member) — the number the consent is asked about BEFORE the act. */
 function wakesPlanned(group, rec, candidates) {
@@ -1352,6 +1361,6 @@ module.exports = {
   WAKE_CONFIRM_ABOVE, WAKE_FLOOR_MS, SENDER_WAKES, SENDER_WINDOW_MS, PACE_SKEW_MS, JUMP_LEVELS,
   newGroupId, pairKey, cleanName, cleanText, isCid, isGroupId, memberOf, memberRow, validateGroup, makeGroup,
   TAKEN_MAX, TAKE_BACK_NO, SAW_MAX, spokenBy, sawRecord, sawAdd, frameMeets, readBeside, takenBackFrom, takenBackOf, takenBackJoin, takeBackVerdict, frameOthers, takenBackText, recordFor,   // B-0ec4: a message its sender took back
-  addMember, removeMember, setPerson, personIn, setNotify, rename, archive, mentionsIn, scanAts, atRefusal, codeSpans, foldCase, reachesReport, ofOneTeam, outNow, takerOf, wakeVerdict, wakesPlanned, consentVerdict, reportFor, deliveryOf, reportWords,
+  addMember, removeMember, setPerson, personIn, setNotify, rename, archive, mentionsIn, scanAts, atRefusal, codeSpans, foldCase, reachesReport, ofOneTeam, outNow, takerOf, wakeVerdict, namesAlone, wakesPlanned, consentVerdict, reportFor, deliveryOf, reportWords,
   emptyPace, prunePace, paceFuture, paceVerdict, paceGrant, paceRefund, paceGoesOn, WAS_MAX, wasOf, memberNow, hadAlready, recordsNow, memberGoesOn, othersAgain,   // the last seven: row B-3a0a, a conversation goes on under another id
 };

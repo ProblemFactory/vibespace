@@ -92,9 +92,9 @@ import { showReauthAccountDialog, accountEnableDoor } from './channel-account-di
 import * as chanCaps from '../channel-caps.js';
 // g3 (design §22): the composer's mode by conversation kind, the @-autocomplete,
 // the wake preview, and the group dialogs + words.
-import { composerMode, isGroupConv, mentionQuery, mentionCandidates, insertMention, wakePreview, pickedSpans, atProblem, groupBodyRuns, memberName, learnNames, deliveryOf, awaitState, takenBackJoin, OWNER, GROUP_ADAPTER_ID } from './channel-groups-view.js';
+import { composerMode, isGroupConv, mentionQuery, mentionCandidates, insertMention, wakePreview, holdsPreview, pickedSpans, atProblem, groupBodyRuns, memberName, learnNames, deliveryOf, awaitState, takenBackJoin, OWNER, GROUP_ADAPTER_ID } from './channel-groups-view.js';
 import { showGroupDetail, showGroupMembersDialog, renameGroup, archiveGroup } from './channel-group-dialogs.js';
-import { groupErrorText, wakeEchoText, deliveryLineText, awaitLineText } from './channel-words.js';
+import { groupErrorText, wakeEchoText, deliveryLineText, awaitLineText, holdsText } from './channel-words.js';
 import { asksByItself } from './late-focus.js';   // row B-0577: whose a window is
 import { clearRecords, isCleared, clearedText } from './record-clear-ui.js'; // "Clear content…" (2026-09-28): a group message's menu + the cleared sentence
 import { touchedByRow, openSessionOf } from './channel-touch-view.js'; // §26 (B-099e): "Drafted by <agent>" — the reverse link to the chat; B-ff04: a mention chip opens its session
@@ -2381,11 +2381,12 @@ export function openGroupWindow(app, winInfo, groupId, { bar, list, foot }, room
       const bad = atProblem(group, ta.value, { picked: spansOf(ta.value) });
       if (bad) { note.classList.add('chan-warn'); note.textContent = groupErrorText(bad); return; }
       const w = wakePreview(group, ta.value, { picked: spansOf(ta.value) });
-      if (room) { note.classList.remove('chan-warn'); note.textContent = room.line(group, w); return; }
+      if (room) { note.classList.remove('chan-warn'); note.textContent = [room.line(group, w), holdsText(holdsPreview(group, ta.value, { picked: spansOf(ta.value) }))].filter(Boolean).join(' '); return; }
       note.classList.toggle('chan-warn', w.length > 0);
       note.textContent = w.length
         ? t('Will wake {names} — {n} billed turn(s)', { names: w.map((x) => x.name).join(', '), n: w.length })
         : t('Sent as You. Members on "next turn" read it in their next report — nobody is woken.');
+      const onHold = holdsText(holdsPreview(group, ta.value, { picked: spansOf(ta.value) })); if (onHold) note.textContent += ` · ${onHold}`;
     };
     // the @-autocomplete over the member list
     let q = null, cands = [], sel = 0;

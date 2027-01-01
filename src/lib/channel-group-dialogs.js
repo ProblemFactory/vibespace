@@ -18,7 +18,7 @@
 import { fetchJson, showToast, createModalShell, showConfirmDialog, showInputDialog, pressSays } from './utils.js';
 import { t } from './i18n.js';
 import { icon, el, btn, noteLine } from './channel-chrome.js';
-import { groupErrorText, notifyModeText, wakeEchoText, groupTitle } from './channel-words.js';
+import { groupErrorText, notifyModeText, wakeEchoText, groupTitle, holdsText } from './channel-words.js';
 import { memberRows, NOTIFY_MODES, GROUP_ADAPTER_ID } from './channel-groups-view.js';
 // the ONE principal picker (search + list, keyed, recent picks) — never a checkbox wall of the whole roster
 import { principalPicker } from './principal-picker.js';
@@ -117,10 +117,13 @@ export async function showGroupMembersDialog(app, { group = null } = {}) {
   const nameOk = () => invite || (nameInput && nameInput.value.trim().length > 0);
   // what is still missing, in words — said above the buttons; a press of a live «Create» while it holds does nothing but say it
   const whyNot = () => (picker.selected().length < need ? (invite ? t('Pick at least one agent') : t('Pick at least two agents')) : !nameOk() ? t('Give the group a name') : null);
+  // whoever is on hold is not woken by an invitation, nor is that hold over by it (src/server/groups-engine.js passesHeld): the count leaves them out, and the line names them
+  let held = new Map(), heldOf = (r) => new Map(r.sessions.filter((s) => s && s.held).map((s) => [s.cid, s.name || String(s.cid).slice(0, 8)])); held = heldOf(roster);
+  const wakes = () => (wake.checked ? picker.selected().filter((c) => !held.has(c)).length : 0);
   const refresh = () => {
-    const n = picker.selected().length;
+    const n = wakes(), past = wake.checked ? picker.selected().filter((c) => held.has(c)).map((c) => held.get(c)) : [];
     echo.textContent = wake.checked
-      ? t('will wake {n} agent(s) ({n} billed turn(s))', { n })
+      ? [t('will wake {n} agent(s) ({n} billed turn(s))', { n }), holdsText({ past })].filter(Boolean).join(' · ')
       : t('nobody is woken — they read it on their next turn');
     status.className = 'chan-flow-status';
     status.textContent = whyNot() || '';
@@ -134,11 +137,11 @@ export async function showGroupMembersDialog(app, { group = null } = {}) {
     go.disabled = true;
     const members = picker.selected();
     // the echo said "will wake N" — N travels with the act (r2 consent echo)
-    const payload = { members, context: ctx.value, quiet: !wake.checked, expectWakes: wake.checked ? members.length : 0 };
+    const payload = { members, context: ctx.value, quiet: !wake.checked, expectWakes: wakes() };
     const r = invite
       ? await groupPost(gpath(group.id, 'invite'), payload)
       : await groupPost('/api/channel-groups', { ...payload, name: nameInput.value });
-    if (!r) { go.disabled = false; refresh(); return; }   // the in-flight guard ends with the answer
+    if (!r) { const now = await loadRoster(app); if (now) held = heldOf(now); go.disabled = false; refresh(); return; }   // the in-flight guard ends with the answer; the count it was refused for may be another by now
     close();
     const nm = (r.group && r.group.name) || (group && group.name) || '';
     showToast(`${invite ? t('Invited to "{name}"', { name: nm }) : t('Created "{name}"', { name: nm })} — ${wakeEchoText(r)}`);

@@ -993,6 +993,7 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
   const ACCOUNT_REFUSALS = new Set(['overage-in-use', 'identity-cannot-serve', 'spend-control-reached']);
   /** A conversation left stopped because the press is refused on ITS account — the row names the account and the rule. */
   const accountSkip = (e, r) => ({ id: e.id, name: e.name, kind: e.kind, at: e.at, why: 'account-refused', until: null, reason: String((r && r.why) || 'refused').slice(0, 60), member: String((r && r.identity && (r.identity.name || r.identity.key)) || '').slice(0, 80) || null });
+  const onHold = (id) => { try { const s = activeSessions.get(id); return s ? require('./member-holds.js').heldNow(s, null) : null; } catch { return null; } };
   function stoppedPlan(now = Date.now(), markTry = null) {
     const rows = stoppedRows(now, markTry);
     const plan = planBatch(rows, { now });
@@ -1001,6 +1002,9 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
     // THE ACCOUNT, NOT THE PRESS — SAID BEFORE IT (主开发 2026-11-18 16:20Z): an account the press would be refused on (paid
     // overage, a credential that cannot serve, the spend control) — its conversations leave the eligible set for the skipped
     // one, BY NAME, so the dialog's N, its cost and its list are what the press will do; the press asks the guard again
+    // ON HOLD IN ITS TEAM: a press for all of them goes on without it, and says so before it: its hold is ended by its lead, its hour, or a word to it alone (src/server/member-holds.js)
+    for (const e of plan.eligible) { const h = onHold(e.id); if (h) { e.onHold = true; plan.skipped.push({ id: e.id, name: e.name, kind: e.kind, at: e.at, why: 'on-hold', until: h.until || null }); } }
+    plan.eligible = plan.eligible.filter((e) => !e.onHold);
     // a conversation with no billing slot is said BEFORE the press too (the cure's should): skipped by name, never the press
     if (plan.eligible.some((e) => !(e.identity && e.identity.key))) {
       // B-87fd (3) (A) follow (主开发 r6464 1.(a)): a conversation with NO member is said as itself — «no account: place it in pool X», its door
@@ -1156,6 +1160,7 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
         // continued it) is not continued a second time — its new turn may be the person's own instruction
         const stillSame = () => { const sb = normalizeStoppedBy(session._stoppedBy); return !!sb && sb.at === e.at; };
         if (!stillSame()) { skip('resumed'); continue; }
+        { const h = onHold(e.id); if (h) { skip('on-hold', h.until || null); continue; } }   // put off since the plan
         const ident = identityFor(e.id, session);
         const fh = fireHoldOf(e.id, ident ? ident.key : null, Date.now());
         if (fh) { skip(fh.why, fh.until); continue; }

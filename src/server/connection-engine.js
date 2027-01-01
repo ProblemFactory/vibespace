@@ -57,7 +57,7 @@ const UNWRITTEN_WORDS = i18nKey('Not woken because VibeSpace could not write the
 
 function create({ store, userTodos = null, serverSetting = () => undefined, starter = () => require('./child-starter.js').childStarter(),
   ask = null, childProcess = require('child_process'), env = process.env, now = Date.now, log = console, boundMs = SIGN_IN_BOUND_MS, graceMs = STOP_GRACE_MS,
-  getDeliver = () => null, getAdmits = () => null,   // U5: the delivery ladder and the door's grant verdict, both built after the engine (lazy)
+  getDeliver = () => null, getAdmits = () => null, heldNow = (c) => require('./member-holds.js').heldNow(null, c),   // U5: the delivery ladder and the door's grant verdict, both built after the engine (lazy)
   timers = { set: (f, ms) => setTimeout(f, ms), clear: (t) => clearTimeout(t) } } = {}) {
   if (!store) throw new Error('connection-engine: store is required');
   const on = () => { try { return serverSetting('connections.cliLogins') === true; } catch { return false; } };
@@ -67,6 +67,8 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
   const agentAt = new Map();    // id → when an agent's report last asked a reading
   const locating = new Map();   // id → the one login-shell ask in flight
 
+  /** A PRESS FOR ALL THAT WAIT DOES NOT END THE HOLD of one of them (src/server/member-holds.js: only a word to it alone does): it is none of the set the press counts, and the gated twin finds it on hold and leaves its words to the end of that */
+  const held = (c) => { try { return !!heldNow(c); } catch { return false; } };
   const publicLive = (l) => (l ? { phase: l.phase, verb: l.verb, startedAt: l.startedAt, link: l.link, code: l.code, lines: [...l.lines], refusal: l.refusal, exitCode: l.exitCode, signal: l.signal, why: l.why, whyCode: l.whyCode, whyParams: l.whyParams, after: l.after || null } : null);
   const show = (id) => { try { store.showLive(id, publicLive(live.get(id))); } catch (e) { log.warn(`[connections] the live sign-in could not be shown: ${e && e.message}`); } };
 
@@ -218,7 +220,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     // U5 (r11263 (1), r11266 (a)): THE SET IS FIXED BY THE HUB AT THE PRESS — of the ids the page posts (what its button counted),
     // those that wait on THIS connection now; any other id is dropped and counted for the card
     const posted = Array.isArray(shown) ? [...new Set(shown.map((c) => String(c)).filter(Boolean))].slice(0, CM.LIMITS.waiters) : [];
-    l.wakeSet = posted.filter((c) => row.waiters.includes(c)); l.droppedAtPress = posted.length - l.wakeSet.length; l.wakeMark = markNow();
+    const here = posted.filter((c) => row.waiters.includes(c)); l.droppedAtPress = posted.length - here.length; l.wakeSet = here.filter((c) => !held(c)); l.wakeMark = markNow();
     live.set(row.id, l); show(row.id);
     const at = await locate(row);
     if (!still(row.id, l)) {   // r6944: a remove or an edit landed while the login shell answered — nothing starts
@@ -421,6 +423,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
   const wakeText = (row) => `The connection «${row.label}» is signed in again: the person approved its sign-in. A command through it that could not run before can run now.`;
   /** ONE waiter, ONE delivery; the grant read again NOW (r11263 (4)) → { done: 'woken' | 'next-turn' | 'stays', why } */
   async function wakeOne(row, conversation, pressed, { inLine = false } = {}) {   // `inLine`: one of the press's own set that stood behind another one on its account (wakeBeside)
+    if (pressed && held(conversation)) { pressed = null; inLine = false; }   // put off since the press
     const called = conversation, mark = markNow(), again = () => { conversation = isNow(called, mark); };   // row B-f271: by its name of now behind each wait
     // B-574d (主开发 r16329): the gated twin waits for the spend ledger's landing HERE, its waiter still on the list on disk — once taken,
     // its words are in memory alone until they are sent or stashed, and a hub that ended in a wait THERE lost the wake for good. A hub that

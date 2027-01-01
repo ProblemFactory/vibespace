@@ -437,6 +437,10 @@ export function groupErrorText(r) {
   }
 }
 
+/** What a line says of whoever it calls and its team holds, before it is sent (channel-groups-view.js holdsPreview), or '' */
+export function holdsText({ past = [], ends = [] } = {}) {
+  const names = (l) => l.join(t(', ')); return [ends.length ? t('Ends the hold of {names}', { names: names(ends) }) : '', past.length ? t('On hold, so they read it with their next turn: {names}', { names: names(past) }) : ''].filter(Boolean).join(' · ');
+}
 /** A member's notify mode in words (the dropdown's options). */
 export function notifyModeText(mode) {
   switch (mode) {
@@ -466,6 +470,7 @@ export function wakeEchoText(r) {
   if (w.asked) parts.push(t('{n} wake(s) kept — sent once VibeSpace knows which conversation runs in that terminal now', { n: w.asked }));
   if (w.account) parts.push(t('{n} wake(s) kept — sent once a turn nobody typed can start on the agent\'s account', { n: w.account }));
   if (w.late) parts.push(t('{n} wake(s) held — sent once the group\'s messages can be read', { n: w.late }));
+  if (w.onHold) parts.push(t('{n} on hold, passed over: they read it with their next turn', { n: w.onHold }));   // a word to all does not end a hold (src/server/groups-engine.js passesHeld)
   if (w.later) parts.push(t('{n} will read it on their next turn', { n: w.later }));
   return parts.join(' · ');
 }

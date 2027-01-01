@@ -1783,7 +1783,7 @@ console.log('§5 censuses');
   const calls = [...eng.matchAll(/deliverToConversation\(([^;]*)\)/g)];
   // lane owner-press-attended: the ONE call spreads `paid` — the USER's own post (`self`) is the attended
   // `owner-group-wake`, an agent's stays `peer-message`; both literals sit on the ONE line above the call
-  ok(calls.length === 1 && gateOf(calls.every((m) => /\.\.\.paid\b/.test(m[1]))) && verdictOf(/const paid = self && isPress\(pressed\) \? \{ spendReason: 'owner-group-wake' \} : rec\.raw && rec\.raw\.urgent \? \{ spendReason: 'urgent', urgentBy: urgentBy\(rec\.author && rec\.author\.id, g\) \} : \{ spendReason: 'peer-message' \};/.test(eng)),
+  ok(calls.length === 1 && gateOf(calls.every((m) => /\.\.\.paid\b/.test(m[1]))) && verdictOf(/const paid = self && isPress\(pressed\) && !passesHeld\(g, member, rec\) \? \{ spendReason: 'owner-group-wake' \} : rec\.raw && rec\.raw\.urgent \? \{ spendReason: 'urgent', urgentBy: urgentBy\(rec\.author && rec\.author\.id, g\) \} : \{ spendReason: 'peer-message' \};/.test(eng)),
     'the groups engine has ONE ladder call; it carries spendReason owner-group-wake for the user\'s own post (attended) and peer-message for an agent\'s', calls.map((m) => m[0].slice(0, 80)).join(' | '));
   ok(!/stashFor\(/.test(eng), 'a refused wake is never stashed by the engine (the report is its durable fallback)');
 }
@@ -1904,7 +1904,7 @@ console.log('§B-ff04 an @ is structured end to end — an id behind it from the
   const calls = [];
   const walk = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(?:js|mjs|cjs)$/.test(e.name)) { const s = read(p); if (/\b(?:mentionsIn|scanAts)\(/.test(s)) calls.push(p); } } };
   walk('src');
-  const SEND_PATHS = { 'src/channel-groups.js': ['scanAts', 'mentionsIn'], 'src/server/groups-engine.js': ['post'], 'src/lib/channel-groups-view.js': ['wakePreview', 'atProblem'] };
+  const SEND_PATHS = { 'src/channel-groups.js': ['scanAts', 'mentionsIn'], 'src/server/groups-engine.js': ['post'], 'src/lib/channel-groups-view.js': ['calledBy', 'atProblem'] };
   const strays = [];
   for (const p of calls) {
     const allowed = SEND_PATHS[p];
