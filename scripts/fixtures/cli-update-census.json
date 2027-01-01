@@ -83,6 +83,16 @@
    "sites": 2
   },
   {
+   "id": "team-values-family",
+   "file": "src/lib/team-values.js",
+   "keyedOn": "model",
+   "needsReleaseOnOrdinaryUpdate": false,
+   "road": "a model that holds in a team stands in its list of choices once, by its family's one word, by src/model-family.js: a model of a family that file does not know yet stands there by its own id",
+   "suite": "test-team-page",
+   "match": "family-of",
+   "sites": 1
+  },
+  {
    "id": "team-room-family",
    "file": "src/server/spend-room-read.js",
    "keyedOn": "model",

@@ -16,7 +16,7 @@ import { groupsListed, parentsField } from './group-picker.js';
 import { limitsEditor, mostWords } from './team-limits.js';
 import { cannotLead, teamNo, uiName } from './team-words.js';
 import { usesOf } from './team-uses.js';
-import { askRights, managesSome, speaksFirst } from './team-managing.js';
+import { askRights, managesSome, rightRows, speaksFirst } from './team-managing.js';
 import { askTold, toldWords } from './team-telling.js';
 import { chartOf } from './team-chart-view.js';
 import { teamFeed } from './team-feed.js';
@@ -25,16 +25,19 @@ import { convNow, nowWords } from './conv-now.js';
 import { answerLine, answersOf, onAnswers } from './lead-asks.js';
 import { techFoldHtml } from './plain-words.js';   // THE door of a fold
 import { clockOf } from './page-time.js';
-import { askOf, backAgain, castOf, fillNow, isOf } from './team-cast.js';
+import { askOf, backAgain, castOf, convHtml, fillNow, isOf } from './team-cast.js';
 import { columnsIn, listHtml, membersHtml } from './team-members.js';
 import { panelOf } from './team-panel.js';
 import { accountsHtml, accountsNow, farNow, roomBox } from './team-room.js';
-import { pressOn, sayUndo } from './team-bits.js';
+import { pressOn, row as lineOf, sayUndo } from './team-bits.js';
 import { archiveMember, cutsShort, isOn, runsNow } from './team-archive.js';
 import { tasksView } from './team-tasks.js';
 import { tasksFeed } from './team-tasks-feed.js';
 import { handOf, standing } from './team-tasks-model.js';
-import { placeOf, tasksIn } from './team-labels-model.js';
+import { lidIn, placeOf, tasksIn } from './team-labels-model.js';
+import { RARE, RULES, ruleAct, valuesHtml } from './team-values.js';
+import { introOf } from './team-intro.js';
+import { UI_ICONS } from './icons.js';
 import { askName } from './team-label-boxes.js';
 
 const TABS = ['talk', 'tasks', 'members', 'chart', 'settings'];   // (the first is where a page opens that nobody asked a tab of)
@@ -147,6 +150,8 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
 
   /** who is in it now, as this page has it (./team-cast.js) | null: not known yet */
   const cast = () => { const c = facts ? castOf(app, facts, (m) => nameOf(app, m)) : null; if (c) { let d; const now = () => { if (d === undefined) d = tasksNow(c); return d; }; c.hand = (key) => (now() ? handOf(now(), key) : { task: null, n: 0 }); c.lies = (lid) => (now() ? tasksIn(c.led, lid, now().tasks).length : 0); c.loose = (lid) => (now() ? now().tasks.filter((x) => x.lid === lid && !x.by.length).length : 0); } return c; };
+  /** does this hub know of that */
+  const knows = (k) => !!facts && (facts.knows || []).includes(k);
   /** its tasks as they lie now: the hub's list, and over it what this page knows of who is stopped and who asks (./team-tasks-model.js) | null: not read yet */
   const feed = tasksFeed(app, id), tasksNow = (c = cast()) => { const d = feed.now(); return !d || !c ? null : standing(d, { stopped: new Map(c.members.filter((m) => !m.away && isOf(m) === 'stopped').map((m) => [m.key, m.now.at || 0])), asks: c.members.filter((m) => m.s && isOf(m) === 'you').map((m) => ({ key: m.key, name: m.name, text: askOf(app, m), since: app.sessionAsks?.since?.(m.s) || m.now.at || Date.now() })) }); };
   /** THE PANEL of one of them, beside the members */
@@ -191,7 +196,7 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
   const saysOf = (m, { panel: inPanel = false } = {}) => {
     const says = []; if (m.lead) return '';
     if (m.more) says.push(`<div class="team-w-says">${m.more === 'unknown' ? escHtml(t('In which permission mode it runs is not known here, so it may do more without asking you than its lead.')) : `${escHtml(t('It may do more without asking you than its lead, until its next start.'))} ${press('restart', t('Restart now'))}`}</div>`);
-    if (m.picked) says.push(`<div class="team-w-says">${escHtml(t('You picked its permission mode by hand, and that stands, whatever its lead may do.'))}</div>`);
+    if (m.picked && !(inPanel && knows('values'))) says.push(`<div class="team-w-says">${escHtml(t('You picked its permission mode by hand, and that stands, whatever its lead may do.'))}</div>`);
     if (m.asks) says.push(`<div class="team-w-says">${escHtml(t('It asks you before each step: the mode of its lead is not one its agent has. A mode you pick for it in its chat stands.'))}</div>`);
     if (!inPanel && toldWords(m.told)) says.push(`<div class="team-w-says">${escHtml(toldWords(m.told))}</div>`);
     for (const q of app.sessionAsks?.withLead?.(m.key) || []) says.push(`<div class="team-w-says team-w-asks">${escHtml(t('Asks the lead: {question}', { question: q }))}</div>`);   // (…none of the person's, who may read all of it here)
@@ -234,10 +239,16 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
   /** the settings: built once, and then each part follows what is known, never under a hand that writes there */
   function settings() {
     const el = document.createElement('div'), kept = (k) => `<div class="team-w-f team-w-kept" data-of="${k}" role="status" hidden><span>${escHtml(t('Not saved'))}</span>${press('resend', t('Try again'))}</div>`; el.className = 'team-w-set';
-    el.innerHTML = `<label class="team-w-f"><span>${escHtml(t('Team name'))}</span><input type="text" data-f="title" autocomplete="off"></label>${kept('title')}<div class="team-w-f" data-f="parents"><span>${escHtml(t('Which Task Groups it belongs to'))} <span class="team-w-also">${escHtml(t('several allowed'))}</span></span></div>
-      <label class="team-w-f"><span>${escHtml(t('Roughly what it does'))}</span><textarea data-f="about" rows="2"></textarea></label>${kept('about')}<div class="team-w-f"><span>${escHtml(t('Lead'))}</span><div data-f="lead" class="team-w-led"></div></div><div class="team-w-f"><span>${escHtml(t('Who speaks to you first'))}</span><div data-f="first" class="team-w-chips"></div><p class="team-w-hint">${escHtml(t('The others tell the lead. Whoever you write to can answer you.'))}</p></div>
-      <div class="team-w-f"><span>${escHtml(t('Advanced options'))}</span><div data-f="limits"></div></div><div class="team-w-f" data-f="allowed-row"><span>${escHtml(t('What you allowed this team'))}</span><ul data-f="allowed" class="team-w-allowed"></ul></div><p class="team-w-hint">${escHtml(t('Changes take effect at once.'))}</p>`;
-    const f = (k) => el.querySelector(`[data-f="${k}"]`), title = f('title'), about = f('about'), parents = parentsField({ sidebar, id, drawn: () => { if (!closed) draw(); } }); f('parents').appendChild(parents.el); let form = null, stamp = null, busy = false, again = false, ed = null;
+    // WHAT SOMEBODY LOOKS FOR HERE STANDS OPEN: its name, who leads it, how far everybody in it may go. What each may do is a press away, and so is what is set once: its words say of what kind it is (five doors under each other were a list to be learned)
+    const fold = (k, words, html) => `<section class="team-w-more" data-more="${k}"><button type="button" class="tl-fold" data-act="more-${k}" aria-expanded="false">${escHtml(words)}${UI_ICONS.chevronRight}</button><div hidden>${html}</div></section>`, part = (k, words, html) => `<div class="team-w-f" data-f="${k}"><span>${escHtml(words)}</span>${html}</div>`;
+    el.innerHTML = `<label class="team-w-f"><span>${escHtml(t('Team name'))}</span><input type="text" data-f="title" autocomplete="off"></label>${kept('title')}${part('lead-row', t('Lead'), '<div data-f="lead" class="team-w-led"></div>')}
+      ${part('whole-row', t('What holds for everybody in it'), `<ul class="tl-vs" data-f="whole"></ul><p class="team-w-hint">${escHtml(t('The others tell the lead. Whoever you write to can answer you.'))}</p>`)}${fold('who', t('What each may do'), '<div data-f="who" class="team-w-who"></div>')}
+      ${fold('rest', t('Settings that are rarely changed'), `${part('rare-row', t('More rules'), '<ul class="tl-vs" data-f="rare"></ul><div data-f="limits"></div>')}<label class="team-w-f"><span>${escHtml(t('Roughly what it does'))}</span><textarea data-f="about" rows="2"></textarea></label>${kept('about')}<div class="team-w-f" data-f="parents"><span>${escHtml(t('Which Task Groups it belongs to'))} <span class="team-w-also">${escHtml(t('several allowed'))}</span></span></div>
+        ${part('intro', t('What its lead is told'), '')}${part('allowed-row', t('What you allowed this team'), '<ul data-f="allowed" class="team-w-allowed"></ul>')}`)}<p class="team-w-hint">${escHtml(t('Changes take effect at once.'))}</p>`;
+    const f = (k) => el.querySelector(`[data-f="${k}"]`), title = f('title'), about = f('about'), parents = parentsField({ sidebar, id, drawn: () => { if (!closed) draw(); } }); f('parents').appendChild(parents.el); let intro = null;
+    /** a fold, opened or shut (`on`), by its name */
+    const opens = (k, on = null) => { const at1 = el.querySelector(`[data-more="${k}"]`), b = at1.firstElementChild, is = on === null ? b.getAttribute('aria-expanded') !== 'true' : on; b.setAttribute('aria-expanded', String(is)); b.nextElementSibling.hidden = !is; if (k === 'rest' && is && !intro && knows('intro')) f('intro').append((intro = introOf({ teamId: id })).el); follow(); };
+    let form = null, stamp = null, busy = false, again = false, ed = null;
     // WHAT WAS TYPED IS NEVER WRITTEN OVER: `_stood` is what the hub was last known to hold. Another text in the box is the person's until the hub has it, by this page's save or by any other, and where its save failed the line under it
     // says so and sends it again. While nobody can say what the hub holds (the Task Groups are not read) nothing is taken for held
     const fill = (box, v) => {
@@ -260,13 +271,15 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
     }
     function follow() {
       const g = task(); if (!g || !facts) return; fill(title, g.title); fill(about, g.objective || ''); parents.follow();
-      const lead = facts.members.find((m) => m.lead); put(f('lead'), `<b>${escHtml(lead ? nameOf(app, lead) : t('Nobody leads this team'))}</b>${press('swap', lead ? t('Change the lead…') : t('Choose a lead…'))}`);
-      put(f('first'), facts.members.filter((m) => m.lead || (lead && speaksFirst(m))).map((m) => `<span class="team-w-chip">${escHtml(nameOf(app, m))}</span>`).join('') || `<span>${escHtml(t('Nobody does now'))}</span>`);
-      if (!ed) { form = stands(); stamp = facts.stamp; ed = limitsEditor({ form, agents: agents(), modelsOf: models, accountOf: (a) => (facts.accounts || {})[a], changed: save }); f('limits').appendChild(ed.el); ed.el.addEventListener('focusout', () => { if (!closed) follow(); }); } else if (!busy && !ed.typing() && stamp !== facts.stamp) { stamp = facts.stamp; if (!same(form, stands())) ed.set(form = stands()); } ed.notes();
+      const lead = facts.members.find((m) => m.lead); const c = cast(); put(f('lead'), `${c.lead ? convHtml(c.lead, { act: '' }) : `<b>${escHtml(t('Nobody leads this team'))}</b>`}${press('swap', lead ? t('Change the lead…') : t('Choose a lead…'))}`);
+      const first = c.members.filter((m) => m.lead || (lead && speaksFirst(m.facts))), names = first.length ? `<span class="tw-p-names">${first.map((m) => convHtml(m, { act: '' })).join('')}</span>` : escHtml(t('Nobody does now')); put(f('whole'), `${c.rules ? valuesHtml(c, null, RULES) : ''}${lineOf(t('Who may come to you first'), names)}`); put(f('rare'), c.rules ? valuesHtml(c, null, RARE) : ''); f('intro').hidden = !knows('intro');
+      // (of each what it may do to the others, and the press that changes it: the same words as in its panel)
+      if (!f('who').parentNode.hidden) put(f('who'), c.members.filter((m) => !m.lead && !m.away).map((m) => `<div class="team-w-one" data-key="${escHtml(m.key)}"><div>${convHtml(m, { act: '' })}${press('rights', t('Change its rights…'))}</div><div class="tw-may">${rightRows(m.facts, (k) => (c.who(k) || c.of(lidIn(k)) || {}).name || k, m.charge ? [[t('Whoever stands under “{label}”', { label: m.charge.name }), tc('team', 'as whoever leads the team')]] : [])}</div></div>`).join('') || `<p class="empty-hint">${escHtml(t('No members yet'))}</p>`);
+      if (!ed) { form = stands(); stamp = facts.stamp; ed = limitsEditor({ form, agents: agents(), modelsOf: models, layered: () => knows('values'), accountOf: (a) => (facts.accounts || {})[a], changed: save }); f('limits').appendChild(ed.el); ed.el.addEventListener('focusout', () => { if (!closed) follow(); }); } else if (!busy && !ed.typing() && stamp !== facts.stamp) { stamp = facts.stamp; if (!same(form, stands())) ed.set(form = stands()); } ed.notes();
       const row = (folder, agent) => `<li data-folder="${escHtml(folder)}" data-key="${escHtml(folder + '|' + (agent || ''))}"${agent ? ` data-agent="${escHtml(agent)}"` : ''}><span>${escHtml(agent ? t('The settings that stand in {folder}, for {agent}', { folder, agent: uiName(agent) }) : t('Working in {folder}', { folder }))}</span>${press('back', t('Take back'))}</li>`;
       f('allowed-row').hidden = !(facts.folders.length || facts.seen.length); put(f('allowed'), [...facts.folders.map((x) => row(x, null)), ...facts.seen.map((x) => row(x.folder, x.agent))].join(''));
     }
-    return { el, follow, resend: (k) => SEND[k](), mark: (row) => (ed ? ed.mark(row) : null) };
+    return { el, follow, resend: (k) => SEND[k](), mark: (row) => { if (!ed) return null; opens('rest', true); return ed.mark(row); }, opens };
   }
 
   /** THE HEAD: what is wrong with it, and what the accounts have left that it runs on. Where it runs on none that this page knows, to which Task Groups it belongs, which stands in its settings too */
@@ -297,7 +310,7 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
     if (name.startsWith('tab-')) { setTab(name.slice(4)); return at === 'talk' ? talk.pressed() : undefined; } if (name === 'again') return read(); if (name === 'unarchive') return void sidebar._taskUpdate(id, { archived: false }).then(() => read()); if (!facts) return undefined;
     const holds = el.closest('[data-key]'), key = holds && holds.dataset.key;
     if (name === 'back') { const r = await ask(id, '/folders', { folder: holds.dataset.folder, ...(holds.dataset.agent ? { agent: holds.dataset.agent } : {}) }, 'DELETE'); if (!r || !r.ok) showToast(teamNo(r), { type: 'error' }); return read(); }
-    if (name === 'works') { only = !only; body.scrollTop = 0; return draw(); } if (name === 'l-turn') { const k = el.dataset.lid; if (shut.has(k)) shut.delete(k); else shut.add(k); return draw(); } if (name === 'l-new') return askName(el, cast(), null, read, { made: panel.made }); if (name.startsWith('p-')) return panel.act(name, el); if (name === 'room') { accounts = roomBox(el, () => accountsNow(app, cast()), () => farNow(app, cast())); return undefined; }
+    if (name === 'works') { only = !only; body.scrollTop = 0; return draw(); } if (name === 'l-turn') { const k = el.dataset.lid; if (shut.has(k)) shut.delete(k); else shut.add(k); return draw(); } if (name === 'l-new') return askName(el, cast(), null, read, { made: panel.made }); if (el.closest('.team-w-set') && ruleAct(name, el, cast(), () => read())) return undefined; if (name.startsWith('more-')) return sheet.opens(name.slice(5)); if (name.startsWith('p-')) return panel.act(name, el); if (name === 'room') { accounts = roomBox(el, () => accountsNow(app, cast()), () => farNow(app, cast())); return undefined; }
     if (name === 'resume-lead') { const s = rowOf(sidebar, facts.lead), c = s && rowContext(app, s); return s ? app.resumeSession(s.sessionId, s.cwd, c.customName || s.name, { ...c.agentOpts }) : undefined; }
     if (name.startsWith('c-')) return chart.act(name, el); if (name === 'uses' || name.startsWith('use-')) return uses.act(name, el);
     if (['swap', 'lead', 'rights', 'told'].includes(name) && task()?.archived) return void showToast(teamNo({ code: 'team_away' }), { type: 'error' });

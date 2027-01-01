@@ -13,6 +13,8 @@ import { plainName } from './team-tasks-model.js';
 import { endAt, named, onward, picks, pressOn, row, table, tip } from './team-bits.js';
 import { askedHtml, askOf, atIt, convHtml, fillNow, isOf, nextSlot, nowSlot, pathHtml, tagHtml, underSlot } from './team-cast.js';
 import { lidIn, placeOf } from './team-labels-model.js';
+import { RARE, RULES, ruleAct, valuesHtml } from './team-values.js';
+import { oneAct, oneRows } from './team-own-values.js';
 import { askCharge, askIn, askMove, askUp, labelMenu } from './team-label-boxes.js';
 import { rowHtml } from './team-members.js';
 
@@ -38,7 +40,7 @@ function menuFor(m, at, { does, card = null, asks = () => false }) {
  */
 export function panelOf({ cast, uses, says, task, its, does, asks, open: enter, card, changed, moved }) {
   const el = document.createElement('aside'); el.className = 'tw-panel'; el.tabIndex = -1; el.hidden = true; for (const k of PARTS) { const p = document.createElement('div'); p.className = `tw-p-${k}`; p.dataset.p = k; el.append(p); }
-  const part = (k) => el.querySelector(`[data-p="${k}"]`); let sel = null, rest = false, box = null, soon = null;   // `soon`: a label that was made a moment ago, which this page's list has not yet; `rest`: what hardly anybody asks for stands open; `box`: what one may use, one thing a line
+  const part = (k) => el.querySelector(`[data-p="${k}"]`); let sel = null, rest = false, box = null, soon = null, whole = false;   // `whole`: what comes to a label from above stands open; `soon`: a label that was made a moment ago, which this page's list has not yet; `rest`: what hardly anybody asks for stands open; `box`: what one may use, one thing a line
 
   /** WHAT IS NOT AS ITS LEAD HAS IT, what it asks its lead, and what that one answered for the person: of a few alone, and nowhere but here (the chart says the same of a card: ./team-window.js saysOf) */
   function notesOf(c, m) {
@@ -47,7 +49,7 @@ export function panelOf({ cast, uses, says, task, its, does, asks, open: enter, 
   /** WHAT WAS GIVEN TO IT BESIDE, with how many things that is (`uses` reads them as the panel opens). «What it may use: nothing yet» left two of three asking how it works at all, and «Given to it besides: nothing» two of two what that would be */
   const usesRow = (m) => { const l = uses.words(m.key); return onward('p-uses', tc('team', 'Browsers, keys and the like given to it'), escHtml(!l ? '' : l.length === 0 ? tc('team', 'nothing given') : l.length === 1 ? l[0] : t('{n} things', { n: l.length }))); };
   /** under which label it stands, and that it is in charge of it; a press puts it under another one */
-  const labelRow = (c, m) => { const l = c.of(m.lid); return !c.tags || m.lead || m.away ? '' : table([picks('p-move', tc('team', 'Label'), l ? `${pathHtml(c, l, { act: '' })}${m.charge && m.charge.id === l.id ? `<span class="tw-dim">${escHtml(tc('team', 'In charge'))}</span>` : ''}` : escHtml(tc('team', 'none')))]); };
+  const labelRow = (c, m) => { const l = c.of(m.lid), own = c.rules && !m.away && !m.key.startsWith('webui:') ? oneRows(c, m) : []; return !c.tags || m.lead || m.away ? '' : table([picks('p-move', tc('team', 'Label'), l ? `${pathHtml(c, l, { act: '' })}${m.charge && m.charge.id === l.id ? `<span class="tw-dim">${escHtml(tc('team', 'In charge'))}</span>` : ''}` : escHtml(tc('team', 'none'))), ...own]); };
   /** whose a right is: a conversation's, or of whoever is in charge of a label */
   const giverOf = (c) => (k) => (lidIn(k) ? (c.of(lidIn(k)) || {}).name : (c.who(k) || {}).name) || k;
   const tasksRow = (n) => (n ? [onward('p-its', tc('team', 'Its tasks'), escHtml(n === 1 ? t('1 task') : t('{n} tasks', { n: num(n) })))] : []);
@@ -55,7 +57,7 @@ export function panelOf({ cast, uses, says, task, its, does, asks, open: enter, 
   /** A LABEL: who stands under it, who is in charge of it, the labels below it, and how many tasks lie in it */
   const labelOf = (c, l) => ({
     top: head(tagHtml(l, { act: '' })), now: `<div class="tw-p-state">${underSlot(l.id, l)}</div>${l.for ? `<p class="tw-p-for">${escHtml(l.for)}</p>` : ''}`, press: `${go1('p-in', t('Put members under it…'), l.here.length ? '' : ' primary')}${dots()}`,
-    may: table([...(l.here.length ? [picks('p-charge', tc('team', 'In charge'), l.lead && c.who(l.lead) ? convHtml(c.who(l.lead), { act: '' }) : escHtml(tc('team', 'nobody')))] : []), ...(l.up && c.of(l.up) ? [picks('p-up', tc('team', 'Stands below'), tagHtml(c.of(l.up), { act: '' }))] : [])]),
+    may: table([...(l.here.length ? [picks('p-charge', tc('team', 'In charge'), l.lead && c.who(l.lead) ? convHtml(c.who(l.lead), { act: '' }) : escHtml(tc('team', 'nobody')))] : []), ...(l.up && c.of(l.up) ? [picks('p-up', tc('team', 'Stands below'), tagHtml(c.of(l.up), { act: '' }))] : []), ...(c.rules ? [valuesHtml(c, l, [...RULES, ...RARE], { whole })] : [])]),
     people: `${l.here.length ? `<ul class="tw-people">${l.here.map((m) => rowHtml(c, m, { charge: !!m.charge && m.charge.id === l.id })).join('')}</ul>` : ''}${l.kids.length ? `<h4>${escHtml(t('Labels below it'))}</h4>${l.kids.map((id) => c.of(id)).map((k) => `<div class="tw-p-kid">${tagHtml(k)}<span class="tw-dim">${underSlot(k.id, k)}</span></div>`).join('')}` : ''}`,
     was: table(tasksRow(c.lies(l.id))),
   });
@@ -79,13 +81,13 @@ export function panelOf({ cast, uses, says, task, its, does, asks, open: enter, 
     if (box && box.isConnected) { box.innerHTML = uses.html(m); const b = el.querySelector('[data-act="p-uses"]'); if (b && b !== box._anchor) { box._anchor = b; box._closeExclude?.push(b); } }   // (its line was written anew below it: a press on that shuts the box still)
   }
   const finer = () => { if (sel) fillNow(cast(), el, { brief: false }); };
-  function open(key, { hand = true, fresh = false } = {}) { if (sel !== key) { if (sel && !lidIn(sel)) uses.show(sel, false); rest = false; sel = key; soon = fresh ? lidIn(key) : null; if (!lidIn(key)) uses.show(key, true); } el.hidden = false; draw(); el.scrollTop = 0; moved(); if (hand && !el.hidden) el.focus({ preventScroll: true }); }
+  function open(key, { hand = true, fresh = false } = {}) { if (sel !== key) { if (sel && !lidIn(sel)) uses.show(sel, false); rest = false; whole = false; sel = key; soon = fresh ? lidIn(key) : null; if (!lidIn(key)) uses.show(key, true); } el.hidden = false; draw(); el.scrollTop = 0; moved(); if (hand && !el.hidden) el.focus({ preventScroll: true }); }
   function close() { if (!sel) return; if (!lidIn(sel)) uses.show(sel, false); sel = null; soon = null; box?.remove(); el.hidden = true; moved(); }
   /** one thing a line, with the press that takes it away (./team-uses.js) */
   function useBox(b, m) { box = createPopover(b, 'tw-pick tl-uses'); if (box._closedByAnchor) return; box.innerHTML = uses.html(m); box.addEventListener('click', (e) => { const x = e.target.closest('[data-act]'); if (x) uses.act(x.dataset.act, x); }); endAt(b, box); }
   function run(name, b) {
     const c = cast(), key = b.dataset.key || sel, m = c && key && !lidIn(key) && c.who(key); if (name === 'p-shut') return close(); if (!c) return undefined; if (name === 'p-label') return c.of(b.dataset.lid) ? open(placeOf(b.dataset.lid)) : undefined;
-    const l = !m && lidIn(sel) ? c.of(lidIn(sel)) : null; if (l) switch (name) { case 'p-in': return askIn(b, c, l, changed); case 'p-charge': return askCharge(b, c, l, changed); case 'p-up': return askUp(b, c, l, changed); case 'p-its': return its(sel); case 'p-more': { const r = b.getBoundingClientRect(); return ofLabel(c, l, { x: r.left, y: r.bottom + 4 }, b); } default: return undefined; } if (!m) return undefined;
+    const l = !m && lidIn(sel) ? c.of(lidIn(sel)) : null; if (l && ruleAct(name, b, c, changed)) return undefined; if (l) switch (name) { case 'p-vals': whole = !whole; return draw(); case 'p-in': return askIn(b, c, l, changed); case 'p-charge': return askCharge(b, c, l, changed); case 'p-up': return askUp(b, c, l, changed); case 'p-its': return its(sel); case 'p-more': { const r = b.getBoundingClientRect(); return ofLabel(c, l, { x: r.left, y: r.bottom + 4 }, b); } default: return undefined; } if (!m) return undefined; if (oneAct(name, b, c, m, changed)) return undefined;
     switch (name) {
       case 'p-conv': return open(m.key); case 'p-asks': return m.s ? c.app.sidebar._toWhatWaits(m.s) : undefined; case 'p-open': return enter(m); case 'p-rest': rest = !rest; return draw(); case 'p-uses': return useBox(b, m); case 'p-move': return askMove(b, c, m, changed);
       case 'p-more': { const r = b.getBoundingClientRect(); return menuOf(m, { x: r.left, y: r.bottom + 4 }); }

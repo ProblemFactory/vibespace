@@ -9,7 +9,7 @@ import { UI_ICONS } from './icons.js';
 import { endAt, sayUndo } from './team-bits.js';
 import { teamNo } from './team-words.js';
 import { convHtml, membersWords, tagHtml, underWords } from './team-cast.js';
-import { placesFor } from './team-labels-model.js';
+import { givesOut, placesFor } from './team-labels-model.js';
 
 const FIND = 12;
 const send = async (c, tail, body, method = 'POST') => { const r = await fetchJson(`/api/teams/${encodeURIComponent(c.id)}${tail}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (r && r.ok) return r; showToast(teamNo(r), { type: 'error' }); return null; };
@@ -34,8 +34,12 @@ export function askMove(btn, c, m, then) {
   const name = pop.querySelector('input'); let busy = false; pop.querySelector('form').addEventListener('submit', async (e) => { e.preventDefault(); const v = name.value.trim(); if (!v) return name.focus(); if (busy) return undefined; busy = true; if (await goes({ name: v }, t('{name} is under “{label}” now', { name: m.name, label: v }))) pop.remove(); busy = false; return undefined; }); if (!c.labels.length) focus(pop, name);
 }
 
-/** what of the work is left without a label as one ends: what lies in it and nobody has. It stays among the tasks, and nobody is told of it */
-const looseWords = (c, l) => { const n = c.loose(l.id); return !n ? '' : n === 1 ? t('1 task in it is with nobody yet. It stays under Tasks, and is yours to give out.') : t('{n} tasks in it are with nobody yet. They stay under Tasks, and are yours to give out.', { n: num(n) }); };
+/** WHAT LIES IN ONE THAT ENDS AND NOBODY HAS, and who gives it out from then on: the hub tells that one at once (src/server/team-tasks.js `givesOut`), so «it is yours to give out» stands only where nobody is there for it. `to`: under which it lies then (null: under none), undefined: one that is chosen here */
+export function looseWords(c, l, to) {
+  const n = c.loose(l.id); if (!n) return ''; if (to === undefined) return n === 1 ? t('The 1 task in it that nobody has goes there too, and whoever is in charge there gives it out.') : t('The {n} tasks in it that nobody has go there too, and whoever is in charge there gives them out.', { n: num(n) });
+  const m = givesOut(c, to), name = m && (m.lead ? t('the lead') : m.name); if (!m) return n === 1 ? t('1 task in it is with nobody yet. It stays under Tasks, and is yours to give out.') : t('{n} tasks in it are with nobody yet. They stay under Tasks, and are yours to give out.', { n: num(n) });
+  return n === 1 ? t('1 task in it is with nobody yet. It stays under Tasks, and it is for {name} to give out.', { name }) : t('{n} tasks in it are with nobody yet. They stay under Tasks, and it is for {name} to give them out.', { n: num(n), name });
+}
 /** THOSE WHO ARE TO STAND UNDER A LABEL, ticked among all that do not yet, each with where it stands now. Of one that is in charge of its label it is said that it is so no more */
 export function askIn(btn, c, l, then) {
   const all = c.members.filter((m) => !m.lead && !m.away && m.lid !== l.id), ticked = new Set(), row = (m) => `<li><label><input type="checkbox" data-key="${escHtml(m.key)}"${ticked.has(m.key) ? ' checked' : ''}>${convHtml(m, { act: '' })}${m.lid && c.of(m.lid) ? tagHtml(c.of(m.lid), { act: '' }) : ''}</label></li>`, rows = (q) => all.filter((m) => m.name.toLowerCase().includes(q.toLowerCase())).map(row).join('') || `<li class="empty-hint">${escHtml(all.length ? t('Nothing found') : t('Everybody stands under it already'))}</li>`;
@@ -78,7 +82,7 @@ export function askJoin(btn, c, l, then) {
 }
 /** IT IS TAKEN AWAY: whoever stands under it stays in the team, under the one above, or under none. Asked first where somebody does */
 export async function takeAway(c, l, then) {
-  const up = l.up ? c.of(l.up) : null, n = l.here.length, loose = looseWords(c, l); if ((n || loose) && !(await showConfirmDialog({ title: t('Take away the label “{label}”?', { label: l.name }), message: [...(!n ? [] : [up ? t('The {members} under it stay in the team, and stand under “{other}” then.', { members: membersWords(n), other: up.name }) : t('The {members} under it stay in the team, without a label.', { members: membersWords(n) })]), ...(loose ? [loose] : [])], confirmText: t('Take it away'), danger: false }))) return;
+  const up = l.up ? c.of(l.up) : null, n = l.here.length, loose = looseWords(c, l, up); if ((n || loose) && !(await showConfirmDialog({ title: t('Take away the label “{label}”?', { label: l.name }), message: [...(!n ? [] : [up ? t('The {members} under it stay in the team, and stand under “{other}” then.', { members: membersWords(n), other: up.name }) : t('The {members} under it stay in the team, without a label.', { members: membersWords(n) })]), ...(loose ? [loose] : [])], confirmText: t('Take it away'), danger: false }))) return;
   // (each step with what takes it back: where a later one is refused, what was done until then can be taken back as well)
   const keys = l.here.map((m) => m.key), heads = l.lead ? [() => change(c, l.id, { lead: l.lead })] : [], steps = up && (n || l.kids.length) ? [[() => change(c, l.id, { join: up.id }), []]] : [...(n ? [[() => under(c, keys, null), [() => under(c, keys, l.id), ...heads]]] : []), ...l.kids.map((id) => [() => change(c, id, { up: null }), [() => change(c, id, { up: l.id })]]), [() => send(c, at(l.id), {}, 'DELETE'), []]], undo = [];
   for (const [step, back] of steps) { if (!(await step())) return void (undo.length ? done(t('The label “{label}” is still there, but not as it was', { label: l.name }), then, undo) : then()); undo.push(...back); }

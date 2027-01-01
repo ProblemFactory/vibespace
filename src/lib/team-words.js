@@ -46,12 +46,16 @@ const NO = {
   lead_changed: () => t('Another conversation leads by now: nothing was changed'),
   no_member: () => t('That conversation is not of this team any more'),
   no_such_thing: () => t('It may not use that any more. The list shows how it stands now.'),
+  not_running: () => t('It does not run. Resume it first: how far it may go is set while it runs.'),
+  nothing_set: () => t('Nothing of its own was set there any more: it follows what is above it. The page shows how it stands now.'),
+  set_already: () => t('It is set so already'),
   nothing_to_take: () => t('Nobody shares that with it any more. The list shows how it stands now.'),
   not_shared: () => t('That lets many chats in at once. It is changed where you gave it.'),
   list_full: () => t('This team keeps as many things from its members as its record can hold. Let one of them have something again first.'),
   vault_locked: () => t('The vault is locked. Unlock it first.'),
   text_too_long: (r) => (r.most ? t('That is longer than there is room for: at most {n} characters. Nothing was changed.', { n: r.most }) : t('That is too long for one task. Put it into a file and name the file here.')),   // (a task's book says no number: what is longer belongs into a file)
-  not_written: () => t('It could not be saved, so nothing was changed. Try again.'),
+  not_written: () => t('It could not be saved, so nothing was changed. Try again.'), not_saved: () => t('It could not be saved, so nothing was changed. Try again.'),
+  mode_not_taken: () => t('Its program did not take that now, so it goes on as before. It has it from its next start on.'),
   TASK_GROUPS_UNREAD: () => t('Task Groups cannot be read right now — nothing was recorded. For you says why and what to do.'),
   // its tasks (src/team-task-book.js, src/server/team-tasks.js): what the person's own presses can meet
   no_label: () => t('That label is not there any more'), label_missing: () => t('Say which label'), name_missing: () => t('Give it a name first'), name_taken: () => t('There is a label of that name already'), name_too_long: () => t('That name is too long'),
