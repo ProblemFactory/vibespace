@@ -309,11 +309,11 @@ const WORDS = `(async () => {
     let made = 0, cards = 0; const had = new Set(sb.listEl.querySelectorAll('*')), seen = (l) => { for (const m of l) { for (const e of m.addedNodes) if (e.nodeType === 1) for (const x of [e, ...e.querySelectorAll('*')]) if (!had.has(x)) { had.add(x); made++; } for (const e of m.removedNodes) if (e.nodeType === 1 && !e.isConnected) cards += (e.matches('.session-item-card') ? 1 : 0) + e.querySelectorAll('.session-item-card').length; } };
     const o = new MutationObserver(seen), d = draws; o.observe(sb.listEl, { childList: true, subtree: true }); act(); await pics(); seen(o.takeRecords()); o.disconnect(); return { made, cards, draws: draws - d, ...more() };
   };
-  const of = (i) => { const c = card(i), h = chip(c); return c ? { says: h.style.display === 'none' ? '' : h.textContent, tip: h.dataset.tip || '', colour: c.dataset.urgency || '' } : null; };
+  const of = (i) => { const c = card(i), h = chip(c), m = c && c.querySelector('.now-remark'), w = c && c.querySelector('.now-words'); return c ? { does: h.textContent, says: m.hidden ? '' : m.dataset.sign, words: w.hidden ? '' : w.textContent, tip: m.dataset.tip || '', colour: c.dataset.urgency || '' } : null; };   // (does: its state, which no word of its agent is, row B-5418; says, words, tip: what its agent says of itself, beside it)
   const go = async (tab, view) => { sb._railShow(tab); sb._activeTab = tab; if (view) sb._boardView = view; sb._mergeAndRender(); sb._render(); await pics(6); };
   // the list of folders: one word, then one of a conversation that has ended, taken back
-  await go('folders'); out.drawn = order().length; { const was = card(3); out.folder = await watch(() => say({ [key(3)]: rec('blocked', 'the key is missing', 'high') }), () => ({ ...of(3), same: card(3) === was })); }
-  { const rested = of(10).says, asks = sb.app.getWaitingSessionKeys, was = card(10); sb.app.getWaitingSessionKeys = () => new Set([key(10)]); const r = await watch(() => sb.refreshTaskAttention(), () => ({ ...of(10), rested, same: card(10) === was })); sb.app.getWaitingSessionKeys = asks; await watch(() => sb.refreshTaskAttention()); out.blinks = { ...r, over: of(10).says }; }
+  await go('folders'); out.drawn = order().length; { const was = card(3); const did = of(3).does; out.folder = await watch(() => say({ [key(3)]: rec('blocked', 'the key is missing', 'high') }), () => ({ ...of(3), did, same: card(3) === was })); }
+  { const rested = of(10).does, asks = sb.app.getWaitingSessionKeys, was = card(10); sb.app.getWaitingSessionKeys = () => new Set([key(10)]); const r = await watch(() => sb.refreshTaskAttention(), () => ({ ...of(10), rested, same: card(10) === was })); sb.app.getWaitingSessionKeys = asks; await watch(() => sb.refreshTaskAttention()); out.blinks = { ...r, over: of(10).does }; }
   await watch(() => say({ [key(41)]: rec('review', 'look at it') })); const before = of(41); out.back = await watch(() => say({ [key(41)]: null }), () => ({ before, ...of(41) }));
   out.three = await watch(() => { say({ [key(5)]: rec('review', 'one') }); say({ [key(6)]: rec('done', 'two') }); say({ [key(5)]: rec('blocked', 'three') }); }, () => ({ five: of(5).tip, six: of(6).says }));
   // the card that is open: its Mark line and its history, and what was cleared from that history
@@ -349,22 +349,22 @@ const wordsOf = async () => {
   await evaljs('window.app.sidebar.toggle(true)'); return evaljs(WORDS);
 };
 const quiet = (r) => r.cards === 0 && r.draws === 0 && r.made < 50, wordLegs = (W) => ({
-  folder: W.ready && W.drawn > 60 && quiet(W.folder) && W.folder.same && /blocked !/.test(W.folder.says) && /the key is missing/.test(W.folder.tip) && W.folder.colour === 'high',
-  back: quiet(W.back) && /review/.test(W.back.before.says) && W.back.says === '' && W.back.colour === '',
-  three: quiet(W.three) && /three/.test(W.three.five) && /done/.test(W.three.six),
+  folder: W.ready && W.drawn > 60 && quiet(W.folder) && W.folder.same && W.folder.says === 'stuck' && W.folder.words === 'the key is missing' && /the key is missing/.test(W.folder.tip) && W.folder.colour === 'high' && W.folder.does === W.folder.did,
+  back: quiet(W.back) && W.back.before.says === 'look' && W.back.says === '' && W.back.words === '' && W.back.colour === '',
+  three: quiet(W.three) && /three/.test(W.three.five) && W.three.six === 'done',
   open: W.open.cards === 0 && W.open.draws === 0 && W.open.same && W.open.first && W.open.then && W.open.mark,
   clear: W.open.gone && W.open.drew >= 1 && /what is left/.test(W.open.left) && !/first word|second word/.test(W.open.left),
   along: W.along.every((a) => quiet(a) && a.came === 0 && J(a.pills) === J(['3/5', '4/5']) && a.turned && a.as),
   board: W.board.n === 190 && quiet(W.board) && W.board.same && J(W.board.head) === J(['', '1 stuck']) && W.board.two === '2 stuck' && J([...W.board.first].sort()) === J(['w-12', 'w-9']) && W.board.rest,
   filter: W.filter.none && W.filter.came && J(W.filter.n) === J([0, 1, 2]) && W.filter.draws[0] >= 1 && W.filter.draws[1] >= 1 && W.filter.draws[2] === 0 && W.filter.cards === 0 && /and why/.test(W.filter.tip),
   boxes: J(W.boxes.all) === J(['busy:Working', 'you:Waits for you', 'rests:At rest', 'stopped:Stopped', 'said:stuck:It says it is stuck']) && W.boxes.fits && W.boxes.kept === '["said:stuck"]',
-  blinks: quiet(W.blinks) && W.blinks.same && W.blinks.says !== W.blinks.rested && W.blinks.over === W.blinks.rested && W.blinks.rested !== '',
+  blinks: quiet(W.blinks) && W.blinks.same && W.blinks.does === W.blinks.rested && W.blinks.over === W.blinks.rested && W.blinks.rested !== '',
 });
 {
   for (const f of [SB, TASKS]) fs.writeFileSync(path.join(wt, f), NOW[f]);
   buildClientBundle({ repo, root: wt, outFile: 'public/bundle.js' });
   const W = await wordsOf(), L = wordLegs(W);
-  check(`r19458: a status word of one of 190 is written on its card (${W.drawn} drawn): no card is replaced, ${W.folder.made} elements are new; the chip, its hover and the card's colour say it`, L.folder, J([W.drawn, W.folder]));
+  check(`r19458: a status word of one of 190 is written on its card (${W.drawn} drawn): no card is replaced, ${W.folder.made} elements are new; the sign beside its state, the words and the card's colour say it, and its state stays`, L.folder, J([W.drawn, W.folder]));
   check('r19458: a word that is taken back leaves the card without one', L.back, J(W.back));
   check('r19458: three words at once are one picture', L.three, J(W.three));
   check('r19458: the card that is open keeps standing; its Mark line and its history follow', L.open, J(W.open));
@@ -373,7 +373,7 @@ const quiet = (r) => r.cards === 0 && r.draws === 0 && r.made < 50, wordLegs = (
   check('r19458: in a group the card goes to the place its word gives it, alone, and the count at the group\'s head follows', L.board, J(W.board));
   check('B-5418: the filter of the flat list names the states that there are, by the cards\' words, whole on the screen; the choice is kept', L.boxes, J(W.boxes));
   check('r19458: under a state filter one that comes in draws the list, also the first one of all; any other word does not', L.filter, J(W.filter));
-  check('r19458: a window that blinks for the person is said on its card at once, and taken back, and the list stands', L.blinks, J(W.blinks));
+  check('r19458: a window that blinks draws no list, and its chat\'s card goes on saying what the chat does (who waits for the person is read from the conversation)', L.blinks, J(W.blinks));
   const WORD = 'src/lib/sidebar-status.js', LINE = 'if (owed && !this._patchStatuses(owed)) this._render();', src = fs.readFileSync(path.join(wt, WORD), 'utf8'); if (src.split(LINE).length !== 2) check('RED COPY (r19458): its line stands once', false);
   fs.writeFileSync(path.join(wt, WORD), src.replace(LINE, 'if (owed) this._render();')); buildClientBundle({ repo, root: wt, outFile: 'public/bundle.js' });
   const R = await wordsOf(), RL = wordLegs(R); check(`RED COPY (r19458: the whole list for every word, as it was): ${R.folder.cards} cards thrown away for one word`, !RL.folder && !RL.board && !RL.three && R.folder.cards > 60 && R.folder.draws >= 1, J([R.folder, R.board]));

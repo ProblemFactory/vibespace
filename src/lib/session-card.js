@@ -864,9 +864,9 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
   let started = s.startedAt;
   card._factsNow = () => {
     const main = card.querySelector('.session-card-main'), b = billMark(s), p = stepsMark(s), moved = !!main && (b !== bill || p !== steps);
-    if (moved && b !== bill) { main.querySelector('.badge-sub, .badge-account')?.remove(); if (b) main.querySelector('.session-host-badge, .badge-worktree, .session-todo-pill, .sess-state-chip').insertAdjacentHTML('beforebegin', b); bill = b; }
-    if (moved && p !== steps) { main.querySelector('.session-todo-pill')?.remove(); if (p) main.querySelector('.sess-state-chip').insertAdjacentHTML('beforebegin', p); steps = p; }
-    if (s.startedAt !== started) { started = s.startedAt; startedNow?.(); }
+    if (moved && b !== bill) { main.querySelector('.badge-sub, .badge-account')?.remove(); if (b) main.querySelector('.session-host-badge, .badge-worktree, .session-todo-pill, .now-words, .sess-state-chip').insertAdjacentHTML('beforebegin', b); bill = b; }   // (in front of its agent's words, where a draw has it)
+    if (moved && p !== steps) { main.querySelector('.session-todo-pill')?.remove(); if (p) main.querySelector('.now-words, .sess-state-chip').insertAdjacentHTML('beforebegin', p); steps = p; }
+    if (s.startedAt !== started) { started = s.startedAt; startedNow?.(); card._stateNow(); }   // (one that rests since before the hub began says how long by that time)
     staleNow?.();
     return moved;
   };
