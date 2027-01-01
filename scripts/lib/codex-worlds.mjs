@@ -2,6 +2,7 @@
 // The scratch HOME is set by whoever imports this, BEFORE the product loads: `codexWorlds({ REPO, HOME, require })` looks that the store is that HOME's.
 import fs from 'node:fs';
 import path from 'node:path';
+import { anchored } from '../scratch.mjs';
 import { talk, textOf, nameOf, idOf, lay } from './codex-talk.mjs';
 
 export function codexWorlds({ REPO, HOME, require }) {
@@ -41,4 +42,23 @@ export function codexWorlds({ REPO, HOME, require }) {
     ['a line that is broken, an empty one, and the last one not written whole', one(P, textOf(talk({ id: P, turns: 3 })).replace('\n', '\n{"timestamp":"2027-01-02T09:\n\n') + '{"timestamp":"2027-01-02T11:00:00.000Z","type":"event_msg","pay'), [[P]]],
   ];
   return { C, S, F, store, session, today, filesOf, some, one, folder, WORLDS, A1, A2, A3, A4, B1, B2, K1, K2 };
+}
+
+/** THE RECORDS OF SUCH CONVERSATIONS, each in a folder of its own under HOME, and what they are held against: today's reading. `MC`: the suite's copies with an edit · `open`: how a file is opened */
+export function codexRecords({ REPO, HOME, require, MC, open }) {
+  const at = (f) => path.join(REPO, f), read = (f) => fs.readFileSync(at(f), 'utf8'), REL = 'src/codex-record.js', NOW = require(at(REL)), FORM = require(at('src/record-form.js')), M = require(at('src/record-maker.js')), ROOT = path.join(HOME, 'records'); let nth = 0;
+  /** a copy of the maker with one edit in a part of it: the makers that stand between are copied too, each asking the copy below it */
+  const over = (rel, from, to, tag) => { const up = { 'src/record-state.js': ['src/record-maker.js', './record-state.js'], 'src/record-maker.js': [REL, './record-maker.js'], 'src/codex-record-source.js': [REL, './codex-record-source.js'], 'src/codex-message-manager.js': [REL, './codex-message-manager.js'] }; let text = anchored(read(rel), from, to, tag), f = rel; while (f !== REL) { const p = MC.write(f, text, tag), [next, ask] = up[f]; text = anchored(read(next), `require('${ask}')`, `require(${JSON.stringify(p)})`, tag); f = next; } return MC.load(REL, text, tag); };
+  /** the cards of today's reading, as rows; `still`: is a call kept whole for as long as its end has not come */
+  const whole = (recs, conv, still = true) => { const mm = require(at('src/normalizers.js')).createMessageManager('codex', 'r', { threadId: conv }); mm.convertHistory(recs); return mm.messages.map((c) => FORM.rowOf(c, { sessionId: 'r', all: still && c.status === 'pending' })); };
+  const face = (r) => `${r.name} ${r.turn} ${r.rev} ${r.marks} ${r.fat} ${r.role} ${r.native || ''} ${r.ts}`;
+  /** one conversation's record */
+  function record(conv, how = {}) {
+    const dir = path.join(ROOT, `w${++nth}`), w = { made: 0, stem: FORM.stemOf({ program: 'codex', conv }), last: null };
+    w.make = async (files, { C = NOW, ...o } = {}) => { const r = await C.make({ open, dir, stem: w.stem, made: w.made, files, conv, mark: 'a', ...how, ...o }); if (r.made) w.made = r.made; w.last = r; return r; };
+    w.file = () => path.join(dir, FORM.fileOf(w.stem, w.made)); w.ask = (fn) => { const db = open(w.file()); try { return fn(db); } finally { db.close(); } }; w.rows = () => (w.made ? w.ask((db) => db.prepare('SELECT * FROM card ORDER BY ord').all()) : []); w.stops = () => w.ask((db) => M.stopsOf(db));
+    return w;
+  }
+  const parted = (rows, want) => { const a = rows.map(face), b = want.map(face), i = b.findIndex((f, k) => f !== a[k] || rows[k].ord !== k + 1); return i < 0 && a.length === b.length ? null : { at: i < 0 ? b.length : i, of: [a.length, b.length], got: a[i < 0 ? b.length : i], want: b[i], body: rows[i] && rows[i].body.slice(0, 300), should: want[i] && want[i].body.slice(0, 300) }; };
+  return { over, whole, face, record, parted };
 }

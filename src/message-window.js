@@ -94,6 +94,11 @@ class MessageWindow {
     this._rkCounts.set(rk, n + 1);
     return `${this.sessionId}:${rk}${n ? '.' + n : ''}`;
   }
+  /** a card that nobody was handed is gone from the list that is read: its number, if it was the last one of its key, is free again */
+  _freeId(id) {
+    const own = String(id).slice(this.sessionId.length + 1), dot = own.lastIndexOf('.'); if (this._rkCounts.get(own) === 1) { this._rkCounts.delete(own); return; }
+    if (dot > 0 && this._rkCounts.get(own.slice(0, dot)) === Number(own.slice(dot + 1)) + 1) this._rkCounts.set(own.slice(0, dot), Number(own.slice(dot + 1)));
+  }
   /** how many cards of a record's key left the list: their count went with them (src/server/history-floor.js), and a later record of that key goes on from the rows, for a number
    *  once given is no other card's */
   _countLeft(rk) {

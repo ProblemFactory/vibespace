@@ -2138,7 +2138,7 @@ class CodexMessageManager extends MessageWindow {
   _scriptsGo(gone) {
     for (const { id, card, did } of gone) {
       const i = this._indexNearEnd(card); if (i < 0) continue;
-      this.messages.splice(i, 1); const next = this.messages[i] || null;
+      this.messages.splice(i, 1); this._freeId(card.id); const next = this.messages[i] || null;
       this.messageIndex.delete(card.id); this.toolCallMessageIds.delete(id); this.pendingToolCalls.delete(id); this._cmdOpen.delete(id);
       if (card.turnStart) { if (next && next.role !== 'user') next.turnStart = true; else this._turnStartPending = true; }
       if (card.meta) for (const d of did) if (!d.card.meta) d.card.meta = card.meta;   // (the answer of the model that wrote the script wrote each of its commands)

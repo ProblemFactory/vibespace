@@ -37,7 +37,7 @@ for (const [word, files, ids] of WORLDS) {
 }
 {
   const wrong = async (M, ...words) => { const out = []; for (const w of words) for (const g of kept.get(w)) { await store(WORLDS.find((x) => x[0] === w)[1]); out.push(!parted(stream(g.files, { M }).all, g.want)); } return out; }, W = WORLDS.map((w) => w[0]);
-  const Lines = copy('return sorted ? at : at.sort((a, b) => ts[a] - ts[b] || a - b);', 'return at;', 'as-the-lines-stand'), Twice = copy('for (const r of turn) walk.take(r);', 'for (const r of turn) walk.merged.push(r);', 'each-line-as-it-is'), Turn = copy('add: (fp) => its.add(of(fp))', 'add: () => {}', 'forgets-what-it-met');
+  const Lines = copy('return sorted ? at : at.sort((a, b) => ts[a] - ts[b] || a - b);', 'return at;', 'as-the-lines-stand'), Twice = copy('for (const r of its) w.take(r);', 'for (const r of its) w.merged.push(r);', 'each-line-as-it-is'), Turn = copy('add: (fp) => its.add(of(fp))', 'add: () => {}', 'forgets-what-it-met');
   const Whole = MC.load(SOURCE, [['it.end = i < files.length - 1 ? Math.min(now.size, cutAt(fd, now.size, f)) : now.size;', 'it.end = now.size;'], ['Number.isInteger(f.untilOrdinal) && ', 'false && ']].reduce((text, [a, b]) => anchored(text, a, b, 'never-left'), fs.readFileSync(at(SOURCE), 'utf8')), 'never-left');
   const red = { lines: await wrong(Lines, W[5], W[12]), twice: await wrong(Twice, W[0], W[8], W[11]), met: await wrong(Turn, W[9]), whole: await wrong(Whole, W[1], W[2]) };
   ok(red.lines.includes(false) && red.lines[red.lines.length - 1] === false && !red.twice.some(Boolean) && !red.met.some(Boolean) && !red.whole.some(Boolean), 'RED: read as the lines stand, without the merge\'s walk, without what it met, or past where a file was left', red);

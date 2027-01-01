@@ -4,7 +4,7 @@
 //   ① every field of Codex's reader has its word in the state; two readings of one file under two names give the same cards
 //   ② each world of scripts/lib/codex-worlds.mjs: made at once, a turn at a time, and as the file grows
 //   ③ WHAT A LATER LINE DOES TO A CARD THAT LEFT: an end that comes hundreds of cards behind its call; the count of a turn that was cut; a helper's conversation, learned late; turns that an older Codex took back; a call whose row is cut
-//   ④ taken back in Codex's own terminal; written anew above a place; nothing new; broken off at any write; compressed; a parent that is not there
+//   ④ taken back in Codex's own terminal; written anew above a place; nothing new; broken off at any write, that of the places that are none among them; compressed; a parent that is not there
 //   ⑤ OVER THE HUB's TWO THREADS: a turn's end and an opening make it, no window is drawn from it; a conversation deleted goes, and with it the record of a branch that has its words; the list of files that say how a card is made
 import { scratchDir, anchored } from './scratch.mjs';
 import fs from 'node:fs';
@@ -14,28 +14,14 @@ import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { talk, textOf, nameOf, idOf } from './lib/codex-talk.mjs';
-import { codexWorlds } from './lib/codex-worlds.mjs';
+import { codexWorlds, codexRecords } from './lib/codex-worlds.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), require = createRequire(import.meta.url), { ok, report } = checker(), J = JSON.stringify, HOME = scratchDir('codex-record');
 process.env.HOME = HOME; delete process.env.CODEX_HOME;   // BEFORE the product loads: its sessions are this scratch HOME's
 const { S, F: NAMES, store, today, filesOf, some, one, WORLDS, A1, A2, A3, A4 } = codexWorlds({ REPO, HOME, require }), at = (f) => path.join(REPO, f), { DatabaseSync } = require('node:sqlite');
 const REL = 'src/codex-record.js', NOW = require(at(REL)), FORM = require(at('src/record-form.js')), M = require(at('src/record-maker.js')), STATE = require(at('src/record-state.js')), { CodexMessageManager } = require(at('src/codex-message-manager.js')), read = (f) => fs.readFileSync(at(f), 'utf8');
-const MC = mutantCopies('codex-record', REPO), ROOT = path.join(HOME, 'records'), open = (f) => { const db = new DatabaseSync(f); db.exec('PRAGMA journal_mode = WAL'); return db; };
-/** a copy of the maker with one edit in a part of it: the makers that stand between are copied too, each asking the copy below it */
-const over = (rel, from, to, tag) => { const up = { 'src/record-state.js': ['src/record-maker.js', './record-state.js'], 'src/record-maker.js': [REL, './record-maker.js'], 'src/codex-record-source.js': [REL, './codex-record-source.js'] }; let text = anchored(read(rel), from, to, tag), f = rel; while (f !== REL) { const p = MC.write(f, text, tag), [next, ask] = up[f]; text = anchored(read(next), `require('${ask}')`, `require(${J(p)})`, tag); f = next; } return MC.load(REL, text, tag); };
-
-/** the cards of today's reading, as rows; `open`: is a call kept whole for as long as its end has not come */
-const whole = (recs, conv, open = true) => { const mm = require(at('src/normalizers.js')).createMessageManager('codex', 'r', { threadId: conv }); mm.convertHistory(recs); return mm.messages.map((c) => FORM.rowOf(c, { sessionId: 'r', all: open && c.status === 'pending' })); };
-const face = (r) => `${r.name} ${r.turn} ${r.rev} ${r.marks} ${r.fat} ${r.role} ${r.native || ''} ${r.ts}`;
-let nth = 0;
-/** one conversation's record */
-function record(conv, how = {}) {
-  const dir = path.join(ROOT, `w${++nth}`), w = { made: 0, stem: FORM.stemOf({ program: 'codex', conv }), last: null };
-  w.make = async (files, { C = NOW, ...o } = {}) => { const r = await C.make({ open, dir, stem: w.stem, made: w.made, files, conv, mark: 'a', ...how, ...o }); if (r.made) w.made = r.made; w.last = r; return r; };
-  w.file = () => path.join(dir, FORM.fileOf(w.stem, w.made)); w.ask = (fn) => { const db = open(w.file()); try { return fn(db); } finally { db.close(); } }; w.rows = () => w.ask((db) => db.prepare('SELECT * FROM card ORDER BY ord').all()); w.stops = () => w.ask((db) => M.stopsOf(db));
-  return w;
-}
-const parted = (rows, want) => { const a = rows.map(face), b = want.map(face), i = b.findIndex((f, k) => f !== a[k] || rows[k].ord !== k + 1); return i < 0 && a.length === b.length ? null : { at: i < 0 ? b.length : i, of: [a.length, b.length], got: a[i < 0 ? b.length : i], want: b[i], body: rows[i] && rows[i].body.slice(0, 300), should: want[i] && want[i].body.slice(0, 300) }; };
+const MC = mutantCopies('codex-record', REPO), open = (f) => { const db = new DatabaseSync(f); db.exec('PRAGMA journal_mode = WAL'); return db; };
+const { over, whole, face, record, parted } = codexRecords({ REPO, HOME, require, MC, open });
 
 console.log('① EVERY FIELD HAS ITS WORD');
 {
@@ -120,10 +106,15 @@ console.log('④ THE FILES MOVE');
   const anew = talk({ id, turns: 34, calls: 2 }); await v.make(await set(anew)); ok(v.last.how === 'whole' && v.made === first + 1 && !parted(v.rows(), whole(today(id), id)), 'another file under the same name: made anew, beside the one in force', v.last);
   // broken off at each of its writes: the file stands a step earlier, whole, and the next making goes on
   const B = talk({ id, turns: 12 }), long = [...B, ...talk({ id, turns: 8, from: 13, first: false })], k0 = record(id); await k0.make(await set(B)); const f = await set(long), want = whole(today(id), id); let seen = 0, k = 1, bad = null;
-  const failing = (n) => (file) => { const db = open(file); return new Proxy(db, { get: (t, p) => { const v = Reflect.get(t, p, t); if (p === 'prepare') return (sql) => { const s = t.prepare(sql); return /^(INSERT|UPDATE|DELETE)/.test(sql) ? { run: (...x) => { if (++seen === n) throw Object.assign(new Error('the disk is full'), { code: 'SQLITE_FULL' }); return s.run(...x); } } : s; }; return typeof v === 'function' ? v.bind(t) : v; } }); };
+  const failing = (n) => (file) => { const db = open(file); return new Proxy(db, { get: (t, p) => { const v = Reflect.get(t, p, t); if (p === 'prepare') return (sql) => { const s = t.prepare(sql); return /^(INSERT|UPDATE|DELETE)/.test(sql) ? { run: (...x) => { if (typeof n === 'number' ? ++seen === n : n.test(sql)) throw Object.assign(new Error('the disk is full'), { code: 'SQLITE_FULL' }); return s.run(...x); } } : s; }; return typeof v === 'function' ? v.bind(t) : v; } }); };
   const src = k0.file(), dirOf = path.dirname(path.dirname(src)), again = () => { const to = path.join(HOME, 'broken', String(k)); fs.mkdirSync(path.join(to, path.basename(path.dirname(src))), { recursive: true }); fs.copyFileSync(src, path.join(to, path.relative(dirOf, src))); return to; };
   for (; k < 2000 && !bad; k += 7) { const dir = again(), how = { dir, stem: k0.stem, made: k0.made, files: f, conv: id, mark: 'a', most: 1 }; seen = 0; let threw = null; try { await NOW.make({ open: failing(k), ...how }); } catch (e) { threw = e.code; } const r = await NOW.make({ open, ...how }), db = open(path.join(dir, FORM.fileOf(k0.stem, r.made))), rows = db.prepare('SELECT * FROM card ORDER BY ord').all(); db.close(); fs.rmSync(dir, { recursive: true, force: true }); if (threw === null) break; if (threw !== 'SQLITE_FULL' || parted(rows, want) || r.how !== (threw ? 'on' : r.how)) bad = { k, threw, r, off: parted(rows, want) }; }
   ok(!bad && k > 100, `broken off at every seventh of its ${k} writes: the next making gives the same rows, from a place that stands`, bad);
+  // …and where turns are told again behind a place (the last two: one alone stands right behind itself, and the walk knows it), the places in front of them are none: that goes in with the cards, or not at all
+  const R0 = talk({ id, turns: 12 }), began = R0.findLastIndex((r, i) => i < R0.findLastIndex((x) => x.payload.type === 'task_started') && r.payload.type === 'task_started'), twice = [...R0, ...R0.slice(began).map((r, i) => ({ ...r, ordinal: R0.length + i, timestamp: new Date(Date.parse(R0.at(-1).timestamp) + 60_000 + i).toISOString() }))], k1 = record(id); await k1.make(await set(R0.slice(0, began - 20)));
+  const was = J([k1.rows().map(face), k1.stops()]), f2 = await set(twice), WANT = whole(today(id), id), AFTER = over(REL, 'done: (cards) => { behind(); if (last && done) done(cards); }', "done: (cards) => { if (last && done) done(cards); db.exec('COMMIT'); behind(); db.exec('BEGIN'); }", 'behind-the-cards');
+  const halfway = async (C) => { const to = path.join(HOME, 'half', String(++k)), file = path.join(to, path.basename(path.dirname(k1.file())), path.basename(k1.file())); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.copyFileSync(k1.file(), file); const how = { dir: to, stem: k1.stem, made: k1.made, files: f2, conv: id, mark: 'a' }; let threw = null; try { await C.make({ open: failing(/^DELETE FROM stop WHERE ord < /), ...how }); } catch (e) { threw = e.code; } const look = () => { const db = open(file); try { return [db.prepare('SELECT * FROM card ORDER BY ord').all(), M.stopsOf(db)]; } finally { db.close(); } }, [rows, stops] = look(); const r = await C.make({ open, ...how }); return { threw, same: J([rows.map(face), stops]) === was, how: r.how, off: parted(look()[0], WANT) }; };
+  const both = await halfway(NOW), split = await halfway(AFTER); ok(both.threw === 'SQLITE_FULL' && both.same && !both.off && split.threw === 'SQLITE_FULL' && !split.same, 'broken off at the write that takes those places away: the record stands as it was, and the next making is right. RED (behind the cards): the new cards stand, and the places that are none with them', { both, split });
   fs.rmSync(S.CODEX_SESSIONS_DIR, { recursive: true, force: true }); const gone = await v.make([{ fp: path.join(HOME, 'none.jsonl'), name: id, threadId: id }]); ok(gone.no === 'no-file' && gone.made === v.made, 'its file is not there: there is no making, and the record stands', gone);
 }
 {
