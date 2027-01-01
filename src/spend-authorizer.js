@@ -865,7 +865,7 @@ const isLineWhy = (why) => why === 'picture-next' || why === 'overage-unproven';
 const isPictureWhy = (why) => PICTURE_WHYS.includes(String(why || ''));
 
 /** PURE. The one sentence of a hold (its hour stands beside it, `retryAfter`: a reader says it in its own zone) */
-const onHoldDetail = (h) => h && h.how === 'unread' ? 'who is on hold cannot be read right now: no turn that the user did not type or press starts anywhere until it can be, VibeSpace looks again by itself, and what comes meanwhile is kept and goes in then' : `this conversation is on hold in its team ${Number(h && h.until) > 0 ? 'for some time yet' : 'until somebody lifts it'}: nothing starts there that the user did not type, and what comes meanwhile is kept and goes in then`;
+const onHoldDetail = (held) => held && held.how === 'unread' ? 'who is on hold cannot be read right now: no turn that the user did not type or press starts anywhere until it can be, VibeSpace looks again by itself, and what comes meanwhile is kept and goes in then' : `this conversation is on hold in its team ${Number(held && held.until) > 0 ? 'for some time yet' : 'until somebody lifts it'}: nothing starts there that the user did not type, and what comes meanwhile is kept and goes in then`;
 
 /** PURE. THE DECISION. Everything it needs is an argument; nothing is read.
  *  @param reason      one of SPEND_REASONS
