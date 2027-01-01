@@ -69,6 +69,7 @@
 //                                   stderr until that file exists — so it lands after this process exited and the NEXT one started)
 //       text naming `crash`       → no result, no stderr: the process exits 1 once the file $AGY_STUB_RESULT_GATE exists (B-bba6:
 //                                   a crash mid-turn while a switch waits for the turn's end)
+//       text naming `lasttool`    → as its input closes (a Stop), a run_command step ACTIVE more, and nothing behind it
 //       text naming `stuck`       → a run_command step ACTIVE, then nothing: no DONE, no result, the process alive (lane queued-is-not-woke)
 //       B-60a0 U2 (主开发 r12997, lane card-door-in-chat): the jump's stream shapes, each held by the suite's file
 //       $AGY_STUB_STEP_GATE (and `overlap`'s second hold, that path + '.2'; 15 s cap each: a stand-in never lingers) — written AFTER
@@ -337,6 +338,8 @@ async function turn(text) {
   // W2's tiny follow (r10468 (3)): «sigerr» — when its input closes (a Stop's restart), this process writes an AGY_ERROR line first: the
   // late words of a process replaced while its turn was still open (they are said only if the turn-open mark was cleared)
   if (/\bsigerr\b/.test(text)) process.stdin.once('end', () => { try { process.stderr.write('AGY_ERROR: {"short_error":"INTERNAL (code 500): a stopped process\'s late words","status":"INTERNAL","code":500,"retryable":false}\n'); } catch { } });
+  // «lasttool»: as its input closes (a Stop) it begins one tool more, and says no more of it
+  if (/\blasttool\b/.test(text)) process.stdin.once('end', () => out({ event: 'step_update', step_update: { conversation_id: cid, step_index: step++, state: 'ACTIVE', step_type: 'tool', tool_name: 'run_command', tool_info: { name: 'run_command', parameters: { CommandLine: 'node last.mjs' } } } }));
   // lane queued-is-not-woke: the 2026-11-11 incident's shape — a run_command step goes ACTIVE and NOTHING follows (no DONE,
   // no result); the process stays alive and idle, reading stdin: a turn that never ends (Stop restarts the process)
   if (/\bstuck\b/.test(text)) { const i = step++; modelCall(i); out({ event: 'step_update', step_update: { conversation_id: cid, step_index: i, state: 'ACTIVE', step_type: 'tool', tool_name: 'run_command', tool_info: { name: 'run_command', parameters: { CommandLine: 'node driver.mjs' } } } }); await new Promise(() => { }); }

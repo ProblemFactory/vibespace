@@ -455,7 +455,7 @@ function startChild() {
   // B-882d (主开发 r7701 (5)): the turn's RESULT is on STDOUT — the end is judged only after BOTH streams ended (the exit can come before
   // either is read out on a held loop); agy's LAST stdout line may carry no newline: the pipe's end hands it on, as stderr's does
   let outEnded = false;
-  child.stdout.on('end', () => { outEnded = true; const rest = outBuf.toString('utf8').trim(); outBuf = Buffer.alloc(0); if (rest) { if (!childSpokeAt) childSpokeAt = Date.now(); handleEvent(rest, mine); } endOfOutput(mine); });
+  child.stdout.on('end', () => { outEnded = true; const rest = outBuf.toString('utf8').trim(); outBuf = Buffer.alloc(0); if (rest) { if (!childSpokeAt) childSpokeAt = Date.now(); handleEvent(rest, mine); } toolsOver(mine); endOfOutput(mine); });
   child.stderr.setEncoding('utf8');
   child.stderr.on('data', (chunk) => {
     errBuf += chunk;
@@ -525,7 +525,7 @@ function restartChild(why, now = false, { kill = null } = {}) {
   endBubbles('restart', old);   // B-f3d9 W3: every bubble the old process left open ends at its restart (Stop, Steer, a switch)
   if (!turnOpenOn.has(old)) lateErrorOf.set(old, servedModel());   // B-bba6: replaced after its own turn ended — its late error is said once, under ITS model
   if (!turnOpenOn.has(old)) lateSkipOf.set(old, { said: new Set(), allApproved: !!allApprovedOf.get(old), turn: lastTurn });   // r11401: …and its late SKIP, once a line
-  old.once('exit', () => { restarting = false; subsOfBefore(); if (!shuttingDown) startChild(); });
+  old.once('exit', () => { restarting = false; toolsOver(old); subsOfBefore(); if (!shuttingDown) startChild(); });
   // B-60a0 U2: A JUMP's «kill» — THE ONE KILL ROAD (src/jump-kill.js): what the CLI started listed first, the CLI ended by this handle with
   // no grace, the listed ones by identity; never a group, never a bare number. No stdin close, no TERM first: the last resort waits for nothing
   if (kill) {
@@ -805,6 +805,12 @@ function noteSendTo(recipient) {
 
 // ── agy → journal ──
 const toolSeen = new Map(); // step key → recorded tool_call
+const lateTools = new Map();   // a tool that a process began after it was asked to stop, and that has no result yet → that process
+/** …ends with that process: the turn's other tools ended at the Stop, before this one came, and nobody writes its result any more (its card turned for good). Asked behind the process's last words and as it is gone, whichever comes first: a command it left
+ *  behind may hold the pipe, and a line may lie in the pipe still. A result that comes after all is written as any. Not a start of a helper that has its card: that one says how it stands */
+function toolsOver(old) {
+  for (const [key, from] of [...lateTools]) { if (from !== old) continue; lateTools.delete(key); if ((spawns.get(key) || {}).subId) continue; record('update', { sessionId: meta.sessionId, update: { sessionUpdate: 'tool_call_update', toolCallId: key, status: 'failed', endedWhy: 'task-stopped' } }); }
+}
 const kindOfTool = AS.kindOfTool; // THE ONE tool → ACP kind mapping (src/agy-store.js): a sub's timeline draws the same kinds
 function adoptConversation(id, how) {
   if (!id || typeof id !== 'string') return;
@@ -913,7 +919,7 @@ function handleEvent(line, from = null) {
       const name = s.tool_name || ti.name || 'tool';
       if (!stoppedChild(from) && lastTurn && !lastTurn.tools.has(key)) lastTurn.tools.set(key, false); // bug 4: this turn's tool steps
       if (!toolSeen.has(key)) {
-        toolSeen.set(key, true);
+        toolSeen.set(key, true); if (stoppedChild(from)) lateTools.set(key, from);
         record('update', { sessionId: sid, update: { sessionUpdate: 'tool_call', toolCallId: key, title: name, kind: kindOfTool(name), status: 'in_progress', rawInput: ti.parameters != null ? AS.normalizeAgyToolArgs(ti.parameters) : null } }); // lane agy-card-details: ONE card shape (the same normalizer the store uses)
       }
       if (name === 'invoke_subagent') noteSpawn(key, s.step_index, ti);   // THE CARD (above): the row looks for its sub
@@ -928,7 +934,7 @@ function handleEvent(line, from = null) {
         const failed = !!err || failedToRun || s.state === 'ERROR';
         const out = err || raw;
         if (err || failedToRun) sandboxFailed([err, failedToRun ? head : ''].filter(Boolean).join('\n'));   // r5751 / r6378: the CLI's sandbox words in a step's error OR in the head of an output that says «Command failed to run:» ⇒ the card, once a conversation — never words after «Command output:» of a command that ran
-        if (lastTurn && lastTurn.tools.has(key)) lastTurn.tools.set(key, !failed);
+        if (lastTurn && lastTurn.tools.has(key)) lastTurn.tools.set(key, !failed); lateTools.delete(key);
         record('update', { sessionId: sid, update: { sessionUpdate: 'tool_call_update', toolCallId: key, status: failed ? 'failed' : 'completed', ...(out ? { content: [{ type: 'content', content: { type: 'text', text: clip(out, 20000) } }] } : {}) } });
       }
     } else if (Array.isArray(s.subagent_info?.subagents) || Array.isArray(s.subagent_info) || (s.tool_name === 'invoke_subagent' && s.step_type !== 'tool')) {
@@ -940,7 +946,7 @@ function handleEvent(line, from = null) {
       if (s.tool_name === 'invoke_subagent' && !spawns.has(key)) {
         const first = started[0] || {};
         if (!stoppedChild(from) && lastTurn && !lastTurn.tools.has(key)) lastTurn.tools.set(key, false);
-        toolSeen.set(key, true);
+        toolSeen.set(key, true); if (stoppedChild(from)) lateTools.set(key, from);
         record('update', { sessionId: sid, update: { sessionUpdate: 'tool_call', toolCallId: key, title: 'invoke_subagent', kind: kindOfTool('invoke_subagent'), status: 'in_progress', rawInput: AS.normalizeAgyToolArgs({ TypeName: first.type_name || '', Role: first.role || '', ...(typeof first.initial_prompt === 'string' && first.initial_prompt ? { Prompt: first.initial_prompt } : {}) }) } });
         noteSpawn(key, s.step_index, null);
         Object.assign(spawns.get(key), { info: true, said: startedLine(started), prompt: typeof first.initial_prompt === 'string' ? first.initial_prompt.slice(0, 6000) : '' });   // the line said ONCE if its look ends with no sub linked (subTick)
@@ -953,7 +959,7 @@ function handleEvent(line, from = null) {
       // the row's own end: the stream's DONE for an invoke_subagent step rides THIS update, never a tool step (measured:
       // the owner's journal had no tool_call_update for either row — they spun for ever); the card says the rest
       if (s.state === 'DONE' && lastTurn && lastTurn.tools.has(key)) lastTurn.tools.set(key, true);
-      if (s.state === 'DONE' && spawns.has(key) && !spawns.get(key).closed) { spawns.get(key).closed = true; record('update', { sessionId: sid, update: { sessionUpdate: 'tool_call_update', toolCallId: key, status: 'completed' } }); }
+      if (s.state === 'DONE' && spawns.has(key) && !spawns.get(key).closed) { spawns.get(key).closed = true; lateTools.delete(key); record('update', { sessionId: sid, update: { sessionUpdate: 'tool_call_update', toolCallId: key, status: 'completed' } }); }
       // r9724 (2) / r9901 (1): ONE row a step — a 1.5.25 step naming several subagents (not measured) links its FIRST named id only; the
       // others named in it get no card on this row and no line of their own. A start of the «tool» shape is linked as before (the release's road)
       const ids = AS.subagentInfoIds(s.subagent_info);

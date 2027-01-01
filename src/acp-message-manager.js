@@ -1228,6 +1228,7 @@ class AcpMessageManager extends MessageWindow {
     existing.content = [done
       ? { type: 'tool_result', toolCallId, toolName: existing.toolName, input, output, status: status === 'failed' ? 'error' : 'ok' }
       : { type: 'tool_call', toolCallId, toolName: existing.toolName, input, ...(output ? { output } : {}) }];
+    if (status === 'failed' && u.endedWhy === 'task-stopped') existing.content[0].endedWhy = u.endedWhy;   // (its program was stopped and is gone: no error of the tool's own, src/helper-ask.js callEndOf)
     fields.status = existing.status; fields.toolStatus = existing.toolStatus; fields.content = existing.content; fields.backendMeta = existing.backendMeta;
     if (emit) this._emit({ op: 'edit', id: existing.id, fields });
   }
