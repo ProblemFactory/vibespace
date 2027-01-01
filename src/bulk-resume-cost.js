@@ -138,7 +138,7 @@ function costWords(est, tIn) {
     : t('If you resumed them all now: ≈ ${usd} · the 5 h share cannot be estimated yet', { usd: money(est.usd) })) + notPriced;
   const unknown = est.unknownContext ? t('{n} sessions have no known context size — not counted', { n: est.unknownContext }) : null;
   const unpriced = est.unpriced ? t('{n} sessions have no price for their model — not counted', { n: est.unpriced }) : null;
-  return { dollars, allowance, members, passive, allButton: t('Resume all ({n})', { n: est.n }), unknown, unpriced };
+  return { dollars, allowance, members, passive, allButton: t('Resume these ({n})', { n: est.n }), unknown, unpriced };
 }
 
 const WORD_KEYS = Object.freeze([
@@ -147,7 +147,7 @@ const WORD_KEYS = Object.freeze([
   '≈ {add} % of the 5 h window of {member}; it is at {now} % now ⇒ ~{after} % after', '≈ {add} % of the 5 h window of {member}',
   'measured in this window: 1 % ≈ {tokens} tokens', '{member}: cannot estimate — this window has no measured ratio yet',
   'If you resumed them all now: ≈ ${usd} · ≈ {pct} % of the 5 h window', 'If you resumed them all now: ≈ ${usd} · the 5 h share cannot be estimated yet',
-  '{n} sessions have no known context size — not counted', 'Resume all ({n})',
+  '{n} sessions have no known context size — not counted', 'Resume these ({n})',
   'This machine’s own login', 'an unknown model (the default price)',
   '{n} sessions have no price for their model — not counted', '{n} not priced',
 ]);

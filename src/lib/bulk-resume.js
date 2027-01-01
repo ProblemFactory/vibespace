@@ -130,36 +130,40 @@ export async function openResumeStoppedDialog(app, { plan = null, onDone = null 
   }
   const n = p.eligible.length;
   const sb = app && app.sidebar, teamOf = (s) => { const row = sb && typeof sb._teamOf === 'function' ? (sb._allSessions || []).find((x) => x.webuiId === s.id) : null; return row ? sb._teamOf(sb._memberKey(row)) : null; };
+  // WHO THEY ARE, by name, a team as one line with how many of it (a press shows which); the hour, where it is one for all of them (else each says its own)
+  const at = (s) => (s.until ? stampAt(s.until, { now: Date.now(), words: true }) : ''), when = (s) => (s.why === 'walled' ? t('usage resets {time}', { time: at(s) }) : t('until {time}', { time: at(s) })), one = (s) => el('li', null, s.until ? `${s.name || s.id} — ${when(s)}` : (s.name || s.id));
+  const namesOf = (rows) => {
+    const names = el('ul', 'resume-stopped-names');
+    for (const x of byTeam(rows, teamOf)) {
+      if (!x.team) { names.appendChild(one(x.row)); continue; }
+      const its = el('li', 'resume-stopped-team'), b = el('button', 'resume-stopped-fold'), ul2 = el('ul', 'resume-stopped-names'); b.type = 'button'; b.innerHTML = UI_ICONS.chevronRight; b.append(`${t('Team: {team}', { team: x.team.title })} · ${t('{n} sessions', { n: x.rows.length })}${at(x.rows[0]) && x.rows.every((s) => at(s) === at(x.rows[0])) ? ` — ${when(x.rows[0])}` : ''}`);
+      const show = (on) => { ul2.hidden = !on; b.setAttribute('aria-expanded', String(on)); b.title = on ? t('Hide its members') : t('Show its members'); };
+      ul2.append(...x.rows.map(one)); b.onclick = () => show(ul2.hidden); show(false); its.append(b, ul2); names.appendChild(its);
+    }
+    return names;
+  };
   // EVERY skipped row, grouped by its reason with the count (U2 cure: never cut with «and n more»; the box scrolls)
-  const skippedList = (rows) => {
+  const skippedList = (rows, head) => {
     if (!rows || !rows.length) return null;
     const box = el('div', 'resume-stopped-skipped');
-    box.appendChild(el('div', 'resume-stopped-sub', t('Skipped ({n}):', { n: rows.length })));
+    box.appendChild(el('div', 'resume-stopped-sub', head));
     const ul = el('ul', 'dialog-list resume-stopped-groups');
     for (const g of skipGroups(rows, t)) {
       const li = el('li', 'resume-stopped-group');
       li.appendChild(el('div', 'resume-stopped-group-head', g.head));
       const door = g.rows[0] && g.rows[0].why === 'account-refused' ? capDoorWords(g.rows[0].reason).trim() : '';   // form two: where the person changes it
       if (door) { const d = el('div', 'dialog-hint'); toastWordsInto(d, door); li.appendChild(d); }   // the row's link drawn as its door
-      const names = el('ul', 'resume-stopped-names');
-      const at = (s) => (s.until ? stampAt(s.until, { now: Date.now(), words: true }) : ''), when = (s) => (s.why === 'walled' ? t('usage resets {time}', { time: at(s) }) : t('until {time}', { time: at(s) })), one = (s) => el('li', null, s.until ? `${s.name || s.id} — ${when(s)}` : (s.name || s.id));
-      for (const x of byTeam(g.rows, teamOf)) {
-        if (!x.team) { names.appendChild(one(x.row)); continue; }
-        // a team is one line, how many of it, and a press shows which; the hour, where it is one for all of them (else each says its own)
-        const its = el('li', 'resume-stopped-team'), b = el('button', 'resume-stopped-fold'), ul2 = el('ul', 'resume-stopped-names'); b.type = 'button'; b.innerHTML = UI_ICONS.chevronRight; b.append(`${t('Team: {team}', { team: x.team.title })} · ${t('{n} sessions', { n: x.rows.length })}${at(x.rows[0]) && x.rows.every((s) => at(s) === at(x.rows[0])) ? ` — ${when(x.rows[0])}` : ''}`);
-        const show = (on) => { ul2.hidden = !on; b.setAttribute('aria-expanded', String(on)); b.title = on ? t('Hide its members') : t('Show its members'); };
-        ul2.append(...x.rows.map(one)); b.onclick = () => show(ul2.hidden); show(false); its.append(b, ul2); names.appendChild(its);
-      }
-      li.appendChild(names);
+      li.appendChild(namesOf(g.rows));
       ul.appendChild(li);
     }
     box.appendChild(ul);
     return box;
   };
+  const leftWords = (rows) => t('Will not be resumed ({n})', { n: (rows || []).length });
   if (!n && !p.running) {   // (a batch RUNNING with nothing left to plan still gets its Stop door and its progress — below)
     // NOTHING GREYED WITH A HINT: an empty set SAYS so (and why the ones it has are not resumable now)
     body.appendChild(el('p', 'resume-stopped-empty', resumeButtonWords(0, t, { waiting: waitingCount(p.skipped) })));
-    const sk = skippedList(p.skipped); if (sk) body.appendChild(sk);
+    const sk = skippedList(p.skipped, leftWords(p.skipped)); if (sk) body.appendChild(sk);
     footer.appendChild(cancel);
     return null;
   }
@@ -167,7 +171,10 @@ export async function openResumeStoppedDialog(app, { plan = null, onDone = null 
   const overAllowed = !!(p.overage && p.overage.allowed);
   // (c) the quiet preview missing (nothing read): «not known now» — never «still refused» on an instance that may allow it
   const overKnown = !!p.overage;
-  if (n) { const lead = body.appendChild(el('p', 'resume-stopped-lead', !overKnown ? t('{n} sessions will be continued, earliest stopped first — each one is a billed turn. This press is your own: it is not counted against the limits on turns nobody typed. Whether an account in paid overage would be refused could not be read now; you can stop the rest at any time.', { n }) : overAllowed ? t('{n} sessions will be continued, earliest stopped first — each one is a billed turn. This press is your own: it is not counted against the limits on turns nobody typed. This instance allows turns in paid overage ({link}), so a continue on an account in paid overage bills it; you can stop the rest at any time.', { n, link: spendRowLink({ why: 'overage-in-use' }) }) : t('{n} sessions will be continued, earliest stopped first — each one is a billed turn. This press is your own: it is not counted against the limits on turns nobody typed; an account in paid overage is still refused, and you can stop the rest at any time.', { n }))); if (overKnown && overAllowed) toastWordsInto(lead, lead.textContent); }   // B-d073: the overage row's LINK is its door, on the lead
+  // WHO GOES ON AT THE PRESS COMES FIRST, by name and how many (the lead, r19916: three who saw the dialog read who is left out and asked who is not); a batch that runs already is followed, and has its own count
+  const goes = n && !p.running ? body.appendChild(el('div', 'resume-stopped-goes')) : null;
+  if (goes) { const ul = namesOf(p.eligible); ul.classList.add('dialog-list'); goes.append(el('div', 'resume-stopped-sub', t('Will be resumed ({n})', { n })), ul); }
+  if (n) { const lead = body.appendChild(el('p', 'resume-stopped-lead')); toastWordsInto(lead, [t('Each one goes on where it stopped, whoever stopped first before the others: one billed turn each. You can stop the rest at any time.'), !overKnown ? t('Whether an account in paid overage would be refused could not be read now.') : overAllowed ? t('This instance allows turns in paid overage ({link}), so an account in paid overage bills them.', { link: spendRowLink({ why: 'overage-in-use' }) }) : ''].filter(Boolean).join(' ')); }   // B-d073: the overage row's LINK is its door, on the lead
   const cw = costWords(p.estimate, t);
   if (cw) {
     const cost = el('div', 'resume-stopped-cost');
@@ -187,7 +194,7 @@ export async function openResumeStoppedDialog(app, { plan = null, onDone = null 
     for (const b of p.overage.billed) box.appendChild(el('div', 'resume-stopped-member', t('{member}: {n} of these continues bill paid overage', { member: memberWords(b.name, t), n: b.n })));
   }
   if (n && Array.isArray(p.inLine)) for (const g of p.inLine) body.appendChild(el('p', 'dialog-hint', lineWords(g, t)));   // B-574d U2b (N9)
-  let skBox = skippedList(p.skipped); if (skBox) body.appendChild(skBox);
+  let skBox = skippedList(p.skipped, leftWords(p.skipped)); if (skBox) body.appendChild(skBox);
   const status = el('p', 'resume-stopped-status');
   body.appendChild(status);
   // WHILE A BATCH RUNS (U2 cure, law 3): a Stop door, and Close says in words that it keeps running and where to stop it
@@ -208,7 +215,7 @@ export async function openResumeStoppedDialog(app, { plan = null, onDone = null 
     try { await api('/api/sessions/resume-stopped/' + encodeURIComponent(runningId) + '/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); }
     catch (e) { stopping = false; status.textContent = answerWords(e) || t('Could not stop it — try again.'); if (runningId) footer.prepend(stopBtn); }
   };
-  const all = el('button', 'btn-create resume-stopped-all', cw ? cw.allButton : t('Resume all ({n})', { n }));
+  const all = el('button', 'btn-create resume-stopped-all', cw ? cw.allButton : t('Resume these ({n})', { n })); all.title = t('Your own press: it is not counted against the limits on turns nobody typed');
   footer.append(all, cancel);   // one press starts all N (the owner's ruling 2026-11-18) — no «only the first K»
   setTimeout(() => all.focus(), 0);
   return await new Promise((resolve) => {
@@ -255,7 +262,7 @@ export async function openResumeStoppedDialog(app, { plan = null, onDone = null 
         if (++misses >= 10) { lost = true; break; }
       }
       if (closed) { resolve(rec); return; }
-      hideRunning();
+      hideRunning(); if (goes) goes.remove();   // (the outcome says how many went on, and below it who did not)
       if (lost) { status.textContent = t('The batch was lost (VibeSpace restarted) — reopen this to see which sessions are still stopped.'); status.classList.add('done'); all.remove(); cancel.textContent = t('Done'); resolve(rec); return; }
       const refused = rec && rec.refused ? rec.refused.n || rec.planned || 0 : 0;
       const done = (rec && rec.resumed || []).length, failedN = (rec && rec.failed || []).length, stoppedN = (rec && rec.stopped || []).length, waitingN = (rec && rec.waiting || []).length;
@@ -265,7 +272,7 @@ export async function openResumeStoppedDialog(app, { plan = null, onDone = null 
       const notReached = rec && !rec.refused ? Math.max(0, (rec.planned || 0) - done - failedN - stoppedN - waitingN - ownSkips) : 0;
       const outcome = (stopped, waiting, resumed = done) => summaryWords({ resumed, skipped: rec ? rec.skipped : [], refused, failed: failedN, notReached, stopped, waiting }, t), line = outcome(stoppedN, waitingN);
       // the batch's OWN skips (a refusal re-asked before its continue, a wall that stood) join the list — every one, by reason
-      if (rec && Array.isArray(rec.skipped) && rec.skipped.length) { const nb = skippedList(rec.skipped); if (nb) { if (skBox) skBox.replaceWith(nb); else body.insertBefore(nb, status); skBox = nb; } }
+      if (rec && Array.isArray(rec.skipped) && rec.skipped.length) { const nb = skippedList(rec.skipped, t('Skipped ({n}):', { n: rec.skipped.length })); if (nb) { if (skBox) skBox.replaceWith(nb); else body.insertBefore(nb, status); skBox = nb; } }
       status.textContent = line;
       status.classList.add('done');
       // F1 (主开发 r4555 (2)): a row the storage refused under the one-wait rule says WHY by its row — never a bare «could not deliver»

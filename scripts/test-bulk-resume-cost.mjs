@@ -11,7 +11,7 @@
 //      2026-11-18). CONTROL: the price read off the wrong field — a patched copy that turns a leg red
 //   §4 the price ROW is the live table's (src/usage-history.js priceRowFor over DEFAULT_PRICING — no second table)
 //   §5 the words, en + zh through the real dictionary («按本窗口实测 1 % ≈ 36 k tokens», «无法估算：本窗口还没有实测比例»,
-//      «若现在全部恢复：≈ $… · ≈ 34 % 的 5 h 窗口», «全部恢复 (n)» — no «only the first K»: the owner's ruling 2026-11-18) + the zh/ja census
+//      «若现在全部恢复：≈ $… · ≈ 34 % 的 5 h 窗口», «恢复这 n 个» — no «only the first K»: the owner's ruling 2026-11-18) + the zh/ja census
 //   §6 the ORCH gather (src/server/bulk-resume-routes.js estimateFor) over a fake ledger / cache / sessions: a
 //      conversation's context from ITS sid, a member's window from ITS acct since resetsAt − 5 h up to the reading,
 //      an unresolved host bucket left out
@@ -127,7 +127,7 @@ const tZh = (s, p) => fill(zh[s] !== undefined ? zh[s] : s, p);
   ok('zh member line + its basis: «… 61 % ⇒ 之后约 94 %» / «按本窗口实测 1 % ≈ 36 k tokens»', /现在 61 % ⇒ 之后约 94 %/.test(z.members[0].line) && z.members[0].basis === '按本窗口实测 1 % ≈ 36 k tokens', z.members[0]);
   ok('zh no basis: «Max C：无法估算：本窗口还没有实测比例» — and no percent anywhere on that line', z.members[2].line === 'Max C：无法估算：本窗口还没有实测比例' && z.members[2].basis === null, z.members[2]);
   ok('zh passive line: «若现在全部恢复：≈ $… · ≈ 33 % 的 5 h 窗口» (the cache-write dollars, the largest member share)', z.passive === `若现在全部恢复：≈ $${usdW} · ≈ 33 % 的 5 h 窗口`, z.passive);
-  ok('zh button: «全部恢复 (4)» — and no «only the first K» (the owner\'s ruling 2026-11-18: one press starts all N)', z.allButton === '全部恢复 (4)' && !('kButton' in z) && !('k' in est) && !('softBandPct' in est), z);
+  ok('zh button: «恢复这 4 个» — and no «only the first K» (the owner\'s ruling 2026-11-18: one press starts all N)', z.allButton === '恢复这 4 个' && !('kButton' in z) && !('k' in est) && !('softBandPct' in est), z);
   ok('the machine\'s own login is NAMED in the person\'s words, never by its ledger key', BC.costWords(BC.estimateBatch({ items: [{ id: 'g', at: 1, model: 'opus', contextTokens: 1, member: { key: '__global__', name: '__global__' } }], priceOf: () => OPUS, members: {} }), tZh).members[0].line === '本机自己的登录：无法估算：本窗口还没有实测比例');
   ok('with no basis anywhere the passive line keeps the dollars and SAYS the share cannot be estimated', /cannot be estimated yet/.test(BC.costWords(BC.estimateBatch({ items: items.slice(3), priceOf: () => OPUS, members }), null).passive));
   ok('U2 cure: an item with no price is SAID («1 个会话的模型没有价格，未计入», the passive line «… · 1 个未定价») — never added as if it cost nothing in silence', (() => { const e = BC.estimateBatch({ items: items.slice(0, 2), priceOf: (m, it) => (it.id === 'a' ? OPUS : null), members }); const w = BC.costWords(e, tZh); return e.unpriced === 1 && w.unpriced === '1 个会话的模型没有价格，未计入' && / · 1 个未定价$/.test(w.passive); })(), JSON.stringify(BC.costWords(BC.estimateBatch({ items: items.slice(0, 2), priceOf: (m, it) => (it.id === 'a' ? OPUS : null), members }), tZh)));
