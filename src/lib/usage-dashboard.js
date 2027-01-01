@@ -181,10 +181,10 @@ const rowCost = (r) => costWords(r, t, fmtCost, fmtTok, { pricesHeld: PRICES_HEL
 const PALETTE = ['var(--accent)', 'var(--green, #3fb950)', 'var(--yellow, #e5c07b)', 'var(--red, #e55)', 'var(--blue, #61afef)', 'var(--magenta, #c678dd)', 'var(--cyan, #56b6c2)', 'var(--text-dim)'];
 
 // ── A TEAM IS ONE ROW (the person's word of 2026-12-31) ──
-/** the first cell of a team's row in a table: the arrow, the sign of a team and its name. `sub`: «Team» below it, where the other rows have their folder */
-export function teamCell(td, row, { sub = false } = {}) {
-  const name = teamName(row, t, { plain: true });
-  td.innerHTML = `<span class="usage-bar-label usage-team" title="${escHtml(teamName(row, t))}"><button type="button" class="usage-fold" aria-expanded="false">${UI_ICONS.chevronRight}</button><span class="usage-team-ic">${windowTypeIcon('team')}</span>${escHtml(name)}</span>` + (sub ? `<span class="usage-sess-proj">${escHtml(t('Team'))}</span>` : '');
+/** the first cell of a team's row in a table: the arrow, the sign of a team, and that it is one, with its name, in the words of the charts */
+export function teamCell(td, row) {
+  const name = teamName(row, t);
+  td.innerHTML = `<span class="usage-bar-label usage-team" title="${escHtml(name)}"><button type="button" class="usage-fold" aria-expanded="false">${UI_ICONS.chevronRight}</button><span class="usage-team-ic">${windowTypeIcon('team')}</span>${escHtml(name)}</span>`;
 }
 /** …and its press: the whole row, or the arrow by a keyboard. `open`: the teams that are unfolded, by their key (the window keeps it over a repaint) · `lines()`: the rows below it, drawn as they are first wanted */
 export function teamPress(tr, row, { open, lines }) {
@@ -201,7 +201,7 @@ export const memberCells = (d, key) => Object.fromEntries(((d && d.pivots && d.p
 /** IN A CHART NOTHING UNFOLDS: the tip of a team names the three that used most, and its press leads to its row in the table. `rows[i].raw`: the usage row behind category i · `of(i, dataset)`: the members as that bar or slice has them, `metric(ctx)`: by what */
 function teamTips(opts, rows, { go, metric, of = (i) => (rows[i] && rows[i].raw && rows[i].raw.members) || [] }) {
   const teamAt = (i) => rows[i] && rows[i].raw && rows[i].raw.team ? rows[i].raw : null; if (!rows.some((r, i) => teamAt(i))) return;
-  opts.plugins.tooltip.callbacks.afterLabel = (ctx) => { if (!teamAt(ctx.dataIndex)) return undefined; const m = metric(ctx); return firstThree(of(ctx.dataIndex, ctx.datasetIndex), (x) => valueOf(x, m.key)).map((x) => `${memberName(x, t)}: ${m.key === 'cost' ? rowCost(x) : m.fmt(valueOf(x, m.key))}`); };
+  opts.plugins.tooltip.callbacks.afterLabel = (ctx) => { if (!teamAt(ctx.dataIndex)) return undefined; const m = metric(ctx), its = firstThree(of(ctx.dataIndex, ctx.datasetIndex), (x) => valueOf(x, m.key)); return its.length ? [t('Used most in it:'), ...its.map((x) => `${memberName(x, t)}: ${m.key === 'cost' ? rowCost(x) : m.fmt(valueOf(x, m.key))}`)] : []; };
   if (!go) return;
   opts.onClick = (e, els) => { const row = els && els[0] ? teamAt(els[0].index) : null; if (row) go(row.key); };
   opts.onHover = (e, els) => { const el = e.native && e.native.target; if (el && el.style) el.style.cursor = els && els[0] && teamAt(els[0].index) ? 'pointer' : ''; };

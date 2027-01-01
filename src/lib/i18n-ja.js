@@ -21188,6 +21188,7 @@ export default {
   "Its lead is not on this list now": "リーダーは今この一覧にありません",
   "Its window was cleared and goes on as another conversation of this team.": "ウィンドウは消去され、このチームの別の会話として続いています。",
   "Lead": "リーダー",
+  "Used most in it:": "このうち多いもの：",
   "Show its members": "メンバーを表示",
   "Hide its members": "メンバーを隠す",
   "(deleted)": "（削除済み）",

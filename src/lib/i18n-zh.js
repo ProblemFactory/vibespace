@@ -21189,6 +21189,7 @@ export default {
   "Its lead is not on this list now": "它的组长现在不在这个列表里",
   "Its window was cleared and goes on as another conversation of this team.": "它的窗口清空过，现在接着的是这个小组里的另一个对话。",
   "Lead": "组长",
+  "Used most in it:": "其中用得最多的：",
   "Show its members": "展开组员",
   "Hide its members": "收起组员",
   "(deleted)": "（已删除）",

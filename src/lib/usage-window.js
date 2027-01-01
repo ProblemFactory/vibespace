@@ -1064,7 +1064,7 @@ function renderSessions(d, state, opts = {}) {
   for (const r of rows) {
     if (!r.team) { tbl.appendChild(rowOf(r, piv[r.key] || {}, label(r, r.name || r.key.slice(0, 8)))); continue; }   // session-meta name for VibeSpace sessions
     // A TEAM IS ONE ROW; a press shows its members below it, a second one hides them
-    const its = kin[r.key] || {}, tr = rowOf(r, piv[r.key] || {}, (td) => teamCell(td, r, { sub: true }));
+    const its = kin[r.key] || {}, tr = rowOf(r, piv[r.key] || {}, (td) => teamCell(td, r));
     const lines = () => teamLines(r, val).map((l) => { const el = l.member ? rowOf(l.member, its[l.member.key] || {}, label(l.member, memberName(l.member, t), { lead: l.member.lead })) : rowOf(l.figures, added(l.members.map((m) => its[m.key] || {})), (td) => { td.innerHTML = `<span class="usage-bar-label usage-kin-gone">${escHtml(goneName(l, t))}</span>`; }); el.className = 'usage-kin'; el.style.setProperty('--deep', String(l.depth || 0)); return el; });
     tbl.appendChild(tr); teamPress(tr, r, { open: state.open, lines });
   }

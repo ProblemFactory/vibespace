@@ -20,8 +20,8 @@ export function teamLines(row, val) {
 }
 /** the three of a team that used most, for where nothing can be unfolded: [{ name, … }] of `members`, by `val` */
 export const firstThree = (members, val) => [...(members || [])].filter((m) => val(m) > 0).sort((a, b) => val(b) - val(a)).slice(0, 3);
-/** how a team, and a member, is called. `plain`: without the word that says what it is, for where its sign stands beside it */
-export const teamName = (row, t, { plain = false } = {}) => { const name = row.name || row.key, w = plain ? name : t('Team: {team}', { team: name }); return row.team.deleted ? `${w} ${t('(deleted)')}` : row.team.archived ? `${w} ${t('(archived)')}` : w; };
+/** how a team, and a member, is called: the same words in a table, a chart and a tip */
+export const teamName = (row, t) => { const w = t('Team: {team}', { team: row.name || row.key }); return row.team.deleted ? `${w} ${t('(deleted)')}` : row.team.archived ? `${w} ${t('(archived)')}` : w; };
 export const memberName = (m, t) => m.name || t('Unnamed conversation · {id}', { id: String(m.key).slice(0, 8) });
 export const goneName = (line, t) => (line.gone === 'archived' ? t('Archived: {n}', { n: line.n }) : t('In the team no more: {n}', { n: line.n }));
 /** `rows` cut to a list's length keep the one that was asked for (a press on a team in a chart leads to its row) */
