@@ -1,0 +1,109 @@
+#!/usr/bin/env node
+// THE DEVICE AGENT ANSWERS AS IT IS WRITTEN DOWN, over each of its connections. The hub's words are read aloud to a real agent (scripts/device-talk/:
+// talk.json what is said, recording.json what the release answered, play.mjs the reader, words.json one row a word) over the unix socket, the
+// `--stdio` stream that ssh carries (ssh itself is not in it: test-agentd-remote) and a WebSocket which the agent dials.
+//  ① the three connections hear the same words, and the words that are written down
+//  ② a machine whose own list is shorter refuses by name, and does nothing of it; a wrong token and another version of the frames are turned away
+//  ③ every word the agent hears has a row, every row is a word it hears, and the number of words that the talk does not say only falls
+//  ④ RED: three agents broken on purpose, each with one act that says another thing than it did
+// It takes the place of test-agentd-m3m4 (each of its legs is a line of the talk). It starts no agent program and asks no vendor: the home, the
+// conversations in it and the «claude» that holds one are made up, and the agent finds its tools in a folder of this run alone.
+//   --record                 writes recording.json anew (look at the difference: each changed line is a changed promise to every hub)
+//   --agent "<program> …"    reads the talk to another program in place of src/agentd/agentd.js (an agent in another language); ④ is left out
+import { REHOMED, deadPort, endDaemonsAndWait, scratchDir } from './scratch.mjs';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { checker } from './lib/check.mjs';
+import { noProcessPid } from './lib/no-process.mjs';
+import { meeting, ofChild, ofWebSocket, openSocket, read } from './device-talk/play.mjs';
+
+const require = createRequire(import.meta.url), { WebSocketServer } = require('ws');
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), TALK_DIR = path.join(REPO, 'scripts/device-talk');
+const json = (f) => JSON.parse(fs.readFileSync(path.join(TALK_DIR, f), 'utf8')), TALK = json('talk.json'), WORDS = json('words.json');
+const { ok, report } = checker(), arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] || '' : null; };
+const RECORD = process.argv.includes('--record'), OTHER = arg('--agent'), AGENT = OTHER ? OTHER.split(' ') : [process.execPath, path.join(REPO, 'src/agentd/agentd.js')];
+void REHOMED;
+
+const T = scratchDir('device-talk'), kids = [], servers = [];
+const endAll = () => { for (const k of kids) { try { k.kill('SIGKILL'); } catch { } } try { endDaemonsAndWait(T); } catch { } try { fs.rmSync(T, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); } catch { } };
+process.on('exit', endAll);
+for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.once(sig, () => process.exit(128 + os.constants.signals[sig]));
+process.umask(0o022);   // a file's mode is part of an answer
+
+// the tools the agent may find: none of them an agent program
+const TOOLS = path.join(T, 'tools'); fs.mkdirSync(TOOLS);
+for (const t of ['sh', 'cat', 'echo', 'sleep', 'stty', 'mkfifo', 'ps', 'true']) { const at = ['/usr/bin', '/bin'].map((d) => path.join(d, t)).find((f) => fs.existsSync(f)); if (at) fs.symlinkSync(at, path.join(TOOLS, t)); }
+
+const echo = net.createServer((s) => { s.on('error', () => { }); s.pipe(s); }); await new Promise((r) => echo.listen(0, '127.0.0.1', r)); servers.push(echo);
+const ECHO = echo.address().port, PORTS = { ECHO, ECHO16: ECHO.toString(16).padStart(4, '0'), SHUT: await deadPort() };
+
+/** One machine of its own: a root with a token (and a list, where one is given), a home with three locks and one conversation, an agent that runs. */
+async function machine(name, { policy = null, preload = null, bridgePreload = null } = {}) {
+  const dir = path.join(T, name), root = path.join(dir, 'root'), home = path.join(dir, 'home'), token = `vsht_made_up_${name}`, projects = path.join(home, '.claude/projects/-work-made-up'), locks = path.join(home, '.claude/sessions');
+  for (const d of [path.join(root, 'state'), projects, locks]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(root, 'state/token'), token, { mode: 0o600 }); if (policy) fs.writeFileSync(path.join(root, 'state/policy.json'), JSON.stringify(policy), { mode: 0o600 });
+  fs.writeFileSync(path.join(home, 'own.json'), '{"effortLevel":"high"}\n'); fs.writeFileSync(path.join(projects, 'old.jsonl'), '{"type":"user"}\n'); fs.writeFileSync(path.join(home, 'claude.js'), 'setTimeout(() => {}, 120000);\n');
+  const claude = spawn(process.execPath, [path.join(home, 'claude.js')], { stdio: 'ignore' }); kids.push(claude);   // the made-up program that holds a conversation: node over an entry point of that name
+  for (const [pid, sessionId] of [[claude.pid, 'it-lives'], [process.pid, 'its-number-is-another-programs'], [noProcessPid(0), 'it-is-gone']]) fs.writeFileSync(path.join(locks, `${pid}.json`), JSON.stringify({ pid, sessionId, cwd: '/work/made-up' }));
+  const env = { HOME: home, PATH: TOOLS, LANG: 'C.UTF-8', TMPDIR: dir, VIBESPACE_DEVICE_ROOT: root, VIBESPACE_NODE_MODULES: path.join(REPO, 'node_modules'), VIBESPACE_RUNTIME_SWITCH: '0' };
+  const withOne = (code, file) => { if (!code) return AGENT; const f = path.join(dir, file); fs.writeFileSync(f, code); return [AGENT[0], '--require', f, ...AGENT.slice(1)]; };
+  const hub = new WebSocketServer({ host: '127.0.0.1', port: 0 }); await new Promise((r) => hub.on('listening', r)); servers.push(hub); const dialed = new Promise((r) => hub.on('connection', (ws) => r(ofWebSocket(ws))));
+  const [bin, ...rest] = withOne(preload, 'red.cjs'), agent = spawn(bin, [...rest, '--dial', `ws://127.0.0.1:${hub.address().port}/api/device-dial`], { env: { ...env, VIBESPACE_DIAL_TOKEN: 'vsdt_made_up' }, stdio: 'ignore' }); kids.push(agent);
+  const first = openSocket(root); first.catch(() => { });
+  const ways = { socket: () => openSocket(root), stdio: async () => { (await first).end(); const [b, ...r] = withOne(bridgePreload, 'red-bridge.cjs'), c = spawn(b, [...r, '--stdio'], { env, stdio: ['pipe', 'pipe', 'ignore'] }); kids.push(c); return ofChild(c); }, websocket: () => dialed };
+  const over = async (names, lines) => { const meet = meeting(names.length); return Object.fromEntries(await Promise.all(names.map(async (way) => [way, await read({ way, stream: await ways[way](), dir, home, token, talk: TALK, lines, meet, words: PORTS })]))); };
+  return { over };
+}
+
+const J = (x) => JSON.stringify(x);
+/** the lines of two readings that differ, in words */
+const apart = (a, b) => (a.length !== b.length ? [`${a.length} lines and ${b.length}`] : a.flatMap((x, i) => { const { can: _a, ...p } = x, { can: _b, ...q } = b[i]; return J(p) === J(q) ? [] : [`«${x.name}»: ${J(p.heard).slice(0, 220)}${p.came === undefined ? '' : ` came ${p.came}`} · written down: ${J(q.heard).slice(0, 220)}${q.came === undefined ? '' : ` came ${q.came}`}`]; }));
+
+const LESS = { v: 1, allow: ['run'], all: false, at: 1, by: 'install' };
+const REDS = {
+  'a command that failed is told as one that did not': { preload: "const cp=require('child_process'),real=cp.execFile;cp.execFile=(f,a,o,cb)=>real(f,a,o,typeof cb==='function'?(e,x,y)=>cb(e&&e.code===3?null:e,x,y):cb);" },
+  'a file is told as renamed and is not': { preload: "const fs=require('fs'),real=fs.renameSync;fs.renameSync=(a,b)=>(String(b).includes('zwei')?undefined:real(a,b));" },
+  'one connection alone says another number': { way: 'stdio', bridgePreload: "const w=process.stdout.write.bind(process.stdout);process.stdout.write=(b,...r)=>{const s=Buffer.from(b),i=s.indexOf('\"code\":3');if(i>=0)s[i+7]=52;return w(s,...r);};" },
+};
+const [main, less, ...reds] = await Promise.all([
+  machine('whole').then((m) => m.over(['socket', 'stdio', 'websocket'])),
+  machine('less', { policy: LESS }).then(async (m) => ({ less: (await m.over(['socket'], TALK.less)).socket, greetings: (await Promise.all(TALK.greetings.map((g) => m.over(['socket'], [g])))).flatMap((x) => x.socket) })),
+  ...(OTHER || RECORD ? [] : Object.values(REDS).map(async (r, i) => { const way = r.way || 'socket'; return (await (await machine(`red-${i}`, r)).over([way]))[way]; })),
+]);
+for (const s of servers) { for (const c of s.clients || []) c.terminate(); s.close(); }
+
+const now = { lines: main.socket, less: less.less, greetings: less.greetings };
+if (RECORD) { fs.writeFileSync(path.join(TALK_DIR, 'recording.json'), `{\n${Object.entries(now).map(([k, v]) => ` ${J(k)}: [\n${v.map((x) => `  ${J(x)}`).join(',\n')}\n ]`).join(',\n')}\n}\n`); console.log(`recorded: ${now.lines.length} lines, ${now.less.length} of a machine with a shorter list, ${now.greetings.length} greetings`); }
+const WRITTEN = json('recording.json');
+
+console.log('① over three connections');
+for (const way of ['stdio', 'websocket']) { const d = apart(main[way], main.socket); ok(d.length === 0, `${way}: ${main[way].length} lines answered as over the socket`, d.slice(0, 4).join('\n      ')); }
+{ const d = apart(main.socket, WRITTEN.lines); ok(d.length === 0, `the ${WRITTEN.lines.length} lines are answered as they are written down`, d.slice(0, 4).join('\n      ')); }
+{ const can = new Set(main.socket[0].can || []), gone = (WRITTEN.lines[0].can || []).filter((c) => !can.has(c)); ok(can.size > 0 && gone.length === 0, `each of the ${WRITTEN.lines[0].can.length} abilities that were greeted with is still there (a new one is welcome)`, `gone: ${gone.join(', ')}`); }
+{ const none = main.socket.filter((x) => x.came === false); ok(none.length === 0, 'every byte that was waited for came', none.map((x) => x.name).join(', ')); }
+
+console.log('② a shorter list, and two greetings that are turned away');
+{ const d = apart(less.less, WRITTEN.less); ok(d.length === 0, `${WRITTEN.less.length} lines to a machine that lets a hub run commands and no more`, d.slice(0, 4).join('\n      ')); }
+ok(less.less.filter((x) => J(x.heard).includes('op-not-allowed')).length === 5 && J(less.less.at(-1).heard).includes('"holds":false'), 'five acts refused by name, and the file is not there', J(less.less.map((x) => x.heard)).slice(0, 400));
+{ const d = apart(less.greetings, WRITTEN.greetings); ok(d.length === 0, 'a wrong token and another version of the frames', d.join('\n      ')); }
+
+console.log('③ the words');
+{
+  const src = fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf8'), from = src.indexOf("if (msg.op === 'hello')"), heard = new Set([...src.slice(from).matchAll(/msg\.op === '([a-z0-9-]+)'/g)].map((m) => m[1]));
+  const rows = Object.keys(WORDS.words), lone = [...heard].filter((w) => !WORDS.words[w]), dead = rows.filter((w) => !heard.has(w));
+  ok(from > 0 && heard.size > 60 && lone.length === 0 && dead.length === 0, `${heard.size} words that the agent hears, a row each (scripts/device-talk/words.json)`, `no row: ${lone.join(', ') || 'none'} · a row, and the agent does not hear it: ${dead.join(', ') || 'none'}`);
+  const said = new Set([...TALK.lines, ...TALK.less].flatMap((t) => (t.say ? [t.say.op] : ['hello', 'ok']))), still = rows.filter((w) => !said.has(w)), hands = still.filter((w) => ['link', 'hand'].includes(WORDS.words[w].half));
+  ok(still.length === WORDS.unspokenCeiling, `${still.length} words are not in the talk yet (unspokenCeiling; it only falls: a new word brings its line)`, `the ceiling says ${WORDS.unspokenCeiling}: ${still.join(', ')}`);
+  ok(hands.length === 0, 'every word of the link and of the hand is in the talk', hands.join(', '));
+}
+
+if (!OTHER && !RECORD) {
+  console.log('④ RED: agents that are broken on purpose');
+  Object.keys(REDS).forEach((name, i) => { const d = apart(reds[i], WRITTEN.lines); ok(d.length > 0 && d.length < 6, `${name}: seen, in ${d.length} line(s)`, d.join('\n      ') || 'nothing differed'); });
+}
+report();

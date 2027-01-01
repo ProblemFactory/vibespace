@@ -2685,6 +2685,8 @@ src/app-card.js + src/lib/app-card-model.js (PURE) + scripts/test-app-card.mjs �
 src/app-kinds/flatpak.js + src/app-kinds/registered.js (PURE kind rows: the flatpak door; a declared app — validateRegistered, THE witness-match rule, adoptPrefill) + src/argv-words.js (PURE: one line ↔ argv, no shell) + scripts/test-app-register.mjs — lane app-register-model (2.369.254).
 src/app-witness.js (PURE) + scripts/test-apps-witness{,-ui}.mjs — what is installed OUTSIDE the apps door, by witness: flatpak / .desktop readers, the seen.* group rule, the refresh rule, THE install-place words; app-serve refreshWitness lists, the launcher's own group renders
 src/argv-words.js (PURE) + scripts/test-app-register-{words,ui}.mjs — ONE command line ↔ its argv (splitWords / joinWords, bad_args at an index; shared with the server); the launcher's Add to VibeSpace… / variants / Remove… and the registration card
+scripts/device-talk/ (talk.json, recording.json, words.json, play.mjs) — THE TALK OF THE DEVICE LINK: what a hub says to a machine's agent, line by line, and what the release answers. A NEW WORD = its row in words.json and its line in talk.json, in the same commit ⇒ the section of that name
+scripts/test-device-talk.mjs — heavy: the talk read to a real agent over its three connections, each answer held against the others and the recording; `--record`, `--agent "<program>"`
 scripts/test-launcher-route-census.mjs (fast, PURE text) — rel254 verify F1: every /api/desktop/ + /api/agent/ path src/lib/** fetches is served by a router in src/routes/*.js (method + pattern, Express order) or RED — a contract between lanes is a census, never a stub
 src/app-witness.js witnessRows drift/owners + parseDpkgSearch + witnessScope + openAnswer (lane apps-dialog-fast) — outside = outside the base, the distro's entries `distro`; an open never waits (push: desktop-apps-witness); test-apps-witness §7, -ui ⓪ ⑥
 scripts/test-chain-layout.mjs — split tabs v2's PURE chain gate (fast): a seeded 2 400-step walk of every verb holding every invariant, the held divider ratio, six patched-copy controls ⇒ kb-file-structure.md
@@ -3821,6 +3823,15 @@ scripts/test-browser-orphans-leases.mjs (NEW, fast) — ⑪ of test-browser-orph
 src/jobs.js _killNoted · _killLook · _killAtStart · _killJudged · _killStands · `run.killRec` + scripts/test-job-kill-restart.mjs — a kill that went is known to the next start: its record before the signal, the owner never told to start it again (B-dc30); `whose` it was: job-model `forcedBy` ⇒
 scripts/test-start-laid-there.mjs + scripts/lib/first-record-world.mjs (NEW, fast — r16862 (4)) — what a refused start laid over ssh (thirteen ways out) or on a paired machine goes; one handed over keeps it; one world with test-first-record-lands ⇒ «THE RECORD LANDS BEFORE ANYTHING STARTS»
 src/caller-facts.js — PURE THE ONE BUILDER of who a conversation is for the grant model (row B-f7b2): `callerFacts` / `namesOf` / `namesOfStopped` / `askerOf`; its own names, its Task Groups, and `forkOf` (what a waiting copy is made of), counted for «left out» alone; test-caller-facts ⇒
+
+## THE TALK OF THE DEVICE LINK (scripts/device-talk/, scripts/test-device-talk.mjs)
+
+The contract between the hub and the agent of a machine, whatever language either is written in. talk.json holds what the hub says and which fields of an answer may differ (never the reader's judgement); recording.json what the release's agent answered; words.json one row a word the agent hears (its half, what answers it) and what it says unasked; play.mjs reads the talk aloud: it knows the frames and loads nothing of src/.
+- The unix socket, the `--stdio` stream that ssh carries and a WebSocket the agent dials answer alike, and as recorded. ssh itself is not in it.
+- An ACT in the talk is followed by a look at what it did: an answer «ok» proves nothing (an agent that said «renamed» and renamed nothing passed the first draft).
+- `unspokenCeiling` in words.json: how many words the talk does not say yet. It only falls; every word of the link and of the hand is said.
+- `--record` writes the recording anew: each changed line is a changed promise to every hub, so the difference is read. `--agent "<program>"` asks another agent by the same words.
+- It took the place of test-agentd-m3m4, whose checks are lines of it. That suite asked through src/agentd/client.js; the talk does not.
 
 ## TASK → FILE MAP (moved verbatim from CLAUDE.md "Common Tasks → File Location Map", lane claude-md-diet)
 

@@ -66,7 +66,6 @@
   "test-agentd-bigread": 5371,
   "test-agentd-devicemount": 6939,
   "test-agentd-dial": 137130,
-  "test-agentd-m3m4": 11868,
   "test-agentd-reexec-argv": 6481,
   "test-agentd-remote": 11755,
   "test-agentd-robustness": 20685,

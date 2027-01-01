@@ -80,11 +80,6 @@
    "ender": "endDaemonsAndWait",
    "start": "c = spawn(process.execPath, [path.join(root, 'current', 'agentd.js')], { detached: true, stdio: 'ignore', env: { ...process.env, HOME: HOMEN, VIBESPACE_AGENTD_ROOT: root, VIBESPACE_DEVICE_ROOT: root } });"
   },
-  "scripts/test-agentd-m3m4.mjs": {
-   "kind": "meets",
-   "ender": "endDaemonsAndWait",
-   "start": "const dm = new DeviceManager({ dataDir, bundlePath: bundle, version, log: () => {} });"
-  },
   "scripts/test-agentd-real-ssh.mjs": {
    "kind": "manual",
    "why": "a manual run on a real remote host (EXCLUDED, MANUAL in ci.mjs): its agent and its pid file live on that host; it ends it by that remote pid file"
@@ -282,6 +277,11 @@
    "kind": "meets",
    "ender": "endDaemonsAndWait",
    "start": "const conn = await dm.connect();"
+  },
+  "scripts/test-device-talk.mjs": {
+   "kind": "meets",
+   "ender": "endDaemonsAndWait",
+   "start": "const [bin, ...rest] = withOne(preload, 'red.cjs'), agent = spawn(bin, [...rest, '--dial', `ws://127.0.0.1:${hub.address().port}/api/device-dial`], { env: { ...env, VIBESPACE_DIAL_TOKEN: 'vsdt_made_up' }, stdio: 'ignore' }); kids.push(agent);"
   },
   "scripts/test-device-unit-cure-mux.mjs": {
    "kind": "not-a-start",
