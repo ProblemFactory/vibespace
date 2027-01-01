@@ -16,10 +16,11 @@
 //   ② a press on «slow one»'s listed row: its window says its reason's own words (src/lib/session-lifecycle.js:1064-1066)
 //   ③ a Rename of «slow one» from its row menu: the hub refuses; the page shows the notice naming it, its socket beside
 //      (src/ws-handler.js:472 + refusedUnread, :977-986)
-//   ④ a Stop (the row menu's Terminate) of «slow two»: its notice (src/ws-handler.js:470, sayUnreadStop); its row gone, and its own
-//      side file with it (ws-handler.js:562)
+//   ④ a Stop (the row menu's Terminate) of «slow two»: its notice (src/ws-handler.js:470, sayUnreadStop); its row gone at once. Its own
+//      side file stands until the disk has answered (row B-333c: what an agent said is kept before its files go, and whose they are is
+//      read of that file: src/server/wrapper-files.js removeWrapperFiles)
 //   ⑤ «slow one»'s FIFO served its saved bytes: before (the chip) and after — a normal row under its own id, opened, its echo shown
-//   ⑥ «slow two»'s read served too: it stays gone
+//   ⑥ «slow two»'s read served too: it stays gone, and now its side file goes
 // TWO FACTS OF THE TREE THE RECIPE DID NOT NAME, each handled here and SAID in the run's lines:
 //   (a) THE PAGE's RENAME of a row stays on the page unless the harness writes names back: sidebar-state.js renameSession stores a
 //       custom name and sends ws `rename-session` only where backendFeatureCaps(row.backend).renameWriteback (:698) — a listed row
@@ -27,11 +28,12 @@
 //       presses the menu's Rename for real and says whether its notice came; when it did not, the page's own rename frame
 //       (app.renameBackendSession, src/lib/app.js:2988 — the frame refusedUnread answers by `webuiId`) carries the same act to the
 //       hub, and the run says which road showed the notice.
-//   (b) THE STOP UNLINKS THE FIFO: a Stop of a listed survivor removes ITS OWN wrapper files (ws-handler.js:562 removeWrapperFiles,
-//       an unlinkSync of <id>.json) while the hub's read still waits in that FIFO — the path is gone, so nothing can open it to
-//       serve that read later. Before ④ the suite opens the FIFO's write end (O_WRONLY|O_NONBLOCK: it opens while the hub's read
-//       waits) and HOLDS it; ⑥ writes the saved bytes into it and closes it. And the Stop's removal is kept: at the round's end a
-//       side file the Stop removed is NOT put back (only a FIFO still standing is unlinked and its saved file put back).
+//   (b) THE STOP READS THE FIFO AND THEN UNLINKS IT: a Stop of a listed survivor removes ITS OWN wrapper files (removeWrapperFiles),
+//       once that file has said whose it is — a second read that waits beside the restore's. Before ④ the suite opens the FIFO's
+//       write end (O_WRONLY|O_NONBLOCK: it opens while the hub's read waits) and HOLDS it, so both reads stay out; ⑥ writes the
+//       saved bytes into it and closes it: one read has them, the other one the end of the file, and either is an answer. And the
+//       Stop's removal is kept: at the round's end a side file the Stop removed is NOT put back (only a FIFO still standing is
+//       unlinked and its saved file put back).
 // SERVING A FIFO (the recipe's own rule): opened O_WRONLY|O_NONBLOCK (ENXIO = nobody reads yet: asked again), the saved bytes
 // written, closed, then ~100 ms of rest so a reader's end-of-file read never meets a second writer; a FIFO once served is served to
 // every later reader (the late registration's attach, the pid pass) until the round puts its file back — no read left waiting.
@@ -377,7 +379,7 @@ async function scenes(R) {
   await shot(`${lang}-3-refused.png`);
 
   console.log(`④ (${lang}) a Stop of «slow two» (its row menu's Terminate): its notice, its row gone`);
-  const held = holdWriter(B);   // fact (b) of the head: the Stop unlinks the FIFO the hub's read still waits in
+  const held = holdWriter(B);   // fact (b) of the head: the Stop reads the FIFO that the hub's read still waits in, and unlinks it behind that
   console.log(`    (④ «slow two»'s FIFO write end ${held.ok ? 'is HELD by the suite before the Stop' : `could NOT be held (${held.why}) — its read is served by its path in ⑥ if the path still stands`})`);
   const menu4 = await rightClick(`window.__rr.nameOf(${J(B.sock)})`) && await waitFor(`!!window.__rr.menuItem(${J(W.terminate)})`, 5000, 'the row menu\'s Terminate');
   const item4 = menu4 === true && await RCK(`(window.__rr.menuItem(${J(W.terminate)}))`);
@@ -385,9 +387,9 @@ async function scenes(R) {
   const ok4 = dlg4 === true && await RCK(`(window.__rr.okBtn(${J(W.terminate)}))`);
   const notice4 = ok4 === true && await waitFor(toastHas(W.stopped), 10000, 'the Stop\'s notice');
   const gone4 = ok4 === true && await waitFor(`!window.__rr.anyCard(${J(B.sock)})`, 10000, 'the stopped row leaving the list');
-  const sideGone = ok4 === true && !!(await until(() => !lstatOf(B.side), 5000, '«slow two»\'s side file removed'));
+  let early = false; for (const end = Date.now() + 3000; gone4 === true && !early && Date.now() < end; await sleep(100)) early = !lstatOf(B.side);   // (taken away before the disk has answered, what an agent said would be gone with it)
   check(`④ (${lang}) the Stop of «slow two» says «${W.stopped}»`, notice4 === true, { menu4, item4, dlg4, ok4, miss: RCK.lastMiss, toasts: await evalJs('window.__rr.toasts()') });
-  check(`④ (${lang}) …its row leaves the list, and its own side file (the FIFO's path) goes with it (ws-handler.js:562)`, gone4 === true && sideGone === true, { gone4, sideGone, rows: await rowsSeen([A.sock, B.sock]) });
+  check(`④ (${lang}) …its row leaves the list at once; its own side file (the FIFO's path) stands as long as the disk has not said whose it is`, gone4 === true && held.ok === true && early === false, { gone4, held, early, rows: await rowsSeen([A.sock, B.sock]) });
   await shot(`${lang}-4-stopped.png`);
 
   console.log(`⑤ (${lang}) «slow one»'s read lands (its FIFO served its saved bytes): before and after`);
@@ -409,9 +411,11 @@ async function scenes(R) {
   console.log(`⑥ (${lang}) «slow two»'s read lands too: it stays stopped`);
   const r6 = held.ok ? releaseHeld(B) : { ok: isFifo(B.side), why: isFifo(B.side) ? 'served by its path' : 'no write end held and its path is gone: its read cannot be served' };
   if (FIFOS.get(B.side)) FIFOS.get(B.side).serve = true;   // a FIFO still standing at its path is served to every reader too
+  const sideGone = !!(await until(() => !lstatOf(B.side), 10000, '«slow two»\'s side file removed, once the disk has answered'));
   const back6 = await cameBack([B.sock, B.id], 4000);
   const relog6 = new RegExp(`Reconnected: ${esc(B.id)}(?!\\S)`).test(hub.log());   // by its id, as ⑤ waits for A's (the same form: ⑤'s wait proves it bites)
   check(`⑥ (${lang}) its saved bytes reach the read still out (${r6.ok ? `${r6.bytes != null ? r6.bytes + ' bytes' : 'served'}` : r6.why})`, r6.ok === true, r6);
+  check(`⑥ (${lang}) …the disk has answered: its own side file goes now`, sideGone === true, { sideGone, stands: !!lstatOf(B.side), served: FIFOS.get(B.side) && FIFOS.get(B.side).served });
   check(`⑥ (${lang}) …and «slow two» stays gone: no row comes back in 4 s, and the hub registers nothing of it`, back6 === false && relog6 === false, { back6, relog6, rows: await rowsSeen([B.sock, B.id]) });
   await shot(`${lang}-6-still-gone.png`);
 }
