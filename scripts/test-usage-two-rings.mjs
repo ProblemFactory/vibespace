@@ -430,7 +430,7 @@ const zhTwins = async (tag, usUrl = null) => {
   const url = pathToFileURL(M.write('src/lib/i18n.js', i18n.replace(pin, 'const _dict = DICTS.zh;'), tag)).href;
   const us = usUrl ? [["} from './usage-source.js';", `} from '${usUrl}';`]] : [];
   const um = await patched('src/lib/usage-meter.js', tag, [["import { t, tc, deviceLocale } from './i18n.js';", `import { t, tc, deviceLocale } from '${url}';`], ...us]);
-  const ma = await patched('src/lib/manage-agents.js', tag, [["import { t } from './i18n.js';", `import { t } from '${url}';`], ...us]);
+  const ma = await patched('src/lib/manage-agents.js', tag, [["import { t, tc } from './i18n.js';", `import { t, tc } from '${url}';`], ...us]);
   return um && ma ? { um, ma } : null;
 };
 const zhLegs = (T) => {
