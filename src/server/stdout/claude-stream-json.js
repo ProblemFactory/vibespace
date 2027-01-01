@@ -219,7 +219,7 @@ const { lockFrame } = require('../../server/stream-wall.js'); // (spelled from s
 const browserHelpers = require('../../server/browser-helpers.js'); // (spelled from src/ like every require here — suites rebase '../../') MULTIVIEW §4 (B-89d0): a helper's browser is named by WITNESS — the Task that opened it + its `vibespace-browser new-child`
 const { acked, linkStateOf, withAge } = require('../../server/input-road.js'); // (spelled from src/) the wrapper's word that it read a line (主开发 r15374: a press counts from it)
 const { opensLate } = require('../../server/turn-facts.js');   // PURE (row B-5418): a turn whose beginning came out of a backlog
-const { standing: heardLate } = require('../../server/heard-marks.js');   // whose last turn, which ended while nobody listened, is being heard
+const { meanwhile, requestHeard } = require('../../server/heard-marks.js');   // whose lines are being read out that were said while nobody listened
 const { notSaved } = require('../../server/press-road.js');   // the words beside a mode's yes when its record is not on disk (主开发 r15762)
 /** Is a press of THIS mode on its way? The program's bare word of it may be that press's own echo, never the word of a plan the person allowed (主开发 r15807, r15824). */
 const pressedNow = (session, mode) => [...(session._pendingModeReqs?.values() || [])].some((p) => p.mode === mode);
@@ -1106,7 +1106,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           // lane auto-resume-bulk: the turn's last TYPED error — the CLI's `error` enum on a main-thread assistant record
           // (synthetic ones included: a 529 / overloaded_error ends the turn as `error: "overloaded"`). The turn end's stop
           // verdict reads it (src/stopped-by.js); a later record without one clears it; a backlog's is not this turn's.
-          if (msg.type === 'assistant' && !msg.parent_tool_use_id && !msg.isSidechain && (!recordIsLate?.(session, msg) || heardLate.has(session))) {   // (…but of the last turn, which ended while nobody listened: how it ended is how it stands)
+          if (msg.type === 'assistant' && !msg.parent_tool_use_id && !msg.isSidechain && (!recordIsLate?.(session, msg) || meanwhile.has(session))) {   // (…but one of the lines that nobody heard, read in their order: it is its own turn's, whose end clears it)
             try { const tb = Array.isArray(msg.message?.content) ? msg.message.content.find((b) => b && b.type === 'text') : null; noteTurnError?.(session, typeof msg.error === 'string' ? msg.error : null, tb && typeof tb.text === 'string' ? tb.text : null); } catch { }
             try { for (const b of (Array.isArray(msg.message?.content) ? msg.message.content : [])) if (b && b.type === 'tool_use' && b.name === 'Workflow' && typeof b.id === 'string') session._wfToolIds = [...(session._wfToolIds || []), b.id].slice(-16); } catch { }   // B-3437: whose results are a Workflow launch ack
           }
@@ -1347,6 +1347,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           // a SUB-AGENT's prompt or tool result sends its next request on the credential the CLI reads now: its instant names the
           // request the next reading answers (lane readings-attribution-2) — the device feed's claudeSideEffects makes the SAME call
           if (sendsSubRequest(msg) && !recordIsLate?.(session, msg)) noteSubRequestSent(session, Date.now());
+          if (sendsSubRequest(msg)) requestHeard(session, msg, { sub: true });   // (…one of the lines that nobody heard: at its own time)
           // TodoWrite / TaskCreate / TaskUpdate → the session's live TODO
           // summary (board pill). TaskCreate's id arrives in the RESULT.
           const how = msg.parent_tool_use_id || msg.isSidechain ? { helper: true } : undefined;   // row B-5e94: a helper's list is no news of this chat's
@@ -1473,6 +1474,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
               session._isStreaming = eff.streaming;
               session._lastSendLocal = false; // B-ba09 r1282 (2): a state word answers every send before it — no stop is owed past it
               (changed && st === 'running' ? noteRequestSent : noteTurnFlight)(session, Date.now()); // a NEW 'running' (an answer after a pause) sends a request; a pause or idle clears it (lane cache-warmth-tiles r4)
+              if (changed && st === 'running') requestHeard(session, msg);
               if (!eff.streaming) { session._fallbackStopFired = false; retireCompaction(session, id); }
               // THE FIRST STOP (2026-09-22): under this authority the `result`
               // boundary still reads 'running', so a pool move deferred to this
@@ -1528,6 +1530,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
               if (sendsRequest(msg)) {
                 if (!authoritative) { session._isStreaming = true; session._turnTold = true; }
                 (recordIsLate?.(session, msg) ? noteTurnFlight : noteRequestSent)(session, Date.now()); // the prompt's echo or a TOOL RESULT: a request goes out NOW — a backlog's record proves nothing about now (lane cache-warmth-tiles r4 — the device feed's twin)
+                requestHeard(session, msg);   // row B-5418: …but one of the lines that nobody heard: at its own time, and its account is asked of that instant
                 newLabel = 'thinking...';
               }
             } else if (msg.type === 'assistant' && !msg.parent_tool_use_id && !msg.isSidechain) {

@@ -11,7 +11,7 @@
  * A file that cannot be read says nothing: then a start draws what was said meanwhile and hears it not, as it did before there was this file.
  */
 const path = require('path');
-const fs = require('fs'), SH = require('../store-hold.js'), H = require('../heard-marks.js'), L = require('../turn-lines.js'), { readExactSync } = require('../read-exact.js');
+const fs = require('fs'), SH = require('../store-hold.js'), H = require('../heard-marks.js'), L = require('../turn-lines.js'), RL = require('../record-lateness.js'), { noteRequestHeard } = require('../turn-state.js'), { readExactSync } = require('../read-exact.js');
 
 const SOON_MS = 10000, GONE_MS = 48 * 3600e3;
 const valid = (v) => !!v && typeof v === 'object' && v.v === 1 && !!v.marks && typeof v.marks === 'object' && !Array.isArray(v.marks);
@@ -58,4 +58,8 @@ function lost(session) { H.giveBack(session, null); if (session._turnOpen) requi
 const goesOn = new WeakSet();
 /** whose last turn, of those that ended while nobody listened, is being heard this moment: its end is how the conversation stands, however old (./usage-pool-engine.js) */
 const standing = new WeakSet();
-module.exports = { create, configure: (o) => (shared = create(o)), current: () => shared, lost, goesOn, standing, SOON_MS };
+/** whose lines are read out to its reader from the file this moment: each was said while nobody listened, at its own time */
+const meanwhile = new WeakSet(), fromFile = (session, run) => { meanwhile.add(session); try { return run(); } finally { meanwhile.delete(session); } };
+/** …and one of them that sends a request, a helper's too (`sub`): that request went out as the line says, by this machine's clock; a line with no time of its own: nobody knows when */
+function requestHeard(session, msg, { sub = false, now = Date.now() } = {}) { if (meanwhile.has(session)) noteRequestHeard(session, RL.stampOf(msg) ? now - RL.lateBy(session.host ? session._recordClock || null : null, msg, now) : null, { sub }); }
+module.exports = { create, configure: (o) => (shared = create(o)), current: () => shared, lost, goesOn, standing, meanwhile, fromFile, requestHeard, SOON_MS };

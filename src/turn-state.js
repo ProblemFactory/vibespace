@@ -214,9 +214,9 @@ function stallVerdict({ streaming = false, turnState = null, pendingAsks = 0, in
 function requestInFlight({ isStreaming, turnState } = {}) {
   return turnState === 'running' || (isStreaming === true && turnState !== 'requires_action');
 }
-/** THE INSTANT A REQUEST WENT OUT — `session._turnStartedAt`, written ONLY by the two writers below (round 3; round 4:
+/** THE INSTANT A REQUEST WENT OUT — `session._turnStartedAt`, written ONLY by the writers below (round 3; round 4:
  *  the flight instant is EVERY request's send, never only the turn's first — a follow-up request after a 70-min tool is a
- *  fresh send). A restore never carries it: a restored conversation is not in flight until the stream says so.
+ *  fresh send). Over a start of the hub it is kept with the place up to which the conversation was heard (row B-5418, src/heard-marks.js), and a request heard behind that place moves it: noteRequestHeard.
  *  · noteTurnFlight — the FLAG-CHANGE writer, called right after a write of the turn flags that sends nothing by itself
  *    (the claude parse's result / turn state, the attach reconciliation, the exit road, a send made while a request is
  *    already out): entering flight stamps `now`
@@ -240,6 +240,14 @@ function noteRequestSent(session, now) {
   // reading that trails its request (after the result, after the stop) still names the request it answers, and the engine
   // reads the account that request went out on off the conversation's own re-point ledger (usage-pool-engine requestSlotFor)
   if (inFlight && Number(now) > 0) session._lastRequestOutAt = Number(now);
+}
+/** …AND ONE THAT WENT OUT WHILE NO HUB LISTENED (row B-5418), a main-thread one or a sub-agent's (`sub`): `at` = its own record's time, however long ago. An account may have been left since, so whose it
+ *  was is asked of the link at THAT instant (requestSlotFor), never at the last one the hub before this had seen. A record that states no time: of neither instant anything is known any more */
+function noteRequestHeard(session, at, { sub = false } = {}) {
+  if (!session) return;
+  const t = Number(at) > 0 ? Number(at) : null;
+  if (!t || !sub) session._turnStartedAt = t && requestInFlight({ isStreaming: session._isStreaming, turnState: session._turnState }) ? t : null;
+  session._lastRequestOutAt = t;
 }
 /** A SUB-AGENT'S REQUEST-OUT (lane readings-attribution-2, the closure look M1): a sub-agent's tool result sends ITS next request
  *  on the credential the CLI reads at that moment, as the main thread's does (P0) — so the request's instant is kept, and only
@@ -375,6 +383,6 @@ function activityCode(text) { return text ? Object.keys(ACTIVITY).find((code) =>
 
 module.exports = { failedForGood, TURN_STATES, isTurnState, turnStateEffect, reconcileAttachStreaming, SIDECAR_SETTLE_MS, AUTHORITATIVE_SETTLE_MS,
   turnStateInRing, restoredTurnState, restoredStreaming, sideTurn, waitingOnUser, stallVerdict, STALL_SILENCE_MS, STALL_COOLDOWN_MS, STALL_MAX_REATTACH,
-  requestInFlight, noteTurnFlight, noteRequestSent, sendsRequest, noteSubRequestSent, sendsSubRequest,
+  requestInFlight, noteTurnFlight, noteRequestSent, sendsRequest, noteSubRequestSent, sendsSubRequest, noteRequestHeard,
   sendEndsAtLocalReply, noTurnReply, localCommandText, stopsAtLocalReply, recordKind, noteRecordKind, reconciledSay, KINDS_KEPT,
   ACTIVITY, activityParts, activityCode };

@@ -12,7 +12,7 @@
  *   giveBack(session, known, { turn })   …and there it stands again. `turn` false: the place itself is not there any more, so of the turn nothing is said
  */
 const crypto = require('crypto');
-const { failedForGood } = require('./turn-state.js');   // PURE: an error that the program tries again is no end
+const { boundSaid } = require('./stopped-by.js'), { failedForGood } = require('./turn-state.js');   // PURE: an error that the program tries again is no end
 
 const KEPT = 8, SLICE = 64 * 1024;
 const digest = (line) => `${Buffer.byteLength(line)}.${crypto.createHash('md5').update(line).digest('base64').slice(0, 14)}`;
@@ -71,11 +71,12 @@ function slices(text, most = SLICE) {
 }
 
 const OF_TURN = Object.freeze(['_turnOpenedAt', '_turnOpenSaidAt', '_turnOpenLate', '_turnBy', '_turnByBackground', '_turnPersonStop', '_turnLive', '_streamingKind', '_fallbackStopFired',
-  '_turnWallSigs', '_turnWorkAfterSig', '_turnLedgerHeld', '_turnLaneDefer', '_turnBannerLane']);   // (…and the limit that it met: its end may be heard by the next hub)
+  '_turnWallSigs', '_turnWorkAfterSig', '_turnLedgerHeld', '_turnLaneDefer', '_turnBannerLane', '_turnWallRefuted', '_turnWallRefile', '_turnLastError', '_boundWall', '_turnStartedAt', '_lastRequestOutAt']);   // (…and the limit or the error that it met, whose limit it was found not to be, and when its last request went out: its end, or the answer, may be heard by the next hub)
 const OF_CHAT = Object.freeze(['_userInputAt', '_machineInputAt', '_draftEditAt', '_bookkeptAt', '_lastGoalStatusUuid', '_promptStopReason', '_planAllowed', '_modeAccepted', '_typedModel', '_lastSendLocal', '_servedModel', '_servedModelAt']);
 function known(session) {
   const take = (names) => { const o = {}; for (const k of names) { const v = session[k]; if (v !== undefined && v !== null) o[k] = v; } return o; }, turn = take(OF_TURN), by = turn._turnBy;
   if (by) { const { step, ...rest } = by; turn._turnBy = rest; }   // (`step`: of the clock of this hub's own life)
+  if (turn._turnLastError) turn._turnLastError = { error: turn._turnLastError.error, said: boundSaid(turn._turnLastError.said) };   // (the program's own line of it, as a stop's record keeps it)
   return { turn, chat: take(OF_CHAT) };
 }
 function giveBack(session, was, { turn = true } = {}) {

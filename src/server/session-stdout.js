@@ -365,7 +365,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
         if (gx && !gx.skipped && gx.drop && session.buffer.endsWith(gx.drop)) session.buffer = session.buffer.slice(0, session.buffer.length - gx.drop.length);
         if (gx && gx.torn) held = SJ.dropSaid(held, 1);
         if (gx && gx.twice) held = windowOnce(held, gx.twice);
-        if (gx && gx.lost) feedAll(gx.lost);
+        if (gx && gx.lost) HEARD.fromFile(session, () => feedAll(gx.lost));
       }
       if (why) console.warn(`[${id}] the restore's fence: ${why} — what the survivor said between its catch-up and its connect was not read`);
       // r5852 (1): a pipe's leading fragment of the read's last whole line never reaches the ring — r5965 (2): but NO drop where the exit
@@ -374,7 +374,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       if (why || (gx && gx.skipped)) holeHere();
       if (held) feedAll(held);
       // r5965 (3): the file's lines after what the stream last brought (journaled, never said before the end) are DRAWN, and counted, said
-      if (gx && gx.rest) { const n = gx.rest.split('\n').length - 1; console.warn(`[${id}] the restore's fence: ${n} line(s) its file holds after what the stream last brought, before its end — drawn`); feedAll(gx.rest); }
+      if (gx && gx.rest) { const n = gx.rest.split('\n').length - 1; console.warn(`[${id}] the restore's fence: ${n} line(s) its file holds after what the stream last brought, before its end — drawn`); HEARD.fromFile(session, () => feedAll(gx.rest)); }
       if (bye) feedAll(bye);
       gate.fed = '';   // B-54e3: a copy of the whole read is not kept for the life of this bridge
       gate.lineTail = ''; gate.answer = null;   // …nor the last piece it held, nor its answer
@@ -401,7 +401,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       if (gap.skipped) console.warn(`[${id}] the restore's fence: ${gap.skipped} — what the survivor said between its catch-up and its connect was not read`);
       else if (gap.lost) {
         const lastAt = session._lastPtyDataAt;
-        feedAll(gap.lost);
+        HEARD.fromFile(session, () => feedAll(gap.lost));
         session._lastPtyDataAt = lastAt;   // the file's, not a byte of this bridge
       }
       // r5852 (1): A TORN FRAGMENT NEVER REACHES THE RING — when the gap is skipped on a pipe, a leading partial line is the tail of the
@@ -490,7 +490,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       const lastAt = session._lastPtyDataAt;
       const feed = (text) => { for (const cb of caught) { try { cb(text); } catch (e) { console.warn(`[${id}] the restore's catch-up: a consumer threw (${e && e.message})`); } } };
       // ITS LAST TURN, IF IT ENDED WHILE NOBODY LISTENED, is how it stands now, however long ago that was (src/heard-marks.js standing)
-      const parts = HM.standing(catchUp.text).flatMap((text, i) => HM.slices(text, gate ? undefined : Infinity).map((t) => [t, i === 1])), hear = ([text, stands]) => { if (stands) HEARD.standing.add(session); try { feed(text); } finally { HEARD.standing.delete(session); session._lastPtyDataAt = lastAt; } };   // (the stamp: the catch-up is the FILE's, not a byte of this bridge: the liveness probe judges the bridge alone)
+      const parts = HM.standing(catchUp.text).flatMap((text, i) => HM.slices(text, gate ? undefined : Infinity).map((t) => [t, i === 1])), hear = ([text, stands]) => { if (stands) HEARD.standing.add(session); try { HEARD.fromFile(session, () => feed(text)); } finally { HEARD.standing.delete(session); session._lastPtyDataAt = lastAt; } };   // (the stamp: the catch-up is the FILE's, not a byte of this bridge: the liveness probe judges the bridge alone)
       // A LONG ONE IN PIECES, one a turn of the loop, and what comes live waits behind them all: a start hears many chats, and none of them may hold it. Who cannot wait (an end, the fence's answer) has the rest at once
       let size = 0; while (parts.length && (!gate || gate.open || size + parts[0][0].length <= HM.SLICE || !size)) { size += parts[0][0].length; hear(parts.shift()); }
       if (parts.length) {
