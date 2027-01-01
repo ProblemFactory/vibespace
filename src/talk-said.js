@@ -20,7 +20,7 @@ const TURNS_KEPT = 400;   // so many turns a running fold keeps, the newest: a t
 /** a card whose words say nothing to anybody (a program that is told something and has nothing to answer writes this line itself) */
 const EMPTY_RE = /^\s*(?:No response requested\.?|\(no content\))\s*$/i;
 
-/** `fresh`: nothing was done yet since the person's last words, so what comes in that moment came into their turn (src/private-room.js turnsOf) · `n`: how many cards of the chat's list stand before the first that is taken (its cards are counted, for a turn says where in that list it begins) · `from`: from which card on every turn of the list is in it · `keep`: how many turns it keeps */
+/** `fresh`: nothing was done yet since the person's last words, and no hold cut their turn, so what comes in that moment came into it (src/private-room.js turnsOf) · `n`: how many cards of the chat's list stand before the first that is taken (its cards are counted, for a turn says where in that list it begins) · `from`: from which card on every turn of the list is in it · `keep`: how many turns it keeps */
 const empty = (n = 0, keep = TURNS_KEPT) => ({ turns: [], open: false, shut: false, n, from: n, keep });
 /** the newest turn that runs or ran: a word that waits is none */
 const last = (s) => { for (let i = s.turns.length - 1; i >= 0; i--) if (!s.turns[i].apart) return s.turns[i]; return null; };
@@ -67,7 +67,7 @@ function take(s, c) {
     if (how === 'stopped' || how === 'held') { const was = s.open; ends(s, at, how === 'stopped'); return was; }
     if (s.open && (rides || s.fresh)) return false; cutBy(s, at); const t = begins(s, turnOf(c, at, false, s.n - 1)), by = beganBy(c); if (by) t.by = by; return true;
   }
-  if (c.role === 'system') { const f = failedOn(c); if (f) return fails(s, f); const b = Array.isArray(c.content) ? c.content[0] : null, t = s.open ? last(s) : null; if (!b || b.type !== 'artifact' || b.kind === 'code' || !t) return false; t.hands = [...(t.hands || []).filter((x) => x.key !== b.key), handOf(b)]; return true; }
+  if (c.role === 'system') { const f = failedOn(c); if (f) return fails(s, f); const b = Array.isArray(c.content) ? c.content[0] : null, t = s.open ? last(s) : null; if (b && b.heldCut) s.fresh = false; if (!b || b.type !== 'artifact' || b.kind === 'code' || !t) return false; t.hands = [...(t.hands || []).filter((x) => x.key !== b.key), handOf(b)]; return true; }
   if (c.role !== 'assistant' && c.role !== 'tool') return false; s.fresh = false;
   if (c.turnStart === true) { const was = last(s), k = lateIn(was); if (was && was.held) goesOn(s); else if (k >= 0) parts(s, was, k, at); else cutBy(s, at); }   // (`held`: the word that waited stands in front of it, and this is its turn)
   const t = s.open ? last(s) : begins(s, turnOf(c, at, false, s.n - 1)); t.seen = Math.max(t.seen, at); delete t.held; delete t.failed;   // (…the program tried again, and goes on)
