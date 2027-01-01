@@ -22,6 +22,7 @@
 //     together            letters and Enter that arrive as one are a paste   lateDisplay ms       the words' call comes behind the others
 //     silentFrom n        nothing more is printed from the n-th frame on     chunk n              printed n bytes at a time
 //     inTwo [words, ms]   a print that holds these words comes in two, so long apart: what a loaded machine makes of one picture
+//     pieceLate ms        the second piece of an answer's words is so long on its way: those behind it are heard first
 //     dialogLate k        a dialog opens k times as long behind its call
 //     notes k · escNote k the row «again to exit», and the row «again to clear», stand k times as long
 //     tries k · lastTry n the waits behind a fault of the model take k times as long, their words unchanged; the n-th of them never ends
@@ -252,7 +253,7 @@ export function runFake({ argv = process.argv.slice(2), env = process.env, stdin
         const allowed = h.allowedEnvVars || []; if (listed(h)) { setImmediate(finish, null, listedWords(h)); return; }
         const headers = Object.fromEntries(Object.entries(h.headers || {}).map(([k, v]) => [k, String(v).replace(/\$\{?(\w+)\}?/g, (m, n) => (allowed.includes(n) ? env[n] || '' : ''))]));
         const req = http.request(h.url, { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), ...headers } }, (res) => { let t = ''; if (res.statusCode === 200) side.answered++; res.setEncoding('utf8'); res.on('data', (c) => { t += c; }); res.on('end', () => (res.statusCode >= 200 && res.statusCode < 300 ? finish(t) : finish(null, `HTTP ${res.statusCode} from ${h.url}`))); res.on('error', (e) => finish(null, e.message)); });
-        req.on('error', (e) => finish(null, e.message)); if (F.callLate) setTimeout(() => req.end(body), F.callLate); else req.end(body); stop = () => req.destroy();
+        req.on('error', (e) => finish(null, e.message)); const wait = ev === 'MessageDisplay' && data.index === 1 && F.pieceLate || F.callLate; if (wait) setTimeout(() => req.end(body), wait); else req.end(body); stop = () => req.destroy();
       } else {
         const p = spawn('/bin/sh', ['-c', h.command], { stdio: ['pipe', 'pipe', 'ignore'], env, cwd: CWD }); let t = '';
         p.on('error', () => finish(null)); p.stdin.on('error', () => { }); p.stdout.setEncoding('utf8'); p.stdout.on('data', (c) => { t += c; });
