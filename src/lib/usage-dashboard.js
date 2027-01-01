@@ -183,7 +183,7 @@ const PALETTE = ['var(--accent)', 'var(--green, #3fb950)', 'var(--yellow, #e5c07
 /** the first cell of a team's row in a table: the arrow, that it is a team with its name, in the words of the charts, and of how many its figure is */
 export function teamCell(td, row) {
   const name = teamName(row, t);
-  td.innerHTML = `<span class="usage-bar-label usage-team" title="${escHtml(name)}"><button type="button" class="usage-fold" aria-expanded="false">${UI_ICONS.chevronRight}</button>${escHtml(name)}</span><span class="usage-sess-proj">${escHtml(teamNote(row, t))}</span>`;
+  td.innerHTML = `<span class="usage-bar-label usage-team" title="${escHtml(name)}"><button type="button" class="usage-fold" aria-expanded="false" aria-label="${escHtml(t('Show its members'))}">${UI_ICONS.chevronRight}</button>${escHtml(name)}</span><span class="usage-sess-proj">${escHtml(teamNote(row, t))}</span>`;
 }
 /** …and its press: the whole row, or the arrow by a keyboard. `open`: the teams that are unfolded, by their key (the window keeps it over a repaint) · `lines()`: the rows below it, drawn as they are first wanted */
 export function teamPress(tr, row, { open, lines }) {

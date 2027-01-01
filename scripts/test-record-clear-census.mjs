@@ -368,6 +368,8 @@ const ROUTES = {
   'POST /api/session-status': 'echo',
   'POST /api/agent/session-status': 'reads',            // show (+ set / clear = echo)
   'GET /api/session-status/history': 'reads',
+  'GET /api/usage-stats': 'meta',                       // the Usage window: figures, and the names of teams and of their members (src/server/usage-teams.js teamsNow) — no record's words
+  'GET /api/telemetry/summary': 'meta',                 // server.js: what the account routes are handed (getTasks) sits lexically after this registration; it reads no record
   'GET /api/agent/task-context': 'reads',               // the SessionStart injection (Activity lines, the jobs digest, the held job notifications)
   'GET /api/agent/prompt-context': 'reads',             // the per-turn injection (Activity deltas, the jobs updates ring, the override notices, the group reports — folded)
   'GET /api/connections/record': 'meta',               // row B-2565 U4: the record of use — ids and verdict codes on disk; the names (a conversation's, a job's LABEL by jm.labelOf) read live, never a record's words

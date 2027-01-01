@@ -22,6 +22,8 @@ export const STORES = [
   ['src/server/turn-log.js', 'went', 'chat', 'a chat that is gone: did its program go by itself'],
   ['src/server/turn-log.js', 'open', 'other', "by a conversation, in one reading of the log: what the hubs before left open"],
   ['src/turn-lines.js', 'open newest left', 'other', "by a conversation, in one reading of the log from its end"],
+  ['src/usage-history.js', 'sids', 'other', "a conversation's own id, or what it was called before: which ones of a team one member had, in one answer of the Usage window"],
+  ['src/usage-teams.js', 'by', 'other', "a conversation's own id: whose team it was of from when to when, in one answer"],
   ['src/server/turn-log.js', 'mem openNow', 'chat', 'whose turn runs, the last one, the sends not met yet: by the conversation, and a turn that is open is closed as the window ends'],
   ['src/turn-lines.js', 'bySid', 'other', 'an answer being made from the log: made for one ask and dropped with it'],
   ['src/server/after-turn-read.js', 'turnOf', 'turn', 'the account the running turn started on'],
