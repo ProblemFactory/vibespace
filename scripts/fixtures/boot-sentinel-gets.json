@@ -24,6 +24,7 @@
  "skip": {},
  "smoke": [
   "/api/accounts",
+  "/api/accounts/:id/conversations",
   "/api/accounts/:id/key",
   "/api/accounts/:id/models",
   "/api/accounts/:id/oat/mint",
