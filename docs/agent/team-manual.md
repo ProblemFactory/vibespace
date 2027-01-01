@@ -502,9 +502,11 @@ The whole team is the top layer, each label stands in the one above it, and a co
 | `--many 3` | at most three of all in it are at work at the same time; `none`: no limit |
 | `--below no` | no label is made below it |
 
-- **What nobody set follows the layer above, and the smallest holds.** The user's own word at a label takes the place of all that
-  comes from above it; the limits of the user for the team and the mode of its lead hold over all of it. Models of which the user allows
-  none here are refused (`model_left_out`).
+- **What the user set at a layer stands over what you or another lead set there,** larger or smaller, and over what comes from above it,
+  until the user takes it back; then yours holds again. `show` says so: `at most 10 (set by the user, over 6)`. Plan with what holds.
+  Until then nobody who leads changes it there (`set_by_person`): say less for a label below it, or for one member.
+- **What nobody set follows the layer above, and the smallest holds.** The limits of the user for the team and the mode of its lead hold
+  over all of it. Models of which the user allows none here are refused (`model_left_out`).
 - **Nobody gives more than they have** (`beyond`: the words say what there is, and from where). Whoever leads a label may make its mode,
   models, effort and material smaller for all in it, and put them back up to what was given. Whether labels are made below it,
   how many are at work in it, and how much it may use a day, is the word of whoever leads above that label.
@@ -512,9 +514,8 @@ The whole team is the top layer, each label stands in the one above it, and a co
 - **Whoever runs is put under it at once** where its program takes that, without a turn; else from its next start on. When you take a
   value back (`--effort follow`), or make it larger, each has again what it ran in before. So is what you picked for one member:
   `set "Jam cook" --effort low --why "the recipe is known"`, and later `set "Jam cook" --effort follow`.
-- **What was picked for one alone stays with it** wherever it is moved, as far as its label lets it. What the user picked in its window
-  stands whatever a label says (`set_by_person`), also what was picked before it came into the team.
-- **The money and the number of the whole team** are the user's word: you may set less with `--team`, never more.
+- **What was picked for one alone stays with it** wherever it is moved, as far as its label lets it. What the user picked for it, its model
+  and its effort too, stands whatever you or a label say (`set_by_person`), also what was picked before it came into the team.
 - It stops nothing that works.
 
 **How many are at work at once** (`--many`) counts whoever stands in that layer or below it and whose turn runs now, whoever leads there
@@ -534,7 +535,7 @@ While VibeSpace has not learned how much a week of these accounts holds, nobody 
 `show` has what is set at each layer, and how far you may go yourself. Who set it, and by which right: `vibespace-why team:effort`
 (or `team:mode`, `team:models`, `team:told`, `team:many`, `team:money`, `team:below`).
 
-Refusals: `beyond`, `nothing_set` (nothing of yours stands there), `set_already`, `none_below`.
+Refusals: `beyond`, `set_by_person` (the user's word stands there), `nothing_set` (nothing of yours does), `set_already`, `none_below`.
 
 ## What the person allows
 
@@ -600,8 +601,8 @@ Archive a member whose work is done. Stop one that will be needed again.
 
 ## Changing a member
 
-`set` changes what it is for, its name, its model, its effort and its mode, each within the limits. A mode the person picked
-for it by hand stands (`set_by_person`). Of a member that is stopped only `--for` and `--mode` change, for its next start.
+`set` changes what it is for, its name, its model, its effort and its mode, each within the limits. A mode, a model
+or an effort that the person picked for it stands (`set_by_person`). Of a member that is stopped only `--for` and `--mode` change, for its next start.
 Where a part of what you asked for failed, the answer names what was done before that.
 
 A mode counts once the member's program says that it runs in it. "Which its program has not taken yet" beside it: look with `show`

@@ -6,7 +6,7 @@
 const TREE = require('./team-tree.js');
 
 /** the number that a layer itself says → percent | null */
-function saysAt(tree, id) { const l = id === TREE.TOP ? tree : TREE.byId(tree, id), v = ((l && l.set && l.set.money) || []).reduce((x, w) => TREE.less('money', x, w.v), null); return typeof v === 'number' ? v : null; }
+function saysAt(tree, id) { const v = TREE.saysAt(tree, id, 'money'); return typeof v === 'number' ? v : null; }
 const bounds = (raw) => !!raw && Array.isArray(raw.values) && raw.values.some((r) => r && r.k === 'money');
 /** the layers that bind one who stands there → [{ id, n }], the nearest first */
 const over = (tree, lid) => TREE.pathOf(tree, lid).map((id) => ({ id, n: saysAt(tree, id) })).filter((x) => x.n !== null);

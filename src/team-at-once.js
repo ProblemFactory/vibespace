@@ -7,7 +7,7 @@ const TREE = require('./team-tree.js');
 const LAB = require('./team-labels.js');
 
 /** the number that a layer itself says → n | null: none there, or «no limit» */
-function saysAt(tree, id) { const l = id === TREE.TOP ? tree : TREE.byId(tree, id), v = ((l && l.set && l.set.many) || []).reduce((x, w) => TREE.less('many', x, w.v), null); return typeof v === 'number' ? v : null; }
+function saysAt(tree, id) { const v = TREE.saysAt(tree, id, 'many'); return typeof v === 'number' ? v : null; }
 /** does any layer of a record say one: asked before a tree is laid, for most teams have none */
 const bounds = (raw) => !!raw && Array.isArray(raw.values) && raw.values.some((r) => r && r.k === 'many');
 /** where one stands → a label's id | null */

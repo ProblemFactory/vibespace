@@ -1,7 +1,7 @@
 'use strict';
 // WHAT EACH LAYER OF A TEAM SETS, AND WHAT A CONVERSATION HAS BY IT (the owner's words of 2026-12-30 and -31: each value says who gave it, and nobody gives more than they have). PURE (CJS). How a value passes down and which word holds: ./team-tree.js, which the page reads too.
 //   IN THE RECORD (src/team-record.js, the group's `led`): `values`: [{ at, k, place, v, by, set }]. `at`: where it stands, 'team', `label:<id>`, or one conversation by its key. `place`: whose word it is, 'you' the person, 'team' whoever leads the team, `label:<id>` whoever leads that one, and 'own' what
-//   was picked for one conversation alone by whoever may (`by`; null: the person). One row an `at`, value and place: several words can stand at one layer, and the smallest holds. A team without any has no such field, and every answer here is then what it was before.
+//   was picked for one conversation alone by whoever may (`by`): there the person's is 'you' too. One row an `at`, value and place: several words can stand at one layer, and the smallest holds; the person's stands over all others there, until the person takes it back (TREE.countAt). A team without any has no such field, and every answer here is then what it was before.
 //   A WORD OUTLIVES WHO SAID IT: it is said from a place, and stands when another one leads there. It goes with its place: a label that is put away, or that the layer stands below no more.
 //   WHAT WAS PICKED FOR ONE ALONE stays with it wherever it is moved, and holds as far as its layer lets it.
 //   WHAT CANNOT BE READ COUNTS FOR LESS: a row whose value is not of its form is the smallest there is (LEAST).
@@ -38,7 +38,7 @@ function form(k, v) {
 }
 /** a row as it holds, or null: it names no place, or a value that this hub does not know */
 function row(r) {
-  if (!isObj(r) || !keyOk(r.at)) return null; const at = r.at, layer = isLayer(at); if (!(layer ? LAYER : OWN).includes(r.k) || !(layer ? r.place === TREE.YOU || r.place === TREE.TOP || LAB.isPlace(r.place) : r.place === 'own')) return null;
+  if (!isObj(r) || !keyOk(r.at)) return null; const at = r.at, layer = isLayer(at); if (!(layer ? LAYER : OWN).includes(r.k) || !(layer ? r.place === TREE.YOU || r.place === TREE.TOP || LAB.isPlace(r.place) : r.place === 'own' || r.place === TREE.YOU)) return null;
   const v = form(r.k, r.v); return { at, k: r.k, place: r.place, v: v === undefined ? LEAST[r.k] : v, by: keyOk(r.by) ? r.by : null, set: Number(r.set) || 0 };
 }
 const sameRow = (a, b) => a.at === b.at && a.k === b.k && a.place === b.place;
@@ -49,10 +49,14 @@ function rows(list) { const out = []; for (const r of Array.isArray(list) ? list
 const once = (l) => l.filter((r, i) => !isObj(r) || !l.some((x, j) => j !== i && isObj(x) && sameRow(x, r) && ((Number(x.set) || 0) > (Number(r.set) || 0) || ((Number(x.set) || 0) === (Number(r.set) || 0) && j > i))));
 
 // ── in the tree (LAB.treeOf has laid them in) ──
+/** …and what the word that holds stands over, where it is the person's: kept, and it holds again once the person takes theirs back */
+const overOf = (x) => { const l = x.others.filter((w) => w.covered && x.word.place === TREE.YOU && w.at0 === x.word.at0); return l.length ? { over: l } : {}; };
+/** WHAT A LAYER ITSELF SAYS, in words, with whose word it is where it is the person's → words | null: nobody said one there */
+function saysIn(tree, id, k) { const all = (id === TREE.TOP ? tree : TREE.byId(tree, id)).set[k] || []; if (!all.length) return null; const you = all.some((w) => w.place === TREE.YOU), rest = all.filter((w) => w.place !== TREE.YOU), v = valueSaid(k, TREE.saysAt(tree, id, k)); return !you ? v : `${v} (set by the user${rest.length ? `, over ${valueSaid(k, rest.reduce((x, w) => TREE.less(k, x, w.v), null))}` : ''})`; }
 /** WHAT ONE CONVERSATION HAS → { v, word } where somebody said a word about it, else null: nothing of the team's layers holds it there */
-function hasOf(tree, key, k) { const m = tree.ones.find((x) => x.key === key); if (!m) return null; const x = TREE.has(tree, m, k); return x.word ? { v: x.v, word: x.word } : null; }
+function hasOf(tree, key, k) { const m = tree.ones.find((x) => x.key === key); if (!m) return null; const x = TREE.has(tree, m, k); return x.word ? { v: x.v, word: x.word, ...overOf(x) } : null; }
 /** …what its layer alone lets it have: of `mode`, `models`, `effort`, `told`. `lid`: a label's id | null, the team itself */
-function atLayer(tree, lid, k) { const x = TREE.holds(tree, lid || TREE.TOP, k); return x.word ? { v: x.v, word: x.word } : null; }
+function atLayer(tree, lid, k) { const x = TREE.holds(tree, lid || TREE.TOP, k); return x.word ? { v: x.v, word: x.word, ...overOf(x) } : null; }
 /** …the value alone, null: nobody said a word about it */
 const holdsAt = (tree, id, k) => { const x = atLayer(tree, id === TREE.TOP ? null : id, k); return x ? x.v : null; };
 /** where a word stands, in words: «"Web"», «the whole team» */
@@ -78,16 +82,21 @@ function plan(tree, by, { at, k, v, now = 0 }) {
   const id = at === TREE.TOP ? TREE.TOP : labelOf(at), l = id === TREE.TOP ? tree : TREE.byId(tree, id); if (!l || l.away) return no('no_label', 'there is no such label in this team'); if (!LAYER.includes(k)) return no('bad_args', `"${String(k).slice(0, 40)}" is nothing that a label sets: ${LAYER.join(', ')}`);
   const place = placeOf(tree, by), K = place && place !== TREE.YOU ? (place === TREE.TOP ? TREE.TOP : labelOf(place)) : null, name = layerName(tree, id); if (!place) return no('no_right', `${SAID[k]} of ${name} is set by whoever leads there or above it`);
   if (K && !TREE.isIn(tree, id, K)) return no('no_right', `${name} is not below the label that this conversation leads`); if (K && K !== TREE.TOP && K === id && WHOLE.includes(k)) return no('no_right', `${SAID[k]} of ${name} is the word of whoever leads above it: share out what there is within`);
+  // (the person's word at a layer stands until the person takes it back: whoever leads says less a layer further down)
+  const you = by === TREE.YOU ? null : (l.set[k] || []).find((w) => w.place === TREE.YOU); if (you) return no('set_by_person', `the person set ${SAID[k]} of ${name} to ${valueSaid(k, you.v)}, and that stands until the person takes it back: less can be set for a label below it, or for one member`, { is: you.v });
   const had = (l.set[k] || []).find((w) => w.place === (LAB.isPlace(place) ? labelOf(place) : place)) || null; if (v === null) return had ? { ok: true, row: { at, k, place, v: null }, gone: had } : no('nothing_set', `${by === TREE.YOU ? 'the person' : 'this conversation'} set nothing of that at ${name}: it follows what is above it already`);
   const val = form(k, v); if (val === undefined) return no('bad_args', `${SAID[k]} is one of: ${FORMS[k]}`);
   // (nobody gives more than they have: what comes to this layer from above, and from the person. The person's own word is bound by nothing here)
   if (by !== TREE.YOU) { const bound = givenAt(tree, id, k, place); if (bound && !TREE.fits(k, val, bound.v)) return no('beyond', `${name} has ${SAID[k]} at ${valueSaid(k, bound.v)} from above, and nobody gives more than that`, { bound: bound.v }); }
   if (had && same(had.v, val)) return no('set_already', `${SAID[k]} of ${name} is ${valueSaid(k, val)} already`); return { ok: true, row: { at, k, place, v: val, by: by === TREE.YOU ? null : by, set: now } };
 }
+/** whose word a pick for one conversation is */
+const pickedBy = (by) => (by === TREE.YOU ? TREE.YOU : 'own');
 /** …FOR ONE CONVERSATION ALONE, of what its layer lets it have → the same answer. Who may do it is asked before this (src/team-rights.js `set`); nobody's pick but the person's goes beyond the layer */
 function pickPlan(tree, by, { key, k, v, now = 0 }) {
-  const m = tree.ones.find((x) => x.key === key); if (!m) return no('no_member', 'that conversation is not in this team'); const had = (m.own || {})[k] || null; if (v === null) return had ? { ok: true, row: { at: key, k, place: 'own', v: null }, gone: had } : no('nothing_set', `nothing of that was picked for it alone: it follows ${layerName(tree, m.lid)} already`);
-  const val = form(k, v); if (val === undefined) return no('bad_args', `${SAID[k]} is one of: ${FORMS[k]}`); if (by !== TREE.YOU) { const f = pickFits(tree, m.lid, k, val); if (!f.ok) return f; } return { ok: true, row: { at: key, k, place: 'own', v: val, by: by === TREE.YOU ? null : by, set: now } };
+  const m = tree.ones.find((x) => x.key === key); if (!m) return no('no_member', 'that conversation is not in this team'); const had = (m.own || {})[k] || null, theirs = !!had && had.by === TREE.YOU, place = pickedBy(by); if (by !== TREE.YOU && theirs) return no('set_by_person', `the person picked ${SAID[k]} of that one, and that stands until the person takes it back`, { is: had.v });
+  if (v === null) return had && (theirs || by !== TREE.YOU) ? { ok: true, row: { at: key, k, place, v: null }, gone: had } : no('nothing_set', had ? 'the person picked nothing of that for it alone: what stands there is the word of whoever leads' : `nothing of that was picked for it alone: it follows ${layerName(tree, m.lid)} already`);
+  const val = form(k, v); if (val === undefined) return no('bad_args', `${SAID[k]} is one of: ${FORMS[k]}`); if (by !== TREE.YOU) { const f = pickFits(tree, m.lid, k, val); if (!f.ok) return f; } return { ok: true, row: { at: key, k, place, v: val, by: by === TREE.YOU ? null : by, set: now } };
 }
 /** does a mode or an effort stay within what that layer lets one have. Models are told apart by their program's own list (src/team-opening.js), not by their letters */
 function pickFits(tree, lid, k, v) { const x = k === 'model' ? null : atLayer(tree, lid, k); return !x || TREE.fits(k, v, x.v) ? { ok: true } : no('beyond', `${layerName(tree, lid)} has ${SAID[k]} at ${valueSaid(k, x.v)}${x.word.at0 !== (lid || TREE.TOP) ? `, from ${layerName(tree, x.word.at0)}` : ''}, and nobody gives more than that`, { bound: x.v, at: x.word.at0 }); }
@@ -108,4 +117,4 @@ function kept(raw, here, is) {
   if (had.every(stays)) return raw; const left = had.filter(stays); if (left.length) return { ...raw, values: left }; const { values: _, ...bare } = raw; return bare;
 }
 
-module.exports = { MODES_OF, LAYER, OWN, WHOLE, LEAST, FOLLOW, SAID, form, rows, once, hasOf, atLayer, holdsAt, layerName, belowFits, placeOf, valueSaid, plan, pickPlan, pickFits, withValue, roomIn, kept, isLayer };
+module.exports = { MODES_OF, LAYER, OWN, WHOLE, LEAST, FOLLOW, SAID, form, rows, once, hasOf, atLayer, holdsAt, saysIn, pickedBy, layerName, belowFits, placeOf, valueSaid, plan, pickPlan, pickFits, withValue, roomIn, kept, isLayer };

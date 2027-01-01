@@ -20,10 +20,10 @@ function rows(list) {
   const out = []; for (const r of Array.isArray(list) ? list.map(row) : []) if (r && !out.some((x) => x.id === r.id)) out.push(r);
   for (const l of out) { const seen = new Set([l.id]); let x = l; while (x && x.up) { const up = out.find((y) => y.id === x.up); if (!up || seen.has(up.id) || (up.away && !l.away)) { l.up = null; break; } seen.add(up.id); x = up; } } return out;
 }
-/** …WITH WHAT IS SET IN IT (./team-values.js has the rows), as the tree has it: `set` of the team and of each label, `own` of a conversation. There a place is called by its label's id */
+/** …WITH WHAT IS SET IN IT (./team-values.js has the rows), as the tree has it: `set` of the team and of each label, `own` of a conversation, the person's pick for it over that of whoever leads (`under`). There a place is called by its label's id */
 function laidIn(tree, list, is) {
   const put = (bag, r) => { (bag[r.k] ||= []).push({ place: isPlace(r.place) ? labelOf(r.place) : r.place, v: r.v, by: r.by, at: r.set }); };
-  for (const r of list || []) { if (r.at === TREE.TOP) put(tree.set, r); else if (isPlace(r.at)) { const l = TREE.byId(tree, labelOf(r.at)); if (l) put(l.set, r); } else { const m = tree.ones.find((x) => is(x.key, r.at)); if (m) (m.own ||= {})[r.k] = { v: r.v, by: r.by === null ? TREE.YOU : r.by, at: r.set }; } }
+  for (const r of list || []) { if (r.at === TREE.TOP) put(tree.set, r); else if (isPlace(r.at)) { const l = TREE.byId(tree, labelOf(r.at)); if (l) put(l.set, r); } else { const m = tree.ones.find((x) => is(x.key, r.at)); if (m) { const own = (m.own ||= {}), had = own[r.k]; own[r.k] = TREE.pickOver(had, { v: r.v, by: r.place === TREE.YOU || r.by === null ? TREE.YOU : r.by, at: r.set }); } } }
   return tree;
 }
 /** THE TEAM AS ./team-tree.js HAS ONE. `team`: src/team-record.js read · `here`: the group's list · `is(a, b)`: are these one conversation */
