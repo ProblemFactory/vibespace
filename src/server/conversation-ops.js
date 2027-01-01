@@ -230,7 +230,7 @@ function openDefaults(backend, { accounts = null, harnessSetting = null, harness
 /** A permission mode in the words of the limits form, where a person ticks it: a t() key — the form's own row for it (one row a mode, in the words of the first harness that has
  *  it: src/lib/vault-automation.js choiceRows). null = the form does not offer that mode, so no tick cures its lack (Claude's «dontAsk») */
 function modeLabelOf(mode) {
-  if (mode === require('../automation-keys.js').HARNESS_DEFAULT) return 'The CLI\'s own setting';   // ui-words: a t() key, the form's word for it (src/lib/vault-automation.js choiceWord; zh / ja rows exist)
+  if (mode === require('../automation-keys.js').HARNESS_DEFAULT) return 'The program\'s own setting';   // ui-words: a t() key, the form's word for it (src/lib/vault-automation.js choiceWord; zh / ja rows exist)
   try { const row = limitChoices().permissionModes.find((r) => r.value === mode); return row ? row.label || mode : null; } catch { return null; }
 }
 /** The Vault window's limit pickers (lane automation-open-limits): every registered harness's permission modes and models
