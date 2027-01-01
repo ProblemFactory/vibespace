@@ -2,8 +2,8 @@
 /**
  * shown-clock.js — C2 OF STAGE C (主开发 r7043 / r7047 / r7067 «C2 stands»; re-formed r7676 on lane lg-rewind's weight): THE HUB
  * LEARNS WHAT IS ON SCREEN (a person sees two rows in the System window) — AND, since C3 (主开发 r8894, at the end of this file), WHICH
- * LOADED HISTORIES A HUB OVER ITS BUDGET LETS GO (the act: src/server/history-release.js, its one caller). PURE: no
- * require, no clock (every time is handed in), no I/O. THE WEIGHT IS NOT HERE: a loaded history's weight is lane lg-rewind's
+ * LOADED HISTORIES A HUB OVER ITS BUDGET LETS GO (the act: src/server/history-release.js, its one caller). PURE: it requires
+ * the judge of a turn alone (server/turn-facts.js, PURE too), no clock (every time is handed in), no I/O. THE WEIGHT IS NOT HERE: a loaded history's weight is lane lg-rewind's
  * src/history-weight.js (the characters each manager was fed, `fedChars`, and its historyCensus); this file only says which
  * conversations are on screen and which would be let go first.
  *
@@ -24,6 +24,7 @@
  *  · A browser tab left in the BACKGROUND still counts as shown (its page said nothing: the safe side — kept, never let go).
  */
 
+const { mayRun } = require('./server/turn-facts.js');   // does a turn run there, or may one (not known is not at rest)
 const OFF_SCREEN_FLOOR_MS = 10 * 60 * 1000;       // the policy's floor (memo 2 decision 4): ten minutes from the END of the last showing
 
 /** The shown clock of a conversation (made on first use, kept on the session): { by: Set of the keys showing it, endAt, startAt }. */
@@ -83,7 +84,7 @@ function factsOf(session) {
   const mm = session && session._normalizer;
   let asking = false;
   try { asking = !!(mm && typeof mm.pendingAsks === 'function' && (mm.pendingAsks() || []).length > 0); } catch { }
-  return { running: !!session && session._isStreaming === true, asking };
+  return { running: mayRun(session), asking };
 }
 
 /** A question or a permission waits for the person — THE CHEAP COUNT FIRST (r8512 (a)): a manager no card of which ever asked (its
@@ -110,7 +111,7 @@ const offNow = (s, now, floorMs) => {
   if (shownNow(s)) return false;
   const away = offScreenFor(s, now);
   if (away != null && away < floorMs) return false;
-  return !(s._isStreaming === true) && !askingNow(s);
+  return !mayRun(s) && !askingNow(s);
 };
 
 /** THE OFF-SCREEN PART at `now`: the loaded conversations heldVerdict calls «off», handed to `census` (lane lg-rewind's
@@ -246,7 +247,7 @@ function letGoBar(session, now, { floorMs = OFF_SCREEN_FLOOR_MS, ringOk = false,
   if (shownNow(s)) return 'shown';
   const since = offSince(s);
   if (since == null || (Number(now) || 0) - since < floorMs) return 'recent';
-  if (s._isStreaming === true || s._turnState === 'running') return 'running';
+  if (mayRun(s) || s._turnState === 'running') return 'running';
   if (askingNow(s)) return 'asking';
   // B-54e3 (主开发 r14394 M2): a QUEUED message — where the ring does not carry the owed queue record through its cut (a rebuild from it
   // could lose the rows of a queue that still holds a message), and only while the process lives (the exit hands the queue back)

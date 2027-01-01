@@ -3225,7 +3225,7 @@ function processLine(line) {
     if (!/^<local-command-/.test(uText.trim())) { meta.streaming = true; scheduleMeta(); }
   }
   if (msg.type === 'result' || (msg.type === 'system' && msg.subtype === 'compact_boundary')) {
-    meta.streaming = false;
+    if (msg.type === 'result' || !(stateProven && (cliState === 'running' || cliState === 'requires_action'))) meta.streaming = false;   // (a compaction in the middle of a turn ends none: its program says that it runs on)
     for (const [id, t] of Object.entries(meta.tasks)) {
       if (t.type === 'command') delete meta.tasks[id];
     }

@@ -184,7 +184,7 @@ console.log('\n§7 WIRING PINS (code only, comments stripped)');
   ok('the pool alternative never counts a pay-per-use (usage credits) member, nor a member billing paid overage (B-87fd (1), 主开发 r4903)', verdictOf(/return !!\(d && d\.to && !d\.toCredits && !d\.toPaying\);/.test(eng)));
   ok('the pool DEFAULT keeps the proactive warm hold but computes NO inTurn (the soft hold is dropped, §8 ③)',
     gateOf(/const w = warmCache\(\{ \.\.\.cacheFactsOf\(s, now\), nowMs: now \}\);\s*\n\s*if \(!w\.warm\) continue;/.test(eng)) // lane cache-warmth-tiles: the facts' ONE producer
-    && !/inTurn: conversationInTurn\(\{ isStreaming: s\._isStreaming, turnState: s\._turnState \}\)/.test(eng)
+    && !/inTurn: inTurnOf\(s\)/.test(eng)
     && !/':default:soft'/.test(eng) && verdictOf(/':default'\); return; \}/.test(eng)));
   for (const f of ['src/message-manager.js', 'src/codex-message-manager.js']) {
     const m = strip(f);

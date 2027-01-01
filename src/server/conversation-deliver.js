@@ -27,7 +27,7 @@ const { vibespaceNoticeText, withoutNoticeHead } = require('../notification-send
 // a pending fork carries its PARENT's id, and the raw lookups below (rung 1.5, the charged identity; the since-removed
 // channel-socket rung 0 was the third) handed the parent's frame to the fork's wrapper and the parent's turn to the fork's credential slot
 const { addressableId } = require('../claude-lock-capture.js');
-const { endFacts } = require('./turn-facts.js');   // PURE (row B-5418): what is known of a turn as its end is heard
+const TF = require('./turn-facts.js'), { endFacts } = TF;   // PURE (row B-5418): does a turn run there, or may one; what is known of a turn as its end is heard
 const { jumpHead, jumpLostText } = require('../jump-kill.js');   // B-60a0 U3: the agent's line a chat wrapper writes before a jump's words — the sent record names both spellings
 const queuedWakes = require('./queued-wakes.js');
 const { linkDownWord, isStarting, modeOnItsWay, modeSettles } = require('./input-road.js');   // r18753: a jump to a machine whose link is down is refused by name
@@ -1601,11 +1601,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function busyOf(cid) {
     const s = localSessionFor(cid);
     if (!s) return null;
-    // a chat session's "busy" is evidence (a record set the flag); "idle" is said only once the harness has spoken its own
-    // turn state this process (`_turnStateSeen`) — a RESTORED session wires `_isStreaming = false` before any record, and
-    // that default read as "target mid-turn: no" (verify r1 N3, reproduced); unknown is said as unknown. …or its wrapper has:
-    // at a turn's begin and end, and in its own file as the hub began (`_turnTold`, src/turn-state.js sideTurn; 主开发 r19887)
-    if (s.mode === 'chat') return s._isStreaming === true ? true : (s._turnStateSeen === true || s._turnTold === true ? false : null);
+    // a chat session's "busy" is evidence (a record set the flag). "idle" is the default of the flag, and a RESTORED session wires it before any
+    // record: that read as "target mid-turn: no" (verify r1 N3, reproduced). Where nobody has said it since, it is said as unknown (src/server/turn-facts.js
+    // unread); a chat that this hub started itself and that nobody has written to runs nothing
+    if (s.mode === 'chat') return s._isStreaming === true ? true : (TF.unread(s) ? null : false);
     const at = Number(s._lastPtyDataAt) || 0;
     return at && clock.now() - at < RETRY_TERMINAL_BUSY_MS ? true : null;
   }
@@ -2283,7 +2282,6 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const its = activeSessions ? activeSessions.get(String(mark.sessionId)) : null, on = addressableId(its), s = on && on !== String(cid) ? its : localSessionFor(cid);
     if (!s) return null;
     if (activeSessions && its !== s) return 'another session runs it';
-    const TF = require('./turn-facts.js');   // the ONE turn fact (a terminal-mode session publishes none: unknown, never «a turn runs»)
     return TF.turnKnown(s) && TF.turnOf(s) !== 'idle' ? 'a turn runs on it' : null;
   }
   /** r10846 L1 — THE MARK (r10937 F1: one mark, one meaning): the wake's OWN reopen of `r.sessionId`, on the entry — written at the
@@ -4137,9 +4135,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         const steersIntoRunningTurn = steerLane;
         // no free lane right now ⇒ noWake refuses here rather than opening a
         // turn (the frame is not written; the hold goes back in `finally`)
-        if (noWake && !steersIntoRunningTurn) return { ok: false, lane: 'rpc-queue', reason: rpc.s._isStreaming ? 'this message would not join the running turn — a delivery now would open a billed turn after it' : 'no turn is running to join — a delivery now would open a billed turn', refused: 'no-wake' };
+        if (noWake && !steersIntoRunningTurn) return { ok: false, lane: 'rpc-queue', reason: rpc.s._isStreaming ? 'this message would not join the running turn — a delivery now would open a billed turn after it' : TF.unread(rpc.s) ? 'whether a turn runs there cannot be told right now — a delivery now may open a billed turn' : 'no turn is running to join — a delivery now would open a billed turn', refused: 'no-wake' };
         // a bound on a money record refuses at the send, by name (round 2) — before any frame, the hold given back in `finally`
-        const queuedFull = !steersIntoRunningTurn && rpc.s._isStreaming === true ? queued.full(cid) : null;
+        const queuedFull = !steersIntoRunningTurn && TF.mayRun(rpc.s) ? queued.full(cid) : null;
         if (queuedFull) return { ok: false, lane: 'rpc-queue', kind, refused: 'queued-full', reason: queuedFull };
         // r13239 (3): THE TRY HOLDS THE WRITE ALONE — what follows a WRITTEN frame can never hand the message on again (a throw in its
         // bookkeeping fell through to the door's refusal, or on the plain road to the next rung: one message, two deliveries)
@@ -4160,8 +4158,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
           // says the frame opened a turn after all, and released when it confirms
           // the steer — so the money is NOT settled here, it is handed on
           if (steersIntoRunningTurn) { machineTurn(); money.settled = true; afterWrite('settle note', () => noteFrameWritten(cid, charged, null, { text, digest: queued.digestOf(text), kind, fromName: opts.fromName || null, since: Number.isFinite(rpc.s._turnOpenedAt) ? rpc.s._turnOpenedAt : null, peerName: rpc.s.name || null, holder: rpc.wc && rpc.wc.pid ? String(rpc.wc.pid) : null, home: homeOf(rpc.s), waitKey: `${rpc.s.backend || 'claude'}:${cid}`, parts: opts.parts || null, idsAtWrite: queued.idsNow(cid) }, text)); }
-          else if (rpc.s._isStreaming === true) {
-            // IN A TURN (lane queued-is-not-woke, law 1): the wrapper QUEUES this frame behind the running turn — said as
+          else if (TF.mayRun(rpc.s)) {
+            // IN A TURN, or nobody can tell (lane queued-is-not-woke, law 1): the wrapper QUEUES this frame behind the running turn — said as
             // waiting, the group's mark held, the charge OWED until a turn carries it (or released when it is handed back)
             machineTurn(); lastPostAt.set(cid, clock.now()); money.settled = true;
             const since = Number.isFinite(rpc.s._turnOpenedAt) ? rpc.s._turnOpenedAt : null;   // the turn it waits behind (acp-events / codex-events stamp it)

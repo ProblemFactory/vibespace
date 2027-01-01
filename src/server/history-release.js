@@ -27,6 +27,7 @@
  *    setBudget / setFloor / setNow for the legs.
  */
 const SHOWN = require('../shown-clock.js');
+const TF = require('./turn-facts.js');   // PURE: does a turn run there, or may one (not known is not at rest)
 const HW = require('../history-weight.js');
 const HC = require('../history-census.js');
 const { costBegins, costSince } = require('../cost-segments.js');
@@ -235,9 +236,9 @@ function turnOf(mm) {
   const v = mm && (typeof mm._turnRunning === 'boolean' ? mm._turnRunning : mm._turnLive);   // codex's word, else claude's and the ACP agents'
   return typeof v === 'boolean' ? v : null;
 }
-const runWord = (s) => s._isStreaming === true || s._turnState === 'running';   // letGoBar's own «running»
+const runWord = (s) => TF.mayRun(s) || s._turnState === 'running';   // letGoBar's own «running»
 /** letGoBar with the running word set aside: may the release let it go but for that word? */
-const barStill = (s) => SHOWN.letGoBar(Object.create(s, { _isStreaming: { value: false }, _turnState: { value: 'idle' } }), now(), { floorMs, ringOk: ringOk(s), readable: readable(s), weight: weightOf(s), ringKeepsQueue: queueKept(s), cardsOnlyHere: onlyHere(s) });
+const barStill = (s) => SHOWN.letGoBar(Object.create(s, { _isStreaming: { value: false }, _turnUnread: { value: false }, _turnState: { value: 'idle' } }), now(), { floorMs, ringOk: ringOk(s), readable: readable(s), weight: weightOf(s), ringKeepsQueue: queueKept(s), cardsOnlyHere: onlyHere(s) });
 /** what holds a conversation now → one word of HC.HOLDS, the first that is true */
 function holdOf(s, live) {
   if (SHOWN.shownNow(s)) return 'shown';

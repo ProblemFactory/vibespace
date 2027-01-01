@@ -55,7 +55,7 @@ const FIELDS = {
     _valuesNotKnown _browserEnv _browserVariant _toolPick _browserKey _browserProfileId _browserPinOrigin _browserPinOwed _browserHelpers _browserProfileActive _browserCap
   `),
   turn: words(`
-    _isStreaming _turnState _turnStateSeen _turnTold _lastSendLocal _inProgressTools _turnLastError _turnPersonStop _turnJumpStop _turnOpenedAt _turnOpenLate _turnOpenSaidAt _promptStopReason _turnBy
+    _isStreaming _turnState _turnStateSeen _turnTold _turnUnread _lastSendLocal _inProgressTools _turnLastError _turnPersonStop _turnJumpStop _turnOpenedAt _turnOpenLate _turnOpenSaidAt _promptStopReason _turnBy
     _turnByBackground _turnOpenerFaults _turnOpen _turnLive _turnStartedAt _groupHandover _arFiring _carry _pendingTaskCreates
   `),
   conversation: words(`

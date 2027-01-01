@@ -25,6 +25,7 @@ const { get: harnessOf, spawnOf, list: harnessList } = require('./harnesses'); /
 const { capsOf } = require('./backend-caps');
 const ConversationOps = require('./server/conversation-ops.js'); // design q-046: the conversations' server-side ops (the ws case and the automation door share them)      // inputModes.queueVerbs / review / renameWriteback gates (never a backend-id branch)
 const { activityCode, noteTurnFlight, reconciledSay, reconcileAttachStreaming } = require('./turn-state'); // §2.5: ONE attach-time streaming decision, shared with the live consumer
+const TF = require('./server/turn-facts.js');   // PURE: does a turn run there, or may one (not known is not at rest)
 const { pidsMatchingCmdline, procCmdline, shortNameOf } = require('./cli-identity'); // THE process reader: the kill path's `pgrep -f` without the fork, of the dtach processes alone (B-6bb9); a pid's own argv (B-318f: the scan takes only a dtach of the socket)
 const PI = require('./proc-identity'); // the ssh kill compares the meta's recorded birth (vs_same_proc, B-5ee1)
 const { shrinkVerdict, windowIds, layerGate } = require('./lib/desktop-record.js'); // PURE (userW inc-mun7qjmw-iksh): the layout-sync shrink belt + the layer gate (design q-039 P1)
@@ -2593,7 +2594,7 @@ function registerWsHandler(wss, ctx) {
               // r6050 (c) (lane hub-loop-stalls, 主开发 r6052 — a person's attach reads nothing of the data folder on the loop): the
               // streaming backstop's sidecar (its `streaming` flag and its age) read OFF the loop HERE, bounded, never between the join
               // and the verdict; the reconcile below takes it from hand
-              if (s0._isStreaming && !s0.host) sidecarFacts = await require('./server/wrapper-files.js').readSidecarFacts(BUFFERS_DIR, data.sessionId, path.join(SOCKETS_DIR, data.sessionId.replace(/^sess-/, 'cw-')));
+              if (TF.mayRun(s0) && !s0.host) sidecarFacts = await require('./server/wrapper-files.js').readSidecarFacts(BUFFERS_DIR, data.sessionId, path.join(SOCKETS_DIR, data.sessionId.replace(/^sess-/, 'cw-')));
               const left = activeSessions.get(data.sessionId) !== s0 || ws.readyState === 2 || ws.readyState === 3;   // replaced / ended, or the socket closing
               if (left && s0.clients.get(ws)?.pending) s0.clients.delete(ws);
               if (ws.readyState === 2 || ws.readyState === 3) break;   // closing / closed during the waits: nothing to attach to
@@ -2822,6 +2823,7 @@ function registerWsHandler(wss, ctx) {
                 // r6050 (c): the sidecar's facts were read OFF the loop in the pending window above (wrapper-files readSidecarFacts);
                 // nothing of the data folder is read here. Unread, late, or another session's window: it heals nothing, as an
                 // unreadable sidecar never did
+                if (sidecarFacts && session === waitedFor) TF.told(session, sidecarFacts.streaming);   // nobody had said whether its turn runs: its wrapper's file does
                 if (session._isStreaming && !session.host && session === waitedFor && sidecarFacts) {
                   sidecar = { streaming: sidecarFacts.streaming, ageMs: Date.now() - sidecarFacts.mtimeMs };
                 }

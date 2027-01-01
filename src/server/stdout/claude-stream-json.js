@@ -1445,7 +1445,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             // degradation is the default path, not an error path.
             const authoritative = session._turnStateSeen === true;
             if (msg.type === 'result' || (msg.type === 'system' && msg.subtype === 'compact_boundary')) {
-              if (!authoritative) session._isStreaming = false;
+              if (!authoritative) { session._isStreaming = false; session._turnTold = true; }
               noteTurnFlight(session, Date.now()); // the turn's in-flight instant follows the flags (lane cache-warmth-tiles r3)
               session._fallbackStopFired = false; // one auto-stop per turn (claude.disableModelFallback belt)
               retireCompaction(session, id); // says so if one was in flight (§2.11) — and it is the ONLY writer of the cleared kind
@@ -1526,7 +1526,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
               // — never under a lock (the lock holds), never for an echo that names another model
               if (session._typedModel && !recordIsLate?.(session, msg)) { try { const ST = require('../../stated-picks.js'), typed = session._typedModel; if (ST.echoNames(typed, parseSetModelEcho(uText, { envelope: 'required' }))) { session._typedModel = null; if (!session._modelLocked) require('../conversation-ops.js').handPick(session, { model: typed.word }); } } catch { } }
               if (sendsRequest(msg)) {
-                if (!authoritative) session._isStreaming = true;
+                if (!authoritative) { session._isStreaming = true; session._turnTold = true; }
                 (recordIsLate?.(session, msg) ? noteTurnFlight : noteRequestSent)(session, Date.now()); // the prompt's echo or a TOOL RESULT: a request goes out NOW — a backlog's record proves nothing about now (lane cache-warmth-tiles r4 — the device feed's twin)
                 newLabel = 'thinking...';
               }

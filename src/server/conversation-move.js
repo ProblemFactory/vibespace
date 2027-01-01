@@ -23,6 +23,8 @@
 // walk says what stands, so a FINISH refusal no press clears says so (D1, FINISH_WORDS).
 const fs = require('fs');
 const path = require('path');
+const { sideTurn } = require('../turn-state.js');
+const TF = require('./turn-facts.js');   // PURE: does a turn run there, or may one (not known is not at rest)
 
 const CHILD = path.join(__dirname, '..', '..', 'data', 'bin', 'agy-handover.js');
 const CHILD_MS = 30000;             // the child's bound (its gate waits ≤ 8 s; a large rename is one call)
@@ -296,7 +298,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
   const sameIds = (a, b) => !!a && !!b && ['wrapper', 'cli'].every((k) => a[k] && b[k] && a[k].pid === b[k].pid && a[k].start === b[k].start && a[k].boot === b[k].boot);
   /** r11718 L1: THE «NO TURN» READING — the hub's (its turn mark, a continue of its own in flight) and the side file's (a turn open, a
    *  prompt queued, a sub-agent not done) → the refusal's code | null */
-  const turnOf = (S, side) => (S._isStreaming === true || S._arFiring === true || side.streaming === true || !!side.activePromptId
+  const turnOf = (S, side) => (S._isStreaming === true || S._arFiring === true || side.streaming === true || (sideTurn(side) ?? TF.mayRun(S)) === true   // (its file says it by either word: ../turn-state.js)
     || (Array.isArray(side.queue) && side.queue.length > 0) || side.subsOpen !== 0) ? 'answering' : null;
   async function child(mode, a) {
     let r = null;

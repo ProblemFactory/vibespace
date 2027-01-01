@@ -38,6 +38,7 @@
 // `capsOf(backend).autoResume` is DERIVED from those two (src/backend-caps.js
 // deriveAutoResume, written by the registry at load), and every surface that
 // OFFERS or ACTS on auto-resume reads that row — never a backend id.
+const { mayRun } = require('./turn-facts.js');   // PURE: does a turn run there, or may one (not known is not at rest)
 const fs = require('fs');
 const { GENERIC_LEGACY_KEYS } = require('../harness-settings'); // PURE: the legacy spelling of the generic auto-resume default
 const path = require('path');
@@ -963,7 +964,7 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
    *  `member`: a verb to continue it, not a view, not running, no continue in flight, no breaker hold on that slot (READ ONLY), and not on hold in its team: the try goes to the next one in the line, for the press of a mark ends no hold */
   function canTry(id, member = null, now = Date.now()) {
     const s = activeSessions.get(String(id));
-    return !!s && !s.isTmuxView && !!verbFor(s) && !s._isStreaming && !s._arFiring && !fireHoldOf(String(id), member ? String(member) : null, now) && !onHold(String(id));
+    return !!s && !s.isTmuxView && !!verbFor(s) && !mayRun(s) && !s._arFiring && !fireHoldOf(String(id), member ? String(member) : null, now) && !onHold(String(id));
   }
   /** …and WHY: a continue onto this slot was just rejected ('quarantined'), or one is on its way ('pending'). */
   function fireHoldOf(id, key, now) {
@@ -984,7 +985,7 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
       // try's marked parts laid on (the engine's own reader for that call); every other row reads the pool's verdict as before
       const own = markTry && String(markTry.sid) === String(id) && typeof markTry.verdict === 'function' ? markTry.verdict : null;
       try { verdict = own ? own() : wallVerdict ? wallVerdict(id, s) : null; } catch { verdict = null; }
-      rows.push({ id, name: s.name || null, stoppedBy: s._stoppedBy, live: true, streaming: !!s._isStreaming, canResume: !!verbFor(s) && !verbFor(s).only, quarantined: quarantinedUntil(id, ident ? ident.key : null, now), verdict, identity: ident });
+      rows.push({ id, name: s.name || null, stoppedBy: s._stoppedBy, live: true, streaming: mayRun(s), canResume: !!verbFor(s) && !verbFor(s).only, quarantined: quarantinedUntil(id, ident ? ident.key : null, now), verdict, identity: ident });
     }
     return rows;
   }
@@ -1155,7 +1156,7 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
         if (busy) { giveBack(); rec.failed.push({ id: e.id, name: e.name, why: 'storage-busy' }); if (e.id === tryId) tryEnded('storage-busy'); continue; }   // F1: answered at once, said by its row
         const session = activeSessions.get(e.id);
         if (!session) { skip('gone'); continue; }
-        if (session._isStreaming || session._arFiring) { skip('running'); continue; }   // working, or its own continue is in flight
+        if (mayRun(session) || session._arFiring) { skip('running'); continue; }   // working, or its own continue is in flight
         // STILL THE STOP THE PLAN SAW (U2 cure): a session that ran since (the person typed into it, the pool's own fire
         // continued it) is not continued a second time — its new turn may be the person's own instruction
         const stillSame = () => { const sb = normalizeStoppedBy(session._stoppedBy); return !!sb && sb.at === e.at; };
@@ -1202,7 +1203,7 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
           continue;
         }
         renew();
-        if (session._isStreaming) { skip('running'); continue; }
+        if (mayRun(session)) { skip('running'); continue; }
         if (!stillSame()) { skip('resumed'); continue; }   // the gate's own pool switch may have continued it (fireNow on an armed session)
         const verb = verbFor(session);
         if (!verb) { skip('no-verb'); continue; }
@@ -1276,14 +1277,14 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
         // back), a Stop of this bulk, a turn of its own, the account the batch authorized moved
         if (putBack && (putBack.gone() || activeSessions.get(e.id) !== session)) { await putBackNow(); skip('gone'); if (e.id === tryId) tryEnded('not-delivered'); continue; }
         if (putBack && rec.stopAsked) { await putBackNow(); skip('stopped'); if (e.id === tryId) tryEnded('not-delivered'); continue; }
-        if (putBack && (session._isStreaming || !stillSame())) { await putBackNow(); skip('running'); if (e.id === tryId) tryEnded('not-delivered'); continue; }
+        if (putBack && (mayRun(session) || !stillSame())) { await putBackNow(); skip('running'); if (e.id === tryId) tryEnded('not-delivered'); continue; }
         if (putBack) { const i3 = identityFor(e.id, session) || ident2; if ((i3 ? i3.key : null) !== (ident2 ? ident2.key : null)) { await putBackNow(); skip('moved'); if (e.id === tryId) tryEnded('not-delivered'); continue; } }
         // 主开发 r8829 (6): the mark's try is SENT from here — unless it ended meanwhile (an undo): then nothing is handed
         if (e.id === tryId && typeof markTry.sending === 'function') {
           let go = false; try { go = (await markTry.sending()) === true; } catch { go = false; }   // r8830 A: the sending is ON DISK before the continue leaves
           if (!go) { await putBackNow(); tryTold = true; skip('withdrawn'); continue; }   // the try ended (an undo, the disk): it said so itself
           if (rec.stopAsked) { await putBackNow(); skip('stopped'); continue; }   // 主开发 r8836 D: a Stop (or auto-continue off for all) in the wait — nothing handed, its parts fresh
-          if (session._isStreaming || !stillSame()) { await putBackNow(); skip('running'); continue; }   // read again after the sending's wait: busy now — nothing handed (its parts fresh again)
+          if (mayRun(session) || !stillSame()) { await putBackNow(); skip('running'); continue; }   // read again after the sending's wait: busy now — nothing handed (its parts fresh again)
         }
         try { ok = deliverContinue(session, verb, prompt, (s2, text) => sentNoted(s2, text, sendToSession(e.id, s2, text, { ...carried, byPress: isPress(pressed) }))); }   // B-3d90: the batch's continue has its own record too; B-fcd6 (r5988 (e)): the send carries the WORD that a person's press asked it — never the press
         catch (err) { log(`[auto-resume] ${e.id}: the '${verb.form}' resume verb threw in the bulk resume: ${err.message}`); ok = false; }
@@ -1866,7 +1867,7 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
       const over = !session ? 'the conversation ended' : armed.get(id) !== f.a || f.a.fired ? 'its wait is over, or another one' : otherStop(id, f.stopAt) ? 'it stopped anew since' : !mayGoOn(id, session) ? 'it is switched off' : due.has(id) ? 'the time of its wait has come' : null;
       if (over) { owedNow.delete(id); log(`[auto-resume] ${id}: the continue that is owed since ${f.after ? 'it could not be delivered' : 'its record did not land'} is not asked again (${over})`); continue; }
       if (f.after > now) continue;
-      if (unwritten || session._isStreaming || session._arFiring || session._moveHold || owedToLanding(id)) continue;
+      if (unwritten || mayRun(session) || session._arFiring || session._moveHold || owedToLanding(id)) continue;
       owedNow.delete(id);
       try { askAgain(id, session, f); } catch (e) { log(`[auto-resume] ${id}: the continue asked again threw (${(e && e.code) || 'failed'})`); }
     }
@@ -1885,7 +1886,7 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
     for (const [id, f] of held) {
       const session = activeSessions.get(id), a = armed.get(id);
       if (!session && a && a === f.a) endsUnsent(id, f);
-      if (!session || !a || a !== f.a || a.fired || !mayGoOn(id, session) || session._isStreaming) continue;
+      if (!session || !a || a !== f.a || a.fired || !mayGoOn(id, session) || mayRun(session)) continue;
       if (otherStop(id, f.stopAt)) { log(`[auto-resume] ${id}: the continue that was held (${f.lift}) is not asked (it stopped anew since)`); continue; }
       if (session._arFiring && !f.behind) { const next = { ...f, behind: true }; ledgerWaits.set(id, next); setImmediate(() => { if (ledgerWaits.get(id) === next) askHeld([[id, next]]); }); continue; }   // the ask that was refused is still being put away in this turn of the loop: behind it, once
       try { askAgain(id, session, f); } catch (e) { log(`[auto-resume] ${id}: the continue asked at the lift of its hold threw: ${(e && (e.code || e.name)) || 'error'}`); }
@@ -2011,7 +2012,7 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
     const deliver = () => {
       const a2 = armed.get(id);
       // re-armed/disarmed while gating, or it started working while we gated: said (row B-e6fc: a conversation that was moved stood there for a minute, and the journal held no word of it)
-      const other = !a2 || a2.fired ? 'its wait is over' : a2.resetsAt !== a.resetsAt ? `it waits anew, for ${new Date(a2.resetsAt).toISOString()}` : session._isStreaming ? 'it runs a turn of its own' : otherStop(id, stopAt) ? 'it stopped anew since it was asked' : null;
+      const other = !a2 || a2.fired ? 'its wait is over' : a2.resetsAt !== a.resetsAt ? `it waits anew, for ${new Date(a2.resetsAt).toISOString()}` : mayRun(session) ? 'it runs a turn of its own' : otherStop(id, stopAt) ? 'it stopped anew since it was asked' : null;
       if (other) { log(`[auto-resume] ${id}: its continue was not sent (${other})`); return declined(); }
       // THE IDENTITY IS RE-RESOLVED HERE, after the gate (round 2). The gate
       // is `beforeAutoResumeFire`, which runs maybePoolAutoSwitch and can
@@ -2102,7 +2103,7 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
             try { const W = writer(); if (typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null) return 'stopping'; } catch { }
             if (putBack.gone() || activeSessions.get(id) !== session) return 'gone';
             if (armed.has(id)) return 're-armed';
-            if (session._isStreaming || outlived(session, a2)) return 'its-own-turn';
+            if (mayRun(session) || outlived(session, a2)) return 'its-own-turn';
             if (putBack.ended() || otherStop(id, stopAt)) return mayGoOn(id, session, a2) ? 'its-own-turn' : 'switched-off';   // row B-e6fc: a turn ran while its record was out, and stopped at the limit too; or a person switched it off
             if (session._moveHold) return 'being-moved';   // round 425: its doors are held while it moves to another account (src/server/conversation-move.js)
             if (inMemoryOnly(a2) && session._turnPersonStop === true) return 'person-stop';   // round 425: a person's Stop while a landed move's own continue was on its way
@@ -2340,7 +2341,7 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
       // breaker (worked:false) — nothing was produced, and a toggle off/on
       // must not hand the loop a fresh budget any more than a deploy may
       if (!mayGoOn(id, session)) { noteRecovered(id, 'disabled', { worked: false }); continue; }
-      if (session._isStreaming) { continue; }                        // it is already working — try next tick
+      if (mayRun(session)) { continue; }                        // it is already working — try next tick
       if (owedToLanding(id)) continue; ledgerWaits.delete(id);   // B-574d: owed to the spend ledger's landing, never asked by the clock
       if (attemptFire(id, session, a, 'timed', null, null, null, { tick: tickCtx })) fired++;
     }
@@ -2362,7 +2363,7 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
       const a = armed.get(id);
       if (!a || a.fired) return false;
       const session = activeSessions.get(id);
-      if (!session || !mayGoOn(id, session, a) || session._isStreaming) return false;
+      if (!session || !mayGoOn(id, session, a) || mayRun(session)) return false;
       return attemptFire(id, session, a, 'now', why, cause, via ? { via, wall, member } : null, { requeue, ...(whyJournal ? { whyJournal: String(whyJournal).slice(0, 300) } : {}) });   // `member` (B-9a24 U2): the account an offered reading is a reading of
     } catch (e) { log('[auto-resume] fireNow failed: ' + e.message); return false; }
   }
@@ -2379,7 +2380,7 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
       const a = armed.get(id);
       if (!a || a.fired) return { sent: false, why: 'not-armed' };
       const session = activeSessions.get(id);
-      if (!session || !enabledFor(session) || session._isStreaming) return { sent: false, why: 'not-idle' };
+      if (!session || !enabledFor(session) || mayRun(session)) return { sent: false, why: 'not-idle' };
       if (session._arFiring) return { sent: false, why: 'in-flight' };
       // the breaker's own reason, asked as attemptFire asks it (r5474: a quarantine or the hourly cap is said as itself)
       const ib = identityFor(id, session), chk = canFire(id, ib ? ib.key : null, 'now', Date.now());
@@ -2424,7 +2425,7 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
       const a = armed.get(id);
       if (!a || a.fired) return false;
       const session = activeSessions.get(id);
-      if (!session || !enabledFor(session) || session._isStreaming) return false;
+      if (!session || !enabledFor(session) || mayRun(session)) return false;
       attemptFire(id, session, a, 'now', why, cause, null, { refused: verdict, ...(whyJournal ? { whyJournal: String(whyJournal).slice(0, 300) } : {}) });
       return false;
     } catch (e) { log('[auto-resume] sayRefusal failed: ' + e.message); return false; }

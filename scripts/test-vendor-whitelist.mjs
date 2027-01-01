@@ -630,7 +630,7 @@ ok(gateOf(/get_usage/.test(adapter)) && !VENDOR.test(adapter), 'claude-code adap
       /const last = lastRunOf\(key\) \|\| 0;/, /const OWED_MARGIN_MS = 1000;/, /const dueAt = floorEnd \+ OWED_MARGIN_MS;/, /doorReads\.unreadOf\(cacheDir, key, \{ nowMs: now\(\) \}\)/, /if \(since < floorMs\) \{ log\(`\[after-turn-read\] \$\{journalWordOf\(key\)\}: its owed read is dropped/, /return Math\.max\(last \+ floorMs, steady < floorMs \? now\(\) \+ \(floorMs - steady\) : -Infinity\);/, /if \(busy\(key\)\) return null;/,
       /turnOf\.set\(session, key\);/, /const key = kept \|\| keyOf\(session\);/, /drop\(key\);\s+\/\/ a newer end REPLACES the owed read, never adds one/, /if \(gone\) \{ log\(/,
       // law A (the look of 2026-11-15 06:16Z): «a turn runs» from the conversations themselves; the door's stop; the paired machine's fence
-      /return l === null \? true : l\.some\(\(s\) => s && s\._isStreaming === true\);/, /door\.stoppedWhy\(key\)/, /if \(session\.host\) return null;/] },
+      /return l === null \? true : l\.some\(\(s\) => TF\.mayRun\(s\)\);/, /door\.stoppedWhy\(key\)/, /if \(session\.host\) return null;/] },
   };
   const srcFiles = srcListedNoPublic;   // the scope listed once a run (r1563)
   const strip = (t) => t.replace(/^\s*(\/\/|\*).*$/gm, '');

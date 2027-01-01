@@ -36,7 +36,7 @@ function create({ activeSessions, getDeliver = () => null, getGroups = () => nul
   let timer = null, sweeping = false;
   const say = (line) => { try { (log.log || log.info || (() => { })).call(log, line); } catch { } };
   const cidOf = (s) => (s && (s.claudeSessionId || s.backendSessionId)) || null;
-  const inTurn = (s) => { const t = turnOf(s); return t === 'running' || t === 'waiting'; };
+  const inTurn = (s) => { const t = turnOf(s); return t === 'running' || t === 'waiting' || t === 'unknown'; };
   const openedSaid = (s) => (Number(s && s._turnOpenSaidAt) > 0 ? Number(s._turnOpenSaidAt) : null);   // the record's own opening (law D); claude has none
   // a conversation's NAME is a peer's text: ONE clipped line, the same for the owner's item and the sender's entry (15:30Z item 6)
   const nameOf = (s, id) => agentText(String((s && s.name) || id), { max: 80, kind: 'line' });

@@ -7,6 +7,7 @@
 //   ⑤ a long stretch is heard in pieces, one a turn of the loop, and what comes live waits behind it
 //   ⑦ what follows from it is done by the gates of ever, and once: a limit met meanwhile is waited for and gone on from one time, however often the hub starts; a question in a conversation that runs without asking is answered, one behind a narrower mode that was picked is not
 //   ⑧ what the hub knew of it at that place stands again: since when its turn runs and who began it, that a person stopped it, when one used it; over a start, a killed hub, and a line that is made again
+//   ⑨ where neither its program nor its wrapper's file says whether its turn runs, that is what is told, and the file is asked again
 //   ⑥ how its last turn ended counts for the conversation, however long ago (the real engine, pool and continue): a limit stops it and marks no account; what an older turn says does not
 // FAST, in process: the real restore, the real bridge wiring, the real readers; the suite's own is the program behind the bridge, which writes each line into its file first. RED CONTROLS: copies with ONE edit.
 import { anchored, scratch } from './scratch.mjs';
@@ -60,7 +61,7 @@ const hub = (dir, w, K = BASE, { connects = true, ends = null, act = new Map(), 
     getDeliver: () => ({ settleRpcDelivery: (cid, a) => note('back', { ok: a.ok }), noteTurnBegan() { }, noteTurnFailed() { } }), getPages: () => null, getPermissionRules: () => null, getBrain: () => null, getSyncStore: () => null });
   setNextBridge(() => { const b = bridge({ prog: w }); w.line = b; if (connects) setImmediate(() => b.connect()); return b; });
   const road = { activeSessions: act, reattachLocalPty: E.reattachLocalPty, ptyQuietSince: E.ptyQuietSince }; REAL.HA.install({ activeSessions: act, log: { log() { }, warn() { } }, broadcast() { }, road }); REAL.PR.install({ road, broadcast() { }, buffersDir: path.join(dir, 'buffers'), heldBack: () => 0, patch: async () => true, adapterOf: (b) => REAL.adapterRegistry.get(b) });
-  const api = K.BR.create({ lookAtGoal, goalLookMs: 5, rootDir: dir, PORT: 0, BUFFERS_DIR: path.join(dir, 'buffers'), META_DIR: path.join(dir, 'meta'), SOCKETS_DIR: path.join(dir, 'sockets'), DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '', activeSessions: act, sessionCounterRef: { value: 0 }, attachToDtach: E.attachToDtach, setupSessionPty: E.setupSessionPty,
+  const api = K.BR.create({ lookAtGoal, goalLookMs: 5, turnAsksMs: [15, 40], rootDir: dir, PORT: 0, BUFFERS_DIR: path.join(dir, 'buffers'), META_DIR: path.join(dir, 'meta'), SOCKETS_DIR: path.join(dir, 'sockets'), DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '', activeSessions: act, sessionCounterRef: { value: 0 }, attachToDtach: E.attachToDtach, setupSessionPty: E.setupSessionPty,
     readSessionMeta: (x) => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'meta', x + '.json'), 'utf8')); } catch { return {}; } }, writeSessionMeta() { }, patchSessionMeta: async () => true, deleteSessionMeta() { }, broadcastToSession() { }, broadcastActiveSessions() { }, refreshWebuiPids() { }, sbNoteServerOp() { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => ({ onSessionEnd() { } }), agentEnv: () => ({}) });
   api.restoreSessions();
   return { E, act, met, turns, keeper, s: on, heard: (what) => met.filter((m) => m.what === what), drawn: (t) => String(on().buffer).split('\n').filter((l) => l.includes(t)).length,
@@ -202,6 +203,12 @@ console.log('⑧ what was known of it');
     ok(J(unsaid(S)) === NONE && J(T.place) === J([...H.OF_TURN, ...H.OF_CHAT]) && Object.values(T.gone).every((w) => w.length > 5), 'every fact on a live conversation that no store keeps says what a start makes of it (scripts/fixtures/over-a-start.json); what is kept with the place is that list', unsaid(S));
     ok(J(unsaid({ ...S, _madeUp: { owner: 'x', persisted: null } }).unsaid) === J(['_madeUp']), 'RED CONTROL: a new fact that says nothing of it is named'); }
   const keptFile = fs.readFileSync(path.join(ROOT, fs.readdirSync(ROOT).filter((d) => fs.existsSync(path.join(ROOT, d, 'heard-marks.json'))).pop(), 'heard-marks.json'), 'utf8'); ok(!/the first words|said to nobody|"text"/.test(keptFile), 'what is kept has no word of a conversation', keptFile.slice(0, 200));
+}
+
+console.log('⑨ where nobody says whether its turn runs');
+{
+  const TF = require(path.join(REPO, 'src/server/turn-facts.js')), dir = folder(), w = wrapperIn(dir), side = path.join(dir, 'buffers', w.id + '.json'), whole = fs.readFileSync(side, 'utf8'); fs.writeFileSync(side, '{"mode":"chat","ba'); const h = hub(dir, w); await until(() => h.s(), 500); const at = TF.turnOf(h.s()); await sleep(25); const still = TF.turnOf(h.s()); fs.writeFileSync(side, J({ ...JSON.parse(whole), activeTurnId: 't1' })); await sleep(60); const then = TF.turnOf(h.s()); h.dies();
+  ok(J([at, still, then]) === J(['unknown', 'unknown', 'running']), 'its wrapper\'s file cannot be read as the hub starts: its turn is told as not known, the file is asked again, and says that one runs', { at, still, then });
 }
 try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
 giveConsoleBack();

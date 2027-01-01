@@ -181,8 +181,8 @@ console.log('LAW 1 — the shared-phase episode, replayed through the real engin
   // EVERY road that ends a turn ends its pins: a stop, and a move of a conversation not in a turn
   const src = read(ENG);
   ok('EVERY ROAD THAT ENDS A TURN ENDS ITS PINS: a stop of a conversation no longer in a turn clears the reading pin, and so does a move of one not in a turn',
-    gateOf(/if \(stop && !conversationInTurn\(\{ isStreaming: session\._isStreaming, turnState: session\._turnState \}\)\) \{ session\._turnReadingSlot = null; session\._turnAsks = null; \}/.test(src))
-      && verdictOf(/if \(!conversationInTurn\(\{ isStreaming: s2\._isStreaming, turnState: s2\._turnState \}\)\) s2\._turnReadingSlot = null;/.test(src)));
+    gateOf(/if \(stop && !inTurnOf\(session\)\) \{ session\._turnReadingSlot = null; session\._turnAsks = null; \}/.test(src))
+      && verdictOf(/if \(!inTurnOf\(s2\)\) s2\._turnReadingSlot = null;/.test(src)));
   ok('…and the request\'s instant is kept by turn-state\'s ONE request-out writer, never cleared by a pause or the turn\'s end', gateOf(/if \(inFlight && Number\(now\) > 0\) session\._lastRequestOutAt = Number\(now\);/.test(read('src/turn-state.js'))) && !/_lastRequestOutAt = null/.test(read('src/turn-state.js')));
 }
 console.log('LAW 2 — a model\'s cap is stated by that model\'s requests');
@@ -435,8 +435,8 @@ console.log('MUTANTS — law 1, each red by name');
 {
   const src = read(ENG);
   const REQ = '  const req = requestSlotFor(session, at);\n';
-  const STOP = '    if (stop && !conversationInTurn({ isStreaming: session._isStreaming, turnState: session._turnState })) { session._turnReadingSlot = null; session._turnAsks = null; }\n';
-  const MOVE = '        if (!conversationInTurn({ isStreaming: s2._isStreaming, turnState: s2._turnState })) s2._turnReadingSlot = null;\n';
+  const STOP = '    if (stop && !inTurnOf(session)) { session._turnReadingSlot = null; session._turnAsks = null; }\n';
+  const MOVE = '        if (!inTurnOf(s2)) s2._turnReadingSlot = null;\n';
   const mut = (edits, tag) => { let t = src; for (const [a, b] of edits) { if (!t.includes(a)) return null; t = t.split(a).join(b); } return require(MUT.write(ENG, t, tag)); };
   // (a) the request stamp alone gone: the reading of the request IN FLIGHT at a move lands on the member the link names NOW
   const ma = mut([[REQ, '  const req = null;\n']], 'no-request');

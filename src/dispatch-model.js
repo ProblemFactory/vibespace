@@ -112,13 +112,14 @@ function replyWords(notify) {
 /** The target's two facts from plain session fields (never the session object itself — PURE).
  *  `live` false ⇒ gone; a non-chat mode ⇒ terminal; a chat with no pty is not live. `userInputAt` = the owner's last
  *  input into the worker (ws keystrokes / chat-input): within USER_QUIET_MS of `now` an idle worker is `user-active`. */
-function targetFacts({ live = false, mode = null, hasPty = false, streaming = false, streamingKind = null, turnState = null, dispatching = false, userInputAt = null, draftEditAt = null, now = null } = {}) {
+function targetFacts({ live = false, mode = null, hasPty = false, streaming = false, unread = false, streamingKind = null, turnState = null, dispatching = false, userInputAt = null, draftEditAt = null, now = null } = {}) {
   if (!live) return { targetKind: 'gone', targetState: 'unknown' };
   if (mode !== 'chat') return { targetKind: 'terminal', targetState: 'unknown' };
   if (!hasPty) return { targetKind: 'gone', targetState: 'unknown' };
   if (streamingKind === 'compacting' || dispatching) return { targetKind: 'chat', targetState: 'compacting' };
   if (streaming) return { targetKind: 'chat', targetState: 'busy' };
   if (turnState === 'running' || turnState === 'requires_action') return { targetKind: 'chat', targetState: 'busy' };
+  if (unread) return { targetKind: 'chat', targetState: 'unknown' };   // nobody says whether its turn runs (src/server/turn-facts.js)
   if (turnState != null && turnState !== 'idle') return { targetKind: 'chat', targetState: 'unknown' };
   // verify r2 ①: a person is "using" the worker if they SENT input OR are COMPOSING a draft within the quiet window —
   // a draft in flight is not a send, so _userInputAt alone misses the owner typing a reply right now.

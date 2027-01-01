@@ -69,6 +69,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const TF = require('./turn-facts.js');   // PURE: does a turn run there, or may one (not known is not at rest)
 const SR = require('../store-read.js');   // r3003 (c), lane hub-loop-stalls: stash-handover.json under the store-read law…
 const HOLD = require('../store-read-hold.js');   // …and its hold (lane bl-jobs's helper): a failed read held, never read as «nothing remembered»
 const { CLEARED_TEXT } = require('../record-clear.js');   // "Clear content…": the sentence a cleared record's copy reads
@@ -322,7 +323,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       if (!sm || (sm.dropped && !(Number(sm.count) > 0))) { armMisses.delete(cid); nothing(); return; }     // drained meanwhile (a prompt, a click); r10645: a drop alone is nothing to hand over
       if (owed && onItsWay(cid)) { waits(); return; }
       if (was && !was.length) { nothing(); log.log?.(`[stash] ${cid}: nothing the gate had held is owed here any more — what came since waits for its next turn, no turn is started for it`); return; }
-      if (deferred && s._isStreaming) { if (owed) waits(); else if (typeof d.armStashHandover === 'function') d.armStashHandover(cid, why); return; }   // a turn runs again: its own end runs this
+      if (deferred && TF.mayRun(s)) { if (owed) waits(); else if (typeof d.armStashHandover === 'function') d.armStashHandover(cid, why); return; }   // a turn runs again: its own end runs this
       if (was && was.every((e) => e.ho)) {   // an answer carries it now: told, it is gone; lost, the chain comes back for it (r15703). A line that came since starts no turn
         nothing();
         const again = comeBack(cid, was);
@@ -633,7 +634,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       if (typeof d.unreachableOf === 'function' && d.unreachableOf(cid)) { next = [WAKE_STEPS_MS.length - 1, null]; return; }
       if (typeof d.peerReachable === 'function' && !d.peerReachable(cid)) { next = [step + 1, null]; return; }   // live, not taking frames yet
       if (parkOwns(cid)) { next = [WAKE_BUSY_STEP, null]; return; }   // its own wake hands them over, however long that takes: nothing is asked of the gate here
-      if (s._isStreaming) { next = [WAKE_BUSY_STEP, null]; return; }
+      if (TF.mayRun(s)) { next = [WAKE_BUSY_STEP, null]; return; }
       const floor = Number(d.RETRY_FLOOR_MS) || 30 * 1000;
       const since = typeof d.sincePost === 'function' ? d.sincePost(cid) : Infinity;
       if (since < floor) { next = [step, Math.min(floor, floor - since)]; return; }   // the ladder's floor: never two posts inside it (a clock stepped back never lengthens the wait)

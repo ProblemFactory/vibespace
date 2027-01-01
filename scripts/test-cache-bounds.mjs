@@ -266,8 +266,8 @@ console.log('§4b B-360d (A) (主开发 r1358): a stated ceiling is enforced whe
   const heldAfter = ['t0', 't1', 't2', 't3', 't4'].map((k) => SS.jsonlHas(k));
   // RED CONTROL: a copy of the enforcer with the release's rule (a client attached holds) keeps the hidden window's tail — C3 changed it
   const meSrc = fs.readFileSync(path.join(REPO, 'src/server/memory-enforce.js'), 'utf8');
-  const RULE = "      if (!(s._isStreaming === true || (on && s.mode === 'chat' ? shownNow(s) : attached))) continue;\n";
-  const MEold = mutantCopies('cachebounds-held', REPO).load('src/server/memory-enforce.js', anchored(meSrc, RULE, "      if (!(s._isStreaming === true || attached)) continue;\n", 'client-attached'), 'client-attached');
+  const RULE = "      if (!(TF.mayRun(s) || (on && s.mode === 'chat' ? shownNow(s) : attached))) continue;\n";
+  const MEold = mutantCopies('cachebounds-held', REPO).load('src/server/memory-enforce.js', anchored(meSrc, RULE, "      if (!(TF.mayRun(s) || attached)) continue;\n", 'client-attached'), 'client-attached');
   // C3's FOLLOW (r8975 (3)): OFF IS THE BASE, WHOLE — with the switch off an attached client holds the tail again (the hidden chat t4);
   // a TERMINAL-mode conversation is never noted shown, so its attached client holds its tail in BOTH states
   const offHeld = ME.heldOf(new Map([['s-hidden', sessions.get('s-hidden')]]), { on: false }).has('t4');

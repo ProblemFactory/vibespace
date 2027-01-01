@@ -306,7 +306,7 @@ for (const Sh of [SH, chainDeaf]) { // …and on the wake's own road, whose chai
   if (Sh === SH) ok(d.ok === true && floor === 1 && r.code === 'unreachable' && wrote === 2 && R.posts.length === 2 && R.kept() === 1, '§4 the wake\'s chain too: a press that may have landed ends it, the notice waits for the next turn', { d, floor, r, wrote, posts: R.posts.length, kept: R.kept() });
   else ok(floor === 1 && wrote === 2 && await until(() => R.posts.length === 3), '§4 RED: a chain that is not told posts the same notice again', { floor, wrote, posts: R.posts.length });
 }
-const armsAnew = M.load('src/server/stash-handover.js', anchored(shText, "if (deferred && s._isStreaming) { if (owed) waits(); else if (typeof d.armStashHandover === 'function')", "if (deferred && s._isStreaming) { if (typeof d.armStashHandover === 'function')", 'at a running turn the plain arm, whatever waits at its end'), 'arms-anew');
+const armsAnew = M.load('src/server/stash-handover.js', anchored(shText, "if (deferred && TF.mayRun(s)) { if (owed) waits(); else if (typeof d.armStashHandover === 'function')", "if (deferred && TF.mayRun(s)) { if (typeof d.armStashHandover === 'function')", 'at a running turn the plain arm, whatever waits at its end'), 'arms-anew');
 for (const [Sh, took] of [[SH, false], [SH, true], [armsAnew, true]]) { // a turn runs when the lift is asked: its end asks again, by the same rule
   const sc = await scene('own-error'), G = guardOf(sc), R = wakeRig(sc, G, { live: true, Sh }); await ARMED(R, sc);
   sc.s._isStreaming = true; await sc.heal(); await G.look(); await R.run(1); const during = R.posts.length;

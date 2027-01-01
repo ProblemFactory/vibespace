@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { sideTurn } = require('./turn-state.js');   // PURE
 const {
   CODEX_SESSIONS_DIR,
   extractCodexThreadMeta,
@@ -1699,7 +1700,7 @@ class CodexSessionMessages {
 
   get isStreaming() {
     const meta = this.wrapperMeta();
-    return !!meta?.streaming;
+    return sideTurn(meta) === true;   // (the turn that its wrapper names, never the `streaming` beside it)
   }
 
   /** B-952b (its smalls, 主开发 03:40Z): the side file read OFF the loop — a route's refetch (Properties, at every broadcast) on a

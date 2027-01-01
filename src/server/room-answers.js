@@ -24,7 +24,7 @@ const OWED = require('../room-owed.js');
 const { lastTurn, lastMarked, typedOn } = require('../private-room.js');
 const { lastOwed } = require('../talk-said.js');
 const { isNews, newsOf } = require('../team-room.js');
-const { endFacts } = require('./turn-facts.js');
+const { endFacts, mayRun } = require('./turn-facts.js');
 const BEGINS = require('./prompt-begins.js');
 const { capsOf } = require('../backend-caps.js');
 const ENDS_MAX = 1000;   // chats whose last end is kept
@@ -37,7 +37,7 @@ function create({ groups, update, append, aloneOf = () => null, speaks = () => n
   /** for the turn that runs now: did the person write in that chat itself? null: nobody knows */
   const typedBy = (cid, input) => { const e = ends.get(cid); return e ? e.carried || input > e.at : input > 0 ? true : null; };
   /** a turn runs there whose beginning this hub did not see: it may be the person's */
-  const unseen = (s) => !!s && s._isStreaming === true && !(endFacts(s).opened > began);
+  const unseen = (s) => mayRun(s) && !(endFacts(s).opened > began);
   /** …`rows`: what waits there · `begins`: the turn that begins now, by the hub's own hand, is asked about */
   const typedIn = (cid, session, rows = [], { begins = false } = {}) => { const t = typedBy(cid, inputOf(session)); return t === true || (!begins && unseen(session)) || (t === null && old(rows)) || goesOnWith(cid, session, now()); };
   /** may the person wait for an answer there, though no end of that chat is known? */

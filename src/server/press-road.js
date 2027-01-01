@@ -24,6 +24,7 @@
  */
 const { sendPress, dropPress, onItsWay, modesOnTheWay, typedBehind, takeBack, ending, unreachable, closedNow, watchStdin, nthAct, switchedSince, isStarting } = require('./input-road.js');
 const { wrapperCaps } = require('./wrapper-files.js');
+const { inTurn } = require('./turn-facts.js');   // PURE: a turn that nobody can tell of may run
 const { byName, narrowerBy } = require('../waits-as-typed.js');
 const MA = require('../mode-asked.js');   // PURE: the picks that no program has answered, on the record
 
@@ -52,7 +53,7 @@ function namesLines(session, sessionId) {
 const inJournal = (why) => (/^[\w -]{1,60}$/.test(String(why)) ? String(why) : 'another reason');
 
 /** The turn the hub sees now: when it opened, and whether one stands (a question inside it counts). */
-const turnMark = (s) => ({ opened: Number(s._turnOpenedAt) || 0, live: s._isStreaming === true || s._turnState === 'running' || s._turnState === 'requires_action' });
+const turnMark = (s) => ({ opened: Number(s._turnOpenedAt) || 0, live: inTurn(s) });
 const sameTurn = (s, was) => { const now = turnMark(s); return now.opened === was.opened && (now.live || !was.live); };
 const onTheWay = new WeakMap();    // session → is the Stop on its way a person's? The product's own that takes its place stays the person's too
 const lastHeard = new WeakMap();   // session → {opened, person}: the turn a Stop was read in. A later press there that is lost takes no mark off it

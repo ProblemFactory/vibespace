@@ -3364,7 +3364,7 @@ console.log('— §18 a soft move of a warm mid-turn conversation waits for its 
 
     // NEGATIVE CONTROL ①: the pre-fix engine (2.369.149 — no inTurn) moves the warm mid-turn conversation at once.
     const mutA = mutate('src/server/usage-pool-engine.js', 'softps', [[
-      ', inTurn: conversationInTurn({ isStreaming: s2._isStreaming, turnState: s2._turnState }) };',
+      ', inTurn: inTurnOf(s2) };',
       ' }; // PRE-FIX (2.369.149): no inTurn — a soft move is never deferred',
     ]]);
     ok('§18 (a) NEGATIVE CONTROL: the patch hit the product source', mutA.hit === true, mutA.why || '');
@@ -3480,7 +3480,7 @@ console.log('— §18 a soft move of a warm mid-turn conversation waits for its 
   // soft move while a warm follower was mid-turn
   const HELD_DEFAULT = [
     '      const w = warmCache({ ...cacheFactsOf(s, now), nowMs: now });\n',
-    '      const w = { ...warmCache({ ...cacheFactsOf(s, now), nowMs: now }), inTurn: conversationInTurn({ isStreaming: s._isStreaming, turnState: s._turnState }) }; // PRE-RULING (2.369.153)\n',
+    '      const w = { ...warmCache({ ...cacheFactsOf(s, now), nowMs: now }), inTurn: inTurnOf(s) }; // PRE-RULING (2.369.153)\n',
   ];
   const HELD_PICK = [ // …and its pick: a mid-turn follower outranked every idle one
     '      if (!defaultWarm || w.ttlSec - w.agoSec > defaultWarm.ttlSec - defaultWarm.agoSec) { defaultWarm = w; defaultWarmSid = sid; }\n',

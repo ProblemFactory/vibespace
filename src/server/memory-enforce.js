@@ -12,6 +12,7 @@
 // list of one begins since (its floor) is told to the kept reading here, beside the ids whose facts stand.
 // Called by src/server/memory-sampler.js's `enforce` hook (server.js hands it in, beside the census's owners).
 const ss = require('../session-store.js');
+const TF = require('./turn-facts.js');   // PURE: does a turn run there, or may one (not known is not at rest)
 const { shownNow } = require('../shown-clock.js');
 const historyRelease = require('./history-release.js');
 const historyTrim = require('./history-trim.js');
@@ -24,7 +25,7 @@ function heldOf(activeSessions, { on = historyRelease.isOn() } = {}) {
     for (const s of activeSessions.values()) {
       if (!s) continue;
       const attached = !!(s.clients && typeof s.clients.size === 'number' && s.clients.size > 0);
-      if (!(s._isStreaming === true || (on && s.mode === 'chat' ? shownNow(s) : attached))) continue;
+      if (!(TF.mayRun(s) || (on && s.mode === 'chat' ? shownNow(s) : attached))) continue;
       for (const id of [s.claudeSessionId, s.backendSessionId]) if (id) out.add(String(id));   // r1374: under the cache's own key whichever id it is
     }
   } catch { /* a map being changed: the next tick */ }

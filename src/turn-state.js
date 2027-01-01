@@ -157,7 +157,7 @@ function restoredTurnState(ring) {
  *  (and a pool move deferred to it) waited for someone to open the window. → {_isStreaming, _turnStateSeen?, _turnState?} */
 function restoredStreaming(ring, sidecarStreaming) {
   const st = turnStateInRing(ring);
-  if (!st) return { _isStreaming: !!sidecarStreaming, ...(sidecarStreaming == null ? {} : { _turnTold: true }) };   // (`_turnTold`: its wrapper said whether its turn runs. Without that «false» is no word of anybody's)
+  if (!st) return { _isStreaming: !!sidecarStreaming, ...(sidecarStreaming == null ? { _turnUnread: true } : { _turnTold: true }) };   // (`_turnTold`: its wrapper said whether its turn runs. Without that «false» is no word of anybody's: src/server/turn-facts.js unread)
   const eff = turnStateEffect(st);
   return { _turnStateSeen: true, _turnState: st, _isStreaming: !!(eff && eff.streaming) };
 }

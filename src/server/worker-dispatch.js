@@ -38,6 +38,7 @@
  */
 const crypto = require('crypto');
 const M = require('../dispatch-model.js');
+const TF = require('./turn-facts.js');   // PURE: does a turn run there, or may one (not known is not at rest)
 const { awaitCompactionEnd } = require('./compaction-watch.js');
 const { addressableId } = require('../claude-lock-capture.js');
 const { capsOf } = require('../backend-caps.js');
@@ -121,7 +122,7 @@ function create({ activeSessions, getGroups = () => null, getSendUserInput = () 
     const entry = ledger ? ledger.get(key) : null;
     const replay = M.replayVerdict(entry, { now: t0 });
     const { wid, s } = liveOf(cid);
-    const facts = M.targetFacts({ live: !!s, mode: s && s.mode, hasPty: !!(s && s.pty), streaming: !!(s && s._isStreaming), streamingKind: s && s._streamingKind, turnState: s && s._turnState, dispatching: inFlight.has(cid), userInputAt: s && s._userInputAt, draftEditAt: s && s._draftEditAt, now: t0 });
+    const facts = M.targetFacts({ live: !!s, mode: s && s.mode, hasPty: !!(s && s.pty), streaming: !!(s && s._isStreaming), unread: TF.unread(s), streamingKind: s && s._streamingKind, turnState: s && s._turnState, dispatching: inFlight.has(cid), userInputAt: s && s._userInputAt, draftEditAt: s && s._draftEditAt, now: t0 });
     const base = {
       callerKind: 'session',
       senderReach: typeof ge.reach === 'function' ? ge.reach(from, cid) : 'none',
@@ -269,7 +270,7 @@ function create({ activeSessions, getGroups = () => null, getSendUserInput = () 
     const wakeWords = (w) => (w && w.ok ? (w.rides ? 'its brief is on its way already, no turn started for it' : w.queued ? 'its brief waits behind the turn that runs' : 'the worker woken for its brief') : w && w.parked ? (w.reason && !w.lift ? `its brief is kept for it (${w.reason}), and wakes it then` : w.retryAt ? 'its brief waits for the wake pace, and wakes it then' : 'its brief waits for the turn before it on its account, and wakes it then') : `not woken (${(w && w.reason) || 'no wake road'}) — the brief rides its next turn`);
     if (pace !== true) return end(`the wake pace said no (${(pace && (pace.rule || pace.reason)) || 'its floor'}) — not compacted; ${Number(pace && pace.retryInMs) > 0 ? wakeWords(await wakeFor({ pace })) : 'its brief rides its next turn (free)'}`);
     paced = !!pacer;
-    const facts = M.targetFacts({ live: true, mode: s.mode, hasPty: !!s.pty, streaming: !!s._isStreaming, streamingKind: s._streamingKind, turnState: s._turnState, dispatching: inFlight.has(o.to), userInputAt: s._userInputAt, draftEditAt: s._draftEditAt, now: now() });   // the dispatch's own facts: a worker a person uses is never compacted
+    const facts = M.targetFacts({ live: true, mode: s.mode, hasPty: !!s.pty, streaming: !!s._isStreaming, unread: TF.unread(s), streamingKind: s._streamingKind, turnState: s._turnState, dispatching: inFlight.has(o.to), userInputAt: s._userInputAt, draftEditAt: s._draftEditAt, now: now() });   // the dispatch's own facts: a worker a person uses is never compacted
     if (facts.targetState !== 'idle') { const w = await wakeFor(); if (w && w.ok && !w.rides) paced = false; return end(`the worker is ${facts.targetState} — not compacted; ${wakeWords(w)}`, { attempted: true }); }
     let v = null;
     try { v = authorizeSpend ? authorizeSpend({ reason: 'peer-compact', session: s, cid: o.to }) : { ok: true }; }

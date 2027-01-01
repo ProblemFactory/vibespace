@@ -1,0 +1,68 @@
+{
+ "about": "WHO ASKS WHETHER A TURN RUNS BY THE BARE FLAG (`_isStreaming`), file by file, and how each takes «nobody says» (src/server/turn-facts.js unread). Everybody who would cut a turn, begin a paid one, move, compact or free a conversation asks `mayRun`, `inTurn` or `turnOf` there and stands in no row. asks: takes «not known» for itself. either: right both ways, with the reason. shows: a word on a page or in a log. writes: no question. A new place says here which it is (scripts/test-turn-askers.mjs)",
+ "files": {
+  "server.js": [
+   ["writes", 1, "a send of ours begins a turn"]
+  ],
+  "src/adapters/claude-code.js": [
+   ["either", 1, "when a Stop was asked: a stamp, whether a turn is seen to run or not"]
+  ],
+  "src/server/conversation-deliver.js": [
+   ["asks", 1, "busyOf: not known is null, and a jump is refused by that"],
+   ["either", 3, "does it join a turn that is SEEN to run: where that is not known it goes as one that may begin a turn, behind the one there may be"]
+  ],
+  "src/server/conversation-move.js": [
+   ["asks", 1, "beside its wrapper's file, and may one run where that does not say"]
+  ],
+  "src/server/groups-engine.js": [
+   ["asks", 1, "not said by its program: counted as a turn that ran"]
+  ],
+  "src/server/history-release.js": [
+   ["writes", 1, "the same conversation as if it were at rest, for the bar"]
+  ],
+  "src/server/incident-wiring.js": [
+   ["shows", 1, "a line for a report"]
+  ],
+  "src/server/session-stdout.js": [
+   ["shows", 1, "was it at work as its program ended: a sentence"],
+   ["writes", 1, "its program ended"]
+  ],
+  "src/server/stash-handover.js": [
+   ["either", 1, "is it billed: where a turn is not seen to run, yes"]
+  ],
+  "src/server/stdout/acp-events.js": [
+   ["writes", 2, "the program's own word"]
+  ],
+  "src/server/stdout/claude-stream-json.js": [
+   ["writes", 4, "the program's own word"],
+   ["shows", 1, "a label"]
+  ],
+  "src/server/stdout/codex-events.js": [
+   ["writes", 2, "the program's own word"],
+   ["shows", 2, "a label"]
+  ],
+  "src/server/turn-facts.js": [
+   ["asks", 3, "the judge itself"],
+   ["writes", 1, "its wrapper's file says it"]
+  ],
+  "src/server/usage-pool-engine.js": [
+   ["shows", 3, "a count, or a sentence"],
+   ["either", 4, "a proof or a cache that goes by a turn that is SEEN to run, and a limit told behind its turn's end"]
+  ],
+  "src/server/user-input.js": [
+   ["writes", 2, "a person's send"],
+   ["either", 2, "does a typed `/model` wait for the turn's end; was a request out"]
+  ],
+  "src/server/worker-dispatch.js": [
+   ["asks", 2, "beside `unread`: nobody is compacted whose turn is not known"]
+  ],
+  "src/turn-state.js": [
+   ["writes", 2, "as a start of the hub reads it"],
+   ["either", 4, "the hour of a request, which follows a word"]
+  ],
+  "src/ws-handler.js": [
+   ["shows", 3, "the page's picture, behind the wrapper's file"],
+   ["writes", 1, "the same"]
+  ]
+ }
+}

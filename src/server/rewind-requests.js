@@ -12,7 +12,7 @@ const { capsOf } = require('../backend-caps.js');
 const { rewindPlanOf, newestGoingOf, REWIND_REFUSALS, REWIND_LIFE_MS } = require('../rewind-door.js');
 const { revealHidden } = require('../hidden-chars.js');              // PURE: a character that is not drawn as what it does
 const { personRow, turnPreviewOf } = require('../assistant-note.js');   // PURE: who wrote a user row, and what of it a person reads
-const { conversationInTurn } = require('../account-pool-auto.js'); // PURE: a turn paused on the person is still a turn
+const TF = require('./turn-facts.js'); // PURE: a turn paused on the person is still a turn, and one that nobody can tell of may run
 const { rewindRoad } = require('../harnesses/index.js');            // the descriptor's road (B-437e entry condition 3)
 const { rewindClosed, rewindWritten } = require('./press-road.js');  // is there a bridge that takes the line now?
 const { nowNamed } = require('./card-lines.js');                     // a press by either name (r17789 (7)): the id the card has now
@@ -22,7 +22,7 @@ function rewindStateOf(session) {
   const s = session || {};
   return {
     live: !!s.pty,
-    turnRunning: conversationInTurn({ isStreaming: s._isStreaming, turnState: s._turnState }),
+    turnRunning: TF.inTurn(s),
     compacting: s._streamingKind === 'compacting',
     queued: Array.isArray(s._normalizer && s._normalizer._queue) ? s._normalizer._queue.length : 0,
   };

@@ -952,7 +952,7 @@ console.log('⑩ RED CONTROLS — patched copies: each law-1 rule removed, its l
 {
   const MUT = mutantCopies('queued-wake', REPO);
   const dsrc = read('src/server/conversation-deliver.js');
-  const BRANCH = '          else if (rpc.s._isStreaming === true) {';
+  const BRANCH = '          else if (TF.mayRun(rpc.s)) {';
   ok('⑩ setup: the in-turn branch is in the ladder once', dsrc.split(BRANCH).length === 2);
   const NoBranch = MUT.load('src/server/conversation-deliver.js', editAnchor(dsrc, BRANCH, '          else if (false) {', "src/server/conversation-deliver.js"), 'no-branch');
   const W = world('antigravity', { mod: NoBranch });

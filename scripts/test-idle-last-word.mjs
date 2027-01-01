@@ -81,8 +81,9 @@ ok(TYPED_ANSWER[0].subtype === 'init' && TYPED_ANSWER[1].message.model === '<syn
 // ═══ ① A: a restored session's flag is the ring's last word ═══
 console.log('— ① A: the restore');
 // the wrapper sidecar's `streaming` by the wrapper's own rule (data/bin/chat-wrapper.js, pinned in ④): true at a user record that
-// is no `<local-command-` echo, false at a result or a compact boundary
-const sidecarOver = (recs) => { let v = false; for (const r of recs) { if (r.type === 'user' && !/^<local-command-/.test(textOf(r).trim())) v = true; if (r.type === 'result' || (r.type === 'system' && r.subtype === 'compact_boundary')) v = false; } return v; };
+// is no `<local-command-` echo, false at a result, and at a compact boundary unless its program says that the turn runs on (a compaction in the middle of one)
+const sidecarOver = (recs) => { let v = false, word = null; for (const r of recs) { if (r.type === 'system' && r.subtype === 'session_state_changed') word = r.state; if (r.type === 'user' && !/^<local-command-/.test(textOf(r).trim())) v = true; if (r.type === 'result' || (r.type === 'system' && r.subtype === 'compact_boundary' && !(word === 'running' || word === 'requires_action'))) v = false; } return v; };
+{ const word = (state) => ({ type: 'system', subtype: 'session_state_changed', state }), said = { type: 'user', message: { role: 'user', content: 'go on' } }, cut = { type: 'system', subtype: 'compact_boundary' }; ok(sidecarOver([word('running'), said, cut]) === true && sidecarOver([said, cut]) === false && sidecarOver([word('running'), said, cut, { type: 'result' }]) === false, 'a compaction in the middle of a turn puts it down for nobody: its program says that it runs on; its result ends it'); }
 const ringOf = (recs) => recs.map((r) => JSON.stringify(r)).join('\n') + '\n';
 const AFTER = [COMMAND, CAVEAT, REPLY, SUMMARY];
 const recsA = [...TURN, ...AFTER], ringA = ringOf(recsA), sidecarA = sidecarOver(recsA);
@@ -241,7 +242,7 @@ ok(/\(sidecar-heal, the harness last said running\)/.test(TS.reconciledSay('s', 
 console.log('— ④ the wiring');
 const writes = csSrc.split('\n').map((l, i) => [i, l.trim()]).filter(([, l]) => /session\._isStreaming\s*=[^=]/.test(l) && !/^\/\//.test(l));
 const shapes = writes.map(([, l]) => l);
-ok(shapes.length === 4 && shapes.filter((l) => l.startsWith('if (!authoritative) session._isStreaming = ')).length === 2 && shapes.includes('session._isStreaming = eff.streaming;')
+ok(shapes.length === 4 && shapes.filter((l) => l.startsWith('if (!authoritative) { session._isStreaming = ')).length === 2 && shapes.includes('session._isStreaming = eff.streaming;')
   && shapes.includes("session._isStreaming = false; noteTurnFlight(session, Date.now()); newLabel = '';"),
   'the parse writes the flag at FOUR places: two derived writes behind `!authoritative`, the state word, the no-turn answer', shapes);
 ok(shapes.filter((l) => /_isStreaming = true/.test(l)).every((l) => l.startsWith('if (!authoritative)')), '…so under authority the ONE raising writer is the state word (no record of an ended turn can raise it)');
@@ -256,7 +257,7 @@ const brSrc = read('src/server/boot-restore.js');
 const brObj = brSrc.slice(brSrc.lastIndexOf('sockName: sockFile,', brSrc.indexOf('...restoredStreaming(')), brSrc.indexOf('_goalTokensUsed: wrapperGoalTokens,'));
 ok(/\.\.\.restoredStreaming\(savedBuffer, wrapperStreaming\),/.test(brObj) && !/_isStreaming:/.test(brObj), 'boot-restore: the restored flag rides the ring\'s spread (restoredStreaming), no `_isStreaming:` key beside it', brObj.length);
 const cw = read('data/bin/chat-wrapper.js');
-ok(/if \(!\/\^<local-command-\/\.test\(uText\.trim\(\)\)\) \{ meta\.streaming = true; scheduleMeta\(\); \}/.test(cw) && /if \(msg\.type === 'result' \|\| \(msg\.type === 'system' && msg\.subtype === 'compact_boundary'\)\) \{\s*meta\.streaming = false;/.test(cw),
+ok(/if \(!\/\^<local-command-\/\.test\(uText\.trim\(\)\)\) \{ meta\.streaming = true; scheduleMeta\(\); \}/.test(cw) && /if \(msg\.type === 'result' \|\| \(msg\.type === 'system' && msg\.subtype === 'compact_boundary'\)\) \{\s*if \(msg\.type === 'result' \|\| !\(stateProven && \(cliState === 'running' \|\| cliState === 'requires_action'\)\)\) meta\.streaming = false;/.test(cw),
   'the sidecar\'s rule ①\'s premise reads: true at a user record that is no local-command echo, false at a result or a compact boundary');
 ok(/const wasInFlight = requestInFlight\([^\n]*\n\s*let held = false;[^\n]*\n\s*try \{ held = writeSessionInput\(session, payloadLine, \{[\s\S]*?\n\s*session\._isStreaming = true;\n\s*session\._lastSendLocal = localCommandText\(text\);/.test(read('src/server/user-input.js')), 'the send ②\'s send step models: user-input raises the flag and stamps whether the text is itself a local command, at every send that WENT (after the write, 主开发 r11325 G1)');
 ok(TS.localCommandText('/cost') && TS.localCommandText(' /model opus ') && TS.localCommandText('/compact') && !TS.localCommandText('Please fix the login page') && !TS.localCommandText('/ not a command') && !TS.localCommandText('a/b') && !TS.localCommandText(null),

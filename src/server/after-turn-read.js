@@ -33,6 +33,7 @@
 // The ONE timer here is the owed read, set in onTurnEnd alone (test-vendor-whitelist 5c: a timer elsewhere, a session start, an idle
 // tick or a restart catch-up that arms it is RED).
 const doorReads = require('../door-reads.js');
+const TF = require('./turn-facts.js');   // PURE: does a turn run there, or may one (not known is not at rest)
 const { journalWordOf } = require('../account-pool-auto.js');   // r12999 (B-ae8c): the journal names an account by its code word, never a key that may hold an address
 
 const FLOOR_MS = 5 * 60 * 1000;   // the owner's 2026-12-01 ruling: at most one after-turn read in five minutes an account
@@ -60,7 +61,7 @@ function createAfterTurnRead({ harnessOf, door, cacheDir, accounts = null, usage
   /** every conversation of the account the hub holds NOW (restored ones too) — null when the hub handed no way to ask */
   const convs = (key) => { if (typeof conversationsOf !== 'function') return null; try { const l = conversationsOf(key); return Array.isArray(l) ? l : [...(l || [])]; } catch { return null; } };
   /** A TURN OF THE ACCOUNT RUNS — from the conversations' own state at this moment; unknown (no list) counts as running */
-  const busy = (key) => { const l = convs(key); return l === null ? true : l.some((s) => s && s._isStreaming === true); };
+  const busy = (key) => { const l = convs(key); return l === null ? true : l.some((s) => TF.mayRun(s)); };
   /** THE ACCOUNT's LAST RUN OF THE DOOR, by ANY caller — the door reads' own record, which every run stamps before its program starts: memory
    *  once read, so a turn's end reads NO file once warm (主开发 r7628 (4)) → ms | null (the record could not be read: «not read» — r7628 (5)).
    *  主开发 r7659 (5): an account with NO record yet (an install coming from a build without the door's record) falls back to its usage

@@ -602,12 +602,12 @@ ck('auth: hostile/empty input is quiet', classifyAuthFailure({}) === false && cl
   const strip = (f) => fs.readFileSync(path.resolve(f), 'utf8').split('\n').map((l) => l.replace(/(^|\s)\/\/.*$/, '')).join('\n');
   const eng = strip('src/server/usage-pool-engine.js');
   ck('WIRING PIN: the per-session site passes inTurn from s2._isStreaming AND s2._turnState',
-    verdictOf(/inTurn: conversationInTurn\(\{ isStreaming: s2\._isStreaming, turnState: s2\._turnState \}\)/.test(eng)));
+    verdictOf(/inTurn: inTurnOf\(s2\)/.test(eng)));
   // 2.369.157 (owner ruling 2026-09-22, design-reset-credits §8 ③): the pool
   // DEFAULT's soft hold is DROPPED — a default follower is legacy — so that site
   // computes NO inTurn; it still passes `warm` (2.369.149's proactive hold stays)
   ck('WIRING PIN: the pool-default site computes NO inTurn (the soft hold is dropped) but still hands `warm: defaultWarm` to the decision',
-    !/inTurn: conversationInTurn\(\{ isStreaming: s\._isStreaming, turnState: s\._turnState \}\)/.test(eng)
+    !/inTurn: inTurnOf\(s\)/.test(eng)
     && gateOf(/const w = warmCache\(\{ \.\.\.cacheFactsOf\(s, now\), nowMs: now \}\);/.test(eng))
     && verdictOf(/creditsIds, payingIds, warm: defaultWarm, explain: true[^;\n]*\}\);/.test(eng))); // (+ the roster thunk, lane pool-silent-members R2; + the paying set, B-87fd (1))
   ck('WIRING PIN: the per-session site journals a warm-soft-defer through noteWarmHold under a :soft key (nothing else is recorded — the stop re-decides from the facts); the default site has none',
@@ -619,7 +619,7 @@ ck('auth: hostile/empty input is quiet', classifyAuthFailure({}) === false && cl
   ck('WIRING PIN: the turn-end boundary is the FIRST STOP (maybePoolAutoSwitch(session, { stop: true }) inside noteTurnEnd)',
     verdictOf(/function noteTurnEnd\(session, rec = null\) \{[\s\S]*?maybePoolAutoSwitch\(session, \{ stop: true \}\);[\s\S]*?\n\}/.test(eng)));
   ck('WIRING PIN: EVERY signalled stop of a conversation no longer in a turn forces past the eval gate, owed or not (verifier LOW-2)',
-    verdictOf(/const force = forced \|\| \(stop\n\s*&& !conversationInTurn\(\{ isStreaming: session\._isStreaming, turnState: session\._turnState \}\)\);/.test(eng))); // (+ the pre-fire gate's forced re-decision, pool-silent-members acceptance r2)
+    verdictOf(/const force = forced \|\| \(stop\n\s*&& !inTurnOf\(session\)\);/.test(eng))); // (+ the pre-fire gate's forced re-decision, pool-silent-members acceptance r2)
   ck('WIRING PIN: the authoritative idle record re-decides every pooled conversation\'s stop (noteTurnStopped is not gated on an owed move — LOW-2)',
     verdictOf(/function noteTurnStopped\(session\) \{\n\s*try \{\n\s*(?:if \(session\) noteTurnOver\(session\);[^\n]*\n\s*)?if \(!session \|\| !session\._accountId\) return;\n\s*maybePoolAutoSwitch\(session, \{ stop: true \}\);/.test(eng)));   // (+ the turn's end counted first: B-4b27)
   ck('WIRING PIN: a per-session re-point clears that conversation\'s two hold/defer throttle keys (a new deferral episode speaks — LOW-3)',
