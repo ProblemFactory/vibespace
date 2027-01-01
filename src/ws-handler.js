@@ -2998,6 +2998,7 @@ function registerWsHandler(wss, ctx) {
                 turnMap: session._normalizer ? session._normalizer.turnMap() : [],
               })));
               if (ws.readyState === WS_OPEN && !livePayload.historyNotLoaded) BULK.replied(session);   // B-cd4b r1093, THE DOOR: the attach replied the history (whatever served it: its read, the hub's copy, a replay) — a socket gone first keeps the mark   // row B-422c at the move: a «not loaded» reply is a refusal said — it consumes nothing (bulk-read.js: the retry is still the first read)
+              if (!livePayload.historyNotLoaded) require('./server/conversation-record.js').opened(session);   // row B-333c: it has a record from now on
               if (!hidden && livePayload.taskState?.stepsDue === true) require('./server/steps-behind.js').behind(session);   // 主开发 r19447: the look that this answer did not wait for; a window that is not on the screen reads nothing (it asks again as it is shown)
               // THE OLDER PART IS READ BEHIND THE OPEN, NEVER BEFORE IT (主开发 r9600 law a, r18016): the answer has gone, and only then is this conversation's pass walked, so that its older pages come as the
               // whole conversation draws them. Only when the PAGE stated that a person sees it now (`seen`); one walk a conversation (src/transcript-service.js attachWalk)
@@ -3084,9 +3085,10 @@ function registerWsHandler(wss, ctx) {
             const copyAt = data.host ? STANDS.tick() : null;   // B-1309 step A3: this window's mark — when its read of the copy began
             copyView = noteCopyView(ws, data.sessionId, data.host, data.backend, backendSessionId, true);
             // row B-333c: ITS RECORD, where it has one: the newest screen, however long it is (src/server/record-view.js); else as ever
-            const byRecord = await require('./server/record-view.js').view({ backend: data.backend || 'claude', conv: backendSessionId, sid: data.sessionId, host: data.host || null, opts: attachWindowOpts(data.slab) }, activeSessions);
+            const RV = require('./server/record-view.js'), sayRecord = (v) => ws.send(JSON.stringify({ type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), ...(Number.isSafeInteger(data.askId) ? { askId: data.askId } : {}), name: data.name || '', cwd: data.cwd || '', mode: 'chat', messages: v.messages, totalCount: v.total, chatStatus: v.chatStatus, isStreaming: false, viewOnly: true, historyNotLoaded: null, historyNotLoadedInfo: null, residentMark: v.mark, ...(v.ownCopy ? { ownCopy: v.ownCopy } : {}) }));
+            const byRecord = await RV.view({ backend: data.backend || 'claude', conv: backendSessionId, sid: data.sessionId, host: data.host || null, opts: attachWindowOpts(data.slab) }, activeSessions);
             if (ws.readyState !== WS_OPEN) break;
-            if (byRecord) { ws.send(JSON.stringify({ type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), ...(Number.isSafeInteger(data.askId) ? { askId: data.askId } : {}), name: data.name || '', cwd: data.cwd || '', mode: 'chat', messages: byRecord.messages, totalCount: byRecord.total, chatStatus: byRecord.chatStatus, isStreaming: false, viewOnly: true, historyNotLoaded: null, historyNotLoadedInfo: null, residentMark: byRecord.mark })); break; }
+            if (byRecord) { sayRecord(byRecord); break; }
             // The harness's pre-read hook (S3 store.warmTranscript): claude warms
             // its worker parse cache, codex reads a MISSING rollout through
             // thread/read (B-21e4 item 5, local only) — a dead 0.153 thread whose
@@ -3118,6 +3120,14 @@ function registerWsHandler(wss, ctx) {
             if (ws.readyState !== WS_OPEN) break;   // …and its view goes no further: nothing to send, and no read of the reader on the loop for it
             let refused = null;   // …and one that was REFUSED says why in the window (主开发 r19496): it was «no messages yet» there and one line in the hub's log
             if (typeof sm.prepare === 'function') { try { await sm.prepare(); } catch (e) { console.warn(`[view] ${data.backend || 'claude'} reader prepare failed for ${backendSessionId}: ${e.message}`); const i18n = e.i18n || require('./opencode-serve.js').otherVersionIn(e.message); refused = { message: String(e.message || ''), ...(i18n ? { i18n } : {}) }; } }
+            // …and one whose program's own file is gone, or holds nothing that anybody said: what VibeSpace has of it → true: answered, or its page is gone
+            const keptOf = async () => {
+              const kept = await RV.viewGone({ backend: data.backend || 'claude', conv: backendSessionId, cwd: data.cwd || '', name: data.name || '', sid: data.sessionId, opts: attachWindowOpts(data.slab), empty: true }).catch((e) => { console.warn(`[record] what is kept of a conversation could not be looked for (${(e && e.code) || 'an error'})`); return { maybe: true }; });
+              if (ws.readyState !== WS_OPEN) return true; if (!kept) return false;
+              if (!kept.late) { sayRecord(kept.cannot || kept.maybe ? { messages: [], total: 0, chatStatus: null, ownCopy: kept.maybe ? 'maybe' : 'cannot' } : kept); return true; }
+              _viewWaiters.note(SSH.getHistorySessionId({ backendSessionId, claudeSessionId: data.claudeSessionId || backendSessionId }), ws, data.sessionId); ws.send(JSON.stringify({ type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), ...(Number.isSafeInteger(data.askId) ? { askId: data.askId } : {}), name: data.name || '', cwd: data.cwd || '', mode: 'chat', messages: [], totalCount: 0, chatStatus: null, isStreaming: false, viewOnly: true, historyNotLoaded: 'transcript_reader_restarting', historyNotLoadedInfo: withRetryIn({ readerCause: 'own-copy' }) })); return true;   // (it is being made: the page says so and asks again by itself)
+            };
+            const bare = !data.host && !sm.notLoaded && !sm.raw().length; if (bare && await keptOf()) break;
             if (copyFailed) await compressedSaid(sm, data, copyFailed);   // B-574d (主开发 r15562 line 7): a paired machine's compressed record that neither machine shows is SAID, never an empty view
             if (look.held) require('./transcript-service').markNotLooked(sm);   // row B-0577: nor a history nobody looked at drawn as the whole of it
             const placed = () => typeof sm.readOwn === 'function' && !sm.notLoaded && sm.total > 0;   // records of a file, whose place a stamp says
@@ -3152,7 +3162,7 @@ function registerWsHandler(wss, ctx) {
               if (sm.notLoaded && list.again === 'no-list' && LIST_OF(list.viewStamp) && !SHORT.viewWhy(list.viewStamp, { list: true })) sm = part;
               list = ws.readyState === WS_OPEN ? await draws() : null;
             }
-            if (!list) break;
+            if (!list) break; if (!data.host && !bare && !sm.notLoaded && !list.mm.total && await keptOf()) break;   // (what stands in its file is the program's own words alone)
             const { mm, own, drawn, viewStamp, cardsOwed } = list;
             const still = own ? await require('./session-store').keptListOf(own) : null;   // …another window's of the same start, kept to an earlier end: is the file as that one counted it
             const viewMark = data.host || !data.sessionId ? null : require('./session-store').noteViewStamp(data.sessionId, backendSessionId, viewStamp, own, still);   // r8097: this window's own stamp — its older reads end at ITS resident's start; the mark names its list among the conversation's
@@ -3161,6 +3171,7 @@ function registerWsHandler(wss, ctx) {
             ws.send(JSON.stringify({ type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), ...(Number.isSafeInteger(data.askId) ? { askId: data.askId } : {}), name: data.name || '', cwd: data.cwd || '', mode: 'chat',
               messages: mm.tailWindow(attachWindowOpts(data.slab)), totalCount: mm.total, chatStatus: sm.chatStatus(), isStreaming: false, viewOnly: true, ...(sm.notFound ? { historyNotFound: true } : {}), historyNotLoaded: sm.notLoaded || null, historyNotLoadedInfo: sm.notLoaded ? withRetryIn({ storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, ...(sm.notLoadedDetail ? { readerDetail: sm.notLoadedDetail } : {}), notKnownYet: sm.notLoadedNotKnown || false }) : null, ...(viewMark || copyMark ? { residentMark: viewMark || copyMark } : !data.host && LIST_OF(viewStamp || sm.heldStart) ? { inList: LIST_OF(viewStamp || sm.heldStart) } : {}), ...(STANDS.lineIn(sm.raw()) ? { copyStands: true } : {}), ...(refused ? { historyRefused: refused } : {}) }));   // row B-422c // the slab asked for, as the live attach (perf r1)
             if (ws.readyState === WS_OPEN && !sm.notLoaded) for (const [, s] of activeSessions) if (addressableId(s) === backendSessionId && (s.host || null) === (data.host || null)) BULK.replied(s);   // B-cd4b r1093, THE DOOR: View History replied the history of the live conversation it names (its own address: a pending fork carrying the id is not it)
+            if (!data.host && !sm.notLoaded && mm.total) require('./server/conversation-record.js').opened({ backend: data.backend || 'claude', conv: backendSessionId, cwd: data.cwd || '', name: data.name || '' }, { ended: true });   // row B-333c: it has a record from now on
             if (ws.readyState === WS_OPEN && !sm.notLoaded) require('./transcript-service').attachWalk({ backend: data.backend || 'claude', conv: backendSessionId, cwd: data.cwd || '', host: data.host || null, prefix: require('./history-seam').VIEW_PREFIX, seen: data.seen, stamp: viewStamp }).catch(() => { });   // its older part is read behind the answer, as a live attach's
             lateCardsTo(ws, data.sessionId, mm, backendSessionId, cardsOwed, viewMark ? intoList(backendSessionId, viewMark, drawn.out.n) : null, viewMark);   // …in the list its mark names too
           } else {

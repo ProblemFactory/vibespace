@@ -218,10 +218,11 @@ const OWNERS = Object.freeze([
       name('conversation-record'),   // row B-333c: a conversation's record: its one owner in the hub (which have one, when it goes on, where they lie, what a window asks of them)
       name('record-view'),   // …a window opened on the history of a conversation that has ended, answered from it
       name('record-check'),   // …the newest turn of the list that is shown, laid beside the record
-      name('record-worker'),   // …its two threads: the maker and the one that answers (the next eight run there alone)
+      name('record-worker'),   // …its two threads: the maker and the one that answers (the next nine run there alone)
       name('record-store'),   // …the folder they lie in
       name('record-maker'),   // …its rows, laid
       name('record-pass'), name('record-file'),   // …of a program that keeps a file of its own, and that file, read
+      name('record-copy'),   // …and what of it stays when the program's own file is gone: a run of our own lines
       name('record-source'),   // …whose lines, from where on
       name('record-state'),   // …where a reader goes on
       name('record-reader'),   // …what a window asks

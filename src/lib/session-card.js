@@ -101,7 +101,7 @@ export function agentOptsOf(s) {
 export function registerSessionCardMenu() {
   const M = 'session-card';
   const live = (c) => c.s.status === 'live' && !!c.s.webuiId;
-  const stopped = (c) => c.s.status === 'stopped';
+  const stopped = (c) => c.s.status === 'stopped' && c.s.ownCopy !== true;
   const wayBack = (c, of = 'heldSid') => !!(c.agentOpts && c.agentOpts[of]);   // B-fb3d: it runs on its paired machine, and this card leads back into it, a terminal by «Resume in Terminal» alone, a chat by «Resume in Chat» alone: the other one is a start
   const resumeWith = (c, mode) => {
     const cfgA = c.state.getSessionConfig?.(c.s) || {};
@@ -132,7 +132,7 @@ export function registerSessionCardMenu() {
   registerCommand({ id: 'session.toggleMute', title: (c) => { c.mutes = !c.app.mutes?.isMuted(c.s); return c.mutes ? tr('Mute this conversation') : tr('Unmute this conversation'); }, run: (c) => c.app.mutes.mute(c.s, c.mutes),   // (a press does what its row said, whatever another screen did meanwhile)
     when: (c) => !!c.app.mutes && !c.s.early?.fork });
   registerCommand({ id: 'session.toggleArchive', title: (c) => (c.state.isArchived(c.s) ? tr('Unarchive') : tr('Archive')), run: (c) => c.state.toggleArchive(c.s), when: (c) => !c.s.early?.fork });
-  registerCommand({ id: 'session.delete', title: () => tr('Delete this conversation…'), run: (c) => deleteConversation(c.s, c.displayName), when: (c) => stopped(c) && !c.s.early && !c.s.forkPending });   // row B-333c (主开发 r19514): a stopped one alone, by a person's press
+  registerCommand({ id: 'session.delete', title: () => tr('Delete this conversation…'), run: (c) => deleteConversation(c.s, c.displayName), when: (c) => c.s.status === 'stopped' && !c.s.early && !c.s.forkPending });   // row B-333c (主开发 r19514): a stopped one alone, by a person's press
   registerCommand({ id: 'session.rename', title: () => tr('Rename…'), run: (c) => c.onRename(c.s, c.originalName) });
   registerCommand({ id: 'session.setStatus', title: () => tr('Set status…'), run: (c) => c.state._showSessionStatusPopover?.(c.card, c.s) });
   registerCommand({ id: 'session.copyId', title: () => tr('Copy session ID'), run: (c) => copyText(c.s.sessionId || '') });
@@ -1176,7 +1176,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     };
 
     resumeWrap.append(resumeBtn, dropBtn, configBtn);
-    actionsDiv.appendChild(resumeWrap);
+    if (s.ownCopy !== true) actionsDiv.appendChild(resumeWrap);   // (its own file is gone: there is nothing to resume)
 
     // View History button (read-only, no resume)
     const viewBtn = document.createElement('button');
@@ -1248,7 +1248,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
   }
 
   const clickBehavior = settings?.get('sessionCard.clickBehavior') ?? 'focus';
-  const pressResumes = s.status === 'stopped' || !!(agentOpts.heldSid || agentOpts.chatSid);   // B-fb3d: a press goes back into a program its machine still holds
+  const pressReads = s.status === 'stopped' && s.ownCopy === true, pressResumes = (s.status === 'stopped' && !pressReads) || !!(agentOpts.heldSid || agentOpts.chatSid);   // B-fb3d: a press goes back into a program its machine still holds
   if (s.status === 'external' && !pressResumes) {
     card.style.opacity = '0.7';
     if (clickBehavior === 'focus') card.style.cursor = 'default';
@@ -1271,6 +1271,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
       if (windowOf(s)) app.flashWindow(windowOf(s));
       else if (s.status === 'tmux') app.attachTmuxSession(s.tmuxTarget, ownName, s.cwd);
       else if (s.status === 'live') enterRow(app, s, ownName);   // no window known: it is said, nothing starts
+      else if (pressReads) app.viewSession(s.sessionId, s.cwd, customName || s.name, { ...agentOpts });
       else if (pressResumes) app.resumeSession(s.sessionId, s.cwd, customName || s.name, { ...agentOpts });
     };
   } else if (clickBehavior === 'goto') {
@@ -1279,6 +1280,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
       if (windowOf(s)) app.goToWindow(windowOf(s));
       else if (s.status === 'tmux') app.attachTmuxSession(s.tmuxTarget, ownName, s.cwd);
       else if (s.status === 'live') enterRow(app, s, ownName);   // no window known: it is said, nothing starts
+      else if (pressReads) app.viewSession(s.sessionId, s.cwd, customName || s.name, { ...agentOpts });
       else if (pressResumes) app.resumeSession(s.sessionId, s.cwd, customName || s.name, { ...agentOpts });
     };
   } else {
@@ -1293,6 +1295,8 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     } else if (s.status === 'live') {
       // LIVE with no window known: nothing is started beside it (that start would end it), and the press says so
       card.onclick = () => enterRow(app, s, ownName);
+    } else if (pressReads) {
+      card.onclick = () => app.viewSession(s.sessionId, s.cwd, customName || s.name, { ...agentOpts });
     } else if (pressResumes) {
       card.onclick = () => app.resumeSession(s.sessionId, s.cwd, customName || s.name, {
         ...agentOpts,

@@ -106,6 +106,7 @@ export function resumeAndWait(app, d, extra = {}) {
     } catch (e) { end('threw', { error: (e && e.message) || String(e) }); return; }
     const row = r && r.row ? r.row : null;
     if (r && r.checking) { end('checking', null, row); return; }   // B-f64b cure 2: held by the backstop — not resumed, and named
+    if (r && r.readOnly) { end('refused', { code: 'resume-file-gone', error: t('This conversation can only be read: its own file is not here.') }, null); return; }   // row B-333c: not resumed, and named
     if (r && r.forkHolds) { end('refused', { error: r.forkHolds }, null); return; }   // row B-34bd: a fork of it waits for its first message: not resumed, and named
     if (r && r.terminalHolds) { end('refused', { code: 'resume-in-terminal', error: r.terminalHolds }, null); return; }   // row B-0848: an open terminal runs it, or may: not resumed, and named
     // a create in flight is the pending resume of THIS conversation (createSession's _resumeWins) — and not one we joined
@@ -210,7 +211,8 @@ export function resumeGroup(app, sessions, { nameOf = (s) => s.name } = {}) {
       parentThreadId: s.parentThreadId || null,
       hostId: s.host || undefined, keeperSid: s.keeperSid || undefined, // remote members resume ON their host
     };
-    if (s.status === 'stopped') stopped.push({ sessionId: s.sessionId, cwd: s.cwd, name: nameOf(s) || s.name, opts: agentOpts });
+    if (s.ownCopy === true) app.viewSession(s.sessionId, s.cwd, nameOf(s) || s.name, agentOpts);   // row B-333c: its own file is gone: there is nothing to resume
+    else if (s.status === 'stopped') stopped.push({ sessionId: s.sessionId, cwd: s.cwd, name: nameOf(s) || s.name, opts: agentOpts });
     else if (s.status === 'live' && s.webuiId) app.attachSession(s.webuiId, s.webuiName || s.name, s.cwd, { mode: s.webuiMode, ...agentOpts });
     else if (s.status === 'live' && s.runsIn) enterRow(app, s, nameOf(s));
     else if (s.status === 'tmux') app.attachTmuxSession(s.tmuxTarget, s.name, s.cwd);

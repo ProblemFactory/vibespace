@@ -498,11 +498,14 @@ const NO_FEATURE_CAPS = Object.freeze({ fork: false, forkAtMessage: false, check
 // the mode the fork would open in and the conversation's machine. The menu's «Fork…» and the card's Fork button are not drawn
 // there, nothing greyed; the hub refuses such a request by name (src/ws-create.js forkRefusalOf). PURE
 export function forkCannotBeMadeIn(backend, mode, onThisMachine = true) { return !forkMinterOf(backendFeatureCaps(backend || 'claude'), mode || 'chat', onThisMachine !== false); }
+/** row B-333c: A CONVERSATION WHOSE PROGRAM'S OWN FILE IS GONE (its row is VibeSpace's own copy: src/server/own-lines-store.js rowsBeside): it can be read, and there is nothing to resume or to fork. PURE */
+export const onlyRead = (s) => !!s && s.ownCopy === true;
+export const onlyReadIn = (rows, backend, id) => (rows || []).some((s) => onlyRead(s) && (s.backend || 'claude') === (backend || 'claude') && (s.backendSessionId || s.sessionId) === id);
 // …for a conversation as the page holds it: the mode read as session-lifecycle forkSession reads it (the conversation's own, else
 // the default), the machine as its card holds it (a host or a host id: on a paired machine — as forkSession's create sends it). PURE
 // Nor on the row of a terminal whose program runs a conversation that is not its own (row B-0848): that row stands for no conversation, and the one it runs has its own row, with its own Fork
 export function forkCannotBeMade(s, app) {
-  if (s && s.standing) return true;
+  if (s && (s.standing || onlyRead(s))) return true;
   const mode = (s && s.webuiMode) || (app && app.settings && typeof app.settings.get === 'function' && app.settings.get('session.defaultMode')) || 'chat';
   return forkCannotBeMadeIn((s && s.backend) || 'claude', mode, !(s && (s.host || s.hostId)));   // r13536 small 2: as the fork's own create sends it
 }

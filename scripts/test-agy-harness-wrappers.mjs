@@ -490,8 +490,8 @@ const fixes2 = (async () => {
       ck('⑮ …chatStatus over the cut journal + that sidecar (the attach / a reload): the mode AND the four (the chip opens them)', st?.permissionMode === 'bypassPermissions' && st.permissionModes.join() === FOUR, st && { mode: st.permissionMode, modes: st.permissionModes });
       // RED (the base reader: the list from configOptions only — agy's sidecar has none) over the SAME files
       const amm = fs.readFileSync(path.join(REPO, 'src/acp-message-manager.js'), 'utf8');
-      const NEW = '      permissionModes: st.permissionModes?.length ? st.permissionModes : sidecarModes(meta),\n';
-      const OLD = "      permissionModes: st.permissionModes?.length ? st.permissionModes : asArray(meta?.configOptions).filter((o) => o && (o.category === 'mode' || o.id === 'mode')).flatMap((o) => flattenSelect(o).map((v) => String(v.value))),\n";
+      const NEW = '    permissionModes: st.permissionModes?.length ? st.permissionModes : sidecarModes(meta),\n';
+      const OLD = "    permissionModes: st.permissionModes?.length ? st.permissionModes : asArray(meta?.configOptions).filter((o) => o && (o.category === 'mode' || o.id === 'mode')).flatMap((o) => flattenSelect(o).map((v) => String(v.value))),\n";
       const base = amm.split(NEW).length === 2 ? mutantCopies('agy-harness-ring', REPO).load('src/acp-message-manager.js', editAnchor(amm, NEW, OLD, "src/acp-message-manager.js"), 'base-list') : null;
       const bst = base ? statusOf(base.AcpSessionMessages, dir) : null;
       const WID = "    const wid = this._sessionId || this._session?._webuiId || null;\n";

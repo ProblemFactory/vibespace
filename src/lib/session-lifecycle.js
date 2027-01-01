@@ -2,7 +2,7 @@
 import { ChatView, isScopedRefusal } from './chat-view.js';
 import { isConversationGone, whenRead } from './ws.js';
 import { namedModel } from '../model-providers.js'; // THE model door (lane fable-52-cli-321 r6) — the hub refuses what it refuses
-import { getBackendMeta, backendFeatureCaps, terminalOnly, worktreePick, uiRow, billingRow, accountUsageStore, viewIdFor, legacyIdFor, accountBound, landedAway } from './agent-meta.js';
+import { getBackendMeta, backendFeatureCaps, terminalOnly, worktreePick, uiRow, billingRow, accountUsageStore, viewIdFor, legacyIdFor, accountBound, landedAway, onlyReadIn } from './agent-meta.js';
 import { oatDeadFor, oatExpiredBy } from '../login-expiry.js'; // B-8703 follow: ONE verdict + ONE last day (the server's)
 import { track, metric } from './telemetry-client.js';
 import { t } from './i18n.js';
@@ -1767,6 +1767,13 @@ export function installSessionLifecycle(App, ctx = {}) {
       if (initialMessage) this._wordsUnsent(null, initialMessage);   // the start that is out was asked without these words
       return { row: pend.id, desk: pend._desktopId || null, pending: true };
     }
+    // row B-333c: THE FILE IT WOULD GO ON WITH IS GONE: from every door it is opened to be read, and the line under it says so
+    if (!hostId && onlyReadIn(this.sidebar?._allSessions, backend, targetBackendId)) {
+      if (initialMessage) this._wordsUnsent(null, initialMessage);
+      try { onCreateResult?.(false, { code: 'resume-file-gone', message: t('This conversation can only be read: its own file is not here.') }); } catch { }
+      if (!stay) this.viewSession(sessionId, cwd, sessionName, { syncId, backend, backendSessionId: targetBackendId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId });
+      return { row: null, desk: null, readOnly: true };
+    }
     // B-fb3d (主开发 r16717): A CONVERSATION WHOSE TERMINAL STILL RUNS ON ITS PAIRED MACHINE IS GONE BACK INTO, from every door (the history window's Resume, «Resume all»,
     // a kept row): the mode it names, and the account that is SAVED with the conversation, are a start's, and nothing starts. A restart ended its own run first (`excludeWebuiId`); a press
     // that asks for its end is no way back; nor is one with an account PICKED for it (the Resume bar's; r16767): that is a start on it, which the hub refuses by name
@@ -2968,7 +2975,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         loadingEl?.remove();
         chatView._noteResidentMark?.(msg);   // E8 unit 11 (主开发 r16307): the mark of the list this window draws (of a paired machine's copy: B-1309 step A3), before its draw: the minimap's ask at the draw carries it
         if (msg.messages?.length) {
-          chatView.loadHistory(msg.messages, msg.totalCount, false, { chatStatus: msg.chatStatus }); if (!msg.historyNotLoaded) tellFirstCard(chatView, openAt);
+          chatView.loadHistory(msg.messages, msg.totalCount, false, { chatStatus: msg.chatStatus, ownCopy: msg.ownCopy }); if (!msg.historyNotLoaded) tellFirstCard(chatView, openAt);
         } else if (!msg.historyNotLoaded) {
           // Zero messages (empty/aborted transcript, or a brand-new session
           // whose JSONL hasn't flushed yet) — say so instead of a silent blank

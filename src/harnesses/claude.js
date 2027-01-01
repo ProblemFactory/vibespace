@@ -386,6 +386,8 @@ module.exports = {
     discover: store.discoverClaudeSessions,        // async ({activeSessions, webuiPids, devSnap}) → session entries
     discoverInSweep: true,   // B-891e: the route runs this discover OFF the loop, in the sessions sweep's worker (src/sessions-sweep.js)
     locate: (id, cwd) => store.findSessionJsonlPath(id, cwd), // (sessionId, cwd) → path|null
+    standsAt: (id, cwd, also = []) => store.transcriptStandsAt(id, cwd, { also }),   // where it stands now, looked for beside the loop → path · null: nowhere · undefined: not known (src/server/conversation-record.js)
+    transcripts: () => store.oneTranscriptIndex(),   // …and of all of them, one walk → { ok, has(id), at(id), away }
     placeOf: (id, cwd) => store.knownPathOf(id, cwd),   // r9990 (a), r10056 (ii): the place with no find and no read (the E4 attach's) — a find's path, else the folder's own path, computed
     placesOf: (id, cwd) => store.placesOf(id, cwd),   // r15241: the places a find would take, from memory — an older page's reader asks each in the transcript worker, never on the hub's loop
     notePlace: (id, fp) => store.notePlace(id, fp),   // …and where the worker's search found it, remembered as a find's answer

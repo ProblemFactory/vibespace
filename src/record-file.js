@@ -86,4 +86,6 @@ function lookAt(fd) {
   for (let back = 0; size > 0; back += CHUNK) { const from = Math.max(0, size - CHUNK), b = at(fd, from, size - from), nl = b.lastIndexOf(10); if (nl >= 0) { size = from + nl + 1; break; } size = from; if (back > 64 * CHUNK) break; }
   return { size, dev: st.dev, ino: st.ino, mtime: Math.round(st.mtimeMs), headOf: Math.min(SIGN, size), head: signHead(fd, Math.min(SIGN, size)), tail: signBefore(fd, size) };
 }
-module.exports = { TAIL, nameOf, linesFrom, read, lookAt, signBefore, signHead, open: (f) => fs.openSync(f, 'r'), close: (fd) => fs.closeSync(fd) };
+/** does it still have all that was read of it then (`was`: as `lookAt` said it)? false: another file stands there now, or an older state of it, or one that went on from an older state */
+const stillHas = (fd, was, size) => size >= was.size && size >= was.headOf && signHead(fd, was.headOf) === was.head && signBefore(fd, was.size) === was.tail;
+module.exports = { TAIL, nameOf, linesFrom, read, lookAt, signBefore, signHead, stillHas, open: (f) => fs.openSync(f, 'r'), close: (fd) => fs.closeSync(fd) };

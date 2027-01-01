@@ -6,7 +6,7 @@ import { heldBodyOf, noteStoreHeld, onStoreLift, setScratch } from './store-held
 import { t } from './i18n.js';
 import { isTransientWindowType, windowTypeCapture, windowTypeRestore } from './window-types.js';
 import { listOpenActions, getOpenAction, windowWords } from './window-types.js';   // B-b7c3 (a): a recipe no kind on this page replays any more is SAID (its own line: the one above is an anchor suites read whole)
-import { legacyIdFor } from './agent-meta.js';
+import { legacyIdFor, onlyRead } from './agent-meta.js';
 import { wordlessTitleOf } from '../record-clear.js'; // PURE: the title a layout RECORD keeps for a window drawn from a record's words (lane-redact verify r7)
 import { chainSyncKey, ratioDiffers, heldRatio, releaseRatio, withoutMembers, restoreVerdict, displayedPanes } from './chain-layout.js'; // agent browser P7 (§4.6): the sync key carries the layout; the ratio applies in place (unless a local divider drag holds it — v2 verify r1 ①)
 import { writerClass, deferKey, deferKeysOf, releaseNext, noteApplied, recordStamp, behindStamp, noteStamp } from './layout-model.js'; // B-4767: the deferred records — one slot per desktop AND writer class, released in arrival order (PURE)
@@ -139,6 +139,7 @@ export function scanStoppedInDesktopStates(data, activeId, live, all, getCustomN
       // userW inc-mun7qjmw-iksh)
       const winBounds = { gridBounds: ws.gridBounds || null, desktopId: meta.id, winId: ws.winId || ws.id || null };
       const stoppedMatch = all.find((s) => (s.backendSessionId || s.sessionId) === backendSessionId && (s.backend || 'claude') === backend);
+      if (onlyRead(stoppedMatch)) continue;   // (its own file is not here: there is nothing to resume, and its window shows what VibeSpace has)
       if (stoppedMatch) {
         out.push({ sessionId: stoppedMatch.sessionId, cwd: stoppedMatch.cwd,
           name: customName || stoppedMatch.name || savedWindowName(ws) || 'Session',

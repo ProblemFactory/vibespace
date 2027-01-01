@@ -6,6 +6,7 @@
 // («Resume here» = app.resumeSession with the row's own options, no first message · «Read its history» = app.viewSession); archived → a
 // toast naming the door; a desktop → switchTo; a setting → app.openSettingAt; a team → app.openTeam. A PRESS ONLY NAVIGATES: nothing here sends, ends,
 // archives or grants. Right-click / long-press = «Go» · «Copy link».
+import { onlyRead } from './agent-meta.js';
 import { t, tc } from './i18n.js';
 import { showToast, showContextMenu, copyText } from './utils.js';
 import { pressPlan, linkOf, teamRef } from '../internal-link.js'; // PURE (CJS): THE grammar + THE table of presses
@@ -97,7 +98,7 @@ export function pressLink(app, kind, ref, at = {}, io = IO) {
   } else if (plan === 'menu') {
     const name = nameOfRow(app, s), opts = agentOptsOf(s), pt = pointOf(at);
     io.menu(pt.x, pt.y, [
-      { label: tc('link', 'Resume here'), action: () => app.resumeSession(s.sessionId, s.cwd, name, opts) },
+      ...(onlyRead(s) ? [] : [{ label: tc('link', 'Resume here'), action: () => app.resumeSession(s.sessionId, s.cwd, name, opts) }]),
       { label: t('Read its history'), action: () => app.viewSession(s.sessionId, s.cwd, name, opts) },
     ]);
   } else if (plan === 'archived') io.toast(t('This conversation is archived — open it from the archived list in the sidebar.'));

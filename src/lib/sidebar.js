@@ -1482,7 +1482,7 @@ class Sidebar {
     // The suffix is DERIVED from LIVE_SESSION_FACTS so the drift guard covers
     // the render gate too — a new payload key must choose gate-or-carry there.
     // r11158 hunt: `moving` (a stopped row whose move is not finished — the card's «Move not finished» line) gates the render too
-    const digest = JSON.stringify(this._allSessions.map(s => `${this._getSessionStateKey(s)}:${s.status}:${s.name || ''}:${s.webuiName || ''}:${s.webuiId || ''}:${s.runsIn || ''}:${s.agentKind || 'primary'}:${s.agentRole || ''}:${s.agentNickname || ''}:${s.moving === true ? 'moving' : ''}:${s.realCwd || ''}:${s.pidStart || ''}${liveFactsDigestPart(s)}`).sort());   // `realCwd`: a row's real path may come a list later (主开发 r18901), and a Task Group is drawn by it
+    const digest = JSON.stringify(this._allSessions.map(s => `${this._getSessionStateKey(s)}:${s.status}:${s.name || ''}:${s.webuiName || ''}:${s.webuiId || ''}:${s.runsIn || ''}:${s.agentKind || 'primary'}:${s.agentRole || ''}:${s.agentNickname || ''}:${s.moving === true ? 'moving' : ''}:${s.realCwd || ''}:${s.ownCopy === true ? 'copy' : ''}:${s.pidStart || ''}${liveFactsDigestPart(s)}`).sort());   // `realCwd`: a row's real path may come a list later (主开发 r18901), and a Task Group is drawn by it
     if (digest === this._sessionDigest) { this._saysMoved?.(); return; }   // row B-1c52: a terminal's word alone moved
     this._sessionDigest = digest;
     this._updateBackendFilterBtn(document.getElementById('backend-filter'));

@@ -567,7 +567,7 @@ export function registerWindowMenu() {
   registerMenuItem({ menu: M, group: '2_session', order: 0, when: hasSess, separator: true });
   registerMenuItem({ menu: M, group: '2_session', order: 10, id: 'window/restart-session', command: 'session.restart', kind: 'restart', when: live, label: () => '⟳ ' + t('Restart session') });
   registerMenuItem({ menu: M, group: '2_session', order: 20, command: 'window.terminateSession', kind: 'terminate', when: live, style: 'color:var(--red, #e55)' });
-  registerMenuItem({ menu: M, group: '2_session', order: 10, id: 'window/resume-session', command: 'session.restart', kind: 'resume', when: (c) => hasSess(c) && c.s.status !== 'live' && !!c.s.sessionId, label: () => t('Resume session') });
+  registerMenuItem({ menu: M, group: '2_session', order: 10, id: 'window/resume-session', command: 'session.restart', kind: 'resume', when: (c) => hasSess(c) && c.s.status !== 'live' && !!c.s.sessionId && c.s.ownCopy !== true, label: () => t('Resume session') });
   // FORK WHERE THE PERSON LOOKS (lane think-tools-phone, 主开发 2026-11-17 — the owner: «另外右键菜单我怎么找不到fork»): the card's own
   // command, under the card's own condition — it lives on the command (src/lib/session-card.js session.fork `when`: the harness can
   // fork, never an external process), so this row adds only «a conversation's window». scripts/lib/session-menu-parity.js holds the two

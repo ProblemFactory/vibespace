@@ -980,6 +980,11 @@ function setup(ctx) {
       if (h.store.discoverInSweep === true && !offLoop) offLoop = h.id;
       else others[h.id] = await h.store.discover({ activeSessions, webuiPids, devSnap });
     }
+    require('../server/conversation-record.js').look();   // row B-333c: is a conversation's own file gone? (not more often than every half hour, in a thread of its own)
+    for (const h of listHarnesses()) {   // …what VibeSpace has of those stands in the list, behind the program's own rows: a file that is there says its own
+      if (!h.store || h.store.recordFrom !== 'file') continue;
+      const rows = require('../server/conversation-record.js').onlyOurs(require('../server/own-lines-store.js').rowsBeside(path.dirname(BUFFERS_DIR), h.id, [], activeSessions)); if (rows.length) { const id = `${h.id}, kept by VibeSpace`; order.push(id); others[id] = rows; }
+    }
     for (const h of listHarnesses()) {   // row B-333c: …and the conversations that only VibeSpace has kept, of the programs whose words stand in no file of theirs (an agent with no list of its own; OpenCode while its service is off)
       if (!h.store || h.store.keepsHead !== true) continue;
       if (!order.includes(h.id)) order.push(h.id);

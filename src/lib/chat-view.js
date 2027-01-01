@@ -1943,7 +1943,7 @@ class ChatView {
       const sameEpoch = !meta?.normEpoch || meta.normEpoch === this._normEpoch;
       const lastCur = this._messages?.[this._messages.length - 1];
       const lastNew = messages?.[messages.length - 1];
-      if (sameEpoch && !this._teleported && this._messages?.length && messages?.length
+      if (sameEpoch && !this._teleported && this._messages?.length && messages?.length && (meta?.ownCopy || false) === (this._ownCopy || false)
           && this._total === (totalCount || messages.length)
           && this._windowEnd === this._total
           && this._windowStart === this._total - messages.length
@@ -1966,6 +1966,7 @@ class ChatView {
     } catch { }
     if (meta?.normEpoch) this._normEpoch = meta.normEpoch;
     this._drawnEpoch = meta?.normEpoch || null;   // the list this window is drawn from, by its epoch (null: not said): what _fullViewReset compares
+    this._ownCopyIs(meta?.ownCopy);
     this._total = totalCount || messages.length;
     this._windowStart = this._total - messages.length;
     this._floorSet(meta?.historyFloor);   // where the hub's list begins, with the cards it was said beside (none: null)
@@ -5222,6 +5223,7 @@ class ChatView {
 
   /** A history window that was handed nothing says why, and so does one whose reader refused and that holds what VibeSpace kept beside it (an agent's browser cards): what refused to open the conversation (`historyRefused`), in the page's language where it names its sentence; else that there is nothing yet. */
   _sayEmpty(msg) {
+    if (msg.ownCopy || this._ownCopy) this._ownCopyIs(msg.ownCopy); if (msg.ownCopy) return; this._saidEmpty = true;   // (the line under it says it)
     const no = msg.historyRefused, words = no && (no.i18n && no.i18n.key ? t(no.i18n.key, i18nParams(no.i18n)) : no.message);
     this._renderers.appendSystem(words || t("No messages in this session's transcript yet."));
   }
@@ -5500,6 +5502,7 @@ class ChatView {
       if ((this._copyMoved === true || this._copyStands === null) && !msg.messages?.length && (!msg.historyNotLoaded || msg.residentMark) && !msg.historyNotFound) { if (this._messages?.length) this._reloadViewSlab({ ...msg, messages: [] }); else { this._slabGoes(true); this._noteResidentMark(msg); } }
       const replaced = !!(msg.messages?.length && this._reloadViewSlab(msg));
       if (replaced || !msg.historyNotLoaded) this._residentMovedFor = null;
+      if (!msg.messages?.length && !msg.historyNotLoaded && !this._messages?.length && (msg.ownCopy || this._ownCopy || (!this._saidEmpty && readerKindOf(this._historyLastInfo) === 'own-copy'))) this._sayEmpty(msg);   // row B-333c: of what VibeSpace kept a second answer, that there is nothing or that it cannot be read, is one as the first is
       this._reopenForce = false;   // r10016 R5: one press, one forced redraw
       if (msg.historyNotLoaded) this._sayHistoryNotLoaded(msg.historyNotLoaded, { again: true, info: msg.historyNotLoadedInfo || null });
       else { this._historyLoadedNow(msg); this._noteCopyStands(msg); }   // B-a60e (r2439 (2))
@@ -5512,6 +5515,7 @@ class ChatView {
    *  the old one's lines, start or map stays */
   _slabGoes(moved = this._copyMoved === true) {
     this._placesVoid(); this._ofAgent = false;
+    this._saidEmpty = false;
     this._listOther = false;
     if (moved) { this._copyMoved = false; this._forgetCopy?.(); }
   }
@@ -5522,7 +5526,7 @@ class ChatView {
     const moved = this._copyMoved === true || this._copyStands === null, force = this._reopenForce === true || moved; this._reopenForce = false;
     if (msg.historyNotLoaded && this._total === total && !(moved && msg.residentMark)) return false;   // 主开发 r10339 (6): the press too (row B-422c: never a view replaced by a shorter one); another file's cards under a mark, nobody having looked, are replaced
     if (!force) {   // 主开发 r10016 R5: the row's press redraws even the slab drawn
-    if (off >= 0 && this._total === total && ms.every((m, i) => cur[off + i]?.id === m?.id)) { if (!this._residentMark) this._noteResidentMark(msg); return false; }   // (a copy drawn with no mark gets it now)
+    if (off >= 0 && this._total === total && (msg.ownCopy || false) === (this._ownCopy || false) && ms.every((m, i) => cur[off + i]?.id === m?.id)) { if (!this._residentMark) this._noteResidentMark(msg); return false; }   // (a copy drawn with no mark gets it now)
     }
     if (moved) this._copyMoved = true;   // till the old slab goes, however long this answer waits and whatever its own words settle meanwhile
     if (this._resetPending) { clearTimeout(this._resetTimer); this._resetTimer = this._resetPending = this._resetQueue = null; this._resetOverflow = false; }   // the session ended while its own answer waited: this one is newer
@@ -5537,7 +5541,7 @@ class ChatView {
     this._slabGoes();
     this._gapRedraws = (this._gapRedraws || 0) + 1; this._resetGapAfterJump(); this._forgetResident?.(); this._search?.placesGone?.(); this._elements.clear(); this._renderedMsgIds.clear(); this._messages = []; this._newMsgCount = 0;   // r10016: counted; the start forgotten (主开发 r16897 (2a1)), and what a search found: a view's slab is another reading
     this._noteResidentMark(msg);   // E8 (b), r12651 b3: the slab IS replaced — its read's mark, noted before the draw (the draw's minimap ask carries it)
-    this.loadHistory(msg.messages, msg.totalCount, false, { chatStatus: msg.chatStatus });
+    this.loadHistory(msg.messages, msg.totalCount, false, { chatStatus: msg.chatStatus, ownCopy: msg.ownCopy });
     if (this._rescueNoteSaid) this._renderers.appendSystem(t('The session is no longer running — showing saved history.')); this._spendPlace?.(msg);   // the reader's place (src/lib/chat-place.js)
   }
   /** the view request of this window's own conversation (its ids) — for a re-ask of a window whose session ended; never a sub-agent's
@@ -10390,7 +10394,7 @@ class ChatView {
       // _getSessionIds/openSpec — nothing addresses the dead server id anymore.
       this.sessionId = viewId;
       this._noteResidentMark(msg);   // r12651 M2: THE RESCUE's answer is a view's — its mark noted before its draw (every window after a hub restart)
-      if (msg.messages?.length) this.loadHistory(msg.messages, msg.totalCount, false, { chatStatus: msg.chatStatus });
+      if (msg.messages?.length) this.loadHistory(msg.messages, msg.totalCount, false, { chatStatus: msg.chatStatus, ownCopy: msg.ownCopy });
       if ((!msg.messages?.length || msg.historyRefused) && !msg.historyNotLoaded) this._sayEmpty(msg);
       if (msg.historyNotLoaded) this._sayHistoryNotLoaded(msg.historyNotLoaded, { info: msg.historyNotLoadedInfo || null });   // row B-422c: never «no messages» for a history the reader refused
       else this._noteCopyStands(msg);
@@ -10428,6 +10432,13 @@ class ChatView {
     note.dataset.sig = sig;
   }
 
+  /** row B-333c: WHAT THIS WINDOW SHOWS IS WHAT VIBESPACE KEPT → true: its program does not have it now, and there is nothing to resume · 'part': the same, and more was said than is left · 'unsure': nobody can say just now whether it has · 'cannot': the copy cannot be read just now · 'maybe': nor is it known whether there is one · false: its own history. Of none of them is a model, a mode or an outbox known */
+  _ownCopyIs(v) {
+    const now = v || false; if (now === (this._ownCopy || false)) return; this._ownCopy = now;
+    if (this._statusBar?.element) this._statusBar.element.style.display = now ? 'none' : '';
+    if (this._resumeBar && this._readOnly) { this._resumeBar.remove(); this._resumeBar = null; this._showResumeBar(); }
+  }
+
   _showResumeBar() {
     if (this._resumeBar || this.sessionId.startsWith('sub-')) return;
     // 主开发 r13382 (lane lg-providers): an ENDED FORK offers no Resume — it never became a conversation of its own and its window still
@@ -10436,15 +10447,25 @@ class ChatView {
     if (this._endedFork || this._forkHold) return;   // 主开发 r13471 / r13614 L2: the window's fact (or its hold) — read before any message is loaded
     const container = this._container;
     if (!container) return;
-    if (this._subagentView) {
+    if (this._subagentView || this._ownCopy) {
       // Say WHY there is no input instead of offering a Resume that would be
       // wrong (no-silent-state rule) — a note, no button.
       const bar = document.createElement('div');
       bar.className = 'chat-resume-bar chat-subagent-note';
       const note = document.createElement('div');
       note.className = 'chat-resume-note';
-      note.textContent = t('Sub-agent conversation — read-only. It ran inside its parent session; resume the parent to continue.');
+      const program = getBackendMeta(this._backendId())?.label || this._backendId();
+      note.textContent = this._ownCopy === true ? t('This is a copy that VibeSpace kept: {program} does not have this conversation here now, so you can read it, but not go on with it.', { program })
+        : this._ownCopy === 'part' ? t('Only a part of this conversation is left, in a copy that VibeSpace kept: {program} does not have it here now, so you can read it, but not go on with it.', { program })
+        : this._ownCopy === 'cannot' ? t('VibeSpace kept a copy of this conversation, but cannot read it just now.')
+          : this._ownCopy === 'maybe' ? t('VibeSpace cannot look just now whether it kept a copy of this conversation.')
+          : this._ownCopy ? t('What {program} keeps of this conversation cannot be read just now, so you cannot go on with it yet. This is what VibeSpace read of it last.', { program })
+            : t('Sub-agent conversation — read-only. It ran inside its parent session; resume the parent to continue.');
       bar.append(note);
+      if (this._ownCopy && this._ownCopy !== true && this._ownCopy !== 'part') {   // the one thing to do about it: once its file is read again, the window has its Resume
+        const again = document.createElement('button'); again.className = 'chat-resume-btn'; again.innerHTML = `${UI_ICONS.refresh} <span>${escHtml(t('Try again'))}</span>`;
+        again.onclick = () => { this._reopenForce = true; this._reloadHistory({ press: true }); }; bar.append(again);
+      }
       if (this._statusBar?.element && this._statusBar.element.parentNode === container) container.insertBefore(bar, this._statusBar.element);
       else container.appendChild(bar);
       this._resumeBar = bar;

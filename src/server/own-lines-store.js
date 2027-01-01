@@ -8,6 +8,7 @@
  *   readRuns     THE READ, for a conversation with no window: its runs, the newest READ_MAX of them. What a window of it that is no more has not given yet (the hub was killed, the machine was, a disk was full) is kept first; where that fails the read fails: a chat
  *                that is short is never shown as if it were whole. A reader waits OWED_MS for it at the most: «not loaded», and the page asks again by itself.
  *   rowsBeside   the conversations of a program that are kept, for its list: held in memory, read once behind the first ask, for nobody else writes here.
+ *   keepCopy     what VibeSpace has of a conversation whose program's own file is gone (src/record-copy.js): written as a run is, by whoever found it gone (src/server/conversation-record.js).
  *   dropConversation   all of one conversation's, for whoever deletes it.
  * WHAT IS KEPT IS NEVER LET GO (r19514): no bound over all of it; a run that has grown to RUN_MOST is kept no further (`full` in its foot).
  * Nothing here holds the loop: every read and write is asked of the system's threads, and what is done with a page is cut at SLICE_MS.
@@ -135,10 +136,12 @@ async function keepNow(buffersDir, id, { of = null, mask = null, log = WARN, now
   if (!(await HD.landed(head))) throw Object.assign(new Error('the kept head did not land'), { code: 'EHEADNOTLANDED' });
   return write({ dir, final, source, end, who, run, dataDir, id, mask, log, now, of });
 }
+/** the folder's own list of names on the disk too: whoever is told that a run is kept takes what it was made of away. One that cannot be written there is a keep that failed */
+async function folderSynced(dir, say) { const h = await fs.promises.open(dir, 'r'); try { await h.sync(); } catch (e) { if (!FC.syncUnsupportedLands(e, 'the folder of the lines kept of a conversation', say)) throw e; } finally { await h.close().catch((e) => say(`[own-lines] the folder of the lines kept of a conversation did not close (${(e && e.code) || 'an error'})`)); } }
 /** a run written whole: `source` = its lines · `end`: they are numbered, of that run */
-async function write({ dir, final, source, end, who, run, dataDir, id, mask = null, log = WARN, now = Date.now, of = null, full = false }) {
+async function write({ dir, final, source, end, who, run, dataDir, id, mask = null, log = WARN, now = Date.now, of = null, full = false, part = false, most = RUN_MOST }) {
   const HD = require('./journal-head.js'), closed = !mask && closedVault(dataDir), judge = mask || maskerOf(dataDir), turn = pacer(), J = OWN.joiner();
-  const facts = { run, conv: who.conv, program: who.program, cwd: who.cwd || '', name: judge(String((of && of.name) || who.name || '')), ...(who.host ? { host: who.host } : {}), began: 0, at: 0, from: 0, to: 0, lines: 0, holes: 0, said: 0, ...(full ? { full } : {}), ...(closed ? { shapes: true } : {}) };
+  const facts = { run, conv: who.conv, program: who.program, cwd: who.cwd || '', name: judge(String((of && of.name) || who.name || '')), ...(who.host ? { host: who.host } : {}), began: 0, at: 0, from: 0, to: 0, lines: 0, holes: 0, said: 0, ...(full ? { full } : {}), ...(part ? { part } : {}), ...(closed ? { shapes: true } : {}) };
   let rows = [], chars = 0, bytes = 0;
   const flush = async (fh, foot = null) => {
     if (!rows.length && !foot) return;
@@ -150,7 +153,7 @@ async function write({ dir, final, source, end, who, run, dataDir, id, mask = nu
   const lay = async (fh, done, line1) => { for (const { rec, whole, cut } of done) { const l = whole && rec === line1.rec ? line1.line : null; rows.push({ rec, line: l, ...(cut ? { cut } : {}) }); chars += l ? l.length : JSON.stringify(rec).length; if (chars >= AT_ONCE) await flush(fh); } };
   const fill = async (fh) => {
     for await (const lines of source()) for (const raw of lines) {
-      if (bytes >= RUN_MOST) { facts.full = true; break; }
+      if (bytes >= most) { facts.full = true; break; }
       const line0 = RING.lineOf(raw);
       if (!HD.isRecordLine(line0)) continue;
       const it = numberIn(line0);
@@ -164,6 +167,7 @@ async function write({ dir, final, source, end, who, run, dataDir, id, mask = nu
         facts.to = to;
       }
       const t = Date.parse(rec.ts); if (t) { facts.at = t; facts.began = facts.began || t; }   // (its lines' own times: one that is kept a week late stands where it was)
+      if (rec.kind === 'lines_missing') facts.holes += Number(rec.lines) || 1;   // (a copy's: src/record-copy.js GAP)
       facts.lines++; if (OWN.spoken(rec)) facts.said++;
       await lay(fh, J.take(rec), { rec, line: line0 });
       await turn();
@@ -174,13 +178,24 @@ async function write({ dir, final, source, end, who, run, dataDir, id, mask = nu
   };
   await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
   for (const n of await fs.promises.readdir(dir)) if (n.endsWith('.tmp')) await fs.promises.rm(path.join(dir, n), { force: true });   // what a hub that was killed in here left (one keep at a time: it is nobody's now)
-  const wrote = await FC.renameSyncedStreamed(`${final}.${process.pid}.tmp`, final, { fill, last: () => facts.said > 0, mode: 0o600, where: 'the lines kept of a conversation', say: log });
+  const wrote = await FC.renameSyncedStreamed(`${final}.${process.pid}.tmp`, final, { fill, last: () => facts.said > 0 || (part && facts.lines > 0), mode: 0o600, where: 'the lines kept of a conversation', say: log });
   if (!wrote) { await fs.promises.rmdir(dir).catch(() => { }); return { kept: false, why: 'nothing-said' }; }   // (rmdir: only an empty folder)
   if (facts.holes || facts.from > 1) log(`[own-lines] ${id}: ${facts.holes + Math.max(0, facts.from - 1)} line(s) of its agent stood in none of its files when they were kept`);
-  noteRun(dataDir, dir, { ...facts, file: final });
+  noteRun(dataDir, dir, { ...facts, file: final }); await folderSynced(dir, log);
   try { onKept?.(dataDir, facts.program, facts.conv, id); } catch { /* a listener's own trouble */ }
   return { kept: true, file: final, lines: facts.lines };
 }
+
+/** the cards of a conversation whose program's own file is gone, as a run of ours: `source()` = its lines, a page at a time; `run`: which of its copies, by whoever has looked that nothing is written over by less (src/server/conversation-record.js `gone`); `part`: what the others lack, and no more. No bound but the record's own → as keepWindow */
+function keepCopy(dataDir, { program, conv, cwd = '', name = '', run, part = false, source, log = WARN }) {
+  const dir = dirOf(dataDir, program, conv), final = path.join(dir, OWN.fileOf(run)), was = going.get(final); if (was) return was.p;
+  const p = inLine(() => (require('./deleted-list.js').isGone(conv, program) ? { kept: false, why: 'deleted' } : write({ dir, final, source, end: null, who: { program, conv, cwd, name }, run, part, dataDir, id: 'a conversation whose file is gone', log, most: Infinity })), ENDS, final)
+    .catch((e) => { log(`[own-lines] what VibeSpace has of a conversation whose file is gone could not be kept (${(e && e.code) || 'an error'}): it is tried again`); return { failed: codeOf(e) }; }).finally(() => going.delete(final));
+  going.set(final, { p, id: run, dir, of: { backend: program, backendSessionId: conv, name } });
+  return p;
+}
+/** …and where those lie, the older one in front → [{ file, run, part }]; [] = there is none. And their names on the disk, for whoever takes away what they were made of */
+const copiesOf = async (dataDir, program, conv) => (await runsOf(dirOf(dataDir, program, conv))).filter((r) => OWN.isCopy(r.foot.run)).map((r) => ({ file: r.file, run: r.foot.run, part: r.foot.part === true })), syncCopies = (dataDir, program, conv) => folderSynced(dirOf(dataDir, program, conv), WARN);
 
 /** the runs of a conversation, the one that began first in front → [{ file, foot }] */
 async function runsOf(dir) {
@@ -239,7 +254,7 @@ const tables = new Map();   // <data> → { rows: Map(folder → its newest run'
 const tableOf = (dataDir) => { if (!tables.has(dataDir)) tables.set(dataDir, { rows: new Map(), shapes: new Map(), ready: null, said: new Set(), anew: null, again: 0 }); return tables.get(dataDir); };
 function noteRun(dataDir, dir, f) {
   const T = tableOf(dataDir), was = T.rows.get(dir);
-  if (!was || f.at >= was.at) T.rows.set(dir, { program: f.program, conv: f.conv, cwd: f.cwd, name: f.name, at: f.at, host: f.host || null });
+  if (!was || f.at >= was.at) T.rows.set(dir, { program: f.program, conv: f.conv, cwd: f.cwd, name: f.name, at: f.at, host: f.host || null, copy: OWN.isCopy(f.run) });
   if (f.shapes) T.shapes.set(f.file, { ...f, dir }); else T.shapes.delete(f.file);
 }
 /** the table of a data folder, read once; one folder that cannot be read costs its own row and is said */
@@ -255,12 +270,12 @@ function readTable(dataDir, log = WARN) {
   })();
 }
 /** THE CONVERSATIONS THAT ONLY VIBESPACE HAS, AS ROWS OF THE LIST: those of a program that its own list (`rows`) does not name and no window runs: an agent with no list of its own, OpenCode while its service is off, a conversation whose own file is gone. From
- *  memory: the first ask begins the read and has what is there. `ownLines`: this row is ours, and says nothing of where its program keeps the conversation (src/routes/sessions.js heldOf) */
+ *  memory: the first ask begins the read and has what is there. `ownLines`: this row is ours, and says nothing of where its program keeps the conversation (src/routes/sessions.js heldOf); `ownCopy`: its program had a file of it, and that is gone: it can be read, and not gone on with */
 function rowsBeside(dataDir, program, rows, activeSessions) {
   readTable(dataDir); tidy(dataDir);
   const has = new Set((Array.isArray(rows) ? rows : []).map((r) => r && (r.backendSessionId || r.sessionId)));
-  for (const [, s] of activeSessions || []) if (s && s.backend === program && s.backendSessionId) has.add(s.backendSessionId);
-  return [...tableOf(dataDir).rows.values()].filter((r) => r.program === program && !has.has(r.conv)).map((r) => ({ backend: program, backendSessionId: r.conv, sessionId: r.conv, cwd: r.cwd || '', startedAt: r.at, status: 'stopped', name: r.name || '', ownLines: true, ...(r.host ? { host: r.host } : {}), webuiId: null, webuiName: null, webuiMode: null }));
+  for (const [, s] of activeSessions || []) if (s && (s.backend || 'claude') === program) for (const id of [s.backendSessionId, s.claudeSessionId]) if (id) has.add(id);
+  return [...tableOf(dataDir).rows.values()].filter((r) => r.program === program && !has.has(r.conv)).map((r) => ({ backend: program, backendSessionId: r.conv, sessionId: r.conv, cwd: r.cwd || '', startedAt: r.at, status: 'stopped', name: r.name || '', ownLines: true, ...(r.copy ? { ownCopy: true } : {}), ...(r.host ? { host: r.host } : {}), webuiId: null, webuiName: null, webuiMode: null }));
 }
 /** a run that was judged while the vault was closed is judged again now that it is open: from its own file, over it. One behind the other, each behind every keep that waits; one that fails ends it for AGAIN_MS */
 function tidy(dataDir, log = WARN) {
@@ -269,7 +284,7 @@ function tidy(dataDir, log = WARN) {
   T.anew = (async () => {
     for (const [file, f] of [...T.shapes]) {
       if (closedVault(dataDir)) return;
-      await inLine(() => (T.shapes.get(file) === f ? write({ dir: f.dir, final: file, source: () => pagesOf(file), end: f.to ? { run: f.run, n: f.to } : null, who: f, run: f.run, dataDir, id: 'a kept run', log, full: f.full === true }) : null), ANEW);
+      await inLine(() => (T.shapes.get(file) === f ? write({ dir: f.dir, final: file, source: () => pagesOf(file), end: f.to ? { run: f.run, n: f.to } : null, who: f, run: f.run, dataDir, id: 'a kept run', log, full: f.full === true, part: f.part === true, ...(OWN.isCopy(f.run) ? { most: Infinity } : {}) }) : null), ANEW);
     }
   })().catch((e) => { T.again = Date.now() + AGAIN_MS; log(`[own-lines] a kept run could not be judged again (${(e && e.code) || 'an error'})`); }).finally(() => { T.anew = null; });
 }
@@ -293,4 +308,4 @@ function sumOf(dataDir, { ms = SUM_MS } = {}) {
   let t = null; return Promise.race([summing, new Promise((r) => { t = setTimeout(r, ms, null); t.unref?.(); })]).finally(() => clearTimeout(t));
 }
 
-module.exports = { listen: (fn) => { onKept = fn; }, settled: owed, keepWindow, readRuns, runsOf, pagesOf, readTable, rowsBeside, dropConversation, sumOf, dirOf, READ_MAX };
+module.exports = { listen: (fn) => { onKept = fn; }, settled: owed, keepWindow, readRuns, runsOf, pagesOf, readTable, rowsBeside, dropConversation, sumOf, dirOf, keepCopy, copiesOf, syncCopies, READ_MAX };

@@ -390,7 +390,7 @@ const project = (items, parentKind) => items.map((i) => (i.separator ? { sep: 1 
       items.push({ label: '⟳ ' + tr('Restart (Terminate + Resume)') });
     } else if (s.status === 'tmux') {
       items.push({ label: tr('View (tmux)') });
-    } else if (s.status === 'stopped') {
+    } else if (s.status === 'stopped' && !s.ownCopy) {   // (row B-333c: nothing resumes one whose own file is gone)
       items.push({ label: tr('Resume in Chat') });
       items.push({ label: tr('Resume in Terminal') });
     }
@@ -423,7 +423,7 @@ const project = (items, parentKind) => items.map((i) => (i.separator ? { sep: 1 
     }
     items.push({ separator: true });
     if ((s.backend || 'claude') === 'claude' || s.backend === 'codex') items.push({ label: tr('Switch billing…') });
-    if (s.status === 'stopped' && !s.host) items.push({ label: tr('Rescue transcript…') });
+    if (s.status === 'stopped' && !s.host && !s.ownCopy) items.push({ label: tr('Rescue transcript…') });
     items.push({ label: tr('Properties…') });
     items.push({ label: tr('What it may use…') });   // unit what-it-may-use: Properties at that section
     if (s.status !== 'stopped') items.push({ label: tr('Terminate'), style: 'color: var(--red, #e55)' });
@@ -455,6 +455,12 @@ const project = (items, parentKind) => items.map((i) => (i.separator ? { sep: 1 
     return { backend, webuiMode, host, same: J(got) === J(want), fork: got.some((i) => i && i.label === 'Fork…'), can };
   });
   ok(forkRows.every((r) => r.same && r.fork === r.can), 'session-card menu: a conversation whose fork cannot be made (Codex in terminal mode, here and on a paired machine) draws NO «Fork…», judged with the real predicate, and the registry ≡ the legacy builder there; Codex in chat draws it', forkRows);
+  // row B-333c: one whose own file is gone is read: no Resume, no Fork
+  {
+    const s = { status: 'stopped', webuiId: null, host: null, cwd: '/w', backend: 'claude', sessionId: 'abc', name: 'N', webuiMode: 'chat', ownCopy: true }, state = { isStarred: () => false, isArchived: () => false, _tasks: [], _getSessionTasks: () => [], _getSessionTaskGroups: () => [], getSessionConfig: () => ({}) }, app = { isMobile: false };
+    const of = (s1) => project(menuItems('session-card', { app, state, settings: null, s: s1, card: {}, event: { clientX: 1, clientY: 2 }, displayName: 'D', customName: '', originalName: 'N', onRename() {}, agentOpts: {} })), labels = (s1) => of(s1).filter(Boolean).map((i) => i.label), mine = labels(s), other = labels({ ...s, ownCopy: undefined });
+    ok(J(of(s)) === J(project(legacy(s, state, app))) && !mine.some((x) => /Resume|Fork/.test(x)) && mine.includes('View History') && mine.at(-1) === 'Delete this conversation…' && other.includes('Resume in Chat') && other.includes('Fork…'), 'session-card menu: one whose own file is gone is offered its history and its deletion, and neither a Resume nor a Fork', { mine, other });
+  }
   // actions are wired to the SAME app/state handlers with the SAME arguments the legacy menu used
   const calls = [];
   const mutes = { isMuted: () => false, toggle: (x) => calls.push(['mute', x]) }, app = new Proxy({ isMobile: false, mutes }, { get: (t, k) => (k in t ? t[k] : (...a) => calls.push([k, ...a])) });

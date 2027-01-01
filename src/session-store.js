@@ -551,6 +551,11 @@ async function findSessionJsonlPathAsync(claudeSessionId, cwd, { call = (fn) => 
  *  the walk began is in it, and an older conversation's was */
 let indexOut = null;
 const oneTranscriptIndex = () => (indexOut || (indexOut = claudeTranscriptIndex().finally(() => { indexOut = null; })));
+/** row B-333c: WHERE A CONVERSATION's FILE STANDS NOW → its path · null: nowhere · undefined: not known (a folder that was not read, a link that leads nowhere just now, a drive that gives no answer). `also`: where it stood as it was read */
+async function transcriptStandsAt(id, cwd, { also = [], index = oneTranscriptIndex, hung = (fp) => C().fileStorageHung(fp) } = {}) {
+  for (const fp of new Set([...placesOf(id, cwd), ...also])) { if (hung(fp)) return undefined; try { await fs.promises.access(fp); return fp; } catch (e) { if (!e || (e.code !== 'ENOENT' && e.code !== 'ENOTDIR')) return undefined; } }
+  const ix = await index(); if (ix.has(id)) return ix.at(id) || undefined; return (ix.ok || ix.butClosed) && !ix.away.has(id) ? null : undefined;   // (its own folder was asked above: one of another owner, that may not be read, is none that its program wrote to)
+}
 /** DID THIS CONVERSATION BEGIN AT OR AFTER `since` (ms), by where its CLI writes it (its id carries no time)? One begun in a window has no transcript before its first prompt, and after it none older
  *  than the window; an older one brought back goes on in its own file. The window's own folder is asked first, then the one read of the whole tree says where the file stands: the CLI names a
  *  folder by rules of its own (a link followed, a space). That tree is the home's own: where the hub's environment names another configuration folder, a file that is not in it proves
@@ -579,17 +584,17 @@ async function transcriptBegunSince(claudeSessionId, cwd, since, { because = () 
  *  reads in libuv, the JS a few µs per directory), one directory at a time. A directory that fails (EACCES, EMFILE, one that
  *  vanished), or a walk past `boundMs`, leaves the index UNKNOWN (`ok: false`) — its caller then judges nobody gone on it.
  *  A missing ~/.claude/projects or data/remote-jsonl is not a failure: there is nothing there (as the per-id lookup finds).
- *  → { ok, topReadable, has(id) → boolean, at(id) → its file under ~/.claude/projects or null, dirs, entries, away } — `topReadable` = the projects directory itself was read (the
+ *  → { ok, butClosed: nothing but folders that may not be read kept it from being so, topReadable, has(id) → boolean, at(id) → its file under ~/.claude/projects or null, dirs, entries, away } — `topReadable` = the projects directory itself was read (the
  *  liveness reader's `dirReadable`); `away` = the conversations whose file is a link and what it leads to did not answer (as the per-id lookup finds: none there; whoever takes something away for good on it asks: row B-2484). */
 async function claudeTranscriptIndex({ boundMs = 10000, fsp = fs.promises, projectsRoot = path.join(os.homedir(), '.claude', 'projects'), remoteRoot = path.join(__dirname, '..', 'data', 'remote-jsonl') } = {}) {
   const names = new Map();   // file name → the folder it was read in, the first one
-  const st = { ok: true, topReadable: false, dirs: 0, entries: 0, away: new Set() };
+  const st = { ok: true, stops: false, topReadable: false, dirs: 0, entries: 0, away: new Set(), closed: 0 };   // (closed: folders among the projects that may not be read, of another owner; stops: the tree itself gives no answer)
   const listOf = async (dir, { top = false } = {}) => {
     try { st.dirs++; const ents = await fsp.readdir(dir, { withFileTypes: true }); st.entries += ents.length; return ents; }
     catch (e) {
       if (top && e && e.code === 'ENOENT') return [];        // nothing there: as the per-id lookup finds
       if (!top && e && e.code === 'ENOTDIR') return [];      // a file beside the project dirs: the per-id lookup finds nothing in it
-      st.ok = false; return [];
+      st.ok = false; if (!top && e && (e.code === 'EACCES' || e.code === 'EPERM')) st.closed++; else st.stops = true; return [];
     }
   };
   const addJsonl = async (dir, ents) => {
@@ -606,19 +611,19 @@ async function claudeTranscriptIndex({ boundMs = 10000, fsp = fs.promises, proje
   const walk = (async () => {
     let top = [];
     try { st.dirs++; top = await fsp.readdir(projectsRoot, { withFileTypes: true }); st.entries += top.length; st.topReadable = true; } // dirReadable: the projects directory itself was read
-    catch (e) { st.topReadable = false; if (!(e && e.code === 'ENOENT')) st.ok = false; }
-    for (const e of top) { const d = path.join(projectsRoot, e.name); await addJsonl(d, await listOf(d)); if (!st.ok) return; }
-    for (const h of await listOf(remoteRoot, { top: true })) { const d = path.join(remoteRoot, h.name); await addJsonl(d, await listOf(d)); if (!st.ok) return; }
+    catch (e) { st.topReadable = false; if (!(e && e.code === 'ENOENT')) { st.ok = false; st.stops = true; } }
+    for (const e of top) { const d = path.join(projectsRoot, e.name); await addJsonl(d, await listOf(d)); if (st.stops) return; }
+    for (const h of await listOf(remoteRoot, { top: true })) { const d = path.join(remoteRoot, h.name); await addJsonl(d, await listOf(d)); if (st.stops) return; }
   })();
   TRANSCRIPT_WALKS_OUT.set(key, { since: Date.now(), said: false });
-  walk.then(() => {}, () => { st.ok = false; }).finally(() => TRANSCRIPT_WALKS_OUT.delete(key));
+  walk.then(() => {}, () => { st.ok = false; st.stops = true; }).finally(() => TRANSCRIPT_WALKS_OUT.delete(key));
   let timer = null;
-  const bound = new Promise((r) => { timer = setTimeout(() => { st.ok = false; r(); }, boundMs); });
-  try { await Promise.race([walk.catch(() => { st.ok = false; }), bound]); } finally { clearTimeout(timer); }
-  const ok = st.ok;   // a late walk that finishes after the bound changes nothing handed out
+  const bound = new Promise((r) => { timer = setTimeout(() => { st.ok = false; st.stops = true; r(); }, boundMs); });
+  try { await Promise.race([walk.catch(() => { st.ok = false; st.stops = true; }), bound]); } finally { clearTimeout(timer); }
+  const ok = st.ok, butClosed = !st.stops;   // a late walk that finishes after the bound changes nothing handed out
   // a name the walk READ is a fact even when the walk failed later (round 2: equal to the per-id lookup for what was read);
   // `ok` says whether an absent name means absent
-  return { ok, topReadable: st.topReadable, dirs: st.dirs, entries: st.entries, away: st.away, at: (id) => { const f = String(id) + '.jsonl', d = names.get(f); return d && path.dirname(d) === projectsRoot ? path.join(d, f) : null; }, has: (id) => names.has(String(id) + '.jsonl') };
+  return { ok, butClosed, topReadable: st.topReadable, dirs: st.dirs, entries: st.entries, away: st.away, at: (id) => { const f = String(id) + '.jsonl', d = names.get(f); return d && path.dirname(d) === projectsRoot ? path.join(d, f) : null; }, has: (id) => names.has(String(id) + '.jsonl') };
 }
 const TRANSCRIPT_WALKS_OUT = new Map();   // roots → {since, said}: a walk past its bound, still out
 /** A walk that never returns leaves its tree UNKNOWN for as long as it stays out (the hub's life, if it never answers):
@@ -3036,7 +3041,7 @@ function dedupWebuiSockets(entries) {
   return { winners, retire };
 }
 
-module.exports = { everyLineOf, knownPathOf, placesOf, handedIdsOf, notePlace: knowFp, residentStartOf, heldStartOf, recordStartsOf, sameEnd, ringReadOf, setJsonlHeld, noteJsonlView, dropJsonlView, dropJsonlViews, jsonlCacheTrim, jsonlCacheTestPut, jsonlHas, claudeTranscriptIndex, transcriptBegunSince, stuckSaid,
+module.exports = { transcriptStandsAt, oneTranscriptIndex, everyLineOf, knownPathOf, placesOf, handedIdsOf, notePlace: knowFp, residentStartOf, heldStartOf, recordStartsOf, sameEnd, ringReadOf, setJsonlHeld, noteJsonlView, dropJsonlView, dropJsonlViews, jsonlCacheTrim, jsonlCacheTestPut, jsonlHas, claudeTranscriptIndex, transcriptBegunSince, stuckSaid,
   letTailGo, setFactsStanding, setFactsFloor, trimFacts, factsStats, _tailFacts: { of: (id) => (_facts.get(String(id)) || {}).entry || null, FACTS_MAX_BYTES },   // B-54e3 unit 7
   warmSessionJsonlAsync, jsonlCacheClear, jsonlCacheCensus, onHistoryReadable, cachedCopyWins, warmHandoffStats, _warmHandoffTestSeam, warmLineStats,   // B-80cb cure
   taskLinesSince, warmTaskEvents, stepsHome, STEPS_SOON, TASK_EVENT_CACHE_MAX, _setTaskLineBoundForTest: (n) => { taskLineBound = n == null ? LINE_BOUND : n; }, _taskEventCache, _mergeCounts, _taskScanCounts, _taskStateCensus: taskStateCensus, _spanFromStart: spanFromStart, _jsonlPosOf: jsonlPosOf, _userAtOrAfter: userAtOrAfter, _jsonlPosCensus: jsonlPosCensus, POS_KEY_BYTES, POS_ORD_BYTES,

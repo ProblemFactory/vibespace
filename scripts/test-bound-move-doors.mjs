@@ -131,7 +131,7 @@ say('— ⑦ A PAGE\'S RESTART HANDS THE KEY BACK');
   const byRun = await byPage({ row: STOPPED, inst: await loadLifecycle(anchored(LIFE, "(goesOn && (rows.find((s) => !s.webuiId && (s.backend || 'claude') === backend && (s.backendSessionId || s.sessionId) === backendSessionId) || row))", 'null', 'found by its run alone'), PARTS) });
   ok(byRun.took === false && byRun.frame === null, 'RED, a page that looks for the run alone: nothing starts, so nothing goes on', { took: byRun.took });
   // the list was read while its files travelled: its row still names the account it LEFT, and this harness keeps a conversation in one account's store
-  const bound = (src) => loadLifecycle(anchored(src, "accountBound, landedAway } from './agent-meta.js';", "landedAway } from './agent-meta.js';\nconst accountBound = () => true;", 'a harness whose conversation lives in one account'), PARTS);
+  const bound = (src) => loadLifecycle(anchored(src, "accountBound, landedAway, onlyReadIn } from './agent-meta.js';", "landedAway, onlyReadIn } from './agent-meta.js';\nconst accountBound = () => true;", 'a harness whose conversation lives in one account'), PARTS);
   const old = (w) => ({ ...STOPPED, accountId: w.LEFT }), on = await byPage({ row: old, inst: await bound(LIFE) });
   ok(on.took === true && !!on.frame && on.frame.accountId === on.w.LAND && !!on.made && !!on.made.session, 'the page\'s list still names the account it left: started on the one the move landed it on', { frame: on.frame && on.frame.accountId === on.w.LAND, errs: on.made && on.made.errs });
   const left = await byPage({ row: old, inst: await bound(anchored(LIFE, '(landed || !(accountBound(backend) && !hostId))', '!(accountBound(backend) && !hostId)', 'the row first, always')) });

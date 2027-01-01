@@ -389,4 +389,5 @@ export const OPEN_BEFORE = [
   ['src/lib/chat-search.js', '/api/session-history-gap', 'the words the person typed into the search box, asked for a quarter of a second after the last key'],
   ['src/lib/design-tweaks.js', '/api/design/tweaks', 'the knob the person moved, written a moment after it stopped'],
   ['src/lib/setup-flows.js', 'frame attach', 'the sign-in\'s own terminal in the dialog the person opened, attached again when the connection came back'],
+  ['src/lib/session-lifecycle.js', 'frame attach', 'the restart the person pressed, waiting for the old program\'s end, of a conversation whose own file is gone by then: its history opens instead. The frame is a recipe, kept for the window\'s next asks, and the send beside it lays the word'],
 ];

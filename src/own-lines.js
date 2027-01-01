@@ -9,6 +9,7 @@
  *     not repeat stands too, an answer to a question of its, «Interrupted», a card's first name.
  *   · THE PIECES OF ONE TEXT ARE ONE LINE (`joiner`): `n` its first one's number, `thru` its last one's.
  *   · A RUN IN WHICH NOBODY SPOKE IS NONE (`spoken`).
+ *   · OF A PROGRAM WITH A FILE OF ITS OWN nothing is kept here while that stands. Once it is gone, what VibeSpace has of the conversation is: a file of cards (`kind: 'own_card'`, src/record-copy.js), one line each.
  * This file is PURE: names, the foot, the order in which runs are read as one. Its reads and writes: src/server/own-lines-store.js.
  */
 const crypto = require('crypto');
@@ -20,6 +21,8 @@ const folderOf = (program, conv) => `${String(program || 'agent').toLowerCase().
 /** …and the file of a run: the wrapper's own name for it, or, for a wrapper that numbers nothing, its window's */
 const fileOf = (run) => `${/^[a-z0-9]{8}$/.test(String(run)) ? run : `w-${String(run).replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80)}`}.jsonl`;
 const footOf = (facts) => ({ ts: new Date(facts.at).toISOString(), type: 'acp', kind: FOOT, ...facts });
+/** OF A CONVERSATION WHOSE PROGRAM'S OWN FILE IS GONE: a card of it, as a line; and the name of the run they make, by the sign of that file's first bytes (src/record-copy.js) */
+const CARD = 'own_card', isCard = (r) => !!r && r.kind === CARD && typeof r.name === 'string' && !!r.card && typeof r.card === 'object', copyRun = (head) => `copy-${head}`, isCopy = (run) => /^copy-/.test(String(run));
 const isFoot = (r) => !!r && r.kind === FOOT && typeof r.run === 'string' && typeof r.conv === 'string';
 
 /** a message's words, as two tellings of it are compared: blanks made one, line ends kept; what VibeSpace itself put around it taken off, for a program keeps that as part of the message and the wrapper notes it without: the notes in front, the head of another
@@ -355,17 +358,18 @@ async function maskRows(rows, mask, { most = MOST, turn = null } = {}) {
   const texts = [], o = { most, turn }, asked = (s, name) => (name ? `${name}: ${s}` : s);
   // (`cut`: a key's block was open as this text began: its part of the text is judged with that block's first line in front, and nothing else of the record is)
   rows = await Promise.all(rows.map(async (r) => { if (!r.cut) return r; const { text } = r.rec.update.content, n = keyPart(text), was = `${r.cut}\n${text.slice(0, n)}`, m = n ? await maskLong(was, mask, o) : was; return m === was ? r : { rec: { ...r.rec, update: { ...r.rec.update, content: { ...r.rec.update.content, text: `${m.startsWith(`${r.cut}\n`) ? m.slice(r.cut.length + 1) : m}${/\n$/.test(m) || n === text.length ? '' : '\n'}${text.slice(n)}` } } } }; }));
-  for (const { rec } of rows) eachText(rec, (s, name) => { if (s.length > 5) texts.push(asked(s, name)); return s; });
+  // (a card of a conversation whose own file is gone: what a tool was handed stands in it under the program's own names, so each name in it is asked, as in `rawInput`)
+  for (const { rec } of rows) eachText(rec, (s, name) => { if (s.length > 5) texts.push(asked(s, name)); return s; }, '', null, isCard(rec));
   const all = texts.join('\n'), as = (r) => r.line || JSON.stringify(r.rec);
   if (!all || await maskLong(all, mask, o) === all) return rows.map(as);
   const out = [];
   for (const r of rows) {
     const found = new Map(); const wanted = [];
-    eachText(r.rec, (s, name) => { if (s.length > 5) wanted.push([s, name]); return s; });
+    eachText(r.rec, (s, name) => { if (s.length > 5) wanted.push([s, name]); return s; }, '', null, isCard(r.rec));
     for (const [s, name] of wanted) { const was = asked(s, name), m = await maskLong(was, mask, o); if (m !== was) found.set(`${name || ''}\n${s}`, name && m.startsWith(`${name}: `) ? m.slice(name.length + 2) : m); }
     if (turn) await turn();
     if (!found.size) { out.push(as(r)); continue; }
-    const { n, ...rest } = eachText(r.rec, (s, name) => { const m = found.get(`${name || ''}\n${s}`); return m === undefined ? s : m; });
+    const { n, ...rest } = eachText(r.rec, (s, name) => { const m = found.get(`${name || ''}\n${s}`); return m === undefined ? s : m; }, '', null, isCard(r.rec));
     out.push(JSON.stringify(n === undefined ? rest : { ...rest, n: r.rec.n }));
   }
   return out;
@@ -373,6 +377,6 @@ async function maskRows(rows, mask, { most = MOST, turn = null } = {}) {
 
 /** is this a line in which somebody said or did something? What a program tells of itself as it starts (its commands, its usage) is none: a window that was opened and closed again leaves nothing */
 const SPOKEN = new Set(['user_message_chunk', 'agent_message_chunk', 'agent_thought_chunk', 'tool_call', 'tool_call_update', 'plan']);
-const spoken = (r) => r.kind === 'user' || (r.kind === 'update' && !!r.update && SPOKEN.has(r.update.sessionUpdate));
+const spoken = (r) => r.kind === 'user' || (isCard(r) && r.card.role !== 'system') || (r.kind === 'update' && !!r.update && SPOKEN.has(r.update.sessionUpdate));
 
-module.exports = { FOLDER, FOOT, folderOf, fileOf, footOf, isFoot, spoken, personsOf, newOf, holed, chain, chainSliced, joiner, maskRows, maskLong, numberOf };
+module.exports = { FOLDER, FOOT, CARD, isCard, copyRun, isCopy, folderOf, fileOf, footOf, isFoot, spoken, personsOf, newOf, holed, chain, chainSliced, joiner, maskRows, maskLong, numberOf };

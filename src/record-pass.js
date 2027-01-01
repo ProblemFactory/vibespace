@@ -130,18 +130,19 @@ function close(db, base, moved = new Map()) {
   return n;
 }
 const BROKEN = new Set([11, 26]);   // SQLITE_CORRUPT, SQLITE_NOTADB
-/** ONE MAKING, as record-maker.js `make` is one for our own lines. `files`: where the program's own may stand, the first that is there; the rest as there; `moves()`: a part was read → { made, how: 'whole' | 'on' | 'none', cards, changed } | { no } */
-async function make({ open, dir, stem, made = 0, above = 0, files, conv, inputs = null, mark, moves }) {
-  const fileOf = (n) => path.join(dir, FORM.fileOf(stem, n)), its = inputs && inputs.hideEmptyHooks === false ? `${mark} hooks` : mark; let fd = null, db = null, was = null;
-  for (const f of files) try { fd = FILE.open(f); break; } catch (e) { if (!e || (e.code !== 'ENOENT' && e.code !== 'ENOTDIR')) throw e; }
+/** ONE MAKING, as record-maker.js `make` is one for our own lines. `files`: where the program's own may stand, the first that is there; the rest as there; `easy`: one of another version that says all there is stays as it is; `moves()`: a part was read → with `file`, `dev`, `size`: where it was read, and how much, `other`: it has not all of what the record was made of (another file, an older state of it), `goesOn`: it has, { made, how: 'whole' | 'on' | 'none', cards, changed } | { no } */
+async function make({ open, dir, stem, made = 0, above = 0, files, conv, inputs = null, mark, easy = false, moves }) {
+  const fileOf = (n) => path.join(dir, FORM.fileOf(stem, n)), its = inputs && inputs.hideEmptyHooks === false ? `${mark} hooks` : mark; let fd = null, db = null, was = null, file = '', other = false, same1 = false;
+  for (const f of files) try { fd = FILE.open(f); file = f; break; } catch (e) { if (!e || (e.code !== 'ENOENT' && e.code !== 'ENOTDIR')) throw e; }
   if (fd === null) return { no: 'no-file', made };
   try {
     const now = FILE.lookAt(fd); if (!now.size) return { no: 'nothing-said', made }; if (now.size > MOST) return { no: 'too-large', made };
-    const go = (from, next) => { const r = lay(db, (rows) => FILE.read(fd, { from: from && from.places, size: now.size, rows, moves }), { from, conv, inputs, sign: (start) => FILE.signBefore(fd, start), still: () => FILE.signBefore(fd, now.size) === now.tail, done: (cards) => { MAKER.setMeta(db, 'cards', cards); MAKER.setMeta(db, 'file', now); } }); return { made: next, how: from ? 'on' : 'whole', cards: r.cards, changed: r.changed }; };
+    const go = (from, next) => { const r = lay(db, (rows) => FILE.read(fd, { from: from && from.places, size: now.size, rows, moves }), { from, conv, inputs, sign: (start) => FILE.signBefore(fd, start), still: () => FILE.signBefore(fd, now.size) === now.tail, done: (cards) => { MAKER.setMeta(db, 'cards', cards); MAKER.setMeta(db, 'file', now); } }); return { made: next, how: from ? 'on' : 'whole', cards: r.cards, changed: r.changed, file, dev: now.dev, size: now.size, ...(other ? { other } : {}), ...(same1 ? { goesOn: true } : {}) }; };
     if (made) try {
-      db = open(fileOf(made)); was = MAKER.metaOf(db); if (was.form !== FORM.FORM || was.mark !== its || !was.file) was = null;
-      if (was && ['size', 'dev', 'ino', 'mtime'].every((k) => was.file[k] === now[k])) return { made, how: 'none', cards: was.cards, changed: 0 };
-      if (was && now.size >= was.file.headOf && FILE.signHead(fd, was.file.headOf) === was.file.head) for (const s of stopsOf(db)) {
+      db = open(fileOf(made)); was = MAKER.metaOf(db); const same = !!was.file && ['size', 'dev', 'ino', 'mtime'].every((k) => was.file[k] === now[k]); same1 = !!was.file && FILE.stillHas(fd, was.file, now.size); other = !!was.file && !same1;
+      if (same && was.form === FORM.FORM && (easy || was.mark === its)) return { made, how: 'none', cards: was.cards, changed: 0, file, dev: now.dev, size: now.size, goesOn: true };
+      if (was.form !== FORM.FORM || was.mark !== its || !was.file) was = null;
+      if (was && !other) for (const s of stopsOf(db)) {
         if (s.places.start > now.size || FILE.signBefore(fd, s.places.start) !== s.places.sign) continue;
         let knows = null; try { knows = load(stateOf(db, s.ord)); } catch { continue; }   // (written by another Node, or a page of it is broken: the next older one)
         return go({ ...s, knows }, made);

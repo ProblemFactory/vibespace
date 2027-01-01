@@ -4,14 +4,16 @@
  *
  * Its newest screen is a few rows of a file on this machine's own disk, however long the conversation is. Where there is no record yet, or it is not there in WAIT_MS, or what is asked of it not in VIEW_MS, the window is drawn as before, from the source, and the record is there the next time: this road never makes anybody wait for itself.
  *   · ONLY WHERE VIBESPACE's OWN LINES ARE WHAT WOULD BE SHOWN: a program with no history of its own, or one whose service is off (one that is starting is asked, by the other road). Then the last card says whose copy it is, as the other road says it.
+ *   · …OR ONE WHOSE PROGRAM'S OWN FILE IS GONE (`viewGone`): asked only when its own road came back empty and the file was looked for everywhere. Nobody else has that conversation, so it may take a moment longer, and where that is not enough the page asks again by itself. What this is its window says under it (`ownCopy`; chat-view.js _showResumeBar), and what is not in it each card that was cut: one thing at one place.
  *   · THE HUB's OWN CARDS (a browser's, a proposal, the line of a cleared chat, a write that was lost) stand among them by their time, and stay as they were laid for as long as this window has this list: a place that was counted once never moves.
  *   · THE LIST HAS A NAME (`record:…`), as each list a page counts places in (src/transcript-service.js): its pages, its map and its search are asked with it. A record that was made anew since, a hub that was started anew: it is told «moved», and draws itself once more.
  */
 const crypto = require('crypto');
 const REC = require('./conversation-record.js');
+const { alone } = require('../record-copy.js');
 
-const WAIT_MS = 400, VIEW_MS = 1500, VIEWS_MOST = 400, MARK = 'record:';
-const views = new Map();   // a list's name → { w, made, laid, sid }
+const WAIT_MS = 400, VIEW_MS = 1500, GONE_MS = 5000, VIEWS_MOST = 400, MARK = 'record:';
+const views = new Map();   // a list's name → { w, made, laid, sid, drawn: what is said at the cards whose rest stood in the file alone }
 const isMark = (rs) => typeof rs === 'string' && rs.startsWith(MARK);
 
 /** may it be shown from its record → null: no; else { says }: the program has a history of its own and does not give it now */
@@ -23,29 +25,47 @@ function may({ backend, host = null, conv }, activeSessions = null) {
 }
 const within = (p, ms) => { let t = null; return Promise.race([p, new Promise((r) => { t = setTimeout(r, ms, null); t.unref?.(); })]).finally(() => clearTimeout(t)); };
 /** the hub's own cards of it, each with the row it stands in front of → [{ before, card }] */
-async function laidOf(R, w, made, sid, { says }) {
+async function laidOf(R, w, made, sid, { says, gone = false, unsure = false }) {
   const N = require('../normalizers.js'), Reader = require('../acp-message-manager.js').AcpMessageManager, home = N.browserCardsReady(); if (home) await home; if (N.browserCardsOwed()) return null;   // (the browser's record is not read yet: the other road draws them later)
   const cards = N.cardsInOrder(N.browserCardsFor({ conversationId: w.conv })), at = await R.tell(w, made, 'places', { at: cards.map((c) => N.cardPlaceAt(c)) }); if (!at) return null;
-  const out = []; cards.forEach((c, i) => { const card = N.placeAnyCard(new Reader(sid), c); if (card) out.push({ before: at.before[i], card: { ...card, turnIndex: at.turns[i] } }); });
-  if (says) { const program = require('../harnesses').get(w.program).label || w.program, part = at.holes === true, SOME = 'Some of what was said here could not be kept.';
+  const out = []; out.part = at.holes === true; cards.forEach((c, i) => { const card = N.placeAnyCard(new Reader(sid), c); if (card) out.push({ before: at.before[i], card: { ...card, turnIndex: at.turns[i] } }); });
+  if (says && !gone && !unsure) { const program = require('../harnesses').get(w.program).label || w.program, part = at.holes === true, SOME = 'Some of what was said here could not be kept.';
     const [card] = new Reader(sid).convertHistory([{ ts: at.till ? new Date(at.till).toISOString() : undefined, type: 'acp', kind: 'notice', level: 'info', noticeKind: 'own-lines', text: `This is VibeSpace's own copy of the conversation: ${program} did not give it. What was said outside VibeSpace may be missing.${part ? ` ${SOME}` : ''}`, says: { code: 'own-lines', program, ...(part ? { part: true } : {}) } }]); if (card) out.push({ before: at.total + 1, card: { ...card, turnIndex: at.lastTurn } }); }
   return out;
 }
 /** the newest screen → { mark, messages, total, chatStatus } | null: as before */
 async function view({ backend, conv, sid, host = null, opts = {} }, activeSessions, { waitMs = WAIT_MS, viewMs = VIEW_MS } = {}) {
   const ok = may({ backend, host, conv }, activeSessions); if (!ok || typeof sid !== 'string' || !sid) return null;
-  return within(shown({ backend, conv, sid, opts, ok, waitMs }), waitMs + viewMs);   // (one line for all windows: a long search of another one may stand in front)
+  return (await within(shown({ w: { program: backend, conv }, sid, opts, ok, waitMs }), waitMs + viewMs)) || null;   // (one line for all windows: a long search of another one may stand in front)
 }
-async function shown({ backend, conv, sid, opts, ok, waitMs }) {
-  const R = REC.installed(), w = { program: backend, conv };
+/** where a conversation's file stands now. A look that took longer than whoever asked would wait goes on, and its answer is the next asking's */
+const looks = new Map(), LOOK_MS = 60000;
+async function standsNow(w, ms) {
+  const k = `${w.program}\0${w.conv}`, was = looks.get(k), l = was && Date.now() - was.t < LOOK_MS ? was : { t: Date.now(), p: REC.standsSomewhere(w).catch(() => ({ at: undefined })) };
+  const r = await within(l.p, ms); if (r) looks.delete(k); else { looks.set(k, l); if (looks.size > 200) looks.delete(looks.keys().next().value); } return r;
+}
+/** …of one whose program's own file is not there, or holds nothing that anybody said (`empty`): from what VibeSpace has of it. Where that is one record of that file and none of our own lines, as it stands, and they are written behind the answer; else from all that there is → as `view` · null: nothing, or its file stands somewhere after all ·
+ *  { late }: no answer yet · { cannot }: there is something, and it cannot be read now · { maybe }: nobody can say now whether there is. Where nobody can say whether the file stands (`unsure`), what was read of it last is shown, and nobody is told that it is gone */
+async function viewGone({ backend, conv, cwd = '', name = '', sid, host = null, opts = {}, empty = false }, { waitMs = GONE_MS, viewMs = VIEW_MS } = {}) {
+  const R = REC.installed(), w = R && typeof sid === 'string' && sid ? REC.ofEnded({ backend, host, conv, cwd, name }) : null, late = { late: true }, cannot = { cannot: true }; if (!w) return null;
+  const holds = () => within(R.holds(w).catch(() => ({ no: 'unread' })), waitMs), has = await holds(); if (!has) return late; if (!has.rec && !has.copies && (!has.no || has.no === 'place')) return null;   // ('place': this computer keeps none at all)
+  const stands = await standsNow(w, waitMs); if (!stands) return late; const { at } = stands; if (stands.runs || (at && !empty)) return null; if (has.no) return has.copies ? cannot : at ? null : { maybe: true };
+  const ok = { says: true, gone: at !== undefined, unsure: at === undefined }, asRead = (h) => (h.rec ? within(shown({ w: h.rec.w, sid, opts, ok, waitMs, make: async () => ({ made: h.rec.made }) }), viewMs) : false);
+  if (ok.unsure || (at === null && !has.copies && !has.more)) { const v = await asRead(has); if (v) { if (at === null) R.gone(w, { make: false }); return v; } }
+  let why = null; const v = await within(shown({ w, sid, opts, ok, waitMs, make: () => R.gone(w, { at }).then((m) => { why = m.no; return m; }) }), waitMs + viewMs); if (v) return v; if (v === null) return late; if (at && why === 'storage') return null;   // (its file has all that was ever read of it, or another folder's does)
+  const h = await holds(), last = h ? await asRead(h) : null; if (last) return last; if (last === null) return late; return h.rec || h.copies || h.no || why === 'broken' ? cannot : null;   // (null: there was nothing in it, or it was deleted meanwhile)
+}
+/** → the newest screen of it · false: it cannot be shown · null: no answer yet */
+async function shown({ w, sid, opts, ok, waitMs, make = (R) => R.make({ ...w, window: null }) }) {
+  const R = REC.installed(), own = ok.gone === true || ok.unsure === true, drawn = own ? (c) => alone(c, ok.unsure === true) : null;
   try {
-    const m = await within(R.make({ ...w, window: null }), waitMs); if (!m || m.no || !m.made) return null;
-    const laid = await laidOf(R, w, m.made, sid, ok); if (!laid) return null;
-    const a = await R.tell(w, m.made, 'newest', { sessionId: sid, opts, laid }); if (!a || !a.total) return null;
-    const mark = `${MARK}${crypto.randomBytes(9).toString('base64url')}`; views.set(mark, { w, made: m.made, laid, sid }); if (views.size > VIEWS_MOST) views.delete(views.keys().next().value);
-    return { mark, messages: a.messages, total: a.total, chatStatus: require('../acp-message-manager.js').statusOver(a.facts.status || {}, null) };
-  } catch (e) { console.warn(`[record] a history could not be shown from its record (${(e && e.code) || 'an error'}); it is read as before`); return null; }
+    const m = await within(make(R), waitMs); if (!m) return null; if (m.no || !m.made) return false;
+    const laid = await laidOf(R, w, m.made, sid, ok); if (!laid) return false;
+    const a = await R.tell(w, m.made, 'newest', { sessionId: sid, opts, laid }); if (!a || !a.total) return false;
+    const mark = `${MARK}${crypto.randomBytes(9).toString('base64url')}`; views.set(mark, { w, made: m.made, laid, sid, drawn }); if (views.size > VIEWS_MOST) views.delete(views.keys().next().value);
+    return { mark, messages: drawn ? a.messages.map(drawn) : a.messages, total: a.total, ...(own ? { ownCopy: ok.unsure ? 'unsure' : laid.part ? 'part' : true } : {}), chatStatus: own ? null : require('../acp-message-manager.js').statusOver(a.facts.status || {}, null) };
+  } catch (e) { console.warn(`[record] a history could not be shown from its record (${(e && e.code) || 'an error'}); it is read as before`); return false; }
 }
 /** a later ask of that window → the answer, or null: that list is not to be had any more */
-async function ask(mark, conv, what, q = {}) { const v = views.get(mark), R = REC.installed(); if (!v || !R || v.w.conv !== conv) return null; views.delete(mark); views.set(mark, v); return R.tell(v.w, v.made, what, { ...q, sessionId: v.sid, laid: v.laid }); }
-module.exports = { isMark, may, view, ask };
+async function ask(mark, conv, what, q = {}) { const v = views.get(mark), R = REC.installed(); if (!v || !R || v.w.conv !== conv) return null; views.delete(mark); views.set(mark, v); const a = await R.tell(v.w, v.made, what, { ...q, sessionId: v.sid, laid: v.laid }); return a && v.drawn && Array.isArray(a.messages) ? { ...a, messages: a.messages.map(v.drawn) } : a; }
+module.exports = { isMark, may, view, viewGone, ask };

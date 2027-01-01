@@ -91,7 +91,7 @@ const files = fs.readdirSync(path.join(REPO, 'src'), { recursive: true }).filter
 const spellers = files.filter(f => /['"`]--fork-session\b/.test(codeOnly(fs.readFileSync(path.join(REPO, 'src', f), 'utf8'))));
 ok(spellers.length === 1 && spellers[0] === path.join('harnesses', 'claude-transport.js'), 'the --fork-session literal lives in src/harnesses/claude-transport.js only (B-60a0 U3: the claude harness\'s one spelling of its arguments — the adapter\'s builder and the in-wrapper restart read it; the client copy removed)', JSON.stringify(spellers));
 const sl = codeOnly(read('src/lib/session-lifecycle.js'));
-const doFork = sl.slice(sl.indexOf('async _doForkSession('), sl.indexOf('viewSession(sessionId'));
+const doFork = sl.slice(sl.indexOf('async _doForkSession('), sl.indexOf('\n  viewSession(sessionId'));
 ok(gateOf(/fork: true,/.test(doFork)) && gateOf(/forkAtUuid: resumeAt \|\| undefined,/.test(doFork)) && !/extraArgs/.test(doFork), 'the client\'s fork create sends the fact (fork + forkAtUuid), no extraArgs');
 
 const M = mutantCopies('fork-flag', REPO);
@@ -228,7 +228,7 @@ const ocWas = BC.capsOf('opencode').fork, ocPageWas = AM.BACKEND_META.opencode.c
   ok(cmdLine.includes('!forkCannotBeMade(c.s, c.app)') && btn.length > 0 && JSON.stringify(real) === JSON.stringify([{ menu: false, card: false }, { menu: true, card: true }, { menu: false, card: false }]) && cut.menu === true && cut.card === true,
     '③ «Fork…» (the command\'s one condition, so the card\'s menu and the window\'s agree) and the card\'s Fork button are NOT DRAWN where the fork cannot be made (Codex in terminal mode, OpenCode on a paired machine) and drawn where it can — nothing greyed; RED (the page\'s copy of the caps without the forkTerminal field copied from the hub\'s rows, r13536 small 5): both offered again', { real, cut });
   // row B-0848: the row of a terminal whose program runs a conversation that is not its own stands for none, and names the window where an id is due
-  const AMany = await import(M.write('src/lib/agent-meta.js', editAnchor(amSrc, '  if (s && s.standing) return true;\n', '', 'src/lib/agent-meta.js'), 'forks-a-window', { esm: true })), away = { ...clT, standing: { is: 'other' } }, rows = [offers(AM, clT), offers(AM, away), offers(AMany, away)];
+  const AMany = await import(M.write('src/lib/agent-meta.js', editAnchor(amSrc, '  if (s && (s.standing || onlyRead(s))) return true;\n', '', 'src/lib/agent-meta.js'), 'forks-a-window', { esm: true })), away = { ...clT, standing: { is: 'other' } }, rows = [offers(AM, clT), offers(AM, away), offers(AMany, away)];
   ok(JSON.stringify(rows) === JSON.stringify([{ menu: true, card: true }, { menu: false, card: false }, { menu: true, card: true }]), '③ …nor on the row of a terminal that runs another conversation than its own; that one\'s own row has it. RED: without it the fork is asked for of the window\'s name, which no program knows', rows);
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
   const rowed = [KEY_T, KEY_N, KEY_M].filter((k) => zh.includes(JSON.stringify(k) + ':') && ja.includes(JSON.stringify(k) + ':'));
