@@ -2879,7 +2879,7 @@ class CodexMessageManager extends MessageWindow {
       toolName: permission.toolName,
       permission,
     });
-    approvalEntry.msgId = msg.id;
+    approvalEntry.msgId = msg.id; approvalEntry.ownCard = permission.kind === 'user_input';   // a question: no step stands behind its card, so no end comes for it
     this.pendingApprovals.set(requestKey, approvalEntry);
     if (emit) this._emit({ op: 'create', message: msg });
   }
@@ -2900,8 +2900,8 @@ class CodexMessageManager extends MessageWindow {
       existing = toolPending ? this.messageIndex.get(toolPending.msgId) : null;
     }
     if (existing) {
-      existing.permission = pending.permission;
-      if (emit) this._emit({ op: 'edit', id: existing.id, fields: { permission: existing.permission } });
+      existing.permission = pending.permission; const over = !!pending.ownCard && existing.status === 'pending'; if (over) existing.status = 'complete';   // …it is over with its answer, as in src/acp-message-manager.js (row B-5418: it went before what the turn did next)
+      if (emit) this._emit({ op: 'edit', id: existing.id, fields: { permission: existing.permission, ...(over ? { status: existing.status } : {}) } });
     }
     this.pendingApprovals.delete(requestId);
   }
