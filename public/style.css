@@ -4725,12 +4725,12 @@ body.taskbar-top #taskbar-hotzone { bottom: auto; top: 0; }
 .acct-key-name > b { font-weight: inherit; }
 .acct-pool-row .acct-key-name { font-weight: 600; }
 .acct-model { min-width: 0; overflow-wrap: anywhere; font-size: 10px; color: var(--text-dim); }
-/* WHAT THE PERSON WROTE ON IT (account-note.js): his own words under the name, whole, in a quiet colour (amber is what wants him), the figures of one under those of the next. A press writes it there */
+/* WHAT THE PERSON WROTE ON IT (account-note.js): their own words under the name, whole, in a quiet colour (amber is what wants the person), the figures of one under those of the next. A press writes it there */
 .acct-key-main { position: relative; }
 .acct-note { position: relative; display: block; width: fit-content; max-width: 100%; margin: 0; padding: 0; border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: 11px; line-height: 14px; text-align: left; font-variant-numeric: tabular-nums; cursor: text; }
 .acct-note > span { display: block; overflow-wrap: anywhere; text-wrap: pretty; }
 .acct-note:hover { color: var(--text); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--text) 35%, transparent); text-underline-offset: 3px; }
-/* (the sign that it is his: a pen under the row's icon, in the room that nothing else has. --pen: from the note's edge to the icon's) */
+/* (the sign that it is the person's: a pen under the row's icon, in the room that nothing else has. --pen: from the note's edge to the icon's) */
 .acct-note > svg { position: absolute; left: var(--pen, -20px); top: 2px; width: 10px; height: 10px; color: var(--text-dim); }
 .acct-note:hover > svg { color: var(--text); }
 .acct-note-door { display: none; }
@@ -4834,7 +4834,7 @@ body.taskbar-top #taskbar-hotzone { bottom: auto; top: 0; }
 button.pool-now { cursor: pointer; } button.pool-now:hover { color: var(--text); text-decoration: underline; }
 /* (the others go paler; a sign that asks something, and a ring that is nearly full or used up, stay as they are) */
 .is-pale > :is(.acct-kind, .acct-paid, .acct-key-actions), .is-pale > .acct-key-main :is(.acct-key-name, .acct-pool-can, .acct-model, .acct-convs, .acct-in), .is-pale > .acct-usage-cell :is(.acct-donut-col:not(.is-out, .is-spent, .is-high), .acct-ring-group, .pool-now, .acct-taker) { opacity: .5; }
-.is-pale > .acct-key-main > .acct-note { opacity: .75; }   /* (his words are read in every form: about as light as the paler name over them) */
+.is-pale > .acct-key-main > .acct-note { opacity: .75; }   /* (their words are read in every form: about as light as the paler name over them) */
 .acct-pool-row.is-lit { background: color-mix(in srgb, var(--hue, var(--text-secondary)) 14%, transparent); }
 :is(.acct-key-row, .prog-head).acct-row-found { animation: highlight-flash 1.6s ease-out; }
 
@@ -9436,9 +9436,9 @@ label.chan-cap-row { cursor: default; }
 /* lane takeover-keyboard verify r2 (H4): Hand back's WORD in the theme's text colour — amber text measured 2.15 : 1 on the
    light theme; the amber stays as the border and a tint (test-browser-live-input ⑥ measures it with the bar's other words) */
 .file-tool-btn.browser-live-handback { color: var(--text); border-color: var(--yellow, #e5c07b); background: color-mix(in srgb, var(--yellow, #e5c07b) 14%, transparent); width: auto; height: 22px; padding: 0 8px; font-size: 10px; }
-/* BROWSE YOURSELF (B-6ae8): the user's own browsing window — Close (his tab only) is the plain act, Quit the whole browser
+/* BROWSE YOURSELF (B-6ae8): the user's own browsing window — Close (their tab only) is the plain act, Quit the whole browser
    the red one; the ADDRESS ROW under the bar (Back · Forward · Reload · the address: the screencast has no omnibox); the
-   end line (who else uses this browser, when it closes by itself); his Tabs pane rows are clickable (the tab he goes to) */
+   end line (who else uses this browser, when it closes by itself); their Tabs pane rows are clickable (the tab they go to) */
 /* lane browser-resume B (§3.9, the owner's ruling 2): RESUME in place of Reconnect (the play glyph + its word — an
    accent act, the stopped picture's one way on) and "Hand back and continue…" (the between-turns hand-back: the amber of
    Hand back as its border, the text in the theme's text colour) */
@@ -9455,7 +9455,7 @@ label.chan-cap-row { cursor: default; }
 .browser-live-address-input { flex: 1 1 auto; min-width: 0; height: 24px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-input); color: var(--text); font-family: var(--font-mono, monospace); font-size: 11px; outline: none; }
 .browser-live-address-input:focus { border-color: var(--accent); }
 .browser-live-end-line { padding: 3px 8px; flex-shrink: 0; font-size: 11px; line-height: 1.4; color: var(--text-secondary); border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
-/* BROWSE YOURSELF (option A, 2026-09-28): the shared-tabs line at the top of his window — one line, never a toast */
+/* BROWSE YOURSELF (option A, 2026-09-28): the shared-tabs line at the top of their window — one line, never a toast */
 .browser-live-share-line { display: flex; align-items: center; gap: 6px; padding: 3px 8px; flex-shrink: 0; font-size: 11px; line-height: 1.4; color: var(--text); background: color-mix(in srgb, var(--yellow) 12%, transparent); border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 .browser-live-share-icon { flex: 0 0 auto; display: inline-flex; color: var(--yellow); }
 .browser-live-share-icon svg { width: 12px; height: 12px; }
@@ -9976,7 +9976,7 @@ label.chan-cap-row { cursor: default; }
 .bprof-rec-refused { margin-left: 6px; color: var(--yellow, #e5c07b); font-size: 10px; }
 .bprof-record { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; color: var(--text-secondary); cursor: pointer; }
 .bprof-record input { margin: 0; }
-/* BROWSE YOURSELF (B-6ae8): the row's first act + his own line under the state ("You are browsing it") */
+/* BROWSE YOURSELF (B-6ae8): the row's first act + the user's own line under the state ("You are browsing it") */
 .file-tool-btn.bprof-btn.bprof-browse, .file-tool-btn.bprof-btn.bprof-use-here { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
 .file-tool-btn.bprof-btn.bprof-browse.open { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .bprof-human { display: block; font-size: 10px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -3,7 +3,7 @@
 // The standing rule: no gendered pronoun of a person in the tree — the person, the owner, they. Until this suite it was held only
 // by a hand search over each pick's ADDED lines, and the tree was far from it (about 1 950 lines in about 250 files). This suite is
 // a CENSUS WITH A RATCHET, not a rewording sweep:
-//   - it reads git's own list of the tracked files of src, scripts, docs, data/bin and the root's *.md (ONE child: `git ls-files`,
+//   - it reads git's own list of the tracked files of src, scripts, docs, data/bin, the root's *.md and public's *.css and *.html (ONE child: `git ls-files`,
 //     run as scripts/pid-identity-census.mjs runs it — `-C <repo> ls-files -z`, the sanitized env of scripts/git-env.mjs), and
 //     counts, file by file, the LINES that carry one of the eight words (the subject and object forms, the possessive-only form,
 //     the reflexives) as a WHOLE word, any case. The words are joined from pieces below, so this file holds none;
@@ -32,7 +32,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
 const t0 = process.hrtime.bigint();
 const TABLE_REL = 'scripts/fixtures/pronoun-census.json';
-const SCOPE = ['src', 'scripts', 'docs', 'data/bin', ':(glob)*.md'];
+const SCOPE = ['src', 'scripts', 'docs', 'data/bin', ':(glob)*.md', ':(glob)public/*.css', ':(glob)public/*.html'];   // (the style sheet and the page: read since 2027-01; three lines of a comment had come in there unseen)
 // the eight words, joined from pieces (a whole word here would count this file)
 const WORDS = [['h', 'e'], ['h', 'im'], ['h', 'is'], ['sh', 'e'], ['h', 'er'], ['h', 'ers'], ['h', 'imself'], ['h', 'erself']].map((p) => p.join(''));
 const WORD_RE = new RegExp('\\b(?:' + WORDS.join('|') + ')\\b', 'gi');
