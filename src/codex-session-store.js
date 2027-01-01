@@ -9,6 +9,7 @@ const {
   parseCodexSessionJsonl,
   transcriptWorkerCall, codexConversationFiles
 } = require('./adapters/codex');
+const CHAT = require('./codex-chat-status.js');   // PURE: what stands over the chat, of its records
 const STANDS = require('./copy-stands.js');   // B-1309 step A: the copies that stand still
 const { readHeadText, CODEX_ROLLOUT_RE, codexThreadIdOf, codexTakenBack, codexFileIdOf, isCodexId, codexLaterFile, codexTitlesIn } = require('./discovery-facts');   // B-f64b: the open-rollout walk runs in the transcript worker only (codexOpenThreads)
 
@@ -1180,22 +1181,7 @@ class CodexSessionMessages {
 
   chatStatus() {
     this._ensureParsed();
-    const status = {
-      model: '',
-      lastUsage: null,
-      contextWindow: 0,
-      total_cost_usd: 0,
-      permissionMode: '',
-      permissionModes: ['default', 'read-only', 'safe-yolo', 'yolo'],
-      subagentMetas: [],
-      // effort = what the LAST turn ran at; effortNext = the pick that applies
-      // from the next one (2.369.62 — one field could not say both, and the
-      // popup baked the wrong one onto every message of a turn)
-      effort: null,
-      effortNext: null,
-      sandbox: null,
-      totalUsage: null,
-    };
+    const status = CHAT.blank();
     const meta = this.wrapperMeta();
     if (meta?.model) status.model = meta.model;
     if (meta?.permissionMode) status.permissionMode = meta.permissionMode;
@@ -1218,47 +1204,10 @@ class CodexSessionMessages {
       };
     }
 
-    for (const record of this._all) {
-      if (record.type === 'session_meta' && !status.model) {
-        status.model = record.payload?.model || '';
-      } else if (record.type === 'turn_context') {
-        if (record.payload?.model) status.model = record.payload.model;
-        if (record.payload?.permissionMode) status.permissionMode = record.payload.permissionMode;
-        if (record.payload?.approval_policy && !status.permissionMode) status.permissionMode = record.payload.approval_policy;
-        if (record.payload?.model_context_window) status.contextWindow = record.payload.model_context_window;
-        if (record.payload?.effort) {
-          status.effort = record.payload.effort;
-          // a turn_context that names an effort also settles the pending
-          // question: effort_next present = a re-pick waiting for the next turn
-          status.effortNext = record.payload.effort_next || record.payload.effortNext || null;
-        }
-        if (record.payload?.sandbox_policy && !status.sandbox) status.sandbox = record.payload.sandbox_policy;
-      } else if (record.type === 'wrapper_meta') {
-        // the wrapper restates its pair on every change (set-effort included)
-        if (record.payload?.effort) status.effort = record.payload.effort;
-        if (record.payload?.effortNext !== undefined) status.effortNext = record.payload.effortNext || null;
-      } else if (record.type === 'event_msg' && record.payload?.type === 'thread_settings_applied') {
-        // codex's own settings record = the THREAD's effort = the NEXT turn's
-        const level = record.payload.thread_settings?.reasoning_effort;
-        if (level) { status.effortNext = level; if (!status.effort) status.effort = level; }
-      } else if (record.type === 'event_msg' && record.payload?.type === 'token_count') {
-        const info = record.payload.info || {};
-        const last = info.last_token_usage || info.lastTokenUsage || info.total_token_usage || null;
-        if (last) {
-          status.lastUsage = {
-            input_tokens: last.input_tokens || last.inputTokens || 0,
-            cache_read_input_tokens: last.cached_input_tokens || last.cache_read_input_tokens || last.cachedInputTokens || 0,
-            cache_creation_input_tokens: last.cache_creation_input_tokens || last.cacheCreationInputTokens || 0,
-          };
-        }
-        if (info.model_context_window || info.modelContextWindow) {
-          status.contextWindow = info.model_context_window || info.modelContextWindow;
-        }
-      }
-    }
+    for (const record of this._all) CHAT.take(status, record);
 
     if (meta?.modelPinned && meta.model) status.model = meta.model;   // B-a134: the pick, as the mode above: a turn that runs by another one, picked before it, moves it no more here than on a page that stayed open
-    return status.model || status.lastUsage || status.permissionMode ? status : null;
+    return CHAT.said(status);
   }
 
   taskState() {

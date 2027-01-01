@@ -34,7 +34,7 @@ const WORDS = Object.freeze({
     ...word('now', '_no _made'),   // (AcpRecordReader's)
   ]),
   CodexMessageManager: new Map([...WINDOW,
-    ...word('data', `_drawn _status _threadId _turnN _turnNow _turnModel _turnRunning _turnStartPending _openerSeen _currentTurnId _currentTs _currentTsKind _errorLine _refusedTurn _pendingUsageRecord _lastRidKeys _lastSearchCall _lastSearchEnd _reasons _helpersOn _historyKind
+    ...word('data', `_drawn _status _chat _threadId _turnN _turnNow _turnModel _turnRunning _turnStartPending _openerSeen _currentTurnId _currentTs _currentTsKind _errorLine _refusedTurn _pendingUsageRecord _lastRidKeys _lastSearchCall _lastSearchEnd _reasons _helpersOn _historyKind
       _collabSeen _goalActive _goalCondition _goalState _queue _queuePublished _queueVerbs _queueModeFrom _seenInit _initMsgId _askedIn _standsAfter _rewindAsked _rewindAnswers _shapeDrift _compacting`),
     ...word('table', 'pendingToolCalls toolCallMessageIds userMessageIds _agentMsgSeen _turns _inTurn _turnSaid _drawnSince _cmdOpen _lateEnds _queuedMsgIds streamingAgentMessages streamingReasoningMessages'),
     ...word('cards', '_uncounted _collabByCall pendingApprovals _rcOffers'),

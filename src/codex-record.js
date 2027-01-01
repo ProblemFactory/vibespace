@@ -38,7 +38,7 @@ async function plain(names, moves) {
 }
 
 /** the records behind a stop, or all, laid in stretches, by the reader that a window has (src/normalizers.js `createMessageManager`, without the registry of the programs, which would load them all into this thread). `sign(place)`: the bytes in front of it */
-function layAll(db, files, { from = null, conv = null, inputs = null, gap = null, moves, most, done }) {
+function layAll(db, files, { from = null, conv = null, inputs = null, gap = null, makes = null, moves, most, done }) {
   const { CodexMessageManager } = require('./codex-message-manager.js'), { codexRefusalOf: refusalOf } = require('./harnesses/model-refusals.js'), newReader = (sid) => new CodexMessageManager(sid, { threadId: conv, refusalOf }), fdOf = (name) => files.find((f) => f.name === name).fd;
   let at = from, held = [], places = new Map(), gone = false, due = 0; const sum = { cards: from ? from.ord : 0, changed: 0, laid: 0, odd: 0, stretches: 0 };
   const lay = (last) => {
@@ -48,7 +48,7 @@ function layAll(db, files, { from = null, conv = null, inputs = null, gap = null
       end = MAKER.stopsOf(db)[0] || null; n = held.length - 1; while (n >= 0 && !is(places.get(held[n]))) n--;
       if (gone && (n >= 0 || last) && at) { const s = MAKER.stopsOf(db).find((x) => x.ord === at.ord); db.prepare('DELETE FROM stop WHERE ord < ?').run(s && (s.places.name !== at.places.name || s.places.start !== at.places.start) ? at.ord : at.ord + 1); }   // (behind them turns are told that stand in front of them: src/codex-record-source.js `void`)
     };
-    const r = SP.withRows(inputs && Array.isArray(inputs.sent) ? inputs.sent : [], () => MAKER.lay(db, held, { newReader, from: at, src: 1, ownFile: true, mine: files.some((f) => f.threadId !== String(conv)) ? (rec) => recordThreadOf(rec) === String(conv) : null, endsTurn: (rec) => places.has(rec), placeOf: (rec) => { const p = places.get(rec); return { ...p, sign: FILE.signBefore(fdOf(p.name), p.start) }; }, keep: last ? MAKER.STOPS : 1, done: (cards) => { behind(); if (last && done) done(cards); } }));
+    const r = SP.withRows(inputs && Array.isArray(inputs.sent) ? inputs.sent : [], () => MAKER.lay(db, held, { newReader, from: at, src: 1, ownFile: true, makes, mine: files.some((f) => f.threadId !== String(conv)) ? (rec) => recordThreadOf(rec) === String(conv) : null, endsTurn: (rec) => places.has(rec), placeOf: (rec) => { const p = places.get(rec); return { ...p, sign: FILE.signBefore(fdOf(p.name), p.start) }; }, keep: last ? MAKER.STOPS : 1, done: (cards) => { behind(); if (last && done) done(cards); } }));
     sum.cards = r.cards; if (n < 0 && !last) { due = 2 * held.length; return; }   // (what was read is laid once more with what comes behind it, and not at each stretch)
     sum.changed += r.changed; sum.laid += r.laid; sum.odd += r.odd; sum.stretches++; held = held.slice(n + 1); gone = false; at = end; due = 2 * held.length; if (!held.length) places = new Map();
   };
@@ -62,8 +62,8 @@ function layAll(db, files, { from = null, conv = null, inputs = null, gap = null
   lay(true); return sum;
 }
 
-/** ONE MAKING. `files`: [{ fp, name, threadId, untilOrdinal?, endOffset? }], the oldest first, the one that is written now last; `gap`: the line that says why nothing stands in front of them where something should; the rest as record-pass.js `make` has it → { made, how: 'whole' | 'on' | 'none', cards, changed, … } | { no: why there is none } */
-async function make({ open, dir, stem, made = 0, above = 0, files: given, gap = null, conv, inputs = null, mark, easy = false, moves = () => { }, most }) {
+/** ONE MAKING. `files`: [{ fp, name, threadId, untilOrdinal?, endOffset? }], the oldest first, the one that is written now last; `gap`: the line that says why nothing stands in front of them where something should; `makes`: how the files that it made are read of its lines, for their cards (src/record-maker.js `lay`); the rest as record-pass.js `make` has it → { made, how: 'whole' | 'on' | 'none', cards, changed, … } | { no: why there is none } */
+async function make({ open, dir, stem, made = 0, above = 0, files: given, gap = null, conv, inputs = null, makes = null, mark, easy = false, moves = () => { }, most }) {
   const fileOf = (n) => path.join(dir, FORM.fileOf(stem, n)); let src = null, db = null, was = null;
   const none = (e) => { if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) return { no: 'no-file', made }; throw e; }; let held = null; try { held = await plain(given, moves); } catch (e) { return none(e); }
   try { src = SOURCE.open(held.names); } catch (e) { held.letGo(); return none(e); }
@@ -71,7 +71,7 @@ async function make({ open, dir, stem, made = 0, above = 0, files: given, gap = 
     const { files } = src, last = files[files.length - 1], { now } = last, size = files.reduce((n, f) => n + f.end, 0), chain = chainOf(files, gap), read = files.map((f, i) => [f.name, f.end, calledOf(given[i])]), its = given[given.length - 1].fp; let other = false;
     if (!size) return { no: 'nothing-said', made }; if (size > MOST) return { no: 'too-large', made };
     const still = () => { if (FILE.signBefore(last.fd, now.size) !== now.tail) throw Object.assign(new Error('the file was written anew while it was read'), { code: 'ECHANGED' }); };
-    const go = (from, next) => { const r = layAll(db, files, { from, conv, inputs, gap, moves, most, done: (cards) => { still(); MAKER.setMeta(db, 'cards', cards); MAKER.setMeta(db, 'file', now); MAKER.setMeta(db, 'chain', chain); MAKER.setMeta(db, 'read', read); } }); return { made: next, ...(other ? { other } : {}), how: from ? 'on' : 'whole', cards: r.cards, changed: r.changed, laid: r.laid, stretches: r.stretches, ...(r.odd ? { odd: r.odd } : {}), file: its, dev: now.dev, size }; };
+    const go = (from, next) => { const r = layAll(db, files, { from, conv, inputs, gap, makes, moves, most, done: (cards) => { still(); MAKER.setMeta(db, 'cards', cards); MAKER.setMeta(db, 'file', now); MAKER.setMeta(db, 'chain', chain); MAKER.setMeta(db, 'read', read); } }); return { made: next, ...(other ? { other } : {}), how: from ? 'on' : 'whole', cards: r.cards, changed: r.changed, laid: r.laid, stretches: r.stretches, ...(r.odd ? { odd: r.odd } : {}), file: its, dev: now.dev, size }; };
     if (made) try {
       db = open(fileOf(made)); was = MAKER.metaOf(db);
       const same = !!was.file && JSON.stringify(was.chain) === JSON.stringify(chain) && ['size', 'dev', 'ino', 'mtime'].every((k) => was.file[k] === now[k]);

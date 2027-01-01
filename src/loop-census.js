@@ -224,6 +224,7 @@ const OWNERS = Object.freeze([
       name('record-store'),   // …the folder they lie in
       name('record-maker'),   // …its rows, laid
       name('record-pass'), name('record-file'),   // …of a program that keeps a file of its own, and that file, read
+      name('card-whole'),   // …the cards of an answer, whole, out of the program's own file
       name('record-copy'),   // …and what of it stays when the program's own file is gone: a run of our own lines
       name('record-source'),   // …whose lines, from where on
       name('record-state'),   // …where a reader goes on

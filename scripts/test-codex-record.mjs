@@ -5,7 +5,7 @@
 //   ② each world of scripts/lib/codex-worlds.mjs: made at once, a turn at a time, and as the file grows
 //   ③ WHAT A LATER LINE DOES TO A CARD THAT LEFT: an end that comes hundreds of cards behind its call; the count of a turn that was cut; a helper's conversation, learned late; turns that an older Codex took back; a call whose row is cut
 //   ④ taken back in Codex's own terminal; written anew above a place; nothing new; broken off at any write, that of the places that are none among them; compressed; a parent that is not there
-//   ⑤ OVER THE HUB's TWO THREADS: a turn's end and an opening make it, no window is drawn from it; a conversation deleted goes, and with it the record of a branch that has its words; the list of files that say how a card is made
+//   ⑤ OVER THE HUB's TWO THREADS: a turn's end and an opening make it (a window drawn from it: scripts/test-codex-record-view.mjs); a conversation deleted goes, and with it the record of a branch that has its words; the list of files that say how a card is made
 import { scratchDir, anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -153,7 +153,7 @@ console.log('⑤ OVER THE HUB\'S TWO THREADS');
   const FORK = WORLDS[2][2][0][0], PARENT = NAMES.codexThreadIdOf(A1); await store(WORLDS[2][1]);
   const ask = (id) => REC.ofEnded({ backend: 'codex', conv: id, cwd: '/srv/stand-in', name: 'A talk' }), a = await own.make(ask(FORK)), b = await own.make(ask(PARENT)), rows = await (async () => { const { file } = await own.find({ program: 'codex', conv: FORK, folder: '' }), db = new DatabaseSync(file, { readOnly: true }); try { return db.prepare('SELECT * FROM card ORDER BY ord').all(); } finally { db.close(); } })(), want = whole(today(FORK), FORK);
   ok(a.how === 'whole' && b.how === 'whole' && !parted(rows, want), 'asked for a conversation that nobody runs, by its name alone: the files are found, and its rows are today\'s cards', { a, n: [rows.length, want.length], lines });
-  const s = { mode: 'chat', backend: 'codex', backendSessionId: PARENT, cwd: '/srv/stand-in', forkedFrom: [] }; live.set('w-1', s); const w = REC.whoseOf(s, live); ok(!!w && w.conv === PARENT && w.list() === null && w.by === 'rollout' && w.folder === '' && !REC.keepsOf('codex') && REC.whoseOf({ ...s, host: 'h1' }, live) === null, 'one that runs has one too, which is laid beside its list once that is drawn (scripts/test-record-check.mjs ⑤), and no window is drawn from it; one of another machine has none', w);
+  const s = { mode: 'chat', backend: 'codex', backendSessionId: PARENT, cwd: '/srv/stand-in', forkedFrom: [] }; live.set('w-1', s); const w = REC.whoseOf(s, live); ok(!!w && w.conv === PARENT && w.list() === null && w.by === 'rollout' && w.folder === '' && !REC.keepsOf('codex') && REC.whoseOf({ ...s, host: 'h1' }, live) === null, 'one that runs has one too, which is laid beside its list once that is drawn (scripts/test-record-check.mjs ⑤), and its window is drawn by its own list; one of another machine has none', w);
   const gone = await own.drop([{ program: 'codex', conv: PARENT }]), left = [await own.find({ program: 'codex', conv: PARENT, folder: '' }), await own.find({ program: 'codex', conv: FORK, folder: '' })]; ok(gone.n >= 1 && left.every((x) => x === null), 'the parent is deleted: its record goes, and that of the branch, which has its words', { gone, left });
   await own.stop(); void LIST;
   // its files go outside of VibeSpace, and nobody can say whether they stand elsewhere (where somebody can: scripts/test-codex-gone.mjs)

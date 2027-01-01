@@ -414,6 +414,7 @@ function runOp(op, payload = {}) {
         .then((fp) => (fp ? TP.findAmong(fp, { backend: q.backend, key: q.key, n: q.n }, q.agent ? null : h && h.store, q.tx) : { unknown: true }))
         .then((result) => ({ result }));
     }
+    case 'cardWhole': return require('./card-whole.js').wholeOf(payload || {}).then((result) => ({ result }));   // row B-333c: a card that a conversation's record keeps in part
     case 'pictureHeld': return { result: require('./transcript-picture.js').reader().held() };
     case 'taskLines': { // B-299b A2: a claude transcript's task-tool lines past a byte offset, parsed to their facts (session-store
       // taskLinesSince — the warm's task scan). On the main thread (the pool down) it answers null: never a read on the loop

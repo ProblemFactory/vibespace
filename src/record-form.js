@@ -15,7 +15,7 @@ const crypto = require('crypto');
 const { rowOf: homeOf } = require('./card-homes.js');
 const { takenBack } = require('./card-search-text.js');
 
-const FORM = 2;
+const FORM = 3;
 /** characters: what a tool was handed, what it gave back; `each`: what a single text among many keeps when the whole is used up */
 const KEEP = Object.freeze({ input: 2048, output: 1024, each: 64 });
 
@@ -102,7 +102,7 @@ function cardOf(row, { sessionId }) {
 }
 
 /** THE TABLES. `card.ord`: the place in the conversation. `laid`: a card that no source of the program's holds, behind the card `after`; `added`: fields the source lacks on a card it does hold. `src`: how far each source was read. `stop`: the newest places the
- *  maker can go on from. `seen`: of a program's own file, each record by sixty-four bits of its id → the byte it begins at, more than once where it was read with other words each time (src/record-file.js). `alias`: a name from before → the card. Asked by both threads and by nobody else */
+ *  maker can go on from; `part`: places from before, without what the maker knew there: from one of them on a card is read again whole (src/card-whole.js). `seen`: of a program's own file, each record by sixty-four bits of its id → the byte it begins at, more than once where it was read with other words each time (src/record-file.js). `alias`: a name from before → the card. Asked by both threads and by nobody else */
 const SCHEMA = Object.freeze([
   'CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT) WITHOUT ROWID',
   'CREATE TABLE src (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL UNIQUE, dev INTEGER, ino INTEGER, size INTEGER, mtime INTEGER, at INTEGER NOT NULL DEFAULT 0, mark TEXT)',
@@ -121,6 +121,7 @@ const SCHEMA = Object.freeze([
   'CREATE TABLE facts (k TEXT PRIMARY KEY, v TEXT) WITHOUT ROWID',
   'CREATE TABLE seen (name INTEGER NOT NULL, start INTEGER NOT NULL, PRIMARY KEY (name, start)) WITHOUT ROWID',
   'CREATE TABLE stop (ord INTEGER PRIMARY KEY, places TEXT NOT NULL, state BLOB NOT NULL)',
+  'CREATE TABLE part (ord INTEGER PRIMARY KEY, places TEXT NOT NULL)',
   'CREATE TABLE alias (old TEXT PRIMARY KEY, name TEXT NOT NULL) WITHOUT ROWID',
 ]);
 const CARD_COLUMNS = Object.freeze(['name', 'turn', 'role', 'kind', 'tool', 'fold', 'ts', 'src', 'at', 'line', 'marks', 'who', 'grp', 'native', 'uuid', 'body', 'fat', 'rest', 'rev']);

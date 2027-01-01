@@ -3039,7 +3039,7 @@ function registerWsHandler(wss, ctx) {
             copyView = noteCopyView(ws, data.sessionId, data.host, data.backend, backendSessionId, true);
             // row B-333c: ITS RECORD, where it has one: the newest screen, however long it is (src/server/record-view.js); else as ever
             const RV = require('./server/record-view.js'), sayRecord = (v) => ws.send(JSON.stringify({ type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), ...(Number.isSafeInteger(data.askId) ? { askId: data.askId } : {}), name: data.name || '', cwd: data.cwd || '', mode: 'chat', messages: v.messages, totalCount: v.total, chatStatus: v.chatStatus, isStreaming: false, viewOnly: true, historyNotLoaded: null, historyNotLoadedInfo: null, residentMark: v.mark, ...(v.ownCopy ? { ownCopy: v.ownCopy } : {}) }));
-            const byRecord = await RV.view({ backend: data.backend || 'claude', conv: backendSessionId, sid: data.sessionId, host: data.host || null, opts: attachWindowOpts(data.slab) }, activeSessions);
+            const byRecord = await RV.view({ backend: data.backend || 'claude', conv: backendSessionId, cwd: data.cwd || '', name: data.name || '', sid: data.sessionId, host: data.host || null, opts: attachWindowOpts(data.slab) }, activeSessions);
             if (ws.readyState !== WS_OPEN) break;
             if (byRecord) { sayRecord(byRecord); break; }
             // The harness's pre-read hook (S3 store.warmTranscript): claude warms

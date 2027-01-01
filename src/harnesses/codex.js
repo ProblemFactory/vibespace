@@ -271,6 +271,7 @@ module.exports = {
     relatives: async (ids, dataDir) => codexStore.codexRelatives(ids, { homes: await codexHomes(dataDir) }),   // row B-333c: its helpers' threads, the earlier ids merged into it, the branches that read its files
     recordFrom: 'file',   // row B-333c: a conversation's record is made of the program's own files (src/codex-record.js); made and checked, and shown once those files are gone
     recordBy: 'rollout',   // …read as those are (src/record-store.js)
+    recordOpens: true,   // …and a window on the history of a stopped one is drawn from it, however long it is (src/server/record-view.js)
     recordFiles: (id, forkedFrom) => codexStore.codexRecordFiles(id, forkedFrom),   // …a list of them: a fork's parent, each that a take-back began, the one that is written now
     // …and where one stands now → its last file, or one that its program filed away, which the lookup does not look for · null: nowhere · undefined: not known, or the folder where it stood (`also`) is not there itself (src/server/conversation-record.js). A paired machine's copy is no file that stands here
     standsAt: async (id, cwd, also, { dataDir } = {}) => { const r = await codexRolloutLookupAsync(id); return !r.known ? undefined : r.fp && !r.fp.includes(`${path.sep}remote-jsonl${path.sep}`) ? r.fp : codexHomes(dataDir).then((homes) => codexStore.codexFiledAway(id, homes, also)).catch(() => undefined); },

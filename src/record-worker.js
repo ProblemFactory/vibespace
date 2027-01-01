@@ -27,7 +27,7 @@ const READERS = 'acp-message-manager.js message-window.js message-manager.js nor
 /** …and those by which a program's own file is read (scripts/test-record-pass.mjs ⑤) */
 const FILE_READERS = 'history-pass.js read-once.js line-bound.js record-pass.js record-file.js record-copy.js transcript-folds.js backend-caps.js browser-sessions.js foryou-actions.js notice-ring.js team-answer.js'.split(' ');
 /** …and those by which a list of Codex's is read (scripts/test-codex-record.mjs ⑤) */
-const ROLLOUT_READERS = 'codex-record.js codex-record-source.js codex-merge.js codex-turns.js codex-message-manager.js record-file.js line-bound.js search-card.js collab-row.js harnesses/model-refusals.js'.split(' ');
+const ROLLOUT_READERS = 'codex-record.js codex-chat-status.js codex-record-source.js codex-merge.js codex-turns.js codex-message-manager.js record-file.js line-bound.js search-card.js collab-row.js harnesses/model-refusals.js'.split(' ');
 /** …and those by which the places are filled that our lines of an Antigravity conversation have not (scripts/test-agy-record-source.mjs) */
 const AGY_READERS = 'agy-record-source.js agy-backfill.js agy-store.js harnesses/antigravity-hook.js harnesses/antigravity-slash.js secret-shapes.js credential-words.js'.split(' ');
 const marks = new Map(), ALL = { lines: READERS, agy: [...READERS, ...AGY_READERS], transcript: [...READERS, ...FILE_READERS], rollout: [...READERS, ...ROLLOUT_READERS] };

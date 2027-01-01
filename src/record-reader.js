@@ -34,9 +34,9 @@ function places(db, { at }) {   // (one walk for all of them: from the oldest ti
   return { before, turns, total: n, ...endOf(db, n) };
 }
 /** the newest cards by the rule of every opening (src/text-window.js) → { messages, total, facts } */
-function newest(db, { sessionId, opts = {}, laid = [] }) { const n = rowsIn(db) + laid.length; return { messages: sliceTextWindow(between(db, Math.max(0, n - Math.max(TEXT_WINDOW.maxRecords, Number(opts.maxRecords) || 0)), n, sessionId, laid), opts), total: n, facts: facts(db) }; }
+function newest(db, { sessionId, opts = {}, laid = [], whole = false }) { const n = rowsIn(db) + laid.length; return withWants(db, { messages: sliceTextWindow(between(db, Math.max(0, n - Math.max(TEXT_WINDOW.maxRecords, Number(opts.maxRecords) || 0)), n, sessionId, laid), opts), total: n, facts: facts(db) }, { whole, sessionId }); }
 /** …`limit` cards from a place on, as a list's `slice` gives them */
-function page(db, { sessionId, offset = 0, limit = 50, laid = [] }) { const all = rowsIn(db) + laid.length, from = Math.min(all, Math.max(0, Math.floor(Number(offset)) || 0)), n = Math.max(0, Math.min(PAGE_MOST, Math.floor(Number(limit)) || 0)); return { messages: between(db, from, Math.min(all, from + n), sessionId, laid), total: all }; }
+function page(db, { sessionId, offset = 0, limit = 50, laid = [], whole = false }) { const all = rowsIn(db) + laid.length, from = Math.min(all, Math.max(0, Math.floor(Number(offset)) || 0)), n = Math.max(0, Math.min(PAGE_MOST, Math.floor(Number(limit)) || 0)); return withWants(db, { messages: between(db, from, Math.min(all, from + n), sessionId, laid), total: all }, { whole, sessionId }); }
 /** the turns for the map beside the chat, as a list's `turnMap` gives them: of each row it is asked whether it could open one, and only those are read */
 function turns(db, { sessionId, laid = [] }) {
   const its = []; let last = -1, k = 0; const take = (x, turn) => { its.push(x); last = turn; }, above = (ord) => { for (; k < laid.length && laid[k].before <= ord; k++) { const c = laid[k].card, t = c.turnIndex ?? 0; if (!c.rewound && t !== last) take({ card: c, at: placeOf(laid[k], k) }, t); } };
@@ -51,6 +51,15 @@ function search(db, { sessionId, q, laid = [] }) {
   for (let from = 0; from < n; from += AT_ONCE) { const w = { messages: between(db, from, Math.min(n, from + AT_ONCE), sessionId, laid), posOf: (i) => from + i, _extractText: MessageWindow.prototype._extractText, constructor: MessageWindow }; for (const _ of MessageWindow.matchRows(w, q, matches)) { /* as above */ } }
   return { matches, total: n };
 }
+/** WHAT IT TAKES TO READ THE CARDS OF AN ANSWER AGAIN WHOLE (src/card-whole.js): where in it those stand that were cut, by what each is known, and the places around them all → { at, wants, place, tills } | null: none was */
+function wantsOf(db, messages, sessionId) {
+  const at = [], wants = []; let low = Infinity, high = 0; const row = db.prepare('SELECT ord, native, role, ts, rest FROM card WHERE name = ?');
+  messages.forEach((m, i) => { const r = m.cut > 0 ? row.get(FORM.nameOf(m.id, sessionId)) : null; if (!r) return; at.push(i); wants.push({ native: r.native, role: r.role, ts: Number(r.ts), rest: r.rest }); low = Math.min(low, Number(r.ord)); high = Math.max(high, Number(r.ord)); });
+  if (!at.length) return null; const of = (x) => JSON.parse(x.places), front = db.prepare('SELECT places FROM part WHERE ord < ? ORDER BY ord DESC LIMIT 1').get(low);
+  return { at, wants, place: front ? of(front) : null, tills: db.prepare('SELECT places FROM part WHERE ord >= ? ORDER BY ord LIMIT 3').all(high).map(of).map(({ name, start }) => ({ name, start })) };
+}
+/** …for an answer that is asked for with them (`whole`) */
+const withWants = (db, a, { whole, sessionId }) => (whole ? { ...a, whole: wantsOf(db, a.messages, sessionId) } : a);
 /** the newest rows as the standing check lays them beside the hub's list (src/record-check.js; `cut`: a program with a file of its own, true or how it is told) → { rows: [{ kind, turn, parts }] } */
 function tail(db, { n = 100, cut = false }) { const rows = db.prepare('SELECT turn, body FROM card ORDER BY ord DESC LIMIT ?').all(Math.min(PAGE_MOST, n)).reverse().map((r) => ({ turn: Number(r.turn), body: JSON.parse(r.body) })); return { rows: require('./record-check.js').rowsOf(rows, cut) }; }
 module.exports = { places, newest, page, turns, search, tail };

@@ -27,6 +27,7 @@ const { turnOfItem, cutOff, saidTooEarly, programsNote, programsOwn, opensTurn, 
 const { offerOf, offerResolution } = require('./reset-credit.js'); // PURE: the reset-credit offer a peer card may carry (design-reset-credits §5) + its resolution (lane reset-path R3)
 const { refOf: channelRefOf } = require('./channel-ref.js'); // PURE (B-c127): a channel notice's conversation — `peerChannel`
 const { groupOf: groupCardOf } = require('./group-card.js'); // PURE (lane group-report-card): a group message's card facts — `peerGroup`
+const CHAT = require('./codex-chat-status.js'); // PURE: what stands over the chat, of its records (row B-333c)
 const CODE = require('./codex-code-mode.js'); // PURE: what a script of Codex's did, and when its own card says nothing more
 
 function safeJsonParse(text, fallback = null) {
@@ -549,6 +550,7 @@ class CodexMessageManager extends MessageWindow {
     // never see the cardless ones. Tiny (one small object per model
     // response); never serialized.
     this._ledgerKeys = [];
+    this._chat = CHAT.blank();        // …what stands over the chat, as the records say it, for a list that is drawn from a conversation's record (`chatSaid`)
     this._status = {
       model: '',
       permissionMode: '',
@@ -678,6 +680,8 @@ class CodexMessageManager extends MessageWindow {
     return { ...this._status };
   }
 
+  chatSaid() { return CHAT.said(this._chat); }
+
   convertHistory(records) {
     for (const record of records || []) this._processRecord(record, false);
     this._finishHistory();
@@ -752,6 +756,7 @@ class CodexMessageManager extends MessageWindow {
   _processRecord(record, emit) {
     this._currentRk = CodexMessageManager.recordKey(record);
     if (!record || typeof record !== 'object') return;
+    CHAT.take(this._chat, record);
     this._routeRecord(record, emit);
     this._itemTurn = '';   // B-437e unit 3a: what is drawn from no item belongs to the turn that runs
     // AFTER routing (design-unknown-records §3): the rollout line + its payload

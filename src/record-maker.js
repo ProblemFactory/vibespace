@@ -95,7 +95,7 @@ function lay(db, records, { newReader, from = null, endsTurn, placeOf, whole = (
   const put = db.prepare(`INSERT INTO card (ord, ${NAMES}) VALUES (?, ${ASKS})`), change = db.prepare(`UPDATE card SET ${FORM.CARD_COLUMNS.map((c) => `${c} = ?`).join(', ')} WHERE ord = ?`); let changed = 0;
   db.exec('BEGIN IMMEDIATE');
   try {
-    db.prepare('DELETE FROM card WHERE ord > ?').run(base); db.prepare('DELETE FROM stop WHERE ord > ?').run(base);
+    db.prepare('DELETE FROM card WHERE ord > ?').run(base); db.prepare('DELETE FROM stop WHERE ord > ?').run(base); db.prepare('DELETE FROM part WHERE ord > ?').run(base);
     let first = Infinity;
     for (const c of mm.messages) {
       const ord = at.get(c);
@@ -104,14 +104,20 @@ function lay(db, records, { newReader, from = null, endsTurn, placeOf, whole = (
       if (ord > base) put.run(ord, ...v); else { change.run(...v, ord); changed++; }
     }
     if (first < Infinity) turns(db, first);
-    const keep = db.prepare('INSERT OR REPLACE INTO stop (ord, places, state) VALUES (?, ?, ?)'); for (const s of stops) keep.run(s.ord, JSON.stringify(s.places), Buffer.from(s.state, 'utf8'));
+    const keep = db.prepare('INSERT OR REPLACE INTO stop (ord, places, state) VALUES (?, ?, ?)'); for (const s of stops) keep.run(s.ord, JSON.stringify(s.places), Buffer.from(s.state, 'utf8')); if (ownFile) parts(db, stops);
     db.prepare(`DELETE FROM stop WHERE ord NOT IN (SELECT ord FROM stop ORDER BY ord DESC LIMIT ${STOPS})`).run();
-    const fact = db.prepare('INSERT INTO facts (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v'); for (const [k, v] of Object.entries({ status: mm.status(), todos: mm.taskState ? mm.taskState().todos : null, queue: mm.queueState ? mm.queueState() : [], till, holes })) fact.run(k, JSON.stringify(v ?? null));
+    const fact = db.prepare('INSERT INTO facts (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v'); for (const [k, v] of Object.entries({ status: mm.status(), chat: typeof mm.chatSaid === 'function' ? mm.chatSaid() : null, todos: mm.taskState ? mm.taskState().todos : null, queue: mm.queueState ? mm.queueState() : [], till, holes })) fact.run(k, JSON.stringify(v ?? null));
     if (counted.length || strikes.length) { const spans = (cards) => { const out = []; for (const o of cards.map((c) => at.get(c)).sort((a, b) => a - b)) { const l = out[out.length - 1]; if (l && l[1] === o - 1) l[1] = o; else out.push([o, o]); } return out; }; fact.run('counted', JSON.stringify([...counted.filter((x) => x.by <= base), ...strikes.map((x) => ({ by: at.get(x.by), its: spans(x.its) }))])); }
     setMeta(db, 'cards', n); if (mine) { const spans = before.map((x) => x.slice()); for (const o of [...theirs].map((c) => at.get(c)).filter((x) => x > base).sort((a, b) => a - b)) { const l = spans[spans.length - 1]; if (l && l[1] >= o - 1) l[1] = o; else spans.push([o, o]); } setMeta(db, 'theirs', spans); } if (done) done(n);
     db.exec('COMMIT');
   } catch (e) { try { db.exec('ROLLBACK'); } catch { /* the first word is the one that is told */ } throw e; }
   return { cards: n, laid, changed, odd, stops: stopsOf(db).length };
+}
+/** THE PLACES THAT STAY once the maker needs them no more, without its state: a card that was cut is read again from the one in front of it. Not nearer to each other than APART bytes of the file, for a place names the files in front of its own */
+const APART = 256 * 1024;
+function parts(db, stops) {
+  const front = db.prepare('SELECT places FROM part WHERE ord <= ? ORDER BY ord DESC LIMIT 1'), put = db.prepare('INSERT OR REPLACE INTO part (ord, places) VALUES (?, ?)');
+  for (const s of stops) { const f = front.get(s.ord), was = f && JSON.parse(f.places); if (!was || was.name !== s.places.name || Math.abs(s.places.start - was.start) >= APART) put.run(s.ord, JSON.stringify(s.places)); }
 }
 /** the turns from `n` on, made of their cards: where each begins, when, and the first words of the person's */
 function turns(db, n) {
