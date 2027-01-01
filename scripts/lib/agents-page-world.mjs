@@ -41,7 +41,7 @@ export async function stand(name, { claude = '2.1.335', flags = [], env = {}, lo
   let W = null; const kids = [];
   process.on('exit', () => { for (const c of kids) { try { c.kill('SIGCONT'); } catch { } } try { if (W) endDaemonsAndWait(W.devDir); } catch { } });
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
-  const P = sample(), now = Date.now(), H = 36e5, D1 = 864e5, ids = {}; W = await bootWorld(name, { node: NODE, flags: [MOUSE, ...flags], env: { ...fence, SHELL: hub.shell, PATH: HUBPATH, VS_NO_REAL_CLI: '1', NO_AUTO_UPDATE: '1', LANG: 'C.UTF-8', VIBESPACE_FORCE_AGENT_HOOKS: '1', VS_MADE_UP_NAME: '工作站', ...hub.cmds, ...env, PATH: HUBPATH }, before: (wt) => {
+  const P = sample(), now = Date.now(), H = 36e5, D1 = 864e5, ids = {}; W = await bootWorld(name, { node: NODE, flags: [MOUSE, ...flags], env: { ...fence, SHELL: hub.shell, VS_NO_REAL_CLI: '1', NO_AUTO_UPDATE: '1', LANG: 'C.UTF-8', VIBESPACE_FORCE_AGENT_HOOKS: '1', VS_MADE_UP_NAME: '工作站', ...hub.cmds, ...env, PATH: HUBPATH }, before: (wt) => {
     require('esbuild').buildSync({ entryPoints: [path.join(REPO, 'src/agentd/attach-cli.js')], bundle: true, platform: 'node', outfile: path.join(wt, 'data/bin/vibespace-agentd-attach.js'), logLevel: 'error' });
     const c = path.join(wt, 'data/usage-cache'); fs.mkdirSync(c, { recursive: true }); const { name: _n, ...u } = P.usage.hosts['h-mini']; fs.writeFileSync(path.join(c, 'host-host-dial-mini.json'), J(u)); } });
   fs.copyFileSync(path.join(FIX, 'agents-page-chat.cjs'), path.join(D, 'chat'));   // the conversation's stand-in, for the program that an account's start finds
