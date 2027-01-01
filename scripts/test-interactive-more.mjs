@@ -17,12 +17,13 @@ import { FIXTURES, MORE, RECORDED, WANTED, playScene } from './interactive-scene
 const { ok, report } = checker({ whole: true }), ROOT = scratchDir('interactive-more'), PACE = 0.1, T0 = Date.now(); endScratchAtExit(ROOT);
 
 console.log(`① ${MORE.length} scenes on the stand-in`);
-const HINT = 'Queued  ·  ctrl+x ctrl+s to send now', [leaning, p, late] = await Promise.all([playAll(MORE, { ok, root: ROOT, pace: PACE }), playScene('two-waiting', { root: path.join(ROOT, 'red'), pace: PACE, faults: { rename: { [HINT]: 'Waiting' } } }), playScene('bypass', { root: path.join(ROOT, 'late'), pace: PACE, faults: { lateDisplay: 2000 } })]);
+const HINT = 'Queued  ·  ctrl+x ctrl+s to send now', [leaning, p, late, pieces] = await Promise.all([playAll(MORE, { ok, root: ROOT, pace: PACE }), playScene('two-waiting', { root: path.join(ROOT, 'red'), pace: PACE, faults: { rename: { [HINT]: 'Waiting' } } }), playScene('bypass', { root: path.join(ROOT, 'late'), pace: PACE, faults: { lateDisplay: 2000 } }), playScene('letters-marks', { root: path.join(ROOT, 'out-of-order'), pace: PACE, faults: { pieceLate: 150 } })]);
 ok(leaning.length === 0, 'none of them leans on something the stand-in only assumes', leaning.join('\n      ')); ok(p.differs.some((l) => l.includes('Waiting') && l.includes(HINT)), 'RED: one row in other words is caught', p.differs.join('\n      '));
 
 console.log('② the call that goes out beside the others');
 { const at = (ev) => late.text.indexOf(`\ncall ${ev} `), behind = at('Stop') > 0 && at('MessageDisplay') > at('Stop');
   ok(behind && !late.differs.length && !late.faults.length, 'heard behind the end of the turn: the same play', [`Stop ${at('Stop')}, the words ${at('MessageDisplay')}`, ...late.faults, ...late.differs]);
+  ok(!pieces.differs.length && !pieces.faults.length, 'an answer whose second piece is heard behind the others: put together by the numbers they carry, the same play', [...pieces.faults, ...pieces.differs]);
   const text = fs.readFileSync(path.join(FIXTURES, 'bypass.txt'), 'utf8'), LIST = 'PreToolUse, PostToolUse, MessageDisplay, Stop', as = (list) => { const t = text.replace(LIST, list); return t === text ? ['the recording has no such point'] : differences(readTimeline(text), readTimeline(t)); }, got = [as('PreToolUse, PostToolUse, Stop, MessageDisplay'), as('PreToolUse, PostToolUse, Stop'), as('PreToolUse, MessageDisplay, Stop'), as('PostToolUse, PreToolUse, MessageDisplay, Stop')].map((l) => l.filter((x) => /^the walk: verdicts/.test(x)).length);
   ok(got.join() === '0,1,1,1', 'RED: that call not there at all, another one not there, and one that the program waits for in another place: each is caught', got); }
 console.log(`③ ${Object.keys(WANTED).length} scenes that nobody has recorded yet`);

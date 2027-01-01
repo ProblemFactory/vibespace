@@ -109,7 +109,8 @@ export async function openBench({ root, scene, knobs = {}, launch = null, sure =
     c.closed = () => { if (shut('program')) { say('CALL', `${c.n} ${ev} closed by the program`); put('end', { text: `${ev} by the program` }); } };
     calls.push(c); open.add(c);
     const data = keptOf(ev, c.body), id = c.body.message_id, before = ev === 'MessageDisplay' && calls.find((x) => x !== c && x.ev === ev && x.body.message_id === id);
-    if (before) before.seen.data.delta += data.delta || ''; c.seen = before ? before.seen : put('call', { ev, data });   // a message told in pieces is one call of the timeline
+    c.seen = before ? before.seen : put('call', { ev, data });   // a message told in pieces is one call of the timeline
+    if (before) c.seen.data.delta = calls.filter((x) => x.seen === c.seen).sort((x, y) => (x.body.index || 0) - (y.body.index || 0) || x.n - y.n).map((x) => x.body.delta || '').join('');   // …in the order of their own numbers: each goes by a connection of its own, and the order in which they are heard is the machine's
     say('CALL', `${c.n} ${ev} ${JSON.stringify(data).slice(0, 300)}`);
     const f = answers.get(ev); let v; try { v = f && f(c); } catch (e) { fault(`the scene's answer to ${ev}: ${e.stack}`); }
     if (v !== HOLD) c.reply(v);
