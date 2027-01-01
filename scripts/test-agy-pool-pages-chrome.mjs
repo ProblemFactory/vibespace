@@ -251,12 +251,12 @@ try {
     const pools = () => [...card.querySelectorAll('.acct-key-row[data-pooled="1"]')], drawn = () => new Promise((x) => requestAnimationFrame(() => requestAnimationFrame(x)));
     for (let i = 0; i < 50 && pools().length < 3; i++) await new Promise((x) => setTimeout(x, 100));
     const box = () => card.getBoundingClientRect(), inside = (e) => { const b = e && e.getBoundingClientRect(), c = box(); return !!b && b.width > 0 && b.right <= c.right + 0.5 && b.left >= c.left - 0.5; };
-    const fits = (row) => ({ name: ((row.querySelector('.acct-key-name') || {}).textContent || '').trim(), menuIn: inside(row.querySelector('.acct-menu')), cellsIn: ((its) => (row.dataset.pooled === '1' || its.length > 0) && its.every(inside))([...row.querySelectorAll('.acct-usage-cell .acct-usage-donut, .acct-usage-cell .pool-mark')].filter((e) => e.getClientRects().length > 0)), menuRight: Math.round((row.querySelector('.acct-menu') || row).getBoundingClientRect().right), right: Math.round(box().right) });
+    const fits = (row) => ({ name: ((row.querySelector('.acct-key-name') || {}).textContent || '').trim(), menuIn: inside(row.querySelector('.acct-menu')), cellsIn: ((its) => (row.dataset.pooled === '1' || its.length > 0) && its.every(inside))([...row.querySelectorAll('.acct-usage-cell .acct-usage-donut, .acct-usage-cell .pool-now')].filter((e) => e.getClientRects().length > 0)), menuRight: Math.round((row.querySelector('.acct-menu') || row).getBoundingClientRect().right), right: Math.round(box().right) });
     if (width) { card.style.width = card.style.maxWidth = width + 'px'; } await drawn();
-    const members = [...card.querySelectorAll('.acct-key-row:not([data-pooled])')], now = pools().map(fits), theirs = members.map(fits), marks = pools().map((r) => r.querySelectorAll('.pool-mark').length), folds = getComputedStyle(pools()[0]).getPropertyValue('--folds').trim() === '1';
+    const members = [...card.querySelectorAll('.acct-key-row:not([data-pooled])')], now = pools().map(fits), theirs = members.map(fits), folds = getComputedStyle(pools()[0]).getPropertyValue('--folds').trim() === '1';
     const st = document.createElement('style'); st.textContent = '.prog-card .acct-key-row { min-width: 1400px !important; }'; document.head.append(st); await drawn(); const red = [...pools(), ...members].map(fits); st.remove();
     [card.style.width, card.style.maxWidth] = kept; await drawn();
-    return { rows: now, members: theirs, marks, folds, red };
+    return { rows: now, members: theirs, folds, red };
   })()`);
   WD.section?.('④ the roster');
   console.log('④ THE ROSTER — Manage agents › Antigravity CLI: the add control, the pool\'s row');
@@ -269,7 +269,7 @@ try {
       // the FACT waited for: its members' own cells filled (the page fills them from its own read of the usage after the dialog opens)
       if (row && (its.every((id) => cellOf(id) && cellOf(id).querySelector('.acct-usage-donut')) || i === 99)) {
         row.scrollIntoView({ block: 'center' }); const add = await menu(card.querySelector('.acct-add')), own = await menu(row.querySelector('.acct-menu'));
-        return { icon: row.querySelector('.acct-type-icon').title, text: row.textContent.replace(/\\s+/g, ' ').trim(), marks: row.querySelectorAll('.pool-mark').length,
+        return { icon: row.querySelector('.acct-kind').title, text: row.textContent.replace(/\\s+/g, ' ').trim(), uses: [...row.querySelectorAll('.pool-now')].map((x) => x.textContent.trim()), can: (row.querySelector('.acct-pool-can') || {}).textContent || '',
           cells: its.map((id) => ({ name: (card.querySelector('.acct-key-row[data-id="' + id + '"] .acct-key-name') || {}).textContent, key: (cellOf(id) || { dataset: {} }).dataset.usageKey, drawn: !!(cellOf(id) || {}).innerHTML })), buttons: add ? add.items : [], own };
       }
       await wait(200);
@@ -283,7 +283,7 @@ try {
     check('the plus of Antigravity CLI offers «New pool of accounts…» beside «Add Google account…»', !!ro && ro.buttons.some((s) => s === ADD_POOL) && ro.buttons.some((s) => /Google account/.test(s)), ro && ro.buttons);
     const says = 'starts each conversation on the account with the most room';
     check(`the head of the pool's «…» says what it does — «${says}» — and the tip of its icon says it whole; never «no target»`, !!ro && !!ro.own && ro.own.head.some((x) => x.includes(says)) && /each conversation starts on one of your Google accounts/.test(ro.icon) && !/no target/.test(ro.text + ro.own.all), ro);
-    check('…a small ring for each member on its line, and each member\'s reading on the member\'s own row (its key), both read', !!ro && ro.marks === 2 && ro.cells.map((x) => (x.name || '').replace(/\s+/g, ' ').trim()).join('|') === nameOf('P') + '|' + nameOf('W') && ro.cells.every((x, i) => x.key === ids[PL.MEMBERS[i].key] && x.drawn), ro && { marks: ro.marks, cells: ro.cells });
+    check('…its line says how many of its members can serve, and names none that it uses now (each conversation has its own); each member\'s reading is on the member\'s own row (its key), both read', !!ro && /^2\/2\s/.test(ro.can) && ro.uses.length === 0 && ro.cells.map((x) => (x.name || '').replace(/\s+/g, ' ').trim()).join('|') === nameOf('P') + '|' + nameOf('W') && ro.cells.every((x, i) => x.key === ids[PL.MEMBERS[i].key] && x.drawn), ro && { can: ro.can, uses: ro.uses, cells: ro.cells });
     const fiten = await poolFit(D), whole = (f) => !!f && f.rows.length >= 3 && [...f.rows, ...f.members].every((x) => x.menuIn && x.cellsIn);
     check('en: every pool row and every member\'s keeps its ⋯ and its reading inside the roster at 1280', whole(fiten), fiten && [...fiten.rows, ...fiten.members]);
     check('en: RED (r10031) — the same rows with a column that never shrinks lose a ⋯ or a reading past the roster\'s edge: the measure catches it', !!fiten && fiten.red.some((x) => !x.menuIn || !x.cellsIn), fiten && fiten.red);

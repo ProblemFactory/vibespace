@@ -188,7 +188,7 @@ console.log('— §5 wiring');
         }
         // …and one HANDED to the maker of a row, of an icon that is pressed, or of the strip over the cards (row B-6631): it lands in that maker's own wrapper
         for (const ex of line.matchAll(/\b(?:icon|crown|key): ([^,{}]*ROSTER_ICONS\.[A-Z_]+[^,{}]*)/g)) {
-          const icons = ex[1].match(iconRe); placed += icons.length; const cls = /iconButton\(\{ icon: ROSTER/.test(line) ? 'acct-icon' : /drawMoney\(/.test(line) ? 'figs' : 'acct-type-icon', css = ruleFor(cls);
+          const icons = ex[1].match(iconRe); placed += icons.length; const cls = /iconButton\(\{ icon: ROSTER/.test(line) ? 'acct-icon' : /drawMoney\(/.test(line) ? 'figs' : 'acct-kind', css = ruleFor(cls);
           rows.push({ at: rel + ':' + (i + 1), icons: icons.map((x) => x.replace('ROSTER_ICONS.', '')).join('|'), via: 'handed', wrapper: '<span class="' + cls + '">', css, own, sized: !!css || own });
         }
       });
@@ -202,7 +202,7 @@ console.log('— §5 wiring');
   const wraps = new Set(rc.rows.flatMap((r) => r.wrapper.match(/class="([^"]*)"/)[1].split(' ')));
   ck('roster-icon census: rosterSvg carries its OWN width/height (a wrapper nobody styled gets 14 px, never the column)', rc.own);
   ck('roster-icon census: every ROSTER_ICONS token in src/lib lands on a row (' + rc.placed + '/' + rc.tokens + ' tokens, ' + rc.rows.length + ' rows) and the rows include the login chip and both lapsed-chip wrappers',
-    rc.tokens > 0 && rc.placed === rc.tokens && rc.rows.length >= 12 && ['acct-login-chip', 'acct-serve-chip', 'acct-serve-chip-off', 'acct-type-icon', 'acct-icon'].every((c) => wraps.has(c)));
+    rc.tokens > 0 && rc.placed === rc.tokens && rc.rows.length >= 9 && ['acct-login-chip', 'acct-serve-chip', 'acct-serve-chip-off', 'acct-icon'].every((c) => wraps.has(c)));
   ck('roster-icon census: every use site is sized (a container svg rule or the svg\'s own size)', rc.rows.length > 0 && rc.rows.every((r) => r.sized));
   ck('roster-icon census: the lapsed chip\'s wrappers carry their own 10 px rule (the login chip\'s size)', rc.rows.filter((r) => /acct-serve-chip/.test(r.wrapper)).every((r) => / 10px$/.test(r.css)));
   const unsizedSvg = libFiles.map(([rel, src]) => [rel, src.replace(/(const rosterSvg = [^\n]*?)<svg width="14" height="14" /, '$1<svg ')]);

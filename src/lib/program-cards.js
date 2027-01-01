@@ -1,13 +1,15 @@
 // MANAGE AGENTS IN NAMES, FIGURES AND ICONS (row B-6631, the fourth sample: «文字过度密集了，能用图标表达的尽量不要用文字»). One card a program: its head, its pools, its accounts. What is no name and no figure is an icon with
 // a tooltip, and stands in words at the head of its row's «…» menu (a phone has no pointer). It asks the hub nothing: every figure is one the page has already (account-lines.js).
 //
-//   AN ACCOUNT STANDS ONCE, ALWAYS, with everything it has, whether it is in no pool, in one or in three. A POOL IS A REFERENCE: one line with a small ring for each member. Nothing here folds an account away.
-//     a mark of a pool → that account's row, lit up once · a press on the pool's line, or on its icon after a name → its members stay bright, the others go paler, until the next press · an account's row wears the
-//     pool's icon in the pool's colour, filled where the pool stands on it now, whatever machine is chosen: whose member it is, is a fact of the account
+//   AN ACCOUNT STANDS ONCE, ALWAYS, with everything it has, whether it is in no pool, in one or in three. A POOL IS A REFERENCE: one line, its name on its own colour, with how many of its accounts can serve and the one it uses now. Nothing here folds an account away.
+//     a press on that one's name → its row, lit up once · a press on the pool's line, or on its name after an account's → its members stay bright, the others go paler, until the next press · an account's row wears the
+//     pool's name in the pool's colour, whatever machine is chosen: whose member it is, is a fact of the account
 //   A MACHINE IS NO ACCOUNT. The sign-in that a program has by itself on a machine is an account like the others, by its address; where it is one of the list, that one's row says so and counts what runs on it. The
-//     computer VibeSpace runs on is one of the machines: a small house in the line of machines, and nothing else.
-//   WHAT FIVE READERS WHO DID NOT KNOW THE PAGE COULD NOT READ stands otherwise since: an old or estimated figure is «≈64%» and no clock, dashed is no reading and nothing else, a stored reset is said in a word («重置 1»), the coin was money beyond a
+//     computer VibeSpace runs on is one of the machines, by its own name; that it is that one, its tooltip says.
+//   WHAT FIVE READERS WHO DID NOT KNOW THE PAGE COULD NOT READ stands otherwise since: an old or estimated figure is «≈64%» and no clock, where nobody read anything the row says so in words, a stored reset is said in words («用一次重置，剩 1 次»), the coin was money beyond a
 //     subscription and nothing else, a pool's line names the account it uses and has no sums, a machine's chip only filters.
+//   A SIGN THAT HAS TO BE GUESSED AT IS A WORD, OR GONE (the first look, 01-01: HOUSE.md). The star, the three circles behind a name, the plus, the small screen with a figure, the programs' marks at a key, dashed and pale rings: each had its readers who took it for something else. What a group of rows is, and what its
+//     figures are, stands once over it.
 //   ICONS ARE FOR WHAT ASKS SOMETHING, or is a figure. What only explains (on which machines it runs, that a key is paid by use, where it came from, when it was read) stands at the head of the «…».
 //   THE WORDS ARE STILL IN THE ROW (`.acct-words`, not drawn): the chips that the page has always made, with their presses. `flagsOf` says them as icons; a press on an icon is the press on its words. So what a
 //   chip means, and what it does, is written in one place, and the poll that patches a chip needs to know nothing of icons.
@@ -18,7 +20,7 @@ import { copyText, createPopover, escHtml, showContextMenu, uiScale } from './ut
 import { UI_ICONS } from './icons.js';
 import { createBackendIconHtml, getBackendMeta } from './agent-meta.js';
 import { linesOf } from './account-lines-view.js';
-import { canServe, figureWords, limitWords, limitsRead, memberIdsOf, stands } from './account-lines.js';
+import { canServe, limitsRead, memberIdsOf, stands } from './account-lines.js';
 import { money, monthFrom, spendNow } from './account-money.js';
 import { ago, dayAndTime, durationMark } from './page-time.js';
 import { openHtml, turnBlock, turnLine } from './account-folds.js';
@@ -36,20 +38,20 @@ export function programCard(body, key) {
 }
 export const programMark = (key) => createBackendIconHtml(key, { className: 'prog-mark', title: getBackendMeta(key).label });
 
-/** an icon that is an act → its button. `n`: a small figure beside it · `word`: said beside it where there is no pointer to ask (the popover on a phone) · `tone`: 'warn' | 'bad' | 'new' */
-export function iconButton({ icon, tip, n = '', word = '', cls = '', tone = '', pops = '', act = null }) {
+/** an icon that is an act → its button. `n`: a small figure beside it · `say`: the word that always stands beside it · `word`: said beside it where there is no pointer to ask (the popover on a phone) · `tone`: 'warn' | 'bad' | 'new' */
+export function iconButton({ icon, tip, n = '', say = '', word = '', cls = '', tone = '', pops = '', act = null }) {
   const b = document.createElement('button'); b.type = 'button'; b.className = ['acct-icon', cls, tone && 'is-' + tone].filter(Boolean).join(' ');
-  b.innerHTML = icon + (n === '' ? '' : `<b>${escHtml(String(n))}</b>`) + (word ? `<span class="acct-icon-word">${escHtml(word)}</span>` : ''); b.title = tip; b.setAttribute('aria-label', tip); if (pops) b.setAttribute('aria-haspopup', pops); if (act) b.onclick = (e) => { e.stopPropagation(); act(b); };
+  b.innerHTML = icon + (n === '' ? '' : `<b>${escHtml(String(n))}</b>`) + (say ? `<span class="acct-icon-say">${escHtml(say)}</span>` : '') + (word ? `<span class="acct-icon-word">${escHtml(word)}</span>` : ''); b.title = tip; b.setAttribute('aria-label', tip); if (pops) b.setAttribute('aria-haspopup', pops); if (act) b.onclick = (e) => { e.stopPropagation(); act(b); };
   return b;
 }
 
 // ── the rows ──
 /** a name whose last word is short keeps that word where the name is cut («Chat… 主号», «Chat… 二号»): it is what tells one of a series from the next */
 const nameHtml = (name) => { const m = /^(\S.{2,}\s)(\S{1,4})$/u.exec(name || ''); return m ? `<span>${escHtml(m[1])}</span><b>${escHtml(m[2])}</b>` : escHtml(name); };
-/** ONE ROW, whatever it is: icon · name, and under it the person's own note (`note`: null where it can carry none) · conversations and pools, behind the name at every width (`more`: what a folded line leaves out first) · flags · rings, of a key what it was billed · star and «…». `after`: what belongs to the name; `words`: what is said by icons, `asks`: a question to the person with its answers */
-export function rowHtml({ id, cls = '', data = '', icon, kind = '', name, tip = '', note = null, after = '', more = '', convs = '', words = '', asks = '', cell = '', cellAttrs = '', star = '', menu = '' }) {
+/** ONE ROW, whatever it is: a narrow place for the arrow of a folded line, and for the pen of a note (what the row is, its group says: a crown, a key and three circles stood here, and were guessed at) · name, and under it the person's own note (`note`: null where it can carry none) · conversations and pools, behind the name at every width (`more`: what a folded line leaves out first) · flags · rings, of a key what it was billed · star and «…». `after`: what belongs to the name; `words`: what is said by icons, `asks`: a question to the person with its answers */
+export function rowHtml({ id, cls = '', data = '', kind = '', name, tip = '', note = null, after = '', more = '', convs = '', words = '', asks = '', cell = '', cellAttrs = '', star = '', menu = '' }) {
   return `<div class="acct-key-row${cls ? ' ' + cls : ''}${noteLine(note) ? ' is-noted' : ''}" data-id="${escHtml(id)}"${data}>
-      <span class="acct-type-icon" title="${escHtml(kind)}">${icon}</span>${openHtml(name)}
+      <span class="acct-kind" title="${escHtml(kind)}"></span>${openHtml(name)}
       <span class="acct-key-main"><span class="acct-key-name" title="${escHtml(tip || name)}">${nameHtml(name)}</span>${after}<span class="acct-more">${convs}${more}${note === null ? '' : noteDoorHtml()}</span>${noteHtml(note)}</span><span class="acct-flags"></span>
       <span class="acct-usage-cell"${cellAttrs}>${cell}</span><span class="acct-paid" role="img"></span>
       <span class="acct-key-actions">${star}${menu}</span>${asks}<span class="acct-words" hidden>${words}</span></div>`;
@@ -58,27 +60,28 @@ export function rowHtml({ id, cls = '', data = '', icon, kind = '', name, tip = 
 const NO_FIG = '<span class="acct-donut-fig"></span>';
 /** how many conversations run on it: a press names them (brought up to date by drawProgramFacts) */
 export const convsHtml = (id) => `<button type="button" class="acct-convs" data-convs="${escHtml(id)}" hidden></button>`;
-/** two empty rings: nobody has read it */
-export const noRings = (tip) => `<span class="acct-usage"><span class="acct-rings">${['5h', '7d'].map((w) => `<span class="acct-donut-col" data-w="${w}"><span class="acct-usage-donut acct-donut-unconfirmed" title="${escHtml(tip)}"><span>${w}</span></span>${NO_FIG}</span>`).join('')}</span></span>`;
+/** where there are no figures: nobody has read them, or they are in doubt. In words: two dashed rings had to be guessed at */
+export const noRings = (tip, word = t('usage not read yet')) => `<span class="acct-usage"><span class="acct-unread" title="${escHtml(tip)}">${escHtml(word)}</span></span>`;
 
 /** the colours that tell the pools of one card apart: the theme's own, none that says how full a limit is; the reddish one last. By the pools' order in the list, so a star or a name changes none */
 const HUES = ['var(--blue)', 'var(--magenta)', 'color-mix(in srgb, var(--green) 45%, var(--blue))', 'color-mix(in srgb, var(--magenta) 40%, var(--blue))', 'var(--text-secondary)', 'color-mix(in srgb, var(--yellow) 42%, var(--magenta))'];
 export const poolHues = (pools) => new Map(pools.map((p, i) => [p.id, i < HUES.length ? HUES[i] : `color-mix(in srgb, ${HUES[i % 5]} ${Math.max(35, 75 - 12 * Math.floor(i / 5))}%, var(--text))`]));
-/** the pools of an account, after its name: a press lights that pool up, as one on the pool's line does. One sign for all: which account a pool is on stands in the pool's own line, in words (a filled sign beside a hollow one told nobody the two apart) */
-export const poolMarksHtml = (a, pools, all, hues, icons) => { const its = pools.filter((p) => memberIdsOf(p, all).includes(a.id)); return its.length ? `<span class="acct-in">${its.map((p) => { const now = p.current === a.id, w = now ? t('in the pool “{pool}”: its new conversations start here', { pool: p.name }) : t('in the pool “{pool}”', { pool: p.name }); return `<button type="button" class="acct-in-pool${now ? ' is-now' : ''}" data-of="${escHtml(p.id)}" style="--hue:${hues.get(p.id)}" title="${escHtml(w)}" aria-label="${escHtml(w)}">${icons.POOL}</button>`; }).join('')}</span>` : ''; };
+/** the pools of an account, after its name: a press lights that pool up, as one on the pool's line does. By its name, in its colour: its sign alone was read as a heart. Which account a pool is on stands in the pool's own line */
+export const poolMarksHtml = (a, pools, all, hues) => { const its = pools.filter((p) => memberIdsOf(p, all).includes(a.id)); return its.length ? `<span class="acct-in">${its.map((p) => { const now = p.current === a.id, w = now ? t('in the pool “{pool}”: its new conversations start here', { pool: p.name }) : t('in the pool “{pool}”', { pool: p.name }); return `<button type="button" class="acct-in-pool${now ? ' is-now' : ''}" data-of="${escHtml(p.id)}" style="--hue:${hues.get(p.id)}" title="${escHtml(w)}" aria-label="${escHtml(w)}">${escHtml(p.name)}</button>`; }).join('')}</span>` : ''; };
 /** what stands after a pool's name, and in its rings' place: filled by drawProgramFacts */
-export const poolCanHtml = () => '<span class="acct-pool-can"></span>', poolMarksSlot = () => '<span class="acct-pool-marks"></span>';
+export const poolCanHtml = () => '<span class="acct-pool-can"></span>', poolUsesSlot = () => '<span class="acct-pool-uses"></span>';
 
 /** the rows of one program in their places: its pools, then ALL its accounts. `rows` = [{ a, html }] in the list's order, `own` = the machines' own sign-ins that are no account of the list */
 export function rosterHtml(rows, { own = [] } = {}) {
   const isPool = (r) => !!(r.a.pooled || r.a.type === 'pooled'), group = (xs, cls, over = '') => (xs.length ? `<div class="acct-group ${cls}">${over}${xs.map((r) => r.html).join('')}</div>` : ''), key = (r) => (r.a.own ? !!r.a.key : r.a.type !== 'subscription');
   const its = [...rows.filter((r) => !isPool(r)), ...own].sort((x, y) => byName(x.a.name, y.a.name));
-  return group(rows.filter(isPool), 'is-pools') + group(its.filter((r) => !key(r)), 'is-subs', COLS()) + group(its.filter(key), 'is-keys', paysHtml());
+  return group(rows.filter(isPool), 'is-pools', overHtml(t('Account pools'))) + group(its.filter((r) => !key(r)), 'is-subs', colsHtml()) + group(its.filter(key), 'is-keys', paysHtml());
 }
-/** WHICH RING IS WHICH, once over those of the folded lines, which have no room for a word in them (public/style.css shows it there alone, and of the three those that the card has) */
-const COLS = () => `<div class="acct-cols" aria-hidden="true"><i data-c="5h">5h</i><i data-c="7d">7d</i><i data-c="cap">${escHtml(t('Model'))}</i></div>`;
-/** what the keys have in common, once over them: a key's sign alone told nobody that it is paid for by what is used */
-export const paysHtml = () => `<div class="acct-pays">${escHtml(t('Paid by use'))}</div>`;
+/** WHAT A GROUP OF ROWS IS, once over it: the sign of each (three circles, a crown, a key) was guessed at, or read as a heart */
+const overHtml = (words, more = '', cls = '') => `<div class="acct-over${cls}"><b>${escHtml(words)}</b>${more}</div>`;
+/** …over the subscriptions what their figures are as well: how much is used, and how long until it starts over. Over the small rings of the folded lines, which have no room for a word in them, which is which (public/style.css shows the one or the other, and of the three those that the card has) */
+const colsHtml = () => overHtml(t('Subscriptions'), `<span class="acct-over-figs">${escHtml(t('used · until it starts over'))}</span><span class="acct-cols" aria-hidden="true"><i>${escHtml(t('used'))}</i><i data-c="5h">5h</i><i data-c="7d">7d</i><i data-c="cap">${escHtml(t('Model'))}</i></span>`, ' is-cols');
+export const paysHtml = () => overHtml(t('Paid by use'), `<span class="acct-over-figs is-paid">${escHtml(t('spent'))}</span>`);
 
 // ── a pool and its members ──
 /** which rows of the list are the pool's: the others go paler, and can still be read. A second press lets go */
@@ -103,7 +106,7 @@ const light = (el) => { el.classList.remove('acct-row-found'); void el.offsetWid
 export function landOn(row) { if (!row) return; row.scrollIntoView({ block: 'nearest' }); light(row); }
 /** a press on a pool's line (not on one of its buttons), on its icon after a name, or on one of its marks → true: it was one */
 export function poolPress(e, { members = () => [], keep = () => { } } = {}) {
-  const list = e.target.closest?.('.acct-list'), mark = e.target.closest?.('.pool-mark'), of = e.target.closest?.('.acct-in-pool'), row = e.target.closest?.('.acct-pool-row'); if (!list || !(row || of)) return false;
+  const list = e.target.closest?.('.acct-list'), mark = e.target.closest?.('.pool-now[data-go]'), of = e.target.closest?.('.acct-in-pool'), row = e.target.closest?.('.acct-pool-row'); if (!list || !(row || of)) return false;
   if (mark) { landOn(list.querySelector(`.acct-key-row[data-id="${CSS.escape(mark.dataset.go || '')}"]`)); return true; }
   if (!of && e.target.closest('button:not(.acct-open), a, [role="button"]:not(.acct-pool-row)')) return false;
   const id = of ? of.dataset.of : row.dataset.id, open = of ? null : turnLine(row); if (open !== null && (list.dataset.lit === id) === open) return true;   // (where lines fold it opens, and its members are lit up as long as it stands open)
@@ -111,14 +114,8 @@ export function poolPress(e, { members = () => [], keep = () => { } } = {}) {
 }
 
 const set = (el, html) => { if (el && el.__html !== html) { el.__html = html; el.innerHTML = html; } }, say = (el, words) => { if (el && el.textContent !== words) el.textContent = words; }, tip = (el, words) => { if (el && el.title !== words) { el.title = words; if (el.getAttribute('role') === 'img') el.setAttribute('aria-label', words); } };
-/** what a member's mark says of it: the fullest of the limits that stop the WHOLE account. Red is one that cannot serve, so the red ones are always as many as the figure after the pool's name leaves out; a model's own limit
- *  that is used up stands in the words, and in the account's row. A square is an account and a ring is a limit: as rings both were read as the one or the other. The one the pool stands on now has its name behind it. `here`: that row is on this page */
-function markHtml(l, current, here, now) {
-  const x = l.state === 'signin' || l.doubt === 'whole' ? null : l.state === 'full' ? l.limit : l.room, read = x || null, pct = read && !read.over ? stands(read) : 0, on = l.id === current;
-  const why = l.state === 'signin' ? (l.code === 'lapsed' ? t('the subscription is not active') : t('sign in')) : l.doubt === 'whole' ? t('its usage is in doubt') : (l.all || []).length ? l.all.map((y) => `${limitWords(y)} ${y.over ? t('reset · unconfirmed') : figureWords(y, now)}`).join(' · ') : t('not read yet');
-  const w = [l.name, why, on ? t('new conversations start here') : ''].filter(Boolean).join(' · '), c = `class="pool-mark${read ? '' : ' is-none'}${on ? ' is-now' : ''}" title="${escHtml(w)}" aria-label="${escHtml(w)}"${read ? ` style="--c:${l.state === 'full' ? 'var(--red)' : pct > 80 ? 'var(--yellow)' : 'var(--green)'}"` : ''}`;
-  const inside = `<i></i>${on ? `<span class="pool-now">${escHtml(t('in use: {name}', { name: l.name }))}</span>` : ''}`; return here ? `<button type="button" ${c} data-go="${escHtml(l.id)}">${inside}</button>` : `<span role="img" ${c}>${inside}</span>`;
-}
+/** THE ACCOUNT THAT A POOL USES NOW, in words: a press goes to its row, where that is on this page. (A small square for each member stood here, and a ring before it: how many can serve is said beside the pool's name, and which are whose at their own names) */
+const nowHtml = (l, here) => { const w = [l.name, t('new conversations start here')].join(' · '), c = `class="pool-now" title="${escHtml(w)}"`, inside = escHtml(t('in use: {name}', { name: l.name })); return here ? `<button type="button" ${c} data-go="${escHtml(l.id)}">${inside}</button>` : `<span ${c}>${inside}</span>`; };
 
 // ── the icons of a row ──
 /** a sign: an icon, a word, or both. `small`: the icon that stands for a word where a line is at its narrowest */
@@ -157,7 +154,7 @@ function flagsOf(row, now, month = null) {
   if (coin && coin.dataset.credits !== 'allowed') { const w = t('billed per use now'), h = spend ? t('{what} this month', { what: [w, spent].join(' · ') }) : w; out.push({ f: 'coin', n: t('paying'), w, h, tone: 'warn' }); }   // (in a word: of the coin nobody could tell whether it is spent or left. How much stands in the «…»: no dollar stands at a subscription, r19869)
   else if (coin) out.push({ f: 'coin', quiet: true, h: t('goes on paid by use once it is used up') });
   const lent = q('.acct-fb-line'), lentN = (a.fallbackStatus || []).reduce((n, x) => n + (Number(x && x.running) || 0), 0); if (lent) { const w = clean([...lent.childNodes].filter((x) => x.nodeName !== 'BUTTON').map((x) => x.textContent).join(' ')); out.push({ f: 'lent', icon: UI_ICONS.plug, n: lentN || '', w: [w, q('.pool-fb-back') ? clean(q('.pool-fb-back').textContent) : ''].filter(Boolean).join(' · '), h: w, tone: 'warn' }); }
-  const reset = q('.acct-reset-use'); if (reset) { const h = clean(q('.acct-reset-chip').textContent), n = Number((h.match(/\d+/) || [])[0]) || 1; out.push({ f: 'reset', n: t('Use a reset'), w: reset.disabled ? h : [n === 1 ? t('1 stored reset: a used-up limit starts over at once. A press asks first') : t('{n} stored resets: a used-up limit starts over at once. A press asks first', { n }), h.split(' · ')[1]].filter(Boolean).join(' · '), h }); }   // (as what a press does: «Reset» was read as a state, and as one that starts at once. How many are stored: the tip, and the head of the «…»)
+  const reset = q('.acct-reset-use'); if (reset) { const h = clean(q('.acct-reset-chip').textContent), n = Number((h.match(/\d+/) || [])[0]) || 1; out.push({ f: 'reset', n: n === 1 ? t('Use a reset, 1 left') : t('Use a reset, {n} left', { n }), w: reset.disabled ? h : [n === 1 ? t('1 stored reset: a used-up limit starts over at once. A press asks first') : t('{n} stored resets: a used-up limit starts over at once. A press asks first', { n }), h.split(' · ')[1]].filter(Boolean).join(' · '), h }); }   // (as what a press does: «Reset» was read as a state, and as one that starts at once. How many are stored: the tip, and the head of the «…»)
   // …what stands in the way of a figure, and what a try did
   for (const c of box.querySelectorAll('.acct-key-foreign, .acct-refresh-err, .acct-warn')) { const does = c.matches('.acct-mark-try-trying') ? 'run' : c.matches('.acct-mark-try-served') ? 'done' : '', w = clean([...c.childNodes].filter((x) => x.nodeName !== 'BUTTON').map((x) => x.textContent).join(' ')).replace(/^⚠\s*/, ''); out.push({ f: 'alert', icon: does ? UI_ICONS[does === 'run' ? 'refresh' : 'check'] : UI_ICONS.alert, w, h: w, tone: does || (c.classList.contains('acct-refresh-told') && !c.classList.contains('usage-warn') ? '' : 'warn'), from: c }); }   // (a try that runs turns, one that was served is ticked: two readers of two took the standing «!» for a press that had done nothing)
   if (row.__soon) out.push({ f: 'soon', quiet: true, h: row.__soon });   // (manage-agents.js markSoonRows)
@@ -282,10 +279,9 @@ export function drawProgramFacts(app, { unread, held, now = Date.now(), root = d
     say(can, n ? usable(ok, n) : ''); tip(can, n ? t('{ok} of {n} subscriptions can serve now', { ok, n }) : '');
     for (const row of card.querySelectorAll('.acct-pool-row')) {
       const p = (list.accounts || []).find((a) => a.id === row.dataset.id); if (!p) continue;
-      const here = [...row.closest('.acct-list').querySelectorAll('.acct-key-row:not([data-pooled])')].map((r) => r.dataset.id), its = memberIdsOf(p, list.accounts).map((id) => by.get(id)).filter(Boolean).sort((x, y) => byName(x.name, y.name)), ok = its.filter(canServe).length;
+      const here = [...row.closest('.acct-list').querySelectorAll('.acct-key-row:not([data-pooled])')].map((r) => r.dataset.id), its = memberIdsOf(p, list.accounts).map((id) => by.get(id)).filter(Boolean), ok = its.filter(canServe).length;
       const can = row.querySelector('.acct-pool-can'); say(can, usable(ok, its.length)); tip(can, its.length ? [t('{ok} of its {n} accounts can serve now', { ok, n: its.length }), its.some((l) => l.state === 'unread') ? t('{n} not read yet', { n: its.filter((l) => l.state === 'unread').length }) : ''].filter(Boolean).join(' · ') : t('no member'));
-      const marks = row.querySelector('.acct-pool-marks'), of = (l) => markHtml(l, p.current, here.includes(l.id), now), on = its.find((l) => l.id === p.current), rest = its.filter((l) => l !== on);
-      set(marks, (rest.length ? `<span class="pool-rest">${rest.map(of).join('')}</span>` : '') + (on ? of(on) : '')); marks.classList.toggle('is-many', its.length > 8);
+      const on = its.find((l) => l.id === p.current); set(row.querySelector('.acct-pool-uses'), on ? nowHtml(on, here.includes(on.id)) : '');
       row.classList.toggle('is-plain', !its.length);
     }
   }
@@ -330,11 +326,11 @@ const HOME = () => `<span class="mach-home" role="img" title="${escHtml(t('VibeS
 export function machineLine({ list, chosen, pick, more, add = null, signal = null }) {
   const watch = (f) => { if (typeof ResizeObserver !== 'function' || signal?.aborted) return; const see = new ResizeObserver(f); see.observe(bar); signal?.addEventListener('abort', () => see.disconnect(), { once: true }); };
   const bar = document.createElement('div'); bar.className = 'mach-line'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', t('Machines'));
-  const inside = (m) => (m ? `${dotHtml(m)}<span>${escHtml(m.name)}</span>${m.home ? HOME() : ''}` : `<span>${escHtml(t('All'))}</span>`), words = (m) => (m ? [m.name, m.tip, ...(m.old || []), m.home ? t('VibeSpace runs here') : ''].filter(Boolean).join(' · ') : t('All machines together'));
+  const inside = (m) => (m ? `${dotHtml(m)}<span>${escHtml(m.name)}</span>` : `<span>${escHtml(t('All'))}</span>`), words = (m) => (m ? [m.name, m.tip, ...(m.old || []), m.home ? t('VibeSpace runs here') : ''].filter(Boolean).join(' · ') : t('All machines together'));
   const press = (m, then = () => { }) => { const b = document.createElement('button'), on = chosen === (m ? m.id : null); b.type = 'button'; b.className = 'mach-pick' + (on ? ' is-on' : ''); b.dataset.m = m ? m.id : 'all'; b.innerHTML = inside(m); b.title = words(m); b.setAttribute('aria-pressed', String(on)); b.onclick = () => { then(); pick(on || !m ? null : m.id); }; return b; };
   bar.append(press(null));
   const dots = (m) => iconButton({ icon: UI_ICONS.more, tip: t('{name}: more actions', { name: m.name }), cls: 'mach-more', pops: 'menu', act: (b) => more(m, b) }), now = list.find((m) => m.id === chosen) || null;
-  const plus = () => iconButton({ icon: UI_ICONS.plus, tip: t('Add a machine…'), cls: 'mach-add', pops: 'menu', act: add });
+  const plus = () => iconButton({ icon: UI_ICONS.plus, say: t('Machine'), tip: t('Add a machine…'), cls: 'mach-add', pops: 'menu', act: add });
   for (const m of list) {   // (the plus goes with the last of them, never alone on a line)
     const at = press(m), its = [at, ...(m === now && more ? [dots(m)] : []), ...(add && m === list[list.length - 1] ? [plus()] : [])]; if (its.length === 1) { bar.append(at); continue; }
     const box = document.createElement('span'); box.className = 'mach-unit' + (m === now ? ' mach-on' : ''); box.append(...its); bar.append(box);
@@ -362,10 +358,10 @@ export function machineChips(its, { open, lack = [], label = '', busy = '' }) {
     b.innerHTML = `${x.away ? dotHtml({ up: false }) : ''}<span>${escHtml(x.m.name)}</span>${x.ver || !x.away ? `<small>${escHtml(x.ver || '?')}</small>` : ''}${x.newer ? up(x) : ''}${x.signIn ? `<em>${UI_ICONS.signIn}</em>` : ''}${x.hook ? `<em>${UI_ICONS.layers}</em>` : ''}`; b.onclick = () => open(b); box.append(b);
   }
   const turns = busy ? `<em class="is-run" title="${escHtml(busy)}">${UI_ICONS.refresh}</em>` : '';
-  if (lack.length) box.append(iconButton({ icon: UI_ICONS.download, tip: t('Install {program} on another machine: {names}', { program: label, names: lack.join(' / ') }), cls: 'prog-lack', act: open }));
-  const vers = [...new Set(its.map((x) => x.ver || '?'))], one = document.createElement('button'), any = its.find((x) => x.newer), all = [...its.map(words), ...(busy ? [busy] : []), ...(lack.length ? [t('not on {names}', { names: lack.join(' / ') })] : [])];
+  if (lack.length) box.append(iconButton({ icon: UI_ICONS.download, say: lack.length === 1 ? t('not on {names}', { names: lack[0] }) : t('{n} without it', { n: lack.length }), tip: t('Install {program} on another machine: {names}', { program: label, names: lack.join(' / ') }), cls: 'prog-lack', act: open }));
+  const vers = [...new Set(its.map((x) => x.ver || '?'))], one = document.createElement('button'), old = its.filter((x) => x.newer), all = [...its.map(words), ...(busy ? [busy] : []), ...(lack.length ? [t('not on {names}', { names: lack.join(' / ') })] : [])];
   one.type = 'button'; one.className = 'prog-many'; one.title = all.join('\n'); one.setAttribute('aria-label', all.join(', ')); one.setAttribute('aria-haspopup', 'dialog');
-  one.innerHTML = (vers.length === 1 && !lack.length ? `<small>${escHtml(vers[0])}</small>` : `${UI_ICONS.monitor}<b>${its.length}</b>`) + (any ? up(any) : '') + (its.some((x) => x.signIn) ? `<em>${UI_ICONS.signIn}</em>` : '') + (its.some((x) => x.hook) ? `<em>${UI_ICONS.layers}</em>` : '') + turns; one.onclick = () => open(one);
+  one.innerHTML = (vers.length === 1 && !lack.length ? `<small>${escHtml(vers[0])}</small>` : `<b>${escHtml(its.length === 1 ? t('1 machine') : t('{n} machines', { n: its.length }))}</b>`) + (old.length ? up(old[0]).replace('</em>', `<span>${escHtml(its.length === 1 ? t('update') : t('{n} to update', { n: old.length }))}</span></em>`) : '') + (its.some((x) => x.signIn) ? `<em>${UI_ICONS.signIn}</em>` : '') + (its.some((x) => x.hook) ? `<em>${UI_ICONS.layers}</em>` : '') + turns; one.onclick = () => open(one);
   box.append(one); return box;
 }
 /** …and the small popover a press on one opens: a row a machine, its version, and what there is to do. `its` = [{ m, ver, absent, away, where, acts: [element | null] }] */

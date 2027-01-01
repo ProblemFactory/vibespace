@@ -125,7 +125,7 @@ const ag = await evalJs(`(async () => { ${FIX}
   const dlg = document.querySelector('.agents-dialog') || document.querySelector('#manage-agents-overlay') || document.body;
   const rows = [...document.querySelectorAll('.acct-key-row')].map((r2) => ({
     id: r2.dataset.id,
-    icon: r2.querySelector('.acct-type-icon')?.innerHTML.includes('circle cx="5.4"') ? 'pool' : (r2.querySelector('.acct-type-icon')?.innerHTML.includes('12.5h11') ? 'crown' : 'key'),
+    kind: r2.querySelector('.acct-kind')?.title || '',
     donuts: r2.querySelectorAll('.acct-usage-donut').length,
     estDonuts: r2.querySelectorAll('.acct-donut-est').length,
     usageTip: r2.querySelector('.acct-donut-est')?.title || null,

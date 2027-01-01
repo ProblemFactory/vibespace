@@ -327,7 +327,7 @@ console.log('— active-sessions payload → _merge() (whitelist drift)');
 console.log('— §17: no literal colours in the new CSS');
 {
   const cssBlocks = [
-    ['public/style.css', '.badge-worktree {', '.acct-type-icon {'],
+    ['public/style.css', '.badge-worktree {', '/* Icon action buttons (default star'],
     ['public/chat.css', '.chat-userchan {', '[data-role-indicator] .chat-msg.chat-msg-userchan'],
   ];
   for (const [file, from, to] of cssBlocks) {

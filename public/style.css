@@ -362,8 +362,6 @@ html, body {
   display: inline-flex; align-items: center; padding: 1px 3px;
 }
 .badge-worktree svg { width: 10px; height: 10px; flex-shrink: 0; }
-.acct-type-icon { flex-shrink: 0; display: inline-flex; color: var(--text-secondary); }
-.acct-type-icon svg { width: 14px; height: 14px; }
 /* Icon action buttons (default star / rename / delete) — consistent across all
    account rows so accounts read as peers. */
 .acct-icon {
@@ -379,7 +377,7 @@ html, body {
    buttons) crushed the name column to nothing there (real report). Each row is
    [icon] [name/ident, grows] [usage] [star ⋯]. The roster is a container so
    rows can re-flow the usage donuts below the name when very narrow. */
-.acct-key-row.acct-row-blocked .acct-type-icon,
+.acct-key-row.acct-row-blocked .acct-kind,
 .acct-key-row.acct-row-blocked .acct-key-name { opacity: 0.5; }
 .acct-blocked-hint { color: var(--yellow, #e5c07b); font-size: 9px; white-space: nowrap; }
 
@@ -4553,7 +4551,7 @@ body.taskbar-top #taskbar-hotzone { bottom: auto; top: 0; }
    A card lays itself out by its OWN width, never by where it stands, and MORE ROOM NEVER SHOWS LESS (scripts/test-account-folds.mjs): under 320 px each row is one line, folded, and opens at a press · from 320 px two lines · from 790 px one, with each machine's
    version in the head. The head has two lines under 500 px, else one. ONE LINE BEGINS WHERE A LONG NAME IS WHOLE ON IT («Side projects & long-running research», 230 px with its pool): from 720 px it was whole on two
    lines, broken on one, and whole again far wider. THE SIDE PANEL'S NORMAL CARD IS 200 px: 260 px of panel, less the rail and the list's own scroll bar */
-.prog-card { --c-ring: 66px; --c-cap: 104px; --c-flags: 84px; --c-acts: 64px; --gap: 8px; --ring: 26px; --ring-track: color-mix(in srgb, var(--text) 9%, transparent); --hole: var(--bg-input);
+.prog-card { --c-ring: 66px; --c-cap: 104px; --c-flags: 84px; --c-acts: 84px; --gap: 8px; --ring: 26px; --ring-track: color-mix(in srgb, var(--text) 9%, transparent); --hole: var(--bg-input);
   container: prog / inline-size; min-width: 0; padding: 4px 8px 6px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-input); }
 /* (the scroll bar's place is kept: a narrower form makes the page shorter, and a bar that went and came with it would throw the cards from one form into the other and back) */
 #all-sessions-list:has(> .agents-dialog-body), .agents-dialog > .agents-dialog-body { scrollbar-gutter: stable; }
@@ -4614,6 +4612,8 @@ body.taskbar-top #taskbar-hotzone { bottom: auto; top: 0; }
 :is(.prog-card, .prog-pop) .acct-icon.is-bad { color: var(--red); }
 :is(.prog-card, .prog-pop) .acct-icon.is-new, .prog-head .is-new, .prog-card .prog-ver > svg { color: var(--accent); }
 .acct-icon-word { display: none; }
+/* …and a word that always stands at its icon */
+:is(.prog-card, .mach-line) .acct-icon:has(> .acct-icon-say) { width: auto; gap: 3px; padding: 0 5px; font-family: inherit; font-size: 12px; } .acct-icon-say { font-size: 11px; line-height: 16px; white-space: nowrap; }
 .prog-ver > .acct-icon-word { display: none !important; }
 .acct-icon.is-busy svg { animation: usage-refresh-spin 0.8s linear infinite; }
 :is(.prog-card, .prog-pop, .agents-tools, .mach-line, .figs) svg { flex: none; }
@@ -4630,7 +4630,7 @@ body.taskbar-top #taskbar-hotzone { bottom: auto; top: 0; }
 :is(.prog-chip, .prog-many) em.is-run { color: var(--accent); }
 :is(.prog-chip, .prog-many) em.is-run svg { animation: usage-refresh-spin 1.2s linear infinite; }
 :is(.prog-chip, .prog-many) em.is-new svg { font-size: 11px; }
-.prog-many b { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.prog-many b { font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; } .prog-many em.is-new { gap: 2px; } .prog-many em.is-new > span { font-size: 11px; line-height: 16px; }
 :is(.prog-chip, .prog-many):hover { border-color: var(--accent); color: var(--text); }
 .prog-card .prog-lack { margin-left: -4px; color: var(--text-dim); font-size: 13px; }
 .prog-many, .prog-chips[data-n]:not([data-n="1"], [data-n="2"], [data-n="3"], [data-n="4"]) > :is(.prog-chip, .prog-lack) { display: none; }
@@ -4692,18 +4692,18 @@ body.taskbar-top #taskbar-hotzone { bottom: auto; top: 0; }
 .acct-key-row { scroll-margin: 64px 0 8px; }   /* (brought into view, it stands under the program's head, which stays at the top) */
 @container prog (min-width: 790px) {   /* (places by name: a cell with nothing in it may be missing) */
   .prog-card > * { --more: max(0px, 100cqi - 790px); --c-ring: calc(66px + .15 * var(--more)); --c-cap: calc(104px + .12 * var(--more)); --c-flags: calc(84px + .08 * var(--more)); }   /* (wider: every column has its part of it, not the name alone) */
+  .acct-over.is-cols { display: grid; grid-template-columns: 14px minmax(72px, 1fr) minmax(var(--c-flags), max-content) calc(2 * var(--c-ring) + var(--c-cap)) var(--c-acts); column-gap: var(--gap); } .acct-over.is-cols > b { grid-column: 1 / 3; } .acct-over.is-cols > .acct-over-figs { grid-column: 4; margin: 0; text-align: left; }
   .acct-provider-row > .acct-key-main { display: flex; flex-wrap: wrap; align-items: center; }
   .acct-key-row > .acct-flags { flex-wrap: wrap; height: auto; min-height: 24px; }   /* (several signs that have no room beside each other: under each other) */
-  .acct-usage-cell > .acct-pool-marks { align-items: center; } .pool-mark.pool-mark.is-now { height: auto; min-height: 24px; } .pool-mark.is-now > span.pool-now { white-space: normal; overflow-wrap: anywhere; line-height: 14px; text-align: left; }
-  .acct-key-row > .acct-type-icon { grid-area: 1 / 1; } .acct-key-row > .acct-key-main { grid-area: 1 / 2 / auto / 4; } .acct-key-row > .acct-flags { grid-area: 1 / 3; } .acct-key-row > .acct-usage-cell { grid-area: 1 / 4; }
+  .pool-now { white-space: normal; overflow-wrap: anywhere; }
+  .acct-key-row > .acct-kind { grid-area: 1 / 1; } .acct-key-row > .acct-key-main { grid-area: 1 / 2 / auto / 4; } .acct-key-row > .acct-flags { grid-area: 1 / 3; } .acct-key-row > .acct-usage-cell { grid-area: 1 / 4; }
   .acct-key-row:has(> .acct-flags > .acct-signs) > .acct-key-main { grid-area: 1 / 2; }   /* (where no sign stands, the name and its note have that place too) */
-  .acct-key-row { --pen: -20px; } .acct-key-row.is-noted > :is(.acct-type-icon, .acct-key-main) { align-self: start; margin-top: 1px; }   /* (its icon at the name, the pen at the note) */
+  .acct-key-row { --pen: -20px; } .acct-key-row.is-noted > :is(.acct-kind, .acct-key-main) { align-self: start; margin-top: 1px; }   /* (its icon at the name, the pen at the note) */
   .acct-key-row > .acct-paid { grid-area: 1 / 4; } .acct-key-row > .acct-key-actions { grid-area: 1 / 5; }
 }
 .acct-key-row > .acct-words { display: none; }
 .acct-key-row.is-plain { min-height: 30px; }
 .acct-key-row:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
-.acct-type-icon { font-size: 14px; }
 /* a name is whole wherever its line is not a folded one: longer than its place it goes on under itself, in lines of about one length, and what stands behind it stands behind its last word */
 .acct-key-main { min-width: 0; line-height: 16px; text-wrap: balance; }
 .acct-more { display: contents; }
@@ -4729,10 +4729,8 @@ body.taskbar-top #taskbar-hotzone { bottom: auto; top: 0; }
 .prog-card .acct-note-field.acct-note-field { display: block; width: calc(100% + 4px); height: 16px; min-height: 0; margin: 0 0 0 -4px; padding: 1px 20px 1px 4px; box-sizing: border-box; border: 0; border-radius: var(--radius-sm); outline: 1px solid var(--accent); background: var(--hole); color: var(--text); font: inherit; font-size: 11px; line-height: 14px; font-variant-numeric: tabular-nums; resize: none; overflow: hidden; text-wrap: wrap; }
 .acct-note-keep { position: absolute; right: -4px; bottom: 0; z-index: 2; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 16px; margin: 0; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--accent); font-size: 11px; cursor: pointer; }
 .acct-in { flex: none; display: inline-flex; gap: 3px; }
-.acct-in-pool { position: relative; display: inline-flex; padding: 0; border: 0; background: none; color: var(--hue, var(--text-secondary)); cursor: pointer; }
-.acct-in-pool::before { content: ''; position: absolute; inset: -6px -2px; }
-.acct-in-pool svg { width: 12px; height: 12px; }
-.acct-in-pool:hover svg { transform: scale(1.2); }
+.acct-in-pool { position: relative; max-width: 110px; padding: 0 5px; border: 0; border-radius: 3px; background: color-mix(in srgb, var(--hue, var(--text-secondary)) 13%, transparent); color: color-mix(in srgb, var(--hue, var(--text-secondary)) 55%, var(--text)); font: inherit; font-size: 10px; line-height: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.acct-in-pool:hover { background: color-mix(in srgb, var(--hue, var(--text-secondary)) 24%, transparent); }
 .acct-convs { display: inline-flex; align-items: center; gap: 3px; height: 16px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; font: inherit; font-size: 12px; color: var(--text-dim); cursor: pointer; }
 .acct-convs[hidden] { display: none; }
 .acct-signs { display: contents; }
@@ -4753,7 +4751,8 @@ body.taskbar-top #taskbar-hotzone { bottom: auto; top: 0; }
 .acct-flag[data-f="reset"] > b { padding: 0 6px; border: 1px solid color-mix(in srgb, var(--text) 24%, transparent); border-radius: var(--radius-sm); line-height: 16px; }   /* (what a press uses up is a chip) */
 .acct-flag[data-f="reset"]:hover { background: none; }
 .acct-flag[data-f="reset"]:hover > b { border-color: var(--accent); color: var(--text); }
-/* the star: the filled one is always there; an empty one, in a window, where the pointer is (it is the first line of the «…» too) */
+/* what new conversations start on, in a word; on the others, in a window, the press that makes them that, where the pointer is (it is the first line of the «…» too) */
+.prog-card .acct-icon.acct-def { width: auto; padding: 0 5px; font: inherit; font-size: 11px; white-space: nowrap; } .prog-card .acct-icon.acct-def.on { color: var(--accent); font-weight: 600; }
 .acct-key-actions { display: flex; justify-content: flex-end; min-width: 0; justify-self: end; }
 .acct-icon.acct-def:not(.on) { color: var(--text-dim); opacity: 0; transition: opacity var(--transition); }
 .acct-key-row:is(:hover, :focus-within) .acct-icon.acct-def:not(.on) { opacity: 1; }
@@ -4777,9 +4776,11 @@ body.taskbar-top #taskbar-hotzone { bottom: auto; top: 0; }
 /* (the limit of one model: its name before its figure, over it where the column is narrow) */
 .acct-donut-top { display: flex; flex-wrap: wrap; column-gap: 4px; }
 .acct-donut-name { font-size: 11px; font-weight: 500; color: var(--text-secondary); white-space: nowrap; } .is-spent .acct-donut-name { color: var(--warn-text); }
-/* over the small rings of the folded lines, once (below); over the keys at every width */
-.acct-cols { display: none; }
-.acct-pays { padding: 2px 6px 0; font-size: 10px; line-height: 14px; color: var(--text-secondary); }
+/* what a group of rows is, once over it; over the subscriptions what their figures are as well */
+.acct-over { display: flex; align-items: baseline; column-gap: 8px; padding: 3px 6px 1px; font-size: 10px; line-height: 14px; color: var(--text-secondary); }
+.acct-over > b { font-weight: 600; white-space: nowrap; } .acct-over-figs { margin-left: auto; text-align: right; } .acct-over-figs.is-paid { padding-right: calc(var(--c-acts) + var(--gap)); } .acct-over.is-cols:not(:has(~ .acct-key-row [data-w])) > :not(b), .acct-cols { display: none; }
+/* (nobody has read it, or it is in doubt: in words, where the rings would stand) */
+.acct-unread { font-size: 11px; line-height: 16px; color: var(--text-dim); } .acct-donut-gap > small { font-size: 9px; line-height: 11px; white-space: nowrap; color: var(--text-dim); }
 .acct-donut-pct { font-size: 11px; font-weight: 600; color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .acct-donut-eta { font-size: 9px; line-height: 11px; font-weight: 500; color: var(--text-dim); }
 /* what a key was billed, where the others have their rings: the sum, and under it of which days */
@@ -4788,8 +4789,9 @@ body.taskbar-top #taskbar-hotzone { bottom: auto; top: 0; }
 .acct-paid > span { display: grid; }
 .acct-paid b { font-size: 12px; line-height: 14px; font-weight: 600; color: var(--text); }
 .acct-paid i { font-style: normal; }
-/* nobody is signed in there any more, or the subscription has run out: what was read is history. So is what a machine said that does not answer now */
-.acct-key-row[data-out="1"] :is(.acct-usage-cell, .acct-paid), .acct-key-row.is-away :is(.acct-type-icon, .acct-key-name, .acct-usage-cell, .acct-paid) { opacity: .65; }
+/* nobody is signed in there any more, or the subscription has run out: what was read is history, and «sign in» is all there is to say (its figures were pale rings, which everybody asked about). What a machine said that does not answer now is pale */
+.acct-key-row[data-out="1"]:not(.is-open) > .acct-usage-cell { display: none; }
+.acct-key-row.is-open[data-out="1"] .acct-usage-cell, .acct-key-row.is-away :is(.acct-kind, .acct-key-name, .acct-usage-cell, .acct-paid) { opacity: .65; }
 /* a question and its answers: on lines of their own, whole at every width (an address breaks where it has to, a press is as wide as its words), and what was answered, in their place */
 .acct-asks, .acct-answered { grid-column: 2 / -1; min-width: 0; padding-bottom: 6px; font-size: 11px; line-height: 16px; overflow-wrap: anywhere; }   /* (an address has no break of its own: it pushed a narrow card sideways) */
 .acct-relogin-ask, .acct-answers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -4808,34 +4810,22 @@ body.taskbar-top #taskbar-hotzone { bottom: auto; top: 0; }
 
 /* a pool: one line that points at its members. A press lights them up */
 .acct-pool-row { cursor: pointer; min-height: 32px; }
-.acct-pool-row > .acct-type-icon { color: var(--hue, var(--text-secondary)); }
+/* (its name on its colour, as behind the name of each of its accounts) */
+.acct-pool-row .acct-key-name { display: inline-block; padding: 1px 6px; border-radius: 3px; background: color-mix(in srgb, var(--hue, var(--text-secondary)) 13%, transparent); color: color-mix(in srgb, var(--hue, var(--text-secondary)) 55%, var(--text)); }
 .acct-pool-can { flex: none; font-size: 11px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
-.acct-pool-marks { display: flex; align-items: flex-end; min-width: 0; }
-.pool-rest { flex: none; display: flex; flex-wrap: wrap; }
-.acct-pool-marks.is-many { flex-wrap: wrap; } .acct-pool-marks.is-many > .pool-rest { display: contents; }   /* (more than eight: they may take a second line, and the name stands behind the last) */
-/* (a square is an account, a ring a limit) */
-.pool-mark { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; }
-button.pool-mark { cursor: pointer; }
-.acct-pool-marks.is-many > .pool-rest > .pool-mark { width: 16px; }
-.pool-mark > i { flex: none; display: block; width: 12px; height: 12px; border-radius: 3px; background: var(--c, var(--green)); }
-.pool-mark.is-none > i { background: none; border: 1px dashed var(--text-dim); box-sizing: border-box; opacity: .7; }
-/* the one it uses now: the last of them, with its name behind it, cut where there is no room */
-.pool-mark.is-now { flex: 0 1 auto; justify-content: flex-start; gap: 7px; width: auto; max-width: 100%; min-width: 48px; box-sizing: border-box; padding: 0 6px 0 3px; color: var(--text-secondary); font: inherit; font-size: 11px; }
-.pool-mark.is-now > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 16px; }
-button.pool-mark.is-now:hover { color: var(--text); }
-button.pool-mark:hover > i { transform: scale(1.2); }
+.acct-pool-uses { display: flex; min-width: 0; }
+.pool-now { min-width: 0; max-width: 100%; padding: 3px 0; border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: 11px; line-height: 16px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.pool-now { cursor: pointer; } button.pool-now:hover { color: var(--text); text-decoration: underline; }
 /* (the others go paler; a sign that asks something, and a ring that is nearly full or used up, stay as they are) */
-.is-pale > :is(.acct-type-icon, .acct-paid, .acct-key-actions), .is-pale > .acct-key-main :is(.acct-key-name, .acct-pool-can, .acct-model, .acct-convs, .acct-in), .is-pale > .acct-usage-cell :is(.acct-donut-col:not(.is-out, .is-spent, .is-high), .acct-ring-group, .pool-mark, .acct-taker) { opacity: .5; }
+.is-pale > :is(.acct-kind, .acct-paid, .acct-key-actions), .is-pale > .acct-key-main :is(.acct-key-name, .acct-pool-can, .acct-model, .acct-convs, .acct-in), .is-pale > .acct-usage-cell :is(.acct-donut-col:not(.is-out, .is-spent, .is-high), .acct-ring-group, .pool-now, .acct-taker) { opacity: .5; }
 .is-pale > .acct-key-main > .acct-note { opacity: .75; }   /* (his words are read in every form: about as light as the paler name over them) */
 .acct-pool-row.is-lit { background: color-mix(in srgb, var(--hue, var(--text-secondary)) 14%, transparent); }
 :is(.acct-key-row, .prog-head).acct-row-found { animation: highlight-flash 1.6s ease-out; }
 
 /* the keys of third parties: the programs that use each */
-.acct-takers { display: flex; align-items: center; gap: 10px; }
-.acct-takers { margin-left: -4px; gap: 2px; }
-.acct-taker { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; cursor: pointer; }
-.acct-taker:hover { background: var(--bg-hover); }
-.acct-taker .backend-icon { width: 15px; height: 15px; }
+.acct-takers { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.acct-taker { min-width: 0; padding: 3px 0; border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: 11px; line-height: 16px; text-align: left; cursor: pointer; }
+.acct-taker:hover { color: var(--text); text-decoration: underline; }
 .who-uses { display: flex; flex-direction: column; }
 .dialog-body label.who-uses-row, .who-uses-row { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 4px; border-radius: var(--radius-sm); font-size: 12px; color: var(--text); cursor: pointer; }
 .who-uses-row:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
@@ -4884,17 +4874,18 @@ button.pool-mark:hover > i { transform: scale(1.2); }
   .prog-id > .agents-refresh-all { grid-area: 1 / 6; justify-self: end; margin: 0; }
   .acct-key-row { --pen: -18px; grid-template-columns: 14px minmax(0, 1fr) auto auto var(--c-acts); row-gap: 4px; column-gap: 0; min-height: 0; padding: 7px 0; }
   .acct-key-main { margin-inline: 6px 2px; } .acct-key-row > .acct-flags { margin-inline: 4px 3px; }
-  .acct-type-icon { grid-area: 1 / 1; } .acct-key-main { grid-area: 1 / 2; } .acct-flags { grid-area: 1 / 4; } .acct-key-row > .acct-key-actions { grid-area: 1 / 5; }
+  .acct-kind { grid-area: 1 / 1; } .acct-key-main { grid-area: 1 / 2; } .acct-flags { grid-area: 1 / 4; } .acct-key-row > .acct-key-actions { grid-area: 1 / 5; }
   .acct-flags:not(:has(> .acct-signs)) { display: none; }   /* (a place with nothing in it takes none of the name's) */
   .acct-flags { justify-content: flex-end; }
   .acct-key-row > .acct-usage-cell { grid-area: 2 / 1 / auto / 5; justify-self: start; }
   .acct-key-row > .acct-usage-cell:empty { display: none; }
   .acct-key-row > .acct-paid { grid-area: 2 / 1 / auto / 5; justify-self: end; align-self: center; padding-right: 8px; }
-  .acct-key-row.acct-pool-row > .acct-usage-cell { justify-self: stretch; margin-left: -4px; }
-  .acct-icon.acct-def:not(.on) { display: none; } .acct-pays { padding-inline: 0; }
+  /* (words in the rings' place stand beside the name: a line of their own was mostly an empty one) */
+  .acct-key-row:is(.acct-pool-row, :has(.acct-unread)) > .acct-usage-cell { grid-area: 1 / 3; align-self: start; justify-self: end; margin: -3px 0 0 8px; } .acct-unread { display: block; padding: 3px 0; }
+  .acct-icon.acct-def:not(.on) { display: none; } .acct-over { padding-inline: 0; } .acct-over-figs.is-paid { padding-right: calc(var(--c-acts) + 6px); } .acct-key-actions > .acct-def { margin-left: 6px; }
   .acct-asks, .acct-answered { grid-area: 3 / 2 / auto / -1; margin-left: 6px; }
   /* (…and a third for the note: what stands beside the name stands beside it, not beside the middle of the two; a long one has the whole line, under them) */
-  .acct-key-row > :is(.acct-type-icon, .acct-key-main, .acct-flags, .acct-key-actions) { align-self: start; } .acct-key-row > :is(.acct-flags, .acct-key-actions) { margin-block: -4px; }
+  .acct-key-row > :is(.acct-kind, .acct-key-main, .acct-flags, .acct-key-actions) { align-self: start; } .acct-key-row > :is(.acct-flags, .acct-key-actions) { margin-block: -4px; }
   /* (a key has no rings: what it was billed stands in the note's line, where that is, and not in an empty one of its own) */
   .acct-key-row:where(.is-plain:not(.acct-pool-row, .acct-provider-row)) > .acct-key-main { min-height: 30px; } .acct-key-row:where(.is-plain:not(.acct-pool-row, .acct-provider-row)) > .acct-paid { grid-row: 1; align-self: end; } .acct-key-row:where(.is-plain) > .acct-key-main > .acct-note { max-width: calc(100cqi - 52px - var(--c-acts) - .08 * var(--more) - 2 * var(--c-sum)); } .acct-key-main > .acct-note { width: max-content; max-width: calc(100cqi - 28px - var(--c-acts)); }
 }
@@ -4905,14 +4896,15 @@ button.pool-mark:hover > i { transform: scale(1.2); }
   .prog-head { grid-template-columns: 16px minmax(0, max-content) max-content max-content 1fr auto; column-gap: 6px; grid-template-rows: 28px 24px; min-height: 0; padding: 0 0 3px; }
   .prog-head:not(:has(.prog-fold, .prog-here:not(:empty), .prog-chips)) { grid-template-rows: 28px; }
   .prog-id > b { grid-area: 1 / 2 / auto / 6; justify-self: start; max-width: 100%; }
-  .prog-card .prog-head .prog-fold { grid-area: 2 / 1; margin: 0 -2px; }
+  .prog-card .prog-head .prog-fold { grid-area: 2 / 1; margin: 0 -2px; } .prog-card .prog-head:has(.prog-fold):not(:has(.prog-can, .prog-chips, .prog-here:not(:empty))) { grid-template-rows: 28px; } .prog-card .prog-head:not(:has(.prog-can, .prog-chips, .prog-here:not(:empty))) > .prog-id > :is(b, .prog-fold) { grid-area: 1 / 2; } .prog-card .prog-head:not(:has(.prog-can, .prog-chips, .prog-here:not(:empty))) > .prog-id > .prog-fold { grid-area: 1 / 3; }
   .prog-can { grid-area: 2 / 2; height: 22px; margin: 0; overflow: hidden; line-height: 22px; text-overflow: ellipsis; }
   .prog-id > :is(.prog-chips, .prog-here) { grid-area: 2 / 3; } .prog-head:not(:has(.prog-fold)) .prog-here { grid-area: 2 / 2 / auto / -1; }
-  .prog-id > .agents-refresh-all { grid-area: 1 / 5; } .prog-acts { grid-area: 1 / 6; min-width: max-content; }
+  .prog-id > .agents-refresh-all { grid-area: 2 / 4 / auto / -1; height: 22px; } .prog-acts { grid-area: 1 / 6; min-width: max-content; }
   .prog-here > .prog-ver { line-height: 22px; } .prog-here > .acct-icon { height: 22px; } .prog-here > .acct-icon:not(.prog-ver) { width: 18px; font-size: 12px; }
   .prog-many { flex: none; gap: 3px; height: 22px; padding: 0 1px; border-color: transparent; }
   .acct-key-main > .acct-note { max-width: calc(100cqi - 24px); } .acct-key-row:where(.is-plain) > .acct-key-main > .acct-note { max-width: calc(100cqi - 52px - .08 * var(--more) - var(--c-sum)); }
   .acct-key-row > .acct-paid > span + span { display: none; } .acct-key-row.is-open > .acct-paid > span + span { display: grid; }   /* (one number a line: seven days. Today's is one press deeper, in the line that is open, or at the head of its «…») */
+  .acct-over-figs.is-paid { padding-right: 33px; }
   .acct-key-row { grid-template-columns: 14px minmax(0, 1fr) auto auto auto; } .acct-key-row > .acct-key-actions { grid-area: 1 / 5; } .acct-key-row > .acct-flags { margin-right: 2px; }
   .acct-key-row > :is(.acct-usage-cell, .acct-paid) { grid-column-end: -1; } .acct-key-row > .acct-paid { padding-right: 5px; }   /* (its right edge under the last of the three dots; in the first line, beside them) */
   .acct-key-row:where(.is-plain:not(.acct-pool-row, .acct-provider-row)) > .acct-paid.acct-paid { grid-column-end: 5; padding-right: 8px; }
@@ -4921,14 +4913,14 @@ button.pool-mark:hover > i { transform: scale(1.2); }
    uses, of a key what it was billed. What there is no room for goes under the line's edge, whole, and comes back in this order: the name · the signs with their words · the time · the conversations · the pools */
 @container prog (max-width: 319.98px) {
   .prog-card > * { --folds: 1; --dot: clamp(10px, 10px + .06 * (100cqi - 141px), 11px); --sp: clamp(2px, 2px + .1 * (100cqi - 141px), 4px); --ring: clamp(18px, 18px + .1 * (100cqi - 160px), 24px); --gap: clamp(5px, 5px + .1 * (100cqi - 164px), 10px); --c-ring: 1fr; --act: clamp(16px, 16px + .1 * (100cqi - 141px), 20px); --pitch: calc(var(--sp) - 1px); }
-  .prog-head { grid-template-columns: 14px minmax(0, max-content) max-content max-content 1fr auto; column-gap: 4px; grid-template-rows: 26px 24px; }
+  .prog-head { grid-template-columns: 14px max-content max-content minmax(0, max-content) minmax(0, 1fr) auto; column-gap: 4px; grid-template-rows: 26px 24px; }
   .prog-id > .prog-mark { width: 14px; height: 14px; }
   .prog-id > b { font-size: 12px; font-weight: 600; }
-  .prog-id > .agents-refresh-all { width: 20px; }
-  .prog-acts :is(.acct-icon, .prog-install) { width: 22px; }
-  .prog-acts .prog-install:not(.is-word) { justify-content: center; height: 24px; padding: 0; border-color: transparent; background: none; color: var(--text-secondary); font-size: 14px; }
-  .prog-acts .prog-install:not(.is-word) > span { display: none; }   /* (the name has the room; its word is the tooltip, and the reader's) */
-  .prog-acts .prog-install.primary:not(.is-word) { color: var(--accent); }
+  /* (the second line of the head: how many can serve, that a newer version is known, and «refresh usage»; on how many machines it is, a press further) */
+  .prog-many > :is(b, small), .prog-many:not(:has(> em)), .prog-many em.is-new > svg, .agents-refresh-all:has(> .acct-icon-say) > svg { display: none; } .prog-head .agents-refresh-all.agents-refresh-all { padding: 0; }
+  .prog-id > b { grid-area: 1 / 2 / auto / 4; } .prog-acts { grid-area: 1 / 4 / auto / -1; justify-self: end; } .prog-can { overflow: visible; } .prog-id > .agents-refresh-all { min-width: 0; max-width: 100%; overflow: hidden; } .agents-refresh-all > .acct-icon-say { overflow: hidden; text-overflow: ellipsis; }
+  .prog-acts .acct-icon:not(.acct-add) { width: 22px; } .prog-acts .acct-add { padding: 0 3px; }
+  .prog-acts .prog-install:not(.is-word) { padding: 2px 6px; }
   .prog-acts .prog-install.is-word { width: auto; padding: 2px 8px; } .prog-acts .prog-install.is-word > svg { display: none; }
   /* every line: under a pointer its icon is its arrow */
   .acct-key-row { --pen: -16px; column-gap: 4px; row-gap: 2px; padding: 2px 0 5px; cursor: pointer; } .acct-key-row:not(.is-open) { --pen: calc(-12px - var(--sp)); } .acct-key-main, .acct-key-row > .acct-flags { margin-inline: 0; }
@@ -4936,7 +4928,7 @@ button.pool-mark:hover > i { transform: scale(1.2); }
   .acct-key-row:hover > .acct-open, .acct-open:focus-visible { opacity: 1; }
   .acct-key-row.is-open > .acct-open svg { transform: rotate(90deg); }
   .acct-key-actions { margin-left: 0; }
-  .acct-key-actions .acct-icon { width: var(--act); } .acct-key-row:not(.is-open) .who-set { display: none; }   /* (who set it: on the line that is open) */
+  .acct-key-actions .acct-icon:not(.acct-def) { width: var(--act); } .acct-key-actions .acct-icon.acct-def { padding: 0 3px; } .acct-key-row:not(.is-open) .who-set { display: none; }   /* (who set it: on the line that is open) */
   .acct-flag { min-width: 20px; }
   .acct-flag:has(> b) { padding: 0 3px; gap: 2px; }
   .acct-flag[data-f="reset"] { padding: 0; } .acct-flag[data-f="reset"] > b { padding: 0 4px; font-size: 10px; line-height: 14px; }
@@ -4951,16 +4943,12 @@ button.pool-mark:hover > i { transform: scale(1.2); }
   .acct-asks, .acct-answered { grid-row: 5; margin-left: 0; }
   /* (its signs, whole, under the name: beside it they left a long one a column of single words) */
   .acct-key-row.is-open > .acct-flags { grid-area: 2 / 2 / auto / -1; justify-self: start; margin-left: -3px; } .acct-key-row.is-open:has(.acct-signs) > .acct-usage-cell, .acct-key-row.is-open:has(.acct-signs) > .acct-paid { grid-row: 3; } .acct-key-row.is-open:has(.acct-signs):is(:not(.is-plain, .acct-pool-row), .acct-provider-row) > .acct-paid { grid-row: 4; }
-  .acct-key-row.acct-pool-row > .acct-usage-cell { margin-left: -2px; }
-  .pool-rest > .pool-mark, .acct-pool-marks.is-many > .pool-rest > .pool-mark { width: 15px; }
-  .pool-mark.is-now { gap: 5px; padding: 0 2px; min-width: 40px; }
-  .pool-mark > i { width: 11px; height: 11px; }
   .acct-key-row > .acct-flags { margin-block: 0; } .acct-key-row:not(.is-open) > * { align-self: center; } .acct-key-row:not(.is-open) > .acct-key-actions { margin-block: 0; } .acct-key-row.is-open { row-gap: 4px; padding-top: 5px; }   /* (opened, its name stays where it is) */
   .acct-key-row:where(.is-plain:not(.acct-pool-row, .acct-provider-row)) > .acct-key-main { min-height: 0; } .acct-key-row:where(.is-plain:not(.acct-pool-row, .acct-provider-row)) > .acct-paid { grid-row: 2; } .acct-key-row:where(.is-plain) > .acct-key-main > .acct-note { max-width: calc(100cqi - 20px); }
   /* …AND ONE THAT IS FOLDED: one row of things, each as wide as it is. What there is no room for gives way first and whole, never by a letter: the number of the conversations and the pools (they have what is left over), then the time, then the words of the signs, and last the name (the first 68 px of it: what a long one has beyond them comes back after the words and the time) */
   .acct-key-row:not(.is-open) { --ring-track: color-mix(in srgb, var(--text) 19%, transparent); display: flex; column-gap: 0; min-height: 28px; padding: 0; }
   .acct-key-row:not(.is-open) > * { flex: none; }
-  .acct-key-row.acct-key-row:not(.is-open) > .acct-convs, .acct-key-row:not(.is-open, .is-plain) > .acct-paid, .acct-key-row:not(.is-open) > .acct-paid > span + span, .acct-key-row:not(.is-open) :is(.acct-donut-fig, .acct-usage-donut > span), .acct-key-row:not(.is-open) .acct-rings:not(.is-grouped) > [data-w="cap"] ~ [data-w="cap"], .acct-pool-row:not(.is-open) :is(.pool-rest, .pool-mark > i) { display: none; }   /* (of several models' limits the ring of the one that is used up first) */
+  .acct-key-row.acct-key-row:not(.is-open) > .acct-convs, .acct-key-row:not(.is-open, .is-plain) > .acct-paid, .acct-key-row:not(.is-open) > .acct-paid > span + span, .acct-key-row:not(.is-open) :is(.acct-donut-fig, .acct-usage-donut > span), .acct-key-row:not(.is-open) .acct-rings:not(.is-grouped) > [data-w="cap"] ~ [data-w="cap"], .acct-key-row:not(.is-open) :is(.acct-in, .acct-taker, .acct-flag[data-f="reset"]), .acct-over-figs:not(.is-paid) { display: none; }   /* (of several models' limits the ring of the one that is used up first) */
   .acct-key-row:not(.is-open) > .acct-key-main { display: contents; }
   .acct-key-row:not(.is-open) > .acct-key-main > * { flex: none; }
   /* the name, cut where it has to be: it keeps its last word where that is short, for a series is told apart by it */
@@ -4968,7 +4956,7 @@ button.pool-mark:hover > i { transform: scale(1.2); }
   .acct-key-row:not(.is-open) > .acct-key-main > .acct-key-name:has(> span) { flex-basis: 78px; display: flex; } .acct-key-row:is(.is-plain, .acct-pool-row):not(.is-open) > .acct-key-main > .acct-key-name { flex-basis: 140px; } .acct-key-row:not(.is-open) .acct-key-name > span { min-width: 10px; overflow: hidden; text-overflow: ellipsis; white-space: pre; } .acct-key-row:not(.is-open) .acct-key-name > b { flex: none; }
   .acct-key-row:not(.is-open) > .acct-key-main > .acct-more { flex: 1 1 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: 5px; min-width: 0; height: 18px; overflow: hidden; } .acct-key-row:not(.is-open) .acct-more > * { flex: none; margin: 0; }
   /* (what gives way first: a piece that finds no room beside the one before it goes under the line's edge. The first piece of each is an empty one, so that the last can go too) */
-  :is(.acct-key-row:not(.is-open) :is(.acct-more, .acct-paid), .acct-key-row:not(.is-open) > .acct-flags, .acct-pool-row:not(.is-open) .acct-pool-marks)::before { content: ''; width: 0; height: 18px; }
+  :is(.acct-key-row:not(.is-open) :is(.acct-more, .acct-paid), .acct-key-row:not(.is-open) > .acct-flags, .acct-pool-row:not(.is-open) .acct-pool-uses)::before { content: ''; width: 0; height: 18px; }
   /* its signs: their icons always; their words and figures, then the time, by room */
   .acct-key-row:not(.is-open) > .acct-flags:has(> *) { flex: 0 99999 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; min-width: min(var(--signs, 0px) + var(--sp), 56px + .5 * (100cqi - 141px)); height: 24px; padding-left: var(--sp); box-sizing: border-box; } .acct-key-row:not(.is-open) > .acct-flags::before { height: 24px; }
   .acct-key-row:not(.is-open) .acct-signs { display: flex; justify-content: safe flex-end; min-width: 0; max-width: 100%; }
@@ -4980,9 +4968,9 @@ button.pool-mark:hover > i { transform: scale(1.2); }
   .acct-key-row:not(.is-open) .acct-rings { display: flex; gap: var(--pitch); } .prog-card:has([data-w="cap"]) .acct-key-row:not(.is-open) .acct-rings:not(.is-grouped, :has(> [data-w="cap"])) { padding-right: calc(var(--dot) + var(--pitch)); }
   .acct-key-row:not(.is-open) .acct-donut-gap { display: none; }
   /* …AND WHICH IS WHICH, once over them. So that each stands under its word in every line, the star of the account that new conversations start on stands before the rings, not behind them */
-  .acct-cols:has(~ .acct-key-row:not(.is-open) .acct-rings:not(.is-grouped)) { display: flex; justify-content: flex-end; gap: var(--pitch); height: 10px; margin-right: calc(var(--act) + var(--sp)); font-size: 9px; line-height: 10px; color: var(--text-secondary); }
-  .acct-cols > i { display: flex; justify-content: center; width: var(--dot); font-style: normal; white-space: nowrap; } .acct-cols > [data-c="cap"] { justify-content: flex-start; }
-  .acct-cols:not(:has(~ .acct-key-row [data-w="5h"]:not(.acct-donut-gap))) > [data-c="5h"], .acct-cols:not(:has(~ .acct-key-row [data-w="cap"])) > [data-c="cap"] { display: none; }
+  .acct-over:has(~ .acct-key-row:not(.is-open) .acct-rings:not(.is-grouped)) > .acct-cols { display: flex; gap: var(--pitch); margin: 0 calc(var(--act) + var(--sp)) 0 auto; font-size: 9px; }
+  .acct-cols > i { font-style: normal; white-space: nowrap; } .acct-cols > i:first-child { margin-right: 2px; } .acct-cols > [data-c] { display: flex; justify-content: center; width: var(--dot); } .acct-cols > [data-c="cap"] { justify-content: flex-start; }
+  .acct-over:not(:has(~ .acct-key-row [data-w="5h"]:not(.acct-donut-gap))) [data-c="5h"], .acct-over:not(:has(~ .acct-key-row [data-w="cap"])) [data-c="cap"] { display: none; }
   .acct-key-row:not(.is-open, .acct-pool-row):has(.acct-def.on) > .acct-key-actions { display: contents; } .acct-key-row:not(.is-open, .acct-pool-row):has(.acct-def.on) > :is(.acct-flags, .acct-usage-cell, .acct-paid), .acct-key-row:not(.is-open, .acct-pool-row):has(.acct-def.on) .acct-menu { order: 1; } .acct-key-row:not(.is-open, .acct-pool-row):has(.acct-def.on) .acct-menu { margin-left: var(--sp); }
   /* limits of two kinds of models: a line for each kind, by its name, under the account's own */
   .acct-key-row:not(.is-open):has(.is-grouped) { flex-wrap: wrap; padding-bottom: 5px; } .acct-key-row:not(.is-open):has(.is-grouped) > .acct-key-main > .acct-key-name { flex-basis: 20px; } .acct-key-row.acct-key-row:not(.is-open):has(.is-grouped) > .acct-usage-cell { order: 2; flex: 0 0 100%; margin: 0; box-sizing: border-box; padding: 0 calc(var(--act) + var(--sp)) 0 calc(14px + var(--sp)); }
@@ -4992,10 +4980,11 @@ button.pool-mark:hover > i { transform: scale(1.2); }
   .acct-key-row:not(.is-open) .acct-donut-col { grid-template-columns: var(--dot); min-width: var(--dot); }
   .prog-card .acct-key-row:not(.is-open) .acct-usage-donut { width: var(--dot); height: var(--dot); } .acct-key-row:not(.is-open) .acct-usage-donut::after { inset: 3px; }
   .acct-key-row:not(.is-open) .acct-donut-unconfirmed { outline-width: 1px; outline-offset: -1px; background: none !important; }
-  .acct-key-row:not(.is-open) .acct-taker { width: 20px; } .acct-key-row:not(.is-open) .acct-taker .backend-icon { width: 13px; height: 13px; }
   /* a pool: the account that it uses, in words, cut where they have little room and gone where they have none (its own name comes first) · a key: what it was billed in the seven days */
-  .acct-pool-row:not(.is-open) > .acct-usage-cell { flex: 0 99999 auto; min-width: 0; } .acct-pool-row:not(.is-open) .acct-pool-marks { flex-wrap: wrap; justify-content: flex-end; height: 18px; overflow: hidden; }
-  .acct-pool-row:not(.is-open) .pool-mark.is-now { flex: 1 1 84px; justify-content: flex-end; min-width: 0; max-width: max-content; height: 18px; padding: 0 1px; }
+  .acct-key-row:is(.acct-pool-row, :has(.acct-unread)):not(.is-open) > .acct-usage-cell { margin: 0 0 0 var(--sp); } .acct-key-row:is(.acct-pool-row, :has(.acct-unread)):not(.is-open, .is-noted) > .acct-usage-cell { align-self: center; }
+  .acct-key-row > .acct-kind { width: 14px; } .acct-key-actions > .acct-def { margin-left: 0; } .acct-pool-row .acct-key-name { padding-inline: 4px; } .acct-pool-row > .acct-key-main > .acct-pool-can { margin-left: 5px; } .acct-over-figs.is-paid { padding-right: calc(var(--act) + var(--sp)); } .acct-pool-row.is-noted:not(.is-open) > .acct-key-main > .acct-key-name.acct-key-name { margin-top: calc(var(--line) / 2 - 10px); line-height: 18px; }
+  .acct-pool-row:not(.is-open) > .acct-usage-cell { flex: 0 99999 auto; min-width: 0; } .acct-pool-row:not(.is-open) .acct-pool-uses { flex-wrap: wrap; justify-content: flex-end; height: 18px; overflow: hidden; }
+  .acct-pool-row:not(.is-open) .pool-now { flex: 1 1 84px; max-width: max-content; height: 18px; padding: 0 1px; line-height: 18px; }
   .acct-key-row.is-plain:not(.is-open) > .acct-paid { flex: 0 99999 auto; display: flex; flex-wrap: wrap; justify-content: flex-end; min-width: 0; min-height: 0; height: 18px; padding: 0; overflow: hidden; } .acct-key-row.is-plain:not(.is-open) > .acct-paid:empty { display: none; } .acct-key-row:not(.is-open) > .acct-paid > span { flex: 1 1 34px; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; column-gap: 3px; max-width: max-content; height: 18px; overflow: hidden; line-height: 18px; } .acct-key-row:not(.is-open) > .acct-paid b { line-height: 18px; }
   /* THE PERSON'S NOTE, under the name, WHOLE: what folds is what the program says. It lies in the same row of things and takes none of their width (its own is taken back by its margin), so the line grows by as many lines as it has; and what stands beside the name is centred in the
      first of them (--line) */
@@ -5003,7 +4992,7 @@ button.pool-mark:hover > i { transform: scale(1.2); }
   .acct-key-row:not(.is-open) > .acct-key-main > :is(.acct-note, .acct-note-field) { order: -1; align-self: flex-start; width: calc(100% - 14px - var(--sp)); max-width: none; margin: calc(var(--line) - 3px) -100% 0 calc(14px + var(--sp)); } .acct-key-row:not(.is-open) > .acct-key-main > .acct-note-field { z-index: 1; width: calc(100% - 12px - var(--sp)); margin-left: calc(10px + var(--sp)); }
   .acct-key-row:not(.is-open) > .acct-key-main > .acct-note { pointer-events: none; } .acct-key-row:not(.is-open) > .acct-key-main > .acct-note > span { width: fit-content; pointer-events: auto; }   /* (beside its words the line is the line's) */
   .acct-key-row:not(.is-open) > .acct-key-main > .acct-note-keep { right: 2px; bottom: var(--note-b); }
-  .acct-key-row.is-noted:not(.is-open) > *, .acct-key-row.is-noted:not(.is-open) > .acct-key-main > * { align-self: flex-start; } .acct-key-row.is-noted:not(.is-open) > .acct-type-icon { height: var(--line); align-items: center; }
+  .acct-key-row.is-noted:not(.is-open) > *, .acct-key-row.is-noted:not(.is-open) > .acct-key-main > * { align-self: flex-start; } .acct-key-row.is-noted:not(.is-open) > .acct-kind { height: var(--line); align-items: center; }
   .acct-key-row.is-noted:not(.is-open) > .acct-key-main > :is(.acct-key-name, .acct-pool-can) { line-height: var(--line); } .acct-key-row.is-noted:not(.is-open) > .acct-key-main > .mach-dot { margin-top: calc(var(--line) / 2 - 3px); }
   .acct-key-row.is-noted:not(.is-open) > .acct-usage-cell { margin-top: calc((var(--line) - var(--dot)) / 2); } .acct-pool-row.is-noted:not(.is-open) > .acct-usage-cell { margin-top: calc(var(--line) / 2 - 9px); }
   .acct-key-row.is-noted.is-noted:not(.is-open) > :is(.acct-flags, .acct-key-actions) { margin-top: calc(var(--line) / 2 - 12px); } .acct-key-row.is-noted:not(.is-open, .acct-pool-row):has(.acct-def.on) > .acct-key-actions > * { align-self: flex-start; margin-top: calc(var(--line) / 2 - 12px); } .acct-key-row.is-noted:not(.is-open) > .acct-paid, .acct-key-row.is-noted:not(.is-open) > .acct-key-main > .acct-more { margin-top: calc(var(--line) / 2 - 9px); }
@@ -5014,20 +5003,20 @@ button.pool-mark:hover > i { transform: scale(1.2); }
 }
 /* NARROWER THAN THE PANEL OPENS: the counts of the conversations and the pools behind a name found room in one line of four here, and a line without them was read as one that has none: none of them stands on a folded line (on the open one, and in the «…», all do). A third sign has no
    room either */
-/* (the stored reset has no room beside the other signs of a folded line: it is on the open one, and in the «…») */
-@container prog (max-width: 239.98px) { .acct-key-row:not(.is-open) .acct-flag[data-f="reset"] { display: none; }
+@container prog (max-width: 239.98px) {
   /* (of two signs the one that has an icon as well stands by it) */
   .acct-key-row:not(.is-open) > .acct-flags:has(.acct-flag:not([data-f="reset"]) ~ .acct-flag:not([data-f="reset"])) { --signs: var(--signs-low) !important; } .acct-key-row:not(.is-open) > .acct-flags:has(.acct-flag:not([data-f="reset"]) ~ .acct-flag:not([data-f="reset"])) .has-small > svg { display: block; } .acct-key-row:not(.is-open) > .acct-flags:has(.acct-flag:not([data-f="reset"]) ~ .acct-flag:not([data-f="reset"])) .has-small > b { display: none; } }
 @container prog (max-width: 199.98px) { .acct-key-row:not(.is-open) .acct-more > :not(.acct-note-door), .acct-key-row:not(.is-open) .acct-flag ~ .acct-flag ~ .acct-flag { display: none; }
-  .acct-key-row:not(.is-open) .acct-taker { width: 16px; } .acct-key-row.is-plain:not(.is-open):has(> :is(.acct-asks, .acct-answered)) > .acct-flags { margin-right: 0; } }
+  .acct-key-row.is-plain:not(.is-open):has(> :is(.acct-asks, .acct-answered)) > .acct-flags { margin-right: 0; } }
 /* (at the narrowest the count has no room in the second line of a head that asks for figures, and no hole is left where it stood) */
 @container prog (max-width: 177.98px) { .prog-head { column-gap: 3px; } .prog-head:has(.agents-refresh-all) .prog-can { display: none; }
   /* (nor have the words of a sign-in that ends: its door stands for them, as it does beside «Sign in») */
-  .acct-key-row:not(.is-open) .acct-flag.has-small > svg { display: block; } .acct-key-row:not(.is-open) .acct-flag.has-small > b { display: none; } .acct-key-row:not(.is-open) > .acct-flags { --signs: var(--signs-low) !important; } }
+  .acct-key-row:not(.is-open) .acct-flag.has-small > svg { display: block; } .acct-key-row:not(.is-open) .acct-flag.has-small > b { display: none; } .acct-key-row:not(.is-open) > .acct-flags { --signs: var(--signs-low) !important; } .acct-key-row:not(.is-open) .acct-flag[data-f="coin"] > b { font-size: 10px; letter-spacing: -.3px; } .acct-key-row:not(.is-open) > .acct-flags.acct-flags:has([data-f="coin"]) { min-width: 53px; }
+  .prog-acts .prog-install:not(.is-word) > span, .agents-refresh-all > .acct-icon-say { display: none; } .agents-refresh-all.agents-refresh-all > svg { display: block; } }
 /* THE PANEL AT ITS NARROWEST (under some 217 px): the same things. «Ask for the figures» stands in the second line of its head, in the place of today's sum; of an open line each ring stands over its figure, still three abreast */
 @container prog (max-width: 157.98px) {
   .prog-many { gap: 2px; } .prog-many:has(> em ~ em) > svg { display: none; } .prog-head .acct-icon.prog-ver { gap: 1px; padding: 0 1px; margin-left: -1px; }
-  .prog-id > .agents-refresh-all { grid-area: 2 / 4; justify-self: start; width: 18px; }
+  .prog-acts .acct-add > .acct-icon-say { display: none; }
   .prog-acts :is(.acct-icon, .prog-install):not(.is-word) { width: 18px; }
   .is-open .acct-donut-col { grid-template-columns: auto; justify-items: center; justify-content: center; row-gap: 1px; } .is-open .acct-donut-fig { justify-items: center; }
 }
@@ -5040,12 +5029,10 @@ button.pool-mark:hover > i { transform: scale(1.2); }
   .prog-acts { margin: -8px -8px -8px 0; }
   .acct-flag { min-width: 30px; font-size: 14px; } :is(.prog-card, .prog-pop) .acct-icon.who-set { width: 28px; }
   .acct-flags { overflow: visible; flex-wrap: nowrap; }
-  .pool-rest > .pool-mark, .acct-pool-marks.is-many > .pool-rest > .pool-mark { width: 26px; } .pool-mark { height: 40px; }
-  .pool-mark > i { width: 15px; height: 15px; } .pool-mark.is-now { padding-left: 5px; font-size: 12px; }
-  .acct-key-row.acct-pool-row > .acct-usage-cell { margin-left: -8px; } .acct-key-row.acct-pool-row:not(.is-open) > .acct-key-main > .acct-more { min-width: 8px; }   /* (that far the finger's ring reaches to the left: behind a long name it lay on the pool's «4/4») */
+  .pool-now { font-size: 12px; } .acct-icon-say { font-size: 12px; } .prog-card .acct-icon.acct-def { font-size: 12px; }
   .acct-in { gap: 8px; }
   .acct-note > span { position: relative; } .acct-note > span::before { content: ''; position: absolute; inset: -2px -8px -7px -20px; } .acct-note-keep { width: 34px; height: 22px; font-size: 16px; } .acct-note-keep::before { content: ''; position: absolute; inset: -10px -6px; } .prog-card .acct-note-field.acct-note-field { padding-right: 36px; } .prog-card .acct-note-field.acct-note-field { font-size: 16px; line-height: 20px; }   /* (16 px: iOS never zooms the field) */
-  :is(.acct-key-name, .acct-type-icon, .acct-more):active { opacity: .8; }   /* (a finger's press goes to the nearest thing that answers one: without this a press on a name wrote the note under it) */
+  :is(.acct-key-name, .acct-kind, .acct-more):active { opacity: .8; }   /* (a finger's press goes to the nearest thing that answers one: without this a press on a name wrote the note under it) */
   @container prog (max-width: 789.98px) { .acct-key-row > .acct-key-actions { margin-block: -14px; } }
   @container prog (max-width: 319.98px) { .acct-key-row:not(.is-open) > .acct-key-actions { margin-block: -10px; } .acct-key-row.is-noted.is-noted:not(.is-open) > .acct-key-actions { margin-top: calc(var(--line) / 2 - 22px); } }
   .prog-marks { margin-right: 0; } .agents-tools .prog-go { width: 34px; } .prog-go > .prog-mark { width: 16px; height: 16px; }
@@ -5059,7 +5046,6 @@ button.pool-mark:hover > i { transform: scale(1.2); }
   .mach-pop .mach-pick { height: 44px; font-size: 14px; }
   :is(.prog-many, .prog-chip, .acct-flag, .prog-ver) { position: relative; }
   :is(.prog-many, .prog-chip, .acct-flag, .acct-icon.prog-ver)::before { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 40px); height: 44px; transform: translate(-50%, -50%); }
-  .acct-in-pool::before { inset: -16px -4px; }
   .acct-asks, .acct-answered { font-size: 12px; line-height: 18px; } .acct-asks .btn-create { min-height: 40px; padding: 0 12px; font-size: 13px; } .acct-answered > button { position: relative; } .acct-answered > button::before { content: ''; position: absolute; inset: -13px -10px; }
   /* (a folded line is as high as a finger, all of it one press) */
   .prog-card .prog-head > .prog-id > .prog-fold { width: 18px; height: 22px; font-size: 13px; } .prog-fold::before { content: ''; position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; transform: translate(-50%, -50%); }
@@ -5096,7 +5082,7 @@ button.pool-mark:hover > i { transform: scale(1.2); }
 .rail-panel .mach-line { padding: 4px 0 6px; gap: 0; }
 .rail-panel .mach-pick { height: 24px; padding: 0 4px; gap: 4px; font-size: 11px; }
 .rail-panel .mach-pick.is-on { font-weight: 500; }
-.rail-panel .mach-line .acct-icon { width: 22px; margin-inline: -2px -2px; font-size: 12px; }
+.rail-panel .mach-line .acct-icon:not(:has(> .acct-icon-say)) { width: 22px; margin-inline: -2px -2px; font-size: 12px; }
 .agents-machine-sec > .ob-backend.usage-warn { display: flex; align-items: center; gap: 4px; font-size: 11px; }
 
 /* THE STRIP OVER THE CARDS (src/lib/account-money-view.js): how many subscriptions can be used now, a press that goes to those that cannot; at the right the door to the Usage window */
@@ -5106,7 +5092,7 @@ button.pool-mark:hover > i { transform: scale(1.2); }
 .fig > b { font-size: 15px; font-weight: 600; color: var(--text); }
 button.fig, .figs-door { position: relative; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; cursor: pointer; }
 button.fig::before, .figs-door::before { content: ''; position: absolute; inset: -8px -6px; }   /* (more to hit than is drawn) */
-button.fig { text-decoration: underline dotted; text-decoration-color: var(--text-dim); text-underline-offset: 3px; }   /* (a press, and seen to be one without a pointer over it) */
+button.fig { text-underline-offset: 3px; }   /* (that a press goes from one to the next of those that want something: its tooltip) */
 button.fig:hover { text-decoration: underline; text-decoration-color: var(--accent); }
 .figs-door { flex: none; display: inline-flex; align-items: center; gap: 2px; margin-left: auto; color: var(--text-secondary); }
 .figs-door:hover { color: var(--accent); }
