@@ -4,7 +4,6 @@
 // And how a grant names a group it can no longer be given to: an archived or a deleted one (goneGroupWords, at the end).
 import { t } from './i18n.js';
 import { GROUP_KINDS } from '../may-use-model.js';
-import { isTeam } from './team-model.js';
 
 /** the kinds under the names their own windows carry */
 const KIND_WORD = { channels: () => t('Channels'), storage: () => t('Storage'), browser: () => t('Browser'), vault: () => t('Vault'), keys: () => t('Automation keys'), connections: () => t('Connections'), exits: () => t('Machines'), windows: () => t('Shared windows') };
@@ -23,9 +22,9 @@ export function deleteLines(title, rights, { team = false } = {}) {
 }
 
 /** THE ONE QUESTION before a delete, and then the delete: `rightsOf(id, signal)` asks the hub at the press and is waited for `boundMs` at
- *  most (a hub that does not answer is said without a count); `sure(lines)` → true for yes; `remove(id)`. One question at a time: a press
+ *  most (a hub that does not answer is said without a count); `sure(lines)` → true for yes; `remove(id)` · `isTeam(task)`: what stays of a team is said of one. One question at a time: a press
  *  while it is open does nothing, a press after its answer asks anew, whatever the delete itself is still waiting for. */
-export function deleteAsker({ rightsOf, sure, remove, boundMs = 2000 }) {
+export function deleteAsker({ rightsOf, sure, remove, isTeam = () => false, boundMs = 2000 }) {
   let open = false;
   return async (task) => {
     if (!task || open) return;

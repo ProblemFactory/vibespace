@@ -548,6 +548,14 @@
   "stops": "the agent's «done»: it says not on disk"
  },
  {
+  "key": "task-groups · src/task-groups.js · TaskGroupManager.unnameGone · _save()",
+  "verdict": "waits",
+  "why": "the press in the Usage window answers once the name is gone from the disk, or says that it is not yet",
+  "at": "src/server/task-groups-wiring.js:onDisk(res, { success: true }); }\n    catch (e) { res.status(e && e.code === 'TASK_GROUPS_UNREAD' ? 503 : 400)",
+  "branch": "src/task-groups.js:  if (saved) return { status: 200, body };",
+  "stops": "the plain answer: it says that this is not on disk yet"
+ },
+ {
   "key": "task-groups · src/task-groups.js · TaskGroupManager.update · _save()",
   "verdict": "waits",
   "why": "every writing backlog verb, a claim, the group-admin update and unbind answer once on disk",

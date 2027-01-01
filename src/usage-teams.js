@@ -13,7 +13,7 @@ const rowOf = (id) => ROW + id;
 function shared(l) {
   const rank = (s) => (!s.guess ? 0 : Number.isFinite(s.till) ? 1 : 2), out = [];
   for (const s of [...l].sort((a, b) => rank(a) - rank(b) || b.from - a.from)) {
-    let free = [[s.from, s.till]]; for (const x of out) free = free.flatMap(([a, b]) => (x.till < a || x.from > b ? [[a, b]] : [[a, x.from - 1], [x.till + 1, b]].filter(([p, q]) => p <= q)));
+    let free = [[s.from, s.till]]; for (const x of out) free = free.flatMap(([a, b]) => (x.till < a || x.from > b ? [[a, b]] : [[a, x.from - 1], ...(Number.isFinite(x.till) ? [[x.till + 1, b]] : [])].filter(([p, q]) => p <= q)));
     for (const [from, till] of free) out.push({ ...s, from, till });
   }
   return out.sort((a, b) => a.from - b.from);

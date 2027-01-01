@@ -4091,7 +4091,7 @@ class TaskGroupManager {
     // the census cure (finding 3): a conversation bound AGAIN after its archive stays — an unbind still owed for it is not retried
     // (it re-enters the baseline: the person's later act wins)
     this._archRebound([key]);
-    const said = TR.isTeam(t) && says ? TR.withMember(t.led, key, says, Date.now(), { came: !!back }) : t.led, led = TR.isTeam(t) && back ? this._comeIn(t, said, [key]) : said;   // (whoever put it there, its row says since when it is in the team: what it did before is not the team's)
+    const come = TR.isTeam(t) && back ? this._comeIn(t, t.led, [key]) : t.led, led = TR.isTeam(t) && says ? TR.withMember(come, key, says, Date.now()) : come;   // (whoever put it there, its row says since when it is in the team: what it did before is not the team's)
     if (back || led !== t.led) {
       if (back) { t.sessions = [...t.sessions.filter((k) => !sameConversation(k, key)), key]; this._setLeft(t, back); }   // an older spelling of the same conversation gives way to its name
       if (led !== t.led) t.led = led;
@@ -4326,10 +4326,10 @@ class TaskGroupManager {
     const lost = (r.dropped || []).filter((m) => m.by !== 'archive').length;
     if (lost) console.warn(`[tasks] ${t.id}: ${lost} of the conversations taken out of it longest ago are not kept in mind any more (at most ${LEFT_MAX})`);
   }
-  /** WHO COMES ONTO THE LIST OF A TEAM NOW (`keys`), said in their rows BEFORE the marks of who left are lifted: one that was of it before and left is in it anew from now on, and was until then (team-record cameBack) → the record */
+  /** WHO COMES ONTO THE LIST OF A TEAM NOW (`keys`), said in their rows BEFORE the marks of who left are lifted: one that was of it before and left is in it anew from now on, and was until then (team-record cameBack), also where it had no row: since when it was there nobody knows then → the record */
   _comeIn(t, led, keys) {
     const marks = leftMarks(t.left), at = Date.now();
-    for (const k of keys) { const m = marks.find((x) => leftNamesOf(x).some((y) => sameConversation(y, k))), next = TR.withMember(led, k, {}, at, { came: true }), row = (next.members || []).find((r) => r && r.key && sameConversation(r.key, k)), till = m ? Number(m.at) || 0 : Number(row && row.outAt) || 0; led = m || till ? TR.cameBack(next, k, { till, at }) : next; }
+    for (const k of keys) { const m = marks.find((x) => leftNamesOf(x).some((y) => sameConversation(y, k))), row = ((led && led.members) || []).find((r) => r && r.key && sameConversation(r.key, k)), till = m ? Number(m.at) || 0 : Number(row && row.outAt) || 0; led = m || till ? TR.cameBack(led, k, { till, at }) : TR.withMember(led, k, {}, at, { came: true }); }
     return led;
   }
   /** the members written whole (`next`), judged against who was taken out → what _setLeft takes, or a throw by name */

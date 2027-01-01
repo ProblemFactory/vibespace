@@ -175,7 +175,7 @@ export function openUsageWindow(app, opts = {}) {
     const r = await fetchJson(`/api/tasks/gone/${encodeURIComponent(String(key).replace(/^team:/, ''))}/name`, { method: 'DELETE' }); if (!alive()) return;
     if (!r || !r.success) { showToast(t('The name was not taken away: {why}', { why: (r && r.error) || t('no answer') }), { type: 'error' }); return; }
     load();
-  };
+  }; state.unname = unname;
   const currentPanels = () => {
     const saved = app.settings.get('usage.dashboard');
     return Array.isArray(saved) && saved.length ? saved : PRESETS().overview.panels;
@@ -452,7 +452,7 @@ export function openUsageWindow(app, opts = {}) {
         renderGroup(t('By mode'), d.groups.mode, state, { small: true }),
         renderHours(d, state.metric),
         renderWeekdays(d, state.metric),
-        renderSessions(d, state, { limit: 12, pivotHere, unname }),
+        renderSessions(d, state, { limit: 12, pivotHere }),
       ].filter(Boolean)));
     } else {
       // Configurable dashboard (2.96.0): panels persist in settings and sync
@@ -1072,7 +1072,7 @@ function renderSessions(d, state, opts = {}) {
     // A TEAM IS ONE ROW; a press shows its members below it, a second one hides them
     const its = kin[r.key] || {}, tr = rowOf(r, piv[r.key] || {}, (td) => teamCell(td, r));
     const lines = () => teamLines(r, val).map((l) => { const el = l.member ? rowOf(l.member, its[l.member.key] || {}, label(l.member, memberName(l.member, t), { lead: l.member.lead, note: memberNote(l, t) })) : rowOf(l.figures, added(l.members.map((m) => its[m.key] || {})), (td) => { td.innerHTML = `<span class="usage-bar-label usage-kin-gone">${escHtml(goneName(l, t))}</span>`; }); el.className = 'usage-kin'; el.style.setProperty('--deep', String(l.depth || 0)); return el; });
-    tbl.appendChild(tr); teamPress(tr, r, { open: state.open, lines, unname: opts.unname });
+    tbl.appendChild(tr); teamPress(tr, r, { open: state.open, lines, unname: state.unname });
   }
   sec.appendChild(tbl);
   return sec;

@@ -489,7 +489,7 @@ export function installSidebarTasks(SidebarClass) {
   proto._askTaskDelete = function(task) {
     if (!this._deleteAsker) this._deleteAsker = deleteAsker({
       rightsOf: (id, signal) => fetchJson(`/api/tasks/${encodeURIComponent(id)}/rights`, { signal }),
-      sure: (message) => showConfirmDialog({ title: tr('Delete Task Group'), message, confirmText: tr('Delete'), danger: true }), remove: (id) => this._taskDelete(id) });
+      sure: (message) => showConfirmDialog({ title: tr('Delete Task Group'), message, confirmText: tr('Delete'), danger: true }), remove: (id) => this._taskDelete(id), isTeam });
     return this._deleteAsker(task);
   };
   proto._taskDelete = async function(id) {
