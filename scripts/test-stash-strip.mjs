@@ -2097,7 +2097,7 @@ console.log('⑥ wiring pins');
     return { per, entrySays, says, vias, ok: Object.entries(per).every(([k, x]) => x && x.say + x.via === (TWO.has(k) ? 2 : 1)) && entrySays === 1 && says === 1 + direct && vias === through };
   };
   const live = sitesOf(jb);
-  ok((cd.match(/stashChanged\(cid\)/g) || []).length >= 3 && gateOf(/stashEntries,/.test(cd)) && gateOf(live.ok) && Object.keys(SAYS).length === 11 && verdictOf(/peekNotifs\(cid\)/.test(jb)),
+  ok((cd.match(/stashChanged\(cid\)/g) || []).length >= 3 && gateOf(/stashEntries,/.test(cd)) && gateOf(live.ok) && Object.keys(SAYS).length === 12 && verdictOf(/peekNotifs\(cid\)/.test(jb)),
     'the ladder\'s stash and the jobs stash each say every write, every drain and every restore — the jobs stash by site: the write, the drain, the restore, the drop at the drain, the mark of a frame never answered for (r16128), the move to another id (both queues) and what goes on waiting under that id through its ONE entry point (r972), as does what goes with a deleted conversation, the merge at the lift, the records\' read again, the archive\'s first answer (row B-1ec1 slice C) and the boot\'s announce of the conversations owed a wake (their strips show what the boot read) directly — once each, twelve in all', live);
   {
     // CONTROLS (line 148's side cure; r2071): the by-site count refuses a say the table does not name — directly or through the entry
