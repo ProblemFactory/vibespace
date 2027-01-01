@@ -94,12 +94,19 @@ function clauseOf(name, v) {
   if (typeof v.gone === 'string' && v.gone) return { ...(CLAUSE_DEFAULTS.find((d) => d.gone === v.gone) || CLAUSE_DEFAULTS[0]), at: v.at, gone: v.gone };
   return name === 'next' ? { ...CLAUSE_DEFAULTS[0], at: v.at } : null;
 }
+/** THE NAMES OF A PERMISSION MODE THAT WERE SAID BEFORE → the one said now. An item keeps its words as keys and is worded as it is drawn, so one that was filed before an update has the name of then (src/server/conversation-ops.js modeLabelOf), which no dictionary has any more. Read for the param `mode` alone */
+const MODE_SAID_BEFORE = new Map([
+  ["The CLI's own setting", "The program's own setting"], ['Plan only — proposes before it edits; a command can still change files', 'Plan only (a command can still change files)'],   // until 2027-01
+  ['Plan', 'Plan only (a command can still change files)'], ['Accept Edits', 'Ask before a command, not before an edit'], ['Edit files freely, ask before commands', 'Edit files without asking; a command only with your yes'], ['Auto — a safety check decides', 'Never ask, stop what is risky'],   // until 2026-12
+  ['Bypass', 'Allow everything, never ask'], ['Never ask (full access)', 'Allow everything, never ask'], ['Yolo', 'Allow everything, never ask'], ['Safe Yolo', 'Ask only after an error'], ['Read Only', 'Read only — change nothing'], ['Build', 'Build — make changes'],
+]);
 export function saidLine(l, t, { now = Date.now() } = {}) {
   const at = (ms) => stampAt(ms, { now, words: true });   // a For-you clause is a sentence: «已于 10月24日 05:00 过期» (the .403 prep mirror's rule)
   const word = (name, v) => {
     if (!v || typeof v !== 'object') return v;
     const c = clauseOf(name, v);
     if (c) return t(c.at > now || !(typeof c.gone === 'string' && c.gone) ? c.key : c.gone, { time: at(c.at) });
+    if (name === 'mode' && MODE_SAID_BEFORE.has(v.key)) return t(MODE_SAID_BEFORE.get(v.key));
     if (typeof v.key === 'string') return t(v.key, v.params || undefined);   // lane lark-refresh-stall: words carry their own params
     if (Number.isFinite(v.at)) return at(v.at);
     return v;
