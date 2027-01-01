@@ -139,7 +139,7 @@ function noticeExpiry(about, now = Date.now()) {
  * @param deps.log                console.log
  * @param deps.writer             the store writer (default: the hub's own)
  */
-function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, identityOf = null, listHeld = null, readCacheFor = null, readingItemOpen = null, credentialStateOf = null, poolWaitsNow = null, onHoldOf = null, holdStands = null, noMemberOf = null, payerUnknownOf = null, payerAnswers = null, onPicture = null, readPicture = null, runs = null, turnsNow = null, twinsOf = null, getUserTodos = () => null, log = () => { }, schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, unschedule = (t) => clearTimeout(t) , readLedgerSync = null, readLedgerAsync = null, lockSchedule = null, lockUnschedule = null, writer: givenWriter = null } = {}) {
+function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, identityOf = null, listHeld = null, readCacheFor = null, readingItemOpen = null, credentialStateOf = null, poolWaitsNow = null, teamLine = null, onHoldOf = null, holdStands = null, noMemberOf = null, payerUnknownOf = null, payerAnswers = null, onPicture = null, readPicture = null, runs = null, turnsNow = null, twinsOf = null, getUserTodos = () => null, log = () => { }, schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, unschedule = (t) => clearTimeout(t) , readLedgerSync = null, readLedgerAsync = null, lockSchedule = null, lockUnschedule = null, writer: givenWriter = null } = {}) {
   const writer = givenWriter || require('../store-writer.js').storeWriter();   // B-574d: the ledger's one writer (a suite hands one over a disk of its own)
   // B-ef83: the LOCK's own timers (its heartbeat and its retry), apart from the guard's — a suite that counts the guard's timers
   // never meets them
@@ -1296,6 +1296,9 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
    *  waits for, the hold's own name, which stays where the conversation's id changes */
   function onHoldFact(reason, session, cid, byHand = false) { if (!waitsAsked(reason) || pressed(reason, byHand) || !(session || cid)) return null; try { return (onHoldOf || require('./member-holds.js').heldNow)(session || null, cid || null) || null; } catch (e) { log(`[spend] whether a conversation is on hold could not be asked (${(e && (e.code || e.name)) || 'an error'}): taken as not held`); return null; } }
   const onHoldPlace = (h) => `hold:${h.id}`;
+  /** AS MANY OF ITS TEAM AT WORK AS WERE SET (src/server/team-at-once.js, the one keeper of that line; a suite hands its own) → { place, n, works, where, ahead } | null: asked as a hold is, of a turn nobody typed alone */
+  const atOnce = () => (teamLine ? teamLine() : require('./team-at-once.js').current());
+  function teamBusyFact(reason, session, cid, byHand = false) { const L = session || cid ? atOnce() : null; if (!L || !waitsAsked(reason) || pressed(reason, byHand)) return null; try { return L.heldNow(session || null, cid || null) || null; } catch (e) { log(`[spend] how many of a team are at work could not be asked (${(e && (e.code || e.name)) || 'an error'}): taken as room`); return null; } }
   /** r5584 P2: the fact is ASKED only where the verdict can read it — a declared turn nobody typed; never at a person's press (answered
    *  before it), never for a reason the verdict refuses unread */
   const waitsAsked = (reason) => !!(reason && Object.prototype.hasOwnProperty.call(A.SPEND_REASONS, reason) && A.SPEND_REASONS[reason].attended !== true);
@@ -1308,13 +1311,13 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     const waitsAs = inLine && reason === 'bulk-resume' ? 'auto-resume' : reason;   // what becomes of it when it is refused: the rest of «Resume all» is kept and asked again by the clock, as a timed continue is, never «do it again»
     const facts = (named = unsaid ? unsaid.again() : identityHint) => factsOf({ reason, session, identityHint: named, owed, byHand, place: whose, inLine, waitsAs });
     const { f, lacks } = (((inLine && typeof onPicture === 'function') || looksFor(reason, byHand)) && (lookAt(facts) || (unsaid && { f: null, lacks: unsaid.missing }))) || { f: facts(), lacks: null }, pu = lacks ? null : f.pu;
-    const onHold = onHoldFact(reason, session, cid, byHand);
+    const onHold = onHoldFact(reason, session, cid, byHand), teamBusy = onHold ? null : teamBusyFact(reason, session, cid, byHand);
     const identity = lacks && lacks.some((m) => m.what === 'link') ? null : f && f.identity;   // B-54e3 c3a: under a link that is not known the account named is a guess
     const key = identity && identity.key;
     const inPacket = packs && !!cid && !!key && (P.standsInLine(reason) || A.isUrgent(reason));   // row B-8c64: whoever asks keeps the words, and this kind waits for a full limit (an urgent one for a limit of 0 alone). Any other is refused by it as ever: a lift that no row stands for would be said at once, again and again
     const v = A.authorizeUnattendedSpend({
       ...(lacks ? { pictureOld: { lacks, waits: A.payerWaits(waitsAs, owed) } } : { payerUnknown: pu, overage: f.overage, credential: f.credential, spendControl: f.spendControl, noMember: f.noMember, poolWaits: f.poolWaits, pictureNext: f.next ? { waits: A.payerWaits(waitsAs, owed), unproven: f.next.unproven === true, cause: f.next.why || null } : null }),
-      reason, identity, state, limits: limits(), overagePolicy: overagePolicy(), onHold,
+      reason, identity, state, limits: limits(), overagePolicy: overagePolicy(), onHold, teamBusy,
       pending, ledger: ledgerFact(), inLine, now,
       packet: inPacket ? () => packetOf(String(cid), key, now, heldSince) : null,   // row B-8c64
       journalWord: journalWordOf,   // B-ae8c unit 2b (r12056): the detail's journal twin says the account by its row's word
@@ -1343,11 +1346,13 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     if (v.ok && key && takeHold) {
       if (cid && !v.urgent && (P.goesInPackets(reason) || !keptForCap(String(cid)))) leavesLine(String(cid));   // row B-8c64: its packet goes (a continue carries no words: what waits there keeps its place)
       const hold = letGo(identity, now, { c: P.printOf(convOf(session, cid)), loan: v.loan === true, free: v.urgent === true }); if (looksFor(reason, byHand) && goesInLine(reason)) saidYes({ key, hold, reason, names: namesOf(session, cid, sessionId) });
-      waitedOut(whose); hasAsked(whose);
+      waitedOut(whose); hasAsked(whose); if (session || cid) atOnce()?.went(session, cid, hold);
       return { ...v, hold };
     }
     if (v.ok) { if (inPacket) heardOf(String(cid), now); return v; }   // (asked whether it would go: its place stands till it does)
     if (A.isHoldWhy(v.why)) { hasAsked(whose); const place = onHoldPlace(onHold); Object.defineProperty(v, 'place', { value: place, configurable: true }); Object.defineProperty(v, 'places', { value: [place], configurable: true }); return sayRefusal({ reason, session, sessionId, sessionName, cid, identity, key, v, now, inbox: false }); }   // (its card is the hold's own: no notice beside it)
+    if (v.why === 'team-busy') { hasAsked(whose); for (const [k, x] of [['place', teamBusy.place], ['places', [teamBusy.place]]]) Object.defineProperty(v, k, { value: x, configurable: true }); return sayRefusal({ reason, session, sessionId, sessionName, cid, identity, key, v, now, inbox: false }); }   // (the team's own page says who waits)
+    if (session || cid) atOnce()?.leaves(session, cid, v.why);   // (something else holds it now: its room in its team may be the next one's)
     hasAsked(whose);
     if (A.isHeldWhy(v.why) && v.why !== 'payer-unknown' && !A.isPictureWhy(v.why)) wanted = true;   // held by the lock or the read: the write that lifts it books for it
     if (v.why === 'ledger-unwritten') heldUnwritten({ v, sessionName: nameSaid(session, sessionName), n: 1, now });   // B-574d: asked again by the next landing, never by a timer
@@ -1538,6 +1543,8 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     // …and one of them that is on hold in its team refuses a batch nobody pressed, as anything else does that holds one of its slots
     const heldIt = list.find((it) => onHoldFact(reason, it.session || null, it.cid || null)), held = heldIt && onHoldFact(reason, heldIt.session || null, heldIt.cid || null);
     if (held) { const v = A.authorizeUnattendedSpend({ reason, state, limits: limits(), onHold: held, now }); Object.defineProperty(v, 'places', { value: [onHoldPlace(held)], configurable: true }); return sayRefusal({ reason, sessionId: heldIt.sessionId, sessionName: heldIt.sessionName, v: { ...v, n: list.length, groups: [v] }, now, inbox: false }); }
+    const busyIt = list.map((it) => ({ it, b: teamBusyFact(reason, it.session || null, it.cid || null) })).find((x) => x.b);
+    if (busyIt) { const v = A.authorizeUnattendedSpend({ reason, state, limits: limits(), teamBusy: busyIt.b, now }); Object.defineProperty(v, 'places', { value: [busyIt.b.place], configurable: true }); return sayRefusal({ reason, sessionId: busyIt.it.sessionId, sessionName: busyIt.it.sessionName, v: { ...v, n: list.length, groups: [v] }, now, inbox: false }); }
     // B-87fd (3) (A) follow (主开发 r6464 2.): THE FACT FOR EVERY ITEM, before the named and unnamed split — an item that arrives with an
     // earlier identity (a bulk resume's re-ask falls back to its press-time identity) is never passed under a member its conversation has lost
     const resolved = list.map((it) => { const nm = noMemberFact(it.session || null), pu = nm ? null : payerUnknownFact(it.session || null, reason); return { ...it, nm, pu: pu && { ...pu, waits: A.payerWaits(reason, false, pu.cause) }, identity: nm || pu ? null : identityFor(it.session || null, it.identity || null) }; });   // B-b189: who pays cannot be told — the same rule
@@ -1646,7 +1653,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     const identity = chargedOn({ session, identityHint, hold, reservation });   // before anything drops the hold
     sweepHolds(now);
     if (letGoBefore({ hold, reservation }, (s) => { s.state = A.noteUnattendedSpend(s.state, { identity, at: now, limits: limits(), reason, rid: reservation, carried: !!carried, drain: !!drain, ended: !!ended, behind, press, print: P.printOf(convOf(session, null)), by }).state; })) return null;   // B-574d: another keeper counted it
-    yesOver(hold, false);
+    yesOver(hold, false); atOnce()?.noted(hold);
     const let1 = hold ? pending.find((h) => h.id === hold) : null, live = !!let1, whose = { print: (let1 && let1.c) || P.printOf(convOf(session, null)), loan: !!let1 && let1.loan === true, by };   // row B-8c64
     // convert, never double-count: the stamp below IS this hold's outcome
     if (hold) pending = A.releasePending(pending, hold);
@@ -1723,7 +1730,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
    *  @returns true when a live hold was actually given back */
   function release({ hold = null, reservation = null, now = Date.now() } = {}) {
     sweepHolds(now);
-    yesOver(hold, true);
+    yesOver(hold, true); atOnce()?.back(hold);
     // A RESERVATION RETURNED (lane queued-is-not-woke): the queued frame it was taken for was handed back before a turn
     // carried it — its stamp leaves the windows (an id this guard never stamped returns nothing: still money-safe)
     if (letGoBefore({ hold, reservation }, (s) => { if (reservation) s.state = A.returnReservation(s.state, { rid: reservation, now }).state; })) return false;   // B-574d: counted by the keeper that took the lock — nothing of it is given back here
@@ -1995,6 +2002,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
       if (why === 'payer-unknown') { if (!closing) payerWaitedFor(places); return; }   // no landing lifts this one
       if (A.isPictureWhy(why)) { if (!closing) pictureWaitedFor(places, inCall); return; }   // …nor these
       if (A.isCapWhy(why)) { capWaitedFor(why, places); return; }   // row B-8c64
+      if (why === 'team-busy') { if (!closing) { const L = atOnce(); if (L) L.waits(places); else noteGateFree([why], Date.now(), places); } return; }   // it stands in its team's line now, and is called there
       // no write of the ledger lifts a hold, and none may ask again for it: its keeper says its end. A mark that was set as it ended, or behind it, is told now
       if (A.isHoldWhy(why)) { if (!closing) { const over = [].concat(places || []).filter((p) => { try { return !(holdStands || require('./member-holds.js').stands)(String(p).replace(/^hold:/, '')); } catch { return false; } }); if (over.length) noteGateFree([why], Date.now(), over); } return; }
       if (closing || (why === 'settings-unread' && settingsHeld())) return;

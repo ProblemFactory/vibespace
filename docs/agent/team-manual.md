@@ -42,7 +42,7 @@ vibespace-team open "<name>" --for "<one line>" [--label "<label>" | none] [--sa
 vibespace-team set <member> [--for "…"] [--name "…"] [--model …] [--effort …] [--mode …]
 vibespace-team set <member> --model follow | --effort follow | --mode follow
 vibespace-team set <member> --context all | none | <row>[,<row>…]
-vibespace-team set --label <label> | --team [--mode …] [--models <model>,…] [--effort …] [--context …] [--below yes | no] [--why "…"]
+vibespace-team set --label <label> | --team [--mode …] [--models <model>,…] [--effort …] [--context …] [--many <n> | none] [--below yes | no] [--why "…"]
 vibespace-team stop <member> [--turn] [--force]
 vibespace-team hold <member> --why "<why>" [--until reset | <time> | resume]
 vibespace-team resume <member>
@@ -472,13 +472,14 @@ The whole team is the top layer, each label stands in the one above it, and a co
 | `--models a,b` | the models that may run there; the first is what a new one gets |
 | `--effort` | the highest effort; a new one begins at `high`, or lower where this says so |
 | `--context` | the most that is told automatically of the team's material: `all`, `none`, or rows |
+| `--many 3` | at most three of all in it are at work at the same time; `none`: no limit |
 | `--below no` | no label is made below it |
 
 - **What nobody set follows the layer above, and the smallest holds.** The user's own word at a label takes the place of all that
   comes from above it; the limits of the user for the team and the mode of its lead hold over all of it.
 - **Nobody gives more than they have** (`beyond`: the words say what there is, and from where). Whoever leads a label may make its mode,
-  models, effort and material smaller for all in it, and put them back up to what was given. Whether labels are made below it is
-  the word of whoever leads above that label.
+  models, effort and material smaller for all in it, and put them back up to what was given. Whether labels are made below it, and
+  how many are at work in it, is the word of whoever leads above that label.
 - **It is said from a place.** It stands when another one leads there, and goes when the label stands below that place no more.
 - **Whoever runs is put under it at once** where its program takes that, without a turn; else from its next start on. When you take a
   value back (`--effort follow`), or make it larger, each has again what it ran in before. So is what you picked for one member:
@@ -487,8 +488,17 @@ The whole team is the top layer, each label stands in the one above it, and a co
   stands whatever a label says (`set_by_person`).
 - It stops nothing that works.
 
+**How many are at work at once** (`--many`) counts whoever stands in that layer or below it and whose turn runs now, whoever leads there
+too. At that number a turn that the user did not type waits, and begins in its turn as one of them is done: the first come first. What the
+user types or presses begins at once. Nobody has to send anything again: what was written to one that waits is kept, and goes in with its
+turn. `show` says who waits, and how many before it. So:
+
+- Do not wait inside your own turn for somebody who may not begin until you are done: hand out the work, and end your turn. You hear of it.
+- One that waits for the user's yes or for an answer is not at work, and takes nobody's room.
+- `--many 0`: nobody there begins by itself until that is changed.
+
 `show` has what is set at each layer, and how far you may go yourself. Who set it, and by which right: `vibespace-why team:effort`
-(or `team:mode`, `team:models`, `team:told`, `team:below`).
+(or `team:mode`, `team:models`, `team:told`, `team:many`, `team:below`).
 
 Refusals: `beyond`, `nothing_set` (nothing of yours stands there), `set_already`, `none_below`.
 

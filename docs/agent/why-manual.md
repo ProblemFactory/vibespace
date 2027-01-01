@@ -9,7 +9,7 @@ vibespace-why mode                the permission mode you run in, and what was a
 vibespace-why group:<id>          how you come to be in that Task Group
 vibespace-why manage:<right>      a right inside your team, over its members: manage:open, manage:stop, …
 vibespace-why team:lead           who leads your team, and who said so. Also team:label
-vibespace-why team:effort         how far its label lets you go, and who set that. Also team:mode, team:models, team:model, team:told, team:below
+vibespace-why team:effort         how far its label lets you go, and who set that. Also team:mode, team:models, team:model, team:told, team:many, team:below
                                   (under which label you stand, and who leads that), team:limits, team:hold (are you on hold,
                                   by whom, for what), team:material (what you are told of the team's material)
   --of <member>                   of a member of your team whose rights you may see; the lead: of everybody

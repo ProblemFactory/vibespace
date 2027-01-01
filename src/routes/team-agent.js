@@ -16,7 +16,7 @@ const TAKES = Object.freeze({
   label: Object.freeze({ act: 'text', label: 'text', name: 'text', for: 'text', under: 'text', lead: 'text', into: 'text', why: 'text' }),
   move: Object.freeze({ members: 'names', to: 'text', why: 'text' }),
   open: Object.freeze({ name: 'text', for: 'text', label: 'text', cwd: 'text', agent: 'text', model: 'text', effort: 'text', mode: 'text', account: 'text' }),
-  set: Object.freeze({ label: 'text', team: 'yes', models: 'text', below: 'text', why: 'text', member: 'text', for: 'text', name: 'text', model: 'text', effort: 'text', mode: 'text', context: 'text' }),
+  set: Object.freeze({ label: 'text', team: 'yes', models: 'text', below: 'text', many: 'text', why: 'text', member: 'text', for: 'text', name: 'text', model: 'text', effort: 'text', mode: 'text', context: 'text' }),
   stop: Object.freeze({ member: 'text', turn: 'yes', force: 'yes' }),
   hold: Object.freeze({ member: 'text', until: 'text', why: 'text' }),
   resume: Object.freeze({ member: 'text' }),

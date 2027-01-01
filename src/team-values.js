@@ -9,11 +9,11 @@
 const TREE = require('./team-tree.js');
 const LAB = require('./team-labels.js');
 
-/** what a layer may set, and what may be picked for one conversation. `many` (how many work at the same time) and `money` come with the bounds (the page has them beside these) */
-const LAYER = Object.freeze(['mode', 'models', 'effort', 'told', 'below']), OWN = Object.freeze(['mode', 'model', 'effort']);
+/** what a layer may set, and what may be picked for one conversation. `many`: how many of all in it are at work at the same time (./team-at-once.js, the spend gate asks it). `money` comes with the day's share (the page has it beside these) */
+const LAYER = Object.freeze(['mode', 'models', 'effort', 'many', 'told', 'below']), OWN = Object.freeze(['mode', 'model', 'effort']);
 /** of a layer as a whole, shared out within it: the word of whoever leads above it */
-const WHOLE = Object.freeze(['below']);
-const LEAST = Object.freeze({ mode: 'plan', models: Object.freeze([]), model: null, effort: 'low', told: 'off', below: false });
+const WHOLE = Object.freeze(['many', 'below']), MANY_MAX = 999;
+const LEAST = Object.freeze({ mode: 'plan', models: Object.freeze([]), model: null, effort: 'low', many: 1, told: 'off', below: false });
 /** the program by whose modes a layer speaks (./team-tree.js MODES) */
 const MODES_OF = 'claude';
 const MODELS_MAX = 12, TOLD_MAX = 400, ROWS_MAX = 2000, FOLLOW = 'follow';
@@ -30,6 +30,7 @@ function form(k, v) {
     case 'model': return modelOk(v) ? v : undefined;
     case 'models': return Array.isArray(v) && v.length && v.length <= MODELS_MAX && v.every(modelOk) ? uniq(v) : undefined;
     case 'told': return v === 'all' || v === 'off' ? v : Array.isArray(v) && v.length <= TOLD_MAX && v.every((x) => typeof x === 'string' && x && x.length <= 5000) ? uniq(v) : undefined;
+    case 'many': return v === TREE.NOLIMIT || (Number.isInteger(v) && v >= 0 && v <= MANY_MAX) ? v : undefined;
     case 'below': return typeof v === 'boolean' ? v : undefined;
     default: return undefined;
   }
@@ -62,15 +63,15 @@ function belowFits(tree, id, by) { const x = by === TREE.YOU ? null : atLayer(tr
 // ── a word said ──
 /** from which place one speaks: the person, whoever leads the team, or the label that it leads → a place | null: it speaks for no layer */
 const placeOf = (tree, by) => { if (by === TREE.YOU) return TREE.YOU; const K = TREE.leadsWhat(tree, by); return !K ? null : K === TREE.TOP ? TREE.TOP : LAB.placeOf(K); };
-const SAID = Object.freeze({ mode: 'the permission mode', models: 'the models', model: 'the model', effort: 'the effort', told: 'what it is told of the team\'s material', below: 'whether labels may be made below it' });
-const valueSaid = (k, v) => (k === 'models' ? v.join(', ') || 'none' : k === 'told' ? (Array.isArray(v) ? `${v.length} row${v.length === 1 ? '' : 's'} of it` : v === 'off' ? 'nothing' : 'all of it') : k === 'below' ? (v ? 'yes' : 'no') : String(v));
+const SAID = Object.freeze({ mode: 'the permission mode', models: 'the models', model: 'the model', effort: 'the effort', many: 'how many are at work at the same time', told: 'what it is told of the team\'s material', below: 'whether labels may be made below it' });
+const valueSaid = (k, v) => (k === 'models' ? v.join(', ') || 'none' : k === 'told' ? (Array.isArray(v) ? `${v.length} row${v.length === 1 ? '' : 's'} of it` : v === 'off' ? 'nothing' : 'all of it') : k === 'below' ? (v ? 'yes' : 'no') : k === 'many' && v === TREE.NOLIMIT ? 'no limit' : String(v));
 /** what comes to a layer from above that place, and from the person → { v, word } | null: nobody said a word there, so nothing bounds it (the tree's `given` says then what holds where nobody ever spoke, and that is no bound) */
 function givenAt(tree, id, k, place) {
   const own = LAB.isPlace(place) ? labelOf(place) : place, path = [...TREE.pathOf(tree, id)].reverse(), rank = (p) => (p === TREE.YOU ? -1 : path.indexOf(p)), strip = (l) => ({ ...l, set: { ...l.set, [k]: (l.set[k] || []).filter((w) => rank(w.place) < rank(own)) } });
   const x = TREE.holds(id === TREE.TOP ? strip(tree) : { ...tree, labels: tree.labels.map((l) => (l.id === id ? strip(l) : l)) }, id, k); return x.word ? { v: x.v, word: x.word } : null;
 }
 /** how a value of a kind is named by whoever gets it wrong */
-const FORMS = Object.freeze({ mode: TREE.MODES.join(', '), effort: TREE.EFFORTS.join(', '), model: 'the name of a model', models: `up to ${MODELS_MAX} names of models, the first is what a new one gets`, told: 'all, off, or rows of the team\'s material', below: 'yes or no' });
+const FORMS = Object.freeze({ mode: TREE.MODES.join(', '), effort: TREE.EFFORTS.join(', '), model: 'the name of a model', models: `up to ${MODELS_MAX} names of models, the first is what a new one gets`, many: `a whole number from 0 to ${MANY_MAX}, or none for no limit`, told: 'all, off, or rows of the team\'s material', below: 'yes or no' });
 /** MAY `by` SET THIS AT A LAYER, AND DOES THE VALUE STAY WITHIN WHAT WAS GIVEN THERE → { ok, row } (`v` null: its own word is taken back, `gone` says that there was one) | a refusal. `at`: 'team' | `label:<id>` */
 function plan(tree, by, { at, k, v, now = 0 }) {
   const id = at === TREE.TOP ? TREE.TOP : labelOf(at), l = id === TREE.TOP ? tree : TREE.byId(tree, id); if (!l || l.away) return no('no_label', 'there is no such label in this team'); if (!LAYER.includes(k)) return no('bad_args', `"${String(k).slice(0, 40)}" is nothing that a label sets: ${LAYER.join(', ')}`);

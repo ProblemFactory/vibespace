@@ -15,6 +15,7 @@ function agentSpendWords(v) {
   if (v.why === 'picture-next') return 'turns nobody typed go one at a time on one account, and another one is out on it (picture-next)';   // B-54e3 c3a (M4): judged, and in line
   if (v.why === 'hold-unread') return 'who is on hold cannot be read right now, and nothing starts by itself until it can be: what comes is kept, and goes in then (hold-unread)';
   if (v.why === 'on-hold') return 'this conversation is on hold in its team: what comes for it is kept, and goes in when that ends (on-hold)';   // piece 3 of spending: judged, and it waits
+  if (v.why === 'team-busy') return `${v.detail} (team-busy)`;   // judged, and in its team's line: the sentence names a label of that team and no conversation
   if (SA.isHeldWhy(v.why)) return `the spend gate could not judge (${v.why})`;
   const w = v.detail || v.why;
   return w ? String(w) : null;

@@ -838,6 +838,9 @@ if (deliver) {
   deliver.onTurnEnd((_cid, s, _rec, facts) => { overIn(s, facts); }); deliver.onTurnFailed((_cid, s, _rec, facts) => { overIn(s, facts); });
   deliver.onTurnEnd((_cid, s) => { roomWatch.turnEnded(s); }); deliver.onTurnFailed((_cid, s) => { roomWatch.turnEnded(s, { refused: true }); });
 }
+// …and how many of a team are at work at the same time: whoever waits for room there stands in a line (src/server/team-at-once.js; the spend gate asks it)
+{ const AO = require('./team-at-once.js'), one = AO.install(AO.create({ tasks: () => getTasks && getTasks(), sessions: () => activeSessions, keyOf: (s) => { const c = require('../claude-lock-capture.js').addressableId(s); return c ? `${s.backend || 'claude'}:${c}` : null; }, turnOf: (s) => require('./turn-facts.js').turnOf(s), log: (m) => console.warn(`[team] ${m}`),
+  onLine: (T) => { const tk = getTasks && getTasks(); if (tk) tk.touched(T); } })); if (deliver) { deliver.onTurnEnd((_cid, s) => one.ended(s)); deliver.onTurnFailed((_cid, s) => one.ended(s)); } }
 // …and its tasks: who has which, how far, and what came of them (src/server/team-tasks.js; the turn log asks it which task a turn is of)
 { const WT = require('./team-tasks.js'), one = WT.install(WT.create({ dataDir: path.join(rootDir, 'data'), tasks: () => getTasks && getTasks(), sessions: () => activeSessions, keyOf: (s) => { const c = require('../claude-lock-capture.js').addressableId(s); return c ? `${s.backend || 'claude'}:${c}` : null; }, turnOf: (s) => require('./turn-facts.js').turnOf(s),
   nameOf: (key) => { try { return teamActs.nameOf(key); } catch { return null; } }, namesNow: (list) => openedNamesNow.owners(list), roads: deliver ? WT.roadsOver(deliver) : null,
