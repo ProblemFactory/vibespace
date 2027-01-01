@@ -573,7 +573,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     }
 
     // ── Billing ──
-    const bilSec = section(t('Billing'));
+    const bilSec = section(t('Billing')); bilSec.classList.add('session-props-billing');   // (a team's window leads here: who of it runs on which account)
     const a = s.auth;
     const idle = !a && s.status === 'stopped';   // nothing runs, and no payer was kept: «This run» would speak of nothing
     if (!a && (terminalOnly(s.backend || 'claude') || (idle && !uiRow(s.backend || 'claude').billing))) bilSec.remove();   // a terminal: nothing in it is known to be paid by anybody

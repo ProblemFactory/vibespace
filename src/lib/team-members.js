@@ -10,7 +10,7 @@ import { t, tc } from './i18n.js';
 import { num } from './page-time.js';
 import { UI_ICONS } from './icons.js';
 import { plainName } from './team-tasks-model.js';
-import { askedHtml, askOf, atIt, convHtml, isOf, membersWords, nowSlot, pathHtml, underSlot } from './team-cast.js';
+import { askedHtml, askOf, atIt, convHtml, isOf, membersWords, nowSlot, pathHtml, shortOf, unclear, underSlot } from './team-cast.js';
 import { pathOf, placeOf } from './team-labels-model.js';
 import { tip } from './team-bits.js';
 
@@ -19,10 +19,12 @@ const WIDE = 330, GAP = 16, MOST = 4, LONG = 8, FIND = 12;   // as wide a column
 /** under which id whoever has no label is folded */
 export const OTHERS = 'others';
 
+/** why one stands still over money, in words (./team-cast.js shortOf, unclear) */
+const SHORT = { used: () => t('Stopped: the pay-per-use amount is used up'), over: () => t('Stopped: pay per use has expired'), unpriced: () => t('Stopped: the model has no known price'), left: () => t('Stopped: rejoined the team, no amount set yet'), uncounted: () => t('Stopped: its usage can’t be read right now') };
 /** ONE OF THEM: its icon, its name, that it leads (or is in charge of the label over it: `charge`), its state in words, and the arrow that says that a press opens it; below that what it asks, or the task it is at, or what it is here for. `sel`: its panel is open */
 export function rowHtml(c, m, { sel = false, charge = false } = {}) {
-  const is = isOf(m), asks = askOf(c.app, m);
-  const task = is === 'work' ? c.hand(m.key).task : null, more = asks ? `<button type="button" class="tw-row-asks" data-act="p-asks" data-key="${escHtml(m.key)}">${askedHtml(asks)}</button>` : task ? `<span class="tw-row-for tw-row-task"><i>${escHtml(atIt(task))}</i>${escHtml(plainName(task))}</span>` : m.for && m.for !== m.name ? `<span class="tw-row-for">${escHtml(m.for)}</span>` : '';
+  const is = isOf(m), asks = askOf(c.app, m), short = m.away ? '' : shortOf(c.pays, m) || unclear(c.pays, m);
+  const task = is === 'work' ? c.hand(m.key).task : null, more = asks ? `<button type="button" class="tw-row-asks" data-act="p-asks" data-key="${escHtml(m.key)}">${askedHtml(asks)}</button>` : short ? `<span class="tw-row-for tw-used-up">${escHtml(SHORT[short]())}</span>` : task ? `<span class="tw-row-for tw-row-task"><i>${escHtml(atIt(task))}</i>${escHtml(plainName(task))}</span>` : m.for && m.for !== m.name ? `<span class="tw-row-for">${escHtml(m.for)}</span>` : '';
   return `<li class="tw-row${sel ? ' sel' : ''}${is === 'work' ? ' works' : ''}" data-act="p-conv" data-key="${escHtml(m.key)}">${convHtml(m, { lead: charge ? 'label' : m.lead })}${m.away ? `<span class="tw-dim tw-away">${escHtml(t('archived'))}</span>` : ''}${nowSlot(m)}<span class="tw-go1" aria-hidden="true">${UI_ICONS.chevronRight}</span>${more}</li>`;
 }
 /** how many stand side by side in so much room */
@@ -30,8 +32,8 @@ export const columnsIn = (width) => Math.max(1, Math.min(MOST, Math.floor((width
 /** …so many in each, for a list of `n`: no second column before the first is long */
 export const perColumn = (n, cols) => Math.max(1, Math.ceil(n / Math.min(cols, Math.ceil(n / LONG) || 1)));
 
-/** who waits for the person, each by name, and a press leads to what it asks; more than three are their number */
-const waitsHtml = (all) => `<span class="tw-waits">${escHtml(all.length > 3 ? t('{n} wait for you', { n: num(all.length) }) : tc('team', '{names} waiting for you', { names: '\u0000' })).replace('\u0000', () => all.map((m) => `<button type="button" data-act="p-asks" data-key="${escHtml(m.key)}">${escHtml(m.name)}</button>`).join(escHtml(t(', '))))}</span>`;
+/** who waits for the person, each by name, and a press leads to what it asks, or to the panel of one that waits for money; more than three are their number */
+const waitsHtml = (all) => `<span class="tw-waits">${escHtml(all.length > 3 ? t('{n} wait for you', { n: num(all.length) }) : tc('team', '{names} waiting for you', { names: '\u0000' })).replace('\u0000', () => all.map((m) => `<button type="button" data-act="${isOf(m) === 'you' ? 'p-asks' : 'p-conv'}" data-key="${escHtml(m.key)}">${escHtml(m.name)}</button>`).join(escHtml(t(', '))))}</span>`;
 const like = (name, q) => !q || String(name || '').toLowerCase().includes(q.toLowerCase());
 const headOf = (id, name, slot, on, n) => `<div class="tw-head"><button type="button" class="tw-turn" data-act="l-turn" data-lid="${escHtml(id)}" aria-expanded="${on}"${n ? '' : ' disabled'} aria-label="${escHtml(on ? t('Collapse') : t('Expand'))}">${UI_ICONS.chevronDown}</button>${name}<button type="button" class="tw-head-n" data-act="l-turn" data-lid="${escHtml(id)}" tabindex="-1"${n ? '' : ' disabled'}>${slot}</button></div>`;
 /** THE BLOCKS → [{ id, n: how many are in it, top: the label at the top that it stands below, html }]: whoever leads, each label with its people, whoever has none. Of what is looked for, and of those at work alone, a label that has nobody is left out; one whose own name was looked for stands with all its people */

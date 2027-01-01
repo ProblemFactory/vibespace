@@ -16,6 +16,7 @@ import { lidIn, placeOf } from './team-labels-model.js';
 import { RARE, RULES, ruleAct, valuesHtml } from './team-values.js';
 import { oneAct, oneRows } from './team-own-values.js';
 import { usedRow } from './team-spent.js';
+import { cutShort, onKey, payBox, payFor, payLine, payOf } from './team-pay-box.js';
 import { askMember } from './team-newcomer.js';
 import { askCharge, askIn, askMove, askUp, labelMenu } from './team-label-boxes.js';
 import { rowHtml } from './team-members.js';
@@ -27,6 +28,8 @@ function put(el, html) {
   if (had && had.act) [...el.querySelectorAll('[data-act]')].find((b) => b.dataset.act === had.act && (b.dataset.key || '') === (had.key || '') && (b.dataset.lid || '') === (had.lid || ''))?.focus({ preventScroll: true });
 }
 const go1 = (act, words, cls = '', attr = '') => `<button type="button" class="agent-btn${cls}" data-act="${act}"${attr}>${escHtml(words)}</button>`;
+/** where a conversation is put on another account: the properties of it, at that part (three of three who read «put it on a subscription» found no way there) */
+const payerOf = (app, s) => { const w = app.openSessionProps(s), at = () => w?.content?.querySelector('.session-props-billing')?.scrollIntoView({ block: 'start' }); requestAnimationFrame(() => requestAnimationFrame(at)); };
 /** a line of a menu with what then happens under it */
 const act = (label, hint, action) => ({ labelHtml: `<span class="tl-mi"><span>${escHtml(label)}</span>${hint ? `<i>${escHtml(hint)}</i>` : ''}</span>`, action });
 /** WHAT IS DONE WITH ONE, wherever it is asked for. `does(name)`: ./team-window.js memberDoes; `card()`: what its card offers besides; `asks`: a question comes before it is archived, which the dots say. Of whoever leads what its card does, and no more: who leads is changed in the settings */
@@ -47,7 +50,7 @@ export function panelOf({ cast, uses, says, task, its, does, asks, open: enter, 
 
   /** WHAT IS NOT AS ITS LEAD HAS IT, what it asks its lead, and what that one answered for the person: of a few alone, and nowhere but here (the chart says the same of a card: ./team-window.js saysOf) */
   function notesOf(c, m) {
-    const on = m.facts.goneOn && c.who(m.facts.goneOn); return says(m) + (on ? `<div class="tw-p-on"><span class="tw-dim">${escHtml(tc('team', 'Goes on as'))}</span>${convHtml(on)}</div>` : '');
+    const on = m.facts.goneOn && c.who(m.facts.goneOn); return says(m) + ((why) => (why ? `<p class="tw-note tw-cut-short">${escHtml(why)}</p>${!m.away ? `<div class="tw-go tw-cut-ways">${go1('p-pay', tc('team', 'Set amount…'))}${m.s ? go1('p-account', tc('team', 'Change account…')) : ''}</div>` : ''}` : ''))(cutShort(c, m)) + (on ? `<div class="tw-p-on"><span class="tw-dim">${escHtml(tc('team', 'Goes on as'))}</span>${convHtml(on)}</div>` : '');
   }
   /** WHAT WAS GIVEN TO IT BESIDE, with how many things that is (`uses` reads them as the panel opens). «What it may use: nothing yet» left two of three asking how it works at all, and «Given to it besides: nothing» two of two what that would be */
   const usesRow = (m) => { const l = uses.words(m.key); return onward('p-uses', tc('team', 'Browsers, keys and the like given to it'), escHtml(!l ? '' : l.length === 0 ? tc('team', 'nothing given') : l.length === 1 ? l[0] : t('{n} things', { n: l.length }))); };
@@ -58,6 +61,8 @@ export function panelOf({ cast, uses, says, task, its, does, asks, open: enter, 
   const tasksRow = (n) => (n ? [onward('p-its', tc('team', 'Its tasks'), escHtml(n === 1 ? t('1 task') : t('{n} tasks', { n: num(n) })))] : []);
   /** where what it used stands in the box (./team-spent.js): a member's, whoever leads, a label's | null: this hub does not count it, or one has no id of its own yet */
   const placeIn = (c) => { const lid = lidIn(sel), m = lid ? null : c.who(sel); return !c.sums ? null : lid ? [{ kind: 'label', id: lid, name: (c.of(lid) || {}).name }] : m && !m.key.startsWith('webui:') ? [{ kind: m.lead ? 'lead' : 'one', id: m.key, key: m.key, name: m.name }] : null; }, used1 = (c) => { const p = placeIn(c); return p ? [usedRow(used.seen(p))] : []; };
+  /** the right to spend by use, at whoever leads and at whoever has one of its own: another one gets it there by the card that asks for it, or in the settings by the whole team's */
+  const pay1 = (c, m) => (c.pays && !m.away && (m.lead || payOf(c) || payFor(c, m).p || payFor(c, m).out || onKey(m)) ? [payLine(c, m, 'p-pay')] : []);
   const head = (html) => `<div class="tw-p-head"><h3>${html}</h3><button type="button" class="tw-x" data-act="p-shut"${tip(t('Close'))}>${UI_ICONS.close}</button></div>`, dots = () => `<button type="button" class="tw-x tw-dots" data-act="p-more"${named(t('More'))}>${UI_ICONS.more}</button>`;
   /** A LABEL: who stands under it, who is in charge of it, the labels below it, and how many tasks lie in it */
   const labelOf = (c, l) => ({
@@ -74,7 +79,7 @@ export function panelOf({ cast, uses, says, task, its, does, asks, open: enter, 
       top: head(convHtml(m, { act: '', lead: m.lead })),
       now: `${m.away ? `<span class="tw-dim">${escHtml(t('archived'))}</span>` : ''}<div class="tw-p-state">${nowSlot(m)}${nextSlot(m)}</div>${question ? `<button type="button" class="tw-row-asks" data-act="p-asks" data-key="${escHtml(m.key)}">${askedHtml(question)}</button>` : ''}${hand.task ? `<button type="button" class="tw-p-task" data-act="p-task" data-id="${escHtml(hand.task.id)}"><span><i>${escHtml(atIt(hand.task))}</i>${escHtml(plainName(hand.task))}</span>${UI_ICONS.chevronRight}</button>` : ''}${m.for ? `<p class="tw-p-for">${escHtml(m.for)}</p>` : ''}${notesOf(c, m)}`,
       press: `${m.s ? go1('p-open', tc('team', 'Open the conversation'), stopped ? '' : ' primary') : ''}${dots()}${stopped ? go1('p-resume', t('Resume'), ' primary') : ''}`,   // (what comes as it stops stands behind the others: where the dots had been it was pressed unasked. It is the first thing to do with one that is stopped, so it has the colour then: two of three who looked would have opened the chat and written)
-      may: m.lead ? table([usesRow(m)]) : `${labelRow(c, m)}<div class="tw-may">${rightRows(m.facts, giverOf(c), m.charge ? [[t('Whoever stands under “{label}”', { label: m.charge.name }), tc('team', 'as whoever leads the team')]] : [])}</div>${toldWords(m.facts.told) ? `<p class="tw-note">${escHtml(toldWords(m.facts.told))}</p>` : ''}${table([usesRow(m)])}`,
+      may: m.lead ? table([usesRow(m), ...pay1(c, m)]) : `${labelRow(c, m)}<div class="tw-may">${rightRows(m.facts, giverOf(c), m.charge ? [[t('Whoever stands under “{label}”', { label: m.charge.name }), tc('team', 'as whoever leads the team')]] : [])}</div>${toldWords(m.facts.told) ? `<p class="tw-note">${escHtml(toldWords(m.facts.told))}</p>` : ''}${table([usesRow(m), ...pay1(c, m)])}`,
       was: `${table([...tasksRow(hand.n), ...used1(c), onward('p-rest', tc('team', 'Who opened it, its program, its folder'), '', rest)])}${rest ? `<div class="tw-p-in">${table([...byRow(c, m), row(tc('team', 'Agent program'), escHtml(getBackendMeta(m.backend).label)), ...(m.cwd ? [row(tc('team', 'Its folder'), escHtml(m.cwd))] : [])])}</div>` : ''}`,
     };
   }
@@ -96,7 +101,7 @@ export function panelOf({ cast, uses, says, task, its, does, asks, open: enter, 
     switch (name) {
       case 'p-conv': return open(m.key); case 'p-asks': return m.s ? c.app.sidebar._toWhatWaits(m.s) : undefined; case 'p-open': return enter(m); case 'p-rest': rest = !rest; return draw(); case 'p-uses': return useBox(b, m); case 'p-move': return askMove(b, c, m, changed);
       case 'p-more': { const r = b.getBoundingClientRect(); return menuOf(m, { x: r.left, y: r.bottom + 4 }); }
-      case 'p-resume': return does(m, 'resume'); case 'p-restart': return does(m, 'restart'); case 'p-task': return task(b.dataset.id); case 'p-its': return its(m.key); case 'p-used': return used.open(b, placeIn(c)); default: return undefined;
+      case 'p-resume': return does(m, 'resume'); case 'p-restart': return does(m, 'restart'); case 'p-task': return task(b.dataset.id); case 'p-its': return its(m.key); case 'p-used': return used.open(b, placeIn(c)); case 'p-pay': return payBox(b, c, m, { then: changed }); case 'p-account': return payerOf(c.app, m.s); default: return undefined;
     }
   }
   /** a label that was made here or below another one stands open at once: who is to stand under it is the next thing one asks for */

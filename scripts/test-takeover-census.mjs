@@ -272,6 +272,8 @@ export const CENSUS = [
   ['team-values.js', 'inputmode', 'text', 'row B-5418: the two numbers'],
   ['team-newcomer.js', 'input', 'text', 'row B-5418: the field that finds one that is there'],
   ['team-newcomer.js', 'textarea', 'text', 'row B-5418: what a new member is to do'],
+  ['team-pay-box.js', 'input', 'text', 'row B-5418: how much real money, and until which day'],
+  ['team-pay-box.js', 'inputmode', 'text', 'row B-5418: that amount'],
   ['team-spent.js', 'select', 'choice', 'row B-5418: over how many days it is told who used what'],
   ['team-intro.js', 'textarea', 'text', 'row B-5418: the person\'s own words for the leads of a team'],
   ['team-intro.js', 'tabindex', 'control', 'row B-5418: what the leads are told, a text that is longer than its box (0, so that the keys scroll it)'],
