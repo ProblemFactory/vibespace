@@ -3,7 +3,7 @@
  * WHO BEGAN THE TURN THAT A PROGRAM ASKS ABOUT (主开发 r19946: a command in the background ended, or an alarm that the agent set itself rang, and the hub took that turn for the person's).
  *
  * The hub stamps what it writes into a conversation itself: the person's words (`_userInputAt`), and what goes in with nobody typing (`_machineInputAt`). Claude Code begins turns that pass by both: a job of its own ended, its scheduler fires. So its prompt hook names the words that it was asked about
- * (data/bin/vibespace-hook.mjs, the header X-VibeSpace-Prompt: how long they are, their digest, and whether they are the program's own notice of a job; never the words), and here it is said whose they are:
+ * (data/bin/vibespace-hook.mjs, the header X-VibeSpace-Prompt-Is: how long they are, their digest, and whether they are the program's own notice of a job; never the words), and here it is said whose they are:
  *   'person'  they typed it. Also where nothing tells it: one line too many is asked of nobody for that
  *   'again'   VibeSpace's own «continue» behind a limit: the turn that was cut goes on, whoever began it
  *   'hub'     VibeSpace handed it over: a message of another conversation, a job's notice …
@@ -16,7 +16,7 @@ const SP = require('../sent-provenance.js');
 
 const SETTLES_MS = 10e3;   // ONE DELIVERY IS STAMPED TWICE, before it is posted and once its post has answered, and the program's hook asks in between (src/server/conversation-deliver.js armTurn): the second stamp lies behind that ask, and was asked about all the same. So long a post may take here. A message that comes within it is called the program's own: it is reminded as it would be, and its card says whose it is
 const OWN_MAX = 200, TAKEN_MAX = 200, NEAR_MS = 10 * 60e3;   // the program's own prompts that are remembered of a chat (one every ten minutes, for more than a day) · …and the person's words that a turn was asked about · how far the card of one may stand from its ask
-const HEAD = 'x-vibespace-prompt', HEAD_RE = /^(\d{1,9}):([0-9a-f]{16})(:own)?$/, asked = new WeakMap();
+const HEAD = 'x-vibespace-prompt-is', HEAD_RE = /^(\d{1,9}):([0-9a-f]{16})(:own)?$/, asked = new WeakMap();
 
 /** the hook's word of its prompt → { n, h, own? } | null: another program's ask, or a hook from before this */
 const promptOf = (req) => { const m = HEAD_RE.exec(String((req && req.headers && req.headers[HEAD]) || '')); return m ? { n: Number(m[1]), h: m[2], ...(m[3] ? { own: true } : {}) } : null; };
