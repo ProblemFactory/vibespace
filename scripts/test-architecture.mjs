@@ -4962,27 +4962,29 @@ await section(async () => {
 // is a shadow», design 011 L1). The Usage window answers from the ledger's OWN cells (src/usage-cells.js, usage-history
 // aggregateCells): ONE derived store. The SQLite shadow is retired: its worker and owner are gone, nothing names them, nothing
 // reads queryAggregate / workerStats, and its files leave the hub's disk at every start (src/server/usage-index-retire.js, wired
-// once). `node:sqlite` stays in exactly ONE file — the SEARCH index's worker (lane global-search), spawned by its owner alone.
+// once). `node:sqlite` stays in exactly TWO files — the SEARCH index's worker (lane global-search) and the RECORDS' worker (row B-333c: a conversation's record, never usage), each spawned by its owner alone.
 // DERIVED over server.js + src/** with comments stripped; NEGATIVE CONTROLS plant each forbidden line in a real file. Red: the
 // release tree (its usage worker names node:sqlite).
-console.log('§73 no file opens a database for usage; node:sqlite in the search worker alone');
+console.log('§73 no file opens a database for usage; node:sqlite in the search worker and the records\' worker alone');
 await section(async () => {
   const strip72 = (t) => t.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/.*$/gm, '$1');
   const walk72 = (d) => fs.readdirSync(path.join(REPO, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk72(d + '/' + e.name) : /\.(c|m)?js$/.test(e.name) ? [d + '/' + e.name] : []));
   const files72 = ['server.js', ...walk72('src')];
   const WIRING = 'src/server/account-usage-routes.js', RETIRE = 'src/server/usage-index-retire.js';
-  const SWORKER = 'src/search-index-worker.js', SOWNER = 'src/server/search-index.js';
-  const JUDGED72 = new Map(), WORDS72 = /sqlite|DatabaseSync|index-worker|queryAggregate|workerStats|usage-index|usage\.db/;
+  const SWORKER = 'src/search-index-worker.js', SOWNER = 'src/server/search-index.js', RWORKER = 'src/record-worker.js', ROWNER = 'src/server/conversation-record.js';
+  const JUDGED72 = new Map(), WORDS72 = /sqlite|DatabaseSync|index-worker|queryAggregate|workerStats|usage-index|usage\.db|record-worker\.js/;
   const judgeFile72 = (f, raw) => {
     let m = JUDGED72.get(f); if (!m) JUDGED72.set(f, m = new Map());
     let bad = m.get(raw); if (bad) return bad;
     bad = [];
     if (WORDS72.test(raw)) {
       const t = strip72(raw);
-      if (f !== SWORKER && /['"`]node:sqlite['"`]/.test(t)) bad.push(`${f} names node:sqlite`);
-      if (f !== SWORKER && /\bDatabaseSync\b/.test(t)) bad.push(`${f} spells DatabaseSync`);
+      if (f !== SWORKER && f !== RWORKER && /['"`]node:sqlite['"`]/.test(t)) bad.push(`${f} names node:sqlite`);
+      if (f !== SWORKER && f !== RWORKER && /\bDatabaseSync\b/.test(t)) bad.push(`${f} spells DatabaseSync`);
       if (/require\(\s*[^)]*search-index-worker/.test(t)) bad.push(`${f} require()s the search worker`);
       if (f !== SOWNER && f !== SWORKER && /search-index-worker/.test(t)) bad.push(`${f} spawns the search worker`);
+      if (/require\(\s*[^)]*record-worker\.js/.test(t)) bad.push(`${f} require()s the records' worker`);
+      if (f !== ROWNER && f !== RWORKER && /record-worker\.js/.test(t)) bad.push(`${f} spawns the records' worker`);
       if (/usage-index-worker/.test(t)) bad.push(`${f} names the retired usage index worker`);
       if (/\b(?:queryAggregate|workerStats)\s*\(/.test(t)) bad.push(`${f} reads a usage index`);
       if (/require\(\s*['"`][^'"`]*server\/usage-index(?:\.js)?['"`]|require\(\s*['"`]\.\/usage-index(?:\.js)?['"`]/.test(t)) bad.push(`${f} wires the retired usage index owner`);
@@ -4997,6 +4999,8 @@ await section(async () => {
   ok(files72.length > 300 && !texts72['src/usage-index-worker.js'] && !texts72['src/server/usage-index.js'] && found72.length === 0, `§73 the census over ${files72.length} files is clean — no usage database, its worker and owner gone${found72.length ? ' — ' + found72.join(' | ') : ''}`);
   ok(gateOf(/['"]node:sqlite['"]/.test(strip72(texts72[SWORKER]))) && gateOf(/if \(isMainThread\) throw new Error\(/.test(texts72[SWORKER])) && verdictOf(/new Worker\(workerFile/.test(texts72[SOWNER])),
     '§73 the SEARCH index worker names node:sqlite, refuses the main thread, and its owner spawns it as a Worker (lane global-search)');
+  ok(gateOf(/['"]node:sqlite['"]/.test(strip72(texts72[RWORKER]))) && gateOf(/if \(isMainThread\) throw new Error\(/.test(texts72[RWORKER])) && verdictOf(/new Worker\(f, o\)/.test(texts72[ROWNER])),
+    '§73 the RECORDS\' worker the same (row B-333c: who makes them, who answers)');
   ok((strip72(texts72[WIRING]).match(/require\('\.\/usage-index-retire\.js'\)\.removeRetiredUsageIndex\(/g) || []).length === 1 && gateOf(/fs\.promises\.rm\(/.test(texts72[RETIRE])) && !/rmSync|unlinkSync/.test(strip72(texts72[RETIRE])),
     '§73 the retired index\'s files are removed at every start by ONE wiring, off the loop (fs.promises.rm — never a sync remove)');
   const plant = (f, line) => ({ ...texts72, [f]: texts72[f] + '\n' + line + '\n' });
@@ -5010,6 +5014,8 @@ await section(async () => {
     ['src/server/artifact-registry.js', "const { DatabaseSync } = require('node:sqlite');"],
     ['src/server/session-stdout.js', "new Worker(path.join(__dirname, '..', 'search-index-worker.js'));"],
     [SOWNER, "require('../search-index-worker.js');"],
+    ['src/server/session-stdout.js', "new Worker(path.join(__dirname, '..', 'record-worker.js'));"],
+    [ROWNER, "require('../record-worker.js');"],
     ['src/usage-history.js', "const f = path.join(dir, 'usage.db');"],
   ];
   const missed72 = PLANTS.filter(([f, l]) => judge72(plant(f, l)).length === 0).map(([f, l]) => `${f}: ${l}`);

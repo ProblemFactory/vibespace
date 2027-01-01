@@ -102,8 +102,8 @@ Object.assign(harness.store, {
   readPermissionConfig: (opts) => serve.facts().readConfig(opts || {}),
   /** Why the store is unavailable right now (user-action error text). */
   unavailableReason: () => serve.facts().reasonUnavailable(),
-  /** …asked by who does not know whether it is: null = it runs */
-  offBecause: () => (serve.facts().state().ready || serve.facts().state().reads ? null : serve.facts().reasonUnavailable()),
+  /** …asked by who does not know whether it is: null = it runs, or whoever asks it now starts it (switched on, nothing that stands in its way): then it is asked, and waited for */
+  offBecause: () => { const st = serve.facts().state(); return st.ready || st.reads || (st.installed && st.autostart !== false && !st.parked && !st.stopped && !st.otherStands) ? null : serve.facts().reasonUnavailable(); },
   serveState: () => serve.facts().state(),
 });
 

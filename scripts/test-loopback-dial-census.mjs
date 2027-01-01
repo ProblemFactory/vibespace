@@ -61,7 +61,7 @@ const ROWS = {
   'data/bin/vibespace-window': { not: TOOL }, 'data/bin/vibespace-why': { not: TOOL },
   'src/interface/main.js': { not: 'the front of the hub\'s address: it listens; its links are socket files and pipes, and a sign-in asks the vendor' },
   'src/claude-oat-probe.js': { not: 'a measurement\'s own child: it asks the listener it opened itself, and ends' },
-  'src/search-index-worker.js': { not: THREAD }, 'src/sessions-sweep-worker.js': { not: THREAD }, 'src/transcript-worker.js': { not: THREAD }, 'src/server/incident-freeze-worker.js': { not: THREAD },
+  'src/record-worker.js': { not: THREAD }, 'src/search-index-worker.js': { not: THREAD }, 'src/sessions-sweep-worker.js': { not: THREAD }, 'src/transcript-worker.js': { not: THREAD }, 'src/server/incident-freeze-worker.js': { not: THREAD },
   'src/telemetry-summary-worker.js': { not: 'a thread that reads files: what can dial comes with src/telemetry.js and is not used there' },
   'src/usage-cold-worker.js': { not: 'a thread that reads files: what can dial comes with the attribution log\'s queue of src/usage-history.js (src/device-audit.js), and neither of its two jobs asks that queue' },
 

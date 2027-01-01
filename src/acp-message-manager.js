@@ -1303,6 +1303,27 @@ function statusOf(records, id = 'status') {
   return mm.status();
 }
 
+/** what is said over a chat: of its records (`st`), and of its wrapper's side file (`meta`, none where no window has it) */
+function statusOver(st, meta) {
+  const status = {
+    model: st.model || meta?.model || '',
+    permissionMode: st.permissionMode || meta?.agentMode || meta?.modes?.currentModeId || '',
+    permissionModeNamed: st.permissionModeNamed || meta?.agy?.permissionMode || '',   // the sidecar kept it before a record said it: a chat whose wrapper predates the field has it too
+    permissionModes: st.permissionModes?.length ? st.permissionModes : sidecarModes(meta),
+    contextWindow: st.contextWindow || meta?.usage?.size || 0,
+    lastUsage: st.lastUsage || (meta?.usage?.used != null ? { input_tokens: meta.usage.used, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } : null),
+    // agy's `usage` records (lane agy-status-bar-facts); before the first one — a conversation whose wrapper predates
+    // them (dtach keeps it across an update) — the sidecar's own running total (agy-wrapper's meta.usage) is the odometer
+    totalUsage: st.totalUsage || sidecarTotals(meta?.usage), turnUsage: st.turnUsage || null, turnMs: st.turnMs || 0, unattributed: st.unattributed || null,
+    total_cost_usd: st.total_cost_usd || meta?.usage?.cost?.amount || 0,
+    slashCommands: st.slashCommands?.length ? st.slashCommands : asArray(meta?.availableCommands).map((c) => c.name),
+    models: st.models || [],
+    agentInfo: st.agentInfo || meta?.acp?.agentInfo || null,
+    subagentMetas: [],
+  };
+  return status.model || status.permissionMode || status.permissionModeNamed || status.lastUsage || status.slashCommands.length ? status : null;
+}
+
 class AcpSessionMessages {
   constructor(session, sessionId, { buffersDir, ringOnly = false, wholeRead = null, ownRead = null } = {}) {
     this._session = session;
@@ -1436,24 +1457,7 @@ class AcpSessionMessages {
   chatStatus() {
     const meta = this.wrapperMeta();
     const own = this._session && this._session._historyLoaded ? this._session._normalizer : null; // B-299b A3: the history it already converted
-    const st = own instanceof AcpMessageManager ? own.status() : statusOf(this.raw(), this._sessionId || 'status');
-    const status = {
-      model: st.model || meta?.model || '',
-      permissionMode: st.permissionMode || meta?.agentMode || meta?.modes?.currentModeId || '',
-      permissionModeNamed: st.permissionModeNamed || meta?.agy?.permissionMode || '',   // the sidecar kept it before a record said it: a chat whose wrapper predates the field has it too
-      permissionModes: st.permissionModes?.length ? st.permissionModes : sidecarModes(meta),
-      contextWindow: st.contextWindow || meta?.usage?.size || 0,
-      lastUsage: st.lastUsage || (meta?.usage?.used != null ? { input_tokens: meta.usage.used, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } : null),
-      // agy's `usage` records (lane agy-status-bar-facts); before the first one — a conversation whose wrapper predates
-      // them (dtach keeps it across an update) — the sidecar's own running total (agy-wrapper's meta.usage) is the odometer
-      totalUsage: st.totalUsage || sidecarTotals(meta?.usage), turnUsage: st.turnUsage || null, turnMs: st.turnMs || 0, unattributed: st.unattributed || null,
-      total_cost_usd: st.total_cost_usd || meta?.usage?.cost?.amount || 0,
-      slashCommands: st.slashCommands?.length ? st.slashCommands : asArray(meta?.availableCommands).map((c) => c.name),
-      models: st.models || [],
-      agentInfo: st.agentInfo || meta?.acp?.agentInfo || null,
-      subagentMetas: [],
-    };
-    return status.model || status.permissionMode || status.permissionModeNamed || status.lastUsage || status.slashCommands.length ? status : null;
+    return statusOver(own instanceof AcpMessageManager ? own.status() : statusOf(this.raw(), this._sessionId || 'status'), meta);
   }
   taskState() {
     const meta = this.wrapperMeta();
@@ -1462,7 +1466,14 @@ class AcpSessionMessages {
   }
 }
 
+/** THE READER OF A CONVERSATION's RECORD (row B-333c; src/record-maker.js): a card is named by THE LINE THAT OPENED IT, `<run>.<N>` (src/said-journal.js createNumbers), with a count where one line opens several. A digest of the line would not do: the lines
+ *  VibeSpace keeps of a conversation that ended have the pieces of one text joined (src/own-lines.js joiner), and the first piece alone is another text than all of them. The number is the first piece's in both. A line without one keeps the digest */
+class AcpRecordReader extends AcpMessageManager {
+  _processRecord(record, emit) { this._no = RING.numberOf(record) ? record.n : null; this._made = 0; return super._processRecord(record, emit); }
+  _nextId() { if (!this._no) return super._nextId(); this.seq++; return `${this.sessionId}:${this._no}${this._made++ ? `.${this._made - 1}` : ''}`; }
+}
+
 AcpMessageManager._seenUnknownUpdates = new Set();
 AcpMessageManager._seenUnknownWhys = new Set();   // B-f3d9 U2's follow (r10403 (7)): the unknown «not_written» whys this process has said once
 
-module.exports = { AcpMessageManager, AcpSessionMessages, parseAcpBufferRecords, parseAcpBufferRecordsAsync, collapseKindOf, toolNameOf, statusOf, NOT_WRITTEN_FATE };   // U3: the fate map, for its pin (its keys = NOT_WRITTEN_READ)
+module.exports = { statusOver, AcpMessageManager, AcpRecordReader, AcpSessionMessages, parseAcpBufferRecords, parseAcpBufferRecordsAsync, collapseKindOf, toolNameOf, statusOf, NOT_WRITTEN_FATE };   // U3: the fate map, for its pin (its keys = NOT_WRITTEN_READ)

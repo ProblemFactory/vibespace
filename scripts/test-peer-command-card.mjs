@@ -818,6 +818,8 @@ console.log('— B-d868: WHO STARTED THE TURN — a kept fact with its source (s
       'src/server/conv-now.js': [1, false, 'what a conversation does now: a turn that has its result waits for its helpers — a word on a card, never a turn'],
       'src/adapters/claude-code.js': [1, false, 'a Stop\'s settle stamp (_stopAskedAt) — a label, never a turn'],
       'src/server/history-release.js': [2, false, 'the memory census\'s word on a running turn (row B-54e3), the manager\'s flag — figures, never a turn'],
+      'src/record-check.js': [1, false, 'which turn of a list is over, for the check of a conversation\'s record (row B-333c) — a comparison, never a turn'],
+      'src/record-state.js': [1, false, 'may the making of a record rest here (row B-333c), its own reader\'s flag — never a turn'],
     });
     // a read: `x._turnLive` / `x?._turnLive` / `x['_turnLive']` / a destructuring `{ _turnLive } =` — never `this.` (message-manager's own field) and never an assignment; a `//` comment is dropped (not one inside a string's `://`)
     const readsIn = (l) => { const c = l.replace(/(^|[^:'"\\])\/\/.*$/, '$1'); let k = 0; for (const m of c.matchAll(/(\w+)\s*(?:\?\.|\.)\s*_turnLive\b(\s*=(?!=))?/g)) if (m[1] !== 'this' && !m[2]) k++; k += (c.match(/\[\s*['"]_turnLive['"]\s*\]/g) || []).length; k += (c.match(/\{[^}]*\b_turnLive\b[^}]*\}\s*=[^=]/g) || []).length; return k; };

@@ -1015,7 +1015,7 @@ const LINE_BOUND = FOLDS.LINE_BOUND;   // ONE constant (src/transcript-folds.js)
 let lineBound = LINE_BOUND;   // tests only (_setLineBoundForTest)
 const { lineCarry } = require('../line-bound.js');   // row B-54e3: the one carry — the old way's whole-file scan (searchJsonlFull) rides it
 const PARSES = { n: 0, max: 0 };   // the lines these two readers handed to the parse, and the longest (a leg counts them)
-const notReadRecord = (line, bytes) => ({ type: 'system', subtype: 'vs_record_not_read', uuid: `vsnotread-${line}-${bytes}`, line, bytes });
+const { notReadRecord } = require('../line-bound.js');
 const parseCounted = (t) => { PARSES.n++; if (t.length > PARSES.max) PARSES.max = t.length; return JSON.parse(t); };
 
 function getJsonlLineIndex(fp) { return _folds.index(plainJsonlPath(fp)); }

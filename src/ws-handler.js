@@ -3083,6 +3083,10 @@ function registerWsHandler(wss, ctx) {
             }
             const copyAt = data.host ? STANDS.tick() : null;   // B-1309 step A3: this window's mark — when its read of the copy began
             copyView = noteCopyView(ws, data.sessionId, data.host, data.backend, backendSessionId, true);
+            // row B-333c: ITS RECORD, where it has one: the newest screen, however long it is (src/server/record-view.js); else as ever
+            const byRecord = await require('./server/record-view.js').view({ backend: data.backend || 'claude', conv: backendSessionId, sid: data.sessionId, host: data.host || null, opts: attachWindowOpts(data.slab) }, activeSessions);
+            if (ws.readyState !== WS_OPEN) break;
+            if (byRecord) { ws.send(JSON.stringify({ type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), ...(Number.isSafeInteger(data.askId) ? { askId: data.askId } : {}), name: data.name || '', cwd: data.cwd || '', mode: 'chat', messages: byRecord.messages, totalCount: byRecord.total, chatStatus: byRecord.chatStatus, isStreaming: false, viewOnly: true, historyNotLoaded: null, historyNotLoadedInfo: null, residentMark: byRecord.mark })); break; }
             // The harness's pre-read hook (S3 store.warmTranscript): claude warms
             // its worker parse cache, codex reads a MISSING rollout through
             // thread/read (B-21e4 item 5, local only) — a dead 0.153 thread whose

@@ -791,6 +791,8 @@ function duesFor(session, cards) {
   return out;
 }
 const placeAnyCard = (mm, c) => (leftToPages(mm, c) ? null : GC.isGroupCard(c) ? placeGroupCard(mm, c) : isNoticeDue(c) ? placeNoticeDue(mm, c) : isProposalBlock(c) ? placeProposalCard(mm, c) : isOwnRecord(c) ? placeOwnRecord(mm, c) : placeBrowserCard(mm, c));
+/** …in the order in which they are laid: the line of a chat that was cleared first, then each by its time */
+const cardsInOrder = (cards) => cards.slice().sort((a, b) => Number(isClearedCard(b)) - Number(isClearedCard(a)) || cardPlaceAt(a) - cardPlaceAt(b));
 // lane artifacts-model: `opts.artifacts` = {artifactsOf, cwd, host} (src/server/artifact-registry.js deriveOpts) derives
 // the conversation's deliverable rows from the SAME records and places their cards; the rows land on `mm.derivedArtifacts`.
 // E8 unit 11 (主开发 r16307): `opts.view` = a window's own list as it is kept (src/view-list.js draft). Before its record `n` the kept cards are laid where they stood, and nothing is derived
@@ -800,7 +802,7 @@ async function convertWithCards(mm, records, cards, opts = {}) {
   let i = 0;   // the record about to be fed
   const laid = [], lay = (c) => { const n = mm.messages.length, m = isArtifactBlock(c) ? placeArtifactCard(mm, c) : placeAnyCard(mm, c); if (view && mm.messages.length > n) laid.push({ j: i, key: dueId(mm, c), c }); return m; };
   const derive = artifacts && typeof artifacts.artifactsOf === 'function' ? artifactDeriver(mm, artifacts, { from: view ? view.state : null, laid: lay }) : null;
-  const due = (cards || []).filter((c) => GC.isGroupCard(c) || isNoticeDue(c) || isProposalBlock(c) || (isOwnRecord(c) && !(of && isClearedCard(c) && c.record.of !== of)) || browserCardBlock(c)).slice().sort((a, b) => Number(isClearedCard(b)) - Number(isClearedCard(a)) || cardPlaceAt(a) - cardPlaceAt(b));
+  const due = cardsInOrder((cards || []).filter((c) => GC.isGroupCard(c) || isNoticeDue(c) || isProposalBlock(c) || (isOwnRecord(c) && !(of && isClearedCard(c) && c.record.of !== of)) || browserCardBlock(c)));
   // the line of a chat that was cleared, in a list that begins farther down in its file and leaves no card to its older pages (a View History, a paired machine's chat): what those bring stands above it, so it says that the conversation began at a clear, and not that it does here
   if (!mm.olderDues && (require('./session-store').residentStartOf(records) || {}).byte > 0) due.forEach((c, k) => { if (isClearedCard(c)) due[k] = { ...c, record: { ...c.record, begun: true } }; });
   const cuts = typeof mm.readPresses === 'function' ? mm.readPresses(records) : [];
@@ -1145,7 +1147,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
   return turn;
 }
 
-module.exports = { createMessageManager, NORMALIZERS, feedLive, feedPeerCard, rebuildHistory, taskReplayRecords, pendingPermissions, pendingHelperApprovals, notePermissionStale, redrawAsk, routeToHelperView, seedHelperView, setAsksObserver, addAsksObserver, noteHelperResults, HELD_PEER_CARDS_CAP,
+module.exports = { recordAt, placeAnyCard, cardPlaceAt, cardsInOrder, createMessageManager, NORMALIZERS, feedLive, feedPeerCard, rebuildHistory, taskReplayRecords, pendingPermissions, pendingHelperApprovals, notePermissionStale, redrawAsk, routeToHelperView, seedHelperView, setAsksObserver, addAsksObserver, noteHelperResults, HELD_PEER_CARDS_CAP,
   setBrowserCardSource, browserCardsReady, browserCardsOwed, browserCardsLate, browserCardsFor, placeBrowserCard, convertWithCards, feedBrowserCard, helperCardsLate, helperCardsAsked,
   setProposalCardSource, placeProposalCard, patchProposalCard, feedProposalCard, setWritesLostSource, setClearedSource,
   drawDues, keptAside, placeArtifactCard, patchArtifactCard, feedArtifactCard, artifactCardId, artifactDeriveOpts, setArtifactStoreSource, setArtifactHelperSource, artifactStoreRows, setArtifactServiceSource, setArtifactPersistSink, setArtifactQuoteSource, // lane artifacts-model: the deliverable card // lane browser-propose: the proposal card

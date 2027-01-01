@@ -215,6 +215,17 @@ const OWNERS = Object.freeze([
       name('journal-head'),   // B-54e3 THE KEPT HEAD (主开发 r14502): an ACP journal's cut head kept on disk and read back (src/server/journal-head.js — acp-events, the wiring, the release)
       name('own-lines'),   // row B-333c (主开发 r19478): the lines VibeSpace keeps of a conversation itself: their names, their foot, the order in which several runs are read as one (PURE; the ACP reader)
       name('own-lines-store'),   // …kept as a window goes, read when a conversation has none, off the loop (src/server/own-lines-store.js: wrapper-files, journal-head's reader words, the list)
+      name('conversation-record'),   // row B-333c: a conversation's record: its one owner in the hub (which have one, when it goes on, where they lie, what a window asks of them)
+      name('record-view'),   // …a window opened on the history of a conversation that has ended, answered from it
+      name('record-check'),   // …the newest turn of the list that is shown, laid beside the record
+      name('record-worker'),   // …its two threads: the maker and the one that answers (the next eight run there alone)
+      name('record-store'),   // …the folder they lie in
+      name('record-maker'),   // …its rows, laid
+      name('record-pass'), name('record-file'),   // …of a program that keeps a file of its own, and that file, read
+      name('record-source'),   // …whose lines, from where on
+      name('record-state'),   // …where a reader goes on
+      name('record-reader'),   // …what a window asks
+      name('record-form'),   // …what is kept of a card (PURE; the hub's own thread digests a live card with it)
       name('delete-places|program-files|deleted-list|conversation-delete|conversation-delete-wiring|conversation-where'),   // row B-333c (主开发 r19514): a person deletes a conversation: the table of places (PURE), its program's own files, the list on the disk, the act, who takes each place away, what is its own at all
       name('ring-read'),   // B-54e3 round 352 (主开发 r14493): THE ring-only reads' one line for the whole hub and the tail's one exact rule (PURE but its line; the codex store, the ACP reader)
       name('shown-clock'),   // C2 (stage C, r7676): which page sockets show a conversation and when the last showing ENDED; the off-screen part handed to lg-rewind's historyCensus (PURE; ws-handler, ws-create, the sysinfo route)

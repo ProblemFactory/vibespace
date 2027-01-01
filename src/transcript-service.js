@@ -987,6 +987,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const TC = require('./hub-pool').hubOnly('server/terminal-cards.js'), mm = TC ? TC.listUnder(sid, rs) : null;
     return mm ? { mm, session: null, goesOn: true } : MOVED;
   }
+  /** A WINDOW THAT IS DRAWN FROM A CONVERSATION's RECORD (row B-333c): its pages, its map and its search are the record's (src/server/record-view.js) → the answer · MOVED: that list is not to be had any more · null: another kind of mark */
+  async function recorded(ref, rs, what, q) { if (typeof rs !== 'string' || !rs.startsWith('record:')) return null; const V = require('./hub-pool').hubOnly('server/record-view.js'); return (V && await V.ask(rs, norm(ref).sessionId, what, q)) || MOVED; }
   async function ownView(ref, rs, sid) {
     const on = followed({ rs, sid }); if (on) return on;
     const r = norm(ref), VL = require('./hub-pool').hubOnly('view-list.js');   // null: this is a machine's agent, which keeps no window's list
@@ -1089,6 +1091,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   const belowFloor = () => Object.assign(new Error('this part of the history is no longer in the list this window counts by'), { code: 'history-floor', status: 409 });
 
   async function page(ref, { offset, limit, untilUuid, rs, sid } = {}) {
+    const kept = await recorded(ref, rs, offset === undefined && limit === undefined ? 'newest' : 'page', { offset: parseInt(offset) || 0, limit: parseInt(limit) || 50 }); if (kept) return kept.moved ? { messages: [], total: 0, refused: 'resident-moved' } : { messages: kept.messages, total: kept.total };
     const on = followed({ rs, sid });   // …its places are that list's own: no machine is asked, no copy judged
     if (on) return on.moved ? { messages: [], total: 0, refused: 'resident-moved' } : { messages: offset === undefined && limit === undefined ? on.mm.tailWindow() : on.mm.slice(parseInt(offset) || 0, parseInt(limit) || 50), total: on.mm.total };
     const r0 = norm(ref), held = (offset !== undefined || limit !== undefined) && !untilUuid ? heldUnder(r0) : null;
@@ -1134,6 +1137,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  A loaded conversation's goes on meanwhile: the answer is of one moment */
   const readHere = (v) => v.read === true || (!v.session && !v.goesOn);
   async function turnmap(ref, { rs, sid } = {}) {
+    const kept = await recorded(ref, rs, 'turns', {}); if (kept) return kept.moved ? { turns: [], total: 0, refused: 'resident-moved' } : { turns: kept.turns, total: kept.total };
     const on = followed({ rs, sid });
     if (on) return on.moved ? { turns: [], total: 0, refused: 'resident-moved' } : { turns: on.mm.turnMap(), total: on.mm.total };
     const r = norm(ref), held = heldUnder(r);
@@ -1149,6 +1153,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   }
 
   async function searchIndexed(ref, q, { rs, sid } = {}) {
+    const kept = await recorded(ref, rs, 'search', { q }); if (kept) return kept.moved ? { matches: [], total: 0, refused: 'resident-moved' } : { matches: kept.matches, total: kept.total };
     const on = followed({ rs, sid });
     if (on) return on.moved ? { matches: [], total: 0, refused: 'resident-moved' } : { matches: on.mm.search(q), total: on.mm.total };
     const r = norm(ref), viaDev = await tryDevice(r, 'searchIndexed', { q });
@@ -1644,7 +1649,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   const cardKeyOf = (id) => { const s = String(id == null ? '' : id), i = s.indexOf(':'); return i < 0 ? '' : s.slice(i + 1); };
   async function searchPage(ref, fp, q, { before = null, prefix = 'gap', gap = null, signal = null, asker = null, listFrom = null, rs = null, sid = null, once = null } = {}) {
     const r = norm(ref), query = String(q == null ? '' : q);
-    if (!fp || (r.host && (!gap || isDeviceHandle(fp)))) return oldWayPage(ref, fp, query, gap);
+    if (!fp || (r.host && (!gap || isDeviceHandle(fp)))) return oldWayPage(ref, fp, query, gap, { rs, sid });
     // B-437e unit 1 B2: a page of a conversation in several files reads ONE of them, the newest below `before`; the next page goes on in the one before it
     const parts = gap && gap.parts, at = parts ? parts.filter((p) => !Number.isFinite(before) || p.from < before).pop() || parts[0] : null;
     const from = at ? (Number.isFinite(before) ? Math.min(before - at.from, at.lines ?? Infinity) : at.lines) : before;   // null: from the file's end
@@ -1819,7 +1824,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (rest) out.push({ why: 'line-bound', more: rest });
     return out;
   };
-  async function oldWayPage(ref, fp, q, gap) {
+  async function oldWayPage(ref, fp, q, gap, own = {}) {
     if (fp && isDeviceHandle(fp) && gap) {   // the machine serves the family and the file has a gap: its agent's whole-file scan (oldest first, at most 500, raw text)
       const res = await searchFull(ref, fp, q);   // a machine that did not answer: its cause by name, never «no match»
       const ms = Array.isArray(res && res.matches) ? res.matches : [], last = ms.length ? ms[ms.length - 1] : null;
@@ -1827,10 +1832,10 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       const to = gap && Number.isFinite(gap.totalLines) ? gap.totalLines : null;
       return { hits, covered: null, notSearched: [...(res && res.truncated && last ? [{ from: Number(last.line) + 1, to, why: 'old-way-cap' }] : []), ...notReadSpans(res, to)], more: false, before: null, oldWay: true, oldRoad: 'file' };   // row B-54e3: the part past its 500 FIRST (r11164 K1: the page draws three spans — the cap's is never folded into «and N more»), then the lines its scan passed over
     }
-    const res = await searchIndexed(ref, q);   // the card list: the machine's agent's, else the hub's copy read here (a «not loaded» said)
+    const res = await searchIndexed(ref, q, require('./hub-pool').hubOnly('server/record-view.js')?.isMark(own.rs) ? own : {});   // the card list: the machine's agent's, else the hub's copy read here (a «not loaded» said)
     const ms = Array.isArray(res && res.matches) ? res.matches : [];
     const hits = ms.slice().reverse().map((m) => ({ id: m && m.id, index: m && m.index, role: (m && m.type) || null, preview: String((m && m.preview) || '') }));
-    const said = {};
+    const said = res && res.refused ? { refused: res.refused } : {};   // (a list that is not to be had any more: the window draws itself anew, src/lib/chat-search.js; never «no results»)
     if (res && res.notLoaded) for (const k of ['notLoaded', 'storageHung', 'readerGone', 'readerCause', 'readerDetail', 'notKnownYet', 'retryAt', 'retryIn']) if (res[k] !== undefined) said[k] = res[k];
     return { hits, covered: null, notSearched: [], more: false, before: null, oldWay: true, oldRoad: 'list', ...said };
   }
@@ -2126,5 +2131,5 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
 // the route reads these through the service's own import (its require line is pinned): one name, no second require of this module
 createTranscriptService.rangeRoad = rangeRoad;
 createTranscriptService.firstTurnWalk = firstTurnWalk;
-module.exports = { NOT_LOOKED, markNotLooked, ownListOf, lateInList, createTranscriptService, namedRefusal, gatedRead, rescuesView, copyBoundOf, RESCUE_BOUNDS, fileMark, withMark, deviceWaitOf, agentWaitOf, DEVICE_STALL_MS, DEVICE_WAIT_MAX, NAMED_CAUSES, WHY_MAX, _resAsksForTest: () => RES_ASKS, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeRoad, attachPlace, attachWalk, rowsAbove, firstTurnWalk,
+module.exports = { walkInputs, NOT_LOOKED, markNotLooked, ownListOf, lateInList, createTranscriptService, namedRefusal, gatedRead, rescuesView, copyBoundOf, RESCUE_BOUNDS, fileMark, withMark, deviceWaitOf, agentWaitOf, DEVICE_STALL_MS, DEVICE_WAIT_MAX, NAMED_CAUSES, WHY_MAX, _resAsksForTest: () => RES_ASKS, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeRoad, attachPlace, attachWalk, rowsAbove, firstTurnWalk,
   _walksForTest: { WALKING, WALK_COUNT, walkKey, walkTurn, reset: () => { WALKING.clear(); INFLIGHT.clear(); Object.assign(WALK_COUNT, { drives: 0, joined: 0, twoAtOnce: 0, why: {} }); } } };

@@ -47,6 +47,7 @@ function create({ dataDir, writer = null, log = (l) => console.warn(l), now = Da
   return {
     file: FILE, held: () => hold.held(), words: () => (hold.held() ? hold.words() : ''), whenRead(fn) { lifted.push(fn); },
     /** was this conversation deleted? (`program` null: its asker does not know it) */
+    hasDigest: (d) => gone.has(d),   // (whoever keeps no ids: src/record-store.js `who`)
     isGone(id, program = null, within = Infinity) { const r = gone.size && typeof id === 'string' && id ? gone.get(digestOf(id)) : null; return !!r && (!program || !r.program || r.program === program) && now() - r.at <= within; },
     /** an act begins: on the disk before anything is taken away → the act as it is noted; false: it is not there, and nothing may be */
     async begin(act) {
@@ -76,7 +77,7 @@ function create({ dataDir, writer = null, log = (l) => console.warn(l), now = Da
 // THE HUB'S ONE LIST: installed at its start, before the first store that asks it; none (a store built alone, a worker): nothing was deleted
 let current = null;
 const install = (s) => { current = s; return s; };
-const isGone = (id, program = null) => !!current && current.isGone(id, program);
+const isGone = (id, program = null) => !!current && current.isGone(id, program), digestGone = (d) => !!current && current.hasDigest(d);
 /** …within the last hour: what was on its way as it went */
 const goneLately = (id, program = null) => !!current && current.isGone(id, program, LATE_MS);
 /** …marked behind that moment: who began to look before it may have seen it still */
@@ -88,4 +89,4 @@ const startHeld = (id, program = null) => (!current || typeof id !== 'string' ||
 /** …of a key as the stores by a conversation's name have it: `<program>:<id>` */
 const keyGone = (key) => { const k = String(key || ''), i = k.indexOf(':'); return i > 0 && isGone(k.slice(i + 1), k.slice(0, i)); };
 
-module.exports = { create, install, installed: () => current, isGone, goneLately, goneSince, bornHere, startHeld, keyGone, digestOf, FILE_NAME, MOST };
+module.exports = { create, install, installed: () => current, isGone, digestGone, goneLately, goneSince, bornHere, startHeld, keyGone, digestOf, FILE_NAME, MOST };

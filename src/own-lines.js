@@ -226,9 +226,9 @@ function mend(out, laid, replay, cut = false) {
   return did;
 }
 /** WHERE LINES OF A RUN ARE IN NO FILE the chat says so at their place, with how many, as a live one's does (`lines_missing`: src/acp-message-manager.js `_processMissing`). By the numbers of what is kept; `inside`: the first of these runs was read from its
- *  middle, and nothing before its first line is missing. A hole in what a program only repeated is part of that, and goes where it goes (`chain`). PURE */
-function holed(records, { inside = false } = {}) {
-  const out = []; let last = inside ? null : 0, ts;
+ *  middle, and nothing before its first line is missing; `after`: all up to that number was read before. A hole in what a program only repeated is part of that, and goes where it goes (`chain`). PURE */
+function holed(records, { inside = false, after = 0 } = {}) {
+  const out = []; let last = inside ? null : after, ts;
   for (const r of records) {
     const it = numberOf(r);
     if (it) {

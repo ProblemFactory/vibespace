@@ -79,6 +79,7 @@ function acpHarness({ ui, id, label, command, args = ['acp'], env = {}, store = 
       // «cards-only-here» (journal-head ringReadable / onlyHere)
       ringReader: true,
       keepsHead: true,
+      recordFrom: 'lines',   // row B-333c: a conversation's record is made of the lines VibeSpace has of it (src/record-source.js), for no file of the program's is read
     },
     quota: NULL_QUOTA,            // no quota concept over ACP (usage_update is context size, not a subscription window)
     // AUTO-RESUME'S RESUME VERB (owner ruling 2026-09-08) — see the claude

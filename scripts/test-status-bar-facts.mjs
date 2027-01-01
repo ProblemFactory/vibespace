@@ -130,8 +130,8 @@ ok(new AcpSessionMessages({ buffer: buffer.split('\n')[0] + '\n' }, 'sess-acp', 
     sess._normalizer = built; sess._historyLoaded = true;                       // what the attach's rebuild leaves
     attach = count(() => new AcpSessionMessages(sess, 'sess-long', { buffersDir: BUF }).chatStatus());
     reload = count(() => new AcpSessionMessages({ buffer: lbuf }, 'sess-long', { buffersDir: BUF }).chatStatus());
-    const src = fs.readFileSync(path.join(REPO, 'src/acp-message-manager.js'), 'utf8'), NEW = "const st = own instanceof AcpMessageManager ? own.status() : statusOf(this.raw(), this._sessionId || 'status');";
-    const R = mutantCopies('acp-status-release', REPO).load('src/acp-message-manager.js', editAnchor(src, NEW, "const mm = new AcpMessageManager(this._sessionId || 'status'); mm.convertHistory(this.raw()); const st = mm.status();", "src/acp-message-manager.js"), 'release');
+    const src = fs.readFileSync(path.join(REPO, 'src/acp-message-manager.js'), 'utf8'), NEW = "own instanceof AcpMessageManager ? own.status() : statusOf(this.raw(), this._sessionId || 'status')";
+    const R = mutantCopies('acp-status-release', REPO).load('src/acp-message-manager.js', editAnchor(src, NEW, "(() => { const mm = new AcpMessageManager(this._sessionId || 'status'); mm.convertHistory(this.raw()); return mm.status(); })()", "src/acp-message-manager.js"), 'release');
     const rs = { buffer: lbuf }; rs._normalizer = built; rs._historyLoaded = true;
     let rseen = 0; const rpr = R.AcpMessageManager.prototype._processRecord; R.AcpMessageManager.prototype._processRecord = function (...a) { rseen++; return rpr.apply(this, a); };
     rel = { v: new R.AcpSessionMessages(rs, 'sess-long', { buffersDir: BUF }).chatStatus(), n: rseen, once: src.split(NEW).length === 2 };

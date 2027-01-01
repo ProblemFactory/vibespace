@@ -20,7 +20,7 @@ const isName = (k) => /^[mu]:/.test(k) || (/^t:/.test(k) && !/^t:(?:collab:.*|\d
 /** ONE PLACE of a record the file holds twice (src/history-seam.js placeId): that place's name alone. The list has the other one under the record's */
 const isPlaced = (k) => /@L\d+(?:\.\d+)?$/.test(k);
 /** a card the hub made itself: numbered by it, or laid where it was at the time. No list read from the file says where it stood */
-const isHubs = (k) => /^(?:s\d|bp:|n:|bs:|gm:|af:)/.test(k);
+const isHubs = (k) => /^(?:s\d+(?![0-9a-z])|bp:|n:|bs:|gm:|af:)/.test(k);   // (`s12`; a card of a record is called by its run and its line, and one run in a hundred and thirty begins with an s and a digit: `s4k2x9ab.7`)
 const recordOf = (k) => (k.startsWith('t:') ? k : k.replace(/\.\d+$/, ''));   // a call's id is its agent's own, whatever it ends with
 
 /** WHAT A CARD IS KNOWN BY → { keys, role, kind, head, ts }. A call keeps its kind when its result comes. Only the beginning of its words is read */

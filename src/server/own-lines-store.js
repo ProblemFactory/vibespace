@@ -61,9 +61,9 @@ async function footIn(file) {
   let fh = null;
   try {
     fh = await fs.promises.open(file, 'r');
-    const { size } = await fh.stat(), n = Math.min(size, FOOT_MOST), buf = Buffer.alloc(n), got = n ? await readExact(fh, buf, 0, n, size - n) : 0;
+    const { size, mtimeMs } = await fh.stat(), n = Math.min(size, FOOT_MOST), buf = Buffer.alloc(n), got = n ? await readExact(fh, buf, 0, n, size - n) : 0;
     const text = buf.toString('utf8', 0, got).trimEnd(), foot = JSON.parse(text.slice(text.lastIndexOf('\n') + 1));
-    return OWN.isFoot(foot) ? { ...foot, size } : null;
+    return OWN.isFoot(foot) ? { ...foot, size, laid: Math.round(mtimeMs) } : null;
   } catch (e) { if (missingFile(e) || e instanceof SyntaxError) return null; throw e; } finally { if (fh) await fh.close().catch((e) => WARN(`[own-lines] a file that was read did not close (${(e && e.code) || 'an error'})`)); }
 }
 
@@ -90,7 +90,7 @@ const closedVault = (dataDir) => { try { const v = require('../secret-box.js').v
 const maskerOf = (dataDir) => (text) => require('../agent-output-belt.js').maskForSink(text, { dataDir, kept: true });
 
 const waits = [], ASKED = 0, ENDS = 1, ANEW = 2;   // whom a keep is for: a reader who waits, a window that went, nobody
-let busy = false;
+let busy = false, onKept = null;   // onKept: a run was written, or written anew, of which window (src/server/conversation-record.js)
 /** the hub's one keep at a time, those of a lower `rank` first */
 function inLine(job, rank = ENDS, key = null) { return new Promise((resolve, reject) => { queued({ job, rank, key, resolve, reject }); next(); }); }
 function queued(w) { const i = waits.findIndex((x) => x.rank > w.rank); waits.splice(i < 0 ? waits.length : i, 0, w); }
@@ -178,6 +178,7 @@ async function write({ dir, final, source, end, who, run, dataDir, id, mask = nu
   if (!wrote) { await fs.promises.rmdir(dir).catch(() => { }); return { kept: false, why: 'nothing-said' }; }   // (rmdir: only an empty folder)
   if (facts.holes || facts.from > 1) log(`[own-lines] ${id}: ${facts.holes + Math.max(0, facts.from - 1)} line(s) of its agent stood in none of its files when they were kept`);
   noteRun(dataDir, dir, { ...facts, file: final });
+  try { onKept?.(dataDir, facts.program, facts.conv, id); } catch { /* a listener's own trouble */ }
   return { kept: true, file: final, lines: facts.lines };
 }
 
@@ -292,4 +293,4 @@ function sumOf(dataDir, { ms = SUM_MS } = {}) {
   let t = null; return Promise.race([summing, new Promise((r) => { t = setTimeout(r, ms, null); t.unref?.(); })]).finally(() => clearTimeout(t));
 }
 
-module.exports = { keepWindow, readRuns, runsOf, readTable, rowsBeside, dropConversation, sumOf, dirOf, READ_MAX };
+module.exports = { listen: (fn) => { onKept = fn; }, settled: owed, keepWindow, readRuns, runsOf, pagesOf, readTable, rowsBeside, dropConversation, sumOf, dirOf, READ_MAX };

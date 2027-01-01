@@ -58,4 +58,7 @@ function lineCarry({ bound = LINE_BOUND } = {}) {
   return { push, tail, end, get heldMax() { return heldMax; }, bound: max };
 }
 
-module.exports = { LINE_BOUND, lineCarry };
+/** r9142: what stands for a line past the bound: its number and its length, drawn as a card in its place (src/message-manager.js); keyed by an id of its own, so each reader's is one card */
+const notReadRecord = (line, bytes) => ({ type: 'system', subtype: 'vs_record_not_read', uuid: `vsnotread-${line}-${bytes}`, line, bytes });
+
+module.exports = { LINE_BOUND, lineCarry, notReadRecord };

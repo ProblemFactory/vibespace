@@ -844,6 +844,7 @@ try {
     'src/kept-copies.js', 'src/mounts.js', 'src/node-runtime.js', 'src/plugins/frp.js',
     'src/server/rewind-keep-worker.js', // row B-437e the kept copy: sha256 of a listed file's OWN bytes (its copy's read-back, recorded in the press's manifest) — no secret of the hub's; the person's file itself is what the kept copy keeps (0600 in a 0700 folder, as the CLI's own file-history keeps it)
     'src/search-index-worker.js', // B-b291: sha256 of a cleared group message's folded words (compared in memory, never written) + the cleared set's signature over card keys (no words, no secret) in the index's meta
+    'src/record-worker.js', // row B-333c: sha256 of the reader's own code (its version) and of the data folder's path (a folder's name): no secret
     'src/server/automation-engine.js', 'src/server/browser-cloak-install.js', 'src/server/browser-logins.js', 'src/server/channel-api-cards.js',
     'src/server/channel-api.js', 'src/server/channels-attention.js', 'src/server/cli-self-measure.js', 'src/server/decision-engine.js',
     'src/server/desktop-access.js', 'src/server/dropline-oauth.js', 'src/server/engine-distribution.js',

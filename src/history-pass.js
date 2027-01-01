@@ -102,12 +102,12 @@ const LET_GO_MAP = Object.freeze({ get: () => undefined, has: () => false, set()
 
 // ── THE LEDGER (v) (主开发 r8154; the plan check's find 33): the pass keeps a WINDOW of full cards (the last WINDOW placed, and every
 // card a carried field names); an older card becomes a ROW — what the converter's old-card readers in a transcript read (the rewind cut:
-// order, role, uuid, rewound, batchOf, the notice, prompt and summary marks; the repeated tool_use: its id), ~31 bytes a row in typed columns.
+// order, role, uuid, rewound, batchOf, the notice, prompt and summary marks; the repeated tool_use: its id), ~32 bytes a row in typed columns.
 // The converter reads rows only through its ledger hook (message-manager.js `_cutCards` / `_cardById`, the tool_use's `hasId`), present
 // only under a pass. A row's rewound mark carries the LINE of the cut that set it, so a view at a checkpoint's line reads it «as of».
 const WINDOW = 64;   // never below the converter's tail readers: the 12-card look (a queued command's dedupe); the trim keeps WINDOW, the list grows to 2×WINDOW
 const ROLE_CODE = { user: 1, assistant: 2, tool: 3, system: 4 }, ROLE_NAME = [undefined, 'user', 'assistant', 'tool', 'system'];
-const F_NOTICE_REWIND = 1, F_NOTICE = 2, F_ORIGIN = 4, F_SYNTH = 8, F_MIDTURN = 16, F_BATCH = 32, F_UUID = 64, F_SUMMARY = 128;   // the LAST bit of `flags`, a byte a row: one more needs a wider column, or it is lost without a word
+const F_NOTICE_REWIND = 1, F_NOTICE = 2, F_ORIGIN = 4, F_SYNTH = 8, F_MIDTURN = 16, F_BATCH = 32, F_UUID = 64, F_SUMMARY = 128, F_NO_OPENER = 256;   // `flags` has two bytes a row: seven more, and then a wider column, or the next is lost without a word
 const RW_CODE = { rollback: 1, superseded: 2 }, RW_NAME = [undefined, 'rollback', 'superseded'];
 const h64 = (k) => [fnv(k, 0x811c9dc5), (fnv(k, 0x9e3779b1) | 1) >>> 0];   // a uuid's own hash (never the tests' narrow one)
 class Ledger {
@@ -115,24 +115,26 @@ class Ledger {
   _alloc(cap) {
     const old = this.cap ? this : null; this.cap = cap;
     const mk = (T, f) => { const a = new T(cap); if (old) a.set(old[f].subarray(0, old.n)); return a; };
-    for (const [f, T] of [['ord', Uint32Array], ['line', Int32Array], ['role', Uint8Array], ['flags', Uint8Array], ['rw', Uint8Array], ['rwAt', Int32Array], ['uH', Uint32Array], ['uL', Uint32Array], ['bH', Uint32Array], ['bL', Uint32Array]]) this[f] = mk(T, f);
+    for (const [f, T] of [['ord', Uint32Array], ['line', Int32Array], ['role', Uint8Array], ['flags', Uint16Array], ['rw', Uint8Array], ['rwAt', Int32Array], ['uH', Uint32Array], ['uL', Uint32Array], ['bH', Uint32Array], ['bL', Uint32Array]]) this[f] = mk(T, f);
   }
   /** a card leaving the window at line `at` → its row (a view «as of» L holds the rows trimmed before L: a card trimmed later is still in
    *  that checkpoint's window, full) */
   put(m, at) {
-    if (this.n === this.cap) this._alloc(Math.ceil(this.cap * 1.25));   // by a quarter: doubling held 64 B a row (the probe's 1 GiB), 31 B is its own
+    if (this.n === this.cap) this._alloc(Math.ceil(this.cap * 1.25));   // by a quarter: doubling held 64 B a row (the probe's 1 GiB), 32 B is its own
     const i = this.n++;
     this.ord[i] = m.__ord >>> 0; this.line[i] = at; this.role[i] = ROLE_CODE[m.role] || 0;
     let f = 0;
     if (m.noticeKind === 'rewound') f |= F_NOTICE_REWIND; else if (m.noticeKind) f |= F_NOTICE;
-    if (m.originKind) f |= F_ORIGIN; if (m.synthetic) f |= F_SYNTH; if (m.midTurn) f |= F_MIDTURN; if (isSummary(m)) f |= F_SUMMARY;
+    if (m.originKind) f |= F_ORIGIN; if (m.synthetic) f |= F_SYNTH; if (m.midTurn) f |= F_MIDTURN; if (isSummary(m)) f |= F_SUMMARY; if (m.startsTurn === false) f |= F_NO_OPENER;
     if (m.batchOf) { f |= F_BATCH; [this.bH[i], this.bL[i]] = h64(String(m.batchOf)); }
     if (typeof m.uuid === 'string' && m.uuid) { f |= F_UUID; [this.uH[i], this.uL[i]] = h64(m.uuid); }
     this.flags[i] = f; this.rw[i] = RW_CODE[m.rewound] || 0; this.rwAt[i] = m.rewound ? -1 : 0x7fffffff;
   }
   /** a tool card's id seen (the repeated tool_use's guard reads it «as of» a line) */
   noteToolId(id, line) { if (this._ids.countBefore(id) === 0) this._ids.mint(id, line); }   // its FIRST line only: a second sighting moves no row
-  bytes() { return this.cap * 31 + this._ids.bytes(); }
+  bytes() { return this.cap * 32 + this._ids.bytes(); }
+  /** a row that a record takes back by a name that stands in no row (the other parts of an answer: its message's id; src/record-pass.js knows them) */
+  strike(i, kind, line) { if (!this.rw[i]) { this.rw[i] = RW_CODE[kind] || 0; this.rwAt[i] = line; } }
   /** the mark of a row, as every record read so far left it */
   markAt(i) { return RW_NAME[this.rw[i]] || null; }
 }
@@ -155,7 +157,7 @@ function ledgerView(ledger, L, liveLine, marks = null) {
         const rw = rwOf(i); if (rw) r.rewound = rw;
         if (f & F_BATCH) r.batchOf = tH && ledger.bH[i] === tH[0] && ledger.bL[i] === tH[1] ? t : '#batch';
         if (f & F_NOTICE_REWIND) r.noticeKind = 'rewound'; else if (f & F_NOTICE) r.noticeKind = '#notice';
-        if (f & F_ORIGIN) r.originKind = '#origin'; if (f & F_SYNTH) r.synthetic = true; if (f & F_MIDTURN) r.midTurn = true; if (f & F_SUMMARY) r.summary = true;
+        if (f & F_ORIGIN) r.originKind = '#origin'; if (f & F_SYNTH) r.synthetic = true; if (f & F_MIDTURN) r.midTurn = true; if (f & F_SUMMARY) r.summary = true; if (f & F_NO_OPENER) r.startsTurn = false;   // (what a line in the terminal's shell said, a page's pictures: a rewind counts no message for it)
         rows.push(r); lastById.set(r.id, r);
       }
       // the merge in MINT ORDER — rows are added when they LEAVE the window (a named card leaves late), so they are sorted first; a card
@@ -272,15 +274,24 @@ function namedIds(mm) {
   for (const c of CARRIED) for (const id of c.ids(mm)) if (typeof id === 'string') out.add(id);
   return out;
 }
+/** where a card stands among those of its pass: its number, or the place between two */
+const posOf = (m) => (Number.isFinite(m.__pos) ? m.__pos : m.__ord);
 /** the live pass: every new card stamped (mint order, mint line — non-enumerable: never on a card that leaves the hub); then, past
  *  twice the window, the cards older than the last WINDOW and named by nothing become rows */
-function stampAndTrim(mm, ledger, st, line, windowSize, rows) {
-  const ms = mm.messages;
-  for (const m of ms) if (!Number.isFinite(m.__ord)) {
+function stamp(ms, ledger, st, line) {
+  const fresh = [];
+  for (let i = 0; i < ms.length; i++) if (!Number.isFinite(ms[i].__ord)) {
+    const m = ms[i]; fresh.push(i);
     Object.defineProperty(m, '__ord', { value: st.ord++, enumerable: false, configurable: true, writable: true });
     Object.defineProperty(m, '__mline', { value: line, enumerable: false, configurable: true, writable: true });
     if (m.role === 'tool' && typeof m.id === 'string') ledger.noteToolId(m.id, line);
   }
+  // ONE THAT IS LAID IN FRONT OF A CARD THAT HAS ITS NUMBER (a rewind made in the terminal: its line stands before the first message behind it, and is known some rows later) has a place of its own between its neighbours, `__pos`; every other card's place is its number
+  for (let end = ms.length; fresh.length && fresh[fresh.length - 1] === end - 1; end--) fresh.pop();
+  for (const i of fresh) { let j = i + 1; while (fresh.includes(j)) j++; const next = posOf(ms[j]), before = i > 0 ? posOf(ms[i - 1]) : -Infinity; Object.defineProperty(ms[i], '__pos', { value: (Math.max(before, Math.ceil(next) - 1) + next) / 2, enumerable: false, configurable: true, writable: true }); }
+}
+function stampAndTrim(mm, ledger, st, line, windowSize, rows) {
+  const ms = mm.messages; stamp(ms, ledger, st, line);
   if (ms.length <= 2 * windowSize) return;
   const named = namedIds(mm), from = ms.length - windowSize, keep = [];
   for (let i = 0; i < ms.length; i++) {
@@ -312,24 +323,27 @@ function snapshot(mm) {
   const peers = [], stamps = [];
   for (const m of mm.messages || []) {
     if (m && m[PEER_RECORDED] !== undefined) peers.push([m.id, m[PEER_RECORDED]]);
-    if (m && Number.isFinite(m.__ord)) stamps.push([m.id, m.__ord, m.__mline]);
+    if (m && Number.isFinite(m.__ord)) stamps.push(Number.isFinite(m.__pos) ? [m.id, m.__ord, m.__mline, m.__pos] : [m.id, m.__ord, m.__mline]);
   }
   return { blob: v8.serialize(data), peers, stamps };
 }
-/** a fresh manager carrying a checkpoint's data (its wiring its own) */
-function restore(cp, { backend, prefix, threadId, mints, ledger, backs }) {
-  const mm = createMessageManager(backend, prefix, threadId ? { threadId } : undefined);
+/** a manager takes on a checkpoint's data: its fields, and beside its cards their numbers and what only a Symbol says of them */
+function wear(mm, cp) {
   Object.assign(mm, v8.deserialize(cp.blob));
-  mm._live = false;
-  mm._rkCounts = countsAt(mints, cp.line);
-  mm._cliUserUuids = LET_GO_MAP;
-  mm._chain = chainAt(backs);
-  if (ledger) mm._ledger = ledgerView(ledger, cp.line, () => -1);
-  if (cp.stamps && cp.stamps.length) { const byId = new Map(cp.stamps.map(([id, o, l]) => [id, [o, l]])); for (const m of mm.messages || []) { const s = byId.get(m.id); if (s) { Object.defineProperty(m, '__ord', { value: s[0], enumerable: false, configurable: true, writable: true }); Object.defineProperty(m, '__mline', { value: s[1], enumerable: false, configurable: true, writable: true }); } } }
+  if (cp.stamps && cp.stamps.length) { const byId = new Map(cp.stamps.map(([id, ...s]) => [id, s])); for (const m of mm.messages || []) { const s = byId.get(m.id); if (s) { Object.defineProperty(m, '__ord', { value: s[0], enumerable: false, configurable: true, writable: true }); Object.defineProperty(m, '__mline', { value: s[1], enumerable: false, configurable: true, writable: true }); if (s[2] !== undefined) Object.defineProperty(m, '__pos', { value: s[2], enumerable: false, configurable: true, writable: true }); } } }
   if (cp.peers.length) {
     const byId = new Map(cp.peers);
     for (const m of mm.messages || []) if (byId.has(m.id)) Object.defineProperty(m, PEER_RECORDED, { value: byId.get(m.id), enumerable: false, configurable: true, writable: true });
   }
+}
+/** a fresh manager carrying a checkpoint's data (its wiring its own) */
+function restore(cp, { backend, prefix, threadId, mints, ledger, backs }) {
+  const mm = createMessageManager(backend, prefix, threadId ? { threadId } : undefined);
+  mm._live = false; wear(mm, cp);
+  mm._rkCounts = countsAt(mints, cp.line);
+  mm._cliUserUuids = LET_GO_MAP;
+  mm._chain = chainAt(backs);
+  if (ledger) mm._ledger = ledgerView(ledger, cp.line, () => -1);
   return mm;
 }
 /** ONE record into the manager, as convertHistory feeds it (a record that throws is skipped, never the rest) */
@@ -340,11 +354,12 @@ function feedOne(mm, rec) {
 
 /** THE PASS. `entries`: the file's records in order, each { line, start, rec } (start: its byte offset). → the pass:
  *  { feed(entries), finish(), checkpoints: [{ line, start, blob, peers }], results: Map(toolUseId → its first result line), fed }.
+ *  `from` = what `keeps()` said of a pass that stood at a run's start (`mayStop`), perhaps in another process (src/record-pass.js): this one goes on behind it, as that one would have.
  *  `rows` (src/walk-rows.js, handed in: a paired machine's agent carries this file and not that one) = the table a list that begins inside the file wants of what stands above it */
-function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every = CHECKPOINT_EVERY, window: windowSize = WINDOW, inputs = null, rows = null } = {}) {
+function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every = CHECKPOINT_EVERY, window: windowSize = WINDOW, inputs = null, rows = null, from = null } = {}) {
   const mm = createMessageManager(backend, prefix, threadId ? { threadId } : undefined);
-  mm._live = false;
-  const mints = new MintTable(), ledger = windowSize > 0 ? new Ledger() : null, st = { ord: 0 };
+  mm._live = false; if (from) wear(mm, from.at);
+  const mints = from ? from.mints : new MintTable(), ledger = from ? from.ledger : windowSize > 0 ? new Ledger() : null, st = { ord: from ? from.ord : 0 };
   mm._rkCounts = liveCounts(mints, mm);
   mm._cliUserUuids = LET_GO_MAP;
   let liveLine = -1;
@@ -355,13 +370,21 @@ function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every
   // card takes them past its end, as the whole does — a page of the pass below draws nothing for them
   const folds = new Map();
   mm._noteFold = (card) => { if (!card || typeof card.id !== 'string') return; let a = folds.get(card.id); if (!a) folds.set(card.id, (a = [])); if (a.length < FOLD_LINES_MAX && a[a.length - 1] !== liveLine) a.push(liveLine); };
-  const chain = new Chain(), backs = new Map();
+  const chain = from ? from.chain : new Chain(), backs = new Map();
   mm._chain = chainOf(chain, backs, () => liveLine);
-  let lastCp = -Infinity, prevKey, fed = 0, done = false, lastLine = -1;
+  let lastCp = -Infinity, prevKey = from ? from.key : undefined, fed = from ? from.fed : 0, done = false, lastLine = from ? from.line : -1;
   const pass = {
+    /** may another pass go on from here, in front of this record? Where a run begins, and nothing waits for the record behind it */
+    mayStop: (rec) => { const key = SEAM.runKeyOf(rec); return !done && !isSub(rec) && (key === null || key !== prevKey) && !mm._pendingRowCut && !chain.wait; },
+    /** …and all that one needs for it; the tables are this pass's own, not copies */
+    keeps: () => ({ at: snapshot(mm), mints, ledger, chain, ord: st.ord, key: prevKey, fed, line: lastLine }),
     backend, prefix, threadId, every, checkpoints, results, mm, mints, ledger, inputs, sig: inputsSig(inputs), marks, folds, backs, rows,
     /** the fold lines' bytes and the chain's, counted in the pass's bound (codex.js passBytes) */
     foldBytes() { let n = chain.bytes() + 256 * backs.size; for (const a of folds.values()) n += 64 + 8 * a.length; return n; },
+    /** every card it holds has its number, those too that its end made (src/record-pass.js) */
+    stamp() { stamp(mm.messages, ledger, st, liveLine); },
+    /** the number the next card gets */
+    get ord() { return st.ord; },
     get fed() { return fed; },
     get done() { return done; },
     get lastLine() { return lastLine; },

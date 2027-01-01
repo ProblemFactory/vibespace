@@ -244,8 +244,8 @@ await leg('§2 a Codex list', async () => {
 await leg('§2 a card only the hub holds', async () => {
   const hubs = { 168: { id: 'win:s168', role: 'system' } }, w = opened(ChatView, talk(200, { odd: hubs })).stand(168, 0); w.v._fullViewReset(slab(talk(200).filter((m) => m.line !== 168), 2));
   ok(w.at(169) === 60 + (168 * 37) % 200, 'the hub\'s own card at the edge is in no list read from the file: the first card below it stands where it stood', w.at(169));
-  const named = (Of, key) => opened(Of, talk(200, { odd: { 168: { id: `win:${key}`, role: 'system' } } })).stand(168, 0).v._place.id !== `win:${key}`, KEYS = ['s168', 'bp:1', 'n:1', 'bs:1', 'gm:1', 'af:1', 'u:one', 't:one', 'h:one:3'], blind = await placeWithout('hubs', [['const isHubs = (k) => /', 'const isHubs = (k) => false && /']]);
-  ok(KEYS.map((k) => (named(ChatView, k) ? 1 : 0)).join('') === '111111000' && !named(blind, 's168'), 'each of the six kinds a hub makes itself names no place; a record\'s, a call\'s and a hash\'s does; RED (none known): the hub\'s own card is the reader\'s place');
+  const named = (Of, key) => opened(Of, talk(200, { odd: { 168: { id: `win:${key}`, role: 'system' } } })).stand(168, 0).v._place.id !== `win:${key}`, KEYS = ['s168', 'bp:1', 'n:1', 'bs:1', 'gm:1', 'af:1', 'u:one', 't:one', 'h:one:3', 's4k2x9ab.7'], blind = await placeWithout('hubs', [['const isHubs = (k) => /', 'const isHubs = (k) => false && /']]);
+  ok(KEYS.map((k) => (named(ChatView, k) ? 1 : 0)).join('') === '1111110000' && !named(blind, 's168'), 'each of the six kinds a hub makes itself names no place; a record\'s, a call\'s and a hash\'s does, and a line\'s of a run whose name begins with an s and a digit; RED (none known): the hub\'s own card is the reader\'s place');
 });
 await leg('§2 not in the new list', async () => {
   const lose = (Of, over) => { const w = opened(Of, talk(200)).stand(152, 0); Object.assign(w.v, over); w.v._fullViewReset(slab(talk(260), 2)); w.go(500); return w; };

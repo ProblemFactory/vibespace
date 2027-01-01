@@ -441,7 +441,8 @@ try {
     const SENDS = [
       ['attachedFrameText(livePayload', 1, /ws\.send\(attachedFrameText\(livePayload, resume, \(\) => \(\{[\s\S]{0,600}?\}\)\)\);\s*\n\s*if \(ws\.readyState === WS_OPEN && !livePayload\.historyNotLoaded\) BULK\.replied\(session\);/],   // a chat attach
       ["buffer: session.buffer || ''", 1, /buffer: session\.buffer \|\| '' \}\)\);\s*\n\s*if \(ws\.readyState === WS_OPEN\) BULK\.replied\(session\);/],   // a terminal's attach
-      ["name: data.name || '', cwd: data.cwd || '', mode: 'chat'", 1, /viewOnly: true(?:, \.\.\.\(sm\.notFound \? \{ historyNotFound: true \} : \{\}\))?(?:, historyNotLoaded: [^\n]*?)? \}\)\);\s*\n\s*if \(ws\.readyState === WS_OPEN && !sm\.notLoaded\) for \(const \[, s\] of activeSessions\) if \(addressableId\(s\) === backendSessionId && \(s\.host \|\| null\) === \(data\.host \|\| null\)\) BULK\.replied\(s\);/],   // View History (row B-422c: its not-loaded info rides the same send; its own address, on its machine)
+      ['messages: byRecord.messages', 1, null],   // NOT A DOOR (row B-333c): View History drawn from the conversation's record, which stands for no conversation that a window runs (src/server/record-view.js)
+      ["name: data.name || '', cwd: data.cwd || '', mode: 'chat'", 2, /viewOnly: true(?:, \.\.\.\(sm\.notFound \? \{ historyNotFound: true \} : \{\}\))?(?:, historyNotLoaded: [^\n]*?)? \}\)\);\s*\n\s*if \(ws\.readyState === WS_OPEN && !sm\.notLoaded\) for \(const \[, s\] of activeSessions\) if \(addressableId\(s\) === backendSessionId && \(s\.host \|\| null\) === \(data\.host \|\| null\)\) BULK\.replied\(s\);/],   // View History (row B-422c: its not-loaded info rides the same send; its own address, on its machine)
       ['sessionId: subId', 3, null],   // NOT A DOOR: a subagent's own transcript — a virtual session no create marks
     ];
     const sendsCensus = (t) => {
@@ -451,7 +452,7 @@ try {
       return { n: sends.length, unlisted, wrong };
     };
     const ss = sendsCensus(wsS), ssPlanted = sendsCensus(wsS + "\n      ws.send(JSON.stringify({ type: 'attached', sessionId: planted }));");
-    ok(!ss.unlisted.length && !ss.wrong.length && ss.n === 6 && ssPlanted.unlisted.length === 1 && /const bulkRead = BULK\.isBulk\(session\);/.test(wsS) && /\{ bulk: BULK\.isBulk\(session\), standing: session\._historyLoaded === true, short: SHORT\.wants\(session\), steps: 'behind' \}/.test(wsS),   // B-54e3 unit 7: …and whether its history is loaded
+    ok(!ss.unlisted.length && !ss.wrong.length && ss.n === 7 && ssPlanted.unlisted.length === 1 && /const bulkRead = BULK\.isBulk\(session\);/.test(wsS) && /\{ bulk: BULK\.isBulk\(session\), standing: session\._historyLoaded === true, short: SHORT\.wants\(session\), steps: 'behind' \}/.test(wsS),   // B-54e3 unit 7: …and whether its history is loaded
       `THE SOCKET: its ${ss.n} history replies classified — a chat attach, a terminal's attach and View History consume right after their send, while the socket is open (a hang-up keeps the mark); the subagents' three are no door (${ss.wrong.join(', ') || 'each as pinned'}); CONTROL a planted reply named (${ssPlanted.unlisted.join()}); its first attach and task warm read through isBulk`, { ss, ssPlanted });
     const rsSrc = fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8');
     ok((rsSrc.match(/gone: \(\) => !!\(req\.socket && req\.socket\.destroyed\)/g) || []).length === 2 && /try \{ page = await transcripts\.searchPage\(ref, fp, String\(req\.query\.search\), /.test(rsSrc) && !/transcripts\.searchFull(?:Stream)?\(/.test(rsSrc),   // stale-pins: kept (a negative pin: the retired whole-file calls stay ABSENT from the routes)

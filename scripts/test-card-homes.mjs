@@ -210,8 +210,8 @@ const PRODUCT = trackedFiles(REPO, 'src', 'server.js', 'data/bin').filter((f) =>
   const texts = new Map(PRODUCT.map((f) => [f, src(f)]));
   const managers = [...texts].filter(([, t]) => /\bextends MessageWindow\b/.test(t)).map(([f]) => f).sort();
   ok(J(managers) === J([CLAUDE, ...OTHERS].sort()), 'the managers are three (a fourth has to join this census)', managers);
-  const makers = [...texts].filter(([f, t]) => ![CLAUDE, NORM, ...OTHERS].includes(f) && /\b(?:mm|normalizer|_normalizer)\._(?:create|place)\(|\b(?:mm|normalizer|_normalizer)\.messages\.(?:push|splice|unshift)\(/.test(t)).map(([f]) => f);
-  ok(makers.length === 0, 'no other file makes a card in a normalizer or puts one in its list', makers);
+  const makers = [...texts].filter(([f, t]) => ![CLAUDE, NORM, ...OTHERS, 'src/record-state.js'].includes(f) && /\b(?:mm|normalizer|_normalizer)\._(?:create|place)\(|\b(?:mm|normalizer|_normalizer)\.messages\.(?:push|splice|unshift)\(/.test(t)).map(([f]) => f);
+  ok(makers.length === 0, 'no other file makes a card in a normalizer or puts one in its list', makers);   // (src/record-state.js, row B-333c: puts the cards of a conversation's record back into the list of the reader that goes on with it, in the records' own thread; it makes none)
 }
 
 // ═══ §2 WHO READS THE TABLE ═══
@@ -219,7 +219,7 @@ console.log('— §2 who reads the table');
 {
   const loads = (t) => t.split('\n').some((l) => /\b(?:require|import|from)\b/.test(l) && /\/card-homes(?:\.js)?['"`)]/.test(l));
   const users = PRODUCT.filter((f) => f !== 'src/card-homes.js' && loads(src(f)));
-  ok(J(users) === J(['src/server/card-lines.js', 'src/server/history-floor.js', 'src/server/history-release.js', 'src/walk-rows.js']) && loads("const H = require('./card-homes.js');") && loads("import H from '../src/card-homes.js'"), `four files of the product load src/card-homes.js, the page of the older history (src/server/card-lines.js), the step that sets a floor (src/server/history-floor.js), the reading over the live lists (src/server/history-release.js) and the walk's table of what stands above a list (src/walk-rows.js; ${PRODUCT.length} files read; the two spellings of a load are caught by the same reading)`, users);
+  ok(J(users) === J(['src/record-check.js', 'src/record-form.js', 'src/server/card-lines.js', 'src/server/history-floor.js', 'src/server/history-release.js', 'src/walk-rows.js']) && loads("const H = require('./card-homes.js');") && loads("import H from '../src/card-homes.js'"), `six files of the product load src/card-homes.js: a conversation's record and the check of it (src/record-form.js, src/record-check.js), the page of the older history (src/server/card-lines.js), the step that sets a floor (src/server/history-floor.js), the reading over the live lists (src/server/history-release.js) and the walk's table of what stands above a list (src/walk-rows.js; ${PRODUCT.length} files read; the two spellings of a load are caught by the same reading)`, users);
 }
 
 // ═══ §3 THE FILE GIVES IT BACK ═══
