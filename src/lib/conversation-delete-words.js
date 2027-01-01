@@ -23,11 +23,11 @@ export function whyNotWords(no, { program = '', machine = '' } = {}, say = t) {
   return say('VibeSpace cannot read everything it needs for this right now. Nothing was deleted. Try again in a moment.');
 }
 /** WHAT STAYS, a sentence for each word of src/delete-places.js STAYS (`said`): scripts/test-conversation-delete.mjs holds the two together */
-const SENT = i18nKey('What it sent stays: to other conversations, to a Task Group, by mail or in a chat. Files that it wrote into your folders stay too.'), USED = i18nKey('How much it used, the logs of what was done, and pictures of pages in a browser stay as well.');
+const SENT = i18nKey('What it sent to others stays, and so do the files that it wrote into your folders.'), USED = i18nKey('How much it used, the record of what it did, and pictures of pages in a browser stay as well.');
 export const STAYS = { sent: SENT, folder: SENT, usage: USED, logs: USED, browser: USED };
 /** what the dialog says of a deletion → { lines, box: null | { on, can, off, left } }: `off` = what is true with the box off, `left` = what stays of it in its program all the same, with the box on. PURE */
 export function sayOf(f, { program = '' } = {}, say = t) {
-  const lines = [say('The messages and pictures of this conversation go, with the copy that VibeSpace keeps, and so do its name, its settings and the messages that still wait for it. This cannot be undone.')], machines = f.machines || [], here = f.keeps === 'service' ? !f.off && !f.never && !machines.length : f.files > 0;
+  const lines = [say('The messages and pictures of this conversation go, with the copy that VibeSpace keeps, and so do its name, its settings and the messages that still wait for it.')], machines = f.machines || [], here = f.keeps === 'service' ? !f.off && !f.never && !machines.length : f.files > 0;
   if ((f.stopped || []).length) lines.push(say('Background work that it started and that has stopped goes too: {names}.', { names: few(f.stopped, 0, say) }));
   if (f.helpers > 0) lines.push(say('The conversations of the helpers that it began go with it ({n}).', { n: f.helpers }));
   if (f.dropped === 'maybe') lines.push(say('Files that you dropped into it go too, if there are any on {machine}. A conversation that was forked from it can no longer show them.', { machine: machines.map((m) => m.name).join(', ') }));
@@ -50,6 +50,7 @@ export function sayOf(f, { program = '' } = {}, say = t) {
   lines.push(...new Set(Object.values(STAYS).map((x) => say(x))));
   const left = [(f.shared || []).includes('typed') && say('{program} keeps one list of what you typed, for all conversations. That list stays.', { program }), (f.shared || []).includes('title') && say('Its title stays in {program}\'s own list.', { program })].filter(Boolean);
   if (box && box.can) box.left = left.join(' '); else if (!box) lines.push(...left);   // (beside the box, for it is what the box does not do; where its file stays anyway, nobody asks)
+  lines.push(say('This cannot be undone.'));   // (alone, and last: at the end of a longer one it was passed over)
   return { lines, box };
 }
 const notThere = (m, say) => (m.windows ? say('VibeSpace cannot delete a file on {machine} yet, for it runs Windows. It stays there, and the conversation stays in the list.', { machine: m.name }) : say('{machine} does not answer now. Its file stays there, and the conversation stays in the list.', { machine: m.name }));
