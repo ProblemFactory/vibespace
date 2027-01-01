@@ -166,7 +166,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     layout: null, noticeOrder: null, tailOpen: false, display: [], mode: 'split', rowMin: 0, cur: null,
     tailIds: new Set(), // the resolved tail's ids of the last render (the tail head must still close while one is selected)
     readIds: [],        // «Mark all read»'s ids at the last render (PURE noticeReadAll over the listed notices)
-    measured: false, asked: null, // row B-5418: has the window had a width yet · the item a door of this page named before it had one
+    measured: false, asked: null, byDoor: !syncId, // row B-5418: has the window had a width yet · the item a door of this page named before it had one · a door of this page named the item that waits (a window that another device left is opened by none, until somebody here presses one)
     loadErr: null,      // {id, why} — a previewed detail whose rest could not be loaded (the pane says so)
   };
 
@@ -185,7 +185,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     st.selected = id;
     if (it.status !== 'open' && !(st.layout && st.layout.groups.some((g) => g.ids.includes(id)))) st.tailOpen = true; // a resolved item lives in the tail
     if (st.mode === 'single') root.dataset.view = 'item';
-    else if (!st.measured && !syncId) st.asked = id;
+    else if (!st.measured && st.byDoor) st.asked = id;
   };
 
   // ── the list ──
@@ -1083,7 +1083,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
   const show = ({ itemId: id = null, sessionKey: key = null, scope = null } = {}) => {
     if (key) st.scopeKey = key;
     else if (scope === 'all') st.scopeKey = null; // lane foryou-honest (P3-7): the tray head's ⤢ = the tray's scope, never the one another device left
-    if (id) st.pendingItem = id;
+    if (id) { st.pendingItem = id; st.byDoor = true; }
     st.layout = null; // every door is an OPEN: the list re-sorts (the popup's rule; a window kept open all day would never re-sort otherwise)
     render();
     if (id) list.querySelector(`.iw-row[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' });
