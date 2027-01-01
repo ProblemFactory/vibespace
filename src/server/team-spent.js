@@ -12,7 +12,7 @@
  */
 const PEOPLE = require('../team-people.js'), TEAMS = require('../usage-teams.js');
 const { teamsNow } = require('./usage-teams.js'), { daysOf } = require('../zone-days.js');
-const LAB = require('../team-labels.js');
+const LAB = require('../team-labels.js'), { sameConversation } = require('../task-membership.js');
 const TREE = require('../team-tree.js');
 
 const HOUR = 3600e3, DAY = 24 * HOUR, USUAL = 7 * DAY, LONGEST = 92 * DAY, WAIT_MS = 25e3;

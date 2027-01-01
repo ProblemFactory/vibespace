@@ -186,7 +186,7 @@ const byWord = async (program, { old = false } = {}) => {
 await scene(async () => {
   for (const p of Object.keys(WAYS)) { const got = await byWord(p); ok(same(got, ['running', 0, 1]), `${p}: its records one by one: no turn while it works, and one once it says that it rests`, got); }
   const was = await byWord('claude', { old: true }); ok(was[2] === 0, 'RED (looked at with the turn\'s result, as it was): of Claude it is never begun, for that program says behind it that it rests', was);
-  ok(/if \(d !== lastTurns\) \{ lastTurns = d; broadcastActiveSessions\(\); require\('\.\/src\/server\/team-tasks\.js'\)\.current\(\)\?\.turnsMoved\(\); \}/.test(text('server.js')), 'the hub asks it there, in its one look a second at who runs');
+  ok(/if \(d !== lastTurns\) \{ lastTurns = d; broadcastActiveSessions\(\); require\('\.\/src\/server\/team-tasks\.js'\)\.current\(\)\?\.turnsMoved\(\); require\('\.\/src\/server\/team-at-once\.js'\)\.current\(\)\?\.moved\(\); \}/.test(text('server.js')), 'the hub asks it there, in its one look a second at who runs');
   // …and where the hub starts while all of them rest
   const h = await hub(); await h.do(LEAD, 'new', { text: 'a', to: ONE }); h.s(ONE).runs = true; await h.do(ONE, 'in', { ids: '1', text: 'done' }); await settled(20); h.w.stop(); ok(h.turns.length === 0, 'it stopped while somebody worked'); const g = await hub({ dir: h.dir, clock: h.clock }); g.slots.set(LEAD, { t: 'x', set: [] }); await settled(60, () => g.turns.length); ok(g.turns.length === 1, 'the next start finds all of them at rest: one turn', g.turns);
 });

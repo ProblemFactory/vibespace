@@ -1350,8 +1350,8 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
       return { ...v, hold };
     }
     if (v.ok) { if (inPacket) heardOf(String(cid), now); return v; }   // (asked whether it would go: its place stands till it does)
-    if (A.isHoldWhy(v.why)) { hasAsked(whose); const place = onHoldPlace(onHold); Object.defineProperty(v, 'place', { value: place, configurable: true }); Object.defineProperty(v, 'places', { value: [place], configurable: true }); return sayRefusal({ reason, session, sessionId, sessionName, cid, identity, key, v, now, inbox: false }); }   // (its card is the hold's own: no notice beside it)
     if (v.why === 'team-busy' || v.why === 'team-day') { hasAsked(whose); const at = (teamDay || teamBusy).place; if (teamDay) atOnce()?.leaves(session, cid, v.why); for (const [k, x] of [['place', at], ['places', [at]]]) Object.defineProperty(v, k, { value: x, configurable: true }); return sayRefusal({ reason, session, sessionId, sessionName, cid, identity, key, v, now, inbox: false }); }   // (the team's own page says who waits)
+    if (A.isHoldWhy(v.why)) { hasAsked(whose); const place = onHoldPlace(onHold); Object.defineProperty(v, 'place', { value: place, configurable: true }); Object.defineProperty(v, 'places', { value: [place], configurable: true }); return sayRefusal({ reason, session, sessionId, sessionName, cid, identity, key, v, now, inbox: false }); }   // (its card is the hold's own: no notice beside it)
     if (session || cid) atOnce()?.leaves(session, cid, v.why);   // (something else holds it now: its room in its team may be the next one's)
     hasAsked(whose);
     if (A.isHeldWhy(v.why) && v.why !== 'payer-unknown' && !A.isPictureWhy(v.why)) wanted = true;   // held by the lock or the read: the write that lifts it books for it
@@ -1541,10 +1541,8 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     sweepHolds(now);
     const list = Array.isArray(items) ? items.filter(Boolean) : [];
     // …and one of them that is on hold in its team refuses a batch nobody pressed, as anything else does that holds one of its slots
-    const heldIt = list.find((it) => onHoldFact(reason, it.session || null, it.cid || null)), held = heldIt && onHoldFact(reason, heldIt.session || null, heldIt.cid || null);
-    if (held) { const v = A.authorizeUnattendedSpend({ reason, state, limits: limits(), onHold: held, now }); Object.defineProperty(v, 'places', { value: [onHoldPlace(held)], configurable: true }); return sayRefusal({ reason, sessionId: heldIt.sessionId, sessionName: heldIt.sessionName, v: { ...v, n: list.length, groups: [v] }, now, inbox: false }); }
-    const busyIt = list.map((it) => { const ask = (keeper) => teamFact(keeper, 'what its team says', reason, it.session || null, it.cid || null), d = ask(dayShare), b = d || ask(atOnce); return { it, b, is: d ? { teamDay: d } : { teamBusy: b } }; }).find((x) => x.b);
-    if (busyIt) { const v = A.authorizeUnattendedSpend({ reason, state, limits: limits(), ...busyIt.is, now }); Object.defineProperty(v, 'places', { value: [busyIt.b.place], configurable: true }); return sayRefusal({ reason, sessionId: busyIt.it.sessionId, sessionName: busyIt.it.sessionName, v: { ...v, n: list.length, groups: [v] }, now, inbox: false }); }
+    const askTeam = (it, keeper) => teamFact(keeper, 'what its team says', reason, it.session || null, it.cid || null), stops = list.map((it) => { const h = onHoldFact(reason, it.session || null, it.cid || null), d = h ? null : askTeam(it, dayShare), b = h || d ? null : askTeam(it, atOnce); return h ? { it, is: { onHold: h }, place: onHoldPlace(h) } : d ? { it, is: { teamDay: d }, place: d.place } : b ? { it, is: { teamBusy: b }, place: b.place } : null; }).find(Boolean);
+    if (stops) { const v = A.authorizeUnattendedSpend({ reason, state, limits: limits(), ...stops.is, now }); Object.defineProperty(v, 'places', { value: [stops.place], configurable: true }); return sayRefusal({ reason, sessionId: stops.it.sessionId, sessionName: stops.it.sessionName, v: { ...v, n: list.length, groups: [v] }, now, inbox: false }); }
     // B-87fd (3) (A) follow (主开发 r6464 2.): THE FACT FOR EVERY ITEM, before the named and unnamed split — an item that arrives with an
     // earlier identity (a bulk resume's re-ask falls back to its press-time identity) is never passed under a member its conversation has lost
     const resolved = list.map((it) => { const nm = noMemberFact(it.session || null), pu = nm ? null : payerUnknownFact(it.session || null, reason); return { ...it, nm, pu: pu && { ...pu, waits: A.payerWaits(reason, false, pu.cause) }, identity: nm || pu ? null : identityFor(it.session || null, it.identity || null) }; });   // B-b189: who pays cannot be told — the same rule
@@ -1653,7 +1651,8 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
     const identity = chargedOn({ session, identityHint, hold, reservation });   // before anything drops the hold
     sweepHolds(now);
     if (letGoBefore({ hold, reservation }, (s) => { s.state = A.noteUnattendedSpend(s.state, { identity, at: now, limits: limits(), reason, rid: reservation, carried: !!carried, drain: !!drain, ended: !!ended, behind, press, print: P.printOf(convOf(session, null)), by }).state; })) return null;   // B-574d: another keeper counted it
-    yesOver(hold, false); atOnce()?.noted(hold);
+    yesOver(hold, false);
+    atOnce()?.noted(hold);
     const let1 = hold ? pending.find((h) => h.id === hold) : null, live = !!let1, whose = { print: (let1 && let1.c) || P.printOf(convOf(session, null)), loan: !!let1 && let1.loan === true, by };   // row B-8c64
     // convert, never double-count: the stamp below IS this hold's outcome
     if (hold) pending = A.releasePending(pending, hold);
@@ -1730,7 +1729,8 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
    *  @returns true when a live hold was actually given back */
   function release({ hold = null, reservation = null, now = Date.now() } = {}) {
     sweepHolds(now);
-    yesOver(hold, true); atOnce()?.back(hold);
+    yesOver(hold, true);
+    atOnce()?.back(hold);
     // A RESERVATION RETURNED (lane queued-is-not-woke): the queued frame it was taken for was handed back before a turn
     // carried it — its stamp leaves the windows (an id this guard never stamped returns nothing: still money-safe)
     if (letGoBefore({ hold, reservation }, (s) => { if (reservation) s.state = A.returnReservation(s.state, { rid: reservation, now }).state; })) return false;   // B-574d: counted by the keeper that took the lock — nothing of it is given back here

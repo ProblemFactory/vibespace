@@ -899,7 +899,7 @@ function opsOver(getDeps) {
    *  Never called for a fallback, a limit's step down, a lock's repin or any other switch the hub or the CLI made. */
   function handPick(s, change, { t = Date.now(), again = false } = {}) {
     if (!s || !change || s.mode !== 'chat') return false;
-    if (('effort' in change || 'model' in change) && shared.teamActs && shared.teamActs.values && WHO.now().by.kind === 'person') { try { shared.teamActs.values.handPicked(ownKeyOf(s), change); } catch (e) { console.warn(`[team] a pick of the person's was not written into its team's record (${errWord(e)})`); } }   // (that one's own word stands over what its label says: src/server/team-values.js)
+    if (('effort' in change || 'model' in change) && shared.teamActs && shared.teamActs.values && WHO.now().by.kind === 'person') { try { shared.teamActs.values.handPicked(ownKeyOf(s), change); } catch (e) { const cause = errWord(e); console.warn(`[team] a pick by hand was not written into the record of its team — ${cause}`); } }   // (that one's own word stands over what its label says: src/server/team-values.js)
     if (change.permission === PLAN) { const b = s._beforePlan; return sayMode(s, { plan: true, ...(again ? { again } : {}), ...(b && b.laid ? { at: b.at, ...(b.wall ? { wall: true } : {}) } : stamp(t)), ...(change.permissionByHand === PLAN ? { hand: true } : {}) }); }
     if ('permission' in change && (s._savedAtStart || {}).yes) noteIs(s, { yes: null });   // (the later word)
     if (waitsYet(s)) { keepPicks(s, PICKS.handChange(PICKS.owes(s) ? s : { mode: s.mode, _picks: { over: [] } }, change, { reads: readsOf(s.backend), at: t })); return true; }
