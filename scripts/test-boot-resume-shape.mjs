@@ -697,6 +697,8 @@ async function surviveShape(tag, { red = null, scene = null } = {}) {
   }
   console.log(`  ${bufs.length} buffers filled: ${(filled / 1e6).toFixed(1)} MB`);
   console.log(`  ${unbill()} meta(s) without their billing source (the restart's backfill reads each survivor's again)`);
+  // THE RELEASE'S BACKFILL HAS WORK ONLY WHERE NOBODY HEARS THE FILES: a turn's first line names its billing source, and a start that hears it knows it before that backfill's three seconds are over. So its scene is the first start behind a release that kept no places (src/server/heard-marks.js): what was said is drawn and not heard
+  if (red === 'forking-backfill') fs.rmSync(path.join(wt, 'data', 'heard-marks.json'), { force: true });
   // r7464 (3): THE SECOND LOOK, right before the new hub starts (after the stop and the fill, NEVER after the boot) — what the restore
   // will list: each conversation's socket file in data/sockets, its dtach master holding it (its wrapper's PARENT, whose command line
   // names that socket — the master boot-restore's own retire names) and its wrapper by number and start (the side file judged again).
