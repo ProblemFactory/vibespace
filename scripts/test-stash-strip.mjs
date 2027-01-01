@@ -463,9 +463,9 @@ globalThis.document = { createElement: (t) => new El(t) };   // what the strip b
   const state = new El('span'); state.className = 'sess-state-chip'; card.appendChild(state); list.appendChild(card);
   SS.patchStashHints(list, [{ id: 'w1', stash: f3 }]);
   const hint = card.querySelector('.sess-stash-chip');
-  ok(gateOf(hint) && hint.querySelector('.chip-text').textContent === '3 waiting' && gateOf(/a channel receipt/.test(hint.dataset.tip)) && card.children[1] === hint, 'the card gains "3 waiting" after its state chip (the tooltip names them)');
+  ok(gateOf(hint) && hint.querySelector('.chip-text').textContent === '3 unread by it' && gateOf(/a channel receipt/.test(hint.dataset.tip)) && card.children[1] === hint, 'the card gains "3 unread by it" after its state chip (the tooltip names them)');
   SS.patchStashHints(list, [{ id: 'w1', stash: S.summarize({ jobs: [{}] }) }]);
-  ok(card.querySelector('.sess-stash-chip') === hint && hint.querySelector('.chip-text').textContent === '1 waiting', 'a change patches the SAME chip');
+  ok(card.querySelector('.sess-stash-chip') === hint && hint.querySelector('.chip-text').textContent === '1 unread by it', 'a change patches the SAME chip');
   SS.patchStashHints(list, [{ id: 'w1', stash: null }]);
   ok(!card.querySelector('.sess-stash-chip'), 'nothing waiting ⇒ the hint is removed');
 }
@@ -1474,13 +1474,13 @@ function producerCensus(src) {
   const gen = read('src/server/agent-tool-generators.js'); const i0 = gen.indexOf('const script = `#!/usr/bin/env node\n// vibespace-hook'); const i1 = gen.indexOf('`;\n  landTool(HOOK_CMD, script', i0);   // r11073: the hook lands through the store writer
   // 主开发 r7447 (B), the 2.369.429 hosted proof: since B-1bdf unit 1 the template holds ONE interpolation — the matcher's file text
   // (${SSH_NOTICE_TEXT}, read by the generator's own line) — so the tracked file equals the template EVALUATED. Exactly one placeholder,
-  // no other interpolation, no escape (the source then differs from the written string in that one place only); the placeholder a
+  // no other interpolation, no escape but a doubled backslash, which the template says as one (read so here); the placeholder a
   // quoted string and the replacer a function (the matcher's own $-patterns are never expanded). A second interpolation or an escape
   // added later is RED here, never a silent pass; a template or a matcher change without a regenerated hook is RED as before.
-  const tpl = gen.slice(i0 + 'const script = `'.length, i1), PH = '${SSH_NOTICE_TEXT}';
-  ok(i0 > 0 && i1 > i0 && tpl.split(PH).length === 2 && !gateOf(tpl.replace(PH, '').includes('${')) && !gateOf(tpl.includes('\\'))
+  const tpl = gen.slice(i0 + 'const script = `'.length, i1), PH = '${SSH_NOTICE_TEXT}', said = tpl.replaceAll('\\\\', '\\');
+  ok(i0 > 0 && i1 > i0 && tpl.split(PH).length === 2 && !gateOf(tpl.replace(PH, '').includes('${')) && !gateOf(tpl.replaceAll('\\\\', '').includes('\\'))
     && gateOf(gen.includes("const SSH_NOTICE_TEXT = fs.readFileSync(path.join(__dirname, '..', 'ssh-key-notice.js'), 'utf8')"))
-    && tpl.replace(PH, () => read('src/ssh-key-notice.js')) === read('data/bin/vibespace-hook.mjs'), 'the generator\'s template, EVALUATED (its one placeholder the matcher\'s file text), IS the tracked hook script, byte for byte (it is regenerated at every boot)');
+    && said.replace(PH, () => read('src/ssh-key-notice.js')) === read('data/bin/vibespace-hook.mjs'), 'the generator\'s template, EVALUATED (its one placeholder the matcher\'s file text), IS the tracked hook script, byte for byte (it is regenerated at every boot)');
 }
 {
   // ── 5. THE ORDER (r7 vs r5): the sections stand where they always stood; where the fit decisions coincide the bytes are identical ──
