@@ -5,7 +5,7 @@
 //   lead      the conversation that leads, by the name the group's list has for it, or null: nobody
 //   limits    the person's: `most` members, `alone` (how far a member may go by itself), and a row an agent program (agentRow)
 //   members   one row a member: `for` (the lead's words, a line a person reads), `by` (who opened it; null: the person put it in), `mode` (the last permission mode an agent
-//             of the team gave it, `modeAt`), `at`, and `goneOn`: its window was cleared and goes on as that conversation (`goneAt`: since when), which has its place now.
+//             of the team gave it, `modeAt`), `at` (when it came in; 0: nobody wrote that down), `outAt` (when the archive took it out, kept where it was brought back from there and is not in the team again), and `goneOn`: its window was cleared and goes on as that conversation (`goneAt`: since when), which has its place now.
 //             `told`: what it is told of the team's material by itself (src/team-material.js): { off: true }, nothing, or { only: [rows] }, these; not there: all of it
 //   manage    rows of who may do what to whom: src/team-rights.js reads them, src/server/team-manage.js writes them, one row a member, right and giver. `over`: the whole team, or a list of names in which `own`
 //             stands for whom that member opens itself. `by`: who gave it; null: it was given from the lead's place, by whoever led then or by the person, and stays when another leads. It goes when that
@@ -113,7 +113,7 @@ function heldRow(v) {
   return { id: v.id, until, how: v.how, by: keyOk(v.by) ? v.by : null, why: line(v.why), at: Number(v.at) || 0, ...(goalRow(v.goal) ? { goal: goalRow(v.goal) } : {}) };
 }
 /** a row of `members` as it holds, or null: it names nobody */
-const memberRow = (r) => (isObj(r) && keyOk(r.key) ? { key: r.key, for: line(r.for), by: keyOk(r.by) ? r.by : null, mode: typeof r.mode === 'string' && r.mode ? r.mode.slice(0, 40) : null, modeAt: Number(r.modeAt) || 0, at: Number(r.at) || 0, ...(toldRow(r.told) ? { told: toldRow(r.told) } : {}), ...(heldRow(r.held) ? { held: heldRow(r.held) } : {}), ...(keyOk(r.goneOn) ? { goneOn: r.goneOn, goneAt: Number(r.goneAt) || 0 } : {}) } : null);
+const memberRow = (r) => (isObj(r) && keyOk(r.key) ? { key: r.key, for: line(r.for), by: keyOk(r.by) ? r.by : null, mode: typeof r.mode === 'string' && r.mode ? r.mode.slice(0, 40) : null, modeAt: Number(r.modeAt) || 0, at: Number(r.at) || 0, ...(Number(r.outAt) > 0 ? { outAt: Number(r.outAt) } : {}), ...(toldRow(r.told) ? { told: toldRow(r.told) } : {}), ...(heldRow(r.held) ? { held: heldRow(r.held) } : {}), ...(keyOk(r.goneOn) ? { goneOn: r.goneOn, goneAt: Number(r.goneAt) || 0 } : {}) } : null);
 /** a row of `follows` as it holds, or null: what `from` had by others of the team, and let them use, is owed to `to`, whole ('all') or what lies in the vault alone */
 const followRow = (r) => (isObj(r) && keyOk(r.from) && keyOk(r.to) && !sameConversation(r.from, r.to) && ['all', 'vault'].includes(r.owed) ? { from: r.from, to: r.to, owed: r.owed, at: Number(r.at) || 0 } : null);
 /** a row of `manage` as it holds, or null. `over`: the whole `team`, or a list of names, OWN among them. One that cannot be read gives nothing */
@@ -215,14 +215,17 @@ const isSeen = (agent, folder) => (r) => isObj(r) && r.agent === agent && r.fold
 const sawSettings = (team, agent, folder, is) => team.seen.some((r) => isSeen(agent, folder)(r) && r.is === is);
 function withSettings(raw, { agent, folder, is }, at = 0) { const row = seenRow({ agent, folder, is, at }), had = Array.isArray(over(raw).seen) ? raw.seen : []; return !row || had.some((r) => isSeen(agent, folder)(r) && r.is === is) ? raw : { ...over(raw), seen: [...had.filter((r) => !isSeen(agent, folder)(r)), row].slice(-SEEN_MAX) }; }
 const withoutSettings = (raw, agent, folder) => (Array.isArray(over(raw).seen) && raw.seen.some(isSeen(agent, folder)) ? { ...raw, seen: raw.seen.filter((r) => !isSeen(agent, folder)(r)) } : raw);
-/** what is said of a member: `patch` over the row that stands, or a new one */
-function withMember(raw, key, patch = {}, at = 0) {
+/** what is said of a member: `patch` over the row that stands, or a new one. `came`: it comes into the team now, so a new row says so; else it was there before and nobody knows since when */
+function withMember(raw, key, patch = {}, at = 0, { came = false } = {}) {
   if (!keyOk(key)) return raw;
-  const list = Array.isArray(over(raw).members) ? raw.members : [], i = list.findIndex((r) => isObj(r) && keyOk(r.key) && sameConversation(r.key, key)), had = i < 0 ? { key, at } : list[i];
+  const list = Array.isArray(over(raw).members) ? raw.members : [], i = list.findIndex((r) => isObj(r) && keyOk(r.key) && sameConversation(r.key, key)), had = i < 0 ? { key, at: came ? at : 0 } : list[i];
   const next = { ...had, ...Object.fromEntries(Object.entries(patch).filter(([k]) => ['for', 'by', 'mode', 'goneOn'].includes(k)).map(([k, v]) => [k, k === 'for' ? line(v) : v || null])), ...(patch.mode ? { modeAt: at } : {}), ...(patch.goneOn ? { goneAt: at } : {}) };
   if (i >= 0 && Object.keys(next).every((k) => next[k] === had[k])) return raw;
   return { ...over(raw), members: i < 0 ? [...list, next] : list.map((r, j) => (j === i ? next : r)) };
 }
+
+/** WHEN THE ARCHIVE TOOK IT OUT, kept as it is brought back from there: its mark goes then (src/task-groups.js _liftUnarchived), and what it did in the team would be nobody's */
+function withOut(raw, key, at) { if (!keyOk(key) || !(at > 0)) return raw; const next = withMember(raw, key, {}, 0); return { ...next, members: next.members.map((r) => (isObj(r) && keyOk(r.key) && sameConversation(r.key, key) ? { ...r, outAt: at } : r)) }; }
 
 /** «NOT FOR THIS ONE», and «it shares nothing»: `what` = { door, resource } or { shares: false }. One row a member and thing; said again from the lead's place (`by` null) over a member's word, it is the lead's. At most so many: past that nothing is written (the caller says so), and none goes for a new one */
 const sameNot = (r, key, what) => isObj(r) && keyOk(r.key) && sameConversation(r.key, key) && (what.shares === false ? r.shares === false : r.door === what.door && r.resource === what.resource);
@@ -354,7 +357,7 @@ function fromOld(tasks, keys, { known = [] } = {}) {
     const here = Array.isArray(T.sessions) ? T.sessions : [], named = (bare) => (bare ? here.find((k) => conversationOf(k) === bare) || null : null), mine = new Set(all.filter((k) => k.team === T.id).map((k) => k.id));
     const key = all.find((k) => k.id === m.team.key && k.team === T.id && !k.revokedAt), led = key && Array.isArray(m.sessions) && m.sessions.length === 1 && onList(here, m.sessions[0]) ? m.sessions[0] : null, L = key && isObj(key.limits) ? key.limits : {};
     let rec = withLead(fresh({ making: false }), led);
-    for (const o of opened) { const k = mine.has(o.keyId) ? named(o.conversationId) : null; if (k && k !== led) rec = withMember(rec, k, { by: named(o.asker) }, Number(o.at) || 0); }
+    for (const o of opened) { const k = mine.has(o.keyId) ? named(o.conversationId) : null; if (k && k !== led) rec = withMember(rec, k, { by: named(o.asker) }, Number(o.at) || 0, { came: true }); }
     if (key) {
       const only = Array.isArray(L.models) ? L.models.filter((x) => x !== 'default' && modelOk(x)).slice(0, LIST_MAX) : null, accounts = L.accounts === 'any' ? 'billed' : Array.isArray(L.accounts) && L.accounts.every((a) => a === 'subscription') ? 'subscription' : 'default';
       const agents = Object.fromEntries([...new Set([...known, ...(Array.isArray(L.agents) ? L.agents : [])])].filter(agentOk).map((a) => [a, { on: !Array.isArray(L.agents) || L.agents.includes(a), ...(only ? { by: 'only', only } : {}), accounts }]));
@@ -383,4 +386,4 @@ const REFUSALS = Object.freeze({
   team_no_parent: '«{team}» is a team: nothing is put under it. Put the team into a Task Group instead',
 });
 
-module.exports = { roomSaid, withRoomSaid, MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, ACTS, TO_NOBODY, OWN, ROWS_MAX, WORDS_MAX, NAMED, REFUSALS, teamsOpen, NOTS_MAX, MANAGE_MAX, isTeam, read, toldRow, toldOf, withTold, keysOf, toldFacts, thingsKept, mayShare, notsFull, withNot, withoutNot, manageRoom, passClash, withManage, withoutManage, withRights, rightsFacts, manageRow, agentRow, agentLimits, limitsOf, limitsPlan, limitsFacts, fresh, withLead, withLimits, whole, withFolder, withoutFolder, sawSettings, withSettings, withoutSettings, withMember, HOLD_ENDS, GOAL_MAX, heldRow, heldOf, heldIn, holds, withHeld, renamed, thingRenamed, sharesLeft, followed, movedOn, managesNoMore, takesPlace, kept, fromOutside, fromOld, hasOld, laid };
+module.exports = { roomSaid, withRoomSaid, MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, ACTS, TO_NOBODY, OWN, ROWS_MAX, WORDS_MAX, NAMED, REFUSALS, teamsOpen, NOTS_MAX, MANAGE_MAX, isTeam, read, toldRow, toldOf, withTold, keysOf, toldFacts, thingsKept, mayShare, notsFull, withNot, withoutNot, manageRoom, passClash, withManage, withoutManage, withRights, rightsFacts, manageRow, agentRow, agentLimits, limitsOf, limitsPlan, limitsFacts, fresh, withLead, withLimits, whole, withFolder, withoutFolder, sawSettings, withSettings, withoutSettings, withMember, withOut, HOLD_ENDS, GOAL_MAX, heldRow, heldOf, heldIn, holds, withHeld, renamed, thingRenamed, sharesLeft, followed, movedOn, managesNoMore, takesPlace, kept, fromOutside, fromOld, hasOld, laid };

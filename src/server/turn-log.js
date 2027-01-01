@@ -349,13 +349,13 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
   }
   /** THE SUMS (the later verb and page ask this; no route yet): every request of the ledger in [since, until], once, by its first cause →
    *  { since, until, bookedUpTo, total, afterLimit, notKnown, by: { <cut>: rows } }. `by` from src/turn-lines.js CUTS; `only(row, place, book)`
-   *  leaves out what is not asked for. The total is the ledger's own over that time, to the token. `moves`: the ids that changed before this log began, [{ was, now, at }] (task-groups namesBefore) */
-  async function spent({ since, until = now(), by = ['starter'], only = null, zoneMin = 0, moves = [] } = {}) {
+   *  leaves out what is not asked for. The total is the ledger's own over that time, to the token. `memberOf(row)`: whose a request is, for the cut `member`, by whoever asks */
+  async function spent({ since, until = now(), by = ['starter'], only = null, memberOf = null, zoneMin = 0 } = {}) {
     if (!usageHistory) throw Object.assign(new Error('the usage ledger is not wired'), { code: 'not_ready' });
     const bad = by.filter((c) => !L.CUTS.includes(c)); if (bad.length) throw Object.assign(new Error(`no such cut: ${bad.join(', ')} (one of ${L.CUTS.join(', ')})`), { code: 'bad_args' });
-    const B = await book(since); B.older(moves); const first = await firsts(B, since, until);
+    const B = await book(since), first = await firsts(B, since, until);
     let S = null;
-    await usageHistory.eachRow(since, until, { begin: () => { S = L.sums(B, { by, only, zoneMin, first: new Map(first), price: (row) => usageHistory._priced(row) }); }, row: (r) => S.take(r) });
+    await usageHistory.eachRow(since, until, { begin: () => { S = L.sums(B, { by, only, memberOf, zoneMin, first: new Map(first), price: (row) => usageHistory._priced(row) }); }, row: (r) => S.take(r) });
     return { since, until, bookedUpTo: usageHistory.bookedUpTo(), ...S.answer() };
   }
   /** when a helper's file began, for one that ran before `since` already and whose launch the log did not see: looked for further back only while

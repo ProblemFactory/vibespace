@@ -9,7 +9,7 @@ import { t } from './i18n.js';
 import { num } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { UI_ICONS } from './icons.js';
 import { windowTypeIcon } from './window-types.js';
-import { firstThree, goneName, memberName, teamLines, teamName, withAsked } from './usage-team-lines.js'; // PURE: a team is one row, and what stands below it when it is unfolded
+import { addFigures, firstThree, goneName, memberName, teamLines, teamName, withAsked } from './usage-team-lines.js'; // PURE: a team is one row, and what stands below it when it is unfolded
 import { costWords, unpricedOf, sumParts, keepUnpriced, pricesHeldOf } from './usage-cost-words.js'; // PURE (B-d578 P1-b): a cost with an unknown part says so
 
 /**
@@ -525,7 +525,7 @@ function chartSplit(body, data, panel, mlist, teams = {}) {
   // All datasets share ONE metric — tooltip names the SERIES, not the metric.
   opts.plugins.tooltip.callbacks.label = (ctx) => { const raw = m.key === 'cost' ? ctx.dataset.raws?.[ctx.dataIndex] : null; return `${ctx.dataset.label}: ${raw ? rowCost(raw) : m.fmt(horizontal ? ctx.parsed.x : ctx.parsed.y)}`; };
   // (a team in a cross: each part of its bar has its own three. Where the conversations are the series there is no figure of a member, and none is told)
-  const nameOf = (r, k) => { const g = (rowBy.get(r.key) || {}).members || []; return (g.find((x) => x.key === k) || {}).name || null; }, partOf = (r, j) => r.members.map((x) => ({ key: x.key, name: nameOf(r, x.key), ...(j < kept.length ? x.cells[kept[j]] || {} : sumParts(rest.map((k) => x.cells[k]))) }));
+  const nameOf = (r, k) => { const g = (rowBy.get(r.key) || {}).members || []; return (g.find((x) => x.key === k) || {}).name || null; }, partOf = (r, j) => r.members.map((x) => ({ key: x.key, name: nameOf(r, x.key), ...(j < kept.length ? x.cells[kept[j]] || {} : addFigures(rest.map((k) => x.cells[k]))) }));
   teamTips(opts, rows.map((r) => ({ raw: r })), { go: teams.go, metric: () => m, of: (i, j) => partOf(rows[i], j) });
   if (stacked) {
     const catAxis = horizontal ? 'y' : 'x';

@@ -96,7 +96,7 @@ const all = (v) => ({ lead: v, wake: v, reply: v });
 
 say('① an opening');
 {
-  const x = await hub(), writes = []; const save = x.tg._save.bind(x.tg); x.tg._save = (...a) => { writes.push(J(x.led().members.map((m) => [m.for, m.by])) + (x.tg.get(x.T).sessions || []).length); return save(...a); };
+  const x = await hub(), writes = []; const save = x.tg._save.bind(x.tg); x.tg._save = (...a) => { writes.push(J(x.led().members.filter((m) => m.key !== LEAD).map((m) => [m.for, m.by])) + (x.tg.get(x.T).sessions || []).length); return save(...a); };
   const { r, key } = await x.open({ cwd: SUB }), s = x.session(key) || {}, row = x.row(key);
   ok(r.ok && r.mode === 'auto' && r.modePicked === true && x.modeAt(0) === 'auto' && s.cwd === SUB && s.name === 'a job', 'its lead names no mode: the member runs in its lead\'s own, in the folder that was named, without the instance\'s «no question at all»', { r, mode: x.modeAt(0), cwd: s.cwd });
   ok(row && row.for === 'the web page' && row.by === LEAD && row.mode === 'auto' && x.tg.get(x.T).sessions.includes(key), 'it is of the team, and the record says what it is for, who opened it and in which mode', { row, sessions: x.tg.get(x.T).sessions });
@@ -105,7 +105,7 @@ say('① an opening');
   ok(same(x.charged[0], { key: `team:${x.T}`, name: 'the team «Harbour works»' }), 'it is charged to the team, by the name a person knows it by', x.charged);
   const cx = await x.open({ agent: 'codex', name: 'another' });
   ok(cx.r.ok && cx.r.mode === 'asks-first' && x.modeAt(1) === 'read-only {"approval":"on-request"}', 'a Codex member under that lead reads, and asks before it changes anything (主开发 r18288 1 A)', { r: cx.r, at: x.modeAt(1) });
-  const bare = without(SF, 'const led = says && TR.isTeam(t) ? TR.withMember(t.led, key, says, Date.now()) : t.led;', 'const led = t.led;', 'the-place-has-no-words').TaskGroupManager, y = await hub({ TG: bare }), o = await y.open();
+  const bare = without(SF, 'const led = TR.isTeam(t) && (says || back) ? TR.withMember(t.led, key, says || {}, Date.now(), { came: !!back }) : t.led;', 'const led = t.led;', 'the-place-has-no-words').TaskGroupManager, y = await hub({ TG: bare }), o = await y.open();
   ok(o.r.ok && y.row(o.key) === null, 'RED (the store takes the place and drops the words): the member stands on the list, and nobody can say what for', { r: o.r, row: y.row(o.key) });
 }
 
@@ -119,7 +119,7 @@ say('② who may, how many, where, by which limits');
     'no such program': [await by({ agent: 'shell' }), 'agent_unknown'], 'a program that is off': [await by({ agent: 'codex' }), 'agent_off'], 'a model that is left out': [await by({ model: 'claude-haiku-5-5' }), 'model_left_out'], 'more effort than allowed': [await by({ model: 'opus', effort: 'max' }), 'effort_too_high'],
     'a folder elsewhere': [await by({ model: 'opus', cwd: AWAY }), 'folder_not_allowed'], 'no such folder': [await by({ model: 'opus', cwd: ROOT + '/none' }), 'bad_cwd'], 'a path that is not whole': [await by({ model: 'opus', cwd: 'web' }), 'bad_cwd'], 'the folder one is in': [await by({ model: 'opus', cwd: '.' }), 'bad_cwd'], 'a mode over its lead\'s': [await by({ model: 'opus', mode: 'bypassPermissions' }), 'mode_too_wide'],
   }; void looked;
-  ok(Object.values(table).every(([g, w]) => g === w) && x.starts.length === from && x.led().members.length === 1, 'each is refused by its own name, and nothing starts', Object.fromEntries(Object.entries(table).filter(([, [g, w]]) => g !== w)));
+  ok(Object.values(table).every(([g, w]) => g === w) && x.starts.length === from && x.led().members.filter((m) => m.key !== LEAD).length === 1, 'each is refused by its own name, and nothing starts', Object.fromEntries(Object.entries(table).filter(([, [g, w]]) => g !== w)));
   const e = await x.open({ model: 'opus' }), eff = x.starts[x.starts.length - 1].frame.effort; ok(e.r.ok && eff === 'high' && e.r.effortPicked === true, 'an effort that is bound and not named is named at the bound', { r: e.r, eff });
   await x.end(e.key); const full = await by({ model: 'opus' }); need(await quiet(() => x.acts.archive({ member: e.key }, x.caller())), 'the archive'); const free = await by({ model: 'opus' });
   ok(full === 'team_full' && free === 'done', 'two are allowed: one that is stopped takes its place still, an archived one gives it back', { full, free });

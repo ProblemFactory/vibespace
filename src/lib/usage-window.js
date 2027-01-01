@@ -466,7 +466,7 @@ export function openUsageWindow(app, opts = {}) {
       });
     }
     body.appendChild(renderFooter(d));
-    if (state.asked) { const row = [...body.querySelectorAll('[data-team]')].find((el) => el.dataset.team === state.asked), to = row || body.querySelector('.usage-sec-session'); if (to) queueMicrotask(() => to.scrollIntoView({ block: row ? 'center' : 'start' })); if (row) { row.classList.add('is-asked'); state.asked = null; } }   // (its table waits for its split until it is on screen: then the next paint has the row)
+    if (state.asked) { const row = [...body.querySelectorAll('[data-team]')].find((el) => el.dataset.team === state.asked), to = row || body.querySelector('.usage-sec-session'); if (to) queueMicrotask(() => to.scrollIntoView({ block: row ? 'center' : 'start' })); if (row) state.asked = null; }   // (its table waits for its split until it is on screen: then the next paint has the row)
     for (const k of [...state.held]) if (!drawn.has(k)) state.held.delete(k);
   };
   const withPivot = (key, sec) => { pivotHere(key, sec, { note: false }); return sec; };

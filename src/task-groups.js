@@ -4085,7 +4085,7 @@ class TaskGroupManager {
     // the census cure (finding 3): a conversation bound AGAIN after its archive stays — an unbind still owed for it is not retried
     // (it re-enters the baseline: the person's later act wins)
     this._archRebound([key]);
-    const led = says && TR.isTeam(t) ? TR.withMember(t.led, key, says, Date.now()) : t.led;
+    const led = TR.isTeam(t) && (says || back) ? TR.withMember(t.led, key, says || {}, Date.now(), { came: !!back }) : t.led;   // (whoever put it there, its row says since when it is in the team: what it did before is not the team's)
     if (back || led !== t.led) {
       if (back) { t.sessions = [...t.sessions.filter((k) => !sameConversation(k, key)), key]; this._setLeft(t, back); }   // an older spelling of the same conversation gives way to its name
       if (led !== t.led) t.led = led;
@@ -4497,7 +4497,7 @@ class TaskGroupManager {
     const ids = [];
     for (const t of Object.values(this._state.tasks)) {
       if (!t || !Array.isArray(t.left) || !t.left.some((m) => m && m.by === 'archive')) continue;
-      const r = leftUnarchived(t.left, (k) => now.has(k)); if (r.moved) { this._setLeft(t, r); t.updatedAt = Date.now(); ids.push(t.id); }
+      const r = leftUnarchived(t.left, (k) => now.has(k)); if (r.moved) { if (TR.isTeam(t)) for (const m of leftMarks(t.left)) if (m.by === 'archive' && !r.left.some((x) => x.k === m.k)) t.led = TR.withOut(t.led, m.k, m.at); this._setLeft(t, r); t.updatedAt = Date.now(); ids.push(t.id); }
     }
     if (ids.length) { this._save(); this._notify(ids); }
   }
