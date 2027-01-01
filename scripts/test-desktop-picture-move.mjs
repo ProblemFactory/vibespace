@@ -57,9 +57,10 @@ try {
   await loud.n.stop(loud.id, { why: 'user' });
   const endsInside = async (mod) => {
     const gate = {}; gate.at = new Promise((r) => { gate.reached = r; }); gate.open = new Promise((r) => { gate.go = r; });
-    const m = await older({ mod, before: () => { scene.how = { gate }; } }); await gate.at; scene.how = {};
+    let torn = false; const m = await older({ mod, before: () => { scene.how = { gate }; }, next: { hooks: { onTeardown: () => { torn = true; } } } }); await gate.at; scene.how = {};
     endKnown(idOf(m.was.app), 'the app, in the middle of its picture\'s move', 'SIGKILL'); await until(() => !D.pidAlive(m.was.app));
-    await m.n.tick(); await until(() => !D.pidAlive(m.was.server) && !D.pidAlive(m.was.x)); await sleep(400); gate.go(); await until(() => gate.served);   // the app's own teardown is over: what comes now is the move's to end
+    await m.n.tick(); await until(() => !D.pidAlive(m.was.server) && !D.pidAlive(m.was.x) && torn); gate.go(); await until(() => gate.served);   // the app's own teardown has SAID that it is over, its last look for what still carries its mark with it: what comes now is the move's to end
+    const late = born.at(-1); await until(() => !D.sameProcess(late.pid, late.starttime) || D.environHas(late.pid, `${DS.SESSION_ENV}=${m.id}`), 2000, 2);   // (right behind its start a process's environment reads empty for an instant)
     const stands = () => born.filter((x) => x && D.sameProcess(x.pid, x.starttime) && D.environHas(x.pid, `${DS.SESSION_ENV}=${m.id}`));
     await until(() => stands().length === 0, mod === DS ? 8000 : 600); const left = stands();
     for (const x of left) endKnown(x, 'a server left over', 'SIGKILL');
