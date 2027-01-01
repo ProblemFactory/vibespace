@@ -531,7 +531,7 @@ const SETTINGS_SCHEMA = {
   'history.keepCopies': {   // row B-333c: read by src/server/conversation-record.js alone, live, at each making
     type: 'boolean', default: true,
     label: t('Keep a copy of Claude and Codex conversations'),
-    description: t("After each turn VibeSpace writes its own copy of a Claude or Codex conversation on this machine. A conversation can then still be read once Claude Code or Codex has removed its file. Off writes no more copies; the ones that are there stay."),
+    description: t("Claude and Codex may remove the files of old conversations. With this on, VibeSpace keeps a copy after every answer, and you can still read the conversation here. Off makes no more copies; the ones that are there stay."),
     details: [t('Messages are kept whole, long tool outputs are cut. All copies together take at most 1 GB.'), t("Once a conversation's file is gone, its copy is kept in VibeSpace's data folder, outside that limit, until you delete the conversation.")],
     category: t('Chat'), liveApply: true,
   },

@@ -5223,9 +5223,9 @@ class ChatView {
 
   /** A history window that was handed nothing says why, and so does one whose reader refused and that holds what VibeSpace kept beside it (an agent's browser cards): what refused to open the conversation (`historyRefused`), in the page's language where it names its sentence; else that there is nothing yet. */
   _sayEmpty(msg) {
-    if (msg.ownCopy || this._ownCopy) this._ownCopyIs(msg.ownCopy); if (msg.ownCopy) return; this._saidEmpty = true;   // (the line under it says it)
-    const no = msg.historyRefused, words = no && (no.i18n && no.i18n.key ? t(no.i18n.key, i18nParams(no.i18n)) : no.message);
-    this._renderers.appendSystem(words || t("No messages in this session's transcript yet."));
+    const none = msg.ownCopy === 'none'; if (msg.ownCopy || this._ownCopy) this._ownCopyIs(msg.ownCopy); if ((msg.ownCopy && !none) || (none && this._noneLine?.isConnected)) return; this._saidEmpty = true;   // (the line under it says it, with what there is to press; that neither has it is said in the window itself, where one looks)
+    const no = msg.historyRefused, words = none ? t('There is nothing to show: {program} does not have this conversation, and VibeSpace has no copy of it.', { program: getBackendMeta(this._backendId())?.label || this._backendId() }) : no && (no.i18n && no.i18n.key ? t(no.i18n.key, i18nParams(no.i18n)) : no.message);
+    const line = this._renderers.appendSystem(words || t("No messages in this session's transcript yet.")); if (none) this._noneLine = line;
   }
 
   _sayHistoryNotLoaded(code, { info = null, of = null } = {}) {   // (a caller's `again` — a reset that removed the line — needs nothing now: the line's place decides)
@@ -10434,7 +10434,7 @@ class ChatView {
 
   /** row B-333c: WHAT THIS WINDOW SHOWS IS WHAT VIBESPACE KEPT → true: its program does not have it now, and there is nothing to resume · 'part': the same, and more was said than is left · 'unsure': nobody can say just now whether it has · 'cannot': the copy cannot be read just now · 'maybe': nor is it known whether there is one · 'none': neither has it · false: its own history. Of none of them is a model, a mode or an outbox known */
   _ownCopyIs(v) {
-    const now = v || false; if (now === (this._ownCopy || false)) return; this._ownCopy = now;
+    const now = v || false; if (now === (this._ownCopy || false)) return; this._ownCopy = now; if (now !== 'none') { this._noneLine?.remove(); this._noneLine = null; }
     if (this._statusBar?.element) this._statusBar.element.style.display = now ? 'none' : '';
     if (this._resumeBar && this._readOnly) { this._resumeBar.remove(); this._resumeBar = null; this._showResumeBar(); }
   }
@@ -10447,6 +10447,7 @@ class ChatView {
     if (this._endedFork || this._forkHold) return;   // 主开发 r13471 / r13614 L2: the window's fact (or its hold) — read before any message is loaded
     const container = this._container;
     if (!container) return;
+    if (this._ownCopy === 'none') return;   // (the window says it: `_sayEmpty`)
     if (this._subagentView || this._ownCopy) {
       // Say WHY there is no input instead of offering a Resume that would be
       // wrong (no-silent-state rule) — a note, no button.
@@ -10459,11 +10460,10 @@ class ChatView {
         : this._ownCopy === 'part' ? t('Only a part of this conversation is left, in a copy that VibeSpace kept: {program} does not have it here now, so you can read it, but not go on with it.', { program })
         : this._ownCopy === 'cannot' ? t('VibeSpace kept a copy of this conversation, but cannot read it just now.')
           : this._ownCopy === 'maybe' ? t('VibeSpace cannot look just now whether it kept a copy of this conversation.')
-          : this._ownCopy === 'none' ? t('{program} does not have this conversation here now, and VibeSpace has no copy of it.', { program })
           : this._ownCopy ? t('What {program} keeps of this conversation cannot be read just now, so you cannot go on with it yet. This is what VibeSpace read of it last.', { program })
             : t('Sub-agent conversation — read-only. It ran inside its parent session; resume the parent to continue.');
       bar.append(note);
-      if (this._ownCopy && ![true, 'part', 'none'].includes(this._ownCopy)) {   // the one thing to do about it: once its file is read again, the window has its Resume
+      if (this._ownCopy && ![true, 'part'].includes(this._ownCopy)) {   // the one thing to do about it: once its file is read again, the window has its Resume
         const again = document.createElement('button'); again.className = 'chat-resume-btn'; again.innerHTML = `${UI_ICONS.refresh} <span>${escHtml(t('Try again'))}</span>`;
         again.onclick = () => { this._reopenForce = true; this._reloadHistory({ press: true }); }; bar.append(again);
       }

@@ -23,11 +23,11 @@ export function whyNotWords(no, { program = '', machine = '' } = {}, say = t) {
   return say('VibeSpace cannot read everything it needs for this right now. Nothing was deleted. Try again in a moment.');
 }
 /** WHAT STAYS, a sentence for each word of src/delete-places.js STAYS (`said`): scripts/test-conversation-delete.mjs holds the two together */
-const SENT = i18nKey('What it sent to other conversations, to a Task Group or outside stays, for it was said to somebody. Files that it wrote into your folders stay too.'), USED = i18nKey('How much it used, the logs of what was done, and pictures of pages in a browser stay as well.');
+const SENT = i18nKey('What it sent stays: to other conversations, to a Task Group, by mail or in a chat. Files that it wrote into your folders stay too.'), USED = i18nKey('How much it used, the logs of what was done, and pictures of pages in a browser stay as well.');
 export const STAYS = { sent: SENT, folder: SENT, usage: USED, logs: USED, browser: USED };
-/** what the dialog says of a deletion → { lines, box: null | { on, can, off } }: `off` = what is true with the box off. PURE */
+/** what the dialog says of a deletion → { lines, box: null | { on, can, off, left } }: `off` = what is true with the box off, `left` = what stays of it in its program all the same, with the box on. PURE */
 export function sayOf(f, { program = '' } = {}, say = t) {
-  const lines = [say('Its messages and pictures go, its name and settings, what waits for it, and everything VibeSpace kept of it. This cannot be undone.')], machines = f.machines || [], here = f.keeps === 'service' ? !f.off && !f.never && !machines.length : f.files > 0;
+  const lines = [say('The messages and pictures of this conversation go, with the copy that VibeSpace keeps, and so do its name, its settings and the messages that still wait for it. This cannot be undone.')], machines = f.machines || [], here = f.keeps === 'service' ? !f.off && !f.never && !machines.length : f.files > 0;
   if ((f.stopped || []).length) lines.push(say('Background work that it started and that has stopped goes too: {names}.', { names: few(f.stopped, 0, say) }));
   if (f.helpers > 0) lines.push(say('The conversations of the helpers that it began go with it ({n}).', { n: f.helpers }));
   if (f.dropped === 'maybe') lines.push(say('Files that you dropped into it go too, if there are any on {machine}. A conversation that was forked from it can no longer show them.', { machine: machines.map((m) => m.name).join(', ') }));
@@ -38,7 +38,7 @@ export function sayOf(f, { program = '' } = {}, say = t) {
   if (f.keeps === 'nothing') lines.push(say('{program} may keep a record of its own. VibeSpace does not know of one.', { program }));
   else if ((f.forks || []).length) { can = false; no(say('The file stays, and this conversation stays in the list, for others were forked from it and read their beginning there: {names}.', { names: few(f.forks, 0, say) })); }
   else if (can) {
-    box = { on: true, can: true, off: [f.keeps === 'service' ? say('With this off, the conversation stays in the list, and can be opened again.') : say('With this off, the conversation stays in the list and in the search, and can be opened again from that file.'), f.browser ? say('Its browser stays with it.') : ''].filter(Boolean).join(' ') };
+    box = { on: true, can: true, off: [f.keeps === 'service' ? say('With this off, the conversation stays in the list, and can be opened again.') : say('With this off, the conversation stays in the list and in the search, and can be opened again.'), f.browser ? say('Its browser stays with it.') : ''].filter(Boolean).join(' ') };
     for (const m of machines) lines.push(m.windows ? notThere(m, say) : m.away ? say('{machine} does not answer now. If that is still so when you delete this, its file stays there, and the conversation stays in the list.', { machine: m.name }) : m.mute ? say('If that is still so when you delete this, its file on {machine} stays, and the conversation stays in the list.', { machine: m.name }) : say('With this on, its file on {machine} goes as well.', { machine: m.name }));
   } else if (machines.length && f.keeps === 'service') no(say('VibeSpace cannot delete {program}\'s own record on {machine}. It stays there, and the conversation stays in the list.', { program, machine: machines[0].name }));
   else if (machines.length) no(notThere(machines[0], say));
@@ -48,8 +48,8 @@ export function sayOf(f, { program = '' } = {}, say = t) {
   // (…else its own file is gone already: VibeSpace's copy is all there is)
   if (f.browser && (!box || box.can)) lines.push(say('Its own browser goes too, with everything that is signed in there.'));   // (box off: it stays, and the words beside the box say so)
   lines.push(...new Set(Object.values(STAYS).map((x) => say(x))));
-  if ((f.shared || []).includes('typed')) lines.push(say('{program} keeps one list of what you typed, for all conversations. That list stays.', { program }));
-  if ((f.shared || []).includes('title')) lines.push(say('Its title stays in {program}\'s own list.', { program }));
+  const left = [(f.shared || []).includes('typed') && say('{program} keeps one list of what you typed, for all conversations. That list stays.', { program }), (f.shared || []).includes('title') && say('Its title stays in {program}\'s own list.', { program })].filter(Boolean);
+  if (box && box.can) box.left = left.join(' '); else if (!box) lines.push(...left);   // (beside the box, for it is what the box does not do; where its file stays anyway, nobody asks)
   return { lines, box };
 }
 const notThere = (m, say) => (m.windows ? say('VibeSpace cannot delete a file on {machine} yet, for it runs Windows. It stays there, and the conversation stays in the list.', { machine: m.name }) : say('{machine} does not answer now. Its file stays there, and the conversation stays in the list.', { machine: m.name }));

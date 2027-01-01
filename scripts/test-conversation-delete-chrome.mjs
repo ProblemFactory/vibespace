@@ -100,9 +100,9 @@ const bearer = (path1) => fetch(hub.url(path1), { method: 'POST', headers: { 'co
 
   console.log('② THE QUESTION');
   await menu(P, WORD); await press(P); const q = await until(() => P.ev(QUESTION)); await P.shot('1-question.png');
-  ok(!!q && q.on && q.can && !q.off && q.wide && /This cannot be undone\./.test(q.text) && /What it sent to other conversations/.test(q.text) && /one list of what you typed/.test(q.text) && /How much it used/.test(q.text) && q.text.includes(WORD), 'it names the conversation, what goes, that nothing brings it back, what stays; the box is on', q);
+  ok(!!q && q.on && q.can && /one list of what you typed/.test(q.off) && q.wide && /This cannot be undone\./.test(q.text) && /What it sent stays/.test(q.text) && /Also delete this conversation in Claude/.test(q.text) && /How much it used/.test(q.text) && q.text.includes(WORD), 'it names the conversation, what goes, that nothing brings it back, what stays; the box is on, by the name of its program, and beside it what that one keeps all the same', q);
   ok(!!q && q.focus === 'Cancel', 'and Cancel has the focus: no stray Enter deletes', q?.focus);
-  await tick(P); const off = await P.ev(QUESTION); await P.shot('2-box-off.png'); ok(!off.on && /stays in the list and in the search, and can be opened again/.test(off.off), 'with the box off it says that the conversation stays in the list', off.off);
+  await tick(P); const off = await P.ev(QUESTION); await P.shot('2-box-off.png'); ok(!off.on && /stays in the list and in the search, and can be opened again/.test(off.off) && !/one list of what you typed/.test(off.off), 'with the box off it says that the conversation stays in the list', off.off);
   await button(P, 'Cancel'); await closed(P); ok(J(holding(WORD).filter((f) => !/search|layout/.test(f))) === J(before.filter((f) => !/search|layout/.test(f))), 'Cancel takes nothing away', null);
 
   console.log('③ DELETED');

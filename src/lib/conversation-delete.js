@@ -1,5 +1,5 @@
 // conversation-delete.js — «Delete this conversation…», the page's half (row B-333c; 主开发 r19514; lane lg-vault-file) ⇒ kb-file-structure «A CONVERSATION IS DELETED». The hub says what a deletion would take before the press (POST
-// /api/conversation-delete/read: a person's read is asked by POST, row B-fa62), and the dialog says it to the person: what goes, that nothing brings it back, what stays. One box, on: the program's own file. Off, the conversation stays in the list, and the dialog says that beside the box. A conversation that runs is not
+// /api/conversation-delete/read: a person's read is asked by POST, row B-fa62), and the dialog says it to the person: what goes, that nothing brings it back, what stays. One box, on: the conversation in its program too. Beside it stands what its program keeps of it all the same, and with the box off, that the conversation stays in the list. A conversation that runs is not
 // deleted: the dialog says who has it, and the person ends it first. Every page hears of a deletion by one broadcast (`gone`).
 import { showToast, showConfirmDialog, askInit, saveDraft } from './utils.js';
 import { t } from './i18n.js';
@@ -7,11 +7,11 @@ import { getBackendMeta } from './agent-meta.js';
 import { whyNotWords, sayOf, doneWords } from './conversation-delete-words.js';
 
 /** the box, with its sentence under it, for the dialog's body → { el, on() }. A choice that nobody can make is not drawn: the sentence alone says why the file stays */
-function boxOf(box) {
+function boxOf(box, program) {
   const el = document.createElement('div'), row = document.createElement('label'), tick = document.createElement('input'), words = document.createElement('span'), off = document.createElement('p');
   el.className = 'dialog-delete-own'; row.className = 'dialog-check-row'; tick.type = 'checkbox'; tick.checked = box.on;
-  words.textContent = t('Also delete the program\'s own file'); off.className = 'dialog-hint'; off.textContent = box.off;
-  const shown = () => { off.classList.toggle('hidden', tick.checked); }; tick.addEventListener('change', shown); shown();
+  words.textContent = t('Also delete this conversation in {program}', { program }); off.className = 'dialog-hint';
+  const shown = () => { off.textContent = (tick.checked && box.can ? box.left : box.off) || ''; off.classList.toggle('hidden', !off.textContent); }; tick.addEventListener('change', shown); shown();
   if (box.can) el.append(row); row.append(tick, words); el.append(off);
   return { el, on: () => box.can && tick.checked };
 }
@@ -22,7 +22,7 @@ export async function deleteConversation(s, name) {
   const slow = setTimeout(() => showToast(t('VibeSpace is looking at what this conversation left…')), 1500), f = await post('/api/conversation-delete/read'); clearTimeout(slow);
   if (!f || !f.ok) { showToast(whyNotWords(null, {}), { type: 'error' }); return false; }
   if (f.no) { showToast(whyNotWords(f.no, { program, machine }), { type: 'error' }); return false; }
-  const { lines, box } = sayOf(f, { program }), own = box ? boxOf(box) : null;
+  const { lines, box } = sayOf(f, { program }), own = box ? boxOf(box, program) : null;
   if (!(await showConfirmDialog({ title: t('Delete “{name}”?', { name }), message: lines, ...(own ? { extra: own.el } : {}), confirmText: t('Delete'), danger: true, cancelDefault: true }))) return false;
   const r = await post('/api/conversation-delete', { own: own ? own.on() : true });
   if (!r) { showToast(t('VibeSpace did not answer. Look at the list again in a minute: if the conversation still stands there, delete it once more.'), { type: 'error' }); return false; }
