@@ -69,8 +69,8 @@ const core = (m) => String(m || '').toLowerCase().replace(/^claude-/, '').replac
 const upper = (w) => w.charAt(0).toUpperCase() + w.slice(1);
 // ui-words: names of models and of their levels (brands, as their vendors write them)
 const WHOLE = { gpt: 'GPT', glm: 'GLM', oss: 'OSS' }, LEVEL = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
-/** how a row of a program's menu is called: as its program calls it. ONE THAT HAS NO NAME BUT ITS CODE (Antigravity before it has reported: «gemini-4-carbon-medium») is that code in words, «Gemini 4 Carbon (Medium)»; the code stands at the pointer (主开发 r20086) */
-const calledIn = (r) => { const l = String(r.label || r.id); if (l !== r.id || !/^[a-z]+(-[a-z0-9.]+)+$/.test(l)) return l; const p = l.split('-'), level = p.length > 2 && LEVEL.includes(p[p.length - 1]) ? p.pop() : '', words = p.map((w) => WHOLE[w] || upper(w)).join(' '); return level ? `${words} (${upper(level)})` : words; };
+/** how a row of a program's menu is called: as its program calls it. ONE THAT HAS NO NAME BUT ITS CODE (Antigravity before it has reported: «gemini-4-carbon-medium») is that code in words, «Gemini 4 Carbon (Medium)»; the code stands at the pointer, `codeOf` (主开发 r20086). A Claude one that no list has yet is its id, as everywhere: in words its version would lose its point */
+const calledIn = (r) => { const l = String(r.label || r.id); if (l !== r.id || l.startsWith('claude-') || !/^[a-z]+(-[a-z0-9.]+)+$/.test(l)) return l; const p = l.split('-'), level = p.length > 2 && LEVEL.includes(p[p.length - 1]) ? p.pop() : '', words = p.map((w) => WHOLE[w] || upper(w)).join(' '); return level ? `${words} (${upper(level)})` : words; };
 /** WHAT A LIST OF MODELS CAN TAKE, of an agent's own menu (`rows`: [{ id, label }]) → [{ value, label }]: a family by its one word, for it also names the models that come later, and by itself what belongs to
  *  none. `taken` is left away */
 export function modelChoices(rows, taken = []) {
@@ -83,6 +83,8 @@ export function modelChoices(rows, taken = []) {
 }
 /** …and how an entry that stands in one is called */
 export function modelName(rows, entry) { const family = familyOfModel(entry); if (family && family === core(entry)) return upper(family); const r = (Array.isArray(rows) ? rows : []).find((x) => x && x.id === entry); return r ? calledIn(r) : entry; }
+/** the code of one that stands in words for it has no other name, for the pointer | '' */
+export const codeOf = (rows, entry) => { const r = (Array.isArray(rows) ? rows : []).find((x) => x && x.id === entry); return r && calledIn(r) !== String(r.label || r.id) ? entry : ''; };
 
 /** WHY NO TEAM CAN BE MADE OF THIS YET → { row, why } | null. `agents`: the programs as the hub answered them (GET /api/teams/leaders), null while it has not; `lead`: the key of one that runs, null: a new one */
 export function missing({ title = '', most = MOST.usual, lead = null, agent = '', agents = null } = {}) {

@@ -5,9 +5,10 @@ import { createPopover, escHtml, fetchJson, showToast } from './utils.js';
 import { t, tc } from './i18n.js';
 import { UI_ICONS } from './icons.js';
 import { endAt, sayUndo } from './team-bits.js';
+import { getBackendMeta } from './agent-meta.js';
 import { convHtml } from './team-cast.js';
-import { effortFace } from './strip-faces.js';
-import { modelChoices, modelName } from './team-model.js';
+import { effortFace, permissionModeFace } from './strip-faces.js';
+import { codeOf, modelChoices, modelName } from './team-model.js';
 import { permissionModeWords } from './permission-mode-labels.js';
 import { EFFORTS, MODES } from '../team-tree.js';
 import { hasOf, MODES_OF } from '../team-values.js';
@@ -33,10 +34,12 @@ const layerWords = (c, m, k) => { const x = valueAt(c, layerKey(k), layerOf(c, m
 /** WHAT HOLDS FOR ONE → { words, own: what was picked for it alone, where that is what holds | null, said: the tree's word of it } */
 export function oneAt(c, m, k) { const x = hasOf(treeIn(c), m.key, k), own = pickOf(c, m, k), its = !!own && (own.raw || (!!x && x.word.at0 === 'own')); return { words: its ? wordsOf(c, m, k, own.raw ? own.v : x.v, own.raw) : layerWords(c, m, k), own: its ? own : null, said: x }; }
 
-/** THE LINES, for the table of its panel */
+/** the code of a model that has no other name, at the pointer */
+const codeAt = (c, m, v) => { const x = codeOf(modelsOf(c, m.backend), v); return x ? ` title="${escHtml(x)}"` : ''; };
+/** THE LINES, for the table of its panel. A mode that its program did not take stands there, and under it the one in which it still runs: the word that came with the press is gone after some seconds, and one that still plans does nothing */
 export const oneRows = (c, m) => ONE.map((k) => {
   const { words, own } = oneAt(c, m, k), l = layerOf(c, m), by = own ? giverHtml(c, { by: own.by, at: own.at }, { k }) + (own.by === 'you' ? `<button type="button" class="tw-back" data-act="p-give" data-k="${k}" data-tip="${escHtml(t('It would be then: {state}', { state: oneChoices(c, m, k)[0].hint }))}">${escHtml(tc('team', 'Give back to the lead'))}</button>` : '') : `<span class="tw-by1">${escHtml(l ? tc('team', 'as its label') : tc('team', 'as the team'))}</span>`;
-  return `<li class="tl-v" data-k="${k}"><span>${escHtml(nameOf(k))}</span>${by}<span class="tl-vv"><button type="button" class="tl-val" data-act="p-own" data-k="${k}">${escHtml(words)}${UI_ICONS.chevronDown}</button></span></li>`;
+  return `<li class="tl-v" data-k="${k}"><span>${escHtml(nameOf(k))}</span>${by}<span class="tl-vv"><button type="button" class="tl-val" data-act="p-own" data-k="${k}"${k === 'model' && own ? codeAt(c, m, own.v) : ''}>${escHtml(words)}${UI_ICONS.chevronDown}</button></span>${k === 'mode' && m.still ? `<span class="tl-still">${escHtml(sinceWhen(c, m, { runsIn: m.still }))} <button type="button" class="tl-again" data-act="p-restart">${escHtml(t('Restart now'))}</button></span>` : ''}</li>`;
 });
 /** THE CHOICES OF ITS SMALL BOX → [{ v, words, hint, on }]. The first (`v` null) is what holds without the person's own pick: whoever leads picked it, or its label, or the whole team says it. WHERE THE PERSON'S OWN HOLDS IT IS THE SAME PRESS AS BESIDE THE LINE, and called so, with what comes of it: three of three who looked once took «give back to the lead» and «the same as the whole team» for two things, and could not say what it would be */
 export function oneChoices(c, m, k) {
@@ -46,17 +49,18 @@ export function oneChoices(c, m, k) {
 }
 
 const send = (c, m, k, v) => fetchJson(`/api/teams/${encodeURIComponent(c.id)}/value`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ member: m.key, k, v }) });
-/** since when it holds, where that is not now: one that its program refused goes on in another mode till it is started again, and «from its next start on» alone left that unsaid */
-export const sinceWhen = (c, m, r) => (r.runsIn ? t('now it still runs in “{mode}”, until its next start', { mode: wordsOf(c, m, 'mode', r.runsIn, true) }) : r.waits ? t('its program has not changed over yet') : r.next ? t('from its next start on') : '');
+/** since when it holds, where that is not now: one that its program refused goes on in another mode till it is started again, and «from its next start on» alone left that unsaid. That mode by the short word of its badge: the whole sentence of it made two lines of one */
+const modeFace = (m, v) => permissionModeFace(getBackendMeta(m.backend).permissionModeFaces, v, tc, t);
+export const sinceWhen = (c, m, r) => (r.runsIn ? t('now it still runs in “{mode}”, until its next start', { mode: modeFace(m, r.runsIn) }) : r.waits ? t('its program has not changed over yet') : r.next ? t('from its next start on') : '');
 /** it is set, or given back (`v` null), and said, with the press that makes it as it was */
 async function sets(c, m, k, v, then) {
   const own = pickOf(c, m, k), mine = !!own && own.by === 'you', was = !mine ? null : own.set !== undefined ? own.set : own.v, lost = k === 'mode' && mine && !!own.hand && (m.backend !== MODES_OF || !MODES.includes(was)), r = await send(c, m, k, v); if (!r || !r.ok) { showToast(v === null && r && r.code === 'mode_not_known' ? t('How far the lead may go is not known just now, so nothing was given back. Try again.') : teamNo(r), { type: 'error' }); return false; } then();
-  const back = async () => { const r2 = await send(c, m, k, was); if (!r2 || !r2.ok) showToast(teamNo(r2), { type: 'error' }); then(); }, said = `${m.name} · ${nameOf(k)}: ${k === 'mode' && v === null && r.mode ? wordsOf(c, m, k, r.mode, true) : v === null ? oneChoices(c, m, k)[0].hint : wordsOf(c, m, k, v)}${sinceWhen(c, m, r) ? ` · ${sinceWhen(c, m, r)}` : ''}`;
+  const back = async () => { const r2 = await send(c, m, k, was); if (!r2 || !r2.ok) showToast(teamNo(r2), { type: 'error' }); then(); }, said = k === 'mode' && r.runsIn && r.mode ? `${m.name} · ${nameOf(k)}: ${t('“{to}” from its next start on, “{mode}” until then', { to: modeFace(m, r.mode), mode: modeFace(m, r.runsIn) })}` : `${m.name} · ${nameOf(k)}: ${k === 'mode' && v === null && r.mode ? wordsOf(c, m, k, r.mode, true) : v === null ? oneChoices(c, m, k)[0].hint : wordsOf(c, m, k, v)}${sinceWhen(c, m, r) ? ` · ${sinceWhen(c, m, r)}` : ''}`;
   if (lost || (k === 'mode' && !m.runs)) showToast(said); else sayUndo(said, back); return true;   // (a mode of another program's own is picked in its window alone, and of one that does not run none is set here: no press could bring it back)
 }
 function oneBox(btn, c, m, k, then) {
   const pop = createPopover(btn, 'tw-pick tl-box tl-value'); if (pop._closedByAnchor) return; let busy = false;
-  pop.innerHTML = `<div class="tl-scope">${convHtml(m, { act: '' })}<span>${escHtml(tc('team', 'for it alone'))}</span></div><div class="tl-tags">${oneChoices(c, m, k).map((y) => `<button type="button" class="tl-pk1" data-v="${escHtml(JSON.stringify(y.v))}" aria-pressed="${y.on}"><span class="tl-o"><span>${escHtml(y.words)}</span>${y.hint ? `<i>${escHtml(y.hint)}</i>` : ''}</span>${y.on ? UI_ICONS.check : ''}</button>`).join('')}</div>`; endAt(btn, pop);
+  pop.innerHTML = `<div class="tl-scope">${convHtml(m, { act: '' })}<span>${escHtml(tc('team', 'for it alone'))}</span></div><div class="tl-tags">${oneChoices(c, m, k).map((y) => `<button type="button" class="tl-pk1" data-v="${escHtml(JSON.stringify(y.v))}"${k === 'model' && y.v ? codeAt(c, m, y.v) : ''} aria-pressed="${y.on}"><span class="tl-o"><span>${escHtml(y.words)}</span>${y.hint ? `<i>${escHtml(y.hint)}</i>` : ''}</span>${y.on ? UI_ICONS.check : ''}</button>`).join('')}</div>`; endAt(btn, pop);
   pop.addEventListener('click', async (e) => { const b = e.target.closest('[data-v]'); if (!b || e.detail > 1 || busy) return; if (b.getAttribute('aria-pressed') === 'true') return void pop.remove(); busy = true; if (await sets(c, m, k, JSON.parse(b.dataset.v), then)) pop.remove(); busy = false; });
 }
 /** a press in one of these lines: on the value (`p-own`), on «give it back» (`p-give`), on who set it (`p-why`) → was it one of them */

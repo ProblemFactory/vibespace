@@ -21359,6 +21359,7 @@ export default {
   "team::Give back to the lead": "交回组长",
   "from its next start on": "下次启动起",
   "now it still runs in “{mode}”, until its next start": "现在还在用「{mode}」，下次启动换过来",
+  "“{to}” from its next start on, “{mode}” until then": "下次启动起是「{to}」，在那之前还是「{mode}」",
   "its program has not changed over yet": "还在等它的程序换过来",
   "team::for it alone": "只对它",
   "It does not run. Resume it first: how far it may go is set while it runs.": "它没在跑。先恢复它：动手前问不问，要在它跑着的时候定。",

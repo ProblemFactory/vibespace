@@ -21358,6 +21358,7 @@ export default {
   "team::Give back to the lead": "リーダーに戻す",
   "from its next start on": "次の起動から",
   "now it still runs in “{mode}”, until its next start": "今はまだ「{mode}」で動いていて、次の起動で切り替わります",
+  "“{to}” from its next start on, “{mode}” until then": "次の起動から「{to}」、それまでは「{mode}」",
   "its program has not changed over yet": "プログラムがまだ切り替わっていません",
   "team::for it alone": "このメンバーだけ",
   "It does not run. Resume it first: how far it may go is set while it runs.": "動いていません。先に再開してください。どこまで任せるかは動いている間に決めます。",

@@ -3307,10 +3307,13 @@ export function clearDraft(type, id) {
 // (config gear, icon-mode status tags) so hovering shows the label immediately.
 (function setupInstantTooltip() {
   if (typeof document === 'undefined') return;
-  let tip = null;
+  let tip = null, of = null;
+  // an element that is taken out under a pointer that rests gets no `mouseout`, and its words stayed over what stands there since (a press that draws its own line anew: a team's panel): watched as long as one shows
+  const gone = typeof MutationObserver === 'function' ? new MutationObserver(() => { if (of && !of.isConnected) hide(); }) : null;
   const show = (el) => {
     const text = el.getAttribute('data-tip');
     if (!text) return;
+    if (!of) gone?.observe(document.documentElement, { childList: true, subtree: true }); of = el;
     if (!tip) { tip = document.createElement('div'); tip.className = 'instant-tooltip'; (document.body || document.documentElement).appendChild(tip); }
     tip.textContent = text;
     tip.style.display = 'block';
@@ -3323,7 +3326,7 @@ export function clearDraft(type, id) {
     if (tr.bottom > window.innerHeight - 6) tip.style.top = ((r.top - 5 - tr.height) / Z) + 'px';
   };
   // Hidden is EMPTY: what the box said last is often a name out of a conversation, and a box nobody sees still stands in the page after the record it named was cleared (the rule of window.js _titleMark)
-  const hide = () => { if (tip && tip.style.display !== 'none') { tip.style.display = 'none'; tip.textContent = ''; } };
+  const hide = () => { if (tip && tip.style.display !== 'none') { tip.style.display = 'none'; tip.textContent = ''; } if (of) { of = null; gone?.disconnect(); } };
   // …and an element that is taken out of the page under the pointer says no «mouseout»: the next thing the pointer comes to ends its tip
   document.addEventListener('mouseover', (e) => { const el = e.target.closest && e.target.closest('[data-tip]'); if (el) show(el); else hide(); });
   document.addEventListener('mouseout', (e) => { if (e.target.closest && e.target.closest('[data-tip]')) hide(); });

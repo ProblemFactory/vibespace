@@ -96,7 +96,7 @@ export function panelOf({ cast, uses, says, task, its, does, asks, open: enter, 
     switch (name) {
       case 'p-conv': return open(m.key); case 'p-asks': return m.s ? c.app.sidebar._toWhatWaits(m.s) : undefined; case 'p-open': return enter(m); case 'p-rest': rest = !rest; return draw(); case 'p-uses': return useBox(b, m); case 'p-move': return askMove(b, c, m, changed);
       case 'p-more': { const r = b.getBoundingClientRect(); return menuOf(m, { x: r.left, y: r.bottom + 4 }); }
-      case 'p-resume': return does(m, 'resume'); case 'p-task': return task(b.dataset.id); case 'p-its': return its(m.key); case 'p-used': return used.open(b, placeIn(c)); default: return undefined;
+      case 'p-resume': return does(m, 'resume'); case 'p-restart': return does(m, 'restart'); case 'p-task': return task(b.dataset.id); case 'p-its': return its(m.key); case 'p-used': return used.open(b, placeIn(c)); default: return undefined;
     }
   }
   /** a label that was made here or below another one stands open at once: who is to stand under it is the next thing one asks for */
