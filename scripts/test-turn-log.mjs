@@ -13,6 +13,7 @@
 //   ⑥ the sums equal the ledger to the token, every cut, hot rows and cold; fast mode; a Codex helper under its conversation and its pool
 //   ⑦ a terminal; a cleared conversation; the one place that says label, under and pay
 //   ⑧ RED CONTROLS: patched copies without the one rule each leg is for
+//   ⑨ the ways a turn may go when its hub, its program, its link or the person comes between (scripts/lib/turn-walks.mjs): the made-up lines and what is true at each step, held against the product's own readers of the four programs
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -482,6 +483,32 @@ console.log('— ⑧ red controls');
   const own = mutant('src/usage-walker.js', [["          if (r && r.type === 'session_meta') cur.par = codexParentOf(r.payload);\n", '']]);
   if (own) { const evs = own.runUsageWalk({ home: HOME, cursors: {}, codexSessionsDir: path.join(process.env.CODEX_HOME, 'sessions') }).events.map((l) => JSON.parse(l)).filter((e) => e.be === 'codex'); ok('⑧ …and a walk that does not read whose helper it is books it under itself, outside its conversation', new Set(evs.map((e) => e.sid)).size === 3, evs.map((e) => e.sid)); }
 }
+
+console.log('— ⑨ the ways a turn may go, for the four programs');
+const T = await import('./lib/turn-walks.mjs'), HOURS = { now, tick };
+let scene = 0; const made = (name) => T.PROGRAMS[name](++scene, HOURS);
+/** a chat of the program `p` over the hub's own reader of it */
+const readBy = (p) => {
+  const s = { mode: 'chat', backend: p.backend, [p.backend === 'claude' ? 'claudeSessionId' : 'backendSessionId']: p.sid, buffer: '' }; let takes, again;
+  if (p.backend === 'claude') { takes = (r) => { if (r.subtype === 'session_state_changed') s._isStreaming = r.state !== 'idle'; SB.noteTurnOpener(s, r, 'parse'); }; again = () => SB.noteTurnAttach(s); }
+  else { const R = (p.backend === 'codex' ? CODEX : ACP).create({ engine: { recordIsLate: (_, m) => LATE(m) }, noteHarnessModels() { }, deliverRef: {}, permissionRulesRef: {} }); let q; again = () => { q = pty(); R.attach(s, 'x', q, HOOKS); }; takes = (r) => q.say(r); again(); }
+  return { s, again, reads: ({ records }) => { for (const r of records) takes(r); } };
+};
+{
+  const SHAPE = require(path.join(REPO, 'src/record-shape.js')), N = require(path.join(REPO, 'src/normalizers.js')), feeds = {};
+  /** what of `lines` the product's own readers of that program do not know: a kind, a field, a word of a closed list */
+  const strangeIn = (p, lines) => { const out = [], mm = N.createMessageManager(p.backend, 'w', { threadId: p.sid }); for (const f of ['_noteUnknown', '_noteUnknownRecord', '_noteUnknownUpdate']) if (mm[f]) mm[f] = (...a) => out.push([p.name, ...a.slice(0, 2)]);
+    for (const r of lines) { const u = p.backend === 'claude' ? SHAPE.unknownFields('claude', 'stream', r) : p.backend === 'codex' ? SHAPE.unknownFields('codex', 'rollout', r.type === 'event_msg' ? r.payload : r, { kind: r.type === 'event_msg' ? 'event' : 'record' }) : null; if (u && (u.fields.length || u.enumDrift.length)) out.push([p.name, u.shape, ...u.fields, ...u.enumDrift.map((e) => e.value)]); N.feedLive({ backend: p.backend, _normalizer: mm }, r); }
+    feeds[p.name] = Math.max(feeds[p.name] || 0, mm.messages.length); return out; };
+  const strange = Object.keys(T.PROGRAMS).flatMap((name) => T.WAYS.flatMap((way) => { const p = made(name); return strangeIn(p, T.linesOf(p, way)); }));
+  ok('⑨ the made-up lines: no kind, no field and no word in them that the product\'s own readers do not know, and each program\'s list has cards of them', strange.length === 0 && Object.values(feeds).every((n) => n >= 3), { strange: strange.slice(0, 8), feeds });
+  const ODD = { Claude: { type: 'a-new-kind' }, Codex: { type: 'event_msg', payload: { type: 'a_new_kind' } }, OpenCode: { type: 'acp', kind: 'update', update: { sessionUpdate: 'a_new_kind' } } }; ODD.Antigravity = ODD.OpenCode; const deaf = Object.entries(ODD).filter(([name, r]) => strangeIn(made(name), [r]).length !== 1); ok('⑨ RED (one line of a kind that none of them has): it is noticed, with each program', deaf.length === 0, deaf);
+  // …and what a scene says is true at a step is what the product's own readers have made of the lines by then
+  const { turnOf } = require(path.join(REPO, 'src/server/turn-facts.js')), off = [];
+  for (const name of Object.keys(T.PROGRAMS)) for (const way of T.WAYS) { const p = made(name), h = readBy(p), quiet = Object.fromEntries(Object.keys(T.ACTS).map((k) => [k, () => { }])), missed = (x) => h.reads({ records: x.missed }); await T.walk(p, way, { ...quiet, reads: h.reads, linkIsBack: (x) => { h.again(); missed(x); }, hubIsBack: missed, looks: (is, at2) => { const t = turnOf(h.s); if (['works', 'said', 'step'].includes(is) ? t !== 'running' : is === 'rests' && t !== 'idle') off.push([name, way.id, at2, is, t]); } }); }
+  ok('⑨ what is true at each step, by the scene, is what the readers of the four programs say: at work, or at rest', off.length === 0, off.slice(0, 6));
+}
+
 TURNS.install(null);
 console.log(fail ? `${pass} passed, ${fail} failed` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
