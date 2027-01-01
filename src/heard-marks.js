@@ -72,7 +72,7 @@ function slices(text, most = SLICE) {
 
 const OF_TURN = Object.freeze(['_turnOpenedAt', '_turnOpenSaidAt', '_turnOpenLate', '_turnBy', '_turnByBackground', '_turnPersonStop', '_turnLive', '_streamingKind', '_fallbackStopFired',
   '_turnWallSigs', '_turnWorkAfterSig', '_turnLedgerHeld', '_turnLaneDefer', '_turnBannerLane', '_turnWallRefuted', '_turnWallRefile', '_turnLastError', '_boundWall', '_turnStartedAt', '_lastRequestOutAt']);   // (…and the limit or the error that it met, whose limit it was found not to be, and when its last request went out: its end, or the answer, may be heard by the next hub)
-const OF_CHAT = Object.freeze(['_userInputAt', '_machineInputAt', '_draftEditAt', '_bookkeptAt', '_lastGoalStatusUuid', '_promptStopReason', '_planAllowed', '_modeAccepted', '_typedModel', '_lastSendLocal', '_servedModel', '_servedModelAt']);
+const OF_CHAT = Object.freeze(['_userInputAt', '_machineInputAt', '_draftEditAt', '_bookkeptAt', '_lastGoalStatusUuid', '_promptStopReason', '_planAllowed', '_modeAccepted', '_typedModel', '_lastSendLocal', '_servedModel', '_servedModelAt', '_markUnheard']);
 const WHEN_LAST = Object.freeze(['_userInputAt', '_machineInputAt', '_draftEditAt']);   // the last hour of something: one that came between the start and this is later than what was kept
 function known(session) {
   const take = (names) => { const o = {}; for (const k of names) { const v = session[k]; if (v !== undefined && v !== null) o[k] = v; } return o; }, turn = take(OF_TURN), by = turn._turnBy;

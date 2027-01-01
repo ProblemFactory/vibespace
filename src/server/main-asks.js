@@ -101,11 +101,12 @@ function notReadYet(session, live) {
   return new Map([...was].filter(([rid]) => !live.has(rid)));
 }
 /** A RING THAT WAS CUT says nothing of a question that went out of it: a wrapper keeps the last half million characters, and behind one helper that waits for a yes the others go on. Neither its asking nor its end stands there, its program waits still, and «not in the list» is no answer.
- *  So it is over only where the ring has a word of it that the list has taken up, or where nothing is left that could stand still for it: no turn, and no helper at work. Whoever asks for a helper's says `helper` */
+ *  Its wrapper's own file may say so (`_nowKept`, read at the start: ./conv-now.js): a question that stands open there waits, whatever the ring has. Else it is over where the ring has a word of it that the list has taken up, or where nothing is left that could stand still for it: no turn, and no helper at work,
+ *  by the list of them or, where that went out of the ring too, by that file. Whoever asks for a helper's says `helper` */
 const ringSays = (session, rid) => { const q = String(rid).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return new RegExp(`"(?:request_id|requestId|id)":(?:"${q}"|${q})(?=[,}])`).test(String(session.buffer || '')); };
 function settledOf(session, was, live, { helper = false } = {}) {
-  const mm = session._normalizer, mayWait = inTurn(session) || (helper && !!mm && typeof mm.helpersNow === 'function' && mm.helpersNow() > 0);
-  for (const rid of [...was.keys()]) if (live.has(rid) || !mayWait || ringSays(session, rid)) was.delete(rid);
+  const mm = session._normalizer, kept = session._nowKept || {}, helpers = (mm && typeof mm.helpersNow === 'function' ? mm.helpersNow() : null) ?? kept.helpers, mayWait = inTurn(session) || (helper && helpers > 0), open = new Set([...(kept.asks || []), ...(kept.left || [])].map(String));
+  for (const rid of [...was.keys()]) if (live.has(rid) || (!open.has(rid) && (!mayWait || ringSays(session, rid)))) was.delete(rid);
 }
 /** …and the end of a turn is no change of that list: it is looked at again while one of those stands */
 const LOOK_MS = 20000, looks = new WeakMap();
