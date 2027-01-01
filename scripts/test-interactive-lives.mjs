@@ -15,7 +15,7 @@ import { anchored, endRootedProcesses, endScratchAtExit, scratchDir } from './sc
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 import { openBench } from './lib/interactive-bench.mjs';
-import { cleaner, steadyRows } from './lib/interactive-timeline.mjs';
+import { besides, cleaner } from './lib/interactive-timeline.mjs';
 import { wrapped } from './lib/interactive-wrapped.mjs';
 const require = createRequire(import.meta.url), W = require('../src/interactive-words.js'), REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const DTACH = (process.env.PATH || '').split(path.delimiter).map((d) => path.join(d, 'dtach')).find((f) => fs.existsSync(f)); if (!DTACH) { console.log('SKIP: no dtach on this machine'); process.exit(0); }
@@ -30,14 +30,15 @@ async function world(name, drive, how = {}) {
   try { await drive(a); } catch (e) { a.faults.push(`${name} broke: ${e.stack}`); } finally { await a.end(); }
   ok(a.faults.length === 0, `${name}: nothing went wrong beside it`, a.faults); return a;
 }
-const rowsOf = (a) => steadyRows(a.screen().map(cleaner(a.root))).rows;
+const seenBy = (a) => ({ rows: a.screen().map(cleaner(a.root)), cursor: a.cursor() });
 
 console.log('① to ⑤ one conversation, its hub ended three times');
-const never = await world('never', async (a) => { await a.ready(); await a.ask('long'); await a.until(() => a.has(/point 260$/), 'the first half'); a.release('more'); await a.until(() => a.has(/point 520$/), 'all of it'); await a.rest(); a.end1 = rowsOf(a); });
+const never = await world('never', async (a) => { await a.ready(); await a.ask('long'); await a.until(() => a.has(/point 260$/), 'the first half'); a.release('more'); await a.until(() => a.has(/point 520$/), 'all of it'); await a.rest(); a.end1 = seenBy(a); });
 await world('left', async (a) => {
   await a.ready(); ok(a.t.facts().size.cols === W.COLS && a.t.facts().size.rows === W.ROWS, 'the program’s terminal has our size, whatever the window of the hub'); const pid = a.t.facts().pid;
   await a.ask('long'); await a.until(() => a.has(/point 200$/), 'the first half comes'); let heard = a.t.cut(); a.release('more'); await a.quiet(1); await a.t.back(heard); await a.until(() => a.has(/point 520$/), 'the end of the reply'); await a.rest();
-  const mine = rowsOf(a); ok(mine.length >= W.ROWS - 1 && JSON.stringify(mine) === JSON.stringify(never.end1), `the hub ends in the middle of a long reply: the new one has the same ${mine.length} rows`, mine.map((r, i) => (r === never.end1[i] ? null : `${i}: ${JSON.stringify(r)} / ${JSON.stringify(never.end1[i])}`)).filter(Boolean).slice(0, 10));
+  // (the row about the effort goes ten seconds behind the start: of two full screens one may still have it, and one row less at its top. First try of a hosted run, 01-01)
+  const now1 = seenBy(a), mine = besides(now1, never.end1).rows, whole = besides(never.end1, now1).rows; ok(mine.length >= W.ROWS - 1 && JSON.stringify(mine) === JSON.stringify(whole), `the hub ends in the middle of a long reply: the new one has the same ${mine.length} rows`, mine.map((r, i) => (r === whole[i] ? null : `${i}: ${JSON.stringify(r)} / ${JSON.stringify(whole[i])}`)).filter(Boolean).slice(0, 10));
   const ns = a.t.told.map((o) => (o.type === 'now' || o.type === 'again' ? 0 : o.n)).filter(Boolean); ok(ns.every((n, i) => n === i + 1) && a.came('Stop').length === 1 && a.t.told.filter((o) => o.type === 'now').pop().facts.pid === pid, 'no kept line is lost, none told twice, and it is the same program', [ns.filter((n, i) => n !== i + 1).slice(0, 5), a.came('Stop').length]);
 
   const steps = [{ stands: [{ row: { up: 0 }, is: '$' }], write: Array.from('slowly typed'), gap: 60, then: [{ typed: 'slowly typed', head: BOX }], ms: 4000 }, { stands: [{ typed: 'slowly typed', head: BOX }], write: ['\r'], then: [{ row: { up: 0 }, is: '$' }], ms: 4000 }];

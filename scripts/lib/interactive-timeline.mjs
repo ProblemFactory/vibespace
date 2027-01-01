@@ -87,7 +87,7 @@ export function steadyRows(rows, y = 0) {
 /** THE ROW ABOUT THE EFFORT GOES TEN SECONDS BEHIND THE START, wherever a scene stands by then. Where it went BEFORE a screen was filled, that screen holds one
  *  row more at its top than one that still has it: of two FULL screens, one of them with that row, the top row of the other is no difference, and its cursor
  *  goes up with it. (Where it goes while the full screen stands, nothing comes in at the top: a row less, and the two agree as they are.) */
-function besides({ rows, cursor }, other) {
+export function besides({ rows, cursor }, other) {
   const has = (l) => l.some((r) => EFFORT.test(r)), more = rows.length === FULL && other.rows.length === FULL && has(other.rows) && !has(rows);
   return more ? steadyRows(rows.slice(1), cursor.y - 1) : steadyRows(rows, cursor.y);
 }
