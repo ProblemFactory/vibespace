@@ -107,7 +107,7 @@ say('① an opening');
   ok(same(x.charged[0], { key: `team:${x.T}`, name: 'the team «Harbour works»' }), 'it is charged to the team, by the name a person knows it by', x.charged);
   const cx = await x.open({ agent: 'codex', name: 'another' });
   ok(cx.r.ok && cx.r.mode === 'asks-first' && x.modeAt(1) === 'read-only {"approval":"on-request"}', 'a Codex member under that lead reads, and asks before it changes anything (主开发 r18288 1 A)', { r: cx.r, at: x.modeAt(1) });
-  const bare = without(SF, 'const come = TR.isTeam(t) && back ? this._comeIn(t, t.led, [key]) : t.led, led = TR.isTeam(t) && says ? TR.withMember(come, key, says, Date.now()) : come;', 'const led = t.led;', 'the-place-has-no-words').TaskGroupManager, y = await hub({ TG: bare }), o = await y.open();
+  const bare = without(SF, 'const come = TR.isTeam(t) && back ? this._comeIn(t, t.led, [key]) : t.led, now1 = Date.now(), led = TR.isTeam(t) && says ? TR.withPicks(TR.withMember(come, key, says, now1), key, says.picks, says.by, now1) : come, meant = led === come ? null : TEAM_TRAIL.meantBy(come, led, id);', 'const led = t.led, meant = null;', 'the-place-has-no-words').TaskGroupManager, y = await hub({ TG: bare }), o = await y.open();
   ok(o.r.ok && y.row(o.key) === null, 'RED (the store takes the place and drops the words): the member stands on the list, and nobody can say what for', { r: o.r, row: y.row(o.key) });
 }
 

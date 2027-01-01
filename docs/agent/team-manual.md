@@ -516,8 +516,9 @@ The whole team is the top layer, each label stands in the one above it, and a co
 - **Whoever runs is put under it at once** where its program takes that, without a turn; else from its next start on. When you take a
   value back (`--effort follow`), or make it larger, each has again what it ran in before. So is what you picked for one member:
   `set "Jam cook" --effort low --why "the recipe is known"`, and later `set "Jam cook" --effort follow`.
-- **What was picked for one alone stays with it** wherever it is moved, as far as its label lets it. What the user picked for it, its model
-  and its effort too, stands whatever you or a label say (`set_by_person`), also what was picked before it came into the team.
+- **What was picked for one alone stays with it** wherever it is moved, as far as its label lets it: also the model, the effort and the
+  mode that you named as you opened it. What the user picked for it, its model and its effort too, stands whatever you or a label say
+  (`set_by_person`), also what was picked before it came into the team.
 - It stops nothing that works.
 
 **How many are at work at once** (`--many`) counts whoever stands in that layer or below it and whose turn runs now, whoever leads there

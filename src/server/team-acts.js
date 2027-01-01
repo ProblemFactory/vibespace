@@ -235,6 +235,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
   }
 
   async function open({ name, for: line, task: n = null, label: under = null, cwd = null, agent = null, model = null, effort = null, mode = null, account = null } = {}, caller, you = null) {   // `you`: { T, by, near } of the person's own press (openByYou)
+    const named1 = { model, effort, mode };   // (as they were said: what the label gives takes their place further down)
     const may1 = (T = null) => (you ? youIn(you.T) : allowed(caller, 'open', T ? { T } : {})), who = () => (you ? TREE.YOU : w.me); let w = may1(); if (!w.ok) return w;
     const at0 = labels.forNew(w.T, who(), under, true); if (!at0.ok) return at0; if (n !== null) { const T = work(); if (!T) return noTasks(); const x = await T.taskFor(w.T, w.me, n); if (!x.ok) return x; if (line === null || line === undefined) line = x.name; }   // (what one is here for, where nobody said it: the first line of its task)
     const words = partOf(line), me1 = you ? you.near(w, at0.lid) : w.me; if (!you && !String(name || '').trim()) return no('name_missing', 'give the new member a name');
@@ -264,7 +265,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
     const mine = { T: w.T, webuiId: null }, on = account || G.accountId || ''; coming.add(mine); let stays = false;   // (`on`: the account that was judged. The create reads the settings once more, behind waits of its own, and starts nobody on another one)
     try {
       const r = await TRAIL.saying({ under: [...modesOver(w), ...mayBy(w, 'open')] }, () => verbs['conversations.open']({ cwd: real, backend: program, mode: 'chat', ...(name ? { name: String(name).trim() } : {}), ...(model ? { model } : {}), ...(v.effort ? { effort: v.effort } : {}), ...(c.mode ? { permission: c.mode } : {}), task: w.T, ...(account ? { pool: account } : {}) },
-        ctxOf(caller, w, 'open', null, { ...(you ? { press: you.by } : {}), says: { for: words, ...(c.word ? { mode: c.word } : {}), ...(lid ? { lid } : {}) }, pick: c.pick, modeNamed: false, mayFolder: !!found, judgedOn: on === 'subscription' ? '' : on, opened: (id) => { mine.webuiId = id; }, keeps: () => { stays = true; }, over: () => { coming.delete(mine); } })));
+        ctxOf(caller, w, 'open', null, { ...(you ? { press: you.by } : {}), says: { for: words, ...(c.word ? { mode: c.word } : {}), ...(lid ? { lid } : {}), ...(you ? {} : { picks: { ...(named1.model ? { model } : {}), ...(named1.effort && v.effort ? { effort: v.effort } : {}), ...(named1.mode && claudeWord(c.word) ? { mode: c.word } : {}) } }) /* (what was named is picked for it, as with `set`; what its label gave it is no pick) */ }, pick: c.pick, modeNamed: false, mayFolder: !!found, judgedOn: on === 'subscription' ? '' : on, opened: (id) => { mine.webuiId = id; }, keeps: () => { stays = true; }, over: () => { coming.delete(mine); } })));
       if (!r || !r.ok) return r || no('failed', 'the opening gave no answer');
       log(`${w.T}: ${w.me || 'the person'} opened ${r.sessionKey || `webui:${r.sessionId}`} (${program}, ${c.word})`);
       const given = n === null ? null : await work().act(w.T, w.me, 'give', { ids: n, to: r.sessionKey || `webui:${r.sessionId}`, wake: true });   // (it is open by now: a task that could not be given is said, and the member stands)
@@ -393,7 +394,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
       if (hit) { const r = await TRAIL.saying({ under: [...modesOver(w), ...mayBy(w, 'set', key)] }, () => press({ type: 'set-permission-mode', sessionId: hit.id, mode: c.mode }, { holds })), how = r.ok ? await took(hit.s, c.mode) : null; if (!r.ok) return part(r); if (how === 'waits') did.waits = true;
         if (how === 'refused') return part(no('mode_not_taken', `the program of ${called(key)} did not take "${c.word}": it goes on ${hit.s._permissionMode ? `in "${hit.s._permissionMode}"` : 'in the mode it was in'}, as before. Stop it, set the mode, bring it back`));
         const n = still(); if (!n.ok) { did.mode = c.word; return { ...n, did, why: `the mode was changed, and the team's record does not say so. Then: ${n.why}` }; } w = n; }   // (its program took a while: the right may be gone by now, or the member)
-      let ran = null; if (!hit) { const f = await kept(key).catch(() => null), n = still(); if (!n.ok) return part(n); w = n; ran = f && f.mode !== 'terminal' && typeof f.permission === 'string' ? f.permission : null; }
+      let ran = null; if (!hit) { const f = await kept(key).catch(() => null), n = still(); if (!n.ok) return part(n); w = n; ran = ranAs(f); }
       if (!did.waits) w.tk.writeLed(T, 'a member\'s permission mode', (led) => TR.withMember(led, key, { mode: c.word }, Date.now()));
       if (!hit) MODES.noteNext(conversationOf(key), c.mode, { ran, under: [...modesOver(w), ...mayBy(w, 'set', key)] });   // (it does not run, so no program says yes to it: whoever gives it that mode is said here, once the record has it)
       did.mode = c.word; if (!hit) did.next = true;
@@ -409,6 +410,8 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
     const landed = mode || words || material ? await w.tk.persisted() : true; return { ok: true, target: key, ...did, ...(landed ? {} : { notOnDisk: true }) };
   }
 
+  /** in which mode one ran last, by what is kept of its end → null: nobody knows, or it ran in a terminal */
+  const ranAs = (f) => (f && f.mode !== 'terminal' && typeof f.permission === 'string' ? f.permission : null);
   /** THE PERSON GIVES A PERMISSION MODE THAT THEY PICKED FOR ONE BY HAND BACK TO WHOEVER LEADS (主开发 r20059): it goes on at once in the one that the team had given it, else in the widest that its lead and its label let it, and that is nobody's pick by hand. One that does not run, or whose sandbox goes with a start
    *  alone, has it from its next start on */
   async function modeBack(T, key, why = '') {
@@ -417,7 +420,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
     let c = had ? under1(had) : null; if (!c || !c.ok) c = under1(null); if (!c.ok) return c; const f = await kept(key).catch(() => null), hit = liveOf(key), now = !!hit && !(c.pick && JSON.stringify(c.pick) !== JSON.stringify(hit.s._toolPick || null));
     if (letGo(key, hit && hit.s) === false) return no('not_saved', 'that the person gives it back could not be saved just now: nothing was changed, press again'); const under = w.team.lead ? [K.mode(conversationOf(w.team.lead))] : [];
     if (now) { const r = await TRAIL.saying({ ...reason(why), under }, () => press({ type: 'set-permission-mode', sessionId: hit.id, mode: c.mode })); if (!r.ok) return r; if (await took(hit.s, c.mode) === 'refused') return no('mode_not_taken', `the program of ${called(key)} did not take "${c.word}": it runs in "${hit.s._permissionMode || 'default'}" as before, and has the other one from its next start on`); }
-    else MODES.noteNext(conversationOf(key), c.mode, { ran: f && f.mode !== 'terminal' && typeof f.permission === 'string' ? f.permission : null, under });
+    else MODES.noteNext(conversationOf(key), c.mode, { ran: ranAs(f), under });
     w.tk.writeLed(T, 'a member\'s permission mode', (led) => TR.withMember(led, key, { mode: c.word }, Date.now())); if (theirs) values.pick(T, TREE.YOU, key, { mode: null }, { why }); return { ok: true, mode: c.word, ...(now ? {} : { next: true }), ...((await w.tk.persisted()) ? {} : { notOnDisk: true }) };
   }
   /** SOMETHING FOR THE PERSON, said in the room of the whole team or in a group of its members. The right to speak first is judged where the line is written; whom the person wrote to may answer without it */

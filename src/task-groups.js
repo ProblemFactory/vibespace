@@ -4169,12 +4169,12 @@ class TaskGroupManager {
     // the census cure (finding 3): a conversation bound AGAIN after its archive stays — an unbind still owed for it is not retried
     // (it re-enters the baseline: the person's later act wins)
     this._archRebound([key]);
-    const come = TR.isTeam(t) && back ? this._comeIn(t, t.led, [key]) : t.led, led = TR.isTeam(t) && says ? TR.withMember(come, key, says, Date.now()) : come;   // (whoever put it there, its row says since when it is in the team: what it did before is not the team's)
+    const come = TR.isTeam(t) && back ? this._comeIn(t, t.led, [key]) : t.led, now1 = Date.now(), led = TR.isTeam(t) && says ? TR.withPicks(TR.withMember(come, key, says, now1), key, says.picks, says.by, now1) : come, meant = led === come ? null : TEAM_TRAIL.meantBy(come, led, id);   // (whoever put it there, its row says since when it is in the team: what it did before is not the team's)
     if (back || led !== t.led) {
       if (back) { const rest = t.sessions.filter((k) => !sameConversation(k, key)), at = TR.isTeam(t) ? this._placeOf(t, rest, key) : rest.length; t.sessions = [...rest.slice(0, at), key, ...rest.slice(at)]; this._setLeft(t, back); }   // an older spelling of the same conversation gives way to its name
       if (led !== t.led) t.led = led;
       t.updatedAt = Date.now();
-      this._save(); if (back) this._saidCame(t, [key], { opened: !!says });
+      this._save({ meant }); if (back) this._saidCame(t, [key], { opened: !!says });
       this._notify(this._withAbove(t));
     }
     return { ...t, left: leftOutOf(t.left) };
