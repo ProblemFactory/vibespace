@@ -27,8 +27,9 @@
 //      old code): the rebuilt history draws the two cards where the lines were, one line a start   agy-1525-release-lines.png,
 //                                                                                                   agy-1525-history-cards.png
 //   K8 row B-512b (主开发 r19448): A STORE OF HELPERS THAT ANSWERS AFTER TEN SECONDS (the server's own reader of it, slowed), the hub started anew each time so
-//      that no card is kept: the live chat, its View History after it was ended, and its Resume. Each has its history on the page while the store still
-//      stands, both starts saying that their cards are being read; then each card comes to its own row, and no row is added or moved   agy-late-*.png
+//      that no card is kept: the live chat, and its Resume after it was ended, have their history on the page while the store still stands, both starts
+//      saying that their cards are being read; then each card comes to its own row, and no row is added or moved. Its View History is drawn from the record
+//      that VibeSpace keeps (row B-333c): it has both cards at once   agy-late-*.png
 // Requires google-chrome + dtach (SKIP without). Run: node scripts/test-agy-subagent-chrome.mjs   (pictures: $VS_UI_SHOTS_DIR/test-agy-subagent-chrome)
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -364,7 +365,14 @@ try {
   await comesLate('the live chat', VIEW(sid7), () => attach(sid7, 'agy 1.5.25 old'), 'live');
   try { liveWs.send(JSON.stringify({ type: 'kill', sessionId: sid7 })); } catch {}
   await sleep(1500); await anew();
-  await comesLate('its View History', OF(true), () => evalJs(`app.viewSession(${JSON.stringify(P0)}, ${JSON.stringify(CWD)}, 'agy 1.5.25 old', { backend: 'antigravity', backendSessionId: ${JSON.stringify(P0)} }); true`), 'view');
+  { // row B-333c: a View History is drawn from the record that VibeSpace keeps of the conversation, and that has the cards: nobody waits for the store, and no row says that it does
+    const L = `(${OF(true)})?._messageList`, t0 = Date.now(); await evalJs(`app.viewSession(${JSON.stringify(P0)}, ${JSON.stringify(CWD)}, 'agy 1.5.25 old', { backend: 'antigravity', backendSessionId: ${JSON.stringify(P0)} }); true`);
+    const there = verdictOf(await waitFor(`[${JSON.stringify(S1)}, ${JSON.stringify(S2)}].every((id) => (${L})?.querySelectorAll('.chat-sub-card[data-sub-id="' + id + '"]').length === 1)`, 9000)), ms = Date.now() - t0;
+    const now = await evalJs(`(() => { const l = ${L}; return l ? { reading: l.querySelectorAll('.chat-sub-reading').length, lines: ((l.textContent || '').match(/Antigravity started 1 subagent/g) || []).length } : null; })()`);
+    check(`its View History: both cards are on the page after ${ms} ms, the store still silent, and no row says that one is being read`, there && !!now && now.reading === 0, now);
+    check('…and a start that only the older wrapper\'s line tells of says it once (that line stands twice in its lines)', !!now && now.lines === 2, now);
+    await shot('agy-late-view-cards.png');
+  }
   await evalJs(`(() => { for (const [id, v] of [...app.sessions]) if (v && v._readOnly) app.wm.closeWindow(id); return true; })()`);
   await sleep(500); await anew();
   await comesLate('its Resume, in the window that makes the chat', OF(false), () => evalJs(`app.resumeSession(${JSON.stringify(P0)}, ${JSON.stringify(CWD)}, 'agy 1.5.25 again', { mode: 'chat', backend: 'antigravity', backendSessionId: ${JSON.stringify(P0)} }); true`), 'resume', true);

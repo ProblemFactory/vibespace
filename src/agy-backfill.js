@@ -843,6 +843,6 @@ async function stopReached({ id, accountId = null, since = 0 } = {}, { dataDir =
   return at == null ? null : at >= Math.floor(Number(since) / 1000) * 1000;
 }
 
-module.exports = { homeOf, stopReached, STOP_TAIL_BYTES, refresh, refreshAsync, warmCards, lateCards, cardsFor, readInPlace, withCards, afterTurn, spawnsOf, AgySessionMessages, REREAD_MS, LIVE_AFTER_MS, MAX_SPAWNS,
+module.exports = { homeOf, stopReached, STOP_TAIL_BYTES, refresh, refreshAsync, warmCards, lateCards, cardsFor, readInPlace, withCards, rowOfStart, afterTurn, spawnsOf, AgySessionMessages, REREAD_MS, LIVE_AFTER_MS, MAX_SPAWNS,
   CARD_CHUNK, CARDS_ONCE_WAIT_MS, CARDS_ONCE_LIVE_MS, CARDS_RETRY_MS, NOT_FOUND_MS, CARDS_RUN_MS, CARDS_QUEUE_MS, CARD_CACHE_MAX,
   warmHistory, historyOf, withHistory, fillHoles, filledWords, landDropped, HISTORY_MAX_BYTES, HISTORY_CACHE_MAX, _setWarmHeadMsForTest, _historyCache: historyCache, _cardCache: cardCache, _cardsInflight: cardsInflight, _cardsFailed: cardsFailed, _cardsPool: cardsPool };

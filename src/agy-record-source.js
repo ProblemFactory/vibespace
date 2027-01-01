@@ -9,7 +9,8 @@
  *   · WHICH STEP A MESSAGE BECAME, where its wrapper said so (`seen`), before any word is compared.
  *   · A TEXT THAT SUCH A PLACE CUTS is taken whole from the transcript, and a tool whose end was lost there ends with the transcript's result.
  *   · A STEP THAT IS TOLD TWICE (first as it began, then as it ended) is one step, and the later telling counts.
- *   · A HELPER THAT NO LINE OF OURS HAS A CARD OF (begun in such a place, or under a wrapper that wrote none) has the one that its own files in the store give, behind its row.
+ *   · A HELPER THAT NO LINE OF OURS HAS A CARD OF (begun in such a place, or under a wrapper that wrote none) has the one that its own files in the store give, behind its row. An older wrapper told such a start with a line alone, and told it twice:
+ *     its card stands behind the first one, the second is not drawn, as in its chat (src/agy-store.js noticeSpawnsOf).
  * What has the form of a secret is taken out of what comes from there; the vault's own values are not known to this thread.
  * LIMITS: what lay in such a place and no transcript has (a skipped tool, a question, a notice, a Stop) is not told · a command that ran on behind its step stands as running, as agy's transcript has it · what VibeSpace asked agy for in such a place («the user allowed …») stands as a message where no line of it is left.
  * Reads alone, through the store's one gate (src/agy-store-fs.js), and never agy's database: it is rewritten in place. NOTHING OF IT STARTS AGY. In the maker's thread.
@@ -80,20 +81,26 @@ async function join(records, { conv, over = true, steps, bare = new Set(), mask 
     const was = by.get(s.idx); if (was) { if (was.type === s.type) Object.assign(was, s, { toolCalls: s.toolCalls.length ? s.toolCalls : was.toolCalls }); return; } if (all.length && s.idx < all[all.length - 1].idx) sorted = false; by.set(s.idx, s); all.push(s);
   });
   if (!all.length) return { records: over ? ended(records) : records, filled: 0, waits: its.waits }; if (!sorted) all.sort((a, b) => a.idx - b.idx);
-  const calls = [], answered = []; for (const s of all) { const c = AS.callFor(calls, s); for (const x of s.type === 'PLANNER_RESPONSE' ? s.toolCalls : []) if (x.name === ASK_TOOL) answered.push({ call: x, idx: s.idx, at: s.at, result: false }); if (c) for (const a of answered) if (a.call === c) a.result = true; }   // (each question that agy put, and whether anything came of it)
+  const calls = [], answered = [], spawns = []; for (const s of all) { const c = AS.callFor(calls, s); if (c && c.name === 'invoke_subagent' && s.type === 'GENERIC') { const a = c.args || {}; spawns.push({ toolCallId: `${conv}:${s.idx}`, parentId: conv, step: s.idx, ts: s.at ? new Date(s.at).toISOString() : null, typeName: String(a.TypeName || ''), role: String(a.Role || ''), ...(typeof a.Prompt === 'string' ? { prompt: a.Prompt } : {}) }); } for (const x of s.type === 'PLANNER_RESPONSE' ? s.toolCalls : []) if (x.name === ASK_TOOL) answered.push({ call: x, idx: s.idx, at: s.at, result: false }); if (c) for (const a of answered) if (a.call === c) a.result = true; }   // (each question that agy put, and whether anything came of it)
   let out = await mended(records, its, by, { conv, mask, answered }); out = parted(out); if (over) out = ended(out); const ours = new Set(out);
   const why = [], begins = new Set(); let run = null, some = bare.size > 0; out.forEach((r, i) => { const it = numberOf(r); why[i] = r.kind === 'lines_missing' || (it && it.run !== run) || ((r.kind === 'written' || r.kind === 'prompt_start') && r.msgId && !its.users.has(String(r.msgId))) ? 'any' : null; if (r.kind === 'lines_missing') some = true; if (it) { if (it.run !== run) begins.add(r); run = it.run; } }); const runAt = (i) => { for (let j = Math.min(i, out.length - 1); j >= 0; j--) { const it = numberOf(out[j]); if (it) return it.run; } return null; }, at = out;
   const how = { kept: { steps: all, capped: false }, over, stepOf: its.stepOf, hidden: its.hidden, left: new Set(), half: its.half, landed: new Set(its.stepOf.keys()), begins, mask, lost: (from, to) => { if (to >= at.length) return 'any'; for (let i = from; i <= to; i++) if (why[i]) return why[i]; return bare.size && bare.has(runAt(to)) ? 'answers' : null; } }, who = { backendSessionId: conv, _accountId: null };
   out = BF.fillHoles(who, out, how); await turn(); if (some) { out = BF.landDropped(who, out, -1, how); await turn(); out = BF.filledWords(who, out, how); }
-  const fresh = out.filter((r) => !ours.has(r)), clean = new Map((await masked(fresh, mask)).map((r, i) => [fresh[i], r])); return { records: out.map((r) => clean.get(r) || r), filled: fresh.length, waits: its.waits };
+  const fresh = out.filter((r) => !ours.has(r)), clean = new Map((await masked(fresh, mask)).map((r, i) => [fresh[i], r])); return { records: out.map((r) => clean.get(r) || r), filled: fresh.length, waits: its.waits, spawns };
 }
 
 /** the cards of helpers that none of these lines has, out of the store under `home` → the lines with each behind its row, as today's history lays them (src/agy-backfill.js `withCards`) */
 const ASKS = 32;
-async function helpers(records, { home, conv, mask = byShape }) {
+async function helpers(records, { home, conv, mask = byShape, spawns = [] }) {
+  const rows = new Set(), callOf = (r) => (r.kind === 'subagent' ? r.toolCallId : r.kind === 'update' && r.update && r.update.sessionUpdate === 'tool_call' ? r.update.toolCallId : null);   // rows: those that are laid here, for a start that only its line names
+  if (records.some(AS.startedNoticeOf)) {
+    const known = new Set(records.map(callOf).filter(Boolean)), { anchors, folded } = AS.noticeSpawnsOf(records, spawns.filter((s) => !known.has(s.toolCallId))), all = [];
+    for (let i = 0; i < records.length; i++) { if (folded.has(i)) continue; all.push(records[i]); const s = anchors.get(i); if (s) for (const row of await masked([BF.rowOfStart(s, records[i].ts)], mask)) { rows.add(row); all.push(row); } }
+    records = all;
+  }
   const starts = AS.unlinkedSpawns(records).filter((s) => s.parentId === conv), got = new Map(); if (!starts.length) return records;
   for (let i = 0; i < starts.length; i += ASKS) { for (const x of snapshotsOf({ home, asks: starts.slice(i, i + ASKS) })) if (x.snap) got.set(x.toolCallId, x.snap.card); await turn(); }
-  const out = []; for (const r of records) { out.push(r); const id = r.kind === 'update' && r.update && r.update.sessionUpdate === 'tool_call' ? r.update.toolCallId : null, card = id && got.get(id); if (card) { got.delete(id); out.push(...await masked([{ type: 'acp', kind: 'subagent', ...card, ts: r.ts }], mask)); } } return out;
+  const out = []; for (const r of records) { const id = r.kind === 'subagent' ? null : callOf(r), card = id && got.get(id); if (!(card && rows.has(r))) out.push(r); if (card) { got.delete(id); out.push(...await masked([{ type: 'acp', kind: 'subagent', ...card, ts: r.ts }], mask)); } } return out;
 }
 
 /** the transcript of a conversation under one of these homes, the whole one before the one whose long texts are cut, and none of more than MOST → { reader, rel, size } | { none: true } | { no: 'storage' }: it could not be read, and that is no «there is none» */
@@ -119,7 +126,7 @@ const goneFront = (records) => (records.find((r) => r.kind === 'session') || {})
 /** our lines with what its transcript alone has. `live`: a window runs it · `was`: the mark of the record that stands → { records, mark, lost: something is gone that nobody has any more } | { no: why there can be no record now } */
 async function fill(records, { conv, homes, live = false, bare, log, was = null }) {
   const { no, mark, its } = await look({ conv, homes, log }); if (no) return { no }; if (its.none) return { records: live ? records : ended(records), mark, filled: 0, ...(goneFront(records) ? { lost: 1 } : {}) }; const [had] = sizesOf(was) || [0];
-  try { const r = await join(records, { conv, over: !live, bare, steps: (give) => stepsOf(its, give) }); return { records: await helpers(r.records, { home: its.home, conv }), filled: r.filled, mark: live ? (r.waits ? OPEN : KEPT) : mark, ...(had > its.size ? { lost: 1 } : {}) }; } catch (e) { if (e && e.code === 'ESTEPS') return { no: 'storage' }; throw e; }
+  try { const r = await join(records, { conv, over: !live, bare, steps: (give) => stepsOf(its, give) }); return { records: await helpers(r.records, { home: its.home, conv, spawns: r.spawns }), filled: r.filled, mark: live ? (r.waits ? OPEN : KEPT) : mark, ...(had > its.size ? { lost: 1 } : {}) }; } catch (e) { if (e && e.code === 'ESTEPS') return { no: 'storage' }; throw e; }
 }
 /** MAY THE RECORD THAT WAS MADE WITH THIS MARK GO ON AS IT IS, its lines being the same? → true | false · `where` as above. While a window runs the conversation what stood in front of that window does not move; only where it had named no step yet, or there was no transcript, it is looked at once more.
  *  Of one that nobody runs: where nothing came to it. A store that was cleaned, or an account that went with its home, takes nothing out of a record that had it: the record stands, under a mark that says how small it was seen (→ that mark), and is made anew once something comes to it again */
