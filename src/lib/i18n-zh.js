@@ -2553,6 +2553,7 @@ export default {
   "No changelog details available.": "暂无更新说明。",
   "{month} · {n} versions": "{month} · {n} 个版本",
   "{month} · 1 version": "{month} · 1 个版本",
+  "{month}, version {n}": "{month} 月第 {n} 版",
   "Close": "关闭",
   "Its command tool left {n} process(es) running: {names}": "它的命令工具留下了 {n} 个仍在运行的进程：{names}",
   "Its command tool left {n} process(es) running on {machine}: {names}": "它的命令工具在 {machine} 上留下了 {n} 个仍在运行的进程：{names}",

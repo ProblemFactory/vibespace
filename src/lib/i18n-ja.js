@@ -2553,6 +2553,7 @@ export default {
   "No changelog details available.": "更新内容はありません。",
   "{month} · {n} versions": "{month} · {n} 件の版",
   "{month} · 1 version": "{month} · 1 件の版",
+  "{month}, version {n}": "{month}月の第 {n} 版",
   "Close": "閉じる",
   "Its command tool left {n} process(es) running: {names}": "コマンドツールが {n} 個のプロセスを実行中のまま残しました：{names}",
   "Its command tool left {n} process(es) running on {machine}: {names}": "コマンドツールが {machine} で {n} 個のプロセスを実行中のまま残しました：{names}",

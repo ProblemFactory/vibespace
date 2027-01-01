@@ -285,6 +285,22 @@ console.log('— ⑧ a long list of versions, by its months');
   ok(`the real list: ${real.length} versions in ${months.length} months, each once, two open at most`, months.reduce((n, m) => n + m.entries.length, 0) === real.length && new Set(months.map((m) => `${m.year}-${m.month}`)).size === months.length && months.filter((m) => m.open).length <= 2 && months.length > 2);
 }
 
+console.log('— ⑨ a number of ours beside its words: the month, and which version of it');
+{
+  const L = await import(pathToFileURL(path.join(REPO, 'src/lib/changelog-entry.js')).href), e = (v, d) => ({ version: v, head: d ? `${v} — ${d}` : v, body: '' });
+  const name = (m) => new Intl.DateTimeFormat(undefined, { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2027, m - 1, 15)));
+  const two = ['2027.1.2', '2027.1.3'].map((v) => L.entryTitle(e(v, '2027-01-02'), true));
+  ok('two of one day: the second and the third version of January, the day beside each', two[0] === `v2027.1.2 · ${name(1)}, version 2 — 2027-01-02` && two[1] === `v2027.1.3 · ${name(1)}, version 3 — 2027-01-02`, two);
+  ok('2027.10.12: version 12 of October', L.versionSaid('2027.10.12') === `v2027.10.12 · ${name(10)}, version 12`, L.versionSaid('2027.10.12'));
+  const bare = [S.LAST_OLD, '2.301.0', '9.9.9', '2027.13.1', '2027.01.2', '?'];
+  ok('a number from before 2027, and what is none of ours, stands bare', bare.every((v) => L.versionSaid(v) === `v${v}`), bare.map(L.versionSaid));
+  ok('a plugin counts as it likes: its 2027.1.2 stands bare, with its day', L.entryTitle(e('2027.1.2', '2027-01-02')) === 'v2027.1.2 — 2027-01-02' && L.entryTitle(e('spring')) === 'spring');
+  for (const [lang, want] of [['zh', '10 月第 12 版'], ['ja', '10月の第 12 版']]) { const d = (await import(pathToFileURL(path.join(REPO, `src/lib/i18n-${lang}.js`)).href)).default, said = String(d['{month}, version {n}']).replace('{month}', 10).replace('{n}', 12); ok(`${lang}: ${want}`, said === want, said); }
+  // the places that show a person our number: the update window (its head and its entries) and the ⚙ row. None writes it by itself
+  const page = ['src/lib/app.js', 'src/lib/gear-menu.js'].map((f) => fs.readFileSync(path.join(REPO, f), 'utf8'));
+  ok('the head of the update window and the ⚙ row say it by this function alone', page.every((s) => s.includes('versionSaid(') && !/`v\$\{(?:cur|latest|v\.version|v\.latest)\}/.test(s)));
+}
+
 console.log(`  (${Date.now() - t0} ms)`);
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

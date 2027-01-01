@@ -39,7 +39,7 @@ import { installManageAgents } from './manage-agents.js';
 import { openAccountModelsDialog } from './account-models.js'; // q-053 §3 (lane models-at-session): a provider with no models — the door to its account's models
 import { MENU_EMPTY } from '../model-providers.js'; // PURE: the one line an empty menu says
 import { installPluginsUI } from './plugins-ui.js';
-import { appendChangelog } from './changelog-entry.js'; // the changelog as DOM: this Update dialog's, a plugin's entries (row B-44c1)
+import { appendChangelog, versionSaid } from './changelog-entry.js'; // the changelog as DOM: this Update dialog's, a plugin's entries (row B-44c1); our number as a person reads it
 import { installUsageMeter } from './usage-meter.js';
 import { installSessionLifecycle } from './session-lifecycle.js';
 import { gone as conversationGone } from './conversation-delete.js';
@@ -1453,7 +1453,7 @@ class App {
     // Already on latest: show the current version's own changelog (server
     // returns it) under a "what's in this version" heading (user request).
     body.innerHTML = `
-      <div class="ucl-head">${escHtml(newer ? `v${cur} \u2192 v${latest}` : `v${cur}`)}${
+      <div class="ucl-head">${escHtml(newer ? `${versionSaid(cur)} \u2192 ${versionSaid(latest)}` : versionSaid(cur))}${
         newer ? `<span class="gs-ver-new ucl-newtag">${t('Update available')}</span>`
               : `<span class="ucl-newtag ucl-latesttag">${t('Latest version')}</span>`}</div>
       ${atLatest && entries.length ? `<div class="ucl-sub">${t('What’s in this version:')}</div>` : ''}

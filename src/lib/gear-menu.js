@@ -56,6 +56,7 @@ import { escHtml, fetchJson, uiScale } from './utils.js';
 import { t, getLangPref, setLang } from './i18n.js';
 import { PLUGIN_ICON } from './plugin-client.js';
 import { dotOnRow } from './plugin-news-ui.js';   // row B-44c1
+import { versionSaid } from './changelog-entry.js';
 import { buildAppearancePanel, appearanceCaption } from './appearance-panel.js';
 
 /** Hover-intent delay before a head's flyout opens / another swaps in (ms). */
@@ -173,7 +174,7 @@ export function registerGearMenu() {
       fetchJson('/api/version?fresh=1').then((v) => {
         if (!v?.version || !vspan.isConnected) return;
         const newer = v.latest && c.app._versionNewer(v.latest, v.version);
-        vspan.textContent = newer ? `v${v.version} → v${v.latest}` : `v${v.version}`;
+        vspan.textContent = `${versionSaid(v.version)}${newer ? `\n→ ${versionSaid(v.latest)}` : ''}`;   // (two lines: one that held both would widen the menu)
         if (newer) vspan.classList.add('gs-ver-new');
         vspan.title = newer ? t('Update available') : (v.latest ? t('Up to date') : '');
       }).catch(() => {});

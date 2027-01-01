@@ -9,6 +9,7 @@
 //                                     `full` keeps the year)
 //   dateOf(ms, { full, words, now })  the date only, the same near rule (`words`: the sentence form «11月12日», see stampAt)
 //   monthName(year, month)            a month by its name and its year: «October 2026», «2026年10月» (month 1–12; a calendar's month, of no zone)
+//   monthAlone(month)                 …without the year, as a sentence takes it: «October»; in Chinese and Japanese its number (the sentence holds the word for month)
 //   clockOf(ms, { seconds })          the time only
 //   stampSpan(from, to, { … })        a span of two instants, the date said once («10/4 11:39–11:41»)
 //   span(ms)                          a duration in the reader's units: «2 天 23 小时», «1 小时 59 分钟», «4 分钟», «12 秒»
@@ -161,6 +162,9 @@ export function dateOf(ms, { full = false, words = false, now = Date.now() } = {
 const MONTH = Object.freeze({ year: 'numeric', month: 'long' });
 /** A month by its name and its year. The middle of it is the same month in every zone. */
 export function monthName(year, month) { return fmt(MONTH).format(new Date(Date.UTC(year, month - 1, 15, 12))); }
+const MONTH_ALONE = Object.freeze({ month: 'long' });
+/** …without the year, for a sentence: «October»; in Chinese and Japanese the number, whose word for month stands in the sentence. */
+export function monthAlone(month) { return cjk() ? String(month) : fmt(MONTH_ALONE).format(new Date(Date.UTC(2027, month - 1, 15, 12))); }
 /** WHEN SOMETHING COMES THAT COMES WITHIN THE WEEK (an allowance that begins anew): today its hour, else the day of the week in a word («Sun», «周日»); further off, or past, its date. A date in a head of a few words
  *  had the year in it at the turn of a year. */
 const WEEKDAY_LONG = Object.freeze({ weekday: 'long' });

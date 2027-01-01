@@ -86,6 +86,9 @@ const expectOf = (lang) => {
       bullets: (b.match(/^\s*[-*] .+$/gm) || []).length, old: v === NEW[2] };
   });
 };
+// a number of ours stands beside its words (src/lib/changelog-entry.js versionSaid): written out here by language, from the number alone
+const MONTH_EN = (m) => new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2027, m - 1, 15)));
+const said = (v, lang) => { const m = /^20[2-9]\d\.(\d+)\.(\d+)$/.exec(v); return `v${v}${!m ? '' : lang === 'zh' ? ` · ${m[1]} 月第 ${m[2]} 版` : lang === 'ja' ? ` · ${m[1]}月の第 ${m[2]} 版` : ` · ${MONTH_EN(+m[1])}, version ${m[2]}`}`; };
 const SECTION_WORDS = { en: ['Added', 'Changed', 'Fixed', 'Removed', 'Security', 'Maintenance'], zh: ['新增', '更改', '修复', '移除', '安全', '维护'] };
 
 // ── throwaway server in a worktree (overlays the gate's ALREADY-BUILT public/) ──
@@ -168,9 +171,11 @@ async function openUpdate({ phone }) {
   if (phone) await tap('#mobile-nav-gear'); else await click('#btn-global-settings');
   const found = await until(`(() => { const r = [...document.querySelectorAll('${POP} .gs-menu-item')].find((x) => x.textContent.includes(window.__updLabel)); if (!r) return false; r.id = 'upd-smoke-row'; return true; })()`);
   if (!found) throw new Error('no Update VibeSpace… row in the ⚙ menu');
+  const row = await until(`(() => { const e = document.querySelector('#upd-smoke-row .gs-ver'), m = document.querySelector('${POP}').getBoundingClientRect(); if (!e || !e.textContent) return null; const r = e.getBoundingClientRect(); return { words: e.textContent, lines: Math.round(r.height / parseFloat(getComputedStyle(e).lineHeight)), within: r.left >= m.left && r.right <= m.right && m.left >= 0 && m.right <= innerWidth }; })()`);
+  await shot(`gear-row-${(await evalJs(`localStorage.getItem('vibespace.lang')`))}-${phone ? 'phone' : 'desktop'}.png`);
   if (phone) await tap('#upd-smoke-row'); else await click('#upd-smoke-row');
   await until(`!!document.querySelector('${DLG} .ucl-list .ucl-entry, ${DLG} .ucl-list .empty-hint')`, { timeout: 15000 });
-  return evalJs(`(() => {
+  const facts = await evalJs(`(() => {
     const d = document.querySelector('${DLG}');
     const box = d.querySelector('.dialog').getBoundingClientRect();   // the id is the overlay's (createModalShell)
     const entries = [...d.querySelectorAll('.ucl-list > .ucl-entry')].map((e) => ({
@@ -185,6 +190,7 @@ async function openUpdate({ phone }) {
     return { entries, tags, pre: d.querySelectorAll('pre').length, head: d.querySelector('.ucl-head')?.textContent,
       box: { l: box.left, r: box.right, w: box.width }, vw: innerWidth, uiLang: document.documentElement.lang || null };
   })()`);
+  return { ...facts, row };
 }
 
 const LABEL = { en: 'Update VibeSpace…', zh: '更新 VibeSpace…', ja: 'VibeSpace を更新…' };
@@ -199,8 +205,9 @@ try {
     await sleep(200);
     await shot(`update-dialog-${lang}-${width}.png`);
     const want = lang === 'ja' ? expectOf('en') : expectOf(lang);
-    check(`${leg}: the head says v${RUNNING} → v${NEW[0]} and four entries are listed, newest first`, f.entries.length === 4 && verdictOf(new RegExp(`v${RUNNING.replace(/\./g, '\\.')}.*v${NEW[0].replace(/\./g, '\\.')}`).test(f.head || '')), { head: f.head, n: f.entries.length });
-    check(`${leg}: each entry reads "v<version> — <date>" (the old-format one: "v<version>")`, f.entries.length === 4 && verdictOf(f.entries.every((e, i) => e.ver === (want[i].date ? `v${want[i].version} — ${want[i].date}` : `v${want[i].version}`))), f.entries.map((e) => e.ver));
+    check(`${leg}: the head says «${said(RUNNING, lang)} → ${said(NEW[0], lang)}» and four entries are listed, newest first`, f.entries.length === 4 && verdictOf((f.head || '').startsWith(`${said(RUNNING, lang)} → ${said(NEW[0], lang)}`)), { head: f.head, n: f.entries.length });
+    check(`${leg}: the ⚙ row says the same on two lines, inside its menu`, verdictOf(!!f.row && f.row.words === `${said(RUNNING, lang)}\n→ ${said(NEW[0], lang)}` && f.row.lines === 2 && f.row.within), f.row);
+    check(`${leg}: each entry reads "v<version> · <month, which one> — <date>" (the old-format one has no date)`, f.entries.length === 4 && verdictOf(f.entries.every((e, i) => e.ver === `${said(want[i].version, lang)}${want[i].date ? ` — ${want[i].date}` : ''}`)), f.entries.map((e) => e.ver));
     const wantLang = lang === 'ja' ? want.map(() => 'en') : want.map((w) => w.lang);
     check(`${leg}: each entry is in ${lang === 'en' ? 'English' : lang === 'zh' ? 'Chinese, the untranslated one in English' : 'English (the canonical has no ja file)'} (lang ${wantLang.join(',')})`, verdictOf(same(f.entries.map((e) => e.lang), wantLang)), f.entries.map((e) => e.lang));
     for (let i = 0; i < want.length; i++) {
@@ -227,6 +234,7 @@ try {
     const f = await openUpdate({ phone }), rows = () => evalJs(`[...document.querySelectorAll('${DLG} .ucl-list > .ucl-month')].map((b) => ({ open: b.getAttribute('aria-expanded') === 'true' && !b.nextElementSibling.hidden, words: b.textContent, n: b.nextElementSibling.querySelectorAll('.ucl-entry').length }))`);
     const r0 = await rows(), countOf = (r) => +(/· (\d+) /.exec(r.words) || [])[1];
     check(`${leg}: ${openN} versions of ${nearest} and ${before} stand open, ${older.length} older months are a row each, none of them drawn`, f.entries.length === openN && r0.length === older.length && verdictOf(r0.every((r) => !r.open && r.n === 0)), { entries: f.entries.length, rows: r0.slice(0, 3) });
+    check(`${leg}: a number of 2027 has its words, one from before stands bare (${f.entries.map((e) => e.ver)[0]} | ${f.entries.map((e) => e.ver).at(-1)})`, verdictOf(f.entries.every((e, i) => e.ver === `${said(ALL.en[i].version, lang)} — ${ALL.en[i].head.slice(-10)}`)) && verdictOf(f.entries.some((e) => !/·/.test(e.ver))), f.entries.map((e) => e.ver).slice(0, 4));
     check(`${leg}: each row names its month and how many versions it holds (${r0.slice(0, 2).map((r) => r.words).join(' | ')})`, r0.reduce((n, r) => n + countOf(r), 0) === ALL.en.length - openN && verdictOf(r0.every((r, i) => r.words.includes(older[i].slice(0, 4)) && (lang !== 'zh' || r.words.startsWith(`${older[i].slice(0, 4)}年${+older[i].slice(5)}月 · `)))), r0.slice(0, 4));
     await evalJs(`document.querySelector('${DLG} .ucl-month').id = 'ucl-first'; document.querySelector('${DLG} .ucl-month').scrollIntoView({ block: 'center' }); true`); await sleep(200);
     await shot(`update-dialog-months-${lang}-${width}.png`);
