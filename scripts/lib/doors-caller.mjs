@@ -38,6 +38,10 @@ export function walkerOf({ walk, meant, asksOf, questionOf, notes, bearer, known
   const few = (list) => { const key = (x) => `${keyOf(x.v)}#${sk(x.s)}`, l = once(list, key); return l.length <= MOST * 2 ? l : once(l.map((x) => ({ ...x, v: dim(x.v), s: less(x.s) })), key); };
   const plain = (v) => (v.k === 'L' && !v.q && typeof v.v !== 'boolean' && v.v !== null && v.v !== undefined);   // a word or a number: who asks is not in it
   const set = (s, n, v) => { if (plain(v)) v = U; if (v.k === 'U' && !v.q && !s.env.has(n)) return s; if (s.env.has(n) && keyOf(s.env.get(n)) === keyOf(v)) return s; const env = new Map(s.env); env.set(n, v); return { ...s, env }; };
+  /** WHAT IS NOT NAMED AGAIN IS LET GO: two states that differ only in names nobody asks for any more are one. `tail(node)`: where each name stands for the last time in there */
+  const TAIL = new WeakMap(), tail = (node) => { let m = TAIL.get(node); if (!m) { m = new Map(); walk(node, (n) => { if (n.type === 'Identifier' && !(m.get(n.name) > n.start)) m.set(n.name, n.start); }); TAIL.set(node, m); } return m; };
+  const only = (env, keep) => { let all = true; for (const n of env.keys()) if (!keep(n)) { all = false; break; } return all ? env : new Map([...env].filter(([n]) => keep(n))); };
+  const trim = (s, last, from) => { const env = only(s.env, (n) => last.get(n) >= from); return env === s.env ? s : { ...s, env }; };
   const answer = (s, a, c, n) => (s.ans ? s : { ...s, ans: a, at: `${c.f.rel}:${n.start}:${n.end}` });
   const no = (v) => v.k === 'O' && v.p.ok && v.p.ok.k === 'L' && v.p.ok.v === false;   // an answer that says ok: false
   /** `{ ok: false, rows: all() }`: what stands in the other cells is given, whatever the first one says: a call, or a name that has nothing to do with the answer of the question. Words of a refusal are not */
@@ -51,7 +55,7 @@ export function walkerOf({ walk, meant, asksOf, questionOf, notes, bearer, known
     switch (e.type) {
       case 'Literal': return [{ v: e.regex ? U : L(e.value), s }];
       case 'Identifier': { if (e.name === 'undefined') return [{ v: L(undefined), s }]; if (s.env.has(e.name)) return [{ v: s.env.get(e.name), s }]; if (e.name === 'res') return [{ v: RES, s }]; const h = meant(c.f, e); return [{ v: h ? { k: 'C', node: h.node, f: h.f, env: new Map() } : U, s }]; }
-      case 'ArrowFunctionExpression': case 'FunctionExpression': return [{ v: { k: 'C', node: e, f: c.f, env: s.env }, s }];
+      case 'ArrowFunctionExpression': case 'FunctionExpression': { const named = tail(e); return [{ v: { k: 'C', node: e, f: c.f, env: only(s.env, (n) => named.has(n)) }, s }]; }
       case 'AwaitExpression': case 'YieldExpression': return ev(e.argument, s, c).map((x) => (x.v.k === 'P' ? { v: x.v.v, s: x.s } : x)); case 'SpreadElement': return ev(e.argument, s, c);
       case 'ChainExpression': case 'ParenthesizedExpression': return ev(e.expression, s, c);
       case 'SequenceExpression': return e.expressions.reduce((list, x) => then(list, (_, s2) => ev(x, s2, c)), [{ v: U, s }]);
@@ -109,7 +113,7 @@ export function walkerOf({ walk, meant, asksOf, questionOf, notes, bearer, known
     if (busy.has(key) || busy.size > DEEP) return [{ v: args.some((a) => a.q) ? UQ : U, s: args.some((a) => a.k === 'RES') ? answer(s, 'served', { f }, node) : s }];
     if (!memo.has(key)) {
       busy.add(key); const env = new Map(to.env || []); (node.params || []).forEach((p, i) => { const t = p.type === 'AssignmentPattern' ? p.left : p, v = args[i] || (p.type === 'AssignmentPattern' ? null : U); if (t.type === 'Identifier') { if (t.name === 'res' && (!v || v.k === 'U')) env.set('res', RES); else env.set(t.name, v || U); } else if (t.type === 'ObjectPattern' && v) { const x = spread(t, v, { env }); x.env.forEach((y, n) => env.set(n, y)); } });
-      const c = { f, fn: node, no: !!to.no }, from = { ...st0(), env }; let out;
+      const c = { f, fn: node, in: node, no: !!to.no }, from = { ...st0(), env }; let out;
       if (node.body.type !== 'BlockStatement') out = ev(node.body, from, c).map((x) => ({ v: x.v, s: x.s }));
       else { const r = run(node.body.body, [from], c); out = [...r.done, ...r.live.map((x) => ({ v: L(undefined), s: x }))]; }
       const word = (x) => `${keyOf(x.v)}|${x.ans}|${x.ans === 'refused' ? x.at : ''}|${x.asked}|${x.did}|${!!x.work}`, ends_ = once(out.map((x) => ({ v: x.v, ans: x.s.ans, at: x.s.at, asked: x.s.asked, did: x.s.did, work: x.s.work, from: x.at || null })), word);
@@ -146,8 +150,8 @@ export function walkerOf({ walk, meant, asksOf, questionOf, notes, bearer, known
 
   /** statements from these states → { live, done: [{ v, s, at }], out: states that left a loop or a switch } */
   function run(body, states, c) {
-    let live = states; const done = [], out = [];
-    for (const n of body) { if (!live.length) break; if (!/^(?:If|Block|Break|Continue|Empty)Statement$/.test(n.type) && !(n.type === 'ReturnStatement' && !n.argument)) live = live.map((s) => (s.stir ? s : { ...s, stir: true })); const b = bears(c.f, n); if (!b.yes && !live.some((s) => s.asked || s.ans === 'refused') && !reads(n, live) && ![...b.sets].some((x) => live.some((s) => s.env.has(x)))) { live = live.map((s) => worked(s, n, c)); continue; } const r = one(n, live, c); live = thin(r.live); done.push(...r.done); out.push(...(r.out || [])); }
+    let live = states; const done = [], out = [], last = c.in ? tail(c.in) : null;
+    for (const n of body) { if (!live.length) break; if (last && live.some((s) => s.env.size)) live = thin(live.map((s) => trim(s, last, n.start))); if (!/^(?:If|Block|Break|Continue|Empty)Statement$/.test(n.type) && !(n.type === 'ReturnStatement' && !n.argument)) live = live.map((s) => (s.stir ? s : { ...s, stir: true })); const b = bears(c.f, n); if (!b.yes && !live.some((s) => s.asked || s.ans === 'refused') && !reads(n, live) && ![...b.sets].some((x) => live.some((s) => s.env.has(x)))) { live = live.map((s) => worked(s, n, c)); continue; } const r = one(n, live, c); live = thin(r.live); done.push(...r.done); out.push(...(r.out || [])); }
     return { live, done, out };
   }
   function one(n, live, c) {
@@ -183,7 +187,7 @@ export function walkerOf({ walk, meant, asksOf, questionOf, notes, bearer, known
     /** the handlers of one door, each in its turn: what stands in front of the last one may end it there. `no`: where this caller is refused and the person is not */
     door: (exprs, f, method = null) => all(() => { verb = method; let on = ['nothing to walk'], off = [], mute = [], early = []; for (const e of exprs) { const list = handle(e, f); if (!list.length) continue; const r = ends(list, true); off = [...off, ...r.no]; on = r.on; mute = r.mute; early = [...early, ...r.early]; if (!on.length && !mute.length) break; } return { on, no: off, mute, early }; }),
     /** …and of a message: the statements of its case */
-    message: (nodes, f) => all(() => { verb = null; const on = [], off = []; for (const n of nodes) { const r = run(n.type === 'SwitchCase' ? n.consequent : [n], [st0()], { f, fn: null }), leave = (s, v = L(undefined), at = null) => ({ v, s, how: { asked: s.asked, did: s.did, from: at, still: !s.stir } }), e = ends([...r.done.map((d) => leave(d.s, d.v, d.at)), ...[...r.live, ...r.out].map((s) => leave(s))]); on.push(...e.on); off.push(...e.no); } return { on, no: off }; }),
+    message: (nodes, f) => all(() => { verb = null; const on = [], off = []; for (const n of nodes) { const r = run(n.type === 'SwitchCase' ? n.consequent : [n], [st0()], { f, fn: null, in: n }), leave = (s, v = L(undefined), at = null) => ({ v, s, how: { asked: s.asked, did: s.did, from: at, still: !s.stir } }), e = ends([...r.done.map((d) => leave(d.s, d.v, d.at)), ...[...r.live, ...r.out].map((s) => leave(s))]); on.push(...e.on); off.push(...e.no); } return { on, no: off }; }),
   };
 }
 /** …as one word: whom the door lets by on every way, and the stricter word that stands on some ways only */
