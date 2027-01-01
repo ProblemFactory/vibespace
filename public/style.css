@@ -151,11 +151,8 @@ html, body {
 .ut-sess-mark { display: flex; align-items: center; gap: 5px; width: 100%; min-width: 0; margin: 3px 0 0; padding: 2px 6px; border: none; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--text-secondary); font: inherit; font-size: 11px; line-height: 1.35; text-align: left; cursor: pointer; }
 .ut-sess-mark[hidden] { display: none; }
 .ut-sess-mark:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
-.ut-sess-mark .ut-sm-icon { display: inline-flex; flex: none; color: var(--accent); }
-.ut-sess-mark .ut-sm-icon svg { width: 12px; height: 12px; }
 .ut-sess-mark .ut-sm-head { flex: none; color: var(--accent); font-weight: 600; white-space: nowrap; }
 .ut-sess-mark .ut-sm-sep { flex: none; color: var(--text-dim); }
-.session-item-card[data-does="you"] .ut-sess-mark[data-n="1"]:has(.ut-sm-q) :is(.ut-sm-head, .ut-sm-sep) { display: none; }   /* (its state says «waits for you» already, right above: the question alone) */
 .ut-sess-mark .ut-sm-q { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (pointer: coarse) { .ut-sess-mark { min-height: 44px; font-size: 13px; } } /* a finger's target */
 .session-card-sub { display: flex; min-width: 0; }
@@ -826,6 +823,7 @@ html, body {
 .list-busy { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: 10px; color: color-mix(in srgb, var(--green) 58%, var(--text)); } .list-busy::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
 .list-busy[hidden] { display: none; } .mobile-folder-meta .list-busy { font-size: inherit; margin-left: 8px; }
 .folder-count { white-space: nowrap; font-size: 10px; color: var(--text-dim); font-weight: 400; }
+.folder-header:has(> .folder-say) { flex-wrap: wrap; row-gap: 1px; } .folder-say { flex: 0 0 100%; order: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; box-sizing: border-box; padding-left: 14px; }   /* (the line under a group's name: it wraps, and the name has its own line whole) */
 .folder-sessions { padding-left: 6px; }
 /* Mobile two-level folder/group navigation */
 .mobile-folder-card {
@@ -850,6 +848,8 @@ html, body {
 .mobile-folder-meta {
   flex-shrink: 0; font-size: 11px; color: var(--text-dim);
 }
+.mobile-folder-two { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; } .mobile-folder-two > .mobile-folder-path { flex: none; }   /* a Task Group: its name, and below it in words how many work and who waits (src/lib/sidebar-tasks.js) */
+.mobile-folder-card.is-group.has-live { border-left: 0; }   /* (the words say it) */
 .mobile-folder-arrow {
   flex-shrink: 0; font-size: 18px; color: var(--text-dim); font-weight: 300;
 }
@@ -5387,6 +5387,8 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
 .task-board-item[data-colored="1"] { background: color-mix(in srgb, var(--task-color) 8%, transparent); }
 .task-board-item[data-colored="1"] .folder-path { color: var(--task-color); }
 .sidebar-tab .task-attn-badge { margin-left: 3px; }
+html[data-vc="compact"] .sidebar-tab .task-attn-badge { display: none; }   /* (on a phone «For you · N» stands right above the tabs, and each group says in words who waits in it) */
+:is(.folder-say, .mobile-folder-meta) .task-attn-badge { animation: none; color: color-mix(in srgb, var(--yellow, #e5c07b) 66%, var(--text)); } .mobile-folder-meta .task-attn-badge { font-size: inherit; margin-left: 8px; }   /* (words, and they are to be read) */
 
 .task-detail { display: flex; flex-direction: column; height: 100%; font-size: 12px; }
 /* lane task-group-context: tabs 设置 · Backlog · 活动记录 · 成员 over ONE scrolling body, the 改动即时保存 footer under it */
@@ -5755,8 +5757,9 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
 .team-t-shows > button { border: 0; border-radius: 0; background: transparent; padding: 3px 10px; color: var(--text-secondary); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
 .team-t-shows > button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); }
 .team-t-among { flex: none; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.team-t.narrow .team-t-among > span:last-child { display: none; }
-.team-t-eye { flex: none; display: inline-flex; align-items: center; padding: 2px 4px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-dim); cursor: help; }
+.team-t.narrow .team-t-bar { flex-wrap: wrap; row-gap: 4px; }   /* (what a press does is said in words on a phone too; what has no room goes to the next line) */
+.team-t-eye { flex: none; padding: 1px 6px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 11px; white-space: nowrap; cursor: help; }
+.badge-team-lead.is-member { background: color-mix(in srgb, var(--text-dim) 16%, transparent); color: var(--text-secondary); }
 .team-t-eye:hover { color: var(--text); background: var(--bg-hover); }
 .team-t-own > .team-t-bar { padding: 6px 12px; }
 .team-t-own > .team-t-bar > .chanwin-head { flex-direction: row; align-items: baseline; gap: 10px; }

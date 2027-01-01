@@ -22,7 +22,7 @@ import { teamFeed } from './team-feed.js';
 import { AMONG, callsFor, chatInstead, oneTalk, roomBy, roomsOf, withTyped, writing } from './team-rooms.js';
 import { saidOf, sayTo } from './team-said.js';
 import { showTalk, talkShows } from './chat-said.js';
-import { convNow, nowWords, wordOf } from './conv-now.js';
+import { convNow, nowWords, paintNow, wordOf } from './conv-now.js';
 import { reachOf } from './team-at.js';
 import { amongOf } from './team-among.js';
 import { clockOf } from './page-time.js';
@@ -88,14 +88,14 @@ export function talkOf(app, win, id, { room = null, laid = false, comes = false,
   // ── the rooms ──
   function rowOf(r) {
     const g = r.group, one = r.kind === 'one' ? seenAs(r.cid) : null, b = el('button', `team-t-room${r.id === at ? ' on' : ''}${r.news && !r.out ? ' new' : ''}`), first = el('span', 'team-t-l1'); b.type = 'button'; b.dataset.room = r.id; if (r.id === at) b.setAttribute('aria-current', 'true');
-    if (one && !r.lead) { const d = el('span', 'team-dot'); d.dataset.does = one.does || 'off'; d.setAttribute('aria-hidden', 'true'); first.appendChild(d); } else first.appendChild(icon(r.lead ? 'chat' : 'users', 13)); first.appendChild(el('span', 'team-t-name', nameOfRoom(r)));
-    if (one && one.asks) first.appendChild(chip('badge-team-waits', wordOf('you'))); else if (r.away) first.appendChild(el('span', 'team-t-said', t('archived'))); else if (r.news && !r.out) { const n = chip('badge-team-news', String(r.news)); n.title = t('New lines: {n}', { n: r.news }); first.appendChild(n); }
-    b.append(first, el('span', 'team-t-l2', underName(r, g, one))); return b;
+    if (!one || r.lead) first.appendChild(icon(r.lead ? 'chat' : 'users', 13)); first.appendChild(el('span', 'team-t-name', nameOfRoom(r)));
+    if (one && one.asks && !(one.now && one.now.does === 'you')) first.appendChild(chip('badge-team-waits', wordOf('you'))); else if (r.away) first.appendChild(el('span', 'team-t-said', t('archived'))); else if (r.news && !r.out) { const n = chip('badge-team-news', String(r.news)); n.title = t('New lines: {n}', { n: r.news }); first.appendChild(n); }
+    const under = el('span', 'team-t-l2', underName(r, g, one)); if (one && !r.lead) { b.title = forOf(r.cid); if (one.now) { const now = paintNow(el('span'), one.now); delete now.dataset.tip; under.replaceChildren(now); } } b.append(first, under); return b;   // (the state by its sign and its word, as in the list: a dot beside the word said nothing of its own)
   }
-  /** the line under a name: the newest words of the one talk, what a member does now and what it is here for */
+  /** the line under a name: the newest words of the one talk, what a member does now. What it is here for stands at the pointer, over its talk and on the members' page: cut to some letters here it was taken for its last words */
   function underName(r, g, one) {
     if (r.kind === 'among') return t('What they say to each other'); if (!one) return (g.lastCleared ? '' : groupLastLine(g)).split('\n')[0]; const p = store.now(keyFor(r.cid)), u = p && p.turns[p.turns.length - 1];
-    if (r.lead) return u && u.said ? firstLine(u.said.text) : ''; return [one.asks ? '' : nowSaid(one), forOf(r.cid)].filter(Boolean).join(' · ');
+    if (r.lead) return u && u.said ? firstLine(u.said.text) : ''; return nowSaid(one);
   }
   function drawRooms() {
     const sig = JSON.stringify([at, unfolded, ...[list.rooms, list.others].map((l) => l.map((r) => [r.id, nameOfRoom(r), r.news, r.away, r.out, r.lead, r.group.lastText, r.group.lastRaw, r.cid && [seenAs(r.cid), underName(r, r.group, seenAs(r.cid))]]))]); if (sig === drawn) return; drawn = sig;
@@ -110,11 +110,11 @@ export function talkOf(app, win, id, { room = null, laid = false, comes = false,
   function headOf(bar, rid) {
     const r = roomNow(rid), more = panes.get(rid)?.more; if (!r) return; const g = r.group, name = nameOfRoom(r), cid = r.kind === 'one' ? r.cid : null, who = g.members.map(named);
     const says = r.lead ? t('Led by {name}, with {n} members', { name: named(r.group.members[0]), n: list.rooms.filter((x) => x.kind === 'one' && !x.lead && !x.away).length }) : r.kind === 'among' ? t('Only to read') : r.kind === 'one' ? forOf(r.cid) : r.kind === 'all' ? t('Agents here, besides you: {n}', { n: g.members.length }) : r.out ? who.join(t(', ')) : t('{names} and you', { names: who.join(t(', ')) }), sig = JSON.stringify([name, says, r.lead, r.kind, r.away, r.out, cid, !!more, r.kind === 'one' && !!sits, sits && app.sessions.get(sits)?.talkIsSaid?.()]); if (bar._sig === sig && bar.firstChild) return; bar._sig = sig;
-    const back = btn('', () => { root.classList.remove('in-room'); stays = null; nobody(); }, 'team-t-back'), col = el('div', 'chanwin-head'), row = el('div', 'chanwin-title-row'); back.appendChild(icon('chevronLeft', 14)); back.setAttribute('aria-label', t('All talks')); row.appendChild(el('b', '', name)); if (r.kind === 'one' && !r.lead) row.appendChild(readBy()); if (r.away) row.appendChild(el('span', 'team-t-said', t('archived')));
+    const back = btn('', () => { root.classList.remove('in-room'); stays = null; nobody(); }, 'team-t-back'), col = el('div', 'chanwin-head'), row = el('div', 'chanwin-title-row'); back.appendChild(icon('chevronLeft', 14)); back.setAttribute('aria-label', t('All talks')); row.appendChild(el('b', '', name)); if (r.kind === 'one' && !r.lead) row.append(chip('badge-team-lead is-member', tc('team', 'Member')), readBy()); if (r.away) row.appendChild(el('span', 'team-t-said', t('archived')));
     col.appendChild(row); if (says) col.appendChild(el('div', 'chanwin-meta', says)); bar.replaceChildren(back, col, ...(cid && !r.lead ? [seeAmong(r)] : []), ...(cid && sits ? [switcher(), ownWindow()] : []), ...(more && r.kind === 'few' && !r.out ? [more] : []));
   }
   /** what stands in the talk: what was said, or all that was done; the choice is this device's, for every talk */
-  const switcher = () => { const g2 = el('div', 'team-t-shows'), v = sits && app.sessions.get(sits), now = v?.talkIsSaid ? (v.talkIsSaid() ? 'said' : 'all') : talkShows(); g2.setAttribute('role', 'group'); g2.setAttribute('aria-label', t('What this talk shows')); for (const [what, words] of [['said', t('The talk')], ['all', t('The whole process')]]) { const b = btn(words, () => showTalk(what)); b.setAttribute('aria-pressed', String(what === now)); g2.appendChild(b); } return g2; };
+  const switcher = () => { const g2 = el('div', 'team-t-shows'), v = sits && app.sessions.get(sits), now = v?.talkIsSaid ? (v.talkIsSaid() ? 'said' : 'all') : talkShows(); g2.setAttribute('role', 'group'); g2.setAttribute('aria-label', t('What this talk shows')); for (const [what, words] of [['said', t('The talk alone')], ['all', t('The whole process')]]) { const b = btn(words, () => showTalk(what)); b.setAttribute('aria-pressed', String(what === now)); g2.appendChild(b); } return g2; };
   const seeAmong = (r) => { const b = btn('', () => amongOnly([keyFor(r.cid)]), 'team-t-among'); b.append(icon('users', 13), el('span', '', t('What it says to the others'))); return b; };
   const amongOnly = (keys) => { go(AMONG, { hand: true }); panes.get(AMONG)?.among.only(keys); };
   /** a press on what a member said to another: into the one talk, that one named, its words quoted */
@@ -157,8 +157,8 @@ export function talkOf(app, win, id, { room = null, laid = false, comes = false,
     w.gridBounds = null; wm._keepReachable(w); wm._captureGridBounds(w); wm.witnessGeometry(w.id); if (from && from.max) wm.toggleMaximize(w.id); if (from && from.desk && dm && from.desk !== w._desktopId) { try { dm.moveWindowToDesktop(w.id, from.desk); } catch { /* that desktop is gone: it stands here */ } }
     if (hand) { wm.revealWindow(w.id); app.sessions.get(w.id)?.focus?.(); } w.onResize?.(); wm._notify(); app.sessions.get(w.id)?.noteTeam?.();
   }
-  /** THE SIGN THAT THE LEAD CAN READ ALONG, beside a member's name: its words as the pointer rests on it, or at a press */
-  const readBy = () => { const b = el('button', 'team-t-eye'), words = t('The lead of its team can read what you write here.'); b.type = 'button'; b.appendChild(icon('reach', 13)); b.dataset.tip = words; b.setAttribute('aria-label', words); b.onclick = () => showToast(words); return b; };
+  /** THAT THE LEAD CAN READ ALONG, beside a member's name, in words: an eye there was taken for «I can see it». The whole sentence as the pointer rests on it, or at a press */
+  const readBy = () => { const b = el('button', 'team-t-eye'), words = t('The lead of its team can read what you write here.'); b.type = 'button'; b.textContent = t('The lead sees this too'); b.dataset.tip = words; b.setAttribute('aria-label', words); b.onclick = () => showToast(words); return b; };
   const ownWindow = () => { const b = btn('', () => { const w = sits && wm.windows.get(sits); if (w) out(w); }, 'team-t-out'); b.appendChild(icon('external', 13)); b.title = t('Into a window of its own'); b.setAttribute('aria-label', b.title); return b; };
   /** WHOEVER SITS HERE SHOWS THE TALK: the lead's chat everybody's words with the person, a member's the words of that one; its own box writes to whoever is named in it */
   function talks(w, r) {
@@ -166,13 +166,13 @@ export function talkOf(app, win, id, { room = null, laid = false, comes = false,
     v.talkOf({ store, who: r.lead ? null : key, lead: keyFor(leadCid()), nameOf: nameByKey, stop: (k) => { const wid = seenAs(cidOf(k)).webuiId; if (wid) app.ws.send({ type: 'interrupt', sessionId: wid }); }, sidOf: (k) => seenAs(cidOf(k)).webuiId || null, doesOf: (k) => seenAs(cidOf(k)).now, changed: () => { if (sits === w.id) { const x = roomNow(at); if (x) headOf(own.bar, x.id); } }, elsewhere: (turn) => (turn.who === key ? false : (go(cidOf(turn.who), { hand: true }), setTimeout(() => { const x = sits && app.sessions.get(sits); if (x && x !== v) x.talkWhole?.(turn); }, 400), true)) });
     if (v._chatInput) { v._reach = reachOf(v._chatInput, { people, self: () => key, signal: ctl.signal, send: async (m) => { if (!r.lead && !m.to.includes(key)) go(leadId(), { hand: true }); else v._talk?.end(); const x = await sayTo(id, { to: m.to, named: m.named, text: m.text, pictures: m.attachments.map((a) => ({ mediaType: a.mediaType, data: a.base64 })) }), not = (x && x.not) || [];
       const unreached = () => [t('It did not reach {names}', { names: not.map((y) => nameByKey(y.key)).join(t(', ')) }), not.find((y) => y.picture) ? refusalWhy(not.find((y) => y.picture).picture, t) : ''].filter(Boolean).join(' · ');
-      if (!x || !x.ok) { m.back(); showToast(not[0] ? (not[0].picture ? unreached() : groupErrorText(not[0])) : (x && x.error) || t('server unreachable'), { type: 'error' }); } else { m.went(); if (not.length) showToast(unreached(), { type: 'warn' }); } } }); v._chatInput._textarea.placeholder = r.lead ? t('Say something…') : t('Write to {name}…', { name: named(r.group.members[0]) }); }
+      if (!x || !x.ok) { m.back(); showToast(not[0] ? (not[0].picture ? unreached() : groupErrorText(not[0])) : (x && x.error) || t('server unreachable'), { type: 'error' }); } else { m.went(); if (not.length) showToast(unreached(), { type: 'warn' }); } } }); v._chatInput._textarea.placeholder = r.lead ? t('Say something…') : t('Write to {name}…', { name: named(r.group.members[0]) }); } v._statusBar?.setWhose?.(named(r.group.members[0]));   // (its model, its mode, what it may do: of this one alone, and the row says of whom)
   }
-  const talksNot = (w) => { const v = app.sessions.get(w.id); if (!v || !v._talkRoom) return; v._talkRoom = null; v._talkSits?.abort(); v._reach = null; v.talkOf?.(null); if (v._chatInput) v._chatInput._textarea.placeholder = t('Type a message...'); };
+  const talksNot = (w) => { w._sitsIn = null; const v = app.sessions.get(w.id); if (!v || !v._talkRoom) return; v._talkRoom = null; v._talkSits?.abort(); v._reach = null; v.talkOf?.(null); v._statusBar?.setWhose?.(''); if (v._chatInput) v._chatInput._textarea.placeholder = t('Type a message...'); };
   win._seat = {
     el: own.seat,
     /** the group says who is shown in the seat, at each change of it; what follows is drawn once whoever comes is whole */
-    shown: (wid) => { if (wid === sits) return; sits = wid; if (wid) asked = false; queueMicrotask(() => { if (signal.aborted) return; const w = sits && wm.windows.get(sits); if (w && !on) { stays = w.id; nobody(); return; } if (w) { stays = w.id; const r = roomIn(w); at = r ? r.id : null; want = r ? specFor(r) : cidOf(keyIn(w)); root.classList.add('in-room'); app.sessions.get(w.id)?.noteTeam?.(); talks(w, r); fewer(); } draw(); }); },   // (somebody comes while another part of the window is on show: it stays the one on show, and they are there when the person comes back to the talk)
+    shown: (wid) => { if (wid === sits) return; sits = wid; if (wid) asked = false; queueMicrotask(() => { if (signal.aborted) return; const w = sits && wm.windows.get(sits); if (w && !on) { stays = w.id; nobody(); return; } if (w) { stays = w.id; const r = roomIn(w); at = r ? r.id : null; want = r ? specFor(r) : cidOf(keyIn(w)); root.classList.add('in-room'); app.sessions.get(w.id)?.noteTeam?.(); w._sitsIn = () => { if (sits === w.id && !signal.aborted) draw(); }; talks(w, r); fewer(); } draw(); }); },   // (somebody comes while another part of the window is on show: it stays the one on show, and they are there when the person comes back to the talk)
     /** a press of the person's names somebody who sits here (./window.js revealWindow): this part of the window comes on show */
     front: () => { if (!on) win._teamTab?.('talk'); },
     /** the group is built again, for another page changed who is in it: whom this page showed stays → its id, this window's own where nobody was, undefined: nothing was shown here yet, so the record says it */

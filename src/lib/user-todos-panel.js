@@ -876,11 +876,10 @@ export function installUserTodos(app) {
     const m = markOf(el._utRow);
     el.hidden = !m.n;
     if (!m.n) { if (el.firstChild) el.replaceChildren(); el.dataset.n = '0'; delete el.dataset.id; el._utLine = ''; el.removeAttribute('title'); el.removeAttribute('aria-label'); return; }
-    const head = t('needs you · {n}', { n: m.n });
+    const head = m.n === 1 ? t('asks you') : t('needs you · {n}', { n: m.n });
     const line = firstLine(wordsOf(m.newest)); // TEXT — an agent's words (a cleared item reads the cleared sentence)
     if (el.dataset.n !== String(m.n) || el.dataset.id !== m.newest.id || el._utLine !== line) {
-      const icon = mk('span', 'ut-sm-icon'); icon.innerHTML = UI_ICONS.inbox; icon.setAttribute('aria-hidden', 'true');
-      el.replaceChildren(icon, mk('span', 'ut-sm-head', head), ...(line ? [mk('span', 'ut-sm-sep', '·'), mk('span', 'ut-sm-q', line)] : []));
+      el.replaceChildren(mk('span', 'ut-sm-head', head), ...(line ? [mk('span', 'ut-sm-sep', '·'), mk('span', 'ut-sm-q', line)] : []));
       el.dataset.n = String(m.n); el.dataset.id = m.newest.id; el._utLine = line;
     }
     const title = t('Open the {n} open items of this conversation in the For-you window', { n: m.n });

@@ -181,7 +181,7 @@ export function installTrailingBar(app) {
     fitColumn(nav);
     // the conversation's head = its name + its state word (SPEC-v3 §2.4): the title bar in landscape, the bar's title in portrait
     const s = conv ? sessionForWin(app, w) : null;
-    const now = s ? app.sidebar?._nowOf?.(s) : null, label = now ? wordOf(now.does) : '', tint = !now ? 'var(--text-dim)' : waits(now) ? 'var(--yellow, #e5c07b)' : busy(now.does) ? 'var(--green)' : 'var(--text-dim)';
+    const now = s ? app.sidebar?._nowOf?.(s) : null, label = now ? wordOf(now.does, now) : '', tint = !now ? 'var(--text-dim)' : waits(now) ? 'var(--yellow, #e5c07b)' : busy(now.does) ? 'var(--green)' : 'var(--text-dim)';
     if (w?.titleSpan) { w.titleSpan.dataset.state = label; w.titleSpan.style.setProperty('--state-color', tint); }
     const had = !!stateEl.textContent.trim();
     stateEl.textContent = label;

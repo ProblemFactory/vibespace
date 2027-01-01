@@ -1467,7 +1467,7 @@ class ChatView {
     if (this._stashFact) this._chatInput.setStash(this._stashFact.stash, { turn: this._stashFact.turn });
     if (this._todosOffFact) this._chatInput.setTodosOff(true);   // row B-5e94: put away already, on another page or before a reload
     if (this._resumedFact) this._chatInput.setResumedBy(this._resumedFact);   // piece 7 rule 3: what resumed it, read before the composer existed
-    this.noteTeam();   // row B-5418
+    this.noteTeam(); queueMicrotask(() => { if (!this._disposed) this.winInfo?._sitsIn?.(); });   // row B-5418 (`_sitsIn`: the team's window in whose seat its own was made lays the talk over it, before anything of it is painted)
 
     // THE CHORD'S KEYBINDING. Per view (its `when` scopes it to this window,
     // and the binding leaves with the view), bound to the window's

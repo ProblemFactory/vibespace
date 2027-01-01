@@ -107,6 +107,8 @@
   min-height: 20px; background: var(--bg-taskbar);
   white-space: nowrap; overflow: hidden;
 }
+/* in the window of a team: whose model, whose mode, what of it (chat-status-bar.js setWhose) */
+.chat-status-bar[data-whose]::before { content: attr(data-whose); flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; font-size: 11px; font-weight: 600; color: var(--text); }
 .chat-status-model {
   font-weight: 700; color: var(--bg-root); background: var(--accent);
   padding: 0 6px; border-radius: var(--radius-sm); font-size: 9px; letter-spacing: 0.3px;
@@ -2667,6 +2669,7 @@ body.hide-empty-thinking .chat-compact .chat-msg.chat-empty-thinking { display: 
 .chat-said-me .chat-said-words { white-space: normal; } .chat-said-me .chat-said-words p { margin: 0; white-space: pre-wrap; } .chat-said-me .chat-said-words p + p { margin-top: 6px; }
 .chat-said-ans .chat-said-words { line-height: 1.6; } .chat-said-ans .chat-said-words > :is(p, ul, ol, .chat-table-wrap) { margin-block: 0 8px; } .chat-said-ans .chat-said-words > :last-child { margin-bottom: 0; }
 .chat-said-to { color: var(--accent); font-size: 11px; }
+html[data-vc="compact"] .chat-said-me { flex-direction: column; align-items: flex-end; gap: 2px; } html[data-vc="compact"] .chat-said-me .chat-said-who { flex-direction: row; align-items: baseline; gap: 6px; max-width: 100%; }   /* (to whom and when stand over the words: beside them a name took two lines) */
 .chat-said-quote { display: block; max-width: 100%; margin-bottom: 4px; padding: 0 0 0 8px; border: 0; border-left: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); background: transparent; font: inherit; font-size: 12px; color: var(--text-secondary); text-align: left; cursor: pointer; overflow-wrap: anywhere; } .chat-said-quote[aria-expanded="true"] { white-space: pre-wrap; } .chat-said-quote:hover { color: var(--text); }
 .chat-said-pics { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
 .chat-said-pics img { max-width: 220px; max-height: 160px; border-radius: var(--radius-sm); cursor: zoom-in; display: block; }
@@ -2703,6 +2706,13 @@ body.hide-empty-thinking .chat-compact .chat-msg.chat-empty-thinking { display: 
 .chat-said-one.is-out > b { color: var(--text-dim); font-weight: 400; }
 .chat-said-long { padding: 0; font-size: 13px; color: var(--text); } .chat-said-long:hover { background: transparent; color: var(--accent); }
 .chat-said-ask { margin-block: 10px; }
+.chat-said-ask :is(.cn-icon, .ut-dot:not([data-urgency="high"], [data-urgency="urgent"])) { display: none; }
+@media (hover: hover) {   /* (its presses are words in the talk: four signs in a row were guessed at by everybody who saw them first. A finger has both, style.css) */
+  .chat-said-ask .ut-actions { gap: 4px; }
+  .chat-said-ask .ut-actions > .ut-act[data-label] { width: auto; height: 22px; padding: 0 8px; font-size: 0; }
+  .chat-said-ask .ut-actions > .ut-act[data-label] > svg { display: none; }
+  .chat-said-ask .ut-actions > .ut-act[data-label]::after { content: attr(data-label); position: static; padding: 0; border: 0; background: none; font-size: 11px; line-height: 20px; color: inherit; }
+}
 .chat-said-foot { flex: none; display: flex; align-items: center; gap: 12px; padding: 6px 20px; }
 .chat-said-stop { flex: none; padding: 2px 10px; border: 1px solid var(--red, #e06c75); border-radius: var(--radius-sm); background: transparent; color: var(--red, #e06c75); font: inherit; font-size: 12px; cursor: pointer; } .chat-said-stop[hidden] { display: none; }
 .chat-said-now { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--text-secondary); min-height: 18px; }

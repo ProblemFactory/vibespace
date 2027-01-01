@@ -285,6 +285,9 @@ export class ChatStatusBar {
    *  something to say (a pin, or a use); amber when the two halves differ. */
   setBrowserProfile(v) { this._browserProfile = v && v.key && v.fact && v.words ? v : null; this.render(); } // lane S2: {key, fact, words} — THE browser fact and its words
   /** §26 (B-099e): the turn's touched conversations `{rows, latest}` (PURE chipView) or null. */
+  /** WHOSE ROW THIS IS, in the window of a team: its name stands in front. Without it «Opus · every step is asked · context 32 %» below the one box was taken for the whole team's (three readers). What is 0 is not drawn there; in a chat's own window it stays, always at its place */
+  setWhose(name) { const is = String(name || ''); if ((this._whose || '') === is) return; this._whose = is; if (is) this._element.dataset.whose = is; else delete this._element.dataset.whose; this.render(); }
+
   setArtifacts(v) {
     this._artifacts = v && v.ok && ((v.count || 0) + (v.codeCount || 0)) > 0 ? v : null;
     this._app?._mobileNav?.bar?.update?.(); // the regular class's trailing bar wears the count (lane duo-build-1)
@@ -1254,13 +1257,13 @@ export class ChatStatusBar {
       const v = this._artifacts;
       const n = v ? v.count || 0 : 0;
       const viewOnly = !v && !this._onDesignRequest;   // a view-only window (history, a viewer) never loads the files: no number it cannot know
-      chip('artifacts', 'chat-status-artifacts chat-status-clickable', t('Files the agent made in this conversation — click for the list'), `${UI_ICONS.memo || ''} <span class="chat-status-artifacts-text">${escHtml(viewOnly ? tc('strip', 'Artifacts') : t('Artifacts · {n}', { n }))}</span>`);
+      if (n || !this._whose) chip('artifacts', 'chat-status-artifacts chat-status-clickable', t('Files the agent made in this conversation — click for the list'), `${UI_ICONS.memo || ''} <span class="chat-status-artifacts-text">${escHtml(viewOnly ? tc('strip', 'Artifacts') : t('Artifacts · {n}', { n }))}</span>`);
     }
 
     // lane outbox-session-chip: the Outbox chip (keyed) BESIDE Artifacts — «Outbox · N» = every proposal this conversation drafted (its messages and its API calls);
     // the accent + «M waiting» while M await the owner; a click opens the Outbox filtered to this conversation
     // (lane mask-value-shape — the cure of 644a67ec2: the table's place is «always findable»: before any draft it reads «Outbox · 0»)
-    if (this._outbox || this._hasOutbox) {
+    if (this._outbox || (this._hasOutbox && !this._whose)) {
       const o = this._outbox || { cls: 'chat-status-outbox chat-status-clickable', tip: t('Outbox — what this conversation drafted for you to send; nothing yet'), text: t('Outbox · {n}', { n: 0 }), waiting: '' };
       chip('outbox', o.cls, o.tip, `${UI_ICONS.outbox || ''} <span class="chat-status-outbox-text">${escHtml(o.text)}</span>${o.waiting ? ` <span class="chat-status-outbox-wait">${escHtml(o.waiting)}</span>` : ''}`);
     }
@@ -1511,6 +1514,8 @@ export class ChatStatusBar {
     if (!one) { const iRo = ordered.findIndex((c) => c.key === 'readsoff'); if (iRo >= 0) { const [ro] = ordered.splice(iRo, 1); ordered.unshift(ro, mark('row-break-readsoff', 'chat-status-rowbreak')); } }
     // row B-0577: …and why this conversation is not reached, the same: beside the other marks a phone showed a piece of it
     if (!one) { const iHd = ordered.findIndex((c) => c.key === 'remote' && /\bchat-status-agent-held\b/.test(c.cls || '')); if (iHd >= 0) { const [hd] = ordered.splice(iHd, 1); ordered.unshift(hd, mark('row-break-held', 'chat-status-rowbreak')); } }
+    // in the window of a team, on two rows: whose row it is and the door to its settings stand on the first, the values below; the name beside them cut each of them short
+    if (!one && this._whose) { const iS = ordered.findIndex((c) => c.key === 'settings'); if (iS >= 0) { const [st] = ordered.splice(iS, 1); ordered.unshift(st, mark('row-break-whose', 'chat-status-rowbreak')); } }
     const lay = { 'chat-status-one-row': one, 'chat-status-two-rows': !one, 'chat-status-short': short };
     if (bar.classList) for (const [c, on] of Object.entries(lay)) if (bar.classList.contains(c) !== on) bar.classList[on ? 'add' : 'remove'](c);   // (a host with no classList — a fake DOM — draws the same order)
     this._layoutKey = `${one ? 1 : 2}${lay['chat-status-short'] ? 's' : ''}`;

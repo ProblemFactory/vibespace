@@ -37,6 +37,9 @@ const ICON_DETAIL = '<svg style="width:10px;height:10px" viewBox="0 0 16 16" fil
 // Session-level status indicators — set by the AGENT itself (vibespace-status
 // CLI in its env) or by the user (card popover). User overrides of agent-set
 // values are relayed to the agent on the next message (server-side).
+/** THE LINE UNDER A GROUP'S NAME, at a desk as on a phone: what it is, how many are in it; how many work and who waits follow in words. Signs with a bare number beside the name took its room, and nobody could say what they counted */
+const groupSays = (task, team, n) => [task.archived ? tr('archived') : team ? tr('Team') : '', tr('{n} sessions', { n })].filter(Boolean).join(' · ');
+const attnWords = (a) => [a.waiting ? tr('{n} wait for you', { n: a.waiting }) : '', a.blocked ? tr('{n} say they are stuck', { n: a.blocked }) : ''].filter(Boolean).join(' · ') || (a.declared ? tr('needs attention') : '');
 const _si = (d) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 export const SESSION_STATE_META = {
   working: { label: valueWord('session-state', 'working', tr), color: 'var(--green)', icon: _si('<path d="M1.5 8h3l1.5-4 2 8 1.5-4h3.5"/>') },
@@ -1125,16 +1128,9 @@ export function installSidebarTasks(SidebarClass) {
 
       const linkedFolders = task.folders || [];
       const folderHint = linkedFolders.length ? tr(' ({n} folders)', { n: linkedFolders.length }) : '';
-      const statusChip = task.archived
-        ? `<span class="task-status-chip" style="--chip-color:var(--text-dim)">${tr('archived')}</span>`
-        : team ? `<span class="task-status-chip" style="--chip-color:var(--accent)">${tr('Team')}</span>` : '';
       const attnBadge = () => {
         const attn = attnOf(), attnCount = (attn.waiting || 0) + (attn.blocked || 0);
-        const attnTip = attn.declared ? (attn.declared.reason || tr('needs attention'))
-          : [attn.waiting ? tr('{n} waiting for input', { n: attn.waiting }) : '', attn.blocked ? tr('{n} blocked', { n: attn.blocked }) : ''].filter(Boolean).join(' · ');
-        return (attnCount || attn.declared)
-          ? `<span class="task-attn-badge${attn.still ? ' still' : ''}" title="${escHtml(attnTip)}">⚠${attnCount ? ' ' + attnCount : ''}</span>`
-          : '';
+        return attnCount || attn.declared ? `<span class="task-attn-badge${attn.still ? ' still' : ''}" title="${escHtml(attn.declared?.reason || '')}">${escHtml(attnWords(attn))}</span>` : '';
       };
       let attnHtml = attnBadge();
 
@@ -1143,13 +1139,12 @@ export function installSidebarTasks(SidebarClass) {
       header.innerHTML = `<span class="folder-chevron">▼</span>`
         + (task.muted ? muteBell(muteWords()) : '')
         + `<span class="folder-path" style="direction:ltr">${escHtml(task.title)}<span style="color:var(--text-dim);font-weight:400;font-size:10px">${folderHint}</span></span>`
-        + statusChip + attnHtml
-        + `<span class="folder-count">${taskSessions.length}</span>`;
+        + `<span class="folder-say"><span class="folder-count">${escHtml(groupSays(task, team, taskSessions.length))}</span>${attnHtml}</span>`;
       groupEl._attnNow = () => {   // a member's status word moved: the count at the head alone (sidebar-status.js)
         const is = attnBadge(); if (is === attnHtml) return; attnHtml = is;
-        header.querySelector('.task-attn-badge')?.remove(); if (is) (header.querySelector('.task-status-chip') || header.querySelector('.folder-path')).insertAdjacentHTML('afterend', is);
+        header.querySelector('.task-attn-badge')?.remove(); if (is) header.querySelector('.folder-say').insertAdjacentHTML('beforeend', is);
       };
-      header.querySelector('.folder-count').before(this._busyMark(taskSessions));   // (sidebar-team.js: how many of them work)
+      header.querySelector('.folder-count').after(this._busyMark(taskSessions, { words: true }));   // (sidebar-team.js: how many of them work)
 
       const nameSpan = header.querySelector('.folder-path');
       if (nameSpan) {
@@ -1271,19 +1266,17 @@ export function installSidebarTasks(SidebarClass) {
   };
 
   proto._renderMobileTaskList = function(sessions) {
-    const MOBILE_ICON_TASK = '<svg class="mobile-folder-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M5 6h6M5 9h6M5 12h3"/></svg>';
     const assignedIds = new Set();
     const { blocks, inside } = blocksOf(this._taskBoardOrder());   // row B-5418
     for (const task of blocks) {
       const team = isTeam(task), { teams, members, own, all: taskSessions } = this._blockOf(task, team ? [task] : inside.get(task.id) || [], sessions);
       members.forEach((m, id) => assignedIds.add(id)); for (const f of teams) for (const id of f.names) assignedIds.add(id);
       const attn = this._attentionOf([...(team ? [] : [task]), ...teams.map((f) => f.team)], sessions);
-      const card = document.createElement('div'); card.className = 'mobile-folder-card';
-      card.innerHTML = MOBILE_ICON_TASK
-        + `<span class="mobile-folder-path">${task.muted ? muteBell(muteWords()) : ''}${escHtml(task.title)}${attn.waiting || attn.declared ? ` <span class="task-attn-badge${attn.still ? ' still' : ''}">⚠</span>` : ''}</span>`
-        + `<span class="mobile-folder-meta">${task.archived ? tr('archived') + ' · ' : team ? tr('Team') + ' · ' : ''}${tr('{n} sessions', { n: taskSessions.length })}</span>`
+      const card = document.createElement('div'); card.className = 'mobile-folder-card is-group';
+      card.innerHTML = `<span class="mobile-folder-two"><span class="mobile-folder-path">${task.muted ? muteBell(muteWords()) : ''}${escHtml(task.title)}</span>`
+        + `<span class="mobile-folder-meta">${escHtml(groupSays(task, team, taskSessions.length))}</span></span>`   // (its name has a line of its own, and what is said of it the next)
         + `<span class="mobile-folder-arrow">›</span>`;
-      const atWork = this._busyMark(taskSessions, { words: true }); card.querySelector('.mobile-folder-meta').append(atWork); atWork._now();
+      const atWork = this._busyMark(taskSessions, { words: true }); { const says = attnWords(attn), meta = card.querySelector('.mobile-folder-meta'); meta.append(atWork); if (says) meta.insertAdjacentHTML('beforeend', `<span class="task-attn-badge${attn.still ? ' still' : ''}">${escHtml(says)}</span>`); } atWork._now();
       card.onclick = () => { this._mobileDrilldown = { type: 'group', key: task.id, label: task.title }; this._renderMobileTaskDetail(task.title, own, sessions, task.id); };
       // Long-press — same task menu as desktop's header right-click
       card.addEventListener('contextmenu', (e) => {
@@ -1300,8 +1293,7 @@ export function installSidebarTasks(SidebarClass) {
     const untaggedStopped = untaggedAll.length - untagged.length;
     if (untagged.length > 0 || untaggedStopped > 0) {
       const card = document.createElement('div'); card.className = 'mobile-folder-card';
-      card.innerHTML = MOBILE_ICON_TASK
-        + `<span class="mobile-folder-path" style="font-style:italic">${tr('Untagged')}</span>`
+      card.innerHTML = `<span class="mobile-folder-path" style="font-style:italic">${tr('Untagged')}</span>`
         + `<span class="mobile-folder-meta">${tr('{n} active', { n: untagged.length })}${untaggedStopped ? ' · ' + tr('{n} stopped (see Folders)', { n: untaggedStopped }) : ''}</span>`
         + `<span class="mobile-folder-arrow">›</span>`;
       card.onclick = () => { this._mobileDrilldown = { type: 'group', key: '__ungrouped__' }; this._renderMobileTaskDetail(tr('Untagged'), untagged, sessions); };
