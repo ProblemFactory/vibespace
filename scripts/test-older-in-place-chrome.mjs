@@ -117,7 +117,7 @@ else await (async () => {
     console.log('① brought back');
     await types(D, `/resume ${X}`); const s1 = await shows(D, (b) => b.kind === 'other' && !!b.more);
     ok(s1.ok && /^Send a message below to go on with the conversation “.*”$/.test(s1.last.text) && /account of this terminal/.test(s1.last.more) && s1.last.presses === 'open' && s1.last.inside && (await holds()) === null, 'the bar says what to do, whose account it then uses, and one other way. The window is nobody\'s', s1.last); await D.shot('en-1-brought-back');
-    for (const phone of [false, true]) { const P = await newPage({ phone, lang: 'zh' }); await P.boot(); await attach(P); const r = await shows(P, (b) => (b.text || '').startsWith('发一条消息')); ok(r.ok && r.last.inside, `the same in Chinese, ${phone ? 'on a phone' : '1280 wide'}`, r.last); await P.shot(`zh-${phone ? '390' : '1280'}-brought-back`); await P.close(); }
+    for (const phone of [false, true]) { const P = await newPage({ phone, lang: 'zh' }); await P.boot(); await attach(P); const r = await shows(P, (b) => (b.text || '').startsWith('在下面发一条消息')); ok(r.ok && r.last.inside, `the same in Chinese, ${phone ? 'on a phone' : '1280 wide'}`, r.last); await P.shot(`zh-${phone ? '390' : '1280'}-brought-back`); await P.close(); }
     { const R = await newPage({ plant: NO_WORD }); await R.boot(); await attach(R); const r = await shows(R, (b) => b.kind === 'other'); ok(r.ok && r.last.more === null && r.last.presses === 'open,restart' && /^This terminal now runs/.test(r.last.text), 'RED CONTROL: a page whose live list lacks that word shows the bar of before, which invites nobody', r.last); await R.close(); }
 
     console.log('② nobody wrote');
@@ -127,8 +127,8 @@ else await (async () => {
 
     console.log('③ this terminal may do more');
     await types(D, '/mode acceptEdits'); await types(D, 'go on with the pier'); await heard('go on with the pier'); const s3 = await shows(D, (b) => /permission mode that asks you more/.test(b.more || ''));
-    ok(s3.ok && (await holds()) === null, 'it asks less than that conversation starts with: it stays nobody\'s, and the bar says why, and what to do', s3.last); await D.shot('en-3-asks-less');
-    for (const [lang, w] of [['zh', '更严格的权限模式'], ['ja', 'より厳しい権限モード']]) { const P = await newPage({ phone: true, lang }); await P.boot(); await attach(P); const r = await shows(P, (b) => (b.more || '').includes(w)); ok(r.ok && r.last.inside, `the same on a phone, ${lang}, and the bar is no wider than it`, r.last); await P.shot(`${lang}-390-asks-less`); await P.close(); }
+    ok(s3.ok && /^You can go on talking here, but the conversation “.*” cannot use VibeSpace's tools \(/.test(s3.last.text) && (await holds()) === null, 'it asks less than that conversation starts with: it stays nobody\'s. The program answered that message, and the bar says so, what is off here, why, and what to do', s3.last); await D.shot('en-3-asks-less');
+    for (const [lang, w] of [['zh', '会多问你的权限模式'], ['ja', 'もっと確認する権限モード']]) { const P = await newPage({ phone: true, lang }); await P.boot(); await attach(P); const r = await shows(P, (b) => (b.more || '').includes(w)); ok(r.ok && r.last.inside, `the same on a phone, ${lang}, and the bar is no wider than it`, r.last); await P.shot(`${lang}-390-asks-less`); await P.close(); }
 
     console.log('④ a stricter mode, and a message');
     await types(D, '/mode default'); await types(D, 'and now the pier'); const p4 = await heard('and now the pier'), s4 = await shows(D, (b) => b.kind === null);

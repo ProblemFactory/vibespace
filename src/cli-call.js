@@ -206,13 +206,17 @@ function lineage(first = process.pid, readStat = (pid) => require('node:fs').rea
   try { while (pid > 0 && list.length < LINEAGE_MAX) { const t = readStat(pid), f = t.slice(t.lastIndexOf(')') + 2).split(' '); if (!/^\d+$/.test(f[19] || '')) return ''; list.push(`${pid}:${f[19]}:`); pid = Number(f[1]) || 0; } } catch { return list.length ? list.join(',') : ''; }
   return list.join(',') + (pid > 0 ? '' : '.');
 }
+/** …laid among a call's headers (names in small letters) where a window's own token speaks: also for a tool that calls by itself, as a plugin's does (src/server/plugin-loader.js) → the same headers */
+function saysWhere(headers) {
+  if (process.platform === 'linux' && /^Bearer vsst_/.test(String(headers.authorization || '')) && !headers['x-vibespace-parents']) { const from = lineage(); if (from) headers['x-vibespace-parents'] = from; }
+  return headers;
+}
 function call(url, opts = {}) {
   const method = String(opts.method || 'GET').toUpperCase();
   const cls = classOf(method, opts.cls);
   const tool = opts.tool || CONF.tool;
   const budget = budgetOf({ cls, ms: opts.ms, extraMs: opts.extraMs, override: CONF.override });
-  const headers = headerObject(opts.headers);
-  if (process.platform === 'linux' && /^Bearer vsst_/.test(String(headers.authorization || '')) && !headers['x-vibespace-parents']) { const from = lineage(); if (from) headers['x-vibespace-parents'] = from; }
+  const headers = saysWhere(headerObject(opts.headers));
   return new Promise((resolve, reject) => {
     let u;
     try { u = new URL(String(url)); } catch (e) { reject(e); return; }
@@ -299,4 +303,4 @@ function stepAhead(res, key) {
   try { res.writeEarlyHints({ link: '</api/agent/docs>; rel=preconnect', [STEP_HEADER]: k }); return true; } catch { return false; }
 }
 
-module.exports = { cliStart, wholeOutput, stepAhead, BUDGETS, EXPIRED_EXIT, STEP_HEADER, STEP_WORDS, stepWords, parseDuration, takeTimeout, budgetOf, classOf, phaseOf, expiryLine, notOnDiskLine, configure, lineage, LINEAGE_MAX, call };
+module.exports = { cliStart, wholeOutput, stepAhead, BUDGETS, EXPIRED_EXIT, STEP_HEADER, STEP_WORDS, stepWords, parseDuration, takeTimeout, budgetOf, classOf, phaseOf, expiryLine, notOnDiskLine, configure, lineage, saysWhere, LINEAGE_MAX, call };

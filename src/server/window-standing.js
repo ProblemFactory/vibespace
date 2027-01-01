@@ -329,7 +329,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     for (const f of SEEN) if (s[f] !== null && s[f] !== undefined) s[f] = emptied(s[f]);
     keepMeta(id, s, { seenMarks: null });
   }
-  function back(id, s, more = {}) {   // `more`: what else its record takes in the same change (goesHome)
+  function back(id, s, more = {}, seen = null) {   // `more`: what else its record takes in the same change (goesHome) · `seen`: { program: its start, at: when it took this one up } of a Claude terminal here, by its lock
     const n = W.nobodyOf(s), k = of(s), was = n.was; untell(id, s);
     const ids = LC().idFields(s, was); s.claudeSessionId = ids.claudeSessionId; s.backendSessionId = ids.backendSessionId; s._nobody = null;
     require('./sent-record.js').adoptFor(s);   // (told that the id was let go, it is told that it is back)
@@ -342,7 +342,8 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
       if (k.name) { s.name = k.name.name; s._nameExplicit = k.name.explicit; }
       Object.assign(patch, { nextWaits: s._nextWaits, letGoAt: s._letGoAt, letGoOlder: s._letGoOlder, letGoThreads: s._letGoThreads, begunId: s._begunId, begunNot: s._begunNot, name: s.name, nameExplicit: s._nameExplicit });
     }
-    if (s._fronts && s._fronts.list[s._fronts.list.length - 1].of !== was) Object.assign(patch, inFront(s, was, was, now()));   // (what the older one left running is not this one's)
+    if (seen) between(s, n, was, seen.program);
+    if (s._fronts && s._fronts.list[s._fronts.list.length - 1].of !== was) Object.assign(patch, inFront(s, was, was, (seen && seen.at) || now()));   // (what the older one left running is not this one's)
     Object.assign(patch, browser().back(s));
     k.heardAt = now(); counts.back++;
     keepMeta(id, s, { ...more, ...patch }); payOut(id, s); finish(id, s);
@@ -565,8 +566,13 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   function inFront(s, was, x, at, program = s._fronts && s._fronts.program) {
     const same = s._fronts && s._fronts.program === program; s._fronts = { program, list: O.frontsWith(same ? s._fronts.list : null, was, x, startedBy(at)) }; return { fronts: s._fronts };
   }
+  /** …AND THE ONE THAT STOOD THERE WITH WHICH THE WINDOW NEVER WENT ON (a message to it changed nothing, and it works all the same): what it leaves running is its own too, and not `next`'s, which comes to the front behind it. Of several nobody here can say which began it: it is none of theirs */
+  function between(s, n, next, program) {
+    const last = s._fronts && s._fronts.program === program ? s._fronts.list[s._fronts.list.length - 1].of : n.was, of = (n.ran || []).length > (s._home ? 1 : 0) ? '' : n.named;   // (`ran`: behind an older one that was gone on with, the first of them is the one at home)
+    if (n.left && n.since && n.named && last === n.was && of !== next) inFront(s, n.was, of, n.since, program);
+  }
   function takesOlder(id, s, x, { fields, patch }, { program, at }) {
-    const k = of(s), front = inFront(s, W.nobodyOf(s).was, x, at, program); untell(id, s); if (!s._home) k.parked = browser().aside(s);
+    between(s, W.nobodyOf(s), x, program); const k = of(s), front = inFront(s, W.nobodyOf(s).was, x, at, program); untell(id, s); if (!s._home) k.parked = browser().aside(s);
     Object.assign(s, fields); s.backendSessionId = fields.backendSessionId; s._letGoThreads = require('./boot-restore.js').letGoThreadsOf((s._letGoThreads || []).filter((y) => y !== x));   // (its id by name: whoever sets one reports it, below)
     k.name = null; k.took = []; k.onAgain = x;
     require('./sent-record.js').adoptFor(s); try { cut(); } catch { }
@@ -581,7 +587,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     if (t && t.unref) t.unref();
   }
   /** …ITS PROGRAM IS BACK IN THE ONE BEFORE IT, by its lock alone: what was put by is laid back, and the road is the one of every way back. The older one was let go by then as any that a window leaves */
-  function goesHome(id, s) { back(id, s, laysHome(id, s)); }
+  function goesHome(id, s, seen) { back(id, s, laysHome(id, s), seen); }
   /** …what was put by is the window's again, and it is nobody, with that one as the last it held → what the record takes */
   function laysHome(id, s) {
     const k = of(s), home = s._home, { fields, patch } = O.homeFields(home), own = s._poolPin || fields._poolPin; Object.assign(s, fields); if (own && !pinned(s, fields._poolPin)) pinsAgain(id, s, fields._poolPin);
@@ -756,13 +762,13 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     const never = far && !early ? neverLeftIt(id, s, n, far) : null; if (never) { neverLeft(id, s, never); return { is: 'back' }; }
     if (goes && far && (far.spoke || []).includes(goes.id)) marked(id, s, goes.id, 'spoken');   // (row B-9a0f: Codex keeps open what it went on from, and one that has a file was spoken to)
     if (goes && !far && !ranBefore(goes)) { const f = await fileOf(goes.id, says.cwd || k.cwd || s.cwd), h = f && f.st ? await headIn(f.fp, f.st.size) : null; if ((no = ends())) return no; if (h && h.answered) marked(id, s, goes.id, 'spoken'); }   // (row B-69d0: somebody may have spoken to it since the last look: its own file says so)
-    const act = asks();   // (may this window take the older one back: asked behind the last read, in the turn it is acted in, for a start of that one may have come meanwhile)
+    const seen = wit && says && { program: wit.start, at: says.first ? 0 : says.at }, act = asks();   // (may this window take the older one back: asked behind the last read, in the turn it is acted in, for a start of that one may have come meanwhile)
     onFrom(id, s, n, says.id, on, goes);
-    if (act.to === 'back') { if (early) return { is: 'wait', why: 'no-answer' }; back(id, s); return { is: 'back' }; }
+    if (act.to === 'back') { if (early) return { is: 'wait', why: 'no-answer' }; back(id, s, {}, seen); return { is: 'back' }; }
     k.version = says.version; k.cwd = says.cwd; const news = !n.left || n.named !== says.id; if (on) k.came = { id: says.id, at: now() }; W.runsNow(n, says.id);
     if (!n.left && n.was) letGo(id, s); else if (news) { n.left = true; keepMeta(id, s, { nobody: n, ...(s._picks ? { picks: s._picks, savedAtStart: s._savedAtStart || null } : {}) }); }   // (a Restart's first one, with nothing to let go, too: a start of the hub that finds this window ended has the record alone to say whose its start's words are)
     if (early) return { is: 'wait', why: 'no-answer' };
-    if (O.isHome(s, says.id) && mine(id)(says.id)) { goesHome(id, s); return { is: 'back' }; }   // (row B-0848, step two)
+    if (O.isHome(s, says.id) && mine(id)(says.id)) { goesHome(id, s, seen); return { is: 'back' }; }   // (row B-0848, step two)
     const f = far || await factsOf(says.id, says, [...W.leftWith(n), ...(s._outOwed || []).map((o) => o.id)]); if ((no = ends())) return no;
     // A BRANCH OF ONE THAT WAITS (row B-aa9c: begun here, and a person's narrower word is owed to it still): the window's next one as a branch of the one it held is, left out with it (W.leftWith), and what is saved with that one goes on with it (as that one stood when the program went on from it: `gives` and `stood`, on the note of each while it waits)
     const from = (f.head && f.head.parent) || null, waits = from && from !== says.id && waiting(s, from), takes = waits && ranBefore(waits) && n.gives !== from ? { gives: from, stood: stoodNow(s, from, waits) } : n.gives === says.id ? {} : n;
@@ -927,13 +933,13 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     const told = left.filter(([, s]) => !(s._outOwed || []).some((o) => o.id === W.nobodyOf(s).named));   // (one that opens nowhere yet has no such press: its own bar says why)
     const isBack = ([, s]) => (s._letGoThreads || []).includes((W.nobodyOf(s) || {}).named), came = told.filter(isBack), other = told.filter((r) => !isBack(r)), namesOf = (rows) => rows.map(([, , name]) => name || 'Session').slice(0, 8).join(', ') + (rows.length > 8 ? ` +${rows.length - 8}` : '');
     if (came.length) {   // (…the very one it was opened for, it may be: `ran` of standingShown)
-      notice(`${key}-back`, `These terminals are back in a conversation that ran there before the last new one: ${namesOf(came)}. Groups, messages and VibeSpace's tools are off there. In each, “Terminate and open” gives that conversation a window of its own, and “Restart” begins a new one.`,
-        { i18n: { key: 'These terminals are back in a conversation that ran there before the last new one: {names}. Groups, messages and VibeSpace\'s tools are off there. In each, “Terminate and open” gives that conversation a window of its own, and “Restart” begins a new one.', params: { names: namesOf(came) } }, journal: `${came.length} terminals are back in one before: ${came.map(([id]) => id).join(', ')}` });
+      notice(`${key}-back`, `These terminals are back in a conversation that ran there before the last new one: ${namesOf(came)}. Groups, messages and VibeSpace's tools are off there. In each of them, a line at its top says how to go on.`,
+        { i18n: { key: 'These terminals are back in a conversation that ran there before the last new one: {names}. Groups, messages and VibeSpace\'s tools are off there. In each of them, a line at its top says how to go on.', params: { names: namesOf(came) } }, journal: `${came.length} terminals are back in one before: ${came.map(([id]) => id).join(', ')}` });
     }
     if (other.length) {
       const names = namesOf(other);
-      notice(key, `These terminals run another conversation than the one they were opened for: ${names}. Groups, messages and VibeSpace's tools are off there. In each, “Terminate and open” gives that conversation a window of its own, and “Restart” begins a new one.`,
-        { i18n: { key: 'These terminals run another conversation than the one they were opened for: {names}. Groups, messages and VibeSpace\'s tools are off there. In each, “Terminate and open” gives that conversation a window of its own, and “Restart” begins a new one.', params: { names } }, journal: `${other.length} terminals: ${other.map(([id]) => id).join(', ')}` });
+      notice(key, `These terminals run another conversation than the one they were opened for: ${names}. Groups, messages and VibeSpace's tools are off there. In each of them, a line at its top says how to go on.`,
+        { i18n: { key: 'These terminals run another conversation than the one they were opened for: {names}. Groups, messages and VibeSpace\'s tools are off there. In each of them, a line at its top says how to go on.', params: { names } }, journal: `${other.length} terminals: ${other.map(([id]) => id).join(', ')}` });
     }
     return left;
   }

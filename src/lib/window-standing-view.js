@@ -26,16 +26,18 @@ const REASON = Object.freeze({
   'no-program': () => t('its program was not found'),
   record: () => t('VibeSpace lost its note of it'),
 });
-/** THE BAR OVER AN OLDER CONVERSATION that the window would go on with (row B-0848, step two; the hub's words of it: src/window-standing.js standingShown): what to do, one line for what goes with it, and the one other way. It says what a message does, or why the last one did not; not what is off meanwhile, for a
- *  message is all it takes. → { text, more?, older: true, presses: ['open'] | [] } or null */
+/** THE BAR OVER AN OLDER CONVERSATION that the window would go on with (row B-0848, step two; the hub's words of it: src/window-standing.js standingShown): what to do, one line for what goes with it, and the one other way. Where the last message changed nothing: what works here and what does not, for the program
+ *  answered that message and works on below, and then why, and what to do about it. → { text, more?, older: true, presses: ['open'] | [] } or null */
 const STAYS = Object.freeze({
-  mode: (name) => ({ text: t('You cannot go on here yet: this terminal does not ask you first as the conversation “{name}” does', { name }), more: t('Press Shift+Tab for a permission mode that asks you more, then send a message again.') }),
-  tools: (name) => ({ text: t('You cannot go on here: this terminal has a tool that the conversation “{name}” may not use', { name }) }),
-  'not-told': (name) => ({ text: t('You cannot go on here: this terminal may be allowed more than the conversation “{name}”', { name }) }),
-  'not-read': (name) => ({ text: t('You cannot go on here yet: VibeSpace cannot read right now what the conversation “{name}” may do', { name }), more: t('Send a message again in a moment.') }),
-  elsewhere: (name) => ({ text: t('You cannot go on here yet: the conversation “{name}” may still be open in another window', { name }), more: t('Go on there, or send a message again in a moment.'), presses: [] }),   // (its window is not known here, or the bar would lead to it: a press would end this terminal for a start the hub may refuse)
+  mode: () => t('Why: this terminal does not ask you first as that conversation did. To use the tools, press Shift+Tab for a permission mode that asks you more, then send a message.'),
+  tools: () => t('Why: a tool is forbidden to that conversation, and this terminal does not forbid it.'),
+  'not-told': () => t('Why: this terminal may be allowed more than that conversation was.'),
+  'not-read': () => t('Why: VibeSpace cannot read right now what that conversation may do. Send a message again in a moment.'),
+  elsewhere: () => t('Why: it may still be open in another window. Go on there, or send a message here again in a moment.'),
 });
-const olderWords = (st, name) => { const w = st.stays ? (STAYS[st.stays] || STAYS['not-told'])(name) : st.invites ? { text: t('Send a message below to go on with the conversation “{name}”', { name }), more: t('It then uses the account of this terminal.') } : null; return w ? { presses: ['open'], ...w, kind: 'other', older: true } : null; };
+const staysWords = (why, name) => ({ more: (STAYS[why] || STAYS['not-told'])(), ...(why !== 'elsewhere' ? { text: t('You can go on talking here, but the conversation “{name}” cannot use VibeSpace\'s tools (Task Groups, messages to other agents and more)', { name }) }
+  : { text: t('The conversation “{name}” cannot use VibeSpace\'s tools here (Task Groups, messages to other agents and more)', { name }), presses: [] }) });   // (its window is not known here, or the bar would lead to it: a press would end this terminal for a start the hub may refuse)
+const olderWords = (st, name) => { const w = st.stays ? staysWords(st.stays, name) : st.invites ? { text: t('Send a message below to go on with the conversation “{name}”', { name }), more: t('It then uses the account of this terminal.') } : null; return w ? { presses: ['open'], ...w, kind: 'other', older: true } : null; };
 const short = (id) => String(id || '').slice(0, 8);
 const idOf = (s) => (s && (s.backendSessionId || s.sessionId)) || '';
 const isChat = (s) => !!s && s.webuiMode === 'chat', goesOn = (s) => !!s && capsOf(s.backend).terminalGoesOn === true, onOf = (s) => (s && s.host) || null;   // (`onOf`: the machine of a row, null: this one. Two machines may hold a copy each of one conversation: a terminal of one runs nothing of the other's)

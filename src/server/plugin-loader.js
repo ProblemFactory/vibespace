@@ -420,7 +420,11 @@ const INSTANCE_URL = ${JSON.stringify(baked)};
 const api = process.env.VIBESPACE_API || INSTANCE_URL, token = process.env.VIBESPACE_SESSION_TOKEN;
 if (!token) { console.error('not inside a VibeSpace session (VIBESPACE_SESSION_TOKEN unset)'); process.exit(3); }
 if (!api) { console.error('not inside a VibeSpace session (VIBESPACE_API unset) and this VibeSpace has no public URL configured — set Settings → agentd.publicUrl or map the instance in the Ports panel, then re-enable the plugin so the tool learns the address'); process.exit(3); }
-fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: JSON.stringify({ args }) })
+// Which processes this runs under, in the words of every tool of ours (cli-call.js, beside this file): a terminal that went on with an older
+// conversation asks whose command calls. Without that file nothing is said, and nothing is asked.
+let headers = { 'content-type': 'application/json', authorization: 'Bearer ' + token };
+try { headers = require(require('node:path').join(__dirname, 'cli-call.js')).saysWhere(headers); } catch { }
+fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', headers, body: JSON.stringify({ args }) })
   .then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok || j.ok === false) { console.error(j.error || ('HTTP ' + r.status)); process.exit(1); } process.stdout.write(typeof j.output === 'string' ? j.output + (j.output.endsWith('\\n') ? '' : '\\n') : JSON.stringify(j.output, null, 2) + '\\n'); })
   .catch((e) => { console.error('request failed: ' + e.message); process.exit(1); });
 `;

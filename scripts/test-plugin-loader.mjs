@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync, execFile } from 'node:child_process';
+import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time too (a dynamic import) — the re-home comes before any of its code
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -117,6 +118,11 @@ ok(help.status === 0 && verdictOf(/greeting/.test(help.stdout)), 'the shim expla
 // async: the shim calls THIS process's server — a sync spawn would deadlock the event loop
 const run = await new Promise((r) => execFile(process.execPath, [shim, '--name', 'Grace'], { encoding: 'utf8', env: { PATH: process.env.PATH, VIBESPACE_API: base_, VIBESPACE_SESSION_TOKEN: 'vsst_ok' } }, (err, stdout, stderr) => r({ status: err ? (err.code ?? 1) : 0, stdout: String(stdout), stderr: String(stderr) })));
 ok(run.status === 0 && verdictOf(/hello, Grace!/.test(run.stdout)), `the shim posts to the host with the session token and prints the output (${JSON.stringify(run.stdout.trim().slice(0, 60))})`);
+// a terminal that went on with an older conversation asks whose command calls (row B-0848): where the tools' one caller lies beside it, the shim says under which processes it runs, as they do; without it, as above, nothing
+const heads = []; const ear = await new Promise((r) => { const s = createServer((q, a) => { heads.push(q.headers['x-vibespace-parents'] || null); q.resume(); a.setHeader('content-type', 'application/json'); a.end('{"ok":true,"output":"heard"}'); }).listen(0, '127.0.0.1', () => r(s)); });
+const says = (token) => new Promise((r) => execFile(process.execPath, [shim], { encoding: 'utf8', env: { PATH: process.env.PATH, VIBESPACE_API: `http://127.0.0.1:${ear.address().port}`, VIBESPACE_SESSION_TOKEN: token } }, () => r()));
+await says('vsst_ok'); fs.copyFileSync(path.join(REPO, 'src/cli-call.js'), path.join(root, 'data', 'bin', 'cli-call.js')); await says('vsst_ok'); await says('jbt_ok'); await new Promise((r) => ear.close(r));
+ok(heads.length === 3 && heads[0] === null && heads[2] === null && verdictOf(process.platform !== 'linux' || new RegExp(`^\\d+:\\d+:,${process.pid}:\\d+:`).test(heads[1] || '')), 'with the tools\' one caller beside it the shim says under which processes it runs, with a window\'s token alone; without it nothing', heads.map((h) => (h ? h.split(',').length : h)));
 const noEnv = spawnSync(process.execPath, [shim, '--name', 'x'], { encoding: 'utf8', env: { PATH: process.env.PATH } });
 ok(noEnv.status === 3 && verdictOf(/not inside a VibeSpace session/.test(noEnv.stderr)), 'outside a session the shim fails loudly');
 const dis = await j('/api/plugins/manifests/example.hello/enabled', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ enabled: false }) });
