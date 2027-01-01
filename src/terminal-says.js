@@ -10,7 +10,8 @@
  * «waiting» alone a word that is not known, or none, hides nothing: it waits, for what is not known (`kind` null), and nobody is told.
  *
  * THIS WORD IS SHOWN AND NOTHING ACTS ON IT. `turnOf` and `turnKnown` (src/server/turn-facts.js) stay the chats' own: whoever starts a turn,
- * hands a message over, stops a browser or restarts a program asks those, and hears of a terminal what it heard before.
+ * hands a message over, stops a browser or restarts a program asks those, and hears of a terminal what it heard before. One act of a person's is HELD BACK by it, and begun by it never: whether a prompt is the first since the program
+ * rested (src/server/terminal-says.js restedAt, asked by src/server/window-standing.js alone: row B-0848, step two).
  */
 const i18nKey = (s) => s;   // marks a dictionary key (src/lib/i18n-zh.js, i18n-ja.js)
 

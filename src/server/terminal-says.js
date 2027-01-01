@@ -155,7 +155,7 @@ function create({ activeSessions, standing = () => require('./window-standing.js
   async function read(id, s) {
     if (!stands(id, s) || !here(s)) return;
     const k = of(s), prog = await ask(id, () => standing().programNow(id, s)), rec = prog ? await ask(id, () => standing().recordOf(prog.pid)) : null; if (!stands(id, s) || stopped) return;
-    k.says = T.saysOf(rec, prog); const known = !third(s) || ROAD().caughtUp(s); if (known && third(s)) judgeCalls(id, s, { fresh: true, why: prog === null ? 'ended' : null });   // (what a call says stands without the record. THE BOUND: a program that lives and whose lock carries no stamp of its start is «none» here as well, so nobody hears of its calls)
+    k.says = T.saysOf(rec, prog); if (k.says && k.says.is === 'idle' && k.says.at) k.rested = Math.max(k.rested || 0, k.says.at); const known = !third(s) || ROAD().caughtUp(s); if (known && third(s)) judgeCalls(id, s, { fresh: true, why: prog === null ? 'ended' : null });   // (what a call says stands without the record. THE BOUND: a program that lives and whose lock carries no stamp of its start is «none» here as well, so nobody hears of its calls)
     if (!known || prog === undefined || (prog && (!rec || rec.unreadable || T.anothers(rec, prog)))) {   // not known now, and no end of a wait either: it is asked again
       askAgain(id, s, k); k.torn++; return;
     }
@@ -302,6 +302,8 @@ function create({ activeSessions, standing = () => require('./window-standing.js
   const late = timer(() => { young = false; note(); }, START_MS);   // what a hub before this one left open for a window that never came
 
   /** has the program of this terminal said a word of itself so far? One that has says the next ones too */
+  /** when the program of this Claude terminal of this computer last wrote that it rests, as far as its record was read here (by its own clock, this computer's), 0 = never. ONE ACT ASKS IT, and is only held back by it: src/server/window-standing.js, whether a turn began with a prompt (row B-0848, step two) */
+  const restedAt = (s) => { const k = s && KEPT.get(s); return (k && here(s) && k.rested) || 0; };
   const hasTold = (s) => { const k = s && KEPT.get(s); return !!(k && tells(s) && (k.says || k.heard)); };
   const saysOf = (s) => { const k = s && KEPT.get(s), h = helperOf(s); return h || (k && k.says && (here(s) || tells(s) || (there(s) && k.link === helloOf(s.host))) ? { is: k.says.is, kind: k.says.kind } : before(s)); };
   /** …of the third mode: one of its helpers asks for a permission. Its program says and writes nothing of it while VibeSpace holds that call: the window's card is the only place where it stands */
@@ -310,9 +312,9 @@ function create({ activeSessions, standing = () => require('./window-standing.js
   const before = (s) => { const v = s && s.form === 'interactive' ? require('./interactive-road.js').rowOf(s) : null; return v && v.waits ? { is: 'waiting', kind: v.waits.kind === 'permission' ? 'permission' : 'input' } : null; };
   function digest() { let out = ''; for (const [id, s] of activeSessions) { const v = saysOf(s); if (v) out += `${id}:${v.is}:${v.kind || ''},`; } return out; }
   function stop() { stopped = true; for (const t of [taking, noting, slow, rearm, second && second.timer, late, ...[...machines.values()].map((m) => m.timer)]) drop(t); try { door?.close(); } catch { } for (const s of activeSessions.values()) { const k = KEPT.get(s); if (k) for (const t of [k.timer, k.hears, k.late, k.asks, k.look]) drop(t); } }
-  return { saysOf, hasTold, digest, note, moved, asks, heard, ear, stop, settled: () => chain };
+  return { saysOf, hasTold, restedAt, digest, note, moved, asks, heard, ear, stop, settled: () => chain };
 }
 
 let one = null;
 const install = (deps) => (one = create(deps));
-module.exports = { create, install, saysOf: (s) => (one ? one.saysOf(s) : null), hasTold: (s) => !!(one && one.hasTold(s)), digest: () => (one ? one.digest() : ''), note: () => { if (one) one.note(); }, moved: (host) => { if (one) one.moved(host); }, asks: (id, s) => { if (one) one.asks(id, s); }, ear: (id, s) => (one ? one.ear(id, s) : null), OP, THERE_MS, THERE_EVERY_MS, THERE_AGAIN_MS, WAIT_MS, SETTLE_MS, NOTE_MS, TORN_MS, READ_MS, HEARD_MS, ATTACH_MS, STRANGER_MS, YOUNG_MS, LATER_MS, SLOW_MS, EVERY, START_MS };
+module.exports = { create, install, saysOf: (s) => (one ? one.saysOf(s) : null), hasTold: (s) => !!(one && one.hasTold(s)), restedAt: (s) => (one ? one.restedAt(s) : 0), digest: () => (one ? one.digest() : ''), note: () => { if (one) one.note(); }, moved: (host) => { if (one) one.moved(host); }, asks: (id, s) => { if (one) one.asks(id, s); }, ear: (id, s) => (one ? one.ear(id, s) : null), OP, THERE_MS, THERE_EVERY_MS, THERE_AGAIN_MS, WAIT_MS, SETTLE_MS, NOTE_MS, TORN_MS, READ_MS, HEARD_MS, ATTACH_MS, STRANGER_MS, YOUNG_MS, LATER_MS, SLOW_MS, EVERY, START_MS };

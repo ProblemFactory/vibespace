@@ -3,17 +3,19 @@
  * WHAT IS KEPT FOR AN OLDER CONVERSATION THAT A TERMINAL BROUGHT BACK, asked by its id (row B-0848, step two) — ORCH over the PURE rule src/older-in-place.js: read its head first. The one that asks, and that carries out what comes of it:
  * src/server/window-standing.js. Nothing is written here and nothing is started.
  *
- *   itsOf(x, { cwd })   what is kept for conversation `x`, that works in `cwd` → { mode, tools, name, given, autoResume, note, opened }, or null: some of it cannot be read now, and then nobody says what it might do
+ *   itsOf(x, { cwd })   what is kept for conversation `x`, that works in `cwd` → { mode, tools, name, given, autoResume, note, opened, ran }, or null: some of it cannot be read now, and then nobody says what it might do
  *     mode        the permission mode a start of it would be in: as saved with it (a plan that stands there counts; a pick made by hand and one that was not alike, so the instance's arguments never make it wider here) · of a member of a team
  *                 the one its team holds it to, as at every Resume (src/server/conversation-ops.js teamResumes) · nothing saved: what a Resume of it takes, the mode the instance's arguments lay, else the one its settings name, else the program's
  *                 own by its settings files in that folder · '' = nobody can say
  *     tools       its pick, or null · name, given = its name, and whether a person gave it · autoResume = a person's word on going on by itself, or undefined · note = what is saved with it, as a start notes it (`_savedAtStart`) · opened = what it was opened with, by the
  *                 kept record of its last window: read here, for the list takes that record away as soon as a live window shows the conversation (src/server/boot-restore.js stoppedSessions)
+ *     ran         the account that its last window ran on, by the same record, where none is saved with it: to be saved as VibeSpace's own word before that record goes (src/server/conversation-ops.js keepsRan), '' = nothing to save. Not one that the person took away
+ *                 since that run began: «as the instance does» is their word (row B-ea64)
  *   modeBefore(s, cwd)  the mode that the run of window `s` goes back to from a plan
  *   args()              the instance's own arguments, split, or null: the settings cannot be read now
  */
 const { savedMode, modeBeneath } = require('../saved-mode.js');
-const { savedAtStart } = require('../resume-continuity.js');
+const { savedAtStart, leftPicksOf } = require('../resume-continuity.js');
 const { splitExtraArgs } = require('../mode-args.js');
 const word = (v) => (typeof v === 'string' ? v.trim() : '');
 
@@ -33,8 +35,9 @@ function create({ ops, setting = () => '', laid = () => ({ mode: null, settings:
     let team = null; try { team = await ops.teamHolds(key, { pressed: true, hostId: null, ranIn: facts ? facts.permission : null, saved: mode || null, ofTeam: !!facts && facts.ofTeam }); } catch { team = { ok: false }; }
     if (team && !team.ok) mode = asks; else if (team && !team.byHand) { mode = word(team.mode); if (team.pick !== undefined) tools = team.pick || null; }
     else if (!mode) mode = await byDefault(cwd);
-    const given = ops.givenName(key), last = m.nameExplicit === true ? word(m.name) : '', picks = { permission: modeBeneath(saved), effort: word(saved.effort), account: word(saved.account) }, start = { backend, resume: true, resumeId: x, savedPicks: picks };
-    return { mode, tools, name: given || last, given: !!(given || last), autoResume: typeof saved.autoResume === 'boolean' ? saved.autoResume : undefined, note: savedAtStart({ ...start, _savedAsked: ops.savedAsked(start, { hub: true }) }), opened: m.openedMode && typeof m.openedMode === 'object' ? m.openedMode : null };
+    const noted = m.savedAtStart && m.savedAtStart.id === x ? word(m.savedAtStart.account) : '', left = word(saved.account) || noted || m.host ? null : leftPicksOf({ backend, claudeSessionId: x, backendSessionId: x, _accountId: m.accountId, _billingHow: m.billingHow, _valuesNotKnown: m.valuesNotKnown }), ran = word(left && left.config.account);
+    const given = ops.givenName(key), last = m.nameExplicit === true ? word(m.name) : '', picks = { permission: modeBeneath(saved), effort: word(saved.effort), account: word(saved.account) || ran }, start = { backend, resume: true, resumeId: x, savedPicks: picks };
+    return { mode, tools, name: given || last, given: !!(given || last), autoResume: typeof saved.autoResume === 'boolean' ? saved.autoResume : undefined, note: savedAtStart({ ...start, _savedAsked: ops.savedAsked(start, { hub: true }) }), opened: m.openedMode && typeof m.openedMode === 'object' ? m.openedMode : null, ran };
   }
   /** the mode that a run goes back to from a plan → its word, '' = nobody can say: the one it was started in, or was in as the plan began, else, where its start named none, what such a start takes today */
   async function modeBefore(s, cwd) { const now = word(s._permissionMode), was = now === 'plan' ? word((s._beforePlan || {}).mode) : now; return was || (now === 'plan' ? '' : byDefault(cwd)); }

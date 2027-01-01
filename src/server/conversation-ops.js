@@ -875,6 +875,11 @@ function opsOver(getDeps) {
     if (owed().some((n) => PICKS.owes(n) && (n.backend || 'claude') === program && ownIdOf(n) === String(id))) return null;
     try { return savedWith(key) || {}; } catch { return null; }
   }
+  /** …AN OLDER CONVERSATION GOES ON IN A TERMINAL THAT RUNS ON ANOTHER ACCOUNT, and the record of its last window, which alone says whose it was, goes as soon as a live window shows it: that account is saved with it first, as the hub's own word (stated-picks ⑫), into an empty
+   *  field alone → false: the list takes nothing now, and then nobody goes on with it */
+  function keepsRan(program, id, account) {
+    const save = D().savePicks; try { return typeof save === 'function' && save([{ key: `${program}:${id}`, config: { account, accountRan: account } }]) !== null; } catch (e) { console.warn(`[picks] ${id}: the account its last window ran on was not saved with it (${errWord(e)})`); return false; }
+  }
   /** …the name that a person gave it, '' = none, or it cannot be read now · …and what its team holds it to, as at a Resume (teamResumes): null = it is of none */
   const givenName = (key) => { try { const read = D().userState, v = typeof read === 'function' ? PICKS.ofKey((read() || {}).customNames, key) : ''; return typeof v === 'string' ? v.trim() : ''; } catch { return ''; } };
   const teamHolds = async (key, facts) => (typeof shared.teamStart === 'function' ? shared.teamStart(key, facts) : null);
@@ -1313,7 +1318,8 @@ function opsOver(getDeps) {
    *  person picked it for the start, still owed. One picked for the conversation before is laid there first (owedGoes: takesSaved), and a note never goes over a pick → true: written, or nothing to write */
   function savePicksLeft(id, s, cid, { next = false, ticks = next, name: given = '' } = {}) {   // `name`: one given by hand to the conversation before it (row B-8656)
     typedRun.nameGone(s, cid);   // (a name typed for it is among what is saved here)
-    const left = leftPicksOf(s), on = left && left.config.account; if (on && (s._picks || {}).account !== on) left.config.accountRan = on;
+    const left = leftPicksOf(s); if (left && s._home && !next) delete left.config.account;   // (row B-0848, step two: an OLDER one that went on here ran on this terminal's account by the terminal alone. Its own stands saved with it, or nobody knows one: keepsRan)
+    const on = left && left.config.account; if (on && (s._picks || {}).account !== on) left.config.accountRan = on;
     const pin = next && s._poolPin && s._poolPin.memberId ? s._poolPin : null, own = (next && !(left && left.name) && (given || (s._startGave && s._startGave.name))) || '';
     if (ticks) D().ticks?.wentOn(id, s, cid, { begun: true });   // (row B-604a: what was ticked for its window is offered with it, for nobody gives it any more; not with a branch that the window took and that was left before a word, as with any other one nobody spoke to)
     const row = left || own || pin ? { config: {}, ...left, ...(own ? { name: own } : {}), ...(pin ? { pin } : {}) } : null, key = `${s.backend || 'claude'}:${cid}`, noted = s._savedAtStart && s._savedAtStart.id === cid ? s._savedAtStart : null; if (!cid || !row) return true;   // (`noted`: an account taken away from it since stays that, row B-ea64)
@@ -1368,7 +1374,7 @@ function opsOver(getDeps) {
   }
   /** …and is it long enough on its way to be said on the row */
   const startLate = (s) => { const ask = s && BEGUN_ASKS.get(s); return !!ask && ask.tries >= BEGUN_SAID_TRIES; };
-  return { runsElsewhere, savedGoesOn, savedPays: paysNow, savedNoted, knobsNoted, savedWentOn, planBegan, planEnds, modeStands, modeRefused, planAtStart, modePressed, takesSaved, savePicksLeft, owedLeft, pressedLeft, owesNone, onDisk, onWayTo, beginsHere, ticksOf, firstPrompt, settleBegun, openedSince, askedThere, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, notesFollow, restartNote, resumeNote, savedAsked, savesHeard, handPick, savedWith, savedWhole, givenName, teamHolds, notedWith, accountWith, keepAccount, notedGone, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
+  return { runsElsewhere, savedGoesOn, savedPays: paysNow, savedNoted, knobsNoted, savedWentOn, planBegan, planEnds, modeStands, modeRefused, planAtStart, modePressed, takesSaved, savePicksLeft, owedLeft, pressedLeft, owesNone, onDisk, onWayTo, beginsHere, ticksOf, firstPrompt, settleBegun, openedSince, askedThere, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, notesFollow, restartNote, resumeNote, savedAsked, savesHeard, handPick, savedWith, savedWhole, keepsRan, givenName, teamHolds, notedWith, accountWith, keepAccount, notedGone, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
 }
 const sharedOps = opsOver(() => shared);
 /** ws-handler's own instance: its parts first, the provided ones (the task store, the spend guard…) behind them. */
