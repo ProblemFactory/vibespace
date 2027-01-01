@@ -9219,6 +9219,7 @@ await section(async () => {
     ["src/x-display-leftovers.js", "const X_ROOT = '/tmp';", "system", "the X servers' own place (X fixes /tmp/.X11-unix and /tmp/.X<n>-lock); the helper removes only a display its caller started, by its recorded number (lane bl-windows, r7311)"],
     ["data/bin/acp-wrapper.js", "bufferFile || '/tmp/acp-wrapper'", "by-hand", "the log beside the buffer; /tmp only when the wrapper is started by hand with no buffer (the hub always hands one)"],
     ["data/bin/agy-wrapper.js", "'agy-wrapper.log'", "by-hand", "the same: the log beside the buffer"],
+    ["data/bin/agy-wrapper.js", "const askDir = (() => {", "unique", "the door of a chat's questions: a folder with twelve random letters, this user's alone (0700) and looked at before it is used, gone with its wrapper; /tmp where the temp folder's own path is too long for a socket"],
     ["data/bin/agy-wrapper.js", "'agy-conversation-modes'", "by-hand", "the conversation modes beside the buffer; /tmp only by hand"],
     ["data/bin/chat-wrapper.js", "process.argv[2] || '/tmp/chat-wrapper'", "by-hand", "the log beside the buffer; /tmp only by hand"],
     ["data/bin/codex-chat-wrapper.js", "bufferFile || '/tmp/codex-chat-wrapper'", "by-hand", "the log beside the buffer; /tmp only by hand"],
