@@ -154,6 +154,7 @@ console.log('§1 channel-groups-view (PURE)');
 
   // the @-autocomplete
   ok(JSON.stringify(V.mentionQuery('hi @al', 6)) === '{"start":3,"query":"al"}' && JSON.stringify(V.mentionQuery('@', 1)) === '{"start":0,"query":""}', 'mentionQuery: an @ at the start or after a space opens a query');
+  ok(JSON.stringify(V.mentionQuery('请@al', 4)) === '{"start":1,"query":"al"}' && V.mentionQuery('a.b@al', 6) === null, 'right behind a Chinese character too, where the post reads a name as well');
   ok(V.mentionQuery('mail x@al', 9) === null && V.mentionQuery('hi @al there', 12) === null, 'NEGATIVE CONTROL: an address (x@al) and a finished word are not queries');
   ok(JSON.stringify(V.mentionQuery('@alp more', 4)) === '{"start":0,"query":"alp"}', 'the query is read up to the CARET, not the end of the text');
   const members = [{ member: 'a', name: 'alpha' }, { member: 'b', name: 'beta' }, { member: 'c', name: 'the alpha twin' }, { member: G.OWNER, name: 'me' }];

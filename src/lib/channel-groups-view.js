@@ -132,11 +132,11 @@ export function composerMode({ group = null, conv = null } = {}) {
 }
 
 /** The @-query the caret is inside of: `{start, query}` (start = the index of
- *  the `@`) or null. An `@` opens a query at the start of the text or after
- *  whitespace / an opening bracket (x@y.com is an address, never a mention). */
+ *  the `@`) or null. An `@` opens a query wherever the post reads one (the
+ *  model's scanAts): x@y.com is an address, «请@» is the way Chinese is written. */
 export function mentionQuery(text, caret) {
   const s = String(text || '').slice(0, Math.max(0, Math.min(String(text || '').length, Number(caret) || 0)));
-  const m = /(^|[\s(\[{])@([^\s@]{0,40})$/.exec(s);
+  const m = /(^|[^A-Za-z0-9_.+\-@])@([^\s@]{0,40})$/.exec(s);
   if (!m) return null;
   return { start: s.length - m[2].length - 1, query: m[2] };
 }

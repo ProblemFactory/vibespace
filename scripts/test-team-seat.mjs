@@ -26,6 +26,7 @@ class El {
   append(...l) { l.forEach((e) => this.appendChild(e)); } insertBefore(e) { return this.appendChild(e); }
   remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter((x) => x !== this); this.parentNode = null; }
   contains(e) { for (let x = e; x; x = x.parentNode) if (x === this) return true; return false; }
+  replaceChildren(...l) { [...this.children].forEach((e) => e.remove()); this.append(...l); } before() {}
   get firstChild() { return this.children[0] || null; } get isConnected() { return true; }
   querySelector(q) { return this._strip && /tab-bar-tabs/.test(q) ? this._strip : null; } querySelectorAll() { return []; } closest() { return null; } getClientRects() { return []; } getBoundingClientRect() { return { left: 0, top: 0, right: 9, bottom: 9, width: 9, height: 9 }; }
   setAttribute() {} removeAttribute() {} getAttribute() { return null; } addEventListener() {} removeEventListener() {} dispatchEvent() { return true; } focus() {} getContext() { return { font: '', measureText: () => ({ width: 1 }) }; }
@@ -113,6 +114,26 @@ console.log('⑧ what is dropped into a chat');
   const { ChatView } = await import(href(path.join(REPO, CV))), own = await drop(ChatView, false), team = await drop(ChatView, true), { ChatView: Every } = await red(CV, 'const pics = this._reach ? files.filter(', 'const pics = true ? files.filter(', 'a-picture-everywhere'), lost = await drop(Every, false);
   ok(same(own, { says: 'Drop to upload to the working directory', went: ['folder: hero.png,data.csv'] }) && same(team, { says: 'Drop to upload to the working directory · a picture goes into the message', went: ['message: hero.png', 'folder: data.csv'] }), 'in a chat of its own window every file goes into the folder, as the sheet says; in the team\'s window, where the talk stands, a picture goes into the message, and the sheet says that', { own, team });
   ok(same(lost.went, ['message: hero.png', 'folder: data.csv']), 'RED (a picture is a picture everywhere): the sheet promises the folder, and the file is nowhere in it', lost);
+}
+
+console.log('⑨ who is taken from the list at the @');
+{
+  const AT = 'src/lib/team-at.js', heard = (e) => { const on = {}; return Object.assign(e, { addEventListener(k, f) { (on[k] = on[k] || []).push(f); }, dispatchEvent(x) { for (const f of on[x.type] || []) f(x); return true; } }); };
+  const crew = [{ key: 'l', name: 'Main', lead: true, for: 'leads' }, { key: 'x', name: 'Reviewer', for: 'the page' }, { key: 'y', name: 'Reviewer', for: 'the hub' }];
+  /** the box of the lead's chat, with the list at it: type(words) at its end, key(name), send() → what went where */
+  const box = (M) => {
+    const ta = heard(new El()), wrap = heard(new El()), sent = [], back = [], at = { people: crew }, press = { preventDefault() {}, stopPropagation() {} }, input = { _textarea: ta, element: new El(), giveBack(text) { ta.value = [text, ta.value].filter(Boolean).join('\n'); ta.dispatchEvent(new Event('input')); } }; Object.assign(ta, { value: '', selectionStart: 0, closest: () => wrap, setSelectionRange(a) { ta.selectionStart = a; }, focus() { document.activeElement = ta; } });
+    M.reachOf(input, { people: () => at.people, self: () => 'l', send: (m) => { sent.push(m.to.join()); back.push(m.back); }, signal: new AbortController().signal }); const line = input.element.children[0], put = (v) => { ta.value = v; ta.selectionStart = v.length; ta.focus(); ta.dispatchEvent(new Event('input')); };
+    return { at, put, type: (w) => put(ta.value + w), key: (key) => wrap.dispatchEvent({ type: 'keydown', key, target: ta, ...press }), says: () => line.textContent, value: () => ta.value, back: () => back.at(-1)?.(), send() { const r = input._reach.route({ text: ta.value.trim(), attachments: [] }); if (r === true) put(''); return r === true ? sent.at(-1) : r; } };
+  };
+  const walk = (M) => {
+    const b = box(M), out = {}, second = () => { b.type('@Rev'); b.key('ArrowDown'); b.key('Enter'); };
+    second(); b.type('drop the old table'); out.line = b.says(); out.hub = b.send(); b.back(); out.stands = b.value(); out.again = b.send();
+    second(); b.put(''); b.type('@Rev'); b.key('Enter'); b.type('read it'); out.page = b.send();   // the one for the hub taken, wiped out, and then the one for the page
+    b.type('@Reviewer go'); out.hand = b.send(); out.says = b.says(); b.put(''); second(); b.at.people = crew.slice(0, 2); b.type('go'); out.left = b.send(); document.activeElement = null; return out;
+  };
+  const M = await import(href(path.join(REPO, AT))), got = walk(M); ok(same(got, { line: 'Reviewer (the hub) gets it and answers here', hub: 'y', stands: '@Reviewer drop the old table', again: 'y', page: 'x', hand: 'kept', says: '"@Reviewer" names several members — pick the one you mean from the @ list', left: 'kept' }), 'two of one name: the one that was taken from the list gets it, also after it came back unsent and after another was taken first; typed by hand, or once that one has left, it goes to nobody and says so', got);
+  const name = walk(await red(AT, 'picks.push({ id: r.all ? ALL', 'void ({ id: r.all ? ALL', 'the-choice-is-forgotten')), stuck = walk(await red(AT, 'picks = placesAfter(picks, seen, ta.value); ', '', 'the-places-stand-still')); ok(name.hub === 'kept' && stuck.page !== 'x', 'RED (the choice is forgotten, and its name read): nobody can write to either; RED (the places do not follow the words): a choice that was wiped out still counts', { name, stuck });
 }
 
 console.log('③ closed');
