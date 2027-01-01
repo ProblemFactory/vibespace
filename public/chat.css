@@ -2645,10 +2645,13 @@ body.hide-empty-thinking .chat-compact .chat-msg.chat-empty-thinking { display: 
 .ixs-key:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .ixs-key { min-width: 40px; min-height: 40px; } } /* a phone: two rows of keys, none past the edge */
 /* THE TALK IN A CHAT'S WINDOW (src/lib/chat-said.js, the owner 2026-12-31): what was said, in the place of the chat's own list. The person's words at the right on a ground of their own, whoever answers at the left; what was told unasked is one thin line */
-.chat-view.is-said > :is(.chat-message-list, .chat-minimap, .chat-pos-indicator, .chat-scroll-btn-wrap, .chat-attn-dock, .chat-waits, .chat-run-bar, .chat-search-bar), .chat-view:not(.is-said) > .chat-said, .chat-view.is-said :is(.chat-stream-status, .chat-todo-display, .chat-send-hint, .chat-team-line) { display: none !important; }
+.chat-view.is-said > :is(.chat-message-list, .chat-minimap, .chat-pos-indicator, .chat-scroll-btn-wrap, .chat-attn-dock, .chat-run-bar, .chat-search-bar), .chat-view:not(.is-said) > .chat-said, .chat-view.is-said :is(.chat-stream-status, .chat-todo-display, .chat-send-hint, .chat-team-line) { display: none !important; }
 .chat-said { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; font-size: 13px; color: var(--text); }
 .chat-said-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px 20px 8px; user-select: text; }
 .chat-said-list:focus { outline: none; }
+.chat-view.is-said > .chat-waits { flex: none; margin-top: 4px; }
+.chat-said-gap { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 20px; font-size: 12px; color: var(--text-secondary); border-top: 1px solid var(--border); }
+.chat-said-gap[hidden] { display: none; }
 .chat-said-list > * { max-width: 820px; margin-inline: auto; }
 .chat-said-day { text-align: center; font-size: 11px; color: var(--text-dim); margin: 6px auto 10px; }
 .chat-said-at { flex: none; font-size: 11px; font-weight: 400; color: var(--text-dim); font-variant-numeric: tabular-nums; }

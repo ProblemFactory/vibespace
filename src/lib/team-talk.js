@@ -66,7 +66,7 @@ export function talkOf(app, win, id, { room = null, laid = false, comes = false,
   const panes = new Map(); let want = (room !== 'all' && room) || 'lead', asked = !laid && !comes, at = null, timer = null, unfolded = false, drawn = '', list = { rooms: [], others: [] }, sits = null, on = shows, stays, begun = false, instead = !!guest || takes;   // `asked`: a press asked for `want`, and the rooms are not read yet, or another part of the window is on show; `sits`: the window that is shown in the seat; `stays`: whom this page shows there, also while another part is on show; null: nobody, by a press here
 
   // ── who is who ──
-  const keyFor = (cid) => { const g = team(); return (g && [g.led.lead, ...(g.led.members || []).map((m) => m.key)].find((k) => k && k.slice(k.indexOf(':') + 1) === cid)) || `claude:${cid}`; };
+  const keyFor = (cid) => { const g = team(); return (g && [g.led.lead, ...(g.led.members || []).map((m) => m.key)].find((k) => k && k.slice(k.indexOf(':') + 1) === cid)) || `${list.rooms.find((r) => r.kind === 'one' && r.cid === cid)?.group.backend || 'claude'}:${cid}`; };   // (whoever is archived is in no list of the team's: its small group says which program it is of)
   const leadCid = () => { const k = team()?.led.lead || ''; return k.slice(k.indexOf(':') + 1); };
   const seenAs = (cid) => stands(app, keyFor(cid)), forOf = (cid) => (team()?.led.members || []).find((m) => m.key === keyFor(cid))?.for || '';
   const named = (m) => nameOf(app, { key: keyFor(m.member), name: m.name }), chatOf = (cid, name) => openChatOf(app, keyFor(cid), name);
@@ -229,7 +229,7 @@ export function talkOf(app, win, id, { room = null, laid = false, comes = false,
   const unhear = sidebar.hearList(look);   // (whoever stopped is on the list as that with a later poll, and no message says so)
   const narrow = () => { if (!root.clientWidth) return; const was = root.classList.contains('narrow'), is = root.clientWidth <= NARROW; root.classList.toggle('narrow', is); if (was && !is && on) seatAgain(); }, ro = typeof ResizeObserver === 'function' ? new ResizeObserver(narrow) : null; ro?.observe(root);   // (no container of the stylesheet's: what stands fixed in a chat would be held to it)
   own.element.addEventListener('pointerdown', () => { const r = at && roomNow(at); if (r && (r.news || r.has)) readIt(r); }, { signal, capture: true });
-  app.ws.onGlobal(heard); feed.on(draw, signal); store.on(() => look(), signal);
+  app.ws.onGlobal(heard); feed.on(draw, signal); store.on(() => look(), signal, win);
   signal.addEventListener('abort', () => { clearTimeout(timer); ro?.disconnect(); app.ws.offGlobal(heard); unhear(); for (const p of panes.values()) p._listenerCtl.abort(); });
   return {
     el: root, follow: draw, take,
