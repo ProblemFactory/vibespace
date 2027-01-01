@@ -22265,7 +22265,7 @@ export default {
   "{program}'s service is off, so its own record stays, and the conversation is in the list again when the service runs.": "{program} のサービスが動いていないため、その記録は残ります。サービスが動くと、会話はまた一覧に表示されます。",
   "What it sent to other conversations, to a Task Group or outside stays, for it was said to somebody. Files that it wrote into your folders stay too.": "ほかの会話、タスクグループ、外部へ送った内容は、すでに相手に伝わっているため残ります。あなたのフォルダーに書いたファイルも残ります。",
   "{program} keeps one list of what you typed, for all conversations. That list stays.": "{program} は、すべての会話で入力した内容を一つの一覧に記録しています。その一覧は残ります。",
-  "Its title stays in {program}'s own index.": "タイトルは {program} 自身の索引に残ります。",
+  "Its title stays in {program}'s own list.": "タイトルは {program} 自身の一覧に残ります。",
   "{program} has this conversation open outside VibeSpace. Close it there first, then delete it.": "{program} が VibeSpace の外でこの会話を開いています。先にそちらを閉じてから削除してください。",
   "This conversation is running. End it first, then delete it.": "この会話は実行中です。先に終了してから削除してください。",
   "Its program may still run on {machine}. Make sure that it has ended there, then delete it.": "プログラムが {machine} でまだ動いている可能性があります。終了を確認してから削除してください。",

@@ -22266,7 +22266,7 @@ export default {
   "{program}'s service is off, so its own record stays, and the conversation is in the list again when the service runs.": "{program} 的服务没有运行，所以它自己的记录会留下；服务运行后，对话会重新出现在列表里。",
   "What it sent to other conversations, to a Task Group or outside stays, for it was said to somebody. Files that it wrote into your folders stay too.": "它发给其他对话、任务组或外部的内容会保留，因为已经说给别人了。它写进你文件夹里的文件也会保留。",
   "{program} keeps one list of what you typed, for all conversations. That list stays.": "{program} 把你在所有对话里输入过的内容记在同一个列表里，那个列表会保留。",
-  "Its title stays in {program}'s own index.": "它的标题会留在 {program} 自己的索引里。",
+  "Its title stays in {program}'s own list.": "它的标题会留在 {program} 自己的列表里。",
   "{program} has this conversation open outside VibeSpace. Close it there first, then delete it.": "{program} 在 VibeSpace 之外打开着这个对话。请先在那里关闭，再删除。",
   "This conversation is running. End it first, then delete it.": "这个对话正在运行。请先结束它，再删除。",
   "Its program may still run on {machine}. Make sure that it has ended there, then delete it.": "它的程序可能还在 {machine} 上运行。请先确认它已经结束，再删除。",

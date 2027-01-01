@@ -49,7 +49,7 @@ export function sayOf(f, { program = '' } = {}, say = t) {
   if (f.browser && (!box || box.can)) lines.push(say('Its own browser goes too, with everything that is signed in there.'));   // (box off: it stays, and the words beside the box say so)
   lines.push(...new Set(Object.values(STAYS).map((x) => say(x))));
   if ((f.shared || []).includes('typed')) lines.push(say('{program} keeps one list of what you typed, for all conversations. That list stays.', { program }));
-  if ((f.shared || []).includes('title')) lines.push(say('Its title stays in {program}\'s own index.', { program }));
+  if ((f.shared || []).includes('title')) lines.push(say('Its title stays in {program}\'s own list.', { program }));
   return { lines, box };
 }
 const notThere = (m, say) => (m.windows ? say('VibeSpace cannot delete a file on {machine} yet, for it runs Windows. It stays there, and the conversation stays in the list.', { machine: m.name }) : say('{machine} does not answer now. Its file stays there, and the conversation stays in the list.', { machine: m.name }));
