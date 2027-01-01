@@ -725,7 +725,7 @@ function tailSub(sub, parentMessages = null) {   // parentMessages: the tick's O
       .filter((a) => !sub.wokeAt || !(a && a.at) || a.at > sub.wokeAt);   // B-0f7b: a sub the parent woke again answers anew — never its last round's words
     if (answers.length) sub.answer = answers[answers.length - 1];
     const stopped = !sub.row.alive && /KILL|CANCEL|STOP|ABORT|FAIL|ERROR/i.test(String(sub.row.state || ''));
-    if (stopped) for (const rec of AS.closePendingRecords(sub.st)) record('sub', { subId: sub.row.id, toolCallId: sub.toolCallId, rec }); // lane agy-card-details gap 5: an ended sub never leaves a tool card «运行中»
+    if (stopped) closeOpen(sub); // lane agy-card-details gap 5: an ended sub never leaves a tool card «运行中»
     // B-0f7b: an ended sub with NO answer read yet keeps its tail — the answer may land after this tick — until it is read
     // or SUB_ANSWER_WAIT_MS passes (a sub that was stopped writes none: it is done at once)
     if (!sub.overAt) sub.overAt = Date.now();
@@ -758,8 +758,10 @@ function noteSubsOpen() {
   // row B-5418: …and how many WORK (not one that is over and whose answer is waited for, nor a start that is looked for yet): said whole each time it is another, and kept for a hub that starts anew
   const on = [...subs.values()].filter((s) => !s.done && !s.overAt && !s.before).length; if (meta.helpersOn !== on) { meta.helpersOn = on; scheduleMeta(); record('helpers', { on }); }
 }
-/** …and a helper works in the process that started it: of one that was ended nothing says that they work on, until a step of theirs comes behind it (addStep) */
-function subsOfBefore() { for (const sub of subs.values()) if (!sub.done) { try { tailSub(sub); } catch { } sub.before = true; } noteSubsOpen(); }
+/** …and a helper works in the process that started it: of one that was ended nothing says that they work on, until a step of theirs comes behind it (addStep). What it was about to do ended with that process, which may have written on for some seconds after the Stop:
+ *  read once more, and a tool with no result by then is closed (it would turn for ever) */
+function subsOfBefore() { for (const sub of subs.values()) if (!sub.done) { try { tailSub(sub); } catch { } closeOpen(sub); sub.before = true; } noteSubsOpen(); }
+const closeOpen = (sub) => { for (const rec of AS.closePendingRecords(sub.st)) record('sub', { subId: sub.row.id, toolCallId: sub.toolCallId, rec }); };
 function armSubTail() {
   if (subTimer || !child) return;
   subTimer = setInterval(subTick, SUB_TAIL_MS);
@@ -779,7 +781,7 @@ function subsAtExit() {
   try { for (const sub of subs.values()) if (!sub.done) tailSub(sub); } catch { }
   // B-0f7b: a sub already ENDED and only waiting for its answer is completed, as it was — never re-stamped stopped with agy
   for (const sub of subs.values()) if (!sub.done && sub.overAt) { sub.done = true; emitCard(sub); }
-  for (const sub of subs.values()) if (!sub.done) { for (const rec of AS.closePendingRecords(sub.st)) record('sub', { subId: sub.row.id, toolCallId: sub.toolCallId, rec }); sub.done = true; sub.ended = true; sub.row = { ...sub.row, alive: false, state: 'SUBAGENT_STATE_STOPPED_WITH_PARENT' }; emitCard(sub); }
+  for (const sub of subs.values()) if (!sub.done) { closeOpen(sub); sub.done = true; sub.ended = true; sub.row = { ...sub.row, alive: false, state: 'SUBAGENT_STATE_STOPPED_WITH_PARENT' }; emitCard(sub); }
 }
 /** The stream's invoke_subagent row: remember it, link it now when the stream names the sub, else let the tail look. */
 function noteSpawn(key, step, ti) {
