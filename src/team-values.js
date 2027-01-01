@@ -3,7 +3,7 @@
 //   IN THE RECORD (src/team-record.js, the group's `led`): `values`: [{ at, k, place, v, by, set }]. `at`: where it stands, 'team', `label:<id>`, or one conversation by its key. `place`: whose word it is, 'you' the person, 'team' whoever leads the team, `label:<id>` whoever leads that one, and 'own' what
 //   was picked for one conversation alone by whoever may (`by`): there the person's is 'you' too. One row an `at`, value and place: several words can stand at one layer, and the smallest holds; the person's stands over all others there, until the person takes it back (TREE.countAt). A team without any has no such field, and every answer here is then what it was before.
 //   A WORD OUTLIVES WHO SAID IT: it is said from a place, and stands when another one leads there. It goes with its place: a label that is put away, or that the layer stands below no more.
-//   WHAT WAS PICKED FOR ONE ALONE stays with it wherever it is moved, and holds as far as its layer lets it.
+//   WHAT WAS PICKED FOR ONE ALONE stays with it wherever it is moved, and holds as far as its layer lets it. Out of the team it holds nothing and is kept (`out`); back in it, it is whose word it was.
 //   WHAT CANNOT BE READ COUNTS FOR LESS: a row whose value is not of its form is the smallest there is (LEAST).
 // THE PERSON'S LIMITS OF A TEAM (`limits`) ARE NOT HERE and stand over all of this: how many, and for each program its models, its effort and its accounts.
 const TREE = require('./team-tree.js');
@@ -40,7 +40,7 @@ function form(k, v) {
 }
 /** a row as it holds, or null: it names no place, or a value that this hub does not know */
 function row(r) {
-  if (!isObj(r) || !keyOk(r.at)) return null; const at = r.at, layer = isLayer(at); if (!(layer ? LAYER : OWN).includes(r.k) || !(layer ? r.place === TREE.YOU || r.place === TREE.TOP || LAB.isPlace(r.place) : r.place === 'own' || r.place === TREE.YOU)) return null;
+  if (!isObj(r) || !keyOk(r.at) || r.out === true) return null; const at = r.at, layer = isLayer(at); if (!(layer ? LAYER : OWN).includes(r.k) || !(layer ? r.place === TREE.YOU || r.place === TREE.TOP || LAB.isPlace(r.place) : r.place === 'own' || r.place === TREE.YOU)) return null;
   const v = form(r.k, r.v); return { at, k: r.k, place: r.place, v: v === undefined ? LEAST[r.k] : v, by: keyOk(r.by) ? r.by : null, set: Number(r.set) || 0 };
 }
 const sameRow = (a, b) => a.at === b.at && a.k === b.k && a.place === b.place;
@@ -112,11 +112,12 @@ function withValue(raw, r, is = (a, b) => a === b) {
 }
 /** is there room for one more word */
 const roomIn = (raw) => list(raw).length < ROWS_MAX;
-/** AT EVERY WRITE OF THE GROUPS: what was said from a place that stands above that layer no more is gone, and what was picked for one that left: coming back brings none of it */
+/** AT EVERY WRITE OF THE GROUPS: what was said from a place that stands above that layer no more is gone. What was picked for one that left waits for it (`out`), by whom it was: put away and brought back it would else have it as somebody else's word, or as nobody's */
 function kept(raw, here, is) {
   const had = list(raw); if (!had.length) return raw; const labels = LAB.rows(raw.labels), T = { labels: labels.filter((l) => !l.away), ones: [] }, there = (at) => at === TREE.TOP || TREE.byId(T, labelOf(at));
-  const stays = (r) => { if (!isObj(r) || !keyOk(r.at)) return true; if (!isLayer(r.at)) return here.some((x) => is(x, r.at)); const gone = labels.find((l) => l.id === labelOf(r.at)); if (gone && gone.away) return r.place === TREE.YOU || r.place === TREE.TOP; return !!there(r.at) && (!LAB.isPlace(r.place) || (r.at !== TREE.TOP && TREE.pathOf(T, labelOf(r.at)).includes(labelOf(r.place)))); };
-  if (had.every(stays)) return raw; const left = had.filter(stays); if (left.length) return { ...raw, values: left }; const { values: _, ...bare } = raw; return bare;
+  const stays = (r) => { if (!isObj(r) || !keyOk(r.at)) return true; if (!isLayer(r.at)) return true; const gone = labels.find((l) => l.id === labelOf(r.at)); if (gone && gone.away) return r.place === TREE.YOU || r.place === TREE.TOP; return !!there(r.at) && (!LAB.isPlace(r.place) || (r.at !== TREE.TOP && TREE.pathOf(T, labelOf(r.at)).includes(labelOf(r.place)))); };
+  const at = (r) => { if (!isObj(r) || !keyOk(r.at) || isLayer(r.at)) return r; const inIt = here.some((x) => is(x, r.at)); if (inIt === !r.out) return r; const { out: _, ...bare } = r; return inIt ? bare : { ...bare, out: true }; };
+  const left = had.filter(stays).map(at); if (left.length === had.length && left.every((r, i) => r === had[i])) return raw; if (left.length) return { ...raw, values: left }; const { values: _, ...bare } = raw; return bare;
 }
 
 module.exports = { ASK_BACK, MODES_OF, LAYER, OWN, WHOLE, LEAST, FOLLOW, SAID, form, rows, once, hasOf, atLayer, holdsAt, saysIn, pickedBy, layerName, belowFits, placeOf, valueSaid, plan, pickPlan, pickFits, withValue, roomIn, kept, isLayer };

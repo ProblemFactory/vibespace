@@ -642,8 +642,13 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
   }
   /** …named, for the team's page → [{ key, unknown? }] */
   async function wider(T) { const tk = tasks(); if (!tk || tk.isHeldUnread()) return []; await askFence(); return over(T).map((m) => ({ key: m.key, ...(m.unknown ? { unknown: true } : {}) })); }
-  /** …and who runs here in a mode that the person picked for it by hand: that stands, whatever its lead may do. `all`: those that do not run too, whose next start is in it */
-  function picked(T, all = false) { const tk = tasks(), team = tk && !tk.isHeldUnread() ? tk.ledOf(T) : null; return team ? (tk.get(T).sessions || []).filter((key) => { const hit = key === team.lead ? null : liveOf(key); if (key === team.lead || (!hit && !all)) return false; if (!all) return !!byHandOf(key, hit); try { return !!byHandOf(key, hit) || (values.ownOf(T, key, 'mode') || {}).by === TREE.YOU; } catch { return false; } /* (the saved list cannot be read: nobody is said to have picked it) */ }) : []; }
+  /** …and who runs here in a mode that the person picked for it by hand: that stands, whatever its lead may do */
+  function picked(T) { const tk = tasks(), team = tk && !tk.isHeldUnread() ? tk.ledOf(T) : null; return team ? (tk.get(T).sessions || []).filter((key) => { const hit = key === team.lead ? null : liveOf(key); return !!hit && !!byHandOf(key, hit); }) : []; }
+  /** …and of everybody, also of one that does not run and whose next start is in it: which mode that is, by the word of its own program → { key: mode } (what the page gives back to whoever leads: modeBack) */
+  function yourModes(T) {
+    const tk = tasks(), team = tk && !tk.isHeldUnread() ? tk.ledOf(T) : null, out = {}; if (!team) return out;
+    for (const key of tk.get(T).sessions || []) { if (key === team.lead) continue; const own = values.ownOf(T, key, 'mode'); let mode = ''; try { mode = byHandOf(key); } catch { /* the saved list cannot be read: nobody is said to have picked it there */ } mode = mode || (own && own.by === TREE.YOU ? own.v : ''); if (mode) out[key] = mode; } return out;
+  }
   /** …and who asks before each step for the one reason that its lead's own check is not its program's. Not where the person said that each member asks, or picked its mode by hand */
   async function beside(T) {
     const tk = tasks(); if (!tk || tk.isHeldUnread()) return []; await askFence();
@@ -687,7 +692,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
 
   /** SOMEBODY CAME INTO A TEAM, by whichever road (src/task-groups.js onCameIn): what the person had picked for it stands, and it does no more by itself than its lead and its label let it, from now on and not from the next change of the list of sessions. A moment later, for the label comes behind the list */
   const cameIn = (T, keys, how) => { values.cameIn(T, keys, how); setImmediate(() => { tighten(T).catch((e) => log(`${T}: the mode of one that came into it could not be looked at (${(e && e.code) || 'an error'})`)); }); };
-  return { cameIn, nameOf: nameNow, say: say1, note: noteDown, who, 'take-in': takeIn, label, move, labels, values, follow: (T = null) => values.follow(T), show, open, openByYou, takeInByYou, set, stop: byRight('end', stop), hold: byRight('end', held.hold, { why: false } /* (its `why` is a field of the hold itself) */), holdEnded: held.ended, holdRunsOn: held.runsOn, resume: byRight('end', resume), archive: byRight('end', archive), task, 'hand-in': handIn, why, report, answer, pass, allow, deny, history, uses, mayAsk, lets, room, spent: sums.spent, give, take, sharesFollow, told, atStart, narrowed, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
+  return { cameIn, nameOf: nameNow, say: say1, note: noteDown, who, 'take-in': takeIn, label, move, labels, values, follow: (T = null) => values.follow(T), show, open, openByYou, takeInByYou, set, stop: byRight('end', stop), hold: byRight('end', held.hold, { why: false } /* (its `why` is a field of the hold itself) */), holdEnded: held.ended, holdRunsOn: held.runsOn, resume: byRight('end', resume), archive: byRight('end', archive), task, 'hand-in': handIn, why, report, answer, pass, allow, deny, history, uses, mayAsk, lets, room, spent: sums.spent, give, take, sharesFollow, told, atStart, narrowed, wider, beside, tighten, picked, yourModes, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
 }
 
 /** WHAT IS KNOWN OF AN AGENT PROGRAM, as the limits ask it → (agent) => { chat, model, rows, takesOf(model), fixedOf(model), accountId, accountType(id): awaited, isPool(id) } | null: no such program. `defaults(agent)`: what an opening
