@@ -13,7 +13,7 @@
 //      says the same
 //   ⑦ one that answers after seconds: a message sent meanwhile is refused by name and stays in the box, and goes once the answer is there; the
 //      conversation ended with a press still out: that is said, not «nothing was taken back»
-//   ⑧ VibeSpace's own reminder at the end of an answer (off in the scenes above) is a turn nobody typed: the confirm counts it with the answer it
+//   ⑧ VibeSpace's own reminder at the end of a turn that did something (off in the scenes above) is a turn nobody typed: the confirm counts it with the answer it
 //      follows, pressed above it and below it, and it goes and stays with that answer
 //   ⑨ a recorded conversation read from its files (B-2057): what Codex wrote into it itself is one grey line each, its text behind it as text; the
 //      person's messages stay theirs, one that opens like such a note too; on a phone, in Chinese
@@ -233,10 +233,11 @@ try {
   ok(again && !!over7 && !over7.includes(t('The conversation changed meanwhile — nothing was taken back. Try again.')), 'the conversation ended with a rewind out: that is said, never that nothing was taken back', { again, miss: press.lastMiss, toasts: await toasts() });
 
   console.log('⑧ VibeSpace\'s own reminder after an answer is counted with the answer it follows');
-  // the setting as a person switches it, for this scene only: one reminder in a conversation, after the answer that ends next
-  const reminders = (on) => ev(`fetch('/api/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 'agents.stopBookkeepingNudge': ${on} }) }).then((r) => r.status)`);
+  // the settings as a person puts them, for this scene only: one reminder in a conversation, after the turn that ends next, however short that is. It comes behind a turn that did something, never behind one that only answered
+  // (src/stop-nudge.js): the second message's turn runs a command, by the stand-in's own word for it, and lasts 300 ms, so that the command is in the hub's list as the turn ends
+  const reminders = (on) => ev(`fetch('/api/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 'agents.stopBookkeepingNudge': ${on}, 'agents.stopNudgeStaleMinutes': 0 }) }).then((r) => r.status)`), DID = `${TWO} HOLD-CMDEND HOLDMS-300-`;
   const told = await create(TOLD, 'cr-told'), seen8 = !!told && await open(told, 'Reminded one', TOLD); await type(ONE); await answered(ONE);
-  const sw = await reminders(true); await type(TWO); await answered(TWO);
+  const sw = await reminders(true); await type(DID); await answered(DID);
   const its = await until(async () => { const d = (await drawn()).filter((x) => /VibeSpace bookkeeping/.test(x)); return d.length && !await ev(`!!${VIEW}._chatInput?.isStreaming`) ? d : null; }, 15000);
   const swOff = await reminders(false); await type(THREE); await answered(THREE);
   const hintNow = async (words, scroll) => { const p = await door(words, scroll), hs = await until(() => ev(`(() => { const d = ${DLG()}; return d && [...d.querySelectorAll('.dialog-hint')].map((p) => p.textContent); })()`), 10000); return { p, miss: press.lastMiss, h: hs && hs[0], more: hs && hs.slice(1), down: await ev(DOWN) }; };
@@ -248,14 +249,14 @@ try {
   const tall = async (height) => { const has = () => ev(`${VIEW}._messageList.clientHeight`), was = await has(); await ev(`(() => { const w = ${VIEW}.winInfo; if (!w.gridBounds) app.wm._captureGridBounds(w); return true; })()`); await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height, deviceScaleFactor: 1, mobile: false }); await until(async () => Math.abs(await has() - was) > 50, 5000); await until(async () => await ev(DOWN) <= 1, 1500); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))'); };
   const ends8 = async (yes) => { const p = await press(`(${DLG()} && ${DLG()}.querySelector('${yes ? '.btn-create' : '.btn-cancel'}'))`); await until(() => ev(`!${DLG()}`), 5000); return p === true; };
   const NOT = 'Files on disk are not rolled back: whatever the agent changed stays as it is now.', one8 = t('This message and everything after it are taken back — 1 turn. This cannot be undone, and the agent will no longer remember it. ' + NOT), two8 = t('This message and everything after it are taken back — {n} turns. This cannot be undone, and the agent will no longer remember them. ' + NOT, { n: 2 });
-  await tall(460); const turned = await turnTo(TWO), above = await hintNow(TWO, 'nearest'), newest8 = await NEWEST(); await shot('reminder-confirm-en-1280.png'); const stays8 = await standsAt(), shut8 = await ends8(false); await tall(800); const turns8 = asked(TOLD, 'turn/start').length;
+  await tall(460); const turned = await turnTo(DID), above = await hintNow(DID, 'nearest'), newest8 = await NEWEST(); await shot('reminder-confirm-en-1280.png'); const stays8 = await standsAt(), shut8 = await ends8(false); await tall(800); const turns8 = asked(TOLD, 'turn/start').length;
   ok(!!seen8 && sw === 200 && swOff === 200 && !!its && its.length === 1 && turns8 === 4 && above.p === true && above.h === two8 && shut8 && asked(TOLD, 'thread/revert').length === 0, 'pressed above it: four turns ran, three of them a person\'s; the confirm says 2 turns, the reminder\'s own is not counted beside the answer it follows', { seen8, sw, swOff, its, turns8, above, shut8 });
   ok(turned.there && turned.turns > 0 && above.down >= 50 && !!above.more && above.more.length === 1 && above.more[0] === newest8 && newest8.includes(THREE), 'the reader turned the wheel and is not at the end: the confirm names the newest message that goes, in one line', { turned, above, newest8 });
   ok(!!above.h && turned.pin === false && Math.abs(stays8 - turned.stood) < 1, 'behind the confirm the list stands where they left it', { turned, stays8, said: above.h });
   const below = await hintNow(THREE), went = await ends8(true), third = await until(async () => { const d = await drawn(); return d.includes(`~${THREE}~`) ? d : null; }, 10000), first8 = asked(TOLD, 'thread/revert');
-  ok(below.p === true && below.h === one8 && went && !!third && third.filter((x) => /VibeSpace bookkeeping/.test(x)).every((x) => !x.startsWith('~')) && third.includes(TWO) && first8.length === 1, 'pressed below it: 1 turn, and the reminder\'s answer stands with the message above', { below, went, third: third || await drawn(), first8 });
+  ok(below.p === true && below.h === one8 && went && !!third && third.filter((x) => /VibeSpace bookkeeping/.test(x)).every((x) => !x.startsWith('~')) && third.includes(DID) && first8.length === 1, 'pressed below it: 1 turn, and the reminder\'s answer stands with the message above', { below, went, third: third || await drawn(), first8 });
   await ev(`(() => { const b = ${BOX}; b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
-  const upper = await hintNow(TWO), went2 = await ends8(true), whole = await until(async () => { const d = await drawn(); return d.includes(`~${TWO}~`) ? d : null; }, 10000), second8 = asked(TOLD, 'thread/revert');
+  const upper = await hintNow(DID), went2 = await ends8(true), whole = await until(async () => { const d = await drawn(); return d.includes(`~${DID}~`) ? d : null; }, 10000), second8 = asked(TOLD, 'thread/revert');
   ok(upper.p === true && upper.h === one8 && went2 && !!whole && whole.slice(0, 2).join('|') === `${ONE}|A: ${ONE}` && whole.slice(2).every((x) => /^[~[]/.test(x)) && whole.some((x) => x.startsWith('~') && /VibeSpace bookkeeping/.test(x)) && second8.length === 2 && second8[1].beforeTurnId !== second8[0].beforeTurnId, 'then above it: 1 turn, and the reminder\'s answer goes with the message it followed', { upper, went2, whole: whole || await drawn(), second8 });
   await shot('reminder-taken-back-en-1280.png');
   // for the phone below: an answer with one long word, and markup behind it, stands at this conversation's end
