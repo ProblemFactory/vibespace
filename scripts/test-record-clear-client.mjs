@@ -327,11 +327,13 @@ const saveLayout = async (P) => {
 };
 // row B-5418: A TITLE IS MEASURED where its window covers another (is there room for «Covers 2 windows» beside it), and measured again only while it does. What was measured is kept on the element
 // that draws the title, and there alone a word can stand that nothing draws: both ways are walked, the window that goes on covering and the one that was laid under the others meanwhile
-const JOBT = `[...app.wm.windows.values()].find((w) => w._openSpec && w._openSpec.action === 'openJobInteract')`, COVERS = `${JOBT}.element.querySelector('.win-overlap-btn')`;
-const jobMeasured = async (P, { under = false, label = '' } = {}) => {
+// (the window of THIS round's job, by the job's id: a page that was loaded anew has the window of the round before as well, and that one comes first)
+const jobWin = (r) => `[...app.wm.windows.values()].find((w) => w._openSpec && w._openSpec.action === 'openJobInteract' && w._openSpec.jobId === ${J(JOB[r])})`;
+const jobMeasured = async (P, r, { under = false, label = '' } = {}) => {
+  const JOBT = jobWin(r), COVERS = `${JOBT}.element.querySelector('.win-overlap-btn')`;
   // (this window is born 420 wide, and a bar under 440 says nothing of what it covers and is not measured, save in the one frame before its width is known: a slow machine met that frame, twice. A person who makes it wider has it measured every time)
   await P.evalJs(`app.wm.resizeWindowTo(${JOBT}.id, { w: 620, h: 420 }); app.wm.focusWindow(${JOBT}.id); true`);
-  const measured = await P.waitFor(`!${COVERS}.hidden && ${COVERS}.offsetWidth > 0 && !!${JOBT}.titleSpan._fitT && ${JOBT}.titleSpan._fitT.full > 0`, 6000);
+  const measured = await P.waitFor(`${JOBT}.title.includes(${J(PARTS[r][1])}) && !${COVERS}.hidden && ${COVERS}.offsetWidth > 0 && !!${JOBT}.titleSpan._fitT && ${JOBT}.titleSpan._fitT.full > 0`, 6000);
   if (under) await P.evalJs(`(() => { const j = ${JOBT}; for (const w of [...app.wm.windows.values()]) if (w !== j) app.wm.focusWindow(w.id); return true; })()`);
   const as = under ? await P.waitFor(`${COVERS}.hidden`, 6000) : true;
   check(`${label}(the title that names the job was measured while its window covered another${under ? ', and the window covers none as the clear comes' : ', as it goes on doing'})`, gateOf(measured) && gateOf(as), [measured, as, await P.evalJs(`(() => { const w = ${JOBT}, b = ${COVERS}; return { bar: w.titleBar.offsetWidth, cls: w.titleBar.className, hidden: b.hidden, sign: b.offsetWidth, n: b._n, fit: w.titleSpan._fitT ? w.titleSpan._fitT.full : null }; })()`)]);
@@ -526,7 +528,7 @@ try {
   await page(P2, { lang: 'zh' });
   check('client 2 (zh) replays the windows (task log, detail, jobs, job input, channels, group, properties, For you)', verdictOf(await P2.waitFor(`['openTaskLog', 'openTaskDetail', 'openJobs', 'openJobInteract', 'openChannels', 'openChannel', 'openSessionProps', 'openInbox'].every((a) => [...app.wm.windows.values()].some((w) => w._openSpec && w._openSpec.action === a))`, 20000)),
     await P2.evalJs(`[...app.wm.windows.values()].map((w) => w._openSpec && w._openSpec.action)`));
-  await front(P2, t2.id); await jobMeasured(P2);   // row B-5418: …its job window over others, where it stays as the clear comes (client 1's is laid under them all)
+  await front(P2, t2.id); await jobMeasured(P2, 'A');   // row B-5418: …its job window over others, where it stays as the clear comes (client 1's is laid under them all)
   // client 2 arms the OTHER guard: its Task Group detail window's title field focused (one focus per page — client 1's is on the select)
   check('client 2: the Task Group detail window\'s title field is focused, non-empty (its render\'s typing guard armed)', verdictOf(await P2.waitFor(`(() => { const w = [...app.wm.windows.values()].find((x) => x._openSpec && x._openSpec.action === 'openTaskDetail'); const i = w && w.element.querySelector('.task-detail-title'); if (i) i.focus(); return !!i && document.activeElement === i && !!i.value; })()`, 8000)));
   await front(P1, target.id);
@@ -550,8 +552,8 @@ try {
   await sleep(400);
   check('verify r7: a press on another window closed the For-you popup — and a closed popup holds no rows (a clear while it is closed has nothing there to miss)', verdictOf(await P1.evalJs(`(() => { const p = document.getElementById('user-todos-popup'); return !!p && p.classList.contains('hidden') && !p.querySelector('.ut-item'); })()`)), pp);
 
-  await jobMeasured(P1, { under: true });
-  check('(client 2\'s job window covers another as the clear comes)', gateOf(await P2.evalJs(`!${COVERS}.hidden`)));
+  await jobMeasured(P1, 'A', { under: true });
+  check('(client 2\'s job window covers another as the clear comes)', gateOf(await P2.evalJs(`!${jobWin('A')}.element.querySelector('.win-overlap-btn').hidden`)));
 
   console.log('② the owner clears the five records (one request per kind, the status history entry last)');
   check('setup: an earlier status broadcast reached both pages (the owner set another session\'s status)', (await statusBroadcastFirst()).success === true);
@@ -639,7 +641,7 @@ try {
   await sleep(1500);
   const beforeB = await census(P1, 'B');
   check('CONTROL: BEFORE, the patched bundle draws the word on every surface too', verdictOf(EXPECT_B.every((s) => surfaces(beforeB).includes(s))), { missing: EXPECT_B.filter((s) => !surfaces(beforeB).includes(s)) });
-  await jobMeasured(P1, { under: true, label: 'CONTROL: ' });
+  await jobMeasured(P1, 'B', { under: true, label: 'CONTROL: ' });
   await statusBroadcastFirst();
   await sleep(1200);
   const rb = await clearAll('B', 'CONTROL: ');
@@ -657,8 +659,8 @@ try {
   check('CONTROL: …and the HEAP judge sees it too — the product reaches the word (the window\'s title), so excluding Chrome\'s layout cache hides nothing the page holds', verdictOf(heapB.holds), { browserOnly: heapB.browserOnly });
   // the job window's listener is cut in this bundle: its own job's word makes it draw the cleared title, and what was measured of the old one stands
   await P1.evalJs(`${relayBroadcastJs(`{ type: 'jobs-updated', id: ${J(JOB.B)} }`, "app.ws.globalHandlers")}; true`);
-  const named = await P1.waitFor(`!${JOBT}.title.includes(${J(PARTS.B[1])})`, 8000);
-  check('CONTROL (row B-5418): a title that names the job no more, and what was measured of it still does: the look at the measures sees it', gateOf(named) && await keptMeasure(P1, 'B') >= 1, [named, await keptMeasure(P1, 'B')]);
+  const named = await P1.waitFor(`!${jobWin('B')}.title.includes(${J(PARTS.B[1])})`, 8000);
+  check('CONTROL (row B-5418): a title that names the job no more, and what was measured of it still does: the look at the measures sees it', gateOf(named) && await keptMeasure(P1, 'B') >= 1, [named, await keptMeasure(P1, 'B'), await P1.evalJs(`[...app.wm.windows.values()].filter((w) => w._openSpec && w._openSpec.action === 'openJobInteract').map((w) => ({ job: w._openSpec.jobId, covers: !w.element.querySelector('.win-overlap-btn').hidden, fit: w.titleSpan._fitT || null }))`)]);
   console.log('⑦ 2.369.204 — client 2 (zh): the Task log scrolled past the live 500 into the archive; a clear of an archived entry');
   await front(P2, t2.id);
   const LOGW = `[...app.wm.windows.values()].find((w) => w._taskLogId === ${J(W_ARC)})`;
