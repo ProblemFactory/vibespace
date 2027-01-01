@@ -5384,7 +5384,7 @@ class TaskGroupManager {
         // (the U2 read, 7) brings no lineage: an existing group keeps its own, a new one has none
         ...(bearer ? (this._state.tasks[raw.id] && Array.isArray(this._state.tasks[raw.id].parents) ? { parents: [...this._state.tasks[raw.id].parents] } : {})
           : Array.isArray(raw.parents) && raw.parents.length ? { parents: raw.parents.filter((p) => typeof p === 'string' && /^T-[\w-]{1,60}$/.test(p)).slice(0, 64) } : {}),
-        ...(!bearer && TR.isTeam(raw) ? { led: TR.fromOutside(raw.led) } : stood ? { led: stood } : {}),   // a backup of a release that knew no team leaves the one that stands
+        ...(!bearer && TR.isTeam(raw) ? { led: TR.fromOutside(raw.led, stood) } : stood ? { led: stood } : {}),   // a backup of a release that knew no team leaves the one that stands
         createdAt: Number(raw.createdAt) || now,
         updatedAt: Number(raw.updatedAt) || now,
       };

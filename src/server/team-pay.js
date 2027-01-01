@@ -71,8 +71,8 @@ function create({ tasks, sessions = () => new Map(), keyOf = () => null, ledger 
   }
 
   // ── the sums ──
-  /** SINCE WHEN NOBODY CAN COUNT what a team spends: the ledger is not read any more, or not at all. For ten minutes nothing new begins and a turn that runs goes on; then it is as used up, and the person hears of it */
-  const dark = new Map(), darkLong = (T) => dark.has(T) && now() - dark.get(T) >= DARK_MS; function light(T, ok, since = null) { if (ok) dark.delete(T); else if (!dark.has(T)) dark.set(T, since === null ? now() : since); }   // (`since`: when it was last read to its end, by its own word)
+  /** SINCE WHEN NOBODY CAN COUNT what a team spends: the ledger is not read any more, or not at all. For ten minutes nothing new begins and a turn that runs goes on; then it is as used up, and the person hears of it. Ten minutes between the first count that failed and the last one, and not since the ledger was read well: a machine that slept an hour was not without a count for an hour */
+  const dark = new Map(), darkLong = (T) => { const d = dark.get(T); return !!d && d.last - d.since >= DARK_MS; }; function light(T, ok) { if (ok) dark.delete(T); else dark.set(T, { since: now(), ...dark.get(T), last: now() }); }
   /** whom a request of this team is of → a key | null: it is none of it */
   function whoseIn(tk, T) { const raw = tk.get(T), P = PEOPLE.peopleOf({ members: tk.ledOf(T).members, here: raw.sessions || [], left: raw.left, createdAt: raw.createdAt }), at = TEAMS.compile(teamsNow({ tasks: tk })), row = TEAMS.rowOf(T); return (sid, ts) => { const x = at.at(String(sid), Number(ts) || 0); return x && x.row === row ? P.keyOf(x.key) : null; }; }
   async function count(T, every = null) {
@@ -80,7 +80,7 @@ function create({ tasks, sessions = () => new Map(), keyOf = () => null, ledger 
     // (whoever left had a right of its own until then: the store has no clock, so its end is written down here)
     if (pays.some((r) => r.off === true)) { tk.writeLed(T, ACT, (led) => PAY.stamped(led, now())); pays = mine(tk, T).pays || []; }
     // (HOW OLD THE LEDGER IS, IT SAYS ITSELF: read long ago, or not once in this life of the hub, it is walked first; where that does not end well nobody can say what was spent, and the sum counts as not made)
-    const old1 = () => { const at1 = typeof L.bookedUpTo === 'function' ? L.bookedUpTo() : now(); return at1 === null || now() - at1 > STALE_MS; }; if (every !== null || old1()) { L.scan(false, every === null ? PAY.CLOSE_MS : every); await L.scanSettled(WALK_MS); if (closed) return; } const stale = old1(); light(T, !stale, typeof L.bookedUpTo === 'function' ? L.bookedUpTo() : null);
+    const old1 = () => { const at1 = typeof L.bookedUpTo === 'function' ? L.bookedUpTo() : now(); return at1 === null || now() - at1 > STALE_MS; }; if (every !== null || old1()) { L.scan(false, every === null ? PAY.CLOSE_MS : every); await L.scanSettled(WALK_MS); if (closed) return; } const stale = old1(); light(T, !stale);
     const sign = JSON.stringify(pays.map((r) => [r.to, r.from, r.off || 0])), had = sums.get(T), goes = had && had.by && had.sign === sign && now() - had.whole < WHOLE_MS ? had : null, until = now(), cut = until - LATE_MS, since = goes ? goes.base.upTo : Math.min(...pays.map((r) => r.from)), at = whoseIn(tk, T), paidOn = new Set(pays.flatMap((r) => r.accts || [])), onRow = new Map(); let old, fresh, last;
     // (what came long ago is added once; a machine that was away hands over what is some minutes old, and every half hour all of it is added anew)
     await L.eachRow(since, until, { begin: () => { old = new Map(goes ? goes.base.by : []); fresh = new Map(); last = new Map(goes ? goes.last : []); }, row: (r) => {
@@ -137,7 +137,7 @@ function create({ tasks, sessions = () => new Map(), keyOf = () => null, ledger 
   function shown(T) {
     const tk = store(), team = tk && tk.ledOf(T); if (!team) return []; if ((team.pays || []).length && (!counted(T) || now() - counted(T).at > SHOWN_MS)) soon(T, 0, PAY.CLOSE_MS);   // (whoever looks at it has it anew: where nobody spends under a limit no clock runs)
     const rows = team.pays || [], last = rows.filter((r, i) => PAY.stands(r) || !rows.slice(i + 1).some((x) => x.to === r.to)), s = counted(T);
-    const one = (r) => ({ to: r.to, most: r.most, till: r.till, from: r.from, at: r.at, ...(r.why ? { why: r.why } : {}), by: 'you', ...(r.except ? { except: r.except } : {}), is: ((x) => (x === 'unknown' && darkLong(T) ? 'uncounted' : x))(PAY.standsAt(r, s ? s.by.get(PAY.idOf(r)) || 0 : null, now())), paid: s ? Math.round((s.by.get(PAY.idOf(r)) || 0) * 100) / 100 : null, cut: r.cut || [], ...(r.off ? { ended: r.off === true ? r.at : r.off } : {}) }), old = PAY.oldOf(team.limits);
+    const one = (r) => ({ to: r.to, most: r.most, till: r.till, from: r.from, at: r.at, ...(r.why ? { why: r.why } : {}), by: 'you', ...((l) => (l.length ? { except: l } : {}))(PAY.outs(r)), is: ((x) => (x === 'unknown' && darkLong(T) ? 'uncounted' : x))(PAY.standsAt(r, s ? s.by.get(PAY.idOf(r)) || 0 : null, now())), paid: s ? Math.round((s.by.get(PAY.idOf(r)) || 0) * 100) / 100 : null, cut: r.cut || [], ...(r.off ? { ended: r.off === true ? r.at : r.off } : {}) }), old = PAY.oldOf(team.limits);
     return [...last.map(one), ...(old.length && !rows.some((r) => PAY.stands(r) && r.to === PAY.TEAM) ? [{ to: PAY.TEAM, most: PAY.NONE, till: PAY.NEVER, by: 'you', is: 'open', paid: null, cut: [], old: true, agents: old }] : [])];
   }
   /** by which right whoever opens one there puts it on such an account → null, none | how it stands (src/team-pay.js opens) */

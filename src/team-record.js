@@ -381,8 +381,8 @@ function kept(raw, sessions) {
   if (notsFull(next)) { const here = next.notFor.filter((r) => isObj(r) && keyOk(r.key) && onList(sessions, r.key)); if (here.length < next.notFor.length) next = { ...next, notFor: here }; }   // (what was said of those who left, once the list is full)
   const here = Array.isArray(sessions) ? sessions : []; return ASKS.kept(PAY.kept(VALUES.kept(LAB.kept(next, here, sameConversation), here, sameConversation), here, sameConversation), (k) => onList(sessions, k));
 }
-/** A RECORD OF ANOTHER INSTANCE (a backup a person brings in): the names and the limits come along. The folders do not, nor what stood in them: a path may be another thing here, so it is asked for */
-const fromOutside = (raw) => { const { folders: _, seen: ___, making: __, follows: ____, ...r } = read(raw, [over(raw).lead].filter(keyOk)); return { ...r, members: r.members.map(({ held: _____, ...m }) => m) }; };   // (nor is anybody on hold here for what another instance had left)
+/** A RECORD OF ANOTHER INSTANCE (a backup a person brings in): the names and the limits come along. The folders do not, nor what stood in them: a path may be another thing here, so it is asked for. NOR DOES REAL MONEY (`pays`, and «also the accounts billed by use» of an older record): nobody pressed for it here; the team that stands here (`stood`) keeps what the person gave it, whom that holds, and what was spent of it */
+const fromOutside = (raw, stood = null) => { const { folders: _, seen: ___, making: __, follows: ____, pays: ______, ...r } = PAY.noOld(read(raw, [over(raw).lead].filter(keyOk))), pays = Array.isArray(over(stood).pays) ? stood.pays : []; return { ...r, ...(pays.length ? { pays } : {}), members: r.members.map(({ held: _____, ...m }) => m) }; };   // (nor is anybody on hold here for what another instance had left)
 
 /**
  * THE TEAMS OF 2.369.462, WHOSE HALF HAD NO PAGE (src/server/migrations.js 2026-12-team-record): a hidden second group M (`team: { of, key }`) held the one who leads, and a key in the
