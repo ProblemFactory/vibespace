@@ -87,6 +87,7 @@ const pendingWords = (h) => `VibeSpace cannot read its pending pairing codes rig
 const holdLog = (s) => console.warn(`[webhook] ${s}`);
 // r3223 (2): a reply refused while the list is held is NOT sent again by anything — said plainly, the person's or agent's act to repeat
 const NOT_SENT_WHILE_HELD = 'not sent: VibeSpace cannot read its webhook callers right now — send it again once the list reads (it reads the list again by itself every few minutes)';
+const NOT_SENT_QUEUE = 'not sent: VibeSpace cannot read the replies that still wait for this caller right now, and does not write over them — send it again in a while';
 
 // B-574d «webhook» (lane lg-store-writes, 主开发 r14464): BOTH FILES RIDE THE STORE WRITER — a change is made in MEMORY at once (every road
 // reads it from that turn: a revoked caller is refused at once) and handed to the writer, whose thread writes the 0600 temp, syncs it
@@ -407,10 +408,14 @@ function queueRead(S, slug, id, t, { landed = false } = {}) {
   for (const l of lines) { try { const x = JSON.parse(l); if (x && Number.isInteger(x.seq) && t - Number(x.at) <= POLL_TTL_MS) out.push(x); } catch { } }
   return out;
 }
+/** THE NUMBER OF A REPLY ONLY GOES UP (主开发 r20100): a caller asks for what is above the number it has, so one that began anew is a reply it never gets. It is the clock (in ms), or one above the last number that stands in the queue, whichever is higher. Of whatever age that
+ *  line is: the newest stays in the file until the next one is written. So neither a silence longer than the queue keeps, nor a line that is torn, nor a queue that is gone takes it back (but a clock set back at the same time). `COUNTED`: below it lie the numbers of a release that counted them from 1 */
+const COUNTED = 1e9, linesOf = (text) => text.split('\n').filter(Boolean), rowsIn = (lines) => lines.map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((x) => x && Number.isInteger(x.seq));
+/** → { seq, landed }, or { unread: why }: the queue stands and could not be read now. Nothing is written over it then, for it may hold replies that the caller has not fetched yet */
 function queueAppend(S, slug, id, item, t) {
-  const all = queueRead(S, slug, id, t);
-  let raw = 0; try { raw = queueText(S, queueFile(S.dir, slug, id)).split('\n').filter(Boolean).length; } catch { }
-  const seq = (all.length ? all[all.length - 1].seq : 0) + 1;
+  let lines = []; try { lines = linesOf(queueText(S, queueFile(S.dir, slug, id))); } catch (e) { if (!e || e.code !== 'ENOENT') return { unread: (e && e.code) || 'an error' }; }
+  const stand = rowsIn(lines), raw = lines.length, all = stand.filter((x) => t - Number(x.at) <= POLL_TTL_MS);
+  const seq = Math.max(stand.reduce((n, x) => Math.max(n, x.seq), 0) + 1, Math.floor(t));
   all.push({ seq, at: t, ...item });
   const keep = all.slice(-POLL_MAX);
   const dropped = (raw - (all.length - 1)) + (all.length - keep.length);
@@ -436,8 +441,12 @@ function cursorSeq(key, cur) {
 /** The poll answer: `{replies, cursor, dropped}` — the caller's own replies after its cursor, nothing about anyone else. */
 function pollAnswer(S, slug, c, cur, t) {
   const key = S.keyOf(c);
-  const since = cursorSeq(key, cur);
+  let since = cursorSeq(key, cur);
   if (since === null) return null;
+  if (since && since < COUNTED) {   // a number that was counted: where it lies above every counted one in the queue, they had begun anew behind it, and this caller has seen none of them
+    let old = []; try { old = rowsIn(linesOf(fs.readFileSync(queueFile(S.dir, slug, c.id), 'utf-8'))).filter((x) => x.seq < COUNTED); } catch { }
+    if (old.length && old.every((x) => x.seq < since)) since = 0;
+  }
   const items = queueRead(S, slug, c.id, t, { landed: true }).filter((x) => x.seq > since).slice(0, 50);   // LANDED lines only (B-574d)
   const last = items.length ? items[items.length - 1].seq : since;
   return { ok: true, replies: items.map((x) => ({ replyId: x.replyId, inReplyTo: x.inReplyTo || null, at: x.at, from: { name: x.replyName }, text: x.text })), cursor: cursorOf(key, last), dropped: Number(c.pollDropped) || 0 };
@@ -463,7 +472,9 @@ function create(record = {}, deps = {}) {
     const t = clock();
     if (c.delivery.mode === 'poll') {
       // B-574d: answered once the queue LANDED — the wait bounded by the send's own budget when it has one (an agent's waiting command)
-      const onDisk = await queueAppend(st, convId, c.id, { replyId, inReplyTo, replyName: p.replyName, text }, t).landed(Number(budgetMs) > 0 ? { timeoutMs: Math.max(1, Math.floor(Number(budgetMs))) } : undefined);
+      const queued = queueAppend(st, convId, c.id, { replyId, inReplyTo, replyName: p.replyName, text }, t);
+      if (queued.unread) { log.warn(`[webhook] a reply was not queued: the replies that wait for its caller could not be read (${queued.unread})`); return { ok: false, code: 'transport', retryable: true, detail: { why: 'queue-not-read', reason: NOT_SENT_QUEUE } }; }
+      const onDisk = await queued.landed(Number(budgetMs) > 0 ? { timeoutMs: Math.max(1, Math.floor(Number(budgetMs))) } : undefined);
       // r5041 (主开发, MUST 1): a reply NOT ON DISK in the send's budget is answered as the release answered its throw — not ok, the
       // transport class, not retried, LOST: the person's card reads «unknown» (never «sent» over a line a restart would lose); the
       // writer keeps the line and writes it when the storage comes back

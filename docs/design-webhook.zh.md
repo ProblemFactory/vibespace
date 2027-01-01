@@ -111,7 +111,7 @@ caps = {
 
 - policy：path 默认 `direct`（§11⑤），可改 review——现有 setPolicy 门；守卫（链接 / 附件 / 非工作时间）照旧；`honestyLine: 'never'`：诚实行永不附加。
 - 送达 `reply-url`：共享 `src/egress-fence.js`（解析一次、连判过的地址、不跟随 3xx、默认 https、`webhook.allowPrivateReplyUrl` 放开私网）；body `{ path, inReplyTo, replyId, at, from: { name: fromName }, text }`，`replyId = <callerId>:<hmacHex(该 caller 的 key, "reply:" + proposalId)[:16]>`（verify r1 #0 / int248 r2：与 receiptId 同法、每 caller 不透明——实例的出站计数与毫秒钟不出门；`vendorMessageId` 即它，`X-In-Reply-To` 照常对上；peer 线的 Idempotency-Key 也是它），签名用该 caller 当前代的 token；2xx ⇒ `sent`，拒连 / 4xx ⇒ `failed`，已发出后的超时 / 重置 ⇒ `unknown`（`detail.lost`）；`reconcile()` ⇒ `{unknown: true}`（没有 caller 侧查询）——人工重发是唯一重试，回执这么说；响应体 ≤ 64 KiB、`withoutSent` 去签名、皮带 2 KiB 后才进回执。`send()` 发送时重读 caller：撤销 ⇒ `not-found`；轮换 ⇒ 新 token。
-- 送达 `poll`：每 caller 有界队列 `data/channels/webhook/replies/<slug>/<callerId>.ndjson`（200 条 / 7 天，丢弃计数在 path 行与下次 poll 的 `dropped`）；proposal 直接 `sent`，回执「已排队等 <caller> 拉取」；`GET /api/channels/webhook/<slug>/replies?since=<游标>&wait=25`（它自己的 token；每 caller 的游标，不透明）；长轮询每次醒来复核 `generation`，撤销 / 轮换 ⇒ 401 结束。
+- 送达 `poll`：每 caller 有界队列 `data/channels/webhook/replies/<slug>/<callerId>.ndjson`（200 条 / 7 天，丢弃计数在 path 行与下次 poll 的 `dropped`；每条的号只往上走：取时钟的毫秒和队列里最后一个号加一，哪个大用哪个；队列读不出来就不发，也不覆盖）；proposal 直接 `sent`，回执「已排队等 <caller> 拉取」；`GET /api/channels/webhook/<slug>/replies?since=<游标>&wait=25`（它自己的 token；每 caller 的游标，不透明）；长轮询每次醒来复核 `generation`，撤销 / 轮换 ⇒ 401 结束。
 - 送达 `none`：`--caller` 它 ⇒ 按名拒绝。
 - `send()` 返回 `vendorMessageId: replyId`，于是 `reply-to-sent` / "replied" 照常。
 

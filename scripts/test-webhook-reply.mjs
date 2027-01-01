@@ -124,12 +124,42 @@ try {
   const saysSent = MW.load('src/channels/webhook.js', anchored(WSRC, "      if (!onDisk) return { ok: false, code: 'transport', retryable: false, detail: { lost: true, why: 'not-on-disk', message: 'the reply is queued but not on disk yet — it is written when the storage comes back; it is lost if VibeSpace restarts first' } };\n", '', 'a copy that says sent'), 'says-sent');
   const r3 = await queueScene(saysSent, 'red-says-sent');
   ok(!notSent(r3) && r3.sent.ok === true, 'RED B-574d (r5041) a copy that says SENT: a reply not on disk is answered ok — the card would read «sent» over a line a restart loses', r3.sent);
-  const early = MW.load('src/channels/webhook.js', anchored(WSRC, 'const onDisk = await queueAppend(', 'const onDisk = !!queueAppend(', 'a send answered before its landing'), 'early');
+  const early = MW.load('src/channels/webhook.js', anchored(WSRC, 'const onDisk = await queued.landed(', 'const onDisk = !!queued.landed(', 'a send answered before its landing'), 'early');
   const r4 = await queueScene(early, 'red-early');
   ok(r4.before.answered === true, 'RED B-574d a copy that answers the send BEFORE its line landed: answered while the line is still owed', r4.before);
   const relApp = MW.load('src/channels/webhook.js', anchored(WSRC, "  W.dirty(f, { name: 'webhook-replies.write', mode: FILE_MODE, makeDir: true, dirMode: DIR_MODE, produce: () => text, onWritten: (ok) => { if (ok) { try { S.bus.emit('reply', { slug, id }); } catch { /* a listener's */ } } } });", "  { fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 }); const tmp = `${f}.tmp-${process.pid}`; fs.writeFileSync(tmp, text, { mode: 0o600 }); fs.renameSync(tmp, f); S.bus.emit('reply', { slug, id }); }", 'the release append'), 'release-append');
   const r2 = await queueScene(relApp, 'red-append');
   ok(gateOf(/write/.test(r2.loop)) && gateOf(/rename/.test(r2.loop)) && r2.calls.length === 0, 'RED B-574d the release\'s append: the queue written and renamed ON the hub\'s loop, nothing handed to the writer', { loop: r2.loop, calls: r2.calls.length });
+
+  // 主开发 r20100: THE NUMBER OF A REPLY ONLY GOES UP, for a caller asks for what is above the one it has. Each scene: three replies, fetched; then what might take the number back; then one more, which the caller must get
+  const DAY = 86400e3;
+  const numbers = async (Mod, name) => {
+    const nd = scratch('webhook-number-' + name); let at = Date.now(); const ns = Mod.callersStore(nd, { secrets }); await ns.putPath('ci', { title: 'CI' });
+    const na = Mod.create({ id: 'webhook' }, { ownDir: nd, secrets, findRecord: () => null, now: () => at, log: { warn() { }, log() { } } }), path = require('node:path'); let n = 0;
+    const caller = async () => { const id = (await ns.register('ci', { name: 'poller' + (++n), auth: 'hmac', delivery: { mode: 'poll' } })).caller.id, file = path.join(nd, 'replies', 'ci', `${id}.ndjson`);
+      const send = (text) => { at += 1000; return na.send('ci', { text, idemKey: `n-${++n}`, envelope: { to: id } }); }, poll = (cur = '') => { const a = Mod.pollAnswer(ns, 'ci', ns.caller('ci', id), cur, at); return { texts: a.replies.map((x) => x.text).join(), cur: a.cursor }; };
+      return { id, file, send, poll }; };
+    const three = async () => { const c = await caller(); for (const x of ['one', 'two', 'three']) await c.send(x); c.had = c.poll(); return c; }, out = {};
+    { const c = await three(); at += 8 * DAY; await c.send('behind a week'); out.week = [c.had.texts, c.poll(c.had.cur).texts]; await c.send('and one'); out.weekAll = c.poll(c.had.cur).texts; at -= 8 * DAY; }
+    { const c = await three(), text = fs.readFileSync(c.file, 'utf8'); fs.writeFileSync(c.file, text.slice(0, -40)); await c.send('behind a torn line'); out.torn = c.poll(c.had.cur).texts; }
+    { const c = await three(); fs.rmSync(c.file); await c.send('the queue was gone'); out.gone = c.poll(c.had.cur).texts; }
+    { // the disk does not answer: three wait there, and nobody has fetched them
+      const c = await caller(); for (const x of ['one', 'two', 'three']) await c.send(x); const was = fs.readFileSync(c.file, 'utf8'), real = fs.readFileSync; let r;
+      fs.readFileSync = function (f, ...x) { if (String(f) === c.file) throw Object.assign(new Error('EIO'), { code: 'EIO' }); return real.call(this, f, ...x); }; try { r = await c.send('not now'); } finally { fs.readFileSync = real; }
+      out.unread = [r.ok, r.retryable, (r.detail || {}).why, /^not sent: .* does not write over them/.test((r.detail || {}).reason || ''), fs.readFileSync(c.file, 'utf8') === was]; const again = await c.send('now'); out.then = [again.ok, c.poll().texts]; }
+    { // a queue that a release of before had numbered anew from 1: the caller has 3, and was handed neither of these
+      const c = await three(), key = ns.keyOf(ns.caller('ci', c.id)), line = (seq, text) => JSON.stringify({ seq, at, replyId: `${c.id}:${seq}`, inReplyTo: null, replyName: 'V', text }); fs.writeFileSync(c.file, [line(1, 'a'), line(2, 'b')].join('\n') + '\n'); const had = Mod.cursorOf(key, 3), seen = c.poll(had); out.before = [seen.texts, c.poll(seen.cur).texts];
+      await c.send('c'); out.beforeThen = [c.poll(had).texts, c.poll(seen.cur).texts]; fs.writeFileSync(c.file, [line(2, 'x'), line(3, 'y')].join('\n') + '\n'); out.sound = c.poll(had).texts; }
+    return out;
+  };
+  const num = await numbers(WH, 'real');
+  ok(J([num.week, num.weekAll, num.torn, num.gone]) === J([['one,two,three', 'behind a week'], 'behind a week,and one', 'behind a torn line', 'the queue was gone']), 'a caller that has fetched three gets the next reply: behind eight days of silence, behind a last line that is torn, and where the queue is gone', num);
+  ok(J([num.unread, num.then]) === J([[false, true, 'queue-not-read', true, true], [true, 'one,two,three,now']]), 'the replies that wait for a caller cannot be read: nothing is sent, it says why, and they stand as they were; once they read again the next one goes behind them', num);
+  ok(J([num.before, num.beforeThen, num.sound]) === J([['a,b', ''], ['a,b,c', 'c'], '']), 'a queue whose numbers had begun anew before this: the caller is handed what it was never given, once; one whose numbers go on is handed nothing twice', num);
+  const counted = await numbers(MW.load('src/channels/webhook.js', anchored(anchored(WSRC, '    if (old.length && old.every((x) => x.seq < since)) since = 0;\n', '', 'what began anew is not seen'), '  const seq = Math.max(stand.reduce((n, x) => Math.max(n, x.seq), 0) + 1, Math.floor(t));\n', '  const seq = (all.length ? all[all.length - 1].seq : 0) + 1;\n', 'the number out of what is left'), 'number-counted'), 'red-counted');
+  ok(counted.week[1] === '' && counted.torn === '' && counted.gone === '', 'RED (the number is counted from what is left of the queue): the caller asks above the number it has and is handed nothing, and the sender hears «sent»', counted);
+  const over = await numbers(MW.load('src/channels/webhook.js', anchored(WSRC, " catch (e) { if (!e || e.code !== 'ENOENT') return { unread: (e && e.code) || 'an error' }; }", ' catch { }', 'an unread queue is an empty one'), 'number-over'), 'red-over');
+  ok(over.unread[0] === true && over.unread[4] === false && over.then[1] === 'not now,now', 'RED (a queue that could not be read is taken for an empty one): three replies that nobody had fetched are written over', over);
 } catch (e) { fail++; console.error('  ✗ threw:', e.stack || e.message); }
 finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { } }
 console.log(`\n${fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`}`);
