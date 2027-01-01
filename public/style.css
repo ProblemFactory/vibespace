@@ -5044,16 +5044,23 @@ button.pool-now { cursor: pointer; } button.pool-now:hover { color: var(--text);
   .acct-key-row:not(.is-open) > .acct-flags:has(.acct-flag:not([data-f="reset"]) ~ .acct-flag:not([data-f="reset"])) { --signs: var(--signs-low, 0px) !important; --icon: 14px; } .acct-key-row:not(.is-open) > .acct-flags:has(.acct-flag:not([data-f="reset"]) ~ .acct-flag:not([data-f="reset"])) .has-small > svg { display: block; } .acct-key-row:not(.is-open) > .acct-flags:has(.acct-flag:not([data-f="reset"]) ~ .acct-flag:not([data-f="reset"])) .has-small > b { display: none; } }
 @container prog (max-width: 199.98px) { .acct-key-row:not(.is-open) .acct-more > :not(.acct-note-door), .acct-key-row:not(.is-open) .acct-flag ~ .acct-flag ~ .acct-flag { display: none; }
   .acct-key-row.is-plain:not(.is-open):has(> :is(.acct-asks, .acct-answered)) > .acct-flags { margin-right: 0; } }
+/* (narrower than the side panel opens with, a line that has to be signed in soon and is paying extra has no room for both and its name: the first stands, the other is said at the head of its «…») */
+@container prog (max-width: 199.98px) {
+  .acct-key-row:not(.is-open) .acct-flag[data-f="signin"].has-small ~ .acct-flag[data-f="coin"] { display: none; } .acct-key-row:not(.is-open) > .acct-flags:has([data-f="signin"].has-small ~ [data-f="coin"]) { --signs-low: 20px !important; } }
 /* (at the narrowest the count has no room beside an icon that says what a program wants, in a head that asks for figures, and no hole is left where it stood) */
 @container prog (max-width: 177.98px) { .prog-head { column-gap: 3px; } .prog-head:has(.agents-refresh-all):has(.prog-many > em):not(:has(.prog-many > em.is-new)) .prog-can { display: none; }
   /* (nor have the words of a sign-in that ends: its door stands for them, as it does beside «Sign in») */
   .acct-key-row:not(.is-open) .acct-flag.has-small > svg { display: block; } .acct-key-row:not(.is-open) .acct-flag.has-small > b { display: none; } .acct-key-row:not(.is-open) > .acct-flags { --signs: var(--signs-low, 0px) !important; --icon: 14px; } .acct-key-row:not(.is-open) .acct-flag[data-f="coin"] > b { font-size: 10px; letter-spacing: -.3px; } .acct-key-row:not(.is-open) > .acct-flags.acct-flags:has([data-f="coin"]) { min-width: 53px; }
-  .prog-acts .prog-install:not(.is-word) > span { display: none; } }
+  .prog-acts .prog-install.prog-install > span, .agents-refresh-all.agents-refresh-all > .acct-icon-say { display: none; } .agents-refresh-all.agents-refresh-all:has(> .acct-icon-say) > svg { max-width: 14px; }
+  /* (the presses of a head are icons there, «Sign in» its door, and a long name gives way to them: they had gone over the card's edge) */
+  .prog-acts .prog-install.prog-install.prog-install { justify-content: center; width: 20px; padding: 0; } .prog-acts .prog-install.is-word > svg { display: block; }
+  .prog-head:has(.acct-add, .prog-install) > .prog-id > b { max-width: calc(100cqi - 66px); overflow: hidden; text-overflow: ellipsis; letter-spacing: -.2px; } .prog-head:has(.acct-add):has(.prog-install) > .prog-id > b { max-width: calc(100cqi - 86px); } }
 /* THE PANEL AT ITS NARROWEST (under some 217 px): the same things. «Ask for the figures» stands in the second line of its head, in the place of today's sum; of an open line each ring stands over its figure, still three abreast */
 @container prog (max-width: 157.98px) {
   .prog-many { gap: 2px; } .prog-many:has(> em ~ em) > svg { display: none; } .prog-head .acct-icon.prog-ver { gap: 1px; padding: 0 1px; margin-left: -1px; }
   .prog-acts .acct-add > .acct-icon-say { display: none; }
   .prog-acts :is(.acct-icon, .prog-install):not(.is-word) { width: 18px; }
+  .prog-head:has(.acct-add, .prog-install) > .prog-id > b { max-width: calc(100cqi - 62px); } .prog-head:has(.acct-add):has(.prog-install) > .prog-id > b { max-width: calc(100cqi - 82px); }
   .is-open .acct-donut-col { grid-template-columns: auto; justify-items: center; justify-content: center; row-gap: 1px; } .is-open .acct-donut-fig { justify-items: center; }
 }
 /* a finger's targets: the star, the «…», what tells and what acts */
