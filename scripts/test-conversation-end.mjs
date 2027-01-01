@@ -164,6 +164,16 @@ console.log('\n— ④ a person ends a conversation: the page is told when its s
   ok(oy.mid.sock && !oy.mid.record, '④ RED (one lane, but in the order of the ANSWERS): the record gone while the socket\'s file stands', oy);
 }
 
+console.log('\n— ④b the hub ends one that spends on by use behind its stop (src/server/team-pay.js): the same teardown, and the words of the conversation stand');
+{
+  const h = hub('by-use'), d = doorOf(h), c = conv(h, { pooled: true, cfg: true }), back = quietly(h), dir = path.join(process.env.HOME, '.claude', 'projects', '-made-up'), words = path.join(dir, 'c-by-use.jsonl'), text = `${JSON.stringify({ type: 'user', message: { content: 'the harbour' } })}\n${JSON.stringify({ type: 'assistant', message: { content: 'half of it is done' } })}\n`;
+  fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(words, text); const wiring = fs.readFileSync(new URL('../src/server/mounts-plugins-wiring.js', import.meta.url), 'utf8');
+  let r; try { r = await d.ops.endConversation({ sessionId: c.id, webuiId: c.id }, { kind: 'team', team: 'T-1', title: 'Harbour', sessionKey: null, name: 'VibeSpace' }); await until(() => !there(c.record) && !there(c.sockFile), 5000); } finally { back(); }
+  ok(r.ok === true && !activeSessions.has(c.id) && !there(c.record) && !there(c.sockFile), '④b it is ended: its run, its socket\'s file and its live record are gone', r);
+  ok(fs.readFileSync(words, 'utf8') === text, '④b …and what was said in it stands, to the byte: a Resume begins from there (test-conversation-resume ①b)');
+  ok(/end: \(id, T\) => require\('\.\/conversation-ops\.js'\)\.endConversation\(\{ sessionId: id, webuiId: id \}, \{ kind: 'team', team: T, title: [^\n]*?, sessionKey: null, name: 'VibeSpace' \}\)/.test(wiring), '④b this is the end that the money\'s keeper is wired to');
+}
+
 console.log('\n— ⑦ an end that waits carries the mark: its own terminal\'s exit starts no second teardown, a second press joins it');
 {
   const own = (tag, ws) => withStand(tag, async (S) => {

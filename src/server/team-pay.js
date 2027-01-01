@@ -55,6 +55,15 @@ function create({ tasks, sessions = () => new Map(), keyOf = () => null, ledger 
     if (acct ? !byUse(acct) : !session || !paysByUse(session)) return null; const t = teamOf(names(session, cid)); if (!t) return null; const h = heldOf(t.T, t.team, t.key, session, acct); if (!h) { asked.delete(t.key); return null; } if (acct) asked.set(t.key, acct); if (['unknown', 'uncounted'].includes(h.is)) soon(t.T, 0); told(t.T, h, t.key);
     return { place: `${PLACE}${t.key}`, is: h.is, most: h.row.most, all: h.row.to === PAY.TEAM, gone: !!h.row.off };
   }
+  /** THE GATE COULD NOT ASK (an error on the way): what is billed by use, or nobody can say whether it is, waits as what is not counted yet → as `heldNow`, or null: it is not, or no right of a team is about it. It is asked again by and by (`look`), and goes as soon as that can be answered */
+  const unsure = new Set(); let again1 = null;
+  function notAsked(session, cid, acct = null) {
+    let pays = null, t; try { pays = acct ? byUse(acct) === true : session ? paysByUse(session) === true : null; } catch { } if (pays === false) return null; try { t = teamOf(names(session, cid)); } catch { t = undefined; } if (t === null) return null;
+    let key = t ? t.key : null; if (!key) try { key = session && keyOf(session); } catch { } key = key || `claude:${cid || ''}`; unsure.add(key); askAgain(); return { place: `${PLACE}${key}`, is: 'unknown', most: null, all: false, gone: false };
+  }
+  function askAgain() { if (again1 || closed || !unsure.size) return; again1 = setTimeout(() => { again1 = null; look(); askAgain(); }, pace ? pace(null) : PAY.AGAIN_MS); again1.unref?.(); }
+  /** → may it go now: what is asked of everybody else, and for one of no team that has such a right, yes */
+  const sureNow = (k) => { try { return !teamOf([k]) || free(k); } catch { return false; } }, freeNow = (k) => { try { return free(k); } catch { unsure.add(k); askAgain(); return false; } };
   /** THE PERSON HEARS OF IT as something is refused, also where nobody works and no clock runs: once for each state of a right */
   const toldOf = new Map(); function told(T, h, key) { const k = `${T} ${PAY.idOf(h.row)}${h.is === 'unpriced' ? ` ${key}` : ''}`, is1 = `${h.is} ${h.row.at}`; if (!['used', 'over', 'uncounted', 'unpriced'].includes(h.is) || toldOf.get(k) === is1) return; toldOf.set(k, is1); setImmediate(() => { if (!closed && store()) onState(T); }); }
   function waits(places) { for (const p of [].concat(places || [])) { const k = keyOfPlace(p); if (k !== null && !closed) waiting.add(k); } look(); }
@@ -64,9 +73,10 @@ function create({ tasks, sessions = () => new Map(), keyOf = () => null, ledger 
   /** (one that is of the team no more is passed over and not dropped: nobody let it go on, so it is told nothing of the kind and what waits there is not begun for that; back in the team it waits for the same lift. What was left for its next turn says «until the user gives more», which is not so out there, and is taken away once) */
   const outOf = new Set();
   /** WHOEVER IS HELD NO MORE GOES ON: what waited at the gate, and one whose turn was stopped is told that it may */
-  function look() {
-    const tk = store(); if (closed || !tk) return; const go = [], of = new Set(); for (const k of waiting) { const in1 = tk.teamsWith(k); if (in1.length && free(k)) { waiting.delete(k); if (asked.delete(k)) for (const T of in1) of.add(T); go.push(`${PLACE}${k}`); } } for (const T of of) onState(T);
-    for (const T of tk.teams()) { const team = mine(tk, T), here = tk.get(T).sessions || [], all = [...new Set((team.pays || []).flatMap((r) => r.cut || []))], on = all.filter((k) => here.some((x) => is(x, k)) && free(k)); for (const k of all) if (here.some((x) => is(x, k))) outOf.delete(k); else if (!outOf.has(k)) { outOf.add(k); if (roads) roads.waits(k, null); } if (on.length) goesOn(tk, T, on); }
+  function look() { guarded('who waits for it could not be looked at', look1); }
+  function look1() {
+    const tk = store(); if (closed || !tk) return; const go = [], of = new Set(); for (const k of unsure) if (sureNow(k)) { unsure.delete(k); if (!tk.teamsWith(k).length && waiting.delete(k)) go.push(`${PLACE}${k}`); } for (const k of waiting) { const in1 = tk.teamsWith(k); if (in1.length && freeNow(k)) { waiting.delete(k); if (asked.delete(k)) for (const T of in1) of.add(T); go.push(`${PLACE}${k}`); } } for (const T of of) onState(T);
+    for (const T of tk.teams()) { const team = mine(tk, T), here = tk.get(T).sessions || [], all = [...new Set((team.pays || []).flatMap((r) => r.cut || []))], on = all.filter((k) => here.some((x) => is(x, k)) && freeNow(k)); for (const k of all) if (here.some((x) => is(x, k))) outOf.delete(k); else if (!outOf.has(k)) { outOf.add(k); if (roads) roads.waits(k, null); } if (on.length) goesOn(tk, T, on); }
     if (go.length) gateFree(go);
   }
   function goesOn(tk, T, keys) {
@@ -104,13 +114,17 @@ function create({ tasks, sessions = () => new Map(), keyOf = () => null, ledger 
   /** who of a team spends now on a right that can end → its rows */
   function spending(tk, T) { const team = mine(tk, T); return liveIn(tk, T).filter((m) => runs(m.s) && paysByUse(m.s)).map((m) => PAY.coverOf(team, m.key, { agent: agentOf(m.key), is })).filter((r) => r && !r.off && (r.most !== PAY.NONE || r.till !== PAY.NEVER)); }
   /** THE CLOCK, while somebody spends, or was stopped and may spend on by a helper, or waits for a count that fails */
-  function watch(T) {
+  function watch(T) { guarded('who spends by use could not be looked at', () => watch1(T), () => soon(T, pace ? pace(null) : PAY.AGAIN_MS, PAY.CLOSE_MS)); }   // (the clock goes on behind a look that failed)
+  function watch1(T) {
     const tk = store(); if (closed || !tk || !tk.get(T)) return; const on = spending(tk, T), behind = [...cuts].some(([k, c]) => c.T === T && now() - c.at < 4 * HELPERS_MS), blind = dark.has(T) && [...waiting].some((k) => tk.teamsWith(k).includes(T)); if (!on.length && !behind && !blind) return;
     const ms = Math.min(...on.map((r) => (pace ? pace(r) : PAY.again(r, spentOf(T)(r), perMinute(T, r)))), behind && !pace ? PAY.AGAIN_MS : Infinity, blind && !pace ? BLIND_MS : Infinity, ...on.filter((r) => r.till !== PAY.NEVER && r.till > now()).map((r) => r.till - now() + 50)); soon(T, Number.isFinite(ms) ? ms : pace ? pace(null) : PAY.AGAIN_MS, PAY.CLOSE_MS);
   }
 
   // ── the stop ──
-  function enforce(T) {
+  function enforce(T) { guarded('who spends by use could not be looked at', () => enforce1(T)); }
+  /** (one look that fails is said, once a minute at most, and the next one goes on: what is thrown in it would end the hub, or the press that it came with) */
+  const saidAt = new Map(); function guarded(what, run, behind = null) { try { run(); } catch (e) { if (behind) behind(); if (now() - (saidAt.get(what) || 0) < 60e3) return; saidAt.set(what, now()); log(`${what} (${(e && (e.code || e.name)) || 'an error'})`); } }
+  function enforce1(T) {
     const tk = store(); if (closed || !tk || !tk.get(T)) return; const team = mine(tk, T); if (!any(team)) return;
     for (const m of liveIn(tk, T)) { const h = paysByUse(m.s) ? heldOf(T, team, m.key, m.s) : null; if (!h || !STOPS.includes(h.is)) { whose.delete(m.key); continue; } const c = cuts.get(m.key), run = runs(m.s), by = run ? typed(m.s) : false;
       // (a turn that the person typed goes on behind a stop, and costs: that is nobody's spending on by itself, so the time of the stop goes along with it, up to its end)
@@ -137,12 +151,12 @@ function create({ tasks, sessions = () => new Map(), keyOf = () => null, ledger 
     else { const p = PAY.plan(team, here, { to: key, most, till, why, now: now() }, is), again = !p.ok && p.code === 'set_already' ? (team.pays || []).find((r) => PAY.stands(r) && (key === PAY.TEAM ? r.to === key : r.to !== PAY.TEAM && is(r.to, key))) : null, open = again && here.some((k) => blindOf(T, again, k)); if (!p.ok && !open) return p; tk.writeLed(T, 'who may spend by use', (led) => PAY.given(led, p.ok ? p.row : { ...again, at: now() }, is)); }   // (the same amount once more is a word too, where a sum stands open)
     soon(T, 0); enforce(T); look(); watch(T); onState(T); const disk = await tk.persisted(); return { ok: true, pays: shown(T), ...(disk ? {} : { notOnDisk: true }) };
   }
-  /** WHAT IS GIVEN, AS THE PAGE HAS IT → [{ to, most, till, from, at, why, by: 'you', is, paid, cut, old?, ended? }], the last one of each. `paid`: null, not counted yet */
+  /** WHAT IS GIVEN, AS THE PAGE HAS IT → [{ to, most, till, from, at, why, by: 'you', is, paid, cut, old?, ended?, held? }], the last one of each (`held`: who of this team is still kept from it by a right that ended). `paid`: null, not counted yet */
   function shown(T) {
     const tk = store(), team = tk && tk.ledOf(T); if (!team) return []; if ((team.pays || []).length && (!counted(T) || now() - counted(T).at > SHOWN_MS)) soon(T, 0, PAY.CLOSE_MS);   // (whoever looks at it has it anew: where nobody spends under a limit no clock runs)
     const rows = (team.pays || []).filter((r) => !(r.free > 0 && r.from === r.off)), last = rows.filter((r, i) => PAY.stands(r) || !rows.slice(i + 1).some((x) => x.to === r.to)), s = counted(T);
-    const here = tk.get(T).sessions || [], outs = (r) => (r.to === PAY.TEAM ? [...PAY.outs(r), ...here.map((k) => PAY.shutOf(rows, k, is)).filter((x) => x && !PAY.outs(r).some((e) => is(e.key, x.to))).map((x) => ({ key: x.to, at: x.off === true ? now() : x.off, ...(x.shut === 'left' ? { left: true } : {}) }))] : []), cuts1 = rows.flatMap((r) => r.cut || []), open = (r) => (PAY.stands(r) && r.most !== PAY.NONE ? here.filter((k) => { if (![...cuts1, ...waiting, ...asked.keys()].some((x) => is(x, k))) return false; const hit = liveOf(k), h = hit && !paysByUse(hit.s) ? null : heldOf(T, team, k, hit && hit.s); return !!h && h.is === 'unpriced' && PAY.idOf(h.row) === PAY.idOf(r); }) : []);
-    const one = (r) => ({ to: r.to, most: r.most, till: r.till, from: r.from, at: r.at, ...(r.why ? { why: r.why } : {}), by: 'you', ...((l) => (l.length ? { except: l } : {}))(outs(r)), ...((l) => (l.length ? { unpriced: l } : {}))(open(r)), is: ((x) => (x === 'unknown' && darkLong(T) ? 'uncounted' : x))(PAY.standsAt(r, s ? s.by.get(PAY.idOf(r)) || 0 : null, now())), paid: s ? Math.round((s.by.get(PAY.idOf(r)) || 0) * 100) / 100 : null, cut: r.cut || [], ...(r.off ? { ended: r.off === true ? r.at : r.off } : {}) }), old = PAY.oldOf(team.limits);
+    const here = tk.get(T).sessions || [], outs = (r) => (r.to === PAY.TEAM ? [...PAY.outs(r), ...here.map((k) => PAY.shutOf(rows, k, is)).filter((x) => x && !PAY.outs(r).some((e) => is(e.key, x.to))).map((x) => ({ key: x.to, at: x.off === true ? now() : x.off, ...(x.shut === 'left' ? { left: true } : {}) }))] : []), cuts1 = rows.flatMap((r) => r.cut || []), open = (r) => (PAY.stands(r) && r.most !== PAY.NONE ? here.filter((k) => { if (![...cuts1, ...waiting, ...asked.keys()].some((x) => is(x, k))) return false; try { const hit = liveOf(k), h = hit && !paysByUse(hit.s) ? null : heldOf(T, team, k, hit && hit.s); return !!h && h.is === 'unpriced' && PAY.idOf(h.row) === PAY.idOf(r); } catch { return false; } }) : []);
+    const one = (r) => ({ to: r.to, most: r.most, till: r.till, from: r.from, at: r.at, ...(r.why ? { why: r.why } : {}), by: 'you', ...((l) => (l.length ? { except: l } : {}))(outs(r)), ...((l) => (l.length ? { unpriced: l } : {}))(open(r)), is: ((x) => (x === 'unknown' && darkLong(T) ? 'uncounted' : x))(PAY.standsAt(r, s ? s.by.get(PAY.idOf(r)) || 0 : null, now())), paid: s ? Math.round((s.by.get(PAY.idOf(r)) || 0) * 100) / 100 : null, cut: r.cut || [], ...(r.off ? { ended: r.off === true ? r.at : r.off, ...((l) => (l.length ? { held: l } : {}))(here.filter((k) => { const h = PAY.heldBy(team, k, { agent: agentOf(k), is, now: now() }); return !!h && !!h.row.off && h.row.to === r.to; })) } : {}) }), old = PAY.oldOf(team.limits);
     return [...last.map(one), ...(old.length && !rows.some((r) => PAY.stands(r) && r.to === PAY.TEAM) ? [{ to: PAY.TEAM, most: PAY.NONE, till: PAY.NEVER, by: 'you', is: 'open', paid: null, cut: [], old: true, agents: old }] : [])];
   }
   /** by which right whoever opens one there puts it on such an account → null, none | how it stands (src/team-pay.js opens). `by`: who opens it; whom the person lets spend nothing puts nobody else there */
@@ -153,8 +167,8 @@ function create({ tasks, sessions = () => new Map(), keyOf = () => null, ledger 
   /** the person gave a model a price, or changed one: all of it is counted anew, also where nobody works */
   function priced() { const tk = store(); if (!closed && tk) for (const T of tk.teams()) if ((mine(tk, T).pays || []).length) soon(T, 0); }
   function ended(session) { const t = teamOf(names(session, null)); if (t && paysByUse(session) && (t.team.pays || []).length) soon(t.T, pace ? 0 : 1000, PAY.CLOSE_MS); }
-  function shut() { closed = true; for (const c of clocks.values()) clearTimeout(c.t); clocks.clear(); waiting.clear(); sums.clear(); }
-  return { heldNow, waits, moved, priced, ended, look, act, shown, mayOpen, stop: shut, settled: () => line, lineOf: (T) => { const tk = store(), t = tk && tk.get(T); return t && waiting.size ? [...waiting].map((k) => (t.sessions || []).find((x) => is(x, k))).filter(Boolean) : []; } };
+  function shut() { closed = true; if (again1) clearTimeout(again1); again1 = null; for (const c of clocks.values()) clearTimeout(c.t); clocks.clear(); waiting.clear(); sums.clear(); }
+  return { heldNow, notAsked, waits, moved, priced, ended, look, act, shown, mayOpen, stop: shut, settled: () => line, lineOf: (T) => { const tk = store(), t = tk && tk.get(T); return t && waiting.size ? [...waiting].map((k) => (t.sessions || []).find((x) => is(x, k))).filter(Boolean) : []; } };
 }
 /** the roads of its lines, over the delivery ladder: one place in what waits for the next turn there, and the one turn that says it goes on, behind the gate */
 const SLOT = 'team-pay', cidIn = (key) => key.slice(key.indexOf(':') + 1), belted = (text) => require('../peer-text.js').toAgentText(text);

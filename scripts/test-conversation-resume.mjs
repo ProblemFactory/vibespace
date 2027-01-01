@@ -162,6 +162,13 @@ console.log('— ① END, THEN RESUME: live again, nothing sent, nothing billed'
   for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 3, label: '① ' })) ok(!!c.pass, c.name, c.detail);
 }
 
+console.log('— ①b ENDED BY THE HUB, for it spent on by use behind its stop (src/server/team-pay.js): a person\'s Resume brings it back');
+{
+  const W = world({ facts: { 'claude:c-9': CHAT } }), page = () => W.ops.openConversation({ type: 'create', backend: 'claude', mode: 'chat', cwd: '/w/proj', resume: true, resumeId: 'c-9', cols: 120, rows: 30 }, { kind: 'human', actBy: 'human:me' }, { ws: IR.headlessCreator('human:me'), attachedSessions: new Set() }), idOf = () => ([...W.activeSessions].find(([, x]) => x.backendSessionId === 'c-9') || [])[0];
+  await page(); const first = idOf(), end = await W.ops.endConversation({ sessionId: first, webuiId: first }, { kind: 'team', team: 'T-1', title: 'Harbour', sessionKey: null, name: 'VibeSpace' }), gone = !idOf(); W.endedOne('claude:c-9', 'the build worker');
+  await page(); const again = idOf(), made = W.creates[W.creates.length - 1].data; ok(!!first && end.ok === true && gone && !!again && again !== first && made.resume === true && made.resumeId === 'c-9' && !made.initialPrompt && W.inputs() === 0, '①b it was ended, and the person\'s Resume has it live again on the same conversation, with nothing sent into it', { end, again, made });
+}
+
 console.log('— ② REFUSED BY NAME, nothing created');
 {
   const W = world({ facts: { 'claude:t-1': { ...CHAT, mode: 'terminal' }, 'claude:t-2': CHAT, 'shell:sh-1': { ...CHAT }, 'claude:a-1': CHAT } , archived: ['claude:a-1'] });
