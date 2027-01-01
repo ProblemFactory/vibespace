@@ -43,6 +43,7 @@
   ],
   "others": [
    "tasks.json",
+    "task-groups-archive/<group>/team-tasks.ndjson",
    "archive/task-plans-legacy.json",
    "archive/task-group-archived-members.json",
    "archive/task-group-member-names.json",

@@ -36,7 +36,7 @@ const GOES = Object.freeze({
 });
 /** WHAT STAYS, by the sentence of the dialog that says so */
 const STAYS = Object.freeze({
-  others: stays('sent', ['channels-groups.write', 'channels-outbox.write', 'api-proposals.write', 'channel-api-cards.write', 'channel-api-audit.write', 'webhook-replies.write', 'feedback-outbox.write', 'task-groups.write', 'task-groups-archive.write', 'member-holds.write'], 'what it sent to other conversations, to a Task Group, to a channel or outside, with its name: said to somebody'),
+  others: stays('sent', ['channels-groups.write', 'channels-outbox.write', 'api-proposals.write', 'channel-api-cards.write', 'channel-api-audit.write', 'webhook-replies.write', 'feedback-outbox.write', 'task-groups.write', 'task-groups-archive.write', 'member-holds.write', 'team-tasks.write'], 'what it sent to other conversations, to a Task Group, to a channel or outside, with its name: said to somebody; and the tasks of its team, what it was given and what it handed in'),
   pages: stays('sent', [], 'a page it published: it has its own ✕'),
   usage: stays('usage', ['usage-shards.write', 'usage-attribution.write', 'turn-carry-outstanding.write', 'usage-turns.write'], 'how much it used, and who began each of its turns, by the name of that time: the bills must add up'),
   audits: stays('logs', ['window-audit.write', 'exit-audit.write', 'connection-audit.write', 'device-audit.write', 'browser-audit.write', 'browser-conv-audit.write', 'vault-audit.write', 'vault-run.write', 'automation-audit.write', 'decision-journal.write', 'decision-examples.write', 'channels-audit.write'], 'the logs of what was done: who, when, by which name'),
