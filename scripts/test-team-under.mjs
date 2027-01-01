@@ -113,6 +113,11 @@ await scene(async () => {
   await red('it lies there, and who came to lead knows nothing of it', () => without('src/server/team-tasks.js', 'if (had !== undefined) to.set(key,', 'if (false) to.set(key,', 'falls-silent'), falls, want);
 });
 
+await scene(async () => {
+  const tries = async (W) => { let full = true; const left = [], h = await (await hub({ W, roads: { waits: () => true, unread: () => false, wakes: async () => ({ ok: true }), leaves: () => true, lies: (k) => { left.push(NAMES[k]); return !full; } } })).build(); await h.w.act(h.T, 'you', 'new', { text: 'the quay', says: async () => ({ ok: true }) }); h.tg.setTeamLead(h.T, D); h.w.sweep(); await turn(); const n = left.length; full = false; h.w.sweep(); await turn(); h.w.sweep(); await turn(); return [n > 0, left.slice(n)]; }, want = [true, ['Dor']], got = await tries(WORK);
+  ok(same(got, want), 'a line that could not be kept for that one is tried again at the next look, and is left once', got); await red('whoever refused it is taken to know', () => without('src/server/team-tasks.js', 'if (!left) for (const x of l)', 'if (false) for (const x of l)', 'refused-is-told'), tries, want);
+});
+
 say('⑦ their questions');
 const asks = async (Q) => { const h = await (await hub({ Q })).build(), file1 = async (k, words) => { const to = h.q.put(k, {}), it = h.u.add(k, { text: words, by: 'agent', origin: 'agent', lies: to && to.lies }); await h.q.asked(it, to); return it.id; }, one = await file1(B, 'which blue?'); return [h.u.get(one).lies && h.u.get(one).lies.lead, h.sent.at(-1).slice(0, 2), await h.r(C, 'answer', { question: one, text: 'x' }), await h.r(A, 'answer', { question: one, text: 'the dark one' })]; };
 await scene(async () => {

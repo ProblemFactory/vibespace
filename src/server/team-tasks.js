@@ -129,9 +129,9 @@ function create({ dataDir, tasks, sessions = () => [], keyOf = () => null, turnO
   const givesOut = (x, team) => (x.lid && team.leadsOf && team.leadsOf(x.lid)[0]) || team.lead || null, isLoose = (x) => x.state === 'none' && !x.have.length;
   /** …and whom that falls to now hears it with its next turn: another one leads that label or the team, or the label is gone. `b.knows`: who had it last, by task; one that is seen for the first time (a hub that began) was told of it then */
   function tellGivers(T) {
-    const b = books.get(T), team = b && b.state === 'data' ? teamOf(T) : null; if (!team || !roads || !roads.lies) return; const knows = b.knows || (b.knows = new Map()), to = new Map();
-    for (const x of BOOK.open(b.B)) { if (!isLoose(x)) { knows.delete(x.id); continue; } const key = givesOut(x, team), had = knows.get(x.id); if (!key) { if (had === undefined) knows.set(x.id, ''); continue; } if (had === key) continue; knows.set(x.id, key); if (had !== undefined) to.set(key, [...(to.get(key) || []), x]); }
-    for (const [key, l] of to) { const shown = l.slice(0, 12), n = shown.map((x) => x.id).join(','); try { roads.lies(key, `${shown.map(short).join('; ')}${l.length > shown.length ? `; and ${l.length - shown.length} more` : ''}: nobody has ${l.length > 1 ? 'them, and they are' : 'it, and it is'} yours to give out now. vibespace-team why ${n} says what it is; then vibespace-team task give ${n} --to <member>.`); } catch (e) { log(`${T}: what lies with nobody was not left for ${key} (${(e && e.code) || 'an error'})`); } }
+    const b = books.get(T), team = b && b.state === 'data' ? teamOf(T) : null; if (!team || !roads || !roads.lies) return; const knows = b.knows || (b.knows = new Map()), to = new Map(), before = new Map();
+    for (const x of BOOK.open(b.B)) { if (!isLoose(x)) { knows.delete(x.id); continue; } const key = givesOut(x, team), had = knows.get(x.id); if (!key) { if (had === undefined) knows.set(x.id, ''); continue; } if (had === key) continue; knows.set(x.id, key); before.set(x.id, had); if (had !== undefined) to.set(key, [...(to.get(key) || []), x]); }
+    for (const [key, l] of to) { const shown = l.slice(0, 12), n = shown.map((x) => x.id).join(','); let left = false; try { left = roads.lies(key, `${shown.map(short).join('; ')}${l.length > shown.length ? `; and ${l.length - shown.length} more` : ''}: nobody has ${l.length > 1 ? 'them, and they are' : 'it, and it is'} yours to give out now. vibespace-team why ${n} says what it is; then vibespace-team task give ${n} --to <member>.`) !== false; } catch (e) { log(`${T}: what lies with nobody was not left for ${key} (${(e && e.code) || 'an error'})`); } if (!left) for (const x of l) knows.set(x.id, before.get(x.id)); }   // (it could not be kept for that one: the next look tries again)
   }
   /** ONE TURN FOR ALL THAT WAITS, where nobody works any more (the head of this file) → what was done (for the suites) */
   async function look(T, { over = null } = {}) {
@@ -250,7 +250,7 @@ const roadsOver = (deliver) => ({
   /** a word of the person's that waits for the next turn there, whoever begins that */
   leaves: (key, text) => { const r = deliver.stashFor(cidIn(key), { source: 'agent', kind: 'notification', fromName: 'VibeSpace teams', text: belted(`The user says: ${text}`) }); return !r || r.stored !== false; },
   /** …and a word of the hub's own that waits for it too */
-  lies: (key, text) => { deliver.stashFor(cidIn(key), { source: 'agent', kind: 'notification', fromName: 'VibeSpace teams', text: belted(text) }); },
+  lies: (key, text) => { const r = deliver.stashFor(cidIn(key), { source: 'agent', kind: 'notification', fromName: 'VibeSpace teams', text: belted(text) }); return !r || r.stored !== false; },
   waits: (key, text, set) => { const r = deliver.stashSlot(cidIn(key), SLOT, text === null ? null : { source: 'agent', fromName: 'VibeSpace teams', text: belted(text) }, { set, forget: text === null }); return !r || r.filed !== false; },
   unread: (key) => { const cid = cidIn(key); return deliver.stashPeek(cid, { memory: true }).some((e) => e && e.slot === SLOT); },
   wakes: (key, text) => deliver.deliverToConversation(cidIn(key), belted(text), { fromName: 'VibeSpace teams', kind: 'notification', spendReason: 'team-handed' }),
