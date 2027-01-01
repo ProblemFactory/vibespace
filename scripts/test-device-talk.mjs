@@ -57,7 +57,7 @@ async function machine(name, { policy = null, preload = null, bridgePreload = nu
   const words = { ...PORTS, AGENT: agent.pid, CLAUDE: claude.pid };
   const first = openSocket(root); first.catch(() => { });
   const ways = { socket: () => openSocket(root), stdio: async () => { (await first).end(); const [b, ...r] = withOne(bridgePreload, 'red-bridge.cjs'), c = spawn(b, [...r, '--stdio'], { env, stdio: ['pipe', 'pipe', 'ignore'] }); kids.push(c); return ofChild(c); }, websocket: () => dialed };
-  const over = async (names, lines) => { const meet = meeting(names.length); return Object.fromEntries(await Promise.all(names.map(async (way) => [way, await read({ way, stream: await ways[way](), dir, home, token, talk: TALK, lines, meet, words })]))); };
+  const over = async (names, lines) => { const meet = meeting(names.length); return Object.fromEntries(await Promise.all(names.map(async (way, i) => [way, await read({ way, stream: await ways[way](), dir, home, token, talk: TALK, lines, meet, words: { ...words, VERSION: `9.9.${i + 1}` } })]))); };
   return { over };
 }
 
