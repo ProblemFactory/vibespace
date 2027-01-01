@@ -25,6 +25,8 @@ const REMINDS = Object.freeze({
   chat: `<vibespace-reminder>The user will not see this turn's last words unless they begin with the line \`${MARK}\`.</vibespace-reminder>`,
   terminal: '<vibespace-reminder>The user will not see this turn\'s last words: what is for them goes by `vibespace-team report user "…"`.</vibespace-reminder>',
 });
+/** …and of whoever marked words all the same and may not: once, with its next turn */
+const UNHEARD = `<vibespace-reminder>The user did not see what you marked for them with \`${MARK}\`: you may not speak to them unasked. Tell your lead.</vibespace-reminder>`;
 /** the one line of a turn that the person did not begin, for whoever may speak to them unasked */
 const reminder = ({ terminal = false } = {}) => REMINDS[terminal ? 'terminal' : 'chat'];
 
@@ -63,4 +65,4 @@ function told({ id, title, leads, lead = null, line = null, material = null, all
     how]) };
 }
 
-module.exports = { told, reminder, NONE, ANEW };
+module.exports = { told, reminder, UNHEARD, NONE, ANEW };

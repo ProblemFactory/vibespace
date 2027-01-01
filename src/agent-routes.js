@@ -1141,6 +1141,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) { inT
     let dl = '';
     try { if (deliver) dl = dropLineFor(deliver, waitsUnder(s, id, jobsCaller(s, id).conversationId), carry); } catch { dl = ''; }
     const now = placeNow(s, id), place = waitingOnly ? null : teamPlace(s, false, now); if (place) { dl = dl ? `${dl}\n\n${place.text}` : place.text; carry.stage('team-place', () => { s._teamTold = place.mark; }); }   // row B-5418: its place in a team is another one than it was told
+    if (s._markUnheard && !waitingOnly) { const line = require('./team-told.js').UNHEARD; dl = dl ? `${dl}\n\n${line}` : line; carry.stage('mark-unheard', () => { s._markUnheard = false; }); }
     // HOW TO SPEAK TO THE PERSON, in one line with every turn that they did not begin (the owner, 2027-01-01), for whoever may do it unasked. At the head, whose room is held before anything else is weighed: no cap cuts it. Not beside its place, which says it whole, and not with words that go into a turn that runs
     if (now && now.speaks && !place && (waitingOnly || (['hub', 'own'].includes(beganBy(s, req)) && !(hookOriginated(req) && require('./server/prompt-begins.js').intoTurn(s))))) { const line = require('./team-told.js').reminder({ terminal: s.mode === 'terminal' }); dl = dl ? `${dl}\n\n${line}` : line; }
     if (dl) parts.unshift(dl);

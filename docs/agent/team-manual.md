@@ -169,8 +169,9 @@ The build is red since last night: the sign-in test. I am looking, and you hear 
 - Use it for what they asked you to tell them later, for what came of a thing that took its time, and for bad news. First what you are
   doing and later what came of it are two messages, and that is right. A step is none, nor is what goes between members.
 - What you need an answer to goes by `vibespace-ask`: words in a talk are easily passed over, a question is not.
-- Only the last message of a turn counts, and only where the mark is its first line: in a quote or a block of code it is a word like any other.
+- The mark counts only as the first line of a message: in a quote or a block of code it is a word like any other.
 - In the middle of a turn, with a file, in a terminal: `report user`, which shows the same.
+- A background job's script may say `vibespace-team report user "…"` too, and nothing else of this command. It speaks for you, while it runs: `job_ended` says that what it left behind may not, `too_often` that it said twelve things in ten minutes.
 
 For all of you, for a file, or in the middle of a turn there is `report`:
 

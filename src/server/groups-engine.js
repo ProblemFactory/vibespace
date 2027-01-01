@@ -1959,13 +1959,13 @@ function create({
   }
   /** ROW B-5418: A REPORT TO THE PERSON, by an agent of a team (data/bin/vibespace-team report). `to`: "team" = the room of the whole team, "user" = the person alone (its own small group, src/team-room.js), or a group that the team's members made among themselves, by its id or name. It is a line of that group: it wakes
    *  nobody, an @ in it calls nobody, it names its files by their paths (nobody here reads them), and it brings the person in where the person is not */
-  async function report({ from, to, text, files = [], host = null } = {}) {
+  async function report({ from, to, text, files = [], host = null, job = null, card = null } = {}) {   // `job`: the id of a background job that said it for that conversation (its name is read where it is shown, and kept nowhere) · `card`: it stands in that one's own chat too, in the middle of a turn that went on (./marked-midway.js)
     const team = teamOf(from) || null, ref = String(to || '').trim(); if (!team) return { ok: false, code: 'not-in-team', error: 'this conversation is in no team that is at work: nothing was sent' };
     let g = null; if (ref === 'team') { g = Object.values(all()).find((x) => x.team === team && !x.archivedAt && G.memberOf(x, from)) || null; if (!g) return { ok: false, code: 'not-ready', error: 'the room of the whole team is not there yet: nothing was sent, ask again in a moment' }; }
     else if (ref === 'user') { g = ROOM.aloneOf(all(), team, from); if (!g || g.archivedAt) return { ok: false, code: 'not-ready', error: 'where you report to the user alone is not there yet: nothing was sent, ask again in a moment' }; }
     else { const rg = resolveGroup(ref, from); if (!rg.ok) return rg; g = rg.group; if (!G.ofOneTeam(g) && !g.alone) return { ok: false, code: 'not-of-team', error: `"${g.name}" is no group of your team alone, and the user is in it as in any other: vibespace-msg send ${g.id} "..." says it there. Nothing was sent` }; }
     const paths = files.map((f) => belt.maskForSink(String(f), { dataDir, message: true }));
-    return post({ group: g.id, from, text, report: { ...(paths.length ? { filePaths: paths, ...(host ? { host } : {}) } : {}) } });
+    return post({ group: g.id, from, text, report: { ...(job ? { job: String(job) } : {}), ...(card ? { card: String(card) } : {}), ...(paths.length ? { filePaths: paths, ...(host ? { host } : {}) } : {}) } });
   }
   /** row B-5418: one more of its kind between two of a team, in the group's own record and in this very write. A count that fails takes no message with it */
   function countTalk(g, rec, mentions, handed) {

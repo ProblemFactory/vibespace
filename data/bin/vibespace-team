@@ -266,9 +266,9 @@ async function run(argv, { call, out, err, read, there }) {
 if (require.main === module) {
   if (!CC) { console.error(`${TOOL}: refused: this command's call helper (cli-call.js) is missing beside it, so it could not bound its wait; nothing was sent. Ask the user to reinstall the agent tools (Manage agents → the machine → Install)`); process.exit(2); }
   CC.cliStart({ tool: 'vibespace-team', flags: ['--call-timeout'] });
-  const api = process.env.VIBESPACE_API, token = process.env.VIBESPACE_SESSION_TOKEN;
+  const api = process.env.VIBESPACE_API, JOBT = process.env.VIBESPACE_JOB_TOKEN, asJob = !process.env.VIBESPACE_SESSION_TOKEN && !!JOBT && process.argv[2] === 'report', token = process.env.VIBESPACE_SESSION_TOKEN || (asJob ? JOBT : '');   // (a background job speaks for the conversation that started it, to the user alone: the hub has the rule, src/routes/team-agent.js)
   const needsHub = !!process.argv[2] && !['help', '-h', '--help'].includes(process.argv[2]);
-  if (needsHub && (!api || !token)) { console.error(process.env.VIBESPACE_JOB_TOKEN ? `${TOOL}: only a conversation acts in a team, and a background job is none` : `${TOOL}: not running inside a VibeSpace conversation (missing env)`); process.exit(2); }
+  if (needsHub && (!api || !token)) { console.error(JOBT ? `${TOOL}: only a conversation acts in a team. A background job may say something to the user, and nothing else: ${TOOL} report user "…"` : `${TOOL}: not running inside a VibeSpace conversation (missing env)`); process.exit(2); }
   const call = async (method, route, body, opts = {}) => {
     try {
       const res = await CC.call(api + route, { ...opts, method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify(body), onExpiry: 'throw' }), data = await res.json().catch(() => null);

@@ -2,7 +2,9 @@
 /**
  * THE AGENT'S DOOR OF ITS TEAM (row B-5418, 主开发 r18278, lane bl-design): POST /api/agent/team/:verb, the body = what the verb takes. The command is data/bin/vibespace-team, the acts and every judgement of
  * them src/server/team-acts.js; the person's own doors are src/routes/teams.js.
- *   WHO ASKS IS THE TOKEN'S CONVERSATION, never anything the body says; a background job acts for nobody here.
+ *   WHO ASKS IS THE TOKEN'S CONVERSATION, never anything the body says.
+ *   A BACKGROUND JOB ACTS FOR NOBODY HERE, but for one thing (the owner, 2026-12-31: a job that was set for an hour tells the person by then): it may `report` to the user alone, for the conversation that started it and with that one's right, and only while it runs. What a job left behind has its token still, and says
+ *   nothing with it. The record names the job.
  *   WHAT A VERB DOES NOT KNOW IS REFUSED BY ITS NAME, nothing done: a word that is dropped in silence would open a member that is not the one asked for.
  * Every refusal carries its code, and `error` in words; a refusal about a part of what was asked names in `did` what stands.
  */
@@ -26,7 +28,7 @@ const TAKES = Object.freeze({
   take: Object.freeze({ member: 'text', what: 'text', not: 'yes', 'no-sharing': 'yes', over: 'text', pass: 'yes' }),
 });
 const TEXT_MAX = 4096, MESSAGE_MAX = 16 * 1024, FILES_MAX = 10;
-const STATUS = Object.freeze({ unauthorized: 401, session_only: 403, no_verb: 404, bad_args: 400, name_missing: 400, bad_cwd: 400, for_missing: 400, for_too_long: 400, member_missing: 400, nothing_to_set: 400, what_missing: 400, over_missing: 400, no_such_right: 400, why_missing: 400, why_too_long: 400, bad_until: 400, bad_since: 400, no_member: 404, no_room: 404, no_such_thing: 404, nothing_to_take: 404, no_such_row: 404, row_unclear: 409, TASK_GROUPS_UNREAD: 503, account_unread: 503, not_ready: 503, store_blocked: 503, not_found: 404, bad_request: 400, failed: 500 });
+const STATUS = Object.freeze({ unauthorized: 401, session_only: 403, job_ended: 409, too_often: 429, no_verb: 404, bad_args: 400, name_missing: 400, bad_cwd: 400, for_missing: 400, for_too_long: 400, member_missing: 400, nothing_to_set: 400, what_missing: 400, over_missing: 400, no_such_right: 400, why_missing: 400, why_too_long: 400, bad_until: 400, bad_since: 400, no_member: 404, no_room: 404, no_such_thing: 404, nothing_to_take: 404, no_such_row: 404, row_unclear: 409, TASK_GROUPS_UNREAD: 503, account_unread: 503, not_ready: 503, store_blocked: 503, not_found: 404, bad_request: 400, failed: 500 });
 
 /** a body as its verb takes it → { ok, args } | a refusal. One that is null is one that was not said */
 function argsOf(verb, body) {
@@ -46,17 +48,18 @@ function argsOf(verb, body) {
  * @param {object} o
  * @param {object} o.acts        src/server/team-acts.js
  * @param {(token: string) => object|null} o.callerOf   a conversation's token → who it is, read now
+ * @param {(token: string) => object} o.jobOf   a job's token → { ok, caller, job: its id }, for the conversation that started it, while it runs | a refusal
  * @param {() => string[]} o.programs   the agent programs that VibeSpace can open in a chat here: `show` says what the person allows of each
  */
-function registerTeamAgentRoutes(app, { acts, callerOf, programs = () => [] }) {
+function registerTeamAgentRoutes(app, { acts, callerOf, jobOf = () => ({ ok: false, code: 'not_ready', why: 'the jobs are not read yet: nothing was done, ask again in a moment' }), programs = () => [] }) {
   app.post('/api/agent/team/:verb', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const verb = String((req.params && req.params.verb) || ''), token = agentTokenOf(req, { body: false });
     const act = async () => {
-      if (token.startsWith('jbt_')) return { ok: false, code: 'session_only', why: 'only a conversation acts in a team, and a background job is none: nothing was done' };
-      const caller = token.startsWith('vsst_') ? callerOf(token) : null; if (!caller) return { ok: false, code: 'unauthorized', why: 'missing or unknown session token' };
+      const isJob = token.startsWith('jbt_'), body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {}; if (isJob && !(verb === 'report' && String(body.to || '').trim() === 'user')) return { ok: false, code: 'session_only', why: 'only a conversation acts in a team. A background job may say something to the user (vibespace-team report user "…"), and nothing else: nothing was done' };
+      const j = isJob ? jobOf(token) : null; if (j && !j.ok) return j; const caller = j ? { ...j.caller, job: j.job } : token.startsWith('vsst_') ? callerOf(token) : null; if (!caller) return { ok: false, code: 'unauthorized', why: 'missing or unknown session token' };
       if (!Object.hasOwn(TAKES, verb)) return { ok: false, code: 'no_verb', why: `there is no "${verb.slice(0, 40)}": ${Object.keys(TAKES).join(', ')}` };
-      const a = argsOf(verb, req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {}); if (!a.ok) return a;
+      const a = argsOf(verb, body); if (!a.ok) return a;
       return verb === 'show' ? acts.show(a.args, caller, { agents: programs() }) : acts[verb](a.args, caller);
     };
     let r = null; try { r = await act(); } catch (e) { console.warn(`[team] ${verb.slice(0, 40)} of an agent failed (${(e && (e.code || (e.constructor && e.constructor.name))) || 'an error'})`); }

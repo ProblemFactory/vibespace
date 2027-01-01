@@ -67,7 +67,8 @@ function create({ groups, update, append, aloneOf = () => null, speaks = () => n
     const room = aloneOf(cid); if (!room) return null;
     if (session && session._rebuildPromise) try { await session._rebuildPromise; } catch { /* (what the list holds then is what is read) */ }
     const marked = lastMarked(listOf(session), { until: at }), turn = marked || lastTurn(listOf(session), { until: at, late: capsOf((session && session.backend) || 'claude').peerDelivery === 'cli-inbox' });   // (by now the next turn may have begun)
-    if (!isNews(room, turn) || (marked && speaks(cid) === false)) return null;
+    if (marked && speaks(cid) === false) { if (session) session._markUnheard = true; return null; }   // (it is told so with its next turn: src/agent-routes.js)
+    if (!isNews(room, turn)) return null;
     return update((gr) => { const g = gr.groups[room.id]; if (!g || g.archivedAt || !isNews(g, turn)) return wrote([]); g.said = newsOf(g, turn, at, (gr.ownerRead && Number(gr.ownerRead[g.id])) || 0); return wrote([g.id]); });
   }
   /** its program ended: a turn that ran by then gives no answer any more */

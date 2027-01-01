@@ -310,7 +310,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     const w = where(caller); if (!w.ok) return w;
     if (!String(to || '').trim()) return no('bad_args', 'say where: "team" is the room of the whole team, "user" the user alone, or a group of its members by its id or its name (vibespace-msg groups)');
     if (!String(text).trim()) return no('bad_args', 'the report has no words in it: nothing was sent');
-    const hit = liveOf(w.me), r = await theirs(() => say({ from: conversationOf(w.me), to, text, files, host: (hit && hit.s.host) || null }));
+    const hit = liveOf(w.me), r = await theirs(() => say({ from: conversationOf(w.me), to, text, files, host: (hit && hit.s.host) || null, ...(caller.job ? { job: caller.job } : {}) }));
     return r.ok ? { ok: true, group: { id: r.group.id, name: belt(r.group.name, 200), ...(r.group.team ? { team: true } : r.group.alone ? { alone: true } : {}) }, at: r.message.at, ...(r.brought ? { brought: true } : {}), ...(files.length ? { files: files.length } : {}), ...((r.masked || []).length ? { masked: r.masked.length } : {}) } : theirNo(r);
   }
   /** …asked of them: while a file of theirs is not read they throw that by name, and it is a refusal like any other */
@@ -331,7 +331,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     if (!hits.length) return no('no_room', `there is no room "${belt(word, 80)}" that you may read: ${all.leads ? '' : 'whoever leads the team reads every one, a member those it is in. '}vibespace-team history names them`);
     if (hits.length > 1) return no('room_unclear', `"${belt(word, 80)}" means ${hits.length} rooms (${hits.map((r) => `${r.id}: ${r.what === 'user' ? 'with the user alone' : `a ${r.what}`}`).join(', ')}): name one by its id`);
     const p = await theirs(() => doors.pageFor({ by, room: hits[0].id, before: top, limit: n, most: LINES.size })), now = where(caller, w.T); if (!now.ok) return now; if (!p.ok) return theirNo(p);   // (a chat's record is read over a wait: whoever asks may be out of the team by then)
-    const line = (r) => { const raw = r.raw || {}, person = !!r.author && r.author.id === OWNER; return { at: new Date(r.at).toISOString(), ...(person ? { user: true } : { from: belt((r.author && (r.author.name || r.author.id)) || 'unknown', 200) }), ...((raw.kind || 'message') === 'message' ? {} : { kind: raw.kind }), ...(raw.words ? { said: 'last-words' } : raw.report ? { said: 'to-user' } : {}), text: block(r.text || ''),
+    const line = (r) => { const raw = r.raw || {}, person = !!r.author && r.author.id === OWNER; return { at: new Date(r.at).toISOString(), ...(person ? { user: true } : { from: belt((r.author && (r.author.name || r.author.id)) || 'unknown', 200) }), ...((raw.kind || 'message') === 'message' ? {} : { kind: raw.kind }), ...(raw.words ? { said: 'last-words' } : raw.report ? { said: 'to-user', ...(raw.job ? { job: belt(raw.job, 40) } : {}) } : {}), text: block(r.text || ''),
       ...(raw.quote ? { quote: block(String(raw.quote)) } : {}), ...(raw.pictures ? { pictures: raw.pictures } : {}), ...((raw.filePaths || []).length ? { files: raw.filePaths.map((f) => belt(f, 1100)) } : {}), ...(raw.cut ? { cut: true } : {}), ...(raw.stopped ? { stopped: true } : {}) }; };
     return { ok: true, room: said(p.room), lines: p.records.map(line), more: !!p.more, ...(p.more && p.next ? { next: new Date(p.next).toISOString() } : {}), ...(p.unread ? { unread: p.unread } : {}) };
   }

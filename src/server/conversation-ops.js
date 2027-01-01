@@ -2047,6 +2047,7 @@ const spokenIn = (mm) => !!mm && Array.isArray(mm.messages) && mm.messages.some(
 /** the first answer in a chat that began here: from here on it has a file, and its record says so */
 function heard(id, session, op) {
   require('./team-said.js').current()?.heard(id, session, op);   // row B-5418: what is said in a team, for whoever looks at it now
+  require('./marked-midway.js').current()?.heard(id, session, op);   // …and what an agent marked for the person, where its turn goes on behind it
   if (!session._unsaid || op.op !== 'create' || !op.message || !ANSWER.has(op.message.role)) return;
   session._unsaid = false; if (session.sockName && typeof shared.keepStart === 'function') { try { shared.keepStart(session, { unsaid: null }, id); } catch (e) { const cause = errWord(e); console.warn(`[session] ${id}: that something was said in it is not in its record: ${cause}`); } }
 }
