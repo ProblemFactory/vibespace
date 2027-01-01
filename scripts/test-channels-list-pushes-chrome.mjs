@@ -9,7 +9,7 @@
 //   ⑤ an account's card, read past its head and whole, the same two pushes · ⑥ a read that fails asks for nothing by itself; the next push does
 // RED, each a bundle of its own: the page lifts the mark (the release); the mark stands and nobody reads. Run: node scripts/test-channels-list-pushes-chrome.mjs
 import { freePort, scratch, scratchDir, anchored, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
-import { spawn } from 'node:child_process';
+import { launchChrome, waitPageTarget } from './cdp-page-target.mjs';   // THE BROWSER DOOR (test-architecture §47h)
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -63,12 +63,11 @@ const srv = http.createServer(async (req, res) => {
   json({ error: 'not in this harness' }, 404);
 });
 const PORT = await freePort(), CDP = await freePort(), chromeDir = scratch('chan-list-pushes-chrome'); await new Promise((r) => srv.listen(PORT, '127.0.0.1', r));
-const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false, tmp: TMP }) });
-chrome.on('error', () => { });
+const chrome = launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false, tmp: TMP }) });
 const cleanup = () => { try { chrome.kill('SIGKILL'); } catch { } try { srv.close(); } catch { } for (const d of [chromeDir, dir]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } };
 process.on('exit', cleanup); for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(143); });
 const WebSocket = require(path.join(repo, 'node_modules/ws'));
-if (!(await until(() => fetch(`http://127.0.0.1:${CDP}/json`).then((r) => r.ok, () => false), 30000))) throw new Error('the browser did not answer in 30 s');
+if (!(await waitPageTarget(CDP, { child: chrome }))) throw new Error('the browser showed no page');
 
 const SEEN = `(() => { const box = (q) => { const e = document.querySelector(q); return e ? { rows: e.querySelectorAll('.chan-grow, .chan-row').length, end: !!e.querySelector('.chan-list-end'), busy: !!e.querySelector('.chan-list-end.chan-row-skeleton') } : null; }; return { all: box('.chan-groups'), card: box('.chan-sec[data-adapter="mail:a"]') }; })()`;
 /** the panel in a page of its own. `push`: a whole push, applied as it returns; `quiet`: no read out and none asked for half a second */
