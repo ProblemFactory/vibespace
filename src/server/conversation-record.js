@@ -112,9 +112,9 @@ function create({ dataDir, buffersDir, place, isGone = (id, p) => require('./del
   /** THE STANDING CHECK, behind each making that a turn's end asked for (src/record-check.js): `list` = the list that the hub shows of it */
   const odd = new Map(); let checked = 0;
   async function check(w, r) {
-    const mm = typeof w.list === 'function' ? w.list() : null, its = mm && r && !r.no && r.made ? CHECK.closedTurn(mm, { file: !!w.files }) : []; if (!its.length) return;
-    const side = await CHECK.sideOf(its, { all: !w.files }), got = await api.tell(w, r.made, 'tail', { n: side.length + CHECK.MORE, cut: !!w.files }); if (!got) return; checked++;
-    for (const d of CHECK.differ(side, got.rows)) { const k = `${w.program}, ${d.what}: ${d.how}`; odd.set(k, (odd.get(k) || 0) + 1); say(`odd:${k}`, `a card stands otherwise in a conversation's record than in the list that is shown (${k}); it is counted, and the list stands`); }
+    const mm = typeof w.list === 'function' ? w.list() : null, file = w.files ? w.by || true : false, its = mm && r && !r.no && r.made ? CHECK.closedTurn(mm, { file }) : []; if (!its.length) return;
+    const side = await CHECK.sideOf(its, { all: !w.files, file }), got = await api.tell(w, r.made, 'tail', { n: side.length + CHECK.MORE, cut: file }); if (!got) return; checked++;
+    for (const d of CHECK.differ(side, got.rows, { has: (id) => !!mm.toolCallMessageIds && mm.toolCallMessageIds.has(id), two: file === 'rollout' })) { const k = `${w.program}, ${d.what}: ${d.how}`; odd.set(k, (odd.get(k) || 0) + 1); say(`odd:${k}`, `a card stands otherwise in a conversation's record than in the list that is shown (${k}); it is counted, and the list stands`); }
   }
   const api = {
     /** somebody opens it, or wants it as it stands now: `window` = the one that runs it, a value or a question → what the making says */
@@ -211,10 +211,10 @@ const mayHave = (program) => { try { return !!require('../harnesses').get(progra
 /** which reader says what its lines made, by name, for the thread that makes the record has no registry of plugins → '' : none says it · null: one that the thread does not know, and then there is no record, for it would lack those cards */
 function makesOf(program) { const f = require('../harnesses').get(program).artifactsOf, READERS = require('../harnesses/artifacts-of.js'); return typeof f !== 'function' ? '' : Object.keys(READERS).find((k) => READERS[k] === f) || null; }
 const FAR = `${path.sep}remote-jsonl${path.sep}`;   // (a paired machine's transcript, copied here: no file of this machine's, and it goes and comes)
-/** …of a program whose conversation is a LIST of files (`recordFiles`): which ones, asked behind the turn, for the hub may have to look for one; whose they are beside its own, for a branch's record has the words of the one it went on from; no folder is part of whose record it is; and who sent what, of all of them. Nothing of it is held against the list that is shown yet (`list`) */
+/** …of a program whose conversation is a LIST of files (`recordFiles`): which ones, asked behind the turn, for the hub may have to look for one; whose they are beside its own, for a branch's record has the words of the one it went on from; no folder is part of whose record it is; and who sent what, of all of them */
 function ofList(session, conv, store) {
   const sent = require('../sent-provenance.js').sentFor, of = new Set([conv]);
-  return { by: store.recordBy, files: async () => { const r = await store.recordFiles(conv, session.forkedFrom || []); for (const f of r.files || []) of.add(f.threadId); return r; }, folder: '', list: null, inputs: () => ({ sent: [...of].flatMap((id) => Object.values(sent(id)).flat()).sort((a, b) => a.at - b.at) }) };
+  return { by: store.recordBy, files: async () => { const r = await store.recordFiles(conv, session.forkedFrom || []); for (const f of r.files || []) of.add(f.threadId); return r; }, folder: '', inputs: () => ({ sent: [...of].flatMap((id) => Object.values(sent(id)).flat()).sort((a, b) => a.at - b.at) }) };
 }
 /** …of a program with a file of its own: where that may stand, none while its storage does not answer; its folder; and what the hub knows of its rows that the file does not say (src/history-pass.js withInputs) */
 function ofFile(session, conv) {

@@ -3,7 +3,7 @@
 //   in each turn: its begin, its context, the settings (said at each turn anew, so the merge folds them), the person's words, thoughts that say a heading and one that is sealed, calls with their outputs, the counts after each response, and its end
 //   with `orphans`, each turn searches once more with no id and no end of its own, in the same words every time, as Codex 0.120 to 0.130 wrote it
 //   with `scripts`, each turn runs its commands from a script as well, as the code mode of 0.153 on does (the custom tool `exec`, and a line for each thing that it did): one that says nothing more than its command, every 3rd one that prints something of its own, every 4th one whose command goes on behind it and is looked at, every 5th one whose output comes two turns later; a turn that is stopped leaves one behind whose end says so in the next
-//   every 7th turn is stopped · every 5th leaves its last call open, and its output comes two turns later · every 4th searches the web, and repeats a search that has no id · every 6th edits a file
+//   every 7th turn is stopped · every 5th leaves its last call open, and its output comes two turns later · every 4th searches the web, and repeats a search that has no id (`searches` false: none does) · every 6th edits a file
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -13,7 +13,7 @@ const hex = (n, w) => Number(n).toString(16).padStart(w, '0');
 export const idOf = (n, tail = 0) => `01a3${hex(0x1000 + (n >> 12), 4)}-${hex(n & 0xfff, 4)}-7000-8000-${hex(tail, 12)}`;
 
 /** → the records. `id`: the conversation's; `from`: the number of its first turn; `ids` false: an older program's, which gave its messages none and named no turn in them, and (`tasks`) did not write that a turn began or was over; `base`: its file goes on from another's ({ file, ordinal, byte }); `ordinal`: what its first record bears; `at`: when it begins, in seconds */
-export function talk({ id = idOf(1), turns = 6, calls = 3, from = 1, ids = true, tasks = ids, orphans = false, scripts = false, base = null, ordinal = 0, at = from * 1000, meta = {}, first = true } = {}) {
+export function talk({ id = idOf(1), turns = 6, calls = 3, from = 1, ids = true, tasks = ids, orphans = false, scripts = false, searches = true, base = null, ordinal = 0, at = from * 1000, meta = {}, first = true } = {}) {
   const out = []; let ms = T0 + at * 1000, total = from * 1000, ord = ordinal; const open = [];
   const put = (type, payload, more = {}) => { ms += 7; out.push({ timestamp: new Date(ms).toISOString(), ordinal: ord++, type, payload, ...more }); return out[out.length - 1]; };
   if (first) put('session_meta', { session_id: id, id, timestamp: new Date(ms).toISOString(), cwd: '/srv/stand-in', originator: 'stand-in', cli_version: ids ? '0.177.3' : '0.98.0', model_provider: 'stand-in', ...(base ? { history_base: { thread_id: base.file, end_ordinal_exclusive: base.ordinal, ...(base.byte ? { end_byte_offset: base.byte } : {}) } } : {}), ...meta });
@@ -36,7 +36,7 @@ export function talk({ id = idOf(1), turns = 6, calls = 3, from = 1, ids = true,
       const c = call(k, `sed -n ${k}p part-${n}.txt`); if (n % 5 === 0 && k === calls - 1) { open.push({ id: c, of: n, till: n + 2 }); continue; }
       answers(c, `line ${k} of part ${n}, `.repeat(6)); if (k % 2) counts();
     }
-    if (n % 4 === 0) { for (let k = 0; k < 2; k++) put('response_item', { type: 'web_search_call', status: 'completed', action: { type: 'search', query: 'stand in', queries: ['stand in'] } }); put('event_msg', { type: 'web_search_end', call_id: `ws_${n}`, query: 'stand in', action: { type: 'search', query: 'stand in', queries: ['stand in'] } }); }
+    if (searches && n % 4 === 0) { for (let k = 0; k < 2; k++) put('response_item', { type: 'web_search_call', status: 'completed', action: { type: 'search', query: 'stand in', queries: ['stand in'] } }); put('event_msg', { type: 'web_search_end', call_id: `ws_${n}`, query: 'stand in', action: { type: 'search', query: 'stand in', queries: ['stand in'] } }); }
     if (scripts) {
       const script = (k, code) => { const c = `call_${n}_s${k}`; put('response_item', { type: 'custom_tool_call', ...(ids ? { id: `ctc_${n}_s${k}` } : {}), status: 'completed', call_id: c, name: 'exec', input: code, ...bears() }); return c; };
       const printed = (c, texts, head = 'Script completed') => put('response_item', { type: 'custom_tool_call_output', call_id: c, output: [`${head}\nWall time 0.1 seconds\nOutput:\n`, ...texts].map((text) => ({ type: 'input_text', text })), ...bears() });

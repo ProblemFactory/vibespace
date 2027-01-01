@@ -51,6 +51,6 @@ function search(db, { sessionId, q, laid = [] }) {
   for (let from = 0; from < n; from += AT_ONCE) { const w = { messages: between(db, from, Math.min(n, from + AT_ONCE), sessionId, laid), posOf: (i) => from + i, _extractText: MessageWindow.prototype._extractText, constructor: MessageWindow }; for (const _ of MessageWindow.matchRows(w, q, matches)) { /* as above */ } }
   return { matches, total: n };
 }
-/** the newest rows as the standing check lays them beside the hub's list (src/record-check.js) → { rows: [{ kind, turn, parts }] } */
-function tail(db, { n = 100, cut = false }) { const { partsOf, kindOf, hubs } = require('./record-check.js'); return { rows: db.prepare('SELECT turn, body FROM card ORDER BY ord DESC LIMIT ?').all(Math.min(PAGE_MOST, n)).reverse().map((r) => ({ turn: Number(r.turn), body: JSON.parse(r.body) })).filter((r) => !cut || !hubs(r.body, true)).map(({ turn, body }) => ({ kind: kindOf(body), turn, ...(cut ? { opens: body.role === 'user' } : {}), parts: partsOf(body, { file: cut }) })) }; }
+/** the newest rows as the standing check lays them beside the hub's list (src/record-check.js; `cut`: a program with a file of its own, true or how it is told) → { rows: [{ kind, turn, parts }] } */
+function tail(db, { n = 100, cut = false }) { const rows = db.prepare('SELECT turn, body FROM card ORDER BY ord DESC LIMIT ?').all(Math.min(PAGE_MOST, n)).reverse().map((r) => ({ turn: Number(r.turn), body: JSON.parse(r.body) })); return { rows: require('./record-check.js').rowsOf(rows, cut) }; }
 module.exports = { places, newest, page, turns, search, tail };

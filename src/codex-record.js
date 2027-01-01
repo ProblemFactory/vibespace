@@ -33,9 +33,10 @@ function layAll(db, files, { from = null, conv = null, inputs = null, gap = null
   let at = from, held = [], places = new Map(), gone = false, due = 0; const sum = { cards: from ? from.ord : 0, changed: 0, laid: 0, odd: 0, stretches: 0 };
   const lay = (last) => {
     const r = SP.withRows(inputs && Array.isArray(inputs.sent) ? inputs.sent : [], () => MAKER.lay(db, held, { newReader, from: at, src: 1, ownFile: true, endsTurn: (rec) => places.has(rec), placeOf: (rec) => { const p = places.get(rec); return { ...p, sign: FILE.signBefore(fdOf(p.name), p.start) }; }, keep: last ? MAKER.STOPS : 1, done: last ? done : null }));
-    const end = MAKER.stopsOf(db)[0] || null, p = places.get(held[held.length - 1]); if (!last && !(end && end.places.name === p.name && end.places.start === p.start)) { due = 2 * held.length; return; }   // (its reader is in the middle of something there, whatever the program says: what was read is laid once more with what comes behind it, and not at each stretch)
-    if (gone && at) db.prepare('DELETE FROM stop WHERE ord <= ?').run(at.ord);   // (behind them turns are told that stand in front of them: src/codex-record-source.js `void`)
-    sum.cards = r.cards; sum.changed += r.changed; sum.laid += r.laid; sum.odd += r.odd; sum.stretches++; held = []; places = new Map(); gone = false; due = 0; at = end;
+    const end = MAKER.stopsOf(db)[0] || null, is = (p) => !!p && !!end && p.name === end.places.name && p.start === end.places.start; let n = held.length - 1; while (n >= 0 && !is(places.get(held[n]))) n--;   // (n: the newest place of these; the reader may be in the middle of something at a later one, whatever the program says)
+    if (gone && (n >= 0 || last) && at) { const s = MAKER.stopsOf(db).find((x) => x.ord === at.ord); db.prepare('DELETE FROM stop WHERE ord < ?').run(s && (s.places.name !== at.places.name || s.places.start !== at.places.start) ? at.ord : at.ord + 1); }   // (behind them turns are told that stand in front of them: src/codex-record-source.js `void`)
+    sum.cards = r.cards; if (n < 0 && !last) { due = 2 * held.length; return; }   // (what was read is laid once more with what comes behind it, and not at each stretch)
+    sum.changed += r.changed; sum.laid += r.laid; sum.odd += r.odd; sum.stretches++; held = held.slice(n + 1); gone = false; at = end; due = 2 * held.length; if (!held.length) places = new Map();
   };
   const turns = from ? (MAKER.knowsOf(db, from.ord).table._turns || {}).$m || [] : [];
   for (const s of SOURCE.read(files, { from: from && from.places, told: new Set(turns.map(([id]) => id)), most, moves })) {

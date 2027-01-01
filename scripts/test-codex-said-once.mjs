@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { KINDS, T0, TID, TURN, NEXT, at, item, event, context, its, ofTurn, program, wrapper, think, reply } from './lib/codex-two-writers.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
@@ -40,17 +41,8 @@ const both = (from, to, tag) => {
 };
 
 // ── the two writers ──
-const T0 = Date.UTC(2026, 11, 25, 1, 0, 0), TID = '01a07000-0000-7000-8000-0000000000aa', TURN = '01a07000-0000-7000-8000-0000000000b1', NEXT = '01a07000-0000-7000-8000-0000000000b2';
-const at = (s) => new Date(T0 + Math.round(s * 1000)).toISOString();
-const rec = (type) => (s, payload) => ({ timestamp: at(s), type, payload }), item = rec('response_item'), event = rec('event_msg');
-const context = (s, turn = TURN) => ({ timestamp: at(s), type: 'turn_context', payload: { turn_id: turn, model: 'm' } });
-const its = (turn = TURN) => ({ internal_chat_message_metadata_passthrough: { turn_id: turn } }), ofTurn = (turn = TURN) => ({ thread_id: TID, turn_id: turn });
-/** the program's copy: `shape` 'old', 'today', or 'later' (a field more, in the record and in each block) */
-const program = (s, id, text, { phase = 'commentary', shape = 'today', turn = TURN } = {}) => item(s, { type: 'message', ...(id ? { id } : {}), role: 'assistant', ...(shape === 'old' ? {} : { status: 'completed' }), ...(shape === 'later' ? { weight: 3 } : {}),
-  content: [{ type: 'output_text', text, ...(shape === 'old' ? {} : { annotations: [], logprobs: [] }), ...(shape === 'later' ? { origin: 'x' } : {}) }], ...(phase ? { phase } : {}), ...its(turn) });
-/** the wrapper's */
-const wrapper = (s, id, text, { phase = 'commentary', turn = TURN } = {}) => item(s, { type: 'message', role: 'assistant', content: [{ type: 'output_text', text }], phase, item_id: id, ...ofTurn(turn) });
-const SHAPES_OF = ['old', 'today', 'later'], think = { type: 'reasoning', summary: [{ type: 'summary_text', text: 'weighing' }] };
+// (the program, in its own file, and the chat wrapper, in the stream it keeps: scripts/lib/codex-two-writers.mjs)
+const SHAPES_OF = ['old', 'today', 'later'];
 
 const drawn = ({ MM }, recs) => { const mm = new MM('w-once'); mm.convertHistory(recs); return mm.messages.filter((m) => m.noticeKind !== 'unknown-fields'); };
 const textOf = (m) => m.content.map((b) => b.text || b.output || b.name || b.type).join('');
@@ -143,26 +135,6 @@ console.log('— ③ one id, two texts');
 
 console.log('— ④ every kind both write');
 const plain = (extra) => (p) => ({ ...p, ...extra });
-const reply = (from, id, s = 5) => item(s, { type: 'agent_message', id, author: '/root/helper', recipient: '/root', ...from });
-/** kind → what the program's file has of it, what the stream has, the cards it makes */
-const KINDS = {
-  'a message': [[program(5, 'msg_a', 'one')], [wrapper(5.02, 'msg_a', 'one')], 'one'],
-  'a thought': [[item(5, { ...think, id: 'rs_1', encrypted_content: 'gAAAAAB', content: [{ type: 'reasoning_text', text: 'weighing it all' }], ...its() })], [item(5.02, { ...think, content: null, item_id: 'rs_1', ...ofTurn() })], 'weighing'],
-  'a thought in parts': [[item(5, { type: 'reasoning', id: 'rs_2', summary: [{ type: 'summary_text', text: 'first' }, { type: 'summary_text', text: 'then' }], encrypted_content: 'gAAAAAC', ...its() })], [item(5.02, { type: 'reasoning', summary: [{ type: 'summary_text', text: 'firstthen' }], content: null, item_id: 'rs_2', ...ofTurn() })], 'firstthen'],
-  'a stop': [[event(5, { type: 'turn_aborted', turn_id: TURN, reason: 'interrupted', started_at: 1, completed_at: 2, duration_ms: 3 })], [event(5.02, { type: 'turn_aborted', turn_id: TURN, webui_history_mode: 'paginated' })], 'Interrupted'],
-  'a turn a jump stopped': [[event(5, { type: 'turn_aborted', turn_id: TURN, reason: 'interrupted' })], [event(5.02, { type: 'turn_aborted', turn_id: TURN, jump: { level: 'now' }, webui_history_mode: 'paginated' })], ''],
-  'a compaction': [[event(5, { type: 'context_compacted' })], [event(5.02, { type: 'context_compacted', item_id: 'cmp_1', source: 'item' })], 'Context compacted'],
-  'a review begun': [[event(5, { type: 'entered_review_mode', target: { type: 'uncommittedChanges' }, user_facing_hint: 'changes' })], [event(5.02, { type: 'entered_review_mode', item_id: 'rv_1' })], 'Entered review mode'],
-  'a review ended': [[event(5, { type: 'exited_review_mode', review_output: { findings: [] } })], [event(5.02, { type: 'exited_review_mode', item_id: 'rv_2' })], 'Exited review mode'],
-  'a command': [[item(5, { type: 'function_call', id: 'fc_1', name: 'exec_command', namespace: null, status: 'completed', arguments: '{"cmd":"ls"}', call_id: 'call_1', ...its() }), item(6, { type: 'function_call_output', id: 'fo_1', call_id: 'call_1', output: 'a b', ...its() })],
-    [item(5.02, { type: 'function_call', name: 'exec_command', arguments: '{"command":"ls","cwd":"/srv"}', call_id: 'call_1', ...ofTurn() }), item(6.02, { type: 'function_call_output', call_id: 'call_1', output: 'a b', is_error: false, ...ofTurn() })], 'a b'],
-  'a change to files': [[item(5, { type: 'custom_tool_call', id: 'ct_1', status: 'completed', call_id: 'call_2', name: 'apply_patch', input: '*** Begin Patch', ...its() }), item(6, { type: 'custom_tool_call_output', id: 'co_1', call_id: 'call_2', output: 'done', ...its() })],
-    [item(5.02, { type: 'function_call', name: 'apply_patch', arguments: '{"changes":[]}', call_id: 'call_2', ...ofTurn() }), item(6.02, { type: 'function_call_output', call_id: 'call_2', output: '', is_error: false, ...ofTurn() })], 'done'],
-  'a search': [[item(5, { type: 'web_search_call', id: 'ws_1', status: 'completed', action: { type: 'search', query: 'q' }, ...its() })], [item(5.02, { type: 'function_call', name: 'web_search', arguments: '{"query":"q","action":{"type":"search","query":"q"}}', call_id: 'ws_1', ...ofTurn() }), event(5.04, { type: 'web_search_end', call_id: 'ws_1', query: 'q', action: { type: 'search', query: 'q' } })], 'searched: q'],
-  'a message between agents': [[reply({ content: [{ type: 'input_text', text: 'Message Type: FINAL_ANSWER\nTask name: /root\nSender: /root/helper\nPayload:\nfound it' }], ...its() }, 'amsg_1')], [reply({ content: [{ type: 'output_text', text: 'found it' }], phase: 'final_answer', delivery: null, msg_type: 'FINAL_ANSWER', ...ofTurn() }, 'msg_9', 5.02)], 'found it'],
-  'what a helper did': [[event(5, { type: 'item_completed', item: { type: 'SubAgentActivity', id: 'sa_1', kind: 'completed', agent_thread_id: 'th-2', agent_path: '/root/helper' } })], [event(5.02, { type: 'sub_agent_activity', event_id: 'sa_1', kind: 'completed', agent_thread_id: 'th-2', agent_path: '/root/helper' })], 'helper completed'],
-  'a person\'s message': [[item(5.02, { type: 'message', id: 'msg_u', role: 'user', status: 'completed', content: [{ type: 'input_text', text: 'hello', annotations: [] }], ...its() })], [item(5, { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'hello' }], webui_msg_id: 'm-1' })], 'hello'],
-};
 {
   const later = plain({ weight: 3 }), more = (recs) => recs.map((r) => ({ ...r, payload: later(r.payload) }));
   const count = (road, recs) => drawn(road, recs).length;
