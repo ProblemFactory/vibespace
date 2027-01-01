@@ -1699,15 +1699,16 @@ try {
     }
     // …and THE WINDOW'S BOX, what it says and when it goes: with the keyboard, with an input method that is still composing, on a phone by its button, and with no word in it
     const PANE = (id) => `.iw-item[data-id=${S(id)}]`, paneNow = (id) => evalJs(`(() => { const p = document.querySelector(${S(PANE(id))}); if (!p) return null; const q = (x) => p.querySelector(x), h = (e) => (e && e.getClientRects().length ? Math.round(e.getBoundingClientRect().height) : 0), ta = q('.iw-reply-input'), b = q('[data-act="reply"]'), r = b && b.getBoundingClientRect(); return { over: p.classList.contains('iw-item-resolved'), box: h(ta), same: ta === window.__ta23, hand: document.activeElement === ta, value: ta && ta.value, says: h(q('.iw-reply-why')) ? q('.iw-reply-why').textContent : '', send: h(b), sendIn: !!r && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, chips: p.querySelectorAll('.iw-opt').length }; })()`);
-    const askIn = async (text) => { const q = await fileItem(token, { text, urgency: 'urgent' }), id = q.item.id, box = `${PANE(id)} .iw-reply-input`; await waitFor(`!!app._inboxModel.byId(${S(id)})`, 60000); await evalJs(`app.openInbox({ itemId: ${S(id)} }); true`); await waitFor(`!!document.querySelector(${S(box)})`, 6000); return { id, box }; };
+    // (the pane must be on the screen before a hand goes to its box: on a phone the window is drawn first and measured behind it, so it stands on its LIST with the item selected, as it has since it is there, and a tap on the row shows the item)
+    const askIn = async (text, { phone = false } = {}) => { const q = await fileItem(token, { text, urgency: 'urgent' }), id = q.item.id, box = `${PANE(id)} .iw-reply-input`; await waitFor(`!!app._inboxModel.byId(${S(id)})`, 60000); await evalJs(`app.openInbox({ itemId: ${S(id)} }); true`); await waitFor(`!!document.querySelector(${S(box)})`, 6000); if (phone) { await waitFor(`!!document.querySelector('.iw.iw-single .iw-row[data-id=${S(id)}]')`, 8000); await evalJs(`document.querySelector('.iw-row[data-id=${S(id)}]').click(); true`); } return { id, box, drawn: gateOf(await waitFor(`!!document.querySelector(${S(box)})?.getClientRects().length`, 6000)) }; };
     const handIn = (box) => evalJs(`(async () => { const ta = window.__ta23 = document.querySelector(${S(box)}); let stood = 0; for (let n = 0; ta && stood < 3 && n < 120; n++) { if (document.activeElement === ta) stood++; else { stood = 0; ta.focus(); } await new Promise((r) => { requestAnimationFrame(() => r()); setTimeout(r, 100); }); } return stood === 3; })()`);
     const takeBack = async (id) => { const r = await fetch(`http://127.0.0.1:${PORT}/api/agent/user-todo`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ resolve: id }) }); return r.ok && gateOf(await waitFor(`document.querySelector(${S(PANE(id))})?.classList.contains('iw-item-resolved')`, 6000)); };
     const boxGone = (id) => waitFor(`(() => { const p = document.querySelector(${S(PANE(id))}); return !!p && !p.querySelector('.iw-reply-input').getClientRects().length && !p.querySelector('[data-act="reply"]'); })()`, 6000);
     const OVER = 'done · by the agent', ended = async (id) => { const i = await itemOf(id); return i && [i.status, i.resolvedBy].join(' '); };
     const sentAs = async (id, n, words) => { await waitFrames(n + 1, 6000); const f = stdinFrames()[n] || ''; return stdinFrames().length === n + 1 && f.includes(`#${id}`) && f.split('\n\n').pop() === words; };
     {
-      const words = 'The new one, by the keyboard', { id, box } = await askIn('Which price list holds, by the keyboard?');
-      check('(window: the hand is in the box)', gateOf(await handIn(box))); await cdp('Input.insertText', { text: words });
+      const words = 'The new one, by the keyboard', { id, box, drawn } = await askIn('Which price list holds, by the keyboard?');
+      check('(window: the hand is in the box)', drawn && gateOf(await handIn(box))); await cdp('Input.insertText', { text: words });
       check('(window: the question closes)', verdictOf(await takeBack(id))); const k = await paneNow(id);
       check('window: the box stands as high as it did, and above it that the question is over and by whom; its Reply stands below', k.box > 30 && k.same && k.hand && k.value === words && k.says === OVER && k.send > 0 && k.chips === 0, k); await shot('b5418-window-over');
       const n = stdinFrames().length; await evalJs(`window.__ta23.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); true`);
@@ -1715,8 +1716,8 @@ try {
       check('window: …and then the box is gone, its Reply with it, and the question is over as it was, by the one that took it back', gateOf(await boxGone(id)) && (await ended(id)) === 'done agent', [await paneNow(id), await ended(id)]);
     }
     {
-      const { id, box } = await askIn('Which price list holds, by an input method?');
-      check('(window, composing: the hand is in the box)', gateOf(await handIn(box))); await cdp('Input.imeSetComposition', { text: 'xin', selectionStart: 3, selectionEnd: 3 });
+      const { id, box, drawn } = await askIn('Which price list holds, by an input method?');
+      check('(window, composing: the hand is in the box)', drawn && gateOf(await handIn(box))); await cdp('Input.imeSetComposition', { text: 'xin', selectionStart: 3, selectionEnd: 3 });
       check('(window, composing: the question closes)', verdictOf(await takeBack(id))); const k = await paneNow(id); await cdp('Input.insertText', { text: '新' }); const w = await paneNow(id);
       check('window: a word that is still being composed stays in the same box, under the same hand, and is written to its end', k.box > 30 && k.same && k.hand && k.value === 'xin' && k.says === OVER && w.value === '新' && w.hand, [k, w]);
       await evalJs(`window.__ta23.select(); true`); await cdp('Input.insertText', { text: '' }); await evalJs(`if (window.__ta23.value) { window.__ta23.value = ''; window.__ta23.dispatchEvent(new InputEvent('input', { bubbles: true })); } true`); const e = await paneNow(id);
@@ -1724,22 +1725,22 @@ try {
       await evalJs(`window.__ta23.blur(); true`); check('window: …and goes when the hand leaves it', verdictOf(await boxGone(id)), await paneNow(id));
     }
     {
-      const { id } = await askIn('Which price list holds, for nobody?'); await evalJs(`document.activeElement && document.activeElement.blur(); true`);
-      check('window: a box with no word in it and no hand goes with its question, as it always did', gateOf(await takeBack(id)) && gateOf(await boxGone(id)) && (await paneNow(id)).says === '', await paneNow(id));
+      const { id, drawn } = await askIn('Which price list holds, for nobody?'); await evalJs(`document.activeElement && document.activeElement.blur(); true`);
+      check('window: a box with no word in it and no hand goes with its question, as it always did', drawn && gateOf(await takeBack(id)) && gateOf(await boxGone(id)) && (await paneNow(id)).says === '', await paneNow(id));
     }
     {
       const UA0 = (await cdp('Browser.getVersion')).userAgent, words = 'The new one, from the phone';
       await cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
       await cdp('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1', platform: 'iPhone' });
-      await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+      await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: 'none' }, { name: 'pointer', value: 'coarse' }] });
       await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` }); await waitApp(); await sleep(1200);
-      const { id, box } = await askIn('Which price list holds, on the phone?');
-      check('(phone: the page is a phone, and the hand is in the box)', gateOf(await evalJs('app.isMobile')) && gateOf(await handIn(box))); await cdp('Input.insertText', { text: words });
+      const { id, box, drawn } = await askIn('Which price list holds, on the phone?', { phone: true });
+      check('(phone: the page is a phone, its item is shown by a tap on the row, and the hand is in the box)', gateOf(await evalJs('app.isMobile')) && drawn && gateOf(await handIn(box))); await cdp('Input.insertText', { text: words });
       check('(phone: the question closes)', verdictOf(await takeBack(id))); const k = await paneNow(id); await shot('b5418-phone-over');
       check('phone: the words stay in the same box, with the line above it and its Reply in sight', k.box > 30 && k.same && k.hand && k.value === words && k.says === OVER && k.send > 30 && k.sendIn, k);
       const n = stdinFrames().length; check('(phone: its Reply is pressed)', gateOf(await realClick(`${PANE(id)} [data-act="reply"]`)), RC.lastMiss);
       check('phone: it goes out once, and the box goes with it', gateOf(await sentAs(id, n, words)) && gateOf(await boxGone(id)) && (await ended(id)) === 'done agent', await paneNow(id));
-      await cdp('Emulation.setTouchEmulationEnabled', { enabled: false }); await cdp('Emulation.setUserAgentOverride', { userAgent: UA0 }); await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+      await cdp('Emulation.setTouchEmulationEnabled', { enabled: false }); await cdp('Emulation.setEmulatedMedia', { features: [] }); await cdp('Emulation.setUserAgentOverride', { userAgent: UA0 }); await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     }
   }
 
