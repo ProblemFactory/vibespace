@@ -471,7 +471,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   function stillLeft(cid, passed, id) { const set = leftTo.get(cid), w = set && allWaiting(cid); if (set) for (const e of set) if (SA.filedForHold(e) && !e.ho) continue; else if (!passed.includes(e) && (e.ho === id || !heldBefore(e, w))) set.delete(e); }
   /** WHAT WAITED FOR THE END OF A HOLD AND FOUND NO ROOM in the frame that brought the rest (roomOf) follows by itself, behind that turn, in as many as its length asks for: whoever wrote it read that it goes in
    *  then. The agent may read it in the turn it has (vibespace-msg stash), and then nothing follows. Only what was in no frame yet: one that its program hands back is not posted again */
-  const pastFrame = (cid) => { const d = getDeliver(); return d && typeof d.stashEntries === 'function' ? d.stashEntries(cid).filter((e) => SA.filedForHold(e) && !e.ho) : []; };
+  const pastFrame = (cid) => { const d = getDeliver(); return d && typeof d.stashEntries === 'function' ? d.stashEntries(cid).filter((e) => SA.filedForHold(e) && !e.ho && !cameBack.has(e)) : []; };
   /** → does a look come back */
   function comeBack(cid, words) { if (closed || !leave(cid, words || [])) return false; armWake(cid, WAKE_BUSY_STEP, null, true); return true; }
   /** the notices owed a wake that an answer or a hand-over holds now */
@@ -550,7 +550,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   const capDue = new Map(), CAP_DUE_MS = 2 * 60 * 1000, isCap = (q) => !!(q && q.held && SA.isPacketWhy(q.held));   // (a hold of its team's too: one packet at its end)
   const capWaits = (cid) => (capDue.get(cid) || 0) > now() || isCap(wakeQuiet.get(cid)) || [...armedHeld.values()].some((q) => q.cid === cid && isCap(q));
   const capSoon = (cid) => { if (capDue.has(cid)) capDue.set(cid, now() + CAP_DUE_MS); };
-  const capOver = (cid, went) => { const due = capDue.delete(cid); if (went ? leftOf(cid).length || pastFrame(cid).some((e) => !cameBack.has(e)) : !due) return; const d = getDeliver(); if (d && typeof d.capAgain === 'function') d.capAgain(cid); };   // it was not made: what the park held for it is told its lift again. Made, and nothing of its own is left to come (asked of the list itself: what is past the first part is noted a moment later): what the frames had no room for of the park's is told it as well
+  const capOver = (cid, went) => { const due = capDue.delete(cid); if (went ? leftOf(cid).length || pastFrame(cid).length : !due) return; const d = getDeliver(); if (d && typeof d.capAgain === 'function') d.capAgain(cid); };   // it was not made: what the park held for it is told its lift again. Made, and nothing of its own is left to come (asked of the list itself: what is past the first part is noted a moment later): what the frames had no room for of the park's is told it as well
   const offCap = [require('./spend-guard.js').keepsCapWait(capWaits)];
   { const d0 = getDeliver(); if (d0 && typeof d0.onPacket === 'function') offCap.push(d0.onPacket(capWaits)); if (d0 && typeof d0.onLiftOwed === 'function') d0.onLiftOwed(liftOwed); if (d0 && typeof d0.keepsLifts === 'function') d0.keepsLifts(waitsForLift); }
   /** …and what an earlier hub filed for the end of a hold (`owes`, on the entry): the hold may stand for days, so a start of the hub waits for that end anew. Asked behind the start's first minute, when the holds are read and the
