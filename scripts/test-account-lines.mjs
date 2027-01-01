@@ -129,6 +129,8 @@ console.log('⑤ a coming instant');
   const noon = (d) => new Date(2026, 5, 10 + d, 12, 0).getTime(), n = noon(0), wd = (ms) => new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(new Date(ms)), say = (ms) => PT.dayAndTime(ms, { now: n });
   ok(say(n + 2 * H) === PT.stampAt(n + 2 * H, { words: true, now: n }) && !say(n + 2 * H).includes(wd(n)), 'today: the time alone', say(n + 2 * H));
   ok(say(noon(2)).endsWith(PT.clockOf(noon(2))) && say(noon(2)).length > PT.clockOf(noon(2)).length && say(noon(2)) !== say(noon(3)), 'within six days: its weekday and the time', [say(noon(2)), say(noon(3))]);
+  const morrow = (ms, now = n) => PT.dayAndTime(ms, { now, tomorrow: (x) => `tomorrow ${x}` }), at = (d, h, m) => new Date(2026, 5, 10 + d, h, m).getTime();
+  ok(morrow(at(1, 0, 5)) === `tomorrow ${PT.clockOf(at(1, 0, 5))}` && morrow(at(1, 23, 50), at(0, 0, 10)) === `tomorrow ${PT.clockOf(at(1, 23, 50))}` && morrow(at(0, 23, 50)) === PT.clockOf(at(0, 23, 50)) && morrow(at(2, 0, 5), at(0, 23, 50)) === say(at(2, 0, 5)) && say(noon(1)).includes(wd(noon(1))), 'the day after today in the word that the caller has for it, by the calendar: from the first minute to the last; the day behind it has its weekday; who hands no word gets the weekday', [morrow(at(1, 0, 5)), morrow(at(0, 23, 50)), morrow(at(2, 0, 5), at(0, 23, 50))]);
   ok(say(noon(9)) === PT.stampAt(noon(9), { words: true, now: n }) && say(noon(-2)) === PT.stampAt(noon(-2), { words: true, now: n }) && say(null) === '', 'further, or behind us: its date', [say(noon(9)), say(noon(-2))]);
 }
 report();

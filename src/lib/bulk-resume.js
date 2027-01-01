@@ -15,7 +15,7 @@ import { api, fetchJson, createModalShell, showToast, toastWordsInto } from './u
 import { autoResumeAllWords, resumeButtonWords, waitingCount, byTeam, skipGroups, summaryWords, refusedWords, memberWords, pressWords, lineWords } from '../stopped-by.js';
 import { costWords } from '../bulk-resume-cost.js';
 import { UI_ICONS } from './icons.js';
-import { stampAt } from './page-time.js';   // the ONE formatter of a time a person reads
+import { stampAt, dayAndTime } from './page-time.js';   // the ONE formatter of a time a person reads
 import { spendRowLink } from '../spend-authorizer.js';   // PURE: the row a refusal names, as its link (test-setting-links: a sentence naming a ROW carries its link)
 import { autoResumeCapsFor } from './agent-meta.js';
 
@@ -131,13 +131,17 @@ export async function openResumeStoppedDialog(app, { plan = null, onDone = null 
   const n = p.eligible.length;
   const sb = app && app.sidebar, teamOf = (s) => { const row = sb && typeof sb._teamOf === 'function' ? (sb._allSessions || []).find((x) => x.webuiId === s.id) : null; return row ? sb._teamOf(sb._memberKey(row)) : null; };
   // WHO THEY ARE, by name, a team as one line with how many of it (a press shows which); the hour, where it is one for all of them (else each says its own)
-  const at = (s) => (s.until ? stampAt(s.until, { now: Date.now(), words: true }) : ''), when = (s) => (s.why === 'walled' ? (s.waits === true ? t('goes on by itself at {time}', { time: at(s) }) : s.waits === false ? t('usage resets {time}: resume it then', { time: at(s) }) : t('usage resets {time}', { time: at(s) })) : t('until {time}', { time: at(s) })), one = (s) => el('li', null, s.until ? `${s.name || s.id} — ${when(s)}` : (s.name || s.id));
+  // its day too where that is not today: the usage of a week is back days later («明天 06:03», «周日 06:03»: the lead, r19997)
+  const at = (s) => (s.until ? dayAndTime(s.until, { now: Date.now(), tomorrow: (time) => t('{time} tomorrow', { time }) }) : ''), when = (s) => (s.why === 'walled' ? (s.waits === true ? t('goes on by itself at {time}', { time: at(s) }) : s.waits === false ? t('usage resets {time}: resume it then', { time: at(s) }) : t('usage resets {time}', { time: at(s) })) : t('until {time}', { time: at(s) })),
+    why = (s) => (typeof s.waits !== 'boolean' ? '' : s.waits ? t('Auto-continue: on') : s.auto ? t('Auto-continue: on · not waiting for this limit') : t('Auto-continue: off')),   // why one goes on by itself and another does not: at the pointer, in the words of its card
+    one = (s) => { const li = el('li', null, s.until ? `${s.name || s.id} — ${when(s)}` : (s.name || s.id)); if (why(s)) li.title = why(s); return li; };
   const namesOf = (rows) => {
     const names = el('ul', 'resume-stopped-names');
     for (const x of byTeam(rows, teamOf)) {
       if (!x.team) { names.appendChild(one(x.row)); continue; }
       const its = el('li', 'resume-stopped-team'), b = el('button', 'resume-stopped-fold'), ul2 = el('ul', 'resume-stopped-names'); b.type = 'button'; b.innerHTML = UI_ICONS.chevronRight; b.append(`${t('Team: {team}', { team: x.team.title })} · ${t('{n} sessions', { n: x.rows.length })}${at(x.rows[0]) && x.rows.every((s) => when(s) === when(x.rows[0])) ? ` — ${when(x.rows[0])}` : ''}`);
-      const show = (on) => { ul2.hidden = !on; b.setAttribute('aria-expanded', String(on)); b.title = on ? t('Hide its members') : t('Show its members'); };
+      const same = why(x.rows[0]) && x.rows.every((s) => why(s) === why(x.rows[0])) ? ` · ${why(x.rows[0])}` : '';
+      const show = (on) => { ul2.hidden = !on; b.setAttribute('aria-expanded', String(on)); b.title = (on ? t('Hide its members') : t('Show its members')) + same; };
       ul2.append(...x.rows.map(one)); b.onclick = () => show(ul2.hidden); show(false); its.append(b, ul2); names.appendChild(its);
     }
     return names;
