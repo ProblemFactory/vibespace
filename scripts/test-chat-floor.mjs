@@ -463,6 +463,14 @@ try {
     ok(J([over, loadedAnew].map((x) => [x[0], x[1], x[3]])) === J([[1, 0, 'resident-moved'], [1, 0, 'resident-moved']]), 'another list would answer, for its program ended or a second page loaded it otherwise: nothing is laid, and the window is drawn anew at its place', { over, loadedAnew });
     const mute = await viewWithout('names-none', [["    if (inList) query.set('in', inList);\n", '']]), wrong = await lists(mute, { ended: true }), other2 = await lists(mute, { of: 0 });
     ok(wrong[0] === 0 && wrong[1] > 0 && other2[0] === 0 && other2[1] > 0, 'RED (the ask names none): the cards of the other list are laid above its own, without a word', { wrong, other2 });
+    // A FORK FROM ONE MESSAGE: until it has an id of its own, its older pages and its strip come out of the conversation it was forked from, which goes on behind that message (chat-view.js _cutAtFork)
+    const forked = async (Of, { landed = false } = {}) => {
+      const wf = await world(), p = await opened(Of, wf), id = p.v._getSessionIds().backendSessionId, all = wf.mm().total, cut = 120, line = wf.mm().messages[cut - 1].srcLine; Object.assign(p.v, { _forkPoint: { of: landed ? 'another' : id, total: cut, line, ts: Number(wf.mm().messages[cut - 1].ts) }, _total: cut });
+      const page = await p.v._fetchMessagePage(100, 50), below = await p.v._fetchMessagePage(130, 50), map = { turns: wf.mm().turnMap(), total: all }, strip = { fullTurns: [{ line: 3, ts: 1 }, { line, ts: 2 }, { line: line + 1, ts: 3 }], lastTs: Infinity }; p.v._cutAtFork?.(id, map); p.v._cutAtFork?.(id, strip);
+      return [page.messages.length === Math.min(50, all - 100) ? 'the page' : page.messages.length, page.total === all ? 'all' : page.total, below.messages.length > 0 ? 'more' : 0, p.v._total === all ? 'all' : p.v._total, map.turns.every((x) => x.startIdx < cut), strip.fullTurns.length, strip.lastTs === Infinity];
+    };
+    const atFork = await forked(Page), own = await forked(Page, { landed: true }), past = await forked(await viewWithout('as-the-source-goes-on', [['    this._cutAtFork(backendSessionId, data, offset, totalAsked);\n', '']]));
+    ok(J(atFork) === '[20,120,0,120,true,2,false]', 'a fork from one message: a page ends at that message, and so do the window\'s count and its strip', atFork); ok(J(own) === '["the page","all","more","all",false,3,true]', '…and once it has an id of its own nothing is cut', own); ok(past[0] === 'the page' && past[3] === 'all', 'RED (as the conversation it was forked from goes on): the window leads down into messages that the fork does not have', past);
     // an ask that names another window's conversation is told nothing of the floor, and one that says no word neither: refused by name, never an empty page
     const w = await world(140), p = await opened(Page, w, { sid: 'f1000000-0000-4000-9000-00000000dead' }); p.v._historyFloor = null; p.v._windowStart = 94; await up(p);
     ok(p.seen.said.length === 1 && /earlier messages/.test(p.seen.said[0]) && shown(p).length === 48 && hub.asks.at(-1).said === 'history-floor' && hub.asks.at(-1).status === 409, 'an ask the hub refuses by the bare word: said with a Retry, never «No earlier messages»', [p.seen.said, shown(p).length, hub.asks.at(-1)]);
@@ -633,10 +641,12 @@ try {
       'a line of the file': ['chat-view-seek.js _seekTeleport'],
       'pixels, and an index among the cards that are drawn': ['chat-minimap.js _setupDrag', 'chat-needs-card.js openCard ×2', 'chat-place.js markerOf ×2', 'chat-place.js _placeIn', 'chat-place.js _landPlace', 'chat-view-seek.js _loadEarlierGap ×2', 'chat-view.js _rerenderVisible'],
       'how long ago an instant was': ['session-lifecycle.js _persistAccountOnCreate'],
+      'how many of a page\'s cards a fork has: the page\'s place, as the hub said it or as it was asked for, against the fork\'s point, both of the conversation it was forked from': ['chat-view.js _cutAtFork'],
     }],
     '0 where it is not known': [new RegExp(`(?<![\\w$.])${OF}${PLACE}\\)?\\s*(?:\\|\\||\\?\\?)\\s*0(?![\\w.])`, 'g'), {
       'the window\'s own edge, which is a number from its first day': ['chat-view.js _reattachCatchUp', 'chat-view.js _startReadOnlyPolling', 'chat-needs-card.js land', 'chat-needs-card.js _anchorIndex', 'chat-picture.js _placeRoads'],
       'the walk\'s start, as it was told it': ['foryou-actions.js filingIndex'],
+      'an ask by position always has one; the strip\'s answer, which has no cards, is asked for with none': ['chat-view.js _cutAtFork'],
       'an instant': ['chat-view.js jumpToPendingAsk', 'chat-renderers.js _browserStartNote', 'chat-renderers.js _browserResumeOffer', 'chat-renderers.js _noteBrowserCard', 'history-reask.js reaskAt'],
     }],
     'read as a yes or a no': [/(?:!|&& |\|\| |if \(|\()(?:this\.|view\.|v\.|a\.|turn\.)?(?:_windowStart|windowStart|msgIndex|targetIdx|newStart)\s*(?=\)|&&|\|\||\? )/g, {
