@@ -108,7 +108,7 @@ const GEOM_SELF = ['snapToHalf', 'snapActiveToCell', 'applyLayout', 'startMoveMo
 const GEOM_MACHINE = [
   ['layout.js', '_applyRemoteState', "the apply of a record — a witness here would hold another client's act for a minute (r3 ①)"],
   ['window-frame.js', 'layIn', 'THE ONE PLACE a record\'s row is laid (row B-b8f0: the boot, a visit, a window of another device), as its window is made — nobody\'s act'],
-  ['session-lifecycle.js', '_placeCarried', 'a resumed window placed by its record (a replay) — createSession\'s carried place, moved whole (lane phone-resume-keeps-layout r2: an attach of the live session lands where its create would)'],
+  ['window-frame.js', 'maxAsTold', 'THE ONE READER of «maximized» as a record says it (r20144: the apply of a record, a laid row, a resumed window in the place it had, a preset — which stamps its own witness a few lines below): nobody\'s act by itself'],
   ['session-lifecycle.js', '_focusExistingSession', 'a replay found the window minimized (`replay` only; the user path is revealWindow, which stamps)'],
   ['stage-manager.js', '_borrowHero', "the Stage's borrow: a record never applies geometry while staged"],
   ['stage-manager.js', '_handBackHero', "the Stage's return"],

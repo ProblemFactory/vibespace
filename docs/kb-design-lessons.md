@@ -87,7 +87,7 @@ Recovery uses greedy filesystem checking as fallback, but the forward encoding i
 - Custom grid presets stored in `layouts.json` → `customGrids` array, loaded on startup
 - Window restore uses `winInfo` returned by `attachSession()` — NOT `windows.values().pop()` (see bug below)
 - **All window types restored**: terminals (by claudeSessionId match), file explorers (by explorerPath), file viewers/editors (by filePath), browser windows (by URL)
-- **Pre-snap size**: `preSnapBounds {width, height}` persisted per window, restored on layout load
+- **The way back** (主开发 r20144): a snapped window's row holds the frame from before it (`preSnapBounds`), a maximized one's too (`preMaxBounds`), both `{left, top, width, height}` in shares of the workspace, as `gridBounds`; an older row's snap memory is bare px, read as such and written back as it was; an older maximized row names none
 - **Unique window IDs**: `win-{timestamp}-{random}` format for cross-client matching in layout sync
 - **ID remap on layout restore**: taskbar buttons and other references use `winInfo.id` (not closure-captured id) to survive ID changes
 
@@ -118,7 +118,7 @@ Recovery uses greedy filesystem checking as fallback, but the forward encoding i
       | layer | writes | reads | fields |
       |---|---|---|---|
       | **workspace** — the one truth | desktop · phone | desktop · phone | a window's `winId` / `id` `type` `title` `openSpec` `serverSessionId` `backend` `backendSessionId` `claudeSessionId` `cwd` `hostId` `terminalOverrides` `editorState` `explorerPath` `explorerHost` `filePath` `fileName` `browserUrl` `isTabGuest` + its tab chain as ONE unit (`tabs` `order` `active` `layout` `split`); the record's `windows`; the document's `current` `autoSave` `saved` `desktopMeta` `desktops` |
-      | **arrangement** — the desktop shard, synced between desktops | desktop | desktop; a phone the minimize only (guard 5) | `zIndex` / `z` `gridBounds` `isMaximized` `isMinimized` / `min` `isSnapped` / `snap` `preSnapBounds` / `snapBounds`; the record's `grid` |
+      | **arrangement** — the desktop shard, synced between desktops | desktop | desktop; a phone the minimize only (guard 5) | `zIndex` / `z` `gridBounds` `isMaximized` `preMaxBounds` `isMinimized` / `min` `isSnapped` / `snap` `preSnapBounds` / `snapBounds`; the record's `grid` |
       | **chrome** — a device's own furniture | desktop | desktop (live + boot), never a phone | `sidebarOpen` `taskbarHeight` `toolbarScale` `toolbarHeight` (the bars broadcast live between desktops since 2.252.2) |
       | **preference** — settings one day | desktop | desktop at the boot only, never a phone | `theme` `globalFontSize` `globalFontFamily` `customGrids` |
       | **meta** — stamps, not state | sender · server | server · guards | `viewport` `updatedAt` (+ the wire's `seq` `evidence`) |

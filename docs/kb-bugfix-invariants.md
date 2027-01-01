@@ -2,6 +2,7 @@
 
 ## INDEX (one line per incident; essays below)
 - (2027-01-01) A TOOL THAT A STOP CUT OFF WENT ON TURNING for good, in every chat over ACP and Antigravity's. 不变量 = whoever ends a turn ends what it had begun; what runs behind a turn that ended by itself is not that ⇒ «A TOOL THAT A STOP CUT OFF»
+- (2027-01-01) UN-MAXIMIZED BEHIND A RELOAD A WINDOW STAYED AS LARGE AS THE WORKSPACE, on a second page too (主开发 r20144): the frame from before was the page's alone. 不变量 = what a person can go back to is saved with what they left it for, in shares of the workspace ⇒ kb-file-structure.md
 - (2027-01-01) ALL STOPPED AT SIXTY ROWS, older threads unread (主开发 r19953): a whole push met a read on its way. 不变量 = a page asked before a push says neither where a list ends nor that it is read; what the push asked for is asked behind it ⇒ kb-file-structure «src/lib/channel-rows.js»
 - (2027-01-01) A MEMBER'S REQUEST WENT TO THE PERSON WHILE ITS LEAD WAS BEING WOKEN (row B-5418): one turn nobody typed was out on that account, so the wake waited a second. 不变量 = held back for seconds is not «not heard»; what goes by itself is one rule ⇒ kb-file-structure «HELD BACK FOR SECONDS»
 - (2027-01-01) THE HISTORY OF A STOPPED ANTIGRAVITY CONVERSATION WAS EMPTY under a named account: it was looked for in this machine's own login alone. 不变量 = a file is looked for where its holder is asked, as the resume does, not where the reader happens to stand ⇒ «IN WHOSE HOME IT STANDS»

@@ -73,12 +73,13 @@ function stageRefusalSentence(v, { t = (s) => s } = {}) {
  *  desktop and every client's record of that desktop took it (the slot-leaks-into-desktop-records class the Stage's
  *  belt exists for). Facts off the window, never stored here. A borrowed window with no remembered home carries NO
  *  box (the Stage's belt gives it one at the next borrow). */
-function carriedGeometry({ gridBounds = null, preSnapBounds = null, isMaximized = false, desktopId = null, onStage = false, stageHomeBounds = null, stageHomeMax = false } = {}) {
+function carriedGeometry({ gridBounds = null, preSnapBounds = null, isMaximized = false, preMaxBounds = null, desktopId = null, onStage = false, stageHomeBounds = null, stageHomeMax = false } = {}) {
   const borrowed = !!onStage;
   return {
     gridBounds: borrowed ? (stageHomeBounds ? { ...stageHomeBounds } : null) : (gridBounds ? { ...gridBounds } : null),
     preSnapBounds: preSnapBounds ? { ...preSnapBounds } : null,
     isMaximized: borrowed ? !!stageHomeMax : !!isMaximized,
+    ...(!borrowed && isMaximized && preMaxBounds ? { preMaxBounds: { ...preMaxBounds } } : {}), // the frame it goes back to (a borrowed one's home box IS that frame)
     desktopId: desktopId || null,
   };
 }

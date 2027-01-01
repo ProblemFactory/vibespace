@@ -18,13 +18,26 @@ ok(!!m, '_snapshotWinBounds located in source');
 // the body calls PURE stage-rules carriedGeometry (lane stage-blank verify r1 of inc-munl8jkl-gaih) — hand it the real one
 const { carriedGeometry } = createRequire(import.meta.url)('../src/lib/stage-rules.js');
 // …on a page with a window manager, which it asks whether the window sits in a team's window (row B-5418): none of these does
-const bodyFn = new Function('win', 'carriedGeometry', m[1] + '\n').bind({ wm: { windows: new Map(), seated: () => false } });
-const snapOf = (win) => bodyFn(win, carriedGeometry);
+const { frameHeld, wayBack } = await import('../src/lib/window-min-size.js'), { maxAsTold, snapAsTold } = await import('../src/lib/window-frame.js');
+const bodyFn = new Function('win', 'carriedGeometry', 'frameHeld', 'wayBack', m[1] + '\n').bind({ wm: { windows: new Map(), seated: () => false } });
+const snapOf = (win) => bodyFn(win, carriedGeometry, frameHeld, wayBack);
 const snap = snapOf({ _desktopId: 'desk-home-1', gridBounds: { left: 0.1, top: 0.2, width: 0.3, height: 0.4 }, isMaximized: false });
 ok(snap.desktopId === 'desk-home-1', 'snapshot CARRIES the window’s home desktop id (the dropped field)');
 ok(gateOf(snap.gridBounds) && Math.abs(snap.gridBounds.left - 0.1) < 1e-9, 'geometry still captured alongside');
 const snapNone = snapOf({ gridBounds: null });
 ok(snapNone.desktopId === null, 'a window with no desktop tag snapshots desktopId:null (no crash)');
+
+// (1b) THE WAY BACK goes along (r20144): a conversation that stood maximized, out of a half it had been snapped to, is made anew the same. Un-maximized it stands in the half, pulled out of it it has its free size; what the
+// old window kept of a snap was written into a field that nobody reads, and of a maximize nothing at all
+{
+  const p = src.match(/_placeCarried\(winInfo, winBounds\)\s*\{([\s\S]*?)\n {2}\},/); ok(!!p, '_placeCarried located in source');
+  const ws = { w: 1000, h: 800 }, half = { left: '4px', top: '4px', width: '494px', height: '792px', ws }, free = { left: '100px', top: '80px', width: '500px', height: '400px', ws };
+  const carried = snapOf({ _desktopId: 'd', gridBounds: { left: 0, top: 0, width: 1, height: 1 }, isMaximized: true, prevBounds: half, _isSnapped: true, _preSnapBounds: free }), W = { element: null, isMaximized: false };
+  const wm = { zIndex: 1, seated: () => false, _workspaceBox: () => ({ w: 500, h: 400 }), _applyGridBounds() { }, toggleMaximize() { W.prevBounds = { left: '0px', top: '0px', width: '500px', height: '400px', ws: { w: 500, h: 400 } }; W.isMaximized = true; } };
+  new Function('winInfo', 'winBounds', 'maxAsTold', 'snapAsTold', 'window', p[1] + '\n').call({ wm, desktopManager: null }, W, carried, maxAsTold, snapAsTold, {});
+  const px = (b) => b && [b.left, b.top, b.width, b.height].join(' ');
+  ok(W.isMaximized && px(W.prevBounds) === '2px 2px 247px 396px' && W._isSnapped === true && px(W._preSnapBounds) === '50px 40px 250px 200px', 'a maximized one goes back to its half, and out of the half to its free size, on the screen it is made on', { carried, W });
+}
 
 // (2) the resume move-guard: assert the exact predicate the fix uses, so a
 // future rewrite that forgets the existence check (moving to a deleted

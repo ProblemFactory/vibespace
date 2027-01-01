@@ -8,12 +8,13 @@
 //     disk) stands at once as a real window — its id, title, icon and place, its tab group — with nothing in it but a word. The maker
 //     asked for that id later FILLS it (fillFrame): the same window, no box, no height, no focus touched, so whatever the person did to
 //     it meanwhile stands. Its row is its capture (`_placeholderOf`, as a stopped conversation's tile): the record loses nothing.
-// Imports only words, icons and the lent height (late-focus.js); the window manager is handed in. Suites: scripts/test-window-born-in-place.mjs (this
+// Imports only words, icons, the lent height (late-focus.js) and the frame for the way back (window-min-size.js); the window manager is handed in. Suites: scripts/test-window-born-in-place.mjs (this
 // module and the doors over a page of its own) and scripts/test-window-born-chrome.mjs (twenty windows of all kinds, every picture).
 import { t } from './i18n.js';
 import { track } from './telemetry-client.js';
 import { windowTypeIcon } from './window-types.js';
 import { ownHeight, lendHeight } from './late-focus.js';
+import { frameFrom } from './window-min-size.js';
 
 /** is `win` a frame that nothing has filled yet? */
 export const isFrame = (win) => !!(win && win._frame);
@@ -26,7 +27,7 @@ export function placeOfRow(a, desk = null) {
   if (a.gridBounds) p.gridBounds = { ...a.gridBounds };
   const z = Number(a.zIndex ?? a.z) || 0; if (z > 0) p.zIndex = z;
   if (a.isSnapped ?? a.snap) { p.isSnapped = true; p.preSnapBounds = a.preSnapBounds ?? a.snapBounds; }
-  if (a.isMaximized) p.isMaximized = true;
+  if (a.isMaximized) { p.isMaximized = true; if (a.preMaxBounds) p.preMaxBounds = a.preMaxBounds; }   // (with the frame it goes back to, where the record tells it)
   if (a.isMinimized ?? a.min) p.isMinimized = true;
   return p;
 }
@@ -34,7 +35,21 @@ export function placeOfRow(a, desk = null) {
 export function placeOfWindow(win) {
   if (!win) return null;
   const drawn = parseInt(win.element?.style?.zIndex) || 0, own = win.element?.style ? ownHeight(win.element) : 0;
-  return { ...placeOfRow({ gridBounds: win.gridBounds, zIndex: own, isSnapped: !!win._isSnapped, preSnapBounds: win._preSnapBounds, isMaximized: !!win.isMaximized, isMinimized: !!win.isMinimized }, win._desktopId || null), ...(own !== drawn ? { lent: drawn } : {}) };
+  return { ...placeOfRow({ gridBounds: win.gridBounds, zIndex: own, isSnapped: !!win._isSnapped, preSnapBounds: win._preSnapBounds, isMaximized: !!win.isMaximized, preMaxBounds: win.prevBounds, isMinimized: !!win.isMinimized }, win._desktopId || null), ...(own !== drawn ? { lent: drawn } : {}) };
+}
+
+/** «MAXIMIZED» AS A RECORD SAYS IT (`a`: a row's arrangement, or a place), put on `win`. The frame from before belongs to whoever maximized it and comes along (`preMaxBounds`); one un-maximized there stands in
+ *  the box it has there; a record of before names no frame: the page keeps its own, or none, as ever */
+export function maxAsTold(wm, win, a) {
+  const max = !!a.isMaximized, ws = () => wm._workspaceBox?.() || null;   // (the workspace is measured for a window that needs it alone: a record comes in with every window of a desktop)
+  if (!max && win.isMaximized && a.gridBounds) win.prevBounds = frameFrom(a.gridBounds, ws());
+  if (max !== !!win.isMaximized) wm.toggleMaximize(win.id);
+  if (max && win.isMaximized && a.preMaxBounds) win.prevBounds = frameFrom(a.preMaxBounds, ws());
+}
+/** …and «snapped», with the frame from before it (an older record: bare px, kept as they are) */
+export function snapAsTold(wm, win, a) {
+  win._isSnapped = !!(a.snap ?? a.isSnapped);
+  const was = a.snapBounds || a.preSnapBounds; if (was) win._preSnapBounds = frameFrom(was, wm._workspaceBox?.() || null);
 }
 
 const boxOf = (el) => ['left', 'top', 'width', 'height'].map((k) => el.style[k]);
@@ -53,8 +68,8 @@ export function layIn(wm, win, place) {
   if (place.gridBounds) { win.gridBounds = { ...place.gridBounds }; wm._applyGridBounds(win); }
   else if (place.rowBox && !win.gridBounds) win.gridBounds = { ...place.rowBox };   // a phone draws no box, and the window keeps its row's: on a page that grows wide it stands there, and no save takes the phone's screen for it
   if (place.zIndex) { el.style.zIndex = place.zIndex; if (place.zIndex >= wm.zIndex) wm.zIndex = place.zIndex + 1; if (place.lent != null) lendHeight(el, place.lent); }
-  if (place.isSnapped) { win._isSnapped = true; win._preSnapBounds = place.preSnapBounds; }
-  if (place.isMaximized && !win.isMaximized) wm.toggleMaximize(win.id);
+  if (place.isSnapped) snapAsTold(wm, win, place);
+  if (place.isMaximized) maxAsTold(wm, win, place);
   if (place.isMinimized && !win.isMinimized) wm.minimize(win.id);
   if (place.gridBounds && el?.style) place.box = boxOf(el);
   return win;

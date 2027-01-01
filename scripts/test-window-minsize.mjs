@@ -211,7 +211,7 @@ const run = async (WM, label) => {
 console.log('§3 wiring pins');
 {
   const wj = read('src/lib/window.js'), css = read('public/style.css'), daw = read('src/lib/desktop-app-window.js'), xv = read('src/lib/xpra-view.js');
-  ok(gateOf(/import \{ minOf, clampToMin, raiseToMin, keepInside, zoneBox, wholePx, rescaleBox \} from '\.\/window-min-size\.js';/.test(wj)) && gateOf(/const min = this\._ownMinOf\(win\);/.test(wj)) && verdictOf(/clampToMin\(\{ left: newL, top: newT, width: newW, height: newH \}, dir, min\)/.test(wj)), 'window.js\'s resize drag reads the window\'s minimum through the PURE rule and clamps AFTER the grid snap');
+  ok(gateOf(/import \{ minOf, clampToMin, raiseToMin, keepInside, zoneBox, wholePx, frameBox \} from '\.\/window-min-size\.js';/.test(wj)) && gateOf(/const min = this\._ownMinOf\(win\);/.test(wj)) && verdictOf(/clampToMin\(\{ left: newL, top: newT, width: newW, height: newH \}, dir, min\)/.test(wj)), 'window.js\'s resize drag reads the window\'s minimum through the PURE rule and clamps AFTER the grid snap');
   ok(!/Math\.max\(320, new[WH]\)|Math\.max\(180, new[WH]\)/.test(wj), 'no second spelling of the floor in the drag (the old `Math.max(320, newW)` is gone)');
   ok(verdictOf(/@media \(max-width: 768px\), \(pointer: coarse\) and \(max-width: 1023px\)[\s\S]*?\.window \{[^}]*min-width: 0 !important; min-height: 0 !important;/.test(css)), 'the phone layout forces min 0 !important (an inline minimum would push the full-screen window off the phone)');
   ok(gateOf(/app\.wm\.setMinSize\(winInfo\.id, min\)/.test(daw)) && gateOf(/windowMinForPane\(minPane, \{ w: er\.width - pr\.width, h: er\.height - pr\.height \}, uiScale\(\)\)/.test(daw)) && verdictOf(/onMinSize: applyMinSize/.test(daw)), 'desktop-app-window turns the view\'s onMinSize into setMinSize: pane + the window\'s own chrome (viewport rects) under the UI scale');
@@ -418,7 +418,7 @@ console.log('§4b r2 — a box the window manager kept ITSELF, on a workspace th
   const src = read('src/lib/window.js');
   const levers = [
     ['      if (win.gridBounds && !win.isMaximized) this._applyGridBounds(win);', '      if (win.gridBounds && !win.isMinimized && !win.isMaximized) this._applyGridBounds(win); // pre-fix CONTROL'],
-    ['        box = rescaleBox(box, p.ws, this._workspaceBox());', '        // pre-fix CONTROL: the stale px'],
+    ['const p = win.prevBounds, box = frameBox(p, this._workspaceBox());', 'const p = win.prevBounds, box = frameBox(p); // pre-fix CONTROL: the stale px'],
     ['    const b = this._layoutBoxOf(win.element);', '    const b = { left: win.element.offsetLeft, top: win.element.offsetTop, width: win.element.offsetWidth, height: win.element.offsetHeight }; // pre-fix CONTROL'],
     ['    this._placeWindow(win, wholePx({ left: b.left * r.width, top: b.top * r.height, width: b.width * r.width, height: b.height * r.height }), 4);', '    this._placeWindow(win, { left: b.left * r.width, top: b.top * r.height, width: b.width * r.width, height: b.height * r.height }, 4); // pre-fix CONTROL'],
     ['    const full = minOf(win), local = full.w > min.w || full.h > min.h;', '    const local = false; // pre-fix CONTROL'],

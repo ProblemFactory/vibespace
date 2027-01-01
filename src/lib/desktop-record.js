@@ -692,7 +692,7 @@ function placeholderBoxes(n) {
 /** Per desktop whose window SET differs between two layouts.json documents: [name, before, after] (a desktop only in
  *  one of them counts 0 on the other side). Names come from `desktopMeta` (next's first, a deleted one from prev's). */
 /** The arrangement fields of a window entry (legacy spellings too) — the desktop viewport's, never a phone's. */
-const ARRANGEMENT = ['zIndex', 'z', 'gridBounds', 'isMaximized', 'isMinimized', 'min', 'isSnapped', 'snap', 'preSnapBounds', 'snapBounds'];
+const ARRANGEMENT = ['zIndex', 'z', 'gridBounds', 'isMaximized', 'preMaxBounds', 'isMinimized', 'min', 'isSnapped', 'snap', 'preSnapBounds', 'snapBounds'];
 
 /** THE LAYER LAW's table — every field of the layout document, by layer (legacy spellings beside their canonical one). */
 const LAYERS = Object.freeze([

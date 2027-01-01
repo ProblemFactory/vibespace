@@ -1,7 +1,7 @@
 import { attachPopoverClose, escHtml, showToast, uiScale } from './utils.js';
 import { dragEndVerdict, releaseBox, resizeRelease, insideBox, releasePoint, reachable as reachableBox, RELEASE_KEEP } from './drag-end.js'; // lane desktop-small P2-1: the release keeps a title bar reachable, the named window comes back
 import { captureOn, setDragShield, attachDragFeed, underPointer } from './drag-feed.js'; // ONE feed for every drag door (verify r1)
-import { minOf, clampToMin, raiseToMin, keepInside, zoneBox, wholePx, rescaleBox } from './window-min-size.js';
+import { minOf, clampToMin, raiseToMin, keepInside, zoneBox, wholePx, frameBox } from './window-min-size.js';
 import { cascadeBox } from './window-min-size.js'; // lane desktop-small: a new window never buries a title bar on show
 /** A title bar narrower than this sets the word of the windows it covers aside (lane desktop-small P2-6 — _observeTitleWidth). */
 const NARROW_TITLE_PX = 440;
@@ -475,10 +475,7 @@ class WindowManager {
         if (Math.abs(dx) < DRAG_THRESHOLD && Math.abs(dy) < DRAG_THRESHOLD) return;
         dragging = true;
         setDragShield(true, shieldKey); // lane-drag-release: no window's content takes the pointer while this drag is in flight
-        // Save pre-snap size for restore on un-snap
-        if (!win._preSnapBounds) {
-          win._preSnapBounds = { width: element.style.width, height: element.style.height, left: element.style.left, top: element.style.top };
-        }
+        this._keepFree(win); // its frame of now, for the way back out of a snap this drag may end in
         // COORDINATE SPACES (the drag-drift bug, diagnosed from a live trace):
         // e.clientX/Y are VIEWPORT coords; style.left/top are WORKSPACE coords
         // (offset by the sidebar + toolbar). Every "center on cursor" re-anchor
@@ -487,7 +484,7 @@ class WindowManager {
         // parallel at that offset for the whole drag.
         const wsr = this.workspace.getBoundingClientRect();
         if (win.isMaximized) {
-          const prev = win.prevBounds, prevW = parseInt(prev.width) || 700;
+          const prev = this._sizeBack(win.prevBounds), prevW = parseInt(prev.width) || 700;
           win.isMaximized = false; element.style.width = prev.width; element.style.height = prev.height;
     element.style.left = ((e.clientX - wsr.left) / uiScale() - prevW * ((e.clientX - wsr.left) / (this.workspace.offsetWidth * uiScale()))) + 'px'; element.style.top = '0px';
           initL = element.offsetLeft; initT = element.offsetTop;
@@ -499,7 +496,7 @@ class WindowManager {
         }
         // Restore pre-snap size when dragging out of a snap
         if (win._isSnapped && win._preSnapBounds) {
-          const ps = win._preSnapBounds;
+          const ps = this._sizeBack(win._preSnapBounds);
           element.style.width = ps.width; element.style.height = ps.height;
           // Center on cursor (in workspace space)
           initL = (e.clientX - wsr.left) / uiScale() - (parseInt(ps.width) || 350) / 2;
@@ -934,6 +931,7 @@ class WindowManager {
     if (wasMax && !win.isMaximized) {
       if (prev) { el.style.left = prev.left; el.style.top = prev.top; el.style.width = prev.width; el.style.height = prev.height; }
       this.toggleMaximize(win.id);
+      if (prev) win.prevBounds = prev;
     } else if (win.gridBounds && !win.isMaximized) this._applyGridBounds(win);
     if (win.onResize) { try { win.onResize(); } catch {} }
     this._scheduleOverlapUpdate(); this._notify();
@@ -1040,9 +1038,10 @@ class WindowManager {
           if (win._tabChain) this._syncChainBounds(win._tabChain);
           if (win.onResize) win.onResize();
           this._scheduleOverlapUpdate();
-          // Manual resize = new baseline for snap restore
+          // Manual resize = new baseline for snap restore: one that stood in a cell, pulled by its edge, has a size of its own from here on, and a drag leaves it that
+          if (resized) win._isSnapped = false;
           if (!win._isSnapped) {
-            win._preSnapBounds = { width: win.element.style.width, height: win.element.style.height, left: win.element.style.left, top: win.element.style.top };
+            win._preSnapBounds = this._frameNow(win);
           }
           this._notify();
         };
@@ -1260,6 +1259,18 @@ class WindowManager {
     const { width: w, height: h } = this._sizeNow();
     return w > 0 && h > 0 ? { w, h } : null;
   }
+  // ── THE WAY BACK (the coordinator's r20144; window-min-size.js frameFrom): one road for a window that was maximized and for one that was snapped, whichever door did it ──
+  /** the frame `win` stands in now, with the workspace it was drawn on */
+  _frameNow(win) { const { left, top, width, height } = win.element.style; return { left, top, width, height, ws: this._workspaceBox() }; }
+  /** A window that goes into a snap keeps the frame it had: the free one. One already snapped keeps the one it holds; of a maximized one it is the frame from before that, never the whole workspace; a tab has its frame's */
+  _keepFree(win) {
+    if ((win._isSnapped && win._preSnapBounds) || (win._tabChain && win._tabChain.tabs[0] !== win.id)) return;
+    win._preSnapBounds = (win.isMaximized && win.prevBounds) || this._frameNow(win);
+  }
+  /** …and a snap that no drag made (a command, a layout of the whole desktop): it is snapped from here on, as behind a drag */
+  _snapsFree(win) { if (win._tabChain && win._tabChain.tabs[0] !== win.id) return; this._keepFree(win); win._isSnapped = true; }
+  /** the size of a kept frame on the workspace of now, as the style takes it */
+  _sizeBack(frame) { const b = frameBox(frame, this._workspaceBox()); return b ? { width: b.width + 'px', height: b.height + 'px' } : { width: frame?.width || '', height: frame?.height || '' }; }
   /** A window's effective minimum: its own (or the floor), capped at the workspace (window-min-size.js minOf). */
   _ownMinOf(win) { return minOf(win, this._workspaceBox()); }
   /**
@@ -1445,6 +1456,7 @@ class WindowManager {
     if (!win || !this.grid) return;
     const totalCells = this.grid.rows * this.grid.cols;
     if (cellIdx < 0 || cellIdx >= totalCells) return; // bounds check
+    this._snapsFree(win);
     this.witnessGeometry(win.id); // command mode's digits — the user's act (verify r5 ③)
     this._positionToCell(win, cellIdx, true);
     setTimeout(() => this._captureGridBounds(win), 250);
@@ -1463,7 +1475,7 @@ class WindowManager {
       bottom: { left: g, top: r.height / 2 + g / 2, width: r.width - g * 2, height: r.height / 2 - g * 1.5 },
     };
     const z = zones[side]; if (!z) return;
-    this._glideTo(win, z, g); // a half smaller than the window's minimum: slid inside (inc-muhmqvzf-jodk)
+    this._snapsFree(win); this._glideTo(win, z, g); // a half smaller than the window's minimum: slid inside (inc-muhmqvzf-jodk)
     win.isMaximized = false;
     setTimeout(() => { el.classList.remove('snap-animating'); if (win.onResize) win.onResize(); this._captureGridBounds(win); if (win._tabChain) this._syncChainBounds(win._tabChain); }, 220);
   }
@@ -1856,13 +1868,11 @@ class WindowManager {
     const before = { css: el.style.cssText, isMaximized: win.isMaximized, _isSnapped: win._isSnapped };
     // Restore from maximized state (same as normal drag-out-of-maximize)
     if (win.isMaximized && win.prevBounds) {
-      win.isMaximized = false;
-      el.style.width = win.prevBounds.width; el.style.height = win.prevBounds.height;
+      win.isMaximized = false; Object.assign(el.style, this._sizeBack(win.prevBounds));
     }
     // Restore from snapped state
     if (win._isSnapped && win._preSnapBounds) {
-      el.style.width = win._preSnapBounds.width; el.style.height = win._preSnapBounds.height;
-      win._isSnapped = false;
+      Object.assign(el.style, this._sizeBack(win._preSnapBounds)); win._isSnapped = false;
     }
     if (win.onResize) win.onResize();
 
@@ -1966,21 +1976,18 @@ class WindowManager {
     if (win.isMaximized) {
       // the restored box through the ONE placement (inc-muhmqvzf-jodk): a pre-maximize zone below the window's minimum
       // (a bottom half, a grid cell) slides inside instead of hanging past the workspace; a non-px box as it was
-      const p = win.prevBounds, px = (v) => (/^-?\d+(\.\d+)?(e-?\d+)?px$/.test(String(v || '')) ? parseFloat(v) : NaN);
-      let box = { left: px(p.left), top: px(p.top), width: px(p.width), height: px(p.height) };
-      if (Object.values(box).every(Number.isFinite)) {
-        // the box is OURS, kept through the maximize on the workspace of THAT moment (`p.ws`), never the person's drop
-        // (r2, the verifier's MAJOR): a workspace that changed meanwhile (the sidebar opened) carries it to the one of
-        // now — the same fractions, where the reflow put a visible twin — before the ONE placement; the stale px hung a
-        // right third of 1876 px at left 1252 on a 1450 px workspace, 422 CSS px past it, then cascaded through the
-        // captured fractions. The same workspace (or an older record without one): the px exactly as stored
-        box = rescaleBox(box, p.ws, this._workspaceBox());
-        this._placeWindow(win, box, 4);
-      }
+      // the box is OURS, kept through the maximize on the workspace of THAT moment (its `ws`), never the person's drop
+      // (r2, the verifier's MAJOR): a workspace that changed meanwhile (the sidebar opened) carries it to the one of
+      // now — the same fractions, where the reflow put a visible twin — before the ONE placement; the stale px hung a
+      // right third of 1876 px at left 1252 on a 1450 px workspace, 422 CSS px past it, then cascaded through the
+      // captured fractions. The same workspace (or an older record without one): the px exactly as stored. One that came
+      // with a record is the record's shares of the workspace of now (window-min-size.js frameBox)
+      const p = win.prevBounds, box = frameBox(p, this._workspaceBox());
+      if (box) this._placeWindow(win, box, 4);
       else { el.style.left=p.left; el.style.top=p.top; el.style.width=p.width; el.style.height=p.height; }
       win.isMaximized = false;
     }
-    else { win.prevBounds={left:el.style.left,top:el.style.top,width:el.style.width,height:el.style.height,ws:this._workspaceBox()}; el.style.left='0';el.style.top='0';el.style.width='100%';el.style.height='100%'; win.isMaximized = true; }
+    else { win.prevBounds=this._frameNow(win); el.style.left='0';el.style.top='0';el.style.width='100%';el.style.height='100%'; win.isMaximized = true; }
     setTimeout(() => {
       if (win.onResize) win.onResize();
       this._captureGridBounds(win);
@@ -2599,6 +2606,7 @@ class WindowManager {
     // Round-robin: all windows get a cell, wrapping around if more windows than cells
     visible.forEach((w, i) => {
       const cellIdx = i % totalCells;
+      this._snapsFree(w);
       this.witnessGeometry(w.id); // a preset is the user's act on every window it places (verify r5 ③: a record deferred under the second after it put every window back)
       this._positionToCell(w, cellIdx, true);
       setTimeout(() => { this._captureGridBounds(w); if (w._tabChain) this._syncChainBounds(w._tabChain); }, 250);

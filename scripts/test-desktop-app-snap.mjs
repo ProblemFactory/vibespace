@@ -527,7 +527,7 @@ try {
     ['src/lib/window.js', '    if (!ws) return box;', '    return box; // pre-fix CONTROL: the cascade as it falls'],
     // r2: the tree before the verifier's MAJOR + lows (the same five levers test-window-minsize §4b pulls)
     ['src/lib/window.js', '      if (win.gridBounds && !win.isMaximized) this._applyGridBounds(win);', '      if (win.gridBounds && !win.isMinimized && !win.isMaximized) this._applyGridBounds(win); // pre-fix CONTROL'],
-    ['src/lib/window.js', '        box = rescaleBox(box, p.ws, this._workspaceBox());', '        // pre-fix CONTROL: the stale px'],
+    ['src/lib/window.js', 'const p = win.prevBounds, box = frameBox(p, this._workspaceBox());', 'const p = win.prevBounds, box = frameBox(p); // pre-fix CONTROL: the stale px'],
     ['src/lib/window.js', '    const b = this._layoutBoxOf(win.element);', '    const b = { left: win.element.offsetLeft, top: win.element.offsetTop, width: win.element.offsetWidth, height: win.element.offsetHeight }; // pre-fix CONTROL'],
     ['src/lib/window.js', '    this._placeWindow(win, wholePx({ left: b.left * r.width, top: b.top * r.height, width: b.width * r.width, height: b.height * r.height }), 4);', '    this._placeWindow(win, { left: b.left * r.width, top: b.top * r.height, width: b.width * r.width, height: b.height * r.height }, 4); // pre-fix CONTROL'],
     ['src/lib/window.js', '    const full = minOf(win), local = full.w > min.w || full.h > min.h;', '    const local = false; // pre-fix CONTROL'],

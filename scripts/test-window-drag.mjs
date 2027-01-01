@@ -39,6 +39,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { anchored } from './scratch.mjs';   // FIRST of the lib imports
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -319,6 +320,29 @@ console.log('§2 the real WindowManager over the fake DOM: the incident, every e
     ok(gateOf(same(x.mid.lit, [4])) && wg.lit().length === 0, `mid-drag the highlight is cell 4 (keyed by index); after the end door it is gone (${JSON.stringify(x.mid.lit)} → ${JSON.stringify(wg.lit())})`);
     ok(gateOf(near(x.after.box.left, c4.left)) && gateOf(near(x.after.box.top, c4.top)) && gateOf(near(x.after.box.width, c4.width)) && verdictOf(near(x.after.box.height, c4.height)), `the viewer takes cell 4's box exactly as an empty cell's (${JSON.stringify(x.after.box)})`, { box: x.after.box, c4 });
     ok(gateOf(same(box(occupant), ob)) && gateOf(near(ob.left, c4.left)) && viewer._isSnapped === true && !x.armed, 'the occupant keeps its box (two windows share the cell — a cell is a position, never a slot); the viewer is snapped; the drag is not armed');
+  }
+
+  // (d2) THE WAY BACK (r20144): one road out of a snap and out of a maximize, whichever door did it. A window that was maximized and dragged into a cell kept «100 %» for its free size, and the next drag gave it the whole
+  // workspace; one snapped by a command, or by a layout of the whole desktop, kept nothing, and stayed in the cell's size
+  {
+    const grid = { rows: 2, cols: 3 }, into = { x: 800, y: 750 }, free = { x: 700, y: 400 }, back = async (W, go, pid, pull = false) => {
+      const wg = mkWm(W, { grid }), w = mkWin(wg, 'wb-' + pid, { w: 500, h: 400, l: 100, t: 80 }); await go(wg, w, pid); if (pull) { wg.grid = null; await resizeThen(w, { end: 'pointerup', pid: pid + 1, dx: 60, dy: 20 }); } const held = pull ? [box(w).width, box(w).height] : box(w).width; wg.grid = null; wg.workspace.offsetWidth = 1200; wg.workspace.offsetHeight = 800;
+      const r = await dragThen(w, { end: 'pointerup', at: IFRAME, pid: pid + 1, to: free }); return [pull ? held : Math.round(held), r.after.box.width, r.after.box.height, !!w._isSnapped];
+    };
+    const roads = { 'dragged into a cell': async (wg, w, pid) => { await dragThen(w, { end: 'pointerup', at: IFRAME, pid, to: into }); }, 'maximized, then dragged into a cell': async (wg, w, pid) => { wg.toggleMaximize(w.id); await dragThen(w, { end: 'pointerup', at: IFRAME, pid, to: into }); },
+      'snapped to a half by a command': async (wg, w) => { wg.snapToHalf(w.id, 'left'); }, 'put into a cell by a digit': async (wg, w) => { wg.activeWindowId = w.id; wg.snapActiveToCell(4); }, 'maximized, then a half by a command': async (wg, w) => { wg.toggleMaximize(w.id); wg.snapToHalf(w.id, 'right'); },
+      'laid with the whole desktop': async (wg) => { wg.setGrid = () => { }; wg.witnessGeometry = () => { }; wg.applyLayout('grid-2-3'); }, 'a half, then another by a command': async (wg, w) => { wg.snapToHalf(w.id, 'left'); wg.snapToHalf(w.id, 'top'); } };
+    let pid = 600; const now = {}; for (const [k, go] of Object.entries(roads)) { now[k] = await back(WindowManager, go, pid); pid += 2; }
+    // the same free size on a workspace of 1200 × 800 behind one of 1600 × 1000: its shares, 375 × 320
+    ok(Object.values(now).every((r) => r[0] > 0 && r[1] === 375 && r[2] === 320 && r[3] === false), 'however it came into its cell, a drag out of it gives back the size it had before, carried to the workspace of now', now);
+    // …and one that was pulled by its edge in its cell has a size of its own: that one stays, whichever road it came by (审查, 2027-01-01)
+    const pulled = {}; pid = 660; for (const [k, go] of Object.entries(roads)) { pulled[k] = await back(WindowManager, go, pid, true); pid += 3; }
+    const own = (r) => Math.abs(r[1] - r[0][0]) <= 1 && Math.abs(r[2] - r[0][1]) <= 1 && r[3] === false;
+    ok(Object.values(pulled).every(own) && Object.values(pulled).every((r) => r[1] !== 375), 'pulled by its edge in the cell, then dragged by its title: it keeps the size it was pulled to', pulled);
+    const src = read('src/lib/window.js'), copyOf = async (tag, a, b) => (await import(pathToFileURL(MUT.write('src/lib/window.js', anchored(src, a, b, tag), tag, { esm: true })).href)).WindowManager;
+    const whole = await back(await copyOf('free-is-whole', '(win.isMaximized && win.prevBounds) || this._frameNow(win)', 'this._frameNow(win)'), roads['maximized, then dragged into a cell'], 640), mute = await back(await copyOf('command-says-nothing', '  _snapsFree(win) { if', '  _snapsFree(win) { return; if'), roads['snapped to a half by a command'], 642);
+    const stale = await back(await copyOf('a-pull-says-nothing', '          if (resized) win._isSnapped = false;\n', ''), roads['laid with the whole desktop'], 700, true); ok(!own(stale) && stale[1] === 375, 'RED: the pull is forgotten, and the drag gives back the size from before the cell', stale);
+    ok(whole[1] !== 375 && mute[1] !== 375, 'RED: of a maximized window the whole workspace is kept; a command keeps nothing: neither gives the size back', { whole, mute });
   }
 
   // (e) D5 — THE SHRINK TABLE (type × zoom × dpr): an inward corner drag ends at the floor / the window's own minimum

@@ -127,6 +127,49 @@ export function rescaleBox(box, from, to) {
 }
 
 /**
+ * A FRAME KEPT FOR THE WAY BACK: the one a window had before it was maximized, the one it had before it was snapped. On the page it is the element's own px with the workspace they were drawn on
+ * (`{left, top, width, height: '…px', ws}`); in a record it is shares of the workspace, as the window's own box is, so it is right on a screen of another size and behind a page loaded anew. One that came
+ * out of a record keeps its shares and goes back as it came: no rounding walks between two pages. An older record's snap memory is bare px: read as such, written back as it was.
+ *   frameFrom(held, ws)  → the page's form of what a record holds (the page's own form as it is)
+ *   frameBox(frame, ws)  → the px box it is on the workspace of now, or null (nothing in px: «100%», an empty one)
+ *   frameShares(frame)   → its shares, 4 decimals, or null where none can be said
+ *   frameHeld(frame)     → what a record holds of it: its shares; where none can be said, its four values as they are
+ *   wayBack(frame)       → the shares of the one from before a maximize, or null: the whole workspace is no frame to go back to, it is what a page keeps that was never told
+ */
+const SIDES = ['left', 'top', 'width', 'height'], PX = /^-?\d+(\.\d+)?(e-?\d+)?px$/;
+const sharesIn = (b) => (b && SIDES.every((k) => Number.isFinite(b[k])) && b.width > 0 && b.height > 0 ? { left: b.left, top: b.top, width: b.width, height: b.height } : null);
+const inShares = (s, ws) => wholePx({ left: s.left * ws.w, top: s.top * ws.h, width: s.width * ws.w, height: s.height * ws.h });
+const laidOut = (ws) => !!ws && ws.w > 0 && ws.h > 0;
+export function frameFrom(held, ws = null) {
+  const shares = sharesIn(held);
+  if (!shares) return held || null;
+  const b = laidOut(ws) ? inShares(shares, ws) : null, out = { ws: b ? { w: ws.w, h: ws.h } : null, shares };
+  for (const k of SIDES) out[k] = b ? b[k] + 'px' : '';
+  return out;
+}
+export function frameBox(frame, ws = null) {
+  if (!frame) return null;
+  if (frame.shares && laidOut(ws)) return inShares(frame.shares, ws);
+  if (!SIDES.every((k) => PX.test(String(frame[k] || '')))) return null;
+  const b = {}; for (const k of SIDES) b[k] = parseFloat(frame[k]);
+  return rescaleBox(b, frame.ws, ws);
+}
+export function frameShares(frame) {
+  if (!frame) return null;
+  if (frame.shares) return { ...frame.shares };
+  const b = laidOut(frame.ws) ? frameBox(frame, frame.ws) : null, q = (v) => Math.round(v * 10000) / 10000;
+  return b ? sharesIn({ left: q(b.left / frame.ws.w), top: q(b.top / frame.ws.h), width: q(b.width / frame.ws.w), height: q(b.height / frame.ws.h) }) : null;
+}
+export function frameHeld(frame) {
+  const s = frameShares(frame);
+  return s || (frame && 'ws' in frame ? { left: frame.left, top: frame.top, width: frame.width, height: frame.height } : frame);
+}
+export function wayBack(frame) {
+  const s = frameShares(frame);
+  return s && !(s.left <= 0.01 && s.top <= 0.01 && s.width >= 0.98 && s.height >= 0.98) ? s : null;
+}
+
+/**
  * The resize drag's rectangle held at the minimum: the edge being dragged stops, the OPPOSITE edge
  * stays where it was (a west/north drag past the minimum used to keep moving the window's left/top
  * while CSS held its width — the window slid). `dir` is the handle ('n','se','w',…); `rect` the

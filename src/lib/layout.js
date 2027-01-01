@@ -14,7 +14,8 @@ import { becomesPersons, typedWindow, caretBack, lendHeight, ownHeight } from '.
 import { conversationOf, hostOf, sessionOf, liveSessionOf, isSession, doorSessionOf } from './desktop-record.js'; // PURE (lane layout-stopped-window): the conversation a session entry names — a placeholder's door
 import { noteStoppedRows, stoppedWhyFor, stoppedReasonFor, stoppedByPoolFor } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a kept stopped session says why — the tile, the resume-all offer
 import { resumePaced, unknownRowOf, openedAs } from './resume-pacer.js'; // lane resume-all-paced (L1): a bulk resume never floods the hub — one create in flight; row B-8374: what an open says of its conversation
-import { placeOfRow, placeOfWindow, layIn, sayInFrame, isFrame } from './window-frame.js'; // row B-b8f0: a window is born in its place; a row whose content is on its way stands as a frame
+import { placeOfRow, placeOfWindow, layIn, maxAsTold, snapAsTold, sayInFrame, isFrame } from './window-frame.js'; // row B-b8f0: a window is born in its place; a row whose content is on its way stands as a frame
+import { frameHeld, wayBack } from './window-min-size.js'; // the frame for the way back, as a record holds it
 import { sessionGivenName } from '../session-name.js'; // THE name ladder's given rungs, for a window laid again (nameRead)
 import { restoredHidden } from './view-visibility.js'; // STAGE B (r7043): a saved window held off-screen at its restore says `shown: false` on its first attach (PURE)
 import { applyForViewport, arrangementFor, letItGo } from './desktop-record.js'; // THE LAYER LAW's read half (design q-039 P0, §6b item 10): every read site of a record takes this page's subsets of it here (PURE)
@@ -110,7 +111,7 @@ export function placeholderWhy(entry, hosts) {
   if (host && Array.isArray(hosts) && !hosts.some((h) => h && h.id === host)) return 'host';
   return sessionOf(entry) ? 'gone' : 'nameless';
 }
-const PLACEHOLDER_PAGE_KEYS = ['winId', 'isMinimized', 'isMaximized', 'gridBounds', 'zIndex', 'isSnapped', 'preSnapBounds', 'tabChain', 'isTabGuest'];
+const PLACEHOLDER_PAGE_KEYS = ['winId', 'isMinimized', 'isMaximized', 'preMaxBounds', 'gridBounds', 'zIndex', 'isSnapped', 'preSnapBounds', 'tabChain', 'isTabGuest'];
 export function placeholderCapture(entry, winState) {
   const src = JSON.parse(JSON.stringify(entry || {})), page = winState || {}, out = {};
   for (const k of Object.keys(src)) { // the entry's own order (a record diff shows only what moved)
@@ -610,22 +611,14 @@ class LayoutManager {
           }
           if (a && !heldGeom && !inEndedGroup) {
             // maximize (a desktop's — a phone's subset carries the minimize alone, guard 5)
-            if ('isMaximized' in a) {
-              const isMax = a.isMaximized ?? false;
-              if (isMax && !win.isMaximized) this.app.wm.toggleMaximize(win.id);
-              if (!isMax && win.isMaximized) this.app.wm.toggleMaximize(win.id);
-            }
+            if ('isMaximized' in a) maxAsTold(this.app.wm, win, a);
             // minimize/restore
             const isMin = a.min ?? a.isMinimized ?? false;
             // the phone's window ON SHOW is its own (guard 10): a record minimizing it does not take it off this screen
             if (isMin && !win.isMinimized && !(this.app.isMobile && win.element.classList.contains('window-active'))) this.app.wm.minimize(win.id);
             if (!isMin && win.isMinimized) this.app.wm.restore(win.id);
             // snap state (a desktop's)
-            if ('isSnapped' in a) {
-              win._isSnapped = a.snap ?? a.isSnapped ?? false;
-              const snapB = a.snapBounds || a.preSnapBounds;
-              if (snapB) win._preSnapBounds = snapB;
-            }
+            if ('isSnapped' in a) snapAsTold(this.app.wm, win, a);
           }
           // file explorer navigation sync (host first — path is host-relative)
           const rwHost = rw.explorerHost || '';
@@ -1425,7 +1418,7 @@ class LayoutManager {
    *  front only where it had it (lane phone-resume-keeps-layout r3: a phone's record names no box for a desktop, and the live window took this desktop's default one) */
   _placeAgain(win, a) {
     const box = this.app.isMobile ? null : (a && a.gridBounds) || win.gridBounds;
-    const place = { ...placeOfWindow(win), gridBounds: box ? { ...box } : null, ...(a ? { isMinimized: !!(a.isMinimized ?? a.min), ...('isMaximized' in a ? { isMaximized: !!a.isMaximized } : {}) } : {}) };
+    const place = { ...placeOfWindow(win), gridBounds: box ? { ...box } : null, ...(a ? { isMinimized: !!(a.isMinimized ?? a.min), ...('isMaximized' in a ? { isMaximized: !!a.isMaximized, ...(a.preMaxBounds ? { preMaxBounds: a.preMaxBounds } : {}) } : {}) } : {}) };
     return { place, front: this.app.wm.activeWindowId === win.id };
   }
 
@@ -1639,7 +1632,8 @@ class LayoutManager {
         gridBounds: win.gridBounds,
         zIndex: ownHeight(el),   // one that lies lower here for the person's typing alone is saved at its own height (r19284)
       };
-      if (win._isSnapped) { winState.isSnapped = true; winState.preSnapBounds = win._preSnapBounds; }
+      if (win._isSnapped) { winState.isSnapped = true; winState.preSnapBounds = frameHeld(win._preSnapBounds); }
+      const back = win.isMaximized ? wayBack(win.prevBounds) : null; if (back) winState.preMaxBounds = back;   // the frame it goes back to, for a page loaded anew and for the other pages (r20144)
       // openSpec: serializable recipe to recreate this window on another client
       if (win._openSpec) winState.openSpec = win._openSpec;
       // Architectural safeguard: a NON-transient window persisted without an
@@ -2253,6 +2247,8 @@ class LayoutManager {
         winInfo.gridBounds = a.gridBounds;
         this.app.wm._applyGridBounds(winInfo);
       }
+      // maximized and snapped as the preset has them, each with its way back (a tab's frame is its group's): it drew a maximized one's box alone, and the next press on «maximize» took that for the frame to go back to
+      if (a && 'isMaximized' in a && !(winInfo._tabChain && winInfo._tabChain.tabs[0] !== winInfo.id)) { maxAsTold(this.app.wm, winInfo, a); snapAsTold(this.app.wm, winInfo, a); }
       if (a && a.zIndex) {
         winInfo.element.style.zIndex = a.zIndex;
         if (a.zIndex >= this.app.wm.zIndex) this.app.wm.zIndex = a.zIndex + 1;

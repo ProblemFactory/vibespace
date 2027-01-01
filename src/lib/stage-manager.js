@@ -489,7 +489,7 @@ export class StageManager {
           if (win.id === this._heroWinId) this._heroWinId = recId;
         }
         win._desktopId = desk.id;
-        if (rw.gridBounds) win._stageHomeBounds = { ...rw.gridBounds };
+        if (rw.gridBounds) win._stageHomeBounds = { ...(rw.isMaximized && rw.preMaxBounds ? rw.preMaxBounds : rw.gridBounds) }; // a maximized row's box is the whole workspace: its home is the frame it goes back to
         win._stageHomeMax = !!rw.isMaximized;
         return;
       }

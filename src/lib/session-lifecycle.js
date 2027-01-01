@@ -55,6 +55,8 @@ import { inTurn } from './resume-pacer.js'; // B-864f: ONE lane with the bulk re
 import { openCliMissingDialog, cliMissingWords } from './cli-missing-dialog.js'; // lane cli-shell-truth: a CLI the person's login shell cannot find is refused by name — a dialog
 import { oneAfterAnother } from '../pool-terminal-move.js'; // B-ca30 (主开发 r13588 small 2): a press's handed restarts, one after another
 import { savedMode, modeBeneath, byHandOf } from '../saved-mode.js'; // PURE CJS (row B-4e07): the mode a conversation starts in, a plan that stands beside the saved one first
+import { frameHeld, wayBack } from './window-min-size.js';   // the frame a window goes back to, carried into the one made in its place
+import { maxAsTold, snapAsTold } from './window-frame.js';
 import { farFirst, seatFor, standsFor } from './team-talk.js';   // where a conversation of a team opens
 
 // lane mirror-green-228: a window's focus on the server's answer never takes the keys from an open app dialog (the Rename
@@ -1550,16 +1552,16 @@ export function installSessionLifecycle(App, ctx = {}) {
       // the box carried is the HOME (PURE carriedGeometry, never the slot); slot-shaped or not it is kept (verify r3: the r1
       // belt refused a legitimately slot-shaped home and the Stage gave it a cascade box)
       if (winBounds.gridBounds) winInfo._stageHomeBounds = { ...winBounds.gridBounds };
-      if (winBounds.isMaximized) winInfo._stageHomeMax = true;
-      if (winBounds.preSnapBounds) winInfo.preSnapBounds = { ...winBounds.preSnapBounds };
+      if (winBounds.isMaximized) { winInfo._stageHomeMax = true; if (winBounds.preMaxBounds) winInfo._stageHomeBounds = { ...winBounds.preMaxBounds }; }   // (its box is the whole workspace: its home is the frame it goes back to)
+      if (winBounds.preSnapBounds) snapAsTold(this.wm, winInfo, { isSnapped: true, preSnapBounds: winBounds.preSnapBounds });
       const home = winBounds.desktopId;
       if (home && home !== '__stage__' && (this.desktopManager?._desktops || []).some((d) => d.id === home)) winInfo._desktopId = home;
       try { window.__vsOp?.('resume-place', { win: winInfo.id, home: winBounds.desktopId || null, stage: true, landed: winInfo._desktopId }); } catch {}
     } else if (winBounds) {
       if (winBounds.gridBounds) { winInfo.gridBounds = { ...winBounds.gridBounds }; this.wm._applyGridBounds(winInfo); }
       if (winBounds.zIndex > 0 && winInfo.element) { winInfo.element.style.zIndex = winBounds.zIndex; if (winBounds.zIndex >= this.wm.zIndex) this.wm.zIndex = winBounds.zIndex + 1; } // the row's z — carried only by a resume nobody pressed (r3 N3: resumeSession)
-      if (winBounds.preSnapBounds) winInfo.preSnapBounds = { ...winBounds.preSnapBounds };
-      if (winBounds.isMaximized) this.wm.toggleMaximize(winInfo.id);
+      if (winBounds.preSnapBounds) snapAsTold(this.wm, winInfo, { isSnapped: true, preSnapBounds: winBounds.preSnapBounds });
+      if (winBounds.isMaximized) maxAsTold(this.wm, winInfo, winBounds);
       // Keep the resumed conversation on its ORIGINAL desktop (see
       // _snapshotWinBounds). createWindow tagged it with the active desktop;
       // move it back when the source lived elsewhere AND that desktop still
@@ -1860,7 +1862,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     if (held) {
       row = { id: held.id, desk: held.desk };
       const r = held.row || {};
-      winBounds = { ...(winBounds || {}), gridBounds: r.gridBounds || winBounds?.gridBounds || null, desktopId: held.desk, winId: held.id, ...(r.isMaximized ? { isMaximized: true } : {}), ...(r.preSnapBounds ? { preSnapBounds: r.preSnapBounds } : {}) };
+      winBounds = { ...(winBounds || {}), gridBounds: r.gridBounds || winBounds?.gridBounds || null, desktopId: held.desk, winId: held.id, ...(r.isMaximized ? { isMaximized: true, preMaxBounds: r.preMaxBounds || null } : {}), ...(r.isSnapped && r.preSnapBounds ? { preSnapBounds: r.preSnapBounds } : {}) };
       if (this.wm.windows.has(held.id)) { tile = this._reopenWin(held.id); row.persons = tile?.persons; } // its placeholder tile (a press resumes): the row's own window, re-opened
     }
     const rec = row ? (held?.row || (dm?._savedStates?.get(row.desk)?.windows || []).find((w) => String(w?.winId || w?.id) === row.id)) : null;
@@ -2167,7 +2169,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     // (createTabChain / addToTabChain / _syncChainBounds copy it) — so a guest of a BORROWED frame carries the slot by
     // construction; what it keeps on the desktop is the FRAME's home. The desktop is the window's own.
     const frame = (win._tabChain && Array.isArray(win._tabChain.tabs) && this.wm.windows.get(win._tabChain.tabs[0])) || win;
-    return { ...carriedGeometry({ gridBounds: frame.gridBounds, preSnapBounds: frame.preSnapBounds, isMaximized: frame.isMaximized, desktopId: win._desktopId, onStage: frame._onStage, stageHomeBounds: frame._stageHomeBounds, stageHomeMax: frame._stageHomeMax }), ...(this.wm.seated?.(win) ? { seat: frame.id } : {}) };
+    return { ...carriedGeometry({ gridBounds: frame.gridBounds, preSnapBounds: frame._isSnapped ? frameHeld(frame._preSnapBounds) : null, isMaximized: frame.isMaximized, preMaxBounds: wayBack(frame.prevBounds), desktopId: win._desktopId, onStage: frame._onStage, stageHomeBounds: frame._stageHomeBounds, stageHomeMax: frame._stageHomeMax }), ...(this.wm.seated?.(win) ? { seat: frame.id } : {}) };
   },
 
   // "Hot-switch" a session's billing account (title-bar badge click). A true

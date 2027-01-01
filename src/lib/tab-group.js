@@ -1565,7 +1565,7 @@ const tabGroupMethods = {
       savedBounds = null;
 
       this.witnessGeometry(winId); // the tear-off's drop is the user's act: its snap / grid cell / free place is held over an older record (verify r5 ③)
-      let snapped = false;
+      let snapped = false; win._isSnapped = false; this._keepFree?.(win);   // torn off it stands free: what it was snapped to before it joined the group is over, and this is the frame it goes back to
       if (!e.altKey) {
         if (this.grid) { this._snapToGrid(winId, e.clientX, e.clientY); snapped = true; }
         else { const snap = this._getSnapZone(e.clientX, e.clientY); if (snap) { this._applySnap(winId, snap); snapped = true; } }
@@ -1613,6 +1613,7 @@ const tabGroupMethods = {
       newHost.gridBounds = hostWin.gridBounds ? { ...hostWin.gridBounds } : null;
       newHost.isMaximized = hostWin.isMaximized;
       newHost.prevBounds = hostWin.prevBounds;
+      newHost._isSnapped = !!hostWin._isSnapped; newHost._preSnapBounds = hostWin._preSnapBounds || null;   // (the group's frame is its box now: snapped as that was, never as it was itself before it joined)
       promoted = newHost;
     } else if (hostWin && hostWin.element.contains(win.content)) {
       this._letGo(hostWin, win);
