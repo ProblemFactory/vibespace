@@ -11,7 +11,7 @@ import { installSidebarRail, PANEL_TABS } from './sidebar-rail.js';
 import { isSignInRow } from '../day-one.js'; // lane door-day-one-landing: a sign-in terminal is not a session row
 import { installSidebarWorkbench } from './sidebar-workbench.js';
 import { installSidebarColumn } from './sidebar-column.js'; // lane duo-build-1: the regular class's list column (one stream of rows)
-import { installSidebarTasks, SESSION_STATE_META } from './sidebar-tasks.js';
+import { installSidebarTasks } from './sidebar-tasks.js';
 import { installSidebarTeam } from './sidebar-team.js'; // row B-5418: a team in the list of Task Groups
 import { installSidebarStatus } from './sidebar-status.js'; // 主开发 r19458: a status word is written on its card, the list is not drawn anew for it
 import { keepRealCwds } from '../task-membership.js'; // PURE (主开发 r18901): a row whose folder's real path is not read yet keeps the one the list before had
@@ -22,7 +22,8 @@ import { setAutoResumeForAll, openResumeStoppedDialog } from './bulk-resume.js';
 import { UI_ICONS } from './icons.js';
 import { createBarFold } from './bar-fold.js'; // lane ui-controls-and-bugs: the filter row folds through THE chrome-bar fold
 import { applyRescues } from './rescue-marks.js';   // 主开发 r10125 (iii): the rescue's mark on every page
-import { patchSays, TERMINAL_STATE_META } from './terminal-says-view.js'; // row B-1c52: a terminal's own word on its card, patched in place too
+import { patchSays } from './terminal-says-view.js'; // row B-1c52: a terminal's own word on its card, patched in place too
+import { stateBoxes } from './state-filter.js'; // row B-5418: the flat list is narrowed by the states its cards show
 import { paintStateChip } from './session-card.js';
 import { patchStashHints } from './stash-strip.js'; // 2026-09-27: the card's "N waiting" hint (the stash fact), patched in place
 import { standRowsOf, opensBehind } from './window-standing-view.js'; // row B-0848: the live rows whose program went on, or that let a conversation go
@@ -803,7 +804,7 @@ class Sidebar {
     // menu; backend's own toggle check never matched)
     const menu = createPopover(anchor, 'backend-filter-menu status-filter-menu');
     // On the Task Groups tab (flat Tasks view) the first section is the session
-    // STATE filter (working/needs-input/…/done) — it lives HERE so all
+    // STATE filter (./state-filter.js, by the cards' words) — it lives HERE so all
     // narrowing controls share one menu instead of a second toolbar row.
     if (this._activeTab === 'tasks' && this._boardView === 'tasks') {
       const head = document.createElement('div');
@@ -811,21 +812,8 @@ class Sidebar {
       head.style.borderTop = 'none';
       head.textContent = tr('State');
       menu.appendChild(head);
-      const cur = new Set(this._taskViewStatusFilter || []);
-      const apply = () => {
-        const arr = [...cur];
-        this._taskViewStatusFilter = arr.length ? arr : null;
-        try { localStorage.setItem('vibespace.taskViewFilter', JSON.stringify(this._taskViewStatusFilter)); } catch {}
-        this._render();
-      };
-      for (const st of ['working', 'needs-input', 'blocked', 'review', 'done', 'idle', 'running']) {   // (the last two: a terminal's, row B-1c52)
-        const row = document.createElement('label'); row.className = 'status-filter-item';
-        const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = cur.has(st);
-        cb.onchange = () => { cb.checked ? cur.add(st) : cur.delete(st); apply(); };
-        const lbl = document.createElement('span'); lbl.textContent = (SESSION_STATE_META[st] || TERMINAL_STATE_META[st]).label;
-        row.append(cb, lbl);
-        menu.appendChild(row);
-      }
+      const waiting = this._waitingSet(), found = new Set((this._flatAll || []).flatMap((s) => this._picksOf(s, waiting)));
+      stateBoxes(menu, this._taskViewStatusFilter, found, (picks) => { this._taskViewStatusFilter = picks; this._render(); });
       const hint = document.createElement('div');
       hint.className = 'status-filter-hint';
       hint.textContent = tr('none checked = show all states');
@@ -857,15 +845,15 @@ class Sidebar {
         menu.appendChild(row);
       }
     }
-    {
+    const backends = this._getAvailableBackends(), several = backends.length > 1 || this._backendFilter.size > 0 || !menu.childNodes.length;   // (of one program there is nothing to choose, like of one machine below; the menu is never empty)
+    if (several) {
       const bhead = document.createElement('div');
       bhead.className = 'status-filter-sec';
       if (this._activeTab === 'tasks' && this._boardView !== 'tasks') bhead.style.borderTop = 'none';
       bhead.textContent = tr('Backend');
       menu.appendChild(bhead);
     }
-    const backends = this._getAvailableBackends();
-    for (const id of backends) {
+    for (const id of several ? backends : []) {
       const meta = getBackendMeta(id);
       const row = document.createElement('label'); row.className = 'status-filter-item';
       const cb = document.createElement('input');

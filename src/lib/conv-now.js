@@ -19,6 +19,8 @@ const NOW = {
 }; NOW.on = NOW.works;
 const SIGN = { stuck: [() => tc('remark', 'It says it is stuck'), svg('<path d="M8 2.2l6 10.6H2L8 2.2zM8 6.4v3M8 11.2h.01"/>')], asks: [() => tc('remark', 'It says it needs an answer'), svg('<circle cx="8" cy="8" r="5.8"/><path d="M6.4 6.4a1.6 1.6 0 1 1 2.3 1.5c-.5.3-.7.6-.7 1.1M8 11.2h.01"/>')], look: [() => tc('remark', 'It says there is something to look at'), svg('<path d="M1.6 8S4 3.8 8 3.8 14.4 8 14.4 8 12 12.2 8 12.2 1.6 8 1.6 8z"/><circle cx="8" cy="8" r="1.7"/>')], done: [() => tc('remark', 'It says it is done'), svg('<path d="M3 8.6l3.2 3.2L13 5"/>')] };
 
+/** what is said of it beside its state (remarkOf's signs), for a place that names them all */
+export const REMARKS = Object.freeze(Object.keys(SIGN)), remarkWord = (sign) => SIGN[sign][0]();
 /** the word of a state. Of one that is held back by a limit, and not by its team, it says so: «on hold» alone left open what it waits for (`n.limit`, doesOf's) */
 export const wordOf = (does, n = null) => (does === 'queue' && n && n.limit ? tc('does', 'Waits for its limit to reset') : NOW[does] ? NOW[does][0]() : ''), signOf = (does) => (NOW[does] ? NOW[does][1] : '');
 /** …on a card of the list, whose width is for the name: two of them in fewer letters, whole at the pointer */

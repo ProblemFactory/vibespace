@@ -5,17 +5,9 @@
 // window's own title bar and on its tab: that one is the program's word alone, whatever its agent declared. Nothing here acts on the word.
 import { t } from './i18n.js';
 import { shownOf } from '../terminal-says.js';
-import { valueWord } from './value-words.js';
 import { wordOf } from './conv-now.js';   // the one word of every place (row B-5418)
 
-const svg = (d) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-/** the three states that only a terminal has: no agent sets them and no person picks them (sidebar-tasks SESSION_STATE_META holds those that can be set) */
-export const TERMINAL_STATE_META = {
-  waits: { label: valueWord('terminal-state', 'waits', t), color: 'var(--yellow, #e5c07b)', icon: svg('<path d="M6 6a2 2 0 113 1.7c-.6.5-1 .9-1 1.8"/><circle cx="8" cy="12" r=".7" fill="currentColor" stroke="none"/>') },
-  idle: { label: valueWord('terminal-state', 'idle', t), color: 'var(--text-dim)', icon: svg('<circle cx="8" cy="8" r="4.5"/>') },
-  running: { label: valueWord('terminal-state', 'running', t), color: 'var(--text-secondary)', icon: svg('<path d="M5.5 3.5l6.5 4.5-6.5 4.5z"/>') },
-};
-const COLOR = { working: 'var(--green)', waiting: TERMINAL_STATE_META.waits.color, idle: TERMINAL_STATE_META.idle.color };
+const COLOR = { working: 'var(--green)', waiting: 'var(--yellow, #e5c07b)', idle: 'var(--text-dim)' };
 
 const liveRow = (s) => !!s && (s.status === 'live' || s.status === 'tmux');
 /** What row `s` of the list shows → { state, kind, derived } or null (src/terminal-says.js shownOf). `status` = its board record, `blinks` = its window here blinks for the person */
@@ -31,8 +23,6 @@ export function waitKeyOf(s) {
 }
 /** does a live row need the person by its program's own word? A menu that they opened themselves raises nothing, nor does a wait for what is not known */
 export const saysNeeds = (s) => !!(s && s.says && s.says.is === 'waiting' && s.says.kind && s.says.kind !== 'dialog');
-/** a state filter that was saved names what a row shows it does, or what is said of it beside that (`declared`). One box stands for whoever needs the person, and «working» for whatever runs and is not known to rest */
-export const filterHas = (picked, shown, declared = null) => picked.includes(shown === 'waits' ? 'needs-input' : shown) || (shown === 'running' && picked.includes('working')) || (!!declared && picked.includes(declared));
 
 /** the second half of the mark's hover: what is seen of it. null = the sentences of before stand */
 export function activityOf(shown) {

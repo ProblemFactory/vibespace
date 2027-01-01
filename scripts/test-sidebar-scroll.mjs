@@ -336,8 +336,12 @@ const WORDS = `(async () => {
   // the board of the groups: the count at the group's head, and the card's place among the 190
   sb._sessionStatuses = {}; await go('tasks', 'groups'); await until(() => order().length >= N); { const head = () => sb.listEl.querySelector('.task-board-item .task-attn-badge')?.textContent || '', was = card(9), at = order(), h0 = head(), r = await watch(() => say({ [key(9)]: rec('blocked', 'the key is missing') }), () => ({ ...of(9), same: card(9) === was, head: [h0, head()] })); await watch(() => say({ [key(12)]: rec('blocked', 'this too') })); const is = order(); out.board = { ...r, two: head(), first: is.slice(0, 2), rest: is.slice(2).join() === at.filter((x) => x !== 'w-9' && x !== 'w-12').join(), n: is.length }; }
   // the flat list under a filter: one that comes in draws it, a word that leaves everybody where they are does not
-  for (const k of Object.keys(all)) delete all[k]; sb._sessionStatuses = {}; sb._taskViewStatusFilter = ['blocked']; await go('tasks', 'tasks'); { const n0 = order(), none = !!sb.listEl.querySelector('.task-view-empty'), r0 = await watch(() => say({ [key(19)]: rec('blocked', 'the first of them') })), n1 = order(), r = await watch(() => say({ [key(20)]: rec('blocked', 'and this') })), n2 = order(), r2 = await watch(() => say({ [key(20)]: rec('blocked', 'and why') }), () => of(20)); out.filter = { none, n: [n0.length, n1.length, n2.length], came: n1.includes('w-19') && n2.includes('w-20'), draws: [r0.draws, r.draws, r2.draws], cards: r2.cards, tip: r2.tip }; }
-  sb._taskViewStatusFilter = null; window.fetch = f0; return out;
+  for (const k of Object.keys(all)) delete all[k]; sb._sessionStatuses = {}; await go('tasks', 'tasks');
+  // …chosen in the menu itself: a box for each state that there is, by the word of the cards (src/lib/state-filter.js), and it is kept
+  await watch(() => say({ [key(19)]: rec('blocked', 'for its box') }));
+  document.getElementById('backend-filter').click(); await pics(); { const menu = document.querySelector('.backend-filter-menu'), rows = [...menu.querySelectorAll('[data-pick]')]; out.boxes = { all: rows.map((r) => r.dataset.pick + ':' + r.textContent), fits: menu.getBoundingClientRect().bottom <= innerHeight && menu.getBoundingClientRect().top >= 0 }; menu.querySelector('[data-pick="said:stuck"] input').click(); out.boxes.kept = localStorage.getItem('vibespace.taskViewStates'); menu.remove(); await pics(); } await watch(() => say({ [key(19)]: null }));
+  { const n0 = order(), none = !!sb.listEl.querySelector('.task-view-empty'), r0 = await watch(() => say({ [key(19)]: rec('blocked', 'the first of them') })), n1 = order(), r = await watch(() => say({ [key(20)]: rec('blocked', 'and this') })), n2 = order(), r2 = await watch(() => say({ [key(20)]: rec('blocked', 'and why') }), () => of(20)); out.filter = { none, n: [n0.length, n1.length, n2.length], came: n1.includes('w-19') && n2.includes('w-20'), draws: [r0.draws, r.draws, r2.draws], cards: r2.cards, tip: r2.tip }; }
+  sb._taskViewStatusFilter = null; localStorage.removeItem('vibespace.taskViewStates'); window.fetch = f0; return out;
 })()`;
 const wordsOf = async () => {
   await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` }); await sleep(400);
@@ -353,6 +357,7 @@ const quiet = (r) => r.cards === 0 && r.draws === 0 && r.made < 50, wordLegs = (
   along: W.along.every((a) => quiet(a) && a.came === 0 && J(a.pills) === J(['3/5', '4/5']) && a.turned && a.as),
   board: W.board.n === 190 && quiet(W.board) && W.board.same && J(W.board.head) === J(['', '1 stuck']) && W.board.two === '2 stuck' && J([...W.board.first].sort()) === J(['w-12', 'w-9']) && W.board.rest,
   filter: W.filter.none && W.filter.came && J(W.filter.n) === J([0, 1, 2]) && W.filter.draws[0] >= 1 && W.filter.draws[1] >= 1 && W.filter.draws[2] === 0 && W.filter.cards === 0 && /and why/.test(W.filter.tip),
+  boxes: J(W.boxes.all) === J(['busy:Working', 'you:Waits for you', 'rests:At rest', 'stopped:Stopped', 'said:stuck:It says it is stuck']) && W.boxes.fits && W.boxes.kept === '["said:stuck"]',
   blinks: quiet(W.blinks) && W.blinks.same && W.blinks.says !== W.blinks.rested && W.blinks.over === W.blinks.rested && W.blinks.rested !== '',
 });
 {
@@ -366,6 +371,7 @@ const quiet = (r) => r.cards === 0 && r.draws === 0 && r.made < 50, wordLegs = (
   check('r19525: what was cleared from a history is off the page in the same act, and the history is read again', L.clear, J(W.open));
   check(`r19525: the steps, the account and the time of a record that came since are on the cards behind the next word of anybody, and the list is what a whole draw makes of it, ${W.along.map((a) => a.made).join(' and ')} elements new`, L.along, J(W.along));
   check('r19458: in a group the card goes to the place its word gives it, alone, and the count at the group\'s head follows', L.board, J(W.board));
+  check('B-5418: the filter of the flat list names the states that there are, by the cards\' words, whole on the screen; the choice is kept', L.boxes, J(W.boxes));
   check('r19458: under a state filter one that comes in draws the list, also the first one of all; any other word does not', L.filter, J(W.filter));
   check('r19458: a window that blinks for the person is said on its card at once, and taken back, and the list stands', L.blinks, J(W.blinks));
   const WORD = 'src/lib/sidebar-status.js', LINE = 'if (owed && !this._patchStatuses(owed)) this._render();', src = fs.readFileSync(path.join(wt, WORD), 'utf8'); if (src.split(LINE).length !== 2) check('RED COPY (r19458): its line stands once', false);

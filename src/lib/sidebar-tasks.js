@@ -5,8 +5,8 @@ import { track } from './telemetry-client.js';
 import { t as tr, tc } from './i18n.js';
 import { overWords, refusedLong, cutWords } from './too-long.js'; // r19123: words past their bound are said, never cut in silence
 import { valueWord } from './value-words.js'; // lane ui-language: the board's state / urgency words live in the ONE door
-import { filterHas } from './terminal-says-view.js'; // row B-1c52: what a saved filter names
-import { busy, remarkOf } from './conv-now.js'; // row B-5418: what it does now, and what is said of it
+import { keptPicks, picksOf } from './state-filter.js'; // row B-5418: what the flat list is narrowed to
+import { remarkOf } from './conv-now.js'; // row B-5418: what is said of it beside its state
 import { deleteAsker, deleteRefusedText } from './task-delete-words.js'; // row B-96a4: what a delete says
 import { openMachinesTab } from './agent-update-door.js'; // B-06de: the machines, in Remote
 import { folderOf, insideFolder, membershipCwds, memberFolders, folderOnHost, onOtherMachine, isRootRow, leftOutOf, askedAs, liveIdOf, isMemberOf, startAnswer } from '../task-membership.js'; // PURE (lane open-task-binds): THE folder rule, the server's groupsForSession asks the same one
@@ -83,7 +83,7 @@ export function installSidebarTasks(SidebarClass) {
     const ls = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
     this._boardView = this.app.settings?.get('sidebar.defaultBoardView') || 'groups';
     this._taskViewSortMode = ls('vibespace.taskViewSort', 'urgency'); // urgency|status|recent|name
-    try { this._taskViewStatusFilter = JSON.parse(localStorage.getItem('vibespace.taskViewFilter') || 'null'); } catch { this._taskViewStatusFilter = null; }
+    this._taskViewStatusFilter = keptPicks();
     this._sessionStatuses = {}; // sessionKey → {state, urgency, reason, setBy, at}
     this._fetchTasks();
     this._fetchStatuses();
@@ -928,20 +928,15 @@ export function installSidebarTasks(SidebarClass) {
     return wrap;
   };
 
-  // What the flat list sorts and filters a row by, in the words of its filter: what its card says it does now (row B-5418, sidebar-team.js _nowOf), and beside it what is said of it, where the card shows that
-  proto._synthSessionState = function(s, waiting) {
-    const n = this._nowOf(s); return this._needsPerson(s, waiting) ? 'waits' : busy(n.does) ? 'working' : n.does === 'terminal' ? (s.status === 'external' ? null : 'running') : ['rests', 'queue', 'lead'].includes(n.does) ? 'idle' : null;
-  };
-  proto._saidOfIt = function(s) { const st = this.getSessionStatus(s), r = remarkOf(st, this._nowOf(s)); return r && r.sign ? st.state : null; };
+  // What the flat list sorts and filters a row by: what its card says it does now (row B-5418, sidebar-team.js _nowOf), and beside it what is said of it, where the card shows that → the boxes of the filter that find it (./state-filter.js)
+  proto._picksOf = function(s, waiting) { const n = this._nowOf(s); return picksOf(n, remarkOf(this.getSessionStatus(s), n), this._needsPerson(s, waiting)); };
 
-  // Task View sort rank: urgency dominates (mode 'urgency'), or status dominates
-  // (mode 'status'). The status weight floats blocked/needs-input up, sinks done.
+  // Task View sort rank: urgency dominates (mode 'urgency'), or the state does (mode 'status'): who needs the person or is stuck comes up, who is done sinks.
+  const WEIGHT = { you: 5, 'said:stuck': 5, 'said:look': 3, busy: 2, rests: 2, queue: 2, lead: 2, terminal: 2, 'said:done': 1 };
   proto._taskViewRank = function(s, waiting, mode) {
-    const st = this.getSessionStatus(s) || {};
-    const dstate = this._synthSessionState(s, waiting), said = this._saidOfIt(s);
-    const urgency = st.urgency || (dstate || said ? 'normal' : null); // default normal (#4)
-    const urg = { urgent: 4, high: 3, normal: 2, low: 1 }[urgency] || 0;
-    const W = { blocked: 5, 'needs-input': 5, waits: 5, review: 3, working: 2, idle: 2, running: 2, done: 1 }, own = W[dstate] || 0, stateW = said === 'done' && dstate !== 'waits' ? 1 : Math.max(own, W[said] || 0);
+    const st = this.getSessionStatus(s) || {}, by = this._picksOf(s, waiting).filter((x) => WEIGHT[x] && !(x === 'terminal' && s.status === 'external'));
+    const urg = { urgent: 4, high: 3, normal: 2, low: 1 }[st.urgency || (by.length ? 'normal' : null)] || 0; // default normal (#4)
+    const stateW = by.includes('said:done') && !by.includes('you') ? 1 : Math.max(0, ...by.map((x) => WEIGHT[x]));
     return mode === 'status' ? stateW * 10 + urg : urg * 10 + stateW;
   };
 
@@ -954,7 +949,8 @@ export function installSidebarTasks(SidebarClass) {
     const recent = (a, b) => (b.lastActivity || b.startedAt || 0) - (a.lastActivity || a.startedAt || 0);
     if (mode === 'recent') return (a, b) => star(b) - star(a) || recent(a, b);
     if (mode === 'name') return (a, b) => String(a.name || a.webuiName || a.sessionId || '').localeCompare(String(b.name || b.webuiName || b.sessionId || ''));
-    return (a, b) => this._taskViewRank(b, waiting, mode) - this._taskViewRank(a, waiting, mode)
+    const had = new Map(), rank = (s) => { let r = had.get(s); if (r === undefined) had.set(s, r = this._taskViewRank(s, waiting, mode)); return r; };   // (asked once of each row for one draw, not at every comparison)
+    return (a, b) => rank(b) - rank(a)
       || star(b) - star(a)
       || recent(a, b);
   };
@@ -962,7 +958,7 @@ export function installSidebarTasks(SidebarClass) {
   proto._taskViewMatch = function(s, waiting) {
     const f = this._taskViewStatusFilter;
     if (!f || !f.length) return true;
-    return filterHas(f, this._synthSessionState(s, waiting), this._saidOfIt(s)) || (f.includes('working') && busy(this._nowOf(s).does));   // (one that works on with a question open is found by both)
+    return this._picksOf(s, waiting).some((x) => f.includes(x));
   };
   /** the states moved (sidebar-team.js _nowMoved): with a filter on, the flat list is drawn anew where a row comes or goes by it → whether it was */
   proto._filterMoved = function() {
@@ -1011,7 +1007,7 @@ export function installSidebarTasks(SidebarClass) {
   // bottom. Each card shows its cwd; tagged cards show their group badge(s).
   proto._renderTaskViewFlat = function(sessions) {
     const waiting = (this._waitingSet && this._waitingSet()) || new Set();
-    const match = (s) => this._taskViewMatch(s, waiting);
+    this._flatAll = sessions; const match = (s) => this._taskViewMatch(s, waiting);
     const sortFn = this._taskViewSortFn(waiting);
     const tagged = sessions.filter(s => this._getSessionTaskGroups(s).length > 0 && match(s)).sort(sortFn);
     // Untagged sink to the bottom — but only LIVE/tmux (active, unorganized
