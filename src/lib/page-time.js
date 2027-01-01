@@ -8,6 +8,7 @@
 //   in the near shape (today drops the date, this year drops the year;
 //                                     `full` keeps the year)
 //   dateOf(ms, { full, words, now })  the date only, the same near rule (`words`: the sentence form «11月12日», see stampAt)
+//   monthName(year, month)            a month by its name and its year: «October 2026», «2026年10月» (month 1–12; a calendar's month, of no zone)
 //   clockOf(ms, { seconds })          the time only
 //   stampSpan(from, to, { … })        a span of two instants, the date said once («10/4 11:39–11:41»)
 //   span(ms)                          a duration in the reader's units: «2 天 23 小时», «1 小时 59 分钟», «4 分钟», «12 秒»
@@ -147,6 +148,9 @@ export function dateOf(ms, { full = false, words = false, now = Date.now() } = {
   if (cjk() && !words) return sameYear ? `${a.m}/${a.d}` : `${a.y}/${a.m}/${a.d}`;
   return fmt(EN_DATE[sameYear ? 1 : 0]).format(new Date(n));
 }
+const MONTH = Object.freeze({ year: 'numeric', month: 'long' });
+/** A month by its name and its year. The middle of it is the same month in every zone. */
+export function monthName(year, month) { return fmt(MONTH).format(new Date(Date.UTC(year, month - 1, 15, 12))); }
 /** The time only. */
 export function clockOf(ms, { seconds = false } = {}) {
   const n = valid(ms);

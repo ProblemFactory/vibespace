@@ -6167,6 +6167,10 @@ html[data-vc="compact"] .sidebar-tab .task-attn-badge { display: none; }   /* (o
 .ucl-items { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.5; color: var(--text-secondary); overflow-wrap: anywhere; }
 .ucl-items li + li { margin-top: 2px; }
 .ucl-para { margin: 2px 0; font-size: 11px; line-height: 1.5; color: var(--text-secondary); overflow-wrap: anywhere; }
+/* an older month of a long list: one row, its versions below it once it is open */
+.ucl-month > summary { cursor: pointer; padding: 7px 10px; font-size: 12px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: var(--radius); }
+.ucl-month > summary:hover { color: var(--text); background: var(--bg-hover); }
+.ucl-month > .ucl-entry { margin-top: 10px; }
 
 /* Inbox readability (user request): selectable text; the ⤢ opens THE For-you window (design-user-inbox-reply §9 — the viewer modal is retired) */
 .ut-text, .ut-detail, .ut-hist-msg { user-select: text; cursor: text; }

@@ -124,7 +124,7 @@ function setStatus(record, status, { by = 'owner', now, version = null, note = n
   if (!STATUSES.includes(status)) return { ok: false, code: 'status_unknown', error: `status is ${STATUSES.join(' | ')}` };
   if (status === 'handled') {
     const v = version == null || version === '' ? null : String(version).trim();
-    if (v != null && !RELEASE_RE.test(v)) return { ok: false, code: 'version_bad', error: `the version is a release number like 2.369.330 (got ${JSON.stringify(headChars(String(version), 20))})` };
+    if (v != null && !RELEASE_RE.test(v)) return { ok: false, code: 'version_bad', error: `the version is a release number like 2027.1.4 (got ${JSON.stringify(headChars(String(version), 20))})` };
     const n = note == null ? '' : cleanLine(note);
     if (chars(n) > LIMITS.noteMax) return { ok: false, code: 'note_too_long', error: `the note is ${chars(n)} characters — ${LIMITS.noteMax} at most` };
     return { ok: true, record: { ...record, status, handledAt: now, handledBy: factName(by) || 'owner', handledVersion: v, handledNote: n || null } };

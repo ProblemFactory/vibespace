@@ -39,12 +39,12 @@ TXT
   first) and marks it handled when it is dealt with — or the maintainer
   conversation does, naming the release that shipped the fix. A mark made on
   the maintainers' instance comes back here within 6 hours, so
-  `vibespace-feedback list` says `handled in 2.369.NNN` either way. On a
+  `vibespace-feedback list` says `handled in year.month.n` either way. On a
   company deployment the maintainers can also mark it on THIS VibeSpace
   directly (their own key — it opens the feedback list and the mark, nothing
   else).
 - When a mark names the release that fixed it, your NEXT turn says so in one
-  line: «Your feedback report fb-… (about …) was handled in 2.369.NNN: <their
+  line: «Your feedback report fb-… (about …) was handled in year.month.n: <their
   note>». Nothing wakes you for it; it rides the next message.
 - WHO sent it is the server's fact: this conversation's name, its Task Group,
   the harness and the VibeSpace version are added for you — never pass them.
@@ -64,7 +64,7 @@ vibespace-feedback list --open      only the ones still open
 ```
 
 Prints the reports this conversation sent (or repeated): id, time, kind ·
-about, `open` / `handled` (`handled in 2.369.NNN` when the release that fixed
+about, `open` / `handled` (`handled in year.month.n` when the release that fixed
 it was named), `×N` when it was reported more than once, and the text. `vibespace-feedback` with no arguments prints the usage and this list.
 
 ## When NOT to use it

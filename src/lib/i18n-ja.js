@@ -2600,6 +2600,8 @@ export default {
   "Connected folders live under {base}. Shared links currently expire after 7 days; to create links that never expire, an admin can install the “mc” tool on the server.": "接続されたフォルダは {base} にあります。共有リンクは現在 7 日で期限切れになります。無期限のリンクを作成するには、管理者がサーバーに「mc」ツールをインストールしてください。",
   "What’s in this version:": "このバージョンの内容:",
   "No changelog details available.": "更新内容はありません。",
+  "{month} · {n} versions": "{month} · {n} 件の版",
+  "{month} · 1 version": "{month} · 1 件の版",
   "Close": "閉じる",
   "Its command tool left {n} process(es) running: {names}": "コマンドツールが {n} 個のプロセスを実行中のまま残しました：{names}",
   "Its command tool left {n} process(es) running on {machine}: {names}": "コマンドツールが {machine} で {n} 個のプロセスを実行中のまま残しました：{names}",

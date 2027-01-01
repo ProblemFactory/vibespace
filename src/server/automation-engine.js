@@ -50,7 +50,7 @@
  *     the instance's env sha (`maintainerSha()`, VIBESPACE_MAINTAINER_KEY_SHA; the compare is pairing-token's
  *     tokenMatches), then the verb's OWN door with the maintainer as its caller (reach: the instance) — no store row, no
  *     grant, no card, no vault entry, so the lock does not stop it. ONE audit line, subject `maintainer` (a mark's note:
- *     «marked handled by the maintainer key · 2.369.NNN»); an unknown key is answered `maintainer_key_unknown`, not audited
+ *     «marked handled by the maintainer key · year.month.n»); an unknown key is answered `maintainer_key_unknown`, not audited
  *     (the agent door's own rule for an unknown token).
  */
 const fs = require('fs');
