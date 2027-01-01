@@ -40,7 +40,7 @@
 //     Before ANY read that can wait on a process (its environ, cwd, argv), the cheap facts come first: its owner (another user's
 //     process is never read) and its state from the stat file — of the leader AND of every thread (/proc/<pid>/task/<tid>/stat, which
 //     never blocks): a process with any thread in an uninterruptible wait (state D, e.g. wedged on a network mount) holds the lock an
-//     environ read waits on, so it is NOT read: it is retried by the next pass and, still D at the last, SAID and left.
+//     environ read waits on, so it is NOT read: the passes go on, STUCK_WAIT_MS in all, until it waits no more and is judged like any other; still D then, SAID and left.
 //   At exit (and after an armed signal): in every minted root, each hub, everything rooted; then ONE mount check — a mount point
 //     inside the root, or a mount table that cannot be read, stops BOTH removals and is said — then every git worktree directly in
 //     it (removed THROUGH GIT, with a scrubbed env), then the root. Synchronous end: it runs inside an 'exit' handler.
@@ -330,7 +330,7 @@ export function rootedProcesses(root, { procRoot = '/proc', self = process.pid, 
   const leadsHere = (ppid) => { for (let q = ppid, k = 0; q > 1 && k < 64; k++) { if (q === self || chosen.has(q)) return true; const b = byPid.get(q); if (!b) return false; q = b.f.ppid; } return false; };
   for (const { pid, f } of born) {
     const st0 = f.starttime;
-    if (f.state === 'D' || anyThreadStuck(pid, procRoot)) { if (stuck) stuck.push({ pid, starttime: st0 }); continue; }   // an uninterruptible wait: its environ is not read
+    if (f.state === 'D' || anyThreadStuck(pid, procRoot)) { if (stuck) stuck.push({ pid, starttime: st0, own: leadsHere(f.ppid) || [kin, births].some((known) => known.has(`${pid}:${st0}`)) }); continue; }   // an uninterruptible wait: its environ is not read; whether it is this run's by its parents or its records, which needs nothing of it opened
     // r7711: the session keeper by its command and arguments (nothing opened); a process of this run's lineage or recorded kin by the
     // environment it was handed; r7906: the device daemon by its SHAPE and a tie needing no environment (its working folder or its
     // script in the root), nothing opened; EVERY OTHER near process is said as near and left — its environment never opened
@@ -374,6 +374,7 @@ const settle = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer
  *  inside an exit hook: never waited for). Any other signal (a TERM asked for, signal 0) is sent as before. → endByIdentity's
  *  { signalled, left } + `hard`: the identities that needed the hard signal. */
 export const GRACE_MS = 2000, GRACE_STEP_MS = 20;
+export const STUCK_WAIT_MS = 3000;   // how long one end waits, in all, for processes that wait for the disk before it calls them «unjudged» (it goes on the moment they wait no more)
 export const NEAR_WAIT_MS = 200;   // r9166: the near ones' own short wait, when the end signalled nothing (ends the moment all are gone)
 const aliveAs = (x, procRoot) => { const f = statFields(x.pid, procRoot); return !!f && f.starttime === x.starttime && f.state !== 'Z'; };
 /** «LEFT» IS WHAT MAY STILL RUN (主开发 r8930 (a), lane bl-windows — test-deliveries-resume-hub's 432 red, placed): an end's `left` names the
@@ -402,10 +403,15 @@ function endGracedAll(list, { signal = 'SIGKILL', procRoot = '/proc', kill, grac
 /** Everything rooted in `root`, ended by identity, pass after pass (≤ 3) until a pass lists nothing NEW — a process forked
  *  between a list and its signals shows in the next. `done` = the identities already ended (pid:starttime). A cwd-only or
  *  argv-only match is SAID once and left. */
-export function endRooted(root, { signal = 'SIGKILL', procRoot = '/proc', kill, done = new Set(), uid, held = procRoot === '/proc' ? process.env : null, graceMs = GRACE_MS, reread = true } = {}) {   // reread (r9166): false = the release's form, a red control only; held (r7531): the env whose hang report the held rows go beside — a fake /proc hands nothing unless a leg names one
+export function endRooted(root, { signal = 'SIGKILL', procRoot = '/proc', kill, done = new Set(), uid, held = procRoot === '/proc' ? process.env : null, graceMs = GRACE_MS, reread = true, stuckMs = procRoot === '/proc' ? STUCK_WAIT_MS : 0 } = {}) {   // reread (r9166): false = the release's form, a red control only; held (r7531): the env whose hang report the held rows go beside — a fake /proc hands nothing unless a leg names one
   root = endsRoot(root, 'endRooted');   // before a single read or signal
   const signalled = [], left = [], said = new Set(), nearSeen = [];
-  let stuck = [], waited = false;
+  // A WAIT FOR THE DISK IS SHORT, AS A RULE, AND MOSTLY SOMEBODY ELSE'S: another run's git that read the disk in the tenth of a second of the
+  // three passes was «left, unjudged», and a suite that wants nothing left was red for it (test-deliveries-resume-hub in the public run of
+  // 2.369.468; forced, it is that very line). So the passes go on, STUCK_WAIT_MS in all, until nobody waits: one that waits no more is judged by
+  // the usual road. Left, unjudged, is who still waits then: this run's own, or one that waited from the first look on.
+  let stuck = [], waited = false, first = null, until = 0;
+  const keyOf = (x) => `${x.pid}:${x.starttime}`, waits = (x) => { const f = statFields(x.pid, procRoot); return !!f && f.starttime === x.starttime && (f.state === 'D' || anyThreadStuck(x.pid, procRoot)); };
   const sayNear = (n) => {
     if (n.near === 'daemon') { say(`left pid ${n.pid} (${commOf(n.pid, procRoot)}) alone — the device daemon's shape, but nothing this run holds ties it to ${root} (no lineage, no recorded kin, no birth record under it names it, neither its working folder nor its script inside): its environment was never opened (r7914)`); return; }
     left.push({ pid: n.pid, why: `its ${n.near} only` });
@@ -413,10 +419,11 @@ export function endRooted(root, { signal = 'SIGKILL', procRoot = '/proc', kill, 
       ? `left pid ${n.pid} (${commOf(n.pid, procRoot)}) alone — its ${n.near === 'cwd' ? 'working directory' : 'argv'} lies in ${root}, but it is not this run's (no lineage to it, not its session keeper): its environment was never opened`
       : `left pid ${n.pid} (${commOf(n.pid, procRoot)}) alone — its ${n.near === 'cwd' ? 'working directory' : 'argv'} lies in ${root}, but its environ carries no HOME or daemon root the helper handed out`);
   };
-  for (let pass = 0; pass < 3; pass++) {
-    if (pass) settle(50);
+  for (let pass = 0; pass < 3 || (stuck.length && Date.now() < until); pass++) {
+    if (pass) { settle(50); while (Date.now() < until && stuck.some(waits)) settle(GRACE_STEP_MS); }
     const near = []; stuck = [];
     const fresh = rootedProcesses(root, { procRoot, near, stuck, ...(uid !== undefined ? { uid } : {}) }).filter((x) => !done.has(`${x.pid}:${x.starttime}`));
+    if (stuck.length && !first) { first = new Set(stuck.map(keyOf)); until = Date.now() + graceOnRoad(stuckMs); }
     for (const n of near) {
       if (said.has(`${n.pid}:${n.starttime}`)) continue;
       said.add(`${n.pid}:${n.starttime}`);
@@ -444,6 +451,8 @@ export function endRooted(root, { signal = 'SIGKILL', procRoot = '/proc', kill, 
     if (!waited) { const until = Date.now() + NEAR_WAIT_MS; while (Date.now() < until && nearSeen.some(stands)) settle(GRACE_STEP_MS); }
     for (const n of nearSeen) if (stands(n)) sayNear(n);
   }
+  const late = stuck.filter((x) => !x.own && !first.has(keyOf(x))); stuck = stuck.filter((x) => !late.includes(x));
+  for (const x of late) say(`pid ${x.pid} (${commOf(x.pid, procRoot)}) waits for the disk just now (state D); it did not when this end first looked, and nothing this run holds leads to it: not judged, and not counted as left`);
   for (const x of stuck) {
     left.push({ pid: x.pid, why: 'in an uninterruptible wait' });
     say(`left pid ${x.pid} (${commOf(x.pid, procRoot)}) unjudged — it is in an uninterruptible wait (state D, e.g. on a network mount), so its environ was not read`);

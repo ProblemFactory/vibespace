@@ -454,6 +454,26 @@ const M = mutantCopies('hub-boot', REPO);
 const patch = (a, b) => { if (!HB_SRC.includes(a)) throw new Error('control patch no longer applies: ' + a.slice(0, 80)); return HB_SRC.replace(a, b); };
 const mutantFile = (tag, src) => M.write('scripts/hub-boot.mjs', src, tag, { esm: true });
 const mutant = async (tag, src) => import(pathToFileURL(mutantFile(tag, src)).href);
+// A WAIT FOR THE DISK IS SHORT, AS A RULE: the end waits for it and then judges by the usual road. In the public run of 2.369.468 another run's git read
+// the disk in the tenth of a second of the three passes, and a suite that wants nothing left was red for it. The invented processes here stand in
+// state D for as many READS of their stat file as a leg says, so nothing hangs on a clock
+{
+  const reading = (rule, fn) => { const r0 = fs.readFileSync, n = {}; fs.readFileSync = (f, ...a) => { const v = r0(f, ...a), pid = /\/(\d+)\/stat$/.exec(String(f))?.[1]; if (!rule[pid]) return v; n[pid] = (n[pid] || 0) + 1; return rule[pid](n[pid]) ? String(v).replace(') S ', ') D ') : v; }; try { return fn(); } finally { fs.readFileSync = r0; } };
+  const endOf = (H, dir, rule, stuckMs) => { const sent = []; const { out, said } = reading(rule, () => saidDuring(() => H.endRooted(R, { procRoot: dir, graceMs: 0, stuckMs, kill: (pid) => sent.push(pid) }))); return { sent: sent.join(), left: out.left.map((x) => `${x.pid} ${x.why}`).join(), said: said.join('').trim() }; };
+  // ours (this process its parent, the root's home) and a stranger's (no parent here, another home) both wait for the disk for five reads: three passes alone would not outlast it
+  const DISK = scratchDir('hb-disk'); fakeIn(DISK)(9005201, { env: { HOME: path.join(R, 'h') } }); fakeIn(DISK)(9005202, { ppid: 1, env: { HOME: OUT } });
+  const five = { 9005201: (k) => k <= 5, 9005202: (k) => k <= 5 }, went = endOf(HB, DISK, five, 60000);
+  ok(went.sent === '9005201' && went.left === '' && went.said === '', 'a wait for the disk that ends: our own process is ended like any other, a stranger\'s is no matter of this end; nothing is left and nothing said', went);
+  const three = endOf(await mutant('three-looks', patch('for (let pass = 0; pass < 3 || (stuck.length && Date.now() < until); pass++) {\n    if (pass) { settle(50); while (Date.now() < until && stuck.some(waits)) settle(GRACE_STEP_MS); }', 'for (let pass = 0; pass < 3; pass++) {\n    if (pass) settle(50);')), DISK, five, 60000);
+  ok(three.sent === '' && three.left === '9005201 in an uninterruptible wait,9005202 in an uninterruptible wait', 'RED (three looks, as it was): both are «left, unjudged», ours alive and the stranger\'s counted', three);
+  // …and two that begin to wait while the end already stands there, and do not stop: a stranger's is said and not counted, ours is left and counted
+  const LATE = scratchDir('hb-late'), late = (H) => { for (const p of [9005203, 9005204]) fs.rmSync(path.join(LATE, String(p)), { recursive: true, force: true }); return endOf(H, LATE, { 9005205: (k) => { if (k === 2) { fakeIn(LATE)(9005203, { ppid: 1, state: 'D', env: { HOME: OUT } }); fakeIn(LATE)(9005204, { state: 'D', env: { HOME: path.join(R, 'h') } }); } return k <= 2; } }, 300); };
+  fakeIn(LATE)(9005205, { ppid: 1, env: { HOME: OUT } });
+  const l = late(HB), names = (s) => [...s.matchAll(/pid (\d+) \(\?\) (unjudged|waits)/g)].map((m) => `${m[1]} ${m[2]}`).join();
+  ok(l.sent === '' && l.left === '9005204 in an uninterruptible wait' && names(l.said) === '9005203 waits,9005204 unjudged', 'two that begin to wait during the end and go on: the stranger\'s is said and not counted, our own is left, unjudged', l);
+  const all = late(await mutant('late-counts', patch('!x.own && !first.has(keyOf(x))', 'false'))), none = late(await mutant('own-not-asked', patch('!x.own && !first.has(keyOf(x))', '!first.has(keyOf(x))')));
+  ok(all.left === '9005203 in an uninterruptible wait,9005204 in an uninterruptible wait' && none.left === '', 'RED: every one counted — the stranger\'s is «left»; whose it is never asked — our own goes unsaid', { all, none });
+}
 // r7531 (主开发 r7527, lane bl-ci): THE TRY's HELD PROCESSES, HANDED TO ITS RUNNER — every process endRooted LEFT in an uninterruptible
 // wait is written by its pid and start beside the try's hang report (the runner reads exactly those again before a retry, never a
 // walk); none named (an older runner, a hand run): nothing written; a fake /proc hands nothing unless a leg names an env
@@ -538,7 +558,7 @@ const sQ = endedOver(PPID);
 ok(!same(sQ) && !sQ.has(a1.kids.g1.pid), 'CONTROL (snapshot) a parent-id stop — RED: the detached grandchild g1 is missed', [...sQ]);
 const ARGVSEL = await mutant('argv-selects', patch("return { via: null, near: 'argv' };", "return { via: 'argv', near: null };"));
 ok('9005005' in jF(ARGVSEL).sel, 'CONTROL (fake /proc) the argv selects — RED: 9005005, whose HOME is outside, is selected by an argument', jF(ARGVSEL).sel);
-const STUCK = await mutant('stuck-read', patch("    if (f.state === 'D' || anyThreadStuck(pid, procRoot)) { if (stuck) stuck.push({ pid, starttime: st0 }); continue; }   // an uninterruptible wait: its environ is not read\n", ''));
+const STUCK = await mutant('stuck-read', patch("    if (f.state === 'D' || anyThreadStuck(pid, procRoot)) { if (stuck) stuck.push({ pid, starttime: st0, own: leadsHere(f.ppid) || [kin, births].some((known) => known.has(`${pid}:${st0}`)) }); continue; }   // an uninterruptible wait: its environ is not read; whether it is this run's by its parents or its records, which needs nothing of it opened\n", ''));
 const { seen: seenS } = readsOf(() => STUCK.rootedProcesses(R, { procRoot: FAKE3 }));
 const LEADER = await mutant('leader-only', patch("    if (f.state === 'D' || anyThreadStuck(pid, procRoot)) {", "    if (f.state === 'D') {"));
 const { seen: seenL } = readsOf(() => LEADER.rootedProcesses(R, { procRoot: FAKE3 }));
