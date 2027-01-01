@@ -1437,13 +1437,14 @@ function heldAccountOf(backend, id, rows = _heldRows) {
 /** THE CONVERSATION's OWN FILES ANSWER WHERE NO ROW DOES (report fb-17e12f6c47's follow, lane bl-storage): an account-bound harness's list
  *  leaves conversations out (a sub-agent's row, one past its cut), and a page can still hold such a one open. «No row» then sent its resume to
  *  the default login, whose store does not hold it. The harness's own lookup (`store.holders`: one stat a store, off the loop,
- *  bounded) → {accountId} of the one store that holds it | {refuse} by name (a store not read; more than one copy) | null (none holds it, or a
- *  harness with no such lookup: as before). */
+ *  bounded) → {accountId} of the one store that holds it | {refuse} by name (a store not read; more than one copy; every store read, and none holds
+ *  it: `nobody` — its account was deleted here, or its files were; the window then shows what VibeSpace kept of it) | null (a harness with no such lookup). */
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
 const HOLDERS_LATE = i18nKey('The account that holds this conversation cannot be told yet — the account stores did not answer in time; nothing was started. Try again in a moment.');
 const HOLDERS_NOT_READ = i18nKey('The account that holds this conversation cannot be told yet — {n} of the account stores could not be read; nothing was started. Try again in a moment.');
 // two holders: a person's page names them (HOLDERS_NAMED, the i18n); an agent's reply and the journal carry the count alone (HOLDERS_MANY, `refuse`; 主开发 r15207)
 const HOLDERS_MANY = '{n} accounts each hold a copy of this conversation, so it cannot be told which one to resume it on; nothing was started.';
+const HOLDERS_NONE = i18nKey("No account's store on this machine holds this conversation — it is not resumed on another account.");   // (src/ws-create.js says the same of a pool)
 const HOLDERS_NAMED = i18nKey('{n} accounts each hold a copy of this conversation ({names}), so it cannot be told which one to resume it on; nothing was started.');
 async function heldByFiles(backend, id, holders = null, accounts = null) {
   if (!accountBoundOf(backend)) return null;
@@ -1458,7 +1459,7 @@ async function heldByFiles(backend, id, holders = null, accounts = null) {
     const nameOf = (x) => { const name = heldNameOf(backend, x, accounts); return x === 'subscription' ? { word: name } : name === x ? { word: i18nKey('Unknown account') } : name; };
     return { refuse: fillWords(HOLDERS_MANY, { n }), code: 'resume-two-holders', holders: ids, i18n: { key: HOLDERS_NAMED, params: { n, names: ids.map(nameOf) }, names: ['names'] } };
   }
-  return r.holders.length ? { accountId: r.holders[0] || 'subscription' } : null;   // null in the list = this machine's own login
+  return r.holders.length ? { accountId: r.holders[0] || 'subscription' } : { ...no('resume-holder-unknown', HOLDERS_NONE, {}), nobody: true };   // null in the list = this machine's own login
 }
 async function heldAccountOfNow(backend, id, { holders = null, ...opts } = {}) {
   return (await heldRowNow(backend, id, opts)) || heldByFiles(backend, id, holders, opts.accounts);
@@ -1512,6 +1513,8 @@ async function boundElsewhereOf(backend, id, accountId, opts = {}) {
   if (!accountBoundOf(backend) || !accountId) return null;
   const held = await heldAccountOfNow(backend, id, opts);
   if (held && held.refuse && (held.code === 'conversation-moving' || held.code === 'holders_unread')) return { refuse: held.i18n ? held.i18n.key : held.refuse, code: held.code, message: held.refuse, ...(held.i18n ? { params: held.i18n.params } : {}), ...(held.accountId ? { accountId: held.accountId } : {}) };   // r11328 4: a member's words keep their key and params   // B-4373 slice 1a: whatever account is stated
+  // no store holds it, whichever account is stated: refused as unstated
+  if (held && held.nobody) return { refuse: held.i18n.key, code: held.code, message: held.refuse, params: held.i18n.params };
   // two stores hold a copy and the account stated is neither: refused as unstated (it would start a new conversation there, in the old one's name)
   if (held && Array.isArray(held.holders) && !held.holders.includes(accountId)) return { refuse: held.i18n.key, code: held.code, message: held.refuse, params: held.i18n.params, names: held.i18n.names };
   if (!(held && held.accountId && held.accountId !== accountId)) return null;

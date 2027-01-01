@@ -380,7 +380,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     let held = null; try { held = await heldNow(backend, conv); } catch { held = null; }
     if (held && held.code === 'conversation-moving') return refuse('move-in-progress');
     // the seam's refusals are a RESUME's words («nothing was started», «the one to resume it on»): the move keeps the code and says its own sentence (round 422)
-    if (held && held.refuse) return { ...refuse('source-unknown'), code: held.code || 'source-unknown' };
+    if (held && held.refuse) return { ...refuse('source-unknown'), code: (!held.nobody && held.code) || 'source-unknown' };
     const from = held && held.accountId ? String(held.accountId) : null;
     if (!from) return refuse('source-unknown');
     const target = String(to || '');

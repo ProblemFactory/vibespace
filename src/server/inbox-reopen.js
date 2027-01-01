@@ -79,7 +79,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
       // round 422 (report fb-17e12f6c47's follow): such a harness has no lookup by folder and its list leaves conversations out (a sub-agent's,
       // one past its cut) — its account stores are the evidence. One of them holds it, or the seam refuses BY A CODE (two copies, a store not
       // read, a move under way): the create is sent, and the create is the one that says the refusal, with its key; held by none ⇒ refused as before
-      else if (bound && (await askHeld()) && !held.host && (held.accountId || held.code)) entry = { cwd: item.cwd, located: true };
+      else if (bound && (await askHeld()) && !held.host && !held.nobody && (held.accountId || held.code)) entry = { cwd: item.cwd, located: true };
     }
     let us = {};
     // (B-0248 (c) r1053 (1): server.js hands the PENDING list — the config and the account the reopened turn is billed to, the moment a person set them)
