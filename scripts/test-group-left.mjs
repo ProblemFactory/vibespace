@@ -190,6 +190,7 @@ const BY_THE_LIST = {
   'src/server/migrations.js': [3, 'the one-shot repairs of the lists themselves'],
   'src/server/mounts-plugins-wiring.js': [1, 'which program a bare id belongs to: the name a list holds it by'],
   'src/server/team-acts.js': [3, 'whom a team has: its places, the ones it still owes among them, and in whose window the person picked the mode by hand. Who is in a team is on its list, and nobody is by a folder; one opened there and not on it yet is counted beside'],
+  'src/server/team-approvals.js': [1, 'by which right whoever leads a team answers for a member: its own place on the list of that team; who is in a team is on its list, and nobody is by a folder'],
   'src/server/why.js': [1, 'where a right comes from: the id of whoever shared it is known, and its team\'s list says of which agent program that conversation is; who is of a team is on its list alone'],
   'src/server/team-facts.js': [2, 'whom a team has, for its rooms and for what its members may use: who is in a team is on its list, and nobody is by a folder; one without an id yet is told apart on the same line'],
   'src/server/team-questions.js': [1, 'the verdict where a question of a member goes, now and as it waits: who is in a team is on its list, and nobody is by a folder'],
