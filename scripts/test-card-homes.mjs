@@ -117,6 +117,7 @@ const PLACES = [
   [CLAUDE, '_processAssistant', "status: 'streaming'", ['text']],
   [CLAUDE, 'letters', "status: 'streaming'", ['text']],   // row B-f955: the same card, made before its record comes
   [CLAUDE, '_processAssistant', 'this._place(msg)', ['tool']],
+  [CLAUDE, '_heldCut', 'const msg = ', ['result-line']],
   [CLAUDE, '_processResult', 'const pm = ', ['peer']],
   [CLAUDE, '_processResult', 'const lm = ', ['result-line']],
   [CLAUDE, '_processResult', 'const hm = ', ['result-line']],

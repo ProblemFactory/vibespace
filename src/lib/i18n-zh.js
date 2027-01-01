@@ -2048,7 +2048,6 @@ export default {
   "{name} weekly limit": "{name} 每周上限",
   "{name} — API key …{tail}": "{name} — API 密钥 …{tail}",
   "{n} active": "{n} 个活跃",
-  "{n} blocked": "{n} 个受阻",
   "{n} bookmark(s)": "{n} 个书签",
   "{n} lines": "{n} 行",
   "{n} lines, {size}": "{n} 行，{size}",

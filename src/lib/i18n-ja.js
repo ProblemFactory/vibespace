@@ -2047,7 +2047,6 @@ export default {
   "{name} weekly limit": "{name} の週間制限",
   "{name} — API key …{tail}": "{name} — API キー …{tail}",
   "{n} active": "{n} 件アクティブ",
-  "{n} blocked": "{n} 件ブロック中",
   "{n} bookmark(s)": "{n} ブックマーク",
   "{n} lines": "{n} 行",
   "{n} lines, {size}": "{n} 行、{size}",
