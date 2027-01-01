@@ -2077,7 +2077,7 @@ export function installManageAgents(App, ctx = {}) {
     const program = getBackendMeta(be).label, from = document.activeElement;
     const yes = await showConfirmDialog({ title: t('Start new conversations of {program} on “{name}”?', { program, name: p.label }), confirmText: t('Start them there'),
       message: t('“{name}” is paid by use: each new conversation of {program} costs money from now on, those that an agent, an automation or the phone opens too. Conversations that exist stay on the account they have, and no pool ever goes there by itself. Press “Default” there to take it back.', { program, name: p.label }) });
-    if (from && from !== document.body && from.isConnected) from.focus({ preventScroll: true });   // (answered, by whichever button: the keyboard goes on where the press was, and the page that is drawn anew keeps its place there)
+    if (from && from !== document.body && from.isConnected && (!document.activeElement || document.activeElement === document.body)) from.focus({ preventScroll: true });   // (answered, by whichever button: the keyboard goes on where the press was, and the page that is drawn anew keeps its place there)
     if (yes) await this._setDefaultRow(be, p.id, refresh, opts);
   },
   /** the programs whose new conversations start on `id` now → [{ key, label }] */
