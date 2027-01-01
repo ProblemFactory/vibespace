@@ -2671,7 +2671,7 @@ console.log('\n19. r3004 the store-read law: a failed read HOLDS the waits and t
     ok('19i RED control (the held record not asked): the card says the session continues by itself at its reset («timed») while nothing can (red)', !!lx && lx.waiting === 'timed', JSON.stringify(lx));
     const bar = read('src/lib/chat-status-bar.js'), card = read('src/lib/session-card.js');
     ok('19i. …the chat chip says «waiting» (never «continues at») and why, the card\'s tip says it does not continue by itself until the record reads; its optimistic repaint keeps no wait',
-      gateOf(bar.includes("const arLabel = a.armed && heldAr ? ' ' + escHtml(t('waiting')) : a.armed ? (ck ?")) && gateOf(/if \(heldAr\) title = a\.armed \? t\('Usage limit hit — the record of waiting continues could not be read/.test(bar))
+      gateOf(bar.includes("const arLabel = a.armed && (heldAr || unsure) ? ' ' + escHtml(t('waiting')) : a.armed ? (ck ?")) && gateOf(/if \(heldAr\) title = a\.armed \? t\('Usage limit hit — the record of waiting continues could not be read/.test(bar))
       && gateOf(card.includes("tchip.dataset.tip = on ? (stopF.held ? tr('Auto-continue is on, but the record of waiting continues could not be read")) && verdictOf(card.includes("stopF.waiting = !on || !(ahead > 0) || stopF.held ? false :")));
   }
 
