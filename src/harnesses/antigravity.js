@@ -355,6 +355,7 @@ module.exports = {
     modeOrder: BACKEND_CAPS.antigravity.modeOrder,   // row B-b79a: which of its modes is narrower, for its wrapper
   }),
   exe: { command: 'agy' },     // the agent executable cli-env resolves (the `acp` row's twin for a non-ACP agent)
+  laidAt: Object.freeze([Object.freeze({ word: '.local/bin/agy', file: '.local/bin/agy' })]),   // row B-6631: where its installer lays it (src/cli-update-plan.js planRemove)
   ownUpdate: Object.freeze(['update']),   // 主开发 r5800: agy's own updater (`agy update`) — the update door runs it as the shell's path
   wrapper: 'data/bin/agy-wrapper.js',
   // r11718 U1 (the memo's unit 6): the wrapper ends ONLY AFTER ITS CLI (its input closed, SIGTERM at 0.5 s, SIGKILL at 5 s, then its

@@ -5,9 +5,10 @@
  *   THE UPDATE is the door's, word for word as it stood there (its laws are written at the head of that file): `prepare` answers a refusal by name before anything starts, `runPrepared` starts, and the
  *     answer is the version that the person's shell runs afterwards.
  *   TAKING ONE OFF (`prepareRemove`, `runRemove`): a copy that npm laid is npm's to take away, by that very folder's npm; one that its maker's installer laid into the home is its word in the person's
- *     bin folder and the program behind it (that installer keeps each version in a folder `versions`: all of them). NOTHING ELSE GOES: conversations, settings and sign-ins lie elsewhere and stay. A copy of a package
- *     manager's, one outside the home, one of another account: refused by name, nothing touched. `prepareRemove` says first WHAT goes, a person reads it, and `from` holds the press to that: a machine that changed meanwhile
- *     is left alone. The answer is again what the shell finds afterwards; another copy that it finds then is named.
+ *     bin folder and the program behind it (that installer keeps each version in a folder `versions`: all of them), and where it lays them is a fact of each program (`laidAt` of its descriptor). NOTHING ELSE GOES:
+ *     conversations, settings and sign-ins lie elsewhere and stay. What goes by that name anywhere else, or is a script of the person's own in that very place, a copy of a package
+ *     manager's, one outside the home, one of another account: refused by name, nothing touched. `prepareRemove` says first WHAT goes, a person reads it, and `from` (the program, and each path that goes) holds the press to that: a
+ *     machine that changed meanwhile is left alone. Past its bound an npm is ended: by a machine's own agent with everything that it began, by the hub's starter that one program alone (what it had begun itself may go on to its end). The answer is again what the shell finds afterwards; another copy that it finds then is named.
  */
 const fs = require('fs');
 const os = require('os');
@@ -38,6 +39,8 @@ function create({ cliCmds, versionOf, harnessOf = (id) => require('./harnesses')
   const statOf = async (f) => { try { return await fsp.stat(f); } catch { return null; } };
   const lstatOf = async (f) => { try { return await fsp.lstat(f); } catch { return null; } };
   const listOf = async (d) => { try { return await fsp.readdir(d); } catch { return null; } };
+  /** does it begin as a script does → true | false | null: it could not be read */
+  const scriptAt = async (f) => { let h = null; try { h = await fsp.open(f, 'r'); const b = Buffer.alloc(2), { bytesRead } = await h.read(b, 0, 2, 0); return bytesRead === 2 && b.toString('latin1') === '#!'; } catch { return null; } finally { await h?.close().catch(() => { }); } };
   const readlinkOf = async (f) => { try { return await fsp.readlink(f); } catch { return null; } };
   const versionAt = async (backend, p) => { if (!p) return null; try { return (await versionOf(backend, p)) || null; } catch { return null; } };
 
@@ -46,7 +49,7 @@ function create({ cliCmds, versionOf, harnessOf = (id) => require('./harnesses')
     let h = null; try { h = harnessOf(String(backend)); } catch { h = null; }
     let ids = []; try { ids = typeof cliCmds.ids === 'function' ? cliCmds.ids() : []; } catch { ids = []; }
     if (!h || !ids.includes(String(backend))) return false;
-    return { ownUpdate: Array.isArray(h.ownUpdate) ? h.ownUpdate : null };
+    return { ownUpdate: Array.isArray(h.ownUpdate) ? h.ownUpdate : null, laidAt: Array.isArray(h.laidAt) ? h.laidAt : [] };
   };
   /** a child's WHOLE env: the lawful builder with the egress names, the npm's folder first on its PATH (r5855's must) — the
    *  question and the update get the same one, so both read the same npm settings */
@@ -138,7 +141,7 @@ function create({ cliCmds, versionOf, harnessOf = (id) => require('./harnesses')
   }
   /** WHAT TAKING IT OFF WOULD TAKE → { ok: true, plan, cmdPath, before } | a refusal by name. Reads only */
   async function prepareRemove(backend) {
-    if (!served(backend)) return { ok: false, code: 'no-cli' };
+    const row = served(backend); if (!row) return { ok: false, code: 'no-cli' };
     let cmdPath = null; try { cmdPath = await cliCmds.check(backend, { reask: true }); } catch { cmdPath = null; }
     const real = cmdPath ? await realOf(cmdPath) : null, own = real ? P.npmOwnerOf(real) : null, facts = { homeReal: await realOf(home) };
     if (own) {
@@ -146,12 +149,12 @@ function create({ cliCmds, versionOf, harnessOf = (id) => require('./harnesses')
       if (!facts.npmUsable) facts.shellNpm = await shellNpm();
     } else if (real) {
       const st = await statOf(real), l = await lstatOf(cmdPath), dir = path.dirname(real), at = await realOf(path.dirname(cmdPath)), its = path.basename(dir) === 'versions' ? await listOf(dir) : null;
-      Object.assign(facts, { file: !!(st && st.isFile()), mine: !!(st && l && st.uid === uid && l.uid === uid), entryDir: at, writable: (await can(at || '/', fs.constants.W_OK)) && (await can(dir, fs.constants.W_OK)), versions: its });
+      Object.assign(facts, { laid: row.laidAt, script: st && st.isFile() ? await scriptAt(real) : null, file: !!(st && st.isFile()), mine: !!(st && l && st.uid === uid && l.uid === uid), entryDir: at, writable: (await can(at || '/', fs.constants.W_OK)) && (await can(dir, fs.constants.W_OK)), versions: its });
     }
     const plan = planRemove({ known: true, cmdPath, real, facts });
     if (!plan.ok) { log(`[cli-update] ${backend}: not taken off, ${plan.code}${plan.path ? ` (${tilde(plan.path)})` : ''}`); return plan; }
     const no = refuse(backend, cmdPath); if (no) { log(`[cli-update] ${backend}: ${no}`); return { ok: false, code: 'not-run', error: no }; }
-    return { ok: true, plan: { ...plan, from: real }, cmdPath, before: await versionAt(backend, cmdPath) };
+    return { ok: true, plan: { ...plan, from: [real, ...plan.takes].join('\n') }, cmdPath, before: await versionAt(backend, cmdPath) };
   }
   /** …and what a person is told of it before the press: every path in full, the version, how */
   const previewOf = ({ plan, before }) => ({ ok: true, from: plan.from, takes: plan.takes, kind: plan.kind, version: P.versionIn(before) });

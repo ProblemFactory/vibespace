@@ -162,8 +162,14 @@ function updateAnswer({ plan, before = null, run = {}, afterPath = null, after =
 
 /** folders of managers that lay a package with npm, or a file, into a place of their own: theirs to update and to take off, never npm's (Homebrew, mise, asdf, Nix) */
 const MANAGED = /\/(?:Cellar|mise|\.?asdf|nix)\//;
+/** …and one that lays npm packages in folders of its own, behind a word that npm does not know: npm would take the package and leave the word pointing at nothing. Only a removal minds it: an update there is npm's as ever */
+const SHIMMED = /\/\.?volta\//;
+const VERSION_NAME = /^\d+\.\d+\.\d+(?:[-+.][0-9A-Za-z.+-]+)?$/;
+/** IS IT WHAT THE PROGRAM'S OWN INSTALLER LAID: `laid` its descriptor's places ([{ word, file }], under the home; `<version>` the name of one), `word` and `file` what the shell found. A program that is its word alone must be no script: whoever has
+ *  one of their own by that name, in that very place too, keeps it */
+const laidThere = (laid, word, file, script) => (Array.isArray(laid) ? laid : []).some((l) => l && l.word === word && (/\/<version>$/.test(l.file) ? file.slice(0, file.lastIndexOf('/')) === l.file.slice(0, l.file.lastIndexOf('/')) && VERSION_NAME.test(file.slice(file.lastIndexOf('/') + 1)) : file === l.file && script === false));
 const inside = (p, dir) => !!p && !!dir && p !== dir && p.startsWith(dir === '/' ? '/' : `${dir}/`);
-/** TAKING A COPY OFF (row B-6631) — {cmdPath, real: as in planUpdate; facts: {homeReal: the home, followed; of an npm folder: pkgName, npmUsable, shellNpm, writable, as there; of any other copy: file: it is
+/** TAKING A COPY OFF (row B-6631) — {cmdPath, real: as in planUpdate; facts: {homeReal: the home, followed; of an npm folder: pkgName, npmUsable, shellNpm, writable, as there; of any other copy: laid: where its installer lays it (the descriptor's `laidAt`), script: it begins with «#!», file: it is
  *  one file, mine: it and its word belong to this account, entryDir: the folder of its word, followed, writable: both folders, versions: the names beside it where its folder is called `versions`}}
  *  → {ok: true, kind: 'folder', start, pathFirst, prefix, pkg, takes} | {ok: true, kind: 'own', takes, folder?} | {ok: false, code, path?}. `takes` = every path that goes, the word that starts it first */
 function planRemove({ known = false, cmdPath, real, facts = {} } = {}) {
@@ -171,7 +177,7 @@ function planRemove({ known = false, cmdPath, real, facts = {} } = {}) {
   if (typeof cmdPath !== 'string' || !cmdPath) return { ok: false, code: 'cli-missing' };
   if (typeof real !== 'string' || !real) return { ok: false, code: 'link-unfollowed', path: cmdPath };
   if (!real.startsWith('/')) return { ok: false, code: 'by-hand', path: real };   // (a Windows machine: its installers have an uninstall of their own)
-  if (MANAGED.test(real)) return { ok: false, code: 'managed', path: real };
+  if (MANAGED.test(real) || SHIMMED.test(real)) return { ok: false, code: 'managed', path: real };
   const own = npmOwnerOf(real);
   if (own) {
     if (facts.pkgName !== own.pkg) return { ok: false, code: 'not-a-package', path: real };
@@ -185,8 +191,9 @@ function planRemove({ known = false, cmdPath, real, facts = {} } = {}) {
   if (!home || home === '/' || !inside(real, home) || !inside(entry, home)) return { ok: false, code: 'outside-home', path: real };
   if (facts.file !== true || real.includes('/node_modules/')) return { ok: false, code: 'not-a-package', path: real };   // (a folder of packages that npm keeps for something else)
   if (facts.mine !== true) return { ok: false, code: 'not-yours', path: real };
+  if (!laidThere(facts.laid, entry.slice(home.length + 1), real.slice(home.length + 1), facts.script)) return { ok: false, code: 'by-hand', path: entry };   // (a script of the person's own, a link to what they build, what another installer left: nobody can say that it is ours to delete)
   if (facts.writable !== true) return { ok: false, code: 'not-writable', path: real.slice(0, real.lastIndexOf('/')) || '/' };
-  const dir = real.slice(0, real.lastIndexOf('/')), all = Array.isArray(facts.versions) && facts.versions.length > 0 && facts.versions.every((n) => /^\d+\.\d+\.\d+(?:[-+.][0-9A-Za-z.+-]+)?$/.test(n));   // every version of it, and nothing but versions
+  const dir = real.slice(0, real.lastIndexOf('/')), all = Array.isArray(facts.versions) && facts.versions.length > 0 && facts.versions.every((n) => VERSION_NAME.test(n));   // every version of it, and nothing but versions
   return { ok: true, kind: 'own', takes: [...new Set([entry, all ? dir : real])], ...(all ? { folder: dir } : {}) };
 }
 /** THE ANSWER AFTER — {plan, before, run, left: what still stands of `takes`, asked: did the shell answer, afterPath, after: the copy it finds now} → {ok, outcome: 'removed' | 'another' | 'failed' | 'unread', …} */

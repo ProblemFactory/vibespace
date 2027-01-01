@@ -51,6 +51,8 @@ const harness = acpHarness({
   ownWord: serve.OWN_WORD,
 });
 
+// row B-6631: where its installer lays it, under the home (src/cli-update-plan.js planRemove)
+harness.laidAt = Object.freeze([Object.freeze({ word: '.opencode/bin/opencode', file: '.opencode/bin/opencode' })]);
 // it has no mode of its own that asks before each act, so it names none (`strictestPermission`)
 harness.spawn = { permissionOrder: harness.caps.modeOrder, ownModes: true };
 
