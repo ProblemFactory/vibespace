@@ -38,9 +38,11 @@ const isTalk = (text) => !!typedOn({ role: 'user', typed: true, content: [{ type
 function endsBy(why, own = false) { return why === 'note' ? 'words' : why === 'interrupt' ? 'stopped' : ['auto-resume', 'compact', 'attachment'].includes(why) || (why === 'notification' && own) ? 'no' : 'yes'; }
 /** what a hook of the person's own says as the agent stops: a note like VibeSpace's, whatever it asks for */
 const HOOK_RE = /^\s*Stop hook feedback:/, hookSaid = (c) => HOOK_RE.test(textOf(c)) && personRow(c).why === 'notification';
+/** …and what Claude Code writes as another model is picked while it works, three lines: a caveat, the command, its answer. A press in the page (or the lock that puts the model back) makes them, and no turn begins with any of the three. What a command answers begins none whatever the command; the others of them are the person's own, and run when nothing else does. In a file's map a command stands as `/name args` */
+const LOCAL_RE = /^\s*(?:<local-command-|(?:<command-message>[^<]*<\/command-message>\s*)?<command-name>\s*\/?model\s*<\/command-name>|\/model(?:\s|$))/;
 /** ONLY A CARD THAT BEGAN A TURN OF ITS OWN ENDS THE PERSON'S, and where nothing says that it did, it did not (row B-c171: the answers of a lead were laid under no question, for the messages of its groups that came along with the person's own words passed for the next turn). These begin none:
- *  the messages of a group that a turn's hook brought in (their card's name says so: src/group-card.js cardId; one that woke the conversation has another), what VibeSpace says there by itself, and a line of the program's own that names nobody. Where the list says that a turn begins with it (`turnStart`), it does */
-const rodeIn = (m) => ownLine(m) || (m.turnStart !== true && ((!!m.peerGroup && /:gm:/.test(m.id || '')) || m.ownNotice === true || (m.synthetic === true && !m.originKind)));
+ *  the messages of a group that a turn's hook brought in (their card's name says so: src/group-card.js cardId; one that woke the conversation has another), what VibeSpace says there by itself, and a line of the program's own that names nobody (`LOCAL_RE`; what a line in its shell printed, by the list's word `startsTurn`). Where the list says that a turn begins with it (`turnStart`), it does */
+const rodeIn = (m) => ownLine(m) || (m.turnStart !== true && ((!!m.peerGroup && /:gm:/.test(m.id || '')) || m.ownNotice === true || (!m.originKind && (m.synthetic === true || (m.typed !== true && (m.startsTurn === false || LOCAL_RE.test(textOf(m))))))));
 const endOf = (m) => { if (m.summary === true) return 'no'; if (userNoteOf(m) || hookSaid(m)) return 'words'; if (m.synthetic && m.startsTurn === false) return 'no';   // (the program's line beside a picture, a skill's text)
   if (rodeIn(m)) return personRow({ ...m, synthetic: false }).why === 'interrupt' ? 'stopped' : 'rode'; const who = personRow(m); return who.person ? 'yes' : endsBy(who.why, m.originKind === 'program-note'); };
 
@@ -77,7 +79,7 @@ function lastSaid(cards, { since = 0, until = Infinity, most = Infinity } = {}) 
 function wordsIn(cards) { for (let i = (cards || []).length - 1; i >= 0; i--) { const c = cards[i], text = c && c.role === 'assistant' && isTextCard(c) ? textOf(c) : ''; if (text) return { text, at: Number(c.ts) || 0, card: c.id || null }; } return null; }
 
 /** a row of a file's map, by the same rule → endOf's words | 'typed'. (A message that a program took into its running turn has a row only where a person typed it, so any other row that is not passed over began a turn) */
-const rowHow = (r) => (r.note || (r.other === 'notification' && HOOK_RE.test(r.preview || '')) ? 'words' : r.isCompact || (!r.other && OWN_RE.test(r.preview || '')) ? 'no' : r.other ? endsBy(r.other) : 'typed');
+const rowHow = (r) => (r.note || (r.other === 'notification' && HOOK_RE.test(r.preview || '')) ? 'words' : r.isCompact || (!r.other && OWN_RE.test(r.preview || '')) || ((!r.other || r.other === 'notification') && LOCAL_RE.test(r.preview || '')) ? 'no' : r.other ? endsBy(r.other) : 'typed');
 /** THE SAME OF A FILE, by its map of turns (src/transcript-service.js fullTurnmap, with what was typed into a running turn: [{ line, ts, note?, other?, isCompact?, mid?, picture? }]) → the turns a person may have typed, the newest first, between `since` and `before`: [{ line, at, until, stopped?,
  *  ends: [the lines at which words may end, in the order they are looked for] }]. `total`: the file's lines */
 function stretches(rows, { total, since = 0, before = Infinity } = {}) {

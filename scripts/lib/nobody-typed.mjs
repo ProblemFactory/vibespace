@@ -6,6 +6,9 @@ export const PICTURE = '[Image: original 2200x1480, displayed at 2000x1345. Mult
 const GROUP = { id: 'g-5d403efe', name: 'two', from: 'name-c', vendorId: 'v-1' }, JOB = '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>';
 /** the summary of a compaction as the newer Claude Code writes it where words of others are in the conversation: a mark stands in front of the sentence that every one begins with */
 export const SUMMARY = '<artifact-content-authored-by-others>\nThis session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\nThe crane was oiled.';
+/** what Claude Code says to a press on another model (on its stream, measured: scripts/fixtures/claude-cli/2.1.321-typed-model.jsonl), and the three lines of it in the chat's file, in the middle of a turn as well */
+const model = (ts, content = '<local-command-stdout>Set model to `opus (claude-opus-5-5)`</local-command-stdout>', n = 2, more = {}) => ({ type: 'user', uuid: `k-${ts}-${n}`, timestamp: iso(ts), message: { role: 'user', content }, ...more });
+const pressed = (ts) => [model(ts, '<local-command-caveat>Caveat: the messages below were made by a command.</local-command-caveat>', 0, { isMeta: true }), model(ts, '<command-name>/model</command-name>\n            <command-message>model</command-message>\n            <command-args>opus</command-args>', 1), model(ts)];
 const at = (ts, run) => { const was = Date.now; Date.now = () => ts; try { return run(); } finally { Date.now = was; } };
 
 /** each kind → how it comes: `door(N, session, ts)` by VibeSpace's own hand, `rec(ts)` as the program writes it (live), `file(ts)` as its file has it, `card(ts)` what VibeSpace keeps of it and lays at its time into a list that is read again */
@@ -17,6 +20,7 @@ export const KINDS = {
   'a group\'s message that wakes': { door: (N, s, ts) => at(ts, () => N.feedPeerCard(s, { fromName: 'name-c', text: '@lead the crane is oiled', kind: 'peer', recorded: 'You were @mentioned', group: { ...GROUP, at: ts - 4000 } })) },
   'a job\'s word': { rec: (ts) => ({ type: 'attachment', uuid: `k-${ts}`, timestamp: iso(ts), attachment: { type: 'queued_command', prompt: JOB, commandMode: 'task-notification' } }), file: (ts) => ({ type: 'attachment', uuid: `k-${ts}`, timestamp: iso(ts), attachment: { type: 'queued_command', prompt: JOB, commandMode: 'task-notification' } }) },
   'a compaction\'s summary': { rec: (ts) => ({ type: 'user', isSynthetic: true, isCompactSummary: true, uuid: `k-${ts}`, timestamp: iso(ts), message: { role: 'user', content: SUMMARY } }), file: (ts) => ({ type: 'user', isCompactSummary: true, isVisibleInTranscriptOnly: true, uuid: `k-${ts}`, timestamp: iso(ts), message: { role: 'user', content: SUMMARY } }) },
+  'the program\'s word to another model': { rec: (ts) => ({ ...model(ts), isReplay: true }), file: (ts) => pressed(ts) },
 };
 /** …and when: the turn began at rest or the words went into one that ran, and by then it had done nothing that anybody heard of, had run a command, had said half of it, or was writing the answer */
 export const MOMENTS = ['at rest, at once', 'at rest', 'at rest, behind half of it', 'at rest, as it writes', 'at work', 'at work, behind half of it'];
@@ -34,7 +38,7 @@ export function live(N, kind, when, { hears = null, more = {} } = {}) {
 }
 /** …and its records as its file has them; the cards that VibeSpace keeps beside it stand in none */
 export function records(kind, when) {
-  const K = KINDS[kind], busy = when.startsWith('at work'), k = T0 + (when.endsWith('at once') ? 100 : 3000), its = K.file ? [K.file(k)] : [], now = when.endsWith('at once');
+  const K = KINDS[kind], busy = when.startsWith('at work'), k = T0 + (when.endsWith('at once') ? 100 : 3000), its = K.file ? [K.file(k)].flat() : [], now = when.endsWith('at once');
   const q = busy ? { type: 'attachment', uuid: 'q-1', timestamp: iso(T0), attachment: { type: 'queued_command', prompt: text(QUESTION) } } : { ...asked(T0), promptSource: 'sdk' };
   return [...(busy ? [{ ...asked(T0 - 9000), message: { role: 'user', content: text('and the crane?') }, promptSource: 'sdk', uuid: 'q-0' }, ...tool(T0 - 8000, 'm0')] : []), q, ...(now ? its : []), ...tool(T0 + 1000, 'm1'), ...(when.endsWith('half of it') ? [says(T0 + 2000, 'm2', HALF)] : []), ...(now ? [] : its), ...(when.endsWith('half of it') ? tool(T0 + 4000, 'm3') : []), says(T0 + 20000, 'm9', ANSWER)];
 }
