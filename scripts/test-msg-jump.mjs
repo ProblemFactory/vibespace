@@ -9,12 +9,13 @@
 //   §2 THE LADDER's DOOR: its verdict, and its second judgement where every delivery passes
 //   §3 THE ENGINE: a paced jump is never parked as a plain wake; a stopped target's jump is said «owed»
 //   §4 THE CLI against a stub server: the level's closed list, the body, the reply line
+//   §6 THE HUB BEGAN IN THE MIDDLE OF A TURN: each of the four programs, by its wrapper's own file; not known is not idle; the real wrapper of Codex stops
 // Every product line with its RED: a mutant copy (scripts/mutant-copy.mjs) with that one line taken out, read by the same leg.
 import { scratch } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
 
@@ -699,6 +700,53 @@ const leg51 = async (caps, mods = {}, cid = C, name = 'gamma', backend = 'antigr
   const HANDED_LINE = SRC(ENGINE).split('\n').find((l) => l.startsWith('    if (r && r.ok && r.queued && r.jumpHanded) {')) || '';
   const f5x = await said({ GE: red(ENGINE, HANDED_LINE + '\n', '', 'handed-listed-waiting') });
   ok(!!HANDED_LINE && names(f5x.r.body.queued).includes('gamma') && f5x.r.body.jump.outcome === 'handed', 'F5 RED: without the line the answer lists the handed target under waiting as well', { queued: f5x.r.body.queued });
+}
+
+console.log('§6 THE HUB BEGAN IN THE MIDDLE OF A TURN (主开发 r19887): what it does not know is not «idle», and what the wrapper\'s own file says is known');
+{
+  const TSF = 'src/turn-state.js', TS0 = require(path.join(REPO, TSF)), WRAP = 'data/bin/codex-chat-wrapper.js', BOTH = { peerMessage: true, jumpLevels: ['now', 'kill'] }, RUNS = `${JSON.stringify({ type: 'system', subtype: 'session_state_changed', state: 'running' })}\n`;
+  /** a conversation as a start of the hub gives it back: its turn by its ring and by its wrapper's side file, `null` where that could not be read */
+  const back = (w, cid, ring, side, TS) => { for (const s of w.sessions.values()) if (s.claudeSessionId === cid) { delete s._turnStateSeen; Object.assign(s, TS.restoredStreaming(ring, TS.sideTurn(side))); } };
+  // THE REAL WRAPPER OF CODEX, over a program that says a message, ends it, and goes on with a command: its side file there, and what the level does to that turn. `first`: the wrapper that runs since before this
+  const PROGRAM = path.join(ROOT, 'codex.cjs'); fs.writeFileSync(PROGRAM, `const fs = require('fs'), LOG = process.argv[2], rows = []; let b = ''; const put = (o) => process.stdout.write(JSON.stringify(o) + '\\n'), n = (method, p) => put({ method, params: { threadId: 'th', turnId: 'tu', ...p } });
+process.stdin.on('end', () => process.exit(0)); process.stdin.setEncoding('utf8'); process.stdin.on('data', (x) => { b += x; let i; while ((i = b.indexOf('\\n')) >= 0) { const m = JSON.parse(b.slice(0, i)); b = b.slice(i + 1); if (!m.method || !('id' in m)) continue; fs.appendFileSync(LOG, m.method + '\\n'); const say = (result) => put({ id: m.id, result }), p = m.params || {};
+  if (m.method === 'initialize') say({ userAgent: 'codex_cli_rs/0.177.3' }); else if (m.method === 'thread/start') say({ thread: { id: 'th' } });
+  else if (m.method === 'turn/start') { say({ turn: { id: 'tu' } }); setTimeout(() => { n('turn/started', { turn: { id: 'tu' } }); n('item/agentMessage/delta', { itemId: 'a1', delta: 'I look' }); n('item/completed', { item: { type: 'agentMessage', id: 'a1', text: 'I look', phase: 'commentary' } }); n('item/started', { item: { type: 'commandExecution', id: 'c1', command: 'sleep 99', cwd: '/w', status: 'inProgress' } }); }, 60); }
+  else if (m.method === 'thread/queue/add') { rows.push({ id: 'q' + m.id, input: p.input, clientUserMessageId: p.clientUserMessageId }); say({ queuedSubmission: rows[rows.length - 1] }); } else if (m.method === 'thread/queue/list') say({ data: rows, nextCursor: null });
+  else if (m.method === 'turn/interrupt') { say({}); n('turn/completed', { turn: { id: 'tu', status: 'interrupted' } }); } else say({}); } });\n`);
+  let nth = 0; const runs = async (file) => {
+    const d = path.join(ROOT, `cx${++nth}`), side = path.join(d, 's.json'), log = path.join(d, 'asked'), HOME = path.join(d, 'home'); fs.mkdirSync(HOME, { recursive: true }); fs.writeFileSync(log, '');
+    const p = spawn(process.execPath, [file, path.join(d, 's.buf'), side, process.execPath, PROGRAM, log], { stdio: ['pipe', 'pipe', 'ignore'], env: { PATH: process.env.PATH, HOME, VIBESPACE_SKIP_AGENT_HOOKS: '1', CODEX_WEBUI_CWD: d } }); let out = ''; p.stdin.on('error', () => { }); p.stdout.on('data', (x) => { out += x; }); const over = new Promise((r) => p.on('close', r));
+    const until = async (what) => { for (let i = 0; i < 600; i++) { let v = null; try { v = what(); } catch { /* (being written) */ } if (v) return v; await new Promise((r) => setTimeout(r, 20)); } return null; }, read = () => JSON.parse(fs.readFileSync(side, 'utf8')), asked = () => fs.readFileSync(log, 'utf8').split('\n');
+    p.stdin.write(JSON.stringify({ type: 'chat-input', text: 'go', msgId: 'm1' }) + '\n'); await until(() => out.includes('sleep 99')); await new Promise((r) => setTimeout(r, 260));   // (its file is written a fifth of a second behind a change)
+    return { side: await until(read), gets: (frame) => p.stdin.write(JSON.stringify(frame) + '\n'), stopped: () => until(() => asked().includes('turn/interrupt')), waits: () => until(() => asked().includes('thread/queue/add')), asked, ends: async () => { p.stdin.end(); p.kill('SIGKILL'); await over; } };
+  };
+  const OLD = M.write(WRAP, editAnchor(SRC(WRAP), '    return;   // (a message that is over ends no turn:', '    meta.streaming = false; scheduleMeta(); return;   // (a message that is over ends no turn:', WRAP), 'of-before'), [now, before] = await Promise.all([runs(path.join(REPO, WRAP)), runs(OLD)]);
+  ok(now.side.streaming === true && now.side.activeTurnId === 'tu' && before.side.streaming === false && before.side.activeTurnId === 'tu', 'the side file of Codex\'s wrapper in the middle of a turn, behind a message that is over: its turn runs. RED (the wrapper of before): it says that none does, beside the name of the one that runs', [now, before].map((x) => [x.side.streaming, x.side.activeTurnId]));
+  // each of the four, in the middle of its turn, behind a start of the hub · `side`: its wrapper's file, Codex's the one of before, as it runs for weeks yet
+  const FOUR = [['Claude Code', 'claude', { jumpLevels: ['now', 'kill'] }, { streaming: true }, RUNS], ['Codex', 'codex', BOTH, before.side, ''], ['OpenCode', 'opencode', { peerMessage: true }, { streaming: true, activePromptId: 'p1' }, ''], ['Antigravity', 'antigravity', ADV, { streaming: true, activePromptId: 'p1' }, '']];
+  const asks = async ([, backend, caps, side, ring], level, { DELIVER, TS = TS0, unread = false } = {}) => { const w = world({ ...(DELIVER ? { DELIVER } : {}), wrap: { [C]: { backend, caps } }, alsoInbox: backend === 'claude' ? [C] : [] }); back(w, C, unread ? '' : ring, unread ? null : side, TS); const r = await w.send('gamma', level); return { said: r.status === 200 ? r.body.jump.outcome : r.body.code, error: r.body.error || '', frame: w.frames[0] || null, posts: w.posts.length, w }; };
+  const all = async (o) => { const out = []; for (const x of FOUR) for (const lv of ['now', 'kill']) { const r = await asks(x, lv, o); out.push(`${x[0]} ${lv}: ${r.said} ${r.frame ? r.frame.jump || 'no level' : 'nothing written'}`); } return out; };
+  const WANT = ['Claude Code now: handed now', 'Claude Code kill: handed kill', 'Codex now: handed now', 'Codex kill: handed kill', 'OpenCode now: jump-unserved nothing written', 'OpenCode kill: jump-unserved nothing written', 'Antigravity now: handed now', 'Antigravity kill: handed kill'];
+  const got = await all(), same = (a, b) => JSON.stringify(a) === JSON.stringify(b); ok(same(got, WANT), 'the hub began in the middle of a turn, and somebody jumps in: the level reaches the wrapper that serves it, and where none does the sender reads that nothing was sent', got);
+  const asItIs = await all({ TS: red(TSF, "  for (const k of ['activeTurnId', 'activePromptId']) if (Object.hasOwn(side, k)) return !!side[k];\n", '', 'streaming-as-it-is') }); ok(asItIs[2] === 'Codex now: ran no level' && asItIs[3] === 'Codex kill: ran no level', 'RED (`streaming` taken as it stands, 2.369.468): Codex is told as idle, its message goes without the level and waits behind the turn, and the sender reads that no turn ran', asItIs.slice(2, 4));
+  // nobody could read that file: not known, and not taken for idle
+  const DROPS = red(LADDER, "const busy = busyOf(cid); if (busy === false) return { ok: true, outcome: 'idle' };", "const busy = busyOf(cid); if (busy !== true) return { ok: true, outcome: 'idle' };", 'not-known-is-idle'), blind = await all({ unread: true }), drops = await all({ unread: true, DELIVER: DROPS });
+  ok(same(blind, WANT) && drops.every((x) => / (?:no level|nothing written)$/.test(x)) && drops[2] === 'Codex now: ran no level', 'nobody can say whether its turn runs: the level goes to the wrapper, which looks for itself. RED (not known is idle): every one of them goes without its level, and Codex is told as one at rest', { blind, drops });
+  const oc = await asks(FOUR[2], 'now', { unread: true }); ok(/whether its turn is running is not known here/.test(oc.error) && /nothing was stopped/.test(oc.error) && oc.posts === 0, 'and the refusal says that it is not known, and that nothing was stopped', oc.error);
+  const gap = async (DELIVER) => { const w = world(DELIVER ? { DELIVER } : {}); back(w, B, '', null, TS0); return (await w.send('beta', 'gap')).body.jump; }, g1 = await gap(), g2 = await gap(DROPS); ok(g1.outcome === 'handed' && g1.code === 'inbox', 'a gap into Claude\'s own inbox, of which nobody can say whether it works: said as handed, for whichever it is', [g1, g2]);
+  // at rest it is known, as ever: a wake, its level unused, also for one who may only write to it
+  const rest = []; for (const [, backend, caps, side] of [FOUR[1], FOUR[3]]) { const w = world({ wrap: { [C]: { backend, caps } } }); back(w, C, '', Object.hasOwn(side, 'activeTurnId') ? { streaming: false, activeTurnId: null } : { streaming: false, activePromptId: null }, TS0); const r = await w.send('gamma', 'now'); rest.push(r.body.jump.outcome, 'jump' in w.frames[0]); } ok(same(rest, ['ran', false, 'ran', false]), 'one at rest behind a start of the hub: the wake it is, without a level', rest);
+  // …to its end: the frame as the hub wrote it goes into that wrapper, and the turn is stopped; the frame of before only waits
+  const goes = (await asks(FOUR[1], 'now')).frame, went = (await asks(FOUR[1], 'now', { unread: true, DELIVER: DROPS })).frame, late = await runs(OLD); before.gets(goes); late.gets(went);
+  const [hit, missed] = await Promise.all([before.stopped(), late.waits()]); ok(hit === true && missed === true && !late.asked().includes('turn/interrupt'), 'the level stops the turn that runs in the wrapper of before. RED (without its level): the same message only takes its place behind that turn', { hit, missed, asked: late.asked() });
+  await Promise.all([now.ends(), before.ends(), late.ends()]);
+  // an error in the middle of a turn, which the program tries again, is no end of it: the REAL reader of Codex's stream
+  const CEV = 'src/server/stdout/codex-events.js', reads = (CE) => { const s = { backend: 'codex', backendSessionId: 'th-1', mode: 'chat' }, all = new Proxy({}, { get: () => () => undefined }); let feed = null; CE.create({ engine: all, deliverRef: all, permissionRulesRef: null }).attach(s, 'w-1', { onData: (f) => { feed = f; }, onExit() { }, write() { } }, { feedLive() { }, broadcastToSession() { }, broadcastActiveSessions() { }, readSessionMeta: () => ({}), writeSessionMeta() { }, updateSessionTodos() { } });
+    return [{ type: 'task_started', turn_id: 't1' }, { type: 'task_failed', error: 'x', in_turn: 't1', will_retry: true }, { type: 'task_failed', error: 'x', in_turn: 't1', will_retry: false }, { type: 'task_failed', error: 'x', turn_id: 't1' }].map((payload) => { feed(JSON.stringify({ timestamp: new Date().toISOString(), type: 'event_msg', payload }) + '\n'); return s._isStreaming; }); };
+  const mid = reads(require(path.join(REPO, CEV))), ends = reads(red(CEV, "(evType === 'task_failed' && payload.willRetry !== true && payload.will_retry !== true && !(payload.in_turn && !payload.turn_id))", "evType === 'task_failed'", 'any-error-is-an-end'));
+  ok(same(mid, [true, true, true, false]) && same(ends, [true, false, false, false]), 'an error in the middle of a turn leaves it running, and its own failed end ends it. RED (any error is an end): the rest of that turn is told as idle', { mid, ends });
+  ok(/    wrapperStreaming = sideTurn\(wrapperMeta\);/.test(SRC('src/server/boot-restore.js')) && /return \{ streaming: sideTurn\(sc\), mtimeMs:/.test(SRC('src/server/wrapper-files.js')), 'a start of the hub and an opened chat read the side file by the same rule');
 }
 for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 1, label: 'red copies: ' })) ok(c.pass === true, c.name, c.detail);
 report();

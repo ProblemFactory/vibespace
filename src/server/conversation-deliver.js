@@ -1601,8 +1601,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (!s) return null;
     // a chat session's "busy" is evidence (a record set the flag); "idle" is said only once the harness has spoken its own
     // turn state this process (`_turnStateSeen`) — a RESTORED session wires `_isStreaming = false` before any record, and
-    // that default read as "target mid-turn: no" (verify r1 N3, reproduced); unknown is said as unknown
-    if (s.mode === 'chat') return s._isStreaming === true ? true : (s._turnStateSeen === true ? false : null);
+    // that default read as "target mid-turn: no" (verify r1 N3, reproduced); unknown is said as unknown. …or its wrapper has:
+    // at a turn's begin and end, and in its own file as the hub began (`_turnTold`, src/turn-state.js sideTurn; 主开发 r19887)
+    if (s.mode === 'chat') return s._isStreaming === true ? true : (s._turnStateSeen === true || s._turnTold === true ? false : null);
     const at = Number(s._lastPtyDataAt) || 0;
     return at && clock.now() - at < RETRY_TERMINAL_BUSY_MS ? true : null;
   }
@@ -3790,7 +3791,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  by the send route BEFORE anything is posted and again by the ladder at its door (the target's turn may begin between).
    *  A conversation ANOTHER machine of this hub runs (paired to it, or reached by ssh) is this hub's own: ONE level reaches it, «now», for a chat that
    *  this hub runs there, whose own wrapper adverts it (r18712) and whose link stands as far as is known (r18753); every other is REFUSED, as a level no wrapper serves; a target with no turn
-   *  running (idle, stopped, or not yet known busy) is SERVED as the wake it is, its level unused; a busy target whose harness
+   *  running (idle or stopped; one of which that is not known is judged as a busy one, r19887) is SERVED as the wake it is, its level unused; a busy target whose harness
    *  takes a message into its running turn (the descriptor's 'cli-inbox': the CLI reads it at its next step) is served at
    *  the gap that way; every other level on a busy target waits for a wrapper that serves it — refused with its words, never
    *  a plain message in its place.
@@ -3813,7 +3814,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (there && listThere(s.host) === 'nobody') return { ok: false, code: 'jump-unserved', why: `${require('../hub-act-policy.js').refusalText('hub_act_denied', { machine: machineName(s.host), kind: 'input', reason: 'nobody' })} — nothing was sent; without --jump it is posted and waits for its next turn` };   // r19549: whoever set Never meant every agent's words there
     if (!s) return { ok: true, outcome: 'idle', stopped: true };   // r12158 S1: not running here nor there — its resume owed: the level never acts
     if (s.form === 'interactive') return { ok: false, code: 'jump-unserved', why: 'it runs in a terminal that VibeSpace drives (Chat (interactive)), and what others send it waits for the next prompt its person sends: no jump reaches it — nothing was sent; send it without --jump' };   // row B-1c52: its harness row says cli-inbox, and that inbox is closed for this form
-    if (busyOf(cid) !== true) return { ok: true, outcome: 'idle' };
+    const busy = busyOf(cid); if (busy === false) return { ok: true, outcome: 'idle' };
+    // NOT KNOWN IS NOT IDLE (主开发 r19887): the level was dropped here, its message waited behind a turn that ran on, and its sender read that no turn ran. Where nobody can say, whoever can see it is handed the level: a program that reads the message at its next step,
+    // or a wrapper that serves the level and looks for itself (no turn runs: the message runs as the wake it is). Nobody can: refused by name, for nothing would be stopped
     if (level === 'gap' && capsOf(s.backend).peerDelivery === 'cli-inbox') return { ok: true, outcome: 'into-turn' };
     // B-60a0 U2: its running wrapper serves the level — asked only on the lane whose frame carries one (the descriptor's 'rpc-queue': the
     // rung that writes the wrapper's own frame); the advert is the process's word, never its harness's name. r13239 (2): the rung's own predicate
@@ -3822,7 +3825,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // B-60a0 U3: a cli-inbox conversation's RUNNING chat wrapper that adverts the level serves it by its own road (the chat-jump rung's predicate)
     const cj = rpc ? null : findChatJumper(cid);
     if (cj && cj.wc.jumpLevels.includes(level)) return { ok: true, outcome: 'jump' };
-    return { ok: false, code: 'jump-unserved', why: `its turn is running and its harness cannot take a «${level}» jump yet — nothing was sent; send it without --jump and it goes the way this conversation takes any message` };
+    return { ok: false, code: 'jump-unserved', why: `${busy ? 'its turn is running' : 'whether its turn is running is not known here'} and its harness cannot take a «${level}» jump yet — nothing was sent, and nothing was stopped; send it without --jump and it goes the way this conversation takes any message` };
   }
 
   /** One delivery attempt down the ladder. Returns {ok, lane, kind, peerName?,
@@ -4053,7 +4056,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
           const busy = busyOf(cid);
           notPosted = noteInboxPost(cid, { text, kind, fromName: opts.fromName || null });
           const r = await peerMsg.postToPeer(peer, text);
-          if (r.ok) { spent(); cardOk(); return { ok: true, lane: 'message', kind, peerName: peer.name || null, ...(busy === true ? { intoTurn: true } : {}) }; }   // intoTurn (lane queued-is-not-woke): the CLI takes it INTO its running turn — charged as master (ruled)
+          if (r.ok) { spent(); cardOk(); return { ok: true, lane: 'message', kind, peerName: peer.name || null, ...(busy === true ? { intoTurn: true } : busy === null && opts.jump != null ? { turnUnknown: true } : {}) }; }   // `turnUnknown`: a jump that the program reads at its next step, if a turn runs at all · intoTurn (lane queued-is-not-woke): the CLI takes it INTO its running turn — charged as master (ruled)
           undo1(); notPosted();
           const where = `phase ${r.phase || '?'}, ${Number(r.elapsedMs) || 0} ms${Number(r.late) > 0 ? `, our loop was ${Number(r.late)} ms late` : ''}, target mid-turn: ${busy === null ? 'unknown' : busy ? 'yes' : 'no'}`;
           // THE RETRY PARK (see the header): a TRANSIENT miss while the pid still lives is parked for the caller

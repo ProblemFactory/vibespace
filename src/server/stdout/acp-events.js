@@ -241,7 +241,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
             noteMode(msg);
             if (Array.isArray(msg.models) && msg.models.length) { try { noteHarnessModels?.(session.backend, msg.models); } catch {} }
           } else if (msg.kind === 'prompt_start') {
-            session._isStreaming = true; newLabel = 'thinking...'; try { if (!recordIsLate?.(session, msg.timestamp ? msg : { ...msg, timestamp: msg.ts })) noteTurnRunning?.(session); } catch { }   /* U1 cure 2: the ACP / agy wrappers stamp a record `ts` (ISO) — the lateness rule reads `timestamp`; judged by its OWN stamp here, the shared reader untouched */ // lane auto-resume-bulk: a prompt that starts a turn ends the stop — never a backlog's
+            session._isStreaming = true; session._turnTold = true; newLabel = 'thinking...'; try { if (!recordIsLate?.(session, msg.timestamp ? msg : { ...msg, timestamp: msg.ts })) noteTurnRunning?.(session); } catch { }   /* U1 cure 2: the ACP / agy wrappers stamp a record `ts` (ISO) — the lateness rule reads `timestamp`; judged by its OWN stamp here, the shared reader untouched */ // lane auto-resume-bulk: a prompt that starts a turn ends the stop — never a backlog's
             try { if (!recordIsLate?.(session, msg.timestamp ? msg : { ...msg, timestamp: msg.ts })) noteTurnStart?.(session); } catch { }   // B-f276 (主开发 r5188 (1)): the turn's start ends the turn before's held mark — judged by the record's own stamp, never a backlog's
             if (session._turnPersonStop && !recordIsLate?.(session, msg.timestamp ? msg : { ...msg, timestamp: msg.ts })) session._turnPersonStop = false;   // B-60a0 U4 follow (r14241): a person's Stop mark ends at the next turn's start (every reader)
             try {
@@ -257,7 +257,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
             // a turn of the account runs: its account is kept for the turn, and its owed usage read is dropped (the owner's ruling of 2026-12-01)
             try { require('../after-turn-read.js').onTurnStart(session, msg); } catch (e) { console.warn(`[acp] after-turn read (start) failed: ${e.message}`); }
           } else if (msg.kind === 'prompt_end') {
-            session._isStreaming = false; newLabel = '';
+            session._isStreaming = false; session._turnTold = true; newLabel = '';
             delete session._turnOpenSaidAt;   // the cut (D): the opening said is the turn running NOW — cleared at its end record
             try { if (session.backendSessionId) deliverRef?.noteTurnEnded?.(session.backendSessionId); } catch (e) { console.warn(`[deliver] ${id}: turn-end note failed: ${e.message}`); }
             try { TURNS.ended(session, TURNS.acpEnd(msg.stopReason), { at: Date.parse(msg.timestamp || msg.ts), turn: msg.promptId || null }); } catch { }

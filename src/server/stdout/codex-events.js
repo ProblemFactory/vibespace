@@ -258,7 +258,7 @@ function create({ engine, deliverRef, permissionRulesRef }) {
             if (msg.type === 'event_msg') {
               const evType = payload.type;
               if (evType === 'task_started' && payload.turn_id) {
-                session._isStreaming = true; newLabel = 'thinking...'; try { if (!recordIsLate?.(session, msg)) noteTurnRunning?.(session); } catch { } // lane auto-resume-bulk: a turn that starts ends the stop — never a backlog's (a replay after a restart)
+                session._isStreaming = true; session._turnTold = true; newLabel = 'thinking...'; try { if (!recordIsLate?.(session, msg)) noteTurnRunning?.(session); } catch { } // lane auto-resume-bulk: a turn that starts ends the stop — never a backlog's (a replay after a restart)
                 try { TURNS.opened(session, { at: Date.parse(msg.timestamp), turn: payload.turn_id, late: !!recordIsLate?.(session, msg) }); } catch { }
                 try { if (!recordIsLate?.(session, msg)) noteTurnStart?.(session); } catch { }   // B-f276 (主开发 r5188 (1)): the turn's start ends the turn before's held mark (a turn the wrapper's death ended has no task_complete) — never a backlog's
                 if (session._turnPersonStop && !recordIsLate?.(session, msg)) session._turnPersonStop = false;   // B-60a0 U4 follow (r14198 F5): the next turn's start ends a person's Stop mark
@@ -268,8 +268,9 @@ function create({ engine, deliverRef, permissionRulesRef }) {
                 session._turnOpenSaidAt = Date.parse(msg.timestamp) || null;   // lane queued-is-not-woke laws 2 + 3 (Shape B): the opening AS THE RECORD STATES IT (src/server/wait-watch.js «its turn opened at»); none ⇒ «it is in a turn»
                 try { const qc = session.backendSessionId || session.claudeSessionId; if (qc) deliverRef?.noteTurnStarted?.(qc); } catch (e) { console.warn(`[deliver] ${id}: turn-start note failed: ${e.message}`); }
               }
-              else if (evType === 'task_complete' || evType === 'turn_aborted' || evType === 'task_failed') {
-                session._isStreaming = false; newLabel = '';
+              // (an error IN THE MIDDLE of a turn, which the program tries again by itself or whose end comes with a record of its own, ends nothing: taken for an end, the rest of that turn was told as idle, 主开发 r19887)
+              else if (evType === 'task_complete' || evType === 'turn_aborted' || (evType === 'task_failed' && payload.willRetry !== true && payload.will_retry !== true && !(payload.in_turn && !payload.turn_id))) {
+                session._isStreaming = false; newLabel = ''; session._turnTold = true;
                 try { if ((evType !== 'task_failed' || payload.turn_id) && payload.willRetry !== true && payload.will_retry !== true) TURNS.ended(session, TURNS.codexEnd(evType, /limit|quota|overload/i.test(codexErrorEnum(payload.codexErrorInfo ?? payload.codex_error_info).name) || !!refusalBy(codexRefusalOf, payload)), { at: Date.parse(msg.timestamp), turn: payload.turn_id || null }); } catch { }   // (a failure that names no turn ended none: a /compact that was refused, an error in the middle)
                 delete session._turnOpenSaidAt;   // the cut (D): the opening said is the turn running NOW — cleared at its end record
                 try { const qc = session.backendSessionId || session.claudeSessionId; if (qc) deliverRef?.noteTurnEnded?.(qc); } catch (e) { console.warn(`[deliver] ${id}: turn-end note failed: ${e.message}`); }

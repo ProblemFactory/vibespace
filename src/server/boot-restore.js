@@ -10,7 +10,7 @@ const os = require('os');
 const path = require('path');
 const PinRecord = require('../pool-pin-record.js'); // lane lg-group-parents B-526c unit 2: the person's pin record, newer than the meta's after a stop
 const SFW = require('../settings-file-words.js'); // B-8dcf item two (PURE): the kinds a governing file covers, for a restored session
-const { restoredStreaming } = require('../turn-state.js'); // PURE (lane parked-ask-stall): the ring's last turn-state record
+const { restoredStreaming, sideTurn } = require('../turn-state.js'); // PURE (lane parked-ask-stall): the ring's last turn-state record
 const { leftWaitingOf } = require('../queue-putback.js'); // PURE (row B-b79a): what waited with a wrapper, by its own file
 const SJ = require('../said-journal.js'); // B-cd4b (the wrapper's hold): which wrapper answers a fence (its sidecar's caps.fence)
 const pty = require('node-pty');
@@ -2255,7 +2255,7 @@ async function wrapperReadOffLoop(id, meta, sockPath) {
 function wrapperReadFold(meta, wrapperFiles, sidecarText, raw, none = false) {
   // Detect mode and streaming state from wrapper metadata
   let sessionMode = meta.mode || 'terminal';
-  let wrapperStreaming = false;
+  let wrapperStreaming = null;   // (null: nobody says whether its turn runs)
   let wrapperGoal = null, wrapperGoalStatus = null, wrapperGoalElapsed = 0, wrapperGoalTokens = 0;
   let bareRemote = false;
   let restoredRemote = null;
@@ -2267,7 +2267,7 @@ function wrapperReadFold(meta, wrapperFiles, sidecarText, raw, none = false) {
   try {
     const wrapperMeta = sideSince(JSON.parse(sidecarText), sessionMode === 'chat' ? meta.letGoAt : 0);   // none read (null) throws here: the release's unreadable side file
     if (wrapperMeta.mode === 'chat') sessionMode = 'chat';
-    if (wrapperMeta.streaming != null) wrapperStreaming = !!wrapperMeta.streaming;
+    wrapperStreaming = sideTurn(wrapperMeta);
     wrapperObs = wrapperMeta;
     wrapperHeld = Array.isArray(wrapperMeta.queue) ? wrapperMeta.queue.length : null; // the prompts its queue holds, as its sidecar last said
     wrapperLoading = resumeLoadingOf(wrapperMeta, raw);   // r13019 (3): the stream's last word decides over a meta written late

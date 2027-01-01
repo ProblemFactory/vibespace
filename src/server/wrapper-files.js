@@ -17,6 +17,7 @@ const fs = require('fs');
 const path = require('path');
 
 const { cmdlinesOfNamedNow: dtachNow, cmdlinesOfNamed: dtachSoon } = require('../cli-identity.js');
+const { sideTurn } = require('../turn-state.js');   // PURE: does a turn run, by the wrapper's own file
 /** THE dtach MASTER of a socket: `dtach -c <sockPath> … chat-wrapper.js <buf> <sidecar> …` — its socket WORD, never a substring (claude / codex
  *  chat wrappers and the ACP wrapper, S8) → its wrapper's buffer file | null. Its program's name is asked of every process FIRST, its command line
  *  of a dtach alone (row B-6bb9: src/cli-identity.js cmdlinesOfNamed says why) — the rule asks for that word anyway */
@@ -63,7 +64,7 @@ async function resolveWrapperFilesAsync(BUFFERS_DIR, id, sockPath, { procDir = '
 }
 const SIDECAR_FACTS_MS = 5000;   // r6050: the attach's streaming backstop — past this, «unreadable sidecar heals nothing», as before
 const lookSide = require('./browser-env-line.js').looks({ out: 4 });   // the looks at the side files (readSidecarFacts): four at a time, for a reload attaches every conversation at once and each waits in line inside its own bound
-/** r6050: THE STREAMING BACKSTOP's FACTS for an attach (ws-handler's reconcileAttachStreaming): the sidecar's `streaming` and its mtime,
+/** r6050: THE STREAMING BACKSTOP's FACTS for an attach (ws-handler's reconcileAttachStreaming): whether the sidecar says that a turn runs (src/turn-state.js sideTurn) and its mtime,
  *  read OFF the loop and bounded → {streaming, mtimeMs, pid, pidStart, pidBoot} | null (the wrapper's own birth as it recorded it: B-7e2d's
  *  witness of a terminal codex conversation's own process reads it here, never a read of its own) (unread, unparsable, or not within boundMs: the backstop then heals
  *  nothing, exactly as an unreadable sidecar did). It is asked by clocks (a terminal codex conversation's witness, a window's standing) and at each attach, and the bound ends
@@ -75,7 +76,7 @@ async function readSidecarFacts(BUFFERS_DIR, id, sockPath, { boundMs = SIDECAR_F
     const wf = await resolveWrapperFilesAsync(BUFFERS_DIR, id, sockPath, { procDir, fsp });
     const st = await fsp.stat(wf.sidecar);
     const sc = JSON.parse(await fsp.readFile(wf.sidecar, 'utf-8'));
-    return { streaming: sc.streaming, mtimeMs: st.mtimeMs, pid: sc.pid, pidStart: sc.pidStart, pidBoot: sc.pidBoot };   // B-7e2d: and the wrapper's own birth, from the same read
+    return { streaming: sideTurn(sc), mtimeMs: st.mtimeMs, pid: sc.pid, pidStart: sc.pidStart, pidBoot: sc.pidBoot };   // B-7e2d: and the wrapper's own birth, from the same read
   }, { ms: Math.max(0, boundMs) }).catch(() => null);
   const r = await Promise.race([read, new Promise((res) => { t = setTimeout(() => res(null), Math.max(0, boundMs)); })]);
   if (t) clearTimeout(t);

@@ -1,6 +1,7 @@
 # KB: Bug-fix invariants (incident essays)
 
 ## INDEX (one line per incident; essays below)
+- (2026-12-31) AFTER A START OF THE HUB A RUNNING CODEX TURN WAS TAKEN FOR IDLE: a message that was to stop it waited behind it. 不变量 = not known is not idle; a turn is asked by its name in the wrapper's file, never by a flag ⇒ kb-file-structure «NOT KNOWN IS NOT IDLE»
 - (2026-12-31) WORDS TYPED IN A CHAT JUST AS IT WAS CLEARED ELSEWHERE WENT INTO THE NEW CONVERSATION (row B-f5dc). 不变量 = a message says which conversation its page shows; one meant for what this window has let go comes back to its writer ⇒ kb-file-structure «COME BEHIND IT»
 - (2026-12-29) AN AGENT SAW NOTHING OF A PROGRAM BEFORE A PERSON HAD LOOKED AT IT, and one picture took 0.7 s. 不变量 = what a viewer's coming does to a window, the holder's verb does too; a click is not «done» where the window does not reach ⇒ «BEFORE ANYBODY HAD LOOKED»
 - (2026-12-30) A PICTURE OF A FIXED SIZE STOOD FAR RIGHT AND FAR DOWN at every visit of who only watched. 不变量 = a window is moved by asking the program that manages it, never behind it: what it keeps in mind is what the next visitor is shown ⇒ «WHERE THE PROGRAM ONCE ASKED TO STAND»

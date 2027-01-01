@@ -1163,7 +1163,7 @@ function create({
     // B-60a0 (主开发 r12131): a jump's outcome is the ladder's OWN answer — ran (a new turn), into-turn (the harness took it into
     // its running turn), waits (queued behind a turn that began first: its level unused), refused (the ladder's verdict, its code)
     // B-60a0 U2: handed (the target's running wrapper took the level: it acts by its own road, and says what it did on its own record)
-    const jumped = jump ? { level: jump, outcome: r && r.ok ? (r.jumpHanded ? 'handed' : r.queued ? 'waits' : r.intoTurn ? 'into-turn' : 'ran') : 'refused', ...(r && !r.ok ? { code: r.code || r.refused || null } : {}) } : null;
+    const jumped = jump ? { level: jump, outcome: r && r.ok ? (r.jumpHanded || r.turnUnknown ? 'handed' : r.queued ? 'waits' : r.intoTurn ? 'into-turn' : 'ran') : 'refused', ...(r && r.ok && r.turnUnknown ? { code: 'inbox' } : {}), ...(r && !r.ok ? { code: r.code || r.refused || null } : {}) } : null;
     const withJump = jumped ? { jump: jumped } : {};
     if (r && r.ok && !r.queued) flight.landed = { from: way.from, upTo: rep.upTo, at: Number(rec.at), vids: [] };   // before its mark, which settles what it carried (wokeWith)
     // r13239 (4): a HANDED jump is said as handed alone — its mark held as any frame a running turn has not carried yet (law 1), never

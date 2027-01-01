@@ -157,11 +157,19 @@ function restoredTurnState(ring) {
  *  (and a pool move deferred to it) waited for someone to open the window. → {_isStreaming, _turnStateSeen?, _turnState?} */
 function restoredStreaming(ring, sidecarStreaming) {
   const st = turnStateInRing(ring);
-  if (!st) return { _isStreaming: !!sidecarStreaming };
+  if (!st) return { _isStreaming: !!sidecarStreaming, ...(sidecarStreaming == null ? {} : { _turnTold: true }) };   // (`_turnTold`: its wrapper said whether its turn runs. Without that «false» is no word of anybody's)
   const eff = turnStateEffect(st);
   return { _turnStateSeen: true, _turnState: st, _isStreaming: !!(eff && eff.streaming) };
 }
 
+/** DOES A TURN RUN, BY THE WRAPPER'S OWN FILE (主开发 r19887) → true | false | null: it does not say. The wrappers of Codex, of an ACP agent and of Antigravity name the turn that runs (`activeTurnId`, `activePromptId`, null where none does), and that decides.
+ *  Codex's `streaming` beside it went down with each message that was over, in the middle of its turn, and up again only with the next letters: a hub that began then, and a chat that was opened then, took a running turn for over, and a
+ *  message that was to stop it waited behind it. Those wrappers run for weeks, so their `streaming` is not asked. Claude's names no turn: there `streaming` is the word */
+function sideTurn(side) {
+  if (!side || typeof side !== 'object') return null;
+  for (const k of ['activeTurnId', 'activePromptId']) if (Object.hasOwn(side, k)) return !!side[k];
+  return side.streaming == null ? null : !!side.streaming;
+}
 /** Is the turn WAITING ON THE USER? The harness said `requires_action`, or an
  *  ask the user can answer is open here (a permission card, AskUserQuestion, a
  *  helper's ask — each one an unanswered control_request on record). */
@@ -363,7 +371,7 @@ function activityParts(code, text) {
 function activityCode(text) { return text ? Object.keys(ACTIVITY).find((code) => activityParts(code, text)) : undefined; }
 
 module.exports = { TURN_STATES, isTurnState, turnStateEffect, reconcileAttachStreaming, SIDECAR_SETTLE_MS, AUTHORITATIVE_SETTLE_MS,
-  turnStateInRing, restoredTurnState, restoredStreaming, waitingOnUser, stallVerdict, STALL_SILENCE_MS, STALL_COOLDOWN_MS, STALL_MAX_REATTACH,
+  turnStateInRing, restoredTurnState, restoredStreaming, sideTurn, waitingOnUser, stallVerdict, STALL_SILENCE_MS, STALL_COOLDOWN_MS, STALL_MAX_REATTACH,
   requestInFlight, noteTurnFlight, noteRequestSent, sendsRequest, noteSubRequestSent, sendsSubRequest,
   sendEndsAtLocalReply, noTurnReply, localCommandText, stopsAtLocalReply, recordKind, noteRecordKind, reconciledSay, KINDS_KEPT,
   ACTIVITY, activityParts, activityCode };

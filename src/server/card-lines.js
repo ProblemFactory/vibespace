@@ -578,6 +578,7 @@ const SESSION_NO_CARD = [
   ["_turnStartedAt", "a time in ms"],
   ["_turnState", "a state word"],
   ["_turnStateSeen", "a yes or no"],
+  ["_turnTold", "a yes or no"],
   ["_turnWallRefile", "member keys and a time"],
   ["_turnWallRefuted", "a member key, a reason and a time"],
   ["_turnWallSigs", "wall signals, times, buckets and slot keys"],

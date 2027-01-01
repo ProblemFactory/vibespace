@@ -1278,9 +1278,7 @@ function _handleItemCompletedInner(item, itemId) {
         });
       }
     }
-    meta.streaming = false;
-    scheduleMeta();
-    return;
+    return;   // (a message that is over ends no turn: `streaming` goes down with the turn alone, 主开发 r19887)
   }
   if (type === 'reasoning') {
     const reasoningText = lastReasoningByItem.get(itemId) || '';
@@ -1626,7 +1624,7 @@ function handleNotification(method, params) {
     const delta = asString(params?.delta || params?.text || params?.message);
     if (!delta) return;
     emitPiece('agent_message_delta', { item_id: itemId }, delta);
-    if (!meta.streaming) { meta.streaming = true; scheduleMeta(); }
+    if (!meta.streaming && meta.activeTurnId) { meta.streaming = true; scheduleMeta(); }
     return;
   }
   if (method === 'item/reasoning/textDelta' || method === 'item/reasoning/summaryTextDelta') {
