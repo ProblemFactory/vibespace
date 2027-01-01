@@ -7534,6 +7534,7 @@ export default {
   "Never ask, stop what is risky": "不问，危险的会拦下",
   "See what was allowed beforehand…": "看看提前允许了哪些…",
   "To add one, press “Always Allow” on a permission card: it says there what is added.": "想加一条：在权限卡片上点「始终允许」，卡片上写着加的是哪一条。",
+  "Another model looks at what the agent is about to do, and stops what it judges risky.": "动手前由另一个模型先看一遍，它觉得危险的就拦下。",
   "Only what was allowed beforehand, never ask": "只做提前允许过的，别的都拒绝，不问",
   "also runs: {cmds}": "还会运行：{cmds}",
   "Always allow: {rules}": "始终允许：{rules}",

@@ -394,9 +394,10 @@ export function installNewSessionForm(App) {
 
   /** THE ROW THAT NAMES NO MODE says which one the program's own setting is now, for the folder, the account and the machine that stand in the form (./own-mode-row.js) */
   App.prototype._nsPaintOwnMode = function () {
-    const ns = this._ns, sel = $('input-permission'); if (!ns || !sel) return;
+    const ns = this._ns, sel = $('input-permission'), titled = () => { sel.title = sel.selectedOptions[0]?.title || ''; }; if (!ns || !sel) return;   // (what a row says to a pointer, its list says once it is picked)
     (ns.ownMode || (ns.ownMode = ownModeAsk())).show({ backend: $('input-backend')?.value || 'claude', cwd: ns.cwd?.status === 'ok' ? ns.cwd.path : '', host: $('input-host')?.value || '', account: $('input-account')?.value || '', args: $('input-extra-args')?.value || '', terminal: $('input-mode')?.value === 'terminal' },
-      ({ text, title }) => { const row = [...sel.options].find((o) => !o.value); if (row) { row.textContent = text; row.title = title; } sel.title = sel.selectedOptions[0]?.title || ''; });
+      ({ text, title }) => { const row = [...sel.options].find((o) => !o.value); if (row) { row.textContent = text; row.title = title; } titled(); });
+    titled();
   };
 
   /** …and under the list a way to WHAT WAS ALLOWED BEFOREHAND, which two of its sentences speak of: for a program whose rules can be read before it runs, on this machine. A door like the right column's: what was entered is kept */

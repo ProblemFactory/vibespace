@@ -2032,6 +2032,7 @@ class App {
       const opt = document.createElement('option');
       opt.value = optData.value;
       opt.textContent = optData.label;
+      if (optData.title) opt.title = optData.title;
       permissionSel.appendChild(opt);
     }
     const permissionValue = applyDefaults

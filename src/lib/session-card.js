@@ -1038,6 +1038,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
           o.value = opt.value || opt.id || '';
           // the default row (no value) is the page's own «Default» — never the server's English label (the walk's sidebar-sessions-2)
           o.textContent = !(opt.value || opt.id) ? tr('Default') : (opt.label || opt.value);
+          if (key === 'permission' && opt.title) o.title = opt.title;
           if (String(o.value) === String(isDefault ? defaultVal : curVal)) o.selected = true;
           optionHome(sel, opt).appendChild(o);
         }

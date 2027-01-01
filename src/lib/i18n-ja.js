@@ -7533,6 +7533,7 @@ export default {
   "Never ask, stop what is risky": "聞かない、危険なことは止める",
   "See what was allowed beforehand…": "事前に許可したものを見る…",
   "To add one, press “Always Allow” on a permission card: it says there what is added.": "追加するには、許可カードの「常に許可」を押します。何が追加されるかはカードに書いてあります。",
+  "Another model looks at what the agent is about to do, and stops what it judges risky.": "実行の前に別のモデルが内容を見て、危険と判断したものを止めます。",
   "Only what was allowed beforehand, never ask": "事前に許可したことだけ、ほかは断る、聞かない",
   "also runs: {cmds}": "ほかに実行: {cmds}",
   "Always allow: {rules}": "常に許可: {rules}",

@@ -15,7 +15,7 @@ import { t, tc } from './i18n.js';
 import { chipArgsSay } from './mode-args-said.js'; // row B-4492: the default extra args name a permission mode too
 import { modelFace, effortFace, permissionModeFace } from './strip-faces.js'; // PURE (lane mask-value-shape): a value's FACE on the strip — the value stays the protocol's
 import { stampAt as when, num } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
-import { permissionModeWords, permissionModeDanger } from './permission-mode-labels.js';
+import { permissionModeWords, permissionModeDanger, permissionModeNote } from './permission-mode-labels.js';
 import { modelLabelWords, menuGroups, rowsElsewhere } from './value-words.js'; // lane ui-language pick 2: the effort / model chips and the model menu in words // lane ui-language: the lock chip and its menu in words, never the protocol value
 import { shortWorkflowName } from '../workflow-name.js';
 import { ROW_OF, DOORS, ONE_ROW_PX, SHORT_FORM_PX } from './strip-table.js'; // PURE (lane mask-value-shape, the strip's step two): the ONE table the bar draws from
@@ -2713,7 +2713,7 @@ export class ChatStatusBar {
       const item = document.createElement('div');
       item.className = 'chat-status-dropdown-item chat-status-perm-item' + (mode === this._statusPermMode ? ' active' : '') + (permissionModeDanger(this._backend, mode) ? ' danger' : '');
       // what it does, in the reader's words, and behind it the program's own word for it, VERBATIM and small (主开发 r19980; it stood first since 2026-11-14): «dontAsk» read alone sounds like «just do it». A mode this page has no words for is that word
-      const said = permissionModeWords(this._backend, mode, t);
+      const said = permissionModeWords(this._backend, mode, t), note = permissionModeNote(this._backend, mode, t); if (note) item.title = note;
       if (said) { const words = document.createElement('span'); words.className = 'chat-status-perm-words'; words.textContent = said; item.appendChild(words); }
       const val = document.createElement('span');
       val.className = 'chat-status-perm-value';

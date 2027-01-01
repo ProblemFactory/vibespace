@@ -320,6 +320,9 @@ console.log('⑨ the permission-mode words');
   ok(L.permissionModeLabel('claude', 'manual', tt) === 'Ask every time · manual', '`manual` (2.1.281\'s --help; the CLI maps it to `default`) reads as asking');
   ok(L.permissionModeLabel('claude', 'someNewMode', tt) === 'someNewMode', 'a mode a newer CLI adds shows its raw value, never hidden');
   ok(verdictOf(['', 'read-only', 'safe-yolo', 'yolo'].every((v) => L.permissionModeWords('codex', v, tt))), 'codex\'s four modes have words too');
+  // WHO JUDGES WHAT IS RISKY stands in the line a pointer brings, of that mode alone, and only where the program's own page says it (主开发 r19992)
+  const noted = Object.keys(TABLE).flatMap((id) => L.permissionModeOptions(id, Object.keys(TABLE[id]), tt).filter((o) => o.title).map((o) => `${id} ${o.value}`)), who = L.permissionModeNote('claude', 'auto', tt);
+  ok(eq(noted, ['claude auto']) && /^Another model looks at/.test(who) && !!zhD[who] && !!jaD[who] && ['claude', 'antigravity', 'constructor'].every((id) => L.permissionModeNote(id, 'toString', tt) === '') && L.permissionModeNote('antigravity', 'auto', tt) === '', 'who judges is said of Claude Code\'s mode that stops what is risky, in three languages, and of no other mode or program: Antigravity\'s page does not say who', noted);
   const opts = L.permissionModeOptions('claude', ['', 'default'], tt);
   ok(verdictOf(eq(opts.map((o) => o.value), ['', 'default'])), 'the option VALUES are the protocol strings, unchanged');
 }

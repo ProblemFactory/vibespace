@@ -6,7 +6,7 @@
 // CLI takes (`--permission-mode <value>`); only the text a person reads
 // changes, and it keeps the raw value as a hint after a middle dot, so the
 // words a manual or an error message uses can still be matched.
-import { PERMISSION_MODE_WORDS } from '../harness-settings-words.js';
+import { PERMISSION_MODE_WORDS, MODE_NOTES } from '../harness-settings-words.js';
 
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 /** The human words for one mode, or null when the mode is not one we know
@@ -26,6 +26,11 @@ export function permissionModeLabel(backend, value, t) {
   return v ? `${words} · ${v}` : words;
 }
 
+/** What is said of a mode beside its sentence, in the line a pointer brings; '' = nothing. By the program's own public page alone (MODE_NOTES) */
+export function permissionModeNote(backend, value, t) {
+  const rows = own(MODE_NOTES, String(backend)) ? MODE_NOTES[backend] : null, v = String(value == null ? '' : value);
+  return rows && own(rows, v) ? t(rows[v]) : '';
+}
 
 /** A mode that lets the agent act with NO confirmation at all — the menu draws it in the warning colour. */
 export function permissionModeDanger(backend, value) {
@@ -34,7 +39,7 @@ export function permissionModeDanger(backend, value) {
   return backend === 'codex' ? v === 'yolo' : v === 'bypassPermissions';
 }
 
-/** Options for a select: [{value, label}] in the given order. */
+/** Options for a select: [{value, label, title?}] in the given order. */
 export function permissionModeOptions(backend, values, t) {
-  return (values || []).map((value) => ({ value, label: permissionModeLabel(backend, value, t) }));
+  return (values || []).map((value) => { const title = permissionModeNote(backend, value, t); return { value, label: permissionModeLabel(backend, value, t), ...(title ? { title } : {}) }; });
 }

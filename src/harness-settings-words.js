@@ -58,6 +58,9 @@ const OWN_MODE_WORDS = {
   now: t("{program}’s own setting (now: {mode})"), none: t("{program}’s own setting (none is picked there)"), unread: t("{program}’s own setting (which one it is now cannot be read)"),
   noneWhy: t("With none picked there, {program} starts in “{auto}” where that is available, and asks every time where it is not."), auto: AUTO[0],
 };
+// WHO JUDGES WHAT IS RISKY, for who rests on that mode alone (the line a pointer brings): only what the program's own public page says. Claude Code: «a classifier model reviews actions before they run and blocks the ones it judges risky»
+// (code.claude.com/docs/en/permission-modes, read 2027-01-01). Antigravity's page (antigravity.google/docs/cli/settings, the same day) says what its Auto does and not who judges: nothing is said of it
+const MODE_NOTES = { claude: { auto: t("Another model looks at what the agent is about to do, and stops what it judges risky.") } };
 // HOW A RULE COMES TO STAND AMONG THE RULES (the panel «Permission rules»), for a program where a press on its card adds one to its files. Codex's «always» holds for its conversation and is written nowhere, and what OpenCode's comes to is not known here: nothing is said of them
 const RULE_ADDED_BY = { claude: t("To add one, press “Always Allow” on a permission card: it says there what is added.") };
 /** the badge's short word per mode of one program (agent-meta's row) */
@@ -355,4 +358,4 @@ function wordsCensus(tables, words = HARNESS_SETTINGS_WORDS) {
   return out;
 }
 
-module.exports = { HARNESS_SETTINGS_WORDS, PERMISSION_MODE_WORDS, OWN_MODE, OWN_MODE_WORDS, RULE_ADDED_BY, modeFacesOf, withWords, wordsCensus };
+module.exports = { HARNESS_SETTINGS_WORDS, PERMISSION_MODE_WORDS, OWN_MODE, OWN_MODE_WORDS, MODE_NOTES, RULE_ADDED_BY, modeFacesOf, withWords, wordsCensus };
