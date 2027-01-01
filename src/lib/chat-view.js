@@ -10432,7 +10432,7 @@ class ChatView {
     note.dataset.sig = sig;
   }
 
-  /** row B-333c: WHAT THIS WINDOW SHOWS IS WHAT VIBESPACE KEPT → true: its program does not have it now, and there is nothing to resume · 'part': the same, and more was said than is left · 'unsure': nobody can say just now whether it has · 'cannot': the copy cannot be read just now · 'maybe': nor is it known whether there is one · false: its own history. Of none of them is a model, a mode or an outbox known */
+  /** row B-333c: WHAT THIS WINDOW SHOWS IS WHAT VIBESPACE KEPT → true: its program does not have it now, and there is nothing to resume · 'part': the same, and more was said than is left · 'unsure': nobody can say just now whether it has · 'cannot': the copy cannot be read just now · 'maybe': nor is it known whether there is one · 'none': neither has it · false: its own history. Of none of them is a model, a mode or an outbox known */
   _ownCopyIs(v) {
     const now = v || false; if (now === (this._ownCopy || false)) return; this._ownCopy = now;
     if (this._statusBar?.element) this._statusBar.element.style.display = now ? 'none' : '';
@@ -10459,10 +10459,11 @@ class ChatView {
         : this._ownCopy === 'part' ? t('Only a part of this conversation is left, in a copy that VibeSpace kept: {program} does not have it here now, so you can read it, but not go on with it.', { program })
         : this._ownCopy === 'cannot' ? t('VibeSpace kept a copy of this conversation, but cannot read it just now.')
           : this._ownCopy === 'maybe' ? t('VibeSpace cannot look just now whether it kept a copy of this conversation.')
+          : this._ownCopy === 'none' ? t('{program} does not have this conversation here now, and VibeSpace has no copy of it.', { program })
           : this._ownCopy ? t('What {program} keeps of this conversation cannot be read just now, so you cannot go on with it yet. This is what VibeSpace read of it last.', { program })
             : t('Sub-agent conversation — read-only. It ran inside its parent session; resume the parent to continue.');
       bar.append(note);
-      if (this._ownCopy && this._ownCopy !== true && this._ownCopy !== 'part') {   // the one thing to do about it: once its file is read again, the window has its Resume
+      if (this._ownCopy && ![true, 'part', 'none'].includes(this._ownCopy)) {   // the one thing to do about it: once its file is read again, the window has its Resume
         const again = document.createElement('button'); again.className = 'chat-resume-btn'; again.innerHTML = `${UI_ICONS.refresh} <span>${escHtml(t('Try again'))}</span>`;
         again.onclick = () => { this._reopenForce = true; this._reloadHistory({ press: true }); }; bar.append(again);
       }

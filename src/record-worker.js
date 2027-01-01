@@ -28,7 +28,9 @@ const READERS = 'acp-message-manager.js message-window.js message-manager.js nor
 const FILE_READERS = 'history-pass.js read-once.js line-bound.js record-pass.js record-file.js record-copy.js transcript-folds.js backend-caps.js browser-sessions.js foryou-actions.js notice-ring.js team-answer.js'.split(' ');
 /** …and those by which a list of Codex's is read (scripts/test-codex-record.mjs ⑤) */
 const ROLLOUT_READERS = 'codex-record.js codex-record-source.js codex-merge.js codex-turns.js codex-message-manager.js record-file.js line-bound.js search-card.js collab-row.js harnesses/model-refusals.js'.split(' ');
-const marks = new Map(), ALL = { lines: READERS, transcript: [...READERS, ...FILE_READERS], rollout: [...READERS, ...ROLLOUT_READERS] };
+/** …and those by which the places are filled that our lines of an Antigravity conversation have not (scripts/test-agy-record-source.mjs) */
+const AGY_READERS = 'agy-record-source.js agy-backfill.js agy-store.js harnesses/antigravity-hook.js harnesses/antigravity-slash.js secret-shapes.js credential-words.js'.split(' ');
+const marks = new Map(), ALL = { lines: READERS, agy: [...READERS, ...AGY_READERS], transcript: [...READERS, ...FILE_READERS], rollout: [...READERS, ...ROLLOUT_READERS] };
 const mark = (kind = 'lines') => marks.get(kind) || marks.set(kind, digest(Buffer.concat(ALL[kind].map((f) => { try { return fs.readFileSync(path.join(__dirname, f)); } catch { return Buffer.from(f); } })))).get(kind);
 /** a data folder's own name among the records of this machine: by where it really is */
 const ownDir = (dir, of) => { if (!of) return dir; let real = of; try { real = fs.realpathSync(of); } catch { /* as it is named */ } return path.join(dir, digest(real)); };
@@ -47,7 +49,7 @@ let store = null;
 const has = () => { if (!store) throw Object.assign(new Error('the folder of the records is not open'), { code: 'ENOTOPEN' }); return store; };
 const MAKER = {
   open({ dir, of, most }) { if (store) return {}; const its = ownDir(dir, of), s = STORE.create({ open, dir: its, ...(most ? { most } : {}) }); if (s.no) return { no: s.no }; store = s; return { ...s.sizes(), dir: its }; },
-  make: ({ id, program, host, conv, folder, who, whose, where, makes, only, easy, hung, mark: other }) => has().make({ program, host, conv, folder, who, whose, only, easy, hung, moves: () => parentPort.postMessage({ id, moves: true }), mark: other || mark(where.files ? where.by || 'transcript' : 'lines'), where, newReader: readerOf(program), artifactsOf: makesOf(makes), all: true }),   // (an agent whose lines are ours alone: src/record-source.js)
+  make: ({ id, program, host, conv, folder, who, whose, where, makes, only, easy, hung, mark: other }) => has().make({ program, host, conv, folder, who, whose, only, easy, hung, moves: () => parentPort.postMessage({ id, moves: true }), mark: other || mark(where.files ? where.by || 'transcript' : where.fill ? where.fill.by : 'lines'), where, newReader: readerOf(program), artifactsOf: makesOf(makes), all: true }),   // (an agent whose lines are ours alone: src/record-source.js)
   find: ({ program, host, conv, folder }) => ({ found: has().find({ program, host, conv, folder }) }),
   drop: ({ whose }) => ({ n: has().drop(whose) }), whose: () => ({ digests: has().whose(), its: has().ofFile() }), 'drop-who': ({ digests }) => { const went = has().dropWho(digests); return { n: went.length, went }; },
   missing: ({ id }) => has().missing({ moves: () => parentPort.postMessage({ id, moves: true }) }), 'of-file': ({ who }) => ({ its: has().ofFile(who, true) }), moved: (m) => has().moved(m), against: ({ file, kept = [], than = [] }) => { const held = [], get = (f) => { const d = new DatabaseSync(f, { readOnly: true }); held.push(d); return d; }; try { return require('./record-copy.js').against(get(file), { kept, than: than.map(get) }); } finally { for (const d of held) d.close(); } }, 'drop-stem': ({ stem }) => ({ went: has().dropStem(stem) }),

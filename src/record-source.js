@@ -9,6 +9,8 @@
  *   · THE END OF THE WINDOW WRITES ITS LINES ANEW: the pieces of one text become one line, with the first one's number, and what is a secret is taken out. So does a run that is judged once more behind an opened vault. The record is made anew then, for what was taken out of the
  *     lines must not stand in the rows (`keyOf`: how large that file is and when it was laid). A card's name is the number of the line that opened it, so it stays.
  *   · AN OLDER WRAPPER numbered nothing. What is kept of it is counted from its file, which nobody writes again; while its window still runs there is no record (`no`).
+ *   · A PROGRAM THAT HAS A TRANSCRIPT OF ITS OWN BESIDE OUR LINES fills the places where none of ours is (`where.fill`, FILLS): asked at a whole making alone. While a window runs the conversation nothing of that moves, and the making goes on by our own numbers; of one that nobody runs the
+ *     transcript's size stands in the key, for it may have grown in the program's own terminal.
  * Reads alone, and only what it is handed: no store of the hub, no clock. It runs in the maker's thread (src/record-worker.js).
  */
 const fs = require('fs');
@@ -104,18 +106,26 @@ const LIVE = 'runs', keyOf = (runs) => runs.map((r) => (r.files ? `${r.run}:${LI
 const isRaw = (key) => Array.isArray(key) && key.some((k) => { const p = String(k).split(':'); return p[1] === LIVE || p.includes('shapes'); });
 /** how far the last run was read: the number of its last line that was laid */
 const reach = (records, run, dflt) => { for (let i = records.length - 1; i >= 0; i--) { const it = numberOf(records[i]); if (it && it.run === nameFor(run.run)) return upTo(records[i], it); } return dflt; };
-function wayOn(made, runs, stops) {
-  const now = keyOf(runs), run = runs.length ? runs[runs.length - 1].run : ''; if (!made || JSON.stringify(made) !== JSON.stringify(now)) return null;
+function wayOn(made, runs, stops, fill = []) {
+  const now = [...keyOf(runs), ...fill], run = runs.length ? runs[runs.length - 1].run : ''; if (!made || JSON.stringify(made) !== JSON.stringify(now)) return null;
   return stops.find((s) => { const it = numberOf({ n: s.places.n }); return !!it && it.run === nameFor(run); }) || null;
 }
+/** who fills the places where none of our lines is, by the name that the program's harness gives: `fill(records, where)` → the lines with what its transcript alone has, and its mark for the key; `goesOn(mark, where)`: may a record of this mark stand as it is → true, or the mark that it has from now on */
+const FILLS = { agy: () => require('./agy-record-source.js') };
 /** WHAT IS TO BE LAID → { from: a stop | null, records, key, upto: how far its last run reaches, same?: nothing new stands anywhere, no? }. `made`, `stops`: as above; `upto`: as the last making had it */
 async function read(where, { made = null, stops = [], upto = null } = {}) {
-  const { runs, no, cwd } = await runsNow(where); if (no || !runs.length) return { no: no || 'nothing-said', key: [], from: null, records: [] };
-  const key = keyOf(runs), from = wayOn(made, runs, stops), last = runs[runs.length - 1], till = last.to || last.lines;
-  if (made && JSON.stringify(made) === JSON.stringify(key) && upto === till) return { key, cwd, upto: till, same: true, from, records: [] };
-  if (from) { const after = numberOf({ n: from.places.n }).n, its = (await linesOf(last, { after })).filter((r) => !OWN.isFoot(r)); return { key, cwd, upto: last.to ? reach(its, last, after) : till, from, records: named(OWN.holed(its, { after })) }; }
+  const { runs, no, cwd } = await runsNow(where); if (no || (!runs.length && !where.fill)) return { no: no || 'nothing-said', key: [], from: null, records: [] };
+  const last = runs[runs.length - 1] || { lines: 0 }, till = last.to || last.lines, F = where.fill ? FILLS[where.fill.by]() : null, of = { conv: where.conv, ...where.fill, live: !!last.files, bare: new Set(runs.filter((r) => !numbered(r)).map((r) => nameFor(r.run))) }, base = keyOf(runs), none = (why) => ({ no: why, key: [], from: null, records: [] });
+  const stood = F && made && JSON.stringify(made.slice(0, -1)) === JSON.stringify(base) ? made[made.length - 1] : null, goes = stood ? await F.goesOn(stood, of) : false; if (goes && goes.no) return none(goes.no);
+  const fill = F ? [goes ? stood : null] : [], as = [...base, ...fill], key = typeof goes === 'string' ? [...base, goes] : as, from = wayOn(made, runs, stops, fill);   // (`as`: the key of the record that stands, where nothing but its mark moves)
+  if (made && JSON.stringify(made) === JSON.stringify(as) && upto === till) return { key, as, cwd, upto: till, same: true, from, records: [] };
+  if (from) {
+    const after = numberOf({ n: from.places.n }).n, its = named(OWN.holed((await linesOf(last, { after })).filter((r) => !OWN.isFoot(r)), { after }));
+    if (!F || !its.some((r) => r.kind === 'lines_missing')) return { key, as, cwd, upto: last.to ? reach(its, last, after) : till, from, records: its };   // (where lines are missing behind that place and another has them, all of it is made once more: what was filled in there would go)
+  }
   const all = []; for (const r of runs) all.push(...await linesOf(r));
-  return { key, cwd, upto: last.to ? reach(all, last, 0) : till, from: null, records: OWN.chain(named(OWN.holed(all))) };
+  const its = OWN.chain(named(OWN.holed(all))), whole = { key, cwd, upto: last.to ? reach(all, last, 0) : till, from: null, records: its }; if (!F) return whole;
+  const r = await F.fill(its, { ...of, was: stood }); return r.no || (!runs.length && !r.filled) ? none(r.no || 'nothing-said') : { ...whole, key: [...base, r.mark], records: r.records, lost: r.lost || 0 };   // (none of our lines, and a transcript: it was never said here, and its record is made of that alone)
 }
 /** THE LINES OF ONE CALL AGAIN, up to a place, for a card whose row is cut: as they were said, or, where that is all there is, as they were said again */
 async function ofCall(where, id, { before = null } = {}) {

@@ -147,6 +147,12 @@ function antigravity(record) {
   return acp(record); // a call that carries an ACP `diff` (a record built from agy's own transcript) reads as ACP's
 }
 
+/** …of our lines alone, for a conversation's record (row B-333c): also the files that a helper wrote, which its card names once it has ended. In the hub they are read of that helper's own transcript (`helperTranscriptsOf` of its descriptor), so this reader is the record's and nobody else's */
+function antigravityLines(record) {
+  const r = record || {}; if (r.kind !== 'subagent' || !r.status || r.status === 'running') return antigravity(record);
+  return (Array.isArray(r.files) ? r.files : []).filter((p) => typeof p === 'string' && p).map((p) => ({ path: p, op: 'write', bytes: null, id: `${r.subId}:${p}`, via: { kind: 'subagent', name: String(r.role || r.typeName || 'subagent').slice(0, 120) } }));
+}
+
 /** lane artifacts-prompt-hint: the tools each reader above witnesses, as the agent knows them — a descriptor declares
  *  its row as `artifactTools` (ACP: the agent's own tool names are not ours to know ⇒ `[]` = unnamed). */
 const ARTIFACT_TOOLS = { claude: Object.keys(CLAUDE_OPS), codex: ['apply_patch'], acp: [] };
@@ -161,4 +167,4 @@ function artifactsIntroLine(names) {
   return `Use your file tools${list} for files the user should see — they become this conversation's Artifacts; shell-written files do not.`;
 }
 
-module.exports = { claude, codex, acp, antigravity, ARTIFACT_TOOLS, AGY_ARTIFACT_TOOLS, artifactsIntroLine, claudeAuthor, codexAuthor };
+module.exports = { claude, codex, acp, antigravity, antigravityLines, ARTIFACT_TOOLS, AGY_ARTIFACT_TOOLS, artifactsIntroLine, claudeAuthor, codexAuthor };

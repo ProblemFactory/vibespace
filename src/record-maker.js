@@ -53,11 +53,11 @@ function deliverables(mm, { artifactsOf, cwd = '' }, from, hold) {
   } };
 }
 /** THE RECORDS BEHIND A PLACE ARE LAID. `newReader(sessionId)` → an empty normalizer of the program's; `from`: one of `stopsOf`, null = from the beginning; `endsTurn(rec)`: may a place stand behind it; `placeOf(rec)`: how the source calls the place behind it;
- *  `whole(name, row)`: a card's own records again, where its row is cut (none: as it is kept); `ids`: does the reader stamp a record's id; `all`: nobody else has the conversation, and each card is kept whole; `makes`: { artifactsOf, cwd }, how its deliverables are read; `keep`: how many places to keep of these; `done(cards)`: in the same transaction. → { cards, laid, changed, stops } */
-function lay(db, records, { newReader, from = null, endsTurn, placeOf, whole = () => null, ids = false, src = null, all = false, ownFile = false, makes = null, keep = STOPS, done = null }) {
+ *  `whole(name, row)`: a card's own records again, where its row is cut (none: as it is kept); `ids`: does the reader stamp a record's id; `all`: nobody else has the conversation, and each card is kept whole; `makes`: { artifactsOf, cwd }, how its deliverables are read; `keep`: how many places to keep of these; `lost`: something in front of them all is in no file; `done(cards)`: in the same transaction. → { cards, laid, changed, stops } */
+function lay(db, records, { newReader, from = null, endsTurn, placeOf, whole = () => null, ids = false, src = null, all = false, ownFile = false, makes = null, keep = STOPS, lost = 0, done = null }) {
   const mm = newReader(SID), base = from ? from.ord : 0, byName = db.prepare('SELECT ord FROM card WHERE name = ? AND ord <= ?'), byNative = db.prepare('SELECT * FROM card WHERE native = ? AND ord <= ? ORDER BY ord DESC LIMIT 1');
   const has = (name) => !!byName.get(name, base) || (ownFile && !!byNative.get(`own:${name}`, base));   // `ord` counts from 1: those above the place are 1 … base. (A call without a name takes a number of its record's too: src/codex-message-manager.js `_ownCall`)
-  let at = new Map(), laid = 0, odd = 0, till = 0, holes = 0;   // (`till`: when the last line of all was said, whether a card came of it or not; `holes`: how many lines are in no file; `odd`: lines at which the reader threw: each costs itself, as in a live list)
+  let at = new Map(), laid = 0, odd = 0, till = 0, holes = Number(lost) || 0;   // (`till`: when the last line of all was said, whether a card came of it or not; `holes`: how many lines are in no file; `odd`: lines at which the reader threw: each costs itself, as in a live list)
   const left = from ? knowsOf(db, base) : null; if (left) { at = STATE.layBack(mm, left, { has }); till = Number(left.till) || 0; holes = Number(left.holes) || 0; } else mm._leftRows = { findId: () => -1 };
   const cuts = new Map(), row = (c) => { const r = FORM.rowOf(c, { sessionId: SID, ids, src, all: all || (ownFile && c.status === 'pending') }), cut = cuts.get(c); return cut ? FORM.cutAs(r, cut) : r; }, stands = db.prepare('SELECT rev FROM card WHERE ord = ?'), was = new Map([...at].map(([c, ord]) => [c, (stands.get(ord) || {}).rev]));   // as the FILE has it: behind an older stop it may say what a line did to it that is not there any more
   /** a card that stands above the place, whole, as a line behind it is going to change it */
@@ -129,7 +129,7 @@ async function make({ open, dir, stem, made = 0, above = 0, where, newReader, ma
   if (made) try { db = open(fileOf(made)); was = metaOf(db); if (was.form !== FORM.FORM || was.mark !== mark || !was.runs) was = null; else stops = stopsOf(db); } catch { was = null; }   // (another form, or no database any more: it is made anew beside it)
   try {
     const S = await SOURCE.read(where, { made: was && was.runs, stops, upto: was && was.upto }); if (S.no) return { no: S.no, made }; const raw = SOURCE.isRaw(S.key);
-    const same = !!was && JSON.stringify(was.runs) === JSON.stringify(S.key); if (same && (S.same || (S.from && !S.records.length))) return { made, how: 'none', cards: was.cards, changed: 0, raw };
+    const same = !!was && JSON.stringify(was.runs) === JSON.stringify(S.as || S.key); if (same && S.as && JSON.stringify(S.as) !== JSON.stringify(S.key)) setMeta(db, 'runs', S.key); if (same && (S.same || (S.from && !S.records.length))) return { made, how: 'none', cards: was.cards, changed: 0, raw };
     let next = made;
     if (!same) {
       if (db) { db.close(); db = null; }
@@ -138,7 +138,7 @@ async function make({ open, dir, stem, made = 0, above = 0, where, newReader, ma
     // a card whose row is cut is wanted whole: its lines are fetched, and the reading begins again. Nothing is written before it is over
     const has = new Map(), whole = (name, row) => { if (!row.native || has.size >= MORE) return null; if (!has.has(row.native)) throw Object.assign(new Error('a card is wanted whole'), { code: 'ECARDLINES', call: row.native, row }); return has.get(row.native); };
     for (;;) {
-      try { const r = SP.withRows(where.sent || [], () => lay(db, S.records, { newReader, from: S.from, endsTurn, placeOf: (rec) => ({ n: rec.n }), whole, src: 1, all, makes: artifactsOf && { artifactsOf, cwd: S.cwd } })); setMeta(db, 'upto', S.upto); return { made: next, how: S.from ? 'on' : 'whole', cards: r.cards, changed: r.changed, raw, ...(r.odd ? { odd: r.odd } : {}) }; } catch (e) {
+      try { const r = SP.withRows(where.sent || [], () => lay(db, S.records, { newReader, from: S.from, endsTurn, placeOf: (rec) => ({ n: rec.n }), whole, src: 1, all, lost: S.lost, makes: artifactsOf && { artifactsOf, cwd: S.cwd } })); setMeta(db, 'upto', S.upto); return { made: next, how: S.from ? 'on' : 'whole', cards: r.cards, changed: r.changed, raw, ...(r.odd ? { odd: r.odd } : {}) }; } catch (e) {
         if (!e || e.code !== 'ECARDLINES') throw e;
         const mm = newReader(SID); mm.convertHistory(await SOURCE.ofCall(where, e.call, { before: S.from && S.from.places.n })); const c = mm.messages.find((x) => x.toolCallId === e.call && FORM.nameOf(x.id, SID) === e.row.name) || null;
         if (c) { c.turnIndex = e.row.turn; c.srcLine = e.row.line; } has.set(e.call, c);

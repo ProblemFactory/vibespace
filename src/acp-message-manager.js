@@ -315,12 +315,13 @@ class AcpMessageManager extends MessageWindow {
     this._turnLive = false;               // B-f3d9 U1: between a prompt_start and its prompt_end
     this._turnBubbles = new Set();        // B-f3d9 follow (主开发 r10099 (1)): ids of the person's bubbles that ARRIVED while the running turn was live — inside that turn (the end's scan passes them); emptied at each turn's start and end, never a field of a message
     this._writtenRoad = false;            // B-f3d9 U2a (主开发 r10243): this wrapper writes «written» / «not_written» (W1) — the FIRST such record read here lands every later bubble at its «written», for good; a wrapper that writes neither keeps the landing at the un-listing
+    this._startedPromptId = null;         // the prompt that the last `prompt_start` began, null: not known (lines are missing since). On the other road it tells whether the prompt that ends had begun (_processPromptEnd)
     this._writtenPromptId = null;         // U2a: the promptId of the last «written» — the turn that STARTED (on that road a prompt_end of any other prompt started no turn)
     this._agyErrorOpen = [];              // U2a (r10243 (3)): the AGY_ERROR notices drawn inside the live turn whose words wait for the turn's next record [{id, words}] — its follow (主开发 r10403 (5)): EVERY one open, each decided by the same rule
     this._waitsFor = null;                // B-f3d9 W4 (主开发 r14074): the WRAPPER's own wait facts from its queue record {since, subs, working}, this turn's
     this._turnSince = null;               // U2b (r10243 (2)): the running turn's prompt_start `ts` (ms) — the wait's age is counted from it
     this._turnSubStarts = new Set();      // U2b: the toolCallIds of the invoke_subagent starts the stream showed in THIS turn
-    this._turnTools = new Set();          // …and of every call that it opened: a turn that is stopped ends those that have no end yet (_toolsOver)
+    this._turnTools = new Set();          // …and of every call since the last turn's end: a turn that is stopped ends those that have no end yet (_toolsOver). Also one that no `prompt_start` stands in front of: a program may go on by itself, and a list may begin inside a turn
     this._stepErrorRun = null;            // B-f3d9 U3 (主开发 r10543 line 2 (a)): the error-step line still open to the next error step {id, promptId, n, turn} — `_processStepError`
     this._stepErrorsSeen = new Set();     // U3: `${sessionId}:${step}` of every error step drawn — one line per step
     this.cardsLate = false;               // row B-512b: said by whoever draws this list: how a helper's card that is still being read comes to it later — true: this list is given it (a live conversation's); 'ask': the window that shows it asks (`cards-ask`: a list that is kept nowhere)
@@ -449,7 +450,7 @@ class AcpMessageManager extends MessageWindow {
       case 'update': if (GOES_ON.has(record.update && record.update.sessionUpdate)) { this._stepErrorRun = null; if (this._agyErrorOpen.length) this._agyErrorDecide(true, emit); } if (record.configBehind === true) return;   // B-b79a: the agent's own words for its mode and model; the `config` record behind it says what the window shows
         return this._processUpdate(record.update || {}, emit, !!record.replay);
       case 'permission_request': return this._processPermissionRequest(record, emit);
-      case 'permission_resolved': return this._resolvePermission(String(record.requestId), record.outcome === 'answered' || (record.outcome === 'selected' && /^allow/.test(record.optionKind || '')) ? 'allowed' : record.reason === 'ended' ? 'cancelled' : 'denied', emit, record.optionId || null, record.answers && typeof record.answers === 'object' ? record.answers : null);
+      case 'permission_resolved': return this._resolvePermission(String(record.requestId), record.outcome === 'answered' || (record.outcome === 'selected' && /^allow/.test(record.optionKind || '')) ? 'allowed' : record.reason === 'ended' ? 'cancelled' : 'denied', emit, record.optionId || null, record.answers && typeof record.answers === 'object' ? record.answers : null, record.outcome === 'cancelled');
       case 'queued_input': {
         // The chip on the bubble IS the notice (codex parity); the card is the
         // fallback for a queued entry with no bubble of its own — and for a
@@ -466,6 +467,8 @@ class AcpMessageManager extends MessageWindow {
       case 'notice': return this._processNotice(record, emit);
       case 'step_error': return this._processStepError(record, emit);   // B-f3d9 U3 (主开发 r10543 line 2): W2's error step — one small dim line in its turn
       case 'lines_told': return this._processTold(emit);   // …and where its beginning is what the program tells of it (src/own-lines.js `mend`)
+      case 'tools_over': return this._endTools(Array.isArray(record.ids) ? record.ids : [], emit);   // …and of a tool whose turn was stopped in lines that are missing
+      case 'turn_over': if (this._turnLive) this._endDeadTurn(emit); else this._programOver(emit); return;   // row B-333c: the maker's own word in front of what was said between two windows (src/agy-record-source.js), never journaled: whoever ran the turn in front of it is gone
       case 'lines_missing': return this._processMissing(record, emit);   // row B-333c: the hub's own word where a whole read has no lines (src/ring-read.js inOrder), never journaled
       case 'message_end': return this._processMessageEnd(record, emit);   // B-f3d9 W3 (r9903): ONE reply bubble's end — that bubble alone completes
       case 'subagent': return this._processSubagent(record, emit);
@@ -704,7 +707,7 @@ class AcpMessageManager extends MessageWindow {
     // SAME CONVERSATION: a process that died and came back into this journal resumes this conversation (agy-wrapper.js passes
     // --conversation at every start); an init naming ANOTHER id inside one live wrapper (adoptConversation's one guard) writes a
     // second `session` while that wrapper still holds its queue — no death
-    if (this._turnLive && this._status.sessionId && (rec.sessionId || null) === this._status.sessionId) this._endDeadTurn(emit);
+    if (this._status.sessionId && (rec.sessionId || null) === this._status.sessionId) { if (this._turnLive) this._endDeadTurn(emit); else this._toolsOver(true, emit); }
     this._helpersOn = null;   // (a process begins here: what the one before it had running is none of its helpers. The wrapper's own number says that itself)
     this._status.agentInfo = rec.agentInfo || null;
     this._status.sessionId = rec.sessionId || null;
@@ -728,24 +731,30 @@ class AcpMessageManager extends MessageWindow {
     this._turnBubbles.clear();
     this._noteTurnEnded();
     this._landEndedTurn(null);
+    this._queueOver(emit);
+    // record 3509's round, point (6) (B-f3d9 U2a): A TURN ENDED — as a prompt_end says it: the page's turn epoch moves and its typing stops
+    if (emit) this._emit({ op: 'meta', subtype: 'turn_complete', data: { cost: 0, modelUsage: null } });
+  }
+  /** …and in a record, where its window went between two turns (`turn_over`): what it had begun by itself is over, and its queue is gone as well. In a chat a `session` with no turn live says nothing of a queue (r10099) */
+  _programOver(emit) { this._toolsOver(true, emit); this._queueOver(emit); }
+  /** what waited in the queue of a program that is gone never reached the agent: «Not delivered», where it stands */
+  _queueOver(emit) {
     const listed = this._afloat.filter((m) => m.queueState === 'queued' && m.webuiMsgId).map((m) => String(m.webuiMsgId));
     for (const msgId of new Set([...listed, ...this._queuedMsgIds])) this._stampQueueChip(msgId, 'undelivered', emit);
     // r10469 (2): its op carries the held list too (empty: every bubble the dead queue held was just said «Not delivered»)
     if (this._queue.length) { this._queue = []; if (emit) this._emit({ op: 'meta', subtype: 'queue', items: [], supported: true, verbs: this._queueVerbs || null, held: [] }); }
-    // record 3509's round, point (6) (B-f3d9 U2a): A TURN ENDED — as a prompt_end says it: the page's turn epoch moves and its typing stops
-    if (emit) this._emit({ op: 'meta', subtype: 'turn_complete', data: { cost: 0, modelUsage: null } });
   }
   /** A turn is LIVE from its prompt_start to its prompt_end (B-f3d9 U1 — a bubble that arrives between never closes its text; r10099 (1):
    *  a new turn's bubbles are its own). U2b (主开发 r10243 (2)): its own `ts` is the wait's T — the age every bubble still waiting says —
    *  and its subagent starts are counted from none. */
   _processPromptStart(rec, emit) {
-    this._turnLive = true;
+    this._turnLive = true; this._startedPromptId = rec && rec.promptId ? String(rec.promptId) : null;
     this._turnNo++;   // U3's follow (r10779 R4): a new turn — no error-step line of another one is joined in it
     this._turnBubbles.clear();
     this._agyErrorOpen = [];
     const t = Date.parse(rec && rec.ts ? String(rec.ts) : '');
     this._turnSince = Number.isFinite(t) ? t : null;
-    this._turnSubStarts.clear(); this._turnTools.clear();
+    this._turnSubStarts.clear();
     this._waitsFor = null;   // B-f3d9 W4: the earlier turn's facts; this turn's come with the wrapper's next queue record
     this._sayWait(emit);
   }
@@ -832,13 +841,15 @@ class AcpMessageManager extends MessageWindow {
     this._turnSince = null; this._turnSubStarts.clear(); this._waitsFor = null;   // U2b: the wait has no running turn now (W4: nor its wrapper's facts)
     this._sayWait(emit);
     this._noteTurnEnded();   // B-f3d9 U1 (the claude twin's result): what is afloat and no longer listed (removed) lands at the next turn's first card
-    this._finalizeStreaming(emit); this._toolsOver(reason === 'cancelled' || reason === 'error', emit);
-    this._turnBubbles.clear();   // r10099 (1): the turn ended — its scan passed its own bubbles; a later scan stops at them
+    this._finalizeStreaming(emit);
     // B-f3d9 U2a (主开发 r10243): A STOP OR A STEER THAT CANCELS A PROMPT STILL IN ITS WAIT drew «Interrupted» for a turn that never
     // started — on the «written» road a prompt whose promptId was never written started no turn (its «not_written» says what became
     // of its line); a turn that did start keeps «Interrupted». A wrapper that writes no «written» keeps today's card
     // …nor for one that did not run for its mode (`began: false`, row B-b79a): nothing ran, and where it was a person's a card says why
     const started = rec.began !== false && (!this._writtenRoad || !rec.promptId || String(rec.promptId) === this._writtenPromptId);
+    // …and it stops no tool either: a program may be at work between two turns, and goes on
+    const ran = started && (this._writtenRoad || !rec.promptId || !this._startedPromptId || String(rec.promptId) === this._startedPromptId), cut = reason === 'error' || (reason === 'cancelled' && ran); if (cut || reason !== 'cancelled') this._toolsOver(cut, emit);
+    this._turnBubbles.clear();   // r10099 (1): the turn ended — its scan passed its own bubbles; a later scan stops at them
     if (reason === 'cancelled' && !started) {
       // no card: nothing ran
     } else if (reason === 'cancelled') {
@@ -860,13 +871,13 @@ class AcpMessageManager extends MessageWindow {
   }
 
   /** THE TOOLS OF A TURN THAT IS OVER. One that was stopped, or whose program failed or died, ends what it had begun, and nobody writes an end for it: the card went on turning for good (the protocol says it too: a client marks the calls of a turn that it cancels). It says «interrupted», as Claude's does.
-   *  Not one that waits for the person's word, nor one the program had skipped, nor a helper, whose own record says how it stands; nor any of a turn that ended by itself (`cut` false): what it left running behind itself may still end. An end that comes late after all is taken (_toolCallUpdate) */
-  _toolsOver(cut, emit) {
-    for (const id of cut ? this._turnTools : []) {
+   *  Not one that waits for the person's word (it ends with that, `_resolvePermission`), nor one the program had skipped, nor a helper, whose own record says how it stands; nor any of a turn that ended by itself (`cut` false): what it left running behind itself may still end. An end that comes late after all is taken (_toolCallUpdate) */
+  _toolsOver(cut, emit) { this._endTools(cut ? this._turnTools : [], emit); this._turnTools.clear(); }
+  _endTools(ids, emit) {
+    for (const id of ids) {
       const m = this.messageIndex.get(this.toolCards.get(id)); if (!m || m.status !== 'pending' || m.taskInfo || (m.permission && (m.permission.skipped || !m.permission.resolved))) continue;
       m.status = m.toolStatus = 'error'; if (emit) this._emit({ op: 'edit', id: m.id, fields: { status: m.status, toolStatus: m.toolStatus } });
     }
-    this._turnTools.clear();
   }
 
   /** agy-wrapper's per-turn `usage` record (lane agy-status-bar-facts; its fields: src/agy-turn-usage.js turnUsage) →
@@ -896,7 +907,7 @@ class AcpMessageManager extends MessageWindow {
   _processMissing(rec, emit) {
     const n = Math.floor(Number(rec.lines)), past = rec.past === true;
     if (!(n > 0)) return;
-    this._closeStreams('', emit);
+    this._closeStreams('', emit); this._startedPromptId = null;
     const text = past ? `Not shown here: ${n} older record(s) of this conversation. Opening it shows its newest part.` : `Missing here: ${n} record(s) of this conversation. VibeSpace did not get them.`;
     const msg = this._create({ role: 'system', content: [{ type: 'system_info', text, says: { code: past ? 'own-lines-past' : 'own-lines-missing', n: String(n) } }], noticeKind: 'own-lines' });
     if (emit) this._emit({ op: 'create', message: msg });
@@ -1185,7 +1196,7 @@ class AcpMessageManager extends MessageWindow {
       backendMeta: { acpKind: u.kind || 'other', title: u.title || '', acpStatus: u.status || 'pending' },
     });
     if (isHelper(u)) msg.helper = true;   // row B-5418: what a list of conversations says of it while it runs
-    this.toolCards.set(toolCallId, msg.id); if (this._turnLive) this._turnTools.add(toolCallId);
+    this.toolCards.set(toolCallId, msg.id); this._turnTools.add(toolCallId);
     if (emit && !held) this._emit({ op: 'create', message: msg });
     // B-f3d9 U2b (主开发 r10243 (2)): a subagent START the stream showed in THIS turn (agy's invoke_subagent row) — the wait counts it
     if (this._turnLive && u.title === 'invoke_subagent' && !this._turnSubStarts.has(toolCallId)) { this._turnSubStarts.add(toolCallId); this._sayWait(emit); }
@@ -1285,7 +1296,7 @@ class AcpMessageManager extends MessageWindow {
     else this.pendingApprovals.delete(requestId);
     if (emit) this._emit(whole ? { op: 'create', message: existing } : { op: 'edit', id: existing.id, fields: { permission } });
   }
-  _resolvePermission(requestId, resolved, emit, optionId, answers = null) {
+  _resolvePermission(requestId, resolved, emit, optionId, answers = null, nobody = false) {
     const p = this.pendingApprovals.get(requestId);
     if (!p) return;
     p.permission.resolved = resolved;
@@ -1293,8 +1304,9 @@ class AcpMessageManager extends MessageWindow {
     if (answers) p.permission.selectedAnswers = answers;
     const m = this.messageIndex.get(p.msgId), over = !!m && !!p.permission.skipped && m.status === 'pending';   // a tool that the program skipped never ran, and no word of an end comes for it: its card is over with the answer
     const done = over || (!!m && !!p.permission.ownCard && m.status === 'pending');   // …and so is a question's with a card of its own
-    if (done) m.status = 'complete';
-    if (m) { m.permission = p.permission; if (emit) this._emit({ op: 'edit', id: m.id, fields: { permission: m.permission, ...(done ? { status: m.status } : {}) } }); }
+    const dead = !done && nobody && !this._turnLive && !!m && m.status === 'pending' && !m.taskInfo;   // (`nobody` answers it any more, and the turn that asked is over already; of one that was told no the program says the end itself: a program that went away while its tool waited. Its turn's end had passed it over, for it waited)
+    if (done) m.status = 'complete'; if (dead) m.status = m.toolStatus = 'error';
+    if (m) { m.permission = p.permission; if (emit) this._emit({ op: 'edit', id: m.id, fields: { permission: m.permission, ...(done || dead ? { status: m.status } : {}), ...(dead ? { toolStatus: m.toolStatus } : {}) } }); }
     this.pendingApprovals.delete(requestId);
   }
 }

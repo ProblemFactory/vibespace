@@ -4,6 +4,7 @@
  *
  * Its newest screen is a few rows of a file on this machine's own disk, however long the conversation is. Where there is no record yet, or it is not there in WAIT_MS, or what is asked of it not in VIEW_MS, the window is drawn as before, from the source, and the record is there the next time: this road never makes anybody wait for itself.
  *   · ONLY WHERE VIBESPACE's OWN LINES ARE WHAT WOULD BE SHOWN: a program with no history of its own, or one whose service is off (one that is starting is asked, by the other road). Then the last card says whose copy it is, as the other road says it.
+ *   · …AND A PROGRAM WHOSE OWN TRANSCRIPT FILLS WHAT OUR LINES HAVE NOT (Antigravity): the record has both. Where its program does not have the conversation here any more, its account was removed for one, the window says so (`ownCopy`), and where VibeSpace has nothing of it either it says that, and not that nothing was said yet.
  *   · …OR ONE WHOSE PROGRAM'S OWN FILE IS GONE (`viewGone`): asked only when its own road came back empty and the file was looked for everywhere. Nobody else has that conversation, so it may take a moment longer, and where that is not enough the page asks again by itself. What this is its window says under it (`ownCopy`; chat-view.js _showResumeBar), and what is not in it each card that was cut: one thing at one place.
  *   · THE HUB's OWN CARDS (a browser's, a proposal, the line of a cleared chat, a write that was lost) stand among them by their time, and stay as they were laid for as long as this window has this list: a place that was counted once never moves.
  *   · THE LIST HAS A NAME (`record:…`), as each list a page counts places in (src/transcript-service.js): its pages, its map and its search are asked with it. A record that was made anew since, a hub that was started anew: it is told «moved», and draws itself once more.
@@ -45,9 +46,9 @@ async function standsNow(w, ms) {
   const r = await within(l.p, ms); if (r) looks.delete(k); else { looks.set(k, l); if (looks.size > 200) looks.delete(looks.keys().next().value); } return r;
 }
 /** …of one whose program's own file is not there, or holds nothing that anybody said (`empty`): from what VibeSpace has of it. Where that is one record of that file and none of our own lines, as it stands, and they are written behind the answer; else from all that there is → as `view` · null: nothing, or its file stands somewhere after all ·
- *  { late }: no answer yet · { cannot }: there is something, and it cannot be read now · { maybe }: nobody can say now whether there is. Where nobody can say whether the file stands (`unsure`), what was read of it last is shown, and nobody is told that it is gone */
+ *  { late }: no answer yet · { cannot }: there is something, and it cannot be read now · { maybe }: nobody can say now whether there is · { none }: neither its program nor VibeSpace has it · { unread }: where its program keeps it gives no answer. Where nobody can say whether the file stands (`unsure`), what was read of it last is shown, and nobody is told that it is gone */
 async function viewGone({ backend, conv, cwd = '', name = '', sid, host = null, opts = {}, empty = false }, { waitMs = GONE_MS, viewMs = VIEW_MS } = {}) {
-  const R = REC.installed(), w = R && typeof sid === 'string' && sid ? REC.ofEnded({ backend, host, conv, cwd, name }) : null, late = { late: true }, cannot = { cannot: true }; if (!w) return null;
+  const R = REC.installed(), w = R && typeof sid === 'string' && sid ? REC.ofEnded({ backend, host, conv, cwd, name }) : null, late = { late: true }, cannot = { cannot: true }; if (!w) return R && conv && !host && REC.keepsOf(backend) ? heldNowhere(R, { program: backend, conv }, waitMs) : null;
   const holds = () => within(R.holds(w).catch(() => ({ no: 'unread' })), waitMs), has = await holds(); if (!has) return late; if (!has.rec && !has.copies && (!has.no || has.no === 'place')) return null;   // ('place': this computer keeps none at all)
   const stands = await standsNow(w, waitMs); if (!stands) return late; const { at } = stands; if (stands.runs || (at && !empty)) return null; if (has.no) return has.copies ? cannot : at ? null : { maybe: true };
   const ok = { says: true, gone: at !== undefined, unsure: at === undefined }, asRead = (h) => (h.rec ? within(shown({ w: h.rec.w, sid, opts, ok, waitMs, make: async () => ({ made: h.rec.made }) }), viewMs) : false);
@@ -55,11 +56,13 @@ async function viewGone({ backend, conv, cwd = '', name = '', sid, host = null, 
   let why = null; const v = await within(shown({ w, sid, opts, ok, waitMs, make: () => R.gone(w, { at }).then((m) => { why = m.no; return m; }) }), waitMs + viewMs); if (v) return v; if (v === null) return late; if (at && why === 'storage') return null;   // (its file has all that was ever read of it, or another folder's does)
   const h = await holds(), last = h ? await asRead(h) : null; if (last) return last; if (last === null) return late; return h.rec || h.copies || h.no || why === 'broken' ? cannot : null;   // (null: there was nothing in it, or it was deleted meanwhile)
 }
+/** …of a program whose conversations stand among our own lines: its own road came back empty, and so it has none of those. Does the program have it anywhere → null: yes, or that is not known, and then it is drawn as before */
+async function heldNowhere(R, w, ms) { const a = await within(R.held(w).then((is) => ({ is }), () => ({ is: null })), ms); return !a ? { late: true } : a.is === false ? { none: true } : a.is === null ? { unread: true } : null; }
 /** → the newest screen of it · false: it cannot be shown · null: no answer yet */
 async function shown({ w, sid, opts, ok, waitMs, make = (R) => R.make({ ...w, window: null }) }) {
-  const R = REC.installed(), own = ok.gone === true || ok.unsure === true, drawn = own ? (c) => alone(c, ok.unsure === true) : null;
+  const R = REC.installed();
   try {
-    const m = await within(make(R), waitMs); if (!m) return null; if (m.no || !m.made) return false;
+    const m = await within(make(R), waitMs); if (!m) return null; if (m.no || !m.made) return false; const own = ok.gone === true || ok.unsure === true || m.gone === true, drawn = own ? (c) => alone(c, ok.unsure === true) : null;
     const laid = await laidOf(R, w, m.made, sid, ok); if (!laid) return false;
     const a = await R.tell(w, m.made, 'newest', { sessionId: sid, opts, laid }); if (!a || !a.total) return false;
     const mark = `${MARK}${crypto.randomBytes(9).toString('base64url')}`; views.set(mark, { w, made: m.made, laid, sid, drawn }); if (views.size > VIEWS_MOST) views.delete(views.keys().next().value);

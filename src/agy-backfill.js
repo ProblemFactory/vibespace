@@ -35,6 +35,7 @@ const os = require('os');
 const path = require('path');
 const AS = require('./agy-store');
 const { storeReader, snapshotsOf } = require('./agy-store-fs');
+const { TOOL: ASK_TOOL } = require('./harnesses/antigravity-hook');   // PURE: the name of its question tool
 const { agySlashCommand } = require('./harnesses/antigravity-slash');   // PURE: a line the wrapper refuses never reaches agy
 const { AcpSessionMessages, parseAcpBufferRecords } = require('./acp-message-manager');
 let _pool = null; // the hub's «agy-cards» worker: ONE, serial (a lane's two clocks); no worker ⇒ no read at all — never the loop's
@@ -67,7 +68,7 @@ const MAX_SPAWNS = 64;         // per session (acp-subagents MAX_SUBS)
  *  null = none here (another machine's conversation, an account whose root is gone — never another login's store). */
 function homeOf(session, { dataDir = null, stat = true } = {}) { // stat false (B-299b A1: the worker's road): the root is not asked on the main thread — a gone root reads nothing there
   if (!session || (session.host && session.host !== 'local')) return null;
-  const id = session._accountId;
+  const id = accountOf(session);
   if (id == null || id === '') return os.homedir();
   if (typeof id !== 'string' || !/^agy-[0-9a-f]{6,32}$/.test(id)) return null;
   const dir = path.join(dataDir || path.join(__dirname, '..', 'data'), 'agy-subs', id);
@@ -390,7 +391,16 @@ async function afterTurn(session, { dataDir = null, now = Date.now(), log, pool 
 // before the kept head's first one, or the ring's (agy-store historySplice). Only agy has this store: the base ACP reader is unchanged.
 const historyCache = new Map();    // conversation id → {home, account, next, size, steps, created, capped, ms, bytes, at}
 const historyInflight = new Map();
-const accountOf = (session) => (session && session._accountId) || null;
+/** WHOSE LOGIN HOLDS A CONVERSATION THAT NOBODY RUNS. Whoever reads its history has no window that says it, and was sent to this machine's own login: a stopped conversation under a named account was «no messages yet», or VibeSpace's own lines alone. Asked before each such read, as a
+ *  resume asks (src/agy-discover.js `holdersOf`): conversation → its account, null: this machine's own login. A home that could not be read changes nothing */
+const heldBy = new Map(), HELD_MOST = 500;
+async function findHolder(id, dataDir) {
+  let h = null; try { h = await require('./agy-discover').holdersOf(id, dataDir || undefined); } catch { /* as it was known */ } if (!h) return;
+  let one = h.holders.includes(null) ? null : h.holders[0]; if (h.holders.length > 1) for (const a of h.holders) { const home = homeOf({ _accountId: a }, { dataDir, stat: false }); if (home && await storeReader(home).linesFrom(AS.storePaths(id).transcript, 0, 0)) { one = a; break; } }   // (a move that broke off between its two steps: the one that has the words)
+  if (h.holders.length) { heldBy.delete(id); heldBy.set(id, one); if (heldBy.size > HELD_MOST) heldBy.delete(heldBy.keys().next().value); } else if (!h.unread.length) heldBy.delete(id);
+}
+/** …a window's own, or, of a reader that says none at all, the one that holds it */
+const accountOf = (session) => (!session ? null : '_accountId' in session ? session._accountId || null : heldBy.get(convIdOf(session)) || null);
 const convIdOf = (session) => { const id = session && (session.backendSessionId || session.claudeSessionId); return AS.isId(id) ? id : null; };
 const yieldTurn = () => new Promise((r) => setImmediate(r));
 // B-299b (the history warm, MEASURED: 30 conversations warmed at once — a restart — held the loop 608 ms, 10 held 181 ms): each warm
@@ -425,14 +435,14 @@ function pruneHistory() {
   const aged = [...historyCache.entries()].sort((a, b) => a[1].at - b[1].at);
   for (const [id] of aged.slice(0, historyCache.size - HISTORY_CACHE_MAX)) historyCache.delete(id);
 }
-/** THE WARM: `id` = the agy conversation, `session` = whose account root holds it (none ⇒ this machine's login).
+/** THE WARM: `id` = the agy conversation, `session` = whose account root holds it (none ⇒ nobody runs it: the account that holds it is looked for).
  *  → true when its steps are kept (now or already). Never throws; a remote conversation / another machine ⇒ false. */
 function warmHistory(id, { session = null, dataDir = null, remote = false, log, maxBytes = HISTORY_MAX_BYTES } = {}) {
   if (remote || !AS.isId(id) || (session && session.host && session.host !== 'local')) return Promise.resolve(false);
-  if (historyInflight.has(id)) return historyInflight.get(id);
-  const p = oneWarm(async () => {
-    const t0 = Date.now();
-    const home = homeOf(session || {}, { dataDir });
+  const on = historyInflight.get(id); if (on) return session ? on : Promise.all([on, findHolder(id, dataDir)]).then(([r]) => r);   // (a window's own read is on its way: whose it is has to be known here all the same)
+  const read = () => oneWarm(async () => {
+    const t0 = Date.now(), who = session || { backendSessionId: id };
+    const home = homeOf(who, { dataDir });
     if (!home) return false;
     const reader = storeReader(home, { log });
     const rel = AS.storePaths(id).transcript;
@@ -466,10 +476,11 @@ function warmHistory(id, { session = null, dataDir = null, remote = false, log, 
       while (drop < steps.length && steps[drop].type === 'GENERIC') bytes -= steps[drop++].bytes || 0;
       steps = steps.slice(drop);
     }
-    historyCache.set(id, { home, account: accountOf(session), next: got.next, size: got.size, steps, created, capped, ms: Date.now() - t0, bytes, at: Date.now() });
+    historyCache.set(id, { home, account: accountOf(who), next: got.next, size: got.size, steps, created, capped, ms: Date.now() - t0, bytes, at: Date.now() });
     pruneHistory();
     return true;
-  }).catch(() => false).finally(() => historyInflight.delete(id));
+  });
+  const p = (session ? read() : findHolder(id, dataDir).then(read)).catch(() => false).finally(() => historyInflight.delete(id));   // (who holds it is asked outside of that one line: a home that gives no answer keeps no other conversation waiting)
   historyInflight.set(id, p);
   return p;
 }
@@ -507,19 +518,22 @@ const leftBy = (r) => (!r ? [] : r.kind === 'not_written' ? [idOf(r)] : r.kind =
  *  «Interrupted» (the drawing is shared with the other agents of its protocol).
  *  THE BOUND of «its history has no hole»: once agy's transcript has outgrown the HISTORY_MAX_BYTES kept, the steps of a hole in the head are no longer
  *  among the kept ones; nothing is owed and the list is returned as it stands — the messages that waited there are landed by the records alone (`landDropped`)
- *  Nothing to fill ⇒ the same list. PURE over the kept steps */
-function fillHoles(session, records) {
-  const e = historyOf(session), conv = convIdOf(session);
+ *  Nothing to fill ⇒ the same list. PURE over the kept steps
+ *  `how` (row B-333c, src/agy-record-source.js): the same over ALL the lines VibeSpace has of a conversation, for its record: `kept`: the steps, all of them · `lost(from, to)`: what may be missing between these two places of the list, by the lines' own numbers: 'any' (two windows
+ *  meet there, or lines are missing), 'answers' (a wrapper that numbered nothing: as above), null (nothing) · the places in front of the first named step and, `over`, behind the last one are filled too · `stepOf`: message → the step that its wrapper said · `mask`: what the lines had
+ *  done to their words · `left`: the steps that are ours without a line's word (a question's own call) are written there · `half`: the texts that stay cut · `begins`: the first line of each window. Where a window ends, what belongs to it is laid in front of that line (`edges` of `fill`), and nothing waits over it. What a tool was handed is told by its `tool_call` alone: an end whose beginning is missing names no step */
+function fillHoles(session, records, how = null) {
+  const e = how ? how.kept : historyOf(session), conv = convIdOf(session);
   if (!e || !e.steps.length) return records;
-  const stepOf = stepIn(conv);
+  const begun = how && new Set(records.filter((r) => r && r.kind === 'update' && r.update && r.update.sessionUpdate === 'tool_call').map((r) => r.update.toolCallId)), plain = stepIn(conv), stepOf = how ? (r) => (r && r.kind === 'update' && r.update && r.update.sessionUpdate === 'tool_call_update' && !begun.has(r.update.toolCallId) ? NaN : plain(r)) : plain;
   let at = records.map(stepOf); const named = new Set(at);
   const owed = e.steps.filter((s) => s.type === 'PLANNER_RESPONSE' && s.content && !named.has(s.idx)).map((s) => s.idx);
-  if (!owed.length) return records;
+  if (!owed.length && !how) return records;
   // THE KEPT STEPS BEGIN INSIDE A HOLE (agy's transcript outgrew what is kept of it): a message whose own step is gone is landed at that hole by the records
   // first (`landDropped`), or it would stand below its own answer
   const told = new Set(records.filter((r) => r && (r.kind === 'written' || r.kind === 'not_written')).map((r) => String(r.promptId || '')));   // as the records came: a turn a landing below names is still one that began in the hole
   const cut = at.findIndex((n) => n >= e.steps[0].idx), above = at.slice(0, Math.max(0, cut)).reduce((m, n) => (n > m ? n : m), -1);
-  if (above >= 0 && above + 1 < e.steps[0].idx && owed[0] < at[cut]) { records = landDropped(session, records, cut); at = records.map(stepOf); }
+  if (!how && above >= 0 && above + 1 < e.steps[0].idx && owed[0] < at[cut]) { records = landDropped(session, records, cut); at = records.map(stepOf); }
   // the kept steps, walked once and in order (each stands above the one before it); `calls` = the calls whose row is not met yet: a row's call stands in an
   // earlier step (conversationRecords' own pairing), and only a hole's steps are drawn — all of them, for one hole, held the loop 200 ms (r15469 (e))
   let k = 0; const calls = [], callOf = new Map();
@@ -531,30 +545,38 @@ function fillHoles(session, records) {
     }
     return gap;
   };
-  const recsOf = (s) => AS.conversationRecords(callOf.has(s) ? [{ type: 'PLANNER_RESPONSE', toolCalls: [callOf.get(s)] }, s] : [s], { convId: conv });
+  const recsOf = (s) => AS.conversationRecords([s], { convId: conv, callOf });
   const out = [], waits = new Map(), met = new Map();   // waits: the bubbles that wait where `out` ends, id (or the record, when it has none) → record · met: every bubble above, by its id
   let listed = [], filled = false;     // the last listing there; a hole stands above
+  const mine = new Set(how ? how.stepOf.values() : []);   // the steps of our own messages, as their wrapper said them
   let says = false;   // «written» was said above: a bubble lands there from now on, for good; before that (an older wrapper's part) where a listing drops it — the drawing's own switch (src/acp-message-manager.js `_writtenRoad`)
   const put = (r) => {
+    if (how && how.begins.has(r)) { waits.clear(); listed = []; }   // (its program is gone: what it held was not sent, or it was landed above)
     if (filled && says && r && r.kind === 'prompt_end' && r.promptId && !told.has(String(r.promptId))) out.push({ ts: r.ts || null, type: 'acp', kind: 'written', queueId: null, msgId: null, promptId: r.promptId });
     out.push(r);
     if (!r) return;
     for (const id of leftBy(r)) waits.delete(id);
     if (r.kind === 'user') { waits.set(idOf(r) || r, r); met.set(idOf(r), r); }
     else if (r.kind === 'queue_changed') { listed = itemsOf(r); for (const id of listed.map(idOf)) if (id && !waits.has(id) && met.has(id)) waits.set(id, met.get(id)); }   // listed again: it waits again
-    else if (r.kind === 'written') { says = true; waits.delete(idOf(r)); }
+    else if (r.kind === 'written') { says = true; waits.delete(idOf(r)); if (idOf(r)) listed = listed.filter((x) => idOf(x) !== idOf(r)); }   // (the listing without it may be in the hole: what is put in there names it no more)
     else if (r.kind === 'not_written') says = true;
     else if (r.kind === 'prompt_start' || r.kind === 'prompt_end') for (const k of [...waits.keys()]) if (k === idOf(r) || !lists(listed, k)) waits.delete(k);
   };
-  const fill = (gap, between) => {   // gap: the steps no record names there · between: the records there
+  const fill = (gap, between, tail = false) => {   // gap: the steps no record names there · between: the records there
     filled = true;
-    const places = placesOf(gap, between, { waiting: [...waits.values()], listed, says }), before = new Map();   // before: a record → the last step that stands before it
+    if (how) gap = withoutAsks(gap, between, callOf, how);
+    const kept = new Map(), edges = how ? between.flatMap((r, i) => (how.begins.has(r) || r.kind === 'turn_over' ? [i] : [])) : [], places = placesOf(gap, between, { waiting: [...waits.values()], listed, says: says || (!!how && between.some((r) => r.kind === 'written' || r.kind === 'not_written')), how, tail, edges, kept }), before = new Map(), from = new Map();   // before: a record → the last step that stands before it · from: …and the first one that stands right there, and no higher
+    // what waited as its window went is none of what somebody typed behind another message that no line of ours says: it was not sent, or it stands in front of that
+    const typed = (s) => s.type === 'USER_INPUT' && AS.userTextOf(s) && !places.has(s.idx) && !mine.has(s.idx) && !kept.has(s.idx);
+    for (let again = true; again;) { again = false; for (const e of edges) if (between[e].kind === 'turn_over') { const end = secondOf(between[e]), x = gap.find((s) => typed(s) && (s.at && end !== null ? s.at > end : !between.slice(0, e).some((r) => r.kind === 'lines_missing'))); const next = between[e + 1], y = Math.min(x ? x.idx : Infinity, ...[...places].filter(([, p]) => p.u > e).map(([n]) => n), ...(secondOf(next) !== null ? gap.filter((s) => s.at && s.at >= secondOf(next)).slice(0, 1).map((s) => s.idx) : [])); for (const [n, p] of [...places]) if (n >= y && p.u < e && !mine.has(n)) { places.delete(n); again = true; } } }
     for (const p of places.values()) if (p.before) before.set(p.before, Math.max(p.step, before.get(p.before) ?? -1));
+    if (how) for (const r of between) if (!(stepOf(r) >= 0) && plain(r) >= 0) before.set(r, plain(r) + 1);   // (a tool's end whose beginning is missing: behind that, and so behind all that stands in front of it)
+    if (how) for (const r of between) if (r.kind === 'seen' && Number.isInteger(r.step) && !places.has(r.step) && !mine.has(r.step)) { const at1 = between.find((x) => x.kind === 'prompt_start' && x.promptId === r.promptId) || r; before.set(at1, r.step + 1); from.set(at1, r.step); }   // (a message whose own line is missing: in front of the turn that it began)
     let g = 0;
     const upTo = (idx) => {
       for (; g < gap.length && gap[g].idx < idx; g++) {
         const p = places.get(gap[g].idx), ts = gap[g].at ? new Date(gap[g].at).toISOString() : null;
-        if (!p) { out.push(...recsOf(gap[g])); continue; }
+        if (!p) { if (!mine.has(gap[g].idx)) out.push(...recsOf(gap[g])); continue; }   // (`mine`: a message of ours, whose bubble stands above already)
         if (p.lands && lists(listed, p.id)) put({ ts, type: 'acp', kind: 'queue_changed', items: listed.filter((x) => idOf(x) !== p.id) });
         if (p.lands && says) put({ ts, type: 'acp', kind: 'written', queueId: null, msgId: p.id, promptId: null });
         waits.delete(p.id || p.bubble);
@@ -562,59 +584,89 @@ function fillHoles(session, records) {
     };
     // a turn that ended here and began in the hole (its «written» told nowhere): the steps no later bubble holds back stand before its end, or a Stop's
     // «Interrupted» would stand above that turn's last replies. An older wrapper tells no turn's «written»: nothing is known of its ends
-    const ends = says ? between.findIndex((r) => r && r.kind === 'prompt_end' && r.promptId && !told.has(String(r.promptId))) : -1;
+    const ends = says ? between.findIndex((r) => r && r.kind === 'prompt_end' && r.promptId && !told.has(String(r.promptId))) : -1, later = (i) => Math.min(Infinity, ...between.slice(i).filter((x) => before.has(x)).map((x) => from.get(x) ?? before.get(x)), ...(how ? [...places.values()].filter((p) => p.u >= i).map((p) => p.step) : []));   // (and no message before it was typed)
+    /** WHERE LINES ARE MISSING (`how`) what agy has stands right there, and not behind what was said after it; AT A WINDOW's END (`edges`) what its program did still stands in front of it, and what was typed elsewhere afterwards behind it. agy's steps have a time, in whole seconds, and so has each line of ours; where one
+     *  has none, one turn is taken, up to the next message that no line of ours says. → the step that stands behind */
+    const idxAt = (j) => (j < gap.length ? gap[j].idx : Infinity), timed = (r) => !!r && secondOf(r) !== null && gap.slice(g).every((s) => s.at), since = (r, more = 0) => { const t = secondOf(r) + more, j = gap.findIndex((s, k) => k >= g && s.at >= t); return idxAt(j < 0 ? gap.length : j); };
+    const strange = (k) => { let j = k; while (j < gap.length && !typed(gap[j])) j++; return j; };
+    const upAt = (i, r) => { const to = later(i); if (!between.slice(i).some((x) => x.kind === 'lines_missing') && !edges.some((e) => e >= i)) return to; if (timed(r)) return Math.min(to, since(r, 1000)); const own = gap.findIndex((s, k) => k >= g && s.type === 'USER_INPUT' && places.has(s.idx)); return Math.min(to, idxAt(strange((own >= 0 ? own : strange(g)) + 1))); };
     between.forEach((r, i) => {
-      if (i === ends) upTo(Math.min(Infinity, ...between.slice(i + 1).filter((x) => before.has(x)).map((x) => before.get(x))));
+      if (i === ends && !(how && between.slice(0, i).some((x) => x.kind === 'lines_missing'))) upTo(how ? upAt(i + 1, r) : later(i + 1));   // (else what its turn had stands there already, where the lines are missing)
+      if (how && r.kind === 'lines_missing') { put(r); upTo(upAt(i + 1, between[i + 1])); return; }
+      if (edges.includes(i) && (r.kind === 'turn_over' || !timed(r))) upTo(Math.min(later(i), idxAt(strange(g))));
+      else if (how && timed(r)) upTo(Math.min(later(i), since(r)));   // (said in an earlier second than this line)
       if (before.has(r)) upTo(before.get(r));
       put(r);
     });
     upTo(Infinity);
   };
-  let top = null, from = 0, p = 0;   // the highest step met, the first record after the last named one, the next owed answer
+  const known = new Set(how ? [...mine, ...how.hidden] : []), any = (s) => s.type === 'GENERIC' || (s.type === 'PLANNER_RESPONSE' && s.content) || (s.type === 'USER_INPUT' && AS.userTextOf(s) && !known.has(s.idx)); let q = 0;
+  const owes = (top, n, to) => { const what = how.lost(from, to); if (!what) return false; while (q < e.steps.length && e.steps[q].idx <= top) q++; for (let j = q; j < e.steps.length && e.steps[j].idx < n; j++) { const s = e.steps[j]; if (!named.has(s.idx) && (what === 'any' ? any(s) : s.type === 'PLANNER_RESPONSE' && s.content)) return true; } return false; };
+  let top = how ? -1 : null, from = 0, p = 0;   // the highest step met, the first record after the last named one, the next owed answer
   for (let i = 0; i < records.length; i++) {
     const n = at[i];
     if (!(n >= 0)) continue;
     if (top !== null && n > top) {
       while (p < owed.length && owed[p] <= top) p++;
-      if (p < owed.length && owed[p] < n) { fill(gapOf(top, n), records.slice(from, i)); from = i; }
+      if (how ? owes(top, n, i) : p < owed.length && owed[p] < n) { fill(gapOf(top, n), records.slice(from, i)); from = i; }
     }
+    if (how && n <= top && how.lost(from, i)) continue;   // (an older tool ends behind a place without lines: what is missing in there is asked for where a newer step is named)
     if (top === null || n > top) top = n;
     while (from <= i) put(records[from++]);
   }
+  if (how && how.over && owes(top, Infinity, records.length)) { fill(gapOf(top, Infinity), records.slice(from), true); from = records.length; }
   while (from < records.length) put(records[from++]);
   return out;
+}
+/** the second in which a line of ours was said, for agy's steps have whole ones → ms | null */
+const secondOf = (r) => { const t = Date.parse((r && r.ts) || ''); return Number.isFinite(t) ? Math.floor(t / 1000) * 1000 : null; };
+/** a question of agy's own stands in our lines as a card, and in its transcript as a tool's call: of the steps of such a place as many of those are ours as questions stand there. So is what VibeSpace asked for by itself (`hidden`), which our lines show as nothing */
+function withoutAsks(gap, between, callOf, { left, hidden, begins }) {
+  const asks = gap.filter((s) => s.type === 'GENERIC' && !hidden.has(s.idx) && (callOf.get(s) || {}).name === ASK_TOOL), ours = new Set(), nobody = new Set(between.filter((r) => r && r.kind === 'permission_resolved' && r.outcome === 'cancelled').map((r) => r.requestId));   // (a question that a Stop took back has no result there)
+  const its = [...new Map(between.filter((r) => r && r.kind === 'permission_request' && r.askId && !nobody.has(r.requestId)).map((r) => [String(r.askId), r])).values()];
+  if (asks.every((s) => s.at) && its.every((r) => secondOf(r) !== null)) for (const r of its) { const s = asks.find((x) => !ours.has(x) && x.at >= secondOf(r)); if (s) ours.add(s); }
+  else {   // (no time to go by: those that stand above the lines that are missing are the first ones, those below it the last)
+    const k = between.findIndex((r) => r && (r.kind === 'lines_missing' || r.kind === 'turn_over' || begins.has(r))), above = its.filter((r) => k < 0 || between.indexOf(r) < k).length, below = its.length - above; for (const s of [...asks.slice(0, above), ...(below ? asks.slice(-below) : [])]) ours.add(s);
+  }
+  return gap.filter((s) => { const not = hidden.has(s.idx) || ours.has(s); if (not) left.add(s.idx); return !not; });
 }
 /** WHOSE BUBBLE THE RECORDS HOLD, of a hole's steps → Map(step → {step, id, bubble, before, lands}). `before` = the record the steps up to this one stand
  *  before (null: the bubble waits where it arrived, and its landing moves it); `lands` = the record that landed it is not kept.
  *  A bubble's step is the one with ITS WORDS: an edited message's are the listing's (the wrapper records no second bubble); a peer's stand under the line
  *  the wrapper writes over them (which names the sender); a step agy cut short (`truncated_fields`) is known by how it begins. A person's bubble whose
  *  words no step has takes the last step after those known — never one a listing says still waits, nor a slash command the wrapper refused */
-function placesOf(gap, between, { waiting, listed, says }) {
+function placesOf(gap, between, { waiting, listed, says, how = null, tail = false, edges = [], kept = new Map() }) {
   const asked = gap.filter((s) => s.type === 'USER_INPUT' && AS.userTextOf(s)), edited = new Map(), places = new Map();
   for (const items of [listed, ...between.map(itemsOf)]) for (const x of items) if (x && x.msgId && typeof x.text === 'string') edited.set(String(x.msgId), x.text);
   const wordsOf = (r) => ((!r.peer && edited.get(idOf(r))) || (Array.isArray(r.content) ? r.content : []).filter((b) => b && b.type === 'text').map((b) => b.text).join('\n')).trim();
-  const isOf = (s, r) => {
-    const t = AS.userTextOf(s), words = wordsOf(r), said = (r.peer ? (/^[^\n]*:\n([\s\S]*)$/.exec(t) || [])[1] || '' : t).trim();
-    return !!said && !!words && (said === words || (s.truncated.includes('content') && said.length > 200 && words.startsWith(said.slice(0, 200))));
-  };
+  const isOf = (s, r) => AS.saysIt(s, wordsOf(r), { peer: !!r.peer }) || (!!how && AS.saysIt({ ...s, content: how.mask(s.content) }, wordsOf(r), { peer: !!r.peer }));
   /** what the records between say of a bubble from its place on: the record that landed it, whether its «written» is kept, whether a listing named it,
    *  whether the last one still does (`on`), whether it left the wait and was not listed again (`gone`: no step of the hole is its own) */
   const fateOf = (id, u) => {
-    let on = u < 0 && lists(listed, id), queued = on, by = null, written = false, gone = false;
-    if (id) for (const x of between.slice(u + 1)) {
+    let on = u < 0 && lists(listed, id), queued = on, by = null, written = false, gone = false, holed = false;
+    if (id) for (const x of between.slice(u + 1, edges.find((e) => e > u))) {   // (a later window says nothing of it)
+      if (how && x && x.kind === 'lines_missing') holed = true;
       if (leftBy(x).includes(id)) { gone = true; by = null; }
-      else if (x && x.kind === 'queue_changed') { const now = lists(itemsOf(x), id); if (!says && on && !now) by = by || x; on = now; queued = queued || now; gone = gone && !now; }
+      else if (x && x.kind === 'queue_changed') { const now = lists(itemsOf(x), id); if (!says && on && !now && !holed) by = by || x; on = now; queued = queued || now; gone = gone && !now; }
       else if (x && (x.kind === 'prompt_start' || x.kind === 'written') && idOf(x) === id) { by = by || x; written = written || x.kind === 'written'; }
     }
     return { by, queued, on, gone, lands: !!id && (says ? !written : !by) };
   };
-  const take = (b, step) => places.set(step, { step, id: b.id, bubble: b.r, lands: b.lands, before: b.u < 0 ? b.by : b.queued && !b.by ? null : b.r });
+  const take = (b, step) => places.set(step, { step, u: b.u, id: b.id, bubble: b.r, lands: b.lands, before: b.u < 0 || (how && b.queued) ? b.by : b.queued && !b.by ? null : b.r });
   const bubbles = [...waiting.map((r) => ({ r, u: -1 })), ...between.map((r, u) => ({ r, u }))].filter((b) => b.r && b.r.kind === 'user' && !agySlashCommand(wordsOf(b.r)))
     .map((b) => ({ ...b, id: idOf(b.r), ...fateOf(idOf(b.r), b.u) })).filter((b) => !b.gone).sort((a, b) => a.on - b.on);   // of two with the same words: first the one that landed, then the one a listing still names
-  const left = [];
-  for (const b of bubbles) { const k = asked.findIndex((s) => isOf(s, b.r)); if (k < 0) left.push(b); else take(b, asked.splice(k, 1)[0].idx); }
+  const left = [], sooner = (s, r) => !!s.at && secondOf(r) !== null && s.at < secondOf(r);   // (the same words, and said before this one was typed)
+  const own = new Map(how ? bubbles.map((b) => [b, how.stepOf.get(b.id)]).filter(([, n]) => n !== undefined) : []); for (const [b, n] of own) { const k = asked.findIndex((s) => s.idx === n); if (k >= 0) asked.splice(k, 1); take(b, n); }   // (its wrapper said which step it is; also one that this transcript does not reach stands behind what it has)
+  /** what was listed in front of a message goes in front of it: a step with the words of one whose own line is missing is that one's (`kept`: step → its id) */
+  const has = new Set(bubbles.map((b) => b.id)), held = new Set(), ahead = (b) => { const its = b.u < 0 && lists(listed, b.id) ? listed : between.slice(b.u + 1).map(itemsOf).find((l) => lists(l, b.id)) || []; return its.slice(0, its.findIndex((x) => idOf(x) === b.id)).filter((x) => !has.has(idOf(x)) && !held.has(idOf(x)) && (typeof x.text === 'string' || (x.kind === 'peer' && x.preview))); };
+  const itsStep = (x) => {   // (the one that its turn's own line says; else the first with its words that is no older than its turn's beginning, or than itself)
+    const r = between.find((y) => (y.kind === 'prompt_start' || y.kind === 'written') && idOf(y) === idOf(x)), seen = r && between.find((y) => y.kind === 'seen' && y.promptId === r.promptId), t = (r && secondOf(r)) ?? (Number(x.ts) ? Math.floor(Number(x.ts) / 1000) * 1000 : null);
+    return seen ? asked.findIndex((s) => s.idx === seen.step) : asked.findIndex((s) => AS.saysIt(s, typeof x.text === 'string' ? x.text.trim() : x.preview, { peer: x.kind === 'peer', short: typeof x.text !== 'string' }) && !(s.at && t !== null && s.at < t));
+  };
+  for (const b of bubbles) { if (own.has(b)) continue; if (how) for (const x of ahead(b)) { held.add(idOf(x)); const n = itsStep(x); if (n >= 0) kept.set(asked.splice(n, 1)[0].idx, idOf(x)); } const k = asked.findIndex((s) => isOf(s, b.r) && !(how && sooner(s, b.r))); if (k < 0) left.push(b); else take(b, asked.splice(k, 1)[0].idx); }
   const last = Math.max(-1, ...places.keys());
-  for (const b of left.reverse()) if (b.u >= 0 && !b.r.peer && !(b.queued && !b.by) && asked.length && asked[asked.length - 1].idx > last) take(b, asked.pop().idx);
+  const sure = (b) => !how || !(tail || between.slice(b.u + 1).some((x) => x && (x.kind === 'prompt_end' || x.kind === 'user')));   // (between two windows somebody may have typed elsewhere: of a message whose words no step has the step is known only where its own answer stands right behind it)
+  for (const b of left.reverse()) if (sure(b) && b.u >= 0 && !b.r.peer && !(b.queued && !b.by) && asked.length && asked[asked.length - 1].idx > last) take(b, asked.pop().idx);
   return places;
 }
 
@@ -635,11 +687,11 @@ function placesOf(gap, between, { waiting, listed, says }) {
  *  of the list is LIVE: nothing is said until the next prompt. An older wrapper's part, with no «written» above: the drawing lands a bubble where a listing
  *  drops it, so none is said here.
  *  NOT KNOWN HERE: one taken back, or put back into the input box by a Stop, inside the hole and in a later turn — drawn as sent, also where the hole was
- *  filled and no kept step holds its words · a hole no wider than a jump of agy's silent steps (a system message, a checkpoint) in the same stretch: it lands
+ *  filled and no kept step holds its words (`how`, for a record: there every step is known, and one that none of them is was not sent: `landed`) · a hole no wider than a jump of agy's silent steps (a system message, a checkpoint) in the same stretch: it lands
  *  there, inside the same turn or the one before · a hole that ends between an emptied listing and the start of another message that had waited: the older
  *  one stands below the later, before the next prompt · the wrapper of .448 to .451 lists nothing right after a start: a line put back while nothing ran,
  *  with another typed after it, is drawn as sent until its own turn's records. Nothing lost ⇒ the same list. PURE */
-function landDropped(session, records, cut = -1) {
+function landDropped(session, records, cut = -1, how = null) {
   const stepOf = stepIn(convIdOf(session)), last = new Map(), told = new Set(), taken = new Map();   // last: the last word of a bubble's fate, id → its place · taken: a prompt told of → its message, when that one never waited
   records.forEach((r, i) => {
     if (r && (r.kind === 'written' || r.kind === 'not_written')) told.add(String(r.promptId || ''));
@@ -660,7 +712,7 @@ function landDropped(session, records, cut = -1) {
     if (n >= 0 && i < cut) above = i;
     if (n > top) { const by = i === cut ? Infinity : n - top; if (top >= 0 && by >= (jump ? jump.by : 2)) jump = { by, i }; top = n; }
     leftBy(r).forEach((id) => waits.delete(id));
-    const open = () => [...waits].filter(([id]) => !(last.get(id) > i)), ahead = (own) => ({ i: met.get(own) ?? i, side: 'before', turn: wrote, items: list.items });   // ahead: before the message of a prompt that was taken with the queue empty
+    const open = () => [...waits].filter(([id]) => !(last.get(id) > i) && !(how && !how.landed.has(id))), ahead = (own) => ({ i: met.get(own) ?? i, side: 'before', turn: wrote, items: list.items });   // ahead: before the message of a prompt that was taken with the queue empty
     if (r.kind === 'user') { if (idOf(r)) met.set(idOf(r), i); }
     else if (r.kind === 'written') { says = true; wrote = r.promptId || null; waits.delete(idOf(r)); }
     else if (r.kind === 'not_written') says = true;
@@ -691,7 +743,7 @@ function landDropped(session, records, cut = -1) {
       }
       for (const [id, w] of open()) if (w.at) land(id, w.at);
       jump = null;
-    }
+    } else if (how && r.kind === 'turn_over') for (const [id, w] of open()) if (w.at) land(id, w.at);   // (its window went inside its turn: that began)
   }
   if (cut >= 0) for (const i of [...put.keys()]) if (i > cut || i <= above) put.delete(i);
   return put.size ? records.flatMap((r, i) => { const p = put.get(i); return p ? [...p.before, r, ...p.after] : [r]; }) : records;
@@ -719,14 +771,17 @@ function withHistory(session, records, { say = (l) => console.warn(l) } = {}) {
 
 /** WHERE THE BASE READER SAID THAT LINES ARE MISSING, OR THAT OLDER ONES ARE NOT SHOWN (`lines_missing`: src/ring-read.js inOrder), and agy's own record has what stood there (`fillHoles`, `withHistory`): nothing is missing, and the word goes. It stays where that
  *  record does not reach so far back, or not so far down (it was not read again yet), or has an answer or a tool's step there that was not put in (`fillHoles` takes a step alone for no hole; where lines are missing it may be one). Older ones that are in no part of it are said above all that is drawn. PURE over the kept steps */
-function filledWords(session, records) {
-  const e = historyOf(session); if (!e || !e.steps.length || !records.some((r) => r && r.kind === 'lines_missing')) return records;
-  const at = records.map(stepIn(convIdOf(session))), named = new Set(at), from = e.steps[0].idx, to = e.steps[e.steps.length - 1].idx, below = [], ours = []; let next = Infinity, its = Infinity, above = -1, older = null; for (let i = at.length - 1; i >= 0; i--) { below[i] = next; ours[i] = its; if (at[i] >= 0) next = at[i]; if (at[i] >= 0 && records[i].n) its = at[i]; }   // (ours: the next step that a line of the wrapper's names: what was put in has no number)
+function filledWords(session, records, how = null) {
+  const e = how ? how.kept : historyOf(session); if (!e || !e.steps.length || !records.some((r) => r && r.kind === 'lines_missing')) return records;
+  const at = records.map(stepIn(convIdOf(session))), named = new Set(at), from = e.steps[0].idx, to = e.steps[e.steps.length - 1].idx, last = how && how.over ? to : Infinity; if (how) for (const n of how.left) named.add(n); let above = -1, older = null;
+  /** the next step below this place that is a newer one than all above it, of any line, or (`ours`) of one that the wrapper wrote: what was put in has no number. (An older tool may end right behind it) */
+  const next = (i, top, ours = false) => { for (let j = i + 1; j < at.length; j++) if (at[j] > top && (!ours || records[j].n)) return at[j]; return ours ? last : Infinity; }, beside = (i, by) => { for (let j = i + by; j >= 0 && j < at.length; j += by) if (at[j] >= 0) return at[j]; return -1; };
   const kept = records.filter((r, i) => {
     if (at[i] > above) above = at[i]; if (!r || r.kind !== 'lines_missing') return true;
     if (above + 1 < from && !(above < 0 && !e.capped)) return true;   // (the kept steps begin behind that place, or inside it)
     if (r.past && e.capped) { older = older || r; return false; }
-    return to < ours[i] || e.steps.some((s) => s.idx > above && s.idx < below[i] && ((s.type === 'PLANNER_RESPONSE' && s.content) || s.type === 'GENERIC') && !named.has(s.idx));
+    if (how && (how.half.has(beside(i, -1)) || how.half.has(beside(i, 1)))) return true;   // (a text beside it stays half)
+    const below = next(i, above); return to < next(i, above, true) || e.steps.some((s) => s.idx > above && s.idx < below && ((s.type === 'PLANNER_RESPONSE' && s.content) || s.type === 'GENERIC') && !named.has(s.idx));
   });
   return older ? [older, ...kept] : kept;
 }

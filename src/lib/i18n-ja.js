@@ -20499,6 +20499,7 @@ export default {
   "Only a part of this conversation is left, in a copy that VibeSpace kept: {program} does not have it here now, so you can read it, but not go on with it.": "この会話は一部だけが、VibeSpace の残したコピーとして残っています。{program} にはいまこの会話がないため、読むことはできますが、続けることはできません。",
   "This is a copy that VibeSpace kept: {program} does not have this conversation here now, so you can read it, but not go on with it.": "これは VibeSpace が残しておいたコピーです。{program} にはいまこの会話がないため、読むことはできますが、続けることはできません。",
   "What {program} keeps of this conversation cannot be read just now, so you cannot go on with it yet. This is what VibeSpace read of it last.": "{program} が保存しているこの会話をいま読めないため、まだ続けることはできません。ここに出ているのは VibeSpace が最後に読んだ内容です。",
+  "{program} does not have this conversation here now, and VibeSpace has no copy of it.": "{program} にはいまこの会話がなく、VibeSpace にもコピーはありません。",
   "VibeSpace cannot look just now whether it kept a copy of this conversation.": "この会話のコピーを残しているかどうか、VibeSpace はいま確かめられません。",
   "VibeSpace kept a copy of this conversation, but cannot read it just now.": "VibeSpace にはこの会話のコピーがありますが、いまは読めません。",
   "This is VibeSpace's own copy of the conversation: {program} did not give it. What was said outside VibeSpace may be missing.": "これは VibeSpace 自身が保存した会話の控えです：{program} からこの会話を取得できませんでした。VibeSpace の外で交わされた内容は含まれていないことがあります。",

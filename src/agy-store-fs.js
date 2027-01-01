@@ -124,7 +124,7 @@ function storeReader(home, { log = () => { }, onError = () => { } } = {}) {
       }
       if (part) next = start = from;   // no line ended in the whole stretch: nothing was read, and the next read asks from the same place (never from inside a line)
       return { lines: out, start, next, size: st.size, capped: start > from || stop < st.size };
-    } catch { return null; } finally { if (fh) { try { await fh.close(); } catch { } } }
+    } catch (e) { failed(e); return null; } finally { if (fh) { try { await fh.close(); } catch { } } }
   }
   return { home: String(home || ''), root, path: storePath, open, read, list, rows, listing, lines, allLines, linesFrom };
 }

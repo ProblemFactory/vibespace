@@ -841,7 +841,7 @@ console.log('— ⑬ the whole history: the steps before the journal\'s 800 KB r
     const HELD = "    const reader = ((r) => ({ ...r, linesFrom: async (...a) => { const got = await r.linesFrom(...a); if (++HELD_READS.n >= 2) HELD_READS.go(); await HELD_READS.both; return got; } }))(storeReader(home, { log }));\n";
     const TOP = "const { storeReader, snapshotsOf } = require('./agy-store-fs');\n";
     const HELD_TOP = TOP + 'const HELD_READS = { n: 0 }; HELD_READS.both = new Promise((r) => { HELD_READS.go = r; });\n';
-    const BQ = mutantCopies('agy-warm-unqueued', REPO).load('src/agy-backfill.js', anchored(anchored(anchored(BSRC, '  const p = oneWarm(async () => {', /* stale-pins: kept — the control's PLANT (the warm unqueued), not a pin */ '  const p = (async (fn) => fn())(async () => {', 'the warm without its queue'), HOLD, HELD, 'the control holds both reads'), TOP, HELD_TOP, 'the control holds both reads (its gate)'), 'unqueued');
+    const BQ = mutantCopies('agy-warm-unqueued', REPO).load('src/agy-backfill.js', anchored(anchored(anchored(BSRC, '  const read = () => oneWarm(async () => {', /* stale-pins: kept — the control's PLANT (the warm unqueued), not a pin */ '  const read = () => (async (fn) => fn())(async () => {', 'the warm without its queue'), HOLD, HELD, 'the control holds both reads'), TOP, HELD_TOP, 'the control holds both reads (its gate)'), 'unqueued');
     const parsedOrder = async (B, tag) => {
       const ids = ['a', 'b'].map((k) => `c0de0000-0000-4000-8000-00000000${tag}${k}0`), seq = [];
       for (const [n, id] of ids.entries()) {

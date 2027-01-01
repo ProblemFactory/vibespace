@@ -27,7 +27,7 @@ const WINDOW = [
 ];
 const WORDS = Object.freeze({
   AcpMessageManager: new Map([...WINDOW,
-    ...word('data', '_queue _queuePublished _queueVerbs _queueModeFrom _status _initMsgId _seenInit _goalState _todos _lastPromptText _turnLive _writtenRoad _writtenPromptId _agyErrorOpen _waitsFor _turnSince _stepErrorRun _turnNo _userEcho _currentTs _helpersOn _helpersSaid _piece'),
+    ...word('data', '_queue _queuePublished _queueVerbs _queueModeFrom _status _initMsgId _seenInit _goalState _todos _lastPromptText _turnLive _writtenRoad _writtenPromptId _startedPromptId _agyErrorOpen _waitsFor _turnSince _stepErrorRun _turnNo _userEcho _currentTs _helpersOn _helpersSaid _piece'),
     ...word('table', 'userMessageIds toolCards _queuedMsgIds _asksDrawn _turnBubbles _turnSubStarts _turnTools _stepErrorsSeen _cardsAwaited streams'),
     ...word('cards', 'pendingApprovals'),
     ...word('wired', 'cardsLate'),

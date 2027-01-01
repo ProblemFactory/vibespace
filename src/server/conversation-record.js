@@ -76,7 +76,7 @@ function create({ dataDir, buffersDir, place, isGone = (id, p) => require('./del
   /** the line: who waits for an answer first, then the one that has waited longest */
   async function next() {
     if (busy || stopped) return; const ready = [...waits].filter(([, w]) => !w.owed).sort((a, b) => b[1].front - a[1].front || a[1].at - b[1].at)[0]; if (!ready) return;
-    const [k, w] = ready; busy = k; doing = w; since = clock.now(); giveWay = false; waits.delete(k); let out = null, window = null, named = null; for (const x of waits.values()) if (x.act === 'drop' && !x.whose.some((d) => its(d, k))) wayFor(x.whose);
+    const [k, w] = ready; busy = k; doing = w; since = clock.now(); giveWay = false; waits.delete(k); let out = null, window = null, named = null, fill = null; for (const x of waits.values()) if (x.act === 'drop' && !x.whose.some((d) => its(d, k))) wayFor(x.whose);
     try {
       if (w.act === 'drop') { const there = await has(); for (const x of w.whose) { noteForce(x, null); known.delete(digestOf(x.conv)); } if (!there) out = { no: no || 'stopped' }; else { const { n } = await ask({ op: 'drop', whose: w.whose }), more = await ask({ op: 'drop-who', digests: w.whose.map((x) => digestOf(x.conv)) }); wentAway(more.went); out = { n: n + (more.n || 0) }; } }
       else if (isGone(w.conv, w.program)) out = { no: 'deleted' };
@@ -85,9 +85,10 @@ function create({ dataDir, buffersDir, place, isGone = (id, p) => require('./del
       else if (!(await has())) out = { no: no || 'stopped' };
       else if (w.files && !w.copies && !keeps()) out = { no: 'off' };
       else if (w.files && !w.copies && (named = await filesOf(w)).no) out = { no: named.no };
+      else if (!w.files && (fill = await fillOf(w, windowNow(w), dataDir)) && fill.no) out = { no: fill.no };
       else {
         if (w.files && !named) named = await filesOf(w);
-        window = w.files ? null : windowNow(w); out = await ask({ op: 'make', program: w.program, host: w.host || '', conv: w.conv, folder: w.folder || '', who: digestOf(w.conv), makes: w.files ? '' : makesOf(w.program) || '', only: w.only === true, hung: hungNow(), ...(w.files ? { easy: w.easy === true, whose: { conv: w.conv, cwd: w.cwd || '', name: w.name || '', folder: w.folder || '', ...(w.by ? { from: [...new Set(named.files.map((f) => f.threadId))].filter((id) => id !== w.conv).map(digestOf) } : {}) } } : {}), where: w.files ? { files: named.files, ...(w.by ? { by: w.by, gap: named.gap || null } : {}), conv: w.conv, inputs: w.inputs ? w.inputs() : null, copies: w.copies || null, copied: w.copied || [], recs: w.recs || [], parts: w.parts || [] } : { dataDir, buffersDir, program: w.program, conv: w.conv, window, sent: sentOf(w.conv) } }); noteForce(w, out); wentAway(out.went);
+        window = w.files ? null : windowNow(w); out = await ask({ op: 'make', program: w.program, host: w.host || '', conv: w.conv, folder: w.folder || '', who: digestOf(w.conv), makes: w.files ? '' : makesOf(w.program) || '', only: w.only === true, hung: hungNow(), ...(w.files ? { easy: w.easy === true, whose: { conv: w.conv, cwd: w.cwd || '', name: w.name || '', folder: w.folder || '', ...(w.by ? { from: [...new Set(named.files.map((f) => f.threadId))].filter((id) => id !== w.conv).map(digestOf) } : {}) } } : {}), where: w.files ? { files: named.files, ...(w.by ? { by: w.by, gap: named.gap || null } : {}), conv: w.conv, inputs: w.inputs ? w.inputs() : null, copies: w.copies || null, copied: w.copied || [], recs: w.recs || [], parts: w.parts || [] } : { dataDir, buffersDir, program: w.program, conv: w.conv, window, sent: sentOf(w.conv), ...(fill ? { fill } : {}) } }); noteForce(w, out); wentAway(out.went); if (nowhere(fill)) out.gone = true;   // (none of its homes has it: what there is of it is ours)
         if (out.odd) say('line', `${out.odd} line(s) of a conversation could not be laid into its record: each costs itself, as in the list that is shown`);
         if (out.no === 'too-large') rest(k, 2); else rests.delete(k); last.set(k, clock.now()); if (last.size > 2000) last.delete(last.keys().next().value);
         if (isGone(w.conv, w.program)) { await ask({ op: 'drop', whose: [{ program: w.program, host: w.host || '', conv: w.conv, folder: w.folder || '' }] }); noteForce(w, null); out = { no: 'deleted' }; }
@@ -133,6 +134,8 @@ function create({ dataDir, buffersDir, place, isGone = (id, p) => require('./del
       const l = (known.get(digestOf(w.conv)) || []).filter((x) => x.program === w.program).sort((a, b) => a.lost - b.lost || b.bytes - a.bytes), [x] = l;
       if (!x) return { rec: null, more: false, copies }; if (!force.has(x.stem)) force.set(x.stem, x.made); return { rec: { w: { ...w, folder: x.folder, stem: x.stem }, made: force.get(x.stem) }, more: l.length > 1, copies };
     },
+    /** DOES ITS PROGRAM HAVE IT ANYWHERE HERE, of one whose own transcript fills what our lines have not → true · false: in none of its homes · null: they could not all be looked at now · undefined: a window runs it, or that is not known of this program */
+    async held(w) { const f = windowNow(w) ? null : await fillOf(w, null, dataDir); return !f ? undefined : f.no ? null : !nowhere(f); },
     /** where its files stood that were read here */
     places: (conv) => (known.get(digestOf(conv)) || []).filter((x) => !x.lost).map((x) => x.src),
     /** as far as somebody has looked: does a file of this conversation stand, or a drive with it that is away (its copy is an older state of it then, and no row of the list) */
@@ -204,8 +207,11 @@ function create({ dataDir, buffersDir, place, isGone = (id, p) => require('./del
 }
 /** what a program's records are made of, by what its harness says and never by its name: 'lines' = those that VibeSpace has of it · 'file' = its own transcript · null: it has none */
 const sourceOf = (program) => { try { const from = require('../harnesses').get(program).store?.recordFrom; return from === 'file' ? from : from === 'lines' && makesOf(program) !== null ? from : null; } catch { return null; } };
-/** …and may a window be drawn from it? Not where the program's own transcript has what none of our lines have (`recordShown: false`) */
-const keepsOf = (program) => sourceOf(program) === 'lines' && require('../harnesses').get(program).store.recordShown !== false;
+/** …of a program whose own transcript fills what our lines have not: where that may stand, asked at each making (of a window that runs in its account's home, where the asking says which that is) → { by, homes } | { no } | null: it has none */
+const fillOf = async (w, window, dataDir) => { let store = null; try { store = require('../harnesses').get(w.program).store; } catch { return null; } return store && typeof store.recordFill === 'function' ? store.recordFill(w.conv, { dataDir, ...(window && w.account !== undefined ? { account: w.account } : {}) }) : null; };
+const nowhere = (fill) => !!fill && Array.isArray(fill.homes) && !fill.homes.length;
+/** …and may a window be drawn from it? */
+const keepsOf = (program) => sourceOf(program) === 'lines';
 /** …and may there be one of it? A program that is not known now (its plugin is off) had one perhaps */
 const mayHave = (program) => { try { return !!require('../harnesses').get(program).store?.recordFrom; } catch { return true; } };
 /** which reader says what its lines made, by name, for the thread that makes the record has no registry of plugins (`recordMakes`: that of its lines, where the harness's own reader reads its transcript too) → '' : none says it · null: one that the thread does not know, and then there is no record, for it would lack those cards */
@@ -226,7 +232,7 @@ function ofFile(session, conv) {
 /** whose record a session's is → { program, conv, window } | null: a terminal, one on another machine, one that has no id yet, a branch that waits, a program that has none */
 function whoseOf(session, activeSessions) {
   if (!session || session.host || session.mode !== 'chat' || !sourceOf(session.backend)) return null; const conv = require('../claude-lock-capture.js').addressableId(session); if (!conv) return null;
-  return { program: session.backend, conv, list: () => (session._historyLoaded ? session._normalizer : null), ...(sourceOf(session.backend) === 'file' ? { cwd: session.cwd || '', name: session.name || '', ...ofFile(session, conv) } : {}), window: () => { for (const [id, s] of activeSessions) if (s === session) return id; return null; } };
+  return { program: session.backend, conv, account: session._accountId || null, list: () => (session._historyLoaded ? session._normalizer : null), ...(sourceOf(session.backend) === 'file' ? { cwd: session.cwd || '', name: session.name || '', ...ofFile(session, conv) } : {}), window: () => { for (const [id, s] of activeSessions) if (s === session) return id; return null; } };
 }
 let current = null, sessions = new Map();
 const installed = () => current;

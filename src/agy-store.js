@@ -309,6 +309,12 @@ const isNudge = (t) => /^<vibespace-reminder>/.test(str(t));
 /** A USER_INPUT step's text as the person typed it (the wrapper's own task-context prefix stripped); '' = not the
  *  person's (the stop-time nudge — the live journal never shows it either). */
 function userTextOf(step) { const t = str(step && step.content); return isNudge(t) ? '' : t.replace(VS_CONTEXT, ''); }
+/** IS THIS STEP THAT MESSAGE, by its words (for a wrapper that did not say which step a message became)? What another agent sent stands under the line that the wrapper writes over it (`peer`); a step that agy cut short (`truncated_fields`) is known by how it begins; `short`: the words as the wrapper's list of waiting messages has another agent's, their first 120 characters in one line. PURE */
+function saysIt(step, words, { peer = false, short = false } = {}) {
+  const t = userTextOf(step), said = (peer ? (/^[^\n]*:\n([\s\S]*)$/.exec(t) || [])[1] || '' : t).trim();
+  if (short) { const s = said.replace(/\s+/g, ' '); return !!s && (s.length > 120 ? `${s.slice(0, 119)}…` : s) === words; }
+  return !!said && !!words && (said === words || (step.truncated.includes('content') && said.length > 200 && words.startsWith(said.slice(0, 200))));
+}
 /** WHEN THE CONVERSATION WAS LAST ASKED SOMETHING, as agy's own transcript keeps it (主开发 r15169 (c)): its newest USER_INPUT step with words of
  *  its own (agy's stop-time nudge has none) → that step's instant (ms) | null (none in these lines). Only a line that names the type is
  *  parsed: a long turn's tool lines cost nothing. PURE. */
@@ -324,12 +330,12 @@ function lastUserInputAt(lines) {
  *  bubble, a delivered [Message] = a peer bubble, a PLANNER_RESPONSE's text = the agent message (its thinking and its
  *  tool calls are not journaled live — the calls become rows at their GENERIC step, the stream's tool step), a GENERIC
  *  = the tool row + its result; anything else draws nothing. Every record carries its step's `ts`. `max` clips a
- *  message, `maxSide` a tool's output (the live journal's 20 000). */
-function conversationRecords(steps, { convId, max = 100000, maxSide = 20000 } = {}) {
+ *  message, `maxSide` a tool's output (the live journal's 20 000). `callOf`: of some steps alone, each result's call as it was paired over all of them (`callFor`). */
+function conversationRecords(steps, { convId, max = 100000, maxSide = 20000, callOf = null } = {}) {
   const out = [], pending = [];
   for (const step of steps || []) {
     if (!step) continue;
-    const key = `${convId}:${step.idx}`, ts = step.at ? new Date(step.at).toISOString() : null, its = callFor(pending, step);
+    const key = `${convId}:${step.idx}`, ts = step.at ? new Date(step.at).toISOString() : null, its = callOf ? callOf.get(step) || null : callFor(pending, step);
     if (step.type === 'USER_INPUT') { const text = userTextOf(step); if (text) out.push({ ts, type: 'acp', kind: 'user', msgId: key, content: [{ type: 'text', text: clip(text, max) }], peer: null, replay: true }); continue; }
     if (step.type === 'SYSTEM_MESSAGE') {
       const d = deliveredMessageOf(step.content);
@@ -590,6 +596,6 @@ module.exports = { startedNoticeOf, noticeSpawnsOf,
   transcriptStepOf, resultBody, deliveredMessageOf, kindOfTool, stepRecords, writesOf, artifactRecordsOf,
   subagentRowOf, messageRowOf, taskOf, answersOf, createdSubagentOf, subagentInfoIds, subPhaseOf, cardOf,
   unlinkedSpawns, snapshotOf, subIdForStep, closePendingRecords, SUB_TERMINATED,
-  callFor, spawnPromptOf, conversationRecords, ringStart, spliceCut, historySplice, userTextOf, lastUserInputAt,
+  callFor, saysIt, spawnPromptOf, conversationRecords, ringStart, spliceCut, historySplice, userTextOf, lastUserInputAt,
   decodeScalar, normalizeAgyToolArgs,
 };

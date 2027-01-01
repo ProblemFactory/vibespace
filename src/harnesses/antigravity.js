@@ -385,12 +385,17 @@ module.exports = {
     // no such thing: this wrapper records it as text, its file's path.) The transcript gives what stands before the head. A session whose keep failed is
     // judged per session (ringReadable / onlyHere)
     keepsHead: true,
-    // row B-333c: a conversation's record is made of the lines VibeSpace has of it, by the reader that says what those lines made. IT IS SHOWN TO NOBODY: what was said before our first line, and what was typed in its own terminal, stands in its transcript alone
-    recordFrom: 'lines', recordShown: false, recordMakes: 'antigravity',
+    // row B-333c: a conversation's record is made of the lines VibeSpace has of it, by the reader that says what those lines made; its history is opened from that
+    recordFrom: 'lines', recordMakes: 'antigravityLines',
+    // …and its transcript fills the places that none of our lines have (src/agy-record-source.js). IN WHOSE HOME IT STANDS: of a window that runs in its account's; of a conversation that nobody runs in those of the accounts that hold it, as its resume asks (`holders`). Where that could not be read there is no record now: «not read» is no «there is none». No home at all: agy does not have it any more (its account was removed here, and its folder with it)
+    recordFill: async (conv, { account, dataDir } = {}) => {
+      const homeOf = (id) => AGY_BACKFILL.homeOf({ _accountId: id }, { dataDir, stat: false }); if (account !== undefined) return { by: 'agy', homes: [homeOf(account)].filter(Boolean) };
+      const h = await require('../agy-discover').holdersOf(conv, dataDir); return !h ? null : !h.holders.length && h.unread.length ? { no: 'storage' } : { by: 'agy', homes: h.holders.map(homeOf).filter(Boolean) };
+    },
     // the pre-read hook (S3): the conversation's transcript read ONCE, async, kept bounded — the reader splices the steps
     // before the ring from it (never a synchronous read on the attach path); opts.session names the account's root. B-299b
     // A1: + the cards of its subs that already ran, read off the loop — for a reader with no live session (View History,
-    // the history page of a stopped conversation) under the machine's login, as the reader it builds is. THE CARDS ARE ASKED FOR AND NOT
+    // the history page of a stopped conversation) under the login of the account that holds it (`findHolder`). THE CARDS ARE ASKED FOR AND NOT
     // WAITED FOR (row B-512b): the history goes out, and each card comes to its row when it is read (`lateCards`)
     warmTranscript: async (id, cwd, opts) => {
       const o = opts || {}, ok = await AGY_BACKFILL.warmHistory(id, { session: o.session || null, remote: !!o.remote });

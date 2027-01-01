@@ -20500,6 +20500,7 @@ export default {
   "Only a part of this conversation is left, in a copy that VibeSpace kept: {program} does not have it here now, so you can read it, but not go on with it.": "这个对话只剩一部分，是 VibeSpace 留的副本：{program} 那里现在没有它了，所以只能看，不能接着说。",
   "This is a copy that VibeSpace kept: {program} does not have this conversation here now, so you can read it, but not go on with it.": "这是 VibeSpace 留的副本：{program} 那里现在没有这个对话了，所以只能看，不能接着说。",
   "What {program} keeps of this conversation cannot be read just now, so you cannot go on with it yet. This is what VibeSpace read of it last.": "现在读不到 {program} 保存的这个对话，所以暂时不能接着说。这里是 VibeSpace 上次读到的内容。",
+  "{program} does not have this conversation here now, and VibeSpace has no copy of it.": "{program} 那里现在没有这个对话了，VibeSpace 也没有它的副本。",
   "VibeSpace cannot look just now whether it kept a copy of this conversation.": "VibeSpace 现在查不了自己有没有留这个对话的副本。",
   "VibeSpace kept a copy of this conversation, but cannot read it just now.": "VibeSpace 留有这个对话的副本，但现在读不出来。",
   "This is VibeSpace's own copy of the conversation: {program} did not give it. What was said outside VibeSpace may be missing.": "这是 VibeSpace 自己保存的副本：{program} 没有给出这个对话。在 VibeSpace 之外说过的内容可能不在其中。",
