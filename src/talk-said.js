@@ -49,8 +49,9 @@ function parts(s, t, from, at) {
 }
 function begins(s, t) { s.turns.push(t); if (s.turns.length > s.keep) { s.turns.shift(); s.from = s.turns[0].idx; } s.open = true; s.shut = false; return t; }
 
-/** the person's stop, told by a row alone (src/private-room.js stopRow) → did it change anything? `told`: the program's own line told it already, and the row is that one's, also where the next words stand between the two. The hub may have heard first that the turn is over: what came last is what was stopped */
-function stops(s, at) { if (s.told) { s.told = false; return false; } const t = last(s); if (!t || t.stopped) return false; if (s.open) ends(s, at, true); else t.stopped = true; return true; }
+/** the person's stop, told by a row alone (src/private-room.js stopRow) → did it change anything? `told`: the program's own line told it already, and the row is that one's, also where the next words stand between the two. The hub may have heard first that the turn is over, a moment before (`overAt`, by its clock): then that one was stopped. Long behind it the row is of a turn that the program began by itself and of which no card had come, and the answer above it stands whole */
+const ROW_MS = 10e3;
+function stops(s, at) { if (s.told) { s.told = false; return false; } const t = last(s); if (!t || t.stopped) return false; if (s.open) ends(s, at, true); else if (Math.abs(at - s.overAt) < ROW_MS) t.stopped = true; else return false; return true; }
 /** ONE MORE CARD of the chat, in its order → did anything of the talk change? */
 function take(s, c) {
   s.n++; const at = Number(c && c.ts); if (!c || !Number.isFinite(at) || c.rewound) return false;
@@ -142,7 +143,7 @@ function joined(its, t) {
   return i > 0 ? { ...t, id: its.id, at: its.at, line: its.line, typed: [...its.typed.slice(0, i), ...t.typed] } : t;
 }
 /** THE TURN IS OVER, by the hub's word */
-function over(s, at) { if (!s.open) return false; ends(s, at); return true; }
+function over(s, at, heard = null) { if (!s.open) return false; ends(s, at); s.overAt = heard; return true; }
 /** words that begin with a quote of what somebody said (a press on a message among the members puts it there) → { quote, text } | {}. ONE WAY TO READ A LINE: with «> ?» in front of «.*» the space belonged to either, and a paste of thirty quoted lines with no empty line behind them was tried a thousand million ways, on the hub */
 function quoteOf({ text, quote }) { const m = !quote && /^((?:>.*\n)+)\n([\s\S]+)$/.exec(text || ''); return m ? { quote: m[1].replace(/^> ?/gm, '').trim(), text: m[2].trim() } : {}; }
 /** DOES A TURN OF ITS OWN BEGIN WITH THIS CARD, whatever ran before it? There a list may be taken up, and every turn from it on is whole. In doubt it does not: one further back is as good */
