@@ -503,11 +503,12 @@ export function installSidebarTasks(SidebarClass) {
   // `fork`: the row is a fork that still shows its source's key — where that session has ended meanwhile the hub refuses (row_ended): the key would name the source.
   // `press` (row B-16eb): SOMEBODY PRESSED IT. The groups a conversation was started in are the hub's to add; a post that does not say so is taken for a late add of an older page's.
   const rowOf = (s) => { const webuiId = liveIdOf(s); return webuiId ? { webuiId, ...(s.early && s.early.fork ? { fork: true } : {}) } : {}; };
+  /** a third word `{ quiet: true }`: one that was of it a moment ago is put back (./team-cast.js backAgain), and what is told of a newcomer is not said */
   proto._taskBind = function(id, sessionOrKey) {
     const sessionKey = this._getSessionStateKey(sessionOrKey);
     if (!sessionKey) return;
     const done = this._taskApi('POST', `/api/tasks/${encodeURIComponent(id)}/bind`, { sessionKey, press: true, ...rowOf(sessionOrKey) });
-    this._saysJoined?.(id, done); return done;
+    if (!arguments[2]?.quiet) this._saysJoined?.(id, done); return done;
   };
   /** → the hub's answer | null: it was not done, and that was said | false: the person kept it there (row B-5418: the one that leads a team is taken out after a yes) */
   proto._taskUnbind = function(id, sessionOrKey) {

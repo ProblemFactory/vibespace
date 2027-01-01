@@ -189,11 +189,12 @@ export function registerSessionCardMenu() {
     run: async (c) => {
       const s = c.s;
       const wg = await wakeGrantDoor(windowRowOf(c.app, s));   // piece 7: the jobs and schedules it owns, each with the person's grant to resume it later (none owned ⇒ today's confirm)
-      const ok = await showConfirmDialog({ title: tr('Terminate Session'), message: tr('Terminate session "{name}"? The running agent process will be killed.', { name: c.displayName }), confirmText: tr('Terminate'), danger: true, ...(c.endSays || {}), extra: wg ? wg.node : null });   // (`endSays`: of one of a team, in the words of the press that led here, ./team-window.js memberDoes)
-      if (!ok) return;
+      const ok = (c.asks === false && !wg) || await showConfirmDialog({ title: tr('Terminate Session'), message: tr('Terminate session "{name}"? The running agent process will be killed.', { name: c.displayName }), confirmText: tr('Terminate'), danger: true, ...(c.endSays || {}), extra: wg ? wg.node : null });   // (`endSays`: of one of a team, in the words of the press that led here, ./team-window.js memberDoes · `asks: false`: it is at rest and was told to go, so only jobs of its own are asked about, ./team-archive.js)
+      if (!ok) return false;
       if (wg) await wg.save();   // the grants first: a schedule that fires right after the end reads them
       if (windowOf(s)) c.app.endConversation(windowOf(s), undefined, { endTree: true });   // B-70f9 ②: a person's Terminate — the kill, then the notice of its running jobs · B-c134: it ends the background tree
-      else if (s.pid) { c.app.killPid(s.pid, s.host, s.pidStart); c.app.noticeOwnedJobs?.([s.sessionId]); }
+      else if (s.pid) { c.app.killPid(s.pid, s.host, s.pidStart); c.app.noticeOwnedJobs?.([s.sessionId]); } else return null;   // (null: nothing here can end it)
+      return true;
     },
   });
   // row B-5418: A CHAT THAT RUNS HERE LEADS A NEW TEAM, from its own card: the form of a new team opens with it as the lead, in the group it is in. One that is of a team already is offered none: a conversation is of one team alone
@@ -217,7 +218,7 @@ export function registerSessionCardMenu() {
   registerMenuItem({ menu: M, group: '1_state', order: 0, separator: true });
   registerMenuItem({ menu: M, group: '1_state', order: 10, command: 'session.toggleStar' });
   registerMenuItem({ menu: M, group: '1_state', order: 15, command: 'session.toggleMute' });
-  registerMenuItem({ menu: M, group: '1_state', order: 20, command: 'session.toggleArchive' });
+  registerMenuItem({ menu: M, group: '1_state', order: 20, command: 'session.toggleArchive', when: (c) => !c.ofTeam });   // (`ofTeam`: opened behind the menu of one of a team, whose own «Archive» stops it first and whose «Stop it» stands beside that: one word for two things, side by side)
   registerMenuItem({ menu: M, group: '1_state', order: 30, command: 'session.rename' });
   registerMenuItem({ menu: M, group: '1_state', order: 40, command: 'session.setStatus' });
   const activeGroups = (c) => (c.state._tasks || []).filter((t) => !t.archived && !(t.led && t.led.making));   // (row B-5418: a team that is still being made is nobody's to join)
@@ -252,7 +253,7 @@ export function registerSessionCardMenu() {
   registerMenuItem({ menu: M, group: '3_admin', order: 20, command: 'session.rescueTranscript', when: (c) => stopped(c) && !c.s.host });
   registerMenuItem({ menu: M, group: '3_admin', order: 30, command: 'session.properties' });
   registerMenuItem({ menu: M, group: '3_admin', order: 31, command: 'session.mayUse' });
-  registerMenuItem({ menu: M, group: '3_admin', order: 40, command: 'session.terminate', when: (c) => c.s.status !== 'stopped', style: 'color: var(--red, #e55)' });
+  registerMenuItem({ menu: M, group: '3_admin', order: 40, command: 'session.terminate', when: (c) => !c.ofTeam && c.s.status !== 'stopped', style: 'color: var(--red, #e55)' });
 }
 registerSessionCardMenu();
 // end registerSessionCardMenu (scripts/test-contributions.mjs extracts the block above)

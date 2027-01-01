@@ -25,11 +25,12 @@ import { convNow, nowWords } from './conv-now.js';
 import { answerLine, answersOf, onAnswers } from './lead-asks.js';
 import { techFoldHtml } from './plain-words.js';   // THE door of a fold
 import { clockOf } from './page-time.js';
-import { backAgain, castOf, fillNow, isOf } from './team-cast.js';
+import { backAgain, castOf, fillNow } from './team-cast.js';
 import { columnsIn, listHtml, membersHtml } from './team-members.js';
 import { panelOf } from './team-panel.js';
 import { accountsHtml, accountsNow, farNow, roomBox } from './team-room.js';
 import { pressOn, sayUndo } from './team-bits.js';
+import { archiveMember, cutsShort, isOn, runsNow } from './team-archive.js';
 
 const TABS = ['talk', 'members', 'chart', 'settings'];   // (the first is where a page opens that nobody asked a tab of)
 const LIST_MS = 300, EDGE = 28, PANEL = 336, SHEET = 760;   // a burst of lists is one look · what stands beside the columns of the members · as wide the panel of one is, and up to this width of the window it lies over them as a sheet (public/style.css has both)
@@ -81,7 +82,7 @@ export async function setLead(app, facts, key) {
 
 const COMMAND = { stop: 'session.terminate', archive: 'session.toggleArchive', restart: 'session.restart' };
 /** IS ANYTHING LOST OR CUT SHORT AS IT IS ARCHIVED: it is at work, or a right goes with it. Then it is asked first, and the press says so with its dots. (`runs`: one that is stopped with its question open does nothing that could go on) */
-const archiveAsks = (app, m) => !!m.s && ((m.runs && ['work', 'you'].includes(isOf(m))) || !!(app.sidebar._awayWords?.([m.s]) || []).length);
+const archiveAsks = (app, m) => !!m.s && ((runsNow(m) && cutsShort(m) !== 'rest') || !!(app.sidebar._awayWords?.([m.s]) || []).length);
 /** WHAT A PRESS IN THE PANEL DOES WITH ONE OF A TEAM, by the same doors as its card (./session-card.js). `moved()`: the page reads the team again */
 async function memberDoes(app, facts, m, name, { moved }) {
   const sidebar = app.sidebar, { id } = facts, s = m.s; if (['rights', 'told'].includes(name) && sidebar._taskById(id)?.archived) return void showToast(teamNo({ code: 'team_away' }), { type: 'error' });
@@ -90,13 +91,16 @@ async function memberDoes(app, facts, m, name, { moved }) {
   if (!s) return name === 'archive' ? void sidebar.toggleArchive(m.key) : void showToast(t('“{name}” is not on this page’s list of conversations now', { name: m.name }), { type: 'error' });   // (one that ended before its first turn: its program kept no record and no list has it, so it is archived by its name)
   const x = rowContext(app, s); if (name === 'resume') return app.resumeSession(s.sessionId, s.cwd, x.customName || s.name, { ...x.agentOpts });
   if (name === 'out') { if (await showConfirmDialog({ title: t('Take {name} out of the team?', { name: m.name }), message: [t('Its conversation goes on by itself.'), ...(sidebar._rightsAwayWords?.([s]) || [])], confirmText: tc('team', 'Take out') }) && await sidebar._taskUnbind(id, s)) moved(); return undefined; }
-  const away = sidebar.isArchived(s), lost = name === 'archive' && !away ? sidebar._awayWords?.([s]) || [] : [];
-  if (name === 'archive' && !away && !lost.length && archiveAsks(app, m) && !(await showConfirmDialog({ title: t('Archive {name}?', { name: m.name }), message: [t('What it does now goes on until you stop it. It can be brought back any time.')], confirmText: t('Archive') }))) return undefined;
+  const away = sidebar.isArchived(s); if (name === 'archive' && !away) {
+    const on = runsNow(m), lost = sidebar._awayWords?.([s]) || [], rowNow = () => rowOf(sidebar, m.key);
+    const hubRuns = async () => { const r = await fetchJson(url(id)), f = r && r.ok && r.team.members.find((y) => sameConversation(y.key, m.key)); return f ? !!f.runs : null; };
+    if (!(await archiveMember({ app, m, x, is: on ? cutsShort(m) : 'rest', lost, rowNow, hubRuns }))) return undefined; moved();
+    // (as it was: in its team, and then running where it ran, for its chat is opened in the team's window only once it is of the team. A right that went with it does not come back, and that was asked before: of such a one nothing is offered that would not bring it back as it was)
+    if (!lost.length) sayUndo(t('{name} is archived', { name: m.name }), async () => { await backAgain(app, id, m.key); const now = rowNow() || s; if (on && !isOn(rowNow())) app.resumeSession(now.sessionId, now.cwd, x.customName || now.name, { ...x.agentOpts }); moved(); }); return undefined;
+  }
   // (in the words of the press that led here: «ends, and goes on when you resume it», and then «the process will be killed» in red, turned three of three readers back)
   if (name === 'stop') x.endSays = { title: t('Stop it'), message: [t('{name} stops here. Its work stands still until you resume it.', { name: m.name }), t('What it runs in the background ends too.')], confirmText: t('Stop it'), danger: false };
-  await runCommand(COMMAND[name], x); moved();
-  // (a right that went with it does not come back, and that was asked before: of such a one nothing is offered that would not bring it back as it was)
-  if (name === 'archive' && !away && !lost.length && sidebar.isArchived(s)) sayUndo(t('{name} is archived', { name: m.name }), () => backAgain(app, id, m.key).then(moved)); return undefined;
+  await runCommand(COMMAND[name], x); moved(); return undefined;
 }
 
 const windowIs = (app, id) => [...app.wm.windows.values()].find((w) => w._teamId === id) || null, FAR_MS = 100, FAR_TRIES = 30;
@@ -136,7 +140,7 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
   /** who is in it now, as this page has it (./team-cast.js) | null: not known yet */
   const cast = () => (facts ? castOf(app, facts, (m) => nameOf(app, m)) : null);
   /** THE PANEL of one of them, beside the members */
-  const panel = panelOf({ cast, uses, says: (m) => saysOf(m.facts, { panel: true }), does: (m, name) => memberDoes(app, facts, m, name, { moved: read }), asks: (m) => archiveAsks(app, m), open: (m) => openRow(app, m.s), card: (m, p) => showContextMenu(p.x, p.y, menuItems('session-card', { ...rowContext(app, m.s), card: null, event: { clientX: p.x, clientY: p.y } })), moved: () => { root.classList.toggle('paneled', !!panel.sel()); if (at === 'members') draw(); } }); mid.append(panel.el);
+  const panel = panelOf({ cast, uses, says: (m) => saysOf(m.facts, { panel: true }), does: (m, name) => memberDoes(app, facts, m, name, { moved: read }), asks: (m) => archiveAsks(app, m), open: (m) => openRow(app, m.s), card: (m, p) => showContextMenu(p.x, p.y, menuItems('session-card', { ...rowContext(app, m.s), ofTeam: !m.lead, card: null, event: { clientX: p.x, clientY: p.y } })), moved: () => { root.classList.toggle('paneled', !!panel.sel()); if (at === 'members') draw(); } }); mid.append(panel.el);
 
   // the talk stands from the window's beginning to its end, whichever part is shown: whoever sits in it is a window (./team-talk.js)
   const talk = talkOf(app, win, id, { room, laid, comes, takes: !!key, guest, spec: openSpec, shows: at === 'talk' }); root.appendChild(talk.el); win._teamTalk = talk;
@@ -168,7 +172,7 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
   /** one of this team by its key, as the page calls it */
   const called = (key) => nameOf(app, facts.members.find((m) => sameConversation(m.key, key)) || { key });
   /** the presses of one that does not lead: what its card does, and what is done to it here alone */
-  const doesTo = (m) => { const s = rowOf(sidebar, m.key), away = !!s && sidebar.isArchived(s); return `${s && m.runs ? press('stop', t('Stop')) : s && !away ? press('resume', t('Resume')) : ''}${s || !m.runs ? press('archive', away ? t('Unarchive') : t('Archive')) : ''}${m.runs && !away ? press('lead', facts.lead ? t('Let it lead…') : t('Let it lead')) : ''}${away ? '' : press('rights', t('Change its rights…')) + press('told', t('What it is told…'))}`; };
+  const doesTo = (m) => { const s = rowOf(sidebar, m.key), away = !!s && sidebar.isArchived(s); return `${s && m.runs ? press('stop', t('Stop it…')) : s && !away ? press('resume', t('Resume')) : ''}${s || !m.runs ? press('archive', away ? t('Unarchive') : archiveAsks(app, cast()?.who(m.key) || { s: null }) ? t('Archive…') : t('Archive')) : ''}${m.runs && !away ? press('lead', facts.lead ? t('Let it lead…') : t('Let it lead')) : ''}${away ? '' : press('rights', t('Change its rights…')) + press('told', t('What it is told…'))}`; };
   const rowsOfTeam = () => task() || {}, ledOpen = new Set(); onAnswers(() => { body._html = null; draw(); }, win._listenerCtl.signal);
   /** what is to be said of one, in its panel (`panel`: what stands there in a form of its own is left out) and beside its card on the chart */
   const saysOf = (m, { panel: inPanel = false } = {}) => {
@@ -287,6 +291,8 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
     if (name === 'told') { const m = facts.members.find((x) => x.key === key); return m && !m.lead ? askTold({ teamId: id, member: key, name: nameOf(app, m), moved: read }) : undefined; }
     if (name === 'resend') return sheet?.resend(el.closest('[data-of]').dataset.of);
     if (name === 'swap') return once(() => askLead(app, facts)); if (name === 'lead') return once(() => (facts.lead ? askLead(app, facts, key) : setLead(app, facts, key)));
+    // (a stop and an archive are one thing wherever they are pressed: the chart's only marked, and whoever worked went on unseen)
+    if (key && ['stop', 'archive'].includes(name)) { const m = cast()?.who(key); if (m && !m.lead) return memberDoes(app, facts, m, name, { moved: read }); }
     const s = key && rowOf(sidebar, key); if (!s && key && name === 'archive') return void sidebar.toggleArchive(key);   // (it ended before its first turn, so its program kept no record and no list has it: it is archived by its name)
     if (!s) return key ? void showToast(t('“{name}” is not on this page’s list of conversations now', { name: nameOf(app, facts.members.find((m) => m.key === key) || { key }) }), { type: 'error' }) : undefined; const c = rowContext(app, s);
     if (name === 'open') return openRow(app, s);
