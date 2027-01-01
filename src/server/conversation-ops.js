@@ -775,7 +775,7 @@ function opsOver(getDeps) {
   // in it. Else the agent went into it by itself, or it is a page's or a settings file's own «plan»: a word about this run alone}, kept in the run's record
   /** a moment told by this machine's clock, as the list tells it, where that reads */
   const stamp = (t) => { const d = D().savedClock, at = typeof d === 'function' ? d(t) : null; return typeof at === 'number' ? { at } : { at: t, wall: true }; };
-  /** IT BEGINS (src/server/stdout/claude-stream-json.js), `t` = when. One pressed in a plan goes on from what was before that one */
+  /** IT BEGINS (src/server/stdout/claude-stream-json.js), `t` = when. One pressed in a plan goes on from what was before that one. (A run that has named no mode yet is a chat with nothing picked, before its first message: held for the one that asks, so that a yes to its plan which leads back to that one is no pick of anybody's) */
   function planBegan(s, { laid = false, t = Date.now() } = {}) { const was = s._beforePlan; s._beforePlan = { mode: s._permissionMode === PLAN ? (was ? was.mode : null) : s._permissionMode || 'default', ...stamp(t), laid }; }
   /** A MODE THAT WAS PRESSED IN THIS WINDOW, as its program says yes to it (`press`: its note, {mode, ts, person}), before the run is said to be in it. «Plan» begins one; any other mode ends the one it is in, and what was before that is over */
   const modeNews = () => { if (typeof D().modeWasSet === 'function') setImmediate(() => { try { D().modeWasSet(); } catch { } }); };   // row B-5418: whom it leads may do no more than it from here on (heard once the run says that mode)

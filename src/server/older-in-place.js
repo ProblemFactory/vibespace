@@ -34,7 +34,7 @@ function create({ ops, setting = () => '', laid = () => ({ mode: null, settings:
     // (a member of a team does no more unasked than its lead may, whoever brings it back; where nobody can say what that is, it asks before each step)
     let team = null; try { team = await ops.teamHolds(key, { pressed: true, hostId: null, ranIn: facts ? facts.permission : null, saved: mode || null, ofTeam: !!facts && facts.ofTeam }); } catch { team = { ok: false }; }
     if (team && !team.ok) mode = asks; else if (team && !team.byHand) { mode = word(team.mode); if (team.pick !== undefined) tools = team.pick || null; }
-    else if (!mode) mode = await byDefault(cwd);
+    else if (!mode) mode = await byDefault(cwd);   // (the terminal may do no more than a start of it is known to: where no file picks a mode, that is the one that asks)
     const noted = m.savedAtStart && m.savedAtStart.id === x ? word(m.savedAtStart.account) : '', left = word(saved.account) || noted || m.host ? null : leftPicksOf({ backend, claudeSessionId: x, backendSessionId: x, _accountId: m.accountId, _billingHow: m.billingHow, _valuesNotKnown: m.valuesNotKnown }), ran = word(left && left.config.account);
     const given = ops.givenName(key), last = m.nameExplicit === true ? word(m.name) : '', picks = { permission: modeBeneath(saved), effort: word(saved.effort), account: word(saved.account) || ran }, start = { backend, resume: true, resumeId: x, savedPicks: picks };
     return { mode, tools, name: given || last, given: !!(given || last), autoResume: typeof saved.autoResume === 'boolean' ? saved.autoResume : undefined, note: savedAtStart({ ...start, _savedAsked: ops.savedAsked(start, { hub: true }) }), opened: m.openedMode && typeof m.openedMode === 'object' ? m.openedMode : null, ran };

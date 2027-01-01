@@ -28,9 +28,9 @@ const EDITS = [t("Ask before a command, not before an edit"), 'Ask before a comm
 const ASK = [t("Ask every time"), 'Ask every time'], PLAN = [t("Plan only (a command can still change files)"), 'Plan only'];
 const ALL = [t("Allow everything, never ask"), 'All allowed'];   // (the one badge that is no piece of its sentence word for word: «Allow all» on the bar was read as a press, so it says a state)
 const BEFOREHAND = [t("Only what was allowed beforehand, never ask"), 'Allowed beforehand'];   // (never «refuses everything»: what was allowed beforehand runs as ever)
-const PERMISSION_MODE_WORDS = {
+const PERMISSION_MODE_WORDS = {   // (a badge beside '': of a chat in which none is picked, till its program has said its mode. Codex is handed its `default` by name, and the others' badge of it is «Default»)
   claude: {
-    '': [t("Claude Code’s own setting")], default: ASK, manual: ASK,   // 2.1.281's --help lists `manual`, which the CLI maps to `default`
+    '': [t("Claude Code’s own setting"), 'Own setting'], default: ASK, manual: ASK,   // 2.1.281's --help lists `manual`, which the CLI maps to `default`
     acceptEdits: EDITS, auto: AUTO, bypassPermissions: ALL, dontAsk: BEFOREHAND, plan: PLAN,
   },
   codex: {

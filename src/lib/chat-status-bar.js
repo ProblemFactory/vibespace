@@ -1334,7 +1334,9 @@ export class ChatStatusBar {
     // start (B-2063 A: an Antigravity chat with none picked said the raw word «default» while the program ran in a mode of its own)
     const permNamed = this._statusPermMode ? '' : (this._statusPermNamed || '');
     const permUnread = !this._statusPermMode && !permNamed && this._statusPermNotKnown === true;   // «Default» would name a mode its program may not run in
-    const permMode = this._statusPermMode || permNamed || (permUnread ? '' : 'default');
+    // …and of a program whose own setting decides then, and has not said its mode yet (Claude Code says it with the first message), no mode is claimed: «Own setting»
+    const permOwn = !this._statusPermMode && !permNamed && !permUnread && !!(BACKEND_META[this._backend]?.permissionModeFaces || {})[''];
+    const permMode = this._statusPermMode || permNamed || (permUnread || permOwn ? '' : 'default');
     // the mode's FACE (page §4: «全部放行»; 主开发's ruling 23:41Z: a label drawn for a value is chrome — the VALUE stays the
     // protocol's), its sentence and the raw value in the title
     const permLabel = permUnread ? t('Not known') : permissionModeFace(BACKEND_META[this._backend]?.permissionModeFaces, permMode, tc, t);

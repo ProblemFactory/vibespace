@@ -13645,9 +13645,9 @@ export default {
   "Limits not set": "制限未設定", // lane automation-open-limits (q-049 M1)
   "The CLI's own setting": "CLI 自身の設定", // lane automation-open-limits (q-049 M2)
   "The CLI's own setting (now {mode})": "CLI 自身の設定（現在は {mode}）", // lane automation-open-permission-resolve (q-049 M2)
-  "its built-in default": "組み込みの既定",
+  "The CLI's own setting (none is picked there: opened in “{mode}”)": "CLI 自身の設定（そちらでは未選択：「{mode}」で開く）",
   "Set in {file}": "{file} で設定",
-  "No settings file sets a permission mode — the CLI runs its built-in default": "権限モードを設定するファイルはありません —— CLI は組み込みの既定で動きます",
+  "No settings file picks a permission mode: a conversation that names none is opened in “{mode}”": "権限モードを選んだ設定ファイルはありません。指定のない会話は「{mode}」で開きます",
   "This call would open \"{name}\" in {cwd}.": "この呼び出しは {cwd} に「{name}」という対話を開きます。",
   "This call would open a conversation in {cwd}.": "この呼び出しは {cwd} に対話を開きます。",
   "All paths": "すべてのパス", // lane key-folder-picker-all
@@ -17679,6 +17679,7 @@ export default {
   "send::Queue": "後で",
   "perm::Ask every time": "毎回聞く",
   "perm::Command needs your yes": "コマンドは許可が必要",
+  "perm::Own setting": "自体の設定",
   "perm::Ask before a command": "コマンドの前だけ聞く",
   "perm::Plan only": "計画だけ",
   "perm::Stop what is risky": "危険なことは止める",

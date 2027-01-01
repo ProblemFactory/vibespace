@@ -19,7 +19,7 @@
 //      a key minted before limits reads as folderless 「未设边界」 (refuses every open) and its first 编辑… sets them; the CLI's open outside ⇒ refused naming the
 //   ⑨b2 WHAT ANSWERS IN THE PERSON'S PLACE (row B-36ef, lane bl-tests-chrome): a rule over every command and a hook in the key's folder: the row, its page, the answer of a start, the card in the chat it opens
 //      — q-049 M2 (lane automation-open-permission-resolve): the picker's `default` row says 「CLI 自己的设置（现在是 X）」 — 铸造… resolved for the
-//      hub's own folder (内置默认), 编辑… for the key's first folder (its project settings say acceptEdits ⇒ 跑命令前问，改文件不问, the file as its title)
+//      hub's own folder (那里没选过：用「每次都问」打开), 编辑… for the key's first folder (its project settings say acceptEdits ⇒ 跑命令前问，改文件不问, the file as its title)
 //      limits; 审计… lists that refused open with its code
 //   THE GRANT'S REACH (lane key-instance-scope — the owner 2026-10-20 「key 应该可以被授权在整个 vibe space 上工作」): ④ the card offers
 //      作用范围 beside its answers — 只有它开的会话 (checked) · 整个 VibeSpace (red, its title says it reaches your own conversations
@@ -388,7 +388,7 @@ try {
   check('铸造…: under the permission modes the programs that cannot ask, or ask by their own setting alone, say so (row B-36ef)', Array.isArray(itself) && itself.length === 2 && itself[0] === 'opencode: OpenCode 按它自己的设置运行：只有它自己的配置要求问的时候才会问你。' && itself[1] === 'antigravity: 没有指定权限模式时，Antigravity CLI 按它自己的设置运行，不问你就做的事可能更多。在聊天里 Antigravity CLI 没有办法问你：本来要问你的步骤会被跳过。', itself);
   await evalJs(`(() => { const e = document.querySelector('#vault-ak-mint .vw-ak-itself'); if (e) e.scrollIntoView({ block: 'center' }); return true; })()`); await shot('ak-9b-mint-itself.png');
   const mintDefaultRow = await until(`(() => { const i = document.querySelector('#vault-ak-mint .vw-ak-perms input[value="default"]'); return i ? { words: i.parentNode.textContent, title: i.parentNode.title, now: i.parentNode.dataset.now } : null; })()`, 5000);
-  check('铸造…: the `default` row says what the CLI\'s own setting is NOW for the hub\'s own folder — no settings file there ⇒ 「CLI 自己的设置（现在是 内置默认）」', gateOf(mintDefaultRow) && mintDefaultRow.words === 'CLI 自己的设置（现在是 内置默认）' && mintDefaultRow.now === 'default' && verdictOf(/没有设置文件/.test(mintDefaultRow.title)), mintDefaultRow);
+  check('铸造…: the `default` row says what the CLI\'s own setting is NOW for the hub\'s own folder — no settings file there ⇒ 「CLI 自己的设置（那里没选过：用「每次都问」打开）」', gateOf(mintDefaultRow) && mintDefaultRow.words === 'CLI 自己的设置（那里没选过：用「每次都问」打开）' && mintDefaultRow.now === 'default' && verdictOf(/没有设置文件/.test(mintDefaultRow.title)), mintDefaultRow);
   check('ticking 开一个对话 shows the limits (folders · accounts · permission modes · models · modes · what a folder nobody knows brings, row B-d4c0; which agents and how many at a time have no field before the team\'s page, row B-5418) — absent before',
     !!(await until(visible('#vault-ak-mint .vw-ak-limwrap'), 3000)) && gateOf((await textOf('#vault-ak-mint .vw-ak-limwrap')).includes('它开的对话能用什么')) && (await evalJs(`[...document.querySelectorAll('#vault-ak-mint .vw-ak-limits .vw-ak-sec')].map((e) => e.textContent).join('|')`)) === '文件夹|账号|权限模式|模型|模式|这里还没有人用过的文件夹');
   // lane key-folder-picker-all: two choices above the browser — 所有路径 (red, its title) / 只有这些文件夹（含子文件夹） (checked: a fresh key picks)

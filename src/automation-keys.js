@@ -914,7 +914,8 @@ function permissionResolvedVerdict(limits, resolved) {
   if (L.permissionModes.includes(mode)) return { ok: true, mode, resolved: r };
   const layer = r.layer && typeof r.layer === 'object' ? r.layer : null;
   const where = layer ? `${clean(layer.short || layer.id, 20).toLowerCase() || 'a layer'}, ${clean(layer.file, 300) || clean(r.cwd, 300) || 'no file'}` : 'built-in';
-  return { ok: false, code: LIMIT_CODES.permissionModes, field: 'permissionModes', why: `the CLI's own setting (${where}) is ${clean(mode, 40)}; this key allows ${L.permissionModes.join(', ')}`, resolved: r };
+  const why = layer || mode !== HARNESS_DEFAULT ? `the CLI's own setting (${where}) is ${clean(mode, 40)}` : `no settings file picks a permission mode, and such a conversation is opened in ${HARNESS_DEFAULT}, the one that asks`;
+  return { ok: false, code: LIMIT_CODES.permissionModes, field: 'permissionModes', why: `${why}; this key allows ${L.permissionModes.join(', ')}`, resolved: r };
 }
 
 // ── THE KEY ROW, BOUNDED (lane vault-key-row-compact — the owner 2026-10-21: two grants already made a wall of text; twelve

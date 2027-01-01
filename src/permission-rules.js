@@ -576,7 +576,8 @@ function ruleTreeSummary(record, { t } = {}) {
  * CLI's built-in default (the CLI will not start bypass-capable under it). PURE — nothing is read here; the reader is
  * src/server/permission-rules.js resolveDefaultMode.
  * → { ok: true, backend: 'claude', cwd, mode, layer: {id, short, label, file} | null, disabledBy: {…} | null }
- *   `mode: 'default'` with `layer: null` = no layer sets one (the built-in default); `disabledBy` names the layer that
+ *   `mode: 'default'` with `layer: null` = no layer sets one: a chat asks then, and of a terminal it says NOTHING (which mode the program takes there by itself hangs on its version and its account: whoever speaks of a terminal, or compares its mode,
+ *   looks at `layer` first and has «not known»: src/server/fork-start.js ownModeOf, src/server/permission-rules.js modeNow); `disabledBy` names the layer that
  *   switched a resolved bypassPermissions off (`layer` still names the one that asked for it).
  * → { ok: false, reason: 'settings-unread', …, layer, note } where the file that has the last word was not read by us though the CLI may read it (over our
  *   size, past the drop-ins' count, an error that is not the CLI's too): what it sets is not known, and it is never «sets nothing».

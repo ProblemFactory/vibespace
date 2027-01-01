@@ -85,10 +85,10 @@ function choiceRows(rows, held) {
 const choiceWord = (r) => (r.value === 'default' ? t("The CLI's own setting") : t(r.label));   // q-049 M2: `default` = the mode the CLI's own settings give in that folder: the hub reads it, judges it, and starts the conversation in it by name
 // lane automation-open-permission-resolve (q-049 M2): the PICKER's `default` row says what the CLI's own setting IS right now —
 // the hub resolves it for the key's first folder (the hub's own folder for a fresh key): 「CLI 自己的设置（现在是 X）」; X = the
-// harness table's word for the resolved mode (its built-in default when no settings file sets one). The hub judges the same.
-const modeWord = (mode, ch) => { if (mode === 'default') return t('its built-in default'); const r = choiceRows((ch && ch.permissionModes) || [], []).find((x) => x.value === mode); return r ? t(r.label) : mode; };
-const pickWord = (r, now, ch) => (r.value !== 'default' ? t(r.label) : now && now.mode ? t("The CLI's own setting (now {mode})", { mode: modeWord(now.mode, ch) }) : t("The CLI's own setting"));
-const nowTitle = (now) => (now.layer && now.layer.file ? t('Set in {file}', { file: now.layer.file }) : t('No settings file sets a permission mode — the CLI runs its built-in default'));
+// harness table's word for the resolved mode. Where no settings file picks one, an opening that names none is started in the one that asks, by name, in a chat and in a terminal alike (src/server/automation-engine.js: what is judged is what runs), and the row says that.
+const modeWord = (mode, ch) => { if (mode === 'default') return t('Ask every time'); const r = choiceRows((ch && ch.permissionModes) || [], []).find((x) => x.value === mode); return r ? t(r.label) : mode; };
+const pickWord = (r, now, ch) => (r.value !== 'default' ? t(r.label) : now && now.mode ? t(now.layer ? "The CLI's own setting (now {mode})" : "The CLI's own setting (none is picked there: opened in “{mode}”)", { mode: modeWord(now.mode, ch) }) : t("The CLI's own setting"));
+const nowTitle = (now) => (now.layer && now.layer.file ? t('Set in {file}', { file: now.layer.file }) : t('No settings file picks a permission mode: a conversation that names none is opened in “{mode}”', { mode: t('Ask every time') }));
 /** one value of a limit, in words: the row's line and a form's «Now» line */
 const limitWords = (ch) => ({
   accounts: (id) => (id === SUBSCRIPTION ? t("The program’s own sign-in") : ((ch.accounts || []).find((a) => a.id === id) || {}).name || id),

@@ -13646,9 +13646,9 @@ export default {
   "Limits not set": "未设边界", // lane automation-open-limits (q-049 M1)
   "The CLI's own setting": "CLI 自己的设置", // lane automation-open-limits (q-049 M2)
   "The CLI's own setting (now {mode})": "CLI 自己的设置（现在是 {mode}）", // lane automation-open-permission-resolve (q-049 M2)
-  "its built-in default": "内置默认",
+  "The CLI's own setting (none is picked there: opened in “{mode}”)": "CLI 自己的设置（那里没选过：用「{mode}」打开）",
   "Set in {file}": "设在 {file}",
-  "No settings file sets a permission mode — the CLI runs its built-in default": "没有设置文件指定权限模式 —— CLI 用内置默认",
+  "No settings file picks a permission mode: a conversation that names none is opened in “{mode}”": "没有设置文件选过权限方式：没点名的对话会用「{mode}」打开",
   "This call would open \"{name}\" in {cwd}.": "这次调用会在 {cwd} 开一个叫「{name}」的对话。",
   "This call would open a conversation in {cwd}.": "这次调用会在 {cwd} 开一个对话。",
   "All paths": "所有路径", // lane key-folder-picker-all
@@ -17680,6 +17680,7 @@ export default {
   "send::Queue": "排队",
   "perm::Ask every time": "每次都问",
   "perm::Command needs your yes": "命令要你点头",
+  "perm::Own setting": "自己的设置",
   "perm::Ask before a command": "跑命令前问",
   "perm::Plan only": "只做计划",
   "perm::Stop what is risky": "危险的会拦下",

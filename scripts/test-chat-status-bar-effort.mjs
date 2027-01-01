@@ -300,13 +300,16 @@ async function wentBack(mod, backend, status = {}, meta = { permissionNotKnown: 
   // A RUN GONE BACK INTO (B-a69b, 主开发 r16880): nobody has read its mode, so the chip names none, until the program says its own or a person picks one here
   const WORDS = 'This window went back into a program that was already running, and nobody has read which permission mode it runs in: it may ask for nothing. Pick a mode to set one. — ';
   ok(TOLD.length > 0, 'setup: the view hands the hub\'s word to the bar at one line of its own');
-  for (const [be, plain, other, freest] of [['claude', 'Ask every time', 'plan', 'bypassPermissions'], ['codex', 'Default', 'read-only', 'yolo']]) {
+  for (const [be, plain, raw, other, freest] of [['claude', 'Own setting', '', 'plan', 'bypassPermissions'], ['codex', 'Default', 'default', 'read-only', 'yolo']]) {
     const own = await wentBack(mod, be, {}, {}), back = await wentBack(mod, be), first = back.face();
-    ok(own.face().label === plain && own.face().raw === 'default' && first.label === 'Not known' && first.raw === '' && first.danger === false && gateOf(first.title.startsWith(WORDS)), `${be}, back in a program that ran already: the chip says «Not known», its title that nobody has read the mode and that it may ask for nothing; a start of its own with no mode told says «${plain}», as before`, { own: own.face(), first });
+    ok(own.face().label === plain && own.face().raw === raw && first.label === 'Not known' && first.raw === '' && first.danger === false && gateOf(first.title.startsWith(WORDS)), `${be}, back in a program that ran already: the chip says «Not known», its title that nobody has read the mode and that it may ask for nothing; a start of its own with no mode told says «${plain}», as before`, { own: own.face(), first });
     back.bar.applyStatus({ model: 'm', permissionModes: [] }); const later = back.face(); back.pick(other);
     const picked = back.face(); back.bar.revertPermMode(); const refused = back.face(); back.bar.applyStatus({ permissionMode: freest }); const named = back.face();
     ok(later.label === 'Not known' && picked.raw === other && refused.label === 'Not known' && named.label === 'All allowed' && named.raw === freest && named.danger === true, `${be}: a status that names no mode leaves it so; a mode picked here is drawn, one the program refused goes back to «Not known», and the mode the program itself says is drawn, «All allowed» in the warning colour`, { later, picked, refused, named });
   }
+  // NONE PICKED, AND ITS PROGRAM HAS NOT SAID ITS MODE (主开发 r20023): Claude Code's own setting decides, and no mode is claimed for it; its first word takes the place, and a pick does
+  const fresh = await wentBack(mod, 'claude', {}, {}), at0 = fresh.face(); fresh.bar.applyStatus({ permissionMode: 'default' }); const spoke = fresh.face();
+  ok(at0.title.startsWith('Claude Code’s own setting — ') && at0.danger === false && spoke.label === 'Ask every time' && spoke.raw === 'default', 'a chat of Claude Code with none picked says «Own setting» till its program has said its mode', { at0, spoke });
   const agyBack = (await wentBack(mod, 'antigravity', { permissionModeNamed: 'request-review' })).face();
   ok(agyBack.label === 'Request review', 'a program that named its mode at its start is drawn by that name there too', agyBack);
 }
