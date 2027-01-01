@@ -11,6 +11,7 @@ import { memberIdsOf, pctWords, stands } from './account-lines.js';
 import { linesOf, ownIdOf } from './account-lines-view.js';
 import { accountsOf, weekWords } from '../team-use.js';
 import { endAt, named } from './team-bits.js';
+import { bar } from './team-spent.js';
 
 const FEW = 4;   // so many accounts stand at the head by name
 
@@ -31,7 +32,6 @@ export function accountsNow(app, c) {
 /** how many of its members run on another machine: with which account is that machine's to say, so none of theirs stands here, and the box says so */
 export const farNow = (app, c) => { const live = new Map((app.sidebar._webuiSessions || []).map((w) => [w.id, w])); return c ? c.members.filter((m) => ((m.s && m.s.webuiId && live.get(m.s.webuiId)) || {}).host).length : 0; };
 
-const bar = (pct, is) => `<span class="tw-bar1" data-is="${is}" aria-hidden="true"><i style="width:${Math.max(pct > 0 ? 3 : 0, Math.min(100, pct))}%"></i></span>`;
 /** its per cent as every surface prints it: «≈» before one that is reckoned */
 const pctOf = (a) => pctWords(weekWords(a.binds.used), a.binds.about);
 /** how one stands, in a word or its figure */
@@ -46,10 +46,12 @@ export function accountsHtml(list) {
   const whole = weeks.map((a) => `${a.name}: ${figure(a)}${whenAnew(a) ? ` · ${whenAnew(a)}` : ''}`).join('\n'), gone = weeks.length - able, few = weeks.length <= FEW;
   return `<button type="button" class="tw-accounts${few ? '' : ' many'}" data-act="room"${named(`${tc('team', 'Use this week')}\n${whole}`)}><span class="tw-acc-word">${escHtml(tc('team', 'Use this week'))}</span>${few ? weeks.map((a) => `<span class="tw-acc" data-is="${a.stands}"><b>${escHtml(a.name)}</b>${['full', 'out', 'unread'].includes(a.stands) ? '' : bar(a.binds.used, a.stands)}<i>${escHtml(atHead(a))}</i></span>`).join('') : ''}<span class="tw-acc-few">${escHtml(!gone ? t('{n} accounts, all can be used', { n: num(weeks.length) }) : !able ? t('No account can be used now') : t('Accounts: {n} used up, {m} can be used', { n: num(gone), m: num(able) }))}</span>${UI_ICONS.chevronDown}</button>`;
 }
-/** THE BOX that a press on it opens. `list()`: the accounts as they stand now; `far()`: how many run elsewhere; it says them anew as long as it is open */
-export function roomBox(btn, list, far = () => 0) {
-  const pop = createPopover(btn, 'tw-pick tw-room'); if (pop._closedByAnchor) return null;
+/** …where it runs on none that this page has read, and its hub counts what was used: the press that says that */
+export const spentPress = () => `<button type="button" class="tw-accounts" data-act="room"><span>${escHtml(tc('team', 'What it used'))}</span>${UI_ICONS.chevronDown}</button>`;
+/** THE BOX that a press on it opens. `list()`: the accounts as they stand now; `far()`: how many run elsewhere; it says them anew as long as it is open. `used(el, { deep, placed, shut })`: who used it, below them (./team-spent.js usedPart); a layer below the first stands there alone */
+export function roomBox(btn, list, far = () => 0, used = null) {
+  const pop = createPopover(btn, 'tw-pick tw-room'); if (pop._closedByAnchor) return null; const top = document.createElement('div'), low = document.createElement('div'); pop.append(top, low);
   const line = (a) => `<li class="tw-acc-l" data-is="${a.stands}"><span class="tw-acc-n">${escHtml(a.name)}</span>${bar(a.binds ? a.binds.used : 0, a.stands)}<span class="tw-acc-f">${escHtml(a.stands === 'serves' || a.stands === 'short' ? tc('team', '{n} used', { n: pctOf(a) }) : figure(a))}</span>${whenAnew(a) ? `<span class="tw-dim">${escHtml(whenAnew(a))}</span>` : ''}</li>`;
-  const draw = () => { const { weeks, billed } = accountsOf(list()), there = far(), html = `<h4>${escHtml(tc('team', 'Subscriptions, this week'))}</h4><ul class="tw-accs">${weeks.map(line).join('')}</ul>${billed.length ? `<h4>${escHtml(tc('team', 'Paid by use, in real money'))}</h4><ul class="tw-accs">${billed.map((a) => `<li class="tw-acc-l paid"><span class="tw-acc-n">${escHtml(a.name)}</span></li>`).join('')}</ul>` : ''}${there ? `<p class="tw-note">${escHtml(there === 1 ? t('1 member runs on another machine: its account is not shown here.') : t('{n} members run on other machines: their accounts are not shown here.', { n: num(there) }))}</p>` : ''}`; if (pop._html !== html) { pop._html = html; pop.innerHTML = html; } };
-  draw(); endAt(btn, pop); return { draw: () => { if (pop.isConnected) draw(); } };
+  const draw = () => { const { weeks, billed } = accountsOf(list()), there = far(), html = `${weeks.length ? `<h4>${escHtml(tc('team', 'Subscriptions, this week'))}</h4><ul class="tw-accs">${weeks.map(line).join('')}</ul>` : ''}${billed.length ? `<h4>${escHtml(tc('team', 'Paid by use, in real money'))}</h4><ul class="tw-accs">${billed.map((a) => `<li class="tw-acc-l paid"><span class="tw-acc-n">${escHtml(a.name)}</span></li>`).join('')}</ul>` : ''}${there ? `<p class="tw-note">${escHtml(there === 1 ? t('1 member runs on another machine: its account is not shown here.') : t('{n} members run on other machines: their accounts are not shown here.', { n: num(there) }))}</p>` : ''}`; if (top._html !== html) { top._html = html; top.innerHTML = html; } };
+  draw(); const at = () => { if (btn.isConnected) endAt(btn, pop); }; at(); if (used) used(low, { deep: (is) => { top.hidden = is; }, placed: at, shut: () => pop.remove() }); return { draw: () => { if (pop.isConnected) draw(); } };
 }

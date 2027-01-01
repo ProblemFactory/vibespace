@@ -2,6 +2,7 @@
 // WHAT THE ACCOUNTS OF A TEAM HAVE LEFT, AS ITS WINDOW SAYS IT (row B-5418; the owner, 2026-12-31 19:31 PT: «额度的部分都用美元表示有点容易混淆，到底用了多少订阅百分比和实际美元消费»). PURE (CJS): no page, no clock of its own.
 //   A SUBSCRIPTION is counted in per cent of ITS OWN week, and of its five hours where that is what is short. Each account stands for itself: per cents of two accounts are never added, and no dollar stands beside one.
 //   AN ACCOUNT BILLED BY USE has no week. What it cost is told by nobody here, so no figure stands at it.
+//   A SHARE is how much of what the team used somebody or something used. It is no per cent of any week, and the words beside it say so (src/lib/team-spent.js).
 // An account: { id, name, used: per cent of its week | null: nobody read it, resets: when it begins anew (ms), about: that is reckoned, out: it is signed out, five: { used, resets, about } | null } | { id, name, billed: true }
 const FULL = 99.5, SHORT = 85;   // …from here on there is nothing left to speak of; and from here on it is nearly so
 
@@ -18,4 +19,6 @@ function accountsOf(list) {
 }
 /** per cent of a week as it is printed: one place below ten, whole ones above; never 100 while something is left */
 const weekWords = (points) => { const p = at100(Number(points) || 0); return p <= 0 ? '0' : p < 0.1 ? '<0.1' : p < 10 ? String(Math.round(p * 10) / 10) : String(p < FULL ? Math.min(99, Math.round(p)) : 100); };
-module.exports = { FULL, SHORT, bindsOf, standsAs, accountsOf, weekWords };
+/** a part of what the team used as it is printed: whole per cents; what is there and rounds to nothing says so, and what is not all of it is never 100 → '0' | '<1' | '12' */
+const partWords = (share) => { const p = at100((Number(share) || 0) * 100); return p <= 0 ? '0' : p < 1 ? '<1' : String(p < 100 ? Math.min(99, Math.round(p)) : 100); };
+module.exports = { FULL, SHORT, bindsOf, standsAs, accountsOf, weekWords, partWords };
