@@ -78,6 +78,18 @@ const saysIt = (f, said) => !!said && !!said.text && f.text.endsWith(said.text);
 function fails(s, f) { const t = last(s); if (!t || t.stopped || saysIt(f, t.said)) return false; t.failed = f; s.fresh = false; if (s.open) t.seen = Math.max(t.seen, f.at); return true; }
 /** …AND OF A TURN THAT IS READ OUT OF A FILE: the last `cards` before its end, and the words it `said` last → the same | null. Such a row behind which nothing was done any more */
 function whyIn(cards, said) { for (let i = (cards || []).length - 1; i >= 0; i--) { const c = cards[i], f = c && c.role === 'system' && !c.rewound ? failedOn(c) : null; if (f) return saysIt(f, said) ? null : { ...f, card: null }; if (c && (c.role === 'assistant' || c.role === 'tool' || c.status === 'interrupted')) return null; } return null; }
+/** …AND OF ONE THAT WAS LEFT OPEN: its program went in the middle of it, or the hub did and the program with it, and no card says so. `lefts`: [{ at: when it began, till: when that was known, next?: when its conversation's next turn began }], by the
+ *  hub's log of turns (src/server/turn-log.js leftOpen), the oldest first → `turns`, each of those with such a row. None that went on behind it (it said or did more, or a continue took it up), that the person stopped, or that says why it ended */
+const LEFT_TEXT = 'This turn did not end normally', STAMP_MS = 2e3;   // (the log has the program's stamp of the turn's first record, a talk that of the person's line: a moment apart)
+function leftIn(turns, lefts) {
+  if (!lefts || !lefts.length) return turns; const its = new Map();
+  for (const l of lefts) {
+    let t = null; for (const x of turns) if (!x.apart && !x.report && x.at <= l.at + STAMP_MS && (!t || x.at >= t.at)) t = x; if (!t) continue; const open = t.until === null || t.until === undefined, bare2 = !t.said && !(t.steps > 0);
+    if (!open && !t.noEnd && !bare2 && l.at > t.until + STAMP_MS) continue;   // (that one was over by then: the turn that was left is not among these)
+    its.set(t, l); if (t.stopped || t.failed || (t.said && t.said.at > l.till) || t.seen > l.till || (l.next !== undefined && (open || l.next < t.until - STAMP_MS))) its.delete(t);
+  }
+  return its.size ? turns.map((t) => (its.has(t) ? { ...t, failed: { at: Math.max(t.at, its.get(t).at), card: null, text: LEFT_TEXT, row: { code: 'left-open' } } } : t)) : turns;
+}
 /** …a file, a picture, a page: what a press on it needs (src/artifacts.js) */
 const HAND = ['type', 'key', 'host', 'path', 'name', 'title', 'kind', 'dk', 'url', 'pageId', 'designId'], handOf = (b) => Object.fromEntries(HAND.filter((k) => b[k] !== undefined).map((k) => [k, b[k]]));
 const isThought = (c) => Array.isArray(c.content) && !!c.content[0] && c.content[0].type === 'thinking';
@@ -212,4 +224,4 @@ function nowOf(s, { works, asks = [], waits = 0, streams = null } = {}) {
   if (t.tool && !t.tool.done) return { does: { helper: 'helpers', command: 'runs' }[t.tool.kind] || 'works', since, at: t.tool.at }; return { does: quiet, since, at: t.seen };
 }
 
-module.exports = { TURNS_KEPT, startOf, nextOf, empty, take, mend, over, of, quoteOf, headOf, twinOf, joined, inFile, turnsIn, whyIn, withSends, onItsWay, reportOf, isFor, linesOf, firstLine, requestOf, nowOf };
+module.exports = { TURNS_KEPT, startOf, nextOf, empty, take, mend, over, of, quoteOf, headOf, twinOf, joined, inFile, turnsIn, whyIn, leftIn, withSends, onItsWay, reportOf, isFor, linesOf, firstLine, requestOf, nowOf };

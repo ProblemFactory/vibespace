@@ -20568,6 +20568,7 @@ export default {
   "Stopped: the agent hit its token limit for this turn": "已停止：agent 达到了这一轮的 token 上限",
   "Stopped: the agent hit its per-turn request limit": "已停止：agent 达到了每轮的请求次数上限",
   "Error: the turn failed, and no reason was given": "错误：这一轮失败了，没有给出原因",
+  "This turn did not end normally": "这一轮没有正常结束",
   "Max turns reached": "已达到最大轮数",
   "Budget exceeded": "已超出预算",
   "Antigravity skipped {tool}: it needs approval": "Antigravity 跳过了 {tool}：它需要批准",   // the card of a tool that Antigravity skipped (notice-words.js skippedToolWords)

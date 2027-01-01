@@ -55,7 +55,7 @@ const sidOf = (s) => (s && (s.claudeSessionId || s.backendSessionId)) || null;
  * @param {(a: string, b: string) => boolean} [o.sameTeam]   are two conversations of one team?
  * @param {(text: string) => string} [o.mask]   a name as it may be kept (the secrets the hub knows, masked)
  */
-function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () => false, mask = (t) => t, usageHistory = null, writer = null, now = () => Date.now(), later = setTimeout, log = (m) => console.warn(m) }) {
+function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () => false, mask = (t) => t, usageHistory = null, writer = null, now = () => Date.now(), later = setTimeout, onLeft = tellLeft, log = (m) => console.warn(m) }) {
   const W = () => writer || require('../store-writer.js').storeWriter();
   const queues = new Map(), bornAt = now(), life = bornAt.toString(36);
   const lefts = new Map(), firstHere = new Map(); let found = null, reading = null;   // conversation → its turns that were left open · …→ when its first turn in this life began · what the hubs before left
@@ -270,7 +270,7 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
   }
 
   // ── what was left open ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-  const note = (sid, x) => { const l = lefts.get(sid) || []; l.push(x); lefts.set(sid, l.slice(-LEFT_MAX)); };
+  const note = (sid, x) => { const l = lefts.get(sid) || []; l.push(x); lefts.set(sid, l.slice(-LEFT_MAX)); onLeft(sid); };
   /** a turn of this life stands in the log: its conversation goes on, behind whatever was left open of it */
   function goesOn(o) { if (!firstHere.has(o.sid) || firstHere.get(o.sid).t === o.t) firstHere.set(o.sid, { t: o.t, at: o.at }); const x = (lefts.get(o.sid) || []).at(-1); if (x && (x.next === undefined || x.by === o.t)) { x.next = o.at; x.by = o.t; } }
   const overUnseen = (m) => { if (m.before) put(L.endLine({ t: m.before.t, at: now(), end: 'done', unseen: true, seen: m.before.seen })); m.before = null; };
@@ -291,7 +291,7 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
         if (!on) break;
       }
     } catch (e) { fault(e); return { open: new Map(), settles: false, seen: 0, bytes }; }   // (what cannot be read is not known, and nothing is said)
-    const r = B.answer(); for (const [sid, l] of r.left) { const here2 = firstHere.get(sid), own = lefts.get(sid) || [], x = l.at(-1); if (here2 && x.next === undefined) Object.assign(x, { next: here2.at, by: here2.t }); lefts.set(sid, [...l, ...own].slice(-LEFT_MAX)); }
+    const r = B.answer(); for (const [sid, l] of r.left) { const here2 = firstHere.get(sid), own = lefts.get(sid) || [], x = l.at(-1); if (here2 && x.next === undefined) Object.assign(x, { next: here2.at, by: here2.t }); lefts.set(sid, [...l, ...own].slice(-LEFT_MAX)); onLeft(sid); }
     return { ...r, bytes };
   })());
   /** what became of the turn of `sid` that the hub before this one saw run, by whoever is there again: `session`, or null: its program is gone */
@@ -402,7 +402,9 @@ function heard(v, rec) {
 }
 const factsOf = (v) => (v && typeof v === 'object' && read.get(v)) || null;
 
-let one = null;
+let one = null; const hearers = new Set();
+/** whoever shows such turns (./team-said.js) hears of each as it is known: `f(conversation id)` */
+const onLeft = (f) => { hearers.add(f); }, tellLeft = (sid) => { for (const f of hearers) try { f(sid); } catch (e) { console.warn(`[turn-log] a turn that was left open was not told (${(e && (e.code || e.name)) || 'an error'})`); } };
 /** the hub's one log, made once beside its ledger; a suite that installs none has none, and every call below is then nothing */
 function install(log) { one = log || null; return one; }
 const installed = () => one;
@@ -427,5 +429,5 @@ module.exports = {
   reviewAsked: (session) => module.exports.sent(session, { by: { kind: 'person' }, typed: true, w: 'review', msgId: REVIEW_DOOR, text: '/review' }),
   /** a send door: nothing where no log runs; → a function for a send that did not go */
   sent: (session, what) => (one ? one.sent(session, what) : () => { }),
-  opened: call('opened'), said: call('said'), carried: call('carried'), begun: call('begun'), dropped: call('dropped'), answers: call('answers'), names: call('names'), launched: call('launched'), ended: call('ended'), lost: call('lost'), gone: call('gone'), back: call('back'), goneBefore: call('goneBefore'), leftOpen: (sid) => (one ? one.leftOpen(sid) : []), moved: call('moved'), terminal: call('terminal'), stop: call('stop'),
+  opened: call('opened'), said: call('said'), carried: call('carried'), begun: call('begun'), dropped: call('dropped'), answers: call('answers'), names: call('names'), launched: call('launched'), ended: call('ended'), lost: call('lost'), gone: call('gone'), back: call('back'), goneBefore: call('goneBefore'), leftOpen: (sid) => (one ? one.leftOpen(sid) : []), onLeft, moved: call('moved'), terminal: call('terminal'), stop: call('stop'),
 };

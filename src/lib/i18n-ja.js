@@ -20567,6 +20567,7 @@ export default {
   "Stopped: the agent hit its token limit for this turn": "停止：agent がこのターンのトークン上限に達しました",
   "Stopped: the agent hit its per-turn request limit": "停止：agent が 1 ターンのリクエスト上限に達しました",
   "Error: the turn failed, and no reason was given": "エラー：このターンは失敗しました。理由は示されていません",
+  "This turn did not end normally": "このターンは正常に終わりませんでした",
   "Max turns reached": "最大ターン数に達しました",
   "Budget exceeded": "予算を超えました",
   "Antigravity skipped {tool}: it needs approval": "Antigravity は {tool} をスキップしました。承認が必要です",   // the card of a tool that Antigravity skipped (notice-words.js skippedToolWords)

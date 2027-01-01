@@ -286,6 +286,7 @@ export function rowWords(block, t) {
   if (code === 'max-tokens') return t('Stopped: the agent hit its token limit for this turn');
   if (code === 'max-requests') return t('Stopped: the agent hit its per-turn request limit');
   if (code === 'failed') return t('Error: the turn failed, and no reason was given');
+  if (code === 'left-open') return t('This turn did not end normally');   // (by the hub's own log of turns: no program writes it, src/talk-said.js leftIn)
   const [head, label] = code === 'interrupted' ? ['Interrupted', t('Interrupted')] : code === 'error' ? ['Error', t('Error')] : code === 'stopped' ? ['Stopped', t('Stopped')]
     : code === 'max-turns' ? ['Max turns reached', t('Max turns reached')] : code === 'budget' ? ['Budget exceeded', t('Budget exceeded')] : [];
   if (!head) return null;
