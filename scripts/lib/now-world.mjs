@@ -39,7 +39,7 @@ export async function played(rel, { dir, protocol, script, answers = () => null,
   let b = '', err = '', over = null; const gone = new Promise((r) => w.on('close', r)), end = new Promise((r) => { over = r; }); w.stdin.on('error', () => { }); w.stderr.on('data', (x) => { err += x; }); const send = (o) => w.stdin.write(JSON.stringify(o) + '\n');
   w.stdout.setEncoding('utf8'); w.stdout.on('data', (x) => { b += x; let n; while ((n = b.indexOf('\n')) >= 0) { let r = null; try { r = JSON.parse(b.slice(0, n)); } catch { /* (a line of the terminal's) */ } b = b.slice(n + 1); if (!r || r.type === '_stdin_ack') continue; out.push(r); const a = answers(r); if (a) send(a); if (until(r)) over(true); } });
   const late = setTimeout(() => over(false), 15000); send({ type: 'chat-input', text: says, msgId: 'm1' }); const ok = await Promise.race([end, gone.then(() => false)]); clearTimeout(late); const own = () => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'w.json'), 'utf8')); } catch { return null; } };
-  for (let i = 0; i < 300 && side && !((out.side = own()) && side(out.side)); i++) await new Promise((r) => setTimeout(r, 20));
+  for (let i = 0; i < 1500 && side && !((out.side = own()) && side(out.side)); i++) await new Promise((r) => setTimeout(r, 20));
   try { out.heard = fs.readFileSync(path.join(dir, 'heard'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { out.heard = []; }
   await new Promise((r) => setTimeout(r, 30)); w.kill('SIGKILL'); await gone; if (!ok) throw new Error(`the play did not come to its end: ${JSON.stringify(out.slice(-3)).slice(0, 500)} ${err.slice(-300)}`);
   return out;

@@ -95,6 +95,8 @@ const limitWords = (ch) => ({
   permissionModes: (v) => { const r = choiceRows(ch.permissionModes, [v]).find((x) => x.value === v); return r ? choiceWord(r) : v; },
   models: (x) => (x === 'default' ? t("The CLI's own setting") : x), modes: (m) => (MODE_WORDS[m] ? MODE_WORDS[m]() : m), scopes: verbWord, brings: () => t('not allowed'), asks: () => t('Yes'),
 });
+/** …and several of them side by side. A mode's name may hold a comma («Allow everything, never ask»), so those stand apart by a stroke */
+const sideBySide = (field, names) => names.join(field === 'permissionModes' ? ' / ' : ', ');
 /** the agents the tables offer permission modes or models for (row B-5418: «any» of a key limited to all of them) */
 const agentIds = (ch) => [...new Set([...((ch && ch.permissionModes) || []), ...((ch && ch.models) || [])].map((r) => r && r.backend).filter(Boolean))];
 const agentWord = (id) => (BACKEND_META[id] && BACKEND_META[id].label) || id;
@@ -107,9 +109,9 @@ function limitsParts(limits, data) {
   const part = (field, label, v, table, word) => {
     const w = limitSetView(v, table);
     const names = w.names.map(word);
-    const span = el('span', 'vw-ak-lim', `${label}: ${w.any ? t('any') : w.count ? t('{n} kinds', { n: w.n }) : names.join(', ') || t('none')}`);
+    const span = el('span', 'vw-ak-lim', `${label}: ${w.any ? t('any') : w.count ? t('{n} kinds', { n: w.n }) : sideBySide(field, names) || t('none')}`);
     span.dataset.field = field;
-    if ((w.any && names.length) || w.count) span.title = names.join(', ');
+    if ((w.any && names.length) || w.count) span.title = sideBySide(field, names);
     return span;
   };
   const said = (field, words) => { const s = el('span', 'vw-ak-lim', words); s.dataset.field = field; return s; };
@@ -204,7 +206,7 @@ function limitsEditor(initial, data, now = null, beside = {}) {   // beside: a f
   acctAny.cb.onchange = syncAcct; syncAcct();
   box.append(...sec('accounts', t('Accounts')), acctAny.node, acctList);
   // PERMISSION MODES — checkboxes from the harness tables (default = the harness's own: the open names none)
-  // a mode only some harnesses offer says whose it is (Codex's 只读 beside Claude's 规划模式); one every harness offers says nothing
+  // a mode only some harnesses offer says whose it is (Codex's 只看，不改 beside Claude's 只做计划); one every harness offers says nothing
   const permList = el('div', 'vw-ak-perms');
   const permHarnesses = [...new Set((ch.permissionModes || []).map((r) => r.backend))];
   const whose = (r) => (r.backends.length && r.backends.length < permHarnesses.length ? ` · ${r.backends.map((b) => (BACKEND_META[b] && BACKEND_META[b].label) || b).join(', ')}` : '');
@@ -329,7 +331,7 @@ export function showEditDialog(key, data, { refresh } = {}) {
     stands: async () => { const l = await loadAutomation(), now = thereOf(l, key.id); if (now && !now.gone) data = l; return now; }, move: (s) => { at = s; stamp = s.stamp; asRead = s.limits; },   // (`data`: the names of what is new since)
     draw: (s, { own, now }, _mine, since) => {   // what stands, with the person's picks over it, tick by tick; a limit changed here that this Save would not send is one of them
       const has = whole(ed.value(), ticked()), over = {}, beside = {}, words = limitWords((data && data.limitChoices) || {});
-      const saysNow = (f) => nowLine(f === 'cwdRoots' ? folderWords(s.limits[f]) : now[f] === 'any' ? (f === 'brings' ? t('allowed') : f === 'asks' ? t('No') : t('any')) : now[f].map(words[f]).join(', ') || t('none'));
+      const saysNow = (f) => nowLine(f === 'cwdRoots' ? folderWords(s.limits[f]) : now[f] === 'any' ? (f === 'brings' ? t('allowed') : f === 'asks' ? t('No') : t('any')) : sideBySide(f, now[f].map(words[f])) || t('none'));
       for (const f of Object.keys(has)) {
         const v = laidAgain(own.map((p) => p[f]), has[f], now[f]); over[f] = v === ALL_PATHS ? [ALL_PATHS] : v;
         if (!sameField(v, now[f])) beside[f] = saysNow(f);

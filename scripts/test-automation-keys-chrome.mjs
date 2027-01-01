@@ -15,11 +15,11 @@
 //   ⑨ 撤销 ⇒ the row goes, the CLI's `keys` says nothing is granted · ⑩ the words in Japanese (自動化キー / 発行…)
 //   ⑨b THE LIMITS (lane automation-open-limits — the q-048 verify's M2): 铸造… with 开一个对话 ticked shows the limits (absent
 //      until then): a folder picked in the hub's file tree (type a path, open a subfolder, ↑, 加入这个文件夹), the CLI's own
-//      login, 跳过确认 beside CLI 自己的设置 ⇒ the row's limits line and the hub's record; 编辑… edits them (another folder, 终端);
+//      login, 全部放行，不问 beside CLI 自己的设置 ⇒ the row's limits line and the hub's record; 编辑… edits them (another folder, 终端);
 //      a key minted before limits reads as folderless 「未设边界」 (refuses every open) and its first 编辑… sets them; the CLI's open outside ⇒ refused naming the
 //   ⑨b2 WHAT ANSWERS IN THE PERSON'S PLACE (row B-36ef, lane bl-tests-chrome): a rule over every command and a hook in the key's folder: the row, its page, the answer of a start, the card in the chat it opens
 //      — q-049 M2 (lane automation-open-permission-resolve): the picker's `default` row says 「CLI 自己的设置（现在是 X）」 — 铸造… resolved for the
-//      hub's own folder (内置默认), 编辑… for the key's first folder (its project settings say acceptEdits ⇒ 自动接受编辑, the file as its title)
+//      hub's own folder (内置默认), 编辑… for the key's first folder (its project settings say acceptEdits ⇒ 跑命令前问，改文件不问, the file as its title)
 //      limits; 审计… lists that refused open with its code
 //   THE GRANT'S REACH (lane key-instance-scope — the owner 2026-10-20 「key 应该可以被授权在整个 vibe space 上工作」): ④ the card offers
 //      作用范围 beside its answers — 只有它开的会话 (checked) · 整个 VibeSpace (red, its title says it reaches your own conversations
@@ -418,7 +418,7 @@ try {
   await click('.vw-ak-mint-go'); await formGone('#vault-ak-mint');
   const OPENER = `${ROW}:has(.vw-ak-limits-line)`;   // the one live key that opens (Lane dispatch was revoked in ⑨)
   const line = await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => x.querySelector('.vw-label').textContent === 'Opener'); return r && r.querySelector('.vw-ak-limits-line') ? [...r.querySelectorAll('.vw-ak-limits-line .vw-ak-lim')].map((e) => e.textContent).join(' · ') : null; })()`, 10000);
-  check('the row says what its conversations may use (one line per field): the folder, the CLI\'s own login, CLI 自己的设置 + 跳过确认, any model, chat', line === `文件夹: ${CWD} 及子文件夹 · 账号: CLI 自己的登录 · 权限模式: CLI 自己的设置, 跳过确认 · 模型: 任何 · 模式: 聊天`, line);
+  check('the row says what its conversations may use (one line per field): the folder, the CLI\'s own login, CLI 自己的设置 + 全部放行，不问, any model, chat', line === `文件夹: ${CWD} 及子文件夹 · 账号: CLI 自己的登录 · 权限模式: CLI 自己的设置 / 全部放行，不问 · 模型: 任何 · 模式: 聊天`, line);
   const keysNow = async () => ((await api('GET', '/api/automation/keys')).json || {}).keys || [];
   const opener = (await keysNow()).find((k) => k.name === 'Opener');
   check('…and the hub\'s record holds exactly that pick', gateOf(opener) && JSON.stringify(opener.limits) === JSON.stringify({ cwdRoots: [CWD], accounts: ['subscription'], permissionModes: ['default', 'bypassPermissions'], models: 'any', modes: ['chat'] }), opener && opener.limits);
@@ -432,7 +432,7 @@ try {
   await click(OPENER + ' .vw-ak-edit');
   check('编辑… opens on the key\'s own limits (its folder chip, its checks)', !!(await until(`!!document.querySelector('#vault-ak-edit .vw-ak-root[data-root="${CWD}"]') && document.querySelector('#vault-ak-edit .vw-ak-perms input[value="bypassPermissions"]').checked`, 5000)));
   const editDefaultRow = await until(`(() => { const i = document.querySelector('#vault-ak-edit .vw-ak-perms input[value="default"]'); return i ? { words: i.parentNode.textContent, title: i.parentNode.title, now: i.parentNode.dataset.now } : null; })()`, 5000);
-  check('编辑…: the `default` row is resolved for the key\'s FIRST folder — its project settings say acceptEdits ⇒ 「CLI 自己的设置（现在是 自动接受编辑）」, the file as its title', gateOf(editDefaultRow) && editDefaultRow.words === 'CLI 自己的设置（现在是 自动接受编辑）' && editDefaultRow.now === 'acceptEdits' && editDefaultRow.title === `设在 ${CWD}/.claude/settings.json`, editDefaultRow);
+  check('编辑…: the `default` row is resolved for the key\'s FIRST folder — its project settings say acceptEdits ⇒ 「CLI 自己的设置（现在是 跑命令前问，改文件不问）」, the file as its title', gateOf(editDefaultRow) && editDefaultRow.words === 'CLI 自己的设置（现在是 跑命令前问，改文件不问）' && editDefaultRow.now === 'acceptEdits' && editDefaultRow.title === `设在 ${CWD}/.claude/settings.json`, editDefaultRow);
   await clickWait(`#vault-ak-edit .vw-ak-root[data-root="${CWD}"] .vw-ak-x`); await until(`!document.querySelector('#vault-ak-edit .vw-ak-root[data-root="${CWD}"]')`);
   await addFolder('#vault-ak-edit', SUB, '编辑… another folder');
   await clickWait('#vault-ak-edit .vw-ak-modes input[value="terminal"]');
@@ -632,13 +632,13 @@ try {
     !!FLEET && ALL_PERMS.length >= 5 && groupIds.length === 8 && gateOf(gr2.json) && gateOf(gr2.json.added) && gr2.json.added.length === 2 && gateOf(gr.json) && gateOf(gr.json.added) && gr.json.added.length === 10, { FLEET, perms: ALL_PERMS.length, groups: groupIds.length, gr: gr.json });
   check(`the row does not grow with its grants: 12 grants draw it no taller than 2 (desk ${H2.desk} → ${H12.desk} px, phone ${H2.phone} → ${H12.phone} px)`, !!H2.desk && H12.desk === H2.desk && !!H2.phone && H12.phone === H2.phone, { H2, H12 });
   await closeWindows(); await openWindow();
-  const m0 = await until(`(() => { const r = ${FROW}; if (!r) return null; r.scrollIntoView({ block: 'start' }); const txt = r.innerText; return { h: Math.round(r.getBoundingClientRect().height), enumerated: ['跳过确认', '规划模式', '自动接受编辑', '只读'].filter((w) => txt.includes(w)), grantsShown: [...r.querySelectorAll('[data-subject]')].filter((x) => x.getBoundingClientRect().height > 0).length }; })()`, 10000);
+  const m0 = await until(`(() => { const r = ${FROW}; if (!r) return null; r.scrollIntoView({ block: 'start' }); const txt = r.innerText; return { h: Math.round(r.getBoundingClientRect().height), enumerated: ['全部放行', '只做计划', '跑命令前问', '只看，不改'].filter((w) => txt.includes(w)), grantsShown: [...r.querySelectorAll('[data-subject]')].filter((x) => x.getBoundingClientRect().height > 0).length }; })()`, 10000);
   await shot('ak-13-many-folded.png');
   check(`THE ROW WITH 12 GRANTS IS SHORT: folded, ≤ ${CAP_FOLDED} px tall at 1280×800 (no grant drawn until 「授权给 12 个」 opens them)`, !!m0 && m0.h <= CAP_FOLDED && m0.grantsShown === 0, m0);
   check('…and it never enumerates the permission modes (every mode allowed ⇒ 任何; the names only in the title)', !!m0 && m0.enumerated.length === 0, m0 && m0.enumerated);
   const head = await evalJs(`(() => { const r = ${FROW}; if (!r) return null; const l = r.querySelector('.vw-ak-limits-line'); const perm = l && l.querySelector('[data-field="permissionModes"]'); return { verbs: (r.querySelector('.vw-ak-verbs-chip') || {}).textContent || null, grants: (r.querySelector('.vw-ak-grants-chip') || {}).textContent || null, line: l ? l.innerText.replace(/\\s+/g, ' ').trim() : null, lineH: l ? Math.round(l.getBoundingClientRect().height) : 0, permTitle: perm ? perm.title : null, meta: !!r.querySelector('.vw-meta'), used: (r.querySelector('.vw-used') || {}).textContent, scopesLine: !!r.querySelector('.vw-ak-scopes') }; })()`);
   check('THE HEAD counts: 「12 个动作」 · 「授权给 12 个」 · 从未使用 — no run-on verbs line, no meta line (the kind is the chip)', !!head && head.verbs === '12 个动作' && head.grants === '授权给 12 个' && head.used === '从未使用' && !head.meta && !head.scopesLine, head);
-  check('THE LIMITS in ONE line of words: 「文件夹: 所有路径 · 账号: 任何 · 权限模式: 任何 · 模型: 任何 · 模式: 任何」 (one visual line); 权限模式\'s title names every mode', !!head && head.line === '文件夹: 所有路径 · 账号: 任何 · 权限模式: 任何 · 模型: 任何 · 模式: 任何' && head.lineH <= 22 && gateOf(/CLI 自己的设置/.test(head.permTitle || '')) && verdictOf(/跳过确认/.test(head.permTitle || '')), head);
+  check('THE LIMITS in ONE line of words: 「文件夹: 所有路径 · 账号: 任何 · 权限模式: 任何 · 模型: 任何 · 模式: 任何」 (one visual line); 权限模式\'s title names every mode', !!head && head.line === '文件夹: 所有路径 · 账号: 任何 · 权限模式: 任何 · 模型: 任何 · 模式: 任何' && head.lineH <= 22 && gateOf(/CLI 自己的设置/.test(head.permTitle || '')) && verdictOf(/ \/ 全部放行，不问/.test(head.permTitle || '')), head);
   // the head in lines: the distinct rows the name, the chips, the last use and the doors sit on (the default 980-px window: two — name · chips · last use, then the doors; maximized: ONE)
   const headLines = `(() => { const r = ${FROW}; const items = [r.querySelector('.vw-label'), ...r.querySelectorAll('.vw-chips > *'), r.querySelector('.vw-used'), ...r.querySelectorAll('.vw-act .vw-btn:not([hidden])')].filter(Boolean); const mids = items.map((e) => { const q = e.getBoundingClientRect(); return Math.round(q.top + q.height / 2); }).sort((a, b) => a - b); return { lines: mids.filter((m, i) => i === 0 || m - mids[i - 1] > 12).length, h: Math.round(r.getBoundingClientRect().height), w: Math.round(r.getBoundingClientRect().width) }; })()`;
   const hl980 = await evalJs(headLines);
@@ -962,7 +962,7 @@ try {
     // the person ticks one mode here; on the other device a verb and a permission mode are taken away meanwhile
     await click('#vault-ak-edit .vw-ak-perms input[value="plan"]');
     const was = await now(), less = await api('POST', `/api/automation/keys/${was.id}/edit`, { scopes: ['conversations.open', 'conversations.rename'], limits: { ...was.limits, permissionModes: ['default'] }, base: was.stamp });
-    const rowSays = await inRow('(r) => { const m = r.querySelector(\'.vw-ak-limits-line .vw-ak-lim[data-field="permissionModes"]\'); return m && !/跳过确认/.test(m.textContent) ? m.textContent : null; }');
+    const rowSays = await inRow('(r) => { const m = r.querySelector(\'.vw-ak-limits-line .vw-ak-lim[data-field="permissionModes"]\'); return m && !/全部放行/.test(m.textContent) ? m.textContent : null; }');
     const still = await form('(d, on, said) => ({ end: on(\'input[value="conversations.end"]\'), bypass: on(\'.vw-ak-perms input[value="bypassPermissions"]\'), said: !!said && !said.hidden })');
     check('the other device takes a verb and a permission mode away: the row behind the form says it by itself, the open form is not redrawn under the person', less.status === 200 && !!rowSays && gateOf(still) && still.end === true && still.bypass === true && still.said === false, { less: less.status, rowSays, still });
     await clickWait('.vw-ak-edit-save');
