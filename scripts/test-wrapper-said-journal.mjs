@@ -329,7 +329,7 @@ setInterval(() => {}, 1e3);
     const SO = require(path.join(REPO, 'src/server/session-stdout.js'));
     const soSrc = read('src/server/session-stdout.js');
     const g = await run(soOf(SO, 'g'));
-    const r = await run(soOf(require(M.write('src/server/session-stdout.js', anchored(soSrc, '      else if (gap.lost) {', '      else if (false) {', 'gap-not-fed'), 'gap-not-fed')), 'r'));
+    const r = await run(soOf(require(M.write('src/server/session-stdout.js', anchored(soSrc, 'if (gap.skipped || !gap.lost) { goOn(); return; }', 'if (true) { goOn(); return; }', 'gap-not-fed'), 'gap-not-fed')), 'r'));
     const nf = await run(soOf(SO, 'nf'), { fence: false });
     const sp = await run(soOf(SO, 'sp'), { split: true });
     const bd = await run(soOf(require(M.write('src/server/session-stdout.js', anchored(soSrc, 'const FENCE_WAIT_MS = 3000,', 'const FENCE_WAIT_MS = 50,', 'short-bound'), 'short-bound')), 'bd'), { answer: false });
@@ -347,7 +347,7 @@ setInterval(() => {}, 1e3);
     // r4664: THE SAME GATE WITH THE CODEX CONSUMER — the gate is session-stdout's chat-mode code with no backend branch; the line said
     // between the catch-up and the connect is placed by ORDER as above (appended after the catch-up's read, before the connect)
     const gx = await run(soOf(SO, 'gx'), { backend: 'codex' });
-    const rx = await run(soOf(require(M.write('src/server/session-stdout.js', anchored(soSrc, '      else if (gap.lost) {', '      else if (false) {', 'gap-not-fed codex'), 'gap-not-fed-codex')), 'rx'), { backend: 'codex' });
+    const rx = await run(soOf(require(M.write('src/server/session-stdout.js', anchored(soSrc, 'if (gap.skipped || !gap.lost) { goOn(); return; }', 'if (true) { goOn(); return; }', 'gap-not-fed codex'), 'gap-not-fed-codex')), 'rx'), { backend: 'codex' });
     ok(!gx.threw && gx.asked && gx.n.join() === '1,1,1' && gx.at[0] < gx.at[1] && gx.at[1] < gx.at[2] && !gx.fence,
       `THE CODEX CONSUMER (src/server/stdout/codex-events.js): what the survivor said between the catch-up and the connect reaches it FIRST (${gx.at.join(' < ')}), each live line once, the fence record never`, gx);
     ok(!rx.threw && rx.n[0] === 0 && rx.n[1] === 1 && rx.n[2] === 1, 'RED (the codex consumer): the gap not fed ⇒ the line said between the catch-up and the connect never reaches the conversation', rx);

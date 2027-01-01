@@ -348,7 +348,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     };
     const openGate = (why, { exit = false } = {}) => {
       if (gate.open) return;
-      gate.rest?.(); if (!exit && took) HEARD.lost(session);   // (what lies between was not read)
+      gate.rest?.(); if (gate.open) return; if (!exit && took) HEARD.lost(session);   // (what lies between was not read)
       gate.open = true; if (gate.timer) { clearTimeout(gate.timer); gate.timer = null; }
       let held = SJ.sinceConnect(gate.held.join('')); gate.held = []; gate.size = 0; gate.tail = '';
       // B-5a4d (r5852 (2)): an EXIT before the fence (a conversation that ended INSIDE the window) — its last lines are in its file: read
@@ -399,17 +399,19 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       const own = gap.twice ? windowOnce(before, gap.twice) : before;
       gate.fed = '';
       if (gap.skipped) console.warn(`[${id}] the restore's fence: ${gap.skipped} — what the survivor said between its catch-up and its connect was not read`);
-      else if (gap.lost) {
-        const lastAt = session._lastPtyDataAt;
-        HEARD.fromFile(session, () => feedAll(gap.lost));
-        session._lastPtyDataAt = lastAt;   // the file's, not a byte of this bridge
-      }
       // r5852 (1): A TORN FRAGMENT NEVER REACHES THE RING — when the gap is skipped on a pipe, a leading partial line is the tail of the
       // read's last whole line (its write to the stream still running at the attach): dropped (said-journal dropTornHead)
       const lead = gap.skipped && ptyProcess._pipe ? SJ.dropTornHead(before, session.buffer) : own;
-      if (gap.skipped) holeHere();
-      if (lead) feedAll(lead);
-      if (after) feedAll(after);
+      const goOn = () => { if (gap.skipped) holeHere(); if (lead) feedAll(lead); if (after) feedAll(after); };
+      if (gap.skipped || !gap.lost) { goOn(); return; }
+      // ROW B-5418: A LINE THAT WAS DOWN FOR LONG has much to hear at once: in pieces here too, one a turn of the loop. The gate shuts again meanwhile: what comes live waits behind the whole. An end has the rest at once
+      const parts = HM.slices(gap.lost, fence.readOff ? undefined : Infinity), hear = () => { const lastAt = session._lastPtyDataAt; HEARD.fromFile(session, () => feedAll(parts.shift())); session._lastPtyDataAt = lastAt; };   // (the stamp: the file's, not a byte of this bridge)
+      hear(); if (!parts.length) { goOn(); return; }
+      gate.open = false; gate.met = true;
+      const over = () => { gate.rest = null; gate.open = true; const since = gate.held.join(''); gate.held = []; gate.size = 0; goOn(); if (since) feedAll(since); };
+      gate.rest = () => { while (parts.length) hear(); over(); };
+      const hearOn = () => { if (!gate.rest) return; if (activeSessions.get(id) !== session) { parts.length = 0; gate.rest = null; return; } hear(); if (parts.length) setImmediate(hearOn); else over(); };
+      setImmediate(hearOn);
     };
     // B-54e3 (主开发 r15182, r15257): AN ACP OR ANTIGRAVITY WRAPPER FROM BEFORE THE JOURNAL that still runs (`fence.answers`: its sidecar serves the
     // queue's re-statement) answers no `_fence` and writes its file by a timer of a second, whole and IN PLACE. Its answer is the fence: the first

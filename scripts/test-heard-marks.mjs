@@ -122,6 +122,15 @@ console.log('⑤ a long stretch');
     const words = h.s().buffer.split('\n').map((l) => /w(\d+)\. /.exec(l)).filter(Boolean).map((m) => Number(m[1])), r = { atOnce: atOnce < 3 * H.SLICE, apart: new Set(h.heard('end').map((m) => m.turn)).size, ends: h.heard('end').map((m) => m.id).join(), order: words.length === N && words.every((x, i) => x === i), last: h.s()._isStreaming }; h.dies(); return r;
   };
   const g = await long(); ok(J(g) === J({ atOnce: true, apart: 2, ends: 't0,t1', order: true, last: true }), 'half a megabyte is heard in pieces, one a turn of the loop, whole and in order; what came live meanwhile stands behind it', g);
+  // …and the same of a line that was down for long, and is made again: its end among what is heard, and one that comes before the whole was heard (`ends`)
+  const back = async (K = BASE, { ends = false } = {}) => {
+    const dir = folder(), w = wrapperIn(dir), h = hub(dir, w, K), N = 400; await settled(h, w, 1); w.say(CX.begin('t0')); await sleep(5); w.line = null; w.say(CX.end('t0')); for (let i = 0; i < N; i++) w.say(CX.word(`w${i}. ` + 'z'.repeat(1400))); w.say(CX.begin('t1'), CX.end('t1'));
+    const was = h.s(); let on = true, most = 0, size = was.buffer.length; const spin = () => { h.turns.n++; most = Math.max(most, was.buffer.length - size); size = was.buffer.length; if (on) setImmediate(spin); }; spin();
+    h.E.reattachLocalPty(w.id, was, 'the suite'); await until(() => w.asked > 1 && was.buffer.length > H.SLICE, 2000, 0); const line = w.line; if (ends) line.end(); else w.say(CX.begin('t2')); await until(() => (ends ? was.buffer.includes('"t1"') : h.drawn('"t2"') > 0), 2000); await sleep(10); on = false;
+    const text = was.buffer.split('\n'), words = text.map((l) => /w(\d+)\. /.exec(l)).filter(Boolean).map((m) => Number(m[1])), r = { pieces: most < 3 * H.SLICE, ends: h.heard('end').map((m) => m.id).join(), order: words.length === N && words.every((x, i) => x === i), live: text.findLastIndex((l) => l.includes('"t2"')) > text.findLastIndex((l) => l.includes('"t1"')) }; h.dies(); return r;
+  };
+  const gb = await back(), SSB = (b, tag) => ({ ...BASE, SS: M.load(SS, anchored(read(SS), 'HM.slices(gap.lost, fence.readOff ? undefined : Infinity)', b, tag), tag) }), rb = await back(SSB('HM.slices(gap.lost, Infinity)', 'again-at-once')), cut = await back(BASE, { ends: true });
+  ok(J(gb) === J({ pieces: true, ends: 't0,t1', order: true, live: true }) && cut.ends === 't0,t1' && cut.order && !rb.pieces, 'a line that was down for long hears it in pieces too, and what comes live behind the whole; one that ends in the middle of it has the rest at once, whole. RED CONTROL (all at once)', { gb, cut, rb });
   const ONE = { ...BASE, SS: M.load(SS, anchored(read(SS), 'HM.slices(text, gate ? undefined : Infinity)', 'HM.slices(text, Infinity)', 'all-at-once'), 'all-at-once') }, r = await long(ONE); ok(r.atOnce === false, 'RED CONTROL (all at once): one turn of the loop takes it whole', r);
 }
 
