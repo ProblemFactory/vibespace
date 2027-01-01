@@ -86,6 +86,9 @@
  * An address alone is enough here, for it decides nothing by itself: another address asks, and the same one with no organisation asks
  *   E1 'nothing'   nothing is known, or it names no address      E2 'sign-in'  it is of another sign-in than the row's tie names
  *   E3 'word'      the person's word on the row says another address: only the person's word stands (R3)      E4 null  the record
+ *
+ * agreedRecord(records) → ONE record of what several witnesses say of ONE row (.469: the config beside a sign-in that ended, what was proved of it, the row's folder on a paired computer), or null where
+ * none says anything. What one leaves out another completes; where two name different addresses or organisations it is a `conflict`: such a row is nobody's twin (step 2), for nobody can tell which of them is right
  */
 const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const addressOf = (v) => { const s = str(v); return s ? s.toLowerCase() : null; };
@@ -144,6 +147,13 @@ function rememberedBefore({ harness = null, known = null, login = null, word = n
   return { record: { harness: str(harness), seat: org ? str(k.seat) : null, address, org, conflict: false }, why: null };
 }
 
+function agreedRecord(records) {
+  const apart = (x, y) => !!x && !!y && x !== y;
+  return (Array.isArray(records) ? records : []).filter((r) => r && typeof r === 'object' && (r.address || r.org)).reduce((a, r) => (!a ? { ...r } : {
+    ...a, address: a.address || r.address, org: a.org || r.org, seat: a.org ? a.seat || (a.org === r.org ? r.seat : null) : r.seat,
+    conflict: !!(a.conflict || r.conflict || a.harness !== r.harness || apart(a.address, r.address) || apart(a.org, r.org) || (a.org === r.org && apart(a.seat, r.seat))) }), null);
+}
+
 function beforeAfterVerdict({ before = null, after = null, word = null, lost = false, known = null, not = null, shared = false } = {}) {
   const readNames = (r) => !!(r && typeof r === 'object' && (r.seat || r.address));
   if (!readNames(after)) return shared ? 'ask' : 'same';
@@ -155,4 +165,4 @@ function beforeAfterVerdict({ before = null, after = null, word = null, lost = f
   return lost || shared ? 'ask' : 'same';
 }
 
-module.exports = { identityRecordOf, sameAccount, completedBefore, rememberedBefore, beforeAfterVerdict };
+module.exports = { identityRecordOf, sameAccount, completedBefore, rememberedBefore, agreedRecord, beforeAfterVerdict };

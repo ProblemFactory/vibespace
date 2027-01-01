@@ -1054,6 +1054,49 @@ class AccountManager {
     const rec = accountIdentity.identityRecordOf({ harness: be, declared: a.email || null, auth: this._display.identityOf(this._acctDir(be, a.id)) });
     return rec ? { ...rec, tie: this._tieKindOf(id) } : rec;   // r3022 (2)(d): a SEEDED tie is told apart from a proven one
   }
+  /** WHOSE ROW IT IS, as far as anybody knows (.469) → { rec, here, unread }. `here` = signed in here: then the row is the account of the sign-in it holds, `rec` = who that names, or null where it names nobody (a pasted
+   *  token, a lost config); what was proved completes it only while it is that very sign-in (a /login inside a conversation puts another one there, beside the old config and the old proof), or where our own long-lived token, which was made for this row, stands in its place. Not signed in here: what the
+   *  config beside its ended sign-in names, what is remembered of it, and who its folder on a paired computer is (`there`: a record), where they agree. `unread` = its folder was not read: nothing is known of it */
+  _whoseRow(id, { there = null, ...opts } = {}) {
+    const a = this.get(id), f = this.signinFacts(id, opts); if (!a || f.state !== 'read') return { rec: null, here: true, unread: true };
+    const here = !!(f.auth && f.auth.loggedIn), be = this._acctBackend(a), own = here ? this.identityRecordOf(id, opts) : null;
+    if (here) return { rec: accountIdentity.agreedRecord([own && own.address ? own : null, a.loginTie && (f.auth.oatFile || this._loginOf(this.subDir(id)) === a.loginTie.rte) ? this._rememberedOf(id) : null]), here };
+    const last = typeof this._credsOf(be).folderLastLoginOf === 'function' ? this._folderNames(id) : null;
+    return { rec: accountIdentity.agreedRecord([there, last && accountIdentity.identityRecordOf({ harness: be, declared: a.email || null, auth: last }), this._rememberedOf(id)]), here };
+  }
+  /** ARE TWO ROWS THAT BEAR ONE ADDRESS ONE ACCOUNT (a door that found them by it: a new account that is added, a folder on a paired computer)? One address may stand in two organizations, and a row made of two
+   *  accounts loses the sign-in of one and bills the other. Asked of whose each row is (`_whoseRow`), by the ONE comparison → 'same' | 'different' | 'may' | 'unknown':
+   *    'may'      nobody can tell, and nothing speaks against it: one of them is not signed in here (it goes by its word, as ever), or `loose` and both sign-ins name the address and neither an organization
+   *    'unknown'  nobody can tell, and something does: both are signed in here, a row's word vouches for nobody (`wordShared`), its witnesses differ, a folder was not read, or a row asks about a new sign-in: that is
+   *               the person's to say. `there`: { row id → the record of its folder on a paired computer }. `opts`: as identityRecordOf */
+  rowsAreOne(x, y, { loose = false, there = null, ...opts } = {}) {
+    const a = this.get(x), b = this.get(y); if (!a || !b || a.reloginAsk || b.reloginAsk) return 'unknown';
+    const p = this._whoseRow(x, { ...opts, there: there && there[x] }), q = this._whoseRow(y, { ...opts, there: there && there[y] }), v = p.unread || q.unread ? null : accountIdentity.sameAccount(p.rec, q.rec);
+    if (v === 'same' || v === 'different') return v;
+    if (!v || a.wordShared || b.wordShared || (p.rec && p.rec.conflict) || (q.rec && q.rec.conflict)) return 'unknown';
+    return !p.here || !q.here || (loose && p.rec && q.rec && !p.rec.org && !q.rec.org) ? 'may' : 'unknown';
+  }
+  /** …and WHICH of `rows` is row `id`'s account → { one, sure, apart }: the one that surely is, else the one that may be where there is no other row of that address at all (of two nobody can tell which, and one that
+   *  is surely another shows that the address has more than one: a wrong guess moves money, a row too many costs a press). `apart`: where it is none of them, each with the reason, `why`: 'different' | 'unknown' */
+  rowOfAccount(id, rows, opts = {}) {
+    const says = rows.map((x) => [x, this.rowsAreOne(id, x.id, opts)]), sure = says.find(([, v]) => v === 'same') || null, one = sure || (says.length === 1 && says[0][1] === 'may' ? says[0] : null);
+    return { one: one ? one[0] : null, sure: !!sure, apart: one ? [] : says.map(([x, v]) => ({ id: x.id, name: x.name, why: v === 'different' ? v : 'unknown' })) };
+  }
+  /** whose row `id` is, as a start reads it → the record | null (a folder not read since the hub started is read now) */
+  _whoHere(id, opts = { withinMs: RELOGIN_BEFORE_TTL_MS }) { const a = this.get(id), be = this._acctBackend(a), who = this._whoseRow(id, opts); return who.unread ? accountIdentity.identityRecordOf({ harness: be, declared: a.email || null, auth: this._shippedAs(be, id) }) : who.rec; }
+  /** …and a sign-in on a paired computer, by what that computer says of it, against it → sameAccount's word */
+  _isWho(id, { address, org = null }, opts) { return accountIdentity.sameAccount(this._whoHere(id, opts), accountIdentity.identityRecordOf({ harness: this._acctBackend(this.get(id)), auth: { email: address, orgId: org } })); }
+  /** IS THE LOGIN OF A PAIRED COMPUTER, which bears row `id`'s address, that row's account (.469)? Where that computer names its organization and the row's is known, the comparison says so; else by the address, as
+   *  ever, and never where another row here bears it too that is not surely this account: one of the two would run, and be counted, on the other's sign-in; nor where the person said once that a sign-in of that address
+   *  is another account, or the hub saw it (`addressShared`: a «no» about somebody else's address says nothing of this one), whether or not its row stands still. `opts`: as identityRecordOf, by the facts kept lately */
+  _isLoginThere(id, { address, org = null }, opts = { withinMs: RELOGIN_BEFORE_TTL_MS }) {
+    const a = this.get(id); if (!a || a.reloginAsk) return false;   // (a row that asks starts nothing, there neither)
+    const be = this._acctBackend(a), v = this._isWho(id, { address, org }, opts);
+    if (v !== 'unproven') return v === 'same';
+    if (a.addressShared) return false;
+    const bears = (x) => { const d = this._display.get(this._acctDir(be, x.id)), said = d.state === 'read' && d.auth && !d.auth.oatFile && d.auth.email; return String(said || reloginWordOf(x) || '').trim().toLowerCase() === address; };
+    return !this._state.accounts.some((x) => x.id !== id && this._acctType(x) === 'subscription' && this._acctBackend(x) === be && bears(x) && this.rowsAreOne(id, x.id, opts) !== 'same');
+  }
   /** the facts a row carries: { state: 'read', at } | { state: 'unread' } | { state: 'unreadable', at, reason } */
   _factsOf(d) { return d.state === 'read' ? { state: 'read', at: d.at } : d.state === 'unreadable' ? { state: 'unreadable', at: d.at, reason: d.reason } : { state: 'unread' }; }
   /** loginStateOf's display twin: the harness's own reader over the KEPT, scrubbed snapshot, its clock the caller's; a folder
@@ -1504,7 +1547,8 @@ class AccountManager {
     }
     // ── different: the row whose record is «same» as the sign-in, else a NEW row ── (and who this row was is kept: its folder names nobody from here on)
     if (kept && kept.record) this._noteLeft(id, { email: kept.record.address, orgId: kept.record.org, seat: kept.record.seat, org: (kept.was && kept.was.org) || null });
-    if (kept && kept.record && after.address && kept.record.address === after.address && !a.wordShared) { a.wordShared = true; this._save(); }   // one address in two organizations, as the hub sees by itself: the word vouches for neither from here on, as after the person's «another account» (what is kept of the sign-in may be nothing: it had no deadline to be kept by)
+    if (kept && kept.record && after.address && kept.record.address === after.address && !a.addressShared) { a.wordShared = a.addressShared = true; this._save(); }   // one address in two organizations, as the hub sees by itself: the word vouches for neither from here on, as after the person's «another account» (what is kept of the sign-in may be nothing: it had no deadline to be kept by)
+    const vouchesNot = (x) => { if (x && !x.addressShared && kept && kept.record && after.address && kept.record.address === after.address) { x.wordShared = x.addressShared = true; this._save(); } };   // (.469) …nor for the row that sign-in goes to: its name is that address too
     const other = this._state.accounts.find((x) => {
       if (x.id === id || leavingHow(this, x.id) || !capsOf(this._acctBackend(x)).oauthUsage || this._acctType(x) !== 'subscription') return false;
       let rec = this.identityRecordOf(x.id, { withinMs: RELOGIN_BEFORE_TTL_MS });
@@ -1521,6 +1565,7 @@ class AccountManager {
       if (!this._moveLogin(src, this.subDir(other.id))) { this._leaves(id, 'elsewhere', kept); if (kept) (this._reloginBefore ||= new Map()).set(id, kept); this._notify(); return { outcome: 'refused', code: 'relogin_not_moved', error: `the new sign-in is another account's and could not be moved to it — sign in again`, movedTo: { id: other.id, name: other.name }, keptName: a.name }; }
       this._stays(id);
       if (vouched) this._noteLoginTie(other.id, { fresh: true });   // the moved sign-in is the product's own: its tie goes with it (a stale success ties nothing)
+      vouchesNot(this.get(other.id));
       this._displaySeed(this.get(other.id)); this._displaySeed(a);   // B-360d: both folders just changed — their facts set in this step
       this._notify();
       return { outcome: 'moved', movedTo: { id: other.id, name: other.name }, freshEmail: fresh.email, keptName: a.name };
@@ -1532,7 +1577,7 @@ class AccountManager {
     catch (e) { if (kept) (this._reloginBefore ||= new Map()).set(id, kept); this._notify(); throw e; }   // …and so does what the row was before it: the next poll judges the same sign-in by the same facts, never as one whose BEFORE is lost
     if (this._moveLogin(src, this.subDir(created.id))) this._stays(id);
     this._displaySeed(a);   // B-360d: this record's folder lost its login in this step (the created one is seeded by its finalize)
-    const finalized = this.finalizeSubscription(created.id, { tie: vouched });
+    const finalized = this.finalizeSubscription(created.id, { tie: vouched }); vouchesNot(this.get(created.id));
     this._notify();
     return { outcome: 'split', account: finalized, freshEmail: fresh.email, keptName: a.name };
   }
@@ -1582,7 +1627,9 @@ class AccountManager {
     // AFTER «ANOTHER ACCOUNT» THE ROW's OWN WORD (its typed address, or its name) VOUCHES FOR NOBODY (account-identity.js R3): where the refused account bears it, it would take that very one in at the next press,
     // without a question; and where it bears another word, or none, it can be given that address any day. A mark with no identity in it, in the same write as the answer. It outlives the day of `reloginDone`, the
     // row that was made, a new name and a restart, and nothing takes it off, the way back neither: all it ever does is ask
-    const asked = a.reloginAsk, answered = (list) => { const row = rowIn(list, id); if (row) { row.reloginDone = { at: Date.now(), answer, ...(login ? { login } : {}), ...(tie ? { tie } : {}), ...(beside ? { beside } : {}), asked: { ...asked }, ...(answer === 'another' && list.accounts.length ? { into: list.accounts[list.accounts.length - 1].id } : {}) }; if (answer === 'another') row.wordShared = true; delete row.reloginAsk; } };
+    // …and where the two bear one address, so does the row that is made (.469): its name is that address, which says of neither whose it is
+    const asked = a.reloginAsk, low = (v) => String(v || '').trim().toLowerCase(), its = low(asked && asked.now && asked.now.address), bothBearIt = !!its && (its === low(asked.was && asked.was.address) || its === low(reloginWordOf(a)));
+    const answered = (list) => { const row = rowIn(list, id); if (row) { row.reloginDone = { at: Date.now(), answer, ...(login ? { login } : {}), ...(tie ? { tie } : {}), ...(beside ? { beside } : {}), asked: { ...asked }, ...(answer === 'another' && list.accounts.length ? { into: list.accounts[list.accounts.length - 1].id } : {}) }; if (answer === 'another') row.wordShared = true; if (answer === 'another' && bothBearIt && list.accounts.length) list.accounts[list.accounts.length - 1].wordShared = true; if (answer === 'another' && bothBearIt) for (const x of [row, list.accounts[list.accounts.length - 1]]) if (x) x.addressShared = true; delete row.reloginAsk; } };
     if (answer === 'same') {
       // r3782 (主开发 r4177): the question comes off ON DISK before the sign-in moves back — a stop after the move never finds the
       // question again and sets the answered sign-in aside once more; a landing that fails keeps the question, said by name
@@ -1866,6 +1913,7 @@ class AccountManager {
       const rec = { id: a.id, name: a.name, backend, type, source: a.source, createdAt: a.createdAt };
       if (a.email) rec.email = a.email;
       if (a.wordShared) rec.wordShared = true;   // (.468: its word vouches for nobody, there neither)
+      if (a.addressShared) rec.addressShared = true;
       if (a.tail) rec.tail = a.tail;
       if (a.neverSignedIn === true) rec.neverSignedIn = true;   // row B-6631: its first sign-in is still to be finished, there too
       if (a.keyEnc) { try { rec.key = this._dec(a.keyEnc); } catch { } }
@@ -1913,6 +1961,7 @@ class AccountManager {
       };
       if (rec.email) a.email = String(rec.email).slice(0, 120);
       if (rec.wordShared === true) a.wordShared = true;
+      if (rec.addressShared === true) a.addressShared = true;
       // backend = any registered harness with credential mechanics (an unknown
       // id falls back to claude exactly like a legacy record with no backend);
       // harnesses without API keys only ever hold subscription-type records.
@@ -2080,6 +2129,7 @@ class AccountManager {
     }
     if (from.hostLogins) into.hostLogins = { ...(from.hostLogins), ...(into.hostLogins || {}) };
     if (!into.email && from.email) into.email = from.email;
+    if (from.addressShared) into.addressShared = true;
     if (from.wordShared) into.wordShared = true;   // (.468: after «another account» no word vouches, on the survivor neither, which may have taken that word)
     // long-lived token survives the fold (B-211a) — and is CHECKED on the survivor like a re-bind (lane oat-identity-fix-r3,
     // verify r3 L-R1): its post-check armed with the token's generation, the survivor's first-token instant kept; the folded
@@ -2684,14 +2734,16 @@ class AccountManager {
       if (oatExpired) return { usable: false, how: null, reason: 'oat-expired', linked: false, held: false, heldVerified: false };
       return { usable: false, how: null, reason: noLoginReason(), otherHosts, linked: false, held: false, heldVerified: false };
     }
-    const hostEmail = norm(hostFacts[this._credsOf(backend).hostFactsKey]?.email);
-    const linked = !!acctEmail && !!hostEmail && acctEmail === hostEmail;
+    const ownThere = hostFacts[this._credsOf(backend).hostFactsKey] || {}, hostEmail = norm(ownThere.email);
+    const linked = !!acctEmail && !!hostEmail && acctEmail === hostEmail && this._isLoginThere(a.id, { address: hostEmail, org: ownThere.orgId || null });   // (.469: one address may stand in two organizations)
     const held = backend === 'claude' && (hostFacts.hostSubs || []).includes(a.id);
-    if (held) {
+    if (held && !a.reloginAsk) {   // (.469: a row that asks whose its new sign-in is starts nothing, there neither)
       const dirEmail = norm(hostFacts.hostSubEmails?.[a.id]);
       if (dirEmail && acctEmail && dirEmail !== acctEmail) {
         return { usable: false, how: null, reason: 'held-identity-mismatch', linked, held, heldVerified: false, dirEmail };
       }
+      const org = dirEmail ? hostFacts.hostSubOrgs?.[a.id] || null : null;   // …and one address in another organization is another account's sign-in too
+      if (org && this._isWho(a.id, { address: dirEmail, org }) === 'different') return { usable: false, how: null, reason: 'held-identity-mismatch', linked, held, heldVerified: false, dirEmail, ...((this._whoHere(a.id) || {}).address === dirEmail ? { otherOrg: true } : {}) };   // (a row that is remembered by another address: then that is what differs)
       return { usable: true, how: 'host-held', reason: null, linked, held, heldVerified: !!dirEmail && dirEmail === acctEmail, ...(dirEmail && !acctEmail ? { dirEmail } : {}) };   // «verified» = both sides name one address (B-a69b): a side that names nobody verifies nothing — then WHO is signed in there is handed out, and the pages say it before a press
     }
     if (linked) return { usable: true, how: 'host-login', reason: null, linked, held, heldVerified: false };

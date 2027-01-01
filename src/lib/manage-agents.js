@@ -888,6 +888,12 @@ export function foldUnjudgedWords(list, { host = false } = {}) {
   return host ? t('Could not compare with {names} — their sign-in could not be read; two rows may name one account', { names })
     : t('Could not compare with {names} — their sign-in could not be read; if this login is one of them, two rows now name one account', { names });
 }
+/** …and an account that was added beside a row of the same address, and is not that row's or may not be (`foldApart`, .469: one address may stand in two organizations), says why there are two now: '' where there is none */
+export function foldApartWords(list) {
+  const named = (why) => (Array.isArray(list) ? list : []).filter((x) => x && (x.why === 'different') === (why === 'different')).map((x) => x.name || x.id).join(', '), two = named('different'), open = named('unknown');
+  return [two && t('{names}: the same address in another organization, so it is another account and stays a row of its own.', { names: two }),
+    open && t('{names}: the same address, but VibeSpace cannot tell whether it is the same account, so both rows stay. If it is, remove one of them.', { names: open })].filter(Boolean).join(' ');
+}
 // a host's accounts answer is read at every render of its view and every login poll: its words are said once a change (B-360d
 // follow, 主开发 r1574) — host → the words last said; an answer with every row compared forgets them
 const _hostFoldSaid = new Map();
@@ -1529,6 +1535,7 @@ export function installManageAgents(App, ctx = {}) {
           else showToast(t('✓ Added {name}', { name: r.name || t('subscription') }));
           // B-360d: the same-account fold could not compare these rows (their sign-in could not be read in time) — SAID, never silent
           if (!r.merged && foldUnjudgedWords(r.foldUnjudged)) showToast(foldUnjudgedWords(r.foldUnjudged), { duration: 10000 });
+          if (!r.merged && foldApartWords(r.foldApart)) showToast(foldApartWords(r.foldApart), { duration: 12000 });
         } else if (r?.loginFailed) {
           clearInterval(iv);
           showToast(t('Subscription login could not be saved. Check the login terminal for details, then try again.'), { type: 'error', duration: 8000 });

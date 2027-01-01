@@ -120,6 +120,7 @@ import { initPodUpdate } from './pod-update.js'; // row B-079b U4 (lane lg-vault
 import { initVault, listenVaultDoor, maybeNagVault, unlockFirst, placeVaultChip } from './vault-unlock.js'; // lane vault-e2e-password: the unlock modal after every start, the setup ask until set (lane vault-locked-loud: the ⚙ press unlocks first)
 import { initHeldLists, applyHeldLists, placeHeldChip, refreshHeldLists } from './held-lists.js'; // B-f276 family unit B: THE ONE NOTICE of the held lists (the chip; the system panel's section)
 import { insideFolder, membershipCwds } from '../task-membership.js'; // PURE (lane open-task-binds): THE Task Group folder rule (a folder includes itself); B-df5f: the page's cwds of a row
+import { heldWho } from '../resume-account.js';
 import { oatDeadFor, oatExpiredBy } from '../login-expiry.js'; // B-8703 follow: the New Session list reads the ONE verdict + the server's last day
 
 const BACKEND_SESSION_OPTIONS = {
@@ -2508,7 +2509,7 @@ class App {
           // B-8703 follow (主开发 r976): the billing menu's ONE verdict — a signed-in account the verdict lets through is not refused here
           else if (oatDeadFor(a, v)) opts.push([a.id, a.name + ' — ' + t('long-lived token expired'), refusedThere]);
           // (also where logins are sent there: the ship refuses that start by name, B-9f45)
-          else if (v && v.reason === 'held-identity-mismatch') opts.push([a.id, a.name + ' — ' + t('host login belongs to {email}', { email: v.dirEmail || '?' }), refusedThere]);
+          else if (v && v.reason === 'held-identity-mismatch') opts.push([a.id, a.name + ' — ' + t('host login belongs to {email}', { email: heldWho(v, t) }), refusedThere]);
           // !a.localOnly: macOS Keychain-backed logins never ship (PR #23) —
           // the verdict path already blocks via reason 'local-only-mac'
           else if (unread && allowSubRemote && !a.localOnly && hostRec?.transport !== 'dial') opts.push([a.id, a.name + ' — ' + unread]);

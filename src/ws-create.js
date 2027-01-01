@@ -1343,7 +1343,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   const facts = { ...rs, hostId: data.hostId, transport: spawnFor(hosts.get(data.hostId) || {}).id };
                   const v = accounts.evaluateOnHost(accounts.get(data.accountId), facts, {});
                   if (v.reason === 'held-identity-mismatch') {
-                    ws.send(JSON.stringify(heldLoginCard({ reqId: data.reqId, h: hosts.get(data.hostId), account: accounts.get(data.accountId), backend, other: { email: v.dirEmail }, ws })));   // B-9f45: one refusal, one act
+                    ws.send(JSON.stringify(heldLoginCard({ reqId: data.reqId, h: hosts.get(data.hostId), account: accounts.get(data.accountId), backend, other: { email: v.dirEmail, sameAddress: !!v.otherOrg, otherOrg: !!v.otherOrg }, ws })));   // B-9f45: one refusal, one act
                     return;
                   }
                   if (v.usable && v.how === 'host-held') {
@@ -1479,7 +1479,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   const facts = { ...rs, hostId: data.hostId, transport: spawnFor(hosts.get(data.hostId) || {}).id };
                   const v = accounts.evaluateOnHost(accounts.get(spawnAccount.id), facts, {});
                   if (v.reason === 'held-identity-mismatch') {
-                    ws.send(JSON.stringify(heldLoginCard({ reqId: data.reqId, h: hosts.get(data.hostId), account: spawnAccount, backend, other: { email: v.dirEmail }, ws })));   // B-9f45: one refusal, one act
+                    ws.send(JSON.stringify(heldLoginCard({ reqId: data.reqId, h: hosts.get(data.hostId), account: spawnAccount, backend, other: { email: v.dirEmail, sameAddress: !!v.otherOrg, otherOrg: !!v.otherOrg }, ws })));   // B-9f45: one refusal, one act
                     return;
                   }
                   if (v.usable && v.how === 'host-held') {

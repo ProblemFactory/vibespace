@@ -384,6 +384,8 @@ app.get('/api/hosts/:id/accounts-status', async (req, res) => {
       const compared = (accounts.list().accounts || []).filter((x) => oauthUsageAccount(x) || Object.prototype.hasOwnProperty.call(r.hostSubEmails, x.id)).map((x) => x.id);
       const { since } = await accounts.signinFactsNow(compared);   // the rows it compares, read now, bounded
       const readNow = (x) => !x.facts || x.facts.state === 'read';
+      const thereOf = (id) => { const x = accounts.get(id), email = r.hostSubEmails[id]; return x && email ? IDENT.identityRecordOf({ harness: accounts._acctBackend(x), auth: { email, orgId: (r.hostSubOrgs || {})[id] || null } }) : null; };   // who a row's folder THERE is, as far as that machine says (.469: its organization, where it names one)
+      const there = Object.fromEntries(Object.keys(r.hostSubEmails).map((id) => [id, thereOf(id)]).filter(([, v]) => v));
       const unjudged = (accounts.decisionList({ since }).accounts || []).filter((x) => compared.includes(x.id) && !readNow(x));
       if (unjudged.length) r.foldUnjudged = unjudged.map((x) => ({ id: x.id, name: x.name }));   // said: these rows were not compared
       for (const [dirId, email] of Object.entries(r.hostSubEmails)) {
@@ -403,10 +405,11 @@ app.get('/api/hosts/:id/accounts-status', async (req, res) => {
           const whoIs = (x) => accounts.identityRecordOf(x.id, { since });
           const isIt = (x) => { if (!x.loggedIn) return wordOf(x) === em; const w = whoIs(x); return !!w && w.address === em && !w.conflict; };
           if (!readNow(rec) || (wordOf(rec) && wordOf(rec) !== em)) continue;
-          if (!rec.email && !rec.loggedIn) { try { accounts.setEmail(dirId, email); } catch { } }   // a row signed in HERE whose login names nobody takes no address from there: that would be somebody else's word, and the next start there would read it as this account's own (B-a69b)
-          if (rec.loggedIn && !isIt(rec)) continue;
-          const isOne = (x) => { const v = IDENT.sameAccount(whoIs(rec), whoIs(x)); return rec.loggedIn && x.loggedIn ? v === 'same' : v !== 'different'; };
-          const dup = all.find((x) => x.id !== dirId && !accounts.leavingOf?.(x.id) && oauthUsageAccount(x) && readNow(x) && isIt(x) && isOne(x));
+          if (!rec.email && !rec.loggedIn && !rec.reloginAsk) { try { accounts.setEmail(dirId, email); } catch { } }   // a row signed in HERE whose login names nobody takes no address from there: that would be somebody else's word, and the next start there would read it as this account's own (B-a69b)
+          if (rec.loggedIn && (!isIt(rec) || IDENT.sameAccount(whoIs(rec), there[dirId]) === 'different')) continue;   // …nor is one of the same address in another organization
+          // (.469: with what is remembered of a row that is signed out, and never against the person's «another account»; the one that surely is it goes before one that only may be)
+          const hit = accounts.rowOfAccount(rec.id, all.filter((x) => x.id !== dirId && !accounts.leavingOf?.(x.id) && oauthUsageAccount(x) && readNow(x) && isIt(x)), { since, there });
+          const dup = hit.sure || (there[dirId] && there[dirId].org) ? hit.one : null;   // (a computer that does not say which organization that folder is of, as an older one: only what is known of the row itself folds it)
           if (dup) {
             // A Darwin VibeSpace marks these records local-only even when this
             // particular copy lives on a Linux host. Be conservative: check
@@ -446,6 +449,8 @@ app.get('/api/hosts/:id/accounts-status', async (req, res) => {
     } catch { }
     // B-a69b: WHOSE THAT MACHINE'S OWN LOGIN IS, per harness — a start whose default is not used there runs on it, and the page names it before the press
     try { r.ownLogins = Object.fromEntries(require('../harnesses').list().filter((h) => h.creds?.hostFactsKey).map((h) => [h.id, machineLoginOf(r, h.creds.hostFactsKey)])); } catch { }
+    // (.469) which organization a sign-in there is of was compared here and goes no further: no id of one is ever shown or sent to a page
+    delete r.hostSubOrgs; for (const v of Object.values(r)) if (v && typeof v === 'object' && !Array.isArray(v)) delete v.orgId;
     res.json(r);
   }
   catch (e) { failAcct(res, e); }
@@ -1214,17 +1219,22 @@ app.post('/api/accounts/subscription/:id/finalize', async (req, res) => {
     // and awaited (each ask bounded by the file door's deadline); a candidate whose sign-in could not be read is never folded
     // into (both records kept, as a failed merge keeps them). After the wait the record is asked again: a concurrent poll that
     // folded it already answered for it (the fold is asked once more at its own turn, and moves its files in one step).
-    let dupOf = null, foldUnjudged = null;
+    let dupOf = null, foldUnjudged = null, foldApart = null;
     if (fin?.loggedIn && fin?.email && !fin.localOnly && accounts) {
       const em = String(fin.email).trim().toLowerCase();
       const compared = (accounts.list().accounts || []).filter((x) => x.id !== req.params.id && oauthUsageAccount(x) && !accounts.leavingOf?.(x.id)).map((x) => x.id);   // r18363: a row on its way is one with nobody: the address it shows is its folder's
-      const { since } = await accounts.signinFactsNow(compared);   // the folders it compares, read now, bounded
+      const { since } = await accounts.signinFactsNow([...compared, req.params.id]);   // the folders it compares, read now, bounded; the new one's too, or it would count as one that is not signed in here
       if (!accounts.get(req.params.id)) return res.json({ success: true, ...fin, merged: true, account: null, foldedElsewhere: true });
       const rowsNow = (accounts.decisionList({ since }).accounts || []).filter((x) => compared.includes(x.id));
-      dupOf = rowsNow.find((x) => (!x.facts || x.facts.state === 'read')
-        && String(x.email || (String(x.name || '').includes('@') ? x.name : '')).trim().toLowerCase() === em) || null;
-      // WHAT COULD NOT BE COMPARED IS SAID: a fold that could not be judged leaves two rows of one account
-      if (!dupOf) foldUnjudged = rowsNow.filter((x) => x.facts && x.facts.state !== 'read').map((x) => ({ id: x.id, name: x.name, why: x.facts.state === 'unreadable' ? (x.facts.reason || 'unreadable') : 'not-read' }));
+      // ONE ADDRESS IS NOT ONE ACCOUNT (.469): it may stand in two organizations, and a second one that was added took the place of the first, whose sign-in was gone without a word. The address finds the rows, the one
+      // comparison decides (accounts.js rowsAreOne); what it cannot tell stays two rows, and that is said. The row that is surely the same goes before one that only may be
+      const read = (x) => !x.facts || x.facts.state === 'read', bears = rowsNow.filter((x) => String(x.email || (String(x.name || '').includes('@') ? x.name : '')).trim().toLowerCase() === em);
+      const which = accounts.rowOfAccount(req.params.id, bears.filter(read), { since, loose: true }), own = accounts.signinFacts(req.params.id, { since });
+      dupOf = which.one;
+      // WHAT COULD NOT BE COMPARED IS SAID: a fold that could not be judged leaves two rows of one account; and so does one that nobody can tell. The new sign-in itself not read in time: it was compared with none of them
+      const unreadWhy = (f) => (f.state === 'unreadable' || f.why === 'unreadable' ? (f.reason || 'unreadable') : 'not-read');
+      if (!dupOf) foldUnjudged = own.state !== 'read' ? bears.map((x) => ({ id: x.id, name: x.name, why: unreadWhy(own) })) : rowsNow.filter((x) => !read(x)).map((x) => ({ id: x.id, name: x.name, why: unreadWhy(x.facts) }));
+      if (!dupOf && own.state === 'read') foldApart = which.apart;
     }
     // The wake is FINGERPRINT-GATED where the sweep is not: this route is
     // polled every 3 s for 5 minutes and the sweep is local file reads while
@@ -1281,7 +1291,7 @@ app.post('/api/accounts/subscription/:id/finalize', async (req, res) => {
         return res.json({ success: true, ...fin, merged: false, mergeBlocked: 'a session using one of these accounts is running — stop it to auto-merge the duplicate' });
       }
     }
-    res.json({ success: true, ...fin, ...(foldUnjudged && foldUnjudged.length ? { foldUnjudged } : {}), ...adoptFirstSignin(cardRow, fin, req.params.id) });
+    res.json({ success: true, ...fin, ...(foldUnjudged && foldUnjudged.length ? { foldUnjudged } : {}), ...(foldApart && foldApart.length ? { foldApart } : {}), ...adoptFirstSignin(cardRow, fin, req.params.id) });
   }
   catch (e) { failAcct(res, e); }
 });

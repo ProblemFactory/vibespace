@@ -52,6 +52,20 @@ ok(creds.hostSubs.length === 1 && creds.hostSubs[0] === 'sub-h1', 'held sub dir 
 ok(creds.hostSubEmails['sub-h1'] === 'held@example.com', 'held-dir identity email (the auto-merge anchor)');
 ok(creds.hostSubLoginStatus['sub-h1']?.state === 'success', 'on-host login helper marker parsed');
 ok(creds.codex.email === 'cx@example.com' && creds.codex.plan === 'pro', 'codex JWT identity decoded');
+// WHICH ORGANIZATION each sign-in there is of, beside its address (.469: one address may stand in two; src/accounts.js rowsAreOne, _isLoginThere): this module's look, and the one the hub makes by ssh where no agent
+// answers, over ONE home. A file that names two is told by the shared module by its account block; the ssh road greps, so it says nobody
+{
+  const { spawnSync } = await import('node:child_process');
+  const org = (id, more = {}) => ({ ...more, oauthAccount: { emailAddress: `${id}@example.com`, organizationUuid: `org-${id}` } }), sub = (id, o, pretty = false) => { const f = path.join(home, '.vibespace', 'subs', `sub-${id}`, '.claude.json'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, pretty ? JSON.stringify(o, null, 2) : JSON.stringify(o)); };
+  const kept = fs.readFileSync(path.join(home, '.claude.json'), 'utf8'), keptCx = fs.readFileSync(path.join(home, '.codex', 'auth.json'), 'utf8'), made = ['h2', 'h3', 'h4', 'h5'];
+  w(path.join(home, '.claude.json'), org('own')); w(path.join(home, '.codex', 'auth.json'), { tokens: { id_token: 'x.' + Buffer.from(JSON.stringify({ email: 'cx@example.com', 'https://api.openai.com/auth': { chatgpt_account_id: 'ws-1' } })).toString('base64url') + '.y' } });
+  sub('h2', org('h2')); sub('h3', org('h3'), true); sub('h4', org('h4', { last: { organizationUuid: 'org-before' } })); sub('h5', { oauthAccount: { emailAddress: 'h5@example.com', organizationUuid: 'x'.repeat(65) } });
+  const { HostManager } = require(REPO + '/src/hosts.js'), H = Object.create(HostManager.prototype); H.get = () => ({ id: 'm', name: 'the box' }); H.deviceBounded = async () => { throw new Error('no agent there'); };
+  H._hostShell = async (h, script) => { const r = spawnSync('sh', ['-c', script], { env: { HOME: home, PATH: process.env.PATH }, encoding: 'utf8', timeout: 20000 }); return r.stdout; };
+  const by = await H.accountsStatus('m'), here = await probes.credsFacts(), said = (f) => [f.subscription.orgId, f.codex.orgId, ...made.map((id) => f.hostSubOrgs[`sub-${id}`] || null)];
+  ok(JSON.stringify(said(here)) === JSON.stringify(['org-own', 'ws-1', 'org-h2', 'org-h3', 'org-h4', null]) && JSON.stringify(said(by)) === JSON.stringify(['org-own', 'ws-1', 'org-h2', 'org-h3', null, null]) && made.every((id) => by.hostSubEmails[`sub-${id}`] === `${id}@example.com`), 'each sign-in\'s organization beside its address, the same on both roads (written on one line or on many); an id no organization has is none, and where a file names two the ssh road says none', [said(here), said(by)]);
+  fs.writeFileSync(path.join(home, '.claude.json'), kept); fs.writeFileSync(path.join(home, '.codex', 'auth.json'), keptCx); for (const id of made) fs.rmSync(path.join(home, '.vibespace', 'subs', `sub-${id}`), { recursive: true, force: true });
+}
 const cli = await probes.cliFacts({ claudeCmd: '/nonexistent-claude', codexCmd: '/nonexistent-codex' });
 ok(cli.claude.installed === false && cli.claude.machineLoginState === 'expired', 'cliFacts: token-less claudeAiOauth reads EXPIRED, never "never set up"');
 ok(cli.claude.loggedIn === true && cli.claude.loginMethod === 'console-key', 'login ladder: console key wins when no oauth token');

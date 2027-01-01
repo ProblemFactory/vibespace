@@ -105,12 +105,12 @@ DOORS.reloginResolve = async (p) => {
   finally { await closeAm(am); }
 };
 // evaluateOnHost (src/accounts.js): row y is the record; the paired machine's own login is x's — the probe's REPLY shape
-// ({ subscription: { email } }, hostFactsKey 'subscription' in src/harnesses/claude.js), a remote answer, not a copy of a reader
+// ({ subscription: { email, orgId } }, hostFactsKey 'subscription' in src/harnesses/claude.js), a remote answer, not a copy of a reader
 DOORS.evaluateOnHost = async (p) => {
   if (!p.x.signedIn) return 'unreachable';
   const am = new AccountManager({ dataDir: tmpdir('vs-idc-host-'), onChange: () => { } });
   const id = makeRow(am, p.y);
-  try { const v = am.evaluateOnHost(am.get(id), { subscription: { email: p.x.acct.address }, codex: { email: '' }, hostSubs: [], hostSubEmails: {}, transport: 'ssh' }, {}); return v && v.how === 'host-login' && v.linked ? 'same' : 'different'; }
+  try { const v = am.evaluateOnHost(am.get(id), { subscription: { email: p.x.acct.address, orgId: p.x.acct.org || null }, codex: { email: '' }, hostSubs: [], hostSubEmails: {}, transport: 'ssh' }, {}); return v && v.how === 'host-login' && v.linked ? 'same' : 'different'; }
   finally { await closeAm(am); }
 };
 // _usageGlobalLink (src/usage-routes.js setupUsage → GET /api/usage): the machine's own CLI login (x, read by the REAL
@@ -197,7 +197,6 @@ const DEBT = [
   // an address alone (the row's own sign-in's, else the typed one, else a name that is one): one address in two organisations is one
   // account (its two «proven-split» rows LEFT with row B-9f45: the raw record's address was only the typed one; reloginResolve's three
   // rows LEFT with identity unit 3: it asks the one comparison)
-  ['evaluateOnHost', 'false-merge', 'one-address-two-orgs'],
 ];
 // doors not judged in-process — each with why (this list only falls too)
 const UNJUDGED = {
@@ -245,7 +244,7 @@ const RIGHT = {
   // identity unit 3: the relogin on the one comparison — one-address-two-orgs and strangers-renamed now rightly DIFFERENT; same-no-org
   // falls to «unproven» (ask) by ruling (b): one address with no organisation named proves no account
   reloginResolve: ['same-both-org', 'same-one-org', 'same-renamed', 'seats-one-org', 'one-address-two-orgs', 'strangers', 'strangers-renamed'],
-  evaluateOnHost: ['same-both-org', 'same-one-org', 'same-no-org', 'same-declared-conflict', 'same-renamed', 'seats-one-org', 'strangers', 'strangers-renamed'],   // row B-9f45: the row's own sign-in names it, whatever was typed or renamed
+  evaluateOnHost: ['same-both-org', 'same-one-org', 'same-no-org', 'same-declared-conflict', 'same-renamed', 'seats-one-org', 'one-address-two-orgs', 'strangers', 'strangers-renamed'],   // row B-9f45: the row's own sign-in names it, whatever was typed or renamed
   _usageGlobalLink: ['same-both-org', 'same-one-org', 'same-no-org', 'same-declared-conflict', 'same-renamed', 'one-address-two-orgs', 'strangers', 'strangers-renamed'],
   // identity unit 4 (主开发 r3011): the engine's groups on the one comparison — same-one-org, seats-one-org and seats-org-only now
   // right; same-no-org (an address with no organisation proves no account, Q4) and same-declared-conflict (ruling [1]) fall APART
@@ -282,7 +281,7 @@ const DOOR_MARKS = {
   evaluateOnHost: { 'evaluateOnHost(': { 'src/accounts.js': 2, 'src/ws-create.js': 2, 'src/server/account-usage-routes.js': 1 } },   // accounts.js 2: + the list's, for this machine (verdictsHere, row B-e5ba; it was account-tails.js's)
   _usageGlobalLink: { '_usageGlobalLink = ': { 'src/usage-routes.js': 4 } },
   usageIdentityGroups: { 'usageIdentityGroups(': { 'src/server/usage-pool-engine.js': 3 }, 'groupKeyOf(': { 'src/server/usage-pool-engine.js': 3 }, 'identityGroupsOf(': { 'src/server/usage-pool-engine.js': 2 } },   // + its PURE grouping (unit 4); groupKeyOf( 3: the release's key the B-6a92 door read is gone (r5264: the hold and its door read ONE notion, rowOwnOf)
-  sameAccount: { 'sameAccount(': { 'src/account-identity.js': 5 /* + beforeAfterVerdict's looks, over a BEFORE completed by what is proved, over whose row it is known to be, over whose it is not by the person's answer (2.369.468) */, 'src/accounts.js': 1, 'src/server/usage-pool-engine.js': 1, 'src/spawn/ssh.js': 1, 'src/server/account-usage-routes.js': 1 }, 'identityRecordOf(': { 'src/account-identity.js': 1, 'src/accounts.js': 9 /* + the second sign-in's record and the row's own as it is by then, and the row that «another account» made (2.369.468) */, 'src/server/usage-pool-engine.js': 4, 'src/spawn/ssh.js': 1, 'src/server/account-usage-routes.js': 1, 'src/server/signin-again.js': 1 } },   // row B-8764: signin-again, the old sign-in and the new one each read by the one record; row B-9f45: ssh.js = the ship's look at the folder it is about to write (only «different» refuses); account-usage-routes = the host route's fold (one of its rows signed in here by what its sign-in names).
+  sameAccount: { 'sameAccount(': { 'src/account-identity.js': 5 /* + beforeAfterVerdict's looks, over a BEFORE completed by what is proved, over whose row it is known to be, over whose it is not by the person's answer (2.369.468) */, 'src/accounts.js': 3 /* + rowsAreOne: may two rows of one address become one, and _isLoginThere: is a paired computer's own login this row's account (.469) */, 'src/server/usage-pool-engine.js': 1, 'src/spawn/ssh.js': 1, 'src/server/account-usage-routes.js': 1 }, 'identityRecordOf(': { 'src/account-identity.js': 1, 'src/accounts.js': 13 /* + the second sign-in's record and the row's own as it is by then, and the row that «another account» made (2.369.468); + _whoseRow's two (the sign-in it holds, the last one), and _isLoginThere's two (a folder not read yet, that computer's login) (.469) */, 'src/server/usage-pool-engine.js': 4, 'src/spawn/ssh.js': 1, 'src/server/account-usage-routes.js': 2 /* + who a row's folder on a paired computer is (.469) */, 'src/server/signin-again.js': 1 } },   // row B-8764: signin-again, the old sign-in and the new one each read by the one record; row B-9f45: ssh.js = the ship's look at the folder it is about to write (only «different» refuses); account-usage-routes = the host route's fold (one of its rows signed in here by what its sign-in names).
     // + the move search's seeded read of an untied row (r2915); engine 4: + B-6a92's door at every press reading the kept facts (主开发 r5481 (2): the other rows' logins, the row's own identity on file — in memory, no file read; r5516 (3): the row's own harness)
   'usage-anchors identityKeyFor (alone)': { 'identityKeyFor(': { 'src/reading-repair.js': 1, 'src/usage-anchors.js': 1, 'src/server/usage-pool-engine.js': 1 } },
   // two of identityVerdict's four are a NAMESAKE: the mac helper's code-signing verdict (agentd), not an account door

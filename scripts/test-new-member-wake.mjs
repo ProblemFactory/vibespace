@@ -736,6 +736,7 @@ console.log('\n§6 every producer of a fresh reading takes the SAME edge');
     ok('…and the Add flow is polled every 3 s for 5 minutes too: still one read (engine floor wound back, so this is the fingerprint gate alone)',
       w.probes.length === 1, `probes=${w.probes.length}`);
   }
+  const oneSeat = (x) => { for (const id of [x.PANDY, x.NEW]) fs.writeFileSync(path.join(x.am.subDir(id), '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'owner@example.com', organizationUuid: 'org-of-the-owner' } })); };
   // exit 4: the auto-merge exit wakes the SURVIVOR, not the throwaway
   //
   // r3: this leg used to reach for an email SETTER this AccountManager does not
@@ -748,11 +749,12 @@ console.log('\n§6 every producer of a fresh reading takes the SAME edge');
   // (nothing removes cache entries when an account goes away, and
   // establishedWindows() reads that directory with no roster filter).
   {
+    // …and both folders name one organization, as a sign-in writes it: one address alone may be two accounts, and folds nothing (src/account-identity.js)
     const { w, call } = mkRoutes();
     // the survivor is an EXISTING record the pool holds, identified by the same
     // email; the throwaway is the fresh one the Add flow just logged into
     w.am.rename(w.PANDY, 'owner@example.com');
-    fs.writeFileSync(path.join(w.am.subDir(w.NEW), '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'tok-new', refreshToken: 'r', expiresAt: Date.now() + 36e5, refreshTokenExpiresAt: Date.now() + 29 * 86400e3, email: 'owner@example.com', subscriptionType: 'max' } }), { mode: 0o600 });
+    fs.writeFileSync(path.join(w.am.subDir(w.NEW), '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'tok-new', refreshToken: 'r', expiresAt: Date.now() + 36e5, refreshTokenExpiresAt: Date.now() + 29 * 86400e3, email: 'owner@example.com', subscriptionType: 'max' } }), { mode: 0o600 }); oneSeat(w);
     w.setProbeAnswer(() => w.healthy());
     const r = await call('POST /api/accounts/subscription/:id/finalize', { id: w.NEW });
     ok('control setup: the Add flow really took the auto-merge exit (this leg is worthless if it did not)',
@@ -774,7 +776,7 @@ console.log('\n§6 every producer of a fresh reading takes the SAME edge');
     ok('control setup: the PRE-FIX routes copy applied both replacements', mutR.hits === 2, JSON.stringify(mutR));
     const { w: w2, call: call2 } = mkRoutes({ routesModule: mutR.mod });
     w2.am.rename(w2.PANDY, 'owner@example.com');
-    fs.writeFileSync(path.join(w2.am.subDir(w2.NEW), '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'tok-new', refreshToken: 'r', expiresAt: Date.now() + 36e5, refreshTokenExpiresAt: Date.now() + 29 * 86400e3, email: 'owner@example.com', subscriptionType: 'max' } }), { mode: 0o600 });
+    fs.writeFileSync(path.join(w2.am.subDir(w2.NEW), '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'tok-new', refreshToken: 'r', expiresAt: Date.now() + 36e5, refreshTokenExpiresAt: Date.now() + 29 * 86400e3, email: 'owner@example.com', subscriptionType: 'max' } }), { mode: 0o600 }); oneSeat(w2);
     w2.setProbeAnswer(() => w2.healthy());
     const r2 = await call2('POST /api/accounts/subscription/:id/finalize', { id: w2.NEW });
     ok('NEGATIVE CONTROL (pre-fix): the same exit spawns TWO panels — one of them for the record it then deletes — and leaves a usage-cache entry keyed to a phantom',
@@ -794,7 +796,7 @@ console.log('\n§6 every producer of a fresh reading takes the SAME edge');
     const { w, call } = mkRoutes({ liveIds: live });
     live.push(w.PANDY);                    // a running session on the SURVIVOR
     w.am.rename(w.PANDY, 'owner@example.com');
-    fs.writeFileSync(path.join(w.am.subDir(w.NEW), '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'tok-new', refreshToken: 'r', expiresAt: Date.now() + 36e5, refreshTokenExpiresAt: Date.now() + 29 * 86400e3, email: 'owner@example.com', subscriptionType: 'max' } }), { mode: 0o600 });
+    fs.writeFileSync(path.join(w.am.subDir(w.NEW), '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'tok-new', refreshToken: 'r', expiresAt: Date.now() + 36e5, refreshTokenExpiresAt: Date.now() + 29 * 86400e3, email: 'owner@example.com', subscriptionType: 'max' } }), { mode: 0o600 }); oneSeat(w);
     w.setProbeAnswer(() => w.healthy());
     const r = await call('POST /api/accounts/subscription/:id/finalize', { id: w.NEW });
     ok('control setup: a running session really blocked the auto-fold (both records survive)',

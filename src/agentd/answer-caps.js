@@ -58,7 +58,7 @@ const BOUNDED_CAPS = Object.freeze({
   'discovery-claims': 20 * MiB,    // rows of that same bounded snapshot
   'quota-refresh': 8 * MiB,        // passive ≤ PASSIVE_FILES_MAX × PASSIVE_FILE_MAX = 4 MiB + two vendor bodies (< 256 Ki units each), escaped
   'pool-orders': 2 * MiB,          // the log ≤ 2000 events / 1 MiB at its write (sealed-orders POOL_LOG_*), escaped
-  'probe-creds': SMALL,            // ≤ 500 folders × (a 255-byte name riding THREE times — hostSubs, its login status, its email — + a 320-unit email + an 80-unit attempt + fields) ≈ 0.6 MB
+  'probe-creds': SMALL,            // ≤ 500 folders × (a 255-byte name riding FOUR times — hostSubs, its login status, its email, its organization — + a 320-unit email + a 64-unit organization + an 80-unit attempt + fields) ≈ 0.8 MB
   'desktop-serve': 8 * MiB,        // list / status cut where they are made to SERVE_REPLY_MAX (6 MiB, desktop-serve.js boundServeReply; r4358), its envelope
   'opencode-serve': 40 * MiB,      // read: the newest records within 32 MiB (opencode-remote READ_MAX) + the session record, escaped; status ≤ 2000 entries
 });

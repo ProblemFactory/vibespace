@@ -1061,7 +1061,7 @@ console.log('— ⑥ d the other presses on a machine are their person\'s act to
 
   // A MACHINE's ACCOUNTS, where its agent has no answer of its own for them: the commands there are the person's whose page asks
   const accounts = async (Hx, by) => { const h = Object.create(Hx.HostManager.prototype), sent = []; Object.assign(h, { get: () => ({ id: 'h1', name: 'mac1', transport: 'dial' }), deviceBounded: async () => ({ probeCreds: async () => { throw new Error('unknown op'); }, runCmd: (c, a, o) => { sent.push(AS(o.by)); return hold(o.by, { stdout: 'SUB:0\n' }); } }) }); const said = await h.accountsStatus('h1', { by }).then(() => 'looked', (e) => e.code); return `${said} ${sent.join()}`; };
-  const roster = [await accounts(require('../src/hosts.js'), ME), await accounts(require('../src/hosts.js')), await accounts(red(HOSTS, 'sed "s/^/HSE:/"`, { by });', 'sed "s/^/HSE:/"`);', 'press-accounts'), ME)];
+  const roster = [await accounts(require('../src/hosts.js'), ME), await accounts(require('../src/hosts.js')), await accounts(red(HOSTS, 'sed "s/^/HSO:/"`, { by });', 'sed "s/^/HSO:/"`);', 'press-accounts'), ME)];
   ok(J(roster) === J([`looked ${ME}`, 'hub_act_denied system:hosts', 'hub_act_denied system:hosts']), 'the accounts of that machine are looked up in the name of the person whose page asks; nobody: refused. RED (the name dropped on the way, a copy)', roster);
 
   // THE MODEL MENU of that machine

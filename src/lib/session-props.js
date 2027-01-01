@@ -5,6 +5,7 @@ import { clearRecords, isCleared, clearedText } from './record-clear-ui.js'; // 
 import { SESSION_STATE_META, SESSION_URGENCY_META } from './sidebar-tasks.js';
 import { capsOf as hubCapsOf } from '../backend-caps.js';   // the hub's own row of a program
 import { getBackendMeta, uiRow, terminalOnly, getAgentKindMeta, getAgentRoleLabel, responseStyleCaps, responseStyleOrigin, spawnValueOrigin, effortDisplay, composerSendModes, notificationDeliveryFor, worktreeCapsFor, worktreePick, permissionRulesCaps, billingRow, hasEffortMenu, backendFeatureCaps, accountBound, memberBound } from './agent-meta.js';
+import { heldWho } from '../resume-account.js';
 import { oatDeadFor, oatExpiredBy } from '../login-expiry.js'; // B-8703 follow: ONE verdict + ONE last day (the server's)
 import { loadInto, renderInto } from './permission-rules-view.js';
 import { t, tc, deviceLocale } from './i18n.js';
@@ -676,7 +677,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     const blockedNote = (x) => {
       const v = vOf(x);
       if (rHost && x.hereOnly) return [t('this machine only'), t('“{name}” runs on this machine only. On another machine, pick that machine’s own login.', { name: x.name || '?' })];
-      if (v?.reason === 'held-identity-mismatch') return [t('host login belongs to {email}', { email: v.dirEmail || '?' }), t('The login held on this machine for this account belongs to someone else — in Manage agents, use “Log in on {host} as “{name}”…”.', { host: s.hostName || (sidebar._hostsData?.hosts || []).find((h) => h && h.id === rHost)?.name || t('this machine'), name: x.name || '?' })];
+      if (v?.reason === 'held-identity-mismatch') return [t('host login belongs to {email}', { email: heldWho(v, t) }), t('The login held on this machine for this account belongs to someone else — in Manage agents, use “Log in on {host} as “{name}”…”.', { host: s.hostName || (sidebar._hostsData?.hosts || []).find((h) => h && h.id === rHost)?.name || t('this machine'), name: x.name || '?' })];
       if (v?.reason === 'not-on-this-host') return [t('not logged in on this machine'), t('This account is signed in elsewhere — log it in on this machine, or run the session where it is signed in.')];
       if (v?.reason === 'never-signed-in') return [t('never finished signing in'), t('Complete this account’s login in Manage agents first.')];
       if (oatDeadFor(x, v)) return [t('long-lived token expired'), t('Re-mint it with «Re-mint “{name}”’s long-lived token…» on this line.', { name: x.name || '?' })];

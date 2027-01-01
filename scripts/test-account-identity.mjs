@@ -177,6 +177,27 @@ const plantedModule = (anchor, to, name) => { const src = fs.readFileSync(path.j
   const reds = TABLE.filter((x) => x[4]).map(([what, o, , , [cut, put]]) => [what, run(plantedModule(cut, put, what), o).verdict]);
   ok(reds.length === 15 && reds.every(([, v]) => v === 'same'), 'RED CONTROL, a rule at a time: without it that very case is a wrong «same»', reds); }
 
+// ── WHAT SEVERAL WITNESSES SAY OF ONE ROW (agreedRecord, .469): the config beside a sign-in that ended, what was proved of it, the row's folder on a paired computer ──
+{ const ADDR = 'p@example.invalid', M = require(path.join(REPO, 'src/account-identity.js')), rec = (o = {}) => R({ harness: 'claude', declared: o.typed || null, auth: { email: o.email === undefined ? ADDR : o.email, orgId: o.org || null, seat: o.seat || null } });
+  const apart = (what) => [`apart(a.${what}, r.${what})`, 'false'], TABLE = [   // the witnesses → the row beside organization O1's sign-in of that address (its person S1), and the rule whose loss makes it a wrong «same»
+    ['nobody says anything', [null, undefined, rec({ email: null })], 'nothing'],
+    ['one alone', [null, rec({ org: 'O1' })], 'same'],
+    ['the first names the address, the second its organization too', [rec(), rec({ org: 'O1' })], 'same'],
+    ['two that agree', [rec({ org: 'O1', seat: 'S1' }), rec({ org: 'O1' })], 'same'],
+    ['two organizations', [rec({ org: 'O1' }), rec({ org: 'O2' })], 'unproven', apart('org')],
+    ['two addresses', [rec({ org: 'O1' }), rec({ email: 'q@example.invalid' })], 'unproven', apart('address')],
+    ['two people in one organization', [rec({ org: 'O1', seat: 'S1' }), rec({ org: 'O1', seat: 'S2' })], 'unproven', ['(a.org === r.org && apart(a.seat, r.seat))', 'false']],
+    ['one of them is not what the person typed', [rec({ org: 'O1' }), rec({ typed: 'q@example.invalid' })], 'unproven', ['a.conflict || r.conflict || ', '']],
+    ['…whichever comes first', [rec({ typed: 'q@example.invalid' }), rec({ org: 'O1' })], 'unproven', ['a.conflict || r.conflict || ', '']],
+    ['a third one that differs from both', [rec(), rec({ org: 'O1' }), rec({ org: 'O2' })], 'unproven', apart('org')],
+    ['a person\'s id is its own organization\'s alone', [rec({ org: 'O1' }), rec({ org: 'O2', seat: 'S9' })], 'unproven'],
+  ];
+  const run = (mod, witnesses) => { const a = mod.agreedRecord(witnesses); return a ? mod.sameAccount(a, rec({ org: 'O1', seat: 'S1' })) : 'nothing'; }, off = TABLE.filter(([, w, want]) => run(M, w) !== want).map(([what, w]) => ({ what, got: run(M, w) }));
+  const own = rec({ org: 'O1' }), before = JSON.stringify(own), seatOf = M.agreedRecord([rec({ org: 'O1' }), rec({ org: 'O2', seat: 'S9' })]).seat; M.agreedRecord([own, rec({ org: 'O2' })]);
+  ok(off.length === 0 && seatOf === null && JSON.stringify(own) === before && M.agreedRecord(null) === null, `several witnesses of one row (${TABLE.length} cases): what one leaves out another completes, and where two differ the row is nobody's twin`, off);
+  const reds = TABLE.filter((x) => x[3]).map(([what, w, , [cut, put]]) => [what, run(plantedModule(cut, put, what), w)]);
+  ok(reds.length === 6 && reds.every(([, v]) => v === 'same'), 'RED CONTROL, a rule at a time: without it that very case is a wrong «same»', reds); }
+
 // ── WHO A SIGN-IN FOLDER IS SIGNED IN AS: the harnesses' own readers over folders written as their CLIs write them ──
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-acid-'));
 process.on('exit', () => { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { } });

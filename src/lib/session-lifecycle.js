@@ -45,7 +45,7 @@ import { deviceLocale } from './i18n.js';
 import { SIGN_IN, installOf, knownPurpose } from '../day-one.js'; // lane door-day-one-landing: a sign-in terminal is not a session row; row B-6631: one that installs a program
 import { holdInstallWindow, stopInstallWords } from './own-program-row.js';
 import { resumeAccountOf, keptAccountOf, i18nParams } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a resume nobody gave an account goes to the one its row names
-import { resumeAccountVerdict, machineLoginWords, machineLoginKey } from '../resume-account.js'; // lane resume-account-door: the pinned account is asked FIRST at the Resume press
+import { resumeAccountVerdict, machineLoginWords, machineLoginKey, heldWho } from '../resume-account.js'; // lane resume-account-door: the pinned account is asked FIRST at the Resume press
 import { apartStorageText, resumeAccountBar, barStands, redrawBar } from './resume-account-bar.js'; // slice 1b (r11393 (a)): the ONE storage sentence the switcher's line says
 import { hubNow, hubClock } from './user-todos-row.js'; // row B-a2bc: the moment of a press by the hub's clock
 import { onVaultFacts, vaultFacts } from './vault-unlock.js'; // B-864f: a conversation whose folder waits for the vault resumes once it is unlocked
@@ -2465,7 +2465,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // B-8703 follow: the ONE verdict Session Properties reads too
         if (oatDeadFor(a, v)) return t('“{name}”’s long-lived token has expired — re-mint it', { name: a.name });
         if (v.usable) return null;
-        if (v.reason === 'held-identity-mismatch') return t('The login held on {host} for “{name}” actually belongs to {email} — in Manage agents, use “Log in on {host} as “{name}”…”.', { host: rHostName, name: a.name, email: v.dirEmail || '?' });
+        if (v.reason === 'held-identity-mismatch') return t('The login held on {host} for “{name}” actually belongs to {email} — in Manage agents, use “Log in on {host} as “{name}”…”.', { host: rHostName, name: a.name, email: heldWho(v, t) });
         if (v.reason === 'not-on-this-host') {
           // signed in SOMEWHERE — just not on the machine this session runs on
           // (2.244.3, userN: ClaudeLu held on Novita read "never finished

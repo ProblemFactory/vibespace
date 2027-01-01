@@ -114,6 +114,8 @@ const noneFound = (login) => !!(login && (login.out || login.unfound));
 /** …AS ONE WORD, to be compared (主开发 r16770): what New Session's line named rides its create (`defaultTold`), and the start compares it with what that
  *  machine answers at that moment (src/ws-create.js). Two answers that name the same payer, or both none, are one word; one API key and another are, too */
 const machineLoginKey = (login) => { const l = login || {}; return l.email ? 'email:' + String(l.email).trim().toLowerCase() : l.helper ? 'helper' : l.apiKey ? 'api-key' : noneFound(l) ? 'none' : 'not-known'; };
+/** whose sign-in a row's folder on another machine holds, where a verdict says that it is not the row's: its address, with the organization where the address is the row's own (.469) */
+function heldWho(v, t = fill) { return v && v.otherOrg && v.dirEmail ? t('{email} (in another organization)', { email: v.dirEmail }) : (v && v.dirEmail) || '?'; }
 /** …and in words, for a button or a line: the machine always named, and whose login it is as far as the page knows */
 function machineLoginWords(login, { t = fill, hostName = '' } = {}) {
   const host = hostName || t('that machine'), l = login || {};
@@ -276,4 +278,4 @@ function candidateLabel(c, { t = fill, machine = 'CLI login', hostName = '' } = 
   return c.name;
 }
 
-module.exports = { RESUME_ACCOUNT_WHYS, MACHINE_LOGIN, rowServes, defaultOnHost, machineLoginOf, machineLoginKey, machineLoginWords, resumeAccountVerdict, resumeAccountWords, candidateLabel, firstWay };
+module.exports = { RESUME_ACCOUNT_WHYS, MACHINE_LOGIN, rowServes, defaultOnHost, machineLoginOf, machineLoginKey, machineLoginWords, heldWho, resumeAccountVerdict, resumeAccountWords, candidateLabel, firstWay };

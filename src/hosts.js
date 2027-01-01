@@ -1764,6 +1764,8 @@ class HostManager {
       + `K=$(grep -o "primaryApiKey\\": *\\"sk-ant-[^\\"]*" "$HOME/.claude.json" 2>/dev/null | head -1); echo "KEY:$K"; `
       + `grep -q "\\"apiKeyHelper\\"" "$HOME/.claude/settings.json" 2>/dev/null && echo "HELPER:yes" || echo "HELPER:no"; `
       + `E=$(grep -o "emailAddress\\": *\\"[^\\"]*" "$HOME/.claude.json" 2>/dev/null | head -1); echo "EMAIL:$E"; `
+      // (.469) …and its organization: one address may stand in two. Every one that file names, for where it names two nobody knows which is the login's
+      + `O=$(grep -o "organizationUuid\\": *\\"[^\\"]*" "$HOME/.claude.json" 2>/dev/null | sort -u | tr "\\n" " "); echo "ORG:$O"; `
       + `J=$(grep -o "id_token\\": *\\"[^\\"]*" "$HOME/.codex/auth.json" 2>/dev/null | head -1 | cut -d. -f2); echo "CXJWT:$J"; `
       // Credential-file mtimes (GNU stat else BSD) — the freshness anchor for
       // the 2.114.1 identity class: a cached roles-derived orgEmail OLDER than
@@ -1787,7 +1789,8 @@ class HostManager {
       // per-dir identity email — the anchor for same-account auto-merge
       // (2.205.0): a host login whose email matches an EXISTING record means
       // duplicate records of one real account
-      + `find "$HOME/.vibespace/subs" -maxdepth 2 -name ".claude.json" -exec grep -H -o "emailAddress\\": *\\"[^\\"]*" {} + 2>/dev/null | sed "s/^/HSE:/"`, { by });
+      + `find "$HOME/.vibespace/subs" -maxdepth 2 -name ".claude.json" -exec grep -H -o "emailAddress\\": *\\"[^\\"]*" {} + 2>/dev/null | sed "s/^/HSE:/"; `
+      + `find "$HOME/.vibespace/subs" -maxdepth 2 -name ".claude.json" -exec grep -H -o "organizationUuid\\": *\\"[^\\"]*" {} + 2>/dev/null | sed "s/^/HSO:/"`, { by });
     const hostOs = /^OS:([A-Za-z0-9._-]+)\s*$/m.exec(out);
     const sub = /SUB:(\d+)/.exec(out);
     const key = /KEY:primaryApiKey": *"(sk-ant-[^\s"]+)/.exec(out);
@@ -1796,12 +1799,14 @@ class HostManager {
     const cxSeg = /CXJWT:([A-Za-z0-9_-]{8,})/.exec(out);
     const cmt = /CMT:(\d+)/.exec(out);
     const xmt = /XMT:(\d+)/.exec(out);
-    let codexEmail = null, codexPlan = null;
+    const orgOf = (all) => { const said = [...new Set(all)]; return said.length === 1 && /^[\w-]{1,64}$/.test(said[0]) ? said[0] : null; };
+    let codexEmail = null, codexPlan = null, codexOrg = null;
     if (cxSeg) {
       try {
         const payload = JSON.parse(Buffer.from(cxSeg[1], 'base64url').toString('utf-8'));
         codexEmail = payload.email || null;
         codexPlan = payload['https://api.openai.com/auth']?.chatgpt_plan_type || null;
+        codexOrg = orgOf([payload['https://api.openai.com/auth']?.chatgpt_account_id].filter(Boolean));
       } catch { }
     }
     const hsubs = /HSUBS:([^\n]*)/.exec(out);
@@ -1816,17 +1821,20 @@ class HostManager {
     for (const m of out.matchAll(/HSE:.*subs\/([\w-]+)\/\.claude\.json:emailAddress": *"([^"\s]+)/g)) {
       hostSubEmails[m[1]] = m[2];
     }
+    const hostSubOrgs = {};
+    for (const d of Object.keys(hostSubEmails)) { const org = orgOf([...out.matchAll(/HSO:.*subs\/([\w-]+)\/\.claude\.json:organizationUuid": *"([^"\s]+)/g)].filter((m) => m[1] === d).map((m) => m[2])); if (org) hostSubOrgs[d] = org; }
     return {
       platform: hostOs ? hostOs[1].toLowerCase() : null,
-      subscription: { loggedIn: !!(sub && parseInt(sub[1]) > 0), email: email ? email[1] : null },
+      subscription: { loggedIn: !!(sub && parseInt(sub[1]) > 0), email: email ? email[1] : null, orgId: orgOf([...((/^ORG:(.*)$/m.exec(out) || [])[1] || '').matchAll(/organizationUuid": *"([^"\s]+)/g)].map((m) => m[1])) },
       cliKey: key ? { present: true, tail: key[1].slice(-8) } : { present: false },
       keyHelper: helper,
-      codex: { email: codexEmail, plan: codexPlan },
+      codex: { email: codexEmail, plan: codexPlan, orgId: codexOrg },
       credsMtime: cmt ? parseInt(cmt[1]) : null,      // seconds — claude .credentials.json
       codexAuthMtime: xmt ? parseInt(xmt[1]) : /^XNONE\s*$/m.test(out) ? null : undefined,  // seconds — codex auth.json · null = no such file there · absent = not known
       hostSubs, // acct ids with a live host-side creds dir (~/.vibespace/subs/<id>)
       hostSubLoginStatus, // {acctId:{state,attempt}} from sanitized on-host helper markers
       hostSubEmails, // { acctId: identity email of its host-side dir } — merge anchor
+      hostSubOrgs,   // (.469) { acctId: the organization's id that dir names } — compared on the hub, never sent to a page
     };
   }
 

@@ -1,6 +1,7 @@
 'use strict';
 // B-5278 unit 2, the last piece: probe-creds' own bounds (answer-caps BOUNDED_CAPS 'probe-creds' rests on them)
 const SUBS_MAX = 500, EMAIL_MAX = 320;
+const orgIdOf = (v) => (typeof v === 'string' && /^[\w-]{1,64}$/.test(v) ? v : null);   // (.469) an organization's id, for one comparison on the hub (src/accounts.js rowsAreOne, _isLoginThere): the address beside it may stand in two
 /**
  * Machine fact probes — ONE node implementation for every machine
  * (R1 of docs/design-three-tier.md, the `probe.*` op family).
@@ -319,13 +320,14 @@ async function credsFacts() {
   const cfg = readJson(path.join(home, '.claude.json'));
   const cxAuth = readJson(path.join(home, '.codex', 'auth.json'));
 
-  let codexEmail = null, codexPlan = null;
+  let codexEmail = null, codexPlan = null, codexOrg = null;
   const idTok = cxAuth?.tokens?.id_token || cxAuth?.id_token;
   if (typeof idTok === 'string' && idTok.split('.').length >= 2) {
     try {
       const payload = JSON.parse(Buffer.from(idTok.split('.')[1], 'base64url').toString('utf-8'));
       codexEmail = payload.email || null;
       codexPlan = payload['https://api.openai.com/auth']?.chatgpt_plan_type || null;
+      codexOrg = orgIdOf(payload['https://api.openai.com/auth']?.chatgpt_account_id);
     } catch { }
   }
 
@@ -333,7 +335,7 @@ async function credsFacts() {
   // host-held login model; identity email per dir is the auto-merge anchor
   const hostSubs = [];
   const hostSubLoginStatus = {};
-  const hostSubEmails = {};
+  const hostSubEmails = {}, hostSubOrgs = {};
   const subsRoot = path.join(home, '.vibespace', 'subs');
   let dirs = [];
   try { dirs = fs.readdirSync(subsRoot); } catch { }
@@ -351,7 +353,7 @@ async function credsFacts() {
     }
     const idc = readJson(path.join(dp, '.claude.json'));
     const em = idc?.oauthAccount?.emailAddress || idc?.emailAddress;
-    if (typeof em === 'string' && em && em.length <= EMAIL_MAX) hostSubEmails[d] = em;
+    if (typeof em === 'string' && em && em.length <= EMAIL_MAX) { hostSubEmails[d] = em; const org = orgIdOf(idc?.oauthAccount?.organizationUuid); if (org) hostSubOrgs[d] = org; }
   }
 
   let subLoggedIn = !!(creds?.claudeAiOauth?.accessToken || creds?.accessToken);
@@ -361,13 +363,13 @@ async function credsFacts() {
   const key = typeof cfg?.primaryApiKey === 'string' && cfg.primaryApiKey.startsWith('sk-ant-') ? cfg.primaryApiKey : null;
   return {
     platform: process.platform === 'darwin' ? 'darwin' : process.platform,
-    subscription: { loggedIn: subLoggedIn, email: cfg?.oauthAccount?.emailAddress || null },
+    subscription: { loggedIn: subLoggedIn, email: cfg?.oauthAccount?.emailAddress || null, orgId: orgIdOf(cfg?.oauthAccount?.organizationUuid) },
     cliKey: key ? { present: true, tail: key.slice(-8) } : { present: false },
     keyHelper: helperFact() === true,   // the page's warning reads the helper the start's rule reads (B-bc9f)
-    codex: { email: codexEmail, plan: codexPlan },
+    codex: { email: codexEmail, plan: codexPlan, orgId: codexOrg },
     credsMtime: statMtime(path.join(home, '.claude', '.credentials.json')),
     codexAuthMtime: statMtime(path.join(home, '.codex', 'auth.json')),
-    hostSubs, hostSubLoginStatus, hostSubEmails, ...(hostSubsLeft ? { hostSubsLeft } : {}),
+    hostSubs, hostSubLoginStatus, hostSubEmails, hostSubOrgs, ...(hostSubsLeft ? { hostSubsLeft } : {}),
   };
 }
 
