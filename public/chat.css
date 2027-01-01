@@ -147,6 +147,7 @@
 .chat-status-perm-value { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .chat-status-perm-words + .chat-status-perm-value { font-size: 10px; font-weight: 400; color: var(--text-dim); }
 .chat-status-dropdown-item.danger, .chat-status-perm.danger { color: var(--red, #e55); }
+.chat-status-dropdown-item.chat-status-perm-rules { color: var(--text-dim); border-top: 1px solid var(--border); }   /* no mode: the way to what was allowed beforehand */
 .chat-status-perm {
   font-size: 10px; color: var(--text-dim); padding: 0 4px;
 }

@@ -3,6 +3,7 @@ import { t } from './i18n.js';
 import { i18nParams } from './stopped-why.js';
 import { UI_ICONS } from './icons.js';
 import { permissionRulesCaps, getBackendMeta } from './agent-meta.js';
+import { RULE_ADDED_BY } from '../harness-settings-words.js';
 import { renderRuleTree, ruleTreeSummary } from '../permission-rules.js'; // PURE, shared with the server (CJS pulled into the bundle, like search-card.js)
 
 /**
@@ -98,9 +99,18 @@ export async function loadInto(el, query) {
   return renderInto(el, rec);
 }
 
+/** One dim line, how a rule comes to stand there, for the programs where a press of the person's adds one; null for the others */
+export function ruleAddedNote(backend) {
+  const key = Object.prototype.hasOwnProperty.call(RULE_ADDED_BY, String(backend)) ? RULE_ADDED_BY[backend] : ''; if (!key) return null;
+  const note = document.createElement('div'); note.className = 'agents-note perm-rules-added'; note.textContent = t(key); return note;
+}
+/** Can the rules be read before a conversation runs (the New Session form)? By the caps row: a program that only answers for a running one has no such door */
+export const rulesBeforeStart = (backend) => { const caps = permissionRulesCaps(backend); return !!caps.source && caps.instance === true; };
+
 /**
- * The instance-scope modal (Manage Agents). `backend` decides the rung; the
- * caps row decides whether the caller offered it at all.
+ * The instance-scope modal (Manage Agents, and the New Session form: with a
+ * `cwd`, the rules of that folder too, where the program has such). `backend`
+ * decides the rung; the caps row decides whether the caller offered it at all.
  */
 export function openPermissionRulesDialog({ backend, accountId = '', accountName = '', cwd = '' } = {}) {
   const label = getBackendMeta(backend)?.label || backend;
@@ -113,9 +123,9 @@ export function openPermissionRulesDialog({ backend, accountId = '', accountName
   const note = document.createElement('div');
   note.className = 'agents-note';
   note.textContent = t('Read-only. VibeSpace never changes an agent’s permission rules — edit them where they live.');
-  const tree = document.createElement('div');
-  body.append(note, tree);
-  loadInto(tree, { backend, scope: 'instance', accountId, cwd });
+  const tree = document.createElement('div'), added = ruleAddedNote(backend);
+  body.append(note, ...(added ? [added] : []), tree);
+  loadInto(tree, { backend, scope: cwd && permissionRulesCaps(backend).session ? 'session' : 'instance', accountId, cwd });
   return body;
 }
 

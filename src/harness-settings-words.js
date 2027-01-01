@@ -58,6 +58,8 @@ const OWN_MODE_WORDS = {
   now: t("{program}’s own setting (now: {mode})"), none: t("{program}’s own setting (none is picked there)"), unread: t("{program}’s own setting (which one it is now cannot be read)"),
   noneWhy: t("With none picked there, {program} starts in “{auto}” where that is available, and asks every time where it is not."), auto: AUTO[0],
 };
+// HOW A RULE COMES TO STAND AMONG THE RULES (the panel «Permission rules»), for a program where a press on its card adds one to its files. Codex's «always» holds for its conversation and is written nowhere, and what OpenCode's comes to is not known here: nothing is said of them
+const RULE_ADDED_BY = { claude: t("To add one, press “Always Allow” on a permission card: it says there what is added.") };
 /** the badge's short word per mode of one program (agent-meta's row) */
 const modeFacesOf = (id) => Object.fromEntries(Object.entries(PERMISSION_MODE_WORDS[id]).filter(([, w]) => w[1]).map(([mode, w]) => [mode, w[1]]));
 /** the options of a program's own setting, by the same sentences */
@@ -353,4 +355,4 @@ function wordsCensus(tables, words = HARNESS_SETTINGS_WORDS) {
   return out;
 }
 
-module.exports = { HARNESS_SETTINGS_WORDS, PERMISSION_MODE_WORDS, OWN_MODE, OWN_MODE_WORDS, modeFacesOf, withWords, wordsCensus };
+module.exports = { HARNESS_SETTINGS_WORDS, PERMISSION_MODE_WORDS, OWN_MODE, OWN_MODE_WORDS, RULE_ADDED_BY, modeFacesOf, withWords, wordsCensus };

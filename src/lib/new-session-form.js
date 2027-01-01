@@ -49,6 +49,7 @@ import { openVaultWindow } from './vault-window.js';
 import { withCreateAccess } from '../new-session-spec.js';
 import { codexPermissionOf, codexFenceSays } from '../codex-permission-table.js'; // PURE: what each Codex mode is, as the adapter and the chat wrapper read it
 import { formArgsSay } from './mode-args-said.js'; // row B-4492: the additional arguments name a permission mode too
+import { openPermissionRulesDialog, rulesBeforeStart } from './permission-rules-view.js'; // what was allowed beforehand, for who picks a mode
 import { ownModeAsk } from './own-mode-row.js'; // the first row of the permission modes: which one the program's own setting is now
 
 import { defaultOnHost, machineLoginWords, machineLoginKey } from '../resume-account.js'; // PURE (B-a69b): what «Default» means on another machine, the start's own rule
@@ -357,6 +358,7 @@ export function installNewSessionForm(App) {
     this._nsPaintTeam?.();
     this._nsPaintTools();
     this._nsPaintOwnMode();
+    this._nsPaintRules();
     this._nsPaintModeArgs();
     this._nsPaintFence();
     this._nsPlaceFold();
@@ -395,6 +397,14 @@ export function installNewSessionForm(App) {
     const ns = this._ns, sel = $('input-permission'); if (!ns || !sel) return;
     (ns.ownMode || (ns.ownMode = ownModeAsk())).show({ backend: $('input-backend')?.value || 'claude', cwd: ns.cwd?.status === 'ok' ? ns.cwd.path : '', host: $('input-host')?.value || '', account: $('input-account')?.value || '', args: $('input-extra-args')?.value || '', terminal: $('input-mode')?.value === 'terminal' },
       ({ text, title }) => { const row = [...sel.options].find((o) => !o.value); if (row) { row.textContent = text; row.title = title; } sel.title = sel.selectedOptions[0]?.title || ''; });
+  };
+
+  /** …and under the list a way to WHAT WAS ALLOWED BEFOREHAND, which two of its sentences speak of: for a program whose rules can be read before it runs, on this machine. A door like the right column's: what was entered is kept */
+  App.prototype._nsPaintRules = function () {
+    const row = $('row-permission'); if (!row) return;
+    const be = $('input-backend')?.value || 'claude', on = !terminalOnly(be) && rulesBeforeStart(be) && !$('input-host')?.value; let door = row.querySelector('.ns-rules'); if (!door && !on) return;
+    if (!door) { door = document.createElement('button'); door.type = 'button'; door.className = 'ns-link ns-rules'; door.textContent = t('See what was allowed beforehand…'); door.addEventListener('click', (e) => { e.preventDefault(); this._nsDoor('rules'); }); row.appendChild(door); }
+    door.classList.toggle('hidden', !on);
   };
 
   /** …and WHERE THE ADDITIONAL ARGUMENTS NAME A MODE TOO (row B-4492): said, the pick stays as it is. Whether they give way to it is the hub's rule, and that asks whether Codex's sandbox works on the machine it starts on: a paired one's is taken to (hand-mode.js fenceAt) */
@@ -705,6 +715,7 @@ export function installNewSessionForm(App) {
     else if (door === 'chan') this.openChannel?.(ds.acc || undefined);
     else if (door === 'integrations') this.openIntegration?.();
     else if (door === 'group' && ds.tid) this.openTaskDetail?.(ds.tid);
+    else if (door === 'rules') openPermissionRulesDialog({ backend: $('input-backend')?.value || 'claude', cwd: this._ns?.cwd?.status === 'ok' ? this._ns.cwd.path : '' });
   };
   /** The 任务组 picker (./group-picker.js groupMenu): for a conversation every group that is at work, for a new team the ones a team may belong to, and the ones picked already */
   App.prototype._nsGroupMenu = function (anchor, byKey = false) {

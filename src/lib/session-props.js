@@ -7,7 +7,7 @@ import { capsOf as hubCapsOf } from '../backend-caps.js';   // the hub's own row
 import { getBackendMeta, uiRow, terminalOnly, getAgentKindMeta, getAgentRoleLabel, responseStyleCaps, responseStyleOrigin, spawnValueOrigin, effortDisplay, composerSendModes, notificationDeliveryFor, worktreeCapsFor, worktreePick, permissionRulesCaps, billingRow, hasEffortMenu, backendFeatureCaps, accountBound, memberBound } from './agent-meta.js';
 import { heldWho } from '../resume-account.js';
 import { oatDeadFor, oatExpiredBy } from '../login-expiry.js'; // B-8703 follow: ONE verdict + ONE last day (the server's)
-import { loadInto, renderInto } from './permission-rules-view.js';
+import { loadInto, renderInto, ruleAddedNote } from './permission-rules-view.js';
 import { t, tc, deviceLocale } from './i18n.js';
 import { stampAt as when, stampAt as whenAt } from './page-time.js';
 import { valueWord } from './value-words.js'; // lane ui-language: an unknown board state is shown through the door too
@@ -166,7 +166,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
   if (!s0) return null;
 
   const existing = [...app.wm.windows.values()].find(w => w._sessionPropsKey === refKey);
-  if (existing) { app.wm.revealWindow(existing.id, { replay: !!syncId }); if (section === 'may-use') existing.content?.querySelector?.('.session-props-may-use')?.scrollIntoView?.({ block: 'start' }); return existing; }
+  if (existing) { app.wm.revealWindow(existing.id, { replay: !!syncId }); if (section === 'may-use') existing.content?.querySelector?.('.session-props-may-use')?.scrollIntoView?.({ block: 'start' }); if (section === 'rules') existing._showRules?.(); return existing; }
 
   const openSpec = { action: 'openSessionProps', sessionKey: refKey, cwd: s0.cwd || '', name: s0.name || '' };
   const winInfo = app.wm.createWindow({
@@ -200,6 +200,9 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     if (winInfo._mayUse && winInfo._mayUse.painted()) winInfo._mayUseFocus = false;
   });
   const onMayUsePainted = () => { if (winInfo._mayUseFocus) scrollToMayUse(); };   // the section drew an answer: land the asked scroll on it
+  // …and «Permission rules», for the line under a chat's permission menu (主开发 r19992): the press there is the person's ask, so the rules are read at once where none stand yet. Here at the window's scope too, for the same reason
+  const scrollToRules = () => requestAnimationFrame(() => { try { body.querySelector('.session-props-rules')?.scrollIntoView?.({ block: 'start' }); } catch { } });
+  const showRules = winInfo._showRules = () => { const btn = winInfo._permRulesLoaded ? null : body.querySelector('.session-props-rules > .task-detail-btn'); winInfo._rulesFocus = !!btn; scrollToRules(); btn?.click(); };
 
   /** The "Now" value — the CURRENT status record's state, reason (a cleared one in this device's words) and detail. */
   const nowHtml = (s) => saysNowHtml(s && s.says) + statusNowHtml(sidebar.getSessionStatus?.(s));   // lane mask-value-shape r4: the row's markup is module-level (a render leg draws the real one) · row B-1c52: behind a terminal's own word
@@ -1018,13 +1021,14 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     {
       const prCaps = permissionRulesCaps(s.backend || 'claude');
       if (prCaps.source) {
-        const prSec = section(t('Permission rules'));
+        const prSec = section(t('Permission rules')); prSec.classList.add('session-props-rules');
         const hint = document.createElement('div');
         hint.className = 'agents-note';
         hint.textContent = prCaps.session
           ? t('Read-only: which rule comes from which file or layer.')
           : t('Read-only, and machine-wide: this agent reports one resolved set of rules, not a per-session one.');
         prSec.appendChild(hint);
+        { const added = ruleAddedNote(s.backend || 'claude'); if (added) prSec.appendChild(added); }
         const query = {
           backend: s.backend || 'claude',
           scope: prCaps.session ? 'session' : 'instance',
@@ -1067,6 +1071,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
               // second fetch, so the click is still the only thing that ever
               // asks the agent).
               if (!tree.isConnected) render();
+              if (winInfo._rulesFocus) { winInfo._rulesFocus = false; scrollToRules(); }   // (the section was too short for it before they stood there)
             })
             .finally(() => { btn.disabled = false; btn.textContent = t('Reload rules'); });
         };
@@ -1323,6 +1328,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
   if (winInfo.element && !winInfo.element.hasAttribute('tabindex')) winInfo.element.tabIndex = -1; // focusable, so a click in it gives it the key
   const prevClose = winInfo.onClose;
   winInfo.onClose = () => { closed = true; clearTimeout(renderTimer); if (hist.ctl) { try { hist.ctl.abort(); } catch { } } app.ws.offGlobal(onMsg); try { winInfo._mayUse?.destroy(); } catch { } prevClose?.(); };   // r10732 R1
+  if (section === 'rules') showRules();
   return winInfo;
 }
 

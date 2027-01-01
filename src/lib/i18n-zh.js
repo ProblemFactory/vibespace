@@ -7532,6 +7532,8 @@ export default {
   "Ask every time": "每次都问",
   "Ask before a command, not before an edit": "跑命令前问，改文件不问",
   "Never ask, stop what is risky": "不问，危险的会拦下",
+  "See what was allowed beforehand…": "看看提前允许了哪些…",
+  "To add one, press “Always Allow” on a permission card: it says there what is added.": "想加一条：在权限卡片上点「始终允许」，卡片上写着加的是哪一条。",
   "Only what was allowed beforehand, never ask": "只做提前允许过的，别的都拒绝，不问",
   "also runs: {cmds}": "还会运行：{cmds}",
   "Always allow: {rules}": "始终允许：{rules}",

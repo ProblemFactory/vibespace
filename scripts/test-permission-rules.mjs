@@ -1234,6 +1234,30 @@ if (!CHROME) {
       !rerender.error && rerender.layersAfterCwdChange === 0 && gateOf(/Show rules/.test(rerender.labelAfterCwdChange || ''))
       && rerender.readsAfterCwdChange === 1, JSON.stringify(rerender));
 
+    // 主开发 r19992 — THE WAY FROM A CHAT'S PERMISSION MENU («See what was allowed beforehand…»): the press there is the ask, so the rules stand there without another press, in sight, and a second press reads nothing anew
+    const fromMenu = await evaljs(`(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const out = { made: [], reads: 0 }, realFetch = window.fetch;
+      window.fetch = function (u) { try { if (String(u).includes('/api/permission-rules')) out.reads++; } catch (e) { } return realFetch.apply(this, arguments); };
+      try {
+        const s = { sessionId: 'pr-from-menu', webuiId: 'pr-from-menu', backend: 'claude', mode: 'chat', cwd: '/tmp', name: 'perm-rules from the menu', status: 'live' };
+        const w = window.app.openSessionProps(s, { section: 'rules' });
+        if (!w) return { error: 'openSessionProps returned nothing' };
+        out.made.push(w.id);
+        for (let i = 0; i < 80; i++) { if (w.content.querySelector('.perm-rules .perm-layer')) break; await sleep(150); }
+        await sleep(300);
+        out.layers = w.content.querySelectorAll('.perm-rules .perm-layer').length;
+        out.added = (w.content.querySelector('.session-props-rules .perm-rules-added') || {}).textContent || '';
+        const box = w.content.querySelector('.task-detail-body').getBoundingClientRect(), sec = w.content.querySelector('.session-props-rules').getBoundingClientRect();
+        out.inSight = sec.top < box.bottom - 40 && sec.top >= box.top - 2;
+        const again = window.app.openSessionProps(s, { section: 'rules' }); await sleep(600);
+        out.sameWindow = !!again && again.id === w.id; out.readsAgain = out.reads;
+      } finally { window.fetch = realFetch; for (const id of out.made) { try { window.app.wm.closeWindow(id); } catch (e) { } } }
+      return out;
+    })()`);
+    check('375×667 from a chat\'s permission menu: Properties opens at its rules, they are read by that one press and stand in sight, and a second press raises the same window and reads nothing anew',
+      !fromMenu.error && fromMenu.layers >= 1 && fromMenu.inSight === true && fromMenu.sameWindow === true && fromMenu.readsAgain === 1 && gateOf(/^To add one, press/.test(fromMenu.added)), JSON.stringify(fromMenu));
+
     // r11183 — THE PIN'S RED: the same real redraw (a shown field moved) WITHOUT the held record loses the tree — the survival above is
     // the held record's (winInfo._permRulesLoaded), never the luck of a draw that did not happen
     const rerenderRed = await evaljs(`(async () => {

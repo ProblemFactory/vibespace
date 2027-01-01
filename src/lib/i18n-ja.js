@@ -7531,6 +7531,8 @@ export default {
   "Ask every time": "毎回聞く",
   "Ask before a command, not before an edit": "コマンドの前だけ聞く、編集は聞かない",
   "Never ask, stop what is risky": "聞かない、危険なことは止める",
+  "See what was allowed beforehand…": "事前に許可したものを見る…",
+  "To add one, press “Always Allow” on a permission card: it says there what is added.": "追加するには、許可カードの「常に許可」を押します。何が追加されるかはカードに書いてあります。",
   "Only what was allowed beforehand, never ask": "事前に許可したことだけ、ほかは断る、聞かない",
   "also runs: {cmds}": "ほかに実行: {cmds}",
   "Always allow: {rules}": "常に許可: {rules}",

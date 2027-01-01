@@ -9,7 +9,7 @@ import { UI_ICONS } from './icons.js';
 import { panelPlace } from './menu-place.js'; // PURE (lane ui-controls-and-bugs): a panel keeps its natural width and slides — the width sweep's rule 4
 import { systemSelect } from './design-home.js'; // lane design-systems-home: the design chip's "Design system" select
 import { pagesChipGroups, pageOfDesign } from './pages-chip-model.js'; // PURE (lane pages-chip-groups): the Pages chip's two groups
-import { BACKEND_META, getBackendMeta, backendFeatureCaps, autoResumeCapsFor, effortDisplay, effortLabel, effortOptions, effortSeedLevels, hasEffortMenu, effortVerdictFor, noteModelCatalog, modelLabelFor, responseStyleLabel, responseStyleCaps, styleAppliesLive, initHealthLabel, uiRow, declaresModelFacts, billingRow, statusBarRow } from './agent-meta.js';
+import { BACKEND_META, getBackendMeta, backendFeatureCaps, permissionRulesCaps, autoResumeCapsFor, effortDisplay, effortLabel, effortOptions, effortSeedLevels, hasEffortMenu, effortVerdictFor, noteModelCatalog, modelLabelFor, responseStyleLabel, responseStyleCaps, styleAppliesLive, initHealthLabel, uiRow, declaresModelFacts, billingRow, statusBarRow } from './agent-meta.js';
 import { windowOf, unreportedRows } from '../status-bar-facts.js'; // PURE (lane agy-status-bar-facts): the facts row's window table + what it lacks
 import { t, tc } from './i18n.js';
 import { chipArgsSay } from './mode-args-said.js'; // row B-4492: the default extra args name a permission mode too
@@ -2734,6 +2734,16 @@ export class ChatStatusBar {
         this.render();
       };
       dropdown.appendChild(item);
+    }
+    // WHAT WAS ALLOWED BEFOREHAND can be looked at from here (主开发 r19992): three who had never seen the page searched this menu for it. It stands in the conversation's Properties, and the press reads it there. No such line for a program that keeps no
+    // rules to read, nor for a conversation of another machine: they lie there
+    const mine = permissionRulesCaps(this._backend).source ? (this._app?.sidebar?._allSessions || []).find((x) => x && x.webuiId === this._sessionId) : null;
+    if (mine && !mine.host) {
+      const look = document.createElement('div');
+      look.className = 'chat-status-dropdown-item chat-status-perm-rules';
+      look.textContent = t('See what was allowed beforehand…');
+      look.onclick = (ev) => { ev.stopPropagation(); dropdown.remove(); this._app.openSessionProps(mine, { section: 'rules' }); };
+      dropdown.appendChild(look);
     }
     // B-b79a: from when on a pick holds, where the RUNNING wrapper says it (`modeFrom`, set by the chat view: an older one lives on over an update and does not keep it): the turn that runs goes on under its own
     const words = modeFromWords(this.modeFrom, t);
