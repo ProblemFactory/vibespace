@@ -88,6 +88,7 @@ const V = (v) => J(v).replace(/"msgIndex":\d+,/g, '');
 /** every field of both, one in another too, by its path */
 const differs = (was, now, may, at = '') => [...new Set([...Object.keys(was || {}), ...Object.keys(now || {})])].flatMap((k) => { const p = at + k, a = (was || {})[k] ?? null, b = (now || {})[k] ?? null; return Object.hasOwn(may, p) || V(a) === V(b) ? [] : isMap(a) && isMap(b) ? differs(a, b, may, p + '.') : [`${p}: ${J(a).slice(0, 200)} → ${J(b).slice(0, 200)}`]; });
 
+/** One scene: a hub, its end by `signal`, and the next one. THE TWO SCENES RUN BESIDE EACH OTHER UNDER ONE ROOT, so each ends its own hubs alone: an end of everything under the root takes the other scene's hub too, and its next page is refused. What is left ends with the suite (mintRoot) */
 const scene = async (tree, signal) => {
   const HOME = homeOf('home-' + path.basename(tree)), CWD = path.join(HOME, 'proj'), [port] = await freePorts(1), h = await hubOn(tree, port, HOME), p = await page(port), ids = {};
   for (const what of CHATS) { const backend = what.split(' ')[0]; p.say({ type: 'create', reqId: 'q-' + what, backend, mode: 'chat', cwd: CWD, name: 'a chat of ' + what, cols: 80, rows: 24 }); const f = await p.got((x) => x.reqId === 'q-' + what && /^(created|error)$/.test(x.type)); if (f && f.sessionId && f.type === 'created') ids[what] = f.sessionId; else ok(false, `${PROGRAMS[backend]}: a chat opens over the stand-in`, f || h.log().slice(-1500)); }
@@ -95,7 +96,7 @@ const scene = async (tree, signal) => {
   await until(() => Object.values(ids).every((id) => /^(running|waiting)$/.test((rowsOf(p).find((r) => r.id === id) || {}).turn) && p.frames.some((f) => f.sessionId === id && /make/.test(J(f)))), 25000); await sleep(2500);
   const before = await seen(port, Object.values(ids)); p.ws.close(); await sleep(300); h.stop({ signal, hubOnly: true, ...(signal === 'SIGKILL' ? { graceMs: 0 } : {}) }); await sleep(500);
   const h2 = await hubOn(tree, port, HOME), q = await page(port); await until(() => Object.values(ids).every((id) => rowsOf(q).some((r) => r.id === id)), 30000); await sleep(4000); q.ws.close(); const after = await seen(port, Object.values(ids));
-  for (const id of Object.values(ids)) { const w = await page(port); w.say({ type: 'kill', sessionId: id }); await sleep(200); w.ws.close(); } h2.stop({}); return { ids, before, after, log: h2.log().slice(-2500) };
+  for (const id of Object.values(ids)) { const w = await page(port); w.say({ type: 'kill', sessionId: id }); await sleep(200); w.ws.close(); } h2.stop({ hubOnly: true }); return { ids, before, after, log: h2.log().slice(-2500) };
 };
 
 const SIGNALS = ['SIGKILL', 'SIGTERM'], trees = SIGNALS.map((s) => treeOf(s.toLowerCase())), scenes = await Promise.all(SIGNALS.map((s, i) => scene(trees[i], s)));
