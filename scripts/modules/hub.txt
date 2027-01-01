@@ -1,0 +1,87 @@
+# hub: start, wiring, sockets, health, updates, migrations: the one place that knows every module (the device agent is wired in its own entry, src/agentd/agentd.js)
+# how to read a line: scripts/modules.mjs
+boot-*
+disk-*
+feedback-*
+fleet-*
+frontend-*
+frontends-*
+fs-canary-*
+held-lists-*
+home-*
+hub-*
+incident-*
+left-behind-*
+load-line-*
+loop-*
+mark-carriers-*
+marked-walk-*
+memory-*
+migration-*
+otel-*
+pod-*
+sync-fs-witness-*
+telemetry-*
+tls-*
+ws-*
+server.js
+src/agentd/agentd.js
+src/app-csp.js
+src/changelog-style.js
+src/cpu-capture.js
+src/day-one.js
+src/fixture-ledger-purge.js
+src/installs.js
+src/interface/admission.js
+src/interface/front.js
+src/interface/index.js
+src/interface/main.js
+src/interface/owners.js
+src/interface/relay.js
+src/launch-ground.js
+src/login-shell.js
+src/opslog.js
+src/outbox-census.js
+src/preset-layers.js
+src/routes/persistence.js
+src/runaway-guard.js
+src/server/agent-tool-generators.js
+src/server/backend-status-route.js
+src/server/cluster-presets.js
+src/server/csp-reports.js
+src/server/data-folder-notice.js
+src/server/exit-settle.js
+src/server/frame-host.js
+src/server/hold-wrappers.js
+src/server/instance-url.js
+src/server/interface-party.js
+src/server/layout-sync-door.js
+src/server/live-socket.js
+src/server/migrations.js
+src/server/mounts-plugins-wiring.js
+src/server/ops-routes.js
+src/server/program-version.js
+src/server/runtime-boot.js
+src/server/server-exit.js
+src/server/side-facts.js
+src/server/static-public.js
+src/server/throwaway-root.js
+src/server/unexpected-exit.js
+src/server/vfs-cache-child.js
+src/server/webui-pids.js
+src/storage-facts.js
+src/temp-sweepers.js
+src/ui-needs.js
+server.js > child_process
+server.js > node-pty
+src/incident.js > child_process
+src/left-behind.js > child_process
+src/mark-carriers.js > child_process
+src/opslog.js > child_process
+src/server/agent-tool-generators.js > child_process
+src/server/boot-trace.js > child_process
+src/server/mounts-plugins-wiring.js > child_process
+src/server/ops-routes.js > child_process
+src/server/runtime-boot.js > child_process
+src/server/tls.js > child_process
+src/ws-handler.js > child_process

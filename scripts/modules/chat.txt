@@ -1,0 +1,37 @@
+# chat: the chat and terminal views of the page
+# how to read a line: scripts/modules.mjs
+chat-*
+fold-*
+image-attach-*
+mermaid-*
+strip-*
+terminal-*
+src/attach-read.js
+src/lib/command-mode.js
+src/lib/entry-label-words.js
+src/lib/external-editor.js
+src/lib/given-pictures.js
+src/lib/highlight.js
+src/lib/history-causes.js
+src/lib/history-reask.js
+src/lib/interactive-asks.js
+src/lib/interactive-box.js
+src/lib/interactive-screen.js
+src/lib/interactive-window.js
+src/lib/last-words-view.js
+src/lib/live-bar-layout.js
+src/lib/md-images.js
+src/lib/msg-bar-model.js
+src/lib/person-input.js
+src/lib/raw-screen.js
+src/lib/reader-words.js
+src/lib/reply-pictures.js
+src/lib/resumed-line.js
+src/lib/row-fold-model.js
+src/lib/stash-strip.js
+src/lib/subagent-card.js
+src/lib/too-long.js
+src/lib/trailing-bar.js
+src/lib/undelivered-acts.js
+src/lib/workflow-detail.js
+src/queue-chips.js

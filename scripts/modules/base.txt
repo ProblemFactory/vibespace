@@ -1,0 +1,125 @@
+# base: the ground: no duty of its own. Stores, file reads, child processes, words, small helpers that many ask
+# how to read a line: scripts/modules.mjs
+child-starter-*
+fd-*
+i18n-*
+kept-*
+landing-*
+path-*
+press-*
+read-*
+safe-*
+setting-holds-*
+settings-merge-*
+store-*
+sync-*
+src/agent-env.js
+src/agentd/durable-file.js
+src/archive-roll.js
+src/argv-words.js
+src/bulk-read.js
+src/cache-bounds.js
+src/card-address.js
+src/cli-call.js
+src/cli-identity.js
+src/client-swap-step.js
+src/conversation-facts.js
+src/copied-from.js
+src/delete-places.js
+src/encoded-command.js
+src/fixture-guard.js
+src/harness-settings-words.js
+src/heap-bound.js
+src/hidden-chars.js
+src/install-slot.js
+src/internal-link.js
+src/keeper-limits.js
+src/key-names.js
+src/lib/blur-commit.js
+src/lib/bounded-read.js
+src/lib/chat-enter-keys.js
+src/lib/icons.js
+src/lib/menu-place.js
+src/lib/nav-log.js
+src/lib/outside-press.js
+src/lib/page-time.js
+src/lib/page-wake.js
+src/lib/plain-words.js
+src/lib/redraw-place.js
+src/lib/refresh-live.js
+src/lib/shared-gets.js
+src/lib/sheet-order.js
+src/lib/utils.js
+src/lib/value-words.js
+src/lib/window-types.js
+src/line-bound.js
+src/list-stamp.js
+src/migration-reads.js
+src/model-core.js
+src/module-guard.js
+src/mount-door.js
+src/ndjson-lines.js
+src/nice-program.js
+src/node-runtime.js
+src/op-seq.js
+src/own-names.js
+src/owner-mark.js
+src/peer-text.js
+src/proc-identity.js
+src/quota-model.js
+src/remote-prelude.js
+src/retired-settings.js
+src/ring-read.js
+src/runtime-floor.js
+src/said-journal.js
+src/sent-provenance.js
+src/server-root.js
+src/server/cwd-wait.js
+src/server/file-reply.js
+src/server/file-writes.js
+src/server/hub-tmp.js
+src/server/lazy.js
+src/server/repo-root.js
+src/server/stored-by.js
+src/server/turn-facts.js
+src/set-by.js
+src/settings-file-words.js
+src/settings-held-strict.js
+src/shell-words.js
+src/slow-reader.js
+src/sock-path.js
+src/socket-dir.js
+src/storage-path.js
+src/task-membership.js
+src/text-window.js
+src/timed-sync.js
+src/torn-aside.js
+src/utf8-stream.js
+src/view-list.js
+src/watch-door.js
+src/when-words.js
+src/worker-memory.js
+src/zone-days.js
+src/zst-plain.js
+src/archive-roll.js > src/device-audit.js
+src/cli-identity.js > child_process
+src/copied-from.js > src/secret-shapes.js
+src/node-runtime.js > child_process
+src/peer-text.js > src/channel-record.js
+src/proc-identity.js > child_process
+src/read-once.js > src/history-seam.js
+src/routes/setting-holds.js > src/ask-shown.js
+src/routes/setting-holds.js > src/write-origin.js
+src/safe-fs-worker.js > src/dir-ops.js
+src/server/child-starter-proc.js > child_process
+src/server/child-starter.js > child_process
+src/server/cwd-wait.js > child_process
+src/server/setting-holds.js > src/ask-setting.js
+src/settings-merge.js > src/claude-route-names.js
+src/settings-merge.js > src/helper-fact.js
+src/slow-reader.js > src/ws-keepalive.js
+src/socket-dir.js > src/browser-profiles.js
+src/storage-path.js > src/mount-path-class.js
+src/store-writer.js > src/server/loop-counts.js
+src/task-membership.js > src/start-ticks.js
+src/zst-plain.js > src/discovery-facts.js

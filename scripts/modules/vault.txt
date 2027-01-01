@@ -1,0 +1,109 @@
+# vault: secrets, grants, hub sign-in, the book of decisions
+# how to read a line: scripts/modules.mjs
+app-secrets-*
+grant-*
+grants-*
+key-file-*
+owner-facts-*
+principal-picker-*
+secret-*
+sign-in-notice-*
+signin-witness-*
+trail-*
+vault-*
+who-*
+why-*
+src/address-verdict.js
+src/agent-output-belt.js
+src/ask-grant.js
+src/auth.js
+src/automation-keys.js
+src/clerk-auth.js
+src/credential-words.js
+src/door.js
+src/interface/signin.js
+src/lib/aes-fallback.js
+src/lib/refusal-doors.js
+src/lib/use-login-words.js
+src/login-page.js
+src/login-words.js
+src/pairing-token.js
+src/plugin-cred-state.js
+src/safety-stop.js
+src/server/job-secrets-door.js
+src/server/sealed-json.js
+src/signin-table.js
+src/stranger-page.js
+src/totp.js
+src/write-origin.js
+src/app-secrets.js > child_process
+src/app-secrets.js > src/desktop-apps.js
+src/app-secrets.js > src/desktop-display.js
+src/auth.js > src/app-csp.js
+src/auth.js > src/login-sockets.js
+src/automation-keys.js > src/model-providers.js
+src/interface/signin.js > src/app-csp.js
+src/routes/sign-in-notice.js > src/caller-facts.js
+src/routes/sign-in-notice.js > src/routes/account-tails.js
+src/routes/sign-in-notice.js > src/server/window-standing.js
+src/routes/sign-in-notice.js > src/window-standing.js
+src/routes/vault.js > src/browser-verbs.js
+src/routes/vault.js > src/claude-lock-capture.js
+src/routes/vault.js > src/device-audit.js
+src/routes/vault.js > src/foryou-actions.js
+src/routes/vault.js > src/job-model.js
+src/routes/vault.js > src/server/host-tokens.js
+src/routes/vault.js > src/server/team-facts.js
+src/routes/vault.js > src/session-schema.js
+src/routes/vault.js > src/team-answer.js
+src/routes/vault.js > src/window-standing.js
+src/routes/why.js > src/window-standing.js
+src/server/grants-migration.js > src/browser-profiles.js
+src/server/grants-migration.js > src/channel-acl.js
+src/server/grants-migration.js > src/channel-filter.js
+src/server/grants-migration.js > src/channel-store.js
+src/server/grants-migration.js > src/server/channels-grants.js
+src/server/grants-store.js > src/server/trail.js
+src/server/owner-facts.js > src/tray-words.js
+src/server/sign-in-notice.js > src/harness-config.js
+src/server/trail.js > src/device-audit.js
+src/server/trail.js > src/server/grants-store.js
+src/server/vault-contents.js > src/browser-login.js
+src/server/vault-engine.js > src/device-audit.js
+src/server/vault-engine.js > src/migration-runner.js
+src/server/vault-files.js > src/ssh-key.js
+src/server/vault-paste-door.js > src/team-answer.js
+src/server/vault-run-door.js > child_process
+src/server/vault-run-door.js > src/browser-verbs.js
+src/server/vault-run-door.js > src/decision-model.js
+src/server/vault-run-door.js > src/mark-carriers.js
+src/server/vault-run-door.js > src/team-answer.js
+src/server/who-acts.js > src/desktop-viewers.js
+src/server/who-asks.js > src/lead-answer.js
+src/server/who-asks.js > src/private-room.js
+src/server/who-asks.js > src/server/team-approvals.js
+src/server/who-set.js > src/desktop-viewers.js
+src/server/why.js > src/resume-continuity.js
+src/server/why.js > src/server/team-manage.js
+src/server/why.js > src/team-labels.js
+src/server/why.js > src/team-record.js
+src/server/why.js > src/team-rights.js
+src/server/why.js > src/team-tree.js
+src/server/why.js > src/team-values.js
+src/signin-witness-worker.js > src/local-index.js
+src/signin-witness.js > src/local-index.js
+src/trail-answers.js > src/agent-tool-rules.js
+src/trail-groups.js > src/team-record.js
+src/trail-team.js > src/team-labels.js
+src/trail-team.js > src/team-record.js
+src/trail-team.js > src/team-rights.js
+src/trail-team.js > src/team-tree.js
+src/vault-file.js > src/ssh-key-format.js
+src/vault-inventory.js > src/foryou-actions.js
+src/vault-inventory.js > src/team-answer.js
+src/vault-paste.js > src/browser-login.js
+src/vault-paste.js > src/integration-registry.js
+src/vault-run.js > src/vault-scrubber.js
+src/vault-scrubber.js > src/vault-run.js
+src/why-words.js > src/team-rights.js
+src/why-words.js > src/team-values.js

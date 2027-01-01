@@ -1,0 +1,92 @@
+# messages: from one party to another: For you, asks, delivery, waking, the agents' own routes
+# how to read a line: scripts/modules.mjs
+agent-*
+ask-*
+delivery-wake-*
+foryou-*
+handed-*
+heard-marks-*
+helper-*
+hook-*
+hooks-late-*
+inbox-*
+main-*
+msg-*
+notice-*
+outbox-*
+peer-*
+queue-putback-*
+queued-*
+sent-*
+stash-*
+user-todos-*
+wait-*
+waiting-*
+wake-*
+src/agent-routes/status.js
+src/attention-model.js
+src/caller-facts.js
+src/card-search-text.js
+src/claude-letters.js
+src/harnesses/asks-heard.js
+src/letters.js
+src/lib/held-lists-words.js
+src/lib/landing-merge.js
+src/lib/need-line.js
+src/lib/pages-chip-model.js
+src/notification-senders.js
+src/refresh-note.js
+src/seen-marks.js
+src/server/asks-said.js
+src/server/conversation-deliver.js
+src/server/gone-entries.js
+src/server/hints-seen.js
+src/server/list-answer.js
+src/server/prompt-begins.js
+src/server/undelivered-door.js
+src/to-user.js
+src/tray-words.js
+src/unasked.js
+src/user-channel.js
+src/waits-as-typed.js
+src/agent-routes.js > src/backlog-select.js
+src/agent-routes.js > src/browser-profiles.js
+src/agent-routes.js > src/browser-recipes.js
+src/agent-routes.js > src/channel-filter.js
+src/agent-routes.js > src/channel-groups.js
+src/agent-routes.js > src/channel-policy.js
+src/agent-routes.js > src/channel-touch.js
+src/agent-routes.js > src/job-model.js
+src/agent-routes.js > src/job-shown.js
+src/agent-routes.js > src/server/browser-keeper.js
+src/agent-routes.js > src/server/channel-download-place.js
+src/agent-routes.js > src/server/groups-hold.js
+src/agent-routes.js > src/server/job-where.js
+src/agent-routes.js > src/server/mounts-plugins-wiring.js
+src/agent-routes.js > src/server/team-questions.js
+src/agent-routes.js > src/task-groups.js
+src/agent-routes.js > src/team-material.js
+src/agent-routes.js > src/team-told.js
+src/agent-routes.js > src/urgent-model.js
+src/agent-routes/status.js > src/server/browser-keeper.js
+src/agent-routes/status.js > src/server/team-questions.js
+src/agent-routes/status.js > src/team-question.js
+src/outbox-chip.js > src/outbox-census.js
+src/server/conversation-deliver.js > src/channel-groups.js
+src/server/conversation-deliver.js > src/server/groups-hold.js
+src/server/conversation-deliver.js > src/server/hub-act-ask.js
+src/server/conversation-deliver.js > src/server/member-holds.js
+src/server/conversation-deliver.js > src/server/urgent-watch.js
+src/server/delivery-wake.js > src/server/groups-hold.js
+src/server/delivery-wake.js > src/server/urgent-watch.js
+src/server/delivery-wake.js > src/team-opening.js
+src/server/helper-asks.js > src/server/team-approvals.js
+src/server/main-asks.js > src/server/team-approvals.js
+src/server/stash-handover.js > src/group-card.js
+src/server/stash-handover.js > src/server/urgent-watch.js
+src/server/wait-watch.js > src/channel-groups.js
+src/server/wait-watch.js > src/server/groups-hold.js
+src/server/waiting-follow.js > src/server/groups-hold.js
+src/user-todos.js > src/job-model.js
+src/user-todos.js > src/team-answer.js
+src/user-todos.js > src/team-question.js

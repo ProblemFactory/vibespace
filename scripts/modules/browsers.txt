@@ -1,0 +1,41 @@
+# browsers: the browsers of agents: profiles, live view, takeover, trace
+# how to read a line: scripts/modules.mjs
+browser-*
+cdp-*
+egress-*
+engine-*
+src/browser-backends/
+data/bin/agent-browser
+src/lib/live-strip-layout.js
+src/novnc-patch.js
+src/webauthn-sign.js
+src/browser-disk.js > src/runaway-guard.js
+src/browser-facts.js > child_process
+src/browser-kept.js > src/channel-record.js
+src/routes/browser.js > src/job-model.js
+src/server/browser-attach-launch.js > child_process
+src/server/browser-bindings.js > child_process
+src/server/browser-bindings.js > src/server/browser-kept-note.js
+src/server/browser-builds-keeper.js > child_process
+src/server/browser-cli-install.js > child_process
+src/server/browser-disk-run.js > child_process
+src/server/browser-disk-run.js > src/runaway-guard.js
+src/server/browser-goes-on.js > src/server/browser-key.js
+src/server/browser-installs.js > child_process
+src/server/browser-keeper.js > child_process
+src/server/browser-keeper.js > src/hub-mark.js
+src/server/browser-keeper.js > src/runaway-guard.js
+src/server/browser-keeper.js > src/server/cluster-presets.js
+src/server/browser-keeper.js > src/server/hub-mark-env.js
+src/server/browser-keeper.js > src/server/server-exit.js
+src/server/browser-kept-note.js > child_process
+src/server/browser-kept-note.js > src/server/browser-bindings.js
+src/server/browser-kept-note.js > src/server/browser-kept.js
+src/server/browser-kept.js > child_process
+src/server/browser-kept.js > src/server/browser-bindings.js
+src/server/browser-kept.js > src/server/browser-kept-note.js
+src/server/browser-key.js > src/server/browser-goes-on.js
+src/server/browser-stream.js > src/server/live-socket.js
+src/server/browser-stream.js > src/ws-keepalive.js
+src/server/browser-trace.js > child_process
+src/server/engine-distribution.js > child_process

@@ -1,0 +1,124 @@
+# harnesses: what each program (Claude Code, Codex, …) can do and how it is called
+# how to read a line: scripts/modules.mjs
+cli-*
+harness-*
+model-*
+opencode-*
+src/adapters/
+src/harnesses/
+src/acp-form.js
+src/agy-ask.js
+src/agy-tool-args.js
+src/backend-caps.js
+src/ckpt-switch.js
+src/claude-entry-label.js
+src/claude-local-root.js
+src/claude-model-catalog.js
+src/claude-route-names.js
+src/codex-code-mode.js
+src/codex-lock-home.js
+src/codex-permission-table.js
+src/command-words.js
+src/effort-verdict.js
+src/entry-measure.js
+src/fast-mode.js
+src/lib/agent-card.js
+src/lib/agent-meta.js
+src/lib/agent-update-door.js
+src/lib/id-there-words.js
+src/lib/manage-agents.js
+src/lib/mode-args-said.js
+src/local-oracles.js
+src/adapters/claude-code.js > src/agent-tool-rules.js
+src/adapters/claude-code.js > src/rewind-cut.js
+src/adapters/codex.js > src/assistant-note.js
+src/adapters/codex.js > src/codex-merge.js
+src/adapters/codex.js > src/codex-message-manager.js
+src/adapters/codex.js > src/codex-thread-read.js
+src/adapters/codex.js > src/discovery-facts.js
+src/adapters/codex.js > src/history-seam.js
+src/adapters/codex.js > src/history-weight.js
+src/adapters/codex.js > src/hub-pool.js
+src/adapters/codex.js > src/message-manager.js
+src/adapters/codex.js > src/rewind-cut.js
+src/adapters/codex.js > src/session-store.js
+src/adapters/codex.js > src/tail-facts.js
+src/adapters/codex.js > src/transcript-folds.js
+src/adapters/codex.js > src/transcript-worker.js
+src/agy-ask.js > src/agent-tool-rules.js
+src/agy-ask.js > src/helper-ask.js
+src/claude-model-catalog.js > src/claude-level-signal.js
+src/claude-model-catalog.js > src/model-providers.js
+src/cli-level-scan.js > src/claude-level-signal.js
+src/cli-update-run.js > src/disk-free.js
+src/codex-lock-home.js > child_process
+src/command-words.js > src/agent-tool-rules.js
+src/harnesses/acp.js > src/acp-message-manager.js
+src/harnesses/acp.js > src/harnesses/artifacts-of.js
+src/harnesses/acp.js > src/harnesses/now-from.js
+src/harnesses/acp.js > src/harnesses/null-quota.js
+src/harnesses/antigravity.js > src/acp-message-manager.js
+src/harnesses/antigravity.js > src/agy-aside.js
+src/harnesses/antigravity.js > src/agy-backfill.js
+src/harnesses/antigravity.js > src/agy-discover.js
+src/harnesses/antigravity.js > src/agy-store.js
+src/harnesses/antigravity.js > src/harnesses/artifacts-of.js
+src/harnesses/antigravity.js > src/harnesses/now-from.js
+src/harnesses/antigravity.js > src/harnesses/null-quota.js
+src/harnesses/antigravity.js > src/run-reads.js
+src/harnesses/claude-quota.js > src/auth-failure-words.js
+src/harnesses/claude-quota.js > src/rate-limit-capture.js
+src/harnesses/claude.js > src/harnesses/artifacts-of.js
+src/harnesses/claude.js > src/harnesses/claude-oat-expiry.js
+src/harnesses/claude.js > src/harnesses/now-from.js
+src/harnesses/claude.js > src/login-expiry.js
+src/harnesses/claude.js > src/message-manager.js
+src/harnesses/claude.js > src/run-reads.js
+src/harnesses/claude.js > src/session-store.js
+src/harnesses/claude.js > src/writer-sweep.js
+src/harnesses/codex.js > src/codex-message-manager.js
+src/harnesses/codex.js > src/codex-session-store.js
+src/harnesses/codex.js > src/codex-thread-read.js
+src/harnesses/codex.js > src/discovery-facts.js
+src/harnesses/codex.js > src/harnesses/artifacts-of.js
+src/harnesses/codex.js > src/harnesses/now-from.js
+src/harnesses/codex.js > src/run-reads.js
+src/harnesses/codex.js > src/writer-sweep.js
+src/harnesses/index.js > src/harnesses/now-from.js
+src/harnesses/index.js > src/harnesses/null-quota.js
+src/harnesses/predict-adapters.js > src/usage-predict.js
+src/harnesses/shell.js > src/harnesses/null-quota.js
+src/opencode-provider-config.js > src/model-providers.js
+src/opencode-serve.js > child_process
+src/opencode-serve.js > src/acp-message-manager.js
+src/opencode-serve.js > src/conversation-env.js
+src/opencode-serve.js > src/discovery-facts.js
+src/opencode-serve.js > src/runaway-guard.js
+src/opencode-two.js > child_process
+src/server/cli-cmd.js > child_process
+src/server/cli-cmd.js > src/login-shell.js
+src/server/cli-env.js > child_process
+src/server/cli-env.js > src/codex-thread-read.js
+src/server/cli-env.js > src/machine-probes.js
+src/server/cli-env.js > src/server/program-version.js
+src/server/cli-env.js > src/server/spawn-priority.js
+src/server/cli-env.js > src/spawn/line.js
+src/server/cli-env.js > src/ws-handler.js
+src/server/cli-env.js > src/x-env.js
+src/server/cli-model-catalog.js > src/claude-plan-catalog.js
+src/server/cli-model-catalog.js > src/server/browser-env-line.js
+src/server/cli-model-catalog.js > src/usage-history.js
+src/server/cli-models-door.js > child_process
+src/server/cli-registration.js > child_process
+src/server/cli-registration.js > src/record-shape.js
+src/server/cli-update.js > src/device-audit.js
+src/server/cli-update.js > src/disk-free.js
+src/server/cli-update.js > src/machine-probes.js
+src/server/harness-config-sync.js > src/hook-command.js
+src/server/harness-config-sync.js > src/server/conversation-ops.js
+src/server/harness-setup.js > src/day-one.js
+src/server/harness-setup.js > src/program-facts.js
+src/server/harness-setup.js > src/server/program-version.js
+src/server/opencode-access.js > src/server/spawn-priority.js
+src/server/opencode-access.js > src/spawn/line.js
+src/server/opencode-pty-bridge.js > src/pty-duck.js

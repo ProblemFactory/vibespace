@@ -1,0 +1,161 @@
+# records: what was said: transcripts, message cards, history pages, search, rewind, deletion
+# how to read a line: scripts/modules.mjs
+agy-*
+card-*
+codex-*
+conversation-delete-*
+history-*
+id-changes-*
+local-index-*
+message-*
+own-*
+record-*
+rewind-*
+search-*
+sessions-sweep-*
+transcript-*
+walk-*
+workflow-*
+src/acp-message-manager.js
+src/assistant-note.js
+src/conversation-index.js
+src/copy-stands.js
+src/fork-keeps.js
+src/image-stamp.js
+src/journal-place.js
+src/lock-context.js
+src/normalizers.js
+src/routes/records-clear.js
+src/server/acp-subagents.js
+src/server/compaction-watch.js
+src/server/conversation-record.js
+src/server/conversation-where.js
+src/server/deleted-list.js
+src/server/marked-midway.js
+src/server/roster-pass.js
+src/server/session-records.js
+src/server/short-load.js
+src/server/terminal-cards.js
+src/session-store.js
+src/shown-clock.js
+src/status-bar-facts.js
+src/tail-facts.js
+src/turn-lines.js
+src/acp-message-manager.js > src/channel-ref.js
+src/acp-message-manager.js > src/group-card.js
+src/agy-backfill.js > src/hub-pool.js
+src/agy-discover.js > child_process
+src/assistant-note.js > src/inbox-reply-text.js
+src/assistant-note.js > src/notification-senders.js
+src/codex-message-manager.js > src/ask-facts.js
+src/codex-message-manager.js > src/channel-ref.js
+src/codex-message-manager.js > src/collab-row.js
+src/codex-message-manager.js > src/group-card.js
+src/codex-message-manager.js > src/notification-senders.js
+src/codex-message-manager.js > src/reset-credit.js
+src/codex-session-store.js > src/session-name.js
+src/codex-session-store.js > src/turn-state.js
+src/codex-session-store.js > src/window-reach.js
+src/codex-thread-read.js > child_process
+src/fork-keeps.js > src/mode-args.js
+src/history-census.js > src/channel-touch.js
+src/history-census.js > src/helper-ask.js
+src/image-stamp.js > src/pod-update-model.js
+src/message-manager.js > src/ask-facts.js
+src/message-manager.js > src/browser-stale.js
+src/message-manager.js > src/channel-ref.js
+src/message-manager.js > src/cost-segments.js
+src/message-manager.js > src/group-card.js
+src/message-manager.js > src/helper-ask.js
+src/message-manager.js > src/jump-kill.js
+src/message-manager.js > src/notification-senders.js
+src/message-manager.js > src/permission-outcome.js
+src/message-manager.js > src/reset-credit.js
+src/message-window.js > src/card-search-text.js
+src/message-window.js > src/queue-putback.js
+src/normalizers.js > src/browser-sessions.js
+src/normalizers.js > src/group-card.js
+src/normalizers.js > src/helper-ask.js
+src/normalizers.js > src/notice-ring.js
+src/normalizers.js > src/reset-credit.js
+src/record-form.js > src/card-search-text.js
+src/search-index-worker.js > src/group-card.js
+src/search-model.js > src/card-search-text.js
+src/search-model.js > src/to-user.js
+src/server/card-lines.js > src/card-search-text.js
+src/server/card-lines.js > src/group-card.js
+src/server/card-lines.js > src/server/old-page.js
+src/server/card-lines.js > src/server/short-load.js
+src/server/conversation-delete-wiring.js > src/claude-lock-capture.js
+src/server/conversation-delete-wiring.js > src/handed-records.js
+src/server/conversation-delete-wiring.js > src/program-files.js
+src/server/conversation-delete-wiring.js > src/routes/account-tails.js
+src/server/conversation-delete-wiring.js > src/routes/sessions.js
+src/server/conversation-delete-wiring.js > src/server/browser-bindings.js
+src/server/conversation-delete-wiring.js > src/server/browser-keeper.js
+src/server/conversation-delete-wiring.js > src/server/browser-key.js
+src/server/conversation-delete-wiring.js > src/server/cleared-line.js
+src/server/conversation-delete-wiring.js > src/server/heard-marks.js
+src/server/conversation-delete-wiring.js > src/server/journal-head.js
+src/server/conversation-delete-wiring.js > src/server/sent-record.js
+src/server/conversation-delete-wiring.js > src/server/wrapper-files.js
+src/server/conversation-delete-wiring.js > src/server/writes-lost.js
+src/server/conversation-delete-wiring.js > src/window-standing.js
+src/server/conversation-delete-wiring.js > src/ws-create.js
+src/server/conversation-record.js > src/claude-lock-capture.js
+src/server/conversation-where.js > src/claude-lock-capture.js
+src/server/conversation-where.js > src/program-files.js
+src/server/history-floor.js > src/server/card-lines.js
+src/server/history-floor.js > src/server/rewind-requests.js
+src/server/history-release.js > src/cost-segments.js
+src/server/history-release.js > src/server/card-lines.js
+src/server/history-release.js > src/server/history-floor.js
+src/server/history-release.js > src/server/journal-head.js
+src/server/history-release.js > src/server/load-line.js
+src/server/history-release.js > src/server/old-page.js
+src/server/history-release.js > src/server/rewind-requests.js
+src/server/history-trim.js > src/channel-touch.js
+src/server/history-trim.js > src/server/card-lines.js
+src/server/history-trim.js > src/server/history-floor.js
+src/server/history-trim.js > src/server/history-release.js
+src/server/history-trim.js > src/server/rewind-requests.js
+src/server/local-index.js > src/server/input-road.js
+src/server/local-index.js > src/server/sync-fs-witness.js
+src/server/local-index.js > src/server/webui-pids.js
+src/server/marked-midway.js > src/private-room.js
+src/server/marked-midway.js > src/server/job-speaks.js
+src/server/own-lines-store.js > src/server/journal-head.js
+src/server/rewind-files-door.js > src/server/press-road.js
+src/server/rewind-kept-door.js > src/claude-lock-capture.js
+src/server/rewind-requests.js > src/server/card-lines.js
+src/server/rewind-requests.js > src/server/press-road.js
+src/server/roster-pass.js > src/claude-lock-capture.js
+src/server/search-index.js > src/routes/sessions.js
+src/server/search-index.js > src/server/sent-record.js
+src/server/session-records.js > src/server/browser-bindings.js
+src/server/session-records.js > src/server/session-meta-verdict.js
+src/server/short-load.js > src/handed-records.js
+src/server/short-load.js > src/server/history-floor.js
+src/server/short-load.js > src/server/history-trim.js
+src/server/terminal-cards.js > src/claude-lock-capture.js
+src/server/terminal-cards.js > src/queue-putback.js
+src/server/terminal-cards.js > src/server/browser-env-line.js
+src/server/terminal-cards.js > src/server/claude-there.js
+src/server/terminal-cards.js > src/server/hub-act-ask.js
+src/server/terminal-cards.js > src/server/session-broadcast.js
+src/server/terminal-cards.js > src/server/session-meta-verdict.js
+src/server/terminal-cards.js > src/waiting-words.js
+src/server/terminal-cards.js > src/window-standing.js
+src/session-store.js > child_process
+src/session-store.js > src/chat-ring.js
+src/session-store.js > src/cost-segments.js
+src/session-store.js > src/handed-records.js
+src/session-store.js > src/hub-pool.js
+src/session-store.js > src/permission-outcome.js
+src/session-store.js > src/window-conversation.js
+src/sessions-sweep.js > src/sessions-assemble.js
+src/transcript-folds.js > src/group-card.js
+src/transcript-search.js > src/card-search-text.js
+src/transcript-service.js > src/card-search-text.js
+src/transcript-service.js > src/hub-pool.js
+src/workflow-usage-tailer.js > src/disk-turn.js

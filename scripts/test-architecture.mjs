@@ -10107,6 +10107,43 @@ await section(async () => {
   ok(missed116.length === 0, `§116 CONTROLS: ${Object.keys(WANT116).length} planted mistakes are named: a new setting, a new door, a new field of a row, one more place that lands, a row changed beside it, a landing with no line, an author that was typed, a rule and a word that nobody knows, a line made elsewhere, one more thing that is not in the book, a row for one that is, a report that takes it along; a new field of a Task Group, one in a record written whole, one more save, a save that says nothing, a rule and a «how» that nobody knows, a new switch of a machine, one more writer of them, a Save of them that says nothing; a mode that is set and said by nobody, one more place that sets it, an opening and an answer that say nothing, one more door for an answer, a new field of a known folder, one that the bound pushes out unsaid${missed116.length ? ' — ' + missed116.map(([k]) => `${k}: ${c116[k].slice(0, 2).join(' | ')}`).join(' ¦ ') : ''}`);
 });
 
+// ── §117 (the person's word of 2027-01-01, the refactor's modules): THE HUB'S FILES LOAD EACH OTHER DOWNWARDS ONLY. The largest circle of files that
+// load each other grew from 40 to 71 in seven days, by small loads inside functions. scripts/modules/<module>.txt says which file belongs to which
+// module and holds the loads that were wrong on the day the list was founded; scripts/module-loads.mjs has the rules and the words of a red, and
+// answers alone in some three seconds: `node scripts/module-loads.mjs`. Judged by name, never by a number: a cut of one branch never reds another's.
+await section(async () => {
+  console.log('\n§117 the hub\'s files load each other downwards only, never in a circle; the list of old loads only gets shorter');
+  const ML = await import('./module-loads.mjs'), { readTable } = await import('./modules.mjs');
+  const table = readTable(), tree = ML.readLoads(REPO), age = async () => 0;   // which of two loads came last is the script's own question to git, not the build's
+  const judged = (plant = {}, tab = table) => ML.judge(REPO, ML.readLoads(REPO, { plant, over: tree }), tab, { age });
+  const now = await judged(), of = (j) => ML.told(j).map((t) => `\n    ${t}`).join('\n');
+  const only = (j, ...keys) => of({ ...j, upwards: [], circle: [], starts: [], homeless: [], gone: [], goneFiles: [], added: [], twice: [], odd: [], unread: [], ...Object.fromEntries(keys.map((k) => [k, j[k]])) });
+  ok(now.upwards.length === 0 && now.circle.length === 0, `§117 no new load runs upwards or closes a circle (${now.files} files, ${now.loads} loads; the largest circle ${now.largest} files; ${table.loads.size} old loads listed)${now.upwards.length || now.circle.length ? ` — ${only(now, 'upwards', 'circle')}\n    ${ML.STUCK}` : ''}`);
+  ok(now.starts.length === 0, `§117 no new file of the hub starts programs by itself (${now.started} old ones listed)${only(now, 'starts')}`);
+  ok(now.homeless.length === 0 && now.twice.length === 0 && now.odd.length === 0 && now.unread.length === 0, `§117 every file of the hub belongs to one module${only(now, 'homeless', 'twice', 'odd', 'unread')}`);
+  ok(now.gone.length === 0 && now.goneFiles.length === 0, `§117 the lists name only what is there${only(now, 'gone', 'goneFiles')}`);
+  ok(now.added.length === 0, `§117 the list of old loads took no new line${only(now, 'added')}`);
+  // CONTROLS, each on a text of its own over the tree: nothing is written
+  const src = (f) => read(f), more = (f, t) => ({ [f]: `${src(f)}\n${t}\n` });
+  const down = [...table.loads.keys()].find((k) => tree.loads.has(k)).split(' > ');
+  const shut = await judged(more('src/fd-close.js', "function later() { return require('./store-writer.js'); }"));
+  ok(shut.circle.length === 1 && shut.circle[0].from === 'src/fd-close.js' && shut.circle[0].circle.length === 3 && verdictOf(/fd-close\.js:\d+ now loads src\/store-writer\.js, and that closes a circle inside «base»: fd-close\.js → store-writer\.js → fd-close\.js/.test(of(shut))), `§117 CONTROL: a circle closed by a load inside a function is red, and the red names both files and the way round (${shut.circle.length})`);
+  const rise = await judged(more('src/vault-kinds.js', "const later = () => require('./server/browser-keeper.js');"));
+  ok(rise.upwards.length === 1 && verdictOf(/vault-kinds\.js:\d+ now loads src\/server\/browser-keeper\.js\. «vault» may not know «browsers»/.test(of(rise))), `§117 CONTROL: a load from a module into one above it is red by both names (${rise.upwards.length})`);
+  const starter = await judged(more('src/fd-close.js', "const later = () => require('node:child_process').spawn('true');"));
+  ok(starter.starts.length === 1 && starter.upwards.length === 0 && verdictOf(/fd-close\.js:\d+ now starts programs by itself \(child_process\)/.test(of(starter))), `§117 CONTROL: a file that begins to start programs is red (${starter.starts.length})`);
+  const quiet = await judged(more('src/fd-close.js', "// require('./store-writer.js')\nconst said = \"require('./store-writer.js')\";"));
+  ok(quiet.circle.length === 0 && quiet.upwards.length === 0, '§117 CONTROL: the same load in a comment and inside a string is none');
+  const fine = await judged(more('src/jobs.js', "const later = () => require('./fd-close.js');"));
+  ok(fine.circle.length === 0 && fine.upwards.length === 0, '§117 CONTROL: a new load that runs downwards is no fault, whatever old circle it stands beside');
+  const lessText = src(down[0]).replace(/(require|import)(\.resolve)?\(\s*(['"])(\.[^'"]+)\3\s*\)/g, '({})').replace(/^import .*$/gm, '');
+  const less = await judged({ [down[0]]: lessText });
+  ok(less.gone.includes(down.join(' > ')), `§117 CONTROL: a listed load that was cut, its line left standing, is red (${down.join(' > ')})`);
+  const longer = { ...table, loads: new Map([...table.loads, ['src/vault-kinds.js > src/server/browser-keeper.js', 'vault']]) }, slipped = await judged(more('src/vault-kinds.js', "const later = () => require('./server/browser-keeper.js');"), longer);
+  ok(slipped.upwards.length === 0 && slipped.added.length === 1, '§117 CONTROL: a new load put onto the list instead of being cured is red as a line that was added');
+  const born = await judged({ 'src/zz-quibble.js': "const { toAgentText } = require('./peer-text.js');\n" });
+  ok(born.homeless.length === 1 && verdictOf(/add the line «src\/zz-quibble\.js» to /.test(of(born))), '§117 CONTROL: a file of no module is red, and the red says the line to add');
+});
 await sectionsEnd();   // B-2c31: the worker's sections, every one handed over; the check floor
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

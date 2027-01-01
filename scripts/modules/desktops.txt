@@ -1,0 +1,56 @@
+# desktops: programs and screens: start, stream, control windows
+# how to read a line: scripts/modules.mjs
+app-*
+apps-*
+desktop-*
+ffmpeg-*
+machine-*
+mic-*
+program-*
+remoteapp-*
+rfb-*
+stream-*
+vnc-*
+window-*
+x-*
+xpra-*
+src/app-kinds/
+src/agentd/mac-helper-source.js
+src/agentd/program-act.js
+src/agentd/stream-end.js
+src/agentd/stream-host.js
+src/agentd/stream-mac.js
+src/agentd/stream-screen.js
+src/agentd/stream-window-source.js
+src/agentd/wgc-helper-source.js
+src/hdr-viewer.js
+src/installed-apps.js
+src/lib/own-program-row.js
+src/mac-helper-identity.js
+src/office-open.js
+src/sound-model.js
+src/agentd/program-act.js > src/login-shell.js
+src/app-serve.js > child_process
+src/app-serve.js > src/egress-fence.js
+src/desktop-display.js > child_process
+src/desktop-display.js > src/browser-verbs.js
+src/desktop-display.js > src/mark-carriers.js
+src/installed-apps.js > child_process
+src/program-facts.js > src/login-shell.js
+src/routes/desktop-apps.js > src/installs.js
+src/server/desktop-access.js > child_process
+src/server/desktop-access.js > src/installs.js
+src/server/desktop-access.js > src/server/hub-act-ask.js
+src/server/desktop-app-keeper.js > src/mark-carriers.js
+src/server/desktop-app-keeper.js > src/runaway-guard.js
+src/server/desktop-stream.js > src/server/live-socket.js
+src/server/desktop-stream.js > src/ws-keepalive.js
+src/server/window-live-wiring.js > src/browser-login.js
+src/server/window-live-wiring.js > src/browser-picture.js
+src/server/window-live-wiring.js > src/routes/browser.js
+src/server/window-targets-engine.js > child_process
+src/server/window-targets-engine.js > src/browser-takeover.js
+src/vnc.js > child_process
+src/window-stream.js > child_process
+src/window-targets.js > child_process
+src/window-typist.js > child_process

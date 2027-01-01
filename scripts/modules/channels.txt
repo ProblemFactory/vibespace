@@ -1,0 +1,23 @@
+# channels: Lark, Gmail, Slack, webhooks, and their kept record
+# how to read a line: scripts/modules.mjs
+channel-*
+channels-*
+old-mail-*
+private-*
+webhook-*
+src/channels/
+src/gmail-sync.js
+src/lib/eml.js
+src/lib/mute-marks.js
+src/lib/reaction-picker.js
+src/mail-frame.js
+src/sealed-orders.js
+src/channel-cold-store.js > src/channel-store.js
+src/channel-store.js > src/channel-cold-store.js
+src/server/channel-places.js > src/server/loop-counts.js
+src/server/channels-engine.js > src/disk-free.js
+src/server/channels-engine.js > src/migration-runner.js
+src/server/channels-engine.js > src/server/loop-blame.js
+src/server/channels-engine.js > src/server/loop-counts.js
+src/server/channels-engine.js > src/server/loop-turns.js
+src/server/channels-wiring.js > src/server/boot-trace.js

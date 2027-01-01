@@ -1,0 +1,11 @@
+# jobs: Background Work and automation
+# how to read a line: scripts/modules.mjs
+api-*
+automation-*
+job-*
+jobs-*
+src/lib/process-row.js
+src/job-logs-sweep-worker.js > child_process
+src/jobs.js > child_process
+src/jobs.js > src/server/marked-walk.js
+src/server/jobs-wiring.js > src/server/throwaway-root.js

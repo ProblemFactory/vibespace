@@ -1,0 +1,34 @@
+# plugins: plugins, outside connections, voice
+# how to read a line: scripts/modules.mjs
+connection-*
+connections-*
+dropline-*
+integration-*
+integrations-*
+oauth-*
+plugin-*
+plugins-*
+tailnet-*
+voice-*
+src/plugins/
+src/consent-road.js
+src/lib/contributions.js
+src/server/piped-auth.js
+src/server/ports-relay-routes.js
+src/tailscale-dns.js
+src/consent-road.js > src/channels/slack-manifest.js
+src/integration-registry.js > src/channels/registry-list.js
+src/plugin-manifest.js > src/browser-engines.js
+src/plugins/frp.js > child_process
+src/plugins/tailscale.js > child_process
+src/server/connection-door.js > src/browser-job-principal.js
+src/server/connection-engine.js > child_process
+src/server/integration-store.js > src/preset-layers.js
+src/server/integrations-wiring.js > src/preset-layers.js
+src/server/integrations-wiring.js > src/server/cluster-presets.js
+src/server/integrations-wiring.js > src/server/pod-update-engine.js
+src/server/piped-auth.js > src/server/hub-port.js
+src/server/piped-auth.js > src/server/interface-party.js
+src/server/plugin-install.js > src/engine-kernel.js
+src/server/plugin-loader.js > child_process
+src/server/tailnet-door.js > src/server/egress-proxy.js

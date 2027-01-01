@@ -1,0 +1,279 @@
+# runs: one agent program from its start to its end: start, take back after a restart, input, output, stop, which conversation it is
+# how to read a line: scripts/modules.mjs
+acp-*
+auto-resume-*
+bulk-resume-*
+chat-attachments-*
+claude-lock-*
+conv-now-*
+conversation-*
+draft-pictures-*
+fork-*
+input-*
+interactive-*
+mode-*
+new-session-*
+older-in-place-*
+permission-*
+pty-*
+resume-*
+session-*
+sessions-*
+start-*
+stopped-*
+turn-*
+user-*
+window-standing-*
+data/bin/agy-handover.js
+data/bin/agy-summaries.js
+data/bin/agy-wrapper.js
+data/bin/chat-wrapper.js
+data/bin/codex-chat-wrapper.js
+data/bin/vibespace
+data/bin/vibespace-agy-ask.mjs
+data/bin/vibespace-feedback
+data/bin/vibespace-opencode-op
+data/bin/vibespace-why
+src/chat-ring.js
+src/dtach-fact.js
+src/jump-kill.js
+src/launch-image.js
+src/lib/card-doors.js
+src/park-step.js
+src/rule-learning.js
+src/saved-mode.js
+src/server/boot-restore.js
+src/server/bypass-auto-allow.js
+src/server/claude-there.js
+src/server/cleared-line.js
+src/server/goes-on-at.js
+src/server/hand-mode.js
+src/server/hold-card.js
+src/server/holds-kept.js
+src/server/journal-head.js
+src/server/model-ask.js
+src/server/old-page.js
+src/server/open-by-press.js
+src/server/press-road.js
+src/server/read-once-file.js
+src/server/real-cwds.js
+src/server/spawn-priority.js
+src/server/stdout/claude-stream-json.js
+src/server/stdout/codex-events.js
+src/server/stdout/index.js
+src/server/steps-behind.js
+src/server/subagent-transcript.js
+src/server/terminal-says.js
+src/server/worker-dispatch.js
+src/server/wrapper-files.js
+src/server/writes-lost.js
+src/spawn/index.js
+src/spawn/line.js
+src/spawn/local.js
+src/stated-picks.js
+src/stop-nudge.js
+src/terminal-says.js
+src/terminal-word.js
+src/window-conversation.js
+src/ws-create.js
+data/bin/vibespace-feedback > src/agent-cli-text.js
+src/claude-lock-capture.js > src/server/sent-record.js
+src/claude-lock-rule.js > src/window-reach.js
+src/input-inject.js > src/machine-desktop-model.js
+src/input-inject.js > src/stream-plan.js
+src/interactive-ask-item.js > src/helper-ask.js
+src/interactive-ask-item.js > src/main-ask.js
+src/launch-image.js > src/launch-ground.js
+src/mode-reach.js > src/agent-tool-rules.js
+src/older-in-place.js > src/waits-as-typed.js
+src/routes/sessions.js > src/inbox-reopen.js
+src/routes/sessions.js > src/plugins/which-kept.js
+src/routes/sessions.js > src/server/conversation-move.js
+src/routes/sessions.js > src/server/load-line.js
+src/routes/sessions.js > src/server/unexpected-exit.js
+src/routes/sessions.js > src/server/webui-pids.js
+src/routes/sessions.js > src/window-reach.js
+src/server/auto-resume.js > src/server/member-holds.js
+src/server/auto-resume.js > src/server/sent-record.js
+src/server/boot-restore.js > child_process
+src/server/boot-restore.js > node-pty
+src/server/boot-restore.js > src/delivery-wake.js
+src/server/boot-restore.js > src/heard-marks.js
+src/server/boot-restore.js > src/queue-putback.js
+src/server/boot-restore.js > src/seen-marks.js
+src/server/boot-restore.js > src/server/browser-bindings.js
+src/server/boot-restore.js > src/server/browser-goes-on.js
+src/server/boot-restore.js > src/server/browser-keeper.js
+src/server/boot-restore.js > src/server/browser-key.js
+src/server/boot-restore.js > src/server/conversation-ops.js
+src/server/boot-restore.js > src/server/heard-marks.js
+src/server/boot-restore.js > src/server/loop-turns.js
+src/server/boot-restore.js > src/server/main-asks.js
+src/server/boot-restore.js > src/server/press-road.js
+src/server/boot-restore.js > src/server/queue-putback.js
+src/server/boot-restore.js > src/server/sent-record.js
+src/server/boot-restore.js > src/server/terminal-says.js
+src/server/boot-restore.js > src/server/throwaway-root.js
+src/server/boot-restore.js > src/server/tls.js
+src/server/boot-restore.js > src/server/window-standing.js
+src/server/boot-restore.js > src/spawn/line.js
+src/server/boot-restore.js > src/window-reach.js
+src/server/boot-restore.js > src/ws-create.js
+src/server/boot-restore.js > src/ws-handler.js
+src/server/bypass-auto-allow.js > src/agent-tool-rules.js
+src/server/bypass-auto-allow.js > src/helper-ask.js
+src/server/bypass-auto-allow.js > src/routes/persistence.js
+src/server/bypass-auto-allow.js > src/server/helper-asks.js
+src/server/bypass-auto-allow.js > src/unasked.js
+src/server/claude-there.js > src/server/window-standing.js
+src/server/conv-now.js > src/server/team-approvals.js
+src/server/conv-now.js > src/server/team-said.js
+src/server/conv-now.js > src/talk-said.js
+src/server/conversation-facts.js > src/foryou-actions.js
+src/server/conversation-facts.js > src/job-logs-sweep.js
+src/server/conversation-facts.js > src/server/loop-day-report.js
+src/server/conversation-facts.js > src/server/webui-pids.js
+src/server/conversation-move.js > src/routes/sessions.js
+src/server/conversation-move.js > src/server/boot-restore.js
+src/server/conversation-move.js > src/server/conversation-ops.js
+src/server/conversation-move.js > src/ws-create.js
+src/server/conversation-ops.js > src/browser-profiles.js
+src/server/conversation-ops.js > src/caller-facts.js
+src/server/conversation-ops.js > src/delivery-wake.js
+src/server/conversation-ops.js > src/server/boot-restore.js
+src/server/conversation-ops.js > src/server/claude-there.js
+src/server/conversation-ops.js > src/server/groups-hold.js
+src/server/conversation-ops.js > src/server/hand-mode.js
+src/server/conversation-ops.js > src/server/sent-record.js
+src/server/conversation-ops.js > src/server/team-said.js
+src/server/conversation-ops.js > src/server/window-standing.js
+src/server/conversation-ops.js > src/team-ceiling.js
+src/server/conversation-ops.js > src/team-opening.js
+src/server/fork-start.js > src/routes/sessions.js
+src/server/fork-start.js > src/server/boot-restore.js
+src/server/fork-start.js > src/server/conversation-ops.js
+src/server/fork-start.js > src/server/hand-mode.js
+src/server/fork-start.js > src/server/permission-rules.js
+src/server/fork-start.js > src/spawn/line.js
+src/server/fork-start.js > src/ws-create.js
+src/server/goes-on-at.js > src/job-model.js
+src/server/goes-on-at.js > src/server/groups-hold.js
+src/server/hand-mode.js > src/server/conversation-ops.js
+src/server/hand-mode.js > src/spawn/line.js
+src/server/hold-card.js > src/foryou-actions.js
+src/server/hold-card.js > src/urgent-model.js
+src/server/interactive-door.js > src/server/member-holds.js
+src/server/interactive-hand.js > src/server/member-holds.js
+src/server/journal-head.js > src/server/wrapper-files.js
+src/server/older-in-place.js > src/server/boot-restore.js
+src/server/older-in-place.js > src/server/fork-start.js
+src/server/permission-rules.js > child_process
+src/server/permission-rules.js > src/routes/persistence.js
+src/server/permission-rules.js > src/server/conversation-ops.js
+src/server/permission-rules.js > src/server/fork-start.js
+src/server/permission-rules.js > src/server/hand-mode.js
+src/server/press-road.js > src/server/conversation-ops.js
+src/server/press-road.js > src/waits-as-typed.js
+src/server/real-cwds.js > src/member-facts.js
+src/server/session-brain.js > src/server/heard-marks.js
+src/server/session-broadcast.js > src/letters.js
+src/server/session-stdout.js > child_process
+src/server/session-stdout.js > node-pty
+src/server/session-stdout.js > src/heard-marks.js
+src/server/session-stdout.js > src/queue-putback.js
+src/server/session-stdout.js > src/server/agent-tool-generators.js
+src/server/session-stdout.js > src/server/browser-bindings.js
+src/server/session-stdout.js > src/server/browser-kept-note.js
+src/server/session-stdout.js > src/server/heard-marks.js
+src/server/session-stdout.js > src/server/helper-asks.js
+src/server/session-stdout.js > src/server/hints-seen.js
+src/server/session-stdout.js > src/server/main-asks.js
+src/server/session-stdout.js > src/server/queue-putback.js
+src/server/session-stdout.js > src/server/undelivered-door.js
+src/server/session-stdout.js > src/server/unexpected-exit.js
+src/server/spawn-priority.js > src/spawn/line.js
+src/server/stdout/acp-events.js > src/seen-marks.js
+src/server/stdout/acp-events.js > src/server/heard-marks.js
+src/server/stdout/acp-events.js > src/server/sent-record.js
+src/server/stdout/claude-stream-json.js > child_process
+src/server/stdout/claude-stream-json.js > src/claude-letters.js
+src/server/stdout/claude-stream-json.js > src/seen-marks.js
+src/server/stdout/claude-stream-json.js > src/server/asks-said.js
+src/server/stdout/claude-stream-json.js > src/server/browser-helpers.js
+src/server/stdout/claude-stream-json.js > src/server/heard-marks.js
+src/server/stdout/claude-stream-json.js > src/server/left-behind-door.js
+src/server/stdout/claude-stream-json.js > src/server/sent-record.js
+src/server/stdout/claude-stream-json.js > src/server/webui-pids.js
+src/server/stdout/claude-stream-json.js > src/user-channel.js
+src/server/stdout/codex-events.js > src/seen-marks.js
+src/server/stdout/codex-events.js > src/server/heard-marks.js
+src/server/stdout/codex-events.js > src/server/sent-record.js
+src/server/stdout/codex-events.js > src/server/team-approvals.js
+src/server/stdout/index.js > src/server/loop-counts.js
+src/server/terminal-says.js > src/main-ask.js
+src/server/terminal-says.js > src/server/window-standing.js
+src/server/turn-log.js > src/server/heard-marks.js
+src/server/turn-log.js > src/server/team-tasks.js
+src/server/user-input.js > src/queue-putback.js
+src/server/user-input.js > src/server/member-holds.js
+src/server/user-input.js > src/server/sent-record.js
+src/server/window-standing.js > src/browser-goes-on.js
+src/server/window-standing.js > src/notice-ring.js
+src/server/window-standing.js > src/server/boot-restore.js
+src/server/window-standing.js > src/server/browser-goes-on.js
+src/server/window-standing.js > src/server/claude-there.js
+src/server/window-standing.js > src/server/heard-marks.js
+src/server/window-standing.js > src/server/member-holds.js
+src/server/window-standing.js > src/server/older-in-place.js
+src/server/window-standing.js > src/server/sent-record.js
+src/server/window-standing.js > src/server/terminal-says.js
+src/server/window-standing.js > src/ws-create.js
+src/server/worker-dispatch.js > src/channel-groups.js
+src/server/worker-dispatch.js > src/dispatch-model.js
+src/server/wrapper-files.js > src/channel-groups.js
+src/server/wrapper-files.js > src/server/browser-env-line.js
+src/server/wrapper-files.js > src/server/journal-head.js
+src/session-status.js > src/browser-interrupt.js
+src/session-status.js > src/browser-profiles.js
+src/session-status.js > src/browser-stuck.js
+src/session-status.js > src/browser-takeover.js
+src/session-status.js > src/browser-windows.js
+src/session-status.js > src/feedback-model.js
+src/session-status.js > src/hooks-late.js
+src/session-status.js > src/memory-pressure.js
+src/session-status.js > src/task-delta.js
+src/session-status.js > src/team-question.js
+src/spawn/index.js > src/spawn/local.js
+src/spawn/line.js > src/server/conversation-ops.js
+src/spawn/local.js > src/server/boot-restore.js
+src/spawn/local.js > src/server/window-standing.js
+src/spawn/local.js > src/spawn/line.js
+src/window-standing.js > src/window-reach.js
+src/ws-create.js > child_process
+src/ws-create.js > src/browser-profiles.js
+src/ws-create.js > src/day-one.js
+src/ws-create.js > src/routes/sessions.js
+src/ws-create.js > src/server/asks-said.js
+src/ws-create.js > src/server/boot-restore.js
+src/ws-create.js > src/server/browser-bindings.js
+src/ws-create.js > src/server/browser-env.js
+src/ws-create.js > src/server/browser-goes-on.js
+src/ws-create.js > src/server/browser-keeper.js
+src/ws-create.js > src/server/browser-kept-note.js
+src/ws-create.js > src/server/browser-key.js
+src/ws-create.js > src/server/conversation-ops.js
+src/ws-create.js > src/server/fork-start.js
+src/ws-create.js > src/server/hand-mode.js
+src/ws-create.js > src/server/loop-counts.js
+src/ws-create.js > src/server/mounts-plugins-wiring.js
+src/ws-create.js > src/server/permission-rules.js
+src/ws-create.js > src/server/program-version.js
+src/ws-create.js > src/server/queue-putback.js
+src/ws-create.js > src/server/sent-record.js
+src/ws-create.js > src/server/spawn-priority.js
+src/ws-create.js > src/server/terminal-says.js
+src/ws-create.js > src/server/unexpected-exit.js
+src/ws-create.js > src/server/window-standing.js
+src/ws-create.js > src/spawn/index.js
+src/ws-create.js > src/spawn/line.js
+src/ws-create.js > src/team-opening.js

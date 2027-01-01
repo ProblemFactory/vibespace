@@ -1,0 +1,39 @@
+# mounts: mounted storage and WebDAV
+# how to read a line: scripts/modules.mjs
+data-drive-*
+folder-*
+mount-*
+mounts-*
+push-*
+rclone-*
+vfs-cache-*
+src/mount-providers/
+src/cold-walk.js
+src/device-mount.js
+src/lib/phone-files.js
+src/lib/sidebar-mounts.js
+src/machine-mounts.js
+src/server/drive-gate.js
+src/server/path-mounts.js
+src/server/shared-folder-notice.js
+src/webdav.js
+src/cold-walk.js > src/channel-cold-format.js
+src/device-mount.js > child_process
+src/folder-brings.js > src/team-line.js
+src/folder-brings.js > src/unasked.js
+src/machine-mounts.js > child_process
+src/machine-mounts.js > src/server/hub-act-ask.js
+src/machine-mounts.js > src/server/push-mount-door.js
+src/mount-health.js > src/memory-pressure.js
+src/mounts.js > child_process
+src/mounts.js > src/gmail-sync.js
+src/mounts.js > src/preset-layers.js
+src/mounts.js > src/server/cluster-presets.js
+src/mounts.js > src/server/vfs-cache-child.js
+src/server/data-drive.js > src/local-index.js
+src/server/drive-gate.js > src/local-index.js
+src/server/folder-door.js > src/resume-line.js
+src/server/mount-health-watch.js > src/server/loop-blame.js
+src/server/path-mounts.js > src/launch-ground.js
+src/server/push-mount-door.js > src/webdav.js
+src/webdav.js > src/machine-mounts.js

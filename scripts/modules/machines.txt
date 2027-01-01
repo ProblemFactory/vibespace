@@ -1,0 +1,125 @@
+# machines: other machines: pairing, the device agent, ssh, exits
+# how to read a line: scripts/modules.mjs
+bridge-*
+device-*
+dial-*
+exit-*
+host-*
+peer-link-*
+proxy-*
+remote-*
+ssh-*
+sysinfo-*
+src/agentd/
+src/spawn/
+src/agentd-signature.js
+src/ctx-sync.js
+src/discovery-facts.js
+src/hosts.js
+src/hub-act-policy.js
+src/lib/machine-runtime-line.js
+src/lib/machine-settings-door.js
+src/lib/machine-signin-chip.js
+src/lib/ports-owed.js
+src/link-proof.js
+src/locate-verdict.js
+src/loopback-share.js
+src/machine-name.js
+src/machine-needs.js
+src/machine-probes.js
+src/mutual-auth.js
+src/port-forward.js
+src/proc-listen.js
+src/relay-token.js
+src/server/agent-listener.js
+src/server/git-identity.js
+src/server/page-end.js
+src/server/pairing-word-watch.js
+src/server/root-facts.js
+src/writer-sweep.js
+src/agentd/client.js > src/dtach-fact.js
+src/agentd/client.js > src/mic-model.js
+src/agentd/client.js > src/sound-model.js
+src/agentd/setup-mode.js > src/agentd/stream-screen.js
+src/agentd/setup-mode.js > src/desktop-apps.js
+src/agentd/setup-mode.js > src/desktop-display.js
+src/agentd/setup-mode.js > src/dtach-fact.js
+src/agentd/setup-mode.js > src/ffmpeg-install.js
+src/agentd/setup-mode.js > src/stream-plan.js
+src/agentd/socks-door.js > src/egress-fence.js
+src/ctx-sync.js > child_process
+src/discovery-facts.js > child_process
+src/discovery-facts.js > src/assistant-note.js
+src/discovery-facts.js > src/notification-senders.js
+src/discovery-facts.js > src/session-name.js
+src/exit-proxy.js > src/browser-job-principal.js
+src/exit-proxy.js > src/browser-verbs.js
+src/exit-proxy.js > src/caller-facts.js
+src/exit-proxy.js > src/claude-lock-capture.js
+src/exit-proxy.js > src/job-model.js
+src/exit-proxy.js > src/member-facts.js
+src/exit-proxy.js > src/server/groups-hold.js
+src/exit-proxy.js > src/window-reach.js
+src/exit-reach.js > src/browser-trace.js
+src/exit-reach.js > src/window-reach.js
+src/hosts.js > child_process
+src/hosts.js > src/conversation-index.js
+src/hosts.js > src/copy-end.js
+src/hosts.js > src/copy-stands.js
+src/hosts.js > src/dir-slice-script.js
+src/hosts.js > src/dtach-fact.js
+src/hosts.js > src/helper-fact.js
+src/hosts.js > src/login-expiry.js
+src/hosts.js > src/program-facts.js
+src/hosts.js > src/server/deleted-list.js
+src/hosts.js > src/server/dir-slice.js
+src/hosts.js > src/server/hub-act-ask.js
+src/hosts.js > src/session-store.js
+src/machine-probes.js > child_process
+src/machine-probes.js > src/dtach-fact.js
+src/machine-probes.js > src/helper-fact.js
+src/machine-probes.js > src/program-facts.js
+src/peer-link.js > src/browser-peer-verbs.js
+src/port-forward.js > src/job-model.js
+src/port-forward.js > src/plugins.js
+src/port-forward.js > src/server/hub-act-ask.js
+src/remote-shell.js > src/conversation-env.js
+src/routes/peer-link.js > src/webhook-auth.js
+src/server/bridge-watch.js > src/record-lateness.js
+src/server/dial-holds.js > src/resume-store.js
+src/server/dial-pairing.js > src/machine-mounts.js
+src/server/dial-pairing.js > src/pty-duck.js
+src/server/exit-routes.js > child_process
+src/server/exit-routes.js > src/browser-job-principal.js
+src/server/exit-routes.js > src/caller-facts.js
+src/server/exit-routes.js > src/claude-lock-capture.js
+src/server/exit-routes.js > src/mode-reach.js
+src/server/exit-routes.js > src/remote-fs.js
+src/server/exit-routes.js > src/routes/account-tails.js
+src/server/exit-routes.js > src/server/groups-hold.js
+src/server/exit-routes.js > src/server/hub-act-ask.js
+src/server/exit-routes.js > src/server/machine-programs.js
+src/server/exit-routes.js > src/window-standing.js
+src/server/git-identity.js > child_process
+src/server/git-identity.js > src/day-one.js
+src/server/git-identity.js > src/server/throwaway-root.js
+src/server/proxy-pass.js > src/server/published-pages.js
+src/server/remote-cli.js > src/login-shell.js
+src/server/sysinfo-wiring.js > src/server/signal-ledger.js
+src/server/sysinfo-wiring.js > src/server/unexpected-exit.js
+src/spawn/dial-hold.js > src/dtach-fact.js
+src/spawn/dial.js > src/login-shell.js
+src/spawn/dial.js > src/resume-line.js
+src/spawn/dial.js > src/resume-store.js
+src/spawn/dial.js > src/server/boot-restore.js
+src/spawn/dial.js > src/server/spawn-priority.js
+src/spawn/dial.js > src/spawn/line.js
+src/spawn/ssh.js > src/account-identity.js
+src/spawn/ssh.js > src/resume-line.js
+src/spawn/ssh.js > src/resume-store.js
+src/spawn/ssh.js > src/server/boot-restore.js
+src/spawn/ssh.js > src/server/hub-act-ask.js
+src/spawn/ssh.js > src/server/spawn-priority.js
+src/spawn/ssh.js > src/spawn/line.js
+src/ssh-key.js > child_process
+src/sysinfo.js > child_process

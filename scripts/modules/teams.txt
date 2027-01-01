@@ -1,0 +1,40 @@
+# teams: Task Groups, teams, tasks, backlog, rights in a team
+# how to read a line: scripts/modules.mjs
+end-*
+group-*
+groups-*
+lead-*
+member-*
+room-*
+task-*
+team-*
+urgent-*
+src/backlog-select.js
+src/collab-row.js
+src/dispatch-model.js
+src/lib/new-session-team.js
+src/lib/peer-card-model.js
+src/lib/sidebar-tasks.js
+src/lib/sidebar-team.js
+src/routes/teams.js
+src/server/goal-sync.js
+src/step-paths.js
+src/talk-said.js
+src/room-owed.js > src/channel-groups.js
+src/room-owed.js > src/private-room.js
+src/server/goal-sync.js > src/disk-turn.js
+src/server/groups-engine.js > src/channel-groups.js
+src/server/groups-engine.js > src/channel-record.js
+src/server/groups-engine.js > src/channel-store.js
+src/server/groups-hold.js > src/browser-job-principal.js
+src/server/room-answers.js > src/private-room.js
+src/server/task-groups-wiring.js > src/browser-profiles.js
+src/server/task-groups-wiring.js > src/server/browser-keeper.js
+src/server/team-acts.js > src/channel-groups.js
+src/server/team-gives.js > src/browser-login.js
+src/server/team-said.js > src/channel-groups.js
+src/talk-said.js > src/channel-touch.js
+src/talk-said.js > src/private-room.js
+src/task-groups.js > src/storage-facts.js
+src/team-room.js > src/channel-groups.js
+src/urgent-model.js > src/channel-groups.js

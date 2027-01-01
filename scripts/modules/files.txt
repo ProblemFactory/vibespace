@@ -1,0 +1,53 @@
+# files: the file explorer, documents, design, artifacts, published pages, uploads
+# how to read a line: scripts/modules.mjs
+artifact-*
+artifacts-*
+design-*
+dir-*
+doc-*
+docx-viewer-*
+file-*
+files-*
+page-*
+upload-*
+data/bin/vibespace-docs
+src/attachment-auto.js
+src/copy-end.js
+src/harnesses/artifacts-of.js
+src/lib/code-editor.js
+src/lib/explorer-listing.js
+src/lib/folder-ask.js
+src/lib/folder-chips.js
+src/lib/hex-viewer.js
+src/lib/open-with.js
+src/lib/path-field.js
+src/lib/save-over.js
+src/remote-fs.js
+src/routes/editor.js
+src/server/published-pages.js
+src/tree-copy.js
+src/artifacts.js > src/inbox-reply-text.js
+src/files-door.js > src/day-one.js
+src/harnesses/artifacts-of.js > src/assistant-note.js
+src/harnesses/artifacts-of.js > src/codex-message-manager.js
+src/harnesses/artifacts-of.js > src/inbox-reply-text.js
+src/harnesses/artifacts-of.js > src/message-manager.js
+src/remote-fs.js > child_process
+src/routes/design.js > src/claude-lock-capture.js
+src/routes/design.js > src/server/groups-hold.js
+src/routes/design.js > src/server/window-standing.js
+src/routes/design.js > src/window-standing.js
+src/routes/editor.js > src/window-standing.js
+src/routes/files.js > child_process
+src/routes/files.js > src/app-manifest.js
+src/routes/files.js > src/server/chat-attachments.js
+src/routes/files.js > src/server/sync-fs-witness.js
+src/server/artifact-registry.js > src/claude-lock-capture.js
+src/server/artifact-registry.js > src/job-model.js
+src/server/artifact-registry.js > src/normalizers.js
+src/server/artifact-registry.js > src/server/search-index.js
+src/server/design-engine.js > src/claude-lock-capture.js
+src/server/design-engine.js > src/server/groups-hold.js
+src/server/doc-engine.js > src/claude-lock-capture.js
+src/server/doc-engine.js > src/server/groups-hold.js
+src/server/published-pages.js > src/server/window-standing.js

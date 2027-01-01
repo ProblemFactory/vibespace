@@ -1,0 +1,104 @@
+# accounts: who pays: sign-in at vendors, limits, usage, pools, spending
+# how to read a line: scripts/modules.mjs
+account-*
+auto-cli-*
+claude-*
+decision-*
+ledger-*
+login-*
+may-use-*
+oat-*
+pool-*
+provider-*
+quota-model-*
+reading-*
+readings-*
+relogin-*
+reset-credit-*
+resume-account-*
+signin-*
+spend-*
+usage-*
+src/accounts.js
+src/agy-turn-usage.js
+src/auth-failure-words.js
+src/billing-pick.js
+src/cache-warmth.js
+src/catalog-pricing.js
+src/codex-reset-helper.js
+src/cost-segments.js
+src/door-reads.js
+src/five-hour-owner.js
+src/harnesses/claude-oat-expiry.js
+src/harnesses/now-from.js
+src/harnesses/null-quota.js
+src/known-picture.js
+src/lib/attended-tally-words.js
+src/lib/program-cards.js
+src/lib/warmth-chrome.js
+src/managed-claude-settings.js
+src/model-providers.js
+src/plan-names.js
+src/rate-limit-capture.js
+src/routes/providers.js
+src/run-reads.js
+src/server/after-turn-read.js
+src/server/cli-self-measure.js
+src/server/cli-unmeasured-notice.js
+src/server/cli-usage-door.js
+src/server/codex-here.js
+src/server/signal-ledger.js
+src/server/stream-wall.js
+src/server/text-model-client.js
+src/slot-transitions.js
+src/weekly-lanes-unfold.js
+src/window-stamp.js
+src/accounts.js > src/server/session-meta-verdict.js
+src/billing-pick.js > src/helper-fact.js
+src/claude-oat-probe.js > child_process
+src/claude-oat-trampoline.js > child_process
+src/codex-reset-helper.js > child_process
+src/decision-model.js > src/attention-model.js
+src/managed-claude-settings.js > child_process
+src/server/account-usage-routes.js > child_process
+src/server/account-usage-routes.js > src/claude-lock-capture.js
+src/server/account-usage-routes.js > src/feedback-forward-model.js
+src/server/account-usage-routes.js > src/server/conversation-holders.js
+src/server/account-usage-routes.js > src/server/conversation-move.js
+src/server/account-usage-routes.js > src/server/conversation-ops.js
+src/server/account-usage-routes.js > src/server/machine-programs.js
+src/server/account-usage-routes.js > src/telemetry.js
+src/server/account-usage-routes.js > src/ws-handler.js
+src/server/after-turn-read.js > src/server/conversation-move.js
+src/server/claude-signin.js > node-pty
+src/server/cli-self-measure.js > child_process
+src/server/cli-usage-door.js > child_process
+src/server/cli-usage-door.js > src/server/conversation-move.js
+src/server/codex-here.js > src/window-reach.js
+src/server/decision-engine.js > src/attention-model.js
+src/server/may-use.js > src/browser-login.js
+src/server/may-use.js > src/caller-facts.js
+src/server/oat-mint.js > node-pty
+src/server/provider-test.js > child_process
+src/server/spend-guard.js > src/server/groups-hold.js
+src/server/spend-guard.js > src/server/member-holds.js
+src/server/spend-guard.js > src/server/team-at-once.js
+src/server/spend-guard.js > src/server/team-day.js
+src/server/stream-wall.js > src/server/side-facts.js
+src/server/text-model-client.js > src/rule-learning.js
+src/server/usage-pool-engine.js > src/auto-resume-signal.js
+src/server/usage-pool-engine.js > src/claude-lock-capture.js
+src/server/usage-pool-engine.js > src/resume-line.js
+src/server/usage-pool-engine.js > src/sealed-orders.js
+src/server/usage-pool-engine.js > src/server/auto-resume.js
+src/server/usage-pool-engine.js > src/server/heard-marks.js
+src/server/usage-pool-engine.js > src/server/model-ask.js
+src/server/usage-pool-engine.js > src/server/wrapper-files.js
+src/server/usage-pool-engine.js > src/stopped-by.js
+src/server/usage-pool-engine.js > src/turn-state.js
+src/server/usage-pool-engine.js > src/window-standing.js
+src/server/usage-teams.js > src/team-people.js
+src/usage-history.js > src/usage-hold-road.js
+src/usage-hold-road.js > src/usage-history.js
+src/usage-routes.js > child_process
+src/usage-routes.js > src/server/side-facts.js
