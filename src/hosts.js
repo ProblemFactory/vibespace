@@ -491,7 +491,7 @@ class HostManager {
   /** r3982 (2): did a PERSON remove machine `id` (its id in the removed list this store keeps) — asked by the mounts list before the copies */
   removedByPerson(id) { return Array.isArray(this._state.removedIds) && this._state.removedIds.includes(String(id)); }
   /** a PERSON's removal of machine `id` (remove()) — the newest 200 kept in the store itself; a machine added again leaves the list */
-  _noteRemoved(id) { const was = Array.isArray(this._state.removedIds) ? this._state.removedIds : []; this._state.removedIds = [...was.filter((x) => x !== id), String(id)].slice(-200); }
+  _noteRemoved(id) { if (this._state.toolsOffBy) delete this._state.toolsOffBy[id]; const was = Array.isArray(this._state.removedIds) ? this._state.removedIds : []; this._state.removedIds = [...was.filter((x) => x !== id), String(id)].slice(-200); }
   _noteAdded(id) { if (Array.isArray(this._state.removedIds) && this._state.removedIds.includes(String(id))) this._state.removedIds = this._state.removedIds.filter((x) => x !== String(id)); }
   _copies() { return this.__copies || (this.__copies = HOLD.copiesOf({ file: this._file, prefix: path.basename(this._asideName()).replace(/\d+$/, ''), log: (m) => console.warn(m), omit: ['removedIds'] })); }   // (round wjgchwl6a (7): the removed list is no id)
   /** remainder of B-f276 (bl-jobs, the store-read law over hosts.json — the SOLE holder of every paired machine and every
@@ -843,11 +843,13 @@ class HostManager {
   /** A COMPUTER THAT STAYS WITHOUT VIBESPACE'S OWN TOOLS (row B-6631; the owner, 2026-12-30: one that others use too): a person took them off and said so. `toolsOff` = when, on its record; read at each start of a
    *  conversation there (src/ws-create.js: as with the master switch off, for this machine alone) and by the shared folders' round; ended by an install by hand. → when, or null (a held list: not known, null) */
   toolsKeptOff(id) { const h = this._unread ? null : this._state.hosts.find((x) => x.id === id); return (h && h.toolsOff && Number(h.toolsOff.at)) || null; }
-  /** …and who keeps it so → what a page reads (src/set-by.js told): { kind, name?, at } | null: not kept so, or set before this was written down */
-  toolsKeptOffBy(id) { const h = this._unread ? null : this._state.hosts.find((x) => x.id === id); return h && h.toolsOff ? SETBY.told(h.toolsOff.setBy, 'off') : null; }
+  /** …and who keeps it so → what a page reads (src/set-by.js told): { kind, name?, at } | null: not kept so, or set before this was written down. THE MARK STANDS BESIDE THE LIST OF MACHINES, NEVER ON A RECORD: a record goes whole to every page
+   *  (`list`) and into an exported file, and the mark holds the handle of a sign-in. It names the moment that stands on the record, so one that another hub, or an older release, wrote has nobody's name */
+  toolsKeptOffBy(id) { const at = this.toolsKeptOff(id); return at ? SETBY.told((this._state.toolsOffBy || {})[id], SETBY.keyOf(at)) : null; }
   keepToolsOff(id, on, { by = null } = {}) {
     this._refuseIfUnread('changing whether VibeSpace installs its tools on a machine');
-    const h = this.get(id); const at = Date.now(); if (on) h.toolsOff = { at, setBy: SETBY.mark('off', by, at) }; else delete h.toolsOff;
+    const h = this.get(id); const at = Date.now(), { [id]: gone, ...rest } = this._state.toolsOffBy || {}; void gone; if (on) h.toolsOff = { at }; else delete h.toolsOff;
+    if (on) rest[id] = SETBY.mark(SETBY.keyOf(at), by, at); if (Object.keys(rest).length) this._state.toolsOffBy = rest; else delete this._state.toolsOffBy;
     this._save(); return h;
   }
   /** The row's "last run" — throttled like the dial facts (one write per machine per 60 s; a crash loses ≤ 60 s of

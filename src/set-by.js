@@ -24,17 +24,20 @@ const keyOf = (v) => (v === undefined || v === null ? '-' : Array.isArray(v) ? `
 /** …of a list whose order says nothing */
 const setKey = (v) => keyOf(Array.isArray(v) ? v.map(String).sort() : v);
 
-const mark = (v, by, at) => ({ v, at: Number(at) > 0 ? Number(at) : 0, by: authorOf(by) });
+/** `was`: the mark that this one takes the place of, for a press that is taken back (one step, no further) */
+const mark = (v, by, at, was = null) => ({ v, at: Number(at) > 0 ? Number(at) : 0, by: authorOf(by), ...(was ? { was: { v: was.v, at: was.at, by: was.by } } : {}) });
 /** a kept mark, read again → a mark | null */
-const markOf = (m) => (m && typeof m === 'object' && typeof m.v === 'string' && Number(m.at) > 0 ? mark(m.v, m.by, m.at) : null);
+const markOf = (m) => (m && typeof m === 'object' && typeof m.v === 'string' && Number(m.at) > 0 ? mark(m.v, m.by, m.at, m.was ? markOf({ ...m.was, was: null }) : null) : null);
 /** does it speak of the value that stands → the mark | null */
 const stands = (m, v) => { const x = markOf(m); return x && x.v === v ? x : null; };
 /** the mark after a write: somebody who sets what stands already decides nothing anew */
-const after = (m, was, is, by, at) => { const had = stands(m, was); return was === is && had ? had : mark(is, by, at); };
+const after = (m, was, is, by, at) => { const had = stands(m, was); return was === is && had ? had : mark(is, by, at, had); };
+/** …and after a press that is taken back: the mark that stood before it, where that is the value again */
+const back = (m, was, is, by, at) => { const had = stands(m, was); return had && had.was && had.was.v === is ? markOf(had.was) : after(m, was, is, by, at); };
 /** …and where the value only lost what is gone (an account that was removed), its author stays */
 const carried = (m, was, is) => { const had = stands(m, was); return had ? { ...had, v: is } : null; };
 
 /** what a page reads: { kind, rule?, name?, at } | null: not known */
 const told = (m, v) => { const x = stands(m, v); return x ? { kind: x.by.kind, ...(x.by.kind === 'hub' ? { rule: x.by.id } : {}), ...(x.by.name ? { name: x.by.name } : {}), at: x.at } : null; };
 
-module.exports = { KINDS, RULES, authorOf, hub, keyOf, setKey, mark, markOf, stands, after, carried, told };
+module.exports = { KINDS, RULES, authorOf, hub, keyOf, setKey, mark, markOf, stands, after, back, carried, told };

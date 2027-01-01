@@ -369,16 +369,16 @@ class AccountManager {
   /** the fields of the programs whose default is such a key now */
   _keyedFields(list = this._state) { return listHarnesses().filter((h) => h.creds && h.creds.defaultIdField && list[h.creds.defaultIdField] === undefined && this._byUse(list)[h.id]).map((h) => h.creds.defaultIdField); }
   /** …and its one writer (`list`: the list a removal is about to land) */
-  _setDefaultOf(backend, id, list = this._state, by = null) {
+  _setDefaultOf(backend, id, list = this._state, by = null, undo = false) {
     const f = this._credsOf(backend).defaultIdField, { [backend]: key, ...rest } = this._byUse(list), was = this._defaultIn(list, backend); void key;
     if (isThirdParty(id)) { delete list[f]; list.defaultsByUse = { ...rest, [backend]: id }; }
     else { list[f] = id || null; if (Object.keys(rest).length) list.defaultsByUse = rest; else delete list.defaultsByUse; }
-    this._markDefault(list, backend, was, by);
+    this._markDefault(list, backend, was, by, undo);
   }
-  /** WHO CHOSE IT, AND WHEN (src/set-by.js), by program: bound to the value, so a hub that writes the one and not the other (an older release) leaves «not known». `by` null: whoever set it did not say */
-  _markDefault(list, backend, was, by) {
+  /** WHO CHOSE IT, AND WHEN (src/set-by.js), by program: bound to the value, so a hub that writes the one and not the other (an older release) leaves «not known». `by` null: whoever set it did not say · `undo`: a press that is taken back, so whoever chose what stood before it chose it still */
+  _markDefault(list, backend, was, by, undo = false) {
     const all = list.defaultsSetBy && typeof list.defaultsSetBy === 'object' && !Array.isArray(list.defaultsSetBy) ? list.defaultsSetBy : {};
-    list.defaultsSetBy = { ...all, [backend]: SET.after(all[backend], SET.keyOf(was), SET.keyOf(this._defaultIn(list, backend)), by, Date.now()) };
+    list.defaultsSetBy = { ...all, [backend]: (undo ? SET.back : SET.after)(all[backend], SET.keyOf(was), SET.keyOf(this._defaultIn(list, backend)), by, Date.now()) };
   }
   /** a default that ends with what it named, or goes along with it: VibeSpace's own act, by one of its rules */
   _defaultGoes(list, field, to, rule) { for (const h of listHarnesses()) if (h.creds && h.creds.defaultIdField === field) { const was = this._defaultIn(list, h.id); list[field] = to; this._markDefault(list, h.id, was, SET.hub(rule)); } }
@@ -870,7 +870,7 @@ class AccountManager {
         if (type === 'pooled' && this.memberBoundPool(a)) {
           // B-4373 unit A: a member-bound pool has no folder and no current member — its row says whether any member is signed in
           const signed = (this.poolMembers(a.id) || []).length > 0;
-          return { ...base, pooled: true, memberBound: true, facts: null, loggedIn: signed, email: null, subscriptionType: null, current: null, currentName: null, members: this._listedOf(a), memberOptions: this.poolMembersShown(a.id), auto: true, priority: [], hot: false, boundMove: a.boundMove === 'allow' ? 'allow' : 'ask' };   // B-4373 step 2 R1 (r13962): the row carries the pool's «When a conversation reaches its limit», so the dialog opens on it
+          return { ...base, pooled: true, memberBound: true, facts: null, loggedIn: signed, email: null, subscriptionType: null, current: null, currentName: null, members: this._listedOf(a), memberOptions: this.poolMembersShown(a.id), setBy: this._poolSaid(a), auto: true, priority: [], hot: false, boundMove: a.boundMove === 'allow' ? 'allow' : 'ask' };   // B-4373 step 2 R1 (r13962): the row carries the pool's «When a conversation reaches its limit», so the dialog opens on it
         }
         if (type === 'pooled') {
           // B-360d: the KEPT facts of the pool's folder (its link and its current member's files, read off the loop) — no file here
@@ -2722,7 +2722,7 @@ class AccountManager {
   // is derived from the account; when clearing (id null) the caller passes it.
   // A THIRD PARTY'S KEY MAY BE THE DEFAULT (row B-6631, the owner 2026-12-30: «ONLY by the person's own press; it costs by use; nothing ever moves there by itself, a pool never falls onto it»). It is a program's default by its
   // provider's id, so `backend` says whose (one key may serve several). The route takes it from a person alone (src/server/account-usage-routes.js); what it means for a start is src/ws-create.js's (`byUse`).
-  setDefault(id, backend = 'claude', { by = null } = {}) {
+  setDefault(id, backend = 'claude', { by = null, undo = false } = {}) {
     this._refuseWhileHeld();   // r2947 (2) / r3043: an adding or changing act over a list that could not be read is refused by name
     let be = backend;
     if (id != null && isThirdParty(id)) {
@@ -2735,7 +2735,7 @@ class AccountManager {
       if (this.nobodyIn(id)) throw emptyPool(a);   // (row B-6631) no new conversation could start
       be = this._acctBackend(a);
     }
-    this._setDefaultOf(be, id || null, this._state, by); // per-harness default-account field (S2)
+    this._setDefaultOf(be, id || null, this._state, by, undo); // per-harness default-account field (S2)
     this._save();
     this._notify();
   }

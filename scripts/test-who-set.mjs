@@ -55,6 +55,8 @@ console.log('③ what new conversations start on');
   const a = await put(sub), s1 = said(); ok(a.status === 200 && lean(s1) === 'person:Chrome, Linux' && s1.at >= T0 && W.pushed.at(-1).defaultsSetBy[F].at === s1.at, 'the press writes who and when, and every page hears of both', [a.body, s1]);
   await put(sub, { 'User-Agent': PHONE }); ok(J(said()) === J(s1), 'the same one chosen again on a phone: it was chosen before that', said());
   await put(two, { ...bearer('vsst', 'its-own'), ...UA }); const s2 = said(); await put(null, { 'User-Agent': PHONE }); const s3 = said(); ok(lean(s2) === 'agent:Prices' && lean(s3) === 'person:Safari, iOS' && am.list()[F] === null, 'an agent\'s own act is the agent\'s; taken back, that too is somebody\'s choice', [s2, s3]);
+  const a1 = await put(two), had = said(), a2 = await put(sub, { 'User-Agent': PHONE }), undo = await S.call('POST', '/api/accounts/default', { id: two, backend: 'claude', ifNow: sub }, { 'User-Agent': PHONE }), s0 = said(); await S.call('POST', '/api/accounts/default', { id: sub, backend: 'claude', ifNow: two }, { 'User-Agent': PHONE });
+  ok(a1.status === 200 && a2.status === 200 && undo.status === 200 && J(s0) === J(had) && lean(said()) === 'person:Safari, iOS', 'a press that is taken back gives the value to whoever had chosen it before, with its time; one step, and no further', [had, s0, said()]);
   await put(three); am.remove(three); const s4 = said(); await put(ds.id); const s5 = said(); await S.call('DELETE', `/api/providers/${ds.id}`); const s6 = said();
   ok(lean(s4) === 'hub:account-gone' && lean(s5) === 'person:Chrome, Linux' && lean(s6) === 'hub:key-gone' && am.list()[F] === null, 'the account it named is removed, or the key: VibeSpace ended it, by that rule', [s4, s5, s6]);
   const solo = W.sub('Solo'), pool = am.createPool({ name: 'Small', members: [solo] }).id; await put(pool); am.remove(solo); ok(lean(said()) === 'hub:pool-empty', 'nobody is left in the pool it named', said());
@@ -88,13 +90,16 @@ console.log('⑤ which agents may use a key');
 console.log('⑥ a computer that stays free of VibeSpace\'s tools');
 {
   const { HostManager } = require(path.join(REPO, 'src/hosts.js')), H = new HostManager({ dataDir: scratchDir('whoset-hosts') }); H._state.hosts.push({ id: 'host-box', name: 'Box', user: 'u', host: 'box.example', port: 22 });
-  H.keepToolsOff('host-box', true, { by: { kind: 'person', id: 'local', name: 'Chrome, Linux' } }); const on = H.toolsKeptOffBy('host-box'); H._state.hosts[0].toolsOff = { at: 5 }; const older = [H.toolsKeptOff('host-box'), H.toolsKeptOffBy('host-box')]; H.keepToolsOff('host-box', false);
+  H.keepToolsOff('host-box', true, { by: { kind: 'person', id: 'secret-handle', name: 'Chrome, Linux' } }); const on = H.toolsKeptOffBy('host-box'), out = J([H.list(), H.get('host-box'), H.exportBundle()]), kept = J(H._state);
+  const H2 = new HostManager({ dataDir: scratchDir('whoset-hosts-2') }); H2.importBundle(JSON.parse(J(H.exportBundle()))); H._state.hosts[0].toolsOff = { at: 5 }; const older = [H.toolsKeptOff('host-box'), H.toolsKeptOffBy('host-box')]; H.keepToolsOff('host-box', false);
   ok(lean(on) === 'person:Chrome, Linux' && on.at >= T0, 'who keeps it so, and since when', on); ok(older[0] === 5 && older[1] === null && H.toolsKeptOffBy('host-box') === null, 'one from before says when and not who; one that has them again says nothing', older);
+  ok(!out.includes('secret-handle') && /toolsOff/.test(out) && kept.includes('secret-handle') && H2.toolsKeptOff('host-box') > 5 && H2.toolsKeptOffBy('host-box') === null, 'a machine\'s record goes whole to every page and into an exported file: no handle of a sign-in in either, and a hub that takes the file in names nobody, for nobody pressed there', out.slice(0, 200));
 }
 
 console.log('⑦ a value that somebody else wrote');
 {
-  am.setDefault(sub, 'claude', { by: { kind: 'person', id: 'secret-handle', name: 'Chrome, Linux' } }); const l = J(am.list()), p = am.get(P); ok(!l.includes('secret-handle') && J(am._state).includes('secret-handle'), 'a page is told the browser and the time, never the handle of a sign-in');
+  const HIDES = { kind: 'person', id: 'secret-handle', name: 'Chrome, Linux' }, k2 = (await store.add({ preset: 'deepseek', key: KEY, programs: ['claude'] }, { by: HIDES })).provider, listed = J((await S.call('POST', '/api/providers/list')).body);
+  am.setDefault(sub, 'claude', { by: HIDES }); am.updatePool(P, { priority: [sub] }, { by: HIDES }); const l = J(am.list()) + J(W.pushed.at(-1)) + listed + J(am.exportBundle()), p = am.get(P); ok(!l.includes('secret-handle') && J(am._state).split('secret-handle').length === 3 && J(store.get(k2.id)).includes('secret-handle') && lean(row().setBy.priority) === 'person:Chrome, Linux', 'a page is told the browser and the time, never the handle of a sign-in');
   am._state[F] = two; p.members = [sub, two]; ok(said() === null && row().setBy.members === null, 'changed without its mark: not known, and never the last author\'s', [said(), row().setBy]);
   const Loose = M.load('src/set-by.js', anchored(read('src/set-by.js'), 'return x && x.v === v ? x : null; };', 'return x; };', 'a mark that counts for any value'), 'loose'); ok(Loose.told(SET.mark('=a', { kind: 'person', name: 'Chrome' }, 5), '=b').name === 'Chrome', 'RED (a mark that is not held against the value): the last author is named for what another one did');
 }

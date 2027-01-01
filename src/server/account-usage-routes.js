@@ -520,7 +520,7 @@ app.post('/api/accounts/default', (req, res) => {
   if (/^pv-/.test(String(req.body?.id || ''))) { const who = require('../routes/vault.js').personVerdict(req); if (!who.ok) return res.status(403).json({ code: who.code || 'human_only', error: 'only a person on this page starts new conversations on a key that is paid by use' }); }
   // `ifNow` (the «Undo» of a press): it takes back that press alone. Another choice made since, on another device, stands
   const be = req.body?.backend || 'claude'; if (req.body?.ifNow !== undefined && !accounts.held?.() && (req.body.ifNow || null) !== accounts.defaultOf(be)) return res.status(409).json({ code: 'default_moved', error: 'another choice was made since: nothing was changed' });
-  try { accounts.setDefault(req.body?.id || null, be, { by: whoSets(req) }); res.json({ success: true }); }
+  try { accounts.setDefault(req.body?.id || null, be, { by: whoSets(req), undo: req.body?.ifNow !== undefined }); res.json({ success: true }); }
   catch (e) { failAcct(res, e); }
 });
 // reveal the decrypted key on request (the door: src/routes/account-tails.js revealKeyDoorOf — a set-up vault's window, else B-ee0a's
