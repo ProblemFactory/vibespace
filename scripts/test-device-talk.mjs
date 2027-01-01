@@ -5,7 +5,7 @@
 //  ① the three connections hear the same words, and the words that are written down
 //  ② a machine whose own list is shorter refuses by name, and does nothing of it; a wrong token and another version of the frames are turned away
 //  ③ every word the agent hears has a row, every row is a word it hears, and the number of words that the talk does not say only falls
-//  ④ RED: three agents broken on purpose, each with one act that says another thing than it did
+//  ④ RED: an agent that is broken in seven ways, each seen at a line of its own; a bridge that changes one number
 // It takes the place of test-agentd-m3m4 (each of its legs is a line of the talk). It starts no agent program and asks no vendor: the home, the
 // conversations in it and the «claude» that holds one are made up, and the agent finds its tools in a folder of this run alone.
 //   --record                 writes recording.json anew (look at the difference: each changed line is a changed promise to every hub)
@@ -54,9 +54,10 @@ async function machine(name, { policy = null, preload = null, bridgePreload = nu
   const withOne = (code, file) => { if (!code) return AGENT; const f = path.join(dir, file); fs.writeFileSync(f, code); return [AGENT[0], '--require', f, ...AGENT.slice(1)]; };
   const hub = new WebSocketServer({ host: '127.0.0.1', port: 0 }); await new Promise((r) => hub.on('listening', r)); servers.push(hub); const dialed = new Promise((r) => hub.on('connection', (ws) => r(ofWebSocket(ws))));
   const [bin, ...rest] = withOne(preload, 'red.cjs'), agent = spawn(bin, [...rest, '--dial', `ws://127.0.0.1:${hub.address().port}/api/device-dial`], { env: { ...env, VIBESPACE_DIAL_TOKEN: 'vsdt_made_up' }, stdio: 'ignore' }); kids.push(agent);
+  const words = { ...PORTS, AGENT: agent.pid, CLAUDE: claude.pid };
   const first = openSocket(root); first.catch(() => { });
   const ways = { socket: () => openSocket(root), stdio: async () => { (await first).end(); const [b, ...r] = withOne(bridgePreload, 'red-bridge.cjs'), c = spawn(b, [...r, '--stdio'], { env, stdio: ['pipe', 'pipe', 'ignore'] }); kids.push(c); return ofChild(c); }, websocket: () => dialed };
-  const over = async (names, lines) => { const meet = meeting(names.length); return Object.fromEntries(await Promise.all(names.map(async (way) => [way, await read({ way, stream: await ways[way](), dir, home, token, talk: TALK, lines, meet, words: PORTS })]))); };
+  const over = async (names, lines) => { const meet = meeting(names.length); return Object.fromEntries(await Promise.all(names.map(async (way) => [way, await read({ way, stream: await ways[way](), dir, home, token, talk: TALK, lines, meet, words })]))); };
   return { over };
 }
 
@@ -65,15 +66,23 @@ const J = (x) => JSON.stringify(x);
 const apart = (a, b) => (a.length !== b.length ? [`${a.length} lines and ${b.length}`] : a.flatMap((x, i) => { const { can: _a, ...p } = x, { can: _b, ...q } = b[i]; return J(p) === J(q) ? [] : [`«${x.name}»: ${J(p.heard).slice(0, 220)}${p.came === undefined ? '' : ` came ${p.came}`} · written down: ${J(q.heard).slice(0, 220)}${q.came === undefined ? '' : ` came ${q.came}`}`]; }));
 
 const LESS = { v: 1, allow: ['run'], all: false, at: 1, by: 'install' };
-const REDS = {
-  'a command that failed is told as one that did not': { preload: "const cp=require('child_process'),real=cp.execFile;cp.execFile=(f,a,o,cb)=>real(f,a,o,typeof cb==='function'?(e,x,y)=>cb(e&&e.code===3?null:e,x,y):cb);" },
-  'a file is told as renamed and is not': { preload: "const fs=require('fs'),real=fs.renameSync;fs.renameSync=(a,b)=>(String(b).includes('zwei')?undefined:real(a,b));" },
-  'one connection alone says another number': { way: 'stdio', bridgePreload: "const w=process.stdout.write.bind(process.stdout);process.stdout.write=(b,...r)=>{const s=Buffer.from(b),i=s.indexOf('\"code\":3');if(i>=0)s[i+7]=52;return w(s,...r);};" },
+// Each break is made in the agent before it loads, and has to be seen at a line of its own; the agent lies or errs in all of them at once, so one reading is enough.
+const MANY = {
+  'a command that failed is told as one that did not': ['a command that fails', "{const o=cp.execFile;cp.execFile=(f,a,x,cb)=>o(f,a,x,typeof cb==='function'?(e,p,q)=>cb(e&&e.code===3?null:e,p,q):cb);}"],
+  'a file is told as renamed and is not': ['…the old name is gone, the new one stands', "{const o=fs.renameSync;fs.renameSync=(a,b)=>(String(b).includes('zwei')?undefined:o(a,b));}"],
+  'a port that leads here stands open to every address': ['…it is open to this machine alone', "{const o=net.Server.prototype.listen;net.Server.prototype.listen=function(...a){if(typeof a[0]==='number'&&typeof a[1]==='string')a[1]='0.0.0.0';return o.apply(this,a);};}", ['…that door is open to this machine alone', '…and that one', '…it is handed out to this machine alone']],
+  'a command runs in another folder': ['a command told as it runs: in its folder, with its word', "for(const k of ['execFile','spawn']){const o=cp[k];cp[k]=function(...a){for(const x of a)if(x&&x.cwd&&/files-/.test(x.cwd))x.cwd='/';return o.apply(cp,a);};}", ['a conversation behind a pipe']],
+  'the words around a command are dropped': ['a command with a word around it', "for(const k of ['execFile','spawn']){const o=cp[k];cp[k]=function(...a){for(const x of a)if(x&&x.env)delete x.env.TALK_WORD;return o.apply(cp,a);};}"],
+  'every time is of the year 2001': ['look at it', "fix.push(s=>s.replace(/(\"mtime(?:Ms)?\":)\\d{13}/g,'$11000000000000'));"],
+  'a program is told under the number of another': ['a command that runs on', "fix.push(s=>s.replace(/\"pid\":(\\d+)/g,(m,d)=>'\"pid\":'+'9'.repeat(d.length)));"],
 };
+const BROKEN = `const cp=require('child_process'),fs=require('fs'),net=require('net'),fix=[];${Object.values(MANY).map((x) => x[1]).join('')}{const o=net.Socket.prototype.write;net.Socket.prototype.write=function(b,...r){if(typeof b==='string'||Buffer.isBuffer(b)){const s=Buffer.from(b).toString('latin1');if(/"(pid|mtime)/.test(s))b=Buffer.from(fix.reduce((x,f)=>f(x),s),'latin1');}return o.call(this,b,...r);};}`;
+// …and one that only one connection hears: the bridge that carries the stdio stream changes a number on its way
+const BRIDGE = "const w=process.stdout.write.bind(process.stdout);process.stdout.write=(b,...r)=>{const s=Buffer.from(b),i=s.indexOf('\"code\":3');if(i>=0)s[i+7]=52;return w(s,...r);};";
 const [main, less, ...reds] = await Promise.all([
   machine('whole').then((m) => m.over(['socket', 'stdio', 'websocket'])),
   machine('less', { policy: LESS }).then(async (m) => ({ less: (await m.over(['socket'], TALK.less)).socket, greetings: (await Promise.all(TALK.greetings.map((g) => m.over(['socket'], [g])))).flatMap((x) => x.socket) })),
-  ...(OTHER || RECORD ? [] : Object.values(REDS).map(async (r, i) => { const way = r.way || 'socket'; return (await (await machine(`red-${i}`, r)).over([way]))[way]; })),
+  ...(OTHER || RECORD ? [] : [machine('broken', { preload: BROKEN }).then(async (m) => (await m.over(['socket'])).socket), machine('bridge', { bridgePreload: BRIDGE }).then(async (m) => (await m.over(['stdio'])).stdio)]),
 ]);
 for (const s of servers) { for (const c of s.clients || []) c.terminate(); s.close(); }
 
@@ -103,7 +112,9 @@ console.log('③ the words');
 }
 
 if (!OTHER && !RECORD) {
-  console.log('④ RED: agents that are broken on purpose');
-  Object.keys(REDS).forEach((name, i) => { const d = apart(reds[i], WRITTEN.lines); ok(d.length > 0 && d.length < 6, `${name}: seen, in ${d.length} line(s)`, d.join('\n      ') || 'nothing differed'); });
+  console.log('④ RED: an agent that is broken in seven ways, and a bridge that changes a number');
+  const seen = new Set(apart(reds[0], WRITTEN.lines).map((x) => /^«(.*?)»/.exec(x)?.[1]));
+  for (const [name, [line, , also = []]] of Object.entries(MANY)) { const not = [line, ...also].filter((l) => !seen.has(l)); ok(not.length === 0, `${name}: seen at «${line}»${also.length ? ` and ${also.length} more` : ''}`, `not seen at: ${not.join(' · ')}`); }
+  const b = apart(reds[1], WRITTEN.lines); ok(b.length === 1 && b[0].startsWith('«a command that fails»'), 'one connection alone says another number: seen at the one line', b.join('\n      ') || 'nothing differed');
 }
 report();

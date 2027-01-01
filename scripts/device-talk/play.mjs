@@ -5,6 +5,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -64,11 +65,14 @@ const filled = (v, words) => (typeof v === 'string' ? Object.entries(words).redu
  *  the talk (`vary`: told by its kind alone · `mayBeMissing`: left out) and never judged here. */
 export async function read({ way, stream, dir, home, token, talk, lines = talk.lines, meet = async () => { }, words = {} }) {
   const files = path.join(dir, `files-${way}`); fs.mkdirSync(files, { recursive: true });
-  const w = new Wire(stream), heardAll = [], known = { D: files, HOME: home, WAY: way, ...words }; let id = 100, chan = 10;
+  const w = new Wire(stream), heardAll = [], known = { D: files, HOME: home, WAY: way, ...words }; let id = 100, chan = 10, saidPid = null, came = 0;
   const back = [[files, '<D>'], [home, '<HOME>'], [`-${way}`, '-<WAY>']];
-  const ports = () => Object.entries(known).filter(([k, v]) => typeof v === 'number' && !/16$/.test(k)).map(([k, v]) => [`:${v}`, `:<${k}>`]);
+  const ports = () => Object.entries(known).filter(([k, v]) => typeof v === 'number' && !/16$|^AGENT$|^CLAUDE$/.test(k)).map(([k, v]) => [`:${v}`, `:<${k}>`]);
   const plain = (s) => [...back, ...ports()].reduce((x, [a, b]) => x.split(a).join(b), s);
   const told = (v, vary, key = '') => {
+    if (talk.now.fields.includes(key) && v !== undefined && v !== null) return typeof v === 'number' && Math.abs(Date.now() - v) <= talk.now.within ? '<now, in ms>' : `<not now in ms: ${typeof v}>`;
+    if (talk.counts.includes(key) && typeof v === 'number') return v === came ? '<all that came>' : `<${v}, and ${came} came>`;
+    if (talk.programs.includes(key) && v !== undefined && v !== null) return v === known.AGENT ? '<the agent>' : v === known.CLAUDE ? '<the claude>' : v === saidPid ? '<the program that said so>' : `<the number of none of them: ${typeof v}>`;
     if (vary.includes(key) && v !== undefined && v !== null) return `<${Array.isArray(v) ? 'list' : typeof v}>`;
     if (typeof v === 'string') return plain(v);
     if (Array.isArray(v)) { const a = v.map((x) => told(x, vary)); return talk.anyOrder.includes(key) ? a.sort((x, y) => (JSON.stringify(x) < JSON.stringify(y) ? -1 : 1)) : a; }
@@ -78,6 +82,11 @@ export async function read({ way, stream, dir, home, token, talk, lines = talk.l
   };
   for (const t of lines) {
     if (t.meet) await meet();
+    if (t.elsewhere) {
+      const others = ['127.0.0.2', ...Object.values(os.networkInterfaces()).flat().filter((a) => a && a.family === 'IPv4' && !a.internal).map((a) => a.address)];
+      const open = await Promise.all(others.map((host) => new Promise((r) => { const s = net.connect({ port: Number(known[t.elsewhere]), host }); const end = (x) => { clearTimeout(late); s.destroy(); r(x); }, late = setTimeout(() => end(false), 1500); s.once('connect', () => end(true)); s.once('error', () => end(false)); })));
+      heardAll.push({ name: t.name, heard: [{ elsewhere: open.some(Boolean) ? 'OPEN' : 'shut' }] }); continue;
+    }
     if (t.hello) {
       w.say({ op: 'hello', protoVersion: 1, hostToken: token, serverVersion: '0.0.0', nonceH: crypto.randomBytes(32).toString('base64'), ...t.hello });
       const a = await w.until(() => w.lines.find((x) => ['hello-ack', 'auth-fail', 'proto-mismatch'].includes(x.op)), 10000);
@@ -99,9 +108,11 @@ export async function read({ way, stream, dir, home, token, talk, lines = talk.l
     let heard = await w.until(enough, t.silent ? 250 : 8000) || answers();
     if (t.knock) { const push = heard[0]; if (push) { const got = await w.until(() => (w.bytes.get(push.chan) || NONE).toString().includes(t.bytes) || undefined, 4000); w.frame(DATA, push.chan, Buffer.from('come in')); const back2 = await w.until(() => doorSaid.includes('come in') || undefined, 4000); heard = [...heard, { came: got === true, went: back2 === true }]; } door.destroy(); }
     for (const [k, f] of Object.entries(t.keep || {})) { const v = heard.find((x) => x[f] !== undefined)?.[f]; known[k] = v; if (f === 'port') known[`${k}16`] = Number(v || 0).toString(16).padStart(4, '0'); }
-    const vary = [...talk.vary, ...(t.vary || [])], bytes = had().subarray(before);
+    const vary = [...talk.vary, ...(t.vary || [])], counted = heard.flatMap((x) => talk.counts.map((k) => x[k])).filter((n) => typeof n === 'number');
+    for (const n of counted) await w.until(() => (had().length >= n ? true : undefined), 4000);   // a count rides the control channel and may overtake the bytes it counts
+    const bytes = had().subarray(before); came = had().length; saidPid = Number((/pid:(\d+)/.exec(had().toString()) || [])[1]) || null;
     heardAll.push({ name: t.name, heard: t.holds ? [{ op: heard[0]?.op, holds: JSON.stringify(heard).includes(filled(t.holds, known)) }] : (t.once ? heard.slice(0, 1) : heard).map((x) => told(x, vary)),
-      ...(t.says ? { came: bytes.includes(asBytes(t.says)) } : t.chan && bytes.length ? { bytes: t.raw ? bytes.toString('hex') : plain(bytes.toString()) } : {}) });
+      ...(t.says ? { came: bytes.includes(asBytes(t.says)) } : t.chan && bytes.length ? { bytes: t.raw ? bytes.toString('hex') : plain(bytes.toString()).replace(/pid:\d+/g, 'pid:<n>') } : {}) });
   }
   stream.end?.(); return heardAll;
 }
