@@ -67,12 +67,12 @@ function onceOf(fd, rows, end) {
   };
 }
 
-/** THE FILE FROM A PLACE ON → batches of [{ line, start, rec, over?, twice? }], the newest records in one piece at the end; its `end` says what was passed over behind them. `from`: { line, start } */
-function* read(fd, { from = null, size, rows }) {
+/** THE FILE FROM A PLACE ON → batches of [{ line, start, rec, over?, twice? }], the newest records in one piece at the end; its `end` says what was passed over behind them. `from`: { line, start }; `moves()`: a part was read, whether anything came of it or not */
+function* read(fd, { from = null, size, rows, moves = () => { } }) {
   const once = onceOf(fd, rows, size), last = Math.max(from ? from.start : 0, size - TAIL); const held = [];
   try {
     for (const ls of linesFrom(fd, { start: from ? from.start : 0, line: from ? from.line : 0, end: size })) {
-      const out = []; for (const l of ls) { const rec = parse(l); if (!rec) continue; if (isSub(rec)) continue; const x = once.take(rec, l.start); if (x) out.push({ line: l.line, start: l.start, ...x }); }
+      moves(); const out = []; for (const l of ls) { const rec = parse(l); if (!rec) continue; if (isSub(rec)) continue; const x = once.take(rec, l.start); if (x) out.push({ line: l.line, start: l.start, ...x }); }
       const cut = out.findIndex((e) => e.start >= last), early = cut < 0 ? out : out.slice(0, cut); if (early.length) yield early; if (cut >= 0) held.push(...out.slice(cut));
     }
     held.end = once.end(); yield held;

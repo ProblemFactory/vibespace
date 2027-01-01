@@ -241,7 +241,7 @@ function listFacts(records, other, { whole = false, apart = null } = {}) {
   let gap = null, again = [];
   for (const r of records) {
     const id = idOf(r);
-    if (ofCompaction(r) && r.type === 'system') again = [];
+    if (ofCompaction(r) && r.type === 'system' && !other.has(r)) again = [];   // (not at its second place: whom it left behind is asked of the one that is read)
     if (other.has(r)) {
       if (!id) continue;   // a row with no id goes with the record it stands behind
       again.push(id);

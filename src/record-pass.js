@@ -57,8 +57,8 @@ function stopsIn(entries) {
 }
 
 /** THE RECORDS BEHIND A PLACE ARE LAID. `batches(rows)`: they come as [{ line, start, rec, over?, twice? }, …] one part behind the other, the newest ones last (src/record-file.js `read`; `rows`: what this record knows of those that stand farther up); `from`: a stop of this record's ({ ord, places, knows: `load` of its state }), or null:
- *  from the file's beginning, into a file that nobody reads yet, so its rows are written as they come. From a stop on everything is one transaction. `still()`: is it the file that was looked at; `moves()`: a part was read. → { cards, laid, changed, stops } */
-function lay(db, batches, { from = null, conv = null, inputs = null, src = 1, sign = null, still = () => true, moves = () => { }, done = null } = {}) {
+ *  from the file's beginning, into a file that nobody reads yet, so its rows are written as they come. From a stop on everything is one transaction. `still()`: is it the file that was looked at. → { cards, laid, changed, stops } */
+function lay(db, batches, { from = null, conv = null, inputs = null, src = 1, sign = null, still = () => true, done = null } = {}) {
   const left = from ? from.knows : null, base = from ? from.ord : 0, first = left ? left.ord : 0, line0 = from ? from.places.line : 0, stops = [], moved = new Map(); let rows = [], laid = 0;
   const put = db.prepare(`INSERT INTO card (ord, ${FORM.CARD_COLUMNS.join(', ')}) VALUES (?, ${FORM.CARD_COLUMNS.map(() => '?').join(', ')})`), change = db.prepare(`UPDATE card SET ${FORM.CARD_COLUMNS.map((c) => `${c} = ?`).join(', ')} WHERE at = ?`), byAt = db.prepare('SELECT * FROM card WHERE at = ?');
   let changed = 0, turn = Infinity; const values = (r) => FORM.CARD_COLUMNS.map((k) => r[k]), again = (r) => { turn = Math.min(turn, r.turn); change.run(...values(r), r.at); changed++; };
@@ -71,6 +71,7 @@ function lay(db, batches, { from = null, conv = null, inputs = null, src = 1, si
   const flush = () => { db.exec('BEGIN IMMEDIATE'); try { write(); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; } };
   const leaves = (c) => { rows.push(FORM.rowOf(c, { sessionId: SID, ids: true, src, at: c.__ord })); if (Number.isFinite(c.__pos)) moved.set(c.__ord, c.__pos); if (!from && rows.length >= FLUSH) flush(); };
   const pass = HP.createPass({ backend: 'claude', prefix: SID, threadId: conv, every: Infinity, inputs, rows: { reads() { }, leaves, bytes: () => 0 }, from: left }), { mm, ledger } = pass;
+  if (inputs && inputs.handOvers) mm._handOvers = new Set(inputs.handOvers);   // (the presses whose group messages stand in the hub's list as they came: their frame in the file is no card: src/normalizers.js rebuildHistory)
   if (!mm._listFacts) mm._listFacts = { behind: new Map(), end: null, shut: null }; const facts = mm._listFacts;   // (what a list says of itself that passes places over: src/read-once.js listFacts)
   /** THE LAST COMPACTION: { id, at: the number of the first card behind it, start: its byte, ids: whom it named (null: that is not known, and nobody is left behind), ats: …or the cards of the stretch it named, again: whose record stands behind it once more } */
   let border = left && left.beside.border ? { ...left.beside.border, again: new Set(left.beside.border.again) } : null; const met = (id) => { if (border && typeof id === 'string') border.again.add(id); };
@@ -87,21 +88,21 @@ function lay(db, batches, { from = null, conv = null, inputs = null, src = 1, si
   };
   const part = (es) => { if (!es.length) return; for (const e of es) if (e.over) facts.behind.set(e.rec, e.over); pass.feed(es); facts.behind.clear(); };
   const feed = (es) => { let a = 0; es.forEach((e, i) => { if (e.over) for (const r of e.over.rows) met(r.uuid); if (e.twice) met(e.rec.uuid); const edge = isBoundary(e.rec); if (!edge && e.rec.type !== 'tombstone') return; part(es.slice(a, i + 1)); a = i + 1; if (edge) border = borderOf(e); else strike(e); }); part(es.slice(a)); };
-  let held = null; for (const es of batches(known)) { if (!from && !mm._stampTs) mm._listBegins(es.map((e) => e.rec)); if (held) feed(held); held = es; moves(); }   // (_listBegins: a row before the first one with a time has that one's)
+  let held = null; for (const es of batches(known)) { if (!from && !mm._stampTs) mm._listBegins(es.map((e) => e.rec)); if (held) feed(held); held = es; }   // (_listBegins: a row before the first one with a time has that one's)
   if (held) { let at = 0; for (const i of stopsIn(held)) { feed(held.slice(at, i)); at = i; if (pass.mayStop(held[i].rec)) { if (from) stops.length = 0; stops.push({ places: { line: held[i].line, start: held[i].start, mint: pass.ord }, state: save(pass, { border }) }); } } feed(held.slice(at)); }   // (gone on with: the newest place alone, for the older ones stand there, and of a conversation of fifty thousand cards each is four megabytes to be written behind every turn)
   if (held && held.end) { for (const r of held.end.rows) met(r.uuid); facts.end = held.end; mm._pastTheLast(); } pass.finish(); pass.stamp(); for (const c of mm.messages) leaves(c);
   if (sign) for (const s of stops) s.places.sign = sign(s.places.start);
   if (!still()) throw Object.assign(new Error('the file was written anew while it was read'), { code: 'ECHANGED' });
   db.exec('BEGIN IMMEDIATE');
   try {
-    if (from) { db.prepare('DELETE FROM card WHERE at >= ?').run(first); db.prepare('DELETE FROM stop WHERE ord > ?').run(base); db.prepare('DELETE FROM seen WHERE start >= ?').run(start0); }
+    if (from) { const cut = db.prepare('SELECT MIN(turn) AS n FROM card WHERE at >= ?').get(first).n; if (cut !== null) turn = Math.min(turn, Number(cut)); db.prepare('DELETE FROM card WHERE at >= ?').run(first); db.prepare('DELETE FROM stop WHERE ord > ?').run(base); db.prepare('DELETE FROM seen WHERE start >= ?').run(start0); }
     write();
     // what was taken back, and what is not taken back any more: as the pass has it now; a card that it still holds has been written above
     const struck = new Map(), here = new Set(mm.messages.map((m) => m.__ord)), stood = new Set(db.prepare(`SELECT at FROM card WHERE marks & ${FORM.MARKS.rewound}`).all().map((r) => Number(r.at)));
     for (let i = 0; i < ledger.n; i++) if (ledger.rw[i]) struck.set(ledger.ord[i], i);
     for (const at of stood) if (!struck.has(at) && !here.has(at)) again(FORM.marked(byAt.get(at), { rewound: undefined }));
     for (const [at, i] of struck) if (!here.has(at) && (!stood.has(at) || ledger.rwAt[i] >= line0)) { const was = byAt.get(at), kind = ledger.markAt(i); if (was && JSON.parse(was.body).rewound !== kind) again(FORM.marked(was, { rewound: kind })); }
-    if (border && border.ids) behind(db, border, left ? left.beside.border : null, again);
+    behind(db, border && border.ids ? border : null, left ? left.beside.border : null, again);
     const cards = close(db, base, moved); if (turn < Infinity) MAKER.turns(db, turn);
     const keep = db.prepare('INSERT OR REPLACE INTO stop (ord, places, state) VALUES (?, ?, ?)'), above = db.prepare('SELECT COUNT(*) AS n FROM card WHERE at < ?'); for (const s of stops) keep.run(Number(above.get(s.places.mint).n), JSON.stringify(s.places), s.state);
     db.prepare(`DELETE FROM stop WHERE ord NOT IN (SELECT ord FROM stop ORDER BY ord DESC LIMIT ${STOPS})`).run();
@@ -109,14 +110,18 @@ function lay(db, batches, { from = null, conv = null, inputs = null, src = 1, si
     return { cards, laid, changed, turn, pass, stops: Number(db.prepare('SELECT COUNT(*) AS n FROM stop').get().n) };
   } catch (e) { try { db.exec('ROLLBACK'); } catch { /* the first word is the one that is told */ } throw e; }
 }
-/** WHOM THE LAST COMPACTION LEFT BEHIND (src/rewind-cut.js heldBehind, the same over a list): each message to the agent above it that it did not carry over, whose record does not stand behind it once more, and that has one above it. `was`: the compaction as the place had it; the same one: only those are asked that do not say it yet */
+/** WHOM THE LAST COMPACTION LEFT BEHIND (src/rewind-cut.js heldBehind, the same over a list): each message to the agent above it that it did not carry over, whose record does not stand behind it once more, and that has one above it. `border` null: there is none, or it does not say whom it kept: nobody is left behind, whatever an earlier one said.
+ *  `judged` in the record = the compaction by which its rows were judged last: the same one, and only those are asked that do not say it yet, and those whose record came again since the place (`was`) */
 function behind(db, border, was, again) {
-  const anew = !was || was.id !== border.id || was.at !== border.at, first = db.prepare('SELECT MIN(start) AS at FROM seen WHERE name = ?'), C = FORM.MARKS.compacted;
+  const now = border ? `${border.id} ${border.at}` : '', anew = (MAKER.metaOf(db).judged || '') !== now, C = FORM.MARKS.compacted; if (anew) MAKER.setMeta(db, 'judged', now);
+  if (!border) { if (anew) for (const r of db.prepare(`SELECT * FROM card WHERE uuid IS NOT NULL AND marks & ${C}`).all()) again(FORM.marked(r, { compacted: undefined })); return; }
+  const first = db.prepare('SELECT MIN(start) AS at FROM seen WHERE name = ?');
   const above = (id) => { const { at } = first.get(FILE.nameOf(id)); return at !== null && Number(at) < border.start; }, kept = new Set(border.ids), held = (r) => kept.has(r.uuid) || border.again.has(r.uuid) || !above(r.uuid);
   if (border.ats.size) for (const r of db.prepare('SELECT uuid, at FROM card WHERE uuid IS NOT NULL AND at < ?').all(border.at)) if (border.ats.has(Number(r.at))) kept.add(r.uuid);   // (by its record's id, which two cards may wear)
   const judge = (r) => { const b = JSON.parse(r.body), gone = !held(r) && b.beforeClear !== true && !isSummary(b); if (gone !== (b.compacted === true)) again(FORM.marked(r, { compacted: gone ? true : undefined })); };
+  if (anew) for (const r of db.prepare(`SELECT * FROM card WHERE uuid IS NOT NULL AND marks & ${C} AND at >= ?`).all(border.at)) again(FORM.marked(r, { compacted: undefined }));   // (left behind by a later one that is not in the file any more)
   for (const r of db.prepare(anew ? 'SELECT * FROM card WHERE uuid IS NOT NULL AND at < ?' : `SELECT * FROM card WHERE uuid IS NOT NULL AND NOT marks & ${C} AND at < ?`).all(border.at)) judge(r);
-  if (!anew) for (const id of border.again) if (!was.again.has(id)) for (const r of db.prepare('SELECT * FROM card WHERE uuid = ? AND at < ?').all(id, border.at)) judge(r);
+  if (!anew) for (const id of border.again) if (!was || !was.again || !was.again.has(id)) for (const r of db.prepare('SELECT * FROM card WHERE uuid = ? AND at < ?').all(id, border.at)) judge(r);
 }
 /** the places behind `base` made dense, each card at its own (`moved`: a card's number → its place between two numbers) → how many cards there are */
 function close(db, base, moved = new Map()) {
@@ -126,14 +131,14 @@ function close(db, base, moved = new Map()) {
   return n;
 }
 const BROKEN = new Set([11, 26]);   // SQLITE_CORRUPT, SQLITE_NOTADB
-/** ONE MAKING, as record-maker.js `make` is one for our own lines. `files`: where the program's own may stand, the first that is there; the rest as there → { made, how: 'whole' | 'on' | 'none', cards, changed } | { no } */
+/** ONE MAKING, as record-maker.js `make` is one for our own lines. `files`: where the program's own may stand, the first that is there; the rest as there; `moves()`: a part was read → { made, how: 'whole' | 'on' | 'none', cards, changed } | { no } */
 async function make({ open, dir, stem, made = 0, above = 0, files, conv, inputs = null, mark, moves }) {
   const fileOf = (n) => path.join(dir, FORM.fileOf(stem, n)), its = inputs && inputs.hideEmptyHooks === false ? `${mark} hooks` : mark; let fd = null, db = null, was = null;
   for (const f of files) try { fd = FILE.open(f); break; } catch (e) { if (!e || (e.code !== 'ENOENT' && e.code !== 'ENOTDIR')) throw e; }
   if (fd === null) return { no: 'no-file', made };
   try {
     const now = FILE.lookAt(fd); if (!now.size) return { no: 'nothing-said', made }; if (now.size > MOST) return { no: 'too-large', made };
-    const go = (from, next) => { const r = lay(db, (rows) => FILE.read(fd, { from: from && from.places, size: now.size, rows }), { from, conv, inputs, moves, sign: (start) => FILE.signBefore(fd, start), still: () => FILE.signBefore(fd, now.size) === now.tail, done: (cards) => { MAKER.setMeta(db, 'cards', cards); MAKER.setMeta(db, 'file', now); } }); return { made: next, how: from ? 'on' : 'whole', cards: r.cards, changed: r.changed }; };
+    const go = (from, next) => { const r = lay(db, (rows) => FILE.read(fd, { from: from && from.places, size: now.size, rows, moves }), { from, conv, inputs, sign: (start) => FILE.signBefore(fd, start), still: () => FILE.signBefore(fd, now.size) === now.tail, done: (cards) => { MAKER.setMeta(db, 'cards', cards); MAKER.setMeta(db, 'file', now); } }); return { made: next, how: from ? 'on' : 'whole', cards: r.cards, changed: r.changed }; };
     if (made) try {
       db = open(fileOf(made)); was = MAKER.metaOf(db); if (was.form !== FORM.FORM || was.mark !== its || !was.file) was = null;
       if (was && ['size', 'dev', 'ino', 'mtime'].every((k) => was.file[k] === now[k])) return { made, how: 'none', cards: was.cards, changed: 0 };

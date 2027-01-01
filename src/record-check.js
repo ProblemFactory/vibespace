@@ -22,8 +22,10 @@ function closedTurn(mm, { file = false } = {}) {
 }
 /** what a card's body says, a digest a field: `body` as a row keeps it */
 /** …and what the output stream alone says of one: the send's own id, when its turn began, a question's state */
-const LIVE = new Set(['webuiMsgId', 'turnStart', 'permission', 'requestId']);
-function partsOf(body, { file = false } = {}) { const out = {}; for (const [k, v] of Object.entries(body)) if (v != null && !(k === 'ts' && body.role === 'user') && !(file && LIVE.has(k))) out[k] = FORM.digest(FORM.plain(v)); return out; }
+const LIVE = new Set(['webuiMsgId', 'turnStart', 'permission', 'ts']);
+/** …and, inside a field, what the two spell or count otherwise: the request's id, what the answer has used so far, when a result was heard */
+const quiet = (k, v) => (k === 'meta' && v && typeof v === 'object' ? { ...v, requestId: null, usage: null } : k === 'content' && Array.isArray(v) ? v.map((b) => (b && b.resultAt != null ? { ...b, resultAt: null } : b)) : v);
+function partsOf(body, { file = false } = {}) { const out = {}; for (const [k, v] of Object.entries(body)) if (v != null && !(k === 'ts' && body.role === 'user') && !(file && LIVE.has(k))) out[k] = FORM.digest(FORM.plain(file ? quiet(k, v) : v)); return out; }
 const fieldsApart = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]).sort();
 /** the cards of the hub's list as their rows would be → [{ kind, parts }], in slices: a card may hold megabytes */
 async function sideOf(cards, { all = false } = {}) {

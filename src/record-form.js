@@ -88,7 +88,7 @@ function rowOf(card, { sessionId, ids = false, src = null, at = null, all = fals
   const kept = keptOf(card, { all }), b = Array.isArray(card.content) ? card.content[0] : null;
   return {
     name: nameOf(card.id, sessionId), turn: Number.isFinite(card.turnIndex) ? card.turnIndex : 0, role: String(card.role || ''), kind: homeOf(card, { ids }).kind, tool: card.toolName || (b && b.toolName) || null, fold: card.collapseKind || null,
-    ts: Number(card.ts) || 0, src, at, line: Number.isFinite(card.srcLine) ? card.srcLine : null, marks: marksOf(card), who: whoOf(card), grp: card.peerGroup || null, native: card.toolCallId || null, uuid: card.role === 'user' && typeof card.uuid === 'string' && card.uuid ? card.uuid : null,
+    ts: Number(card.ts) || 0, src, at, line: Number.isFinite(card.srcLine) ? card.srcLine : null, marks: marksOf(card), who: whoOf(card), grp: (card.peerGroup && typeof card.peerGroup === 'object' ? card.peerGroup.id : card.peerGroup) || null, native: card.toolCallId || null, uuid: card.role === 'user' && typeof card.uuid === 'string' && card.uuid ? card.uuid : null,
     body: JSON.stringify(kept.body), fat: kept.fat, rest: kept.rest, rev: revOfKept(kept),
   };
 }
