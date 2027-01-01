@@ -25,7 +25,7 @@ const { readExact } = require('../read-exact.js');
 const PAGE = 1024 * 1024, SLICE_MS = 10, AT_ONCE = 32 * 1024;   // AT_ONCE: that many characters of lines are judged together (src/own-lines.js maskRows)
 const READ_MAX = 32 * 1024 * 1024;   // a conversation is read from its newest lines back to here, as a live one is (src/server/journal-head.js)
 const RUN_MOST = 80 * 1024 * 1024;   // …and one run is kept up to here, from its first line on (主开发 r19514): what a wrapper's two files hold and its ring behind them, with room, so that nothing a wrapper has is left out. Then nothing more, and the chat says so where that is
-const FOOT_MOST = 16 * 1024;
+const FOOT_MOST = 16 * 1024, OURS = `.${process.pid}-${require('crypto').randomBytes(4).toString('hex')}.tmp`;   // OURS: what this very hub is writing (a number of a process comes again)
 const LOOK_MS = 10000, HELD_MS = 60000, OWED_MS = 20000, AGAIN_MS = 5 * 60000;   // a conversation's windows are looked for again · its records, read, wait that long for the next page of it · a reader waits for a keep · a run that could not be judged anew is tried again
 const WARN = (l) => console.warn(l);
 const codeOf = (e) => (e && e.code) || 'an error';
@@ -74,6 +74,12 @@ async function whoseIs(buffersDir, id) {
   try { side = JSON.parse(await fs.promises.readFile(path.join(buffersDir, `${id}.json`), 'utf8')); } catch (e) { if (missingFile(e) || e instanceof SyntaxError) return null; throw e; }
   return side && typeof side.sessionId === 'string' && side.sessionId && typeof side.backend === 'string' ? { program: side.backend, conv: side.sessionId, cwd: String(side.cwd || ''), name: String(side.sessionName || ''), host: typeof side.host === 'string' ? side.host : '' } : null;
 }
+const sides = new Map();   // a side file → { p, at }: its read for a reader or a deletion, on its way: one for all of them, for each has a file thread of the hub's in its hands
+/** …for who cannot wait for a disk that gives no answer → undefined: not known, once that read is as late as a keep may be (`lateMs`) */
+function whoseSoon(buffersDir, id) {
+  const k = path.join(path.resolve(String(buffersDir)), String(id)); let r = sides.get(k); if (!r) { r = { at: Date.now(), p: whoseIs(buffersDir, id).catch(() => null).finally(() => sides.delete(k)) }; sides.set(k, r); }
+  let t = null; return Promise.race([r.p, new Promise((y) => { t = setTimeout(y, Math.max(0, lateMs - (Date.now() - r.at)), undefined); t.unref?.(); })]).finally(() => clearTimeout(t));
+}
 /** A WRAPPER ON ANOTHER MACHINE: what the hub has of it, its kept head and what it heard since, is given the form of a window's own files before anything else, so that a keep that fails, or a hub that dies here, finds them again */
 async function filesOfFar(buffersDir, id, of) {
   if (!of || !of.host || typeof of.backendSessionId !== 'string' || !of.backendSessionId) return;
@@ -90,15 +96,16 @@ async function saidLast(file) { let t = 0; for await (const lines of pagesOf(fil
 const closedVault = (dataDir) => { try { const v = require('../secret-box.js').vaultForDir(dataDir); return !!v && v.state() === 'locked'; } catch { return false; } };
 const maskerOf = (dataDir) => (text) => require('../agent-output-belt.js').maskForSink(text, { dataDir, kept: true });
 
-const waits = [], ASKED = 0, ENDS = 1, ANEW = 2;   // whom a keep is for: a reader who waits, a window that went, nobody
-let busy = false, onKept = null;   // onKept: a run was written, or written anew, of which window (src/server/conversation-record.js)
-/** the hub's one keep at a time, those of a lower `rank` first */
+const LATE_MOST = 2, waits = [], ASKED = 0, ENDS = 1, ANEW = 2;   // whom a keep is for: a reader who waits, a window that went, nobody
+let busy = false, late = 0, lateMs = 30000, over = null, onKept = null;   // late: how many keeps are out that a disk has not answered for that long: the line goes on beside them, LATE_MOST at most, for each has a file thread of the hub's in its hands · over: the one that holds the line meanwhile and is late too: it is passed as soon as one of those is over · onKept: a run was written, or written anew, of which window (src/server/conversation-record.js)
+/** the hub's one keep at a time, those of a lower `rank` first; one that is late holds up nobody */
 function inLine(job, rank = ENDS, key = null) { return new Promise((resolve, reject) => { queued({ job, rank, key, resolve, reject }); next(); }); }
 function queued(w) { const i = waits.findIndex((x) => x.rank > w.rank); waits.splice(i < 0 ? waits.length : i, 0, w); }
 async function next() {
   if (busy || !waits.length) return;
-  const w = waits.shift(); busy = true;
-  try { w.resolve(await w.job()); } catch (e) { w.reject(e); } finally { busy = false; next(); }
+  const w = waits.shift(); busy = true; let out = false;
+  const pass = () => { if (late < LATE_MOST) { over = null; out = true; late++; busy = false; next(); } else over = pass; }, t = setTimeout(pass, lateMs); t.unref?.();
+  try { w.resolve(await w.job()); } catch (e) { w.reject(e); } finally { clearTimeout(t); if (over === pass) over = null; if (out) { late--; over?.(); } else busy = false; next(); }
 }
 /** a reader waits for this one now */
 function sooner(key) { const i = waits.findIndex((w) => w.key === key); if (i >= 0 && waits[i].rank > ASKED) queued({ ...waits.splice(i, 1)[0], rank: ASKED }); }
@@ -107,6 +114,7 @@ const going = new Map();   // a window → { p: its keep on the way, id, dir, of
 function keepWindow(buffersDir, id, o = {}) {
   const key = path.join(path.resolve(String(buffersDir)), String(id)), was = going.get(key);
   if (was) { if (o.asked) sooner(key); return was.p; }
+  if (o.of && !o.of._metaUnread && typeof o.of.backend === 'string' && (o.keeps || programKeeps)(o.of.backend) === false) return Promise.resolve({ kept: false, why: 'its-own-file' });   // (its own session says whose it is: nothing is read, and nobody is waited for. Not of one whose files were never read: its row names a program by default)
   const p = inLine(() => keepNow(buffersDir, id, o), o.asked ? ASKED : ENDS, key).catch((e) => { (o.log || WARN)(`[own-lines] ${id}: what its agent said could not be kept (${(e && e.code) || 'an error'}): its files stay, and it is tried again`); return { failed: codeOf(e) }; }).finally(() => going.delete(key));
   going.set(key, { p, id: String(id), dir: path.dirname(key), of: o.of || null });
   return p;
@@ -138,6 +146,7 @@ async function keepNow(buffersDir, id, { of = null, mask = null, log = WARN, now
 }
 /** the folder's own list of names on the disk too: whoever is told that a run is kept takes what it was made of away. One that cannot be written there is a keep that failed */
 async function folderSynced(dir, say) { const h = await fs.promises.open(dir, 'r'); try { await h.sync(); } catch (e) { if (!FC.syncUnsupportedLands(e, 'the folder of the lines kept of a conversation', say)) throw e; } finally { await h.close().catch((e) => say(`[own-lines] the folder of the lines kept of a conversation did not close (${(e && e.code) || 'an error'})`)); } }
+let nth = 0;   // (a name of its own each time: one that could not be taken away stands in nobody's way)
 /** a run written whole: `source` = its lines · `end`: they are numbered, of that run */
 async function write({ dir, final, source, end, who, run, dataDir, id, mask = null, log = WARN, now = Date.now, of = null, full = false, part = false, most = RUN_MOST }) {
   const HD = require('./journal-head.js'), closed = !mask && closedVault(dataDir), judge = mask || maskerOf(dataDir), turn = pacer(), J = OWN.joiner();
@@ -177,8 +186,8 @@ async function write({ dir, final, source, end, who, run, dataDir, id, mask = nu
     await flush(fh, JSON.stringify(OWN.footOf(facts)));
   };
   await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
-  for (const n of await fs.promises.readdir(dir)) if (n.endsWith('.tmp')) await fs.promises.rm(path.join(dir, n), { force: true });   // what a hub that was killed in here left (one keep at a time: it is nobody's now)
-  const wrote = await FC.renameSyncedStreamed(`${final}.${process.pid}.tmp`, final, { fill, last: () => facts.said > 0 || (part && facts.lines > 0), mode: 0o600, where: 'the lines kept of a conversation', say: log });
+  for (const n of await fs.promises.readdir(dir)) if (n.endsWith('.tmp') && !n.endsWith(OURS)) await fs.promises.rm(path.join(dir, n), { force: true });   // what a hub that was killed in here left (not this one's: a late keep may stand beside this one)
+  const wrote = await FC.renameSyncedStreamed(`${final}.${++nth}${OURS}`, final, { fill, last: () => facts.said > 0 || (part && facts.lines > 0), mode: 0o600, where: 'the lines kept of a conversation', say: log });
   if (!wrote) { await fs.promises.rmdir(dir).catch(() => { }); return { kept: false, why: 'nothing-said' }; }   // (rmdir: only an empty folder)
   if (facts.holes || facts.from > 1) log(`[own-lines] ${id}: ${facts.holes + Math.max(0, facts.from - 1)} line(s) of its agent stood in none of its files when they were kept`);
   noteRun(dataDir, dir, { ...facts, file: final }); await folderSynced(dir, log);
@@ -213,14 +222,14 @@ async function owed(buffersDir, program, conv, active) {
   const dir = dirOf(dataOf(buffersDir), program, conv), here = path.resolve(String(buffersDir)), ofIt = (w) => !!w && w.conv === conv && w.program === program;
   const keep = async (id) => { const r = await inTime(keepWindow(buffersDir, id, { asked: true })); if (r.failed) throw Object.assign(new Error('a window of it could not be kept'), { code: r.failed }); };
   // one whose keep is on its way: always asked, for it may have begun since they were looked for; and of a wrapper on another machine nothing stands here before its turn comes
-  for (const g of [...going.values()]) if (g.dir === here && (ofIt(g.of && { conv: g.of.backendSessionId, program: g.of.backend }) || ofIt(await whoseIs(buffersDir, g.id).catch(() => null)))) await keep(g.id);
+  for (const g of [...going.values()]) if (g.dir === here && (ofIt(g.of && { conv: g.of.backendSessionId, program: g.of.backend }) || ofIt(await inTime(whoseSoon(buffersDir, g.id))))) await keep(g.id);
   if (Date.now() - (looked.get(dir) || 0) < LOOK_MS) return;
   let names = [];
   try { names = await fs.promises.readdir(buffersDir); } catch (e) { if (!missingFile(e)) throw e; }
   for (const n of names) {
     if (!n.endsWith('.json') || active(n.slice(0, -5))) continue;
     const id = n.slice(0, -5);
-    if (ofIt(await whoseIs(buffersDir, id).catch(() => null))) await keep(id);   // (one that cannot be read is nobody's here: the sweep of old files says it)
+    if (ofIt(await inTime(whoseSoon(buffersDir, id)))) await keep(id);   // (one that cannot be read, or whose disk gives no answer, is nobody's here: the sweep of old files says it)
   }
   looked.set(dir, Date.now()); if (looked.size > 500) looked.delete(looked.keys().next().value);
 }
@@ -284,15 +293,20 @@ function tidy(dataDir, log = WARN) {
   T.anew = (async () => {
     for (const [file, f] of [...T.shapes]) {
       if (closedVault(dataDir)) return;
-      await inLine(() => (T.shapes.get(file) === f ? write({ dir: f.dir, final: file, source: () => pagesOf(file), end: f.to ? { run: f.run, n: f.to } : null, who: f, run: f.run, dataDir, id: 'a kept run', log, full: f.full === true, part: f.part === true, ...(OWN.isCopy(f.run) ? { most: Infinity } : {}) }) : null), ANEW);
+      const key = `tidy ${file}`, p = inLine(() => (T.shapes.get(file) === f ? write({ dir: f.dir, final: file, source: () => pagesOf(file), end: f.to ? { run: f.run, n: f.to } : null, who: f, run: f.run, dataDir, id: 'a kept run', log, full: f.full === true, part: f.part === true, ...(OWN.isCopy(f.run) ? { most: Infinity } : {}) }) : null), ANEW, key);
+      going.set(key, { p: p.catch(() => null), id: f.run, dir: f.dir, of: { backend: f.program, backendSessionId: f.conv } }); try { await p; } finally { going.delete(key); }   // (a deletion waits for it, as for a keep)
     }
   })().catch((e) => { T.again = Date.now() + AGAIN_MS; log(`[own-lines] a kept run could not be judged again (${(e && e.code) || 'an error'})`); }).finally(() => { T.anew = null; });
 }
 /** all of a conversation's runs, gone → true: nothing of it stands. Behind each keep of its own that waits: a window that ended a moment ago would write its lines back where the conversation stays in the list (the box off: no deleted one, that the keep would ask for) */
 async function dropConversation(dataDir, program, conv) {
-  const dir = dirOf(dataDir, program, conv);
-  for (const [key, g] of [...going]) { const w = (g.of && g.of.backendSessionId ? { conv: g.of.backendSessionId, program: g.of.backend } : null) || await whoseIs(g.dir, g.id).catch(() => null); if (w && w.conv === conv && w.program === program) { sooner(key); await g.p; } }
-  return inLine(async () => { await fs.promises.rm(dir, { recursive: true, force: true }); const T = tableOf(dataDir); T.rows.delete(dir); for (const f of [...T.shapes.keys()]) if (path.dirname(f) === dir) T.shapes.delete(f); if (held && held.dir === dir) { clearTimeout(held.t); held = null; } return true; }, ASKED);
+  const dir = dirOf(dataDir, program, conv), ms = lateMs + 5000;   // (a disk that gives no answer: the line goes on after that long, and past it whoever asks is told «not yet» and asks again)
+  for (const [key, g] of [...going]) {
+    const w = g.of && g.of.backendSessionId ? { conv: g.of.backendSessionId, program: g.of.backend } : await whoseSoon(g.dir, g.id);
+    if (w === undefined && !require('./deleted-list.js').isGone(conv, program)) throw Object.assign(new Error('whose lines are being kept is not known yet'), { code: 'EOWNLINESWAIT' });   // (of a deleted one the keep itself asks, and writes nothing)
+    if (w && w.conv === conv && w.program === program) { sooner(key); await inTime(g.p, ms); }
+  }
+  return inTime(inLine(async () => { await fs.promises.rm(dir, { recursive: true, force: true }); const T = tableOf(dataDir); T.rows.delete(dir); for (const f of [...T.shapes.keys()]) if (path.dirname(f) === dir) T.shapes.delete(f); if (held && held.dir === dir) { clearTimeout(held.t); held = null; } return true; }, ASKED), ms);
 }
 
 const SUM_MS = 4000;
@@ -308,4 +322,7 @@ function sumOf(dataDir, { ms = SUM_MS } = {}) {
   let t = null; return Promise.race([summing, new Promise((r) => { t = setTimeout(r, ms, null); t.unref?.(); })]).finally(() => clearTimeout(t));
 }
 
-module.exports = { listen: (fn) => { onKept = fn; }, settled: owed, keepWindow, readRuns, runsOf, pagesOf, readTable, rowsBeside, dropConversation, sumOf, dirOf, keepCopy, copiesOf, syncCopies, READ_MAX };
+/** a keep, for who has others to ask behind it (src/server/wrapper-files.js, the sweep): as late as the line lets one be it is «not yet» → as keepWindow */
+const soon = (p) => { let t = null; return Promise.race([p, new Promise((y) => { t = setTimeout(y, lateMs, { failed: 'late' }); t.unref?.(); })]).finally(() => clearTimeout(t)); };
+
+module.exports = { _lateAfterForTest: (ms) => { lateMs = ms; }, soon, listen: (fn) => { onKept = fn; }, settled: owed, keepWindow, readRuns, runsOf, pagesOf, readTable, rowsBeside, dropConversation, sumOf, dirOf, keepCopy, copiesOf, syncCopies, READ_MAX };

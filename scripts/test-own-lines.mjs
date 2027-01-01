@@ -6,6 +6,7 @@
 //      SECRETS: one that came in pieces, one under its name in a tool's input, one of a vault that was closed; and code stands as it is
 //   ③ THE READ: an agent with no history of its own; OpenCode whose service is off; Antigravity whose file is gone; and what is said then · ④ THE LIST, and all of it gone · ⑤ a real wrapper, killed
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { anchored } from './scratch.mjs';
 import { wrapperWorld, REPO } from './lib/wrapper-world.mjs';
@@ -258,6 +259,33 @@ try {
     ok(stayed.length === 4 && swept1 === 0 && log.length === 2 && log.every((l) => l.includes('sess-4-1') && !l.includes('ses_1') && /its files stay/.test(l)), 'where it cannot be kept its files stay, at the end and at the sweep of old files, and the journal says it by the window\'s id', { stayed, swept1, log });
     ok(swept2 === 4 && !here().length && J(kept(of('ses_1', 'opencode', D2), one.run).lines) === J(one.all), 'the next sweep keeps it, and takes them', { swept2, here: here() });
   }
+  {
+    // a disk that does not answer: a pipe stands where a window's side file was
+    const scene = async (WFx, STx) => {
+      const D3 = fs.mkdtempSync(path.join(HOME, 'slow-')), B3 = path.join(D3, 'session-buffers'), pipe = path.join(B3, 'sess-8-1.json'), side = (b, c) => J({ backend: b, sessionId: c }), here = (id) => fs.readdirSync(B3).filter((f) => f.startsWith(`${id}.`)).length, rest = (ms) => new Promise((r) => setTimeout(r, ms)); fs.mkdirSync(B3); execFileSync('mkfifo', [pipe]); fs.writeFileSync(path.join(B3, 'sess-8-1.buf'), text1);
+      for (const [id, b, c] of [['sess-8-2', 'claude', 'c-2'], ['sess-8-3', 'opencode', 'ses_3']]) { fs.writeFileSync(path.join(B3, `${id}.json`), side(b, c)); fs.writeFileSync(path.join(B3, `${id}.buf`), text1); }
+      const all = [WFx.removeWrapperFiles(B3, 'sess-8-1'), WFx.removeWrapperFiles(B3, 'sess-8-2', { of: { backend: 'claude' } }), WFx.removeWrapperFiles(B3, 'sess-8-3', { of: { backend: 'opencode' } })]; await rest(150); const soon = ['sess-8-1', 'sess-8-2', 'sess-8-3'].map(here); await rest(900); const then = ['sess-8-1', 'sess-8-2', 'sess-8-3'].map(here);
+      const fd = fs.openSync(pipe, 'w'); fs.writeSync(fd, side('opencode', 'ses_1')); fs.closeSync(fd); await Promise.all(all); const end = fs.readdirSync(B3).length, kept3 = ['ses_1', 'ses_3'].map((c) => fs.existsSync(STx.dirOf(D3, 'opencode', c))); fs.rmSync(D3, { recursive: true }); return { soon, then, end, kept3 };
+    }, text1 = FILES['.buf'];
+    ST._lateAfterForTest(600); let now; try { now = await scene(WF, ST); } finally { ST._lateAfterForTest(30000); }
+    ok(J(now.soon) === J([2, 0, 2]) && J(now.then) === J([2, 0, 0]) && now.end === 0 && J(now.kept3) === J([true, true]), 'a disk that does not answer for one window: one that has nothing to keep waits for nobody, another one\'s lines are kept beside it after a while, and its own as soon as the disk answers', now);
+    const STORE1 = MC.write('src/server/own-lines-store.js', anchored(anchored(fs.readFileSync(at('src/server/own-lines-store.js'), 'utf8'), 'if (late < LATE_MOST)', 'if (false)', 'one line for all'), "if (o.of && !o.of._metaUnread", 'if (false && !o.of._metaUnread', 'one line for all'), 'one line for all'), ONE = MC.load('src/server/wrapper-files.js', anchored(fs.readFileSync(at('src/server/wrapper-files.js'), 'utf8'), "try { return await require('./own-lines-store.js')", `try { return await require(${J(STORE1)})`, 'one line for all'), 'one line for all'); require(STORE1)._lateAfterForTest(600); const red = await scene(ONE, ST);
+    ok(J(red.then) === J([2, 2, 2]) && red.end === 0, 'RED (one line for all): both stand as long as the first one does', red);
+  }
+
+  {
+    // THREE OF THEM, and who asks meanwhile: two are passed, the third holds the line until one of those is over; a reader of another conversation, a deletion, the sweep at a start
+    const D4 = fs.mkdtempSync(path.join(HOME, 'three-')), B4 = path.join(D4, 'session-buffers'), pipe = (n) => path.join(B4, `sess-9-${n}.json`), text1 = FILES['.buf'], rest = (ms) => new Promise((r) => setTimeout(r, ms)), keptOf = (c) => fs.existsSync(ST.dirOf(D4, 'opencode', c)), says = (p) => p.then((r) => r, (e) => e.code); fs.mkdirSync(B4);
+    const side = (n, c) => { fs.writeFileSync(pipe(n), J({ backend: 'opencode', sessionId: c })); fs.writeFileSync(path.join(B4, `sess-9-${n}.buf`), text1); }, readFile = fs.promises.readFile, shut = new Map(), hang = (n) => { let open = null; const p = new Promise((r) => { open = r; }); shut.set(pipe(n), { p, open }); }, free = (n) => { const x = shut.get(pipe(n)); shut.delete(pipe(n)); x.open(); }; fs.promises.readFile = async (f, ...a) => { const x = shut.get(f); if (x) await x.p; return readFile.call(fs.promises, f, ...a); };
+    side(5, 'ses_5'); await WF.removeWrapperFiles(B4, 'sess-9-5', { of: { backend: 'opencode' } }); ST._lateAfterForTest(300); const was = console.warn; console.warn = () => { }; const stays = setInterval(() => { }, 1000);   // (a hub's loop has more to live for than these waits)
+    try {
+      for (const n of [1, 2, 3]) { side(n, `ses_${n}`); hang(n); } side(4, 'ses_4'); const ends = [1, 2, 3].map((n) => ST.keepWindow(B4, `sess-9-${n}`)), four = ST.keepWindow(B4, 'sess-9-4'); await rest(1100); const held1 = keptOf('ses_4');
+      const read = await says(ST.readRuns(B4, 'opencode', 'ses_5', { parse: (text, into) => { for (const l of text.split('\n')) if (l) into.push(JSON.parse(l)); } })), still = shut.size, del = await says(ST.dropConversation(D4, 'opencode', 'ses_none')); free(1); await ends[0]; await rest(300); const beside = keptOf('ses_4'); free(2); free(3); await Promise.all([...ends, four]); const then = ['ses_1', 'ses_2', 'ses_3', 'ses_4'].map(keptOf);
+      ok(!held1 && beside && J(then) === J([true, true, true, true]), 'three windows whose disk gives no answer: two are passed, the third holds the line, and is passed as soon as one of those is over; each is kept once it is answered', { held1, beside, then });
+      ok(read && read.records && read.records.length > 0 && still === 3 && (del === true || del === 'EOWNLINESWAIT'), 'another conversation is read meanwhile, and a deletion is answered', { read: read && read.records ? read.records.length : read, still, del });
+      for (const n of [1, 2, 3, 4]) for (const k of ['.json', '.buf']) fs.rmSync(path.join(B4, `sess-9-${n}${k}`), { force: true }); side(1, 'ses_1'); hang(1); side(6, 'ses_6'); const swept = WF.sweepAgedWrapperFiles(B4, { cutoff: 0 }); await rest(1200); const sixth = keptOf('ses_6'); free(1); await swept; ok(sixth, 'the sweep at a start goes on behind one whose disk gives no answer', sixth);
+    } finally { clearInterval(stays); fs.promises.readFile = readFile; ST._lateAfterForTest(30000); console.warn = was; } fs.rmSync(D4, { recursive: true });
+  }
 
   {
     // ONE LINE OF KEEPS, held here at its first: whom a reader waits for comes next, and what is kept meanwhile is waited for
@@ -336,7 +364,7 @@ try {
     ok(!fs.existsSync(of('ses_1')) && (await rows()).join() === 'ses_2,ses_far,ses_hot,ses_late,ses_old,ses_shut,ses_talk,ses_two', 'dropped: nothing of it stands, and no row', null);
     // …where the conversation stays in the list (its program's own file was kept), a window of it that ended a moment ago still waits to be kept: it lands first, and goes with the rest
     const meets = async (S, k) => { for (const [id, conv] of [[`sess-6-${k}1`, `ses_w${k}`], [`sess-6-${k}2`, `ses_x${k}`]]) lay(id, { '.buf': part(numbered(40, (i) => (i === 1 ? user('begin') : said(`n ${i}`))).all, 1, 40) }, { backend: 'opencode', sessionId: conv }); await Promise.all([S.keepWindow(DIR, `sess-6-${k}1`), S.keepWindow(DIR, `sess-6-${k}2`), S.dropConversation(DATA, 'opencode', `ses_x${k}`)]); const out = [fs.existsSync(of(`ses_w${k}`)), fs.existsSync(of(`ses_x${k}`))]; for (const id of [`sess-6-${k}1`, `sess-6-${k}2`]) for (const f of left(id)) fs.unlinkSync(path.join(DIR, f)); for (const c of ['w', 'x']) await S.dropConversation(DATA, 'opencode', `ses_${c}${k}`); return J(out); };
-    const met = await meets(ST, 3), FIRST1 = await meets(copy('src/server/own-lines-store.js', 'if (w && w.conv === conv && w.program === program) { sooner(key); await g.p; }', '', 'in front of all'), 4); ok(met === '[true,false]' && FIRST1 === '[true,true]', 'a deletion goes behind a window\'s keep that waits. RED (in front of it): its lines are written back', { met, red: FIRST1 });
+    const met = await meets(ST, 3), FIRST1 = await meets(copy('src/server/own-lines-store.js', 'if (w && w.conv === conv && w.program === program) { sooner(key); await inTime(g.p, ms); }', '', 'in front of all'), 4); ok(met === '[true,false]' && FIRST1 === '[true,true]', 'a deletion goes behind a window\'s keep that waits. RED (in front of it): its lines are written back', { met, red: FIRST1 });
   }
 
   {
