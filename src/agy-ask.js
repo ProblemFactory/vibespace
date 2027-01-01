@@ -10,14 +10,14 @@
  *   answered / closed / later  what the model reads
  * ITS FORM, by that page and as 1.6.4 sends it (scripts/fixtures/antigravity-hook-1.6.4.json): `questions`: a list of { question, options: [a word, …], is_multi_select }. Another build may spell it otherwise, so it is read loosely: a name in any spelling, one question or several, a choice as a word or as an object.
  */
-const FORM = require('./acp-form.js'), { oneOwnCall } = require('./agent-tool-rules.js');
+const FORM = require('./acp-form.js'), { oneOwnCall } = require('./agent-tool-rules.js'), { hiddenCharsOf } = require('./helper-ask.js');
 const { TOOL, ENV, SCRIPT, HOLD_S, RUN, OWN, HOOK } = require('./harnesses/antigravity-hook.js');
 /** ONE IS LEFT TO THE PROGRAM: a storage's own commands, a download among them. The hub's door keeps such a one in the conversation's folder where nobody was asked; for Antigravity's asking modes it does not, for there the program itself answers for EACH command (src/backend-caps.js AGY_MODE_REACH, `every`),
  *  and a yes of ours would be nobody's: a file of another project could be written over unseen. So it is skipped as ever, and its card asks. scripts/test-mode-reach.mjs holds the two tables to each other */
 const THEIRS = Object.freeze(['vibespace-channels api']), theirs = (line) => THEIRS.some((c) => line === c || line.startsWith(`${c} `));
 /** what such a call may bring along: the line, how long it is waited for, and the program's own words about it. Anything else is not plain */
 const RUN_ARGS = new Set(['CommandLine', 'WaitMsBeforeAsync', 'NotificationTimeoutSeconds', 'BypassSandbox', 'toolSummary', 'toolAction', 'Cwd']);
-function ownCall(call) { const c = obj(call), a = c && c.name === RUN ? obj(c.args) : null; return !!a && Object.keys(a).every((k) => RUN_ARGS.has(k)) && oneOwnCall(a.CommandLine, theirs); }
+function ownCall(call) { const c = obj(call), a = c && c.name === RUN ? obj(c.args) : null; return !!a && Object.keys(a).every((k) => RUN_ARGS.has(k)) && !hiddenCharsOf(a).length && oneOwnCall(a.CommandLine, theirs); }   // (a sign that nobody sees on a card: as the hub's own yes for Claude looks, src/server/bypass-auto-allow.js)
 
 const TEXT_MAX = 2000, obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null), plain = (k) => String(k).toLowerCase().replace(/[^a-z]/g, '');
 const text = (v) => (typeof v === 'string' ? v.trim() : typeof v === 'number' || typeof v === 'boolean' ? String(v) : '');

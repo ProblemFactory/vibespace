@@ -285,7 +285,18 @@ function registerMatchedHookEntries(root, entries, hookCmd) {
  *  runs and never by its name alone: a person's own entry of that name is theirs, and ours then takes the next free one. `n` = the plan's { name, event, script, groups: [{ matcher, timeout, arg, env, when }] }: with `when` the shell looks first, and our script starts only where `env` is named and the input holds one of those words (`{}` else: nothing said). What a person set on ours stays (`enabled: false` is their word) */
 const namedScript = (n) => (n && typeof n.script === 'string' && /^vibespace-[a-z-]+\.mjs$/.test(n.script) && typeof n.name === 'string' && n.name && typeof n.event === 'string' && n.event ? n.script : null);
 const handlersOf = (entry) => Object.values(entry && typeof entry === 'object' && !Array.isArray(entry) ? entry : {}).filter(Array.isArray).flat().flatMap((g) => (g && Array.isArray(g.hooks) ? g.hooks : [g])).filter((h) => h && typeof h === 'object');
-const isOurNamed = (entry, script) => handlersOf(entry).some((h) => typeof h.command === 'string' && h.command.includes(script));
+const runsIt = (h, script) => !!h && typeof h.command === 'string' && h.command.includes(script), holdsIt = (entry, script) => handlersOf(entry).some((h) => runsIt(h, script));
+/** OURS IS AN ENTRY WHOSE EVERY HANDLER RUNS OUR SCRIPT. One that holds a person's handler too (they moved ours into an entry of their own, or put one of theirs beside ours) is theirs: of it our handlers alone are taken out, with a group or an event that is empty by it, and every other word stays as it was written */
+const isOurNamed = (entry, script) => holdsIt(entry, script) && handlersOf(entry).every((h) => runsIt(h, script));
+function takeOursOut(entry, script) {
+  for (const ev of Object.keys(entry)) {
+    const list = entry[ev]; if (!Array.isArray(list) || !list.some((g) => runsIt(g, script) || (g && Array.isArray(g.hooks) && g.hooks.some((h) => runsIt(h, script))))) continue;
+    const left = list.flatMap((g) => { if (!g || !Array.isArray(g.hooks)) return runsIt(g, script) ? [] : [g]; const hooks = g.hooks.filter((h) => !runsIt(h, script)); return hooks.length === g.hooks.length ? [g] : hooks.length ? [{ ...g, hooks }] : []; });
+    if (left.length) entry[ev] = left; else delete entry[ev];
+  }
+}
+/** the names of the entries that hold our script in `root` → { ours, mixed } */
+function namedIn(root, script) { const all = script && root && typeof root === 'object' ? Object.keys(root).filter((k) => holdsIt(root[k], script)) : []; return { ours: all.filter((k) => isOurNamed(root[k], script)), mixed: all.filter((k) => !isOurNamed(root[k], script)) }; }
 /** the command of a script that lies beside our hook: the same spelling, another file */
 const besideHook = (hookCmd, script) => { const i = String(hookCmd).lastIndexOf(HOOK_MARKER); return i < 0 ? null : hookCmd.slice(0, i) + script + hookCmd.slice(i + HOOK_MARKER.length); };
 /** our entry as it is to stand there, or null: the plan's word is not one of ours */
@@ -295,13 +306,14 @@ function namedEntry(n, hookCmd) {
   return { [n.event]: n.groups.map((g) => ({ matcher: String(g.matcher || ''), hooks: [{ type: 'command', command: of(g), timeout: Number(g.timeout) || 30 }] })) };
 }
 /** → 'there' (as it is to stand) | 'other' (ours, but an older spelling) | null */
-function namedState(root, n, hookCmd) { const script = namedScript(n), e = script && root && typeof root === 'object' ? Object.values(root).find((x) => isOurNamed(x, script)) : null; if (!e) return null; const { enabled, ...is } = e; return JSON.stringify(is) === JSON.stringify(namedEntry(n, hookCmd)) ? 'there' : 'other'; }
+function namedState(root, n, hookCmd) { const script = namedScript(n), { ours, mixed } = namedIn(root, script); if (!ours.length && !mixed.length) return null; if (mixed.length || ours.length > 1) return 'other'; const { enabled, ...is } = root[ours[0]]; return JSON.stringify(is) === JSON.stringify(namedEntry(n, hookCmd)) ? 'there' : 'other'; }   // (in an entry of theirs too, or twice: a run puts it right)
 function registerNamedHook(root, n, hookCmd) {
-  const script = namedScript(n), want = namedEntry(n, hookCmd); if (!want) return false; const names = Object.keys(root).filter((k) => isOurNamed(root[k], script)), was = JSON.stringify(names.map((k) => root[k]));
-  let name = names[0] || n.name; for (let i = 2; !names.length && Object.prototype.hasOwnProperty.call(root, name); i++) name = `${n.name}-${i}`;
-  const entry = { ...(names.length && root[name].enabled === false ? { enabled: false } : {}), ...want }; for (const k of names.slice(1)) delete root[k]; root[name] = entry; return JSON.stringify([entry]) !== was;
+  const script = namedScript(n), want = namedEntry(n, hookCmd); if (!want) return false; const was = JSON.stringify(root), { ours, mixed } = namedIn(root, script);
+  const off = ours.length ? root[ours[0]].enabled === false : mixed.length > 0 && mixed.every((k) => root[k].enabled === false);   // (off where every entry that held it is off: their word)
+  for (const k of mixed) takeOursOut(root[k], script); let name = ours[0] || n.name; for (let i = 2; !ours.length && Object.prototype.hasOwnProperty.call(root, name); i++) name = `${n.name}-${i}`;
+  for (const k of ours.slice(1)) delete root[k]; root[name] = { ...(off ? { enabled: false } : {}), ...want }; return JSON.stringify(root) !== was;
 }
-function stripNamedHook(root, n) { const script = namedScript(n); let changed = false; for (const k of script ? Object.keys(root) : []) if (isOurNamed(root[k], script)) { delete root[k]; changed = true; } return changed; }
+function stripNamedHook(root, n) { const script = namedScript(n), { ours, mixed } = namedIn(root, script); for (const k of ours) delete root[k]; for (const k of mixed) takeOursOut(root[k], script); return ours.length + mixed.length > 0; }
 /** Strip ONLY our entries from every event (a managed key is never touched). Returns changed. */
 function stripHookEntries(root, events = null) {
   if (!root.hooks || typeof root.hooks !== 'object' || Array.isArray(root.hooks)) return false;
