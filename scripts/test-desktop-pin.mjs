@@ -36,6 +36,7 @@ import http from 'node:http';
 import zlib from 'node:zlib';
 import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -746,7 +747,7 @@ console.log('CONTROLS (patched copies)');
     const inR = (r, x, y) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
     const smallJ = (r1, r2) => [rowJ(3, `${J.POPUP_TITLE(2)} - Chromium`, ...r2), rowJ(2, `${J.POPUP_TITLE(1)} - Chromium`, ...r1), rowJ(1, J.MAIN_TITLE, 0, 0, 40, 30)];
     const pictureJ = (rows) => J.pngPixels(pngJ(40, 30, paintJ(40, 30, (x, y) => (rows.some((r) => r.id === 3 && inR(r, x, y)) ? BLUE2() : rows.some((r) => r.id === 2 && inR(r, x, y)) ? RED1() : pageJ(x, y)))));
-    const sharesJ = (rows, app, swap = false) => { const owns = [J.pngPixels(pngJ(10, 8, paintJ(10, 8, RED1))), J.pngPixels(pngJ(12, 10, paintJ(12, 10, BLUE2)))]; return J.drawnShares({ rows, places: J.placesOf(rows, { app: 'da-j', pin: { w: 40, h: 30 } }), app, owns: swap ? owns.reverse() : owns }); };
+    const sharesJ = (rows, app, swap = false, judge = J) => { const owns = [J.pngPixels(pngJ(10, 8, paintJ(10, 8, RED1))), J.pngPixels(pngJ(12, 10, paintJ(12, 10, BLUE2)))]; return judge.drawnShares({ rows, places: J.placesOf(rows, { app: 'da-j', pin: { w: 40, h: 30 } }), app, owns: swap ? owns.reverse() : owns }); };
     const wavy = paintJ(17, 11, (x, y) => [(x * 37 + y * 11) % 256, (x * y * 13) % 256, 255 - x * 9]), readBack = J.pngPixels(pngJ(17, 11, wavy));
     ok(!!readBack && readBack.w === 17 && readBack.h === 11 && readBack.px.equals(wavy) && J.pngPixels(Buffer.from('no picture at all, but long enough to be one')) === null && J.pngPixels(null) === null, 'a PNG with all five row filters reads back byte for byte; what is no PNG reads as nothing');
     const apart = smallJ([2, 3, 10, 8], [25, 15, 12, 10]), crossed = smallJ([2, 3, 10, 8], [6, 6, 12, 10]), cut = smallJ([-4, 3, 10, 8], [25, 15, 12, 10]);
@@ -754,6 +755,14 @@ console.log('CONTROLS (patched copies)');
     ok(drawnJ.every((s) => same(s, [1, 1])), 'each popup\'s own pixels are found in the picture at its place: apart, one partly under the other, one cut by the image\'s edge', drawnJ);
     const undrawn = sharesJ(apart, pictureJ(apart.filter((r) => r.id !== 2))), under = sharesJ([apart[2], apart[0], apart[1]], pictureJ([])), changed = sharesJ(apart, pictureJ(apart), true);
     ok(undrawn[0] < 0.1 && undrawn[1] === 1 && same(under, [0, 0]) && changed.every((s) => s < 0.1) && same(sharesJ(apart, null), [0, 0]), 'CONTROL: a popup counted and not drawn, both hidden under the main window, the two changed for each other, and no picture at all ⇒ not found there', { undrawn, under, changed });
+    // both popups at one corner, the small one in front (where a real Chrome's stand while nobody looks at its window): the large one's picture is not found in the small one's place
+    // by what stands around it
+    const corner = [apart[1], apart[0], apart[2]].map((r) => (r.id === 1 ? r : { ...r, x: 3, y: 3 }));
+    const cornerPic = J.pngPixels(pngJ(40, 30, paintJ(40, 30, (x, y) => (inR(corner[0], x, y) ? RED1() : inR(corner[1], x, y) ? BLUE2() : pageJ(x, y)))));
+    const wideAt = path.join(dir, 'popup-naming-wide.mjs');
+    fs.writeFileSync(wideAt, anchored(fs.readFileSync(path.join(repo, 'scripts', 'lib', 'popup-naming.mjs'), 'utf8'), 'y < Math.min(own.h, p.row.h) && y + dy < app.h; y++) for (let x = Math.max(0, -dx); x < Math.min(own.w, p.row.w)', 'y < own.h && y + dy < app.h; y++) for (let x = Math.max(0, -dx); x < own.w', 'the judge that looked outside the popup'));
+    const atCornerJ = [sharesJ(corner, cornerPic), sharesJ(corner, cornerPic, true)], wideJ = sharesJ(corner, cornerPic, true, await import(pathToFileURL(wideAt).href));
+    ok(same(atCornerJ[0], [1, 1]) && atCornerJ[1].every((s) => s < 0.1) && wideJ[0] > 0.3, 'both popups at one corner, the small one in front: each is found by its own pixels, neither by the other\'s; CONTROL: the judge that looked outside the popup\'s box finds the large one there', { atCornerJ, wideJ });
     // a key on the app's own handle: the note exactly for a popup the image does not wholly show (the product's own sentence)
     const placesJ = J.placesOf(offCorner, { app: 'da-j', pin: PINJ }), noteOn = (n) => UN.keyboardText({ id: 0x200010 + n, title: J.POPUP_TITLE(n) }, 'da-j');
     const keyJ = [['p1', noteOn(1)], ['p2', ''], ['main', '']].map(([who, note]) => J.noteFault({ who, note, places: placesJ })), keyRed = [['p1', ''], ['p1', noteOn(2)], ['p1', `${noteOn(1)}; ${noteOn(2)}`], ['p2', noteOn(2)], ['main', noteOn(1)], ['p3', ''], [null, '']].map(([who, note]) => J.noteFault({ who, note, places: placesJ }));

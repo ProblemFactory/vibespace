@@ -109,9 +109,10 @@ export function pngPixels(buf) {
   }
   return { w, h, n, px };
 }
-/** How much of each popup's OWN picture (0 to 1) stands in the app's picture at the popup's place, over the pixels that lie in the
- *  image and under no window above it (the tree lists the topmost first). A popup hidden under another window, left undrawn, or
- *  not on the display has 0. */
+/** How much of each popup's OWN picture (0 to 1) stands in the app's picture at the popup's place, over the popup's pixels that lie in
+ *  the image and under no window above it (the tree lists the topmost first). A popup hidden under another window, left undrawn, or
+ *  not on the display has 0. Only inside the popup's own box: another window's larger picture, laid at the same corner, once found
+ *  that window itself around the popup (both popups at 0,0: 60.7 % of a picture that was nowhere in the popup's place). */
 export function drawnShares({ rows, places, app, owns }) {
   return places.pops.map((p, k) => {
     const own = owns[k];
@@ -119,7 +120,7 @@ export function drawnShares({ rows, places, app, owns }) {
     const dx = p.row.x - places.box.x, dy = p.row.y - places.box.y;
     const above = rows.slice(0, rows.findIndex((r) => r.id === p.id)).filter((r) => r.mapped !== false).map((r) => ({ x: r.x - p.row.x, y: r.y - p.row.y, w: r.w, h: r.h }));
     let seen = 0, same = 0;
-    for (let y = Math.max(0, -dy); y < own.h && y + dy < app.h; y++) for (let x = Math.max(0, -dx); x < own.w && x + dx < app.w; x++) {
+    for (let y = Math.max(0, -dy); y < Math.min(own.h, p.row.h) && y + dy < app.h; y++) for (let x = Math.max(0, -dx); x < Math.min(own.w, p.row.w) && x + dx < app.w; x++) {
       if (above.some((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)) continue;
       const i = (y * own.w + x) * own.n, j = ((y + dy) * app.w + x + dx) * app.n;
       seen++;
