@@ -370,6 +370,7 @@ export const HOME_ROWS = Object.freeze({
     "const today = HV.unruledNames({ ...WAS, HOME: '/tmp/l/home', XDG_RUNTIME_DIR: '/tmp/l/run', DBUS_SESSION_BUS_ADDRESS: 'unix:path=/tmp/l/run/bus', VIBESPACE_CI_R",
     "const LA_PATH = `${LA_BIN}:/usr/bin:/bin`, laEnv = (extra = {}) => ({ HOME: LA_HOME, PATH: LA_PATH, LANG: 'C.UTF-8', ...extra });",
     "const brEnv = (h, extra = {}) => ({ HOME: h, PATH: LA_PATH, LANG: 'C.UTF-8', ...extra });",
+    "const homed = (h, more = {}) => ({ HOME: h, ...more });",
   ], why: 'stand-in programs only: the homes of its scenes and probes — the real driver never runs there' },
 });
 const SCOPES = new Set(['Program', 'FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression', 'BlockStatement', 'ForStatement', 'ForInStatement', 'ForOfStatement', 'CatchClause', 'StaticBlock']);

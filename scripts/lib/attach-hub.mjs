@@ -6,7 +6,8 @@ import path from 'node:path';
 import { J, HOME, mod, SS, LIVE } from './floor-hub.mjs';
 
 export const BUF = path.join(HOME, 'buffers');
-fs.mkdirSync(path.join(BUF, mod('src/handed-records.js').DIRNAME), { recursive: true });
+/** what the wrapper of a conversation said of the messages handed to it: its file, in a folder made with the first one */
+export const handed = (conv, frames) => { const d = path.join(BUF, mod('src/handed-records.js').DIRNAME); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, `${conv}.json`), J({ frames })); };
 export const until = async (f) => { for (let i = 0; i < 4000 && !f(); i++) await new Promise((r) => setTimeout(r, 5)); return f(); };
 /** a hub: `setting(key)` = what its settings say, `reader(session, id, opts)` = another harness's reader of a conversation → open(): a page of it, `person` = one a person sits at, by its handshake → { frames, say(frame) } */
 export const hubOf = (WSH = mod('src/ws-handler.js'), { setting = () => undefined, reader = null } = {}) => {

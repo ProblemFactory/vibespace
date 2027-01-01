@@ -758,6 +758,13 @@ export const REHOMED = (() => {
     + `${STARTED_ENV ? '' : '; the environment it was started with is not readable here (no /proc): every name was judged'}\n`);
   return Object.freeze({ home, why: v.why, dropped: Object.freeze(dropped), notCarried: Object.freeze(notCarried), linked: Object.freeze(linked), node: node ? Object.freeze({ file: node.file }) : null, initPaths, seam: SEAM, carried: Object.freeze(carried), notCarriedNames: Object.freeze(notCarriedNames), compared: HANDED.HOME, own: Object.freeze(own), ownPath: Object.freeze(ownPath), browsers });
 })();
+/** THE HOME THAT A SHARED SCENE (scripts/lib) LAYS ITS FILES UNDER, asked for at its load and before it loads anything of the tree. A suite and a debug script have a home of their own by here; a main file of any other name has not, and a
+ *  measuring script that loaded such a scene had its folders made in the person's home (01-01, seen and taken away). Such a home is refused by name and nothing is made, read or started; a scene makes its folders when a conversation is laid, never at its load. scripts/test-home-verdict.mjs ⑨ holds every file of scripts/lib to it */
+export function sceneHome() {
+  const home = os.homedir(), v = HV.suiteRehome({ home, tmpRoots: TMP_ROOTS, varRoots: [os.tmpdir()], notTemp: SEAM ? [SEAM] : [], resolve: makeResolver() });
+  if (v.rehome) throw new Error(`sceneHome(): ${path.basename(process.argv[1] || 'this process')} runs on a home under no temp root, and a scene of scripts/lib lays its files under the home: nothing was made. Name the script test-*.mjs or dbg-*.mjs (it gets a home of its own), or start it with HOME set to a folder you made under ${TMP_ROOTS.join(' or ')}`);
+  return home;
+}
 /** THE DRIVER'S DOOR, LEFT ALONE (主开发 r2775, the box's real-driver rows read NO READING): a process the re-home LEAVES ALONE (its
  *  handed home is already under a temp root — every box row's own scratch home, r2203; a file the re-home judges only: a test-* /
  *  dbg-* file, or a main file of this checkout's scripts folder that is no NOT_REHOMED row — never the tier runner) keeps the PATH it was handed, and a runner

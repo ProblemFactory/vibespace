@@ -19,6 +19,8 @@
 //      and a grandchild started the house way find no stand-in CLI); B2's real-link scenes; D1's made home; seven imports
 //      at once on an empty cache; planted folders never adopted; and nine mutant copies of scripts/scratch.mjs, each RED
 //   ⑧ the gate sweep reaps a killed suite's home and a stale node folder by age
+//   ⑨ the shared scenes of scripts/lib: one that lays its files under the home refuses a home under no temp root at its load,
+//      and nothing is made there; every file of scripts/lib that names the home is of a known kind
 import { scratch } from './scratch.mjs';
 import * as SM from './scratch.mjs';
 import fs from 'node:fs';
@@ -1159,6 +1161,24 @@ console.log(JSON.stringify({ rehomed: !!S.REHOMED, home: os.homedir(), real, bui
   const dhWords = dh ? String(dh.args).split(',') : [];
   ok(!!dh && dh.headed === false && dh.args === SM.driverArgs(SM.CHROME_QUIET, '--no-sandbox') && dhWords.includes(SM.DRIVER_NAMES) && dhWords.includes('--no-sandbox') && SM.CHROME_QUIET.filter((x) => x !== SM.chromeNames()).every((x) => dhWords.includes(x)) && /under no temp root/.test(dhRefused || '') && !fs.existsSync(NOT_TEMP_HOME),
     'DOOR (a) (r4974 (1)): driverHome writes <home>/.agent-browser/config.json — every quiet switch and DRIVER_NAMES through driverArgs, the keys handed beside them — and a home under no temp root is refused by name, nothing made there', { dh, dhRefused });
+}
+
+console.log('— ⑨ the shared scenes (scripts/lib): none lays anything under a home that is no scratch one');
+{
+  const LIB = path.join(REPO, 'scripts/lib'), files = fs.readdirSync(LIB).filter((f) => /\.(?:mjs|cjs|js)$/.test(f)), text = (f) => fs.readFileSync(path.join(LIB, f), 'utf8');
+  // who names the home: one that gives the process a home of its own before it names it in any other way, one that asks sceneHome(), or a row
+  const ROWS = { 'billing-create.mjs': 'hands it on to a spawn that is a stand-in', 'browser-handed.mjs': 'a browser handed from outside is looked up there', 'team-stand-in.mjs': 'a program of its own, started with a home handed' };
+  const first = (s) => (/\bhomedir\(|process\.env\.HOME\b(?:\s*=(?!=))?/.exec(s.replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, '')) || [''])[0], unruled = (list, of) => list.filter((f) => { const w = first(of(f)); return w && !/=$/.test(w) && !Object.hasOwn(ROWS, f); });
+  const named = files.filter((f) => first(text(f))), loose = unruled(files, text), idle = Object.keys(ROWS).filter((f) => !files.includes(f) || !first(text(f)) || /=$/.test(first(text(f)))), planted = unruled(['one.mjs', 'two.mjs'], (f) => (f === 'one.mjs' ? "const HOME = os.homedir();\nfs.mkdirSync(HOME + '/x');\n" : "process.env.HOME = scratchHome('x');\nconst HOME = os.homedir();\n"));
+  ok(named.length > 5 && !loose.length && !idle.length && planted.join() === 'one.mjs', `of ${files.length} files ${named.length} name the home: each gives the process one of its own first, or is a row with its reason; one that lays files there takes it from sceneHome(); RED (a planted one that does neither)`, { loose, idle, planted });
+  // …and they refuse, loaded from a main file that is neither a suite nor a debug script
+  const SCENES = files.filter((f) => /^(?:export )?const\b.*\bsceneHome\(\)/m.test(text(f))), seam = path.join(BASE, 'scenes'), homeOf = (k) => { const h = path.join(seam, k); fs.mkdirSync(h, { recursive: true }); return h; }, FREE = mutant('m20', '  if (v.rehome) throw new Error(`sceneHome(): ', '  if (false) throw new Error(`sceneHome(): ');
+  const homed = (h, more = {}) => ({ HOME: h, ...more });
+  const asks = (url) => `const S = await import(${JSON.stringify(url)}); let no = null, home = null; try { home = S.sceneHome(); } catch (e) { no = e.message; } console.log(JSON.stringify({ home, no }));`, on = (k, src) => start(path.join(DIR, `hv-scene-${k}.mjs`), homed(homeOf(k), { [SM.NOT_TEMP_ENV]: seam }), src);
+  const [free, held, own, ...got] = await Promise.all([on('free', asks(FREE.url)), on('held', asks(SCRATCH_URL)), start(path.join(DIR, 'hv-scene-own.mjs'), homed(LANE), asks(SCRATCH_URL)), ...SCENES.map((f, i) => on(`s${i}`, `await import(${JSON.stringify(pathToFileURL(path.join(LIB, f)).href)}); console.log('LOADED');`))]);
+  const wrong = SCENES.map((f, i) => ({ f, status: got[i].status, out: got[i].out.slice(0, 80), said: /sceneHome\(\): hv-scene-\S+ runs on a home under no temp root/.test(got[i].err), made: fs.readdirSync(homeOf(`s${i}`)) })).filter((x) => x.status === 0 || x.out || !x.said || x.made.length);
+  ok(SCENES.length >= 3 && !wrong.length, `${SCENES.length} scenes that lay their files under the home: loaded from a script of another name on a home under no temp root, each ends with that word, and the home is as empty as it was`, { SCENES, wrong });
+  ok(!!held.j && held.j.home === null && /nothing was made/.test(held.j.no) && !!own.j && own.j.home === LANE && own.j.no === null && FREE.present && !!free.j && free.j.home === homeOf('free'), 'a scratch home is handed out as it is; RED (not judged): the home of no temp root is handed out', { held: held.j, own: own.j, free: free.j, err: free.err.slice(-200) });
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

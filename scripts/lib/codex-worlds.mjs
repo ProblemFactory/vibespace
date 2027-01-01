@@ -2,12 +2,12 @@
 // The scratch HOME is set by whoever imports this, BEFORE the product loads: `codexWorlds({ REPO, HOME, require })` looks that the store is that HOME's.
 import fs from 'node:fs';
 import path from 'node:path';
-import { anchored } from '../scratch.mjs';
+import { anchored, sceneHome } from '../scratch.mjs';
 import { talk, textOf, nameOf, idOf, lay } from './codex-talk.mjs';
 
 export function codexWorlds({ REPO, HOME, require }) {
   const at = (f) => path.join(REPO, f), C = require(at('src/adapters/codex.js')), S = require(at('src/codex-session-store.js')), F = require(at('src/discovery-facts.js'));
-  if (!S.CODEX_SESSIONS_DIR.startsWith(HOME + path.sep)) throw new Error('the store is not the scratch HOME\'s');
+  if (HOME !== sceneHome() || !S.CODEX_SESSIONS_DIR.startsWith(HOME + path.sep)) throw new Error('the store is not the scratch HOME\'s');
   /** the store emptied, these files laid in it (name → text) and walked */
   async function store(files) { fs.rmSync(S.CODEX_SESSIONS_DIR, { recursive: true, force: true }); for (const [n, text] of Object.entries(files)) lay(HOME, n, text); C._resetRolloutIndexForTests(); await C.refreshCodexRolloutIndex(); }
   const session = (id, more = {}) => ({ backend: 'codex', mode: 'chat', backendSessionId: id, cwd: '/srv/stand-in', buffer: '', ...more });

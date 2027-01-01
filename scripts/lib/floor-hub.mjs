@@ -2,20 +2,20 @@
 // test-chat-floor (the page's). Made-up claude transcripts, the product's own load and live feed (src/normalizers.js), its own placing of lines
 // (src/server/card-lines.js), its own two routes of a history (src/routes/sessions.js) over the REAL transcript service and its pool's workers, and THE STEP that sets
 // a floor (src/server/history-floor.js), called as the trim calls it (src/server/history-trim.js; that one's own suite is test-history-trim). A suite imports ../scratch.mjs before this file (§113).
-import { anchored } from '../scratch.mjs';
+import { anchored, sceneHome } from '../scratch.mjs';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { mutantCopies } from '../mutant-copy.mjs';
 import { laneOut } from './lane-out.mjs';
 
+export const HOME = sceneHome();   // before anything of the tree is loaded: a home that is not a scratch one is refused
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const mod = (rel) => require(path.join(REPO, rel));
 export const J = (x) => JSON.stringify(x);
-export const HOME = os.homedir(), CWD = path.join(HOME, 'work', 'harbour');
+export const CWD = path.join(HOME, 'work', 'harbour');
 export const CX = mod('src/adapters/codex.js'), SS = mod('src/session-store.js'), N = mod('src/normalizers.js'), GC = mod('src/group-card.js'), NR = mod('src/notice-ring.js'), AF = mod('src/artifacts.js');
 export const FL = mod('src/server/history-floor.js'), LINES = mod('src/server/card-lines.js'), HP = mod('src/history-pass.js'), HAT = mod('src/history-at.js');
 export const pool = CX.transcriptPool();

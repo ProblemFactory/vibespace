@@ -14,7 +14,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
 import { J, mod, CWD, CX, SS, N, HAT, LIVE, pool, MUT, read, changed, chat, typed, agent, said, call, result, when, uid, stampOf, MIN, file, sessionOf, bytesTo, upward, sigs } from './lib/floor-hub.mjs';
-import { BUF, until, hubOf } from './lib/attach-hub.mjs';
+import { BUF, until, hubOf, handed } from './lib/attach-hub.mjs';
 import { HistoryRows, WALK, plain } from './lib/rows-above.mjs';
 
 const require = createRequire(import.meta.url);
@@ -194,13 +194,13 @@ await section('§4 THE ATTACH', async () => {
   ok(J(edge) === '[[0,true,false,false],[1,true,true,true]]', 'a file of exactly the bound is read whole, one of a byte more is read short', edge);
   // A MESSAGE HANDED TO A PROGRAM THAT DIED, sent before the first record that was read: that part cannot say whether the transcript has it. It is not drawn there as one that never arrived (its «Send again» would begin a turn): the conversation is loaded whole, which says it
   const HR = mod('src/handed-records.js'), given = (r, id) => ({ msgId: id, state: 'undelivered', at: Date.parse(r.timestamp), copy: J({ type: 'user', msgId: id, _fromWebui: true, webui_copy: true, cliUuid: r.uuid, timestamp: r.timestamp, message: r.message }) });
-  const handedTo = async (on) => { const r = talk(560), lost = typed(when(500) + 1000, 'and the far buoy?'), w = file(r); fs.writeFileSync(path.join(BUF, HR.DIRNAME, `${w.conv}.json`), J({ frames: [given(r[20], 'w-had'), given(lost, 'w-lost')] })); await HR.warm([w.conv], { dir: BUF }); const x = await opened(w, { on }); return x.list.filter((m) => /far buoy|question 20"/.test(J(m.content))).map((m) => (/far buoy/.test(J(m.content)) ? 'lost' : m.uuid === r[20].uuid ? 'had' : 'had, once more')); };
+  const handedTo = async (on) => { const r = talk(560), lost = typed(when(500) + 1000, 'and the far buoy?'), w = file(r); handed(w.conv, [given(r[20], 'w-had'), given(lost, 'w-lost')]); await HR.warm([w.conv], { dir: BUF }); const x = await opened(w, { on }); return x.list.filter((m) => /far buoy|question 20"/.test(J(m.content))).map((m) => (/far buoy/.test(J(m.content)) ? 'lost' : m.uuid === r[20].uuid ? 'had' : 'had, once more')); };
   const kept3 = await handedTo(true), whole3 = await handedTo(false), own = SS.SessionMessages.prototype._drawHanded; let twice3 = null;
   SS.SessionMessages.prototype._drawHanded = RED(STORE, 'of-before-it-too', [['if (lead && lead.entry.short) {', 'if (false) {']]).SessionMessages.prototype._drawHanded;
   try { twice3 = await handedTo(true); } finally { SS.SessionMessages.prototype._drawHanded = own; }
   ok(J(kept3) === '["had","lost"]' && J(whole3) === J(kept3) && J(twice3) === '["had, once more","lost"]', 'one the transcript has above what was read is not drawn as undelivered, with the switch on as with it off; one of the list\'s own time is; RED (not asked): what the agent had stands there as never delivered', { kept3, whole3, twice3 });
   // …and one that the transcript has nowhere stands in the list with its buttons; as long as it does each load is a whole one, and once the person ended it one may be short again
-  const frames = async (w, list) => { fs.writeFileSync(path.join(BUF, HR.DIRNAME, `${w.conv}.json`), J({ frames: list })); await HR.warm([w.conv], { dir: BUF }); }, far = given(typed(when(20) + 1000, 'and the far buoy?'), 'w-before');
+  const frames = async (w, list) => { handed(w.conv, list); await HR.warm([w.conv], { dir: BUF }); }, far = given(typed(when(20) + 1000, 'and the far buoy?'), 'w-before');
   const free = (s, S = LOAD) => { s._historyLoaded = false; const yes = S.wants(s); s._historyLoaded = true; return yes; }, drawnAs = (w, id) => (w.session._normalizer.undeliveredOf(id) || { state: null }).state;
   const w4 = file(talk(560)); await frames(w4, [far]); const x4 = await opened(w4), at4 = x4.list.findIndex((m) => /far buoy/.test(J(m.content))), one4 = x4.list.filter((m) => /far buoy/.test(J(m.content))).length, stands4 = free(w4.session);
   ok(x4.reads === 'short whole' && one4 === 1 && at4 > 0 && x4.list[at4 - 1].srcLine < 25 && drawnAs(w4, 'w-before') === 'undelivered' && stands4 === false, 'one that never arrived, sent before what was read: the conversation is loaded whole and it stands there, at its place, once, as not delivered; while it does no load is short', { reads: x4.reads, one4, at4, state: drawnAs(w4, 'w-before'), stands4 });

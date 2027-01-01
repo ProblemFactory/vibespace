@@ -1,7 +1,7 @@
 // THE HUB A VIEW HISTORY IS OPENED ON, OVER MADE-UP TRANSCRIPTS (E8 cut (ii), unit 11; 主开发 r16307, r16682; lane lg-vault-file): the world of scripts/test-view-own-read.mjs (the window's own list)
 // and scripts/test-view-own-read-asks.mjs (who asks it, and when). THE ROADS ARE THE HUB'S: the real attach (src/ws-handler.js), the real routes, service, store and worker. A file is read under
 // a low bound where a scene says so (the last 4 MiB of one past 6): by a second worker over a copy of the adapter with that number. REDS (`red`): a closed world of copies of the six modules with one cure taken out by a string-exact edit, asked over the same scene.
-import { anchored } from '../scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
+import { anchored, sceneHome } from '../scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { checker } from './check.mjs';
 import { mutantCopies } from '../mutant-copy.mjs';
 
-const require = createRequire(import.meta.url);
+const require = createRequire(import.meta.url), HOME = sceneHome();   // before anything of the tree is loaded: a home that is not a scratch one is refused
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const { ok, report } = checker();
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
@@ -21,8 +21,7 @@ const RELS = ['src/view-list.js', 'src/session-store.js', 'src/normalizers.js', 
 const KEYS = ['VL', 'SS', 'N', 'TS', 'WSH', 'RT'];
 const REAL = Object.fromEntries(RELS.map((rel, i) => [KEYS[i], mod(rel)]));
 const warmBy = (S) => { CLAUDE.store.warmTranscript = S.warmSessionJsonlAsync; CLAUDE.store.warmTaskState = S.warmSessionJsonlAsync; CLAUDE.store.letTailGo = S.letTailGo; };   // the harness warms the store the hub under test reads
-const HOME = os.homedir(), CWD = path.join(HOME, 'work', 'lighthouse'), BUF = path.join(HOME, 'buffers');
-fs.mkdirSync(path.join(BUF, HANDED.DIRNAME), { recursive: true });
+const CWD = path.join(HOME, 'work', 'lighthouse'), BUF = path.join(HOME, 'buffers');
 
 /** what a scene sets, and what it reads back: `asked` = the ops sent to the worker; `standIn` = (op, payload) → an answer in its place; `small` = the bound of a file's end; the cards of the browser in hand
  *  (`told`), its record still being read (`owedNow`), a helper's files (`helped`) */
@@ -55,7 +54,7 @@ const talk = (n, w, k0, pad = '') => Array.from({ length: n }, (_, i) => [typed(
 const sizeOf = (r) => Buffer.byteLength(J(r)) + 1;
 const world = (recs) => {
   const conv = sess(), w = { conv, vid: `view-${conv}`, fp: SS.transcriptPathOf(conv, CWD), recs: recs.slice() };
-  fs.mkdirSync(path.dirname(w.fp), { recursive: true }); fs.writeFileSync(w.fp, recs.map(J).join('\n') + '\n');
+  for (const d of [path.dirname(w.fp), path.join(BUF, HANDED.DIRNAME)]) fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(w.fp, recs.map(J).join('\n') + '\n');
   return w;
 };
 const grow = (w, recs) => { fs.appendFileSync(w.fp, recs.map(J).join('\n') + '\n'); w.recs.push(...recs); };

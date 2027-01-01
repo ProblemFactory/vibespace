@@ -3,9 +3,8 @@
 // route (src/routes/sessions.js) and the real transcript service over its pool's workers. THE JUDGE knows by its own making (scripts/lib/twice-written.mjs) which lines are one record; THE TWIN is the
 // file with each record written at its one place alone, converted whole: the pages and the list together must be the twin, card by card, in its order, whoever draws the
 // pages: the walk of the whole file (the range's cards), or the hub by itself. A jump's pages go by the records' first lines, whatever the list holds. A red is a door over copies (`doorWith`).
-import { anchored } from '../scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
+import { anchored, sceneHome } from '../scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +19,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const mod = (rel) => require(path.join(REPO, rel)), read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 const { ok, report } = checker();
 const J = (x) => JSON.stringify(x), pause = (ms) => new Promise((r) => { setTimeout(r, ms); });
-const HOME = os.homedir(), CWD = path.join(HOME, 'work', 'harbour'), BUF = path.join(HOME, 'buffers');
+const HOME = sceneHome(), CWD = path.join(HOME, 'work', 'harbour'), BUF = path.join(HOME, 'buffers');   // before anything of the tree is loaded: a home that is not a scratch one is refused
 const ONCE = mod('src/read-once.js'), FILE = mod('src/server/read-once-file.js'), CX = mod('src/adapters/codex.js'), SS = mod('src/session-store.js'), N = mod('src/normalizers.js'), SEAM = mod('src/history-seam.js'), LINES = mod('src/server/card-lines.js'), TSV = mod('src/transcript-service.js'), VL = mod('src/view-list.js');
 const ALL = { ...FILES, ...SHORTER };
 
@@ -66,7 +65,7 @@ const startsOf = (recs) => { let b = 0; return recs.map((r) => { const s = b; b 
 const answers = (r) => !!r && !!r.message && Array.isArray(r.message.content) && r.message.content.some((b) => b.type === 'tool_result');
 const windowOn = async (recs, { from, upTo = recs.length, view = false, ring = [] } = {}) => {
   const conv = sess(), w = { conv, sid: view ? `view-${conv}` : sess(), recs, fp: SS.transcriptPathOf(conv, CWD) };
-  fs.mkdirSync(path.dirname(w.fp), { recursive: true }); fs.writeFileSync(w.fp, recs.slice(0, upTo).map(line).join(''));
+  for (const d of [path.dirname(w.fp), BUF]) fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(w.fp, recs.slice(0, upTo).map(line).join(''));
   const st = fs.statSync(w.fp), starts = startsOf(recs), session = { backend: 'claude', mode: 'chat', claudeSessionId: conv, backendSessionId: conv, cwd: CWD, clients: new Map(), buffer: ring.map(line).join('') };
   const sm = new SS.SessionMessages({ ...session, clients: new Map() }, w.sid, { buffersDir: BUF, permissionModes: ['default'] });
   sm._takenEntry = { messages: recs.slice(from, upTo).map((r) => JSON.parse(J(r))), starts: starts.slice(from, upTo), spanStart: starts[from], spanEnd: st.size, ino: st.ino, dev: st.dev };
@@ -134,7 +133,6 @@ const section = async (name, fn) => { console.log(name); try { await fn(); } cat
 
 /** the lists each file is opened with: begun inside the first stretch written again, right before it, and near the file's end */
 const beginsOf = (recs) => { const second = [...laterOf(recs).keys()].sort((a, b) => a - b); return [...new Set([second[3] ?? second[0], second[0] - 1, recs.length - 2])]; };
-fs.mkdirSync(BUF, { recursive: true });
 
 /** a stretch, then a word, then the stretch again and a word more: the file most legs below are of */
 const PLAIN = (w) => { const S = stretch(w); return { S, recs: file(near(`${w}1`), S, near(`${w}2`), () => again(S), near(`${w}3`)) }; };
