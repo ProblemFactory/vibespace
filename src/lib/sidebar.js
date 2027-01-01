@@ -15,6 +15,7 @@ import { installSidebarTasks } from './sidebar-tasks.js';
 import { installSidebarTeam } from './sidebar-team.js'; // row B-5418: a team in the list of Task Groups
 import { installSidebarStatus } from './sidebar-status.js'; // 主开发 r19458: a status word is written on its card, the list is not drawn anew for it
 import { keepRealCwds } from '../task-membership.js'; // PURE (主开发 r18901): a row whose folder's real path is not read yet keeps the one the list before had
+import { withoutGone } from './conversation-delete.js';   // row B-333c
 import { openRefreshLive, REFRESH_ICON } from './refresh-live.js'; // lane refresh-live-sessions: the list's ⋯ menu entry 「刷新所有活着的会话」
 import { isStoppedBy, filterWords as stoppedFilterWords, stillWalled } from '../stopped-by.js'; // lane auto-resume-bulk: the «因限额/过载停止 (N)» filter + the menu's count
 import { locateVerdict } from '../locate-verdict.js'; // B-b842: the sessions list's ONE filter predicate — the list draws what it shows, Locate names what drops a row
@@ -1288,7 +1289,7 @@ class Sidebar {
         } else if (sessions) {
           this._paintedSeq = seq;
           const wasStale = (this._pollFails || 0) >= SESSION_POLL_STALE_AFTER;
-          this._systemSessions = keepRealCwds(sessions, this._systemSessions);
+          this._systemSessions = withoutGone(keepRealCwds(sessions, this._systemSessions));
           this._lastPollOkAt = Date.now();
           this._pollFails = 0; this._pollError = '';
           const staleKey = (x) => (x ? `${x.since}|${!!x.paused}|${x.running != null}` : ''), staleMoved = staleKey(this._hubStale) !== staleKey(hubStale);   // r3 (S2): its presence + since, not its count; the -cure's read (S4): + a pause or a running sweep starting / ending

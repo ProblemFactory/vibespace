@@ -93,7 +93,7 @@ console.log('③ THE PAGE');
   const [none] = TM.keepRealCwds([row({})], before), [moved] = TM.keepRealCwds([row({ cwd: '/home/u/other', realCwdUnread: true })], before), [other] = TM.keepRealCwds([row({ sessionKey: 'claude:b', realCwdUnread: true })], before), [knows] = TM.keepRealCwds([row({ realCwd: '/data/new' })], before);
   ok(!none.realCwd && !moved.realCwd && !other.realCwd && knows.realCwd === '/data/new', '«none», another folder, another conversation, and a hub that knows take nothing from the list before', { none, moved, other, knows });
   const list = [row({ realCwdUnread: true })]; ok(TM.keepRealCwds(list, null) === list && TM.keepRealCwds(list, []) === list && !list[0].realCwd, 'a page that was just opened has no list before: the conversation joins a moment later');
-  ok(/this\._systemSessions = keepRealCwds\(sessions, this\._systemSessions\);/.test(fs.readFileSync(path.join(REPO, 'src/lib/sidebar.js'), 'utf8')), 'the page\'s list goes through it');
+  ok(/this\._systemSessions = withoutGone\(keepRealCwds\(sessions, this\._systemSessions\)\);/.test(fs.readFileSync(path.join(REPO, 'src/lib/sidebar.js'), 'utf8')), 'the page\'s list goes through it');
 }
 
 console.log('④ THE OTHERS');

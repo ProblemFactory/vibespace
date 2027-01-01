@@ -33,7 +33,7 @@ const holding = (...words) => [DATA, path.join(HOME, '.claude'), path.join(HOME,
 const line = (sid, o, n) => J({ cwd: CWD, sessionId: sid, uuid: `${sid.slice(0, 24)}${String(n).padStart(12, '0')}`, timestamp: `2026-12-20T12:00:0${n}.000Z`, ...o }) + '\n';
 for (const [sid, w, win] of [[A, WORD, 'sess-1-2'], [B, OTHER, 'sess-1-20'], [C, THIRD, 'sess-1-3']]) {
   const dir = path.join(HOME, '.claude', 'projects', CWD.replace(/[/._]/g, '-'));
-  put(path.join(dir, `${sid}.jsonl`), line(sid, { type: 'user', message: { role: 'user', content: `Please look at the ${w}` } }, 1) + line(sid, { type: 'assistant', message: { id: `msg_${w}`, type: 'message', role: 'assistant', model: 'claude-fable-5', content: [{ type: 'text', text: `The ${w} is ready.` }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } } }, 2));
+  put(path.join(dir, `${sid}.jsonl`), line(sid, { type: 'user', message: { role: 'user', content: `Please look at the ${w}` } }, 1) + line(sid, { type: 'assistant', message: { id: `msg_${sid.slice(-4)}`, type: 'message', role: 'assistant', model: 'claude-fable-5', content: [{ type: 'text', text: `The ${w} is ready.` }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } } }, 2));
   put(path.join(dir, sid, 'subagents', 'agent-a1.jsonl'), J({ sessionId: sid, said: w }) + '\n'); put(path.join(HOME, '.claude', 'todos', `${sid}-agent-${sid}.json`), J([w]));
   put(path.join(DATA, 'exit-tombs', `${win}.meta.json`), J({ pid: 1, conversation: sid, goal: w })); put(path.join(DATA, 'exit-tombs', `${win}.wrapper.log`), `${w}\n`);
   put(path.join(DATA, 'chat-attachments', win, 'conversation.json'), J({ v: 1, conv: win, backend: 'claude', tx: sid })); put(path.join(DATA, 'chat-attachments', win, 'files', `${w}.png`), 'x'); put(path.join(DATA, 'session-meta', `cw-${win.slice(5)}.json.stopped`), J({ webuiSessionId: win, backend: 'claude', backendSessionId: sid, claudeSessionId: sid, name: w, cwd: CWD, mode: 'chat', status: 'stopped', stoppedAt: Date.now() - 60000 })); put(path.join(DATA, 'rewind-kept', `claude-${sid}`, 'lines.jsonl'), J({ w }) + '\n');
@@ -85,7 +85,7 @@ const tick = (p) => p.ev(`document.querySelector('.dialog-delete-own input').cli
 try {
   ok(!!await until(async () => await cards(P, WORD) && await cards(P, OTHER) && await cards(P, THIRD)), 'three conversations that have ended stand in the list');
   await P.ev(`(async () => { const s = [...app.sidebar._allSessions].find((x) => (x.backendSessionId || x.sessionId) === ${J(A)}); app.viewSession(s.sessionId, s.cwd, ${J(`my ${WORD}`)}, { backend: 'claude', backendSessionId: ${J(A)} }); return true; })()`).catch((e) => ok(false, 'its history opens', e.message));
-  await until(() => P.ev(`[...app.wm.windows.values()].some((w) => w._openSpec && w._openSpec.backendSessionId === ${J(A)})`)); await P.ev('(async () => { const lm = app.layoutManager; lm._userDirty = true; lm._lastUserInputAt = Date.now(); lm._lastSentJson = null; await lm._doAutoSave(); return true; })()');
+  await until(() => P.ev(`[...app.wm.windows.values()].some((w) => w._openSpec && w._openSpec.backendSessionId === ${J(A)})`)); await until(async () => { await P.ev('(async () => { const lm = app.layoutManager; lm._userDirty = true; lm._lastUserInputAt = Date.now(); lm._lastSentJson = null; await lm._doAutoSave(); return true; })()'); return holding(WORD).some((f) => /layouts/.test(f)); }, 15000, 500);   // (a page that is still putting its windows back saves nothing)
   await send('/api/search/rebuild', {}); const found = await until(async () => J((await get(`/api/search?q=${WORD}`)).body || '').includes(A), 60000, 500), before = holding(WORD);
   ok(!!found && before.some((f) => /layouts/.test(f)) && before.some((f) => /msg-stash/.test(f)) && before.some((f) => /user-todos/.test(f)) && before.length >= 12, 'CONTROL: the word stands in the program\'s files, its window\'s, the hub\'s stores, a layout, and the search finds it', { found: !!found, before });
 
@@ -109,7 +109,7 @@ const bearer = (path1) => fetch(hub.url(path1), { method: 'POST', headers: { 'co
   const t2 = (await P.call('Target.createTarget', { url: 'about:blank' })).targetId, P2 = await pageOf(`ws://127.0.0.1:${CDP_PORT}/devtools/page/${t2}`); await P2.load(); const two = await until(() => P2.ev(`[...app.wm.windows.values()].some((w) => w._openSpec && w._openSpec.backendSessionId === ${J(A)})`), 15000);
   await menu(P, WORD); await press(P); await until(() => P.ev(QUESTION)); await sleep(1200); ok(await button(P, 'Delete'), 'Delete is pressed', null);
   const said = await until(() => P.ev(`(() => { const x = [...document.querySelectorAll('.global-toast, .toast')].map((e) => e.textContent.trim()).find((e) => /deleted/i.test(e)); return x || null; })()`), 60000); await P.shot('3-deleted.png');
-  ok(/^The conversation is deleted\.$/.test(said || ''), 'the page says so, in one line', said);
+  ok(/^The conversation is deleted\.\u2715?$/.test(said || ''), 'the page says so, in one line', said);
   const gone = await until(async () => !(await cards(P, WORD)) && !(await cards(P2, WORD)) && !(await P.ev(`[...app.wm.windows.values()].some((w) => w._openSpec && w._openSpec.backendSessionId === ${J(A)})`)) && !(await P2.ev(`[...app.wm.windows.values()].some((w) => w._openSpec && w._openSpec.backendSessionId === ${J(A)})`)), 20000);
   ok(!!two && !!gone, 'its window and its card are gone on this page and on the other one', { two, gone }); ok(await cards(P, OTHER) && await cards(P, THIRD), 'the ones beside it stand', null);
   const left = await until(async () => { const l = holding(WORD); return l.length ? null : []; }, 30000, 1000); ok(J(left) === '[]', 'the word stands in no file of the program and of this hub, its log among them', holding(WORD));
@@ -117,7 +117,7 @@ const bearer = (path1) => fetch(hub.url(path1), { method: 'POST', headers: { 'co
 
   console.log('④ NOTHING BEGINS IT AGAIN');
   const again = await create('q-again', { resume: true, resumeId: A }), ran = fs.readFileSync(path.join(root, 'ran.txt'), 'utf8'); ok(again?.type === 'error' && again.code === 'conversation-deleted' && !ran.includes(A), 'a Resume of it is refused by its name, and no program starts', again);
-  const other = await until(async () => (await listed()).includes(B)); ok(!!other && !(await listed()).includes(A), 'the list has the other and not this one', null);
+  const other = await until(async () => { const l = await listed(); return l.includes(B) && !l.includes(A) ? l : null; }); ok(!!other, 'the list has the other and, once the hub has made it anew, not this one', await listed());
 
   if (runs?.type === 'created') {   // the one that ran here: said a word, ended by a person, deleted
     ws.send(J({ type: 'attach', sessionId: runs.sessionId })); ws.send(J({ type: 'chat-input', sessionId: runs.sessionId, text: `the ${RAN} sings` })); const spoke = await until(() => holding(RAN).some((f) => /projects/.test(f)) && frames.some((f) => J(f).includes(`I heard: ${RAN}`)), 20000);
@@ -127,10 +127,10 @@ const bearer = (path1) => fetch(hub.url(path1), { method: 'POST', headers: { 'co
   }
 
   console.log('⑤ A PHONE, THE BOX OFF');
-  await P2.call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await P2.call('Emulation.setTouchEmulationEnabled', { enabled: true }); await P2.load(); await until(() => cards(P2, THIRD));
+  await P2.call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await P2.call('Emulation.setTouchEmulationEnabled', { enabled: true }); await P2.call('Page.bringToFront'); await P2.load(); await until(() => cards(P2, THIRD));
   await menu(P2, THIRD); await press(P2); const small = await until(() => P2.ev(QUESTION)); await tick(P2); await sleep(1200); const smallOff = await P2.ev(QUESTION); await P2.shot('4-phone.png'); ok(!!small && small.wide && smallOff.wide && !!smallOff.off, 'the question fits a phone, with its sentence for the box off', { small, smallOff });
   await button(P2, 'Delete'); const kept = await until(() => P2.ev(`(() => { const x = [...document.querySelectorAll('.global-toast, .toast')].map((e) => e.textContent.trim()).find((e) => /stays in the list/.test(e)); return x || null; })()`), 60000); await P2.shot('5-phone-kept.png');
-  const rest = await until(async () => { const l = holding(THIRD).filter((f) => !/search/.test(f)); return l.length && l.every((f) => f.startsWith('home/.claude/projects')) ? l : null; }, 30000, 1000);   // (its own file stands, so the search may read it again)
+  const rest = await until(async () => { const l = holding(THIRD).filter((f) => !/search/.test(f)); return l.length && l.every((f) => f.startsWith('home/.claude/')) ? l : null; }, 30000, 1000);   // (the program's own files stand, so the search may read it again)
   ok(!!kept && !!rest && (await listed()).includes(C), 'what VibeSpace kept of it is gone, its program\'s file stands, and it stays in the list', { kept, rest: holding(THIRD) });
 
   console.log('⑥ THE NEXT START');

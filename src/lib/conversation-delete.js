@@ -30,12 +30,17 @@ export async function deleteConversation(s, name) {
   showToast(doneWords(r, f, { program }), r.why ? { type: 'error' } : {});
   return true;
 }
+const went = new Map(), WENT_MS = 60000, keyOf = (s) => `${s.backend || 'claude'}:${s.backendSessionId || s.sessionId}`;   // those that were deleted a moment ago → when
+/** the list's rows without those: an answer that was on its way, or that the hub keeps for some seconds, still names them, and a page that is put away then reads none after it */
+export function withoutGone(rows) { for (const [k, at] of went) if (Date.now() - at > WENT_MS) went.delete(k); return went.size && Array.isArray(rows) ? rows.filter((s) => !went.has(keyOf(s))) : rows; }
 /** A DELETION, HEARD BY EVERY PAGE: its windows close where nothing is left to show; the list is read again */
 export function gone(app, msg) {
   if (msg.file !== 'stays') {
     const ids = new Set(msg.ids || []), wins = new Set(msg.windows || []), keys = new Set([...ids].map((id) => `${msg.backend}:${id}`));
     for (const [id, w] of [...(app.wm?.windows || [])]) { const spec = (w && w._openSpec) || {}, its = spec.backendSessionId ? ids.has(spec.backendSessionId) && (spec.backend || 'claude') === msg.backend : wins.has(spec.serverId); if (its || keys.has(spec.sessionKey)) app.wm.closeWindow(id); }   // (its Properties and its Artifacts are windows about it)
     for (const w of wins) saveDraft('chat', w, '');   // what was typed a moment before the window closed is not saved again behind the deletion
+    for (const k of keys) went.set(k, Date.now());
+    const sb = app.sidebar, rows = sb?._systemSessions, rest = withoutGone(rows); if (Array.isArray(rows) && rest.length < rows.length) { sb._systemSessions = rest; sb._mergeAndRender?.(); }   // (at once: a page that nobody looks at reads no list until somebody does)
   }
   app.sidebar?.refresh?.();   // (the list's one chain, asked now)
 }
