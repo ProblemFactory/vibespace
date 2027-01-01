@@ -891,8 +891,8 @@ function usageKeyOnHost(hostId, key) {
 /** …and back: `host-<id>.<harness>` → { hostId, harness }; null for every other key, Claude's `host-<id>` among them */
 function hostLoginOf(key) { const m = /^host-([\w-]+)\.([a-z][a-z0-9-]*)$/.exec(String(key || '')); return m ? { hostId: m[1], harness: m[2] } : null; }
 /** WHOSE ROW OF THE USAGE LEDGER an event (or a cell) is, the one accessor of the `account` dimension: the account it ran on; without one, that program's own sign-in — of this computer its global key. A paired
- *  machine's own sign-in is booked under the machine's id with atype 'host', and two programs there are two sign-ins (row B-6631): Claude Code's is the id, as ever, any other program's `<id>.<program>`
- *  (`host-3f.codex`; no machine's id holds a dot). It is told from the row's own `be`, so rows from before it are told apart as well and nothing is written anew */
+ *  machine's own sign-in is booked under the machine's id with atype 'host', and two programs there are two sign-ins (row B-6631): Claude Code's is the id, as ever, that of a program with a sign-in key of its own in
+ *  the table (`globalUsageKey`: Codex) `<id>.<program>` (`host-3f.codex`; no machine's id holds a dot). A program without one (OpenCode) stands under Claude Code's, here and there, as it always has. It is told from the row's own `be`, so rows from before it are told apart as well and nothing is written anew */
 function ledgerKeyOf(ev) {
   if (!ev.acct) return globalUsageKeyOf(ev.be);
   return ev.atype === 'host' && globalUsageKeyOf(ev.be) !== '__global__' ? `${ev.acct}.${ev.be}` : ev.acct;

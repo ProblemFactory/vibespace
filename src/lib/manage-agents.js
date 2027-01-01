@@ -2977,6 +2977,7 @@ export function installManageAgents(App, ctx = {}) {
     } else { out.email = info.email || ''; out.head = [out.email].filter(Boolean); }
     if (out.byKey && out.cliKey && out.cliKey.tail) out.same = (accts.accounts || []).find((a) => a.type === 'api' && (a.backend || 'claude') === key && (a.tail || tailOf(a.id)) === out.cliKey.tail) || null;   // (a key that is in the list already is one line, not two)
     if (out.sub && out.email) out.same = (accts.accounts || []).find((a) => a.type === 'subscription' && !a.pooled && (a.backend || 'claude') === key && mailOf(a) === out.email.toLowerCase()) || null;
+    out.unseen = !out.in && !m.home && info.loggedIn === null;   // (that machine could not say whether somebody is signed in)
     return out;
   },
   /** the machines whose own sign-in IS this account → { ownOn: [ids], words }: what runs there without a choice runs on it, and is counted on its row. ONE ACCOUNT, TWO SIGN-INS (B-ce1c): one quota, but the program's own file
@@ -3017,11 +3018,13 @@ export function installManageAgents(App, ctx = {}) {
     }
     return out;
   },
-  /** signing a program in on a machine: in a terminal there. It replaces the login that stands there, so that is asked first, and a key found beside it is kept */
+  /** signing a program in on a machine: in a terminal there. It replaces the login that stands there, so that is asked first, and a key found beside it is kept. Where nobody can see from here whether one stands there (`unseen`) it is asked too */
   async _ownLogin(ctx, key, m, o) {
     const b = ctx.backends.find((x) => x.key === key), hasKey = o.cliKey && !hostKeyImported(this._accounts?.accounts || [], o.cliKey) && !o.cliKey.imported;
     if (o.in && !(await showConfirmDialog({ title: t('Switch {host}’s own login?', { host: m.name }), confirmText: t('Open login terminal'),
       message: t('This opens the sign-in of {program} on {host} and REPLACES the login that stands there. The accounts of the list are untouched: to add one, press the plus.', { program: b.label, host: m.name }) + (hasKey ? ' ' + t('The Console API key currently on it will be imported into VibeSpace first so it isn’t lost.') : '') }))) return;
+    if (!o.in && o.unseen && !(await showConfirmDialog({ title: t('Sign in on {host}?', { host: m.name }), confirmText: t('Open login terminal'),
+      message: t('Whether {program} is signed in on {host} cannot be seen from here. If it is, this sign-in takes the place of that one. The accounts of the list are untouched: to add one, press the plus.', { program: b.label, host: m.name }) }))) return;
     if (hasKey) await this._ownKeyImport(m);
     if (!m.home) this._watchHostLogin(m.id, m.name); else if (!o.in) this._watchOwnSignIn(key);
     ctx.runOn(m, ownOf(key).command && (o.in || !m.home) ? ownOf(key).command : b.loginCmd, { signIn: true, b });
@@ -3094,7 +3097,7 @@ export function installManageAgents(App, ctx = {}) {
     this._placeRows(left, ctx, { rows, own: this._ownRows(ctx, 'codex') });
     if (!selectedHost) this._drawKeptFolders(left, accts, 'codex', refresh);   // B-e381 (r4680): a kept sign-in folder's line, only while one is owed
     if (ctx.stale?.()) return; // a newer refresh took over mid-await
-    this._addDoor(ctx, selectedHost && ctx.head?.absent ? [] : selectedHost ? [{ label: t('Log in on {host}…', { host: hostLabel }), action: () => { const m = ctx.chosen; this._ownLogin(ctx, 'codex', m, this._ownSignIn(ctx, 'codex', m) || {}); } }] : [
+    this._addDoor(ctx, selectedHost && ctx.head?.absent ? [] : selectedHost ? [{ label: t('Log in on {host}…', { host: hostLabel }), action: () => { const m = ctx.chosen; this._ownLogin(ctx, 'codex', m, this._ownSignIn(ctx, 'codex', m) || { unseen: true }); } }] : [
       { label: t('Add ChatGPT account…'), title: t('Sign in another ChatGPT account — stored in VibeSpace (not on any one machine), switchable per session'), action: () => { done(); this._addCodexSubscription(); } },
       { label: t('Add a third-party model…'), action: () => { done(); openProviderWizard({ backend: 'codex', programs: ctx.programs, onDone: refresh }); } }, // lane lg-providers U5
       // codex pool (P2, cold-switch): same pseudo-account model as claude's — needs ≥1 logged-in ChatGPT subscription to point at
@@ -3374,8 +3377,9 @@ export function installManageAgents(App, ctx = {}) {
     // THE LAST LOOK OF ALL IS THE HUB'S (src/server/machine-looks.js): a page that has none of a machine asks for it first, and draws it as what it is, an old one (`old`), while the machine is asked.
     const looks = (this._agentsLooks ||= {}), factsOf = (m) => (looks[m.id] || {}).facts || {}, LOOK_KEEP_MS = 60e3;
     const lookAt = (m, { anew = false, byItself = false } = {}) => {
-      const at = looks[m.id] ||= { facts: {}, read: {}, at: 0, busy: null }, was = JSON.stringify(at.facts); if (at.busy) return at.busy;
+      const at = looks[m.id] ||= { facts: {}, read: {}, at: 0, busy: null }, was = JSON.stringify(at.facts); if (at.busy) { at.asked ||= !byItself; return at.busy; }
       if (!m.home && !anew && Date.now() - at.at < LOOK_KEEP_MS) return Promise.resolve(false);
+      at.at = -1; at.asked = false;   // (on its way; whatever is done on that machine meanwhile writes 0 here, as at any other time)
       const get = (url, how) => fetchJson(url, how).then((r) => r || { error: t('server unreachable') }, (e) => ({ error: e?.message || t('server unreachable'), code: e?.code })), id = encodeURIComponent(m.id);   // (each of them says who asks: `byItself`, row B-0577)
       const take = (what, r) => {
         const refused = byItself && refusedByName(r), { old, ...had } = at.facts[what] || (r.last && r.last.facts ? (at.read[what] = r.last.at, r.last.facts) : { error: true });
@@ -3386,7 +3390,8 @@ export function installManageAgents(App, ctx = {}) {
       const shell = !!at.shell; at.shell = false; const recheck = m.home && !!this._cliRecheckDue; if (recheck) this._cliRecheckDue = false;   // a person's Install / Re-check asked for a fresh look at this machine's CLIs (cliCmds.check's `force`)
       const asks = m.home ? [get(`/api/backend-status${recheck ? '?recheck=1' : ''}`, { byItself }).then(async (r) => { take('status', r); const copies = {}; await Promise.all(BACKENDS.filter((b) => (r[b.key] || {}).installed).map(async (b) => { const c = await readCopies(b.key); if (c) copies[b.key] = c; })); at.facts.copies = copies; }), get('/api/agent-hooks', { byItself }).then((r) => take('hooks', r)), get('/api/cli-update', { byItself }).then((r) => take('door', r)), get('/api/backend-status?only=installs', { byItself }).then((r) => take('installs', r))]
         : [get(`/api/hosts/${id}/backend-status${shell ? '?recheck=1' : ''}`, { byItself }).then((r) => take('status', r)), get(`/api/hosts/${id}/accounts-status`, { byItself }).then((r) => withHostKeyTail(m.id, r)).then((r) => { take('accounts', r || {}); this._takeHostFacts(m.id, at.facts.accounts); }), get(`/api/hosts/${id}/agent-tools`, { byItself }).then((r) => take('tools', r))];
-      at.busy = Promise.allSettled(asks).then(() => { at.at = Date.now(); at.busy = null; return JSON.stringify(at.facts) !== was; });
+      // AN ACT THAT ENDED WHILE THIS LOOK WAS ON ITS WAY MADE IT OLD: it began before that, and may show the program that is gone by now. One more is made, and whoever waits for this one waits for that one
+      at.busy = Promise.allSettled(asks).then(() => { const old = at.at === 0 || (m.home && !!this._cliRecheckDue), moved = JSON.stringify(at.facts) !== was, asked = at.asked; at.busy = null; at.at = old ? 0 : Date.now(); return old ? lookAt(m, { byItself: byItself && !asked }).then((x) => x || moved) : moved; });
       return at.busy;
     };
     /** …and before the first of them, what the hub kept of the last one: one answer for all of them, from its memory (`old`: since when) */
@@ -3430,7 +3435,7 @@ export function installManageAgents(App, ctx = {}) {
       else if (!info.installed && own && own.state === 'absent' && (info.setup || {}).page) out.page = { icon: UI_ICONS.download, word: t('How to install'), tip: t('How to install {program}: opens the page of its vendor', on), act: () => { try { window.open(info.setup.page, '_blank', 'noopener'); } catch { } } };   // (no install line of its own yet: the same arrow leads to its maker's)
       if (!info.installed) return out;
       const mine = own ? null : this._ownSignIn({ factsOf }, b.key, m); out.mine = mine;
-      if (mine && !mine.in && !(info.loggedIn === null && !m.home)) out.signIn = { icon: UI_ICONS.signIn, word: t('Sign in'), tone: 'warn', tip: t('{what}: sign in', { what: t('{program} is not signed in on {host}, and no account can start there', on) }), act: () => this._ownLogin({ backends: BACKENDS, runOn }, b.key, m, mine) };
+      if (mine && !mine.in && !mine.unseen) out.signIn = { icon: UI_ICONS.signIn, word: t('Sign in'), tone: 'warn', tip: t('{what}: sign in', { what: t('{program} is not signed in on {host}, and no account can start there', on) }), act: () => this._ownLogin({ backends: BACKENDS, runOn }, b.key, m, mine) };
       const c = m.home ? (factsOf(m).copies || {})[b.key] : null; if (c && c.copies.length > 1) out.copies = c; out.newerCopy = c ? cliNewerCopyWords(c, { cli: b.label }) : null;   // (said for a program whose list of copies is empty, too: one with an installer of its own)
       out.newer = newest && ver && versionCmp(ver, newest) < 0 ? newest : '';
       if (!(own && !own.update)) { const u = updateOf(b, m); out.update = { icon: u.busy ? UI_ICONS.refresh : UI_ICONS.update, word: t('Update'), tone: 'new', tip: out.newer ? t('Update {program} on {host}: {v} is known', { ...on, v: out.newer }) : t('Update {program} on {host}', on), ...u }; }

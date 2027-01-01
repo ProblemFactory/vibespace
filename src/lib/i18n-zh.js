@@ -22017,6 +22017,8 @@ export default {
   "{name}: something waits for this conversation. Which account it last ran on is not known here, and your default, “{account}”, is paid by use, so it does not go there by itself. Resume it and pick what it runs on.": "「{name}」：有东西在等这个对话。这里不知道它上次用的是哪个账号，而你的默认「{account}」按量付费，所以不会自动用它。请恢复这个对话，并选它用哪个账号。",
   "{name}: something waits for this conversation. It last ran on this machine’s own sign-in, which is gone, and your default, “{account}”, is paid by use, so it does not go there by itself. Resume it and pick what it runs on.": "「{name}」：有东西在等这个对话。它上次用的是这台电脑自己的登录，现在已经退出了，而你的默认「{account}」按量付费，所以不会自动用它。请恢复这个对话，并选它用哪个账号。",
   "{name} (signed out)": "{name}（已退出登录）",
+  "Sign in on {host}?": "在 {host} 上登录？",
+  "Whether {program} is signed in on {host} cannot be seen from here. If it is, this sign-in takes the place of that one. The accounts of the list are untouched: to add one, press the plus.": "从这里看不出 {host} 上的 {program} 有没有登录。如果有，这次登录会换掉它。列表里的账号不受影响：要加账号，请按加号。",
   "{host}: the VibeSpace agent there is too old for this. Until it is updated, use a terminal there.": "{host}：那里的 VibeSpace agent 版本太旧，还做不了这件事。更新之前，请在那边开终端来做。",
   "{cli} is off {host}. Its conversations, settings and sign-ins are still there.": "{cli} 已从 {host} 卸载。会话、设置和登录都还在。",
   "That copy is off {host}, and its shell finds another one now: {cli} {v} at {path}.": "那一份已从 {host} 卸载，那里的 shell 现在找到的是另一份：{path} 的 {cli} {v}。",

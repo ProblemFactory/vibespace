@@ -9,6 +9,8 @@
 //   ⑦ TWO REFUSALS name what failed; «Cancel» in the second question of a new key stores nothing
 //   ⑧ NOT KNOWN IS NOT «NOT INSTALLED»: no «Install» where a machine's login shell gave no answer
 //   ⑨ THE «…» OF A PROGRAM OPENS: every name that its press reads is there
+//   ⑩ AN ACT THAT ENDS WHILE THE PAGE LOOKS at that machine makes that look old: one more is made, and the row says what is there now
+//   ⑪ A SIGN-IN ON A MACHINE THAT CANNOT SAY WHETHER ONE STANDS THERE asks first
 // No hub, no vendor, no agent program. Run: node scripts/test-agents-page-acts.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -136,6 +138,32 @@ console.log('⑨ the «…» of a program');
   const one = press(menu), two = { m: { id: 'h1', name: 'gpu' }, info: { installed: true }, ver: '2.1.335', update: true }, many = press(menu, { solo: null, on: [two, { ...two, update: false }], own: { lines: ['signed in as somebody'], recheck: 'Look again' } });
   ok(J(one) === J(['<span class="row-head-line">2.1.341</span><i>there</i>', '—', 'Open all', 'Update…', 'Re-check']) && J(many) === J(['<span class="row-head-line">signed in as somebody</span>', '—', 'Open all', 'Update…', 'Look again']), 'it opens, on one machine and on several: what stands there, then what can be done', { one, many });
   const red = press(anchored(menu, '[...(own ? own.lines : []).filter(Boolean)', '[...[money.title, ...(own ? own.lines : [])].filter(Boolean)', 'a name that went')); ok(/^ReferenceError: money/.test(red), 'RED (it reads the strip\'s money, which went with the dollars): the press throws, and nothing opens', red);
+}
+console.log('⑩ an act that ends while the page looks at that machine');
+{
+  const look = cut(src, '    const lookAt = (m, {', '    /** …and before the first of them'), h1 = { id: 'h1', name: 'gpu' }, hub = { id: '', home: true };
+  /** one look that is held; `mid`: what happens meanwhile → how often the machine was asked for its programs, what stands written at the end, who asked last */
+  const drive = async (text, m, mid) => {
+    let there = '2.1.355', hold = null; const asked = [], looks = {}, page = { _takeHostFacts() { } }, fetchJson = async (u, o = {}) => { if (!/backend-status(\?recheck=1)?$/.test(u)) return {}; asked.push(o.byItself === true); const says = there; if (asked.length === 1) await new Promise((r) => { hold = r; }); return { claude: { installed: !!says, version: says } }; };
+    const lookAt = new Function('looks', 'fetchJson', 't', 'refusedByName', 'LOOK_KEEP_MS', 'BACKENDS', 'readCopies', 'withHostKeyTail', `${text}\nreturn lookAt;`).call(page, looks, fetchJson, (x) => x, () => false, 60e3, [], async () => null, async (id, r) => r), first = lookAt(m, { byItself: true }); await sleep(5);
+    const gone = () => { there = ''; }; let second = null; await mid({ gone, old: () => { looks[m.id].at = 0; }, due: () => { page._cliRecheckDue = true; }, again: (o) => { second = lookAt(m, o); } }); hold(); const moved = await first; if (second) await second; const kept = await lookAt({ ...m, home: false }, {}); return { asked, version: looks[m.id].facts.status.claude.version, moved, kept };
+  };
+  const removed = async (w) => { w.gone(); w.old(); w.again({}); }, own = async (w) => { w.gone(); w.due(); w.again({ byItself: true }); }, drawn = async (w) => { w.again({}); w.again({ byItself: true }); };
+  const a = await drive(look, h1, removed), b = await drive(look, hub, own), c = await drive(look, h1, drawn);
+  ok(J(a) === J({ asked: [true, false], version: '', moved: true, kept: false }) && b.asked.length === 2 && b.version === '', 'the program is taken off while a look is on its way: that look began before, so one more is made, by the person who asked meanwhile, and the row says what is there now; on this computer the same', { a, b });
+  ok(c.asked.length === 1 && c.version === '2.1.355', 'the page drawn again meanwhile, and nothing done on that machine: one look is enough', c);
+  const red = await drive(anchored(look, 'const old = at.at === 0 || (m.home && !!this._cliRecheckDue),', 'const old = false,', 'the look that was on its way counts'), h1, removed); ok(red.asked.length === 1 && red.version === '2.1.355', 'RED (the look that was on its way counts): the row goes on with the version of a program that is gone', red);
+}
+
+console.log('⑪ a sign-in on a machine that cannot say whether one stands there');
+{
+  const box = () => document.body.querySelectorAll('.confirm-dialog, .modal-overlay, .dialog-overlay, [role="dialog"]').at(-1), go = async (Page, o, yes) => {
+    const ran = [], page = Object.assign(new Page(), { _accounts: { accounts: [] }, _watchHostLogin() { }, _watchOwnSignIn() { } }), p = page._ownLogin({ backends: [{ key: 'claude', label: 'Claude Code', loginCmd: 'sign in' }], runOn: (m, cmd) => ran.push(m.id) }, 'claude', { id: 'h1', name: 'gpu' }, o); await sleep(20); const b = box(), text = b ? b.textContent : ''; if (b) b.querySelectorAll('button').find((x) => (yes ? /Open login terminal/ : /Cancel/).test(x.textContent)).click(); await p; return { text, ran: ran.length };
+  };
+  const facts = (loggedIn) => ({ status: { claude: { installed: true, loggedIn } }, accounts: { subscription: {}, verdicts: {} } }), ownOf = (loggedIn) => { const page = Object.assign(new App(), { _accounts: { accounts: [] } }), ctx = pageCtx({ key: 'claude', hosts: [{ id: 'h1', name: 'gpu' }], chosen: 'h1', facts: { '': { status: {} }, h1: facts(loggedIn) } }); return page._ownSignIn(ctx, 'claude', ctx.chosen); };
+  const mute = ownOf(null), none = ownOf(false), no = await go(App, mute, false), yes = await go(App, mute, true), plain = await go(App, none, true);
+  ok(mute.unseen === true && !mute.in && none.unseen === false && /cannot be seen from here/.test(no.text) && /takes the place/.test(no.text) && no.ran === 0 && yes.ran === 1 && plain.text === '' && plain.ran === 1, 'it asks first and says why, and only a yes opens the terminal; where that machine said that nobody is signed in, nothing is asked', { mute: [mute.in, mute.unseen], no, yes, plain });
+  const Red = await pageOf(copy(PAGE, anchored(src, 'if (!o.in && o.unseen && !(await', 'if (false && !(await', 'not seen is nobody'), 'unseen')), red = await go(Red, mute, true); ok(red.text === '' && red.ran === 1, 'RED (not seen taken for nobody): the terminal opens, and somebody else\'s sign-in there may be gone', red);
 }
 await sleep(80); dom.restore();
 report();
