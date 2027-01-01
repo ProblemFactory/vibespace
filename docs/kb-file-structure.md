@@ -2056,6 +2056,7 @@ scripts/test-team-by-hand.mjs (NEW, fast) — the person's own presses on that p
 src/team-used.js (NEW, PURE) — WHO USED WHAT OF A TEAM, IN TWO MEASURES THAT NEVER MIX: usedBy (the rows of one layer, by label, conversation or task), pathFrom ⇒ «WHO USED WHAT OF A TEAM»
 src/server/team-used.js (NEW) — ORCH the sums for it out of the turn log, one walk of the ledger kept a minute: used({ by, days, path }) ⇒ «WHO USED WHAT OF A TEAM»
 scripts/test-team-used.mjs (NEW, fast) — those layers over the real ledger, turn log, Task Groups and learned weeks
+scripts/test-team-by-chance.mjs (NEW, fast) — WHO MAY WHAT IN A TEAM, PLAYED BY CHANCE: rights, labels and values over the real store and acts, worked out anew the dull way behind each act; `… 500` plays more teams, `… 1 <seed>` one alone ⇒ «THE LABELS OF A TEAM»
 src/team-at-once.js (NEW, PURE) — HOW MANY OF A TEAM ARE AT WORK AT THE SAME TIME: saysAt, over, whoGoes (who counts in each layer, and who of a line goes) ⇒ «AS MANY AT WORK AS WERE SET»
 src/server/team-at-once.js (NEW) — ORCH THE LINE of whoever waits for room in its team: heldNow (asked by the spend gate), waits, went, noted, back, leaves, ended, moved, lineOf ⇒ «AS MANY AT WORK AS WERE SET»
 scripts/test-team-at-once.mjs (NEW, fast) — the line over the real store and gate, and the words that wait over the real ladder and groups, also behind a start
