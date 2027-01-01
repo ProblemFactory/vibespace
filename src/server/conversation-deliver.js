@@ -1279,6 +1279,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  nobody has looked yet. At the lift it goes as a first try goes, its local inbox first, else the WHOLE ladder, and what that finds is its producer's FIRST answer */
   const onlyHeld = (e) => !!e && !isOwed(e) && !isEnded(e) && Array.isArray(e.attempts) && e.attempts.length > 0 && e.attempts.every((a) => a && a.phase === 'spend');
   const neverTried = (e) => onlyHeld(e) && !mayHaveRead(e);
+  /** …and the same of a wake whose words are its producer's (a group's): a hold of the gate kept it (`liftWaited`, set at that lift), and nothing was posted of it. One that waited for the pace alone falls as it always did */
+  const heldAlone = (e) => isOwed(e) && e.liftWaited === true && !mayHaveRead(e) && e.attempts.every((a) => a && (a.phase === 'pace' || a.phase === 'spend')), firstTry = (e) => neverTried(e) || heldAlone(e);
   // ROW B-8c64 (主开发 r19430 to r19436): A FULL LIMIT IS A WAIT WITH A LIFT, like a gate that could not judge: what it refuses is marked `waitsLift` here, and src/server/spend-guard.js says when
   // that conversation's packet goes (its place is `cap:<conversation>`). All that waits here for it goes in that ONE frame. `packet`: its lift was said, its turn is asked for
   const SP = require('../spend-packets.js');
@@ -2008,7 +2010,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       e.firstAt = Math.max(Number(e.firstAt || at), parkBootAt) + span;
       if (Number(e.boundFrom) > 0) e.boundFrom = Number(e.boundFrom) + span;
       if (e.resumedAs) e.resumedAs.from = at;   // r10993 T2: the mark's clock restarts at the lift
-      delete e.waitsLift; if (cap) e.packet = true; e.nextAt = clock.now() + (cap && hands && !isEnded(e) ? RETRY_FLOOR_MS : 0); n++;
+      delete e.waitsLift; if (isOwed(e)) e.liftWaited = true; if (cap) e.packet = true; e.nextAt = clock.now() + (cap && hands && !isEnded(e) ? RETRY_FLOOR_MS : 0); n++;
     } }
     if (!n) return 0;
     handRetry();
@@ -2643,7 +2645,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function fellRetry(e, kind, reason, detail = {}) {
     if (isEnded(e)) { endEnded(e, { outcome: 'dropped', why: reason, code: kind }); return; }   // piece 7: wordless — the stashes keep the words
     // `first`: nothing was tried before this — «not running» is then the producer's first answer (r16886: it takes its road for an ended conversation, once). Said to the producers alone, never in the held record
-    const first = typeof detail.first === 'boolean' ? detail.first : neverTried(e);
+    const first = typeof detail.first === 'boolean' ? detail.first : firstTry(e);
     if ('first' in detail) { detail = { ...detail }; delete detail.first; }
     const state = fallCause(e, kind);
     if (state) { kind = state.cause; reason = state.why; }
@@ -2671,6 +2673,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const outcome = owedOutcome(extra);
     const n = (said && said.notice) || (said ? null : { to: (Array.isArray(e.senders) ? e.senders : []).filter((s) => s && localSessionFor(s)), why: outcome === 'paced-out' ? outcome : `paced-${outcome}`, outcome, said: extra.reason });
     if (n) for (const to of Array.isArray(n.to) ? n.to : []) { try { fileOwedNotice(to, n); } catch (err) { log(`[deliver] the notice of a fallen wake could not reach ${String(to).slice(0, 8)}: ${err && err.message}`); } }
+    const t = said && said.tells; if (t && t.text) sayToSenders(e, t.text, clock.now(), {}, (s) => t.to.includes(s));   // (row B-5418: whose message is owed a resume reads that, and never «NOT sent»)
     return said === true || !!(said && said.taken === true);
   }
   /** THE SENDERS A FRAME WILL NOT CARRY (acceptance r8, F1, measured: one entry, two senders, the member's mode changed —
@@ -2992,7 +2995,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     giveBack({ attempted: true });   // the wake did not go out: the pair's floor goes back, the attempt stays in the sender's minute (the pace's own rule)
     for (const e of shown) { const w = words.get(e); if (w) w.missed = r; }   // B-0ec4: as on the ladder's road
     for (const e of shown) delete e.clearedInFlight;   // the frame did not land: the words before the clear reached nobody — the retry carries the sentence
-    const attempt = { at: now, reason: (r && r.reason) || 'unknown', phase: (r && r.phase) || null, busy, late: Number(r && r.late) || 0, why }, firsts = new Set(r && r.transient ? [] : shown.filter(neverTried));   // `firsts`: as the ladder's own first answer has it — «not running» only where the inbox itself was gone
+    const attempt = { at: now, reason: (r && r.reason) || 'unknown', phase: (r && r.phase) || null, busy, late: Number(r && r.late) || 0, why }, firsts = new Set(r && r.transient ? [] : shown.filter(firstTry));   // `firsts`: as the ladder's own first answer has it — «not running» only where the inbox itself was gone
     for (const e of shown) e.attempts.push({ ...attempt });
     if (sentUnanswered(attempt)) countUnanswered(cid, shown, charged);
     log(`[deliver] ${cid}: ${shown.map((e) => e.id).join(', ')} retry (${why}${shown.length > 1 ? `, ${shown.length} in one frame` : ''}) failed: ${attempt.reason} (phase ${attempt.phase || '?'}, ${Number(r && r.elapsedMs) || 0} ms${attempt.late ? `, our loop was ${attempt.late} ms late` : ''}, target mid-turn: ${busy === null ? 'unknown' : busy ? 'yes' : 'no'})`);

@@ -10,7 +10,7 @@ import { MIN, HOUR, SG, CD, C, ok, part, done, copyOf, inPlace, hub, clock, slee
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url), MH = require('../src/server/member-holds.js'), { TaskGroupManager } = require('../src/task-groups.js'), J = JSON.stringify;
+const require = createRequire(import.meta.url), MH = require('../src/server/member-holds.js'), DW = require('../src/server/delivery-wake.js'), { TaskGroupManager } = require('../src/task-groups.js'), J = JSON.stringify;
 const LEAD = 'claude:c0ffee00-0000-4000-8000-0000000000aa', hush = async (f) => { const l = console.log, w = console.warn; console.log = console.warn = () => { }; try { return await f(); } finally { console.log = l; console.warn = w; } };
 
 const teamDir = (H) => { const d = path.join(H.dir, 'team'); fs.mkdirSync(d, { recursive: true }); return d; };
@@ -79,6 +79,25 @@ await part('…and what has no park of its own, over a start of the hub', async 
   const all = []; for (const how of ['chat', 'agent']) for (const ends of ['lead', 'hour']) all.push(await filed({}, { how, ends }));
   ok(all.every((r) => J(r) === J({ why: 'on-hold', lift: true, before: 0, turns: 1, has: 1, left: 0 })), 'a word of a watched chat and another agent\'s, each filed in the list while it is held: a hub that started meanwhile still hands it over at the end of the hold, by the lead or by the hour, once', all);
   const red = await filed({ deliver: copyOf('src/server/conversation-deliver.js', [['(tried && tried.lift && SA.isHoldWhy(tried.lift.why) ? tried.lift : null)', 'null']], 'in-memory-alone') }); ok(red.lift && red.turns === 0 && red.left === 1, 'RED CONTROL (what it waits for is in memory alone): it lies there behind the start until somebody writes', red);
+});
+/** THE MACHINE WENT DOWN UNDER THE HOLD: what another agent woke it with waits (`all`: a word to a whole group instead; `job`: an announcement of its own job too), the next hub finds its program ended (`stopped`: by a person, on purpose), and then the hold ends.
+ *  `held`: false: the pace alone kept it. `has`: what the turn that comes reads: its frame, and what the groups hold for that turn, which its hook asks (reportsForTurn) */
+const downed = async (mods = {}, { all = false, job = false, stopped = false, held = true } = {}) => {
+  let H = await team('downed', { mods, convs: 3 }); const [it, lead, third] = H.cids, texts = ['the other member counted nine', 'and then one more', 'the first count is in']; if (held) await H.hold();
+  const g = all ? (await H.groups.create({ by: lead, name: 'Quay', members: [it, third], quiet: true })).group.id : null, no = () => ({ reason: 'the pace', rule: 'pair', retryInMs: 30 * 1000 }), say = (text) => (all ? H.groups.post({ group: g, from: lead, text, wake: true }) : H.groups.sendToAgent({ from: lead, to: it, text, wake: true, ...(held ? {} : { mayWake: no }) }));
+  const r = [await say(texts[0]), await say(texts[1])]; if (job) await H.say(texts[2], {}); await H.quiet(); if (held) await H.to(C.t + 2 * MIN);
+  const dir = H.dir; over(H); C.t += 2 * HOUR; H = await team('downed', { mods, dir, at: C.t, convs: 3, notRunning: [it] });
+  H.resumes(stopped ? { create: (o) => DW.create({ ...o, seams: { ...o.seams, factsOf: async (...x) => ({ ...(await o.seams.factsOf(...x)), stopReason: 'ended', endedBy: { kind: 'person' } }) } }) } : undefined); await H.to(C.t + 30 * MIN); await H.quiet(); const before = [H.reopened.length, H.mine().length];
+  await H.lift(); for (let i = 0; i < 6; i++) { await H.to(C.t + MIN); await H.quiet(); }
+  const reads = words(H) + (H.mine().length ? H.groups.reportsForTurn(it).text : ''), told = H.deliver.stashPeek(lead, { memory: true }).map((e) => e.text).join(' '), out = { parked: r.every((x) => x.ok && (x.refused.find((y) => y.member === it) || {}).parked === true), before, reopened: H.reopened.length, turns: H.mine().length, has: texts.map((t) => reads.split(t).length - 1), told: /NOT sent/.test(told) ? 'not sent' : told.slice(0, 600) }; over(H); return out;
+};
+await part('…and where the machine went down meanwhile, and its program with it', async () => {
+  const one = await downed(), both = await downed({}, { job: true }), is = (r, has) => r.parked && J([r.before, r.reopened, r.turns, r.has]) === J([[0, 0], 1, 1, has]) && /^Your message that wakes Talk-0 \(group "[^"]+"\) waited for the end of a hold, and by then the conversation was ended — .*if a restart ended it, it is resumed and gets this as a turn/.test(r.told);
+  ok(is(one, [1, 1, 0]) && is(both, [1, 1, 1]), 'nothing starts it while it is held; the end of the hold brings it back, once, for what another agent woke it with, and all that waited goes in, in one turn; its sender, who had read that it goes in then, reads what became of it', { one, both });
+  const stopped = await downed({}, { stopped: true }), all = await downed({}, { all: true }), paced = await downed({}, { held: false });
+  ok([stopped, all, paced].every((r) => r.parked && r.reopened === 0 && r.turns === 0) && /if it was ended on purpose, this waits for its next turn/.test(stopped.told) && all.told === 'not sent' && paced.told === 'not sent', '…not where a person had stopped it, nor for a word to a whole group; and one that the pace alone had kept is told as not sent, as ever', { stopped, all, paced });
+  const noMark = await downed({ deliver: copyOf('src/server/conversation-deliver.js', [[' if (isOwed(e)) e.liftWaited = true;', '']], 'no-first-try') }), noRoad = await downed({ groups: copyOf('src/server/groups-engine.js', [["owed = its && extra.first === true && outcome === 'not-running' ? owedAtLift(g, cid, e) : null,", 'owed = null,']], 'no-road') });
+  ok([noMark, noRoad].every((r) => r.parked && r.reopened === 0 && r.turns === 0 && r.told === 'not sent'), 'RED CONTROL (that it was never tried is not known; the groups do not ask): nobody brings it back, and it waits for a word of somebody', { noMark, noRoad });
 });
 /** forty-five of those over a hold, `length` letters each; `pulls`: the agent reads what found no room in the turn it has; `back`: its program hands each frame back, 'first': the first one alone; `second`: a second hold behind that, with so many more words */
 const filedMany = async (mods = {}, { length = 0, n = 45, pulls = false, back = false, second = 0 } = {}) => {

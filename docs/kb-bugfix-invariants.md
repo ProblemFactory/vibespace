@@ -2,6 +2,7 @@
 
 ## INDEX (one line per incident; essays below)
 - (2026-12-31) THE PERSON ASKED THE LEAD AND SAW NO ANSWER (row B-c171): a group's message that came along with the question, or a picture's line, passed for the next turn. 不变量 = a card nobody typed ends the person's turn only where it began one ⇒ kb-file-structure «ONLY WHERE IT BEGAN ONE»
+- (2026-12-31) A MEMBER ON HOLD DID NOT COME BACK WHEN THE HOLD ENDED, where its machine had gone down meanwhile: what waited met no program and lay there. 不变量 = a first try that finds it ended is a first answer, whoever kept the message ⇒ kb-file-structure «WHAT WAITS GOES IN ONE PACKET»
 - (2026-12-31) AFTER A START OF THE HUB A RUNNING CODEX TURN WAS TAKEN FOR IDLE: a message that was to stop it waited behind it. 不变量 = not known is not idle; a turn is asked by its name in the wrapper's file, never by a flag ⇒ kb-file-structure «NOT KNOWN IS NOT IDLE»
 - (2026-12-31) AFTER A START OF THE HUB A CHAT THAT WAITED FOR A YES WAS TOLD AS AT WORK, helpers behind a turn as rest (row B-5418). 不变量 = a state is a word of the program's own, or it is said that nobody knows; each description says by which ⇒ «WHAT A CONVERSATION DOES NOW»
 - (2026-12-31) A MESSAGE THAT BEGAN «PRIVATE: …» ARRIVED WITH NINE HOLES, and its reader had been woken before its sender knew. 不变量 = a mark before a text is no name of a value; what a belt would hide is said while nothing is sent yet ⇒ kb-file-structure «src/secret-shapes.js»

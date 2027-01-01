@@ -1463,6 +1463,17 @@ function create({
     const r = recs.find((x) => x && x.raw && Array.isArray(x.raw.was) && Number(x.at) > at && x.raw.was.some((w) => Array.isArray(w) && w[0] === id && at <= Number(w[1])));
     return r ? { id: r.raw.member, name: r.raw.name } : null;
   }
+  /** ROW B-5418: A WAKE THAT WAITED FOR THE END OF A HOLD AND WAS NEVER TRIED, and its member's program ended meanwhile (the machine went down): «not running» is its first answer, as at a send, so a member that it names alone is
+   *  owed a resume by that same road (endedWakeOf; how it ended is judged at the resume line). Each message of the entry for itself → the senders whose message is owed one. They had read that it goes in at the end of the hold: now they read, free, what a send to it says (`tells`, filed by the park) */
+  function owedAtLift(g, cid, e) {
+    const to = Number(e.meta && e.meta.at), from = e.meta && e.meta.fromAt != null && Number.isFinite(Number(e.meta.fromAt)) ? Number(e.meta.fromAt) : to, by = new Set((Array.isArray(e.senders) ? e.senders : []).map((s) => nowOf(g.id, s, to))), since = memberSince(G.memberOf(g, cid)), reach = reachFor(g, cid), owed = new Set();
+    let recs = []; try { recs = readLog(g.id); } catch { return owed; }   // (not read: said as before)
+    for (const r of recs) {
+      const at = Number(r && r.at), who = r && r.author && nowOf(g.id, r.author.id, at); if (!(at >= from && at <= to && at > since) || !by.has(who) || !reach(r) || !(r.mentions || []).some((x) => x && nowOf(g.id, x.id, at) === cid)) continue;
+      const p = endedWakeOf(g, cid, r, 'mention'); if (p && p.parked) owed.add(who);
+    }
+    return owed;
+  }
   /** THE CHAIN NEVER STALLS SILENTLY (law 3): the message stays in the log (the member's next report carries it, free) and
    *  the FALL is said — the hub's journal + an audit row + a free notice on the SENDER's next turn (the park files it, on
    *  its not-reachable road). `taken`: the group log is this entry's stash, a stashed copy would arrive twice. */
@@ -1479,9 +1490,11 @@ function create({
     }
     const asked = its && cid !== parkedAs ? askedUnder(gid, cid, e, extra) : null; if (asked === true) return { taken: true };
     if (asked) extra = { ...extra, kind: asked.cause, why: asked.cause, reason: asked.why };   // …never what whoever answers at the old id now can take
-    const senders = [...new Set((Array.isArray(e.senders) ? e.senders : []).map((s) => nowOf(gid, s, e.meta && e.meta.at)))];   // B-3a0a: the promise is told to the conversation that holds it
     const outcome = G.owedOutcome(extra);
-    const said = String(extra.reason || 'not sent');
+    const owed = its && extra.first === true && outcome === 'not-running' ? owedAtLift(g, cid, e) : null, owes = (s) => !!owed && owed.has(nowOf(gid, s, e.meta && e.meta.at));
+    const senders = [...new Set((Array.isArray(e.senders) ? e.senders : []).map((s) => nowOf(gid, s, e.meta && e.meta.at)))].filter((s) => !(owed && owed.has(s)));   // B-3a0a: the promise is told to the conversation that holds it
+    const tells = owed && owed.size ? { tells: { to: (Array.isArray(e.senders) ? e.senders : []).filter((s) => s !== G.OWNER && owes(s)), text: `Your message that wakes ${clipName(inertFrames(displayName(g, cid)))} (group "${clipName(inertFrames(g.name))}") waited for the end of a hold, and by then ${DW.senderWords('owed')}.` } } : {};
+    const said = String(extra.reason || 'not sent'), all = !!tells.tells && !senders.length;   // (`all`: each message of it is owed a resume, so nothing of it fell)
     // what happens to the message is said as it IS: a member who left, muted, or whose mode no longer takes it reads nothing next turn (a log that cannot be read says the usual: its marker never moved)
     // …through the ONE reading (r7, P25), PER SENDER AND PAST THE MARKER (r8, F2, measured: another sender's handed @ in the same span told the fallen sender «reaches them on their next turn» about a line the marker had passed): only the fallen senders' OWN records the marker has not passed, as the member's next report would hand them
     let reaches = true;
@@ -1493,13 +1506,14 @@ function create({
       const reach = reachFor(g, cid);
       reaches = !!mm && readLog(gid).some((r) => r && Number(r.at) >= from && Number(r.at) <= to && Number(r.at) > since && r.author && mine.has(r.author.id) && reach(r));
     } catch { }
-    (log.warn || log.log || (() => {})).call(log, `[groups] ${e.meta && e.meta.keptFor ? 'the kept wake' : 'the paced wake'} of ${String(cid).slice(0, 8)} in ${gid} ${outcome === 'may-have-landed' ? 'may have gone out and is not sent again' : 'was not sent'} (${outcome}): ${said} — the message ${reaches ? 'rides that member\'s next report' : 'stays in the group, it will not reach that member'}`);
-    store.auditLater({ kind: 'group-wake', groupId: gid, member: cid, why, ok: false, lane: null, reason: said, refused: outcome, spendWhy: extra.kind === 'spend-cap' ? (extra.why || null) : null });
+    if (!all) (log.warn || log.log || (() => {})).call(log, `[groups] ${e.meta && e.meta.keptFor ? 'the kept wake' : 'the paced wake'} of ${String(cid).slice(0, 8)} in ${gid} ${outcome === 'may-have-landed' ? 'may have gone out and is not sent again' : 'was not sent'} (${outcome}): ${said} — the message ${reaches ? 'rides that member\'s next report' : 'stays in the group, it will not reach that member'}`);
+    store.auditLater({ kind: 'group-wake', groupId: gid, member: cid, why, ok: false, lane: null, reason: said, refused: all ? 'ended' : outcome, spendWhy: extra.kind === 'spend-cap' ? (extra.why || null) : null });
+    if (all) return { taken: true, ...tells };
     patchAwaits(gid, vids, (a) => ({ held: outcome, heldAt: Number.isFinite(a.heldAt) ? a.heldAt : now() })).catch(() => { });   // (one that was kept behind a turn's report was not told as held until now)
     const name = clipName(inertFrames(left && left.name ? G.cleanName(left.name) : g ? displayName(g, cid) : String(cid).slice(0, 8)));
     if (senders.includes(G.OWNER)) tellOwnerOwedFell(cid, gid, name, g ? clipName(inertFrames(g.name)) : gid, outcome, reaches, (e.meta && e.meta.keptFor) || null);
     return {
-      taken: true,
+      taken: true, ...tells,
       notice: {
         to: senders.filter((s) => s && s !== G.OWNER && s !== cid),   // the owner has no conversation to tell: the journal + the audit row say it
         why: outcome === 'paced-out' ? outcome : `paced-${outcome}`,   // every one reads under the «held» heading, never «unreachable»
