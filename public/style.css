@@ -5125,15 +5125,15 @@ button.pool-now { cursor: pointer; } button.pool-now:hover { color: var(--text);
 
 /* THE STRIP OVER THE CARDS (src/lib/account-money-view.js): how many subscriptions can be used now, a press that goes to those that cannot; at the right the door to the Usage window */
 .acct-strip { flex: none; }
-.figs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-height: 30px; padding: 0 2px; font-variant-numeric: tabular-nums; }   /* (no room for both: the sentence has the whole line, and «Usage» the next. A sentence that is a press is not parted for the sake of its neighbour) */
-.fig { min-width: 0; color: var(--text-secondary); font-size: 13px; line-height: 18px; text-align: left; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }   /* (of two lines: no word of Chinese is parted, and no one sign stands alone in the second) */
+.figs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 30px; padding: 0 2px; font-variant-numeric: tabular-nums; }   /* (no room for both: the sentence has the whole line, and «Usage» the next, where that keeps the sentence on one; a longer one leaves it its place beside. A sentence that is a press is not parted for the sake of its neighbour. --says, --door: what the two take, account-money-view.js) */
+.fig { min-width: 0; max-width: clamp(100% - var(--door, 84px), (100% - var(--says, 0px) + 1px) * 999, 100%); color: var(--text-secondary); font-size: 13px; line-height: 18px; text-align: left; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }   /* (of two lines: no word of Chinese is parted, and no one sign stands alone in the second) */
 .fig > b { font-size: 15px; font-weight: 600; color: var(--text); }
 button.fig, .figs-door { position: relative; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; cursor: pointer; }
 button.fig::before, .figs-door::before { content: ''; position: absolute; inset: -8px -6px; }   /* (more to hit than is drawn) */
 button.fig { text-underline-offset: 3px; }   /* (that a press goes from one to the next of those that want something: its tooltip) */
 button.fig:hover { text-decoration: underline; text-decoration-color: var(--accent); }
 .figs-door { flex: none; display: inline-flex; align-items: center; gap: 2px; margin-left: auto; color: var(--text-secondary); }
-.figs-door:hover { color: var(--accent); }
+.figs-door:hover { color: var(--accent); } .figs-door::before { inset: -6px -6px -10px; }   /* (never up into the words above it) */
 .agents-dialog-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .agents-strut { order: 1; flex: none; } /* below the rows that come back: redraw-place.js */
 .agents-strut > span { position: sticky; top: 12px; font-size: 12px; color: var(--text-dim); } /* «Checking…», where the person looks */
