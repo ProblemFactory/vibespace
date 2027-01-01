@@ -2,6 +2,31 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.469 — 2027-01-01
+
+### Added
+- You talk with a team's lead and its members in their own chats, inside the team's window, with pictures and files; “@” writes to one of them or to all.
+- A team's lead can read what room its accounts have left and what the team spent, and is told as one runs low; that may begin a turn, at most one in six hours.
+- A team's lead can put a member on hold: nothing starts there by itself until the hold ends. For you shows who is on hold; one press lets it go on.
+
+### Changed
+- A team's talk shows what was said: your words, the answer to them, questions and results. How it was done is one press away.
+
+### Fixed
+- In a team's talk, a lead's answer stands under your question also when a member's message or a picture came in between; before, it could be missing.
+- Long Claude conversations open from their newest messages first, in View History too; the older ones follow as you scroll up.
+- What Antigravity, OpenCode or another ACP agent says while VibeSpace is not running is kept; where lines are lost all the same, the chat says how many.
+- With many windows open, dragging a window, moving the sidebar's edge, scrolling a chat and coming back to a desktop are lighter on the page.
+- A window snapped on a busy page stands where you put it after a reload.
+- Words sent from a page that still shows a chat cleared elsewhere come back into the box; before, they went into the new conversation.
+- An answer to an agent's question that does not fit stays in the card with what would fit, and a choice you may leave open can be taken back.
+- A step you refused says “Denied” in an old conversation too; before, it read as an error.
+- Where Codex refuses a goal, the chat says why and keeps the goal that stood; before, it showed one that nobody followed.
+- An agent's queue-jumping message stops a Codex chat again that was already running as VibeSpace restarted; before, that turn went on.
+- OpenCode is started far less often for a page left open, and an old OpenCode window that stays empty says why.
+- In the bar of a desktop app window, the menu and Paste keep their places when Reconnect appears.
+- Where one email has an account in two organizations, adding the second no longer replaces the first; both stay.
+
 ## 2.369.468 — 2026-12-31
 
 ### Added
