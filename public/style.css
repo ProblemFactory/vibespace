@@ -1154,9 +1154,9 @@ body.wm-dragging .window iframe, body.wm-dragging .window canvas, body.wm-draggi
 /* its words yield before a name is cut or a chip folds (window.js _fitCovers): the sign alone, as wide as the buttons beside it. A bar of tabs has the sign alone at every width, and its place stands there also while nothing is covered:
    the tabs, their doors and the rows they stand in are the same whatever lies under the window */
 .win-overlap-btn.is-mark { width: 24px; padding: 0; font-size: 0; }
-.win-overlap-btn.is-mark::before { content: '\29C9'; font-size: calc(11px * var(--ui-font-scale, 1)); }
+.win-overlap-btn.is-mark::before { content: '\29C9'; content: '\29C9' / ""; font-size: calc(11px * var(--ui-font-scale, 1)); }
 .window-titlebar:has(> .tab-bar-tabs) .win-overlap-btn { width: 24px; padding: 0; font-size: 0; }
-.window-titlebar:has(> .tab-bar-tabs) .win-overlap-btn::before { content: '\29C9'; font-size: calc(11px * var(--ui-font-scale, 1)); }
+.window-titlebar:has(> .tab-bar-tabs) .win-overlap-btn::before { content: '\29C9'; content: '\29C9' / ""; font-size: calc(11px * var(--ui-font-scale, 1)); }
 .window-titlebar:not(.titlebar-narrow):has(> .tab-bar-tabs) .win-overlap-btn[hidden] { display: flex; visibility: hidden; }
 .window-content { flex: 1; overflow: hidden; position: relative; display: flex; flex-direction: column; }
 
