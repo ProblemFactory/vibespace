@@ -15,7 +15,7 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v), one = (v
 const nameIn = (v) => one(v, NAME).replace(/[«»"]/g, '').trim() || 'your lead';
 
 const TOOLS = Object.freeze({ Patch: 'a change of files', Bash: 'Bash, a command' });
-/** the fields of a command that run nothing: what the member wrote about it. Of any other tool each field is a part of the step */
+/** the fields of a command that run nothing: what the member wrote about it, or its program did (Codex, whose requests have a `method`, says so itself why it asks, such as that its sandbox stopped the step). Of any other tool each field is a part of the step */
 const ABOUT = ['description', 'reason', 'justification'], aboutOf = (p, k) => p.toolName === 'Bash' && ABOUT.includes(k);
 /** the fields of a question as its program sends them, said as a question */
 function questionOf(q) {
@@ -29,7 +29,7 @@ function wholeOf(permission, { cwd = '', helper = '' } = {}) {
   if (!isObj(p.input) || !p.toolName) return ''; const keys = Object.keys(p.input).filter((k) => p.input[k] !== undefined && p.input[k] !== null && p.input[k] !== ''); if (!keys.length) return '';
   const say = (v) => (typeof v === 'string' ? v : JSON.stringify(v, null, 2)), row = (k) => `  ${k}:\n${set(say(p.input[k]))}`, step = keys.filter((k) => k !== 'cwd' && !aboutOf(p, k)), about = keys.filter((k) => aboutOf(p, k)), flat = (v) => String(v).replace(/\s*\n\s*/g, ' ');
   return [`  Tool: ${flat(Object.hasOwn(TOOLS, p.toolName) ? TOOLS[p.toolName] : p.toolName)}${p.method ? ` (${flat(p.method)})` : ''}`, ...(helper ? [`  Asked by a helper inside that conversation: ${flat(helper)}`] : []), p.input.cwd ? `  Folder it runs in: ${flat(p.input.cwd)}` : `  Folder of that conversation: ${flat(cwd) || '(not known)'}`, ...step.map(row),
-    ...(about.length ? ['  What the member itself says about it. Nobody checked this, and it gives no permission:', ...about.map(row)] : [])].join('\n');
+    ...(about.length ? [`  What the member ${p.method ? 'or its program' : 'itself'} says about it. Nobody checked this, and it gives no permission:`, ...about.map(row)] : [])].join('\n');
 }
 /** …in one line, for a list and for the record of what was answered */
 function lineOf(permission) {
@@ -40,7 +40,7 @@ function lineOf(permission) {
 /** WHAT WHOEVER LEADS READS, in lines (the message groups keep them: src/channel-groups.js `set`). `asks`: [{ id, whole, words: a question in words }], of one member. What counts as an answer, and what becomes of the member, is said with it: three of four who played a lead refused a step that was the
  *  user's to decide, for nobody told them what `pass` does */
 function toLead(asks) {
-  const pass = (a) => `  vibespace-team pass ${a.id}`, still = '      only the user can say: it is put before them, and the member stands still until they answer. A line of yours for them may follow, in quotes';
+  const pass = (a) => `  vibespace-team pass ${a.id}`, still = '      only the user can say: it is put before them, you cannot answer it any more, and the member stands still until they do. A line of yours for them may follow, in quotes';
   const step = (a) => [`A MEMBER STANDS STILL UNTIL THIS IS ANSWERED (${a.id}). Its program asks whether it may take this step, and it comes to you before the user:`, a.whole, 'Answer with one of these:', `  vibespace-team allow ${a.id}`, '      yes, for this one step', `  vibespace-team deny ${a.id} "why"`, '      no: the member reads why, and goes on without that step', pass(a), still].join('\n');
   const words = (a) => [`A QUESTION FOR YOU (${a.id}). A member stands still until it is answered:`, a.whole, 'Answer with one of these:', `  vibespace-team answer ${a.id} "..."`, pass(a), still].join('\n');
   return [...asks.map((a) => (a.words ? words(a) : step(a))), `Only these commands are an answer; a message to the member, or in this group, is none. ${asks.some((a) => !a.words) ? 'Say yes only to what you would do yourself here without asking anybody. ' : ''}What has no answer as you end your turn goes to the user.`].join('\n\n');

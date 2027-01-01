@@ -1074,7 +1074,7 @@ function buildReport(group, m, recs, invite, rest, budget, lead, form, log, newe
   if (clipped > 0) out.push(pointer(clipped, oldestShown));
   out.push(...lines);
   if (cutLine) out.push(cutLine);
-  out.push(foot);
+  if (!shown || clipped > 0 || !rest.slice(rest.length - shown).every(inLines)) out.push(foot);   // (a request says itself which commands answer it, and that a message here is none: two of four who played its lead read the foot behind it twice, 主开发 r19989)
   const text = out.join('\n');
   if (bytes(text) > budget) return null;
   return { text, upTo: Math.max(recs[recs.length - 1].at, Number(newest) || 0), count: recs.length, shown, clipped, context: !!invite, fits: true, lines: shownLines };
