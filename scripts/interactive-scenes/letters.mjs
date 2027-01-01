@@ -98,8 +98,10 @@ export const broken = {
 export const late = {
   model: ({ n }) => (n === 1 ? [{ gap: 300, text: ['The first line.\n', 'The second line.\n', 'The third one.'] }] : null),
   async drive(a) {
-    await begin(a, (c) => { setTimeout(() => { a.say('SHOW', `${c.body.index} is answered`); c.reply(); }, 3000 * a.pace); return a.HOLD; }); await maybe(a, () => a.came(SHOWS).length > 0, 2500); await maybe(a, () => a.has(/ · done /), 1400); a.snap('held');
-    a.verdict('a line is there while its call waits', a.has(/The first line\./)); a.verdict('the calls do not wait for each other', a.came(SHOWS).length > 1); await maybe(a, () => a.came('Stop').length > 0, 20000); await idle(a); await a.pause(500); await seen(a, 'end');
-    const last = a.came(SHOWS).at(-1), stop = a.came('Stop')[0]; a.verdict('the turn ends', !!stop); a.verdict('its end waits for the last answer', !!stop && !!last && stop.t - last.t > 2900 * a.pace); a.say('TIME', `the turn's end ${ms(stop && last ? stop.t - last.t : null)} behind the last call`); a.verdict('all of it is there at the end', a.has(/The third one\./));
+    // each call is answered once both pictures stand, or three seconds on, by the machine's time: a program whose end waits for the answers shows it by that, and a slow machine draws in its own time
+    const late = 3000 * Math.max(a.pace, 1); let stood; const both = new Promise((y) => { stood = y; });
+    await begin(a, (c) => { let h; Promise.race([both, new Promise((y) => { h = setTimeout(y, late); })]).then(() => { clearTimeout(h); a.say('SHOW', `${c.body.index} is answered`); c.reply(); }); return a.HOLD; }); await maybe(a, () => a.came(SHOWS).length > 0, 2500); await maybe(a, () => a.has(/ · done /), 14000); a.snap('held');
+    a.verdict('a line is there while its call waits', a.has(/The first line\./)); a.verdict('the calls do not wait for each other', a.came(SHOWS).length > 1); await maybe(a, () => a.came('Stop').length > 0, 20000); await idle(a); await a.pause(500); await seen(a, 'end'); stood();
+    const last = a.came(SHOWS).at(-1), stop = a.came('Stop')[0]; a.verdict('the turn ends', !!stop); a.verdict('its end waits for the last answer', !!stop && !!last && stop.t - last.t > late - 100); a.say('TIME', `the turn's end ${ms(stop && last ? stop.t - last.t : null)} behind the last call`); a.verdict('all of it is there at the end', a.has(/The third one\./));
   },
 };
