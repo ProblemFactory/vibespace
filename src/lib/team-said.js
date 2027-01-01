@@ -8,7 +8,7 @@ import { twinOf, joined, inFile } from '../talk-said.js';
 const held = new Map();   // the team → its store: whoever draws it last lets it go
 const PAGE = 60, FILLS = 8, AWAY = 12;
 
-/** → { now(key): { turns, now, works, asks, more, posts?, unread?: why not all of it could be read } | null: not read yet, all(): every key that was read, sends(): what went to several, failed(), older(key, { press }), want(key): it is asked for now, before(): more of whoever is archived, again(keys): …once more, at a press, on(fn, signal, win) }
+/** → { now(key): { turns, now, works, asks, more, posts?, unread?: why not all of it could be read } | null: not read yet, all(): every key that was read, sends(): what went to several, failed(), above(key, { press }): a page of older ones, want(key): it is asked for now, before(): more of whoever is archived, again(keys): …once more, at a press, on(fn, signal, win) }
  *  WHOSE ASK IT IS (row B-0577): a part may lie on a paired machine, whose Hub automation list says who may look there. The window says it (`win`, ./late-focus.js): one that a layout laid again and nobody touched asks by itself, also as the connection comes back; what a machine did not let it see is asked for again at the person's first act there */
 export function saidOf(app, team) {
   const had = held.get(team); if (had) return had; const parts = new Map(), heard = new Set(), wins = new Set(), out = new Map(); let asked = null, failed = null, sends = [], away = [], batch = null;   // (`away`: whoever is archived and was not read yet. A team that opened a hundred helpers in a month reads a hundred files otherwise, as often as a page is loaded)
@@ -48,14 +48,14 @@ export function saidOf(app, team) {
     /** where a picture of the person's is read from: the chat it was sent in */
     pictureOf: (key, line, n) => (line.pics && line.pics[n]) || `/api/teams/${encodeURIComponent(team)}/picture?${new URLSearchParams({ key, n: String(n), ...(line.card ? { card: line.card } : { line: String(line.line) }) })}`,
     /** a page of older ones. `press`: the person reads back. Else the talk fills what stands in sight by itself, and no further than some pages: what is missing then is said (./chat-said.js) */
-    async older(key, { press = true } = {}) {
+    async above(key, { press = true } = {}) {
       const p = parts.get(key); if (!p || !p.more || p.reading || !p.turns.length) return; if (press) p.filled = 0; else if ((p.filled || 0) >= FILLS) return; else p.filled = (p.filled || 0) + 1;
       p.reading = true; const before = p.turns[0].at, r = await ask({ key, before, limit: PAGE, ...(press && !itself() ? { press: 1 } : {}) }); p.reading = false; const x = r && r.parts && r.parts[0]; if (!x) return; lay(p, key, x.turns, { page: true, before }); p.more = !!x.more && p.turns.length > 0 && p.turns[0].at < before; if (x.unread) p.unread = x.unread; posts(p, x); tell(key);   // (a page that brought nothing older is the last one)
     },
     want: (key) => (parts.has(key) ? undefined : one(key)),
     /** the top of the talk is in sight: the next of those that are archived, one batch at a time. Whoever draws hears when it is home, and asks again where the top is in sight still: a batch in which nobody ever wrote to the person moves nothing */
     before: () => { if (batch || asked) return; away = away.filter((k) => !parts.has(k)); if (away.length) batch = each(away.splice(0, AWAY)).finally(() => { batch = null; tell(null); }); },
-    again: (keys) => (failed ? read() : Promise.all(keys.map((k) => { const p = parts.get(k); return p && !p.unread ? store.older(k) : one(k, { press: 1 }); }))),
+    again: (keys) => (failed ? read() : Promise.all(keys.map((k) => { const p = parts.get(k); return p && !p.unread ? store.above(k) : one(k, { press: 1 }); }))),
     /** is more of it on its way? */
     reading: (key) => out.has(key) || !!parts.get(key)?.reading, filled: (key) => (parts.get(key)?.filled || 0) >= FILLS,
     on(fn, signal, win = null) { const first = !heard.size; heard.add(fn); if (win) wins.add(win); if (first) { watch(true); read(); } signal?.addEventListener('abort', () => { heard.delete(fn); if (win) wins.delete(win); if (!heard.size) watch(false); }); },

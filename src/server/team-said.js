@@ -19,7 +19,7 @@ const AMONG_AT_ONCE = 4, POSTS = 200, POSTS_PAGES = 5;
 /** `talksOf(team)` → { ones, among, here } | null, and `readGroup`: a page of a group (./groups-engine.js) · `eventsOf(team, talks)` → [{ at, event: 'opened' | 'group', from, names, what? }]
  *  `heldNow(key)`: is that conversation on hold in its team · `teamOf(cid)` · `privateRooms` · `cidOf(session)`: the conversation a chat is */
 function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms, cidOf, heldNow = (key) => require('./member-holds.js').heldNow(null, key), now = () => Date.now(), later = setTimeout, warn = () => {} }) {
-  const rooms = (team) => (talksOf(team) || {}).ones || null, looks = new Map(), folds = new WeakMap(), due = new Map(), sends = new Map(), born = now().toString(36); let made = 0;   // team → the sockets that look at it · session → its fold · session → its timer · team → what went to several
+  const rooms = (team) => (talksOf(team) || {}).ones || null, looks = new Map(), quiet = new Map(), folds = new WeakMap(), due = new Map(), sends = new Map(), born = now().toString(36); let made = 0;   // team → the sockets that look at it · session → its fold · session → its timer · team → what went to several
 
   // ── the running fold of a chat ──
   function foldOf(session) {
@@ -65,9 +65,10 @@ function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms,
     const parts = [], rest = [], away = [];   // (`away`: whoever is archived is asked for last. What it and the person said is a part of the talk as anybody's)
     for (const r of mine) {
       if (parts.length) await new Promise(setImmediate);   // (the first fold of a long chat takes some ms: of a team, one a turn of the loop)
-      const s = privateRooms.liveOf(r.backend, r.cid); if (!key && (r.archived || !loaded(s))) { (r.archived ? away : rest).push(r.key); continue; }
+      const s = privateRooms.liveOf(r.backend, r.cid); if (!key && (r.archived || !loaded(s))) { if (!r.archived) rest.push(r.key); else if (quiet.get(r.key) !== r.archived) away.push(r.key); continue; }
       if (listed(s)) nowOf(s, foldOf(s));   // (one that rests has its last turn over BEFORE it is read out: at the first look nothing has said so yet, and the page would wait for the end of it)
       const p = await privateRooms.said({ group: r.id, before, limit, by, press, foldOf }); if (!p) continue; const f = listed(s) ? foldOf(s) : null, n = f && nowOf(s, f), blind = !!s && !turnKnown(s), on = blind || (!!f && !before && loaded(s) && runsOn(s, f, n.works)), turns = (f && !before && !loaded(s) ? overFile(s, f, n.works, p.turns) : p.turns).map(({ noEnd, ...t }) => (noEnd && on ? { ...t, until: null } : t));   // (`blind`: one in a terminal, whose turn nobody can see. Of its last one it is not said that it ended)
+      if (r.archived && !before && !p.more && !p.unread && !turns.some((t) => t.mine || t.report || t.asked)) quiet.set(r.key, r.archived);   // (an archived one changes no more: whoever never said a word with the person is read once, and named to no page again. `quiet`: by when it was archived)
       parts.push({ key: r.key, room: r.id, turns, more: p.more, ...(r.lead ? await postsOf(team, p.more && p.turns.length ? p.turns[0].at : -Infinity, before) : {}), ...(p.unread ? { unread: p.unread } : {}), ...(f ? { src: srcOf(s), ...n } : { works: false, now: { does: 'rests', since: p.turns.length ? p.turns[p.turns.length - 1].until : null } }) });
     }
     return { ok: true, parts, sends: sends.get(team) || [], ...(rest.length ? { rest } : {}), ...(away.length ? { away: away.reverse() } : {}) };

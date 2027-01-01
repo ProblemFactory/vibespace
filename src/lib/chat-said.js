@@ -33,7 +33,7 @@ export function saidIn(view, { app, store, who = null, lead, nameOf, whole, stop
     return view._renderers.renderMarkdown(text, typed ? { typed: true } : { vsLinks: true });
   }
   const atEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight <= AT_END; const end = () => { pinned = true; list.scrollTop = list.scrollHeight; down.hidden = true; };
-  list.addEventListener('scroll', () => { pinned = atEnd(); if (pinned) down.hidden = true; if (list.scrollTop < 200) for (const k of keys()) store.older(k); reach(); }, { passive: true });
+  list.addEventListener('scroll', () => { pinned = atEnd(); if (pinned) down.hidden = true; if (list.scrollTop < 200) for (const k of keys()) store.above(k); reach(); }, { passive: true });
   list.addEventListener('click', (e) => { if (e.target.tagName === 'IMG' && e.target.classList.contains('chat-img')) showImageOverlay(e.target.src); });
   const keys = () => (who ? [who] : store.all()), own = who || lead;   // `own`: the one whose chat this window holds
 
@@ -115,7 +115,7 @@ export function saidIn(view, { app, store, who = null, lead, nameOf, whole, stop
   /** WHAT IS IN SIGHT IS WHOLE. The parts begin at different hours: of one that works all day a page goes back a few hours, of one that is asked now and then some weeks. Where a part begins later than the lines in sight, and the screen above them, its older ones are asked for, so that nobody's words are missing in the middle */
   const from = () => { if (list.clientHeight === 0) return undefined; const all = [...list.children].filter((e) => e._at), e = all.find((x) => x.offsetTop - list.offsetTop + x.offsetHeight > list.scrollTop - list.clientHeight) || all[0]; return e ? e._at : null; };
   const behind = (k, at) => { const p = store.now(k); return !!p && at !== undefined && (at === null ? k === (who || lead) && goesBackTo(p) > -Infinity : goesBackTo(p) > at); };   // (no line at all: that nothing was said yet is true once its beginning is here)
-  function reach() { const at = from(); for (const k of keys()) if (behind(k, at)) store.older(k, { press: false }); if (!who && at !== undefined && !(list.scrollTop >= 200)) store.before?.(); }
+  function reach() { const at = from(); for (const k of keys()) if (behind(k, at)) store.above(k, { press: false }); if (!who && at !== undefined && !(list.scrollTop >= 200)) store.before?.(); }
   /** …and what is missing all the same is said, with whose it is, why, and the press that asks for it again → { keys, words, tip } | null */
   function missing() {
     if (store.failed()) return { keys: [], words: t('What was said here could not be read just now.'), tip: '' }; const at = from(), why = (k) => { const u = store.now(k)?.unread; return u ? (UNREAD[u] || UNREAD.unreadable)() : ''; }, of = keys().filter((k) => (who ? why(k) : why(k) && store.now(k).unread !== 'no-file') || (behind(k, at) && store.filled(k) && !store.reading(k))); if (!of.length) return null;

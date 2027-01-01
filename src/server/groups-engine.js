@@ -2423,7 +2423,7 @@ function create({
   /** …AND FOR THE PERSON'S PAGE (./team-said.js): { ones: each member's own talk with the person, the lead's first, among: the rooms in which they speak to each other, each with the times in which it is the team's, here: who came when } | null: no such team, or nobody can say */
   function talksOf(team) {
     const t = (teamsNow() || []).find((x) => x.id === team); if (!t) return null; const lead = leadNow(team), rows = ROOM.readable(all(), team, { by: lead, leads: true, here: t.members }), keyOf = (cid, g) => memberKey(cid) || `${(g && g.backend) || 'claude'}:${cid}`;
-    const ones = rows.filter((r) => r.what === 'user').map(({ group: g, of }) => ({ id: g.id, key: keyOf(of, g), cid: of, backend: g.backend || 'claude', lead: of === lead, archived: !!g.archivedAt })).sort((a, b) => b.lead - a.lead);
+    const ones = rows.filter((r) => r.what === 'user').map(({ group: g, of }) => ({ id: g.id, key: keyOf(of, g), cid: of, backend: g.backend || 'claude', lead: of === lead, archived: Number(g.archivedAt) || !!g.archivedAt })).sort((a, b) => b.lead - a.lead);
     const among = rows.filter((r) => r.what !== 'user' && r.spans.length).map(({ group: g, what, spans }) => ({ id: g.id, what, name: g.name, members: g.members.map((m) => m.member), keys: Object.fromEntries(g.members.map((m) => [m.member, keyOf(m.member)])), lastAt: Number(g.lastAt) || 0, createdAt: Number(g.createdAt) || 0, createdBy: g.createdBy || null, spans }));
     const room = ROOM.roomOf(all(), team); return { ones, among, here: room ? room.members.map((m) => ({ cid: m.member, key: keyOf(m.member), at: Number(m.joinedAt) || 0 })) : [] };
   }
