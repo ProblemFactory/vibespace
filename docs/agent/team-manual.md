@@ -10,6 +10,10 @@ For whoever leads, before the first member is opened. The commands follow below.
 
 - **When to open a member:** for a piece of work that goes on by itself for half an hour or more, or for an eye that has
   not made the thing. Never for one question or one command: do that yourself. As few as the work has independent parts.
+- **A member, or a helper of your own program (a sub-agent, a workflow)?** A helper only for what is light and straightforward:
+  gathering facts by a plain rule. Where findings have to be exchanged, or a thing has to be thought through, open members: they
+  write to each other, can be asked again, and the person sees them on the team's page. Nobody but you sees a helper, and it is
+  gone once it has answered.
 - **Look what the accounts have left** before you open several members or hand out what takes days: `vibespace-team room`.
 - **`--for` names an area that lasts, not today's task:** "the web page", not "mend the menu".
 - **The first task says four things:** what is wanted, where things lie, what counts as done, and what to report. What is
