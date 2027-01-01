@@ -425,7 +425,7 @@ console.log('⑩ A SAVE RELEASES ONLY WHEN IT LANDED — every release site read
     ['the Settings long-text row, redrawn, carries an unsaved copy\'s mark', 'src/lib/settings-ui.js', "ta.value = String(value || '');\n      carryUnsaved(this.settings, path, ta);", "ta.value = String(value || '');"],
     ['Manage agents\' boxes, redrawn, carry an unsaved copy\'s mark', 'src/lib/manage-agents.js', "ta.value = this.settings.get(key) || '';\n          carryUnsaved(this.settings, key, ta);", "ta.value = this.settings.get(key) || '';"],
     ['a Settings text row says its save\'s outcome (the save mark: «Not saved — the server did not answer…»)', 'src/lib/settings-ui.js', "if ((schema.type === 'json' || (schema.type === 'text' && schema.multiline)) && !schema.store) controlWrap.appendChild(this._saveMark(path));", ''],
-    ['Manage agents says «Saved» only when every key\'s OWN words landed', 'src/lib/manage-agents.js', "if (got.every((a) => a === 'landed')) showToast(t('Saved — new/updated sessions receive it on their next turn'));", ''],
+    ['Manage agents says «Saved» only when every key\'s OWN words landed', 'src/lib/manage-agents.js', "if (got.every((a) => a === 'landed')) showToast(t('Saved: each conversation has it from its next turn on'));", ''],
     ['Manage agents says «Not saved — the server did not answer» only for a FAILED POST', 'src/lib/manage-agents.js', "else if (got.includes('failed')) showToast(t('Not saved — the server did not answer; press Save again'), { type: 'error' });", "else showToast(t('Not saved — the server did not answer; press Save again'), { type: 'error' });"],
     ['the long-text row\'s write door hands back its POST\'s answer (the learn card\'s toast speaks from it)', 'src/lib/settings-ui.js', 'return { ok: true, landed };', 'return { ok: true };'],   // stale-pins: kept (the release's / a regressed form, absent on purpose — this red plants it)
     ['Manage agents\' close guard asks after a failed save, of a number too', 'src/lib/manage-agents.js', "|| [...tas, ...numInputs].some(([key]) => stateIn(key, ['failed']))", ''],
@@ -435,10 +435,10 @@ console.log('⑩ A SAVE RELEASES ONLY WHEN IT LANDED — every release site read
   ok(!missing.length, `${SITES.length} release / carry / outcome sites read their save's answer: ${SITES.map(([n]) => n).join(' · ')}`, missing);
   const reds = SITES.map(([n, f, line, bad]) => { const red = swapped(FILES[f], line, bad, n); return [n, red !== null && sitesOk({ ...FILES, [f]: red }).includes(n)]; });
   ok(reds.every(([, caught]) => caught), `RED CONTROLS — each site in its regressed form (the release at set(), a redraw carrying nothing, the outcome unsaid) is caught: ${reds.filter(([, c]) => c).length}/${SITES.length}`, reds.filter(([, c]) => !c).map(([n]) => n));
-  ok((MA.match(/showToast\(t\('Saved — new\/updated sessions receive it on their next turn'\)\)/g) || []).length === 2,
+  ok((MA.match(/showToast\(t\('Saved: each conversation has it from its next turn on'\)\)/g) || []).length === 2,
     'Manage agents\' «Saved» toast is drawn in exactly two places: the store\'s answer, and a stand-in store without save states');
-  const MA1 = swapped(MA, "          // «Saved» only when the server has THIS press's words", "          showToast(t('Saved — new/updated sessions receive it on their next turn'));\n          // «Saved» only when the server has THIS press's words", "the release's toast at the press planted back");
-  ok(MA1 !== null && (MA1.match(/showToast\(t\('Saved — new\/updated sessions receive it on their next turn'\)\)/g) || []).length !== 2,
+  const MA1 = swapped(MA, "          // «Saved» only when the server has THIS press's words", "          showToast(t('Saved: each conversation has it from its next turn on'));\n          // «Saved» only when the server has THIS press's words", "the release's toast at the press planted back");
+  ok(MA1 !== null && (MA1.match(/showToast\(t\('Saved: each conversation has it from its next turn on'\)\)/g) || []).length !== 2,
     'RED CONTROL — the release\'s toast at the press (before any answer) planted back is caught');
   // every mark a file calls is IMPORTED there (the tree has no undefined-name lint: a dropped import throws only at the press)
   const IMPORTS = [['src/lib/settings-ui.js', ['markTyped', 'markLandedOnSave', 'carryUnsaved']], ['src/lib/manage-agents.js', ['markLandedOnSave', 'carryUnsaved']],

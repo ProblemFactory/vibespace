@@ -3850,9 +3850,9 @@ export function installManageAgents(App, ctx = {}) {
           // t() WITHOUT params keeps the literal {n} — it marks where the
           // number input embeds into the translated sentence.
           // ui-words: {n} marks where the number input is embedded
-          ['agents.stopNudgeStaleMinutes', t('after a turn of {n} min or more'), t('The nudge only fires after a turn at least this long, and never after one that wrote something down or only answered. 0 = however short it was (with cooldown 0: after every turn that did something and wrote nothing down).')],
+          ['agents.stopNudgeStaleMinutes', t('after a turn of {n} min or more'), t('It comes only after a turn at least this long that did something and wrote nothing down, and never after one that only answered. 0: however short it was.')],
           // ui-words: {n} marks where the number input is embedded
-          ['agents.stopNudgeCooldownMinutes', t('at most once per {n} min per session'), t('After nudging a session once, wait at least this long before nudging it again. 0 = no cooldown.')],
+          ['agents.stopNudgeCooldownMinutes', t('at most once in {n} min in a conversation'), t('Once it came, it does not come again in that conversation for this long. 0: it may come again at once.')],
         ]) {
           const line = document.createElement('label');
           line.className = 'agents-cond';
@@ -3895,10 +3895,10 @@ export function installManageAgents(App, ctx = {}) {
             this.settings.set(key, v); answers.push(markLandedOnSave(this.settings, key, inp, v));
           }
           const all = Promise.all(answers);
-          if (typeof this.settings.onSaveState !== 'function') { showToast(t('Saved — new/updated sessions receive it on their next turn')); return all; }
+          if (typeof this.settings.onSaveState !== 'function') { showToast(t('Saved: each conversation has it from its next turn on')); return all; }
           all.then((got) => {
             if (adv.press !== press) return;
-            if (got.every((a) => a === 'landed')) showToast(t('Saved — new/updated sessions receive it on their next turn'));
+            if (got.every((a) => a === 'landed')) showToast(t('Saved: each conversation has it from its next turn on'));
             else if (got.includes('failed')) showToast(t('Not saved — the server did not answer; press Save again'), { type: 'error' });
             // else 'other' — a box changed before the answer, or another door's words landed: no «Saved»; the box holds and closing asks
           });
