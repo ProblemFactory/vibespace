@@ -1228,7 +1228,7 @@ console.log('— §7 a paired machine that cannot be reached never stops the hub
     let exited = null; srv.on('exit', (c, sig) => { exited = { code: c, sig }; });
     const t0 = Date.now(); while (!out.includes('Ready.') && exited == null && Date.now() - t0 < 120000) await sleep(100);
     const bootMs = Date.now() - t0;
-    const call = async (p, body) => { try { const c = new AbortController(); const tm = setTimeout(() => c.abort(), 15000); const r = await fetch(`http://127.0.0.1:${PORT}${p}`, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: c.signal }); clearTimeout(tm); let j = null; try { j = await r.json(); } catch { } return { status: r.status, j }; } catch (e) { return { status: 'NO ANSWER', err: String(e.message || e) }; } };
+    const call = async (p, body) => { try { const c = new AbortController(); const tm = setTimeout(() => c.abort(), 15000); const r = await fetch(`http://127.0.0.1:${PORT}${p}`, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: body ? JSON.stringify(body) : undefined, signal: c.signal }); clearTimeout(tm); let j = null; try { j = await r.json(); } catch { } return { status: r.status, j }; } catch (e) { return { status: 'NO ANSWER', err: String(e.message || e) }; } };
     const steps = {};
     const errAtInstall = errOut.length;   // r5058 (b): the death is read only in the error stream's tail written after the install was asked
     steps.install = await call('/api/hosts/h-dead/agent-tools/install', {});

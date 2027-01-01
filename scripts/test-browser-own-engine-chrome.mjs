@@ -85,7 +85,7 @@ process.on('exit', end);
 const pend = new Map(), pageErrors = [], shots = []; let seq = 0;
 armWatchdog({ capMs: 240e3, exit: () => { end(); process.exit(1); }, pending: () => [...pend.keys()].map((id) => `CDP call #${id}`) });
 if (!(await hub.ready())) { console.error('✗ ' + hub.notReady); process.exit(1); }
-const api = async (method, p, body) => { const r = await fetch(hub.url(p), { method, headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : J(body) }); let json = null; try { json = await r.json(); } catch { } return { status: r.status, json }; };
+const api = async (method, p, body) => { const r = await fetch(hub.url(p), { method, headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: body === undefined ? undefined : J(body) }); let json = null; try { json = await r.json(); } catch { } return { status: r.status, json }; };
 const setting = (key, value) => api('PATCH', '/api/settings', { [key]: value }), plugin = (enabled) => api('POST', `/api/plugins/manifests/${EID}/enabled`, { enabled, trusted: true });
 const rowOf = async (key) => ((await api('GET', '/api/browser/profiles')).json?.ephemerals || []).find((e) => e.browserKey === key) || null;
 

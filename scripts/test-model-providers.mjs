@@ -1153,12 +1153,13 @@ console.log('㉑ a whole credential with no vault: the person\'s only');
     impDoor({ body: { file: { ...ePage.body, sections: { bookmarks: [{ name: 'Planted', url: 'https://example.test/' }] } }, sections: ['bookmarks'], includeSensitive: ['accounts'], passphrase: 'abcd' }, headers, query: {}, params: {}, app: { locals: {} }, socket: {} }, res, () => resolve(out));
   });
   const iOrder = await doImportB({ authorization: AGENT.Authorization });
-  ok(iOrder.status === 403 && iOrder.body.code === 'credential_person_only' && !fs.existsSync(path.join(PD, 'bookmarks.json')) && importCalls === 0,
+  ok(iOrder.status === 403 && iOrder.body.code === 'human_only' && !fs.existsSync(path.join(PD, 'bookmarks.json')) && importCalls === 0,
     'the import\'s ORDER: a conversation\'s credential that names a plain section (bookmarks) beside the credentials is refused WHOLE — no bookmarks file written, nothing imported', { status: iOrder.status, wrote: fs.existsSync(path.join(PD, 'bookmarks.json')) });
   {   // CONTROL: the person asked only where the credentials are read (below the plain sections) — the refused caller's bookmarks ARE written
     const PF = path.join(ROOT, 'src/routes/persistence.js');
     let ps = fs.readFileSync(PF, 'utf-8');
     ps = anchored(ps, "    if (includeSensitive.length && file.sensitive && !personOnlyDoor(req, res)) return;\n", '', 'the import\'s person check lifted from the top');
+    ps = anchored(ps, "    if (!require('../server/own-press.js').ownPress(req, res, 'Importing a file of settings')) return;", '', 'the import\'s own press');   // (every import asks since; what stands behind it is shown without it)
     ps = anchored(ps, '    if (includeSensitive.length && file.sensitive) {   // (the person was asked above', "    if (includeSensitive.length && file.sensitive && !personOnlyDoor(req, res)) return;\n    if (includeSensitive.length && file.sensitive) {   // (the person was asked above", 'the import\'s person check put below the plain sections');
     const pm = new Module(PF); pm.filename = PF; pm.paths = Module._nodeModulePaths(path.dirname(PF)); pm._compile(ps, PF);
     const PD2 = fs.mkdtempSync(path.join(ED, 'p2-'));
@@ -1172,7 +1173,7 @@ console.log('㉑ a whole credential with no vault: the person\'s only');
     ok(o2.status === 403 && verdictOf(fs.existsSync(path.join(PD2, 'bookmarks.json'))), 'CONTROL: the import that asks the person only where the credentials are read writes the refused caller\'s bookmarks first ⇒ the order leg above goes RED', { status: o2.status, wrote: fs.existsSync(path.join(PD2, 'bookmarks.json')) });
   }
   const iAgent = await doImport({ authorization: AGENT.Authorization }), iBare = await doImport({}), callsRefused = importCalls, iPage = await doImport({ 'sec-fetch-site': 'same-origin' });
-  ok(iAgent.status === 403 && iAgent.body.code === 'credential_person_only' && iBare.status === 403 && iBare.body.code === 'credential_page_only' && callsRefused === 0 && iPage.status === 200 && importCalls === 1,
+  ok(iAgent.status === 403 && iAgent.body.code === 'human_only' && iAgent.body.why === 'bearer' && iBare.status === 403 && iBare.body.code === 'human_only' && iBare.body.why === 'no-browser' && callsRefused === 0 && iPage.status === 200 && importCalls === 1,
     'the config IMPORT\'s credentials are written in only for a person on this page — a conversation\'s credential and a header-less script refused by name, nothing imported for them', { agent: iAgent.body, bare: iBare.body, page: iPage.status, importCalls });
   // (1) THE MOUNT CONFIG DOOR with no vault (B-ee0a's take, 主开发 08:50Z): the person verdict as its siblings — its OWN text (the
   // ONE answer and its two routes, cut from src/server/mounts-plugins-wiring.js as test-vault-contents runs it) in a stand-in app

@@ -309,7 +309,7 @@ console.log('⑩ which program is ours');
 console.log('⑪ the route');
 {
   const W = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8'), headOf = (verb) => `app.post('/api/plugins/:id/${verb}', `, at = W.indexOf(headOf('stop')), end = W.indexOf('\n});', at);
-  const door = (verb, act) => { const i = W.indexOf(headOf(verb)); return new Function('plugins', 'pluginRefusal', `return ${W.slice(i + headOf(verb).length, W.indexOf('\n});', i) + 2)};`)({ [verb]: act }, () => { throw new Error('another door'); }); };
+  const door = (verb, act) => { const i = W.indexOf(headOf(verb)); return new Function('plugins', 'pluginRefusal', 'ownPress', `return ${W.slice(i + headOf(verb).length, W.indexOf('\n});', i) + 2)};`)({ [verb]: act }, () => { throw new Error('another door'); }, () => true); };   // (pressed by the person: scripts/test-own-press.mjs)
   const press = async (e, verb = 'stop') => { const res = { code: 200, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } }; await door(verb, async () => { throw e; })({ params: { id: 'tailscale' } }, res); return { code: res.code, body: res.body }; };
   const refusal = (code, pid) => Object.assign(new Error('it runs'), { code, pid });
   const a = at > 0 && end > at ? await press(refusal('tunnel_not_allowed', 4242)) : {}, b = at > 0 && end > at ? await press(refusal('tunnel_hidden', null)) : {};

@@ -1035,6 +1035,7 @@ app.post('/api/accounts/:poolId/pin-all', async (req, res) => {
 // consent to run this subscription on remote machines — it ships as
 // CLAUDE_CODE_OAUTH_TOKEN over the same 0600-file channel API keys use.
 app.post('/api/accounts/:id/oat', async (req, res) => {
+  if (!require('./own-press.js').ownPress(req, res, 'Entering a long-lived token')) return;
   let r;
   try { r = await accounts.landed(accounts.settingOat(req.params.id, req.body?.token)); }
   catch (e) { return e && e.code === 'not-durable' ? notDurable(res, e) : res.status(400).json({ error: e.message }); }
@@ -1067,6 +1068,7 @@ require('./oat-shape-routes.js').registerOatShapeRoutes(app, { accounts, isAgent
 // refused by name); the sealed token moves as it is, its mint time kept, and is checked again on its new row.
 app.post('/api/accounts/:id/oat/rebind', async (req, res) => {
   if (isAgentBearer(req)) return res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' });
+  if (!require('./own-press.js').ownPress(req, res, 'Moving a long-lived token to another account')) return;
   const to = typeof req.body?.to === 'string' ? req.body.to : '';
   let r;
   try { r = await accounts.landed(typeof engine.oatRebind === 'function' ? engine.oatRebind(req.params.id, to) : accounts.movingOat(req.params.id, to)); }

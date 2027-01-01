@@ -262,7 +262,7 @@ await section('⑥b the page\'s own update, where nothing is known to start the 
   const HUB = path.join(ROOT, 'route.cjs');
   fs.writeFileSync(HUB, `const routes = {}, app = new Proxy({}, { get: (t, k) => (p, ...h) => { if (typeof p === 'string' && h.length) routes[String(k).toUpperCase() + ' ' + p] = h[h.length - 1]; } });
 require(process.argv[2]).create({ app, rootDir: process.cwd(), wss: { clients: new Set() }, WS_OPEN: 1 });
-const call = (k) => new Promise((r) => { const res = { statusCode: 200, status(c) { this.statusCode = c; return this; }, json(o) { r({ code: this.statusCode, body: o }); return this; }, end() { r({ code: this.statusCode }); }, set() { return this; }, setHeader() { } }; routes[k]({ body: {}, query: {}, headers: {} }, res); });
+const call = (k) => new Promise((r) => { const res = { statusCode: 200, status(c) { this.statusCode = c; return this; }, json(o) { r({ code: this.statusCode, body: o }); return this; }, end() { r({ code: this.statusCode }); }, set() { return this; }, setHeader() { } }; routes[k]({ body: {}, query: {}, headers: { 'sec-fetch-site': 'same-origin' } }, res); });
 (async () => {
   const post = await call('POST /api/self-update'); let log = '';
   for (const until = Date.now() + 40000; Date.now() < until && !/__UPDATE_EXIT:/.test(log); await new Promise((r) => setTimeout(r, 50))) log = (await call('GET /api/self-update/status')).body.log;

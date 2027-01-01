@@ -434,6 +434,8 @@ const settleOnce = async (M) => { const W = holdWriter(), dir = freshDir(); cons
 // 403, nothing applied. RED: the re-ask taken away (the row put back and the settings applied).
 // The person takes LONGER than the stand-in's bound (100 ms; two exports and two settings writes did on a slow machine, and the import
 // gave up by itself: 409), so this scene's import may wait as long as it needs (`grace`): the month's landing ends the wait, never the bound
+// An import is the person's own press now, and a token is refused before any of this is read (src/server/own-press.js; scripts/test-own-press.mjs): what stands behind that question is shown on copies without it
+const PRS8 = anchored(fs.readFileSync(path.join(repo, 'src/routes/persistence.js'), 'utf8'), "    if (!require('../server/own-press.js').ownPress(req, res, 'Importing a file of settings')) return;", '', 'import-press'), unasked = (name) => MUT.load('src/routes/persistence.js', PRS8, name);
 const ENGINE_ROW = 'plugin.a-stand-in.engine.executablePath';
 const engineScene = (grace = 90000) => async ({ W, call, fileOf }) => {
   W.graceMs = grace;
@@ -450,12 +452,11 @@ const engineScene = (grace = 90000) => async ({ W, call, fileOf }) => {
   const after = (await call('/api/config/export', { sections: ['settings'] })).body.sections.settings;
   return { status: A.status, row: after[ENGINE_ROW] };
 };
-{ const r = await importRoad(freshRoute(), 'engine-again', engineScene());
+{ const r = await importRoad(unasked('import-unasked'), 'engine-again', engineScene());
   check('⑥c (7) THE ENGINE ROWS ASKED AGAIN after the archive\'s wait: the bearer\'s import would put back the row a person changed meanwhile — 403, nothing applied (the row the person set stands, the settings stay)', r.status === 403 && r.row === '/opt/b' && r.language === 'en', r); }
-{ const r = await importRoad(freshRoute(), 'engine-bound-red', engineScene(300));
+{ const r = await importRoad(unasked('import-unasked-2'), 'engine-bound-red', engineScene(300));
   check('⑥c (7) RED (that import held to the stand-in\'s own bound): it gives up before the person is done — 409, and the rows are never asked again', r.row === '/opt/b' && r.language === 'en' && verdictOf(r.status === 409), r); }
-{ const PRS8 = fs.readFileSync(path.join(repo, 'src/routes/persistence.js'), 'utf8');
-  const NOREASK = MUT.load('src/routes/persistence.js', anchored(PRS8, "      if (settingsAsked && refuseEngineRows(req, res, file.sections.settings)) return undefined;\n      if (settingsAsked && refuseSpendRows(req, res, file.sections.settings)) return undefined;\n", '', 'import-rows-not-reasked'), 'import-rows-not-reasked');
+{ const NOREASK = MUT.load('src/routes/persistence.js', anchored(PRS8, "      if (settingsAsked && refuseEngineRows(req, res, file.sections.settings)) return undefined;\n      if (settingsAsked && refuseSpendRows(req, res, file.sections.settings)) return undefined;\n", '', 'import-rows-not-reasked'), 'import-rows-not-reasked');
   const r = await importRoad(NOREASK, 'engine-again-red', engineScene());
   check('⑥c (7) RED (the rows not asked again): the import puts back the row the person changed, and its settings applied', verdictOf(r.row === '/opt/a' && r.language === 'ja'), r); }
 

@@ -434,6 +434,7 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
   });
   // user-side create (the panel's ＋New — no vsst_ token in the browser)
   app.post('/api/jobs', (req, res) => {
+    if (req.body?.publish && !require('./own-press.js').ownPress(req, res, 'Putting a port on a public address')) return;   // (an agent's own road is POST /api/agent/jobs)
     if (!jm.ready) return res.status(503).json({ error: (jm.lockHeldWords && jm.lockHeldWords()) || 'jobs engine starting' });   // B-f276 (s1126): the lock's hold by name
     const b = req.body || {};
     const spec = { ...b, owner: { conversation: null, sessionId: null, sessionCreatedAt: 0, createdBy: 'user', groupsSnapshot: [] } };

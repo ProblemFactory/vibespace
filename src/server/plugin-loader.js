@@ -68,7 +68,7 @@ const { fileReader } = require('./file-reply.js');   // 主开发 r10528 (small)
 /** The code of every refusal while plugin-registry.json is held (the family's `…_unread`, the client's words by it). */
 const HELD_CODE = 'plugin_registry_unread';
 const { validateManifest, compareVersions, needsConsent, capabilitySummary, capabilitiesHash } = require('../plugin-manifest');
-const { ownerPageWhy } = require('../write-origin.js');
+const { ownerPageWhy } = require('../write-origin.js'), { ownPress } = require('./own-press.js');
 
 const SANDBOX_CSP = "sandbox allow-scripts allow-popups allow-downloads allow-modals allow-forms";
 const PROXY_CSP = "sandbox; default-src 'none'";   // proxied route replies are DATA on the app origin — never a live document
@@ -621,6 +621,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
     app.get('/api/plugins/manifests', (req, res) => { let fleet = null; try { fleet = fleetStatus() || null; } catch { fleet = null; } res.json({ plugins: list(), hostVersion, ...(fleet ? { fleet } : {}), ...listMeta() }); });
     app.post('/api/plugins/manifests/reload', (req, res) => res.json({ plugins: reload() }));
     app.post('/api/plugins/manifests/:id/enabled', (req, res) => {
+      if (req.body?.enabled && !ownPress(req, res, 'Switching a plugin on')) return;
       try { res.json({ plugin: setEnabled(String(req.params.id), !!req.body?.enabled, { trusted: req.body?.trusted === true, shown: req.body?.capabilitiesHash ? String(req.body.capabilitiesHash) : null }) }); }
       catch (e) { sendErr(res, e); }
     });
@@ -637,7 +638,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
       const up = multer({ storage: require('./hub-tmp.js').hubTmpStorage(multer, 'plugin-uploads', { dataDir: path.join(rootDir, 'data') }), limits: { fileSize: require('./plugin-install.js').MAX_ZIP_BYTES, files: 1 } }).single('file');
       uploadMw = (req, res, next) => up(req, res, (err) => (err ? res.status(err.code === 'LIMIT_FILE_SIZE' ? 413 : (err.status || 400)).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'the .vsp is larger than 50 MB' : err.message, code: err.code || undefined }) : next()));
     } catch (e) { log.warn?.('[plugins] multer unavailable — .vsp uploads disabled: ' + e.message); }
-    app.post('/api/plugins/install', uploadMw, async (req, res) => {
+    app.post('/api/plugins/install', (req, res, next) => { if (ownPress(req, res, 'Installing a plugin')) next(); }, uploadMw, async (req, res) => {   // (asked before a byte of the package is taken in)
       // lane engine-distribution: a git install's `ref` + `credential` (null | 'plugin-git' — a person never types a token here)
       const cred = req.body?.credential == null || req.body.credential === '' ? null : String(req.body.credential);
       if (cred && cred !== 'plugin-git') return res.status(400).json({ error: 'credential must be plugin-git (Integrations → Plugins → Plugin Git repository) or none', code: 'plugin_git_credential' });
@@ -646,7 +647,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
     });
     app.delete('/api/plugins/manifests/:id', async (req, res) => { try { res.json(await uninstall(String(req.params.id))); } catch (e) { sendErr(res, e); } });
     app.post('/api/plugins/manifests/:id/update', async (req, res) => {
-      if (req.body?.consent && !personOnly(req, res)) return;   // an agreement to new rights is a person's, on their own page
+      if (!ownPress(req, res, 'Updating a plugin')) return;
       try { res.json(await update(String(req.params.id), { expect: req.body?.expect ? String(req.body.expect) : null, consent: req.body?.consent === true })); }
       catch (e) { tele('plugin-update-failed', `${req.params.id} ${e.message}`); sendErr(res, e); }
     });

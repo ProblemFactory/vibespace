@@ -199,7 +199,7 @@ function jobOwnerWhere(cid, owner = null) {
   if (onOtherMachine(at.hostId)) return two ? { ...where, twoMachines: true } : where;
   return endedPastList(at) ? { ...where, hostId: null } : where;
 }
-const { personOnlyDoor } = require('../routes/account-tails.js');   // B-ee0a: the no-vault credential doors' ONE person check (the mount config door too)
+const { ownPress } = require('./own-press.js'), { personOnlyDoor } = require('../routes/account-tails.js');   // B-ee0a: the no-vault credential doors' ONE person check (the mount config door too)
 
 /** 主开发 r9806 / r9809 (B-1279): THE HUB's ONE BROWSER SOCKET BASE. Where a driver socket root would pass the driver's 103 bytes the
  *  keeper falls back to `<base>/vs-ab-<uid>`, and the attach road keeps every config's sockets at `<base>/vs-ab-<uid>/<profile>` —
@@ -1164,6 +1164,7 @@ async function graduateHostToDial(h, { serverUrl, viaRelay, by = 'system:graduat
 
 hosts.agentConversationsOf = (deviceId) => DT.agentConversationsOn(activeSessions, deviceId);   // r8749 / r8804 (c): the row's agentConversations — THAT device folder's conversations, said before the press
 app.post('/api/hosts/:id/graduate-dial', async (req, res) => {
+  if (!req.body?.remove && !ownPress(req, res, 'Pairing a machine')) return;
   try {
     const h = hosts.get(req.params.id);
     if (h.transport === 'dial') return res.status(400).json({ error: 'already a dial device' });
@@ -1245,6 +1246,7 @@ app.get('/api/device/dial-addresses', (req, res) => {
 //    mints (test-architecture's mint census). The chosen `base` builds BOTH urls of the command; a custom one is
 //    re-judged here (a client is not trusted) BEFORE anything is minted.
 app.post(['/api/device/dial-pair', '/api/agentd/dial-pair'], async (req, res) => {
+  if (!ownPress(req, res, 'Pairing a machine')) return;
   try {
     const DF = require('../dial-facts.js');
     const deviceId = DF.deviceIdOf(req.body?.deviceId || ('dev-' + require('crypto').randomBytes(4).toString('hex'))); // THE one name rule (the dialog judges a collision with it — verify-r4 F6)
@@ -1429,9 +1431,11 @@ app.get('/api/plugins/:id/status', async (req, res) => {
   try { const st = await plugins.refreshStatus(req.params.id); res.json(plugins.unreadWords() && st && typeof st === 'object' ? { ...st, unread: plugins.unreadWords() } : st); } catch (e) { pluginRefusal(res, e); }   // B-f276 family unit 1: a held plugins.json is said (the first-use offer asks nothing then)
 });
 app.post('/api/plugins/:id/install', async (req, res) => {
+  if (!ownPress(req, res, 'Installing a plugin')) return;
   try { res.json(await plugins.install(req.params.id)); } catch (e) { pluginRefusal(res, e); }
 });
 app.post('/api/plugins/:id/start', async (req, res) => {
+  if (!ownPress(req, res, 'Switching a plugin on')) return;
   try { res.json(await plugins.start(req.params.id)); } catch (e) { if (e && e.code && e.code !== 'plugins_unread') res.status(400).json({ error: e.message, code: e.code, ...(e.code === 'tunnel_not_started' ? { why: e.why } : {}) }); else pluginRefusal(res, e); }   // B-1217: a refusal's code (the page words it), and the system's own word of a Tailscale that could not be started (B-55ac); a held plugins.json through pluginRefusal
 });
 app.post('/api/plugins/:id/stop', async (req, res) => {
@@ -1446,6 +1450,7 @@ app.post('/api/plugins/:id/login', async (req, res) => {
   try { res.json(await plugins.loginStart(req.params.id)); } catch (e) { pluginRefusal(res, e); }
 });
 app.post('/api/plugins/:id/enabled', (req, res) => {
+  if (req.body?.enabled && !ownPress(req, res, 'Switching a plugin on')) return;
   try { plugins.setEnabled(req.params.id, !!req.body?.enabled); res.json({ ok: true }); } catch (e) { pluginRefusal(res, e); }
 });
 app.post('/api/plugins/:id/mode', async (req, res) => {
@@ -1619,6 +1624,7 @@ app.post('/api/mounts/import', (req, res) => {
 });
 // Direct CephFS subtree share — mint a path-scoped key (ceph-mint service).
 app.post('/api/mounts/:id/ceph-share', async (req, res) => {
+  if (!ownPress(req, res, 'Sharing a folder of a storage')) return;
   try { const out = await mounts.mintCephShare(req.params.id, req.body || {}); mounts.replySaved(res, () => out); }
   catch (e) { res.status(400).json(require('../mount-error-words.js').errorBody(e)); }
 });
@@ -1633,6 +1639,7 @@ app.post('/api/held-lists/read-again', async (req, res) => {
 // Mount tokens (WebDAV bridge): mint returns the link ONCE; stored hashed
 app.get('/api/mount-tokens', (req, res) => res.json({ tokens: mountTokens.list(), ...(mountTokens.unreadWords() ? { unread: mountTokens.unreadWords() } : {}), ...(mountTokens.tornCopy() ? { torn: mountTokens.tornCopy() } : {}) }));   // B-f276 family unit 1: why the list is empty
 app.post('/api/mount-tokens', async (req, res) => {
+  if (!ownPress(req, res, 'Giving a folder out by a token')) return;
   try {
     const { name, root, mode } = req.body || {};
     const { real } = await mountTokens.readRoot(root);   // 主开发 r12428: its root read OFF THE LOOP, bounded — a folder on a hung mount refused by name, never the hub held
@@ -1663,6 +1670,7 @@ app.post('/api/mounts/rclone-conf/import', async (req, res) => {
 // rclone availability + one-click install (data/bin, pinned verified version)
 app.get('/api/mounts/rclone', async (req, res) => res.json({ available: await mounts.rcloneAvailable(), bin: mounts.rcloneBin() }));
 app.post('/api/mounts/rclone/install', async (req, res) => {
+  if (!ownPress(req, res, 'Installing the storage program')) return;
   try { res.json({ success: true, ...(await mounts.installRclone()) }); }
   catch (e) { res.status(400).json(require('../mount-error-words.js').errorBody(e)); }
 });
@@ -1739,6 +1747,7 @@ app.get('/api/mounts/drive-defaults', (req, res) => {
 });
 
 app.post('/api/mounts/:id/share', async (req, res) => {
+  if (!ownPress(req, res, 'Sharing a folder of a storage')) return;
   try {
     const { folder, mode, name, expiryDays } = req.body || {};
     const out = await mounts.mintShareFromMount(req.params.id, { folder, mode, name, expiryDays });

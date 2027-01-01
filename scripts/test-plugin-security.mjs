@@ -138,7 +138,7 @@ const loader = create({ rootDir: root, app, hostVersion: '2.369.42', log: { log(
 const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
 const BASE = `http://127.0.0.1:${srv.address().port}`;
 const j = async (p, opt) => { const r = await fetch(BASE + p, opt); let b = null; try { b = await r.clone().json(); } catch { b = await r.text(); } return { status: r.status, headers: r.headers, body: b }; };
-const post = (p, body) => j(p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+const post = (p, body) => j(p, { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify(body) });
 const row = async (id) => (await j('/api/plugins/manifests')).body.plugins.find((p) => p.id === id);
 
 const shimPath = path.join(root, 'data', 'bin', 'vibespace-tool-evil.tool-x');

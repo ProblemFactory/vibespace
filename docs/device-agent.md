@@ -57,9 +57,8 @@ inbound access is needed.
    machine's Tailscale / LAN / public IPs, its hostname, IPv6 — each saying who
    can reach it — and **Custom…** (checked as you type). Pick the one the
    DEVICE's network can see; both URLs in the command use it.
-   (Equivalent API: `GET /api/device/dial-addresses`, then
-   `POST /api/device/dial-pair {deviceId, base}` — the ONLY call that mints a
-   token.)
+   (A pairing is made by this press alone, on VibeSpace's own page: a script or
+   an agent that asks for one is refused.)
 2. On the machine, just run the command from step 1 — **nothing to install
    first** (see *Node runtime* below: the installer brings its own Node when the
    machine has none). It has this shape:

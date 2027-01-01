@@ -452,7 +452,7 @@ try {
   }
   check('the Web view shows the served page', verdictOf(/House 3D viewer/.test(frameText)), frameText.slice(0, 200));
   // lane artifacts-services-url: a (scratch) publish of the port ⇒ the SAME card is patched to the public URL + 已发布; unpublish ⇒ back
-  const J6 = { method: 'POST', headers: { 'Content-Type': 'application/json' } };
+  const J6 = { method: 'POST', headers: { 'Content-Type': 'application/json', 'sec-fetch-site': 'same-origin' } };   // pressed as the page presses it
   const fw6 = await fetch(`http://127.0.0.1:${PORT}/api/hosts/__local__/port-forward`, { ...J6, body: JSON.stringify({ port: svcPort, label: 'service: house-web' }) }).then((r) => r.json()).catch((e) => ({ error: e.message }));
   const pub6 = fw6 && fw6.id ? await fetch(`http://127.0.0.1:${PORT}/api/port-forward/${encodeURIComponent(fw6.id)}/publish`, { ...J6, body: '{}' }).then((r) => r.json()).catch((e) => ({ error: e.message })) : null;
   const pubOk = await waitFor(`(() => { const c = ${CARD6}; return !!c && c.n === 1 && c.href === 'https://house-web.relay.example.test/' && c.via === '已发布'; })()`, 10000);

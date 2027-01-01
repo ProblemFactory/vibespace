@@ -108,7 +108,7 @@ try {
       "if (refuse === '1') { const ra = fs.promises.appendFile; fs.promises.appendFile = async function (p, ...a) { if (String(p).endsWith('update.log')) { const e = new Error('EMFILE: the leg refuses the write'); e.code = 'EMFILE'; throw e; } return ra.call(this, p, ...a); }; }",
       "const app = new Proxy({}, { get: (t, k) => (p, ...h) => { if (typeof p === 'string' && h.length) routes[String(k).toUpperCase() + ' ' + p] = h[h.length - 1]; } });",
       "require(opsPath).create({ app, rootDir: root, wss: { clients: new Set() }, WS_OPEN: 1 });",
-      "const call = (k) => new Promise((r) => { const res = { statusCode: 200, status(c) { this.statusCode = c; return this; }, json(o) { r({ code: this.statusCode, body: o }); return this; }, end() { r({ code: this.statusCode }); }, set() { return this; }, setHeader() { } }; routes[k]({ body: {}, query: {}, headers: {} }, res); });",
+      "const call = (k) => new Promise((r) => { const res = { statusCode: 200, status(c) { this.statusCode = c; return this; }, json(o) { r({ code: this.statusCode, body: o }); return this; }, end() { r({ code: this.statusCode }); }, set() { return this; }, setHeader() { } }; routes[k]({ body: {}, query: {}, headers: { 'sec-fetch-site': 'same-origin' } }, res); });",
       "const held = []; let full = null;",
       "const oneFree = () => { try { for (let i = 0; i < 100000; i++) held.push(fs.openSync('/dev/null', 'r')); } catch (e) { full = e.code; } fs.closeSync(held.pop()); };   // full, ONE handle free",
       "const sleep = (ms) => new Promise((r) => setTimeout(r, ms));",

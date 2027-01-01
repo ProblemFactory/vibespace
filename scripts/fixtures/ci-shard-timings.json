@@ -1683,6 +1683,7 @@
    "test-otel-truth": 5545,
    "test-outside-press": 419,
    "test-owed-wake-ledgers": 7196,
+   "test-own-press": 386,
    "test-owner-batch-2369-32": 456,
    "test-paced-wake-retry": 8538,
    "test-paced-wake-retry-acceptance": 7558,

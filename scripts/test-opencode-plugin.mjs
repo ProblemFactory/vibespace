@@ -325,7 +325,7 @@ console.log('— ④ a REAL server: fresh = nothing spawned; enable/replay/disab
     }
     throw last;
   };
-  const post = (p, body) => api(p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const post = (p, body) => api(p, { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify(body || {}) });
   const svcRow = async () => (await api('/api/plugins/opencode-serve/status')).body;
   const recordPath = path.join(wt, 'data', 'opencode-serve.json');
 

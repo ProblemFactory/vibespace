@@ -88,7 +88,7 @@ const loader = create({ rootDir: root, app, hostVersion: '2.369.30', log: { log(
 const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
 const base_ = `http://127.0.0.1:${srv.address().port}`;
 const j = async (p, opt) => { const r = await fetch(base_ + p, opt); let b = null; try { b = await r.clone().json(); } catch { b = await r.text(); } return { status: r.status, headers: r.headers, body: b }; };
-const post = (p, body) => j(p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+const post = (p, body) => j(p, { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify(body) });
 const row = async (id) => (await j('/api/plugins/manifests')).body.plugins.find((p) => p.id === id);
 
 let tr = await row('acme.trusty');
@@ -156,7 +156,7 @@ with zipfile.ZipFile(out, 'w') as z:
             p = os.path.join(d, f); z.write(p, os.path.join('hello-plugin-main', os.path.relpath(p, src)))
 `, path.join(src, 'hello'), vsp]);
 const fd = new FormData(); fd.append('source', 'zip'); fd.append('value', 'hello.vsp'); fd.append('file', new Blob([fs.readFileSync(vsp)]), 'hello.vsp');
-const zr = await fetch(base_ + '/api/plugins/install', { method: 'POST', body: fd }); const zb = await zr.json();
+const zr = await fetch(base_ + '/api/plugins/install', { method: 'POST', headers: { 'sec-fetch-site': 'same-origin' }, body: fd }); const zb = await zr.json();
 ok(zr.status === 200 && zb.plugin?.id === 'example.hello' && zb.replaced === true && zb.plugin.install.source === 'zip', 'a .vsp upload (multipart) installs, unwrapping the single top-level folder', zb);
 ok(zb.disabled === true && !(await row('example.hello')).enabled && !(await row('example.hello')).trusted, 'replacing an enabled plugin from a DIFFERENT source drops its consent (2.369.43 — consent covers a package, not an id)', zb);
 const evil = path.join(src, 'evil.vsp');
@@ -165,7 +165,7 @@ with zipfile.ZipFile(sys.argv[1], 'w') as z:
     z.writestr('vibespace-plugin.json', '{}'); z.writestr('../evil.txt', 'x')
 `, evil]);
 const fd2 = new FormData(); fd2.append('source', 'zip'); fd2.append('file', new Blob([fs.readFileSync(evil)]), 'evil.vsp');
-const er = await fetch(base_ + '/api/plugins/install', { method: 'POST', body: fd2 }); const eb = await er.json();
+const er = await fetch(base_ + '/api/plugins/install', { method: 'POST', headers: { 'sec-fetch-site': 'same-origin' }, body: fd2 }); const eb = await er.json();
 ok(er.status === 400 && gateOf(/path traversal/.test(eb.error)) && !fs.existsSync(path.join(root, 'data', 'evil.txt')), 'Zip-Slip entries are refused before extraction');
 const up0 = await post('/api/plugins/manifests/example.hello/update', {});
 ok(up0.status === 400 && verdictOf(/uploaded file/.test(up0.body.error)), 'update of a zip-installed plugin explains that a new upload replaces it');

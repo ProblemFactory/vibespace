@@ -110,7 +110,7 @@ try {
   const share = path.join(droot, 'share'); fs.mkdirSync(share, { recursive: true });
   fs.writeFileSync(path.join(share, 'hello.txt'), 'FROM-THE-DEVICE');
   const mres = await (await fetch(`http://127.0.0.1:${PORT}/api/machine-mounts/host-dial-smoke-mac`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'sec-fetch-site': 'same-origin' },
     // TRAILING SLASH on purpose (userW regression): the serve-folder confines
     // subpaths with `root + path.sep`, so a trailing-slash root double-slashed
     // the prefix → every FILE 403'd ("couldn't list files: 403"). The
@@ -179,7 +179,7 @@ try {
   // the live link (2.170.x; the userW-incident UX)
   {
     const rp = await (await fetch(`http://127.0.0.1:${PORT}/api/device/dial-pair`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'sec-fetch-site': 'same-origin' },
       body: JSON.stringify({ deviceId: 'smoke-mac', serverUrl: `http://127.0.0.1:${PORT}` }),
     })).json();
     check('re-pair of an existing device reports repair:true', rp.repair === true, JSON.stringify(rp).slice(0, 160));

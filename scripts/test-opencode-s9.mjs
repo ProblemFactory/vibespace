@@ -2251,7 +2251,7 @@ console.log('\n— A REAL BOOT WITH THE SERVICE OFF (nothing of ours runs or wat
       if (!ocVersion) skip('…and turning the plugin ON makes THIS instance watch the store (the control)', 'no `opencode` on PATH — the control needs a serve that really boots');
       else {
         fs.rmSync(path.join(storeDir, 'opencode.db'), { force: true });   // let the REAL serve create a REAL sqlite here
-        await fetch(`http://127.0.0.1:${PORT}/api/plugins/opencode-serve/enabled`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ enabled: true }) }).catch(() => { });
+        await fetch(`http://127.0.0.1:${PORT}/api/plugins/opencode-serve/enabled`, { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify({ enabled: true }) }).catch(() => { });
         let st = null;
         for (let i = 0; i < 120 && !(st && st.ready); i++) { await sleep(500); st = await fetch(`http://127.0.0.1:${PORT}/api/opencode/state`).then((r) => r.json()).catch(() => null); }
         if (!st?.ready) skip('…and turning the plugin ON makes THIS instance watch the store (the control)', `the serve did not come up here: ${st?.lastError || 'no state'}`);
@@ -2558,8 +2558,8 @@ console.log('\n— IN A REAL BROWSER (the surfaces a user actually touches) —'
       // Turn the service on the way a user does — through the PLUGIN. (With it
       // off, the client's first-use dialog opens instead of the conversation,
       // which is correct behaviour and is gated by test-opencode-plugin.)
-      await fetch(`http://127.0.0.1:${PORT}/api/plugins/opencode-serve/enabled`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ enabled: true }) }).catch(() => { });
-      await fetch(`http://127.0.0.1:${PORT}/api/plugins/opencode-serve/start`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => { });
+      await fetch(`http://127.0.0.1:${PORT}/api/plugins/opencode-serve/enabled`, { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify({ enabled: true }) }).catch(() => { });
+      await fetch(`http://127.0.0.1:${PORT}/api/plugins/opencode-serve/start`, { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: '{}' }).catch(() => { });
       // the server's OWN serve (its keeper, its isolated cwd) — ask it where it is
       let st = null;
       for (let i = 0; i < 80 && !(st && st.ready && st.port); i++) { await sleep(500); st = await fetch(`http://127.0.0.1:${PORT}/api/opencode/state`).then((r) => r.json()).catch(() => null); }

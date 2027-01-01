@@ -58,7 +58,7 @@ const hub = ({ dir: dirIn = null, clock = null } = {}) => {   // (round 14: a hu
     const res = { status(c) { status = c; return res; }, json(o) { out = o; return res; } };
     const fn = handler(method, p);
     const t = process.hrtime.bigint();
-    fn({ body, query: {}, params: {}, headers: {} }, res, () => { });
+    fn({ body, query: {}, params: {}, headers: { 'sec-fetch-site': 'same-origin' } }, res, () => { });   // as the page sends it
     return { ms: Number(process.hrtime.bigint() - t) / 1e6, status, body: out };
   };
   /** one request whose handler answers later (the export) — the answer, once given */
@@ -172,7 +172,7 @@ for (const f of FILES) {
   const P = require(path.join(REPO, 'src/routes/persistence.js')), dir = fs.mkdtempSync(path.join(TMP, 'w-'));
   P.setup({ writer: landingWriter(), dataDir: dir, wss: { clients: new Set([{ readyState: 1, send() { } }]) }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => [], getMounts: () => [], getTasks: () => null, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { }, userStateClock: () => VNOW, userStateMono: () => VNOW });
   const handler = (method, p) => { const l = P.router.stack.find((x) => x.route && x.route.path === p && x.route.methods[method]); return l.route.stack[0].handle; };
-  const call = (method, p, body) => { let status = 200, o = null; const res = { status(c) { status = c; return res; }, json(x) { o = x; return res; } }; handler(method, p)({ body, query: {}, params: {}, headers: {} }, res, () => { }); return { status, body: o }; };
+  const call = (method, p, body) => { let status = 200, o = null; const res = { status(c) { status = c; return res; }, json(x) { o = x; return res; } }; handler(method, p)({ body, query: {}, params: {}, headers: { 'sec-fetch-site': 'same-origin' } }, res, () => { }); return { status, body: o }; };
   if (sc.pre) call('post', '/api/config/import', sc.pre);
   const rs = [];
   for (const [m, p, b] of sc.reqs) {

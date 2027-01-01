@@ -525,6 +525,7 @@ app.delete('/api/hosts/:id', async (req, res) => {
 // Bootstrap: progress streams to ALL clients over WS (host-bootstrap events);
 // the HTTP response returns when the run completes.
 app.post('/api/hosts/:id/bootstrap', async (req, res) => {
+  if (!require('./own-press.js').ownPress(req, res, 'Installing our programs on a machine')) return;
   const bcast = (msg) => {
     const json = JSON.stringify(msg);
     wss.clients.forEach(c => { if (c.readyState === WS_OPEN) { try { c.send(json); } catch {} } });
@@ -588,6 +589,7 @@ app.get('/api/hosts/:id/agent-tools', (req, res) => looked(req, res, 'tools', as
 // person's hand ends it. On disk before the answer, and every page is told → true when it answered
 const toolsMark = async (res, id, off) => { if (!off && !(hosts.toolsKeptOff && hosts.toolsKeptOff(id))) return false; hosts.keepToolsOff(id, off, { by: require('./who-set.js').ofReq(res.req, { sessions: activeSessions, idOf: addressableId }) }); bcastAll({ type: 'hosts-updated' }); return notDurable(res); };
 app.post('/api/hosts/:id/agent-tools/install', async (req, res) => {
+  if (!require('./own-press.js').ownPress(req, res, 'Installing our programs on a machine')) return;
   // Same master-switch guard as the local /api/agent-hooks/install — the
   // remote twin must not silently contradict a pristine-CLI state either.
   if (!integrationEnabled()) return res.status(400).json({ error: 'VibeSpace integration is disabled (Settings → Integration → master switch). Enable it first.' });

@@ -357,14 +357,14 @@ function registerMintRoutes(app, { mint, isAgentBearer }) {
   const refuse = (req, res) => { if (!isAgentBearer(req)) return false; res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' }); return true; };
   const answer = (res, r) => (r.ok ? res.json({ success: true, mint: r.mint }) : res.status(r.status || 400).json({ error: r.error, code: r.code, mint: r.mint || null }));
   const own = (req, res) => { const m = mint.get(req.params.mid); if (!m || m.accountId !== req.params.id) { res.status(404).json({ error: 'no such sign-in', code: 'unknown_mint' }); return null; } return m; };
-  app.post('/api/accounts/:id/oat/mint', (req, res) => { if (refuse(req, res)) return; try { answer(res, mint.start({ accountId: req.params.id })); } catch (e) { res.status(500).json({ error: e.message }); } });
+  app.post('/api/accounts/:id/oat/mint', (req, res) => { if (refuse(req, res)) return; if (!require('./own-press.js').ownPress(req, res, 'Making a long-lived token')) return; try { answer(res, mint.start({ accountId: req.params.id })); } catch (e) { res.status(500).json({ error: e.message }); } });
   app.get('/api/accounts/:id/oat/mint', (req, res) => { if (refuse(req, res)) return; res.json({ mint: mint.forAccount(req.params.id) }); });
   app.get('/api/accounts/:id/oat/mint/:mid', (req, res) => { if (refuse(req, res)) return; const m = own(req, res); if (m) res.json({ mint: m }); });
   // the raw screen (lane signin-card-real-screen): answered to the asking page only — never broadcast, logged or stored
   app.get('/api/accounts/:id/oat/mint/:mid/screen', (req, res) => { if (refuse(req, res)) return; if (!own(req, res)) return; res.set('Cache-Control', 'no-store'); res.json({ screen: mint.screen(req.params.mid, req.query && req.query.from) }); });
-  app.post('/api/accounts/:id/oat/mint/:mid/code', (req, res) => { if (refuse(req, res)) return; if (!own(req, res)) return; answer(res, mint.sendCode(req.params.mid, req.body && req.body.code)); });
+  app.post('/api/accounts/:id/oat/mint/:mid/code', (req, res) => { if (refuse(req, res)) return; if (!require('./own-press.js').ownPress(req, res, 'Making a long-lived token')) return; if (!own(req, res)) return; answer(res, mint.sendCode(req.params.mid, req.body && req.body.code)); });
   app.delete('/api/accounts/:id/oat/mint/:mid', (req, res) => { if (refuse(req, res)) return; if (!own(req, res)) return; answer(res, mint.cancel(req.params.mid)); });
-  app.post('/api/accounts/:id/oat/mint/:mid/confirm', (req, res) => { if (refuse(req, res)) return; if (!own(req, res)) return; const b = req.body || {}; mint.confirm(req.params.mid, { save: b.save === true, accountId: typeof b.accountId === 'string' ? b.accountId : null }, (r) => answer(res, r)); });
+  app.post('/api/accounts/:id/oat/mint/:mid/confirm', (req, res) => { if (refuse(req, res)) return; if (!require('./own-press.js').ownPress(req, res, 'Saving a long-lived token')) return; if (!own(req, res)) return; const b = req.body || {}; mint.confirm(req.params.mid, { save: b.save === true, accountId: typeof b.accountId === 'string' ? b.accountId : null }, (r) => answer(res, r)); });
 }
 
 module.exports = { create, registerMintRoutes, panelProbeVia, MINT_TTL_MS, SCRATCH_PREFIX, OPENER };

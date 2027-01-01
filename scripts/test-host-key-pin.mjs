@@ -636,8 +636,8 @@ console.log('— ⑦ the move onto c72bbedd2: ONE catch per route carries both u
   const tHeld = await tOf(held), tKey = await tOf(changed), tPlain = await tOf(() => new Error('no route to host'));
   ok(!!T && tHeld && tHeld.status === 503 && tHeld.code === 'hosts-unread' && tKey && tKey.status === 400 && tKey.code === 'host-key-changed' && tKey.fp === 'SHA256:abc' && tKey.pinned === true && tPlain && tPlain.status === 400 && !tPlain.code,
     'Test connection, its handler compiled from its source: a held list ⇒ 503 hosts-unread (line 124); a changed key ⇒ 400 with its code, the fingerprint and its pin mark (this lane); any other failure ⇒ 400 with its words — one catch, neither reply swallowed', { tHeld, tKey, tPlain });
-  const G = handlerOf(PW, "app.post('/api/hosts/:id/graduate-dial', ", ['hosts']);
-  const gOf = async (thrower) => G && answer(G({ get: () => { throw thrower(); } }), { params: { id: 'h-1' }, body: {}, headers: {} });
+  const G = handlerOf(PW, "app.post('/api/hosts/:id/graduate-dial', ", ['hosts', 'ownPress']);
+  const gOf = async (thrower) => G && answer(G({ get: () => { throw thrower(); } }, () => true), { params: { id: 'h-1' }, body: {}, headers: {} });
   const gHeld = await gOf(held), gRef = await gOf(() => Object.assign(new Error('this machine already dials out — Remove dial-out first'), { code: 'already-dial-out' }));
   ok(!!G && gHeld && gHeld.status === 503 && gHeld.code === 'hosts-unread' && gRef && gRef.status === 400 && gRef.code === 'already-dial-out',
     'Upgrade / Remove dial-out (graduate-dial), compiled from its source: a held list ⇒ 503 hosts-unread (line 124); a refusal by name ⇒ 400 with ITS code beside its words (this lane) — one catch', { gHeld, gRef });

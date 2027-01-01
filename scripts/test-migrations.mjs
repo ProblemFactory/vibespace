@@ -3270,7 +3270,7 @@ console.log('RESULT ' + JSON.stringify({ status: me && me.status, report: me && 
       PR.setup({ dataDir: D, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => [], getMounts: () => [], getTasks: () => null, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => {} });
       const app = express(); app.use(express.json({ limit: '2mb' })); app.use(PR.router);
       const srv = await new Promise((r) => { const x = app.listen(0, '127.0.0.1', () => r(x)); });
-      const req = (method, p, body) => new Promise((r) => { const q = http.request({ host: '127.0.0.1', port: srv.address().port, method, path: p, headers: { 'Content-Type': 'application/json' } }, (res) => { let b = ''; res.on('data', (c) => { b += c; }); res.on('end', () => r({ status: res.statusCode, body: b })); }); q.on('error', (e) => r({ status: 0, body: e.message })); q.end(JSON.stringify(body)); });
+      const req = (method, p, body) => new Promise((r) => { const q = http.request({ host: '127.0.0.1', port: srv.address().port, method, path: p, headers: { 'sec-fetch-site': 'same-origin', 'Content-Type': 'application/json' } }, (res) => { let b = ''; res.on('data', (c) => { b += c; }); res.on('end', () => r({ status: res.statusCode, body: b })); }); q.on('error', (e) => r({ status: 0, body: e.message })); q.end(JSON.stringify(body)); });
       const stored = () => { try { return JSON.parse(fs.readFileSync(fileOf(rw), 'utf8')); } catch { return null; } };
       try {
         const bundle = { exported374: { css: { '--bg-window': '#101018', ...OLD, '--text': '#eeeeee' }, terminal: { background: '#000000' } }, theirs: { css: { '--warmth-mid': '#3366ff', '--accent': '#ff00ff' }, terminal: {} } };

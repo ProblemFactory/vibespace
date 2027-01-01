@@ -91,9 +91,9 @@ ok(verdictOf(m.body.plugins.some((p) => p.id === 'broken.one' && !p.valid && p.e
 ok((await j('/plugins/example.hello/index.html')).status === 404, 'assets are 404 while disabled');
 // contributed agent tools are a declared capability since 2.369.43 (the shim is
 // a program on every session's PATH, outside the plugin sandbox) → consent gate
-const noConsent = await j('/api/plugins/manifests/example.hello/enabled', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ enabled: true }) });
+const noConsent = await j('/api/plugins/manifests/example.hello/enabled', { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify({ enabled: true }) });
 ok(noConsent.status === 409 && noConsent.body.consentRequired === true && verdictOf(noConsent.body.capabilities.some((c) => c.id === 'agent-tools')), 'a plugin contributing agent tools cannot be enabled without consent (409 naming the tools)', noConsent.body);
-const en = await j('/api/plugins/manifests/example.hello/enabled', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ enabled: true, trusted: true }) });
+const en = await j('/api/plugins/manifests/example.hello/enabled', { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify({ enabled: true, trusted: true }) });
 ok(en.status === 200 && verdictOf(en.body.plugin.enabled), 'enable persists and starts the plugin');
 ok(verdictOf(fs.existsSync(path.join(root, 'data', 'plugin-registry.json'))), 'registry is written atomically to data/plugin-registry.json');
 ok(verdictOf(await waitFor(async () => (await j('/api/plugins/manifests')).body.plugins.find((p) => p.id === 'example.hello').state === 'running')), 'the forked server process says hello → state running');
@@ -125,12 +125,12 @@ await says('vsst_ok'); fs.copyFileSync(path.join(REPO, 'src/cli-call.js'), path.
 ok(heads.length === 3 && heads[0] === null && heads[2] === null && verdictOf(process.platform !== 'linux' || new RegExp(`^\\d+:\\d+:,${process.pid}:\\d+:`).test(heads[1] || '')), 'with the tools\' one caller beside it the shim says under which processes it runs, with a window\'s token alone; without it nothing', heads.map((h) => (h ? h.split(',').length : h)));
 const noEnv = spawnSync(process.execPath, [shim, '--name', 'x'], { encoding: 'utf8', env: { PATH: process.env.PATH } });
 ok(noEnv.status === 3 && verdictOf(/not inside a VibeSpace session/.test(noEnv.stderr)), 'outside a session the shim fails loudly');
-const dis = await j('/api/plugins/manifests/example.hello/enabled', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ enabled: false }) });
+const dis = await j('/api/plugins/manifests/example.hello/enabled', { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify({ enabled: false }) });
 ok(dis.status === 200 && !dis.body.plugin.enabled, 'disable persists');
 ok(verdictOf(await waitFor(async () => (await j('/api/plugins/manifests')).body.plugins.find((p) => p.id === 'example.hello').state === 'stopped')), 'the plugin process is stopped on disable');
 ok((await j('/plugins/example.hello/index.html')).status === 404 && (await j('/api/plugins/example.hello/x/ping')).status === 404 && !fs.existsSync(shim), 'disabled: assets 404, routes 404, shim removed');
-ok((await j('/api/plugins/manifests/broken.one/enabled', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ enabled: true }) })).status === 400, 'an invalid plugin cannot be enabled (400 with the errors)');
-ok((await j('/api/plugins/manifests/nope.nope/enabled', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"enabled":true}' })).status === 404, 'unknown id → 404');
+ok((await j('/api/plugins/manifests/broken.one/enabled', { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify({ enabled: true }) })).status === 400, 'an invalid plugin cannot be enabled (400 with the errors)');
+ok((await j('/api/plugins/manifests/nope.nope/enabled', { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: '{"enabled":true}' })).status === 404, 'unknown id → 404');
 loader.shutdown(); srv.close();
 try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
 

@@ -547,7 +547,7 @@ await guarded('⑪', async () => {
       const G = sceneG(freshP(), 'eio', { 'settings.json': SET, 'layouts.json': LAY });
       failing(G.f('layouts.json'), 'EIO', () => { try { G.P.router.readLayouts(); } catch { } });
       const info = await G.call('get', '/api/config/export-info'), ex = await G.call('post', '/api/config/export', { sections: ['settings', 'layouts'] });
-      const im = await G.call('post', '/api/config/import', IMP({ settings: { 'appearance.theme': 'an imported one' }, layouts: { current: null, autoSave: null, saved: {}, customGrids: [] } }));
+      const im = await G.call('post', '/api/config/import', IMP({ settings: { 'appearance.theme': 'an imported one' }, layouts: { current: null, autoSave: null, saved: {}, customGrids: [] } }), { headers: PAGE });
       ok(info.status === 200 && info.body.sections.layouts.unread === true && info.body.sections.layouts.held.file === 'layouts.json' && typeof info.body.sections.settings.count === 'number'
         && ex.status === 503 && ex.body.code === 'store_unread' && ex.body.held[0].file === 'layouts.json' && im.status === 503 && im.body.code === 'store_unread'
         && fs.readFileSync(G.f('settings.json'), 'utf8') === SET && fs.readFileSync(G.f('layouts.json'), 'utf8') === LAY,
@@ -562,16 +562,21 @@ await guarded('⑪', async () => {
       const keptAfterScript = fs.readFileSync(D2.f('user-state.json'), 'utf8') === DMG;
       const person = await D2.call('post', '/api/config/import', IMP({ userState: { customNames: { 'claude:y': 'an imported name' } } }), { headers: PAGE });
       const aside = fs.readdirSync(D2.d).filter((n) => n.startsWith('user-state.json.damaged-'));
-      ok(bearer.status === 403 && bearer.body.code === 'store_person_only' && keptAfterBearer && script.status === 403 && script.body.code === 'store_person_only' && script.body.why === 'no-browser' && keptAfterScript && person.status === 200 && Array.isArray(person.body.setAside) && person.body.setAside[0] === 'user-state.json'
+      ok(bearer.status === 403 && bearer.body.code === 'human_only' && keptAfterBearer && script.status === 403 && script.body.code === 'human_only' && script.body.why === 'no-browser' && keptAfterScript && person.status === 200 && Array.isArray(person.body.setAside) && person.body.setAside[0] === 'user-state.json'
         && aside.length === 1 && fs.readFileSync(path.join(D2.d, aside[0]), 'utf8') === DMG && JSON.parse(fs.readFileSync(D2.f('user-state.json'), 'utf8')).customNames['claude:y'] === 'an imported name',
         '⑪ (g) a DAMAGED store: the import is the person\'s whole replace FROM THE OWNER\'S PAGE — its bytes set aside under a dated name (kept whole), the section lands as the first write; a bearer AND a header-less script are refused by name (the tree\'s one verdict, src/write-origin.js) and nothing moves', { script: script.status, bearer: bearer.status, person: person.status, aside });
       {   // CONTROL (cure 2): the damaged door back on «no agent's sign-in» alone (the old line, in a copy) — a header-less script sets the
           // person's damaged bytes aside and replaces the store (red)
         const WHO_A = "    const why = require('../write-origin.js').ownerPageWhy(req);\n    if (why) {";
         const WHO_OLD = "    const why = require('../write-origin.js').pressBearer(req.headers) ? 'bearer' : null;\n    if (why) {";
-        const XW = sceneG(mutantCopies('swc-damaged-who', REPO).load(PREL, anchored(PSRC, WHO_A, WHO_OLD, 'damaged-who'), 'damaged-who'), 'dmg-red', { 'user-state.json': DMG });
+        const XW = sceneG(mutantCopies('swc-damaged-who', REPO).load(PREL, anchored(anchored(PSRC, WHO_A, WHO_OLD, 'damaged-who'), "    if (!require('../server/own-press.js').ownPress(req, res, 'Importing a file of settings')) return;", '', 'import-press'), 'damaged-who'), 'dmg-red', { 'user-state.json': DMG });
         const xs = await XW.call('post', '/api/config/import', IMP({ userState: { customNames: { 'claude:y': 'a script\'s name' } } }));
-        ok(xs.status === 200 && fs.readFileSync(XW.f('user-state.json'), 'utf8') !== DMG, 'CONTROL (the damaged door asks only «no bearer», in a copy): a header-less script sets the person\'s damaged bytes aside and replaces the store (red)', { status: xs.status });
+        {   // …and the damaged door by itself, with the import's own question out of the way (in a copy): it holds
+          const XI = sceneG(mutantCopies('swc-damaged-alone', REPO).load(PREL, anchored(PSRC, "    if (!require('../server/own-press.js').ownPress(req, res, 'Importing a file of settings')) return;", '', 'import-press-alone'), 'damaged-alone'), 'dmg-alone', { 'user-state.json': DMG }), IM = IMP({ userState: { customNames: { 'claude:y': 'a script\'s name' } } });
+          const s1 = await XI.call('post', '/api/config/import', IM), b1 = await XI.call('post', '/api/config/import', IM, { headers: { ...PAGE, authorization: 'Bearer vsst_x' } });
+          ok(s1.status === 403 && s1.body.code === 'store_person_only' && s1.body.why === 'no-browser' && b1.status === 403 && b1.body.code === 'store_person_only' && fs.readFileSync(XI.f('user-state.json'), 'utf8') === DMG, '⑪ (g) the damaged door alone, the import asking nobody (in a copy): a header-less script and a bearer are refused there by name, the damaged bytes stay', { script: [s1.status, s1.body.code], bearer: [b1.status, b1.body.code] });
+        }
+        ok(xs.status === 200 && fs.readFileSync(XW.f('user-state.json'), 'utf8') !== DMG, 'CONTROL (the import does not ask whose press it is, and the damaged door asks only «no bearer», in a copy): a header-less script sets the person\'s damaged bytes aside and replaces the store (red)', { status: xs.status });
       }
       {   // cure 4: an import that REPLACES damaged settings is their LIFT — the lift hooks (the setting holds' owed returns) run once,
           // judged against what was imported; RED: the lift cut (in a copy) — the owed returns wait for a lift that never comes.
@@ -616,7 +621,7 @@ await guarded('⑪', async () => {
       ok(PSRC.split(ASK_A).length === 2, 'control setup: the import\'s first ask of every section\'s hold is found once in src/routes/persistence.js');
       const XG = sceneG(mutantCopies('swc-import-ask-cut', REPO).load(PREL, anchored(PSRC, ASK_A, "      /* MUTANT: no first ask */\n", 'import-ask-cut'), 'import-ask-cut'), 'eio-red', { 'settings.json': SET, 'layouts.json': LAY });
       failing(XG.f('layouts.json'), 'EIO', () => { try { XG.P.router.readLayouts(); } catch { } });
-      try { await XG.call('post', '/api/config/import', IMP({ settings: { 'appearance.theme': 'an imported one' }, layouts: { current: null, autoSave: null, saved: {}, customGrids: [] } })); } catch { /* the held layouts' own refusal, thrown after the settings landed */ }
+      try { await XG.call('post', '/api/config/import', IMP({ settings: { 'appearance.theme': 'an imported one' }, layouts: { current: null, autoSave: null, saved: {}, customGrids: [] } }), { headers: PAGE }); } catch { /* the held layouts' own refusal, thrown after the settings landed */ }
       ok(fs.readFileSync(XG.f('settings.json'), 'utf8') !== SET, 'CONTROL (the import\'s first ask cut, in a copy): the settings section lands while the desktops are held — a PART of the import, the rest refused (red)');
     });
     // (i) THE DATA FOLDER ITSELF UNREADABLE AT THE FIRST READ (round wyzvr7567's MUST 1): the folder check before a store's start read
@@ -939,7 +944,7 @@ await guarded('⑭', async () => {
       out.fail = { status: fail.status, code: fail.body && fail.body.code, framesAtFail: xFrames() };
       g.land(); out.failLanded = disk(d, 'user-state.json').archivedFolders; out.failFrames = xFrames();
       // the import spans stores: answered once every store it wrote landed
-      const imp = call(R, 'post', '/api/config/import', { body: { file: { app: 'vibespace-config', sections: { bookmarks: [{ label: 'I', path: '/i' }], userState: { customNames: { 'claude:i': 'imported' } } } }, sections: ['bookmarks', 'userState'] } });
+      const imp = call(R, 'post', '/api/config/import', { body: { file: { app: 'vibespace-config', sections: { bookmarks: [{ label: 'I', path: '/i' }], userState: { customNames: { 'claude:i': 'imported' } } } }, sections: ['bookmarks', 'userState'] }, headers: { 'sec-fetch-site': 'same-origin' } });
       out.impBefore = imp.answered;
       for (let i = 0; i < 3; i++) g.land();
       out.imp = { answered: imp.answered, status: imp.status, applied: imp.body && imp.body.applied };
@@ -1970,7 +1975,7 @@ await guarded('⑭', async () => {
       const R = setupP(fresh(load), d, g.W, [], []);
       R.readLayouts();
       const geo = JSON.parse(J(L0)); geo.desktops.d1.autoSave.windows[0].x = 77;   // the same shape: no point
-      const imp = call(R, 'post', '/api/config/import', { body: { file: { app: 'vibespace-config', sections: { layouts: geo } }, sections: ['layouts'] } });
+      const imp = call(R, 'post', '/api/config/import', { body: { file: { app: 'vibespace-config', sections: { layouts: geo } }, sections: ['layouts'] }, headers: { 'sec-fetch-site': 'same-origin' } });
       await tick2();
       const before = { answered: imp.answered, handed: g.W.pending(LF) };
       for (let i = 0; i < 4 && g.flying().length; i++) g.land();

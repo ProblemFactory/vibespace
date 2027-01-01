@@ -66,7 +66,7 @@ process.on('exit', () => { try { daemon?.kill('SIGKILL'); } catch {} try { srv.k
 for (let i = 0; i < 60; i++) { try { await fetch(`http://127.0.0.1:${PORT}/api/home`); break; } catch { await sleep(250); } }
 
 const J = async (url, opt) => (await fetch(`http://127.0.0.1:${PORT}${url}`, opt)).json();
-const POST = (url, body) => J(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+const POST = (url, body) => J(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify(body || {}) });
 
 try {
   // ── pair a device (mints dial + host tokens on the host record) ──

@@ -318,9 +318,9 @@ console.log('① LAW 1 beyond the generator: every start\'s ladder and the paire
     const sent = [];
     const hosts = { installAgentTools: async (id, dir) => { sent.push({ id, dir }); return { notLanded: [] }; } };
     // eslint-disable-next-line no-new-func
-    const h = new Function('hosts', 'integrationEnabled', 'AGENT_BIN_DIR', 'toolsLanded', 'DAU', 'toolsMark', `return (${src.slice(i + HEAD.length, j + 2)});`)(hosts, () => true, '/x/bin', async () => landed, { byOfReq: () => 'human:me' }, async () => false);
+    const h = new Function('hosts', 'integrationEnabled', 'AGENT_BIN_DIR', 'toolsLanded', 'DAU', 'toolsMark', 'require', `return (${src.slice(i + HEAD.length, j + 2)});`)(hosts, () => true, '/x/bin', async () => landed, { byOfReq: () => 'human:me' }, async () => false, createRequire(path.join(REPO, 'src/server/exit-routes.js')));
     let out = null; const res = { status(c) { this.code = c; return this; }, json(b) { out = { status: this.code || 200, ...b }; return this; } };
-    await h({ params: { id: 'h-0001' }, body: {}, headers: {} }, res);
+    await h({ params: { id: 'h-0001' }, body: {}, headers: { 'sec-fetch-site': 'same-origin' } }, res);   // as the page presses it
     return { ...out, sent: sent.length };
   };
   const LANDING = { ok: false, why: 'the agent tools are still being written to disk (vibespace-status) after 10 s — the tools install on a paired machine was not started' };

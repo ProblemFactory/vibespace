@@ -335,6 +335,7 @@ function create({ dataDir, plugins, port, serverSetting, httpsUrl = () => null, 
   function registerRoutes(app) {
     app.get('/api/instance-url', (req, res) => res.json(status()));
     app.post('/api/instance-url/publish', async (req, res) => {
+      if (!require('./own-press.js').ownPress(req, res, 'Putting this VibeSpace on a public address')) return;
       try { res.json(await publish({ sub: req.body?.sub })); }
       catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e && e.code ? { code: e.code } : {}) }); }   // B-1217 its round: the relay's code (the page words it); r3174: the store's own status (503 while instance-url.json is held)
     });

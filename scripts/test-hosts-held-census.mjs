@@ -776,7 +776,7 @@ console.log('§8 the page words `hosts-unread` itself: a usage refresh, the dial
     const i = src.indexOf(GH), j = src.indexOf('\n});\n', i);
     const held = { get: () => { throw Object.assign(new Error('graduating a machine: hosts.json in VibeSpace\'s data folder could not be read (EACCES); …'), { code: 'hosts-unread', status: 503 }); } };
     // eslint-disable-next-line no-new-func
-    const h = new Function('hosts', `return (${src.slice(i + "app.post('/api/hosts/:id/graduate-dial', ".length, j + 2)});`)(held);
+    const h = new Function('hosts', 'ownPress', `return (${src.slice(i + "app.post('/api/hosts/:id/graduate-dial', ".length, j + 2)});`)(held, () => true);   // (pressed by the person: scripts/test-own-press.mjs)
     let out = null; const res = { status(c) { this.code = c; return this; }, json(b) { out = { status: this.code, ...b }; return this; } };
     await h({ params: { id: 'h-0001' }, body: {}, headers: {} }, res); return out;
   };
@@ -796,9 +796,9 @@ console.log('§8 the page words `hosts-unread` itself: a usage refresh, the dial
     const i = src.indexOf(r.head), j = src.indexOf('\n});\n', i);
     const thrower = async () => { throw Object.assign(new Error('hosts.json in VibeSpace\'s data folder could not be read (EACCES); …'), { code: 'hosts-unread', status: 503 }); };
     // eslint-disable-next-line no-new-func
-    const h = new Function('hosts', 'DAU', 'integrationEnabled', 'AGENT_BIN_DIR', 'toolsMark', `return (${src.slice(i + r.head.length, j + 2)});`)({ test: thrower, installAgentTools: thrower, uninstallAgentTools: thrower }, { byOfReq: () => null }, () => true, '/x', async () => false);
+    const h = new Function('hosts', 'DAU', 'integrationEnabled', 'AGENT_BIN_DIR', 'toolsMark', 'require', `return (${src.slice(i + r.head.length, j + 2)});`)({ test: thrower, installAgentTools: thrower, uninstallAgentTools: thrower }, { byOfReq: () => null }, () => true, '/x', async () => false, createRequire(path.join(ROOT, 'src/server/exit-routes.js')));
     let out = null; const res = { status(c) { this.code = c; return this; }, json(b) { out = { status: this.code, ...b }; return this; } };
-    await h({ params: { id: 'h-0001' }, body: {}, headers: {} }, res); return out;
+    await h({ params: { id: 'h-0001' }, body: {}, headers: { 'sec-fetch-site': 'same-origin' } }, res); return out;   // as the page presses it
   };
   const rr = [], rrx = [];
   for (const r of ROUTES) { rr.push(await routeOf(ER, r)); rrx.push(await routeOf(anchored(ER, r.call + (r.catch || KEEPC), r.call + '  catch (e) { res.status(400).json({ error: e.message }); }', 'hhc-8r-' + r.name), r)); }

@@ -664,7 +664,7 @@ console.log('⑮ THE SPLIT\'S TWO LAWS (主开发\'s bounded check U1 + U2, 2026
   const migr = MIG.agyReadsFollowClaudeOff({ read: () => P.router.readSettings(), patch: (q) => P.router.patchSettingsNow(q) });
   const wasOff = P.router.readSettings()[KEY];
   let impCode = 200, impOut = null; const res = { headersSent: false, status(c) { impCode = c; return res; }, json(o) { impOut = o; return res; }, setHeader() { } };
-  route('post', '/api/config/import')({ headers: {}, query: {}, body: { file: { app: 'vibespace-config', sections: { settings: { [CLAUDE]: 'off', 'chat.x': 2 } } }, sections: ['settings'] } }, res);
+  route('post', '/api/config/import')({ headers: { 'sec-fetch-site': 'same-origin' }, query: {}, body: { file: { app: 'vibespace-config', sections: { settings: { [CLAUDE]: 'off', 'chat.x': 2 } } }, sections: ['settings'] } }, res);
   const afterImp = P.router.readSettings();
   const i1 = await reads(mkAcct('Import one'), () => P.router.readSettings());
   ok('U2 (b): the import of a config exported before the split replaces the settings whole — the row\'s Off is gone from the file, Claude\'s Off came back with the import — and the wall read and the after-turn read are refused',

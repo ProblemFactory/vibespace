@@ -106,7 +106,7 @@ async function leg(site, mode) {
   if (!h.port) return { formed: false, why: 'the stand-in hub did not listen: ' + h.err().slice(-600) };
   try {
     if (p.enable) {
-      const e = await ask(h.url(`/api/plugins/manifests/${p.enable}/enabled`), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ enabled: true, trusted: true }) });
+      const e = await ask(h.url(`/api/plugins/manifests/${p.enable}/enabled`), { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify({ enabled: true, trusted: true }) });
       if (e.status !== 200) return { formed: false, why: `enable answered ${e.status}: ${String(e.body).slice(0, 300)}` };
     }
     let url = p.url, fault = p.fault;

@@ -183,7 +183,7 @@ check('claude hook entries stripped live', verdictOf(await landed(() => !hookIn(
 check('codex hook entries stripped live', verdictOf(await landed(() => !hookIn(codexCfg))));
 const hs2 = await (await api('/api/agent-hooks')).json();
 check('/api/agent-hooks integrationOff=true', hs2.integrationOff === true);
-const inst = await api('/api/agent-hooks/install', { method: 'POST' });
+const inst = await api('/api/agent-hooks/install', { method: 'POST', headers: { 'sec-fetch-site': 'same-origin' } });
 check('install route refuses while OFF', inst.status === 400);
 const ctxOff = await (await api('/api/agent/task-context', auth)).json();
 check('task-context empty for pre-toggle session', ctxOff.success === true && (ctxOff.context || '') === '');

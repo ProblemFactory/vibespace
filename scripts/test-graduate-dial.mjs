@@ -45,7 +45,7 @@ const srv=spawn('node',[path.join(WT,'server.js')],{cwd:WT,env:{...env, ...VNC_E
 process.on('exit', () => { endsOf([WT, RUN]); });   // B-1279 (r12768, slice B2): the exit's road — the roots' end, a crash's too
 let log=''; srv.stdout.on('data',d=>{log+=d;}); srv.stderr.on('data',d=>{log+=d;});
 const req=(m,p,body)=>new Promise((res,rej)=>{const d=body?JSON.stringify(body):null;
-  const r=http.request({host:'127.0.0.1',port:PORT,path:p,method:m,headers:d?{'Content-Type':'application/json','Content-Length':Buffer.byteLength(d)}:{}},(s)=>{let b='';s.on('data',c=>b+=c);s.on('end',()=>{try{res({status:s.statusCode,json:JSON.parse(b||'{}')})}catch{res({status:s.statusCode,json:{raw:b.slice(0,200)}})}})});
+  const r=http.request({host:'127.0.0.1',port:PORT,path:p,method:m,headers:d?{'Content-Type':'application/json','Content-Length':Buffer.byteLength(d),'Sec-Fetch-Site':'same-origin'}:{}},(s)=>{let b='';s.on('data',c=>b+=c);s.on('end',()=>{try{res({status:s.statusCode,json:JSON.parse(b||'{}')})}catch{res({status:s.statusCode,json:{raw:b.slice(0,200)}})}})});
   r.on('error',rej); r.end(d);});
 const wait=async(fn,ms=60000)=>{const t=Date.now();while(Date.now()-t<ms){try{if(await fn())return true}catch{}await new Promise(r=>setTimeout(r,1500))}return false};
 // B-7a99: the ssh reverse tunnel this suite starts, held HERE where the end sees it (it was declared inside the try: the end's

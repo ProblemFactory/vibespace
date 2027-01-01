@@ -1281,7 +1281,7 @@ try {
       ok(all.length >= 2 && bounded.length === 0 && planted.length === 1,
         `r12823: no product caller hands readRoot a bound of its own — ${all.length} call(s), each the root alone (the named limit of the joiner kept true); CONTROL: a planted call with its own bound is named`, { all, bounded }); }
     // THE SHARE ROUTE (POST /api/mount-tokens) pinned: its root read first, then the mint with it
-    ok(srcOf('src/server/mounts-plugins-wiring.js').includes("app.post('/api/mount-tokens', async (req, res) => {\n  try {\n    const { name, root, mode } = req.body || {};\n    const { real } = await mountTokens.readRoot(root);")
+    ok(srcOf('src/server/mounts-plugins-wiring.js').includes("app.post('/api/mount-tokens', async (req, res) => {\n  if (!ownPress(req, res, 'Giving a folder out by a token')) return;\n  try {\n    const { name, root, mode } = req.body || {};\n    const { real } = await mountTokens.readRoot(root);")
       && srcOf('src/server/mounts-plugins-wiring.js').includes("const { raw, rec } = mountTokens.mint({ name, root, mode, real });"),
       'r12428 the share route reads its root first (readRoot) and mints with it — the route\'s two lines');
     let h3x = null, z3x = null;

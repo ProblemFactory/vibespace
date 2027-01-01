@@ -2480,6 +2480,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     const refused = setAsideExitUrl(req, data); // the exit check: a person's refused address set aside, said — the rest lands
     if (refuseEngineRows(req, res, data)) return; // lane engine-spi-egress L1b (V3) — r2: the whole file it would leave (an omitted row = dropped)
     if (refuseSpendRows(req, res, data)) return; // lane setting-doors pick 0: the spending rows are the owner's press
+    if (!require('../server/own-press.js').ownPressRows(req, res, nextSettings(), data)) return;
     // lane owner-press-attended: the save ECHOES what the server now USES for the spend ceiling — the spend guard reads
     // `budgetLimits(serverSetting)` over this very cache on its next check (a clamp at CAP_MAX included), so the Settings
     // row says the live number, not the typed one; r2: the broadcast carries the same `spend` (writeSettings)
@@ -2496,6 +2497,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     const refused = setAsideExitUrl(req, merged); // the exit check: a person's refused address set aside, said — the rest lands
     if (refuseEngineRows(req, res, merged)) return; // lane engine-spi-egress L1b (V3) — r2: the file the patch would leave
     if (refuseSpendRows(req, res, merged)) return; // lane setting-doors pick 0: the spending rows are the owner's press
+    if (!require('../server/own-press.js').ownPressRows(req, res, nextSettings(), merged)) return;
     writeSettings(merged, answerSettings(res, () => ({ success: true, ...(refused ? { refused } : {}) })), { press: 2 });
   });
 
@@ -2754,6 +2756,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     if (sections.includes('settings') && file.sections.settings && typeof file.sections.settings === 'object') blankCaps(file.sections.settings);   // B-0a33 cure: an imported cap of nothing is stored blank too
     if (sections.includes('settings') && file.sections.settings && typeof file.sections.settings === 'object' && refuseEngineRows(req, res, file.sections.settings)) return;
     if (sections.includes('settings') && file.sections.settings && typeof file.sections.settings === 'object' && refuseSpendRows(req, res, file.sections.settings)) return; // lane setting-doors pick 0: all or nothing, as the engine rows
+    if (!require('../server/own-press.js').ownPress(req, res, 'Importing a file of settings')) return;   // …and every import is the person's own press; the two kinds of rows above say their own word first
     // B-574d, S-groups' IMPORT DOORS (主开发 r13001 / r13005): ONE IMPORT AT A TIME — this import acts in its TURN (tasks.importTurn: a
     // second waits behind the first, no refusal, no new words; its bounds count from its turn; a stop answers one still waiting NOT
     // LANDED, EVSIMPORTSTOPPED). Its TWO WAITS are AWAITED, never the loop's: the archive's settle before any section, the groups'

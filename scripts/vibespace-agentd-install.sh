@@ -7,8 +7,8 @@
 #   already handles it — you don't need this script.
 #
 #   NAT'd / firewalled machine (laptop, home Mac): use DIAL-OUT — this daemon
-#   dials your VibeSpace instance. Mint the pairing via POST /api/agentd/dial-pair
-#   (see docs/device-agent.md) — it returns the URL + token; paste them into:
+#   dials your VibeSpace instance. Make the pairing on VibeSpace's own page (Remote
+#   tab, "Pair a device"; docs/device-agent.md): it shows the whole command, of this shape:
 #       curl -fsSL <vibespace>/agentd-install.sh | VIBESPACE_DIAL_TOKEN=<t> VIBESPACE_HOST_TOKEN=<h> bash -s -- \
 #         --dial wss://<vibespace-host>/api/agentd-dial?device=<id> --allow run,files,sessions,upgrade
 #   (the tokens in the environment, never on a command line other users can read; --dial-token / --host-token still work)

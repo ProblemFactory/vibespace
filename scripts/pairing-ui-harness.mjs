@@ -229,7 +229,7 @@ process.stdin.on('end', () => process.exit(0));
   }
   /** Pair a dial device through the REAL route and start a REAL daemon from this tree's bundle dialing it. */
   async function pairDevice(deviceId, { base = BASE, start = true } = {}) {
-    const r = await (await fetch(`${BASE}/api/device/dial-pair`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceId, base }) })).json();
+    const r = await (await fetch(`${BASE}/api/device/dial-pair`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify({ deviceId, base }) })).json();
     const root = path.join(devDir, deviceId);
     fs.mkdirSync(path.join(root, 'state'), { recursive: true, mode: 0o700 });
     fs.writeFileSync(path.join(root, 'state', 'token'), r.hostToken, { mode: 0o600 });
@@ -241,7 +241,7 @@ process.stdin.on('end', () => process.exit(0));
     d.unref(); devKids.push(d);   // its HANDLE: the end kills through it, never by its number (r12062)
     return d.pid;
   }
-  const api = async (method, p, body, headers = {}) => { const r = await fetch(BASE + p, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, j: await r.json().catch(() => ({})) }; };
+  const api = async (method, p, body, headers = {}) => { const r = await fetch(BASE + p, { method, headers: { 'Content-Type': 'application/json', 'sec-fetch-site': 'same-origin', ...headers }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, j: await r.json().catch(() => ({})) }; };
   const hostRow = async (deviceId) => (await api('GET', '/api/hosts')).j.hosts.find((h) => h.deviceId === deviceId);
   return { PORT, BASE, wt, home, stubDir, devDir, bundle, serverLog, srvPid: srv.pid, openPage, createStubSession, pairDevice, startDaemon, api, hostRow, cleanup };
 }

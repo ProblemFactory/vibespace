@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "engines": { "vibespace": "2.369.24" },
   "label": "Hello",
-  "description": "Hello plugin — the smallest complete VibeSpace plugin: one iframe window, one proxied route, one agent tool. Copy this folder to data/plugins/example.hello and enable it in ⚙ → Plugins (or POST /api/plugins/manifests/example.hello/enabled).",
+  "description": "Hello plugin — the smallest complete VibeSpace plugin: one iframe window, one proxied route, one agent tool. Copy this folder to data/plugins/example.hello and enable it in ⚙ → Plugins.",
   "client": "iframe",
   "server": true,
   "contributes": {

@@ -66,6 +66,7 @@ const _updateLogPath = path.join(rootDir, 'data', 'update.log');
 let _selfUpdateFailed = null; // { why }
 const failedStart = (why) => `\nthe update could not be started (${why})\n__UPDATE_EXIT:127\n`;
 app.post('/api/self-update', (req, res) => {
+  if (!require('./own-press.js').ownPress(req, res, 'Updating this VibeSpace')) return;
   try {
     if (!fs.existsSync(path.join(rootDir, 'scripts', 'update.sh'))) return res.status(400).json({ error: 'update script not found' });
     if (_selfUpdate) { try { process.kill(_selfUpdate.pid, 0); return res.json({ success: true, already: true }); } catch { _selfUpdate = null; } }

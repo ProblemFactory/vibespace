@@ -1043,6 +1043,7 @@ require('./src/server/wait-watch.js').install({ activeSessions, getDeliver: () =
 setupAgentRoutes({ app, activeSessions, tasks, sessionStatus, SessionStatusManager, userTodos, sessionStatusKey, serverSetting, spendGuard, scheduleCtxSync, remoteCtxBaseFor, readUserState: () => persistenceRouter.readUserState(), readUserStatePending: () => persistenceRouter.readUserStatePending(), getJobs: jobsWiring.getJobs, deliver, getPublishedPages: () => publishedPages, getChannels: () => channelsWiring.channels, getGroups: () => channelsWiring.groups, getTouches: () => channelsWiring.touches, getRecordClear: () => recordClear, getSendUserInput: () => sendUserInput, getSessionMetaStore: () => ({ readSessionMeta, writeSessionMeta }), carryDir: path.join(__dirname, 'data'), adapterRegistry }); // lane report-mark-on-ack r3: carryDir = the outstanding deliveries by conversation (a restart is said from it). B-86d3: the seen marks ride the session meta; lazy getters: all three are created further down (TDZ at boot otherwise); getChannels = the vibespace-channels routes' engine (P3); getSendUserInput = THE typing path for a dispatch's `/compact` (lane worker-dispatch — sendUserInput is declared further down)
 app.get('/api/agent-hooks', async (req, res) => { try { await rootFactsNow(); res.json({ ...(await agentHooksStatus()), integrationOff: !integrationEnabled(), cliConfig: await harnessConfig.cliConfigStatus() }); } catch (e) { res.status(500).json({ error: String((e && e.message) || e) }); } }); // cliConfig = fresh per-key receipts for the managed CLI-config rows (Settings window chips + the Machines card; D2: never persisted)
 app.post('/api/agent-hooks/install', async (req, res) => { try {   // B-1425: an async route answers a throw (500), never hangs
+  if (!require('./src/server/own-press.js').ownPress(req, res, 'Installing our programs on this computer')) return;
   // The master switch outranks the button: boot/toggle would strip the entries
   // right back — refuse with guidance instead of silently contradicting.
   { const sh = typeof persistenceRouter.settingsHeld === 'function' ? persistenceRouter.settingsHeld() : null; if (sh) return res.status(503).json({ error: `the settings could not be read (${sh.kind}${sh.code ? ', ' + sh.code : ''}) — the hooks were not installed; nothing was written`, code: 'store_unread', held: sh }); } if (!integrationEnabled()) return res.status(400).json({ error: 'VibeSpace integration is disabled (Settings → Integration → master switch). Enable it first.' });   // B-225b r552: the HOLD answered by name first (its strict side reads the switch OFF)
@@ -1229,6 +1230,7 @@ app.get('/api/machine-mounts', (req, res) => res.json({ mounts: machineMounts.li
 // row B-0577: each of these presses is its person's act, there too; a request that an agent's token carries is nobody's press
 const mountBy = (req) => require('./src/routes/vault.js').pressOfReq(req) || null;
 app.post('/api/machine-mounts/:hostId', async (req, res) => {
+  if (req.body?.dir !== 'pull' && !require('./src/server/own-press.js').ownPress(req, res, 'Giving a folder of this computer to a machine')) return;   // (a machine's folder brought here gives nothing out)
   try {
     const b = req.body || {};
     if (b.dir === 'pull') {
@@ -1286,6 +1288,7 @@ app.delete('/api/port-forward/:id', async (req, res) => {
 // public exposure (frp relay) — publish/unpublish a forward; body.sub = a
 // user-chosen FIXED subdomain (2.358.0; blank keeps prior/random)
 app.post('/api/port-forward/:id/publish', async (req, res) => {
+  if (!require('./src/server/own-press.js').ownPress(req, res, 'Putting a port on a public address')) return;
   try { res.json(portForwards.said(await portForwards.publish(String(req.params.id), { sub: (req.body || {}).sub, now: true, by: mountBy(req) || undefined }))); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e && e.code ? { code: e.code } : {}) }); }   // B-1217: the relay's code (the page words it); r3174: the store's own status (503 while the list is held)
 });
 app.delete('/api/port-forward/:id/publish', async (req, res) => {
@@ -1295,6 +1298,7 @@ app.delete('/api/port-forward/:id/publish', async (req, res) => {
 // (2.359.0) = shareable WITHOUT login; default private, auth enforced
 // per-mount inside path-mounts (the /svc prefix is middleware-exempt).
 app.post('/api/port-forward/:id/path', async (req, res) => {
+  if (!require('./src/server/own-press.js').ownPress(req, res, 'Putting a port on an address of this VibeSpace')) return;
   try { res.json(portForwards.said(await portForwards.setPathMount(String(req.params.id), (req.body || {}).name ?? null, { public: (req.body || {}).public, now: true }))); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }); }
 });
 app.delete('/api/port-forward/:id/path', async (req, res) => {

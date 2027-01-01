@@ -319,7 +319,7 @@ check('a live job of the agent\'s conversation holds a jbt_ token', !!LIVE_JOB &
 const jobAs = (p, opts = {}) => raw(p, { ...opts, cookie: false, headers: { authorization: `Bearer ${JBT}` } });
 // verify r8 ③: a PUBLISHED SERVICE the owner created — its forward is labelled `service: <name>`, and on an instance without
 // frp its publish logs a line (the journal rides the server's console ring into every incident captured later)
-const svcMk = await raw('/api/jobs', { method: 'POST', body: { kind: 'service', name: `svc ${w('j8n')}`, cmd: { argv: [process.execPath, '-e', `require('http').createServer((q, s) => s.end('ok')).listen(${SVC_PORT}, '127.0.0.1')`], cwd: CWD }, ports: [SVC_PORT], publish: true } });
+const svcMk = await raw('/api/jobs', { method: 'POST', headers: { 'sec-fetch-site': 'same-origin' }, body: { kind: 'service', name: `svc ${w('j8n')}`, cmd: { argv: [process.execPath, '-e', `require('http').createServer((q, s) => s.end('ok')).listen(${SVC_PORT}, '127.0.0.1')`], cwd: CWD }, ports: [SVC_PORT], publish: true } });
 const SVC_JOB = svcMk.json && svcMk.json.job && svcMk.json.job.id;
 { let fwd = null; for (let i = 0; i < 60 && !fwd; i++) { const r = await raw('/api/port-forwards'); fwd = ((r.json && r.json.forwards) || []).find((f) => Number(f.remotePort) === SVC_PORT && has(f.label)); if (!fwd) await sleep(250); }
   check('verify r8: a published service of the owner is up and its forward is labelled with its name (the Ports panel)', !!SVC_JOB && !!fwd, { svc: svcMk.json, fwd }); }
@@ -490,7 +490,7 @@ await sleep(300); judgeFrames = frames.length; // the announces above rode live 
 // (e) a wake that could not be delivered is NEVER stashed (the engine's law) — the stash file holds no group word
 { let stash = ''; try { stash = fs.readFileSync(path.join(DATA, 'msg-stash.json'), 'utf8'); } catch {} check('(e) data/msg-stash.json holds no group message word (a refused wake rides the next report, never the stash)', !has(stash), stash.slice(0, 300)); }
 // (f) a config bundle exported AFTER the clear re-imports as cleared (and one exported BEFORE is the user's own snapshot — declared)
-{ const ex = await raw('/api/config/export', { method: 'POST', body: { sections: ['tasks'] } }); const im = await raw('/api/config/import', { method: 'POST', body: { file: ex.json, sections: ['tasks'] } }); await sleep(400); const t = await raw('/api/tasks');
+{ const ex = await raw('/api/config/export', { method: 'POST', body: { sections: ['tasks'] } }); const im = await raw('/api/config/import', { method: 'POST', headers: { 'sec-fetch-site': 'same-origin' }, body: { file: ex.json, sections: ['tasks'] } }); await sleep(400); const t = await raw('/api/tasks');
   check('(f) export after the clear carries no word; its re-import keeps every entry cleared (stamp + sentence)', !has(ex.text) && im.status === 200 && !has(t.text) && (t.json.tasks || []).find((g) => g.id === W).progress.filter((p) => p.clearedAt).length >= 3, { ex: wordsIn(ex.text), im: im.text.slice(0, 200), t: wordsIn(t.text) }); }
 
 // ── §4 AFTER ──
