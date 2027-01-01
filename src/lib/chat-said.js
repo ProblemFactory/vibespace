@@ -110,7 +110,7 @@ export function saidIn(view, { app, store, who = null, lead, nameOf, whole, stop
 
   function lines() { const parts = keys().map((k) => [k, store.now(k)]).filter(([, p]) => p), turns = parts.flatMap(([k, p]) => (who || k === lead ? p.turns : p.turns.filter((u) => u.mine || u.report || u.asked || isFor(u)))); const all = who ? turns : withSends(turns, store.sends()); return linesOf(all, asks(), { one: !!who, ...(who ? {} : { posts: store.now(lead)?.posts, sent: onItsWay(all, store.sends(), Date.now()) }) }); }   // (everybody's: what a member says last in a turn nobody of the person's began is for the lead, and stands in that one's own row; what it reports to the person, or marks for them, is for them)
   function draw() {
-    if (signal.aborted) return; const was = pinned, held = was ? null : [...list.children].find((e) => e._id && e.offsetTop + e.offsetHeight > list.offsetTop + list.scrollTop), off = held ? held.offsetTop - list.scrollTop : 0, xs = lines(), els = []; let day = null;   // (`held`: the line that a reader further up has at the top stays where it is, whatever is laid in above it)
+    if (signal.aborted) return; owed = false; const was = pinned, held = was ? null : [...list.children].find((e) => e._id && e.offsetTop + e.offsetHeight > list.offsetTop + list.scrollTop), off = held ? held.offsetTop - list.scrollTop : 0, xs = lines(), els = []; let day = null;   // (`held`: the line that a reader further up has at the top stays where it is, whatever is laid in above it)
     for (const x of xs) {
       const d = dayOf(x.at); if (d !== day) { const id = `d:${d}`; let e = drawn.get(id); if (!e) { e = el('div', 'chat-said-day', dateOf(x.at, { words: true })); drawn.set(id, e); } e._at = x.at; els.push(e); day = d; }
       const sig = sigOf(x); let e = drawn.get(x.id); if (!e || e._sig !== sig) { if (e && x.k === 'ask' && e._card) cards._patch(e._card, { ...x.ask.e, fold: false }); else { e = LINE[x.k](x); e.dataset.line = x.k; } e._sig = sig; e._ask = x.ask || (x.line && x.line.ask ? { id: x.line.ask } : null); drawn.set(x.id, e); } e._id = x.id; e._at = x.at; els.push(e);
@@ -139,13 +139,15 @@ export function saidIn(view, { app, store, who = null, lead, nameOf, whole, stop
   let atWork = []; const halt = btn(t('Stop'), () => { if (atWork.length < 2) return void atWork.forEach(stop); const q = halt.getBoundingClientRect(); showContextMenu(q.left, q.top, [...atWork.map((k) => ({ label: t('Stop {name}', { name: nameOf(k) }), action: () => stop(k) })), { label: t('Stop all of them'), action: () => atWork.forEach(stop) }]); }, 'chat-said-stop'); halt.hidden = true;
   const answering = (k) => { const p = store.now(k), u = p && p.turns[p.turns.length - 1]; return !!(p && p.works && u && u.mine); };
   if (who && !store.now(who)) store.want?.(who);   // (whoever is opened is read before the others)
-  store.on(() => { if (root.isConnected) draw(); }, signal); inboxModel(app)?.on?.('todos', () => draw(), { signal }); timer = setInterval(() => { if (root.isConnected && !document.hidden && root.clientHeight) now(); }, TICK_MS); signal.addEventListener('abort', () => clearInterval(timer));
+  /** ONE DRAWING A FRAME, of a talk that is before the person, and for a change of somebody who is in it: a dozen members at work tell some seventy changes a second. What was not drawn meanwhile is drawn as it is shown */
+  let due = false, owed = false; const soon = (key = null) => { if ((who && key && key !== who) || signal.aborted || !root.isConnected) return; if (view._offShow || root.clientHeight === 0) { owed = true; return; } if (due) return; due = true; (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : queueMicrotask)(() => { due = false; if (root.isConnected) draw(); }); };
+  store.on(soon, signal); inboxModel(app)?.on?.('todos', () => soon(), { signal }); timer = setInterval(() => { if (root.isConnected && !document.hidden && root.clientHeight) now(); }, TICK_MS); signal.addEventListener('abort', () => clearInterval(timer));
   if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(() => { if (pinned) end(); }); ro.observe(list); signal.addEventListener('abort', () => ro.disconnect()); }
   /** to a question that stands here, whole in sight, and marked for a moment */
   function toAsk(id = null) {
     draw(); const all = [...list.children].filter((x) => x._ask && (id === null ? x._ask.c : x._ask.id === id || (x._ask.c && x._ask.c.id === id))), e = all.find((x) => x._ask.c && x._ask.c.who === own) || all[0]; if (!e) return false; list.scrollTop = e.offsetTop - list.offsetTop - Math.max(8, (list.clientHeight - e.offsetHeight) / 2); pinned = atEnd(); e.classList.add('chat-ask-flash'); setTimeout(() => e.classList.remove('chat-ask-flash'), 1800); return true;
   }
-  return { el: root, draw, end, toAsk, list };
+  return { el: root, draw, end, toAsk, list, shown: () => { if (owed) draw(); } };
 }
 
 // ── the talk as a part of a chat's window ──

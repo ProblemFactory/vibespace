@@ -11,6 +11,7 @@ import { registerWindowType, svgIcon16 } from './window-types.js';
 import { el, btn, icon } from './channel-chrome.js';
 import { openGroupWindow } from './channel-window.js';
 import { groupErrorText, groupLastLine, wakeEchoText } from './channel-words.js';
+import { refusalWhy } from './image-attach.js';
 import { wakeCount } from './channel-groups-view.js';
 import { touches, metaChanged, windowVerdict } from '../task-delta.js';
 import { isTeam } from './team-model.js';
@@ -164,7 +165,8 @@ export function talkOf(app, win, id, { room = null, laid = false, comes = false,
     const v = app.sessions.get(w.id), sits1 = r && `${r.id} ${leadCid()}`; if (!r || !v?.talkOf || v._talkRoom === sits1) return; v._talkRoom = sits1; const key = keyFor(r.cid), ctl = new AbortController(); v._talkSits?.abort(); v._talkSits = ctl; signal.addEventListener('abort', () => ctl.abort(), { signal: ctl.signal }); w._listenerCtl?.signal.addEventListener('abort', () => ctl.abort(), { signal: ctl.signal });
     v.talkOf({ store, who: r.lead ? null : key, lead: keyFor(leadCid()), nameOf: nameByKey, stop: (k) => { const wid = seenAs(cidOf(k)).webuiId; if (wid) app.ws.send({ type: 'interrupt', sessionId: wid }); }, sidOf: (k) => seenAs(cidOf(k)).webuiId || null, doesOf: (k) => seenAs(cidOf(k)).now, changed: () => { if (sits === w.id) { const x = roomNow(at); if (x) headOf(own.bar, x.id); } }, elsewhere: (turn) => (turn.who === key ? false : (go(cidOf(turn.who), { hand: true }), setTimeout(() => { const x = sits && app.sessions.get(sits); if (x && x !== v) x.talkWhole?.(turn); }, 400), true)) });
     if (v._chatInput) { v._reach = reachOf(v._chatInput, { people, self: () => key, signal: ctl.signal, send: async (m) => { if (!r.lead && !m.to.includes(key)) go(leadId(), { hand: true }); else v._talk?.end(); const x = await sayTo(id, { to: m.to, named: m.named, text: m.text, pictures: m.attachments.map((a) => ({ mediaType: a.mediaType, data: a.base64 })) }), not = (x && x.not) || [];
-      if (!x || !x.ok) { m.back(); showToast(x && x.not && x.not[0] ? groupErrorText(x.not[0]) : (x && x.error) || t('server unreachable'), { type: 'error' }); } else if (not.length) showToast(t('It did not reach {names}', { names: not.map((y) => nameByKey(y.key)).join(t(', ')) }), { type: 'warn' }); } }); v._chatInput._textarea.placeholder = r.lead ? t('Say something…') : t('Write to {name}…', { name: named(r.group.members[0]) }); }
+      const unreached = () => [t('It did not reach {names}', { names: not.map((y) => nameByKey(y.key)).join(t(', ')) }), not.find((y) => y.picture) ? refusalWhy(not.find((y) => y.picture).picture, t) : ''].filter(Boolean).join(' · ');
+      if (!x || !x.ok) { m.back(); showToast(not[0] ? (not[0].picture ? unreached() : groupErrorText(not[0])) : (x && x.error) || t('server unreachable'), { type: 'error' }); } else { m.went(); if (not.length) showToast(unreached(), { type: 'warn' }); } } }); v._chatInput._textarea.placeholder = r.lead ? t('Say something…') : t('Write to {name}…', { name: named(r.group.members[0]) }); }
   }
   const talksNot = (w) => { const v = app.sessions.get(w.id); if (!v || !v._talkRoom) return; v._talkRoom = null; v._talkSits?.abort(); v._reach = null; v.talkOf?.(null); if (v._chatInput) v._chatInput._textarea.placeholder = t('Type a message...'); };
   win._seat = {

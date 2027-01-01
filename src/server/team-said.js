@@ -13,6 +13,8 @@ const { turnOf, turnKnown } = require('./turn-facts.js');
 const { chipAsksOf } = require('../helper-ask.js');
 const { OWNER } = require('../channel-groups.js');
 const BEGINS = require('./prompt-begins.js');
+const { judgeImageBase64 } = require('../image-attach-rule.js');
+const { imageLimitsOf } = require('../backend-caps.js');
 
 const TELL_MS = 160, SENDS_MAX = 40, TAIL = 3, FOLD_MAX = 6000;   // the pages are told a chat's change at most so often · messages to several that are remembered · turns that go along with one change · cards of a chat a fold is begun from, or a few more: it begins where a turn does
 const AMONG_AT_ONCE = 4, POSTS = 200, POSTS_PAGES = 5;
@@ -52,15 +54,15 @@ function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms,
   const cardsOf = (n) => (typeof n.posOf === 'function' ? n.posOf(n.messages.length) : n.messages.length);   // (a list may begin later than its chat: src/message-window.js posOf)
   const listed = (s) => !!(s && s._normalizer && Array.isArray(s._normalizer.messages)), loaded = (s) => listed(s) && s._historyLoaded === true;   // `listed`: its list goes on, though what came before may be in the file alone (after a start of the hub, or once it was let go of for memory)
 
-  /** WHAT THE PERSON WROTE IN THE ROOM OF THE WHOLE TEAM, and what they were answered there (raw.words): no line of any chat of theirs, and part of what was said all the same → { room, posts: [{ id, at, who: null, the person | its key, text, to? }] } since `after`, before `before` */
+  /** WHAT THE PERSON WROTE IN THE ROOM OF THE WHOLE TEAM, and what they were answered there (raw.words): no line of any chat of theirs, and part of what was said all the same → { room, from?: it was read back to there and no further (a room may hold more lines than one page reads), posts: [{ id, at, who: null, the person | its key, text, to? }] } since `after`, before `before` */
   async function postsOf(team, after, before) {
-    const g = ((talksOf(team) || {}).among || []).find((x) => x.what === 'team'), posts = []; let top = Number(before) > 0 ? Number(before) : null; if (!g || !g.lastAt) return {};
+    const g = ((talksOf(team) || {}).among || []).find((x) => x.what === 'team'), posts = []; let top = Number(before) > 0 ? Number(before) : null, from = null; if (!g || !g.lastAt) return {};
     for (let i = 0; i < POSTS_PAGES; i++) {
       const r = await readGroup({ group: g.id, before: top, limit: POSTS }), l = r && r.ok ? r.records : [];
       for (const m of l) { const by = (m.author || {}).id; if (Number(m.at) >= after && (by === OWNER || (g.keys[by] && m.raw && m.raw.words)) && g.spans.some(([a, b]) => Number(m.at) >= a && Number(m.at) < b)) posts.push({ id: m.id, at: Number(m.at), who: by === OWNER ? null : g.keys[by], text: m.text || '', ...(by === OWNER ? { to: g.members.map((c) => g.keys[c]).filter(Boolean) } : {}), ...(m.clearedAt ? { cleared: true } : {}) }); }
-      if (l.length < POSTS || Number(l[0].at) < after) break; top = Number(l[0].at);
+      if (l.length < POSTS || Number(l[0].at) < after) break; top = Number(l[0].at); if (i === POSTS_PAGES - 1) from = top;
     }
-    return { teamRoom: g.id, posts: posts.sort((a, b) => a.at - b.at) };
+    return { teamRoom: g.id, ...(from ? { from } : {}), posts: posts.sort((a, b) => a.at - b.at) };
   }
 
   /** → { ok, parts: [{ key, room, src?, turns, works, now, asks?, more, next?: how far back it was read, where the page before begins, unread? }], sends, rest?: the keys to ask for one by one, away?: …of whoever is archived, which change no more, the last opened first }, the lead's part with `teamRoom` and `posts` (postsOf) | a refusal */
@@ -73,7 +75,8 @@ function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms,
       if (listed(s)) nowOf(s, foldOf(s));   // (one that rests has its last turn over BEFORE it is read out: at the first look nothing has said so yet, and the page would wait for the end of it)
       const p = await privateRooms.said({ group: r.id, before, limit, by, press, foldOf }); if (!p) continue; const f = listed(s) ? foldOf(s) : null, n = f && nowOf(s, f), blind = !!s && !turnKnown(s), on = blind || (!!f && !before && loaded(s) && runsOn(s, f, n.works)), turns = (f && !before && !loaded(s) ? overFile(s, f, n.works, p.turns) : p.turns).map(({ noEnd, ...t }) => (noEnd && on ? { ...t, until: null } : t));   // (`blind`: one in a terminal, whose turn nobody can see. Of its last one it is not said that it ended)
       if (r.archived && !before && !p.more && !p.unread && !turns.some((t) => t.mine || t.report || t.asked)) quiet.set(r.key, r.archived);   // (an archived one changes no more: whoever never said a word with the person is read once, and named to no page again. `quiet`: by when it was archived)
-      parts.push({ key: r.key, room: r.id, turns: allowed(team, r, turns), more: p.more, ...(p.next ? { next: p.next } : {}), ...(r.lead ? await postsOf(team, p.more && p.next ? p.next : -Infinity, before) : {}), ...(p.unread ? { unread: p.unread } : {}), ...(f ? { src: srcOf(s), ...n } : { works: false, now: { does: 'rests', since: p.turns.length ? p.turns[p.turns.length - 1].until : null } }) });
+      const { from = -Infinity, ...theirs } = r.lead ? await postsOf(team, p.more && p.next ? p.next : -Infinity, before) : {}, next = Math.max(p.more && p.next ? p.next : -Infinity, from);
+      parts.push({ key: r.key, room: r.id, turns: allowed(team, r, turns), more: p.more || from > -Infinity, ...(next > -Infinity ? { next } : {}), ...theirs, ...(p.unread ? { unread: p.unread } : {}), ...(f ? { src: srcOf(s), ...n } : { works: false, now: { does: 'rests', since: p.turns.length ? p.turns[p.turns.length - 1].until : null } }) });
     }
     return { ok: true, parts, sends: sends.get(team) || [], ...(rest.length ? { rest } : {}), ...(away.length ? { away: away.reverse() } : {}) };
   }
@@ -96,11 +99,14 @@ function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms,
   async function picture({ team, key, card = null, line = null, n = 0, by = null }) { const r = (rooms(team) || []).find((x) => x.key === key); return r ? privateRooms.pictureOf({ group: r.id, card, line, n, by }) : null; }
 
   // ── the person's words ──
-  /** `to`: keys · `named`: which of them the person named by itself (left out: one alone is named, several are not) · `text`, `pictures`: [{ mediaType, data }] → { ok, id, sent: [keys], not: [{ key, code, error, i18n? }] } | a refusal: nobody got it */
+  /** `to`: keys · `named`: which of them the person named by itself (left out: one alone is named, several are not) · `text`, `pictures`: [{ mediaType, data }] → { ok, id, sent: [keys], not: [{ key, code, error, i18n?, picture? }] } | a refusal: nobody got it */
   async function write({ team, to, named = null, text, pictures = [], by = null }) {
     const all = rooms(team); if (!all) return { ok: false, code: 'no_team', why: 'there is no such team' }; const want = [...new Set(Array.isArray(to) ? to : [])], asked = want.map((k) => all.find((r) => r.key === k)); if (!want.length || asked.some((r) => !r)) return { ok: false, code: 'no_member', why: 'one of those named is not of this team: nothing was sent' };
     const pics = (Array.isArray(pictures) ? pictures : []).filter((p) => p && /^image\/(png|jpeg|gif|webp)$/.test(p.mediaType) && typeof p.data === 'string' && p.data), words = typeof text === 'string' ? text.trim() : ''; if (!words && !pics.length) return { ok: false, code: 'what_missing', why: 'there is nothing to send' };
     const alone = Array.isArray(named) ? named : want.length === 1 ? want : [], who = asked.filter((r) => r.lead || alone.includes(r.key) || !heldNow(r.key)), not = asked.filter((r) => !who.includes(r)).map((r) => ({ key: r.key, code: 'held', error: 'it is on hold, and what goes to everybody does not end that' })), sent = [];   // (asked before anything is typed: a word of the person's in its chat ends its hold)
+    // A PICTURE IS JUDGED BY THE PROGRAM IT GOES TO, and not by the one whose box it was put into: whoever's model does not take it is named, and gets nothing of it
+    const refused = (r) => { const limits = imageLimitsOf(r.backend); let total = 0; for (const p of pics) { const v = judgeImageBase64(p.data, { total, limits }); if (!v.ok) return { code: v.code, size: v.size || 0, ...(v.width ? { width: v.width, height: v.height } : {}), limits }; total += v.b64; } return null; };
+    for (const r of pics.length ? [...who] : []) { const picture = refused(r); if (picture) { who.splice(who.indexOf(r), 1); not.push({ key: r.key, code: 'picture', error: 'its program does not take that picture', picture }); } }
     if (!who.length) return { ok: false, code: 'not_sent', why: not[0].error, not };
     const at = now(), id = `s${at.toString(36)}`, send = { id, at, text: words, to: who.map((r) => r.key), off: [] }; { const l = [...(sends.get(team) || []), send].slice(-SENDS_MAX); sends.set(team, l); tell(team, { type: 'talk-sends', sends: l }); }
     await Promise.all(who.map(async (r, i) => { let a = null; try { a = await privateRooms.writeTo({ group: r.id, text: words, pictures: pics, by, msgId: `${at}-${id}-${i}` }); } catch (e) { warn(`[team-said] a message was not typed (${(e && (e.code || e.name)) || 'an error'})`); } if (a && a.ok) sent.push(r.key); else not.push({ key: r.key, code: (a && a.code) || 'failed', error: (a && a.error) || 'it was not sent', ...(a && a.i18n ? { i18n: a.i18n } : {}) }); }));

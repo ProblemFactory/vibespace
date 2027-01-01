@@ -60,8 +60,10 @@ export const heldOf = (list) => (list || []).reduce((n, p) => n + ((p && p.base6
 
 /** One toast for one hand-over: «Picture not added: a.heic — HEIC pictures cannot be sent — …» (several files: each
  *  one named, « · » between). A pasted picture has no name: it is «the pasted picture». */
+/** …and why one of them is refused, alone */
+export const refusalWhy = (r, t) => t(REFUSAL_WORDS[r.code] || REFUSAL_WORDS.unreadable, refusalVars(r, r.limits || null));   // the harness's own numbers
 export function refusalText(list, t) {
-  const why = (r) => t(REFUSAL_WORDS[r.code] || REFUSAL_WORDS.unreadable, refusalVars(r, r.limits || null));   // the harness's own numbers
+  const why = (r) => refusalWhy(r, t);
   const lines = (list || []).map((r) => t('{name} — {why}', { name: r.name || t('the pasted picture'), why: why(r) }));
   return lines.length === 1 ? t('Picture not added: {line}', { line: lines[0] }) : t('{n} pictures not added: {lines}', { n: lines.length, lines: lines.join(' · ') });
 }

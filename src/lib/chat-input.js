@@ -2126,7 +2126,7 @@ export class ChatInput {
     if (coming) { this._sayPicturesComing(); return false; }   // the words stay, and nobody is locked: the wait has a bound (src/lib/given-pictures.js)
     // THE ONE BOX OF A TEAM (./team-at.js): a message that names somebody else goes to them, by the team's own road, and is none of this chat's (`kept`: it names somebody who cannot be reached, so it goes nowhere and stays in the box)
     const went = this._reach ? this._reach.route({ text, attachments: this._attachments.slice() }) : false; if (went === 'kept') return false;
-    if (went === true) { this._textarea.value = ''; this._textarea.style.height = ''; this._attachments = []; this._renderAttachments(); this._textarea.dispatchEvent(new Event('input', { bubbles: true })); return true; }
+    if (went === true) { this._given?.sent(this._attachments.map((a) => a.rowId).filter(Boolean)); this._textarea.value = ''; this._textarea.style.height = ''; this._attachments = []; this._renderAttachments(); this._textarea.dispatchEvent(new Event('input', { bubbles: true })); return true; }
 
     const msgId = Date.now() + '-' + Math.random().toString(36).slice(2, 8);
 
@@ -2313,7 +2313,9 @@ export class ChatInput {
   /** piece 7 rule 3: `{key, params:{what}, at, seen?}` | null — what a delivery started this conversation again for (./resumed-line.js) */
   setResumedBy(line) { this._resumedLine?.set(line); }
   /** what went to somebody else did not reach them: the words and the pictures are in the box again, in front of what was typed since */
-  giveBack(text, attachments = []) { const now = this._textarea.value; this._textarea.value = [text, now].filter((x) => x && x.trim()).join('\n'); if (attachments.length) { this._attachments = [...attachments, ...this._attachments]; this._renderAttachments(); } this._textarea.dispatchEvent(new Event('input', { bubbles: true })); }
+  /** …and it is there: a picture that had come back into this box is over in the hub's list as well, or the next page would bring it back once more (row B-1e68) */
+  gaveAway(attachments = []) { const ids = attachments.map((a) => a.rowId).filter((id) => id && this._given?.takeOff(id)); if (ids.length) this._givenOver(ids); }
+  giveBack(text, attachments = []) { this._given?.back(attachments.map((a) => a.rowId).filter(Boolean)); const now = this._textarea.value; this._textarea.value = [text, now].filter((x) => x && x.trim()).join('\n'); if (attachments.length) { this._attachments = [...attachments, ...this._attachments]; this._renderAttachments(); } this._textarea.dispatchEvent(new Event('input', { bubbles: true })); }
   /** row B-5418: the conversation is of a team, and stands in a window of its own (`at`: ./sidebar-team.js _teamAtBox | null): over the box the team's name, and the press that takes this chat into the team's window. That the lead can read what a member is told
    *  is said as the pointer rests on the name. The line is made for the first team it stands in: a chat of no team has none */
   setTeam(at) {

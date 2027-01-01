@@ -4062,7 +4062,7 @@ class ChatView {
     const set = this._hiddenReasons || (this._hiddenReasons = new Set());
     if (on) set.add(r); else set.delete(r);
     const was = this._offShow; this._offShow = set.size > 0 && !(set.size === 1 && set.has('said'));   // with the talk in the place of its list (src/lib/chat-said.js) the list rests, and the window is before the person all the same
-    this._applySuspend(set.size > 0); if (was && !this._offShow) { if (this._suspended) this._sayTicking?.(); this._askOwedChips(); if (this.app?._reconnectQueue?.take(this)) this._runQueuedReattach('unhide'); }   // (also where the list goes on resting behind the talk)
+    this._applySuspend(set.size > 0); if (was && !this._offShow) { if (this._suspended) this._sayTicking?.(); this._askOwedChips(); this._talk?.shown?.(); if (this.app?._reconnectQueue?.take(this)) this._runQueuedReattach('unhide'); }   // (also where the list goes on resting behind the talk)
     this._sayShown(!this._offShow);   // C2 (stage C): a hub that reads it learns the window stopped / started being shown
   }
 
