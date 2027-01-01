@@ -11,7 +11,7 @@ const PAGE = 60, FILLS = 8, AWAY = 12;
 /** → { now(key): { turns, now, works, asks, more, posts?, unread?: why not all of it could be read } | null: not read yet, all(): every key that was read, sends(): what went to several, failed(), older(key, { press }), want(key): it is asked for now, before(): more of whoever is archived, again(keys): …once more, at a press, on(fn, signal, win) }
  *  WHOSE ASK IT IS (row B-0577): a part may lie on a paired machine, whose Hub automation list says who may look there. The window says it (`win`, ./late-focus.js): one that a layout laid again and nobody touched asks by itself, also as the connection comes back; what a machine did not let it see is asked for again at the person's first act there */
 export function saidOf(app, team) {
-  const had = held.get(team); if (had) return had; const parts = new Map(), heard = new Set(), wins = new Set(), out = new Map(); let asked = null, failed = null, sends = [], away = [];   // (`away`: whoever is archived and was not read yet. A team that opened a hundred helpers in a month reads a hundred files otherwise, as often as a page is loaded)
+  const had = held.get(team); if (had) return had; const parts = new Map(), heard = new Set(), wins = new Set(), out = new Map(); let asked = null, failed = null, sends = [], away = [], batch = null;   // (`away`: whoever is archived and was not read yet. A team that opened a hundred helpers in a month reads a hundred files otherwise, as often as a page is loaded)
   const tell = (key) => { for (const fn of [...heard]) fn(key); }, itself = () => wins.size > 0 && [...wins].every((w) => asksByItself(w));
   /** THE ONE ASK. Behind it, where it went by itself and a machine said that it was not to be looked at: that part is owed */
   const ask = async (q) => {
@@ -37,7 +37,7 @@ export function saidOf(app, team) {
   const read = () => (asked = asked || (async () => {
     const r = await ask({ limit: PAGE }); if (!r || !Array.isArray(r.parts)) { failed = r || {}; return tell(null); } failed = null; sends = r.sends || []; for (const x of r.parts) take(x, { page: true }); tell(null);
     away = (r.away || []).filter((k) => !parts.has(k) || parts.get(k).unread); await each([...(r.rest || []), ...away.splice(0, AWAY)]);
-  })().finally(() => { asked = null; }));
+  })().finally(() => { asked = null; if (away.length) tell(null); }));
   const watch = (on) => app.ws.send({ type: 'team-said-watch', team, on });
   /** …what one of them told the person by itself is a line of its small group: the hub says that the group changed, and its newest page is asked for. So is the first page of one that came into the team after this page read it */
   const anew = new Set(); let timer = null; const again = (key) => { anew.add(key); if (!timer) timer = setTimeout(async () => { timer = null; for (const k of [...anew]) { anew.delete(k); const r = await ask({ key: k, limit: parts.has(k) ? 10 : PAGE }), x = r && r.parts && r.parts[0], p = parts.get(k); if (x) { take(p ? { ...x, more: p.more } : x, { page: true }); tell(k); } } }, 300); };
@@ -53,8 +53,8 @@ export function saidOf(app, team) {
       p.reading = true; const before = p.turns[0].at, r = await ask({ key, before, limit: PAGE, ...(press && !itself() ? { press: 1 } : {}) }); p.reading = false; const x = r && r.parts && r.parts[0]; if (!x) return; lay(p, key, x.turns, { page: true, before }); p.more = !!x.more && p.turns.length > 0 && p.turns[0].at < before; if (x.unread) p.unread = x.unread; posts(p, x); tell(key);   // (a page that brought nothing older is the last one)
     },
     want: (key) => (parts.has(key) ? undefined : one(key)),
-    /** the person reads back: the next of those that are archived */
-    before: () => { away = away.filter((k) => !parts.has(k)); if (away.length) each(away.splice(0, AWAY)); },
+    /** the top of the talk is in sight: the next of those that are archived, one batch at a time. Whoever draws hears when it is home, and asks again where the top is in sight still: a batch in which nobody ever wrote to the person moves nothing */
+    before: () => { if (batch || asked) return; away = away.filter((k) => !parts.has(k)); if (away.length) batch = each(away.splice(0, AWAY)).finally(() => { batch = null; tell(null); }); },
     again: (keys) => (failed ? read() : Promise.all(keys.map((k) => { const p = parts.get(k); return p && !p.unread ? store.older(k) : one(k, { press: 1 }); }))),
     /** is more of it on its way? */
     reading: (key) => out.has(key) || !!parts.get(key)?.reading, filled: (key) => (parts.get(key)?.filled || 0) >= FILLS,
