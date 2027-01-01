@@ -26,7 +26,7 @@ const { calledOf, sessionGivenName, sessionDisplayName } = require('../session-n
 
 /** so many pictures go on from one another over the same facts, and so long each of them stands (a page asks again after 700 ms) */
 const GO_ON = 16, PACE_MS = 500;
-/** so long a look waits for the rows of whoever has no name at hand, and so long a row that had none is not asked for again */
+/** so long a look waits for the rows of whoever has no name at hand, and so long a row that had none is not asked for again, from its answer on: a list may take longer than that to answer, and would be swept at every look */
 const NAMES_MS = 400, ROW_MS = 5000;
 /** what one may do to another, as the panel of a line says it */
 const OVER = Object.freeze(ACTS.filter((act) => !TO_NOBODY.includes(act)));
@@ -46,14 +46,14 @@ const atMost = (all) => { let t = null; return Promise.race([all, new Promise((r
  */
 function create({ where, talk = () => null, runs = () => true, known = () => ({ live: null, custom: '', said: '' }), rowOf = async () => null, within = atMost, turn = () => new Promise((r) => setImmediate(r)), now: clock = Date.now, log = () => { } }) {
   const last = new Map(), dark = new Set(), queue = new Map();   // «team form» → { of: the facts it was drawn from, picture, went: how many went on over these facts, at: when it was drawn, pairs: what was counted then, null = nothing ever, rest: where those stood who are not on it now } · the teams whose counts could not be read, said once · «team form» → the look that is on its way
-  const teamOf = (at) => at.slice(0, at.lastIndexOf(' ')), rows = new Map();   // `rows`: team → key → { row, at: when it was asked for, on: the question that is out }
+  const teamOf = (at) => at.slice(0, at.lastIndexOf(' ')), rows = new Map();   // `rows`: team → key → { row, at: when it was answered, on: the question that is out }
 
   /** the rows of those of `here` who have no name at hand → does one of them come later */
   async function askNames(T, here) {
     const own = new Map([...(rows.get(T) || [])].filter(([k]) => here.includes(k))); rows.set(T, own);
     for (const k of here) {
       const f = known(k), r = own.get(k); if (sessionGivenName(f.live, f.custom) || (r && (r.on || (r.row && (r.row.name || r.row.cliTitle)) || Math.abs(clock() - r.at) < ROW_MS))) continue;
-      const one = { row: r ? r.row : null, at: clock(), on: null }; one.on = Promise.resolve().then(() => rowOf(k)).then((row) => { one.row = row || one.row; }, () => { /* the list did not answer: what is at hand stands, and it is asked again later */ }).then(() => { one.on = null; }); own.set(k, one);
+      const one = { row: r ? r.row : null, at: clock(), on: null }; one.on = Promise.resolve().then(() => rowOf(k)).then((row) => { one.row = row || one.row; }, () => { /* the list did not answer: what is at hand stands, and it is asked again later */ }).then(() => { one.on = null; one.at = clock(); }); own.set(k, one);
     }
     const out = () => [...own.values()].filter((r) => r.on).map((r) => r.on); if (out().length) await within(Promise.all(out())); return out().length > 0;
   }
