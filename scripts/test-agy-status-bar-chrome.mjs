@@ -361,7 +361,9 @@ try {
   check('a 1.2 MB reply played (300 bubbles) under always-proceed', verdictOf(await turn(mSid, '__agym', 'a bulk reply', /always-proceed\): [\s\S]*a bulk reply/)));
   let cutBuf = '';
   for (let i = 0; i < 40; i++) { try { cutBuf = fs.readFileSync(path.join(BUFS, mSid + '.buf'), 'utf8'); } catch { } if (cutBuf.length > 700000 && !cutBuf.includes('"kind":"session"') && cutBuf.includes('"kind":"prompt_end"')) break; await sleep(250); }
-  check(`the wrapper's journal lost its head to the ring (${cutBuf.length} chars ≤ 800 000): no \`session\` and no \`config\` record — the mode is in no journal line any more`, cutBuf.length > 700000 && cutBuf.length <= 800000 && !cutBuf.includes('"kind":"session"') && !cutBuf.includes('"kind":"config"'), cutBuf.length);
+  // ITS SIZE (row B-333c): a ring whose lines have numbers is cut once it passes RING_MOST, down to RING_KEEPS, and its file holds it and at most REWRITE_AFTER behind it; the lines that left it stand in a file of their own, whole
+  const SJ = require(path.join(wt, 'src/said-journal.js')), fileMost = SJ.RING_MOST + SJ.REWRITE_AFTER; let gone = ''; try { gone = fs.readFileSync(SJ.overOf(path.join(BUFS, mSid + '.buf')), 'utf8'); } catch { }
+  check(`the wrapper's journal lost its head to the ring (${cutBuf.length} chars ≤ ${fileMost}): no \`session\` and no \`config\` record in it; they went to the file of what leaves the ring (${gone.length} chars)`, cutBuf.length > 700000 && cutBuf.length <= fileMost && !cutBuf.includes('"kind":"session"') && !cutBuf.includes('"kind":"config"') && gone.includes('"kind":"session"'), { file: cutBuf.length, left: gone.length });
   await cdp('Page.reload', {});
   await waitApp();
   await sleep(1000);
